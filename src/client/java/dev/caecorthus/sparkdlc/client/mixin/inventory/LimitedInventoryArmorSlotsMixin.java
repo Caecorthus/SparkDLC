@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.mixin.inventory;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.caecorthus.sparkdlc.client.gui.style.ExpressUi;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorPanel;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
@@ -258,7 +259,7 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
             drawSlot(context, slot);
             matrices.pop();
             if (index == hovered && slot.canBeHighlighted()) {
-                LimitedHandledScreen.drawSlotHighlight(context, slotX, slotY, 0);
+                ExpressUi.hover(context, slotX - 1, slotY - 1, ExpressUi.WELL_SIZE);
             }
         }
     }
@@ -303,7 +304,7 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
         drawSlot(context, slot);
         matrices.pop();
         if (LimitedInventoryArmorLayout.isOverHeadset(x, anchor, mouseX, mouseY) && slot.canBeHighlighted()) {
-            LimitedHandledScreen.drawSlotHighlight(context, slotX, slotY, 0);
+            ExpressUi.hover(context, slotX - 1, slotY - 1, ExpressUi.WELL_SIZE);
         }
     }
 }

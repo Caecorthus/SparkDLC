@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.client.mixin.inventory;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.caecorthus.sparkdlc.client.inventory.LimitedInventorySecondRow;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
 import net.minecraft.client.gui.DrawContext;
@@ -12,6 +14,7 @@ import net.minecraft.screen.slot.Slot;
 import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -35,6 +38,12 @@ public abstract class LimitedHandledScreenSecondRowMixin extends Screen {
 
     @Shadow
     protected int backgroundWidth;
+
+    /** HoveredTooltipPositioner's shift and the vanilla tooltip frame. / 定位器的偏移与原版提示框边框。 */
+    @Unique
+    private static final int TOOLTIP_POSITIONER_SHIFT = 12;
+    @Unique
+    private static final int TOOLTIP_FRAME = 4;
 
     protected LimitedHandledScreenSecondRowMixin(Text title) {
         super(title);
@@ -86,8 +95,14 @@ public abstract class LimitedHandledScreenSecondRowMixin extends Screen {
         for (Text line : lines) {
             width = Math.max(width, this.textRenderer.getWidth(line));
         }
-        context.drawTooltip(this.textRenderer, lines, stack.getTooltipData(),
-                this.x + LimitedInventorySecondRow.TOOLTIP_CENTER_X_OFFSET - width / 2,
-                this.y + LimitedInventorySecondRow.TOOLTIP_Y_OFFSET);
+        // On the in-round inventory the layout owns the anchor: centred on the inventory panel, its frame 4 px under
+        // the lowest centre panel. The positioner adds (+12, -12) and the frame reaches 4 px above the content.
+        // 局内背包上由布局决定锚点：以背包面板为中心，外框位于最低的中间面板下方 4 像素。定位器会加上 (+12, -12)，外框比内容高出 4 像素。
+        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(this);
+        int anchorX = layout != null ? layout.tooltipCenterX() - TOOLTIP_POSITIONER_SHIFT
+                : this.x + LimitedInventorySecondRow.TOOLTIP_CENTER_X_OFFSET;
+        int anchorY = layout != null ? layout.tooltipTop() + TOOLTIP_FRAME + TOOLTIP_POSITIONER_SHIFT
+                : this.y + LimitedInventorySecondRow.TOOLTIP_Y_OFFSET;
+        context.drawTooltip(this.textRenderer, lines, stack.getTooltipData(), anchorX - width / 2, anchorY);
     }
 }

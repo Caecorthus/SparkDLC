@@ -1,0 +1,421 @@
+package dev.caecorthus.sparkdlc.client.inventory.layout;
+
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Every rectangle of the in-round inventory screen (Wathe's {@code LimitedInventoryScreen}), as pure numbers: the
+ * 背包 inventory panel in the middle, the 装备 equipment panel left of it, the 商店 shop panel above, the 技能 action
+ * panel (or the Medium drawer) below, and where the merged item tooltip goes. Painters, movers and the obstacle
+ * widgets ({@code InventoryScreenZones}) all read this one result; nothing on the screen computes a position of its
+ * own.
+ * <p>The anchor stays Wathe's: {@code sx = (W - 176) / 2}, {@code sy = (H - 32) / 2}; hotbar items stay at
+ * {@code (sx + 8 + 18i, sy + 8)} and backpack items at {@code (sx + 8 + 18i, sy - 14)}, so no slot hit-test moves.
+ * A panel is a 3 px frame, a header line at {@code y + 3} (11 px) and content from {@code y + 15} with 4 px of side
+ * padding; it ends 5 px (2 px of air and the frame) below its last content line, or 3 px below a label line (whose
+ * glyph cell already has its blank bottom row). Zones are 4 px apart.
+ * <p>Pure: no Minecraft type, no state, no rendering call. Rectangles are (x, y, width, height), right/bottom exclusive.
+ * <p>局内背包界面（Wathe 的 {@code LimitedInventoryScreen}）的全部矩形，均为纯数值：中间的“背包”面板、其左侧的“装备”面板、上方的
+ * “商店”面板、下方的“技能”面板（或通灵师抽屉），以及合并物品提示框的位置。绘制、移动与障碍控件（{@code InventoryScreenZones}）
+ * 都读取这一份结果；界面上没有任何元素自行计算位置。
+ * <p>锚点沿用 Wathe：{@code sx = (W - 176) / 2}、{@code sy = (H - 32) / 2}；快捷栏物品仍在 {@code (sx + 8 + 18i, sy + 8)}，
+ * 背包物品仍在 {@code (sx + 8 + 18i, sy - 14)}，因此槽位命中检测不移动。面板为 3 像素边框、{@code y + 3} 处 11 像素高的标题行、
+ * 从 {@code y + 15} 开始且左右各留 4 像素的内容；最后一行内容下方再留 5 像素（2 像素留白加边框），若最后一行是文字标签则只留
+ * 3 像素（字形格自带空白底行）。区域之间相隔 4 像素。
+ * <p>纯函数：不含 Minecraft 类型、无状态、无绘制调用。矩形为 (x, y, 宽, 高)，右/下边不含。
+ */
+public final class InventoryScreenLayout {
+    /** Wathe's strip footprint, which the anchor is computed from. / Wathe 热栏条尺寸，锚点据此计算。 */
+    public static final int STRIP_WIDTH = 176;
+    public static final int STRIP_HEIGHT = 32;
+    /** Panel furniture (mirrors {@code ExpressUi}). / 面板构件（与 {@code ExpressUi} 一致）。 */
+    public static final int FRAME = 3;
+    public static final int PADDING = 4;
+    public static final int INSET = FRAME + PADDING;
+    public static final int CONTENT_TOP = 15;
+    public static final int CONTENT_BOTTOM = 5;
+    public static final int LABEL_BOTTOM = 3;
+    /** Space between zones. / 区域间距。 */
+    public static final int GAP = 4;
+    /** Slot wells. / 槽位凹槽。 */
+    public static final int WELL = 18;
+    public static final int WIDE_WELL = 20;
+    public static final int SLOT_PITCH = 18;
+    public static final int ROW_SLOTS = 9;
+    /** Inventory panel: header top above Wathe's strip top, rule offset. / 背包面板：标题顶边相对热栏顶边的偏移与刻线位置。 */
+    public static final int BACKPACK_WELL_DY = -15;
+    public static final int HOTBAR_WELL_DY = 7;
+    public static final int RULE_DY = 4;
+    /** Equipment panel: four armour wells on the slot pitch, the 32x64 body figure, the headset well. / 装备面板。 */
+    public static final int ARMOUR_WELLS = 4;
+    public static final int FIGURE_WIDTH = 32;
+    public static final int FIGURE_HEIGHT = 64;
+    public static final int COLUMN_HEIGHT = ARMOUR_WELLS * SLOT_PITCH;
+    /** Shop panel: well pitch, label 1 px under the well, row pitch (well + 1 + label + 2). / 商店面板。 */
+    public static final int SHOP_PITCH = 24;
+    public static final int LABEL_GAP = 1;
+    public static final int LABEL_HEIGHT = 9;
+    public static final int SHOP_ROW_PITCH = WELL + LABEL_GAP + LABEL_HEIGHT + 2;
+    public static final int SHOP_EDGE_MARGIN = 8;
+    /** Room the header title needs at least (two CJK glyphs plus air). / 标题至少需要的宽度。 */
+    public static final int TITLE_RESERVE = 20;
+    /** Action panel: wide wells on a 22 px pitch, 8 per row by default, 176 px minimum width. / 技能面板。 */
+    public static final int ACTION_PITCH = 22;
+    public static final int ACTION_PER_ROW = 8;
+    public static final int ACTION_MIN_WIDTH = STRIP_WIDTH;
+    public static final int PROMPT_GAP = 3;
+    public static final int PROMPT_LINE = 10;
+    /** Page switch in a header tail: ◀ 9 px, 2 px, page text 20 px, 2 px, ▶ 9 px. / 标题尾部的翻页控件。 */
+    public static final int PAGE_BUTTON = 9;
+    public static final int PAGE_TEXT_WIDTH = 20;
+    public static final int PAGE_TAIL_WIDTH = PAGE_BUTTON + 2 + PAGE_TEXT_WIDTH + 2 + PAGE_BUTTON;
+    /** The tooltip keeps this far from the screen edges when clamped. / 提示框被夹紧时与屏幕边缘的距离。 */
+    public static final int SCREEN_MARGIN = 2;
+
+    private InventoryScreenLayout() {
+    }
+
+    /** A rectangle; right and bottom are exclusive. / 矩形，右边与下边不含。 */
+    public record Rect(int x, int y, int width, int height) {
+        public int right() {
+            return x + width;
+        }
+
+        public int bottom() {
+            return y + height;
+        }
+
+        public boolean intersects(Rect other) {
+            return x < other.right() && other.x < right() && y < other.bottom() && other.y < bottom();
+        }
+
+        public boolean contains(double px, double py) {
+            return px >= x && px < right() && py >= y && py < bottom();
+        }
+    }
+
+    /** A point (the top-left of a well, or a label's centre x and top y). / 点（凹槽左上角，或标签的中心 x 与顶边 y）。 */
+    public record Point(int x, int y) {
+    }
+
+    /** A size. / 尺寸。 */
+    public record Size(int width, int height) {
+    }
+
+    /**
+     * What the action panel holds: {@code buttons} wide wells, {@code perRow} to a row (≥ 1), {@code promptLines}
+     * MUTED text lines under the rows, at least {@code minContentWidth} of content width (the widest prompt line), and
+     * {@code pages} pages (> 1 puts page arrows in the header tail).
+     * 技能面板的内容：{@code buttons} 个宽凹槽、每行 {@code perRow} 个、行下方 {@code promptLines} 行提示文字、内容宽度至少
+     * {@code minContentWidth}（最宽的提示行）、共 {@code pages} 页（大于 1 时在标题尾部放翻页箭头）。
+     */
+    public record Action(int buttons, int perRow, int promptLines, int minContentWidth, int pages) {
+        public Action {
+            buttons = Math.max(0, buttons);
+            perRow = Math.max(1, perRow);
+            promptLines = Math.max(0, promptLines);
+            minContentWidth = Math.max(0, minContentWidth);
+            pages = Math.max(1, pages);
+        }
+
+        /** Buttons in rows of eight, one page, no prompt. / 每行八个、单页、无提示。 */
+        public static Action buttons(int count) {
+            return new Action(count, ACTION_PER_ROW, 0, 0, 1);
+        }
+    }
+
+    /**
+     * The variable blocks of the screen.
+     * 界面中大小可变的部分。
+     *
+     * @param shopEntries  entries on the current shop page; 0 = no shop panel / 当前商店页的商品数；0 表示没有商店面板
+     * @param shopPages    shop pages (2 for the Bandit's workbench page) / 商店页数
+     * @param backpackRow  the backpack row 27-35 is shown above the hotbar / 是否显示快捷栏上方的背包行 27-35
+     * @param equipment    the equipment panel is shown (armour slots apply) / 是否显示装备面板
+     * @param headsetCell  the headset well is shown in the equipment panel / 装备面板是否显示耳机格
+     * @param action       the action panel's contents, or null / 技能面板内容；没有则为 null
+     * @param mediumDrawer the Medium drawer's size (it takes the action zone, without a frame of ours), or null /
+     *                     通灵师抽屉的尺寸（占用技能区域，不再加我们的边框）；没有则为 null
+     */
+    public record Contents(int shopEntries, int shopPages, boolean backpackRow, boolean equipment, boolean headsetCell,
+                           @Nullable Action action, @Nullable Size mediumDrawer) {
+        public Contents {
+            shopEntries = Math.max(0, shopEntries);
+            shopPages = Math.max(1, shopPages);
+        }
+
+        /** No shop, the backpack row, the equipment panel without headset, no action panel. / 默认内容。 */
+        public static final Contents DEFAULT = new Contents(0, 1, true, true, false, null, null);
+
+        public Contents withShop(int entries, int pages) {
+            return new Contents(entries, pages, backpackRow, equipment, headsetCell, action, mediumDrawer);
+        }
+
+        public Contents withBackpackRow(boolean shown) {
+            return new Contents(shopEntries, shopPages, shown, equipment, headsetCell, action, mediumDrawer);
+        }
+
+        public Contents withEquipment(boolean shown, boolean headset) {
+            return new Contents(shopEntries, shopPages, backpackRow, shown, headset, action, mediumDrawer);
+        }
+
+        public Contents withAction(@Nullable Action contents) {
+            return new Contents(shopEntries, shopPages, backpackRow, equipment, headsetCell, contents, mediumDrawer);
+        }
+
+        public Contents withMediumDrawer(@Nullable Size size) {
+            return new Contents(shopEntries, shopPages, backpackRow, equipment, headsetCell, action, size);
+        }
+    }
+
+    /**
+     * Page arrows and the page text between them in a header tail.
+     * 标题尾部的翻页箭头及其间的页码。
+     *
+     * @param previous ◀ (9x9) / 上一页箭头
+     * @param next     ▶ (9x9) / 下一页箭头
+     * @param text     centre x and top y of the page text / 页码文字的中心 x 与顶边 y
+     */
+    public record Pages(Rect previous, Rect next, Point text) {
+    }
+
+    /**
+     * The 背包 panel. {@code backpackWells} is empty when the row is not shown; the rule is drawn only with it.
+     * 背包面板；不显示背包行时 {@code backpackWells} 为空，刻线也只在有背包行时绘制。
+     */
+    public record InventoryPanel(Rect bounds, List<Point> backpackWells, List<Point> hotbarWells, int ruleX1,
+                                 int ruleX2, int ruleY) {
+        public boolean hasRule() {
+            return !backpackWells.isEmpty();
+        }
+    }
+
+    /**
+     * The 装备 panel: armour wells head, chest, legs, feet; the body figure rectangle; the headset well or null.
+     * 装备面板：头、胸、腿、脚四个护甲凹槽；身体示意图矩形；耳机凹槽（可为 null）。
+     */
+    public record EquipmentPanel(Rect bounds, List<Point> armourWells, Rect figure, @Nullable Point headsetWell) {
+    }
+
+    /**
+     * The 商店 panel: one well per entry of the current page in reading order, the centre x / top y of each price
+     * label, and the page arrows when there are two pages.
+     * 商店面板：当前页每个商品一个凹槽（阅读顺序）、每个价格标签的中心 x 与顶边 y，以及两页时的翻页箭头。
+     */
+    public record ShopPanel(Rect bounds, int columns, int rows, List<Point> wells, List<Point> labels,
+                            @Nullable Pages pages) {
+    }
+
+    /**
+     * The action zone: the 技能 panel (wide wells in rows, a prompt box under them, page arrows) or, for the Medium,
+     * the drawer's rectangle ({@code drawer} true, no wells, no prompt).
+     * 技能区域：技能面板（成行的宽凹槽、其下的提示区、翻页箭头），或通灵师抽屉的矩形（{@code drawer} 为真，无凹槽与提示）。
+     */
+    public record ActionPanel(Rect bounds, boolean drawer, List<Point> buttons, @Nullable Rect prompt,
+                              @Nullable Pages pages) {
+    }
+
+    /**
+     * The whole screen. {@code tooltipCenterX} / {@code tooltipTop} is where the merged item tooltip's box goes
+     * (its outer frame top, before clamping); {@link #tooltipOrigin} clamps a box of a given size.
+     * 整个界面。{@code tooltipCenterX} / {@code tooltipTop} 为合并物品提示框（外框顶边，夹紧之前）的位置；{@link #tooltipOrigin}
+     * 按给定尺寸夹紧。
+     */
+    public record Result(int screenWidth, int screenHeight, InventoryPanel inventory, @Nullable EquipmentPanel equipment,
+                         @Nullable ShopPanel shop, @Nullable ActionPanel action, int tooltipCenterX, int tooltipTop) {
+        /** Every zone rectangle that is shown, inventory first. / 所有显示中的区域矩形，背包面板在前。 */
+        public List<Rect> zones() {
+            List<Rect> zones = new ArrayList<>(4);
+            zones.add(inventory.bounds());
+            if (equipment != null) zones.add(equipment.bounds());
+            if (shop != null) zones.add(shop.bounds());
+            if (action != null) zones.add(action.bounds());
+            return zones;
+        }
+
+        /**
+         * Top-left of a tooltip box (outer frame) of {@code width} x {@code height}: centred on the inventory panel,
+         * {@link #tooltipTop} down, kept on screen.
+         * 宽 {@code width}、高 {@code height} 的提示框（外框）左上角：以背包面板为中心，位于 {@link #tooltipTop}，并保持在屏幕内。
+         */
+        public Point tooltipOrigin(int width, int height) {
+            int x = clamp(tooltipCenterX - width / 2, SCREEN_MARGIN, screenWidth - SCREEN_MARGIN - width);
+            int y = clamp(tooltipTop, SCREEN_MARGIN, screenHeight - SCREEN_MARGIN - height);
+            return new Point(x, y);
+        }
+    }
+
+    /**
+     * Lays the screen out for a {@code screenWidth} x {@code screenHeight} GUI and Wathe's anchor ({@code sx},
+     * {@code sy}), given the variable blocks.
+     * 按界面尺寸、Wathe 锚点与可变内容排布整个界面。
+     */
+    public static Result compute(int screenWidth, int screenHeight, int sx, int sy, Contents contents) {
+        InventoryPanel inventory = inventory(sx, sy, contents.backpackRow());
+        Rect inv = inventory.bounds();
+        int centerX = sx + STRIP_WIDTH / 2;
+        EquipmentPanel equipment = contents.equipment() ? equipment(sx, inv.y(), contents.headsetCell()) : null;
+        ShopPanel shop = contents.shopEntries() > 0
+                ? shop(screenWidth, centerX, inv.y() - GAP, contents.shopEntries(), contents.shopPages()) : null;
+        ActionPanel action = action(screenWidth, centerX, inv.bottom() + GAP, equipment, contents);
+        int lowest = action != null ? Math.max(inv.bottom(), action.bounds().bottom()) : inv.bottom();
+        return new Result(screenWidth, screenHeight, inventory, equipment, shop, action, centerX, lowest + GAP);
+    }
+
+    /**
+     * 背包: {@code (sx, sy - 30, 176, 60)} with the backpack row, {@code (sx, sy - 8, 176, 38)} without it.
+     * 背包面板：有背包行时为 {@code (sx, sy - 30, 176, 60)}，否则为 {@code (sx, sy - 8, 176, 38)}。
+     */
+    static InventoryPanel inventory(int sx, int sy, boolean backpackRow) {
+        int firstWellY = sy + (backpackRow ? BACKPACK_WELL_DY : HOTBAR_WELL_DY);
+        int top = firstWellY - CONTENT_TOP;
+        int bottom = sy + HOTBAR_WELL_DY + WELL + CONTENT_BOTTOM;
+        List<Point> backpack = new ArrayList<>(ROW_SLOTS);
+        List<Point> hotbar = new ArrayList<>(ROW_SLOTS);
+        int wellX = sx + INSET;
+        for (int i = 0; i < ROW_SLOTS; i++) {
+            if (backpackRow) backpack.add(new Point(wellX + i * SLOT_PITCH, sy + BACKPACK_WELL_DY));
+            hotbar.add(new Point(wellX + i * SLOT_PITCH, sy + HOTBAR_WELL_DY));
+        }
+        return new InventoryPanel(new Rect(sx, top, STRIP_WIDTH, bottom - top), List.copyOf(backpack),
+                List.copyOf(hotbar), wellX, wellX + ROW_SLOTS * SLOT_PITCH, sy + RULE_DY);
+    }
+
+    /**
+     * 装备: right edge {@code sx - 4}, top = the inventory panel's top; width
+     * {@code 3 + 4 + 18 + 4 + 32 + 4 (+ 18 + 4) + 3}, height {@code 15 + 72 + 5}. The figure is 4 px right of the
+     * armour column and centred on it; the headset well is level with the head well, 4 px right of the figure.
+     * 装备面板：右边缘 {@code sx - 4}，顶边与背包面板相同；示意图在护甲列右侧 4 像素并与其垂直居中；耳机格与头部格同高，
+     * 位于示意图右侧 4 像素。
+     */
+    static EquipmentPanel equipment(int sx, int top, boolean headset) {
+        int width = INSET + WELL + PADDING + FIGURE_WIDTH + PADDING + (headset ? WELL + PADDING : 0) + FRAME;
+        int height = CONTENT_TOP + COLUMN_HEIGHT + CONTENT_BOTTOM;
+        int x = sx - GAP - width;
+        int columnX = x + INSET;
+        int contentY = top + CONTENT_TOP;
+        List<Point> armour = new ArrayList<>(ARMOUR_WELLS);
+        for (int i = 0; i < ARMOUR_WELLS; i++) {
+            armour.add(new Point(columnX, contentY + i * SLOT_PITCH));
+        }
+        int figureX = columnX + WELL + PADDING;
+        Rect figure = new Rect(figureX, contentY + (COLUMN_HEIGHT - FIGURE_HEIGHT) / 2, FIGURE_WIDTH, FIGURE_HEIGHT);
+        Point headsetWell = headset ? new Point(figureX + FIGURE_WIDTH + PADDING, contentY) : null;
+        return new EquipmentPanel(new Rect(x, top, width, height), List.copyOf(armour), figure, headsetWell);
+    }
+
+    /**
+     * 商店: bottom edge at {@code bottom}, centred on {@code centerX}; columns = min(entries, (W - 16) / 24), rows
+     * stack upward; width {@code 3 + 4 + cols * 24 - 6 + 4 + 3} (at least the header's needs), height
+     * {@code 15 + rows * 30 - 2 + 3}. Wells of a partial last row are left-aligned like the rows above.
+     * 商店面板：底边位于 {@code bottom}，以 {@code centerX} 居中；列数为 min(商品数, (W - 16) / 24)，多行向上堆叠；宽度
+     * {@code 3 + 4 + 列数 * 24 - 6 + 4 + 3}（不小于标题所需），高度 {@code 15 + 行数 * 30 - 2 + 3}。最后一行不满时与上方各行左对齐。
+     */
+    static ShopPanel shop(int screenWidth, int centerX, int bottom, int entries, int pages) {
+        int columns = Math.max(1, Math.min(entries, (screenWidth - 2 * SHOP_EDGE_MARGIN) / SHOP_PITCH));
+        int rows = Math.ceilDiv(entries, columns);
+        int wellsWidth = columns * SHOP_PITCH - (SHOP_PITCH - WELL);
+        int minWidth = 2 * INSET + TITLE_RESERVE + (pages > 1 ? GAP + PAGE_TAIL_WIDTH : 0);
+        int width = Math.max(minWidth, 2 * INSET + wellsWidth);
+        int height = CONTENT_TOP + rows * SHOP_ROW_PITCH - 2 + LABEL_BOTTOM;
+        int x = centerX - width / 2;
+        int y = bottom - height;
+        int left = x + (width - wellsWidth) / 2;
+        List<Point> wells = new ArrayList<>(entries);
+        List<Point> labels = new ArrayList<>(entries);
+        for (int i = 0; i < entries; i++) {
+            int wx = left + (i % columns) * SHOP_PITCH;
+            int wy = y + CONTENT_TOP + (i / columns) * SHOP_ROW_PITCH;
+            wells.add(new Point(wx, wy));
+            labels.add(new Point(wx + WELL / 2, wy + WELL + LABEL_GAP));
+        }
+        Rect bounds = new Rect(x, y, width, height);
+        return new ShopPanel(bounds, columns, rows, List.copyOf(wells), List.copyOf(labels),
+                pages > 1 ? pages(bounds) : null);
+    }
+
+    /**
+     * 技能 (or the Medium drawer): top at the inventory panel's bottom + 4, centred, width = content (at least 176).
+     * When it would reach into the equipment panel it moves right just clear of it, or, without room on the right,
+     * below it. Never above {@code top}, so it never covers the inventory panel.
+     * 技能面板（或通灵师抽屉）：顶边位于背包面板底边下方 4 像素，水平居中，宽度随内容（至少 176）。会伸入装备面板时右移到刚好
+     * 让开，右侧放不下则移到装备面板下方。永远不高于 {@code top}，因此不会遮住背包面板。
+     */
+    static @Nullable ActionPanel action(int screenWidth, int centerX, int top, @Nullable EquipmentPanel equipment,
+                                        Contents contents) {
+        Size drawer = contents.mediumDrawer();
+        Action action = contents.action();
+        if (drawer == null && action == null) {
+            return null;
+        }
+        int width;
+        int height;
+        int rows = 0;
+        int rowWidth = 0;
+        int promptHeight = 0;
+        if (drawer != null) {
+            width = drawer.width();
+            height = drawer.height();
+        } else {
+            int columns = Math.min(action.buttons(), action.perRow());
+            rows = action.buttons() == 0 ? 0 : Math.ceilDiv(action.buttons(), action.perRow());
+            rowWidth = columns == 0 ? 0 : columns * ACTION_PITCH - (ACTION_PITCH - WIDE_WELL);
+            int rowsHeight = rows == 0 ? 0 : rows * ACTION_PITCH - (ACTION_PITCH - WIDE_WELL);
+            promptHeight = action.promptLines() == 0 ? 0 : action.promptLines() * PROMPT_LINE - 1;
+            int contentHeight = rowsHeight + (rows > 0 && promptHeight > 0 ? PROMPT_GAP : 0) + promptHeight;
+            int headerNeeds = TITLE_RESERVE + (action.pages() > 1 ? GAP + PAGE_TAIL_WIDTH : 0);
+            int contentWidth = Math.max(Math.max(rowWidth, action.minContentWidth()), headerNeeds);
+            width = Math.max(ACTION_MIN_WIDTH, 2 * INSET + contentWidth);
+            height = CONTENT_TOP + Math.max(LABEL_HEIGHT, contentHeight) + CONTENT_BOTTOM;
+        }
+        int x = centerX - width / 2;
+        int y = top;
+        if (equipment != null) {
+            Rect equip = equipment.bounds();
+            if (new Rect(x, y, width, height).intersects(new Rect(equip.x(), equip.y(), equip.width() + GAP,
+                    equip.height() + GAP))) {
+                int shifted = equip.right() + GAP;
+                if (shifted + width <= screenWidth - SCREEN_MARGIN) {
+                    x = shifted;
+                } else {
+                    y = Math.max(y, equip.bottom() + GAP);
+                }
+            }
+        }
+        Rect bounds = new Rect(x, y, width, height);
+        if (drawer != null) {
+            return new ActionPanel(bounds, true, List.of(), null, null);
+        }
+        List<Point> buttons = new ArrayList<>(action.buttons());
+        int contentY = y + CONTENT_TOP;
+        for (int i = 0; i < action.buttons(); i++) {
+            int row = i / action.perRow();
+            int inRow = Math.min(action.perRow(), action.buttons() - row * action.perRow());
+            int thisRowWidth = inRow * ACTION_PITCH - (ACTION_PITCH - WIDE_WELL);
+            int left = x + (width - thisRowWidth) / 2;
+            buttons.add(new Point(left + (i % action.perRow()) * ACTION_PITCH, contentY + row * ACTION_PITCH));
+        }
+        Rect prompt = null;
+        if (promptHeight > 0) {
+            int promptY = contentY + (rows == 0 ? 0 : rows * ACTION_PITCH - (ACTION_PITCH - WIDE_WELL) + PROMPT_GAP);
+            prompt = new Rect(x + INSET, promptY, width - 2 * INSET, promptHeight);
+        }
+        return new ActionPanel(bounds, false, List.copyOf(buttons), prompt, action.pages() > 1 ? pages(bounds) : null);
+    }
+
+    /** Page arrows at the right end of a panel's header line. / 面板标题行右端的翻页箭头。 */
+    static Pages pages(Rect panel) {
+        int buttonY = panel.y() + 4;
+        int nextX = panel.right() - INSET - PAGE_BUTTON;
+        int previousX = nextX - 2 - PAGE_TEXT_WIDTH - 2 - PAGE_BUTTON;
+        return new Pages(new Rect(previousX, buttonY, PAGE_BUTTON, PAGE_BUTTON),
+                new Rect(nextX, buttonY, PAGE_BUTTON, PAGE_BUTTON),
+                new Point(previousX + PAGE_BUTTON + 2 + PAGE_TEXT_WIDTH / 2, panel.y() + 4));
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return max < min ? min : Math.max(min, Math.min(max, value));
+    }
+}

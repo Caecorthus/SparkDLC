@@ -67,8 +67,9 @@ import java.util.UUID;
 
 /**
  * The Wathe knife in body-health mode ({@code item.blade}, {@code item.knife}): the pure rules, the plain click, the
- * raised stance and what ends it, and the stab on every server path of the knife (Wathe's receiver for the plain
- * knife and the Scavenger, the Veteran's and the Silencer's takeovers), with health mode on and off. The stabs go
+ * raised stance and what ends it, the instant sharpening of the Veteran and the Scavenger, and the stab on every
+ * server path of the knife (Wathe's receiver for the plain knife and the Scavenger, the Veteran's and the Silencer's
+ * takeovers), with health mode on and off. The stabs go
  * through {@code KnifeStabPayload.Receiver.receive} itself, with every handler the mod hooks on it, so what is checked
  * is what a real packet does. The expected body points are worked out by hand from the rules (a stab is 7 vanilla
  * points, 70 body points, on the one part its ray strikes).
@@ -79,8 +80,8 @@ import java.util.UUID;
  * it is taken out again in the {@code finally}. And a server tick of the attacker's stance is run by calling the
  * component's own {@code serverTick()}, which is what the server calls: the players are never ticked.</p>
  *
- * 部位血量模式下的 Wathe 小刀（{@code item.blade}、{@code item.knife}）：纯规则、普通左键、举刀架势及其结束条件，以及小刀每条
- * 服务端路径上的刺击（普通小刀与清道夫所走的 Wathe 接收器、老兵与静语者的接管），血量模式开启与关闭两种情况。刺击直接经过
+ * 部位血量模式下的 Wathe 小刀（{@code item.blade}、{@code item.knife}）：纯规则、普通左键、举刀架势及其结束条件、老兵与清道夫的
+ * “立刻磨好”，以及小刀每条服务端路径上的刺击（普通小刀与清道夫所走的 Wathe 接收器、老兵与静语者的接管），血量模式开启与关闭两种情况。刺击直接经过
  * {@code KnifeStabPayload.Receiver.receive}，连同本模组挂在其上的全部处理器，因此检验的就是真实数据包的行为。期望的部位点数依据
  * 规则手工算出（一刺为 7 点原版伤害，即 70 点部位伤害，落在其射线击中的那一个部位上）。
  *
@@ -106,12 +107,15 @@ public final class KnifeBladeGameTest implements FabricGameTest {
     /**
      * The owner's numbers and the pure decisions: a plain click is 0.1 (1 body point), a stab 7 (70), the stance 200
      * ticks; a charge is complete from the windup tick on; a completed charge raises the stance once per use and
-     * never for a holder who is always ready; a stab is accepted only with the blade in the main hand, off cooldown,
-     * from the stance or always ready, once per tick; and a blow costs a kill where the pool did not apply or it was
-     * lethal. A profile carries the numbers of the weapons that are not converted yet.
+     * never for a holder who is always ready; a holder who sharpens at once has the stance raised by the press of the
+     * use key; a stab is accepted only with the blade in the main hand, off cooldown, from the stance or always
+     * ready, once per tick; and a blow costs a kill where the pool did not apply or it was lethal. The knife itself
+     * has nobody who is always ready: its Veteran and Scavenger sharpen at once and stab from the stance. A profile
+     * carries the numbers of the weapons that are not converted yet.
      * 所有者给定的数值与纯判定：普通左键 0.1（1 点部位伤害），刺击 7（70 点），架势 200 刻；蓄力自前摇那一刻起算完成；完成的蓄力
-     * 每次使用只举起一次架势，对随时可刺的持有者从不举起；只有刀在主手、不在冷却、处于架势或随时可刺、且每刻一次的刺击才被
-     * 接受；血量池不适用或一击致命时，这一击才付出击杀的代价。配置可以承载尚未改造的武器的数值。
+     * 每次使用只举起一次架势，对随时可刺的持有者从不举起；能立刻磨好的持有者按下使用键即举起架势；只有刀在主手、不在冷却、
+     * 处于架势或随时可刺、且每刻一次的刺击才被接受；血量池不适用或一击致命时，这一击才付出击杀的代价。小刀本身没有随时可刺的
+     * 持有者：它的老兵与清道夫是立刻磨好，并从架势中刺出。配置可以承载尚未改造的武器的数值。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theRulesOfTheBladeArePure(TestContext context) {
@@ -146,6 +150,17 @@ public final class KnifeBladeGameTest implements FabricGameTest {
         check(!BladeRules.raises(true, false, true, false), "a running stance is not raised again");
         check(!BladeRules.raises(true, false, false, true), "a holder who is always ready has no stance");
 
+        check(BladeRules.sharpensAtOnce(true, true, false, false, false),
+                "the use key of an instant holder sharpens at once");
+        check(!BladeRules.sharpensAtOnce(false, true, false, false, false), "nobody else sharpens at once");
+        check(!BladeRules.sharpensAtOnce(true, false, false, false, false),
+                "no instant sharpening where no stance may be raised");
+        check(!BladeRules.sharpensAtOnce(true, true, true, false, false), "a running stance is not raised again at once");
+        check(!BladeRules.sharpensAtOnce(true, true, false, true, false), "a cooling blade is not sharpened at once");
+        check(!BladeRules.sharpensAtOnce(true, true, false, false, true),
+                "a blocked weapon action sharpens nothing at once");
+        check(!WatheKnife.PROFILE.alwaysReady(null), "nobody stabs with the knife without the stance");
+
         check(BladeRules.keepsStance(true, true, true, true, false), "a stance with nothing against it goes on");
         check(!BladeRules.keepsStance(false, true, true, true, false), "health mode off ends the stance");
         check(!BladeRules.keepsStance(true, false, true, true, false), "leaving the round ends the stance");
@@ -173,7 +188,8 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                 .alwaysReadyFor(holder -> true)
                 .build();
         check(kunai.plainDamage() == 0.2F && kunai.stabDamage() == 10.0F && kunai.reach() == 4.0
-                        && kunai.alwaysReady(null) && kunai.windupTicks(null, new ItemStack(Items.STICK)) <= 0,
+                        && kunai.alwaysReady(null) && kunai.windupTicks(null, new ItemStack(Items.STICK)) <= 0
+                        && !kunai.sharpensInstantly(null),
                 "the Kunai: 0.2 / 10, always ready, never sharpened");
         BladeProfile crossSword = BladeProfile.of(stack -> stack.isOf(Items.BLAZE_ROD), GameConstants.DeathReasons.KNIFE)
                 .damage(BladeRules.CROSS_SWORD_PLAIN_DAMAGE, BladeRules.CROSS_SWORD_STAB_DAMAGE)
@@ -182,7 +198,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                 .build();
         check(crossSword.plainDamage() == 0.5F && crossSword.stabDamage() == 12.0F && crossSword.stanceTicks() == 100
                         && crossSword.windupTicks(null, new ItemStack(Items.BLAZE_ROD)) == 11
-                        && !crossSword.alwaysReady(null),
+                        && !crossSword.alwaysReady(null) && !crossSword.sharpensInstantly(null),
                 "the Cross Sword: 0.5 / 12, sharpened");
         check(BladeRules.VENDETTA_KNIFE_PLAIN_DAMAGE == 0.1F && BladeRules.VENDETTA_KNIFE_STAB_DAMAGE == 7.0F
                         && BladeRules.SWORDFISH_PLAIN_DAMAGE == 0.1F && BladeRules.SWORDFISH_STAB_DAMAGE == 7.0F,
@@ -249,12 +265,11 @@ public final class KnifeBladeGameTest implements FabricGameTest {
      * release of the use key may come two ticks early, the client counts on its own clock), and the stance lasts 200
      * ticks whether the use key is held or not. In it the use key starts no new charge. When it
      * runs out there is no cooldown and the knife can be sharpened again at once; but the use that raised it, still
-     * held, raises nothing a second time. With health mode off, or for a holder who is always ready, a full charge
-     * raises nothing.
+     * held, raises nothing a second time. With health mode off a full charge raises nothing.
      * 磨刀：持续使用小刀到 Wathe 的前摇（11 刻）时举起架势，早一刻都不行（松开使用键可以早两刻，因为客户端按自己的时钟计数）；
      * 无论是否按住使用键，架势都持续 200 刻。架势中使用键
      * 不会开始新的蓄力。架势耗尽后没有冷却，可以立刻再次磨刀；但举起它的那次使用若仍按着，不会第二次举起架势。血量模式关闭时，
-     * 或对随时可刺的持有者，蓄满也不会举起任何架势。
+     * 蓄满也不会举起任何架势。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void sharpeningRaisesTheStanceAndItRunsOutWithoutACooldown(TestContext context) {
@@ -325,17 +340,6 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             attacker.stopUsingItem();
             stance.serverTick();
             round.sharpen();
-
-            // Always ready: no sharpening, no stance. / 随时可刺：不磨刀，也没有架势。
-            BladeStance.end(attacker);
-            attacker.stopUsingItem();
-            stance.serverTick();
-            round.game.addRole(attacker, Noellesroles.SCAVENGER);
-            check(WatheKnife.isAlwaysReady(attacker), "the Scavenger is always ready");
-            round.use();
-            setUseTicks(attacker, 100);
-            stance.serverTick();
-            check(!stance.isActive(), "a holder who is always ready has no stance");
         } finally {
             round.restore();
         }
@@ -563,13 +567,105 @@ public final class KnifeBladeGameTest implements FabricGameTest {
     }
 
     /**
-     * The NoellesRoles Scavenger is always ready: its stab arrives at Wathe's receiver without any stance, deals 70
-     * and costs nothing while the victim lives; the lethal blow pays the knife cooldown.
-     * NoellesRoles 的清道夫随时可刺：它的刺击不经任何架势到达 Wathe 的接收器，造成 70 点伤害，受害者存活时不付出任何代价；
-     * 致命一击付出小刀冷却。
+     * Instant sharpening (owner, 2026-11-30): the use key of a holder who sharpens the knife at once raises the stance
+     * on the spot, for its full 200 ticks, without an item use. Tried with the NoellesRoles Scavenger. Outside the
+     * stance that holder cannot stab a victim the pool covers, and the left-click is the plain click, one body point.
+     * In the stance the use key does nothing more. No instant sharpening with the knife cooling down, in the off
+     * hand, for a holder outside the round, or with health mode off, where the use key is what it was (for the
+     * Scavenger on the server, Wathe's raise).
+     * “立刻磨好”（所有者，2026-11-30）：能立刻磨好小刀的持有者按下使用键即当场举起架势，时长为完整的 200 刻，且不开始物品使用。
+     * 以 NoellesRoles 的清道夫验证。架势之外，该持有者无法刺中血量池覆盖的受害者，左键只是普通左键，即 1 点部位伤害。架势中
+     * 使用键不再有任何作用。小刀在冷却中、在副手、持有者不在对局中，或血量模式关闭时都不会立刻磨好——此时使用键与以往一致
+     * （对服务端的清道夫而言即 Wathe 的举刀）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theScavengerIsAlwaysReadyAndPaysTheCooldownOnALethalBlow(TestContext context) {
+    public void anInstantHolderSharpensWithTheUseKeyAndStabsOnlyFromTheStance(TestContext context) {
+        Round round = new Round(context, "instant");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(false, Noellesroles.SCAVENGER, WatheRoles.CIVILIAN);
+            round.join(victim);
+            round.world.getServer().setPvpEnabled(true);
+            endJoinProtection(victim);
+            aim(attacker, round.feet, CHEST_UP);
+            check(WatheKnife.sharpensInstantly(attacker) && WatheKnife.PROFILE.sharpensInstantly(attacker)
+                    && !WatheKnife.PROFILE.alwaysReady(attacker), "the Scavenger sharpens the knife at once");
+
+            // Health mode off: the use key is Wathe's raise, and no stance comes of it.
+            // 血量模式关闭：使用键就是 Wathe 的举刀，不会因此举起任何架势。
+            check(!BladeStance.sharpensAtOnce(attacker, Hand.MAIN_HAND), "no instant sharpening with health mode off");
+            round.use();
+            check(attacker.isUsingItem() && !stance.isActive(), "with health mode off the use key raises the knife only");
+            attacker.clearActiveItem();
+            stance.serverTick();
+
+            round.mode.setEnabled(true);
+            round.stab();
+            checkPool(round.body, "an instant holder's stab outside the stance", 35, 85, 70, 60, 60, 65, 65);
+            check(!round.game.isPlayerDead(victim.getUuid()) && !cooling(attacker) && !stance.isActive(),
+                    "outside the stance an instant holder stabs nobody the pool covers");
+            stance.serverTick();
+
+            victim.timeUntilRegen = 0;
+            attacker.attack(victim);
+            checkPool(round.body, "an instant holder's plain click outside the stance", 35, 84, 70, 60, 60, 65, 65);
+            check(!stance.isActive(), "a plain click raises nothing");
+
+            check(BladeStance.sharpensAtOnce(attacker, Hand.MAIN_HAND) && !BladeStance.sharpensAtOnce(attacker, Hand.OFF_HAND),
+                    "the main-hand use key of an instant holder sharpens at once");
+            round.use();
+            check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS && BladeStance.isActive(attacker),
+                    "the use key raises the stance on the spot, for 200 ticks: " + stance.ticksLeft());
+            check(!attacker.isUsingItem(), "instant sharpening starts no item use");
+            check(BladeStance.blocksUse(attacker, Hand.MAIN_HAND) && !BladeStance.sharpensAtOnce(attacker, Hand.MAIN_HAND),
+                    "in the stance the use key is refused");
+            round.use();
+            check(stance.ticksLeft() == BladeRules.STANCE_TICKS && !attacker.isUsingItem(),
+                    "the use key neither restarts the stance nor raises the knife in it");
+            stance.serverTick();
+            check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS - 1, "the stance counts down");
+
+            round.stab();
+            checkPool(round.body, "an instant holder's stance stab at the chest", 35, 14, 70, 60, 60, 65, 65);
+            check(stance.isActive() && !cooling(attacker), "a stab the victim survived costs nothing");
+
+            // What refuses it. / 拒绝“立刻磨好”的情况。
+            BladeStance.end(attacker);
+            stance.serverTick();
+            attacker.getItemCooldownManager().set(WatheItems.KNIFE, 100);
+            check(!BladeStance.sharpensAtOnce(attacker, Hand.MAIN_HAND), "a cooling knife is not sharpened at once");
+            round.use();
+            check(!stance.isActive(), "the use key of a cooling knife raises nothing");
+            attacker.getItemCooldownManager().remove(WatheItems.KNIFE);
+
+            round.game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+            check(!BladeStance.maySharpen(attacker) && !BladeStance.sharpensAtOnce(attacker, Hand.MAIN_HAND),
+                    "a holder outside the round sharpens nothing");
+            round.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            check(BladeStance.maySharpen(attacker), "the holder is back in the round");
+
+            round.game.addRole(attacker, WatheRoles.KILLER);
+            check(!WatheKnife.sharpensInstantly(attacker) && !BladeStance.sharpensAtOnce(attacker, Hand.MAIN_HAND),
+                    "an ordinary killer does not sharpen at once");
+            round.use();
+            check(attacker.isUsingItem() && !stance.isActive(), "an ordinary killer's use key starts the charge");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The NoellesRoles Scavenger: its stab arrives at Wathe's receiver from the stance its use key raised, deals 70
+     * and costs nothing while the victim lives; the lethal blow pays the knife cooldown and ends the stance. With
+     * health mode off its stab is one kill with no stance asked, as before.
+     * NoellesRoles 的清道夫：它的刺击从使用键举起的架势中到达 Wathe 的接收器，造成 70 点伤害，受害者存活时不付出任何代价；致命
+     * 一击付出小刀冷却并结束架势。血量模式关闭时，它的一刺即一杀，不要求任何架势，与以往相同。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theScavengerStabsFromItsInstantStanceAndPaysTheCooldownOnALethalBlow(TestContext context) {
         Round round = new Round(context, "scavenger");
         try {
             ServerPlayerEntity attacker = round.attacker;
@@ -578,14 +674,27 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             round.join(victim);
             aim(attacker, round.feet, CHEST_UP);
 
+            round.use();
+            check(round.stance.isActive(), "the Scavenger's use key raises the stance");
             round.stab();
             checkPool(round.body, "the Scavenger's stab at the chest", 35, 15, 70, 60, 60, 65, 65);
-            check(!round.stance.isActive() && !cooling(attacker), "no stance was needed and no cooldown is paid");
+            check(round.stance.isActive() && !cooling(attacker), "the stance goes on and no cooldown is paid");
             round.stance.serverTick();
             round.stab();
             check(round.game.isPlayerDead(victim.getUuid()) && cooling(attacker),
                     "the Scavenger's lethal blow kills and pays the cooldown");
             round.checkKnifeBody(victim);
+            check(!round.stance.isActive(), "the lethal blow ends the Scavenger's stance");
+
+            // Health mode off: one stab, one kill, no stance. / 血量模式关闭：一刺、一杀，没有架势。
+            round.mode.setEnabled(false);
+            round.revive(victim);
+            round.stance.serverTick();
+            attacker.getItemCooldownManager().remove(WatheItems.KNIFE);
+            aim(attacker, round.feet, CHEST_UP);
+            round.stab();
+            check(round.game.isPlayerDead(victim.getUuid()) && cooling(attacker) && !round.stance.isActive(),
+                    "with health mode off the Scavenger's stab kills at once and pays the cooldown");
         } finally {
             round.restore();
         }
@@ -593,14 +702,17 @@ public final class KnifeBladeGameTest implements FabricGameTest {
     }
 
     /**
-     * The Veteran: no sharpening, the stab is instant and deals 70. A use is spent by a lethal blow only, by a stab
-     * or by a plain click alike, the knife goes with the second, and there is never a cooldown. With health mode off
-     * every stab is a kill attempt and spends a use, as before.
-     * 老兵：不磨刀，刺击瞬发并造成 70 点伤害。只有致命一击才扣次数，无论来自刺击还是普通左键；第二次时刀随之消失，并且始终
-     * 没有冷却。血量模式关闭时，每一刺都是一次击杀尝试并扣一次次数，与以往相同。
+     * The Veteran: the use key raises the stance at once, and only from it does a stab land, for 70. Outside it the
+     * stab is dropped and the left-click is the plain click. A use is spent by a lethal blow only, by a stab or by a
+     * plain click alike, the knife goes with the second, and there is never a cooldown; a lethal blow ends the stance
+     * and the use key raises it again at once. With health mode off every stab is a kill attempt and spends a use,
+     * as before.
+     * 老兵：按下使用键立刻举起架势，只有从架势中刺出的一刺才会命中，造成 70 点伤害。架势之外的刺击被丢弃，左键只是普通左键。
+     * 只有致命一击才扣次数，无论来自刺击还是普通左键；第二次时刀随之消失，并且始终没有冷却；致命一击结束架势，而使用键可以
+     * 立刻再次举起。血量模式关闭时，每一刺都是一次击杀尝试并扣一次次数，与以往相同。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theVeteranStabsAtOnceAndAUseIsSpentOnlyByALethalBlow(TestContext context) {
+    public void theVeteranSharpensAtOnceAndAUseIsSpentOnlyByALethalBlow(TestContext context) {
         Round round = new Round(context, "veteran");
         try {
             ServerPlayerEntity attacker = round.attacker;
@@ -611,17 +723,32 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             endJoinProtection(victim);
             VeteranKnifeService.assignForRole(attacker, WatheRoles.VETERAN);
             VeteranKnifeComponent uses = VeteranKnifeComponent.KEY.get(attacker);
-            check(uses.getStabUsesLeft() == 2 && WatheKnife.isAlwaysReady(attacker), "a Veteran starts with two uses");
+            check(uses.getStabUsesLeft() == 2 && WatheKnife.sharpensInstantly(attacker), "a Veteran starts with two uses");
 
             aim(attacker, round.feet, CHEST_UP);
             round.stab();
-            checkPool(round.body, "the Veteran's stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the Veteran's stab outside the stance", 35, 85, 70, 60, 60, 65, 65);
+            check(uses.getStabUsesLeft() == 2 && !round.stance.isActive(), "a dropped stab spends no use");
+            round.stance.serverTick();
+
+            // Outside the stance the left-click only shoves: one body point. / 架势之外左键只是推人：1 点部位伤害。
+            victim.timeUntilRegen = 0;
+            attacker.attack(victim);
+            checkPool(round.body, "the Veteran's plain click outside the stance", 35, 84, 70, 60, 60, 65, 65);
+            check(uses.getStabUsesLeft() == 2 && !round.game.isPlayerDead(victim.getUuid()),
+                    "a plain click the victim survived spends no use");
+
+            round.use();
+            check(round.stance.isActive() && round.stance.ticksLeft() == BladeRules.STANCE_TICKS && !attacker.isUsingItem(),
+                    "the Veteran's use key raises the stance at once, with no item use");
+            round.stab();
+            checkPool(round.body, "the Veteran's stance stab at the chest", 35, 14, 70, 60, 60, 65, 65);
             check(uses.getStabUsesLeft() == 2 && !round.game.isPlayerDead(victim.getUuid()),
                     "a stab the victim survived spends no use: " + uses.getStabUsesLeft());
-            check(!cooling(attacker) && !round.stance.isActive(), "the Veteran has neither cooldown nor stance");
+            check(!cooling(attacker) && round.stance.isActive(), "the Veteran has no cooldown and keeps the stance");
 
             round.stab();
-            checkPool(round.body, "a second stab in the same server tick", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a second stab in the same server tick", 35, 14, 70, 60, 60, 65, 65);
 
             round.stance.serverTick();
             round.stab();
@@ -630,10 +757,16 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             check(uses.getStabUsesLeft() == 1 && attacker.getMainHandStack().isOf(WatheItems.KNIFE),
                     "the lethal blow spent one use and the knife stays: " + uses.getStabUsesLeft());
             check(!cooling(attacker), "the Veteran's kill starts no cooldown");
+            check(!round.stance.isActive(), "the lethal blow ends the Veteran's stance");
 
-            // A plain click that turns out lethal is a knife kill too. / 结果致命的普通左键同样是一次刀杀。
+            // At once again: the use key raises the next stance. / 立刻再来：使用键举起下一次架势。
             round.revive(victim);
             round.stance.serverTick();
+            round.use();
+            check(round.stance.isActive() && round.stance.ticksLeft() == BladeRules.STANCE_TICKS,
+                    "after a kill the Veteran's use key raises the stance again at once");
+
+            // A plain click that turns out lethal is a knife kill too. / 结果致命的普通左键同样是一次刀杀。
             round.body.setHealth(BodyPart.CHEST, 1);
             aim(attacker, round.feet, CHEST_UP);
             victim.timeUntilRegen = 0;
@@ -643,6 +776,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                     "the second kill spent the last use and the knife: " + uses.getStabUsesLeft());
             check(!cooling(attacker) && !round.game.isPlayerDead(attacker.getUuid()),
                     "killing a killer costs the Veteran nothing else");
+            check(!round.stance.isActive(), "the lethal click ends the stance");
 
             // Health mode off: a new knife, one stab, one kill, one use. / 血量模式关闭：一把新刀，一刺、一杀、一次次数。
             round.mode.setEnabled(false);
@@ -651,6 +785,9 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             attacker.getInventory().setStack(0, new ItemStack(WatheItems.KNIFE));
             VeteranKnifeService.addPurchasedKnife(attacker);
             aim(attacker, round.feet, CHEST_UP);
+            round.use();
+            check(!round.stance.isActive() && !attacker.isUsingItem(),
+                    "with health mode off the Veteran's use key raises neither a stance nor the knife");
             round.stab();
             check(round.game.isPlayerDead(victim.getUuid()), "with health mode off the Veteran's stab kills at once");
             check(uses.getStabUsesLeft() == 1 && !cooling(attacker),
@@ -678,6 +815,8 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             VeteranKnifeService.assignForRole(attacker, WatheRoles.VETERAN);
             aim(attacker, round.feet, CHEST_UP);
 
+            round.use();
+            check(round.stance.isActive(), "the Veteran's use key raises the stance");
             round.stab();
             checkPool(round.body, "the Veteran's stab at a civilian's chest", 35, 15, 70, 60, 60, 65, 65);
             check(!round.game.isPlayerDead(attacker.getUuid()) && !round.game.isPlayerDead(victim.getUuid()),

@@ -26,26 +26,30 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
  * main-hand blade has been in use for its profile's windup; once per item use, never while a stance runs, never for a
  * holder who is always ready, and only with the body-health system on for a player Wathe counts as playing and
  * alive), counts a running stance down, and ends it when the time is up or the holder no longer keeps it
- * ({@link BladeRules#keepsStance}). A release of the use key that reaches the server up to two ticks before its own
+ * ({@link BladeRules#keepsStance}). A holder who sharpens the weapon at once has it raised by the press of the use
+ * key instead, with no item use at all ({@link BladeStance#sharpenAtOnce}). A release of the use key that reaches the server up to two ticks before its own
  * count is full raises the stance as well ({@link #released}): the client counts the charge on its own clock. The item use itself is left alone: the client may go on holding the use key or
  * let go, the stance does not care. {@link BladeStance#end} ends it from outside (a lethal blow, an interrupted item
  * use).</p>
  *
  * <p>Sync: one VarInt, the ticks left, to the owner and to every player tracking them (others see the raised blade),
  * sent when the stance starts, when it ends and every 20 ticks in between. A client counts down between two syncs
- * but never below 1: only the server ends a stance.</p>
+ * but never below 1: only the server ends a stance. {@link #syncsApplied} counts the packets a client has applied, so
+ * that client code which shows a stance ahead of its first packet knows when the server has answered.</p>
  *
  * 稳定 CCA 契约 {@code sparkdlc:blade_stance}（NEVER_COPY，从不存盘）：磨好的刀的举刀架势（{@link BladeRules}）。
  * {@link #ticksLeft} 为架势剩余的时长，玩家不在架势中时为 0。
  *
  * <p>服务端为权威。每个服务端刻，它在看到某把刀的蓄力完成时开始架势（主手的刀已持续使用达到其配置的前摇；每次使用只生效
  * 一次，架势进行中不生效，对随时可刺的持有者不生效，并且只在部位血量系统开启、玩家被 Wathe 认定在局中存活时生效），对进行中的
- * 架势倒计时，并在时间耗尽或持有者不再满足保持条件时结束它（{@link BladeRules#keepsStance}）。松开使用键的操作若在服务端自身计数
+ * 架势倒计时，并在时间耗尽或持有者不再满足保持条件时结束它（{@link BladeRules#keepsStance}）。能立刻磨好武器的持有者则由按下
+ * 使用键直接举起架势，完全不经过物品使用（{@link BladeStance#sharpenAtOnce}）。松开使用键的操作若在服务端自身计数
  * 满之前至多两刻到达，同样会举起架势（{@link #released}）：客户端按自己的时钟计蓄力。物品使用本身不受干预：客户端可以
  * 继续按住使用键，也可以松开，架势与此无关。{@link BladeStance#end} 用于从外部结束它（致命一击、物品使用被打断）。</p>
  *
  * <p>同步：一个 VarInt，即剩余刻数，发给本人以及所有正在追踪该玩家的玩家（其他人能看到举起的刀），在架势开始、结束时以及
- * 其间每 20 刻发送一次。客户端在两次同步之间自行倒计时，但不会低于 1：只有服务端能结束架势。</p>
+ * 其间每 20 刻发送一次。客户端在两次同步之间自行倒计时，但不会低于 1：只有服务端能结束架势。{@link #syncsApplied} 统计客户端
+ * 已应用的同步包数量，使“先于首个同步包显示架势”的客户端代码能够得知服务端已经作答。</p>
  */
 public final class BladeStanceComponent implements AutoSyncedComponent, ServerTickingComponent, ClientTickingComponent {
     public static final ComponentKey<BladeStanceComponent> KEY = ComponentRegistry.getOrCreate(
@@ -73,6 +77,8 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
     private boolean chargeSpent;
     /** Server only: a stab was accepted since the last server tick. / 仅服务端：自上一个服务端刻以来已接受过一次刺击。 */
     private boolean struck;
+    /** Client only: how many sync packets were applied. / 仅客户端：已应用的同步包数量。 */
+    private int syncsApplied;
 
     public BladeStanceComponent(PlayerEntity player) {
         this.player = player;
@@ -87,6 +93,15 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
     }
 
     /**
+     * Client only: how many sync packets this component has applied since it was created; it changes whenever the
+     * server says anything about the stance, also when what it says is what the client already shows.
+     * 仅客户端：该组件自创建以来已应用的同步包数量；只要服务端就架势发来任何消息它就会变化，即使内容与客户端当前显示的相同。
+     */
+    public int syncsApplied() {
+        return syncsApplied;
+    }
+
+    /**
      * Server only: whether the stance runs and was raised with {@code profile}.
      * 仅服务端：架势是否正在进行，且是用 {@code profile} 举起的。
      */
@@ -96,8 +111,9 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
 
     /**
      * Server only: raises the stance of {@code profile} from the selected hotbar slot. Does not ask whether a stance
-     * may start; the server tick does ({@link #serverTick}).
-     * 仅服务端：从当前选中的快捷栏格举起 {@code profile} 的架势。不判断架势能否开始；那是服务端刻的职责（{@link #serverTick}）。
+     * may start; its callers do ({@link #serverTick}, {@link #released}, {@link BladeStance#sharpenAtOnce}).
+     * 仅服务端：从当前选中的快捷栏格举起 {@code profile} 的架势。不判断架势能否开始；那是调用方的职责（{@link #serverTick}、
+     * {@link #released}、{@link BladeStance#sharpenAtOnce}）。
      */
     void start(BladeProfile profile) {
         ticksLeft = profile.stanceTicks();
@@ -229,6 +245,7 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
     @Override
     public void applySyncPacket(RegistryByteBuf buf) {
         ticksLeft = Math.max(0, Math.min(MAX_SYNCED_TICKS, buf.readVarInt()));
+        syncsApplied++;
     }
 
     @Override

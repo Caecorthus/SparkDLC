@@ -30,6 +30,14 @@ import java.util.Optional;
  * 老兵加强要求和清道夫一样无蓄力、无举刀声，所以客户端在 use 开头直接找目标并发包，
  * 然后取消原逻辑。服务端还会收到一次右键物品包；那部分由 common 侧
  * {@code VeteranServerKnifeUseMixin} 继续拦截，避免附近其他玩家听到服务端广播的举刀声。</p>
+ *
+ * <p>Body-health mode (owner, 2026-11-30): where the use key is an instant sharpening
+ * ({@code mixin.item.knife.KnifeItemInstantSharpenMixin}, HEAD at priority 900) that mixin answers first and this
+ * handler is not reached, so no stab packet leaves from the use key; the Veteran then stabs with the attack key from
+ * the stance. With health mode off, and for a holder outside the round, this handler runs as it always did.
+ * 部位血量模式（所有者，2026-11-30）：当使用键属于“立刻磨好”时（{@code mixin.item.knife.KnifeItemInstantSharpenMixin}，HEAD，
+ * 优先级 900），由该 mixin 先行作答，本处理器不会被执行，因此使用键不再发出刺击包；老兵随后在架势中用攻击键刺出。血量模式关闭
+ * 时，以及持有者不在对局中时，本处理器一切照旧。</p>
  */
 @Mixin(KnifeItem.class)
 public abstract class VeteranInstantKnifeMixin {

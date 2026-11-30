@@ -1037,6 +1037,20 @@ def watheClientMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/util/GunDropPayload\$Receiver.class",
                 providerMethod: "receive",
                 providerDescriptor: "(Ldev/doctor4t/wathe/util/GunDropPayload;Lnet/fabricmc/fabric/api/client/networking/v1/ClientPlayNetworking\$Context;)V"
+        ],
+        [
+                // Blade stance (body-health mode): the client half of Wathe's knife release (KnifeItem#onStoppedUsing,
+                // a vanilla override, remapped in the shipped jar) sends no stab where the release only sharpens.
+                // 举刀架势（部位血量模式）：Wathe 小刀松手的客户端部分（KnifeItem#onStoppedUsing，原版方法的重写，发布包中已重映射）
+                // 在松手只是磨刀的情况下不发送刺击。
+                configName: "item.knife.KnifeItemBladeReleaseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/item/knife/KnifeItemBladeReleaseMixin.class",
+                handler: "sparkdlc\$releaseOnlySharpens",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_7840(Lnet/minecraft/class_1799;Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;I)V",
+                providerEntry: "dev/doctor4t/wathe/item/KnifeItem.class",
+                providerMethod: "method_7840",
+                providerDescriptor: "(Lnet/minecraft/class_1799;Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;I)V"
         ]
 ]
 
@@ -1570,6 +1584,22 @@ def watheCommonMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/util/KnifeStabPayload\$Receiver.class",
                 providerMethod: "receive",
                 providerDescriptor: "(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // Blade stance, instant sharpening (owner 2026-11-30): HEAD 900 on Wathe's KnifeItem#use (a vanilla
+                // override, remapped in the shipped jar), before the default-1000 handlers that stab or raise from the
+                // use key (Veteran, Silencer, NoellesRoles' Scavenger). Common config, so it answers on both sides.
+                // 举刀架势的“立刻磨好”（所有者 2026-11-30）：Wathe 的 KnifeItem#use（原版方法的重写，发布包中已重映射）上的 HEAD 900，
+                // 先于默认 1000 的、从使用键刺出或举刀的处理器（老兵、静语者、NoellesRoles 的清道夫）。位于通用配置，因此两端都作答。
+                configName: "item.knife.KnifeItemInstantSharpenMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/item/knife/KnifeItemInstantSharpenMixin.class",
+                handler: "sparkdlc\$sharpenAtOnce",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_7836(Lnet/minecraft/class_1937;Lnet/minecraft/class_1657;Lnet/minecraft/class_1268;)Lnet/minecraft/class_1271;",
+                priority: 900,
+                providerEntry: "dev/doctor4t/wathe/item/KnifeItem.class",
+                providerMethod: "method_7836",
+                providerDescriptor: "(Lnet/minecraft/class_1937;Lnet/minecraft/class_1657;Lnet/minecraft/class_1268;)Lnet/minecraft/class_1271;"
         ]
 ]
 

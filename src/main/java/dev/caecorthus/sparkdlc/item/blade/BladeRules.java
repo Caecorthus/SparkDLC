@@ -83,6 +83,21 @@ public final class BladeRules {
     }
 
     /**
+     * Whether a press of the use key sharpens the blade at once, for a holder whose weapon needs no windup
+     * ({@code instant}, {@link BladeProfile#sharpensInstantly}): the press itself raises the stance, under the
+     * conditions a completed charge would ({@code maySharpen}), never while a stance already runs, never with the
+     * blade cooling down and never while the holder's weapon action is blocked. Such a holder still stabs only from
+     * the stance: outside it the left-click is the plain click.
+     * 按下使用键是否立刻磨好刀——针对武器无需前摇的持有者（{@code instant}，{@link BladeProfile#sharpensInstantly}）：按键本身即
+     * 举起架势，条件与蓄力完成时相同（{@code maySharpen}），已处于架势时不生效，刀在冷却中时不生效，持有者的武器动作被禁用时
+     * 也不生效。这类持有者同样只能在架势中刺出：架势之外的左键仍是普通左键。
+     */
+    public static boolean sharpensAtOnce(boolean instant, boolean maySharpen, boolean inStance, boolean coolingDown,
+                                         boolean actionBlocked) {
+        return instant && maySharpen && !inStance && !coolingDown && !actionBlocked;
+    }
+
+    /**
      * Whether a running stance goes on: the body-health system is on, the holder is still playing and alive, the
      * blade it was raised with is still in the main hand, in the slot it was raised from, and is not cooling down.
      * 进行中的架势是否继续：部位血量系统开启、持有者仍在局中存活、举起时所用的刀仍在主手且仍在原来的快捷栏格、并且没有进入冷却。

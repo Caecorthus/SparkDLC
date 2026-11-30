@@ -443,7 +443,12 @@
     "role.jiahao.sphinxhao.SphinxHaoGunEquipMixin",
     "entity.RealityAnchorInstinctGateMixin",
     "health.TopLeftHudMoodRendererMixin",
-    "health.BodyHitboxDebugMixin"
+    "health.BodyHitboxDebugMixin",
+    "item.blade.BladeStanceInputMixin",
+    "item.blade.BladeStanceReleaseMixin",
+    "item.blade.BladeStanceArmPoseMixin",
+    "item.blade.BladeStanceFirstPersonMixin",
+    "item.knife.KnifeItemBladeReleaseMixin"
   ],
   "injectors": {
     "defaultRequire": 1

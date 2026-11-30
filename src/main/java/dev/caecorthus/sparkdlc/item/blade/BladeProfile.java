@@ -13,7 +13,8 @@ import java.util.function.Predicate;
 /**
  * One weapon of the blade mechanic ({@link BladeRules}): which stacks it is, what its plain click and its stab deal,
  * how far its stab reaches, the death reason of its kills, how long it has to be held to be sharpened and for how
- * long it then stays raised, who stabs with it without sharpening, and what a lethal plain click costs. A profile is
+ * long it then stays raised, who sharpens it at once by pressing the use key, who stabs with it without any stance,
+ * and what a lethal plain click costs. A profile is
  * data and callbacks; the shared code ({@link BladeStance}, {@link BladeStrike}) knows no weapon and no role. The
  * weapon's own feature builds its profile and registers it in {@link BladeProfiles} at start-up.
  *
@@ -21,7 +22,8 @@ import java.util.function.Predicate;
  * {@code GameConstants.DeathReasons} by reference, so a weapon that kills with one of them passes the constant.</p>
  *
  * 刀刃机制（{@link BladeRules}）中的一把武器：对应哪些物品堆、普通左键与刺击各造成多少伤害、刺击够得着多远、击杀所用的死因、
- * 需要按住多久才算磨好以及之后保持举起多久、谁不必磨刀即可刺出，以及致命的普通左键要付出什么。配置只是数据与回调；共用代码
+ * 需要按住多久才算磨好以及之后保持举起多久、谁按下使用键即可立刻磨好、谁不必进入架势即可刺出，以及致命的普通左键要付出什么。
+ * 配置只是数据与回调；共用代码
  * （{@link BladeStance}、{@link BladeStrike}）不涉及任何武器或职业。武器所属的功能在启动时构造配置并登记到
  * {@link BladeProfiles}。
  *
@@ -36,6 +38,7 @@ public final class BladeProfile {
     private final int stanceTicks;
     private final Identifier deathReason;
     private final Windup windup;
+    private final Predicate<PlayerEntity> sharpensInstantly;
     private final Predicate<PlayerEntity> alwaysReady;
     private final BiPredicate<PlayerEntity, ItemStack> raisesInStance;
     private final PlainClick plainClick;
@@ -48,6 +51,7 @@ public final class BladeProfile {
         this.stanceTicks = builder.stanceTicks;
         this.deathReason = builder.deathReason;
         this.windup = builder.windup;
+        this.sharpensInstantly = builder.sharpensInstantly;
         this.alwaysReady = builder.alwaysReady;
         this.raisesInStance = builder.raisesInStance;
         this.plainClick = builder.plainClick;
@@ -102,8 +106,20 @@ public final class BladeProfile {
     }
 
     /**
-     * Whether {@code holder} stabs with this weapon without the stance. Both sides.
-     * {@code holder} 是否不必进入架势即可用这把武器刺出。两端通用。
+     * Whether {@code holder} sharpens this weapon at once: a press of the use key raises the stance without any
+     * windup and without starting an item use ({@link BladeStance#sharpenAtOnce}). Such a holder still stabs only
+     * from the stance. Both sides.
+     * {@code holder} 是否能立刻磨好这把武器：按下使用键即举起架势，没有前摇，也不会开始物品使用
+     * （{@link BladeStance#sharpenAtOnce}）。这类持有者同样只能在架势中刺出。两端通用。
+     */
+    public boolean sharpensInstantly(PlayerEntity holder) {
+        return sharpensInstantly.test(holder);
+    }
+
+    /**
+     * Whether {@code holder} stabs with this weapon without the stance at all (no weapon uses this yet; it is kept
+     * for weapons whose use key itself stabs). Both sides.
+     * {@code holder} 是否完全不必进入架势即可用这把武器刺出（目前没有武器使用；为“使用键本身即刺出”的武器保留）。两端通用。
      */
     public boolean alwaysReady(PlayerEntity holder) {
         return alwaysReady.test(holder);
@@ -162,6 +178,7 @@ public final class BladeProfile {
         private double reach = 3.0;
         private int stanceTicks = BladeRules.STANCE_TICKS;
         private Windup windup = (holder, stack) -> 0;
+        private Predicate<PlayerEntity> sharpensInstantly = holder -> false;
         private Predicate<PlayerEntity> alwaysReady = holder -> false;
         private BiPredicate<PlayerEntity, ItemStack> raisesInStance = (holder, stack) -> false;
         private PlainClick plainClick = (attacker, victim) -> PlainClick.NOTHING;
@@ -191,6 +208,15 @@ public final class BladeProfile {
         /** The weapon is sharpened by holding it in use. / 该武器通过持续使用来磨刀。 */
         public Builder sharpenedAfter(Windup windup) {
             this.windup = Objects.requireNonNull(windup, "windup");
+            return this;
+        }
+
+        /**
+         * Who sharpens the weapon at once with a press of the use key, instead of holding it for its windup.
+         * 谁按下使用键即可立刻磨好这把武器，而不必按住到前摇结束。
+         */
+        public Builder sharpenedAtOnceBy(Predicate<PlayerEntity> sharpensInstantly) {
+            this.sharpensInstantly = Objects.requireNonNull(sharpensInstantly, "sharpensInstantly");
             return this;
         }
 

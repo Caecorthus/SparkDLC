@@ -30,14 +30,15 @@ import org.jetbrains.annotations.Nullable;
  * 如果发包者是老兵，就由这里完整接管刺杀并取消 Wathe 原逻辑，从而同时做到：
  * 无刺杀音效、刺杀后无刀 CD、支持多把商店匕首累计次数，以及避免原版 0/1/2 次组件吞掉新买的刀。</p>
  *
- * <p>Body-health mode ({@code item.knife.WatheKnife}): where the pool applies to the victim the stab is still instant
- * (the Veteran, like a Coroner with the instant knife, is always ready and never sharpens), but it deals the knife's
- * 7 damage instead of killing, and a use is spent only by a lethal blow, a stab or a plain click alike: uses count
- * kills, not stabs. The punishment for knifing a good player is settled for a lethal blow only. Where the pool does
+ * <p>Body-health mode ({@code item.knife.WatheKnife}): where the pool applies to the victim the Veteran, like a
+ * Coroner with the instant knife, stabs only from the blade stance, which the press of the use key raises at once
+ * (no windup; outside the stance the left-click is the plain click, so a shove never kills by accident). A stab
+ * deals the knife's 7 damage instead of killing, and a use is spent only by a lethal blow, a stab or a plain click
+ * alike: uses count kills, not stabs. The punishment for knifing a good player is settled for a lethal blow only. Where the pool does
  * not apply every line below runs as it always did.
- * 部位血量模式（{@code item.knife.WatheKnife}）：血量池适用于受害者时，刺击仍是瞬发的（老兵与借得瞬发刀的验尸官一样随时可刺，
- * 从不磨刀），但造成小刀的 7 点伤害而不是直接击杀，并且只有致命一击才扣次数——无论来自刺击还是普通左键：次数按击杀计，而不是按
- * 刺击计。刀到好人的惩罚只在致命一击时结算。血量池不适用时，下方每一行都与以往完全一致。</p>
+ * 部位血量模式（{@code item.knife.WatheKnife}）：血量池适用于受害者时，老兵与借得瞬发刀的验尸官一样只能在举刀架势中刺出，
+ * 而按下使用键即可立刻举起架势（没有前摇；架势之外的左键是普通左键，因此推人不会误杀）。一刺造成小刀的 7 点伤害而不是直接击杀，
+ * 并且只有致命一击才扣次数——无论来自刺击还是普通左键：次数按击杀计，而不是按刺击计。刀到好人的惩罚只在致命一击时结算。血量池不适用时，下方每一行都与以往完全一致。</p>
  */
 public final class VeteranKnifeService {
     private VeteranKnifeService() {
@@ -109,11 +110,13 @@ public final class VeteranKnifeService {
         if (!SparkFactionApi.canAffectPlayer(player, target, GameConstants.DeathReasons.KNIFE)) {
             return true;
         }
-        // Body-health mode (item.knife.WatheKnife): the Veteran is always ready, so the stab needs no stance, only the
-        // knife in the main hand, off cooldown, and at most one stab per server tick. Asked before the parry, so a
-        // dropped stab never spends the victim's counter. A crow stand-in keeps the old outcome (its owner dies).
-        // 部位血量模式（item.knife.WatheKnife）：老兵随时可刺，这一刺不需要架势，只要求刀在主手、不在冷却中，且每个服务端刻
-        // 至多一刺。先于格挡询问，因此被丢弃的刺击不会消耗受害者的反制。乌鸦替身保持原有结果（其主人直接死亡）。
+        // Body-health mode (item.knife.WatheKnife): the stab needs the stance like anybody's (the Veteran raises it
+        // at once with the use key), the knife in the main hand, off cooldown, and at most one stab per server tick.
+        // Asked before the parry, so a dropped stab never spends the victim's counter. A crow stand-in keeps the old
+        // outcome (its owner dies).
+        // 部位血量模式（item.knife.WatheKnife）：这一刺与任何人的一样需要架势（老兵按下使用键即可立刻举起），并要求刀在主手、
+        // 不在冷却中，且每个服务端刻至多一刺。先于格挡询问，因此被丢弃的刺击不会消耗受害者的反制。乌鸦替身保持原有结果
+        // （其主人直接死亡）。
         boolean standIn = WatheKnife.isStandIn(player, payload.target(), target);
         if (WatheKnife.refusesStab(player, target, standIn)
                 || SparkTraitsApi.blocksOrCancelsMeleeAttack(player, target, player.getStackInHand(usedHand))) {
@@ -211,8 +214,8 @@ public final class VeteranKnifeService {
         if (!SparkFactionApi.canAffectPlayer(player, target, GameConstants.DeathReasons.KNIFE)) {
             return true;
         }
-        // Body-health mode: always ready like the Veteran, with no use counter (see handleKnifeStab).
-        // 部位血量模式：与老兵一样随时可刺，但没有次数（见 handleKnifeStab）。
+        // Body-health mode: from the stance like the Veteran, with no use counter (see handleKnifeStab).
+        // 部位血量模式：与老兵一样从架势中刺出，但没有次数（见 handleKnifeStab）。
         boolean standIn = WatheKnife.isStandIn(player, payload.target(), target);
         if (WatheKnife.refusesStab(player, target, standIn)
                 || SparkTraitsApi.blocksOrCancelsMeleeAttack(player, target, player.getStackInHand(usedHand))) {

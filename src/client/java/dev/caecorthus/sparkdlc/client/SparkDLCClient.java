@@ -27,6 +27,8 @@ import dev.caecorthus.sparkdlc.client.hooks.WitchCohortClientHooks;
 import dev.caecorthus.sparkdlc.client.hooks.WitchInstinctSuppressionClientHooks;
 import dev.caecorthus.sparkdlc.client.hooks.WitchPoisonVisionClientHooks;
 import dev.caecorthus.sparkdlc.client.hud.charge.ChargeIndicatorHud;
+import dev.caecorthus.sparkdlc.client.item.blade.BladeStanceClient;
+import dev.caecorthus.sparkdlc.client.item.knife.WatheKnifeClient;
 import dev.caecorthus.sparkdlc.client.input.InstinctKeyController;
 import dev.caecorthus.sparkdlc.client.instinct.InstinctViewer;
 import dev.caecorthus.sparkdlc.client.item.CapsuleClient;
@@ -283,6 +285,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         registerSharedAbilityKey();
         registerWitchCohortAndPoisonVision();
         registerLateRoleHubs();
+        registerBladeClient();
     }
 
     /**
@@ -927,6 +930,20 @@ public final class SparkDLCClient implements ClientModInitializer {
         // USEC client hub, appended last: scope, HUD, attachment screen, impact cracks.
         // USEC 客户端注册中心，追加在最后：开镜、HUD、配件界面、命中裂痕。
         UsecClientModule.register();
+    }
+
+    /**
+     * The client half of the blade mechanic of body-health mode ({@code client.item.blade}) and its weapons (so far
+     * the Wathe knife, {@code client.item.knife}). The last step, as the blade mechanic is the last gameplay step on
+     * the common side: its {@code UseItemCallback} listener answers after every other one (the locks that fail a use
+     * and the common {@code BladeStance.blocksUse}), and every earlier listener keeps its place.
+     * 部位血量模式下刀刃机制的客户端部分（{@code client.item.blade}）及其武器（目前为 Wathe 小刀，{@code client.item.knife}）。
+     * 它是最后一个步骤，正如刀刃机制在公共端是最后一个玩法步骤：它的 {@code UseItemCallback} 监听器在其他所有监听器（让使用失败的
+     * 各种锁，以及公共端的 {@code BladeStance.blocksUse}）之后作答，之前的每个监听器都保持原位。
+     */
+    private static void registerBladeClient() {
+        BladeStanceClient.register();
+        WatheKnifeClient.register();
     }
 
     /** The settings of the mod, loaded in the first start-up step. / 本模组的设置，在启动的第一个步骤中加载。 */

@@ -7053,8 +7053,10 @@ Seeker car.
       (`wathe:shot_innocent`) as for any effective innocent; Coroner and Silencer: none (their own rules). In
       body-health mode the crow keeps that outcome (`WatheKnife.isStandIn`: the owner dies outright, no stance
       asked), while a stab at a player the pool covers follows the blade rules of `CONTEXT.md` (Body health): the
-      Veteran and the instant Coroner are always ready and a Veteran use is spent by a lethal blow only, the
-      Silencer stabs from the stance and pays its cooldown for a lethal blow only.
+      Veteran and the instant Coroner stab only from the stance, which their use key raises at once (instant
+      sharpening, owner 2026-11-30; their use key no longer stabs in body-health mode), and a Veteran use is spent
+      by a lethal blow only; the Silencer sharpens like any knife, stabs from the stance and pays its cooldown for a
+      lethal blow only.
     - SparkStrength Undercover tomahawk: the client gate accepts `isBlackRavenCrow`, the server strikes the owner from
       `crowMeleeStandIn` (reach 3 + 0.5, crit sound at the crow); `sparkdlc:tomahawk`; the tomahawk's 小脑 rule
       and its kill cooldown.

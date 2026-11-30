@@ -57,6 +57,16 @@ public final class InventoryShopPanel {
         public int semanticPages() {
             return split ? 2 : 1;
         }
+
+        /**
+         * Entries the 商店 panel is laid out for: those on the current semantic page, but at least one while the shop
+         * is split, so an empty semantic page (a Bandit shop of workbench entries only) still shows the panel and its
+         * arrows to step back, as the former page switch did. / 商店面板布局所用的商品数：当前语义页上的商品数；但商店分页时
+         * 至少为 1，使空的语义页（只有改装页商品的强盗商店）仍显示面板及可翻回的箭头，与原先的翻页按钮一致。
+         */
+        public int panelEntries() {
+            return split ? Math.max(1, onPage.size()) : onPage.size();
+        }
     }
 
     /**

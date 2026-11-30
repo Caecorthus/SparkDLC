@@ -46,7 +46,11 @@ public final class ShopEntryPainter {
     private static final int COUNT_RIGHT = 17;
     private static final int COUNT_TOP = 9;
     private static final int COUNT_COLOR = 0xFFFFFFFF;
-    /** Widest price label: the well pitch less 2 px of air. / 价格标签最大宽度：凹槽间距减 2 像素留白。 */
+    /**
+     * Widest price label: the well pitch less 2 px of air. The info card mirrors this label and well geometry for its
+     * tooltip ({@code InventoryInfoCard.prepare}). / 价格标签最大宽度：凹槽间距减 2 像素留白。信息卡为其提示框镜像了此标签与
+     * 凹槽的几何（{@code InventoryInfoCard.prepare}）。
+     */
     private static final int LABEL_MAX_WIDTH = InventoryScreenLayout.SHOP_PITCH - 2;
 
     private ShopEntryPainter() {
@@ -71,8 +75,6 @@ public final class ShopEntryPainter {
         if (unavailable) {
             ExpressUi.veil(context, font, wellX, wellY, ExpressUi.WELL_SIZE,
                     onCooldown ? shop.getRemainingCooldown(entry.id()) : 0);
-        } else if (hovered) {
-            ExpressUi.hover(context, wellX, wellY, ExpressUi.WELL_SIZE);
         }
         if (shop.getMaxStock(entry.id()) > 0) {
             int remaining = shop.getRemainingStock(entry.id());
@@ -82,6 +84,12 @@ public final class ShopEntryPainter {
             context.drawText(font, stock, x + COUNT_RIGHT - font.getWidth(stock), y + COUNT_TOP,
                     remaining > 0 ? COUNT_COLOR : InventoryCardPaint.ALERT_TEXT, true);
             context.getMatrices().pop();
+        }
+        if (!unavailable && hovered) {
+            // After the stock count, so the one hover covers the item and its count like every other well (the
+            // overlay layer ignores depth; ExpressUi.hover flushes the count first). 在库存数之后绘制，使悬停样式像其他
+            // 凹槽一样同时盖住物品与数量（叠加层不做深度测试；ExpressUi.hover 会先提交数量文字）。
+            ExpressUi.hover(context, wellX, wellY, ExpressUi.WELL_SIZE);
         }
         if (hovered) {
             widget.screen.renderLimitedInventoryTooltip(context, entry.stack());

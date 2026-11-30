@@ -122,7 +122,7 @@ public final class InventoryScreenZones {
         boolean equipmentShown = LimitedInventoryArmorSlots.applies(screen, handler);
         boolean headset = equipmentShown && LimitedInventoryArmorSlots.headsetShown(screen, handler, screen.player);
         return InventoryScreenLayout.Contents.DEFAULT
-                .withShop(shopEntries.onPage().size(), shopEntries.semanticPages())
+                .withShop(shopEntries.panelEntries(), shopEntries.semanticPages())
                 .withBackpackRow(true)
                 .withEquipment(equipmentShown, headset);
     }

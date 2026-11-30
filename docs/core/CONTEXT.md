@@ -529,7 +529,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   from the personal plus shown team balance, `READY_TEXT` when the engine bonus discounts it; other currencies through
   `client/text/ShopCurrencyTexts`), and two `ShopPageArrowWidget`s in the header step the display pages (entries
   that do not fit the rows above the 背包 panel; a client-only index reset when the count changes) and the Bandit's
-  semantic pages (`client/gui/shop/ShopPages`, remembered across reopening). Purchase indexes are Wathe's.
+  semantic pages (`client/gui/shop/ShopPages`, remembered across reopening; a split shop keeps its panel and arrows
+  on an empty page). Purchase indexes are Wathe's. The info card and the docked guidebook leave the entries to the
+  SHOP zone widget; the card's tooltip steers by their wells and labels (geometry mirrored in `InventoryInfoCard.prepare`).
   Mixins: `client/mixin/inventory/LimitedInventoryScreenPanelMixin` (`init` RETURN attaches the zones, `render`
   HEAD refreshes them, Wathe's strip texture becomes the panel, the logo is no longer drawn),
   `LimitedHandledScreenHoverMixin` (Wathe's `drawSlotHighlight` becomes `ExpressUi.hover` on that screen only),

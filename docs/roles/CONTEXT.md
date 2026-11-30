@@ -733,6 +733,10 @@ Current build baseline:
     `MagicianPlaybackActionExecutor` replays through a `FakePlayer` proxy that carries the owner's UUID; weapon
     targets are picked like Wathe's own (`ProjectileUtil.getCollision`, cut by blocks) and never the owner; a
     recorded left-click replays as a punch, a knife stab needs the knife in hand, a bat kill needs `BAT_HIT`.
+    In body-health mode every accepted stance stab is recorded, lethal or not, and each replays as the knife's blow
+    (`item.knife.WatheKnife.strikeFrom`: 7 on the part the puppet's look strikes, the owner as attacker, no stance
+    asked; the old kill where the pool does not apply or a crow stood in), with the proxy's cooldown written only
+    after a blow that costs a kill.
     A recorded SparkStrength M67 throw replays through SparkStrength's own session
     (`role/killer/magician/MagicianM67Replay`, forum T-0015, 2026-10-25): the replayed use first lets SparkStrength note
     the proxy's M67 and drops its equip lock, an unchanged hand M67 keeps its stack object across frames
@@ -2865,7 +2869,8 @@ Current build baseline:
     while STARTING). Stamina: the single USEC regen mixin boosts
     `UsecStaminaRules.boostsRole` (USEC or BEAR).
   - Helmet (WP2, `bear/helmet/`, `client/role/civilian/bear/helmet/`): `RysTHelmetItem` is a head-slot vanilla `Equipment` (not an
-    `ArmorItem`: no armor points; iron equip sound), so only the head armor slot takes it, right-click in hand and
+    `ArmorItem`: no armor points; iron equip sound; 70 durability and `sparkdlc:body_armor` 2.5 / 2, head armour for
+    the body-health pool only, worn by body damage alone), so only the head armor slot takes it, right-click in hand and
     shift-click equip it, and vanilla `HeadFeatureRenderer` draws the art model (`display.head` scale 1.6; head box
     [4,12]^3, +x the wearer's right) for everyone; predicate `sparkdlc:visor_up` (`RysTModelPredicates`, 1 = raised)
     picks `item/rys_t_visor_up` (art v9 2026-11-11, owner call: a plain cube shell x 3..13, y 4..13, z 3..13 with no
@@ -4978,7 +4983,9 @@ floor on every other participant within 8 blocks, queued at the hit and applied 
 SparkFactionAPI `ForcedCooldowns.raiseAll(player, CooldownKind.ITEM, …)` (exact, never shortened; role-skill counters
 untouched; the registry's exemptions skip the Seeker car and NoellesRoles `timed_bomb`, whose cooldown is the Bomber
 pass gate); a hand-held
-stab, recognised only by `FiendStabScope` around Wathe's `KnifeStabPayload` receiver, +50 gold and 4 notes;
+stab, recognised only by `FiendStabScope` around Wathe's `KnifeStabPayload` receiver, +50 gold and 4 notes
+(in body-health mode the blocked kill is the stab's lethal blow, so the stabs the Fiend's pool survives pay nothing,
+and a lethal plain knife click, which settles outside that receiver, pays nothing either);
 `wathe:bat_hit` and `sparkdlc:ceremonial_blade` +100 gold. A bomb the Fiend passed that kills its direct
 recipient pays +50 only while the Fiend is still dormant (server-only `FiendBombLedger`). The Taotie cannot
 swallow a dormant Fiend (SparkWitch guard on NoellesRoles `TaotiePlayerComponent.swallowPlayer`; SparkFactionAPI's
@@ -6950,7 +6957,11 @@ Seeker car.
     - SparkStrength Veteran knife, Coroner instant silent knife and Silencer knife: their HEAD takeovers in
       `KnifeStabPayload$Receiver` resolve a non-player id through `SparkRoleApi.crowMeleeStandIn` (reach 3 + 0.5) and
       run their own player path on the owner; `wathe:knife`; Veteran: `InnocentKnifeKillRules` 小脑
-      (`wathe:shot_innocent`) as for any effective innocent; Coroner and Silencer: none (their own rules).
+      (`wathe:shot_innocent`) as for any effective innocent; Coroner and Silencer: none (their own rules). In
+      body-health mode the crow keeps that outcome (`WatheKnife.isStandIn`: the owner dies outright, no stance
+      asked), while a stab at a player the pool covers follows the blade rules of `CONTEXT.md` (Body health): the
+      Veteran and the instant Coroner are always ready and a Veteran use is spent by a lethal blow only, the
+      Silencer stabs from the stance and pays its cooldown for a lethal blow only.
     - SparkStrength Undercover tomahawk: the client gate accepts `isBlackRavenCrow`, the server strikes the owner from
       `crowMeleeStandIn` (reach 3 + 0.5, crit sound at the crow); `sparkdlc:tomahawk`; the tomahawk's 小脑 rule
       and its kill cooldown.

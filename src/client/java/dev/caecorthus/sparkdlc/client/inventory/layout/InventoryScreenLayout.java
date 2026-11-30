@@ -7,9 +7,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Every rectangle of the in-round inventory screen (Wathe's {@code LimitedInventoryScreen}), as pure numbers: the
- * 背包 inventory panel in the middle, the 装备 equipment panel left of it, the 商店 shop panel above, the 技能 action
- * panel (or the Medium drawer) below, and where the merged item tooltip goes. Painters, movers and the obstacle
+ * Every rectangle of the in-round inventory screen (Wathe's {@code LimitedInventoryScreen}), as pure numbers. The
+ * owner's sketch (spec §2b): one right column of 176 px panels with their left edges at {@code sx} — the 商店 shop
+ * panel, the 背包 inventory panel under it, the 技能 action panel (or the Medium drawer) below — and left of the column
+ * the 装备 equipment block spanning it; plus where the merged item tooltip goes. Painters, movers and the obstacle
  * widgets ({@code InventoryScreenZones}) all read this one result; nothing on the screen computes a position of its
  * own.
  * <p>The anchor stays Wathe's: {@code sx = (W - 176) / 2}, {@code sy = (H - 32) / 2}; hotbar items stay at
@@ -18,8 +19,9 @@ import java.util.List;
  * padding; it ends 5 px (2 px of air and the frame) below its last content line, or 3 px below a label line (whose
  * glyph cell already has its blank bottom row). Zones are 4 px apart, 8 above the action panel.
  * <p>Pure: no Minecraft type, no state, no rendering call. Rectangles are (x, y, width, height), right/bottom exclusive.
- * <p>局内背包界面（Wathe 的 {@code LimitedInventoryScreen}）的全部矩形，均为纯数值：中间的“背包”面板、其左侧的“装备”面板、上方的
- * “商店”面板、下方的“技能”面板（或通灵师抽屉），以及合并物品提示框的位置。绘制、移动与障碍控件（{@code InventoryScreenZones}）
+ * <p>局内背包界面（Wathe 的 {@code LimitedInventoryScreen}）的全部矩形，均为纯数值。按所有者草图（规格 §2b）：右侧一列宽 176、
+ * 左边缘均在 {@code sx} 的面板——“商店”面板、其下的“背包”面板、再下方的“技能”面板（或通灵师抽屉）——以及列左侧纵跨整列的
+ * “装备”块；另有合并物品提示框的位置。绘制、移动与障碍控件（{@code InventoryScreenZones}）
  * 都读取这一份结果；界面上没有任何元素自行计算位置。
  * <p>锚点沿用 Wathe：{@code sx = (W - 176) / 2}、{@code sy = (H - 32) / 2}；快捷栏物品仍在 {@code (sx + 8 + 18i, sy + 8)}，
  * 背包物品仍在 {@code (sx + 8 + 18i, sy - 14)}，因此槽位命中检测不移动。面板为 3 像素边框、{@code y + 3} 处 11 像素高的标题行、
@@ -71,14 +73,18 @@ public final class InventoryScreenLayout {
      * 装备块的顶边不高于此值：左上角 HUD 旗帜行（心情旗帜及其百分比，界面打开时仍会绘制）的底边，它位于装备块所在的横向范围内。
      */
     public static final int EQUIPMENT_MIN_TOP = TopLeftHudLayout.WATHE_FLAG_Y + TopLeftHudLayout.FLAG_HEIGHT;
-    /** Shop panel: well pitch, label 1 px under the well, row pitch (well + 1 + label + 2). / 商店面板。 */
+    /**
+     * Shop panel (owner's sketch, spec §2b): the right column's width (176, left edge {@code sx}), wells on a 24 px
+     * pitch, 7 to a row (7 * 24 - 6 = 162 = 176 - 2 * 7), the price label 1 px under the well, row pitch
+     * well + 1 + label + 2. / 商店面板（所有者草图，规格 §2b）：右侧列宽（176，左边缘 {@code sx}），凹槽间距 24，每行 7 个
+     * （7 * 24 - 6 = 162 = 176 - 2 * 7），价格标签在凹槽下方 1 像素，行距为凹槽 + 1 + 标签 + 2。
+     */
     public static final int SHOP_PITCH = 24;
+    public static final int SHOP_PER_ROW = 7;
+    public static final int SHOP_WIDTH = STRIP_WIDTH;
     public static final int LABEL_GAP = 1;
     public static final int LABEL_HEIGHT = 9;
     public static final int SHOP_ROW_PITCH = WELL + LABEL_GAP + LABEL_HEIGHT + 2;
-    public static final int SHOP_EDGE_MARGIN = 8;
-    /** Room the header title needs at least (two CJK glyphs plus air). / 标题至少需要的宽度。 */
-    public static final int TITLE_RESERVE = 20;
     /**
      * Action panel (owner's sketch, spec §2b): the right column's width (176, left edge {@code sx}), 8 px under the
      * inventory panel, wide wells on a 22 px pitch, at most 7 to a row (7 * 22 - 2 = 152 of the 162 px of content).
@@ -230,16 +236,18 @@ public final class InventoryScreenLayout {
     }
 
     /**
-     * The 商店 panel: one well per slot of a display page in reading order, the centre x / top y of each price label,
-     * and the page arrows when there are two semantic pages (the Bandit's) or the entries overflow. When the rows the
-     * entries need do not fit between {@link #SCREEN_MARGIN} and the inventory panel, the shop pages display-only:
-     * {@code pageSize} entries a page (the capacity of one page at this screen size, whatever the entry count),
-     * {@code pageCount} pages, so entry {@code i} is on page {@code i / pageSize} in well {@code i % pageSize}; the
-     * panel keeps one size on every page. Purchase indexes never change.
-     * 商店面板：一个显示页每个位置一个凹槽（阅读顺序）、每个价格标签的中心 x 与顶边 y，以及在有两个语义页（强盗）或商品溢出时的
-     * 翻页箭头。商品所需的行数放不进 {@link #SCREEN_MARGIN} 与背包面板之间时，商店仅在显示上分页：每页 {@code pageSize} 个
-     * （此界面尺寸下一页的容量，与商品数无关），共 {@code pageCount} 页，第 {@code i} 个商品位于第 {@code i / pageSize} 页的第
-     * {@code i % pageSize} 个凹槽；各页面板大小相同。购买下标不变。
+     * The 商店 panel: one well per slot of a display page in reading order ({@code columns} = the wells of the first
+     * row, at most {@link #SHOP_PER_ROW}), the centre x / top y of each price label, and the page arrows when there
+     * are two semantic pages (the Bandit's) or the entries overflow. When the rows the entries need do not fit between
+     * {@link #SCREEN_MARGIN} and the inventory panel, the shop pages display-only: {@code pageSize} entries a page
+     * (7 times the rows that fit at this screen size, whatever the entry count), {@code pageCount} pages, so entry
+     * {@code i} is on page {@code i / pageSize} in well {@code i % pageSize}; the panel keeps one size on every page.
+     * Purchase indexes never change.
+     * 商店面板：一个显示页每个位置一个凹槽（阅读顺序；{@code columns} 为第一行的凹槽数，至多 {@link #SHOP_PER_ROW}）、每个价格
+     * 标签的中心 x 与顶边 y，以及在有两个语义页（强盗）或商品溢出时的翻页箭头。商品所需的行数放不进 {@link #SCREEN_MARGIN} 与
+     * 背包面板之间时，商店仅在显示上分页：每页 {@code pageSize} 个（此界面尺寸下放得下的行数乘 7，与商品数无关），共
+     * {@code pageCount} 页，第 {@code i} 个商品位于第 {@code i / pageSize} 页的第 {@code i % pageSize} 个凹槽；各页面板大小相同。
+     * 购买下标不变。
      */
     public record ShopPanel(Rect bounds, int columns, int rows, List<Point> wells, List<Point> labels,
                             @Nullable Pages pages, int pageSize, int pageCount) {
@@ -296,20 +304,18 @@ public final class InventoryScreenLayout {
     public static Result compute(int screenWidth, int screenHeight, int sx, int sy, Contents contents) {
         InventoryPanel inventory = inventory(sx, sy, contents.backpackRow());
         Rect inv = inventory.bounds();
-        int centerX = sx + STRIP_WIDTH / 2;
         ShopPanel shop = contents.shopEntries() > 0
-                ? shop(screenWidth, centerX, inv.y() - GAP, contents.shopEntries(), contents.shopPages()) : null;
-        // The 装备 block spans the right column (shop, inventory, action) that starts at sx. A zone that reaches left of
-        // sx is not part of it: the block stays clear of it instead.
-        // 装备块纵跨从 sx 开始的右侧列（商店、背包、技能）。伸到 sx 左侧的区域不属于该列，装备块改为避开它。
-        boolean shopInColumn = shop != null && shop.bounds().x() >= sx;
-        int columnTop = shopInColumn ? shop.bounds().y() : inv.y();
-        int minTop = Math.max(EQUIPMENT_MIN_TOP, shop != null && !shopInColumn ? shop.bounds().bottom() + GAP : 0);
+                ? shop(sx, inv.y() - GAP, contents.shopEntries(), contents.shopPages()) : null;
         ActionPanel action = action(sx, inv.bottom() + ACTION_GAP, contents);
+        // The right column (shop, inventory, action, all at sx) runs from the shop's top (else the inventory panel's)
+        // to the lowest panel's bottom; the 装备 block spans it. 右侧列（商店、背包、技能，均位于 sx）从商店顶边（没有商店时
+        // 为背包面板顶边）延伸到最低面板的底边；装备块纵跨该列。
+        int columnTop = shop != null ? shop.bounds().y() : inv.y();
         int columnBottom = action != null ? Math.max(inv.bottom(), action.bounds().bottom()) : inv.bottom();
         EquipmentPanel equipment = contents.equipment()
-                ? equipment(screenHeight, sx, columnTop, columnBottom, minTop, contents.headsetCell()) : null;
-        return new Result(screenWidth, screenHeight, inventory, equipment, shop, action, centerX, columnBottom + GAP);
+                ? equipment(screenHeight, sx, columnTop, columnBottom, contents.headsetCell()) : null;
+        return new Result(screenWidth, screenHeight, inventory, equipment, shop, action, sx + STRIP_WIDTH / 2,
+                columnBottom + GAP);
     }
 
     /**
@@ -333,24 +339,23 @@ public final class InventoryScreenLayout {
 
     /**
      * 装备 (spec §2b): right edge {@code sx - 4}; top and bottom are the column's ({@code columnTop} ..
-     * {@code columnBottom}, the top cut at {@code minTop}: the top-left HUD's flag row, or a wide shop row) when that is
+     * {@code columnBottom}, the top cut at {@link #EQUIPMENT_MIN_TOP}, the top-left HUD's flag row) when that is
      * tall enough, otherwise the block is as tall as scale 3 needs (content 96) and shares the column's bottom, growing
-     * upward (kept at or below {@code minTop} and on screen, it then grows down). Unlike §2b's "vertically centred on
-     * the column", the block keeps the column's bottom so the space under it stays the docked guidebook's. Inside: the player portrait
-     * (16x32 skin pixels at scale {@code s}) on the left, vertically centred in the content; 4 px right of it the
+     * upward (kept at or below {@link #EQUIPMENT_MIN_TOP} and on screen, it then grows down). Unlike §2b's
+     * "vertically centred on the column", the block keeps the column's bottom so the space under it stays the docked
+     * guidebook's. Inside: the player portrait (16x32 skin pixels at scale {@code s}) on the left, vertically centred in the content; 4 px right of it the
      * armour column head, chest, legs, feet on the slot pitch from the content top, and the headset well at the
      * bottom of the content. Width {@code 7 + 16s + 4 + 18 + 7}; {@code s} is the largest of 2..5 that fits the content
      * height and keeps the block at x >= 2, else 1 (the last resort, which always fits from 320 px of width up).
      * 装备块（规范 §2b）：右边缘 {@code sx - 4}；列足够高时上下边与列（{@code columnTop} .. {@code columnBottom}，顶边截于
-     * {@code minTop}：左上角 HUD 的旗帜行或宽商店行）对齐，否则块高为 3 倍所需（内容 96）并与列底边对齐、向上延伸（不高于
-     * {@code minTop} 且留在屏幕内，受限时向下延伸）。与 §2b 的“在列上垂直居中”不同，块保持列的底边，使其下方空间留给停靠的指南。内部：左侧为玩家正面像（16x32 皮肤像素、缩放
+     * {@link #EQUIPMENT_MIN_TOP}：左上角 HUD 的旗帜行）对齐，否则块高为 3 倍所需（内容 96）并与列底边对齐、向上延伸（不高于
+     * {@link #EQUIPMENT_MIN_TOP} 且留在屏幕内，受限时向下延伸）。与 §2b 的“在列上垂直居中”不同，块保持列的底边，使其下方空间留给停靠的指南。内部：左侧为玩家正面像（16x32 皮肤像素、缩放
      * {@code s}），在内容区垂直居中；其右 4 像素为护甲列（头、胸、腿、脚，从内容顶边起按槽位间距排列），耳机格位于内容区底部。宽度
      * {@code 7 + 16s + 4 + 18 + 7}；{@code s} 取 2..5 中能放进内容高度且使块左边缘不小于 2 的最大值，否则取 1（最后手段，界面宽
      * 320 起总能放下）。
      */
-    static EquipmentPanel equipment(int screenHeight, int sx, int columnTop, int columnBottom, int minTop,
-                                    boolean headset) {
-        int columnHeight = columnBottom - Math.max(columnTop, minTop);
+    static EquipmentPanel equipment(int screenHeight, int sx, int columnTop, int columnBottom, boolean headset) {
+        int columnHeight = columnBottom - Math.max(columnTop, EQUIPMENT_MIN_TOP);
         int armourColumn = COLUMN_HEIGHT + (headset ? GAP + WELL : 0);
         int content = Math.max(Math.max(columnHeight - CONTENT_TOP - CONTENT_BOTTOM, PORTRAIT_MIN_CONTENT),
                 armourColumn);
@@ -367,7 +372,7 @@ public final class InventoryScreenLayout {
         // Taller than the column: the block keeps the column's bottom and grows upward, so the space under the
         // inventory panel (the docked guidebook's) stays free. 比列高时：块保持列的底边向上延伸，使背包面板下方的空间
         // （停靠指南所用）保持空闲。
-        int y = clamp(columnBottom - height, Math.max(minTop, SCREEN_MARGIN), screenHeight - SCREEN_MARGIN - height);
+        int y = clamp(columnBottom - height, EQUIPMENT_MIN_TOP, screenHeight - SCREEN_MARGIN - height);
         int contentY = y + CONTENT_TOP;
         Rect portrait = new Rect(x + INSET, contentY + (content - PORTRAIT_HEIGHT * scale) / 2, PORTRAIT_WIDTH * scale,
                 PORTRAIT_HEIGHT * scale);
@@ -386,43 +391,37 @@ public final class InventoryScreenLayout {
     }
 
     /**
-     * 商店: bottom edge at {@code bottom}, centred on {@code centerX}; columns = min(entries, (W - 16) / 24), rows
-     * stack upward as far as {@link #SCREEN_MARGIN} allows (at least one); entries beyond those rows go on further
-     * display pages ({@link ShopPanel#pageCount}). Width {@code 3 + 4 + cols * 24 - 6 + 4 + 3} (at least the header's
-     * needs, page arrows included), height {@code 15 + rows * 30 - 2 + 3}. Wells of a partial last row are
-     * left-aligned like the rows above.
-     * 商店面板：底边位于 {@code bottom}，以 {@code centerX} 居中；列数为 min(商品数, (W - 16) / 24)，多行向上堆叠，最高到
-     * {@link #SCREEN_MARGIN}（至少一行）；放不下的商品进入后续显示页（{@link ShopPanel#pageCount}）。宽度
-     * {@code 3 + 4 + 列数 * 24 - 6 + 4 + 3}（不小于标题所需，含翻页箭头），高度 {@code 15 + 行数 * 30 - 2 + 3}。最后一行不满时
-     * 与上方各行左对齐。
+     * 商店 (spec §2b): left edge {@code sx}, 176 wide, bottom edge at {@code bottom} (4 px above the inventory panel);
+     * wells on a 24 px pitch from {@code sx + 7}, {@link #SHOP_PER_ROW} to a row, rows growing upward as far as
+     * {@link #SCREEN_MARGIN} allows (at least one); entries beyond those rows go on further display pages
+     * ({@link ShopPanel#pageCount}). Height {@code 15 + rows * 30 - 2 + 3}. Every row, a partial last one included,
+     * starts at the left inset, so the wells form one grid; the header always has room for the title and the page
+     * arrows (162 px of content).
+     * 商店面板（规格 §2b）：左边缘 {@code sx}、宽 176、底边位于 {@code bottom}（背包面板上方 4 像素）；凹槽自 {@code sx + 7} 起
+     * 按 24 像素间距排列，每行 {@link #SHOP_PER_ROW} 个，各行向上增长，最高到 {@link #SCREEN_MARGIN}（至少一行）；放不下的商品
+     * 进入后续显示页（{@link ShopPanel#pageCount}）。高度 {@code 15 + 行数 * 30 - 2 + 3}。每一行（含不满的最后一行）都从左内边距
+     * 开始，凹槽构成同一网格；标题行总能放下标题与翻页箭头（内容宽 162 像素）。
      */
-    static ShopPanel shop(int screenWidth, int centerX, int bottom, int entries, int pages) {
-        int maxColumns = Math.max(1, (screenWidth - 2 * SHOP_EDGE_MARGIN) / SHOP_PITCH);
+    static ShopPanel shop(int sx, int bottom, int entries, int pages) {
         int maxRows = Math.max(1, (bottom - SCREEN_MARGIN - (CONTENT_TOP - 2 + LABEL_BOTTOM)) / SHOP_ROW_PITCH);
-        int columns = Math.min(entries, maxColumns);
-        int rows = Math.min(Math.ceilDiv(entries, columns), maxRows);
-        int pageSize = maxColumns * maxRows;
+        int columns = Math.min(entries, SHOP_PER_ROW);
+        int rows = Math.min(Math.ceilDiv(entries, SHOP_PER_ROW), maxRows);
+        int pageSize = SHOP_PER_ROW * maxRows;
         int pageCount = Math.ceilDiv(entries, pageSize);
-        boolean arrows = pages > 1 || pageCount > 1;
-        int wellsWidth = columns * SHOP_PITCH - (SHOP_PITCH - WELL);
-        int minWidth = 2 * INSET + TITLE_RESERVE + (arrows ? GAP + PAGE_TAIL_WIDTH : 0);
-        int width = Math.max(minWidth, 2 * INSET + wellsWidth);
         int height = CONTENT_TOP + rows * SHOP_ROW_PITCH - 2 + LABEL_BOTTOM;
-        int x = centerX - width / 2;
         int y = bottom - height;
-        int left = x + (width - wellsWidth) / 2;
-        int shown = Math.min(entries, columns * rows);
+        int shown = Math.min(entries, SHOP_PER_ROW * rows);
         List<Point> wells = new ArrayList<>(shown);
         List<Point> labels = new ArrayList<>(shown);
         for (int i = 0; i < shown; i++) {
-            int wx = left + (i % columns) * SHOP_PITCH;
-            int wy = y + CONTENT_TOP + (i / columns) * SHOP_ROW_PITCH;
+            int wx = sx + INSET + (i % SHOP_PER_ROW) * SHOP_PITCH;
+            int wy = y + CONTENT_TOP + (i / SHOP_PER_ROW) * SHOP_ROW_PITCH;
             wells.add(new Point(wx, wy));
             labels.add(new Point(wx + WELL / 2, wy + WELL + LABEL_GAP));
         }
-        Rect bounds = new Rect(x, y, width, height);
+        Rect bounds = new Rect(sx, y, SHOP_WIDTH, height);
         return new ShopPanel(bounds, columns, rows, List.copyOf(wells), List.copyOf(labels),
-                arrows ? pages(bounds) : null, pageSize, pageCount);
+                pages > 1 || pageCount > 1 ? pages(bounds) : null, pageSize, pageCount);
     }
 
     /**

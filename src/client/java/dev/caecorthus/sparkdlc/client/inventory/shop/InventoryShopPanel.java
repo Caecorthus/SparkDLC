@@ -17,10 +17,10 @@ import java.util.List;
 
 /**
  * The 商店 panel of the in-round inventory: which of Wathe's {@code StoreItemWidget}s are shown, where, and the panel
- * under them. Wathe builds one widget per shop entry (index = purchase index, never changed here) in a single row
- * above the hotbar; {@link #place} moves every shown one onto a well of {@link InventoryScreenLayout.ShopPanel} (icon,
- * hitbox and hover follow {@code getX}/{@code getY}) and hides the rest, {@link #paint} draws the panel, and
- * {@link ShopEntryPainter} draws each entry.
+ * under them. Wathe builds one widget per shop entry (index = purchase index, never changed here); {@link #place}
+ * moves every shown one onto a well of {@link InventoryScreenLayout.ShopPanel} (the right column's top panel, 7 wells
+ * to a row; icon, hitbox and hover follow {@code getX}/{@code getY}) and hides the rest, {@link #paint} draws the
+ * panel, and {@link ShopEntryPainter} draws each entry.
  * <p>Two kinds of pages share the header arrows ({@link ShopPageArrowWidget}). The Bandit's semantic pages
  * ({@link ShopPages}: regular shop / workbench parts and rounds, remembered across reopening) decide which entries
  * belong to the shop at all; within the current one, entries that do not fit the rows above the 背包 panel go on
@@ -28,8 +28,8 @@ import java.util.List;
  * the display pages of the regular page, then those of the workbench page. Display only: no click packet, purchase
  * index or role gate changes.
  * <p>局内背包的“商店”面板：Wathe 的哪些 {@code StoreItemWidget} 显示、显示在哪里，以及其下的面板。Wathe 为每个商品建一个
- * 控件（下标即购买下标，这里从不改动），在快捷栏上方排成一行；{@link #place} 把每个显示中的控件移到
- * {@link InventoryScreenLayout.ShopPanel} 的凹槽上（图标、点击范围与悬停都跟随 {@code getX}/{@code getY}），其余隐藏；
+ * 控件（下标即购买下标，这里从不改动）；{@link #place} 把每个显示中的控件移到 {@link InventoryScreenLayout.ShopPanel}
+ * 的凹槽上（右侧列最上方的面板，每行 7 个凹槽；图标、点击范围与悬停都跟随 {@code getX}/{@code getY}），其余隐藏；
  * {@link #paint} 绘制面板，{@link ShopEntryPainter} 绘制每个商品。
  * <p>两种分页共用标题栏箭头（{@link ShopPageArrowWidget}）。强盗的语义页（{@link ShopPages}：常规商品 / 改装配件与子弹，
  * 关闭重开后保持）决定哪些商品属于当前商店；在当前语义页内，放不进背包面板上方各行的商品进入显示页（仅客户端的序号，

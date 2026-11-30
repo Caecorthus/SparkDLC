@@ -518,7 +518,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   its sizes alias `InventoryScreenLayout`'s constants. Hover and veil draw through the GUI overlay layer, over items.
   `client/inventory/layout/InventoryScreenLayout` is the pure owner of every rectangle (背包 inventory panel,
   装备 equipment, 商店 shop, 技能 action zone or Medium drawer, merged tooltip anchor) from W, H, Wathe's anchor
-  (`sx = (W-176)/2`, `sy = (H-32)/2`, unchanged slot positions) and the variable blocks (`Contents`).
+  (`sx = (W-176)/2`, `sy = (H-32)/2`, unchanged slot positions) and the variable blocks (`Contents`). The composition
+  is the owner's sketch (spec §2b): one right column of 176 px panels with their left edges at `sx` (商店 on top, 4 px
+  above the 背包 panel; 技能 8 px under it) and the 装备 block left of the column.
   `InventoryScreenZones` computes it for the open screen and publishes the zones as inactive
   `InventoryZoneWidget`s, the obstacles the info card and the docked guidebook already route around;
   `InventoryScreenZones.layoutOf(screen)` is valid from the first `render` (init TAIL handlers of other features
@@ -526,12 +528,14 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   `client/inventory/EquipmentPanelPainter` the 装备 block (the player's own skin as a flat front portrait at an integer
   scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`, the armour column and the headset
   well; a hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point). The 装备 block's
-  right edge is `sx − 4` and it spans the column of zones that start at `sx` (shop, inventory, action), at least as
+  right edge is `sx − 4` and it spans the column (shop top, else inventory top, down to the lowest panel), at least as
   tall as portrait scale 3 needs; never above the top-left HUD's flag row (`EQUIPMENT_MIN_TOP`). When the column is
   too short it keeps the column's bottom and grows upward (§2b says centred; bottom-aligned keeps the space under it
   for the docked guidebook), and grows down only when that floor stops it.
-  The 商店 panel (`client/inventory/shop`): `InventoryShopPanel.place` (called from `InventoryScreenZones.refresh`)
-  moves Wathe's `StoreItemWidget`s onto the layout's shop wells and hides the rest, `ShopEntryPainter` draws each
+  The 商店 panel (`client/inventory/shop`; 176 wide at `sx`, 18 px wells on a 24 px pitch, 7 to a row from `sx + 7`,
+  rows growing upward from 4 px above the 背包 panel as far as a 2 px top margin allows):
+  `InventoryShopPanel.place` (called from `InventoryScreenZones.refresh`) moves Wathe's `StoreItemWidget`s onto the
+  layout's shop wells and hides the rest, `ShopEntryPainter` draws each
   entry (well, category tab, stock, veil, hover, price label: coin number in `TEXT`, `ALERT_TEXT` when unaffordable
   from the personal plus shown team balance, `READY_TEXT` when the engine bonus discounts it; other currencies through
   `client/text/ShopCurrencyTexts`), and two `ShopPageArrowWidget`s in the header step the display pages (entries

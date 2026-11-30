@@ -4,12 +4,12 @@ import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverRules;
 import dev.doctor4t.wathe.util.ShopEntry;
 
 /**
- * Client-only split of a Wathe shop into two pages. Wathe draws every entry in one row; the Bandit's parts and rounds
- * add seven, so they go on a second page, reached with the 商店 panel's header arrows ({@code InventoryShopPanel}; a
- * switch button did this before the panel). Purely presentational: the entry list and the purchase indexes are
+ * Client-only split of a Wathe shop into two semantic pages: the Bandit's parts and rounds (seven more entries) go on
+ * a second page, reached with the 商店 panel's header arrows ({@code InventoryShopPanel}, which also adds display pages
+ * when a page's entries do not fit the rows above the 背包 panel). Purely presentational: the entry list and the purchase indexes are
  * untouched. The page survives closing and reopening the inventory.
- * 仅客户端把 Wathe 商店分成两页。Wathe 把所有商品画在一行；强盗的配件与子弹多出七个，因此放到第二页，通过“商店”面板标题栏的
- * 箭头翻到（{@code InventoryShopPanel}；面板之前由一个切换按钮完成）。纯展示：商品列表与购买下标都不变。关闭再打开背包时保持在
+ * 仅客户端把 Wathe 商店分成两个语义页：强盗的配件与子弹（多出的七个商品）放到第二页，通过“商店”面板标题栏的箭头翻到
+ * （{@code InventoryShopPanel}；某页的商品放不进背包面板上方的各行时，它还会再分出显示页）。纯展示：商品列表与购买下标都不变。关闭再打开背包时保持在
  * 刚才那一页。
  */
 public final class ShopPages {

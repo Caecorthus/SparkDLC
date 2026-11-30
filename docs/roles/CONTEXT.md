@@ -3713,8 +3713,13 @@ Current build baseline:
       stay listed, dimmed with the wisp badge, and inert. A click on a face only selects; the confirm button sends
       `submit_medium_haunt_target` once and stays disabled until the binding syncs back or 2 s pass, so a double click
       never pays twice. Every click inside the frame is consumed (only the left button acts) and the wheel turns pages.
-      Geometry and hit tests live in the pure `MediumHauntLayout`; the region is in the `client/inventory/armor/` rules below
-      (**Medium 招魂 drawer**).
+      Geometry and hit tests live in the pure `MediumHauntLayout`. The frame is the 技能 zone (`MediumHauntLayout.in`):
+      left edge `sx`, 8 px under the inventory panel, 176 px wide (7 columns of 20 px face tiles on a 22 px pitch, 8 px
+      inset), `70 + 22 * rows` px tall with 1 to 4 rows (as many as fit above a 6 px bottom gap, fewer preferred), paged
+      when the candidates do not fit. The footer row holds only the pager and the confirm button; a two-line message
+      band above it carries the shortage, the paid question or the (wrapped) hint, then the "they won't notice" note on
+      the next free line. The drawer is one visible, active `ClickableWidget` (frame plus 1 px shadow); the info card
+      routes around it as a visible widget child.
   - Lang: `role`/`announcement` keys for `medium` and `sparkdlc.medium`, `hud.sparkdlc.medium.*`,
     `screen.sparkdlc.medium.*` (`vote`, `blessing`, `seance`, `haunt`), the four `blessing.sparkdlc.medium.*` names
     the replay line uses, and the four replay keys (`replay.skill.sparkdlc.medium_seance_skill`,
@@ -4035,9 +4040,9 @@ Current build baseline:
     still exchange it. Touchscreen release pick-ups are not guarded. In either mode, while every
     shown slot is taken a close first clicks a cursor armor piece back into its own empty armor slot
     (one vanilla PICKUP); with a free shown slot vanilla's close offer already lands there.
-  - **Layout.** The 装备 panel of `InventoryScreenLayout` (right edge `X-4`, spanning the column of zones at `X`):
-    the player's front portrait, then the armour column head, chest, legs, feet on an 18 px pitch, the headset well at
-    the bottom of the column. Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is
+  - **Layout.** The 装备 panel of `InventoryScreenLayout` (right edge `X-4`, spanning the right column at `X`: 商店 top
+    to the lowest panel): the player's front portrait, then the armour column head, chest, legs, feet on an 18 px
+    pitch, the headset well at the bottom of the column. Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is
     the item cell plus Wathe's 1 px slot slack. Empty wells show `ExpressUi` silhouettes; items, durability bars and
     cooldown sweeps are Wathe's `drawSlot`, translated into the well.
   - **Neighbours.** The info card and the guidebook route around the 装备 zone widget `InventoryScreenZones`
@@ -4047,17 +4052,6 @@ Current build baseline:
     on the screen sells one (BEAR earplugs, Blind ComTac). The same seven seams hit-test, focus, shift-click (one
     `SWAP` between the hotbar and slot 46), guard the empty-cursor pick-up and return an accepted cursor item on close,
     exactly like an armor slot; the server checks `HeadsetSlot.canInsert`.
-  - **Medium 招魂 drawer** (`client/role/civilian/medium/MediumHauntDrawer`, pure geometry in `MediumHauntLayout`; owner
-    2026-11-13). Not part of this module: it takes the inventory's 技能 action zone (`client/inventory/action/`), the
-    zone every role action row uses; the Medium owns no action row. The frame is the zone (`MediumHauntLayout.in`):
-    left edge `sx`, 8 px under the inventory panel, 176 px wide (7 columns of 20 px face tiles on a 22 px pitch, 8 px
-    inset), `70 + 22 * rows` px tall with 1 to 4 rows (as many as fit above a 6 px bottom gap, fewer preferred), paged
-    when the candidates do not fit. At that width the footer row holds only the pager and the confirm button; a
-    two-line message band above it carries the shortage, the paid question or the (wrapped) hint, then the "they won't
-    notice" note on the next free line. It is one visible, active `ClickableWidget` (the frame plus its 1 px shadow) that
-    `MediumHauntInventoryScreenMixin` adds at `init` RETURN only when the local raw role is the Medium, shown only for
-    an active Medium in a running round (re-decided by the 技能 panel at `render` HEAD). The info card routes around it
-    as a visible widget child, and it consumes every click inside its frame.
 - `PoliceSlotAssignmentService` (`role/civilian/judge/`) with `mixin/role/civilian/judge/PoliceSlotAssignmentMixin`
   and `mixin/role/civilian/judge/PoliceRoleHistoryMixin`: police-slot ownership. Judge, Emma, the Control Expert, the
   Seeker, USEC and the Black Raven share the Vigilante slots uniformly through `VARIANT_IDS`; no variant owns a

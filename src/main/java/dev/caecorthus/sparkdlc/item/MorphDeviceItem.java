@@ -16,7 +16,11 @@ import java.util.List;
 /**
  * 变形遥控。
  *
- * <p>遥控器不会自己保存状态，它只扫描当前 Morphling 名下仍处于“已标记未触发”的玩家并统一启动变形。</p>
+ * <p>遥控器不会自己保存状态，它只扫描当前使用者名下仍处于“已标记未触发”的玩家并统一启动变形。</p>
+ *
+ * <p>Any living holder may use it, whatever the role, and it triggers only the marks that holder placed
+ * (owner 2026-11-30); the gate is in {@link MorphlingService}.
+ * 任何存活的持有者都能使用，不论身份，且只触发该持有者自己放下的标记（所有者 2026-11-30）；门槛位于 {@link MorphlingService}。</p>
  */
 public final class MorphDeviceItem extends Item {
     public MorphDeviceItem(Settings settings) {

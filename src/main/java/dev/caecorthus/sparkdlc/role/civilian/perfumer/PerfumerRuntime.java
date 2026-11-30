@@ -38,8 +38,10 @@ public final class PerfumerRuntime {
     }
 
     /**
-     * Called by the owner-only Perfumer component on the logical server.
-     * 由仅同步给拥有者的调香师组件在逻辑服务端调用。
+     * Called by the owner-only Perfumer component on the logical server. The Cologne pulse heals any living player who
+     * carries the timer; the corpse sanity drain below is the Perfumer's own passive and stays with the role.
+     * 由仅同步给拥有者的调香师组件在逻辑服务端调用。古龙水脉冲会治疗任何带有计时的存活玩家；下方的尸体理智下降是调香师自身的
+     * 被动，仍只属于该身份。
      */
     public static void tickPlayer(ServerPlayerEntity player, PerfumerPlayerComponent component) {
         if (component.tickColognePulse() && isActivePlayer(player)) {
@@ -86,14 +88,16 @@ public final class PerfumerRuntime {
             Identifier deathReason
     ) {
         ServerWorld world = victim.getServerWorld();
-        GameWorldComponent gameComponent = GameWorldComponent.KEY.get(world);
         UUID victimUuid = victim.getUuid();
         UUID killerUuid = killer == null ? null : killer.getUuid();
         boolean attributedKill = killerUuid != null && !killerUuid.equals(victimUuid);
 
         for (ServerPlayerEntity owner : world.getPlayers()) {
             PerfumerPlayerComponent component = PerfumerPlayerComponent.KEY.get(owner);
-            if (attributedKill && isPerfumerRole(gameComponent.getRole(owner))) {
+            // The mark belongs to whoever applied the Perfume Essence, so its promotion never reads the owner's role
+            // (owner 2026-11-30: use never reads the role). A player without that mark is left untouched.
+            // 标记属于施加香精的玩家，因此晋升从不读取持有者的身份（owner 2026-11-30：使用从不读取身份）。没有该标记的玩家不受影响。
+            if (attributedKill) {
                 component.promoteMarked(killerUuid);
             }
             component.removeTarget(victimUuid);

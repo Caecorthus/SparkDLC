@@ -15,11 +15,13 @@ import net.minecraft.util.ActionResult;
 import org.agmas.noellesroles.Noellesroles;
 
 /**
- * Server lifecycle of the serial pistols outside psycho start: a per-tick sweep strips every copy from anyone who is
- * not a living, playing Serial Killer in psycho (dead, round over or reset, role changed, reconnected after psycho,
- * or any other holder), and the pistols cannot be handed to item frames, armor stands or allays.
- * 连环手枪在疯魔开始之外的服务端生命周期：每 tick 清扫会从所有不是“存活、在局、疯魔中的连环杀手”的玩家身上收走全部副本
- * （死亡、局终或重置、换身份、疯魔结束后重连，以及任何其他持有者）；手枪也不能交给物品展示框、盔甲架或悦灵。
+ * Server lifecycle of the serial pistols outside psycho start: a per-tick sweep strips every copy from a holder who is
+ * dead or not playing (death, round over or reset) and from a Serial Killer who is not in psycho (reconnected after
+ * psycho), and the pistols cannot be handed to item frames, armor stands or allays. A living holder of any other role
+ * keeps them (owner 2026-11-30: no longer taken out of someone else's inventory).
+ * 连环手枪在疯魔开始之外的服务端生命周期：每 tick 清扫会从已死亡或不在对局中的持有者（死亡、局终或重置）以及不在疯魔中的
+ * 连环杀手（疯魔结束后重连）身上收走全部副本；手枪也不能交给物品展示框、盔甲架或悦灵。存活的其他身份持有者保留手枪
+ * （负责人 2026-11-30：不再从别人的背包里收走）。
  */
 public final class SerialPistolGuardService {
     private static boolean registered;
@@ -47,7 +49,11 @@ public final class SerialPistolGuardService {
                         ? ActionResult.FAIL : ActionResult.PASS);
     }
 
-    /** Playing, alive, exactly the Serial Killer and in psycho. / 正在对局、存活、恰好是连环杀手且处于疯魔。 */
+    /**
+     * Playing and alive; the Serial Killer must also be in psycho. Keeping a pistol and firing it share this rule
+     * ({@link SerialPistolShotService}).
+     * 正在对局且存活；连环杀手还须处于疯魔。保留手枪与开火共用这条规则（见 {@link SerialPistolShotService}）。
+     */
     public static boolean mayHold(PlayerEntity player) {
         return SerialPistolInventoryRules.isEntitled(
                 GameFunctions.isPlayerPlayingAndAlive(player),

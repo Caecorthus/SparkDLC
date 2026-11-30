@@ -100,14 +100,17 @@ public abstract class SerialKillerPsychoMixin {
     }
 
     /**
-     * Every psycho end (timer, killPlayer, reset) strips the pistols from wherever they are, whatever the current
-     * role: a role change before the end must not leave them behind. The client copy follows the server sync.
-     * 每次疯魔结束（计时结束、killPlayer、重置）都从任何位置收走手枪，不看当前身份：结束前换身份也不能遗留。
-     * 客户端副本随服务端同步移除。
+     * Every psycho end of the Serial Killer (timer, killPlayer, reset) strips its pistols from wherever they are: they
+     * come with psycho and leave with it. The client copy follows the server sync. A holder of any other role keeps
+     * the pistols when a psycho of theirs ends (owner 2026-11-30: never taken out of someone else's inventory, a role
+     * change included); their death or the round end is handled by the guard sweep.
+     * 连环杀手每次疯魔结束（计时结束、killPlayer、重置）都从任何位置收走它的手枪：随疯魔而来、随疯魔而去。
+     * 客户端副本随服务端同步移除。其他身份的持有者在自己的疯魔结束时保留手枪（负责人 2026-11-30：不再从别人的背包里收走，
+     * 转职也一样）；其死亡或局终由防护清扫处理。
      */
     @Inject(method = "stopPsycho", at = @At("HEAD"))
     private void sparkdlc$removeSerialKillerWeapons(CallbackInfo ci) {
-        if (player.getWorld().isClient) return;
+        if (player.getWorld().isClient || !isSerialKiller(player)) return;
         SerialPistolGuardService.removeAll(player);
     }
 

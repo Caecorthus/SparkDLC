@@ -81,25 +81,34 @@ public final class PerfumerRules {
         return Math.min(MAX_MOOD, currentMood + COLOGNE_MOOD_PER_PULSE);
     }
 
+    /**
+     * Perfume Essence gate: a living user and another living player. Owner 2026-11-30: use never reads the role, so
+     * the rule takes no "is a Perfumer" input; whoever holds the essence can mark with it.
+     * 香精的使用判定：存活的使用者与另一名存活玩家。owner 2026-11-30：使用从不读取身份，因此本规则没有“是否调香师”这一输入；
+     * 谁持有香精谁就能标记。
+     */
     public static boolean canApplyPerfumeEssence(
-            boolean userIsPerfumer,
             boolean userAlive,
             boolean targetAlive,
             boolean samePlayer
     ) {
-        return userIsPerfumer && userAlive && targetAlive && !samePlayer;
+        return userAlive && targetAlive && !samePlayer;
     }
 
+    /**
+     * Cologne gate: a living user on themself, or on a living player in sight within three blocks. Owner 2026-11-30:
+     * use never reads the role, so the rule takes no "is a Perfumer" input.
+     * 古龙水的使用判定：存活的使用者对自己使用，或对三格内视线无阻挡的存活玩家使用。owner 2026-11-30：使用从不读取身份，
+     * 因此本规则没有“是否调香师”这一输入。
+     */
     public static boolean canApplyCologne(
-            boolean userIsPerfumer,
             boolean userAlive,
             boolean targetAlive,
             boolean samePlayer,
             double squaredDistance,
             boolean hasLineOfSight
     ) {
-        return userIsPerfumer
-                && userAlive
+        return userAlive
                 && targetAlive
                 && (samePlayer || hasLineOfSight && isWithinCologneRange(squaredDistance));
     }

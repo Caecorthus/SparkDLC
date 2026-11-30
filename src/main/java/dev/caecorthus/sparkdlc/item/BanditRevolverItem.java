@@ -43,11 +43,12 @@ import java.util.List;
 /**
  * The Bandit's moddable revolver (rules: {@link BanditRevolverRules}). Extends Wathe's revolver for the gun pose and
  * sits in {@code wathe:guns}, but never sends {@code wathe:gunshoot}: it fires through
- * {@code sparkdlc:bandit_revolver_shoot}, which the server re-validates (role, chambered round, cooldown, range
- * for the fitted barrel, line of sight).
+ * {@code sparkdlc:bandit_revolver_shoot}, which the server re-validates (alive in the round, chambered round,
+ * cooldown, range for the fitted barrel, line of sight). Whoever holds it can fit, load and fire it (owner
+ * 2026-11-30: use never reads the role).
  * 强盗的改装左轮（规则见 {@link BanditRevolverRules}）。继承 Wathe 左轮以沿用持枪姿势并加入 {@code wathe:guns}，但从不发送
- * {@code wathe:gunshoot}：经 {@code sparkdlc:bandit_revolver_shoot} 开火，由服务端复核（身份、已上膛子弹、冷却、
- * 所装枪管的射程、视线）。
+ * {@code wathe:gunshoot}：经 {@code sparkdlc:bandit_revolver_shoot} 开火，由服务端复核（在对局中存活、已上膛子弹、冷却、
+ * 所装枪管的射程、视线）。谁持有谁就能改装、装填与开火（负责人 2026-11-30：使用从不读取身份）。
  *
  * <p>Inventory clicks (vanilla's bundle hook, so client prediction and server agree without a packet): right-click the
  * revolver with a part on the cursor to fit it (a fitted part of the same slot comes back on the cursor), with a round

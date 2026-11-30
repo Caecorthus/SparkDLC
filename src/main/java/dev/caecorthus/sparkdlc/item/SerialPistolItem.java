@@ -17,8 +17,12 @@ import net.minecraft.world.World;
 import java.lang.reflect.Method;
 
 /**
- * 连环杀手专用枪械。继承 Wathe 左轮以复用第三人称枪械姿势和枪械模型，
+ * 连环杀手的疯魔手枪。继承 Wathe 左轮以复用第三人称枪械姿势和枪械模型，
  * 但开火包通过反射发送，保证 main 源集不硬依赖 Fabric client networking。
+ *
+ * <p>Whoever holds a pistol fires it (owner 2026-11-30: use never reads the role); the server re-validates the shot
+ * in {@code SerialPistolShotService}.</p>
+ * <p>谁持有手枪谁就能开火（负责人 2026-11-30：使用从不读取身份）；服务端在 {@code SerialPistolShotService} 中复核。</p>
  */
 public final class SerialPistolItem extends RevolverItem {
     public SerialPistolItem(Settings settings) {

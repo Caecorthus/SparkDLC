@@ -54,7 +54,14 @@ public final class KidnapperKnockoutService {
         registerReplayFormatters();
     }
 
-    public static boolean canUseKnockoutDrug(PlayerEntity player) {
+    /**
+     * Who is paid the bounty for killing their own captive: the Kidnapper, or a Coroner disguised as one. This is the
+     * role's economy, not the item's use: since the owner's decision of 2026-11-30 anyone holding the Knockout Drug
+     * may use it ({@link KnockoutDrugItem} asks no role), and only this reward still reads the role.
+     * 谁能领取“击杀自己劫持目标”的赏金：绑架者，或伪装成绑架者的验尸官。这是身份的经济，而不是物品的使用条件：
+     * 自所有者 2026-11-30 的决定起，任何持有迷药的人都能使用（{@link KnockoutDrugItem} 不检查身份），只有这笔奖励仍读取身份。
+     */
+    private static boolean earnsControlledKillReward(PlayerEntity player) {
         if (player == null) {
             return false;
         }
@@ -143,7 +150,7 @@ public final class KidnapperKnockoutService {
         if (killer != null
                 && !killer.getUuid().equals(victim.getUuid())
                 && victimControl.isControlledBy(killer)
-                && canUseKnockoutDrug(killer)) {
+                && earnsControlledKillReward(killer)) {
             PlayerShopComponent.KEY.get(killer).addToBalance(KidnapperRules.CONTROLLED_KILL_REWARD);
             killer.sendMessage(Text.translatable(
                     "message.sparkdlc.kidnapper.controlled_kill_reward",

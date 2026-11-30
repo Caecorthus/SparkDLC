@@ -15,9 +15,11 @@ import java.util.List;
 /**
  * The stage-2 Undercover's tactical tomahawk (after the Kiba Arms KATT). Attack speed 1: a fully charged left click
  * kills (UndercoverTomahawkService); holding right-click on a door the holder cannot open chops it down
- * (DoorBreachService). Kill and breach share one item cooldown. It never drops and nobody else can hold it.
+ * (DoorBreachService). Kill and breach share one item cooldown. It never drops. Whoever holds it uses it (owner
+ * 2026-11-30: use never reads the role; an Undercover still needs stage 2, see UndercoverRoles#mayUseGear).
  * 二阶段卧底的战术斧（参考 Kiba Arms KATT）。攻速 1：蓄满的左键直接击杀（UndercoverTomahawkService）；对着打不开的门
- * 按住右键会把门拆掉（DoorBreachService）。击杀与拆门共用一个物品冷却。它不会掉落，别人也拿不到。
+ * 按住右键会把门拆掉（DoorBreachService）。击杀与拆门共用一个物品冷却。它不会掉落。谁持有谁能用（负责人 2026-11-30：
+ * 使用从不读取身份；卧底仍须进入第二阶段，见 UndercoverRoles#mayUseGear）。
  */
 public final class TacticalTomahawkItem extends Item {
     public TacticalTomahawkItem(Settings settings) {

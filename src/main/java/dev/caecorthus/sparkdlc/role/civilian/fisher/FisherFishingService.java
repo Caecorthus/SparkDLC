@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.role.civilian.fisher;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.doctor4t.wathe.block_entity.BeveragePlateBlockEntity;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -59,9 +58,15 @@ public final class FisherFishingService {
         return ActionResult.CONSUME;
     }
 
+    /**
+     * One cast by whoever holds the rod ({@code fisher} is the caster, an Angler or not). Owner 2026-11-30: use never
+     * reads the role, like every other Angler item; the living-participant gate, the rod cooldown, the bait and the
+     * catch slot are unchanged, and the catch (item or tray pufferfish) goes to the caster.
+     * 持竿者的一次抛竿（{@code fisher} 即抛竿者，不论是否为钓鱼佬）。所有者 2026-11-30：使用从不读取职业，与钓鱼佬的
+     * 其他物品一致；存活参与者门槛、鱼竿冷却、鱼饵与渔获栏位不变，渔获（物品或托盘河豚）归抛竿者。
+     */
     private static void fish(ServerPlayerEntity fisher, BlockHitResult hit) {
-        GameWorldComponent game = GameWorldComponent.KEY.get(fisher.getWorld());
-        if (!FisherParticipants.isLivingParticipant(fisher) || !FisherRules.isFisher(game.getRole(fisher))
+        if (!FisherParticipants.isLivingParticipant(fisher)
                 || fisher.getItemCooldownManager().isCoolingDown(SparkDlcItems.fishingRod())) {
             return;
         }

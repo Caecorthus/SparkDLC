@@ -7,7 +7,8 @@ package dev.caecorthus.sparkdlc.role.witch.riftwalker.gate;
  */
 public enum RiftGatePlacementFailure {
     /**
-     * Round not active, not a living Riftwalker, stunned, Kidnapper-controlled, interaction-locked or no match bound.
+     * Round not active, not a living participant (any role may place since 2026-11-30), stunned,
+     * Kidnapper-controlled, interaction-locked or no match bound.
      * 当前不能放置。
      */
     UNAVAILABLE("message.sparkdlc.riftwalker.place.unavailable"),

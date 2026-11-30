@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.engineer;
 
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -76,6 +77,9 @@ public final class EngineerStunnedPlayerComponent implements AutoSyncedComponent
         if (player.isUsingItem()) {
             player.clearActiveItem();
         }
+        // A blade stance outlives the use that raised it, so it is ended whether or not a use is running.
+        // 举刀架势比举起它的那次使用活得更久，因此无论是否正在使用物品都要结束它。
+        BladeStance.end(player);
         sync();
     }
 

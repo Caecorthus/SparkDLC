@@ -19,6 +19,16 @@ public final class BodyguardRules {
     public static final int VEST_PRICE = 200;
     public static final int SHIELD_PRICE = 100;
     public static final int ENTRY_STOCK = 1;
+    /**
+     * The vest as body armour for the chest, abdomen and arms ({@code sparkdlc:body_armor} base values, read by the
+     * body-health pool only) and its durability (owner 2026-11-30). Its vanilla armour points stay 0, and stopping a
+     * kill is unchanged: one kill, then it breaks, whatever durability it had left.
+     * 防弹衣作为胸、腹与双臂的部位护甲（{@code sparkdlc:body_armor} 基础值，只由部位血量池读取）及其耐久（所有者 2026-11-30）。
+     * 它的原版护甲点数仍为 0，挡击杀的规则不变：挡下一次击杀后报废，与剩余耐久无关。
+     */
+    public static final float VEST_BODY_ARMOR = 8.0F;
+    public static final float VEST_BODY_TOUGHNESS = 3.0F;
+    public static final int VEST_DURABILITY = 110;
 
     /** Coins lost when the protected target dies. / 保护目标死亡时扣除的金币。 */
     public static final int TARGET_DEATH_PENALTY = 50;

@@ -44,6 +44,15 @@ public final class UndercoverRules {
      * 面具与每件熄灯皮衣的击退抗性：与下界合金每件 0.1 相同，面具加整套皮衣共 40%，等同整套下界合金（负责人 2026-10-20）。
      */
     public static final float KNOCKBACK_RESISTANCE_PER_PIECE = 0.1F;
+    /**
+     * The mask as body armour for the head ({@code sparkdlc:body_armor} base values, read by the body-health pool
+     * only) and its durability (owner 2026-11-30). Its vanilla armour points stay 0.
+     * 面具作为头部的部位护甲（{@code sparkdlc:body_armor} 基础值，只由部位血量池读取）及其耐久（负责人 2026-11-30）。
+     * 它的原版护甲点数仍为 0。
+     */
+    public static final float MASK_BODY_ARMOR = 1.0F;
+    public static final float MASK_BODY_TOUGHNESS = 0.0F;
+    public static final int MASK_DURABILITY = 45;
 
     private UndercoverRules() {
     }

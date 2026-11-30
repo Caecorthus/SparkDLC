@@ -8,6 +8,9 @@ import dev.caecorthus.sparkdlc.event.RoleEvents;
 import dev.caecorthus.sparkdlc.faction.FactionCompatibilityEvents;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHealthService;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
+import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyPoseHistory;
 import dev.caecorthus.sparkdlc.item.m16a4.M16A4Service;
 import dev.caecorthus.sparkdlc.legacy.LegacyFiles;
@@ -128,6 +131,7 @@ public final class SparkDLC implements ModInitializer {
         registerOwnRolesAndSkills();
         registerOwnRoleGameplay();
         registerBodyHealth();
+        registerBlades();
         // Every command of the mod, and the old command names, in one place.
         // 本模组的全部命令以及旧命令名，统一在一处注册。
         SparkDlcCommands.register();
@@ -312,17 +316,34 @@ public final class SparkDLC implements ModInitializer {
     }
 
     /**
-     * The body-health pool: its reset on Wathe's {@code ResetPlayer}. It belongs to no role, kit or trait and was
-     * added after the fusion, so it is a step of its own after every gameplay step: its listener runs after every
-     * older {@code ResetPlayer} listener and none of them changes place. The pose history of the body-part hitboxes
+     * The body-health pool: its reset on Wathe's {@code ResetPlayer} and on a death ({@code KillPlayer.AFTER}). It
+     * belongs to no role, kit or trait and was added after the fusion, so it is a step of its own after every
+     * gameplay step: its listeners run after every older listener of those two events and none of them changes place. The pose history of the body-part hitboxes
      * records at the end of each server tick, after every older end-of-tick listener for the same reason.
-     * 部位血量池：在 Wathe 的 {@code ResetPlayer} 时重置。它不属于任何职业、套件或词条，且在融合之后新增，因此单独成为排在
-     * 所有玩法步骤之后的一步：它的监听器在所有更早的 {@code ResetPlayer} 监听器之后执行，后者的位置均不变。部位命中箱的
+     * 部位血量池：在 Wathe 的 {@code ResetPlayer} 时以及死亡时（{@code KillPlayer.AFTER}）重置。它不属于任何职业、套件或
+     * 词条，且在融合之后新增，因此单独成为排在所有玩法步骤之后的一步：它的监听器在这两个事件所有更早的监听器之后执行，
+     * 后者的位置均不变。部位命中箱的
      * 姿态历史在每个服务端刻结束时记录，出于同样的原因排在所有更早的刻末监听器之后。
      */
     private static void registerBodyHealth() {
         BodyHealthService.register();
         BodyPoseHistory.register();
+    }
+
+    /**
+     * The blade mechanic of body-health mode ({@code item.blade}): the use-key guard of the raised stance, the plain
+     * click of every blade as a rule of the health feature, and the weapons themselves (so far the Wathe knife,
+     * {@code item.knife}). Added after the body-health pool it builds on, so it follows that step: the guard is the
+     * last {@code UseItemCallback} listener of its phase, behind every lock of a role, and none of them changes
+     * place.
+     * 部位血量模式下的刀刃机制（{@code item.blade}）：举刀架势对使用键的限制、作为血量功能规则登记的各把刀的普通左键，以及武器
+     * 本身（目前为 Wathe 小刀，{@code item.knife}）。它建立在部位血量池之上且晚于后者加入，因此排在该步骤之后：其限制是所在阶段
+     * 最后一个 {@code UseItemCallback} 监听器，位于所有职业的锁之后，后者的位置均不变。
+     */
+    private static void registerBlades() {
+        BladeStance.register();
+        BladeStrike.register();
+        WatheKnife.register();
     }
 
     private static boolean mayUseTextChat(ServerPlayerEntity sender) {

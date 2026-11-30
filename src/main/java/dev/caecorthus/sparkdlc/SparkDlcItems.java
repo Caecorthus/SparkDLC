@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc;
 
 import com.mojang.serialization.Codec;
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
+import dev.caecorthus.sparkdlc.health.BodyArmor;
 import dev.caecorthus.sparkdlc.item.AromaOrbItem;
 import dev.caecorthus.sparkdlc.item.BanditAmmoItem;
 import dev.caecorthus.sparkdlc.item.BanditAttachmentItem;
@@ -59,6 +60,7 @@ import dev.caecorthus.sparkdlc.role.civilian.accountant.AccountantRules;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.caecorthus.sparkdlc.role.civilian.blind.item.ComTacItem;
 import dev.caecorthus.sparkdlc.role.civilian.blind.item.WhiteCaneItem;
+import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardRules;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertRules;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.DisruptorItem;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ShockDeviceItem;
@@ -433,8 +435,11 @@ public final class SparkDlcItems {
                 DEMOCRACY_SHIELD_ID,
                 new DemocracyShieldItem(new Item.Settings().maxCount(1))
         );
-        // Zero defence: the vest only matters to Wathe kills (BodyguardVestService), and no vanilla armour bar shows.
-        // 护甲值为 0：防弹衣只对 Wathe 击杀生效（BodyguardVestService），也不会显示原版护甲条。
+        // Zero vanilla defence, so no vanilla armour bar shows: the vest stops a Wathe kill (BodyguardVestService),
+        // and for the body-health pool it is armour through sparkdlc:body_armor, with durability that only body
+        // damage wears (health.BodyDamageService).
+        // 原版护甲值为 0，因此不显示原版护甲条：防弹衣挡下 Wathe 击杀（BodyguardVestService）；对部位血量池而言，它经由
+        // sparkdlc:body_armor 成为护甲，其耐久只由部位伤害损耗（health.BodyDamageService）。
         RegistryEntry<ArmorMaterial> vestMaterial = Registry.registerReference(
                 Registries.ARMOR_MATERIAL,
                 BODYGUARD_VEST_ID,
@@ -451,10 +456,14 @@ public final class SparkDlcItems {
         bodyguardVest = Registry.register(
                 Registries.ITEM,
                 BODYGUARD_VEST_ID,
-                new BodyguardVestItem(vestMaterial, new Item.Settings().maxCount(1))
+                new BodyguardVestItem(vestMaterial, new Item.Settings().maxDamage(BodyguardRules.VEST_DURABILITY)
+                        .component(SparkDlcDataComponents.BODY_ARMOR,
+                                new BodyArmor(BodyguardRules.VEST_BODY_ARMOR, BodyguardRules.VEST_BODY_TOUGHNESS)))
         );
-        // Same idea as the vest: zero defence, the vanilla armour layer draws the mask on the face. It does resist
-        // knockback like a netherite helmet. / 与防弹衣同理：护甲值为 0，由原版盔甲层把面具画在脸上；击退抗性同下界合金头盔。
+        // Same idea as the vest: zero vanilla defence, the vanilla armour layer draws the mask on the face, and
+        // sparkdlc:body_armor makes it head armour for the body-health pool. It does resist knockback like a
+        // netherite helmet. / 与防弹衣同理：原版护甲值为 0，由原版盔甲层把面具画在脸上，sparkdlc:body_armor 使它成为部位
+        // 血量池的头部护甲；击退抗性同下界合金头盔。
         RegistryEntry<ArmorMaterial> maskMaterial = Registry.registerReference(
                 Registries.ARMOR_MATERIAL,
                 CQCM_MASK_ID,
@@ -471,7 +480,9 @@ public final class SparkDlcItems {
         cqcmMask = Registry.register(
                 Registries.ITEM,
                 CQCM_MASK_ID,
-                new CqcmMaskItem(maskMaterial, new Item.Settings().maxCount(1))
+                new CqcmMaskItem(maskMaterial, new Item.Settings().maxDamage(UndercoverRules.MASK_DURABILITY)
+                        .component(SparkDlcDataComponents.BODY_ARMOR,
+                                new BodyArmor(UndercoverRules.MASK_BODY_ARMOR, UndercoverRules.MASK_BODY_TOUGHNESS)))
         );
         tacticalTomahawk = Registry.register(
                 Registries.ITEM,

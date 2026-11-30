@@ -1,0 +1,238 @@
+package dev.caecorthus.sparkdlc.item.blade;
+
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.VanillaHit;
+import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.damage.DamageTypes;
+import net.minecraft.item.ItemStack;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.EnumSet;
+
+/**
+ * The blows of a blade ({@link BladeRules}). Server only; names no weapon and no role.
+ *
+ * <p><b>The stab.</b> A weapon keeps its own stab path (its packet, its targeting, its vetoes, its record, sound and
+ * swing) and changes two things in it. Before anything is spent it asks {@link #accepts} when the pool applies to
+ * the victim ({@link #poolApplies}). And where it used to call {@code GameFunctions.killPlayer} it calls
+ * {@link #strike} with that very call as {@code kill}: where the pool does not apply the call runs unchanged, where
+ * it applies the stab deals the profile's stab damage to the body part its ray strikes, through the victim's armour.
+ * The weapon then pays what a kill costs (cooldown, a counted use) only if {@link Result#costsAKill()}.</p>
+ *
+ * <p>A stab does not go through {@code LivingEntity.damage}: the victim's hurt invulnerability neither stops it nor
+ * is started by it, and it does not knock back, so stabs can follow each other. What that call would have done and
+ * still matters is done here: the hurt animation and sound (the vanilla hurt packet, with an attacker-less source so
+ * that nothing about the striker is sent), and the Last Escape window of either player, which refuses the blow.
+ * Whatever else answers a stab before it lands (the faction veto, a parry, a role's target limits) stays where it
+ * is, in the weapon's own path ahead of this call.</p>
+ *
+ * <p>A lethal blow is one that leaves the pool lethal and therefore calls {@code killPlayer}, whether that death is
+ * then committed, absorbed by a shield or turned into a fake death. It ends the striker's stance.</p>
+ *
+ * <p><b>The plain click</b> is a vanilla attack; {@link #register} tells the health feature what it is worth and why
+ * its victim dies ({@code health.VanillaHitRule}), for every registered profile.</p>
+ *
+ * 刀刃的各种打击（{@link BladeRules}）。仅服务端；不涉及任何武器或职业。
+ *
+ * <p><b>刺击。</b>武器保留自己的刺击路径（数据包、选目标、各项否决、记录、音效与挥手），只改动其中两处。在消耗任何东西之前，
+ * 若血量池适用于受害者（{@link #poolApplies}），先询问 {@link #accepts}。原先调用 {@code GameFunctions.killPlayer} 的地方改为调用
+ * {@link #strike}，并把那次调用本身作为 {@code kill} 传入：血量池不适用时该调用原样执行；适用时，这一刺对其射线击中的部位造成
+ * 配置规定的刺击伤害，并经过受害者的护甲。之后只有在 {@link Result#costsAKill()} 时，武器才支付一次击杀的代价（冷却、计次）。</p>
+ *
+ * <p>刺击不经过 {@code LivingEntity.damage}：受害者的受击无敌既挡不住它，也不会因它而开始，并且没有击退，因此可以连续刺出。
+ * 那次调用本会做而仍然重要的事在这里补上：受击动画与音效（原版受击数据包，使用无攻击者的来源，不发送任何关于出手者的信息），
+ * 以及任一方的脱险窗口——它会拒绝这一击。其余在刺击落下之前作答的逻辑（阵营否决、格挡、职业的目标限制）仍留在原处，即武器
+ * 自身路径中本调用之前的位置。</p>
+ *
+ * <p>致命一击指让血量池进入致死状态、因而调用 {@code killPlayer} 的一击，无论该死亡随后落定、被护盾吸收还是变为假死。它会
+ * 结束出手者的架势。</p>
+ *
+ * <p><b>普通左键</b>是一次原版攻击；{@link #register} 为每个已登记的配置告知血量功能它折合多少伤害、受害者因何而死
+ * （{@code health.VanillaHitRule}）。</p>
+ */
+public final class BladeStrike {
+    private static boolean registered;
+
+    private BladeStrike() {
+    }
+
+    /** What a stab did. / 一次刺击的结果。 */
+    public enum Result {
+        /** The pool did not apply: the weapon's own kill call ran. / 血量池不适用：执行了武器自身的击杀调用。 */
+        KILLED_OUTRIGHT,
+        /** Body damage that left the pool lethal: Wathe's kill ran. / 部位伤害使血量池致死：已执行 Wathe 的击杀。 */
+        LETHAL,
+        /** Body damage the victim survived. / 受害者承受住的部位伤害。 */
+        WOUNDED,
+        /** Refused before any damage; nothing happened. / 在造成伤害前被拒绝；什么都没有发生。 */
+        REFUSED;
+
+        /**
+         * Whether the weapon pays what it pays for a kill ({@link BladeRules#costsAKill}).
+         * 武器是否要支付一次击杀的代价（{@link BladeRules#costsAKill}）。
+         */
+        public boolean costsAKill() {
+            return this == KILLED_OUTRIGHT || this == LETHAL;
+        }
+    }
+
+    /**
+     * Registered once from {@code SparkDLC#onInitialize}: the plain click of every blade, as a rule of the health
+     * feature. A direct melee hit by a player whose main hand holds a registered blade is worth the profile's plain
+     * damage and kills with the profile's death reason; a lethal one ends the stance and runs the weapon's own
+     * {@link BladeProfile.PlainClick}.
+     * 由 {@code SparkDLC#onInitialize} 注册一次：把每把刀的普通左键登记为血量功能的一条规则。主手持有已登记刀刃的玩家的直接近战
+     * 命中，按配置的普通伤害计算，并以配置的死因击杀；致命时结束架势并执行武器自身的 {@link BladeProfile.PlainClick}。
+     */
+    public static synchronized void register() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        BodyDamageService.registerVanillaHitRule(BladeStrike::plainClickOf);
+    }
+
+    private static @Nullable VanillaHit plainClickOf(ServerPlayerEntity victim, DamageSource source) {
+        if (!source.isOf(DamageTypes.PLAYER_ATTACK) || !(source.getAttacker() instanceof ServerPlayerEntity attacker)
+                || source.getSource() != attacker || attacker == victim) {
+            return null;
+        }
+        BladeProfile profile = BladeProfiles.of(attacker.getMainHandStack());
+        return profile == null ? null : new PlainClickHit(attacker, victim, profile);
+    }
+
+    /**
+     * Whether a stab at {@code victim} is settled on the body-health pool: the pool applies to the victim and the
+     * stab is not {@code outright}. A weapon passes {@code outright} for a victim it reached through a stand-in that
+     * one stab ends (a Raven Form crow resolved to its owner), whose outcome stays the kill it always was.
+     * 刺向 {@code victim} 的一刺是否在部位血量池上结算：血量池适用于受害者，且这一刺不是 {@code outright}。受害者是经由“一刺即
+     * 结束”的替身命中时（解析为其主人的化鸦乌鸦），武器传入 {@code outright}，其结果仍是一直以来的直接击杀。
+     */
+    public static boolean poolApplies(ServerPlayerEntity victim, boolean outright) {
+        return !outright && BodyDamageService.applies(victim);
+    }
+
+    /**
+     * Whether {@code attacker} may stab a victim the pool covers right now, and if so takes the stab: the profile's
+     * blade is in the main hand and not cooling down, the attacker is in the stance raised with it or always ready,
+     * and has not stabbed since the last server tick ({@link BladeRules#acceptsStab}). An accepted stab ends the item
+     * use the blade may still be held in, as the release that used to precede a stab did; the stance goes on. Call
+     * once per stab, after the weapon's own target checks and before anything that a refused stab must not spend
+     * (a parry, a record, a use).
+     * {@code attacker} 此刻能否刺向血量池覆盖的受害者；可以时同时占用这一刺：配置对应的刀在主手且未在冷却，攻击者处于用它举起的
+     * 架势中或随时可刺，并且自上一个服务端刻以来尚未刺过（{@link BladeRules#acceptsStab}）。被接受的刺击会结束刀可能仍处于的
+     * 物品使用，如同以往刺击之前的松手；架势继续。每次刺击调用一次，位于武器自身的目标检查之后、任何不应被一次遭拒的刺击消耗的
+     * 东西（格挡、记录、次数）之前。
+     */
+    public static boolean accepts(ServerPlayerEntity attacker, BladeProfile profile) {
+        BladeStanceComponent stance = BladeStanceComponent.KEY.get(attacker);
+        ItemStack held = attacker.getMainHandStack();
+        if (!BladeRules.acceptsStab(
+                profile.matches(held),
+                attacker.getItemCooldownManager().isCoolingDown(held.getItem()),
+                stance.isRaisedWith(profile),
+                profile.alwaysReady(attacker),
+                stance.struckThisTick())) {
+            return false;
+        }
+        stance.takeStrike();
+        if (attacker.isUsingItem() && profile.matches(attacker.getActiveItem())) {
+            // An ordinary end of the use: the stance survives it (BladeStance). / 以正常方式结束使用：架势不受影响（BladeStance）。
+            attacker.stopUsingItem();
+        }
+        return true;
+    }
+
+    /**
+     * A stab of {@code attacker} at {@code victim} along the attacker's look. See the class comment and
+     * {@link #strike(ServerPlayerEntity, ServerPlayerEntity, BladeProfile, ServerPlayerEntity, Vec3d, Vec3d, boolean, Runnable)}.
+     * {@code attacker} 沿自身视线刺向 {@code victim} 的一刺。见类注释与
+     * {@link #strike(ServerPlayerEntity, ServerPlayerEntity, BladeProfile, ServerPlayerEntity, Vec3d, Vec3d, boolean, Runnable)}。
+     */
+    public static Result strike(ServerPlayerEntity attacker, ServerPlayerEntity victim, BladeProfile profile,
+                                boolean outright, Runnable kill) {
+        return strike(attacker, victim, profile, attacker, attacker.getEyePos(), attacker.getRotationVec(1.0F),
+                outright, kill);
+    }
+
+    /**
+     * A stab at {@code victim} that {@code attacker} answers for, along the ray from {@code start} in
+     * {@code direction} (the profile's reach long). Where the pool does not apply ({@link #poolApplies}) {@code kill}
+     * runs and that is all. Where it applies: the blow is refused while either player is in a Last Escape window;
+     * otherwise the victim shows a hurt, the part the ray strikes ({@code BodyHitboxes.resolve}, rewound for
+     * {@code shooter}; null rewinds only the view delay, for a stab no real client aimed) takes the profile's stab
+     * damage through the armour over it, and a lethal pool is killed by
+     * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())}, which also ends the
+     * attacker's stance.
+     * 由 {@code attacker} 负责的、刺向 {@code victim} 的一刺，沿自 {@code start} 起、方向为 {@code direction} 的射线（长度为配置的
+     * 距离）。血量池不适用时（{@link #poolApplies}）只执行 {@code kill}。适用时：任一方处于脱险窗口则拒绝这一击；否则受害者表现
+     * 一次受击，射线击中的部位（{@code BodyHitboxes.resolve}，按 {@code shooter} 回溯；传 null 时只回溯视图滞后，用于并非由真实
+     * 客户端瞄准的刺击）经其上的护甲承受配置的刺击伤害；血量池致死时以
+     * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())} 击杀，并结束攻击者的架势。
+     */
+    public static Result strike(ServerPlayerEntity attacker, ServerPlayerEntity victim, BladeProfile profile,
+                                @Nullable ServerPlayerEntity shooter, Vec3d start, Vec3d direction, boolean outright,
+                                Runnable kill) {
+        if (!poolApplies(victim, outright)) {
+            kill.run();
+            return Result.KILLED_OUTRIGHT;
+        }
+        if (SparkTraitsApi.isLastEscapeActive(attacker) || SparkTraitsApi.isLastEscapeActive(victim)) {
+            return Result.REFUSED;
+        }
+        ServerWorld world = victim.getServerWorld();
+        Vec3d end = start.add(direction.multiply(profile.reach()));
+        BodyPart part = BodyHitboxes.resolve(shooter, victim, start, end).part();
+        world.sendEntityDamage(victim, world.getDamageSources().generic());
+        boolean lethal = BodyDamageService.damageThroughArmor(victim, EnumSet.of(part), profile.stabDamage(),
+                world.getDamageSources().playerAttack(attacker), attacker, profile.deathReason());
+        if (lethal) {
+            BladeStance.end(attacker);
+        }
+        return lethal ? Result.LETHAL : Result.WOUNDED;
+    }
+
+    /** The plain click of one blade on one victim. / 某把刀对某名受害者的普通左键。 */
+    private static final class PlainClickHit implements VanillaHit {
+        private final ServerPlayerEntity attacker;
+        private final ServerPlayerEntity victim;
+        private final BladeProfile profile;
+        private BladeProfile.PlainClick.Landed landed = BladeProfile.PlainClick.NOTHING;
+
+        PlainClickHit(ServerPlayerEntity attacker, ServerPlayerEntity victim, BladeProfile profile) {
+            this.attacker = attacker;
+            this.victim = victim;
+            this.profile = profile;
+        }
+
+        @Override
+        public float amount() {
+            return profile.plainDamage();
+        }
+
+        @Override
+        public Identifier deathReason() {
+            return profile.deathReason();
+        }
+
+        @Override
+        public void beforeLanding() {
+            landed = profile.beginPlainClick(attacker, victim);
+        }
+
+        @Override
+        public void landed(boolean lethal) {
+            landed.landed(lethal);
+            if (lethal) {
+                BladeStance.end(attacker);
+            }
+        }
+    }
+}

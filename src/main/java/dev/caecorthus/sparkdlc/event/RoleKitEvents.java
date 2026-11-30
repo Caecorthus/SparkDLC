@@ -241,12 +241,16 @@ public final class RoleKitEvents {
             CoronerService.afterKill(victim);
             MorphlingService.afterKill(victim, killer, deathReason);
             ToxicologistBluePassiveService.clearPlayer(victim);
-            // The vest and shield die with the Bodyguard: nothing to loot or keep. / 防弹衣与盾随保镖死亡消失，无从拾取或保留。
+            // The vest and shield die with whoever holds them: nothing to loot or keep. / 防弹衣与盾随持有者死亡消失，无从拾取或保留。
             BodyguardShieldService.clearGear(victim, true);
             UndercoverService.afterDeath(victim);
             PartyBalloonService.clearPlayer(victim);
-            // A dead Bandit leaves a plain revolver behind. / 强盗死亡时留下一把普通左轮。
+            // A dead holder loses the Bandit gear; a dead Bandit also leaves a plain revolver behind. / 死亡的持有者失去强盗装备；强盗死亡时另留下一把普通左轮。
             BanditRevolverService.afterKill(victim);
+            // The pistols go at the death itself, not only in the end-of-tick sweep of online players: a holder who
+            // dies by disconnecting has left that list before the sweep, and the Ragpicker would loot a pistol.
+            // 手枪在死亡当下移除，而不只靠 tick 末对在线玩家的清扫：因断线而死的持有者在清扫前已离开该列表，拾荒者就能搜到手枪。
+            SerialPistolGuardService.removeAll(victim);
         });
 
         GameEvents.ON_FINISH_FINALIZE.register((world, gameComponent) -> {

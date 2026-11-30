@@ -59,6 +59,10 @@ public abstract class ProfessorInventoryScreenMixin extends LimitedHandledScreen
             return;
         }
 
+        // The remote feed is the Professor's backpack skill, not the serum's own use, so this row stays with the role
+        // (ProfessorSerumService#canRemoteFeed); a serum in any other holder's hand is fed by right-click.
+        // 远程投喂是教授的背包技能，不是试剂自身的使用，因此这一栏仍只属于该身份（ProfessorSerumService#canRemoteFeed）；
+        // 其他持有者手中的试剂通过右键投喂。
         GameWorldComponent gameWorld = GameWorldComponent.KEY.get(player.getWorld());
         if (!ProfessorSerumRules.isProfessor(gameWorld.getRole(player))) {
             return;

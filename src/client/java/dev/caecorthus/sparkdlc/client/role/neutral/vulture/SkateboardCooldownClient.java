@@ -40,9 +40,9 @@ public final class SkateboardCooldownClient {
         ItemCooldownManager manager = player.getItemCooldownManager();
         if (!ride.hasLock()) {
             if (wroteEntry) {
-                // The server just dropped the lock (ran out, admin clear, round over, no longer the Vulture). The
+                // The server just dropped the lock (ran out, admin clear, round over, no longer holding a board). The
                 // entry we drew goes with it, whichever of the two packets (cooldown removal, lock sync) came first.
-                // 服务端刚解除了锁（到期、管理员清除、回合结束、不再是秃鹫）。我们绘制的条目随之移除，
+                // 服务端刚解除了锁（到期、管理员清除、回合结束、不再持有滑板）。我们绘制的条目随之移除，
                 // 无论两个数据包（移除冷却、锁同步）谁先到达。
                 wroteEntry = false;
                 manager.remove(board);

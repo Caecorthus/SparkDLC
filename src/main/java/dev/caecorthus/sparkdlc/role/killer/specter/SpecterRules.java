@@ -107,13 +107,16 @@ public final class SpecterRules {
     }
 
     /**
-     * Server caster gate shared by skill one, the Otherworld and the ghost trigger (Dominator {@code mayCast}
-     * pattern): an ACTIVE round, the raw Specter role, alive and playing, not spectating/creative, not swallowed, not
+     * Server caster gate shared by skill one and the Otherworld (Dominator {@code mayCast} pattern): an ACTIVE round,
+     * the raw Specter role, alive and playing, not spectating/creative, not swallowed, not
      * held (Ninja hook, Kidnapper, stun, Last Escape/Stand, Hunter root, Seeker session), not silenced, and not
-     * role-skill-blocked by a trait. Callers then apply the Grand Witch Fear re-check themselves.
-     * 技能一、里世界与鬼魂触发器共用的服务端施放门槛（支配者 {@code mayCast} 模式）：回合处于 ACTIVE、真实身份为幽魂、
+     * role-skill-blocked by a trait. Callers then apply the Grand Witch Fear re-check themselves. The ghost trigger
+     * item has the same gate without the role ({@link #mayPlaceGhostTrigger}); a trigger's skill-one mark still asks
+     * this one of its placer.
+     * 技能一与里世界共用的服务端施放门槛（支配者 {@code mayCast} 模式）：回合处于 ACTIVE、真实身份为幽魂、
      * 存活且参与对局、非旁观/创造、未被吞下、未被控制（忍者钩爪、绑匪、眩晕、脱险/背水、猎人定身、搜寻者会话）、未被沉默，
-     * 且未被词条封锁职业技能。调用方随后自行再检查大魔女恐惧。
+     * 且未被词条封锁职业技能。调用方随后自行再检查大魔女恐惧。鬼魂触发器物品使用同一门槛但不含身份
+     * （见 {@link #mayPlaceGhostTrigger}）；触发器的技能一标记仍向放置者询问本门槛。
      */
     public static boolean mayCast(ServerPlayerEntity caster) {
         GameWorldComponent game = GameWorldComponent.KEY.get(caster.getWorld());
@@ -126,6 +129,25 @@ public final class SpecterRules {
                 && !NinjaGrappleService.isHeld(caster)
                 && !NoellesSilenceBridge.isSilenced(caster)
                 && !SparkTraitsApi.isRoleSkillBlocked(caster);
+    }
+
+    /**
+     * Server gate of the ghost trigger item: every condition of {@link #mayCast} except the role (owner 2026-11-30:
+     * use never reads the role, whoever holds the trigger can place it). The caller then applies the Grand Witch Fear
+     * re-check, as before.
+     * 鬼魂触发器物品的服务端门槛：{@link #mayCast} 中除身份以外的全部条件（所有者 2026-11-30：使用不再读取身份，
+     * 谁持有触发器谁就能放置）。调用方随后照旧再检查大魔女恐惧。
+     */
+    public static boolean mayPlaceGhostTrigger(ServerPlayerEntity user) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
+        return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                && GameFunctions.isPlayerPlayingAndAlive(user)
+                && !user.isSpectator()
+                && !GameFunctions.isPlayerSpectatingOrCreative(user)
+                && !NoellesTaotieSeekerBridge.isSwallowed(user)
+                && !NinjaGrappleService.isHeld(user)
+                && !NoellesSilenceBridge.isSilenced(user)
+                && !SparkTraitsApi.isRoleSkillBlocked(user);
     }
 
     /**

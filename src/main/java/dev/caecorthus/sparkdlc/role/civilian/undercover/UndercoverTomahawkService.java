@@ -50,6 +50,12 @@ import org.jetbrains.annotations.Nullable;
  * 熄灯时 3 秒（被背心或盾挡下也一样）。杀死有效好人时卧底自己「小脑」（wathe:shot_innocent），规则同老兵匕首。
  * 其余任何挥砍都不会生效，绝不会退回到原版拳击。
  *
+ * <p>Whoever holds the tomahawk swings it (owner 2026-11-30: use never reads the role): the holder gate is
+ * {@link UndercoverRoles#mayUseGear}, alive in a running round, and for an Undercover stage 2 as before. Every other
+ * gate and the 小脑 rule apply to any holder alike.
+ * 谁持有战术斧谁就能挥砍（负责人 2026-11-30：使用从不读取身份）：持有者门槛为 {@link UndercoverRoles#mayUseGear}，
+ * 即在进行中的对局里存活，卧底则与之前一样须处于第二阶段。其余门槛与小脑规则对任何持有者一视同仁。</p>
+ *
  * <p>{@link AttackEntityCallback} runs at the head of the attack on both sides: the client returns SUCCESS to send the
  * attack packet, the server re-checks everything. Both reset the swing charge themselves, because a non-PASS result
  * skips vanilla's reset at the end of the attack.
@@ -57,8 +63,8 @@ import org.jetbrains.annotations.Nullable;
  * 双端都自行重置蓄力，因为非 PASS 结果会跳过原版在攻击末尾的重置。</p>
  *
  * <p>A Partygoer is killed by the same swing (owner rule 2026-10-21: anything that kills a player kills it): the same
- * charge, stage-2 and cooldown gates, the same kill cooldown afterwards, but never 小脑 (it is no innocent).
- * 派对客会被同样的挥砍击杀（主人规则 2026-10-21：能杀死玩家的东西都能杀死它）：蓄力、第二阶段与冷却门槛相同，之后的击杀冷却也相同，
+ * charge, holder and cooldown gates, the same kill cooldown afterwards, but never 小脑 (it is no innocent).
+ * 派对客会被同样的挥砍击杀（主人规则 2026-10-21：能杀死玩家的东西都能杀死它）：蓄力、持有者与冷却门槛相同，之后的击杀冷却也相同，
  * 但永远不会小脑（它不是好人）。</p>
  *
  * <p>On the body-health pool (health mode on, a victim in the round; owner 2026-11-30) the swing at a player is one
@@ -101,7 +107,7 @@ public final class UndercoverTomahawkService {
         boolean charged = player.getAttackCooldownProgress(FULL_CHARGE_BASE) >= 1.0F;
         player.resetLastAttackedTicks();
         if (entity instanceof PartygoerEntity partygoer) {
-            if (!UndercoverRoles.isLivingStage2(player) || !charged
+            if (!UndercoverRoles.mayUseGear(player) || !charged
                     || player.getItemCooldownManager().isCoolingDown(tomahawk)) {
                 return ActionResult.FAIL;
             }
@@ -114,7 +120,7 @@ public final class UndercoverTomahawkService {
         // resolves it to the Black Raven. / 化鸦乌鸦同样是目标（所有者 2026-10-21）：客户端发送挥砍，服务端将其
         // 解析为黑羽鸦。
         boolean crow = !(entity instanceof PlayerEntity) && SparkRoleApi.isBlackRavenCrow(entity);
-        if (!(entity instanceof PlayerEntity) && !crow || !UndercoverRoles.isLivingStage2(player) || !charged
+        if (!(entity instanceof PlayerEntity) && !crow || !UndercoverRoles.mayUseGear(player) || !charged
                 || player.getItemCooldownManager().isCoolingDown(tomahawk)) {
             return ActionResult.FAIL;
         }

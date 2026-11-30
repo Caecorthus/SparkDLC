@@ -33,4 +33,16 @@ public final class UndercoverRoles {
     public static boolean isLivingStage2(@Nullable PlayerEntity player) {
         return isStage2(player) && GameFunctions.isPlayerPlayingAndAlive(player);
     }
+
+    /**
+     * Whether the CQCM mask and the tactical tomahawk work for this holder, on both sides
+     * ({@link UndercoverRules#gearWorks}, owner 2026-11-30): anyone alive in a running round, and an Undercover only
+     * from stage 2 on. Everything else of stage 2 stays the role's and keeps asking {@link #isLivingStage2}.
+     * CQCM 面具与战术斧是否对该持有者生效，双端通用（{@link UndercoverRules#gearWorks}，负责人 2026-11-30）：任何在进行中的
+     * 对局里存活的人，卧底则须进入第二阶段。第二阶段的其余内容仍属于该职业，继续使用 {@link #isLivingStage2}。
+     */
+    public static boolean mayUseGear(@Nullable PlayerEntity player) {
+        return player != null && UndercoverRules.gearWorks(GameFunctions.isPlayerPlayingAndAlive(player),
+                isUndercover(player), UndercoverPlayerComponent.KEY.get(player).isStage2());
+    }
 }

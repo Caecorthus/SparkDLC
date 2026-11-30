@@ -98,18 +98,21 @@ public final class PathogenRules {
     }
 
     /**
-     * Virus use on a player. The user must be a living Pathogen in an active round and not swallowed; the target a
-     * living participant. Pathogens and existing carriers are refused (Q9: not consumed). An infected non-carrier is
+     * Virus use on a player. The user must be a living participant of an active round and not swallowed, whatever the
+     * role (owner 2026-11-30: use never reads the role; whoever holds the Virus can use it); the target a living
+     * participant. Pathogens and existing carriers are refused (Q9: not consumed). An infected non-carrier is
      * upgraded (Q9). Range is eye-to-hitbox with line of sight.
-     * 对玩家使用病毒。使用者须为对局中存活且未被吞下的病原体；目标须为存活参与者。病原体与已带毒者被拒绝（Q9：不消耗）。
-     * 已感染但未带毒的玩家可被升级（Q9）。距离按眼睛到碰撞箱计算，并需要视线。
+     * 对玩家使用病毒。使用者须为对局中存活且未被吞下的参与者，不论身份（所有者 2026-11-30：使用从不读取身份，谁持有病毒
+     * 谁能用）；目标须为存活参与者。病原体与已带毒者被拒绝（Q9：不消耗）。已感染但未带毒的玩家可被升级（Q9）。距离按眼睛
+     * 到碰撞箱计算，并需要视线。
      */
-    public static VirusVerdict virusVerdict(boolean userIsLivingPathogen, boolean userSwallowed,
+    public static VirusVerdict virusVerdict(boolean userIsLivingParticipant, boolean userSwallowed,
                                             boolean targetIsLivingParticipant, boolean targetSwallowed,
                                             boolean targetIsPathogen, boolean targetIsCarrier,
                                             double eyeToHitboxSquared, boolean lineOfSight,
                                             boolean factionAllows) {
-        if (!userIsLivingPathogen || userSwallowed || !targetIsLivingParticipant || targetSwallowed || !factionAllows) {
+        if (!userIsLivingParticipant || userSwallowed || !targetIsLivingParticipant || targetSwallowed
+                || !factionAllows) {
             return VirusVerdict.UNAVAILABLE;
         }
         if (targetIsPathogen) {

@@ -21,6 +21,11 @@ import java.util.List;
  * <p>交互行为与 Wathe 裹尸袋保持一致：对准玩家尸体右键即可收走尸体。
  * 区别是这里没有任何使用冷却，并且服务端会给验尸官解锁该尸体原主的变形能力。</p>
  *
+ * <p>Owner 2026-11-30: use never reads the role. Whoever holds the bag bags the corpse (the bag is consumed and the
+ * corpse removed, same checks); only a real Coroner also gets the disguise unlock and the proximity coins.
+ * 所有者 2026-11-30：使用从不读取职业。谁持有采尸袋谁就能收走尸体（消耗袋子、移除尸体，其余检查不变）；
+ * 只有真正的验尸官才会同时解锁伪装并获得靠近金币。</p>
+ *
  * <p>A fake corpse (its owner still alive in Wathe) is refused: the bag is kept and the corpse stays.
  * 假尸体（主人在 Wathe 中仍存活）会被拒绝：袋子不消耗，尸体留在原地。</p>
  */

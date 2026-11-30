@@ -590,7 +590,7 @@ final class RoleKitCivilianItemScenes {
     /**
      * Dying Watch (SparkDLC TimekeeperWatchItem, TimekeeperWatchService, TimekeeperConstants,
      * TimekeeperWatchClientHooks, TimekeeperWatchAttackMixin, SparkTraitsApi; NoellesRoles IronManVialItem): the
-     * Timekeeper's starting watch, hidden in hand; only a living Timekeeper (or a Coroner disguised as one) can use it.
+     * Timekeeper's starting watch, hidden in hand; any living holder can use it.
      * A left-click switches the mode without attacking. A right-click (a swing) in item mode spends 100 coins and
      * clears the item cooldowns of the Timekeeper and of every other living innocent (Conscience killers included,
      * Impostors not); in ability mode it spends 75 coins and clears the targets' role-ability cooldowns, not the
@@ -598,7 +598,7 @@ final class RoleKitCivilianItemScenes {
      * never targets. Targets get an action-bar note; coins are spent even with no target. The watch's own cooldown
      * is 40 s (item) or 30 s (ability), kept per mode. With the Impostor trait the targets flip to killers and other
      * Impostors. The demo uses the Professor's Iron Man vial, whose item cooldown is 5 minutes.
-     * 濒毁怀表：计时员的开局物品，拿在手上别人看不见；只有存活的计时员（或伪装成计时员的验尸官）能用。左键切换模式，不会
+     * 濒毁怀表：计时员的开局物品，拿在手上别人看不见；任何存活的持有者都能用。左键切换模式，不会
      * 出手攻击。物品模式右键（会挥手）花 100 金币，清空计时员自己和其他所有存活好人（含善良杀手，不含内鬼）的物品冷却；技能
      * 模式花 75 金币，清空目标的职业技能冷却（多数 NoellesRoles 与职业套件技能），不含计时员自己。中立和魔女阵营
      * 永远不是目标。被刷新的人收到动作栏提示；没刷到人也照样扣钱。怀表自身冷却
@@ -668,14 +668,14 @@ final class RoleKitCivilianItemScenes {
     /**
      * Aroma Orb (SparkDLC AromaOrbItem, AromaOrbEntity, AromaService, PerfumerKitService, PerfumerKitRules,
      * PerfumerScentComponent; client PerfumerAromaMouseMixin): 75 coins in the Perfumer's shop, hidden in a Perfumer's
-     * hand, usable only by a living Perfumer. A right-click throws it fast and flat at 1.5 blocks a tick (a swing, no
+     * hand, usable by any living holder. A right-click throws it fast and flat at 1.5 blocks a tick (a swing, no
      * cooldown, one used per throw); it never hits its thrower and spares no faction. It shatters on whatever it hits.
      * Only a direct player hit counts: the victim gets 3 s of random mouse
      * sensitivity and a drifting aim (their head visibly wanders; up to about 45 degrees a second sideways), a
      * lavender burst at the head and wisps over it every 5 ticks that everyone sees; only the thrower hears the hit
      * "ding" (everyone hears the break) and a lavender screen haze shows on the victim's screen only. A miss only
      * shatters (crumbs of the orb and a few wisps).
-     * 香薰：调香师商店 75 金币，调香师拿在手上别人看不见，只有存活的调香师能用。右键以每 tick 1.5 格的速度平直扔出（会挥手，
+     * 香薰：调香师商店 75 金币，调香师拿在手上别人看不见，任何存活的持有者都能用。右键以每 tick 1.5 格的速度平直扔出（会挥手，
      * 无冷却，每次用掉一个）；砸不到扔的人自己，也不分阵营。砸到什么都会碎。只有直接砸中玩家才算：被砸中的人 3 秒内鼠标灵敏度忽快忽慢、准心自己漂移（别人能看到
      * 他的头在乱转，横向每秒最多约 45 度），头顶炸开一团薰衣草色粒子，之后每 5 tick 冒出所有人都看得到的香气；命中的“叮”声
      * 只有扔的人听得到（碎瓶声人人听得到），被砸中者自己的屏幕上会蒙一层淡紫香雾。没砸中只会碎掉（香薰碎屑和少量香气）。
@@ -730,7 +730,7 @@ final class RoleKitCivilianItemScenes {
         scene.idle(30);
         Actors.leave(scene, killer, Direction.UP);
         scene.idle(60);
-        SceneCaptions.caption(scene, 90, "香薰没有冷却，扔一个少一个；只有调香师能用，也砸不到扔的人自己");
+        SceneCaptions.caption(scene, 90, "香薰没有冷却，扔一个少一个；谁拿到谁都能用，也砸不到扔的人自己");
         scene.idle(100);
         scene.markAsFinished();
     }
@@ -738,12 +738,12 @@ final class RoleKitCivilianItemScenes {
     /**
      * Zephyr Perfume (SparkDLC ZephyrPerfumeItem, ZephyrService, PerfumerScentComponent, PerfumerShopService,
      * PerfumerZephyrMoodDrainMixin): 150 coins in the Perfumer's shop, one per round (none while it is active or a
-     * bottle is carried), hidden in a Perfumer's hand, usable only by a living Perfumer. A right-click sprays it on
-     * oneself (a swing): the mist and the sound reach only the user. For the rest of the round the Perfumer has an
+     * bottle is carried), hidden in a Perfumer's hand, usable by any living holder. A right-click sprays it on
+     * oneself (a swing): the mist and the sound reach only the user. For the rest of the round the user has an
      * infinite Speed II without particles (never replacing a stronger Speed) and half the mood drain; it ends on
      * death. A second spray while active is refused.
-     * 晨风香水：调香师商店 150 金币，每局限购 1 瓶（生效中或身上已有一瓶时买不了），调香师拿在手上别人看不见，只有存活的
-     * 调香师能用。右键喷在自己身上（会挥手）：喷雾和声音只有自己看得到、听得到。本局剩余时间里获得不冒粒子的无限速度 II（不会
+     * 晨风香水：调香师商店 150 金币，每局限购 1 瓶（生效中或身上已有一瓶时买不了），调香师拿在手上别人看不见，任何存活的
+     * 持有者都能用。右键喷在自己身上（会挥手）：喷雾和声音只有自己看得到、听得到。本局剩余时间里获得不冒粒子的无限速度 II（不会
      * 覆盖更强的速度效果），理智下降减半；死亡时结束。生效期间不能再喷。
      */
     private static void zephyrPerfume(SceneBuilder scene, SceneBuildingUtil util) {

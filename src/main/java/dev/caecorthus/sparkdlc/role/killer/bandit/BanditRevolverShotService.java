@@ -35,12 +35,14 @@ import org.jetbrains.annotations.Nullable;
  * Server authority for {@code sparkdlc:bandit_revolver_shoot}. Same flow as the Serial Killer pistols
  * ({@link SerialPistolShotService}, itself a mirror of Wathe's {@code GunShootPayload.Receiver}): click, record,
  * ShouldPunishGunShooter custom punishment, killPlayer with DeathReasons.GUN, shot sound, muzzle flash, cooldown. On
- * top of it: the shooter must be a living Bandit holding the revolver in the main hand with a chambered round, the
- * reach and cooldown follow the fitted parts, the shot spends the first chambered round, and the long barrel and a
- * PS12B round each add one more kill attempt on a target the previous attempt left alive.
+ * top of it: the shooter must be alive in the round and hold the revolver in the main hand with a chambered round
+ * (whatever their role; owner 2026-11-30: use never reads the role), the reach and cooldown follow the fitted parts,
+ * the shot spends the first chambered round, and the long barrel and a PS12B round each add one more kill attempt on a
+ * target the previous attempt left alive.
  * 强盗改装左轮开火包的服务端权威处理。流程与连环杀手手枪相同（其本身复刻 Wathe 左轮接收器）：咔哒声、回放记录、
- * ShouldPunishGunShooter 自定义惩罚、以 GUN 死因击杀、枪声、枪口火光、冷却。在此之上：射手须为主手持改装左轮且已有上膛子弹的
- * 存活强盗；射程与冷却取决于所装配件；每枪消耗第一发上膛子弹；长枪管与 PS12B 各自在上一次判定未击杀目标时追加一次击杀判定。
+ * ShouldPunishGunShooter 自定义惩罚、以 GUN 死因击杀、枪声、枪口火光、冷却。在此之上：射手须在对局中存活、主手持改装左轮且
+ * 已有上膛子弹（不看身份；负责人 2026-11-30：使用从不读取身份）；射程与冷却取决于所装配件；每枪消耗第一发上膛子弹；
+ * 长枪管与 PS12B 各自在上一次判定未击杀目标时追加一次击杀判定。
  *
  * <p>Health mode (owner 2026-11-30): at a player the body-health pool covers ({@code BodyDamageService.applies}) the
  * shot is one body hit instead of the kill loop ({@link #shootOnThePool}); everywhere else (health mode off, a bound
@@ -183,8 +185,8 @@ public final class BanditRevolverShotService {
         if (shooter.isSpectator()) {
             return null;
         }
-        if (!shooter.isCreative() && !(GameFunctions.isPlayerPlayingAndAlive(shooter)
-                && BanditRevolverService.isBandit(shooter))) {
+        // No role test: whoever holds the revolver fires it (owner 2026-11-30). / 不判断身份：谁持有谁能开火（负责人 2026-11-30）。
+        if (!shooter.isCreative() && !GameFunctions.isPlayerPlayingAndAlive(shooter)) {
             return null;
         }
         ItemStack stack = shooter.getMainHandStack();

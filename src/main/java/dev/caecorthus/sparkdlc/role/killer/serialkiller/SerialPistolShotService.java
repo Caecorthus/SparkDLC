@@ -11,8 +11,6 @@ import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.item.SerialPistolItem;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheSounds;
@@ -35,7 +33,6 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
-import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -43,14 +40,16 @@ import java.util.List;
 /**
  * Server authority for {@code sparkdlc:serial_pistol_shoot}. Mirrors Wathe's {@code GunShootPayload.Receiver}
  * (click, record, ShouldPunishGunShooter custom punishment, killPlayer with DeathReasons.GUN, shoot sound, muzzle,
- * cooldown) and adds what that receiver trusts the client for: the shooter must be a living Serial Killer in psycho
- * mode holding the matching pistol in the claimed hand, and the target must be alive, in survival, in range, in clear
- * line of sight and affectable under the faction core. A shot refused by a shooter gate, the Last Escape trait or the
- * faction core leaves no trace (no sound, record or cooldown), like the revolver; a target that fails the liveness or
- * sight check turns the shot into a recorded miss, as Wathe does for a missing target.
+ * cooldown) and adds what that receiver trusts the client for: the shooter must be alive in the round and hold the
+ * matching pistol in the claimed hand (whatever their role; owner 2026-11-30: use never reads the role, only the
+ * Serial Killer is also held to psycho mode, its own lifecycle), and the target must be alive, in survival, in range,
+ * in clear line of sight and affectable under the faction core. A shot refused by a shooter gate, the Last Escape
+ * trait or the faction core leaves no trace (no sound, record or cooldown), like the revolver; a target that fails the
+ * liveness or sight check turns the shot into a recorded miss, as Wathe does for a missing target.
  * 连环手枪开火包的服务端权威处理。复刻 Wathe 左轮接收器（咔哒声、回放记录、ShouldPunishGunShooter 自定义惩罚、
- * 以 GUN 死因击杀、枪声、枪口火光、冷却），并补上原接收器信任客户端的部分：射手须为疯魔中的存活连环杀手且所声明的手
- * 持有对应手枪；目标须存活、生存模式、在射程内、视线无遮挡且阵营核心允许影响。被射手门槛、脱险词条或
+ * 以 GUN 死因击杀、枪声、枪口火光、冷却），并补上原接收器信任客户端的部分：射手须在对局中存活且所声明的手持有对应手枪
+ * （不看身份；负责人 2026-11-30：使用从不读取身份，只有连环杀手还须处于疯魔，那是它自己的生命周期）；
+ * 目标须存活、生存模式、在射程内、视线无遮挡且阵营核心允许影响。被射手门槛、脱险词条或
  * 阵营核心拒绝的射击与左轮一样不留痕迹（无声音、记录、冷却）；目标未通过存活或视线检查时按空枪记录，与 Wathe 对无目标的处理一致。
  *
  * <p>Health mode (owner 2026-11-30): a player the body-health pool covers takes one hit of
@@ -176,8 +175,10 @@ public final class SerialPistolShotService {
                 || !GameFunctions.isPlayerAliveAndSurvival(shooter)) {
             return null;
         }
-        if (!GameWorldComponent.KEY.get(shooter.getWorld()).isRole(shooter, Noellesroles.SERIAL_KILLER)
-                || PlayerPsychoComponent.KEY.get(shooter).getPsychoTicks() <= 0) {
+        // The same rule that lets a holder keep the pistol: no role is required, and only the Serial Killer must be
+        // in psycho (its pistols come and go with it), so the shot and the sweep never disagree.
+        // 与允许持有者保留手枪的规则相同：不要求身份，只有连环杀手须处于疯魔（它的手枪随疯魔来去），开火与清扫因此永不矛盾。
+        if (!SerialPistolGuardService.mayHold(shooter)) {
             return null;
         }
         ItemStack stack = shooter.getStackInHand(hand);

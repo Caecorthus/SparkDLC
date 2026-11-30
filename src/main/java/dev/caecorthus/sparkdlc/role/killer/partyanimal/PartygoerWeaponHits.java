@@ -155,9 +155,9 @@ public final class PartygoerWeaponHits {
     // ---- Undercover tomahawk (called by UndercoverTomahawkService) / 卧底战术斧 ----
 
     /**
-     * The tomahawk's stage-2, charge and cooldown gates were applied by {@code UndercoverTomahawkService}; this adds the
+     * The tomahawk's holder (a living holder; an Undercover only in stage 2), charge and cooldown gates were applied by {@code UndercoverTomahawkService}; this adds the
      * shared attacker gate, the trait weapon gate and reach + sight. No 小脑: a Partygoer is never an innocent.
-     * 战术斧的第二阶段、蓄力与冷却门槛已由 UndercoverTomahawkService 检查；这里补上通用攻击者门槛、词条武器门槛与距离和视线。
+     * 战术斧的持有者（存活的持有者；卧底须在第二阶段）、蓄力与冷却门槛已由 UndercoverTomahawkService 检查；这里补上通用攻击者门槛、词条武器门槛与距离和视线。
      * 不会小脑：派对客永远不是好人。
      */
     public static boolean onTomahawk(ServerPlayerEntity attacker, PartygoerEntity partygoer, ItemStack tomahawk,

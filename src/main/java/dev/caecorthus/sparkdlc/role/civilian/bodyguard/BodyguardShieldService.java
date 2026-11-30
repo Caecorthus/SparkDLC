@@ -4,7 +4,6 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardGearComponent;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerStaminaComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.attribute.EntityAttributeInstance;
@@ -45,13 +44,14 @@ public final class BodyguardShieldService {
     }
 
     /**
-     * Both sides (the client predicts with synced role and its simulated stamina): only a playing Bodyguard with
-     * stamina left can raise it.
-     * 两端通用（客户端用同步的身份与本地模拟的体力预测）：只有对局中、仍有体力的保镖能举盾。
+     * Both sides (the client predicts with its simulated stamina): any playing holder with stamina left can raise it.
+     * Owner 2026-11-30: use never reads the role, so the shield raises and blocks for whoever holds it, a Bodyguard or
+     * not.
+     * 两端通用（客户端用本地模拟的体力预测）：任何对局中、仍有体力的持有者都能举盾。所有者 2026-11-30：使用从不读取
+     * 职业，谁持有盾谁就能举盾并格挡，不论是否为保镖。
      */
     public static boolean canRaise(PlayerEntity player) {
-        if (!GameFunctions.isPlayerPlayingAndAlive(player)
-                || !BodyguardRules.isBodyguard(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))) {
+        if (!GameFunctions.isPlayerPlayingAndAlive(player)) {
             return false;
         }
         PlayerStaminaComponent stamina = PlayerStaminaComponent.KEY.get(player);
@@ -61,10 +61,12 @@ public final class BodyguardShieldService {
     /** Server gate for a raise; true opens it. / 服务端举盾校验；返回 true 即开始举盾。 */
     public static boolean tryStartRaise(ServerPlayerEntity player) {
         if (!canRaise(player)) {
-            String key = BodyguardRules.isBodyguard(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
-                    ? "tip.sparkdlc.democracy_shield.no_stamina"
-                    : "tip.sparkdlc.democracy_shield.not_bodyguard";
-            player.sendMessage(Text.translatable(key).formatted(Formatting.GRAY), true);
+            // A playing holder can only fail on stamina; a holder outside the round is refused without a tip.
+            // 对局中的持有者只可能因体力不足失败；不在对局中的持有者被拒绝且不提示。
+            if (GameFunctions.isPlayerPlayingAndAlive(player)) {
+                player.sendMessage(Text.translatable("tip.sparkdlc.democracy_shield.no_stamina")
+                        .formatted(Formatting.GRAY), true);
+            }
             return false;
         }
         BodyguardGearComponent gear = BodyguardGearComponent.KEY.get(player);
@@ -135,7 +137,7 @@ public final class BodyguardShieldService {
                     onLowered(player, (int) Math.min(Integer.MAX_VALUE, now - gear.raiseStartTick()));
                 }
                 if (raised) {
-                    // A raise the server never opened (e.g. no longer a Bodyguard): drop it. / 服务端未开启的举盾（如已不是保镖）：直接放下。
+                    // A raise the server never opened (e.g. a client prediction it refused): drop it. / 服务端未开启的举盾（如被服务端拒绝的客户端预测）：直接放下。
                     player.stopUsingItem();
                 }
                 removeRaisedSpeed(player);

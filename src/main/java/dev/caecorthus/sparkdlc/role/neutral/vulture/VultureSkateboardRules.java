@@ -39,6 +39,10 @@ public final class VultureSkateboardRules {
     private VultureSkateboardRules() {
     }
 
+    /**
+     * The Vulture's own things only (starter board, Super Curse); riding a board never asks (owner 2026-11-30).
+     * 只用于秃鹫自己的东西（开局滑板、超级骂）；使用滑板从不询问（所有者 2026-11-30）。
+     */
     public static boolean isVulture(@Nullable Role role) {
         return role != null && VULTURE_ID.equals(role.identifier());
     }

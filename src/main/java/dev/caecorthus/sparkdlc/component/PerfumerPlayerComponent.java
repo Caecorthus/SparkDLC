@@ -22,8 +22,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Stores each Perfumer's private scent targets and each player's cologne timer.
- * 保存每名调香师私有的气味目标，以及每名玩家身上的古龙水计时。
+ * Stores each player's private scent targets (the players they marked with a Perfume Essence, whatever their role)
+ * and each player's cologne timer.
+ * 保存每名玩家私有的气味目标（其用香精标记过的玩家，与身份无关），以及每名玩家身上的古龙水计时。
  */
 public final class PerfumerPlayerComponent implements AutoSyncedComponent, ServerTickingComponent {
     public static final ComponentKey<PerfumerPlayerComponent> KEY = ComponentRegistry.getOrCreate(
@@ -106,8 +107,8 @@ public final class PerfumerPlayerComponent implements AutoSyncedComponent, Serve
 
     @Override
     public boolean shouldSyncWith(ServerPlayerEntity recipient) {
-        // Scent targets are owner-private; even observers must not receive another Perfumer's list.
-        // 气味目标属于调香师私密信息；即使观察者也不能收到其他调香师的列表。
+        // Scent targets are owner-private; even observers must not receive another player's list.
+        // 气味目标属于持有者的私密信息；即使观察者也不能收到其他玩家的列表。
         return recipient == this.player;
     }
 

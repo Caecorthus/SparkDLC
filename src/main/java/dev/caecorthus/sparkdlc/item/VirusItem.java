@@ -15,8 +15,10 @@ import java.util.List;
 
 /**
  * The Pathogen's Virus (病毒): right-click a player within 3 blocks to make them a carrier. All rules live in
- * {@link VirusService}; one Virus is consumed only when it took effect.
- * 病原体的病毒：右键 3 格内的玩家使其成为带毒者。规则全部位于 {@link VirusService}；只有生效时才消耗一支。
+ * {@link VirusService}; one Virus is consumed only when it took effect. The Pathogen's shop sells it, but whoever holds
+ * one can use it (owner 2026-11-30: use never reads the role).
+ * 病原体的病毒：右键 3 格内的玩家使其成为带毒者。规则全部位于 {@link VirusService}；只有生效时才消耗一支。由病原体的商店
+ * 出售，但谁持有谁能用（所有者 2026-11-30：使用从不读取身份）。
  */
 public final class VirusItem extends Item {
     public VirusItem(Settings settings) {

@@ -24,13 +24,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * draws two things: its 176x32 strip texture, which becomes the {@link InventoryPanelPainter} panel (backpack row,
  * rule, hotbar row, selected slot, all on {@link InventoryScreenLayout}'s rectangles), and its logo
  * ({@code game.png}), which is no longer drawn on this screen. At the RETURN of {@code init} (both of its returns:
- * Wathe returns early when the shop is empty) the screen gets its {@link InventoryScreenZones}, whose obstacle widgets
- * come after every child init added; at the head of {@code render} the zones are refreshed before anything is drawn.
+ * Wathe returns early when the shop is empty) the screen gets its {@link InventoryScreenZones}; the {@code init} TAIL
+ * handlers of other features run at the same return after this one (they come later in the mixin config), so the
+ * layout is valid from the head of the first {@code render}, where the zones are refreshed before anything is drawn.
  * Display only: no slot, click, packet or shop index changes.
  * Wathe {@code LimitedInventoryScreen} 上的“背包”面板与界面布局。Wathe 的 {@code drawBackground} 画两样东西：176x32 热栏条贴图
  * （改为 {@link InventoryPanelPainter} 面板：背包行、刻线、快捷栏行与选中格，均位于 {@link InventoryScreenLayout} 的矩形上）以及
  * 标志 {@code game.png}（本界面不再绘制）。在 {@code init} 的 RETURN 处（两处返回都覆盖：商店为空时 Wathe 会提前返回）为界面挂上
- * {@link InventoryScreenZones}，其障碍控件排在 init 添加的所有子元素之后；在 {@code render} 开头、任何绘制之前刷新区域。
+ * {@link InventoryScreenZones}；其他功能的 {@code init} TAIL 处理在同一返回点于其后执行（在 mixin 配置中排在后面），因此布局自
+ * 第一次 {@code render} 开头起有效，区域在那里于任何绘制之前刷新。
  * 仅为显示：不改槽位、点击、数据包或商店下标。
  */
 @Mixin(LimitedInventoryScreen.class)

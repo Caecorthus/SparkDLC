@@ -30,7 +30,10 @@ public final class InventoryScreenLayout {
     /** Wathe's strip footprint, which the anchor is computed from. / Wathe 热栏条尺寸，锚点据此计算。 */
     public static final int STRIP_WIDTH = 176;
     public static final int STRIP_HEIGHT = 32;
-    /** Panel furniture (mirrors {@code ExpressUi}). / 面板构件（与 {@code ExpressUi} 一致）。 */
+    /**
+     * Panel furniture; {@code ExpressUi} aliases these, so painters and layout share one value.
+     * 面板构件；{@code ExpressUi} 直接引用这些常量，绘制与布局共用同一取值。
+     */
     public static final int FRAME = 3;
     public static final int PADDING = 4;
     public static final int INSET = FRAME + PADDING;

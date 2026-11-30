@@ -117,7 +117,11 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                         .slot(1, () -> WatheItems.LETTER)
                         .build()),
                 new HudSnapshotCase("inv_hover", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
-                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.HELMET), bear.guiScale));
+                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.HELMET), bear.guiScale),
+                // Wathe's own slot loop (backpack 27, holding a stack of 3): the hover is drawn over the item and count.
+                // Wathe 自己的槽位循环（背包 27，3 个一叠）：悬停覆盖在物品与数量之上。
+                new HudSnapshotCase("inv_hover_slot", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
+                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.BACKPACK), bear.guiScale));
     }
 
     private static HudSnapshotCase civilian(String name, float mood, Task... tasks) {

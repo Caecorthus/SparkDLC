@@ -371,17 +371,17 @@ public final class InventoryInfoCard {
                 }
             }
         }
-        // Mirrors Wathe 1.5.6: the HUD band (see hudBandBottom), LimitedHandledScreen's 176x32 hotbar strip, and
-        // LimitedInventoryScreen.drawBackground's logo transform (0.28 scale). The strip grows upwards by this
-        // instance's second-row height (0 keeps the 176x32 strip exactly).
-        // 对应 Wathe 1.5.6：HUD 顶带（见 hudBandBottom）、LimitedHandledScreen 的 176x32 热栏框、drawBackground 的标志变换。
-        // 热栏框按本实例的第二行高度向上扩展（为 0 时就是原来的 176x32）。
+        // Mirrors Wathe 1.5.6: the HUD band (see hudBandBottom) and LimitedHandledScreen's 176x32 hotbar strip, grown
+        // upwards by this instance's second-row height (0 keeps the 176x32 strip exactly). On the in-round inventory the
+        // strip lies inside the 背包 panel, which the screen also publishes as a zone widget (seen by the scan above).
+        // Wathe's logo is no longer drawn on that screen, so it is not reserved any more.
+        // 对应 Wathe 1.5.6：HUD 顶带（见 hudBandBottom）与 LimitedHandledScreen 的 176x32 热栏框，热栏框按本实例的第二行高度
+        // 向上扩展（为 0 时就是原来的 176x32）。局内背包上热栏框位于“背包”面板之内，该面板也作为区域控件发布（上面的扫描可见）。
+        // 该界面不再绘制 Wathe 标志，因此不再为其预留。
         controls.add(new InventoryCardLayout.Rect(0, 0, screen.width, hudBottom));
         int secondRow = secondRowHeight.getAsInt();
         controls.add(new InventoryCardLayout.Rect((screen.width - 176) / 2, (screen.height - 32) / 2 - secondRow, 176,
                 32 + secondRow));
-        controls.add(new InventoryCardLayout.Rect((int) Math.floor(screen.width / 2.0 - 69.4),
-                (int) Math.floor(screen.height - 99.96), 140, 72));
         List<Section> nonempty = sections.stream().filter(s -> !s.entries().isEmpty()).toList();
         var metrics = new InventoryCardLayout.CardMetrics(contentWidth(font::getWidth, nonempty),
                 screen.width - 8 - ((screen.width + 176) / 2 + 4), fillSlot);

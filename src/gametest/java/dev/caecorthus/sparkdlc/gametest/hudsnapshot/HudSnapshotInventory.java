@@ -25,8 +25,12 @@ import org.jetbrains.annotations.Nullable;
 record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int balance, @Nullable Identifier witchSkill,
         Hover hover) {
 
-    /** Where the cursor is put; NONE parks it at the top edge, away from every widget. / 光标位置；NONE 停在顶边，远离所有控件。 */
-    enum Hover { NONE, HELMET }
+    /**
+     * Where the cursor is put; NONE parks it at the top edge, away from every widget; HELMET is the worn helmet's armour
+     * slot, BACKPACK the first backpack slot (27).
+     * 光标位置；NONE 停在顶边，远离所有控件；HELMET 为所戴头盔的护甲槽，BACKPACK 为第一个背包格（27）。
+     */
+    enum Hover { NONE, HELMET, BACKPACK }
 
     /**
      * One stack. The item is looked up when the case is applied: SparkDLC's role-kit items are registered by the mod

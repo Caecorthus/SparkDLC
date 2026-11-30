@@ -4015,7 +4015,8 @@ Current build baseline:
   block inside, a `@WrapOperation` on the `onMouseClick` call in `mouseClicked` turns an eligible
   shift + left press into one vanilla `SWAP`, and `close` HEAD plus the `tick` INVOKE before
   `closeHandledScreen` (Wathe's forced close during a fade or after death) run the close-time
-  return below before the close packet. Rules:
+  return below before the close packet. A hovered armour or headset slot gets `client/gui/style/ExpressUi.hover`,
+  the screen's one hover (see `docs/core/CONTEXT.md` for the inventory layout and kit). Rules:
   - **Gate.** The panel is added at `init` only for `LimitedInventoryScreen` on a
     `PlayerScreenHandler` and a confirmed SparkWitch server; every other seam acts only while that
     panel exists. Elsewhere Wathe's hotbar-only screen is untouched.

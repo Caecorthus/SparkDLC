@@ -512,6 +512,21 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   `client/guidebook/ui/decor/GuidebookCardDecor`; instances are never shared between mods.
   The guidebook decoration is a compiled call (`GuidebookCardDecor` implements the card's
   `Decor` hook and calls `GuidebookDecorApi`; the card package imports no guidebook class).
+- The in-round inventory screen (Wathe's `LimitedInventoryScreen`) has one look and one layout.
+  `client/gui/style/ExpressUi` is the drawing kit (panel, 18 px and 20 px slot wells, hover, selected, veil,
+  category tab, label, rule, page arrow, empty-slot silhouettes), pure fills in the `InventoryCardPaint` tokens;
+  its sizes alias `InventoryScreenLayout`'s constants. Hover and veil draw through the GUI overlay layer, over items.
+  `client/inventory/layout/InventoryScreenLayout` is the pure owner of every rectangle (背包 inventory panel,
+  装备 equipment, 商店 shop, 技能 action zone or Medium drawer, merged tooltip anchor) from W, H, Wathe's anchor
+  (`sx = (W-176)/2`, `sy = (H-32)/2`, unchanged slot positions) and the variable blocks (`Contents`).
+  `InventoryScreenZones` computes it for the open screen and publishes the zones as inactive
+  `InventoryZoneWidget`s, the obstacles the info card and the docked guidebook already route around;
+  `InventoryScreenZones.layoutOf(screen)` is valid from the first `render` (init TAIL handlers of other features
+  run after the attach). `client/inventory/InventoryPanelPainter` paints the 背包 panel.
+  Mixins: `client/mixin/inventory/LimitedInventoryScreenPanelMixin` (`init` RETURN attaches the zones, `render`
+  HEAD refreshes them, Wathe's strip texture becomes the panel, the logo is no longer drawn) and
+  `LimitedHandledScreenHoverMixin` (Wathe's `drawSlotHighlight` becomes `ExpressUi.hover` on that screen only).
+  Display only: slot ids, clicks, packets and shop indexes are unchanged.
 - `round/settlement/SettlementExclusions`: SparkWitch registers
   `sparkdlc:black_raven`, `sparkdlc:stowaway` and
   `sparkdlc:schrodingers_cat` unconditionally and `sparkdlc:charon` as a

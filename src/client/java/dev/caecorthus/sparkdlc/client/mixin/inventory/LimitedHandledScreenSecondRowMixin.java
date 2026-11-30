@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
 import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
+import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.entity.player.PlayerInventory;
@@ -60,22 +61,35 @@ public abstract class LimitedHandledScreenSecondRowMixin extends Screen {
     }
 
     // Keep Yarn: init overrides Screen.init; remapJar rewrites the selector to its intermediary name. init re-runs after
-    // clearChildren() on resize, so the bounds widget is rebuilt with the strip.
+    // clearChildren() on resize, so the bounds widget is rebuilt with the strip. The in-round inventory needs none: its
+    // 背包 zone widget (InventoryScreenZones) already covers the row.
     // 保持 Yarn：init 覆写 Screen.init，remapJar 会把选择器改写为 intermediary 名称。缩放时会在 clearChildren() 后重新
-    // 执行 init，占位控件随条一起重建。
+    // 执行 init，占位控件随条一起重建。局内背包不需要它：其“背包”区域控件（InventoryScreenZones）已覆盖这一行。
     @Inject(method = "init()V", at = @At("TAIL"))
     private void sparkdlc$reserveSecondRow(CallbackInfo ci) {
+        if ((Object) this instanceof LimitedInventoryScreen) {
+            return;
+        }
         this.addDrawableChild(new LimitedInventorySecondRow.Bounds(this.x, this.y, this.backgroundWidth));
     }
 
     /**
      * With the Touchscreen option, Wathe closes the screen on a tap outside its 176x32 strip; the second row is inside.
-     * 开启触屏选项时，Wathe 会在点到 176x32 条外时关闭界面；第二行属于界面内部。
+     * On the in-round inventory the whole 背包 panel (header included) is inside, from the layout.
+     * 开启触屏选项时，Wathe 会在点到 176x32 条外时关闭界面；第二行属于界面内部。局内背包上整块“背包”面板（含标题行）都属于
+     * 界面内部，范围取自布局。
      */
     @ModifyReturnValue(method = "isClickOutsideBounds", at = @At("RETURN"))
     private boolean sparkdlc$secondRowIsInside(boolean outside, double mouseX, double mouseY, int left, int top,
                                                      int button) {
-        return outside && !LimitedInventorySecondRow.contains(mouseX, mouseY, left, top, this.backgroundWidth);
+        if (!outside) {
+            return false;
+        }
+        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(this);
+        if (layout != null) {
+            return !layout.inventory().bounds().contains(mouseX, mouseY);
+        }
+        return !LimitedInventorySecondRow.contains(mouseX, mouseY, left, top, this.backgroundWidth);
     }
 
     /**

@@ -1,8 +1,10 @@
 package dev.caecorthus.sparkdlc.client.gui.style;
 
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.RenderLayer;
 import net.minecraft.text.StringVisitable;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,35 +23,47 @@ import static dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint.WELL_SH
  * dark tokens of {@link InventoryCardPaint} (no token of its own except the few translucent overlays below). Pure
  * {@code DrawContext} fills, no textures. Every fill-only primitive submits itself as one batch
  * ({@link InventoryCardPaint#batch}); text is always drawn outside a batch, because batched vertices are flushed per
- * render layer rather than in call order. Primitives do not translate z: a caller that draws over items (hover,
- * veil, a stock count) pushes the matrix itself. Geometry: a well of {@code size} has its 1 px outline on
- * (x, y)..(x + size, y + size) and the item at (x + 1, y + 1) for an 18 px well, (x + 2, y + 2) for a 20 px one.
+ * render layer rather than in call order. {@link #hover} and {@link #veil} are drawn over items: their fills use
+ * {@code RenderLayer.getGuiOverlay()} (no depth test, like vanilla's and Wathe's slot highlight) and the veil's text
+ * is lifted to {@link #OVER_ITEMS_Z}; every other primitive is drawn at z 0 under items. Geometry: a well of
+ * {@code size} has its 1 px outline on (x, y)..(x + size, y + size) and the item at (x + 1, y + 1) for an 18 px well,
+ * (x + 2, y + 2) for a 20 px one.
  * <p>局内背包界面（Wathe 的 {@code LimitedInventoryScreen}）唯一的外观：面板、槽位凹槽、悬停、选中、遮罩、分类角标、文字标签、
  * 刻线、翻页箭头与空槽剪影，全部使用 {@link InventoryCardPaint} 的哈比特快暗色令牌（除下列几个半透明叠层外不新增令牌）。纯
  * {@code DrawContext} 填充，无贴图。每个纯填充原语自行作为一个批次提交（{@link InventoryCardPaint#batch}）；文字始终在批次外
- * 绘制，因为批次顶点按渲染层而非调用顺序提交。原语不平移 z：需要画在物品之上的调用方（悬停、遮罩、库存数）自行压栈平移。
+ * 绘制，因为批次顶点按渲染层而非调用顺序提交。{@link #hover} 与 {@link #veil} 画在物品之上：其填充使用
+ * {@code RenderLayer.getGuiOverlay()}（无深度测试，与原版及 Wathe 的槽位高亮相同），遮罩文字抬到 {@link #OVER_ITEMS_Z}；
+ * 其余原语在 z 0 处画在物品之下。
  * 几何：尺寸为 {@code size} 的凹槽，1 像素外框位于 (x, y)..(x + size, y + size)，18 像素凹槽的物品位于 (x + 1, y + 1)，
  * 20 像素凹槽的位于 (x + 2, y + 2)。
  */
 public final class ExpressUi {
+    // The furniture sizes are aliases of InventoryScreenLayout's compile-time constants, so the painters and the
+    // layout cannot drift apart (the layout stays pure: constants are inlined, nothing of it is loaded at run time).
+    // 构件尺寸是 InventoryScreenLayout 编译期常量的别名，绘制与布局不会各自漂移（布局保持纯净：常量被内联，运行时不加载它）。
     /** Slot well (hotbar, backpack, equipment, headset, shop entry). / 普通槽位凹槽。 */
-    public static final int WELL_SIZE = 18;
+    public static final int WELL_SIZE = InventoryScreenLayout.WELL;
     /** Wide well (role heads and action buttons: a 16 px face with 2 px of air). / 宽凹槽（头像与技能按钮）。 */
-    public static final int WIDE_WELL_SIZE = 20;
+    public static final int WIDE_WELL_SIZE = InventoryScreenLayout.WIDE_WELL;
     /** Panel frame thickness and the padding inside it; content x starts at {@code x + INSET}. / 面板边框厚度与内边距。 */
-    public static final int FRAME = 3;
-    public static final int PADDING = 4;
-    public static final int INSET = FRAME + PADDING;
+    public static final int FRAME = InventoryScreenLayout.FRAME;
+    public static final int PADDING = InventoryScreenLayout.PADDING;
+    public static final int INSET = InventoryScreenLayout.INSET;
     /** Header line: {@code y + 3}, 11 px tall; content starts at {@code y + CONTENT_TOP}. / 标题行与内容起始偏移。 */
     public static final int HEADER_Y = 3;
     public static final int HEADER_HEIGHT = 11;
-    public static final int CONTENT_TOP = 15;
+    public static final int CONTENT_TOP = InventoryScreenLayout.CONTENT_TOP;
     /** Bottom of a panel below its last content line: 2 px of air plus the frame. / 内容下方的底边：2 像素留白加边框。 */
-    public static final int CONTENT_BOTTOM = 5;
+    public static final int CONTENT_BOTTOM = InventoryScreenLayout.CONTENT_BOTTOM;
     /** Page arrow footprint. / 翻页箭头尺寸。 */
-    public static final int PAGE_BUTTON_SIZE = 9;
+    public static final int PAGE_BUTTON_SIZE = InventoryScreenLayout.PAGE_BUTTON;
     /** Label line height under a well. / 凹槽下方文字标签的行高。 */
-    public static final int LABEL_HEIGHT = 9;
+    public static final int LABEL_HEIGHT = InventoryScreenLayout.LABEL_HEIGHT;
+    /**
+     * Z of the text a primitive draws over items (the veil's seconds): above item models (150) and vanilla's stack
+     * counts (200), below tooltips (400). / 原语画在物品之上的文字（遮罩秒数）所用的 z：高于物品模型与原版数量，低于提示框。
+     */
+    public static final float OVER_ITEMS_Z = 300.0F;
 
     /** Hover wash over a well's interior. / 悬停时覆盖凹槽内部的光晕。 */
     public static final int HOVER_FILL = 0x40FFBF49;
@@ -232,13 +246,18 @@ public final class ExpressUi {
 
     /**
      * The one hover of the screen (slots, shop entries, heads, buttons): a warm wash over the interior and a
-     * {@code BRASS_HI} line on the well's outline. Drawn over the item when the caller draws it after the item.
-     * 界面唯一的悬停样式：内部暖色光晕加凹槽外框上的 BRASS_HI 线。调用方在物品之后绘制时覆盖在物品上。
+     * {@code BRASS_HI} line on the well's outline, drawn over the item through the GUI overlay layer (no depth test),
+     * so it covers the item wherever the caller draws it.
+     * 界面唯一的悬停样式：内部暖色光晕加凹槽外框上的 BRASS_HI 线；通过 GUI 叠加层（无深度测试）绘制，无论调用方何时绘制都覆盖在物品上。
      */
     public static void hover(DrawContext c, int x, int y, int size) {
         InventoryCardPaint.batch(c, () -> {
-            c.fill(x + 1, y + 1, x + size - 1, y + size - 1, HOVER_FILL);
-            outline(c, x, y, size, BRASS_HI);
+            RenderLayer overlay = RenderLayer.getGuiOverlay();
+            c.fill(overlay, x + 1, y + 1, x + size - 1, y + size - 1, HOVER_FILL);
+            c.fill(overlay, x, y, x + size, y + 1, BRASS_HI);
+            c.fill(overlay, x, y + size - 1, x + size, y + size, BRASS_HI);
+            c.fill(overlay, x, y + 1, x + 1, y + size - 1, BRASS_HI);
+            c.fill(overlay, x + size - 1, y + 1, x + size, y + size - 1, BRASS_HI);
         });
     }
 
@@ -256,15 +275,19 @@ public final class ExpressUi {
 
     /**
      * Unavailable / cooling-down veil over the interior; with {@code ticks > 0} the seconds left (ceil, at least 1)
-     * are centred in white with a shadow. One style for shop cooldown, role cooldown and out of stock (ticks 0).
-     * 不可用/冷却遮罩；{@code ticks > 0} 时居中显示剩余秒数（向上取整，至少 1），白色带阴影。商店冷却、职业冷却与缺货（ticks 为 0）
-     * 共用这一种样式。
+     * are centred in white with a shadow. One style for shop cooldown, role cooldown and out of stock (ticks 0). Drawn
+     * over the item like {@link #hover}. / 不可用/冷却遮罩；{@code ticks > 0} 时居中显示剩余秒数（向上取整，至少 1），白色带阴影。商店冷却、职业冷却与缺货（ticks 为 0）
+     * 共用这一种样式。与 {@link #hover} 一样画在物品之上。
      */
     public static void veil(DrawContext c, TextRenderer f, int x, int y, int size, int ticks) {
-        InventoryCardPaint.batch(c, () -> c.fill(x + 1, y + 1, x + size - 1, y + size - 1, VEIL_FILL));
+        InventoryCardPaint.batch(c, () -> c.fill(RenderLayer.getGuiOverlay(), x + 1, y + 1, x + size - 1,
+                y + size - 1, VEIL_FILL));
         if (ticks > 0) {
             String text = veilSeconds(ticks) + "s";
+            c.getMatrices().push();
+            c.getMatrices().translate(0.0F, 0.0F, OVER_ITEMS_Z);
             c.drawText(f, text, x + (size - f.getWidth(text) + 1) / 2, y + (size - 8) / 2, 0xFFFFFFFF, true);
+            c.getMatrices().pop();
         }
     }
 

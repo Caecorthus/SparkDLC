@@ -598,9 +598,9 @@ public final class HudSnapshotClient implements ClientModInitializer {
     }
 
     /**
-     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, or the top edge of the screen's
-     * middle, where nothing of the inventory reacts to it.
-     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心，或界面顶边正中——背包里没有任何东西会对那里作出反应。
+     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, of backpack slot 27, or the top
+     * edge of the screen's middle, where nothing of the inventory reacts to it.
+     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心、背包 27 格中心，或界面顶边正中——背包里没有任何东西会对那里作出反应。
      */
     private static double[] cursorTarget(MinecraftClient client, LimitedInventoryScreen screen,
             HudSnapshotInventory.Hover hover) {
@@ -612,6 +612,14 @@ public final class HudSnapshotClient implements ClientModInitializer {
                     int anchor = LimitedInventoryArmorLayout.anchorY(stripY);
                     yield new double[] {LimitedInventoryArmorLayout.slotX(stripX, 0) + 8.5,
                             LimitedInventoryArmorLayout.slotY(anchor, 0) + 8.5};
+                } catch (IllegalAccessException exception) {
+                    throw new IllegalStateException(exception);
+                }
+            }
+            // Backpack slot 27's item sits at (stripX + 8, stripY - 14). 背包 27 格的物品位于 (stripX + 8, stripY - 14)。
+            case BACKPACK -> {
+                try {
+                    yield new double[] {STRIP_X.getInt(screen) + 8 + 8.5, STRIP_Y.getInt(screen) - 14 + 8.5};
                 } catch (IllegalAccessException exception) {
                     throw new IllegalStateException(exception);
                 }

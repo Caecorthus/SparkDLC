@@ -4,6 +4,8 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -17,10 +19,12 @@ import java.util.Optional;
  * player's LEFT, y along the body from the soles to the crown, z towards the FRONT. A ray is moved into that frame
  * and tested there, so a turned or lying body costs nothing more than an upright one.</p>
  *
- * <p>These boxes never decide WHETHER a player is hit; that stays with each weapon's own targeting on the vanilla
- * box. They only answer WHICH part a hit landed on, so {@link #resolve} always names a part: the one the ray enters
- * first, or, when the ray passes beside every box (a weapon's aim margin, a corner of the collision box the model
- * does not fill), the one it passes closest to.</p>
+ * <p>For an aimed weapon these boxes never decide WHETHER a player is hit; that stays with each weapon's own
+ * targeting on the vanilla box. They only answer WHICH part a hit landed on, so {@link #resolve} always names a part:
+ * the one the ray enters first, or, when the ray passes beside every box (a weapon's aim margin, a corner of the
+ * collision box the model does not fill), the one it passes closest to. The one exception is {@link #strike}, for
+ * rays that have no targeting of their own (a blast's): there the boxes are the body, and a ray beside them
+ * misses.</p>
  *
  * 部位命中箱的纯几何：不涉及实体与世界，两端与普通测试均可使用。
  *
@@ -29,9 +33,10 @@ import java.util.Optional;
  * 箱体定义在身体自身的 {@link Frame} 中：x 指向玩家的左侧，y 沿身体从脚底指向头顶，z 指向正面。射线被变换到该坐标系中
  * 再检测，因此转身或躺下的身体与直立时开销相同。</p>
  *
- * <p>这些箱体从不决定玩家是否被命中；那仍由各武器自身针对原版碰撞箱的瞄准逻辑决定。它们只回答命中落在哪个部位，因此
- * {@link #resolve} 总会给出一个部位：射线最先进入的那个；若射线从所有箱体旁边掠过（武器的瞄准余量、模型未填满的碰撞箱
- * 角落），则给出离射线最近的那个。</p>
+ * <p>对瞄准类武器而言，这些箱体从不决定玩家是否被命中；那仍由各武器自身针对原版碰撞箱的瞄准逻辑决定。它们只回答命中落在
+ * 哪个部位，因此 {@link #resolve} 总会给出一个部位：射线最先进入的那个；若射线从所有箱体旁边掠过（武器的瞄准余量、模型未填满
+ * 的碰撞箱角落），则给出离射线最近的那个。唯一的例外是 {@link #strike}，它服务于自身没有瞄准逻辑的射线（爆炸的射线）：此时
+ * 箱体就是身体，从旁边掠过的射线即为落空。</p>
  */
 public final class BodyHitboxRules {
     /**
@@ -304,6 +309,108 @@ public final class BodyHitboxRules {
             throw new IllegalArgumentException("a body has no part boxes");
         }
         return new Hit(nearest, false, gapSquared, frame.toWorld(nearestPoint));
+    }
+
+    /**
+     * Where a ray first enters a body, for a caller that needs "struck or missed": {@code distance} is the length of
+     * the ray up to the entry, 0 when it starts inside {@code part}'s box.
+     * 射线最先进入身体的位置，供需要“击中或落空”的调用方使用：{@code distance} 为射线到进入点的长度，起点位于 {@code part} 的
+     * 箱体内时为 0。
+     */
+    public record Strike(BodyPart part, double distance) {
+    }
+
+    /**
+     * The first part box the world-space ray from {@code start} along the unit vector {@code direction} enters within
+     * {@code maxDistance}, or null when it enters none. Unlike {@link #resolve} this can miss: it is for rays that
+     * decide themselves whether a body is struck (the rays of a blast), not for a hit a weapon has already
+     * established. Boxes are closed, so a ray that only touches a face strikes; among boxes entered at the same
+     * distance (a start inside two overlapping ones included) the earlier part in {@code boxes} wins.
+     * 自 {@code start} 起、沿单位向量 {@code direction} 的世界坐标射线在 {@code maxDistance} 以内最先进入的部位箱体；一个都
+     * 没进入时为 null。与 {@link #resolve} 不同，它可以落空：它服务于自行决定是否击中身体的射线（爆炸的射线），而不是武器已经
+     * 确认的命中。箱体为闭集，因此仅贴到某一面的射线也算击中；进入距离相同的箱体之间（包括起点同时位于两个重叠箱体内），
+     * {@code boxes} 中靠前的部位优先。
+     */
+    public static @Nullable Strike strike(Frame frame, List<PartBox> boxes, Vec3d start, Vec3d direction, double maxDistance) {
+        if (!(maxDistance >= 0.0)) {
+            return null;
+        }
+        Vec3d from = frame.toLocal(start);
+        double dx = direction.dotProduct(frame.left());
+        double dy = direction.dotProduct(frame.axis());
+        double dz = direction.dotProduct(frame.front());
+        BodyPart struck = null;
+        double nearest = 0.0;
+        for (PartBox part : boxes) {
+            double entry = entryDistance(part.box(), from, dx, dy, dz, maxDistance);
+            if (entry >= 0.0 && (struck == null || entry < nearest)) {
+                struck = part.part();
+                nearest = entry;
+            }
+        }
+        return struck == null ? null : new Strike(struck, nearest);
+    }
+
+    /**
+     * The sphere around every part box of a body in world space, as {@code {x, y, z, radius}}: a cheap test of
+     * whether anything can reach the body at all. / 包住某个身体全部部位箱体的世界坐标球，形如 {@code {x, y, z, radius}}：
+     * 用于廉价地判断是否有东西可能够到这个身体。
+     */
+    public static double[] boundingSphere(Frame frame, List<PartBox> boxes) {
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double minZ = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        double maxZ = Double.NEGATIVE_INFINITY;
+        for (PartBox part : boxes) {
+            Box box = part.box();
+            minX = Math.min(minX, box.minX);
+            minY = Math.min(minY, box.minY);
+            minZ = Math.min(minZ, box.minZ);
+            maxX = Math.max(maxX, box.maxX);
+            maxY = Math.max(maxY, box.maxY);
+            maxZ = Math.max(maxZ, box.maxZ);
+        }
+        if (boxes.isEmpty()) {
+            throw new IllegalArgumentException("a body has no part boxes");
+        }
+        Vec3d centre = frame.toWorld((minX + maxX) / 2.0, (minY + maxY) / 2.0, (minZ + maxZ) / 2.0);
+        double x = (maxX - minX) / 2.0;
+        double y = (maxY - minY) / 2.0;
+        double z = (maxZ - minZ) / 2.0;
+        return new double[] {centre.x, centre.y, centre.z, Math.sqrt(x * x + y * y + z * z)};
+    }
+
+    /**
+     * Slab test of the ray {@code from + t × (dx, dy, dz)}, {@code 0 ≤ t ≤ maxDistance}, against a closed box: the
+     * {@code t} at which it enters (0 when it starts inside), or -1 when it misses.
+     * 射线 {@code from + t × (dx, dy, dz)}（{@code 0 ≤ t ≤ maxDistance}）与闭箱体的平板相交检测：返回进入时的 {@code t}
+     * （起点在内为 0），未相交时返回 -1。
+     */
+    private static double entryDistance(Box box, Vec3d from, double dx, double dy, double dz, double maxDistance) {
+        double enter = 0.0;
+        double exit = maxDistance;
+        for (int axis = 0; axis < 3; axis++) {
+            double start = axis == 0 ? from.x : axis == 1 ? from.y : from.z;
+            double delta = axis == 0 ? dx : axis == 1 ? dy : dz;
+            double min = axis == 0 ? box.minX : axis == 1 ? box.minY : box.minZ;
+            double max = axis == 0 ? box.maxX : axis == 1 ? box.maxY : box.maxZ;
+            if (delta == 0.0) {
+                if (start < min || start > max) {
+                    return -1.0;
+                }
+            } else {
+                double a = (min - start) / delta;
+                double b = (max - start) / delta;
+                enter = Math.max(enter, Math.min(a, b));
+                exit = Math.min(exit, Math.max(a, b));
+                if (enter > exit) {
+                    return -1.0;
+                }
+            }
+        }
+        return enter;
     }
 
     /**

@@ -21,7 +21,8 @@
       "dev.caecorthus.sparkdlc.gametest.BodyHitboxGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyDamageGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyArmorGameTest",
-      "dev.caecorthus.sparkdlc.gametest.KnifeBladeGameTest"
+      "dev.caecorthus.sparkdlc.gametest.KnifeBladeGameTest",
+      "dev.caecorthus.sparkdlc.gametest.BlastBodyDamageGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

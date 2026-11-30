@@ -48,6 +48,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * before that hit's wear, and the wear comes before the kill. Nothing else wears such a piece:
  * {@code mixin.health.LivingEntityBodyArmorWearMixin} keeps vanilla's own armour wear off it.</p>
  *
+ * <p>A hit with an amount of its own for each part ({@link #damageEachPartThroughArmor}) is what an area weapon
+ * calls, once per victim, with everything about the hit in that one call; its armour is the same, on the sum of the
+ * amounts, and its kill is the caller's own kill call.</p>
+ *
  * <p>Death: once a vital part is at zero the victim is killed by an ordinary, non-forced Wathe kill, so every shield,
  * immunity and attribution rule of a kill still answers. A kill that something absorbed leaves the part at zero, and
  * the next damage of any size tries again.</p>
@@ -71,6 +75,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 因此会像普通护甲一样损坏；一次受击的减免按这次损耗之前的耐久计算，损耗先于击杀。除此之外没有任何东西会损耗这类穿戴物：
  * {@code mixin.health.LivingEntityBodyArmorWearMixin} 把原版自身的护甲损耗挡在它之外。</p>
  *
+ * <p>为每个部位各给一个数值的受击（{@link #damageEachPartThroughArmor}）供范围武器调用：每名受害者一次，这一击的全部信息都在
+ * 这一次调用里；护甲规则相同，按各数值之和计算，击杀则是调用方自己的击杀调用。</p>
+ *
  * <p>死亡：要害部位归零后，受害者以一次普通的、非强制的 Wathe 击杀死亡，因此击杀的所有护盾、免疫与归因规则照常生效。
  * 被吸收的击杀会让该部位停留在零，之后任意大小的伤害都会再次尝试。</p>
  */
@@ -86,6 +93,8 @@ public final class BodyDamageService {
     private static final BodyArmorSlot[] ARMOR_SLOTS = BodyArmorSlot.values();
     private static final int PART_COUNT = BodyPart.values().length;
     private static final List<VanillaHitRule> VANILLA_HIT_RULES = new CopyOnWriteArrayList<>();
+    /** No armour anywhere; never written. / 全身无护甲；从不写入。 */
+    private static final float[] UNARMORED = unarmored();
 
     private BodyDamageService() {
     }
@@ -233,22 +242,116 @@ public final class BodyDamageService {
                 covered += shares[part.ordinal()];
                 reduced |= passThrough[part.ordinal()] < 1.0F;
             }
-            if (!reduced || covered <= 0) {
-                continue;
-            }
-            EquipmentSlot equipmentSlot = equipmentSlot(slot);
-            ItemStack piece = victim.getEquippedStack(equipmentSlot);
-            if (piece.isDamageable()) {
-                // Never more than the piece has: ItemStack.damage adds without an overflow check.
-                // 不超过该穿戴物的耐久上限：ItemStack.damage 做加法时不检查溢出。
-                piece.damage(Math.min(BodyDamageRules.armorWear(amount, covered, damage), piece.getMaxDamage()),
-                        victim, equipmentSlot);
+            if (reduced) {
+                wear(victim, slot, BodyDamageRules.armorWear(amount, covered, damage));
             }
         }
         if (lethal) {
             GameFunctions.killPlayer(victim, true, killer, deathReason);
         }
         return lethal;
+    }
+
+    /**
+     * One hit that lands a different vanilla damage amount on each part of {@code victim}: {@code amounts} is
+     * indexed by {@link BodyPart#ordinal()}, and a part the hit did not strike holds 0. This is the single entry of
+     * such a hit into the pool, and it carries everything that judges the hit as a whole: the victim, what lands on
+     * each part, the {@code source}, the player who answers for it ({@code killer}) and the very death-reason object
+     * its victim would die of. Nothing of the hit has touched the pool before this call.
+     *
+     * <p>The hit is ONE hit of the sum of its amounts: that sum goes into the armour formula
+     * ({@link #armorPassThrough}), each part takes its own amount ({@link BodyDamageRules#fromVanilla}) behind its
+     * own factor ({@link BodyDamageRules#applyEach(int[], int[], float[])}: a part already at zero meets no armour,
+     * overflow is not reduced again), and each piece that reduced something loses one durability per vanilla point
+     * that landed on the parts it covers which still had health ({@link BodyDamageRules#armorWear}). A source in
+     * {@code BYPASSES_ARMOR} ignores armour and wears nothing. The pieces wear before the kill.</p>
+     *
+     * <p>When the pool is lethal afterwards {@code kill} runs: the caller's own kill call for this victim, made by
+     * the caller so that whatever wraps that call there (attribution, scopes, another feature's hooks on it) still
+     * wraps it; a caller whose kill is made later by code it does not own passes a no-op and reads the result. The
+     * call is expected to be {@code GameFunctions.killPlayer(victim, …, killer, deathReason)} with these same
+     * objects. Not gated ({@link #applies}). Returns whether the pool is lethal; false, with nothing done, when no
+     * amount is positive.</p>
+     *
+     * 对 {@code victim} 的各个部位落下不同原版伤害量的一击：{@code amounts} 以 {@link BodyPart#ordinal()} 为下标，未被击中的
+     * 部位为 0。这是此类受击进入血量池的唯一入口，并带有把这一击作为整体来评判所需的一切：受害者、各部位承受的量、
+     * {@code source}、对其负责的玩家（{@code killer}），以及受害者将因之而死的那个死因对象本身。在本次调用之前，这一击没有
+     * 触碰过血量池。
+     *
+     * <p>这是数值总和为一击的受击：总和代入护甲公式（{@link #armorPassThrough}），每个部位隔着各自的系数承受自己的数值
+     * （{@link BodyDamageRules#fromVanilla}；{@link BodyDamageRules#applyEach(int[], int[], float[])}：已归零的部位不经过
+     * 护甲，溢出不再减免），每件减免过伤害的穿戴物，按落在其覆盖且当时仍有血量的部位上的原版伤害点数损耗耐久
+     * （{@link BodyDamageRules#armorWear}）。属于 {@code BYPASSES_ARMOR} 的来源无视护甲，也不损耗耐久。损耗先于击杀。</p>
+     *
+     * <p>之后血量池若处于致死状态，则执行 {@code kill}：即调用方针对这名受害者自己的击杀调用，由调用方发起，使那里包裹该调用
+     * 的一切（归因、作用域、其他功能挂在其上的钩子）依然生效；击杀由调用方并不拥有的代码稍后发起时，传入空操作并读取返回值。
+     * 该调用应当是使用这同一组对象的 {@code GameFunctions.killPlayer(victim, …, killer, deathReason)}。不做开关判断
+     * （{@link #applies}）。返回血量池是否处于致死状态；没有任何正数值时什么都不做并返回 false。</p>
+     */
+    public static boolean damageEachPartThroughArmor(ServerPlayerEntity victim, float[] amounts, DamageSource source,
+                                                     @Nullable ServerPlayerEntity killer, Identifier deathReason,
+                                                     Runnable kill) {
+        int[] damage = new int[PART_COUNT];
+        float amount = 0.0F;
+        int damageInAll = 0;
+        for (int part = 0; part < PART_COUNT; part++) {
+            damage[part] = BodyDamageRules.fromVanilla(amounts[part]);
+            if (damage[part] > 0) {
+                amount += amounts[part];
+                damageInAll += damage[part];
+            }
+        }
+        if (damageInAll <= 0) {
+            return false;
+        }
+        BodyHealthComponent pool = BodyHealthComponent.KEY.get(victim);
+        float[] passThrough = source.isIn(DamageTypeTags.BYPASSES_ARMOR) ? null : armorPassThrough(victim, amount);
+        boolean lethal;
+        if (passThrough == null) {
+            lethal = pool.damageEach(damage, UNARMORED);
+        } else {
+            // What lands where, and on which piece, is read from the pool and the durability before this hit.
+            // 落在何处、落在哪件穿戴物上，均按这次受击之前的血量池与耐久读取。
+            int[] covered = new int[ARMOR_SLOTS.length];
+            for (BodyArmorSlot slot : ARMOR_SLOTS) {
+                boolean reduced = false;
+                for (BodyPart part : slot.parts()) {
+                    reduced |= passThrough[part.ordinal()] < 1.0F;
+                    if (pool.health(part) > 0) {
+                        covered[slot.ordinal()] += damage[part.ordinal()];
+                    }
+                }
+                if (!reduced) {
+                    covered[slot.ordinal()] = 0;
+                }
+            }
+            lethal = pool.damageEach(damage, passThrough);
+            for (BodyArmorSlot slot : ARMOR_SLOTS) {
+                wear(victim, slot, BodyDamageRules.armorWear(amount, covered[slot.ordinal()], damageInAll));
+            }
+        }
+        if (lethal) {
+            kill.run();
+        }
+        return lethal;
+    }
+
+    /**
+     * Takes {@code wear} durability off the piece worn in {@code slot} by vanilla's {@code ItemStack.damage}; nothing
+     * for no wear or a piece without durability.
+     * 经由原版 {@code ItemStack.damage} 让 {@code slot} 中的穿戴物损耗 {@code wear} 点耐久；无损耗或穿戴物没有耐久时不做任何事。
+     */
+    private static void wear(ServerPlayerEntity victim, BodyArmorSlot slot, int wear) {
+        if (wear <= 0) {
+            return;
+        }
+        EquipmentSlot equipmentSlot = equipmentSlot(slot);
+        ItemStack piece = victim.getEquippedStack(equipmentSlot);
+        if (piece.isDamageable()) {
+            // Never more than the piece has: ItemStack.damage adds without an overflow check.
+            // 不超过该穿戴物的耐久上限：ItemStack.damage 做加法时不检查溢出。
+            piece.damage(Math.min(wear, piece.getMaxDamage()), victim, equipmentSlot);
+        }
     }
 
     /**
@@ -284,6 +387,12 @@ public final class BodyDamageService {
             }
         }
         return passThrough;
+    }
+
+    private static float[] unarmored() {
+        float[] factors = new float[PART_COUNT];
+        Arrays.fill(factors, 1.0F);
+        return factors;
     }
 
     /** The vanilla equipment slot of a body-armour slot. / 部位护甲槽对应的原版装备槽。 */

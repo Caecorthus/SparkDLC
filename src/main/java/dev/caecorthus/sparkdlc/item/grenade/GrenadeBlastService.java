@@ -1,8 +1,12 @@
 package dev.caecorthus.sparkdlc.item.grenade;
 
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.Entity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.shape.VoxelShape;
@@ -20,9 +24,22 @@ import static dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastGeometry.*;
  * cross ({@link GrenadeBlastGeometry}). {@link #filterVictims} judges players for the Wathe grenade, the M67, the bomb
  * drone and the Perfumer's cooling oil; {@link #targetCover} judges every other target of a sphere blast, and every
  * target in the cube of a Potion Gunner shell ({@code PotionBlastCover}).
+ *
+ * <p>Where the body-health pool covers a player ({@code BodyDamageService.applies}) the three damaging sphere blasts
+ * and the TR shell do not ask whether that player is caught: they cast {@link GrenadeBlastRules#BODY_RAY_COUNT} rays
+ * with the same hardness rule at the body-part boxes, and each ray damages the part it strikes first
+ * ({@link #victims}, {@link #victimsForForeignLoop}, {@link #bodyRays}; {@link BlastRayGeometry},
+ * {@link BlastBodyRays}). Every other player and every non-player target keeps the rules above, and the cooling oil,
+ * which is no damaging blast, always does.</p>
+ *
  * 爆炸遮挡判定：从中心出发的直线射线，射程随途经方块的硬度缩短。{@link #filterVictims} 为 Wathe 手雷、M67、炸弹无人机与
  * 调香师风油精判定玩家；{@link #targetCover} 判定球形爆炸的其余所有目标，以及药炮手炮弹立方体内的所有目标
  * （{@code PotionBlastCover}）。
+ *
+ * <p>部位血量池覆盖某名玩家时（{@code BodyDamageService.applies}），三种造成伤害的球形爆炸与 TR 弹不再询问该玩家是否被波及：
+ * 它们按同样的硬度规则向部位箱体投出 {@link GrenadeBlastRules#BODY_RAY_COUNT} 条射线，每条射线对其最先击中的部位造成伤害
+ * （{@link #victims}、{@link #victimsForForeignLoop}、{@link #bodyRays}；{@link BlastRayGeometry}、{@link BlastBodyRays}）。
+ * 其余玩家与所有非玩家目标沿用上述规则；风油精不是造成伤害的爆炸，始终沿用上述规则。</p>
  */
 public final class GrenadeBlastService {
     private static final double COLLISION_EPSILON = 1.0e-5;
@@ -43,13 +60,96 @@ public final class GrenadeBlastService {
                                                         double radius) {
         Vec3d center = grenade.getBoundingBox().getCenter();
         Point origin = new Point(center.x, center.y, center.z);
+        return filterVictims(candidates, origin, radius, new SnapshotOnDemand(world, grenade, origin, radius));
+    }
+
+    /**
+     * The player victims of one sphere blast around the centre of {@code grenade}'s box, of the blast's own
+     * {@code candidates} ({@link BlastVictims}). No candidate on the body-health pool
+     * ({@code BodyDamageService.applies}: health mode off, or nobody of them in a running round): exactly
+     * {@link #filterVictims} of the whole list, by the same call. Otherwise the candidates the pool does not cover
+     * still go through {@link #filterVictims}, and the ones it covers are judged by the blast's rays instead
+     * ({@link BlastRayGeometry}, reach {@code radius}, the length of a ray as its measure): their bodies, and only
+     * theirs, stop and receive rays. A covered candidate in a Last Escape window is left out altogether, neither
+     * struck nor in the way, as a knife stab is refused on one. One block snapshot serves both rules.
+     * 以 {@code grenade} 碰撞箱中心为爆心的一次球形爆炸在其自身 {@code candidates} 中的玩家受害者（{@link BlastVictims}）。没有任何
+     * 候选者在部位血量池上时（{@code BodyDamageService.applies}：血量模式关闭，或他们都不在进行中的对局里）：就是对整个列表的
+     * {@link #filterVictims}，走同一个调用。否则血量池未覆盖的候选者仍走 {@link #filterVictims}，被覆盖的候选者改由爆炸的射线
+     * 判定（{@link BlastRayGeometry}，射程为 {@code radius}，以射线长度为量值）：只有他们的身体会挡住并承受射线。处于脱险窗口
+     * 的被覆盖候选者完全不参与，既不被击中也不挡路，正如小刀的刺击会被其拒绝。两条规则共用一份方块快照。
+     */
+    public static BlastVictims victims(ServerWorld world, Entity grenade, List<ServerPlayerEntity> candidates,
+                                       double radius) {
+        List<ServerPlayerEntity> covered = candidates.stream().filter(BodyDamageService::applies).toList();
+        if (covered.isEmpty()) {
+            return new BlastVictims(filterVictims(world, grenade, candidates, radius), BlastBodyRays.NONE);
+        }
+        Vec3d center = grenade.getBoundingBox().getCenter();
+        Point origin = new Point(center.x, center.y, center.z);
+        Space space = new SnapshotOnDemand(world, grenade, origin, radius);
+        List<ServerPlayerEntity> outright = filterVictims(
+                candidates.stream().filter(candidate -> !covered.contains(candidate)).toList(), origin, radius, space);
+        BlastBodyRays rays = BlastBodyRays.cast(
+                covered.stream().filter(body -> !SparkTraitsApi.isLastEscapeActive(body)).toList(), origin, space,
+                radius, BlastRayGeometry.Metric.SPHERE);
+        return new BlastVictims(candidates.stream()
+                .filter(candidate -> rays.on(candidate) != null || outright.contains(candidate)).toList(), rays);
+    }
+
+    /**
+     * {@link #victims} for a blast whose kill loop belongs to other code (the Wathe grenade: Wathe's loop, which
+     * other features wrap). {@code original} is that loop's own list of players; the bodies the pool covers are read
+     * from the world (alive and in survival or adventure, the blast's own liveness test), because a ray can strike
+     * a body whose feet the loop's list left out. No such body in the world: exactly {@link #filterVictims} of
+     * {@code original}. Otherwise the rays land here, as one hit by {@code killer} with {@code deathReason} at
+     * {@code damagePerRay} vanilla points per ray, and the players returned are the ones the loop still has to
+     * kill ({@link BlastVictims#settleAhead}): a survivor is not among them.
+     * 供击杀循环属于其他代码的爆炸使用的 {@link #victims}（Wathe 手雷：循环属于 Wathe，并被其他功能包装）。{@code original} 是该
+     * 循环自己的玩家列表；血量池覆盖的身体则从世界中读取（存活且处于生存或冒险模式，即爆炸自身的存活判定），因为射线可能击中脚
+     * 不在该列表范围内的身体。世界中没有这样的身体时：就是对 {@code original} 的 {@link #filterVictims}。否则射线在这里落下，
+     * 作为由 {@code killer} 以 {@code deathReason} 负责的一击，每条 {@code damagePerRay} 点原版伤害；返回的是仍须由该循环击杀的
+     * 玩家（{@link BlastVictims#settleAhead}）：幸存者不在其中。
+     */
+    public static List<ServerPlayerEntity> victimsForForeignLoop(ServerWorld world, Entity grenade,
+                                                                 List<ServerPlayerEntity> original, double radius,
+                                                                 float damagePerRay,
+                                                                 @Nullable ServerPlayerEntity killer,
+                                                                 Identifier deathReason) {
+        List<ServerPlayerEntity> covered = world.getPlayers(player ->
+                GameFunctions.isPlayerAliveAndSurvival(player) && BodyDamageService.applies(player));
+        if (covered.isEmpty()) {
+            return filterVictims(world, grenade, original, radius);
+        }
+        List<ServerPlayerEntity> candidates = world.getPlayers(player ->
+                original.contains(player) || covered.contains(player));
+        return victims(world, grenade, candidates, radius).settleAhead(damagePerRay, killer, deathReason);
+    }
+
+    /**
+     * The rays of one blast at {@code bodies} ({@link BlastRayGeometry}), for a blast that picks its bodies itself
+     * (a Potion Gunner shell: {@link BlastRayGeometry.Metric#CUBE} with half the cube edge as the reach). The caller
+     * passes only players the pool covers and its own rules let it affect; they alone stop and receive rays.
+     * {@code context} is the shape context of the block walk (null: none). The block snapshot is taken only if a
+     * body is within range.
+     * 一次爆炸投向 {@code bodies} 的射线（{@link BlastRayGeometry}），供自行挑选身体的爆炸使用（药炮手的炮弹：
+     * {@link BlastRayGeometry.Metric#CUBE}，射程取立方体边长的一半）。调用方只传入血量池覆盖、且自身规则允许其影响的玩家；只有
+     * 他们会挡住并承受射线。{@code context} 为方块遍历的形状上下文（null 即缺省）。只有范围内存在身体时才建立方块快照。
+     */
+    public static BlastBodyRays bodyRays(ServerWorld world, Vec3d center, double reach,
+                                         BlastRayGeometry.Metric metric, @Nullable Entity context,
+                                         List<ServerPlayerEntity> bodies) {
+        Point origin = new Point(center.x, center.y, center.z);
+        return BlastBodyRays.cast(bodies, origin, new SnapshotOnDemand(world, context, origin, reach), reach, metric);
+    }
+
+    private static List<ServerPlayerEntity> filterVictims(List<ServerPlayerEntity> candidates, Point origin,
+                                                          double radius, Space space) {
         List<ServerPlayerEntity> nearby = candidates.stream().filter(player ->
                 GrenadeBlastRules.containsSphere(player.getX() - origin.x(), player.getY() - origin.y(),
                         player.getZ() - origin.z(), radius)).toList();
         if (nearby.isEmpty()) {
             return List.of();
         }
-        Space space = new BlockSpace(world, grenade, origin, radius);
         if (!Double.isFinite(space.extraReach(origin, origin))) {
             return List.of();
         }
@@ -111,6 +211,34 @@ public final class GrenadeBlastService {
                 points.add(new Point(sample.x, sample.y, sample.z));
             }
             return targetReached(origin, referenceDistance, points, space, radius);
+        }
+    }
+
+    /**
+     * The {@link BlockSpace} of one blast, taken on the first query and then kept: a blast with nothing in range
+     * walks no blocks, and its player rules share one snapshot.
+     * 一次爆炸的 {@link BlockSpace}，首次查询时建立并保留：范围内没有目标的爆炸不遍历方块，其各条玩家规则共用同一份快照。
+     */
+    private static final class SnapshotOnDemand implements Space {
+        private final ServerWorld world;
+        private final @Nullable Entity context;
+        private final Point origin;
+        private final double extent;
+        private @Nullable BlockSpace snapshot;
+
+        private SnapshotOnDemand(ServerWorld world, @Nullable Entity context, Point origin, double extent) {
+            this.world = world;
+            this.context = context;
+            this.origin = origin;
+            this.extent = extent;
+        }
+
+        @Override
+        public double extraReach(Point from, Point to) {
+            if (snapshot == null) {
+                snapshot = new BlockSpace(world, context, origin, extent);
+            }
+            return snapshot.extraReach(from, to);
         }
     }
 

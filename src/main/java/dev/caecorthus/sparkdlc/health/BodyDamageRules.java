@@ -19,6 +19,9 @@ import java.util.Set;
  * scaled by its durability left and by its slot's coefficients ({@link #passThrough}). Overflow is not reduced a
  * second time. A piece that reduced a share wears by {@link #armorWear}.</p>
  *
+ * <p>A hit may also name an amount for each part instead of one amount for a set ({@link #applyEach}): a blast adds
+ * up what struck each part and lands all of it as one hit. Overflow and lethality are the same.</p>
+ *
  * 部位血量池受伤的纯算术：不涉及 Minecraft 状态，两端与普通单元测试均可使用。血量池是以 {@link BodyPart#ordinal()} 为下标的
  * {@code int[]}。
  *
@@ -30,6 +33,9 @@ import java.util.Set;
  * （{@link #apply(int[], Set, int, float[])}）；该系数是把原版护甲公式用在这次受击的原版伤害量上得到的
  * （{@link #armorReduction}），代入的是覆盖该部位的穿戴物的基础值，并按其剩余耐久与所在槽位的系数缩放（{@link #passThrough}）。
  * 溢出的伤害不会再次减免。减免过份额的穿戴物按 {@link #armorWear} 损耗耐久。</p>
+ *
+ * <p>一次受击也可以为每个部位各给一个数值，而不是为一组部位给一个数值（{@link #applyEach}）：爆炸把落在各部位上的量分别累加，
+ * 再作为一击整体落下。溢出与致死规则相同。</p>
  */
 public final class BodyDamageRules {
     /**
@@ -124,6 +130,58 @@ public final class BodyDamageRules {
                 remaining += passed - absorbed;
             }
         }
+        return absorbedInAll + overflow(health, remaining);
+    }
+
+    /**
+     * A hit that lands its own amount on each part instead of one amount shared over a set: {@code damage} (indexed
+     * by {@link BodyPart#ordinal()}, body points) names what struck each part. A part that still has health takes
+     * its amount behind its own {@code passThrough} factor (1 = no armour), rounded, and absorbs what it can of it;
+     * what it cannot absorb, and the whole amount of a part that was already at zero (which meets no armour, as a
+     * hit on such a part never does), overflows to every part that still has health exactly as in
+     * {@link #apply(int[], Set, int, float[])} and is not reduced again. Which parts have health is read before the
+     * hit, for all of them at once. Returns the damage the pool absorbed.
+     * 每个部位各自承受一个数值、而不是把一个数值分摊到一组部位上的一击：{@code damage}（以 {@link BodyPart#ordinal()} 为下标，
+     * 单位为部位伤害点）给出落在各部位上的量。仍有血量的部位隔着自己的 {@code passThrough} 穿透系数（1 表示无护甲）承受该量，
+     * 四舍五入后尽量吸收；吸收不了的部分，以及落在已归零部位上的全部数值（它不经过护甲，落在这类部位上的受击一向如此），
+     * 与 {@link #apply(int[], Set, int, float[])} 完全一样地溢出到所有仍有血量的部位，且不再减免。哪些部位仍有血量按受击之前
+     * 的状态一次性读取。返回血量池实际吸收的伤害。
+     */
+    public static int applyEach(int[] health, int[] damage, float[] passThrough) {
+        int absorbedInAll = 0;
+        int remaining = 0;
+        for (BodyPart part : PARTS) {
+            int index = part.ordinal();
+            int landing = Math.max(0, damage[index]);
+            if (landing == 0) {
+                continue;
+            }
+            if (health[index] <= 0) {
+                remaining = saturatedSum(remaining, landing);
+                continue;
+            }
+            int passed = passed(landing, passThrough[index]);
+            int absorbed = Math.min(passed, health[index]);
+            health[index] -= absorbed;
+            absorbedInAll += absorbed;
+            remaining = saturatedSum(remaining, passed - absorbed);
+        }
+        return absorbedInAll + overflow(health, remaining);
+    }
+
+    /** {@link #applyEach(int[], int[], float[])} with no armour. / 不计护甲的 {@link #applyEach(int[], int[], float[])}。 */
+    public static int applyEach(int[] health, int[] damage) {
+        return applyEach(health, damage, UNARMORED);
+    }
+
+    /**
+     * Spreads {@code remaining} points over every part that still has health, in proportion to its maximum, round
+     * after round until they are used up or the pool is empty; returns what the pool absorbed.
+     * 把 {@code remaining} 点按上限比例摊到所有仍有血量的部位上，逐轮进行，直到用尽或血量池清空；返回血量池吸收的量。
+     */
+    private static int overflow(int[] health, int remaining) {
+        int absorbedInAll = 0;
+        boolean[] candidates = new boolean[PARTS.length];
         while (remaining > 0) {
             boolean any = false;
             for (BodyPart part : PARTS) {
@@ -145,6 +203,12 @@ public final class BodyDamageRules {
             // 每一轮要么用尽伤害，要么至少清空一个候选部位，因此必然结束。
         }
         return absorbedInAll;
+    }
+
+    /** {@code a + b} for non-negative values, capped at the largest int. / 非负数的 {@code a + b}，以 int 上限封顶。 */
+    private static int saturatedSum(int a, int b) {
+        long sum = (long) a + b;
+        return sum >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) sum;
     }
 
     /**

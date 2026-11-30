@@ -131,6 +131,21 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
+     * A hit that lands its own amount on each part ({@link BodyDamageRules#applyEach(int[], int[], float[])};
+     * {@code damage} and {@code passThrough} indexed by {@link BodyPart#ordinal()}), with one sync; returns whether
+     * the pool is lethal afterwards. Storage only, like {@link #damage(Set, int, float[])}.
+     * 每个部位各自承受一个数值的一击（{@link BodyDamageRules#applyEach(int[], int[], float[])}；{@code damage} 与
+     * {@code passThrough} 以 {@link BodyPart#ordinal()} 为下标），只同步一次；返回之后血量池是否处于致死状态。与
+     * {@link #damage(Set, int, float[])} 一样仅负责存储。
+     */
+    public boolean damageEach(int[] damage, float[] passThrough) {
+        if (BodyDamageRules.applyEach(health, damage, passThrough) > 0) {
+            sync();
+        }
+        return BodyDamageRules.isLethal(health);
+    }
+
+    /**
      * The share of {@code damage} each target that still has health would take right now, before armour
      * ({@link BodyDamageRules#targetShares}); changes nothing.
      * 此刻每个仍有血量的目标部位将分到的 {@code damage} 份额，尚未计护甲（{@link BodyDamageRules#targetShares}）；不做任何修改。

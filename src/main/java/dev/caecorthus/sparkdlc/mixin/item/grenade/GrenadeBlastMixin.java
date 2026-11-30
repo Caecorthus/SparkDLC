@@ -10,6 +10,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.doctor4t.wathe.entity.GrenadeEntity;
+import dev.doctor4t.wathe.game.GameConstants;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.hit.HitResult;
@@ -24,6 +25,16 @@ import java.util.List;
 public abstract class GrenadeBlastMixin {
     // Filter before Wathe's original kill call; preserve the Bomb Maniac trait's redirect.
     // 在 Wathe 原始击杀调用前筛选候选，保留 BombManiac 天赋的重定向。
+    // Health mode: a player the body-health pool covers is not filtered but struck by the blast's rays, right here,
+    // as one hit of body damage; only one the hit leaves lethal is handed on to Wathe's loop, which kills through
+    // its own call with the thrower and GameConstants.DeathReasons.GRENADE (the objects passed below), so the
+    // weapon-hint redirect and the Judge wrapper on that call see exactly the players who die. With no such player
+    // in the world the list is the 27-sample filter of Wathe's own, as before
+    // (GrenadeBlastService.victimsForForeignLoop).
+    // 血量模式：部位血量池覆盖的玩家不经筛选，而是就在此处被爆炸的射线击中，作为一击部位伤害结算；只有这一击之后处于致死状态
+    // 的玩家才交给 Wathe 的循环，由它以自己的调用击杀，凶手为投掷者、死因为 GameConstants.DeathReasons.GRENADE（即下方传入
+    // 的对象），因此该调用上的武器提示重定向与审判官包装看到的恰好是会死亡的玩家。世界中没有这样的玩家时，列表与以往一样是对
+    // Wathe 自身列表的 27 采样点筛选（GrenadeBlastService.victimsForForeignLoop）。
     @ModifyExpressionValue(
             method = "onCollision(Lnet/minecraft/util/hit/HitResult;)V",
             at = @At(value = "INVOKE",
@@ -33,8 +44,10 @@ public abstract class GrenadeBlastMixin {
     )
     private List<ServerPlayerEntity> sparkdlc$filterBlastTargets(List<ServerPlayerEntity> original) {
         GrenadeEntity grenade = (GrenadeEntity) (Object) this;
-        return GrenadeBlastService.filterVictims((ServerWorld) grenade.getWorld(), grenade, original,
-                GrenadeBlastRules.WATHE_BLAST_RADIUS);
+        return GrenadeBlastService.victimsForForeignLoop((ServerWorld) grenade.getWorld(), grenade, original,
+                GrenadeBlastRules.WATHE_BLAST_RADIUS, GrenadeBlastRules.WATHE_RAY_DAMAGE,
+                grenade.getOwner() instanceof ServerPlayerEntity thrower ? thrower : null,
+                GameConstants.DeathReasons.GRENADE);
     }
 
     // Server only: the whole collision (every mod's injections included) runs as one of our own blasts, so the Seeker's

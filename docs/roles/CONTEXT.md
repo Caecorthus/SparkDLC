@@ -4284,6 +4284,40 @@ feet inside the horizontal square, body overlapping the vertical slab, samples f
 Unchanged: where a shell that hits a body bursts (`PotionShellEntity.bodyBurst`, still clear COLLIDER segments), the
 launcher backblast lanes, the Mini Wither burst, the Holy Flash, and melee and gun line of sight.
 
+Blasts in health mode (owner 2026-11-30). With `sparkdlc:health_mode` on, a player the body-health pool covers
+(`BodyDamageService.applies`: playing and alive in the running round) is no longer judged by the player rules above
+by the four damaging blasts: the Wathe grenade, the M67, the bomb drone and the TR shell. The blast casts 1000 rays
+(`GrenadeBlastRules.BODY_RAY_COUNT`) from its centre, in the same evenly spread directions every time
+(`item/grenade/BlastRayGeometry`, a Fibonacci sphere), at the seven body-part boxes of every covered player at their
+current server-side pose (`health.hitbox`, nothing rewound). A ray damages the part it strikes first and stops at
+that body: bodies shield what stands behind them, and a blast whose centre is inside a part box (an M67 at rest
+between someone's feet) puts all 1000 rays into that part of that player and strikes nobody else. The ray keeps the
+hardness rule of the blast cover: the reach it has used to the point it strikes plus what the crossed blocks add
+must be within the blast's reach, a stopping block stops it, a centre inside a stopping block strikes nothing. Reach:
+3 / 5 / 4 blocks of ray length for the grenade / M67 / drone, and for TR half its cube edge (4.5) measured as the
+cube measures (the largest offset on one axis), so in open air a TR ray ends where it leaves the 9×9×9 cube. Damage
+per ray, in vanilla points (10 body points each): grenade 3 (`GrenadeBlastRules.WATHE_RAY_DAMAGE`), M67 2
+(`M67Rules.BLAST_RAY_DAMAGE`), drone 2 (`DroneRules.BOMB_BLAST_RAY_DAMAGE`), TR 5 (`PotionGunnerRules.TR_RAY_DAMAGE`).
+Per victim all the rays of one blast are one hit through the victim's armour (`BlastBodyRays.land`, one call into
+`BodyDamageService.damageEachPartThroughArmor`), and only a victim the hit leaves lethal is killed, by the blast's
+original kill call: the same killer and the same death-reason object (`GameConstants.DeathReasons.GRENADE`,
+`Noellesroles.DEATH_REASON_BOMB`, `SparkDlcDeathReasons.POTION_SHELL`) inside the same scopes and wrappers, so
+shields, the Judge cause bridge, the bomb bounty, the weapon hint and the crow kill link behave as for any blast
+kill. A survivor is wounded, shows a hurt, and reaches no kill call. In open air a standing player facing a blast on
+the floor takes about 56 rays at 1 block, 21 at 2, 11 at 3, 5 at 4 and 3 at 5 (it varies a little with the bearing).
+Only covered players' bodies stop or receive rays; a covered player in a Last Escape window neither. Players the pool
+does not cover (health mode off, anyone outside the round) keep `filterVictims` / `PotionBlastCover` and the outright
+kill, and so does every non-player target of every blast: those passes are untouched and still run after the
+players. A Black Raven whose body was only wounded is therefore still killed through a crow the blast catches (the
+grenade's crow pass skips only owners whose kill was attempted; the M67 and drone passes skip the dead; TR attaches
+the caught crow to the body hit, `PotionBlastHit.crow`, and kills through it after the body damage). TR's survivor
+fallback and its +15 reward are keyed as before, to a caught target that is still alive and to a caught target: in
+health mode "caught" means struck by at least one ray. None of the four blasts has a friendly-fire punishment of its
+own (Wathe's `shot_innocent` is for guns, and the mod's 小脑 rules name the knife, pushes and other weapons); what
+follows a blast death comes from the kill listeners, which only see real deaths. The Perfumer's cooling oil is no
+damaging blast and keeps `filterVictims`. The GW-DK, GW-AC and GW-MR shells deal no damage and never cast rays.
+`BlastBodyDamageGameTest` covers it.
+
 Native Wathe factions (owner D1-D7, 2026-11-04). `fabric.mod.json` declares
 `custom."sparkdlc:native_wathe_factions"` = `{"sparkdlc:jiahao": "JIAHAO", "sparkdlc:witch": "WITCH"}`;
 SparkFactionAPI `0.1.6.0` reads it while Wathe's `Faction` class initializes and appends both constants (sorted by
@@ -6226,6 +6260,10 @@ special-accomplice pool from `PotionGunnerFeatureService`, and its post-promotio
   - GW-AC: every `ForcedCooldowns.slots` entry with a known nominal is extended by `ceil(nominal × 20% × falloff)`.
   - TR: an ordinary, non-forced `killPlayer` with `sparkdlc:potion_shell` (the gunner's own death has no killer and
     comes last). A survivor gets Blindness, Slowness II and 3 s of harmless burning. Prophecy group: Explosion.
+    In health mode a target the body-health pool covers is not killed outright: the blast's rays inside the cube land
+    on the body parts they strike as one hit, 5 vanilla points a ray (`PotionGunnerRules.TR_RAY_DAMAGE`), and the
+    same kill runs only if that is lethal (Blasts in health mode under Runtime Invariants); a wounded target is a
+    survivor and gets the fallback.
   - The harmless burn is a global `ServerLivingEntityEvents.ALLOW_DAMAGE` listener that vetoes fire damage only
     while a player holds an owned burn window (`PotionShellBurn`, server-only, never saved).
   - Kill bounties follow the normal faction rules; an ally kill still pays the SparkFactionAPI direct-kill reward

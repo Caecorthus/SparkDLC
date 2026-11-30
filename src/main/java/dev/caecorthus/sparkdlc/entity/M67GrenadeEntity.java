@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
+import dev.caecorthus.sparkdlc.item.grenade.BlastVictims;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.item.m67.M67Physics;
 import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
@@ -239,15 +240,23 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
         SparkRoleApi.carveSmoke(world, getPos(), M67Rules.BLAST_RADIUS);
 
         List<ServerPlayerEntity> candidates = List.copyOf(world.getPlayers(GameFunctions::isPlayerAliveAndSurvival));
-        for (ServerPlayerEntity victim : GrenadeBlastService.filterVictims(world, this, candidates, M67Rules.BLAST_RADIUS)) {
+        // The rays of the blast are cast here, once, before anyone is hurt. / 爆炸的射线在此一次性投出，早于任何人受伤。
+        BlastVictims victims = GrenadeBlastService.victims(world, this, candidates, M67Rules.BLAST_RADIUS);
+        for (ServerPlayerEntity victim : victims.all()) {
             if (isRemoved() || !validRound(world)) {
                 break;
             }
             // Exactly one ordinary kill attempt; protection/rewards belong to Wathe. The blast scope lets a Bodyguard's
             // shield face the blast itself. / 仅调用一次普通击杀流程，保护与奖励交给 Wathe。爆炸作用域让保镖的盾按爆炸点判定方向。
+            // A victim the body-health pool covers takes the rays as body damage first and reaches this same kill
+            // call only if that leaves the pool lethal (BlastVictims.settle); anyone else is killed as before. The
+            // body damage lands inside the blast scope too, so whatever judges the hit knows where it came from.
+            // 部位血量池覆盖的受害者先以部位伤害承受射线，只有血量池因此进入致死状态才走到这同一个击杀调用
+            // （BlastVictims.settle）；其余受害者照旧被击杀。部位伤害同样在爆炸作用域内落下，因此评判这一击的逻辑知道它来自何处。
             if (GameFunctions.isPlayerAliveAndSurvival(victim)) {
-                AttackOriginScope.runBlast(getPos(), () ->
-                        GameFunctions.killPlayer(victim, true, owner, GameConstants.DeathReasons.GRENADE));
+                AttackOriginScope.runBlast(getPos(), () -> victims.settle(victim, M67Rules.BLAST_RAY_DAMAGE, owner,
+                        GameConstants.DeathReasons.GRENADE,
+                        () -> GameFunctions.killPlayer(victim, true, owner, GameConstants.DeathReasons.GRENADE)));
             }
         }
         if (!isRemoved() && validRound(world)) {

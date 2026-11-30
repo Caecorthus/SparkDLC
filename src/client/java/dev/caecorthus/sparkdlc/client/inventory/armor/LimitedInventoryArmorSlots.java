@@ -105,7 +105,8 @@ public final class LimitedInventoryArmorSlots {
                 shownSlotFree(handler));
     }
 
-    // ---- Headset well (BEAR WP4, E1): the real handler slot 46, right of the figure. / 耳机格：示意图右侧的真实 46 号栏位。
+    // ---- Headset well (BEAR WP4, E1): the real handler slot 46, at the bottom of the 装备 panel's armour column.
+    // 耳机格：“装备”面板护甲列底部的真实 46 号栏位。
 
     /** The handler's headset slot, or null (the handler has none). / 界面中的耳机栏位，没有则为 null。 */
     public static @Nullable Slot headsetSlot(ScreenHandler handler) {

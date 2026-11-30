@@ -2883,7 +2883,7 @@ Current build baseline:
     model is the GUI/ground/item-frame look through its own `display` entries (no 2-D icon, owner call 2026-11-07). Visor toggle (H9, only way): `RysTVisorToggle` from
     `onClicked`, an empty-cursor right-click on the helmet in the player's own head slot (inventory index 39) in any
     screen; both sides claim, the server writes in place and plays `bear.rys_t.visor_up/down` publicly, the creative
-    screen's client writes and plays it locally (USEC writer rule, probe from `RysTHelmetClient`); Wathe's armor
+    screen's client writes and plays it locally (USEC writer rule, probe from `RysTHelmetClient`); the inventory's
     装备 panel exempts that press from its `mayPickUp` gate (`RysTVisorClicks`, one hunk in
     `LimitedInventoryArmorSlotsMixin`). WP3 seams: `RysTVisorGeometry.glassPoint` /
     `nearestGlassPoint(incomingDir, headYaw, pitch)` (shot aimed through the eye onto the visor-down glass window
@@ -4010,10 +4010,10 @@ Current build baseline:
   headset well (rules below). Its one
   mixin, `client/mixin/inventory/LimitedInventoryArmorSlotsMixin`, has seven seams on Wathe's
   `LimitedHandledScreen`, each pinned in `watheClientMixinContracts`: `init` TAIL adds the 装备 panel's drawable,
-  `render` TAIL hands an unset `focusedSlot` to a hovered armor slot (or shows a hovered portrait part's
-  tooltip), `getSlotAt` RETURN answers
-  armor slots where no hotbar slot hit, `isClickOutsideBounds` RETURN keeps a Touchscreen tap on an
-  armor or headset well inside, a `@WrapOperation` on the `onMouseClick` call in `mouseClicked` turns an eligible
+  `render` TAIL hands an unset `focusedSlot` to a hovered armor slot (or, with an empty cursor, shows a hovered
+  portrait part's tooltip), `getSlotAt` RETURN answers
+  armor slots where no hotbar slot hit, `isClickOutsideBounds` RETURN keeps a Touchscreen tap on the
+  装备 panel inside, a `@WrapOperation` on the `onMouseClick` call in `mouseClicked` turns an eligible
   shift + left press into one vanilla `SWAP`, and `close` HEAD plus the `tick` INVOKE before
   `closeHandledScreen` (Wathe's forced close during a fade or after death) run the close-time
   return below before the close packet. A hovered armour or headset slot gets `client/gui/style/ExpressUi.hover`,
@@ -4052,7 +4052,7 @@ Current build baseline:
     row. The frame is docked 6 px under the hotbar strip (top at `Y+38`) and centred: at least 236 px wide, wider
     when its columns need it (20 px face tiles on a 22 px pitch, 8 px inset), never past an 8 px screen margin;
     `48 + 22 * rows` px tall with 1 to 4 rows (as many as fit above a 6 px bottom gap, fewer preferred), paged when the
-    candidates do not fit. While the screen has a 装备 panel, the frame starts at least 4 px right of it. It is
+    candidates do not fit. While the 装备 panel overlaps the frame's rows, the frame starts at least 4 px right of it. It is
     one visible, active `ClickableWidget` (the frame plus its 1 px shadow) that `MediumHauntInventoryScreenMixin` adds
     at `init` TAIL only when the local raw role is the Medium, shown only for an active Medium in a running round
     (re-decided at `render` HEAD). The info card routes around it as a visible widget child, and it consumes every

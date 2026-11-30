@@ -125,11 +125,12 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 new HudSnapshotCase("inv_hover_slot", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
                         bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.BACKPACK), bear.guiScale),
                 // The 装备 portrait: a hovered part (the chest) gets its outline and HP tooltip; with the health mode off
-                // the portrait is untinted. 装备正面像：悬停的部位（胸部）显示轮廓与 HP 提示框；健康模式关闭时正面像不染色。
+                // the portrait is untinted even over the civilian's damaged health. 装备正面像：悬停的部位（胸部）显示轮廓与
+                // HP 提示框；健康模式关闭时，即使带着平民的受损血量，正面像也不染色。
                 new HudSnapshotCase("inv_hover_body", civilian.role, civilian.mood, civilian.tasks, civilian.healthMode,
                         civilian.health, civilian.psycho, civilian.inventory.withHover(HudSnapshotInventory.Hover.BODY),
                         civilian.guiScale),
-                new HudSnapshotCase("inv_health_off", killer.role, killer.mood, killer.tasks, false, killer.health,
+                new HudSnapshotCase("inv_health_off", killer.role, killer.mood, killer.tasks, false, civilian.health,
                         killer.psycho, killer.inventory, killer.guiScale));
     }
 

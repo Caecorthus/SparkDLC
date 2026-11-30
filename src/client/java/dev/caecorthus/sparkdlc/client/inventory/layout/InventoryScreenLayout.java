@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.inventory.layout;
 
+import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHudLayout;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -64,6 +65,12 @@ public final class InventoryScreenLayout {
     public static final int PORTRAIT_MAX_SCALE = 5;
     public static final int PORTRAIT_MIN_SCALE = 2;
     public static final int PORTRAIT_MIN_CONTENT = 3 * PORTRAIT_HEIGHT;
+    /**
+     * The 装备 block never starts above this: the bottom of the top-left HUD's flag row (the mood flag and its
+     * percentage, drawn while the screen is open), which sits over the block's columns.
+     * 装备块的顶边不高于此值：左上角 HUD 旗帜行（心情旗帜及其百分比，界面打开时仍会绘制）的底边，它位于装备块所在的横向范围内。
+     */
+    public static final int EQUIPMENT_MIN_TOP = TopLeftHudLayout.WATHE_FLAG_Y + TopLeftHudLayout.FLAG_HEIGHT;
     /** Shop panel: well pitch, label 1 px under the well, row pitch (well + 1 + label + 2). / 商店面板。 */
     public static final int SHOP_PITCH = 24;
     public static final int LABEL_GAP = 1;
@@ -279,7 +286,7 @@ public final class InventoryScreenLayout {
         // 列排布的装备块；技能面板位于该列中时，装备块再向下延伸到它的底边。
         boolean shopInColumn = shop != null && shop.bounds().x() >= sx;
         int columnTop = shopInColumn ? shop.bounds().y() : inv.y();
-        int minTop = shop != null && !shopInColumn ? shop.bounds().bottom() + GAP : SCREEN_MARGIN;
+        int minTop = Math.max(EQUIPMENT_MIN_TOP, shop != null && !shopInColumn ? shop.bounds().bottom() + GAP : 0);
         EquipmentPanel equipment = contents.equipment()
                 ? equipment(screenHeight, sx, columnTop, inv.bottom(), minTop, contents.headsetCell()) : null;
         ActionPanel action = action(screenWidth, centerX, inv.bottom() + GAP, equipment, contents);
@@ -312,21 +319,24 @@ public final class InventoryScreenLayout {
 
     /**
      * 装备 (spec §2b): right edge {@code sx - 4}; top and bottom are the column's ({@code columnTop} ..
-     * {@code columnBottom}) when that is tall enough, otherwise the block is as tall as scale 3 needs (content 96) and
-     * shares the column's bottom, growing upward (kept at or below {@code minTop} and on screen, it then grows down). Inside: the player portrait
+     * {@code columnBottom}, the top cut at {@code minTop}: the top-left HUD's flag row, or a wide shop row) when that is
+     * tall enough, otherwise the block is as tall as scale 3 needs (content 96) and shares the column's bottom, growing
+     * upward (kept at or below {@code minTop} and on screen, it then grows down). Unlike §2b's "vertically centred on
+     * the column", the block keeps the column's bottom so the space under it stays the docked guidebook's. Inside: the player portrait
      * (16x32 skin pixels at scale {@code s}) on the left, vertically centred in the content; 4 px right of it the
      * armour column head, chest, legs, feet on the slot pitch from the content top, and the headset well at the
      * bottom of the content. Width {@code 7 + 16s + 4 + 18 + 7}; {@code s} is the largest of 2..5 that fits the content
      * height and keeps the block at x >= 2, else 1 (the last resort, which always fits from 320 px of width up).
-     * 装备块（规范 §2b）：右边缘 {@code sx - 4}；列足够高时上下边与列（{@code columnTop} .. {@code columnBottom}）对齐，否则块高为
-     * 3 倍所需（内容 96）并与列底边对齐、向上延伸（不高于 {@code minTop} 且留在屏幕内，受限时向下延伸）。内部：左侧为玩家正面像（16x32 皮肤像素、缩放
+     * 装备块（规范 §2b）：右边缘 {@code sx - 4}；列足够高时上下边与列（{@code columnTop} .. {@code columnBottom}，顶边截于
+     * {@code minTop}：左上角 HUD 的旗帜行或宽商店行）对齐，否则块高为 3 倍所需（内容 96）并与列底边对齐、向上延伸（不高于
+     * {@code minTop} 且留在屏幕内，受限时向下延伸）。与 §2b 的“在列上垂直居中”不同，块保持列的底边，使其下方空间留给停靠的指南。内部：左侧为玩家正面像（16x32 皮肤像素、缩放
      * {@code s}），在内容区垂直居中；其右 4 像素为护甲列（头、胸、腿、脚，从内容顶边起按槽位间距排列），耳机格位于内容区底部。宽度
      * {@code 7 + 16s + 4 + 18 + 7}；{@code s} 取 2..5 中能放进内容高度且使块左边缘不小于 2 的最大值，否则取 1（最后手段，界面宽
      * 320 起总能放下）。
      */
     static EquipmentPanel equipment(int screenHeight, int sx, int columnTop, int columnBottom, int minTop,
                                     boolean headset) {
-        int columnHeight = columnBottom - columnTop;
+        int columnHeight = columnBottom - Math.max(columnTop, minTop);
         int armourColumn = COLUMN_HEIGHT + (headset ? GAP + WELL : 0);
         int content = Math.max(Math.max(columnHeight - CONTENT_TOP - CONTENT_BOTTOM, PORTRAIT_MIN_CONTENT),
                 armourColumn);

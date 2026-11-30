@@ -100,9 +100,10 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
     /**
      * Wathe resets {@code focusedSlot} each frame and sets it only for hotbar slots; a hovered armor or headset slot
      * takes it here, before {@code LimitedInventoryScreen.render} draws the item tooltip and number-key swaps read it.
-     * With no slot hovered and the health mode on, a hovered portrait part shows its tooltip.
+     * With no slot hovered, an empty cursor (like vanilla's hover tooltips) and the health mode on, a hovered portrait
+     * part shows its tooltip.
      * Wathe 每帧重置 {@code focusedSlot}，且只为快捷栏槽设置；悬停的护甲或耳机槽在此接管，早于物品提示与数字键交换读取。没有悬停
-     * 槽位且健康模式开启时，悬停的正面像部位显示其提示框。
+     * 槽位、光标为空（与原版悬停提示相同）且健康模式开启时，悬停的正面像部位显示其提示框。
      */
     @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("TAIL"))
     private void sparkdlc$focusArmorSlot(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
@@ -113,8 +114,8 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
         if (focusedSlot == null) {
             focusedSlot = sparkdlc$equipmentSlotAt(panel, mouseX, mouseY);
         }
-        if (focusedSlot == null && client != null && client.player != null && client.world != null
-                && HealthModeComponent.isEnabled(client.world)) {
+        if (focusedSlot == null && handler.getCursorStack().isEmpty() && client != null && client.player != null
+                && client.world != null && HealthModeComponent.isEnabled(client.world)) {
             EquipmentPanelPainter.Portrait portrait = EquipmentPanelPainter.Portrait.of(client.player, true);
             BodyPart part = EquipmentPanelPainter.partAt(panel, portrait.slim(), mouseX, mouseY);
             if (part != null && portrait.health() != null) {
@@ -136,15 +137,15 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
     }
 
     /**
-     * With the Touchscreen option, Wathe closes the screen on a tap outside its 176x32 strip; a tap on an armor or
-     * headset well is inside the inventory.
-     * 开启触屏选项时，Wathe 会在点到 176x32 热栏外时关闭界面；点到护甲或耳机凹槽应视为界面内部。
+     * With the Touchscreen option, Wathe closes the screen on a tap outside its 176x32 strip; a tap anywhere on the 装备
+     * panel (wells, portrait, frame) is inside the inventory.
+     * 开启触屏选项时，Wathe 会在点到 176x32 热栏外时关闭界面；点到“装备”面板任意位置（凹槽、正面像、边框）应视为界面内部。
      */
     @ModifyReturnValue(method = "isClickOutsideBounds(DDIII)Z", at = @At("RETURN"))
     private boolean sparkdlc$armorBlockIsInside(boolean outside, double mouseX, double mouseY, int left, int top,
                                                  int button) {
         InventoryScreenLayout.EquipmentPanel panel = outside ? sparkdlc$equipment() : null;
-        return outside && (panel == null || sparkdlc$equipmentSlotAt(panel, mouseX, mouseY) == null);
+        return outside && (panel == null || !panel.bounds().contains(mouseX, mouseY));
     }
 
     /**

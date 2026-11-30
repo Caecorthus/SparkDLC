@@ -137,15 +137,20 @@ public final class MediumHauntDrawer extends ClickableWidget {
     }
 
     /**
-     * The 装备 panel reaches into this band; while the screen's layout has one, the drawer starts right of it.
-     * “装备”面板会伸入此区域；界面布局含该面板时，抽屉从其右侧开始。
+     * The 装备 panel can reach into this band; only while it overlaps the centred frame's rows (frame plus its 1 px
+     * shadow) does the drawer start right of it.
+     * “装备”面板可能伸入此区域；只有当它与居中框体的纵向范围（含 1 像素投影）重叠时，抽屉才从其右侧开始。
      */
     private int minLeft() {
         InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(screen);
         if (layout == null || layout.equipment() == null) {
             return MediumHauntLayout.SCREEN_MARGIN;
         }
-        return layout.equipment().bounds().right() + EQUIPMENT_GAP;
+        MediumHauntLayout.Rect frame = MediumHauntLayout.layout(screen.width, screen.height, candidates.size(),
+                MediumHauntLayout.SCREEN_MARGIN).frame();
+        InventoryScreenLayout.Rect equipment = layout.equipment().bounds();
+        boolean sharesRows = equipment.y() < frame.y() + frame.height() + 1 && frame.y() < equipment.bottom();
+        return sharesRows ? equipment.right() + EQUIPMENT_GAP : MediumHauntLayout.SCREEN_MARGIN;
     }
 
     /**

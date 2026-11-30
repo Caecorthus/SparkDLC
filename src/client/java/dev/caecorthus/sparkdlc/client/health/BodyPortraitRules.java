@@ -8,12 +8,12 @@ import java.util.List;
 /**
  * Pure rules of the player front portrait in the inventory's 装备 panel: the player's own skin drawn flat from the
  * front (head 8x8, body 8x12, arms 4x12 or 3x12 for slim skins, legs 4x12, each with its overlay layer), 16x32 skin
- * pixels in all, one piece per {@link BodyPart}, and each piece's health tint. Seen from the FRONT like the HUD figure
+ * pixels in all, one piece per {@link BodyPart}, and each piece's health wash. Seen from the FRONT like the HUD figure
  * ({@link BodyHealthHudRules}): the player's RIGHT arm and leg are on the LEFT of the portrait. The body's front is split
  * into the chest (skin rows 0..5) and the abdomen (rows 6..11), the HUD cells' 11:13 ratio rounded to skin rows. Pure:
  * no Minecraft type, no state. Display only.
  * 背包“装备”面板中玩家正面像的纯规则：把玩家自己的皮肤从正面平铺绘制（头 8x8、躯干 8x12、手臂 4x12（纤细皮肤为 3x12）、腿 4x12，
- * 各带外层），共 16x32 皮肤像素，每个 {@link BodyPart} 一块，以及每块的血量染色。与 HUD 示意图（{@link BodyHealthHudRules}）一样为
+ * 各带外层），共 16x32 皮肤像素，每个 {@link BodyPart} 一块，以及每块的血量叠加色。与 HUD 示意图（{@link BodyHealthHudRules}）一样为
  * 正视：玩家的右臂与右腿位于正面像左侧。躯干正面分为胸部（皮肤第 0..5 行）与腹部（第 6..11 行），即 HUD 格子 11:13 的比例取整到
  * 皮肤行。纯函数：不含 Minecraft 类型、无状态。仅用于展示。
  */
@@ -22,8 +22,13 @@ public final class BodyPortraitRules {
     public static final int WIDTH = 16, HEIGHT = 32;
     /** Skin texture size (vanilla converts legacy 64x32 skins on load). / 皮肤贴图尺寸（原版加载时会转换旧式 64x32 皮肤）。 */
     public static final int SKIN_SIZE = 64;
-    /** A part at almost no health is tinted towards this red. / 血量将尽的部位向此红色染色。 */
+    /** A part at almost no health is washed towards this red. / 血量将尽的部位向此红色过渡。 */
     public static final int DAMAGED_RGB = 0xE0303A;
+    /**
+     * Alpha of the red wash at (almost) no health; the skin still shows through it.
+     * 血量将尽时红色叠加层的不透明度；皮肤仍可透出。
+     */
+    public static final int DAMAGE_WASH_MAX_ALPHA = 0xB0;
     /** Multiplier of a destroyed part (0 health): grey and dark; the painter also washes it grey. / 归零部位的乘色。 */
     public static final int DESTROYED_TINT = 0xFF6A6A6A;
     /** Translucent grey wash over a destroyed part, which takes its colour out. / 覆盖归零部位的半透明灰色，使其去色。 */
@@ -85,22 +90,20 @@ public final class BodyPortraitRules {
     }
 
     /**
-     * ARGB colour multiplier of a part: untinted at full health, then linearly towards {@link #DAMAGED_RGB} as
-     * {@code current / max} drops, and {@link #DESTROYED_TINT} at zero. A part without a positive maximum counts as
-     * full unless it is at zero.
-     * 部位的 ARGB 乘色：满血不染色，随 {@code current / max} 下降线性趋向 {@link #DAMAGED_RGB}，归零为 {@link #DESTROYED_TINT}。
-     * 最大值不为正的部位，只要不为零即视为满血。
+     * ARGB wash drawn over a living part: {@link #DAMAGED_RGB} with an alpha that grows linearly from 0 at full health
+     * to {@link #DAMAGE_WASH_MAX_ALPHA} as {@code current / max} drops to 0, so the part's colours lerp towards red
+     * whatever the skin. Fully transparent at full health, above it, without a positive maximum and for a destroyed
+     * part (drawn grey instead: {@link #DESTROYED_TINT}, {@link #DESTROYED_WASH}).
+     * 绘制在存活部位上的 ARGB 叠加色：颜色为 {@link #DAMAGED_RGB}，不透明度随 {@code current / max} 降到 0 由 0 线性增至
+     * {@link #DAMAGE_WASH_MAX_ALPHA}，使部位颜色无论皮肤如何都向红色过渡。满血、超出上限、上限不为正以及归零部位（改为灰色：
+     * {@link #DESTROYED_TINT}、{@link #DESTROYED_WASH}）时完全透明。
      */
-    public static int tint(int current, int max) {
-        if (current <= 0) {
-            return DESTROYED_TINT;
+    public static int damageWash(int current, int max) {
+        if (current <= 0 || max <= 0) {
+            return 0;
         }
-        float ratio = max <= 0 ? 1.0F : Math.min(1.0F, current / (float) max);
-        float damage = 1.0F - ratio;
-        int r = Math.round(255 - damage * (255 - ((DAMAGED_RGB >> 16) & 0xFF)));
-        int g = Math.round(255 - damage * (255 - ((DAMAGED_RGB >> 8) & 0xFF)));
-        int b = Math.round(255 - damage * (255 - (DAMAGED_RGB & 0xFF)));
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
+        int alpha = Math.round((1.0F - Math.min(1.0F, current / (float) max)) * DAMAGE_WASH_MAX_ALPHA);
+        return alpha == 0 ? 0 : (alpha << 24) | DAMAGED_RGB;
     }
 
     /** Whether the part is drawn destroyed (grey). / 该部位是否以归零（灰色）样式绘制。 */

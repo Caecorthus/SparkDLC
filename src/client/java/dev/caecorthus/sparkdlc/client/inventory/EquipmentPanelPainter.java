@@ -24,14 +24,14 @@ import java.util.List;
 
 /**
  * Paints the 装备 panel of the in-round inventory under its items (spec §2b): an {@link ExpressUi#panel} titled 装备,
- * the player's own front portrait ({@link BodyPortraitRules}: the skin drawn flat, each body part tinted by its health
- * while the health mode is on, a destroyed part grey), a well behind the head, chest, legs and feet slots and the
+ * the player's own front portrait ({@link BodyPortraitRules}: the skin drawn flat, each body part washed towards red by
+ * its damage while the health mode is on, a destroyed part grey), a well behind the head, chest, legs and feet slots and the
  * headset slot, and a {@code FAINT} silhouette in every empty well. A hovered portrait part gets a 1 px
  * {@code BRASS_HI} outline; its tooltip ({@link #partTooltip}) is drawn by the caller. Everything sits on
  * {@link InventoryScreenLayout.EquipmentPanel}'s rectangles. The items, durability bars, cooldown sweeps and the slot
  * hover are drawn afterwards by {@code LimitedInventoryArmorSlotsMixin} through Wathe's own {@code drawSlot}.
  * 在物品之下绘制局内背包的“装备”面板（规范 §2b）：标题为“装备”的面板、玩家自己的正面像（{@link BodyPortraitRules}：皮肤平铺，
- * 健康模式开启时各部位按血量染色，归零部位为灰色）、头/胸/腿/脚与耳机槽位下的凹槽，以及每个空凹槽中的 FAINT 剪影。悬停的正面像
+ * 健康模式开启时各部位按受损程度叠加趋向红色的颜色，归零部位为灰色）、头/胸/腿/脚与耳机槽位下的凹槽，以及每个空凹槽中的 FAINT 剪影。悬停的正面像
  * 部位加 1 像素 BRASS_HI 轮廓；其提示框（{@link #partTooltip}）由调用方绘制。全部位于 {@link InventoryScreenLayout.EquipmentPanel}
  * 的矩形上。物品、耐久条、冷却扫光与槽位悬停随后由 {@code LimitedInventoryArmorSlotsMixin} 经 Wathe 自己的 {@code drawSlot} 绘制。
  */
@@ -102,8 +102,8 @@ public final class EquipmentPanelPainter {
             int w = area.width() * scale;
             int h = area.height() * scale;
             int current = portrait.health() == null ? 0 : portrait.health().health(piece.part());
-            int tint = portrait.health() == null ? BodyPortraitRules.NO_TINT
-                    : BodyPortraitRules.tint(current, piece.part().maxHealth());
+            boolean destroyed = portrait.health() != null && BodyPortraitRules.destroyed(current);
+            int tint = destroyed ? BodyPortraitRules.DESTROYED_TINT : BodyPortraitRules.NO_TINT;
             context.setShaderColor(((tint >> 16) & 0xFF) / 255.0F, ((tint >> 8) & 0xFF) / 255.0F, (tint & 0xFF) / 255.0F,
                     1.0F);
             BodyPortraitRules.Area base = piece.base();
@@ -116,16 +116,21 @@ public final class EquipmentPanelPainter {
                     size, size);
             RenderSystem.disableBlend();
             context.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            if (portrait.health() != null && BodyPortraitRules.destroyed(current)) {
-                context.fill(x, y, x + w, y + h, BodyPortraitRules.DESTROYED_WASH);
+            // A damaged part is washed towards red over its own colours (a multiply would only darken a dark skin); a
+            // destroyed one is washed grey. 受损部位在自身颜色上叠加趋向红色的半透明色（乘色只会让深色皮肤更暗）；归零部位叠加灰色。
+            int wash = portrait.health() == null ? 0 : destroyed ? BodyPortraitRules.DESTROYED_WASH
+                    : BodyPortraitRules.damageWash(current, piece.part().maxHealth());
+            if ((wash >>> 24) != 0) {
+                InventoryCardPaint.batch(context, () -> context.fill(x, y, x + w, y + h, wash));
             }
         }
         if (hovered != null) {
             for (BodyPortraitRules.Piece piece : BodyPortraitRules.pieces(portrait.slim())) {
                 if (piece.part() == hovered) {
                     BodyPortraitRules.Area area = piece.area();
-                    context.drawBorder(frame.x() + area.x() * scale - 1, frame.y() + area.y() * scale - 1,
-                            area.width() * scale + 2, area.height() * scale + 2, InventoryCardPaint.BRASS_HI);
+                    InventoryCardPaint.batch(context, () -> context.drawBorder(frame.x() + area.x() * scale - 1,
+                            frame.y() + area.y() * scale - 1, area.width() * scale + 2, area.height() * scale + 2,
+                            InventoryCardPaint.BRASS_HI));
                 }
             }
         }

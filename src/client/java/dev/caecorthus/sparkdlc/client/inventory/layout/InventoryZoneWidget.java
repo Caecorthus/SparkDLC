@@ -18,12 +18,8 @@ import org.jetbrains.annotations.Nullable;
  * （{@code visible = false}）。
  */
 public final class InventoryZoneWidget extends ClickableWidget {
-    /**
-     * Which zone the widget stands for; {@code HUD_FIGURE} is the top-left HUD's body health figure, not a panel of
-     * the screen, published so the docked guidebook does not cover it.
-     * 控件代表的区域；{@code HUD_FIGURE} 是左上角 HUD 的身体健康示意图，并非界面面板，发布它是为了让停靠的指南不遮住它。
-     */
-    public enum Kind { INVENTORY, EQUIPMENT, SHOP, ACTION, HUD_FIGURE }
+    /** Which zone the widget stands for. / 控件代表的区域。 */
+    public enum Kind { INVENTORY, EQUIPMENT, SHOP, ACTION }
 
     private final Kind kind;
 

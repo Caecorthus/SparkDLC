@@ -1,11 +1,9 @@
 package dev.caecorthus.sparkdlc.client.inventory.layout;
 
-import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.inventory.action.InventoryActionPanel;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
 import dev.caecorthus.sparkdlc.client.inventory.shop.InventoryShopPanel;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import org.jetbrains.annotations.Nullable;
@@ -16,7 +14,7 @@ import java.util.function.Consumer;
 /**
  * The live layout of one open inventory screen: gathers the screen's variable blocks
  * ({@link InventoryScreenLayout.Contents}), computes {@link InventoryScreenLayout} for it and keeps the zone
- * obstacle widgets ({@link InventoryZoneWidget}: the four zones and the top-left HUD figure) on them. Attached by {@code LimitedInventoryScreenPanelMixin} at
+ * obstacle widgets ({@link InventoryZoneWidget}, one per zone) on them. Attached by {@code LimitedInventoryScreenPanelMixin} at
  * the RETURN of Wathe's {@code init} (both returns, so also when the shop is empty) and refreshed at the head of every
  * {@code render}, before anything is drawn; painters and movers read {@link #layoutOf}.
  * <p>{@link #layoutOf} is valid from the first {@code render} on, not inside {@code init}: the attach runs at the
@@ -27,7 +25,7 @@ import java.util.function.Consumer;
  * pages, or the Medium drawer's size), which gets the computed zone back at every refresh. The equipment zone is
  * published like the others (the 装备 panel's drawable is not a child, so this widget is its only obstacle).
  * <p>一个打开中的背包界面的实时布局：收集界面的可变内容（{@link InventoryScreenLayout.Contents}），据此计算
- * {@link InventoryScreenLayout}，并让区域障碍控件（{@link InventoryZoneWidget}：四个区域与左上角 HUD 示意图）停在其上。由
+ * {@link InventoryScreenLayout}，并让区域障碍控件（{@link InventoryZoneWidget}，每个区域一个）停在其上。由
  * {@code LimitedInventoryScreenPanelMixin} 在 Wathe {@code init} 的 RETURN 处挂载（两处返回都覆盖，商店为空时也挂载），并在每次
  * {@code render} 开头、任何绘制之前刷新；绘制与移动代码读取 {@link #layoutOf}。
  * <p>{@link #layoutOf} 自第一次 {@code render} 起有效，在 {@code init} 中无效：挂载发生在 {@code init} 的 RETURN，但其他功能的
@@ -49,7 +47,6 @@ public final class InventoryScreenZones {
     private final InventoryZoneWidget equipment = new InventoryZoneWidget(InventoryZoneWidget.Kind.EQUIPMENT);
     private final InventoryZoneWidget shop = new InventoryZoneWidget(InventoryZoneWidget.Kind.SHOP);
     private final InventoryZoneWidget action = new InventoryZoneWidget(InventoryZoneWidget.Kind.ACTION);
-    private final InventoryZoneWidget hudFigure = new InventoryZoneWidget(InventoryZoneWidget.Kind.HUD_FIGURE);
     private InventoryScreenLayout.Result layout;
 
     private InventoryScreenZones() {
@@ -70,7 +67,6 @@ public final class InventoryScreenZones {
         addChild.accept(zones.equipment);
         addChild.accept(zones.shop);
         addChild.accept(zones.action);
-        addChild.accept(zones.hudFigure);
         zones.refresh(screen, sx, sy);
         return zones;
     }
@@ -88,6 +84,22 @@ public final class InventoryScreenZones {
     public static @Nullable InventoryScreenLayout.Result layoutOf(Screen screen) {
         InventoryScreenZones zones = of(screen);
         return zones == null ? null : zones.layout;
+    }
+
+    /**
+     * True while {@code screen} draws the 装备 block, and with it the player's body portrait: its layout has the block
+     * (the gate {@code LimitedInventoryArmorSlotsMixin} cached at {@code init}, the one its drawable paints by). The
+     * top-left HUD skips its body health figure then ({@code BodyHealthHud}): the portrait shows the same per-part
+     * health. The HUD is drawn before the screen in a frame, so it reads the layout of the last refresh; the attach
+     * already computes one inside {@code init}, so the first frame after opening agrees too.
+     * {@code screen} 正在绘制“装备”块（及其中的玩家身体正面像）时为真：其布局含该块（即 {@code LimitedInventoryArmorSlotsMixin}
+     * 在 {@code init} 时缓存、其可绘制元素据以绘制的门槛）。此时左上角 HUD 不绘制身体健康示意图（{@code BodyHealthHud}）：正面像
+     * 显示同样的各部位血量。每帧 HUD 先于界面绘制，因此读取的是上次刷新的布局；挂载时已在 {@code init} 中算出一次，打开后的第一帧
+     * 同样一致。
+     */
+    public static boolean drawsEquipment(@Nullable Screen screen) {
+        InventoryScreenLayout.Result layout = screen == null ? null : layoutOf(screen);
+        return layout != null && layout.equipment() != null;
     }
 
     /** The layout computed by the last {@link #refresh}. / 最近一次刷新得到的布局。 */
@@ -108,7 +120,6 @@ public final class InventoryScreenZones {
         InventoryShopPanel.place(screen, layout);
         action.place(layout.action() == null ? null : layout.action().bounds());
         Objects.requireNonNull(InventoryActionPanel.of(screen), "inventory action panel").place(layout.action());
-        hudFigure.place(layout.hudFigure());
         return layout;
     }
 
@@ -118,11 +129,11 @@ public final class InventoryScreenZones {
      * backpack row (always shown), the equipment panel with the gate {@code LimitedInventoryArmorSlotsMixin} cached at
      * {@code init} (the same one its drawing, hit-tests, shift-click and close-return use, so a server confirmation
      * arriving while the screen is open cannot reserve an unpainted 装备 zone) and its per-frame headset rule, the
-     * action zone ({@link InventoryActionPanel#contribute}), and whether the top-left HUD figure is drawn.
+     * action zone ({@link InventoryActionPanel#contribute}).
      * 本帧 {@code screen} 的可变内容：当前语义页的商品（含其全部显示页）与商店是否有强盗的两个语义页
      * （{@link InventoryShopPanel#entries}）、背包行（始终显示）、按 {@code LimitedInventoryArmorSlotsMixin} 在 {@code init} 时缓存的
      * 门槛决定的装备面板（与其绘制、命中检测、Shift 点击及关闭放回所用的门槛相同，因此界面打开期间才到达的服务器确认不会预留一个
-     * 未绘制的“装备”区域）及其逐帧的耳机格规则、技能区域（{@link InventoryActionPanel#contribute}），以及左上角 HUD 示意图是否绘制。
+     * 未绘制的“装备”区域）及其逐帧的耳机格规则，以及技能区域（{@link InventoryActionPanel#contribute}）。
      */
     static InventoryScreenLayout.Contents contentsOf(LimitedInventoryScreen screen) {
         InventoryShopPanel.Entries shopEntries = InventoryShopPanel.entries(screen);
@@ -132,8 +143,7 @@ public final class InventoryScreenZones {
         InventoryScreenLayout.Contents contents = InventoryScreenLayout.Contents.DEFAULT
                 .withShop(shopEntries.panelEntries(), shopEntries.semanticPages())
                 .withBackpackRow(true)
-                .withEquipment(equipmentShown, headset)
-                .withHudFigure(BodyHealthHudRules.visible(MinecraftClient.getInstance()));
+                .withEquipment(equipmentShown, headset);
         return Objects.requireNonNull(InventoryActionPanel.of(screen), "inventory action panel").contribute(contents);
     }
 }

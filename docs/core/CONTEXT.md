@@ -522,8 +522,7 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   is the owner's sketch (spec §2b): one right column of 176 px panels with their left edges at `sx` (商店 on top, 4 px
   above the 背包 panel; 技能 8 px under it) and the 装备 block left of the column.
   `InventoryScreenZones` computes it for the open screen and publishes the zones as inactive
-  `InventoryZoneWidget`s, the obstacles the info card and the docked guidebook already route around (plus one for the
-  top-left HUD body figure while it is drawn, so the docked guidebook leaves it visible);
+  `InventoryZoneWidget`s, the obstacles the info card and the docked guidebook already route around;
   `InventoryScreenZones.layoutOf(screen)` is valid from the first `render` (init RETURN / TAIL handlers of other
   features run after the attach). The 装备 gate is the one `LimitedInventoryArmorSlotsMixin` caches at `init`
   (`LimitedInventoryArmorSlots.Gate`), so layout, drawing and hit-tests never disagree.
@@ -532,9 +531,11 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`, the armour column and the headset
   well; a hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point). The 装备 block's
   right edge is `sx − 4` and it spans the column (shop top, else inventory top, down to the lowest panel), at least as
-  tall as its portrait scale needs (scale 3 and up: content 96); never above the top-left HUD's flag row
-  (`EQUIPMENT_MIN_TOP`), and while the HUD body figure is drawn never over it: the portrait scale drops until the
-  block sits 4 px right of the figure, else the block starts 4 px under it. When the column is too short it keeps the
+  tall as its portrait scale needs (scale 3 and up: content 96), with the largest portrait scale (2..5) that keeps it
+  on screen; never above the top-left HUD's flag row (`EQUIPMENT_MIN_TOP`). While the screen draws the block
+  (`InventoryScreenZones.drawsEquipment`) the top-left HUD body figure is not drawn (`client/health/BodyHealthHud`):
+  the portrait replaces it, showing the same per-part health, and its place stays reserved so the flag row and tasks
+  do not move; the block may therefore cover that corner. When the column is too short it keeps the
   column's top and reaches below the column (§2b says centred; top-aligned keeps it flush with the shop or 背包 header
   and out of the HUD corner).
   The 商店 panel (`client/inventory/shop`; 176 wide at `sx`, 18 px wells on a 24 px pitch, 7 to a row from `sx + 7`,
@@ -555,7 +556,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   `LimitedInventoryScreenShopPanelMixin` (`init` RETURN adds the shop page arrows, `drawBackground` TAIL paints the
   商店 panel) and `StoreItemWidgetExpressMixin` (`renderWidget` HEAD draws the entry through `ShopEntryPainter`).
   The 技能 action panel (`client/inventory/action/InventoryActionPanel`, spec §2b: 176 wide at `sx`, 8 px under the
-  inventory panel, 20 px wells at pitch 22, at most 7 to a row) holds every role action row: a role's `init` handler
+  inventory panel, 20 px wells at pitch 22, at most 7 to a row, every row left-aligned at `sx + 7` like the first
+  商店 and 背包 well; page arrows in the header tail, prompt lines centred) holds every role action row: a role's `init` handler
   fills `InventoryActionPanel.of(screen).row()` (its buttons, lead rows, `Pager`, prompt line, per-frame hook) and
   keeps its candidates, gates, cooldown checks, packets and page memory; the paged head rows share
   `gui/widget/PlayerPageWindow` / `PlayerPageLayout`, the buttons share `gui/widget/InventoryWidgetPaint`; a role

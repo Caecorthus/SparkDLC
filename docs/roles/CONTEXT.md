@@ -4042,7 +4042,7 @@ Current build baseline:
     shown slot is taken a close first clicks a cursor armor piece back into its own empty armor slot
     (one vanilla PICKUP); with a free shown slot vanilla's close offer already lands there.
   - **Layout.** The 装备 panel of `InventoryScreenLayout` (right edge `X-4`, spanning the right column at `X`: 商店 top
-    to the lowest panel; clear of the top-left HUD body figure): the player's front portrait, then the armour column
+    to the lowest panel; the top-left HUD body figure is not drawn while it is, the portrait replaces it): the player's front portrait, then the armour column
     head, chest, legs, feet on an 18 px pitch, the headset well at the bottom of the column. A hovered portrait part's
     tooltip goes to the merged tooltip spot under the column, like item tooltips. Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is
     the item cell plus Wathe's 1 px slot slack. Empty wells show `ExpressUi` silhouettes; items, durability bars and

@@ -19,13 +19,16 @@ import net.minecraft.client.network.ClientPlayerEntity;
  * player facing the viewer: the player's RIGHT arm and leg are on the LEFT of the screen. All rectangles are GUI
  * pixels; cell rectangles are relative to the figure origin ({@link #FIGURE_X}, {@link #FIGURE_Y}). The figure's
  * rectangle is reserved for it while {@link #visible} holds: Wathe's mood flag and task rows are moved out of it by
- * their own feature ({@code client.hud.topleft}), which reads these constants. Display only: nothing here changes
+ * their own feature ({@code client.hud.topleft}), which reads these constants. The rectangle stays reserved while
+ * the in-round inventory screen is open, but the figure itself is not drawn while that screen draws its 装备 block,
+ * whose body portrait shows the same per-part health ({@link BodyHealthHud}). Display only: nothing here changes
  * state.
  * 身体健康示意图的布局、配色与可见性：对局 HUD 左上角的站立纸娃娃，每个 {@link BodyPart} 一个空心格子：只绘制边框，边框按该部位
  * 剩余血量着色，内部保持透明；不绘制数字。示意图采用原版玩家模型的比例，每个皮肤像素对应两个 GUI 像素（头 8x8、躯干 8x12、手臂与腿 4x12），躯干分为上方 11 像素的胸部与
  * 下方 13 像素的腹部，使腹部看起来略高一些。这只是显示上的选择：命中箱（{@code health.hitbox}）仍按 6:4 划分躯干。示意图为正视（如同面向观察者的玩家）：玩家的右臂与右腿位于屏幕左侧。所有矩形单位为 GUI 像素；各格矩形
  * 相对于示意图原点（{@link #FIGURE_X}、{@link #FIGURE_Y}）。{@link #visible} 成立时，示意图的矩形保留给它：Wathe 的心情
- * 旗帜与任务行由其自身功能（{@code client.hud.topleft}）读取这些常量后移出该区域。仅用于展示：此处不改变任何状态。
+ * 旗帜与任务行由其自身功能（{@code client.hud.topleft}）读取这些常量后移出该区域。局内背包界面打开时该矩形仍保留，但界面绘制其
+ * “装备”块时示意图本身不绘制，由块中显示同样各部位血量的身体正面像取代（{@link BodyHealthHud}）。仅用于展示：此处不改变任何状态。
  */
 public final class BodyHealthHudRules {
     /** Figure origin and size on screen. / 示意图在屏幕上的原点与尺寸。 */

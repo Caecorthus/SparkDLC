@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.inventory.layout;
 
 import dev.caecorthus.sparkdlc.client.gui.shop.ShopPageSwitchWidget;
+import dev.caecorthus.sparkdlc.client.inventory.action.InventoryActionPanel;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import net.minecraft.client.gui.Element;
@@ -20,9 +21,9 @@ import java.util.function.Consumer;
  * RETURN of {@code init}, but the many {@code init} TAIL handlers (the Bandit shop page and row overflow, Magician,
  * Medium, Witch Maiden, …) are the same return and are applied after it in the mixin config, so they still add, hide
  * or move widgets after the first refresh. The refresh at the head of {@code render} picks all of that up.
- * <p>What the action panel and the Medium drawer report is not gathered here yet: both are absent from
- * {@link #contentsOf} until their painters feed their sizes in. The equipment zone is computed (the action panel
- * avoids it) but not published as an obstacle until the equipment painter draws it; until then the armour block's
+ * <p>The action zone comes from the screen's {@link InventoryActionPanel} (the role row's visible buttons, prompt and
+ * pages, or the Medium drawer's size), which gets the computed zone back at every refresh. The equipment zone is
+ * computed but not published as an obstacle until the equipment painter draws it; until then the armour block's
  * own widget is the obstacle.
  * <p>一个打开中的背包界面的实时布局：收集界面的可变内容（{@link InventoryScreenLayout.Contents}），据此计算
  * {@link InventoryScreenLayout}，并让四个区域障碍控件（{@link InventoryZoneWidget}）停在各区域上。由
@@ -31,8 +32,8 @@ import java.util.function.Consumer;
  * <p>{@link #layoutOf} 自第一次 {@code render} 起有效，在 {@code init} 中无效：挂载发生在 {@code init} 的 RETURN，但众多
  * {@code init} TAIL 处理（强盗商店翻页与行溢出、魔术师、通灵师、魔女侍从等）位于同一返回点且在 mixin 配置中排在其后，
  * 它们在首次刷新之后仍会添加、隐藏或移动控件；{@code render} 开头的刷新会把这些变化全部纳入。
- * <p>技能面板与通灵师抽屉的内容尚未在此收集：在它们的绘制代码提供尺寸之前，{@link #contentsOf} 中两者都不存在。装备区域会参与
- * 计算（技能面板会避开它），但在装备面板真正绘制之前不作为障碍发布；在此之前由护甲块自身的控件充当障碍。
+ * <p>技能区域来自界面的 {@link InventoryActionPanel}（职业行的可见按钮、提示与页数，或通灵师抽屉的尺寸），每次刷新后它都会拿回
+ * 算好的区域。装备区域会参与计算，但在装备面板真正绘制之前不作为障碍发布；在此之前由护甲块自身的控件充当障碍。
  */
 public final class InventoryScreenZones {
     /**
@@ -103,15 +104,21 @@ public final class InventoryScreenZones {
         equipment.place(null);
         shop.place(layout.shop() == null ? null : layout.shop().bounds());
         action.place(layout.action() == null ? null : layout.action().bounds());
+        InventoryActionPanel actions = InventoryActionPanel.of(screen);
+        if (actions != null) {
+            actions.place(layout.action());
+        }
         return layout;
     }
 
     /**
      * The variable blocks of {@code screen} this frame: the visible shop entries (the current page only) and whether
      * the Bandit's page switch is present, the backpack row (always shown), the equipment panel with
-     * {@code LimitedInventoryArmorSlots}' gate and its per-frame headset rule.
+     * {@code LimitedInventoryArmorSlots}' gate and its per-frame headset rule, and the action zone
+     * ({@link InventoryActionPanel#contribute}).
      * 本帧 {@code screen} 的可变内容：可见的商店商品（仅当前页）与强盗翻页按钮是否存在、背包行（始终显示）、按
-     * {@code LimitedInventoryArmorSlots} 的门槛决定的装备面板及其逐帧的耳机格规则。
+     * {@code LimitedInventoryArmorSlots} 的门槛决定的装备面板及其逐帧的耳机格规则，以及技能区域
+     * （{@link InventoryActionPanel#contribute}）。
      */
     static InventoryScreenLayout.Contents contentsOf(LimitedInventoryScreen screen) {
         int entries = 0;
@@ -126,9 +133,11 @@ public final class InventoryScreenZones {
         var handler = screen.getScreenHandler();
         boolean equipmentShown = LimitedInventoryArmorSlots.applies(screen, handler);
         boolean headset = equipmentShown && LimitedInventoryArmorSlots.headsetShown(screen, handler, screen.player);
-        return InventoryScreenLayout.Contents.DEFAULT
+        InventoryScreenLayout.Contents contents = InventoryScreenLayout.Contents.DEFAULT
                 .withShop(entries, pageSwitch ? 2 : 1)
                 .withBackpackRow(true)
                 .withEquipment(equipmentShown, headset);
+        InventoryActionPanel actions = InventoryActionPanel.of(screen);
+        return actions == null ? contents : actions.contribute(contents);
     }
 }

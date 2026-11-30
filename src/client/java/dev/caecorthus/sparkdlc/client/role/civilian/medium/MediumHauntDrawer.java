@@ -1,8 +1,9 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.medium;
 
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
-import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
-import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
+import dev.caecorthus.sparkdlc.client.inventory.action.ActionDrawer;
+import dev.caecorthus.sparkdlc.client.inventory.action.InventoryActionPanel;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerLayout;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerPaint;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent;
@@ -51,10 +52,9 @@ import java.util.function.Consumer;
  * 背包信息卡把它当作障碍物并绕开排版，抽屉内的每次点击都会被消费，不会落到 Wathe 的物品格或丢弃逻辑上。
  * 仅用于展示；服务端会重新校验门槛、价格、目标与绑定。
  */
-public final class MediumHauntDrawer extends ClickableWidget {
+public final class MediumHauntDrawer extends ClickableWidget implements ActionDrawer {
     /** How long the confirm button waits for the binding before it re-arms. / 确认按钮等待绑定同步的时长，超时后重新可用。 */
     static final long PENDING_TIMEOUT_MS = 2000L;
-    private static final int HEADSET_GAP = 4;
     private static final int FACE = 16;
     private static final int FACE_INSET = 2;
     private static final int TOOLTIP_Z = 400;
@@ -83,8 +83,10 @@ public final class MediumHauntDrawer extends ClickableWidget {
 
     /**
      * Adds the drawer to the screen when the local player's raw synced role is the Medium; every other player's
-     * inventory is untouched. Whether it shows is re-decided every frame by {@link #refresh()}.
-     * 本地玩家的真实同步职业为通灵师时把抽屉加入界面；其他玩家的背包不受影响。是否显示由 {@link #refresh()} 每帧重新判定。
+     * inventory is untouched. The drawer takes the inventory's action zone ({@link InventoryActionPanel#drawer});
+     * whether it shows is re-decided every frame by {@link #refresh()}.
+     * 本地玩家的真实同步职业为通灵师时把抽屉加入界面；其他玩家的背包不受影响。抽屉占据背包的技能区域
+     * （{@link InventoryActionPanel#drawer}）；是否显示由 {@link #refresh()} 每帧重新判定。
      */
     public static @Nullable MediumHauntDrawer attach(LimitedInventoryScreen screen, Consumer<ClickableWidget> addChild) {
         ClientPlayerEntity player = screen.player;
@@ -94,17 +96,23 @@ public final class MediumHauntDrawer extends ClickableWidget {
         MediumHauntDrawer drawer = new MediumHauntDrawer(screen, player);
         drawer.refresh();
         addChild.accept(drawer);
+        InventoryActionPanel panel = InventoryActionPanel.of(screen);
+        if (panel != null) {
+            panel.drawer(drawer);
+        }
         return drawer;
     }
 
     /**
-     * Called at the head of every screen frame: re-checks the gate (the corner HUD's: a live, playing, unswallowed
-     * Medium in a running round), rebuilds the candidate list, settles a pending confirm and moves the widget to the
-     * current layout. Hidden and inert whenever the gate fails.
-     * 每个界面帧开头调用：重新检查门槛（与角落 HUD 相同：进行中对局里存活、参与、未被吞下的通灵师）、重建候选列表、结算待确认的
-     * 提交并把控件移到当前布局。门槛不满足时隐藏且不响应。
+     * Called by the inventory's action panel at the head of every screen frame, before the layout: re-checks the gate
+     * (the corner HUD's: a live, playing, unswallowed Medium in a running round), rebuilds the candidate list and
+     * settles a pending confirm; {@link #place} then moves the widget onto the action zone. Hidden and inert whenever
+     * the gate fails.
+     * 每个界面帧开头、布局之前由背包技能面板调用：重新检查门槛（与角落 HUD 相同：进行中对局里存活、参与、未被吞下的通灵师）、
+     * 重建候选列表并结算待确认的提交；随后由 {@link #place} 把控件移到技能区域。门槛不满足时隐藏且不响应。
      */
-    public void refresh() {
+    @Override
+    public boolean refresh() {
         boolean shown = player.networkHandler != null
                 && MediumHudRenderer.isActiveMedium(player)
                 && GameWorldComponent.KEY.get(player.getWorld()).isRunning();
@@ -113,7 +121,7 @@ public final class MediumHauntDrawer extends ClickableWidget {
         if (!shown) {
             selected = null;
             pending = null;
-            return;
+            return false;
         }
         candidates = candidates();
         MediumPlayerComponent component = MediumPlayerComponent.KEY.get(player);
@@ -126,24 +134,32 @@ public final class MediumHauntDrawer extends ClickableWidget {
         if (selected != null && (component.isBound(selected) || indexOf(selected) < 0)) {
             selected = null;
         }
-        layout = MediumHauntLayout.layout(screen.width, screen.height, candidates.size(), minLeft());
+        return true;
+    }
+
+    /**
+     * The drawer's size in the inventory's action zone (the zone's width, the rows that fit under {@code top}).
+     * 抽屉在背包技能区域中的尺寸（区域宽度，{@code top} 之下放得下的行数）。
+     */
+    @Override
+    public InventoryScreenLayout.Size size(int width, int top, int screenHeight) {
+        MediumHauntLayout.Rect frame = MediumHauntLayout.in(0, top, width, screenHeight, candidates.size()).frame();
+        return new InventoryScreenLayout.Size(frame.width(), frame.height());
+    }
+
+    /**
+     * Lays the drawer out in the action zone and moves the widget there; the 1 px panel shadow belongs to the drawer's
+     * footprint. / 在技能区域中排布抽屉并把控件移过去；1 像素面板投影属于抽屉占地。
+     */
+    @Override
+    public void place(InventoryScreenLayout.Rect zone, int screenHeight) {
+        layout = MediumHauntLayout.in(zone.x(), zone.y(), zone.width(), screenHeight, candidates.size());
         page = layout.clampPage(page);
         MediumHauntLayout.Rect frame = layout.frame();
         setX(frame.x());
         setY(frame.y());
-        // The 1 px panel shadow belongs to the drawer's footprint. / 1 像素面板投影属于抽屉占地。
         setWidth(frame.width() + 1);
         setHeight(frame.height() + 1);
-    }
-
-    /** The BEAR headset cell reaches into this band; when it shows, the drawer starts right of it. / 耳机格显示时抽屉从其右侧开始。 */
-    private int minLeft() {
-        if (!LimitedInventoryArmorSlots.headsetShown(screen, player.playerScreenHandler, player)) {
-            return MediumHauntLayout.SCREEN_MARGIN;
-        }
-        int stripX = (screen.width - LimitedInventoryArmorLayout.STRIP_WIDTH) / 2;
-        return LimitedInventoryArmorLayout.headsetPanelX(stripX) + LimitedInventoryArmorLayout.HEADSET_PANEL_WIDTH
-                + HEADSET_GAP;
     }
 
     /**

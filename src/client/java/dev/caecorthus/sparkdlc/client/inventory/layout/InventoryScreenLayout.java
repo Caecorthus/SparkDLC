@@ -15,7 +15,7 @@ import java.util.List;
  * {@code (sx + 8 + 18i, sy + 8)} and backpack items at {@code (sx + 8 + 18i, sy - 14)}, so no slot hit-test moves.
  * A panel is a 3 px frame, a header line at {@code y + 3} (11 px) and content from {@code y + 15} with 4 px of side
  * padding; it ends 5 px (2 px of air and the frame) below its last content line, or 3 px below a label line (whose
- * glyph cell already has its blank bottom row). Zones are 4 px apart.
+ * glyph cell already has its blank bottom row). Zones are 4 px apart, 8 above the action panel.
  * <p>Pure: no Minecraft type, no state, no rendering call. Rectangles are (x, y, width, height), right/bottom exclusive.
  * <p>局内背包界面（Wathe 的 {@code LimitedInventoryScreen}）的全部矩形，均为纯数值：中间的“背包”面板、其左侧的“装备”面板、上方的
  * “商店”面板、下方的“技能”面板（或通灵师抽屉），以及合并物品提示框的位置。绘制、移动与障碍控件（{@code InventoryScreenZones}）
@@ -23,7 +23,7 @@ import java.util.List;
  * <p>锚点沿用 Wathe：{@code sx = (W - 176) / 2}、{@code sy = (H - 32) / 2}；快捷栏物品仍在 {@code (sx + 8 + 18i, sy + 8)}，
  * 背包物品仍在 {@code (sx + 8 + 18i, sy - 14)}，因此槽位命中检测不移动。面板为 3 像素边框、{@code y + 3} 处 11 像素高的标题行、
  * 从 {@code y + 15} 开始且左右各留 4 像素的内容；最后一行内容下方再留 5 像素（2 像素留白加边框），若最后一行是文字标签则只留
- * 3 像素（字形格自带空白底行）。区域之间相隔 4 像素。
+ * 3 像素（字形格自带空白底行）。区域之间相隔 4 像素，技能面板上方为 8 像素。
  * <p>纯函数：不含 Minecraft 类型、无状态、无绘制调用。矩形为 (x, y, 宽, 高)，右/下边不含。
  */
 public final class InventoryScreenLayout {
@@ -64,10 +64,16 @@ public final class InventoryScreenLayout {
     public static final int SHOP_EDGE_MARGIN = 8;
     /** Room the header title needs at least (two CJK glyphs plus air). / 标题至少需要的宽度。 */
     public static final int TITLE_RESERVE = 20;
-    /** Action panel: wide wells on a 22 px pitch, 8 per row by default, 176 px minimum width. / 技能面板。 */
+    /**
+     * Action panel (owner's sketch, spec §2b): the right column's width (176, left edge {@code sx}), 8 px under the
+     * inventory panel, wide wells on a 22 px pitch, at most 7 to a row (7 * 22 - 2 = 152 of the 162 px of content).
+     * 技能面板（所有者草图，规格 §2b）：右侧列宽（176，左边缘 {@code sx}），位于背包面板下方 8 像素，宽凹槽间距 22，每行最多 7 个。
+     */
     public static final int ACTION_PITCH = 22;
-    public static final int ACTION_PER_ROW = 8;
-    public static final int ACTION_MIN_WIDTH = STRIP_WIDTH;
+    public static final int ACTION_PER_ROW = 7;
+    public static final int ACTION_WIDTH = STRIP_WIDTH;
+    public static final int ACTION_CONTENT_WIDTH = ACTION_WIDTH - 2 * INSET;
+    public static final int ACTION_GAP = 8;
     public static final int PROMPT_GAP = 3;
     public static final int PROMPT_LINE = 10;
     /** Page switch in a header tail: ◀ 9 px, 2 px, page text 20 px, 2 px, ▶ 9 px. / 标题尾部的翻页控件。 */
@@ -108,22 +114,24 @@ public final class InventoryScreenLayout {
     }
 
     /**
-     * What the action panel holds: {@code buttons} wide wells, {@code perRow} to a row (≥ 1), {@code promptLines}
-     * MUTED text lines under the rows, at least {@code minContentWidth} of content width (the widest prompt line), and
+     * What the action panel holds: {@code buttons} wide wells, {@code perRow} to a row (1..{@link #ACTION_PER_ROW}),
+     * of which the first {@code lead} form rows of their own (the Magician's four actions above the roster),
+     * {@code promptLines} MUTED text lines under the rows (wrapped to {@link #ACTION_CONTENT_WIDTH}), and
      * {@code pages} pages (> 1 puts page arrows in the header tail).
-     * 技能面板的内容：{@code buttons} 个宽凹槽、每行 {@code perRow} 个、行下方 {@code promptLines} 行提示文字、内容宽度至少
-     * {@code minContentWidth}（最宽的提示行）、共 {@code pages} 页（大于 1 时在标题尾部放翻页箭头）。
+     * 技能面板的内容：{@code buttons} 个宽凹槽、每行 {@code perRow} 个（1..{@link #ACTION_PER_ROW}），其中前 {@code lead} 个
+     * 自成一行或数行（魔术师的四个动作在名单上方）；行下方 {@code promptLines} 行提示文字（按 {@link #ACTION_CONTENT_WIDTH}
+     * 换行）；共 {@code pages} 页（大于 1 时在标题尾部放翻页箭头）。
      */
-    public record Action(int buttons, int perRow, int promptLines, int minContentWidth, int pages) {
+    public record Action(int buttons, int perRow, int lead, int promptLines, int pages) {
         public Action {
             buttons = Math.max(0, buttons);
-            perRow = Math.max(1, perRow);
+            perRow = Math.clamp(perRow, 1, ACTION_PER_ROW);
+            lead = Math.clamp(lead, 0, buttons);
             promptLines = Math.max(0, promptLines);
-            minContentWidth = Math.max(0, minContentWidth);
             pages = Math.max(1, pages);
         }
 
-        /** Buttons in rows of eight, one page, no prompt. / 每行八个、单页、无提示。 */
+        /** Buttons in rows of seven, one page, no prompt. / 每行七个、单页、无提示。 */
         public static Action buttons(int count) {
             return new Action(count, ACTION_PER_ROW, 0, 0, 1);
         }
@@ -262,7 +270,7 @@ public final class InventoryScreenLayout {
         EquipmentPanel equipment = contents.equipment() ? equipment(sx, inv.y(), contents.headsetCell()) : null;
         ShopPanel shop = contents.shopEntries() > 0
                 ? shop(screenWidth, centerX, inv.y() - GAP, contents.shopEntries(), contents.shopPages()) : null;
-        ActionPanel action = action(screenWidth, centerX, inv.bottom() + GAP, equipment, contents);
+        ActionPanel action = action(sx, inv.bottom() + ACTION_GAP, contents);
         int lowest = action != null ? Math.max(inv.bottom(), action.bounds().bottom()) : inv.bottom();
         return new Result(screenWidth, screenHeight, inventory, equipment, shop, action, centerX, lowest + GAP);
     }
@@ -340,72 +348,68 @@ public final class InventoryScreenLayout {
     }
 
     /**
-     * 技能 (or the Medium drawer): top at the inventory panel's bottom + 4, centred, width = content (at least 176).
-     * When it would reach into the equipment panel it moves right just clear of it, or, without room on the right,
-     * below it. Never above {@code top}, so it never covers the inventory panel.
-     * 技能面板（或通灵师抽屉）：顶边位于背包面板底边下方 4 像素，水平居中，宽度随内容（至少 176）。会伸入装备面板时右移到刚好
-     * 让开，右侧放不下则移到装备面板下方。永远不高于 {@code top}，因此不会遮住背包面板。
+     * 技能 (or the Medium drawer): left edge {@code sx}, top {@code top} (the inventory panel's bottom + 8), 176 wide;
+     * the drawer brings its own size. Rows are centred in the panel, the lead rows first; the prompt box spans the
+     * content width under the rows. The panel never covers the inventory panel and needs no room left of {@code sx},
+     * so it never meets the equipment block; the rows that fit on screen are {@link #actionRowsFit}.
+     * 技能面板（或通灵师抽屉）：左边缘 {@code sx}，顶边 {@code top}（背包面板底边 + 8），宽 176；抽屉自带尺寸。各行在面板内居中，
+     * 自成一组的前导行在前；提示区横跨行下方的内容宽度。面板不会遮住背包面板，也不占用 {@code sx} 左侧，因此不会碰到装备区；
+     * 屏幕内能放下的行数见 {@link #actionRowsFit}。
      */
-    static @Nullable ActionPanel action(int screenWidth, int centerX, int top, @Nullable EquipmentPanel equipment,
-                                        Contents contents) {
+    static @Nullable ActionPanel action(int sx, int top, Contents contents) {
         Size drawer = contents.mediumDrawer();
         Action action = contents.action();
-        if (drawer == null && action == null) {
+        if (drawer != null) {
+            return new ActionPanel(new Rect(sx, top, drawer.width(), drawer.height()), true, List.of(), null, null);
+        }
+        if (action == null) {
             return null;
         }
-        int width;
-        int height;
-        int rows = 0;
-        int rowWidth = 0;
-        int promptHeight = 0;
-        if (drawer != null) {
-            width = drawer.width();
-            height = drawer.height();
-        } else {
-            int columns = Math.min(action.buttons(), action.perRow());
-            rows = action.buttons() == 0 ? 0 : Math.ceilDiv(action.buttons(), action.perRow());
-            rowWidth = columns == 0 ? 0 : columns * ACTION_PITCH - (ACTION_PITCH - WIDE_WELL);
-            int rowsHeight = rows == 0 ? 0 : rows * ACTION_PITCH - (ACTION_PITCH - WIDE_WELL);
-            promptHeight = action.promptLines() == 0 ? 0 : action.promptLines() * PROMPT_LINE - 1;
-            int contentHeight = rowsHeight + (rows > 0 && promptHeight > 0 ? PROMPT_GAP : 0) + promptHeight;
-            int headerNeeds = TITLE_RESERVE + (action.pages() > 1 ? GAP + PAGE_TAIL_WIDTH : 0);
-            int contentWidth = Math.max(Math.max(rowWidth, action.minContentWidth()), headerNeeds);
-            width = Math.max(ACTION_MIN_WIDTH, 2 * INSET + contentWidth);
-            height = CONTENT_TOP + Math.max(LABEL_HEIGHT, contentHeight) + CONTENT_BOTTOM;
-        }
-        int x = centerX - width / 2;
-        int y = top;
-        if (equipment != null) {
-            Rect equip = equipment.bounds();
-            if (new Rect(x, y, width, height).intersects(new Rect(equip.x(), equip.y(), equip.width() + GAP,
-                    equip.height() + GAP))) {
-                int shifted = equip.right() + GAP;
-                if (shifted + width <= screenWidth - SCREEN_MARGIN) {
-                    x = shifted;
-                } else {
-                    y = Math.max(y, equip.bottom() + GAP);
-                }
-            }
-        }
-        Rect bounds = new Rect(x, y, width, height);
-        if (drawer != null) {
-            return new ActionPanel(bounds, true, List.of(), null, null);
-        }
+        List<Integer> rows = new ArrayList<>();
+        addRows(rows, action.lead(), action.perRow());
+        addRows(rows, action.buttons() - action.lead(), action.perRow());
+        int rowsHeight = rows.isEmpty() ? 0 : rows.size() * ACTION_PITCH - (ACTION_PITCH - WIDE_WELL);
+        int promptHeight = action.promptLines() == 0 ? 0 : action.promptLines() * PROMPT_LINE - 1;
+        int contentHeight = rowsHeight + (rowsHeight > 0 && promptHeight > 0 ? PROMPT_GAP : 0) + promptHeight;
+        int height = CONTENT_TOP + Math.max(LABEL_HEIGHT, contentHeight) + CONTENT_BOTTOM;
+        Rect bounds = new Rect(sx, top, ACTION_WIDTH, height);
         List<Point> buttons = new ArrayList<>(action.buttons());
-        int contentY = y + CONTENT_TOP;
-        for (int i = 0; i < action.buttons(); i++) {
-            int row = i / action.perRow();
-            int inRow = Math.min(action.perRow(), action.buttons() - row * action.perRow());
-            int thisRowWidth = inRow * ACTION_PITCH - (ACTION_PITCH - WIDE_WELL);
-            int left = x + (width - thisRowWidth) / 2;
-            buttons.add(new Point(left + (i % action.perRow()) * ACTION_PITCH, contentY + row * ACTION_PITCH));
+        int rowY = top + CONTENT_TOP;
+        for (int inRow : rows) {
+            int left = sx + (ACTION_WIDTH - (inRow * ACTION_PITCH - (ACTION_PITCH - WIDE_WELL))) / 2;
+            for (int i = 0; i < inRow; i++) {
+                buttons.add(new Point(left + i * ACTION_PITCH, rowY));
+            }
+            rowY += ACTION_PITCH;
         }
-        Rect prompt = null;
-        if (promptHeight > 0) {
-            int promptY = contentY + (rows == 0 ? 0 : rows * ACTION_PITCH - (ACTION_PITCH - WIDE_WELL) + PROMPT_GAP);
-            prompt = new Rect(x + INSET, promptY, width - 2 * INSET, promptHeight);
-        }
+        Rect prompt = promptHeight == 0 ? null : new Rect(sx + INSET,
+                top + CONTENT_TOP + contentHeight - promptHeight, ACTION_CONTENT_WIDTH, promptHeight);
         return new ActionPanel(bounds, false, List.copyOf(buttons), prompt, action.pages() > 1 ? pages(bounds) : null);
+    }
+
+    /** The action zone's top for Wathe's anchor {@code sy}. / 按 Wathe 锚点 {@code sy} 计算的技能区域顶边。 */
+    public static int actionTop(int sy, boolean backpackRow) {
+        return inventory(0, sy, backpackRow).bounds().bottom() + ACTION_GAP;
+    }
+
+    private static void addRows(List<Integer> rows, int count, int perRow) {
+        for (int left = count; left > 0; left -= perRow) {
+            rows.add(Math.min(perRow, left));
+        }
+    }
+
+    /**
+     * How many rows of wide wells fit in the action panel under the inventory panel (anchor {@code sy}) with
+     * {@code promptLines} prompt lines before the panel would leave the screen (at least 1). Rows past this go to
+     * pages: the action panel never goes off screen.
+     * 在背包面板（锚点 {@code sy}）下方、带 {@code promptLines} 行提示时，技能面板在离开屏幕之前能放下的宽凹槽行数（至少 1）。
+     * 超出的行改为分页：技能面板永远不会超出屏幕。
+     */
+    public static int actionRowsFit(int screenHeight, int sy, boolean backpackRow, int promptLines) {
+        int top = actionTop(sy, backpackRow);
+        int prompt = promptLines == 0 ? 0 : PROMPT_GAP + promptLines * PROMPT_LINE - 1;
+        int room = screenHeight - SCREEN_MARGIN - top - CONTENT_TOP - CONTENT_BOTTOM - prompt;
+        return Math.max(1, (room + ACTION_PITCH - WIDE_WELL) / ACTION_PITCH);
     }
 
     /** Page arrows at the right end of a panel's header line. / 面板标题行右端的翻页箭头。 */

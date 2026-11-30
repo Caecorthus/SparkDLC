@@ -3704,9 +3704,10 @@ Current build baseline:
       colour at `PRIORITY_DEFAULT + 40` (the Charon body-mark priority, below every `skip()`) for a `PlayerBodyEntity`
       whose entity UUID is in the local active Medium's synced set, on a confirmed server and independent of the
       instinct key; a NoellesRoles-hidden body stays hidden.
-    - 招魂 drawer: `MediumHauntInventoryScreenMixin` on Wathe's `LimitedInventoryScreen` (`init` TAIL attaches the
-      drawer, `render` HEAD calls `refresh()`; both pinned in `watheClientMixinContracts`) adds one `MediumHauntDrawer`
-      widget when the local raw synced role is the Medium. It is shown and active only for an active Medium
+    - 招魂 drawer: `MediumHauntInventoryScreenMixin` on Wathe's `LimitedInventoryScreen` (`init` RETURN attaches the
+      drawer, every return, so a Medium without shop entries gets it too; pinned in `watheClientMixinContracts`) adds
+      one `MediumHauntDrawer` widget when the local raw synced role is the Medium; it is the inventory's action-zone
+      drawer (`InventoryActionPanel.drawer`), refreshed and placed by the 技能 panel at `render` HEAD. It is shown and active only for an active Medium
       (`isActiveMedium`) in a running round, re-decided every frame. Candidates are the tab-list entries that pass
       `mayHaunt`, sorted by name and then UUID, never filtered, ordered or tinted by death (leak guard); bound faces
       stay listed, dimmed with the wisp badge, and inert. A click on a face only selects; the confirm button sends
@@ -4051,17 +4052,14 @@ Current build baseline:
     the hotbar and slot 46), guard the empty-cursor pick-up and return an accepted cursor item on close, exactly like
     an armor slot; the server checks `HeadsetSlot.canInsert`.
   - **Medium 招魂 drawer** (`client/role/civilian/medium/MediumHauntDrawer`, pure geometry in `MediumHauntLayout`; owner
-    2026-11-13). Not part of this module, listed here because it occupies the head-row band under the inventory
-    block, the band the NoellesRoles, Magician and Witch Maiden head rows use; the Medium owns no head row and no shop
-    row. The frame is docked 6 px under the hotbar strip (top at `Y+38`) and centred: at least 236 px wide, wider
-    when its columns need it (20 px face tiles on a 22 px pitch, 8 px inset), never past an 8 px screen margin;
-    `48 + 22 * rows` px tall with 1 to 4 rows (as many as fit above a 6 px bottom gap, fewer preferred), paged when the
-    candidates do not fit. While the headset cell shows, the frame starts at least 4 px right of it (`X-18`). It is
-    one visible, active `ClickableWidget` (the frame plus its 1 px shadow) that `MediumHauntInventoryScreenMixin` adds
-    at `init` TAIL only when the local raw role is the Medium, shown only for an active Medium in a running round
-    (re-decided at `render` HEAD). The info card routes around it as a visible widget child, and it consumes every
-    click inside its frame. For the Medium this band is taken; a role that owns a head row cannot also dock a drawer
-    here.
+    2026-11-13). Not part of this module: it takes the inventory's 技能 action zone (`client/inventory/action/`), the
+    zone every role action row uses; the Medium owns no action row. The frame is the zone (`MediumHauntLayout.in`):
+    left edge `sx`, 8 px under the inventory panel, 176 px wide (7 columns of 20 px face tiles on a 22 px pitch, 8 px
+    inset), `48 + 22 * rows` px tall with 1 to 4 rows (as many as fit above a 6 px bottom gap, fewer preferred), paged
+    when the candidates do not fit. It is one visible, active `ClickableWidget` (the frame plus its 1 px shadow) that
+    `MediumHauntInventoryScreenMixin` adds at `init` RETURN only when the local raw role is the Medium, shown only for
+    an active Medium in a running round (re-decided by the 技能 panel at `render` HEAD). The info card routes around it
+    as a visible widget child, and it consumes every click inside its frame.
 - `PoliceSlotAssignmentService` (`role/civilian/judge/`) with `mixin/role/civilian/judge/PoliceSlotAssignmentMixin`
   and `mixin/role/civilian/judge/PoliceRoleHistoryMixin`: police-slot ownership. Judge, Emma, the Control Expert, the
   Seeker, USEC and the Black Raven share the Vigilante slots uniformly through `VARIANT_IDS`; no variant owns a

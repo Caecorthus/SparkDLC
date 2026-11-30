@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -115,6 +116,12 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 inventory("inv_medium", SparkDlcRoles.medium(), HudSnapshotInventory.builder()
                         .slot(0, () -> WatheItems.KEY)
                         .slot(1, () -> WatheItems.LETTER)
+                        .build()),
+                // A head row of the 技能 panel: the Reporter lists the online players and always itself, so the
+                // one-player fake round shows one head and the prompt line.
+                // “技能”面板的一行头像：记者列出在线玩家并总包含自己，单人伪造对局因此显示一个头像与提示行。
+                inventory("inv_reporter", Noellesroles.REPORTER, HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KEY)
                         .build()),
                 new HudSnapshotCase("inv_hover", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
                         bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.HELMET), bear.guiScale),

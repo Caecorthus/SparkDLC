@@ -4,12 +4,13 @@ package dev.caecorthus.sparkdlc.client.role.civilian.medium;
  * Pure geometry of the 招魂 drawer in Wathe's inventory screen (owner pick 2026-11-13: face tiles): docked below the
  * hotbar block, centred, in the band the NoellesRoles / Magician / Witch Maiden head rows use (the Medium owns none of
  * them and has no shop row). The drawer is as wide as the candidate count needs (1..4 rows of 20 px tiles on a 22 px
- * pitch, capped by the screen width) and pages when they do not all fit. Every rect and hit test lives here, so what
+ * pitch, capped by the screen width) and pages when they do not all fit. In the inventory it takes the 技能 action
+ * zone instead ({@link #in}: the zone's position and width). Every rect and hit test lives here, so what
  * is clicked is exactly what is painted; it holds no client types and the drawer passes measured label widths in. GUI
  * px; right and bottom edges are exclusive, like {@code DrawContext.fill}.
  * Wathe 背包界面中招魂抽屉的纯几何（所有者 2026-11-13 选定：头像格）：停靠在热栏块下方并居中，位于 NoellesRoles / 魔术师 /
  * 巫女头像行所用的区域（通灵师没有这些行，也没有商店行）。抽屉宽度由候选人数决定（20 像素头像格、22 像素间距，1..4 行，受屏幕
- * 宽度限制），放不下时分页。所有矩形与命中判定都在此处，保证点击区域与绘制位置一致；不含客户端类型，标签宽度由抽屉测量后传入。
+ * 宽度限制），放不下时分页。在背包中它改为占据“技能”区域（{@link #in}：区域的位置与宽度）。所有矩形与命中判定都在此处，保证点击区域与绘制位置一致；不含客户端类型，标签宽度由抽屉测量后传入。
  * 单位为 GUI 像素，右缘与下缘为开区间（与 fill 一致）。
  */
 public final class MediumHauntLayout {
@@ -73,14 +74,37 @@ public final class MediumHauntLayout {
         int rows = Math.min(rowsFit, Math.max(1, ceilDiv(n, maxCols)));
         int cols = Math.min(maxCols, Math.max(1, ceilDiv(n, rows)));
         int width = Math.min(maxWidth, Math.max(MIN_WIDTH, 2 * LIST_INSET + cols * PITCH - (PITCH - TILE)));
-        int height = VIEW_TOP + rows * PITCH - (PITCH - TILE) + VIEW_PAD + FOOTER_H;
         int x = Math.max(left, (screenWidth - width) / 2);
         if (x + width > screenWidth - SCREEN_MARGIN) {
             x = Math.max(left, screenWidth - SCREEN_MARGIN - width);
         }
+        return grid(x, y, width, rows, cols, n);
+    }
+
+    /**
+     * The drawer in the inventory's action zone: left edge {@code x}, top {@code y}, exactly {@code width} wide (the
+     * zone's), as many rows as fit above {@link #BOTTOM_GAP} of a {@code screenHeight} tall screen (at most
+     * {@link #MAX_ROWS}), as many columns as the width holds; the rest goes to pages.
+     * 位于背包技能区域中的抽屉：左边缘 {@code x}、顶边 {@code y}、宽度正好为 {@code width}（区域宽度），行数为高
+     * {@code screenHeight} 的屏幕在 {@link #BOTTOM_GAP} 之上能放下的行数（至多 {@link #MAX_ROWS}），列数为宽度能容纳的列数；
+     * 其余分页。
+     */
+    public static Layout in(int x, int y, int width, int screenHeight, int count) {
+        int avail = screenHeight - BOTTOM_GAP - y;
+        int rowsFit = Math.max(1, Math.min(MAX_ROWS,
+                (avail - VIEW_TOP - VIEW_PAD - FOOTER_H + (PITCH - TILE)) / PITCH));
+        int maxCols = Math.max(1, (width - 2 * LIST_INSET + (PITCH - TILE)) / PITCH);
+        int n = Math.max(0, count);
+        int rows = Math.min(rowsFit, Math.max(1, ceilDiv(n, maxCols)));
+        int cols = Math.min(maxCols, Math.max(1, ceilDiv(n, rows)));
+        return grid(x, y, width, rows, cols, n);
+    }
+
+    private static Layout grid(int x, int y, int width, int rows, int cols, int count) {
+        int height = VIEW_TOP + rows * PITCH - (PITCH - TILE) + VIEW_PAD + FOOTER_H;
         int gridWidth = cols * PITCH - (PITCH - TILE);
         int perPage = rows * cols;
-        return new Layout(new Rect(x, y, width, height), rows, cols, perPage, Math.max(1, ceilDiv(n, perPage)),
+        return new Layout(new Rect(x, y, width, height), rows, cols, perPage, Math.max(1, ceilDiv(count, perPage)),
                 x + (width - gridWidth) / 2, y + VIEW_TOP);
     }
 

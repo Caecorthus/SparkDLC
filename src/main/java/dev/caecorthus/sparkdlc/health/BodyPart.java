@@ -44,8 +44,9 @@ public enum BodyPart {
     }
 
     /**
-     * Whether this is a vital part (head and chest). Only a label for now: nothing in the mod kills on it yet.
-     * 是否为要害部位（头部与胸部）。目前只是标记：模组中尚无任何逻辑据此致死。
+     * Whether this is a vital part (head and chest): a pool with a vital part at zero is lethal
+     * ({@link BodyDamageRules#isLethal}).
+     * 是否为要害部位（头部与胸部）：要害部位归零的血量池即为致死状态（{@link BodyDamageRules#isLethal}）。
      */
     public boolean vital() {
         return this == HEAD || this == CHEST;

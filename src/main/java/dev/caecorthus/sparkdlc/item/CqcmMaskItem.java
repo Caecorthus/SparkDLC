@@ -15,11 +15,15 @@ import net.minecraft.world.World;
 import java.util.List;
 
 /**
- * The Undercover's CQCM ballistic mask: a helmet with no defence value, drawn on the face by the vanilla armour layer.
- * Right-click puts it on; the first time it goes on, stage 2 begins (UndercoverService). Only the real Undercover can
- * wear it; it can be taken off again (empty hand, Shift + right-click) without leaving stage 2.
- * 卧底的 CQCM 防弹面具：没有护甲值的头盔，由原版盔甲层画在脸上。右键戴上；第一次戴上即进入第二阶段（UndercoverService）。
- * 只有真卧底能戴；可以再摘下（空手 Shift + 右键），摘下也不会退出第二阶段。
+ * The Undercover's CQCM ballistic mask: a helmet with no vanilla defence value, drawn on the face by the vanilla
+ * armour layer. Right-click puts it on; the first time it goes on, stage 2 begins (UndercoverService). Only the real
+ * Undercover can wear it; it can be taken off again (empty hand, Shift + right-click) without leaving stage 2. For
+ * the body-health pool it is head armour through its default {@code sparkdlc:body_armor} component, and body damage
+ * wears its durability (health.BodyDamageService); a mask worn out that way is gone, stage 2 stays.
+ * 卧底的 CQCM 防弹面具：没有原版护甲值的头盔，由原版盔甲层画在脸上。右键戴上；第一次戴上即进入第二阶段（UndercoverService）。
+ * 只有真卧底能戴；可以再摘下（空手 Shift + 右键），摘下也不会退出第二阶段。对部位血量池而言，它通过默认组件
+ * {@code sparkdlc:body_armor} 成为头部护甲，部位伤害会损耗其耐久（health.BodyDamageService）；因此损坏的面具随之消失，
+ * 第二阶段不受影响。
  */
 public final class CqcmMaskItem extends ArmorItem {
     public CqcmMaskItem(RegistryEntry<ArmorMaterial> material, Settings settings) {

@@ -554,7 +554,10 @@
     "role.jiahao.sphinxhao.DecoratedPotBlockSphinxHaoGunMixin",
     "item.defense.FoodPlatterBlockDefenseVialPourMixin",
     "item.defense.GameRecordManagerDefenseVialTakeMixin",
-    "entity.GunShootPayloadRealityAnchorMixin"
+    "entity.GunShootPayloadRealityAnchorMixin",
+    "health.PlayerEntityBodyDamageMixin",
+    "health.LivingEntityBodyArmorWearMixin",
+    "health.PlayerEntityVanillaHitAmountMixin"
   ],
   "injectors": {
     "defaultRequire": 1

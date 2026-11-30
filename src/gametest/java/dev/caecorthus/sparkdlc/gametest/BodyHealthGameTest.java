@@ -24,9 +24,10 @@ import java.util.Set;
 
 /**
  * The body-health pool on a running server: the stored values of a player (defaults, clamping, restore, saved names)
- * and the server-wide switch with its command. Nothing here deals damage; the mod has no such logic yet.
- * 运行中的服务器上的部位血量池：玩家的存储数值（默认值、限幅、恢复、存档键名），以及全服开关及其命令。这里不造成任何伤害；
- * 模组目前还没有这类逻辑。
+ * and the server-wide switch with its command. Nothing here deals damage: damage, the hook that turns vanilla damage
+ * into it and the deaths it causes are covered by {@link BodyDamageGameTest}.
+ * 运行中的服务器上的部位血量池：玩家的存储数值（默认值、限幅、恢复、存档键名），以及全服开关及其命令。这里不造成任何伤害：
+ * 伤害、把原版伤害转为部位伤害的钩子及其造成的死亡由 {@link BodyDamageGameTest} 覆盖。
  */
 public final class BodyHealthGameTest implements FabricGameTest {
     /**

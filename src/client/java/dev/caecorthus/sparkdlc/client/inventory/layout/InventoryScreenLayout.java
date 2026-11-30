@@ -56,9 +56,10 @@ public final class InventoryScreenLayout {
     public static final int RULE_DY = 4;
     /**
      * Equipment panel: four armour wells on the slot pitch, then the headset well at the bottom of the column; the
-     * player's front portrait is 16x32 skin pixels at an integer scale, preferably 2..5; at scale 3 and up the content
-     * is never shorter than scale 3 needs. / 装备面板：按槽位间距排列的四个护甲凹槽，耳机格位于该列底部；玩家正面像为 16x32
-     * 皮肤像素、整数倍缩放（优先 2..5）；缩放 3 及以上时内容高度不少于 3 倍所需。
+     * player's front portrait is 16x32 skin pixels at an integer scale, preferably 2..5 spanning the column exactly;
+     * when none does, scale 3 with content never shorter than scale 3 needs. / 装备面板：按槽位间距排列的四个护甲凹槽，
+     * 耳机格位于该列底部；玩家正面像为 16x32 皮肤像素、整数倍缩放（优先 2..5 且恰好与列等高）；都不行时取缩放 3，内容高度不少于
+     * 3 倍所需。
      */
     public static final int ARMOUR_WELLS = 4;
     public static final int COLUMN_HEIGHT = ARMOUR_WELLS * SLOT_PITCH;
@@ -67,6 +68,7 @@ public final class InventoryScreenLayout {
     public static final int PORTRAIT_MAX_SCALE = 5;
     public static final int PORTRAIT_MIN_SCALE = 2;
     public static final int PORTRAIT_MIN_CONTENT = 3 * PORTRAIT_HEIGHT;
+    public static final int PORTRAIT_FALLBACK_SCALE = 3;
     /**
      * The 装备 block never starts above this: the bottom of the top-left HUD's flag row (the mood flag and its
      * percentage, drawn while the screen is open, in either HUD layout), which sits over the block's columns. The HUD's
@@ -394,58 +396,55 @@ public final class InventoryScreenLayout {
 
     /**
      * 装备 (spec §2b): right edge {@code sx - 4}; top and bottom are the column's ({@code columnTop} ..
-     * {@code columnBottom}, the top cut at {@link #EQUIPMENT_MIN_TOP}, the top-left HUD's flag row) when that is
-     * tall enough. A shorter column gets a block as tall as its portrait scale needs (content
-     * {@code 32 * min(s, 3)}, so scale 3 and up always get 96, and at least the armour column) that keeps the column's
-     * top and reaches below its bottom (§2b says centred; top-aligned keeps the edge flush with the shop or 背包 header
-     * and keeps the block from moving up into the HUD's flag row). Inside: the player portrait (16x32 skin pixels at scale {@code s}) on the
-     * left, vertically centred in the content; 4 px right of it the armour column head, chest, legs, feet on the slot
-     * pitch from the content top, and the headset well at the bottom of the content. Width
-     * {@code 7 + 16s + 4 + 18 + 7}.
-     * <p>{@code s} is the largest of 2..5 that fits the content height and keeps the block at x >= 2; scale 1 is the
-     * last resort. Nothing else limits it: the top-left HUD's body health figure is not drawn while the block is, so
-     * the block may cover its corner.
-     * 装备块（规范 §2b）：右边缘 {@code sx - 4}；列足够高时上下边与列（{@code columnTop} .. {@code columnBottom}，顶边截于
-     * {@link #EQUIPMENT_MIN_TOP}：左上角 HUD 的旗帜行）对齐。列较矮时，块高为其正面像缩放所需（内容 {@code 32 * min(s, 3)}，
-     * 缩放 3 及以上总为 96，且不少于护甲列），保持列的顶边并延伸到列底边以下（§2b 写的是居中；顶边对齐使其与商店或背包标题齐平，
-     * 且使块不会上移进 HUD 的旗帜行）。内部：左侧为玩家正面像（16x32 皮肤像素、缩放 {@code s}），在内容区垂直居中；其右 4 像素为护甲列（头、
-     * 胸、腿、脚，从内容顶边起按槽位间距排列），耳机格位于内容区底部。宽度 {@code 7 + 16s + 4 + 18 + 7}。
-     * <p>{@code s} 取 2..5 中能放进内容高度且使块左边缘不小于 2 的最大值；缩放 1 为最后手段。没有其他限制：装备块绘制时左上角
-     * HUD 的身体健康示意图不绘制，因此块可以覆盖其所在角落。
+     * {@code columnBottom}, the top cut at {@link #EQUIPMENT_MIN_TOP}, the top-left HUD's flag row). The portrait takes
+     * the largest scale of 2..5 whose block fits that span exactly (portrait {@code 32s} and the armour column inside
+     * the content) and stays at x >= 2. Only when no scale 2 and up fits (a 背包-only column, or the headset well
+     * on a short one) the block takes scale 3 (content 96, at least the armour column) and is centred on the column as
+     * §2b says, kept below the flag row and on screen; scale 1 is the last resort. Inside: the player portrait (16x32
+     * skin pixels at scale {@code s}) on the left, vertically centred in the content; 4 px right of it the armour column
+     * head, chest, legs, feet on the slot pitch from the content top, and the headset well at the bottom of the content.
+     * Width {@code 7 + 16s + 4 + 18 + 7}. The top-left HUD's body health figure is not drawn while the block is, so the
+     * block may cover its corner.
+     * 装备块（规范 §2b）：右边缘 {@code sx - 4}；上下边与列（{@code columnTop} .. {@code columnBottom}，顶边截于
+     * {@link #EQUIPMENT_MIN_TOP}：左上角 HUD 的旗帜行）对齐。正面像取 2..5 中能使块恰好放进该高度（内容区容纳 {@code 32s} 的正面像与
+     * 护甲列）且左边缘不小于 2 的最大缩放。只有 2 及以上都放不下时（只有背包的列，或矮列上多了耳机格），块才取缩放 3（内容 96，且不少于
+     * 护甲列），按 §2b 在列上垂直居中，并保持在旗帜行之下、屏幕之内；缩放 1 为最后手段。内部：左侧为玩家正面像（16x32 皮肤像素、缩放
+     * {@code s}），在内容区垂直居中；其右 4 像素为护甲列（头、胸、腿、脚，从内容顶边起按槽位间距排列），耳机格位于内容区底部。宽度
+     * {@code 7 + 16s + 4 + 18 + 7}。装备块绘制时左上角 HUD 的身体健康示意图不绘制，因此块可以覆盖其所在角落。
      */
     static EquipmentPanel equipment(int screenHeight, int sx, int columnTop, int columnBottom, boolean headset) {
         int top = Math.max(columnTop, EQUIPMENT_MIN_TOP);
-        EquipmentPanel panel = null;
-        for (int s = PORTRAIT_MAX_SCALE; s >= PORTRAIT_MIN_SCALE && panel == null; s--) {
-            panel = fittingEquipment(screenHeight, sx, top, columnBottom, headset, s);
+        int span = Math.max(0, columnBottom - top);
+        for (int s = PORTRAIT_MAX_SCALE; s >= PORTRAIT_MIN_SCALE; s--) {
+            EquipmentPanel panel = equipmentAt(screenHeight, sx, top, span, headset, s);
+            int content = panel.bounds().height() - CONTENT_TOP - CONTENT_BOTTOM;
+            if (panel.bounds().height() == span && PORTRAIT_HEIGHT * s <= content
+                    && panel.bounds().x() >= SCREEN_MARGIN) {
+                return panel;
+            }
         }
-        return panel != null ? panel : equipmentAt(screenHeight, sx, top, columnBottom, headset, 1);
+        int fallback = equipmentWidth(PORTRAIT_FALLBACK_SCALE) <= sx - GAP - SCREEN_MARGIN ? PORTRAIT_FALLBACK_SCALE : 1;
+        return equipmentAt(screenHeight, sx, top, span, headset, fallback);
     }
 
     /**
-     * The 装备 block at portrait scale {@code scale} from {@code top}, or null when the portrait does not fit its
-     * content or the block would cross the screen edge.
-     * 从 {@code top} 起、正面像缩放为 {@code scale} 的装备块；正面像放不进内容区或块会越过屏幕边缘时为 null。
+     * The 装备 block at portrait scale {@code scale} for the column span {@code top .. top + span}: as tall as the span,
+     * or taller when the portrait (at most scale 3's 96 px) or the armour column needs it, then centred on the span.
+     * 列区间 {@code top .. top + span} 上、正面像缩放为 {@code scale} 的装备块：与区间等高；正面像（至多按缩放 3 的 96 像素）
+     * 或护甲列需要更多时更高，此时在区间上居中。
      */
-    private static @Nullable EquipmentPanel fittingEquipment(int screenHeight, int sx, int top, int columnBottom,
-                                                             boolean headset, int scale) {
-        EquipmentPanel panel = equipmentAt(screenHeight, sx, top, columnBottom, headset, scale);
-        Rect bounds = panel.bounds();
-        int content = bounds.height() - CONTENT_TOP - CONTENT_BOTTOM;
-        return PORTRAIT_HEIGHT * scale <= content && bounds.x() >= SCREEN_MARGIN ? panel : null;
-    }
-
-    private static EquipmentPanel equipmentAt(int screenHeight, int sx, int top, int columnBottom, boolean headset,
+    private static EquipmentPanel equipmentAt(int screenHeight, int sx, int top, int span, boolean headset,
                                               int scale) {
         int armourColumn = COLUMN_HEIGHT + (headset ? GAP + WELL : 0);
-        int content = Math.max(Math.max(columnBottom - top - CONTENT_TOP - CONTENT_BOTTOM,
+        int content = Math.max(Math.max(span - CONTENT_TOP - CONTENT_BOTTOM,
                 Math.min(PORTRAIT_HEIGHT * scale, PORTRAIT_MIN_CONTENT)), armourColumn);
         int height = CONTENT_TOP + content + CONTENT_BOTTOM;
         int width = equipmentWidth(scale);
         int x = sx - GAP - width;
-        // Taller than the column: the block keeps the column's top and reaches below it (moved up only to stay on
-        // screen). 比列高时：块保持列的顶边并向下延伸（仅为留在屏幕内才上移）。
-        int y = Math.max(SCREEN_MARGIN, Math.min(top, screenHeight - SCREEN_MARGIN - height));
+        // Taller than the column: centred on it, but never into the HUD's flag row and never off screen.
+        // 比列高时：在列上居中，但不进入 HUD 旗帜行，也不越出屏幕。
+        int centred = Math.max(EQUIPMENT_MIN_TOP, top - (height - span) / 2);
+        int y = Math.max(SCREEN_MARGIN, Math.min(centred, screenHeight - SCREEN_MARGIN - height));
         int contentY = y + CONTENT_TOP;
         Rect portrait = new Rect(x + INSET, contentY + (content - PORTRAIT_HEIGHT * scale) / 2, PORTRAIT_WIDTH * scale,
                 PORTRAIT_HEIGHT * scale);

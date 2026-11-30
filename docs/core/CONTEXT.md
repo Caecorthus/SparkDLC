@@ -538,10 +538,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   the portrait replaces it, showing the same per-part health, and its place stays reserved so the flag row and tasks
   do not move; the block may therefore cover that corner. The reserved figure rectangle is still published as an
   obstacle-only zone widget (`InventoryZoneWidget.Kind.HUD_FIGURE`, not fed into the layout), so the docked guidebook
-  keeps out of that corner and off the task rows beside it. When the column is too short it keeps the
-  column's top and reaches below the column (§2b says centred; top-aligned keeps it flush with the shop or 背包 header
-  and keeps the block from moving up into the HUD's flag row); the merged tooltip then moves right of the block's
-  lower corner (or under the block when too wide).
+  keeps out of that corner and off the task rows beside it. The block spans the column exactly at the
+  largest portrait scale (2..5) that fits; only when none does (a 背包-only column, or a headset well on a short one)
+  it takes scale 3 and is centred on the column (§2b), kept below the HUD's flag row and on screen; the merged tooltip
+  then moves right of the block's lower corner (or under the block when too wide).
   The 商店 panel (`client/inventory/shop`; 176 wide at `sx`, 18 px wells on a 24 px pitch, 7 to a row from `sx + 7`,
   rows growing upward from 4 px above the 背包 panel, never into Wathe's top HUD band (`SHOP_MIN_TOP`, y 16, so the
   round timer stays visible); rows that do not fit go to display pages):

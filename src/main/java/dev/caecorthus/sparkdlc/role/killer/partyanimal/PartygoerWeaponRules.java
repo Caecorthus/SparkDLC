@@ -72,7 +72,8 @@ public final class PartygoerWeaponRules {
 
     /**
      * Blast sphere (closed): the feet (where a player's blast check measures) or the body centre lies inside; the caller
-     * adds line of sight. / 爆炸闭球：脚下（玩家爆炸判定的测量点）或身体中心位于球内；视线由调用方补查。
+     * adds the shared blast cover ({@code PartygoerHitGeometry.caughtInBlast}). / 爆炸闭球：脚下（玩家爆炸判定的测量点）
+     * 或身体中心位于球内；共用爆炸遮挡判定由调用方补查（{@code PartygoerHitGeometry.caughtInBlast}）。
      */
     public static boolean inBlastSphere(double feetDx, double feetDy, double feetDz,
                                         double centreDx, double centreDy, double centreDz, double radius) {
@@ -91,6 +92,22 @@ public final class PartygoerWeaponRules {
         }
         double half = size / 2.0;
         return Math.abs(dx) <= half && Math.abs(dz) <= half && dyMin <= half && dyMax >= -half;
+    }
+
+    /**
+     * How far a Partygoer is from the centre of a TR shell cube, as {@link #inShellCube} measures it: the larger of
+     * the feet's horizontal offsets and the gap to the body's vertical span; {@code inShellCube} is exactly
+     * {@code shellCubeDistance ≤ N/2}. The shell's cover spends the rest of N/2 on the blocks in the way
+     * ({@code PotionBlastCover.reaches}). Non-finite input is infinitely far.
+     * 按 {@link #inShellCube} 的量法，派对客离 TR 炮弹立方体中心有多远：脚下水平偏移与身体竖直区间间隙中的较大者；
+     * {@code inShellCube} 恰为 {@code shellCubeDistance ≤ N/2}。炮弹的遮挡判定把 N/2 的余量用于途经的方块
+     * （{@code PotionBlastCover.reaches}）。非有限输入视为无穷远。
+     */
+    public static double shellCubeDistance(double dx, double dz, double dyMin, double dyMax) {
+        if (!Double.isFinite(dx) || !Double.isFinite(dz) || !Double.isFinite(dyMin) || !Double.isFinite(dyMax)) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return Math.max(Math.max(Math.abs(dx), Math.abs(dz)), Math.max(0.0, Math.max(dyMin, -dyMax)));
     }
 
     /**

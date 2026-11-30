@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.magician;
 
+import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
@@ -13,8 +14,7 @@ import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRules;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRuntimeComponent;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher.PotionBackblastRules;
-import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastGeometry;
-import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastResolver;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastCover;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
@@ -219,10 +219,12 @@ public final class MagicianPuppetHits {
     }
 
     /**
-     * Area weapons: ends every live puppet whose box centre lies in the sphere with a clear line of sight to the
-     * centre, never the thrower's own puppet. {@code thrower} may be null or offline (no reward then). Players are
-     * killed by the weapon's own code as before.
-     * 范围武器：结束所有碰撞箱中心位于球内且与爆心视线畅通的活皮套，从不结束投掷者自己的皮套。{@code thrower} 可为 null
+     * Area weapons: ends every live puppet whose box centre lies in the sphere and that the shared blast cover reaches
+     * ({@code GrenadeBlastService.targetCover}: a straight ray from the centre to some sample point, its reach
+     * shortened by the hardness of the blocks it crosses), never the thrower's own puppet. {@code thrower} may be null
+     * or offline (no reward then). Players are killed by the weapon's own code as before.
+     * 范围武器：结束所有碰撞箱中心位于球内且共用爆炸遮挡判定能波及（{@code GrenadeBlastService.targetCover}：爆心到任一
+     * 采样点的直线射线，射程随途经方块的硬度缩短）的活皮套，从不结束投掷者自己的皮套。{@code thrower} 可为 null
      * 或已离线（此时没有奖励）。玩家仍由武器自身代码照常击杀。
      */
     public static void onBlast(ServerWorld world, Vec3d center, double radius, @Nullable ServerPlayerEntity thrower,
@@ -232,11 +234,13 @@ public final class MagicianPuppetHits {
             return;
         }
         List<MagicianPlaybackEntity> hit = new ArrayList<>();
+        // The shared blast cover, as for Seeker devices. / 共用爆炸遮挡，与搜寻者设备相同。
+        GrenadeBlastService.TargetCover cover = GrenadeBlastService.targetCover(world, center, radius, null);
         for (MagicianPlaybackEntity puppet : MagicianPlaybackManager.livePuppets(world)) {
             Box box = puppet.getBoundingBox();
             if (!MagicianPlaybackManager.isOwnedBy(puppet, thrower)
                     && SeekerDamageRules.inBlastSphere(center, box.getCenter(), radius)
-                    && SeekerDamageRules.hasLineOfSight(world, center, box, null)) {
+                    && cover.reaches(box.getCenter(), SeekerDamageRules.samplePoints(box))) {
                 hit.add(puppet);
             }
         }
@@ -652,13 +656,14 @@ public final class MagicianPuppetHits {
     /**
      * Potion Gunner shell blast, after the Seeker blast and before the shell's own targets. Only the TR shell kills
      * (GW-DK/AC/MR only debuff players, so they leave a puppet untouched, as the copied player would stay standing);
-     * a TR blast ends every live puppet the player rule would catch: body overlapping the N×N×N cube with a clear COLLIDER line
-     * from the centre to the feet, body centre or eye ({@code potion_shell}). An offline gunner still ends puppets,
+     * a TR blast ends every live puppet the player rule would catch ({@code PotionBlastCover.catches}): body overlapping
+     * the N×N×N cube, and the blast reaching the feet, body centre or eye along the grenades' hardness rays
+     * ({@code potion_shell}). An offline gunner still ends puppets,
      * unpaid. In flight the shell already stops at a puppet through vanilla collision (any non-player living entity
      * stops it), so its burst lands on the puppet like on a player.
      * 药炮手炮弹爆炸，在搜寻者爆炸之后、炮弹自身目标判定之前。只有 TR 炮弹会击杀（GW-DK/AC/MR 只给玩家施加减益，因此不触及
-     * 皮套，正如被复制的玩家仍会站着）；TR 爆炸结束玩家规则会波及的所有活皮套：身体与 N×N×N 立方体重叠，且爆心到其脚部、身体
-     * 中心或眼睛至少一条 COLLIDER 线段无遮挡（{@code potion_shell}）。药炮手离线时照样结束皮套，但没有奖励。飞行中的炮弹已经
+     * 皮套，正如被复制的玩家仍会站着）；TR 爆炸结束玩家规则会波及的所有活皮套（{@code PotionBlastCover.catches}）：身体与
+     * N×N×N 立方体重叠，且爆炸沿手雷的硬度射线能到达其脚部、身体中心或眼睛（{@code potion_shell}）。药炮手离线时照样结束皮套，但没有奖励。飞行中的炮弹已经
      * 通过原版碰撞停在皮套上（任何非玩家生物都会挡下它），因此爆炸与命中玩家时一样落在皮套上。
      */
     public static void onPotionShellBlast(ServerWorld world, Vec3d center, @Nullable PotionShellType type,
@@ -671,19 +676,13 @@ public final class MagicianPuppetHits {
                 || !GameWorldComponent.KEY.get(world).isRunning()) {
             return;
         }
-        int size = type.size();
+        // The shell's own player rule, cover included (the grenades' hardness rays).
+        // 炮弹自身的玩家规则，含遮挡判定（手雷的硬度射线）。
+        PotionBlastCover cover = PotionBlastCover.of(world, center, type);
         List<MagicianPlaybackEntity> hit = new ArrayList<>();
         for (MagicianPlaybackEntity puppet : MagicianPlaybackManager.livePuppets(world)) {
-            Box box = puppet.getBoundingBox();
-            if (MagicianPlaybackManager.isOwnedBy(puppet, gunner)
-                    || !PotionBlastResolver.inCube(size, box, center)) {
-                continue;
-            }
-            for (Vec3d point : PotionBlastGeometry.sightPoints(puppet.getPos(), box, puppet.getEyeY())) {
-                if (SeekerDamageRules.segmentClear(world, center, point, null)) {
-                    hit.add(puppet);
-                    break;
-                }
+            if (!MagicianPlaybackManager.isOwnedBy(puppet, gunner) && cover.catches(puppet)) {
+                hit.add(puppet);
             }
         }
         for (MagicianPlaybackEntity puppet : hit) {

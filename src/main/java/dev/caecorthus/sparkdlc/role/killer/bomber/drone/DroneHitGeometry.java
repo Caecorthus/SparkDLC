@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.bomber.drone;
 
 import dev.caecorthus.sparkdlc.entity.DroneEntity;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastRules;
+import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.hit.EntityHitResult;
@@ -19,10 +20,12 @@ import java.util.function.Predicate;
 
 /**
  * Side-neutral hit geometry for drones (mirrors the Seeker-device rules): nearest-wins rays clipped at the
- * first COLLIDER block, sample-point line of sight, gun aim validation and blast spheres. The client uses it to pick a
- * drone target; the server uses it to validate client picks and to resolve its own rays.
+ * first COLLIDER block, sample-point line of sight, gun aim validation and blast checks (the sphere, then the server's
+ * shared blast cover, not line of sight). The client uses it to pick a drone target; the server uses it to validate
+ * client picks and to resolve its own rays.
  * 无人机命中几何（两端通用，对应搜寻者设备规则）：在第一个 COLLIDER 方块处截断的“最近者命中”射线、
- * 采样点视线、枪械瞄准校验与爆炸球。客户端用它选择无人机目标，服务端用它校验客户端选择并结算自身射线。
+ * 采样点视线、枪械瞄准校验与爆炸判定（先判球，再用服务端的共用爆炸遮挡判定，而非视线）。客户端用它选择无人机目标，
+ * 服务端用它校验客户端选择并结算自身射线。
  */
 public final class DroneHitGeometry {
     private static final double SEARCH_PADDING = 1.0;
@@ -177,13 +180,16 @@ public final class DroneHitGeometry {
         return hit == null ? original : new EntityHitResult(hit.drone(), hit.point());
     }
 
-    /** Blast sphere on centres (closed), then line of sight from the centre. / 以中心计算的闭球判定，再检查爆心视线。 */
-    public static boolean caughtInBlast(World world, Vec3d center, double radius, DroneEntity drone,
-                                       @Nullable Entity context) {
+    /**
+     * Blast sphere on centres (closed), then the shared blast cover from the centre to some sample point.
+     * 以中心计算的闭球判定，再以共用爆炸遮挡判定爆心到任一采样点。
+     */
+    public static boolean caughtInBlast(GrenadeBlastService.TargetCover cover, Vec3d center, double radius,
+                                       DroneEntity drone) {
         Vec3d droneCenter = drone.getBoundingBox().getCenter();
         return GrenadeBlastRules.containsSphere(droneCenter.x - center.x, droneCenter.y - center.y,
                 droneCenter.z - center.z, radius)
-                && hasLineOfSight(world, center, drone.getBoundingBox(), context);
+                && cover.reaches(droneCenter, samplePoints(drone.getBoundingBox()));
     }
 
     /**

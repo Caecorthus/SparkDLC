@@ -556,13 +556,13 @@ final class NoellesKillerScenes {
      * with the tablet in the main hand the Bomber connects from the tablet's drone section and flies it (0.5 blocks a
      * tick sideways, 0.4 up) from its own view while the body stands still. Held drones and tablets are hidden from
      * other living players; the drone itself is seen by all. A left click drops the M67 (straight down while
-     * hovering): 3.5 s later it blows up and usually kills within 5 blocks by path (walls and closed doors shield),
-     * breaking drones caught in it too; meanwhile each viewer sees the grenade outlined red within 5 blocks of it and
-     * yellow within 7. A right click disconnects and leaves the drone hovering; the owner right-clicks it to put it
-     * back in a free hotbar slot. Flying drains 2% a second, hovering 1%.
+     * hovering): 3.5 s later it blows up and usually kills within 5 blocks in a straight line (walls and closed doors
+     * shield), breaking drones caught in it too; meanwhile each viewer sees the grenade outlined red within 5 blocks of
+     * it and yellow within 7. A right click disconnects and leaves the drone hovering; the owner right-clicks it to put
+     * it back in a free hotbar slot. Flying drains 2% a second, hovering 1%.
      * 投弹无人机：炸弹客开局自带一架，在背包里把 M67 挂到它上面。放置和驾驶都要等开局 90 秒。右键地面放下；主手拿平板在
      * “无人机”分区连接，即以无人机视角飞行（横向每 tick 0.5 格、上升 0.4 格），本体站着不动。手里的无人机和平板对其他活人
-     * 隐藏；无人机本身人人可见。左键投下 M67（悬停时竖直落下）：3.5 秒后爆炸，沿路径一般炸死 5 格内的人（墙与关着的门能挡），
+     * 隐藏；无人机本身人人可见。左键投下 M67（悬停时竖直落下）：3.5 秒后爆炸，按直线一般炸死 5 格内的人（墙与关着的门能挡），
      * 范围内的无人机也会被炸坏；其间每名观察者离手雷 5 格内看到红色描边，7 格内黄色。右键断开连接，无人机原地悬停；主人右键
      * 它即可收回到快捷栏空位。飞行每秒耗电 2%，悬停 1%。
      */

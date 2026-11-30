@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit;
 
+import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
@@ -44,8 +45,10 @@ import java.util.UUID;
  * (both through {@code SparkRoleApi}) use {@link BlackRavenCrowSessions#killOwnerVia}. Nearest wins: a crow takes a ray
  * or sweep only when strictly nearer than the player the weapon would hit and than every Magician puppet and Seeker
  * device it would end or break; blasts measure the crow by the weapon's own player rule (Potion Gunner) or the puppet's
- * sphere with a clear line (grenade, M67, API-routed blasts). A crow is never hit by its own owner, nor by a spectator,
- * nor by an attacker the faction core refuses on its owner ({@link BlackRavenCrowTargets#mayAffect}).
+ * sphere and shared blast cover (grenade, M67, API-routed blasts: {@code GrenadeBlastService.targetCover}, a straight
+ * ray to some sample point whose reach the blocks it crosses shorten by their hardness). A crow is never hit by its own
+ * owner, nor by a spectator, nor by an attacker the faction core refuses on its owner
+ * ({@link BlackRavenCrowTargets#mayAffect}).
  * Hitscan and client-picked checks read the crow's lag-compensated volumes ({@link BlackRavenCrowHitboxHistory}).
  * 让每件能杀死玩家的武器都能命中化鸦乌鸦的服务端入口（计划 v2 §2.5），每个武器接缝一个入口，与同一接缝上的魔术师皮套
  * （{@code MagicianPuppetHits}）和搜寻者设备（{@code SeekerDeviceHits}）入口并列。足以杀死玩家的命中杀死黑羽鸦：武器有自身
@@ -53,7 +56,8 @@ import java.util.UUID;
  * 完全相同（黑羽鸦是无辜的警察职业：Wathe 左轮小脑，USEC、剑鱼与巨力的误杀规则）；球棒、球形爆炸（M67、经 API 转入的爆炸）与
  * 经 API 转入的枪械（均经 {@code SparkRoleApi}）使用 {@link BlackRavenCrowSessions#killOwnerVia}。最近者命中：只有严格近于武器
  * 本会命中的玩家、以及其本会结束或打坏的所有魔术师皮套与搜寻者设备时，乌鸦才承受射线或扫掠；爆炸按武器自身的玩家规则（药炮手）
- * 或皮套的视线畅通球体（手雷、M67、经 API 转入的爆炸）量取乌鸦。乌鸦永远不会被其主人、旁观者或阵营核心禁止影响其主人的攻击者命中
+ * 或皮套的球体与共用爆炸遮挡判定（手雷、M67、经 API 转入的爆炸：{@code GrenadeBlastService.targetCover}，到任一采样点的直线
+ * 射线，射程随途经方块的硬度缩短）量取乌鸦。乌鸦永远不会被其主人、旁观者或阵营核心禁止影响其主人的攻击者命中
  * （{@link BlackRavenCrowTargets#mayAffect}）。
  * 即时射线与客户端选靶的检查读取乌鸦的延迟补偿体积（{@link BlackRavenCrowHitboxHistory}）。
  */
@@ -613,12 +617,13 @@ public final class BlackRavenCrowHits {
      * Wathe grenade, after its collision exploded ({@code BlackRavenCrowGrenadeMixin}): the crow pass of the blast,
      * separate from Wathe's player loop (which {@code GrenadeBlastMixin} refilters by each player's own box, so a
      * crow's owner whose body is elsewhere could never die there). {@link #onBlast} with the grenade's 3-block sphere
-     * around its box centre and a clear line from it, {@code wathe:grenade}, the online thrower credited and the whole
-     * pass inside the thrower's Judge attribution ({@code responsible}, the projectile's owner UUID, even offline).
+     * around its box centre and the shared blast cover from it, {@code wathe:grenade}, the online thrower credited and
+     * the whole pass inside the thrower's Judge attribution ({@code responsible}, the projectile's owner UUID, even
+     * offline).
      * Owners in {@code attempted} (the loop already tried to kill their body) are skipped, so one grenade never hits a
      * Black Raven twice; dead owners have no live crow. Returns how many crows were hit.
      * Wathe 手雷在碰撞爆炸之后（{@code BlackRavenCrowGrenadeMixin}）：独立于 Wathe 玩家循环的乌鸦扫描（{@code GrenadeBlastMixin} 会按每名玩家
-     * 自身箱体重新筛选该循环，本体在别处的乌鸦主人在那里永远死不了）。以手雷箱体中心 3 格球体且视线畅通调用 {@link #onBlast}，
+     * 自身箱体重新筛选该循环，本体在别处的乌鸦主人在那里永远死不了）。以手雷箱体中心 3 格球体与共用爆炸遮挡判定调用 {@link #onBlast}，
      * {@code wathe:grenade}，记在在线投掷者名下，整个扫描在投掷者的审判官归因内执行（{@code responsible}，投射物主人 UUID，离线亦可）。
      * 跳过 {@code attempted} 中的主人（循环已尝试击杀其本体），因此一颗手雷永远不会两次命中同一黑羽鸦；已死亡的主人没有存活乌鸦。
      * 返回被命中的乌鸦数量。
@@ -637,10 +642,10 @@ public final class BlackRavenCrowHits {
 
     /**
      * M67 blast, from {@code M67MatchBlastHits} after its match-grenade gate (the M67 kills the
-     * players itself): every crow whose box centre lies in the M67 kill sphere with a clear line from the centre (the
-     * Magician puppet's measure) kills its owner ({@code killOwnerVia}, {@code wathe:grenade}, the thrower credited).
-     * Never the thrower's own crow. / M67 爆炸，由 {@code M67MatchBlastHits} 在其对局手雷门槛之后调用
-     * （玩家由 M67 自行击杀）：箱体中心位于 M67 击杀球内且与爆心视线畅通（魔术师皮套的量法）的每只乌鸦处死其主人
+     * players itself): every crow whose box centre lies in the M67 kill sphere and that the shared blast cover reaches
+     * from the centre (the Magician puppet's measure) kills its owner ({@code killOwnerVia}, {@code wathe:grenade}, the
+     * thrower credited). Never the thrower's own crow. / M67 爆炸，由 {@code M67MatchBlastHits} 在其对局手雷门槛之后调用
+     * （玩家由 M67 自行击杀）：箱体中心位于 M67 击杀球内且共用爆炸遮挡判定能从爆心波及（魔术师皮套的量法）的每只乌鸦处死其主人
      * （{@code killOwnerVia}，{@code wathe:grenade}，记在投掷者名下）。从不包括投掷者自己的乌鸦。
      */
     public static void onM67Blast(ServerWorld world, Vec3d center, @Nullable ServerPlayerEntity thrower) {
@@ -650,13 +655,16 @@ public final class BlackRavenCrowHits {
     /**
      * Sphere blast whose weapon kills the players in it on its own (the M67, and through
      * {@code SparkRoleApi.killCrowsInBlast} other blasts such as the Bomber's bomb drone): every crow whose box
-     * centre lies in the closed {@code radius} sphere with a clear line from {@code center} (the Magician puppet's
-     * measure) kills its owner ({@code killOwnerVia}, {@code killer} credited, {@code deathReason} passed through as the
-     * same instance). Never the killer's own crow, nor one whose owner the faction core shields from {@code killer} for
-     * {@code deathReason} (left alone, not counted); only while a Wathe round runs. Returns how many crows were hit.
+     * centre lies in the closed {@code radius} sphere and that the shared blast cover reaches from {@code center} (a
+     * straight ray to some sample point, its reach shortened by the hardness of the blocks it crosses; the Magician
+     * puppet's measure) kills its owner ({@code killOwnerVia}, {@code killer} credited, {@code deathReason} passed
+     * through as the same instance). Never the killer's own crow, nor one whose owner the faction core shields from
+     * {@code killer} for {@code deathReason} (left alone, not counted); only while a Wathe round runs. Returns how many
+     * crows were hit.
      * 武器自行击杀范围内玩家的球形爆炸（M67，以及经 {@code SparkRoleApi.killCrowsInBlast} 转入的其他爆炸，
-     * 如炸弹客的炸弹无人机）：箱体中心位于闭球 {@code radius} 内且与 {@code center} 视线畅通（魔术师皮套的量法）的每只乌鸦
-     * 处死其主人（{@code killOwnerVia}，记在 {@code killer} 名下，{@code deathReason} 按同一实例原样传递）。从不包括击杀者自己的
+     * 如炸弹客的炸弹无人机）：箱体中心位于闭球 {@code radius} 内且共用爆炸遮挡判定能从 {@code center} 波及（到任一采样点的
+     * 直线射线，射程随途经方块的硬度缩短；魔术师皮套的量法）的每只乌鸦处死其主人
+     * （{@code killOwnerVia}，记在 {@code killer} 名下，{@code deathReason} 按同一实例原样传递）。从不包括击杀者自己的
      * 乌鸦，也不包括阵营核心以 {@code deathReason} 禁止 {@code killer} 影响其主人的乌鸦（保持不动、不计数）；仅在 Wathe
      * 对局进行中生效。返回被命中的乌鸦数量。
      */
@@ -674,13 +682,15 @@ public final class BlackRavenCrowHits {
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         List<BlackRavenCrowEntity> hit = new ArrayList<>();
+        // The shared blast cover, the Magician puppet's measure. / 共用爆炸遮挡，与魔术师皮套的量法相同。
+        GrenadeBlastService.TargetCover cover = GrenadeBlastService.targetCover(world, center, radius, null);
         for (BlackRavenCrowTargets.Target target : BlackRavenCrowTargets.live(world, null)) {
             Box box = target.crow().getBoundingBox();
             ServerPlayerEntity owner = target.owner();
             if ((killer == null || !killer.getUuid().equals(owner.getUuid()))
                     && !skipOwners.contains(owner.getUuid()) && !game.isPlayerDead(owner.getUuid())
                     && BlackRavenCrowHitRules.inBlastSphere(center, box.getCenter(), radius)
-                    && SeekerDamageRules.hasLineOfSight(world, center, box, null)
+                    && cover.reaches(box.getCenter(), SeekerDamageRules.samplePoints(box))
                     && BlackRavenCrowTargets.killCanLand(killer, owner, deathReason)) {
                 hit.add(target.crow());
             }

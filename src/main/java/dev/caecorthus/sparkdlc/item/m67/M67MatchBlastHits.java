@@ -24,9 +24,11 @@ import java.util.UUID;
  * ({@link #breaksDevices}, the {@link dev.caecorthus.sparkdlc.util.OffMatchUse} rule): the Wathe status is exactly
  * ACTIVE and the thrower holds a match role. Every in-flight M67 is discarded on a phase change, so a
  * detonation during STOPPING was thrown during STOPPING; that grenade, like a non-participant's, is presentation-only.
- * The blast then breaks devices in a 3.5-block sphere with line of sight to the grenade centre, attributed to the
- * thrower; the same blast ends Magician puppets in the M67's own kill radius ({@code MagicianPuppetHits.onM67Blast})
- * and kills the owner of every crow in that sphere ({@code BlackRavenCrowHits.onM67Blast}). The listener is registered
+ * The blast then breaks the devices in the M67's own 5-block kill sphere ({@code SeekerDamageRules.M67_RADIUS}) around
+ * the grenade centre that the shared blast cover reaches (a straight ray to some sample point, its reach shortened by
+ * the hardness of the blocks it crosses), attributed to the thrower; the same blast and cover end Magician puppets in
+ * that radius ({@code MagicianPuppetHits.onM67Blast}) and kill the owner of every crow in that sphere
+ * ({@code BlackRavenCrowHits.onM67Blast}). The listener is registered
  * with the Seeker feature ({@code SeekerFeatureService}), whose device rule it was written for; of the grenade it
  * calls only those two getters (pinned by a source test).
  * 对局中的 M67 爆炸除玩家之外还会命中什么：搜寻者设备、魔术师皮套与黑羽鸦的乌鸦。手雷没有爆炸事件，因此以
@@ -35,7 +37,8 @@ import java.util.UUID;
  * {@code getThrowerUuid()} 对应玩家在线（M67 先击杀玩家再移除自身）。只有对局手雷才算
  * （{@link #breaksDevices}，即 {@code OffMatchUse} 规则）：Wathe 状态恰为 ACTIVE 且投掷者持有对局职业。
  * 阶段切换时所有飞行中的 M67 都会被移除，因此 STOPPING 期间的引爆必定是 STOPPING 期间投出的；它与非参与者的手雷一样
- * 仅作表现。随后打坏以手雷中心为球心、半径 3.5、有视线的设备，归属于投掷者；同一次爆炸按 M67 自身的击杀半径结束魔术师皮套
+ * 仅作表现。随后打坏以手雷中心为球心、M67 自身 5 格击杀半径（{@code SeekerDamageRules.M67_RADIUS}）内、共用爆炸遮挡判定
+ * 能波及（到任一采样点的直线射线，射程随途经方块的硬度缩短）的设备，归属于投掷者；同一次爆炸以同一半径与遮挡判定结束魔术师皮套
  * （{@code MagicianPuppetHits.onM67Blast}），并处死该球内每只乌鸦的主人（{@code BlackRavenCrowHits.onM67Blast}）。
  * 监听器随搜寻者功能（{@code SeekerFeatureService}）注册，它最初是为搜寻者的设备规则编写的；对手雷只调用这两个 getter
  * （由源码测试固定）。

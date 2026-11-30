@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.partyanimal;
 
+import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneHitGeometry;
 import net.minecraft.entity.Entity;
@@ -167,16 +168,18 @@ public final class PartygoerHitGeometry {
     }
 
     /**
-     * Blast: feet or body centre inside the sphere, and some sample point visible from the centre.
-     * 爆炸：脚下或身体中心位于球内，且爆心能看到任一采样点。
+     * Blast: feet or body centre inside the sphere, and the shared blast cover from the centre to some sample point,
+     * measured from the nearer of the two.
+     * 爆炸：脚下或身体中心位于球内，且以两者中较近者为参照，共用爆炸遮挡判定爆心到任一采样点。
      */
-    public static boolean caughtInBlast(World world, Vec3d center, double radius, PartygoerEntity partygoer,
-                                        @Nullable Entity context) {
+    public static boolean caughtInBlast(GrenadeBlastService.TargetCover cover, Vec3d center, double radius,
+                                        PartygoerEntity partygoer) {
         Vec3d feet = partygoer.getPos();
         Vec3d body = partygoer.getBoundingBox().getCenter();
         return PartygoerWeaponRules.inBlastSphere(feet.x - center.x, feet.y - center.y, feet.z - center.z,
                 body.x - center.x, body.y - center.y, body.z - center.z, radius)
-                && DroneHitGeometry.hasLineOfSight(world, center, partygoer.getBoundingBox(), context);
+                && cover.reaches(Math.sqrt(Math.min(feet.squaredDistanceTo(center), body.squaredDistanceTo(center))),
+                DroneHitGeometry.samplePoints(partygoer.getBoundingBox()));
     }
 
     /**

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.seeker.hit;
 
+import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
@@ -384,10 +385,13 @@ public final class SeekerDeviceHits {
 
     /**
      * Area weapons (Wathe grenade incl. Bomb Maniac, the M67 grenade, Potion Gunner shell): break every device in
-     * the sphere with line of sight to the centre; players are still killed as before (no blocking). With an online
+     * the sphere that the shared blast cover lets the blast reach (a straight ray to some sample point, shortened by
+     * the hardness of the blocks it crosses, {@code GrenadeBlastService.targetCover}); players are still killed as
+     * before (no blocking). With an online
      * thrower each device is gated by {@link SeekerDamageRules#mayBreak} (never the thrower's own); without one the
      * break is unattributed.
-     * 范围武器（Wathe 手雷含炸弹狂人、M67 手雷、药炮手炮弹）：打坏球内与爆心有视线的所有设备；玩家照常死亡（不遮挡）。
+     * 范围武器（Wathe 手雷含炸弹狂人、M67 手雷、药炮手炮弹）：打坏球内共用爆炸遮挡判定能波及的所有设备（到任一采样点的
+     * 直线射线，射程随途经方块的硬度缩短，{@code GrenadeBlastService.targetCover}）；玩家照常死亡（不遮挡）。
      * 有在线投掷者时每个设备都经 {@link SeekerDamageRules#mayBreak} 校验（从不打坏投掷者自己的设备）；没有投掷者时损坏不归属任何人。
      *
      * <p>Drones in range break first. Wathe grenades (reported at their HEAD, before the kills) and M67s arrive here
@@ -405,11 +409,14 @@ public final class SeekerDeviceHits {
         }
         Box search = new Box(center, center).expand(radius + 1.0);
         List<SeekerDeviceEntity> hit = new ArrayList<>();
+        // The shared blast cover: a straight ray to some sample, its reach shortened by the blocks it crosses.
+        // 共用爆炸遮挡：到任一采样点的直线射线，射程随途经方块缩短。
+        GrenadeBlastService.TargetCover cover = GrenadeBlastService.targetCover(world, center, radius, null);
         for (SeekerDeviceEntity device : world.getEntitiesByClass(SeekerDeviceEntity.class, search,
                 SeekerDeviceHits::isLive)) {
             Box box = device.getBoundingBox();
             if (SeekerDamageRules.inBlastSphere(center, box.getCenter(), radius)
-                    && SeekerDamageRules.hasLineOfSight(world, center, box, null)
+                    && cover.reaches(box.getCenter(), SeekerDamageRules.samplePoints(box))
                     && (owner == null || (!SeekerDeviceRaycast.isOwnDevice(owner, device) && mayBreak(owner, device)))) {
                 hit.add(device);
             }

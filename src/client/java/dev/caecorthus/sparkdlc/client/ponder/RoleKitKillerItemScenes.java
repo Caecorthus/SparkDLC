@@ -201,13 +201,15 @@ final class RoleKitKillerItemScenes {
      * both). Thrown hard (2.25 blocks a tick: level, it first lands about 13 blocks out), it bounces off floors and walls
      * and rolls; the scene aims 77 degrees down and follows M67Physics tick by tick. 3.5 s after the throw it blows up
      * (one big explosion, 100 smoke and 100 fragments) and
-     * usually kills every living player within 5 blocks by path (walls and closed doors shield), the thrower included,
+     * usually kills every living player within 5 blocks in a straight line (the train's walls, windows and closed doors
+     * shield; furniture, glass panels and other soft blocks barely shorten the reach), the thrower included,
      * breaking drones too. Each viewer sees the grenade outlined red within 5 blocks of it and yellow within 7, by
      * distance only. 10 s cooldown after a throw. Not hidden in hand.
      * M67 手雷：凡是卖 Wathe 手雷的商店都会多卖它，25 金币，炸弹客 10 金币；对局中开局 90 秒内不能用。按住右键（拉弓姿势）
      * 拉环，蓄力 20 tick 后松手扔出，更早松手算取消，冷却 2 秒（词条可缩短两者）。出手很猛（每 tick 2.25 格，平着扔
      * 约 13 格外才第一次落地），会在地面和墙上弹跳、滚动；演示朝下 77 度扔，逐 tick 按 M67Physics 走位。扔出 3.5 秒后爆炸
-     * （1 个大爆炸、100 个烟雾和 100 个碎片），沿路径一般炸死 5 格内所有活人（墙和关着的门能挡），扔的人也不例外，范围内的
+     * （1 个大爆炸、100 个烟雾和 100 个碎片），按直线一般炸死 5 格内所有活人（车墙、车窗和关着的门能挡，家具、玻璃板等软方块只稍微
+     * 缩短射程），扔的人也不例外，范围内的
      * 无人机同样被炸坏。每名观察者离它 5 格内看到红色描边、7 格内黄色，只按距离判断。投掷后冷却 10 秒。拿在手里别人看得见。
      */
     private static void m67(SceneBuilder scene, SceneBuildingUtil util) {
@@ -285,7 +287,7 @@ final class RoleKitKillerItemScenes {
         scene.idle(30);
         scene.overlay().showText(100)
                 .colored(PonderPalette.RED)
-                .text("红圈内（5 格）的人一般被炸死；爆炸沿路径算，墙和关着的门能挡")
+                .text("红圈内（5 格）的人一般被炸死；爆炸按直线算：车墙、车窗和关着的门能挡，家具和玻璃板挡不住，只会稍微削弱")
                 .independent()
                 .attachKeyFrame();
         scene.idle(110);
@@ -300,13 +302,13 @@ final class RoleKitKillerItemScenes {
      * have one undetonated bomb drone at a time. Placed and piloted with the tablet like the grenade drone (90 s
      * opening lock), it flies faster (0.7 blocks a tick) and drains faster (5% a second flying, 2% hovering). The
      * pilot's left click detonates it: one big explosion, 100 smoke and 100 fragments, and every living player within
-     * 4 blocks by path of the hull's centre (about 3.8 at foot level here) usually dies (the Bomber too), credited to
-     * the Bomber; drones in the blast break. Broken by a weapon or
+     * 4 blocks in a straight line from the hull's centre (about 3.8 at foot level here) usually dies (the Bomber too),
+     * credited to the Bomber; drones in the blast break. Broken by a weapon or
      * run flat, it detonates in place; if its owner dies it fizzles with a puff of smoke and no blast. The held drone is
      * hidden from other living players; the flying one is seen by all.
      * 炸弹无人机：只有真正的炸弹客商店有卖，默认 400 金币；一次性，每名炸弹客场上同时只能有一架没炸掉的。放置和用平板操控与
      * 投弹无人机相同（开局 90 秒锁），飞得更快（每 tick 0.7 格），耗电也更快（飞行每秒 5%，悬停 2%）。驾驶者左键引爆：1 个
-     * 大爆炸、100 个烟雾和 100 个碎片，以机身中心沿路径 4 格内（此处脚的高度约 3.8 格）的活人一般都会死亡（炸弹客自己也算），
+     * 大爆炸、100 个烟雾和 100 个碎片，以机身中心按直线 4 格内（此处脚的高度约 3.8 格）的活人一般都会死亡（炸弹客自己也算），
      * 算炸弹客的击杀；范围内的无人机被炸坏。
      * 被武器打坏或电量耗尽时原地爆炸；主人死亡时冒一阵烟失效，不会爆炸。手里的无人机对其他活人隐藏；飞着的人人可见。
      */

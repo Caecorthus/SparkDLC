@@ -61,10 +61,11 @@ final class WatheShopScenes {
 
     /**
      * Grenade (GrenadeItem, GrenadeEntity; Spark: SparkDLC GrenadeBlastMixin): one right-click throws it,
-     * it blows up on the first thing it touches and kills everyone within 3 blocks, the thrower included. On Spark
-     * walls and closed doors shield; plain Wathe uses a cube with no cover. 3 min cooldown, single use.
-     * 手雷：右键一下扔出，撞到任何东西即爆炸，炸死 3 格内所有人（包括扔的人）。Spark 上墙和关着的门能挡住爆炸；
-     * 原版 Wathe 是没有掩体的立方体范围。冷却 3 分钟，用一次就没。
+     * it blows up on the first thing it touches and kills everyone within 3 blocks in a straight line, the thrower
+     * included. On Spark the train's walls, windows and closed doors shield (furniture, glass panels and other soft
+     * blocks barely shorten the reach); plain Wathe uses a cube with no cover. 3 min cooldown, single use.
+     * 手雷：右键一下扔出，撞到任何东西即爆炸，按直线炸死 3 格内所有人（包括扔的人）。Spark 上车墙、车窗和关着的门能挡住爆炸
+     * （家具、玻璃板等软方块只稍微缩短射程）；原版 Wathe 是没有掩体的立方体范围。冷却 3 分钟，用一次就没。
      */
     private static void grenade(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("wathe_grenade", "手雷：撞到东西就爆炸");

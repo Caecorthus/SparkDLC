@@ -46,7 +46,10 @@ public final class DroneRules {
     /** Corrections are sent when the server's collided position differs by more than this. / 服务器碰撞后位置偏差超过此值时发送纠正。 */
     public static final double CORRECTION_EPSILON = 0.0625;
 
-    /** Bomb drone blast radius; victims use the M67 path judgement. / 炸弹无人机爆炸半径，受害者判定沿用 M67 路径判定。 */
+    /**
+     * Bomb drone blast radius; victims use the shared straight-ray blast cover rule.
+     * 炸弹无人机爆炸半径，受害者判定沿用共用的直线爆炸遮挡判定。
+     */
     public static final double BOMB_BLAST_RADIUS = 4.0;
     /** At most one undetonated bomb drone in the world per owner. / 每名主人场上最多一架未引爆的炸弹无人机。 */
     public static final int MAX_ACTIVE_BOMB_DRONES = 1;

@@ -4,10 +4,11 @@ package dev.caecorthus.sparkdlc.role.witch.potiongunner.shell;
  * Pure blast-cube geometry: membership in the N×N×N cube and the ring falloff (owner default D5). Membership takes the
  * offsets of the target's bounding-box faces from the blast centre; rings take the offset of its feet
  * ({@code dx}, {@code dz}). Rings use the horizontal Chebyshev distance, so a 5×5 cube has rings 0/1/2 with
- * factors 1, 2/3, 1/3; 7×7 gives 1, 3/4, 1/2, 1/4; 3×3 gives 1, 1/2.
+ * factors 1, 2/3, 1/3; 7×7 gives 1, 3/4, 1/2, 1/4; 3×3 gives 1, 1/2; 9×9 (TR, which ignores falloff) has rings 0–4
+ * with 1, 4/5, 3/5, 2/5, 1/5.
  * 纯爆炸立方体几何：N×N×N 立方体判定与环形衰减（所有者默认 D5）。立方体判定使用目标碰撞箱各面相对爆心的偏移；
  * 分环使用其脚下的偏移（{@code dx}、{@code dz}）。分环使用水平切比雪夫距离：5×5 为 0/1/2 环，系数 1、2/3、1/3；
- * 7×7 为 1、3/4、1/2、1/4；3×3 为 1、1/2。
+ * 7×7 为 1、3/4、1/2、1/4；3×3 为 1、1/2；9×9（TR，不读取衰减）为 0–4 环，系数 1、4/5、3/5、2/5、1/5。
  */
 public final class PotionBlastRings {
     private PotionBlastRings() {
@@ -38,6 +39,29 @@ public final class PotionBlastRings {
         }
         double half = half(size);
         return overlaps(minDx, maxDx, half) && overlaps(minDz, maxDz, half) && overlaps(dyMin, dyMax, half);
+    }
+
+    /**
+     * How far the body is from the blast centre, as the cube measures it: the largest per-axis gap between the centre
+     * and the box (offsets of its faces from the centre, in {@link #inCube}'s order), 0 when the centre is inside the
+     * box. {@link #inCube} is exactly {@code cubeDistance ≤ N/2}; the rest of N/2 is the reach a covered blast has
+     * left for the blocks on its rays ({@link PotionBlastCover}). Non-finite input is infinitely far.
+     * 按立方体的量法，身体离爆心有多远：爆心与碰撞箱在各轴上的间隙的最大值（各面相对爆心的偏移，参数顺序与
+     * {@link #inCube} 相同），爆心位于箱内时为 0。{@link #inCube} 恰为 {@code cubeDistance ≤ N/2}；N/2 的余量即带遮挡判定
+     * 的爆炸留给射线途经方块的射程（{@link PotionBlastCover}）。非有限输入视为无穷远。
+     */
+    public static double cubeDistance(double minDx, double maxDx, double minDz, double maxDz, double dyMin,
+                                      double dyMax) {
+        if (!Double.isFinite(minDx) || !Double.isFinite(maxDx) || !Double.isFinite(minDz)
+                || !Double.isFinite(maxDz) || !Double.isFinite(dyMin) || !Double.isFinite(dyMax)) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return Math.max(gap(minDx, maxDx), Math.max(gap(minDz, maxDz), gap(dyMin, dyMax)));
+    }
+
+    /** Distance from 0 to {@code [min, max]}. / 0 到区间 {@code [min, max]} 的距离。 */
+    private static double gap(double min, double max) {
+        return Math.max(0.0, Math.max(min, -max));
     }
 
     /** {@code [min, max]} meets {@code [−half, half]}. / 区间与 {@code [−half, half]} 相交。 */

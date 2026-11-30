@@ -186,16 +186,17 @@ public final class SparkRoleApi {
     /**
      * Frozen public contract (2026-10-21), server thread only: for a blast that kills the players in it on its
      * own (today the Bomber bomb drone), called once after its player kills. Every live Raven Form crow
-     * whose box centre lies within {@code radius} of {@code center} with a clear line from the centre (the measure the
-     * M67 gets) kills its owner: the session ends (crow killed, no Homing Feather), then
+     * whose box centre lies within {@code radius} of {@code center} and that the shared blast cover reaches (a straight
+     * ray from the centre to some sample point, its reach shortened by the hardness of the blocks it crosses; the
+     * measure the M67 gets) kills its owner: the session ends (crow killed, no Homing Feather), then
      * {@code GameFunctions.killPlayer(owner, true, killer, deathReason)} with {@code deathReason} passed through as the
      * same instance, so reference-compared rewards and every kill protection see it as the blast's own kill. Never the
      * killer's own crow, nor one whose owner the faction core shields from {@code killer} for {@code deathReason} (left
      * alone, not counted); only while a Wathe round runs. Returns how many crows were hit; 0 for nulls, a negative or
      * non-finite radius, and off a running round.
      * 冻结的公共契约（2026-10-21），仅服务端线程：供自行击杀范围内玩家的爆炸使用（目前为炸弹客炸弹
-     * 无人机），在其玩家击杀之后调用一次。箱体中心位于 {@code center} 的 {@code radius} 范围内且与爆心视线畅通（与
-     * M67 相同的量法）的每只存活化鸦乌鸦处死其主人：先结束会话（乌鸦被杀，不使用归羽），再以按同一实例原样传递的
+     * 无人机），在其玩家击杀之后调用一次。箱体中心位于 {@code center} 的 {@code radius} 范围内且共用爆炸遮挡判定能波及
+     * （爆心到任一采样点的直线射线，射程随途经方块的硬度缩短；与 M67 相同的量法）的每只存活化鸦乌鸦处死其主人：先结束会话（乌鸦被杀，不使用归羽），再以按同一实例原样传递的
      * {@code deathReason} 调用 {@code GameFunctions.killPlayer(owner, true, killer, deathReason)}，因此按引用比较的奖励与所有
      * 击杀保护都把它视为该爆炸自身的击杀。从不包括击杀者自己的乌鸦，也不包括阵营核心以 {@code deathReason} 禁止
      * {@code killer} 影响其主人的乌鸦（保持不动、不计数）；仅在 Wathe 对局进行中生效。返回被命中的乌鸦数量；参数为 null、半径为负

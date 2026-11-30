@@ -23,3 +23,7 @@ local.properties
 # 与五个旧仓库一致：测试源码和工作文档只留在本地；这些路径下已被 git 跟踪的文件继续跟踪。
 /src/test/
 /docs/local/
+
+# Agent instructions stay local-only. / 智能体说明只留在本地。
+/AGENTS.md
+/CLAUDE.md

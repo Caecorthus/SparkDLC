@@ -712,23 +712,24 @@ final class SparkRoleItemScenes {
      * PotionBackblastService, PotionGunnerRules): bought for 50, 100 and 125, one loaded at a time in the inventory; a
      * left-click fires with no swing and the shell flies straight at 2.5 blocks a tick, trailing dust in its colour,
      * and bursts on the first player or block with the TR shell's flash, smoke and debris. Only non-witch-faction
-     * players whose feet are within the N x N square, whose body overlaps the cube's height and whom a clear line from
-     * the burst reaches (feet, body or eyes) are caught; witch allies and the gunner never. Rings by the horizontal
-     * Chebyshev distance scale the effect. DK (5): Blindness and Slowness II without particles, 7 s at the centre ring,
-     * then about 4.7 s and 2.3 s (at least 1 s). AC (7): each skill and item cooldown gains 20% of its normal length at
-     * the centre, then 15, 10 and 5%; a ready one starts a cooldown of that penalty. MR (3): 150 coins at the centre,
-     * 75 outside, never below zero, destroyed; the loss is shown to the target alone. The gunner earns 15 per caught
-     * enemy. Every shot vents the backblast behind, an ordinary kill of the nearest player within 4 blocks, any
-     * faction. The cubes' footprints are drawn on the floor in the shell's colour (clipped to the plate); the boxes on
-     * players are illustrations.
+     * players whose body overlaps the N x N x N cube and whom the blast reaches along the grenades' hardness rays
+     * (PotionBlastCover, to the feet, body centre or eyes: furniture and other soft blocks only shorten the reach;
+     * walls, train doors and windows stop it) are caught; witch allies and the gunner never. Rings by the horizontal
+     * Chebyshev distance of the feet scale the effect. DK (5): Blindness and Slowness II without particles, 7 s at the
+     * centre ring, then about 4.7 s and 2.3 s (at least 1 s). AC (7): each skill and item cooldown gains 20% of its
+     * normal length at the centre, then 15, 10 and 5%; a ready one starts a cooldown of that penalty. MR (3): 150 coins
+     * at the centre, 75 outside, never below zero, destroyed; the loss is shown to the target alone. The gunner earns
+     * 15 per caught enemy. Every shot vents the backblast behind, an ordinary kill of the nearest player within 4
+     * blocks, any faction. The cubes' footprints are drawn on the floor in the shell's colour (clipped to the plate);
+     * the boxes on players are illustrations.
      * GW-DK、GW-AC、GW-MR 弹：分别 50、100、125 金币，在背包里一次装一发；左键发射，不挥手，炮弹以每 tick 2.5 格笔直飞
-     * 行，拖着本色粉尘，碰到第一个玩家或方块就爆炸，闪光、烟与碎片和 TR 弹相同。只有脚下位于 N × N 正方形内、身体与立方
-     * 体高度重叠、且爆心到其脚部、身体或眼睛至少一条线无遮挡的魔女阵营以外玩家被波及，魔女队友和药炮手本人永不。按水平
-     * 切比雪夫距离分环衰减。DK（5）：失明与缓慢 II，无粒子，爆心 7 秒，往外约 4.7、2.3 秒（至少 1 秒）。AC（7）：每项技
-     * 能和道具冷却追加其正常时长的 20%（爆心），往外 15%、10%、5%；已就绪的进入这段惩罚时长的冷却。MR（3）：爆心扣 150
-     * 金币，外圈 75，不会扣成负数，扣掉的直接消失，只有本人看得到。每波及一名敌人，药炮手得 15 金币。每次开火都会向后喷
-     * 出尾焰，对身后 4 格内最近的一人进行普通击杀，不分阵营。立方体的地面范围用炮弹本色画在地上（只画底板以内）；玩家身
-     * 上的方框是示意。
+     * 行，拖着本色粉尘，碰到第一个玩家或方块就爆炸，闪光、烟与碎片和 TR 弹相同。只有身体与 N × N × N 立方体重叠、且爆炸
+     * 沿手雷的硬度射线能到达其脚部、身体中心或眼睛（PotionBlastCover：家具等软方块只缩短射程，墙、列车门和车窗照样挡住）
+     * 的魔女阵营以外玩家被波及，魔女队友和药炮手本人永不。按脚下的水平切比雪夫距离分环衰减。DK（5）：失明与缓慢 II，
+     * 无粒子，爆心 7 秒，往外约 4.7、2.3 秒（至少 1 秒）。AC（7）：每项技能和道具冷却追加其正常时长的 20%（爆心），往外
+     * 15%、10%、5%；已就绪的进入这段惩罚时长的冷却。MR（3）：爆心扣 150 金币，外圈 75，不会扣成负数，扣掉的直接消失，
+     * 只有本人看得到。每波及一名敌人，药炮手得 15 金币。每次开火都会向后喷出尾焰，对身后 4 格内最近的一人进行普通击杀，
+     * 不分阵营。立方体的地面范围用炮弹本色画在地上（只画底板以内）；玩家身上的方框是示意。
      */
     private static void potionShells(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("sparkdlc_potion_shells", "药剂炮弹：GW-DK、GW-AC 与 GW-MR");
@@ -740,8 +741,12 @@ final class SparkRoleItemScenes {
                 new Vec3d(1.5, 1, 5.4), EAST, Direction.DOWN);
         ElementLink<ActorElement> ally = Actors.enter(scene, RoleColors.of("sparkdlc:accomplice", 0x6B338A),
                 Text.literal("共犯"), new Vec3d(4.0, 1, 4.8), WEST, Direction.DOWN);
+        // His box starts at x = 5.5, 2.6 blocks from the first burst: clear of the DK cube (half 2.5), which any part of
+        // a body overlapping would catch, and inside the AC one (half 3.5).
+        // 他的碰撞箱从 x = 5.5 起，离第一处爆心 2.6 格：在 DK 立方体（半边长 2.5，身体任一部分重叠即被波及）之外，在 AC
+        // 立方体（半边长 3.5）之内。
         ElementLink<ActorElement> far = Actors.enter(scene, RoleColors.CIVILIAN, civilian,
-                new Vec3d(5.6, 1, 5.8), NORTH, Direction.DOWN);
+                new Vec3d(5.8, 1, 5.8), NORTH, Direction.DOWN);
         scene.idle(10);
         Vec3d feet = new Vec3d(5.6, 1, 1.4);
         Vec3d overHead = feet.add(0, 2.6, 0);

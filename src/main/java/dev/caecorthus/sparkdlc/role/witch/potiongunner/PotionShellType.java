@@ -16,8 +16,12 @@ public enum PotionShellType {
     AC("ac", "gw_ac_shell", 100, 7, false, 0x2FB8C9),
     /** Gold deduction, non-allies only. / 扣除金币，仅非己方。 */
     MR("mr", "gw_mr_shell", 125, 3, false, 0xE0B23A),
-    /** Kills everyone, the gunner and witch teammates included. / 炸死所有人，含药炮手本人与魔女队友。 */
-    TR("tr", "tr_shell", 200, 5, true, 0xD8432F);
+    /**
+     * Kills everyone, the gunner and witch teammates included. A 9-block cube since owner 2026-11-30 ("炸的范围…奇小
+     * 无比"; 5 until then).
+     * 炸死所有人，含药炮手本人与魔女队友。自所有者 2026-11-30（“炸的范围…奇小无比”）起为 9 格立方体（此前为 5）。
+     */
+    TR("tr", "tr_shell", 200, 9, true, 0xD8432F);
 
     private final String key;
     private final String path;
@@ -52,7 +56,10 @@ public enum PotionShellType {
         return price;
     }
 
-    /** Edge length N of the N×N×N blast cube. / N×N×N 爆炸立方体的边长 N。 */
+    /**
+     * Edge length N of the N×N×N blast cube; what stands in the blast's way is judged by {@code PotionBlastCover}.
+     * N×N×N 爆炸立方体的边长 N；爆炸途中的遮挡由 {@code PotionBlastCover} 判定。
+     */
     public int size() {
         return size;
     }

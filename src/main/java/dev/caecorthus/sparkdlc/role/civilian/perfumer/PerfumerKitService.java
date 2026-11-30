@@ -100,10 +100,11 @@ public final class PerfumerKitService {
      * Where the vial actually breaks. ThrownEntity reports a hit one tick early (before it moves), up to a
      * full throw-speed short of the surface, so step to the real impact and then back along the ray that
      * was just proven clear: the burst origin then never sits inside or on the struck block, which would
-     * make the grenade cover check reject every victim.
+     * make the shared blast cover check reject every victim (inside or on a hard block) or charge every ray for it
+     * (inside a soft one).
      * 药瓶真正碎裂的位置。原版投掷物在移动前就报告命中，可能离表面还差一整格速度；
      * 因此先取真实撞击点，再沿刚判定为无阻挡的射线后退一点，保证爆点不在被撞方块内部或表面，
-     * 否则手雷遮挡判定会排除所有目标。
+     * 否则共用爆炸遮挡判定会排除所有目标（位于硬方块内或表面）或让每条射线都为它付出消耗（位于软方块内）。
      */
     public static Vec3d impactPoint(ProjectileEntity vial, HitResult hit) {
         Vec3d start = vial.getPos();

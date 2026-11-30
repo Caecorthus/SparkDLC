@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.partyanimal;
 
+import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
@@ -16,6 +17,7 @@ import dev.caecorthus.sparkdlc.role.killer.silencer.SilencerQuietService;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRuntimeComponent;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastCover;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -333,9 +335,9 @@ public final class PartygoerWeaponHits {
     }
 
     /**
-     * Every Partygoer caught in a blast dies with {@code deathReason} (feet or centre inside the sphere, visible from
-     * the centre). Collected first so one kill never changes the set seen by the rest.
-     * 爆炸范围内的每只派对客都以 deathReason 死亡（脚下或中心位于球内，且爆心可见）。先收集，避免一次击杀影响其余判定。
+     * Every Partygoer caught in a blast dies with {@code deathReason} (feet or centre inside the sphere, and the shared
+     * blast cover lets the blast reach it). Collected first so one kill never changes the set seen by the rest.
+     * 爆炸范围内的每只派对客都以 deathReason 死亡（脚下或中心位于球内，且共用爆炸遮挡判定能波及）。先收集，避免一次击杀影响其余判定。
      */
     public static void onBlast(ServerWorld world, Vec3d center, double radius, @Nullable Entity context,
                                @Nullable ServerPlayerEntity cause, Identifier deathReason) {
@@ -343,9 +345,10 @@ public final class PartygoerWeaponHits {
             return;
         }
         Box search = new Box(center, center).expand(radius + 2.0);
+        GrenadeBlastService.TargetCover cover = GrenadeBlastService.targetCover(world, center, radius, context);
         List<PartygoerEntity> caught = world.getEntitiesByClass(PartygoerEntity.class, search,
                 partygoer -> PartygoerHitGeometry.isTargetable(partygoer)
-                        && PartygoerHitGeometry.caughtInBlast(world, center, radius, partygoer, context));
+                        && PartygoerHitGeometry.caughtInBlast(cover, center, radius, partygoer));
         for (PartygoerEntity partygoer : caught) {
             PartygoerService.killByWeapon(cause, partygoer, deathReason);
         }
@@ -697,11 +700,12 @@ public final class PartygoerWeaponHits {
     /**
      * Potion Gunner shell blast ({@code MagicianPuppetHits.onPotionShellBlast}, after the Seeker blast and before the
      * shell's own targets). Only the TR shell kills (its item names the type): every Partygoer the player rule would
-     * catch dies — feet in the 5×5×5 cube, clear line from the centre to its feet, body centre or eyes
-     * ({@code sparkdlc:potion_shell}). In flight the shell already stops at a Partygoer (any non-player living entity
-     * stops it), so a direct hit bursts on it.
+     * catch dies — feet in the shell's cube (9×9×9), and the blast reaching its feet, body centre or eyes along the
+     * grenades' hardness rays ({@code PotionBlastCover}; {@code sparkdlc:potion_shell}). In flight the shell already
+     * stops at a Partygoer (any non-player living entity stops it), so a direct hit bursts on it.
      * 药炮手炮弹爆炸（在搜寻者爆炸之后、炮弹自身目标之前）。只有 TR 炮弹致死（由其物品判断类型）：玩家规则会波及的每只派对客都死亡——
-     * 脚下位于 5×5×5 立方体内，且爆心到其脚部、身体中心或眼睛有一条无遮挡线段（sparkdlc:potion_shell）。飞行中的炮弹本就会停在
+     * 脚下位于炮弹的立方体（9×9×9）内，且爆炸沿手雷的硬度射线能到达其脚部、身体中心或眼睛（{@code PotionBlastCover}；
+     * sparkdlc:potion_shell）。飞行中的炮弹本就会停在
      * 派对客身上（任何非玩家生物都会挡下它），因此直接命中时在其身上爆炸。
      */
     public static void onPotionShellBlast(@Nullable ServerWorld world, @Nullable Vec3d center,
@@ -712,17 +716,21 @@ public final class PartygoerWeaponHits {
             return;
         }
         Identifier reason = SparkDlcDeathReasons.POTION_SHELL;
+        // The shell's own cover, with the Partygoer's measure of the cube and its three points.
+        // 炮弹自身的遮挡判定，沿用派对客对立方体的量法与它的三个采样点。
+        PotionBlastCover cover = PotionBlastCover.of(world, center, PotionShellType.TR);
         for (PartygoerEntity partygoer : PartygoerService.live(world)) {
             Box box = partygoer.getBoundingBox();
+            double dx = partygoer.getX() - center.x;
+            double dz = partygoer.getZ() - center.z;
+            double dyMin = box.minY - center.y;
+            double dyMax = box.maxY - center.y;
             if (!PartygoerHitGeometry.isTargetable(partygoer)
-                    || !PartygoerWeaponRules.inShellCube(PotionShellType.TR.size(),
-                    partygoer.getX() - center.x, partygoer.getZ() - center.z, box.minY - center.y,
-                    box.maxY - center.y)) {
+                    || !PartygoerWeaponRules.inShellCube(PotionShellType.TR.size(), dx, dz, dyMin, dyMax)) {
                 continue;
             }
-            if (DroneHitGeometry.segmentClear(world, center, partygoer.getPos(), null)
-                    || DroneHitGeometry.segmentClear(world, center, box.getCenter(), null)
-                    || DroneHitGeometry.segmentClear(world, center, partygoer.getEyePos(), null)) {
+            if (cover.reaches(PartygoerWeaponRules.shellCubeDistance(dx, dz, dyMin, dyMax),
+                    List.of(partygoer.getPos(), box.getCenter(), partygoer.getEyePos()))) {
                 PartygoerService.killByWeapon(gunner, partygoer, reason);
             }
         }

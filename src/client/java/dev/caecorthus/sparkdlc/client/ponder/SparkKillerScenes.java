@@ -132,8 +132,10 @@ final class SparkKillerScenes {
     /** The TR shell's trail: its colour 0xD8432F as dust of scale 1 (PotionShellEntity.spawnTrail). TR 弹的烟迹：本色 0xD8432F 的粉尘，大小 1。 */
     private static final DustParticleEffect SHELL_TRAIL =
             new DustParticleEffect(new Vector3f(0xD8 / 255f, 0x43 / 255f, 0x2F / 255f), 1.0f);
-    /** Half the TR shell's 5-block blast cube (PotionShellType.TR, PotionBlastRings.half). TR 弹 5 格爆炸立方体的一半。 */
-    private static final double TR_HALF = 2.5;
+    /** Half the TR shell's 9-block blast cube (PotionShellType.TR, PotionBlastRings.half). TR 弹 9 格爆炸立方体的一半。 */
+    private static final double TR_HALF = 4.5;
+    /** The stages' plate width. 舞台底板的边长。 */
+    private static final double PLATE = 7;
     /** The backblast lane and its particle spacing (PotionGunnerRules, PotionBackblastService). 尾焰通道长度与粒子间距。 */
     private static final double BACKBLAST_LENGTH = 4.0;
     private static final double BACKBLAST_STEP = 0.25;
@@ -894,15 +896,21 @@ final class SparkKillerScenes {
      * screen. Holding right-click only scopes (the zoom is the gunner's own screen). A left-click fires with no swing: the
      * shell leaves 0.1 below the eyes at 2.5 blocks a tick, straight for 50 blocks, trailing dust in its colour and
      * smoke, and bursts on the first block or living player (allies too) with Wathe's big flash, smoke and shell
-     * debris. TR kills everyone whose feet lie in the 5 x 5 x 5 cube with a line of sight (ordinary kills: shields
-     * hold), the gunner and allies included; DK, AC and MR only touch non-allies. Every shot vents flame and smoke
-     * 4 blocks straight back from the eyes (cut at the first block) and makes one ordinary kill on the nearest player
-     * there, any faction.
+     * debris. TR kills everyone whose body overlaps the 9 x 9 x 9 cube and whom the blast reaches along the grenades'
+     * hardness rays (PotionBlastCover: furniture and other soft blocks only shorten the reach; walls, train doors and
+     * windows stop it; ordinary kills: shields hold), the gunner and allies included; DK, AC and MR, under the same
+     * cover in their own cubes, only touch non-allies. Every shot vents flame and smoke 4 blocks straight back from the
+     * eyes (cut at the first block) and makes one ordinary kill on the nearest player there, any faction. The cube
+     * around this burst covers the whole 7 x 7 stage, so the gunner, 2.4 blocks from it, falls with everyone else, and
+     * the red frame is the cube's footprint clipped to the plate.
      * 药炮手的反坦克炮筒：绑定，手持不隐藏，开不开镜都是双手扛着（CROSSBOW_HOLD）。在背包界面装填一发炮弹。按住右键只是开镜
      * （放大只发生在药炮手自己的画面里）。左键开火，不挥手：炮弹从眼睛下方 0.1 处以每 tick 2.5 格射出，50 格内笔直飞行，拖着
-     * 本色粉尘与烟，撞上第一个方块或存活玩家（含队友）就爆炸，伴随 Wathe 的大闪光、烟雾和炮弹碎片。TR 弹击杀脚下位于
-     * 5 × 5 × 5 立方体内且视线可达的所有人（普通击杀，护盾能挡），药炮手本人与队友也不例外；DK、AC、MR 弹只影响非队友。每次
-     * 开火都会从眼睛向正后方喷出 4 格火焰与烟（遇方块截断），对其中最近的一名玩家进行一次普通击杀，不分阵营。
+     * 本色粉尘与烟，撞上第一个方块或存活玩家（含队友）就爆炸，伴随 Wathe 的大闪光、烟雾和炮弹碎片。TR 弹击杀身体与
+     * 9 × 9 × 9 立方体重叠、且爆炸沿手雷的硬度射线能到达的所有人（PotionBlastCover：家具等软方块只缩短射程，墙、列车门和
+     * 车窗照样挡住；普通击杀，护盾能挡），药炮手本人与队友也不例外；DK、AC、MR 弹在各自的立方体内用同样的遮挡判定，只影响
+     * 非队友。每次开火都会从眼睛向正后方喷出 4 格火焰与烟（遇方块截断），对其中最近的一名玩家进行一次普通击杀，不分阵营。
+     * 本场景中这次爆炸的立方体盖住整个 7 × 7 舞台，所以离爆心 2.4 格的药炮手与其他人一同倒下，红框是立方体的地面范围裁到
+     * 底板以内的部分。
      */
     static void potionGunner(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_potion_gunner", "药炮手：反坦克炮筒");
@@ -952,17 +960,21 @@ final class SparkKillerScenes {
         Actors.fall(scene, struck);
         Actors.fall(scene, beside);
         Actors.fall(scene, behind);
+        // The gunner's own box is 2.4 blocks from the burst on both axes, inside the 4.5 half edge with nothing in
+        // between, so the TR shell kills him too (the body ends the scoping).
+        // 药炮手自己的碰撞箱在两个轴上都离爆心 2.4 格，位于 4.5 的半边长之内且中间没有遮挡，所以 TR 弹把他也炸死
+        // （倒下即结束开镜）。
+        Actors.fall(scene, gunner);
         blastSquare(scene, impact, TR_HALF, 110);
         scene.idle(20);
         SceneCaptions.keyframeCaption(scene, 70, "左键发射：炮弹笔直飞出，撞上人或墙就爆炸");
         scene.idle(80);
         scene.overlay().showText(80)
                 .colored(PonderPalette.RED)
-                .text("TR 弹：5×5 范围内的人一般都会被炸死（红框示意）")
+                .text("TR 弹：9×9 范围内的人一般都会被炸死（红框示意）")
                 .independent()
                 .attachKeyFrame();
         scene.idle(90);
-        Actors.charge(scene, gunner, false);
         scene.overlay().showText(90)
                 .colored(PonderPalette.RED)
                 .text("开火时正后方 4 格内最近的人一般会被尾焰烧死，不分敌我")
@@ -1862,13 +1874,22 @@ final class SparkKillerScenes {
         serverParticles(scene, new ItemStackParticleEffect(ParticleTypes.ITEM, shell), at, 100, 0, 0, 0, 1.0);
     }
 
-    /** The blast cube's footprint as a red square on the floor. 爆炸立方体在地面上的范围，画成红色方框。 */
+    /**
+     * The blast cube's footprint as a red frame on the floor, clipped to the plate (as SparkRoleItemScenes.footprint
+     * clips the other shells'): a cube wider than the stage is drawn as the plate's own edge.
+     * 爆炸立方体在地面上的范围，画成红色方框，只画底板以内（与 SparkRoleItemScenes.footprint 对其他炮弹的裁剪相同）：比舞台
+     * 还宽的立方体画出来就是底板的边。
+     */
     private static void blastSquare(SceneBuilder scene, Vec3d center, double half, int ticks) {
         double y = 1.02;
-        Vec3d a = new Vec3d(center.x - half, y, center.z - half);
-        Vec3d b = new Vec3d(center.x + half, y, center.z - half);
-        Vec3d c = new Vec3d(center.x + half, y, center.z + half);
-        Vec3d d = new Vec3d(center.x - half, y, center.z + half);
+        double minX = Math.max(0, center.x - half);
+        double maxX = Math.min(PLATE, center.x + half);
+        double minZ = Math.max(0, center.z - half);
+        double maxZ = Math.min(PLATE, center.z + half);
+        Vec3d a = new Vec3d(minX, y, minZ);
+        Vec3d b = new Vec3d(maxX, y, minZ);
+        Vec3d c = new Vec3d(maxX, y, maxZ);
+        Vec3d d = new Vec3d(minX, y, maxZ);
         scene.overlay().showLine(PonderPalette.RED, a, b, ticks);
         scene.overlay().showLine(PonderPalette.RED, b, c, ticks);
         scene.overlay().showLine(PonderPalette.RED, c, d, ticks);

@@ -257,9 +257,10 @@ Current build baseline:
     Black Raven without its own body-distance check; null otherwise, also when SparkFactionAPI shields the owner from
     the attacker for `wathe:knife` (the frozen signature has no action; callers still check their own). `SparkRoleApi.killCrowsInBlast(ServerWorld,
     Vec3d, double radius, ServerPlayerEntity killer, Identifier deathReason)` kills the owner of every crow in the
-    closed sphere with a clear line from the centre (`BlackRavenCrowHits.onBlast`, the M67 measure, the reason passed
-    through as the same instance; an owner SparkFactionAPI shields from `killer` for that reason is skipped) and
-    returns the count. Not an API: `BlackRavenCrowTargets.deviceSquared(ServerPlayerEntity, Vec3d, Vec3d)` lowers its
+    closed sphere that the shared blast cover reaches from the centre (`BlackRavenCrowHits.onBlast`, the M67 measure,
+    `GrenadeBlastService.targetCover` since 2026-11-27; the reason passed through as the same instance; an owner
+    SparkFactionAPI shields from `killer` for that reason is skipped) and returns the count. Not an API:
+    `BlackRavenCrowTargets.deviceSquared(ServerPlayerEntity, Vec3d, Vec3d)` lowers its
     own device distance to the nearest Bomber drone (`DroneWeaponHits.nearestDroneSquared`; a direct call since stage 3,
     before that SparkStrength's `@Pseudo` `DroneSparkWitchCrowTargetsMixin` at RETURN).
 - `role/civilian/apprentice/`: Apprentice instinct and ability runtime, plus the 2026-10-06 buff (owner decisions
@@ -748,9 +749,10 @@ Current build baseline:
     copied player's UUID and name; its owner UUID is a server-only field, never synced.
   - Ending a puppet: `MagicianPuppetHits` has one entry per damage source on the Seeker-device pattern
     (`SeekerDeviceHits`): revolver/derringer at the `recordItemUse` anchor, the knife at HEAD priority 2300 after the
-    SparkTraits guards, blasts as a sphere with line of sight; every entry validates weapon, reach, aim and line of
-    sight, refuses the Magician's own puppet and spectators, and costs the attacker what a real hit costs without the
-    innocent-shot punishment or mood loss (D3). All entries end in `MagicianPlaybackManager.endPuppet`, which leaves
+    SparkTraits guards, blasts as a sphere with the shared blast cover (`GrenadeBlastService.targetCover`, since
+    2026-11-27); every entry validates weapon, reach, aim and line of sight, refuses the Magician's own puppet and
+    spectators, and costs the attacker what a real hit costs without the innocent-shot punishment or mood loss (D3).
+    All entries end in `MagicianPlaybackManager.endPuppet`, which leaves
     a decoy body stamped with the Civilian cover role through the Wraith death-role seam and SparkStrength's Coroner
     snapshot (`CoronerService.recordBodyRole`, 2026-10-16) (D1), registers it in the
     server-only `MagicianDecoyBodies` (D2) and pays the Magician 50 coins when anyone other than the Magician ended
@@ -4242,6 +4244,46 @@ Current build baseline:
 
 ## Runtime Invariants
 
+Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
+Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no
+longer routes around obstacles. A player whose feet are inside the radius is hit when at least 9 of 27 points in their
+box are reached in a straight line from the centre of the blast entity's box. The reach a ray uses is its length plus,
+for every block collision box it crosses, the length inside times `reachPerBlock(hardness) - 1`, with
+`reachPerBlock(h) = (5 + h) / (5 - h)` (`GrenadeBlastGeometry`): hardness 0.5 (Wathe furniture) uses 1.22 per block,
+2 (marble, metal sheet) 2.33, 3 uses 4 and 4 uses 9. Hardness 5 or more, negative hardness (unbreakable: Wathe's steel,
+wood panelling, hull and culling glass, train doors) and unloaded chunks stop the ray, so the train's walls, windows and
+doors stop it. The mod's own yellowed wallpaper and damp carpet blocks copy wool (0.8, 1.38 per block) and give
+little cover; thin glass panels and vent hatches (0.3, 1/16 thick) almost none. The boxes come from the same walk as
+`getBlockCollisions`, with the blast entity as shape context, so player-only door passing never changes the cover.
+Every other target of a sphere blast uses the same rays through `GrenadeBlastService.targetCover(world, center,
+radius, context).reaches(reference, samples)`: Seeker devices (`SeekerDeviceHits.onBlast`: Wathe grenade, M67, Potion
+Gunner shell), Magician puppets (`MagicianPuppetHits.onBlast` / `onM67Blast`), Black Raven crows
+(`BlackRavenCrowHits.onBlast` / `onGrenadeBlast` / `onM67Blast`, `SparkRoleApi.killCrowsInBlast`), Bomber drones
+(`DroneCombatService.breakDronesInBlast`, `DroneHitGeometry.caughtInBlast`) and Partygoers
+(`PartygoerWeaponHits.onBlast` / `onGrenadeBlast`, `PartygoerHitGeometry.caughtInBlast`). Each keeps its own sphere
+test on its reference point (box centre; a Partygoer the nearer of feet and body centre) and its own sample points,
+and is caught when the ray to some sample adds, inside blocks, at most the reach left after the reference distance:
+in open air this is the old plain sphere, a stopping block on every sample ray protects as a blocked line of sight
+did, and soft blocks only shorten the reach. The walk's shape context is the blast entity for drones and Partygoers
+and absent for the rest, as their old line of sight had it; the block snapshot is taken on the first `reaches` call,
+so a blast with no target in range walks no blocks. The Potion Gunner's four shells use the same rays in cube form
+since owner 2026-11-30: first the TR shell ("炸的范围不知道为什么奇小无比", which also grew its cube from 5 to 9), then
+GW-DK, GW-AC and GW-MR ("剩下三种弹也改成手雷一样的射线"). Until then every shell's cube check needed a clear COLLIDER
+line to one of 3 sight points, so any block with a collision box protected whoever stood behind it.
+`role/witch/potiongunner/shell/PotionBlastCover` (`of(world, center, type)`, `catches(entity)`,
+`reaches(cubeDistance, samples)`) has no per-type branch: it asks `targetCover` with half the cube edge as the radius
+(N/2: 2.5 for GW-DK, 3.5 for GW-AC, 1.5 for GW-MR, 4.5 for TR) and no shape context. A target whose body overlaps the
+N×N×N cube is caught when, for one of its three sight points (feet + 0.1, body centre, eyes), the ray from the blast
+centre adds, inside blocks, at most the reach left: N/2 minus the Chebyshev distance from the centre to its box
+(`PotionBlastRings.cubeDistance`, 0 when the centre is inside the box). In open air this is the plain cube; soft
+blocks only shorten the reach; hardness 5 or more, unbreakable blocks and unloaded chunks still stop it. It is the
+player rule of all four shells and the rule for what only the TR cube catches besides players: Raven Form crows
+(`PotionBlastResolver.addCrows`), Magician puppets (`MagicianPuppetHits.onPotionShellBlast`) and Partygoers
+(`PartygoerWeaponHits.onPotionShellBlast`, which keep their own measure, `PartygoerWeaponRules.shellCubeDistance`:
+feet inside the horizontal square, body overlapping the vertical slab, samples feet, body centre and eyes).
+Unchanged: where a shell that hits a body bursts (`PotionShellEntity.bodyBurst`, still clear COLLIDER segments), the
+launcher backblast lanes, the Mini Wither burst, the Holy Flash, and melee and gun line of sight.
+
 Native Wathe factions (owner D1-D7, 2026-11-04). `fabric.mod.json` declares
 `custom."sparkdlc:native_wathe_factions"` = `{"sparkdlc:jiahao": "JIAHAO", "sparkdlc:witch": "WITCH"}`;
 SparkFactionAPI `0.1.6.0` reads it while Wathe's `Faction` class initializes and appends both constants (sorted by
@@ -4806,8 +4848,9 @@ a clear line to a point of the device, else only through the 25° / 15-point-sam
 (`SeekerDamageRules.gunAimedAndVisible`); nothing breaks through walls. The SparkStrength Serial Killer pistols
 break a device with that revolver rule (recorded as `REVOLVER`) through `SparkRoleApi.hitGunWorldTarget`. Rays and
 projectiles are nearest-wins (a nearer device takes the hit, the player behind is not hit); blasts (Wathe grenade,
-SparkStrength M67, Potion Gunner shell) break every device in a sphere with line of sight and still kill players as
-before. An M67 breaks devices only when the round is ACTIVE and its thrower holds a match role
+SparkStrength M67, Potion Gunner shell) break every device in a sphere that the shared blast cover reaches (Blast
+cover under Runtime Invariants) and still kill players as before. An M67 breaks devices only when the round is ACTIVE
+and its thrower holds a match role
 (`item/m67/M67MatchBlastHits`, the `util/OffMatchUse` rule); SparkStrength's presentation-only M67s
 (non-participants, or thrown during STARTING or STOPPING) break nothing. Sources with no hit or damage geometry never
 break a device: the firecracker (sound only), the Bomber timed bomb (kills only its holder), and the
@@ -6154,10 +6197,21 @@ special-accomplice pool from `PotionGunnerFeatureService`, and its post-promotio
   axis, else on the face as before (a seated player's axis can be inside the stool or couch, and furniture still
   blocks): the flat-crowd probe showed a front-face centre reached only 2.2 blocks behind the struck player, where the
   rest of a crowd stands. The area is an N×N×N cube around the impact that any part of the body overlaps (box faces
-  within N/2 on every axis, 2026-10-30; it was the feet point horizontally), plus line of sight (furniture and walls
-  block; owner 2026-10-30). It does not catch spectators, Wathe-dead players, or SparkTraits Last Escape players.
-  Falloff comes in rings by horizontal Chebyshev distance (`PotionBlastRings`: 5 → 100/67/33%, 7 → 100/75/50/25%, 3 →
-  100/50%).
+  within N/2 on every axis, 2026-10-30; it was the feet point horizontally): N is 5 for GW-DK, 7 for GW-AC, 3 for
+  GW-MR and 9 for TR (owner 2026-11-30, "炸的范围不知道为什么奇小无比"; TR was 5 until then). Cover is
+  `PotionBlastCover`, the grenades' hardness rays in cube form (Blast cover under Runtime Invariants), for all four
+  shells since owner 2026-11-30 (TR together with its new size; GW-DK, GW-AC and GW-MR by "剩下三种弹也改成手雷一样的
+  射线"): the ray from the blast centre to the feet + 0.1, the body centre or the eyes may add, inside blocks, at most
+  N/2 minus `PotionBlastRings.cubeDistance` (the Chebyshev distance from the centre to the body's box), so furniture
+  and other soft blocks only shorten the reach, while unbreakable blocks (the train's walls, doors and windows),
+  hardness 5 or more and unloaded chunks stop it. Until then every shell needed line of sight, a clear COLLIDER
+  segment to one of those three points (furniture and walls blocked; owner 2026-10-30). Where a body hit bursts
+  (`bodyBurst`, above) still goes by clear segments for every shell. No shell catches spectators, Wathe-dead
+  players, or SparkTraits Last Escape players. Falloff comes in rings by horizontal Chebyshev distance
+  (`PotionBlastRings`: 5 → 100/67/33%, 7 → 100/75/50/25%, 3 → 100/50%; a 9 cube has rings 0-4, which TR, a kill,
+  never reads).
+  - Seeker devices break in the sphere of radius N/2 (`PotionBlastRings.half`, 4.5 for TR) that the shared blast cover
+    reaches, and the BEAR smoke hole (`RangedSmokeCarve.blast`) has the same radius.
   - GW-DK, GW-AC and GW-MR skip the witch faction (effective faction, unknown fails closed) and the gunner.
   - TR keeps everyone, the gunner and witch allies included.
   - While the gunner is online, every non-self target also needs the gunner's `canAffectPlayer`, Vendetta isolation
@@ -6913,9 +6967,9 @@ Seeker car.
     - Wathe grenade (NoellesRoles Bomber and SparkTraits Bomb Maniac grenades too): `BlackRavenCrowGrenadeMixin`
       (`@WrapMethod` on `onCollision`) runs its own crow pass after a live grenade exploded (discarded by Wathe's
       server branch), never through Wathe's player list (SparkStrength refilters that by each player's own box):
-      `onGrenadeBlast`, the 3-block sphere on the grenade box centre with a clear line, inside the thrower's Judge
-      attribution, skipping owners the loop already tried to kill (`recordBlastAttempts` through the kill link) and
-      dead ones; `killOwnerVia`, `wathe:grenade`, thrower credited; none.
+      `onGrenadeBlast`, the 3-block sphere on the grenade box centre with the shared blast cover, inside the thrower's
+      Judge attribution, skipping owners the loop already tried to kill (`recordBlastAttempts` through the kill link)
+      and dead ones; `killOwnerVia`, `wathe:grenade`, thrower credited; none.
     - Hunter shotgun: crow step first on every pellet ray in `DoubleBarrelShotgunItem#fire` (read-only, volumes +0.5 vs
       that ray's nearest player, puppets, devices); the owner joins the victims at the crow's entry; `wathe:gun`; none
       (no shotgun innocent rule).
@@ -6946,12 +7000,13 @@ Seeker car.
       crow's owner on the tick segment to the axe's own `onEntityHit` (it pierces on); `noellesroles:throwing_axe`;
       none.
     - Potion Gunner: the shell bursts on a crow (vanilla collision; `crowBeforeDevice` before the Seeker sweep); only
-      TR kills, and `PotionBlastResolver.addCrows` adds the owner of every crow the player rule catches (cube, sight
-      line, flags, reward); the backblast lane measures crows by the player rule (`backblastLane`);
+      TR kills, and `PotionBlastResolver.addCrows` adds the owner of every crow the player rule catches (the 9×9×9
+      cube and the shells' blast cover measured at the crow, `PotionBlastCover.catches`, since 2026-11-30; flags, reward);
+      the backblast lane measures crows by the player rule (`backblastLane`);
       `sparkdlc:potion_shell` / `sparkdlc:potion_backblast`; none.
     - Murderous Witch Death Ray: `withPiercedCrows` adds every crow on the visible ray (volumes +0.2);
       `sparkdlc:pierced_by_ray`; none.
-    - SparkStrength M67: `M67MatchBlastHits` → `onM67Blast` (sphere 5, line of sight); `killOwnerVia`,
+    - SparkStrength M67: `M67MatchBlastHits` → `onM67Blast` (sphere 5, shared blast cover); `killOwnerVia`,
       `wathe:grenade`; none. SparkStrength Serial Killer pistols: `SparkRoleApi.hitGunWorldTarget` →
       `onAddonGunShot` (SparkFactionAPI veto, `ShouldPunishGunShooter` custom punishment, `killOwnerVia`, `wathe:gun`).
     - SparkStrength Veteran knife, Coroner instant silent knife and Silencer knife: their HEAD takeovers in

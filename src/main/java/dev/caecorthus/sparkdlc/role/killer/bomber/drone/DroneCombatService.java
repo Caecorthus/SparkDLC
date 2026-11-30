@@ -61,10 +61,10 @@ import java.util.UUID;
  *   <li>{@link #destroy}: grenade drone drops its M67 as a pickable item (never explodes) and returns to the owner on a
  *   45 s cooldown; bomb drone detonates immediately.
  *   投弹无人机掉落可拾取的 M67（不会爆炸）并以 45 秒冷却返还主人；炸弹无人机立即引爆。</li>
- *   <li>{@link #detonate}: bomb drone blast, radius {@link DroneRules#BOMB_BLAST_RADIUS}, M67 path judgement, kills
- *   credited to the owner with the NoellesRoles bomb death reason; then kills the Black Raven behind every
+ *   <li>{@link #detonate}: bomb drone blast, radius {@link DroneRules#BOMB_BLAST_RADIUS}, shared blast cover rule,
+ *   kills credited to the owner with the NoellesRoles bomb death reason; then kills the Black Raven behind every
  *   Raven Form crow in the radius ({@code SparkRoleApi.killCrowsInBlast}); chains into other drones in the blast.
- *   炸弹无人机爆炸，沿用 M67 路径判定，击杀归属主人并使用 NoellesRoles 炸弹死因；随后处死半径内每只化鸦乌鸦
+ *   炸弹无人机爆炸，沿用共用的爆炸遮挡判定，击杀归属主人并使用 NoellesRoles 炸弹死因；随后处死半径内每只化鸦乌鸦
  *   背后的黑羽鸦（SparkRoleApi.killCrowsInBlast）；会连锁击毁范围内的其他无人机。</li>
  * </ul>
  *
@@ -388,9 +388,9 @@ public final class DroneCombatService {
     }
 
     /**
-     * Point form: drones whose box centre is inside the sphere with line of sight to the centre break (bomb drones
-     * chain-detonate). Collected first so one break never changes the set seen by the rest.
-     * 点形式：箱体中心位于球内且与爆心有视线的无人机被击毁（炸弹无人机连锁引爆）。先收集，避免一次击毁影响其余判定。
+     * Point form: drones whose box centre is inside the sphere and that the shared blast cover lets the blast reach
+     * break (bomb drones chain-detonate). Collected first so one break never changes the set seen by the rest.
+     * 点形式：箱体中心位于球内且共用爆炸遮挡判定能波及的无人机被击毁（炸弹无人机连锁引爆）。先收集，避免一次击毁影响其余判定。
      */
     public static void breakDronesInBlast(ServerWorld world, Vec3d center, double radius, @Nullable Entity context,
                                           @Nullable ServerPlayerEntity cause) {
@@ -398,8 +398,9 @@ public final class DroneCombatService {
             return;
         }
         Box search = new Box(center, center).expand(radius + 1.0);
+        GrenadeBlastService.TargetCover cover = GrenadeBlastService.targetCover(world, center, radius, context);
         List<DroneEntity> caught = world.getEntitiesByClass(DroneEntity.class, search, drone -> drone != context
-                && usable(drone) && DroneHitGeometry.caughtInBlast(world, center, radius, drone, context));
+                && usable(drone) && DroneHitGeometry.caughtInBlast(cover, center, radius, drone));
         for (DroneEntity drone : caught) {
             destroy(drone, cause);
         }

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.inventory.layout;
 
+import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHudLayout;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -51,11 +52,25 @@ public final class InventoryScreenLayout {
     public static final int BACKPACK_WELL_DY = -15;
     public static final int HOTBAR_WELL_DY = 7;
     public static final int RULE_DY = 4;
-    /** Equipment panel: four armour wells on the slot pitch, the 32x64 body figure, the headset well. / 装备面板。 */
+    /**
+     * Equipment panel: four armour wells on the slot pitch, then the headset well at the bottom of the column; the
+     * player's front portrait is 16x32 skin pixels at an integer scale, preferably 2..5, never less content height than
+     * scale 3 needs. / 装备面板：按槽位间距排列的四个护甲凹槽，耳机格位于该列底部；玩家正面像为 16x32 皮肤像素、整数倍缩放
+     * （优先 2..5），内容高度不少于 3 倍所需。
+     */
     public static final int ARMOUR_WELLS = 4;
-    public static final int FIGURE_WIDTH = 32;
-    public static final int FIGURE_HEIGHT = 64;
     public static final int COLUMN_HEIGHT = ARMOUR_WELLS * SLOT_PITCH;
+    public static final int PORTRAIT_WIDTH = 16;
+    public static final int PORTRAIT_HEIGHT = 32;
+    public static final int PORTRAIT_MAX_SCALE = 5;
+    public static final int PORTRAIT_MIN_SCALE = 2;
+    public static final int PORTRAIT_MIN_CONTENT = 3 * PORTRAIT_HEIGHT;
+    /**
+     * The 装备 block never starts above this: the bottom of the top-left HUD's flag row (the mood flag and its
+     * percentage, drawn while the screen is open), which sits over the block's columns.
+     * 装备块的顶边不高于此值：左上角 HUD 旗帜行（心情旗帜及其百分比，界面打开时仍会绘制）的底边，它位于装备块所在的横向范围内。
+     */
+    public static final int EQUIPMENT_MIN_TOP = TopLeftHudLayout.WATHE_FLAG_Y + TopLeftHudLayout.FLAG_HEIGHT;
     /** Shop panel: well pitch, label 1 px under the well, row pitch (well + 1 + label + 2). / 商店面板。 */
     public static final int SHOP_PITCH = 24;
     public static final int LABEL_GAP = 1;
@@ -196,10 +211,13 @@ public final class InventoryScreenLayout {
     }
 
     /**
-     * The 装备 panel: armour wells head, chest, legs, feet; the body figure rectangle; the headset well or null.
-     * 装备面板：头、胸、腿、脚四个护甲凹槽；身体示意图矩形；耳机凹槽（可为 null）。
+     * The 装备 panel: armour wells head, chest, legs, feet; the player portrait's rectangle and its integer scale (one
+     * skin pixel = {@code portraitScale} GUI pixels); the headset well or null.
+     * 装备面板：头、胸、腿、脚四个护甲凹槽；玩家正面像的矩形及其整数缩放（一个皮肤像素 = {@code portraitScale} 个 GUI 像素）；
+     * 耳机凹槽（可为 null）。
      */
-    public record EquipmentPanel(Rect bounds, List<Point> armourWells, Rect figure, @Nullable Point headsetWell) {
+    public record EquipmentPanel(Rect bounds, List<Point> armourWells, Rect portrait, int portraitScale,
+                                 @Nullable Point headsetWell) {
     }
 
     /**
@@ -259,10 +277,23 @@ public final class InventoryScreenLayout {
         InventoryPanel inventory = inventory(sx, sy, contents.backpackRow());
         Rect inv = inventory.bounds();
         int centerX = sx + STRIP_WIDTH / 2;
-        EquipmentPanel equipment = contents.equipment() ? equipment(sx, inv.y(), contents.headsetCell()) : null;
         ShopPanel shop = contents.shopEntries() > 0
                 ? shop(screenWidth, centerX, inv.y() - GAP, contents.shopEntries(), contents.shopPages()) : null;
+        // The 装备 block spans the right column (shop, inventory, action) that starts at sx. A zone that reaches left of
+        // sx is not part of it: the block stays clear of it instead. The action panel dodges the block laid out for
+        // the column without it; the block then grows down to an action panel that sits in the column.
+        // 装备块纵跨从 sx 开始的右侧列（商店、背包、技能）。伸到 sx 左侧的区域不属于该列，装备块改为避开它。技能面板避开按不含它的
+        // 列排布的装备块；技能面板位于该列中时，装备块再向下延伸到它的底边。
+        boolean shopInColumn = shop != null && shop.bounds().x() >= sx;
+        int columnTop = shopInColumn ? shop.bounds().y() : inv.y();
+        int minTop = Math.max(EQUIPMENT_MIN_TOP, shop != null && !shopInColumn ? shop.bounds().bottom() + GAP : 0);
+        EquipmentPanel equipment = contents.equipment()
+                ? equipment(screenHeight, sx, columnTop, inv.bottom(), minTop, contents.headsetCell()) : null;
         ActionPanel action = action(screenWidth, centerX, inv.bottom() + GAP, equipment, contents);
+        if (equipment != null && action != null && action.bounds().x() >= sx) {
+            equipment = equipment(screenHeight, sx, columnTop, Math.max(inv.bottom(), action.bounds().bottom()), minTop,
+                    contents.headsetCell());
+        }
         int lowest = action != null ? Math.max(inv.bottom(), action.bounds().bottom()) : inv.bottom();
         return new Result(screenWidth, screenHeight, inventory, equipment, shop, action, centerX, lowest + GAP);
     }
@@ -287,26 +318,57 @@ public final class InventoryScreenLayout {
     }
 
     /**
-     * 装备: right edge {@code sx - 4}, top = the inventory panel's top; width
-     * {@code 3 + 4 + 18 + 4 + 32 + 4 (+ 18 + 4) + 3}, height {@code 15 + 72 + 5}. The figure is 4 px right of the
-     * armour column and centred on it; the headset well is level with the head well, 4 px right of the figure.
-     * 装备面板：右边缘 {@code sx - 4}，顶边与背包面板相同；示意图在护甲列右侧 4 像素并与其垂直居中；耳机格与头部格同高，
-     * 位于示意图右侧 4 像素。
+     * 装备 (spec §2b): right edge {@code sx - 4}; top and bottom are the column's ({@code columnTop} ..
+     * {@code columnBottom}, the top cut at {@code minTop}: the top-left HUD's flag row, or a wide shop row) when that is
+     * tall enough, otherwise the block is as tall as scale 3 needs (content 96) and shares the column's bottom, growing
+     * upward (kept at or below {@code minTop} and on screen, it then grows down). Unlike §2b's "vertically centred on
+     * the column", the block keeps the column's bottom so the space under it stays the docked guidebook's. Inside: the player portrait
+     * (16x32 skin pixels at scale {@code s}) on the left, vertically centred in the content; 4 px right of it the
+     * armour column head, chest, legs, feet on the slot pitch from the content top, and the headset well at the
+     * bottom of the content. Width {@code 7 + 16s + 4 + 18 + 7}; {@code s} is the largest of 2..5 that fits the content
+     * height and keeps the block at x >= 2, else 1 (the last resort, which always fits from 320 px of width up).
+     * 装备块（规范 §2b）：右边缘 {@code sx - 4}；列足够高时上下边与列（{@code columnTop} .. {@code columnBottom}，顶边截于
+     * {@code minTop}：左上角 HUD 的旗帜行或宽商店行）对齐，否则块高为 3 倍所需（内容 96）并与列底边对齐、向上延伸（不高于
+     * {@code minTop} 且留在屏幕内，受限时向下延伸）。与 §2b 的“在列上垂直居中”不同，块保持列的底边，使其下方空间留给停靠的指南。内部：左侧为玩家正面像（16x32 皮肤像素、缩放
+     * {@code s}），在内容区垂直居中；其右 4 像素为护甲列（头、胸、腿、脚，从内容顶边起按槽位间距排列），耳机格位于内容区底部。宽度
+     * {@code 7 + 16s + 4 + 18 + 7}；{@code s} 取 2..5 中能放进内容高度且使块左边缘不小于 2 的最大值，否则取 1（最后手段，界面宽
+     * 320 起总能放下）。
      */
-    static EquipmentPanel equipment(int sx, int top, boolean headset) {
-        int width = INSET + WELL + PADDING + FIGURE_WIDTH + PADDING + (headset ? WELL + PADDING : 0) + FRAME;
-        int height = CONTENT_TOP + COLUMN_HEIGHT + CONTENT_BOTTOM;
+    static EquipmentPanel equipment(int screenHeight, int sx, int columnTop, int columnBottom, int minTop,
+                                    boolean headset) {
+        int columnHeight = columnBottom - Math.max(columnTop, minTop);
+        int armourColumn = COLUMN_HEIGHT + (headset ? GAP + WELL : 0);
+        int content = Math.max(Math.max(columnHeight - CONTENT_TOP - CONTENT_BOTTOM, PORTRAIT_MIN_CONTENT),
+                armourColumn);
+        int height = CONTENT_TOP + content + CONTENT_BOTTOM;
+        int scale = 1;
+        for (int s = PORTRAIT_MAX_SCALE; s >= PORTRAIT_MIN_SCALE; s--) {
+            if (PORTRAIT_HEIGHT * s <= content && sx - GAP - equipmentWidth(s) >= SCREEN_MARGIN) {
+                scale = s;
+                break;
+            }
+        }
+        int width = equipmentWidth(scale);
         int x = sx - GAP - width;
-        int columnX = x + INSET;
-        int contentY = top + CONTENT_TOP;
+        // Taller than the column: the block keeps the column's bottom and grows upward, so the space under the
+        // inventory panel (the docked guidebook's) stays free. 比列高时：块保持列的底边向上延伸，使背包面板下方的空间
+        // （停靠指南所用）保持空闲。
+        int y = clamp(columnBottom - height, Math.max(minTop, SCREEN_MARGIN), screenHeight - SCREEN_MARGIN - height);
+        int contentY = y + CONTENT_TOP;
+        Rect portrait = new Rect(x + INSET, contentY + (content - PORTRAIT_HEIGHT * scale) / 2, PORTRAIT_WIDTH * scale,
+                PORTRAIT_HEIGHT * scale);
+        int columnX = portrait.right() + PADDING;
         List<Point> armour = new ArrayList<>(ARMOUR_WELLS);
         for (int i = 0; i < ARMOUR_WELLS; i++) {
             armour.add(new Point(columnX, contentY + i * SLOT_PITCH));
         }
-        int figureX = columnX + WELL + PADDING;
-        Rect figure = new Rect(figureX, contentY + (COLUMN_HEIGHT - FIGURE_HEIGHT) / 2, FIGURE_WIDTH, FIGURE_HEIGHT);
-        Point headsetWell = headset ? new Point(figureX + FIGURE_WIDTH + PADDING, contentY) : null;
-        return new EquipmentPanel(new Rect(x, top, width, height), List.copyOf(armour), figure, headsetWell);
+        Point headsetWell = headset ? new Point(columnX, contentY + content - WELL) : null;
+        return new EquipmentPanel(new Rect(x, y, width, height), List.copyOf(armour), portrait, scale, headsetWell);
+    }
+
+    /** Width of the 装备 block at portrait scale {@code scale}. / 正面像缩放为 {@code scale} 时装备块的宽度。 */
+    static int equipmentWidth(int scale) {
+        return INSET + PORTRAIT_WIDTH * scale + PADDING + WELL + INSET;
     }
 
     /**

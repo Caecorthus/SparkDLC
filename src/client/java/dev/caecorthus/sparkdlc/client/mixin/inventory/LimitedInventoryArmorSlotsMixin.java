@@ -4,10 +4,13 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.caecorthus.sparkdlc.client.gui.style.ExpressUi;
+import dev.caecorthus.sparkdlc.client.inventory.EquipmentPanelPainter;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
-import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorPanel;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
-import dev.caecorthus.sparkdlc.client.headset.LimitedInventoryHeadsetCell;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -29,23 +32,29 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Set;
 
 /**
- * Shows the vanilla armor slots 5..8 on Wathe's player inventory for every player (D10). Wathe's screen draws and
- * hit-tests only hotbar slots 36..44 and never sends a shift-click; these seams add the armor block as an inactive
- * widget, let Wathe's own click, drag, release and hover code find the armor slots, turn an eligible shift-click into
- * one vanilla {@code SWAP}, and put a cursor armor piece back into its empty armor slot before a close would offer it to
- * the hidden main inventory. Client presentation only: every move is a vanilla slot click the server validates with
- * the vanilla armor-slot rules; no packet, NBT or server rule changes. The slots are live exactly while the panel added
- * at {@code init} (gated by {@link LimitedInventoryArmorSlots#applies}) is shown.
- * BEAR WP4 (E1) adds the headset cell (handler slot 46) under the block through the same seams and gate: drawn,
- * hit-tested, focused, shift-clicked (one {@code SWAP}) and returned on close like an armor slot, but only on frames
- * where {@link LimitedInventoryArmorSlots#headsetShown} holds; the server validates with {@code HeadsetSlot.canInsert}.
- * 为所有玩家在 Wathe 玩家背包显示原版护甲槽 5..8（D10）。Wathe 界面只绘制并命中检测快捷栏槽 36..44，且从不发送
- * Shift 点击；这些接缝把护甲块作为不可交互控件加入，让 Wathe 自己的点击、拖动、松开与悬停代码能找到护甲槽，把
- * 符合条件的 Shift 点击转为一次原版 {@code SWAP}，并在关闭界面会把光标上的护甲放进隐藏主背包之前，将其放回自身的
- * 空护甲槽。仅为客户端展示：每次移动都是服务器按原版护甲槽规则校验的原版槽位点击；不改数据包、NBT 或服务器规则。
- * 护甲槽仅在 {@code init} 时加入的面板（由 {@link LimitedInventoryArmorSlots#applies} 控制）显示期间生效。
- * BEAR WP4（E1）经由相同接缝与开关在护甲块下方加入耳机格（46 号界面栏位）：像护甲槽一样绘制、命中检测、获得焦点、Shift 点击
- * （一次 {@code SWAP}）并在关闭时放回，但只在 {@link LimitedInventoryArmorSlots#headsetShown} 成立的帧生效；服务器以
+ * Shows the vanilla armor slots 5..8 on Wathe's player inventory for every player (D10), in the 装备 panel. Wathe's
+ * screen draws and hit-tests only hotbar slots 36..44 and never sends a shift-click; these seams paint the 装备 panel
+ * ({@link EquipmentPanelPainter}: portrait, wells, silhouettes) as a drawable, draw the slots into its wells, let
+ * Wathe's own click, drag, release and hover code find the armor slots, turn an eligible shift-click into one vanilla
+ * {@code SWAP}, and put a cursor armor piece back into its empty armor slot before a close would offer it to the hidden
+ * main inventory. Drawing and hit-testing read the same wells: {@code InventoryScreenLayout}'s 装备 panel, from
+ * {@link InventoryScreenZones#layoutOf} (refreshed at the head of every {@code render}), so they cannot drift apart.
+ * Client presentation only: every move is a vanilla slot click the server validates with the vanilla armor-slot rules;
+ * no packet, NBT or server rule changes. The slots are live exactly while the layout has a 装备 panel, whose gate is
+ * {@link LimitedInventoryArmorSlots#applies}.
+ * BEAR WP4 (E1) adds the headset well (handler slot 46) at the bottom of the panel's armour column through the same
+ * seams: drawn, hit-tested, focused, shift-clicked (one {@code SWAP}) and returned on close like an armor slot, but only
+ * on frames whose layout has a headset well ({@link LimitedInventoryArmorSlots#headsetShown}); the server validates with
+ * {@code HeadsetSlot.canInsert}.
+ * 为所有玩家在 Wathe 玩家背包的“装备”面板中显示原版护甲槽 5..8（D10）。Wathe 界面只绘制并命中检测快捷栏槽 36..44，且从不发送
+ * Shift 点击；这些接缝把“装备”面板（{@link EquipmentPanelPainter}：正面像、凹槽、剪影）作为可绘制元素加入并把槽位画进凹槽，让
+ * Wathe 自己的点击、拖动、松开与悬停代码能找到护甲槽，把符合条件的 Shift 点击转为一次原版 {@code SWAP}，并在关闭界面会把光标上的
+ * 护甲放进隐藏主背包之前，将其放回自身的空护甲槽。绘制与命中检测读取同一组凹槽：{@link InventoryScreenZones#layoutOf} 给出的
+ * {@code InventoryScreenLayout}“装备”面板（每次 {@code render} 开头刷新），二者不会错位。仅为客户端展示：每次移动都是服务器按原版
+ * 护甲槽规则校验的原版槽位点击；不改数据包、NBT 或服务器规则。护甲槽仅在布局含“装备”面板时生效，其开关为
+ * {@link LimitedInventoryArmorSlots#applies}。
+ * BEAR WP4（E1）经由相同接缝在面板护甲列底部加入耳机格（46 号界面栏位）：像护甲槽一样绘制、命中检测、获得焦点、Shift 点击
+ * （一次 {@code SWAP}）并在关闭时放回，但只在布局含耳机格的帧生效（{@link LimitedInventoryArmorSlots#headsetShown}）；服务器以
  * {@code HeadsetSlot.canInsert} 校验。
  */
 @Mixin(LimitedHandledScreen.class)
@@ -53,10 +62,6 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
     @Shadow
     @Final
     protected ScreenHandler handler;
-    @Shadow
-    protected int x;
-    @Shadow
-    protected int y;
     @Shadow
     @Nullable
     protected Slot focusedSlot;
@@ -66,11 +71,7 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
     @Shadow
     protected boolean cursorDragging;
     @Unique
-    @Nullable
-    private LimitedInventoryArmorPanel sparkdlc$armorPanel;
-    @Unique
-    @Nullable
-    private LimitedInventoryHeadsetCell sparkdlc$headsetCell;
+    private boolean sparkdlc$equipmentGate;
 
     protected LimitedInventoryArmorSlotsMixin(Text title) {
         super(title);
@@ -85,67 +86,66 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
     // Keep Yarn: intermediary selectors crash runClient; remapJar emits the intermediary form verifyClientMixinSelectors checks.
     // 保持 Yarn：intermediary 选择器会使 runClient 崩溃；remapJar 生成的 intermediary 形式由 verifyClientMixinSelectors 校验。
     @Inject(method = "init()V", at = @At("TAIL"))
-    private void sparkdlc$addArmorPanel(CallbackInfo ci) {
-        // init re-runs on every resize after clearChildren(), so the panel and its gate are rebuilt together. Every
-        // armor geometry call takes the layout anchor, which centres the block on the two-row inventory
-        // when that is shown. / 每次缩放都会在 clearChildren() 后重新 init，面板与其开关一起重建。所有护甲几何调用都
-        // 使用布局锚点；显示两行物品栏时，护甲块以两行物品栏为中心。
-        sparkdlc$armorPanel = LimitedInventoryArmorSlots.applies(this, handler)
-                ? addDrawableChild(new LimitedInventoryArmorPanel(x, LimitedInventoryArmorSlots.anchorY(y),
-                        this::sparkdlc$paintArmorSlots))
-                : null;
-        // BEAR WP4: the headset cell shares the armor panel's gate; its visibility follows headsetShown per frame.
-        // BEAR WP4：耳机格与护甲面板共用开关；其可见性每帧跟随 headsetShown。
-        sparkdlc$headsetCell = sparkdlc$armorPanel != null
-                ? addDrawableChild(new LimitedInventoryHeadsetCell(x, LimitedInventoryArmorSlots.anchorY(y),
-                        this::sparkdlc$paintHeadsetCell))
-                : null;
-        sparkdlc$updateHeadsetCell();
+    private void sparkdlc$addEquipmentPanel(CallbackInfo ci) {
+        // init re-runs on every resize after clearChildren(), so the drawable and its gate are rebuilt together. A
+        // drawable, not a child: the zone widget InventoryScreenZones publishes is the panel's obstacle.
+        // 每次缩放都会在 clearChildren() 后重新 init，可绘制元素与其开关一起重建。它不是子元素：InventoryScreenZones 发布的区域控件
+        // 才是面板的障碍。
+        sparkdlc$equipmentGate = LimitedInventoryArmorSlots.applies(this, handler);
+        if (sparkdlc$equipmentGate) {
+            addDrawable(this::sparkdlc$paintEquipment);
+        }
     }
 
     /**
-     * Wathe resets {@code focusedSlot} each frame and sets it only for hotbar slots; a hovered armor slot takes it
-     * here, before {@code LimitedInventoryScreen.render} draws the item tooltip and number-key swaps read it.
-     * Wathe 每帧重置 {@code focusedSlot}，且只为快捷栏槽设置；悬停的护甲槽在此接管，早于物品提示与数字键交换读取。
+     * Wathe resets {@code focusedSlot} each frame and sets it only for hotbar slots; a hovered armor or headset slot
+     * takes it here, before {@code LimitedInventoryScreen.render} draws the item tooltip and number-key swaps read it.
+     * With no slot hovered, an empty cursor (like vanilla's hover tooltips) and the health mode on, a hovered portrait
+     * part shows its tooltip.
+     * Wathe 每帧重置 {@code focusedSlot}，且只为快捷栏槽设置；悬停的护甲或耳机槽在此接管，早于物品提示与数字键交换读取。没有悬停
+     * 槽位、光标为空（与原版悬停提示相同）且健康模式开启时，悬停的正面像部位显示其提示框。
      */
     @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("TAIL"))
     private void sparkdlc$focusArmorSlot(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (focusedSlot == null && sparkdlc$armorPanel != null) {
-            focusedSlot = LimitedInventoryArmorSlots.slotAt(handler, x, LimitedInventoryArmorSlots.anchorY(y),
-                    mouseX, mouseY);
+        InventoryScreenLayout.EquipmentPanel panel = sparkdlc$equipment();
+        if (panel == null) {
+            return;
         }
-        sparkdlc$updateHeadsetCell();
-        if (focusedSlot == null && sparkdlc$overShownHeadset(mouseX, mouseY)) {
-            focusedSlot = LimitedInventoryArmorSlots.headsetSlot(handler);
+        if (focusedSlot == null) {
+            focusedSlot = sparkdlc$equipmentSlotAt(panel, mouseX, mouseY);
+        }
+        if (focusedSlot == null && handler.getCursorStack().isEmpty() && client != null && client.player != null
+                && client.world != null && HealthModeComponent.isEnabled(client.world)) {
+            EquipmentPanelPainter.Portrait portrait = EquipmentPanelPainter.Portrait.of(client.player, true);
+            BodyPart part = EquipmentPanelPainter.partAt(panel, portrait.slim(), mouseX, mouseY);
+            if (part != null && portrait.health() != null) {
+                context.drawTooltip(textRenderer, EquipmentPanelPainter.partTooltip(client.player, portrait.health(), part),
+                        mouseX, mouseY);
+            }
         }
     }
 
     /**
-     * Wathe's click, drag, release and double-click paths all resolve the slot here; armor slots answer only where no
-     * hotbar slot did.
-     * Wathe 的点击、拖动、松开与双击都在此解析槽位；只有没有快捷栏槽命中时才返回护甲槽。
+     * Wathe's click, drag, release and double-click paths all resolve the slot here; armor and headset slots answer
+     * only where no hotbar slot did.
+     * Wathe 的点击、拖动、松开与双击都在此解析槽位；只有没有快捷栏槽命中时才返回护甲槽或耳机槽。
      */
     @ModifyReturnValue(method = "getSlotAt(DD)Lnet/minecraft/screen/slot/Slot;", at = @At("RETURN"))
     private @Nullable Slot sparkdlc$armorSlotAt(@Nullable Slot original, double mouseX, double mouseY) {
-        if (original != null || sparkdlc$armorPanel == null) {
-            return original;
-        }
-        Slot armor = LimitedInventoryArmorSlots.slotAt(handler, x, LimitedInventoryArmorSlots.anchorY(y), mouseX, mouseY);
-        return armor != null || !sparkdlc$overShownHeadset(mouseX, mouseY) ? armor
-                : LimitedInventoryArmorSlots.headsetSlot(handler);
+        InventoryScreenLayout.EquipmentPanel panel = original == null ? sparkdlc$equipment() : null;
+        return panel == null ? original : sparkdlc$equipmentSlotAt(panel, mouseX, mouseY);
     }
 
     /**
-     * With the Touchscreen option, Wathe closes the screen on a tap outside its 176x32 strip; a tap on the armor block
-     * is inside the inventory.
-     * 开启触屏选项时，Wathe 会在点到 176x32 热栏外时关闭界面；点到护甲块应视为界面内部。
+     * With the Touchscreen option, Wathe closes the screen on a tap outside its 176x32 strip; a tap anywhere on the 装备
+     * panel (wells, portrait, frame) is inside the inventory.
+     * 开启触屏选项时，Wathe 会在点到 176x32 热栏外时关闭界面；点到“装备”面板任意位置（凹槽、正面像、边框）应视为界面内部。
      */
     @ModifyReturnValue(method = "isClickOutsideBounds(DDIII)Z", at = @At("RETURN"))
     private boolean sparkdlc$armorBlockIsInside(boolean outside, double mouseX, double mouseY, int left, int top,
                                                  int button) {
-        return outside && (sparkdlc$armorPanel == null
-                || (LimitedInventoryArmorLayout.armorIndexAt(x, LimitedInventoryArmorSlots.anchorY(y), mouseX, mouseY)
-                < 0 && !sparkdlc$overShownHeadset(mouseX, mouseY)));
+        InventoryScreenLayout.EquipmentPanel panel = outside ? sparkdlc$equipment() : null;
+        return outside && (panel == null || !panel.bounds().contains(mouseX, mouseY));
     }
 
     /**
@@ -167,7 +167,7 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
     )
     private void sparkdlc$shiftClickArmor(LimitedHandledScreen<?> screen, Slot slot, int slotId, int button,
                                             SlotActionType action, Operation<Void> original) {
-        if (action == SlotActionType.PICKUP && slot != null && sparkdlc$armorPanel != null
+        if (action == SlotActionType.PICKUP && slot != null && sparkdlc$equipmentGate
                 && client != null && client.player != null) {
             if (button == 0 && hasShiftDown()) {
                 LimitedInventoryArmorLayout.Swap swap = LimitedInventoryArmorSlots.planShiftClick(client.player, handler, slot);
@@ -226,7 +226,7 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
 
     @Unique
     private void sparkdlc$returnCursorArmor() {
-        if (sparkdlc$armorPanel == null || client == null || client.player == null) {
+        if (!sparkdlc$equipmentGate || client == null || client.player == null) {
             return;
         }
         int slotId = LimitedInventoryArmorSlots.cursorReturnSlotId(client.player, handler);
@@ -237,74 +237,100 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
         }
     }
 
+    /**
+     * The 装备 panel of the current layout, or null (not this screen, gate closed, or before the first refresh).
+     * 当前布局的“装备”面板；不是本界面、开关关闭或首次刷新之前为 null。
+     */
     @Unique
-    private void sparkdlc$paintArmorSlots(DrawContext context, int mouseX, int mouseY) {
-        int armorY = LimitedInventoryArmorSlots.anchorY(y);
-        LimitedInventoryArmorSlots.drawFrame(context, LimitedInventoryArmorLayout.panelX(x), LimitedInventoryArmorLayout.panelY(armorY));
-        ItemStack cursor = handler.getCursorStack();
-        int hovered = LimitedInventoryArmorLayout.armorIndexAt(x, armorY, mouseX, mouseY);
-        MatrixStack matrices = context.getMatrices();
-        for (int index = 0; index < LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT; index++) {
-            Slot slot = LimitedInventoryArmorSlots.armorSlot(handler, index);
-            int slotX = LimitedInventoryArmorLayout.slotX(x, index);
-            int slotY = LimitedInventoryArmorLayout.slotY(armorY, index);
-            boolean previewed = cursorDragging && !cursor.isEmpty() && cursorDragSlots.contains(slot);
-            if (!slot.hasStack() && !previewed && client != null) {
-                LimitedInventoryArmorSlots.drawEmptyIcon(client, context, slot, slotX, slotY);
-            }
-            // Slot x/y are final vanilla coordinates; shift the matrix so Wathe's drawSlot lands in our cell.
-            // Slot 的 x/y 是原版的 final 坐标；平移矩阵让 Wathe 的 drawSlot 画在我们的格子里。
-            matrices.push();
-            matrices.translate(slotX - slot.x, slotY - slot.y, 0.0F);
-            drawSlot(context, slot);
-            matrices.pop();
-            if (index == hovered && slot.canBeHighlighted()) {
-                ExpressUi.hover(context, slotX - 1, slotY - 1, ExpressUi.WELL_SIZE);
+    private InventoryScreenLayout.@Nullable EquipmentPanel sparkdlc$equipment() {
+        if (!sparkdlc$equipmentGate) {
+            return null;
+        }
+        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(this);
+        return layout == null ? null : layout.equipment();
+    }
+
+    /**
+     * The armor or (shown) headset slot whose well holds the mouse, or null. A well is the item cell plus Wathe's
+     * {@code isPointWithinBounds} slack of one pixel on each side, far edge exclusive: exactly the 18x18 well.
+     * 鼠标所在凹槽对应的护甲槽或（显示中的）耳机槽；没有则为 null。凹槽即物品格加上 Wathe {@code isPointWithinBounds} 四边各 1 像素
+     * 的余量（远边不含），恰好是 18x18 的凹槽。
+     */
+    @Unique
+    private @Nullable Slot sparkdlc$equipmentSlotAt(InventoryScreenLayout.EquipmentPanel panel, double mouseX,
+                                                    double mouseY) {
+        for (int index = 0; index < panel.armourWells().size(); index++) {
+            if (sparkdlc$inWell(panel.armourWells().get(index), mouseX, mouseY)) {
+                return LimitedInventoryArmorSlots.armorSlot(handler, index);
             }
         }
+        InventoryScreenLayout.Point headset = panel.headsetWell();
+        return headset != null && sparkdlc$inWell(headset, mouseX, mouseY)
+                ? LimitedInventoryArmorSlots.headsetSlot(handler) : null;
+    }
+
+    @Unique
+    private static boolean sparkdlc$inWell(InventoryScreenLayout.Point well, double mouseX, double mouseY) {
+        return mouseX >= well.x() && mouseX < well.x() + ExpressUi.WELL_SIZE
+                && mouseY >= well.y() && mouseY < well.y() + ExpressUi.WELL_SIZE;
     }
 
     @Unique
     private boolean sparkdlc$headsetShown() {
-        return sparkdlc$headsetCell != null && sparkdlc$headsetCell.visible;
+        InventoryScreenLayout.EquipmentPanel panel = sparkdlc$equipment();
+        return panel != null && panel.headsetWell() != null;
     }
 
     @Unique
-    private boolean sparkdlc$overShownHeadset(double mouseX, double mouseY) {
-        return sparkdlc$headsetShown() && LimitedInventoryArmorLayout.isOverHeadset(x,
-                LimitedInventoryArmorSlots.anchorY(y), mouseX, mouseY);
-    }
-
-    @Unique
-    private void sparkdlc$updateHeadsetCell() {
-        if (sparkdlc$headsetCell != null && client != null && client.player != null) {
-            sparkdlc$headsetCell.visible = LimitedInventoryArmorSlots.headsetShown(this, handler, client.player);
-        }
-    }
-
-    @Unique
-    private void sparkdlc$paintHeadsetCell(DrawContext context, int mouseX, int mouseY) {
-        Slot slot = LimitedInventoryArmorSlots.headsetSlot(handler);
-        if (slot == null) {
+    private void sparkdlc$paintEquipment(DrawContext context, int mouseX, int mouseY, float delta) {
+        InventoryScreenLayout.EquipmentPanel panel = sparkdlc$equipment();
+        if (panel == null || client == null || client.player == null || client.world == null) {
             return;
         }
-        int anchor = LimitedInventoryArmorSlots.anchorY(y);
-        LimitedInventoryArmorSlots.drawHeadsetFrame(context, LimitedInventoryArmorLayout.headsetPanelX(x),
-                LimitedInventoryArmorLayout.headsetPanelY(anchor));
-        int slotX = LimitedInventoryArmorLayout.headsetSlotX(x);
-        int slotY = LimitedInventoryArmorLayout.headsetSlotY(anchor);
         ItemStack cursor = handler.getCursorStack();
-        boolean previewed = cursorDragging && !cursor.isEmpty() && cursorDragSlots.contains(slot);
-        if (!slot.hasStack() && !previewed && client != null) {
-            LimitedInventoryArmorSlots.drawEmptyIcon(client, context, slot, slotX, slotY);
+        boolean[] armourEmpty = new boolean[LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT];
+        for (int index = 0; index < armourEmpty.length; index++) {
+            armourEmpty[index] = sparkdlc$showsEmpty(LimitedInventoryArmorSlots.armorSlot(handler, index), cursor);
         }
+        Slot headset = panel.headsetWell() != null ? LimitedInventoryArmorSlots.headsetSlot(handler) : null;
+        boolean healthMode = HealthModeComponent.isEnabled(client.world);
+        EquipmentPanelPainter.Portrait portrait = EquipmentPanelPainter.Portrait.of(client.player, healthMode);
+        Slot hoveredSlot = sparkdlc$equipmentSlotAt(panel, mouseX, mouseY);
+        BodyPart hoveredPart = healthMode && hoveredSlot == null
+                ? EquipmentPanelPainter.partAt(panel, portrait.slim(), mouseX, mouseY) : null;
+        EquipmentPanelPainter.paint(context, textRenderer, panel, armourEmpty,
+                headset != null && sparkdlc$showsEmpty(headset, cursor), portrait, hoveredPart);
+        for (int index = 0; index < armourEmpty.length; index++) {
+            sparkdlc$drawSlotInWell(context, LimitedInventoryArmorSlots.armorSlot(handler, index),
+                    panel.armourWells().get(index), hoveredSlot);
+        }
+        if (headset != null) {
+            sparkdlc$drawSlotInWell(context, headset, panel.headsetWell(), hoveredSlot);
+        }
+    }
+
+    /** No item and no drag preview in it. / 没有物品也没有拖动预览。 */
+    @Unique
+    private boolean sparkdlc$showsEmpty(Slot slot, ItemStack cursor) {
+        boolean previewed = cursorDragging && !cursor.isEmpty() && cursorDragSlots.contains(slot);
+        return !slot.hasStack() && !previewed;
+    }
+
+    @Unique
+    private void sparkdlc$drawSlotInWell(DrawContext context, Slot slot, InventoryScreenLayout.Point well,
+                                         @Nullable Slot hovered) {
+        int itemX = well.x() + 1;
+        int itemY = well.y() + 1;
+        // Slot x/y are final vanilla coordinates; shift the matrix so Wathe's drawSlot lands in our well (durability
+        // bar and cooldown sweep included). / Slot 的 x/y 是原版的 final 坐标；平移矩阵让 Wathe 的 drawSlot 画在我们的凹槽里
+        // （含耐久条与冷却扫光）。
         MatrixStack matrices = context.getMatrices();
         matrices.push();
-        matrices.translate(slotX - slot.x, slotY - slot.y, 0.0F);
+        matrices.translate(itemX - slot.x, itemY - slot.y, 0.0F);
         drawSlot(context, slot);
         matrices.pop();
-        if (LimitedInventoryArmorLayout.isOverHeadset(x, anchor, mouseX, mouseY) && slot.canBeHighlighted()) {
-            ExpressUi.hover(context, slotX - 1, slotY - 1, ExpressUi.WELL_SIZE);
+        if (slot == hovered && slot.canBeHighlighted()) {
+            ExpressUi.hover(context, well.x(), well.y(), ExpressUi.WELL_SIZE);
         }
     }
 }

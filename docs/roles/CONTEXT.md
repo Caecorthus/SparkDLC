@@ -2883,8 +2883,8 @@ Current build baseline:
     model is the GUI/ground/item-frame look through its own `display` entries (no 2-D icon, owner call 2026-11-07). Visor toggle (H9, only way): `RysTVisorToggle` from
     `onClicked`, an empty-cursor right-click on the helmet in the player's own head slot (inventory index 39) in any
     screen; both sides claim, the server writes in place and plays `bear.rys_t.visor_up/down` publicly, the creative
-    screen's client writes and plays it locally (USEC writer rule, probe from `RysTHelmetClient`); Wathe's armor
-    block exempts that press from its `mayPickUp` gate (`RysTVisorClicks`, one hunk in
+    screen's client writes and plays it locally (USEC writer rule, probe from `RysTHelmetClient`); the inventory's
+    装备 panel exempts that press from its `mayPickUp` gate (`RysTVisorClicks`, one hunk in
     `LimitedInventoryArmorSlotsMixin`). WP3 seams: `RysTVisorGeometry.glassPoint` /
     `nearestGlassPoint(incomingDir, headYaw, pitch)` (shot aimed through the eye onto the visor-down glass window
     x 4..12, y 6..9 (art v6: 8 × 3, eye row centred, above the mouth), face z 1.5; null off the glass / from the side
@@ -3112,7 +3112,7 @@ Current build baseline:
     the earplugs play `bear.earplugs.insert` to the wearer only, the ComTac stays silent. Screens: vanilla survival
     (77,44) and creative tab (127,20, `client/mixin/role/civilian/bear/HeadsetCreativeScreenMixin` moves the slot's
     `CreativeSlot`) draw a vanilla `container/slot` frame (`client/headset/HeadsetScreenFrames`); Wathe's limited
-    inventory shows a one-cell Wathe-strip frame under the armor block's head column (`client/inventory/armor`). Round reset
+    inventory shows it as the headset well at the bottom of the 装备 panel's armour column (`client/inventory/armor`). Round reset
     (`HeadsetLifecycle`), Wathe's join-time inventory wipe (`mixin/role/civilian/bear/HeadsetWatheInventoryWipeMixin`, right after
     the `PlayerInventory.clear()` in `GameFunctions.teleportPlayer`'s server-thread lambda; a living survival rejoin
     into a running round never reaches it) and BEAR death clean-up empty it. The creative write applies only when
@@ -4003,23 +4003,24 @@ Current build baseline:
   `BlindTerrainFogMixin`, `BlindDepthCaptureMixin` (the late depth copy), `BlindDoorDepthMixin` (the Wathe door
   depth seam), `BlindAttuneSoundSystemMixin`, and `BlindComTacHeadRenderMixin`.
 - `client/inventory/armor/`: the four vanilla armor slots (`PlayerScreenHandler` 5..8) on Wathe's
-  `LimitedInventoryScreen` for every player (D10), client presentation only.
-  `LimitedInventoryArmorLayout` (pure geometry, the shift-click plan and the full-hotbar rule),
-  `LimitedInventoryArmorSlots` (gate, frame, empty icons, hit test, shift-click and pick-up adapters)
-  and `LimitedInventoryArmorPanel` (the block as a visible, inactive `ClickableWidget`); BEAR WP4 adds the headset
-  cell (`client/headset/LimitedInventoryHeadsetCell`, rules below). Its one
+  `LimitedInventoryScreen` for every player (D10), client presentation only, shown in the 装备 panel
+  (`client/inventory/EquipmentPanelPainter`, positions from `InventoryScreenLayout`, see `docs/core/CONTEXT.md`).
+  `LimitedInventoryArmorLayout` (pure slot ids, the shift-click plan and the full-hotbar rule) and
+  `LimitedInventoryArmorSlots` (gate, slots, headset rule, shift-click and pick-up adapters); BEAR WP4 adds the
+  headset well (rules below). Its one
   mixin, `client/mixin/inventory/LimitedInventoryArmorSlotsMixin`, has seven seams on Wathe's
-  `LimitedHandledScreen`, each pinned in `watheClientMixinContracts`: `init` TAIL adds the panel,
-  `render` TAIL hands an unset `focusedSlot` to a hovered armor slot, `getSlotAt` RETURN answers
+  `LimitedHandledScreen`, each pinned in `watheClientMixinContracts`: `init` TAIL adds the 装备 panel's drawable,
+  `render` TAIL hands an unset `focusedSlot` to a hovered armor slot (or, with an empty cursor, shows a hovered
+  portrait part's tooltip), `getSlotAt` RETURN answers
   armor slots where no hotbar slot hit, `isClickOutsideBounds` RETURN keeps a Touchscreen tap on the
-  block inside, a `@WrapOperation` on the `onMouseClick` call in `mouseClicked` turns an eligible
+  装备 panel inside, a `@WrapOperation` on the `onMouseClick` call in `mouseClicked` turns an eligible
   shift + left press into one vanilla `SWAP`, and `close` HEAD plus the `tick` INVOKE before
   `closeHandledScreen` (Wathe's forced close during a fade or after death) run the close-time
   return below before the close packet. A hovered armour or headset slot gets `client/gui/style/ExpressUi.hover`,
   the screen's one hover (see `docs/core/CONTEXT.md` for the inventory layout and kit). Rules:
   - **Gate.** The panel is added at `init` only for `LimitedInventoryScreen` on a
-    `PlayerScreenHandler` and a confirmed SparkWitch server; every other seam acts only while that
-    panel exists. Elsewhere Wathe's hotbar-only screen is untouched.
+    `PlayerScreenHandler` and a confirmed SparkDLC server; every other seam acts only while the
+    screen's layout has a 装备 panel. Elsewhere Wathe's hotbar-only screen is untouched.
   - **Server.** Unchanged. Every move is a vanilla click (PICKUP, QUICK_CRAFT drag, PICKUP_ALL,
     number-key or shift `SWAP`) that the server checks with `ArmorSlot.canInsert` /
     `canTakeItems`. No packet, NBT or server mixin.
@@ -4033,30 +4034,25 @@ Current build baseline:
     still exchange it. Touchscreen release pick-ups are not guarded. In either mode, while every
     shown slot is taken a close first clicks a cursor armor piece back into its own empty armor slot
     (one vanilla PICKUP); with a free shown slot vanilla's close offer already lands there.
-  - **Layout.** A 50x50 2x2 block (head, chest / legs, feet) at `[X-54, X-4) x [Y-9, Y+41)` beside
-    Wathe's 176x32 strip, or at `[X-54, X-4) x [Y-20, Y+30)` centred on the 176x54 two-row block
-    `(X, Y-22)` with SparkFactionAPI 0.1.5.13+ (`LimitedInventoryArmorLayout.anchorY`), clear of the
-    shop row, role head rows, logo and the right-hand info card at every scaled size the layout test
-    covers (320 px wide and up). Its frame is cut at draw time from Wathe's own
-    `limited_inventory.png`; no copied art.
-  - **Neighbours.** The SparkWitch/SparkTraits info card and SparkAssist's guidebook route around
-    the panel because it is a visible `ClickableWidget` child; being inactive, it never consumes a
-    click.
-  - **Headset cell** (BEAR WP4, E1). The real handler slot 46 in a 32x32 one-cell frame cut from the same strip
-    texture, 2 px under the block's head column (`[X-54, X-22)`, from `Y+43`, or `Y+32` with the second row). The
-    2x2 block already fills the band between the shop row and the role head rows, so the cell reaches into the head-row
-    band and is shown (widget `visible`, recomputed each frame in the `render` TAIL seam) only while the slot holds an
-    item, the cursor or inventory holds an accepted item, or a shop entry on the screen sells one (BEAR earplugs, Blind
-    ComTac); no head-row role owns such an item. The same seven seams hit-test, focus, shift-click (one `SWAP` between
-    the hotbar and slot 46), guard the empty-cursor pick-up and return an accepted cursor item on close, exactly like
-    an armor slot; the server checks `HeadsetSlot.canInsert`.
+  - **Layout.** The 装备 panel of `InventoryScreenLayout` (right edge `X-4`, spanning the column of zones at `X`):
+    the player's front portrait, then the armour column head, chest, legs, feet on an 18 px pitch, the headset well at
+    the bottom of the column. Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is
+    the item cell plus Wathe's 1 px slot slack. Empty wells show `ExpressUi` silhouettes; items, durability bars and
+    cooldown sweeps are Wathe's `drawSlot`, translated into the well.
+  - **Neighbours.** The info card and the guidebook route around the 装备 zone widget `InventoryScreenZones`
+    publishes; being inactive, it never consumes a click.
+  - **Headset well** (BEAR WP4, E1). The real handler slot 46, shown (the layout's `headsetWell`, recomputed each
+    `render` HEAD) only while the slot holds an item, the cursor or inventory holds an accepted item, or a shop entry
+    on the screen sells one (BEAR earplugs, Blind ComTac). The same seven seams hit-test, focus, shift-click (one
+    `SWAP` between the hotbar and slot 46), guard the empty-cursor pick-up and return an accepted cursor item on close,
+    exactly like an armor slot; the server checks `HeadsetSlot.canInsert`.
   - **Medium 招魂 drawer** (`client/role/civilian/medium/MediumHauntDrawer`, pure geometry in `MediumHauntLayout`; owner
     2026-11-13). Not part of this module, listed here because it occupies the head-row band under the inventory
     block, the band the NoellesRoles, Magician and Witch Maiden head rows use; the Medium owns no head row and no shop
     row. The frame is docked 6 px under the hotbar strip (top at `Y+38`) and centred: at least 236 px wide, wider
     when its columns need it (20 px face tiles on a 22 px pitch, 8 px inset), never past an 8 px screen margin;
     `48 + 22 * rows` px tall with 1 to 4 rows (as many as fit above a 6 px bottom gap, fewer preferred), paged when the
-    candidates do not fit. While the headset cell shows, the frame starts at least 4 px right of it (`X-18`). It is
+    candidates do not fit. While the 装备 panel overlaps the frame's rows, the frame starts at least 4 px right of it. It is
     one visible, active `ClickableWidget` (the frame plus its 1 px shadow) that `MediumHauntInventoryScreenMixin` adds
     at `init` TAIL only when the local raw role is the Medium, shown only for an active Medium in a running round
     (re-decided at `render` HEAD). The info card routes around it as a visible widget child, and it consumes every
@@ -4100,7 +4096,7 @@ Current build baseline:
   gun: a full-hotbar re-grant moves the displaced item into the slot a removed stray vacated, but
   never into hidden storage while the shown row has room), Potion Gunner launcher placement and
   keeper move, shell returns and surfacing, the Seeker's swallowed-car return, USEC round purchases
-  (`UsecShopPurchase` tops up 27-35 only while the row is shown), the armor block, and the info card's reserved
+  (`UsecShopPurchase` tops up 27-35 only while the row is shown), the 装备 panel's armor slots, and the info card's reserved
   inventory block. Hotbar-only rules are unchanged: a bound item in 27-35
   is still a stray.
 - `cooldown/provider/`: SparkWitch's registrations with the SparkFactionAPI forced-cooldown contract

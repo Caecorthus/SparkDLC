@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
-import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.client.role.civilian.medium.MediumHauntDrawer;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
@@ -597,6 +598,15 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
     }
 
+    /** The screen's 装备 panel (the layout is refreshed every frame). / 界面的“装备”面板（布局每帧刷新）。 */
+    private static InventoryScreenLayout.EquipmentPanel equipmentOf(LimitedInventoryScreen screen) {
+        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(screen);
+        if (layout == null || layout.equipment() == null) {
+            throw new IllegalStateException("no 装备 panel on the inventory screen");
+        }
+        return layout.equipment();
+    }
+
     /**
      * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, of backpack slot 27, or the top
      * edge of the screen's middle, where nothing of the inventory reacts to it.
@@ -607,14 +617,16 @@ public final class HudSnapshotClient implements ClientModInitializer {
         return switch (hover) {
             case NONE -> new double[] {screen.width / 2.0, 1.0};
             case HELMET -> {
-                try {
-                    int stripX = STRIP_X.getInt(screen), stripY = STRIP_Y.getInt(screen);
-                    int anchor = LimitedInventoryArmorLayout.anchorY(stripY);
-                    yield new double[] {LimitedInventoryArmorLayout.slotX(stripX, 0) + 8.5,
-                            LimitedInventoryArmorLayout.slotY(anchor, 0) + 8.5};
-                } catch (IllegalAccessException exception) {
-                    throw new IllegalStateException(exception);
-                }
+                InventoryScreenLayout.Point head = equipmentOf(screen).armourWells().getFirst();
+                yield new double[] {head.x() + 9.5, head.y() + 9.5};
+            }
+            // The chest part of the portrait: skin rows 8..13 of the 16x32 portrait, centred. 正面像胸部：16x32 正面像的皮肤第
+            // 8..13 行，取中心。
+            case BODY -> {
+                InventoryScreenLayout.EquipmentPanel panel = equipmentOf(screen);
+                InventoryScreenLayout.Rect portrait = panel.portrait();
+                yield new double[] {portrait.x() + 8.0 * panel.portraitScale() + 0.5,
+                        portrait.y() + 11.0 * panel.portraitScale() + 0.5};
             }
             // Backpack slot 27's item sits at (stripX + 8, stripY - 14). 背包 27 格的物品位于 (stripX + 8, stripY - 14)。
             case BACKPACK -> {

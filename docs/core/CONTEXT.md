@@ -522,7 +522,14 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   `InventoryScreenZones` computes it for the open screen and publishes the zones as inactive
   `InventoryZoneWidget`s, the obstacles the info card and the docked guidebook already route around;
   `InventoryScreenZones.layoutOf(screen)` is valid from the first `render` (init TAIL handlers of other features
-  run after the attach). `client/inventory/InventoryPanelPainter` paints the 背包 panel.
+  run after the attach). `client/inventory/InventoryPanelPainter` paints the 背包 panel,
+  `client/inventory/EquipmentPanelPainter` the 装备 block (the player's own skin as a flat front portrait at an integer
+  scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`, the armour column and the headset
+  well; a hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point). The 装备 block's
+  right edge is `sx − 4` and it spans the column of zones that start at `sx` (shop, inventory, action), at least as
+  tall as portrait scale 3 needs; never above the top-left HUD's flag row (`EQUIPMENT_MIN_TOP`). When the column is
+  too short it keeps the column's bottom and grows upward (§2b says centred; bottom-aligned keeps the space under it
+  for the docked guidebook), and grows down only when that floor stops it.
   Mixins: `client/mixin/inventory/LimitedInventoryScreenPanelMixin` (`init` RETURN attaches the zones, `render`
   HEAD refreshes them, Wathe's strip texture becomes the panel, the logo is no longer drawn) and
   `LimitedHandledScreenHoverMixin` (Wathe's `drawSlotHighlight` becomes `ExpressUi.hover` on that screen only).

@@ -21,9 +21,8 @@ import java.util.function.Consumer;
  * Medium, Witch Maiden, …) are the same return and are applied after it in the mixin config, so they still add, hide
  * or move widgets after the first refresh. The refresh at the head of {@code render} picks all of that up.
  * <p>What the action panel and the Medium drawer report is not gathered here yet: both are absent from
- * {@link #contentsOf} until their painters feed their sizes in. The equipment zone is computed (the action panel
- * avoids it) but not published as an obstacle until the equipment painter draws it; until then the armour block's
- * own widget is the obstacle.
+ * {@link #contentsOf} until their painters feed their sizes in. The equipment zone is published like the others (the
+ * 装备 panel's drawable is not a child, so this widget is its only obstacle).
  * <p>一个打开中的背包界面的实时布局：收集界面的可变内容（{@link InventoryScreenLayout.Contents}），据此计算
  * {@link InventoryScreenLayout}，并让四个区域障碍控件（{@link InventoryZoneWidget}）停在各区域上。由
  * {@code LimitedInventoryScreenPanelMixin} 在 Wathe {@code init} 的 RETURN 处挂载（两处返回都覆盖，商店为空时也挂载），并在每次
@@ -31,8 +30,8 @@ import java.util.function.Consumer;
  * <p>{@link #layoutOf} 自第一次 {@code render} 起有效，在 {@code init} 中无效：挂载发生在 {@code init} 的 RETURN，但众多
  * {@code init} TAIL 处理（强盗商店翻页与行溢出、魔术师、通灵师、魔女侍从等）位于同一返回点且在 mixin 配置中排在其后，
  * 它们在首次刷新之后仍会添加、隐藏或移动控件；{@code render} 开头的刷新会把这些变化全部纳入。
- * <p>技能面板与通灵师抽屉的内容尚未在此收集：在它们的绘制代码提供尺寸之前，{@link #contentsOf} 中两者都不存在。装备区域会参与
- * 计算（技能面板会避开它），但在装备面板真正绘制之前不作为障碍发布；在此之前由护甲块自身的控件充当障碍。
+ * <p>技能面板与通灵师抽屉的内容尚未在此收集：在它们的绘制代码提供尺寸之前，{@link #contentsOf} 中两者都不存在。装备区域与其他
+ * 区域一样发布（“装备”面板的可绘制元素不是子元素，因此该控件是它唯一的障碍）。
  */
 public final class InventoryScreenZones {
     /**
@@ -97,10 +96,7 @@ public final class InventoryScreenZones {
     public InventoryScreenLayout.Result refresh(LimitedInventoryScreen screen, int sx, int sy) {
         layout = InventoryScreenLayout.compute(screen.width, screen.height, sx, sy, contentsOf(screen));
         inventory.place(layout.inventory().bounds());
-        // Not published until the equipment painter draws the 装备 panel: today only the armour block is drawn there,
-        // and the larger zone would push the docked guidebook out of its slot. 装备面板真正绘制之前不发布：目前那里只画
-        // 护甲块，更大的区域会把停靠的指南挤出原位。
-        equipment.place(null);
+        equipment.place(layout.equipment() == null ? null : layout.equipment().bounds());
         shop.place(layout.shop() == null ? null : layout.shop().bounds());
         action.place(layout.action() == null ? null : layout.action().bounds());
         return layout;

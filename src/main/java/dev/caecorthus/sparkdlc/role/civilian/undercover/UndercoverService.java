@@ -48,6 +48,15 @@ import net.minecraft.util.Identifier;
  * the kill cooldown cut when the lights go out. Server thread only.
  * 重做后卧底的服务端：第一次戴上面具时进入第二阶段、禁枪、入侵奖励、摘面具、熄灯形态（身体隐身、黑色皮衣）、
  * 熄灯时戴面具的速度 I，以及灯灭时缩短击杀冷却。仅限服务端线程。
+ *
+ * <p>Owner 2026-11-30: the mask and the tomahawk are no longer taken out of another role's inventory, and whoever
+ * holds them uses them ({@link UndercoverRoles#mayUseGear}). What the items themselves do works for any living holder:
+ * wearing the mask and taking it off, its Speed I in a blackout, the tomahawk's kill, door breach and blackout
+ * cooldown cut. Stage 2 and what it brings (the tomahawk grant, thermal, the own sabotage track, the gun ban, the
+ * blackout look, the immunities) stay the Undercover's.</p>
+ * <p>负责人 2026-11-30：面具与战术斧不再从其他身份的背包里收走，谁持有谁能用（{@link UndercoverRoles#mayUseGear}）。
+ * 物品本身的效果对任何存活的持有者生效：戴上与摘下面具、熄灯时的速度 I、战术斧的击杀、拆门与熄灯缩短冷却。
+ * 第二阶段及其带来的一切（发放战术斧、热成像、独立破坏轨道、禁枪、熄灯形态、免疫）仍只属于卧底。</p>
  */
 public final class UndercoverService {
     /**
@@ -72,14 +81,12 @@ public final class UndercoverService {
         for (ServerPlayerEntity player : world.getPlayers()) {
             UndercoverPlayerComponent state = UndercoverPlayerComponent.KEY.get(player);
             boolean undercover = UndercoverRoles.isUndercover(player);
-            // Only the Undercover's outfit is ever put on below, so anyone else whose outfit is off loses stray pieces
-            // in the same pass as the bound gear.
-            // 下面只会给卧底穿上黑衣，因此黑衣未穿的其他人在收绑定装备的同一遍里收走残留黑衣。
-            boolean outfitSwept = !undercover && !state.isOutfitOn();
-            if (!undercover) {
-                stripBoundGear(player, outfitSwept);
-            }
-            boolean livingUndercover = undercover && GameFunctions.isPlayerPlayingAndAlive(player);
+            boolean living = GameFunctions.isPlayerPlayingAndAlive(player);
+            // Nobody loses the mask or the tomahawk for not being the Undercover (owner 2026-11-30). Entering stage 2
+            // is still the role's: another role wearing the mask gets what the mask itself does, nothing of stage 2.
+            // 不会因为不是卧底而被收走面具或战术斧（负责人 2026-11-30）。进入第二阶段仍只属于该职业：其他身份戴上面具只得到
+            // 面具本身的效果，得不到第二阶段的任何东西。
+            boolean livingUndercover = undercover && living;
             if (livingUndercover && !state.isStage2() && player.getEquippedStack(EquipmentSlot.HEAD)
                     .isOf(SparkDlcItems.cqcmMask())) {
                 enterStage2(world, player, state);
@@ -97,10 +104,16 @@ public final class UndercoverService {
                 dropGuns(player);
             }
             maintainBlackoutLook(player, state, stage2 && blackout);
-            maintainBlackoutSpeed(player, state, UndercoverRules.blackoutSpeed(stage2, blackout,
+            // The mask's Speed I and the tomahawk's blackout cooldown cut are the items' own effects: they follow
+            // whoever the gear works for, a stage-2 Undercover or a living holder of any other role.
+            // 面具的速度 I 与战术斧的熄灯缩短冷却是物品自身的效果：跟随装备对其生效的人，即二阶段卧底或其他身份的存活持有者。
+            boolean gearWorks = UndercoverRules.gearWorks(living, undercover, state.isStage2());
+            maintainBlackoutSpeed(player, state, UndercoverRules.blackoutSpeed(gearWorks, blackout,
                     player.getEquippedStack(EquipmentSlot.HEAD).isOf(SparkDlcItems.cqcmMask())));
-            trackKillCooldown(player, state, stage2 && blackout, now);
-            if (!outfitSwept && !state.isOutfitOn()) {
+            trackKillCooldown(player, state, gearWorks && blackout, now);
+            // Only the Undercover's outfit is ever put on above, so pieces on anyone whose outfit is off are strays.
+            // 上面只会给卧底穿上黑衣，因此黑衣未穿的人身上的黑衣都是残留。
+            if (!state.isOutfitOn()) {
                 stripStrayOutfit(player);
             }
         }
@@ -186,7 +199,11 @@ public final class UndercoverService {
         player.playSoundToPlayer(SoundEvents.ITEM_ARMOR_EQUIP_LEATHER.value(), SoundCategory.PLAYERS, 0.8F, 1.2F);
     }
 
-    /** The mask, the tomahawk and the blackout outfit never leave their owner. / 面具、战术斧与熄灯黑衣永不离开主人。 */
+    /**
+     * The mask, the tomahawk and the blackout outfit never leave their holder: no drop, no death drop. Read from the
+     * item alone, so it holds for whoever carries them.
+     * 面具、战术斧与熄灯黑衣永不离开持有者：不能丢弃，死亡也不掉落。只看物品本身，因此对任何携带者都成立。
+     */
     public static boolean isBound(ItemStack stack) {
         if (stack.isEmpty()) {
             return false;
@@ -225,10 +242,26 @@ public final class UndercoverService {
             }
             return;
         }
-        takeBlackoutLookOff(player, state);
+        takeOutfitAndInvisibilityOff(player, state);
     }
 
+    /**
+     * Role change, reset and death: the outfit, our invisibility and our Speed I all come off.
+     * 身份变更、重置与死亡：收回黑衣、我们给的隐身与速度 I。
+     */
     public static void takeBlackoutLookOff(ServerPlayerEntity player, UndercoverPlayerComponent state) {
+        takeOutfitAndInvisibilityOff(player, state);
+        releaseBlackoutSpeed(player, state);
+    }
+
+    /**
+     * The look alone. The tick uses this one: Speed I is decided by {@link #maintainBlackoutSpeed} right after, and a
+     * masked holder of another role keeps the Speed without ever wearing the look, so releasing it here would remove
+     * and re-add the effect every tick.
+     * 仅外观。每 tick 走这里：速度 I 由紧随其后的 {@link #maintainBlackoutSpeed} 决定，而其他身份的面具佩戴者有速度却从不
+     * 穿上外观，在这里释放速度会让效果每 tick 被移除又重新添加。
+     */
+    private static void takeOutfitAndInvisibilityOff(ServerPlayerEntity player, UndercoverPlayerComponent state) {
         if (state.isOutfitOn()) {
             ItemStack[] saved = state.takeOutfitOff();
             restore(player, EquipmentSlot.CHEST, saved[0]);
@@ -244,13 +277,12 @@ public final class UndercoverService {
                 player.removeStatusEffect(StatusEffects.INVISIBILITY);
             }
         }
-        releaseBlackoutSpeed(player, state);
     }
 
     /**
      * Speed I while the mask is on in a blackout (owner 2026-10-20), owned like the invisibility: short and refreshed,
-     * no particles (the body is invisible), and a stronger or longer Speed from anyone else is left alone.
-     * 熄灯时戴着面具获得速度 I（负责人 2026-10-20），归属方式与隐身相同：短时长续期、无粒子（身体是隐身的），
+     * no particles (a stage-2 body is invisible), and a stronger or longer Speed from anyone else is left alone.
+     * 熄灯时戴着面具获得速度 I（负责人 2026-10-20），归属方式与隐身相同：短时长续期、无粒子（二阶段的身体是隐身的），
      * 别人给的更强或更长的速度不去碰。
      */
     private static void maintainBlackoutSpeed(ServerPlayerEntity player, UndercoverPlayerComponent state,
@@ -314,30 +346,9 @@ public final class UndercoverService {
     }
 
     /**
-     * The mask and the tomahawk only ever belong to the real Undercover: anyone else who ends up with one (a container
-     * swap, an armour-slot trick) loses it at once.
-     * 面具与战术斧只属于真卧底：其他人无论通过什么途径（容器交换、盔甲槽操作）拿到，都会立刻失去。
-     * {@code strayOutfit}: also take left-over outfit pieces, as {@link #stripStrayOutfit} would.
-     * {@code strayOutfit}：同时收走残留黑衣，与 stripStrayOutfit 相同。
-     */
-    private static void stripBoundGear(ServerPlayerEntity player, boolean strayOutfit) {
-        PlayerInventory inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.size(); slot++) {
-            ItemStack stack = inventory.getStack(slot);
-            if (stack.isOf(SparkDlcItems.cqcmMask()) || stack.isOf(SparkDlcItems.tacticalTomahawk())
-                    || strayOutfit && isOutfit(stack)) {
-                inventory.setStack(slot, ItemStack.EMPTY);
-            }
-        }
-        ItemStack cursor = player.currentScreenHandler.getCursorStack();
-        if (cursor.isOf(SparkDlcItems.cqcmMask()) || cursor.isOf(SparkDlcItems.tacticalTomahawk())) {
-            player.currentScreenHandler.setCursorStack(ItemStack.EMPTY);
-        }
-    }
-
-    /**
      * Outfit pieces outside an active blackout look (a crash mid-blackout, a reload) are left-overs: take them off.
-     * 不在熄灯形态中的黑衣（熄灯中崩溃、重载）都是残留：直接收走。
+     * The mask and the tomahawk are never swept (owner 2026-11-30): they stay with whoever holds them.
+     * 不在熄灯形态中的黑衣（熄灯中崩溃、重载）都是残留：直接收走。面具与战术斧从不清扫（负责人 2026-11-30）：谁持有就留在谁身上。
      */
     private static void stripStrayOutfit(ServerPlayerEntity player) {
         PlayerInventory inventory = player.getInventory();

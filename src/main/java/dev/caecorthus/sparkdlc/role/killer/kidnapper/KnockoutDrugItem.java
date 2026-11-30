@@ -19,7 +19,16 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
 import org.jetbrains.annotations.NotNull;
 
-/** 绑架者专属迷药；实际劫持状态由目标玩家身上的 KidnapperControlComponent 保存。 */
+/**
+ * The Kidnapper's knockout drug; the kidnapped state itself is kept by the KidnapperControlComponent on the target.
+ * Owner 2026-11-30: use never reads the role. Whoever holds the bottle (a Ragpicker who looted it, a player whose role
+ * changed mid-round, an admin's {@code /give}) can drug a target; the cooldown, sneaking, alive and target checks are
+ * unchanged. Only the 100-coin bounty for killing one's own captive stays with the Kidnapper
+ * ({@link KidnapperKnockoutService}).
+ * 绑架者的迷药；实际劫持状态由目标玩家身上的 KidnapperControlComponent 保存。
+ * 所有者 2026-11-30：使用不再读取身份。谁持有迷药（拾荒者搜到、对局中换了身份、管理员 {@code /give}）谁就能迷晕目标；
+ * 冷却、潜行、存活与目标检查不变。只有击杀自己劫持目标的 100 金币赏金仍归绑架者（{@link KidnapperKnockoutService}）。
+ */
 public final class KnockoutDrugItem extends Item {
     public KnockoutDrugItem(Settings settings) {
         super(settings);
@@ -41,8 +50,9 @@ public final class KnockoutDrugItem extends Item {
         if (player.getWorld().isClient) {
             return ActionResult.SUCCESS;
         }
-        if (!ignoresCooldown && (!KidnapperKnockoutService.canUseKnockoutDrug(player)
-                || !GameFunctions.isPlayerPlayingAndAlive(player)
+        // No role test: any living player in the round who holds the drug may use it (owner 2026-11-30).
+        // 不检查身份：对局中任何存活的持有者都可以使用迷药（所有者 2026-11-30）。
+        if (!ignoresCooldown && (!GameFunctions.isPlayerPlayingAndAlive(player)
                 || !GameFunctions.isPlayerAliveAndSurvival(player))) {
             return ActionResult.FAIL;
         }

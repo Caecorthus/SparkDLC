@@ -6,8 +6,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Stores one Perfumer's private round state and a player's active cologne timer.
- * 保存单个调香师的私有本局状态，以及玩家身上的古龙水计时。
+ * Stores one player's private round state (the Perfume Essence marks they applied) and their active cologne timer.
+ * 保存单个玩家的私有本局状态（其施加的香精标记），以及其身上的古龙水计时。
  */
 public final class PerfumerState {
     private final LinkedHashSet<UUID> markedTargets = new LinkedHashSet<>();

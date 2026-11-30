@@ -44,7 +44,13 @@ import java.util.List;
  * 计时员怀表的服务端逻辑。
  *
  * <p>所有权限、金币和冷却判断都在这里完成。客户端只负责发送模式切换包，
- * 因此即使客户端伪造模式序号，也无法绕过职业、存活、金币或怀表自身冷却验证。</p>
+ * 因此即使客户端伪造模式序号，也无法绕过存活、金币或怀表自身冷却验证。</p>
+ *
+ * <p>Owner 2026-11-30: use never reads the role. Whoever holds the watch can switch its mode and use it; the coin
+ * cost, the two cooldowns ({@link TimekeeperWatchComponent}, a component every player has) and the target rule are
+ * unchanged. The death reward below is the Timekeeper's own economy and stays with the role.
+ * owner 2026-11-30：使用从不读取身份。谁持有怀表谁就能切换模式并使用；金币花费、两个冷却（{@link TimekeeperWatchComponent}，
+ * 每名玩家都有的组件）与目标规则不变。下方的死亡奖励是计时员自己的经济，仍只属于该身份。</p>
  */
 public final class TimekeeperWatchService {
     private static boolean registered;
@@ -62,7 +68,7 @@ public final class TimekeeperWatchService {
     }
 
     public static void switchMode(ServerPlayerEntity player, int modeOrdinal) {
-        if (!isUsableTimekeeper(player)) {
+        if (!isUsableHolder(player)) {
             return;
         }
 
@@ -78,7 +84,7 @@ public final class TimekeeperWatchService {
 
     public static boolean tryUse(net.minecraft.entity.player.PlayerEntity user, ItemStack stack, TimekeeperWatchMode mode) {
         if (!(user instanceof ServerPlayerEntity player)
-                || !isUsableTimekeeper(player)
+                || !isUsableHolder(player)
                 || !stack.isOf(SparkDlcItems.dyingWatch())) {
             return false;
         }
@@ -137,12 +143,14 @@ public final class TimekeeperWatchService {
         return true;
     }
 
-    private static boolean isUsableTimekeeper(ServerPlayerEntity player) {
+    /**
+     * A running round and a living participant; the holder's role (and the Coroner's disguise) is never read
+     * (owner 2026-11-30: use never reads the role).
+     * 对局进行中且为存活的参与者；从不读取持有者的身份（也不读取验尸官的伪装）（owner 2026-11-30：使用从不读取身份）。
+     */
+    private static boolean isUsableHolder(ServerPlayerEntity player) {
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getServerWorld());
-        boolean realTimekeeper = game.isRole(player, Noellesroles.TIMEKEEPER);
-        boolean timekeeperDisguise = CoronerService.hasTimekeeperDisguise(player);
         return game.isRunning()
-                && (realTimekeeper || timekeeperDisguise)
                 && GameFunctions.isPlayerPlayingAndAlive(player);
     }
 

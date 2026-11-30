@@ -137,24 +137,41 @@ public final class CoronerService {
         }
     }
 
-    public static boolean collectBodyWithBag(ServerPlayerEntity coroner, PlayerBodyEntity body) {
+    /**
+     * The Coroner Body Bag on a corpse, for whoever holds the bag (owner 2026-11-30: use never reads the role). True
+     * lets {@code CoronerBodyBagItem} consume the bag and remove the corpse. Only a real Coroner also unlocks the
+     * corpse's disguise and may be paid its proximity coins: those are the role's own state and economy, so another
+     * holder's {@link CoronerPlayerComponent} and balance are never touched.
+     * 对尸体使用验尸官采尸袋，谁持有谁能用（所有者 2026-11-30：使用从不读取职业）。返回 true 时
+     * {@code CoronerBodyBagItem} 消耗袋子并移除尸体。只有真正的验尸官才会同时解锁该尸体的伪装并可能获得靠近金币：
+     * 这些是该职业自己的状态与经济，其他持有者的 {@link CoronerPlayerComponent} 与余额不会被改动。
+     */
+    public static boolean collectBodyWithBag(ServerPlayerEntity holder, PlayerBodyEntity body) {
         /*
          * Fake corpses are refused (owner 2026-10-16): false makes CoronerBodyBagItem pass, so the bag is kept, the
          * corpse stays, and no disguise or coins come from a living player's body.
          * 拒绝假尸体（所有者 2026-10-16）：返回 false 时采尸袋物品直接放行，袋子不消耗、尸体留在原地，
          * 也不会从活人的尸体解锁伪装或拿到金币。
          */
-        if (!canUseCoronerAbility(coroner) || body == null || !isRealBody(coroner.getServerWorld(), body)) {
+        if (!canUseBodyBag(holder) || body == null || !isRealBody(holder.getServerWorld(), body)) {
             return false;
         }
 
+        CoronerPlayerComponent.BodySnapshot snapshot = snapshotFromBody(holder, body);
+        if (CoronerRules.isCoroner(GameWorldComponent.KEY.get(holder.getWorld()).getRole(holder))) {
+            unlockBodyForCoroner(holder, body, snapshot);
+        }
+        recordBodyBagUse(holder, body, snapshot);
+        return true;
+    }
+
+    /** The Coroner's own gain from a bagged corpse: the disguise and the proximity coins. / 验尸官装袋后的职业收益：伪装与靠近金币。 */
+    private static void unlockBodyForCoroner(ServerPlayerEntity coroner, PlayerBodyEntity body,
+                                             CoronerPlayerComponent.BodySnapshot snapshot) {
         UUID bodyOwnerUuid = body.getPlayerUuid();
-        CoronerPlayerComponent.BodySnapshot snapshot = snapshotFromBody(coroner, body);
         CoronerPlayerComponent component = CoronerPlayerComponent.KEY.get(coroner);
         component.unlockBody(bodyOwnerUuid, snapshot);
         rewardBodyProximityIfEligible(coroner, component, body);
-        recordBodyBagUse(coroner, body, snapshot);
-        return true;
     }
 
     public static boolean selectDisguise(ServerPlayerEntity coroner, UUID targetUuid) {
@@ -384,12 +401,21 @@ public final class CoronerService {
 
     private static boolean canUseCoronerAbility(ServerPlayerEntity player) {
         Role role = GameWorldComponent.KEY.get(player.getWorld()).getRole(player);
-        return CoronerRules.isCoroner(role)
-                && GameFunctions.isPlayerPlayingAndAlive(player)
+        return CoronerRules.isCoroner(role) && canUseBodyBag(player);
+    }
+
+    /**
+     * The Body Bag's holder gate: {@link #canUseCoronerAbility} without its role test (owner 2026-11-30), so the same
+     * playing, alive and survival checks apply to any holder. The disguise choice keeps the role gate.
+     * 采尸袋的持有者门槛：即去掉职业判定的 {@link #canUseCoronerAbility}（所有者 2026-11-30），任何持有者都沿用相同的
+     * 在局、存活与生存模式检查。选择伪装仍保留职业门槛。
+     */
+    private static boolean canUseBodyBag(ServerPlayerEntity player) {
+        return GameFunctions.isPlayerPlayingAndAlive(player)
                 && GameFunctions.isPlayerAliveAndSurvival(player);
     }
 
-    private static CoronerPlayerComponent.BodySnapshot snapshotFromBody(ServerPlayerEntity coroner, PlayerBodyEntity body) {
+    private static CoronerPlayerComponent.BodySnapshot snapshotFromBody(ServerPlayerEntity holder, PlayerBodyEntity body) {
         CoronerBodySnapshotComponent bodySnapshot = CoronerBodySnapshotComponent.KEY.get(body);
         Identifier roleId = bodySnapshot.roleId();
         if (!bodySnapshot.hasSnapshot()) {
@@ -397,7 +423,7 @@ public final class CoronerService {
              * 正常路径一定会由 GameFunctions mixin 写入尸体快照。
              * 这个兜底只服务于旧存档/其它模组临时生成的 PlayerBodyEntity，避免采尸袋完全失效。
              */
-            Role fallbackRole = GameWorldComponent.KEY.get(coroner.getWorld()).getRole(body.getPlayerUuid());
+            Role fallbackRole = GameWorldComponent.KEY.get(holder.getWorld()).getRole(body.getPlayerUuid());
             if (fallbackRole != null) {
                 roleId = fallbackRole.identifier();
             }
@@ -496,7 +522,7 @@ public final class CoronerService {
     }
 
     private static void recordBodyBagUse(
-            ServerPlayerEntity coroner,
+            ServerPlayerEntity holder,
             PlayerBodyEntity body,
             CoronerPlayerComponent.BodySnapshot snapshot
     ) {
@@ -507,7 +533,7 @@ public final class CoronerService {
         Vec3d bodyPos = body.getPos();
         GameRecordManager.putPos(extra, "body_pos", bodyPos);
         GameRecordManager.recordItemUse(
-                coroner,
+                holder,
                 Registries.ITEM.getId(SparkDlcItems.coronerBodyBag()),
                 null,
                 extra

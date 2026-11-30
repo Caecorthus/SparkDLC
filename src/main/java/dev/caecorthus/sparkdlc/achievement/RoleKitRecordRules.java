@@ -49,10 +49,13 @@ final class RoleKitRecordRules {
     static final String THROWING_AXE_HIT = "sparkdlc:throwing_axe_hit";
     /**
      * The death reason of a tactical tomahawk kill. The role kit hands the tomahawk only to the real Undercover, the
-     * first time its CQCM mask goes on (stage 2), and nobody else can hold it, so a kill with this reason is always made
-     * as the Undercover after putting the mask on (taking the mask off later does not end stage 2).
-     * 战术斧击杀的死因。职业套件只在真卧底第一次戴上 CQCM 面具（进入第二阶段）时发给它战术斧，别人拿不到，
-     * 所以带这个死因的击杀一定是以卧底身份、戴上面具之后做出的（之后摘下面具也不会退出第二阶段）。
+     * first time its CQCM mask goes on (stage 2), so a kill with this reason is normally made as the Undercover after
+     * putting the mask on (taking the mask off later does not end stage 2). Since 2026-11-30 the tomahawk works for
+     * whoever holds it, so a Ragpicker who looted one, or a player who kept it across a role change, also kills with
+     * this reason, and those kills count here like any other.
+     * 战术斧击杀的死因。职业套件只在真卧底第一次戴上 CQCM 面具（进入第二阶段）时发给它战术斧，所以带这个死因的击杀通常
+     * 是以卧底身份、戴上面具之后做出的（之后摘下面具也不会退出第二阶段）。自 2026-11-30 起战术斧谁持有谁能用，搜到它的
+     * 拾荒者或转职后仍留着它的玩家同样以此死因击杀，这些击杀在这里与其他击杀一样计数。
      */
     static final String TOMAHAWK = "sparkdlc:tomahawk";
 

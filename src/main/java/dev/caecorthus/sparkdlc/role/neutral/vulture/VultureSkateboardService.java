@@ -44,6 +44,12 @@ import java.util.UUID;
  * (a temporary x3 movement-speed modifier plus the synced {@link SkateboardRideComponent}).
  * 秃鹫滑板的服务端权威逻辑：开局发放、60 秒开局锁，以及每次 10 秒的滑行（临时 x3 移速修饰符与同步的
  * {@link SkateboardRideComponent}）。
+ *
+ * <p>Owner 2026-11-30: use never reads the role. Only the starter grant is the Vulture's; whoever holds a board (a
+ * Ragpicker's loot, a kept inventory after a role change, an admin's gift) rides it under the same opening lock, ride
+ * time and cooldown ({@link #mayRide}), and nothing ends a ride or hides the lock because of the rider's role.
+ * 所有者 2026-11-30：使用从不读取身份。只有开局发放属于秃鹫；谁持有滑板（拾荒者的战利品、身份变更后保留的物品、管理员
+ * 给予）谁就能在相同的开局锁、滑行时间与冷却下使用（{@link #mayRide}），不会因为骑手的身份而结束滑行或隐藏锁。</p>
  */
 public final class VultureSkateboardService {
     /**
@@ -92,8 +98,10 @@ public final class VultureSkateboardService {
     }
 
     /**
-     * Real Vulture who is alive, playing and in survival right now (not swallowed by the Taotie).
-     * 此刻存活、参与对局、处于生存模式（未被饕餮吞噬）的真实秃鹫。
+     * Real Vulture who is alive, playing and in survival right now (not swallowed by the Taotie). The Vulture's own
+     * things ask this: the starter board here and the Super Curse. Riding a board does not ({@link #mayRide}).
+     * 此刻存活、参与对局、处于生存模式（未被饕餮吞噬）的真实秃鹫。只有秃鹫自己的东西使用它：这里的开局滑板与超级骂。
+     * 使用滑板不看它（见 {@link #mayRide}）。
      */
     public static boolean isActiveVulture(@Nullable PlayerEntity player) {
         return player != null
@@ -103,13 +111,25 @@ public final class VultureSkateboardService {
     }
 
     /**
+     * Who may ride a skateboard: anyone alive, playing and in survival right now who is not swallowed by the Taotie,
+     * whatever the role (owner 2026-11-30: use never reads the role; whoever holds the board can ride it).
+     * 谁可以使用滑板：此刻存活、参与对局、处于生存模式且未被饕餮吞噬的任何人，不论身份（所有者 2026-11-30：使用从不读取
+     * 身份，谁持有滑板谁能用）。
+     */
+    public static boolean mayRide(@Nullable PlayerEntity player) {
+        return player != null
+                && SparkPlayers.isLivingParticipant(player)
+                && !SwallowedPlayerComponent.isPlayerSwallowed(player);
+    }
+
+    /**
      * Server half of {@code SkateboardItem.use}. Returns true when a ride started.
      * {@code SkateboardItem.use} 的服务端部分；开始滑行时返回 true。
      */
     public static boolean tryStartRide(ServerPlayerEntity player) {
         ServerWorld world = player.getServerWorld();
         Item skateboard = SparkDlcItems.skateboard();
-        if (!isActive(world) || !isActiveVulture(player)
+        if (!isActive(world) || !mayRide(player)
                 || player.getItemCooldownManager().isCoolingDown(skateboard)
                 || SkateboardRideComponent.KEY.get(player).hasRide()
                 || AbilityLocks.isLocked(player, AbilityLocks.ROLE_SKILL)) {
@@ -233,11 +253,13 @@ public final class VultureSkateboardService {
         for (ServerPlayerEntity player : world.getPlayers()) {
             if (hasRideState(player)) {
                 boolean riding = SkateboardRideComponent.KEY.get(player).isRiding();
-                boolean eligible = active && isActiveVulture(player);
+                boolean eligible = active && mayRide(player);
                 if (!riding || !eligible || AbilityLocks.isLocked(player, AbilityLocks.ROLE_SKILL)) {
-                    // Only a ride that simply ran out makes the hop-off sound; forced ends (swallowed, stunned, role
-                    // change, round over) stay silent so the sound never marks where something happened.
-                    // 只有自然结束的滑行才发出下板声；强制结束（被吞噬、被定身、身份变化、回合结束）保持安静，避免声音暴露事发位置。
+                    // Only a ride that simply ran out makes the hop-off sound; forced ends (swallowed, stunned, round
+                    // over) stay silent so the sound never marks where something happened. A role change no longer
+                    // ends a ride (owner 2026-11-30).
+                    // 只有自然结束的滑行才发出下板声；强制结束（被吞噬、被定身、回合结束）保持安静，避免声音暴露事发位置。
+                    // 身份变化不再结束滑行（所有者 2026-11-30）。
                     endRide(player, !riding && eligible && !AbilityLocks.isLocked(player, AbilityLocks.ROLE_SKILL));
                 }
             }
@@ -245,9 +267,16 @@ public final class VultureSkateboardService {
             if (round != null && active && isActiveVulture(player)) {
                 // Mid-round reconciliation, like DroneService: Wraith promotion and other mid-round role conversions
                 // can make a Vulture without a RoleAssigned we can rely on, so new Vultures are found by polling.
+                // The starter board is the Vulture's own and stays Vulture-only.
                 // 局中对账，同 DroneService：冤魂晋升与其他局中身份转化可能产生秃鹫而不触发可依赖的 RoleAssigned，因此
-                // 靠轮询发现。
+                // 靠轮询发现。开局滑板属于秃鹫本身，仍只发给秃鹫。
                 settleStarter(round, player);
+            }
+            // The lock follows the board, not the role (owner 2026-11-30): whoever holds a board or is riding one gets
+            // the vanilla entry and the synced window, so a looted or kept board shows its real lock too.
+            // 锁跟随滑板而非身份（所有者 2026-11-30）：谁持有滑板或正在滑行，谁就得到原版冷却条目与同步的锁区间，因此
+            // 捡来或保留下来的滑板同样显示真实的锁。
+            if (round != null && active && mayRide(player) && (ride.hasRide() || hasSkateboard(player))) {
                 int opening = round.openingRemaining(player.getUuid(), now);
                 int cooldown = round.cooldownRemaining(player.getUuid(), now);
                 int lock = Math.max(opening, cooldown);

@@ -30,14 +30,18 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Abyss Listener bound kit: grants the Shriek Gun after a committed Bewitched promotion and at round start for a forced
  * Abyss Listener, and keeps it reconciled every {@link AbyssListenerGunSweep#INTERVAL_TICKS} ticks for match
- * participants (restore a missing gun without touching its cooldown, remove duplicates, revoke it from every other
- * participant); free holders ({@link OffMatchUse}) are never swept and get a refused drop back
- * ({@link #keepRefusedDrop}).
+ * participants (restore the living Abyss Listener's missing gun without touching its cooldown, remove its duplicates,
+ * strip a participant who is not alive). The gun is bound to its holder's life, never to the role (owner 2026-11-30,
+ * the USEC rule): the sweep leaves a gun held by any other living participant alone, a role change strips nothing,
+ * and whoever holds the gun can fire it. Free holders ({@link OffMatchUse}) are never swept; they and those other
+ * living participants get a refused drop back ({@link #keepRefusedDrop}).
  * Server-only except the world-use veto, which also answers on the client; the gun never becomes an item entity. The
  * gun is never granted from {@code RoleAssigned}: the promotion hook runs once the role, skills and shop are settled.
  * 聆渊者绑定装备：魔化使晋升提交后、以及被强制指定的聆渊者开局时发放啸音铳，并每 {@link AbyssListenerGunSweep#INTERVAL_TICKS}
- * tick 为对局参与者校正一次（补发缺失的枪但不改动冷却、移除重复、从其他所有参与者身上收回）；自由持有者
- * （{@link OffMatchUse}）从不被清扫，被拒绝的丢弃会还给他们（{@link #keepRefusedDrop}）。除世界交互否决在双端生效外
+ * tick 为对局参与者校正一次（为存活的聆渊者补发缺失的枪但不改动冷却、移除其重复副本、收走未存活参与者的枪）。枪只绑定
+ * 持有者的生命，从不绑定职业（所有者 2026-11-30，USEC 规则）：清扫不动其他存活参与者持有的枪，换职业不收走任何东西，
+ * 谁持有谁就能开火。自由持有者（{@link OffMatchUse}）从不被清扫；他们与上述其他存活参与者被拒绝的丢弃会还给他们
+ * （{@link #keepRefusedDrop}）。除世界交互否决在双端生效外
  * 仅服务端；枪从不变成物品实体。永不在 {@code RoleAssigned} 中发枪：晋升回调在身份、技能与商店确定后才运行。
  */
 public final class AbyssListenerLoadout {
@@ -71,7 +75,7 @@ public final class AbyssListenerLoadout {
                 // Match participants only: a free holder's copy is never stripped, granted or deduplicated.
                 // 只校正对局参与者：自由持有者的枪从不被收走、补发或去重。
                 if (AbyssListenerGunSweep.sweeps(time, player.getId(), player, OffMatchUse::isMatchParticipant)) {
-                    reconcile(player, mayHold(player));
+                    sweep(player);
                 }
             }
         });
@@ -112,13 +116,53 @@ public final class AbyssListenerLoadout {
         grantWithInitialCooldown(player);
     }
 
-    /** Playing, alive and exactly the Abyss Listener. / 正在对局、存活且恰好是聆渊者。 */
+    /**
+     * Playing, alive and exactly the Abyss Listener: the one holder the grants and the reconcile serve. Not a use or
+     * holding gate (owner 2026-11-30): a gun in any other living player's inventory stays and fires.
+     * 正在对局、存活且恰好是聆渊者：发放与校正只服务于这样的持有者。它不是使用或持有的门槛（所有者 2026-11-30）：
+     * 其他存活玩家背包里的枪会保留，也能开火。
+     */
     public static boolean mayHold(@Nullable ServerPlayerEntity player) {
         if (player == null) {
             return false;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
         return AbyssListenerInventoryRules.isEntitled(GameFunctions.isPlayerPlayingAndAlive(player), game.getRole(player));
+    }
+
+    /**
+     * {@link AbyssListenerGunSweep#action} for one match participant, from live Wathe state.
+     * 依据当前 Wathe 状态，对一名对局参与者求 {@link AbyssListenerGunSweep#action}。
+     */
+    private static AbyssListenerGunSweep.Action sweepAction(ServerPlayerEntity player) {
+        return AbyssListenerGunSweep.action(GameFunctions.isPlayerPlayingAndAlive(player), mayHold(player));
+    }
+
+    /**
+     * One sweep of a match participant: the living Abyss Listener is reconciled to one gun, a participant who is not
+     * alive is stripped, and any other living holder is not touched (owner 2026-11-30: no strip by role, no second
+     * copy, no dedupe).
+     * 对一名对局参与者的一次清扫：存活的聆渊者被校正为一把枪，未存活的参与者被收走，其他存活持有者完全不动
+     * （所有者 2026-11-30：不按职业收走、不补发第二把、不去重）。
+     */
+    private static void sweep(ServerPlayerEntity player) {
+        switch (sweepAction(player)) {
+            case RECONCILE -> reconcile(player, true);
+            case STRIP -> removeAll(player);
+            case LEAVE -> {
+            }
+        }
+    }
+
+    /**
+     * Whether a sweep decides this holder's copy: a match participant whose action is not
+     * {@link AbyssListenerGunSweep.Action#LEAVE}. False for a free holder and for a living participant who is not the
+     * Abyss Listener; a drop refused for them is handed back, because no sweep would restore it.
+     * 该持有者的枪是否由清扫决定：处理方式不是 {@link AbyssListenerGunSweep.Action#LEAVE} 的对局参与者。对自由持有者以及
+     * 不是聆渊者的存活参与者为 false；他们被拒绝的丢弃会被放回，因为没有清扫会补回。
+     */
+    private static boolean sweepDecides(ServerPlayerEntity holder) {
+        return OffMatchUse.isMatchParticipant(holder) && sweepAction(holder) != AbyssListenerGunSweep.Action.LEAVE;
     }
 
     /**
@@ -147,7 +191,10 @@ public final class AbyssListenerLoadout {
         player.getItemCooldownManager().set(SparkDlcItems.shriekGun(), AbyssListenerRules.GUN_INITIAL_COOLDOWN_TICKS);
     }
 
-    /** Terminal death, ResetPlayer and round finalize. / 终结死亡、重置玩家与局末。 */
+    /**
+     * Terminal death, ResetPlayer, round finalize, and the sweep of a participant who is not alive.
+     * 终结死亡、重置玩家、局末，以及对未存活参与者的清扫。
+     */
     static void removeAll(ServerPlayerEntity player) {
         reconcile(player, false);
     }
@@ -220,24 +267,26 @@ public final class AbyssListenerLoadout {
     /**
      * Drop-guard follow-up, called by {@code PlayerEntityAbyssListenerGunMixin} after it refused a gun drop. Vanilla
      * {@code ScreenHandler.onClosed} hands the cursor stack to {@code offerOrDrop} (or {@code dropItem}) and clears the
-     * cursor afterwards, so with a full inventory a refused drop would delete the gun. No sweep restores a free holder's
-     * copy, so a living free holder gets that cursor gun straight back
+     * cursor afterwards, so with a full inventory a refused drop would delete the gun. No sweep restores the copy of a
+     * free holder or of a living participant who is not the Abyss Listener ({@link #sweepDecides}), so such a living
+     * holder gets that cursor gun straight back
      * ({@link AbyssListenerInventoryRules#keepsRefusedDrop}), placed like a sweep grant; with every slot full the
      * displaced hotbar item drops instead, so no other item is destroyed (if that slot holds another gun, the holder
      * keeps that one and the returned copy is not kept). Any other refused drop is left alone: its stack
      * either never left the inventory or is a copy the caller already inserted (vanilla {@code /give} drops one for the
-     * pickup animation), so handing it back would duplicate the gun. A match participant's copy stays the sweep's job.
+     * pickup animation), so handing it back would duplicate the gun. The living Abyss Listener's copy stays the
+     * sweep's job.
      * 掉落防护的后续处理，由 {@code PlayerEntityAbyssListenerGunMixin} 在拒绝丢枪后调用。原版 {@code ScreenHandler.onClosed}
      * 把光标物品交给 {@code offerOrDrop}（或 {@code dropItem}）之后才清空光标，因此背包已满时被拒绝的丢弃会删除这把枪。
-     * 没有清扫会补回自由持有者的枪，因此存活的自由持有者会立即拿回该光标上的枪
+     * 没有清扫会补回自由持有者或不是聆渊者的存活参与者的枪（{@link #sweepDecides}），因此这样的存活持有者会立即拿回该光标上的枪
      * （{@link AbyssListenerInventoryRules#keepsRefusedDrop}），放置方式与清扫补发相同；所有栏位都满时改为丢出被移出的
      * 快捷栏物品，因此不会销毁其他物品（若该栏位已是另一把枪，持有者保留那把，退回的这把不保留）。其他被拒绝的丢弃不作处理：其物品堆要么从未离开背包，要么是调用方已放入背包后的
-     * 副本（原版 {@code /give} 为拾取动画丢出一份），放回会复制出第二把枪。对局参与者的枪仍由清扫处理。
+     * 副本（原版 {@code /give} 为拾取动画丢出一份），放回会复制出第二把枪。存活聆渊者的枪仍由清扫处理。
      */
     public static void keepRefusedDrop(PlayerEntity player, ItemStack refused) {
         if (!(player instanceof ServerPlayerEntity holder)
                 || !AbyssListenerInventoryRules.keepsRefusedDrop(holder.isAlive(),
-                OffMatchUse.isMatchParticipant(holder), holder.currentScreenHandler.getCursorStack() == refused)) {
+                sweepDecides(holder), holder.currentScreenHandler.getCursorStack() == refused)) {
             return;
         }
         // Empties the cursor stack itself, so the gun exists exactly once whatever the caller does next.
@@ -262,12 +311,13 @@ public final class AbyssListenerLoadout {
      * Puts {@code gun} into the first empty hotbar slot (Wathe's shop insert). With a full hotbar the rightmost
      * non-selected hotbar item moves to {@link AbyssListenerGunSweep#displacementSlot}: the slot a stray gun just
      * vacated (Time Stealer rule), kept visible in the shown second row when possible; with no room at all nothing is
-     * moved or destroyed and it returns false (the sweep retries next time; {@link #keepRefusedDrop} evicts).
+     * moved or destroyed and it returns false (the Abyss Listener's sweep retries next time; {@link #keepRefusedDrop}
+     * evicts).
      * Reusing the vacated slot matters because a player can park the gun in the visible row
      * 27-35: the displaced item takes the gun's place there instead of disappearing into hidden storage.
      * 把 {@code gun} 放入第一个空快捷栏位（Wathe 商店的插入方式）。快捷栏已满时，最右侧非选中快捷栏物品移到
      * {@link AbyssListenerGunSweep#displacementSlot}：错放的枪刚腾出的栏位（窃时者规则），并尽可能留在显示中的第二行
-     * 使其可见；完全没有空间时不移动也不销毁任何物品并返回 false（清扫下次重试；{@link #keepRefusedDrop} 则挤出物品）。
+     * 使其可见；完全没有空间时不移动也不销毁任何物品并返回 false（聆渊者的清扫下次重试；{@link #keepRefusedDrop} 则挤出物品）。
      * 玩家可把枪放进可见的 27-35 行，复用腾出的栏位能让被移出的物品留在那里，而不是消失进隐藏栏位。
      */
     private static boolean placeGun(ServerPlayerEntity player, ItemStack gun, int vacated) {

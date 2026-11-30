@@ -35,21 +35,21 @@ public final class ToxicologistBlueItemRules {
 
     /**
      * True when Blue Vitriol takes over a block use. A blacklisted block is left to Wathe's own FAIL, and anything
-     * else passes so the block's normal interaction (eating from a plate, sleeping) still runs.
+     * else passes so the block's normal interaction (eating from a plate, sleeping) still runs. Owner 2026-11-30: use
+     * never reads the role, so the rule has no "is a Toxicologist" input; whoever holds the vitriol can use it.
      * 为 true 时由蓝矾接管方块交互。黑名单方块交给 Wathe 自己返回 FAIL；其余情况放行，保留餐盘取食、睡觉等原交互。
+     * owner 2026-11-30：使用从不读取身份，因此本规则没有“是否毒理学家”这一输入；谁持有蓝矾谁就能用。
      */
     public static boolean shouldHandleBlockUse(
             boolean holdingVitriol,
             BlockTarget target,
             boolean interactionBlacklisted,
-            boolean toxicologistLike,
             boolean playingAndAlive,
             boolean spectator
     ) {
         return holdingVitriol
                 && target != BlockTarget.NONE
                 && !interactionBlacklisted
-                && toxicologistLike
                 && playingAndAlive
                 && !spectator;
     }

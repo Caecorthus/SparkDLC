@@ -41,14 +41,16 @@ import java.util.function.IntSupplier;
  *   revealed them sees silver, everyone else nothing. No red "cohort" label for killers any more.</li>
  *   <li>The stage-2 Undercover's thermal vision (T-7 style): the NoellesRoles ability key toggles it, no cooldown; the
  *   image itself comes from UndercoverThermalRenderer.</li>
- *   <li>Empty hand, Shift + right-click (not at a player): take the mask off (stage 2 stays).</li>
+ *   <li>Empty hand, Shift + right-click (not at a player): take the mask off (stage 2 stays). This one is the
+ *   mask's, not the role's: any living wearer can do it (owner 2026-11-30: use never reads the role).</li>
  * </ul>
  * 重做后卧底的客户端：
  * 局内任何阵营、任何能力都不能透视二阶段卧底（旁观者与创造模式玩家除外）。视野内：杀手看到银色（不用按键），原本能揭示他的人
  * 看到银色，其他人什么都没有；
  * 杀手也不再看到红色「同伙」标签；
  * 二阶段卧底的热成像（T-7 风格）：NoellesRoles 技能键开关，没有冷却；画面由 UndercoverThermalRenderer 生成；
- * 空手 Shift + 右键（不对着玩家）：摘下面具（第二阶段不变）。
+ * 空手 Shift + 右键（不对着玩家）：摘下面具（第二阶段不变）。这一条属于面具而不是职业：任何存活的佩戴者都可以这样做
+ * （负责人 2026-11-30：使用从不读取身份）。
  */
 public final class UndercoverClient {
     /** "This rule has nothing to say": let the original highlight run. / 「本规则不适用」：交给原本的高亮逻辑。 */
@@ -89,24 +91,33 @@ public final class UndercoverClient {
 
     private static void tick(MinecraftClient client) {
         ClientPlayerEntity player = client.player;
-        if (player == null || !UndercoverRoles.isLivingStage2(player)) {
+        if (player == null) {
             thermalOn = false;
             abilityKeyWasDown = false;
             useKeyWasDown = false;
             return;
         }
-        KeyBinding abilityBind = NoellesrolesClient.abilityBind;
-        boolean abilityDown = abilityBind != null && abilityBind.isPressed();
-        if (abilityDown && !abilityKeyWasDown && client.currentScreen == null) {
-            thermalOn = !thermalOn;
-            // The HUD line already says ON/OFF; the switch only clicks. / HUD 已显示开关状态，切换时只响一声。
-            client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.BLOCK_LEVER_CLICK,
-                    thermalOn ? 1.3F : 0.9F, 0.35F));
+        if (UndercoverRoles.isLivingStage2(player)) {
+            KeyBinding abilityBind = NoellesrolesClient.abilityBind;
+            boolean abilityDown = abilityBind != null && abilityBind.isPressed();
+            if (abilityDown && !abilityKeyWasDown && client.currentScreen == null) {
+                thermalOn = !thermalOn;
+                // The HUD line already says ON/OFF; the switch only clicks. / HUD 已显示开关状态，切换时只响一声。
+                client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.BLOCK_LEVER_CLICK,
+                        thermalOn ? 1.3F : 0.9F, 0.35F));
+            }
+            abilityKeyWasDown = abilityDown;
+        } else {
+            // Thermal is stage 2's, not the mask's. / 热成像属于第二阶段，而不是面具。
+            thermalOn = false;
+            abilityKeyWasDown = false;
         }
-        abilityKeyWasDown = abilityDown;
 
+        // Taking the mask off is the mask's own use: the same gate as the server's takeMaskOff, a living wearer of
+        // any role. / 摘面具是面具自身的使用：与服务端 takeMaskOff 相同的门槛，任何身份的存活佩戴者。
         boolean useDown = client.options.useKey.isPressed();
         if (useDown && !useKeyWasDown && client.currentScreen == null && player.isSneaking()
+                && GameFunctions.isPlayerPlayingAndAlive(player)
                 && player.getMainHandStack().isEmpty()
                 && player.getEquippedStack(EquipmentSlot.HEAD).isOf(SparkDlcItems.cqcmMask())
                 // Any aim but a player: indoors a wall or ceiling is almost always within reach.

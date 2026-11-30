@@ -5,14 +5,11 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchModeC2SPacket;
 import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchMode;
 import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperConstants;
-import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.text.Text;
-import org.agmas.noellesroles.Noellesroles;
 
 /** 客户端怀表交互：吞掉左键普通攻击，并在按下边沿切换两个刷新模式。 */
 public final class TimekeeperWatchClientHooks {
@@ -54,11 +51,15 @@ public final class TimekeeperWatchClientHooks {
         return true;
     }
 
+    /**
+     * Mirrors TimekeeperWatchService#switchMode: a living participant holding the watch in the main hand. The role is
+     * never read (owner 2026-11-30: use never reads the role), so the click is swallowed for exactly the players whose
+     * mode pick the server accepts.
+     * 与 TimekeeperWatchService#switchMode 一致：主手持怀表的存活参与者。从不读取身份（owner 2026-11-30：使用从不读取身份），
+     * 因此被吞掉左键的玩家正是服务端接受其模式切换的玩家。
+     */
     private static boolean isWatchModeSwitchAvailable(ClientPlayerEntity player) {
-        GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
         return player.getMainHandStack().isOf(SparkDlcItems.dyingWatch())
-                && (game.isRole(player, Noellesroles.TIMEKEEPER)
-                || CoronerService.hasTimekeeperDisguise(player))
                 && GameFunctions.isPlayerPlayingAndAlive(player);
     }
 }

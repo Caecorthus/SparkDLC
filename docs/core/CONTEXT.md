@@ -533,6 +533,20 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   Mixins: `client/mixin/inventory/LimitedInventoryScreenPanelMixin` (`init` RETURN attaches the zones, `render`
   HEAD refreshes them, Wathe's strip texture becomes the panel, the logo is no longer drawn) and
   `LimitedHandledScreenHoverMixin` (Wathe's `drawSlotHighlight` becomes `ExpressUi.hover` on that screen only).
+  The 技能 action panel (`client/inventory/action/InventoryActionPanel`, spec §2b: 176 wide at `sx`, 8 px under the
+  inventory panel, 20 px wells at pitch 22, at most 7 to a row) holds every role action row: a role's `init` handler
+  fills `InventoryActionPanel.of(screen).row()` (its buttons, lead rows, `Pager`, prompt line, per-frame hook) and
+  keeps its candidates, gates, cooldown checks, packets and page memory; the paged head rows share
+  `gui/widget/PlayerPageWindow` / `PlayerPageLayout`, the buttons share `gui/widget/InventoryWidgetPaint`; a role
+  drawer (`ActionDrawer`, the Medium's) takes the zone instead. `InventoryScreenZones.contentsOf` asks the panel for
+  the zone (`contribute`) and hands the computed zone back (`place`): visible buttons go onto the wells, the page
+  arrows (`ActionPageArrow`) into the header tail. NoellesRoles' `PlayerSelectWidget` grids (Morphling, Swapper,
+  Voodoo) are found among the screen's children (`NoellesActionRow`), paged for display when they do not fit, drawn
+  in the same look (`mixin/inventory/NoellesPlayerSelectWidgetMixin`), and their render-HEAD prompts are dropped
+  (`NoellesInventoryPromptMixin`, by lang key while the screen is open) and drawn as the panel's prompt line (a
+  Swapper or Voodoo with an empty grid gets a prompt-only row, so the prompt never disappears).
+  Mixin: `LimitedInventoryScreenActionPanelMixin` (`init` HEAD creates the panel before the role rows register,
+  `drawBackground` TAIL paints it under the buttons).
   Display only: slot ids, clicks, packets and shop indexes are unchanged.
 - `round/settlement/SettlementExclusions`: SparkWitch registers
   `sparkdlc:black_raven`, `sparkdlc:stowaway` and

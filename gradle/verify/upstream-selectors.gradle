@@ -183,18 +183,10 @@ def watheClientMixinContracts = [
                 providerDescriptor: "()V"
         ],
         [
-                configName: "role.killer.witchmaiden.WitchMaidenInventoryScreenMixin",
-                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/witchmaiden/WitchMaidenInventoryScreenMixin.class",
-                handler: "sparkdlc\$renderWitchMaidenEmptyState",
-                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
-                selector: "method_25394(Lnet/minecraft/class_332;IIF)V",
-                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
-                providerMethod: "method_25394",
-                providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
-        ],
-        [
-                // Medium 招魂 drawer (owner, 2026-11-13): attached at init, gate and layout re-checked at render head.
-                // 通灵师招魂抽屉（所有者 2026-11-13）：init 时挂载，渲染开头重新检查门槛与布局。
+                // Medium 招魂 drawer (owner, 2026-11-13): attached at every return of init (Wathe returns early with no
+                // shop); the inventory's 技能 panel re-checks its gate and places it at render head.
+                // 通灵师招魂抽屉（所有者 2026-11-13）：在 init 的每处返回挂载（无商店时 Wathe 提前返回）；背包“技能”面板在
+                // 渲染开头重新检查其门槛并放置它。
                 configName: "role.civilian.medium.MediumHauntInventoryScreenMixin",
                 mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/civilian/medium/MediumHauntInventoryScreenMixin.class",
                 handler: "sparkdlc\$attachHauntDrawer",
@@ -203,16 +195,6 @@ def watheClientMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
                 providerMethod: "method_25426",
                 providerDescriptor: "()V"
-        ],
-        [
-                configName: "role.civilian.medium.MediumHauntInventoryScreenMixin",
-                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/civilian/medium/MediumHauntInventoryScreenMixin.class",
-                handler: "sparkdlc\$refreshHauntDrawer",
-                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
-                selector: "method_25394(Lnet/minecraft/class_332;IIF)V",
-                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
-                providerMethod: "method_25394",
-                providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
         ],
         [
                 // Inventory screen layout: zones attached at both returns of init (Wathe returns early with no shop),
@@ -271,6 +253,42 @@ def watheClientMixinContracts = [
                 atTarget: "Ldev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen;drawSlotHighlight(Lnet/minecraft/class_332;III)V",
                 providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
                 providerMethod: "method_25394",
+                providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
+        ],
+        [
+                // The 技能 action panel: a fresh panel at init HEAD (before every role row registers), painted at the
+                // TAIL of drawBackground under the role buttons.
+                // “技能”面板：init HEAD 新建面板（早于所有职业行注册），在 drawBackground 的 TAIL 处绘制于职业按钮之下。
+                configName: "inventory.LimitedInventoryScreenActionPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenActionPanelMixin.class",
+                handler: "sparkdlc\$createActionPanel",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25426()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "method_25426",
+                providerDescriptor: "()V"
+        ],
+        [
+                configName: "inventory.LimitedInventoryScreenActionPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenActionPanelMixin.class",
+                handler: "sparkdlc\$paintActionPanel",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "drawBackground(Lnet/minecraft/class_332;FII)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "drawBackground",
+                providerDescriptor: "(Lnet/minecraft/class_332;FII)V"
+        ],
+        [
+                // NoellesRoles' player heads (Morphling, Swapper, Voodoo) drawn in the 技能 panel's look.
+                // NoellesRoles 的玩家头像（变形者、交换者、巫毒师）改用“技能”面板的外观。
+                configName: "inventory.NoellesPlayerSelectWidgetMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/NoellesPlayerSelectWidgetMixin.class",
+                handler: "sparkdlc\$expressPlayerHead",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_48579(Lnet/minecraft/class_332;IIF)V",
+                provider: "noellesroles",
+                providerEntry: "org/agmas/noellesroles/client/widget/PlayerSelectWidget.class",
+                providerMethod: "method_48579",
                 providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
         ],
         [

@@ -1,8 +1,9 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.medium;
 
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
+import dev.caecorthus.sparkdlc.client.inventory.action.ActionDrawer;
+import dev.caecorthus.sparkdlc.client.inventory.action.InventoryActionPanel;
 import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
-import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerLayout;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerPaint;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent;
@@ -20,6 +21,7 @@ import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
@@ -29,13 +31,15 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
  * The 招魂 drawer inside Wathe's inventory screen (owner pick 2026-11-13: face tiles, replacing the old key-opened
- * menu): a Harpy Express panel under the hotbar block with the price chip and bound count in its title band, the
- * candidates as paged face tiles, and a footer with the pager, the message and the confirm button. A click on a face
+ * menu): a Harpy Express panel in the inventory's 技能 action zone with the price chip and bound count in its title band,
+ * the candidates as paged face tiles, a two-line message band (hint, question or shortage, and the "they won't
+ * notice" note), and a footer with the pager and the confirm button. A click on a face
  * only selects (free); the paid act is the confirm button, which sends {@code submit_medium_haunt_target} once and then
  * stays disabled until the binding syncs back or {@link #PENDING_TIMEOUT_MS} passes, so a double click can never pay
  * twice. The candidates are every online round member but the local player ({@link MediumRules#mayHaunt}), sorted by
@@ -43,18 +47,17 @@ import java.util.function.Consumer;
  * with the teal wisp badge, and inert. The whole drawer is ONE widget: the inventory info card treats it
  * as a blocker and lays itself out around it, and every click inside it is consumed so none reaches Wathe's slot or
  * drop handling. Presentation only; the server re-checks the gate, the price, the target and the binding.
- * Wathe 背包界面内的招魂抽屉（所有者 2026-11-13 选定：头像格，取代原先按键打开的菜单）：热栏块下方的哈比特快面板，标题带内有
- * 价签与已招魂人数，候选人以分页头像格列出，页脚为翻页、提示消息与确认按钮。点击头像只是选中（免费）；付费行为是确认按钮，
+ * Wathe 背包界面内的招魂抽屉（所有者 2026-11-13 选定：头像格，取代原先按键打开的菜单）：位于背包“技能”区域的哈比特快面板，标题带内有
+ * 价签与已招魂人数，候选人以分页头像格列出，其下为两行消息带（提示、问句或金币不足，以及「对方不会察觉」），页脚为翻页与确认按钮。点击头像只是选中（免费）；付费行为是确认按钮，
  * 它只发送一次 {@code submit_medium_haunt_target}，随后保持禁用，直到绑定同步回来或超过 {@link #PENDING_TIMEOUT_MS}，因此连点
  * 绝不会重复扣费。候选人为除本地玩家外的所有在线本局成员（{@link MediumRules#mayHaunt}），按名字排序；不按生死过滤、排序或
  * 着色，抽屉因此不会泄露谁已死亡。已招魂的头像仍然列出，压暗并带青绿鬼火角标，且不可选。整个抽屉是「一个」控件：
  * 背包信息卡把它当作障碍物并绕开排版，抽屉内的每次点击都会被消费，不会落到 Wathe 的物品格或丢弃逻辑上。
  * 仅用于展示；服务端会重新校验门槛、价格、目标与绑定。
  */
-public final class MediumHauntDrawer extends ClickableWidget {
+public final class MediumHauntDrawer extends ClickableWidget implements ActionDrawer {
     /** How long the confirm button waits for the binding before it re-arms. / 确认按钮等待绑定同步的时长，超时后重新可用。 */
     static final long PENDING_TIMEOUT_MS = 2000L;
-    private static final int EQUIPMENT_GAP = 4;
     private static final int FACE = 16;
     private static final int FACE_INSET = 2;
     private static final int TOOLTIP_Z = 400;
@@ -63,7 +66,7 @@ public final class MediumHauntDrawer extends ClickableWidget {
     private final LimitedInventoryScreen screen;
     private final ClientPlayerEntity player;
     private List<Candidate> candidates = List.of();
-    private MediumHauntLayout.Layout layout = MediumHauntLayout.layout(0, 0, 0, MediumHauntLayout.SCREEN_MARGIN);
+    private MediumHauntLayout.Layout layout = MediumHauntLayout.in(0, 0, 0, 0, 0);
     private int page;
     @Nullable
     private UUID selected;
@@ -83,8 +86,10 @@ public final class MediumHauntDrawer extends ClickableWidget {
 
     /**
      * Adds the drawer to the screen when the local player's raw synced role is the Medium; every other player's
-     * inventory is untouched. Whether it shows is re-decided every frame by {@link #refresh()}.
-     * 本地玩家的真实同步职业为通灵师时把抽屉加入界面；其他玩家的背包不受影响。是否显示由 {@link #refresh()} 每帧重新判定。
+     * inventory is untouched. The drawer takes the inventory's action zone ({@link InventoryActionPanel#drawer});
+     * whether it shows is re-decided every frame by {@link #refresh()}.
+     * 本地玩家的真实同步职业为通灵师时把抽屉加入界面；其他玩家的背包不受影响。抽屉占据背包的技能区域
+     * （{@link InventoryActionPanel#drawer}）；是否显示由 {@link #refresh()} 每帧重新判定。
      */
     public static @Nullable MediumHauntDrawer attach(LimitedInventoryScreen screen, Consumer<ClickableWidget> addChild) {
         ClientPlayerEntity player = screen.player;
@@ -94,17 +99,20 @@ public final class MediumHauntDrawer extends ClickableWidget {
         MediumHauntDrawer drawer = new MediumHauntDrawer(screen, player);
         drawer.refresh();
         addChild.accept(drawer);
+        Objects.requireNonNull(InventoryActionPanel.of(screen), "inventory action panel").drawer(drawer);
         return drawer;
     }
 
     /**
-     * Called at the head of every screen frame: re-checks the gate (the corner HUD's: a live, playing, unswallowed
-     * Medium in a running round), rebuilds the candidate list, settles a pending confirm and moves the widget to the
-     * current layout. Hidden and inert whenever the gate fails.
-     * 每个界面帧开头调用：重新检查门槛（与角落 HUD 相同：进行中对局里存活、参与、未被吞下的通灵师）、重建候选列表、结算待确认的
-     * 提交并把控件移到当前布局。门槛不满足时隐藏且不响应。
+     * Called by the inventory's action panel at the head of every screen frame, before the layout: re-checks the gate
+     * (the corner HUD's: a live, playing, unswallowed Medium in a running round), rebuilds the candidate list and
+     * settles a pending confirm; {@link #place} then moves the widget onto the action zone. Hidden and inert whenever
+     * the gate fails.
+     * 每个界面帧开头、布局之前由背包技能面板调用：重新检查门槛（与角落 HUD 相同：进行中对局里存活、参与、未被吞下的通灵师）、
+     * 重建候选列表并结算待确认的提交；随后由 {@link #place} 把控件移到技能区域。门槛不满足时隐藏且不响应。
      */
-    public void refresh() {
+    @Override
+    public boolean refresh() {
         boolean shown = player.networkHandler != null
                 && MediumHudRenderer.isActiveMedium(player)
                 && GameWorldComponent.KEY.get(player.getWorld()).isRunning();
@@ -113,7 +121,7 @@ public final class MediumHauntDrawer extends ClickableWidget {
         if (!shown) {
             selected = null;
             pending = null;
-            return;
+            return false;
         }
         candidates = candidates();
         MediumPlayerComponent component = MediumPlayerComponent.KEY.get(player);
@@ -126,31 +134,32 @@ public final class MediumHauntDrawer extends ClickableWidget {
         if (selected != null && (component.isBound(selected) || indexOf(selected) < 0)) {
             selected = null;
         }
-        layout = MediumHauntLayout.layout(screen.width, screen.height, candidates.size(), minLeft());
+        return true;
+    }
+
+    /**
+     * The drawer's size in the inventory's action zone (the zone's width, the rows that fit under {@code top}).
+     * 抽屉在背包技能区域中的尺寸（区域宽度，{@code top} 之下放得下的行数）。
+     */
+    @Override
+    public InventoryScreenLayout.Size size(int width, int top, int screenHeight) {
+        MediumHauntLayout.Rect frame = MediumHauntLayout.in(0, top, width, screenHeight, candidates.size()).frame();
+        return new InventoryScreenLayout.Size(frame.width(), frame.height());
+    }
+
+    /**
+     * Lays the drawer out in the action zone and moves the widget there; the 1 px panel shadow belongs to the drawer's
+     * footprint. / 在技能区域中排布抽屉并把控件移过去；1 像素面板投影属于抽屉占地。
+     */
+    @Override
+    public void place(InventoryScreenLayout.Rect zone, int screenHeight) {
+        layout = MediumHauntLayout.in(zone.x(), zone.y(), zone.width(), screenHeight, candidates.size());
         page = layout.clampPage(page);
         MediumHauntLayout.Rect frame = layout.frame();
         setX(frame.x());
         setY(frame.y());
-        // The 1 px panel shadow belongs to the drawer's footprint. / 1 像素面板投影属于抽屉占地。
         setWidth(frame.width() + 1);
         setHeight(frame.height() + 1);
-    }
-
-    /**
-     * The 装备 panel can reach into this band; only while it overlaps the centred frame's rows (frame plus its 1 px
-     * shadow) does the drawer start right of it.
-     * “装备”面板可能伸入此区域；只有当它与居中框体的纵向范围（含 1 像素投影）重叠时，抽屉才从其右侧开始。
-     */
-    private int minLeft() {
-        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(screen);
-        if (layout == null || layout.equipment() == null) {
-            return MediumHauntLayout.SCREEN_MARGIN;
-        }
-        MediumHauntLayout.Rect frame = MediumHauntLayout.layout(screen.width, screen.height, candidates.size(),
-                MediumHauntLayout.SCREEN_MARGIN).frame();
-        InventoryScreenLayout.Rect equipment = layout.equipment().bounds();
-        boolean sharesRows = equipment.y() < frame.y() + frame.height() + 1 && frame.y() < equipment.bottom();
-        return sharesRows ? equipment.right() + EQUIPMENT_GAP : MediumHauntLayout.SCREEN_MARGIN;
     }
 
     /**
@@ -256,8 +265,7 @@ public final class MediumHauntDrawer extends ClickableWidget {
         }
         context.drawText(font, buttonLabel, button.x() + MediumHauntLayout.BUTTON_LABEL_X, l.footerTextY(),
                 TarotLedgerPaint.tagButtonLabelColor(canConfirm, buttonHot), false);
-        drawMessage(context, font, l.messageLeft(pageTextWidth), button.x() - MediumHauntLayout.MESSAGE_GAP, poor,
-                price);
+        drawMessage(context, font, poor, price);
         if (hoveredIndex >= 0) {
             Candidate candidate = candidates.get(hoveredIndex);
             drawTooltip(context, font, l.tile(hoveredSlot), candidate.name(), component.isBound(candidate.uuid()));
@@ -275,8 +283,9 @@ public final class MediumHauntDrawer extends ClickableWidget {
     }
 
     /**
-     * 招魂 in the title band, the "they won't notice" note when it fits, the bound count and the price chip label.
-     * 标题带中的「招魂」、放得下时的「对方不会察觉」、已招魂人数与价签文字。
+     * 招魂 in the title band, the bound count and the price chip label (the "they won't notice" note is in the message
+     * band, {@link #drawMessage}).
+     * 标题带中的「招魂」、已招魂人数与价签文字（「对方不会察觉」位于消息带，见 {@link #drawMessage}）。
      */
     private void drawTitleText(DrawContext context, TextRenderer font, MediumHauntLayout.Rect frame, int chipX,
                                String chipLabel, int boundCount) {
@@ -288,53 +297,59 @@ public final class MediumHauntDrawer extends ClickableWidget {
         Text count = Text.translatable("screen.sparkdlc.medium.haunt.count", boundCount);
         int countX = chipX - MediumHauntLayout.TITLE_GAP - font.getWidth(count);
         context.drawText(font, count, countX, textY, InventoryCardPaint.MUTED, true);
-        Text note = Text.translatable("screen.sparkdlc.medium.haunt.unseen");
-        int noteX = titleX + font.getWidth(this.getMessage()) + MediumHauntLayout.TITLE_GAP;
-        if (noteX + font.getWidth(note) + MediumHauntLayout.PAGER_MESSAGE_GAP <= countX) {
-            context.drawText(font, note, noteX, textY, InventoryCardPaint.FAINT, true);
-        }
     }
 
     /**
-     * Right-aligned at {@code right}: short of coins (red), else the paid question for the selection (bullet + price
-     * + name), else the hint. An instruction that does not fit is dropped whole; only the name is ever ellipsized.
-     * 右对齐于 {@code right}：金币不足（红色），否则为选中对象的付费问句（圆点 + 价格 + 名字），否则为提示。放不下的说明整条
-     * 省去；只有名字会被省略。
+     * The message band between the grid and the footer (the action zone is only 176 wide, so the footer row holds
+     * just the pager and the confirm button): line 1 is short of coins (red), else the paid question for the selection
+     * (bullet + price + name, only the name is ever ellipsized), else the hint, wrapped onto both lines when it needs
+     * them; the "they won't notice" note takes the next free line. Every line is centred.
+     * 网格与页脚之间的消息带（技能区域只有 176 宽，页脚行只放翻页与确认按钮）：第 1 行为金币不足（红色），否则为选中对象的付费
+     * 问句（圆点 + 价格 + 名字，只有名字会被省略），否则为提示，需要时折到两行；「对方不会察觉」占用下一空行。每行居中。
      */
-    private void drawMessage(DrawContext context, TextRenderer font, int left, int right, boolean poor, int price) {
-        int room = right - left;
-        int textY = layout.footerTextY();
+    private void drawMessage(DrawContext context, TextRenderer font, boolean poor, int price) {
+        MediumHauntLayout.Layout l = layout;
+        int room = l.messageWidth();
+        int line = 0;
         if (poor) {
             Text message = Text.translatable("screen.sparkdlc.medium.haunt.poor", price + COIN);
-            int width = font.getWidth(message);
-            if (width <= room) {
-                InventoryCardPaint.iconText(context, font, message, right - width, textY, InventoryCardPaint.ALERT_TEXT,
-                        true);
+            InventoryCardPaint.iconText(context, font, message, centred(l, font.getWidth(message)), l.messageY(line++),
+                    InventoryCardPaint.ALERT_TEXT, true);
+        } else {
+            int index = selected == null ? -1 : indexOf(selected);
+            if (index >= 0) {
+                int fixed = font.getWidth(Text.translatable("screen.sparkdlc.medium.haunt.ask", price + COIN, ""));
+                int nameRoom = Math.max(0, room - TarotLedgerLayout.MARK_ADVANCE - fixed);
+                String name = InventoryCardPaint.ellipsize(font, candidates.get(index).name(), nameRoom);
+                Text message = Text.translatable("screen.sparkdlc.medium.haunt.ask", price + COIN,
+                        Text.literal(name).withColor(InventoryCardPaint.TEXT_HI & 0xFFFFFF));
+                int width = TarotLedgerLayout.MARK_ADVANCE + font.getWidth(message);
+                int x = centred(l, width) + TarotLedgerLayout.MARK_ADVANCE;
+                int y = l.messageY(line++);
+                int markY = y + TarotLedgerLayout.FOOTER_MARK_Y - MediumHauntLayout.FOOTER_TEXT_Y;
+                InventoryCardPaint.batch(context, () -> TarotLedgerPaint.playerBullet(context,
+                        x - TarotLedgerLayout.MARK_ADVANCE, markY, true));
+                InventoryCardPaint.iconText(context, font, message, x, y, InventoryCardPaint.TEXT, true);
+            } else {
+                for (OrderedText hint : font.wrapLines(Text.translatable("screen.sparkdlc.medium.haunt.hint"), room)) {
+                    if (line >= MediumHauntLayout.MESSAGE_LINES) {
+                        break;
+                    }
+                    context.drawText(font, hint, centred(l, font.getWidth(hint)), l.messageY(line++),
+                            InventoryCardPaint.MUTED, true);
+                }
             }
-            return;
         }
-        int index = selected == null ? -1 : indexOf(selected);
-        if (index >= 0) {
-            int fixed = font.getWidth(Text.translatable("screen.sparkdlc.medium.haunt.ask", price + COIN, ""));
-            int nameRoom = room - TarotLedgerLayout.MARK_ADVANCE - fixed;
-            if (nameRoom <= 0) {
-                return;
-            }
-            String name = InventoryCardPaint.ellipsize(font, candidates.get(index).name(), nameRoom);
-            Text message = Text.translatable("screen.sparkdlc.medium.haunt.ask", price + COIN,
-                    Text.literal(name).withColor(InventoryCardPaint.TEXT_HI & 0xFFFFFF));
-            int width = font.getWidth(message);
-            int x = right - width;
-            InventoryCardPaint.batch(context, () -> TarotLedgerPaint.playerBullet(context,
-                    x - TarotLedgerLayout.MARK_ADVANCE, layout.footerRowY() + TarotLedgerLayout.FOOTER_MARK_Y, true));
-            InventoryCardPaint.iconText(context, font, message, x, textY, InventoryCardPaint.TEXT, true);
-            return;
+        Text note = Text.translatable("screen.sparkdlc.medium.haunt.unseen");
+        int noteWidth = font.getWidth(note);
+        if (line < MediumHauntLayout.MESSAGE_LINES && noteWidth <= room) {
+            context.drawText(font, note, centred(l, noteWidth), l.messageY(line), InventoryCardPaint.FAINT, true);
         }
-        Text hint = Text.translatable("screen.sparkdlc.medium.haunt.hint");
-        int width = font.getWidth(hint);
-        if (width <= room) {
-            context.drawText(font, hint, right - width, textY, InventoryCardPaint.MUTED, true);
-        }
+    }
+
+    /** Left edge of a {@code width} wide line centred in the message band. / 在消息带中居中、宽 {@code width} 的一行的左缘。 */
+    private static int centred(MediumHauntLayout.Layout l, int width) {
+        return l.messageX() + (l.messageWidth() - width) / 2;
     }
 
     /**

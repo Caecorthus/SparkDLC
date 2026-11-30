@@ -1,5 +1,10 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
+import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
+import dev.caecorthus.sparkdlc.client.role.civilian.medium.MediumHauntDrawer;
+import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
+import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
@@ -8,11 +13,17 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.client.gui.MoodRenderer;
+import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
+import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.game.gamemode.MurderGameMode;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -22,6 +33,10 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Mouse;
+import net.minecraft.client.gui.Element;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.util.Window;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.registry.DynamicRegistryManager;
@@ -39,6 +54,7 @@ import net.minecraft.world.gen.WorldPresets;
 import net.minecraft.world.gen.chunk.FlatChunkGenerator;
 import net.minecraft.world.gen.chunk.FlatChunkGeneratorConfig;
 import net.minecraft.world.level.LevelInfo;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,6 +72,11 @@ import org.slf4j.LoggerFactory;
  * <p>The readiness check reads Wathe's and the health feature's public state only, never the HUD classes: those are
  * what the pictures are for, and they may be redrawn without this file noticing.</p>
  *
+ * <p>An inventory case ({@code inv_}, {@link HudSnapshotCase#opensInventory}) goes one step further: once the same
+ * readiness holds and its inventory, shop and skill have arrived, it opens a fresh Wathe
+ * {@code LimitedInventoryScreen} (its {@code init} builds the shop and every panel once, so each case opens its own),
+ * holds the cursor where the case says, lets it draw for a few seconds, saves the whole window and closes it again.</p>
+ *
  * {@code ./gradlew runHudSnapshot} 的客户端部分：仅供开发使用，用来在真实游戏里查看对局左上角的 HUD（身体健康示意图、Wathe 的心情
  * 旗帜与任务清单）。该 HUD 只在 SparkDLC 服务器的谋杀对局中、对参与且存活的玩家绘制，而开发环境没有带 Wathe 地图的存档，因此这个
  * 入口在无人操作的情况下走完全程：等待标题界面，创建一次性虚空世界，由 {@link HudSnapshotRound} 在内置服务器上伪造对局，然后对每个
@@ -64,6 +85,10 @@ import org.slf4j.LoggerFactory;
  * {@code SparkDlcClientAudit} 一样是普通的客户端入口，也同样静默：只有运行配置设置了 {@code -Dsparkdlc.hudSnapshot=true} 时才会动作。
  *
  * <p>就绪检查只读取 Wathe 与健康功能的公开状态，从不读取 HUD 类：图片正是用来看它们的，它们重画时本文件不应受影响。</p>
+ *
+ * <p>背包用例（{@code inv_}，{@link HudSnapshotCase#opensInventory}）再多走一步：同样的就绪条件成立且其背包、商店与技能都已到达后，
+ * 打开一个新的 Wathe {@code LimitedInventoryScreen}（其 {@code init} 只构建一次商店与各面板，因此每个用例各开一个），把光标固定在
+ * 用例指定的位置，让它绘制几秒，保存整个窗口后再关闭。</p>
  */
 public final class HudSnapshotClient implements ClientModInitializer {
     /** {@code -PhudSnapshotCases=a,b}: a subset of {@link HudSnapshotCase#ALL}. / {@link HudSnapshotCase#ALL} 的子集。 */
@@ -130,8 +155,36 @@ public final class HudSnapshotClient implements ClientModInitializer {
      */
     private static final float MOOD_SYNC_TOLERANCE = 0.003f;
     private static final float MOOD_EASING_TOLERANCE = 0.001f;
-    /** A hung client is killed; it must never stay on the owner's screen. / 卡死的客户端会被杀掉；它绝不能留在屏幕上。 */
-    private static final long WATCHDOG_SECONDS = 300;
+    /**
+     * How long, and for at least how many frames, an inventory screen is drawn before its picture. The longest wait
+     * is Wathe's balance odometer in the top-right corner: it is only drawn (and so only rolls toward the balance)
+     * while the screen is open, and after one second it still showed half-rolled digits.
+     * 背包界面在截图前至少绘制多久、至少多少帧。最长的等待是右上角 Wathe 的余额滚轮：它只在界面打开时绘制（因此也只在那时滚向
+     * 余额），一秒后仍显示滚到一半的数字。
+     */
+    private static final long INVENTORY_SETTLE_MS = 3_000;
+    private static final int INVENTORY_SETTLE_FRAMES = 120;
+    private static final long INVENTORY_TIMEOUT_MS = 15_000;
+    private static final int INVENTORY_REOPENS = 3;
+    /**
+     * A hung client is killed; it must never stay on the owner's screen. Every case at once (HUD and both inventory
+     * scales) takes about two minutes.
+     * 卡死的客户端会被杀掉；它绝不能留在屏幕上。一次跑完全部用例（HUD 与两种缩放的背包用例）约需两分钟。
+     */
+    private static final long WATCHDOG_SECONDS = 600;
+    /**
+     * Vanilla's cursor position in window coordinates. On macOS, {@code glfwSetCursorPos} moves the system cursor
+     * without a cursor callback, so the game would not see the move; the fields are written as well, like vanilla's
+     * own {@code Mouse.unlockCursor} does when a screen opens.
+     * 原版以窗口坐标记录的光标位置。在 macOS 上 {@code glfwSetCursorPos} 移动系统光标但不触发光标回调，游戏看不到这次移动；
+     * 因此同时写入这两个字段，与原版在打开界面时由 {@code Mouse.unlockCursor} 所做的一样。
+     */
+    private static final Field MOUSE_X = field(Mouse.class, "x"), MOUSE_Y = field(Mouse.class, "y");
+    /** Left and top of Wathe's strip, which every inventory layout is anchored to. / Wathe 热栏的左边与顶边，所有背包布局的锚点。 */
+    private static final Field STRIP_X = field(LimitedHandledScreen.class, "x"),
+            STRIP_Y = field(LimitedHandledScreen.class, "y");
+    /** {@code Screen.addDrawableChild}, protected; see {@link #standInMediumDrawer}. / 受保护的方法，见 {@link #standInMediumDrawer}。 */
+    private static final Method ADD_DRAWABLE_CHILD = method(Screen.class, "addDrawableChild", Element.class);
 
     private enum Phase { TITLE, JOINING, STAGE, WARMUP, CASES, DONE }
 
@@ -153,6 +206,20 @@ public final class HudSnapshotClient implements ClientModInitializer {
     /** How many of the case's tasks the server has been asked to add. / 已请求服务端添加的用例任务数量。 */
     private int tasksGiven;
     private boolean closedAScreen;
+    /** When the case's inventory screen was opened, or -1. / 用例的背包界面何时打开；未打开则为 -1。 */
+    private long inventoryOpenedAt = -1;
+    /** How often the running case's screen was opened again. / 当前用例的界面被重新打开的次数。 */
+    private int inventoryReopens;
+    /** {@link #frames} at {@link #inventoryOpenedAt}. / {@link #inventoryOpenedAt} 时刻的 {@link #frames}。 */
+    private long inventoryOpenedFrame;
+    /**
+     * Where the cursor is held while an inventory screen is open, in GUI pixels, or null. Re-applied every tick and
+     * every frame, so a mouse moved over the window cannot change a picture.
+     * 背包界面打开期间光标被固定的位置（GUI 像素）；未固定则为 null。每个 tick 与每帧都重新应用，因此鼠标划过窗口也不会改变图片。
+     */
+    private volatile double[] heldCursor;
+    /** The Medium drawer the harness attached itself, or null. / 本工具自行挂上的通灵师抽屉；没有则为 null。 */
+    private MediumHauntDrawer standInDrawer;
     private final List<String> saved = new ArrayList<>();
     private final List<String> failures = new ArrayList<>();
     /** Set on the server thread when a server-side step threw. / 服务端步骤抛出异常时由服务器线程写入。 */
@@ -189,7 +256,10 @@ public final class HudSnapshotClient implements ClientModInitializer {
         // The integrated server runs in this JVM, so its tick event is registered from here as well.
         // 内置服务器运行在同一个 JVM 里，因此它的 tick 事件也从这里注册。
         ServerTickEvents.END_SERVER_TICK.register(HudSnapshotRound::pin);
-        WorldRenderEvents.END.register(context -> frames++);
+        WorldRenderEvents.END.register(context -> {
+            frames++;
+            applyHeldCursor(MinecraftClient.getInstance(), false);
+        });
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
 
@@ -342,6 +412,16 @@ public final class HudSnapshotClient implements ClientModInitializer {
         caseStartedAt = System.nanoTime();
         readySince = -1;
         tasksGiven = 0;
+        inventoryOpenedAt = -1;
+        inventoryReopens = 0;
+        heldCursor = null;
+        int guiScale = guiScale(client, snapshotCase);
+        if (client.options.getGuiScale().getValue() != guiScale) {
+            // The window stays 1280x720; only the scaled size changes (scale 2: 640x360). The readiness check waits
+            // for the new factor. / 窗口保持 1280x720，只改变缩放后的尺寸（缩放 2：640x360）。就绪检查会等待新的缩放系数。
+            client.options.getGuiScale().setValue(guiScale);
+            client.onResolutionChanged();
+        }
         LOGGER.info(TAG + "case '{}' ({}/{})", snapshotCase.name(), caseIndex + 1, cases.size());
         onServer(client, player -> HudSnapshotRound.apply(player, snapshotCase));
     }
@@ -349,16 +429,21 @@ public final class HudSnapshotClient implements ClientModInitializer {
     private void caseTick(MinecraftClient client) throws Exception {
         HudSnapshotCase snapshotCase = cases.get(caseIndex);
         holdCamera(client);
+        if (inventoryOpenedAt >= 0) {
+            inventoryTick(client, snapshotCase);
+            return;
+        }
         if (client.currentScreen != null) {
-            // Nothing in this run opens one; whatever did (a key press on the window, another mod) is closed again.
-            // 本次运行不会打开任何界面；无论是什么打开的（对窗口的按键、其他模组），都把它关掉。
+            // Only an inventory case opens one, and only below; whatever else did (a key press on the window, another
+            // mod) is closed again.
+            // 只有背包用例会打开界面，且只在下方打开；其他任何东西打开的（对窗口的按键、其他模组），都把它关掉。
             if (!closedAScreen) {
                 LOGGER.warn(TAG + "closing unexpected screen {}", screenName(client));
                 closedAScreen = true;
             }
             client.setScreen(null);
         }
-        String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven);
+        String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven, false);
         if (missing == null) {
             if (readySince < 0) {
                 readySince = System.nanoTime();
@@ -383,6 +468,10 @@ public final class HudSnapshotClient implements ClientModInitializer {
                     LOGGER.warn(TAG + "case '{}': Wathe's eased mood value is still {}; shooting anyway",
                             snapshotCase.name(), MoodRenderer.moodRender);
                 }
+                if (snapshotCase.opensInventory()) {
+                    openInventory(client, snapshotCase);
+                    return;
+                }
                 Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
                 HudSnapshotImages.save(client, directory, snapshotCase.name());
                 saved.add(snapshotCase.name());
@@ -405,6 +494,191 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
     }
 
+    /**
+     * Opens a fresh inventory screen for the case, the way Wathe's inventory key does for a player in a round, and
+     * puts the cursor where the case wants it.
+     * 为用例打开一个新的背包界面（与 Wathe 的背包键为对局中玩家所做的一样），并把光标放到用例指定的位置。
+     */
+    private void openInventory(MinecraftClient client, HudSnapshotCase snapshotCase) throws Exception {
+        LimitedInventoryScreen screen = new LimitedInventoryScreen(Objects.requireNonNull(client.player));
+        client.setScreen(screen);
+        standInMediumDrawer(screen);
+        inventoryOpenedAt = System.nanoTime();
+        inventoryOpenedFrame = frames;
+        heldCursor = cursorTarget(client, screen, snapshotCase.inventory().hover());
+        applyHeldCursor(client, true);
+        LOGGER.info(TAG + "case '{}': inventory screen open ({}x{} scaled), cursor held at {},{}", snapshotCase.name(),
+                screen.width, screen.height, heldCursor[0], heldCursor[1]);
+    }
+
+    private void inventoryTick(MinecraftClient client, HudSnapshotCase snapshotCase) throws Exception {
+        if (!(client.currentScreen instanceof LimitedInventoryScreen screen)) {
+            // Seen once in a few dozen runs, cause unknown (a key press on the focused window would do it): the screen
+            // is opened afresh, a few times at most. / 几十次运行中见过一次，原因不明（对获得焦点的窗口按键就会这样）：
+            // 重新打开界面，至多几次。
+            if (inventoryReopens < INVENTORY_REOPENS && client.currentScreen == null) {
+                inventoryReopens++;
+                LOGGER.warn(TAG + "case '{}': the inventory screen closed after {} ms; opening it again",
+                        snapshotCase.name(), millisSince(inventoryOpenedAt));
+                openInventory(client, snapshotCase);
+                return;
+            }
+            failures.add("case '" + snapshotCase.name() + "': the inventory screen did not stay open (screen "
+                    + screenName(client) + ")");
+            closeInventory(client);
+            nextCase(client);
+            return;
+        }
+        String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven, true);
+        if (missing != null) {
+            failures.add("case '" + snapshotCase.name() + "': the state changed while the inventory was open (" + missing
+                    + ")");
+            closeInventory(client);
+            nextCase(client);
+            return;
+        }
+        if (standInDrawer != null) {
+            standInDrawer.refresh();
+        }
+        // The strip may move on a resize; the target follows it. / 缩放时热栏可能移动；目标随之移动。
+        heldCursor = cursorTarget(client, screen, snapshotCase.inventory().hover());
+        applyHeldCursor(client, false);
+        long drawn = frames - inventoryOpenedFrame;
+        if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES) {
+            Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
+            HudSnapshotImages.save(client, directory, snapshotCase.name(), false);
+            saved.add(snapshotCase.name());
+            LOGGER.info(TAG + "saved {} ({} frames in {} ms after the inventory opened)",
+                    directory.resolve(snapshotCase.name() + ".png").toAbsolutePath(), drawn,
+                    millisSince(inventoryOpenedAt));
+            closeInventory(client);
+            nextCase(client);
+        } else if (millisSince(inventoryOpenedAt) > INVENTORY_TIMEOUT_MS) {
+            failures.add("case '" + snapshotCase.name() + "': only " + drawn + " frames drawn in "
+                    + millisSince(inventoryOpenedAt) + " ms with the inventory open");
+            closeInventory(client);
+            nextCase(client);
+        }
+    }
+
+    /**
+     * Wathe's {@code LimitedInventoryScreen.init} returns early when the player's shop is empty, and a mixin
+     * {@code @At("TAIL")} sits before the last return only, so {@code MediumHauntInventoryScreenMixin} never attaches
+     * the 招魂 drawer for a Medium without shop entries (every Medium of this fake round, which has no trait or other
+     * source of entries). The harness then attaches it itself through the drawer's own {@code attach}, so the picture
+     * shows the drawer as the mixin would place it; with any shop entry the mixin's own drawer is used.
+     * Wathe 的 {@code LimitedInventoryScreen.init} 在玩家商店为空时提前返回，而 mixin 的 {@code @At("TAIL")} 只位于最后一个
+     * return 之前，因此对没有商店条目的通灵师（本伪造对局中的每个通灵师都没有词条或其他条目来源），
+     * {@code MediumHauntInventoryScreenMixin} 从不挂上招魂抽屉。此时由本工具通过抽屉自己的 {@code attach} 挂上，使图片显示
+     * mixin 本会放置的抽屉；只要有任何商店条目，就使用 mixin 自己的抽屉。
+     */
+    private void standInMediumDrawer(LimitedInventoryScreen screen) throws ReflectiveOperationException {
+        standInDrawer = null;
+        if (!MediumRules.isMedium(screen.player)
+                || screen.children().stream().anyMatch(child -> child instanceof MediumHauntDrawer)) {
+            return;
+        }
+        List<Element> added = new ArrayList<>();
+        standInDrawer = MediumHauntDrawer.attach(screen, widget -> added.add(widget));
+        for (Element widget : added) {
+            ADD_DRAWABLE_CHILD.invoke(screen, widget);
+        }
+        LOGGER.info(TAG + "the Medium's shop is empty, so Wathe's init skipped the drawer mixin; attached it from the "
+                + "harness");
+    }
+
+    /** Closes the screen as Esc would (the close packet included). / 与按 Esc 一样关闭界面（包括关闭数据包）。 */
+    private void closeInventory(MinecraftClient client) {
+        heldCursor = null;
+        standInDrawer = null;
+        inventoryOpenedAt = -1;
+        if (client.currentScreen != null) {
+            client.currentScreen.close();
+        }
+    }
+
+    /**
+     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, or the top edge of the screen's
+     * middle, where nothing of the inventory reacts to it.
+     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心，或界面顶边正中——背包里没有任何东西会对那里作出反应。
+     */
+    private static double[] cursorTarget(MinecraftClient client, LimitedInventoryScreen screen,
+            HudSnapshotInventory.Hover hover) {
+        return switch (hover) {
+            case NONE -> new double[] {screen.width / 2.0, 1.0};
+            case HELMET -> {
+                try {
+                    int stripX = STRIP_X.getInt(screen), stripY = STRIP_Y.getInt(screen);
+                    int anchor = LimitedInventoryArmorLayout.anchorY(stripY);
+                    yield new double[] {LimitedInventoryArmorLayout.slotX(stripX, 0) + 8.5,
+                            LimitedInventoryArmorLayout.slotY(anchor, 0) + 8.5};
+                } catch (IllegalAccessException exception) {
+                    throw new IllegalStateException(exception);
+                }
+            }
+        };
+    }
+
+    /**
+     * Puts vanilla's cursor on {@link #heldCursor}; {@code warp} also moves the system cursor there, once, as vanilla
+     * itself does when a screen opens.
+     * 把原版光标放到 {@link #heldCursor}；{@code warp} 时还把系统光标移过去一次，与原版打开界面时自己所做的一样。
+     */
+    private void applyHeldCursor(MinecraftClient client, boolean warp) {
+        double[] target = heldCursor;
+        if (target == null || client == null) {
+            return;
+        }
+        Window window = client.getWindow();
+        double x = target[0] * window.getWidth() / window.getScaledWidth();
+        double y = target[1] * window.getHeight() / window.getScaledHeight();
+        try {
+            MOUSE_X.setDouble(client.mouse, x);
+            MOUSE_Y.setDouble(client.mouse, y);
+        } catch (IllegalAccessException exception) {
+            throw new IllegalStateException(exception);
+        }
+        if (warp) {
+            GLFW.glfwSetCursorPos(window.getHandle(), x, y);
+        }
+    }
+
+    /**
+     * The GUI scale option for the case. An inventory case means the scaled size of a 1280x720 framebuffer (427x240
+     * at 3, 640x360 at 2); on a high-density display the 1280x720 window has a larger framebuffer (2560x1440 on a
+     * Retina Mac), so its scale is multiplied by the density to show the same layout. A HUD case keeps its plain
+     * scale, as it always has.
+     * 用例的 GUI 缩放选项。背包用例指的是 1280x720 帧缓冲的缩放尺寸（3 时为 427x240，2 时为 640x360）；在高密度显示器上，1280x720
+     * 的窗口有更大的帧缓冲（Retina Mac 上为 2560x1440），因此缩放乘以密度，以显示相同的布局。HUD 用例保持原来的普通缩放。
+     */
+    private static int guiScale(MinecraftClient client, HudSnapshotCase snapshotCase) {
+        if (!snapshotCase.opensInventory()) {
+            return snapshotCase.guiScale();
+        }
+        int density = Math.max(1, Math.round(client.getWindow().getFramebufferWidth() / (float) WINDOW_WIDTH));
+        return snapshotCase.guiScale() * density;
+    }
+
+    private static Field field(Class<?> owner, String name) {
+        try {
+            Field field = owner.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException(owner.getName() + " has no field '" + name + "'", exception);
+        }
+    }
+
+    private static Method method(Class<?> owner, String name, Class<?>... parameters) {
+        try {
+            Method method = owner.getDeclaredMethod(name, parameters);
+            method.setAccessible(true);
+            return method;
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException(owner.getName() + " has no method '" + name + "'", exception);
+        }
+    }
+
     private void nextCase(MinecraftClient client) {
         caseIndex++;
         if (caseIndex >= cases.size()) {
@@ -421,14 +695,36 @@ public final class HudSnapshotClient implements ClientModInitializer {
      * 本客户端尚未收到该用例的哪些内容；左上角 HUD 绘制所依据的一切都已到位时返回 null：HUD 的门槛（已确认的服务器、对局对该玩家
      * 处于进行中、谋杀模式、列车 HUD）以及用例的数值（身份、健康开关与各部位、心情、狂暴，以及后 {@code tasksGiven} 个任务）。
      */
-    private static String notInState(MinecraftClient client, HudSnapshotCase snapshotCase, int tasksGiven) {
+    private static String notInState(MinecraftClient client, HudSnapshotCase snapshotCase, int tasksGiven,
+            boolean inventoryOpen) {
         ClientPlayerEntity player = client.player;
         if (player == null || client.world == null || client.interactionManager == null) {
             return "no player";
         }
         List<String> missing = new ArrayList<>();
-        if (client.getOverlay() != null || client.currentScreen != null) {
+        if (client.getOverlay() != null || (client.currentScreen != null && !inventoryOpen)) {
             missing.add("screen " + screenName(client) + " is up");
+        }
+        if (client.getWindow().getScaleFactor() != guiScale(client, snapshotCase)) {
+            missing.add("GUI scale is " + client.getWindow().getScaleFactor());
+        }
+        HudSnapshotInventory inventory = snapshotCase.inventory();
+        if (inventory != null) {
+            for (HudSnapshotInventory.Stack stack : inventory.slots()) {
+                if (!stack.matches(player.getInventory().getStack(stack.index()))) {
+                    missing.add("slot " + stack.describe() + " holds " + player.getInventory().getStack(stack.index()));
+                }
+            }
+            if (inventory.headset() != null && !inventory.headset().matches(HeadsetSlots.get(player))) {
+                missing.add("headset holds " + HeadsetSlots.get(player));
+            }
+            int balance = PlayerShopComponent.KEY.get(player).getBalance();
+            if (balance != inventory.balance()) {
+                missing.add("balance is " + balance);
+            }
+            if (!Objects.equals(WitchPlayerComponent.KEY.get(player).getActiveSkillId(), inventory.witchSkill())) {
+                missing.add("witch skill is " + WitchPlayerComponent.KEY.get(player).getActiveSkillId());
+            }
         }
         if (client.options.hudHidden) {
             missing.add("the HUD is hidden (F1)");

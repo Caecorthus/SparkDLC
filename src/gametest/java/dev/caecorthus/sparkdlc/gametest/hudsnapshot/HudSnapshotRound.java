@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
+import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
@@ -10,13 +12,16 @@ import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.cca.TrainWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.util.ShopUtils;
 import java.lang.reflect.Field;
 import java.util.List;
 import net.minecraft.block.Blocks;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -232,6 +237,49 @@ final class HudSnapshotRound {
         psycho.psychoTicks = snapshotCase.psycho() ? GameConstants.PSYCHO_TIMER : 0;
         psycho.armour = 0;
         psycho.sync();
+
+        stageInventory(player, snapshotCase.inventory());
+    }
+
+    /**
+     * The inventory, headset slot, shop and witch skill of the case, written by hand after the role (the shop entries
+     * and the witch panel are decided by it). A HUD case gets an empty inventory and no skill, which is what a fresh
+     * world gives it anyway, and its shop is left alone. A real round would hand these out through {@code RoleAssigned} listeners and
+     * Wathe's round start; neither runs here.
+     * 用例的背包、耳机槽、商店与魔女技能，在身份之后手工写入（商店条目与魔女面板都由身份决定）。HUD 用例得到空背包且无技能，
+     * 与新世界本来的状态相同，其商店保持不动。真实对局会经由 {@code RoleAssigned} 监听器与 Wathe 的开局发放这些；这里两者都不运行。
+     */
+    private static void stageInventory(ServerPlayerEntity player, HudSnapshotInventory inventory) {
+        PlayerInventory items = player.getInventory();
+        items.clear();
+        HeadsetSlots.set(player, null);
+        if (inventory != null) {
+            for (HudSnapshotInventory.Stack stack : inventory.slots()) {
+                items.setStack(stack.index(), stack.create());
+            }
+            if (inventory.headset() != null) {
+                HeadsetSlots.set(player, inventory.headset().create());
+            }
+        }
+        items.markDirty();
+        player.playerScreenHandler.sendContentUpdates();
+        player.currentScreenHandler.sendContentUpdates();
+
+        if (inventory != null) {
+            PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
+            shop.initializeShop(ShopUtils.getShopEntriesForPlayer(player));
+            shop.setBalance(inventory.balance());
+            shop.sync();
+        }
+
+        WitchPlayerComponent witch = WitchPlayerComponent.KEY.get(player);
+        if (inventory != null && inventory.witchSkill() != null) {
+            witch.setActiveSkill(inventory.witchSkill());
+            witch.initializeMana();
+        } else {
+            witch.setActiveSkill(null);
+            witch.clearMana();
+        }
     }
 
     /** Gives the player one more task of the active case. / 给玩家添加当前用例的又一个任务。 */
@@ -269,6 +317,15 @@ final class HudSnapshotRound {
         }
         ServerPlayerEntity player = server.getPlayerManager().getPlayerList().get(0);
         pinMood(PlayerMoodComponent.KEY.get(player), snapshotCase);
+        // Passive income (Wathe's and the roles' own, on world ticks before this) would move the balance shown.
+        // 被动收入（Wathe 与各职业自己的，在此之前的世界 tick 发放）会改变显示的余额。
+        // HUD cases leave the shop as it was before the inventory cases existed. / HUD 用例保持商店原样（与背包用例出现之前一致）。
+        PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
+        int balance = snapshotCase.inventory() == null ? shop.getBalance() : snapshotCase.inventory().balance();
+        if (shop.getBalance() != balance) {
+            shop.setBalance(balance);
+            shop.sync();
+        }
         if (trouble == null && (!GameFunctions.isPlayerPlayingAndAlive(player) || player.isSpectator())) {
             GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
             trouble = "the fake round stopped on the server during '" + snapshotCase.name() + "': status "

@@ -1,13 +1,20 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
+import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.role.civilian.bear.BearItems;
+import dev.caecorthus.sparkdlc.role.witch.grandwitch.factor.WitchFactorService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent.Task;
+import dev.doctor4t.wathe.index.WatheItems;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One picture of {@code ./gradlew runHudSnapshot}: the state the local player is put into before the screenshot.
@@ -26,16 +33,20 @@ import java.util.Map;
  * @param healthMode the server-wide body-health switch / 全服部位血量开关
  * @param health     health per {@link BodyPart}, in declaration order / 各 {@link BodyPart} 的血量，按声明顺序
  * @param psycho     whether Wathe's psycho mode is active on the player / 玩家是否处于 Wathe 的狂暴模式
+ * @param inventory  null for a HUD case; otherwise the inventory staged before Wathe's in-round inventory screen is
+ *                   opened and shot (an {@code inv_} case) / HUD 用例为 null；否则为打开并拍摄 Wathe 局内背包界面之前布置的
+ *                   背包内容（{@code inv_} 用例）
+ * @param guiScale   the GUI scale of the picture; the window stays 1280x720 / 图片的 GUI 缩放；窗口保持 1280x720
  */
 record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boolean healthMode, int[] health,
-        boolean psycho) {
+        boolean psycho, @Nullable HudSnapshotInventory inventory, int guiScale) {
 
     /**
      * Every case, in the order they are shot. Health values are head, chest, abdomen, left arm, right arm, left leg,
      * right leg.
      * 全部用例，按拍摄顺序。血量依次为头、胸、腹、左臂、右臂、左腿、右腿。
      */
-    static final List<HudSnapshotCase> ALL = List.of(
+    static final List<HudSnapshotCase> HUD = List.of(
             civilian("civilian_mixed", 0.87f, Task.SLEEP, Task.EAT, Task.DRINK).withHealth(35, 85, 22, 0, 60, 65, 40),
             civilian("civilian_full", 1.0f, Task.EAT),
             civilian("civilian_low_mood", 0.15f, Task.OUTSIDE, Task.DRINK).withHealthPercent(100, 84, 68, 52, 36, 20, 5),
@@ -46,20 +57,99 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
             killer("psycho").withPsycho(true),
             civilian("no_tasks", 0.7f));
 
+    /**
+     * The inventory cases at the default GUI scale. Each opens Wathe's {@code LimitedInventoryScreen} after its state
+     * has reached the client. Rys-T durability is 70 and the Bodyguard vest's 110, so both are shown partly worn.
+     * 默认 GUI 缩放下的背包用例。每个都在其状态到达客户端之后打开 Wathe 的 {@code LimitedInventoryScreen}。Rys-T 耐久为 70，
+     * 保镖背心为 110，因此两者都显示为部分磨损。
+     */
+    static final List<HudSnapshotCase> INVENTORY = inventoryCases();
+
+    /**
+     * Every case, in the order they are shot: the HUD cases, the inventory cases at GUI scale 3, then the same
+     * inventory cases at GUI scale 2 ({@code <name>@2}, 640x360 scaled).
+     * 全部用例，按拍摄顺序：HUD 用例、GUI 缩放 3 下的背包用例，然后是 GUI 缩放 2 下的同一批背包用例（{@code <名字>@2}，缩放后
+     * 640x360）。
+     */
+    static final List<HudSnapshotCase> ALL = Stream.of(HUD.stream(), INVENTORY.stream(),
+            INVENTORY.stream().map(snapshotCase -> snapshotCase.atGuiScale(2))).flatMap(cases -> cases).toList();
+
+    private static List<HudSnapshotCase> inventoryCases() {
+        HudSnapshotCase bear = inventory("inv_bear", SparkDlcRoles.bear(), HudSnapshotInventory.builder()
+                .slot(0, () -> BearItems.M32A1)
+                .slot(1, () -> WatheItems.KEY)
+                .slot(27, () -> BearItems.SMOKE_ROUND, 3, 0)
+                .slot(38, SparkDlcItems::bodyguardVest, 1, 40)
+                .slot(39, () -> BearItems.RYS_T, 1, 25)
+                .headset(() -> BearItems.EARPLUGS)
+                // Between the shop's prices (50, 75, 100): some affordable, some not. / 介于商店价格之间：有的买得起，有的买不起。
+                .balance(60)
+                .build()).withHealth(20, 50, 70, 60, 31, 65, 12);
+        return List.of(
+                inventory("inv_civilian", WatheRoles.CIVILIAN, HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KEY)
+                        .slot(1, () -> WatheItems.LETTER)
+                        .slot(27, () -> WatheItems.MOJITO)
+                        .slot(28, () -> WatheItems.NOTE)
+                        .slot(29, () -> WatheItems.CHAMPAGNE)
+                        .build()).withHealth(35, 85, 22, 0, 60, 65, 40),
+                inventory("inv_killer", WatheRoles.KILLER, HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KNIFE)
+                        .slot(1, () -> WatheItems.LOCKPICK)
+                        .balance(250)
+                        .build()),
+                bear,
+                // The Grand Witch: her Witch Factor passes the owner card's skill panel gate
+                // (WitchSkillPresentationRules), so the card shows its "职业技能" section.
+                // 大魔女：她的魔女因子通过信息卡的技能面板资格（WitchSkillPresentationRules），因此卡片显示“职业技能”分节。
+                inventory("inv_witch", SparkDlcRoles.grandWitch(), HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KNIFE)
+                        .slot(1, () -> WatheItems.KEY)
+                        .witchSkill(WitchFactorService.SKILL_ID)
+                        .build()),
+                inventory("inv_magician", SparkDlcRoles.magician(), HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KNIFE)
+                        .slot(1, () -> WatheItems.LOCKPICK)
+                        .balance(100)
+                        .build()),
+                inventory("inv_medium", SparkDlcRoles.medium(), HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KEY)
+                        .slot(1, () -> WatheItems.LETTER)
+                        .build()),
+                new HudSnapshotCase("inv_hover", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
+                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.HELMET), bear.guiScale));
+    }
+
     private static HudSnapshotCase civilian(String name, float mood, Task... tasks) {
-        return new HudSnapshotCase(name, WatheRoles.CIVILIAN, mood, List.of(tasks), true, fullHealth(), false);
+        return new HudSnapshotCase(name, WatheRoles.CIVILIAN, mood, List.of(tasks), true, fullHealth(), false, null,
+                HudSnapshotRunDirectory.GUI_SCALE);
     }
 
     /** A killer's tasks are the ones it may pretend to do. / 杀手的任务是它可以假装去做的任务。 */
     private static HudSnapshotCase killer(String name, Task... tasks) {
-        return new HudSnapshotCase(name, WatheRoles.KILLER, 1.0f, List.of(tasks), true, fullHealth(), false);
+        return new HudSnapshotCase(name, WatheRoles.KILLER, 1.0f, List.of(tasks), true, fullHealth(), false, null,
+                HudSnapshotRunDirectory.GUI_SCALE);
+    }
+
+    /** No tasks, full mood, health mode on. / 无任务、满心情、开启部位血量。 */
+    private static HudSnapshotCase inventory(String name, Role role, HudSnapshotInventory inventory) {
+        return new HudSnapshotCase(name, role, 1.0f, List.of(), true, fullHealth(), false, inventory,
+                HudSnapshotRunDirectory.GUI_SCALE);
+    }
+
+    private HudSnapshotCase atGuiScale(int scale) {
+        return new HudSnapshotCase(name + "@" + scale, role, mood, tasks, healthMode, health, psycho, inventory, scale);
+    }
+
+    boolean opensInventory() {
+        return inventory != null;
     }
 
     private HudSnapshotCase withHealth(int... values) {
         if (values.length != BodyPart.values().length) {
             throw new IllegalArgumentException(name + ": one health value per body part, got " + values.length);
         }
-        return new HudSnapshotCase(name, role, mood, tasks, healthMode, values.clone(), psycho);
+        return new HudSnapshotCase(name, role, mood, tasks, healthMode, values.clone(), psycho, inventory, guiScale);
     }
 
     /** Health as a percentage of each part's own maximum, at least 1. / 以各部位自身上限的百分比给出血量，至少为 1。 */
@@ -73,11 +163,11 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
     }
 
     private HudSnapshotCase withHealthMode(boolean enabled) {
-        return new HudSnapshotCase(name, role, mood, tasks, enabled, health, psycho);
+        return new HudSnapshotCase(name, role, mood, tasks, enabled, health, psycho, inventory, guiScale);
     }
 
     private HudSnapshotCase withPsycho(boolean active) {
-        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, active);
+        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, active, inventory, guiScale);
     }
 
     private static int[] fullHealth() {
@@ -98,9 +188,10 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
     }
 
     /**
-     * The cases named by a comma-separated list, in the list's order; blank selects every case. An unknown name is an
-     * error that lists the known ones.
-     * 逗号分隔列表所点名的用例，按列表顺序；留空则选择全部用例。未知的名字是错误，错误信息会列出已知的名字。
+     * The cases named by a comma-separated list, in the list's order; blank selects every case, {@code hud} every HUD
+     * case and {@code inv} every inventory case. An unknown name is an error that lists the known ones.
+     * 逗号分隔列表所点名的用例，按列表顺序；留空则选择全部用例，{@code hud} 选择全部 HUD 用例，{@code inv} 选择全部背包用例。
+     * 未知的名字是错误，错误信息会列出已知的名字。
      */
     static List<HudSnapshotCase> select(String names) {
         if (names == null || names.isBlank()) {
@@ -114,6 +205,17 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
         for (String name : names.split(",")) {
             String trimmed = name.trim();
             if (trimmed.isEmpty()) {
+                continue;
+            }
+            // Two group names: every HUD case, every inventory case (both GUI scales).
+            // 两个分组名：全部 HUD 用例、全部背包用例（两种 GUI 缩放）。
+            if (trimmed.equals("hud") || trimmed.equals("inv")) {
+                boolean inventory = trimmed.equals("inv");
+                for (HudSnapshotCase member : ALL) {
+                    if (member.opensInventory() == inventory && !selected.contains(member)) {
+                        selected.add(member);
+                    }
+                }
                 continue;
             }
             HudSnapshotCase snapshotCase = byName.get(trimmed);

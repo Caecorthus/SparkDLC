@@ -1,0 +1,100 @@
+package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.Identifier;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * What an inventory case of {@code ./gradlew runHudSnapshot} puts into the player's inventory before Wathe's in-round
+ * inventory screen ({@code LimitedInventoryScreen}) is opened and shot. Staged by hand on the server (no
+ * {@code RoleAssigned} listener runs in the fake mapless round), then read back on the client before the screen opens.
+ * {@code ./gradlew runHudSnapshot} 的背包用例在打开并拍摄 Wathe 的局内背包界面（{@code LimitedInventoryScreen}）之前，往玩家背包里
+ * 放的内容。在服务端手工布置（伪造的无地图对局中不运行任何 {@code RoleAssigned} 监听器），打开界面前再在客户端读回确认。
+ *
+ * @param slots      stacks by {@code PlayerInventory} index: hotbar 0..8, the shown second row 27..35, armour 36 (feet)
+ *                   to 39 (head) / 按 {@code PlayerInventory} 下标的物品：快捷栏 0..8、显示的第二行 27..35、护甲 36（脚）到 39（头）
+ * @param headset    the item in the headset slot, or null / 耳机槽中的物品；没有则为 null
+ * @param balance    Wathe shop balance / Wathe 商店余额
+ * @param witchSkill the active witch skill the owner card reads, or null / 信息卡读取的当前魔女技能；没有则为 null
+ * @param hover      where the cursor rests while the screen is shot / 拍摄时光标停留的位置
+ */
+record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int balance, @Nullable Identifier witchSkill,
+        Hover hover) {
+
+    /** Where the cursor is put; NONE parks it at the top edge, away from every widget. / 光标位置；NONE 停在顶边，远离所有控件。 */
+    enum Hover { NONE, HELMET }
+
+    /**
+     * One stack. The item is looked up when the case is applied: SparkDLC's role-kit items are registered by the mod
+     * initializer, after this class may be loaded.
+     * 一个物品堆。物品在应用用例时才查找：SparkDLC 的职业套件物品由模组初始化器注册，可能晚于本类加载。
+     *
+     * @param damage durability already used / 已消耗的耐久
+     */
+    record Stack(int index, Supplier<Item> item, int count, int damage) {
+        ItemStack create() {
+            ItemStack stack = new ItemStack(item.get(), count);
+            if (damage > 0 && stack.isDamageable()) {
+                stack.setDamage(damage);
+            }
+            return stack;
+        }
+
+        /** The client copy matches when item, count and damage are the same. / 客户端副本的物品、数量与耐久一致即匹配。 */
+        boolean matches(ItemStack stack) {
+            return stack.isOf(item.get()) && stack.getCount() == count
+                    && (!stack.isDamageable() || stack.getDamage() == damage);
+        }
+
+        String describe() {
+            return index + "=" + item.get() + "x" + count + (damage > 0 ? " damage " + damage : "");
+        }
+    }
+
+    static Builder builder() {
+        return new Builder();
+    }
+
+    HudSnapshotInventory withHover(Hover where) {
+        return new HudSnapshotInventory(slots, headset, balance, witchSkill, where);
+    }
+
+    static final class Builder {
+        private final List<Stack> slots = new ArrayList<>();
+        private Stack headset;
+        private int balance;
+        private Identifier witchSkill;
+
+        Builder slot(int index, Supplier<Item> item) {
+            return slot(index, item, 1, 0);
+        }
+
+        Builder slot(int index, Supplier<Item> item, int count, int damage) {
+            slots.add(new Stack(index, item, count, damage));
+            return this;
+        }
+
+        Builder headset(Supplier<Item> item) {
+            headset = new Stack(-1, item, 1, 0);
+            return this;
+        }
+
+        Builder balance(int value) {
+            balance = value;
+            return this;
+        }
+
+        Builder witchSkill(Identifier skill) {
+            witchSkill = skill;
+            return this;
+        }
+
+        HudSnapshotInventory build() {
+            return new HudSnapshotInventory(List.copyOf(slots), headset, balance, witchSkill, Hover.NONE);
+        }
+    }
+}

@@ -46,6 +46,22 @@ public final class LimitedInventoryArmorSlots {
                 && SparkDlcServerConnection.isConfirmedServer();
     }
 
+    /**
+     * Implemented by Wathe's {@code LimitedHandledScreen} through {@code LimitedInventoryArmorSlotsMixin}: the
+     * {@link #applies} result it cached at the last {@code init}, which every 装备 seam (drawing, hit-tests,
+     * shift-click, close-return) and the screen layout read, so they never disagree.
+     * 由 {@code LimitedInventoryArmorSlotsMixin} 为 Wathe 的 {@code LimitedHandledScreen} 实现：上次 {@code init} 时缓存的
+     * {@link #applies} 结果；所有“装备”接缝（绘制、命中检测、Shift 点击、关闭放回）与界面布局都读取它，因此彼此不会不一致。
+     */
+    public interface Gate {
+        boolean sparkdlc$equipmentGate();
+    }
+
+    /** The cached gate of {@code screen} ({@link Gate}); false on any other screen. / 缓存的门槛；其他界面为 false。 */
+    public static boolean gateOf(Screen screen) {
+        return screen instanceof Gate gate && gate.sparkdlc$equipmentGate();
+    }
+
     /** The handler slot shown at armor index {@code index} (0 = head .. 3 = feet). / 护甲序号对应的槽位。 */
     public static Slot armorSlot(ScreenHandler handler, int index) {
         return handler.getSlot(FIRST_ARMOR_SLOT_ID + index);

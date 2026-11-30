@@ -29,6 +29,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -41,7 +42,8 @@ import java.util.Set;
  * {@link InventoryScreenZones#layoutOf} (refreshed at the head of every {@code render}), so they cannot drift apart.
  * Client presentation only: every move is a vanilla slot click the server validates with the vanilla armor-slot rules;
  * no packet, NBT or server rule changes. The slots are live exactly while the layout has a 装备 panel, whose gate is
- * {@link LimitedInventoryArmorSlots#applies}.
+ * {@link LimitedInventoryArmorSlots#applies}, cached at {@code init} and handed to the layout through
+ * {@link LimitedInventoryArmorSlots.Gate}.
  * BEAR WP4 (E1) adds the headset well (handler slot 46) at the bottom of the panel's armour column through the same
  * seams: drawn, hit-tested, focused, shift-clicked (one {@code SWAP}) and returned on close like an armor slot, but only
  * on frames whose layout has a headset well ({@link LimitedInventoryArmorSlots#headsetShown}); the server validates with
@@ -52,13 +54,13 @@ import java.util.Set;
  * 护甲放进隐藏主背包之前，将其放回自身的空护甲槽。绘制与命中检测读取同一组凹槽：{@link InventoryScreenZones#layoutOf} 给出的
  * {@code InventoryScreenLayout}“装备”面板（每次 {@code render} 开头刷新），二者不会错位。仅为客户端展示：每次移动都是服务器按原版
  * 护甲槽规则校验的原版槽位点击；不改数据包、NBT 或服务器规则。护甲槽仅在布局含“装备”面板时生效，其开关为
- * {@link LimitedInventoryArmorSlots#applies}。
+ * {@link LimitedInventoryArmorSlots#applies}，在 {@code init} 时缓存，并经 {@link LimitedInventoryArmorSlots.Gate} 交给布局。
  * BEAR WP4（E1）经由相同接缝在面板护甲列底部加入耳机格（46 号界面栏位）：像护甲槽一样绘制、命中检测、获得焦点、Shift 点击
  * （一次 {@code SWAP}）并在关闭时放回，但只在布局含耳机格的帧生效（{@link LimitedInventoryArmorSlots#headsetShown}）；服务器以
  * {@code HeadsetSlot.canInsert} 校验。
  */
 @Mixin(LimitedHandledScreen.class)
-public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
+public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements LimitedInventoryArmorSlots.Gate {
     @Shadow
     @Final
     protected ScreenHandler handler;
@@ -75,6 +77,11 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
 
     protected LimitedInventoryArmorSlotsMixin(Text title) {
         super(title);
+    }
+
+    @Override
+    public boolean sparkdlc$equipmentGate() {
+        return sparkdlc$equipmentGate;
     }
 
     @Shadow
@@ -101,9 +108,11 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
      * Wathe resets {@code focusedSlot} each frame and sets it only for hotbar slots; a hovered armor or headset slot
      * takes it here, before {@code LimitedInventoryScreen.render} draws the item tooltip and number-key swaps read it.
      * With no slot hovered, an empty cursor (like vanilla's hover tooltips) and the health mode on, a hovered portrait
-     * part shows its tooltip.
+     * part shows its tooltip at the merged tooltip spot under the column, where item and armour tooltips go, so it
+     * never covers the part it describes.
      * Wathe 每帧重置 {@code focusedSlot}，且只为快捷栏槽设置；悬停的护甲或耳机槽在此接管，早于物品提示与数字键交换读取。没有悬停
-     * 槽位、光标为空（与原版悬停提示相同）且健康模式开启时，悬停的正面像部位显示其提示框。
+     * 槽位、光标为空（与原版悬停提示相同）且健康模式开启时，悬停的正面像部位在列下方的合并提示位置（物品与护甲提示也在此处）显示其
+     * 提示框，因此不会遮住它所描述的部位。
      */
     @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("TAIL"))
     private void sparkdlc$focusArmorSlot(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
@@ -118,9 +127,15 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
                 && client.world != null && HealthModeComponent.isEnabled(client.world)) {
             EquipmentPanelPainter.Portrait portrait = EquipmentPanelPainter.Portrait.of(client.player, true);
             BodyPart part = EquipmentPanelPainter.partAt(panel, portrait.slim(), mouseX, mouseY);
-            if (part != null && portrait.health() != null) {
-                context.drawTooltip(textRenderer, EquipmentPanelPainter.partTooltip(client.player, portrait.health(), part),
-                        mouseX, mouseY);
+            InventoryScreenLayout.Result layout = sparkdlc$layout();
+            if (part != null && portrait.health() != null && layout != null) {
+                List<Text> lines = EquipmentPanelPainter.partTooltip(client.player, portrait.health(), part);
+                int width = 0;
+                for (Text line : lines) {
+                    width = Math.max(width, textRenderer.getWidth(line));
+                }
+                InventoryScreenLayout.Point anchor = layout.tooltipMouse(width);
+                context.drawTooltip(textRenderer, lines, anchor.x(), anchor.y());
             }
         }
     }
@@ -246,8 +261,14 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen {
         if (!sparkdlc$equipmentGate) {
             return null;
         }
-        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(this);
+        InventoryScreenLayout.Result layout = sparkdlc$layout();
         return layout == null ? null : layout.equipment();
+    }
+
+    /** The screen's layout, the one source of every well and tooltip spot here. / 本界面的布局，此处所有凹槽与提示位置的唯一来源。 */
+    @Unique
+    private InventoryScreenLayout.@Nullable Result sparkdlc$layout() {
+        return InventoryScreenZones.layoutOf(this);
     }
 
     /**

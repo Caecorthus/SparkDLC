@@ -222,6 +222,20 @@ def watheClientMixinContracts = [
                 providerDescriptor: "()V"
         ],
         [
+                // Magician 技能 row (inventory UI phase C review): attached at every return of init (was TAIL, which
+                // missed Wathe's early return with an empty shop; a Magician always has a shop, so in practice nothing
+                // changes). / 魔术师“技能”行（背包界面 C 阶段评审）：在 init 的每处返回挂载（原为 TAIL，会漏掉商店为空时 Wathe 的
+                // 提前返回；魔术师总有商店，因此实际上没有变化）。
+                configName: "role.killer.magician.MagicianInventoryButtonsMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/magician/MagicianInventoryButtonsMixin.class",
+                handler: "sparkdlc\$addMagicianTargets",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25426()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "method_25426",
+                providerDescriptor: "()V"
+        ],
+        [
                 // Inventory screen layout: zones attached at both returns of init (Wathe returns early with no shop),
                 // refreshed at render head; the strip becomes the 背包 panel and the logo is no longer drawn.
                 // 背包界面布局：在 init 的两处返回挂载区域（无商店时 Wathe 提前返回），render 开头刷新；热栏条改为背包面板，
@@ -281,9 +295,11 @@ def watheClientMixinContracts = [
                 providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
         ],
         [
-                // The 技能 action panel: a fresh panel at init HEAD (before every role row registers), painted at the
-                // TAIL of drawBackground under the role buttons.
-                // “技能”面板：init HEAD 新建面板（早于所有职业行注册），在 drawBackground 的 TAIL 处绘制于职业按钮之下。
+                // The 技能 action panel: a fresh panel at init HEAD, injector order 900 (before every default-order role
+                // row HEAD handler registers, whatever the config order), painted at the TAIL of drawBackground under the
+                // role buttons.
+                // “技能”面板：init HEAD 新建面板，注入器 order 900（无论配置顺序如何都早于所有默认顺序的职业行 HEAD 处理注册），
+                // 在 drawBackground 的 TAIL 处绘制于职业按钮之下。
                 configName: "inventory.LimitedInventoryScreenActionPanelMixin",
                 mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenActionPanelMixin.class",
                 handler: "sparkdlc\$createActionPanel",

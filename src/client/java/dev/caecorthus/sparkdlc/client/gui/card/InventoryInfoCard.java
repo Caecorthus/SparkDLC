@@ -355,9 +355,9 @@ public final class InventoryInfoCard {
                     priceTags.add(new InventoryCardLayout.Rect(store.getX() - 4, store.getY() + 18, 24, 9));
                     storeFrames.add(new InventoryCardLayout.Rect(store.getX() - 1, store.getY() - 1, 18, 18));
                 } else if (widget.getWidth() == 16 && widget.getHeight() == 16) {
-                    // 16x16 target heads draw a 30x30 shop-slot frame (+7 halo), then 2 px of padding.
-                    // 16x16 目标头像会绘制 30x30 边框（外扩 7），再留 2 像素。
-                    controls.add(new InventoryCardLayout.Rect(widget.getX() - 9, widget.getY() - 9, 34, 34));
+                    // 16x16 target heads draw a 20x20 wide well (2 px of air around the face), then 2 px of padding.
+                    // 16x16 目标头像绘制 20x20 的宽凹槽（头像四周留 2 像素），再留 2 像素。
+                    controls.add(new InventoryCardLayout.Rect(widget.getX() - 4, widget.getY() - 4, 24, 24));
                 } else {
                     controls.add(new InventoryCardLayout.Rect(widget.getX() - 2, widget.getY() - 2,
                             widget.getWidth() + 4, widget.getHeight() + 4));

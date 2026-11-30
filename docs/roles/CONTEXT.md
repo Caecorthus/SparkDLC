@@ -4025,7 +4025,8 @@ Current build baseline:
   return below before the close packet. A hovered armour or headset slot gets `client/gui/style/ExpressUi.hover`,
   the screen's one hover (see `docs/core/CONTEXT.md` for the inventory layout and kit). Rules:
   - **Gate.** The panel is added at `init` only for `LimitedInventoryScreen` on a
-    `PlayerScreenHandler` and a confirmed SparkDLC server; every other seam acts only while the
+    `PlayerScreenHandler` and a confirmed SparkDLC server; that gate is cached at `init` and is also what the
+    layout reads (`LimitedInventoryArmorSlots.Gate`), and every other seam acts only while the
     screen's layout has a 装备 panel. Elsewhere Wathe's hotbar-only screen is untouched.
   - **Server.** Unchanged. Every move is a vanilla click (PICKUP, QUICK_CRAFT drag, PICKUP_ALL,
     number-key or shift `SWAP`) that the server checks with `ArmorSlot.canInsert` /
@@ -4041,8 +4042,9 @@ Current build baseline:
     shown slot is taken a close first clicks a cursor armor piece back into its own empty armor slot
     (one vanilla PICKUP); with a free shown slot vanilla's close offer already lands there.
   - **Layout.** The 装备 panel of `InventoryScreenLayout` (right edge `X-4`, spanning the right column at `X`: 商店 top
-    to the lowest panel): the player's front portrait, then the armour column head, chest, legs, feet on an 18 px
-    pitch, the headset well at the bottom of the column. Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is
+    to the lowest panel; clear of the top-left HUD body figure): the player's front portrait, then the armour column
+    head, chest, legs, feet on an 18 px pitch, the headset well at the bottom of the column. A hovered portrait part's
+    tooltip goes to the merged tooltip spot under the column, like item tooltips. Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is
     the item cell plus Wathe's 1 px slot slack. Empty wells show `ExpressUi` silhouettes; items, durability bars and
     cooldown sweeps are Wathe's `drawSlot`, translated into the well.
   - **Neighbours.** The info card and the guidebook route around the 装备 zone widget `InventoryScreenZones`

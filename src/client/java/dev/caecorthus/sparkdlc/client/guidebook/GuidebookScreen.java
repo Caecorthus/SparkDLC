@@ -331,10 +331,10 @@ public final class GuidebookScreen extends Screen {
     /**
      * Obstacles for the persistent directory: every visible clickable widget of the inventory plus Wathe's HUD band.
      * Shop entries add nothing of their own: they sit in the 商店 panel, whose SHOP zone widget (one of the visible
-     * widgets) reserves the panel with their wells and price labels. 16x16 widgets (target heads) reserve their 30x30
-     * frame; everything gets 2 px padding.
+     * widgets) reserves the panel with their wells and price labels. 16x16 widgets (target heads) reserve their 20x20
+     * wide well; everything gets 2 px padding.
      * 常驻目录的障碍物：背包中所有可见的可点击控件与 Wathe 顶部 HUD 带。商品本身不再加入：它们位于“商店”面板中，面板的 SHOP
-     * 区域控件（可见控件之一）连同凹槽与价格标签一起预留。16x16 控件（目标头像）保留 30x30 边框，所有障碍物再外扩 2 像素。
+     * 区域控件（可见控件之一）连同凹槽与价格标签一起预留。16x16 控件（目标头像）保留 20x20 宽凹槽，所有障碍物再外扩 2 像素。
      */
     private List<Region> obstacles() {
         List<Region> occupied = new ArrayList<>();

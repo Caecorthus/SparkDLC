@@ -522,18 +522,24 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   is the owner's sketch (spec §2b): one right column of 176 px panels with their left edges at `sx` (商店 on top, 4 px
   above the 背包 panel; 技能 8 px under it) and the 装备 block left of the column.
   `InventoryScreenZones` computes it for the open screen and publishes the zones as inactive
-  `InventoryZoneWidget`s, the obstacles the info card and the docked guidebook already route around;
-  `InventoryScreenZones.layoutOf(screen)` is valid from the first `render` (init TAIL handlers of other features
-  run after the attach). `client/inventory/InventoryPanelPainter` paints the 背包 panel,
+  `InventoryZoneWidget`s, the obstacles the info card and the docked guidebook already route around (plus one for the
+  top-left HUD body figure while it is drawn, so the docked guidebook leaves it visible);
+  `InventoryScreenZones.layoutOf(screen)` is valid from the first `render` (init RETURN / TAIL handlers of other
+  features run after the attach). The 装备 gate is the one `LimitedInventoryArmorSlotsMixin` caches at `init`
+  (`LimitedInventoryArmorSlots.Gate`), so layout, drawing and hit-tests never disagree.
+  `client/inventory/InventoryPanelPainter` paints the 背包 panel,
   `client/inventory/EquipmentPanelPainter` the 装备 block (the player's own skin as a flat front portrait at an integer
   scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`, the armour column and the headset
   well; a hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point). The 装备 block's
   right edge is `sx − 4` and it spans the column (shop top, else inventory top, down to the lowest panel), at least as
-  tall as portrait scale 3 needs; never above the top-left HUD's flag row (`EQUIPMENT_MIN_TOP`). When the column is
-  too short it keeps the column's bottom and grows upward (§2b says centred; bottom-aligned keeps the space under it
-  for the docked guidebook), and grows down only when that floor stops it.
+  tall as its portrait scale needs (scale 3 and up: content 96); never above the top-left HUD's flag row
+  (`EQUIPMENT_MIN_TOP`), and while the HUD body figure is drawn never over it: the portrait scale drops until the
+  block sits 4 px right of the figure, else the block starts 4 px under it. When the column is too short it keeps the
+  column's top and reaches below the column (§2b says centred; top-aligned keeps it flush with the shop or 背包 header
+  and out of the HUD corner).
   The 商店 panel (`client/inventory/shop`; 176 wide at `sx`, 18 px wells on a 24 px pitch, 7 to a row from `sx + 7`,
-  rows growing upward from 4 px above the 背包 panel as far as a 2 px top margin allows):
+  rows growing upward from 4 px above the 背包 panel, never into Wathe's top HUD band (`SHOP_MIN_TOP`, y 16, so the
+  round timer stays visible); rows that do not fit go to display pages):
   `InventoryShopPanel.place` (called from `InventoryScreenZones.refresh`) moves Wathe's `StoreItemWidget`s onto the
   layout's shop wells and hides the rest, `ShopEntryPainter` draws each
   entry (well, category tab, stock, veil, hover, price label: coin number in `TEXT`, `ALERT_TEXT` when unaffordable
@@ -560,8 +566,11 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   in the same look (`mixin/inventory/NoellesPlayerSelectWidgetMixin`), and their render-HEAD prompts are dropped
   (`NoellesInventoryPromptMixin`, by lang key while the screen is open) and drawn as the panel's prompt line (a
   Swapper or Voodoo with an empty grid gets a prompt-only row, so the prompt never disappears).
-  Mixin: `LimitedInventoryScreenActionPanelMixin` (`init` HEAD creates the panel before the role rows register,
-  `drawBackground` TAIL paints it under the buttons).
+  Mixin: `LimitedInventoryScreenActionPanelMixin` (`init` HEAD with injector `order = 900` creates the panel before
+  the role rows' default-order HEAD handlers register, whatever the config order; `drawBackground` TAIL paints it
+  under the buttons). Item, armour and body-part tooltips all go to one spot under the column
+  (`InventoryScreenLayout.Result.tooltipMouse`); with the Touchscreen option a tap on any panel of the layout is
+  inside the screen.
   Display only: slot ids, clicks, packets and shop indexes are unchanged.
 - `round/settlement/SettlementExclusions`: SparkWitch registers
   `sparkdlc:black_raven`, `sparkdlc:stowaway` and

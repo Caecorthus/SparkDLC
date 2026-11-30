@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.inventory.layout;
 
+import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHudLayout;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,9 +57,9 @@ public final class InventoryScreenLayout {
     public static final int RULE_DY = 4;
     /**
      * Equipment panel: four armour wells on the slot pitch, then the headset well at the bottom of the column; the
-     * player's front portrait is 16x32 skin pixels at an integer scale, preferably 2..5, never less content height than
-     * scale 3 needs. / 装备面板：按槽位间距排列的四个护甲凹槽，耳机格位于该列底部；玩家正面像为 16x32 皮肤像素、整数倍缩放
-     * （优先 2..5），内容高度不少于 3 倍所需。
+     * player's front portrait is 16x32 skin pixels at an integer scale, preferably 2..5; at scale 3 and up the content
+     * is never shorter than scale 3 needs. / 装备面板：按槽位间距排列的四个护甲凹槽，耳机格位于该列底部；玩家正面像为 16x32
+     * 皮肤像素、整数倍缩放（优先 2..5）；缩放 3 及以上时内容高度不少于 3 倍所需。
      */
     public static final int ARMOUR_WELLS = 4;
     public static final int COLUMN_HEIGHT = ARMOUR_WELLS * SLOT_PITCH;
@@ -74,6 +75,15 @@ public final class InventoryScreenLayout {
      */
     public static final int EQUIPMENT_MIN_TOP = TopLeftHudLayout.WATHE_FLAG_Y + TopLeftHudLayout.FLAG_HEIGHT;
     /**
+     * The top-left HUD's standing body health figure ({@code BodyHealthHudRules}), drawn while the screen is open
+     * whenever it is shown in the HUD ({@link Contents#hudFigure}). The 装备 block keeps {@link #GAP} px right of it,
+     * or below it, and the zones publish it as an obstacle for the docked guidebook.
+     * 左上角 HUD 的站立身体健康示意图（{@code BodyHealthHudRules}），只要 HUD 显示它（{@link Contents#hudFigure}），界面打开时也会
+     * 绘制。装备块与其右侧保持 {@link #GAP} 像素或位于其下方；区域把它作为停靠指南的障碍发布。
+     */
+    public static final Rect HUD_FIGURE = new Rect(BodyHealthHudRules.FIGURE_X, BodyHealthHudRules.FIGURE_Y,
+            BodyHealthHudRules.FIGURE_WIDTH, BodyHealthHudRules.FIGURE_HEIGHT);
+    /**
      * Shop panel (owner's sketch, spec §2b): the right column's width (176, left edge {@code sx}), wells on a 24 px
      * pitch, 7 to a row (7 * 24 - 6 = 162 = 176 - 2 * 7), the price label 1 px under the well, row pitch
      * well + 1 + label + 2. / 商店面板（所有者草图，规格 §2b）：右侧列宽（176，左边缘 {@code sx}），凹槽间距 24，每行 7 个
@@ -85,6 +95,12 @@ public final class InventoryScreenLayout {
     public static final int LABEL_GAP = 1;
     public static final int LABEL_HEIGHT = 9;
     public static final int SHOP_ROW_PITCH = WELL + LABEL_GAP + LABEL_HEIGHT + 2;
+    /**
+     * The shop never starts above this: the bottom of Wathe's top HUD band (money, round timer and first task line end
+     * at y = 15), which stays drawn under the screen and sits right above the centred shop.
+     * 商店顶边不高于此值：Wathe 顶部 HUD 带的底边（金币、回合计时与首行任务止于 y = 15）；界面打开时它仍会绘制，且正位于居中的商店上方。
+     */
+    public static final int SHOP_MIN_TOP = 16;
     /**
      * Action panel (owner's sketch, spec §2b): the right column's width (176, left edge {@code sx}), 8 px under the
      * inventory panel, wide wells on a 22 px pitch, at most 7 to a row (7 * 22 - 2 = 152 of the 162 px of content).
@@ -103,6 +119,9 @@ public final class InventoryScreenLayout {
     public static final int PAGE_TAIL_WIDTH = PAGE_BUTTON + 2 + PAGE_TEXT_WIDTH + 2 + PAGE_BUTTON;
     /** The tooltip keeps this far from the screen edges when clamped. / 提示框被夹紧时与屏幕边缘的距离。 */
     public static final int SCREEN_MARGIN = 2;
+    /** Vanilla's hovered-tooltip positioner shift and tooltip frame. / 原版悬停提示定位器的偏移与提示框边框。 */
+    static final int TOOLTIP_POSITIONER_SHIFT = 12;
+    static final int TOOLTIP_FRAME = 4;
 
     private InventoryScreenLayout() {
     }
@@ -171,35 +190,41 @@ public final class InventoryScreenLayout {
      * @param action       the action panel's contents, or null / 技能面板内容；没有则为 null
      * @param mediumDrawer the Medium drawer's size (it takes the action zone, without a frame of ours), or null /
      *                     通灵师抽屉的尺寸（占用技能区域，不再加我们的边框）；没有则为 null
+     * @param hudFigure    the top-left HUD's body health figure ({@link #HUD_FIGURE}) is drawn / 左上角 HUD 的身体健康示意图正在绘制
      */
     public record Contents(int shopEntries, int shopPages, boolean backpackRow, boolean equipment, boolean headsetCell,
-                           @Nullable Action action, @Nullable Size mediumDrawer) {
+                           @Nullable Action action, @Nullable Size mediumDrawer, boolean hudFigure) {
         public Contents {
             shopEntries = Math.max(0, shopEntries);
             shopPages = Math.max(1, shopPages);
         }
 
-        /** No shop, the backpack row, the equipment panel without headset, no action panel. / 默认内容。 */
-        public static final Contents DEFAULT = new Contents(0, 1, true, true, false, null, null);
+        /** No shop, the backpack row, the equipment panel without headset, no action panel, no HUD figure. / 默认内容。 */
+        public static final Contents DEFAULT = new Contents(0, 1, true, true, false, null, null, false);
 
         public Contents withShop(int entries, int pages) {
-            return new Contents(entries, pages, backpackRow, equipment, headsetCell, action, mediumDrawer);
+            return new Contents(entries, pages, backpackRow, equipment, headsetCell, action, mediumDrawer, hudFigure);
         }
 
         public Contents withBackpackRow(boolean shown) {
-            return new Contents(shopEntries, shopPages, shown, equipment, headsetCell, action, mediumDrawer);
+            return new Contents(shopEntries, shopPages, shown, equipment, headsetCell, action, mediumDrawer, hudFigure);
         }
 
         public Contents withEquipment(boolean shown, boolean headset) {
-            return new Contents(shopEntries, shopPages, backpackRow, shown, headset, action, mediumDrawer);
+            return new Contents(shopEntries, shopPages, backpackRow, shown, headset, action, mediumDrawer, hudFigure);
         }
 
         public Contents withAction(@Nullable Action contents) {
-            return new Contents(shopEntries, shopPages, backpackRow, equipment, headsetCell, contents, mediumDrawer);
+            return new Contents(shopEntries, shopPages, backpackRow, equipment, headsetCell, contents, mediumDrawer,
+                    hudFigure);
         }
 
         public Contents withMediumDrawer(@Nullable Size size) {
-            return new Contents(shopEntries, shopPages, backpackRow, equipment, headsetCell, action, size);
+            return new Contents(shopEntries, shopPages, backpackRow, equipment, headsetCell, action, size, hudFigure);
+        }
+
+        public Contents withHudFigure(boolean shown) {
+            return new Contents(shopEntries, shopPages, backpackRow, equipment, headsetCell, action, mediumDrawer, shown);
         }
     }
 
@@ -239,12 +264,12 @@ public final class InventoryScreenLayout {
      * The 商店 panel: one well per slot of a display page in reading order ({@code columns} = the wells of the first
      * row, at most {@link #SHOP_PER_ROW}), the centre x / top y of each price label, and the page arrows when there
      * are two semantic pages (the Bandit's) or the entries overflow. When the rows the entries need do not fit between
-     * {@link #SCREEN_MARGIN} and the inventory panel, the shop pages display-only: {@code pageSize} entries a page
+     * {@link #SHOP_MIN_TOP} and the inventory panel, the shop pages display-only: {@code pageSize} entries a page
      * (7 times the rows that fit at this screen size, whatever the entry count), {@code pageCount} pages, so entry
      * {@code i} is on page {@code i / pageSize} in well {@code i % pageSize}; the panel keeps one size on every page.
      * Purchase indexes never change.
      * 商店面板：一个显示页每个位置一个凹槽（阅读顺序；{@code columns} 为第一行的凹槽数，至多 {@link #SHOP_PER_ROW}）、每个价格
-     * 标签的中心 x 与顶边 y，以及在有两个语义页（强盗）或商品溢出时的翻页箭头。商品所需的行数放不进 {@link #SCREEN_MARGIN} 与
+     * 标签的中心 x 与顶边 y，以及在有两个语义页（强盗）或商品溢出时的翻页箭头。商品所需的行数放不进 {@link #SHOP_MIN_TOP} 与
      * 背包面板之间时，商店仅在显示上分页：每页 {@code pageSize} 个（此界面尺寸下放得下的行数乘 7，与商品数无关），共
      * {@code pageCount} 页，第 {@code i} 个商品位于第 {@code i / pageSize} 页的第 {@code i % pageSize} 个凹槽；各页面板大小相同。
      * 购买下标不变。
@@ -268,12 +293,16 @@ public final class InventoryScreenLayout {
 
     /**
      * The whole screen. {@code tooltipCenterX} / {@code tooltipTop} is where the merged item tooltip's box goes
-     * (its outer frame top, before clamping); {@link #tooltipOrigin} clamps a box of a given size.
+     * (its outer frame top, before clamping); {@link #tooltipOrigin} clamps a box of a given size. {@code hudFigure}
+     * is the top-left HUD figure's rectangle while it is drawn ({@link #HUD_FIGURE}), else null; it is not a zone of
+     * the screen ({@link #zones} leaves it out), only an obstacle.
      * 整个界面。{@code tooltipCenterX} / {@code tooltipTop} 为合并物品提示框（外框顶边，夹紧之前）的位置；{@link #tooltipOrigin}
-     * 按给定尺寸夹紧。
+     * 按给定尺寸夹紧。{@code hudFigure} 为左上角 HUD 示意图绘制时的矩形（{@link #HUD_FIGURE}），否则为 null；它不是界面的区域
+     * （{@link #zones} 不含它），只是障碍。
      */
     public record Result(int screenWidth, int screenHeight, InventoryPanel inventory, @Nullable EquipmentPanel equipment,
-                         @Nullable ShopPanel shop, @Nullable ActionPanel action, int tooltipCenterX, int tooltipTop) {
+                         @Nullable ShopPanel shop, @Nullable ActionPanel action, int tooltipCenterX, int tooltipTop,
+                         @Nullable Rect hudFigure) {
         /** Every zone rectangle that is shown, inventory first. / 所有显示中的区域矩形，背包面板在前。 */
         public List<Rect> zones() {
             List<Rect> zones = new ArrayList<>(4);
@@ -294,6 +323,18 @@ public final class InventoryScreenLayout {
             int y = clamp(tooltipTop, SCREEN_MARGIN, screenHeight - SCREEN_MARGIN - height);
             return new Point(x, y);
         }
+
+        /**
+         * The mouse point to hand vanilla's {@code drawTooltip} for a tooltip {@code contentWidth} px wide so its box
+         * lands at the merged tooltip spot: vanilla's positioner adds (+12, -12) and the frame reaches 4 px above the
+         * content. Item, armour and body-part tooltips all go there.
+         * 传给原版 {@code drawTooltip} 的鼠标点，使内容宽 {@code contentWidth} 像素的提示框落在合并提示位置：原版定位器会加上
+         * (+12, -12)，外框比内容高出 4 像素。物品、护甲与身体部位提示都放在这里。
+         */
+        public Point tooltipMouse(int contentWidth) {
+            return new Point(tooltipCenterX - TOOLTIP_POSITIONER_SHIFT - contentWidth / 2,
+                    tooltipTop + TOOLTIP_FRAME + TOOLTIP_POSITIONER_SHIFT);
+        }
     }
 
     /**
@@ -313,9 +354,10 @@ public final class InventoryScreenLayout {
         int columnTop = shop != null ? shop.bounds().y() : inv.y();
         int columnBottom = action != null ? Math.max(inv.bottom(), action.bounds().bottom()) : inv.bottom();
         EquipmentPanel equipment = contents.equipment()
-                ? equipment(screenHeight, sx, columnTop, columnBottom, contents.headsetCell()) : null;
+                ? equipment(screenHeight, sx, columnTop, columnBottom, contents.headsetCell(), contents.hudFigure())
+                : null;
         return new Result(screenWidth, screenHeight, inventory, equipment, shop, action, sx + STRIP_WIDTH / 2,
-                columnBottom + GAP);
+                columnBottom + GAP, contents.hudFigure() ? HUD_FIGURE : null);
     }
 
     /**
@@ -340,39 +382,75 @@ public final class InventoryScreenLayout {
     /**
      * 装备 (spec §2b): right edge {@code sx - 4}; top and bottom are the column's ({@code columnTop} ..
      * {@code columnBottom}, the top cut at {@link #EQUIPMENT_MIN_TOP}, the top-left HUD's flag row) when that is
-     * tall enough, otherwise the block is as tall as scale 3 needs (content 96) and shares the column's bottom, growing
-     * upward (kept at or below {@link #EQUIPMENT_MIN_TOP} and on screen, it then grows down). Unlike §2b's
-     * "vertically centred on the column", the block keeps the column's bottom so the space under it stays the docked
-     * guidebook's. Inside: the player portrait (16x32 skin pixels at scale {@code s}) on the left, vertically centred in the content; 4 px right of it the
-     * armour column head, chest, legs, feet on the slot pitch from the content top, and the headset well at the
-     * bottom of the content. Width {@code 7 + 16s + 4 + 18 + 7}; {@code s} is the largest of 2..5 that fits the content
-     * height and keeps the block at x >= 2, else 1 (the last resort, which always fits from 320 px of width up).
+     * tall enough. A shorter column gets a block as tall as its portrait scale needs (content
+     * {@code 32 * min(s, 3)}, so scale 3 and up always get 96, and at least the armour column) that keeps the column's
+     * top and reaches below its bottom (§2b says centred; top-aligned keeps the edge flush with the shop or 背包 header
+     * and never grows into the HUD corner). Inside: the player portrait (16x32 skin pixels at scale {@code s}) on the
+     * left, vertically centred in the content; 4 px right of it the armour column head, chest, legs, feet on the slot
+     * pitch from the content top, and the headset well at the bottom of the content. Width
+     * {@code 7 + 16s + 4 + 18 + 7}.
+     * <p>{@code s} is the largest of 2..5 that fits the content height and keeps the block at x >= 2 and, while the
+     * top-left HUD figure is drawn ({@code hudFigure}) and the block starts above its bottom + 4, at least 4 px right of
+     * it (the figure stays visible; the spec keeps it unchanged). When no such scale fits beside the figure, the block
+     * starts 4 px under the figure instead; scale 1 is the last resort.
      * 装备块（规范 §2b）：右边缘 {@code sx - 4}；列足够高时上下边与列（{@code columnTop} .. {@code columnBottom}，顶边截于
-     * {@link #EQUIPMENT_MIN_TOP}：左上角 HUD 的旗帜行）对齐，否则块高为 3 倍所需（内容 96）并与列底边对齐、向上延伸（不高于
-     * {@link #EQUIPMENT_MIN_TOP} 且留在屏幕内，受限时向下延伸）。与 §2b 的“在列上垂直居中”不同，块保持列的底边，使其下方空间留给停靠的指南。内部：左侧为玩家正面像（16x32 皮肤像素、缩放
-     * {@code s}），在内容区垂直居中；其右 4 像素为护甲列（头、胸、腿、脚，从内容顶边起按槽位间距排列），耳机格位于内容区底部。宽度
-     * {@code 7 + 16s + 4 + 18 + 7}；{@code s} 取 2..5 中能放进内容高度且使块左边缘不小于 2 的最大值，否则取 1（最后手段，界面宽
-     * 320 起总能放下）。
+     * {@link #EQUIPMENT_MIN_TOP}：左上角 HUD 的旗帜行）对齐。列较矮时，块高为其正面像缩放所需（内容 {@code 32 * min(s, 3)}，
+     * 缩放 3 及以上总为 96，且不少于护甲列），保持列的顶边并延伸到列底边以下（§2b 写的是居中；顶边对齐使其与商店或背包标题齐平，
+     * 且不会长进 HUD 角落）。内部：左侧为玩家正面像（16x32 皮肤像素、缩放 {@code s}），在内容区垂直居中；其右 4 像素为护甲列（头、
+     * 胸、腿、脚，从内容顶边起按槽位间距排列），耳机格位于内容区底部。宽度 {@code 7 + 16s + 4 + 18 + 7}。
+     * <p>{@code s} 取 2..5 中能放进内容高度、使块左边缘不小于 2，且在左上角 HUD 示意图绘制时（{@code hudFigure}）若块顶边高于
+     * 示意图底边 + 4，则块位于示意图右侧至少 4 像素处的最大值（示意图保持可见；规范要求它不变）。示意图旁放不下任何缩放时，块改为
+     * 从示意图下方 4 像素处开始；缩放 1 为最后手段。
      */
-    static EquipmentPanel equipment(int screenHeight, int sx, int columnTop, int columnBottom, boolean headset) {
-        int columnHeight = columnBottom - Math.max(columnTop, EQUIPMENT_MIN_TOP);
-        int armourColumn = COLUMN_HEIGHT + (headset ? GAP + WELL : 0);
-        int content = Math.max(Math.max(columnHeight - CONTENT_TOP - CONTENT_BOTTOM, PORTRAIT_MIN_CONTENT),
-                armourColumn);
-        int height = CONTENT_TOP + content + CONTENT_BOTTOM;
-        int scale = 1;
-        for (int s = PORTRAIT_MAX_SCALE; s >= PORTRAIT_MIN_SCALE; s--) {
-            if (PORTRAIT_HEIGHT * s <= content && sx - GAP - equipmentWidth(s) >= SCREEN_MARGIN) {
-                scale = s;
-                break;
-            }
+    static EquipmentPanel equipment(int screenHeight, int sx, int columnTop, int columnBottom, boolean headset,
+                                    boolean hudFigure) {
+        int top = Math.max(columnTop, EQUIPMENT_MIN_TOP);
+        int underFigure = HUD_FIGURE.bottom() + GAP;
+        // Beside the figure (the column's top) first, then under it, at every scale from 5 down to 2; scale 1 last, and
+        // as the very last resort beside the column whatever it covers. 先在示意图旁（列顶边）、再在其下方，缩放从 5 到 2；
+        // 最后为缩放 1，最终兜底则不论遮挡、放在列旁。
+        EquipmentPanel panel = null;
+        for (int s = PORTRAIT_MAX_SCALE; s >= PORTRAIT_MIN_SCALE && panel == null; s--) {
+            panel = fittingEquipment(screenHeight, sx, top, columnBottom, headset, hudFigure, s);
         }
+        for (int s = PORTRAIT_MAX_SCALE; s >= PORTRAIT_MIN_SCALE && panel == null && hudFigure && top < underFigure;
+             s--) {
+            panel = fittingEquipment(screenHeight, sx, underFigure, columnBottom, headset, true, s);
+        }
+        if (panel == null) {
+            panel = fittingEquipment(screenHeight, sx, top, columnBottom, headset, hudFigure, 1);
+        }
+        if (panel == null && hudFigure && top < underFigure) {
+            panel = fittingEquipment(screenHeight, sx, underFigure, columnBottom, headset, true, 1);
+        }
+        return panel != null ? panel : equipmentAt(screenHeight, sx, top, columnBottom, headset, 1);
+    }
+
+    /**
+     * The 装备 block at portrait scale {@code scale} from {@code top}, or null when the portrait does not fit its
+     * content or the block would cover the screen edge or the HUD figure.
+     * 从 {@code top} 起、正面像缩放为 {@code scale} 的装备块；正面像放不进内容区，或块会越过屏幕边缘或遮住 HUD 示意图时为 null。
+     */
+    private static @Nullable EquipmentPanel fittingEquipment(int screenHeight, int sx, int top, int columnBottom,
+                                                             boolean headset, boolean hudFigure, int scale) {
+        EquipmentPanel panel = equipmentAt(screenHeight, sx, top, columnBottom, headset, scale);
+        Rect bounds = panel.bounds();
+        int minX = hudFigure && bounds.y() < HUD_FIGURE.bottom() + GAP ? HUD_FIGURE.right() + GAP : SCREEN_MARGIN;
+        int content = bounds.height() - CONTENT_TOP - CONTENT_BOTTOM;
+        return PORTRAIT_HEIGHT * scale <= content && bounds.x() >= minX ? panel : null;
+    }
+
+    private static EquipmentPanel equipmentAt(int screenHeight, int sx, int top, int columnBottom, boolean headset,
+                                              int scale) {
+        int armourColumn = COLUMN_HEIGHT + (headset ? GAP + WELL : 0);
+        int content = Math.max(Math.max(columnBottom - top - CONTENT_TOP - CONTENT_BOTTOM,
+                Math.min(PORTRAIT_HEIGHT * scale, PORTRAIT_MIN_CONTENT)), armourColumn);
+        int height = CONTENT_TOP + content + CONTENT_BOTTOM;
         int width = equipmentWidth(scale);
         int x = sx - GAP - width;
-        // Taller than the column: the block keeps the column's bottom and grows upward, so the space under the
-        // inventory panel (the docked guidebook's) stays free. 比列高时：块保持列的底边向上延伸，使背包面板下方的空间
-        // （停靠指南所用）保持空闲。
-        int y = clamp(columnBottom - height, EQUIPMENT_MIN_TOP, screenHeight - SCREEN_MARGIN - height);
+        // Taller than the column: the block keeps the column's top and reaches below it (moved up only to stay on
+        // screen). 比列高时：块保持列的顶边并向下延伸（仅为留在屏幕内才上移）。
+        int y = Math.max(SCREEN_MARGIN, Math.min(top, screenHeight - SCREEN_MARGIN - height));
         int contentY = y + CONTENT_TOP;
         Rect portrait = new Rect(x + INSET, contentY + (content - PORTRAIT_HEIGHT * scale) / 2, PORTRAIT_WIDTH * scale,
                 PORTRAIT_HEIGHT * scale);
@@ -393,17 +471,18 @@ public final class InventoryScreenLayout {
     /**
      * 商店 (spec §2b): left edge {@code sx}, 176 wide, bottom edge at {@code bottom} (4 px above the inventory panel);
      * wells on a 24 px pitch from {@code sx + 7}, {@link #SHOP_PER_ROW} to a row, rows growing upward as far as
-     * {@link #SCREEN_MARGIN} allows (at least one); entries beyond those rows go on further display pages
+     * {@link #SHOP_MIN_TOP} (under Wathe's top HUD band) allows (at least one); entries beyond those rows go on further
+     * display pages
      * ({@link ShopPanel#pageCount}). Height {@code 15 + rows * 30 - 2 + 3}. Every row, a partial last one included,
      * starts at the left inset, so the wells form one grid; the header always has room for the title and the page
      * arrows (162 px of content).
      * 商店面板（规格 §2b）：左边缘 {@code sx}、宽 176、底边位于 {@code bottom}（背包面板上方 4 像素）；凹槽自 {@code sx + 7} 起
-     * 按 24 像素间距排列，每行 {@link #SHOP_PER_ROW} 个，各行向上增长，最高到 {@link #SCREEN_MARGIN}（至少一行）；放不下的商品
+     * 按 24 像素间距排列，每行 {@link #SHOP_PER_ROW} 个，各行向上增长，最高到 {@link #SHOP_MIN_TOP}（Wathe 顶部 HUD 带之下；至少一行）；放不下的商品
      * 进入后续显示页（{@link ShopPanel#pageCount}）。高度 {@code 15 + 行数 * 30 - 2 + 3}。每一行（含不满的最后一行）都从左内边距
      * 开始，凹槽构成同一网格；标题行总能放下标题与翻页箭头（内容宽 162 像素）。
      */
     static ShopPanel shop(int sx, int bottom, int entries, int pages) {
-        int maxRows = Math.max(1, (bottom - SCREEN_MARGIN - (CONTENT_TOP - 2 + LABEL_BOTTOM)) / SHOP_ROW_PITCH);
+        int maxRows = Math.max(1, (bottom - SHOP_MIN_TOP - (CONTENT_TOP - 2 + LABEL_BOTTOM)) / SHOP_ROW_PITCH);
         int columns = Math.min(entries, SHOP_PER_ROW);
         int rows = Math.min(Math.ceilDiv(entries, SHOP_PER_ROW), maxRows);
         int pageSize = SHOP_PER_ROW * maxRows;

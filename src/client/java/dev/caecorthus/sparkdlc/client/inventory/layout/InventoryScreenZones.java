@@ -1,9 +1,11 @@
 package dev.caecorthus.sparkdlc.client.inventory.layout;
 
+import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.inventory.action.InventoryActionPanel;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
 import dev.caecorthus.sparkdlc.client.inventory.shop.InventoryShopPanel;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import org.jetbrains.annotations.Nullable;
@@ -13,23 +15,23 @@ import java.util.function.Consumer;
 
 /**
  * The live layout of one open inventory screen: gathers the screen's variable blocks
- * ({@link InventoryScreenLayout.Contents}), computes {@link InventoryScreenLayout} for it and keeps the four zone
- * obstacle widgets ({@link InventoryZoneWidget}) on the zones. Attached by {@code LimitedInventoryScreenPanelMixin} at
+ * ({@link InventoryScreenLayout.Contents}), computes {@link InventoryScreenLayout} for it and keeps the zone
+ * obstacle widgets ({@link InventoryZoneWidget}: the four zones and the top-left HUD figure) on them. Attached by {@code LimitedInventoryScreenPanelMixin} at
  * the RETURN of Wathe's {@code init} (both returns, so also when the shop is empty) and refreshed at the head of every
  * {@code render}, before anything is drawn; painters and movers read {@link #layoutOf}.
  * <p>{@link #layoutOf} is valid from the first {@code render} on, not inside {@code init}: the attach runs at the
- * RETURN of {@code init}, but the many {@code init} TAIL handlers (Magician,
- * Medium, Witch Maiden, …) are the same return and are applied after it in the mixin config, so they still add, hide
- * or move widgets after the first refresh. The refresh at the head of {@code render} picks all of that up.
+ * RETURN of {@code init}, but other features' {@code init} RETURN / TAIL handlers (Magician, Medium, Witch Maiden,
+ * the shop page arrows, …) inject at the same returns and are applied after it in the mixin config, so they still add,
+ * hide or move widgets after the first refresh. The refresh at the head of {@code render} picks all of that up.
  * <p>The action zone comes from the screen's {@link InventoryActionPanel} (the role row's visible buttons, prompt and
  * pages, or the Medium drawer's size), which gets the computed zone back at every refresh. The equipment zone is
  * published like the others (the 装备 panel's drawable is not a child, so this widget is its only obstacle).
  * <p>一个打开中的背包界面的实时布局：收集界面的可变内容（{@link InventoryScreenLayout.Contents}），据此计算
- * {@link InventoryScreenLayout}，并让四个区域障碍控件（{@link InventoryZoneWidget}）停在各区域上。由
+ * {@link InventoryScreenLayout}，并让区域障碍控件（{@link InventoryZoneWidget}：四个区域与左上角 HUD 示意图）停在其上。由
  * {@code LimitedInventoryScreenPanelMixin} 在 Wathe {@code init} 的 RETURN 处挂载（两处返回都覆盖，商店为空时也挂载），并在每次
  * {@code render} 开头、任何绘制之前刷新；绘制与移动代码读取 {@link #layoutOf}。
- * <p>{@link #layoutOf} 自第一次 {@code render} 起有效，在 {@code init} 中无效：挂载发生在 {@code init} 的 RETURN，但众多
- * {@code init} TAIL 处理（魔术师、通灵师、魔女侍从等）位于同一返回点且在 mixin 配置中排在其后，
+ * <p>{@link #layoutOf} 自第一次 {@code render} 起有效，在 {@code init} 中无效：挂载发生在 {@code init} 的 RETURN，但其他功能的
+ * {@code init} RETURN / TAIL 处理（魔术师、通灵师、魔女侍从、商店翻页箭头等）注入在同样的返回点且在 mixin 配置中排在其后，
  * 它们在首次刷新之后仍会添加、隐藏或移动控件；{@code render} 开头的刷新会把这些变化全部纳入。
  * <p>技能区域来自界面的 {@link InventoryActionPanel}（职业行的可见按钮、提示与页数，或通灵师抽屉的尺寸），每次刷新后它都会拿回
  * 算好的区域。装备区域与其他区域一样发布（“装备”面板的可绘制元素不是子元素，因此该控件是它唯一的障碍）。
@@ -47,17 +49,19 @@ public final class InventoryScreenZones {
     private final InventoryZoneWidget equipment = new InventoryZoneWidget(InventoryZoneWidget.Kind.EQUIPMENT);
     private final InventoryZoneWidget shop = new InventoryZoneWidget(InventoryZoneWidget.Kind.SHOP);
     private final InventoryZoneWidget action = new InventoryZoneWidget(InventoryZoneWidget.Kind.ACTION);
+    private final InventoryZoneWidget hudFigure = new InventoryZoneWidget(InventoryZoneWidget.Kind.HUD_FIGURE);
     private InventoryScreenLayout.Result layout;
 
     private InventoryScreenZones() {
     }
 
     /**
-     * New zones for {@code screen} with Wathe's anchor ({@code sx}, {@code sy}); the four widgets are handed to
-     * {@code addChild} (the screen's {@code addDrawableChild}). Children that {@code init} TAIL handlers add later in the
-     * same return come after them, and the layout computed here may be stale until the first {@code render}.
-     * 为 {@code screen} 新建区域；四个控件交给 {@code addChild}（界面的 {@code addDrawableChild}）。同一返回点上稍后执行的
-     * {@code init} TAIL 处理所添加的子元素排在它们之后；此处计算的布局在第一次 {@code render} 之前可能已过时。
+     * New zones for {@code screen} with Wathe's anchor ({@code sx}, {@code sy}); the zone widgets are handed to
+     * {@code addChild} (the screen's {@code addDrawableChild}). Children that later {@code init} RETURN / TAIL handlers
+     * add in the same return come after them, and the layout computed here may be stale until the first
+     * {@code render}.
+     * 为 {@code screen} 新建区域；区域控件交给 {@code addChild}（界面的 {@code addDrawableChild}）。同一返回点上稍后执行的
+     * {@code init} RETURN / TAIL 处理所添加的子元素排在它们之后；此处计算的布局在第一次 {@code render} 之前可能已过时。
      */
     public static InventoryScreenZones attach(LimitedInventoryScreen screen, int sx, int sy,
                                               Consumer<ClickableWidget> addChild) {
@@ -66,6 +70,7 @@ public final class InventoryScreenZones {
         addChild.accept(zones.equipment);
         addChild.accept(zones.shop);
         addChild.accept(zones.action);
+        addChild.accept(zones.hudFigure);
         zones.refresh(screen, sx, sy);
         return zones;
     }
@@ -103,27 +108,32 @@ public final class InventoryScreenZones {
         InventoryShopPanel.place(screen, layout);
         action.place(layout.action() == null ? null : layout.action().bounds());
         Objects.requireNonNull(InventoryActionPanel.of(screen), "inventory action panel").place(layout.action());
+        hudFigure.place(layout.hudFigure());
         return layout;
     }
 
     /**
      * The variable blocks of {@code screen} this frame: the shop entries of the current semantic page (all its display
      * pages) and whether the shop has the Bandit's two semantic pages ({@link InventoryShopPanel#entries}), the
-     * backpack row (always shown), the equipment panel with {@code LimitedInventoryArmorSlots}' gate and its
-     * per-frame headset rule, and the action zone ({@link InventoryActionPanel#contribute}).
+     * backpack row (always shown), the equipment panel with the gate {@code LimitedInventoryArmorSlotsMixin} cached at
+     * {@code init} (the same one its drawing, hit-tests, shift-click and close-return use, so a server confirmation
+     * arriving while the screen is open cannot reserve an unpainted 装备 zone) and its per-frame headset rule, the
+     * action zone ({@link InventoryActionPanel#contribute}), and whether the top-left HUD figure is drawn.
      * 本帧 {@code screen} 的可变内容：当前语义页的商品（含其全部显示页）与商店是否有强盗的两个语义页
-     * （{@link InventoryShopPanel#entries}）、背包行（始终显示）、按 {@code LimitedInventoryArmorSlots} 的门槛决定的装备面板及其
-     * 逐帧的耳机格规则，以及技能区域（{@link InventoryActionPanel#contribute}）。
+     * （{@link InventoryShopPanel#entries}）、背包行（始终显示）、按 {@code LimitedInventoryArmorSlotsMixin} 在 {@code init} 时缓存的
+     * 门槛决定的装备面板（与其绘制、命中检测、Shift 点击及关闭放回所用的门槛相同，因此界面打开期间才到达的服务器确认不会预留一个
+     * 未绘制的“装备”区域）及其逐帧的耳机格规则、技能区域（{@link InventoryActionPanel#contribute}），以及左上角 HUD 示意图是否绘制。
      */
     static InventoryScreenLayout.Contents contentsOf(LimitedInventoryScreen screen) {
         InventoryShopPanel.Entries shopEntries = InventoryShopPanel.entries(screen);
         var handler = screen.getScreenHandler();
-        boolean equipmentShown = LimitedInventoryArmorSlots.applies(screen, handler);
+        boolean equipmentShown = LimitedInventoryArmorSlots.gateOf(screen);
         boolean headset = equipmentShown && LimitedInventoryArmorSlots.headsetShown(screen, handler, screen.player);
         InventoryScreenLayout.Contents contents = InventoryScreenLayout.Contents.DEFAULT
                 .withShop(shopEntries.panelEntries(), shopEntries.semanticPages())
                 .withBackpackRow(true)
-                .withEquipment(equipmentShown, headset);
+                .withEquipment(equipmentShown, headset)
+                .withHudFigure(BodyHealthHudRules.visible(MinecraftClient.getInstance()));
         return Objects.requireNonNull(InventoryActionPanel.of(screen), "inventory action panel").contribute(contents);
     }
 }

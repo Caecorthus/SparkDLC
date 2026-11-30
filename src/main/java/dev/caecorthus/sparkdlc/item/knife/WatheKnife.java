@@ -1,0 +1,169 @@
+package dev.caecorthus.sparkdlc.item.knife;
+
+import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
+import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
+import dev.caecorthus.sparkdlc.role.NonPlayerTargetWeapons;
+import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
+import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeService;
+import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranRules;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.game.GameConstants;
+import dev.doctor4t.wathe.index.WatheItems;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.math.Vec3d;
+import org.agmas.noellesroles.Noellesroles;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The Wathe knife as a blade ({@code item.blade}): its profile, and the two questions every server path of a knife
+ * stab asks. The paths themselves stay where they were: Wathe's {@code KnifeStabPayload} receiver
+ * ({@code mixin.item.knife.KnifeStabPayloadBladeMixin}) and the takeovers of that receiver (the Veteran and the
+ * Coroner's instant knife in {@code VeteranKnifeService}, the Silencer in {@code SilencerKnifeService}), plus the
+ * Magician's replay of a recorded stab. The client still sends Wathe's {@code KnifeStabPayload}; there is no packet
+ * of this mod for the knife.
+ *
+ * <p>Where the body-health pool does not apply to the victim (health mode off, a victim outside the round, a
+ * stand-in target) nothing here acts and every knife is what it was.</p>
+ *
+ * <p>Profile: a plain left-click deals {@link BladeRules#KNIFE_PLAIN_DAMAGE}, a stab
+ * {@link BladeRules#KNIFE_STAB_DAMAGE}, both with reason {@code GameConstants.DeathReasons.KNIFE} (the constant
+ * itself; NoellesRoles compares it by reference). The knife is sharpened by holding it in use for today's charge
+ * time, traits included ({@code SparkTraitsApi.getKnifeWindupTicks}: 11 ticks, 9 with Seasoned, 3 raised with Close
+ * Quarters). Always ready, without sharpening: the Veteran, a Coroner whose disguise lends the instant knife, and the
+ * NoellesRoles Scavenger. A Close Quarters holder may raise the knife again during the stance, because that raise is
+ * the trait's parry. A lethal plain click pays what a lethal stab pays: the Veteran a use, everybody else Wathe's
+ * knife cooldown.</p>
+ *
+ * 作为刀刃（{@code item.blade}）的 Wathe 小刀：它的配置，以及小刀刺击的每条服务端路径都要问的两个问题。路径本身留在原处：
+ * Wathe 的 {@code KnifeStabPayload} 接收器（{@code mixin.item.knife.KnifeStabPayloadBladeMixin}）与对该接收器的接管
+ * （{@code VeteranKnifeService} 中的老兵与验尸官瞬发刀、{@code SilencerKnifeService} 中的静语者），外加魔术师对录制刺击的回放。
+ * 客户端仍然发送 Wathe 的 {@code KnifeStabPayload}；本模组没有为小刀新增数据包。
+ *
+ * <p>部位血量池不适用于受害者时（血量模式关闭、受害者不在对局中、替身目标），这里不做任何事，每把小刀都与以往完全一致。</p>
+ *
+ * <p>配置：普通左键造成 {@link BladeRules#KNIFE_PLAIN_DAMAGE}，刺击造成 {@link BladeRules#KNIFE_STAB_DAMAGE}，死因均为
+ * {@code GameConstants.DeathReasons.KNIFE}（常量本身；NoellesRoles 按引用比较）。按住使用达到现有的蓄力时间即磨好，词条照常
+ * 计入（{@code SparkTraitsApi.getKnifeWindupTicks}：11 刻，老练 9 刻，狭路相逢举刀 3 刻）。不必磨刀、随时可刺的有：老兵、伪装
+ * 借得瞬发刀的验尸官，以及 NoellesRoles 的清道夫。狭路相逢的持有者在架势期间仍可再次举刀，因为那次举刀就是该词条的格挡。
+ * 致命的普通左键与致命的刺击付出相同的代价：老兵扣一次次数，其他人进入 Wathe 的小刀冷却。</p>
+ */
+public final class WatheKnife {
+    /**
+     * Wathe's own windup: the knife stabs on release once more than 10 ticks have elapsed.
+     * Wathe 自身的前摇：已用刻数超过 10 之后松手才会刺出。
+     */
+    public static final int WINDUP_TICKS = 11;
+    /** Wathe's server reach of a knife stab. / Wathe 刀刺的服务端距离。 */
+    public static final double REACH = 3.0;
+
+    public static final BladeProfile PROFILE = BladeProfile.of(WatheItems.KNIFE, GameConstants.DeathReasons.KNIFE)
+            .damage(BladeRules.KNIFE_PLAIN_DAMAGE, BladeRules.KNIFE_STAB_DAMAGE)
+            .reach(REACH)
+            .stanceTicks(BladeRules.STANCE_TICKS)
+            .sharpenedAfter((holder, stack) -> SparkTraitsApi.getKnifeWindupTicks(holder, stack, WINDUP_TICKS))
+            .alwaysReadyFor(WatheKnife::isAlwaysReady)
+            .raisesInStance(SparkTraitsApi::raisesKnifeAsGuard)
+            .plainClick(WatheKnife::beginPlainClick)
+            .build();
+
+    private static boolean registered;
+
+    private WatheKnife() {
+    }
+
+    /** Registered once from {@code SparkDLC#onInitialize}. / 由 {@code SparkDLC#onInitialize} 注册一次。 */
+    public static synchronized void register() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        BladeProfiles.register(PROFILE);
+    }
+
+    /**
+     * Both sides: whether {@code holder} stabs with the knife at once, without sharpening it.
+     * 两端通用：{@code holder} 是否不必磨刀即可立刻用小刀刺出。
+     */
+    public static boolean isAlwaysReady(PlayerEntity holder) {
+        if (holder == null || holder.getWorld() == null) {
+            return false;
+        }
+        GameWorldComponent game = GameWorldComponent.KEY.get(holder.getWorld());
+        return VeteranRules.isVeteran(game.getRole(holder))
+                || CoronerService.hasInstantSilentKnifeDisguise(holder)
+                || game.isRole(holder, Noellesroles.SCAVENGER);
+    }
+
+    /**
+     * Whether the entity behind a stab payload's raw id is a stand-in for {@code victim} (today a Raven Form crow,
+     * which the stab paths resolve to its owner): the stab then keeps its old outcome, the owner dies outright.
+     * 刺击数据包原始 id 对应的实体是否是 {@code victim} 的替身（目前为化鸦乌鸦，各刺击路径会把它解析为其主人）：此时这一刺保持
+     * 原有结果，主人直接死亡。
+     */
+    public static boolean isStandIn(ServerPlayerEntity attacker, int targetId, ServerPlayerEntity victim) {
+        Entity raw = attacker.getServerWorld().getEntityById(targetId);
+        return raw != victim;
+    }
+
+    /**
+     * Whether a knife stab of {@code attacker} at {@code victim} must be dropped: the pool applies to the victim and
+     * the attacker is neither in the stance nor always ready, does not hold the knife in the main hand, has it
+     * cooling down, or already stabbed in this server tick ({@code BladeStrike.accepts}, which also takes the stab).
+     * False, with nothing touched, where the pool does not apply. Ask once per stab, after the path's own target
+     * checks and before its parry, record and costs.
+     * {@code attacker} 刺向 {@code victim} 的一刺是否必须丢弃：血量池适用于受害者，而攻击者既不在架势中也不是随时可刺、主手没有
+     * 持刀、刀在冷却中，或本服务端刻内已经刺过（{@code BladeStrike.accepts}，同时占用这一刺）。血量池不适用时返回 false，且不
+     * 改动任何状态。每次刺击询问一次，位于该路径自身的目标检查之后、其格挡、记录与各项代价之前。
+     */
+    public static boolean refusesStab(ServerPlayerEntity attacker, ServerPlayerEntity victim, boolean standIn) {
+        return BladeStrike.poolApplies(victim, standIn) && !BladeStrike.accepts(attacker, PROFILE);
+    }
+
+    /**
+     * The blow of an accepted knife stab, in place of the path's own
+     * {@code GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE)}, which the caller
+     * passes as {@code kill}: that call unchanged where the pool does not apply, 7 damage on the struck body part
+     * where it does ({@code BladeStrike.strike}). The caller pays its cooldown or its use only if the result
+     * {@code costsAKill()}.
+     * 已被接受的小刀刺击的这一击，用来取代该路径自身的
+     * {@code GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE)}——调用方把后者作为 {@code kill}
+     * 传入：血量池不适用时原样执行该调用；适用时对被击中的部位造成 7 点伤害（{@code BladeStrike.strike}）。只有结果
+     * {@code costsAKill()} 时，调用方才支付其冷却或次数。
+     */
+    public static BladeStrike.Result strike(ServerPlayerEntity attacker, ServerPlayerEntity victim, boolean standIn,
+                                            Runnable kill) {
+        return BladeStrike.strike(attacker, victim, PROFILE, standIn, kill);
+    }
+
+    /**
+     * The same blow for a stab nobody aims right now (the Magician's replay): {@code attacker} answers for it, the
+     * ray starts at {@code start} and runs along {@code direction}, and no player's latency is rewound.
+     * 同样的一击，用于此刻无人瞄准的刺击（魔术师的回放）：由 {@code attacker} 负责，射线自 {@code start} 起沿 {@code direction}
+     * 延伸，不回溯任何玩家的延迟。
+     */
+    public static BladeStrike.Result strikeFrom(ServerPlayerEntity attacker, ServerPlayerEntity victim, Vec3d start,
+                                                Vec3d direction, boolean standIn, Runnable kill) {
+        return BladeStrike.strike(attacker, victim, PROFILE, null, start, direction, standIn, kill);
+    }
+
+    private static BladeProfile.PlainClick.Landed beginPlainClick(ServerPlayerEntity attacker,
+                                                                  ServerPlayerEntity victim) {
+        @Nullable BladeProfile.PlainClick.Landed veteran = VeteranKnifeService.beginPlainClick(attacker, victim);
+        if (veteran != null) {
+            return veteran;
+        }
+        return lethal -> {
+            if (lethal) {
+                // Wathe's formula; none for an instant-knife Coroner, in creative or in Loose Ends.
+                // Wathe 的公式；验尸官瞬发刀、创造模式与 Loose Ends 没有冷却。
+                NonPlayerTargetWeapons.applyKnifeStabCooldown(attacker, new ItemStack(WatheItems.KNIFE));
+            }
+        };
+    }
+}

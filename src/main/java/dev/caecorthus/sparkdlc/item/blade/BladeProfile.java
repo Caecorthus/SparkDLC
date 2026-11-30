@@ -1,0 +1,221 @@
+package dev.caecorthus.sparkdlc.item.blade;
+
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
+
+import java.util.Objects;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+
+/**
+ * One weapon of the blade mechanic ({@link BladeRules}): which stacks it is, what its plain click and its stab deal,
+ * how far its stab reaches, the death reason of its kills, how long it has to be held to be sharpened and for how
+ * long it then stays raised, who stabs with it without sharpening, and what a lethal plain click costs. A profile is
+ * data and callbacks; the shared code ({@link BladeStance}, {@link BladeStrike}) knows no weapon and no role. The
+ * weapon's own feature builds its profile and registers it in {@link BladeProfiles} at start-up.
+ *
+ * <p>{@code deathReason} is handed to Wathe as this very instance: NoellesRoles compares
+ * {@code GameConstants.DeathReasons} by reference, so a weapon that kills with one of them passes the constant.</p>
+ *
+ * 刀刃机制（{@link BladeRules}）中的一把武器：对应哪些物品堆、普通左键与刺击各造成多少伤害、刺击够得着多远、击杀所用的死因、
+ * 需要按住多久才算磨好以及之后保持举起多久、谁不必磨刀即可刺出，以及致命的普通左键要付出什么。配置只是数据与回调；共用代码
+ * （{@link BladeStance}、{@link BladeStrike}）不涉及任何武器或职业。武器所属的功能在启动时构造配置并登记到
+ * {@link BladeProfiles}。
+ *
+ * <p>{@code deathReason} 以原实例交给 Wathe：NoellesRoles 按引用比较 {@code GameConstants.DeathReasons}，因此以其中某个死因
+ * 击杀的武器必须传入该常量本身。</p>
+ */
+public final class BladeProfile {
+    private final Predicate<ItemStack> blade;
+    private final float plainDamage;
+    private final float stabDamage;
+    private final double reach;
+    private final int stanceTicks;
+    private final Identifier deathReason;
+    private final Windup windup;
+    private final Predicate<PlayerEntity> alwaysReady;
+    private final BiPredicate<PlayerEntity, ItemStack> raisesInStance;
+    private final PlainClick plainClick;
+
+    private BladeProfile(Builder builder) {
+        this.blade = builder.blade;
+        this.plainDamage = builder.plainDamage;
+        this.stabDamage = builder.stabDamage;
+        this.reach = builder.reach;
+        this.stanceTicks = builder.stanceTicks;
+        this.deathReason = builder.deathReason;
+        this.windup = builder.windup;
+        this.alwaysReady = builder.alwaysReady;
+        this.raisesInStance = builder.raisesInStance;
+        this.plainClick = builder.plainClick;
+    }
+
+    /** A profile for the stacks of one item. / 针对某一物品的物品堆的配置。 */
+    public static Builder of(Item item, Identifier deathReason) {
+        Objects.requireNonNull(item, "item");
+        return of(stack -> stack.isOf(item), deathReason);
+    }
+
+    /** A profile for the stacks {@code blade} accepts. / 针对 {@code blade} 接受的物品堆的配置。 */
+    public static Builder of(Predicate<ItemStack> blade, Identifier deathReason) {
+        return new Builder(Objects.requireNonNull(blade, "blade"), Objects.requireNonNull(deathReason, "deathReason"));
+    }
+
+    public boolean matches(ItemStack stack) {
+        return stack != null && !stack.isEmpty() && blade.test(stack);
+    }
+
+    /** Vanilla damage points of a plain left-click. / 普通左键的原版伤害点数。 */
+    public float plainDamage() {
+        return plainDamage;
+    }
+
+    /** Vanilla damage points of a stab. / 一次刺击的原版伤害点数。 */
+    public float stabDamage() {
+        return stabDamage;
+    }
+
+    /** The length of the ray that picks the body part a stab strikes. / 用于判定刺击命中部位的射线长度。 */
+    public double reach() {
+        return reach;
+    }
+
+    /** How long the blade stays raised once sharpened. / 磨好后保持举起的刻数。 */
+    public int stanceTicks() {
+        return stanceTicks;
+    }
+
+    public Identifier deathReason() {
+        return deathReason;
+    }
+
+    /**
+     * The first held tick on which {@code holder}'s charge of {@code stack} is complete; 0 or less when this weapon
+     * is never sharpened. Both sides. / {@code holder} 对 {@code stack} 的蓄力完成的第一个按住刻；该武器不需要磨刀时为 0 或更小。
+     * 两端通用。
+     */
+    public int windupTicks(PlayerEntity holder, ItemStack stack) {
+        return windup.ticks(holder, stack);
+    }
+
+    /**
+     * Whether {@code holder} stabs with this weapon without the stance. Both sides.
+     * {@code holder} 是否不必进入架势即可用这把武器刺出。两端通用。
+     */
+    public boolean alwaysReady(PlayerEntity holder) {
+        return alwaysReady.test(holder);
+    }
+
+    /**
+     * Whether {@code holder} may start using {@code stack} again while the stance runs, because holding it raised is
+     * a state of its own for that holder (a guard, say); the stance is neither restarted nor extended by it. Both
+     * sides. / 架势进行中 {@code holder} 是否仍可再次开始使用 {@code stack}——因为对该持有者而言，保持举起本身就是一种状态
+     * （例如格挡）；这不会重新开始或延长架势。两端通用。
+     */
+    public boolean raisesInStance(PlayerEntity holder, ItemStack stack) {
+        return raisesInStance.test(holder, stack);
+    }
+
+    /** What a plain click of {@code attacker} on {@code victim} costs. / {@code attacker} 对 {@code victim} 的普通左键要付出什么。 */
+    PlainClick.Landed beginPlainClick(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
+        return plainClick.begin(attacker, victim);
+    }
+
+    /** See {@link #windupTicks}. / 见 {@link #windupTicks}。 */
+    @FunctionalInterface
+    public interface Windup {
+        int ticks(PlayerEntity holder, ItemStack stack);
+    }
+
+    /**
+     * The weapon's own consequences of a plain left-click that lands on the pool. {@link #begin} runs right before
+     * the hit lands (a kill may change what is read here: its listeners run inside the hit) and returns what runs
+     * right after it, told whether the blow was lethal, which is where a weapon pays the cooldown or the use that
+     * its stab path pays for a kill. The stance is ended by the shared code.
+     * 普通左键命中血量池后该武器自身的后果。{@link #begin} 在命中落下之前执行（击杀可能改变此处读取的内容：其监听器在命中过程
+     * 中运行），并返回命中之后执行的动作——该动作会被告知这一击是否致命，武器在此支付其刺击路径为一次击杀所付的冷却或次数。
+     * 架势由共用代码结束。
+     */
+    @FunctionalInterface
+    public interface PlainClick {
+        Landed NOTHING = lethal -> {
+        };
+
+        Landed begin(ServerPlayerEntity attacker, ServerPlayerEntity victim);
+
+        /** See {@link PlainClick}. / 见 {@link PlainClick}。 */
+        @FunctionalInterface
+        interface Landed {
+            void landed(boolean lethal);
+        }
+    }
+
+    /** Builds a {@link BladeProfile}; what is not set is "none". / 构造 {@link BladeProfile}；未设置的项即“没有”。 */
+    public static final class Builder {
+        private final Predicate<ItemStack> blade;
+        private final Identifier deathReason;
+        private float plainDamage;
+        private float stabDamage;
+        private double reach = 3.0;
+        private int stanceTicks = BladeRules.STANCE_TICKS;
+        private Windup windup = (holder, stack) -> 0;
+        private Predicate<PlayerEntity> alwaysReady = holder -> false;
+        private BiPredicate<PlayerEntity, ItemStack> raisesInStance = (holder, stack) -> false;
+        private PlainClick plainClick = (attacker, victim) -> PlainClick.NOTHING;
+
+        private Builder(Predicate<ItemStack> blade, Identifier deathReason) {
+            this.blade = blade;
+            this.deathReason = deathReason;
+        }
+
+        /** Vanilla damage points of the plain click and of the stab. / 普通左键与刺击的原版伤害点数。 */
+        public Builder damage(float plainDamage, float stabDamage) {
+            this.plainDamage = plainDamage;
+            this.stabDamage = stabDamage;
+            return this;
+        }
+
+        public Builder reach(double reach) {
+            this.reach = reach;
+            return this;
+        }
+
+        public Builder stanceTicks(int stanceTicks) {
+            this.stanceTicks = stanceTicks;
+            return this;
+        }
+
+        /** The weapon is sharpened by holding it in use. / 该武器通过持续使用来磨刀。 */
+        public Builder sharpenedAfter(Windup windup) {
+            this.windup = Objects.requireNonNull(windup, "windup");
+            return this;
+        }
+
+        /** Who stabs without the stance; everybody for a weapon that is never sharpened. / 谁不必进入架势即可刺出；不需要磨刀的武器对所有人如此。 */
+        public Builder alwaysReadyFor(Predicate<PlayerEntity> alwaysReady) {
+            this.alwaysReady = Objects.requireNonNull(alwaysReady, "alwaysReady");
+            return this;
+        }
+
+        public Builder raisesInStance(BiPredicate<PlayerEntity, ItemStack> raisesInStance) {
+            this.raisesInStance = Objects.requireNonNull(raisesInStance, "raisesInStance");
+            return this;
+        }
+
+        public Builder plainClick(PlainClick plainClick) {
+            this.plainClick = Objects.requireNonNull(plainClick, "plainClick");
+            return this;
+        }
+
+        public BladeProfile build() {
+            if (!(plainDamage >= 0.0F) || !(stabDamage > 0.0F) || !(reach > 0.0) || stanceTicks <= 0) {
+                throw new IllegalArgumentException("a blade deals damage, reaches somewhere and stays raised: plain "
+                        + plainDamage + ", stab " + stabDamage + ", reach " + reach + ", stance " + stanceTicks);
+            }
+            return new BladeProfile(this);
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.neutral.taotie;
 
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDazeComponent;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -27,6 +28,9 @@ public final class TaotieHeadDaze {
         if (player.isUsingItem()) {
             player.clearActiveItem();
         }
+        // A blade stance outlives the use that raised it, so it is ended whether or not a use is running.
+        // 举刀架势比举起它的那次使用活得更久，因此无论是否正在使用物品都要结束它。
+        BladeStance.end(player);
     }
 
     public static void clear(PlayerEntity player) {

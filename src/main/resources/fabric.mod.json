@@ -168,7 +168,8 @@
       "sparkdlc:sphinx_hao_world",
       "sparkdlc:discoverer_player",
       "sparkdlc:body_health",
-      "sparkdlc:health_mode"
+      "sparkdlc:health_mode",
+      "sparkdlc:blade_stance"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

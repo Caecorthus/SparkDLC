@@ -1,0 +1,242 @@
+package dev.caecorthus.sparkdlc.item.blade;
+
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.doctor4t.wathe.game.GameFunctions;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Hand;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import org.ladysnake.cca.api.v3.component.ComponentKey;
+import org.ladysnake.cca.api.v3.component.ComponentRegistry;
+import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
+import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
+import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
+
+/**
+ * Stable CCA contract {@code sparkdlc:blade_stance} (NEVER_COPY, never saved): the raised stance of a sharpened blade
+ * ({@link BladeRules}). {@link #ticksLeft} is how long the stance still lasts, 0 when the player is not in it.
+ *
+ * <p>The server is the authority. Each server tick it starts the stance when it sees a blade's charge complete (the
+ * main-hand blade has been in use for its profile's windup; once per item use, never while a stance runs, never for a
+ * holder who is always ready, and only with the body-health system on for a player Wathe counts as playing and
+ * alive), counts a running stance down, and ends it when the time is up or the holder no longer keeps it
+ * ({@link BladeRules#keepsStance}). A release of the use key that reaches the server up to two ticks before its own
+ * count is full raises the stance as well ({@link #released}): the client counts the charge on its own clock. The item use itself is left alone: the client may go on holding the use key or
+ * let go, the stance does not care. {@link BladeStance#end} ends it from outside (a lethal blow, an interrupted item
+ * use).</p>
+ *
+ * <p>Sync: one VarInt, the ticks left, to the owner and to every player tracking them (others see the raised blade),
+ * sent when the stance starts, when it ends and every 20 ticks in between. A client counts down between two syncs
+ * but never below 1: only the server ends a stance.</p>
+ *
+ * 稳定 CCA 契约 {@code sparkdlc:blade_stance}（NEVER_COPY，从不存盘）：磨好的刀的举刀架势（{@link BladeRules}）。
+ * {@link #ticksLeft} 为架势剩余的时长，玩家不在架势中时为 0。
+ *
+ * <p>服务端为权威。每个服务端刻，它在看到某把刀的蓄力完成时开始架势（主手的刀已持续使用达到其配置的前摇；每次使用只生效
+ * 一次，架势进行中不生效，对随时可刺的持有者不生效，并且只在部位血量系统开启、玩家被 Wathe 认定在局中存活时生效），对进行中的
+ * 架势倒计时，并在时间耗尽或持有者不再满足保持条件时结束它（{@link BladeRules#keepsStance}）。松开使用键的操作若在服务端自身计数
+ * 满之前至多两刻到达，同样会举起架势（{@link #released}）：客户端按自己的时钟计蓄力。物品使用本身不受干预：客户端可以
+ * 继续按住使用键，也可以松开，架势与此无关。{@link BladeStance#end} 用于从外部结束它（致命一击、物品使用被打断）。</p>
+ *
+ * <p>同步：一个 VarInt，即剩余刻数，发给本人以及所有正在追踪该玩家的玩家（其他人能看到举起的刀），在架势开始、结束时以及
+ * 其间每 20 刻发送一次。客户端在两次同步之间自行倒计时，但不会低于 1：只有服务端能结束架势。</p>
+ */
+public final class BladeStanceComponent implements AutoSyncedComponent, ServerTickingComponent, ClientTickingComponent {
+    public static final ComponentKey<BladeStanceComponent> KEY = ComponentRegistry.getOrCreate(
+            SparkDLC.id("blade_stance"),
+            BladeStanceComponent.class
+    );
+
+    private static final int SYNC_INTERVAL_TICKS = 20;
+    /** No stance lasts longer on a client, whatever a packet says. / 无论数据包内容如何，客户端上的架势都不会超过这个时长。 */
+    private static final int MAX_SYNCED_TICKS = 20 * 60 * 10;
+
+    private final PlayerEntity player;
+    private int ticksLeft;
+    /** Server only: the weapon the stance was raised with. / 仅服务端：举起架势时所用的武器。 */
+    private @Nullable BladeProfile raised;
+    /** Server only: the hotbar slot the stance was raised from. / 仅服务端：举起架势时所在的快捷栏格。 */
+    private int slot = -1;
+    /**
+     * Server only: how long the main-hand blade had been in use at the last server tick, -1 when none was. A smaller
+     * value than last time is a new item use. / 仅服务端：上一个服务端刻时主手的刀已持续使用的刻数，没有在使用时为 -1。
+     * 数值比上次小即表示开始了一次新的使用。
+     */
+    private int lastUseTicks = -1;
+    /** Server only: the current item use already raised (or met) a stance. / 仅服务端：当前这次物品使用已经举起过（或遇到过）架势。 */
+    private boolean chargeSpent;
+    /** Server only: a stab was accepted since the last server tick. / 仅服务端：自上一个服务端刻以来已接受过一次刺击。 */
+    private boolean struck;
+
+    public BladeStanceComponent(PlayerEntity player) {
+        this.player = player;
+    }
+
+    public int ticksLeft() {
+        return ticksLeft;
+    }
+
+    public boolean isActive() {
+        return ticksLeft > 0;
+    }
+
+    /**
+     * Server only: whether the stance runs and was raised with {@code profile}.
+     * 仅服务端：架势是否正在进行，且是用 {@code profile} 举起的。
+     */
+    boolean isRaisedWith(BladeProfile profile) {
+        return ticksLeft > 0 && raised == profile;
+    }
+
+    /**
+     * Server only: raises the stance of {@code profile} from the selected hotbar slot. Does not ask whether a stance
+     * may start; the server tick does ({@link #serverTick}).
+     * 仅服务端：从当前选中的快捷栏格举起 {@code profile} 的架势。不判断架势能否开始；那是服务端刻的职责（{@link #serverTick}）。
+     */
+    void start(BladeProfile profile) {
+        ticksLeft = profile.stanceTicks();
+        raised = profile;
+        slot = player.getInventory().selectedSlot;
+        KEY.sync(player);
+    }
+
+    /** Server only: ends the stance at once; nothing when there is none. / 仅服务端：立即结束架势；不在架势中时不做任何事。 */
+    void end() {
+        if (ticksLeft == 0) {
+            return;
+        }
+        ticksLeft = 0;
+        raised = null;
+        slot = -1;
+        KEY.sync(player);
+    }
+
+    /**
+     * Server only: takes this server tick's one stab. False when a stab was already accepted since the last tick.
+     * 仅服务端：占用本服务端刻唯一的一次刺击。自上一刻以来已接受过刺击时返回 false。
+     */
+    boolean takeStrike() {
+        if (struck) {
+            return false;
+        }
+        struck = true;
+        return true;
+    }
+
+    boolean struckThisTick() {
+        return struck;
+    }
+
+    @Override
+    public void serverTick() {
+        struck = false;
+        if (!(player instanceof ServerPlayerEntity holder)) {
+            return;
+        }
+        ItemStack used = holder.isUsingItem() && holder.getActiveHand() == Hand.MAIN_HAND
+                ? holder.getActiveItem() : ItemStack.EMPTY;
+        BladeProfile usedBlade = BladeProfiles.of(used);
+        int useTicks = usedBlade == null ? -1 : holder.getItemUseTime();
+        if (useTicks < 0 || useTicks < lastUseTicks) {
+            // No blade in use, or a use younger than the one seen last tick: a new charge may raise a stance again.
+            // 没有在使用刀，或这次使用比上一刻看到的更“年轻”：新的蓄力可以再次举起架势。
+            chargeSpent = false;
+        }
+        lastUseTicks = useTicks;
+        boolean sharpened = usedBlade != null
+                && BladeRules.sharpened(useTicks, usedBlade.windupTicks(holder, used));
+        if (ticksLeft > 0) {
+            if (sharpened) {
+                // A charge that completes under a running stance raises nothing later either.
+                // 在架势进行期间完成的蓄力，之后同样不会再举起架势。
+                chargeSpent = true;
+            }
+            if (!keeps(holder)) {
+                end();
+                return;
+            }
+            ticksLeft = BladeRules.tickDown(ticksLeft);
+            if (ticksLeft == 0) {
+                raised = null;
+                slot = -1;
+                KEY.sync(player);
+            } else if (ticksLeft % SYNC_INTERVAL_TICKS == 0) {
+                KEY.sync(player);
+            }
+            return;
+        }
+        if (usedBlade != null && BladeRules.raises(sharpened, chargeSpent, false, usedBlade.alwaysReady(holder))
+                && BladeStance.maySharpen(holder)) {
+            chargeSpent = true;
+            start(usedBlade);
+        }
+    }
+
+    /**
+     * Server only, called right before an ordinary release of the use key ends the item use
+     * ({@code LivingEntity.stopUsingItem}): a charge the server counts as complete at a release
+     * ({@link BladeRules#sharpenedAtRelease}) raises the stance now, under the same conditions as in the tick.
+     * 仅服务端，在正常松开使用键结束物品使用之前调用（{@code LivingEntity.stopUsingItem}）：服务端在松手时判定为已完成的蓄力
+     * （{@link BladeRules#sharpenedAtRelease}）此刻举起架势，条件与服务端刻中相同。
+     */
+    void released() {
+        if (!(player instanceof ServerPlayerEntity holder) || !holder.isUsingItem()
+                || holder.getActiveHand() != Hand.MAIN_HAND) {
+            return;
+        }
+        ItemStack used = holder.getActiveItem();
+        BladeProfile usedBlade = BladeProfiles.of(used);
+        if (usedBlade == null) {
+            return;
+        }
+        boolean sharpened = BladeRules.sharpenedAtRelease(holder.getItemUseTime(),
+                usedBlade.windupTicks(holder, used));
+        if (BladeRules.raises(sharpened, chargeSpent, ticksLeft > 0, usedBlade.alwaysReady(holder))
+                && BladeStance.maySharpen(holder)) {
+            chargeSpent = true;
+            start(usedBlade);
+        }
+    }
+
+    private boolean keeps(ServerPlayerEntity holder) {
+        ItemStack held = holder.getMainHandStack();
+        return BladeRules.keepsStance(
+                HealthModeComponent.isEnabled(holder.getWorld()),
+                GameFunctions.isPlayerPlayingAndAlive(holder) && !holder.isSpectator(),
+                raised != null && raised.matches(held),
+                holder.getInventory().selectedSlot == slot,
+                holder.getItemCooldownManager().isCoolingDown(held.getItem()));
+    }
+
+    @Override
+    public void clientTick() {
+        if (ticksLeft > 1) {
+            ticksLeft--;
+        }
+    }
+
+    @Override
+    public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
+        buf.writeVarInt(ticksLeft);
+    }
+
+    @Override
+    public void applySyncPacket(RegistryByteBuf buf) {
+        ticksLeft = Math.max(0, Math.min(MAX_SYNCED_TICKS, buf.readVarInt()));
+    }
+
+    @Override
+    public void readFromNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
+        // Never saved: a stance does not survive a relog. / 从不存盘：架势不会在重新登录后保留。
+    }
+
+    @Override
+    public void writeToNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
+    }
+}

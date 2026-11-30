@@ -1,6 +1,9 @@
 package dev.caecorthus.sparkdlc.role.civilian.veteran;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
+import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeComponent;
@@ -18,6 +21,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Hand;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * 老兵匕首的服务端规则。
@@ -25,6 +29,15 @@ import net.minecraft.util.Hand;
  * <p>这个服务由 mixin 在 {@link KnifeStabPayload.Receiver#receive} 开头调用。
  * 如果发包者是老兵，就由这里完整接管刺杀并取消 Wathe 原逻辑，从而同时做到：
  * 无刺杀音效、刺杀后无刀 CD、支持多把商店匕首累计次数，以及避免原版 0/1/2 次组件吞掉新买的刀。</p>
+ *
+ * <p>Body-health mode ({@code item.knife.WatheKnife}): where the pool applies to the victim the stab is still instant
+ * (the Veteran, like a Coroner with the instant knife, is always ready and never sharpens), but it deals the knife's
+ * 7 damage instead of killing, and a use is spent only by a lethal blow, a stab or a plain click alike: uses count
+ * kills, not stabs. The punishment for knifing a good player is settled for a lethal blow only. Where the pool does
+ * not apply every line below runs as it always did.
+ * 部位血量模式（{@code item.knife.WatheKnife}）：血量池适用于受害者时，刺击仍是瞬发的（老兵与借得瞬发刀的验尸官一样随时可刺，
+ * 从不磨刀），但造成小刀的 7 点伤害而不是直接击杀，并且只有致命一击才扣次数——无论来自刺击还是普通左键：次数按击杀计，而不是按
+ * 刺击计。刀到好人的惩罚只在致命一击时结算。血量池不适用时，下方每一行都与以往完全一致。</p>
  */
 public final class VeteranKnifeService {
     private VeteranKnifeService() {
@@ -93,15 +106,27 @@ public final class VeteranKnifeService {
         }
 
         Hand usedHand = heldKnifeHand(player);
-        if (!SparkFactionApi.canAffectPlayer(player, target, GameConstants.DeathReasons.KNIFE)
+        if (!SparkFactionApi.canAffectPlayer(player, target, GameConstants.DeathReasons.KNIFE)) {
+            return true;
+        }
+        // Body-health mode (item.knife.WatheKnife): the Veteran is always ready, so the stab needs no stance, only the
+        // knife in the main hand, off cooldown, and at most one stab per server tick. Asked before the parry, so a
+        // dropped stab never spends the victim's counter. A crow stand-in keeps the old outcome (its owner dies).
+        // 部位血量模式（item.knife.WatheKnife）：老兵随时可刺，这一刺不需要架势，只要求刀在主手、不在冷却中，且每个服务端刻
+        // 至多一刺。先于格挡询问，因此被丢弃的刺击不会消耗受害者的反制。乌鸦替身保持原有结果（其主人直接死亡）。
+        boolean standIn = WatheKnife.isStandIn(player, payload.target(), target);
+        if (WatheKnife.refusesStab(player, target, standIn)
                 || SparkTraitsApi.blocksOrCancelsMeleeAttack(player, target, player.getStackInHand(usedHand))) {
             return true;
         }
-        knife.useStab();
-        if (VeteranRules.shouldRemoveKnifeAfterUse(knife.getStabUsesLeft())) {
-            removeOneHeldOrInventoryKnife(player);
+        // Uses count kills. Where the pool does not apply every stab is a kill attempt and the use is spent ahead of
+        // it, as always; where it applies only a lethal blow spends one, once it is known to be lethal.
+        // 次数按击杀计。血量池不适用时，每一刺都是一次击杀尝试，次数照旧在击杀之前扣除；适用时只有致命一击才扣次数，并且是在
+        // 确认致命之后。
+        boolean pool = BladeStrike.poolApplies(target, standIn);
+        if (!pool) {
+            spendUse(player, knife);
         }
-        syncWatheVeteranGuard(player, knife);
 
         // 保留 Wathe 的回放记录：之后复盘仍能看到老兵使用了刀。
         GameRecordManager.recordItemUse(
@@ -112,12 +137,55 @@ public final class VeteranKnifeService {
         );
 
         InnocentKnifeKillRules.PreKill preKill = captureInnocentKnifeKill(game, player, target);
-        GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE);
-        punishVeteranForStabbingInnocent(game, player, target, preKill);
+        BladeStrike.Result blow = WatheKnife.strike(player, target, standIn,
+                () -> GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE));
+        if (pool && blow == BladeStrike.Result.LETHAL) {
+            spendUse(player, knife);
+        }
+        if (blow.costsAKill()) {
+            punishVeteranForStabbingInnocent(game, player, target, preKill);
+        }
         player.swingHand(usedHand);
         // 老兵加强要求刺杀后没有刀 CD；这里显式清掉，防止其他逻辑在同 tick 写入冷却。
         player.getItemCooldownManager().remove(WatheItems.KNIFE);
         return true;
+    }
+
+    /**
+     * The Veteran's side of a plain knife click that lands on the body-health pool ({@code BladeProfile.PlainClick},
+     * asked by {@code item.knife.WatheKnife}); null when {@code attacker} is no Veteran. A click that turns out to be
+     * a lethal blow is a knife kill like a lethal stab: it spends a use (and the knife with the second) and is
+     * punished the same way when the victim was good. The facts of that punishment are read here, before the hit.
+     * 落在部位血量池上的小刀普通左键中属于老兵的部分（{@code BladeProfile.PlainClick}，由 {@code item.knife.WatheKnife} 询问）；
+     * {@code attacker} 不是老兵时返回 null。结果为致命一击的左键与致命的刺击一样是一次刀杀：扣一次次数（第二次时连同刀一起），
+     * 受害者为好人时同样受罚。该惩罚所依据的事实在此处、命中之前读取。
+     */
+    public static @Nullable BladeProfile.PlainClick.Landed beginPlainClick(ServerPlayerEntity attacker,
+                                                                        ServerPlayerEntity target) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(attacker.getWorld());
+        if (!VeteranRules.isVeteran(game.getRole(attacker))) {
+            return null;
+        }
+        InnocentKnifeKillRules.PreKill preKill = captureInnocentKnifeKill(game, attacker, target);
+        return lethal -> {
+            if (!lethal) {
+                return;
+            }
+            VeteranKnifeComponent knife = VeteranKnifeComponent.KEY.get(attacker);
+            adoptExistingWatheUsesIfNeeded(attacker, knife);
+            if (knife.hasStabUsesLeft()) {
+                spendUse(attacker, knife);
+            }
+            punishVeteranForStabbingInnocent(game, attacker, target, preKill);
+        };
+    }
+
+    private static void spendUse(ServerPlayerEntity player, VeteranKnifeComponent knife) {
+        knife.useStab();
+        if (VeteranRules.shouldRemoveKnifeAfterUse(knife.getStabUsesLeft())) {
+            removeOneHeldOrInventoryKnife(player);
+        }
+        syncWatheVeteranGuard(player, knife);
     }
 
     private static boolean handleCoronerInstantSilentKnifeDisguise(KnifeStabPayload payload, ServerPlayerEntity player) {
@@ -140,7 +208,13 @@ public final class VeteranKnifeService {
          * for a borrowed-knife innocent kill.
          */
         Hand usedHand = heldKnifeHand(player);
-        if (!SparkFactionApi.canAffectPlayer(player, target, GameConstants.DeathReasons.KNIFE)
+        if (!SparkFactionApi.canAffectPlayer(player, target, GameConstants.DeathReasons.KNIFE)) {
+            return true;
+        }
+        // Body-health mode: always ready like the Veteran, with no use counter (see handleKnifeStab).
+        // 部位血量模式：与老兵一样随时可刺，但没有次数（见 handleKnifeStab）。
+        boolean standIn = WatheKnife.isStandIn(player, payload.target(), target);
+        if (WatheKnife.refusesStab(player, target, standIn)
                 || SparkTraitsApi.blocksOrCancelsMeleeAttack(player, target, player.getStackInHand(usedHand))) {
             return true;
         }
@@ -150,7 +224,8 @@ public final class VeteranKnifeService {
                 target,
                 null
         );
-        GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE);
+        WatheKnife.strike(player, target, standIn,
+                () -> GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE));
         player.swingHand(usedHand);
         player.getItemCooldownManager().remove(WatheItems.KNIFE);
         return true;

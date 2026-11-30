@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.role.killer.silencer;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
+import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.KnifeStabTargets;
 import dev.doctor4t.wathe.api.WatheGameModes;
@@ -21,6 +23,12 @@ import net.minecraft.util.Hand;
  * <p>NoellesRoles 已经用 redirect 静音清道夫的 {@code target.playSound(...)}。
  * 为避免两个 redirect 抢同一个调用，这里在 {@link KnifeStabPayload.Receiver#receive} 开头
  * 只接管静语者/验尸官静语者伪装，并手动复刻 Wathe 原刺杀流程，唯一删除刺杀声音。</p>
+ *
+ * <p>Body-health mode ({@code item.knife.WatheKnife}): where the pool applies to the victim this is the plain knife
+ * without its sounds. A stab is accepted only from the stance, deals 7 damage to the part it strikes, and the cooldown
+ * below is written for a lethal blow only. Where the pool does not apply it is the one-stab kill it always was.
+ * 部位血量模式（{@code item.knife.WatheKnife}）：血量池适用于受害者时，这就是去掉音效的普通小刀。只接受来自架势的刺击，对击中的
+ * 部位造成 7 点伤害，下方的冷却只在致命一击时写入。血量池不适用时，仍是一直以来的一刺一杀。</p>
  */
 public final class SilencerKnifeService {
     private SilencerKnifeService() {
@@ -50,7 +58,18 @@ public final class SilencerKnifeService {
             return true;
         }
 
-        if (!SparkFactionApi.canAffectPlayer(player, target, GameConstants.DeathReasons.KNIFE)
+        if (!SparkFactionApi.canAffectPlayer(player, target, GameConstants.DeathReasons.KNIFE)) {
+            return true;
+        }
+        // Body-health mode (item.knife.WatheKnife): the Silencer's knife is the plain knife without its sounds, so a
+        // stab at a victim the pool covers is accepted only from the stance, with the knife in the main hand, once
+        // per server tick. Asked before the parry, so a dropped stab never spends the victim's counter. A crow
+        // stand-in keeps the old outcome (its owner dies).
+        // 部位血量模式（item.knife.WatheKnife）：静语者的刀就是去掉音效的普通小刀，因此刺向血量池覆盖的受害者时，只有处于架势、
+        // 刀在主手、且每个服务端刻至多一次的刺击才被接受。先于格挡询问，因此被丢弃的刺击不会消耗受害者的反制。乌鸦替身保持
+        // 原有结果（其主人直接死亡）。
+        boolean standIn = WatheKnife.isStandIn(player, payload.target(), target);
+        if (WatheKnife.refusesStab(player, target, standIn)
                 || SparkTraitsApi.blocksOrCancelsMeleeAttack(player, target, player.getStackInHand(heldKnifeHand(player)))) {
             return true;
         }
@@ -65,9 +84,14 @@ public final class SilencerKnifeService {
 
         // A Coroner in a Silencer body stabs like a real Silencer: no innocent-kill "小脑".
         // 验尸官顶着静语者尸体刀人与真静语者一致，杀到好人也不会“小脑”。
-        GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE);
+        BladeStrike.Result blow = WatheKnife.strike(player, target, standIn,
+                () -> GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE));
         player.swingHand(heldKnifeHand(player));
-        applyWatheKnifeCooldown(player, gameComponent);
+        // The cooldown is the price of a kill: every stab where the pool does not apply, only a lethal blow where it
+        // does. / 冷却是击杀的代价：血量池不适用时每一刺都付，适用时只有致命一击才付。
+        if (blow.costsAKill()) {
+            applyWatheKnifeCooldown(player, gameComponent);
+        }
         return true;
     }
 

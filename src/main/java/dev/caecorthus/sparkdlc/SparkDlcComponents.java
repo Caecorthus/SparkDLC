@@ -14,6 +14,7 @@ import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyWorldComponent;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.item.blade.BladeStanceComponent;
 import dev.caecorthus.sparkdlc.item.rope.RopeHoldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.ApprenticePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.athlete.AthleteComponent;
@@ -531,6 +532,13 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, BodyHealthComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(BodyHealthComponent::new);
+        // Blade stance (2026-11-30): the raised stance of a sharpened blade in body-health mode, never saved, synced
+        // to its owner and to the players tracking them; not a role component, appended last, after body health.
+        // 举刀架势（2026-11-30）：部位血量模式下磨好的刀的举刀架势，从不存盘，同步给本人及追踪该玩家的玩家；不属于任何职业，
+        // 追加在最后，位于部位血量之后。
+        registry.beginRegistration(PlayerEntity.class, BladeStanceComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(BladeStanceComponent::new);
     }
 
     @Override

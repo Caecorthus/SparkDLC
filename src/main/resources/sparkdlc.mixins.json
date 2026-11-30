@@ -557,7 +557,9 @@
     "entity.GunShootPayloadRealityAnchorMixin",
     "health.PlayerEntityBodyDamageMixin",
     "health.LivingEntityBodyArmorWearMixin",
-    "health.PlayerEntityVanillaHitAmountMixin"
+    "health.PlayerEntityVanillaHitAmountMixin",
+    "item.blade.LivingEntityBladeStanceMixin",
+    "item.knife.KnifeStabPayloadBladeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

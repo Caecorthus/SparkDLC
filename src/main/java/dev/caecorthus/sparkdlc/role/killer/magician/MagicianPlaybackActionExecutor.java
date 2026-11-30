@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.magician;
 
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
+import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
@@ -168,9 +170,22 @@ public final class MagicianPlaybackActionExecutor {
         }
         if (target == null) return;
         GameRecordManager.recordItemUse(owner, net.minecraft.registry.Registries.ITEM.getId(WatheItems.KNIFE), target, null);
-        puppetKill(owner, visible, target, GameConstants.DeathReasons.KNIFE, WatheItems.KNIFE);
+        // Body-health mode (item.knife.WatheKnife): every stab the Magician landed was recorded, lethal or not, and
+        // each replays as the knife's blow with the owner answering for it: 7 damage on the part the puppet's look
+        // strikes where the pool applies to the target, the old kill where it does not or when a crow stood in for its
+        // owner. The recorded stab was accepted when it was made, so the replay asks for no stance.
+        // 部位血量模式（item.knife.WatheKnife）：魔术师刺中的每一刺无论是否致命都已录制，回放时各自作为小刀的一击、由主人负责：
+        // 血量池适用于目标时，对皮套视线击中的部位造成 7 点伤害；不适用时或乌鸦替其主人挨刺时，仍为原有的击杀。录制的刺击在
+        // 当时已被接受，因此回放不要求架势。
+        boolean standIn = target != pickPlayer(owner, proxy, MagicianConstants.KNIFE_RANGE);
+        BladeStrike.Result[] blow = new BladeStrike.Result[1];
+        puppetBlow(owner, visible, target, WatheItems.KNIFE, () -> blow[0] = WatheKnife.strikeFrom(owner, target,
+                proxy.getEyePos(), proxy.getRotationVec(1.0F), standIn,
+                () -> GameFunctions.killPlayer(target, true, owner, GameConstants.DeathReasons.KNIFE)));
         target.playSound(WatheSounds.ITEM_KNIFE_STAB, 1f, 1f); proxy.swingHand(Hand.MAIN_HAND); visible.playReplaySwing(Hand.MAIN_HAND);
-        proxy.getItemCooldownManager().set(WatheItems.KNIFE, GameConstants.ITEM_COOLDOWNS.getOrDefault(WatheItems.KNIFE, 0));
+        if (blow[0].costsAKill()) {
+            proxy.getItemCooldownManager().set(WatheItems.KNIFE, GameConstants.ITEM_COOLDOWNS.getOrDefault(WatheItems.KNIFE, 0));
+        }
     }
     /**
      * The puppet's kill, unchanged ({@code killPlayer} with the owner as killer), followed by achievement record W17
@@ -181,13 +196,21 @@ public final class MagicianPlaybackActionExecutor {
      */
     private static void puppetKill(ServerPlayerEntity owner, MagicianPlaybackEntity visible, ServerPlayerEntity target,
                                    Identifier deathReason, Item weapon) {
+        puppetBlow(owner, visible, target, weapon, () -> GameFunctions.killPlayer(target, true, owner, deathReason));
+    }
+    /**
+     * {@link #puppetKill} with the blow given by the caller: {@code blow} is whatever may reach {@code killPlayer} on
+     * {@code target} (the kill itself, or a weapon's body-damage blow that kills only when it is lethal).
+     * 由调用方给出这一击的 {@link #puppetKill}：{@code blow} 是可能对 {@code target} 触达 {@code killPlayer} 的任何动作（击杀本身，
+     * 或只在致命时才击杀的武器部位伤害）。
+     */
+    private static void puppetBlow(ServerPlayerEntity owner, MagicianPlaybackEntity visible, ServerPlayerEntity target,
+                                   Item weapon, Runnable blow) {
         GameWorldComponent game = GameWorldComponent.KEY.get(target.getWorld());
         UUID disguise = visible.disguise();
         boolean disguiseDead = disguise != null && game.isPlayerDead(disguise);
         boolean wasDead = game.isPlayerDead(target.getUuid());
-        RangedOriginScope.run(visible.getEyePos(), () -> { // BEAR: the puppet is the origin / 皮套即来源
-            GameFunctions.killPlayer(target, true, owner, deathReason);
-        });
+        RangedOriginScope.run(visible.getEyePos(), blow); // BEAR: the puppet is the origin / 皮套即来源
         if (killTook(wasDead, game.isPlayerDead(target.getUuid()))) {
             AchievementRecords.magicianPuppetKill(owner, target, Registries.ITEM.getId(weapon), disguise, disguiseDead);
         }

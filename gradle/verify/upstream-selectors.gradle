@@ -1531,6 +1531,45 @@ def watheCommonMixinContracts = [
                 providerEntry: "org/agmas/noellesroles/util/HiddenEquipmentHelper.class",
                 providerMethod: "shouldHideItem",
                 providerDescriptor: "(Lnet/minecraft/class_1799;Lnet/minecraft/class_1657;)Z"
+        ],
+        [
+                // Blade stance (body-health mode), knife stab acceptance: HEAD 1500, after the default-1000 veto and takeovers,
+                // before the traits' 2200 guard and parry. / 举刀架势（部位血量模式）的刀刺接受判定：HEAD 1500，位于默认 1000 的否决与接管之后、词条 2200 的守卫与格挡之前。
+                configName: "item.knife.KnifeStabPayloadBladeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/item/knife/KnifeStabPayloadBladeMixin.class",
+                handler: "sparkdlc\$dropStabOutsideTheStance",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "receive(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                priority: 1500,
+                providerEntry: "dev/doctor4t/wathe/util/KnifeStabPayload\$Receiver.class",
+                providerMethod: "receive",
+                providerDescriptor: "(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // Blade stance: Wathe's one killPlayer call in the receiver becomes the knife's blow (7 body damage, a kill only
+                // when lethal). / 举刀架势：接收器中 Wathe 唯一的 killPlayer 调用变为小刀的一击（7 点部位伤害，致命时才击杀）。
+                configName: "item.knife.KnifeStabPayloadBladeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/item/knife/KnifeStabPayloadBladeMixin.class",
+                handler: "sparkdlc\$strikeInsteadOfKill",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+                selector: "receive(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Ldev/doctor4t/wathe/game/GameFunctions;killPlayer(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;)V",
+                providerEntry: "dev/doctor4t/wathe/util/KnifeStabPayload\$Receiver.class",
+                providerMethod: "receive",
+                providerDescriptor: "(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // Blade stance: Wathe's knife cooldown write (vanilla ItemCooldownManager#set, remapped in the shipped jar) is
+                // skipped after a blow the victim survived. / 举刀架势：受害者承受住这一击后，跳过 Wathe 的小刀冷却写入（原版 ItemCooldownManager#set，发布包中已重映射）。
+                configName: "item.knife.KnifeStabPayloadBladeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/item/knife/KnifeStabPayloadBladeMixin.class",
+                handler: "sparkdlc\$cooldownOnlyForALethalBlow",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+                selector: "receive(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Lnet/minecraft/class_1796;method_7906(Lnet/minecraft/class_1792;I)V",
+                providerEntry: "dev/doctor4t/wathe/util/KnifeStabPayload\$Receiver.class",
+                providerMethod: "receive",
+                providerDescriptor: "(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
         ]
 ]
 

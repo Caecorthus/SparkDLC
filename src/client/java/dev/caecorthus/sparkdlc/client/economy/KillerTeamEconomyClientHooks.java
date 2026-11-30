@@ -107,6 +107,17 @@ public final class KillerTeamEconomyClientHooks {
         return teamRowY(fontHeight) - 1 + rollingStep(fontHeight);
     }
 
+    /**
+     * The team wallet balance shown to {@code player}, or 0 when no team row is showing. The shop panel adds it to the
+     * personal balance to tint unaffordable prices (a purchase may draw its shortfall from the purse; the server
+     * decides). Client render thread only.
+     * 向 {@code player} 显示的团队钱包余额；未显示团队行时为 0。商店面板把它加到个人余额上判断价格是否买得起（购买可从团队钱包
+     * 补足差额；以服务端为准）。仅限客户端渲染线程。
+     */
+    public static int shownTeamBalance(ClientPlayerEntity player) {
+        return isShowing(player) ? balance : 0;
+    }
+
     private static boolean isShowing(ClientPlayerEntity player) {
         return visible && snapshotWorld == player.getWorld();
     }

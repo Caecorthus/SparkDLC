@@ -523,9 +523,18 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   `InventoryZoneWidget`s, the obstacles the info card and the docked guidebook already route around;
   `InventoryScreenZones.layoutOf(screen)` is valid from the first `render` (init TAIL handlers of other features
   run after the attach). `client/inventory/InventoryPanelPainter` paints the 背包 panel.
+  The 商店 panel (`client/inventory/shop`): `InventoryShopPanel.place` (called from `InventoryScreenZones.refresh`)
+  moves Wathe's `StoreItemWidget`s onto the layout's shop wells and hides the rest, `ShopEntryPainter` draws each
+  entry (well, category tab, stock, veil, hover, price label: coin number in `TEXT`, `ALERT_TEXT` when unaffordable
+  from the personal plus shown team balance, `READY_TEXT` when the engine bonus discounts it; other currencies through
+  `client/text/ShopCurrencyTexts`), and two `ShopPageArrowWidget`s in the header step the display pages (entries
+  that do not fit the rows above the 背包 panel; a client-only index reset when the count changes) and the Bandit's
+  semantic pages (`client/gui/shop/ShopPages`, remembered across reopening). Purchase indexes are Wathe's.
   Mixins: `client/mixin/inventory/LimitedInventoryScreenPanelMixin` (`init` RETURN attaches the zones, `render`
-  HEAD refreshes them, Wathe's strip texture becomes the panel, the logo is no longer drawn) and
-  `LimitedHandledScreenHoverMixin` (Wathe's `drawSlotHighlight` becomes `ExpressUi.hover` on that screen only).
+  HEAD refreshes them, Wathe's strip texture becomes the panel, the logo is no longer drawn),
+  `LimitedHandledScreenHoverMixin` (Wathe's `drawSlotHighlight` becomes `ExpressUi.hover` on that screen only),
+  `LimitedInventoryScreenShopPanelMixin` (`init` RETURN adds the shop page arrows, `drawBackground` TAIL paints the
+  商店 panel) and `StoreItemWidgetExpressMixin` (`renderWidget` HEAD draws the entry through `ShopEntryPainter`).
   Display only: slot ids, clicks, packets and shop indexes are unchanged.
 - `round/settlement/SettlementExclusions`: SparkWitch registers
   `sparkdlc:black_raven`, `sparkdlc:stowaway` and

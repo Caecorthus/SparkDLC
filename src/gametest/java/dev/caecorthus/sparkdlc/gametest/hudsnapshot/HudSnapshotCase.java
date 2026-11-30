@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -94,6 +95,13 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                         .slot(29, () -> WatheItems.CHAMPAGNE)
                         .build()).withHealth(35, 85, 22, 0, 60, 65, 40),
                 inventory("inv_killer", WatheRoles.KILLER, HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KNIFE)
+                        .slot(1, () -> WatheItems.LOCKPICK)
+                        .balance(250)
+                        .build()),
+                // The Bandit: his parts and rounds are the shop's second semantic page, so the 商店 header shows its
+                // page arrows. 强盗：配件与子弹是商店的第二个语义页，因此“商店”标题栏显示翻页箭头。
+                inventory("inv_bandit", Noellesroles.BANDIT, HudSnapshotInventory.builder()
                         .slot(0, () -> WatheItems.KNIFE)
                         .slot(1, () -> WatheItems.LOCKPICK)
                         .balance(250)

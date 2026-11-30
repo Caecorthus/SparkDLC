@@ -133,8 +133,9 @@ public final class InventoryScreenLayout {
      * The variable blocks of the screen.
      * 界面中大小可变的部分。
      *
-     * @param shopEntries  entries on the current shop page; 0 = no shop panel / 当前商店页的商品数；0 表示没有商店面板
-     * @param shopPages    shop pages (2 for the Bandit's workbench page) / 商店页数
+     * @param shopEntries  entries on the current semantic shop page, over all its display pages; 0 = no shop panel /
+     *                     当前语义商店页的商品数（含其全部显示页）；0 表示没有商店面板
+     * @param shopPages    semantic shop pages (2 for the Bandit's workbench page) / 语义商店页数（强盗改装页时为 2）
      * @param backpackRow  the backpack row 27-35 is shown above the hotbar / 是否显示快捷栏上方的背包行 27-35
      * @param equipment    the equipment panel is shown (armour slots apply) / 是否显示装备面板
      * @param headsetCell  the headset well is shown in the equipment panel / 装备面板是否显示耳机格
@@ -203,12 +204,23 @@ public final class InventoryScreenLayout {
     }
 
     /**
-     * The 商店 panel: one well per entry of the current page in reading order, the centre x / top y of each price
-     * label, and the page arrows when there are two pages.
-     * 商店面板：当前页每个商品一个凹槽（阅读顺序）、每个价格标签的中心 x 与顶边 y，以及两页时的翻页箭头。
+     * The 商店 panel: one well per slot of a display page in reading order, the centre x / top y of each price label,
+     * and the page arrows when there are two semantic pages (the Bandit's) or the entries overflow. When the rows the
+     * entries need do not fit between {@link #SCREEN_MARGIN} and the inventory panel, the shop pages display-only:
+     * {@code pageSize} entries a page (the capacity of one page at this screen size, whatever the entry count),
+     * {@code pageCount} pages, so entry {@code i} is on page {@code i / pageSize} in well {@code i % pageSize}; the
+     * panel keeps one size on every page. Purchase indexes never change.
+     * 商店面板：一个显示页每个位置一个凹槽（阅读顺序）、每个价格标签的中心 x 与顶边 y，以及在有两个语义页（强盗）或商品溢出时的
+     * 翻页箭头。商品所需的行数放不进 {@link #SCREEN_MARGIN} 与背包面板之间时，商店仅在显示上分页：每页 {@code pageSize} 个
+     * （此界面尺寸下一页的容量，与商品数无关），共 {@code pageCount} 页，第 {@code i} 个商品位于第 {@code i / pageSize} 页的第
+     * {@code i % pageSize} 个凹槽；各页面板大小相同。购买下标不变。
      */
     public record ShopPanel(Rect bounds, int columns, int rows, List<Point> wells, List<Point> labels,
-                            @Nullable Pages pages) {
+                            @Nullable Pages pages, int pageSize, int pageCount) {
+        /** Display pages {@code entries} entries take at this size. / 此尺寸下 {@code entries} 个商品所占的显示页数。 */
+        public int pagesFor(int entries) {
+            return Math.max(1, Math.ceilDiv(entries, pageSize));
+        }
     }
 
     /**
@@ -311,24 +323,34 @@ public final class InventoryScreenLayout {
 
     /**
      * 商店: bottom edge at {@code bottom}, centred on {@code centerX}; columns = min(entries, (W - 16) / 24), rows
-     * stack upward; width {@code 3 + 4 + cols * 24 - 6 + 4 + 3} (at least the header's needs), height
-     * {@code 15 + rows * 30 - 2 + 3}. Wells of a partial last row are left-aligned like the rows above.
-     * 商店面板：底边位于 {@code bottom}，以 {@code centerX} 居中；列数为 min(商品数, (W - 16) / 24)，多行向上堆叠；宽度
-     * {@code 3 + 4 + 列数 * 24 - 6 + 4 + 3}（不小于标题所需），高度 {@code 15 + 行数 * 30 - 2 + 3}。最后一行不满时与上方各行左对齐。
+     * stack upward as far as {@link #SCREEN_MARGIN} allows (at least one); entries beyond those rows go on further
+     * display pages ({@link ShopPanel#pageCount}). Width {@code 3 + 4 + cols * 24 - 6 + 4 + 3} (at least the header's
+     * needs, page arrows included), height {@code 15 + rows * 30 - 2 + 3}. Wells of a partial last row are
+     * left-aligned like the rows above.
+     * 商店面板：底边位于 {@code bottom}，以 {@code centerX} 居中；列数为 min(商品数, (W - 16) / 24)，多行向上堆叠，最高到
+     * {@link #SCREEN_MARGIN}（至少一行）；放不下的商品进入后续显示页（{@link ShopPanel#pageCount}）。宽度
+     * {@code 3 + 4 + 列数 * 24 - 6 + 4 + 3}（不小于标题所需，含翻页箭头），高度 {@code 15 + 行数 * 30 - 2 + 3}。最后一行不满时
+     * 与上方各行左对齐。
      */
     static ShopPanel shop(int screenWidth, int centerX, int bottom, int entries, int pages) {
-        int columns = Math.max(1, Math.min(entries, (screenWidth - 2 * SHOP_EDGE_MARGIN) / SHOP_PITCH));
-        int rows = Math.ceilDiv(entries, columns);
+        int maxColumns = Math.max(1, (screenWidth - 2 * SHOP_EDGE_MARGIN) / SHOP_PITCH);
+        int maxRows = Math.max(1, (bottom - SCREEN_MARGIN - (CONTENT_TOP - 2 + LABEL_BOTTOM)) / SHOP_ROW_PITCH);
+        int columns = Math.min(entries, maxColumns);
+        int rows = Math.min(Math.ceilDiv(entries, columns), maxRows);
+        int pageSize = maxColumns * maxRows;
+        int pageCount = Math.ceilDiv(entries, pageSize);
+        boolean arrows = pages > 1 || pageCount > 1;
         int wellsWidth = columns * SHOP_PITCH - (SHOP_PITCH - WELL);
-        int minWidth = 2 * INSET + TITLE_RESERVE + (pages > 1 ? GAP + PAGE_TAIL_WIDTH : 0);
+        int minWidth = 2 * INSET + TITLE_RESERVE + (arrows ? GAP + PAGE_TAIL_WIDTH : 0);
         int width = Math.max(minWidth, 2 * INSET + wellsWidth);
         int height = CONTENT_TOP + rows * SHOP_ROW_PITCH - 2 + LABEL_BOTTOM;
         int x = centerX - width / 2;
         int y = bottom - height;
         int left = x + (width - wellsWidth) / 2;
-        List<Point> wells = new ArrayList<>(entries);
-        List<Point> labels = new ArrayList<>(entries);
-        for (int i = 0; i < entries; i++) {
+        int shown = Math.min(entries, columns * rows);
+        List<Point> wells = new ArrayList<>(shown);
+        List<Point> labels = new ArrayList<>(shown);
+        for (int i = 0; i < shown; i++) {
             int wx = left + (i % columns) * SHOP_PITCH;
             int wy = y + CONTENT_TOP + (i / columns) * SHOP_ROW_PITCH;
             wells.add(new Point(wx, wy));
@@ -336,7 +358,7 @@ public final class InventoryScreenLayout {
         }
         Rect bounds = new Rect(x, y, width, height);
         return new ShopPanel(bounds, columns, rows, List.copyOf(wells), List.copyOf(labels),
-                pages > 1 ? pages(bounds) : null);
+                arrows ? pages(bounds) : null, pageSize, pageCount);
     }
 
     /**

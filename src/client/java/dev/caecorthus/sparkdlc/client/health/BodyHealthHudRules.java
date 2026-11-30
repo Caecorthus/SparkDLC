@@ -65,10 +65,14 @@ public final class BodyHealthHudRules {
      * with Wathe's train HUD shown and F1 off. The round gates are exactly those of Wathe's own mood flag (train HUD
      * and playing-and-alive, no ACTIVE or fade term), so the figure appears and leaves together with the flag that is
      * moved aside for it and the flag never jumps mid-round. Cheapest exits first; the world-wide mode flag is read
-     * before any round state.
+     * before any round state. It says the figure's rectangle is reserved (the flag row and task rows move right of it,
+     * the inventory screen publishes it as an obstacle), not that the figure is drawn: the figure is skipped while the
+     * in-round inventory screen draws its 装备 block, whose body portrait replaces it ({@link BodyHealthHud}).
      * 仅在已确认的 SparkDLC 服务器上、健康模式开启、本地玩家参与且存活、Wathe 列车 HUD 显示且未按 F1 时为真。回合门槛与
      * Wathe 自身的心情旗帜完全一致（列车 HUD 与参与且存活，不含 ACTIVE 与淡入条件），因此示意图与为它让位的旗帜同时出现、
-     * 同时消失，旗帜不会在回合中途跳动。先做开销最小的判断；先读全局模式开关，再读回合状态。
+     * 同时消失，旗帜不会在回合中途跳动。先做开销最小的判断；先读全局模式开关，再读回合状态。它表示示意图的矩形被保留（旗帜行与
+     * 任务行移到其右侧，背包界面把它作为障碍发布），而不是示意图正在绘制：局内背包界面绘制其“装备”块时示意图不绘制，由块中的
+     * 身体正面像取代（{@link BodyHealthHud}）。
      */
     public static boolean visible(MinecraftClient client) {
         if (client == null || client.options.hudHidden || !SparkDlcServerConnection.isConfirmedServer()) {

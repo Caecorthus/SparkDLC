@@ -533,11 +533,15 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   right edge is `sx − 4` and it spans the column (shop top, else inventory top, down to the lowest panel), at least as
   tall as its portrait scale needs (scale 3 and up: content 96), with the largest portrait scale (2..5) that keeps it
   on screen; never above the top-left HUD's flag row (`EQUIPMENT_MIN_TOP`). While the screen draws the block
-  (`InventoryScreenZones.drawsEquipment`) the top-left HUD body figure is not drawn (`client/health/BodyHealthHud`):
+  (`InventoryScreenZones.drawsEquipment`, also through a `Backdrop` sheet drawn over the screen, the Usec attachment
+  sheet) the top-left HUD body figure is not drawn (`client/hud/RoleHudDispatcher.renderBodyHealth` skips the layer):
   the portrait replaces it, showing the same per-part health, and its place stays reserved so the flag row and tasks
-  do not move; the block may therefore cover that corner. When the column is too short it keeps the
+  do not move; the block may therefore cover that corner. The reserved figure rectangle is still published as an
+  obstacle-only zone widget (`InventoryZoneWidget.Kind.HUD_FIGURE`, not fed into the layout), so the docked guidebook
+  keeps out of that corner and off the task rows beside it. When the column is too short it keeps the
   column's top and reaches below the column (§2b says centred; top-aligned keeps it flush with the shop or 背包 header
-  and out of the HUD corner).
+  and keeps the block from moving up into the HUD's flag row); the merged tooltip then moves right of the block's
+  lower corner (or under the block when too wide).
   The 商店 panel (`client/inventory/shop`; 176 wide at `sx`, 18 px wells on a 24 px pitch, 7 to a row from `sx + 7`,
   rows growing upward from 4 px above the 背包 panel, never into Wathe's top HUD band (`SHOP_MIN_TOP`, y 16, so the
   round timer stays visible); rows that do not fit go to display pages):

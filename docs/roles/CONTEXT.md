@@ -3336,7 +3336,8 @@ Current build baseline:
     where magazines are changed (besides the cursor magazine swap above), with one button per `UsecAttachmentAction`
     (geometry `UsecAttachmentLayout`,
     400×260, scaled down only on small GUIs; paint `UsecAttachmentPaint`; rifle line art `UsecAttachmentRifleArt`;
-    button predictions `UsecAttachmentModel`). It draws its parent inventory behind it, returns to that inventory on Esc
+    button predictions `UsecAttachmentModel`). It draws its parent inventory behind it (and, as an `InventoryScreenZones.Backdrop`, keeps the top-left HUD body
+    figure hidden while that inventory's 装备 block shows behind it), returns to that inventory on Esc
     or the inventory key, closes fully during a Wathe fade or on death, and names the rifle by its item display name
     (AXMC). `UsecAttachmentClient.tryOpen` opens it on an empty-cursor right press (PICKUP, button 1) on a rifle in the
     player's own inventory, resolved to the inventory index (0-35, 40) by `UsecAttachmentModel.ownInventoryIndex`: a

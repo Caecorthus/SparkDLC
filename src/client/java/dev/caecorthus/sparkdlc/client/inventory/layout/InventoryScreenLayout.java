@@ -283,9 +283,13 @@ public final class InventoryScreenLayout {
 
     /**
      * The whole screen. {@code tooltipCenterX} / {@code tooltipTop} is where the merged item tooltip's box goes
-     * (its outer frame top, before clamping); {@link #tooltipOrigin} clamps a box of a given size.
+     * (its outer frame top, before clamping); {@link #tooltipOrigin} clamps a box of a given size. When the 装备 block
+     * reaches below the column, a box centred there would cover the block's lower corner, so it moves right until its
+     * left edge is {@link #GAP} px right of the block (the column's left edge), or, when it is too wide for that, under
+     * the block.
      * 整个界面。{@code tooltipCenterX} / {@code tooltipTop} 为合并物品提示框（外框顶边，夹紧之前）的位置；{@link #tooltipOrigin}
-     * 按给定尺寸夹紧。
+     * 按给定尺寸夹紧。装备块延伸到列底边以下时，居中的提示框会盖住块的下角，因此提示框右移，直到左边缘距块 {@link #GAP} 像素
+     * （即列的左边缘）；过宽而放不下时改放到块下方。
      */
     public record Result(int screenWidth, int screenHeight, InventoryPanel inventory, @Nullable EquipmentPanel equipment,
                          @Nullable ShopPanel shop, @Nullable ActionPanel action, int tooltipCenterX, int tooltipTop) {
@@ -305,8 +309,9 @@ public final class InventoryScreenLayout {
          * 宽 {@code width}、高 {@code height} 的提示框（外框）左上角：以背包面板为中心，位于 {@link #tooltipTop}，并保持在屏幕内。
          */
         public Point tooltipOrigin(int width, int height) {
-            int x = clamp(tooltipCenterX - width / 2, SCREEN_MARGIN, screenWidth - SCREEN_MARGIN - width);
-            int y = clamp(tooltipTop, SCREEN_MARGIN, screenHeight - SCREEN_MARGIN - height);
+            Point box = tooltipBox(width);
+            int x = clamp(box.x(), SCREEN_MARGIN, screenWidth - SCREEN_MARGIN - width);
+            int y = clamp(box.y(), SCREEN_MARGIN, screenHeight - SCREEN_MARGIN - height);
             return new Point(x, y);
         }
 
@@ -318,8 +323,31 @@ public final class InventoryScreenLayout {
          * (+12, -12)，外框比内容高出 4 像素。物品、护甲与身体部位提示都放在这里。
          */
         public Point tooltipMouse(int contentWidth) {
-            return new Point(tooltipCenterX - TOOLTIP_POSITIONER_SHIFT - contentWidth / 2,
-                    tooltipTop + TOOLTIP_FRAME + TOOLTIP_POSITIONER_SHIFT);
+            Point box = tooltipBox(contentWidth + 2 * TOOLTIP_FRAME);
+            return new Point(box.x() + TOOLTIP_FRAME - TOOLTIP_POSITIONER_SHIFT,
+                    box.y() + TOOLTIP_FRAME + TOOLTIP_POSITIONER_SHIFT);
+        }
+
+        /**
+         * Top-left of a tooltip box (outer frame) {@code width} wide before clamping: centred on the inventory panel at
+         * {@link #tooltipTop}, kept off a 装备 block that reaches below the column (see the record's note).
+         * 宽 {@code width} 的提示框（外框）在夹紧之前的左上角：以背包面板为中心、位于 {@link #tooltipTop}，并避开延伸到列底边以下的
+         * 装备块（见本记录的说明）。
+         */
+        private Point tooltipBox(int width) {
+            int x = tooltipCenterX - width / 2;
+            int y = tooltipTop;
+            if (equipment != null && equipment.bounds().bottom() + GAP > tooltipTop) {
+                int clear = equipment.bounds().right() + GAP;
+                if (x < clear) {
+                    if (clear + width <= screenWidth - SCREEN_MARGIN) {
+                        x = clear;
+                    } else {
+                        y = equipment.bounds().bottom() + GAP;
+                    }
+                }
+            }
+            return new Point(x, y);
         }
     }
 
@@ -370,7 +398,7 @@ public final class InventoryScreenLayout {
      * tall enough. A shorter column gets a block as tall as its portrait scale needs (content
      * {@code 32 * min(s, 3)}, so scale 3 and up always get 96, and at least the armour column) that keeps the column's
      * top and reaches below its bottom (§2b says centred; top-aligned keeps the edge flush with the shop or 背包 header
-     * and never grows into the HUD corner). Inside: the player portrait (16x32 skin pixels at scale {@code s}) on the
+     * and keeps the block from moving up into the HUD's flag row). Inside: the player portrait (16x32 skin pixels at scale {@code s}) on the
      * left, vertically centred in the content; 4 px right of it the armour column head, chest, legs, feet on the slot
      * pitch from the content top, and the headset well at the bottom of the content. Width
      * {@code 7 + 16s + 4 + 18 + 7}.
@@ -380,7 +408,7 @@ public final class InventoryScreenLayout {
      * 装备块（规范 §2b）：右边缘 {@code sx - 4}；列足够高时上下边与列（{@code columnTop} .. {@code columnBottom}，顶边截于
      * {@link #EQUIPMENT_MIN_TOP}：左上角 HUD 的旗帜行）对齐。列较矮时，块高为其正面像缩放所需（内容 {@code 32 * min(s, 3)}，
      * 缩放 3 及以上总为 96，且不少于护甲列），保持列的顶边并延伸到列底边以下（§2b 写的是居中；顶边对齐使其与商店或背包标题齐平，
-     * 且不会长进 HUD 角落）。内部：左侧为玩家正面像（16x32 皮肤像素、缩放 {@code s}），在内容区垂直居中；其右 4 像素为护甲列（头、
+     * 且使块不会上移进 HUD 的旗帜行）。内部：左侧为玩家正面像（16x32 皮肤像素、缩放 {@code s}），在内容区垂直居中；其右 4 像素为护甲列（头、
      * 胸、腿、脚，从内容顶边起按槽位间距排列），耳机格位于内容区底部。宽度 {@code 7 + 16s + 4 + 18 + 7}。
      * <p>{@code s} 取 2..5 中能放进内容高度且使块左边缘不小于 2 的最大值；缩放 1 为最后手段。没有其他限制：装备块绘制时左上角
      * HUD 的身体健康示意图不绘制，因此块可以覆盖其所在角落。

@@ -101,6 +101,13 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
         return List.of(
                 civilian,
                 killer,
+                // The Bandit: his parts and rounds are the shop's second semantic page, so the 商店 header shows its
+                // page arrows. 强盗：配件与子弹是商店的第二个语义页，因此“商店”标题栏显示翻页箭头。
+                inventory("inv_bandit", Noellesroles.BANDIT, HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KNIFE)
+                        .slot(1, () -> WatheItems.LOCKPICK)
+                        .balance(250)
+                        .build()),
                 bear,
                 // The Grand Witch: her Witch Factor passes the owner card's skill panel gate
                 // (WitchSkillPresentationRules), so the card shows its "职业技能" section.

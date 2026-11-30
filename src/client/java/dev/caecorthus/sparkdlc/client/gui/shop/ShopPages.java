@@ -5,10 +5,12 @@ import dev.doctor4t.wathe.util.ShopEntry;
 
 /**
  * Client-only split of a Wathe shop into two pages. Wathe draws every entry in one row; the Bandit's parts and rounds
- * add seven, so they go on a second page behind a switch button ({@code ShopPageMixin}). Purely presentational: the
- * entry list and the purchase indexes are untouched. The page survives closing and reopening the inventory.
- * 仅客户端把 Wathe 商店分成两页。Wathe 把所有商品画在一行；强盗的配件与子弹多出七个，因此放到第二页，由切换按钮翻页
- * （见 {@code ShopPageMixin}）。纯展示：商品列表与购买下标都不变。关闭再打开背包时保持在刚才那一页。
+ * add seven, so they go on a second page, reached with the 商店 panel's header arrows ({@code InventoryShopPanel}; a
+ * switch button did this before the panel). Purely presentational: the entry list and the purchase indexes are
+ * untouched. The page survives closing and reopening the inventory.
+ * 仅客户端把 Wathe 商店分成两页。Wathe 把所有商品画在一行；强盗的配件与子弹多出七个，因此放到第二页，通过“商店”面板标题栏的
+ * 箭头翻到（{@code InventoryShopPanel}；面板之前由一个切换按钮完成）。纯展示：商品列表与购买下标都不变。关闭再打开背包时保持在
+ * 刚才那一页。
  */
 public final class ShopPages {
     private static int page;

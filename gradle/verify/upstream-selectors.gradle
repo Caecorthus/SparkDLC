@@ -88,15 +88,40 @@ def watheClientMixinContracts = [
                 providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
         ],
         [
-                configName: "wathe.ShopCurrencyPriceMixin",
-                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/wathe/ShopCurrencyPriceMixin.class",
-                handler: "sparkdlc\$renderManaPrice",
-                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Redirect;",
+                // The 商店 panel draws each shop entry (well, category tab, veil, price label) instead of Wathe.
+                // “商店”面板代替 Wathe 绘制每个商品（凹槽、分类角标、遮罩、价格标签）。
+                configName: "inventory.StoreItemWidgetExpressMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/StoreItemWidgetExpressMixin.class",
+                handler: "sparkdlc\$renderExpressEntry",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
                 selector: "method_48579(Lnet/minecraft/class_332;IIF)V",
-                atTarget: "Lnet/minecraft/class_2561;method_43470(Ljava/lang/String;)Lnet/minecraft/class_5250;",
                 providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen\$StoreItemWidget.class",
                 providerMethod: "method_48579",
                 providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
+        ],
+        [
+                // The 商店 panel's header page arrows are added at both returns of init.
+                // “商店”面板标题栏的翻页箭头在 init 的两处返回加入。
+                configName: "inventory.LimitedInventoryScreenShopPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenShopPanelMixin.class",
+                handler: "sparkdlc\$addShopPageArrows",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25426()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "method_25426",
+                providerDescriptor: "()V"
+        ],
+        [
+                // The 商店 panel is painted at the tail of drawBackground, under the entries.
+                // “商店”面板在 drawBackground 末尾绘制，位于商品之下。
+                configName: "inventory.LimitedInventoryScreenShopPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenShopPanelMixin.class",
+                handler: "sparkdlc\$drawShopPanel",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "drawBackground(Lnet/minecraft/class_332;FII)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "drawBackground",
+                providerDescriptor: "(Lnet/minecraft/class_332;FII)V"
         ],
         [
                 configName: "role.special.wraith.WraithNameTagRaycastMixin",

@@ -85,19 +85,21 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 // Between the shop's prices (50, 75, 100): some affordable, some not. / 介于商店价格之间：有的买得起，有的买不起。
                 .balance(60)
                 .build()).withHealth(20, 50, 70, 60, 31, 65, 12);
+        HudSnapshotCase civilian = inventory("inv_civilian", WatheRoles.CIVILIAN, HudSnapshotInventory.builder()
+                .slot(0, () -> WatheItems.KEY)
+                .slot(1, () -> WatheItems.LETTER)
+                .slot(27, () -> WatheItems.MOJITO)
+                .slot(28, () -> WatheItems.NOTE)
+                .slot(29, () -> WatheItems.CHAMPAGNE)
+                .build()).withHealth(35, 85, 22, 0, 60, 65, 40);
+        HudSnapshotCase killer = inventory("inv_killer", WatheRoles.KILLER, HudSnapshotInventory.builder()
+                .slot(0, () -> WatheItems.KNIFE)
+                .slot(1, () -> WatheItems.LOCKPICK)
+                .balance(250)
+                .build());
         return List.of(
-                inventory("inv_civilian", WatheRoles.CIVILIAN, HudSnapshotInventory.builder()
-                        .slot(0, () -> WatheItems.KEY)
-                        .slot(1, () -> WatheItems.LETTER)
-                        .slot(27, () -> WatheItems.MOJITO)
-                        .slot(28, () -> WatheItems.NOTE)
-                        .slot(29, () -> WatheItems.CHAMPAGNE)
-                        .build()).withHealth(35, 85, 22, 0, 60, 65, 40),
-                inventory("inv_killer", WatheRoles.KILLER, HudSnapshotInventory.builder()
-                        .slot(0, () -> WatheItems.KNIFE)
-                        .slot(1, () -> WatheItems.LOCKPICK)
-                        .balance(250)
-                        .build()),
+                civilian,
+                killer,
                 bear,
                 // The Grand Witch: her Witch Factor passes the owner card's skill panel gate
                 // (WitchSkillPresentationRules), so the card shows its "职业技能" section.
@@ -121,7 +123,14 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 // Wathe's own slot loop (backpack 27, holding a stack of 3): the hover is drawn over the item and count.
                 // Wathe 自己的槽位循环（背包 27，3 个一叠）：悬停覆盖在物品与数量之上。
                 new HudSnapshotCase("inv_hover_slot", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
-                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.BACKPACK), bear.guiScale));
+                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.BACKPACK), bear.guiScale),
+                // The 装备 portrait: a hovered part (the chest) gets its outline and HP tooltip; with the health mode off
+                // the portrait is untinted. 装备正面像：悬停的部位（胸部）显示轮廓与 HP 提示框；健康模式关闭时正面像不染色。
+                new HudSnapshotCase("inv_hover_body", civilian.role, civilian.mood, civilian.tasks, civilian.healthMode,
+                        civilian.health, civilian.psycho, civilian.inventory.withHover(HudSnapshotInventory.Hover.BODY),
+                        civilian.guiScale),
+                new HudSnapshotCase("inv_health_off", killer.role, killer.mood, killer.tasks, false, killer.health,
+                        killer.psycho, killer.inventory, killer.guiScale));
     }
 
     private static HudSnapshotCase civilian(String name, float mood, Task... tasks) {

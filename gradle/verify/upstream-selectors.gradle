@@ -499,7 +499,7 @@ def watheClientMixinContracts = [
         [
                 configName: "inventory.LimitedInventoryArmorSlotsMixin",
                 mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryArmorSlotsMixin.class",
-                handler: "sparkdlc\$addArmorPanel",
+                handler: "sparkdlc\$addEquipmentPanel",
                 annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
                 selector: "method_25426()V",
                 providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",

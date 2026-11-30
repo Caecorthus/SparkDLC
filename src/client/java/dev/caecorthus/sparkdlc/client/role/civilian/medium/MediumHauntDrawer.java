@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.medium;
 
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
-import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
-import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerLayout;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerPaint;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent;
@@ -54,7 +54,7 @@ import java.util.function.Consumer;
 public final class MediumHauntDrawer extends ClickableWidget {
     /** How long the confirm button waits for the binding before it re-arms. / 确认按钮等待绑定同步的时长，超时后重新可用。 */
     static final long PENDING_TIMEOUT_MS = 2000L;
-    private static final int HEADSET_GAP = 4;
+    private static final int EQUIPMENT_GAP = 4;
     private static final int FACE = 16;
     private static final int FACE_INSET = 2;
     private static final int TOOLTIP_Z = 400;
@@ -136,14 +136,16 @@ public final class MediumHauntDrawer extends ClickableWidget {
         setHeight(frame.height() + 1);
     }
 
-    /** The BEAR headset cell reaches into this band; when it shows, the drawer starts right of it. / 耳机格显示时抽屉从其右侧开始。 */
+    /**
+     * The 装备 panel reaches into this band; while the screen's layout has one, the drawer starts right of it.
+     * “装备”面板会伸入此区域；界面布局含该面板时，抽屉从其右侧开始。
+     */
     private int minLeft() {
-        if (!LimitedInventoryArmorSlots.headsetShown(screen, player.playerScreenHandler, player)) {
+        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(screen);
+        if (layout == null || layout.equipment() == null) {
             return MediumHauntLayout.SCREEN_MARGIN;
         }
-        int stripX = (screen.width - LimitedInventoryArmorLayout.STRIP_WIDTH) / 2;
-        return LimitedInventoryArmorLayout.headsetPanelX(stripX) + LimitedInventoryArmorLayout.HEADSET_PANEL_WIDTH
-                + HEADSET_GAP;
+        return layout.equipment().bounds().right() + EQUIPMENT_GAP;
     }
 
     /**

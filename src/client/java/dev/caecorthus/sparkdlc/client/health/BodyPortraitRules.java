@@ -1,0 +1,110 @@
+package dev.caecorthus.sparkdlc.client.health;
+
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+
+/**
+ * Pure rules of the player front portrait in the inventory's 装备 panel: the player's own skin drawn flat from the
+ * front (head 8x8, body 8x12, arms 4x12 or 3x12 for slim skins, legs 4x12, each with its overlay layer), 16x32 skin
+ * pixels in all, one piece per {@link BodyPart}, and each piece's health tint. Seen from the FRONT like the HUD figure
+ * ({@link BodyHealthHudRules}): the player's RIGHT arm and leg are on the LEFT of the portrait. The body's front is split
+ * into the chest (skin rows 0..5) and the abdomen (rows 6..11), the HUD cells' 11:13 ratio rounded to skin rows. Pure:
+ * no Minecraft type, no state. Display only.
+ * 背包“装备”面板中玩家正面像的纯规则：把玩家自己的皮肤从正面平铺绘制（头 8x8、躯干 8x12、手臂 4x12（纤细皮肤为 3x12）、腿 4x12，
+ * 各带外层），共 16x32 皮肤像素，每个 {@link BodyPart} 一块，以及每块的血量染色。与 HUD 示意图（{@link BodyHealthHudRules}）一样为
+ * 正视：玩家的右臂与右腿位于正面像左侧。躯干正面分为胸部（皮肤第 0..5 行）与腹部（第 6..11 行），即 HUD 格子 11:13 的比例取整到
+ * 皮肤行。纯函数：不含 Minecraft 类型、无状态。仅用于展示。
+ */
+public final class BodyPortraitRules {
+    /** Portrait size in skin pixels. / 正面像尺寸（皮肤像素）。 */
+    public static final int WIDTH = 16, HEIGHT = 32;
+    /** Skin texture size (vanilla converts legacy 64x32 skins on load). / 皮肤贴图尺寸（原版加载时会转换旧式 64x32 皮肤）。 */
+    public static final int SKIN_SIZE = 64;
+    /** A part at almost no health is tinted towards this red. / 血量将尽的部位向此红色染色。 */
+    public static final int DAMAGED_RGB = 0xE0303A;
+    /** Multiplier of a destroyed part (0 health): grey and dark; the painter also washes it grey. / 归零部位的乘色。 */
+    public static final int DESTROYED_TINT = 0xFF6A6A6A;
+    /** Translucent grey wash over a destroyed part, which takes its colour out. / 覆盖归零部位的半透明灰色，使其去色。 */
+    public static final int DESTROYED_WASH = 0x99484848;
+    /** Untinted. / 不染色。 */
+    public static final int NO_TINT = 0xFFFFFFFF;
+
+    private BodyPortraitRules() {
+    }
+
+    /** A rectangle in skin pixels: on the portrait, or a face on the 64x64 skin. / 皮肤像素中的矩形。 */
+    public record Area(int x, int y, int width, int height) {
+        public boolean contains(double px, double py) {
+            return px >= x && px < x + width && py >= y && py < y + height;
+        }
+    }
+
+    /**
+     * One piece of the portrait: where it sits on the portrait ({@code area}), the base face and the overlay face on
+     * the skin (same size as {@code area}).
+     * 正面像的一块：在正面像上的位置（{@code area}）、皮肤上的底层正面与外层正面（与 {@code area} 同尺寸）。
+     */
+    public record Piece(BodyPart part, Area area, Area base, Area overlay) {
+    }
+
+    private static final List<Piece> WIDE = pieces(4);
+    private static final List<Piece> SLIM = pieces(3);
+
+    /** The seven pieces, head first. / 七块，头部在前。 */
+    public static List<Piece> pieces(boolean slim) {
+        return slim ? SLIM : WIDE;
+    }
+
+    private static List<Piece> pieces(int arm) {
+        return List.of(
+                new Piece(BodyPart.HEAD, new Area(4, 0, 8, 8), new Area(8, 8, 8, 8), new Area(40, 8, 8, 8)),
+                new Piece(BodyPart.CHEST, new Area(4, 8, 8, 6), new Area(20, 20, 8, 6), new Area(20, 36, 8, 6)),
+                new Piece(BodyPart.ABDOMEN, new Area(4, 14, 8, 6), new Area(20, 26, 8, 6), new Area(20, 42, 8, 6)),
+                // The player's right arm and leg are on the left of the portrait. / 玩家右臂与右腿在正面像左侧。
+                new Piece(BodyPart.RIGHT_ARM, new Area(4 - arm, 8, arm, 12), new Area(44, 20, arm, 12),
+                        new Area(44, 36, arm, 12)),
+                new Piece(BodyPart.LEFT_ARM, new Area(12, 8, arm, 12), new Area(36, 52, arm, 12),
+                        new Area(52, 52, arm, 12)),
+                new Piece(BodyPart.RIGHT_LEG, new Area(4, 20, 4, 12), new Area(4, 20, 4, 12), new Area(4, 36, 4, 12)),
+                new Piece(BodyPart.LEFT_LEG, new Area(8, 20, 4, 12), new Area(20, 52, 4, 12), new Area(4, 52, 4, 12)));
+    }
+
+    /**
+     * The part under ({@code px}, {@code py}), given in skin pixels from the portrait's top-left, or null.
+     * 正面像左上角起、以皮肤像素计的 ({@code px}, {@code py}) 处的部位；没有则为 null。
+     */
+    public static @Nullable BodyPart partAt(boolean slim, double px, double py) {
+        for (Piece piece : pieces(slim)) {
+            if (piece.area().contains(px, py)) {
+                return piece.part();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * ARGB colour multiplier of a part: untinted at full health, then linearly towards {@link #DAMAGED_RGB} as
+     * {@code current / max} drops, and {@link #DESTROYED_TINT} at zero. A part without a positive maximum counts as
+     * full unless it is at zero.
+     * 部位的 ARGB 乘色：满血不染色，随 {@code current / max} 下降线性趋向 {@link #DAMAGED_RGB}，归零为 {@link #DESTROYED_TINT}。
+     * 最大值不为正的部位，只要不为零即视为满血。
+     */
+    public static int tint(int current, int max) {
+        if (current <= 0) {
+            return DESTROYED_TINT;
+        }
+        float ratio = max <= 0 ? 1.0F : Math.min(1.0F, current / (float) max);
+        float damage = 1.0F - ratio;
+        int r = Math.round(255 - damage * (255 - ((DAMAGED_RGB >> 16) & 0xFF)));
+        int g = Math.round(255 - damage * (255 - ((DAMAGED_RGB >> 8) & 0xFF)));
+        int b = Math.round(255 - damage * (255 - (DAMAGED_RGB & 0xFF)));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    /** Whether the part is drawn destroyed (grey). / 该部位是否以归零（灰色）样式绘制。 */
+    public static boolean destroyed(int current) {
+        return current <= 0;
+    }
+}

@@ -1,12 +1,9 @@
 package dev.caecorthus.sparkdlc.client.inventory.armor;
 
-import com.mojang.datafixers.util.Pair;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlot;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.entity.EquipmentSlot;
@@ -16,32 +13,23 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
-import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
-import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.CELL_LINE_ABOVE_V;
-import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.CELL_LINE_BELOW_V;
-import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.CELL_ROW_V;
 import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.FIRST_ARMOR_SLOT_ID;
-import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.FRAME;
 import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.HEADSET_SLOT_ID;
-import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.HEADSET_STRIP_LEFT_WIDTH;
 import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.HOTBAR_END;
 import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.HOTBAR_START;
 import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.SECOND_ROW_END;
 import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.SECOND_ROW_START;
-import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.SLOT_SIZE;
-import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.STRIP_HEIGHT;
-import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.STRIP_LEFT_WIDTH;
-import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.STRIP_RIGHT_CAP_U;
-import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.TOP_PART_HEIGHT;
 
 /**
- * Client presentation of the armor block on Wathe's in-round inventory for every player (D10). It only draws and
- * hit-tests the real {@code PlayerScreenHandler} armor slots; every move is an ordinary vanilla slot click that the
- * server validates with the vanilla armor-slot rules, so the client never decides what may be worn.
- * Wathe 局内背包为所有玩家显示的护甲块（D10）的客户端展示。它只绘制并命中检测原版 {@code PlayerScreenHandler}
- * 护甲槽；每次移动都是普通的原版槽位点击，由服务器按原版护甲槽规则校验，客户端从不决定能穿什么。
+ * Client rules for the armor and headset slots of the 装备 panel on Wathe's in-round inventory for every player (D10):
+ * the gate, the slots, the per-frame headset rule and the shift-click / pick-up / close-return adapters. Every move is
+ * an ordinary vanilla slot click that the server validates with the vanilla armor-slot rules, so the client never
+ * decides what may be worn. Where the slots are drawn and hit-tested is {@code InventoryScreenLayout}'s 装备 panel.
+ * Wathe 局内背包“装备”面板上护甲槽与耳机槽面向所有玩家（D10）的客户端规则：开关、槽位、逐帧耳机规则，以及 Shift 点击 / 拾取 /
+ * 关闭放回的适配。每次移动都是普通的原版槽位点击，由服务器按原版护甲槽规则校验，客户端从不决定能穿什么。槽位的绘制与命中位置
+ * 属于 {@code InventoryScreenLayout} 的“装备”面板。
  */
 public final class LimitedInventoryArmorSlots {
     private LimitedInventoryArmorSlots() {
@@ -61,55 +49,6 @@ public final class LimitedInventoryArmorSlots {
     /** The handler slot shown at armor index {@code index} (0 = head .. 3 = feet). / 护甲序号对应的槽位。 */
     public static Slot armorSlot(ScreenHandler handler, int index) {
         return handler.getSlot(FIRST_ARMOR_SLOT_ID + index);
-    }
-
-    /**
-     * The layout anchor for Wathe's strip top {@code stripY}: the armor block centres on the inventory block, which
-     * includes the shown second row.
-     * Wathe 热栏顶边 {@code stripY} 对应的布局锚点：护甲块以物品栏块为中心，物品栏块包括显示的第二行。
-     */
-    public static int anchorY(int stripY) {
-        return LimitedInventoryArmorLayout.anchorY(stripY);
-    }
-
-    /** {@code screenY} is the layout anchor ({@link #anchorY}). / {@code screenY} 为布局锚点。 */
-    public static @Nullable Slot slotAt(ScreenHandler handler, int screenX, int screenY, double mouseX, double mouseY) {
-        int index = LimitedInventoryArmorLayout.armorIndexAt(screenX, screenY, mouseX, mouseY);
-        return index < 0 ? null : armorSlot(handler, index);
-    }
-
-    /**
-     * Draws the block frame from Wathe's own {@code limited_inventory.png} (no copied art, so resource packs that
-     * restyle Wathe's strip restyle this frame too): two strip rows of two cells, joined by the strip's inner lines.
-     * 用 Wathe 自己的 {@code limited_inventory.png} 绘制边框（不复制美术资源，改动 Wathe 热栏的资源包也会作用于此）：
-     * 两行各两格的热栏条片段，由热栏内线拼接。
-     */
-    public static void drawFrame(DrawContext context, int panelX, int panelY) {
-        Identifier texture = LimitedInventoryScreen.BACKGROUND_TEXTURE;
-        int capX = panelX + STRIP_LEFT_WIDTH;
-        int interior = STRIP_LEFT_WIDTH - FRAME;
-        context.drawTexture(texture, panelX, panelY, 0, 0, STRIP_LEFT_WIDTH, TOP_PART_HEIGHT);
-        context.drawTexture(texture, capX, panelY, STRIP_RIGHT_CAP_U, 0, FRAME, TOP_PART_HEIGHT);
-        int lineY = panelY + TOP_PART_HEIGHT;
-        int[] lineV = {CELL_LINE_BELOW_V, CELL_LINE_ABOVE_V};
-        for (int line = 0; line < lineV.length; line++) {
-            context.drawTexture(texture, panelX, lineY + line, 0, CELL_ROW_V + line, FRAME, 1);
-            context.drawTexture(texture, panelX + FRAME, lineY + line, FRAME, lineV[line], interior, 1);
-            context.drawTexture(texture, capX, lineY + line, STRIP_RIGHT_CAP_U, CELL_ROW_V + line, FRAME, 1);
-        }
-        int bottomY = lineY + lineV.length;
-        int bottomHeight = STRIP_HEIGHT - CELL_ROW_V;
-        context.drawTexture(texture, panelX, bottomY, 0, CELL_ROW_V, STRIP_LEFT_WIDTH, bottomHeight);
-        context.drawTexture(texture, capX, bottomY, STRIP_RIGHT_CAP_U, CELL_ROW_V, FRAME, bottomHeight);
-    }
-
-    /** Vanilla's empty-armor-slot sprite, drawn the way Wathe draws hotbar slot sprites. / 原版空护甲槽图标。 */
-    public static void drawEmptyIcon(MinecraftClient client, DrawContext context, Slot slot, int x, int y) {
-        Pair<Identifier, Identifier> sprite = slot.getBackgroundSprite();
-        if (sprite != null) {
-            context.drawSprite(x, y, 0, SLOT_SIZE, SLOT_SIZE,
-                    client.getSpriteAtlas(sprite.getFirst()).apply(sprite.getSecond()));
-        }
     }
 
     /**
@@ -166,7 +105,7 @@ public final class LimitedInventoryArmorSlots {
                 shownSlotFree(handler));
     }
 
-    // ---- Headset cell (BEAR WP4, E1): the real handler slot 46 under the armor block. / 耳机格：护甲块下方的真实 46 号栏位。
+    // ---- Headset well (BEAR WP4, E1): the real handler slot 46, right of the figure. / 耳机格：示意图右侧的真实 46 号栏位。
 
     /** The handler's headset slot, or null (the handler has none). / 界面中的耳机栏位，没有则为 null。 */
     public static @Nullable Slot headsetSlot(ScreenHandler handler) {
@@ -175,7 +114,7 @@ public final class LimitedInventoryArmorSlots {
     }
 
     /**
-     * Whether the headset cell is shown this frame ({@link LimitedInventoryArmorLayout#headsetShown}): the slot holds an
+     * Whether the headset well is shown this frame ({@link LimitedInventoryArmorLayout#headsetShown}): the slot holds an
      * item, the cursor or inventory 0..40 holds an item it accepts, or one of Wathe's shop entries on this screen sells
      * one. Cheap enough for every frame (41 stacks and the screen's children).
      * 本帧是否显示耳机格（{@link LimitedInventoryArmorLayout#headsetShown}）：栏位中有物品、光标或背包 0..40 中有其可接受的物品、或本界面
@@ -200,17 +139,6 @@ public final class LimitedInventoryArmorSlots {
         }
         return LimitedInventoryArmorLayout.headsetShown(headset.hasStack(), HeadsetSlots.accepts(handler.getCursorStack()),
                 owns, shopSells);
-    }
-
-    /**
-     * Draws the headset cell frame from Wathe's own strip texture: the strip's left part through its first cell and
-     * its right cap. / 用 Wathe 自己的热栏贴图绘制耳机格边框：热栏条左段到第一格，加右端帽。
-     */
-    public static void drawHeadsetFrame(DrawContext context, int panelX, int panelY) {
-        Identifier texture = LimitedInventoryScreen.BACKGROUND_TEXTURE;
-        context.drawTexture(texture, panelX, panelY, 0, 0, HEADSET_STRIP_LEFT_WIDTH, STRIP_HEIGHT);
-        context.drawTexture(texture, panelX + HEADSET_STRIP_LEFT_WIDTH, panelY, STRIP_RIGHT_CAP_U, 0, FRAME,
-                STRIP_HEIGHT);
     }
 
     /**

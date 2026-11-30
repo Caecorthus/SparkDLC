@@ -41,8 +41,11 @@ public final class NoellesActionRow {
     }
 
     /**
-     * NoellesRoles' player widgets on {@code screen} as a row, or null when there are none.
-     * {@code screen} 上 NoellesRoles 的玩家控件组成的行；没有时为 null。
+     * NoellesRoles' player widgets on {@code screen} as a row, or null when there are none. A Swapper or Voodoo gets a
+     * row even with no widgets (no live candidate, or no listed player): NoellesRoles draws its prompt whatever the
+     * grid holds, and {@code NoellesInventoryPromptMixin} drops that draw, so the panel must draw it alone.
+     * {@code screen} 上 NoellesRoles 的玩家控件组成的行；没有时为 null。交换者或巫毒师即使没有控件（没有存活候选人或没有列出的玩家）
+     * 也会得到一行：NoellesRoles 不论网格内容都会画提示，而 {@code NoellesInventoryPromptMixin} 丢弃了那次绘制，因此面板必须单独画出它。
      */
     static @Nullable InventoryActionRow discover(LimitedInventoryScreen screen) {
         List<ClickableWidget> widgets = new ArrayList<>();
@@ -51,11 +54,23 @@ public final class NoellesActionRow {
                 widgets.add(widget);
             }
         }
-        if (widgets.isEmpty()) {
+        ClientPlayerEntity player = screen.player;
+        if (widgets.isEmpty() && !promptRole(player)) {
             return null;
         }
-        ClientPlayerEntity player = screen.player;
         return new InventoryActionRow().buttons(widgets).prompt(() -> prompt(player));
+    }
+
+    /**
+     * NoellesRoles' own gates for drawing a prompt: the Swapper's and the Voodoo's render HEAD handlers check only the
+     * role. / NoellesRoles 绘制提示的门槛：交换者与巫毒师的 render HEAD 处理只检查职业。
+     */
+    private static boolean promptRole(@Nullable ClientPlayerEntity player) {
+        if (player == null) {
+            return false;
+        }
+        GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
+        return game.isRole(player, Noellesroles.SWAPPER) || game.isRole(player, Noellesroles.VOODOO);
     }
 
     /** The Swapper's pick prompt, or the Voodoo's natural-death notice. / 交换者的选择提示，或巫毒师的自然死亡提示。 */

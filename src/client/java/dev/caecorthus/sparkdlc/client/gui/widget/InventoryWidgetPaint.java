@@ -31,20 +31,21 @@ public final class InventoryWidgetPaint {
     }
 
     /**
-     * The state overlays over the face, in order: selected, veil ({@code unavailable} or {@code cooldownTicks > 0},
-     * the seconds shown only while cooling down), hover.
-     * 头像上的状态叠层，依次为：选中、遮罩（{@code unavailable} 或 {@code cooldownTicks > 0}，仅冷却时显示秒数）、悬停。
+     * The state overlays over the face, in order: veil ({@code unavailable} or {@code cooldownTicks > 0}, the seconds
+     * shown only while cooling down), selected (after the veil, which would darken its inner ring), hover.
+     * 头像上的状态叠层，依次为：遮罩（{@code unavailable} 或 {@code cooldownTicks > 0}，仅冷却时显示秒数）、选中（画在遮罩之后，
+     * 否则遮罩会压暗其内圈）、悬停。
      */
     public static void states(DrawContext context, int faceX, int faceY, boolean hovered, boolean selected,
                               boolean unavailable, int cooldownTicks) {
         int x = faceX - FACE_INSET;
         int y = faceY - FACE_INSET;
-        if (selected) {
-            ExpressUi.selected(context, x, y, ExpressUi.WIDE_WELL_SIZE);
-        }
         if (unavailable || cooldownTicks > 0) {
             ExpressUi.veil(context, MinecraftClient.getInstance().textRenderer, x, y, ExpressUi.WIDE_WELL_SIZE,
                     Math.max(0, cooldownTicks));
+        }
+        if (selected) {
+            ExpressUi.selected(context, x, y, ExpressUi.WIDE_WELL_SIZE);
         }
         if (hovered) {
             ExpressUi.hover(context, x, y, ExpressUi.WIDE_WELL_SIZE);

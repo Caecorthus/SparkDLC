@@ -536,7 +536,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   arrows (`ActionPageArrow`) into the header tail. NoellesRoles' `PlayerSelectWidget` grids (Morphling, Swapper,
   Voodoo) are found among the screen's children (`NoellesActionRow`), paged for display when they do not fit, drawn
   in the same look (`mixin/inventory/NoellesPlayerSelectWidgetMixin`), and their render-HEAD prompts are dropped
-  (`NoellesInventoryPromptMixin`, by lang key while the screen is open) and drawn as the panel's prompt line.
+  (`NoellesInventoryPromptMixin`, by lang key while the screen is open) and drawn as the panel's prompt line (a
+  Swapper or Voodoo with an empty grid gets a prompt-only row, so the prompt never disappears).
   Mixin: `LimitedInventoryScreenActionPanelMixin` (`init` HEAD creates the panel before the role rows register,
   `drawBackground` TAIL paints it under the buttons).
   Display only: slot ids, clicks, packets and shop indexes are unchanged.

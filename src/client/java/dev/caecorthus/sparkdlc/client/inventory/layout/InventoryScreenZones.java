@@ -9,6 +9,7 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -104,10 +105,7 @@ public final class InventoryScreenZones {
         equipment.place(null);
         shop.place(layout.shop() == null ? null : layout.shop().bounds());
         action.place(layout.action() == null ? null : layout.action().bounds());
-        InventoryActionPanel actions = InventoryActionPanel.of(screen);
-        if (actions != null) {
-            actions.place(layout.action());
-        }
+        Objects.requireNonNull(InventoryActionPanel.of(screen), "inventory action panel").place(layout.action());
         return layout;
     }
 
@@ -137,7 +135,6 @@ public final class InventoryScreenZones {
                 .withShop(entries, pageSwitch ? 2 : 1)
                 .withBackpackRow(true)
                 .withEquipment(equipmentShown, headset);
-        InventoryActionPanel actions = InventoryActionPanel.of(screen);
-        return actions == null ? contents : actions.contribute(contents);
+        return Objects.requireNonNull(InventoryActionPanel.of(screen), "inventory action panel").contribute(contents);
     }
 }

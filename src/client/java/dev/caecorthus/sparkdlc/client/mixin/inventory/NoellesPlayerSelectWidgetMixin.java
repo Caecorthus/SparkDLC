@@ -72,13 +72,15 @@ public abstract class NoellesPlayerSelectWidgetMixin extends ButtonWidget {
         int x = getX();
         int y = getY();
         InventoryWidgetPaint.well(context, x, y);
-        if (getBackgroundType() == ShopEntry.Type.WEAPON) {
-            ExpressUi.categoryTab(context, x - InventoryWidgetPaint.FACE_INSET, y - InventoryWidgetPaint.FACE_INSET,
-                    ExpressUi.CATEGORY_WEAPON);
-        }
         SkinTextures skin = getSkinTextures();
         if (skin != null) {
             PlayerSkinDrawer.draw(context, skin.texture(), x, y, 16);
+        }
+        // After the face: the full-bleed 16 px face would otherwise cover the tab's corner.
+        // 在头像之后绘制：否则铺满的 16 像素头像会盖住角标。
+        if (getBackgroundType() == ShopEntry.Type.WEAPON) {
+            ExpressUi.categoryTab(context, x - InventoryWidgetPaint.FACE_INSET, y - InventoryWidgetPaint.FACE_INSET,
+                    ExpressUi.CATEGORY_WEAPON);
         }
         boolean firstPick = (Object) this instanceof SwapperPlayerWidget
                 && targetUUID.equals(SwapperPlayerWidget.playerChoiceOne);

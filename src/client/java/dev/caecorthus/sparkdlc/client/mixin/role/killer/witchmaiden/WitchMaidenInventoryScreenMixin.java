@@ -31,7 +31,9 @@ public abstract class WitchMaidenInventoryScreenMixin extends LimitedHandledScre
 
     // Keep Yarn: intermediary selectors crash runClient; remapJar emits the intermediary form verifyClientMixinSelectors checks.
     // 保持 Yarn：intermediary 选择器会使 runClient 崩溃；remapJar 生成的 intermediary 形式由 verifyClientMixinSelectors 校验。
-    @Inject(method = "init()V", at = @At("TAIL"))
+    // RETURN, not TAIL: Wathe's init returns early when the shop is empty, and a TAIL hook then never ran.
+    // 使用 RETURN 而非 TAIL：商店为空时 Wathe 的 init 会提前返回，TAIL 钩子因此不会执行。
+    @Inject(method = "init()V", at = @At("RETURN"))
     private void sparkdlc$attachWitchMaidenUi(CallbackInfo ci) {
         sparkdlc$witchMaidenUi = WitchMaidenInventoryUi.attach(
                 (LimitedInventoryScreen) (Object) this,

@@ -43,7 +43,9 @@ public abstract class MagicianInventoryButtonsMixin extends LimitedHandledScreen
     @Shadow @Final public ClientPlayerEntity player;
 
     // Named selector (remapped at build time): the intermediary name crashed the dev client. / 使用具名选择器（构建时重映射）：中间名会让开发客户端崩溃。
-    @Inject(method = "init()V", at = @At("TAIL"))
+    // RETURN, not TAIL: Wathe's init returns early when the shop is empty, and a TAIL hook then never ran.
+    // 使用 RETURN 而非 TAIL：商店为空时 Wathe 的 init 会提前返回，TAIL 钩子因此不会执行。
+    @Inject(method = "init()V", at = @At("RETURN"))
     private void sparkdlc$addMagicianTargets(CallbackInfo ci) {
         if (player == null || player.networkHandler == null) return;
         var role = dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(player.getWorld()).getRole(player);

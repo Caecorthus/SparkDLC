@@ -4055,8 +4055,10 @@ Current build baseline:
     2026-11-13). Not part of this module: it takes the inventory's 技能 action zone (`client/inventory/action/`), the
     zone every role action row uses; the Medium owns no action row. The frame is the zone (`MediumHauntLayout.in`):
     left edge `sx`, 8 px under the inventory panel, 176 px wide (7 columns of 20 px face tiles on a 22 px pitch, 8 px
-    inset), `48 + 22 * rows` px tall with 1 to 4 rows (as many as fit above a 6 px bottom gap, fewer preferred), paged
-    when the candidates do not fit. It is one visible, active `ClickableWidget` (the frame plus its 1 px shadow) that
+    inset), `70 + 22 * rows` px tall with 1 to 4 rows (as many as fit above a 6 px bottom gap, fewer preferred), paged
+    when the candidates do not fit. At that width the footer row holds only the pager and the confirm button; a
+    two-line message band above it carries the shortage, the paid question or the (wrapped) hint, then the "they won't
+    notice" note on the next free line. It is one visible, active `ClickableWidget` (the frame plus its 1 px shadow) that
     `MediumHauntInventoryScreenMixin` adds at `init` RETURN only when the local raw role is the Medium, shown only for
     an active Medium in a running round (re-decided by the 技能 panel at `render` HEAD). The info card routes around it
     as a visible widget child, and it consumes every click inside its frame.

@@ -353,9 +353,9 @@ final class HudSnapshotRound {
                     + BodyConditions.bleedingTier(player) + ", not " + conditions.tier());
         }
         for (BodyPart part : BodyPart.values()) {
-            if (BodyConditions.isBleeding(player, part) != conditions.bleeding().contains(part)) {
-                throw new IllegalStateException(snapshotCase.name() + ": " + part + " bleeding is "
-                        + BodyConditions.isBleeding(player, part));
+            if (BodyConditions.bleedingTier(player, part) != conditions.tier(part)) {
+                throw new IllegalStateException(snapshotCase.name() + ": " + part + " bleeding tier is "
+                        + BodyConditions.bleedingTier(player, part));
             }
             if (BodyConditions.isFractured(player, part) != conditions.fractures().contains(part)) {
                 throw new IllegalStateException(snapshotCase.name() + ": " + part + " fractured is "

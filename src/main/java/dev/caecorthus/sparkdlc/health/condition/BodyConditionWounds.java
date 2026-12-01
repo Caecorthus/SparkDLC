@@ -21,8 +21,10 @@ import java.util.UUID;
  * per {@link BodyWoundKind}, the body points every landed hit really took and the player who answers for the latest
  * of them; {@link #settle()} (the end of the server tick, {@link BodyConditionService}) then rolls ONCE per
  * (victim, part, kind) on the sum ({@link BodyConditionRules}): a blast's thousand rays, a shotgun's pellets or two
- * stabs in the same tick are one roll each. A bleed roll is drawn only for a kind that can bleed, a fracture roll only
- * for a limb that is neither fractured nor destroyed when it is rolled, with more than 5 points lost to that kind.
+ * stabs in the same tick are one roll each. A bleed roll is drawn only for a kind that can bleed on a part that is not
+ * destroyed when it is rolled, and acts on that part's own tier (bleeding is per part,
+ * {@link BodyConditionRules#tierAfter}); a fracture roll only for a limb that is neither fractured nor destroyed when
+ * it is rolled, with more than 5 points lost to that kind.
  * Only victims the pool covers ({@link BodyDamageService#applies}) at the hit and at the roll are rolled for.
  *
  * <p>The random numbers come from the {@link Random} it is built with: the service builds one instance with an
@@ -31,7 +33,8 @@ import java.util.UUID;
  * 一个服务端刻内的伤口及其掷骰。作为 {@link BodyWoundListener}，它按受害者、部位与 {@link BodyWoundKind} 汇总每次落下的受击
  * 实际扣除的部位伤害点数，以及为其中最近一击负责的玩家；随后 {@link #settle()}（服务端刻结束时，{@link BodyConditionService}）
  * 对每个（受害者、部位、类别）按总和只掷一次骰（{@link BodyConditionRules}）：爆炸的一千条射线、霰弹枪的弹丸或同一刻内的两次
- * 刺击，各自都只掷一次。只有可能出血的类别才掷出血骰；只有掷骰时既未骨折也未损毁、且因该类别失去超过 5 点的肢体才掷骨折骰。
+ * 刺击，各自都只掷一次。只有可能出血的类别、且掷骰时未损毁的部位才掷出血骰，结果作用于该部位自己的等级（出血按部位计，
+ * {@link BodyConditionRules#tierAfter}）；只有掷骰时既未骨折也未损毁、且因该类别失去超过 5 点的肢体才掷骨折骰。
  * 只为受击时与掷骰时都被血量池覆盖（{@link BodyDamageService#applies}）的受害者掷骰。
  *
  * <p>随机数来自构造时传入的 {@link Random}：服务用一个未设种子的实例构造一份；测试用自己的 {@code Random} 构造自己的实例并直接
@@ -103,7 +106,9 @@ public final class BodyConditionWounds implements BodyWoundListener {
                 if (lost <= 0) {
                     continue;
                 }
-                if (BodyConditionRules.canBleed(kind)) {
+                // A part at 0 has nothing left to bleed (the tick would stop it at once).
+                // 为 0 的部位已无血可流（出血跳伤也会立即让它止住）。
+                if (BodyConditionRules.canBleed(kind) && body.health(part) > 0) {
                     condition.applyBleedRoll(part, BodyConditionRules.bleedRoll(kind, lost, random.nextDouble()),
                             wounds.by[slot]);
                 }

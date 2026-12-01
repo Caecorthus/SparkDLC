@@ -25,27 +25,35 @@ import java.util.UUID;
  *
  * <p>At the end of every server tick, after every older end-of-tick listener: first the wounds of the tick are rolled
  * ({@link BodyConditionWounds}, registered as the body pool's {@code BodyWoundListener}), then each online player is
- * ticked ({@link #tick}): the bleed tick when its interval is up, every non-destroyed part losing the tier's points,
- * contained and asked of no rule ({@link BodyDamageService#damageByCondition}), killing with
- * {@link SparkDlcDeathReasons#BLEED_OUT} credited to the stored player if online; then pain (an impaired limb or a
- * destroyed stomach, not sedated), the continuous pain counter, tremor (200 ticks of it, or Fear, not sedated), and
- * last the mirror effects are reconciled: added or changed only when they differ from what the player has, never
- * re-added every tick, and the leg and stomach penalties follow ({@link BodyConditionPenalties}; for anyone the pool
- * does not cover they are taken off with the mirror effects). Sedated means the {@code sedation} or the {@code last_stand} effect. Bleeding and fractures are
- * not cured by time (owner: no cures yet). Wathe's {@code ResetPlayer} and a committed death clear everything.</p>
+ * ticked ({@link #tick}). Bleeding is per part: each bleeding part, in {@link BodyPart} order, first stops when it is
+ * destroyed (at 0) or when its minor or moderate bleeding has run its self-stop time since that part's last bleeding
+ * wound, else advances its own timer and, when its tier's interval is up, makes its bleed tick: every non-destroyed
+ * part loses that part's tier's points, contained and asked of no rule
+ * ({@link BodyDamageService#damageByCondition}), killing with {@link SparkDlcDeathReasons#BLEED_OUT} credited to that
+ * part's stored player if online. Then pain (an impaired limb or a destroyed stomach, not sedated), the continuous
+ * pain counter, tremor (200 ticks of it, or Fear, not sedated), and last the mirror effects are reconciled: one
+ * bleeding effect per tier that some part has, amplifier = the number of parts at that tier - 1, added or changed
+ * only when they differ from what the player has, never re-added every tick, and the leg and stomach penalties follow
+ * ({@link BodyConditionPenalties}; for anyone the pool does not cover they are taken off with the mirror effects).
+ * Sedated means the {@code sedation} or the {@code last_stand} effect. Time cures only minor (15 s) and moderate
+ * (60 s) bleeding of a part (owner 2026-12-01); heavy and catastrophic bleeding and fractures stay until treated
+ * through {@link BodyConditions}. Wathe's {@code ResetPlayer} and a committed death clear everything.</p>
  *
  * 伤病状态的服务端部分（所有者 2026-12-01），由 {@code SparkDLC#registerBodyHealth} 注册一次。这里的一切只作用于部位血量池覆盖的
  * 玩家（{@link BodyDamageService#applies}：血量模式开启、玩家在局中存活）；对其他人只移除镜像效果，别的什么都不做，因此血量模式
  * 关闭时一切不变（保存的状态与血量池一样保留，开关重新打开后继续）。
  *
  * <p>每个服务端刻结束时，排在所有更早的刻末监听器之后：先对本刻的伤口掷骰（{@link BodyConditionWounds}，注册为部位血量池的
- * {@code BodyWoundListener}），再逐个处理在线玩家（{@link #tick}）：间隔到时进行出血跳伤，每个未损毁的部位失去当前等级的点数，
- * 受限写入且不询问任何规则（{@link BodyDamageService#damageByCondition}），致死时以 {@link SparkDlcDeathReasons#BLEED_OUT}
- * 击杀，记在保存的玩家名下（若其在线）；然后是疼痛（有受损的肢体或胃部损毁，且未镇静）、持续疼痛计数、战栗（持续疼痛 200 刻或
- * 恐惧，且未镇静），最后核对镜像效果：只在与玩家现有效果不同时才添加或修改，绝不每刻重新添加，随后是腿部与胃部惩罚（{@link BodyConditionPenalties}；
- * 对血量池不覆盖的玩家，它们与镜像效果一起被移除）。镇静指拥有 {@code sedation} 或
- * {@code last_stand} 效果。出血与骨折不会随时间痊愈（所有者：暂无治疗手段）。Wathe 的 {@code ResetPlayer} 与真正落定的死亡会
- * 清空一切。</p>
+ * {@code BodyWoundListener}），再逐个处理在线玩家（{@link #tick}）。出血按部位计：每个出血部位按 {@link BodyPart} 顺序，先在
+ * 其已损毁（为 0）时，或其小流血 / 中等出血自该部位最近一次出血伤口起已满自行止住时间时止住；否则推进它自己的计时，在其等级的
+ * 间隔到时进行出血跳伤：每个未损毁的部位失去该部位等级的点数，受限写入且不询问任何规则
+ * （{@link BodyDamageService#damageByCondition}），致死时以 {@link SparkDlcDeathReasons#BLEED_OUT} 击杀，记在该部位保存的
+ * 玩家名下（若其在线）。然后是疼痛（有受损的肢体或胃部损毁，且未镇静）、持续疼痛计数、战栗（持续疼痛 200 刻或恐惧，且未镇静），
+ * 最后核对镜像效果：每个有部位处于的等级一个出血效果，效果等级 = 处于该等级的部位数 - 1；只在与玩家现有效果不同时才添加或修改，
+ * 绝不每刻重新添加，随后是腿部与胃部惩罚（{@link BodyConditionPenalties}；对血量池不覆盖的玩家，它们与镜像效果一起被移除）。
+ * 镇静指拥有 {@code sedation} 或 {@code last_stand} 效果。时间只会治愈部位的小流血（15 秒）与中等出血（60 秒）（所有者
+ * 2026-12-01）；大出血、灾难性出血与骨折会一直保留，直到经由 {@link BodyConditions} 治疗。Wathe 的 {@code ResetPlayer} 与
+ * 真正落定的死亡会清空一切。</p>
  */
 public final class BodyConditionService {
     private static final BodyPart[] PARTS = BodyPart.values();
@@ -92,22 +100,29 @@ public final class BodyConditionService {
             return;
         }
         BodyConditionComponent condition = BodyConditionComponent.KEY.get(player);
-        int tier = condition.bleedingTier();
-        // Minor and moderate bleeding stop by themselves, checked before the bleed tick of the same tick.
-        // 小流血与中等出血会自行止住；在同一刻的出血跳伤之前判断。
-        if (tier > 0 && BodyConditionRules.stopsBleeding(tier, condition.advanceBleedAge())) {
-            condition.stopBleeding();
-            tier = 0;
-        }
-        if (tier > 0 && condition.advanceBleedTimer() >= BodyConditionRules.bleedInterval(tier)) {
-            condition.resetBleedTimer();
-            bleed(player, condition, tier);
-            if (!BodyDamageService.applies(player)) {
-                removeMirrorEffects(player);
-                return;
+        BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
+        for (BodyPart part : PARTS) {
+            int tier = condition.bleedingTier(part);
+            if (tier <= 0) {
+                continue;
+            }
+            // A destroyed part has nothing left to bleed; minor and moderate bleeding stop by themselves, checked
+            // before the part's bleed tick of the same tick.
+            // 损毁的部位已无血可流；小流血与中等出血会自行止住，在该部位同一刻的出血跳伤之前判断。
+            if (body.health(part) <= 0
+                    || BodyConditionRules.stopsBleeding(tier, condition.advanceBleedAge(part))) {
+                condition.stopBleeding(part);
+                continue;
+            }
+            if (condition.advanceBleedTimer(part) >= BodyConditionRules.bleedInterval(tier)) {
+                condition.resetBleedTimer(part);
+                bleed(player, condition, part, tier);
+                if (!BodyDamageService.applies(player)) {
+                    removeMirrorEffects(player);
+                    return;
+                }
             }
         }
-        BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
         boolean sedated = BodyConditions.isSedated(player);
         int legs = impaired(condition, body, BodyPart.LEFT_LEG) + impaired(condition, body, BodyPart.RIGHT_LEG);
         int arms = impaired(condition, body, BodyPart.LEFT_ARM) + impaired(condition, body, BodyPart.RIGHT_ARM);
@@ -117,9 +132,12 @@ public final class BodyConditionService {
         boolean tremor = BodyConditionRules.trembles(painTicks,
                 player.hasStatusEffect(BodyConditionEffects.fear()), sedated);
 
-        tier = condition.bleedingTier();
+        int[] partsAtTier = new int[BodyConditionRules.MAX_BLEEDING_TIER + 1];
+        for (BodyPart part : PARTS) {
+            partsAtTier[condition.bleedingTier(part)]++;
+        }
         for (int each = 1; each <= BodyConditionRules.MAX_BLEEDING_TIER; each++) {
-            reconcile(player, BodyConditionEffects.bleeding(each), each == tier ? 0 : -1);
+            reconcile(player, BodyConditionEffects.bleeding(each), partsAtTier[each] - 1);
         }
         reconcile(player, BodyConditionEffects.pain(), pain ? 0 : -1);
         reconcile(player, BodyConditionEffects.tremor(), tremor ? 0 : -1);
@@ -128,15 +146,19 @@ public final class BodyConditionService {
         BodyConditionPenalties.tick(player, condition, legs, sedated);
     }
 
-    /** The bleed tick of {@code tier}: every part that is not destroyed loses the tier's points. / {@code tier} 的出血跳伤。 */
-    private static void bleed(ServerPlayerEntity player, BodyConditionComponent condition, int tier) {
+    /**
+     * The bleed tick of {@code source} at {@code tier}: every part that is not destroyed loses the tier's points,
+     * credited to {@code source}'s stored player. / {@code source} 在 {@code tier} 下的出血跳伤：每个未损毁的部位失去该等级的
+     * 点数，记在 {@code source} 保存的玩家名下。
+     */
+    private static void bleed(ServerPlayerEntity player, BodyConditionComponent condition, BodyPart source, int tier) {
         BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
         int[] points = new int[PARTS.length];
         int each = BodyConditionRules.bleedPoints(tier);
         for (BodyPart part : PARTS) {
             points[part.ordinal()] = body.health(part) > 0 ? each : 0;
         }
-        BodyDamageService.damageByCondition(player, points, credited(player, condition.credit()),
+        BodyDamageService.damageByCondition(player, points, credited(player, condition.credit(source)),
                 SparkDlcDeathReasons.BLEED_OUT);
     }
 

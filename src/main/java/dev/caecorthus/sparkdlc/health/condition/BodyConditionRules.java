@@ -7,38 +7,44 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
  * be tuned. Pure: no Minecraft world access, usable from both sides and from plain unit tests. Every random number is
  * passed in as {@code u}, uniform in {@code [0, 1)}.
  *
- * <p>Bleeding has one tier per player, 0 (none) to 4 ({@link #MAX_BLEEDING_TIER}): minor, moderate, heavy,
- * catastrophic. At each tier every part that is not destroyed loses {@link #bleedPoints(int)} body points every
- * {@link #bleedInterval(int)} ticks. A wound of {@code d} body points of a kind rolls
- * {@code r = floor(k * d / 15 + u)} clamped to {@code 0..4} ({@link #bleedRoll}): on a part that was not bleeding a
- * positive {@code r} makes it a bleeding part and raises the tier to at least {@code r}; on a part already bleeding
- * the tier rises by {@code r} ({@link #tierAfter}). A limb that is neither fractured nor destroyed fractures with
- * probability {@code 1 - exp(-k * max(0, d - 5) / 30)} ({@link #fractureChance}). The leg, arm and stomach numbers
- * at the end are read by the features that apply those penalties.</p>
+ * <p>Bleeding is per part (owner 2026-12-01): each part has its own tier, 0 (none) to 4 ({@link #MAX_BLEEDING_TIER}):
+ * minor, moderate, heavy, catastrophic. Each bleeding part is a source on its own timer: every
+ * {@link #bleedInterval(int)} ticks of its tier, every part that is not destroyed loses {@link #bleedPoints(int)} body
+ * points of that tier, so several bleeding parts add up; a part at 0 does not bleed. A wound of {@code d} body points
+ * of a kind on a part rolls {@code r = floor(k * d / 15 + u)} clamped to {@code 0..4} ({@link #bleedRoll}): a part
+ * that was not bleeding takes the tier {@code r}, a part already bleeding rises by {@code r} ({@link #tierAfter}).
+ * Minor and moderate bleeding of a part stop by themselves after {@link #bleedSelfStopTicks(int)} from that part's
+ * last bleeding wound. A limb that is neither fractured nor destroyed fractures with probability
+ * {@code 1 - exp(-k * max(0, d - 5) / 30)} ({@link #fractureChance}). The leg, arm and stomach numbers at the end are
+ * read by the features that apply those penalties.</p>
  *
  * 伤病状态的所有者数值与公式（所有者 2026-12-01），全部常量集中于此以便调整。纯逻辑：不访问 Minecraft 世界，两端与普通单元
  * 测试均可使用。所有随机数都以 {@code u} 传入，在 {@code [0, 1)} 上均匀分布。
  *
- * <p>出血每名玩家一个等级，0（无）到 4（{@link #MAX_BLEEDING_TIER}）：小流血、中等出血、大出血、灾难性出血。每个等级下，
- * 每个未损毁的部位每 {@link #bleedInterval(int)} 刻失去 {@link #bleedPoints(int)} 点部位血量。某类 {@code d} 点部位伤害的
- * 伤口掷出 {@code r = floor(k * d / 15 + u)}，限制在 {@code 0..4}（{@link #bleedRoll}）：原本未出血的部位在 {@code r} 为正时
- * 成为出血部位，等级至少提升到 {@code r}；已在出血的部位则让等级增加 {@code r}（{@link #tierAfter}）。既未骨折也未损毁的
- * 四肢以 {@code 1 - exp(-k * max(0, d - 5) / 30)} 的概率骨折（{@link #fractureChance}）。末尾的腿、手臂与胃部数值由施加
- * 这些惩罚的功能读取。</p>
+ * <p>出血按部位计（所有者 2026-12-01）：每个部位有自己的等级，0（无）到 4（{@link #MAX_BLEEDING_TIER}）：小流血、中等出血、
+ * 大出血、灾难性出血。每个出血部位都是一个独立计时的来源：每隔其等级的 {@link #bleedInterval(int)} 刻，每个未损毁的部位失去
+ * 该等级的 {@link #bleedPoints(int)} 点部位血量，因此多个出血部位会叠加；为 0 的部位不出血。某类 {@code d} 点部位伤害的伤口在
+ * 一个部位上掷出 {@code r = floor(k * d / 15 + u)}，限制在 {@code 0..4}（{@link #bleedRoll}）：原本未出血的部位取等级
+ * {@code r}，已在出血的部位则增加 {@code r}（{@link #tierAfter}）。某部位的小流血与中等出血自该部位最近一次出血伤口起
+ * {@link #bleedSelfStopTicks(int)} 刻后自行止住。既未骨折也未损毁的四肢以 {@code 1 - exp(-k * max(0, d - 5) / 30)} 的概率
+ * 骨折（{@link #fractureChance}）。末尾的腿、手臂与胃部数值由施加这些惩罚的功能读取。</p>
  */
 public final class BodyConditionRules {
     /** The highest bleeding tier, catastrophic. / 最高出血等级：灾难性出血。 */
     public static final int MAX_BLEEDING_TIER = 4;
-    /** Ticks between two bleed ticks, per tier 1..4 (index 0 unused): 6 s, 5 s, 4 s, 3 s. / 各等级两次出血跳伤之间的刻数。 */
+    /**
+     * Ticks between two bleed ticks of one bleeding part, per tier 1..4 (index 0 unused): 6 s, 5 s, 4 s, 3 s.
+     * 一个出血部位两次出血跳伤之间的刻数，按等级 1..4（下标 0 不用）。
+     */
     private static final int[] BLEED_INTERVAL_TICKS = {0, 120, 100, 80, 60};
     /** Body points each non-destroyed part loses per bleed tick, per tier 1..4. / 各等级每次出血跳伤每个未损毁部位失去的点数。 */
     private static final int[] BLEED_POINTS = {0, 1, 2, 3, 4};
     /**
      * Ticks after which a bleeding stops by itself, per tier 1..4, 0 for never (owner 2026-12-01: minor stops after
      * 15 s, moderate after 60 s; heavy and catastrophic do not stop). Counted from the last wound that bled
-     * ({@link BodyConditionComponent}'s bleed age).
+     * ({@link BodyConditionComponent}'s bleed age of that part); per part.
      * 出血自行止住所需的刻数，按等级 1..4，0 表示不会止住（所有者 2026-12-01：小流血 15 秒后止住，中等出血 60 秒后止住；大出血
-     * 与灾难性出血不会止住）。从最近一次造成出血的伤口算起（{@link BodyConditionComponent} 的出血时长）。
+     * 与灾难性出血不会止住）。从该部位最近一次造成出血的伤口算起（{@link BodyConditionComponent} 中该部位的出血时长）；按部位计。
      */
     private static final int[] BLEED_SELF_STOP_TICKS = {0, 300, 1200, 0, 0};
 
@@ -176,16 +182,16 @@ public final class BodyConditionRules {
     }
 
     /**
-     * The player's tier after a roll of {@code roll} on a part that {@code partWasBleeding} or not: a fresh bleeding
-     * part raises the tier to at least the roll, an already bleeding one adds the roll; at most 4.
-     * 在 {@code partWasBleeding} 或否的部位上掷出 {@code roll} 之后玩家的等级：新出血的部位把等级至少提升到骰值，已在出血的部位
-     * 则加上骰值；最多为 4。
+     * A part's tier after a roll of {@code roll} on it: a part that was not bleeding ({@code partTier} 0) takes the
+     * roll, a part already bleeding adds it; at most 4. A roll of 0 changes nothing.
+     * 部位掷出 {@code roll} 之后的等级：原本未出血的部位（{@code partTier} 为 0）取骰值，已在出血的部位加上骰值；最多为 4。
+     * 骰值为 0 时不变。
      */
-    public static int tierAfter(int tier, boolean partWasBleeding, int roll) {
+    public static int tierAfter(int partTier, int roll) {
         if (roll <= 0) {
-            return clampTier(tier);
+            return clampTier(partTier);
         }
-        return partWasBleeding ? clampTier(tier + roll) : clampTier(Math.max(tier, roll));
+        return partTier > 0 ? clampTier(partTier + roll) : clampTier(roll);
     }
 
     /**

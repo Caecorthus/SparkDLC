@@ -77,9 +77,14 @@ record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Se
         return bleeding.isEmpty() && fractures.isEmpty() && effects.isEmpty();
     }
 
-    /** The bleeding tier the player ends up with. / 玩家最终的出血等级。 */
+    /** The worst bleeding tier the player ends up with. / 玩家最终最严重的出血等级。 */
     int tier() {
         return bleeding.isEmpty() ? 0 : HEAVY_TIER;
+    }
+
+    /** The bleeding tier {@code part} ends up with (bleeding is per part). / {@code part} 最终的出血等级（出血按部位计）。 */
+    int tier(BodyPart part) {
+        return bleeding.contains(part) ? HEAVY_TIER : 0;
     }
 
     /** Sedation or Last Stand, as {@code BodyConditions.isSedated} reads them. / 镇静或背水一战，与 {@code BodyConditions.isSedated} 一致。 */

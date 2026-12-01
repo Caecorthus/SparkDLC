@@ -16,24 +16,25 @@ import java.util.Set;
 
 /**
  * The public face of the body conditions, for the features that apply their penalties and for the features that
- * give or heal them (the Hunter's trap, the Orthopedist, Last Stand, the Depression role). The numbers of those
- * penalties are {@link BodyConditionRules}; the effects are {@link BodyConditionEffects}.
+ * give or heal them (the Hunter's trap, the Orthopedist, Last Stand, the Depression role, the medical items). The
+ * numbers of those penalties are {@link BodyConditionRules}; the effects are {@link BodyConditionEffects}.
  *
  * <p>Reads are side-agnostic but answer from what that side knows: the server knows everything; the owner's client
- * knows its own fractures and bleeding parts and its body pool (both synced to the owner only); every other client
- * knows only the bleeding tier of other players ({@link #bleedingTier}). With health mode off every read answers
- * "nothing" (no impaired limb, tier 0, not destroyed) and every write does nothing, so a consumer needs no check of its
- * own. Outside a round the state is empty anyway (Wathe's {@code ResetPlayer} clears it). Writes are server only and
- * act only on a player the body pool covers ({@link BodyDamageService#applies}); the mirror effects follow at the
- * next end of a server tick.</p>
+ * knows its own fractures and body pool (synced to the owner only); every client knows every player's bleeding tier
+ * of each part ({@link #bleedingTier(PlayerEntity, BodyPart)}, synced to everyone, bleeding being per part). With
+ * health mode off every read answers "nothing" (no impaired limb, tier 0, not destroyed) and every write does nothing,
+ * so a consumer needs no check of its own. Outside a round the state is empty anyway (Wathe's {@code ResetPlayer}
+ * clears it). Writes are server only and act only on a player the body pool covers ({@link BodyDamageService#applies});
+ * the mirror effects follow at the next end of a server tick.</p>
  *
- * 伤病状态的公开接口，供施加其惩罚的功能以及造成或治疗伤病的功能使用（猎人的陷阱、骨科大夫、背水一战、抑郁症职业）。这些惩罚
- * 的数值见 {@link BodyConditionRules}；效果见 {@link BodyConditionEffects}。
+ * 伤病状态的公开接口，供施加其惩罚的功能以及造成或治疗伤病的功能使用（猎人的陷阱、骨科大夫、背水一战、抑郁症职业、医疗
+ * 物品）。这些惩罚的数值见 {@link BodyConditionRules}；效果见 {@link BodyConditionEffects}。
  *
- * <p>读取两端通用，但按该端所知作答：服务端知道一切；拥有者的客户端知道自己的骨折、出血部位与部位血量池（二者都只同步给本人）；
- * 其他客户端只知道其他玩家的出血等级（{@link #bleedingTier}）。血量模式关闭时每个读取都回答“没有”（无受损肢体、等级 0、未损毁），
- * 每个写入都不做任何事，因此调用方不必自行检查。对局之外状态本来就是空的（Wathe 的 {@code ResetPlayer} 会清空它）。写入仅限
- * 服务端，且只作用于部位血量池覆盖的玩家（{@link BodyDamageService#applies}）；镜像效果在下一个服务端刻结束时跟进。</p>
+ * <p>读取两端通用，但按该端所知作答：服务端知道一切；拥有者的客户端知道自己的骨折与部位血量池（只同步给本人）；每个客户端都
+ * 知道每名玩家各部位的出血等级（{@link #bleedingTier(PlayerEntity, BodyPart)}，同步给所有人，出血按部位计）。血量模式关闭时
+ * 每个读取都回答“没有”（无受损肢体、等级 0、未损毁），每个写入都不做任何事，因此调用方不必自行检查。对局之外状态本来就是空的
+ * （Wathe 的 {@code ResetPlayer} 会清空它）。写入仅限服务端，且只作用于部位血量池覆盖的玩家（{@link BodyDamageService#applies}）；
+ * 镜像效果在下一个服务端刻结束时跟进。</p>
  */
 public final class BodyConditions {
     /** Limbs in the order {@link #healOneFracture} heals them: legs first. / {@link #healOneFracture} 治疗的顺序：先腿。 */
@@ -100,17 +101,54 @@ public final class BodyConditions {
     }
 
     /**
-     * {@code player}'s bleeding tier, 0 (none) to 4 (catastrophic); synced to every client, so the blood drawn around
-     * another player can read it. / {@code player} 的出血等级，0（无）到 4（灾难性）；同步给所有客户端，因此在其他玩家周围绘制
-     * 血滴时可以读取。
+     * {@code player}'s worst bleeding tier over every part, 0 (none) to 4 (catastrophic); known on every client.
+     * {@code player} 所有部位中最严重的出血等级，0（无）到 4（灾难性）；所有客户端都知道。
      */
     public static int bleedingTier(PlayerEntity player) {
         return on(player) ? BodyConditionComponent.KEY.get(player).bleedingTier() : 0;
     }
 
-    /** Whether {@code part} of {@code player} bleeds (server and owner). / {@code player} 的 {@code part} 是否在出血（服务端与本人）。 */
+    /**
+     * The bleeding tier of {@code part} of {@code player}, 0 (none) to 4; 0 when health mode is off. Known on every
+     * client, so the blood drawn at each bleeding part of another player can read it.
+     * {@code player} 的 {@code part} 的出血等级，0（无）到 4；血量模式关闭时为 0。所有客户端都知道，因此在其他玩家每个出血部位
+     * 绘制血滴时可以读取。
+     */
+    public static int bleedingTier(PlayerEntity player, BodyPart part) {
+        return on(player) ? BodyConditionComponent.KEY.get(player).bleedingTier(part) : 0;
+    }
+
+    /** Whether {@code part} of {@code player} bleeds (any client). / {@code player} 的 {@code part} 是否在出血（任意客户端）。 */
     public static boolean isBleeding(PlayerEntity player, BodyPart part) {
         return on(player) && BodyConditionComponent.KEY.get(player).isBleeding(part);
+    }
+
+    /**
+     * Server only: LOWERS the bleeding of {@code part} to {@code tier} (clamped to {@code 0..4}; 0 stops it); never
+     * raises it. A part still bleeding keeps its timer, age and credit; a part brought to 0 loses them. Returns whether
+     * it changed: nothing for a tier not below the part's, or a player the pool does not cover. The medical items call
+     * it; the mirror effects follow at the next end of a server tick.
+     * 仅服务端：把 {@code part} 的出血降到 {@code tier}（限制在 {@code 0..4}；0 为止血）；绝不提高。仍在出血的部位保留计时、时长
+     * 与归属；降到 0 的部位将其清空。返回是否有变化：等级不低于该部位当前等级，或血量池不覆盖的玩家，均不做任何事。由医疗物品调用；
+     * 镜像效果在下一个服务端刻结束时跟进。
+     */
+    public static boolean setBleedingTier(ServerPlayerEntity player, BodyPart part, int tier) {
+        if (!BodyDamageService.applies(player)) {
+            return false;
+        }
+        return BodyConditionComponent.KEY.get(player).lowerBleedingTier(part, tier);
+    }
+
+    /**
+     * Server only: every part of {@code player} stops bleeding; fractures are kept. Returns whether any part bled;
+     * false for a player the pool does not cover.
+     * 仅服务端：{@code player} 的所有部位停止出血；骨折保留。返回是否有部位曾在出血；血量池不覆盖的玩家返回 false。
+     */
+    public static boolean stopAllBleeding(ServerPlayerEntity player) {
+        if (!BodyDamageService.applies(player)) {
+            return false;
+        }
+        return BodyConditionComponent.KEY.get(player).stopAllBleeding();
     }
 
     /**

@@ -35,9 +35,11 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
@@ -57,6 +59,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -64,15 +67,17 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The body conditions ({@code health.condition}): the wound kinds, the bleed and fracture rolls (on an instance of
  * {@link BodyConditionWounds} each test builds with a {@link Random} of its own, so the numbers are fixed), the bleed
- * ticks per tier on the parts that are not destroyed, escalation, one roll per (part, kind) per tick whatever the
- * number of hits, fractures and the mirror effects, pain and tremor, sedation, the contained strain, bleeding out, the
- * sync format, and health mode off. Real server players that never join, in a faked running round, as in
+ * ticks per tier on the parts that are not destroyed, per-part bleeding (each bleeding part its own source, timer, age
+ * and credit; a destroyed part stops), escalation, one roll per (part, kind) per tick whatever the number of hits,
+ * fractures and the mirror effects, pain and tremor, sedation, the contained strain, bleeding out, the bleeding API
+ * that lowers and stops, the sync formats, the saved data (and the former one-tier keys), and health mode off. Real server players that never join, in a faked running round, as in
  * {@code BodyHitGameTest}; the per-player step and the end-of-tick roll of {@link BodyConditionService} are called by
  * the test where the server would call them.
  *
  * 伤病状态（{@code health.condition}）：伤口类别、出血与骨折掷骰（在每个测试用自己的 {@link Random} 构造的
  * {@link BodyConditionWounds} 实例上进行，因此数值固定）、各等级在未损毁部位上的出血跳伤、加重、无论受击多少次每刻每（部位、
- * 类别）只掷一次、骨折与镜像效果、疼痛与战栗、镇静、受限劳损、失血而死、同步格式，以及血量模式关闭。与 {@code BodyHitGameTest}
+ * 类别）只掷一次、按部位出血（每个出血部位各自的来源、计时、时长与归属；损毁的部位止血）、骨折与镜像效果、疼痛与战栗、镇静、受限
+ * 劳损、失血而死、降低与止住出血的接口、同步格式、保存数据（及旧的单一等级键），以及血量模式关闭。与 {@code BodyHitGameTest}
  * 一样，在伪造的进行中对局里使用从未加入的真实服务端玩家；{@link BodyConditionService} 的逐玩家步骤与刻末掷骰由测试在服务器本会
  * 调用它们的地方调用。
  */
@@ -103,7 +108,8 @@ public final class BodyConditionGameTest implements FabricGameTest {
 
     /**
      * A sharp wound rolls with the given random: 22 points with u = 0.5 is minor bleeding, credited to the attacker;
-     * 22 more on the same bleeding part with u = 0.6 adds 2; a fresh part never lowers the tier.
+     * 22 more on the same bleeding part with u = 0.6 adds 2; a fresh part takes its own roll and leaves the other
+     * part's tier alone; the player's tier is the worst part's.
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aSharpWoundRollsAndASecondOneOnABleedingPartWorsensIt(TestContext context) {
@@ -115,21 +121,25 @@ public final class BodyConditionGameTest implements FabricGameTest {
             wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 22));
             check(round.condition.bleedingTier() == 0, "nothing happens before the end of the tick");
             wounds.settle();
-            check(round.condition.bleedingTier() == 1 && round.condition.isBleeding(BodyPart.CHEST),
-                    "22 sharp points at u = 0.5 are minor bleeding: " + round.condition.bleedingTier());
-            check(round.attacker.getUuid().equals(round.condition.credit()), "the attacker is credited");
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 1 && round.condition.isBleeding(BodyPart.CHEST),
+                    "22 sharp points at u = 0.5 are minor bleeding: " + round.condition.bleedingTier(BodyPart.CHEST));
+            check(round.attacker.getUuid().equals(round.condition.credit(BodyPart.CHEST)), "the attacker is credited");
             check(random.draws == 1, "one bleed roll and no fracture roll on the chest: " + random.draws);
 
             random.value = 0.6;
             wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 22));
             wounds.settle();
-            check(round.condition.bleedingTier() == 3, "the bleeding part worsens by 2: " + round.condition.bleedingTier());
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 3,
+                    "the bleeding part worsens by 2: " + round.condition.bleedingTier(BodyPart.CHEST));
 
             random.value = 0.0;
             wounds.onWound(round.stab(BodyPart.HEAD), lost(BodyPart.HEAD, 15));
             wounds.settle();
-            check(round.condition.bleedingTier() == 3 && round.condition.isBleeding(BodyPart.HEAD),
-                    "a fresh bleeding part does not lower the tier");
+            check(round.condition.bleedingTier(BodyPart.HEAD) == 1 && round.condition.bleedingTier(BodyPart.CHEST) == 3,
+                    "a fresh bleeding part takes its own roll, the chest keeps its tier");
+            check(round.condition.bleedingTier() == 3 && BodyConditions.bleedingTier(round.victim) == 3
+                    && BodyConditions.bleedingTier(round.victim, BodyPart.HEAD) == 1, "the player's tier is the worst");
+            check(!round.condition.isBleeding(BodyPart.ABDOMEN), "an unwounded part does not bleed");
         } finally {
             round.restore();
         }
@@ -185,7 +195,8 @@ public final class BodyConditionGameTest implements FabricGameTest {
             wounds.settle();
             check(random.draws == 3, "a bleed roll for the chest, a bleed and a fracture roll for the leg: "
                     + random.draws);
-            check(round.condition.bleedingTier() == 4, "1000 blast points: " + round.condition.bleedingTier());
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 4 && round.condition.bleedingTier(BodyPart.LEFT_LEG) == 4,
+                    "1000 blast points on each: " + round.condition.bleedingTier());
             check(round.condition.isFractured(BodyPart.LEFT_LEG), "the leg broke");
             check(!wounds.hasPending(), "the tick's wounds are forgotten");
         } finally {
@@ -208,9 +219,10 @@ public final class BodyConditionGameTest implements FabricGameTest {
                 // 15 sharp points on the bleeding chest at u = 0 add one tier. / 每次加重一级。
                 wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 15));
                 wounds.settle();
-                check(round.condition.bleedingTier() == tier, "tier " + tier + ": " + round.condition.bleedingTier());
+                check(round.condition.bleedingTier(BodyPart.CHEST) == tier,
+                        "tier " + tier + ": " + round.condition.bleedingTier(BodyPart.CHEST));
                 int interval = BodyConditionRules.bleedInterval(tier);
-                int already = round.condition.bleedTimer();
+                int already = round.condition.bleedTimer(BodyPart.CHEST);
                 for (int tick = already + 1; tick < interval; tick++) {
                     BodyConditionService.tick(round.victim);
                 }
@@ -238,9 +250,11 @@ public final class BodyConditionGameTest implements FabricGameTest {
     }
 
     /**
-     * Minor bleeding stops by itself 15 s after its last bleeding wound and moderate after 60 s (owner 2026-12-01);
-     * a new bleeding wound restarts the count; heavy bleeding never stops; fractures stay.
-     * 小流血在最近一次出血伤口 15 秒后自行止住，中等出血 60 秒后；新的出血伤口重新计时；大出血不会止住；骨折保留。
+     * Minor bleeding stops by itself 15 s after its part's last bleeding wound and moderate after 60 s (owner
+     * 2026-12-01), each part on its own age; a new bleeding wound on a part restarts that part's count; heavy bleeding
+     * never stops; fractures stay.
+     * 小流血在其部位最近一次出血伤口 15 秒后自行止住，中等出血 60 秒后（所有者 2026-12-01），每个部位按自己的时长计；部位上新的
+     * 出血伤口重新计算该部位的时长；大出血不会止住；骨折保留。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void minorAndModerateBleedingStopByThemselves(TestContext context) {
@@ -251,56 +265,184 @@ public final class BodyConditionGameTest implements FabricGameTest {
             // 15 sharp points at u = 0: minor. / 15 点利器伤，u = 0：小流血。
             wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 15));
             wounds.settle();
-            check(round.condition.bleedingTier() == 1, "minor: " + round.condition.bleedingTier());
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 1, "minor: " + round.condition.bleedingTier());
             BodyConditions.fracture(round.victim, BodyPart.LEFT_LEG);
             int minorStop = BodyConditionRules.bleedSelfStopTicks(1);
-            for (int tick = 1; tick < minorStop; tick++) {
-                BodyConditionService.tick(round.victim);
-            }
-            check(round.condition.bleedingTier() == 1, "minor still bleeds one tick before " + minorStop);
-            BodyConditionService.tick(round.victim);
+            round.tickKeepingAlive(minorStop - 1);
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 1, "minor still bleeds one tick before " + minorStop);
+            round.tickKeepingAlive(1);
             check(round.condition.bleedingTier() == 0 && !round.condition.isBleeding(BodyPart.CHEST)
-                    && round.condition.credit() == null, "minor stopped after " + minorStop + " ticks");
+                    && round.condition.credit(BodyPart.CHEST) == null, "minor stopped after " + minorStop + " ticks");
             check(!round.victim.hasStatusEffect(BodyConditionEffects.minorBleeding()), "its effect is gone");
             check(round.condition.isFractured(BodyPart.LEFT_LEG), "the fracture stays");
 
-            // Moderate: 30 points; a new bleeding wound halfway restarts its 60 s. / 中等出血；中途的新伤口重新计时。
+            // Moderate on the abdomen; a minor wound on the head halfway has its own age. / 腹部中等出血；中途头部的
+            // 小流血有自己的时长。
             wounds.onWound(round.stab(BodyPart.ABDOMEN), lost(BodyPart.ABDOMEN, 30));
             wounds.settle();
-            check(round.condition.bleedingTier() == 2, "moderate: " + round.condition.bleedingTier());
+            check(round.condition.bleedingTier(BodyPart.ABDOMEN) == 2, "moderate: " + round.condition.bleedingTier());
             int moderateStop = BodyConditionRules.bleedSelfStopTicks(2);
-            for (int tick = 0; tick < moderateStop / 2; tick++) {
-                BodyConditionService.tick(round.victim);
-            }
-            round.body.restoreAll();
+            round.tickKeepingAlive(moderateStop / 2);
             wounds.onWound(round.stab(BodyPart.HEAD), lost(BodyPart.HEAD, 15));
             wounds.settle();
-            check(round.condition.bleedingTier() == 2 && round.condition.bleedAge() == 0,
-                    "a fresh minor wound keeps moderate and restarts the count");
-            for (int tick = 1; tick < moderateStop; tick++) {
-                BodyConditionService.tick(round.victim);
-                if (round.body.health(BodyPart.HEAD) < 10) {
-                    round.body.restoreAll();
-                }
-            }
-            check(round.condition.bleedingTier() == 2, "moderate still bleeds one tick before " + moderateStop);
-            BodyConditionService.tick(round.victim);
+            check(round.condition.bleedingTier(BodyPart.HEAD) == 1 && round.condition.bleedAge(BodyPart.HEAD) == 0
+                    && round.condition.bleedingTier(BodyPart.ABDOMEN) == 2
+                    && round.condition.bleedAge(BodyPart.ABDOMEN) == moderateStop / 2,
+                    "the head's wound starts the head's count and leaves the abdomen's");
+            round.tickKeepingAlive(1);
+            check(round.victim.hasStatusEffect(BodyConditionEffects.moderateBleeding())
+                    && round.victim.hasStatusEffect(BodyConditionEffects.minorBleeding()), "one effect per tier present");
+            round.tickKeepingAlive(minorStop - 1);
+            check(!round.condition.isBleeding(BodyPart.HEAD) && round.condition.bleedingTier(BodyPart.ABDOMEN) == 2,
+                    "the head's minor bleeding stopped on its own age, the abdomen still bleeds");
+            round.tickKeepingAlive(moderateStop - 1 - round.condition.bleedAge(BodyPart.ABDOMEN));
+            check(round.condition.bleedingTier(BodyPart.ABDOMEN) == 2,
+                    "moderate still bleeds one tick before " + moderateStop);
+            round.tickKeepingAlive(1);
             check(round.condition.bleedingTier() == 0, "moderate stopped " + moderateStop + " ticks after its last wound");
 
+            // A new bleeding wound on a bleeding part restarts that part's count. / 出血部位上的新出血伤口重新计时。
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 15));
+            wounds.settle();
+            round.tickKeepingAlive(minorStop / 2);
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 15));
+            wounds.settle();
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 2 && round.condition.bleedAge(BodyPart.CHEST) == 0,
+                    "the chest worsens to moderate and its count restarts");
+            round.tickKeepingAlive(minorStop);
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 2, "now it lasts as moderate");
+
             // Heavy never stops. / 大出血不会止住。
+            check(BodyConditions.stopAllBleeding(round.victim), "every part stops");
             round.body.restoreAll();
             wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 45));
             wounds.settle();
-            check(round.condition.bleedingTier() == 3, "heavy: " + round.condition.bleedingTier());
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 3, "heavy: " + round.condition.bleedingTier());
             check(BodyConditionRules.bleedSelfStopTicks(3) == 0 && BodyConditionRules.bleedSelfStopTicks(4) == 0,
                     "heavy and catastrophic have no self-stop");
-            for (int tick = 0; tick < moderateStop + 20; tick++) {
-                BodyConditionService.tick(round.victim);
-                if (round.body.health(BodyPart.HEAD) < 10) {
-                    round.body.restoreAll();
-                }
+            round.tickKeepingAlive(moderateStop + 20);
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 3, "heavy still bleeds");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Each bleeding part is its own source on its own timer (owner 2026-12-01): a minor chest and two heavy limbs bleed
+     * every living part at their own intervals, the damage adds up, the mirror effects show one effect per tier with
+     * amplifier = parts at that tier - 1, each part keeps its own credit, and a part at 0 stops bleeding; a roll on a
+     * part at 0 makes it bleed nothing.
+     * 每个出血部位都是一个独立计时的来源（所有者 2026-12-01）：小流血的胸部与两处大出血的肢体按各自的间隔让每个存活部位流血，伤害
+     * 叠加；镜像效果每个等级一个，效果等级 = 处于该等级的部位数 - 1；每个部位保留自己的归属；为 0 的部位止血；对为 0 的部位掷骰
+     * 不会让它出血。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void eachBleedingPartIsItsOwnSource(TestContext context) {
+        Round round = new Round(context, "per_part");
+        try {
+            round.begin(true);
+            BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 15));
+            wounds.onWound(round.stab(BodyPart.LEFT_LEG), lost(BodyPart.LEFT_LEG, 45));
+            wounds.onWound(round.stab(BodyPart.RIGHT_ARM), lost(BodyPart.RIGHT_ARM, 45));
+            wounds.settle();
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 1 && round.condition.bleedingTier(BodyPart.LEFT_LEG) == 3
+                    && round.condition.bleedingTier(BodyPart.RIGHT_ARM) == 3, "minor chest, heavy leg and arm");
+            for (BodyPart part : List.of(BodyPart.CHEST, BodyPart.LEFT_LEG, BodyPart.RIGHT_ARM)) {
+                check(round.attacker.getUuid().equals(round.condition.credit(part)), "each part is credited: " + part);
             }
-            check(round.condition.bleedingTier() == 3, "heavy still bleeds");
+            int[] expected = round.pool();
+            int heavy = BodyConditionRules.bleedInterval(3);
+            int minor = BodyConditionRules.bleedInterval(1);
+            check(heavy < minor && minor < 2 * heavy, "the test's timeline: " + heavy + ", " + minor);
+
+            round.tick(1);
+            check(amplifier(round.victim, BodyConditionEffects.minorBleeding()) == 0, "one minor part: amplifier 0");
+            check(amplifier(round.victim, BodyConditionEffects.heavyBleeding()) == 1, "two heavy parts: amplifier 1");
+            check(!round.victim.hasStatusEffect(BodyConditionEffects.moderateBleeding())
+                    && !round.victim.hasStatusEffect(BodyConditionEffects.catastrophicBleeding()), "no other tier");
+
+            round.tick(heavy - 2);
+            check(Arrays.equals(round.pool(), expected), "nothing before the heavy interval");
+            round.tick(1);
+            subtract(expected, 2 * BodyConditionRules.bleedPoints(3));
+            check(Arrays.equals(round.pool(), expected), "two heavy sources add up: " + Arrays.toString(round.pool()));
+            round.tick(minor - heavy);
+            subtract(expected, BodyConditionRules.bleedPoints(1));
+            check(Arrays.equals(round.pool(), expected), "the minor chest ticks on its own timer: "
+                    + Arrays.toString(round.pool()));
+            round.tick(2 * heavy - minor);
+            subtract(expected, 2 * BodyConditionRules.bleedPoints(3));
+            check(Arrays.equals(round.pool(), expected), "the heavy parts tick again: " + Arrays.toString(round.pool()));
+
+            round.body.setHealth(BodyPart.RIGHT_ARM, 0);
+            round.tick(1);
+            check(!round.condition.isBleeding(BodyPart.RIGHT_ARM) && round.condition.credit(BodyPart.RIGHT_ARM) == null,
+                    "a part at 0 stops bleeding");
+            check(amplifier(round.victim, BodyConditionEffects.heavyBleeding()) == 0, "one heavy part left");
+            wounds.onWound(round.stab(BodyPart.RIGHT_ARM), lost(BodyPart.RIGHT_ARM, 45));
+            wounds.settle();
+            check(!round.condition.isBleeding(BodyPart.RIGHT_ARM), "a part at 0 does not start bleeding");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The bleeding API of the medical items: {@code setBleedingTier} only lowers, keeps the timer, age and credit of a
+     * part still bleeding and clears them at 0; {@code stopAllBleeding} stops every part; with health mode off both do
+     * nothing and the per-part read answers 0.
+     * 医疗物品的出血接口：{@code setBleedingTier} 只降低，仍在出血的部位保留计时、时长与归属，降到 0 时清空；
+     * {@code stopAllBleeding} 让所有部位止血；血量模式关闭时二者都不做任何事，按部位的读取返回 0。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theBleedingApiLowersAndStops(TestContext context) {
+        Round round = new Round(context, "api");
+        try {
+            round.begin(true);
+            ServerPlayerEntity victim = round.victim;
+            BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 60));
+            wounds.onWound(round.stab(BodyPart.LEFT_ARM), lost(BodyPart.LEFT_ARM, 15));
+            wounds.settle();
+            round.tick(10);
+            check(round.condition.bleedTimer(BodyPart.CHEST) == 10 && round.condition.bleedAge(BodyPart.CHEST) == 10,
+                    "the chest counts");
+            check(!BodyConditions.setBleedingTier(victim, BodyPart.CHEST, 4)
+                    && !BodyConditions.setBleedingTier(victim, BodyPart.CHEST, 9), "never raises or keeps");
+            check(!BodyConditions.setBleedingTier(victim, BodyPart.HEAD, 0), "a part that does not bleed");
+            check(BodyConditions.setBleedingTier(victim, BodyPart.CHEST, 2), "lowered to moderate");
+            check(BodyConditions.bleedingTier(victim, BodyPart.CHEST) == 2 && round.condition.bleedTimer(BodyPart.CHEST) == 10
+                    && round.condition.bleedAge(BodyPart.CHEST) == 10
+                    && round.attacker.getUuid().equals(round.condition.credit(BodyPart.CHEST)),
+                    "a part still bleeding keeps its timer, age and credit");
+            round.tick(1);
+            check(amplifier(victim, BodyConditionEffects.moderateBleeding()) == 0
+                    && !victim.hasStatusEffect(BodyConditionEffects.catastrophicBleeding()), "the mirrors follow");
+            check(BodyConditions.setBleedingTier(victim, BodyPart.CHEST, -3), "below 0 is 0");
+            check(!round.condition.isBleeding(BodyPart.CHEST) && round.condition.bleedTimer(BodyPart.CHEST) == 0
+                    && round.condition.bleedAge(BodyPart.CHEST) == 0 && round.condition.credit(BodyPart.CHEST) == null,
+                    "stopped: timer, age and credit cleared");
+            check(round.condition.bleedingTier(BodyPart.LEFT_ARM) == 1, "the arm is untouched");
+
+            wounds.onWound(round.stab(BodyPart.HEAD), lost(BodyPart.HEAD, 30));
+            wounds.settle();
+            BodyConditions.fracture(victim, BodyPart.RIGHT_LEG);
+            check(BodyConditions.stopAllBleeding(victim), "every part stops");
+            check(round.condition.bleedingTier() == 0 && round.condition.isFractured(BodyPart.RIGHT_LEG),
+                    "no part bleeds, the fracture stays");
+            check(!BodyConditions.stopAllBleeding(victim), "nothing left to stop");
+
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 30));
+            wounds.settle();
+            round.mode.setEnabled(false);
+            check(BodyConditions.bleedingTier(victim, BodyPart.CHEST) == 0 && BodyConditions.bleedingTier(victim) == 0,
+                    "off: the reads answer 0");
+            check(!BodyConditions.setBleedingTier(victim, BodyPart.CHEST, 0) && !BodyConditions.stopAllBleeding(victim),
+                    "off: the writes do nothing");
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 2, "the state is kept");
         } finally {
             round.restore();
         }
@@ -320,7 +462,8 @@ public final class BodyConditionGameTest implements FabricGameTest {
             BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
             wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 60));
             wounds.settle();
-            check(round.attacker.getUuid().equals(round.condition.credit()), "the attacker is stored as the credit");
+            check(round.attacker.getUuid().equals(round.condition.credit(BodyPart.CHEST)),
+                    "the attacker is stored as the chest's credit");
             round.body.setHealth(BodyPart.HEAD, 3);
             for (int tick = 0; tick < BodyConditionRules.bleedInterval(4); tick++) {
                 BodyConditionService.tick(round.victim);
@@ -444,7 +587,11 @@ public final class BodyConditionGameTest implements FabricGameTest {
         context.complete();
     }
 
-    /** The owner gets everything a client sees; anyone else the tier alone. */
+    /**
+     * The owner gets the per-part tiers and the fractures; anyone else the per-part tiers alone (drips per part). The
+     * retired one-tier formats still read as they did.
+     * 拥有者得到各部位等级与骨折；其他人只得到各部位等级（按部位滴血）。已退役的单一等级格式仍按原样读取。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theSyncPacketDependsOnTheRecipient(TestContext context) {
         Round round = new Round(context, "sync");
@@ -452,25 +599,95 @@ public final class BodyConditionGameTest implements FabricGameTest {
             round.begin(true);
             BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
             wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 30));
+            wounds.onWound(round.stab(BodyPart.LEFT_LEG), lost(BodyPart.LEFT_LEG, 60));
             wounds.settle();
             BodyConditions.fracture(round.victim, BodyPart.RIGHT_LEG);
+            check(round.condition.bleedingTier(BodyPart.LEFT_LEG) == 4, "a catastrophic leg");
 
             RegistryByteBuf owner = new RegistryByteBuf(Unpooled.buffer(), round.world.getRegistryManager());
             round.condition.writeSyncPacket(owner, round.victim);
-            check(owner.getByte(0) == BodyConditionComponent.FORMAT_FULL, "the owner's packet is full");
+            check(owner.getByte(0) == BodyConditionComponent.FORMAT_PARTS_FULL, "the owner's packet is full");
             BodyConditionComponent mine = new BodyConditionComponent(round.victim);
             mine.applySyncPacket(owner);
-            check(mine.bleedingTier() == 2 && mine.isBleeding(BodyPart.CHEST) && mine.isFractured(BodyPart.RIGHT_LEG),
-                    "the owner sees tier, parts and fractures");
+            check(mine.bleedingTier(BodyPart.CHEST) == 2 && mine.bleedingTier(BodyPart.LEFT_LEG) == 4
+                    && mine.bleedingTier() == 4 && !mine.isBleeding(BodyPart.HEAD)
+                    && mine.isFractured(BodyPart.RIGHT_LEG), "the owner sees the per-part tiers and fractures");
+            check(owner.readableBytes() == 0, "the owner's packet is read to its end");
 
             RegistryByteBuf other = new RegistryByteBuf(Unpooled.buffer(), round.world.getRegistryManager());
             round.condition.writeSyncPacket(other, round.attacker);
-            check(other.getByte(0) == BodyConditionComponent.FORMAT_TIER && other.readableBytes() == 2,
-                    "anyone else gets two bytes");
+            check(other.getByte(0) == BodyConditionComponent.FORMAT_PARTS
+                    && other.readableBytes() == 2 + BodyPart.values().length,
+                    "anyone else gets the format, the count and a byte per part: " + other.readableBytes());
             BodyConditionComponent theirs = new BodyConditionComponent(round.victim);
             theirs.applySyncPacket(other);
-            check(theirs.bleedingTier() == 2 && !theirs.isBleeding(BodyPart.CHEST)
-                    && !theirs.isFractured(BodyPart.RIGHT_LEG), "anyone else sees the tier alone");
+            check(theirs.bleedingTier(BodyPart.CHEST) == 2 && theirs.bleedingTier(BodyPart.LEFT_LEG) == 4
+                    && !theirs.isFractured(BodyPart.RIGHT_LEG), "anyone else sees the per-part tiers alone");
+
+            RegistryByteBuf retiredFull = new RegistryByteBuf(Unpooled.buffer(), round.world.getRegistryManager());
+            retiredFull.writeByte(BodyConditionComponent.FORMAT_FULL);
+            retiredFull.writeByte(3);
+            retiredFull.writeVarInt((1 << BodyPart.HEAD.ordinal()) | (1 << BodyPart.LEFT_ARM.ordinal()));
+            retiredFull.writeVarInt(1 << BodyPart.LEFT_LEG.ordinal());
+            BodyConditionComponent retired = new BodyConditionComponent(round.victim);
+            retired.applySyncPacket(retiredFull);
+            check(retired.bleedingTier(BodyPart.HEAD) == 3 && retired.bleedingTier(BodyPart.LEFT_ARM) == 3
+                    && !retired.isBleeding(BodyPart.CHEST) && retired.isFractured(BodyPart.LEFT_LEG),
+                    "the retired owner format: each marked part at the tier");
+            RegistryByteBuf retiredTier = new RegistryByteBuf(Unpooled.buffer(), round.world.getRegistryManager());
+            retiredTier.writeByte(BodyConditionComponent.FORMAT_TIER);
+            retiredTier.writeByte(2);
+            retired.applySyncPacket(retiredTier);
+            check(retired.bleedingTier(BodyPart.CHEST) == 2 && retired.bleedingTier() == 2,
+                    "the retired tier format: the chest at the tier");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The per-part bleeding is saved under new keys and read back; the former one-tier keys still read, each marked
+     * part with the one tier, timer, age and credit, and are never written.
+     * 按部位的出血存在新键下并能读回；旧的单一等级键仍可读取，每个被标记的部位得到原先唯一的等级、计时、时长与归属，且不再写出。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theSavedDataKeepsEachPartAndReadsTheFormerKeys(TestContext context) {
+        Round round = new Round(context, "nbt");
+        try {
+            round.begin(true);
+            RegistryWrapper.WrapperLookup lookup = round.world.getRegistryManager();
+            UUID credit = round.attacker.getUuid();
+            NbtCompound former = new NbtCompound();
+            former.putInt("BleedTier", 3);
+            former.putInt("BleedingParts", (1 << BodyPart.CHEST.ordinal()) | (1 << BodyPart.LEFT_LEG.ordinal()));
+            former.putInt("BleedTimer", 7);
+            former.putInt("BleedAge", 9);
+            former.putUuid("BleedCredit", credit);
+            former.putInt("Fractures", 1 << BodyPart.RIGHT_ARM.ordinal());
+            BodyConditionComponent loaded = new BodyConditionComponent(round.victim);
+            loaded.readFromNbt(former, lookup);
+            for (BodyPart part : List.of(BodyPart.CHEST, BodyPart.LEFT_LEG)) {
+                check(loaded.bleedingTier(part) == 3 && loaded.bleedTimer(part) == 7 && loaded.bleedAge(part) == 9
+                        && credit.equals(loaded.credit(part)), "the former keys give " + part + " the one bleeding");
+            }
+            check(!loaded.isBleeding(BodyPart.HEAD) && loaded.isFractured(BodyPart.RIGHT_ARM), "the rest as saved");
+
+            NbtCompound saved = new NbtCompound();
+            loaded.writeToNbt(saved, lookup);
+            check(saved.contains("Bleeding") && !saved.contains("BleedTier") && !saved.contains("BleedingParts")
+                    && !saved.contains("BleedCredit"), "only the new keys are written: " + saved);
+            BodyConditionComponent again = new BodyConditionComponent(round.victim);
+            again.readFromNbt(saved, lookup);
+            for (BodyPart part : BodyPart.values()) {
+                check(again.bleedingTier(part) == loaded.bleedingTier(part)
+                        && again.bleedTimer(part) == loaded.bleedTimer(part)
+                        && again.bleedAge(part) == loaded.bleedAge(part)
+                        && Objects.equals(again.credit(part), loaded.credit(part)), "round trip: " + part);
+            }
+            NbtCompound empty = new NbtCompound();
+            new BodyConditionComponent(round.victim).writeToNbt(empty, lookup);
+            check(empty.isEmpty(), "nothing is written for nothing: " + empty);
         } finally {
             round.restore();
         }
@@ -515,6 +732,12 @@ public final class BodyConditionGameTest implements FabricGameTest {
         int[] lost = new int[BodyPart.values().length];
         lost[part.ordinal()] = points;
         return lost;
+    }
+
+    private static void subtract(int[] pool, int points) {
+        for (int i = 0; i < pool.length; i++) {
+            pool[i] = Math.max(0, pool[i] - points);
+        }
     }
 
     private static int amplifier(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect) {
@@ -594,6 +817,26 @@ public final class BodyConditionGameTest implements FabricGameTest {
             DamageSource source = world.getDamageSources().playerAttack(attacker);
             return BodyHit.of(victim, source, attacker, GameConstants.DeathReasons.KNIFE)
                     .on(EnumSet.of(part), 1.0F).build();
+        }
+
+        /** {@code ticks} per-player steps of the service. / 服务的 {@code ticks} 次逐玩家步骤。 */
+        void tick(int ticks) {
+            for (int tick = 0; tick < ticks; tick++) {
+                BodyConditionService.tick(victim);
+            }
+        }
+
+        /**
+         * Like {@link #tick}, restoring the pool whenever the head falls below 10, for a long run of bleeding.
+         * 与 {@link #tick} 相同，但头部低于 10 时恢复血量池，用于长时间的出血。
+         */
+        void tickKeepingAlive(int ticks) {
+            for (int tick = 0; tick < ticks; tick++) {
+                BodyConditionService.tick(victim);
+                if (body.health(BodyPart.HEAD) < 10) {
+                    body.restoreAll();
+                }
+            }
         }
 
         int[] pool() {

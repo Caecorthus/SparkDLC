@@ -21,25 +21,27 @@ import java.util.List;
  * part) and the part's tooltip (a line per effect, through {@link BodyPartStatusLines}). Owner decision 2026-12-01:
  * a status shows on the part it concerns, and the states of the whole player sit on the head.
  * <ul>
- * <li>A bleeding part ({@link BodyConditions#isBleeding}) shows the effect of the player's bleeding tier: the tier is
- * the player's, the parts are where it bleeds.</li>
+ * <li>A bleeding part shows the effect of its own bleeding tier
+ * ({@link BodyConditions#bleedingTier(PlayerEntity, BodyPart)}; bleeding is per part), so its tooltip line names that
+ * part's tier.</li>
  * <li>A fractured limb ({@link BodyConditions#isFractured}) shows {@code broken_arm} or {@code broken_leg}. A destroyed
  * limb that is not fractured shows nothing: the portrait already greys it out.</li>
  * <li>The head also shows the states: {@code last_stand}, {@code fear}, {@code bloodlust}, {@code sedation} (the owner
  * named these four), then {@code pain} and {@code tremor}, which belong to no single part either.</li>
  * </ul>
- * Reads only what the owner's client is synced (its own bleeding parts, fractures and effects), so it answers for the
- * local player; with health mode off the bleeding and fracture reads answer nothing. Display only.
+ * Reads only what the owner's client is synced (its own per-part bleeding tiers, fractures and effects), so it answers
+ * for the local player; with health mode off the bleeding and fracture reads answer nothing. Display only.
  * 哪些伤病效果属于哪个部位，供“装备”面板正面像（在所属部位上画每个效果的图标）与部位提示框（经 {@link BodyPartStatusLines}
  * 每个效果一行）使用。所有者决定（2026-12-01）：状态显示在它所涉及的部位上，关于整个人的状态放在头部。
  * <ul>
- * <li>出血部位（{@link BodyConditions#isBleeding}）显示玩家当前出血等级的效果：等级属于玩家，部位是出血的地方。</li>
+ * <li>出血部位显示其自身出血等级的效果（{@link BodyConditions#bleedingTier(PlayerEntity, BodyPart)}；出血按部位计），因此其
+ * 提示行写出该部位的等级。</li>
  * <li>骨折的肢体（{@link BodyConditions#isFractured}）显示 {@code broken_arm} 或 {@code broken_leg}。损毁但未骨折的肢体不显示：
  * 正面像已将其置灰。</li>
  * <li>头部另外显示状态：{@code last_stand}、{@code fear}、{@code bloodlust}、{@code sedation}（所有者点名的四个），然后是同样不属于
  * 单一部位的 {@code pain} 与 {@code tremor}。</li>
  * </ul>
- * 只读取同步给拥有者客户端的内容（自己的出血部位、骨折与效果），因此回答的是本地玩家；血量模式关闭时出血与骨折的读取不返回任何
+ * 只读取同步给拥有者客户端的内容（自己各部位的出血等级、骨折与效果），因此回答的是本地玩家；血量模式关闭时出血与骨折的读取不返回任何
  * 内容。仅用于展示。
  */
 public final class BodyConditionMarks {
@@ -63,8 +65,8 @@ public final class BodyConditionMarks {
      */
     public static List<RegistryEntry<StatusEffect>> on(PlayerEntity player, BodyPart part) {
         List<RegistryEntry<StatusEffect>> marks = new ArrayList<>();
-        int tier = BodyConditions.bleedingTier(player);
-        if (tier > 0 && BodyConditions.isBleeding(player, part)) {
+        int tier = BodyConditions.bleedingTier(player, part);
+        if (tier > 0) {
             marks.add(BodyConditionEffects.bleeding(tier));
         }
         if (BodyConditions.isFractured(player, part)) {

@@ -39,17 +39,18 @@ public abstract class AbstractMedicalItem extends Item implements MedicalItem {
 
     /**
      * Whether a right-click use of {@code stack} (no part: the item picks its target, or acts on the whole body) would
-     * do something. The server answers with {@link MedicalTreatments#check}, which says a refusal on the action bar;
+     * do something. The server answers with {@link MedicalTreatments#checkHandUse}, which says a refusal on the action
+     * bar (not for the held use key's repeat right after an outcome);
      * the user's own client answers the same pure {@link MedicalRules#check} from its own synced state, so it neither
      * swings nor raises the item for a use the server will refuse (the interaction packet is sent either way, so the
      * server still says why). The item cooldown is refused by vanilla before {@code use} runs.
-     * 右键使用 {@code stack}（不指定部位：物品自选目标，或作用于全身）是否会起作用。服务端用 {@link MedicalTreatments#check}
-     * 回答，被拒绝时在动作栏说明；使用者自己的客户端用自身已同步的状态回答同一个纯逻辑 {@link MedicalRules#check}，因此不会为
+     * 右键使用 {@code stack}（不指定部位：物品自选目标，或作用于全身）是否会起作用。服务端用
+     * {@link MedicalTreatments#checkHandUse} 回答，被拒绝时在动作栏说明（紧接在结果之后、按住使用键产生的重复除外）；使用者自己的客户端用自身已同步的状态回答同一个纯逻辑 {@link MedicalRules#check}，因此不会为
      * 服务端将拒绝的使用挥手或举起物品（交互数据包照常发送，服务端仍会说明原因）。物品冷却由原版在 {@code use} 之前拒绝。
      */
     protected final MedicalCheck readiness(PlayerEntity user, ItemStack stack) {
         if (user instanceof ServerPlayerEntity player) {
-            return MedicalTreatments.check(player, stack, kind, null);
+            return MedicalTreatments.checkHandUse(player, stack, kind);
         }
         return MedicalRules.check(kind, MedicalBodyState.of(user), null, MedicalTreatments.usesLeft(stack, kind));
     }

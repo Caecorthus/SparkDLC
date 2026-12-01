@@ -35,6 +35,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * (the count drops by one, so a stack held by a slot or the cursor becomes empty in place). A creative player spends
  * nothing. A stack without durability counts as a fresh one, and any use removes it.</p>
  *
+ * <p><b>A held use key.</b> While the use key stays down, vanilla's client asks for the item use again every 4
+ * ticks once a use is over. A refusal of such a repeat (one within {@link #HELD_REPEAT_TICKS} of the last outcome said
+ * on the action bar, or of the last silent refusal) is not said, so "treatment complete" or "used" stays readable;
+ * letting go and pressing again is answered as usual.</p>
+ *
  * <p><b>Mood.</b> Wathe's mood ({@code PlayerMoodComponent}, 1 point = 0.01) changes only for a player whose role has a
  * REAL mood: Wathe's {@code setMood} resets anyone else's to full, so the change is skipped there.</p>
  *
@@ -50,6 +55,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * （{@link #usesLeft}）；消耗即增加损耗，用掉最后一点即移除物品（数量减一，因此槽位或光标上的物品堆原地变空）。创造模式玩家不消耗。
  * 没有耐久的物品堆视为全新，任何一次使用都会移除它。</p>
  *
+ * <p><b>按住使用键。</b>使用键一直按下时，原版客户端在一次使用结束后每 4 刻再次请求使用物品。对这种重复的拒绝（距上一次在动作
+ * 栏说明的结果、或上一次静默拒绝不超过 {@link #HELD_REPEAT_TICKS} 刻）不再说明，使“治疗完成”或“已使用”保持可读；松开后再按会照常
+ * 回答。</p>
+ *
  * <p><b>理智。</b>Wathe 的理智（{@code PlayerMoodComponent}，1 点 = 0.01）只对职业为真实理智的玩家改变：Wathe 的 {@code setMood}
  * 会把其他人的理智重置为满值，因此对他们跳过。</p>
  */
@@ -57,6 +66,13 @@ public final class MedicalTreatments {
     /** How long a medkit remembers the part it was working on between two steps. / 急救包在两步之间记住正在处理部位的时长。 */
     private static final int CURRENT_PART_MEMORY_TICKS = 2 * MedicalRules.MEDKIT_STEP_TICKS;
     private static final Map<UUID, CurrentPart> CURRENT_PARTS = new ConcurrentHashMap<>();
+    /**
+     * The longest gap between two item uses that the held use key repeats (vanilla repeats every 4 ticks; the rest is
+     * room for the network). / 按住使用键时两次物品使用之间被视为重复的最长间隔（原版每 4 刻重复一次；其余为网络留出余量）。
+     */
+    public static final int HELD_REPEAT_TICKS = 8;
+    /** When each player was last told an outcome, or last refused silently. / 每名玩家上次被告知结果或被静默拒绝的时刻。 */
+    private static final Map<UUID, Integer> QUIET_SINCE = new ConcurrentHashMap<>();
 
     private MedicalTreatments() {
     }
@@ -92,6 +108,27 @@ public final class MedicalTreatments {
     public static MedicalCheck check(ServerPlayerEntity player, ItemStack stack, MedicalKind kind,
                                      @Nullable BodyPart part) {
         MedicalCheck answer = gate(player, stack, kind, part);
+        refuse(player, answer);
+        return answer;
+    }
+
+    /**
+     * {@link #check(ServerPlayerEntity, ItemStack, MedicalKind, BodyPart)} for a right-click in hand (no part): a
+     * refusal of the held use key's repeat is not said (class comment). For the item classes.
+     * 手持右键（不指定部位）时的判定：对按住使用键所产生的重复的拒绝不予说明（见类注释）。供物品类调用。
+     */
+    public static MedicalCheck checkHandUse(ServerPlayerEntity player, ItemStack stack, MedicalKind kind) {
+        MedicalCheck answer = gate(player, stack, kind, null);
+        if (answer.ok()) {
+            return answer;
+        }
+        int now = now(player);
+        Integer since = QUIET_SINCE.get(player.getUuid());
+        if (since != null && now - since >= 0 && now - since <= HELD_REPEAT_TICKS) {
+            QUIET_SINCE.put(player.getUuid(), now);
+            return answer;
+        }
+        QUIET_SINCE.remove(player.getUuid());
         refuse(player, answer);
         return answer;
     }
@@ -136,9 +173,9 @@ public final class MedicalTreatments {
         Text itemName = stack.getName();
         treat(player, kind, target);
         spend(player, stack, cost);
-        player.sendMessage(target == null
+        sayOutcome(player, target == null
                 ? Text.translatable("message.sparkdlc.medical.used", itemName)
-                : Text.translatable("message.sparkdlc.medical.used_on", itemName, partName(target)), true);
+                : Text.translatable("message.sparkdlc.medical.used_on", itemName, partName(target)));
         return MedicalCheck.OK;
     }
 
@@ -171,7 +208,7 @@ public final class MedicalTreatments {
             refuse(player, answer);
             return false;
         }
-        int now = player.getServer() == null ? 0 : player.getServer().getTicks();
+        int now = now(player);
         CurrentPart remembered = CURRENT_PARTS.get(player.getUuid());
         BodyPart current = remembered != null && now - remembered.tick() <= CURRENT_PART_MEMORY_TICKS
                 ? remembered.part() : null;
@@ -190,12 +227,28 @@ public final class MedicalTreatments {
                 step.part() != null ? step.part() : current, usesLeft(stack, kind));
         if (next.finished()) {
             CURRENT_PARTS.remove(player.getUuid());
-            player.sendMessage(Text.translatable(next.type() == MedicalStep.Type.DONE
+            sayOutcome(player, Text.translatable(next.type() == MedicalStep.Type.DONE
                     ? "message.sparkdlc.medical.complete"
-                    : MedicalCheck.NOT_ENOUGH_USES.translationKey()), true);
+                    : MedicalCheck.NOT_ENOUGH_USES.translationKey()));
             return false;
         }
         return true;
+    }
+
+    /**
+     * A medkit treatment of {@code player} ended some other way than by its own last step (released, cancelled,
+     * interrupted, the player gone): forgets the part it was working on, so the next treatment starts afresh.
+     * {@code player} 的急救包治疗以其最后一步之外的方式结束（松开、取消、被打断、玩家离开）：忘记它正在处理的部位，使下一次治疗
+     * 重新开始。
+     */
+    public static void endTreatment(ServerPlayerEntity player) {
+        CURRENT_PARTS.remove(player.getUuid());
+    }
+
+    /** {@code player} left: forgets everything kept for them. / {@code player} 离开：忘记为其保存的一切。 */
+    static void forget(ServerPlayerEntity player) {
+        CURRENT_PARTS.remove(player.getUuid());
+        QUIET_SINCE.remove(player.getUuid());
     }
 
     /**
@@ -283,10 +336,14 @@ public final class MedicalTreatments {
         player.addStatusEffect(new StatusEffectInstance(BodyConditionEffects.sedation(), ticks, 0, false, false, true));
     }
 
-    /** The full duration again, whatever is left. / 无论剩余多少，重新开始完整时长。 */
+    /**
+     * The full duration again, whatever is left; no particles and no HUD icon (owner 2026-12-01: these effects have no
+     * icon of their own).
+     * 无论剩余多少，重新开始完整时长；无粒子、HUD 不显示图标（所有者 2026-12-01：这些效果没有自己的图标）。
+     */
     private static void restart(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, int ticks) {
         player.removeStatusEffect(effect);
-        player.addStatusEffect(new StatusEffectInstance(effect, ticks, 0, false, false, true));
+        player.addStatusEffect(new StatusEffectInstance(effect, ticks, 0, false, false, false));
     }
 
     private static void changeMood(ServerPlayerEntity player, float delta) {
@@ -330,6 +387,16 @@ public final class MedicalTreatments {
             return MedicalCheck.NOT_READY;
         }
         return answer;
+    }
+
+    /** Says an outcome on the action bar and opens the held-repeat window. / 在动作栏说明结果，并开启按住重复的窗口。 */
+    private static void sayOutcome(ServerPlayerEntity player, Text message) {
+        player.sendMessage(message, true);
+        QUIET_SINCE.put(player.getUuid(), now(player));
+    }
+
+    private static int now(ServerPlayerEntity player) {
+        return player.getServer() == null ? 0 : player.getServer().getTicks();
     }
 
     private static void refuse(ServerPlayerEntity player, MedicalCheck answer) {

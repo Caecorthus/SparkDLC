@@ -25,7 +25,8 @@ import org.jetbrains.annotations.Nullable;
  * in which any of these holds: the cursor stack is not the same stack instance as when the session started (put down,
  * swapped, merged into a slot, or the screen closed, which returns the cursor item), or it is empty, or its item
  * changed; the player's open screen handler changed; health mode is off; the player is no longer playing and alive in a
- * running round; the player is a spectator; the player left. A check that fails at the start (the same as
+ * running round; the player is a spectator; the player left; a lock that cancels an item use (a stun, a daze, a
+ * freeze, …; {@link MedicalSessions#interrupt}) hit the player, which the client cannot see. A check that fails at the start (the same as
  * {@link MedicalRules#check}, plus the item cooling down) starts no session. Every change to the cursor stack is sent
  * back at once (a {@code ScreenHandler#sendContentUpdates}).</p>
  *
@@ -39,7 +40,8 @@ import org.jetbrains.annotations.Nullable;
  * 做第一步，之后每 {@code MEDKIT_STEP_TICKS} 刻一步，直到治疗结束（无可治疗、付不起任何治疗或急救包用尽）。第二个数据包会替换进行中
  * 的会话（计时使用从零重新开始）。在任一下列条件成立的第一个服务端刻结束时，服务端取消会话，不再消耗任何东西：光标物品堆与会话开始
  * 时不是同一个实例（被放下、交换、并入槽位，或界面被关闭——关闭会归还光标物品），或已为空，或其物品变了；玩家打开的界面处理器变了；
- * 血量模式关闭；玩家不再在进行中的对局里在局且存活；玩家是旁观者；玩家离开。开始时判定失败（与 {@link MedicalRules#check} 相同，
+ * 血量模式关闭；玩家不再在进行中的对局里在局且存活；玩家是旁观者；玩家离开；取消物品使用的锁定（眩晕、饕餮眩晕、定身……；
+ * {@link MedicalSessions#interrupt}）作用于玩家，客户端看不到这一点。开始时判定失败（与 {@link MedicalRules#check} 相同，
  * 另加物品冷却中）则不开始会话。光标物品堆的每次变化都会立即发回（{@code ScreenHandler#sendContentUpdates}）。</p>
  */
 public record MedicalTreatC2SPayload(int part) implements CustomPayload {

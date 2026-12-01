@@ -569,7 +569,8 @@
     "health.PlayerEntityDestroyedStomachStaminaMixin",
     "health.GunShootPayloadArmStrainMixin",
     "health.KnifeStabPayloadArmStrainMixin",
-    "health.medical.PlayerEntityMedicalStaminaMixin"
+    "health.medical.PlayerEntityMedicalStaminaMixin",
+    "health.medical.LivingEntityMedicalUseLockMixin"
   ],
   "injectors": {
     "defaultRequire": 1

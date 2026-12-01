@@ -479,11 +479,13 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.health.BodyDamageService.registerRepeat(
                 dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService::repeatsShieldedHit);
 
-        // Last of the immunities, the R-03 serum (2026-12-01): every hit on a player with the effect is scaled ×0.75 on
-        // every part before armour and goes on; it voids nothing and spends nothing, so its place after every veto only
-        // means a voided hit is never scaled, and every shield still sees the scaled hit.
-        // 免疫的最后一项，R-03 试验剂（2026-12-01）：带有该效果的玩家所受的每一击在护甲之前于每个部位上 ×0.75 后继续；它不判
-        // 无效也不消耗任何东西，因此排在所有否决之后只意味着被判无效的受击从不被缩放，而每个护盾看到的仍是缩放后的受击。
+        // Last of the immunities, the R-03 serum (2026-12-01): every hit on a player with the effect gets a ×0.75 factor
+        // on every part and goes on; it voids nothing and spends nothing, so its place after every veto only means a
+        // voided hit is never scaled. The factor is collected with the others and applied, before armour, only when
+        // the hit lands (BodyDamageService); every later rule, shields included, is asked about the unscaled BodyHit.
+        // 免疫的最后一项，R-03 试验剂（2026-12-01）：带有该效果的玩家所受的每一击在每个部位上得到 ×0.75 的系数后继续；它不判
+        // 无效也不消耗任何东西，因此排在所有否决之后只意味着被判无效的受击从不被缩放。该系数与其他系数一起收集，只在受击落下时
+        // 于护甲之前生效（BodyDamageService）；之后的每条规则（包括护盾）被询问时看到的都是未缩放的 BodyHit。
         dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(MedicalEffects::answerR03Hit);
     }
 

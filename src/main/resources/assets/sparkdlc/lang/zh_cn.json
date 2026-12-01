@@ -4889,7 +4889,7 @@
   "effect.sparkdlc.bloodlust": "嗜血",
   "effect.sparkdlc.stimulated": "亢奋",
   "effect.sparkdlc.regenerating": "再生",
-  "effect.sparkdlc.r03": "R-03 试验剂",
+  "effect.sparkdlc.r03": "R-03",
   "message.sparkdlc.medical.refused.health_mode_off": "医疗物品只在血量模式下有效",
   "message.sparkdlc.medical.refused.not_eligible": "只有在对局中存活时才能接受治疗",
   "message.sparkdlc.medical.refused.not_ready": "该物品尚未就绪",

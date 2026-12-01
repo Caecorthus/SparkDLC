@@ -38,7 +38,8 @@ import org.jetbrains.annotations.Nullable;
  * when the cursor is empty or holds another item; when the screen's handler changed or the screen was removed; when the
  * health mode is off or the player is no longer playing and alive, or is a spectator. A new cursor instance that only
  * the server's resend of the same stack made (after each spent use) is adopted, not a cancel. A payload the server's
- * payload locks drop (safe time, stun, …) is not visible to the client, so the progress may show for it.</p>
+ * payload locks drop (safe time, stun, …) is not visible to the client, so the progress may show for it; nor is a
+ * stun or daze that ends a running session on the server (the server says "interrupted").</p>
  *
  * 在局内背包中把医疗物品用在身体部位上的客户端部分（所有者 2026-12-01；规范“Use flow”“Client inventory”）。光标上是医疗物品
  * （{@code MedicalItem}）且血量模式开启时，在“装备”正面像的部位上（不是护甲或耳机凹槽）按下左键会发送 {@link MedicalTreatC2SPayload}
@@ -50,7 +51,8 @@ import org.jetbrains.annotations.Nullable;
  * 以下情况结束：计时使用时间到；急救包在其部位上的判定不再通过（服务端那一步之后已无事可做）；某次槽位点击改变了光标物品堆（客户端
  * 对每次点击的预测与服务端的执行完全一致，因此实例要么两端都变、要么都不变）；光标为空或换了物品；界面的处理器变了或界面被移除；
  * 血量模式关闭，或玩家不再在局且存活，或成了旁观者。仅由服务端重发同一物品堆（每用掉一次之后）造成的新光标实例会被接纳，不算取消。
- * 被服务端数据包锁（安全时间、眩晕等）丢弃的数据包客户端看不到，因此这种情况下仍可能显示进度。</p>
+ * 被服务端数据包锁（安全时间、眩晕等）丢弃的数据包客户端看不到，因此这种情况下仍可能显示进度；在服务端结束进行中会话的眩晕或
+ * 饕餮眩晕同样看不到（服务端会提示“治疗被打断”）。</p>
  */
 public final class InventoryMedicalUse {
     private static @Nullable Running running;

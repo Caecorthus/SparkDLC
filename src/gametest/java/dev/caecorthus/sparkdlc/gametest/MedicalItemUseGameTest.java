@@ -19,6 +19,8 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalTreatments;
 import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
 import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -32,6 +34,7 @@ import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
@@ -40,6 +43,8 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
@@ -48,6 +53,7 @@ import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -264,6 +270,96 @@ public final class MedicalItemUseGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * A lock that cancels an item use also ends an inventory use (owner: a stun interrupts a use): the Taotie daze and
+     * the Engineer lock, which clear a use only while one runs, and a bare {@code clearActiveItem} (the Control Expert
+     * stun, feigns, sessions); vanilla's ordinary end of a use is no lock.
+     * 取消物品使用的锁定同样结束背包中的使用（所有者：眩晕会打断使用）：只在使用进行时才清除使用的饕餮眩晕与工程师定身，以及直接
+     * 调用的 {@code clearActiveItem}（控场专家眩晕、假死、会话）；原版正常结束使用不是锁定。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aLockInterruptsAnInventoryUse(TestContext context) {
+        Round round = new Round(context, "lock");
+        try {
+            round.begin(true);
+            var handler = round.player.currentScreenHandler;
+            round.body.setHealth(BodyPart.ABDOMEN, 0);
+            ItemStack kit = new ItemStack(SparkDlcItems.proSurgeryKit());
+            handler.setCursorStack(kit);
+
+            MedicalSessions.start(round.player, BodyPart.ABDOMEN);
+            check(MedicalSessions.isRunning(round.player), "the session started");
+            round.player.stopUsingItem();
+            check(MedicalSessions.isRunning(round.player), "an ordinary end of a use is no lock");
+
+            round.overlays.clear();
+            TaotieHeadDaze.apply(round.player, 40);
+            check(!MedicalSessions.isRunning(round.player), "the Taotie daze interrupts it");
+            check(round.saidLast("message.sparkdlc.medical.interrupted"), "and says so");
+            TaotieHeadDaze.clear(round.player);
+
+            MedicalSessions.start(round.player, BodyPart.ABDOMEN);
+            check(MedicalSessions.isRunning(round.player), "started again");
+            EngineerStunnedPlayerComponent.KEY.get(round.player).freeze(40);
+            check(!MedicalSessions.isRunning(round.player), "the Engineer lock (and Jester freeze) interrupts it");
+            EngineerStunnedPlayerComponent.KEY.get(round.player).clear();
+
+            MedicalSessions.start(round.player, BodyPart.ABDOMEN);
+            check(MedicalSessions.isRunning(round.player), "started a third time");
+            round.player.clearActiveItem();
+            check(!MedicalSessions.isRunning(round.player), "a bare clearActiveItem (a stun) interrupts it");
+            check(kit.getDamage() == 0 && handler.getCursorStack() == kit, "nothing was spent");
+            handler.setCursorStack(ItemStack.EMPTY);
+        } finally {
+            TaotieHeadDaze.clear(round.player);
+            EngineerStunnedPlayerComponent.KEY.get(round.player).clear();
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The held use key's repeat right after an outcome is refused silently, so "treatment complete" stays readable;
+     * a press after the repeat window is answered again.
+     * 紧接在结果之后、按住使用键产生的重复被静默拒绝，使“治疗完成”保持可读；重复窗口之后的按下会再次得到回答。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aHeldRepeatAfterAnOutcomeIsNotSaid(TestContext context) {
+        Round round = new Round(context, "repeat");
+        try {
+            round.begin(true);
+            ItemStack afak = round.hold(SparkDlcItems.afak());
+            round.bleed(BodyPart.CHEST, 1);
+            check(afak.use(round.world, round.player, Hand.MAIN_HAND).getResult() == ActionResult.CONSUME,
+                    "the hold started");
+            round.holdFor(afak, 20);
+            check(!round.player.isUsingItem() && round.saidLast("message.sparkdlc.medical.complete"),
+                    "complete: the hold ended");
+            int said = round.overlays.size();
+            check(afak.use(round.world, round.player, Hand.MAIN_HAND).getResult() == ActionResult.FAIL,
+                    "the repeat is refused");
+            check(round.overlays.size() == said, "silently: complete stays on the action bar");
+        } finally {
+            // The fake round ends now: tests of the same batch start theirs while this one waits.
+            // 伪造的对局现在就结束：本测试等待期间，同批次的测试会开始它们自己的对局。
+            round.restore();
+        }
+        context.waitAndRun(MedicalTreatments.HELD_REPEAT_TICKS + 2, () -> {
+            try {
+                round.overlays.clear();
+                ItemStack again = round.hold(SparkDlcItems.afak());
+                check(again.use(round.world, round.player, Hand.MAIN_HAND).getResult() == ActionResult.FAIL,
+                        "a new press after the window is refused (no round now)");
+                check(round.overlays.size() == 1 && round.overlays.get(0).getContent()
+                        instanceof TranslatableTextContent content
+                        && content.getKey().startsWith("message.sparkdlc.medical.refused."), "and says why");
+            } finally {
+                round.player.getInventory().clear();
+            }
+            context.complete();
+        });
+    }
+
     // ---- helpers / 辅助 ----
 
     private static int sedation(ServerPlayerEntity player) {
@@ -279,6 +375,8 @@ public final class MedicalItemUseGameTest implements FabricGameTest {
         final ServerPlayerEntity player;
         final BodyHealthComponent body;
         final BodyConditionComponent condition;
+        /** The patient's action-bar messages, in order. / 病人的动作栏消息，按顺序。 */
+        final List<Text> overlays;
         private final GameWorldComponent.GameStatus statusBefore;
         private final boolean modeBefore;
 
@@ -290,6 +388,7 @@ public final class MedicalItemUseGameTest implements FabricGameTest {
             modeBefore = mode.isEnabled();
             other = newPlayer(context, name + "_other");
             player = newPlayer(context, name + "_patient");
+            overlays = ((DeafNetworkHandler) player.networkHandler).overlays;
             Vec3d feet = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(1, 2, 1)));
             player.setPosition(feet);
             other.setPosition(feet.add(-2.0, 0.0, 0.0));
@@ -356,6 +455,12 @@ public final class MedicalItemUseGameTest implements FabricGameTest {
             condition.readFromNbt(tag, world.getRegistryManager());
         }
 
+        /** Whether the last action-bar message has {@code key}. / 最后一条动作栏消息是否为 {@code key}。 */
+        boolean saidLast(String key) {
+            return !overlays.isEmpty() && overlays.get(overlays.size() - 1).getContent()
+                    instanceof TranslatableTextContent content && content.getKey().equals(key);
+        }
+
         void restore() {
             MedicalSessions.cancel(player);
             player.clearActiveItem();
@@ -386,8 +491,13 @@ public final class MedicalItemUseGameTest implements FabricGameTest {
         return player;
     }
 
-    /** Sends nothing; its superclass makes it the player's handler. / 不发送任何数据。 */
+    /**
+     * Sends nothing, but keeps the action-bar messages; its superclass makes it the player's handler.
+     * 不发送任何数据，但记下动作栏消息；其父类使它成为玩家的处理器。
+     */
     private static final class DeafNetworkHandler extends ServerPlayNetworkHandler {
+        final List<Text> overlays = new ArrayList<>();
+
         DeafNetworkHandler(ServerPlayerEntity player) {
             super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
                     ConnectedClientData.createDefault(player.getGameProfile(), false));
@@ -395,6 +505,9 @@ public final class MedicalItemUseGameTest implements FabricGameTest {
 
         @Override
         public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+            if (packet instanceof GameMessageS2CPacket message && message.overlay()) {
+                overlays.add(message.content());
+            }
         }
     }
 

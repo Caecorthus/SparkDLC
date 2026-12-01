@@ -1933,7 +1933,7 @@ Current build baseline:
     +100 per kill (`KillPlayer.AFTER`, a killer other than the victim), both through `addToBalance` and both only in
     an ACTIVE round for a living, survival, not Wraith-restricted Fruit Vendor. The kill reward does not look at the
     victim's faction, and an Impostor holder also keeps the trait's own kill coins.
-  - Fruit (`item/fruit/`, registered last in `SparkDlcItems.registerRoleItems`): banana (4 / 0.4), orange (3 / 0.3),
+  - Fruit (`item/fruit/`, registered in `SparkDlcItems.registerRoleItems` right before the medical items, which come last): banana (4 / 0.4), orange (3 / 0.3),
     enlightenment berry (2 / 0.2), all always edible. They are real food, so for anyone who eats one Wathe's
     `eatFood` hook completes the eat task, as platter food does. `BananaItem` hands the eater a banana peel (inventory,
     else dropped); `EffectFruitItem` adds Speed II for 8 s (orange) or vanilla Glowing for 12 s (berry), which every

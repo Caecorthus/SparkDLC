@@ -378,9 +378,11 @@ public final class MedicalItemsGameTest implements FabricGameTest {
             expect(MedicalTreatments.apply(round.player, stack(MedicalKind.STIMULANT), MedicalKind.STIMULANT, null),
                     MedicalCheck.OK, "stimulant");
             check(duration(round.player, MedicalEffects.stimulated()) == 1200, "restarted at 60 s");
+            check(hidden(round.player, MedicalEffects.stimulated()), "stimulated: no icon, no particles");
             expect(MedicalTreatments.apply(round.player, stack(MedicalKind.R03_SERUM), MedicalKind.R03_SERUM, null),
                     MedicalCheck.OK, "r03");
             check(duration(round.player, MedicalEffects.r03()) == 1200, "R-03 for 60 s");
+            check(hidden(round.player, MedicalEffects.r03()), "R-03: no icon, no particles");
         } finally {
             round.restore();
         }
@@ -404,6 +406,7 @@ public final class MedicalItemsGameTest implements FabricGameTest {
             check(round.body.health(BodyPart.LEFT_ARM) == 10 && round.body.health(BodyPart.RIGHT_LEG) == 10,
                     "destroyed limbs at 10");
             check(duration(round.player, MedicalEffects.regenerating()) == 300, "regenerating for 15 s");
+            check(hidden(round.player, MedicalEffects.regenerating()), "regenerating: no icon, no particles");
             var regenerating = MedicalEffects.regenerating().value();
             check(!regenerating.canApplyUpdateEffect(300, 0) && regenerating.canApplyUpdateEffect(281, 0)
                     && regenerating.canApplyUpdateEffect(1, 0) && !regenerating.canApplyUpdateEffect(280, 0),
@@ -627,6 +630,16 @@ public final class MedicalItemsGameTest implements FabricGameTest {
 
     private static int sedation(ServerPlayerEntity player) {
         return duration(player, BodyConditionEffects.sedation());
+    }
+
+    /**
+     * Whether {@code effect} is on with no HUD icon and no particles (owner 2026-12-01: these effects have no icon).
+     * {@code effect} 是否生效且无 HUD 图标、无粒子（所有者 2026-12-01：这些效果没有图标）。
+     */
+    private static boolean hidden(ServerPlayerEntity player,
+                                  net.minecraft.registry.entry.RegistryEntry<net.minecraft.entity.effect.StatusEffect> effect) {
+        StatusEffectInstance instance = player.getStatusEffect(effect);
+        return instance != null && !instance.shouldShowIcon() && !instance.shouldShowParticles();
     }
 
     private static int duration(ServerPlayerEntity player,

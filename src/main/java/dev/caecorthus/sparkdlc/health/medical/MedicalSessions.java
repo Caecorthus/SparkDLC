@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.health.medical;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.ScreenHandler;
@@ -20,27 +21,36 @@ import java.util.concurrent.ConcurrentHashMap;
  * ({@code player.currentScreenHandler.getCursorStack()}), never from the payload. An instant kind acts at once
  * ({@link MedicalTreatments#apply}); a timed kind or a medkit is first checked, then runs as a session (one per
  * player; a new click replaces it), ticked at the end of every server tick: a timed use applies when its use time is
- * up, a medkit makes a step every {@link MedicalRules#MEDKIT_STEP_TICKS} ticks ({@link MedicalTreatments#medkitTick})
- * until it says the treatment is over. Whatever a use spends on the cursor stack (damage, or the stack removed) is
+ * up, a medkit makes a step every {@link MedicalRules#MEDKIT_STEP_TICKS} ticks after the tick the click arrived in
+ * ({@link MedicalTreatments#medkitTick}) until it says the treatment is over. Both keep the timing of the same item
+ * held in the hand (a timed use applies at the end of tick {@code T + useTicks - 1}, a medkit steps at {@code T + 20},
+ * {@code T + 40}, … for a click handled in tick {@code T}). Whatever a use spends on the cursor stack (damage, or the stack removed) is
  * synced to the client at once.
  *
  * <p><b>Cancellation</b> (exactly what {@link MedicalTreatC2SPayload} documents for the client): the cursor stack is
  * no longer the very stack the session started with (put down, swapped, or the screen closed, which returns the
  * cursor item), or is empty, or its item changed; the player is no longer one the body pool covers
- * ({@link BodyDamageService#applies}: health mode off, round over, dead) or is a spectator; the player left. A
- * cancelled timed use spends nothing; a player who put the item down or closed the screen is told "interrupted".</p>
+ * ({@link BodyDamageService#applies}: health mode off, round over, dead) or is a spectator; the player left; a stun,
+ * daze or any other lock that cancels an item use ({@link #interrupt}: every {@code clearActiveItem} that is not
+ * vanilla's own end of a use, through {@code LivingEntityMedicalUseLockMixin}, and the lock sites that clear a use only
+ * while one runs, which call it themselves), as such a lock cancels the same item held in the hand (owner: a stun
+ * interrupts a use). A cancelled timed use spends nothing; a player who put the item down, closed the screen or was
+ * locked is told "interrupted".</p>
  *
  * 在背包中开始的医疗使用（所有者 2026-12-01）：玩家把医疗物品拿在光标上，点击装备肖像上的一个身体部位，发出
  * {@link MedicalTreatC2SPayload}。物品从光标读取（{@code player.currentScreenHandler.getCursorStack()}），绝不取自数据包。即时种类
  * 立即生效（{@link MedicalTreatments#apply}）；计时种类与急救包先判定，再作为会话进行（每名玩家一个；新的点击会替换它），在每个
- * 服务端刻结束时推进：计时使用在使用时间到时生效，急救包每 {@link MedicalRules#MEDKIT_STEP_TICKS} 刻做一步
- * （{@link MedicalTreatments#medkitTick}），直到它表示治疗结束。使用在光标物品堆上的任何消耗（损耗，或物品被移除）都立即同步给
+ * 服务端刻结束时推进：计时使用在使用时间到时生效，急救包自点击到达的那一刻起每 {@link MedicalRules#MEDKIT_STEP_TICKS} 刻做一步
+ * （{@link MedicalTreatments#medkitTick}），直到它表示治疗结束。两者都与手持同一物品的时机一致（点击在第 {@code T} 刻处理时，计时
+ * 使用在第 {@code T + useTicks - 1} 刻结束时生效，急救包在 {@code T + 20}、{@code T + 40}……刻各做一步）。使用在光标物品堆上的任何消耗（损耗，或物品被移除）都立即同步给
  * 客户端。
  *
  * <p><b>取消</b>（与 {@link MedicalTreatC2SPayload} 为客户端写明的完全一致）：光标物品堆不再是会话开始时的那一个实例（被放下、
  * 被交换，或界面被关闭——关闭会归还光标物品），或已为空，或其物品变了；玩家不再被部位血量池覆盖（{@link BodyDamageService#applies}：
- * 血量模式关闭、对局结束、死亡）或成了旁观者；玩家离开。被取消的计时使用不消耗任何东西；放下物品或关闭界面的玩家会看到“治疗被
- * 打断”。</p>
+ * 血量模式关闭、对局结束、死亡）或成了旁观者；玩家离开；眩晕、饕餮眩晕或任何取消物品使用的锁定（{@link #interrupt}：经由
+ * {@code LivingEntityMedicalUseLockMixin}，凡不是原版自身结束使用的 {@code clearActiveItem}；以及只在使用进行时才清除使用的锁定点，
+ * 它们自行调用），与这类锁定取消手持的同一物品一致（所有者：眩晕会打断使用）。被取消的计时使用不消耗任何东西；放下物品、关闭界面或
+ * 被锁定的玩家会看到“治疗被打断”。</p>
  */
 public final class MedicalSessions {
     private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
@@ -55,6 +65,10 @@ public final class MedicalSessions {
         }
         registered = true;
         ServerTickEvents.END_SERVER_TICK.register(MedicalSessions::tick);
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            SESSIONS.remove(handler.player.getUuid());
+            MedicalTreatments.forget(handler.player);
+        });
     }
 
     /**
@@ -64,7 +78,9 @@ public final class MedicalSessions {
      * 医疗物品时不做任何事。
      */
     public static void start(ServerPlayerEntity player, BodyPart part) {
-        SESSIONS.remove(player.getUuid());
+        if (SESSIONS.remove(player.getUuid()) != null) {
+            MedicalTreatments.endTreatment(player);
+        }
         ScreenHandler handler = player.currentScreenHandler;
         ItemStack cursor = handler.getCursorStack();
         MedicalKind kind = MedicalTreatments.kindOf(cursor);
@@ -88,7 +104,24 @@ public final class MedicalSessions {
 
     /** Ends {@code player}'s session, if any, silently. / 静默结束 {@code player} 的会话（如有）。 */
     public static void cancel(ServerPlayerEntity player) {
-        SESSIONS.remove(player.getUuid());
+        if (SESSIONS.remove(player.getUuid()) != null) {
+            MedicalTreatments.endTreatment(player);
+        }
+    }
+
+    /**
+     * A lock that cancels item uses (stun, daze, freeze, session, feign …) hit {@code player}: ends their session, if
+     * any, and says "interrupted". Called for every cancelled item use ({@code LivingEntityMedicalUseLockMixin}) and by
+     * the lock sites that clear an item use only while one runs, since an inventory use runs with no item use.
+     * 取消物品使用的锁定（眩晕、饕餮眩晕、定身、会话、假死……）作用于 {@code player}：结束其会话（如有）并提示“治疗被打断”。每次被
+     * 取消的物品使用都会调用（{@code LivingEntityMedicalUseLockMixin}），只在使用进行时才清除使用的锁定点也会自行调用，因为背包中的
+     * 使用并不是一次物品使用。
+     */
+    public static void interrupt(ServerPlayerEntity player) {
+        if (SESSIONS.remove(player.getUuid()) != null) {
+            MedicalTreatments.endTreatment(player);
+            MedicalTreatments.sendInterrupted(player);
+        }
     }
 
     private static void tick(MinecraftServer server) {
@@ -97,6 +130,7 @@ public final class MedicalSessions {
             Session session = sessions.next();
             if (!session.advance(server)) {
                 sessions.remove();
+                MedicalTreatments.endTreatment(session.player);
             }
         }
     }
@@ -141,7 +175,10 @@ public final class MedicalSessions {
             }
             ticks++;
             if (kind.continuous()) {
-                if (ticks % MedicalRules.MEDKIT_STEP_TICKS != 0) {
+                // ticks - 1 whole ticks have passed since the click's tick, as the hand's hold counts them (MedkitItem).
+                // 自点击所在的那一刻起已经过 ticks - 1 个完整刻，与手持按住的计数方式相同（MedkitItem）。
+                int held = ticks - 1;
+                if (held <= 0 || held % MedicalRules.MEDKIT_STEP_TICKS != 0) {
                     return true;
                 }
                 boolean goesOn = MedicalTreatments.medkitTick(player, stack, kind, part);

@@ -87,6 +87,7 @@ public final class MedkitItem extends AbstractMedicalItem {
     @Override
     public void onStoppedUsing(ItemStack stack, World world, LivingEntity user, int remainingUseTicks) {
         if (user instanceof ServerPlayerEntity player) {
+            MedicalTreatments.endTreatment(player);
             MedicalTreatments.sendInterrupted(player);
         }
     }

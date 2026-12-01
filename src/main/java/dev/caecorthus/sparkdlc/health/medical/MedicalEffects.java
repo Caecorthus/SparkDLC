@@ -14,9 +14,10 @@ import java.util.Arrays;
 
 /**
  * The status effects of the medical items (owner 2026-12-01), registered once from {@code SparkDLC#registerBodyHealth}
- * right after the body conditions' effects. Stable ids, icons {@code textures/mob_effect/<id>.png}, names
- * {@code effect.sparkdlc.<id>}; all beneficial, given by the items (a new dose restarts the full duration) or by
- * {@code /effect}:
+ * right after the body conditions' effects. Stable ids, names {@code effect.sparkdlc.<id>}, no icon of their own
+ * (owner 2026-12-01: no {@code mob_effect} texture ships, the items apply them with no particles and
+ * {@code showIcon = false}, and the portrait's head marks leave them out); all beneficial, given by the items (a new
+ * dose restarts the full duration) or by {@code /effect}:
  * <ul>
  *     <li>{@code sparkdlc:stimulated} (Stamina Stimulant, 60 s): Wathe's max stamina +50 %, stamina regeneration ×1.5
  *     ({@link MedicalStamina});</li>
@@ -28,9 +29,10 @@ import java.util.Arrays;
  * </ul>
  * With health mode off the effects still exist; their body effects do nothing (the pool is not hit or healed).
  *
- * 医疗物品的状态效果（所有者 2026-12-01），由 {@code SparkDLC#registerBodyHealth} 在伤病状态效果之后注册一次。稳定 id，图标
- * {@code textures/mob_effect/<id>.png}，名称 {@code effect.sparkdlc.<id>}；全部为有益效果，由物品给予（再次使用会重新开始完整
- * 时长）或由 {@code /effect} 给予：
+ * 医疗物品的状态效果（所有者 2026-12-01），由 {@code SparkDLC#registerBodyHealth} 在伤病状态效果之后注册一次。稳定 id，名称
+ * {@code effect.sparkdlc.<id>}，没有自己的图标（所有者 2026-12-01：不附带 {@code mob_effect} 贴图，物品施加时无粒子且
+ * {@code showIcon = false}，肖像的头部标记也不显示它们）；全部为有益效果，由物品给予（再次使用会重新开始完整时长）或由
+ * {@code /effect} 给予：
  * <ul>
  *     <li>{@code sparkdlc:stimulated}（耐力增强剂，60 秒）：Wathe 体力上限 +50%，体力恢复 ×1.5（{@link MedicalStamina}）；</li>
  *     <li>{@code sparkdlc:regenerating}（再生强效剂，15 秒）：每个部位每秒恢复 10 点（{@link MedicalEffect}）；体力上限 −50%，

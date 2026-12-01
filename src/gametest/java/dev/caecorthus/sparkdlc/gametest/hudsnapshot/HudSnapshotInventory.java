@@ -29,9 +29,14 @@ import org.jetbrains.annotations.Nullable;
  *                   其后为虚构乘客），用于让“技能”面板溢出；0 表示保持为空（与伪造对局一致）
  * @param pageTurn   which panel's ▶ arrow is clicked once, through the screen's own mouse handling, before the picture
  *                   / 拍摄前通过界面自身的鼠标处理点击一次哪个面板的 ▶ 箭头
+ * @param cursor     the item put on the client's cursor once the screen is open (the server's cursor stays empty), or
+ *                   null / 界面打开后放到客户端光标上的物品（服务端光标保持为空）；没有则为 null
+ * @param press      whether the screen's own mouse handling gets one left click at the hover spot before the picture,
+ *                   which is shot one settle time later / 拍摄前是否通过界面自身的鼠标处理在悬停位置左键点击一次；点击后再
+ *                   等待一个稳定时间才拍摄
  */
 record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int balance, @Nullable Identifier witchSkill,
-        Hover hover, int extraShop, int roster, PageTurn pageTurn) {
+        Hover hover, int extraShop, int roster, PageTurn pageTurn, @Nullable Supplier<Item> cursor, boolean press) {
 
     /**
      * Where the cursor is put; NONE parks it at the top edge, away from every widget; HELMET is the worn helmet's armour
@@ -77,11 +82,25 @@ record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int bala
     }
 
     HudSnapshotInventory withHover(Hover where) {
-        return new HudSnapshotInventory(slots, headset, balance, witchSkill, where, extraShop, roster, pageTurn);
+        return new HudSnapshotInventory(slots, headset, balance, witchSkill, where, extraShop, roster, pageTurn, cursor,
+                press);
     }
 
     HudSnapshotInventory withPageTurn(PageTurn which) {
-        return new HudSnapshotInventory(slots, headset, balance, witchSkill, hover, extraShop, roster, which);
+        return new HudSnapshotInventory(slots, headset, balance, witchSkill, hover, extraShop, roster, which, cursor,
+                press);
+    }
+
+    /** The same inventory with {@code item} on the cursor. / 光标上放着 {@code item} 的同一背包。 */
+    HudSnapshotInventory withCursor(Supplier<Item> item) {
+        return new HudSnapshotInventory(slots, headset, balance, witchSkill, hover, extraShop, roster, pageTurn, item,
+                press);
+    }
+
+    /** The same inventory, clicked once at the hover spot. / 在悬停位置点击一次的同一背包。 */
+    HudSnapshotInventory withPress() {
+        return new HudSnapshotInventory(slots, headset, balance, witchSkill, hover, extraShop, roster, pageTurn, cursor,
+                true);
     }
 
     static final class Builder {
@@ -128,7 +147,7 @@ record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int bala
 
         HudSnapshotInventory build() {
             return new HudSnapshotInventory(List.copyOf(slots), headset, balance, witchSkill, Hover.NONE, extraShop,
-                    roster, PageTurn.NONE);
+                    roster, PageTurn.NONE, null, false);
         }
     }
 }

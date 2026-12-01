@@ -4940,5 +4940,10 @@
   "item.sparkdlc.medical.tooltip.continuous": "按住右键：每秒治疗一步，直到身体健康",
   "item.sparkdlc.medical.tooltip.uses": "剩余次数：%s / %s",
   "item.sparkdlc.medical.tooltip.inventory": "也可以在背包中拿起它，点击肖像上的身体部位",
-  "item.sparkdlc.medical.tooltip.health_mode": "只在血量模式下有效"
+  "item.sparkdlc.medical.tooltip.health_mode": "只在血量模式下有效",
+  "gui.sparkdlc.medical.use_on": "点击：用于%s",
+  "gui.sparkdlc.medical.use_on_timed": "点击：用于%s（%s 秒）",
+  "gui.sparkdlc.medical.use": "点击：使用",
+  "gui.sparkdlc.medical.use_timed": "点击：使用（%s 秒）",
+  "gui.sparkdlc.medical.treat_from": "点击：开始治疗，先治%s"
 }

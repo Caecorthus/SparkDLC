@@ -4940,5 +4940,10 @@
   "item.sparkdlc.medical.tooltip.continuous": "Hold right-click: one treatment step per second until you are healthy",
   "item.sparkdlc.medical.tooltip.uses": "Uses left: %s / %s",
   "item.sparkdlc.medical.tooltip.inventory": "Or pick it up in the inventory and click a body part on the portrait",
-  "item.sparkdlc.medical.tooltip.health_mode": "Works only in health mode"
+  "item.sparkdlc.medical.tooltip.health_mode": "Works only in health mode",
+  "gui.sparkdlc.medical.use_on": "Click: use it on the %s",
+  "gui.sparkdlc.medical.use_on_timed": "Click: use it on the %s (%s s)",
+  "gui.sparkdlc.medical.use": "Click: use it",
+  "gui.sparkdlc.medical.use_timed": "Click: use it (%s s)",
+  "gui.sparkdlc.medical.treat_from": "Click: treat, starting with the %s"
 }

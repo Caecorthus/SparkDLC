@@ -1035,7 +1035,9 @@ Current build baseline:
     `bodyguard_sacrifice` (voiding it would make the protected valid target unkillable), the Tofana retaliation, a
     shot the Dominator forces out of a Specter (`DominatorForcedShotScope.isFiring`) and a Charon pardon replay
     (`FerrymanPardonService.isReplayingHeldKill`). A new death reason that credits a player who did not attack the
-    victim must join `NON_ATTACK_REASONS`.
+    victim must join `NON_ATTACK_REASONS`. In body-health mode the same test voids a hit on such a victim before it
+    lands (`SpecterOtherworldService.answerHit`, an immunity of the pool), so a blast wounds a rejected target no
+    more than it could kill one.
     `SpecterOtherworldKnifeMixin` and `SpecterOtherworldGunMixin` (Wathe knife / gun receiver HEAD, priority 900) only
     drop a stab or shot that rule would void, with no side effects (no record, cooldown, Veteran use, spent derringer
     or shot-an-innocent revolver loss); every other stab or shot runs Wathe's receiver and all its guards (SparkTraits,
@@ -2938,7 +2940,13 @@ Current build baseline:
     evicts the least recently used beyond 512. A Charon's expired pardon replays its held kill up to 30 ticks later outside
     any scope; that replay never rolls (`FerrymanPardonService.isReplayingHeldKill`): the held kill already passed this
     hook un-deflected. Visor up + origin in the head-yaw front hemisphere (D3)
-    never rolls. A ricochet only cancels the kill: the shooter's innocent-shot punishment and mood loss (decided before
+    never rolls. Health mode (owner 2026-11-30): for a victim the body-health pool covers (`BodyDamageService.applies`)
+    `interceptKill` answers no and the roll moves to the hit, `BearRicochetService.answerHit`, the last shield of
+    `SparkDLC#registerBodyHitRules`: only a hit that strikes the head rolls, once, by the same eligibility, memo, visor
+    and front rules (origin: an open `RangedOriginScope`, else the hit's own origin such as the blast centre, else the
+    fallbacks above; a blast landed outside any scope names its source by its centre), and a deflection lands the
+    head's share at `BearRules.RICOCHET_HEAD_SHARE` (10 %) before armour, the helmet's own included, while every other
+    part takes its damage whole; a hit still lethal kills. With health mode off nothing changed. A ricochet only cancels the kill: the shooter's innocent-shot punishment and mood loss (decided before
     `killPlayer` in Wathe's receiver and USEC's `killAndPunish`) stay, kill-time effects (Conscience, owner Q4 "吃不到") do not
     fire. TR survivor debuffs still apply; owner Q3 (2026-11-06) gave them a roll of their own, superseded 2026-11-13:
     `BearRicochetService.deflectsAfterEffect` from `TrShellEffect` is another attempt of the same shell (the token
@@ -5085,8 +5093,10 @@ SparkFactionAPI `ForcedCooldowns.raiseAll(player, CooldownKind.ITEM, …)` (exac
 untouched; the registry's exemptions skip the Seeker car and NoellesRoles `timed_bomb`, whose cooldown is the Bomber
 pass gate); a hand-held
 stab, recognised only by `FiendStabScope` around Wathe's `KnifeStabPayload` receiver, +50 gold and 4 notes
-(in body-health mode the blocked kill is the stab's lethal blow, so the stabs the Fiend's pool survives pay nothing,
-and a lethal plain knife click, which settles outside that receiver, pays nothing either);
+(in body-health mode the immunity answers every hit before it lands, `FiendImmunityService.answerHit`, a barrier
+among the pool's immunities in `SparkDLC#registerBodyHitRules`: the hit does nothing, its attacker pays what a kill
+costs, and the feign and the reaction fire once per blocked hit; a plain knife click, which settles outside that
+receiver, counts as hand-held through `FiendStabScope.isKnifeClick`);
 `wathe:bat_hit` and `sparkdlc:ceremonial_blade` +100 gold. A bomb the Fiend passed that kills its direct
 recipient pays +50 only while the Fiend is still dormant (server-only `FiendBombLedger`). The Taotie cannot
 swallow a dormant Fiend (SparkWitch guard on NoellesRoles `TaotiePlayerComponent.swallowPlayer`; SparkFactionAPI's

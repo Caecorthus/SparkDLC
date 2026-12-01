@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.jester;
 
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -75,8 +77,7 @@ public final class JesterMomentService {
             return false;
         }
         boolean isJester = GameWorldComponent.KEY.get(victim.getWorld()).isRole(victim, Noellesroles.JESTER);
-        boolean leavingGame = GameConstants.DeathReasons.ESCAPED.equals(deathReason)
-                || GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.equals(deathReason);
+        boolean leavingGame = leavesGame(deathReason);
         if (!JesterMomentRules.blocksKillDuringFakeDeath(isJester, jester.spectatorTicks, leavingGame)) {
             if (isJester && leavingGame) {
                 jester.reset();
@@ -89,6 +90,48 @@ public final class JesterMomentService {
         GameRecordManager.recordGlobalEvent(victim.getServerWorld(),
                 RoleKitReplayFormatters.JESTER_FAKE_DEATH_KILL_BLOCKED, victim, extra);
         return true;
+    }
+
+    /**
+     * The Jester's two still states as immunities of the body-health pool ({@code SparkDLC#registerBodyHitRules}),
+     * each by the test of the kill hook that guards it, with nothing written: the fake corpse
+     * ({@link JesterMomentRules#blocksKillDuringFakeDeath}, the test of {@link #blocksFakeDeathKill}; the corpse is a
+     * spectator, so in practice only what vanilla lets hurt a spectator reaches it), and NoellesRoles' stasis after
+     * the revive ({@link #inStasis}). Leaving the game is not blocked by either, as for the kill. A voided hit records
+     * nothing and resets nothing: the kill hooks do that when a death is refused.
+     * 小丑的两种静止状态作为部位血量池的免疫（{@code SparkDLC#registerBodyHitRules}），各自沿用守护它的击杀钩子的判定，且不写入
+     * 任何东西：假尸体（{@link JesterMomentRules#blocksKillDuringFakeDeath}，即 {@link #blocksFakeDeathKill} 的判定；假尸体是
+     * 旁观者，因此实际上只有原版允许伤及旁观者的来源才会到达这里），以及 NoellesRoles 复活后的禁锢（{@link #inStasis}）。与击杀
+     * 相同，两者都不阻止离开游戏。被判无效的受击不做记录、不做重置：拒绝死亡时由击杀钩子负责这些。
+     */
+    public static BodyHitAnswer answerHit(BodyHit hit) {
+        ServerPlayerEntity victim = hit.victim();
+        if (!GameWorldComponent.KEY.get(victim.getWorld()).isRole(victim, Noellesroles.JESTER)) {
+            return BodyHitAnswer.pass();
+        }
+        JesterPlayerComponent jester = JesterPlayerComponent.KEY.get(victim);
+        boolean leavingGame = leavesGame(hit.deathReason());
+        return JesterMomentRules.blocksKillDuringFakeDeath(true, jester.spectatorTicks, leavingGame)
+                || inStasis(jester, hit.deathReason())
+                ? BodyHitAnswer.voided()
+                : BodyHitAnswer.pass();
+    }
+
+    /**
+     * NoellesRoles' stasis guard, read as it is written in its one {@code KillPlayer.BEFORE} listener: a Jester in
+     * stasis is spared every death but a fall out of the train and leaving the game (compared there by reference to
+     * the same constants).
+     * NoellesRoles 禁锢守卫，按其唯一的 {@code KillPlayer.BEFORE} 监听中的写法读取：处于禁锢中的小丑免于一切死亡，坠车与离开
+     * 游戏除外（那里按引用与相同的常量比较）。
+     */
+    static boolean inStasis(JesterPlayerComponent jester, Identifier deathReason) {
+        return jester.inStasis && !GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.equals(deathReason)
+                && !GameConstants.DeathReasons.ESCAPED.equals(deathReason);
+    }
+
+    private static boolean leavesGame(Identifier deathReason) {
+        return GameConstants.DeathReasons.ESCAPED.equals(deathReason)
+                || GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.equals(deathReason);
     }
 
     /**

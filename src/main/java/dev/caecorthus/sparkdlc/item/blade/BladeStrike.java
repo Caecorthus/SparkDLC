@@ -6,7 +6,6 @@ import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.VanillaHit;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.item.ItemStack;
@@ -31,9 +30,10 @@ import java.util.EnumSet;
  * <p>A stab does not go through {@code LivingEntity.damage}: the victim's hurt invulnerability neither stops it nor
  * is started by it, and it does not knock back, so stabs can follow each other. What that call would have done and
  * still matters is done here: the hurt animation and sound (the vanilla hurt packet, with an attacker-less source so
- * that nothing about the striker is sent), and the Last Escape window of either player, which refuses the blow.
- * Whatever else answers a stab before it lands (the faction veto, a parry, a role's target limits) stays where it
- * is, in the weapon's own path ahead of this call.</p>
+ * that nothing about the striker is sent). The Last Escape window of either player, which that call refused, is an
+ * immunity of the health feature now and voids the blow like any other hit. Whatever else answers a stab before it
+ * lands in the weapon's own path (a parry, a role's target limits, the packet guards) stays where it is, ahead of
+ * this call.</p>
  *
  * <p>A blow is one hit of the health feature ({@code BodyDamageService.land}), so it is offered to the registered
  * immunities and shields before it lands, with the ray's start as its origin. A lethal blow is one that leaves the
@@ -53,9 +53,9 @@ import java.util.EnumSet;
  * 配置规定的刺击伤害，并经过受害者的护甲。之后只有在 {@link Result#costsAKill()} 时，武器才支付一次击杀的代价（冷却、计次）。</p>
  *
  * <p>刺击不经过 {@code LivingEntity.damage}：受害者的受击无敌既挡不住它，也不会因它而开始，并且没有击退，因此可以连续刺出。
- * 那次调用本会做而仍然重要的事在这里补上：受击动画与音效（原版受击数据包，使用无攻击者的来源，不发送任何关于出手者的信息），
- * 以及任一方的脱险窗口——它会拒绝这一击。其余在刺击落下之前作答的逻辑（阵营否决、格挡、职业的目标限制）仍留在原处，即武器
- * 自身路径中本调用之前的位置。</p>
+ * 那次调用本会做而仍然重要的事在这里补上：受击动画与音效（原版受击数据包，使用无攻击者的来源，不发送任何关于出手者的信息）。
+ * 那次调用会拒绝的任一方的脱险窗口，如今是血量功能的一项免疫，与其他受击一样把这一击判为无效。武器自身路径中其余在刺击落下之前
+ * 作答的逻辑（格挡、职业的目标限制、数据包守卫）仍留在原处，即本调用之前的位置。</p>
  *
  * <p>一击就是血量功能的一次受击（{@code BodyDamageService.land}），因此在落下之前会交给已注册的免疫与护盾，并以射线起点作为
  * 来源位置。致命一击指让血量池进入致死状态、因而调用 {@code killPlayer} 的一击，无论该死亡随后落定、被取消还是变为假死。
@@ -196,16 +196,14 @@ public final class BladeStrike {
     /**
      * A stab at {@code victim} that {@code attacker} answers for, along the ray from {@code start} in
      * {@code direction} (the profile's reach long). Where the pool does not apply ({@link #poolApplies}) {@code kill}
-     * runs and that is all. Where it applies: the blow is refused while either player is in a Last Escape window;
-     * otherwise the victim shows a hurt, the part the ray strikes ({@code BodyHitboxes.resolve}, rewound for
+     * runs and that is all. Where it applies, the victim shows a hurt, the part the ray strikes ({@code BodyHitboxes.resolve}, rewound for
      * {@code shooter}; null rewinds only the view delay, for a stab no real client aimed) takes the profile's stab
      * damage through the armour over it, and a lethal pool is killed by
      * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())}. The hurt is shown only by a
      * blow that lands: one an immunity voids ({@link Result#REFUSED}) or a shield absorbs ({@link Result#ABSORBED})
      * leaves the victim untouched. A blow that {@link Result#costsAKill()} ends the attacker's stance.
      * 由 {@code attacker} 负责的、刺向 {@code victim} 的一刺，沿自 {@code start} 起、方向为 {@code direction} 的射线（长度为配置的
-     * 距离）。血量池不适用时（{@link #poolApplies}）只执行 {@code kill}。适用时：任一方处于脱险窗口则拒绝这一击；否则受害者表现
-     * 一次受击，射线击中的部位（{@code BodyHitboxes.resolve}，按 {@code shooter} 回溯；传 null 时只回溯视图滞后，用于并非由真实
+     * 距离）。血量池不适用时（{@link #poolApplies}）只执行 {@code kill}。适用时受害者表现一次受击，射线击中的部位（{@code BodyHitboxes.resolve}，按 {@code shooter} 回溯；传 null 时只回溯视图滞后，用于并非由真实
      * 客户端瞄准的刺击）经其上的护甲承受配置的刺击伤害；血量池致死时以
      * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())} 击杀。只有落下的一击才有受击表现：
      * 被免疫判为无效（{@link Result#REFUSED}）或被护盾吸收（{@link Result#ABSORBED}）的一击不会触及受害者。
@@ -217,9 +215,6 @@ public final class BladeStrike {
         if (!poolApplies(victim, outright)) {
             kill.run();
             return Result.KILLED_OUTRIGHT;
-        }
-        if (SparkTraitsApi.isLastEscapeActive(attacker) || SparkTraitsApi.isLastEscapeActive(victim)) {
-            return Result.REFUSED;
         }
         ServerWorld world = victim.getServerWorld();
         Vec3d end = start.add(direction.multiply(profile.reach()));

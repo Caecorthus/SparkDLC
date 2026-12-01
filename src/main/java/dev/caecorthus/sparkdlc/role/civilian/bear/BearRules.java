@@ -75,6 +75,12 @@ public final class BearRules {
     // ---- Rys-T helmet (H1-H8, D4) ----
     public static final float RICOCHET_CHANCE = 0.25F;
     public static final int MAX_VISOR_CRACKS = 8;
+    /**
+     * Health mode (owner, 2026-11-30): the share of a hit's head damage that lands when the helmet deflects it, before
+     * armour (the helmet's own armour then applies as usual). / 血量模式（所有者，2026-11-30）：头盔弹开时，一次受击的头部伤害
+     * 在计算护甲之前落下的比例（之后照常计算头盔自身的护甲）。
+     */
+    public static final float RICOCHET_HEAD_SHARE = 0.1F;
 
     // ---- Hearing (H7, E2: additive volume factors, never range) ----
     public static final float HEARING_HELMET = -0.75F;

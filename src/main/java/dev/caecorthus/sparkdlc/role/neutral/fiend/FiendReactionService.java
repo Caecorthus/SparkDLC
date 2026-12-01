@@ -74,13 +74,18 @@ public final class FiendReactionService {
         return (mainGun || offGun) && (!mainGun || mainCoolingDown) && (!offGun || offCoolingDown);
     }
 
-    /** Only {@link FiendImmunityService} calls this, after deciding to cancel. / 仅由 {@link FiendImmunityService} 在决定取消后调用。 */
+    /**
+     * Only {@link FiendImmunityService} calls this, after deciding to cancel; {@code handHeldKnife} is whether the
+     * attacker's knife is in hand for this blow (D5), which the immunity tells from the stab scope or the knife's
+     * plain click. / 仅由 {@link FiendImmunityService} 在决定取消后调用；{@code handHeldKnife} 表示这一击攻击者的刀是否在手中
+     * （D5），由免疫依据刺击作用域或小刀的普通左键判断。
+     */
     static void onBlockedHit(ServerPlayerEntity fiend, @Nullable ServerPlayerEntity attacker,
-                             @Nullable Identifier deathReason) {
+                             @Nullable Identifier deathReason, boolean handHeldKnife) {
         if (attacker == null || attacker == fiend) {
             return;
         }
-        Hit hit = FiendRules.classify(deathReason, FiendStabScope.isStabbing(attacker));
+        Hit hit = FiendRules.classify(deathReason, handHeldKnife);
         Reward reward = rewardFor(hit);
         if (reward == null) {
             return;

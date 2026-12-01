@@ -16,12 +16,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * guard (the faction core's affect veto, Saint, Vendetta, the forced-shot guard, Voodoo, the Jester and
  * Undercover guards: a vetoed attack never rolls or dazes) and before the Fiend (1090) and the Bodyguard's vest (1100), every
  * {@code KillPlayer.BEFORE} listener, psycho armour, Tofana and the Cat, so a deflected hit spends nothing.
- * The traits' and the Judge's {@code @WrapMethod}s stay outermost; their re-entries reuse the memoised roll.
+ * The traits' and the Judge's {@code @WrapMethod}s stay outermost; their re-entries reuse the memoised roll. A victim
+ * the body-health pool covers is never deflected here: in health mode the ricochet acts on the hit
+ * ({@code BearRicochetService.answerHit}).
  * Rys-T 跳弹（BEAR D2），挂在 Wathe 五参 {@code killPlayer} 的 HEAD（Wathe 成员，{@code remap = false}）；强制击杀永不跳弹。
  * HEAD 回调按 mixin 优先级升序执行，因此 1050 位于所有默认 1000 的 HEAD 守卫之后（阵营核心的影响否决、圣徒、仇杀、
  * 强制开枪守卫、巫毒、小丑与卧底守卫：被否决的攻击既不掷骰也不眩晕），并位于魔人（1090）与保镖护甲（1100）、
  * 所有 {@code KillPlayer.BEFORE} 监听、疯魔护甲、托法娜与猫之前，因此被弹开的命中不消耗任何东西。天赋与法官的
- * {@code @WrapMethod} 仍在最外层；它们的重入沿用已记忆的掷骰结果。
+ * {@code @WrapMethod} 仍在最外层；它们的重入沿用已记忆的掷骰结果。部位血量池覆盖的受害者在此从不被弹开：血量模式下跳弹作用于
+ * 受击（{@code BearRicochetService.answerHit}）。
  */
 @Mixin(value = GameFunctions.class, remap = false, priority = 1050)
 public abstract class RicochetKillPlayerMixin {

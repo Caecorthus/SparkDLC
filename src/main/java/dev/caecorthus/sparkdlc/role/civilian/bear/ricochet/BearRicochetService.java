@@ -1,6 +1,11 @@
 package dev.caecorthus.sparkdlc.role.civilian.bear.ricochet;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.role.civilian.bear.BearRules;
 import dev.caecorthus.sparkdlc.role.civilian.bear.helmet.RysTHelmetItem;
 import dev.caecorthus.sparkdlc.role.civilian.bear.helmet.RysTVisor;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPardonService;
@@ -31,7 +36,9 @@ import org.jetbrains.annotations.Nullable;
  * Wathe's mood loss), and kill-time consequences (the Conscience trait, owner Q4 "善良效果直接吃不到") do not fire
  * because no kill happened. The wearer gets the daze payload; everyone near hears the ping and sees sparks; a glass hit
  * leaves a crack (D4). A TR survivor's fallback still lands unless the same shell's one roll deflects it
- * ({@link #deflectsAfterEffect}; owner Q3's own roll, superseded 2026-11-13).
+ * ({@link #deflectsAfterEffect}; owner Q3's own roll, superseded 2026-11-13). In health mode a victim the body-health
+ * pool covers is answered per hit instead ({@link #answerHit}: the head takes a tenth), and the kill hook leaves such
+ * a victim alone.
  * Rys-T 跳弹的服务端权威（所有者 H1-H6，D1-D5），只由 {@code mixin/bear/RicochetKillPlayerMixin} 在 Wathe 五参
  * {@code killPlayer} 的 HEAD 调用（优先级 1050：位于所有零代价免疫守卫之后，保镖的防弹衣、所有
  * {@code KillPlayer.BEFORE} 监听、疯魔护甲、托法娜与猫之前，因此被弹开的命中不消耗任何护盾）。仅当受害者是头部槽佩戴着头盔
@@ -40,7 +47,8 @@ import org.jetbrains.annotations.Nullable;
  * 射手命中时在 {@code killPlayer} 之前已经决定的一切保持不变（H6：Wathe 与 USEC 的误伤惩罚、Wathe 的理智扣除），
  * 击杀时才触发的后果（善良词条，所有者 Q4“善良效果直接吃不到”）因未发生击杀而不触发。佩戴者收到眩晕数据包；附近
  * 所有人听到跳弹声并看到火花；命中玻璃时留下裂纹（D4）。TR 幸存者的后备效果照常生效，除非同一发炮弹的那一次掷骰把它弹开
- * （{@link #deflectsAfterEffect}；所有者 Q3 的单独掷骰已于 2026-11-13 被取代）。
+ * （{@link #deflectsAfterEffect}；所有者 Q3 的单独掷骰已于 2026-11-13 被取代）。血量模式下，部位血量池覆盖的受害者改为按受击
+ * 作答（{@link #answerHit}：头部只承受十分之一），击杀钩子不再处理这样的受害者。
  */
 public final class BearRicochetService {
     /** The helmet surface sits this far from the eyes toward the shot. / 头盔表面距眼睛（朝来枪方向）的距离。 */
@@ -59,6 +67,14 @@ public final class BearRicochetService {
         if (force) {
             return false;
         }
+        // Health mode: a victim the body-health pool covers is the hit rule's (answerHit), which has already
+        // acted on the damage; a hit that is lethal even at a tenth on the head kills, and a kill reaching a covered
+        // victim any other way is never deflected whole. Health mode off: unchanged.
+        // 血量模式：部位血量池覆盖的受害者归受击规则处理（answerHit），它已经作用于伤害；头部只剩十分之一仍然致死的受击
+        // 照样致死，以其他方式到达被覆盖受害者的击杀也绝不会被整个弹开。血量模式关闭时：不变。
+        if (BodyDamageService.applies(victim)) {
+            return false;
+        }
         // A Charon's expired pardon replays, up to 30 ticks later and outside any scope, a kill it held at priority 1200,
         // after this hook let it through: the same attack, so the same answer (not deflected) without a new roll.
         // 摆渡人的宽恕窗口过期后，会在至多 30 刻后、于任何作用域之外重放它在优先级 1200 扣住的击杀，而该击杀已被本钩子放行：
@@ -75,6 +91,52 @@ public final class BearRicochetService {
                 RangedOriginScope.current(), () -> blast,
                 killer == null ? null : killer.getEyePos());
         return settle(victim, helmet, killer, RangedOriginScope.currentSource(), blast, origin);
+    }
+
+    /**
+     * The ricochet on a hit of the body-health pool (owner, 2026-11-30), registered as the last shield in
+     * {@code SparkDLC#registerBodyHitRules}: still a 25 % chance, rolled only for a hit that strikes the head and
+     * only by the rules of the kill hook ({@link #eligibleHelmet}: the worn helmet, a ranged reason, someone else's
+     * hit; the visor and front rule, the memo of one roll per attack source and wearer, and the presentation of
+     * {@link #settle}). When it deflects, the head's share of that hit becomes {@link BearRules#RICOCHET_HEAD_SHARE}
+     * before armour (the helmet's own armour then applies as usual) and every other part takes its damage whole. The
+     * dispatcher asks a rule once per hit, so the roll is made once per hit; the kill of a hit that is still lethal
+     * does not roll again ({@link #interceptKill} answers "not mine" for a covered victim). The origin: an open
+     * {@code RangedOriginScope} decides alone, as for the kill; else the hit's own origin (a blast passes its
+     * centre); else the kill's fallbacks. A blast landed outside any scope names its source by its centre, so two
+     * blasts of one thrower in one tick roll apart. Being last, it is asked only about a hit no shield has taken.
+     * 部位血量池上一次受击的跳弹（所有者，2026-11-30），在 {@code SparkDLC#registerBodyHitRules} 中注册为最后一个护盾：仍为 25%
+     * 的几率，只在受击击中头部时掷骰，且只按击杀钩子的规则掷骰（{@link #eligibleHelmet}：佩戴的头盔、远程死因、他人的受击；
+     * {@link #settle} 的面罩与正面规则、每个攻击来源对每名佩戴者只掷一次骰的记忆，以及表现）。弹开时，这一击落在头部的份额在计算
+     * 护甲之前变为 {@link BearRules#RICOCHET_HEAD_SHARE}（之后照常计算头盔自身的护甲），其余部位全额承受。分发器对每次受击只询问
+     * 规则一次，因此每次受击只掷一次骰；仍然致死的受击，其击杀不会再次掷骰（{@link #interceptKill} 对被覆盖的受害者回答“与我
+     * 无关”）。来源点：打开的 {@code RangedOriginScope} 单独决定，与击杀相同；否则取受击自身的来源（爆炸传入爆心）；否则取击杀的
+     * 回退值。在任何作用域之外落下的爆炸以其爆心标识来源，因此同一投掷者在同一刻的两次爆炸分别掷骰。由于排在最后，只有没被任何
+     * 护盾接下的受击才会询问它。
+     */
+    public static BodyHitAnswer answerHit(BodyHit hit) {
+        if (!hit.strikes(BodyPart.HEAD)) {
+            return BodyHitAnswer.pass();
+        }
+        ServerPlayerEntity victim = hit.victim();
+        ServerPlayerEntity killer = hit.killer();
+        Identifier deathReason = hit.deathReason();
+        ItemStack helmet = eligibleHelmet(victim, killer, deathReason);
+        if (helmet.isEmpty()) {
+            return BodyHitAnswer.pass();
+        }
+        Vec3d blast = RoleKitBlastOrigin.current();
+        Object frame = RangedOriginScope.currentSource();
+        Vec3d origin = RangedOriginScope.isOpen() || hit.origin() == null
+                ? BearRicochetRules.resolveOrigin(deathReason, RangedOriginScope.isOpen(), RangedOriginScope.current(),
+                () -> blast, killer == null ? null : killer.getEyePos())
+                : hit.origin();
+        Vec3d source = blast == null && frame == null && BearRicochetRules.BLAST_REASONS.contains(deathReason)
+                ? hit.origin()
+                : blast;
+        return settle(victim, helmet, killer, frame, source, origin)
+                ? BodyHitAnswer.scaled(BodyPart.HEAD, BearRules.RICOCHET_HEAD_SHARE)
+                : BodyHitAnswer.pass();
     }
 
     /**

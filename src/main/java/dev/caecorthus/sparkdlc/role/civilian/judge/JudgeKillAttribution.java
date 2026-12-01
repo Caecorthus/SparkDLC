@@ -1,6 +1,9 @@
 package dev.caecorthus.sparkdlc.role.civilian.judge;
 
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroVictimFeignService;
+import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import org.jetbrains.annotations.Nullable;
@@ -21,12 +24,8 @@ public final class JudgeKillAttribution {
 
     public static void attempt(ServerPlayerEntity victim, ServerPlayerEntity killer, Runnable action) {
         ServerWorld world = victim.getServerWorld();
-        UUID cause = CAUSES.actor(world);
-        UUID responsible = cause != null ? cause : killer == null ? null : killer.getUuid();
-        // 二阶堂希罗's settlement replay is a kill that committed before any sentence could matter: never refused here.
-        // 二阶堂希罗的结算重放是在任何判决生效之前就已落定的击杀：此处绝不拒绝。
-        if (!HiroVictimFeignService.isSettling(victim)
-                && JudgeRuntime.blocksKill(world, responsible, victim.getUuid())) return;
+        UUID responsible = responsible(world, killer);
+        if (refuses(world, responsible, victim)) return;
 
         Attempt previous = ATTEMPTS.get();
         ATTEMPTS.set(new Attempt(world, responsible, victim.getUuid()));
@@ -38,6 +37,42 @@ public final class JudgeKillAttribution {
             if (previous == null) ATTEMPTS.remove();
             else ATTEMPTS.set(previous);
         }
+    }
+
+    /**
+     * The sentence as an immunity of the body-health pool ({@code SparkDLC#registerBodyHitRules}), attacker-side: a
+     * hit whose responsible player is sentenced does nothing, by the same test that refuses that player's kill
+     * ({@link #attempt}). The responsible player is the open cause, else the hit's killer, else the actor the vanilla
+     * twin reads from the damage source ({@link JudgeVanillaDamage#actor(ServerPlayerEntity, DamageSource)}: a
+     * projectile's owner, a proven train fall), so a sentenced player can no longer wound where the vanilla twin only
+     * guarded the last point of vanilla health.
+     * 判决作为部位血量池的一项免疫（{@code SparkDLC#registerBodyHitRules}），作用于攻击方：责任人处于判决中的受击不产生任何效果，
+     * 判定与拒绝其击杀的相同（{@link #attempt}）。责任人依次取打开的归因、受击的凶手、原版分支从伤害来源读出的行为者
+     * （{@link JudgeVanillaDamage#actor(ServerPlayerEntity, DamageSource)}：投射物的主人、已证实的坠车），因此被判决者再也无法
+     * 造成伤势；原版分支只守住原版血量的最后一点。
+     */
+    public static BodyHitAnswer answerHit(BodyHit hit) {
+        ServerPlayerEntity victim = hit.victim();
+        ServerWorld world = victim.getServerWorld();
+        UUID responsible = responsible(world, hit.killer());
+        if (responsible == null) {
+            responsible = JudgeVanillaDamage.actor(victim, hit.source());
+        }
+        return refuses(world, responsible, victim) ? BodyHitAnswer.voided() : BodyHitAnswer.pass();
+    }
+
+    /** The open cause, else the killer. / 打开的归因，否则为凶手。 */
+    private static @Nullable UUID responsible(ServerWorld world, @Nullable ServerPlayerEntity killer) {
+        UUID cause = CAUSES.actor(world);
+        return cause != null ? cause : killer == null ? null : killer.getUuid();
+    }
+
+    /** Whether {@code responsible}'s sentence refuses this attempt on {@code victim}. / {@code responsible} 的判决是否拒绝这次针对 {@code victim} 的尝试。 */
+    private static boolean refuses(ServerWorld world, @Nullable UUID responsible, ServerPlayerEntity victim) {
+        // 二阶堂希罗's settlement replay is a kill that committed before any sentence could matter: never refused here.
+        // 二阶堂希罗的结算重放是在任何判决生效之前就已落定的击杀：此处绝不拒绝。
+        return !HiroVictimFeignService.isSettling(victim)
+                && JudgeRuntime.blocksKill(world, responsible, victim.getUuid());
     }
 
     /** Called only after Wathe changes the alive ledger to dead. / 仅在 Wathe 真正提交死亡后调用。 */

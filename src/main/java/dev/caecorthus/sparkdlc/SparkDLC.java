@@ -358,6 +358,7 @@ public final class SparkDLC implements ModInitializer {
      * start-up order by accident. Added after the body-health pool and the weapons on it; the one event listener it
      * registers (Wathe's {@code ShouldPiercePsychoArmour}, for the psycho armour's "one ask per hit") is appended to
      * an event whose invoker answers true if any listener does, so no existing listener changes place or meaning.
+     * A protection not listed here still answers only the kill of a lethal hit.
      * 在受击落到部位血量池之前作答的规则（{@code health.BodyHitRule}）：各功能的免疫
      * （{@code BodyDamageService.registerImmunity}）与护盾（{@code BodyDamageService.registerShield}），统一且仅在此处列出。
      * 这里的书写顺序就是行为：两张列表各自按注册顺序询问，所有免疫先于任何护盾，而第一个接下受击的护盾就是被消耗的那一个，因此
@@ -365,9 +366,51 @@ public final class SparkDLC implements ModInitializer {
      * 注册规则，否则顺序会意外地跟随启动顺序。本步骤排在部位血量池及其上的武器之后；它注册的唯一一个事件监听器（Wathe 的
      * {@code ShouldPiercePsychoArmour}，用于疯魔护甲的“每次受击只问一次”）追加在一个“任一监听回答 true 即为 true”的事件上，
      * 因此现有监听器的位置与含义均不变。
+     * 未在此列出的保护仍然只对致死受击的击杀作答。
      */
     private static void registerBodyHitRules() {
         // Immunities, in the order they are asked. / 免疫，按询问顺序。
+        // The order of their kill hooks on Wathe's killPlayer (the two outer wraps, then HEAD by mixin priority and
+        // config entry, then KillPlayer.BEFORE by registration), so a hit meets the vetoes of its kill in the same
+        // order. Only the dormant Fiend has a side effect when it stops a hit, so its place among them is the one that
+        // matters: a hit another veto ahead of it stops earns no reaction, as for the kill. Each rule is its
+        // protection's own kill test. The cat's spectre, Hiro's fake-dead victims, a feigning Fiend and swallowed
+        // players are spectators, which the landing point already turns away before any rule.
+        // 与它们挂在 Wathe killPlayer 上的击杀钩子顺序相同（两层外部包装，然后按 mixin 优先级与配置条目顺序的 HEAD，然后按注册
+        // 顺序的 KillPlayer.BEFORE），因此一次受击遇到各项否决的顺序与其击杀相同。只有休眠魔人在挡下受击时有副作用，所以它在其中的
+        // 位置才真正要紧：排在它前面的否决挡下的受击得不到反应，与击杀相同。每条规则都是该保护自身的击杀判定。猫的幽灵形态、希罗
+        // 假死的受害者、假死中的魔人与被吞噬者都是旁观者，落点在询问任何规则之前就已把它们挡在外面。
+        // 1. The Judge's sentence, attacker-side (the outermost wrap, priority 500). / 法官的判决，作用于攻击方（最外层包装，优先级 500）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution::answerHit);
+        // 2. Last Escape's window, both sides (the traits' wrap, priority 2000). / 脱险窗口，双方（词条包装，优先级 2000）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.trait.killer.escape.LastEscapeService::answerHit);
+        // 3. The faction veto, the rift door and Wraith isolation among its policies (HEAD 1000, config entry 19).
+        //    The shared core names no feature, the health one included, so its rule is written here.
+        //    阵营否决，其策略包括裂隙门与冤魂隔离（HEAD 1000，配置条目 19）。共享核心不点名任何功能，血量功能也不例外，因此其规则写在这里。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(SparkDLC::factionVeto);
+        // 4. The Jester's fake corpse and NoellesRoles' Jester stasis (HEAD 1000 entry 139; the stasis is a BEFORE guard
+        //    of NoellesRoles, kept with the corpse because both are the Jester lying still).
+        //    小丑的假尸体与 NoellesRoles 的小丑禁锢（HEAD 1000 条目 139；禁锢是 NoellesRoles 的 BEFORE 守卫，与假尸体放在一起，
+        //    因为两者都是小丑静止不动的状态）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.role.neutral.jester.JesterMomentService::answerHit);
+        // 5. The Otherworld target void (HEAD 1040). / 里世界索敌作废（HEAD 1040）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldService::answerHit);
+        // 6. The dormant Fiend (HEAD 1090), a barrier: the hit is blocked, the attacker pays a kill's price and the Fiend
+        //    reacts, so every immunity it shares a hit with must come first and nothing after it is asked.
+        //    休眠魔人（HEAD 1090），一道屏障：受击被挡下，攻击者付出击杀的代价，魔人作出反应；因此与它同时作答的免疫都必须排在它
+        //    前面，其后的规则不再被询问。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.role.neutral.fiend.FiendImmunityService::answerHit);
+        // 7. Stands Firm (KillPlayer.BEFORE, the traits' step). / 立场坚定（KillPlayer.BEFORE，词条步骤）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.trait.global.StandsFirmService::answerHit);
+        // 8. The Pig God's chase freeze (KillPlayer.BEFORE, the roles' step). / 皮革噶的的追杀定身（KillPlayer.BEFORE，职业步骤）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService::answerHit);
 
         // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
         // The Democracy Shield first, as the owner fixed for kills ("Democracy shield → everything else"); then the
@@ -388,6 +431,27 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelFeatureService.registerHitShield();
         dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillService.registerHitShield();
         dev.caecorthus.sparkdlc.compat.wathe.WathePsychoArmourCompat.registerHitShield();
+
+        // Last of all the shields, the Rys-T ricochet: it spends nothing, and only a hit no shield has taken can strike
+        // the head, so a deflection is rolled and shown only for a hit that lands. Keep it the last shield.
+        // 所有护盾之后是 Rys-T 跳弹：它不消耗任何东西，而只有没被任何护盾接下的受击才会打到头上，因此只对会落下的受击掷骰并表现
+        // 弹开。请保持它是最后一个护盾。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerShield(
+                dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.BearRicochetService::answerHit);
+    }
+
+    /**
+     * The faction core's player-affect veto as an immunity of the body-health pool: a hit a player answers for is
+     * voided where {@code SparkFactionApi.allowsPlayerAction} refuses its death reason, the very test of the core's
+     * kill hook ({@code mixin.faction.GameFunctionsPlayerAffectMixin}); a hit nobody answers for is never asked.
+     * 阵营核心的玩家影响否决作为部位血量池的一项免疫：凡有玩家负责、而 {@code SparkFactionApi.allowsPlayerAction} 拒绝其死因的
+     * 受击判为无效，即核心击杀钩子（{@code mixin.faction.GameFunctionsPlayerAffectMixin}）的同一判定；无人负责的受击从不询问。
+     */
+    private static dev.caecorthus.sparkdlc.health.BodyHitAnswer factionVeto(dev.caecorthus.sparkdlc.health.BodyHit hit) {
+        return hit.killer() != null
+                && !SparkFactionApi.allowsPlayerAction(hit.killer(), hit.victim(), hit.deathReason())
+                ? dev.caecorthus.sparkdlc.health.BodyHitAnswer.voided()
+                : dev.caecorthus.sparkdlc.health.BodyHitAnswer.pass();
     }
 
     private static boolean mayUseTextChat(ServerPlayerEntity sender) {

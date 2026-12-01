@@ -3112,7 +3112,8 @@ Current build baseline:
     the earplugs play `bear.earplugs.insert` to the wearer only, the ComTac stays silent. Screens: vanilla survival
     (77,44) and creative tab (127,20, `client/mixin/role/civilian/bear/HeadsetCreativeScreenMixin` moves the slot's
     `CreativeSlot`) draw a vanilla `container/slot` frame (`client/headset/HeadsetScreenFrames`); Wathe's limited
-    inventory shows it as the headset well at the bottom of the 装备 panel's armour column (`client/inventory/armor`). Round reset
+    inventory shows it, for every player, as the vanilla headset slot at the bottom of the 装备 panel's slot column
+    (`client/inventory/armor`). Round reset
     (`HeadsetLifecycle`), Wathe's join-time inventory wipe (`mixin/role/civilian/bear/HeadsetWatheInventoryWipeMixin`, right after
     the `PlayerInventory.clear()` in `GameFunctions.teleportPlayer`'s server-thread lambda; a living survival rejoin
     into a running round never reaches it) and BEAR death clean-up empty it. The creative write applies only when
@@ -4013,7 +4014,7 @@ Current build baseline:
   `LimitedInventoryScreen` for every player (D10), client presentation only, shown in the 装备 panel
   (`client/inventory/EquipmentPanelPainter`, positions from `InventoryScreenLayout`, see `docs/core/CONTEXT.md`).
   `LimitedInventoryArmorLayout` (pure slot ids, the shift-click plan and the full-hotbar rule) and
-  `LimitedInventoryArmorSlots` (gate, slots, headset rule, shift-click and pick-up adapters); BEAR WP4 adds the
+  `LimitedInventoryArmorSlots` (gate, slots, shift-click and pick-up adapters); BEAR WP4 adds the
   headset well (rules below). Its one
   mixin, `client/mixin/inventory/LimitedInventoryArmorSlotsMixin`, has seven seams on Wathe's
   `LimitedHandledScreen`, each pinned in `watheClientMixinContracts`: `init` TAIL adds the 装备 panel's drawable,
@@ -4023,8 +4024,9 @@ Current build baseline:
   装备 panel inside, a `@WrapOperation` on the `onMouseClick` call in `mouseClicked` turns an eligible
   shift + left press into one vanilla `SWAP`, and `close` HEAD plus the `tick` INVOKE before
   `closeHandledScreen` (Wathe's forced close during a fade or after death) run the close-time
-  return below before the close packet. A hovered armour or headset slot gets `client/gui/style/ExpressUi.hover`,
-  the screen's one hover (see `docs/core/CONTEXT.md` for the inventory layout and kit). Rules:
+  return below before the close packet. A hovered armour or headset slot gets vanilla's own slot hover
+  (`HandledScreen.drawSlotHighlight`), matching the vanilla slots of the 装备 panel (see `docs/core/CONTEXT.md` for the
+  inventory layout and kit). Rules:
   - **Gate.** The panel is added at `init` only for `LimitedInventoryScreen` on a
     `PlayerScreenHandler` and a confirmed SparkDLC server; that gate is cached at `init` and is also what the
     layout reads (`LimitedInventoryArmorSlots.Gate`), and every other seam acts only while the
@@ -4043,18 +4045,22 @@ Current build baseline:
     shown slot is taken a close first clicks a cursor armor piece back into its own empty armor slot
     (one vanilla PICKUP); with a free shown slot vanilla's close offer already lands there.
   - **Layout.** The 装备 panel of `InventoryScreenLayout` (right edge `X-4`, spanning the right column at `X`: 商店 top
-    to the lowest panel; the top-left HUD body figure is not drawn while it is, the portrait replaces it): the player's front portrait, then the armour column
-    head, chest, legs, feet on an 18 px pitch, the headset well at the bottom of the column. A hovered portrait part's
-    tooltip goes to the merged tooltip spot under the column, like item tooltips. Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is
-    the item cell plus Wathe's 1 px slot slack. Empty wells show `ExpressUi` silhouettes; items, durability bars and
-    cooldown sweeps are Wathe's `drawSlot`, translated into the well.
+    to the lowest panel; the top-left HUD body figure is not drawn while it is, the portrait replaces it): the player's
+    front portrait, then the slot column head, chest, legs, feet on an 18 px pitch and the headset slot at the bottom
+    of the column, all five always, drawn as vanilla slots (vanilla's inventory slot texture, empty-armour icons and
+    hover). A hovered portrait part's tooltip goes to the merged tooltip spot under the column, like item tooltips.
+    Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is the item cell plus
+    Wathe's 1 px slot slack. An empty slot shows its own vanilla background sprite (`Slot.getBackgroundSprite`, which
+    Wathe's `drawSlot` draws only for hotbar slots); items, durability bars and cooldown sweeps are Wathe's
+    `drawSlot`, translated into the well.
   - **Neighbours.** The info card and the guidebook route around the 装备 zone widget `InventoryScreenZones`
     publishes; being inactive, it never consumes a click.
-  - **Headset well** (BEAR WP4, E1). The real handler slot 46, shown (the layout's `headsetWell`, recomputed each
-    `render` HEAD) only while the slot holds an item, the cursor or inventory holds an accepted item, or a shop entry
-    on the screen sells one (BEAR earplugs, Blind ComTac). The same seven seams hit-test, focus, shift-click (one
-    `SWAP` between the hotbar and slot 46), guard the empty-cursor pick-up and return an accepted cursor item on close,
-    exactly like an armor slot; the server checks `HeadsetSlot.canInsert`.
+  - **Headset well** (BEAR WP4, E1). The real handler slot 46, which `HeadsetPlayerScreenHandlerMixin` appends to
+    every `PlayerScreenHandler` on both sides, shown for every player whenever the 装备 panel is (owner decision
+    2026-11-30: five slots always; it was shown only to players with an accepted item to wear or buy). The same seven
+    seams hit-test, focus, shift-click (one `SWAP` between the hotbar and slot 46), guard the empty-cursor pick-up and
+    return an accepted cursor item on close, exactly like an armor slot; the server checks `HeadsetSlot.canInsert`
+    (only the earplugs and the ComTac, one at a time), so showing it changes no rule.
 - `PoliceSlotAssignmentService` (`role/civilian/judge/`) with `mixin/role/civilian/judge/PoliceSlotAssignmentMixin`
   and `mixin/role/civilian/judge/PoliceRoleHistoryMixin`: police-slot ownership. Judge, Emma, the Control Expert, the
   Seeker, USEC and the Black Raven share the Vigilante slots uniformly through `VARIANT_IDS`; no variant owns a

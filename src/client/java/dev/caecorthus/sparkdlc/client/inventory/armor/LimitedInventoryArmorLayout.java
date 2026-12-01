@@ -5,13 +5,13 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Slot ids and shift-click / pick-up planning for the four armor slots and the headset slot on Wathe's
- * {@code LimitedInventoryScreen} (D10, BEAR WP4). Slots are the real {@code PlayerScreenHandler} armor slots 5..8 and
- * the headset slot 46; only their on-screen position is ours, and that belongs to the 装备 panel of
- * {@code InventoryScreenLayout} (the former Wathe-bitmap 2x2 block and the separate headset cell, whose geometry lived
- * here, were replaced by it).
- * Wathe {@code LimitedInventoryScreen} 四个护甲槽与耳机槽（D10、BEAR WP4）的槽位编号与 Shift 点击 / 拾取规划。槽位就是原版
- * {@code PlayerScreenHandler} 的护甲槽 5..8 与 46 号耳机栏位，这里只决定规则；屏幕位置属于 {@code InventoryScreenLayout} 的
- * “装备”面板（此前在此计算几何的 Wathe 贴图 2x2 护甲块与独立耳机格已被它取代）。
+ * {@code LimitedInventoryScreen} (D10, BEAR WP4); all five are shown for every player. Slots are the real
+ * {@code PlayerScreenHandler} armor slots 5..8 and the headset slot 46; only their on-screen position is ours, and that
+ * belongs to the 装备 panel of {@code InventoryScreenLayout} (the former Wathe-bitmap 2x2 block and the separate
+ * headset cell, whose geometry lived here, were replaced by it).
+ * Wathe {@code LimitedInventoryScreen} 四个护甲槽与耳机槽（D10、BEAR WP4）的槽位编号与 Shift 点击 / 拾取规划；五个槽位对所有
+ * 玩家显示。槽位就是原版 {@code PlayerScreenHandler} 的护甲槽 5..8 与 46 号耳机栏位，这里只决定规则；屏幕位置属于
+ * {@code InventoryScreenLayout} 的“装备”面板（此前在此计算几何的 Wathe 贴图 2x2 护甲块与独立耳机格已被它取代）。
  */
 public final class LimitedInventoryArmorLayout {
     /**
@@ -129,17 +129,6 @@ public final class LimitedInventoryArmorLayout {
 
     public static boolean isHeadsetSlotId(int slotId) {
         return slotId == HEADSET_SLOT_ID;
-    }
-
-    /**
-     * The headset well of the 装备 panel is shown while it holds an item, the cursor or inventory holds an item it
-     * accepts, or the shop sells one (the BEAR earplugs, the Blind ComTac). Every other player has no headset well.
-     * 装备面板的耳机格在以下情况显示：其中有物品、光标或背包中有其可接受的物品、或商店出售此类物品（BEAR 耳塞、盲人 ComTac）。
-     * 其他玩家没有耳机格。
-     */
-    public static boolean headsetShown(boolean occupied, boolean cursorAccepted, boolean ownsAccepted,
-                                       boolean shopSellsAccepted) {
-        return occupied || cursorAccepted || ownsAccepted || shopSellsAccepted;
     }
 
     /**

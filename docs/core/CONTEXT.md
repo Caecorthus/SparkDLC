@@ -514,7 +514,7 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   `Decor` hook and calls `GuidebookDecorApi`; the card package imports no guidebook class).
 - The in-round inventory screen (Wathe's `LimitedInventoryScreen`) has one look and one layout.
   `client/gui/style/ExpressUi` is the drawing kit (panel, 18 px and 20 px slot wells, hover, selected, veil,
-  category tab, label, rule, page arrow, empty-slot silhouettes), pure fills in the `InventoryCardPaint` tokens;
+  category tab, label, rule, page arrow), pure fills in the `InventoryCardPaint` tokens;
   its sizes alias `InventoryScreenLayout`'s constants. Hover and veil draw through the GUI overlay layer, over items.
   `client/inventory/layout/InventoryScreenLayout` is the pure owner of every rectangle (背包 inventory panel,
   装备 equipment, 商店 shop, 技能 action zone or Medium drawer, merged tooltip anchor) from W, H, Wathe's anchor
@@ -528,20 +528,28 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   (`LimitedInventoryArmorSlots.Gate`), so layout, drawing and hit-tests never disagree.
   `client/inventory/InventoryPanelPainter` paints the 背包 panel,
   `client/inventory/EquipmentPanelPainter` the 装备 block (the player's own skin as a flat front portrait at an integer
-  scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`, the armour column and the headset
-  well; a hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point). The 装备 block's
-  right edge is `sx − 4` and it spans the column (shop top, else inventory top, down to the lowest panel), at least as
-  tall as its portrait scale needs (scale 3 and up: content 96), with the largest portrait scale (2..5) that keeps it
-  on screen; never above the top-left HUD's flag row (`EQUIPMENT_MIN_TOP`). While the screen draws the block
+  scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`; a
+  hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point; beside it a column of five
+  equipment slots, head, chest, legs, feet and the headset, always all five for every player, drawn as vanilla slots
+  (owner decision): the 18x18 slot of vanilla's `textures/gui/container/inventory.png`, an empty slot's own vanilla
+  background sprite (vanilla's empty armour icons, the headset slot's `HeadsetSlot.EMPTY_SPRITE`) and vanilla's
+  `HandledScreen.drawSlotHighlight` hover; the frame and header stay the brass panel). The block is lean (2 px of
+  padding, 2 px between portrait and slots: width `5 + 16s + 2 + 18 + 5`). Its right edge is `sx − 4` and it spans the
+  column (shop top, else inventory top, down to the lowest panel), at least as tall as its portrait scale needs
+  (scale 3 and up: content 96) and as its five slot rows (90); never above the top-left HUD's flag row
+  (`EQUIPMENT_MIN_TOP`). While the screen draws the block
   (`InventoryScreenZones.drawsEquipment`, also through a `Backdrop` sheet drawn over the screen, the Usec attachment
   sheet) the top-left HUD body figure is not drawn (`client/hud/RoleHudDispatcher.renderBodyHealth` skips the layer):
   the portrait replaces it, showing the same per-part health, and its place stays reserved so the flag row and tasks
-  do not move; the block may therefore cover that corner. The reserved figure rectangle is still published as an
-  obstacle-only zone widget (`InventoryZoneWidget.Kind.HUD_FIGURE`, not fed into the layout), so the docked guidebook
-  keeps out of that corner and off the task rows beside it. The block spans the column exactly at the
-  largest portrait scale (2..5) that fits; only when none does (a 背包-only column, or a headset well on a short one)
-  it takes scale 3 and is centred on the column (§2b), kept below the HUD's flag row and on screen; the merged tooltip
-  then moves right of the block's lower corner (or under the block when too wide).
+  do not move; the block may therefore cover that corner. The block spans the column exactly at the
+  largest portrait scale (2..5) that fits; only when none does (a 背包-only column) it takes scale 3, else 2, and is
+  centred on the column (§2b), kept below the HUD's flag row and on screen; the merged tooltip then moves right of the
+  block's lower corner (or under the block when too wide). The guidebook is not changed by the inventory: it docks its
+  directory in the left column (`GuidebookLayout.compute`) and cuts it at every visible widget there, so the layout
+  makes that choice first among blocks whose left edge keeps `CLEARANCE` + the 2 px widget padding right of that column
+  (`InventoryScreenLayout.guideClearLeft`; from 640 px wide, at scale 2 at 640, and the directory then sits where it sat
+  before the redesign, top-left from y 20), and only when no block can (427 x 240 and narrower) among blocks at x >= 2,
+  which may push the directory down or fold it as the former 2x2 armour block did.
   The 商店 panel (`client/inventory/shop`; 176 wide at `sx`, 18 px wells on a 24 px pitch, 7 to a row from `sx + 7`,
   rows growing upward from 4 px above the 背包 panel, never into Wathe's top HUD band (`SHOP_MIN_TOP`, y 16, so the
   round timer stays visible); rows that do not fit go to display pages):

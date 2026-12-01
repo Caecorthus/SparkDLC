@@ -4,11 +4,9 @@ import dev.caecorthus.sparkdlc.headset.HeadsetSlot;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
-import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.screen.ScreenHandler;
@@ -24,11 +22,12 @@ import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArm
 
 /**
  * Client rules for the armor and headset slots of the 装备 panel on Wathe's in-round inventory for every player (D10):
- * the gate, the slots, the per-frame headset rule and the shift-click / pick-up / close-return adapters. Every move is
+ * the gate, the slots and the shift-click / pick-up / close-return adapters. All five slots are shown whenever the
+ * gate is open (the headset slot exists in every {@code PlayerScreenHandler}, see {@code HeadsetSlot}). Every move is
  * an ordinary vanilla slot click that the server validates with the vanilla armor-slot rules, so the client never
  * decides what may be worn. Where the slots are drawn and hit-tested is {@code InventoryScreenLayout}'s 装备 panel.
- * Wathe 局内背包“装备”面板上护甲槽与耳机槽面向所有玩家（D10）的客户端规则：开关、槽位、逐帧耳机规则，以及 Shift 点击 / 拾取 /
- * 关闭放回的适配。每次移动都是普通的原版槽位点击，由服务器按原版护甲槽规则校验，客户端从不决定能穿什么。槽位的绘制与命中位置
+ * Wathe 局内背包“装备”面板上护甲槽与耳机槽面向所有玩家（D10）的客户端规则：开关、槽位，以及 Shift 点击 / 拾取 / 关闭放回的
+ * 适配。开关打开时五个槽位全部显示（耳机槽存在于每个 {@code PlayerScreenHandler} 中，见 {@code HeadsetSlot}）。每次移动都是普通的原版槽位点击，由服务器按原版护甲槽规则校验，客户端从不决定能穿什么。槽位的绘制与命中位置
  * 属于 {@code InventoryScreenLayout} 的“装备”面板。
  */
 public final class LimitedInventoryArmorSlots {
@@ -95,11 +94,10 @@ public final class LimitedInventoryArmorSlots {
         if (armor >= 0) {
             return armor;
         }
-        // BEAR WP4: an accepted cursor item (the headset cell is shown then) goes back into the empty headset slot.
-        // BEAR WP4：光标上的可接受物品（此时耳机格必然显示）放回空的耳机栏位。
-        Slot headset = headsetSlot(handler);
-        return headset == null ? -1 : LimitedInventoryArmorLayout.cursorReturnHeadsetSlotId(
-                HeadsetSlots.accepts(cursor), !headset.hasStack(), shownSlotFree(handler));
+        // BEAR WP4: an accepted cursor item goes back into the empty headset slot (always shown with the 装备 panel).
+        // BEAR WP4：光标上的可接受物品放回空的耳机栏位（耳机格随“装备”面板始终显示）。
+        return LimitedInventoryArmorLayout.cursorReturnHeadsetSlotId(HeadsetSlots.accepts(cursor),
+                !headsetSlot(handler).hasStack(), shownSlotFree(handler));
     }
 
     private static int preferredArmorSlotId(PlayerEntity player, ItemStack stack) {
@@ -121,41 +119,17 @@ public final class LimitedInventoryArmorSlots {
                 shownSlotFree(handler));
     }
 
-    // ---- Headset well (BEAR WP4, E1): the real handler slot 46, at the bottom of the 装备 panel's armour column.
-    // 耳机格：“装备”面板护甲列底部的真实 46 号栏位。
-
-    /** The handler's headset slot, or null (the handler has none). / 界面中的耳机栏位，没有则为 null。 */
-    public static @Nullable Slot headsetSlot(ScreenHandler handler) {
-        return handler.slots.size() > HEADSET_SLOT_ID && handler.slots.get(HEADSET_SLOT_ID) instanceof HeadsetSlot slot
-                ? slot : null;
-    }
+    // ---- Headset well (BEAR WP4, E1): the real handler slot 46, at the bottom of the 装备 panel's slot column, shown
+    // for every player. 耳机格：“装备”面板槽位列底部的真实 46 号栏位，对所有玩家显示。
 
     /**
-     * Whether the headset well is shown this frame ({@link LimitedInventoryArmorLayout#headsetShown}): the slot holds an
-     * item, the cursor or inventory 0..40 holds an item it accepts, or one of Wathe's shop entries on this screen sells
-     * one. Cheap enough for every frame (41 stacks and the screen's children).
-     * 本帧是否显示耳机格（{@link LimitedInventoryArmorLayout#headsetShown}）：栏位中有物品、光标或背包 0..40 中有其可接受的物品、或本界面
-     * 的 Wathe 商店条目出售此类物品。开销足够低，可每帧计算（41 个物品堆与界面子元素）。
+     * The handler's headset slot. Every {@code PlayerScreenHandler} has it at index 46 on both sides
+     * ({@code HeadsetPlayerScreenHandlerMixin} appends it in the constructor), and the 装备 gate requires that handler.
+     * 界面中的耳机栏位。每个 {@code PlayerScreenHandler} 在两端都在下标 46 处拥有它（{@code HeadsetPlayerScreenHandlerMixin}
+     * 在构造器中追加），而“装备”开关要求的正是这种界面。
      */
-    public static boolean headsetShown(Screen screen, ScreenHandler handler, PlayerEntity player) {
-        Slot headset = headsetSlot(handler);
-        if (headset == null || !headset.isEnabled()) {
-            return false;
-        }
-        boolean owns = false;
-        PlayerInventory inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.size() && !owns; slot++) {
-            owns = HeadsetSlots.accepts(inventory.getStack(slot));
-        }
-        boolean shopSells = false;
-        for (Element child : screen.children()) {
-            if (child instanceof LimitedInventoryScreen.StoreItemWidget store && HeadsetSlots.accepts(store.entry.stack())) {
-                shopSells = true;
-                break;
-            }
-        }
-        return LimitedInventoryArmorLayout.headsetShown(headset.hasStack(), HeadsetSlots.accepts(handler.getCursorStack()),
-                owns, shopSells);
+    public static HeadsetSlot headsetSlot(ScreenHandler handler) {
+        return (HeadsetSlot) handler.getSlot(HEADSET_SLOT_ID);
     }
 
     /**
@@ -163,13 +137,9 @@ public final class LimitedInventoryArmorSlots {
      * 耳机格的 Shift 点击规划，没有则为 null。
      */
     public static LimitedInventoryArmorLayout.@Nullable Swap planHeadsetShiftClick(ScreenHandler handler, Slot slot) {
-        Slot headset = headsetSlot(handler);
-        if (headset == null) {
-            return null;
-        }
         ItemStack stack = slot.getStack();
         return LimitedInventoryArmorLayout.planHeadsetShiftClick(slot.id, !stack.isEmpty(), HeadsetSlots.accepts(stack),
-                !headset.hasStack(), firstEmptyHotbarButton(handler));
+                !headsetSlot(handler).hasStack(), firstEmptyHotbarButton(handler));
     }
 
     /**

@@ -4904,5 +4904,10 @@
   "message.sparkdlc.medical.interrupted": "Treatment interrupted",
   "message.sparkdlc.medical.complete": "Treatment complete",
   "message.sparkdlc.medical.used": "Used %s",
-  "message.sparkdlc.medical.used_on": "Used %s on the %s"
+  "message.sparkdlc.medical.used_on": "Used %s on the %s",
+  "gui.sparkdlc.medical.use_on": "Click: use it on the %s",
+  "gui.sparkdlc.medical.use_on_timed": "Click: use it on the %s (%s s)",
+  "gui.sparkdlc.medical.use": "Click: use it",
+  "gui.sparkdlc.medical.use_timed": "Click: use it (%s s)",
+  "gui.sparkdlc.medical.treat_from": "Click: treat, starting with the %s"
 }

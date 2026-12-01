@@ -4904,5 +4904,10 @@
   "message.sparkdlc.medical.interrupted": "治疗被打断",
   "message.sparkdlc.medical.complete": "治疗完成",
   "message.sparkdlc.medical.used": "已使用%s",
-  "message.sparkdlc.medical.used_on": "已对%2$s使用%1$s"
+  "message.sparkdlc.medical.used_on": "已对%2$s使用%1$s",
+  "gui.sparkdlc.medical.use_on": "点击：用于%s",
+  "gui.sparkdlc.medical.use_on_timed": "点击：用于%s（%s 秒）",
+  "gui.sparkdlc.medical.use": "点击：使用",
+  "gui.sparkdlc.medical.use_timed": "点击：使用（%s 秒）",
+  "gui.sparkdlc.medical.treat_from": "点击：开始治疗，先治%s"
 }

@@ -243,6 +243,24 @@ public final class EquipmentPanelPainter {
     }
 
     /**
+     * Where {@code part} is drawn on the portrait, in GUI pixels (the hovered outline goes one pixel outside it).
+     * {@code part} 在正面像上的绘制位置（GUI 像素；悬停轮廓位于其外一像素）。
+     */
+    public static InventoryScreenLayout.Rect partBounds(InventoryScreenLayout.EquipmentPanel panel, boolean slim,
+                                                        BodyPart part) {
+        InventoryScreenLayout.Rect frame = panel.portrait();
+        int scale = panel.portraitScale();
+        for (BodyPortraitRules.Piece piece : BodyPortraitRules.pieces(slim)) {
+            if (piece.part() == part) {
+                BodyPortraitRules.Area area = piece.area();
+                return new InventoryScreenLayout.Rect(frame.x() + area.x() * scale, frame.y() + area.y() * scale,
+                        area.width() * scale, area.height() * scale);
+            }
+        }
+        throw new IllegalArgumentException("no portrait piece for " + part);
+    }
+
+    /**
      * Tooltip of a portrait part: its name, {@code HP current / max} in the HUD's health colour (a destroyed part in
      * {@code FAINT}, since the HUD's black would vanish on the tooltip), then the {@link BodyPartStatusLines}.
      * 正面像部位的提示框：部位名、按 HUD 健康色着色的 {@code HP 当前 / 上限}（归零部位用 FAINT，因为 HUD 的黑色在提示框上看不见），

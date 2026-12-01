@@ -46,6 +46,7 @@ import net.minecraft.client.util.Window;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.item.ItemStack;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.RegistryKeys;
@@ -235,6 +236,7 @@ public final class HudSnapshotClient implements ClientModInitializer {
     private volatile double[] heldCursor;
     /** The case's page arrow has been clicked on the open screen. / 当前界面上已点击过用例的翻页箭头。 */
     private boolean pageTurned;
+    private boolean pressed;
     /** The Medium drawer the harness attached itself, or null. / 本工具自行挂上的通灵师抽屉；没有则为 null。 */
     private MediumHauntDrawer standInDrawer;
     private final List<String> saved = new ArrayList<>();
@@ -255,6 +257,8 @@ public final class HudSnapshotClient implements ClientModInitializer {
         } catch (IllegalArgumentException exception) {
             failures.add(exception.getMessage());
         }
+        // Before the registries freeze: the inv_medical cases' stand-in items. / 在注册表冻结之前：inv_medical 用例的替身物品。
+        HudSnapshotMedicalStandIn.register();
         startWatchdog();
         // Vanilla's own stop always exits with 0. A failed run stops the same clean way, and this hook, which runs
         // inside that exit, turns the code into 1 after the other hooks have had time to flush the log.
@@ -527,6 +531,12 @@ public final class HudSnapshotClient implements ClientModInitializer {
         pageTurned = false;
         inventoryOpenedAt = System.nanoTime();
         inventoryOpenedFrame = frames;
+        pressed = false;
+        if (snapshotCase.inventory().cursor() != null) {
+            // Client side only: the server's cursor stays empty, so a click reaches no real treatment.
+            // 仅客户端：服务端光标保持为空，因此点击不会触发真正的治疗。
+            screen.getScreenHandler().setCursorStack(new ItemStack(snapshotCase.inventory().cursor().get()));
+        }
         heldCursor = cursorTarget(client, screen, snapshotCase.inventory().hover());
         applyHeldCursor(client, true);
         LOGGER.info(TAG + "case '{}': inventory screen open ({}x{} scaled), cursor held at {},{}", snapshotCase.name(),
@@ -576,6 +586,11 @@ public final class HudSnapshotClient implements ClientModInitializer {
         if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES
                 && snapshotCase.inventory().pageTurn() != HudSnapshotInventory.PageTurn.NONE && !pageTurned) {
             turnPage(screen, snapshotCase);
+            return;
+        }
+        if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES
+                && snapshotCase.inventory().press() && !pressed) {
+            press(screen, snapshotCase);
             return;
         }
         if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES) {
@@ -654,8 +669,31 @@ public final class HudSnapshotClient implements ClientModInitializer {
         inventoryOpenedFrame = frames;
     }
 
+    /**
+     * One left click at the held cursor through the screen's own mouse handling (press and release), as a player's
+     * click would arrive; the picture is shot one settle time later.
+     * 通过界面自身的鼠标处理在保持的光标处左键点击一次（按下与松开），与玩家点击到达的方式相同；再过一个稳定时间后拍摄。
+     */
+    private void press(LimitedInventoryScreen screen, HudSnapshotCase snapshotCase) {
+        pressed = true;
+        double x = heldCursor[0];
+        double y = heldCursor[1];
+        boolean handled = screen.mouseClicked(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        screen.mouseReleased(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        if (!handled) {
+            failures.add("case '" + snapshotCase.name() + "': the click at " + x + "," + y + " was not handled");
+        }
+        LOGGER.info(TAG + "case '{}': clicked at {},{}", snapshotCase.name(), x, y);
+        inventoryOpenedAt = System.nanoTime();
+        inventoryOpenedFrame = frames;
+    }
+
     /** Closes the screen as Esc would (the close packet included). / 与按 Esc 一样关闭界面（包括关闭数据包）。 */
     private void closeInventory(MinecraftClient client) {
+        if (client.player != null) {
+            // A case's client-only cursor item must not reach the next case. / 用例仅在客户端的光标物品不能带到下一个用例。
+            client.player.playerScreenHandler.setCursorStack(ItemStack.EMPTY);
+        }
         heldCursor = null;
         standInDrawer = null;
         inventoryOpenedAt = -1;

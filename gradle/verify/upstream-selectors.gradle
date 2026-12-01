@@ -628,6 +628,72 @@ def watheClientMixinContracts = [
                 providerDescriptor: "()V"
         ],
         [
+                // Inventory medical use: a left press with a medical stack on a portrait part sends the payload and sets
+                // Wathe's cancelNextRelease (the shadowed private field must exist; the client audit applies it).
+                // 背包医疗使用：光标上是医疗物品时在正面像部位按下左键会发送数据包并设置 Wathe 的 cancelNextRelease
+                // （被 shadow 的私有字段必须存在；客户端审计会应用它）。
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$medicalPress",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25402(DDI)Z",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "method_25402",
+                providerDescriptor: "(DDI)Z"
+        ],
+        [
+                // Every slot click Wathe predicts and sends is bracketed: one that changed the cursor stack ends the predicted use.
+                // Wathe 预测并发送的每次槽位点击都前后检查：改变了光标物品堆的点击结束预测中的使用。
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$beforeSlotClick",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "onMouseClick(Lnet/minecraft/class_1735;IILnet/minecraft/class_1713;)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "onMouseClick",
+                providerDescriptor: "(Lnet/minecraft/class_1735;IILnet/minecraft/class_1713;)V"
+        ],
+        [
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$afterSlotClick",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "onMouseClick(Lnet/minecraft/class_1735;IILnet/minecraft/class_1713;)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "onMouseClick",
+                providerDescriptor: "(Lnet/minecraft/class_1735;IILnet/minecraft/class_1713;)V"
+        ],
+        [
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$tickMedicalUse",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25393()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "method_25393",
+                providerDescriptor: "()V"
+        ],
+        [
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$endMedicalUse",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25432()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "method_25432",
+                providerDescriptor: "()V"
+        ],
+        [
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$drawMedicalUse",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25394(Lnet/minecraft/class_332;IIF)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "method_25394",
+                providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
+        ],
+        [
                 // Riftwalker C7: NR Swapper head-click lambda; the occupant pick falls back to a listed alive spectator.
                 // 隙行者 C7：NR 交换者头像点击 lambda；查询落空时放行列表中存活的旁观者。
                 configName: "role.witch.riftwalker.RiftSwapperWidgetMixin",

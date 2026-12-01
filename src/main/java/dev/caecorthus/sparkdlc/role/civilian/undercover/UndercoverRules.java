@@ -59,6 +59,17 @@ public final class UndercoverRules {
     public static final float MASK_BODY_ARMOR = 1.0F;
     public static final float MASK_BODY_TOUGHNESS = 0.0F;
     public static final int MASK_DURABILITY = 45;
+    /**
+     * Each blackout leather piece as body armour: vanilla leather's own armour points as {@code sparkdlc:body_armor}
+     * base values, no toughness, and unbreakable, so it always protects at full value and never wears (owner
+     * 2026-12-01). The boots' value is there for completeness only: the pool has no feet, so the feet slot covers
+     * nothing. Vanilla armour points stay 0.
+     * 每件熄灯皮衣作为部位护甲：以原版皮革自身的护甲点数作为 {@code sparkdlc:body_armor} 基础值，无韧性，且无法破坏，因此始终
+     * 按满值防护、从不损耗（负责人 2026-12-01）。靴子的数值只为完整：血量池没有脚，脚部槽不覆盖任何部位。原版护甲点数仍为 0。
+     */
+    public static final float OUTFIT_CHEST_BODY_ARMOR = 3.0F;
+    public static final float OUTFIT_LEGS_BODY_ARMOR = 2.0F;
+    public static final float OUTFIT_FEET_BODY_ARMOR = 1.0F;
 
     private UndercoverRules() {
     }

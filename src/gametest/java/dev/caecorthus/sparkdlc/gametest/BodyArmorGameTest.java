@@ -10,8 +10,10 @@ import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearItems;
+import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverService;
 import dev.doctor4t.wathe.game.GameConstants;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
@@ -36,6 +38,7 @@ import net.minecraft.test.TestContext;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -202,6 +205,58 @@ public final class BodyArmorGameTest implements FabricGameTest {
     }
 
     /**
+     * The Undercover's blackout leather (owner 2026-12-01) is body armour at vanilla leather's own points: chestplate
+     * 3, leggings 2, boots 1, no toughness, unbreakable, and still no vanilla armour point. A 10-point hit leaves 0.9
+     * of the chest's parts (7.5 armour) and 0.952 of the legs' (6 armour, the floor of a fifth), nothing covers the
+     * head, and however hard the hits the pieces never wear. The pieces are made by the Undercover's own private
+     * factory, by name.
+     * 卧底的熄灯皮衣（负责人 2026-12-01）以原版皮革自身的点数作为部位护甲：胸甲 3、护腿 2、靴子 1，无韧性，无法破坏，
+     * 且仍不提供原版护甲点数。10 点的一击让胸部槽覆盖的部位剩 0.9（7.5 护甲），腿部剩 0.952（6 护甲，取五分之一的下限），头部无人覆盖；
+     * 无论受击多重，衣服都不损耗。
+     * 衣服由卧底自己的私有工厂方法按名称调用制成。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theUndercoverLeatherIsLeatherBodyArmour(TestContext context) {
+        ServerPlayerEntity player = newPlayer(context, "undercover_leather");
+        ItemStack chest = outfitPiece(player, Items.LEATHER_CHESTPLATE);
+        ItemStack legs = outfitPiece(player, Items.LEATHER_LEGGINGS);
+        ItemStack feet = outfitPiece(player, Items.LEATHER_BOOTS);
+        checkPiece(chest, "the outfit chestplate", 3.0F);
+        checkPiece(legs, "the outfit leggings", 2.0F);
+        checkPiece(feet, "the outfit boots", 1.0F);
+        check(vanillaArmor(chest, EquipmentSlot.CHEST) == 0.0 && vanillaArmor(legs, EquipmentSlot.LEGS) == 0.0
+                        && vanillaArmor(feet, EquipmentSlot.FEET) == 0.0,
+                "the outfit gives no vanilla armour or toughness");
+
+        player.equipStack(EquipmentSlot.CHEST, chest);
+        player.equipStack(EquipmentSlot.LEGS, legs);
+        player.equipStack(EquipmentSlot.FEET, feet);
+        float[] factors = BodyDamageService.armorPassThrough(player, 10.0F);
+        check(factors != null, "the outfit protects");
+        near(factors[BodyPart.HEAD.ordinal()], 1.0F, "nothing covers the head");
+        for (BodyPart part : BodyArmorSlot.CHEST.parts()) {
+            near(factors[part.ordinal()], 0.9F, "the " + part.id() + " behind the leather chestplate");
+        }
+        near(factors[BodyPart.LEFT_LEG.ordinal()], 0.952F, "the left leg behind the leather leggings");
+        near(factors[BodyPart.RIGHT_LEG.ordinal()], 0.952F, "the right leg behind the leather leggings");
+
+        // Far more than any leather durability lands on chest and legs: nothing wears, nothing breaks.
+        // 远超任何皮革耐久的伤害落在胸部与腿部：没有损耗，也不会损坏。
+        DamageSource blast = context.getWorld().getDamageSources().explosion(null, null);
+        for (int hits = 0; hits < 10; hits++) {
+            BodyHealthComponent.KEY.get(player).restoreAll();
+            hit(player, EVERY_PART, 30.0F, blast);
+        }
+        check(player.getEquippedStack(EquipmentSlot.CHEST) == chest
+                        && player.getEquippedStack(EquipmentSlot.LEGS) == legs
+                        && chest.getDamage() == 0 && legs.getDamage() == 0,
+                "the outfit is still worn and whole: " + chest.getDamage() + " / " + legs.getDamage());
+        near(BodyDamageService.armorPassThrough(player, 10.0F)[BodyPart.CHEST.ordinal()], 0.9F,
+                "the chest after the hits");
+        context.complete();
+    }
+
+    /**
      * A hit through what the player wears: each covered part takes its reduced share, each piece that reduced one
      * wears by the vanilla points that landed on it, and the next hit is reduced by the durability that is left.
      * Nothing worn, the plain {@code damage}, or a source that bypasses armour: no reduction and no wear.
@@ -363,6 +418,25 @@ public final class BodyArmorGameTest implements FabricGameTest {
         check(stack.isDamageable() && stack.getMaxDamage() == durability && stack.getDamage() == 0,
                 what + " has " + stack.getMaxDamage() + " durability, expected " + durability);
         check(stack.getMaxCount() == 1, what + " stacks to " + stack.getMaxCount());
+    }
+
+    private static void checkPiece(ItemStack stack, String what, float armor) {
+        BodyArmor value = stack.get(SparkDlcDataComponents.BODY_ARMOR);
+        check(value != null && value.armor() == armor && value.toughness() == 0.0F,
+                what + " carries " + value + ", expected " + armor + " / 0");
+        check(stack.contains(DataComponentTypes.UNBREAKABLE) && !stack.isDamageable(), what + " is unbreakable");
+    }
+
+    /** {@code UndercoverService.outfitPiece}, private, by name. / 私有的 {@code UndercoverService.outfitPiece}，按名称调用。 */
+    private static ItemStack outfitPiece(ServerPlayerEntity player, Item item) {
+        try {
+            Method factory = UndercoverService.class.getDeclaredMethod("outfitPiece", ServerPlayerEntity.class,
+                    Item.class);
+            factory.setAccessible(true);
+            return (ItemStack) factory.invoke(null, player, item);
+        } catch (ReflectiveOperationException failure) {
+            throw new GameTestException("cannot make an Undercover outfit piece: " + failure);
+        }
     }
 
     /**

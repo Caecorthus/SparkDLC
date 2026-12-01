@@ -38,9 +38,11 @@ import org.jetbrains.annotations.Nullable;
  *                   opened and shot (an {@code inv_} case) / HUD 用例为 null；否则为打开并拍摄 Wathe 局内背包界面之前布置的
  *                   背包内容（{@code inv_} 用例）
  * @param guiScale   the GUI scale of the picture; the window stays 1280x720 / 图片的 GUI 缩放；窗口保持 1280x720
+ * @param conditions the body conditions staged on top of the health ({@link HudSnapshotConditions#NONE} for most
+ *                   cases) / 在血量之上布置的伤病状态（大多数用例为 {@link HudSnapshotConditions#NONE}）
  */
 record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boolean healthMode, int[] health,
-        boolean psycho, @Nullable HudSnapshotInventory inventory, int guiScale) {
+        boolean psycho, @Nullable HudSnapshotInventory inventory, int guiScale, HudSnapshotConditions conditions) {
 
     /**
      * Every case, in the order they are shot. Health values are head, chest, abdomen, left arm, right arm, left leg,
@@ -113,6 +115,15 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                         .balance(100)
                         .roster(20)
                         .build());
+        // Body conditions on the 装备 portrait: heavy bleeding on the chest, left arm and left leg, fractures on the right
+        // arm and left leg, Fear and Bloodlust; pain (the fractures) and tremor (Fear) follow from the server tick, so
+        // the head shows pain, tremor, fear and bloodlust. 装备正面像上的伤病状态：胸部、左臂与左腿重度出血，右臂与左腿骨折，
+        // 恐惧与嗜血；疼痛（骨折）与战栗（恐惧）由服务端 tick 跟进，因此头部显示疼痛、战栗、恐惧与嗜血。
+        HudSnapshotCase conditions = inventory("inv_conditions", WatheRoles.CIVILIAN, civilian.inventory)
+                .withHealth(30, 60, 70, 45, 50, 40, 65)
+                .withConditions(HudSnapshotConditions.heavyBleeding(BodyPart.CHEST, BodyPart.LEFT_ARM, BodyPart.LEFT_LEG)
+                        .fractured(BodyPart.RIGHT_ARM, BodyPart.LEFT_LEG)
+                        .with(HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST));
         return List.of(
                 civilian,
                 killer,
@@ -148,19 +159,36 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                         .slot(0, () -> WatheItems.KEY)
                         .build()),
                 new HudSnapshotCase("inv_hover", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
-                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.HELMET), bear.guiScale),
+                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.HELMET), bear.guiScale,
+                        HudSnapshotConditions.NONE),
                 // Wathe's own slot loop (backpack 27, holding a stack of 3): the hover is drawn over the item and count.
                 // Wathe 自己的槽位循环（背包 27，3 个一叠）：悬停覆盖在物品与数量之上。
                 new HudSnapshotCase("inv_hover_slot", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
-                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.BACKPACK), bear.guiScale),
+                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.BACKPACK), bear.guiScale,
+                        HudSnapshotConditions.NONE),
                 // The 装备 portrait: a hovered part (the chest) gets its outline and HP tooltip; with the health mode off
                 // the portrait is untinted even over the civilian's damaged health. 装备正面像：悬停的部位（胸部）显示轮廓与
                 // HP 提示框；健康模式关闭时，即使带着平民的受损血量，正面像也不染色。
                 new HudSnapshotCase("inv_hover_body", civilian.role, civilian.mood, civilian.tasks, civilian.healthMode,
                         civilian.health, civilian.psycho, civilian.inventory.withHover(HudSnapshotInventory.Hover.BODY),
-                        civilian.guiScale),
+                        civilian.guiScale, HudSnapshotConditions.NONE),
+                conditions,
+                // The same state with the cursor on the portrait's left leg (bleeding and fractured): its tooltip lists
+                // the part's statuses. 同一状态，光标停在正面像的左腿上（出血且骨折）：其提示框列出该部位的状态。
+                inventory("inv_conditions_hover", conditions.role,
+                        conditions.inventory.withHover(HudSnapshotInventory.Hover.LEFT_LEG))
+                        .withHealth(conditions.health).withConditions(conditions.conditions),
+                // Sedated (Sedation and Last Stand): no pain and no tremor in spite of the fracture and Fear, so the
+                // head carries its own bleeding and four effects, five icons in all (the crowded layout).
+                // 镇静（镇静与背水一战）：尽管有骨折与恐惧，也没有疼痛与战栗，因此头部带着自身的出血与四个效果，共五个图标（拥挤布局）。
+                inventory("inv_conditions_sedated", WatheRoles.CIVILIAN, civilian.inventory)
+                        .withHealth(30, 60, 70, 45, 50, 40, 65)
+                        .withConditions(HudSnapshotConditions.heavyBleeding(BodyPart.HEAD, BodyPart.RIGHT_LEG)
+                                .fractured(BodyPart.LEFT_ARM)
+                                .with(HudSnapshotConditions.Effect.LAST_STAND, HudSnapshotConditions.Effect.SEDATION,
+                                        HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST)),
                 new HudSnapshotCase("inv_health_off", killer.role, killer.mood, killer.tasks, false, civilian.health,
-                        killer.psycho, killer.inventory, killer.guiScale),
+                        killer.psycho, killer.inventory, killer.guiScale, HudSnapshotConditions.NONE),
                 shopPaged,
                 inventory("inv_shop_paged_p2", shopPaged.role,
                         shopPaged.inventory.withPageTurn(HudSnapshotInventory.PageTurn.SHOP)),
@@ -171,23 +199,24 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
 
     private static HudSnapshotCase civilian(String name, float mood, Task... tasks) {
         return new HudSnapshotCase(name, WatheRoles.CIVILIAN, mood, List.of(tasks), true, fullHealth(), false, null,
-                HudSnapshotRunDirectory.GUI_SCALE);
+                HudSnapshotRunDirectory.GUI_SCALE, HudSnapshotConditions.NONE);
     }
 
     /** A killer's tasks are the ones it may pretend to do. / 杀手的任务是它可以假装去做的任务。 */
     private static HudSnapshotCase killer(String name, Task... tasks) {
         return new HudSnapshotCase(name, WatheRoles.KILLER, 1.0f, List.of(tasks), true, fullHealth(), false, null,
-                HudSnapshotRunDirectory.GUI_SCALE);
+                HudSnapshotRunDirectory.GUI_SCALE, HudSnapshotConditions.NONE);
     }
 
     /** No tasks, full mood, health mode on. / 无任务、满心情、开启部位血量。 */
     private static HudSnapshotCase inventory(String name, Role role, HudSnapshotInventory inventory) {
         return new HudSnapshotCase(name, role, 1.0f, List.of(), true, fullHealth(), false, inventory,
-                HudSnapshotRunDirectory.GUI_SCALE);
+                HudSnapshotRunDirectory.GUI_SCALE, HudSnapshotConditions.NONE);
     }
 
     private HudSnapshotCase atGuiScale(int scale) {
-        return new HudSnapshotCase(name + "@" + scale, role, mood, tasks, healthMode, health, psycho, inventory, scale);
+        return new HudSnapshotCase(name + "@" + scale, role, mood, tasks, healthMode, health, psycho, inventory, scale,
+                conditions);
     }
 
     boolean opensInventory() {
@@ -198,7 +227,8 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
         if (values.length != BodyPart.values().length) {
             throw new IllegalArgumentException(name + ": one health value per body part, got " + values.length);
         }
-        return new HudSnapshotCase(name, role, mood, tasks, healthMode, values.clone(), psycho, inventory, guiScale);
+        return new HudSnapshotCase(name, role, mood, tasks, healthMode, values.clone(), psycho, inventory, guiScale,
+                conditions);
     }
 
     /** Health as a percentage of each part's own maximum, at least 1. / 以各部位自身上限的百分比给出血量，至少为 1。 */
@@ -212,11 +242,30 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
     }
 
     private HudSnapshotCase withHealthMode(boolean enabled) {
-        return new HudSnapshotCase(name, role, mood, tasks, enabled, health, psycho, inventory, guiScale);
+        return new HudSnapshotCase(name, role, mood, tasks, enabled, health, psycho, inventory, guiScale, conditions);
     }
 
     private HudSnapshotCase withPsycho(boolean active) {
-        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, active, inventory, guiScale);
+        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, active, inventory, guiScale, conditions);
+    }
+
+    /**
+     * The case with body conditions. Health mode must be on (the conditions read as nothing otherwise) and no part may
+     * be at 0: a destroyed limb or stomach would bring pain of its own, which {@link HudSnapshotConditions#pain} does
+     * not expect.
+     * 带伤病状态的用例。血量模式必须开启（否则伤病一律读作没有），且不允许任何部位为 0：损毁的肢体或胃部会自行带来疼痛，而
+     * {@link HudSnapshotConditions#pain} 并不预期这种疼痛。
+     */
+    private HudSnapshotCase withConditions(HudSnapshotConditions given) {
+        if (!healthMode) {
+            throw new IllegalArgumentException(name + ": body conditions need the health mode");
+        }
+        for (int value : health) {
+            if (value <= 0) {
+                throw new IllegalArgumentException(name + ": no part may be at 0 in a case with body conditions");
+            }
+        }
+        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, psycho, inventory, guiScale, given);
     }
 
     private static int[] fullHealth() {
@@ -238,9 +287,12 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
 
     /**
      * The cases named by a comma-separated list, in the list's order; blank selects every case, {@code hud} every HUD
-     * case and {@code inv} every inventory case. An unknown name is an error that lists the known ones.
-     * 逗号分隔列表所点名的用例，按列表顺序；留空则选择全部用例，{@code hud} 选择全部 HUD 用例，{@code inv} 选择全部背包用例。
-     * 未知的名字是错误，错误信息会列出已知的名字。
+     * case and {@code inv} every inventory case, and a name ending in {@code *} every case whose name starts with the
+     * rest ({@code inv_conditions*}: the three condition cases at both GUI scales). An unknown name, or a prefix that
+     * matches nothing, is an error that lists the known ones.
+     * 逗号分隔列表所点名的用例，按列表顺序；留空则选择全部用例，{@code hud} 选择全部 HUD 用例，{@code inv} 选择全部背包用例，
+     * 以 {@code *} 结尾的名字选择名字以其余部分开头的全部用例（{@code inv_conditions*}：两种 GUI 缩放下的三个伤病用例）。未知的
+     * 名字或没有匹配的前缀是错误，错误信息会列出已知的名字。
      */
     static List<HudSnapshotCase> select(String names) {
         if (names == null || names.isBlank()) {
@@ -264,6 +316,23 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                     if (member.opensInventory() == inventory && !selected.contains(member)) {
                         selected.add(member);
                     }
+                }
+                continue;
+            }
+            if (trimmed.endsWith("*")) {
+                String prefix = trimmed.substring(0, trimmed.length() - 1);
+                boolean any = false;
+                for (HudSnapshotCase member : ALL) {
+                    if (member.name().startsWith(prefix)) {
+                        any = true;
+                        if (!selected.contains(member)) {
+                            selected.add(member);
+                        }
+                    }
+                }
+                if (!any) {
+                    throw new IllegalArgumentException("no case starts with '" + prefix + "'; known cases: "
+                            + byName.keySet());
                 }
                 continue;
             }

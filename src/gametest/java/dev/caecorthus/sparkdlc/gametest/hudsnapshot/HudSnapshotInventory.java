@@ -35,11 +35,12 @@ record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int bala
 
     /**
      * Where the cursor is put; NONE parks it at the top edge, away from every widget; HELMET is the worn helmet's armour
-     * slot, BACKPACK the first backpack slot (27), BODY the chest of the 装备 panel's portrait.
+     * slot, BACKPACK the first backpack slot (27), BODY the chest of the 装备 panel's portrait, LEFT_LEG that portrait's
+     * left leg.
      * 光标位置；NONE 停在顶边，远离所有控件；HELMET 为所戴头盔的护甲槽，BACKPACK 为第一个背包格（27），BODY 为“装备”面板正面像的
-     * 胸部。
+     * 胸部，LEFT_LEG 为该正面像的左腿。
      */
-    enum Hover { NONE, HELMET, BACKPACK, BODY }
+    enum Hover { NONE, HELMET, BACKPACK, BODY, LEFT_LEG }
 
     /** No click, or the next-page arrow of the 商店 / 技能 panel. / 不点击，或“商店”/“技能”面板的下一页箭头。 */
     enum PageTurn { NONE, SHOP, ACTION }

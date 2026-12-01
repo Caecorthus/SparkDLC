@@ -1,0 +1,126 @@
+package dev.caecorthus.sparkdlc.client.health.condition;
+
+import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
+import dev.caecorthus.sparkdlc.client.health.BodyPartStatusLines;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffectUtil;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.text.MutableText;
+import net.minecraft.text.Text;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Which body-condition effects belong to which body part, for the 装备 panel's portrait (an icon per effect on its
+ * part) and the part's tooltip (a line per effect, through {@link BodyPartStatusLines}). Owner decision 2026-12-01:
+ * a status shows on the part it concerns, and the states of the whole player sit on the head.
+ * <ul>
+ * <li>A bleeding part ({@link BodyConditions#isBleeding}) shows the effect of the player's bleeding tier: the tier is
+ * the player's, the parts are where it bleeds.</li>
+ * <li>A fractured limb ({@link BodyConditions#isFractured}) shows {@code broken_arm} or {@code broken_leg}. A destroyed
+ * limb that is not fractured shows nothing: the portrait already greys it out.</li>
+ * <li>The head also shows the states: {@code last_stand}, {@code fear}, {@code bloodlust}, {@code sedation} (the owner
+ * named these four), then {@code pain} and {@code tremor}, which belong to no single part either.</li>
+ * </ul>
+ * Reads only what the owner's client is synced (its own bleeding parts, fractures and effects), so it answers for the
+ * local player; with health mode off the bleeding and fracture reads answer nothing. Display only.
+ * 哪些伤病效果属于哪个部位，供“装备”面板正面像（在所属部位上画每个效果的图标）与部位提示框（经 {@link BodyPartStatusLines}
+ * 每个效果一行）使用。所有者决定（2026-12-01）：状态显示在它所涉及的部位上，关于整个人的状态放在头部。
+ * <ul>
+ * <li>出血部位（{@link BodyConditions#isBleeding}）显示玩家当前出血等级的效果：等级属于玩家，部位是出血的地方。</li>
+ * <li>骨折的肢体（{@link BodyConditions#isFractured}）显示 {@code broken_arm} 或 {@code broken_leg}。损毁但未骨折的肢体不显示：
+ * 正面像已将其置灰。</li>
+ * <li>头部另外显示状态：{@code last_stand}、{@code fear}、{@code bloodlust}、{@code sedation}（所有者点名的四个），然后是同样不属于
+ * 单一部位的 {@code pain} 与 {@code tremor}。</li>
+ * </ul>
+ * 只读取同步给拥有者客户端的内容（自己的出血部位、骨折与效果），因此回答的是本地玩家；血量模式关闭时出血与骨折的读取不返回任何
+ * 内容。仅用于展示。
+ */
+public final class BodyConditionMarks {
+    private static boolean registered;
+
+    private BodyConditionMarks() {
+    }
+
+    /** Adds the tooltip lines (from {@link BodyConditionClient}). / 注册提示框状态行（由 {@link BodyConditionClient} 调用）。 */
+    static synchronized void register() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        BodyPartStatusLines.register(BodyConditionMarks::lines);
+    }
+
+    /**
+     * The effects shown on {@code part} of {@code player}, in drawing order: the part's bleeding, its fracture, then
+     * (head only) the states. / {@code player} 的 {@code part} 上显示的效果，按绘制顺序：该部位的出血、骨折，然后（仅头部）各状态。
+     */
+    public static List<RegistryEntry<StatusEffect>> on(PlayerEntity player, BodyPart part) {
+        List<RegistryEntry<StatusEffect>> marks = new ArrayList<>();
+        int tier = BodyConditions.bleedingTier(player);
+        if (tier > 0 && BodyConditions.isBleeding(player, part)) {
+            marks.add(BodyConditionEffects.bleeding(tier));
+        }
+        if (BodyConditions.isFractured(player, part)) {
+            marks.add(part == BodyPart.LEFT_LEG || part == BodyPart.RIGHT_LEG
+                    ? BodyConditionEffects.brokenLeg() : BodyConditionEffects.brokenArm());
+        }
+        if (part == BodyPart.HEAD) {
+            for (RegistryEntry<StatusEffect> state : List.of(BodyConditionEffects.lastStand(),
+                    BodyConditionEffects.fear(), BodyConditionEffects.bloodlust(), BodyConditionEffects.sedation(),
+                    BodyConditionEffects.pain(), BodyConditionEffects.tremor())) {
+                if (player.hasStatusEffect(state)) {
+                    marks.add(state);
+                }
+            }
+        }
+        return marks;
+    }
+
+    /**
+     * Whether the effect's icon is a white pictogram on an opaque black square (owner 2026-12-01: 简笔画，黑底白色图标),
+     * which the portrait draws as a mask without its black; false for {@code broken_arm} / {@code broken_leg}, which
+     * keep the earlier fracture icon, coloured on transparent.
+     * 该效果的图标是否为不透明黑底上的白色图形（所有者 2026-12-01：简笔画，黑底白色图标），正面像将其作为遮罩、不画黑底；
+     * {@code broken_arm} / {@code broken_leg} 为 false，它们沿用早先透明底彩色的骨折图标。
+     */
+    public static boolean whiteOnBlack(RegistryEntry<StatusEffect> effect) {
+        return !effect.equals(BodyConditionEffects.brokenArm()) && !effect.equals(BodyConditionEffects.brokenLeg());
+    }
+
+    /**
+     * One tooltip line per mark: the effect's name, coloured by its category (harmful {@code ALERT_TEXT}, beneficial
+     * {@code READY_TEXT}, neutral {@code ACTIVE_TEXT}), with the time left as vanilla writes it when the effect runs
+     * out (the mirror effects never do).
+     * 每个标记一行提示：效果名，按类别着色（有害 {@code ALERT_TEXT}、有益 {@code READY_TEXT}、中性 {@code ACTIVE_TEXT}），效果会到期时
+     * 按原版格式附上剩余时间（镜像效果永不到期）。
+     */
+    private static List<Text> lines(PlayerEntity player, BodyPart part) {
+        List<RegistryEntry<StatusEffect>> marks = on(player, part);
+        if (marks.isEmpty()) {
+            return List.of();
+        }
+        List<Text> lines = new ArrayList<>(marks.size());
+        for (RegistryEntry<StatusEffect> effect : marks) {
+            MutableText line = Text.translatable(effect.value().getTranslationKey());
+            StatusEffectInstance instance = player.getStatusEffect(effect);
+            if (instance != null && !instance.isInfinite()) {
+                line.append(" (").append(StatusEffectUtil.getDurationText(instance, 1.0F,
+                        player.getWorld().getTickManager().getTickRate())).append(")");
+            }
+            int color = switch (effect.value().getCategory()) {
+                case HARMFUL -> InventoryCardPaint.ALERT_TEXT;
+                case BENEFICIAL -> InventoryCardPaint.READY_TEXT;
+                case NEUTRAL -> InventoryCardPaint.ACTIVE_TEXT;
+            };
+            lines.add(line.withColor(color & 0xFFFFFF));
+        }
+        return lines;
+    }
+}

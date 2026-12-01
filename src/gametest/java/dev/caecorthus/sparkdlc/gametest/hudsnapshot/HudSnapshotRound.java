@@ -2,9 +2,14 @@ package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionWounds;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.WatheMapEffects;
@@ -25,8 +30,11 @@ import dev.doctor4t.wathe.util.ShopEntry;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
+import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -106,6 +114,17 @@ final class HudSnapshotRound {
      * 以内），因此带任务时客户端读到的值略低于 1，与真实对局一致。
      */
     private static final float MOOD_HEADROOM = 0.002f;
+    /**
+     * Body points of the sharp wound that starts a case's bleeding on one part. With the fixed {@code u} of
+     * {@link #HEAVY_ROLL_U} the bleed roll {@code floor(1.0 * 45 / 15 + 0.99)} is 3, heavy bleeding; on a limb the
+     * fracture roll {@code u < 1 - exp(-0.3 * (45 - 5) / 30)}, about 0.33, fails, so fractures come only from
+     * {@code BodyConditions.fracture}. The points only feed the roll: nothing is taken off the health.
+     * 在一个部位上引发用例出血的锐器伤口的部位伤害点数。以 {@link #HEAVY_ROLL_U} 的固定 {@code u}，出血骰
+     * {@code floor(1.0 * 45 / 15 + 0.99)} 为 3，即重度出血；在肢体上，骨折骰 {@code u < 1 - exp(-0.3 * (45 - 5) / 30)}（约 0.33）
+     * 不成立，因此骨折只来自 {@code BodyConditions.fracture}。这些点数只用于掷骰，不从血量中扣除。
+     */
+    private static final int HEAVY_WOUND_POINTS = 45;
+    private static final double HEAVY_ROLL_U = 0.99;
 
     /**
      * Stands in for Wathe's murder game mode on the server only: same id, nothing in the loop. It is never
@@ -236,6 +255,9 @@ final class HudSnapshotRound {
         int airOnArrival = player.getAir();
         apply(player, first);
         game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+        // The body conditions act only on a player playing and alive, which it became just now.
+        // 伤病状态只作用于在局中存活的玩家，而玩家刚刚才成为这样的玩家。
+        stageConditions(player, first);
         return "round faked in " + world.getRegistryKey().getValue() + " at " + player.getBlockPos() + ", backdrop "
                 + backdrop.id() + " (air on arrival " + airOnArrival + "/" + player.getMaxAir() + ")";
     }
@@ -280,6 +302,70 @@ final class HudSnapshotRound {
         psycho.sync();
 
         stageInventory(player, snapshotCase.inventory());
+        stageConditions(player, snapshotCase);
+    }
+
+    /**
+     * The case's body conditions, after its health and role. Every case first clears what the case before left, through
+     * the public reset that Wathe's {@code ResetPlayer} uses (conditions and mirror effects), and takes off the input
+     * effects a case can give. Then, for a case with conditions: one sharp wound per bleeding part, rolled at once on
+     * an instance of {@link BodyConditionWounds} of the harness's own with a fixed random (as
+     * {@code BodyConditionGameTest} does), the fractures and the input effects. Pain, tremor and the mirror effects
+     * follow at the end of the server tick from {@code BodyConditionService}. Before the round runs for the player
+     * ({@link #begin}, first case) nothing is staged: the conditions act only on a player playing and alive, and
+     * {@link #begin} calls this again once the round is on.
+     * 用例的伤病状态，在其血量与身份之后。每个用例都先通过 Wathe 的 {@code ResetPlayer} 所用的公开重置清掉上一个用例留下的东西
+     * （伤病状态与镜像效果），并移除用例可能给予的输入效果。然后，对带伤病的用例：每个出血部位一次锐器伤口，在本工具自己的
+     * {@link BodyConditionWounds} 实例上以固定随机数立即掷骰（与 {@code BodyConditionGameTest} 的做法相同），再加上骨折与输入效果。
+     * 疼痛、战栗与镜像效果在服务端 tick 结束时由 {@code BodyConditionService} 跟进。对局对玩家开始之前（{@link #begin}，第一个
+     * 用例）不布置任何东西：伤病状态只作用于在局中存活的玩家，{@link #begin} 在对局开启后会再调用一次。
+     */
+    static void stageConditions(ServerPlayerEntity player, HudSnapshotCase snapshotCase) {
+        BodyConditionService.reset(player);
+        for (HudSnapshotConditions.Effect effect : HudSnapshotConditions.Effect.values()) {
+            player.removeStatusEffect(effect.entry());
+        }
+        HudSnapshotConditions conditions = snapshotCase.conditions();
+        if (conditions.none() || !BodyDamageService.applies(player)) {
+            return;
+        }
+        BodyConditionWounds wounds = new BodyConditionWounds(new Random() {
+            @Override
+            public double nextDouble() {
+                return HEAVY_ROLL_U;
+            }
+        });
+        for (BodyPart part : conditions.bleeding()) {
+            BodyHit stab = BodyHit.of(player, player.getDamageSources().generic(), null,
+                    GameConstants.DeathReasons.KNIFE).on(EnumSet.of(part), 1.0F).build();
+            int[] lost = new int[BodyPart.values().length];
+            lost[part.ordinal()] = HEAVY_WOUND_POINTS;
+            wounds.onWound(stab, lost);
+        }
+        wounds.settle();
+        for (BodyPart limb : conditions.fractures()) {
+            BodyConditions.fracture(player, limb);
+        }
+        // Checked here, so a change of the rules fails the case with its reason instead of a timeout.
+        // 在这里就检查，规则变化时用例会带着原因失败，而不是超时。
+        if (BodyConditions.bleedingTier(player) != conditions.tier()) {
+            throw new IllegalStateException(snapshotCase.name() + ": the wounds gave bleeding tier "
+                    + BodyConditions.bleedingTier(player) + ", not " + conditions.tier());
+        }
+        for (BodyPart part : BodyPart.values()) {
+            if (BodyConditions.isBleeding(player, part) != conditions.bleeding().contains(part)) {
+                throw new IllegalStateException(snapshotCase.name() + ": " + part + " bleeding is "
+                        + BodyConditions.isBleeding(player, part));
+            }
+            if (BodyConditions.isFractured(player, part) != conditions.fractures().contains(part)) {
+                throw new IllegalStateException(snapshotCase.name() + ": " + part + " fractured is "
+                        + BodyConditions.isFractured(player, part));
+            }
+        }
+        for (HudSnapshotConditions.Effect effect : conditions.effects()) {
+            player.addStatusEffect(new StatusEffectInstance(effect.entry(), StatusEffectInstance.INFINITE, 0, false,
+                    false, true));
+        }
     }
 
     /**
@@ -375,6 +461,18 @@ final class HudSnapshotRound {
         }
         ServerPlayerEntity player = server.getPlayerManager().getPlayerList().get(0);
         pinMood(PlayerMoodComponent.KEY.get(player), snapshotCase);
+        // A bleed tick (heavy bleeding: 3 points on every part each 80 ticks, from BodyConditionService's end-of-tick
+        // listener, which the mod registered before this one) would move the health the client compares. Put back in the
+        // same tick, after the bleed has already synced the lowered value, so the client may see it for one tick
+        // (HudSnapshotClient forgives one). Held for every case: setHealth does nothing, and syncs nothing, while the
+        // value is already the case's.
+        // 出血跳伤（重度出血：每 80 刻每个部位 3 点，来自 BodyConditionService 的刻末监听器，模组先于本监听器注册它）会改变客户端
+        // 比对的血量。在同一刻内改回，但出血已先同步了降低后的值，客户端可能看到一刻（HudSnapshotClient 容忍一刻）。对每个用例都
+        // 维持：数值已是用例的值时 setHealth 什么都不做，也不同步。
+        BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
+        for (BodyPart part : BodyPart.values()) {
+            body.setHealth(part, snapshotCase.health(part));
+        }
         // Passive income (Wathe's and the roles' own, on world ticks before this) would move the balance shown.
         // 被动收入（Wathe 与各职业自己的，在此之前的世界 tick 发放）会改变显示的余额。
         // HUD cases leave the shop as it was before the inventory cases existed. / HUD 用例保持商店原样（与背包用例出现之前一致）。

@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.health;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -35,6 +36,8 @@ public final class BodyPortraitRules {
     public static final int DESTROYED_WASH = 0x99484848;
     /** Untinted. / 不染色。 */
     public static final int NO_TINT = 0xFFFFFFFF;
+    /** Side of a status icon on the portrait, in skin pixels (a limb's width). / 正面像上状态图标的边长（皮肤像素，即肢体宽度）。 */
+    public static final int MARK_SIZE = 4;
 
     private BodyPortraitRules() {
     }
@@ -104,6 +107,39 @@ public final class BodyPortraitRules {
         }
         int alpha = Math.round((1.0F - Math.min(1.0F, current / (float) max)) * DAMAGE_WASH_MAX_ALPHA);
         return alpha == 0 ? 0 : (alpha << 24) | DAMAGED_RGB;
+    }
+
+    /**
+     * Where the status icons of one part go, in GUI pixels from the portrait's top-left, at portrait scale
+     * {@code scale}: square icons of {@link #MARK_SIZE} skin pixels (narrower on a narrower part, so a slim arm keeps
+     * its 3), shrunk one GUI pixel at a time until {@code count} fit inside the part; a grid as wide as it can be,
+     * centred on the part, its last row centred too. Fewer slots than {@code count} only when not even 1 px icons fit.
+     * 某部位状态图标的位置（GUI 像素，相对正面像左上角，正面像缩放为 {@code scale}）：边长 {@link #MARK_SIZE} 个皮肤像素的方形图标
+     * （部位更窄时取部位宽度，纤细手臂保持 3），逐个 GUI 像素缩小直到 {@code count} 个都能放进该部位；网格尽量宽，居中于部位，末行
+     * 同样居中。只有连 1 像素图标都放不下时才少于 {@code count} 个。
+     */
+    public static List<Area> markSlots(Area part, int scale, int count) {
+        int width = part.width() * scale;
+        int height = part.height() * scale;
+        if (count <= 0 || width <= 0 || height <= 0) {
+            return List.of();
+        }
+        int side = Math.min(MARK_SIZE * scale, Math.min(width, height));
+        while (side > 1 && (width / side) * (height / side) < count) {
+            side--;
+        }
+        int columns = Math.min(count, width / side);
+        int shown = Math.min(count, columns * (height / side));
+        int rows = (shown + columns - 1) / columns;
+        int top = part.y() * scale + (height - rows * side) / 2;
+        List<Area> slots = new ArrayList<>(shown);
+        for (int i = 0; i < shown; i++) {
+            int row = i / columns;
+            int inRow = Math.min(columns, shown - row * columns);
+            int left = part.x() * scale + (width - inRow * side) / 2;
+            slots.add(new Area(left + (i % columns) * side, top + row * side, side, side));
+        }
+        return slots;
     }
 
     /** Whether the part is drawn destroyed (grey). / 该部位是否以归零（灰色）样式绘制。 */

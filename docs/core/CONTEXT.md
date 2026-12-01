@@ -529,7 +529,12 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   `client/inventory/InventoryPanelPainter` paints the 背包 panel,
   `client/inventory/EquipmentPanelPainter` the 装备 block (the player's own skin as a flat front portrait at an integer
   scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`; a
-  hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point; beside it a column of five
+  hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point; over each part the icons of
+  its body conditions from `client/health/condition/BodyConditionMarks`, the effects' own sprites placed by
+  `BodyPortraitRules.markSlots`, drawn without their black square and outlined by their own shape (blend modes only;
+  the textures and the HUD's effect icons are unchanged): the bleeding tier on each bleeding part, `broken_arm` / `broken_leg` on a fractured
+  limb, and on the head the player's states, `last_stand`, `fear`, `bloodlust`, `sedation`, `pain`, `tremor` (owner
+  2026-12-01), the same marks listed under the hovered part's HP; beside it a column of five
   equipment slots, head, chest, legs, feet and the headset, always all five for every player, drawn as the screen's own
   brass `ExpressUi.well`s, the same well as the 背包 and 商店 slots, with the slot's own empty icon in an empty well
   as vanilla draws it (`Slot.getBackgroundSprite`: vanilla's empty helmet, chestplate, leggings and boots sprites and

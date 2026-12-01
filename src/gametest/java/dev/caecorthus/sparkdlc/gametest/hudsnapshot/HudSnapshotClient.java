@@ -11,6 +11,9 @@ import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -42,6 +45,8 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.util.Window;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.resource.DataConfiguration;
@@ -213,6 +218,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
     private long inventoryOpenedAt = -1;
     /** How often the running case's screen was opened again. / 当前用例的界面被重新打开的次数。 */
     private int inventoryReopens;
+    /**
+     * Client ticks in a row on which the open inventory did not match the case. One is forgiven: a bleed tick syncs the
+     * lowered health before {@code HudSnapshotRound.pin} puts it back in the same server tick, and the client may run
+     * a tick between the two packets. / 背包打开期间连续不符合用例的客户端刻数。容忍一刻：出血跳伤先同步降低后的血量，
+     * {@code HudSnapshotRound.pin} 才在同一服务端刻内改回，客户端可能在两个数据包之间运行一刻。
+     */
+    private int inventoryMismatches;
     /** {@link #frames} at {@link #inventoryOpenedAt}. / {@link #inventoryOpenedAt} 时刻的 {@link #frames}。 */
     private long inventoryOpenedFrame;
     /**
@@ -422,6 +434,7 @@ public final class HudSnapshotClient implements ClientModInitializer {
         tasksGiven = 0;
         inventoryOpenedAt = -1;
         inventoryReopens = 0;
+        inventoryMismatches = 0;
         heldCursor = null;
         int guiScale = guiScale(client, snapshotCase);
         if (client.options.getGuiScale().getValue() != guiScale) {
@@ -539,6 +552,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
             return;
         }
         String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven, true);
+        if (missing != null && serverFailure == null && ++inventoryMismatches < 2) {
+            // Nothing is saved or turned on this tick; the next one decides. / 本刻不保存也不翻页；由下一刻决定。
+            return;
+        }
+        if (missing == null) {
+            inventoryMismatches = 0;
+        }
         if (missing != null) {
             failures.add("case '" + snapshotCase.name() + "': the state changed while the inventory was open (" + missing
                     + ")");
@@ -673,6 +693,14 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 InventoryScreenLayout.Rect portrait = panel.portrait();
                 yield new double[] {portrait.x() + 8.0 * panel.portraitScale() + 0.5,
                         portrait.y() + 11.0 * panel.portraitScale() + 0.5};
+            }
+            // The left leg: skin area (8, 20, 4, 12) of the portrait (BodyPortraitRules; the player's left is the
+            // viewer's right), centred. 左腿：正面像的皮肤区域 (8, 20, 4, 12)（BodyPortraitRules；玩家的左侧在观者右侧），取中心。
+            case LEFT_LEG -> {
+                InventoryScreenLayout.EquipmentPanel panel = equipmentOf(screen);
+                InventoryScreenLayout.Rect portrait = panel.portrait();
+                yield new double[] {portrait.x() + 10.0 * panel.portraitScale() + 0.5,
+                        portrait.y() + 26.0 * panel.portraitScale() + 0.5};
             }
             // Backpack slot 27's item sits at (stripX + 8, stripY - 14). 背包 27 格的物品位于 (stripX + 8, stripY - 14)。
             case BACKPACK -> {
@@ -842,7 +870,54 @@ public final class HudSnapshotClient implements ClientModInitializer {
         if (PlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0 != snapshotCase.psycho()) {
             missing.add("psycho is " + !snapshotCase.psycho());
         }
+        conditionsMissing(player, snapshotCase.conditions(), missing);
         return missing.isEmpty() ? null : String.join("; ", missing);
+    }
+
+    /**
+     * The body conditions of the case, as this client knows them (its own bleeding parts, fractures and effects are
+     * synced to it). Every case waits until no bleeding, fracture or input effect of a case before is left; a case
+     * with conditions also waits for its tier, each bleeding part, each fracture and the effects the server tick
+     * derives (the tier's bleeding effect, broken arm or leg, pain and tremor), present or absent as expected. A case
+     * without conditions does not check pain, tremor or broken limbs: a destroyed part of its health brings those on
+     * its own, as it always has.
+     * 本客户端所知的用例伤病状态（自己的出血部位、骨折与效果都会同步给它）。每个用例都等到上一个用例留下的出血、骨折或输入效果
+     * 全部消失；带伤病的用例还要等其出血等级、每个出血部位、每处骨折，以及服务端 tick 推导出的效果（该等级的出血效果、手臂或腿部
+     * 骨折、疼痛与战栗）按预期出现或不出现。不带伤病的用例不检查疼痛、战栗与肢体骨折：其血量中损毁的部位一向会自行带来这些。
+     */
+    private static void conditionsMissing(ClientPlayerEntity player, HudSnapshotConditions conditions,
+            List<String> missing) {
+        if (BodyConditions.bleedingTier(player) != conditions.tier()) {
+            missing.add("bleeding tier is " + BodyConditions.bleedingTier(player));
+        }
+        for (BodyPart part : BodyPart.values()) {
+            if (BodyConditions.isBleeding(player, part) != conditions.bleeding().contains(part)) {
+                missing.add(part.id() + " bleeding is " + BodyConditions.isBleeding(player, part));
+            }
+            if (BodyConditions.isFractured(player, part) != conditions.fractures().contains(part)) {
+                missing.add(part.id() + " fractured is " + BodyConditions.isFractured(player, part));
+            }
+        }
+        for (HudSnapshotConditions.Effect effect : HudSnapshotConditions.Effect.values()) {
+            expectEffect(player, effect.entry(), conditions.effects().contains(effect), missing);
+        }
+        for (int tier = 1; tier <= BodyConditionRules.MAX_BLEEDING_TIER; tier++) {
+            expectEffect(player, BodyConditionEffects.bleeding(tier), tier == conditions.tier(), missing);
+        }
+        if (conditions.none()) {
+            return;
+        }
+        expectEffect(player, BodyConditionEffects.pain(), conditions.pain(), missing);
+        expectEffect(player, BodyConditionEffects.tremor(), conditions.tremor(), missing);
+        expectEffect(player, BodyConditionEffects.brokenArm(), conditions.brokenArm(), missing);
+        expectEffect(player, BodyConditionEffects.brokenLeg(), conditions.brokenLeg(), missing);
+    }
+
+    private static void expectEffect(ClientPlayerEntity player, RegistryEntry<StatusEffect> effect, boolean expected,
+            List<String> missing) {
+        if (player.hasStatusEffect(effect) != expected) {
+            missing.add("effect " + effect.getIdAsString() + (expected ? " is missing" : " is present"));
+        }
     }
 
     /**

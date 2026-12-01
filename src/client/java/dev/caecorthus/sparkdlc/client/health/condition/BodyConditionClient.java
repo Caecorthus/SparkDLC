@@ -9,11 +9,12 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
  * The client half of the body conditions ({@code health.condition}), registered once from {@code SparkDLCClient}:
  * the Pain screen sharpening ({@link PainSharpenRenderer}, drawn from {@code WorldPostEffectsMixin}), the Tremor scope
  * shake ({@link TremorScopeShake}, applied by {@code TremorScopeShakeCameraMixin}) and the blood drips of bleeding
- * players ({@link BleedingDrips}). All three only react to what the server syncs (the {@code pain} and {@code tremor}
+ * players ({@link BleedingDrips}), and the status lines of the 装备 portrait's tooltip ({@link BodyConditionMarks}).
+ * The first three only react to what the server syncs (the {@code pain} and {@code tremor}
  * effects of the local player, every player's bleeding tier), which it only gives while health mode applies.
  * 伤病状态（{@code health.condition}）的客户端部分，由 {@code SparkDLCClient} 注册一次：疼痛画面锐化（{@link PainSharpenRenderer}，
  * 由 {@code WorldPostEffectsMixin} 绘制）、战栗开镜抖动（{@link TremorScopeShake}，由 {@code TremorScopeShakeCameraMixin} 应用）
- * 以及流血玩家的血滴（{@link BleedingDrips}）。三者都只响应服务端同步的内容（本地玩家的 {@code pain} 与 {@code tremor} 效果、
+ * 、流血玩家的血滴（{@link BleedingDrips}），以及“装备”正面像提示框的状态行（{@link BodyConditionMarks}）。前三者都只响应服务端同步的内容（本地玩家的 {@code pain} 与 {@code tremor} 效果、
  * 每名玩家的出血等级），而服务端只在部位血量模式生效时给出它们。
  */
 public final class BodyConditionClient {
@@ -27,6 +28,7 @@ public final class BodyConditionClient {
             return;
         }
         registered = true;
+        BodyConditionMarks.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             PainSharpenRenderer.tick(client);
             TremorScopeShake.tick(client);

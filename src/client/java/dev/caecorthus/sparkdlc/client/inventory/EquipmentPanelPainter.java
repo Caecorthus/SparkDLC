@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.inventory;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.datafixers.util.Pair;
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
@@ -7,6 +8,7 @@ import dev.caecorthus.sparkdlc.client.gui.style.ExpressUi;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.health.BodyPartStatusLines;
 import dev.caecorthus.sparkdlc.client.health.BodyPortraitRules;
+import dev.caecorthus.sparkdlc.client.health.condition.BodyConditionMarks;
 import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
@@ -17,14 +19,18 @@ import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.texture.Sprite;
 import net.minecraft.client.util.DefaultSkinHelper;
 import net.minecraft.client.util.SkinTextures;
+import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Paints the 装备 panel of the in-round inventory under its items (spec §2b): an {@link ExpressUi#panel} titled 装备,
@@ -34,8 +40,11 @@ import java.util.List;
  * 商店 slots; an empty well shows the slot's own empty icon as vanilla draws it ({@code Slot.getBackgroundSprite}:
  * vanilla's empty helmet / chestplate / leggings / boots sprites, and the headset slot's {@code HeadsetSlot.EMPTY_SPRITE},
  * the mod's own headset icon), which Wathe's {@code drawSlot} only draws for hotbar slots (owner decisions: brass
- * wells, not vanilla's slot texture; vanilla's icons, none drawn by us). A hovered portrait part gets a 1 px {@code BRASS_HI}
- * outline; its tooltip ({@link #partTooltip}) is drawn by the caller. Everything sits on
+ * wells, not vanilla's slot texture; vanilla's icons, none drawn by us). Over each part go the icons of its body
+ * conditions ({@link BodyConditionMarks}: bleeding and fractures on their parts, the player's states on the head; owner
+ * 2026-12-01), the status effects' own sprites laid out by {@link BodyPortraitRules#markSlots}, drawn outlined and
+ * without their black square. A hovered portrait part
+ * gets a 1 px {@code BRASS_HI} outline; its tooltip ({@link #partTooltip}) is drawn by the caller. Everything sits on
  * {@link InventoryScreenLayout.EquipmentPanel}'s rectangles. The items, durability bars, cooldown sweeps and the
  * {@link ExpressUi#hover} slot hover are drawn afterwards by {@code LimitedInventoryArmorSlotsMixin} through Wathe's own
  * {@code drawSlot}.
@@ -43,7 +52,9 @@ import java.util.List;
  * 健康模式开启时各部位按受损程度叠加趋向红色的颜色，归零部位为灰色），以及其旁边的五个装备槽（头、胸、腿、脚、耳机；始终全部显示），
  * 使用界面自己的黄铜凹槽（{@link ExpressUi#well}，与“背包”“商店”槽相同）；空凹槽按原版方式绘制该槽自己的空槽图标
  * （{@code Slot.getBackgroundSprite}：原版空头盔/胸甲/护腿/靴子精灵，耳机槽为模组自己的耳机图标 {@code HeadsetSlot.EMPTY_SPRITE}），
- * Wathe 的 {@code drawSlot} 只为快捷栏槽绘制这些图标（所有者决定：黄铜凹槽而非原版槽位贴图；图标用原版的，不自己画）。悬停的正面像部位加 1 像素 BRASS_HI 轮廓；其提示框（{@link #partTooltip}）由
+ * Wathe 的 {@code drawSlot} 只为快捷栏槽绘制这些图标（所有者决定：黄铜凹槽而非原版槽位贴图；图标用原版的，不自己画）。各部位上画该部位
+ * 伤病状态的图标（{@link BodyConditionMarks}：出血与骨折画在所在部位，玩家的状态画在头部；所有者 2026-12-01），使用状态效果自己的
+ * 精灵，由 {@link BodyPortraitRules#markSlots} 排布，带轮廓、不画黑底。悬停的正面像部位加 1 像素 BRASS_HI 轮廓；其提示框（{@link #partTooltip}）由
  * 调用方绘制。全部位于 {@link InventoryScreenLayout.EquipmentPanel} 的矩形上。物品、耐久条、冷却扫光与
  * {@link ExpressUi#hover} 槽位悬停随后由 {@code LimitedInventoryArmorSlotsMixin} 经 Wathe 自己的 {@code drawSlot} 绘制。
  */
@@ -56,16 +67,28 @@ public final class EquipmentPanelPainter {
 
     /**
      * Whose portrait, and how it is tinted: {@code health} is the player's synced body health while the health mode is
-     * on, null (untinted, no tooltip) while it is off.
-     * 正面像的主人及染色方式：健康模式开启时 {@code health} 为玩家同步的部位血量，关闭时为 null（不染色、无提示框）。
+     * on, null (untinted, no tooltip) while it is off; {@code marks} holds the condition icons of each part that has
+     * any ({@link BodyConditionMarks#on}), empty while the health mode is off.
+     * 正面像的主人及染色方式：健康模式开启时 {@code health} 为玩家同步的部位血量，关闭时为 null（不染色、无提示框）；{@code marks}
+     * 为每个有伤病状态的部位的图标（{@link BodyConditionMarks#on}），健康模式关闭时为空。
      */
-    public record Portrait(Identifier skin, boolean slim, @Nullable BodyHealthComponent health) {
+    public record Portrait(Identifier skin, boolean slim, @Nullable BodyHealthComponent health,
+                           Map<BodyPart, List<RegistryEntry<StatusEffect>>> marks) {
         public static Portrait of(PlayerEntity player, boolean healthMode) {
             SkinTextures textures = player instanceof AbstractClientPlayerEntity client ? client.getSkinTextures() : null;
             Identifier skin = textures != null ? textures.texture()
                     : DefaultSkinHelper.getTexture();
             boolean slim = textures != null && textures.model() == SkinTextures.Model.SLIM;
-            return new Portrait(skin, slim, healthMode ? BodyHealthComponent.KEY.get(player) : null);
+            Map<BodyPart, List<RegistryEntry<StatusEffect>>> marks = new EnumMap<>(BodyPart.class);
+            if (healthMode) {
+                for (BodyPart part : BodyPart.values()) {
+                    List<RegistryEntry<StatusEffect>> on = BodyConditionMarks.on(player, part);
+                    if (!on.isEmpty()) {
+                        marks.put(part, on);
+                    }
+                }
+            }
+            return new Portrait(skin, slim, healthMode ? BodyHealthComponent.KEY.get(player) : null, marks);
         }
     }
 
@@ -137,6 +160,7 @@ public final class EquipmentPanelPainter {
                 InventoryCardPaint.batch(context, () -> context.fill(x, y, x + w, y + h, wash));
             }
         }
+        paintMarks(context, frame, scale, portrait);
         if (hovered != null) {
             for (BodyPortraitRules.Piece piece : BodyPortraitRules.pieces(portrait.slim())) {
                 if (piece.part() == hovered) {
@@ -147,6 +171,62 @@ public final class EquipmentPanelPainter {
                 }
             }
         }
+    }
+
+    /** Where the outline copies of an icon go, in GUI pixels. / 图标轮廓副本的偏移（GUI 像素）。 */
+    private static final int[][] OUTLINE_OFFSETS = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+
+    /**
+     * The condition icons over their parts, after every part's wash so that a part never covers its neighbour's icon,
+     * each effect's own status-effect sprite scaled to its slot, drawn without a background (owner 2026-12-01: the
+     * black square is not needed on the portrait): first the pictogram's own shape shifted 1 px four ways, darkening
+     * what is under it, which outlines it on any skin; then the pictogram. The white-on-black sprites
+     * ({@link BodyConditionMarks#whiteOnBlack}) are used as masks: the outline darkens by the sprite's colour
+     * ({@code dst * (1 - src)}) and the pictogram is added ({@code dst + src}), so their black adds and takes away
+     * nothing. The fracture sprites are coloured on transparent and go by their alpha. The textures themselves (and
+     * the HUD's effect icons) stay as drawn. Destination alpha is left alone.
+     * 在所有部位的叠加色之后把伤病图标画到各自部位上，使部位不会盖住相邻部位的图标；使用各效果自己的状态效果精灵，缩放到各自的槽位，
+     * 不画底色（所有者 2026-12-01：正面像上不需要黑底）：先把图形本身向四个方向各偏移 1 像素、压暗其下方，从而在任何皮肤上勾出轮廓；
+     * 再画图形。黑底白图的精灵（{@link BodyConditionMarks#whiteOnBlack}）作为遮罩使用：轮廓按精灵颜色压暗（{@code dst * (1 - src)}），
+     * 图形以相加方式绘制（{@code dst + src}），因此其黑色既不增加也不减少任何东西。骨折精灵为透明底彩色，按其 alpha 处理。贴图本身
+     * （以及 HUD 的效果图标）保持原样。目标 alpha 不变。
+     */
+    private static void paintMarks(DrawContext context, InventoryScreenLayout.Rect frame, int scale, Portrait portrait) {
+        if (portrait.marks().isEmpty()) {
+            return;
+        }
+        RenderSystem.enableBlend();
+        for (BodyPortraitRules.Piece piece : BodyPortraitRules.pieces(portrait.slim())) {
+            List<RegistryEntry<StatusEffect>> marks = portrait.marks().get(piece.part());
+            if (marks == null) {
+                continue;
+            }
+            List<BodyPortraitRules.Area> slots = BodyPortraitRules.markSlots(piece.area(), scale, marks.size());
+            for (int i = 0; i < slots.size(); i++) {
+                BodyPortraitRules.Area slot = slots.get(i);
+                Sprite sprite = MinecraftClient.getInstance().getStatusEffectSpriteManager().getSprite(marks.get(i));
+                boolean mask = BodyConditionMarks.whiteOnBlack(marks.get(i));
+                int x = frame.x() + slot.x();
+                int y = frame.y() + slot.y();
+                RenderSystem.blendFuncSeparate(GlStateManager.SrcFactor.ZERO,
+                        mask ? GlStateManager.DstFactor.ONE_MINUS_SRC_COLOR : GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA,
+                        GlStateManager.SrcFactor.ZERO, GlStateManager.DstFactor.ONE);
+                for (int[] offset : OUTLINE_OFFSETS) {
+                    context.drawSprite(x + offset[0], y + offset[1], 0, slot.width(), slot.height(), sprite);
+                }
+                if (mask) {
+                    RenderSystem.blendFuncSeparate(GlStateManager.SrcFactor.ONE, GlStateManager.DstFactor.ONE,
+                            GlStateManager.SrcFactor.ZERO, GlStateManager.DstFactor.ONE);
+                } else {
+                    RenderSystem.blendFuncSeparate(GlStateManager.SrcFactor.SRC_ALPHA,
+                            GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SrcFactor.ZERO,
+                            GlStateManager.DstFactor.ONE);
+                }
+                context.drawSprite(x, y, 0, slot.width(), slot.height(), sprite);
+            }
+        }
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableBlend();
     }
 
     /**

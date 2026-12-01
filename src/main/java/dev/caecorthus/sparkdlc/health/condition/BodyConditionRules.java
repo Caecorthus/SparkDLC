@@ -14,7 +14,7 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
  * of a kind on a part rolls {@code r = floor(k * d / 15 + u)} clamped to {@code 0..4} ({@link #bleedRoll}): a part
  * that was not bleeding takes the tier {@code r}, a part already bleeding rises by {@code r} ({@link #tierAfter}).
  * Minor and moderate bleeding of a part stop by themselves after {@link #bleedSelfStopTicks(int)} from that part's
- * last bleeding wound. A limb that is neither fractured nor destroyed fractures with probability
+ * last bleeding wound or the last lowering of its tier. A limb that is neither fractured nor destroyed fractures with probability
  * {@code 1 - exp(-k * max(0, d - 5) / 30)} ({@link #fractureChance}). The leg, arm and stomach numbers at the end are
  * read by the features that apply those penalties.</p>
  *
@@ -25,8 +25,8 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
  * 大出血、灾难性出血。每个出血部位都是一个独立计时的来源：每隔其等级的 {@link #bleedInterval(int)} 刻，每个未损毁的部位失去
  * 该等级的 {@link #bleedPoints(int)} 点部位血量，因此多个出血部位会叠加；为 0 的部位不出血。某类 {@code d} 点部位伤害的伤口在
  * 一个部位上掷出 {@code r = floor(k * d / 15 + u)}，限制在 {@code 0..4}（{@link #bleedRoll}）：原本未出血的部位取等级
- * {@code r}，已在出血的部位则增加 {@code r}（{@link #tierAfter}）。某部位的小流血与中等出血自该部位最近一次出血伤口起
- * {@link #bleedSelfStopTicks(int)} 刻后自行止住。既未骨折也未损毁的四肢以 {@code 1 - exp(-k * max(0, d - 5) / 30)} 的概率
+ * {@code r}，已在出血的部位则增加 {@code r}（{@link #tierAfter}）。某部位的小流血与中等出血自该部位最近一次出血伤口或最近一次
+ * 降级起 {@link #bleedSelfStopTicks(int)} 刻后自行止住。既未骨折也未损毁的四肢以 {@code 1 - exp(-k * max(0, d - 5) / 30)} 的概率
  * 骨折（{@link #fractureChance}）。末尾的腿、手臂与胃部数值由施加这些惩罚的功能读取。</p>
  */
 public final class BodyConditionRules {

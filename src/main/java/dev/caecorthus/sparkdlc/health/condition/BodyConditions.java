@@ -125,18 +125,24 @@ public final class BodyConditions {
 
     /**
      * Server only: LOWERS the bleeding of {@code part} to {@code tier} (clamped to {@code 0..4}; 0 stops it); never
-     * raises it. A part still bleeding keeps its timer, age and credit; a part brought to 0 loses them. Returns whether
-     * it changed: nothing for a tier not below the part's, or a player the pool does not cover. The medical items call
-     * it; the mirror effects follow at the next end of a server tick.
-     * 仅服务端：把 {@code part} 的出血降到 {@code tier}（限制在 {@code 0..4}；0 为止血）；绝不提高。仍在出血的部位保留计时、时长
-     * 与归属；降到 0 的部位将其清空。返回是否有变化：等级不低于该部位当前等级，或血量池不覆盖的玩家，均不做任何事。由医疗物品调用；
+     * raises it. A part still bleeding keeps its timer and credit, and its age restarts, so the self-stop time of the
+     * lower tier counts from now (one step of an old heavy bleeding never stops it outright); a part brought to 0
+     * loses timer, age and credit. Synced to everyone at once. Returns whether it changed: nothing for a tier not
+     * below the part's, or a player the pool does not cover. The medical items call it; the mirror effects follow at
+     * the next end of a server tick.
+     * 仅服务端：把 {@code part} 的出血降到 {@code tier}（限制在 {@code 0..4}；0 为止血）；绝不提高。仍在出血的部位保留计时与
+     * 归属，时长重新计，因此较低等级的自行止住时间从此刻起算（较久的大出血降一级不会直接止住）；降到 0 的部位清空计时、时长与归属。
+     * 立即同步给所有人。返回是否有变化：等级不低于该部位当前等级，或血量池不覆盖的玩家，均不做任何事。由医疗物品调用；
      * 镜像效果在下一个服务端刻结束时跟进。
      */
     public static boolean setBleedingTier(ServerPlayerEntity player, BodyPart part, int tier) {
         if (!BodyDamageService.applies(player)) {
             return false;
         }
-        return BodyConditionComponent.KEY.get(player).lowerBleedingTier(part, tier);
+        BodyConditionComponent condition = BodyConditionComponent.KEY.get(player);
+        boolean changed = condition.lowerBleedingTier(part, tier);
+        condition.flushSync();
+        return changed;
     }
 
     /**
@@ -148,7 +154,10 @@ public final class BodyConditions {
         if (!BodyDamageService.applies(player)) {
             return false;
         }
-        return BodyConditionComponent.KEY.get(player).stopAllBleeding();
+        BodyConditionComponent condition = BodyConditionComponent.KEY.get(player);
+        boolean changed = condition.stopAllBleeding();
+        condition.flushSync();
+        return changed;
     }
 
     /**
@@ -162,7 +171,7 @@ public final class BodyConditions {
                 || BodyHealthComponent.KEY.get(player).health(limb) <= 0) {
             return false;
         }
-        return BodyConditionComponent.KEY.get(player).setFractured(limb, true);
+        return setFractured(player, limb, true);
     }
 
     /**
@@ -173,7 +182,7 @@ public final class BodyConditions {
         if (!BodyDamageService.applies(player)) {
             return false;
         }
-        return BodyConditionComponent.KEY.get(player).setFractured(limb, false);
+        return setFractured(player, limb, false);
     }
 
     /**
@@ -207,6 +216,13 @@ public final class BodyConditions {
         int[] each = new int[BodyPart.values().length];
         each[limb.ordinal()] = points;
         return BodyDamageService.damageByCondition(player, each, null, GameConstants.DeathReasons.GENERIC);
+    }
+
+    private static boolean setFractured(ServerPlayerEntity player, BodyPart limb, boolean fractured) {
+        BodyConditionComponent condition = BodyConditionComponent.KEY.get(player);
+        boolean changed = condition.setFractured(limb, fractured);
+        condition.flushSync();
+        return changed;
     }
 
     private static boolean on(PlayerEntity player) {

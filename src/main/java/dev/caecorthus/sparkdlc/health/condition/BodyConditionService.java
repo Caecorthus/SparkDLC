@@ -27,8 +27,8 @@ import java.util.UUID;
  * ({@link BodyConditionWounds}, registered as the body pool's {@code BodyWoundListener}), then each online player is
  * ticked ({@link #tick}). Bleeding is per part: each bleeding part, in {@link BodyPart} order, first stops when it is
  * destroyed (at 0) or when its minor or moderate bleeding has run its self-stop time since that part's last bleeding
- * wound, else advances its own timer and, when its tier's interval is up, makes its bleed tick: every non-destroyed
- * part loses that part's tier's points, contained and asked of no rule
+ * wound or the last lowering of its tier, else advances its own timer and, when its tier's interval is up, makes its
+ * bleed tick: every non-destroyed part loses that part's tier's points, contained and asked of no rule
  * ({@link BodyDamageService#damageByCondition}), killing with {@link SparkDlcDeathReasons#BLEED_OUT} credited to that
  * part's stored player if online. Then pain (an impaired limb or a destroyed stomach, not sedated), the continuous
  * pain counter, tremor (200 ticks of it, or Fear, not sedated), and last the mirror effects are reconciled: one
@@ -45,8 +45,8 @@ import java.util.UUID;
  *
  * <p>每个服务端刻结束时，排在所有更早的刻末监听器之后：先对本刻的伤口掷骰（{@link BodyConditionWounds}，注册为部位血量池的
  * {@code BodyWoundListener}），再逐个处理在线玩家（{@link #tick}）。出血按部位计：每个出血部位按 {@link BodyPart} 顺序，先在
- * 其已损毁（为 0）时，或其小流血 / 中等出血自该部位最近一次出血伤口起已满自行止住时间时止住；否则推进它自己的计时，在其等级的
- * 间隔到时进行出血跳伤：每个未损毁的部位失去该部位等级的点数，受限写入且不询问任何规则
+ * 其已损毁（为 0）时，或其小流血 / 中等出血自该部位最近一次出血伤口或最近一次降级起已满自行止住时间时止住；否则推进它自己
+ * 的计时，在其等级的间隔到时进行出血跳伤：每个未损毁的部位失去该部位等级的点数，受限写入且不询问任何规则
  * （{@link BodyDamageService#damageByCondition}），致死时以 {@link SparkDlcDeathReasons#BLEED_OUT} 击杀，记在该部位保存的
  * 玩家名下（若其在线）。然后是疼痛（有受损的肢体或胃部损毁，且未镇静）、持续疼痛计数、战栗（持续疼痛 200 刻或恐惧，且未镇静），
  * 最后核对镜像效果：每个有部位处于的等级一个出血效果，效果等级 = 处于该等级的部位数 - 1；只在与玩家现有效果不同时才添加或修改，
@@ -95,6 +95,13 @@ public final class BodyConditionService {
      * online player. / {@code player} 的伤病状态走过一刻（见类注释）；每个服务端刻结束时对每名在线玩家所做的事。
      */
     public static void tick(ServerPlayerEntity player) {
+        tickConditions(player);
+        // One packet for every part this tick changed (a bleed-out death has already sent its own from the reset).
+        // 本刻改变的所有部位只发一个数据包（流血致死时，重置已发出它自己的数据包）。
+        BodyConditionComponent.KEY.get(player).flushSync();
+    }
+
+    private static void tickConditions(ServerPlayerEntity player) {
         if (!BodyDamageService.applies(player)) {
             removeMirrorEffects(player);
             return;

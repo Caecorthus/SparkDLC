@@ -15,7 +15,8 @@ import net.minecraft.registry.entry.RegistryEntry;
  * <p>Mirror effects show the state of {@link BodyConditionComponent} and the body pool; {@link BodyConditionService}
  * alone adds and removes them, with infinite duration, no particles and an icon, and puts them back if anything else
  * removes them: {@code minor_bleeding}, {@code moderate_bleeding}, {@code heavy_bleeding},
- * {@code catastrophic_bleeding} (the one of the player's tier), {@code pain}, {@code tremor}, {@code broken_leg} and
+ * {@code catastrophic_bleeding} (one for each tier that some part bleeds at, amplifier = the number of parts at that
+ * tier - 1; bleeding is per part, so several can show at once), {@code pain}, {@code tremor}, {@code broken_leg} and
  * {@code broken_arm} (amplifier = impaired limbs of that kind - 1). Input effects are given by whoever grants them,
  * with the duration they choose ({@code /effect} works too), and only read here: {@code sedation} and
  * {@code last_stand} sedate, {@code fear} brings Tremor, {@code bloodlust} is an indicator with no effect yet. A
@@ -26,7 +27,8 @@ import net.minecraft.registry.entry.RegistryEntry;
  *
  * <p>镜像效果显示 {@link BodyConditionComponent} 与部位血量池的状态；只有 {@link BodyConditionService} 添加和移除它们，持续时间
  * 无限、无粒子、显示图标，被其他东西移除时会补回：{@code minor_bleeding}、{@code moderate_bleeding}、{@code heavy_bleeding}、
- * {@code catastrophic_bleeding}（玩家当前等级对应的那一个）、{@code pain}、{@code tremor}、{@code broken_leg} 与
+ * {@code catastrophic_bleeding}（每个有部位处于的出血等级一个，等级 = 处于该等级的部位数 - 1；出血按部位计，因此可同时显示
+ * 多个）、{@code pain}、{@code tremor}、{@code broken_leg} 与
  * {@code broken_arm}（等级 = 该类受损肢体数 - 1）。输入效果由授予者给出，持续时间由其决定（{@code /effect} 同样可用），这里只读取：
  * {@code sedation} 与 {@code last_stand} 带来镇静，{@code fear} 带来战栗，{@code bloodlust} 只是标记，暂无效果。胃部损毁没有
  * 自己的效果（所有者 2026-12-01：由部位血量 HUD 上腹部变暗来显示）。</p>

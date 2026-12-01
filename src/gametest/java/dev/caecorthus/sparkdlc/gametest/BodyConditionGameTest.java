@@ -391,10 +391,10 @@ public final class BodyConditionGameTest implements FabricGameTest {
     }
 
     /**
-     * The bleeding API of the medical items: {@code setBleedingTier} only lowers, keeps the timer, age and credit of a
-     * part still bleeding and clears them at 0; {@code stopAllBleeding} stops every part; with health mode off both do
-     * nothing and the per-part read answers 0.
-     * 医疗物品的出血接口：{@code setBleedingTier} 只降低，仍在出血的部位保留计时、时长与归属，降到 0 时清空；
+     * The bleeding API of the medical items: {@code setBleedingTier} only lowers, keeps the timer and credit of a part
+     * still bleeding and restarts its age, and clears them all at 0; {@code stopAllBleeding} stops every part; with
+     * health mode off both do nothing and the per-part read answers 0.
+     * 医疗物品的出血接口：{@code setBleedingTier} 只降低，仍在出血的部位保留计时与归属、时长重新计，降到 0 时全部清空；
      * {@code stopAllBleeding} 让所有部位止血；血量模式关闭时二者都不做任何事，按部位的读取返回 0。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -415,9 +415,9 @@ public final class BodyConditionGameTest implements FabricGameTest {
             check(!BodyConditions.setBleedingTier(victim, BodyPart.HEAD, 0), "a part that does not bleed");
             check(BodyConditions.setBleedingTier(victim, BodyPart.CHEST, 2), "lowered to moderate");
             check(BodyConditions.bleedingTier(victim, BodyPart.CHEST) == 2 && round.condition.bleedTimer(BodyPart.CHEST) == 10
-                    && round.condition.bleedAge(BodyPart.CHEST) == 10
+                    && round.condition.bleedAge(BodyPart.CHEST) == 0
                     && round.attacker.getUuid().equals(round.condition.credit(BodyPart.CHEST)),
-                    "a part still bleeding keeps its timer, age and credit");
+                    "a part still bleeding keeps its timer and credit, its age restarts");
             round.tick(1);
             check(amplifier(victim, BodyConditionEffects.moderateBleeding()) == 0
                     && !victim.hasStatusEffect(BodyConditionEffects.catastrophicBleeding()), "the mirrors follow");
@@ -443,6 +443,42 @@ public final class BodyConditionGameTest implements FabricGameTest {
             check(!BodyConditions.setBleedingTier(victim, BodyPart.CHEST, 0) && !BodyConditions.stopAllBleeding(victim),
                     "off: the writes do nothing");
             check(round.condition.bleedingTier(BodyPart.CHEST) == 2, "the state is kept");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A lowered tier's self-stop time counts from the lowering: a moderate chest older than the minor self-stop time,
+     * lowered one step to minor, keeps bleeding at the next tick and stops only a full minor self-stop time later.
+     * 降级后的自行止住时间从降级时起算：一处已超过小流血自行止住时间的中等出血胸部降一级为小流血后，下一刻仍在出血，要再过完整的
+     * 小流血自行止住时间才止住。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aLoweredTierStopsByItselfFromTheLowering(TestContext context) {
+        Round round = new Round(context, "lowered_age");
+        try {
+            round.begin(true);
+            ServerPlayerEntity victim = round.victim;
+            BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 30));
+            wounds.settle();
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 2, "a moderate chest");
+            int minorStop = BodyConditionRules.bleedSelfStopTicks(1);
+            check(minorStop > 0 && minorStop < BodyConditionRules.bleedSelfStopTicks(2), "the test's timeline");
+            round.tick(minorStop + 10);
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 2
+                    && round.condition.bleedAge(BodyPart.CHEST) == minorStop + 10, "still moderate, older than minor's stop");
+            check(BodyConditions.setBleedingTier(victim, BodyPart.CHEST, 1), "one step down");
+            round.tick(1);
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 1 && round.condition.bleedAge(BodyPart.CHEST) == 1,
+                    "one step is no full stop");
+            round.tick(minorStop - 2);
+            check(round.condition.isBleeding(BodyPart.CHEST), "minor until its own self-stop time");
+            round.tick(1);
+            check(!round.condition.isBleeding(BodyPart.CHEST) && round.condition.credit(BodyPart.CHEST) == null,
+                    "stopped a minor self-stop time after the lowering");
         } finally {
             round.restore();
         }

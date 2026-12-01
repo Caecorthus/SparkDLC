@@ -119,6 +119,8 @@ public final class BodyConditionWounds implements BodyWoundListener {
                 }
             }
         }
+        // One packet for every part this victim's rolls changed. / 本受害者的掷骰改变的所有部位只发一个数据包。
+        condition.flushSync();
     }
 
     /** One victim's wounds of this tick, indexed {@code kind * parts + part}. / 一名受害者本刻的伤口，下标为 {@code kind * parts + part}。 */

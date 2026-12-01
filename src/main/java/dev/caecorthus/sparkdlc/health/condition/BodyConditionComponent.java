@@ -31,7 +31,9 @@ import java.util.UUID;
  * credit, and never written). Wathe's {@code ResetPlayer} and a committed death clear it, together with
  * {@code sparkdlc:body_health}. Destroyed parts are not stored here: a part at 0 in the body pool is destroyed.
  *
- * <p>Sync, only when something a client sees changed: the owner gets the per-part tiers and the fractures, every
+ * <p>Sync, only when something a client sees changed, and at most once per batch of changes: the writers only note
+ * what is owed, and {@link #flushSync()} sends it (the wound rolls once per victim, the per-player tick once per tick,
+ * {@link BodyConditions}' writers after each call). The owner gets the per-part tiers and the fractures, every
  * other client the per-part tiers alone (the drops of blood drawn at each bleeding part of another player). Packet
  * contract, first byte the format: {@link #FORMAT_PARTS_FULL} (owner) then a byte count {@code n} of parts, {@code n}
  * tier bytes in {@link BodyPart#ordinal()} order and a VarInt bit mask of fractured limbs (bit =
@@ -48,7 +50,8 @@ import java.util.UUID;
  * 计时、时长与归属，但不再写出）。Wathe 的 {@code ResetPlayer} 与真正落定的死亡会清空它，与 {@code sparkdlc:body_health} 一同
  * 进行。损毁的部位不存于此：部位血量池中为 0 的部位即为损毁。
  *
- * <p>同步，仅在客户端可见的内容变化时：拥有者得到各部位等级与骨折，其他每个客户端只得到各部位等级（用于在其他玩家的每个出血
+ * <p>同步，仅在客户端可见的内容变化时，且每批变化至多一次：写入方法只记下欠下的同步，由 {@link #flushSync()} 发出（伤口掷骰
+ * 每名受害者一次，每名玩家的刻处理每刻一次，{@link BodyConditions} 的写入方法每次调用后一次）。拥有者得到各部位等级与骨折，其他每个客户端只得到各部位等级（用于在其他玩家的每个出血
  * 部位绘制血滴）。数据包契约，首字节为格式：{@link #FORMAT_PARTS_FULL}（拥有者）之后是一个字节的部位数 {@code n}、按
  * {@link BodyPart#ordinal()} 顺序的 {@code n} 个等级字节，以及骨折肢体的 VarInt 位掩码（位 = {@link BodyPart#ordinal()}）；
  * {@link #FORMAT_PARTS}（其他所有人）之后是同样的部位数与等级字节。已退役的单一等级格式 {@link #FORMAT_TIER} 与
@@ -100,9 +103,9 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
     /** Server only: ticks since each part's last bleed tick. / 仅服务端：各部位距上次出血跳伤的刻数。 */
     private final int[] bleedTimers = new int[PARTS.length];
     /**
-     * Server only: ticks since each part's last wound that bled (a positive bleed roll), for a bleeding that stops by
-     * itself ({@link BodyConditionRules#stopsBleeding}). / 仅服务端：各部位自最近一次造成出血的伤口（出血骰为正）以来的刻数，
-     * 用于会自行止住的出血。
+     * Server only: ticks since each part's last wound that bled (a positive bleed roll) or the last lowering of its
+     * tier, for a bleeding that stops by itself ({@link BodyConditionRules#stopsBleeding}). / 仅服务端：各部位自最近一次
+     * 造成出血的伤口（出血骰为正）或最近一次降级以来的刻数，用于会自行止住的出血。
      */
     private final int[] bleedAges = new int[PARTS.length];
     /** Server only: who is credited with a death by each part's bleeding. / 仅服务端：各部位出血致死时记在谁名下。 */
@@ -124,6 +127,14 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
      * （{@link BodyConditionArmStrain}）；-1 表示没有。
      */
     private long lastArmStrainRollTick = -1L;
+    /**
+     * Server only, neither saved nor synced: the sync owed since the last {@link #flushSync()}, {@link #SYNC_NONE},
+     * {@link #SYNC_OWNER} or {@link #SYNC_ALL}. / 仅服务端，不保存也不同步：自上次 {@link #flushSync()} 以来欠下的同步。
+     */
+    private int owedSync = SYNC_NONE;
+    private static final int SYNC_NONE = 0;
+    private static final int SYNC_OWNER = 1;
+    private static final int SYNC_ALL = 2;
 
     public BodyConditionComponent(PlayerEntity player) {
         this.player = player;
@@ -198,9 +209,9 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
     /**
      * Applies a bleed roll on {@code part}: its tier becomes {@link BodyConditionRules#tierAfter}, its age restarts and
      * its credit moves to {@code by} when {@code roll} is positive; a part that starts bleeding starts its timer at 0.
-     * Returns whether anything changed.
+     * Returns whether anything changed. A tier change owes a sync to everyone ({@link #flushSync()}).
      * 在 {@code part} 上应用一次出血骰：{@code roll} 为正时其等级变为 {@link BodyConditionRules#tierAfter}，时长重新计算，归属改为
-     * {@code by}；新开始出血的部位计时从 0 开始。返回是否有变化。
+     * {@code by}；新开始出血的部位计时从 0 开始。返回是否有变化。等级变化时欠下一次给所有人的同步（{@link #flushSync()}）。
      */
     boolean applyBleedRoll(BodyPart part, int roll, @Nullable UUID by) {
         if (roll <= 0) {
@@ -216,16 +227,20 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         credits[index] = by;
         bleedAges[index] = 0;
         if (tierChanged) {
-            syncAll();
+            owe(SYNC_ALL);
         }
         return true;
     }
 
     /**
      * Lowers {@code part}'s tier to {@code tier} (clamped to {@code 0..4}); never raises it. A part still bleeding
-     * keeps its timer, age and credit; a part brought to 0 loses them. Synced to everyone. Returns whether it changed.
-     * 把 {@code part} 的等级降到 {@code tier}（限制在 {@code 0..4}）；绝不提高。仍在出血的部位保留计时、时长与归属；降到 0 的部位
-     * 将其清空。同步给所有人。返回是否有变化。
+     * keeps its timer and credit, and its age restarts at 0: the self-stop time of the new, lower tier counts from the
+     * lowering, so one step of a medkit (tier t to t-1) on an old heavy bleeding does not stop it outright at the next
+     * tick. A part brought to 0 loses timer, age and credit. Owes a sync to everyone ({@link #flushSync()}). Returns
+     * whether it changed.
+     * 把 {@code part} 的等级降到 {@code tier}（限制在 {@code 0..4}）；绝不提高。仍在出血的部位保留计时与归属，时长从 0 重新计：
+     * 新的较低等级的自行止住时间从降级时起算，因此医疗包的一步（等级 t 到 t-1）作用于一处较久的大出血时，不会在下一刻直接止血。
+     * 降到 0 的部位清空计时、时长与归属。欠下一次给所有人的同步（{@link #flushSync()}）。返回是否有变化。
      */
     boolean lowerBleedingTier(BodyPart part, int tier) {
         int index = part.ordinal();
@@ -236,23 +251,25 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         tiers[index] = next;
         if (next == 0) {
             forgetBleeding(index);
+        } else {
+            bleedAges[index] = 0;
         }
-        syncAll();
+        owe(SYNC_ALL);
         return true;
     }
 
     /**
-     * {@code part} stops bleeding (it stopped by itself or was destroyed): tier, timer, age and credit cleared; synced
-     * to everyone. Returns whether it bled. / {@code part} 停止出血（自行止住或已损毁）：清空等级、计时、时长与归属；同步给所有人。
-     * 返回它是否曾在出血。
+     * {@code part} stops bleeding (it stopped by itself or was destroyed): tier, timer, age and credit cleared; owes a
+     * sync to everyone. Returns whether it bled. / {@code part} 停止出血（自行止住或已损毁）：清空等级、计时、时长与归属；欠下一次
+     * 给所有人的同步。返回它是否曾在出血。
      */
     boolean stopBleeding(BodyPart part) {
         return lowerBleedingTier(part, 0);
     }
 
     /**
-     * Every part stops bleeding; fractures and pain are kept. One sync to everyone when any part bled. Returns whether
-     * any part bled. / 所有部位停止出血；骨折与疼痛保留。有部位曾在出血时同步给所有人一次。返回是否有部位曾在出血。
+     * Every part stops bleeding; fractures and pain are kept. Owes one sync to everyone when any part bled. Returns
+     * whether any part bled. / 所有部位停止出血；骨折与疼痛保留。有部位曾在出血时欠下一次给所有人的同步。返回是否有部位曾在出血。
      */
     boolean stopAllBleeding() {
         boolean any = false;
@@ -262,7 +279,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
             forgetBleeding(i);
         }
         if (any) {
-            syncAll();
+            owe(SYNC_ALL);
         }
         return any;
     }
@@ -273,13 +290,16 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         credits[index] = null;
     }
 
-    /** Marks a limb fractured; false when it is no limb or already fractured. / 把肢体标为骨折；不是肢体或已骨折时返回 false。 */
+    /**
+     * Marks a limb fractured or healed; false when it is no limb or already so. Owes a sync to the owner.
+     * 把肢体标为骨折或治愈；不是肢体或已是该状态时返回 false。欠下一次给拥有者的同步。
+     */
     boolean setFractured(BodyPart part, boolean fractured) {
         if ((LIMBS & bit(part)) == 0 || isFractured(part) == fractured) {
             return false;
         }
         fractures = fractured ? fractures | bit(part) : fractures & ~bit(part);
-        syncOwner();
+        owe(SYNC_OWNER);
         return true;
     }
 
@@ -345,8 +365,28 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         sedatedSprintTicks = 0;
         lastArmStrainRollTick = -1L;
         if (tierSeen) {
-            syncAll();
+            owe(SYNC_ALL);
         } else if (ownerSeen) {
+            owe(SYNC_OWNER);
+        }
+        flushSync();
+    }
+
+    private void owe(int sync) {
+        owedSync = Math.max(owedSync, sync);
+    }
+
+    /**
+     * Server only: sends the sync owed since the last call, once (to everyone when a tier changed, else to the owner
+     * when only a fracture changed), and nothing when nothing is owed.
+     * 仅服务端：把上次调用以来欠下的同步发出一次（有等级变化时给所有人，只有骨折变化时只给拥有者），没有欠下时什么都不发。
+     */
+    void flushSync() {
+        int sync = owedSync;
+        owedSync = SYNC_NONE;
+        if (sync == SYNC_ALL) {
+            syncAll();
+        } else if (sync == SYNC_OWNER) {
             syncOwner();
         }
     }

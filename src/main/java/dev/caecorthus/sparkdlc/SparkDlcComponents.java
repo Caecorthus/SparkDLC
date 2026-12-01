@@ -541,9 +541,9 @@ public final class SparkDlcComponents
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(BladeStanceComponent::new);
         // Body condition (2026-12-01): bleeding, fractures and the pain counter in body-health mode, saved, the full
-        // state synced to its owner and the bleeding tier to everyone; not a role component, appended last, after the
-        // blade stance.
-        // 伤病状态（2026-12-01）：部位血量模式下的出血、骨折与疼痛计数，随存档保存，完整状态同步给本人、出血等级同步给所有人；
+        // state synced to its owner and every part's bleeding tier to everyone; not a role component, appended last,
+        // after the blade stance.
+        // 伤病状态（2026-12-01）：部位血量模式下的出血、骨折与疼痛计数，随存档保存，完整状态同步给本人、各部位的出血等级同步给所有人；
         // 不属于任何职业，追加在最后，位于举刀架势之后。
         registry.beginRegistration(PlayerEntity.class, BodyConditionComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)

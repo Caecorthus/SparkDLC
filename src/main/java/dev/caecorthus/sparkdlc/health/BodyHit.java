@@ -1,8 +1,11 @@
 package dev.caecorthus.sparkdlc.health;
 
+import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxRules;
+import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
@@ -15,7 +18,8 @@ import java.util.Set;
  * One whole hit on the body-health pool, as it is before it lands: everything a {@link BodyHitRule} judges it by,
  * and what {@link BodyDamageService#land} then writes. Immutable. Built by whoever deals the damage
  * ({@link #of}), right before landing it; the three older entry points of {@link BodyDamageService} build one
- * themselves.
+ * themselves. A weapon that strikes along a ray, a projectile's flight or the shooter's look has the struck part
+ * resolved for it ({@link Builder#onRay}, {@link Builder#onProjectile}, {@link Builder#onLook}).
  *
  * <p>What a rule reads:</p>
  * <ul>
@@ -41,6 +45,8 @@ import java.util.Set;
  *
  * 落到部位血量池上的一整次受击在落下之前的样子：{@link BodyHitRule} 据以评判的一切，以及 {@link BodyDamageService#land} 随后
  * 写入的内容。不可变。由造成伤害的一方在落下之前构造（{@link #of}）；{@link BodyDamageService} 原有的三个入口会自行构造。
+ * 沿射线、投射物飞行轨迹或射手视线命中的武器可由此求出被击中的部位（{@link Builder#onRay}、{@link Builder#onProjectile}、
+ * {@link Builder#onLook}）。
  *
  * <p>规则读取的内容：</p>
  * <ul>
@@ -313,6 +319,68 @@ public final class BodyHit {
         }
 
         /**
+         * A ray hit: the part of the victim the ray {@code start → end} strikes takes the vanilla damage
+         * {@code amount} through the armour over it ({@link #on}), and the hit comes {@linkplain #from from}
+         * {@code start}. Call it after the weapon's own targeting has decided that the victim is hit, with the ray of
+         * that hit. The part is resolved by {@link BodyHitboxes#resolve}, lag-compensated for {@code shooter}, the
+         * player whose client aimed the ray (rewound by that player's ping, the window the hitscan targeting uses);
+         * with a null {@code shooter} (a ray no client aimed: a trap, a puppet, a server-side effect) against the
+         * victim's current pose only. A ray that enters no part box (a hit the vanilla box accepted but the part boxes
+         * miss) lands on the part nearest to it: this never misses.
+         * 射线受击：射线 {@code start → end} 击中的受害者部位经其上的护甲承受原版伤害 {@code amount}（{@link #on}），这一击
+         * {@linkplain #from 来自} {@code start}。在武器自身的瞄准逻辑已判定受害者被击中之后、以该次命中的射线调用。部位由
+         * {@link BodyHitboxes#resolve} 求出：按 {@code shooter}（其客户端瞄准这条射线的玩家）做延迟补偿，按该玩家的延迟回溯，
+         * 即即时射线瞄准所用的窗口；{@code shooter} 为 null 时（没有客户端瞄准的射线：陷阱、皮套、服务端效果）只对受害者的
+         * 当前姿态求解。未进入任何部位箱体的射线（原版碰撞箱接受、部位箱体却没碰到的命中）落在离它最近的部位：它从不落空。
+         */
+        public Builder onRay(@Nullable ServerPlayerEntity shooter, Vec3d start, Vec3d end, float amount) {
+            BodyPart part = shooter == null
+                    ? BodyHitboxRules.resolve(BodyHitboxes.currentPose(victim), start, end).part()
+                    : BodyHitboxes.resolve(shooter, victim, start, end).part();
+            return on(EnumSet.of(part), amount).from(start);
+        }
+
+        /**
+         * A projectile's hit: {@link #onRay} for the ray one step of its flight long on either side of
+         * {@code position} ({@code position - motion → position + motion}), against the victim's current pose, and
+         * the hit comes from one step back ({@code position - motion}). The projectile's collision is the server's
+         * own, so nothing is rewound. Pass the position and the motion (blocks per tick) the projectile had when it
+         * struck; either convention for the position, before or after that tick's move, finds the part it entered.
+         * A projectile that does not move is a point and finds the nearest part.
+         * 投射物的受击：对以 {@code position} 为中心、前后各一步飞行距离的射线（{@code position - motion → position + motion}）
+         * 在受害者当前姿态上执行 {@link #onRay}，这一击来自后退一步处（{@code position - motion}）。投射物的碰撞由服务端自身
+         * 判定，因此不做任何回溯。传入投射物命中时的位置与速度（格 / 刻）；位置取该刻移动之前或之后均可，都能找到它进入的部位。
+         * 不移动的投射物视为一个点，取最近的部位。
+         */
+        public Builder onProjectile(Vec3d position, Vec3d motion, float amount) {
+            Vec3d back = position.subtract(motion);
+            return onRay(null, back, position.add(motion), amount);
+        }
+
+        /**
+         * A hitscan hit whose kill site knows only who shot and who was hit (the target was picked by the shooter's
+         * client, e.g. Wathe's {@code GunShootPayload}, which carries only a target id): {@link #onRay} for the ray
+         * from {@code shooter}'s eyes along its look, lag-compensated for {@code shooter}, long enough to pass through
+         * the victim (the distance from the eyes to the centre of the victim's box plus that box's diagonal). The
+         * server's look trails the client's by up to a tick and the client may have picked on a lagging view, so the
+         * look can miss every part box although the target was hit; it then lands on the part nearest to the look, as
+         * {@link BodyHitboxes#resolve} answers for any ray that misses.
+         * 击杀处只知道射手与被击中者的即时射线受击（目标由射手的客户端选定，例如 Wathe 的 {@code GunShootPayload} 只携带目标
+         * id）：对自 {@code shooter} 眼睛起、沿其视线、按 {@code shooter} 做延迟补偿、长度足以穿过受害者（眼睛到受害者碰撞箱
+         * 中心的距离加上该箱体的对角线）的射线执行 {@link #onRay}。服务端的视线最多落后客户端一刻，客户端也可能是在滞后的画面上
+         * 选的目标，因此尽管目标被击中，视线仍可能不经过任何部位箱体；此时落在离视线最近的部位，与 {@link BodyHitboxes#resolve}
+         * 对任何落空射线的答复一致。
+         */
+        public Builder onLook(ServerPlayerEntity shooter, float amount) {
+            Vec3d eyes = shooter.getEyePos();
+            Box box = victim.getBoundingBox();
+            double reach = eyes.distanceTo(box.getCenter())
+                    + Math.sqrt(box.getLengthX() * box.getLengthX() + box.getLengthY() * box.getLengthY()
+                    + box.getLengthZ() * box.getLengthZ());
+            return onRay(shooter, eyes, eyes.add(shooter.getRotationVec(1.0F).multiply(reach)), amount);
+        }
+
+        /**
          * The hit has no weapon identity: vanilla damage that nothing named, whose death reason is a placeholder.
          * Without a killer either, it is environment damage and no shield is asked about it.
          * 这一击没有武器身份：没有任何东西为之命名的原版伤害，其死因只是占位。若同时没有凶手，它就是环境伤害，不会就它询问
@@ -331,10 +399,15 @@ public final class BodyHit {
 
         /**
          * The hit breaks through up to {@code layers} absorbing layers, spending each, and then lands in full; the
-         * next layer after those absorbs it whole. A barrier ({@link BodyHitAnswer#blocked()}) stops it at any
-         * budget. {@code Integer.MAX_VALUE} spends one unit of every layer it meets.
-         * 这一击最多击穿 {@code layers} 层吸收护盾并各消耗一层，之后全额落下；再往后的一层会把它整个吸收。屏障
-         * （{@link BodyHitAnswer#blocked()}）无论额度多少都能挡下它。{@code Integer.MAX_VALUE} 会让途中每种护盾各消耗一层。
+         * next layer after those absorbs it whole. A protection with several layers (whiskey levels, psycho armour)
+         * is several layers: it is asked again after each one the hit pierces ({@link BodyHitDispatch}). A barrier
+         * ({@link BodyHitAnswer#blocked()}) stops it at any budget. {@code Integer.MAX_VALUE} breaks through every
+         * absorbing layer it meets; a protection that a weapon should cost only one layer answers
+         * {@link BodyHitAnswer#spent()} for that weapon's hits.
+         * 这一击最多击穿 {@code layers} 层吸收护盾并各消耗一层，之后全额落下；再往后的一层会把它整个吸收。拥有多层的保护（威士忌
+         * 的层数、疯魔护甲）就是多层：这一击每击穿其中一层，就再询问它一次（{@link BodyHitDispatch}）。屏障
+         * （{@link BodyHitAnswer#blocked()}）无论额度多少都能挡下它。{@code Integer.MAX_VALUE} 会击穿途中遇到的每一层吸收护盾；
+         * 某件武器只应让某项保护消耗一层时，该保护对这件武器的受击答复 {@link BodyHitAnswer#spent()}。
          */
         public Builder piercing(int layers) {
             this.pierce = Math.max(0, layers);

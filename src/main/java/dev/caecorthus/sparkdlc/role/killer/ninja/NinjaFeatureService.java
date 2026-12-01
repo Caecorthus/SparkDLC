@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
 import dev.caecorthus.sparkdlc.health.BodyHitScope;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -79,12 +80,29 @@ public final class NinjaFeatureService {
     /**
      * The parry's answer to a hit on the body-health pool: inside its window it takes any hit a distinct player
      * answers for, whatever its size (owner 2026-11-30), and is a barrier, so it answers {@code blocked} (no pierce
-     * budget gets through a parry) once {@link #parry} has ended the window; otherwise {@code pass}.
+     * budget gets through a parry, the AXMC's included: at kill time the parry cancels its one {@code killPlayer},
+     * {@code UsecShieldPierce}) once {@link #parry} has ended the window; otherwise {@code pass}. Two weapons get
+     * through it, as their kills do. The Ceremonial Sword: the parry is spent and the kill goes on
+     * ({@code CeremonialSwordProtectionPolicy.afterProtection} in {@link #beforeKill}), so {@code spent}. The Savior's
+     * weapons ({@code SaviorRules.isTerminalKill}): the parry cancels one of the up to ten settlements of
+     * {@code SaviorRules.settleKill} and the next one finds it gone, so it is a layer that a pierce gets through,
+     * {@code absorbed}.
      * 格挡对部位血量池上一次受击的答复：在窗口内，它接下任何一次由另一名玩家负责的受击，无论大小（所有者 2026-11-30），且是一道
-     * 屏障，因此在 {@link #parry} 结束窗口后答复 {@code blocked}（任何穿透额度都穿不过格挡）；否则答复 {@code pass}。
+     * 屏障，因此在 {@link #parry} 结束窗口后答复 {@code blocked}（任何穿透额度都穿不过格挡，AXMC 的也不例外：击杀时格挡取消它
+     * 唯一的一次 {@code killPlayer}，见 {@code UsecShieldPierce}）；否则答复 {@code pass}。有两种武器能穿过它，与其击杀一致。
+     * 仪礼剑：格挡被消耗、击杀继续（{@link #beforeKill} 中的 {@code CeremonialSwordProtectionPolicy.afterProtection}），因此答复
+     * {@code spent}。救世主的武器（{@code SaviorRules.isTerminalKill}）：格挡取消 {@code SaviorRules.settleKill} 至多十次结算中的
+     * 一次，下一次结算时它已不在，因此它是穿透可以穿过的一层，答复 {@code absorbed}。
      */
     public static BodyHitAnswer answerHit(BodyHit hit) {
-        return parry(hit.victim(), hit.killer(), hit.deathReason()) ? BodyHitAnswer.blocked() : BodyHitAnswer.pass();
+        Identifier deathReason = hit.deathReason();
+        if (!parry(hit.victim(), hit.killer(), deathReason)) {
+            return BodyHitAnswer.pass();
+        }
+        if (CeremonialSwordProtectionPolicy.pierces(deathReason)) {
+            return BodyHitAnswer.spent();
+        }
+        return SaviorRules.isTerminalKill(deathReason) ? BodyHitAnswer.absorbed() : BodyHitAnswer.blocked();
     }
 
     private static @Nullable KillPlayer.KillResult beforeKill(

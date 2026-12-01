@@ -18,10 +18,15 @@ import java.util.List;
  *     <li>{@code voided}: the hit ends, {@link Verdict#VOIDED};</li>
  *     <li>{@code blocked}: the hit ends, {@link Verdict#ABSORBED};</li>
  *     <li>{@code absorbed}: with no pierce left the hit ends, {@link Verdict#ABSORBED}; otherwise one pierce is used
- *     up, the layer counts as spent and the next rule is asked. The budget starts at {@link BodyHit#pierce()} and is
- *     one for the whole hit, so a hit that pierces N layers spends N of them and is absorbed whole by layer N + 1,
- *     or lands in full when there is none;</li>
- *     <li>{@code spent}: the layer counts as spent, the budget is not touched, the next rule is asked;</li>
+ *     up, the layer counts as spent and the SAME rule is asked again, for its next layer (owner 2026-11-30: a
+ *     protection of several layers, whiskey levels or psycho armour, is several layers to a piercing hit, as the
+ *     extra settlements of a piercing kill spent them one by one). It is asked again and again until it passes (no
+ *     layer left: the next rule is asked), blocks, or absorbs once more with no pierce left. The budget starts at
+ *     {@link BodyHit#pierce()} and is one for the whole hit, so a hit that pierces N layers spends N of them and is
+ *     absorbed whole by layer N + 1, whichever rule's it is, or lands in full when there is none. A rule answers
+ *     {@code absorbed} only for a layer it has really spent, so its layers run out and the asking ends;</li>
+ *     <li>{@code spent}: the layer counts as spent, the budget is not touched, the rule is not asked again, the next
+ *     rule is asked;</li>
  *     <li>{@code scaled}: its factors multiply into the hit's, the next rule is asked.</li>
  * </ul>
  * <p>A hit that no rule ended {@linkplain Verdict#LANDS lands}, with the factors gathered on the way.</p>
@@ -35,10 +40,13 @@ import java.util.List;
  *     <li>{@code pass}：询问下一条规则；</li>
  *     <li>{@code voided}：这一击结束，{@link Verdict#VOIDED}；</li>
  *     <li>{@code blocked}：这一击结束，{@link Verdict#ABSORBED}；</li>
- *     <li>{@code absorbed}：没有剩余穿透时这一击结束，{@link Verdict#ABSORBED}；否则用掉一次穿透，该层记为已消耗，并询问下一条
- *     规则。额度从 {@link BodyHit#pierce()} 开始，整次受击共用一份，因此穿透 N 层的受击会消耗其中 N 层，并被第 N + 1 层整个
- *     吸收；没有那一层时则全额落下；</li>
- *     <li>{@code spent}：该层记为已消耗，不动用额度，询问下一条规则；</li>
+ *     <li>{@code absorbed}：没有剩余穿透时这一击结束，{@link Verdict#ABSORBED}；否则用掉一次穿透，该层记为已消耗，并就其下一层
+ *     <b>再次</b>询问同一条规则（所有者 2026-11-30：拥有多层的保护——威士忌的层数、疯魔护甲——对带穿透的受击而言就是多层，
+ *     正如带穿透的击杀以额外的结算逐层消耗它们）。反复询问，直到它放行（没有剩余的层：询问下一条规则）、挡下，或在没有剩余穿透时
+ *     再次吸收。额度从 {@link BodyHit#pierce()} 开始，整次受击共用一份，因此穿透 N 层的受击会消耗其中 N 层，并被第 N + 1 层
+ *     （无论属于哪条规则）整个吸收；没有那一层时则全额落下。规则只在确实扣掉了一层时才答复 {@code absorbed}，因此它的层终会
+ *     耗尽，询问必然结束；</li>
+ *     <li>{@code spent}：该层记为已消耗，不动用额度，不再询问这条规则，询问下一条规则；</li>
  *     <li>{@code scaled}：其系数乘入这一击的系数，询问下一条规则。</li>
  * </ul>
  * <p>没有被任何规则结束的受击即{@linkplain Verdict#LANDS 落下}，并带上途中累积的系数。</p>
@@ -95,25 +103,32 @@ public final class BodyHitDispatch {
 
     private static Verdict ask(List<? extends BodyHitRule> rules, BodyHit hit, Tally tally) {
         for (BodyHitRule rule : rules) {
-            BodyHitAnswer answer = rule.answer(hit);
-            switch (answer.kind()) {
-                case PASS -> {
-                }
-                case VOIDED -> {
-                    return Verdict.VOIDED;
-                }
-                case BLOCKED -> {
-                    return Verdict.ABSORBED;
-                }
-                case ABSORBED -> {
-                    if (tally.pierceLeft <= 0) {
+            // A pierced absorbing layer asks the same rule again, for its next layer (class comment).
+            // 被击穿的吸收层会就其下一层再次询问同一条规则（见类注释）。
+            boolean askAgain = true;
+            while (askAgain) {
+                askAgain = false;
+                BodyHitAnswer answer = rule.answer(hit);
+                switch (answer.kind()) {
+                    case PASS -> {
+                    }
+                    case VOIDED -> {
+                        return Verdict.VOIDED;
+                    }
+                    case BLOCKED -> {
                         return Verdict.ABSORBED;
                     }
-                    tally.pierceLeft--;
-                    tally.layersSpent++;
+                    case ABSORBED -> {
+                        if (tally.pierceLeft <= 0) {
+                            return Verdict.ABSORBED;
+                        }
+                        tally.pierceLeft--;
+                        tally.layersSpent++;
+                        askAgain = true;
+                    }
+                    case SPENT -> tally.layersSpent++;
+                    case SCALED -> tally.scale(answer);
                 }
-                case SPENT -> tally.layersSpent++;
-                case SCALED -> tally.scale(answer);
             }
         }
         return Verdict.LANDS;

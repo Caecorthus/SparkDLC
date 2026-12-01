@@ -28,8 +28,10 @@ package dev.caecorthus.sparkdlc.health;
  * <p><b>What a rule may do while answering.</b> Read anything. Spend its own layer, and show and record that as the
  * protection does: by the time it answers {@link BodyHitAnswer#absorbed()}, {@link BodyHitAnswer#blocked()} or
  * {@link BodyHitAnswer#spent()} the layer is gone, whatever the dispatcher then makes of the hit (a piercing hit
- * goes on through an absorbing layer, and that layer stays spent). It is not asked a second time for the same hit:
- * while the kill of a lethal hit runs, {@link BodyHitScope#shieldsAnswered} says so, and a kill hook of the same
+ * goes on through an absorbing layer, and that layer stays spent). A rule that answered {@code absorbed} to a hit
+ * that still pierces is asked again at once about the same hit, for its next layer, until it answers something
+ * else: each ask spends one real layer or passes ({@link BodyHitDispatch}). Its kill hook is not asked again: while
+ * the kill of a lethal hit runs, {@link BodyHitScope#shieldsAnswered} says so, and a kill hook of the same
  * protection answers "not mine" there.</p>
  *
  * <p><b>What a rule must not do.</b> Write the pool ({@link BodyHealthComponent}), wear armour, call
@@ -65,8 +67,10 @@ package dev.caecorthus.sparkdlc.health;
  *
  * <p><b>规则作答时可以做什么。</b>读取任何东西。扣除自己的那一层，并像该保护一贯的那样表现与记录：当它答复
  * {@link BodyHitAnswer#absorbed()}、{@link BodyHitAnswer#blocked()} 或 {@link BodyHitAnswer#spent()} 时，那一层已经没了，
- * 不论分发器随后如何处置这一击（带穿透的一击会穿过吸收它的那一层继续，而那一层仍然算已消耗）。同一次受击不会再问它第二次：
- * 致死受击的击杀执行期间，{@link BodyHitScope#shieldsAnswered} 会说明这一点，同一保护的击杀钩子在那里应回答“与我无关”。</p>
+ * 不论分发器随后如何处置这一击（带穿透的一击会穿过吸收它的那一层继续，而那一层仍然算已消耗）。对仍有穿透的受击答复了
+ * {@code absorbed} 的规则，会立即就同一次受击、为其下一层再次被询问，直到它给出别的答复：每次询问要么扣掉真实的一层，要么放行
+ * （{@link BodyHitDispatch}）。它的击杀钩子不会再被询问：致死受击的击杀执行期间，{@link BodyHitScope#shieldsAnswered} 会说明
+ * 这一点，同一保护的击杀钩子在那里应回答“与我无关”。</p>
  *
  * <p><b>规则不得做什么。</b>写入血量池（{@link BodyHealthComponent}）、损耗护甲、在返回之前调用
  * {@code GameFunctions.killPlayer} 或任何其他会击杀、复活或移除受害者的逻辑，或对同一受害者再落下一次受击。在答复

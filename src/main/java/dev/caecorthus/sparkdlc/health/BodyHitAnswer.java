@@ -13,11 +13,12 @@ import java.util.Arrays;
  *     <li>{@link #absorbed()}: a layer took the hit and is consumed. The rule has already spent that layer when it
  *     answers. Whether the hit stops there is the dispatcher's call: with no pierce left on the hit it ends
  *     ({@link BodyHitOutcome#ABSORBED}); while the hit still pierces ({@link BodyHit#pierce()}) the layer is gone
- *     all the same, one pierce is used up and the next rule is asked. A rule therefore never looks at the pierce
- *     budget itself.</li>
+ *     all the same, one pierce is used up and the same rule is asked again, for its next layer, until it passes. A
+ *     rule therefore never looks at the pierce budget itself, and answers {@code absorbed} once per layer.</li>
  *     <li>{@link #blocked()}: a barrier took the hit. Like {@code absorbed}, but no pierce budget gets through it:
  *     the hit always ends ({@link BodyHitOutcome#ABSORBED}). For a protection that is not a countable layer
- *     (a raised shield that pays in stamina, a parry).</li>
+ *     (a raised shield that pays in stamina, a parry), or a layer that a given weapon's hit never breaks through
+ *     (spent or not, as the protection decides).</li>
  *     <li>{@link #spent()}: a layer is consumed and the hit goes on regardless, without using the hit's pierce
  *     budget. For a layer that knows by itself that this hit breaks through it.</li>
  *     <li>{@link #scaled}: the hit goes on, reduced on some parts before armour: one factor in {@code 0..1} per
@@ -32,9 +33,11 @@ import java.util.Arrays;
  *     为它消耗任何护盾。</li>
  *     <li>{@link #absorbed()}：一层护盾承受了这一击并被消耗。规则在作答时已经扣掉了这一层。这一击是否就此停下由分发器决定：
  *     这一击没有剩余穿透时到此结束（{@link BodyHitOutcome#ABSORBED}）；仍有穿透（{@link BodyHit#pierce()}）时，这一层照样
- *     没了，用掉一次穿透，并继续询问下一条规则。因此规则自己从不查看穿透额度。</li>
+ *     没了，用掉一次穿透，并就其下一层再次询问同一条规则，直到它放行。因此规则自己从不查看穿透额度，每一层答复一次
+ *     {@code absorbed}。</li>
  *     <li>{@link #blocked()}：一道屏障挡下了这一击。与 {@code absorbed} 相同，但任何穿透额度都穿不过它：这一击必定结束
- *     （{@link BodyHitOutcome#ABSORBED}）。用于不是“可计数的一层”的保护（以体力为代价的举盾、格挡）。</li>
+ *     （{@link BodyHitOutcome#ABSORBED}）。用于不是“可计数的一层”的保护（以体力为代价的举盾、格挡），或某件武器的受击从不击穿的
+ *     一层（是否消耗由该保护决定）。</li>
  *     <li>{@link #spent()}：一层护盾被消耗，而这一击无论如何继续，且不占用这一击的穿透额度。用于自己就知道这一击会击穿它的
  *     护盾层。</li>
  *     <li>{@link #scaled}：这一击继续，但在计算护甲之前于某些部位被削弱：每个部位一个 {@code 0..1} 的系数。多条规则的系数

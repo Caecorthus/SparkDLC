@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
@@ -17,6 +18,9 @@ import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardRules;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelEffects;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
+import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAmmoType;
+import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerShieldLayers;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
 import dev.doctor4t.wathe.api.Role;
@@ -53,6 +57,7 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
@@ -286,12 +291,15 @@ public final class ShieldHitGameTest implements FabricGameTest {
     }
 
     /**
-     * A lethal hit that pierced a layer reaches the kill in the scope: the kill spends no second unit of that layer
-     * (psycho armour with two layers, whiskey with two levels) and the victim dies.
-     * 击穿一层护盾的致死受击在作用域内走到击杀：击杀不会再消耗该护盾的第二个单位（两层的疯魔护甲、两级的威士忌），受害者死亡。
+     * A protection of several layers is several layers to a piercing hit (owner 2026-11-30): psycho armour of two
+     * layers takes a hit that pierces one with its second layer, both spent; a lethal hit that pierces two goes
+     * through both, and its kill, in the scope, finds nothing to spend and the victim dies. The same for two whiskey
+     * levels.
+     * 拥有多层的保护对带穿透的受击而言就是多层（所有者 2026-11-30）：两层的疯魔护甲以第二层接下穿透一层的受击，两层都被消耗；
+     * 穿透两层的致死受击穿过这两层，其击杀在作用域内没有可消耗的东西，受害者死亡。两级威士忌同理。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void aPiercingLethalHitSpendsOneUnitOnly(TestContext context) {
+    public void aPiercingHitSpendsEveryLayerItPierces(TestContext context) {
         Round round = new Round(context, "pierce");
         try {
             ServerPlayerEntity victim = round.victim;
@@ -301,38 +309,296 @@ public final class ShieldHitGameTest implements FabricGameTest {
             PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
             psycho.psychoTicks = 200;
             psycho.armour = 2;
+            BodyHitOutcome outcome = BodyDamageService.land(knifeAtHead(victim, attacker, 1));
+            check(outcome == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
+                    "pierce 1 into two psycho layers: the second absorbs, both spent: " + outcome + ", armour "
+                            + psycho.getArmour());
+            checkPool(round.body, "an absorbed piercing hit", WHOLE);
+
+            psycho.armour = 2;
             int[] armourInKill = {-1};
-            BodyHit hit = BodyHit.of(victim, victim.getDamageSources().playerAttack(attacker), attacker,
-                    GameConstants.DeathReasons.KNIFE).on(HEAD, 4.0F).piercing(1).build();
-            BodyHitOutcome outcome = BodyDamageService.land(hit, () -> {
+            BodyHit two = knifeAtHead(victim, attacker, 2);
+            outcome = BodyDamageService.land(two, () -> {
                 armourInKill[0] = psycho.getArmour();
-                GameFunctions.killPlayer(victim, true, attacker, hit.deathReason());
+                GameFunctions.killPlayer(victim, true, attacker, two.deathReason());
             });
-            check(armourInKill[0] == 1, "the hit spent one psycho layer: " + armourInKill[0]);
+            check(armourInKill[0] == 0, "pierce 2 went through both psycho layers: " + armourInKill[0]);
             check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
-                    "the kill spent no second psycho layer: " + outcome);
+                    "and its kill commits: " + outcome);
             psycho.psychoTicks = 0;
             psycho.armour = 0;
             round.revive(victim);
 
             victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 1));
+            outcome = BodyDamageService.land(knifeAtHead(victim, attacker, 1));
+            check(outcome == BodyHitOutcome.ABSORBED && whiskeyLayers(victim) == 0,
+                    "pierce 1 into two whiskey levels: the second absorbs, both spent: " + outcome);
+            victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 1));
             int[] whiskeyInKill = {-1};
-            BodyHit second = BodyHit.of(victim, victim.getDamageSources().playerAttack(attacker), attacker,
-                    GameConstants.DeathReasons.KNIFE).on(HEAD, 4.0F).piercing(1).build();
+            BodyHit second = knifeAtHead(victim, attacker, 2);
             outcome = BodyDamageService.land(second, () -> {
                 whiskeyInKill[0] = whiskeyLayers(victim);
                 GameFunctions.killPlayer(victim, true, attacker, second.deathReason());
             });
-            check(whiskeyInKill[0] == 1, "the hit spent one whiskey level: " + whiskeyInKill[0]);
-            // Had the kill spent the level left, it would have been cancelled and rolled back.
-            // 若击杀消耗了剩下的那一级，它就会被取消并回滚。
+            check(whiskeyInKill[0] == 0, "pierce 2 went through both whiskey levels: " + whiskeyInKill[0]);
             check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
-                    "the kill spent no second whiskey level: " + outcome);
+                    "and its kill commits: " + outcome);
             victim.removeStatusEffect(ModEffects.WHISKEY_SHIELD);
         } finally {
             round.restore();
         }
         context.complete();
+    }
+
+    /**
+     * The Ceremonial Sword on the pool, as its kill: a hit that pierces everything spends Iron Man and one whiskey
+     * level together, the Ninja's parry, the Guardian Angel's shield and one psycho layer, each once, and leaves the
+     * Otherworld shield unspent; the kill of a lethal one spends no second whiskey level or psycho layer; the
+     * Democracy Shield stops it whole.
+     * 血量池上的仪礼剑，与其击杀一致：穿透一切的受击同时消耗铁人与一级威士忌，以及忍者格挡、守护天使护盾与一层疯魔护甲，各一次，
+     * 里世界护盾不被消耗；致死一击的击杀不会再消耗第二级威士忌或第二层疯魔护甲；民主盾牌整个挡下它。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCeremonialSwordSpendsOneUnitOfEachLayerAndPassesTheOtherworld(TestContext context) {
+        Round round = new Round(context, "sword");
+        try {
+            ServerPlayerEntity victim = round.victim;
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(true, WatheRoles.KILLER, SparkDlcRoles.ninja());
+            Identifier sword = SparkDlcDeathReasons.CEREMONIAL_BLADE;
+
+            armLayers(victim);
+            BodyHitOutcome outcome = BodyDamageService.land(weaponHit(victim, attacker, sword, CHEST, 0.1F,
+                    Integer.MAX_VALUE));
+            check(outcome == BodyHitOutcome.WOUNDED, "the sword's hit lands: " + outcome);
+            checkLayers(victim, "the sword", false, 1, false, false, 2, 1);
+
+            disarmLayers(victim);
+            armLayers(victim);
+            BodyHit lethal = weaponHit(victim, attacker, sword, HEAD, 4.0F, Integer.MAX_VALUE);
+            int[] inKill = {-1, -1};
+            outcome = BodyDamageService.land(lethal, () -> {
+                GameFunctions.killPlayer(victim, true, attacker, lethal.deathReason());
+                inKill[0] = whiskeyLayers(victim);
+                inKill[1] = PlayerPsychoComponent.KEY.get(victim).getArmour();
+            });
+            check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
+                    "the sword's lethal hit kills: " + outcome);
+            check(inKill[0] == 1 && inKill[1] == 1, "its kill spent no second whiskey level or psycho layer: whiskey "
+                    + inKill[0] + ", armour " + inKill[1]);
+            disarmLayers(victim);
+            round.revive(victim);
+
+            armLayers(victim);
+            raiseShield(victim);
+            outcome = BodyDamageService.land(weaponHit(victim, attacker, sword, CHEST, 0.1F, Integer.MAX_VALUE));
+            check(outcome == BodyHitOutcome.ABSORBED, "the Democracy Shield stops the sword whole: " + outcome);
+            checkLayers(victim, "behind the Democracy Shield", true, 2, true, true, 2, 2);
+            lowerShield(victim);
+            disarmLayers(victim);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The AXMC on the pool, as its kill (its hit lands inside its pierce scope, {@code UsecShieldPierce}): it pierces
+     * Iron Man, whiskey levels, the Guardian Angel's shield and psycho armour layer by layer for its budget, and the
+     * next layer absorbs it; the Ninja's parry, the Otherworld shield and the Democracy Shield stop it whole (the
+     * Otherworld shield spending one layer). Outside that scope a piercing gunshot goes through the Otherworld shield
+     * layer by layer.
+     * 血量池上的 AXMC，与其击杀一致（其受击在它的穿透作用域内落下，{@code UsecShieldPierce}）：在预算之内逐层击穿铁人、威士忌、
+     * 守护天使护盾与疯魔护甲，下一层吸收它；忍者格挡、里世界护盾与民主盾牌整个挡下它（里世界护盾消耗一层）。在该作用域之外，
+     * 带穿透的枪击会逐层击穿里世界护盾。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theAxmcPiercesLayersButNotTheBarriers(TestContext context) {
+        Round round = new Round(context, "axmc");
+        try {
+            ServerPlayerEntity victim = round.victim;
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            Identifier gun = GameConstants.DeathReasons.GUN;
+
+            victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 2));
+            BodyHitOutcome outcome = axmc(victim, attacker, UsecAmmoType.FMJ, 2);
+            check(outcome == BodyHitOutcome.ABSORBED && whiskeyLayers(victim) == 0,
+                    "FMJ into three whiskey levels: two pierced, the third absorbs: " + outcome);
+
+            IronManPlayerComponent.KEY.get(victim).applyBuff();
+            victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
+            psycho.psychoTicks = 200;
+            psycho.armour = 1;
+            outcome = axmc(victim, attacker, UsecAmmoType.FMJ, 2);
+            check(outcome == BodyHitOutcome.ABSORBED && !IronManPlayerComponent.KEY.get(victim).hasBuff()
+                    && !victim.hasStatusEffect(GuardianAngelEffects.guardianShield()) && psycho.getArmour() == 0,
+                    "FMJ pierces Iron Man and the Guardian Angel, the psycho armour absorbs it: " + outcome);
+            IronManPlayerComponent.KEY.get(victim).applyBuff();
+            victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+            victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 0));
+            psycho.armour = 2;
+            outcome = axmc(victim, attacker, UsecAmmoType.AP, 5);
+            check(outcome == BodyHitOutcome.WOUNDED && !IronManPlayerComponent.KEY.get(victim).hasBuff()
+                    && whiskeyLayers(victim) == 0 && !victim.hasStatusEffect(GuardianAngelEffects.guardianShield())
+                    && psycho.getArmour() == 0, "AP pierces five layers and lands: " + outcome);
+            psycho.psychoTicks = 0;
+
+            SpecterSecondSkillComponent specter = SpecterSecondSkillComponent.KEY.get(victim);
+            specter.clear();
+            check(specter.activate(2), "the Otherworld window opens");
+            outcome = axmc(victim, attacker, UsecAmmoType.AP, 5);
+            check(outcome == BodyHitOutcome.ABSORBED && specter.getShieldLayers() == 1,
+                    "the Otherworld shield stops the AXMC with one layer: " + outcome + ", "
+                            + specter.getShieldLayers());
+            outcome = BodyDamageService.land(weaponHit(victim, attacker, gun, CHEST, 0.1F, 5));
+            check(outcome == BodyHitOutcome.WOUNDED && specter.getShieldLayers() == 0,
+                    "outside the AXMC's scope a piercing gunshot goes through it layer by layer: " + outcome);
+            specter.clear();
+
+            round.game.addRole(victim, SparkDlcRoles.ninja());
+            WitchPlayerComponent.KEY.get(victim).beginNinjaParryWindow(50);
+            outcome = axmc(victim, attacker, UsecAmmoType.AP, 5);
+            check(outcome == BodyHitOutcome.ABSORBED && !WitchPlayerComponent.KEY.get(victim).isNinjaParryActive(),
+                    "the Ninja's parry stops the AXMC whole: " + outcome);
+            round.game.addRole(victim, WatheRoles.CIVILIAN);
+
+            raiseShield(victim);
+            outcome = axmc(victim, attacker, UsecAmmoType.FMJ, 2);
+            check(outcome == BodyHitOutcome.ABSORBED, "the Democracy Shield stops the AXMC whole: " + outcome);
+            near(PlayerStaminaComponent.KEY.get(victim).getSprintingTicks(),
+                    STAMINA - BodyguardRules.staminaCostTicks(BodyguardRules.SHIELD_AXMC_FMJ_POINTS),
+                    "at the price of an FMJ round");
+            lowerShield(victim);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Savior's weapons on the pool, as their kills of up to ten settlements: Iron Man and one whiskey level are
+     * spent together, the Ninja's parry and the Guardian Angel's shield are pierced, psycho armour and the Otherworld
+     * shield are passed unspent, and the kill of a lethal hit spends no second whiskey level; the Democracy Shield
+     * stops them whole.
+     * 血量池上的救世主武器，与其至多十次结算的击杀一致：铁人与一级威士忌一同被消耗，忍者格挡与守护天使护盾被击穿，疯魔护甲与里世界
+     * 护盾不被消耗而直接通过，致死一击的击杀不会再消耗第二级威士忌；民主盾牌整个挡下它们。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theSaviorStripsLayersButTheDemocracyShieldStopsItWhole(TestContext context) {
+        Round round = new Round(context, "savior");
+        try {
+            ServerPlayerEntity victim = round.victim;
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(true, WatheRoles.KILLER, SparkDlcRoles.ninja());
+
+            for (Identifier reason : List.of(SaviorRules.PISTOL_DEATH_REASON, SaviorRules.LIGHTSABER_DEATH_REASON)) {
+                armLayers(victim);
+                BodyHitOutcome outcome = BodyDamageService.land(weaponHit(victim, attacker, reason, CHEST, 0.1F, 9));
+                check(outcome == BodyHitOutcome.WOUNDED, reason + " lands: " + outcome);
+                checkLayers(victim, reason.toString(), false, 1, false, false, 2, 2);
+                disarmLayers(victim);
+                round.body.restoreAll();
+            }
+
+            victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 1));
+            BodyHit lethal = weaponHit(victim, attacker, SaviorRules.PISTOL_DEATH_REASON, HEAD, 4.0F, 9);
+            int[] whiskeyInKill = {-1};
+            BodyHitOutcome outcome = BodyDamageService.land(lethal, () -> {
+                GameFunctions.killPlayer(victim, true, attacker, lethal.deathReason());
+                whiskeyInKill[0] = whiskeyLayers(victim);
+            });
+            check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()) && whiskeyInKill[0] == 1,
+                    "a lethal Savior hit kills and its kill spends no second whiskey level: " + outcome + ", "
+                            + whiskeyInKill[0]);
+            victim.removeStatusEffect(ModEffects.WHISKEY_SHIELD);
+            round.revive(victim);
+
+            armLayers(victim);
+            raiseShield(victim);
+            outcome = BodyDamageService.land(weaponHit(victim, attacker, SaviorRules.PISTOL_DEATH_REASON, CHEST, 0.1F,
+                    9));
+            check(outcome == BodyHitOutcome.ABSORBED, "the Democracy Shield stops the Savior whole: " + outcome);
+            checkLayers(victim, "behind the Democracy Shield", true, 2, true, true, 2, 2);
+            lowerShield(victim);
+            disarmLayers(victim);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /** A knife hit on the head that pierces {@code layers}. / 落在头部、穿透 {@code layers} 层的小刀受击。 */
+    private static BodyHit knifeAtHead(ServerPlayerEntity victim, ServerPlayerEntity attacker, int layers) {
+        return weaponHit(victim, attacker, GameConstants.DeathReasons.KNIFE, HEAD, 4.0F, layers);
+    }
+
+    /** A hit for {@code reason} from {@code attacker}'s eyes that pierces {@code layers}. / 以 {@code reason} 来自攻击者眼睛、穿透 {@code layers} 层的受击。 */
+    private static BodyHit weaponHit(ServerPlayerEntity victim, ServerPlayerEntity attacker, Identifier reason,
+                                     Set<BodyPart> parts, float amount, int layers) {
+        return BodyHit.of(victim, victim.getDamageSources().playerAttack(attacker), attacker, reason)
+                .on(parts, amount).from(attacker.getEyePos()).piercing(layers).build();
+    }
+
+    /**
+     * A 0.1 AXMC round at the chest, landed inside its pierce scope as the rifle's conversion will land it.
+     * 胸部的一发 0.1 AXMC 子弹，如同步枪接入后那样在其穿透作用域内落下。
+     */
+    private static BodyHitOutcome axmc(ServerPlayerEntity victim, ServerPlayerEntity attacker, UsecAmmoType ammo,
+                                       int pierce) {
+        BodyHitOutcome[] outcome = new BodyHitOutcome[1];
+        BodyHit hit = weaponHit(victim, attacker, GameConstants.DeathReasons.GUN, CHEST, 0.1F, pierce);
+        UsecShieldPierce.run(attacker.getUuid(), victim.getUuid(), ammo, pierce,
+                () -> outcome[0] = BodyDamageService.land(hit));
+        return outcome[0];
+    }
+
+    /**
+     * Arms Iron Man, two whiskey levels, the Guardian Angel's shield, the Ninja's parry (the victim must be a Ninja),
+     * two Otherworld layers and two psycho layers.
+     * 挂上铁人、两级威士忌、守护天使护盾、忍者格挡（受害者须为忍者）、两层里世界护盾与两层疯魔护甲。
+     */
+    private static void armLayers(ServerPlayerEntity victim) {
+        IronManPlayerComponent.KEY.get(victim).applyBuff();
+        victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 1));
+        victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+        WitchPlayerComponent.KEY.get(victim).beginNinjaParryWindow(50);
+        SpecterSecondSkillComponent specter = SpecterSecondSkillComponent.KEY.get(victim);
+        specter.clear();
+        check(specter.activate(2), "the Otherworld window opens");
+        PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
+        psycho.psychoTicks = 200;
+        psycho.armour = 2;
+    }
+
+    private static void disarmLayers(ServerPlayerEntity victim) {
+        IronManPlayerComponent ironMan = IronManPlayerComponent.KEY.get(victim);
+        if (ironMan.hasBuff()) {
+            ironMan.removeBuff();
+        }
+        victim.removeStatusEffect(ModEffects.WHISKEY_SHIELD);
+        victim.removeStatusEffect(GuardianAngelEffects.guardianShield());
+        WitchPlayerComponent.KEY.get(victim).clearNinjaParryWindow();
+        SpecterSecondSkillComponent.KEY.get(victim).clear();
+        PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
+        psycho.psychoTicks = 0;
+        psycho.armour = 0;
+    }
+
+    private static void checkLayers(ServerPlayerEntity victim, String what, boolean ironMan, int whiskey,
+                                    boolean guardianAngel, boolean parry, int otherworld, int psycho) {
+        boolean actualIronMan = IronManPlayerComponent.KEY.get(victim).hasBuff();
+        int actualWhiskey = whiskeyLayers(victim);
+        boolean actualGuardian = victim.hasStatusEffect(GuardianAngelEffects.guardianShield());
+        boolean actualParry = WitchPlayerComponent.KEY.get(victim).isNinjaParryActive();
+        int actualOtherworld = SpecterSecondSkillComponent.KEY.get(victim).getShieldLayers();
+        int actualPsycho = PlayerPsychoComponent.KEY.get(victim).getArmour();
+        check(actualIronMan == ironMan && actualWhiskey == whiskey && actualGuardian == guardianAngel
+                        && actualParry == parry && actualOtherworld == otherworld && actualPsycho == psycho,
+                what + ": Iron Man " + actualIronMan + ", whiskey " + actualWhiskey + ", Guardian Angel "
+                        + actualGuardian + ", parry " + actualParry + ", Otherworld " + actualOtherworld
+                        + ", psycho " + actualPsycho);
     }
 
     /**

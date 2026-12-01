@@ -222,50 +222,166 @@ public final class BodyHitGameTest implements FabricGameTest {
 
     /**
      * Piercing is the dispatcher's arithmetic: a hit that pierces N layers spends N absorbing layers and lands in
-     * full, and layer N + 1 absorbs it whole; a barrier stops it at any budget; a layer that says it is spent does
-     * not use the budget.
-     * 穿透是分发器的算术：穿透 N 层的受击消耗 N 层吸收护盾后全额落下，第 N + 1 层会把它整个吸收；屏障无论额度多少都能挡下它；
-     * 自称“已消耗”的那一层不占用额度。
+     * full, and layer N + 1 absorbs it whole; a protection of several layers is asked again for each layer the hit
+     * pierces (owner 2026-11-30), until it has none left (it passes, the next rule is asked) or the budget is out (its
+     * next layer absorbs the hit); a barrier stops it at any budget; a layer that says it is spent does not use the
+     * budget and is not asked again.
+     * 穿透是分发器的算术：穿透 N 层的受击消耗 N 层吸收护盾后全额落下，第 N + 1 层会把它整个吸收；拥有多层的保护在这一击每击穿
+     * 其一层时都会被再次询问（所有者 2026-11-30），直到它没有剩余的层（放行，询问下一条规则）或额度用完（它的下一层吸收这一击）；
+     * 屏障无论额度多少都能挡下它；自称“已消耗”的那一层不占用额度，也不会被再次询问。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aPiercingHitSpendsItsBudgetOfLayersAndTheNextLayerAbsorbsIt(TestContext context) {
         ServerPlayerEntity victim = newPlayer(context, "pierce_victim");
         ServerPlayerEntity attacker = newPlayer(context, "pierce_attacker");
-        BodyHitRule layer = hit -> BodyHitAnswer.absorbed();
         BodyHitRule barrier = hit -> BodyHitAnswer.blocked();
-        BodyHitRule spent = hit -> BodyHitAnswer.spent();
         BodyHitRule other = hit -> BodyHitAnswer.pass();
 
         BodyHit plain = stab(victim, attacker).build();
         check(plain.pierce() == 0 && stab(victim, attacker).piercing(-3).build().pierce() == 0,
                 "an ordinary hit pierces nothing");
-        checkDecision(BodyHitDispatch.decide(List.of(), List.of(layer, layer), plain),
+        Layers first = new Layers(1);
+        Layers second = new Layers(1);
+        checkDecision(BodyHitDispatch.decide(List.of(), List.of(first, second), plain),
                 BodyHitDispatch.Verdict.ABSORBED, 0, "no pierce: the first layer absorbs");
+        check(first.left == 0 && second.left == 1 && first.asked == 1 && second.asked == 0,
+                "no pierce: one layer spent, the next protection never asked");
 
         BodyHit two = stab(victim, attacker).piercing(2).build();
-        checkDecision(BodyHitDispatch.decide(List.of(), List.of(layer, other, layer), two),
-                BodyHitDispatch.Verdict.LANDS, 2, "pierce 2 through 2 layers lands");
+        checkDecision(BodyHitDispatch.decide(List.of(), List.of(new Layers(1), other, new Layers(1)), two),
+                BodyHitDispatch.Verdict.LANDS, 2, "pierce 2 through two one-layer protections lands");
         List<String> asked = new ArrayList<>();
-        checkDecision(BodyHitDispatch.decide(List.of(), List.of(rule(asked, "s1", BodyHitAnswer.absorbed()),
-                        rule(asked, "s2", BodyHitAnswer.absorbed()), rule(asked, "s3", BodyHitAnswer.absorbed()),
-                        rule(asked, "s4", BodyHitAnswer.absorbed())), two),
+        checkDecision(BodyHitDispatch.decide(List.of(), List.of(named(asked, "s1", new Layers(1)),
+                        named(asked, "s2", new Layers(1)), named(asked, "s3", new Layers(1)),
+                        named(asked, "s4", new Layers(1))), two),
                 BodyHitDispatch.Verdict.ABSORBED, 2, "pierce 2: the third layer absorbs");
-        check(asked.equals(List.of("s1", "s2", "s3")), "the fourth layer is never asked: " + asked);
-        checkDecision(BodyHitDispatch.decide(List.of(), List.of(layer, barrier, layer), two),
+        check(asked.equals(List.of("s1", "s1", "s2", "s2", "s3")),
+                "each pierced protection is asked again and passes, the fourth is never asked: " + asked);
+        checkDecision(BodyHitDispatch.decide(List.of(), List.of(new Layers(1), barrier, new Layers(1)), two),
                 BodyHitDispatch.Verdict.ABSORBED, 1, "a barrier stops a hit that still pierces");
 
-        checkDecision(BodyHitDispatch.decide(List.of(), List.of(spent, other), plain),
+        // One protection of several layers is several layers. / 一项多层的保护就是多层。
+        Layers whiskey = new Layers(3);
+        Layers after = new Layers(1);
+        checkDecision(BodyHitDispatch.decide(List.of(), List.of(whiskey, after), two),
+                BodyHitDispatch.Verdict.ABSORBED, 2, "pierce 2 into three layers of one protection: its third absorbs");
+        check(whiskey.left == 0 && whiskey.asked == 3 && after.asked == 0,
+                "all three spent, asked three times, the next protection never asked: " + whiskey.left);
+        whiskey = new Layers(2);
+        after = new Layers(0);
+        checkDecision(BodyHitDispatch.decide(List.of(), List.of(whiskey, after), two),
+                BodyHitDispatch.Verdict.LANDS, 2, "pierce 2 through two layers of one protection lands");
+        check(whiskey.left == 0 && whiskey.asked == 3 && after.asked == 1,
+                "it passes once it has none left and the next one is asked: " + whiskey.asked);
+        BodyHit five = stab(victim, attacker).piercing(5).build();
+        whiskey = new Layers(2);
+        Layers psycho = new Layers(2);
+        checkDecision(BodyHitDispatch.decide(List.of(), List.of(whiskey, psycho, new Layers(4)), five),
+                BodyHitDispatch.Verdict.ABSORBED, 5, "pierce 5 into 2 + 2 + 4 layers: the sixth absorbs");
+
+        checkDecision(BodyHitDispatch.decide(List.of(), List.of(ignored -> BodyHitAnswer.spent(), other), plain),
                 BodyHitDispatch.Verdict.LANDS, 1, "a spent layer lets the hit go on");
-        checkDecision(BodyHitDispatch.decide(List.of(), List.of(spent, layer, layer), plain),
+        checkDecision(BodyHitDispatch.decide(List.of(),
+                        List.<BodyHitRule>of(ignored -> BodyHitAnswer.spent(), new Layers(1), new Layers(1)), plain),
                 BodyHitDispatch.Verdict.ABSORBED, 1, "a spent layer, then the next layer absorbs");
         BodyHit one = stab(victim, attacker).piercing(1).build();
-        checkDecision(BodyHitDispatch.decide(List.of(), List.of(spent, layer, layer, layer), one),
+        asked.clear();
+        checkDecision(BodyHitDispatch.decide(List.of(), List.of(rule(asked, "spent", BodyHitAnswer.spent()),
+                        new Layers(1), new Layers(1), new Layers(1)), one),
                 BodyHitDispatch.Verdict.ABSORBED, 2, "a spent layer does not use the pierce budget");
+        check(asked.equals(List.of("spent")), "a spent layer is not asked again: " + asked);
 
         BodyHit everything = stab(victim, attacker).piercing(Integer.MAX_VALUE).build();
-        checkDecision(BodyHitDispatch.decide(List.of(), List.of(layer, layer, spent, layer, layer), everything),
-                BodyHitDispatch.Verdict.LANDS, 5, "a hit that pierces everything spends one unit of each layer");
+        checkDecision(BodyHitDispatch.decide(List.of(), List.<BodyHitRule>of(new Layers(2), new Layers(1),
+                        ignored -> BodyHitAnswer.spent(), new Layers(3), new Layers(1)), everything),
+                BodyHitDispatch.Verdict.LANDS, 8, "a hit that pierces everything spends every layer it meets");
         context.complete();
+    }
+
+    /**
+     * A test protection of {@code left} layers: each ask spends one and answers absorbed, then it passes.
+     * 测试用的保护，共 {@code left} 层：每次询问扣掉一层并答复 absorbed，之后放行。
+     */
+    private static final class Layers implements BodyHitRule {
+        int left;
+        int asked;
+
+        Layers(int layers) {
+            this.left = layers;
+        }
+
+        @Override
+        public BodyHitAnswer answer(BodyHit hit) {
+            asked++;
+            if (left <= 0) {
+                return BodyHitAnswer.pass();
+            }
+            left--;
+            return BodyHitAnswer.absorbed();
+        }
+    }
+
+    private static BodyHitRule named(List<String> asked, String name, BodyHitRule rule) {
+        return hit -> {
+            asked.add(name);
+            return rule.answer(hit);
+        };
+    }
+
+    /**
+     * The ray helpers of the builder: a ray, a projectile's flight and the shooter's look each land the amount on the
+     * part they strike, through the armour, and say where the hit comes from (the ray's start, one step back along
+     * the flight, the shooter's eyes). A look that passes over the victim still lands, on the part nearest to it.
+     * 构造器的射线辅助方法：射线、投射物的飞行轨迹与射手的视线都把伤害量落在其击中的部位上（经过护甲），并说明这一击来自何处
+     * （射线起点、沿飞行轨迹后退一步处、射手的眼睛）。从受害者头顶越过的视线仍会落下，落在离它最近的部位。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRayAProjectileAndALookLandOnThePartTheyStrike(TestContext context) {
+        ServerPlayerEntity victim = newPlayer(context, "ray_victim");
+        ServerPlayerEntity shooter = newPlayer(context, "ray_shooter");
+        Vec3d feet = stand(context, victim);
+        DamageSource source = context.getWorld().getDamageSources().playerAttack(shooter);
+        double z = feet.z + 2 * PX;
+
+        Vec3d start = new Vec3d(feet.x - 3.0, feet.y + 28 * PX, z);
+        Vec3d end = new Vec3d(feet.x + 3.0, feet.y + 28 * PX, z);
+        BodyHit head = BodyHit.of(victim, source, shooter, GameConstants.DeathReasons.GUN)
+                .onRay(null, start, end, 5.0F).build();
+        check(head.strikes(BodyPart.HEAD) && head.amount() == 5.0F && head.origin() == start,
+                "a ray at the head lands on the head and comes from its start: " + Arrays.toString(parts(head)));
+        BodyHit lagged = BodyHit.of(victim, source, shooter, GameConstants.DeathReasons.GUN)
+                .onRay(shooter, start, end, 5.0F).build();
+        check(lagged.strikes(BodyPart.HEAD), "the same ray, rewound for a shooter: " + Arrays.toString(parts(lagged)));
+
+        Vec3d legs = new Vec3d(feet.x - 0.5, feet.y + 6 * PX, z);
+        Vec3d motion = new Vec3d(0.8, 0.0, 0.0);
+        BodyHit arrow = BodyHit.of(victim, source, shooter, GameConstants.DeathReasons.GUN)
+                .onProjectile(legs, motion, 2.0F).build();
+        check(strikesALeg(arrow) && arrow.origin().equals(legs.subtract(motion)),
+                "a projectile at the legs lands on a leg and comes from one step back: "
+                        + Arrays.toString(parts(arrow)) + " from " + arrow.origin());
+        BodyHit afterMove = BodyHit.of(victim, source, shooter, GameConstants.DeathReasons.GUN)
+                .onProjectile(new Vec3d(feet.x + 0.1, legs.y, z), motion, 2.0F).build();
+        check(strikesALeg(afterMove), "a projectile already inside the body still finds the leg it entered: "
+                + Arrays.toString(parts(afterMove)));
+
+        aim(shooter, feet, CHEST_UP);
+        BodyHit chest = BodyHit.of(victim, source, shooter, GameConstants.DeathReasons.GUN).onLook(shooter, 3.0F).build();
+        check(chest.strikes(BodyPart.CHEST) && chest.amount() == 3.0F && chest.origin().equals(shooter.getEyePos()),
+                "a look at the chest lands on the chest and comes from the eyes: " + Arrays.toString(parts(chest)));
+        aim(shooter, feet, 60 * PX);
+        BodyHit over = BodyHit.of(victim, source, shooter, GameConstants.DeathReasons.GUN).onLook(shooter, 3.0F).build();
+        check(over.strikes(BodyPart.HEAD), "a look over the head lands on the nearest part, the head: "
+                + Arrays.toString(parts(over)));
+        context.complete();
+    }
+
+    private static BodyPart[] parts(BodyHit hit) {
+        return Arrays.stream(BodyPart.values()).filter(hit::strikes).toArray(BodyPart[]::new);
+    }
+
+    private static boolean strikesALeg(BodyHit hit) {
+        return parts(hit).length == 1 && (hit.strikes(BodyPart.LEFT_LEG) || hit.strikes(BodyPart.RIGHT_LEG));
     }
 
     /**
@@ -652,10 +768,10 @@ public final class BodyHitGameTest implements FabricGameTest {
      * A kill that was taken back did not happen: after a lethal hit whose kill leaves the victim playing and alive,
      * the pool is what it was before that hit, the armour wear stays, and a later scratch only wounds. A kill that
      * restored the pool itself ("died and came back") is not rolled back. A pool that was already lethal before the
-     * hit does not stay so. A committed death is a death.
+     * hit does not stay so. A committed death is a death, and the only outcome {@code victimDied} says yes to.
      * 被取消的击杀等于没有发生：致死受击的击杀之后受害者仍在局中存活时，血量池恢复为这一击之前的状态，护甲损耗保留，之后的轻微
      * 伤害只会造成受伤。自行恢复了血量池的击杀（“死而复返”）不会被回滚。在这一击之前就已致死的血量池不会继续致死。落定的死亡
-     * 就是死亡。
+     * 就是死亡，也是 {@code victimDied} 唯一回答“是”的结果。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aKillThatIsTakenBackRollsTheHitBack(TestContext context) {
@@ -679,13 +795,13 @@ public final class BodyHitGameTest implements FabricGameTest {
                         kills[0]++;
                         check(round.body.health(BodyPart.CHEST) == 0, "the kill runs on a lethal pool");
                     });
-            check(outcome == BodyHitOutcome.KILL_TAKEN_BACK && kills[0] == 1, "the kill ran and was taken back: "
-                    + outcome);
+            check(outcome == BodyHitOutcome.KILL_TAKEN_BACK && kills[0] == 1 && !outcome.victimDied(victim),
+                    "the kill ran and was taken back, nobody died: " + outcome);
             checkPool(round.body, "the pool before the blow that was taken back", 35, 85, 70, 60, 60, 40, 65);
             check(vest.getDamage() == 40, "the armour wear of the blow stays: " + vest.getDamage());
             outcome = BodyDamageService.damage(victim, LEGS, 1, attacker, GameConstants.DeathReasons.KNIFE);
-            check(outcome == BodyHitOutcome.WOUNDED && GameFunctions.isPlayerPlayingAndAlive(victim),
-                    "a later scratch does not kill: " + outcome);
+            check(outcome == BodyHitOutcome.WOUNDED && GameFunctions.isPlayerPlayingAndAlive(victim)
+                    && !outcome.victimDied(victim), "a later scratch does not kill: " + outcome);
             checkPool(round.body, "a scratch after the rollback", 35, 85, 70, 60, 60, 39, 65);
 
             // "Died and came back": the kill restores the pool itself. / “死而复返”：击杀自行恢复了血量池。
@@ -698,6 +814,7 @@ public final class BodyHitGameTest implements FabricGameTest {
                     });
             check(outcome == BodyHitOutcome.LETHAL && kills[0] == 2, "a kill that restored the pool is not taken back: "
                     + outcome);
+            check(!outcome.victimDied(victim), "a victim who died and came back did not die of the hit");
             checkPool(round.body, "the pool a reborn victim was given", 35, 85, 70, 60, 60, 65, 65);
 
             // Already lethal before the hit: the rollback leaves the vital part at 1. / 受击之前就已致死：回滚后要害部位为 1。
@@ -718,8 +835,8 @@ public final class BodyHitGameTest implements FabricGameTest {
             // A committed death. / 落定的死亡。
             round.body.restoreAll();
             outcome = BodyDamageService.damage(victim, HEAD, 35, attacker, GameConstants.DeathReasons.KNIFE);
-            check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
-                    "a kill nothing takes back is a death: " + outcome);
+            check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid())
+                    && outcome.victimDied(victim), "a kill nothing takes back is a death: " + outcome);
             checkPool(round.body, "the pool after a committed death", 35, 85, 70, 60, 60, 65, 65);
         } finally {
             round.restore();

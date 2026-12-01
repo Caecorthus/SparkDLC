@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.health;
 
+import dev.doctor4t.wathe.game.GameFunctions;
+import net.minecraft.server.network.ServerPlayerEntity;
+
 /**
  * What became of one hit on the body-health pool ({@link BodyDamageService#land}); every entry point that deals body
  * damage returns it. Exactly one value per hit:
@@ -73,5 +76,21 @@ public enum BodyHitOutcome {
      */
     public boolean costsAKill() {
         return this == ABSORBED || killRan();
+    }
+
+    /**
+     * Whether the hit's {@code victim} really died of it: the kill ran ({@link #LETHAL}) and the victim is no longer
+     * playing and alive. False for a kill that was taken back, for a death that was turned into something else and
+     * restored the pool ("died and came back"), and for every hit that did not reach the kill. The owner's rule
+     * (2026-11-30): what a weapon does "on a kill" (a friendly-fire punishment, a kill reward, a kill sound or
+     * record) happens only when this is true; a wound or an absorbed hit does none of it. Ask it after the kill has
+     * run: for a hit landed with {@link BodyDamageService#KILL_LATER} that is after the caller's own kill.
+     * 这一击的 {@code victim} 是否真的因它而死：击杀已执行（{@link #LETHAL}）且受害者不再在局中存活。被取消的击杀、被转化为
+     * 别的结果并恢复了血量池的死亡（“死而复返”）以及所有没走到击杀的受击均为 false。所有者的规则（2026-11-30）：武器“击杀时”
+     * 做的事（误杀惩罚、击杀奖励、击杀音效或记录）只在此为 true 时发生；造成伤势或被吸收的受击一概不做。在击杀执行之后询问：
+     * 以 {@link BodyDamageService#KILL_LATER} 落下的受击，要在调用方自己的击杀之后询问。
+     */
+    public boolean victimDied(ServerPlayerEntity victim) {
+        return this == LETHAL && !GameFunctions.isPlayerPlayingAndAlive(victim);
     }
 }

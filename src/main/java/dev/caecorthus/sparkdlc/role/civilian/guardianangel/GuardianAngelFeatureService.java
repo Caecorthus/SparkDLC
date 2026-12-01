@@ -199,12 +199,21 @@ public final class GuardianAngelFeatureService {
 
     /**
      * The shield's answer to a hit on the body-health pool (owner 2026-11-30: a shield takes one whole hit, whatever
-     * its size): {@code absorbed} once {@link #absorb} has spent it, otherwise {@code pass}.
+     * its size): {@code absorbed} once {@link #absorb} has spent it, otherwise {@code pass}. One layer, which a
+     * piercing hit gets through, as the AXMC's pierce budget does at kill time ({@link #beforeKill}) and as one of the
+     * Savior's settlements does ({@code SaviorRules.settleKill}). The Ceremonial Sword spends it and goes on, as its
+     * kill does ({@code CeremonialSwordProtectionPolicy.afterProtection} in {@link #beforeKill}): {@code spent}.
      * 护盾对部位血量池上一次受击的答复（所有者 2026-11-30：护盾承受一整次受击，无论大小）：{@link #absorb} 将其消耗后答复
-     * {@code absorbed}，否则答复 {@code pass}。
+     * {@code absorbed}，否则答复 {@code pass}。它只有一层，带穿透的受击可以穿过，与击杀时 AXMC 的穿透预算（{@link #beforeKill}）
+     * 以及救世主的一次结算（{@code SaviorRules.settleKill}）一致。仪礼剑消耗它后继续，与其击杀一致（{@link #beforeKill} 中的
+     * {@code CeremonialSwordProtectionPolicy.afterProtection}）：答复 {@code spent}。
      */
     public static BodyHitAnswer answerHit(BodyHit hit) {
-        return absorb(hit.victim(), hit.killer(), hit.deathReason()) ? BodyHitAnswer.absorbed() : BodyHitAnswer.pass();
+        if (!absorb(hit.victim(), hit.killer(), hit.deathReason())) {
+            return BodyHitAnswer.pass();
+        }
+        return CeremonialSwordProtectionPolicy.pierces(hit.deathReason()) ? BodyHitAnswer.spent()
+                : BodyHitAnswer.absorbed();
     }
 
     private static @Nullable KillPlayer.KillResult beforeKill(

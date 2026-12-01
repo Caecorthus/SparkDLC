@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
 import dev.caecorthus.sparkdlc.health.BodyHitScope;
+import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.doctor4t.wathe.api.event.ShouldPiercePsychoArmour;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.index.WatheSounds;
@@ -58,12 +59,20 @@ public final class WathePsychoArmourCompat {
     /**
      * {@code absorbed} after spending one layer, as a kill would; {@code pass} for a reason that pierces the armour
      * (voodoo, the rope, the Savior's weapons: every {@code ShouldPiercePsychoArmour} listener) and with psycho mode
-     * off or no layer left.
+     * off or no layer left. A piercing hit asks again for each layer it pierces, as the AXMC strips them one per
+     * pierce at kill time ({@code GameFunctionsUsecPsychoArmourMixin}). The Ceremonial Sword
+     * ({@code CeremonialSwordProtectionPolicy}) costs one layer and goes on, as its kill does
+     * ({@code GameFunctionsCeremonialSwordProtectionMixin}: one layer spent, then the kill pierces): {@code spent}.
      * 像击杀那样消耗一层后答复 {@code absorbed}；对穿甲的死因（巫毒、绳索、救世主的武器：所有 {@code ShouldPiercePsychoArmour}
-     * 监听）以及疯魔模式未开启或没有剩余护甲时答复 {@code pass}。
+     * 监听）以及疯魔模式未开启或没有剩余护甲时答复 {@code pass}。带穿透的受击每击穿一层就再询问一次，与击杀时 AXMC 按穿透次数
+     * 逐层剥去护甲一致（{@code GameFunctionsUsecPsychoArmourMixin}）。仪礼剑（{@code CeremonialSwordProtectionPolicy}）消耗一层后
+     * 继续，与其击杀一致（{@code GameFunctionsCeremonialSwordProtectionMixin}：消耗一层，然后击杀穿甲）：答复 {@code spent}。
      */
     public static BodyHitAnswer answerHit(BodyHit hit) {
         ServerPlayerEntity victim = hit.victim();
+        if (CeremonialSwordProtectionPolicy.pierces(hit.deathReason())) {
+            return absorb(victim, hit.killer(), hit.deathReason()) ? BodyHitAnswer.spent() : BodyHitAnswer.pass();
+        }
         if (ShouldPiercePsychoArmour.EVENT.invoker().pierces(victim, hit.deathReason())) {
             return BodyHitAnswer.pass();
         }

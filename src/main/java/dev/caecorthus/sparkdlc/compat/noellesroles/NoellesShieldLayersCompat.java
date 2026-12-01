@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.compat.noellesroles;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -58,17 +60,36 @@ public final class NoellesShieldLayersCompat {
     }
 
     /**
-     * The NoellesRoles layers' answer to a hit on the body-health pool, as their listener answers a kill: one hit spends
+     * The NoellesRoles layers' answer to a hit on the body-health pool, as their listener answers a kill: one ask spends
      * the Iron Man buff, else one whiskey layer, never both, and is {@code absorbed}; a hit NoellesRoles would not let
-     * reach the layers spends nothing and {@code pass}es (see {@link #reachesLayers}).
-     * NoellesRoles 护盾层对部位血量池上一次受击的答复，与其监听对击杀的答复一致：一次受击消耗铁人增益，否则消耗一层威士忌，
+     * reach the layers spends nothing and {@code pass}es (see {@link #reachesLayers}). A piercing hit asks again for
+     * each layer it pierces (Iron Man, then one whiskey level per ask), as the AXMC's re-invoked listener spends them
+     * at kill time ({@code NoellesUsecShieldPierceMixin}).
+     *
+     * <p>The Ceremonial Sword ({@code CeremonialSwordProtectionPolicy}) and the Savior's two weapons
+     * ({@code SaviorRules.isTerminalKill}) skip the listener at kill time and instead spend the Iron Man buff AND one
+     * whiskey level, then let the kill go on ({@code NoellesCeremonialSwordProtectionMixin} →
+     * {@link NoellesCeremonialSwordProtectionCompat#consumeProtections}); so here too: both are spent in one ask and
+     * the answer is {@code spent} (the hit goes on, no pierce used, not asked again), or {@code pass} with neither.</p>
+     * NoellesRoles 护盾层对部位血量池上一次受击的答复，与其监听对击杀的答复一致：每次询问消耗铁人增益，否则消耗一层威士忌，
      * 绝不同时消耗两者，答复 {@code absorbed}；NoellesRoles 不会让其到达护盾层的受击不消耗任何东西，答复 {@code pass}
-     * （见 {@link #reachesLayers}）。
+     * （见 {@link #reachesLayers}）。带穿透的受击每击穿一层就再询问一次（先铁人，然后每次一级威士忌），与击杀时 AXMC 重复调用
+     * 监听逐层消耗它们一致（{@code NoellesUsecShieldPierceMixin}）。
+     *
+     * <p>仪礼剑（{@code CeremonialSwordProtectionPolicy}）与救世主的两把武器（{@code SaviorRules.isTerminalKill}）在击杀时跳过
+     * 该监听，改为同时消耗铁人增益与一级威士忌，然后让击杀继续（{@code NoellesCeremonialSwordProtectionMixin} →
+     * {@link NoellesCeremonialSwordProtectionCompat#consumeProtections}）；这里也一样：一次询问消耗两者，答复 {@code spent}
+     * （这一击继续，不占用穿透，不再询问），两者都没有时答复 {@code pass}。</p>
      */
     public static BodyHitAnswer answerHit(BodyHit hit) {
         ServerPlayerEntity victim = hit.victim();
         ServerPlayerEntity killer = hit.killer();
         Identifier reason = hit.deathReason();
+        if (CeremonialSwordProtectionPolicy.pierces(reason) || SaviorRules.isTerminalKill(reason)) {
+            boolean ironMan = spendIronMan(victim, killer, reason);
+            boolean whiskey = spendWhiskey(victim, killer, reason);
+            return ironMan || whiskey ? BodyHitAnswer.spent() : BodyHitAnswer.pass();
+        }
         if (!reachesLayers(victim, killer, reason)) {
             return BodyHitAnswer.pass();
         }

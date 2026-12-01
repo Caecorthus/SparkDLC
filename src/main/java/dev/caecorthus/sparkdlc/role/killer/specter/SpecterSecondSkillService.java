@@ -4,7 +4,9 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
+import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.doctor4t.wathe.api.event.ShouldPiercePsychoArmour;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheSounds;
@@ -75,19 +77,35 @@ public final class SpecterSecondSkillService {
 
     /**
      * The Otherworld shield's answer to a hit on the body-health pool, any hit whatever its size (owner 2026-11-30):
-     * {@code absorbed} once {@link #absorbLethalHit} has spent a layer. A reason that pierces the psycho armour
-     * ({@code ShouldPiercePsychoArmour}: the rope, the Savior's weapons, voodoo) passes it unspent, as it does at kill
-     * time, where the shield sits behind that same answer; so does a hit with no layer left.
+     * {@code absorbed} once {@link #absorbLethalHit} has spent a layer; a piercing hit asks again for each layer it
+     * pierces, as each of the Peachwood Sword's repeated kills spends one at kill time. A reason that pierces the
+     * psycho armour ({@code ShouldPiercePsychoArmour}: the rope, the Savior's weapons, voodoo) passes it unspent, as it
+     * does at kill time, where the shield sits behind that same answer; so does the Ceremonial Sword, whose kill turns
+     * that answer to "pierces" ({@code GameFunctionsCeremonialSwordProtectionMixin}) and so never reaches the shield;
+     * so does a hit with no layer left. The AXMC's shot (a hit landed inside its pierce scope,
+     * {@code SparkRoleApi.piercingShotAmmoId}) spends a layer and is {@code blocked}: at kill time its pierce budget is
+     * never asked here, the shield cancels its one {@code killPlayer} ({@code GameFunctionsSpecterShieldMixin}).
      * 里世界护盾对部位血量池上一次受击的答复，任何受击，无论大小（所有者 2026-11-30）：{@link #absorbLethalHit} 消耗一层后答复
-     * {@code absorbed}。穿透疯魔护甲的死因（{@code ShouldPiercePsychoArmour}：绳索、救世主的武器、巫毒）不消耗它而直接通过，
-     * 与击杀时一致——在那里护盾就位于同一答复之后；没有剩余护盾层的受击同样通过。
+     * {@code absorbed}；带穿透的受击每击穿一层就再询问一次，与击杀时桃木剑的每次重复击杀各消耗一层一致。穿透疯魔护甲的死因
+     * （{@code ShouldPiercePsychoArmour}：绳索、救世主的武器、巫毒）不消耗它而直接通过，与击杀时一致——在那里护盾就位于同一答复
+     * 之后；仪礼剑同样通过，它的击杀把该答复改为“穿甲”（{@code GameFunctionsCeremonialSwordProtectionMixin}），因此从不到达护盾；
+     * 没有剩余护盾层的受击同样通过。AXMC 的射击（在其穿透作用域内落下的受击，{@code SparkRoleApi.piercingShotAmmoId}）消耗一层并
+     * 被 {@code blocked}：击杀时这里从不询问它的穿透预算，护盾取消它唯一的一次 {@code killPlayer}
+     * （{@code GameFunctionsSpecterShieldMixin}）。
      */
     public static BodyHitAnswer answerHit(BodyHit hit) {
         ServerPlayerEntity victim = hit.victim();
-        if (ShouldPiercePsychoArmour.EVENT.invoker().pierces(victim, hit.deathReason())) {
+        Identifier deathReason = hit.deathReason();
+        if (CeremonialSwordProtectionPolicy.pierces(deathReason)
+                || ShouldPiercePsychoArmour.EVENT.invoker().pierces(victim, deathReason)) {
             return BodyHitAnswer.pass();
         }
-        return absorbLethalHit(victim, hit.killer(), hit.deathReason()) ? BodyHitAnswer.absorbed() : BodyHitAnswer.pass();
+        ServerPlayerEntity killer = hit.killer();
+        if (!absorbLethalHit(victim, killer, deathReason)) {
+            return BodyHitAnswer.pass();
+        }
+        return killer != null && SparkRoleApi.piercingShotAmmoId(victim, killer, deathReason) != null
+                ? BodyHitAnswer.blocked() : BodyHitAnswer.absorbed();
     }
 
     /**

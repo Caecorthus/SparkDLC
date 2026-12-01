@@ -21,9 +21,17 @@ import org.jetbrains.annotations.Nullable;
  * @param balance    Wathe shop balance / Wathe 商店余额
  * @param witchSkill the active witch skill the owner card reads, or null / 信息卡读取的当前魔女技能；没有则为 null
  * @param hover      where the cursor rests while the screen is shot / 拍摄时光标停留的位置
+ * @param extraShop  stand-in shop entries the harness appends to the role's own (through Wathe's
+ *                   {@code BuildShopEntries}), to overflow the 商店 panel / 本工具追加在职业自身商品之后的替身商品数（经由
+ *                   Wathe 的 {@code BuildShopEntries}），用于让“商店”面板溢出
+ * @param roster     stand-in round roster of a Magician case (the Magician first, then fake passengers), to overflow
+ *                   the 技能 panel; 0 leaves it empty, as the fake round does / 魔术师用例的替身本局名单（魔术师本人在前，
+ *                   其后为虚构乘客），用于让“技能”面板溢出；0 表示保持为空（与伪造对局一致）
+ * @param pageTurn   which panel's ▶ arrow is clicked once, through the screen's own mouse handling, before the picture
+ *                   / 拍摄前通过界面自身的鼠标处理点击一次哪个面板的 ▶ 箭头
  */
 record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int balance, @Nullable Identifier witchSkill,
-        Hover hover) {
+        Hover hover, int extraShop, int roster, PageTurn pageTurn) {
 
     /**
      * Where the cursor is put; NONE parks it at the top edge, away from every widget; HELMET is the worn helmet's armour
@@ -32,6 +40,9 @@ record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int bala
      * 胸部。
      */
     enum Hover { NONE, HELMET, BACKPACK, BODY }
+
+    /** No click, or the next-page arrow of the 商店 / 技能 panel. / 不点击，或“商店”/“技能”面板的下一页箭头。 */
+    enum PageTurn { NONE, SHOP, ACTION }
 
     /**
      * One stack. The item is looked up when the case is applied: SparkDLC's role-kit items are registered by the mod
@@ -65,7 +76,11 @@ record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int bala
     }
 
     HudSnapshotInventory withHover(Hover where) {
-        return new HudSnapshotInventory(slots, headset, balance, witchSkill, where);
+        return new HudSnapshotInventory(slots, headset, balance, witchSkill, where, extraShop, roster, pageTurn);
+    }
+
+    HudSnapshotInventory withPageTurn(PageTurn which) {
+        return new HudSnapshotInventory(slots, headset, balance, witchSkill, hover, extraShop, roster, which);
     }
 
     static final class Builder {
@@ -73,6 +88,8 @@ record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int bala
         private Stack headset;
         private int balance;
         private Identifier witchSkill;
+        private int extraShop;
+        private int roster;
 
         Builder slot(int index, Supplier<Item> item) {
             return slot(index, item, 1, 0);
@@ -98,8 +115,19 @@ record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int bala
             return this;
         }
 
+        Builder extraShop(int entries) {
+            extraShop = entries;
+            return this;
+        }
+
+        Builder roster(int players) {
+            roster = players;
+            return this;
+        }
+
         HudSnapshotInventory build() {
-            return new HudSnapshotInventory(List.copyOf(slots), headset, balance, witchSkill, Hover.NONE);
+            return new HudSnapshotInventory(List.copyOf(slots), headset, balance, witchSkill, Hover.NONE, extraShop,
+                    roster, PageTurn.NONE);
         }
     }
 }

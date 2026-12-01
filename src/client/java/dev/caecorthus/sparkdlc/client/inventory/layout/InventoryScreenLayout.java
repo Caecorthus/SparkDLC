@@ -133,6 +133,15 @@ public final class InventoryScreenLayout {
     public static final int PAGE_TAIL_WIDTH = PAGE_BUTTON + 2 + PAGE_TEXT_WIDTH + 2 + PAGE_BUTTON;
     /** The tooltip keeps this far from the screen edges when clamped. / 提示框被夹紧时与屏幕边缘的距离。 */
     public static final int SCREEN_MARGIN = 2;
+    /**
+     * The bottom HUD band the action panel stays above (rows past it go to pages): Minecraft's hotbar (22 px, still
+     * drawn under the screen) and the role HUD line lifted above it when the right-aligned line would reach the hotbar
+     * (5 px and the 9 px font, e.g. the Magician's {@code 当前选择玩家} hint), which sits over the column at a high GUI
+     * scale.
+     * 技能面板保持在其上方的底部 HUD 带（超出的行改为分页）：原版快捷栏（22 像素，界面打开时仍在其下绘制），以及右对齐提示会碰到
+     * 快捷栏时被抬到其上方的职业 HUD 提示行（5 像素加 9 像素字高，例如魔术师的“当前选择玩家”提示），高 GUI 缩放下它正位于列的下方。
+     */
+    public static final int BOTTOM_HUD_BAND = 22 + 5 + 9;
     /** Vanilla's hovered-tooltip positioner shift and tooltip frame. / 原版悬停提示定位器的偏移与提示框边框。 */
     static final int TOOLTIP_POSITIONER_SHIFT = 12;
     static final int TOOLTIP_FRAME = 4;
@@ -599,16 +608,31 @@ public final class InventoryScreenLayout {
 
     /**
      * How many rows of wide wells fit in the action panel under the inventory panel (anchor {@code sy}) with
-     * {@code promptLines} prompt lines before the panel would leave the screen (at least 1). Rows past this go to
-     * pages: the action panel never goes off screen.
-     * 在背包面板（锚点 {@code sy}）下方、带 {@code promptLines} 行提示时，技能面板在离开屏幕之前能放下的宽凹槽行数（至少 1）。
-     * 超出的行改为分页：技能面板永远不会超出屏幕。
+     * {@code promptLines} prompt lines before the panel would reach the bottom HUD band ({@link #BOTTOM_HUD_BAND}: the
+     * hotbar and a role hint line lifted above it) (at least 1). Rows past this go to pages: the action panel never
+     * goes off screen nor over that band (2 rows at 427x240, 4 at 640x360, without a prompt).
+     * 在背包面板（锚点 {@code sy}）下方、带 {@code promptLines} 行提示时，技能面板在碰到底部 HUD 带（{@link #BOTTOM_HUD_BAND}：
+     * 快捷栏及其上方被抬起的职业提示行）之前能放下的宽凹槽行数（至少 1）。超出的行改为分页：技能面板既不会超出屏幕，也不会盖住该带
+     * （无提示时 427x240 为 2 行，640x360 为 4 行）。
      */
     public static int actionRowsFit(int screenHeight, int sy, boolean backpackRow, int promptLines) {
         int top = actionTop(sy, backpackRow);
         int prompt = promptLines == 0 ? 0 : PROMPT_GAP + promptLines * PROMPT_LINE - 1;
-        int room = screenHeight - SCREEN_MARGIN - top - CONTENT_TOP - CONTENT_BOTTOM - prompt;
+        int room = screenHeight - BOTTOM_HUD_BAND - top - CONTENT_TOP - CONTENT_BOTTOM - prompt;
         return Math.max(1, (room + ACTION_PITCH - WIDE_WELL) / ACTION_PITCH);
+    }
+
+    /**
+     * How many paged buttons one page of the action panel holds at this screen size: {@link #ACTION_PER_ROW} times the
+     * rows of {@link #actionRowsFit} left after the {@code lead} buttons' own rows (at least one row). A row's pager
+     * pages by at most this many, so its page never needs more rows than the screen has.
+     * 此界面尺寸下技能面板一页能容纳的分页按钮数：{@link #actionRowsFit} 的行数减去前 {@code lead} 个按钮自成的行后（至少一行），
+     * 乘以 {@link #ACTION_PER_ROW}。行的翻页器每页至多放这么多，因此一页所需的行数绝不超过屏幕能容纳的行数。
+     */
+    public static int actionPageCapacity(int screenHeight, int sy, boolean backpackRow, int promptLines, int lead) {
+        int rows = actionRowsFit(screenHeight, sy, backpackRow, promptLines);
+        int leadRows = Math.ceilDiv(Math.max(0, lead), ACTION_PER_ROW);
+        return ACTION_PER_ROW * Math.max(1, rows - leadRows);
     }
 
     /** Page arrows at the right end of a panel's header line. / 面板标题行右端的翻页箭头。 */

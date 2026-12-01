@@ -28,14 +28,18 @@ import java.util.function.Consumer;
  * {@code InventoryScreenZones} asks the panel what the action zone holds ({@link #contribute}), computes the layout and
  * hands the zone back ({@link #place}): the visible buttons are moved onto the layout's wide wells (16 px face 2 px
  * inside), the header arrows onto the header tail, the drawer onto the zone. {@link #paint} draws the frame, the page
- * text and the prompt from Wathe's {@code drawBackground}, under the buttons. Display only: the role keeps its
- * candidates, gates, cooldown checks, packets and page memory.
+ * text and the prompt from Wathe's {@code drawBackground}, under the buttons. A page never holds more rows than fit
+ * under the 背包 panel ({@link InventoryScreenLayout#actionPageCapacity}): a row's own pager is told that capacity
+ * ({@link InventoryActionRow.Pager#fit}), a row without one is paged here, so the panel pages instead of running off
+ * screen. Display only: the role keeps its candidates, gates, cooldown checks, packets and page memory.
  * 一个打开中的局内背包（Wathe 的 {@code LimitedInventoryScreen}）的“技能 · 职业”面板：背包面板下方的所有职业动作行合为一个
  * {@link ExpressUi#panel}，或在该位置放通灵师的抽屉。职业在自己的 {@code init} 处理中注册行（{@link #row()}）或抽屉
  * （{@link #drawer}）；NoellesRoles 的玩家网格从界面子元素中找到（{@link NoellesActionRow}）。每帧在 {@code render} 开头，
  * {@code InventoryScreenZones} 询问面板技能区域的内容（{@link #contribute}），计算布局后把区域交回（{@link #place}）：可见按钮移到
  * 布局的宽凹槽上（16 像素头像位于其内 2 像素处），标题箭头移到标题尾部，抽屉移到区域上。{@link #paint} 在 Wathe 的
- * {@code drawBackground} 中、按钮之下绘制边框、页码与提示。仅为显示：候选人、门槛、冷却判断、数据包与页码记忆仍归职业所有。
+ * {@code drawBackground} 中、按钮之下绘制边框、页码与提示。一页的行数绝不超过背包面板下方放得下的行数
+ * （{@link InventoryScreenLayout#actionPageCapacity}）：有自身翻页器的行会被告知该容量（{@link InventoryActionRow.Pager#fit}），
+ * 没有的由这里分页，因此面板改为翻页而不会超出屏幕。仅为显示：候选人、门槛、冷却判断、数据包与页码记忆仍归职业所有。
  */
 public final class InventoryActionPanel {
     /**
@@ -142,7 +146,12 @@ public final class InventoryActionPanel {
         List<? extends ClickableWidget> buttons = source.buttons();
         InventoryActionRow.Pager pager = source.pager();
         List<ClickableWidget> visible = new ArrayList<>(buttons.size());
+        // One page holds as many rows as fit under the 背包 panel on this screen, after the lead rows; rows past that
+        // page, never run off screen. 一页容纳本界面背包面板下方放得下的行（扣除前导行）；超出的行翻页，绝不超出屏幕。
+        int capacity = InventoryScreenLayout.actionPageCapacity(screen.height, sy, contents.backpackRow(),
+                promptLines.size(), source.lead());
         if (pager != null) {
+            pager.fit(capacity);
             for (ClickableWidget button : buttons) {
                 if (button.visible) {
                     visible.add(button);
@@ -153,8 +162,7 @@ public final class InventoryActionPanel {
         } else {
             // Display paging (NoellesRoles' grids have none of their own): as many rows as fit on screen.
             // 显示分页（NoellesRoles 的网格自身不分页）：屏幕放得下多少行就放多少行。
-            int perPage = InventoryScreenLayout.ACTION_PER_ROW * InventoryScreenLayout.actionRowsFit(screen.height, sy,
-                    contents.backpackRow(), promptLines.size());
+            int perPage = capacity;
             pages = Math.max(1, Math.ceilDiv(buttons.size(), perPage));
             displayPage = Math.clamp(displayPage, 0, pages - 1);
             page = displayPage;

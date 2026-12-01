@@ -127,7 +127,10 @@ public abstract class ProfessorInventoryScreenMixin extends LimitedHandledScreen
                             if (!sparkdlc$professorSelectingSerum) {
                                 window.turn(delta);
                             }
-                        }));
+                        },
+                        // The serum step is one row of five; the player pages follow the panel's room (the window
+                        // stays hidden while the serums show). 试剂步骤为一行五个；玩家分页随面板空间调整（显示试剂时页窗口保持隐藏）。
+                        window::fit));
 
         sparkdlc$professorRefreshPage();
     }

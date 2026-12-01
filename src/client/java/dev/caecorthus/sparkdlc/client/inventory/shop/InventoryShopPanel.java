@@ -24,7 +24,8 @@ import java.util.List;
  * <p>Two kinds of pages share the header arrows ({@link ShopPageArrowWidget}). The Bandit's semantic pages
  * ({@link ShopPages}: regular shop / workbench parts and rounds, remembered across reopening) decide which entries
  * belong to the shop at all; within the current one, entries that do not fit the rows above the 背包 panel go on
- * display pages (a client-only index, reset when the entry count or the semantic page changes). The arrows walk
+ * display pages (a client-only index, reset when the entry count or the semantic page changes, kept on the same
+ * entries when a resize changes the page size). The arrows walk
  * the display pages of the regular page, then those of the workbench page. Display only: no click packet, purchase
  * index or role gate changes.
  * <p>局内背包的“商店”面板：Wathe 的哪些 {@code StoreItemWidget} 显示、显示在哪里，以及其下的面板。Wathe 为每个商品建一个
@@ -33,7 +34,7 @@ import java.util.List;
  * {@link #paint} 绘制面板，{@link ShopEntryPainter} 绘制每个商品。
  * <p>两种分页共用标题栏箭头（{@link ShopPageArrowWidget}）。强盗的语义页（{@link ShopPages}：常规商品 / 改装配件与子弹，
  * 关闭重开后保持）决定哪些商品属于当前商店；在当前语义页内，放不进背包面板上方各行的商品进入显示页（仅客户端的序号，
- * 商品数或语义页变化时归零）。箭头先走常规页的各显示页，再走改装页的各显示页。仅为显示：不改点击数据包、购买下标或职业门槛。
+ * 商品数或语义页变化时归零；界面缩放改变页大小时仍停在同一批商品上）。箭头先走常规页的各显示页，再走改装页的各显示页。仅为显示：不改点击数据包、购买下标或职业门槛。
  */
 public final class InventoryShopPanel {
     private static final String TITLE_KEY = "screen.sparkdlc.inventory.shop";
@@ -42,6 +43,8 @@ public final class InventoryShopPanel {
     private static int displayPage;
     private static int countedSemanticPage = Integer.MIN_VALUE;
     private static int countedEntries = -1;
+    /** Entries a display page held when {@link #displayPage} was set. / 设定显示页时每个显示页的商品数。 */
+    private static int countedPageSize = -1;
 
     private InventoryShopPanel() {
     }
@@ -216,7 +219,11 @@ public final class InventoryShopPanel {
     record Paging(int index, int count, boolean previousCrosses, boolean nextCrosses) {
     }
 
-    /** Clamps the display page (resetting it on a new count) and locates it. / 夹紧显示页（计数变化时归零）并定位。 */
+    /**
+     * Clamps the display page (resetting it on a new count or semantic page; on a new page size, a resize, moving to
+     * the page that holds the first entry shown before) and locates it.
+     * 夹紧显示页（商品数或语义页变化时归零；页大小变化即界面缩放时，改到包含原先第一个显示商品的那一页）并定位。
+     */
     private static Paging paging(Entries entries, InventoryScreenLayout.ShopPanel shop) {
         int semantic = entries.split() ? ShopPages.current() : -1;
         int count = entries.onPage().size();
@@ -224,7 +231,10 @@ public final class InventoryShopPanel {
             countedSemanticPage = semantic;
             countedEntries = count;
             displayPage = 0;
+        } else if (countedPageSize > 0 && countedPageSize != shop.pageSize() && displayPage != Integer.MAX_VALUE) {
+            displayPage = displayPage * countedPageSize / shop.pageSize();
         }
+        countedPageSize = shop.pageSize();
         displayPage = Math.max(0, Math.min(displayPage, shop.pageCount() - 1));
         if (!entries.split()) {
             return new Paging(displayPage, shop.pageCount(), false, false);

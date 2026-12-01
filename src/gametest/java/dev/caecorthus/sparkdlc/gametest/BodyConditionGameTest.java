@@ -107,9 +107,11 @@ public final class BodyConditionGameTest implements FabricGameTest {
     }
 
     /**
-     * A sharp wound rolls with the given random: 22 points with u = 0.5 is minor bleeding, credited to the attacker;
-     * 22 more on the same bleeding part with u = 0.6 adds 2; a fresh part takes its own roll and leaves the other
-     * part's tier alone; the player's tier is the worst part's.
+     * A sharp wound rolls with the given random: a wound worth 1.46 tiers with u = 0.5 is minor bleeding, credited to
+     * the attacker; the same again on the same bleeding part with u = 0.6 adds 2; a fresh part takes its own roll and
+     * leaves the other part's tier alone; the player's tier is the worst part's.
+     * 锐器伤口按给定随机数掷骰：价值 1.46 级的伤口在 u = 0.5 时为小流血，归属攻击者；同一出血部位再受同样的伤口、u = 0.6 时
+     * 加 2 级；新部位按自己的掷骰，不影响另一部位的等级；玩家的等级取最严重的部位。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aSharpWoundRollsAndASecondOneOnABleedingPartWorsensIt(TestContext context) {
@@ -118,22 +120,23 @@ public final class BodyConditionGameTest implements FabricGameTest {
             round.begin(true);
             FixedRandom random = new FixedRandom(0.5);
             BodyConditionWounds wounds = new BodyConditionWounds(random);
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 22));
+            int wound = (int) (BodyConditionRules.BLEED_POINTS_PER_TIER * 1.46);
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, wound));
             check(round.condition.bleedingTier() == 0, "nothing happens before the end of the tick");
             wounds.settle();
             check(round.condition.bleedingTier(BodyPart.CHEST) == 1 && round.condition.isBleeding(BodyPart.CHEST),
-                    "22 sharp points at u = 0.5 are minor bleeding: " + round.condition.bleedingTier(BodyPart.CHEST));
+                    wound + " sharp points at u = 0.5 are minor bleeding: " + round.condition.bleedingTier(BodyPart.CHEST));
             check(round.attacker.getUuid().equals(round.condition.credit(BodyPart.CHEST)), "the attacker is credited");
             check(random.draws == 1, "one bleed roll and no fracture roll on the chest: " + random.draws);
 
             random.value = 0.6;
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 22));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, wound));
             wounds.settle();
             check(round.condition.bleedingTier(BodyPart.CHEST) == 3,
                     "the bleeding part worsens by 2: " + round.condition.bleedingTier(BodyPart.CHEST));
 
             random.value = 0.0;
-            wounds.onWound(round.stab(BodyPart.HEAD), lost(BodyPart.HEAD, 15));
+            wounds.onWound(round.stab(BodyPart.HEAD), lost(BodyPart.HEAD, tiers(1)));
             wounds.settle();
             check(round.condition.bleedingTier(BodyPart.HEAD) == 1 && round.condition.bleedingTier(BodyPart.CHEST) == 3,
                     "a fresh bleeding part takes its own roll, the chest keeps its tier");
@@ -148,7 +151,9 @@ public final class BodyConditionGameTest implements FabricGameTest {
 
     /**
      * Through the landing point: a 6-point stab (60 body points) on the chest is rolled at the end of the tick by
-     * the service, catastrophic for any u; a condition's damage is no wound.
+     * the service with its own random, minor or moderate ({@code floor(60 / 35 + u)}); a condition's damage is no wound.
+     * 经由落点：胸部 6 点刺击（60 部位点）在刻末由服务用自己的随机数掷骰，结果为小流血或中等出血
+     * （{@code floor(60 / 35 + u)}）；状态造成的伤害不是伤口。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aLandedStabIsRolledAtTheEndOfTheTick(TestContext context) {
@@ -160,8 +165,10 @@ public final class BodyConditionGameTest implements FabricGameTest {
                     round.attacker, GameConstants.DeathReasons.KNIFE);
             check(outcome == BodyHitOutcome.WOUNDED, "the stab wounds: " + outcome);
             BodyConditionService.settleWounds();
-            check(round.condition.bleedingTier() == 4 && round.condition.isBleeding(BodyPart.CHEST),
-                    "60 sharp points are catastrophic: " + round.condition.bleedingTier());
+            int least = (int) Math.floor(60 / BodyConditionRules.BLEED_POINTS_PER_TIER);
+            check(round.condition.bleedingTier() >= least && round.condition.bleedingTier() <= least + 1
+                    && round.condition.isBleeding(BodyPart.CHEST),
+                    "60 sharp points are tier " + least + " or " + (least + 1) + ": " + round.condition.bleedingTier());
 
             BodyConditionService.reset(round.victim);
             int[] points = new int[BodyPart.values().length];
@@ -216,8 +223,8 @@ public final class BodyConditionGameTest implements FabricGameTest {
             round.body.setHealth(BodyPart.RIGHT_ARM, 1);
             int[] expected = round.pool();
             for (int tier = 1; tier <= BodyConditionRules.MAX_BLEEDING_TIER; tier++) {
-                // 15 sharp points on the bleeding chest at u = 0 add one tier. / 每次加重一级。
-                wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 15));
+                // One tier's worth of sharp points on the bleeding chest at u = 0 adds one tier. / 每次加重一级。
+                wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(1)));
                 wounds.settle();
                 check(round.condition.bleedingTier(BodyPart.CHEST) == tier,
                         "tier " + tier + ": " + round.condition.bleedingTier(BodyPart.CHEST));
@@ -262,8 +269,8 @@ public final class BodyConditionGameTest implements FabricGameTest {
         try {
             round.begin(true);
             BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
-            // 15 sharp points at u = 0: minor. / 15 点利器伤，u = 0：小流血。
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 15));
+            // One tier's worth of sharp points at u = 0: minor. / 一级的利器伤点数，u = 0：小流血。
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(1)));
             wounds.settle();
             check(round.condition.bleedingTier(BodyPart.CHEST) == 1, "minor: " + round.condition.bleedingTier());
             BodyConditions.fracture(round.victim, BodyPart.LEFT_LEG);
@@ -278,12 +285,12 @@ public final class BodyConditionGameTest implements FabricGameTest {
 
             // Moderate on the abdomen; a minor wound on the head halfway has its own age. / 腹部中等出血；中途头部的
             // 小流血有自己的时长。
-            wounds.onWound(round.stab(BodyPart.ABDOMEN), lost(BodyPart.ABDOMEN, 30));
+            wounds.onWound(round.stab(BodyPart.ABDOMEN), lost(BodyPart.ABDOMEN, tiers(2)));
             wounds.settle();
             check(round.condition.bleedingTier(BodyPart.ABDOMEN) == 2, "moderate: " + round.condition.bleedingTier());
             int moderateStop = BodyConditionRules.bleedSelfStopTicks(2);
             round.tickKeepingAlive(moderateStop / 2);
-            wounds.onWound(round.stab(BodyPart.HEAD), lost(BodyPart.HEAD, 15));
+            wounds.onWound(round.stab(BodyPart.HEAD), lost(BodyPart.HEAD, tiers(1)));
             wounds.settle();
             check(round.condition.bleedingTier(BodyPart.HEAD) == 1 && round.condition.bleedAge(BodyPart.HEAD) == 0
                     && round.condition.bleedingTier(BodyPart.ABDOMEN) == 2
@@ -302,10 +309,10 @@ public final class BodyConditionGameTest implements FabricGameTest {
             check(round.condition.bleedingTier() == 0, "moderate stopped " + moderateStop + " ticks after its last wound");
 
             // A new bleeding wound on a bleeding part restarts that part's count. / 出血部位上的新出血伤口重新计时。
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 15));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(1)));
             wounds.settle();
             round.tickKeepingAlive(minorStop / 2);
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 15));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(1)));
             wounds.settle();
             check(round.condition.bleedingTier(BodyPart.CHEST) == 2 && round.condition.bleedAge(BodyPart.CHEST) == 0,
                     "the chest worsens to moderate and its count restarts");
@@ -315,7 +322,7 @@ public final class BodyConditionGameTest implements FabricGameTest {
             // Heavy never stops. / 大出血不会止住。
             check(BodyConditions.stopAllBleeding(round.victim), "every part stops");
             round.body.restoreAll();
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 45));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(3)));
             wounds.settle();
             check(round.condition.bleedingTier(BodyPart.CHEST) == 3, "heavy: " + round.condition.bleedingTier());
             check(BodyConditionRules.bleedSelfStopTicks(3) == 0 && BodyConditionRules.bleedSelfStopTicks(4) == 0,
@@ -343,9 +350,9 @@ public final class BodyConditionGameTest implements FabricGameTest {
         try {
             round.begin(true);
             BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 15));
-            wounds.onWound(round.stab(BodyPart.LEFT_LEG), lost(BodyPart.LEFT_LEG, 45));
-            wounds.onWound(round.stab(BodyPart.RIGHT_ARM), lost(BodyPart.RIGHT_ARM, 45));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(1)));
+            wounds.onWound(round.stab(BodyPart.LEFT_LEG), lost(BodyPart.LEFT_LEG, tiers(3)));
+            wounds.onWound(round.stab(BodyPart.RIGHT_ARM), lost(BodyPart.RIGHT_ARM, tiers(3)));
             wounds.settle();
             check(round.condition.bleedingTier(BodyPart.CHEST) == 1 && round.condition.bleedingTier(BodyPart.LEFT_LEG) == 3
                     && round.condition.bleedingTier(BodyPart.RIGHT_ARM) == 3, "minor chest, heavy leg and arm");
@@ -381,7 +388,7 @@ public final class BodyConditionGameTest implements FabricGameTest {
             check(!round.condition.isBleeding(BodyPart.RIGHT_ARM) && round.condition.credit(BodyPart.RIGHT_ARM) == null,
                     "a part at 0 stops bleeding");
             check(amplifier(round.victim, BodyConditionEffects.heavyBleeding()) == 0, "one heavy part left");
-            wounds.onWound(round.stab(BodyPart.RIGHT_ARM), lost(BodyPart.RIGHT_ARM, 45));
+            wounds.onWound(round.stab(BodyPart.RIGHT_ARM), lost(BodyPart.RIGHT_ARM, tiers(3)));
             wounds.settle();
             check(!round.condition.isBleeding(BodyPart.RIGHT_ARM), "a part at 0 does not start bleeding");
         } finally {
@@ -404,8 +411,8 @@ public final class BodyConditionGameTest implements FabricGameTest {
             round.begin(true);
             ServerPlayerEntity victim = round.victim;
             BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 60));
-            wounds.onWound(round.stab(BodyPart.LEFT_ARM), lost(BodyPart.LEFT_ARM, 15));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(4)));
+            wounds.onWound(round.stab(BodyPart.LEFT_ARM), lost(BodyPart.LEFT_ARM, tiers(1)));
             wounds.settle();
             round.tick(10);
             check(round.condition.bleedTimer(BodyPart.CHEST) == 10 && round.condition.bleedAge(BodyPart.CHEST) == 10,
@@ -427,7 +434,7 @@ public final class BodyConditionGameTest implements FabricGameTest {
                     "stopped: timer, age and credit cleared");
             check(round.condition.bleedingTier(BodyPart.LEFT_ARM) == 1, "the arm is untouched");
 
-            wounds.onWound(round.stab(BodyPart.HEAD), lost(BodyPart.HEAD, 30));
+            wounds.onWound(round.stab(BodyPart.HEAD), lost(BodyPart.HEAD, tiers(2)));
             wounds.settle();
             BodyConditions.fracture(victim, BodyPart.RIGHT_LEG);
             check(BodyConditions.stopAllBleeding(victim), "every part stops");
@@ -435,7 +442,7 @@ public final class BodyConditionGameTest implements FabricGameTest {
                     "no part bleeds, the fracture stays");
             check(!BodyConditions.stopAllBleeding(victim), "nothing left to stop");
 
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 30));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(2)));
             wounds.settle();
             round.mode.setEnabled(false);
             check(BodyConditions.bleedingTier(victim, BodyPart.CHEST) == 0 && BodyConditions.bleedingTier(victim) == 0,
@@ -462,7 +469,7 @@ public final class BodyConditionGameTest implements FabricGameTest {
             round.begin(true);
             ServerPlayerEntity victim = round.victim;
             BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 30));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(2)));
             wounds.settle();
             check(round.condition.bleedingTier(BodyPart.CHEST) == 2, "a moderate chest");
             int minorStop = BodyConditionRules.bleedSelfStopTicks(1);
@@ -496,7 +503,7 @@ public final class BodyConditionGameTest implements FabricGameTest {
         try {
             round.begin(true);
             BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 60));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(4)));
             wounds.settle();
             check(round.attacker.getUuid().equals(round.condition.credit(BodyPart.CHEST)),
                     "the attacker is stored as the chest's credit");
@@ -634,8 +641,8 @@ public final class BodyConditionGameTest implements FabricGameTest {
         try {
             round.begin(true);
             BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 30));
-            wounds.onWound(round.stab(BodyPart.LEFT_LEG), lost(BodyPart.LEFT_LEG, 60));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(2)));
+            wounds.onWound(round.stab(BodyPart.LEFT_LEG), lost(BodyPart.LEFT_LEG, tiers(4)));
             wounds.settle();
             BodyConditions.fracture(round.victim, BodyPart.RIGHT_LEG);
             check(round.condition.bleedingTier(BodyPart.LEFT_LEG) == 4, "a catastrophic leg");
@@ -739,7 +746,7 @@ public final class BodyConditionGameTest implements FabricGameTest {
             ServerPlayerEntity victim = round.victim;
             check(!BodyConditions.fracture(victim, BodyPart.LEFT_LEG), "no fracture");
             BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
-            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 60));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(4)));
             wounds.settle();
             check(round.condition.isClear(), "no roll");
             check(BodyConditions.strain(victim, BodyPart.LEFT_ARM, 3) == BodyHitOutcome.VOIDED, "no strain");
@@ -763,6 +770,15 @@ public final class BodyConditionGameTest implements FabricGameTest {
     }
 
     // ---- Harness / 测试支架 ----
+
+    /**
+     * The body points of a sharp wound that, at u = 0, roll exactly {@code tiers}: {@code tiers} times
+     * {@link BodyConditionRules#BLEED_POINTS_PER_TIER}.
+     * 在 u = 0 时恰好掷出 {@code tiers} 级的锐器伤口部位点数。
+     */
+    private static int tiers(int tiers) {
+        return (int) Math.ceil(tiers * BodyConditionRules.BLEED_POINTS_PER_TIER);
+    }
 
     private static int[] lost(BodyPart part, int points) {
         int[] lost = new int[BodyPart.values().length];

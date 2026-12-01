@@ -122,7 +122,7 @@ public final class HealthModeCommand {
         for (ServerPlayerEntity target : targets) {
             lowestMax = Math.min(lowestMax, BodyHealthComponent.KEY.get(target).maxHealth(part));
         }
-        if (!BodyHealthRules.isInRange(value, lowestMax)) {
+        if (!BodyHealthRules.isWithin(lowestMax, value)) {
             throw OUT_OF_RANGE.create(part.id(), lowestMax, value);
         }
         for (ServerPlayerEntity target : targets) {

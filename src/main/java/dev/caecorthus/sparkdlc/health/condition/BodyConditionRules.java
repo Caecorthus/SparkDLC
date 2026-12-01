@@ -11,7 +11,7 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
  * minor, moderate, heavy, catastrophic. Each bleeding part is a source on its own timer: every
  * {@link #bleedInterval(int)} ticks of its tier, every part that is not destroyed loses {@link #bleedPoints(int)} body
  * points of that tier, so several bleeding parts add up; a part at 0 does not bleed. A wound of {@code d} body points
- * of a kind on a part rolls {@code r = floor(k * d / 15 + u)} clamped to {@code 0..4} ({@link #bleedRoll}): a part
+ * of a kind on a part rolls {@code r = floor(k * d / 35 + u)} clamped to {@code 0..4} ({@link #bleedRoll}): a part
  * that was not bleeding takes the tier {@code r}, a part already bleeding rises by {@code r} ({@link #tierAfter}).
  * Minor and moderate bleeding of a part stop by themselves after {@link #bleedSelfStopTicks(int)} from that part's
  * last bleeding wound or the last lowering of its tier. A limb that is neither fractured nor destroyed fractures with probability
@@ -24,7 +24,7 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
  * <p>出血按部位计（所有者 2026-12-01）：每个部位有自己的等级，0（无）到 4（{@link #MAX_BLEEDING_TIER}）：小流血、中等出血、
  * 大出血、灾难性出血。每个出血部位都是一个独立计时的来源：每隔其等级的 {@link #bleedInterval(int)} 刻，每个未损毁的部位失去
  * 该等级的 {@link #bleedPoints(int)} 点部位血量，因此多个出血部位会叠加；为 0 的部位不出血。某类 {@code d} 点部位伤害的伤口在
- * 一个部位上掷出 {@code r = floor(k * d / 15 + u)}，限制在 {@code 0..4}（{@link #bleedRoll}）：原本未出血的部位取等级
+ * 一个部位上掷出 {@code r = floor(k * d / 35 + u)}，限制在 {@code 0..4}（{@link #bleedRoll}）：原本未出血的部位取等级
  * {@code r}，已在出血的部位则增加 {@code r}（{@link #tierAfter}）。某部位的小流血与中等出血自该部位最近一次出血伤口或最近一次
  * 降级起 {@link #bleedSelfStopTicks(int)} 刻后自行止住。既未骨折也未损毁的四肢以 {@code 1 - exp(-k * max(0, d - 5) / 30)} 的概率
  * 骨折（{@link #fractureChance}）。末尾的腿、手臂与胃部数值由施加这些惩罚的功能读取。</p>
@@ -48,8 +48,11 @@ public final class BodyConditionRules {
      */
     private static final int[] BLEED_SELF_STOP_TICKS = {0, 300, 1200, 0, 0};
 
-    /** The body points of a wound that make one bleeding tier on average. / 平均造成一级出血的伤口部位伤害点数。 */
-    public static final double BLEED_POINTS_PER_TIER = 15.0;
+    /**
+     * The body points of a wound that make one bleeding tier on average (owner 2026-12-01: 35, was 15).
+     * 平均造成一级出血的伤口部位伤害点数（所有者 2026-12-01：35，原为 15）。
+     */
+    public static final double BLEED_POINTS_PER_TIER = 35.0;
     public static final double BLEED_K_SHARP = 1.0;
     public static final double BLEED_K_BALLISTIC = 1.0;
     public static final double BLEED_K_BLAST = 0.8;
@@ -167,11 +170,11 @@ public final class BodyConditionRules {
     }
 
     /**
-     * The bleed roll {@code r = floor(k * lost / 15 + u)}, clamped to {@code 0..4}, of a wound of {@code lost} body
+     * The bleed roll {@code r = floor(k * lost / 35 + u)}, clamped to {@code 0..4}, of a wound of {@code lost} body
      * points of {@code kind}; {@code u} uniform in {@code [0, 1)}. The expected value of an unclamped roll is
-     * {@code k * lost / 15}.
-     * {@code kind} 类、{@code lost} 点部位伤害的伤口的出血骰 {@code r = floor(k * lost / 15 + u)}，限制在 {@code 0..4}；
-     * {@code u} 在 {@code [0, 1)} 上均匀分布。未限幅时的期望值为 {@code k * lost / 15}。
+     * {@code k * lost / 35}.
+     * {@code kind} 类、{@code lost} 点部位伤害的伤口的出血骰 {@code r = floor(k * lost / 35 + u)}，限制在 {@code 0..4}；
+     * {@code u} 在 {@code [0, 1)} 上均匀分布。未限幅时的期望值为 {@code k * lost / 35}。
      */
     public static int bleedRoll(BodyWoundKind kind, int lost, double u) {
         if (lost <= 0) {

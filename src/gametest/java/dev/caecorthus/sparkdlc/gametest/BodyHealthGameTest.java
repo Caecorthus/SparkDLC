@@ -140,9 +140,10 @@ public final class BodyHealthGameTest implements FabricGameTest {
 
         NbtCompound saved = new NbtCompound();
         body.writeToNbt(saved, registries);
-        check(saved.getKeys().equals(Set.of("MaxLeftArm", "RightLeg", "Abdomen", "MaxAbdomen"))
-                && saved.getInt("MaxLeftArm") == 30 && saved.getInt("RightLeg") == 10 && saved.getInt("Abdomen") == 20
-                && saved.getInt("MaxAbdomen") == 50, "a lowered maximum is saved beside the damaged parts: " + saved);
+        check(saved.getKeys().equals(Set.of("MaxLeftArm", "LeftArm", "RightLeg", "Abdomen", "MaxAbdomen"))
+                && saved.getInt("MaxLeftArm") == 30 && saved.getInt("LeftArm") == 30 && saved.getInt("RightLeg") == 10
+                && saved.getInt("Abdomen") == 20 && saved.getInt("MaxAbdomen") == 50,
+                "every health and maximum below the base is saved, a part full at a lowered maximum too: " + saved);
 
         RegistryByteBuf packet = new RegistryByteBuf(Unpooled.buffer(), context.getWorld().getRegistryManager());
         body.writeSyncPacket(packet, null);
@@ -173,7 +174,12 @@ public final class BodyHealthGameTest implements FabricGameTest {
         check(body.maxHealth(BodyPart.LEFT_ARM) == 30 && body.health(BodyPart.LEFT_ARM) == 30
                 && body.maxHealth(BodyPart.ABDOMEN) == 50 && body.health(BodyPart.ABDOMEN) == 20
                 && body.maxHealth(BodyPart.RIGHT_LEG) == 65 && body.health(BodyPart.RIGHT_LEG) == 10,
-                "the saved maxima load back, a missing health key is the part's own maximum");
+                "the saved maxima and healths load back, a missing health key is the base");
+        NbtCompound lowerNoHealth = new NbtCompound();
+        lowerNoHealth.putInt("MaxLeftArm", 30);
+        body.readFromNbt(lowerNoHealth, registries);
+        check(body.maxHealth(BodyPart.LEFT_ARM) == 30 && body.health(BodyPart.LEFT_ARM) == 30,
+                "a missing health key under a lowered maximum is the base clamped to that maximum");
         NbtCompound old = new NbtCompound();
         old.putInt("LeftArm", 12);
         body.readFromNbt(old, registries);
@@ -237,8 +243,8 @@ public final class BodyHealthGameTest implements FabricGameTest {
                 "vanilla damage is capped at the player's whole pool");
 
         check(BodyHealthRules.clampMax(BodyPart.LEFT_ARM, 0) == 1 && BodyHealthRules.clampMax(BodyPart.LEFT_ARM, 999) == 60
-                && BodyHealthRules.clamp(BodyPart.LEFT_ARM, 61) == 60 && BodyHealthRules.clamp(61, 30) == 30
-                && BodyHealthRules.isInRange(BodyPart.LEFT_ARM, 60) && !BodyHealthRules.isInRange(31, 30),
+                && BodyHealthRules.clamp(BodyPart.LEFT_ARM, 61) == 60 && BodyHealthRules.clampTo(30, 61) == 30
+                && BodyHealthRules.isInRange(BodyPart.LEFT_ARM, 60) && !BodyHealthRules.isWithin(30, 31),
                 "the clamps: base maximum by part, current maximum by value");
         for (Map.Entry<int[], Integer> heal : Map.of(new int[] {27, 30, 10}, 3, new int[] {0, 30, 5}, 5,
                 new int[] {30, 30, 5}, 0, new int[] {5, 30, -1}, 0).entrySet()) {

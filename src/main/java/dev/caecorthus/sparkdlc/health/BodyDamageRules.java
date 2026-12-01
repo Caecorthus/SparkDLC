@@ -401,7 +401,7 @@ public final class BodyDamageRules {
         int[] pool = before.clone();
         for (BodyPart part : PARTS) {
             int index = part.ordinal();
-            pool[index] = BodyHealthRules.clamp(pool[index], max[index]);
+            pool[index] = BodyHealthRules.clampTo(max[index], pool[index]);
             if (part.vital() && pool[index] < 1) {
                 pool[index] = 1;
             }

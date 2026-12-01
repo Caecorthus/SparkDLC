@@ -5,7 +5,6 @@ import dev.caecorthus.sparkdlc.client.gui.widget.PlayerHeadTextureHelper;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerNameResolver;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackUserComponent;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackInvisibilityC2SPacket;
-import dev.doctor4t.wathe.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -26,8 +25,6 @@ import java.util.UUID;
  * 服务端会重新检查幽灵身份、冷却、目标存活与饕餮吞噬状态。</p>
  */
 public class PhantomBackpackPlayerWidget extends ButtonWidget {
-    private static final int HIGHLIGHT_COLOR = 0x907FD8FF;
-
     private final UUID targetUuid;
     private final @Nullable PlayerListEntry targetPlayerEntry;
 
@@ -50,12 +47,8 @@ public class PhantomBackpackPlayerWidget extends ButtonWidget {
         int cooldownTicks = localPlayer == null
                 ? 0
                 : PhantomBackpackUserComponent.KEY.get(localPlayer).getCooldownTicks();
-        boolean onCooldown = cooldownTicks > 0;
 
-        context.drawGuiTexture(ShopEntry.Type.TOOL.getTexture(), getX() - 7, getY() - 7, 30, 30);
-        if (onCooldown) {
-            context.setShaderColor(0.35f, 0.35f, 0.35f, 0.75f);
-        }
+        InventoryWidgetPaint.well(context, getX(), getY());
         PlayerSkinDrawer.draw(
                 context,
                 PlayerHeadTextureHelper.resolveStableSkinTextures(targetUuid, targetPlayerEntry).texture(),
@@ -63,24 +56,12 @@ public class PhantomBackpackPlayerWidget extends ButtonWidget {
                 getY(),
                 16
         );
-        context.setShaderColor(1f, 1f, 1f, 1f);
-
-        if (onCooldown) {
-            InventoryWidgetPaint.cooldownSeconds(context, getX(), getY(), cooldownTicks);
-        }
+        InventoryWidgetPaint.states(context, getX(), getY(), isHovered(), false, false, cooldownTicks);
 
         if (isHovered()) {
-            InventoryWidgetPaint.highlight(context, getX(), getY(), HIGHLIGHT_COLOR);
-            Text name = targetPlayerEntry != null
+            InventoryWidgetPaint.tooltip(targetPlayerEntry != null
                     ? Text.literal(targetPlayerEntry.getProfile().getName())
-                    : Text.literal(PlayerNameResolver.playerName(targetUuid));
-            TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
-            context.drawTooltip(
-                    textRenderer,
-                    name,
-                    getX() - 4 - textRenderer.getWidth(name) / 2,
-                    getY() - 9
-            );
+                    : Text.literal(PlayerNameResolver.playerName(targetUuid)));
         }
     }
 

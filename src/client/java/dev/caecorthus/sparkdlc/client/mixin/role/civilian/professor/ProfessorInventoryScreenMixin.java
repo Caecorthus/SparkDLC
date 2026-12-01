@@ -1,8 +1,10 @@
 package dev.caecorthus.sparkdlc.client.mixin.role.civilian.professor;
 
-import dev.caecorthus.sparkdlc.client.gui.widget.PlayerPageLayout;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerPageSwitchWidget;
+import dev.caecorthus.sparkdlc.client.gui.widget.PlayerPageWindow;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerSelectionPageState;
+import dev.caecorthus.sparkdlc.client.inventory.action.InventoryActionPanel;
+import dev.caecorthus.sparkdlc.client.inventory.action.InventoryActionRow;
 import dev.caecorthus.sparkdlc.client.role.civilian.professor.ProfessorRemoteFeedPlayerWidget;
 import dev.caecorthus.sparkdlc.client.role.civilian.professor.ProfessorSerumButtonWidget;
 import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumRules;
@@ -11,6 +13,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.entity.player.PlayerInventory;
@@ -27,6 +30,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -39,12 +43,9 @@ import java.util.UUID;
 public abstract class ProfessorInventoryScreenMixin extends LimitedHandledScreen<PlayerScreenHandler> {
     @Shadow @Final public ClientPlayerEntity player;
 
-    @Unique private final List<ProfessorRemoteFeedPlayerWidget> sparkdlc$professorPlayerWidgets = new ArrayList<>();
     @Unique private final List<ProfessorSerumButtonWidget> sparkdlc$professorSerumWidgets = new ArrayList<>();
-    @Unique private PlayerPageSwitchWidget sparkdlc$professorPreviousPageWidget;
-    @Unique private PlayerPageSwitchWidget sparkdlc$professorNextPageWidget;
+    @Unique private PlayerPageWindow sparkdlc$professorPlayerWindow;
     @Unique private PlayerPageSwitchWidget sparkdlc$professorBackWidget;
-    @Unique private int sparkdlc$professorCurrentPage;
     @Unique private UUID sparkdlc$professorSelectedTarget;
     @Unique private boolean sparkdlc$professorSelectingSerum;
 
@@ -74,66 +75,62 @@ public abstract class ProfessorInventoryScreenMixin extends LimitedHandledScreen
         }
 
         List<UUID> playerUuids = new ArrayList<>(client.player.networkHandler.getPlayerUuids());
-        int y = PlayerPageLayout.getPlayerRowY(this.height);
-        sparkdlc$professorPlayerWidgets.clear();
         sparkdlc$professorSerumWidgets.clear();
-        sparkdlc$professorCurrentPage = PlayerSelectionPageState.getProfessorPage();
         sparkdlc$professorSelectingSerum = false;
         sparkdlc$professorSelectedTarget = null;
 
+        List<ProfessorRemoteFeedPlayerWidget> playerWidgets = new ArrayList<>();
         for (UUID targetUuid : playerUuids) {
             PlayerListEntry playerListEntry = client.player.networkHandler.getPlayerListEntry(targetUuid);
-            ProfessorRemoteFeedPlayerWidget child = new ProfessorRemoteFeedPlayerWidget(
+            playerWidgets.add(addDrawableChild(new ProfessorRemoteFeedPlayerWidget(
                     0,
-                    y,
+                    0,
                     targetUuid,
                     playerListEntry,
                     button -> sparkdlc$professorOpenSerumSelection(targetUuid)
-            );
-            sparkdlc$professorPlayerWidgets.add(child);
-            addDrawableChild(child);
+            )));
         }
+        sparkdlc$professorPlayerWindow = new PlayerPageWindow(playerWidgets,
+                PlayerSelectionPageState::getProfessorPage, PlayerSelectionPageState::setProfessorPage);
 
-        sparkdlc$professorPreviousPageWidget = addDrawableChild(new PlayerPageSwitchWidget(
-                0,
-                y,
-                Items.PURPLE_DYE.getDefaultStack(),
-                Text.translatable("ui.sparkdlc.pagination.previous"),
-                button -> {
-                    sparkdlc$professorCurrentPage--;
-                    sparkdlc$professorRefreshPage();
-                }
-        ));
-        sparkdlc$professorNextPageWidget = addDrawableChild(new PlayerPageSwitchWidget(
-                0,
-                y,
-                Items.LIME_DYE.getDefaultStack(),
-                Text.translatable("ui.sparkdlc.pagination.next"),
-                button -> {
-                    sparkdlc$professorCurrentPage++;
-                    sparkdlc$professorRefreshPage();
-                }
-        ));
         sparkdlc$professorBackWidget = addDrawableChild(new PlayerPageSwitchWidget(
                 0,
-                y,
+                0,
                 Items.ARROW.getDefaultStack(),
                 Text.translatable("ui.sparkdlc.professor.back_to_players"),
                 button -> sparkdlc$professorOpenPlayerSelection()
         ));
 
-        int serumStartX = this.width / 2 - (ProfessorSerumType.BACKPACK_ORDER.size() * PlayerPageLayout.SLOT_APART) / 2
-                + PlayerPageLayout.SLOT_X_OFFSET;
-        for (int i = 0; i < ProfessorSerumType.BACKPACK_ORDER.size(); i++) {
-            ProfessorSerumButtonWidget widget = new ProfessorSerumButtonWidget(
-                    serumStartX + i * PlayerPageLayout.SLOT_APART,
-                    y,
+        for (ProfessorSerumType serumType : ProfessorSerumType.BACKPACK_ORDER) {
+            sparkdlc$professorSerumWidgets.add(addDrawableChild(new ProfessorSerumButtonWidget(
+                    0,
+                    0,
                     player.getUuid(),
-                    ProfessorSerumType.BACKPACK_ORDER.get(i)
-            );
-            sparkdlc$professorSerumWidgets.add(widget);
-            addDrawableChild(widget);
+                    serumType
+            )));
         }
+
+        // 第一步选玩家（分页、页码记忆不变），第二步为“返回 + 四种试剂”一行；位置与翻页箭头由背包“技能”面板负责。
+        // Step one picks a player (paged, page memory unchanged), step two is one row of back + the four serums;
+        // positions and the page arrows belong to the inventory's 技能 panel.
+        List<ClickableWidget> buttons = new ArrayList<>();
+        buttons.add(sparkdlc$professorBackWidget);
+        buttons.addAll(sparkdlc$professorSerumWidgets);
+        buttons.addAll(playerWidgets);
+        PlayerPageWindow window = sparkdlc$professorPlayerWindow;
+        Objects.requireNonNull(InventoryActionPanel.of(this), "inventory action panel").row()
+                .buttons(buttons)
+                .pager(InventoryActionRow.Pager.of(
+                        () -> sparkdlc$professorSelectingSerum ? 0 : window.page(),
+                        () -> sparkdlc$professorSelectingSerum ? 1 : window.pages(),
+                        delta -> {
+                            if (!sparkdlc$professorSelectingSerum) {
+                                window.turn(delta);
+                            }
+                        },
+                        // The serum step is one row of five; the player pages follow the panel's room (the window
+                        // stays hidden while the serums show). 试剂步骤为一行五个；玩家分页随面板空间调整（显示试剂时页窗口保持隐藏）。
+                        window::fit));
 
         sparkdlc$professorRefreshPage();
     }
@@ -159,36 +156,7 @@ public abstract class ProfessorInventoryScreenMixin extends LimitedHandledScreen
             return;
         }
 
-        int totalPages = PlayerPageLayout.getTotalPageCount(sparkdlc$professorPlayerWidgets.size());
-        if (sparkdlc$professorCurrentPage < 0) {
-            sparkdlc$professorCurrentPage = 0;
-        }
-        if (sparkdlc$professorCurrentPage >= totalPages) {
-            sparkdlc$professorCurrentPage = totalPages - 1;
-        }
-        PlayerSelectionPageState.setProfessorPage(sparkdlc$professorCurrentPage);
-
-        int startIndex = sparkdlc$professorCurrentPage * PlayerPageLayout.PLAYERS_PER_PAGE;
-        int endIndex = Math.min(startIndex + PlayerPageLayout.PLAYERS_PER_PAGE, sparkdlc$professorPlayerWidgets.size());
-        int visibleCount = endIndex - startIndex;
-        int y = PlayerPageLayout.getPlayerRowY(this.height);
-        boolean showPrevious = sparkdlc$professorCurrentPage > 0;
-        boolean showNext = sparkdlc$professorCurrentPage < totalPages - 1;
-        int groupStartX = PlayerPageLayout.getCenteredGroupStartX(this.width, visibleCount, showPrevious, showNext);
-        int playerStartX = groupStartX + (showPrevious ? PlayerPageLayout.SLOT_APART : 0);
-
-        for (int i = 0; i < sparkdlc$professorPlayerWidgets.size(); i++) {
-            ProfessorRemoteFeedPlayerWidget widget = sparkdlc$professorPlayerWidgets.get(i);
-            boolean visible = i >= startIndex && i < endIndex;
-            widget.visible = visible;
-            widget.active = visible;
-            if (visible) {
-                int visibleIndex = i - startIndex;
-                widget.setX(playerStartX + visibleIndex * PlayerPageLayout.SLOT_APART);
-                widget.setY(y);
-            }
-        }
-
+        sparkdlc$professorPlayerWindow.apply();
         for (ProfessorSerumButtonWidget widget : sparkdlc$professorSerumWidgets) {
             widget.visible = false;
             widget.active = false;
@@ -197,49 +165,19 @@ public abstract class ProfessorInventoryScreenMixin extends LimitedHandledScreen
             sparkdlc$professorBackWidget.visible = false;
             sparkdlc$professorBackWidget.active = false;
         }
-        if (sparkdlc$professorPreviousPageWidget != null) {
-            sparkdlc$professorPreviousPageWidget.visible = showPrevious;
-            sparkdlc$professorPreviousPageWidget.active = showPrevious;
-            sparkdlc$professorPreviousPageWidget.setX(groupStartX);
-            sparkdlc$professorPreviousPageWidget.setY(y);
-        }
-        if (sparkdlc$professorNextPageWidget != null) {
-            sparkdlc$professorNextPageWidget.visible = showNext;
-            sparkdlc$professorNextPageWidget.active = showNext;
-            sparkdlc$professorNextPageWidget.setX(playerStartX + visibleCount * PlayerPageLayout.SLOT_APART);
-            sparkdlc$professorNextPageWidget.setY(y);
-        }
     }
 
     @Unique
     private void sparkdlc$professorRefreshSerumSelection() {
-        int y = PlayerPageLayout.getPlayerRowY(this.height);
-        int totalSlots = ProfessorSerumType.BACKPACK_ORDER.size() + 1;
-        int groupStartX = this.width / 2 - totalSlots * PlayerPageLayout.SLOT_APART / 2
-                + PlayerPageLayout.SLOT_X_OFFSET;
         UUID targetUuid = sparkdlc$professorSelectedTarget;
 
-        for (ProfessorRemoteFeedPlayerWidget widget : sparkdlc$professorPlayerWidgets) {
-            widget.visible = false;
-            widget.active = false;
-        }
-        if (sparkdlc$professorPreviousPageWidget != null) {
-            sparkdlc$professorPreviousPageWidget.visible = false;
-            sparkdlc$professorPreviousPageWidget.active = false;
-        }
-        if (sparkdlc$professorNextPageWidget != null) {
-            sparkdlc$professorNextPageWidget.visible = false;
-            sparkdlc$professorNextPageWidget.active = false;
-        }
+        sparkdlc$professorPlayerWindow.hide();
         if (sparkdlc$professorBackWidget != null) {
             sparkdlc$professorBackWidget.visible = true;
             sparkdlc$professorBackWidget.active = true;
-            sparkdlc$professorBackWidget.setX(groupStartX);
-            sparkdlc$professorBackWidget.setY(y);
         }
 
-        for (int i = 0; i < sparkdlc$professorSerumWidgets.size(); i++) {
-            ProfessorSerumButtonWidget widget = sparkdlc$professorSerumWidgets.get(i);
+        for (ProfessorSerumButtonWidget widget : sparkdlc$professorSerumWidgets) {
             if (targetUuid == null) {
                 widget.visible = false;
                 widget.active = false;
@@ -249,8 +187,6 @@ public abstract class ProfessorInventoryScreenMixin extends LimitedHandledScreen
             widget.setTargetUuid(targetUuid);
             widget.visible = true;
             widget.active = true;
-            widget.setX(groupStartX + (i + 1) * PlayerPageLayout.SLOT_APART);
-            widget.setY(y);
         }
     }
 }

@@ -257,8 +257,6 @@ public final class HudSnapshotClient implements ClientModInitializer {
         } catch (IllegalArgumentException exception) {
             failures.add(exception.getMessage());
         }
-        // Before the registries freeze: the inv_medical cases' stand-in items. / 在注册表冻结之前：inv_medical 用例的替身物品。
-        HudSnapshotMedicalStandIn.register();
         startWatchdog();
         // Vanilla's own stop always exits with 0. A failed run stops the same clean way, and this hook, which runs
         // inside that exit, turns the code into 1 after the other hooks have had time to flush the log.

@@ -178,30 +178,30 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 inventory("inv_conditions_hover", conditions.role,
                         conditions.inventory.withHover(HudSnapshotInventory.Hover.LEFT_LEG))
                         .withHealth(conditions.health).withConditions(conditions.conditions),
-                // Inventory medical use (stand-in items, HudSnapshotMedicalStandIn): a bandage on the cursor over the
+                // Inventory medical use (the real medical items): a bandage on the cursor over the
                 // bleeding left leg says what a click does; over the civilian's unbleeding chest it is refused, the
                 // outline in the alert colour; a click with the concentrated sedative (4 s) shows its ring three
                 // quarters full a settle time later; a click with the AFAK shows the medkit's pulse.
-                // 背包医疗使用（替身物品，HudSnapshotMedicalStandIn）：光标上的绷带停在出血的左腿上时说明点击会做什么；停在平民
+                // 背包医疗使用（真实的医疗物品）：光标上的绷带停在出血的左腿上时说明点击会做什么；停在平民
                 // 未出血的胸部上时被拒绝，轮廓为警示色；用浓缩镇静药品（4 秒）点击后，一个稳定时间后其进度环约满四分之三；用
                 // AFAK 点击后显示急救包的脉动。
                 inventory("inv_medical_hover", conditions.role, conditions.inventory
                         .withHover(HudSnapshotInventory.Hover.LEFT_LEG)
-                        .withCursor(() -> HudSnapshotMedicalStandIn.bandage))
+                        .withCursor(SparkDlcItems::bandage))
                         .withHealth(conditions.health).withConditions(conditions.conditions),
                 new HudSnapshotCase("inv_medical_refused", civilian.role, civilian.mood, civilian.tasks,
                         civilian.healthMode, civilian.health, civilian.psycho, civilian.inventory
                         .withHover(HudSnapshotInventory.Hover.BODY)
-                        .withCursor(() -> HudSnapshotMedicalStandIn.bandage),
+                        .withCursor(SparkDlcItems::bandage),
                         civilian.guiScale, HudSnapshotConditions.NONE),
                 inventory("inv_medical_progress", conditions.role, conditions.inventory
                         .withHover(HudSnapshotInventory.Hover.LEFT_LEG)
-                        .withCursor(() -> HudSnapshotMedicalStandIn.concentratedSedative)
+                        .withCursor(SparkDlcItems::concentratedSedative)
                         .withPress())
                         .withHealth(conditions.health).withConditions(conditions.conditions),
                 inventory("inv_medical_medkit", conditions.role, conditions.inventory
                         .withHover(HudSnapshotInventory.Hover.LEFT_LEG)
-                        .withCursor(() -> HudSnapshotMedicalStandIn.afak)
+                        .withCursor(SparkDlcItems::afak)
                         .withPress())
                         .withHealth(conditions.health).withConditions(conditions.conditions),
                 // Sedated (Sedation and Last Stand): no pain and no tremor in spite of the fracture and Fear, so the

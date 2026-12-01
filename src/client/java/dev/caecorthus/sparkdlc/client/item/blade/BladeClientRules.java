@@ -52,6 +52,40 @@ public final class BladeClientRules {
         return raised && !spectator && !coolingDown && !actionBlocked;
     }
 
+    /** Where a press of the attack key goes when the raised blade is in the off hand. / 举起的刀在副手时，一次攻击键按下的去向。 */
+    public enum OffHandPress {
+        /** The off-hand blade stabs at the read of the press. / 副手的刀在读取按下时即刺出。 */
+        STAB_NOW,
+        /**
+         * Vanilla's {@code doAttack} for the press decides: it stabs only if no main-hand item claimed the press first.
+         * 由原版为这次按下执行的 {@code doAttack} 决定：只有没有主手物品先占用这次按下时才刺出。
+         */
+        STAB_UNLESS_CLAIMED,
+        /** The press is the main hand's alone. / 这次按下只归主手。 */
+        MAIN_HAND
+    }
+
+    /**
+     * Where a press goes that an off-hand raised blade would stab with (owner 2026-12-01, the main hand wins). A
+     * main-hand item that handles the attack key itself claims the press by cancelling {@code doAttack} at HEAD (the
+     * Potion launcher, AXMC, M16A4, M32A1, Wither Gohei, the Accountant's passbook, the Timekeeper's watch, the Death
+     * Ray...), so outside an item use the stab waits for {@code doAttack}'s body, which runs only when none did
+     * ({@link OffHandPress#STAB_UNLESS_CLAIMED}). During an item use vanilla calls no {@code doAttack}, so there is
+     * nothing to ask: the press is the main hand's when the main hand is the one in use or holds anything at all, and
+     * the off-hand blade, held up by the use key, stabs at once only over an empty main hand.
+     * 副手举起的刀本会用来刺出的一次按下的去向（所有者 2026-12-01，主手优先）。自行处理攻击键的主手物品会在 HEAD 处取消
+     * {@code doAttack} 来占用这次按下（药水炮筒、AXMC、M16A4、M32A1、凋灵御币、会计的存折、守时人的怀表、死光……），因此在
+     * 物品使用之外，刺击要等到 {@code doAttack} 的方法体——只有在没有任何物品占用时它才会执行
+     * （{@link OffHandPress#STAB_UNLESS_CLAIMED}）。物品使用期间原版不调用 {@code doAttack}，无从询问：主手正在使用，或主手
+     * 持有任何东西时，这次按下归主手；被使用键举着的副手刀只有在主手为空时才立即刺出。
+     */
+    public static OffHandPress offHandPress(boolean usingItem, boolean mainHandInUse, boolean mainHandEmpty) {
+        if (!usingItem) {
+            return OffHandPress.STAB_UNLESS_CLAIMED;
+        }
+        return !mainHandInUse && mainHandEmpty ? OffHandPress.STAB_NOW : OffHandPress.MAIN_HAND;
+    }
+
     /**
      * Whether the client expects a stance from a release of the use key, mirroring what the server decides when that
      * release arrives ({@code BladeRules.raises} under {@code BladeStance.maySharpen}): the holder may raise a stance,

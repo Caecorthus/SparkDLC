@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gametest;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.client.item.blade.BladeClientRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
@@ -659,6 +660,55 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                     "the Scavenger's off-hand use key raises the stance on the spot");
             stance.serverTick();
             check(stance.isActive(), "the instant off-hand stance holds");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Where an attack press goes while the raised blade is in the off hand (owner 2026-12-01, the main hand wins;
+     * {@code client.item.blade.BladeClientRules.offHandPress}, a pure client rule). Outside an item use, with an M16A4
+     * (or any item that cancels {@code doAttack} at HEAD for itself) or anything else in the main hand, the stab waits
+     * for {@code doAttack}'s body, which a claiming main-hand item never lets it reach, so its press is the M16A4's alone
+     * and the stance is left up. During an item use there is no {@code doAttack} to ask: the press is the main hand's
+     * when that hand is in use or holds anything, and the off-hand blade held up by the use key stabs at once only over
+     * an empty main hand. The server side is untouched: the stance of the off hand still runs while the main hand holds
+     * an M16A4.
+     * 副手举起刀时一次攻击键按下的去向（所有者 2026-12-01，主手优先；{@code client.item.blade.BladeClientRules.offHandPress}，纯
+     * 客户端规则）。物品使用之外，主手持 M16A4（或任何在 HEAD 处为自身取消 {@code doAttack} 的物品）或其他任何东西时，刺击都要等到
+     * {@code doAttack} 的方法体，而占用按下的主手物品永远不会让它到达那里，因此这次按下只归 M16A4，架势保持举起。物品使用期间
+     * 没有 {@code doAttack} 可问：主手正在使用或持有任何东西时按下归主手；被使用键举着的副手刀只有在主手为空时才立即刺出。服务端
+     * 不受影响：主手持 M16A4 时副手的架势照常进行。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void anOffHandPressGoesToAMainHandItemThatClaimsIt(TestContext context) {
+        check(BladeClientRules.offHandPress(false, false, false) == BladeClientRules.OffHandPress.STAB_UNLESS_CLAIMED,
+                "outside an item use, over a main-hand M16A4, the stab waits for doAttack's body (claimed by the M16A4)");
+        check(BladeClientRules.offHandPress(false, false, true) == BladeClientRules.OffHandPress.STAB_UNLESS_CLAIMED,
+                "outside an item use, over an empty main hand, the stab waits for doAttack's body too");
+        check(BladeClientRules.offHandPress(true, true, false) == BladeClientRules.OffHandPress.MAIN_HAND,
+                "with the main-hand M16A4 in use the press is the M16A4's");
+        check(BladeClientRules.offHandPress(true, false, false) == BladeClientRules.OffHandPress.MAIN_HAND,
+                "with the off-hand blade held up and an M16A4 in the main hand the press is the M16A4's");
+        check(BladeClientRules.offHandPress(true, false, true) == BladeClientRules.OffHandPress.STAB_NOW,
+                "with the off-hand blade held up over an empty main hand it stabs at once");
+
+        Round round = new Round(context, "claimed");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            attacker.getInventory().setStack(0, ItemStack.EMPTY);
+            attacker.setStackInHand(Hand.OFF_HAND, new ItemStack(WatheItems.KNIFE));
+            round.sharpenOff();
+            attacker.stopUsingItem();
+            attacker.getInventory().setStack(0, new ItemStack(SparkDlcItems.m16a4()));
+            round.stance.serverTick();
+            check(round.stance.isActive() && BladeStance.bladeHand(attacker) == Hand.OFF_HAND,
+                    "an M16A4 taken into the main hand leaves the off-hand stance up");
+            attacker.getInventory().setStack(0, ItemStack.EMPTY);
+            round.stance.serverTick();
+            check(round.stance.isActive(), "with a plain main hand again the off-hand stance is still up");
         } finally {
             round.restore();
         }

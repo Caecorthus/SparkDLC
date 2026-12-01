@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDlcParticles;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.achievement.AchievementGalaxy;
+import dev.caecorthus.sparkdlc.client.health.condition.WatheBloodRequirement;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementAdvancements;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementClientState;
 import dev.caecorthus.sparkdlc.client.block.ShiningNeonPillarClient;
@@ -266,6 +267,10 @@ public final class SparkDLCClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // Blood - Wathe is required on the client but cannot be a "depends" (a dedicated server never has the
+        // client-only mod): stop here, before anything registers, when it is missing or too old.
+        // Blood - Wathe 在客户端为必需，但不能写成 "depends"（专用服务器上永远没有这个仅客户端模组）：缺失或过旧时在任何注册之前就停止。
+        WatheBloodRequirement.check();
         // Files and key bindings saved under the old names, before any module reads the new ones.
         // 以旧名字保存的文件与按键绑定，要在任何模块读取新名字之前带过来。
         LegacyClientNames.carryOver();

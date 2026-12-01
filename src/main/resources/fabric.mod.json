@@ -199,6 +199,7 @@
     "cardinal-components-scoreboard": ">=${cca_version}"
   },
   "suggests": {
+    "wathe_blood": ">=1.1.5",
     "ponder": "*",
     "lambdynlights": ">=3.0.0"
   }

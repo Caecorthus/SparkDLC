@@ -213,6 +213,12 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                                 .fractured(BodyPart.LEFT_ARM)
                                 .with(HudSnapshotConditions.Effect.LAST_STAND, HudSnapshotConditions.Effect.SEDATION,
                                         HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST)),
+                // Vigor (the stimulant's effect, white on transparent) beside Sedation (white on black) on the head, and
+                // a fracture (coloured on transparent) on a leg: the three ways a mark's icon is drawn, side by side.
+                // 头部的活力（耐力增强剂的效果，透明底白色）与镇静（黑底白色）并排，腿上一处骨折（透明底彩色）：标记图标的三种绘制方式并列。
+                inventory("inv_conditions_vigor", WatheRoles.CIVILIAN, civilian.inventory)
+                        .withConditions(HudSnapshotConditions.heavyBleeding().fractured(BodyPart.LEFT_LEG)
+                                .with(HudSnapshotConditions.Effect.SEDATION, HudSnapshotConditions.Effect.VIGOR)),
                 new HudSnapshotCase("inv_health_off", killer.role, killer.mood, killer.tasks, false, civilian.health,
                         killer.psycho, killer.inventory, killer.guiScale, HudSnapshotConditions.NONE),
                 shopPaged,
@@ -314,10 +320,10 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
     /**
      * The cases named by a comma-separated list, in the list's order; blank selects every case, {@code hud} every HUD
      * case and {@code inv} every inventory case, and a name ending in {@code *} every case whose name starts with the
-     * rest ({@code inv_conditions*}: the three condition cases at both GUI scales). An unknown name, or a prefix that
+     * rest ({@code inv_conditions*}: the four condition cases at both GUI scales). An unknown name, or a prefix that
      * matches nothing, is an error that lists the known ones.
      * 逗号分隔列表所点名的用例，按列表顺序；留空则选择全部用例，{@code hud} 选择全部 HUD 用例，{@code inv} 选择全部背包用例，
-     * 以 {@code *} 结尾的名字选择名字以其余部分开头的全部用例（{@code inv_conditions*}：两种 GUI 缩放下的三个伤病用例）。未知的
+     * 以 {@code *} 结尾的名字选择名字以其余部分开头的全部用例（{@code inv_conditions*}：两种 GUI 缩放下的四个伤病用例）。未知的
      * 名字或没有匹配的前缀是错误，错误信息会列出已知的名字。
      */
     static List<HudSnapshotCase> select(String names) {

@@ -9,6 +9,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -279,7 +280,8 @@ public final class MedicalTreatments {
                 sedate(player, MedicalRules.TRANQUILIZER_SEDATION_TICKS);
                 changeMood(player, MedicalRules.TRANQUILIZER_MOOD);
             }
-            case STIMULANT -> restart(player, MedicalEffects.stimulated(), MedicalRules.STIMULATED_TICKS);
+            case STIMULANT -> dose(player, MedicalEffects.vigor(), MedicalRules.VIGOR_AMPLIFIER,
+                    MedicalRules.VIGOR_TICKS, true);
             case EXPERIMENTAL_HEMOSTATIC -> {
                 BodyConditions.stopAllBleeding(player);
                 changeMood(player, MedicalRules.EXPERIMENTAL_HEMOSTATIC_MOOD);
@@ -293,9 +295,16 @@ public final class MedicalTreatments {
                         body.heal(part, MedicalRules.REGEN_INJECTOR_RESTORED_HEALTH);
                     }
                 }
-                restart(player, MedicalEffects.regenerating(), MedicalRules.REGENERATING_TICKS);
+                // Vanilla Regeneration III heals the pool (MedicalEffects#regenerationPulse); the stamina cost rides on
+                // the hidden fatigue for as long. / 原版生命恢复 III 治疗血量池；体力代价由同样时长的隐藏再生疲劳承载。
+                dose(player, StatusEffects.REGENERATION, MedicalRules.REGENERATION_AMPLIFIER,
+                        MedicalRules.REGENERATION_TICKS, true);
+                dose(player, MedicalEffects.regenFatigue(), 0, MedicalRules.REGENERATION_TICKS, false);
             }
-            case R03_SERUM -> restart(player, MedicalEffects.r03(), MedicalRules.R03_TICKS);
+            // Vanilla Resistance II; any Resistance scales body hits (MedicalEffects#answerResistanceHit).
+            // 原版抗性提升 II；任何抗性提升都会缩放部位受击。
+            case R03_SERUM -> dose(player, StatusEffects.RESISTANCE, MedicalRules.RESISTANCE_AMPLIFIER,
+                    MedicalRules.RESISTANCE_TICKS, true);
             case FIELD_SURGERY_KIT -> {
                 BodyPart part = required(target);
                 body.setMaxHealth(part, MedicalRules.fieldSurgeryMax(body.maxHealth(part)));
@@ -337,13 +346,17 @@ public final class MedicalTreatments {
     }
 
     /**
-     * The full duration again, whatever is left; no particles and no HUD icon (owner 2026-12-01: these effects have no
-     * icon of their own).
-     * 无论剩余多少，重新开始完整时长；无粒子、HUD 不显示图标（所有者 2026-12-01：这些效果没有自己的图标）。
+     * A dose of {@code effect} at {@code amplifier} for {@code ticks}, merged by vanilla's {@code addStatusEffect}: the
+     * same level restarts at the full duration (what is left of an item's dose is never longer), a weaker one is
+     * replaced, and a stronger instance from elsewhere is kept with this dose waiting beneath it. No particles, so the
+     * dose does not show on the player; {@code showIcon} false for the hidden regeneration fatigue.
+     * 以 {@code amplifier} 等级、{@code ticks} 刻给予一剂 {@code effect}，由原版 {@code addStatusEffect} 合并：同等级重新开始完整
+     * 时长（物品给予的剩余时长从不会更长），较弱的被替换，其他来源更强的实例保留、这一剂在其下等待。无粒子，因此不会在玩家身上显示；
+     * 隐藏的再生疲劳 {@code showIcon} 为 false。
      */
-    private static void restart(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, int ticks) {
-        player.removeStatusEffect(effect);
-        player.addStatusEffect(new StatusEffectInstance(effect, ticks, 0, false, false, false));
+    private static void dose(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, int amplifier, int ticks,
+                             boolean showIcon) {
+        player.addStatusEffect(new StatusEffectInstance(effect, ticks, amplifier, false, false, showIcon));
     }
 
     private static void changeMood(ServerPlayerEntity player, float delta) {

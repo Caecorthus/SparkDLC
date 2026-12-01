@@ -570,7 +570,8 @@
     "health.GunShootPayloadArmStrainMixin",
     "health.KnifeStabPayloadArmStrainMixin",
     "health.medical.PlayerEntityMedicalStaminaMixin",
-    "health.medical.LivingEntityMedicalUseLockMixin"
+    "health.medical.LivingEntityMedicalUseLockMixin",
+    "health.medical.RegenerationStatusEffectBodyHealMixin"
   ],
   "injectors": {
     "defaultRequire": 1

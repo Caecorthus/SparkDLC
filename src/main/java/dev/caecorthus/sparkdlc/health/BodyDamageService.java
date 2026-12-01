@@ -34,7 +34,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * ({@link BodyDamageRules#fromVanilla}, ×10) on the parts the source names ({@link #targetsOf}). Everything that
  * already vetoes or shapes vanilla damage before {@code applyDamage} still does (invulnerability and the hurt
  * cooldown, the damage game rules, a blocking shield, the {@code ALLOW_DAMAGE} listeners and the cancels on
- * {@code damage()}); protection enchantments, resistance and absorption are not applied. A difficulty-scaled source
+ * {@code damage()}); protection enchantments and absorption are not applied, and neither is vanilla's own Resistance
+ * step: the effect reaches the pool as a registered immunity that scales every hit by vanilla's factor (registered
+ * last in {@code SparkDLC#registerBodyHitRules}, owner revision 2026-12-01). A difficulty-scaled source
  * (explosions, mobs) is already 0 in Wathe's PEACEFUL round. A feature whose weapon hits by a vanilla attack says
  * through a {@link VanillaHitRule} what that hit is worth and why its victim dies; this class names no weapon.</p>
  *
@@ -76,7 +78,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * {@link HealthModeComponent} 开启时，{@code mixin.health.PlayerEntityBodyDamageMixin} 先把同一个伤害量交给
  * {@link #onVanillaDamage}，由它折算为部位伤害（{@link BodyDamageRules#fromVanilla}，×10），落在伤害来源指明的部位上
  * （{@link #targetsOf}）。凡是在 {@code applyDamage} 之前就否决或改变原版伤害的逻辑依然有效（无敌与受击冷却、伤害类游戏
- * 规则、举起的盾牌、{@code ALLOW_DAMAGE} 监听器以及对 {@code damage()} 的取消）；保护附魔、抗性与伤害吸收不参与计算。
+ * 规则、举起的盾牌、{@code ALLOW_DAMAGE} 监听器以及对 {@code damage()} 的取消）；保护附魔与伤害吸收不参与计算，原版自身的
+ * 抗性提升步骤也不参与：该效果以一项已注册的免疫作用于血量池，按原版系数缩放每一击（在
+ * {@code SparkDLC#registerBodyHitRules} 中最后注册，所有者修订 2026-12-01）。
  * 随难度缩放的来源（爆炸、怪物）在 Wathe 的和平难度对局中本来就是 0。武器以原版攻击命中的功能通过 {@link VanillaHitRule}
  * 说明这次受击折合多少伤害、受害者因何而死；本类不涉及任何武器。</p>
  *

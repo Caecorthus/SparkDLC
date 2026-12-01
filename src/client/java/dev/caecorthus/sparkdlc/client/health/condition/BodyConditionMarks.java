@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.client.health.BodyPartStatusLines;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
+import dev.caecorthus.sparkdlc.health.medical.MedicalEffects;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffectUtil;
@@ -27,7 +28,9 @@ import java.util.List;
  * <li>A fractured limb ({@link BodyConditions#isFractured}) shows {@code broken_arm} or {@code broken_leg}. A destroyed
  * limb that is not fractured shows nothing: the portrait already greys it out.</li>
  * <li>The head also shows the states: {@code last_stand}, {@code fear}, {@code bloodlust}, {@code sedation} (the owner
- * named these four), then {@code pain} and {@code tremor}, which belong to no single part either.</li>
+ * named these four), the medical items' {@code vigor} (owner revision 2026-12-01), then {@code pain} and
+ * {@code tremor}, which belong to no single part either. The medical items' hidden regeneration fatigue and the
+ * vanilla effects are not marks.</li>
  * </ul>
  * Reads only what the owner's client is synced (its own per-part bleeding tiers, fractures and effects), so it answers
  * for the local player; with health mode off the bleeding and fracture reads answer nothing. Display only.
@@ -38,8 +41,9 @@ import java.util.List;
  * 提示行写出该部位的等级。</li>
  * <li>骨折的肢体（{@link BodyConditions#isFractured}）显示 {@code broken_arm} 或 {@code broken_leg}。损毁但未骨折的肢体不显示：
  * 正面像已将其置灰。</li>
- * <li>头部另外显示状态：{@code last_stand}、{@code fear}、{@code bloodlust}、{@code sedation}（所有者点名的四个），然后是同样不属于
- * 单一部位的 {@code pain} 与 {@code tremor}。</li>
+ * <li>头部另外显示状态：{@code last_stand}、{@code fear}、{@code bloodlust}、{@code sedation}（所有者点名的四个），医疗物品的
+ * {@code vigor}（所有者修订 2026-12-01），然后是同样不属于单一部位的 {@code pain} 与 {@code tremor}。医疗物品隐藏的再生疲劳与
+ * 原版效果不作为标记。</li>
  * </ul>
  * 只读取同步给拥有者客户端的内容（自己各部位的出血等级、骨折与效果），因此回答的是本地玩家；血量模式关闭时出血与骨折的读取不返回任何
  * 内容。仅用于展示。
@@ -76,7 +80,7 @@ public final class BodyConditionMarks {
         if (part == BodyPart.HEAD) {
             for (RegistryEntry<StatusEffect> state : List.of(BodyConditionEffects.lastStand(),
                     BodyConditionEffects.fear(), BodyConditionEffects.bloodlust(), BodyConditionEffects.sedation(),
-                    BodyConditionEffects.pain(), BodyConditionEffects.tremor())) {
+                    MedicalEffects.vigor(), BodyConditionEffects.pain(), BodyConditionEffects.tremor())) {
                 if (player.hasStatusEffect(state)) {
                     marks.add(state);
                 }
@@ -87,13 +91,17 @@ public final class BodyConditionMarks {
 
     /**
      * Whether the effect's icon is a white pictogram on an opaque black square (owner 2026-12-01: 简笔画，黑底白色图标),
-     * which the portrait draws as a mask without its black; false for {@code broken_arm} / {@code broken_leg}, which
-     * keep the earlier fracture icon, coloured on transparent.
-     * 该效果的图标是否为不透明黑底上的白色图形（所有者 2026-12-01：简笔画，黑底白色图标），正面像将其作为遮罩、不画黑底；
-     * {@code broken_arm} / {@code broken_leg} 为 false，它们沿用早先透明底彩色的骨折图标。
+     * which the portrait draws as a mask without its black; false for the icons drawn on transparent, which go by
+     * their alpha: {@code broken_arm} / {@code broken_leg} (the earlier fracture icon, coloured) and {@code vigor}
+     * (white, owner revision 2026-12-01: drawn without the black background). Both ways the portrait shows a white
+     * pictogram outlined in dark, so vigor looks like the other marks.
+     * 该效果的图标是否为不透明黑底上的白色图形（所有者 2026-12-01：简笔画，黑底白色图标），正面像将其作为遮罩、不画黑底；透明底
+     * 绘制的图标为 false，按其 alpha 处理：{@code broken_arm} / {@code broken_leg}（沿用早先的彩色骨折图标）与 {@code vigor}
+     * （白色，所有者修订 2026-12-01：去掉黑底绘制）。两种方式在正面像上都显示为带深色轮廓的白色图形，因此活力与其他标记外观一致。
      */
     public static boolean whiteOnBlack(RegistryEntry<StatusEffect> effect) {
-        return !effect.equals(BodyConditionEffects.brokenArm()) && !effect.equals(BodyConditionEffects.brokenLeg());
+        return !effect.equals(BodyConditionEffects.brokenArm()) && !effect.equals(BodyConditionEffects.brokenLeg())
+                && !effect.equals(MedicalEffects.vigor());
     }
 
     /**

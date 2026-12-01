@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gametest;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
@@ -29,7 +30,9 @@ import dev.doctor4t.wathe.index.WatheAttributes;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.attribute.EntityAttributeModifier;
+import net.minecraft.entity.damage.DamageSources;
 import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -57,15 +60,15 @@ import java.util.UUID;
 /**
  * The server core of the medical items ({@code health.medical}): the pure rules (target choice, checks and the
  * medkit's step plan), every kind's effect through {@link MedicalTreatments} on a health-mode player (costs, the uses
- * spent on the stack, refusals that spend nothing), the R-03 scaling of a landed hit, the regenerating heal and the
- * stamina modifiers. A stack here is a vanilla stack given the durability of the kind and the kind is passed explicitly
+ * spent on the stack, refusals that spend nothing), vanilla Resistance scaling a landed hit, vanilla Regeneration
+ * healing the pool on vanilla's timing, and the stamina of vigor and regeneration fatigue. A stack here is a vanilla stack given the durability of the kind and the kind is passed explicitly
  * (the overloads an item class, which knows its kind, also calls), so the core is tested apart from the item classes
  * ({@code MedicalItemUseGameTest}). Real server players that never join, in a faked running round, as in
  * {@code BodyConditionGameTest}.
  *
  * 医疗物品的服务端核心（{@code health.medical}）：纯规则（目标选择、判定与急救包的步骤规划），每种物品经由
- * {@link MedicalTreatments} 作用于血量模式玩家的效果（消耗、在物品堆上扣除的次数、不消耗任何东西的拒绝）、R-03 对落地受击的缩放、
- * 再生治疗与体力修饰符。这里的物品堆是赋予了该种类耐久的原版物品堆，种类显式传入（已知种类的物品类同样调用这些重载），因此核心
+ * {@link MedicalTreatments} 作用于血量模式玩家的效果（消耗、在物品堆上扣除的次数、不消耗任何东西的拒绝）、原版抗性提升对落地受击的
+ * 缩放、原版生命恢复按原版节奏治疗血量池，以及活力与再生疲劳的体力部分。这里的物品堆是赋予了该种类耐久的原版物品堆，种类显式传入（已知种类的物品类同样调用这些重载），因此核心
  * 与物品类（{@code MedicalItemUseGameTest}）分开测试。与 {@code BodyConditionGameTest} 一样，在伪造的进行中对局里使用从未加入的
  * 真实服务端玩家。
  */
@@ -358,7 +361,11 @@ public final class MedicalItemsGameTest implements FabricGameTest {
         context.complete();
     }
 
-    /** The experimental hemostatic, the stimulant and R-03 (restarted by a new dose). / 试验性止血剂、耐力增强剂与 R-03。 */
+    /**
+     * The experimental hemostatic, the stimulant (Vigor I, shown) and R-03 (vanilla Resistance II, shown), restarted by
+     * a new dose; a stronger Resistance from elsewhere is kept. / 试验性止血剂、耐力增强剂（活力 I，显示）与 R-03（原版抗性提升 II，
+     * 显示），再次使用会重新开始；其他来源更强的抗性提升保留。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void injectionsActOnTheWholeBody(TestContext context) {
         Round round = new Round(context, "injections");
@@ -374,22 +381,35 @@ public final class MedicalItemsGameTest implements FabricGameTest {
             expect(MedicalTreatments.apply(round.player, stack(MedicalKind.EXPERIMENTAL_HEMOSTATIC),
                     MedicalKind.EXPERIMENTAL_HEMOSTATIC, null), MedicalCheck.NOTHING_TO_TREAT, "nothing bleeds");
 
-            round.player.addStatusEffect(new StatusEffectInstance(MedicalEffects.stimulated(), 100));
+            round.player.addStatusEffect(new StatusEffectInstance(MedicalEffects.vigor(), 100));
             expect(MedicalTreatments.apply(round.player, stack(MedicalKind.STIMULANT), MedicalKind.STIMULANT, null),
                     MedicalCheck.OK, "stimulant");
-            check(duration(round.player, MedicalEffects.stimulated()) == 1200, "restarted at 60 s");
-            check(hidden(round.player, MedicalEffects.stimulated()), "stimulated: no icon, no particles");
+            check(duration(round.player, MedicalEffects.vigor()) == 1200 && amplifier(round.player,
+                    MedicalEffects.vigor()) == 0, "Vigor I, restarted at 60 s");
+            check(shown(round.player, MedicalEffects.vigor()), "vigor: icon, no particles");
+
+            round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 300, 1));
             expect(MedicalTreatments.apply(round.player, stack(MedicalKind.R03_SERUM), MedicalKind.R03_SERUM, null),
                     MedicalCheck.OK, "r03");
-            check(duration(round.player, MedicalEffects.r03()) == 1200, "R-03 for 60 s");
-            check(hidden(round.player, MedicalEffects.r03()), "R-03: no icon, no particles");
+            check(duration(round.player, StatusEffects.RESISTANCE) == 1200
+                    && amplifier(round.player, StatusEffects.RESISTANCE) == 1, "vanilla Resistance II, 60 s");
+            check(shown(round.player, StatusEffects.RESISTANCE), "Resistance: icon, no particles");
+            round.player.removeStatusEffect(StatusEffects.RESISTANCE);
+            round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 100, 3));
+            expect(MedicalTreatments.apply(round.player, stack(MedicalKind.R03_SERUM), MedicalKind.R03_SERUM, null),
+                    MedicalCheck.OK, "r03 under a stronger Resistance");
+            check(amplifier(round.player, StatusEffects.RESISTANCE) == 3
+                    && duration(round.player, StatusEffects.RESISTANCE) == 100, "the stronger Resistance IV is kept");
         } finally {
             round.restore();
         }
         context.complete();
     }
 
-    /** The regenerative injector, its effect's heal, and the two surgery kits. / 再生强效剂、其效果的治疗与两种手术包。 */
+    /**
+     * The regenerative injector (vanilla Regeneration III and the hidden fatigue) and the two surgery kits.
+     * 再生强效剂（原版生命恢复 III 与隐藏的再生疲劳）与两种手术包。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void regenerationAndSurgeryRestoreDestroyedParts(TestContext context) {
         Round round = new Round(context, "regen");
@@ -405,17 +425,13 @@ public final class MedicalItemsGameTest implements FabricGameTest {
                     "the max is back, the health is not raised");
             check(round.body.health(BodyPart.LEFT_ARM) == 10 && round.body.health(BodyPart.RIGHT_LEG) == 10,
                     "destroyed limbs at 10");
-            check(duration(round.player, MedicalEffects.regenerating()) == 300, "regenerating for 15 s");
-            check(hidden(round.player, MedicalEffects.regenerating()), "regenerating: no icon, no particles");
-            var regenerating = MedicalEffects.regenerating().value();
-            check(!regenerating.canApplyUpdateEffect(300, 0) && regenerating.canApplyUpdateEffect(281, 0)
-                    && regenerating.canApplyUpdateEffect(1, 0) && !regenerating.canApplyUpdateEffect(280, 0),
-                    "once a second, from 20 ticks after the dose");
-            round.body.setHealth(BodyPart.LEFT_ARM, 0);
-            regenerating.applyUpdateEffect(round.player, 0);
-            check(round.body.health(BodyPart.LEFT_ARM) == 10 && round.body.health(BodyPart.CHEST) == 70
-                    && round.body.health(BodyPart.HEAD) == 35 && round.body.health(BodyPart.ABDOMEN) == 60,
-                    "+10 on every part, destroyed included, to the max");
+            check(duration(round.player, StatusEffects.REGENERATION) == 300
+                    && amplifier(round.player, StatusEffects.REGENERATION) == 2, "vanilla Regeneration III for 15 s");
+            check(shown(round.player, StatusEffects.REGENERATION), "Regeneration: icon, no particles");
+            check(duration(round.player, MedicalEffects.regenFatigue()) == 300
+                    && amplifier(round.player, MedicalEffects.regenFatigue()) == 0, "regeneration fatigue for 15 s");
+            check(hidden(round.player, MedicalEffects.regenFatigue()), "regeneration fatigue: no icon, no particles");
+            round.player.removeStatusEffect(StatusEffects.REGENERATION);
 
             round.body.setHealth(BodyPart.LEFT_LEG, 0);
             ItemStack field = stack(MedicalKind.FIELD_SURGERY_KIT);
@@ -518,7 +534,10 @@ public final class MedicalItemsGameTest implements FabricGameTest {
                 expect(answer, MedicalCheck.HEALTH_MODE_OFF, kind + " with health mode off");
                 check(MedicalTreatments.usesLeft(stack, kind) == kind.uses(), kind + " spent nothing");
             }
-            check(!round.player.hasStatusEffect(MedicalEffects.stimulated()), "no effect given");
+            check(!round.player.hasStatusEffect(MedicalEffects.vigor())
+                    && !round.player.hasStatusEffect(StatusEffects.RESISTANCE)
+                    && !round.player.hasStatusEffect(StatusEffects.REGENERATION)
+                    && !round.player.hasStatusEffect(MedicalEffects.regenFatigue()), "no effect given");
             check(MedicalBodyState.of(round.player).equals(MedicalBodyState.healthy().withAccess(false, true)),
                     "the snapshot: " + MedicalBodyState.of(round.player));
         } finally {
@@ -551,61 +570,174 @@ public final class MedicalItemsGameTest implements FabricGameTest {
 
     // ---- effects / 效果 ----
 
-    /** R-03 scales a hit ×0.75 on every part; a condition's damage is not reduced. / R-03 缩放受击，伤病伤害不减。 */
+    /**
+     * Vanilla Resistance from any source scales a hit on every part by vanilla's factor (I ×0.8, II ×0.6, V void); a
+     * source vanilla's Resistance lets through and a condition's damage are not reduced.
+     * 任何来源的原版抗性提升按原版系数在每个部位上缩放受击（I ×0.8、II ×0.6、V 无效）；原版抗性放过的来源与伤病伤害不减免。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void r03ScalesEveryHitButNotConditions(TestContext context) {
-        Round round = new Round(context, "r03");
+    public void resistanceScalesEveryHitButNotConditions(TestContext context) {
+        check(MedicalRules.resistanceFactor(0) == 0.8F && MedicalRules.resistanceFactor(1) == 0.6F
+                && MedicalRules.resistanceFactor(3) == 0.2F && MedicalRules.resistanceFactor(4) == 0.0F
+                && MedicalRules.resistanceFactor(255) == 0.0F && MedicalRules.resistanceFactor(-1) == 1.0F,
+                "vanilla's factor, max(0, 1 − 0.2 × (amplifier + 1))");
+        Round round = new Round(context, "resistance");
         try {
             round.begin(true);
-            BodyHitOutcome plain = BodyDamageService.damage(round.player, EnumSet.of(BodyPart.CHEST), 40, round.other,
-                    GameConstants.DeathReasons.KNIFE);
-            check(plain == BodyHitOutcome.WOUNDED && round.body.health(BodyPart.CHEST) == 45, "40 without R-03");
+            check(hitChest(round) == BodyHitOutcome.WOUNDED && round.body.health(BodyPart.CHEST) == 45,
+                    "40 without Resistance");
             round.body.restoreAll();
-            round.player.addStatusEffect(new StatusEffectInstance(MedicalEffects.r03(), MedicalRules.R03_TICKS));
-            BodyHitOutcome scaled = BodyDamageService.damage(round.player, EnumSet.of(BodyPart.CHEST), 40, round.other,
-                    GameConstants.DeathReasons.KNIFE);
-            check(scaled == BodyHitOutcome.WOUNDED && round.body.health(BodyPart.CHEST) == 55,
-                    "30 with R-03: " + round.body.health(BodyPart.CHEST));
+            // A source that is not a medical item: the command's way. / 不是医疗物品的来源：与指令相同的方式。
+            round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 0));
+            check(hitChest(round) == BodyHitOutcome.WOUNDED && round.body.health(BodyPart.CHEST) == 53,
+                    "32 with Resistance I: " + round.body.health(BodyPart.CHEST));
+            round.body.restoreAll();
+            round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 1));
+            check(hitChest(round) == BodyHitOutcome.WOUNDED && round.body.health(BodyPart.CHEST) == 61,
+                    "24 with Resistance II: " + round.body.health(BodyPart.CHEST));
+            float[] amounts = new float[BodyPart.values().length];
+            amounts[BodyPart.HEAD.ordinal()] = 2.0F;
+            amounts[BodyPart.LEFT_LEG.ordinal()] = 3.0F;
+            BodyHitOutcome each = BodyDamageService.damageEachPartThroughArmor(round.player, amounts,
+                    round.world.getDamageSources().generic(), round.other, GameConstants.DeathReasons.KNIFE, () -> {
+                    });
+            check(each == BodyHitOutcome.WOUNDED && round.body.health(BodyPart.HEAD) == 23
+                    && round.body.health(BodyPart.LEFT_LEG) == 47, "every part ×0.6: "
+                    + round.body.health(BodyPart.HEAD) + " / " + round.body.health(BodyPart.LEFT_LEG));
             BodyConditions.strain(round.player, BodyPart.LEFT_ARM, 20);
             check(round.body.health(BodyPart.LEFT_ARM) == 40, "a strain is not reduced");
+
+            DamageSources sources = round.world.getDamageSources();
+            BodyHit generic = BodyHit.of(round.player, sources.generic(), null, GameConstants.DeathReasons.VANILLA_DEATH)
+                    .on(EnumSet.of(BodyPart.CHEST), 2.0F).withoutWeapon().build();
+            BodyHit kill = BodyHit.of(round.player, sources.genericKill(), null, GameConstants.DeathReasons.VANILLA_DEATH)
+                    .on(EnumSet.of(BodyPart.CHEST), 2.0F).withoutWeapon().build();
+            check(MedicalEffects.answerResistanceHit(generic).factor(BodyPart.ABDOMEN) == 0.6F
+                    && MedicalEffects.answerResistanceHit(kill).factor(BodyPart.ABDOMEN) == 1.0F,
+                    "BYPASSES_RESISTANCE (/kill) is not reduced");
+
+            round.body.restoreAll();
+            round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 4));
+            check(hitChest(round) == BodyHitOutcome.VOIDED && round.body.health(BodyPart.CHEST) == 85,
+                    "Resistance V: the hit is void");
+            round.player.removeStatusEffect(StatusEffects.RESISTANCE);
+            check(MedicalEffects.answerResistanceHit(generic).factor(BodyPart.CHEST) == 1.0F, "no Resistance: passes");
         } finally {
             round.restore();
         }
         context.complete();
     }
 
-    /** Max stamina: +0.5 stimulated, −0.5 regenerating, summed; the regeneration factors. / 体力上限与恢复倍率。 */
+    /**
+     * Vanilla Regeneration from any source heals the pool at vanilla's pulses (III: every 12 ticks of the remaining
+     * duration, the first at once), +10 on every part, a destroyed part included, never above the part's max; nothing
+     * with health mode off.
+     * 任何来源的原版生命恢复在原版的脉冲时治疗血量池（III：剩余时长每 12 刻一次，第一次立即发生），每个部位 +10，损毁部位也包括在内，
+     * 不超过该部位的上限；血量模式关闭时什么都不做。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void stimulatedAndRegeneratingChangeStamina(TestContext context) {
+    public void regenerationHealsThePoolOnVanillaTiming(TestContext context) {
+        var regeneration = StatusEffects.REGENERATION.value();
+        check(regeneration.canApplyUpdateEffect(300, 2) && regeneration.canApplyUpdateEffect(288, 2)
+                && !regeneration.canApplyUpdateEffect(299, 2) && !regeneration.canApplyUpdateEffect(294, 2)
+                && regeneration.canApplyUpdateEffect(50, 0) && !regeneration.canApplyUpdateEffect(49, 0)
+                && regeneration.canApplyUpdateEffect(7, 6), "vanilla 1.21.1: 50 >> amplifier, every tick at 0");
+        Round round = new Round(context, "regeneration");
+        try {
+            round.begin(true);
+            round.body.setMaxHealth(BodyPart.ABDOMEN, 50);
+            round.body.setHealth(BodyPart.ABDOMEN, 45);
+            round.body.setHealth(BodyPart.LEFT_ARM, 0);
+            round.body.setHealth(BodyPart.CHEST, 60);
+            round.body.setHealth(BodyPart.HEAD, 30);
+            round.body.setHealth(BodyPart.RIGHT_LEG, 1);
+            // Not a medical item: the command's way. / 不是医疗物品：与指令相同的方式。
+            round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 300, 2));
+            StatusEffectInstance instance = round.player.getStatusEffect(StatusEffects.REGENERATION);
+            check(instance != null, "Regeneration III on");
+            instance.update(round.player, () -> {
+            });
+            check(round.body.health(BodyPart.LEFT_ARM) == 10 && round.body.health(BodyPart.CHEST) == 70
+                    && round.body.health(BodyPart.HEAD) == 35 && round.body.health(BodyPart.ABDOMEN) == 50
+                    && round.body.health(BodyPart.RIGHT_LEG) == 11 && round.body.health(BodyPart.LEFT_LEG) == 65,
+                    "the first pulse at 300: +10 on every part, destroyed included, to the max");
+            for (int tick = 0; tick < 11; tick++) {
+                instance.update(round.player, () -> {
+                });
+            }
+            check(round.body.health(BodyPart.LEFT_ARM) == 10 && instance.getDuration() == 288,
+                    "nothing in between: " + round.body.health(BodyPart.LEFT_ARM) + " at " + instance.getDuration());
+            instance.update(round.player, () -> {
+            });
+            check(round.body.health(BodyPart.LEFT_ARM) == 20 && round.body.health(BodyPart.CHEST) == 80,
+                    "the next pulse 12 ticks later");
+
+            round.mode.setEnabled(false);
+            round.body.setHealth(BodyPart.LEFT_ARM, 0);
+            regeneration.applyUpdateEffect(round.player, 2);
+            check(round.body.health(BodyPart.LEFT_ARM) == 0, "health mode off: the pool is not healed");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Max stamina: vigor +0.5 per level, regeneration fatigue −0.5, summed; regeneration: vigor ×(1 + 0.5 per level),
+     * fatigue ×0.5, multiplied. / 体力上限：活力每级 +0.5，再生疲劳 −0.5，相加；体力恢复：活力 ×(1 + 每级 0.5)，再生疲劳 ×0.5，相乘。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void vigorAndRegenerationFatigueChangeStamina(TestContext context) {
         Round round = new Round(context, "stamina");
         try {
             round.begin(true);
             ServerPlayerEntity player = round.player;
             PlayerStaminaComponent stamina = PlayerStaminaComponent.KEY.get(player);
-            player.addStatusEffect(new StatusEffectInstance(MedicalEffects.stimulated(), 200));
+            player.addStatusEffect(new StatusEffectInstance(MedicalEffects.vigor(), 200));
             stamina.reset();
             MedicalStamina.tick(player);
             check(stamina.isInfiniteStamina() && modifier(player) == 0.0, "infinite stamina: no modifier");
             stamina.setMaxSprintTime(100);
             MedicalStamina.tick(player);
-            check(modifier(player) == 0.5, "stimulated +0.5: " + modifier(player));
-            player.addStatusEffect(new StatusEffectInstance(MedicalEffects.regenerating(), 200));
+            check(MedicalStamina.vigorLevel(player) == 1 && modifier(player) == 0.5, "Vigor I +0.5: " + modifier(player));
+            player.addStatusEffect(new StatusEffectInstance(MedicalEffects.regenFatigue(), 200));
             MedicalStamina.tick(player);
-            check(modifier(player) == 0.0, "both: they add up to nothing: " + modifier(player));
-            player.removeStatusEffect(MedicalEffects.stimulated());
+            check(modifier(player) == 0.0, "Vigor I and the fatigue add up to nothing: " + modifier(player));
+            player.removeStatusEffect(MedicalEffects.vigor());
+            player.addStatusEffect(new StatusEffectInstance(MedicalEffects.vigor(), 200, 1));
             MedicalStamina.tick(player);
-            check(modifier(player) == -0.5, "regenerating −0.5: " + modifier(player));
-            player.removeStatusEffect(MedicalEffects.regenerating());
+            check(MedicalStamina.vigorLevel(player) == 2 && modifier(player) == 0.5,
+                    "Vigor II +1.0 with the fatigue: " + modifier(player));
+            player.removeStatusEffect(MedicalEffects.regenFatigue());
+            MedicalStamina.tick(player);
+            check(modifier(player) == 1.0, "Vigor II +1.0: " + modifier(player));
+
+            stamina.setSprintingTicks(12F);
+            MedicalStamina.scaleRegeneration(player, 10F);
+            check(stamina.getSprintingTicks() == 14F, "Vigor II: +2 becomes +4: " + stamina.getSprintingTicks());
+            player.removeStatusEffect(MedicalEffects.vigor());
+            player.addStatusEffect(new StatusEffectInstance(MedicalEffects.regenFatigue(), 200));
+            MedicalStamina.tick(player);
+            check(MedicalStamina.vigorLevel(player) == 0 && modifier(player) == -0.5, "fatigue −0.5: " + modifier(player));
+            stamina.setSprintingTicks(12F);
+            MedicalStamina.scaleRegeneration(player, 10F);
+            check(stamina.getSprintingTicks() == 11F, "fatigue: +2 becomes +1: " + stamina.getSprintingTicks());
+            player.removeStatusEffect(MedicalEffects.regenFatigue());
             MedicalStamina.tick(player);
             check(modifier(player) == 0.0, "none: removed");
             stamina.reset();
 
-            check(MedicalRules.staminaRegenMultiplier(true, false) == 1.5
-                    && MedicalRules.staminaRegenMultiplier(false, true) == 0.5
-                    && MedicalRules.staminaRegenMultiplier(true, true) == 0.75
-                    && MedicalRules.staminaRegenMultiplier(false, false) == 1.0, "regeneration factors multiply");
-            check(MedicalRules.scaledStamina(10F, 12F, 100, 1.5) == 13F, "stimulated: +2 becomes +3");
-            check(MedicalRules.scaledStamina(10F, 12F, 100, 0.5) == 11F, "regenerating: +2 becomes +1");
+            check(MedicalRules.maxStaminaModifier(1, false) == 0.5 && MedicalRules.maxStaminaModifier(3, false) == 1.5
+                    && MedicalRules.maxStaminaModifier(0, true) == -0.5 && MedicalRules.maxStaminaModifier(1, true) == 0.0
+                    && MedicalRules.maxStaminaModifier(0, false) == 0.0, "max: vigor levels and the fatigue add");
+            check(MedicalRules.staminaRegenMultiplier(1, false) == 1.5
+                    && MedicalRules.staminaRegenMultiplier(2, false) == 2.0
+                    && MedicalRules.staminaRegenMultiplier(0, true) == 0.5
+                    && MedicalRules.staminaRegenMultiplier(1, true) == 0.75
+                    && MedicalRules.staminaRegenMultiplier(2, true) == 1.0
+                    && MedicalRules.staminaRegenMultiplier(0, false) == 1.0, "regeneration factors multiply");
+            check(MedicalRules.scaledStamina(10F, 12F, 100, 1.5) == 13F, "Vigor I: +2 becomes +3");
+            check(MedicalRules.scaledStamina(10F, 12F, 100, 0.5) == 11F, "fatigue: +2 becomes +1");
             check(MedicalRules.scaledStamina(99F, 100F, 100, 1.5) == 100F, "never past the max");
             check(MedicalRules.scaledStamina(12F, 10F, 100, 1.5) == 10F, "a spending tick is left alone");
         } finally {
@@ -632,9 +764,30 @@ public final class MedicalItemsGameTest implements FabricGameTest {
         return duration(player, BodyConditionEffects.sedation());
     }
 
+    /** 40 on the chest by a knife. / 刀对胸部造成 40 点。 */
+    private static BodyHitOutcome hitChest(Round round) {
+        return BodyDamageService.damage(round.player, EnumSet.of(BodyPart.CHEST), 40, round.other,
+                GameConstants.DeathReasons.KNIFE);
+    }
+
     /**
-     * Whether {@code effect} is on with no HUD icon and no particles (owner 2026-12-01: these effects have no icon).
-     * {@code effect} 是否生效且无 HUD 图标、无粒子（所有者 2026-12-01：这些效果没有图标）。
+     * Whether {@code effect} is on with its HUD icon and no particles. / {@code effect} 是否生效、显示 HUD 图标且无粒子。
+     */
+    private static boolean shown(ServerPlayerEntity player,
+                                 net.minecraft.registry.entry.RegistryEntry<net.minecraft.entity.effect.StatusEffect> effect) {
+        StatusEffectInstance instance = player.getStatusEffect(effect);
+        return instance != null && instance.shouldShowIcon() && !instance.shouldShowParticles();
+    }
+
+    private static int amplifier(ServerPlayerEntity player,
+                                 net.minecraft.registry.entry.RegistryEntry<net.minecraft.entity.effect.StatusEffect> effect) {
+        StatusEffectInstance instance = player.getStatusEffect(effect);
+        return instance == null ? -1 : instance.getAmplifier();
+    }
+
+    /**
+     * Whether {@code effect} is on with no HUD icon and no particles (the hidden regeneration fatigue).
+     * {@code effect} 是否生效且无 HUD 图标、无粒子（隐藏的再生疲劳）。
      */
     private static boolean hidden(ServerPlayerEntity player,
                                   net.minecraft.registry.entry.RegistryEntry<net.minecraft.entity.effect.StatusEffect> effect) {

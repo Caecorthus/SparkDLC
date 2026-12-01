@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
+import dev.caecorthus.sparkdlc.health.medical.MedicalEffects;
 import java.util.Set;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.registry.entry.RegistryEntry;
@@ -36,7 +37,7 @@ record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Se
      * 用例可以给予的输入效果；镜像效果只由服务给出。
      */
     enum Effect {
-        SEDATION, LAST_STAND, FEAR, BLOODLUST;
+        SEDATION, LAST_STAND, FEAR, BLOODLUST, VIGOR;
 
         /** Looked up when used: the effects are registered by the mod initializer. / 使用时才查找：效果由模组初始化器注册。 */
         RegistryEntry<StatusEffect> entry() {
@@ -45,6 +46,7 @@ record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Se
                 case LAST_STAND -> BodyConditionEffects.lastStand();
                 case FEAR -> BodyConditionEffects.fear();
                 case BLOODLUST -> BodyConditionEffects.bloodlust();
+                case VIGOR -> MedicalEffects.vigor();
             };
         }
     }

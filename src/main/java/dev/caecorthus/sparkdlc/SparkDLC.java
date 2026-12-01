@@ -345,10 +345,10 @@ public final class SparkDLC implements ModInitializer {
         // The arm strain of a hand action observes Fabric's five interaction callbacks from a phase of its own.
         // 手部动作造成的手臂劳损在自己的阶段中观察 Fabric 的五个交互回调。
         BodyConditionArmStrain.register();
-        // Medical items (2026-12-01): their three effects, then the inventory sessions and the stamina of two of the
-        // effects, each an end-of-tick step appended after the body conditions' own.
-        // 医疗物品（2026-12-01）：先注册其三个效果，再注册背包会话与其中两个效果的体力部分，各为一个刻末步骤，追加在伤病状态
-        // 自身的步骤之后。
+        // Medical items (2026-12-01): their two effects (vigor, the hidden regeneration fatigue), then the inventory
+        // sessions and the stamina of the two effects, each an end-of-tick step appended after the body conditions' own.
+        // 医疗物品（2026-12-01）：先注册其两个效果（活力、隐藏的再生疲劳），再注册背包会话与这两个效果的体力部分，各为一个刻末
+        // 步骤，追加在伤病状态自身的步骤之后。
         MedicalEffects.register();
         MedicalSessions.register();
         MedicalStamina.register();
@@ -479,14 +479,20 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.health.BodyDamageService.registerRepeat(
                 dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService::repeatsShieldedHit);
 
-        // Last of the immunities, the R-03 serum (2026-12-01): every hit on a player with the effect gets a ×0.75 factor
-        // on every part and goes on; it voids nothing and spends nothing, so its place after every veto only means a
-        // voided hit is never scaled. The factor is collected with the others and applied, before armour, only when
-        // the hit lands (BodyDamageService); every later rule, shields included, is asked about the unscaled BodyHit.
-        // 免疫的最后一项，R-03 试验剂（2026-12-01）：带有该效果的玩家所受的每一击在每个部位上得到 ×0.75 的系数后继续；它不判
-        // 无效也不消耗任何东西，因此排在所有否决之后只意味着被判无效的受击从不被缩放。该系数与其他系数一起收集，只在受击落下时
-        // 于护甲之前生效（BodyDamageService）；之后的每条规则（包括护盾）被询问时看到的都是未缩放的 BodyHit。
-        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(MedicalEffects::answerR03Hit);
+        // Last of the immunities, vanilla Resistance on the pool (owner revision 2026-12-01; the R-03 serum gives
+        // Resistance II): every hit on a player with Resistance, from any source, gets vanilla's factor
+        // max(0, 1 − 0.2 × (amplifier + 1)) on every part and goes on, except a source vanilla's Resistance lets
+        // through (BYPASSES_RESISTANCE: the void, /kill); at V and above the factor is 0 and the hit is voided. It
+        // spends nothing, so its place after every veto only means a hit already voided is never scaled. The factor is
+        // collected with the others and applied, before armour, only when the hit lands (BodyDamageService); every
+        // later rule, shields included, is asked about the unscaled BodyHit. A condition's damage (bleed ticks,
+        // strain) asks no rule and is not reduced.
+        // 免疫的最后一项，原版抗性提升作用于血量池（所有者修订 2026-12-01；R-03 试验剂给予抗性提升 II）：带有抗性提升（任何来源）
+        // 的玩家所受的每一击在每个部位上得到原版系数 max(0, 1 − 0.2 × (等级 + 1)) 后继续，原版抗性放过的来源
+        // （BYPASSES_RESISTANCE：虚空、/kill）除外；V 级及以上系数为 0，受击判为无效。它不消耗任何东西，因此排在所有否决之后只意味着
+        // 已被判无效的受击从不被缩放。该系数与其他系数一起收集，只在受击落下时于护甲之前生效（BodyDamageService）；之后的每条规则
+        // （包括护盾）被询问时看到的都是未缩放的 BodyHit。伤病伤害（出血跳伤、劳损）不询问任何规则，不减免。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(MedicalEffects::answerResistanceHit);
     }
 
     /**

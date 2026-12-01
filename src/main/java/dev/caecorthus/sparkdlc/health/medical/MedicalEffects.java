@@ -1,51 +1,89 @@
 package dev.caecorthus.sparkdlc.health.medical;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectCategory;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.registry.tag.DamageTypeTags;
+import net.minecraft.server.network.ServerPlayerEntity;
 
 import java.util.Arrays;
 
 /**
- * The status effects of the medical items (owner 2026-12-01), registered once from {@code SparkDLC#registerBodyHealth}
- * right after the body conditions' effects. Stable ids, names {@code effect.sparkdlc.<id>}, no icon of their own
- * (owner 2026-12-01: no {@code mob_effect} texture ships, the items apply them with no particles and
- * {@code showIcon = false}, and the portrait's head marks leave them out); all beneficial, given by the items (a new
- * dose restarts the full duration) or by {@code /effect}:
- * <ul>
- *     <li>{@code sparkdlc:stimulated} (Stamina Stimulant, 60 s): Wathe's max stamina +50 %, stamina regeneration ×1.5
- *     ({@link MedicalStamina});</li>
- *     <li>{@code sparkdlc:regenerating} (Regenerative Injector, 15 s): every part +10 HP a second
- *     ({@link MedicalEffect}); max stamina −50 %, regeneration ×0.5;</li>
- *     <li>{@code sparkdlc:r03} (R-03 Serum, 60 s): every hit's body damage ×0.75 on every part
- *     ({@link #answerR03Hit}, the last immunity of {@code SparkDLC#registerBodyHitRules}); a bleed tick or a strain is a
- *     condition's damage, which no rule is asked about, so it is not reduced.</li>
- * </ul>
- * With health mode off the effects still exist; their body effects do nothing (the pool is not hit or healed).
+ * The status effects of the medical items and what two vanilla effects do to the body pool (owner revision
+ * 2026-12-01).
  *
- * 医疗物品的状态效果（所有者 2026-12-01），由 {@code SparkDLC#registerBodyHealth} 在伤病状态效果之后注册一次。稳定 id，名称
- * {@code effect.sparkdlc.<id>}，没有自己的图标（所有者 2026-12-01：不附带 {@code mob_effect} 贴图，物品施加时无粒子且
- * {@code showIcon = false}，肖像的头部标记也不显示它们）；全部为有益效果，由物品给予（再次使用会重新开始完整时长）或由
- * {@code /effect} 给予：
+ * <p><b>Our effects</b>, registered once from {@code SparkDLC#registerBodyHealth} right after the body conditions'
+ * effects, names {@code effect.sparkdlc.<id>}:</p>
  * <ul>
- *     <li>{@code sparkdlc:stimulated}（耐力增强剂，60 秒）：Wathe 体力上限 +50%，体力恢复 ×1.5（{@link MedicalStamina}）；</li>
- *     <li>{@code sparkdlc:regenerating}（再生强效剂，15 秒）：每个部位每秒恢复 10 点（{@link MedicalEffect}）；体力上限 −50%，
- *     恢复 ×0.5；</li>
- *     <li>{@code sparkdlc:r03}（R-03 试验剂，60 秒）：每次受击在每个部位上的伤害 ×0.75（{@link #answerR03Hit}，
- *     {@code SparkDLC#registerBodyHitRules} 的最后一个免疫）；出血跳伤与劳损属于伤病伤害，不询问任何规则，因此不减免。</li>
+ *     <li>{@code sparkdlc:vigor} (活力 / Vigor), beneficial, with its own icon ({@code textures/mob_effect/vigor.png},
+ *     white on transparent) and a mark on the portrait's head: amplifier {@code a} gives Wathe's max stamina
+ *     {@code +50 % × (a + 1)} and stamina regeneration {@code ×(1 + 0.5 × (a + 1))} ({@link MedicalStamina}). The
+ *     stimulant gives Vigor I for 60 s, icon shown, no particles.</li>
+ *     <li>{@code sparkdlc:regen_fatigue} (再生疲劳 / Regeneration Fatigue), harmful and hidden: no texture ships, the
+ *     injector applies it with {@code showIcon = false} and no particles, and the portrait leaves it out. It carries
+ *     the injector's max stamina −50 % and stamina regeneration ×0.5 for the 15 s of its Regeneration.</li>
  * </ul>
+ *
+ * <p><b>Vanilla effects on the pool</b>, whatever gave them ({@code /effect}, a beacon, an item of this mod):</p>
+ * <ul>
+ *     <li>Resistance ({@link #answerResistanceHit}, the last immunity of {@code SparkDLC#registerBodyHitRules}): every
+ *     body hit is scaled on every part by vanilla's factor ({@link MedicalRules#resistanceFactor}: I −20 %, II −40 %,
+ *     V and above the hit is void), except a source in {@code BYPASSES_RESISTANCE} (the void, {@code /kill}), which
+ *     vanilla's Resistance lets through too. The body pool takes the hit before vanilla's {@code modifyAppliedDamage}
+ *     would apply Resistance, so this is the only place it acts. A condition's damage (bleed ticks, strain) asks no
+ *     rule and is not reduced. The R-03 serum gives Resistance II for 60 s.</li>
+ *     <li>Regeneration ({@link #regenerationPulse}, from {@code mixin.health.medical.RegenerationStatusEffectBodyHealMixin}):
+ *     at each of vanilla's pulses (whenever {@code RegenerationStatusEffect.applyUpdateEffect} runs: every
+ *     {@code 50 >> amplifier} ticks of the remaining duration, every tick when that is 0, III every 12 ticks), every
+ *     part of a server player the pool covers gains {@link MedicalRules#REGENERATION_HEAL_PER_PULSE}, a destroyed part
+ *     included, up to its current maximum. Vanilla's own +1 health still follows: it is left alone, and Wathe's
+ *     vanilla health does not count in health mode. The injector gives Regeneration III for 15 s.</li>
+ * </ul>
+ * Item doses go through vanilla's {@code addStatusEffect}: the same level restarts at the full duration, a stronger or
+ * longer instance from elsewhere is kept and the dose waits beneath it. With health mode off the effects still exist;
+ * their body effects do nothing (the pool is not hit or healed).
+ *
+ * 医疗物品的状态效果，以及两个原版效果对部位血量池的作用（所有者修订 2026-12-01）。
+ *
+ * <p><b>本模组的效果</b>，由 {@code SparkDLC#registerBodyHealth} 在伤病状态效果之后注册一次，名称为
+ * {@code effect.sparkdlc.<id>}：</p>
+ * <ul>
+ *     <li>{@code sparkdlc:vigor}（活力），有益，有自己的图标（{@code textures/mob_effect/vigor.png}，透明底白色），并在正面像头部
+ *     显示标记：等级 {@code a} 使 Wathe 体力上限 {@code +50% × (a + 1)}、体力恢复 {@code ×(1 + 0.5 × (a + 1))}
+ *     （{@link MedicalStamina}）。耐力增强剂给予 60 秒活力 I，显示图标、无粒子。</li>
+ *     <li>{@code sparkdlc:regen_fatigue}（再生疲劳），有害且隐藏：不附带贴图，强效剂以 {@code showIcon = false}、无粒子施加，
+ *     正面像也不显示。它承载强效剂在其生命恢复的 15 秒内体力上限 −50%、体力恢复 ×0.5 的效果。</li>
+ * </ul>
+ *
+ * <p><b>原版效果作用于血量池</b>，无论来源（{@code /effect}、信标、本模组的物品）：</p>
+ * <ul>
+ *     <li>抗性提升（{@link #answerResistanceHit}，{@code SparkDLC#registerBodyHitRules} 的最后一个免疫）：每次部位受击在每个部位上
+ *     按原版系数缩放（{@link MedicalRules#resistanceFactor}：I −20%、II −40%、V 及以上整击无效），{@code BYPASSES_RESISTANCE}
+ *     中的来源（虚空、{@code /kill}）除外，原版抗性同样放过它们。血量池在原版 {@code modifyAppliedDamage} 计算抗性之前就接下受击，
+ *     因此只有这里生效。伤病伤害（出血跳伤、劳损）不询问规则，不减免。R-03 试验剂给予 60 秒抗性提升 II。</li>
+ *     <li>生命恢复（{@link #regenerationPulse}，由 {@code mixin.health.medical.RegenerationStatusEffectBodyHealMixin} 调用）：在原版的
+ *     每次脉冲（每当 {@code RegenerationStatusEffect.applyUpdateEffect} 执行：剩余时长每 {@code 50 >> amplifier} 刻一次，该值为 0
+ *     时每刻一次，III 为每 12 刻），血量池覆盖的服务端玩家的每个部位恢复 {@link MedicalRules#REGENERATION_HEAL_PER_PULSE} 点，损毁
+ *     部位也包括在内，至其当前上限。原版自身的 +1 生命照常发生：不去改动它，血量模式下 Wathe 的原版生命不计。再生强效剂给予 15 秒
+ *     生命恢复 III。</li>
+ * </ul>
+ * 物品给予效果时经由原版 {@code addStatusEffect}：同等级会重新开始完整时长，其他来源更强或更长的实例会保留，这一剂在其下等待。
  * 血量模式关闭时效果依然存在；其对身体的作用不生效（血量池既不受击也不被治疗）。
  */
 public final class MedicalEffects {
-    private static RegistryEntry<StatusEffect> stimulated;
-    private static RegistryEntry<StatusEffect> regenerating;
-    private static RegistryEntry<StatusEffect> r03;
+    private static RegistryEntry<StatusEffect> vigor;
+    private static RegistryEntry<StatusEffect> regenFatigue;
     private static boolean registered;
 
     private MedicalEffects() {
@@ -55,43 +93,63 @@ public final class MedicalEffects {
         if (registered) {
             return;
         }
-        stimulated = register("stimulated", 0xE8A33D, false);
-        regenerating = register("regenerating", 0x58C46A, true);
-        r03 = register("r03", 0x6F8FD8, false);
+        vigor = register("vigor", StatusEffectCategory.BENEFICIAL, 0xE8A33D);
+        regenFatigue = register("regen_fatigue", StatusEffectCategory.HARMFUL, 0x7D7468);
         registered = true;
     }
 
-    private static RegistryEntry<StatusEffect> register(String id, int color, boolean regenerates) {
-        return Registry.registerReference(Registries.STATUS_EFFECT, SparkDLC.id(id),
-                new MedicalEffect(StatusEffectCategory.BENEFICIAL, color, regenerates));
+    private static RegistryEntry<StatusEffect> register(String id, StatusEffectCategory category, int color) {
+        return Registry.registerReference(Registries.STATUS_EFFECT, SparkDLC.id(id), new MedicalEffect(category, color));
     }
 
-    public static RegistryEntry<StatusEffect> stimulated() {
-        return ready(stimulated);
+    /** {@code sparkdlc:vigor}. / 活力。 */
+    public static RegistryEntry<StatusEffect> vigor() {
+        return ready(vigor);
     }
 
-    public static RegistryEntry<StatusEffect> regenerating() {
-        return ready(regenerating);
-    }
-
-    public static RegistryEntry<StatusEffect> r03() {
-        return ready(r03);
+    /** {@code sparkdlc:regen_fatigue}, hidden. / 再生疲劳，隐藏。 */
+    public static RegistryEntry<StatusEffect> regenFatigue() {
+        return ready(regenFatigue);
     }
 
     /**
-     * The R-03 rule, an immunity of the body pool registered last ({@code SparkDLC#registerBodyHitRules}): while the
-     * victim has {@code sparkdlc:r03}, the hit is scaled by {@link MedicalRules#R03_DAMAGE_FACTOR} on every part,
-     * before armour; otherwise it passes. It spends nothing.
-     * R-03 规则，部位血量池最后注册的免疫（{@code SparkDLC#registerBodyHitRules}）：受害者带有 {@code sparkdlc:r03} 时，这一击在
-     * 每个部位上于护甲之前按 {@link MedicalRules#R03_DAMAGE_FACTOR} 缩放；否则放行。不消耗任何东西。
+     * Vanilla Resistance on the body pool, an immunity registered last ({@code SparkDLC#registerBodyHitRules}): while
+     * the victim has Resistance, a hit whose source vanilla's Resistance would reduce is scaled on every part by
+     * {@link MedicalRules#resistanceFactor} of its amplifier; otherwise it passes. It spends nothing.
+     * 原版抗性提升作用于部位血量池，最后注册的一项免疫（{@code SparkDLC#registerBodyHitRules}）：受害者带有抗性提升时，原版抗性会
+     * 减免其来源的受击在每个部位上按其等级的 {@link MedicalRules#resistanceFactor} 缩放；否则放行。不消耗任何东西。
      */
-    public static BodyHitAnswer answerR03Hit(BodyHit hit) {
-        if (!hit.victim().hasStatusEffect(r03())) {
+    public static BodyHitAnswer answerResistanceHit(BodyHit hit) {
+        StatusEffectInstance resistance = hit.victim().getStatusEffect(StatusEffects.RESISTANCE);
+        if (resistance == null || hit.source().isIn(DamageTypeTags.BYPASSES_RESISTANCE)) {
+            return BodyHitAnswer.pass();
+        }
+        float factor = MedicalRules.resistanceFactor(resistance.getAmplifier());
+        if (factor >= 1.0F) {
             return BodyHitAnswer.pass();
         }
         float[] factors = new float[BodyPart.values().length];
-        Arrays.fill(factors, MedicalRules.R03_DAMAGE_FACTOR);
+        Arrays.fill(factors, factor);
         return BodyHitAnswer.scaled(factors);
+    }
+
+    /**
+     * One pulse of vanilla Regeneration on the body pool: every part of {@code entity} +
+     * {@link MedicalRules#REGENERATION_HEAL_PER_PULSE} up to its current maximum, a destroyed part included, when
+     * {@code entity} is a server player the pool covers ({@link BodyDamageService#applies}); nothing otherwise (a
+     * client's own prediction of the effect included). Called by the mixin each time vanilla applies Regeneration.
+     * 原版生命恢复在部位血量池上的一次脉冲：当 {@code entity} 是血量池覆盖的服务端玩家（{@link BodyDamageService#applies}）时，其每个
+     * 部位恢复 {@link MedicalRules#REGENERATION_HEAL_PER_PULSE} 点，至当前上限，损毁部位也包括在内；否则什么都不做（包括客户端
+     * 对该效果的本地预测）。每当原版施加生命恢复时由 mixin 调用。
+     */
+    public static void regenerationPulse(LivingEntity entity) {
+        if (!(entity instanceof ServerPlayerEntity player) || !BodyDamageService.applies(player)) {
+            return;
+        }
+        BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
+        for (BodyPart part : BodyPart.values()) {
+            body.heal(part, MedicalRules.REGENERATION_HEAL_PER_PULSE);
+        }
     }
 
     private static RegistryEntry<StatusEffect> ready(RegistryEntry<StatusEffect> effect) {

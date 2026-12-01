@@ -14,6 +14,13 @@ public final class SphinxHaoGunRules {
      * 拳头射线的回溯命中箱余量，与电击枪的 0.2 相同：拳头不比电击镖细。
      */
     public static final double HIT_MARGIN = 0.2;
+    /**
+     * Health mode: what one {@code sphinx_hao_fist_ammo} fist deals to the body part it strikes, in vanilla points (85
+     * body points, through the armour over that part). The owner's damage sheet, 2026-11-30.
+     * 血量模式：一发 {@code sphinx_hao_fist_ammo} 拳头对其击中的身体部位造成的伤害，单位为原版点数（85 部位点，经该部位上的
+     * 护甲）。所有者的伤害表，2026-11-30。
+     */
+    public static final float FIST_DAMAGE = 8.5F;
     /** Sound pitches of the shot (owner: piston extend ~1.6). / 射击音效的音调（所有者：活塞伸出约 1.6）。 */
     public static final float FIRE_PISTON_PITCH = 1.6F;
     public static final float FIRE_CROSSBOW_PITCH = 1.3F;
@@ -33,7 +40,17 @@ public final class SphinxHaoGunRules {
     /** Whether a shot killed: decides the shooter's effects. / 一次射击是否击杀：决定射手获得的效果。 */
     public enum Outcome {
         KILL,
-        /** A miss, a block, a shield, or a death a trait intercepted. / 未命中、被挡、护盾或被词条拦截的死亡。 */
+        /**
+         * Health mode only: the fist landed on the body-health pool and the victim lives (owner 2026-11-30): the
+         * NO_KILL effects without the "hit the ghost behind the enemy" line, which a visible wound would make false.
+         * 仅血量模式：拳头落在部位血量池上且受害者存活（所有者 2026-11-30）：未击杀的效果，但没有「嘉豪击中了敌人身后的恶灵」
+         * 这句提示，可见的伤势会让它不再属实。
+         */
+        WOUNDED,
+        /**
+         * A miss, a block, a shield, an immunity, or a death a trait intercepted or that was taken back.
+         * 未命中、被挡、护盾、免疫，或被词条拦截、被撤回的死亡。
+         */
         NO_KILL
     }
 
@@ -54,6 +71,8 @@ public final class SphinxHaoGunRules {
             SphinxHaoRules.KILL_SPEED_TICKS, SphinxHaoRules.KILL_GLOW_TICKS, false);
     private static final ShooterEffects NO_KILL_EFFECTS = new ShooterEffects(SphinxHaoRules.MISS_HAO,
             SphinxHaoRules.MISS_SPEED_AMPLIFIER, SphinxHaoRules.MISS_SPEED_TICKS, 0, true);
+    private static final ShooterEffects WOUNDED_EFFECTS = new ShooterEffects(SphinxHaoRules.MISS_HAO,
+            SphinxHaoRules.MISS_SPEED_AMPLIFIER, SphinxHaoRules.MISS_SPEED_TICKS, 0, false);
 
     private SphinxHaoGunRules() {
     }
@@ -105,8 +124,27 @@ public final class SphinxHaoGunRules {
         return hitPlayer && aliveBefore && deadAfter && !intercepted ? Outcome.KILL : Outcome.NO_KILL;
     }
 
+    /**
+     * {@link #outcome(boolean, boolean, boolean, boolean)} of a fist that landed on the body-health pool:
+     * {@code wounded} says the hit was written to the pool and reached no kill. A kill still needs the death; a
+     * wound that killed nobody is {@link Outcome#WOUNDED}; everything else (absorbed, voided, a kill taken back or
+     * intercepted) stays {@link Outcome#NO_KILL}, as today.
+     * 落在部位血量池上的拳头的 {@link #outcome(boolean, boolean, boolean, boolean)}：{@code wounded} 表示这一击已写入血量池且
+     * 未走到击杀。击杀仍需真正的死亡；没杀死任何人的伤势为 {@link Outcome#WOUNDED}；其余一切（被吸收、被判无效、被撤回或被拦截
+     * 的击杀）与如今一样仍为 {@link Outcome#NO_KILL}。
+     */
+    public static Outcome outcome(boolean hitPlayer, boolean aliveBefore, boolean deadAfter, boolean intercepted,
+                                  boolean wounded) {
+        Outcome outcome = outcome(hitPlayer, aliveBefore, deadAfter, intercepted);
+        return outcome == Outcome.NO_KILL && hitPlayer && wounded ? Outcome.WOUNDED : outcome;
+    }
+
     /** The owner's effects table. / 所有者的效果表。 */
     public static ShooterEffects effects(Outcome outcome) {
-        return outcome == Outcome.KILL ? KILL_EFFECTS : NO_KILL_EFFECTS;
+        return switch (outcome) {
+            case KILL -> KILL_EFFECTS;
+            case WOUNDED -> WOUNDED_EFFECTS;
+            case NO_KILL -> NO_KILL_EFFECTS;
+        };
     }
 }

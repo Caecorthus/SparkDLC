@@ -26,6 +26,10 @@ import org.jetbrains.annotations.Nullable;
  * spends one protection layer (vest, shield block, psycho armour).
  * 同一属性的百分比相加（短枪管 + 装填握把 = 冷却 -55%；短枪管 + 移速握把 = 移速 +40%）。“额外造成一次攻击”指上一次判定未能
  * 击杀时再调用一次 {@code killPlayer}，每次消耗一层保护（防弹衣、盾牌格挡、疯魔护甲）。
+ * In health mode, on a player the body-health pool covers, a shot is one hit of {@link #shotDamage} on the part it
+ * strikes, and each extra attack is one more shield layer that hit pierces ({@link #shieldLayersPierced}).
+ * 血量模式下，对部位血量池覆盖的玩家，一枪就是对其击中部位造成 {@link #shotDamage} 的一击，每次额外攻击则让这一击多击穿一层
+ * 护盾（{@link #shieldLayersPierced}）。
  */
 public final class BanditRevolverRules {
     /** Shop entry id prefix of every part and round; the client puts these on the shop's second page. / 配件与子弹商店条目的 id 前缀。 */
@@ -50,6 +54,16 @@ public final class BanditRevolverRules {
     public static final int RELOAD_GRIP_COOLDOWN_PERCENT = 30;
     public static final double SHORT_BARREL_SPEED_BONUS = 0.15D;
     public static final double SPEED_GRIP_SPEED_BONUS = 0.25D;
+
+    /**
+     * Health mode (owner's damage sheet, 2026-11-30): one shot of a PS12 round is 9 vanilla points (90 body points)
+     * on the part it strikes, through the armour over it; a chamber that reads as no known round counts as a PS12.
+     * 血量模式（所有者伤害表，2026-11-30）：一发 PS12 对其击中的部位造成 9 点原版伤害（90 点部位伤害），经过该部位的护甲；
+     * 无法识别的弹巢内容按 PS12 计。
+     */
+    public static final float PS12_SHOT_DAMAGE = 9.0F;
+    /** Health mode: one shot of a PS12B round, 11 (owner's damage sheet, 2026-11-30). / 血量模式：一发 PS12B，11 点（所有者伤害表，2026-11-30）。 */
+    public static final float PS12B_SHOT_DAMAGE = 11.0F;
 
     /** Opening lock, same as Wathe's revolver at round start. / 开局锁，与 Wathe 左轮开局冷却一致。 */
     public static final int OPENING_COOLDOWN_TICKS = 60 * 20;
@@ -115,5 +129,23 @@ public final class BanditRevolverRules {
             hits += ammo.extraHits();
         }
         return hits;
+    }
+
+    /**
+     * Health mode: the damage of one shot of {@code ammo} (null, a chamber that reads as no known round: PS12's).
+     * 血量模式：一发 {@code ammo} 的伤害（null，即无法识别的弹巢内容：按 PS12）。
+     */
+    public static float shotDamage(@Nullable BanditAmmo ammo) {
+        return ammo == BanditAmmo.PS12B ? PS12B_SHOT_DAMAGE : PS12_SHOT_DAMAGE;
+    }
+
+    /**
+     * Health mode (owner 2026-11-30): the extra attacks of a shot (long barrel, PS12B) are no extra damage but shield
+     * layers its one hit breaks through, one each: {@link #hits} less the first.
+     * 血量模式（所有者 2026-11-30）：一枪的额外攻击（长枪管、PS12B）不再是额外伤害，而是这一击各多击穿一层护盾：
+     * {@link #hits} 减去第一次。
+     */
+    public static int shieldLayersPierced(@Nullable BanditAttachment barrel, @Nullable BanditAmmo ammo) {
+        return hits(barrel, ammo) - 1;
     }
 }

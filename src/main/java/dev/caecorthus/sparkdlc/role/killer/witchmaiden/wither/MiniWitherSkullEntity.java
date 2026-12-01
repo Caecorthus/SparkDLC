@@ -4,6 +4,10 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPuppetHits;
@@ -17,6 +21,8 @@ import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.data.TrackedDataHandlerRegistry;
@@ -39,6 +45,7 @@ import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -160,7 +167,8 @@ public class MiniWitherSkullEntity extends ThrownEntity {
             }
             ServerPlayerEntity lagged = lagCompensatedPlayerHit(from, to);
             if (lagged != null) {
-                hitPlayer(lagged, PotionBlastGeometry.entityImpact(from, to, lagged.getBoundingBox()));
+                hitPlayer(lagged, PotionBlastGeometry.entityImpact(from, to, lagged.getBoundingBox()), from, to,
+                        false);
                 return;
             }
         }
@@ -228,11 +236,13 @@ public class MiniWitherSkullEntity extends ThrownEntity {
         }
         if (hitResult instanceof EntityHitResult entityHit) {
             Entity entity = entityHit.getEntity();
-            Vec3d at = PotionBlastGeometry.entityImpact(getPos(), getPos().add(getVelocity()), entity.getBoundingBox());
+            Vec3d from = getPos();
+            Vec3d to = from.add(getVelocity());
+            Vec3d at = PotionBlastGeometry.entityImpact(from, to, entity.getBoundingBox());
             // Raven Form seam: a crimson skull kills a crow's owner as it kills a player. / 化鸦接缝：赤首像击杀玩家一样处死乌鸦的主人。
             Entity standIn = kind() == Kind.CRIMSON ? BlackRavenCrowHits.projectileStandIn(getOwner(), entity) : entity;
             if (standIn instanceof ServerPlayerEntity player) {
-                hitPlayer(player, at);
+                hitPlayer(player, at, from, to, standIn != entity);
             } else if (kind() == Kind.CRIMSON
                     && MagicianPuppetHits.onCrimsonSkullHit(this, getOwner(), entityHit)) {
                 impacted = true;
@@ -247,8 +257,13 @@ public class MiniWitherSkullEntity extends ThrownEntity {
         }
     }
 
-    /** A player stops the skull: a burst, or the crimson kill. / 玩家挡下头颅：爆炸，或赤首击杀。 */
-    private void hitPlayer(ServerPlayerEntity victim, Vec3d at) {
+    /**
+     * A player stops the skull: a burst, or the crimson kill. {@code from → to} is this tick's flight, the segment
+     * that struck; {@code standIn} says the victim is a Raven Form crow's owner, whom the skull struck through the crow.
+     * 玩家挡下头颅：爆炸，或赤首击杀。{@code from → to} 为本刻的飞行线段，即命中的那一段；{@code standIn} 表示受害者是化鸦
+     * 乌鸦的主人，头颅是通过乌鸦命中他的。
+     */
+    private void hitPlayer(ServerPlayerEntity victim, Vec3d at, Vec3d from, Vec3d to, boolean standIn) {
         if (impacted) {
             return;
         }
@@ -264,14 +279,59 @@ public class MiniWitherSkullEntity extends ThrownEntity {
                 SoundCategory.PLAYERS, 0.5F, 1.6F);
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         // A non-forced kill with the live owner as killer: money, records and every protection apply, and the trait
-        // feature judges a Conscience owner's innocent victim (小脑) from this killer. / 非强制击杀，凶手为在线主人：金币、记录与
-        // 所有防护照常生效，词条功能也据此判定善良主人误杀好人（小脑）。
+        // feature judges a Conscience owner's innocent victim (小脑) from this killer. Where the body-health pool covers
+        // the victim it is a body hit by the same killer, and that kill runs only if the pool is then lethal (strike).
+        // 非强制击杀，凶手为在线主人：金币、记录与所有防护照常生效，词条功能也据此判定善良主人误杀好人（小脑）。部位血量池
+        // 覆盖受害者时，这是同一凶手的一次部位受击，只有血量池因此致死才执行该击杀（strike）。
         if (owner == null || MiniWitherTargeting.mayAffect(owner, victim, game)) {
-            // BEAR: this skull is the Rys-T attack source. / BEAR：这颗头颅即 Rys-T 的攻击来源。
+            // BEAR: this skull is the Rys-T attack source; the body hit lands inside the scope, one roll per skull.
+            // BEAR：这颗头颅即 Rys-T 的攻击来源；部位受击在该作用域内落下，每颗头颅只掷一次骰。
             RangedOriginScope.run(getPos().subtract(getVelocity()), getUuid(),
-                    () -> GameFunctions.killPlayer(victim, true, owner, SparkDlcDeathReasons.CRIMSON_WITHER_SKULL));
+                    () -> strike(world, owner, victim, from, to, standIn));
         }
         discard();
+    }
+
+    /**
+     * The crimson blow on {@code victim}. Where the body-health pool covers a victim the skull itself struck, the
+     * part its flight {@code from → to} enters takes {@link MiniWitherRules#CRIMSON_SKULL_DAMAGE} through the armour
+     * over it, from one step back along the flight, and the old kill runs only if that leaves the pool lethal. The
+     * part is resolved as the skull's own pick was made, rewinding only the view delay ({@code BodyHitboxes.resolve}
+     * with no shooter), for a hit its vanilla collision found as for one its lag-compensated pick found. A skull whose
+     * owner is offline lands with no killer and a damage source without the skull, as its kill had none (so the
+     * Judge's immunity cannot find the owner the kill never named). Nothing of the Gohei depends on the kill (mana and
+     * cooldown are paid at the shot). Elsewhere (health mode off, a victim outside the round) and for a Raven Form
+     * crow's owner ({@code standIn}) the old kill runs as it always did.
+     * 赤首对 {@code victim} 的一击。部位血量池覆盖被头颅直接命中的受害者时，其飞行线段 {@code from → to} 进入的部位经其上
+     * 护甲承受 {@link MiniWitherRules#CRIMSON_SKULL_DAMAGE}，来源为沿飞行方向回退一步处，只有血量池因此致死才执行原有的击杀。
+     * 部位的求法与头颅自身的选取一致，只回溯视图滞后（不带射手的 {@code BodyHitboxes.resolve}），无论命中是原版碰撞还是延迟
+     * 补偿选取找到的。主人离线的头颅以无凶手、伤害来源不含头颅的方式落下，与其击杀没有凶手一致（因此法官的免疫找不到击杀从未
+     * 指明的主人）。御币的任何东西都不依赖击杀（魔力与冷却在射出时
+     * 已支付）。其余情况（血量模式关闭、受害者不在对局中）以及化鸦乌鸦的主人（{@code standIn}）照旧执行原有的击杀。
+     */
+    private void strike(ServerWorld world, @Nullable ServerPlayerEntity owner, ServerPlayerEntity victim, Vec3d from,
+                        Vec3d to, boolean standIn) {
+        Runnable kill = () -> GameFunctions.killPlayer(victim, true, owner, SparkDlcDeathReasons.CRIMSON_WITHER_SKULL);
+        if (standIn || !BodyDamageService.applies(victim)) {
+            kill.run();
+            return;
+        }
+        BodyPart part = BodyHitboxes.resolve(null, victim, from, to).part();
+        // An ownerless skull's kill names nobody and runs in no Judge scope, so the hit must not expose the skull
+        // either: the Judge's pool immunity would read the projectile's remembered owner and refuse a hit that the
+        // kill, with health mode off, is never refused.
+        // 无主头颅的击杀不指明任何人，也不在任何法官作用域内执行，因此受击同样不得暴露头颅：否则法官在血量池上的免疫会读出
+        // 投射物记住的主人，拒绝一次在血量模式关闭时从不会被拒绝的击杀。
+        DamageSource source = owner == null
+                ? world.getDamageSources().create(DamageTypes.THROWN)
+                : world.getDamageSources().thrown(this, owner);
+        BodyDamageService.land(BodyHit
+                .of(victim, source, owner,
+                        SparkDlcDeathReasons.CRIMSON_WITHER_SKULL)
+                .on(EnumSet.of(part), MiniWitherRules.CRIMSON_SKULL_DAMAGE)
+                .from(from.subtract(to.subtract(from)))
+                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .build(), kill);
     }
 
     /** NORMAL/BLESSED burst; CRIMSON just fizzles. / NORMAL/BLESSED 爆炸；CRIMSON 只会消散。 */

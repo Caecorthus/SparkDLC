@@ -37,6 +37,20 @@ public final class SaviorRules {
     public static final int LIGHTSABER_START_COOLDOWN_TICKS = 45 * 20;
     /** Lightsaber kill cooldown: 30 s. The pistol always returns to its 10 s cooldown, kill or miss. / 光剑击杀冷却 30 秒；手枪命中与否都只回 10 秒。 */
     public static final int LIGHTSABER_KILL_COOLDOWN_TICKS = 30 * 20;
+    /**
+     * A fully charged lightsaber hit on the body-health pool, vanilla points (owner's damage sheet, 2026-11-30:
+     * {@code savior_lightsaber.hit = 100}, 1000 body points, more than the whole pool). / 部位血量池上满蓄力光剑的一击，原版
+     * 点数（所有者伤害表，2026-11-30：{@code savior_lightsaber.hit = 100}，即 1000 部位点，超过整个血量池）。
+     */
+    public static final float LIGHTSABER_HIT_DAMAGE = 100.0F;
+    /**
+     * The shield layers a lightsaber hit pierces on the body-health pool: its kill settles up to ten times
+     * ({@link #settleKill}), each settlement able to spend one layer, so the hit pierces nine and a tenth takes it
+     * whole (owner 2026-11-30: extra settlements become extra layers pierced, not extra damage).
+     * 部位血量池上光剑一击击穿的护盾层数：其击杀最多结算十次（{@link #settleKill}），每次结算可消耗一层，因此这一击击穿九层，
+     * 第十层把它整个接下（所有者 2026-11-30：多出的结算变为多击穿的护盾层，而不是多出的伤害）。
+     */
+    public static final int LIGHTSABER_PIERCE_LAYERS = 9;
 
     /** Wathe revolver cooldown: 0 min 10 s. / Wathe 左轮冷却：0 分 10 秒。 */
     public static final int PISTOL_COOLDOWN_TICKS = 200;
@@ -48,6 +62,19 @@ public final class SaviorRules {
     public static final float PISTOL_RECOIL_PITCH = 4.0F;
     /** Wathe's innocent-shooting punishment is scheduled four ticks later. / Wathe 误杀惩罚延迟四刻执行。 */
     public static final int PUNISH_DELAY_TICKS = 4;
+    /**
+     * Health mode (owner's damage sheet, 2026-11-30, {@code savior_pistol.shot}): a pistol shot is 100 vanilla points
+     * (1000 body points, more than the whole pool) on the part it strikes, through the armour over it.
+     * 血量模式（所有者伤害表，2026-11-30，{@code savior_pistol.shot}）：手枪一枪对其击中的部位造成 100 点原版伤害（1000 点部位
+     * 伤害，超过整个血量池），经过该部位的护甲。
+     */
+    public static final float PISTOL_SHOT_DAMAGE = 100.0F;
+    /**
+     * Health mode (owner 2026-11-30): the shield layers a pistol hit breaks through, the nine settlements of
+     * {@link #settleKill} after the first. / 血量模式（所有者 2026-11-30）：手枪一击可击穿的护盾层数，即 {@link #settleKill}
+     * 首次之后的九次结算。
+     */
+    public static final int PISTOL_SHIELD_LAYERS_PIERCED = 9;
     /**
      * Player-inventory indices of the two main rows Wathe's LimitedInventoryScreen locks (only client-side; this mod's
      * LimitedInventoryRows reopens 27–35). The hidden revolver lives at 9 ({@code SaviorLoadoutService}).

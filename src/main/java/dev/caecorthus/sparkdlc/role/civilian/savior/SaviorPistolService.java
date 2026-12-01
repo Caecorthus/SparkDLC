@@ -5,6 +5,9 @@ import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerCompo
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.net.SaviorGunDropS2CPayload;
@@ -57,6 +60,12 @@ import org.jetbrains.annotations.Nullable;
  * 损失（救世主属于警类）。无论命中与否都写入 10 秒冷却，创造模式除外。对局进行中任何存活的持有者都能开枪
  * （{@link SaviorRules#mayUseWeapons}）。词条可通过 {@code SparkTraitsApi.getServerGunTargetRange} 放宽玩家目标容差（潜行的
  * Niko 持有者为 300 格），并经原版冷却写入改写冷却（Niko 60 秒、快速装填、快手），与左轮相同。
+ *
+ * <p>Health mode (owner 2026-11-30): a player the body-health pool covers, not reached through a Raven Form crow, takes
+ * one piercing body hit instead of the ten settlements, and every friendly-fire consequence follows only the target's
+ * real death ({@code shootOnThePool}). Everywhere else the shot is what it was.</p>
+ * <p>血量模式（所有者 2026-11-30）：部位血量池覆盖、且并非经由化鸦乌鸦命中的玩家承受一次带穿透的部位受击，而非十次结算；
+ * 所有误伤后果只跟随目标真正的死亡（{@code shootOnThePool}）。其他情况下这一枪保持原样。</p>
  */
 public final class SaviorPistolService {
     private static boolean registered;
@@ -96,7 +105,8 @@ public final class SaviorPistolService {
         // crow on the shooter's look ray resolves to its owner, so the whole player path below runs on the Black Raven.
         // 客户端发送 RevolverItem.getGunTarget 选中的任意实体。化鸦接缝，与 Wathe 左轮查找一致：射手视线上的乌鸦解析为其
         // 主人，下方整条玩家路径都作用于黑羽鸦。
-        Entity resolved = BlackRavenCrowHits.onGunTargetLookup(shooter, world.getEntityById(targetEntityId));
+        Entity claimed = world.getEntityById(targetEntityId);
+        Entity resolved = BlackRavenCrowHits.onGunTargetLookup(shooter, claimed);
         // The server only accepts a real player within the revolver's lag tolerance; the aim itself is the client's. A
         // substituted owner was already measured on its crow. / 服务端只接受真实玩家且在左轮的延迟容差内；瞄准本身由客户端
         // 决定。被替身的主人已按乌鸦量过距离。
@@ -148,7 +158,12 @@ public final class SaviorPistolService {
         GameRecordManager.recordItemUse(shooter, Registries.ITEM.getId(WatheItems.REVOLVER), target, null);
 
         boolean backfired = false;
-        if (target != null) {
+        // A crow resolved to its owner is a stand-in: its owner is killed outright, as by the knife.
+        // 解析为主人的乌鸦是替身：其主人被直接击杀，与小刀一致。
+        if (target != null && resolved == claimed && BodyDamageService.applies(target)) {
+            shootOnThePool(shooter, target, world, game);
+            BlackRavenCrowTargets.forget(target);
+        } else if (target != null) {
             ShouldPunishGunShooter.PunishResult punishment =
                     ShouldPunishGunShooter.EVENT.invoker().shouldPunish(shooter, target);
             if (punishment != null && punishment.hasCustomPunishment()) {
@@ -184,6 +199,60 @@ public final class SaviorPistolService {
             // 10 s after every shot; a kill grants no extra cooldown. Creative mode never enters cooldown.
             // 每次射击固定 10 秒；击杀不额外增加冷却。创造模式不进入冷却。
             SaviorCooldowns.writeCooldown(shooter, pistol.getItem(), SaviorRules.PISTOL_COOLDOWN_TICKS);
+        }
+    }
+
+    /**
+     * The shot at a player the body-health pool covers (health mode, owner 2026-11-30): one hit of
+     * {@link SaviorRules#PISTOL_SHOT_DAMAGE} on the part the shooter's look strikes, through the armour over it, from
+     * the shooter's eyes, breaking through {@link SaviorRules#PISTOL_SHIELD_LAYERS_PIERCED} shield layers (the ten
+     * settlements); the protections tell this weapon apart themselves by its death reason. The kill is
+     * {@link SaviorRules#settleKill} itself, so a death-saver that cancels the kill is tried again as before. Every
+     * friendly-fire consequence is decided before the hit, while the target is still alive, exactly as the old path
+     * decides it before {@code settleKill} (the punish event, whether the target is a good player, the punishment
+     * policy, whether the shooter is a good player and the backfire roll), but is carried out only after a real death
+     * of the target (owner rule): the custom punishment, the backfire (which then no longer spares the target: the
+     * shot has landed; it is skipped if the target's kill already took the shooter) and the scheduled shot-innocent
+     * punishment. A wound, a voided or an absorbed hit costs the shooter nothing.
+     * 射向部位血量池所覆盖玩家的一枪（血量模式，所有者 2026-11-30）：对射手视线击中的部位造成
+     * {@link SaviorRules#PISTOL_SHOT_DAMAGE} 的一击，经过该部位的护甲，来自射手的眼睛，可击穿
+     * {@link SaviorRules#PISTOL_SHIELD_LAYERS_PIERCED} 层护盾（即十次结算）；各项保护按其死因自行识别这件武器。击杀就是
+     * {@link SaviorRules#settleKill} 本身，因此取消击杀的免死机制仍像以往一样被再次尝试。所有误伤后果都在这一击之前、目标仍存活
+     * 时判定，与旧路径在 {@code settleKill} 之前判定完全一致（惩罚事件、目标是否为好人、惩罚策略、射手是否为好人以及走火判定），
+     * 但只在目标真正死亡之后才执行（所有者规则）：自定义惩罚、走火（此时不再让目标幸免：子弹已经落下；若目标的击杀已让射手死亡
+     * 则跳过）以及延后执行的误杀惩罚。造成伤势、被判无效或被吸收的一击不让射手付出任何代价。
+     */
+    private static void shootOnThePool(ServerPlayerEntity shooter, ServerPlayerEntity target, ServerWorld world,
+                                       GameWorldComponent game) {
+        ShouldPunishGunShooter.PunishResult punishment =
+                ShouldPunishGunShooter.EVENT.invoker().shouldPunish(shooter, target);
+        boolean custom = punishment != null && punishment.hasCustomPunishment();
+        // Everything is decided while the target is still alive, in the old path's order, so a kill hook of the
+        // target's death cannot change it. / 一切都在目标仍存活时按旧路径的顺序判定，目标死亡时的击杀钩子无法改变它。
+        boolean innocent = !custom && SaviorRules.isGoodPlayer(target, game) && !shooter.isCreative()
+                && (punishment == null || punishment.shouldPunish());
+        ShootInnocentPunishment policy = innocent ? game.getShootInnocentPunishment() : null;
+        boolean backfire = innocent && SaviorRules.isGoodPlayer(shooter, game)
+                && shooter.getRandom().nextFloat() <= game.getBackfireChance();
+        BodyHitOutcome outcome = BodyDamageService.land(BodyHit
+                .of(target, world.getDamageSources().playerAttack(shooter), shooter, SaviorRules.PISTOL_DEATH_REASON)
+                .onLook(shooter, SaviorRules.PISTOL_SHOT_DAMAGE)
+                .piercing(SaviorRules.PISTOL_SHIELD_LAYERS_PIERCED)
+                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                .build(), () -> SaviorRules.settleKill(target, shooter, SaviorRules.PISTOL_DEATH_REASON));
+        if (!outcome.victimDied(target)) {
+            return;
+        }
+        if (custom) {
+            Scheduler.schedule(punishment::executeCustomPunishment, SaviorRules.PUNISH_DELAY_TICKS);
+        } else if (backfire) {
+            // A shooter the target's kill already took is not killed again (KillPlayer.BEFORE would still be asked).
+            // 已被目标的击杀带走的射手不再被击杀一次（否则 KillPlayer.BEFORE 仍会被询问）。
+            if (GameFunctions.isPlayerPlayingAndAlive(shooter)) {
+                GameFunctions.killPlayer(shooter, true, shooter, GameConstants.DeathReasons.GUN_BACKFIRE);
+            }
+        } else if (innocent) {
+            Scheduler.schedule(() -> punish(shooter, game, policy), SaviorRules.PUNISH_DELAY_TICKS);
         }
     }
 

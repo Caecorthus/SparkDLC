@@ -87,6 +87,14 @@ public final class SpecterRules {
     // Opening shields: 3 layers per alive real-mood player below 25 sanity. Shields clear with the window.
     // 开启护盾：每个存活的真实理智低于 25 的玩家提供 3 层，窗口结束时清空。
     public static final int SECOND_SKILL_SHIELD_PER_LOW_SANITY = 3;
+    /**
+     * One of the Peachwood Sword's four cuts on the body-health pool, vanilla points (owner's damage sheet,
+     * 2026-11-30: {@code peachwood_sword.hit = 5}, 50 body points; owner 2026-11-30: four cuts per full-charge hit,
+     * each its own hit, each first taken by an Otherworld layer if one is left). / 部位血量池上桃木剑四刀中的一刀，原版点数
+     * （所有者伤害表，2026-11-30：{@code peachwood_sword.hit = 5}，即 50 部位点；所有者 2026-11-30：每次满蓄力攻击四刀，每刀是
+     * 单独的一次受击，若还有里世界护盾层则先被一层接下）。
+     */
+    public static final float PEACHWOOD_CUT_DAMAGE = 5.0F;
     // The HUD colour blends 1:1 with 0x2F2F2F to COLOR: (0xA72F2F + 0x2F2F2F) / 2 = 0x6B2F2F.
     // HUD 颜色与 0x2F2F2F 按 1:1 平均正好是职业色 0x6B2F2F。
     public static final int PRIMARY_HUD_COLOR = 0xA72F2F;

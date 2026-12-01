@@ -29,6 +29,12 @@ import java.util.function.Supplier;
  * nested kills inside the scope (a Bodyguard sacrifice, a death in AFTER, Tofana retaliation) never spend it. The
  * scope is a server-thread {@link ThreadLocal}, restored in {@code finally}. Holds no item, world or registry state,
  * so it is unit-testable.
+ * <p>Health mode (owner 2026-11-30): where the body-health pool covers the victim, the round is not a bare
+ * {@code killPlayer} but a {@code BodyHit} with {@code piercing(budget)}, landed inside {@link #run}
+ * ({@code UsecFirePunishment.land}). The hit dispatcher spends that pierce, one per shield layer, so this scope's
+ * budget is not spent; the scope then only names the round ({@link #scopedAmmo}, {@code piercingShotAmmoId}, which
+ * prices the Democracy Shield) and marks the AXMC for the Otherworld shield, and the kill hooks of the shields that
+ * already answered the hit do not spend a layer again.</p>
  * 稳定契约（所有者 O3，2026-10-07）：AXMC 穿盾。一次步枪击杀就是在限定作用域的穿盾预算内（{@link #run}）执行的一次普通
  * {@code killPlayer(victim, true, shooter, wathe:gun_shot)}：FMJ 2 层，AP 5 层，重炮手词条射击再 +1。只有护盾层
  * 消耗方会通过 {@link #tryPierce} 花费它：NoellesRoles 威士忌 / 铁人 BEFORE 监听（由
@@ -42,6 +48,10 @@ import java.util.function.Supplier;
  * {@code killPlayer}。只有作用域内确切的受害者、击杀者与 {@code wathe:gun_shot} 死因才匹配，因此作用域内的嵌套击杀（保镖牺牲、
  * AFTER 中的死亡、托法娜反击）从不花费预算。作用域是服务端线程上的 {@link ThreadLocal}，在 {@code finally} 中恢复。不持有任何
  * 物品、世界或注册表状态，可直接单测。
+ * <p>血量模式（所有者 2026-11-30）：部位血量池覆盖受害者时，这一发不是单纯的 {@code killPlayer}，而是带
+ * {@code piercing(budget)} 的 {@code BodyHit}，在 {@link #run} 内落下（{@code UsecFirePunishment.land}）。由受击分派器按每层
+ * 护盾花费该穿透，因此本作用域的预算不会被花费；此时作用域只用于标明弹种（{@link #scopedAmmo}、{@code piercingShotAmmoId}，
+ * 供民主盾牌定价）并为里世界护盾标记 AXMC，已对这一击作答的护盾，其击杀钩子不会再消耗一层。</p>
  */
 public final class UsecShieldPierce {
     private static final ThreadLocal<Budget> SCOPE = new ThreadLocal<>();
@@ -56,10 +66,11 @@ public final class UsecShieldPierce {
     }
 
     /**
-     * Runs {@code kill} (the single AXMC {@code killPlayer}) with {@code budget} pierces of {@code ammo} for this exact
-     * shooter and victim; the previous scope comes back afterwards, even on a throw.
-     * 以针对该射手与受害者、弹种为 {@code ammo} 的 {@code budget} 次穿透执行 {@code kill}（唯一的 AXMC {@code killPlayer}）；
-     * 之后恢复原作用域，抛出异常时亦然。
+     * Runs {@code kill} (the single AXMC {@code killPlayer}, or in health mode the landing of the round's hit) with
+     * {@code budget} pierces of {@code ammo} for this exact shooter and victim; the previous scope comes back
+     * afterwards, even on a throw.
+     * 以针对该射手与受害者、弹种为 {@code ammo} 的 {@code budget} 次穿透执行 {@code kill}（唯一的 AXMC {@code killPlayer}，
+     * 血量模式下则是这一发受击的落下）；之后恢复原作用域，抛出异常时亦然。
      */
     public static void run(UUID shooter, UUID victim, UsecAmmoType ammo, int budget, Runnable kill) {
         Budget previous = SCOPE.get();

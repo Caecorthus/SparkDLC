@@ -111,11 +111,11 @@ public final class KnifeBladeGameTest implements FabricGameTest {
      * use key; a stab is accepted only with the blade in the main hand, off cooldown, from the stance or always
      * ready, once per tick; and a blow costs a kill where the pool did not apply or it was lethal. The knife itself
      * has nobody who is always ready: its Veteran and Scavenger sharpen at once and stab from the stance. A profile
-     * carries the numbers of the weapons that are not converted yet.
+     * carries the numbers of the other blades.
      * 所有者给定的数值与纯判定：普通左键 0.1（1 点部位伤害），刺击 7（70 点），架势 200 刻；蓄力自前摇那一刻起算完成；完成的蓄力
      * 每次使用只举起一次架势，对随时可刺的持有者从不举起；能立刻磨好的持有者按下使用键即举起架势；只有刀在主手、不在冷却、
      * 处于架势或随时可刺、且每刻一次的刺击才被接受；血量池不适用或一击致命时，这一击才付出击杀的代价。小刀本身没有随时可刺的
-     * 持有者：它的老兵与清道夫是立刻磨好，并从架势中刺出。配置可以承载尚未改造的武器的数值。
+     * 持有者：它的老兵与清道夫是立刻磨好，并从架势中刺出。配置可以承载其他刀刃的数值。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theRulesOfTheBladeArePure(TestContext context) {
@@ -181,7 +181,8 @@ public final class KnifeBladeGameTest implements FabricGameTest {
         check(BladeRules.tickDown(200) == 199 && BladeRules.tickDown(1) == 0 && BladeRules.tickDown(0) == 0,
                 "the stance counts down to zero and stops there");
 
-        // The weapons that come next: a profile is all a weapon needs. / 接下来的几把武器：一把武器只需要一个配置。
+        // The other blades' shapes (their real profiles: BladeWeaponsGameTest): a profile is all a weapon needs.
+        // 其他刀刃的形态（真实配置见 BladeWeaponsGameTest）：一把武器只需要一个配置。
         BladeProfile kunai = BladeProfile.of(Items.STICK, GameConstants.DeathReasons.KNIFE)
                 .damage(BladeRules.KUNAI_PLAIN_DAMAGE, BladeRules.KUNAI_STAB_DAMAGE)
                 .reach(4.0)

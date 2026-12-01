@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.role.killer.specter;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.BoundItemRules;
@@ -41,7 +43,10 @@ import org.jetbrains.annotations.Nullable;
  *       held; a copy in a hidden slot cannot be used and is removed. Everyone else loses every copy (inventory, cursor,
  *       crafting grid, open container) when the window closes or they stop qualifying.</li>
  *   <li>Only the Specter can be hit. A full-charge hit resolves four knife stabs, one after another: each stab spends
- *       one Otherworld shield layer, so fewer than four remaining layers means the extra stabs kill the Specter.</li>
+ *       one Otherworld shield layer, so fewer than four remaining layers means the extra stabs kill the Specter. On
+ *       the body-health pool (owner 2026-11-30) each stab is one hit of {@link SpecterRules#PEACHWOOD_CUT_DAMAGE}: a
+ *       layer takes it first, and with none left it lands on the part the look strikes, so the extra stabs wound and
+ *       kill only once the pool is lethal.</li>
  *   <li>Bound to the sweep: item frames, armor stands and allays refuse it ({@code UseEntityCallback} FAIL) and a
  *       decorated pot never takes it ({@code DecoratedPotBlockPeachwoodSwordMixin}), so parking a copy never mints
  *       another.</li>
@@ -52,6 +57,8 @@ import org.jetbrains.annotations.Nullable;
  * 副手、光标或 2×2 合成格中的剑视为已持有；隐藏栏位中的剑无法使用，会被移除。其他人在窗口结束或不再符合条件时失去所有副本
  * （背包、光标、合成格与已打开的容器）。
  * 只有幽魂能被命中。满蓄力的一次攻击连续结算 4 次刀刺，每刀消耗 1 层里世界护盾；护盾不足 4 层时剩余刀数会击杀幽魂。
+ * 部位血量池上（所有者 2026-11-30）每一刀是一次 {@link SpecterRules#PEACHWOOD_CUT_DAMAGE} 的受击：护盾层先接下，没有护盾层时落在
+ * 视线所击部位，因此剩余的刀造成伤害，只有血量池致死时才击杀幽魂。
  * 与检查绑定：物品展示框、盔甲架与悦灵拒收（{@code UseEntityCallback} FAIL），饰纹陶罐不收
  * （{@code DecoratedPotBlockPeachwoodSwordMixin}），因此存放副本不会换来新剑。
  */
@@ -286,10 +293,24 @@ public final class SpecterPeachwoodService {
             return ActionResult.FAIL;
         }
         GameRecordManager.recordItemUse(attacker, SparkDlcItems.PEACHWOOD_SWORD_ID, victim, null);
-        for (int stab = 0; stab < STABS_PER_HIT && GameFunctions.isPlayerPlayingAndAlive(victim); stab++) {
-            GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE);
-        }
         ServerWorld serverWorld = attacker.getServerWorld();
+        for (int stab = 0; stab < STABS_PER_HIT && GameFunctions.isPlayerPlayingAndAlive(victim); stab++) {
+            Runnable kill = () -> GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE);
+            if (BodyDamageService.applies(victim)) {
+                // On the body-health pool each cut is its own hit (owner 2026-11-30), which a left Otherworld layer
+                // takes whole; a cut that lands deals its damage to the part the look strikes, this kill when lethal.
+                // 部位血量池上每一刀都是单独的一次受击（所有者 2026-11-30），尚存的里世界护盾层会把它整个接下；落下的一刀对视线
+                // 所击部位造成伤害，致死时以此击杀。
+                BodyDamageService.land(BodyHit
+                        .of(victim, serverWorld.getDamageSources().playerAttack(attacker), attacker,
+                                GameConstants.DeathReasons.KNIFE)
+                        .onLook(attacker, SpecterRules.PEACHWOOD_CUT_DAMAGE)
+                        .onLanding(() -> serverWorld.sendEntityDamage(victim, serverWorld.getDamageSources().generic()))
+                        .build(), kill);
+            } else {
+                kill.run();
+            }
+        }
         serverWorld.playSound(null, victim.getX(), victim.getY(), victim.getZ(),
                 WatheSounds.ITEM_KNIFE_STAB, SoundCategory.PLAYERS, 1.0F, 1.0F);
         return ActionResult.SUCCESS;

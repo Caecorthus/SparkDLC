@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.knight;
 
+import dev.caecorthus.sparkdlc.client.item.blade.BladeClientStabs;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
+import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordStabService;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.net.CrossSwordStabC2SPayload;
 import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordItem;
@@ -27,7 +30,30 @@ import java.util.UUID;
  * 会重新校验每次刺击。
  */
 public final class CrossSwordClientStab {
+    private static boolean registered;
+
     private CrossSwordClientStab() {
+    }
+
+    /**
+     * Registered once from {@code SparkDLCClient}: in body-health mode the raised sword stabs with the attack key
+     * ({@code BladeClientStabs}), at the same target and with the same packet as the release does with health mode
+     * off. / 由 {@code SparkDLCClient} 注册一次：部位血量模式下举起的十字剑用攻击键刺出（{@code BladeClientStabs}），目标与
+     * 数据包都与血量模式关闭时的松手相同。
+     */
+    public static synchronized void registerBlade() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        BladeClientStabs.register(CrossSwordStabService.PROFILE, (holder, stack) -> {
+            PlayerEntity target = aimedDuelTarget(holder);
+            if (target == null) {
+                return false;
+            }
+            ClientPlayNetworking.send(new CrossSwordStabC2SPayload(target.getId()));
+            return true;
+        });
     }
 
     /**
@@ -61,6 +87,12 @@ public final class CrossSwordClientStab {
         if (player != MinecraftClient.getInstance().player || player.isSpectator()
                 || player.getActiveHand() != Hand.MAIN_HAND || player.getMainHandStack() != stack
                 || !CrossSwordItem.qualifiedHold(heldTicks)) {
+            return;
+        }
+        // Body-health mode: where the Knight may raise a stance, the release only sharpens the sword and sends
+        // nothing; the stance stabs with the attack key (registerBlade). / 部位血量模式：骑士能举起架势时，松手只是磨剑，
+        // 不发送任何东西；由架势中的攻击键刺出（registerBlade）。
+        if (BladeStance.maySharpen(player, CrossSwordStabService.PROFILE)) {
             return;
         }
         PlayerEntity target = aimedDuelTarget(player);

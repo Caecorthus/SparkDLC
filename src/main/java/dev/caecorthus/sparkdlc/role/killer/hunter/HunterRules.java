@@ -31,6 +31,20 @@ public final class HunterRules {
     // Angular offset of each spread ray from the centre: up/down, left/right and the four diagonals (2026-11-01).
     // 散射射线相对中心射线的偏角：上下、左右与四角（2026-11-01）。
     public static final double SHOTGUN_SPREAD_DEGREES = 3.0D;
+    /**
+     * Health mode (owner's damage sheet, 2026-11-30, {@code double_barrel_shell.pellet}): each buckshot pellet ray is 2
+     * vanilla points (20 body points) on the part it strikes of every covered player it passes through; all pellets of
+     * one shot on one player are one hit.
+     * 血量模式（所有者伤害表，2026-11-30，{@code double_barrel_shell.pellet}）：每条霰弹弹丸射线对其穿过的每名被覆盖玩家的
+     * 击中部位造成 2 点原版伤害（20 点部位伤害）；一枪落在同一名玩家身上的所有弹丸算作一击。
+     */
+    public static final float BUCKSHOT_PELLET_DAMAGE = 2.0F;
+    /**
+     * Health mode (owner's damage sheet, 2026-11-30, {@code double_barrel_slug.shot}): a slug is 9 vanilla points on the
+     * part of its first victim it strikes. / 血量模式（所有者伤害表，2026-11-30，{@code double_barrel_slug.shot}）：独头弹对其
+     * 第一名受害者的击中部位造成 9 点原版伤害。
+     */
+    public static final float SLUG_SHOT_DAMAGE = 9.0F;
     // Shell types on the shotgun's shell stack, stored as the digit chars '0' / '1' (2026-10-29); NONE = empty gun.
     // 猎枪弹药栈中的弹药类型，以数字字符 '0' / '1' 存储（2026-10-29）；NONE 表示空枪。
     public static final int SHELL_NONE = -1;

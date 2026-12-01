@@ -143,7 +143,7 @@ public final class BladeStanceClient {
             return;
         }
         if (BladeClientRules.expectsStanceAtRelease(
-                BladeStance.maySharpen(player),
+                BladeStance.maySharpen(player, profile),
                 BladeStance.isActive(player),
                 useMetStance,
                 BladeRules.sharpened(player.getItemUseTime(), profile.windupTicks(player, stack)),
@@ -208,7 +208,7 @@ public final class BladeStanceClient {
             ItemStack held = player.getMainHandStack();
             if (expectedTicks == 0 || !isExpected(player) || expectedProfile == null || !expectedProfile.matches(held)
                     || player.getItemCooldownManager().isCoolingDown(held.getItem())
-                    || !BladeStance.maySharpen(player)) {
+                    || !BladeStance.maySharpen(player, expectedProfile)) {
                 forgetExpectation();
             }
         }

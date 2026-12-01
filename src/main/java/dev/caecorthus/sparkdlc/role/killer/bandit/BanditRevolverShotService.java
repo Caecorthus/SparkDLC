@@ -2,6 +2,10 @@ package dev.caecorthus.sparkdlc.role.killer.bandit;
 
 import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.item.BanditRevolverItem;
@@ -38,6 +42,11 @@ import org.jetbrains.annotations.Nullable;
  * ShouldPunishGunShooter 自定义惩罚、以 GUN 死因击杀、枪声、枪口火光、冷却。在此之上：射手须为主手持改装左轮且已有上膛子弹的
  * 存活强盗；射程与冷却取决于所装配件；每枪消耗第一发上膛子弹；长枪管与 PS12B 各自在上一次判定未击杀目标时追加一次击杀判定。
  *
+ * <p>Health mode (owner 2026-11-30): at a player the body-health pool covers ({@code BodyDamageService.applies}) the
+ * shot is one body hit instead of the kill loop ({@link #shootOnThePool}); everywhere else (health mode off, a bound
+ * Vendetta outside the round's living players) it is the loop as before.</p>
+ * <p>血量模式（所有者 2026-11-30）：射向部位血量池所覆盖玩家（{@code BodyDamageService.applies}）的一枪是一次部位受击，而非击杀
+ * 循环（{@link #shootOnThePool}）；其他情况（血量模式关闭、不在对局存活玩家之列的被绑定复仇者）仍是原来的循环。</p>
  * <p>A shot refused by a shooter gate, the Last Escape trait or the faction core leaves no trace and keeps its round;
  * a target that fails the liveness or sight check turns the shot into a recorded miss that still spends the round.</p>
  * <p>被射手门槛、脱险词条或阵营核心拒绝的射击不留痕迹，也不消耗子弹；目标未通过存活或视线检查时按空枪
@@ -103,7 +112,12 @@ public final class BanditRevolverShotService {
         extra.putString("ammo", ammo == null ? "" : ammo.key());
         extra.putInt("hits", hits);
         GameRecordManager.recordItemUse(shooter, BanditRevolverService.itemId(), target, extra);
-        if (target != null) {
+        // GunBodyShot.poolApplies keeps a Saint's shot (a creative holder may fire this revolver) off the pool, as for
+        // every gun with Wathe's gun reason. / GunBodyShot.poolApplies 让圣徒的一枪（创造模式持有者也能开这把左轮）不进入血量池，
+        // 与所有使用 Wathe 枪击死因的枪相同。
+        if (target != null && GunBodyShot.poolApplies(target, shooter, GameConstants.DeathReasons.GUN, false)) {
+            shootOnThePool(shooter, target, world, state.barrelPart(), ammo);
+        } else if (target != null) {
             ShouldPunishGunShooter.PunishResult punishResult =
                     ShouldPunishGunShooter.EVENT.invoker().shouldPunish(shooter, target);
             if (punishResult != null && punishResult.hasCustomPunishment()) {
@@ -131,6 +145,36 @@ public final class BanditRevolverShotService {
         if (!shooter.isCreative()) {
             shooter.getItemCooldownManager().set(gun.getItem(),
                     BanditRevolverRules.cooldownTicks(state.barrelPart(), state.gripPart()));
+        }
+    }
+
+    /**
+     * The shot at a player the body-health pool covers (health mode, owner 2026-11-30): one hit of
+     * {@link BanditRevolverRules#shotDamage} on the part the shooter's look strikes, through the armour over it, from
+     * the shooter's eyes, breaking through one shield layer per extra attack
+     * ({@link BanditRevolverRules#shieldLayersPierced}) instead of a second or third kill call. The kill, when the pool
+     * is left lethal, is the very call of the kill loop. The custom gun punishment is asked at the same point as
+     * before, but runs only when the target really died of the shot: a wound, a voided or an absorbed hit punishes
+     * nobody (owner rule).
+     * 射向部位血量池所覆盖玩家的一枪（血量模式，所有者 2026-11-30）：对射手视线击中的部位造成
+     * {@link BanditRevolverRules#shotDamage} 的一击，经过该部位的护甲，来自射手的眼睛；每次额外攻击不再是第二、第三次击杀调用，
+     * 而是让这一击多击穿一层护盾（{@link BanditRevolverRules#shieldLayersPierced}）。血量池因此致死时，击杀就是击杀循环中的那个
+     * 调用本身。自定义枪击惩罚仍在原处询问，但只有目标确实死于这一枪时才执行：造成伤势、被判无效或被吸收的一击不惩罚任何人
+     * （所有者规则）。
+     */
+    private static void shootOnThePool(ServerPlayerEntity shooter, ServerPlayerEntity target, ServerWorld world,
+                                       @Nullable BanditAttachment barrel, @Nullable BanditAmmo ammo) {
+        ShouldPunishGunShooter.PunishResult punishResult =
+                ShouldPunishGunShooter.EVENT.invoker().shouldPunish(shooter, target);
+        BodyHitOutcome outcome = BodyDamageService.land(BodyHit
+                .of(target, world.getDamageSources().playerAttack(shooter), shooter, GameConstants.DeathReasons.GUN)
+                .onLook(shooter, BanditRevolverRules.shotDamage(ammo))
+                .piercing(BanditRevolverRules.shieldLayersPierced(barrel, ammo))
+                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                .build(), () -> GameFunctions.killPlayer(target, true, shooter, GameConstants.DeathReasons.GUN));
+        if (punishResult != null && punishResult.hasCustomPunishment() && outcome.victimDied(target)) {
+            Scheduler.schedule(punishResult::executeCustomPunishment,
+                    SerialPistolShotService.CUSTOM_PUNISHMENT_DELAY_TICKS);
         }
     }
 

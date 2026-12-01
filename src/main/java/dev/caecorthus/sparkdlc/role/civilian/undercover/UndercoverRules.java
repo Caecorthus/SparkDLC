@@ -31,6 +31,12 @@ public final class UndercoverRules {
     public static final double TOMAHAWK_RANGE = 3.0;
     public static final int TOMAHAWK_KILL_COOLDOWN_TICKS = 20 * 20;
     /**
+     * A fully charged tomahawk hit on the body-health pool, vanilla points (owner's damage sheet, 2026-11-30:
+     * {@code tactical_tomahawk.hit = 9}, 90 body points). / 部位血量池上满蓄力战术斧的一击，原版点数（所有者伤害表，
+     * 2026-11-30：{@code tactical_tomahawk.hit = 9}，即 90 部位点）。
+     */
+    public static final float TOMAHAWK_HIT_DAMAGE = 9.0F;
+    /**
      * In a blackout a kill cools down 3 s, and a longer kill cooldown still running when the lights go out is cut to
      * this (owner 2026-10-20). Door breach cooldowns are not affected.
      * 熄灯时击杀只冷却 3 秒；灯灭时仍在跑的更长击杀冷却也会缩到这么长（负责人 2026-10-20）。拆门冷却不受影响。

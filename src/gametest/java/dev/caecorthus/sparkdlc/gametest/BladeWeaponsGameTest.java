@@ -1,0 +1,953 @@
+package dev.caecorthus.sparkdlc.gametest;
+
+import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
+import dev.caecorthus.sparkdlc.health.BodyDamageRules;
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
+import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
+import dev.caecorthus.sparkdlc.item.blade.BladeStanceComponent;
+import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeBlade;
+import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeItem;
+import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.civilian.fisher.swordfish.SwordfishStabService;
+import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordStabService;
+import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent;
+import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeRules;
+import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeService;
+import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaPlayerComponent;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithState;
+import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
+import dev.doctor4t.wathe.cca.GameTimeComponent;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
+import dev.doctor4t.wathe.entity.PlayerBodyEntity;
+import dev.doctor4t.wathe.game.GameConstants;
+import dev.doctor4t.wathe.game.GameFunctions;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.server.network.ConnectedClientData;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.GameTestException;
+import net.minecraft.test.TestContext;
+import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameMode;
+import org.jetbrains.annotations.Nullable;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+/**
+ * The four blades wired into the blade mechanic after the Wathe knife (owner, 2026-11-30): the Kunai, the Vendetta
+ * knife, the Cross Sword and the Swordfish, each through its own real server path (the Kunai's {@code use}, the
+ * Vendetta's, the Cross Sword's and the Swordfish's stab handlers), with health mode on and off. Checked for each:
+ * the part struck, the damage through armour, a lethal blow that kills with the weapon's own death reason, a wound
+ * that costs nothing and punishes nobody, a shield that absorbs the whole blow and costs what a kill costs, and that
+ * with health mode off the weapon kills outright as before. None of these weapons pierces a shield.
+ *
+ * <p>The harness is that of {@code KnifeBladeGameTest}: real server players that never join, a faked running round,
+ * one server task per test and a {@code finally} that puts every global back; the victim is put into the world for
+ * the server's own targeting, and the attacker's stance is ticked by calling the component's {@code serverTick()}.
+ * The Cross Sword's stab handler and the duel's start are package-private and reached by reflection.</p>
+ *
+ * 继 Wathe 小刀之后接入刀刃机制的四把刀（所有者，2026-11-30）：苦无、复仇刀、十字剑与剑鱼，各自经由其真实的服务端路径（苦无的
+ * {@code use}，复仇刀、十字剑与剑鱼的刺击处理器），血量模式开启与关闭两种情况。逐一检验：击中的部位、经过护甲的伤害、以武器
+ * 自身死因击杀的致命一击、不付出任何代价也不惩罚任何人的伤势、整个吸收这一击并付出击杀代价的护盾，以及血量模式关闭时武器照旧
+ * 直接击杀。这些武器都不穿透护盾。
+ *
+ * <p>测试支架沿用 {@code KnifeBladeGameTest}：从未加入的真实服务端玩家、伪造的进行中对局、每个测试一个服务器任务，并在
+ * {@code finally} 中恢复所有全局状态；受害者在测试期间被放入世界以供服务端自身选靶，攻击者的架势通过调用组件的
+ * {@code serverTick()} 推进。十字剑的刺击处理器与决斗的开始是包内可见的，通过反射调用。</p>
+ */
+public final class BladeWeaponsGameTest implements FabricGameTest {
+    private static final double PX = 1.875 / 32.0;
+    private static final double STRIKE_DISTANCE = 2.0;
+    private static final float VICTIM_YAW = 90.0F;
+    private static final float STRIKER_YAW = -90.0F;
+    private static final double CHEST_UP = 20 * PX;
+    private static final double HEAD_UP = 28 * PX;
+    private static final double LEG_UP = 6 * PX;
+    private static final int WHOLE = 440;
+
+    /**
+     * The four profiles: registered, the owner's numbers, the death-reason constants themselves, who is always ready
+     * (the Kunai only) and each windup; the Vendetta knife names its own wielder (Wathe records her dead).
+     * 四个配置：已登记、所有者的数值、死因常量本身、谁随时可刺（只有苦无）以及各自的前摇；复仇刀自行说明持用者（Wathe 把她记为死亡）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theFourBladesAreRegisteredWithTheOwnersNumbers(TestContext context) {
+        BladeProfile kunai = NinjaKnifeBlade.PROFILE;
+        BladeProfile vendetta = VendettaKnifeService.PROFILE;
+        BladeProfile cross = CrossSwordStabService.PROFILE;
+        BladeProfile fish = SwordfishStabService.PROFILE;
+        check(BladeProfiles.of(new ItemStack(SparkDlcItems.ninjaKnife())) == kunai
+                        && BladeProfiles.of(new ItemStack(SparkDlcItems.vendettaKnife())) == vendetta
+                        && BladeProfiles.of(new ItemStack(SparkDlcItems.crossSword())) == cross
+                        && BladeProfiles.of(new ItemStack(SparkDlcItems.swordfish())) == fish,
+                "each blade's stack finds its own profile");
+        check(kunai.plainDamage() == 0.2F && kunai.stabDamage() == 10.0F && kunai.reach() == NinjaKnifeItem.MAX_RANGE
+                        && BodyDamageRules.fromVanilla(kunai.stabDamage()) == 100,
+                "the Kunai: 0.2 / 10, reach 4");
+        check(vendetta.plainDamage() == 0.1F && vendetta.stabDamage() == 7.0F && vendetta.reach() == 3.0,
+                "the Vendetta knife: 0.1 / 7");
+        check(cross.plainDamage() == 0.5F && cross.stabDamage() == 12.0F && cross.reach() == 3.0,
+                "the Cross Sword: 0.5 / 12");
+        check(fish.plainDamage() == 0.1F && fish.stabDamage() == 7.0F && fish.reach() == 3.0,
+                "the Swordfish: 0.1 / 7");
+        check(kunai.deathReason() == SparkDlcDeathReasons.NINJA_KNIFE_KILL
+                        && vendetta.deathReason() == GameConstants.DeathReasons.KNIFE
+                        && cross.deathReason() == GameConstants.DeathReasons.KNIFE
+                        && fish.deathReason() == SparkDlcDeathReasons.SWORDFISH_STAB,
+                "each blade kills with the very death-reason object it always did");
+        check(kunai.alwaysReady(null) && !vendetta.alwaysReady(null) && !cross.alwaysReady(null)
+                        && !fish.alwaysReady(null),
+                "only the Kunai stabs without a stance");
+        check(kunai.windupTicks(null, ItemStack.EMPTY) <= 0
+                        && vendetta.windupTicks(null, ItemStack.EMPTY) == VendettaKnifeRules.MINIMUM_HOLD_TICKS
+                        && vendetta.windupTicks(null, ItemStack.EMPTY) == 10
+                        && cross.windupTicks(null, ItemStack.EMPTY) == 11
+                        && fish.windupTicks(null, ItemStack.EMPTY) == 11,
+                "windups: the Kunai none, the Vendetta knife her own 10, the Cross Sword and the Swordfish 11");
+        check(!kunai.sharpensInstantly(null) && !vendetta.sharpensInstantly(null) && !cross.sharpensInstantly(null)
+                        && !fish.sharpensInstantly(null),
+                "nobody sharpens these four at once");
+        context.complete();
+    }
+
+    // ---- The Kunai / 苦无 ----
+
+    /**
+     * The Kunai with health mode off is today's: the use key kills outright with {@code sparkdlc:ninja_knife_kill}
+     * and pays the 30 s cooldown. With it on, the use key stabs at once (no stance) for 100 body points on the part
+     * the look strikes: a leg is emptied and the rest overflows, the blow costs nothing; a second stab in the same
+     * server tick is dropped; a stab at the head kills with the Kunai's reason and pays the cooldown.
+     * 血量模式关闭时的苦无与现在相同：使用键直接以 {@code sparkdlc:ninja_knife_kill} 击杀并付出 30 秒冷却。开启时，使用键立刻刺出
+     * （没有架势），对视线击中的部位造成 100 点部位伤害：一条腿被打空、其余溢出，这一击不付出任何代价；同一服务端刻内的第二刺
+     * 被丢弃；刺中头部则以苦无的死因击杀并付出冷却。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theKunaiStabsAtOnceAndPaysItsCooldownOnlyForAKill(TestContext context) {
+        Round round = new Round(context, "kunai", SparkDlcItems::ninjaKnife);
+        try {
+            round.begin(false, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join();
+            aim(round.attacker, round.feet, LEG_UP);
+            round.use(Hand.MAIN_HAND);
+            check(round.dead(round.victim), "with health mode off one Kunai stab is one kill");
+            round.checkBody(round.victim, SparkDlcDeathReasons.NINJA_KNIFE_KILL);
+            check(round.cooling(), "with health mode off the Kunai pays its cooldown");
+        } finally {
+            round.restore();
+        }
+
+        Round on = new Round(context, "kunai_on", SparkDlcItems::ninjaKnife);
+        try {
+            on.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            on.join();
+            aim(on.attacker, on.feet, LEG_UP);
+            on.use(Hand.MAIN_HAND);
+            check(on.body.totalHealth() == WHOLE - 100 && on.legEmptied() && on.body.health(BodyPart.CHEST) > 0,
+                    "a Kunai stab at a leg takes 100 points and empties the leg: " + Arrays.toString(values(on.body)));
+            check(!on.dead(on.victim) && !on.cooling() && !on.stance.isActive(),
+                    "a wound kills nobody, starts no cooldown and raises no stance");
+            on.use(Hand.MAIN_HAND);
+            check(on.body.totalHealth() == WHOLE - 100, "a second stab in the same server tick is dropped");
+
+            on.stance.serverTick();
+            aim(on.attacker, on.feet, HEAD_UP);
+            on.use(Hand.MAIN_HAND);
+            check(on.dead(on.victim), "a Kunai stab at the head kills");
+            on.checkBody(on.victim, SparkDlcDeathReasons.NINJA_KNIFE_KILL);
+            check(on.cooling(), "the lethal stab pays the 30 s cooldown");
+        } finally {
+            on.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Kunai through armour, from the off hand, absorbed by a shield, and its plain click. Behind a whole vest 10
+     * vanilla points keep 1 − (20 − 10 / 4.25) / 25 ≈ 0.294 of the chest's 100: 29 points, the vest wearing 10. The
+     * off hand stabs as it always could. Psycho armour takes a lethal stab whole: nobody dies, the pool is whole,
+     * the cooldown is paid. A plain click with the Kunai is 2 points; one that empties the chest kills with the
+     * Kunai's reason and pays the cooldown.
+     * 苦无经过护甲、从副手刺出、被护盾吸收，以及它的普通左键。隔着完好的防弹衣，10 点原版伤害保留胸部 100 点中的
+     * 1 − (20 − 10 / 4.25) / 25 ≈ 0.294：29 点，防弹衣损耗 10。副手一如既往地可以刺出。狂暴护甲整个吸收致命一刺：无人死亡、血量池
+     * 完好、付出冷却。手持苦无的普通左键为 2 点；打空胸部的一击以苦无的死因击杀并付出冷却。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theKunaiThroughArmourFromTheOffHandAgainstAShieldAndItsClick(TestContext context) {
+        Round armour = new Round(context, "kunai_vest", SparkDlcItems::ninjaKnife);
+        try {
+            armour.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            armour.join();
+            ItemStack vest = new ItemStack(SparkDlcItems.bodyguardVest());
+            armour.victim.equipStack(EquipmentSlot.CHEST, vest);
+            aim(armour.attacker, armour.feet, CHEST_UP);
+            armour.use(Hand.MAIN_HAND);
+            int chest = armour.body.health(BodyPart.CHEST);
+            check(chest >= 85 - 30 && chest <= 85 - 28 && armour.body.totalHealth() == WHOLE - (85 - chest),
+                    "a Kunai stab at the chest behind a vest takes about 29 points: " + Arrays.toString(values(armour.body)));
+            check(vest.getDamage() == 10, "the vest lost one durability per vanilla point: " + vest.getDamage());
+            check(!armour.cooling() && !armour.dead(armour.victim), "a stab the vest softened costs nothing");
+        } finally {
+            armour.restore();
+        }
+
+        Round offHand = new Round(context, "kunai_offhand", () -> net.minecraft.item.Items.AIR);
+        try {
+            offHand.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            offHand.join();
+            offHand.attacker.equipStack(EquipmentSlot.OFFHAND, new ItemStack(SparkDlcItems.ninjaKnife()));
+            aim(offHand.attacker, offHand.feet, LEG_UP);
+            offHand.use(Hand.OFF_HAND);
+            check(offHand.body.totalHealth() == WHOLE - 100 && offHand.legEmptied() && !offHand.dead(offHand.victim),
+                    "an off-hand Kunai stabs as before: " + Arrays.toString(values(offHand.body)));
+        } finally {
+            offHand.restore();
+        }
+
+        Round shield = new Round(context, "kunai_psycho", SparkDlcItems::ninjaKnife);
+        try {
+            shield.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            shield.join();
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(shield.victim);
+            psycho.psychoTicks = 200;
+            psycho.armour = 1;
+            aim(shield.attacker, shield.feet, HEAD_UP);
+            shield.use(Hand.MAIN_HAND);
+            check(psycho.getArmour() == 0, "the psycho armour took the stab: " + psycho.getArmour());
+            check(!shield.dead(shield.victim) && shield.body.totalHealth() == WHOLE,
+                    "an absorbed stab kills nobody and leaves the pool whole");
+            check(shield.cooling(), "an absorbed stab pays the cooldown");
+        } finally {
+            shield.restore();
+        }
+
+        Round click = new Round(context, "kunai_click", SparkDlcItems::ninjaKnife);
+        try {
+            click.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            click.world.getServer().setPvpEnabled(true);
+            endJoinProtection(click.victim);
+            aim(click.attacker, click.feet, CHEST_UP);
+            click.attacker.attack(click.victim);
+            checkPool(click.body, "a plain Kunai click at the chest", 35, 83, 70, 60, 60, 65, 65);
+            check(!click.cooling(), "a click the victim survived starts no cooldown");
+            click.body.setHealth(BodyPart.CHEST, 1);
+            click.victim.timeUntilRegen = 0;
+            click.attacker.attack(click.victim);
+            check(click.dead(click.victim), "a click that empties the chest kills");
+            click.checkBody(click.victim, SparkDlcDeathReasons.NINJA_KNIFE_KILL);
+            check(click.cooling(), "a lethal click pays the Kunai's cooldown");
+        } finally {
+            click.restore();
+        }
+        context.complete();
+    }
+
+    // ---- The Swordfish / 剑鱼 ----
+
+    /**
+     * The Swordfish with health mode off is today's: a qualified release stabs, kills outright with
+     * {@code sparkdlc:swordfish_stab}, consumes the fish, and a civilian who kills a civilian dies of it. With it on,
+     * nothing stabs outside the stance; from it a stab at the chest takes 70 points, costs no fish and punishes
+     * nobody; the lethal one consumes the fish, kills with the fish's reason, ends the stance, and only then is the
+     * civilian attacker punished.
+     * 血量模式关闭时的剑鱼与现在相同：合格的松手即刺出，以 {@code sparkdlc:swordfish_stab} 直接击杀，消耗剑鱼，平民杀平民则自己
+     * 死亡。开启时，架势之外什么都刺不出；架势中刺向胸部的一刺造成 70 点伤害，不消耗剑鱼，也不惩罚任何人；致命的一刺消耗剑鱼、
+     * 以剑鱼的死因击杀、结束架势，平民攻击者此时才受罚。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theSwordfishIsSpentAndPunishesOnlyOnADeath(TestContext context) {
+        Round off = new Round(context, "fish_off", SparkDlcItems::swordfish);
+        try {
+            off.begin(false, WatheRoles.CIVILIAN, WatheRoles.CIVILIAN);
+            off.join();
+            check(!punchAllowed(off.attacker, off.victim) && !punchAllowed(off.attacker, off.attacker),
+                    "with health mode off the fish punches nobody and has no shove, as before");
+            aim(off.attacker, off.feet, CHEST_UP);
+            off.release(11);
+            SwordfishStabService.use(off.attacker, off.victim.getId());
+            check(off.dead(off.victim), "with health mode off one Swordfish stab is one kill");
+            off.checkBody(off.victim, SparkDlcDeathReasons.SWORDFISH_STAB);
+            check(off.attacker.getMainHandStack().isEmpty(), "the fish is consumed");
+            check(off.dead(off.attacker), "a civilian who killed a civilian dies of it");
+        } finally {
+            off.restore();
+        }
+
+        Round on = new Round(context, "fish_on", SparkDlcItems::swordfish);
+        try {
+            on.begin(true, WatheRoles.CIVILIAN, WatheRoles.CIVILIAN);
+            on.join();
+            aim(on.attacker, on.feet, CHEST_UP);
+            // A qualified server release that today's flow would accept, then no stance: the stance alone stands for
+            // the release. / 一次按现有流程会被接受的合格服务端松手，随后没有架势：只有架势能代表松手。
+            on.release(11);
+            check(on.stance.isActive(), "a complete charge raises the stance at the release");
+            BladeStance.end(on.attacker);
+            SwordfishStabService.use(on.attacker, on.victim.getId());
+            checkPool(on.body, "a Swordfish stab outside the stance", 35, 85, 70, 60, 60, 65, 65);
+            check(!on.attacker.getMainHandStack().isEmpty(), "a refused stab consumes nothing");
+            on.stance.serverTick();
+
+            on.sharpen(11);
+            SwordfishStabService.use(on.attacker, on.victim.getId());
+            checkPool(on.body, "a Swordfish stance stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            check(!on.attacker.getMainHandStack().isEmpty() && on.stance.isActive(),
+                    "a wound keeps the fish and the stance");
+            check(!on.dead(on.attacker) && !on.dead(on.victim), "a wound punishes nobody");
+
+            on.stance.serverTick();
+            SwordfishStabService.use(on.attacker, on.victim.getId());
+            check(on.dead(on.victim), "the second stab at the chest kills");
+            on.checkBody(on.victim, SparkDlcDeathReasons.SWORDFISH_STAB);
+            check(on.attacker.getMainHandStack().isEmpty(), "the lethal stab consumes the fish");
+            check(!on.stance.isActive(), "the lethal stab ends the stance");
+            check(on.dead(on.attacker), "the civilian who killed a civilian dies of it");
+        } finally {
+            on.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Swordfish through a vest (19 of the chest's 70, the vest wearing 7), absorbed by psycho armour (the fish is
+     * spent, nobody dies, nobody is punished), and its plain click: 1 point, and a lethal civilian click on a
+     * civilian consumes the fish and punishes like a stab.
+     * 剑鱼隔着防弹衣（胸部 70 点中承受 19，防弹衣损耗 7）、被狂暴护甲吸收（剑鱼被消耗，无人死亡，无人受罚），以及它的普通左键：
+     * 1 点；平民对平民的致命左键消耗剑鱼并像刺击一样受罚。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theSwordfishThroughArmourAgainstAShieldAndItsClick(TestContext context) {
+        Round armour = new Round(context, "fish_vest", SparkDlcItems::swordfish);
+        try {
+            armour.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            armour.join();
+            ItemStack vest = new ItemStack(SparkDlcItems.bodyguardVest());
+            armour.victim.equipStack(EquipmentSlot.CHEST, vest);
+            aim(armour.attacker, armour.feet, CHEST_UP);
+            armour.sharpen(11);
+            SwordfishStabService.use(armour.attacker, armour.victim.getId());
+            checkPool(armour.body, "a Swordfish stab at the chest behind a vest", 35, 66, 70, 60, 60, 65, 65);
+            check(vest.getDamage() == 7, "the vest lost " + vest.getDamage());
+            check(!armour.attacker.getMainHandStack().isEmpty(), "a softened wound keeps the fish");
+        } finally {
+            armour.restore();
+        }
+
+        Round shield = new Round(context, "fish_psycho", SparkDlcItems::swordfish);
+        try {
+            shield.begin(true, WatheRoles.CIVILIAN, WatheRoles.CIVILIAN);
+            shield.join();
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(shield.victim);
+            psycho.psychoTicks = 200;
+            psycho.armour = 1;
+            aim(shield.attacker, shield.feet, HEAD_UP);
+            shield.sharpen(11);
+            SwordfishStabService.use(shield.attacker, shield.victim.getId());
+            check(psycho.getArmour() == 0, "the psycho armour took the stab: " + psycho.getArmour());
+            check(!shield.dead(shield.victim) && shield.body.totalHealth() == WHOLE,
+                    "an absorbed stab kills nobody and leaves the pool whole");
+            check(shield.attacker.getMainHandStack().isEmpty(), "an absorbed stab costs the fish like a kill");
+            check(!shield.dead(shield.attacker), "nobody died, so nobody is punished");
+        } finally {
+            shield.restore();
+        }
+
+        Round click = new Round(context, "fish_click", SparkDlcItems::swordfish);
+        try {
+            click.begin(true, WatheRoles.CIVILIAN, WatheRoles.CIVILIAN);
+            click.world.getServer().setPvpEnabled(true);
+            endJoinProtection(click.victim);
+            aim(click.attacker, click.feet, CHEST_UP);
+            // Wathe's per-tick self-call grants the knife's shove; the fish pokes without it.
+            // Wathe 每刻的自询问决定小刀的推击；剑鱼的戳击不带它。
+            check(punchAllowed(click.attacker, click.victim) && !punchAllowed(click.attacker, click.attacker),
+                    "the fish may poke a covered player but gets no knife shove");
+            click.attacker.attack(click.victim);
+            checkPool(click.body, "a plain Swordfish click at the chest", 35, 84, 70, 60, 60, 65, 65);
+            check(!click.attacker.getMainHandStack().isEmpty() && !click.dead(click.attacker),
+                    "a click the victim survived costs nothing and punishes nobody");
+            click.body.setHealth(BodyPart.CHEST, 1);
+            click.victim.timeUntilRegen = 0;
+            click.attacker.attack(click.victim);
+            check(click.dead(click.victim), "a click that empties the chest kills");
+            click.checkBody(click.victim, SparkDlcDeathReasons.SWORDFISH_STAB);
+            check(click.attacker.getMainHandStack().isEmpty(), "a lethal click consumes the fish");
+            check(click.dead(click.attacker), "a civilian whose click killed a civilian dies of it");
+        } finally {
+            click.restore();
+        }
+        context.complete();
+    }
+
+    // ---- The Cross Sword / 十字剑 ----
+
+    /**
+     * The Cross Sword with health mode off is today's: a qualified release stabs the duel target dead with Wathe's
+     * KNIFE reason. With it on, only from the stance and only at the duel target: 120 body points on a leg (emptied,
+     * the rest overflowing) are a wound; at the head the stab kills with the KNIFE constant; behind a vest the chest
+     * takes about 38 of 120 and the vest wears 12; a stab at a player who is not the duel target does nothing; and a
+     * shield absorbs a lethal stab whole. The sword has no cooldown.
+     * 血量模式关闭时的十字剑与现在相同：合格的松手以 Wathe 的 KNIFE 死因把决斗目标刺死。开启时，只能从架势、只能刺向决斗目标：
+     * 刺在腿上的 120 点部位伤害（腿被打空、其余溢出）只是伤势；刺中头部以 KNIFE 常量击杀；隔着防弹衣胸部承受 120 点中约 38 点，
+     * 防弹衣损耗 12；刺向非决斗目标的玩家没有任何作用；护盾整个吸收致命一刺。十字剑没有冷却。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCrossSwordWoundsOnlyTheDuelTargetFromTheStance(TestContext context) {
+        Round off = new Round(context, "cross_off", SparkDlcItems::crossSword);
+        try {
+            off.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            off.join();
+            off.duel(off.victim.getUuid());
+            aim(off.attacker, off.feet, LEG_UP);
+            off.release(11);
+            crossSwordStab(off.attacker, off.victim);
+            check(off.dead(off.victim), "with health mode off one Cross Sword stab is one kill");
+            off.checkBody(off.victim, GameConstants.DeathReasons.KNIFE);
+        } finally {
+            off.restore();
+        }
+
+        Round on = new Round(context, "cross_on", SparkDlcItems::crossSword);
+        try {
+            on.begin(true, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            on.join();
+            on.duel(UUID.nameUUIDFromBytes("sparkdlc-gametest-somebody-else".getBytes(StandardCharsets.UTF_8)));
+            aim(on.attacker, on.feet, LEG_UP);
+            on.sharpen(11);
+            crossSwordStab(on.attacker, on.victim);
+            check(on.body.totalHealth() == WHOLE, "a stab at a player who is not the duel target does nothing");
+
+            on.duel(on.victim.getUuid());
+            BladeStance.end(on.attacker);
+            on.attacker.clearActiveItem();
+            on.stance.serverTick();
+            // A qualified server release that today's flow would accept, then no stance.
+            // 一次按现有流程会被接受的合格服务端松手，随后没有架势。
+            on.release(11);
+            check(on.stance.isActive(), "a complete charge raises the stance at the release");
+            BladeStance.end(on.attacker);
+            crossSwordStab(on.attacker, on.victim);
+            check(on.body.totalHealth() == WHOLE, "a stab outside the stance does nothing");
+            on.stance.serverTick();
+
+            on.sharpen(11);
+            crossSwordStab(on.attacker, on.victim);
+            check(on.body.totalHealth() == WHOLE - 120 && on.legEmptied() && !on.dead(on.victim)
+                            && on.stance.isActive(),
+                    "a stab at a leg takes 120 points and is a wound: " + Arrays.toString(values(on.body)));
+            on.stance.serverTick();
+            aim(on.attacker, on.feet, HEAD_UP);
+            crossSwordStab(on.attacker, on.victim);
+            check(on.dead(on.victim), "a stab at the head kills the duel target");
+            on.checkBody(on.victim, GameConstants.DeathReasons.KNIFE);
+            check(!on.stance.isActive() && !on.cooling(), "the lethal stab ends the stance; the sword never cools");
+        } finally {
+            on.restore();
+        }
+
+        Round armour = new Round(context, "cross_vest", SparkDlcItems::crossSword);
+        try {
+            armour.begin(true, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            armour.join();
+            armour.duel(armour.victim.getUuid());
+            ItemStack vest = new ItemStack(SparkDlcItems.bodyguardVest());
+            armour.victim.equipStack(EquipmentSlot.CHEST, vest);
+            aim(armour.attacker, armour.feet, CHEST_UP);
+            armour.sharpen(11);
+            crossSwordStab(armour.attacker, armour.victim);
+            int chest = armour.body.health(BodyPart.CHEST);
+            check(chest >= 85 - 39 && chest <= 85 - 37 && armour.body.totalHealth() == WHOLE - (85 - chest),
+                    "a stab at the chest behind a vest takes about 38 points: " + Arrays.toString(values(armour.body)));
+            check(vest.getDamage() == 12, "the vest lost " + vest.getDamage());
+        } finally {
+            armour.restore();
+        }
+
+        Round shield = new Round(context, "cross_psycho", SparkDlcItems::crossSword);
+        try {
+            shield.begin(true, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            shield.join();
+            shield.duel(shield.victim.getUuid());
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(shield.victim);
+            psycho.psychoTicks = 200;
+            psycho.armour = 1;
+            aim(shield.attacker, shield.feet, HEAD_UP);
+            shield.sharpen(11);
+            crossSwordStab(shield.attacker, shield.victim);
+            check(psycho.getArmour() == 0 && !shield.dead(shield.victim) && shield.body.totalHealth() == WHOLE,
+                    "the psycho armour took the stab whole");
+            check(!shield.stance.isActive(), "an absorbed stab ends the stance like a kill");
+        } finally {
+            shield.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Cross Sword's plain click. With health mode off Wathe lets it punch anybody, as it always did. With it on,
+     * at a player the pool covers, it lands (0.5, 5 points) only for the Knight of the active duel on the duel
+     * target: outside a duel and at a player who is not the duel target the click is refused and the pool stays
+     * whole. Wathe's per-tick self-call keeps the knife's shove either way.
+     * 十字剑的普通左键。血量模式关闭时 Wathe 一如既往地允许它攻击任何人。开启时，打向血量池覆盖的玩家，只有当前决斗的骑士打向
+     * 决斗目标时才落下（0.5，即 5 点）：决斗之外以及打向非决斗目标的玩家时左键被拒绝，血量池保持完整。无论哪种情况，Wathe 每刻的
+     * 自询问都保留小刀的推击。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCrossSwordClickLandsOnlyOnTheDuelTarget(TestContext context) {
+        Round off = new Round(context, "cross_click_off", SparkDlcItems::crossSword);
+        try {
+            off.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            check(punchAllowed(off.attacker, off.victim) && punchAllowed(off.attacker, off.attacker),
+                    "with health mode off the sword punches anybody and keeps the knife's shove, as before");
+        } finally {
+            off.restore();
+        }
+
+        Round click = new Round(context, "cross_click", SparkDlcItems::crossSword);
+        try {
+            click.begin(true, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            click.world.getServer().setPvpEnabled(true);
+            endJoinProtection(click.victim);
+            aim(click.attacker, click.feet, CHEST_UP);
+            check(punchAllowed(click.attacker, click.attacker), "the Knight keeps the knife's shove");
+            check(!punchAllowed(click.attacker, click.victim), "outside a duel the click is refused");
+            click.attacker.attack(click.victim);
+            check(click.body.totalHealth() == WHOLE, "outside a duel the click does nothing");
+
+            click.duel(UUID.nameUUIDFromBytes("sparkdlc-gametest-somebody-else".getBytes(StandardCharsets.UTF_8)));
+            click.attacker.attack(click.victim);
+            check(click.body.totalHealth() == WHOLE, "a click at a player who is not the duel target does nothing");
+
+            click.duel(click.victim.getUuid());
+            check(punchAllowed(click.attacker, click.victim), "the duel Knight may click the duel target");
+            click.attacker.attack(click.victim);
+            checkPool(click.body, "a plain Cross Sword click at the duel target's chest", 35, 80, 70, 60, 60, 65, 65);
+            check(!click.dead(click.victim), "the click is a wound");
+        } finally {
+            click.restore();
+        }
+        context.complete();
+    }
+
+    // ---- The Vendetta knife / 复仇刀 ----
+
+    /**
+     * The Vendetta knife. Its holder is a promoted Wraith whom Wathe records dead, so the default wielder rule would
+     * never let her raise a stance; the knife's own rule does. With health mode off a qualified release kills the
+     * bound killer outright and spends the knife. With it on, nothing stabs outside the stance; a 10-tick hold raises
+     * it; a stab at the chest takes 70 points and leaves the once-per-round knife unspent; the lethal one kills with
+     * the KNIFE constant and spends it.
+     * 复仇刀。持有者是被 Wathe 记为死亡的晋升冤魂，因此默认的持用规则永远不会让她举起架势；刀自身的规则允许。血量模式关闭时，
+     * 合格的松手直接杀死绑定杀手并用掉刀。开启时，架势之外什么都刺不出；按住 10 刻即举起架势；刺向胸部的一刺造成 70 点伤害，
+     * 每局一次的刀不被用掉；致命的一刺以 KNIFE 常量击杀并用掉它。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theVendettaKnifeIsSpentOnlyByABlowThatCostsAKill(TestContext context) {
+        Round off = new Round(context, "vendetta_off", SparkDlcItems::vendettaKnife);
+        try {
+            off.begin(false, SparkDlcRoles.vendetta(), WatheRoles.KILLER);
+            off.join();
+            off.vendetta();
+            aim(off.attacker, off.feet, CHEST_UP);
+            off.release(10);
+            VendettaKnifeService.use(off.attacker, off.victim.getId());
+            check(off.dead(off.victim), "with health mode off one Vendetta stab kills the bound killer");
+            off.checkBody(off.victim, GameConstants.DeathReasons.KNIFE);
+            // The knife is spent there by VendettaTerminalService on KillPlayer.AFTER, which walks the server's player
+            // list; these players never join it, so that is not checked here.
+            // 此时刀由 VendettaTerminalService 在 KillPlayer.AFTER 中用掉，它遍历服务器的玩家列表；这些玩家从不加入该列表，
+            // 因此这里不检验这一点。
+        } finally {
+            off.restore();
+        }
+
+        Round on = new Round(context, "vendetta_on", SparkDlcItems::vendettaKnife);
+        try {
+            on.begin(true, SparkDlcRoles.vendetta(), WatheRoles.KILLER);
+            on.join();
+            on.vendetta();
+            VendettaPlayerComponent bond = VendettaPlayerComponent.KEY.get(on.attacker);
+            check(!BladeStance.maySharpen(on.attacker)
+                            && BladeStance.maySharpen(on.attacker, VendettaKnifeService.PROFILE),
+                    "Wathe records the Vendetta dead; the knife's own rule lets her wield it");
+            aim(on.attacker, on.feet, CHEST_UP);
+            // A qualified server release that today's flow would accept, then no stance.
+            // 一次按现有流程会被接受的合格服务端松手，随后没有架势。
+            on.release(10);
+            check(on.stance.isActive(), "a complete charge raises the stance at the release");
+            BladeStance.end(on.attacker);
+            VendettaKnifeService.use(on.attacker, on.victim.getId());
+            check(on.body.totalHealth() == WHOLE && bond.isKnifeAvailable(), "a stab outside the stance does nothing");
+            on.stance.serverTick();
+
+            on.use(Hand.MAIN_HAND);
+            setUseTicks(on.attacker, 9);
+            on.stance.serverTick();
+            check(!on.stance.isActive(), "nine ticks raise nothing");
+            setUseTicks(on.attacker, 10);
+            on.stance.serverTick();
+            check(on.stance.isActive(), "her own 10 ticks raise the stance");
+
+            VendettaKnifeService.use(on.attacker, on.victim.getId());
+            checkPool(on.body, "a Vendetta stance stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            check(bond.isKnifeAvailable() && !on.dead(on.victim) && on.stance.isActive(),
+                    "a wound is free: the knife and the stance remain");
+            on.stance.serverTick();
+            VendettaKnifeService.use(on.attacker, on.victim.getId());
+            check(on.dead(on.victim), "the second stab kills the bound killer");
+            on.checkBody(on.victim, GameConstants.DeathReasons.KNIFE);
+            check(!bond.isKnifeAvailable(), "the lethal stab spends the knife");
+        } finally {
+            on.restore();
+        }
+
+        Round shield = new Round(context, "vendetta_psycho", SparkDlcItems::vendettaKnife);
+        try {
+            shield.begin(true, SparkDlcRoles.vendetta(), WatheRoles.KILLER);
+            shield.join();
+            shield.vendetta();
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(shield.victim);
+            psycho.psychoTicks = 200;
+            psycho.armour = 1;
+            aim(shield.attacker, shield.feet, HEAD_UP);
+            shield.sharpen(10);
+            VendettaKnifeService.use(shield.attacker, shield.victim.getId());
+            check(psycho.getArmour() == 0 && !shield.dead(shield.victim) && shield.body.totalHealth() == WHOLE,
+                    "the psycho armour took the stab whole");
+            check(!VendettaPlayerComponent.KEY.get(shield.attacker).isKnifeAvailable(),
+                    "an absorbed stab spends the knife like a kill (owner, 2026-11-30)");
+        } finally {
+            shield.restore();
+        }
+        context.complete();
+    }
+
+    /** Wathe's punching question, all listeners together. / Wathe 的攻击询问，所有监听器合起来的回答。 */
+    private static boolean punchAllowed(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
+        return AllowPlayerPunching.EVENT.invoker().allowPunching(attacker, victim);
+    }
+
+    private static void crossSwordStab(ServerPlayerEntity knight, ServerPlayerEntity target) {
+        try {
+            Method stab = CrossSwordStabService.class.getDeclaredMethod("stab", ServerPlayerEntity.class, int.class);
+            stab.setAccessible(true);
+            stab.invoke(null, knight, target.getId());
+        } catch (ReflectiveOperationException failure) {
+            throw new GameTestException("cannot reach the Cross Sword's stab handler: " + failure);
+        }
+    }
+
+    /**
+     * A faked running round around a fresh attacker who holds {@code blade} in the selected hotbar slot and a fresh
+     * victim; see {@code KnifeBladeGameTest.Round}. {@link #restore} also takes back a duel and a Vendetta bond.
+     * 围绕一名新建攻击者（其选中的快捷栏格中持有 {@code blade}）与一名新建受害者伪造的进行中对局；见
+     * {@code KnifeBladeGameTest.Round}。{@link #restore} 还会收回决斗与复仇绑定。
+     */
+    private static final class Round {
+        final ServerWorld world;
+        final GameWorldComponent game;
+        final HealthModeComponent mode;
+        final ServerPlayerEntity attacker;
+        final ServerPlayerEntity victim;
+        final BodyHealthComponent body;
+        final BladeStanceComponent stance;
+        final Vec3d feet;
+        private final Item blade;
+        private final GameTimeComponent clock;
+        private final GameWorldComponent.GameStatus statusBefore;
+        private final boolean modeBefore;
+        private final int timeBefore;
+        private final int psychosBefore;
+        private final boolean pvpBefore;
+        private boolean joined;
+        private boolean dueled;
+        private boolean bonded;
+
+        Round(TestContext context, String name, Supplier<Item> blade) {
+            world = context.getWorld();
+            game = GameWorldComponent.KEY.get(world);
+            mode = HealthModeComponent.KEY.get(world.getServer().getScoreboard());
+            clock = GameTimeComponent.KEY.get(world);
+            statusBefore = game.getGameStatus();
+            modeBefore = mode.isEnabled();
+            timeBefore = clock.getTime();
+            psychosBefore = game.getPsychosActive();
+            pvpBefore = world.getServer().isPvpEnabled();
+            this.blade = blade.get();
+            attacker = newPlayer(context, name + "_attacker");
+            victim = newPlayer(context, name + "_victim");
+            feet = stand(context, victim);
+            body = BodyHealthComponent.KEY.get(victim);
+            stance = BladeStanceComponent.KEY.get(attacker);
+            attacker.getInventory().selectedSlot = 0;
+            attacker.getInventory().setStack(0, new ItemStack(this.blade));
+            aim(attacker, feet, CHEST_UP);
+            if (statusBefore == GameWorldComponent.GameStatus.STOPPING && game.getRoles().isEmpty()) {
+                game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+            }
+            check(!game.isRunning(), "no round runs when a test starts: " + statusBefore);
+        }
+
+        void begin(boolean healthMode, Role attackerRole, Role victimRole) {
+            mode.setEnabled(healthMode);
+            game.addRole(attacker, attackerRole);
+            game.addRole(victim, victimRole);
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            check(game.isRunning() && GameFunctions.isPlayerPlayingAndAlive(attacker)
+                    && GameFunctions.isPlayerPlayingAndAlive(victim), "the faked round counts both players as alive");
+        }
+
+        /** Puts the victim into the world for the server's own targeting. / 把受害者放入世界，供服务端自身选靶。 */
+        void join() {
+            check(world.spawnEntity(victim) && world.getEntityById(victim.getId()) == victim,
+                    "the victim is in the world");
+            joined = true;
+            check(attacker.canSee(victim), "nothing stands between the attacker and the victim");
+        }
+
+        /** The Knight's duel against {@code target}, as the duel's own start writes it. / 对 {@code target} 的骑士决斗。 */
+        void duel(UUID target) {
+            KnightDuelWorldComponent duel = KnightDuelWorldComponent.KEY.get(world);
+            try {
+                Method begin = KnightDuelWorldComponent.class.getDeclaredMethod("begin", UUID.class, UUID.class,
+                        long.class);
+                begin.setAccessible(true);
+                begin.invoke(duel, attacker.getUuid(), target, world.getTime() + 2400L);
+            } catch (ReflectiveOperationException failure) {
+                throw new GameTestException("cannot start the test duel: " + failure);
+            }
+            dueled = true;
+            check(duel.isKnight(attacker.getUuid()) && duel.isTarget(target), "the duel runs");
+        }
+
+        /**
+         * Makes the attacker an active Vendetta bound to the victim: an active, promoted Wraith whom Wathe records
+         * dead, with the knife available. / 让攻击者成为绑定受害者的激活仇杀客：Wathe 记为死亡的激活且已晋升的冤魂，刀可用。
+         */
+        void vendetta() {
+            WraithPlayerComponent wraith = WraithPlayerComponent.KEY.get(attacker);
+            wraith.activate(WraithState.Alignment.GOOD);
+            wraith.promote();
+            VendettaPlayerComponent bond = VendettaPlayerComponent.KEY.get(attacker);
+            bond.stageCreditedKiller(victim.getUuid());
+            check(bond.activateForPromotion() && bond.isKnifeAvailable(), "the Vendetta bond is active");
+            ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().add(attacker.getUuid());
+            bonded = true;
+            check(!GameFunctions.isPlayerPlayingAndAlive(attacker) && VendettaKnifeService.wieldsKnife(attacker),
+                    "the Vendetta is recorded dead and wields her knife");
+        }
+
+        void use(Hand hand) {
+            attacker.interactionManager.interactItem(attacker, world, attacker.getStackInHand(hand), hand);
+        }
+
+        /** Raises the main-hand blade and holds it for {@code windup} ticks: the stance starts. / 举起主手的刀并按住 {@code windup} 刻：架势开始。 */
+        void sharpen(int windup) {
+            use(Hand.MAIN_HAND);
+            check(attacker.isUsingItem(), "the use key raises the blade");
+            setUseTicks(attacker, windup);
+            stance.serverTick();
+            check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS, "sharpening raised the stance");
+        }
+
+        /** Holds the main-hand blade for {@code ticks} and lets go, as the server sees a release. / 按住主手的刀 {@code ticks} 刻后松开。 */
+        void release(int ticks) {
+            use(Hand.MAIN_HAND);
+            check(attacker.isUsingItem(), "the use key raises the blade");
+            setUseTicks(attacker, ticks);
+            attacker.stopUsingItem();
+        }
+
+        boolean dead(ServerPlayerEntity player) {
+            return game.isPlayerDead(player.getUuid());
+        }
+
+        boolean cooling() {
+            return attacker.getItemCooldownManager().isCoolingDown(blade == net.minecraft.item.Items.AIR
+                    ? SparkDlcItems.ninjaKnife() : blade);
+        }
+
+        boolean legEmptied() {
+            return body.health(BodyPart.LEFT_LEG) * body.health(BodyPart.RIGHT_LEG) == 0;
+        }
+
+        List<PlayerBodyEntity> bodiesOf(ServerPlayerEntity player) {
+            UUID uuid = player.getUuid();
+            return world.getEntitiesByClass(PlayerBodyEntity.class, new Box(feet, feet).expand(16.0),
+                    corpse -> uuid.equals(corpse.getPlayerUuid()));
+        }
+
+        void checkBody(ServerPlayerEntity dead, Identifier reason) {
+            List<PlayerBodyEntity> bodies = bodiesOf(dead);
+            check(bodies.size() == 1, "the death leaves one body: " + bodies.size());
+            check(reason.equals(bodies.get(0).getDeathReason()),
+                    "the body's death reason: " + bodies.get(0).getDeathReason() + ", expected " + reason);
+        }
+
+        void restore() {
+            if (dueled) {
+                KnightDuelWorldComponent duel = KnightDuelWorldComponent.KEY.get(world);
+                try {
+                    Method clear = KnightDuelWorldComponent.class.getDeclaredMethod("clearState");
+                    clear.setAccessible(true);
+                    clear.invoke(duel);
+                } catch (ReflectiveOperationException failure) {
+                    throw new GameTestException("cannot end the test duel: " + failure);
+                }
+                duel.sync();
+            }
+            if (bonded) {
+                VendettaPlayerComponent.KEY.get(attacker).clear();
+                WraithPlayerComponent.KEY.get(attacker).clear();
+            }
+            attacker.clearActiveItem();
+            BladeStance.end(attacker);
+            if (game.getGameStatus() != statusBefore) {
+                game.setGameStatus(statusBefore);
+            }
+            for (ServerPlayerEntity player : List.of(attacker, victim)) {
+                game.getRoles().remove(player.getUuid());
+                game.getGameProfiles().remove(player.getUuid());
+                ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(player.getUuid());
+                bodiesOf(player).forEach(Entity::discard);
+            }
+            if (joined) {
+                victim.remove(Entity.RemovalReason.DISCARDED);
+            }
+            if (game.getPsychosActive() != psychosBefore) {
+                game.setPsychosActive(psychosBefore);
+            }
+            mode.setEnabled(modeBefore);
+            if (clock.getTime() != timeBefore) {
+                clock.setTime(timeBefore);
+            }
+            world.getServer().setPvpEnabled(pvpBefore);
+        }
+    }
+
+    private static ServerPlayerEntity newPlayer(TestContext context, String name) {
+        ServerWorld world = context.getWorld();
+        UUID uuid = UUID.nameUUIDFromBytes(("sparkdlc-gametest-blade-weapons-" + name).getBytes(StandardCharsets.UTF_8));
+        ServerPlayerEntity player = new ServerPlayerEntity(world.getServer(), world, new GameProfile(uuid, name),
+                SyncedClientOptions.createDefault());
+        new DeafNetworkHandler(player);
+        player.changeGameMode(GameMode.SURVIVAL);
+        check(player.networkHandler != null && !player.isSpectator() && !player.isCreative(),
+                "a new server player is connected and in survival");
+        return player;
+    }
+
+    /** Sends nothing; its superclass makes it the player's handler. / 不发送任何数据；其父类会把它设为该玩家的处理器。 */
+    private static final class DeafNetworkHandler extends ServerPlayNetworkHandler {
+        DeafNetworkHandler(ServerPlayerEntity player) {
+            super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
+                    ConnectedClientData.createDefault(player.getGameProfile(), false));
+        }
+
+        @Override
+        public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+        }
+    }
+
+    private static void endJoinProtection(ServerPlayerEntity player) {
+        try {
+            Field ticks = ServerPlayerEntity.class.getDeclaredField("joinInvulnerabilityTicks");
+            ticks.setAccessible(true);
+            ticks.setInt(player, 0);
+        } catch (ReflectiveOperationException failure) {
+            throw new GameTestException("cannot end the join protection of the test player: " + failure);
+        }
+    }
+
+    /** See {@code KnifeBladeGameTest#setUseTicks}. / 见 {@code KnifeBladeGameTest#setUseTicks}。 */
+    private static void setUseTicks(ServerPlayerEntity player, int ticks) {
+        check(player.isUsingItem(), "an item is in use");
+        try {
+            Field left = LivingEntity.class.getDeclaredField("itemUseTimeLeft");
+            left.setAccessible(true);
+            left.setInt(player, player.getActiveItem().getMaxUseTime(player) - ticks);
+        } catch (ReflectiveOperationException failure) {
+            throw new GameTestException("cannot age the item use of the test player: " + failure);
+        }
+        check(player.getItemUseTime() == ticks, "the item use is " + player.getItemUseTime() + " ticks old");
+    }
+
+    private static Vec3d stand(TestContext context, ServerPlayerEntity player) {
+        Vec3d feet = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(3, 2, 1)));
+        player.setPosition(feet);
+        player.setYaw(VICTIM_YAW);
+        player.setHeadYaw(VICTIM_YAW);
+        player.bodyYaw = VICTIM_YAW;
+        player.setPitch(0.0F);
+        return feet;
+    }
+
+    /** See {@code KnifeBladeGameTest#aim}. / 见 {@code KnifeBladeGameTest#aim}。 */
+    private static void aim(ServerPlayerEntity attacker, Vec3d feet, double targetUp) {
+        double eyeUp = 28 * PX;
+        Vec3d eyes = new Vec3d(feet.x - STRIKE_DISTANCE, feet.y + eyeUp, feet.z + 2 * PX);
+        attacker.setPosition(eyes.x, eyes.y - attacker.getStandingEyeHeight(), eyes.z);
+        attacker.setYaw(STRIKER_YAW);
+        attacker.setHeadYaw(STRIKER_YAW);
+        attacker.setPitch((float) Math.toDegrees(Math.atan2(eyeUp - targetUp, STRIKE_DISTANCE)));
+        // ProjectileUtil.getCollision (the Kunai's pick) reads the look of the previous tick; this player is never
+        // ticked. / ProjectileUtil.getCollision（苦无的选靶）读取上一刻的视线；这个玩家从不被 tick。
+        attacker.prevYaw = attacker.getYaw();
+        attacker.prevHeadYaw = attacker.getYaw();
+        attacker.prevPitch = attacker.getPitch();
+        check(attacker.getEyePos().distanceTo(eyes) < 1.0e-6, "the attacker's eyes are where the test put them");
+    }
+
+    private static int[] values(BodyHealthComponent body) {
+        int[] values = new int[BodyPart.values().length];
+        for (BodyPart part : BodyPart.values()) {
+            values[part.ordinal()] = body.health(part);
+        }
+        return values;
+    }
+
+    private static void checkPool(BodyHealthComponent body, String what, int... expected) {
+        int[] actual = values(body);
+        check(Arrays.equals(actual, expected), what + ": expected " + Arrays.toString(expected) + " but was "
+                + Arrays.toString(actual));
+    }
+
+    private static void check(boolean condition, String what) {
+        if (!condition) {
+            throw new GameTestException(what);
+        }
+    }
+}

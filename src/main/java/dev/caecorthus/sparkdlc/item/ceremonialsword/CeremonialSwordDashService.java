@@ -117,7 +117,8 @@ public final class CeremonialSwordDashService {
             Box sweptBox = currentBox.stretch(delta).expand(0.15);
             ServerPlayerEntity target = findDashTarget(player, sweptBox);
             if (target != null) {
-                CeremonialSwordCombatService.killWithCeremonialSword(player, target);
+                CeremonialSwordCombatService.killWithCeremonialSword(player, target,
+                        CeremonialSwordCombatService.Blow.DASH);
                 return true;
             }
             // Magician seam: a puppet in this step is a dash contact like a player (sword kill, the dash stops).
@@ -129,7 +130,8 @@ public final class CeremonialSwordDashService {
             // 化鸦接缝：该步中的乌鸦与玩家一样构成冲刺接触（对其主人剑杀，冲刺停止）。
             ServerPlayerEntity crowOwner = BlackRavenCrowHits.onDashContact(player, sweptBox);
             if (crowOwner != null) {
-                CeremonialSwordCombatService.killWithCeremonialSword(player, crowOwner);
+                CeremonialSwordCombatService.killWithCeremonialSword(player, crowOwner,
+                        CeremonialSwordCombatService.Blow.STAND_IN);
                 return true;
             }
 

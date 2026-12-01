@@ -14,6 +14,18 @@ import net.minecraft.util.Identifier;
 public final class GrandWitchRules {
     public static final int CEREMONIAL_SWORD_UNLOCK_TASKS = 2;
     public static final int CEREMONIAL_SWORD_KILL_COOLDOWN_TICKS = GameConstants.getInTicks(0, 30);
+    /**
+     * A fully charged slash of the Ceremonial Sword on the body-health pool, vanilla points (owner's damage sheet,
+     * 2026-11-30: {@code ceremonial_sword.slash = 15}, 150 body points). / 部位血量池上仪礼剑满蓄力的一斩，原版点数（所有者
+     * 伤害表，2026-11-30：{@code ceremonial_sword.slash = 15}，即 150 部位点）。
+     */
+    public static final float CEREMONIAL_SWORD_SLASH_DAMAGE = 15.0F;
+    /**
+     * A dash contact of the Ceremonial Sword on the body-health pool, vanilla points (owner's damage sheet,
+     * 2026-11-30: {@code ceremonial_sword.dash = 20}, 200 body points). / 部位血量池上仪礼剑的冲刺接触，原版点数（所有者伤害表，
+     * 2026-11-30：{@code ceremonial_sword.dash = 20}，即 200 部位点）。
+     */
+    public static final float CEREMONIAL_SWORD_DASH_DAMAGE = 20.0F;
     public static final double CEREMONIAL_SWORD_ATTACK_SPEED = 2.0;
     public static final double CEREMONIAL_SWORD_MOVEMENT_SPEED_BONUS = 0.4;
 

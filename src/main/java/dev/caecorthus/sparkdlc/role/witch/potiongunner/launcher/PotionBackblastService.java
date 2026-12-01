@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.BearRicochetRules;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
@@ -31,7 +33,9 @@ import java.util.Optional;
 /**
  * Server-only launcher backblast (owner rule): every shot that actually launched a shell makes one ordinary,
  * non-forced kill attempt on the nearest player in the horizontal lane straight behind the gunner (D-R2: yaw only,
- * from the eye, clipped at the first block or door, line of sight required) — killed, or stopped by a shield. Any
+ * from the eye, clipped at the first block or door, line of sight required) — killed, or stopped by a shield. Where
+ * the body-health pool covers that player the attempt is a body hit of {@link PotionGunnerRules#BACKBLAST_DAMAGE}
+ * on the part the lane strikes, and the kill runs only if the pool is then lethal (a shield takes the whole hit). Any
  * faction is hit, allies included; the gunner never is; Wathe-dead, spectator or creative players, players under
  * the Last Escape trait, and players the affect veto isolates (Wraith/Vendetta) are transparent. The
  * kill runs inside {@code JudgeKillAttribution.runWith} for the gunner, so a Judge sentence covers it. No fallback
@@ -39,7 +43,9 @@ import java.util.Optional;
  * ({@code OffMatchUse}) vents the same flame and sound but touches no player or Seeker device. The geometry lives in
  * {@link PotionBackblastRules}.
  * 仅服务端的炮筒尾焰（所有者规则）：每次真正射出炮弹时，对药炮手正后方水平通道内最近的一名玩家进行一次普通、非强制的
- * 击杀判定（D-R2：只跟随偏航角，从眼部出发，遇到第一个方块或门即截断，需要视线）——直接死亡，或被护盾挡下。不分阵营，
+ * 击杀判定（D-R2：只跟随偏航角，从眼部出发，遇到第一个方块或门即截断，需要视线）——直接死亡，或被护盾挡下。部位血量池
+ * 覆盖该玩家时，这次判定是对通道击中部位的一次 {@link PotionGunnerRules#BACKBLAST_DAMAGE} 部位受击，只有血量池因此致死
+ * 才执行击杀（护盾接下整次受击）。不分阵营，
  * 含队友；永不包括药炮手本人；Wathe 判定死亡、旁观或创造模式的玩家、处于最后逃脱词条的玩家，以及被
  * 影响否决隔离（怨灵/复仇者）的玩家视为透明。击杀在为药炮手执行的 {@code JudgeKillAttribution.runWith}
  * 内进行，因此审判官的判决同样覆盖它。没有后续负面效果，也没有 +15 奖励；击杀赏金按正常阵营规则结算。场外仅表现的射击
@@ -95,8 +101,39 @@ public final class PotionBackblastService {
             victim = Optional.of(new PotionBackblastRules.Hit<>(BlackRavenCrowTargets.substitute(crow.target()),
                     crow.distance(), true));
         }
+        boolean standIn = crow != null;
+        Vec3d end = origin.add(backwards.multiply(length));
         victim.ifPresent(hit -> JudgeKillAttribution.runWith(world, gunner.getUuid(),
-                () -> GameFunctions.killPlayer(hit.target(), true, gunner, SparkDlcDeathReasons.POTION_BACKBLAST)));
+                () -> strike(world, gunner, hit.target(), origin, end, standIn)));
+    }
+
+    /**
+     * The backblast's blow on {@code target}, inside the Judge scope the kill always ran in. Where the body-health pool
+     * covers a target the lane itself reached, the part its axis {@code origin → end} strikes (the target's current
+     * pose, as the lane measures current boxes; a target only the lane's width grazed takes it on the part nearest
+     * the axis) takes {@link PotionGunnerRules#BACKBLAST_DAMAGE} through the armour over it, from the gunner's eyes,
+     * and the old kill runs only if that leaves the pool lethal. Nothing of the launcher depends on the kill.
+     * Elsewhere (health mode off, a target outside the round) and for a Raven Form crow's owner ({@code standIn}) the
+     * old kill runs as it always did.
+     * 尾焰对 {@code target} 的一击，位于击杀一向所在的法官作用域内。部位血量池覆盖通道本身触及的目标时，通道轴线
+     * {@code origin → end} 击中的部位（目标的当前姿态，与通道量取当前碰撞箱一致；只被通道宽度擦到的目标由离轴线最近的部位
+     * 承受）经其上护甲承受 {@link PotionGunnerRules#BACKBLAST_DAMAGE}，来源为药炮手的眼睛，只有血量池因此致死才执行原有的击杀。
+     * 炮筒的任何东西都不依赖击杀。其余情况（血量模式关闭、目标不在对局中）以及化鸦乌鸦的主人（{@code standIn}）照旧执行原有的
+     * 击杀。
+     */
+    private static void strike(ServerWorld world, ServerPlayerEntity gunner, ServerPlayerEntity target, Vec3d origin,
+                               Vec3d end, boolean standIn) {
+        Runnable kill = () -> GameFunctions.killPlayer(target, true, gunner, SparkDlcDeathReasons.POTION_BACKBLAST);
+        if (standIn || !BodyDamageService.applies(target)) {
+            kill.run();
+            return;
+        }
+        BodyDamageService.land(BodyHit
+                .of(target, world.getDamageSources().explosion(null, gunner), gunner,
+                        SparkDlcDeathReasons.POTION_BACKBLAST)
+                .onRay(null, origin, end, PotionGunnerRules.BACKBLAST_DAMAGE)
+                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                .build(), kill);
     }
 
     /** Distance to the first COLLIDER block (closed doors included) on the full lane, or -1. / 完整通道上第一个方块的距离，否则 -1。 */

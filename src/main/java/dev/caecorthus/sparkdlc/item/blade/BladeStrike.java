@@ -11,6 +11,7 @@ import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
@@ -163,12 +164,23 @@ public final class BladeStrike {
      * 东西（格挡、记录、次数）之前。
      */
     public static boolean accepts(ServerPlayerEntity attacker, BladeProfile profile) {
+        return accepts(attacker, profile, Hand.MAIN_HAND);
+    }
+
+    /**
+     * {@link #accepts(ServerPlayerEntity, BladeProfile)} for a blade held in {@code hand}. A stance is raised from
+     * the main hand only, so in the off hand only a holder who is always ready stabs (the Kunai, whose use key stabs
+     * from either hand as it always did).
+     * 针对握在 {@code hand} 中的刀的 {@link #accepts(ServerPlayerEntity, BladeProfile)}。架势只能由主手举起，因此副手中只有随时
+     * 可刺的持有者能刺出（苦无：其使用键一如既往地可从任一只手刺出）。
+     */
+    public static boolean accepts(ServerPlayerEntity attacker, BladeProfile profile, Hand hand) {
         BladeStanceComponent stance = BladeStanceComponent.KEY.get(attacker);
-        ItemStack held = attacker.getMainHandStack();
+        ItemStack held = attacker.getStackInHand(hand);
         if (!BladeRules.acceptsStab(
                 profile.matches(held),
                 attacker.getItemCooldownManager().isCoolingDown(held.getItem()),
-                stance.isRaisedWith(profile),
+                hand == Hand.MAIN_HAND && stance.isRaisedWith(profile),
                 profile.alwaysReady(attacker),
                 stance.struckThisTick())) {
             return false;
@@ -198,14 +210,16 @@ public final class BladeStrike {
      * {@code direction} (the profile's reach long). Where the pool does not apply ({@link #poolApplies}) {@code kill}
      * runs and that is all. Where it applies, the victim shows a hurt, the part the ray strikes ({@code BodyHitboxes.resolve}, rewound for
      * {@code shooter}; null rewinds only the view delay, for a stab no real client aimed) takes the profile's stab
-     * damage through the armour over it, and a lethal pool is killed by
-     * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())}. The hurt is shown only by a
+     * damage through the armour over it, and a lethal pool is killed by {@code kill} itself, the weapon's own call
+     * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())} with those same objects (a
+     * weapon may do right before it what it always did right before its kill, the Swordfish's consumption). The hurt is shown only by a
      * blow that lands: one an immunity voids ({@link Result#REFUSED}) or a shield absorbs ({@link Result#ABSORBED})
      * leaves the victim untouched. A blow that {@link Result#costsAKill()} ends the attacker's stance.
      * 由 {@code attacker} 负责的、刺向 {@code victim} 的一刺，沿自 {@code start} 起、方向为 {@code direction} 的射线（长度为配置的
      * 距离）。血量池不适用时（{@link #poolApplies}）只执行 {@code kill}。适用时受害者表现一次受击，射线击中的部位（{@code BodyHitboxes.resolve}，按 {@code shooter} 回溯；传 null 时只回溯视图滞后，用于并非由真实
-     * 客户端瞄准的刺击）经其上的护甲承受配置的刺击伤害；血量池致死时以
-     * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())} 击杀。只有落下的一击才有受击表现：
+     * 客户端瞄准的刺击）经其上的护甲承受配置的刺击伤害；血量池致死时由 {@code kill} 本身击杀，即武器自己的、使用这同一组对象的
+     * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())} 调用（武器可在其前做它一贯在击杀之前所做
+     * 的事，例如剑鱼的消耗）。只有落下的一击才有受击表现：
      * 被免疫判为无效（{@link Result#REFUSED}）或被护盾吸收（{@link Result#ABSORBED}）的一击不会触及受害者。
      * {@link Result#costsAKill()} 的一击会结束攻击者的架势。
      */
@@ -224,7 +238,7 @@ public final class BladeStrike {
                 .on(EnumSet.of(part), profile.stabDamage())
                 .from(start)
                 .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
-                .build());
+                .build(), kill);
         Result result = Result.of(outcome);
         if (result.costsAKill()) {
             BladeStance.end(attacker);

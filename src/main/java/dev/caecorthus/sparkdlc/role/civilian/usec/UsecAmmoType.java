@@ -53,6 +53,19 @@ public enum UsecAmmoType {
         };
     }
 
+    /**
+     * Health mode: what this round deals to the body part it strikes, in vanilla points: FMJ 20, AP 25
+     * ({@link UsecRules}). Its shield pierce is unchanged ({@link #shieldPierce()}).
+     * 血量模式：本弹种对其击中的身体部位造成的伤害，单位为原版点数：FMJ 20，AP 25（{@link UsecRules}）。其穿盾层数不变
+     * （{@link #shieldPierce()}）。
+     */
+    public float bodyDamage() {
+        return switch (this) {
+            case FMJ -> UsecRules.FMJ_BODY_DAMAGE;
+            case AP -> UsecRules.AP_BODY_DAMAGE;
+        };
+    }
+
     /** Registry id of this round's item ({@code sparkdlc:usec_338_<id>}). / 本弹种物品的注册 id。 */
     public Identifier itemId() {
         return SparkDLC.id("usec_338_" + id);

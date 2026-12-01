@@ -2,6 +2,10 @@ package dev.caecorthus.sparkdlc.role.killer.serialkiller;
 
 import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.item.SerialPistolItem;
@@ -48,6 +52,12 @@ import java.util.List;
  * 以 GUN 死因击杀、枪声、枪口火光、冷却），并补上原接收器信任客户端的部分：射手须为疯魔中的存活连环杀手且所声明的手
  * 持有对应手枪；目标须存活、生存模式、在射程内、视线无遮挡且阵营核心允许影响。被射手门槛、脱险词条或
  * 阵营核心拒绝的射击与左轮一样不留痕迹（无声音、记录、冷却）；目标未通过存活或视线检查时按空枪记录，与 Wathe 对无目标的处理一致。
+ *
+ * <p>Health mode (owner 2026-11-30): a player the body-health pool covers takes one hit of
+ * {@link SerialKillerConstants#PISTOL_SHOT_DAMAGE} instead of the kill, which runs only if the hit leaves the pool
+ * lethal; the custom punishment then follows only a real death. Everywhere else the shot is what it was.</p>
+ * <p>血量模式（所有者 2026-11-30）：部位血量池覆盖的玩家承受 {@link SerialKillerConstants#PISTOL_SHOT_DAMAGE} 的一击而非
+ * 直接击杀，击杀只在这一击使血量池致死时执行；自定义惩罚随之只跟随真正的死亡。其他情况下这一枪保持原样。</p>
  */
 public final class SerialPistolShotService {
     /**
@@ -119,12 +129,33 @@ public final class SerialPistolShotService {
             // 与 Wathe 左轮相同的钩子，其他模组的自定义惩罚照常生效；仅限左轮的误杀惩罚（掉枪/走火）与其他非左轮枪一样不适用。
             ShouldPunishGunShooter.PunishResult punishResult =
                     ShouldPunishGunShooter.EVENT.invoker().shouldPunish(shooter, target);
-            if (punishResult != null && punishResult.hasCustomPunishment()) {
-                Scheduler.schedule(punishResult::executeCustomPunishment, CUSTOM_PUNISHMENT_DELAY_TICKS);
+            if (GunBodyShot.poolApplies(target, shooter, GameConstants.DeathReasons.GUN, false)) {
+                // Health mode (owner 2026-11-30), a player the body-health pool covers (and no Saint's shot, as for
+                // every gun with Wathe's gun reason; GunBodyShot.poolApplies): one hit of
+                // PISTOL_SHOT_DAMAGE on the part the shooter's look strikes, through the armour over it, from the
+                // shooter's eyes; the kill below runs only if it leaves the pool lethal, and the custom punishment
+                // only if the target really died (a wound, a voided or an absorbed hit punishes nobody).
+                // 血量模式（所有者 2026-11-30），部位血量池覆盖的玩家（且不是圣徒的一枪，与所有使用 Wathe 枪击死因的枪相同；
+                // GunBodyShot.poolApplies）：对射手视线击中的部位造成 PISTOL_SHOT_DAMAGE 的一击，
+                // 经过该部位的护甲，来自射手的眼睛；下方的击杀只在血量池因此致死时执行，自定义惩罚只在目标确实死亡时执行
+                // （造成伤势、被判无效或被吸收的一击不惩罚任何人）。
+                BodyHitOutcome outcome = BodyDamageService.land(BodyHit
+                        .of(target, world.getDamageSources().playerAttack(shooter), shooter,
+                                GameConstants.DeathReasons.GUN)
+                        .onLook(shooter, SerialKillerConstants.PISTOL_SHOT_DAMAGE)
+                        .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                        .build(), () -> GameFunctions.killPlayer(target, true, shooter, GameConstants.DeathReasons.GUN));
+                if (punishResult != null && punishResult.hasCustomPunishment() && outcome.victimDied(target)) {
+                    Scheduler.schedule(punishResult::executeCustomPunishment, CUSTOM_PUNISHMENT_DELAY_TICKS);
+                }
+            } else {
+                if (punishResult != null && punishResult.hasCustomPunishment()) {
+                    Scheduler.schedule(punishResult::executeCustomPunishment, CUSTOM_PUNISHMENT_DELAY_TICKS);
+                }
+                // killPlayer fires KillPlayer.BEFORE/AFTER, psycho armour and the attribution every gun kill gets.
+                // killPlayer 会触发 KillPlayer.BEFORE/AFTER、疯魔护甲判定以及所有枪杀共用的击杀归属。
+                GameFunctions.killPlayer(target, true, shooter, GameConstants.DeathReasons.GUN);
             }
-            // killPlayer fires KillPlayer.BEFORE/AFTER, psycho armour and the attribution every gun kill gets.
-            // killPlayer 会触发 KillPlayer.BEFORE/AFTER、疯魔护甲判定以及所有枪杀共用的击杀归属。
-            GameFunctions.killPlayer(target, true, shooter, GameConstants.DeathReasons.GUN);
         }
 
         world.playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(), WatheSounds.ITEM_REVOLVER_SHOOT,

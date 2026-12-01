@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.vendetta;
 
+import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.util.StaggeredSweep;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
@@ -29,6 +30,9 @@ public final class VendettaKnifeLoadoutService {
             return;
         }
         registered = true;
+        // The knife's blade profile (body-health mode); a list entry, no event listener, so nothing moves.
+        // 复仇刀的刀刃配置（部位血量模式）；只是登记一项，不注册事件监听器，因此没有任何东西改变位置。
+        BladeProfiles.register(VendettaKnifeService.PROFILE);
         ServerDisconnectCleanup.register((player, server) -> VendettaKnifeService.clearPlayer(player));
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> VendettaKnifeService.clearAll());
         ServerTickEvents.END_WORLD_TICK.register(world -> {

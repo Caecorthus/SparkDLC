@@ -31,6 +31,16 @@ import java.util.Map;
 public final class DemonHunterPistolRules {
     /** Bullets in the pistol handed out with the role. / 随职业发放的猎魔枪里的子弹数。 */
     public static final int ISSUED_BULLETS = 0;
+    /**
+     * One pistol shot where the body-health pool covers its target: 10 vanilla points (100 body points) on the part
+     * it strikes, through the armour over it (owner's damage sheet, 2026-11-30). Who it may hit is NoellesRoles' rule
+     * as ever (a frenzied player or a Jester out of stasis), and NoellesRoles still strips one psycho layer by hand
+     * before the hit.
+     * 部位血量池覆盖目标时猎魔枪的一枪：对其击中的部位造成 10 点原版伤害（100 点部位伤害），经过该部位上的护甲（所有者伤害表，
+     * 2026-11-30）。能打谁仍按 NoellesRoles 的规则（疯魔者，或不在禁锢中的小丑），NoellesRoles 也仍在这一击之前亲手削去一层
+     * 疯魔护甲。
+     */
+    public static final float SHOT_DAMAGE = 10.0F;
 
     /**
      * NoellesRoles tooltip lines the rework made wrong ("CD 10s", "hit the Jester to reload", "vanishes when all

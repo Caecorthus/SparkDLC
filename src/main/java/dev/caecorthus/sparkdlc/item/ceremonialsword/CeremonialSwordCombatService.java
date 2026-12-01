@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.item.ceremonialsword;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.item.CustomMeleeAffect;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
@@ -23,6 +25,8 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
 public final class CeremonialSwordCombatService {
@@ -72,7 +76,9 @@ public final class CeremonialSwordCombatService {
         }
         // Raven Form seam: a crow in reach stands in for its owner, so a charged strike is a sword kill on the Raven.
         // 化鸦接缝：近战距离内的乌鸦以其主人代入，因此蓄满的一击即是对黑羽鸦的剑杀。
+        Entity struck = target;
         target = BlackRavenCrowHits.meleeStandIn(serverAttacker, target);
+        boolean standIn = target != struck;
         AttackDecision decision = decideAttack(
                 canStrike(serverAttacker, target),
                 serverAttacker.getAttackCooldownProgress(0.0f) >= 1.0f
@@ -93,7 +99,7 @@ public final class CeremonialSwordCombatService {
         }
 
         if (target instanceof ServerPlayerEntity serverTarget) {
-            killWithCeremonialSword(serverAttacker, serverTarget);
+            killWithCeremonialSword(serverAttacker, serverTarget, standIn ? Blow.STAND_IN : Blow.SLASH);
         }
         return ActionResult.SUCCESS;
     }
@@ -138,8 +144,19 @@ public final class CeremonialSwordCombatService {
      * Direct and dash contacts share this gate: the player-affect guard is asked first, with the blade's death reason
      * as the action, so a refused kill ends before the sword's own cooldown and strike state are looked at.
      * 左键与冲刺接触共用此门槛：最先以仪礼剑死因作为行为询问玩家影响守卫，因此被拒绝的击杀在查看剑自身的冷却与斩击状态之前结束。
+     *
+     * <p>Where the body-health pool applies to {@code target} and no stand-in was struck (owner 2026-11-30), the blow
+     * is one hit of the {@link Blow}'s damage on the part it strikes, through the armour over it, piercing every
+     * absorbing layer ({@code piercing(Integer.MAX_VALUE)}) with the blade's death reason, whose protections answer it
+     * as at kill time (each in its own {@code answerHit}; the Democracy Shield stops it whole), and the very kill call
+     * below for a lethal pool. The 30 s sword cooldown still follows only a real kill (the {@code KillPlayer.AFTER}
+     * listener above, the non-final kill and the bound Vendetta below), so a wound costs nothing.
+     * 血量池适用于 {@code target} 且击中的不是替身时（所有者 2026-11-30），这一击是一次 {@link Blow} 伤害的受击，落在其击中的
+     * 部位并经过其上的护甲，以仪礼剑死因击穿所有吸收层（{@code piercing(Integer.MAX_VALUE)}），各项保护与击杀时一样作答（各自在
+     * {@code answerHit} 中；民主盾牌整个挡下它），血量池致死时以下方同一个击杀调用击杀。30 秒剑杀冷却仍只跟随真正的击杀（上方的
+     * {@code KillPlayer.AFTER} 监听、下方的非最终击杀与绑定仇杀客），因此伤势不付出任何代价。</p>
      */
-    public static void killWithCeremonialSword(ServerPlayerEntity attacker, ServerPlayerEntity target) {
+    public static void killWithCeremonialSword(ServerPlayerEntity attacker, ServerPlayerEntity target, Blow blow) {
         if (!SparkFactionApi.allowsPlayerAction(attacker, target, SparkDlcDeathReasons.CEREMONIAL_BLADE)) {
             return;
         }
@@ -169,7 +186,19 @@ public final class CeremonialSwordCombatService {
             boolean boundVendetta = VendettaInteractionService.isActiveVendetta(target)
                     && VendettaInteractionService.isExactPair(attacker, target);
             boolean alreadyNonFinal = SparkTraitsApi.isNonFinalKillPending(target, attacker);
-            GameFunctions.killPlayer(target, true, attacker, SparkDlcDeathReasons.CEREMONIAL_BLADE);
+            Runnable kill = () -> GameFunctions.killPlayer(target, true, attacker,
+                    SparkDlcDeathReasons.CEREMONIAL_BLADE);
+            if (blow.outright() || !BodyDamageService.applies(target)) {
+                kill.run();
+            } else {
+                BodyDamageService.land(blow.aim(BodyHit.of(target,
+                                        attacker.getServerWorld().getDamageSources().playerAttack(attacker), attacker,
+                                        SparkDlcDeathReasons.CEREMONIAL_BLADE), attacker, target)
+                        .piercing(Integer.MAX_VALUE)
+                        .onLanding(() -> attacker.getServerWorld().sendEntityDamage(target,
+                                attacker.getServerWorld().getDamageSources().generic()))
+                        .build(), kill);
+            }
             // A non-final kill (e.g. a Depression fake death) never reaches AFTER, which would leave the sword
             // with no kill cooldown; it keeps Traits' reduced share of the kill cooldown instead.
             // 非最终击杀（如抑郁假死）不会派发 AFTER，否则仪礼剑不会进入击杀冷却；改为保留 Traits 规定的缩短冷却。
@@ -194,5 +223,48 @@ public final class CeremonialSwordCombatService {
     }
 
     public record AttackDecision(boolean handled, boolean resetVanillaCooldown, boolean kill) {
+    }
+
+    /**
+     * How one blow of the sword meets a body on the pool. {@link #SLASH}: the fully charged left click, along the
+     * attacker's look, rewound for the attacker's ping ({@code BodyHit.Builder.onLook}). {@link #DASH}: a contact of
+     * the server's dash sweep, along the attacker's look from its eyes against the victim's current pose (nothing a
+     * client aimed, so nothing rewound). {@link #STAND_IN}: a Raven Form crow struck in its owner's place, whose owner
+     * is killed outright as before.
+     * 仪礼剑的一击在血量池上如何与身体相遇。{@link #SLASH}：满蓄力左键，沿攻击者视线，按攻击者延迟回溯
+     * （{@code BodyHit.Builder.onLook}）。{@link #DASH}：服务端冲刺扫掠的接触，自攻击者眼睛沿其视线、对受害者当前姿态求解
+     * （并非客户端瞄准，因此不回溯）。{@link #STAND_IN}：代替其主人被击中的化鸦乌鸦，其主人与以往一样被直接击杀。
+     */
+    public enum Blow {
+        SLASH(GrandWitchRules.CEREMONIAL_SWORD_SLASH_DAMAGE),
+        DASH(GrandWitchRules.CEREMONIAL_SWORD_DASH_DAMAGE),
+        STAND_IN(0.0F);
+
+        private final float damage;
+
+        Blow(float damage) {
+            this.damage = damage;
+        }
+
+        /** The vanilla damage of this blow. / 这一击的原版伤害。 */
+        public float damage() {
+            return damage;
+        }
+
+        /** Whether the victim is killed outright, off the pool. / 受害者是否不经血量池、被直接击杀。 */
+        public boolean outright() {
+            return this == STAND_IN;
+        }
+
+        BodyHit.Builder aim(BodyHit.Builder hit, ServerPlayerEntity attacker, ServerPlayerEntity target) {
+            if (this == SLASH) {
+                return hit.onLook(attacker, damage);
+            }
+            Vec3d eyes = attacker.getEyePos();
+            Box box = target.getBoundingBox();
+            double reach = eyes.distanceTo(box.getCenter()) + Math.sqrt(box.getLengthX() * box.getLengthX()
+                    + box.getLengthY() * box.getLengthY() + box.getLengthZ() * box.getLengthZ());
+            return hit.onRay(null, eyes, eyes.add(attacker.getRotationVec(1.0F).multiply(reach)), damage);
+        }
     }
 }

@@ -2,6 +2,12 @@ package dev.caecorthus.sparkdlc.role.killer.hunter;
 
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
+import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.sabotage.JunctionBoxService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
@@ -26,6 +32,8 @@ import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -45,6 +53,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.Registries;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
@@ -208,6 +217,11 @@ public final class DoubleBarrelShotgunItem extends Item {
      * 任何人”，因此取走中心射线的无人机或派对客吸收整枪。</li>
      * <li>写入：每个吸收弹丸的皮套只结束一次、每个设备只打坏一次，然后击杀、接线箱（仅中心射线）与记录。</li>
      * </ol>
+     * <p>Health mode (owner 2026-11-30): a victim the body-health pool covers is not killed by the kill count but takes
+     * its pellets (or the slug) as one hit ({@link #settleOnThePool}); with no covered victim the kills are the old
+     * loop, call for call.</p>
+     * <p>血量模式（所有者 2026-11-30）：部位血量池覆盖的受害者不再按击杀人数被击杀，而是把命中它的弹丸（或独头弹）作为一击承受
+     * （{@link #settleOnThePool}）；没有被覆盖的受害者时，击杀仍是旧循环，调用逐一相同。</p>
      */
     private static void fire(ServerPlayerEntity shooter, ItemStack shotgun, boolean slug, int remainingShells) {
         double range = slug ? HunterRules.SLUG_RANGE : HunterRules.SHOTGUN_RANGE;
@@ -254,9 +268,15 @@ public final class DoubleBarrelShotgunItem extends Item {
         Set<MagicianPlaybackEntity> puppets = new LinkedHashSet<>();
         Set<SeekerDeviceEntity> devices = new LinkedHashSet<>();
         Map<UUID, RayTarget> byUuid = new LinkedHashMap<>();
+        // Health mode: the pellet rays that struck each player, by index into aims, and the players a Raven Form crow
+        // stood in for (killed outright, as by the knife). Read only for the body-health pool.
+        // 血量模式：击中每名玩家的弹丸射线（aims 中的下标），以及由化鸦乌鸦替身的玩家（与小刀一样直接击杀）。仅供部位血量池读取。
+        Map<UUID, List<Integer>> raysOn = new HashMap<>();
+        Set<UUID> viaCrow = new HashSet<>();
         int hitRays = 0;
         if (!centreRayAbsorbed) {
-            for (RayOutcome ray : rays) {
+            for (int index = 0; index < rays.size(); index++) {
+                RayOutcome ray = rays.get(index);
                 if (ray.puppet() != null) {
                     puppets.add(ray.puppet());
                 } else if (ray.device() != null) {
@@ -270,6 +290,11 @@ public final class DoubleBarrelShotgunItem extends Item {
                     byUuid.merge(victim.player().getUuid(), victim,
                             (first, later) -> first.entryDistanceSquared() <= later.entryDistanceSquared()
                                     ? first : later);
+                    if (ray.crow() != null) {
+                        viaCrow.add(victim.player().getUuid());
+                    } else {
+                        raysOn.computeIfAbsent(victim.player().getUuid(), uuid -> new ArrayList<>()).add(index);
+                    }
                 }
             }
         }
@@ -283,14 +308,19 @@ public final class DoubleBarrelShotgunItem extends Item {
         List<RayTarget> victims = byUuid.values().stream()
                 .sorted(Comparator.comparingDouble(RayTarget::entryDistanceSquared)).toList();
         int killCount = slug ? Math.min(1, victims.size()) : HunterRules.buckshotKillCount(hitRays, victims.size());
+        Set<ServerPlayerEntity> covered = coveredVictims(shooter, victims, viaCrow);
         ServerPlayerEntity firstKilled = null;
-        for (int killed = 0; killed < killCount; killed++) {
-            if (victims.get(killed).player() instanceof ServerPlayerEntity victim) {
-                if (firstKilled == null) {
-                    firstKilled = victim;
+        if (covered.isEmpty()) {
+            for (int killed = 0; killed < killCount; killed++) {
+                if (victims.get(killed).player() instanceof ServerPlayerEntity victim) {
+                    if (firstKilled == null) {
+                        firstKilled = victim;
+                    }
+                    GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN);
                 }
-                GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN);
             }
+        } else {
+            firstKilled = settleOnThePool(shooter, slug, aims, victims, killCount, covered, raysOn);
         }
         // Only the centre ray reaches a wall (junction box), and only when nothing took it, as on the old single ray: a
         // player it hit, an interceptor or an unconfirmed claimed player keeps it off the box even though pellets
@@ -307,6 +337,99 @@ public final class DoubleBarrelShotgunItem extends Item {
         extra.putInt("victims", victims.size());
         extra.putBoolean("hit", hitRays > 0);
         GameRecordManager.recordItemUse(shooter, ID, firstKilled, extra);
+    }
+
+    /**
+     * Health mode: the victims of a shot the body-health pool covers ({@code GunBodyShot.poolApplies}), in entry
+     * order; a player a Raven Form crow stood in for is never one of them. Empty with health mode off, and for a
+     * Saint's shot, which keeps the old kill calls so that her mixin roots and makes every victim glow.
+     * 血量模式：一枪的受害者中部位血量池覆盖的那些（{@code GunBodyShot.poolApplies}），按入射顺序；由化鸦乌鸦替身的玩家
+     * 绝不在其中。血量模式关闭时为空；圣徒的一枪也为空，它保持原有的击杀调用，由她的 mixin 禁锢每名受害者并使其发光。
+     */
+    private static Set<ServerPlayerEntity> coveredVictims(ServerPlayerEntity shooter, List<RayTarget> victims,
+                                                          Set<UUID> viaCrow) {
+        Set<ServerPlayerEntity> covered = new LinkedHashSet<>();
+        for (RayTarget target : victims) {
+            if (target.player() instanceof ServerPlayerEntity victim && !viaCrow.contains(victim.getUuid())
+                    && GunBodyShot.poolApplies(victim, shooter, GameConstants.DeathReasons.GUN, false)) {
+                covered.add(victim);
+            }
+        }
+        return covered;
+    }
+
+    /**
+     * Settles a shot with at least one covered victim (health mode, owner 2026-11-30), in entry order. A covered
+     * victim takes one hit ({@link #landPellets}): every pellet ray that struck it, {@link HunterRules#BUCKSHOT_PELLET_DAMAGE}
+     * each, or the slug's {@link HunterRules#SLUG_SHOT_DAMAGE} when it is the slug's first victim (a slug strikes
+     * only that one, as before); the rays / 3 kill count is not asked for it. Every other victim (outside the pool,
+     * or a crow's owner) is killed exactly when the old selection, {@code killCount} of the nearest, picks it. Returns
+     * the first victim whose kill call ran, the record's target.
+     * 结算至少有一名被覆盖受害者的一枪（血量模式，所有者 2026-11-30），按入射顺序。被覆盖的受害者承受一击（{@link #landPellets}）：
+     * 击中它的每条弹丸射线各 {@link HunterRules#BUCKSHOT_PELLET_DAMAGE}，或在它是独头弹第一名受害者时承受独头弹的
+     * {@link HunterRules#SLUG_SHOT_DAMAGE}（独头弹与以往一样只打这一人）；不再对它套用“射线数 ÷ 3”的击杀人数。其余受害者（不在
+     * 血量池上，或乌鸦的主人）恰在旧的选取（最近的 {@code killCount} 人）选中它时被击杀。返回击杀调用已执行的第一名受害者，即
+     * 记录的目标。
+     */
+    private static @Nullable ServerPlayerEntity settleOnThePool(ServerPlayerEntity shooter, boolean slug, List<Aim> aims,
+                                                                List<RayTarget> victims, int killCount,
+                                                                Set<ServerPlayerEntity> covered,
+                                                                Map<UUID, List<Integer>> raysOn) {
+        ServerPlayerEntity firstKilled = null;
+        for (int index = 0; index < victims.size(); index++) {
+            if (!(victims.get(index).player() instanceof ServerPlayerEntity victim)) {
+                continue;
+            }
+            if (covered.contains(victim)) {
+                if (slug && index > 0) {
+                    continue;
+                }
+                BodyHitOutcome outcome = landPellets(shooter, victim, slug, aims,
+                        raysOn.getOrDefault(victim.getUuid(), List.of()));
+                if (outcome.killRan() && firstKilled == null) {
+                    firstKilled = victim;
+                }
+            } else if (index < killCount) {
+                if (firstKilled == null) {
+                    firstKilled = victim;
+                }
+                GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN);
+            }
+        }
+        return firstKilled;
+    }
+
+    /**
+     * All the pellets of one shot on one covered victim as ONE hit (owner 2026-11-30), like a blast's rays: each ray in
+     * {@code rayIndices} adds its damage to the part it strikes ({@code BodyHitboxes.resolve}, rewound for the
+     * shooter, for a Magician puppet proxy only the view delay; a pellet that the grown claim box confirmed but that
+     * enters no part box counts on the nearest part), and the sum lands through the armour, from the shooter's eyes,
+     * so a shield takes the whole shot. The kill is the shot's own kill call. {@code VOIDED} when the pool no longer
+     * covers the victim (an earlier kill of this shot ended the round).
+     * 一枪落在同一名被覆盖受害者身上的所有弹丸算作一击（所有者 2026-11-30），与爆炸的射线相同：{@code rayIndices} 中的每条射线
+     * 把伤害加到它击中的部位上（{@code BodyHitboxes.resolve}，按射手回溯，魔术师皮套代理只回溯视图滞后；经扩大的声明箱确认、却没有
+     * 进入任何部位箱的弹丸计在最近的部位上），总和经过护甲、以射手眼睛为来源落下，因此护盾会接下整枪。击杀就是这一枪自己的击杀调用。
+     * 血量池不再覆盖受害者时（这一枪更早的击杀结束了对局）返回 {@code VOIDED}。
+     */
+    private static BodyHitOutcome landPellets(ServerPlayerEntity shooter, ServerPlayerEntity victim, boolean slug,
+                                              List<Aim> aims, List<Integer> rayIndices) {
+        if (!BodyDamageService.applies(victim)) {
+            return BodyHitOutcome.VOIDED;
+        }
+        float perRay = slug ? HunterRules.SLUG_SHOT_DAMAGE : HunterRules.BUCKSHOT_PELLET_DAMAGE;
+        ServerPlayerEntity rewind = shooter instanceof FakePlayer ? null : shooter;
+        float[] amounts = new float[BodyPart.values().length];
+        for (int index : rayIndices) {
+            Aim aim = aims.get(index);
+            amounts[BodyHitboxes.resolve(rewind, victim, aim.eye(), aim.end()).part().ordinal()] += perRay;
+        }
+        ServerWorld world = shooter.getServerWorld();
+        return BodyDamageService.land(BodyHit
+                .of(victim, world.getDamageSources().playerAttack(shooter), shooter, GameConstants.DeathReasons.GUN)
+                .onEachPart(amounts)
+                .from(shooter.getEyePos())
+                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .build(), () -> GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN));
     }
 
     @Override

@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.item.blade;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
@@ -24,8 +23,8 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
  *
  * <p>The server is the authority. Each server tick it starts the stance when it sees a blade's charge complete (the
  * main-hand blade has been in use for its profile's windup; once per item use, never while a stance runs, never for a
- * holder who is always ready, and only with the body-health system on for a player Wathe counts as playing and
- * alive), counts a running stance down, and ends it when the time is up or the holder no longer keeps it
+ * holder who is always ready, and only with the body-health system on for a player who wields the blade in the
+ * round, by default one Wathe counts as playing and alive, {@link BladeProfile#mayWield}), counts a running stance down, and ends it when the time is up or the holder no longer keeps it
  * ({@link BladeRules#keepsStance}). A holder who sharpens the weapon at once has it raised by the press of the use
  * key instead, with no item use at all ({@link BladeStance#sharpenAtOnce}). A release of the use key that reaches the server up to two ticks before its own
  * count is full raises the stance as well ({@link #released}): the client counts the charge on its own clock. The item use itself is left alone: the client may go on holding the use key or
@@ -41,7 +40,7 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
  * {@link #ticksLeft} 为架势剩余的时长，玩家不在架势中时为 0。
  *
  * <p>服务端为权威。每个服务端刻，它在看到某把刀的蓄力完成时开始架势（主手的刀已持续使用达到其配置的前摇；每次使用只生效
- * 一次，架势进行中不生效，对随时可刺的持有者不生效，并且只在部位血量系统开启、玩家被 Wathe 认定在局中存活时生效），对进行中的
+ * 一次，架势进行中不生效，对随时可刺的持有者不生效，并且只在部位血量系统开启、玩家在对局中持用这把刀时生效——默认即被 Wathe 认定在局中存活，{@link BladeProfile#mayWield}），对进行中的
  * 架势倒计时，并在时间耗尽或持有者不再满足保持条件时结束它（{@link BladeRules#keepsStance}）。能立刻磨好武器的持有者则由按下
  * 使用键直接举起架势，完全不经过物品使用（{@link BladeStance#sharpenAtOnce}）。松开使用键的操作若在服务端自身计数
  * 满之前至多两刻到达，同样会举起架势（{@link #released}）：客户端按自己的时钟计蓄力。物品使用本身不受干预：客户端可以
@@ -188,7 +187,7 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
             return;
         }
         if (usedBlade != null && BladeRules.raises(sharpened, chargeSpent, false, usedBlade.alwaysReady(holder))
-                && BladeStance.maySharpen(holder)) {
+                && BladeStance.maySharpen(holder, usedBlade)) {
             chargeSpent = true;
             start(usedBlade);
         }
@@ -214,7 +213,7 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
         boolean sharpened = BladeRules.sharpenedAtRelease(holder.getItemUseTime(),
                 usedBlade.windupTicks(holder, used));
         if (BladeRules.raises(sharpened, chargeSpent, ticksLeft > 0, usedBlade.alwaysReady(holder))
-                && BladeStance.maySharpen(holder)) {
+                && BladeStance.maySharpen(holder, usedBlade)) {
             chargeSpent = true;
             start(usedBlade);
         }
@@ -224,7 +223,7 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
         ItemStack held = holder.getMainHandStack();
         return BladeRules.keepsStance(
                 HealthModeComponent.isEnabled(holder.getWorld()),
-                GameFunctions.isPlayerPlayingAndAlive(holder) && !holder.isSpectator(),
+                raised != null && raised.mayWield(holder),
                 raised != null && raised.matches(held),
                 holder.getInventory().selectedSlot == slot,
                 holder.getItemCooldownManager().isCoolingDown(held.getItem()));

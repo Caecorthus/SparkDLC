@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.item.rope.RopeShieldPolicy;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeBlade;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
@@ -43,6 +44,9 @@ public final class NinjaFeatureService {
         registered = true;
         NinjaShopService.register();
         NinjaGrappleService.register();
+        // The Kunai's blade profile (body-health mode); a list entry, no event listener, so nothing moves.
+        // 苦无的刀刃配置（部位血量模式）；只是登记一项，不注册事件监听器，因此没有任何东西改变位置。
+        NinjaKnifeBlade.register();
         KillPlayer.BEFORE.register(NinjaFeatureService::beforeKill);
         KillPlayer.AFTER.register(NinjaFeatureService::afterKill);
     }

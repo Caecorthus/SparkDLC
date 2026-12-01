@@ -76,6 +76,7 @@ import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaHandkerchiefItem;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaUmbrellaItem;
 import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordItem;
+import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordStabService;
 import dev.caecorthus.sparkdlc.role.civilian.noa.NoaRules;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonItem;
 import dev.caecorthus.sparkdlc.role.civilian.perfumer.CologneItem;
@@ -1845,9 +1846,12 @@ public final class SparkDlcItems {
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
                 attacker.getMainHandStack().isOf(ninjaKnife)
         );
-        // Cross Sword keeps the knife's left-click punching contract. / 十字剑沿用与小刀一致的主手攻击规则。
+        // Cross Sword keeps the knife's left-click punching contract; where the body pool covers the victim the click
+        // is a blow, so it lands only where the stab may (CrossSwordStabService.mayPoke).
+        // 十字剑沿用与小刀一致的主手攻击规则；部位血量池覆盖受害者时左键是一次伤害，因此只落在刺击可落之处
+        // （CrossSwordStabService.mayPoke）。
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
-                attacker.getMainHandStack().isOf(crossSword)
+                attacker.getMainHandStack().isOf(crossSword) && CrossSwordStabService.mayPoke(attacker, victim)
         );
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
                 attacker.getMainHandStack().isOf(vendettaKnife)

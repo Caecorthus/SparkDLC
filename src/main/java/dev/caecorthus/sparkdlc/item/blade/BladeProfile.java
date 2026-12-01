@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.item.blade;
 
+import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -14,7 +15,7 @@ import java.util.function.Predicate;
  * One weapon of the blade mechanic ({@link BladeRules}): which stacks it is, what its plain click and its stab deal,
  * how far its stab reaches, the death reason of its kills, how long it has to be held to be sharpened and for how
  * long it then stays raised, who sharpens it at once by pressing the use key, who stabs with it without any stance,
- * and what a lethal plain click costs. A profile is
+ * what a lethal plain click costs, and who wields it in the round. A profile is
  * data and callbacks; the shared code ({@link BladeStance}, {@link BladeStrike}) knows no weapon and no role. The
  * weapon's own feature builds its profile and registers it in {@link BladeProfiles} at start-up.
  *
@@ -22,7 +23,8 @@ import java.util.function.Predicate;
  * {@code GameConstants.DeathReasons} by reference, so a weapon that kills with one of them passes the constant.</p>
  *
  * 刀刃机制（{@link BladeRules}）中的一把武器：对应哪些物品堆、普通左键与刺击各造成多少伤害、刺击够得着多远、击杀所用的死因、
- * 需要按住多久才算磨好以及之后保持举起多久、谁按下使用键即可立刻磨好、谁不必进入架势即可刺出，以及致命的普通左键要付出什么。
+ * 需要按住多久才算磨好以及之后保持举起多久、谁按下使用键即可立刻磨好、谁不必进入架势即可刺出、致命的普通左键要付出什么，以及谁在
+ * 对局中持用它。
  * 配置只是数据与回调；共用代码
  * （{@link BladeStance}、{@link BladeStrike}）不涉及任何武器或职业。武器所属的功能在启动时构造配置并登记到
  * {@link BladeProfiles}。
@@ -42,6 +44,7 @@ public final class BladeProfile {
     private final Predicate<PlayerEntity> alwaysReady;
     private final BiPredicate<PlayerEntity, ItemStack> raisesInStance;
     private final PlainClick plainClick;
+    private final Predicate<PlayerEntity> wielder;
 
     private BladeProfile(Builder builder) {
         this.blade = builder.blade;
@@ -55,6 +58,7 @@ public final class BladeProfile {
         this.alwaysReady = builder.alwaysReady;
         this.raisesInStance = builder.raisesInStance;
         this.plainClick = builder.plainClick;
+        this.wielder = builder.wielder;
     }
 
     /** A profile for the stacks of one item. / 针对某一物品的物品堆的配置。 */
@@ -117,9 +121,10 @@ public final class BladeProfile {
     }
 
     /**
-     * Whether {@code holder} stabs with this weapon without the stance at all (no weapon uses this yet; it is kept
-     * for weapons whose use key itself stabs). Both sides.
-     * {@code holder} 是否完全不必进入架势即可用这把武器刺出（目前没有武器使用；为“使用键本身即刺出”的武器保留）。两端通用。
+     * Whether {@code holder} stabs with this weapon without the stance at all: a weapon whose use key itself stabs
+     * (the Kunai, {@code item.ninja.NinjaKnifeBlade}). Both sides.
+     * {@code holder} 是否完全不必进入架势即可用这把武器刺出：使用键本身即刺出的武器（苦无，{@code item.ninja.NinjaKnifeBlade}）。
+     * 两端通用。
      */
     public boolean alwaysReady(PlayerEntity holder) {
         return alwaysReady.test(holder);
@@ -133,6 +138,27 @@ public final class BladeProfile {
      */
     public boolean raisesInStance(PlayerEntity holder, ItemStack stack) {
         return raisesInStance.test(holder, stack);
+    }
+
+    /**
+     * Whether {@code holder} wields this weapon in the round, i.e. may raise and keep its stance (health mode aside,
+     * {@link BladeStance#maySharpen(PlayerEntity, BladeProfile)}): by default a holder Wathe counts as playing and
+     * alive who is no spectator; a weapon whose holder Wathe records as dead (the Vendetta, a promoted Wraith) says
+     * who else. Both sides.
+     * {@code holder} 是否在对局中持用这把武器，即可以举起并保持其架势（血量模式另计，
+     * {@link BladeStance#maySharpen(PlayerEntity, BladeProfile)}）：默认是 Wathe 认定在局中存活且不是旁观者的持有者；持有者被
+     * Wathe 记为死亡的武器（仇杀客，即晋升的冤魂）自行说明还有谁。两端通用。
+     */
+    public boolean mayWield(PlayerEntity holder) {
+        return holder != null && wielder.test(holder);
+    }
+
+    /**
+     * The default of {@link #mayWield}: Wathe counts {@code holder} as playing and alive, and it is no spectator.
+     * {@link #mayWield} 的默认规则：Wathe 认定 {@code holder} 在局中存活，且其不是旁观者。
+     */
+    public static boolean playingAndAlive(PlayerEntity holder) {
+        return holder != null && GameFunctions.isPlayerPlayingAndAlive(holder) && !holder.isSpectator();
     }
 
     /** What a plain click of {@code attacker} on {@code victim} costs. / {@code attacker} 对 {@code victim} 的普通左键要付出什么。 */
@@ -183,6 +209,7 @@ public final class BladeProfile {
         private Predicate<PlayerEntity> alwaysReady = holder -> false;
         private BiPredicate<PlayerEntity, ItemStack> raisesInStance = (holder, stack) -> false;
         private PlainClick plainClick = (attacker, victim) -> PlainClick.NOTHING;
+        private Predicate<PlayerEntity> wielder = BladeProfile::playingAndAlive;
 
         private Builder(Predicate<ItemStack> blade, Identifier deathReason) {
             this.blade = blade;
@@ -234,6 +261,15 @@ public final class BladeProfile {
 
         public Builder plainClick(PlainClick plainClick) {
             this.plainClick = Objects.requireNonNull(plainClick, "plainClick");
+            return this;
+        }
+
+        /**
+         * Who wields the weapon in the round ({@link BladeProfile#mayWield}), in place of the default "playing and
+         * alive". / 谁在对局中持用这把武器（{@link BladeProfile#mayWield}），取代默认的“在局中存活”。
+         */
+        public Builder wieldedBy(Predicate<PlayerEntity> wielder) {
+            this.wielder = Objects.requireNonNull(wielder, "wielder");
             return this;
         }
 

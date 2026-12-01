@@ -5,6 +5,12 @@ import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
+import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
@@ -17,6 +23,7 @@ import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPuppetHits;
 import dev.caecorthus.sparkdlc.util.RoundParticipants;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
+import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
@@ -45,10 +52,49 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Server validation of a Swordfish stab, consumption and friendly-fire death. / 剑鱼刺杀校验、消耗与小脑。 */
+/**
+ * Server validation of a Swordfish stab, consumption and friendly-fire death. / 剑鱼刺杀校验、消耗与小脑。
+ *
+ * <p>Body-health mode ({@code item.blade}, owner 2026-11-30): the Swordfish is a blade ({@link #PROFILE}). Holding
+ * it in use for {@code FisherRules.SWORDFISH_MIN_HOLD_TICKS} raises the stance, and the holder's client then sends
+ * the same {@link SwordfishStabC2SPayload} from the stance with the attack key instead of from the release; for a
+ * holder who may raise a stance a stab is accepted from the stance ({@code BladeStrike.accepts}) instead of a
+ * qualified release, whatever it is aimed at. Stand-ins (Seeker devices, Magician puppets, Partygoers, a Raven Form
+ * crow resolved to its owner) are what they were: an accepted stab ends them and costs the fish. A stab at a player
+ * the pool covers deals 7 ({@code BladeRules.SWORDFISH_STAB_DAMAGE}) on the part it strikes, through armour, and the
+ * kill call runs only when that leaves the pool lethal; the plain click is 0.1. The fish is consumed only by a blow
+ * that costs a kill (lethal, absorbed by a shield, or parried as always), not by a wound; a lethal blow consumes it
+ * right before the kill, as before. The civilian-kills-civilian death stays keyed on a real death. With health mode
+ * off every stab is what it was.</p>
+ *
+ * <p>部位血量模式（{@code item.blade}，所有者 2026-11-30）：剑鱼是一把刀刃（{@link #PROFILE}）。持续使用达到
+ * {@code FisherRules.SWORDFISH_MIN_HOLD_TICKS} 即举起架势，随后持有者的客户端改为在架势中用攻击键发送同一个
+ * {@link SwordfishStabC2SPayload}，而不是在松手时发送；对可以举起架势的持有者，一刺凭架势（{@code BladeStrike.accepts}）而非
+ * 合格的松手被接受，无论瞄准的是什么。替身（搜寻者装置、魔术师皮套、派对客、被解析为其主人的化鸦乌鸦）保持原样：被接受的一刺
+ * 结束它们并消耗剑鱼。刺向血量池覆盖的玩家的一刺对其击中的部位经护甲造成 7（{@code BladeRules.SWORDFISH_STAB_DAMAGE}），只有
+ * 当血量池因此致死时才执行击杀调用；普通左键为 0.1。剑鱼只被付出击杀代价的一击消耗（致命、被护盾吸收，或一如既往被格挡），
+ * 未致死的伤害不消耗；致命一击与以往一样在击杀之前消耗它。平民杀平民的自杀惩罚仍以真实死亡为准。血量模式关闭时每一刺都与以往
+ * 相同。</p>
+ */
 public final class SwordfishStabService {
     private static final Map<UUID, QualifiedRelease> RELEASES = new HashMap<>();
     private static boolean registered;
+
+    /**
+     * The Swordfish as a blade; its numbers are in {@code BladeRules} (owner's damage sheet, 2026-11-30). A plain
+     * click that costs a kill consumes the fish like a stab, and one that kills a civilian with a civilian's fish
+     * punishes as a stab does ({@link #beginPlainClick}).
+     * 作为刀刃的剑鱼；数值见 {@code BladeRules}（所有者伤害表，2026-11-30）。付出击杀代价的普通左键与刺击一样消耗剑鱼，平民用
+     * 剑鱼左键打死平民时与刺击一样受罚（{@link #beginPlainClick}）。
+     */
+    public static final BladeProfile PROFILE = BladeProfile
+            .of(stack -> stack.getItem() instanceof SwordfishItem, SparkDlcDeathReasons.SWORDFISH_STAB)
+            .damage(BladeRules.SWORDFISH_PLAIN_DAMAGE, BladeRules.SWORDFISH_STAB_DAMAGE)
+            .reach(FisherRules.SWORDFISH_REACH)
+            .stanceTicks(BladeRules.STANCE_TICKS)
+            .sharpenedAfter((holder, stack) -> FisherRules.SWORDFISH_MIN_HOLD_TICKS)
+            .plainClick(SwordfishStabService::beginPlainClick)
+            .build();
 
     private SwordfishStabService() {
     }
@@ -68,6 +114,21 @@ public final class SwordfishStabService {
         ServerTickEvents.END_SERVER_TICK.register(server -> RELEASES.values().removeIf(release ->
                 !SwordfishRules.qualifiedRelease(release.heldTicks(),
                         release.world().getTime() - release.releasedAt(), true, true)));
+        // The fish's blade profile (body-health mode); a list entry, no event listener, so nothing moves.
+        // 剑鱼的刀刃配置（部位血量模式）；只是登记一项，不注册事件监听器，因此没有任何东西改变位置。
+        BladeProfiles.register(PROFILE);
+        // Its plain click: Wathe lets a player hit another in a round only with the knife or when a listener allows
+        // it, so the fish's poke (0.1, owner's sheet) exists only where the body pool covers the victim; with health
+        // mode off its left-click stays what it was (refused). The event answers true if any listener does, so
+        // appending one moves nothing. Wathe also asks the event every tick with attacker == victim to decide whether
+        // the holder gets the knife's shove (+0.5 attack knockback); the fish answers no there, so it pokes without
+        // the knife's shove, on both sides alike. / 它的普通左键：对局中 Wathe 只允许持刀或经监听器允许的玩家攻击另一名
+        // 玩家，因此剑鱼的戳击（0.1，所有者伤害表）只在部位血量池覆盖受害者时存在；血量模式关闭时其左键保持原样（被拒绝）。该事件
+        // 只要任一监听器回答 true 即为 true，因此追加一个监听器不会移动任何东西。Wathe 还会每刻以 attacker == victim 询问该事件，
+        // 以决定持有者是否获得小刀的推击（+0.5 攻击击退）；剑鱼对此回答否，因此它的戳击不带小刀的推击，两端一致。
+        AllowPlayerPunching.EVENT.register((attacker, victim) ->
+                attacker != victim && attacker.getMainHandStack().getItem() instanceof SwordfishItem
+                        && victim instanceof ServerPlayerEntity target && BodyDamageService.applies(target));
     }
 
     /** Called from the server release of {@link SwordfishItem}. / 由剑鱼的服务端松手调用。 */
@@ -95,9 +156,13 @@ public final class SwordfishStabService {
         // 在校验与回调前移除：被拒绝或重放的数据包也无法复用这次蓄力。
         QualifiedRelease release = RELEASES.remove(attacker.getUuid());
         ItemStack stack = attacker.getMainHandStack();
-        if (release == null || !SwordfishRules.qualifiedRelease(release.heldTicks(),
+        // Body-health mode: a holder who may raise a stance stabs from it, which stands for the qualified release
+        // (accepted below, once the target is known). / 部位血量模式：能举起架势的持有者从架势刺出，架势即代表合格的松手
+        // （在下方确定目标之后接受）。
+        boolean fromStance = BladeStance.maySharpen(attacker, PROFILE);
+        if (!fromStance && (release == null || !SwordfishRules.qualifiedRelease(release.heldTicks(),
                 attacker.getServerWorld().getTime() - release.releasedAt(),
-                attacker.getServerWorld() == release.world(), stack == release.stack())
+                attacker.getServerWorld() == release.world(), stack == release.stack()))
                 || !canUse(attacker, stack)) {
             return;
         }
@@ -108,6 +173,11 @@ public final class SwordfishStabService {
         // 化鸦接缝：服务端自身射线先于其他所有候选进入的乌鸦以其主人代入，因此下方的刺击（消耗、格挡、击杀、误伤致死）作用于黑羽鸦。
         ServerPlayerEntity crowOwner = resolveAimedCrow(attacker, submitted);
         Entity entity = crowOwner != null ? crowOwner : resolveAimedTarget(attacker, submitted);
+        // A stance stab is taken here, once a target is known and before anything is spent.
+        // 架势刺击在确定目标之后、消耗任何东西之前于此占用。
+        if (fromStance && (entity == null || !BladeStrike.accepts(attacker, PROFILE))) {
+            return;
+        }
         if (entity instanceof SeekerDeviceEntity device) {
             if (SeekerDeviceHits.onSwordfishStab(attacker, device)) {
                 consume(attacker, stack);
@@ -151,12 +221,31 @@ public final class SwordfishStabService {
         // Q4 consumes an accepted hit even when parried, shielded, revived, or met by Tofana retaliation.
         // 此词条检查也格挡非刀近战；在原栈尚非空、扣费前查询。Q4：有效命中被格挡、护盾、复活或托法娜反击也消耗。
         boolean parried = SparkTraitsApi.shouldCancelMeleeAttack(attacker, target, stack);
-        consume(attacker, stack);
+        // Body-health mode: where the pool covers the target (not a crow stand-in) the fish is consumed only by a
+        // blow that costs a kill (owner, 2026-11-30); a parry still costs it, as Q4 says.
+        // 部位血量模式：血量池覆盖目标（且不是乌鸦替身）时，剑鱼只被付出击杀代价的一击消耗（所有者，2026-11-30）；格挡仍按 Q4
+        // 消耗它。
+        boolean pooled = BladeStrike.poolApplies(target, crowOwner != null);
+        if (!pooled || parried) {
+            consume(attacker, stack);
+        }
         playStab(attacker, target);
         if (parried) {
             return;
         }
-        GameFunctions.killPlayer(target, true, attacker, SparkDlcDeathReasons.SWORDFISH_STAB);
+        // The kill call is unchanged; on the pool it runs only for a blow that leaves the pool lethal, and the fish
+        // is consumed right before it there, as it always was before the kill.
+        // 击杀调用保持不变；在血量池上只有使血量池致死的一击才执行它，剑鱼在它之前被消耗，与以往在击杀之前消耗一致。
+        BladeStrike.Result blow = BladeStrike.strike(attacker, target, PROFILE, crowOwner != null, () -> {
+            if (pooled) {
+                consume(attacker, stack);
+            }
+            GameFunctions.killPlayer(target, true, attacker, SparkDlcDeathReasons.SWORDFISH_STAB);
+        });
+        if (blow == BladeStrike.Result.ABSORBED) {
+            // A shield took the blow whole: it costs the fish like a kill. / 护盾整个吸收了这一击：与击杀一样消耗剑鱼。
+            consume(attacker, stack);
+        }
         if (SwordfishRules.shouldPunish(attackerFaction, victimFaction, deadBefore,
                 game.isPlayerDead(target.getUuid()), SparkTraitsApi.isLastStandDeathIntercepted(target),
                 SparkTraitsApi.isNonFinalKillPending(target, attacker))
@@ -164,6 +253,35 @@ public final class SwordfishStabService {
                 && GameFunctions.isPlayerAliveAndSurvival(attacker)) {
             GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
         }
+    }
+
+    /**
+     * The Swordfish's part of a plain click on the pool ({@code BladeProfile.PlainClick}): the facts the
+     * friendly-fire rule needs are read here, before the hit; one that costs a kill consumes the fish, and one that
+     * really killed a civilian with a civilian's fish punishes as a stab does ({@link SwordfishRules#shouldPunish}).
+     * 剑鱼在血量池上普通左键中的部分（{@code BladeProfile.PlainClick}）：误伤规则所需的事实在此处、命中之前读取；付出击杀代价的
+     * 左键消耗剑鱼，真正以平民之手用剑鱼打死平民的左键与刺击一样受罚（{@link SwordfishRules#shouldPunish}）。
+     */
+    private static BladeProfile.PlainClick.Landed beginPlainClick(ServerPlayerEntity attacker,
+                                                                  ServerPlayerEntity target) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(attacker.getWorld());
+        ItemStack stack = attacker.getMainHandStack();
+        Identifier attackerFaction = SparkFactionApi.resolveEffectiveFaction(attacker, game);
+        Identifier victimFaction = SparkFactionApi.resolveEffectiveFaction(target, game);
+        boolean deadBefore = game.isPlayerDead(target.getUuid());
+        return costsAKill -> {
+            if (!costsAKill) {
+                return;
+            }
+            consume(attacker, stack);
+            if (SwordfishRules.shouldPunish(attackerFaction, victimFaction, deadBefore,
+                    game.isPlayerDead(target.getUuid()), SparkTraitsApi.isLastStandDeathIntercepted(target),
+                    SparkTraitsApi.isNonFinalKillPending(target, attacker))
+                    && GameFunctions.isPlayerPlayingAndAlive(attacker)
+                    && GameFunctions.isPlayerAliveAndSurvival(attacker)) {
+                GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
+            }
+        };
     }
 
     static boolean canUse(ServerPlayerEntity player, ItemStack stack) {

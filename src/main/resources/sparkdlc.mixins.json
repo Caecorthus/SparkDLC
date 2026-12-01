@@ -561,7 +561,11 @@
     "item.blade.LivingEntityBladeStanceMixin",
     "item.knife.KnifeStabPayloadBladeMixin",
     "item.knife.KnifeItemInstantSharpenMixin",
-    "role.civilian.bodyguard.DemocracyShieldVanillaBlockMixin"
+    "role.civilian.bodyguard.DemocracyShieldVanillaBlockMixin",
+    "item.gun.GunShootPayloadPunishmentMixin",
+    "role.civilian.demonhunter.DemonHunterPistolBodyHitMixin",
+    "item.bat.PlayerEntityBatBodyHitMixin",
+    "item.throwingaxe.ThrowingAxeBodyHitMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -8,6 +8,9 @@ package dev.caecorthus.sparkdlc.entity;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
@@ -132,16 +135,46 @@ public final class NinjaShurikenEntity extends PersistentProjectileEntity implem
                     1.0F,
                     1.0F
             );
-            // BEAR: one step back along the flight is the origin; this shuriken is the attack source.
-            // BEAR：沿飞行方向回退一步即来源点；这枚手里剑即攻击来源。
-            RangedOriginScope.run(getPos().subtract(getVelocity()), getUuid(), () -> GameFunctions.killPlayer(
-                    victim,
-                    true,
-                    thrower,
-                    SparkDlcDeathReasons.NINJA_SHURIKEN_KILL
-            ));
+            // BEAR: one step back along the flight is the origin; this shuriken is the attack source. The body hit
+            // lands inside the scope, so the Rys-T shield rolls once per shuriken, as for the kill.
+            // BEAR：沿飞行方向回退一步即来源点；这枚手里剑即攻击来源。部位受击在该作用域内落下，因此 Rys-T 护盾与击杀时一样，
+            // 每枚手里剑只掷一次骰。
+            boolean standIn = hitEntity != entityHitResult.getEntity();
+            RangedOriginScope.run(getPos().subtract(getVelocity()), getUuid(),
+                    () -> strike(serverWorld, thrower, victim, standIn));
             discard();
         }
+    }
+
+    /**
+     * The shuriken's blow on {@code victim}. Where the body-health pool covers a victim the shuriken itself struck,
+     * the part its flight enters takes {@link NinjaRules#NINJA_SHURIKEN_DAMAGE} through the armour over it, from one
+     * step back along the flight, and the old kill runs only if that leaves the pool lethal; nothing of the shuriken
+     * depends on the kill (its use and cooldown are paid at the throw). Elsewhere (health mode off, a victim outside
+     * the round) and for a Raven Form crow's owner ({@code standIn}: the flight struck the crow, not the body) the
+     * old kill runs as it always did.
+     * 手里剑对 {@code victim} 的一击。部位血量池覆盖被手里剑直接命中的受害者时，其飞行轨迹进入的部位经其上护甲承受
+     * {@link NinjaRules#NINJA_SHURIKEN_DAMAGE}，来源为沿飞行方向回退一步处，只有血量池因此致死才执行原有的击杀；手里剑的任何
+     * 东西都不依赖击杀（消耗与冷却在投出时已支付）。其余情况（血量模式关闭、受害者不在对局中）以及化鸦乌鸦的主人
+     * （{@code standIn}：飞行轨迹击中的是乌鸦而非身体）照旧执行原有的击杀。
+     */
+    private void strike(ServerWorld world, ServerPlayerEntity thrower, ServerPlayerEntity victim, boolean standIn) {
+        Runnable kill = () -> GameFunctions.killPlayer(
+                victim,
+                true,
+                thrower,
+                SparkDlcDeathReasons.NINJA_SHURIKEN_KILL
+        );
+        if (standIn || !BodyDamageService.applies(victim)) {
+            kill.run();
+            return;
+        }
+        BodyDamageService.land(BodyHit
+                .of(victim, world.getDamageSources().thrown(this, thrower), thrower,
+                        SparkDlcDeathReasons.NINJA_SHURIKEN_KILL)
+                .onProjectile(getPos(), getVelocity(), NinjaRules.NINJA_SHURIKEN_DAMAGE)
+                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .build(), kill);
     }
 
     @Override

@@ -396,6 +396,12 @@ public final class SparkDLC implements ModInitializer {
         //    因为两者都是小丑静止不动的状态）。
         dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
                 dev.caecorthus.sparkdlc.role.neutral.jester.JesterMomentService::answerHit);
+        // 4a. The Rope's interrupt (HEAD 1030), one that never voids: a hit on a strangler that 1-4 let through
+        //     interrupts the strangle, as a kill attempt on the user does today, also one that 5-8 or a shield then
+        //     stops (owner 2026-11-30). / 绳索打断（HEAD 1030），从不判无效：勒杀者所受、1-4 放行的一击会打断勒杀，与如今对使用者
+        //     的击杀尝试一致，随后被 5-8 或护盾挡下的一击也是如此（所有者 2026-11-30）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.item.rope.RopeStrangleService::answerHit);
         // 5. The Otherworld target void (HEAD 1040). / 里世界索敌作废（HEAD 1040）。
         dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
                 dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldService::answerHit);
@@ -443,6 +449,12 @@ public final class SparkDLC implements ModInitializer {
         // 重复：二次打击词条让被护盾整个接下的受击再落一次（所有者 2026-11-30）。
         dev.caecorthus.sparkdlc.health.BodyDamageService.registerRepeat(
                 dev.caecorthus.sparkdlc.trait.killer.KillerTraitService::repeatsShieldedHit);
+        // Heavy Artillery (police trait): a Wathe gun shot within 5 blocks that a shield took whole lands once more,
+        // the kill-time second kill call on the pool (owner 2026-11-30); only the shot being landed is asked.
+        // 重炮手（警职词条）：5 格内被护盾整个接下的 Wathe 枪击再落一次，即击杀时第二次击杀调用在血量池上的形式（所有者
+        // 2026-11-30）；只就正在落下的那一枪询问。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerRepeat(
+                dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService::repeatsShieldedHit);
     }
 
     /**

@@ -8,6 +8,9 @@ import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponent;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.InnocentKnifeKillRules;
 import dev.caecorthus.sparkdlc.sabotage.SabotageActionLocks;
@@ -57,6 +60,15 @@ import org.jetbrains.annotations.Nullable;
  * charge, stage-2 and cooldown gates, the same kill cooldown afterwards, but never 小脑 (it is no innocent).
  * 派对客会被同样的挥砍击杀（主人规则 2026-10-21：能杀死玩家的东西都能杀死它）：蓄力、第二阶段与冷却门槛相同，之后的击杀冷却也相同，
  * 但永远不会小脑（它不是好人）。</p>
+ *
+ * <p>On the body-health pool (health mode on, a victim in the round; owner 2026-11-30) the swing at a player is one
+ * hit of {@link UndercoverRules#TOMAHAWK_HIT_DAMAGE} on the part the attacker's look strikes, through its armour, with
+ * the same kill call for a lethal pool. The kill cooldown follows a swing that costs what a kill costs (lethal, or
+ * absorbed whole by a shield), not a wound, and 小脑 only a real death. A Raven Form crow still kills its owner
+ * outright, a Partygoer is still killed by one swing.
+ * 部位血量池上（血量模式开启、受害者在对局中；所有者 2026-11-30），挥向玩家的一击是一次 {@link UndercoverRules#TOMAHAWK_HIT_DAMAGE}
+ * 的受击，落在攻击者视线击中的部位并经过其护甲，血量池致死时以同一个击杀调用击杀。击杀冷却跟随付出击杀代价的一次挥砍（致死，或被
+ * 护盾整个吸收），伤势不进冷却；小脑只跟随真正的死亡。化鸦乌鸦仍让其主人被直接击杀，派对客仍被一挥击杀。</p>
  */
 public final class UndercoverTomahawkService {
     /** Pass this constant to killPlayer; other code compares death reasons by reference. / 传给 killPlayer 的常量；其他代码按引用比较死因。 */
@@ -152,15 +164,39 @@ public final class UndercoverTomahawkService {
         Vec3d hitAt = crowPos != null ? crowPos : victim.getPos();
         attacker.getWorld().playSound(null, hitAt.x, hitAt.y, hitAt.z,
                 SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, SoundCategory.PLAYERS, 1.0F, 0.8F);
-        GameFunctions.killPlayer(victim, true, attacker, DEATH_REASON);
         ServerWorld world = attacker.getServerWorld();
-        int cooldown = UndercoverRules.killCooldownTicks(WorldBlackoutComponent.KEY.get(world).isBlackoutActive());
-        attacker.getItemCooldownManager().set(tomahawk, cooldown);
-        // Recorded so a blackout can cut it later; UndercoverService owns it from here.
-        // 记录下来以便之后熄灯时缩短；之后由 UndercoverService 管理。
-        UndercoverPlayerComponent.KEY.get(attacker).setKillCooldownEndTick(world.getTime() + cooldown);
-        // 小脑 only after a death that really happened, and never twice. / 只有确实死亡才小脑，且不会重复处死。
-        if (InnocentKnifeKillRules.shouldPunish(preKill, game.isPlayerDead(victim.getUuid()),
+        Runnable kill = () -> GameFunctions.killPlayer(victim, true, attacker, DEATH_REASON);
+        // On the body-health pool (owner 2026-11-30) a direct hit is a body hit on the part the look strikes, this
+        // kill for a lethal pool; a Raven Form crow's owner is still killed outright, as by the knife.
+        // 部位血量池上（所有者 2026-11-30）直接命中是落在视线所击部位的部位受击，血量池致死时以此击杀；化鸦乌鸦的主人仍被
+        // 直接击杀，与小刀一致。
+        BodyHitOutcome outcome = null;
+        if (crowPos == null && BodyDamageService.applies(victim)) {
+            outcome = BodyDamageService.land(BodyHit
+                    .of(victim, world.getDamageSources().playerAttack(attacker), attacker, DEATH_REASON)
+                    .onLook(attacker, UndercoverRules.TOMAHAWK_HIT_DAMAGE)
+                    .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                    .build(), kill);
+        } else {
+            kill.run();
+        }
+        // The kill cooldown follows every swing that reached the kill, also one a vest or shield stopped; on the pool
+        // one that cost what a kill costs (lethal, or a shield took it whole: "被挡也进冷却"), never a wound or a hit
+        // an immunity voided (the knife's rule).
+        // 击杀冷却跟随每一次到达击杀的挥砍，被背心或盾挡下也一样；血量池上则是付出击杀代价的一次（致死，或被护盾整个接下：
+        // 「被挡也进冷却」），未致死的伤势与被免疫判为无效的受击不进冷却（小刀的规则）。
+        if (outcome == null || outcome.costsAKill()) {
+            int cooldown = UndercoverRules.killCooldownTicks(WorldBlackoutComponent.KEY.get(world).isBlackoutActive());
+            attacker.getItemCooldownManager().set(tomahawk, cooldown);
+            // Recorded so a blackout can cut it later; UndercoverService owns it from here.
+            // 记录下来以便之后熄灯时缩短；之后由 UndercoverService 管理。
+            UndercoverPlayerComponent.KEY.get(attacker).setKillCooldownEndTick(world.getTime() + cooldown);
+        }
+        // 小脑 only after a death that really happened, and never twice; on the pool never for a wound or a hit a
+        // shield took (owner 2026-11-30). / 只有确实死亡才小脑，且不会重复处死；血量池上伤势或被护盾接下的受击绝不小脑
+        // （所有者 2026-11-30）。
+        if ((outcome == null || outcome.victimDied(victim))
+                && InnocentKnifeKillRules.shouldPunish(preKill, game.isPlayerDead(victim.getUuid()),
                 GameFunctions.isPlayerPlayingAndAlive(attacker))) {
             GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
         }

@@ -23,6 +23,13 @@ public final class M1903A4Rules {
      * 子弹的回溯玩家命中箱余量，与 AXMC 的 0.1 相同：步枪子弹不比 AXMC 的更宽。
      */
     public static final double HIT_MARGIN = 0.1;
+    /**
+     * Health mode: what one {@code ammo_3006} round deals to the body part it strikes, in vanilla points (150 body
+     * points, through the armour over that part). The owner's damage sheet, 2026-11-30.
+     * 血量模式：一发 {@code ammo_3006} 对其击中的身体部位造成的伤害，单位为原版点数（150 部位点，经该部位上的护甲）。所有者的
+     * 伤害表，2026-11-30。
+     */
+    public static final float SHOT_DAMAGE = 15.0F;
 
     /** Replay record keys. / 回放记录键。 */
     static final String RECORD_ACTION = "action";

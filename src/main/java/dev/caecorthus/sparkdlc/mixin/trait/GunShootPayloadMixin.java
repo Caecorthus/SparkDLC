@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.mixin.trait;
 
+import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
+import dev.caecorthus.sparkdlc.item.gun.WatheGunShot;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.civilian.CivilianTraitService;
@@ -104,8 +106,23 @@ public abstract class GunShootPayloadMixin {
             ServerPlayerEntity victim,
             boolean spawnBody,
             ServerPlayerEntity shooter,
-            Identifier deathReason
+            Identifier deathReason,
+            GunShootPayload payload,
+            ServerPlayNetworking.Context context
     ) {
+        // Where the body-health pool takes the shot (health mode on, the victim in the round, not reached through a
+        // Raven Form crow, not a Saint's shot), the shot is a hit on the part it strikes and Wathe's kill call is
+        // that hit's kill; the fake-death derringer refill, which stands in for the kill's own refill, then follows
+        // the kill too. Elsewhere the shot is what it was. / 血量池接下这一枪时（血量模式开启、受害者在对局中、并非经由
+        // 化鸦乌鸦命中、不是圣徒的一枪），这一枪是落在其击中部位上的一击，Wathe 的击杀调用就是这一击的击杀；替代击杀自身回填的
+        // 假死德林加回填也随之跟随击杀。其余情况下这一枪保持原样。
+        if (GunBodyShot.poolApplies(victim, shooter, deathReason,
+                GunBodyShot.isStandIn(shooter, payload.target(), victim))) {
+            VigilanteVeteranTraitService.landGunShot(victim, spawnBody, shooter, deathReason,
+                    WatheGunShot.hitOf(shooter, victim, deathReason),
+                    () -> FakeDeathDerringerService.replenishAfterHit(shooter, victim));
+            return;
+        }
         FakeDeathDerringerService.replenishAfterHit(shooter, victim);
         VigilanteVeteranTraitService.killPlayerWithHeavyArtillery(victim, spawnBody, shooter, deathReason);
     }

@@ -324,13 +324,13 @@ public final class BodyHit {
          * {@code start}. Call it after the weapon's own targeting has decided that the victim is hit, with the ray of
          * that hit. The part is resolved by {@link BodyHitboxes#resolve}, lag-compensated for {@code shooter}, the
          * player whose client aimed the ray (rewound by that player's ping, the window the hitscan targeting uses);
-         * with a null {@code shooter} (a ray no client aimed: a trap, a puppet, a server-side effect) against the
+         * with a null {@code shooter} (a ray no client aimed: a trap, a server-side effect) against the
          * victim's current pose only. A ray that enters no part box (a hit the vanilla box accepted but the part boxes
          * miss) lands on the part nearest to it: this never misses.
          * 射线受击：射线 {@code start → end} 击中的受害者部位经其上的护甲承受原版伤害 {@code amount}（{@link #on}），这一击
          * {@linkplain #from 来自} {@code start}。在武器自身的瞄准逻辑已判定受害者被击中之后、以该次命中的射线调用。部位由
          * {@link BodyHitboxes#resolve} 求出：按 {@code shooter}（其客户端瞄准这条射线的玩家）做延迟补偿，按该玩家的延迟回溯，
-         * 即即时射线瞄准所用的窗口；{@code shooter} 为 null 时（没有客户端瞄准的射线：陷阱、皮套、服务端效果）只对受害者的
+         * 即即时射线瞄准所用的窗口；{@code shooter} 为 null 时（没有客户端瞄准的射线：陷阱、服务端效果）只对受害者的
          * 当前姿态求解。未进入任何部位箱体的射线（原版碰撞箱接受、部位箱体却没碰到的命中）落在离它最近的部位：它从不落空。
          */
         public Builder onRay(@Nullable ServerPlayerEntity shooter, Vec3d start, Vec3d end, float amount) {

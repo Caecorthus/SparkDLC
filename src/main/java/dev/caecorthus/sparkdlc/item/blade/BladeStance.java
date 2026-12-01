@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.item.blade;
 
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
@@ -118,13 +117,26 @@ public final class BladeStance {
      * Both sides: whether {@code holder} may raise a stance at all, that is whether the blade mechanic exists for
      * that holder: the body-health system is on and Wathe counts the holder as playing and alive. The server asks
      * before it raises one; a client asks to know whether the holder's blade follows the new flow (sharpen, then
-     * stab with the attack key) or today's.
+     * stab with the attack key) or today's. This is the default wielder rule ({@link BladeProfile#playingAndAlive});
+     * for a given weapon ask {@link #maySharpen(PlayerEntity, BladeProfile)}.
      * 两端通用：{@code holder} 是否可以举起架势，即刀刃机制对该持有者是否存在：部位血量系统开启，且 Wathe 认定该持有者在局中存活。
-     * 服务端在举起架势之前询问；客户端据此判断该持有者的刀走新流程（先磨刀，再用攻击键刺出）还是现有流程。
+     * 服务端在举起架势之前询问；客户端据此判断该持有者的刀走新流程（先磨刀，再用攻击键刺出）还是现有流程。这是默认的持用规则
+     * （{@link BladeProfile#playingAndAlive}）；针对某把武器请询问 {@link #maySharpen(PlayerEntity, BladeProfile)}。
      */
     public static boolean maySharpen(@Nullable PlayerEntity holder) {
         return holder != null && holder.getWorld() != null && HealthModeComponent.isEnabled(holder.getWorld())
-                && GameFunctions.isPlayerPlayingAndAlive(holder) && !holder.isSpectator();
+                && BladeProfile.playingAndAlive(holder);
+    }
+
+    /**
+     * Both sides: {@link #maySharpen(PlayerEntity)} for the weapon of {@code profile}, whose own rule says who wields
+     * it in the round ({@link BladeProfile#mayWield}; the Vendetta knife's holder is recorded dead by Wathe).
+     * 两端通用：针对 {@code profile} 这把武器的 {@link #maySharpen(PlayerEntity)}，由其自身规则说明谁在对局中持用它
+     * （{@link BladeProfile#mayWield}；复仇刀的持有者被 Wathe 记为死亡）。
+     */
+    public static boolean maySharpen(@Nullable PlayerEntity holder, BladeProfile profile) {
+        return holder != null && holder.getWorld() != null && HealthModeComponent.isEnabled(holder.getWorld())
+                && profile.mayWield(holder);
     }
 
     /**
@@ -138,13 +150,14 @@ public final class BladeStance {
      */
     public static boolean sharpensAtOnce(@Nullable PlayerEntity holder, Hand hand) {
         // The cheap switch first: with health mode off nothing else is read. / 先看开销小的开关：血量模式关闭时不再读取别的状态。
-        boolean maySharpen = maySharpen(holder);
-        if (hand != Hand.MAIN_HAND || !maySharpen) {
+        if (hand != Hand.MAIN_HAND || holder == null || holder.getWorld() == null
+                || !HealthModeComponent.isEnabled(holder.getWorld())) {
             return false;
         }
         ItemStack stack = holder.getMainHandStack();
         BladeProfile profile = BladeProfiles.of(stack);
-        return profile != null && BladeRules.sharpensAtOnce(
+        boolean maySharpen = profile != null && maySharpen(holder, profile);
+        return maySharpen && BladeRules.sharpensAtOnce(
                 profile.sharpensInstantly(holder),
                 maySharpen,
                 isActive(holder),

@@ -7,14 +7,18 @@ package dev.caecorthus.sparkdlc.item.blade;
  * Damage is in vanilla points (×10 on the pool). Each weapon is a {@link BladeProfile} that carries its own numbers
  * from here; nothing in this class knows a player, an item or a round.
  *
- * <p>The owner's numbers. Only the Wathe knife is wired up so far; the other four are written down for their own
- * conversion and nothing reads them yet.</p>
+ * <p>The owner's numbers (damage sheet, 2026-11-30), read by the five profiles: the Wathe knife
+ * ({@code item.knife.WatheKnife}), the Kunai ({@code item.ninja.NinjaKnifeBlade}), the Vendetta knife
+ * ({@code role.civilian.vendetta.VendettaKnifeService}), the Cross Sword ({@code role.civilian.knight.CrossSwordStabService})
+ * and the Swordfish ({@code role.civilian.fisher.swordfish.SwordfishStabService}).</p>
  *
  * 刀刃机制的数值与纯判定。该机制只在部位血量池适用时存在（{@code health.BodyDamageService.applies}）：普通左键是一次轻微的
  * 固定伤害，按住右键是“磨刀”，磨好的刀会保持举起一段时间，其间每次左键都以全额伤害刺出。伤害以原版点数计（落到血量池时 ×10）。
  * 每把武器是一个 {@link BladeProfile}，从这里取得自己的数值；本类不涉及玩家、物品或对局。
  *
- * <p>以下为所有者给定的数值。目前只有 Wathe 小刀接入；另外四把的数值先记在这里，留待各自改造，尚无代码读取。</p>
+ * <p>以下为所有者给定的数值（伤害表，2026-11-30），由五个配置读取：Wathe 小刀（{@code item.knife.WatheKnife}）、苦无
+ * （{@code item.ninja.NinjaKnifeBlade}）、复仇刀（{@code role.civilian.vendetta.VendettaKnifeService}）、十字剑
+ * （{@code role.civilian.knight.CrossSwordStabService}）与剑鱼（{@code role.civilian.fisher.swordfish.SwordfishStabService}）。</p>
  */
 public final class BladeRules {
     /** How long a sharpened blade stays raised: 10 s. / 磨好的刀保持举起的时长：10 秒。 */
@@ -25,16 +29,29 @@ public final class BladeRules {
     /** Wathe knife, a stab from the stance: 70 body points. / Wathe 小刀架势中的一刺：70 点部位伤害。 */
     public static final float KNIFE_STAB_DAMAGE = 7.0F;
 
-    /** Kunai ({@code sparkdlc:ninja_knife}), always ready; not wired yet. / 苦无，随时可刺；尚未接入。 */
+    /**
+     * Kunai ({@code sparkdlc:ninja_knife}), always ready (its use key stabs): poke 0.2 (2 body points), stab 10 (100);
+     * owner's damage sheet, 2026-11-30. / 苦无，随时可刺（使用键即刺出）：普通左键 0.2（2 点部位伤害），刺击 10（100 点）；
+     * 所有者伤害表，2026-11-30。
+     */
     public static final float KUNAI_PLAIN_DAMAGE = 0.2F;
     public static final float KUNAI_STAB_DAMAGE = 10.0F;
-    /** Vendetta knife ({@code sparkdlc:vendetta_knife}); not wired yet. / 复仇刀；尚未接入。 */
+    /**
+     * Vendetta knife ({@code sparkdlc:vendetta_knife}): poke 0.1, stab 7; owner's damage sheet, 2026-11-30.
+     * 复仇刀：普通左键 0.1，刺击 7；所有者伤害表，2026-11-30。
+     */
     public static final float VENDETTA_KNIFE_PLAIN_DAMAGE = 0.1F;
     public static final float VENDETTA_KNIFE_STAB_DAMAGE = 7.0F;
-    /** Cross Sword ({@code sparkdlc:cross_sword}); not wired yet. / 十字剑；尚未接入。 */
+    /**
+     * Cross Sword ({@code sparkdlc:cross_sword}): poke 0.5, stab 12; owner's damage sheet, 2026-11-30.
+     * 十字剑：普通左键 0.5，刺击 12；所有者伤害表，2026-11-30。
+     */
     public static final float CROSS_SWORD_PLAIN_DAMAGE = 0.5F;
     public static final float CROSS_SWORD_STAB_DAMAGE = 12.0F;
-    /** Swordfish ({@code sparkdlc:swordfish}); not wired yet. / 剑鱼；尚未接入。 */
+    /**
+     * Swordfish ({@code sparkdlc:swordfish}): poke 0.1, stab 7; owner's damage sheet, 2026-11-30.
+     * 剑鱼：普通左键 0.1，刺击 7；所有者伤害表，2026-11-30。
+     */
     public static final float SWORDFISH_PLAIN_DAMAGE = 0.1F;
     public static final float SWORDFISH_STAB_DAMAGE = 7.0F;
 
@@ -98,9 +115,11 @@ public final class BladeRules {
     }
 
     /**
-     * Whether a running stance goes on: the body-health system is on, the holder is still playing and alive, the
+     * Whether a running stance goes on: the body-health system is on, the holder still wields the blade in the round
+     * (playing and alive, or the weapon's own rule, {@code BladeProfile.mayWield}), the
      * blade it was raised with is still in the main hand, in the slot it was raised from, and is not cooling down.
-     * 进行中的架势是否继续：部位血量系统开启、持有者仍在局中存活、举起时所用的刀仍在主手且仍在原来的快捷栏格、并且没有进入冷却。
+     * 进行中的架势是否继续：部位血量系统开启、持有者仍在对局中持用这把刀（在局中存活，或武器自身的规则，
+     * {@code BladeProfile.mayWield}）、举起时所用的刀仍在主手且仍在原来的快捷栏格、并且没有进入冷却。
      */
     public static boolean keepsStance(boolean healthMode, boolean playingAndAlive, boolean holdsBlade,
                                       boolean sameSlot, boolean coolingDown) {
@@ -108,9 +127,10 @@ public final class BladeRules {
     }
 
     /**
-     * Whether a stab at a victim the pool covers is accepted: the blade is in the main hand and not cooling down,
+     * Whether a stab at a victim the pool covers is accepted: the blade is in the hand that stabs (the main hand
+     * for a stance) and not cooling down,
      * the holder is in the stance or always ready, and has not stabbed in this server tick yet.
-     * 刺向血量池覆盖的受害者的一刺是否被接受：刀在主手且未在冷却、持有者处于架势或随时可刺，并且本服务端刻内尚未刺过。
+     * 刺向血量池覆盖的受害者的一刺是否被接受：刀在出刺的那只手中（架势须为主手）且未在冷却、持有者处于架势或随时可刺，并且本服务端刻内尚未刺过。
      */
     public static boolean acceptsStab(boolean holdsBlade, boolean coolingDown, boolean inStance, boolean alwaysReady,
                                       boolean struckThisTick) {

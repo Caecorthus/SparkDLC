@@ -20,7 +20,9 @@ public record MagicianRecordedAction(
         @Nullable Direction blockSide,
         boolean insideBlock
 ) {
-    // BAT_HIT: a full-charge bat kill accepted by Wathe (recorded at its killPlayer call). / Wathe 接受的满蓄力球棒击杀。
+    // BAT_HIT: a full-charge bat kill accepted by Wathe (recorded at its killPlayer call; on the body-health pool at
+    // the swing, item.bat.WatheBat#strike). / Wathe 接受的满蓄力球棒击杀（在其 killPlayer 调用处录制；部位血量池上在挥击时
+    // 录制，见 item.bat.WatheBat#strike）。
     public enum Type { ATTACK, USE_MAIN_HAND, USE_OFF_HAND, RELEASE_USE_ITEM, SWING_MAIN_HAND, SWING_OFF_HAND, SELECT_SLOT, GUN_SHOOT, KNIFE_STAB, BAT_HIT }
     public static MagicianRecordedAction attack(int tick) { return simple(tick, Type.ATTACK, null, 0); }
     public static MagicianRecordedAction use(int tick, Hand hand) { return simple(tick, hand == Hand.MAIN_HAND ? Type.USE_MAIN_HAND : Type.USE_OFF_HAND, hand, 0); }

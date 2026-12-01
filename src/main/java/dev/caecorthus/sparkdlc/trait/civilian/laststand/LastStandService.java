@@ -692,7 +692,7 @@ public final class LastStandService {
      * 效果恢复之后给予，因此效果快照（只含失明、隐身与无碰撞）不会碰到它；Wathe 的重置在对局结束时清除所有效果，真正死亡时由
      * {@link #endLastStandSedation} 移除。血量模式关闭时不给予。
      */
-    private static void grantLastStandSedation(ServerPlayerEntity player) {
+    public static void grantLastStandSedation(ServerPlayerEntity player) {
         if (HealthModeComponent.isEnabled(player.getWorld())) {
             player.addStatusEffect(new StatusEffectInstance(BodyConditionEffects.lastStand(),
                     StatusEffectInstance.INFINITE, 0, false, false, true));

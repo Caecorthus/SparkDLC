@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.trait.civilian.laststand;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.trait.api.TraitRemovalReason;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -669,6 +671,7 @@ public final class LastStandService {
         player.setInvulnerable(state.wasInvulnerable());
         player.teleport(targetWorld, targetPos.x, targetPos.y, targetPos.z, Set.of(), targetYaw, targetPitch);
         state.effects().restore(player);
+        grantLastStandSedation(player);
         if (isRealMoodRole(game.getRole(player))) {
             PlayerMoodComponent.KEY.get(player).setMood(0.5f);
         }
@@ -678,6 +681,32 @@ public final class LastStandService {
         discardBody(player.getServer(), state);
         WatheVoiceGroups.resetPlayer(player.getUuid(), "Unable to reset voice chat group for Last Stand revive");
         playTotemEffects(player);
+    }
+
+    /**
+     * Health mode (owner 2026-12-01): the revived player is sedated for the rest of the round by the body conditions'
+     * {@code last_stand} effect, infinite. Given after the pending effects are restored, so the snapshot (blindness,
+     * invisibility, no collision only) never touches it; Wathe's reset clears every effect at the round's end and
+     * {@link #endLastStandSedation} takes it off at a real death. With health mode off nothing is given.
+     * 血量模式（所有者 2026-12-01）：复活的玩家在本局剩余时间内处于伤病状态的 {@code last_stand} 效果带来的镇静，时长无限。在待决
+     * 效果恢复之后给予，因此效果快照（只含失明、隐身与无碰撞）不会碰到它；Wathe 的重置在对局结束时清除所有效果，真正死亡时由
+     * {@link #endLastStandSedation} 移除。血量模式关闭时不给予。
+     */
+    public static void grantLastStandSedation(ServerPlayerEntity player) {
+        if (HealthModeComponent.isEnabled(player.getWorld())) {
+            player.addStatusEffect(new StatusEffectInstance(BodyConditionEffects.lastStand(),
+                    StatusEffectInstance.INFINITE, 0, false, false, true));
+        }
+    }
+
+    /**
+     * Takes the {@code last_stand} effect off at a death that Last Stand did not intercept. / 在背水一战没有拦截的死亡时
+     * 移除 {@code last_stand} 效果。
+     */
+    public static void endLastStandSedation(ServerPlayerEntity player) {
+        if (player.hasStatusEffect(BodyConditionEffects.lastStand())) {
+            player.removeStatusEffect(BodyConditionEffects.lastStand());
+        }
     }
 
     private static Entity pendingCameraEntity(ServerPlayerEntity player, PendingState state) {

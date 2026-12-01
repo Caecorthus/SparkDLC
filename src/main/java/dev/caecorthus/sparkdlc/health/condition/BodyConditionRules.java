@@ -215,6 +215,19 @@ public final class BodyConditionRules {
         return impairedArms <= 0 ? 0.0 : impairedArms == 1 ? ONE_ARM_STRAIN_CHANCE : TWO_ARMS_STRAIN_CHANCE;
     }
 
+    /**
+     * Stamina after a tick that went from {@code previous} to {@code proposed} with a destroyed stomach: a gain is
+     * scaled by {@link #DESTROYED_STOMACH_STAMINA_REGEN_MULTIPLIER}, a loss is left as it is.
+     * 胃部损毁时，一刻内体力从 {@code previous} 变为 {@code proposed} 之后的体力：增量按
+     * {@link #DESTROYED_STOMACH_STAMINA_REGEN_MULTIPLIER} 缩放，减少则保持不变。
+     */
+    public static float regeneratedStamina(float previous, float proposed) {
+        if (proposed <= previous) {
+            return proposed;
+        }
+        return previous + (proposed - previous) * (float) DESTROYED_STOMACH_STAMINA_REGEN_MULTIPLIER;
+    }
+
     /** Body points of an arm strain, for {@code impairedArms} arms. / {@code impairedArms} 条手臂受损时一次劳损的点数。 */
     public static int armStrainPoints(int impairedArms) {
         return impairedArms <= 0 ? 0 : impairedArms == 1 ? ONE_ARM_STRAIN_POINTS : TWO_ARMS_STRAIN_POINTS;

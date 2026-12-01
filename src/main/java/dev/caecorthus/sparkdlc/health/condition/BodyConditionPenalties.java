@@ -1,0 +1,171 @@
+package dev.caecorthus.sparkdlc.health.condition;
+
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.doctor4t.wathe.cca.PlayerStaminaComponent;
+import dev.doctor4t.wathe.index.WatheAttributes;
+import net.minecraft.entity.attribute.EntityAttribute;
+import net.minecraft.entity.attribute.EntityAttributeInstance;
+import net.minecraft.entity.attribute.EntityAttributeModifier;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
+
+/**
+ * The server half of the leg and stomach penalties (owner 2026-12-01), applied from {@link BodyConditionService#tick}
+ * for a player the pool covers and taken off ({@link #remove}) for anyone else, on reset and on a committed death. All
+ * three are attribute modifiers with fixed ids, written only when the wanted value differs from what the player has:
+ * <ul>
+ *     <li>impaired legs (fractured or destroyed), not sedated: {@code generic.movement_speed} ×0.4 with one, ×0.15 with
+ *     two ({@link #LEG_SPEED_MODIFIER_ID}, {@code ADD_MULTIPLIED_TOTAL}; Wathe's in-round speed override keeps the
+ *     ratio of the attribute value to its base, so the factor survives it) and {@code generic.jump_strength} ×0
+ *     ({@link #LEG_JUMP_MODIFIER_ID}; Wathe's own {@code wathe:disable_jump_modifier} is another id and is left
+ *     alone). Sprinting is refused by {@code mixin.health.PlayerEntityBrokenLegSprintMixin} on both sides.</li>
+ *     <li>sedated with a fractured leg: every {@link BodyConditionRules#SEDATED_SPRINT_LEG_STRAIN_INTERVAL_TICKS} ticks
+ *     of sprinting (accumulated across sprints) each fractured leg takes
+ *     {@link BodyConditionRules#SEDATED_SPRINT_LEG_STRAIN_POINTS}, contained ({@link BodyConditions#strain}); a
+ *     destroyed leg has nothing left to lose.</li>
+ *     <li>destroyed stomach, not sedated, finite stamina: Wathe's {@code MAX_SPRINT_TIME} ×0.6
+ *     ({@link #STOMACH_STAMINA_MODIFIER_ID}, {@code ADD_MULTIPLIED_TOTAL}, so it multiplies with Depression's -20 % and
+ *     any other modifier instead of replacing it); the slower regeneration is
+ *     {@code mixin.health.PlayerEntityDestroyedStomachStaminaMixin}.</li>
+ * </ul>
+ * The modifiers are temporary (never saved): the next tick puts back whatever is due.
+ *
+ * 腿部与胃部惩罚的服务端部分（所有者 2026-12-01），由 {@link BodyConditionService#tick} 对血量池覆盖的玩家施加，对其他人、重置时
+ * 与真正落定的死亡时移除（{@link #remove}）。三者都是固定 id 的属性修饰符，只在期望值与玩家现有值不同时写入：
+ * <ul>
+ *     <li>腿部受损（骨折或损毁）且未镇静：{@code generic.movement_speed} 一条腿 ×0.4、两条腿 ×0.15（{@link #LEG_SPEED_MODIFIER_ID}，
+ *     {@code ADD_MULTIPLIED_TOTAL}；Wathe 局内速度覆盖保留属性值与基础值之比，因此该倍率在覆盖后依然有效），以及
+ *     {@code generic.jump_strength} ×0（{@link #LEG_JUMP_MODIFIER_ID}；Wathe 自己的 {@code wathe:disable_jump_modifier} 是另一个
+ *     id，不受影响）。疾跑由 {@code mixin.health.PlayerEntityBrokenLegSprintMixin} 在两端拒绝。</li>
+ *     <li>镇静且有骨折腿：每疾跑 {@link BodyConditionRules#SEDATED_SPRINT_LEG_STRAIN_INTERVAL_TICKS} 刻（跨多次疾跑累计），每条
+ *     骨折腿受到 {@link BodyConditionRules#SEDATED_SPRINT_LEG_STRAIN_POINTS} 点受限伤害（{@link BodyConditions#strain}）；损毁的
+ *     腿已无可失去。</li>
+ *     <li>胃部损毁、未镇静、体力有限：Wathe 的 {@code MAX_SPRINT_TIME} ×0.6（{@link #STOMACH_STAMINA_MODIFIER_ID}，
+ *     {@code ADD_MULTIPLIED_TOTAL}，因此与抑郁的 -20% 及其他修饰符相乘而非替换）；恢复变慢见
+ *     {@code mixin.health.PlayerEntityDestroyedStomachStaminaMixin}。</li>
+ * </ul>
+ * 修饰符都是临时的（从不保存）：下一刻会补回应有的一切。
+ */
+public final class BodyConditionPenalties {
+    public static final Identifier LEG_SPEED_MODIFIER_ID = SparkDLC.id("broken_leg_speed");
+    public static final Identifier LEG_JUMP_MODIFIER_ID = SparkDLC.id("broken_leg_jump");
+    public static final Identifier STOMACH_STAMINA_MODIFIER_ID = SparkDLC.id("destroyed_stomach_stamina");
+    /** No jumping at all with an impaired leg. / 腿部受损时完全不能跳跃。 */
+    private static final double LEG_JUMP_MODIFIER_VALUE = -1.0;
+    private static final BodyPart[] LEGS = {BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG};
+
+    private BodyConditionPenalties() {
+    }
+
+    /**
+     * One tick of the penalties of a player the pool covers; {@code impairedLegs} and {@code sedated} as
+     * {@link BodyConditionService#tick} computed them. / 血量池覆盖的玩家的惩罚走过一刻；{@code impairedLegs} 与
+     * {@code sedated} 取自 {@link BodyConditionService#tick} 的计算结果。
+     */
+    static void tick(ServerPlayerEntity player, BodyConditionComponent condition, int impairedLegs, boolean sedated) {
+        boolean legsHurt = impairedLegs > 0 && !sedated;
+        double speed = legsHurt ? BodyConditionRules.legSpeedMultiplier(impairedLegs) - 1.0 : 0.0;
+        set(player, EntityAttributes.GENERIC_MOVEMENT_SPEED, LEG_SPEED_MODIFIER_ID, speed);
+        set(player, EntityAttributes.GENERIC_JUMP_STRENGTH, LEG_JUMP_MODIFIER_ID,
+                legsHurt ? LEG_JUMP_MODIFIER_VALUE : 0.0);
+        if (sedated && player.isSprinting() && hasFracturedLeg(condition)) {
+            if (condition.advanceSedatedSprintTicks() >= BodyConditionRules.SEDATED_SPRINT_LEG_STRAIN_INTERVAL_TICKS) {
+                condition.resetSedatedSprintTicks();
+                for (BodyPart leg : LEGS) {
+                    if (condition.isFractured(leg)) {
+                        BodyConditions.strain(player, leg, BodyConditionRules.SEDATED_SPRINT_LEG_STRAIN_POINTS);
+                    }
+                }
+            }
+        }
+        PlayerStaminaComponent stamina = PlayerStaminaComponent.KEY.get(player);
+        boolean stomachHurts = !sedated && !stamina.isInfiniteStamina() && BodyConditions.isStomachDestroyed(player);
+        setStamina(player, stamina, stomachHurts
+                ? BodyConditionRules.DESTROYED_STOMACH_MAX_STAMINA_MULTIPLIER - 1.0 : 0.0);
+    }
+
+    /** Takes every penalty modifier off, touching only what is there. / 移除所有惩罚修饰符，只动已存在的。 */
+    static void remove(ServerPlayerEntity player) {
+        set(player, EntityAttributes.GENERIC_MOVEMENT_SPEED, LEG_SPEED_MODIFIER_ID, 0.0);
+        set(player, EntityAttributes.GENERIC_JUMP_STRENGTH, LEG_JUMP_MODIFIER_ID, 0.0);
+        EntityAttributeInstance max = player.getAttributeInstance(WatheAttributes.MAX_SPRINT_TIME);
+        if (max != null && max.hasModifier(STOMACH_STAMINA_MODIFIER_ID)) {
+            setStamina(player, PlayerStaminaComponent.KEY.get(player), 0.0);
+        }
+    }
+
+    /**
+     * The slower regeneration of a destroyed stomach, from {@code mixin.health.PlayerEntityDestroyedStomachStaminaMixin}
+     * at the end of {@code tickMovement}: the stamina gained since {@code previousSprintingTicks} (read before Wathe's
+     * sprint tick) is scaled by {@link BodyConditionRules#regeneratedStamina}. Nothing for a player the pool does not
+     * cover, sedated, with a stomach that still works, or with infinite stamina.
+     * 胃部损毁时更慢的体力恢复，由 {@code mixin.health.PlayerEntityDestroyedStomachStaminaMixin} 在 {@code tickMovement} 末尾
+     * 调用：自 {@code previousSprintingTicks}（在 Wathe 疾跑刻之前读取）以来获得的体力按 {@link BodyConditionRules#regeneratedStamina}
+     * 缩放。血量池不覆盖的玩家、镇静中、胃部完好或体力无限时不做任何事。
+     */
+    public static void slowStaminaRegeneration(ServerPlayerEntity player, float previousSprintingTicks) {
+        if (!BodyDamageService.applies(player) || BodyConditions.isSedated(player)
+                || !BodyConditions.isStomachDestroyed(player)) {
+            return;
+        }
+        PlayerStaminaComponent stamina = PlayerStaminaComponent.KEY.get(player);
+        if (stamina.isInfiniteStamina()) {
+            return;
+        }
+        float now = stamina.getSprintingTicks();
+        float slowed = BodyConditionRules.regeneratedStamina(previousSprintingTicks, now);
+        if (slowed != now) {
+            stamina.setSprintingTicks(slowed);
+        }
+    }
+
+    private static boolean hasFracturedLeg(BodyConditionComponent condition) {
+        return condition.isFractured(BodyPart.LEFT_LEG) || condition.isFractured(BodyPart.RIGHT_LEG);
+    }
+
+    /**
+     * The stamina modifier, then Wathe's stamina state synced so the bar shows the new maximum at once (Wathe clamps
+     * the stamina left to a lowered maximum in its next sprint tick). / 体力修饰符，随后同步 Wathe 的体力状态，使体力条立即
+     * 显示新上限（上限降低时，Wathe 在下一个疾跑刻把剩余体力限制到新上限）。
+     */
+    private static void setStamina(ServerPlayerEntity player, PlayerStaminaComponent stamina, double value) {
+        if (set(player, WatheAttributes.MAX_SPRINT_TIME, STOMACH_STAMINA_MODIFIER_ID, value)) {
+            stamina.sync();
+        }
+    }
+
+    /**
+     * Makes the {@code ADD_MULTIPLIED_TOTAL} modifier {@code id} on {@code attribute} equal {@code value} (0: absent);
+     * returns whether anything changed. / 使 {@code attribute} 上 id 为 {@code id} 的 {@code ADD_MULTIPLIED_TOTAL} 修饰符等于
+     * {@code value}（0 表示不存在）；返回是否有变化。
+     */
+    private static boolean set(ServerPlayerEntity player, RegistryEntry<EntityAttribute> attribute, Identifier id,
+                               double value) {
+        EntityAttributeInstance instance = player.getAttributeInstance(attribute);
+        if (instance == null) {
+            return false;
+        }
+        EntityAttributeModifier current = instance.getModifier(id);
+        if (value == 0.0) {
+            if (current == null) {
+                return false;
+            }
+            instance.removeModifier(id);
+            return true;
+        }
+        if (current != null && current.value() == value
+                && current.operation() == EntityAttributeModifier.Operation.ADD_MULTIPLIED_TOTAL) {
+            return false;
+        }
+        if (current != null) {
+            instance.removeModifier(id);
+        }
+        instance.addTemporaryModifier(new EntityAttributeModifier(id, value,
+                EntityAttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        return true;
+    }
+}

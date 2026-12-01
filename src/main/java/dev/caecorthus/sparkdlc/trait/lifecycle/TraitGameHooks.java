@@ -103,6 +103,11 @@ public final class TraitGameHooks {
             boolean terminal = TerminalDeathRules.contains(deathReason);
             if (terminal) LastStandService.clearPlayer(victim);
             boolean lastStandStarted = !terminal && LastStandService.tryStartAfterKill(victim, killer, deathReason);
+            if (!lastStandStarted) {
+                // A real death ends the sedation a Last Stand revive gave in health mode.
+                // 真正的死亡结束背水一战复活在血量模式下给予的镇静。
+                LastStandService.endLastStandSedation(victim);
+            }
             PigTraitService.playDeathSound(victim);
             EffectiveConsequenceService.handleAfterKill(victim, killer, deathReason);
             DepressionTraitService.handleAfterKill(victim, killer, deathReason);

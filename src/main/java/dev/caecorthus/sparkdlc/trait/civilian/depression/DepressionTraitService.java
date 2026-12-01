@@ -461,6 +461,11 @@ public final class DepressionTraitService {
         for (ActiveState state : Set.copyOf(activePlayers.values())) {
             if (!(world.getPlayerByUuid(state.playerUuid()) instanceof ServerPlayerEntity player)) {
                 activePlayers.remove(state.playerUuid());
+                // The hunted killer's Fear ends with the rage even when the depressed player is gone.
+                // 即使抑郁玩家已不在，被追杀的杀手的恐惧也随暴怒一起结束。
+                DepressionRageEffects.release(null,
+                        world.getServer().getPlayerManager().getPlayer(state.attackerUuid()),
+                        isHuntedByActiveRage(state.attackerUuid()));
                 continue;
             }
             ServerPlayerEntity attacker = world.getServer().getPlayerManager().getPlayer(state.attackerUuid());
@@ -608,6 +613,7 @@ public final class DepressionTraitService {
         DepressionPsychoLoadout.applyPsychoSpeed(player);
         DepressionPsychoLoadout.enforceBatOnly(player);
         DepressionPsychoLoadout.holdInfiniteStamina(PlayerStaminaComponent.KEY.get(player));
+        DepressionRageEffects.hold(player, attacker);
         // An action bar message stays up for 60 ticks, so a refresh every few ticks keeps it on screen.
         // 动作栏消息会停留 60 tick，每隔几 tick 刷新一次即可保持显示。
         if (refreshActionbar || player.getServerWorld().getTime() % PSYCHO_ACTIONBAR_REFRESH_TICKS == 0) {
@@ -691,6 +697,7 @@ public final class DepressionTraitService {
             if (player == null) {
                 activePlayers.remove(state.playerUuid());
                 TraitPlayerComponent.KEY.get(victim).setDepressionCounterTarget(null);
+                DepressionRageEffects.release(null, victim, isHuntedByActiveRage(victim.getUuid()));
                 continue;
             }
             if (activePlayers.containsKey(player.getUuid())) {
@@ -707,6 +714,17 @@ public final class DepressionTraitService {
         if (attacker != null) {
             TraitPlayerComponent.KEY.get(attacker).setDepressionCounterTarget(null);
         }
+        DepressionRageEffects.release(player, attacker, isHuntedByActiveRage(state.attackerUuid()));
+    }
+
+    /** Whether a running rage still hunts {@code attackerUuid}. / 是否仍有进行中的暴怒在追杀 {@code attackerUuid}。 */
+    private static boolean isHuntedByActiveRage(UUID attackerUuid) {
+        for (ActiveState state : activePlayers.values()) {
+            if (state.attackerUuid().equals(attackerUuid)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void clearPending(ServerPlayerEntity player, boolean restoreEffects) {

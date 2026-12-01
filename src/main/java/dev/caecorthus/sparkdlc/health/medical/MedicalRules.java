@@ -1,0 +1,439 @@
+package dev.caecorthus.sparkdlc.health.medical;
+
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Every rule and number of the medical items (owner 2026-12-01), pure and shared by both sides: the server applies
+ * them ({@link MedicalTreatments}), the client's inventory shows the same answers before a click. Nothing here reads
+ * or writes Minecraft state; a {@link MedicalBodyState} is all it looks at.
+ *
+ * <p><b>What each kind treats.</b> Band-Aid: minor bleeding (tier 1) of a part. Bandage: tier 1..3 of a part, costing
+ * the tier in uses. Tourniquet: tier 3..4 of an arm or a leg; that limb then takes 10 (contained) and the mood drops
+ * 0.10. Hemostatic: tier 3..4 of a part. Splint: the fracture of a limb that is not destroyed. Concentrated sedative:
+ * 90 s of sedation, refused while 90 s or more are left. Tranquilizer: 120 s of sedation and +0.20 mood. Stimulant,
+ * R-03 serum and the regenerative injector are never refused (they always (re)start an effect; the injector also
+ * brings every destroyed abdomen and limb to 10 and every maximum back to its base). Experimental hemostatic: every
+ * bleeding everywhere, mood −0.50; refused when nothing bleeds. Surgery kits: a destroyed abdomen or limb (the field
+ * kit to 1 HP and its current maximum ×0.8 rounded half up, min 1; the professional one to 15 HP). Medkits:
+ * {@link #medkitStep}. Every instant or timed use costs 1 use except the bandage.</p>
+ *
+ * <p><b>Target choice without a part</b> (a right-click in hand): bleeding items the highest tier they can treat and
+ * pay for, ties in {@link BodyPart} order (head, chest, abdomen, left arm, right arm, left leg, right leg); the
+ * tourniquet the limb with the highest tier ≥ 3; the splint the first fractured, not destroyed limb in the
+ * Orthopedist's order (legs before arms, left before right); surgery kits the first destroyed part among abdomen,
+ * left arm, right arm, left leg, right leg (head and chest at 0 mean death). Whole-body kinds take no part.</p>
+ *
+ * 医疗物品的全部规则与数值（所有者 2026-12-01），纯逻辑，两端共用：服务端据此执行（{@link MedicalTreatments}），客户端背包在点击
+ * 之前显示同样的答复。这里不读写任何 Minecraft 状态，只看一个 {@link MedicalBodyState}。
+ *
+ * <p><b>各种类治疗什么。</b>创口贴：一个部位的小流血（1 级）。绷带：一个部位的 1..3 级出血，消耗与等级相同的次数。止血带：手臂或
+ * 腿的 3..4 级出血；之后该肢体受到 10 点（受限）伤害，理智降低 0.10。止血剂：一个部位的 3..4 级出血。夹板：未损毁肢体的骨折。
+ * 浓缩镇静药品：90 秒镇静，剩余镇静已达 90 秒或以上时拒绝。镇静剂：120 秒镇静并提升 0.20 理智。耐力增强剂、R-03 试验剂与再生强效剂
+ * 从不拒绝（它们总会（重新）开始一个效果；再生强效剂还把每个损毁的腹部与肢体恢复到 10 点，并把每个上限恢复为基础值）。试验性
+ * 止血剂：止住全身所有出血，理智降低 0.50；没有出血时拒绝。手术包：一个损毁的腹部或肢体（临时手术包恢复到 1 点，当前上限 ×0.8
+ * 四舍五入、至少为 1；专业手术包恢复到 15 点）。急救包：见 {@link #medkitStep}。除绷带外，每次即时或计时使用消耗 1 次。</p>
+ *
+ * <p><b>未指定部位时的目标选择</b>（手持右键）：止血类物品选它能治疗且付得起的最高等级，同级按 {@link BodyPart} 顺序（头、胸、腹、
+ * 左臂、右臂、左腿、右腿）；止血带选出血等级 ≥ 3 中最高的肢体；夹板按骨科大夫的顺序（先腿后臂、先左后右）选第一个骨折且未损毁的
+ * 肢体；手术包在腹部、左臂、右臂、左腿、右腿中选第一个损毁的部位（头部与胸部归零即死亡）。作用于全身的种类不取部位。</p>
+ */
+public final class MedicalRules {
+    private static final BodyPart[] PARTS = BodyPart.values();
+    /** The splint's order, the same as {@code BodyConditions.healOneFracture}. / 夹板的顺序，与 healOneFracture 相同。 */
+    private static final BodyPart[] FRACTURE_ORDER = {
+            BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG, BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM
+    };
+    /** Parts a surgery kit restores, in its order. / 手术包可恢复的部位，按其顺序。 */
+    private static final BodyPart[] SURGERY_ORDER = {
+            BodyPart.ABDOMEN, BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM, BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG
+    };
+
+    /** Ticks between two medkit steps. / 两步急救包治疗之间的刻数。 */
+    public static final int MEDKIT_STEP_TICKS = 20;
+    /** AFAK bleeding step costs, by tier 1..4. / AFAK 每级出血一步的消耗（1..4 级）。 */
+    private static final int[] AFAK_BLEED_COSTS = {0, 20, 30, 50, 60};
+    /** Professional medkit bleeding step costs, by tier 1..4. / 专业急救包每级出血一步的消耗（1..4 级）。 */
+    private static final int[] PRO_MEDKIT_BLEED_COSTS = {0, 5, 10, 30, 40};
+    /** The professional medkit's fracture step. / 专业急救包治疗骨折一步的消耗。 */
+    public static final int PRO_MEDKIT_FRACTURE_COST = 40;
+    public static final int AFAK_HEAL_PER_STEP = 30;
+    public static final int PRO_MEDKIT_HEAL_PER_STEP = 15;
+
+    public static final int TOURNIQUET_LIMB_DAMAGE = 10;
+    /** Mood changes, 1 point = 0.01 of Wathe's mood. / 理智变化，1 点 = Wathe 理智的 0.01。 */
+    public static final float TOURNIQUET_MOOD = -0.10F;
+    public static final float TRANQUILIZER_MOOD = 0.20F;
+    public static final float EXPERIMENTAL_HEMOSTATIC_MOOD = -0.50F;
+
+    public static final int CONCENTRATED_SEDATION_TICKS = 90 * 20;
+    public static final int TRANQUILIZER_SEDATION_TICKS = 120 * 20;
+    public static final int STIMULATED_TICKS = 60 * 20;
+    public static final int REGENERATING_TICKS = 15 * 20;
+    public static final int R03_TICKS = 60 * 20;
+
+    /** What the injector brings a destroyed abdomen or limb to. / 再生强效剂把损毁的腹部或肢体恢复到的血量。 */
+    public static final int REGEN_INJECTOR_RESTORED_HEALTH = 10;
+    /** Regenerating: points per part per second. / 再生：每秒每个部位恢复的点数。 */
+    public static final int REGENERATING_HEAL_PER_SECOND = 10;
+    public static final int FIELD_SURGERY_HEALTH = 1;
+    public static final int PRO_SURGERY_HEALTH = 15;
+
+    /** Stimulated / regenerating on Wathe's max stamina (ADD_MULTIPLIED_TOTAL, summed). / 对 Wathe 体力上限的修饰（相加）。 */
+    public static final double STIMULATED_MAX_STAMINA = 0.5;
+    public static final double REGENERATING_MAX_STAMINA = -0.5;
+    /** Stimulated / regenerating on stamina regeneration (multiplied). / 对体力恢复速度的倍率（相乘）。 */
+    public static final double STIMULATED_STAMINA_REGEN = 1.5;
+    public static final double REGENERATING_STAMINA_REGEN = 0.5;
+    /** R-03: a hit's body damage factor on every part. / R-03：一次受击在每个部位上的伤害系数。 */
+    public static final float R03_DAMAGE_FACTOR = 0.75F;
+
+    private MedicalRules() {
+    }
+
+    // ---- target choice / 目标选择 ----
+
+    /**
+     * The part a right-click in hand treats ({@link MedicalRules class comment}); null for whole-body kinds, medkits
+     * and when nothing can be treated. / 手持右键治疗的部位（见类注释）；作用于全身的种类、急救包以及无可治疗时为 null。
+     */
+    public static @Nullable BodyPart pickTarget(MedicalKind kind, MedicalBodyState state) {
+        return pickTarget(kind, state, Integer.MAX_VALUE);
+    }
+
+    /**
+     * {@link #pickTarget(MedicalKind, MedicalBodyState)} that also skips a bleeding the bandage cannot pay for with
+     * {@code usesLeft}. / 与 {@link #pickTarget(MedicalKind, MedicalBodyState)} 相同，但跳过绷带剩余 {@code usesLeft} 次付不起的出血。
+     */
+    public static @Nullable BodyPart pickTarget(MedicalKind kind, MedicalBodyState state, int usesLeft) {
+        return switch (kind) {
+            case BAND_AID, BANDAGE, HEMOSTATIC, TOURNIQUET -> worstBleeding(kind, state, usesLeft);
+            case SPLINT -> first(FRACTURE_ORDER, part -> state.fractured(part) && !state.destroyed(part));
+            case FIELD_SURGERY_KIT, PRO_SURGERY_KIT -> first(SURGERY_ORDER, state::destroyed);
+            default -> null;
+        };
+    }
+
+    /** Whether {@code kind} works on one part (and so needs or picks one). / 该种类是否作用于单个部位（因而需要或会挑选部位）。 */
+    public static boolean treatsOnePart(MedicalKind kind) {
+        return switch (kind) {
+            case BAND_AID, BANDAGE, TOURNIQUET, HEMOSTATIC, SPLINT, FIELD_SURGERY_KIT, PRO_SURGERY_KIT -> true;
+            default -> false;
+        };
+    }
+
+    // ---- checks / 判定 ----
+
+    /**
+     * Whether a use of {@code kind} with {@code usesLeft} would do something on {@code part} (null: the right-click
+     * target, or the whole body; a whole-body kind ignores the part; a medkit takes it as its focus).
+     * 剩余 {@code usesLeft} 次的 {@code kind} 用在 {@code part} 上是否会起作用（null：手持右键的目标，或全身；作用于全身的种类
+     * 忽略部位；急救包把它当作优先部位）。
+     */
+    public static MedicalCheck check(MedicalKind kind, MedicalBodyState state, @Nullable BodyPart part, int usesLeft) {
+        if (!state.healthMode()) {
+            return MedicalCheck.HEALTH_MODE_OFF;
+        }
+        if (!state.eligible()) {
+            return MedicalCheck.NOT_ELIGIBLE;
+        }
+        if (usesLeft <= 0) {
+            return MedicalCheck.NOT_ENOUGH_USES;
+        }
+        if (kind.continuous()) {
+            MedicalStep step = medkitStep(kind, state, part, null, usesLeft);
+            return step.type() == MedicalStep.Type.DONE ? MedicalCheck.NOTHING_TO_TREAT
+                    : step.type() == MedicalStep.Type.OUT_OF_USES ? MedicalCheck.NOT_ENOUGH_USES : MedicalCheck.OK;
+        }
+        if (!treatsOnePart(kind)) {
+            return switch (kind) {
+                case CONCENTRATED_SEDATIVE -> state.sedationTicks() >= CONCENTRATED_SEDATION_TICKS
+                        ? MedicalCheck.NOTHING_TO_TREAT : MedicalCheck.OK;
+                case EXPERIMENTAL_HEMOSTATIC -> state.anyBleeding() ? MedicalCheck.OK : MedicalCheck.NOTHING_TO_TREAT;
+                default -> MedicalCheck.OK;
+            };
+        }
+        BodyPart target = part != null ? part : pickTarget(kind, state, usesLeft);
+        if (target == null) {
+            // Nothing to pick: say "not enough uses" when only the cost is in the way.
+            // 无可挑选：只差次数时说“次数不足”。
+            return pickTarget(kind, state) != null ? MedicalCheck.NOT_ENOUGH_USES : MedicalCheck.NOTHING_TO_TREAT;
+        }
+        int tier = state.bleeding(target);
+        MedicalCheck answer = switch (kind) {
+            case BAND_AID -> tier == 0 ? MedicalCheck.NOTHING_TO_TREAT
+                    : tier > 1 ? MedicalCheck.BLEEDING_TOO_HEAVY : MedicalCheck.OK;
+            case BANDAGE -> tier == 0 ? MedicalCheck.NOTHING_TO_TREAT
+                    : tier > 3 ? MedicalCheck.BLEEDING_TOO_HEAVY : MedicalCheck.OK;
+            case HEMOSTATIC -> tier == 0 ? MedicalCheck.NOTHING_TO_TREAT
+                    : tier < 3 ? MedicalCheck.BLEEDING_TOO_LIGHT : MedicalCheck.OK;
+            case TOURNIQUET -> !BodyConditionRules.isLimb(target) ? MedicalCheck.LIMB_ONLY
+                    : tier == 0 ? MedicalCheck.NOTHING_TO_TREAT
+                    : tier < 3 ? MedicalCheck.BLEEDING_TOO_LIGHT : MedicalCheck.OK;
+            case SPLINT -> !BodyConditionRules.isLimb(target) ? MedicalCheck.LIMB_ONLY
+                    : !state.fractured(target) ? MedicalCheck.NOTHING_TO_TREAT
+                    : state.destroyed(target) ? MedicalCheck.PART_DESTROYED : MedicalCheck.OK;
+            case FIELD_SURGERY_KIT, PRO_SURGERY_KIT -> target.vital() ? MedicalCheck.ABDOMEN_OR_LIMB_ONLY
+                    : !state.destroyed(target) ? MedicalCheck.NOT_DESTROYED : MedicalCheck.OK;
+            default -> throw new IllegalStateException("not a one-part kind: " + kind);
+        };
+        if (answer.ok() && instantCost(kind, state, target) > usesLeft) {
+            return MedicalCheck.NOT_ENOUGH_USES;
+        }
+        return answer;
+    }
+
+    /**
+     * The uses one (instant or timed) use of {@code kind} on {@code part} costs: the bleeding tier for the bandage, 1
+     * for every other kind. Medkits pay per step ({@link #medkitStep}).
+     * {@code kind} 用在 {@code part} 上的一次（即时或计时）使用消耗的次数：绷带为出血等级，其他种类为 1。急救包按步骤付费
+     * （{@link #medkitStep}）。
+     */
+    public static int instantCost(MedicalKind kind, MedicalBodyState state, @Nullable BodyPart part) {
+        if (kind == MedicalKind.BANDAGE && part != null) {
+            return Math.max(1, state.bleeding(part));
+        }
+        return 1;
+    }
+
+    /**
+     * The field surgery kit's new maximum: 0.8 of {@code currentMax}, rounded half up, at least 1.
+     * 临时手术包之后的新上限：{@code currentMax} 的 0.8 倍，四舍五入，至少为 1。
+     */
+    public static int fieldSurgeryMax(int currentMax) {
+        // currentMax * 0.8 in integers, half up: (8x + 5) / 10. / 以整数计算 currentMax * 0.8 并四舍五入。
+        return Math.max(1, (currentMax * 8 + 5) / 10);
+    }
+
+    // ---- medkits / 急救包 ----
+
+    /** A medkit's bleeding step cost for {@code tier} (1..4). / 急救包对 {@code tier}（1..4）级出血一步的消耗。 */
+    public static int medkitBleedCost(MedicalKind kind, int tier) {
+        int clamped = BodyConditionRules.clampTier(tier);
+        return switch (kind) {
+            case AFAK -> AFAK_BLEED_COSTS[clamped];
+            case PRO_MEDKIT -> PRO_MEDKIT_BLEED_COSTS[clamped];
+            default -> throw new IllegalArgumentException("not a medkit: " + kind);
+        };
+    }
+
+    /** HP a medkit heals per step (one use per HP). / 急救包每步恢复的血量（每点血量一次）。 */
+    public static int medkitHealPerStep(MedicalKind kind) {
+        return switch (kind) {
+            case AFAK -> AFAK_HEAL_PER_STEP;
+            case PRO_MEDKIT -> PRO_MEDKIT_HEAL_PER_STEP;
+            default -> throw new IllegalArgumentException("not a medkit: " + kind);
+        };
+    }
+
+    /** {@link #medkitStep(MedicalKind, MedicalBodyState, BodyPart, BodyPart, int)} with no part in progress. */
+    public static MedicalStep medkitStep(MedicalKind kind, MedicalBodyState state, @Nullable BodyPart focus,
+                                         int usesLeft) {
+        return medkitStep(kind, state, focus, null, usesLeft);
+    }
+
+    /**
+     * The one step a medkit makes this second (owner 2026-12-01). While a treatable debuff that the kit can pay for
+     * exists, one debuff step: on {@code focus} (the clicked part) if it has one, else on {@code current} (the part
+     * the treatment was working on, so a part's debuffs are finished before the next part's), else on the part with
+     * the worst one (bleeding by tier above any fracture, ties in {@link BodyPart} order). A part's bleeding comes
+     * before its fracture; a bleeding step lowers the tier by one for {@link #medkitBleedCost}; only the professional
+     * medkit heals a fracture ({@link #PRO_MEDKIT_FRACTURE_COST}). A step the kit cannot pay for is skipped. With no
+     * debuff step left, HP: up to {@link #medkitHealPerStep} (and no more than {@code usesLeft}), one use per point,
+     * to {@code focus} first, then head and chest (lower health fraction first), then abdomen and limbs (lower fraction
+     * first, ties in {@link BodyPart} order), each to its current maximum, the rest flowing on; a destroyed part is not
+     * healed. Nothing left: {@link MedicalStep#DONE}, or {@link MedicalStep#OUT_OF_USES} when a debuff or missing HP
+     * remains that the kit cannot pay for.
+     * 急救包这一秒所做的一步（所有者 2026-12-01）。只要还有急救包付得起的可治疗减益，就做一步减益治疗：若 {@code focus}（被点击
+     * 的部位）有，则在它身上；否则在 {@code current}（治疗正在处理的部位，使一个部位的减益处理完才轮到下一个部位）身上；否则在
+     * 减益最严重的部位身上（出血按等级排在任何骨折之前，同级按 {@link BodyPart} 顺序）。一个部位先治出血再治骨折；出血一步把等级
+     * 降一级，消耗 {@link #medkitBleedCost}；只有专业急救包治疗骨折（{@link #PRO_MEDKIT_FRACTURE_COST}）。付不起的步骤被跳过。没有
+     * 减益步骤时治疗血量：至多 {@link #medkitHealPerStep}（且不超过 {@code usesLeft}），每点一次，先给 {@code focus}，再给头部与
+     * 胸部（血量比例低者优先），再给腹部与四肢（比例低者优先，同比例按 {@link BodyPart} 顺序），各自至当前上限，余量顺延；损毁的
+     * 部位不治疗。无事可做：{@link MedicalStep#DONE}；若仍有付不起的减益或缺失血量，则为 {@link MedicalStep#OUT_OF_USES}。
+     */
+    public static MedicalStep medkitStep(MedicalKind kind, MedicalBodyState state, @Nullable BodyPart focus,
+                                         @Nullable BodyPart current, int usesLeft) {
+        if (!kind.continuous()) {
+            throw new IllegalArgumentException("not a medkit: " + kind);
+        }
+        boolean starved = false;
+        MedicalStep debuff = null;
+        if (focus != null) {
+            debuff = debuffStep(kind, state, focus, usesLeft);
+        }
+        if (debuff == null && current != null) {
+            debuff = debuffStep(kind, state, current, usesLeft);
+        }
+        if (debuff == null) {
+            int worst = 0;
+            for (BodyPart part : PARTS) {
+                MedicalStep step = debuffStep(kind, state, part, usesLeft);
+                int severity = severity(step);
+                if (severity > worst) {
+                    worst = severity;
+                    debuff = step;
+                }
+            }
+        }
+        if (debuff != null) {
+            return debuff;
+        }
+        for (BodyPart part : PARTS) {
+            if (hasDebuff(kind, state, part)) {
+                // Every debuff left is one the kit cannot pay for. / 剩下的减益都付不起。
+                starved = true;
+            }
+        }
+        int budget = Math.min(medkitHealPerStep(kind), usesLeft);
+        int[] heal = new int[PARTS.length];
+        int healed = 0;
+        boolean missing = false;
+        for (BodyPart part : healOrder(state, focus)) {
+            if (state.destroyed(part)) {
+                continue;
+            }
+            int lacking = state.max(part) - state.health(part);
+            if (lacking <= 0) {
+                continue;
+            }
+            missing = true;
+            int give = Math.min(budget, lacking);
+            heal[part.ordinal()] = give;
+            budget -= give;
+            healed += give;
+        }
+        if (healed > 0) {
+            return MedicalStep.heal(heal);
+        }
+        return starved || missing ? MedicalStep.OUT_OF_USES : MedicalStep.DONE;
+    }
+
+    /**
+     * The order a medkit's HP goes in: {@code focus} first, then head and chest by lower health fraction, then
+     * abdomen and limbs by lower fraction, ties in {@link BodyPart} order. / 急救包血量的分配顺序（见上）。
+     */
+    public static List<BodyPart> healOrder(MedicalBodyState state, @Nullable BodyPart focus) {
+        Comparator<BodyPart> byFraction = (a, b) -> Long.compare(
+                (long) state.health(a) * state.max(b), (long) state.health(b) * state.max(a));
+        List<BodyPart> vital = new ArrayList<>();
+        List<BodyPart> rest = new ArrayList<>();
+        for (BodyPart part : PARTS) {
+            if (part == focus) {
+                continue;
+            }
+            (part.vital() ? vital : rest).add(part);
+        }
+        // List.sort is stable, so equal fractions keep the declaration order. / List.sort 稳定，同比例保持声明顺序。
+        vital.sort(byFraction);
+        rest.sort(byFraction);
+        List<BodyPart> order = new ArrayList<>(PARTS.length);
+        if (focus != null) {
+            order.add(focus);
+        }
+        order.addAll(vital);
+        order.addAll(rest);
+        return order;
+    }
+
+    /** The next debuff step a kit can pay for on {@code part}, or null. / 急救包在 {@code part} 上付得起的下一步减益治疗，或 null。 */
+    private static @Nullable MedicalStep debuffStep(MedicalKind kind, MedicalBodyState state, BodyPart part,
+                                                    int usesLeft) {
+        if (state.destroyed(part)) {
+            return null;
+        }
+        int tier = state.bleeding(part);
+        if (tier > 0) {
+            int cost = medkitBleedCost(kind, tier);
+            if (cost <= usesLeft) {
+                return MedicalStep.stopBleeding(part, tier, cost);
+            }
+        }
+        if (kind == MedicalKind.PRO_MEDKIT && state.fractured(part) && PRO_MEDKIT_FRACTURE_COST <= usesLeft) {
+            return MedicalStep.healFracture(part, PRO_MEDKIT_FRACTURE_COST);
+        }
+        return null;
+    }
+
+    /** Whether {@code part} has a debuff the kit treats, paid for or not. / 部位是否有急救包能治的减益（不论付不付得起）。 */
+    private static boolean hasDebuff(MedicalKind kind, MedicalBodyState state, BodyPart part) {
+        return !state.destroyed(part)
+                && (state.bleeding(part) > 0 || kind == MedicalKind.PRO_MEDKIT && state.fractured(part));
+    }
+
+    private static int severity(@Nullable MedicalStep step) {
+        if (step == null) {
+            return 0;
+        }
+        return step.type() == MedicalStep.Type.STOP_BLEEDING ? 10 + step.tier() : 1;
+    }
+
+    // ---- stamina / 体力 ----
+
+    /**
+     * The summed {@code ADD_MULTIPLIED_TOTAL} value on Wathe's max stamina for the effects present (0: none).
+     * 当前效果对 Wathe 体力上限的 {@code ADD_MULTIPLIED_TOTAL} 合计值（0：无）。
+     */
+    public static double maxStaminaModifier(boolean stimulated, boolean regenerating) {
+        return (stimulated ? STIMULATED_MAX_STAMINA : 0.0) + (regenerating ? REGENERATING_MAX_STAMINA : 0.0);
+    }
+
+    /** The stamina regeneration factor for the effects present (1: none). / 当前效果的体力恢复倍率（1：无）。 */
+    public static double staminaRegenMultiplier(boolean stimulated, boolean regenerating) {
+        return (stimulated ? STIMULATED_STAMINA_REGEN : 1.0) * (regenerating ? REGENERATING_STAMINA_REGEN : 1.0);
+    }
+
+    /**
+     * The stamina after this tick's gain {@code previous -> current} is scaled by {@code multiplier}, never above
+     * {@code max}; a tick that gained nothing is left alone.
+     * 本刻的增量 {@code previous -> current} 按 {@code multiplier} 缩放后的体力，不超过 {@code max}；没有增加的刻保持原样。
+     */
+    public static float scaledStamina(float previous, float current, int max, double multiplier) {
+        if (!Float.isFinite(previous) || current <= previous || multiplier == 1.0) {
+            return current;
+        }
+        float scaled = previous + (float) ((current - previous) * multiplier);
+        return Math.min(scaled, Math.max(current, (float) max));
+    }
+
+    // ---- helpers / 辅助 ----
+
+    private static @Nullable BodyPart worstBleeding(MedicalKind kind, MedicalBodyState state, int usesLeft) {
+        BodyPart best = null;
+        int bestTier = 0;
+        for (BodyPart part : PARTS) {
+            int tier = state.bleeding(part);
+            if (tier <= bestTier || !treatsTier(kind, tier) || kind == MedicalKind.TOURNIQUET
+                    && !BodyConditionRules.isLimb(part)
+                    || kind == MedicalKind.BANDAGE && tier > usesLeft) {
+                continue;
+            }
+            best = part;
+            bestTier = tier;
+        }
+        return best;
+    }
+
+    private static boolean treatsTier(MedicalKind kind, int tier) {
+        return switch (kind) {
+            case BAND_AID -> tier == 1;
+            case BANDAGE -> tier >= 1 && tier <= 3;
+            case HEMOSTATIC, TOURNIQUET -> tier >= 3;
+            default -> false;
+        };
+    }
+
+    private static @Nullable BodyPart first(BodyPart[] order, java.util.function.Predicate<BodyPart> test) {
+        for (BodyPart part : order) {
+            if (test.test(part)) {
+                return part;
+            }
+        }
+        return null;
+    }
+}

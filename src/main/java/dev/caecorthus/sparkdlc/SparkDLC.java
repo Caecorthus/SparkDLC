@@ -15,6 +15,9 @@ import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyPoseHistory;
+import dev.caecorthus.sparkdlc.health.medical.MedicalEffects;
+import dev.caecorthus.sparkdlc.health.medical.MedicalSessions;
+import dev.caecorthus.sparkdlc.health.medical.MedicalStamina;
 import dev.caecorthus.sparkdlc.item.m16a4.M16A4Service;
 import dev.caecorthus.sparkdlc.legacy.LegacyFiles;
 import dev.caecorthus.sparkdlc.legacy.LegacyRegistryAliases;
@@ -342,6 +345,13 @@ public final class SparkDLC implements ModInitializer {
         // The arm strain of a hand action observes Fabric's five interaction callbacks from a phase of its own.
         // 手部动作造成的手臂劳损在自己的阶段中观察 Fabric 的五个交互回调。
         BodyConditionArmStrain.register();
+        // Medical items (2026-12-01): their three effects, then the inventory sessions and the stamina of two of the
+        // effects, each an end-of-tick step appended after the body conditions' own.
+        // 医疗物品（2026-12-01）：先注册其三个效果，再注册背包会话与其中两个效果的体力部分，各为一个刻末步骤，追加在伤病状态
+        // 自身的步骤之后。
+        MedicalEffects.register();
+        MedicalSessions.register();
+        MedicalStamina.register();
     }
 
     /**
@@ -468,6 +478,13 @@ public final class SparkDLC implements ModInitializer {
         // 2026-11-30）；只就正在落下的那一枪询问。
         dev.caecorthus.sparkdlc.health.BodyDamageService.registerRepeat(
                 dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService::repeatsShieldedHit);
+
+        // Last of the immunities, the R-03 serum (2026-12-01): every hit on a player with the effect is scaled ×0.75 on
+        // every part before armour and goes on; it voids nothing and spends nothing, so its place after every veto only
+        // means a voided hit is never scaled, and every shield still sees the scaled hit.
+        // 免疫的最后一项，R-03 试验剂（2026-12-01）：带有该效果的玩家所受的每一击在护甲之前于每个部位上 ×0.75 后继续；它不判
+        // 无效也不消耗任何东西，因此排在所有否决之后只意味着被判无效的受击从不被缩放，而每个护盾看到的仍是缩放后的受击。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(MedicalEffects::answerR03Hit);
     }
 
     /**

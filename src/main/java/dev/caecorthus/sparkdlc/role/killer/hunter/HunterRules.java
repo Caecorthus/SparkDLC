@@ -78,6 +78,11 @@ public final class HunterRules {
     public static final int MAX_FRACTURE_LAYERS = 5;
     public static final double SLOW_PER_FRACTURE_LAYER = 0.20D;
     public static final int TRAP_POISON_TICKS = 20 * 40;
+    /**
+     * Health mode (owner 2026-12-01): the body points a trap deals the leg it fractures, on that leg alone and through no
+     * armour. / 血量模式（所有者 2026-12-01）：捕兽夹对其折断的那条腿造成的部位伤害点数，只作用于这条腿且不计护甲。
+     */
+    public static final int TRAP_LEG_DAMAGE_POINTS = 40;
     // Class 1 dismantling is a channel: five seconds of held right-clicks in range, and a gap longer than the press
     // timeout restarts it (owner 2026-11-11). Every accepted press but the one that finishes the channel floors the
     // dismantler's carried items at the press timeout plus one tick, so they stay locked for exactly as long as the

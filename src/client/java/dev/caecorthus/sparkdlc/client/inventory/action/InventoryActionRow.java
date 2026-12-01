@@ -15,12 +15,14 @@ import java.util.function.Supplier;
  * their own, its pager (its own page state and page memory), its prompt line and a hook that runs before every layout.
  * The role keeps its candidate list, filters, gates, cooldown checks, packets and page memory; it decides which of its
  * buttons are visible. The panel only places the visible ones on the layout's wells, draws the frame, the header
- * arrows and the prompt. A row without a pager is paged by the panel itself when its buttons do not fit on screen
- * (display only: NoellesRoles' unpaged grids).
+ * arrows and the prompt. A row with a pager is told every frame how many buttons fit on a page ({@link Pager#fit}) and
+ * pages by no more; a row without a pager is paged by the panel itself when its buttons do not fit on screen
+ * (display only: NoellesRoles' unpaged grids). Either way the panel pages instead of running off screen.
  * 局内背包“技能”面板中某个职业的一行动作按钮，由该职业自己的 {@code init} 处理描述（{@link InventoryActionPanel#row()}）：按顺序的
  * 按钮、前几个是否自成一行、翻页器（职业自己的页码状态与页码记忆）、提示文字，以及每次布局前执行的钩子。职业保留自己的候选列表、
  * 过滤、门槛、冷却判断、数据包与页码记忆，并决定哪些按钮可见；面板只把可见按钮放到布局的凹槽上，绘制边框、标题箭头与提示。
- * 没有翻页器的行在屏幕放不下时由面板自行分页（仅显示层面：NoellesRoles 不分页的网格）。
+ * 有翻页器的行每帧都会被告知一页能放下多少按钮（{@link Pager#fit}），每页不超过此数；没有翻页器的行在屏幕放不下时由面板自行
+ * 分页（仅显示层面：NoellesRoles 不分页的网格）。两种情况下面板都改为翻页，而不会超出屏幕。
  */
 public final class InventoryActionRow {
     /**
@@ -34,8 +36,20 @@ public final class InventoryActionRow {
 
         void turn(int delta);
 
-        /** A pager from three functions. / 由三个函数组成的翻页器。 */
-        static Pager of(IntSupplier page, IntSupplier pages, IntConsumer turn) {
+        /**
+         * Called by the panel before every layout with how many of the row's paged (non-lead) buttons fit on one page
+         * at the current screen size ({@code InventoryScreenLayout.actionPageCapacity}, a multiple of 7, at least 7).
+         * The pager must then show at most that many per page, re-paging (keeping the first shown button on screen)
+         * when it showed more, so a short screen pages the row instead of letting the panel run off screen. Display
+         * only: the page memory stays the role's.
+         * 面板在每次布局前调用，告知当前界面尺寸下一页能容纳本行多少个分页（非前导）按钮
+         * （{@code InventoryScreenLayout.actionPageCapacity}，7 的倍数，至少为 7）。翻页器此后每页至多显示这么多；原先显示更多时
+         * 重新分页（保持原先第一个显示的按钮仍在屏幕上），使矮屏幕上该行改为翻页，而不是让面板超出屏幕。仅为显示：页码记忆仍归职业。
+         */
+        void fit(int capacity);
+
+        /** A pager from four functions. / 由四个函数组成的翻页器。 */
+        static Pager of(IntSupplier page, IntSupplier pages, IntConsumer turn, IntConsumer fit) {
             return new Pager() {
                 @Override
                 public int page() {
@@ -50,6 +64,11 @@ public final class InventoryActionRow {
                 @Override
                 public void turn(int delta) {
                     turn.accept(delta);
+                }
+
+                @Override
+                public void fit(int capacity) {
+                    fit.accept(capacity);
                 }
             };
         }

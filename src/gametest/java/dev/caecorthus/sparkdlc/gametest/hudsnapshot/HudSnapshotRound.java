@@ -18,8 +18,19 @@ import dev.doctor4t.wathe.cca.TrainWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.util.ShopUtils;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlayerComponent;
+import dev.doctor4t.wathe.api.event.BuildShopEntries;
+import dev.doctor4t.wathe.util.ShopEntry;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.server.MinecraftServer;
@@ -130,8 +141,38 @@ final class HudSnapshotRound {
     private static float drainPerTick;
     /** Why the fake round is no longer what it should be, for the client's report. / 假对局偏离预期的原因，供客户端报告。 */
     private static volatile String trouble;
+    /**
+     * Stand-in shop entries of the active case ({@link HudSnapshotInventory#extraShop}): written on the server thread
+     * before the shop is initialised, read by {@link #appendStandInShop} on both threads (Wathe builds the entry list
+     * on the server for the shop component and on the client for the screen).
+     * 当前用例的替身商品数（{@link HudSnapshotInventory#extraShop}）：在初始化商店之前由服务器线程写入，由
+     * {@link #appendStandInShop} 在两个线程上读取（Wathe 在服务端为商店组件、在客户端为界面各构建一次商品列表）。
+     */
+    private static volatile int standInShop;
+    /** Items of the stand-in shop entries, one per entry, cycled. / 替身商品的物品，每个商品一个，循环使用。 */
+    private static final Item[] STAND_IN_ITEMS = {Items.APPLE, Items.BREAD, Items.COOKIE, Items.CARROT, Items.POTATO,
+            Items.BEETROOT, Items.MELON_SLICE, Items.PUMPKIN_PIE, Items.GOLDEN_APPLE, Items.COMPASS, Items.CLOCK,
+            Items.MAP, Items.BOOK, Items.PAPER, Items.FEATHER, Items.STRING, Items.BONE, Items.ARROW, Items.SHEARS,
+            Items.FLINT, Items.BUCKET, Items.LEAD, Items.NAME_TAG, Items.SADDLE, Items.BOWL, Items.STICK, Items.TORCH,
+            Items.LANTERN, Items.BELL, Items.SPYGLASS};
 
     private HudSnapshotRound() {
+    }
+
+    /**
+     * Wathe {@code BuildShopEntries} listener, registered by the harness only: appends the active case's stand-in
+     * entries (prices 25..200, the three categories in turn) after the role's own, so purchase indexes of the role's
+     * entries are unchanged. Nothing when the case asks for none.
+     * Wathe {@code BuildShopEntries} 监听器，仅由本工具注册：在职业自身商品之后追加当前用例的替身商品（价格 25..200，三种类别轮换），
+     * 职业自身商品的购买下标因此不变。用例不需要时不做任何事。
+     */
+    static void appendStandInShop(PlayerEntity player, BuildShopEntries.ShopContext context) {
+        int count = standInShop;
+        ShopEntry.Type[] types = ShopEntry.Type.values();
+        for (int i = 0; i < count; i++) {
+            context.addEntry(new ShopEntry(new ItemStack(STAND_IN_ITEMS[i % STAND_IN_ITEMS.length]), 25 * (1 + i % 8),
+                    types[i % types.length]));
+        }
     }
 
     static String trouble() {
@@ -265,11 +306,28 @@ final class HudSnapshotRound {
         player.playerScreenHandler.sendContentUpdates();
         player.currentScreenHandler.sendContentUpdates();
 
+        standInShop = inventory == null ? 0 : inventory.extraShop();
         if (inventory != null) {
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
             shop.initializeShop(ShopUtils.getShopEntriesForPlayer(player));
             shop.setBalance(inventory.balance());
             shop.sync();
+        }
+
+        // A Magician's round roster is captured at round start, which the fake round never has: empty unless the case
+        // stands in passengers (the Magician first, as MagicianRoster orders it). 魔术师的本局名单在开局时记录，伪造对局
+        // 没有开局：除非用例要求替身乘客（魔术师本人在前，与 MagicianRoster 的顺序一致），否则为空。
+        if (inventory != null && GameWorldComponent.KEY.get(player.getWorld()).getRole(player) == SparkDlcRoles.magician()) {
+            List<MagicianPlayerComponent.RosterEntry> roster = new ArrayList<>();
+            if (inventory.roster() > 0) {
+                roster.add(new MagicianPlayerComponent.RosterEntry(player.getUuid(), player.getGameProfile().getName()));
+            }
+            for (int i = 1; i < inventory.roster(); i++) {
+                String name = String.format("Passenger%02d", i);
+                roster.add(new MagicianPlayerComponent.RosterEntry(
+                        UUID.nameUUIDFromBytes(("sparkdlc-hud-snapshot:" + name).getBytes(StandardCharsets.UTF_8)), name));
+            }
+            MagicianPlayerComponent.KEY.get(player).setRoster(roster);
         }
 
         WitchPlayerComponent witch = WitchPlayerComponent.KEY.get(player);

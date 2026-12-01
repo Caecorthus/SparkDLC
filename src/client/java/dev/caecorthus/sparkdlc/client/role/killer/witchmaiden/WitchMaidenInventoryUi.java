@@ -34,6 +34,9 @@ public final class WitchMaidenInventoryUi {
     private final Map<UUID, WitchMaidenTargetWidget> targetWidgets = new LinkedHashMap<>();
     private List<WitchMaidenTargetWidget> liveWidgets = List.of();
     private FocusedFootstepsPageLayout.PageWindow window = FocusedFootstepsPageLayout.window(0, 0);
+    /** Heads a page: ten, fewer when the 技能 panel has less room ({@link #fit}). / 每页头像数：十个，面板空间不足时更少。 */
+    private int perPage = FocusedFootstepsPageLayout.PLAYERS_PER_PAGE;
+    private boolean fitted;
 
     private WitchMaidenInventoryUi(ClientPlayerEntity player, Consumer<ClickableWidget> addChild) {
         this.player = player;
@@ -49,7 +52,8 @@ public final class WitchMaidenInventoryUi {
     private void register(InventoryActionPanel panel) {
         panel.row()
                 .buttons(() -> liveWidgets)
-                .pager(InventoryActionRow.Pager.of(() -> window.page(), () -> window.pageCount(), this::changePage))
+                .pager(InventoryActionRow.Pager.of(() -> window.page(), () -> window.pageCount(), this::changePage,
+                        this::fit))
                 .prompt(this::emptyState)
                 .beforeLayout(this::refreshAvailability);
     }
@@ -82,6 +86,28 @@ public final class WitchMaidenInventoryUi {
         refreshAvailability();
     }
 
+    /**
+     * At most {@code capacity} heads a page (never more than ten). The first fit (the first frame after the screen
+     * opened) keeps the remembered page number, stored at the same screen size; a later change moves to the page
+     * holding the first head shown before.
+     * 每页至多 {@code capacity} 个头像（不超过十个）。第一次调整（界面打开后的第一帧）保留在同一界面尺寸下记忆的页码；之后再变化时
+     * 改到包含原先第一个显示头像的那一页。
+     */
+    private void fit(int capacity) {
+        int size = Math.clamp(capacity, 1, FocusedFootstepsPageLayout.PLAYERS_PER_PAGE);
+        boolean first = !fitted;
+        fitted = true;
+        if (size == perPage) {
+            return;
+        }
+        if (!first) {
+            FocusedFootstepsClientState state = WitchMaidenClientModule.state();
+            state.setPage(window.startIndex() / size);
+        }
+        perPage = size;
+        refreshPage();
+    }
+
     private void refreshAvailability() {
         if (!ownerAvailable(player)) {
             liveWidgets = List.of();
@@ -112,8 +138,8 @@ public final class WitchMaidenInventoryUi {
 
     private void refreshPage() {
         FocusedFootstepsClientState state = WitchMaidenClientModule.state();
-        int page = state.clampPage(liveWidgets.size());
-        window = FocusedFootstepsPageLayout.window(liveWidgets.size(), page);
+        int page = state.clampPage(liveWidgets.size(), perPage);
+        window = FocusedFootstepsPageLayout.window(liveWidgets.size(), page, perPage);
 
         for (int index = 0; index < liveWidgets.size(); index++) {
             WitchMaidenTargetWidget widget = liveWidgets.get(index);

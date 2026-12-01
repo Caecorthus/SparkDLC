@@ -550,7 +550,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   entry (well, category tab, stock, veil, hover, price label: coin number in `TEXT`, `ALERT_TEXT` when unaffordable
   from the personal plus shown team balance, `READY_TEXT` when the engine bonus discounts it; other currencies through
   `client/text/ShopCurrencyTexts`), and two `ShopPageArrowWidget`s in the header step the display pages (entries
-  that do not fit the rows above the 背包 panel; a client-only index reset when the count changes) and the Bandit's
+  that do not fit the rows above the 背包 panel, 7 a page at 427x240 and 21 at 640x360; a client-only index reset when
+  the count changes, kept on the same entries when a resize changes the page size) and the Bandit's
   semantic pages (`client/gui/shop/ShopPages`, remembered across reopening; a split shop keeps its panel and arrows
   on an empty page). Purchase indexes are Wathe's. The info card and the docked guidebook leave the entries to the
   SHOP zone widget; the card's tooltip steers by their wells and labels (geometry mirrored in `InventoryInfoCard.prepare`).
@@ -564,7 +565,12 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   商店 and 背包 well; page arrows in the header tail, prompt lines centred) holds every role action row: a role's `init` handler
   fills `InventoryActionPanel.of(screen).row()` (its buttons, lead rows, `Pager`, prompt line, per-frame hook) and
   keeps its candidates, gates, cooldown checks, packets and page memory; the paged head rows share
-  `gui/widget/PlayerPageWindow` / `PlayerPageLayout`, the buttons share `gui/widget/InventoryWidgetPaint`; a role
+  `gui/widget/PlayerPageWindow` / `PlayerPageLayout` (ten heads a page), the buttons share
+  `gui/widget/InventoryWidgetPaint`. A page never needs more rows than fit under the 背包 panel: before every layout
+  the panel tells the row's `Pager` its capacity (`Pager.fit`, `InventoryScreenLayout.actionPageCapacity`: 7 per row
+  that fits, after the lead rows), and a pager pages by at most that many (so on a short GUI, e.g. 200 px high, a
+  ten-head page splits instead of running off screen; at 427x240 and up the ten stay). Every pager must implement
+  `fit` (Witch Maiden's `FocusedFootstepsPageLayout` and the Professor's wrapper do too); a role
   drawer (`ActionDrawer`, the Medium's) takes the zone instead. `InventoryScreenZones.contentsOf` asks the panel for
   the zone (`contribute`) and hands the computed zone back (`place`): visible buttons go onto the wells, the page
   arrows (`ActionPageArrow`) into the header tail. NoellesRoles' `PlayerSelectWidget` grids (Morphling, Swapper,

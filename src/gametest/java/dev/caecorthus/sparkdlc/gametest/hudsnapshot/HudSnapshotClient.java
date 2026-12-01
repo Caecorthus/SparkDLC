@@ -5,6 +5,8 @@ import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.client.role.civilian.medium.MediumHauntDrawer;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlayerComponent;
+import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
@@ -219,6 +221,8 @@ public final class HudSnapshotClient implements ClientModInitializer {
      * 背包界面打开期间光标被固定的位置（GUI 像素）；未固定则为 null。每个 tick 与每帧都重新应用，因此鼠标划过窗口也不会改变图片。
      */
     private volatile double[] heldCursor;
+    /** The case's page arrow has been clicked on the open screen. / 当前界面上已点击过用例的翻页箭头。 */
+    private boolean pageTurned;
     /** The Medium drawer the harness attached itself, or null. / 本工具自行挂上的通灵师抽屉；没有则为 null。 */
     private MediumHauntDrawer standInDrawer;
     private final List<String> saved = new ArrayList<>();
@@ -257,6 +261,9 @@ public final class HudSnapshotClient implements ClientModInitializer {
         // The integrated server runs in this JVM, so its tick event is registered from here as well.
         // 内置服务器运行在同一个 JVM 里，因此它的 tick 事件也从这里注册。
         ServerTickEvents.END_SERVER_TICK.register(HudSnapshotRound::pin);
+        // Stand-in shop entries of a paging case; no case asks for any, no entry is added (both sides share this JVM).
+        // 分页用例的替身商品；用例不需要时不追加任何商品（两端共用本 JVM）。
+        BuildShopEntries.EVENT.register(HudSnapshotRound::appendStandInShop);
         WorldRenderEvents.END.register(context -> {
             frames++;
             applyHeldCursor(MinecraftClient.getInstance(), false);
@@ -504,6 +511,7 @@ public final class HudSnapshotClient implements ClientModInitializer {
         LimitedInventoryScreen screen = new LimitedInventoryScreen(Objects.requireNonNull(client.player));
         client.setScreen(screen);
         standInMediumDrawer(screen);
+        pageTurned = false;
         inventoryOpenedAt = System.nanoTime();
         inventoryOpenedFrame = frames;
         heldCursor = cursorTarget(client, screen, snapshotCase.inventory().hover());
@@ -545,6 +553,11 @@ public final class HudSnapshotClient implements ClientModInitializer {
         heldCursor = cursorTarget(client, screen, snapshotCase.inventory().hover());
         applyHeldCursor(client, false);
         long drawn = frames - inventoryOpenedFrame;
+        if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES
+                && snapshotCase.inventory().pageTurn() != HudSnapshotInventory.PageTurn.NONE && !pageTurned) {
+            turnPage(screen, snapshotCase);
+            return;
+        }
         if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES) {
             Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
             HudSnapshotImages.save(client, directory, snapshotCase.name(), false);
@@ -586,6 +599,39 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
         LOGGER.info(TAG + "the Medium's shop is empty, so Wathe's init skipped the drawer mixin; attached it from the "
                 + "harness");
+    }
+
+    /**
+     * Clicks the case's ▶ page arrow (the 商店 or the 技能 panel's, from the screen's layout) through the screen's own
+     * mouse handling, as a player's click would arrive, then lets the screen settle again before the picture. A case
+     * whose panel shows no arrows fails.
+     * 通过界面自身的鼠标处理点击用例的 ▶ 翻页箭头（取自界面布局的“商店”或“技能”面板），与玩家点击到达的方式相同，然后在拍摄前让
+     * 界面重新稳定。面板没有翻页箭头的用例判为失败。
+     */
+    private void turnPage(LimitedInventoryScreen screen, HudSnapshotCase snapshotCase) {
+        pageTurned = true;
+        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(screen);
+        InventoryScreenLayout.Pages pages = layout == null ? null
+                : snapshotCase.inventory().pageTurn() == HudSnapshotInventory.PageTurn.SHOP
+                ? (layout.shop() == null ? null : layout.shop().pages())
+                : (layout.action() == null ? null : layout.action().pages());
+        if (pages == null) {
+            failures.add("case '" + snapshotCase.name() + "': the " + snapshotCase.inventory().pageTurn()
+                    + " panel shows no page arrows to click");
+            return;
+        }
+        double x = pages.next().x() + pages.next().width() / 2.0;
+        double y = pages.next().y() + pages.next().height() / 2.0;
+        boolean handled = screen.mouseClicked(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        screen.mouseReleased(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        if (!handled) {
+            failures.add("case '" + snapshotCase.name() + "': the click on the " + snapshotCase.inventory().pageTurn()
+                    + " panel's next arrow at " + x + "," + y + " was not handled");
+        }
+        LOGGER.info(TAG + "case '{}': clicked the {} panel's next-page arrow at {},{}", snapshotCase.name(),
+                snapshotCase.inventory().pageTurn(), x, y);
+        inventoryOpenedAt = System.nanoTime();
+        inventoryOpenedFrame = frames;
     }
 
     /** Closes the screen as Esc would (the close packet included). / 与按 Esc 一样关闭界面（包括关闭数据包）。 */
@@ -741,6 +787,10 @@ public final class HudSnapshotClient implements ClientModInitializer {
             int balance = PlayerShopComponent.KEY.get(player).getBalance();
             if (balance != inventory.balance()) {
                 missing.add("balance is " + balance);
+            }
+            if (inventory.roster() > 0
+                    && MagicianPlayerComponent.KEY.get(player).roster().size() != inventory.roster()) {
+                missing.add("magician roster has " + MagicianPlayerComponent.KEY.get(player).roster().size());
             }
             if (!Objects.equals(WitchPlayerComponent.KEY.get(player).getActiveSkillId(), inventory.witchSkill())) {
                 missing.add("witch skill is " + WitchPlayerComponent.KEY.get(player).getActiveSkillId());

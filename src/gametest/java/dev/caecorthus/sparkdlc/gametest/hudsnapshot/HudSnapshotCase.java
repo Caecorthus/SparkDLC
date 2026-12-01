@@ -98,6 +98,21 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 .slot(1, () -> WatheItems.LOCKPICK)
                 .balance(250)
                 .build());
+        // Paging: a killer shop with 30 stand-in entries more than its own overflows the 商店 rows at both sizes, and a
+        // Magician with a 20-player roster needs two pages of heads under its four actions; the _p2 cases click the
+        // panel's ▶ arrow once. 分页：杀手商店在自身商品之外再加 30 个替身商品，两种尺寸下都超出“商店”的行数；魔术师有 20 人名单，
+        // 其四个动作之下的头像需要两页；_p2 用例点击一次面板的 ▶ 箭头。
+        HudSnapshotCase shopPaged = inventory("inv_shop_paged", WatheRoles.KILLER, HudSnapshotInventory.builder()
+                .slot(0, () -> WatheItems.KNIFE)
+                .balance(250)
+                .extraShop(30)
+                .build());
+        HudSnapshotCase skillsPaged = inventory("inv_skills_paged", SparkDlcRoles.magician(),
+                HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KNIFE)
+                        .balance(100)
+                        .roster(20)
+                        .build());
         return List.of(
                 civilian,
                 killer,
@@ -145,7 +160,13 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                         civilian.health, civilian.psycho, civilian.inventory.withHover(HudSnapshotInventory.Hover.BODY),
                         civilian.guiScale),
                 new HudSnapshotCase("inv_health_off", killer.role, killer.mood, killer.tasks, false, civilian.health,
-                        killer.psycho, killer.inventory, killer.guiScale));
+                        killer.psycho, killer.inventory, killer.guiScale),
+                shopPaged,
+                inventory("inv_shop_paged_p2", shopPaged.role,
+                        shopPaged.inventory.withPageTurn(HudSnapshotInventory.PageTurn.SHOP)),
+                skillsPaged,
+                inventory("inv_skills_paged_p2", skillsPaged.role,
+                        skillsPaged.inventory.withPageTurn(HudSnapshotInventory.PageTurn.ACTION)));
     }
 
     private static HudSnapshotCase civilian(String name, float mood, Task... tasks) {

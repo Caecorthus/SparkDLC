@@ -565,6 +565,19 @@ public final class InventoryScreenLayout {
         return Math.max(1, (room + ACTION_PITCH - WIDE_WELL) / ACTION_PITCH);
     }
 
+    /**
+     * How many paged buttons one page of the action panel holds at this screen size: {@link #ACTION_PER_ROW} times the
+     * rows of {@link #actionRowsFit} left after the {@code lead} buttons' own rows (at least one row). A row's pager
+     * pages by at most this many, so its page never needs more rows than the screen has.
+     * 此界面尺寸下技能面板一页能容纳的分页按钮数：{@link #actionRowsFit} 的行数减去前 {@code lead} 个按钮自成的行后（至少一行），
+     * 乘以 {@link #ACTION_PER_ROW}。行的翻页器每页至多放这么多，因此一页所需的行数绝不超过屏幕能容纳的行数。
+     */
+    public static int actionPageCapacity(int screenHeight, int sy, boolean backpackRow, int promptLines, int lead) {
+        int rows = actionRowsFit(screenHeight, sy, backpackRow, promptLines);
+        int leadRows = Math.ceilDiv(Math.max(0, lead), ACTION_PER_ROW);
+        return ACTION_PER_ROW * Math.max(1, rows - leadRows);
+    }
+
     /** Page arrows at the right end of a panel's header line. / 面板标题行右端的翻页箭头。 */
     static Pages pages(Rect panel) {
         int buttonY = panel.y() + 4;

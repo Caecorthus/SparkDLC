@@ -132,6 +132,7 @@ public final class SparkDLC implements ModInitializer {
         registerOwnRoleGameplay();
         registerBodyHealth();
         registerBlades();
+        registerBodyHitRules();
         // Every command of the mod, and the old command names, in one place.
         // 本模组的全部命令以及旧命令名，统一在一处注册。
         SparkDlcCommands.register();
@@ -344,6 +345,30 @@ public final class SparkDLC implements ModInitializer {
         BladeStance.register();
         BladeStrike.register();
         WatheKnife.register();
+    }
+
+    /**
+     * What answers a hit on the body-health pool before it lands ({@code health.BodyHitRule}): the immunities
+     * ({@code BodyDamageService.registerImmunity}) and the shields ({@code BodyDamageService.registerShield}) of every
+     * feature, listed here and nowhere else. THE ORDER WRITTEN HERE IS BEHAVIOUR: within each of the two lists the
+     * rules are asked in registration order, every immunity before any shield, and the first shield that takes a hit
+     * is the one that is spent, so the order of the shield registrations is the order in which a victim's
+     * protections are used up. A feature offers a registrar and this step calls the registrars in the order decided
+     * by the owner; a feature never registers its rule from its own start-up step, where the order would follow the
+     * start-up order by accident. Added after the body-health pool and the weapons on it; it registers no event
+     * listener, so no existing listener changes place. Nothing is registered yet: until a protection moves here, a
+     * hit lands exactly as before and every protection still answers only the kill.
+     * 在受击落到部位血量池之前作答的规则（{@code health.BodyHitRule}）：各功能的免疫
+     * （{@code BodyDamageService.registerImmunity}）与护盾（{@code BodyDamageService.registerShield}），统一且仅在此处列出。
+     * 这里的书写顺序就是行为：两张列表各自按注册顺序询问，所有免疫先于任何护盾，而第一个接下受击的护盾就是被消耗的那一个，因此
+     * 护盾的注册顺序即受害者各项保护被用掉的顺序。各功能提供注册入口，由本步骤按所有者定下的顺序调用；功能绝不在自己的启动步骤里
+     * 注册规则，否则顺序会意外地跟随启动顺序。本步骤排在部位血量池及其上的武器之后；它不注册任何事件监听器，因此现有监听器的位置
+     * 均不变。目前尚未注册任何规则：在某项保护迁移到这里之前，受击的落下方式与以往完全一致，所有保护仍然只对击杀作答。
+     */
+    private static void registerBodyHitRules() {
+        // Immunities, in the order they are asked. / 免疫，按询问顺序。
+
+        // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
     }
 
     private static boolean mayUseTextChat(ServerPlayerEntity sender) {

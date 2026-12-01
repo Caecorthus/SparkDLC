@@ -535,9 +535,11 @@ public final class KnifeBladeGameTest implements FabricGameTest {
     }
 
     /**
-     * A lethal blow that a shield absorbs is still a lethal blow: Wathe's psycho armour takes the kill, the victim
-     * lives, and the attacker pays the cooldown and loses the stance all the same.
-     * 被护盾吸收的致命一击仍然是致命一击：Wathe 的狂暴护甲吸收了这次击杀，受害者存活，而攻击者照样付出冷却并失去架势。
+     * A lethal blow whose kill a shield absorbs is still a lethal blow: Wathe's psycho armour takes the kill, the
+     * victim lives, and the attacker pays the cooldown and loses the stance all the same. The blow itself is rolled
+     * back with the kill that was taken back: the head is what it was before it.
+     * 击杀被护盾吸收的致命一击仍然是致命一击：Wathe 的狂暴护甲吸收了这次击杀，受害者存活，而攻击者照样付出冷却并失去架势。
+     * 这一击本身随被取消的击杀一并回滚：头部恢复为这一击之前的状态。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void anAbsorbedLethalBlowStillPaysTheCooldown(TestContext context) {
@@ -557,7 +559,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             check(psycho.getArmour() == 0, "the psycho armour absorbed the kill: " + psycho.getArmour());
             check(!round.game.isPlayerDead(victim.getUuid()) && round.bodiesOf(victim).isEmpty(),
                     "an absorbed lethal blow kills nobody");
-            check(round.body.health(BodyPart.HEAD) == 0, "the head stays at zero: " + Arrays.toString(values(round.body)));
+            checkPool(round.body, "a blow whose kill was taken back did not happen", 35, 85, 70, 60, 60, 65, 65);
             check(cooling(attacker), "an absorbed lethal blow pays the cooldown");
             check(!round.stance.isActive(), "an absorbed lethal blow ends the stance");
         } finally {

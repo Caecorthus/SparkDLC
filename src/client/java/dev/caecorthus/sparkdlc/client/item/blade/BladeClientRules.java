@@ -43,10 +43,10 @@ public final class BladeClientRules {
     /**
      * Whether a press of the attack key is a stab of the main-hand blade instead of a vanilla attack: the blade is
      * raised, the holder is not a spectator, the blade is not cooling down and the traits do not block the holder's
-     * weapon action (the server refuses all three). The click still stays vanilla's when the weapon then finds no
-     * target in reach.
+     * weapon action (the server refuses all three). With no target in reach such a press is
+     * a pure miss: vanilla's attack does not run for it either.
      * 按下攻击键是否是主手刀刃的一次刺击而非原版攻击：刀已举起、持有者不是旁观者、刀不在冷却中，并且词条没有禁用持有者的武器
-     * 动作（这三种情况服务端都会拒绝）。若武器随后在距离内找不到目标，这次点击仍归原版处理。
+     * 动作（这三种情况服务端都会拒绝）。距离内没有目标时，这样的按下是一次纯粹的挥空，原版攻击同样不会执行。
      */
     public static boolean stabsOnClick(boolean raised, boolean spectator, boolean coolingDown, boolean actionBlocked) {
         return raised && !spectator && !coolingDown && !actionBlocked;

@@ -42,7 +42,8 @@ import org.jetbrains.annotations.Nullable;
  * somebody cannot kill by accident (owner, 2026-11-30; before that these three stabbed straight from the use key).
  * Nobody stabs with the knife without the stance. A Close Quarters holder may raise the knife again during the
  * stance, because that raise is the trait's parry. A lethal plain click pays what a lethal stab pays: the Veteran a
- * use, everybody else Wathe's knife cooldown.</p>
+ * use, everybody else Wathe's knife cooldown. So does a click or a stab that a shield absorbed whole (owner,
+ * 2026-11-30); one an immunity voided costs nothing.</p>
  *
  * 作为刀刃（{@code item.blade}）的 Wathe 小刀：它的配置，以及小刀刺击的每条服务端路径都要问的两个问题。路径本身留在原处：
  * Wathe 的 {@code KnifeStabPayload} 接收器（{@code mixin.item.knife.KnifeStabPayloadBladeMixin}）与对该接收器的接管
@@ -58,7 +59,8 @@ import org.jetbrains.annotations.Nullable;
  * 不开始物品使用、也没有音效（{@code mixin.item.knife.KnifeItemInstantSharpenMixin}）。他们与其他人一样只能在架势中刺出：架势
  * 之外的左键就是普通左键，因此只想把人推开的持有者不会误杀（所有者，2026-11-30；在此之前这三类持有者按下使用键即直接刺出）。
  * 没有人能不经架势用小刀刺出。狭路相逢的持有者在架势期间仍可再次举刀，因为那次举刀就是该词条的格挡。致命的普通左键与致命的
- * 刺击付出相同的代价：老兵扣一次次数，其他人进入 Wathe 的小刀冷却。</p>
+ * 刺击付出相同的代价：老兵扣一次次数，其他人进入 Wathe 的小刀冷却。被护盾整个吸收的左键或刺击同样如此（所有者，2026-11-30）；
+ * 被免疫判为无效的则不付出任何代价。</p>
  */
 public final class WatheKnife {
     /**
@@ -168,8 +170,8 @@ public final class WatheKnife {
         if (veteran != null) {
             return veteran;
         }
-        return lethal -> {
-            if (lethal) {
+        return costsAKill -> {
+            if (costsAKill) {
                 // Wathe's formula; none for an instant-knife Coroner, in creative or in Loose Ends.
                 // Wathe 的公式；验尸官瞬发刀、创造模式与 Loose Ends 没有冷却。
                 NonPlayerTargetWeapons.applyKnifeStabCooldown(attacker, new ItemStack(WatheItems.KNIFE));

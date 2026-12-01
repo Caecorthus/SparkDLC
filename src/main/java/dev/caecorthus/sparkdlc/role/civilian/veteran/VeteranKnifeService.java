@@ -123,9 +123,10 @@ public final class VeteranKnifeService {
             return true;
         }
         // Uses count kills. Where the pool does not apply every stab is a kill attempt and the use is spent ahead of
-        // it, as always; where it applies only a lethal blow spends one, once it is known to be lethal.
-        // 次数按击杀计。血量池不适用时，每一刺都是一次击杀尝试，次数照旧在击杀之前扣除；适用时只有致命一击才扣次数，并且是在
-        // 确认致命之后。
+        // it, as always; where it applies only a blow that costs a kill spends one (a lethal blow, or one a shield
+        // absorbed whole: owner, 2026-11-30), once that is known.
+        // 次数按击杀计。血量池不适用时，每一刺都是一次击杀尝试，次数照旧在击杀之前扣除；适用时只有付出击杀代价的一击才扣次数
+        // （致命一击，或被护盾整个吸收的一击：所有者，2026-11-30），并且是在得知结果之后。
         boolean pool = BladeStrike.poolApplies(target, standIn);
         if (!pool) {
             spendUse(player, knife);
@@ -142,7 +143,7 @@ public final class VeteranKnifeService {
         InnocentKnifeKillRules.PreKill preKill = captureInnocentKnifeKill(game, player, target);
         BladeStrike.Result blow = WatheKnife.strike(player, target, standIn,
                 () -> GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE));
-        if (pool && blow == BladeStrike.Result.LETHAL) {
+        if (pool && blow.costsAKill()) {
             spendUse(player, knife);
         }
         if (blow.costsAKill()) {
@@ -158,10 +159,13 @@ public final class VeteranKnifeService {
      * The Veteran's side of a plain knife click that lands on the body-health pool ({@code BladeProfile.PlainClick},
      * asked by {@code item.knife.WatheKnife}); null when {@code attacker} is no Veteran. A click that turns out to be
      * a lethal blow is a knife kill like a lethal stab: it spends a use (and the knife with the second) and is
-     * punished the same way when the victim was good. The facts of that punishment are read here, before the hit.
+     * punished the same way when the victim was good. A click a shield absorbed whole spends the use too (owner,
+     * 2026-11-30); nobody died of it, so nothing is punished. The facts of that punishment are read here, before the
+     * hit.
      * 落在部位血量池上的小刀普通左键中属于老兵的部分（{@code BladeProfile.PlainClick}，由 {@code item.knife.WatheKnife} 询问）；
      * {@code attacker} 不是老兵时返回 null。结果为致命一击的左键与致命的刺击一样是一次刀杀：扣一次次数（第二次时连同刀一起），
-     * 受害者为好人时同样受罚。该惩罚所依据的事实在此处、命中之前读取。
+     * 受害者为好人时同样受罚。被护盾整个吸收的左键同样扣次数（所有者，2026-11-30）；无人因此死亡，所以不会受罚。该惩罚所依据的
+     * 事实在此处、命中之前读取。
      */
     public static @Nullable BladeProfile.PlainClick.Landed beginPlainClick(ServerPlayerEntity attacker,
                                                                         ServerPlayerEntity target) {
@@ -170,8 +174,8 @@ public final class VeteranKnifeService {
             return null;
         }
         InnocentKnifeKillRules.PreKill preKill = captureInnocentKnifeKill(game, attacker, target);
-        return lethal -> {
-            if (!lethal) {
+        return costsAKill -> {
+            if (!costsAKill) {
                 return;
             }
             VeteranKnifeComponent knife = VeteranKnifeComponent.KEY.get(attacker);

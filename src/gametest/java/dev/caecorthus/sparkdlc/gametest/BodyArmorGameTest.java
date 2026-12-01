@@ -352,7 +352,7 @@ public final class BodyArmorGameTest implements FabricGameTest {
 
     private static boolean hit(ServerPlayerEntity player, Set<BodyPart> targets, float amount, DamageSource source) {
         return BodyDamageService.damageThroughArmor(player, targets, amount, source, null,
-                GameConstants.DeathReasons.VANILLA_DEATH);
+                GameConstants.DeathReasons.VANILLA_DEATH).killRan();
     }
 
     private static void checkItem(Item item, String what, float armor, float toughness, int durability) {

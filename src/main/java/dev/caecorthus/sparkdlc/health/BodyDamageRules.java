@@ -310,6 +310,24 @@ public final class BodyDamageRules {
         return false;
     }
 
+    /**
+     * The pool a hit is rolled back to when its kill was taken back: {@code before}, the pool as it stood before
+     * that hit, with every vital part at least 1. A blow that was cancelled did not happen; and should the pool
+     * already have been lethal before the blow, it must not stay so, or every later scratch would kill again.
+     * Returns a new array.
+     * 击杀被取消时受击回滚到的血量池：即这一击之前的 {@code before}，且每个要害部位至少为 1。被取消的一击等于没有发生；而假如
+     * 血量池在这一击之前就已处于致死状态，也不能让它继续如此，否则之后任何轻微伤害都会再次击杀。返回新数组。
+     */
+    public static int[] rolledBack(int[] before) {
+        int[] pool = before.clone();
+        for (BodyPart part : PARTS) {
+            if (part.vital() && pool[part.ordinal()] < 1) {
+                pool[part.ordinal()] = 1;
+            }
+        }
+        return pool;
+    }
+
     /** Marks the targets that still have health; false when there is none. / 标出仍有血量的目标部位；一个都没有时返回 false。 */
     private static boolean liveTargets(int[] health, Set<BodyPart> targets, boolean[] candidates) {
         boolean any = false;

@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.item.blade;
 
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.VanillaHit;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
@@ -33,8 +35,12 @@ import java.util.EnumSet;
  * Whatever else answers a stab before it lands (the faction veto, a parry, a role's target limits) stays where it
  * is, in the weapon's own path ahead of this call.</p>
  *
- * <p>A lethal blow is one that leaves the pool lethal and therefore calls {@code killPlayer}, whether that death is
- * then committed, absorbed by a shield or turned into a fake death. It ends the striker's stance.</p>
+ * <p>A blow is one hit of the health feature ({@code BodyDamageService.land}), so it is offered to the registered
+ * immunities and shields before it lands, with the ray's start as its origin. A lethal blow is one that leaves the
+ * pool lethal and therefore calls {@code killPlayer}, whether that death is then committed, taken back or turned
+ * into a fake death. A blow that costs what a kill costs (owner, 2026-11-30: a lethal one, and one a shield absorbed
+ * whole, {@code BodyHitOutcome.costsAKill}) ends the striker's stance; a wound and a blow an immunity voided cost
+ * nothing.</p>
  *
  * <p><b>The plain click</b> is a vanilla attack; {@link #register} tells the health feature what it is worth and why
  * its victim dies ({@code health.VanillaHitRule}), for every registered profile.</p>
@@ -51,8 +57,10 @@ import java.util.EnumSet;
  * 以及任一方的脱险窗口——它会拒绝这一击。其余在刺击落下之前作答的逻辑（阵营否决、格挡、职业的目标限制）仍留在原处，即武器
  * 自身路径中本调用之前的位置。</p>
  *
- * <p>致命一击指让血量池进入致死状态、因而调用 {@code killPlayer} 的一击，无论该死亡随后落定、被护盾吸收还是变为假死。它会
- * 结束出手者的架势。</p>
+ * <p>一击就是血量功能的一次受击（{@code BodyDamageService.land}），因此在落下之前会交给已注册的免疫与护盾，并以射线起点作为
+ * 来源位置。致命一击指让血量池进入致死状态、因而调用 {@code killPlayer} 的一击，无论该死亡随后落定、被取消还是变为假死。
+ * 付出击杀代价的一击（所有者，2026-11-30：致命一击，以及被护盾整个吸收的一击，{@code BodyHitOutcome.costsAKill}）会结束
+ * 出手者的架势；未致死的伤害与被免疫判为无效的一击不付出任何代价。</p>
  *
  * <p><b>普通左键</b>是一次原版攻击；{@link #register} 为每个已登记的配置告知血量功能它折合多少伤害、受害者因何而死
  * （{@code health.VanillaHitRule}）。</p>
@@ -67,29 +75,52 @@ public final class BladeStrike {
     public enum Result {
         /** The pool did not apply: the weapon's own kill call ran. / 血量池不适用：执行了武器自身的击杀调用。 */
         KILLED_OUTRIGHT,
-        /** Body damage that left the pool lethal: Wathe's kill ran. / 部位伤害使血量池致死：已执行 Wathe 的击杀。 */
+        /**
+         * Body damage that left the pool lethal: Wathe's kill ran, whether the death was committed or taken back.
+         * 部位伤害使血量池致死：已执行 Wathe 的击杀，无论死亡落定还是被取消。
+         */
         LETHAL,
+        /**
+         * A shield took the whole blow in the victim's place and was consumed by it; the victim is not hurt.
+         * 护盾替受害者承受了这一整击并被其消耗；受害者没有受伤。
+         */
+        ABSORBED,
         /** Body damage the victim survived. / 受害者承受住的部位伤害。 */
         WOUNDED,
-        /** Refused before any damage; nothing happened. / 在造成伤害前被拒绝；什么都没有发生。 */
+        /**
+         * Refused before any damage, or voided by an immunity; nothing happened and nothing was spent.
+         * 在造成伤害前被拒绝，或被免疫判为无效；什么都没有发生，也没有消耗任何东西。
+         */
         REFUSED;
 
         /**
-         * Whether the weapon pays what it pays for a kill ({@link BladeRules#costsAKill}).
-         * 武器是否要支付一次击杀的代价（{@link BladeRules#costsAKill}）。
+         * Whether the weapon pays what it pays for a kill ({@link BladeRules#costsAKill}): the kill ran, or a shield
+         * absorbed the blow (owner, 2026-11-30).
+         * 武器是否要支付一次击杀的代价（{@link BladeRules#costsAKill}）：击杀已执行，或护盾吸收了这一击（所有者，2026-11-30）。
          */
         public boolean costsAKill() {
-            return this == KILLED_OUTRIGHT || this == LETHAL;
+            return this == KILLED_OUTRIGHT || this == LETHAL || this == ABSORBED;
+        }
+
+        /** The result of a blow that was settled on the pool. / 在血量池上结算的一击所对应的结果。 */
+        static Result of(BodyHitOutcome outcome) {
+            return switch (outcome) {
+                case VOIDED -> REFUSED;
+                case ABSORBED -> ABSORBED;
+                case WOUNDED -> WOUNDED;
+                case LETHAL, KILL_TAKEN_BACK -> LETHAL;
+            };
         }
     }
 
     /**
      * Registered once from {@code SparkDLC#onInitialize}: the plain click of every blade, as a rule of the health
      * feature. A direct melee hit by a player whose main hand holds a registered blade is worth the profile's plain
-     * damage and kills with the profile's death reason; a lethal one ends the stance and runs the weapon's own
-     * {@link BladeProfile.PlainClick}.
+     * damage and kills with the profile's death reason; one that costs what a kill costs (a lethal one, or one a
+     * shield absorbed) ends the stance, and the weapon's own {@link BladeProfile.PlainClick} is told so.
      * 由 {@code SparkDLC#onInitialize} 注册一次：把每把刀的普通左键登记为血量功能的一条规则。主手持有已登记刀刃的玩家的直接近战
-     * 命中，按配置的普通伤害计算，并以配置的死因击杀；致命时结束架势并执行武器自身的 {@link BladeProfile.PlainClick}。
+     * 命中，按配置的普通伤害计算，并以配置的死因击杀；付出击杀代价的一击（致命，或被护盾吸收）会结束架势，并告知武器自身的
+     * {@link BladeProfile.PlainClick}。
      */
     public static synchronized void register() {
         if (registered) {
@@ -169,13 +200,16 @@ public final class BladeStrike {
      * otherwise the victim shows a hurt, the part the ray strikes ({@code BodyHitboxes.resolve}, rewound for
      * {@code shooter}; null rewinds only the view delay, for a stab no real client aimed) takes the profile's stab
      * damage through the armour over it, and a lethal pool is killed by
-     * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())}, which also ends the
-     * attacker's stance.
+     * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())}. The hurt is shown only by a
+     * blow that lands: one an immunity voids ({@link Result#REFUSED}) or a shield absorbs ({@link Result#ABSORBED})
+     * leaves the victim untouched. A blow that {@link Result#costsAKill()} ends the attacker's stance.
      * 由 {@code attacker} 负责的、刺向 {@code victim} 的一刺，沿自 {@code start} 起、方向为 {@code direction} 的射线（长度为配置的
      * 距离）。血量池不适用时（{@link #poolApplies}）只执行 {@code kill}。适用时：任一方处于脱险窗口则拒绝这一击；否则受害者表现
      * 一次受击，射线击中的部位（{@code BodyHitboxes.resolve}，按 {@code shooter} 回溯；传 null 时只回溯视图滞后，用于并非由真实
      * 客户端瞄准的刺击）经其上的护甲承受配置的刺击伤害；血量池致死时以
-     * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())} 击杀，并结束攻击者的架势。
+     * {@code GameFunctions.killPlayer(victim, true, attacker, profile.deathReason())} 击杀。只有落下的一击才有受击表现：
+     * 被免疫判为无效（{@link Result#REFUSED}）或被护盾吸收（{@link Result#ABSORBED}）的一击不会触及受害者。
+     * {@link Result#costsAKill()} 的一击会结束攻击者的架势。
      */
     public static Result strike(ServerPlayerEntity attacker, ServerPlayerEntity victim, BladeProfile profile,
                                 @Nullable ServerPlayerEntity shooter, Vec3d start, Vec3d direction, boolean outright,
@@ -190,13 +224,17 @@ public final class BladeStrike {
         ServerWorld world = victim.getServerWorld();
         Vec3d end = start.add(direction.multiply(profile.reach()));
         BodyPart part = BodyHitboxes.resolve(shooter, victim, start, end).part();
-        world.sendEntityDamage(victim, world.getDamageSources().generic());
-        boolean lethal = BodyDamageService.damageThroughArmor(victim, EnumSet.of(part), profile.stabDamage(),
-                world.getDamageSources().playerAttack(attacker), attacker, profile.deathReason());
-        if (lethal) {
+        BodyHitOutcome outcome = BodyDamageService.land(BodyHit
+                .of(victim, world.getDamageSources().playerAttack(attacker), attacker, profile.deathReason())
+                .on(EnumSet.of(part), profile.stabDamage())
+                .from(start)
+                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .build());
+        Result result = Result.of(outcome);
+        if (result.costsAKill()) {
             BladeStance.end(attacker);
         }
-        return lethal ? Result.LETHAL : Result.WOUNDED;
+        return result;
     }
 
     /** The plain click of one blade on one victim. / 某把刀对某名受害者的普通左键。 */
@@ -228,9 +266,12 @@ public final class BladeStrike {
         }
 
         @Override
-        public void landed(boolean lethal) {
-            landed.landed(lethal);
-            if (lethal) {
+        public void landed(BodyHitOutcome outcome) {
+            // Owner, 2026-11-30: a click a shield absorbed costs what a lethal one costs; a voided one costs nothing.
+            // 所有者，2026-11-30：被护盾吸收的左键与致命的左键付出同样的代价；被判无效的左键不付出任何代价。
+            boolean costsAKill = outcome.costsAKill();
+            landed.landed(costsAKill);
+            if (costsAKill) {
                 BladeStance.end(attacker);
             }
         }

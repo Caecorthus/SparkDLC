@@ -15,10 +15,13 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -52,9 +55,20 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * calls, once per victim, with everything about the hit in that one call; its armour is the same, on the sum of the
  * amounts, and its kill is the caller's own kill call.</p>
  *
- * <p>Death: once a vital part is at zero the victim is killed by an ordinary, non-forced Wathe kill, so every shield,
- * immunity and attribution rule of a kill still answers. A kill that something absorbed leaves the part at zero, and
- * the next damage of any size tries again.</p>
+ * <p>Before it lands, a hit is judged as a whole. {@link #land} is the one point through which every entry writes
+ * the pool, and it asks first: a victim in spectator mode is not there to be hit; then every registered immunity,
+ * and, for a hit a player answers for or a weapon dealt, every registered shield ({@link BodyHitRule},
+ * {@link BodyHitDispatch}). A hit they void or absorb touches neither the pool nor the armour, and the entry says
+ * what happened ({@link BodyHitOutcome}). This class names no protection: the features register theirs
+ * ({@link #registerImmunity}, {@link #registerShield}) from {@code SparkDLC#registerBodyHitRules}, whose order is
+ * the order they are asked in.</p>
+ *
+ * <p>Death: once a vital part is at zero the victim is killed by an ordinary, non-forced Wathe kill, so every
+ * immunity, attribution rule and death-saver of a kill still answers; the shields, which have answered the hit
+ * already, can tell from {@link BodyHitScope}. A kill that was taken back (afterwards the victim is still playing
+ * and alive and the pool still lethal) rolls the pool back to what it was before that hit: a blow that was
+ * cancelled did not happen, so a later scratch does not kill. The armour wear of the hit stays. Whatever turns a
+ * death into a return restores the pool itself ({@code BodyHealthComponent.restoreAll}) and is not rolled back.</p>
  *
  * 对部位血量池造成伤害并据此击杀的逻辑。仅服务端。
  *
@@ -78,8 +92,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>为每个部位各给一个数值的受击（{@link #damageEachPartThroughArmor}）供范围武器调用：每名受害者一次，这一击的全部信息都在
  * 这一次调用里；护甲规则相同，按各数值之和计算，击杀则是调用方自己的击杀调用。</p>
  *
- * <p>死亡：要害部位归零后，受害者以一次普通的、非强制的 Wathe 击杀死亡，因此击杀的所有护盾、免疫与归因规则照常生效。
- * 被吸收的击杀会让该部位停留在零，之后任意大小的伤害都会再次尝试。</p>
+ * <p>受击在落下之前先作为整体接受评判。{@link #land} 是所有入口写入血量池的唯一途径，它会先行询问：处于旁观模式的受害者并不
+ * 在场；然后是所有已注册的免疫，以及——对于有玩家负责或由武器造成的受击——所有已注册的护盾（{@link BodyHitRule}、
+ * {@link BodyHitDispatch}）。被它们判为无效或吸收的受击既不触碰血量池也不触碰护甲，入口会说明发生了什么
+ * （{@link BodyHitOutcome}）。本类不涉及任何保护：各功能在 {@code SparkDLC#registerBodyHitRules} 中注册自己的规则
+ * （{@link #registerImmunity}、{@link #registerShield}），那里的书写顺序就是询问顺序。</p>
+ *
+ * <p>死亡：要害部位归零后，受害者以一次普通的、非强制的 Wathe 击杀死亡，因此击杀的所有免疫、归因规则与救死机制照常生效；
+ * 已经就这一击作过答的护盾可以从 {@link BodyHitScope} 得知这一点。被取消的击杀（之后受害者仍在局中存活且血量池仍为致死状态）
+ * 会让血量池回滚到这一击之前的状态：被取消的一击等于没有发生，因此之后的轻微伤害不会致死。这一击造成的护甲损耗保留。凡是把
+ * 死亡变为“归来”的机制都会自行恢复血量池（{@code BodyHealthComponent.restoreAll}），不会被回滚。</p>
  */
 public final class BodyDamageService {
     private static final Set<BodyPart> EVERY_PART = Collections.unmodifiableSet(EnumSet.allOf(BodyPart.class));
@@ -93,6 +115,23 @@ public final class BodyDamageService {
     private static final BodyArmorSlot[] ARMOR_SLOTS = BodyArmorSlot.values();
     private static final int PART_COUNT = BodyPart.values().length;
     private static final List<VanillaHitRule> VANILLA_HIT_RULES = new CopyOnWriteArrayList<>();
+    private static final List<BodyHitRule> IMMUNITIES = new CopyOnWriteArrayList<>();
+    private static final List<BodyHitRule> SHIELDS = new CopyOnWriteArrayList<>();
+    /** The open frames of {@link #runWithDeferredKills}, innermost first. / {@link #runWithDeferredKills} 已打开的帧，最内层在前。 */
+    private static final ThreadLocal<ArrayDeque<List<DeferredKill>>> DEFERRED_KILLS =
+            ThreadLocal.withInitial(ArrayDeque::new);
+
+    /**
+     * Passed as the {@code kill} of a hit whose kill is made later by code the caller does not own (a foreign kill
+     * loop that is handed the victims): nothing runs now, the outcome of a lethal hit is {@link BodyHitOutcome#LETHAL}
+     * ("yours to kill"), and the hit stays open until the enclosing {@link #runWithDeferredKills} ends, which is
+     * when it is rolled back if that later kill was taken back. Compared by identity.
+     * 作为受击的 {@code kill} 传入，表示其击杀将由调用方并不拥有的代码稍后发起（接收受害者名单的外部击杀循环）：此刻不执行任何
+     * 东西，致死受击的结果为 {@link BodyHitOutcome#LETHAL}（“交给你来击杀”），这一击保持未结状态直到外层的
+     * {@link #runWithDeferredKills} 结束——那时若稍后的击杀已被取消，才进行回滚。按对象身份比较。
+     */
+    public static final Runnable KILL_LATER = () -> {
+    };
     /** No armour anywhere; never written. / 全身无护甲；从不写入。 */
     private static final float[] UNARMORED = unarmored();
 
@@ -107,6 +146,30 @@ public final class BodyDamageService {
      */
     public static void registerVanillaHitRule(VanillaHitRule rule) {
         VANILLA_HIT_RULES.add(rule);
+    }
+
+    /**
+     * Adds an immunity ({@link BodyHitRule}): asked about every hit, before any shield, in registration order; the
+     * first that voids a hit ends it and nothing is spent on it. Called at start-up, from
+     * {@code SparkDLC#registerBodyHitRules}, by the feature that owns the immunity.
+     * 添加一项免疫（{@link BodyHitRule}）：每次受击都会询问，先于任何护盾，按注册顺序进行；第一个判其无效者即结束这一击，且不会
+     * 为它消耗任何东西。由拥有该免疫的功能在启动时经 {@code SparkDLC#registerBodyHitRules} 调用。
+     */
+    public static void registerImmunity(BodyHitRule rule) {
+        IMMUNITIES.add(Objects.requireNonNull(rule, "rule"));
+    }
+
+    /**
+     * Adds a shield ({@link BodyHitRule}): asked, after every immunity and in registration order, about every hit
+     * that is {@linkplain BodyHit#offeredToShields() offered to shields}; the first that takes the hit ends it.
+     * Registration order is therefore the order in which a victim's protections are spent. Called at start-up, from
+     * {@code SparkDLC#registerBodyHitRules}, by the feature that owns the shield.
+     * 添加一个护盾（{@link BodyHitRule}）：在所有免疫之后、按注册顺序，就每一次{@linkplain BodyHit#offeredToShields() 交给护盾}
+     * 的受击被询问；第一个接下这一击者即结束它。因此注册顺序就是受害者各项保护被消耗的顺序。由拥有该护盾的功能在启动时经
+     * {@code SparkDLC#registerBodyHitRules} 调用。
+     */
+    public static void registerShield(BodyHitRule rule) {
+        SHIELDS.add(Objects.requireNonNull(rule, "rule"));
     }
 
     /**
@@ -145,9 +208,15 @@ public final class BodyDamageService {
 
     /**
      * Whether damage to {@code victim} goes to the body-health pool: health mode is on and Wathe counts the player
-     * as playing and alive, which is exactly when Wathe discards the vanilla health loss.
+     * as playing and alive, which is exactly when Wathe discards the vanilla health loss. This is the gate every
+     * caller asks before it lands a hit, so a player outside a round, or a dead one, never takes body damage. It
+     * does not look at the game mode: a player who is alive to Wathe but in spectator mode (a feigned death, a
+     * spectre, a swallowed player) is covered, and the landing point itself turns a hit on such a player into
+     * nothing ({@link #land}).
      * 对 {@code victim} 的伤害是否计入部位血量池：血量模式已开启，且 Wathe 认定该玩家在局中存活——这正是 Wathe 丢弃原版
-     * 扣血的条件。
+     * 扣血的条件。所有调用方在让受击落下之前都会询问这个开关，因此对局之外或已死亡的玩家绝不会受到部位伤害。它不查看游戏模式：
+     * 在 Wathe 看来存活却处于旁观模式的玩家（假死、幽灵形态、被吞噬者）仍被覆盖，落点自身会让针对这类玩家的受击化为乌有
+     * （{@link #land}）。
      */
     public static boolean applies(ServerPlayerEntity victim) {
         return HealthModeComponent.isEnabled(victim.getWorld()) && GameFunctions.isPlayerPlayingAndAlive(victim);
@@ -155,13 +224,18 @@ public final class BodyDamageService {
 
     /**
      * The vanilla damage {@code amount} that reached {@code applyDamage} of {@code victim}, as body damage. Returns
-     * whether the pool took it over ({@link #applies}), whatever the amount; false leaves vanilla to itself. A hit a
-     * {@link VanillaHitRule} covers is worth at most the rule's amount (what is left of it after the hurt cooldown
-     * arrives here smaller, never larger) and kills with the rule's death reason; any other hit kills with
-     * {@code wathe:vanilla_death}.
+     * whether the pool took it over ({@link #applies}), whatever the amount and whatever became of the hit; false
+     * leaves vanilla to itself. A hit a {@link VanillaHitRule} covers is worth at most the rule's amount (what is
+     * left of it after the hurt cooldown arrives here smaller, never larger) and kills with the rule's death reason;
+     * any other hit kills with {@code wathe:vanilla_death} and has no weapon identity, so with no attacking player
+     * either it is environment damage, about which no shield is asked. The hit's origin is the source's position.
+     * A voided or absorbed hit leaves the pool whole, but vanilla has already decided to show the hurt and to knock
+     * the victim back; that is not taken back here.
      * 把到达 {@code victim} 的 {@code applyDamage} 的原版伤害 {@code amount} 折算为部位伤害。返回血量池是否接管了这次伤害
-     * （{@link #applies}），与伤害量无关；返回 false 时原版流程保持原样。{@link VanillaHitRule} 涉及的受击至多按规则给出的数值
-     * 计算（经过受击冷却后到达这里的只会更小，不会更大），并以规则的死因击杀；其余受击以 {@code wathe:vanilla_death} 击杀。
+     * （{@link #applies}），与伤害量及这一击的结局无关；返回 false 时原版流程保持原样。{@link VanillaHitRule} 涉及的受击至多按
+     * 规则给出的数值计算（经过受击冷却后到达这里的只会更小，不会更大），并以规则的死因击杀；其余受击以
+     * {@code wathe:vanilla_death} 击杀且没有武器身份，若同时没有发起攻击的玩家，它就是环境伤害，不会就它询问任何护盾。这一击的
+     * 来源位置取伤害来源的位置。无效或被吸收的受击不会动血量池，但原版此时已经决定播放受击表现并击退受害者；这里不会撤回。
      */
     public static boolean onVanillaDamage(ServerPlayerEntity victim, DamageSource source, float amount) {
         if (!applies(victim)) {
@@ -173,13 +247,178 @@ public final class BodyDamageService {
             ServerPlayerEntity killer = source.getAttacker() instanceof ServerPlayerEntity attacker
                     && attacker != victim ? attacker : null;
             Set<BodyPart> targets = targetsOf(victim, source);
+            Identifier deathReason = hit == null ? GameConstants.DeathReasons.VANILLA_DEATH : hit.deathReason();
+            BodyHit.Builder blow = BodyHit.of(victim, source, killer, deathReason)
+                    .on(targets, landing)
+                    .from(source.getPosition());
             if (hit == null) {
-                damageThroughArmor(victim, targets, landing, source, killer, GameConstants.DeathReasons.VANILLA_DEATH);
+                land(blow.withoutWeapon().build());
             } else {
                 hit.beforeLanding();
-                hit.landed(damageThroughArmor(victim, targets, landing, source, killer, hit.deathReason()));
+                hit.landed(land(blow.build()));
             }
         }
+        return true;
+    }
+
+    /**
+     * Lands {@code hit} with Wathe's ordinary kill:
+     * {@code GameFunctions.killPlayer(victim, true, hit.killer(), hit.deathReason())}. See
+     * {@link #land(BodyHit, Runnable)}.
+     * 以 Wathe 的普通击杀让 {@code hit} 落下：{@code GameFunctions.killPlayer(victim, true, hit.killer(), hit.deathReason())}。
+     * 见 {@link #land(BodyHit, Runnable)}。
+     */
+    public static BodyHitOutcome land(BodyHit hit) {
+        return land(hit, () -> GameFunctions.killPlayer(hit.victim(), true, hit.killer(), hit.deathReason()));
+    }
+
+    /**
+     * The landing point: the one place where a hit is judged and written to the pool. Every entry of this class
+     * ends here; a weapon that needs more than the older entries offer (an origin, piercing, a hit that ignores
+     * shields) builds its {@link BodyHit} and calls this. Not gated on {@link #applies}: the caller asks that first.
+     * In order:
+     * <ol>
+     *     <li>A hit that carries no damage is {@link BodyHitOutcome#VOIDED}.</li>
+     *     <li>The generic gate: a victim in spectator mode is not there to be hit, {@code VOIDED}, and no rule is
+     *     asked. This is what {@link #applies} lets through (a player alive to Wathe but spectating); a dead player
+     *     is a spectator too. The one exception is a source vanilla lets hurt a spectator
+     *     ({@code BYPASSES_INVULNERABILITY}: the void, {@code /kill}), which lands as before.</li>
+     *     <li>The rules ({@link BodyHitDispatch}): immunities, then shields if the hit is offered to them. A voided
+     *     hit is {@code VOIDED}, an absorbed one {@link BodyHitOutcome#ABSORBED}; neither touches the pool, the
+     *     armour or the kill, and {@link BodyHit.Builder#onLanding} does not run.</li>
+     *     <li>Factors a rule gave ({@link BodyHitAnswer#scaled}) multiply the amount on each part
+     *     ({@link BodyHit#amount(BodyPart)}); the hit then is a hit of those amounts, each on its own part, and the
+     *     armour formula and the wear see the reduced amounts. Scaled down to nothing, it is {@code VOIDED}.</li>
+     *     <li>The pool is remembered, {@code onLanding} runs, the hit is written through the armour and the pieces
+     *     wear. A pool that is not lethal afterwards: {@link BodyHitOutcome#WOUNDED}.</li>
+     *     <li>A lethal pool: {@code kill} runs, inside {@link BodyHitScope} if the shields were asked about the hit.
+     *     It is the caller's own kill call for this victim, expected to be
+     *     {@code GameFunctions.killPlayer(victim, …, hit.killer(), hit.deathReason())} with these same objects.</li>
+     *     <li>The rollback: if after {@code kill} the victim is still playing and alive and the pool is still lethal,
+     *     the kill was taken back, and the pool is restored to what was remembered in step 5, with every vital part
+     *     at least 1 so that a pool which was lethal before the hit cannot stay so
+     *     ({@link BodyDamageRules#rolledBack}): {@link BodyHitOutcome#KILL_TAKEN_BACK}. The armour wear stays.
+     *     Otherwise {@link BodyHitOutcome#LETHAL}: the victim died, or is outside any round, or something restored
+     *     the pool itself while the kill ran ("died and came back"), which this never undoes.</li>
+     * </ol>
+     * With {@link #KILL_LATER} as {@code kill}, steps 6 and 7 wait for the end of {@link #runWithDeferredKills}.
+     *
+     * 落点：受击接受评判并写入血量池的唯一位置。本类的所有入口最终都到这里；需要原有入口所不提供的东西（来源位置、穿透、无视
+     * 护盾的受击）的武器，自行构造 {@link BodyHit} 并调用它。不按 {@link #applies} 做开关判断：由调用方先行询问。依次为：
+     * <ol>
+     *     <li>不带伤害的受击为 {@link BodyHitOutcome#VOIDED}。</li>
+     *     <li>通用关卡：处于旁观模式的受害者并不在场，结果为 {@code VOIDED}，且不询问任何规则。这正是 {@link #applies} 放行的
+     *     那种情况（在 Wathe 看来存活却在旁观的玩家）；死亡的玩家同样是旁观者。唯一的例外是原版允许伤及旁观者的来源
+     *     （{@code BYPASSES_INVULNERABILITY}：虚空、{@code /kill}），它们照旧落下。</li>
+     *     <li>规则（{@link BodyHitDispatch}）：先是免疫，受击交给护盾时再是护盾。被判无效的受击为 {@code VOIDED}，被吸收的为
+     *     {@link BodyHitOutcome#ABSORBED}；两者都不触碰血量池、护甲与击杀，{@link BodyHit.Builder#onLanding} 也不会执行。</li>
+     *     <li>规则给出的系数（{@link BodyHitAnswer#scaled}）乘到各部位的数值上（{@link BodyHit#amount(BodyPart)}）；此后这一击
+     *     就是按这些数值、各落各部位的一击，护甲公式与损耗看到的都是削弱后的数值。被缩放到零时为 {@code VOIDED}。</li>
+     *     <li>记下血量池，执行 {@code onLanding}，这一击经护甲写入，穿戴物损耗。之后血量池未致死：
+     *     {@link BodyHitOutcome#WOUNDED}。</li>
+     *     <li>血量池致死：执行 {@code kill}；若护盾曾就这一击被询问，则在 {@link BodyHitScope} 之内执行。它是调用方针对这名
+     *     受害者自己的击杀调用，应当是使用这同一组对象的
+     *     {@code GameFunctions.killPlayer(victim, …, hit.killer(), hit.deathReason())}。</li>
+     *     <li>回滚：若 {@code kill} 之后受害者仍在局中存活且血量池仍为致死状态，说明击杀被取消，血量池恢复为第 5 步记下的
+     *     状态，且每个要害部位至少为 1，使得在这一击之前就已致死的血量池不会继续如此（{@link BodyDamageRules#rolledBack}）：
+     *     {@link BodyHitOutcome#KILL_TAKEN_BACK}。护甲损耗保留。否则为 {@link BodyHitOutcome#LETHAL}：受害者已死亡，或不在
+     *     任何对局中，或在击杀执行期间有逻辑自行恢复了血量池（“死而复返”），这里绝不会撤销它。</li>
+     * </ol>
+     * 以 {@link #KILL_LATER} 作为 {@code kill} 时，第 6、7 步推迟到 {@link #runWithDeferredKills} 结束时进行。
+     */
+    public static BodyHitOutcome land(BodyHit hit, Runnable kill) {
+        ServerPlayerEntity victim = hit.victim();
+        if (!hit.carriesDamage()
+                || victim.isSpectator() && !hit.source().isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            return BodyHitOutcome.VOIDED;
+        }
+        BodyHitDispatch.Decision decision = BodyHitDispatch.decide(IMMUNITIES, SHIELDS, hit);
+        if (decision.verdict() == BodyHitDispatch.Verdict.VOIDED) {
+            return BodyHitOutcome.VOIDED;
+        }
+        if (decision.verdict() == BodyHitDispatch.Verdict.ABSORBED) {
+            return BodyHitOutcome.ABSORBED;
+        }
+        float[] scaled = decision.factors() == null ? null : hit.amountsScaledBy(decision.factors());
+        if (scaled != null && !BodyHit.carriesDamage(scaled)) {
+            return BodyHitOutcome.VOIDED;
+        }
+        BodyHealthComponent pool = BodyHealthComponent.KEY.get(victim);
+        int[] before = pool.snapshot();
+        hit.runOnLanding();
+        boolean lethal;
+        if (scaled != null) {
+            lethal = strikeEachPart(hit, pool, scaled);
+        } else if (hit.sharedTargets() != null) {
+            lethal = strikeShared(hit, pool);
+        } else {
+            lethal = strikeEachPart(hit, pool, hit.amountsScaledBy(null));
+        }
+        if (!lethal) {
+            return BodyHitOutcome.WOUNDED;
+        }
+        if (kill == KILL_LATER) {
+            List<DeferredKill> frame = DEFERRED_KILLS.get().peek();
+            if (frame != null) {
+                if (decision.shieldsAsked()) {
+                    BodyHitScope.open(hit);
+                }
+                frame.add(new DeferredKill(hit, pool, before, decision.shieldsAsked()));
+                return BodyHitOutcome.LETHAL;
+            }
+        }
+        if (decision.shieldsAsked()) {
+            BodyHitScope.run(hit, kill);
+        } else {
+            kill.run();
+        }
+        return takeBack(victim, pool, before) ? BodyHitOutcome.KILL_TAKEN_BACK : BodyHitOutcome.LETHAL;
+    }
+
+    /**
+     * Runs {@code loop}, a stretch of code inside which somebody else kills the victims of hits landed with
+     * {@link #KILL_LATER} (Wathe's own grenade loop, which is handed the players its blast left lethal). Until it
+     * returns, each of those hits stays open: {@link BodyHitScope} keeps saying that the shields have answered it,
+     * so the later kill does not ask them again, and the pool stays lethal. When {@code loop} is done every such hit
+     * is closed and, if its victim is still playing and alive with the pool still lethal, rolled back exactly as in
+     * {@link #land(BodyHit, Runnable)}. A hit landed with {@code KILL_LATER} outside any such call is settled at
+     * once as if its kill had done nothing: rolled back, {@link BodyHitOutcome#KILL_TAKEN_BACK}.
+     * 执行 {@code loop}——一段由他人击杀以 {@link #KILL_LATER} 落下的受击的受害者的代码（Wathe 自身的手雷循环，它拿到的是爆炸
+     * 之后处于致死状态的玩家）。在它返回之前，这些受击都保持未结状态：{@link BodyHitScope} 持续表明护盾已就其作答，因此稍后的
+     * 击杀不会再次询问护盾，血量池也保持致死。{@code loop} 结束后，每一次这样的受击都会被关闭；若其受害者仍在局中存活且血量池
+     * 仍为致死状态，则与 {@link #land(BodyHit, Runnable)} 完全一样地回滚。不在任何此类调用之内、却以 {@code KILL_LATER} 落下
+     * 的受击会立即结算，视同其击杀什么都没做：回滚，结果为 {@link BodyHitOutcome#KILL_TAKEN_BACK}。
+     */
+    public static void runWithDeferredKills(Runnable loop) {
+        ArrayDeque<List<DeferredKill>> frames = DEFERRED_KILLS.get();
+        List<DeferredKill> frame = new ArrayList<>();
+        frames.push(frame);
+        try {
+            loop.run();
+        } finally {
+            frames.pop();
+            for (DeferredKill deferred : frame) {
+                if (deferred.shieldsAsked()) {
+                    BodyHitScope.close(deferred.hit());
+                }
+                takeBack(deferred.hit().victim(), deferred.pool(), deferred.before());
+            }
+        }
+    }
+
+    /** A lethal hit whose kill somebody else makes later. / 击杀由他人稍后发起的一次致死受击。 */
+    private record DeferredKill(BodyHit hit, BodyHealthComponent pool, int[] before, boolean shieldsAsked) {
+    }
+
+    /**
+     * The rollback of a hit whose kill was taken back ({@link #land(BodyHit, Runnable)}, step 7); returns whether it
+     * acted. / 击杀被取消的受击的回滚（{@link #land(BodyHit, Runnable)} 第 7 步）；返回是否执行了回滚。
+     */
+    private static boolean takeBack(ServerPlayerEntity victim, BodyHealthComponent pool, int[] before) {
+        if (!GameFunctions.isPlayerPlayingAndAlive(victim) || !pool.isLethal()) {
+            return false;
+        }
+        pool.restore(BodyDamageRules.rolledBack(before));
         return true;
     }
 
@@ -187,20 +426,19 @@ public final class BodyDamageService {
      * Deals {@code damage} points to {@code targets} of {@code victim} ({@link BodyDamageRules#apply}) and, when the
      * pool is lethal afterwards, kills by {@code GameFunctions.killPlayer(victim, true, killer, deathReason)}. No
      * armour: the points land as they are and nothing worn wears ({@link #damageThroughArmor} is the armoured hit).
-     * Not gated: the caller decides whether health mode applies ({@link #applies}). Returns whether the pool is
-     * lethal.
+     * Not gated: the caller decides whether health mode applies ({@link #applies}). A hit like any other
+     * ({@link #land(BodyHit, Runnable)}, with a generic damage source and a weapon identity): the rules are asked
+     * first and the outcome says what happened.
      * 对 {@code victim} 的 {@code targets} 造成 {@code damage} 点伤害（{@link BodyDamageRules#apply}），之后血量池若处于致死
      * 状态，则以 {@code GameFunctions.killPlayer(victim, true, killer, deathReason)} 击杀。不计护甲：这些点数原样落下，穿戴物
      * 也不损耗（带护甲的受击见 {@link #damageThroughArmor}）。不做开关判断：是否适用血量模式由调用方决定（{@link #applies}）。
-     * 返回血量池是否处于致死状态。
+     * 与其他受击一样（{@link #land(BodyHit, Runnable)}，使用通用伤害来源并带武器身份）：先询问规则，返回值说明发生了什么。
      */
-    public static boolean damage(ServerPlayerEntity victim, Set<BodyPart> targets, int damage,
-                                 @Nullable ServerPlayerEntity killer, Identifier deathReason) {
-        boolean lethal = BodyHealthComponent.KEY.get(victim).damage(targets, damage);
-        if (lethal) {
-            GameFunctions.killPlayer(victim, true, killer, deathReason);
-        }
-        return lethal;
+    public static BodyHitOutcome damage(ServerPlayerEntity victim, Set<BodyPart> targets, int damage,
+                                        @Nullable ServerPlayerEntity killer, Identifier deathReason) {
+        return land(BodyHit.of(victim, victim.getDamageSources().generic(), killer, deathReason)
+                .unarmored(targets, damage)
+                .build());
     }
 
     /**
@@ -211,25 +449,82 @@ public final class BodyDamageService {
      * {@code BYPASSES_ARMOR}, or a victim who wears no {@code sparkdlc:body_armor} piece, is exactly
      * {@link #damage} of the same body points. {@code source} decides only whether armour is bypassed; who the
      * killer is and why are the caller's {@code killer} and {@code deathReason}. Not gated ({@link #applies}); this
-     * is what a weapon that deals body damage calls. Returns whether the pool is lethal.
+     * is what a weapon that deals body damage calls when it has nothing more to say about its hit (no origin, no
+     * piercing: otherwise {@link #land(BodyHit, Runnable)}). The rules are asked first and the outcome says what
+     * happened.
      * 来自 {@code source}、原版伤害量为 {@code amount} 的一击落在 {@code victim} 的 {@code targets} 上，并经过其穿戴的护甲
      * （见类注释）：折算为 {@link BodyDamageRules#fromVanilla} 点部位伤害，每个目标部位的份额先乘以各自的穿透系数
      * （{@link #armorPassThrough}），然后损耗每件减免过份额的穿戴物，最后在血量池致死时按 {@link #damage} 的方式击杀。
      * 来源属于 {@code BYPASSES_ARMOR}，或受害者没有穿戴任何带 {@code sparkdlc:body_armor} 的物品时，与同等点数的
      * {@link #damage} 完全一致。{@code source} 只决定是否无视护甲；凶手与死因由调用方的 {@code killer} 与 {@code deathReason}
-     * 给出。不做开关判断（{@link #applies}）；造成部位伤害的武器应调用它。返回血量池是否处于致死状态。
+     * 给出。不做开关判断（{@link #applies}）；造成部位伤害的武器在对这一击没有更多说明时调用它（没有来源位置、没有穿透：否则用
+     * {@link #land(BodyHit, Runnable)}）。先询问规则，返回值说明发生了什么。
      */
-    public static boolean damageThroughArmor(ServerPlayerEntity victim, Set<BodyPart> targets, float amount,
-                                             DamageSource source, @Nullable ServerPlayerEntity killer,
-                                             Identifier deathReason) {
-        int damage = BodyDamageRules.fromVanilla(amount);
-        float[] passThrough = damage > 0 && !source.isIn(DamageTypeTags.BYPASSES_ARMOR)
+    public static BodyHitOutcome damageThroughArmor(ServerPlayerEntity victim, Set<BodyPart> targets, float amount,
+                                                    DamageSource source, @Nullable ServerPlayerEntity killer,
+                                                    Identifier deathReason) {
+        return land(BodyHit.of(victim, source, killer, deathReason).on(targets, amount).build());
+    }
+
+    /**
+     * One hit that lands a different vanilla damage amount on each part of {@code victim}: {@code amounts} is
+     * indexed by {@link BodyPart#ordinal()}, and a part the hit did not strike holds 0. It carries everything that
+     * judges the hit as a whole: the victim, what lands on each part, the {@code source}, the player who answers for
+     * it ({@code killer}) and the very death-reason object its victim would die of. Nothing of the hit has touched
+     * the pool before this call. A caller that also knows the hit's origin builds the same hit itself
+     * ({@link BodyHit.Builder#onEachPart}) and calls {@link #land(BodyHit, Runnable)}.
+     *
+     * <p>The hit is ONE hit of the sum of its amounts: that sum goes into the armour formula
+     * ({@link #armorPassThrough}), each part takes its own amount ({@link BodyDamageRules#fromVanilla}) behind its
+     * own factor ({@link BodyDamageRules#applyEach(int[], int[], float[])}: a part already at zero meets no armour,
+     * overflow is not reduced again), and each piece that reduced something loses one durability per vanilla point
+     * that landed on the parts it covers which still had health ({@link BodyDamageRules#armorWear}). A source in
+     * {@code BYPASSES_ARMOR} ignores armour and wears nothing. The pieces wear before the kill.</p>
+     *
+     * <p>When the pool is lethal afterwards {@code kill} runs: the caller's own kill call for this victim, made by
+     * the caller so that whatever wraps that call there (attribution, scopes, another feature's hooks on it) still
+     * wraps it; a caller whose kill is made later by code it does not own passes {@link #KILL_LATER} and reads the
+     * outcome. The call is expected to be {@code GameFunctions.killPlayer(victim, …, killer, deathReason)} with
+     * these same objects. Not gated ({@link #applies}). The rules are asked first and the outcome says what
+     * happened; {@link BodyHitOutcome#VOIDED}, with nothing done, when no amount is positive.</p>
+     *
+     * 对 {@code victim} 的各个部位落下不同原版伤害量的一击：{@code amounts} 以 {@link BodyPart#ordinal()} 为下标，未被击中的
+     * 部位为 0。它带有把这一击作为整体来评判所需的一切：受害者、各部位承受的量、{@code source}、对其负责的玩家
+     * （{@code killer}），以及受害者将因之而死的那个死因对象本身。在本次调用之前，这一击没有触碰过血量池。还知道这一击来源位置
+     * 的调用方自行构造同样的受击（{@link BodyHit.Builder#onEachPart}）并调用 {@link #land(BodyHit, Runnable)}。
+     *
+     * <p>这是数值总和为一击的受击：总和代入护甲公式（{@link #armorPassThrough}），每个部位隔着各自的系数承受自己的数值
+     * （{@link BodyDamageRules#fromVanilla}；{@link BodyDamageRules#applyEach(int[], int[], float[])}：已归零的部位不经过
+     * 护甲，溢出不再减免），每件减免过伤害的穿戴物，按落在其覆盖且当时仍有血量的部位上的原版伤害点数损耗耐久
+     * （{@link BodyDamageRules#armorWear}）。属于 {@code BYPASSES_ARMOR} 的来源无视护甲，也不损耗耐久。损耗先于击杀。</p>
+     *
+     * <p>之后血量池若处于致死状态，则执行 {@code kill}：即调用方针对这名受害者自己的击杀调用，由调用方发起，使那里包裹该调用
+     * 的一切（归因、作用域、其他功能挂在其上的钩子）依然生效；击杀由调用方并不拥有的代码稍后发起时，传入 {@link #KILL_LATER}
+     * 并读取返回值。该调用应当是使用这同一组对象的 {@code GameFunctions.killPlayer(victim, …, killer, deathReason)}。不做开关
+     * 判断（{@link #applies}）。先询问规则，返回值说明发生了什么；没有任何正数值时什么都不做，结果为
+     * {@link BodyHitOutcome#VOIDED}。</p>
+     */
+    public static BodyHitOutcome damageEachPartThroughArmor(ServerPlayerEntity victim, float[] amounts,
+                                                            DamageSource source, @Nullable ServerPlayerEntity killer,
+                                                            Identifier deathReason, Runnable kill) {
+        return land(BodyHit.of(victim, source, killer, deathReason).onEachPart(amounts).build(), kill);
+    }
+
+    /**
+     * Writes a hit shared over a set of parts to the pool and wears the armour; returns whether the pool is lethal.
+     * 把由一组部位分担的受击写入血量池并损耗护甲；返回血量池是否处于致死状态。
+     */
+    private static boolean strikeShared(BodyHit hit, BodyHealthComponent pool) {
+        ServerPlayerEntity victim = hit.victim();
+        Set<BodyPart> targets = hit.sharedTargets();
+        int damage = hit.sharedPoints();
+        float amount = hit.amount();
+        float[] passThrough = hit.armored() && !hit.source().isIn(DamageTypeTags.BYPASSES_ARMOR)
                 ? armorPassThrough(victim, amount)
                 : null;
         if (passThrough == null) {
-            return damage(victim, targets, damage, killer, deathReason);
+            return pool.damage(targets, damage);
         }
-        BodyHealthComponent pool = BodyHealthComponent.KEY.get(victim);
         // The shares and the factors are those of the pool and the durability before this hit; the pieces are worn
         // before the kill, which may clear or drop what the victim wears.
         // 份额与系数都取自这次受击之前的血量池与耐久；穿戴物的损耗先于击杀，因为击杀可能清空或掉落受害者的穿戴物。
@@ -246,51 +541,17 @@ public final class BodyDamageService {
                 wear(victim, slot, BodyDamageRules.armorWear(amount, covered, damage));
             }
         }
-        if (lethal) {
-            GameFunctions.killPlayer(victim, true, killer, deathReason);
-        }
         return lethal;
     }
 
     /**
-     * One hit that lands a different vanilla damage amount on each part of {@code victim}: {@code amounts} is
-     * indexed by {@link BodyPart#ordinal()}, and a part the hit did not strike holds 0. This is the single entry of
-     * such a hit into the pool, and it carries everything that judges the hit as a whole: the victim, what lands on
-     * each part, the {@code source}, the player who answers for it ({@code killer}) and the very death-reason object
-     * its victim would die of. Nothing of the hit has touched the pool before this call.
-     *
-     * <p>The hit is ONE hit of the sum of its amounts: that sum goes into the armour formula
-     * ({@link #armorPassThrough}), each part takes its own amount ({@link BodyDamageRules#fromVanilla}) behind its
-     * own factor ({@link BodyDamageRules#applyEach(int[], int[], float[])}: a part already at zero meets no armour,
-     * overflow is not reduced again), and each piece that reduced something loses one durability per vanilla point
-     * that landed on the parts it covers which still had health ({@link BodyDamageRules#armorWear}). A source in
-     * {@code BYPASSES_ARMOR} ignores armour and wears nothing. The pieces wear before the kill.</p>
-     *
-     * <p>When the pool is lethal afterwards {@code kill} runs: the caller's own kill call for this victim, made by
-     * the caller so that whatever wraps that call there (attribution, scopes, another feature's hooks on it) still
-     * wraps it; a caller whose kill is made later by code it does not own passes a no-op and reads the result. The
-     * call is expected to be {@code GameFunctions.killPlayer(victim, …, killer, deathReason)} with these same
-     * objects. Not gated ({@link #applies}). Returns whether the pool is lethal; false, with nothing done, when no
-     * amount is positive.</p>
-     *
-     * 对 {@code victim} 的各个部位落下不同原版伤害量的一击：{@code amounts} 以 {@link BodyPart#ordinal()} 为下标，未被击中的
-     * 部位为 0。这是此类受击进入血量池的唯一入口，并带有把这一击作为整体来评判所需的一切：受害者、各部位承受的量、
-     * {@code source}、对其负责的玩家（{@code killer}），以及受害者将因之而死的那个死因对象本身。在本次调用之前，这一击没有
-     * 触碰过血量池。
-     *
-     * <p>这是数值总和为一击的受击：总和代入护甲公式（{@link #armorPassThrough}），每个部位隔着各自的系数承受自己的数值
-     * （{@link BodyDamageRules#fromVanilla}；{@link BodyDamageRules#applyEach(int[], int[], float[])}：已归零的部位不经过
-     * 护甲，溢出不再减免），每件减免过伤害的穿戴物，按落在其覆盖且当时仍有血量的部位上的原版伤害点数损耗耐久
-     * （{@link BodyDamageRules#armorWear}）。属于 {@code BYPASSES_ARMOR} 的来源无视护甲，也不损耗耐久。损耗先于击杀。</p>
-     *
-     * <p>之后血量池若处于致死状态，则执行 {@code kill}：即调用方针对这名受害者自己的击杀调用，由调用方发起，使那里包裹该调用
-     * 的一切（归因、作用域、其他功能挂在其上的钩子）依然生效；击杀由调用方并不拥有的代码稍后发起时，传入空操作并读取返回值。
-     * 该调用应当是使用这同一组对象的 {@code GameFunctions.killPlayer(victim, …, killer, deathReason)}。不做开关判断
-     * （{@link #applies}）。返回血量池是否处于致死状态；没有任何正数值时什么都不做并返回 false。</p>
+     * Writes a hit with an amount of its own on each part ({@code amounts}, vanilla points, at least one worth a
+     * body point) to the pool and wears the armour; returns whether the pool is lethal.
+     * 把每个部位各有一个数值的受击（{@code amounts}，原版点数，至少有一项折合得出部位伤害点）写入血量池并损耗护甲；返回血量池
+     * 是否处于致死状态。
      */
-    public static boolean damageEachPartThroughArmor(ServerPlayerEntity victim, float[] amounts, DamageSource source,
-                                                     @Nullable ServerPlayerEntity killer, Identifier deathReason,
-                                                     Runnable kill) {
+    private static boolean strikeEachPart(BodyHit hit, BodyHealthComponent pool, float[] amounts) {
+        ServerPlayerEntity victim = hit.victim();
         int[] damage = new int[PART_COUNT];
         float amount = 0.0F;
         int damageInAll = 0;
@@ -301,37 +562,30 @@ public final class BodyDamageService {
                 damageInAll += damage[part];
             }
         }
-        if (damageInAll <= 0) {
-            return false;
-        }
-        BodyHealthComponent pool = BodyHealthComponent.KEY.get(victim);
-        float[] passThrough = source.isIn(DamageTypeTags.BYPASSES_ARMOR) ? null : armorPassThrough(victim, amount);
-        boolean lethal;
+        float[] passThrough = hit.armored() && !hit.source().isIn(DamageTypeTags.BYPASSES_ARMOR)
+                ? armorPassThrough(victim, amount)
+                : null;
         if (passThrough == null) {
-            lethal = pool.damageEach(damage, UNARMORED);
-        } else {
-            // What lands where, and on which piece, is read from the pool and the durability before this hit.
-            // 落在何处、落在哪件穿戴物上，均按这次受击之前的血量池与耐久读取。
-            int[] covered = new int[ARMOR_SLOTS.length];
-            for (BodyArmorSlot slot : ARMOR_SLOTS) {
-                boolean reduced = false;
-                for (BodyPart part : slot.parts()) {
-                    reduced |= passThrough[part.ordinal()] < 1.0F;
-                    if (pool.health(part) > 0) {
-                        covered[slot.ordinal()] += damage[part.ordinal()];
-                    }
-                }
-                if (!reduced) {
-                    covered[slot.ordinal()] = 0;
+            return pool.damageEach(damage, UNARMORED);
+        }
+        // What lands where, and on which piece, is read from the pool and the durability before this hit.
+        // 落在何处、落在哪件穿戴物上，均按这次受击之前的血量池与耐久读取。
+        int[] covered = new int[ARMOR_SLOTS.length];
+        for (BodyArmorSlot slot : ARMOR_SLOTS) {
+            boolean reduced = false;
+            for (BodyPart part : slot.parts()) {
+                reduced |= passThrough[part.ordinal()] < 1.0F;
+                if (pool.health(part) > 0) {
+                    covered[slot.ordinal()] += damage[part.ordinal()];
                 }
             }
-            lethal = pool.damageEach(damage, passThrough);
-            for (BodyArmorSlot slot : ARMOR_SLOTS) {
-                wear(victim, slot, BodyDamageRules.armorWear(amount, covered[slot.ordinal()], damageInAll));
+            if (!reduced) {
+                covered[slot.ordinal()] = 0;
             }
         }
-        if (lethal) {
-            kill.run();
+        boolean lethal = pool.damageEach(damage, passThrough);
+        for (BodyArmorSlot slot : ARMOR_SLOTS) {
+            wear(victim, slot, BodyDamageRules.armorWear(amount, covered[slot.ordinal()], damageInAll));
         }
         return lethal;
     }

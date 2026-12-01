@@ -100,6 +100,41 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
+     * Every part's health right now, indexed by {@link BodyPart#ordinal()}; a copy. What a hit is rolled back to
+     * when its kill is taken back ({@link BodyDamageService#land}).
+     * 此刻每个部位的血量，以 {@link BodyPart#ordinal()} 为下标；返回副本。击杀被取消时，受击即回滚到这个状态
+     * （{@link BodyDamageService#land}）。
+     */
+    public int[] snapshot() {
+        return health.clone();
+    }
+
+    /**
+     * Server only: every part set to {@code values} (indexed by {@link BodyPart#ordinal()}, each clamped to its
+     * range), with one sync if anything changed.
+     * 仅服务端：把每个部位设为 {@code values} 中的值（以 {@link BodyPart#ordinal()} 为下标，各自限制在其范围内），有变化时只
+     * 同步一次。
+     */
+    public void restore(int[] values) {
+        boolean changed = false;
+        for (BodyPart part : PARTS) {
+            int next = BodyHealthRules.clamp(part, values[part.ordinal()]);
+            if (next != health[part.ordinal()]) {
+                health[part.ordinal()] = next;
+                changed = true;
+            }
+        }
+        if (changed) {
+            sync();
+        }
+    }
+
+    /** Whether a vital part is at zero ({@link BodyDamageRules#isLethal}). / 是否有要害部位归零（{@link BodyDamageRules#isLethal}）。 */
+    public boolean isLethal() {
+        return BodyDamageRules.isLethal(health);
+    }
+
+    /**
      * Deals {@code damage} to {@code targets} by {@link BodyDamageRules#apply} with one sync, and returns whether the
      * pool is lethal afterwards ({@link BodyDamageRules#isLethal}), which it also is when it already was. Storage
      * only: killing is {@link BodyDamageService}'s part.

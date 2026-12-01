@@ -148,16 +148,17 @@ public final class BladeProfile {
 
     /**
      * The weapon's own consequences of a plain left-click that lands on the pool. {@link #begin} runs right before
-     * the hit lands (a kill may change what is read here: its listeners run inside the hit) and returns what runs
-     * right after it, told whether the blow was lethal, which is where a weapon pays the cooldown or the use that
-     * its stab path pays for a kill. The stance is ended by the shared code.
-     * 普通左键命中血量池后该武器自身的后果。{@link #begin} 在命中落下之前执行（击杀可能改变此处读取的内容：其监听器在命中过程
-     * 中运行），并返回命中之后执行的动作——该动作会被告知这一击是否致命，武器在此支付其刺击路径为一次击杀所付的冷却或次数。
-     * 架势由共用代码结束。
+     * the hit is settled (a kill may change what is read here: its listeners run inside the hit) and returns what
+     * runs right after it, told whether the blow costs what a kill costs (it was lethal, or a shield absorbed it
+     * whole), which is where a weapon pays the cooldown or the use that its stab path pays for a kill. The stance is
+     * ended by the shared code.
+     * 普通左键命中血量池后该武器自身的后果。{@link #begin} 在这次命中结算之前执行（击杀可能改变此处读取的内容：其监听器在命中
+     * 过程中运行），并返回命中之后执行的动作——该动作会被告知这一击是否要付出击杀的代价（致命，或被护盾整个吸收），武器在此支付
+     * 其刺击路径为一次击杀所付的冷却或次数。架势由共用代码结束。
      */
     @FunctionalInterface
     public interface PlainClick {
-        Landed NOTHING = lethal -> {
+        Landed NOTHING = costsAKill -> {
         };
 
         Landed begin(ServerPlayerEntity attacker, ServerPlayerEntity victim);
@@ -165,7 +166,7 @@ public final class BladeProfile {
         /** See {@link PlainClick}. / 见 {@link PlainClick}。 */
         @FunctionalInterface
         interface Landed {
-            void landed(boolean lethal);
+            void landed(boolean costsAKill);
         }
     }
 

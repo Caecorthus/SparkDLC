@@ -411,7 +411,7 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
         // 20 × 0.46 = 9，胸部承受 40 × 0.294 = 12，腿部承受 40。头盔损耗 10 × 20 / 100 = 2，防弹衣损耗 10 × 40 / 100 = 4。
         // 若逐条射线结算（每次 2 点），Rys-T 只通过 0.38，头部将承受 8 点。
         boolean lethal = BodyDamageService.damageEachPartThroughArmor(player, amounts(2, 4, 0, 0, 0, 4, 0), blast, null,
-                GameConstants.DeathReasons.GRENADE, kill);
+                GameConstants.DeathReasons.GRENADE, kill).killRan();
         checkPool(body, "a 10-point blast behind a Rys-T and a vest", 26, 73, 70, 60, 60, 25, 65);
         check(!lethal && kills[0] == 0, "a hit the player survives runs no kill");
         check(helmet.getDamage() == 2 && vest.getDamage() == 4,
@@ -437,7 +437,7 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
         // No ray, no hit. / 没有射线就没有受击。
         body.restoreAll();
         check(!BodyDamageService.damageEachPartThroughArmor(player, amounts(0, 0, 0, 0, 0, 0, 0), blast, null,
-                GameConstants.DeathReasons.GRENADE, kill) && body.totalHealth() == 440 && kills[0] == 0,
+                GameConstants.DeathReasons.GRENADE, kill).killRan() && body.totalHealth() == 440 && kills[0] == 0,
                 "a hit of nothing did something");
 
         // Nothing worn, 9 points on the chest: 90 empty its 85 and 5 overflow. Lethal: the kill call runs, once.
@@ -445,7 +445,7 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
         player.equipStack(EquipmentSlot.CHEST, ItemStack.EMPTY);
         player.equipStack(EquipmentSlot.HEAD, ItemStack.EMPTY);
         lethal = BodyDamageService.damageEachPartThroughArmor(player, amounts(0, 9, 0, 0, 0, 0, 0), blast, null,
-                GameConstants.DeathReasons.GRENADE, kill);
+                GameConstants.DeathReasons.GRENADE, kill).killRan();
         check(lethal && kills[0] == 1 && body.health(BodyPart.CHEST) == 0 && body.totalHealth() == 350,
                 "9 points on a bare chest: lethal " + lethal + ", kills " + kills[0] + ", " + body.totalHealth());
         context.complete();

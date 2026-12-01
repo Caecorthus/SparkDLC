@@ -119,11 +119,13 @@ public final class BladeRules {
 
     /**
      * Whether a blow costs what a kill costs (the weapon's cooldown, a counted use, the stance): always where the
-     * pool did not apply and the weapon killed as it always did, and only for a lethal blow where it applied.
-     * 一击是否要付出击杀的代价（武器冷却、计次、架势）：血量池不适用、武器照旧直接击杀时总是如此；血量池适用时只有致命一击才是。
+     * pool did not apply and the weapon killed as it always did; where it applied, only for a blow whose kill ran or
+     * which a shield absorbed whole ({@code lethalOrAbsorbed}; owner, 2026-11-30).
+     * 一击是否要付出击杀的代价（武器冷却、计次、架势）：血量池不适用、武器照旧直接击杀时总是如此；血量池适用时，只有执行了击杀
+     * 或被护盾整个吸收的一击才是（{@code lethalOrAbsorbed}；所有者，2026-11-30）。
      */
-    public static boolean costsAKill(boolean poolApplied, boolean lethal) {
-        return !poolApplied || lethal;
+    public static boolean costsAKill(boolean poolApplied, boolean lethalOrAbsorbed) {
+        return !poolApplied || lethalOrAbsorbed;
     }
 
     /** The stance ticks left after one more server tick. / 再过一个服务端刻后剩余的架势刻数。 */

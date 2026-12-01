@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
@@ -620,17 +621,19 @@ public final class BodyDamageGameTest implements FabricGameTest {
     }
 
     /**
-     * A committed death restores the pool; a kill that is not committed leaves the vital part at zero.
-     * {@link BodyDamageService#damage} answers lethal in every case. Outside a round Wathe's kill does nothing: nobody
-     * dies and the head stays at zero. In the round, any further damage to that pool kills, and the death fills
-     * every part again. A kill that Wathe's psycho armour absorbs leaves the chest at zero and the player alive; the
-     * next point of damage, with the armour gone, is the death.
-     * 落定的死亡会恢复血量池；未落定的击杀让要害部位停留在零。{@link BodyDamageService#damage} 在所有情况下都回答致死。
-     * 对局之外 Wathe 的击杀不做任何事：无人死亡，头部停留在零。进入对局后，对该血量池的任何后续伤害都会击杀，而死亡会重新补满
-     * 所有部位。被 Wathe 的狂暴护甲吸收的击杀让胸部停留在零、玩家存活；护甲耗尽后的下一点伤害即为死亡。
+     * A committed death restores the pool; a kill that is taken back in a round rolls its blow back; outside a round
+     * a kill leaves the vital part at zero. Outside a round Wathe's kill does nothing: nobody dies, the player is
+     * not playing and alive, and the head stays at zero. In the round, any further damage to that pool kills, and
+     * the death fills every part again. A kill that Wathe's psycho armour absorbs leaves the player alive and the
+     * pool as it was before the blow (a blow that was cancelled did not happen): a scratch afterwards only wounds,
+     * and the same blow again, with the armour gone, is the death.
+     * 落定的死亡会恢复血量池；对局中被取消的击杀会让那一击回滚；对局之外的击杀让要害部位停留在零。对局之外 Wathe 的击杀不做任何
+     * 事：无人死亡，玩家并非在局中存活，头部停留在零。进入对局后，对该血量池的任何后续伤害都会击杀，而死亡会重新补满所有部位。
+     * 被 Wathe 的狂暴护甲吸收的击杀让玩家存活，血量池恢复为这一击之前的状态（被取消的一击等于没有发生）：之后的轻微伤害只会
+     * 造成受伤，而护甲耗尽后同样的一击即为死亡。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void aCommittedDeathRestoresThePoolAndAnUncommittedKillLeavesThePartAtZero(TestContext context) {
+    public void aCommittedDeathRestoresThePoolAndAKillTakenBackRollsTheBlowBack(TestContext context) {
         Round round = new Round(context, "commit");
         try {
             ServerPlayerEntity player = round.player;
@@ -639,21 +642,21 @@ public final class BodyDamageGameTest implements FabricGameTest {
 
             // Not committed: no round, so the player is not playing and alive. / 未落定：没有对局，玩家并非在局中存活。
             check(!round.game.isRunning() && !GameFunctions.isPlayerPlayingAndAlive(player), "no round is running");
-            check(BodyDamageService.damage(player, HEAD, 35, null, GameConstants.DeathReasons.VANILLA_DEATH),
-                    "emptying the head is lethal outside a round too");
+            check(BodyDamageService.damage(player, HEAD, 35, null, GameConstants.DeathReasons.VANILLA_DEATH)
+                    == BodyHitOutcome.LETHAL, "emptying the head is lethal outside a round too");
             checkPool(round.body, "a kill outside a round", 0, 85, 70, 60, 60, 65, 65);
             check(!round.game.isPlayerDead(uuid) && round.bodies().isEmpty() && !player.isSpectator(),
                     "a kill outside a round kills nobody");
-            check(BodyDamageService.damage(player, LEGS, 2, null, GameConstants.DeathReasons.VANILLA_DEATH),
-                    "a pool with the head at zero stays lethal");
+            check(BodyDamageService.damage(player, LEGS, 2, null, GameConstants.DeathReasons.VANILLA_DEATH)
+                    == BodyHitOutcome.LETHAL, "a pool with the head at zero stays lethal");
             checkPool(round.body, "a second kill outside a round", 0, 85, 70, 60, 60, 64, 64);
             check(!round.game.isPlayerDead(uuid), "the second kill outside a round kills nobody either");
 
             // Committed: the same pool in a round; one point anywhere tries again and kills.
             // 落定：同一血量池进入对局；任意部位的一点伤害都会再次尝试并击杀。
             round.begin(true);
-            check(BodyDamageService.damage(player, LEFT_ARM, 1, null, GameConstants.DeathReasons.VANILLA_DEATH),
-                    "one more point on a pool with the head at zero is lethal");
+            check(BodyDamageService.damage(player, LEFT_ARM, 1, null, GameConstants.DeathReasons.VANILLA_DEATH)
+                    == BodyHitOutcome.LETHAL, "one more point on a pool with the head at zero is lethal");
             check(round.game.isPlayerDead(uuid), "in a round the kill is committed");
             checkPool(round.body, "the pool after a committed death", 35, 85, 70, 60, 60, 65, 65);
             check(round.bodies().size() == 1, "the committed death leaves a body: " + round.bodies().size());
@@ -666,14 +669,18 @@ public final class BodyDamageGameTest implements FabricGameTest {
             PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
             psycho.psychoTicks = 200;
             psycho.armour = 1;
-            check(BodyDamageService.damage(player, CHEST, 85, null, GameConstants.DeathReasons.VANILLA_DEATH),
-                    "emptying the chest is lethal");
+            check(BodyDamageService.damage(player, CHEST, 85, null, GameConstants.DeathReasons.VANILLA_DEATH)
+                    == BodyHitOutcome.KILL_TAKEN_BACK, "emptying the chest is lethal, and that kill is taken back");
             check(psycho.getArmour() == 0, "the psycho armour absorbed the kill: " + psycho.getArmour());
             check(!round.game.isPlayerDead(uuid) && round.bodies().isEmpty(), "an absorbed kill kills nobody");
-            checkPool(round.body, "an absorbed kill", 35, 0, 70, 60, 60, 65, 65);
-            check(BodyDamageService.damage(player, LEGS, 1, null, GameConstants.DeathReasons.VANILLA_DEATH),
-                    "one more point on a pool with the chest at zero is lethal");
-            check(round.game.isPlayerDead(uuid), "with the armour gone the next damage kills");
+            checkPool(round.body, "a blow whose kill was taken back did not happen", 35, 85, 70, 60, 60, 65, 65);
+            check(BodyDamageService.damage(player, LEGS, 1, null, GameConstants.DeathReasons.VANILLA_DEATH)
+                    == BodyHitOutcome.WOUNDED, "a later scratch only wounds");
+            check(!round.game.isPlayerDead(uuid), "a scratch after a kill that was taken back kills nobody");
+            checkPool(round.body, "a scratch on the legs", 35, 85, 70, 60, 60, 64, 65);
+            check(BodyDamageService.damage(player, CHEST, 85, null, GameConstants.DeathReasons.VANILLA_DEATH)
+                    == BodyHitOutcome.LETHAL, "emptying the chest again is lethal");
+            check(round.game.isPlayerDead(uuid), "with the armour gone the same blow kills");
             checkPool(round.body, "the pool after the second committed death", 35, 85, 70, 60, 60, 65, 65);
         } finally {
             round.restore();

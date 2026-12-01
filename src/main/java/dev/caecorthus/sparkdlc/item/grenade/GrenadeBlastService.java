@@ -82,7 +82,8 @@ public final class GrenadeBlastService {
                                        double radius) {
         List<ServerPlayerEntity> covered = candidates.stream().filter(BodyDamageService::applies).toList();
         if (covered.isEmpty()) {
-            return new BlastVictims(filterVictims(world, grenade, candidates, radius), BlastBodyRays.NONE);
+            return new BlastVictims(filterVictims(world, grenade, candidates, radius), BlastBodyRays.NONE,
+                    grenade.getBoundingBox().getCenter());
         }
         Vec3d center = grenade.getBoundingBox().getCenter();
         Point origin = new Point(center.x, center.y, center.z);
@@ -93,7 +94,8 @@ public final class GrenadeBlastService {
                 covered.stream().filter(body -> !SparkTraitsApi.isLastEscapeActive(body)).toList(), origin, space,
                 radius, BlastRayGeometry.Metric.SPHERE);
         return new BlastVictims(candidates.stream()
-                .filter(candidate -> rays.on(candidate) != null || outright.contains(candidate)).toList(), rays);
+                .filter(candidate -> rays.on(candidate) != null || outright.contains(candidate)).toList(), rays,
+                center);
     }
 
     /**

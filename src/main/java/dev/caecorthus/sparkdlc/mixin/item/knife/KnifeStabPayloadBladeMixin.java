@@ -33,8 +33,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     <li>Wathe's {@code killPlayer} call becomes the blow: 7 damage on the body part the stab's ray strikes, and
  *     Wathe's kill only when that leaves the pool lethal. The original call runs unchanged where the pool does not
  *     apply, and for a Raven Form crow resolved to its owner (the payload's id is then not the victim's).</li>
- *     <li>Wathe's {@code ItemCooldownManager.set} for the knife is skipped after a blow the victim survived: the
- *     cooldown is paid for a lethal blow, with Wathe's own formula and every modifier of that call.</li>
+ *     <li>Wathe's {@code ItemCooldownManager.set} for the knife is skipped after a blow that costs nothing (a wound,
+ *     or a blow an immunity voided): the cooldown is paid for a lethal blow and for one a shield absorbed whole
+ *     (owner, 2026-11-30), with Wathe's own formula and every modifier of that call.</li>
  * </ol>
  * Wathe's record, stab sound and swing run for every accepted stab, lethal or not. Class-level {@code remap = false}
  * (Wathe and Fabric members); the vanilla target says {@code remap = true}.
@@ -50,7 +51,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     （乌鸦、皮套、装置）不作处理。</li>
  *     <li>Wathe 的 {@code killPlayer} 调用变为这一击：对刺击射线击中的部位造成 7 点伤害，只有当血量池因此致死时才执行 Wathe 的
  *     击杀。血量池不适用时，以及化鸦乌鸦被解析为其主人时（此时数据包的 id 不是受害者的 id），原调用原样执行。</li>
- *     <li>受害者承受住这一击后，跳过 Wathe 对小刀的 {@code ItemCooldownManager.set}：冷却是为致命一击支付的，沿用 Wathe 自身的
+ *     <li>不付出任何代价的一击（未致死的伤害，或被免疫判为无效的一击）之后，跳过 Wathe 对小刀的
+ *     {@code ItemCooldownManager.set}：冷却是为致命一击以及被护盾整个吸收的一击支付的（所有者，2026-11-30），沿用 Wathe 自身的
  *     公式以及该调用上的全部修正。</li>
  * </ol>
  * Wathe 的记录、刺击音效与挥手对每一次被接受的刺击都会执行，无论是否致命。类级 {@code remap = false}（Wathe 与 Fabric 成员）；

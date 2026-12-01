@@ -32,7 +32,29 @@ public enum EventSoundGroup {
     SHIELD_CLANG("shield_clang", "option.sparkdlc.event_sound_volume.shield_clang"),
     LAST_STAND_FINAL_MOMENT("last_stand_final_moment", "option.sparkdlc.event_sound_volume.last_stand_final_moment"),
     /** The Sphinx Hao's 《Fade》 during 豪气冲天 (2026-11-17). 狮身豪「豪气冲天」期间的《Fade》。 */
-    SPHINX_HAO_FADE("sphinx_hao_fade", "option.sparkdlc.event_sound_volume.sphinx_hao_fade");
+    SPHINX_HAO_FADE("sphinx_hao_fade", "option.sparkdlc.event_sound_volume.sphinx_hao_fade"),
+    // 2026-12-01: every remaining sound event of the mod's own sounds.json got a group, one per role kit, item or
+    // feature (the build's verifyEventSoundCoverage keeps it that way).
+    // 2026-12-01：本模组 sounds.json 中其余的声音事件都有了分组，按角色套件、道具或功能各一个（构建中的
+    // verifyEventSoundCoverage 保证以后也如此）。
+    SABOTAGE("sabotage", "option.sparkdlc.event_sound_volume.sabotage"),
+    M67_GRENADE("m67_grenade", "option.sparkdlc.event_sound_volume.m67_grenade"),
+    BOMBER_DRONE("bomber_drone", "option.sparkdlc.event_sound_volume.bomber_drone"),
+    PARTYGOER("partygoer", "option.sparkdlc.event_sound_volume.partygoer"),
+    HUNTER_SHOTGUN("hunter_shotgun", "option.sparkdlc.event_sound_volume.hunter_shotgun"),
+    SPECTER_OTHERWORLD_BGM("specter_otherworld_bgm", "option.sparkdlc.event_sound_volume.specter_otherworld_bgm"),
+    MINI_WITHER("mini_wither", "option.sparkdlc.event_sound_volume.mini_wither"),
+    TAOTIE_HEAD("taotie_head", "option.sparkdlc.event_sound_volume.taotie_head"),
+    M1903A4_RIFLE("m1903a4_rifle", "option.sparkdlc.event_sound_volume.m1903a4_rifle"),
+    USEC_RIFLE("usec_rifle", "option.sparkdlc.event_sound_volume.usec_rifle"),
+    SAVIOR_PISTOL("savior_pistol", "option.sparkdlc.event_sound_volume.savior_pistol"),
+    SAVIOR_LIGHTSABER("savior_lightsaber", "option.sparkdlc.event_sound_volume.savior_lightsaber"),
+    SEEKER_DEVICES("seeker_devices", "option.sparkdlc.event_sound_volume.seeker_devices"),
+    BLIND_CANE("blind_cane", "option.sparkdlc.event_sound_volume.blind_cane"),
+    BEAR_LAUNCHER("bear_launcher", "option.sparkdlc.event_sound_volume.bear_launcher"),
+    BEAR_GEAR("bear_gear", "option.sparkdlc.event_sound_volume.bear_gear"),
+    BEAR_TINNITUS("bear_tinnitus", "option.sparkdlc.event_sound_volume.bear_tinnitus"),
+    KNIGHT_DUEL("knight_duel", "option.sparkdlc.event_sound_volume.knight_duel");
 
     private final String serializedName;
     private final String translationKey;

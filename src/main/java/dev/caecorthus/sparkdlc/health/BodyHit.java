@@ -90,6 +90,8 @@ public final class BodyHit {
     /** The body points of a shared hit. / 分担式受击的部位伤害点数。 */
     private final int sharedPoints;
     private final boolean armored;
+    /** The body points of a condition, per part; null for a hit. / 伤病状态逐部位的部位伤害点数；受击为 null。 */
+    private final int @Nullable [] conditionPoints;
 
     private BodyHit(Builder builder, float[] amounts, float amount) {
         this.victim = builder.victim;
@@ -106,6 +108,7 @@ public final class BodyHit {
         this.sharedTargets = builder.sharedTargets;
         this.sharedPoints = builder.sharedPoints;
         this.armored = builder.armored;
+        this.conditionPoints = builder.conditionPoints;
     }
 
     /**
@@ -176,7 +179,18 @@ public final class BodyHit {
      * 对所有规则生效。
      */
     public boolean offeredToShields() {
-        return !ignoresShields && (killer != null || weapon);
+        return conditionPoints == null && !ignoresShields && (killer != null || weapon);
+    }
+
+    /**
+     * Whether this is the damage of a condition rather than a hit ({@link Builder#asCondition}): a bleed tick or the
+     * strain of a broken limb. No rule is asked about it, it meets no armour, nothing overflows from it and it is
+     * never a wound ({@link BodyWoundListener}).
+     * 这是否是伤病状态造成的伤害而非一次受击（{@link Builder#asCondition}）：出血跳伤或骨折肢体的劳损。不就它询问任何规则，
+     * 它不经过护甲、不产生溢出，也绝不算作伤口（{@link BodyWoundListener}）。
+     */
+    public boolean condition() {
+        return conditionPoints != null;
     }
 
     /** The vanilla damage points of the whole hit. / 整次受击的原版伤害点数。 */
@@ -209,12 +223,25 @@ public final class BodyHit {
         return armored;
     }
 
+    /** The condition's body points per part, a copy; null for a hit. / 伤病状态逐部位的部位伤害点数（副本）；受击为 null。 */
+    int @Nullable [] conditionPoints() {
+        return conditionPoints == null ? null : conditionPoints.clone();
+    }
+
     void runOnLanding() {
         onLanding.run();
     }
 
     /** Whether there is anything to land. / 是否有任何东西可落下。 */
     boolean carriesDamage() {
+        if (conditionPoints != null) {
+            for (int points : conditionPoints) {
+                if (points > 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
         if (sharedTargets != null) {
             return sharedPoints > 0;
         }
@@ -258,6 +285,7 @@ public final class BodyHit {
         private float @Nullable [] eachAmounts;
         private boolean armored = true;
         private boolean shaped;
+        private int @Nullable [] conditionPoints;
 
         private Builder(ServerPlayerEntity victim, DamageSource source, @Nullable ServerPlayerEntity killer,
                         Identifier deathReason) {
@@ -293,6 +321,7 @@ public final class BodyHit {
             }
             this.eachAmounts = each;
             this.sharedTargets = null;
+            this.conditionPoints = null;
             this.armored = true;
             this.shaped = true;
             return this;
@@ -313,7 +342,45 @@ public final class BodyHit {
             this.sharedPoints = points;
             this.sharedAmount = points > 0 ? amount : 0.0F;
             this.eachAmounts = null;
+            this.conditionPoints = null;
             this.armored = armored;
+            this.shaped = true;
+            return this;
+        }
+
+        /**
+         * The damage of a condition, not a hit: each part loses its own {@code points} body points (indexed by
+         * {@link BodyPart#ordinal()}, 0 for a part it leaves alone) down to zero and no further, nothing overflows to
+         * another part, and no armour is met ({@link BodyDamageRules#applyContained}). {@link BodyDamageService#land}
+         * asks no immunity and no shield about it: a bleed tick or a broken limb's strain is the victim's own state,
+         * not somebody's blow, so nothing that answers a blow (a shield's layer, an immunity that voids or is paid
+         * for a blocked hit, an interrupt) is spent or triggered by it. A kill it causes is still an ordinary Wathe
+         * kill, so every kill veto, death-saver and kill hook still answers that kill, as for environment damage,
+         * and a kill they take back is rolled back. It is never reported as a wound ({@link BodyWoundListener}), so a
+         * condition never rolls a new condition. The amounts a rule could read are {@code points / 10}.
+         * 伤病状态造成的伤害，而非一次受击：每个部位各自失去 {@code points} 中自己的部位伤害点数（以 {@link BodyPart#ordinal()}
+         * 为下标，不受影响的部位为 0），扣到零为止，不会溢出到其他部位，也不经过护甲（{@link BodyDamageRules#applyContained}）。
+         * {@link BodyDamageService#land} 不就它询问任何免疫或护盾：出血跳伤或骨折肢体的劳损是受害者自身的状态，并非某人的一击，
+         * 因此任何应对“一击”的东西（护盾的一层、判为无效或因挡下一击而获得报酬的免疫、打断）都不会因它被消耗或触发。它造成的
+         * 击杀仍是一次普通的 Wathe 击杀，所以每一项击杀否决、救死机制与击杀钩子照常回应这次击杀（与环境伤害相同），被取消的
+         * 击杀照常回滚。它绝不会作为伤口报告（{@link BodyWoundListener}），因此伤病状态绝不会掷出新的伤病状态。规则可读到的
+         * 数值为 {@code points / 10}。
+         */
+        public Builder asCondition(int[] points) {
+            if (points.length != PARTS.length) {
+                throw new IllegalArgumentException("one amount per body part: " + points.length);
+            }
+            int[] each = new int[PARTS.length];
+            float[] amounts = new float[PARTS.length];
+            for (int part = 0; part < each.length; part++) {
+                each[part] = Math.max(0, points[part]);
+                amounts[part] = each[part] / (float) BodyDamageRules.VANILLA_DAMAGE_SCALE;
+            }
+            this.conditionPoints = each;
+            this.eachAmounts = amounts;
+            this.sharedTargets = null;
+            this.armored = false;
+            this.weapon = false;
             this.shaped = true;
             return this;
         }
@@ -441,6 +508,8 @@ public final class BodyHit {
                 throw new IllegalStateException("a body hit lands something: call on, onEachPart or unarmored");
             }
             if (eachAmounts != null) {
+                // asCondition keeps its exact amounts (onEachPart already dropped what lands nothing).
+                // asCondition 保留其精确数值（onEachPart 已去掉不造成伤害的部分）。
                 float total = 0.0F;
                 for (float value : eachAmounts) {
                     total += value;

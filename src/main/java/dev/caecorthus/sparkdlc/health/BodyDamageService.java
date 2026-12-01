@@ -113,11 +113,13 @@ public final class BodyDamageService {
     private static final double STRIKE_RAY_LENGTH = 16.0;
     private static final double MOVING_SPEED_SQUARED = 1.0E-6;
     private static final BodyArmorSlot[] ARMOR_SLOTS = BodyArmorSlot.values();
-    private static final int PART_COUNT = BodyPart.values().length;
+    private static final BodyPart[] PARTS = BodyPart.values();
+    private static final int PART_COUNT = PARTS.length;
     private static final List<VanillaHitRule> VANILLA_HIT_RULES = new CopyOnWriteArrayList<>();
     private static final List<BodyHitRule> IMMUNITIES = new CopyOnWriteArrayList<>();
     private static final List<BodyHitRule> SHIELDS = new CopyOnWriteArrayList<>();
     private static final List<BodyHitRepeat> REPEATS = new CopyOnWriteArrayList<>();
+    private static final List<BodyWoundListener> WOUND_LISTENERS = new CopyOnWriteArrayList<>();
     /** True while a repeated hit lands, so the repeat is never repeated. / 重复的一击落下期间为真，使其不再被重复。 */
     private static final ThreadLocal<Boolean> REPEATING = ThreadLocal.withInitial(() -> false);
     /** The open frames of {@link #runWithDeferredKills}, innermost first. / {@link #runWithDeferredKills} 已打开的帧，最内层在前。 */
@@ -184,6 +186,17 @@ public final class BodyDamageService {
      */
     public static void registerRepeat(BodyHitRepeat rule) {
         REPEATS.add(Objects.requireNonNull(rule, "rule"));
+    }
+
+    /**
+     * Adds a wound listener ({@link BodyWoundListener}): told, in registration order, what each hit that landed
+     * left its victim lacking once the hit has settled ({@link #land(BodyHit, Runnable)}, step 8). Called at start-up
+     * by the feature that reads wounds; this class names none.
+     * 添加一个伤口监听器（{@link BodyWoundListener}）：每次落下的受击结算完毕后（{@link #land(BodyHit, Runnable)} 第 8 步），按
+     * 注册顺序告知它这一击让受害者缺少了多少血量。由读取伤口的功能在启动时调用；本类不点名任何功能。
+     */
+    public static void registerWoundListener(BodyWoundListener listener) {
+        WOUND_LISTENERS.add(Objects.requireNonNull(listener, "listener"));
     }
 
     /**
@@ -310,8 +323,13 @@ public final class BodyDamageService {
      *     ({@link BodyDamageRules#rolledBack}): {@link BodyHitOutcome#KILL_TAKEN_BACK}. The armour wear stays.
      *     Otherwise {@link BodyHitOutcome#LETHAL}: the victim died, or is outside any round, or something restored
      *     the pool itself while the kill ran ("died and came back"), which this never undoes.</li>
+     *     <li>The wound: what each part lost to the hit and still lacks once it has settled (the pool before the
+     *     hit minus the pool now, never below 0; nothing for a victim who died, whose pool is restored, or for a
+     *     kill that was taken back) is told to every {@link BodyWoundListener}, when any part lacks something.</li>
      * </ol>
-     * With {@link #KILL_LATER} as {@code kill}, steps 6 and 7 wait for the end of {@link #runWithDeferredKills}.
+     * With {@link #KILL_LATER} as {@code kill}, steps 6 to 8 wait for the end of {@link #runWithDeferredKills}.
+     * The damage of a condition ({@link BodyHit#condition()}) skips step 3 (no rule is asked, see
+     * {@link BodyHit.Builder#asCondition}) and step 8, and is written contained ({@link BodyDamageRules#applyContained}).
      *
      * 落点：受击接受评判并写入血量池的唯一位置。本类的所有入口最终都到这里；需要原有入口所不提供的东西（来源位置、穿透、无视
      * 护盾的受击）的武器，自行构造 {@link BodyHit} 并调用它。不按 {@link #applies} 做开关判断：由调用方先行询问。依次为：
@@ -335,14 +353,21 @@ public final class BodyDamageService {
      *     状态，且每个要害部位至少为 1，使得在这一击之前就已致死的血量池不会继续如此（{@link BodyDamageRules#rolledBack}）：
      *     {@link BodyHitOutcome#KILL_TAKEN_BACK}。护甲损耗保留。否则为 {@link BodyHitOutcome#LETHAL}：受害者已死亡，或不在
      *     任何对局中，或在击杀执行期间有逻辑自行恢复了血量池（“死而复返”），这里绝不会撤销它。</li>
+     *     <li>伤口：每个部位因这一击失去、且在其结算后仍然缺少的血量（这一击之前的血量池减去现在的血量池，不低于 0；受害者已死亡
+     *     而血量池被恢复、或击杀被取消时为零）在有任何部位缺少血量时告知每个 {@link BodyWoundListener}。</li>
      * </ol>
-     * 以 {@link #KILL_LATER} 作为 {@code kill} 时，第 6、7 步推迟到 {@link #runWithDeferredKills} 结束时进行。
+     * 以 {@link #KILL_LATER} 作为 {@code kill} 时，第 6 至 8 步推迟到 {@link #runWithDeferredKills} 结束时进行。
+     * 伤病状态造成的伤害（{@link BodyHit#condition()}）跳过第 3 步（不询问任何规则，见 {@link BodyHit.Builder#asCondition}）
+     * 与第 8 步，并以受限方式写入（{@link BodyDamageRules#applyContained}）。
      */
     public static BodyHitOutcome land(BodyHit hit, Runnable kill) {
         ServerPlayerEntity victim = hit.victim();
         if (!hit.carriesDamage()
                 || victim.isSpectator() && !hit.source().isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             return BodyHitOutcome.VOIDED;
+        }
+        if (hit.condition()) {
+            return landCondition(hit, kill);
         }
         BodyHitDispatch.Decision decision = BodyHitDispatch.decide(IMMUNITIES, SHIELDS, hit);
         if (decision.verdict() == BodyHitDispatch.Verdict.VOIDED) {
@@ -369,6 +394,7 @@ public final class BodyDamageService {
             lethal = strikeEachPart(hit, pool, hit.amountsScaledBy(null));
         }
         if (!lethal) {
+            settled(hit, pool, before);
             return BodyHitOutcome.WOUNDED;
         }
         if (kill == KILL_LATER) {
@@ -386,7 +412,71 @@ public final class BodyDamageService {
         } else {
             kill.run();
         }
+        BodyHitOutcome outcome = takeBack(victim, pool, before) ? BodyHitOutcome.KILL_TAKEN_BACK : BodyHitOutcome.LETHAL;
+        settled(hit, pool, before);
+        return outcome;
+    }
+
+    /**
+     * Steps 5 to 7 of {@link #land(BodyHit, Runnable)} for the damage of a condition: no rule, contained, no wound.
+     * {@link #KILL_LATER} is treated as a kill that did nothing (a condition is never part of a foreign kill loop).
+     * {@link #land(BodyHit, Runnable)} 针对伤病状态伤害的第 5 至 7 步：不询问规则、受限写入、不报告伤口。{@link #KILL_LATER}
+     * 视为什么都没做的击杀（伤病状态从不属于外部击杀循环）。
+     */
+    private static BodyHitOutcome landCondition(BodyHit hit, Runnable kill) {
+        ServerPlayerEntity victim = hit.victim();
+        BodyHealthComponent pool = BodyHealthComponent.KEY.get(victim);
+        int[] before = pool.snapshot();
+        hit.runOnLanding();
+        if (!pool.damageContained(hit.conditionPoints())) {
+            return BodyHitOutcome.WOUNDED;
+        }
+        kill.run();
         return takeBack(victim, pool, before) ? BodyHitOutcome.KILL_TAKEN_BACK : BodyHitOutcome.LETHAL;
+    }
+
+    /**
+     * The damage of a condition on {@code victim}: {@code points} body points per part (indexed by
+     * {@link BodyPart#ordinal()}), contained, asked of no rule ({@link BodyHit.Builder#asCondition}), with the
+     * ordinary Wathe kill {@code GameFunctions.killPlayer(victim, true, killer, deathReason)} when the pool is lethal
+     * afterwards, rolled back like any hit when that kill is taken back. {@code killer} is who is credited with such a
+     * death (null: nobody). Not gated ({@link #applies}).
+     * {@code victim} 所受的伤病状态伤害：每个部位 {@code points} 中的部位伤害点数（以 {@link BodyPart#ordinal()} 为下标），受限
+     * 写入，不询问任何规则（{@link BodyHit.Builder#asCondition}）；之后血量池若处于致死状态，则以普通的 Wathe 击杀
+     * {@code GameFunctions.killPlayer(victim, true, killer, deathReason)} 击杀，击杀被取消时与任何受击一样回滚。{@code killer}
+     * 是这种死亡记在谁名下（null：无人）。不做开关判断（{@link #applies}）。
+     */
+    public static BodyHitOutcome damageByCondition(ServerPlayerEntity victim, int[] points,
+                                                   @Nullable ServerPlayerEntity killer, Identifier deathReason) {
+        return land(BodyHit.of(victim, victim.getDamageSources().generic(), killer, deathReason)
+                .asCondition(points)
+                .build());
+    }
+
+    /**
+     * Step 8 of {@link #land(BodyHit, Runnable)}: tells the wound listeners what the hit left lacking.
+     * {@link #land(BodyHit, Runnable)} 第 8 步：告知伤口监听器这一击留下的缺损。
+     */
+    private static void settled(BodyHit hit, BodyHealthComponent pool, int[] before) {
+        if (WOUND_LISTENERS.isEmpty()) {
+            return;
+        }
+        int[] lost = null;
+        for (int part = 0; part < PART_COUNT; part++) {
+            int lacking = before[part] - pool.health(PARTS[part]);
+            if (lacking > 0) {
+                if (lost == null) {
+                    lost = new int[PART_COUNT];
+                }
+                lost[part] = lacking;
+            }
+        }
+        if (lost == null) {
+            return;
+        }
+        for (BodyWoundListener listener : WOUND_LISTENERS) {
+            listener.onWound(hit, lost.clone());
+        }
     }
 
     /**
@@ -416,6 +506,7 @@ public final class BodyDamageService {
                     BodyHitScope.close(deferred.hit());
                 }
                 takeBack(deferred.hit().victim(), deferred.pool(), deferred.before());
+                settled(deferred.hit(), deferred.pool(), deferred.before());
             }
         }
     }

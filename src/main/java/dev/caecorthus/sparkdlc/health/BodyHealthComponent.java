@@ -181,6 +181,20 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
+     * Contained damage ({@link BodyDamageRules#applyContained}: each part its own points, down to zero, nothing
+     * overflows, no armour; {@code damage} indexed by {@link BodyPart#ordinal()}), with one sync; returns whether the
+     * pool is lethal afterwards. Storage only, like {@link #damage(Set, int)}.
+     * 受限伤害（{@link BodyDamageRules#applyContained}：每个部位各扣自己的点数、扣到零为止、不溢出、不计护甲；{@code damage}
+     * 以 {@link BodyPart#ordinal()} 为下标），只同步一次；返回之后血量池是否处于致死状态。与 {@link #damage(Set, int)} 一样仅负责存储。
+     */
+    public boolean damageContained(int[] damage) {
+        if (BodyDamageRules.applyContained(health, damage) > 0) {
+            sync();
+        }
+        return BodyDamageRules.isLethal(health);
+    }
+
+    /**
      * The share of {@code damage} each target that still has health would take right now, before armour
      * ({@link BodyDamageRules#targetShares}); changes nothing.
      * 此刻每个仍有血量的目标部位将分到的 {@code damage} 份额，尚未计护甲（{@link BodyDamageRules#targetShares}）；不做任何修改。

@@ -169,7 +169,8 @@
       "sparkdlc:discoverer_player",
       "sparkdlc:body_health",
       "sparkdlc:health_mode",
-      "sparkdlc:blade_stance"
+      "sparkdlc:blade_stance",
+      "sparkdlc:body_condition"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",
@@ -198,6 +199,7 @@
     "cardinal-components-scoreboard": ">=${cca_version}"
   },
   "suggests": {
+    "wathe_blood": ">=1.1.5",
     "ponder": "*",
     "lambdynlights": ">=3.0.0"
   }

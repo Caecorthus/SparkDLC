@@ -6,6 +6,8 @@ import dev.caecorthus.sparkdlc.SparkDlcParticles;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.achievement.AchievementGalaxy;
+import dev.caecorthus.sparkdlc.client.health.condition.BodyConditionClient;
+import dev.caecorthus.sparkdlc.client.health.condition.WatheBloodRequirement;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementAdvancements;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementClientState;
 import dev.caecorthus.sparkdlc.client.block.ShiningNeonPillarClient;
@@ -266,6 +268,10 @@ public final class SparkDLCClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // Blood - Wathe is required on the client but cannot be a "depends" (a dedicated server never has the
+        // client-only mod): stop here, before anything registers, when it is missing or too old.
+        // Blood - Wathe 在客户端为必需，但不能写成 "depends"（专用服务器上永远没有这个仅客户端模组）：缺失或过旧时在任何注册之前就停止。
+        WatheBloodRequirement.check();
         // Files and key bindings saved under the old names, before any module reads the new ones.
         // 以旧名字保存的文件与按键绑定，要在任何模块读取新名字之前带过来。
         LegacyClientNames.carryOver();
@@ -286,6 +292,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         registerWitchCohortAndPoisonVision();
         registerLateRoleHubs();
         registerBladeClient();
+        registerBodyConditionClient();
     }
 
     /**
@@ -950,6 +957,17 @@ public final class SparkDLCClient implements ClientModInitializer {
         dev.caecorthus.sparkdlc.client.role.civilian.vendetta.VendettaKnifeClientUse.register();
         dev.caecorthus.sparkdlc.client.role.civilian.knight.CrossSwordClientStab.registerBlade();
         dev.caecorthus.sparkdlc.client.role.civilian.fisher.SwordfishClientUse.register();
+    }
+
+    /**
+     * The client half of the body conditions ({@code client.health.condition}): the Pain sharpening, the Tremor scope
+     * shake and the blood drips of bleeding players. Appended after the blade client: it adds one end-of-tick listener
+     * and its session resets, and every earlier registration keeps its place.
+     * 伤病状态的客户端部分（{@code client.health.condition}）：疼痛锐化、战栗开镜抖动与流血玩家的血滴。追加在刀刃客户端之后：它只新增
+     * 一个 tick 结束监听器及其会话重置，之前的每项注册都保持原位。
+     */
+    private static void registerBodyConditionClient() {
+        BodyConditionClient.register();
     }
 
     /** The settings of the mod, loaded in the first start-up step. / 本模组的设置，在启动的第一个步骤中加载。 */

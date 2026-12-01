@@ -1,0 +1,143 @@
+package dev.caecorthus.sparkdlc.health.condition;
+
+import dev.caecorthus.sparkdlc.SparkDLC;
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.entity.effect.StatusEffectCategory;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.entry.RegistryEntry;
+
+/**
+ * The status effects of the body conditions, registered once from {@code SparkDLC#registerBodyHealth}. Stable ids
+ * (all {@code sparkdlc:}); their icons are {@code textures/mob_effect/<id>.png} and their names
+ * {@code effect.sparkdlc.<id>}.
+ *
+ * <p>Mirror effects show the state of {@link BodyConditionComponent} and the body pool; {@link BodyConditionService}
+ * alone adds and removes them, with infinite duration, no particles and an icon, and puts them back if anything else
+ * removes them: {@code minor_bleeding}, {@code moderate_bleeding}, {@code heavy_bleeding},
+ * {@code catastrophic_bleeding} (the one of the player's tier), {@code pain}, {@code tremor}, {@code broken_leg} and
+ * {@code broken_arm} (amplifier = impaired limbs of that kind - 1). Input effects are given by whoever grants them,
+ * with the duration they choose ({@code /effect} works too), and only read here: {@code sedation} and
+ * {@code last_stand} sedate, {@code fear} brings Tremor, {@code bloodlust} is an indicator with no effect yet. A
+ * destroyed stomach has no effect of its own (owner 2026-12-01: the abdomen going dark on the body HUD shows it).</p>
+ *
+ * 伤病状态的状态效果，由 {@code SparkDLC#registerBodyHealth} 注册一次。稳定 id（全部为 {@code sparkdlc:}）；图标为
+ * {@code textures/mob_effect/<id>.png}，名称为 {@code effect.sparkdlc.<id>}。
+ *
+ * <p>镜像效果显示 {@link BodyConditionComponent} 与部位血量池的状态；只有 {@link BodyConditionService} 添加和移除它们，持续时间
+ * 无限、无粒子、显示图标，被其他东西移除时会补回：{@code minor_bleeding}、{@code moderate_bleeding}、{@code heavy_bleeding}、
+ * {@code catastrophic_bleeding}（玩家当前等级对应的那一个）、{@code pain}、{@code tremor}、{@code broken_leg} 与
+ * {@code broken_arm}（等级 = 该类受损肢体数 - 1）。输入效果由授予者给出，持续时间由其决定（{@code /effect} 同样可用），这里只读取：
+ * {@code sedation} 与 {@code last_stand} 带来镇静，{@code fear} 带来战栗，{@code bloodlust} 只是标记，暂无效果。胃部损毁没有
+ * 自己的效果（所有者 2026-12-01：由部位血量 HUD 上腹部变暗来显示）。</p>
+ */
+public final class BodyConditionEffects {
+    private static RegistryEntry<StatusEffect> minorBleeding;
+    private static RegistryEntry<StatusEffect> moderateBleeding;
+    private static RegistryEntry<StatusEffect> heavyBleeding;
+    private static RegistryEntry<StatusEffect> catastrophicBleeding;
+    private static RegistryEntry<StatusEffect> pain;
+    private static RegistryEntry<StatusEffect> tremor;
+    private static RegistryEntry<StatusEffect> brokenLeg;
+    private static RegistryEntry<StatusEffect> brokenArm;
+    private static RegistryEntry<StatusEffect> sedation;
+    private static RegistryEntry<StatusEffect> lastStand;
+    private static RegistryEntry<StatusEffect> fear;
+    private static RegistryEntry<StatusEffect> bloodlust;
+    private static boolean registered;
+
+    private BodyConditionEffects() {
+    }
+
+    public static synchronized void register() {
+        if (registered) {
+            return;
+        }
+        minorBleeding = register("minor_bleeding", StatusEffectCategory.HARMFUL, 0xC94A4A);
+        moderateBleeding = register("moderate_bleeding", StatusEffectCategory.HARMFUL, 0xB02A2A);
+        heavyBleeding = register("heavy_bleeding", StatusEffectCategory.HARMFUL, 0x8E1414);
+        catastrophicBleeding = register("catastrophic_bleeding", StatusEffectCategory.HARMFUL, 0x5C0606);
+        pain = register("pain", StatusEffectCategory.HARMFUL, 0xE0A040);
+        tremor = register("tremor", StatusEffectCategory.HARMFUL, 0x9C8FB8);
+        brokenLeg = register("broken_leg", StatusEffectCategory.HARMFUL, 0x8F6B52);
+        brokenArm = register("broken_arm", StatusEffectCategory.HARMFUL, 0xA7825F);
+        sedation = register("sedation", StatusEffectCategory.BENEFICIAL, 0x7FB8D8);
+        lastStand = register("last_stand", StatusEffectCategory.BENEFICIAL, 0xE8C547);
+        fear = register("fear", StatusEffectCategory.HARMFUL, 0x3D3552);
+        bloodlust = register("bloodlust", StatusEffectCategory.NEUTRAL, 0xD0284F);
+        registered = true;
+    }
+
+    private static RegistryEntry<StatusEffect> register(String id, StatusEffectCategory category, int color) {
+        return Registry.registerReference(Registries.STATUS_EFFECT, SparkDLC.id(id),
+                new BodyConditionEffect(category, color));
+    }
+
+    public static RegistryEntry<StatusEffect> minorBleeding() {
+        return ready(minorBleeding);
+    }
+
+    public static RegistryEntry<StatusEffect> moderateBleeding() {
+        return ready(moderateBleeding);
+    }
+
+    public static RegistryEntry<StatusEffect> heavyBleeding() {
+        return ready(heavyBleeding);
+    }
+
+    public static RegistryEntry<StatusEffect> catastrophicBleeding() {
+        return ready(catastrophicBleeding);
+    }
+
+    /**
+     * The bleeding effect of {@code tier} (1 minor .. 4 catastrophic). / {@code tier}（1 小流血 .. 4 灾难性出血）对应的出血效果。
+     */
+    public static RegistryEntry<StatusEffect> bleeding(int tier) {
+        return switch (BodyConditionRules.clampTier(tier)) {
+            case 1 -> minorBleeding();
+            case 2 -> moderateBleeding();
+            case 3 -> heavyBleeding();
+            case 4 -> catastrophicBleeding();
+            default -> throw new IllegalArgumentException("no bleeding effect for tier " + tier);
+        };
+    }
+
+    public static RegistryEntry<StatusEffect> pain() {
+        return ready(pain);
+    }
+
+    public static RegistryEntry<StatusEffect> tremor() {
+        return ready(tremor);
+    }
+
+    public static RegistryEntry<StatusEffect> brokenLeg() {
+        return ready(brokenLeg);
+    }
+
+    public static RegistryEntry<StatusEffect> brokenArm() {
+        return ready(brokenArm);
+    }
+
+    public static RegistryEntry<StatusEffect> sedation() {
+        return ready(sedation);
+    }
+
+    public static RegistryEntry<StatusEffect> lastStand() {
+        return ready(lastStand);
+    }
+
+    public static RegistryEntry<StatusEffect> fear() {
+        return ready(fear);
+    }
+
+    public static RegistryEntry<StatusEffect> bloodlust() {
+        return ready(bloodlust);
+    }
+
+    private static RegistryEntry<StatusEffect> ready(RegistryEntry<StatusEffect> effect) {
+        if (effect == null) {
+            throw new IllegalStateException("Body condition effects are not registered yet");
+        }
+        return effect;
+    }
+}

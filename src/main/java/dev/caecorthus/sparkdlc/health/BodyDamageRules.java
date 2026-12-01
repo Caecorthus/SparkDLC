@@ -169,6 +169,28 @@ public final class BodyDamageRules {
         return absorbedInAll + overflow(health, remaining);
     }
 
+    /**
+     * Contained damage: each part loses its own {@code damage} (indexed by {@link BodyPart#ordinal()}) down to zero
+     * and no further. Nothing overflows: what a part cannot absorb is lost, a part already at zero takes nothing, and
+     * no other part is touched. No armour. What a condition deals (a bleed tick, the strain of a broken limb, see
+     * {@link BodyHit.Builder#asCondition}). Changes {@code health} in place and returns the points really taken.
+     * 受限伤害：每个部位各自承受 {@code damage} 中自己的数值（以 {@link BodyPart#ordinal()} 为下标），扣到零为止，绝不更多。
+     * 没有任何溢出：部位吸收不了的部分直接作废，已归零的部位不承受任何伤害，其他部位不受影响。不计护甲。这是伤病状态造成的伤害
+     * （出血跳伤、骨折肢体的劳损，见 {@link BodyHit.Builder#asCondition}）。原地修改 {@code health}，返回实际扣除的点数。
+     */
+    public static int applyContained(int[] health, int[] damage) {
+        int absorbedInAll = 0;
+        for (BodyPart part : PARTS) {
+            int index = part.ordinal();
+            int absorbed = Math.min(Math.max(0, damage[index]), health[index]);
+            if (absorbed > 0) {
+                health[index] -= absorbed;
+                absorbedInAll += absorbed;
+            }
+        }
+        return absorbedInAll;
+    }
+
     /** {@link #applyEach(int[], int[], float[])} with no armour. / 不计护甲的 {@link #applyEach(int[], int[], float[])}。 */
     public static int applyEach(int[] health, int[] damage) {
         return applyEach(health, damage, UNARMORED);

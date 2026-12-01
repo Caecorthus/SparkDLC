@@ -564,7 +564,11 @@
     "item.gun.GunShootPayloadPunishmentMixin",
     "role.civilian.demonhunter.DemonHunterPistolBodyHitMixin",
     "item.bat.PlayerEntityBatBodyHitMixin",
-    "item.throwingaxe.ThrowingAxeBodyHitMixin"
+    "item.throwingaxe.ThrowingAxeBodyHitMixin",
+    "health.PlayerEntityBrokenLegSprintMixin",
+    "health.PlayerEntityDestroyedStomachStaminaMixin",
+    "health.GunShootPayloadArmStrainMixin",
+    "health.KnifeStabPayloadArmStrainMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -450,7 +450,8 @@
     "item.blade.BladeStanceReleaseMixin",
     "item.blade.BladeStanceArmPoseMixin",
     "item.blade.BladeStanceFirstPersonMixin",
-    "item.knife.KnifeItemBladeReleaseMixin"
+    "item.knife.KnifeItemBladeReleaseMixin",
+    "health.TremorScopeShakeCameraMixin"
   ],
   "injectors": {
     "defaultRequire": 1

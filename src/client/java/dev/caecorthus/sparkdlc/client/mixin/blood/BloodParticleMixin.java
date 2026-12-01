@@ -17,9 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 在 Wathe Blood 粒子构建前重新着色。它的精灵是 16x16 纯白方块，因此粒子自身的着色通道就是全部颜色——覆盖它们即可得到任意
  * 色相，无需附带纹理。
  *
- * <p>{@code @Pseudo} plus a string target keeps the mixin inert when Wathe Blood is absent: nothing here is required for
- * the mod itself to work.
- * {@code @Pseudo} 加字符串目标使 Wathe Blood 缺席时本 mixin 形同不存在：本模组本身不依赖这里任何东西。</p>
+ * <p>{@code @Pseudo} plus a string target date from when Wathe Blood was optional; since 2026-12-01 it is required on
+ * the client ({@code client.health.condition.WatheBloodRequirement}), and the bleeding drips use the same particle, so
+ * this tint applies to them too.
+ * {@code @Pseudo} 加字符串目标来自 Wathe Blood 还是可选依赖的时候；自 2026-12-01 起它在客户端为必需
+ * （{@code client.health.condition.WatheBloodRequirement}），流血血滴也使用同一粒子，因此本着色同样作用于它们。</p>
  */
 @Pseudo
 @Mixin(targets = "wathe_blood.particle.BloodParticle")

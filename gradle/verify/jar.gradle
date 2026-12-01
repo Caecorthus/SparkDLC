@@ -100,6 +100,15 @@ def modMetadataProblems = { metadata, String expectedVersion, Map<String, String
     if (metadata.depends?.containsKey("ponder") || metadata.suggests?.get("ponder") != "*") {
         problems.add("Ponder must stay an optional suggestion, never a hard dependency")
     }
+    // Blood - Wathe is required on the client but is a client-only mod: a "depends" entry would stop every dedicated
+    // server without its jar, so it is a suggestion here and the client entrypoint checks it
+    // (client.health.condition.WatheBloodRequirement).
+    // Blood - Wathe 在客户端为必需，但它是仅客户端模组：写成 "depends" 会让所有没装其 jar 的专用服务器无法启动，因此这里只是
+    // suggests，由客户端入口检查（client.health.condition.WatheBloodRequirement）。
+    if (["depends", "recommends"].any { metadata.get(it)?.containsKey("wathe_blood") } ||
+            metadata.suggests?.get("wathe_blood") != ">=1.1.5") {
+        problems.add("wathe_blood must be suggested as >=1.1.5 and never a depends or recommends entry")
+    }
 
     def provides = (metadata.provides ?: []).collect { it.toString() }
     providedLegacyIds.each { modId ->

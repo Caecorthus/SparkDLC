@@ -36,6 +36,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Hand;
@@ -155,11 +156,12 @@ public final class SwordfishStabService {
         // Remove before validation/callbacks: even a rejected or replayed request cannot reuse this release.
         // 在校验与回调前移除：被拒绝或重放的数据包也无法复用这次蓄力。
         QualifiedRelease release = RELEASES.remove(attacker.getUuid());
-        ItemStack stack = attacker.getMainHandStack();
         // Body-health mode: a holder who may raise a stance stabs from it, which stands for the qualified release
-        // (accepted below, once the target is known). / 部位血量模式：能举起架势的持有者从架势刺出，架势即代表合格的松手
-        // （在下方确定目标之后接受）。
+        // (accepted below, once the target is known), with the fish in whichever hand the blade mechanic reads
+        // (weaponStack). / 部位血量模式：能举起架势的持有者从架势刺出，架势即代表合格的松手（在下方确定目标之后接受），剑鱼在刀刃
+        // 机制读取的那只手中（weaponStack）。
         boolean fromStance = BladeStance.maySharpen(attacker, PROFILE);
+        ItemStack stack = weaponStack(attacker);
         if (!fromStance && (release == null || !SwordfishRules.qualifiedRelease(release.heldTicks(),
                 attacker.getServerWorld().getTime() - release.releasedAt(),
                 attacker.getServerWorld() == release.world(), stack == release.stack()))
@@ -181,7 +183,7 @@ public final class SwordfishStabService {
         if (entity instanceof SeekerDeviceEntity device) {
             if (SeekerDeviceHits.onSwordfishStab(attacker, device)) {
                 consume(attacker, stack);
-                playStab(attacker, device);
+                playStab(attacker, stack, device);
             }
             return;
         }
@@ -190,7 +192,7 @@ public final class SwordfishStabService {
         if (entity instanceof MagicianPlaybackEntity puppet) {
             if (MagicianPuppetHits.onSwordfishStab(attacker, puppet)) {
                 consume(attacker, stack);
-                playStab(attacker, puppet);
+                playStab(attacker, stack, puppet);
             }
             return;
         }
@@ -201,7 +203,7 @@ public final class SwordfishStabService {
         if (PartygoerWeaponTarget.isPartygoer(entity)) {
             if (PartygoerWeaponTarget.killByWeapon(attacker, entity, SparkDlcDeathReasons.SWORDFISH_STAB)) {
                 consume(attacker, stack);
-                playStab(attacker, entity);
+                playStab(attacker, stack, entity);
             }
             return;
         }
@@ -229,7 +231,7 @@ public final class SwordfishStabService {
         if (!pooled || parried) {
             consume(attacker, stack);
         }
-        playStab(attacker, target);
+        playStab(attacker, stack, target);
         if (parried) {
             return;
         }
@@ -288,11 +290,21 @@ public final class SwordfishStabService {
         // A transferable weapon, not a role skill: silence/fear do not block ordinary knife use either.
         // 可转交的武器而非职业技能：沉默/恐惧同样不封锁普通刀的使用。
         return isParticipant(player) && stack != null && !stack.isEmpty()
-                && stack == player.getMainHandStack() && stack.isOf(SparkDlcItems.swordfish())
+                && stack == weaponStack(player) && stack.isOf(SparkDlcItems.swordfish())
                 && !player.getItemCooldownManager().isCoolingDown(stack.getItem())
                 && !ControlExpertStun.isStunned(player)
                 && !SeekerRemoteSessionService.isLocked(player)
                 && !SparkTraitsApi.blocksWeaponAction(player, stack);
+    }
+
+    /**
+     * The stack the fish is used from: the main hand, as always; in body-health mode, where the holder may raise a
+     * stance, the hand the blade mechanic reads instead (owner 2026-12-01: the off hand when only it holds a blade).
+     * 剑鱼所用的物品堆：一如既往为主手；部位血量模式下持有者能举起架势时，改为刀刃机制读取的那只手（所有者 2026-12-01：只有副手
+     * 持刀时即副手）。
+     */
+    static ItemStack weaponStack(PlayerEntity player) {
+        return BladeStance.maySharpen(player, PROFILE) ? BladeStance.bladeStack(player) : player.getMainHandStack();
     }
 
     // The Fisher's living participant, then status exactly ACTIVE, then not an active Wraith.
@@ -420,12 +432,14 @@ public final class SwordfishStabService {
         attacker.currentScreenHandler.sendContentUpdates();
     }
 
-    private static void playStab(ServerPlayerEntity attacker, Entity target) {
+    private static void playStab(ServerPlayerEntity attacker, ItemStack fish, Entity target) {
         // A crow stand-in hears the stab where the crow was hit. / 乌鸦代入时在乌鸦被命中处播放刺击声。
         if (!BlackRavenCrowHits.playAtSubstitutedCrow(target, WatheSounds.ITEM_KNIFE_STAB, 1.0F, 1.0F)) {
             target.playSound(WatheSounds.ITEM_KNIFE_STAB, 1.0F, 1.0F);
         }
-        attacker.swingHand(Hand.MAIN_HAND, true);
+        // The hand the fish was used from (the off hand for an off-hand stance); a consumed fish leaves an empty stack,
+        // so that hand is read by identity. / 剑鱼所用的那只手（副手架势即副手）；被消耗的剑鱼留下空物品堆，因此按引用判定那只手。
+        attacker.swingHand(attacker.getOffHandStack() == fish ? Hand.OFF_HAND : Hand.MAIN_HAND, true);
     }
 
     public static void clearPlayer(ServerPlayerEntity player) {

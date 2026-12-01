@@ -4,6 +4,7 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Arm;
+import net.minecraft.util.Hand;
 import net.minecraft.util.UseAction;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
@@ -22,11 +23,21 @@ public final class BladeStancePose {
     }
 
     /**
-     * Whether {@code shown}, the stack drawn in {@code holder}'s main hand, is drawn raised.
-     * {@code holder} 主手中所绘制的物品堆 {@code shown} 是否按举起绘制。
+     * Whether {@code shown}, the stack drawn in {@code holder}'s {@code hand}, is drawn raised: that hand is the one
+     * the stance is in ({@link BladeStanceClient#isRaisedIn}; the off hand when only it holds a blade).
+     * {@code holder} 的 {@code hand} 中所绘制的物品堆 {@code shown} 是否按举起绘制：那只手就是架势所在的手
+     * （{@link BladeStanceClient#isRaisedIn}；只有副手持刀时即副手）。
      */
-    public static boolean isRaised(PlayerEntity holder, ItemStack shown) {
-        return BladeStanceClient.isRaisedWith(holder, shown) && shown.getUseAction() == UseAction.SPEAR;
+    public static boolean isRaised(PlayerEntity holder, Hand hand, ItemStack shown) {
+        return BladeStanceClient.isRaisedIn(holder, hand, shown) && shown.getUseAction() == UseAction.SPEAR;
+    }
+
+    /**
+     * The arm that holds {@code hand}'s item: the main arm for the main hand, the other one for the off hand.
+     * 持有 {@code hand} 物品的那条手臂：主手为惯用臂，副手为另一条。
+     */
+    public static Arm armOf(PlayerEntity holder, Hand hand) {
+        return hand == Hand.MAIN_HAND ? holder.getMainArm() : holder.getMainArm().getOpposite();
     }
 
     /**

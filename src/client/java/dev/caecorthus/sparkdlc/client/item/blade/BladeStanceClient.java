@@ -33,7 +33,13 @@ import java.lang.ref.WeakReference;
  * says anything about the stance ({@code BladeStanceComponent.syncsApplied}), whichever comes first; from then on
  * only the component counts. A stab sent during that time reaches the server after the packet that raises the stance,
  * and where the server raised none it is dropped like any other stab outside a stance. The expectation is also given
- * up when the blade leaves the main hand, starts cooling down, or the holder may no longer raise a stance.</p>
+ * up when the blade leaves the hand it was expected in, that hand is no longer the one the mechanic reads, the blade
+ * starts cooling down, or the holder may no longer raise a stance.</p>
+ *
+ * <p>Hands (owner, 2026-12-01): the raised blade is the one in {@code BladeStance.bladeHand}, the main hand or, when
+ * only it holds a blade, the off hand; the synced component carries no hand, because the server ends any stance whose
+ * hand is no longer that one, so every client finds the raised hand from the stacks it already sees
+ * ({@link #isRaisedIn}, {@link #raisedBlade}).</p>
  *
  * <p>With health mode off nothing is ever raised or expected here ({@link #isRaised} is false, and both sources of an
  * expectation ask {@code BladeStance.maySharpen} first).</p>
@@ -46,8 +52,12 @@ import java.lang.ref.WeakReference;
  * 数据包要经过一次往返才到达，在此之前刀会放下，攻击点击也只会是普通左键。因此从客户端发出这类数据包的那一刻起，它就把刀视为
  * 已举起，最多持续 {@link BladeClientRules#PREDICTION_TICKS} 刻，并且只持续到服务端就架势作出任何表示为止
  * （{@code BladeStanceComponent.syncsApplied}），以先到者为准；此后只以组件为准。这段时间内发出的刺击会在举起架势的数据包之后到达
- * 服务端；若服务端并未举起架势，它会像任何架势之外的刺击一样被丢弃。当刀离开主手、进入冷却，或持有者不再可以举起架势时，预期
- * 同样被放弃。</p>
+ * 服务端；若服务端并未举起架势，它会像任何架势之外的刺击一样被丢弃。当刀离开预期它的那只手、那只手不再是机制读取的手、刀进入
+ * 冷却，或持有者不再可以举起架势时，预期同样被放弃。</p>
+ *
+ * <p>手（所有者，2026-12-01）：举起的刀是 {@code BladeStance.bladeHand} 中的那把——主手，或只有副手持刀时的副手；同步组件不携带
+ * 手，因为一旦架势所在的手不再是那只手，服务端就会结束它，所以每个客户端都能从已经看到的物品堆推得举起的手（{@link #isRaisedIn}、
+ * {@link #raisedBlade}）。</p>
  *
  * <p>血量模式关闭时，这里永远不会举起或预期任何架势（{@link #isRaised} 为 false，且预期的两个来源都先询问
  * {@code BladeStance.maySharpen}）。</p>
@@ -60,6 +70,8 @@ public final class BladeStanceClient {
     /** {@code syncsApplied} of the local player's component when the stance was expected. / 预期架势产生时本地玩家组件的 {@code syncsApplied}。 */
     private static int expectedAtSync;
     private static @Nullable BladeProfile expectedProfile;
+    /** The hand the expected stance is raised in. / 预期架势所在的那只手。 */
+    private static Hand expectedHand = Hand.MAIN_HAND;
     private static WeakReference<ClientPlayerEntity> expectedFor = new WeakReference<>(null);
     /**
      * Whether the local player's current use of a blade has met a stance, as of the last client tick: the client's
@@ -92,9 +104,9 @@ public final class BladeStanceClient {
     /**
      * Whether {@code player}'s blade is raised as far as this client shows and acts: the stance of the synced
      * component or, for the local player, the expected stance, and never with health mode off. The caller asks about
-     * the stack it draws or uses itself ({@link #isRaisedWith}).
+     * the hand and stack it draws or uses itself ({@link #isRaisedIn}).
      * 就本客户端的显示与操作而言，{@code player} 的刀是否已举起：已同步组件中的架势，或（对本地玩家）预期架势；血量模式关闭时
-     * 永远为否。调用方自行就其绘制或使用的物品堆发问（{@link #isRaisedWith}）。
+     * 永远为否。调用方自行就其绘制或使用的手与物品堆发问（{@link #isRaisedIn}）。
      */
     public static boolean isRaised(@Nullable PlayerEntity player) {
         if (player == null || player.getWorld() == null) {
@@ -105,21 +117,38 @@ public final class BladeStanceClient {
     }
 
     /**
-     * {@link #isRaised} for a stack that is a blade ({@code BladeProfiles}); the cheap stack test comes first, so for
-     * every other held item nothing else is read. / 针对属于刀刃（{@code BladeProfiles}）的物品堆的 {@link #isRaised}；开销小的
+     * {@link #isRaised} for {@code shown}, the stack drawn or used in {@code hand}: it is a blade
+     * ({@code BladeProfiles}) and {@code hand} is the one the mechanic reads for that player
+     * ({@code BladeStance.bladeHand}, from the real stacks; with a blade in each hand only the main hand is ever
+     * raised). The cheap stack test comes first, so for every other held item nothing else is read.
+     * 针对 {@code hand} 中所绘制或使用的物品堆 {@code shown} 的 {@link #isRaised}：它是刀刃（{@code BladeProfiles}），且
+     * {@code hand} 是机制为该玩家读取的那只手（{@code BladeStance.bladeHand}，按真实物品堆；两只手都持刀时只会举起主手）。开销小的
      * 物品判断在前，因此对其他任何手持物都不会再读取别的状态。
      */
-    public static boolean isRaisedWith(@Nullable PlayerEntity player, ItemStack blade) {
-        return BladeProfiles.of(blade) != null && isRaised(player);
+    public static boolean isRaisedIn(@Nullable PlayerEntity player, Hand hand, ItemStack shown) {
+        return BladeProfiles.of(shown) != null && player != null && BladeStance.bladeHand(player) == hand
+                && isRaised(player);
     }
 
     /**
-     * How much of the local player's stance is left, 0 to 1, for the gauge; meaningful while {@link #isRaisedWith}
-     * holds for the main-hand stack. / 本地玩家的架势还剩多少（0 到 1），供仪表使用；仅当主手物品堆满足 {@link #isRaisedWith} 时
-     * 有意义。
+     * The raised blade of {@code player}, the stack in {@code BladeStance.bladeHand}, or an empty stack when nothing
+     * is raised. / {@code player} 举起的刀，即 {@code BladeStance.bladeHand} 中的物品堆；没有举起任何东西时为空物品堆。
+     */
+    public static ItemStack raisedBlade(@Nullable PlayerEntity player) {
+        if (player == null) {
+            return ItemStack.EMPTY;
+        }
+        Hand hand = BladeStance.bladeHand(player);
+        ItemStack stack = player.getStackInHand(hand);
+        return isRaisedIn(player, hand, stack) ? stack : ItemStack.EMPTY;
+    }
+
+    /**
+     * How much of the local player's stance is left, 0 to 1, for the gauge; meaningful while {@link #raisedBlade}
+     * is not empty. / 本地玩家的架势还剩多少（0 到 1），供仪表使用；仅当 {@link #raisedBlade} 不为空时有意义。
      */
     public static float stanceFill(PlayerEntity player, float partialTick) {
-        BladeProfile profile = BladeProfiles.of(player.getMainHandStack());
+        BladeProfile profile = BladeProfiles.of(BladeStance.bladeStack(player));
         boolean active = BladeStance.isActive(player);
         return BladeClientRules.stanceFill(BladeStance.ticksLeft(player), partialTick,
                 profile == null ? BladeRules.STANCE_TICKS : profile.stanceTicks(), !active);
@@ -134,7 +163,9 @@ public final class BladeStanceClient {
      */
     public static void onRelease(PlayerEntity releasing) {
         ClientPlayerEntity player = MinecraftClient.getInstance().player;
-        if (releasing != player || !player.isUsingItem() || player.getActiveHand() != Hand.MAIN_HAND) {
+        // The release of the hand the mechanic reads, main or off (the server's BladeStanceComponent.released asks
+        // the same). / 机制读取的那只手（主手或副手）的松手（服务端 BladeStanceComponent.released 问的也是这个）。
+        if (releasing != player || !player.isUsingItem() || player.getActiveHand() != BladeStance.bladeHand(player)) {
             return;
         }
         ItemStack stack = player.getActiveItem();
@@ -148,18 +179,18 @@ public final class BladeStanceClient {
                 useMetStance,
                 BladeRules.sharpened(player.getItemUseTime(), profile.windupTicks(player, stack)),
                 profile.alwaysReady(player))) {
-            expect(player, profile);
+            expect(player, profile, player.getActiveHand());
         }
     }
 
     /**
      * The last {@code UseItemCallback} listener, for the local player only (the integrated server fires the same
      * event on its own thread; that is answered with a pass before any client state is read). While a stance is
-     * only expected, the main-hand use key is refused as {@code BladeStance.blocksUse} will refuse it. Otherwise a
+     * only expected, a blade's use key is refused as {@code BladeStance.blocksUse} will refuse it. Otherwise a
      * press that is an instant sharpening ({@code BladeStance.sharpensAtOnce}) is where the server raises the stance,
      * so the client expects it from here; the press itself passes on to the weapon's {@code use}.
      * 最后一个 {@code UseItemCallback} 监听器，只针对本地玩家（集成服务端会在自己的线程上触发同一事件；对它在读取任何客户端状态
-     * 之前即以 pass 作答）。架势仅为预期时，主手的使用键被拒绝，与之后 {@code BladeStance.blocksUse} 的拒绝一致。否则，属于
+     * 之前即以 pass 作答）。架势仅为预期时，刀的使用键被拒绝，与之后 {@code BladeStance.blocksUse} 的拒绝一致。否则，属于
      * “立刻磨好”的按键（{@code BladeStance.sharpensAtOnce}）正是服务端举起架势的时机，因此客户端从这里开始预期它；按键本身继续
      * 交给武器的 {@code use}。
      */
@@ -171,23 +202,25 @@ public final class BladeStanceClient {
         ClientPlayerEntity player = MinecraftClient.getInstance().player;
         if (isExpected(player)) {
             BladeProfile profile = BladeProfiles.of(stack);
-            return BladeClientRules.refusesUse(true, hand == Hand.MAIN_HAND, profile != null,
+            return BladeClientRules.refusesUse(true, profile != null,
+                    profile != null && profile.alwaysReady(player),
                     profile != null && profile.raisesInStance(player, stack))
                     ? TypedActionResult.fail(stack) : TypedActionResult.pass(stack);
         }
         if (BladeStance.sharpensAtOnce(player, hand)) {
             BladeProfile profile = BladeProfiles.of(stack);
             if (profile != null) {
-                expect(player, profile);
+                expect(player, profile, hand);
             }
         }
         return TypedActionResult.pass(stack);
     }
 
-    private static void expect(ClientPlayerEntity player, BladeProfile profile) {
+    private static void expect(ClientPlayerEntity player, BladeProfile profile, Hand hand) {
         expectedTicks = BladeClientRules.PREDICTION_TICKS;
         expectedAtSync = BladeStanceComponent.KEY.get(player).syncsApplied();
         expectedProfile = profile;
+        expectedHand = hand;
         expectedFor = new WeakReference<>(player);
     }
 
@@ -205,14 +238,15 @@ public final class BladeStanceClient {
         }
         if (expectedTicks > 0) {
             expectedTicks--;
-            ItemStack held = player.getMainHandStack();
+            ItemStack held = player.getStackInHand(expectedHand);
             if (expectedTicks == 0 || !isExpected(player) || expectedProfile == null || !expectedProfile.matches(held)
+                    || BladeStance.bladeHand(player) != expectedHand
                     || player.getItemCooldownManager().isCoolingDown(held.getItem())
                     || !BladeStance.maySharpen(player, expectedProfile)) {
                 forgetExpectation();
             }
         }
-        boolean usesBlade = player.isUsingItem() && player.getActiveHand() == Hand.MAIN_HAND
+        boolean usesBlade = player.isUsingItem() && player.getActiveHand() == BladeStance.bladeHand(player)
                 && BladeProfiles.of(player.getActiveItem()) != null;
         useMetStance = usesBlade && (useMetStance || BladeStance.isActive(player));
     }
@@ -220,6 +254,7 @@ public final class BladeStanceClient {
     private static void forgetExpectation() {
         expectedTicks = 0;
         expectedProfile = null;
+        expectedHand = Hand.MAIN_HAND;
         expectedFor = new WeakReference<>(null);
     }
 

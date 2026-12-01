@@ -41,15 +41,49 @@ public final class BladeClientRules {
     }
 
     /**
-     * Whether a press of the attack key is a stab of the main-hand blade instead of a vanilla attack: the blade is
-     * raised, the holder is not a spectator, the blade is not cooling down and the traits do not block the holder's
+     * Whether a press of the attack key is a stab of the raised blade (in either hand, {@code BladeStance.bladeHand})
+     * instead of a vanilla attack: the blade is raised, the holder is not a spectator, the blade is not cooling down and the traits do not block the holder's
      * weapon action (the server refuses all three). With no target in reach such a press is
      * a pure miss: vanilla's attack does not run for it either.
-     * 按下攻击键是否是主手刀刃的一次刺击而非原版攻击：刀已举起、持有者不是旁观者、刀不在冷却中，并且词条没有禁用持有者的武器
+     * 按下攻击键是否是举起的刀（任一只手，{@code BladeStance.bladeHand}）的一次刺击而非原版攻击：刀已举起、持有者不是旁观者、刀不在冷却中，并且词条没有禁用持有者的武器
      * 动作（这三种情况服务端都会拒绝）。距离内没有目标时，这样的按下是一次纯粹的挥空，原版攻击同样不会执行。
      */
     public static boolean stabsOnClick(boolean raised, boolean spectator, boolean coolingDown, boolean actionBlocked) {
         return raised && !spectator && !coolingDown && !actionBlocked;
+    }
+
+    /** Where a press of the attack key goes when the raised blade is in the off hand. / 举起的刀在副手时，一次攻击键按下的去向。 */
+    public enum OffHandPress {
+        /** The off-hand blade stabs at the read of the press. / 副手的刀在读取按下时即刺出。 */
+        STAB_NOW,
+        /**
+         * Vanilla's {@code doAttack} for the press decides: it stabs only if no main-hand item claimed the press first.
+         * 由原版为这次按下执行的 {@code doAttack} 决定：只有没有主手物品先占用这次按下时才刺出。
+         */
+        STAB_UNLESS_CLAIMED,
+        /** The press is the main hand's alone. / 这次按下只归主手。 */
+        MAIN_HAND
+    }
+
+    /**
+     * Where a press goes that an off-hand raised blade would stab with (owner 2026-12-01, the main hand wins). A
+     * main-hand item that handles the attack key itself claims the press by cancelling {@code doAttack} at HEAD (the
+     * Potion launcher, AXMC, M16A4, M32A1, Wither Gohei, the Accountant's passbook, the Timekeeper's watch, the Death
+     * Ray...), so outside an item use the stab waits for {@code doAttack}'s body, which runs only when none did
+     * ({@link OffHandPress#STAB_UNLESS_CLAIMED}). During an item use vanilla calls no {@code doAttack}, so there is
+     * nothing to ask: the press is the main hand's when the main hand is the one in use or holds anything at all, and
+     * the off-hand blade, held up by the use key, stabs at once only over an empty main hand.
+     * 副手举起的刀本会用来刺出的一次按下的去向（所有者 2026-12-01，主手优先）。自行处理攻击键的主手物品会在 HEAD 处取消
+     * {@code doAttack} 来占用这次按下（药水炮筒、AXMC、M16A4、M32A1、凋灵御币、会计的存折、守时人的怀表、死光……），因此在
+     * 物品使用之外，刺击要等到 {@code doAttack} 的方法体——只有在没有任何物品占用时它才会执行
+     * （{@link OffHandPress#STAB_UNLESS_CLAIMED}）。物品使用期间原版不调用 {@code doAttack}，无从询问：主手正在使用，或主手
+     * 持有任何东西时，这次按下归主手；被使用键举着的副手刀只有在主手为空时才立即刺出。
+     */
+    public static OffHandPress offHandPress(boolean usingItem, boolean mainHandInUse, boolean mainHandEmpty) {
+        if (!usingItem) {
+            return OffHandPress.STAB_UNLESS_CLAIMED;
+        }
+        return !mainHandInUse && mainHandEmpty ? OffHandPress.STAB_NOW : OffHandPress.MAIN_HAND;
     }
 
     /**
@@ -68,12 +102,14 @@ public final class BladeClientRules {
 
     /**
      * Whether the use key is refused because of a stance the client only expects so far: the same answer
-     * {@code BladeStance.blocksUse} gives once the stance is known, so that no charge is predicted in between.
-     * 使用键是否因一个目前仅为客户端预期的架势而被拒绝：与架势确知之后 {@code BladeStance.blocksUse} 的回答相同，从而在两者之间
-     * 不会预测出一次蓄力。
+     * {@code BladeStance.blocksUse} gives once the stance is known (a blade in either hand, unless its holder is
+     * always ready with it or raises it in the stance as a guard), so that no charge is predicted in between.
+     * 使用键是否因一个目前仅为客户端预期的架势而被拒绝：与架势确知之后 {@code BladeStance.blocksUse} 的回答相同（任一只手中的刀，
+     * 除非其持有者随时可用它刺出，或在架势中把它举起作为格挡），从而在两者之间不会预测出一次蓄力。
      */
-    public static boolean refusesUse(boolean predicted, boolean mainHand, boolean holdsBlade, boolean raisesInStance) {
-        return predicted && mainHand && holdsBlade && !raisesInStance;
+    public static boolean refusesUse(boolean predicted, boolean holdsBlade, boolean alwaysReady,
+                                     boolean raisesInStance) {
+        return predicted && holdsBlade && !alwaysReady && !raisesInStance;
     }
 
     /**

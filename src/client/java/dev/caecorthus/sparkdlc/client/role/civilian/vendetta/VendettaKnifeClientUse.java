@@ -16,7 +16,6 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.world.World;
@@ -66,10 +65,11 @@ public final class VendettaKnifeClientUse {
                 || maxUseTicks - remainingUseTicks < VendettaKnifeRules.MINIMUM_HOLD_TICKS) {
             return;
         }
-        // The release of a main-hand knife that may raise a stance only sharpens it (body-health mode).
-        // 能举起架势的主手刀松手时只是磨刀（部位血量模式）。
-        if (attacker.getActiveHand() == Hand.MAIN_HAND
-                && BladeStance.maySharpen(attacker, VendettaKnifeService.PROFILE)) {
+        // Body-health mode: where the holder may raise a stance the release only sharpens the knife, in either hand
+        // (owner 2026-12-01; the server accepts the knife's stab only from the stance, VendettaKnifeService.use).
+        // 部位血量模式：持有者能举起架势时，松手只是磨刀，任一只手皆然（所有者 2026-12-01；服务端只接受从架势中刺出的一刀，
+        // VendettaKnifeService.use）。
+        if (BladeStance.maySharpen(attacker, VendettaKnifeService.PROFILE)) {
             return;
         }
         Entity target = aimedTarget(attacker);

@@ -22,7 +22,8 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
  * ({@link BladeRules}). {@link #ticksLeft} is how long the stance still lasts, 0 when the player is not in it.
  *
  * <p>The server is the authority. Each server tick it starts the stance when it sees a blade's charge complete (the
- * main-hand blade has been in use for its profile's windup; once per item use, never while a stance runs, never for a
+ * blade in the hand the mechanic reads, {@link BladeStance#bladeHand}, main or off, has been in use for its profile's
+ * windup; once per item use, never while a stance runs, never for a
  * holder who is always ready, and only with the body-health system on for a player who wields the blade in the
  * round, by default one Wathe counts as playing and alive, {@link BladeProfile#mayWield}), counts a running stance down, and ends it when the time is up or the holder no longer keeps it
  * ({@link BladeRules#keepsStance}). A holder who sharpens the weapon at once has it raised by the press of the use
@@ -39,7 +40,8 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
  * 稳定 CCA 契约 {@code sparkdlc:blade_stance}（NEVER_COPY，从不存盘）：磨好的刀的举刀架势（{@link BladeRules}）。
  * {@link #ticksLeft} 为架势剩余的时长，玩家不在架势中时为 0。
  *
- * <p>服务端为权威。每个服务端刻，它在看到某把刀的蓄力完成时开始架势（主手的刀已持续使用达到其配置的前摇；每次使用只生效
+ * <p>服务端为权威。每个服务端刻，它在看到某把刀的蓄力完成时开始架势（机制读取的那只手——{@link BladeStance#bladeHand}，主手或
+ * 副手——中的刀已持续使用达到其配置的前摇；每次使用只生效
  * 一次，架势进行中不生效，对随时可刺的持有者不生效，并且只在部位血量系统开启、玩家在对局中持用这把刀时生效——默认即被 Wathe 认定在局中存活，{@link BladeProfile#mayWield}），对进行中的
  * 架势倒计时，并在时间耗尽或持有者不再满足保持条件时结束它（{@link BladeRules#keepsStance}）。能立刻磨好武器的持有者则由按下
  * 使用键直接举起架势，完全不经过物品使用（{@link BladeStance#sharpenAtOnce}）。松开使用键的操作若在服务端自身计数
@@ -64,12 +66,19 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
     private int ticksLeft;
     /** Server only: the weapon the stance was raised with. / 仅服务端：举起架势时所用的武器。 */
     private @Nullable BladeProfile raised;
-    /** Server only: the hotbar slot the stance was raised from. / 仅服务端：举起架势时所在的快捷栏格。 */
+    /**
+     * Server only: the hand the stance was raised in. Not synced: a client derives it from the stacks
+     * ({@link BladeStance#bladeHand}), since the server ends a stance whose hand is no longer that one.
+     * 仅服务端：举起架势的那只手。不同步：客户端由物品堆推得（{@link BladeStance#bladeHand}），因为一旦那只手不再是机制读取的手，
+     * 服务端就会结束架势。
+     */
+    private Hand hand = Hand.MAIN_HAND;
+    /** Server only: the hotbar slot a main-hand stance was raised from. / 仅服务端：主手架势举起时所在的快捷栏格。 */
     private int slot = -1;
     /**
-     * Server only: how long the main-hand blade had been in use at the last server tick, -1 when none was. A smaller
-     * value than last time is a new item use. / 仅服务端：上一个服务端刻时主手的刀已持续使用的刻数，没有在使用时为 -1。
-     * 数值比上次小即表示开始了一次新的使用。
+     * Server only: how long the blade in the hand the mechanic reads had been in use at the last server tick, -1 when
+     * none was. A smaller value than last time is a new item use. / 仅服务端：上一个服务端刻时机制所读那只手中的刀已持续使用的
+     * 刻数，没有在使用时为 -1。数值比上次小即表示开始了一次新的使用。
      */
     private int lastUseTicks = -1;
     /** Server only: the current item use already raised (or met) a stance. / 仅服务端：当前这次物品使用已经举起过（或遇到过）架势。 */
@@ -101,23 +110,25 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
     }
 
     /**
-     * Server only: whether the stance runs and was raised with {@code profile}.
-     * 仅服务端：架势是否正在进行，且是用 {@code profile} 举起的。
+     * Server only: whether the stance runs and was raised with {@code profile} in {@code hand}.
+     * 仅服务端：架势是否正在进行，且是用 {@code hand} 中的 {@code profile} 举起的。
      */
-    boolean isRaisedWith(BladeProfile profile) {
-        return ticksLeft > 0 && raised == profile;
+    boolean isRaisedWith(BladeProfile profile, Hand hand) {
+        return ticksLeft > 0 && raised == profile && this.hand == hand;
     }
 
     /**
-     * Server only: raises the stance of {@code profile} from the selected hotbar slot. Does not ask whether a stance
-     * may start; its callers do ({@link #serverTick}, {@link #released}, {@link BladeStance#sharpenAtOnce}).
-     * 仅服务端：从当前选中的快捷栏格举起 {@code profile} 的架势。不判断架势能否开始；那是调用方的职责（{@link #serverTick}、
-     * {@link #released}、{@link BladeStance#sharpenAtOnce}）。
+     * Server only: raises the stance of {@code profile} in {@code hand}, from the selected hotbar slot for the main
+     * hand. Does not ask whether a stance may start; its callers do ({@link #serverTick}, {@link #released},
+     * {@link BladeStance#sharpenAtOnce}).
+     * 仅服务端：在 {@code hand} 中举起 {@code profile} 的架势；主手时记下当前选中的快捷栏格。不判断架势能否开始；那是调用方的职责
+     * （{@link #serverTick}、{@link #released}、{@link BladeStance#sharpenAtOnce}）。
      */
-    void start(BladeProfile profile) {
+    void start(BladeProfile profile, Hand hand) {
         ticksLeft = profile.stanceTicks();
         raised = profile;
-        slot = player.getInventory().selectedSlot;
+        this.hand = hand;
+        slot = hand == Hand.MAIN_HAND ? player.getInventory().selectedSlot : -1;
         KEY.sync(player);
     }
 
@@ -128,6 +139,7 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
         }
         ticksLeft = 0;
         raised = null;
+        hand = Hand.MAIN_HAND;
         slot = -1;
         KEY.sync(player);
     }
@@ -154,7 +166,10 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
         if (!(player instanceof ServerPlayerEntity holder)) {
             return;
         }
-        ItemStack used = holder.isUsingItem() && holder.getActiveHand() == Hand.MAIN_HAND
+        // Only a use in the hand the mechanic reads charges: with a blade in each hand that is the main hand.
+        // 只有机制读取的那只手中的使用才算蓄力：两只手都持刀时即主手。
+        Hand bladeHand = BladeStance.bladeHand(holder);
+        ItemStack used = holder.isUsingItem() && holder.getActiveHand() == bladeHand
                 ? holder.getActiveItem() : ItemStack.EMPTY;
         BladeProfile usedBlade = BladeProfiles.of(used);
         int useTicks = usedBlade == null ? -1 : holder.getItemUseTime();
@@ -189,7 +204,7 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
         if (usedBlade != null && BladeRules.raises(sharpened, chargeSpent, false, usedBlade.alwaysReady(holder))
                 && BladeStance.maySharpen(holder, usedBlade)) {
             chargeSpent = true;
-            start(usedBlade);
+            start(usedBlade, bladeHand);
         }
     }
 
@@ -202,7 +217,7 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
      */
     void released() {
         if (!(player instanceof ServerPlayerEntity holder) || !holder.isUsingItem()
-                || holder.getActiveHand() != Hand.MAIN_HAND) {
+                || holder.getActiveHand() != BladeStance.bladeHand(holder)) {
             return;
         }
         ItemStack used = holder.getActiveItem();
@@ -215,17 +230,21 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
         if (BladeRules.raises(sharpened, chargeSpent, ticksLeft > 0, usedBlade.alwaysReady(holder))
                 && BladeStance.maySharpen(holder, usedBlade)) {
             chargeSpent = true;
-            start(usedBlade);
+            start(usedBlade, holder.getActiveHand());
         }
     }
 
     private boolean keeps(ServerPlayerEntity holder) {
-        ItemStack held = holder.getMainHandStack();
+        ItemStack held = holder.getStackInHand(hand);
+        // The stance belongs to its hand, not to one stack: a swap that moves the blade to the other hand ends it, and
+        // so does a blade put into the main hand over an off-hand stance (the main hand wins, BladeStance.bladeHand).
+        // 架势属于它的那只手，而不是某一个物品堆：换手把刀移到另一只手会结束它；副手架势期间主手拿起一把刀同样会结束它
+        // （主手优先，BladeStance.bladeHand）。
         return BladeRules.keepsStance(
                 HealthModeComponent.isEnabled(holder.getWorld()),
                 raised != null && raised.mayWield(holder),
-                raised != null && raised.matches(held),
-                holder.getInventory().selectedSlot == slot,
+                raised != null && raised.matches(held) && BladeStance.bladeHand(holder) == hand,
+                hand == Hand.OFF_HAND || holder.getInventory().selectedSlot == slot,
                 holder.getItemCooldownManager().isCoolingDown(held.getItem()));
     }
 

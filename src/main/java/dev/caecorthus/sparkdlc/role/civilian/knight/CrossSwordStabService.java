@@ -154,10 +154,12 @@ public final class CrossSwordStabService {
         // 在任何校验之前消耗，被拒绝或重放的数据包都无法复用这次松手。
         Release release = RELEASES.remove(player.getUuid());
         ServerWorld world = player.getServerWorld();
-        ItemStack stack = player.getMainHandStack();
         // Body-health mode: a Knight who may raise a stance stabs from it, which stands for the release (accepted
-        // below, after the duel gates). / 部位血量模式：能举起架势的骑士从架势刺出，架势即代表松手（在下方决斗门槛之后接受）。
+        // below, after the duel gates), with the sword in whichever hand the blade mechanic reads (owner 2026-12-01:
+        // the off hand too). / 部位血量模式：能举起架势的骑士从架势刺出，架势即代表松手（在下方决斗门槛之后接受），剑在刀刃机制
+        // 读取的那只手中（所有者 2026-12-01：副手亦可）。
         boolean fromStance = BladeStance.maySharpen(player, PROFILE);
+        ItemStack stack = fromStance ? BladeStance.bladeStack(player) : player.getMainHandStack();
         if (!stack.isOf(SparkDlcItems.crossSword())) {
             return;
         }

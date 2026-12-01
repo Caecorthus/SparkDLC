@@ -18,8 +18,19 @@ import org.jetbrains.annotations.Nullable;
  * key that completes one ({@link #released}); and, for a holder who sharpens the weapon at once
  * ({@link BladeProfile#sharpensInstantly}), the press of the use key itself ({@link #sharpenAtOnce}).</p>
  *
- * <p>What ends a stance, besides its own tick (time up, the blade no longer in the main hand or in its slot, the
- * blade cooling down, the holder dead or out of the round, the body-health system switched off):</p>
+ * <p><b>Hands</b> (owner, 2026-12-01, "刀规则接入副手"). The mechanic reads one hand, {@link #bladeHand}: the main
+ * hand, or the off hand when it holds a blade and the main hand holds none. A blade in the off hand is sharpened,
+ * raised, stabs and ends exactly as one in the main hand. With a blade in each hand the main hand wins and the off-hand
+ * blade takes no part (no charge, no instant sharpening, no stance of its own). A stance belongs to the hand it was
+ * raised in: it ends when its blade leaves that hand (a hand swap included; the stance is a hand's, not one stack's,
+ * so a swap between two blades of the same kind leaves such a blade in the raised hand and the stance goes on) or
+ * when a blade is put into the main hand over an off-hand stance; a main-hand stance also ends with another hotbar
+ * slot, an off-hand one does not. A swap while the blade is in use (a charge, a guard) cancels that use, which ends the stance in any case. The plain
+ * click stays the main hand's (a left-click is a vanilla attack, made with the main hand).</p>
+ *
+ * <p>What ends a stance, besides its own tick (time up, the blade no longer in its hand, in its slot, or no longer the
+ * hand the mechanic reads, the blade cooling down, the holder dead or out of the round, the body-health system
+ * switched off):</p>
  * <ul>
  * <li>a lethal blow, from {@link BladeStrike};</li>
  * <li>an item use that is cancelled instead of released or finished: {@code mixin.item.blade.LivingEntityBladeStanceMixin}
@@ -35,7 +46,14 @@ import org.jetbrains.annotations.Nullable;
  * <p>举起架势的途径：组件的服务端刻看到蓄力完成时；松开使用键使蓄力完成时（{@link #released}）；以及对能立刻磨好武器的持有者
  * （{@link BladeProfile#sharpensInstantly}）而言，按下使用键本身（{@link #sharpenAtOnce}）。</p>
  *
- * <p>除自身的刻（时间耗尽、刀不再位于主手或原快捷栏格、刀进入冷却、持有者死亡或离开对局、部位血量系统被关闭）之外，结束架势的还有：</p>
+ * <p><b>手</b>（所有者，2026-12-01，“刀规则接入副手”）。机制只读取一只手，即 {@link #bladeHand}：主手；或者副手持刀而主手
+ * 不持刀时的副手。副手中的刀与主手中的刀完全一样地磨刀、举起、刺出与结束。两只手都持刀时主手优先，副手的刀不参与（不蓄力、
+ * 不立刻磨好、没有自己的架势）。架势属于举起它的那只手：刀离开那只手（包括换手；架势属于手而不是某一个物品堆，
+ * 因此两把同类刀互换后举起的那只手中仍有一把这样的刀，架势继续）时，或副手架势期间主手拿起一把刀时，架势结束；主手的架势还会
+ * 因切换快捷栏格而结束，副手的不会。刀处于使用中（蓄力、格挡）时换手会取消该次使用，因此无论如何都会结束架势。普通左键仍属于主手（左键是原版攻击，由主手发出）。</p>
+ *
+ * <p>除自身的刻（时间耗尽、刀不再位于其手中、原快捷栏格，或那只手不再是机制读取的手、刀进入冷却、持有者死亡或离开对局、部位血量
+ * 系统被关闭）之外，结束架势的还有：</p>
  * <ul>
  * <li>致命一击，由 {@link BladeStrike} 触发；</li>
  * <li>被取消（而非松手或用完）的物品使用：{@code mixin.item.blade.LivingEntityBladeStanceMixin} 在
@@ -98,19 +116,41 @@ public final class BladeStance {
     }
 
     /**
-     * Both sides: whether the use key is refused because the main-hand blade is already raised. A holder for whom
-     * holding the blade raised is a state of its own ({@link BladeProfile#raisesInStance}) may use it again; the
-     * stance is not restarted by that.
-     * 两端通用：是否因主手的刀已经举起而拒绝使用键。对于保持举起本身就是一种状态的持有者（{@link BladeProfile#raisesInStance}），
-     * 仍可再次使用；架势不会因此重新开始。
+     * Both sides: the hand the blade mechanic reads for {@code holder} ({@link BladeRules#wieldsInOffHand}): the off
+     * hand when it holds a blade and the main hand holds none, otherwise the main hand. Asked with the real stacks,
+     * so the client sees the same hand the server does for any player whose hands it knows.
+     * 两端通用：刀刃机制为 {@code holder} 读取的那只手（{@link BladeRules#wieldsInOffHand}）：副手持刀而主手不持刀时为副手，
+     * 否则为主手。按真实物品堆判定，因此对任何已知其双手物品的玩家，客户端看到的手与服务端相同。
+     */
+    public static Hand bladeHand(PlayerEntity holder) {
+        return BladeRules.wieldsInOffHand(BladeProfiles.of(holder.getMainHandStack()) != null,
+                BladeProfiles.of(holder.getOffHandStack()) != null) ? Hand.OFF_HAND : Hand.MAIN_HAND;
+    }
+
+    /** Both sides: the stack in {@link #bladeHand}. / 两端通用：{@link #bladeHand} 中的物品堆。 */
+    public static ItemStack bladeStack(PlayerEntity holder) {
+        return holder.getStackInHand(bladeHand(holder));
+    }
+
+    /**
+     * Both sides: whether the use key with {@code hand} is refused because a blade is already raised. While the
+     * stance runs no blade starts another charge, in either hand: the raised one would restart nothing, and with a
+     * blade in each hand vanilla would fall through to the off-hand blade, which takes no part
+     * ({@link #bladeHand}). Not refused: a holder for whom holding the blade raised is a state of its own
+     * ({@link BladeProfile#raisesInStance}; the stance is not restarted by that), and a blade that holder stabs with
+     * without any stance ({@link BladeProfile#alwaysReady}, the Kunai, whose use key stabs from either hand).
+     * 两端通用：是否因刀已经举起而拒绝 {@code hand} 的使用键。架势进行期间，任何一只手中的刀都不会再开始蓄力：举起的那把不会
+     * 因此重新开始任何东西，而两只手都持刀时原版会转而尝试副手的刀，后者不参与机制（{@link #bladeHand}）。不拒绝的有：保持举起本身
+     * 就是一种状态的持有者（{@link BladeProfile#raisesInStance}；架势不会因此重新开始），以及该持有者不经架势即可刺出的刀
+     * （{@link BladeProfile#alwaysReady}，苦无：其使用键可从任一只手刺出）。
      */
     public static boolean blocksUse(PlayerEntity player, Hand hand) {
-        if (hand != Hand.MAIN_HAND || !isActive(player)) {
+        if (!isActive(player)) {
             return false;
         }
-        ItemStack stack = player.getMainHandStack();
+        ItemStack stack = player.getStackInHand(hand);
         BladeProfile profile = BladeProfiles.of(stack);
-        return profile != null && !profile.raisesInStance(player, stack);
+        return profile != null && !profile.alwaysReady(player) && !profile.raisesInStance(player, stack);
     }
 
     /**
@@ -141,20 +181,21 @@ public final class BladeStance {
 
     /**
      * Both sides, and nothing is changed: whether a press of the use key with {@code hand} right now is the instant
-     * sharpening of the main-hand blade ({@link BladeRules#sharpensAtOnce}): the holder sharpens that weapon at once
-     * ({@link BladeProfile#sharpensInstantly}), may raise a stance, is not in one, the blade is not cooling down and
-     * the traits do not block the holder's weapon action.
-     * 两端通用，且不改动任何状态：此刻用 {@code hand} 按下使用键是否就是主手刀刃的“立刻磨好”（{@link BladeRules#sharpensAtOnce}）：
-     * 持有者能立刻磨好该武器（{@link BladeProfile#sharpensInstantly}）、可以举起架势、当前不在架势中、刀不在冷却中，并且词条没有
-     * 禁用该持有者的武器动作。
+     * sharpening of the blade in that hand ({@link BladeRules#sharpensAtOnce}): {@code hand} is the one the
+     * mechanic reads ({@link #bladeHand}; with a blade in each hand only the main hand), the holder sharpens that
+     * weapon at once ({@link BladeProfile#sharpensInstantly}), may raise a stance, is not in one, the blade is not
+     * cooling down and the traits do not block the holder's weapon action.
+     * 两端通用，且不改动任何状态：此刻用 {@code hand} 按下使用键是否就是该手中刀刃的“立刻磨好”（{@link BladeRules#sharpensAtOnce}）：
+     * {@code hand} 是机制读取的那只手（{@link #bladeHand}；两只手都持刀时只有主手）、持有者能立刻磨好该武器
+     * （{@link BladeProfile#sharpensInstantly}）、可以举起架势、当前不在架势中、刀不在冷却中，并且词条没有禁用该持有者的武器动作。
      */
     public static boolean sharpensAtOnce(@Nullable PlayerEntity holder, Hand hand) {
         // The cheap switch first: with health mode off nothing else is read. / 先看开销小的开关：血量模式关闭时不再读取别的状态。
-        if (hand != Hand.MAIN_HAND || holder == null || holder.getWorld() == null
-                || !HealthModeComponent.isEnabled(holder.getWorld())) {
+        if (holder == null || holder.getWorld() == null || !HealthModeComponent.isEnabled(holder.getWorld())
+                || hand != bladeHand(holder)) {
             return false;
         }
-        ItemStack stack = holder.getMainHandStack();
+        ItemStack stack = holder.getStackInHand(hand);
         BladeProfile profile = BladeProfiles.of(stack);
         boolean maySharpen = profile != null && maySharpen(holder, profile);
         return maySharpen && BladeRules.sharpensAtOnce(
@@ -179,9 +220,9 @@ public final class BladeStance {
             return false;
         }
         if (holder instanceof ServerPlayerEntity) {
-            BladeProfile profile = BladeProfiles.of(holder.getMainHandStack());
+            BladeProfile profile = BladeProfiles.of(holder.getStackInHand(hand));
             if (profile != null) {
-                BladeStanceComponent.KEY.get(holder).start(profile);
+                BladeStanceComponent.KEY.get(holder).start(profile, hand);
             }
         }
         return true;

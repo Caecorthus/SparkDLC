@@ -342,6 +342,62 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
     }
 
     /**
+     * The Swordfish in the off hand (owner, 2026-12-01, the blade rule takes the off hand): with no blade in the main
+     * hand the off-hand fish charges, raises the stance, stabs 70 from it with an off-hand swing, and is consumed by
+     * the lethal stab, which ends the stance. With the fish in both hands the off-hand one is not even raised (the main
+     * hand wins); with health mode off the off-hand fish is refused, as before.
+     * 副手的剑鱼（所有者，2026-12-01，刀规则接入副手）：主手没有刀时，副手的剑鱼蓄力、举起架势、从架势中刺出 70 点并挥动副手，
+     * 致命的一刺消耗剑鱼并结束架势。双手都持剑鱼时副手的那条根本举不起来（主手优先）；血量模式关闭时副手的剑鱼与以往一样被拒绝。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theSwordfishSharpensAndStabsFromTheOffHand(TestContext context) {
+        Round on = new Round(context, "fish_off_hand", SparkDlcItems::swordfish);
+        try {
+            on.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            on.join();
+            aim(on.attacker, on.feet, CHEST_UP);
+            ItemStack fish = on.attacker.getMainHandStack();
+            on.attacker.getInventory().setStack(0, ItemStack.EMPTY);
+            on.attacker.setStackInHand(Hand.OFF_HAND, fish);
+            on.use(Hand.OFF_HAND);
+            check(!on.attacker.isUsingItem(), "with health mode off the off-hand fish is refused, as before");
+
+            on.mode.setEnabled(true);
+            on.use(Hand.OFF_HAND);
+            check(on.attacker.isUsingItem() && on.attacker.getActiveHand() == Hand.OFF_HAND,
+                    "with health mode on the off-hand fish is raised");
+            setUseTicks(on.attacker, 11);
+            on.stance.serverTick();
+            check(on.stance.isActive() && on.stance.ticksLeft() == BladeRules.STANCE_TICKS,
+                    "the off-hand charge raises the stance");
+
+            SwordfishStabService.use(on.attacker, on.victim.getId());
+            checkPool(on.body, "an off-hand Swordfish stance stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            check(on.attacker.getOffHandStack() == fish && !fish.isEmpty() && on.stance.isActive(),
+                    "a wound keeps the off-hand fish and the stance");
+            check(on.attacker.preferredHand == Hand.OFF_HAND, "the off-hand stab swings the off hand");
+
+            on.stance.serverTick();
+            SwordfishStabService.use(on.attacker, on.victim.getId());
+            check(on.dead(on.victim), "the second off-hand stab at the chest kills");
+            on.checkBody(on.victim, SparkDlcDeathReasons.SWORDFISH_STAB);
+            check(on.attacker.getOffHandStack().isEmpty(), "the lethal stab consumes the off-hand fish");
+            check(!on.stance.isActive(), "the lethal stab ends the stance");
+            check(!on.dead(on.attacker), "a civilian who killed a killer is not punished");
+
+            // A fish in each hand: the main hand wins. / 双手各一条剑鱼：主手优先。
+            on.attacker.getInventory().setStack(0, new ItemStack(SparkDlcItems.swordfish()));
+            on.attacker.setStackInHand(Hand.OFF_HAND, new ItemStack(SparkDlcItems.swordfish()));
+            on.stance.serverTick();
+            on.use(Hand.OFF_HAND);
+            check(!on.attacker.isUsingItem(), "with a fish in each hand the off-hand one is not raised");
+        } finally {
+            on.restore();
+        }
+        context.complete();
+    }
+
+    /**
      * The Swordfish through a vest (19 of the chest's 70, the vest wearing 7), absorbed by psycho armour (the fish is
      * spent, nobody dies, nobody is punished), and its plain click: 1 point, and a lethal civilian click on a
      * civilian consumes the fish and punishes like a stab.

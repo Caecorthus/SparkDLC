@@ -30,7 +30,8 @@ import java.util.UUID;
  * {@link SparkDlcDeathReasons#BLEED_OUT} credited to the stored player if online; then pain (an impaired limb or a
  * destroyed stomach, not sedated), the continuous pain counter, tremor (200 ticks of it, or Fear, not sedated), and
  * last the mirror effects are reconciled: added or changed only when they differ from what the player has, never
- * re-added every tick. Sedated means the {@code sedation} or the {@code last_stand} effect. Bleeding and fractures are
+ * re-added every tick, and the leg and stomach penalties follow ({@link BodyConditionPenalties}; for anyone the pool
+ * does not cover they are taken off with the mirror effects). Sedated means the {@code sedation} or the {@code last_stand} effect. Bleeding and fractures are
  * not cured by time (owner: no cures yet). Wathe's {@code ResetPlayer} and a committed death clear everything.</p>
  *
  * 伤病状态的服务端部分（所有者 2026-12-01），由 {@code SparkDLC#registerBodyHealth} 注册一次。这里的一切只作用于部位血量池覆盖的
@@ -41,7 +42,8 @@ import java.util.UUID;
  * {@code BodyWoundListener}），再逐个处理在线玩家（{@link #tick}）：间隔到时进行出血跳伤，每个未损毁的部位失去当前等级的点数，
  * 受限写入且不询问任何规则（{@link BodyDamageService#damageByCondition}），致死时以 {@link SparkDlcDeathReasons#BLEED_OUT}
  * 击杀，记在保存的玩家名下（若其在线）；然后是疼痛（有受损的肢体或胃部损毁，且未镇静）、持续疼痛计数、战栗（持续疼痛 200 刻或
- * 恐惧，且未镇静），最后核对镜像效果：只在与玩家现有效果不同时才添加或修改，绝不每刻重新添加。镇静指拥有 {@code sedation} 或
+ * 恐惧，且未镇静），最后核对镜像效果：只在与玩家现有效果不同时才添加或修改，绝不每刻重新添加，随后是腿部与胃部惩罚（{@link BodyConditionPenalties}；
+ * 对血量池不覆盖的玩家，它们与镜像效果一起被移除）。镇静指拥有 {@code sedation} 或
  * {@code last_stand} 效果。出血与骨折不会随时间痊愈（所有者：暂无治疗手段）。Wathe 的 {@code ResetPlayer} 与真正落定的死亡会
  * 清空一切。</p>
  */
@@ -117,6 +119,7 @@ public final class BodyConditionService {
         reconcile(player, BodyConditionEffects.tremor(), tremor ? 0 : -1);
         reconcile(player, BodyConditionEffects.brokenLeg(), legs - 1);
         reconcile(player, BodyConditionEffects.brokenArm(), arms - 1);
+        BodyConditionPenalties.tick(player, condition, legs, sedated);
     }
 
     /** The bleed tick of {@code tier}: every part that is not destroyed loses the tier's points. / {@code tier} 的出血跳伤。 */
@@ -189,5 +192,6 @@ public final class BodyConditionService {
         reconcile(player, BodyConditionEffects.tremor(), -1);
         reconcile(player, BodyConditionEffects.brokenLeg(), -1);
         reconcile(player, BodyConditionEffects.brokenArm(), -1);
+        BodyConditionPenalties.remove(player);
     }
 }

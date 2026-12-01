@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.event.RoleEvents;
 import dev.caecorthus.sparkdlc.faction.FactionCompatibilityEvents;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHealthService;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionArmStrain;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
@@ -338,6 +339,9 @@ public final class SparkDLC implements ModInitializer {
         // 使上方每个监听器的位置不变；刻末步骤在姿态历史之后执行。
         BodyConditionEffects.register();
         BodyConditionService.register();
+        // The arm strain of a hand action observes Fabric's five interaction callbacks from a phase of its own.
+        // 手部动作造成的手臂劳损在自己的阶段中观察 Fabric 的五个交互回调。
+        BodyConditionArmStrain.register();
     }
 
     /**

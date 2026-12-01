@@ -72,6 +72,20 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
     private int bleedTimer;
     private int painTicks;
     private @Nullable UUID credit;
+    /**
+     * Server only, neither saved nor synced: ticks sprinted while sedated with a fractured leg since the last leg
+     * strain ({@link BodyConditionPenalties}); kept across sprint bursts, cleared with the rest.
+     * 仅服务端，不保存也不同步：自上次腿部劳损以来，在镇静且有骨折腿时疾跑的刻数（{@link BodyConditionPenalties}）；跨越多次
+     * 疾跑累计，随其余状态一起清空。
+     */
+    private int sedatedSprintTicks;
+    /**
+     * Server only, neither saved nor synced: the server tick of the last arm strain roll, so one click that fires
+     * several callbacks rolls once ({@link BodyConditionArmStrain}); -1 for none.
+     * 仅服务端，不保存也不同步：上一次手臂劳损掷骰所在的服务端刻，使一次点击触发多个回调时只掷一次
+     * （{@link BodyConditionArmStrain}）；-1 表示没有。
+     */
+    private long lastArmStrainRollTick = -1L;
 
     public BodyConditionComponent(PlayerEntity player) {
         this.player = player;
@@ -169,6 +183,31 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         painTicks = ticks;
     }
 
+    /** One more sedated sprint tick; returns the new count. / 再记一刻镇静疾跑；返回新的计数。 */
+    int advanceSedatedSprintTicks() {
+        return ++sedatedSprintTicks;
+    }
+
+    void resetSedatedSprintTicks() {
+        sedatedSprintTicks = 0;
+    }
+
+    int sedatedSprintTicks() {
+        return sedatedSprintTicks;
+    }
+
+    /**
+     * Claims the arm strain roll of server tick {@code tick}: true the first time in that tick, false after.
+     * 占用服务端刻 {@code tick} 的手臂劳损掷骰：该刻第一次为 true，之后为 false。
+     */
+    boolean claimArmStrainRoll(long tick) {
+        if (lastArmStrainRollTick == tick) {
+            return false;
+        }
+        lastArmStrainRollTick = tick;
+        return true;
+    }
+
     /** Server only: everything back to nothing, with one sync if a client saw something. / 仅服务端：一切归零，客户端曾看到内容时同步一次。 */
     void clear() {
         boolean tierSeen = tier != 0;
@@ -179,6 +218,8 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         bleedTimer = 0;
         painTicks = 0;
         credit = null;
+        sedatedSprintTicks = 0;
+        lastArmStrainRollTick = -1L;
         if (tierSeen) {
             syncAll();
         } else if (ownerSeen) {

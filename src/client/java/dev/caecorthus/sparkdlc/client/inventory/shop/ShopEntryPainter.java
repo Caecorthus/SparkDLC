@@ -4,8 +4,8 @@ import dev.caecorthus.sparkdlc.client.economy.KillerTeamEconomyClientHooks;
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
 import dev.caecorthus.sparkdlc.client.gui.style.ExpressUi;
 import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
-import dev.caecorthus.sparkdlc.client.sabotage.EngineShopDisplay;
 import dev.caecorthus.sparkdlc.client.text.ShopCurrencyTexts;
+import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.api.event.CanSeeMoney;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
@@ -19,7 +19,9 @@ import net.minecraft.text.MutableText;
 import net.minecraft.text.StringVisitable;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -28,18 +30,23 @@ import java.util.Optional;
  * {@code shop_slot_*} sprite, the item, the remaining stock at the vanilla count position, {@link ExpressUi#veil} while
  * the entry is cooling down (with its seconds) or out of stock, {@link ExpressUi#hover} on an available hovered entry
  * (plus Wathe's own item tooltip, as before), and the price as an {@link ExpressUi#label} under the well instead of
- * Wathe's tooltip box above it. Price colours: {@code TEXT}; {@code ALERT_TEXT} when the player sees money and cannot
- * pay a coin price from the personal plus the shown team balance (still clickable, the server decides);
- * {@code READY_TEXT} for a coin price discounted by the engine bonus. Non-coin currencies (mana, Time Stamps, traffic,
- * hao) keep the glyph and colour {@link ShopCurrencyTexts} gives them, narrowed by {@link #fit} when wider than
- * the well pitch. Coin prices show the number alone (the panel is
- * the coin shop; Wathe's odometer shows the balance). Nothing here changes what a click buys.
+ * Wathe's tooltip box above it. The currency is told by colour alone (owner, 2026-12-01: a glyph after a three-digit
+ * price does not fit the 24 px pitch), with {@link #balanceTail} in the panel header as the legend: a coin price is
+ * the number in {@code COIN} gold, a mana price (Grand Witch spells, the Rift Gate) the number in {@code MANA} purple;
+ * a price the player cannot pay is the darker shade of its own colour ({@link #COIN_SHORT}, {@link #MANA_SHORT};
+ * still clickable, the server decides). A coin price discounted by the engine bonus is gold like any other (owner,
+ * 2026-12-01; it used to be green): only its lower number shows the discount. A coin price is short when the player sees money and the personal plus the shown team balance is below it,
+ * a mana price when the player's mana is. The other currencies (Time Stamps, traffic, hao) keep the glyph and colour
+ * {@link ShopCurrencyTexts} gives them, narrowed by {@link #fit} when wider than the well pitch. Nothing here changes
+ * what a click buys.
  * 在“商店”面板中绘制一个商品（Wathe 的 {@code StoreItemWidget}），取代 Wathe 自己的 {@code renderWidget}：以凹槽加分类角标代替
  * 30x30 的 {@code shop_slot_*} 贴图，画物品、原版数量位置上的剩余库存，冷却中（显示秒数）或缺货时加遮罩，可用商品悬停时加悬停样式
- * （以及与以前相同的 Wathe 物品提示），价格作为凹槽下方的文字标签，不再是其上方的提示框。价格颜色：默认 {@code TEXT}；玩家可见
- * 金币且个人余额加显示中的团队余额付不起金币价时为 {@code ALERT_TEXT}（仍可点击，以服务端为准）；动力加成打折的金币价为
- * {@code READY_TEXT}。非金币货币（魔力、时光邮票、流量、豪度值）保留 {@link ShopCurrencyTexts} 给出的图标与颜色，宽于凹槽间距时由 {@link #fit} 收窄。金币价只显示数字
- * （面板即金币商店，余额由 Wathe 的滚动数字显示）。这里不改变点击购买的内容。
+ * （以及与以前相同的 Wathe 物品提示），价格作为凹槽下方的文字标签，不再是其上方的提示框。货币只靠颜色区分（所有者 2026-12-01：
+ * 三位数价格后加图标放不进 24 像素间距），面板标题的 {@link #balanceTail} 作为图例：金币价为 {@code COIN} 金色数字，魔力价
+ * （大魔女法术、裂隙门）为 {@code MANA} 紫色数字；付不起的价格用其本色的暗色（{@link #COIN_SHORT}、{@link #MANA_SHORT}；仍可点击，
+ * 以服务端为准）。动力加成打折的金币价与其他金币价同为金色（所有者 2026-12-01；以前是绿色），只由更低的数字体现折扣。玩家可见金币且个人余额加显示中的团队余额低于金币价时算付不起，
+ * 魔力低于魔力价时同理。其他货币（时光邮票、流量、豪度值）保留 {@link ShopCurrencyTexts} 给出的图标与颜色，宽于凹槽间距时由
+ * {@link #fit} 收窄。这里不改变点击购买的内容。
  */
 public final class ShopEntryPainter {
     /** Vanilla's stack count: right-aligned at x + 17, y + 9, white. / 原版物品数量位置：右对齐于 x + 17、y + 9。 */
@@ -52,6 +59,11 @@ public final class ShopEntryPainter {
      * 凹槽的几何（{@code InventoryInfoCard.prepare}）。
      */
     private static final int LABEL_MAX_WIDTH = InventoryScreenLayout.SHOP_PITCH - 2;
+    /** A coin / mana price the player cannot pay: its colour darkened. / 付不起的金币价、魔力价：本色的暗色。 */
+    static final int COIN_SHORT = 0xFF94702B;
+    static final int MANA_SHORT = 0xFF7D6796;
+    private static final String COIN_GLYPH = "\uE781";
+    private static final String MANA_GLYPH = "\uE782";
 
     private ShopEntryPainter() {
     }
@@ -95,18 +107,74 @@ public final class ShopEntryPainter {
             widget.screen.renderLimitedInventoryTooltip(context, entry.stack());
         }
         String coins = String.valueOf(entry.price());
-        Text price = SparkDlcServerConnection.isConfirmedServer() ? ShopCurrencyTexts.price(entry, coins)
-                : Text.literal(coins);
-        int color = InventoryCardPaint.TEXT;
-        if (price.getString().equals(coins)) {
-            if (unaffordable(player, entry)) {
-                color = InventoryCardPaint.ALERT_TEXT;
-            } else if (EngineShopDisplay.discounted(entry)) {
-                color = InventoryCardPaint.READY_TEXT;
+        StringVisitable label;
+        int color;
+        switch (currency(entry)) {
+            case MANA -> {
+                int cost = ShopCurrencyTexts.manaCost(entry);
+                label = StringVisitable.plain(String.valueOf(cost));
+                color = WitchPlayerComponent.KEY.get(player).getMana() < cost ? MANA_SHORT : InventoryCardPaint.MANA;
+            }
+            case OTHER -> {
+                label = fit(font, ShopCurrencyTexts.price(entry, coins), LABEL_MAX_WIDTH);
+                color = InventoryCardPaint.TEXT;
+            }
+            default -> {
+                label = StringVisitable.plain(coins);
+                color = unaffordable(player, entry) ? COIN_SHORT : InventoryCardPaint.COIN;
             }
         }
-        ExpressUi.label(context, font, x + ExpressUi.WELL_SIZE / 2 - 1, y + ExpressUi.WELL_SIZE,
-                fit(font, price, LABEL_MAX_WIDTH), color);
+        ExpressUi.label(context, font, x + ExpressUi.WELL_SIZE / 2 - 1, y + ExpressUi.WELL_SIZE, label, color);
+    }
+
+    /**
+     * The 商店 header's legend: for each of coins and mana that a shown entry is paid in, the balance in that colour
+     * and the currency's glyph ("120 ¤  50 ✦"); the coin number (personal plus the shown team balance) only when the
+     * player sees money, else the glyph alone. Null when no entry is paid in either. / “商店”标题栏图例：对显示中商品用到的
+     * 金币与魔力，各显示该颜色的余额加货币图标；金币数字（个人加显示中的团队余额）仅在玩家可见金币时显示，否则只有图标。两种都没用到时为 null。
+     */
+    static @Nullable Text balanceTail(ClientPlayerEntity player, List<LimitedInventoryScreen.StoreItemWidget> entries) {
+        boolean coin = false;
+        boolean mana = false;
+        for (LimitedInventoryScreen.StoreItemWidget widget : entries) {
+            switch (currency(widget.entry)) {
+                case COIN -> coin = true;
+                case MANA -> mana = true;
+                default -> {
+                }
+            }
+        }
+        if (!coin && !mana) {
+            return null;
+        }
+        MutableText tail = Text.empty();
+        if (coin) {
+            if (CanSeeMoney.EVENT.invoker().canSee(player) == CanSeeMoney.Result.ALLOW) {
+                int funds = PlayerShopComponent.KEY.get(player).getBalance()
+                        + KillerTeamEconomyClientHooks.shownTeamBalance(player);
+                tail.append(Text.literal(funds + " ").withColor(InventoryCardPaint.COIN & 0xFFFFFF));
+            }
+            tail.append(Text.literal(COIN_GLYPH));
+        }
+        if (mana) {
+            if (coin) {
+                tail.append(Text.literal("  "));
+            }
+            tail.append(Text.literal(WitchPlayerComponent.KEY.get(player).getMana() + " ")
+                    .withColor(InventoryCardPaint.MANA & 0xFFFFFF));
+            tail.append(Text.literal(MANA_GLYPH));
+        }
+        return tail;
+    }
+
+    /**
+     * The currency an entry is coloured as: coins on a server not confirmed as SparkDLC (as the label was before),
+     * else {@link ShopCurrencyTexts#currency}. / 商品按何种货币着色：未确认为 SparkDLC 的服务器上一律按金币（与以前的标签
+     * 一致），否则取 {@link ShopCurrencyTexts#currency}。
+     */
+    private static ShopCurrencyTexts.Currency currency(ShopEntry entry) {
+        return SparkDlcServerConnection.isConfirmedServer() ? ShopCurrencyTexts.currency(entry)
+                : ShopCurrencyTexts.Currency.COIN;
     }
 
     /**

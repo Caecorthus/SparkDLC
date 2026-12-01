@@ -6322,7 +6322,7 @@ client renders and sends requests. Its `gui.sparkdlc.skills` panel shows only `s
   the Potion Gunner, before the Wind Spirit; the assassin-guess order is the same), never drawn; exact-role
   gates `isRegisteredSkillRole`, `WitchManaRules.isManaRole` and `usesGrandWitchManaEconomy` (the Grand Witch
   economy, starting at 0, D7). `RiftwalkerShopService` appends `sparkdlc_rift_gate` (50 mana, charged in `onBuy`;
-  label in `ShopCurrencyTexts`) to the plain Accomplice entries.
+  cost and label in `ShopCurrencyTexts`, drawn by the 商店 panel as a purple number) to the plain Accomplice entries.
 - **State and packets.** `sparkdlc:rift_session` (player, `NEVER_COPY`, owner-only sync, never persisted) and
   `sparkdlc:rift_gates` (world, server-only). C2S `rift_hop`, `rift_exit`, `rift_gate_close`,
   `rift_gate_console_request` and S2C `rift_gate_console` are registered by `net/RiftwalkerNetworking`; the Control

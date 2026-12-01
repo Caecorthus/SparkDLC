@@ -142,9 +142,11 @@ public final class InventoryShopPanel {
     }
 
     /**
-     * Draws the 商店 panel (frame, header, page text between the arrows) under the entries. Wathe's money stays where
-     * Wathe draws it (top right); it is not repeated in the header.
-     * 在商品之下绘制“商店”面板（边框、标题、箭头之间的页码）。金币仍由 Wathe 画在右上角，标题中不重复。
+     * Draws the 商店 panel (frame, header, page text between the arrows) under the entries. The header's tail is the
+     * currency legend ({@link ShopEntryPainter#balanceTail}: the coin and mana balances in the colours the prices use);
+     * Wathe still draws its own money top right.
+     * 在商品之下绘制“商店”面板（边框、标题、箭头之间的页码）。标题尾注为货币图例（{@link ShopEntryPainter#balanceTail}：
+     * 以价格所用颜色显示金币与魔力余额）；Wathe 仍在右上角绘制自己的金币。
      */
     public static void paint(DrawContext context, TextRenderer font, Screen screen, InventoryScreenLayout.Result layout) {
         InventoryScreenLayout.ShopPanel shop = layout.shop();
@@ -154,14 +156,31 @@ public final class InventoryShopPanel {
         InventoryScreenLayout.Rect box = shop.bounds();
         InventoryScreenLayout.Pages pages = shop.pages();
         int tailInset = pages == null ? 0 : InventoryScreenLayout.PAGE_TAIL_WIDTH + InventoryScreenLayout.GAP;
+        Text legend = screen instanceof LimitedInventoryScreen inventory
+                ? ShopEntryPainter.balanceTail(inventory.player, shown(entries(screen))) : null;
         ExpressUi.panel(context, font, box.x(), box.y(), box.width(), box.height(),
-                Text.translatable(TITLE_KEY).getString(), null, tailInset);
+                Text.translatable(TITLE_KEY).getString(), legend, tailInset);
         if (pages != null) {
             Paging paging = paging(entries(screen), shop);
             String text = (paging.index() + 1) + "/" + paging.count();
             context.drawText(font, text, pages.text().x() - font.getWidth(text) / 2, pages.text().y(),
                     InventoryCardPaint.MUTED, false);
         }
+    }
+
+    /**
+     * The entries on the display page now shown ({@link #place} runs at the head of every render, before the panel is
+     * painted), so the header legend names only the currencies one can see. / 当前显示页上的商品（{@link #place} 在每次
+     * 渲染开头、绘制面板之前运行），使标题图例只列出看得到的货币。
+     */
+    private static List<LimitedInventoryScreen.StoreItemWidget> shown(Entries entries) {
+        List<LimitedInventoryScreen.StoreItemWidget> shown = new ArrayList<>();
+        for (LimitedInventoryScreen.StoreItemWidget entry : entries.onPage()) {
+            if (entry.visible) {
+                shown.add(entry);
+            }
+        }
+        return shown;
     }
 
     /**

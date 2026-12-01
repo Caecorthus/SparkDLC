@@ -214,9 +214,9 @@ public final class ExpressUi {
     // ---- text and furniture ----
 
     /**
-     * 9 px label centred on {@code centerX} without shadow, for the line under a well ({@code TEXT} normal,
-     * {@code ALERT_TEXT} unaffordable, {@code READY_TEXT} discounted, {@code MANA} mana). Icon glyphs keep their own
-     * colours. Returns the drawn width.
+     * 9 px label centred on {@code centerX} without shadow, for the line under a well (shop prices: {@code COIN} or
+     * {@code MANA}, their darker shades when short, {@code TEXT} for the glyph labels of other currencies). Icon glyphs
+     * keep their own colours. Returns the drawn width.
      * 以 {@code centerX} 居中、无阴影的 9 像素标签，用于凹槽下方一行；图标字形保持原色。返回绘制宽度。
      */
     public static int label(DrawContext c, TextRenderer f, int centerX, int y, StringVisitable text, int color) {

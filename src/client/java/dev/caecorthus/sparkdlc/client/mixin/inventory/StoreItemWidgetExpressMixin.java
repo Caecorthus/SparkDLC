@@ -13,12 +13,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * A Wathe shop entry ({@code LimitedInventoryScreen.StoreItemWidget}, which only ever lives on the in-round inventory)
  * is drawn by {@link ShopEntryPainter} in the 商店 panel's look instead of Wathe's {@code renderWidget} (vanilla button
  * sprite, {@code shop_slot_*} frame, white highlight, price tooltip box above the item). This replaced the two former
- * mixins on that method: the non-coin currency labels ({@code ShopCurrencyTexts}) and the engine discount green are
- * drawn by the painter itself. Rendering only: the button's press action ({@code StoreBuyPayload(index)}), hitbox and
+ * mixins on that method: the non-coin currency labels ({@code ShopCurrencyTexts}) are drawn by the painter itself,
+ * and the engine discount's former green tint is gone (a discounted coin price is gold like the rest). Rendering only: the button's press action ({@code StoreBuyPayload(index)}), hitbox and
  * index are Wathe's.
  * Wathe 商店商品（{@code LimitedInventoryScreen.StoreItemWidget}，只存在于局内背包）改由 {@link ShopEntryPainter} 按“商店”面板
  * 外观绘制，取代 Wathe 的 {@code renderWidget}（原版按钮贴图、{@code shop_slot_*} 边框、白色高亮、物品上方的价格提示框）。它取代了
- * 该方法上原有的两个 mixin：非金币货币标签（{@code ShopCurrencyTexts}）与动力折扣绿色由绘制类自己处理。仅为渲染：按钮的按下动作
+ * 该方法上原有的两个 mixin：非金币货币标签（{@code ShopCurrencyTexts}）由绘制类自己处理，动力折扣原有的绿色已取消（打折的金币价与其他金币价同为金色）。仅为渲染：按钮的按下动作
  * （{@code StoreBuyPayload(index)}）、点击范围与下标都保持 Wathe 原样。
  */
 @Mixin(LimitedInventoryScreen.StoreItemWidget.class)

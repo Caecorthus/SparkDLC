@@ -556,9 +556,12 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   round timer stays visible); rows that do not fit go to display pages):
   `InventoryShopPanel.place` (called from `InventoryScreenZones.refresh`) moves Wathe's `StoreItemWidget`s onto the
   layout's shop wells and hides the rest, `ShopEntryPainter` draws each
-  entry (well, category tab, stock, veil, hover, price label: coin number in `TEXT`, `ALERT_TEXT` when unaffordable
-  from the personal plus shown team balance, `READY_TEXT` when the engine bonus discounts it; other currencies through
-  `client/text/ShopCurrencyTexts`), and two `ShopPageArrowWidget`s in the header step the display pages (entries
+  entry (well, category tab, stock, veil, hover, price label; the currency is told by colour alone, owner 2026-12-01:
+  coin number in `COIN` gold, mana number in `MANA` purple, each in a darker shade when the personal plus shown team
+  balance or the player's mana is short, an engine-discounted coin price gold like the rest; Time Stamps,
+  traffic and hao keep their glyph labels from `client/text/ShopCurrencyTexts`, which also says which currency an
+  entry uses), the header tail is the legend (`ShopEntryPainter.balanceTail`: coin and mana balances in those colours
+  with their glyphs), and two `ShopPageArrowWidget`s in the header step the display pages (entries
   that do not fit the rows above the 背包 panel, 7 a page at 427x240 and 21 at 640x360; a client-only index reset when
   the count changes, kept on the same entries when a resize changes the page size) and the Bandit's
   semantic pages (`client/gui/shop/ShopPages`, remembered across reopening; a split shop keeps its panel and arrows

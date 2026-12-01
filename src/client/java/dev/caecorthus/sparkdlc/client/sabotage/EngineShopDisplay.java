@@ -1,30 +1,18 @@
 package dev.caecorthus.sparkdlc.client.sabotage;
 
-import dev.caecorthus.sparkdlc.sabotage.EngineEconomy;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
-import dev.doctor4t.wathe.util.ShopEntry;
 import net.minecraft.client.MinecraftClient;
 
 /**
  * Wathe's shop while the engine is broken. The discounted number itself comes from {@code ShopEntry.price()} on the
- * client thread; the 商店 panel draws a discounted coin price in {@code READY_TEXT} green ({@link #discounted}; no
- * strikethrough of the old price), and this rebuilds an open shop when the bonus starts or ends, since the Charisma
- * trait's entries store the price they were built with. (The green used to be a tint of Wathe's price tag through a
- * mixin; the panel's own price label replaced that tag.)
- * 动力损毁期间的 Wathe 商店。折后的数字本身来自客户端线程上的 ShopEntry.price()；商店面板把打折的金币价格画成 READY_TEXT 绿色
- * （{@link #discounted}；不给原价划线），这里则在加成开始或结束时重建打开着的商店，因为魅力词条的条目保存的是构建时的价格。
- * （绿色过去通过 mixin 染在 Wathe 价签上；面板自己的价格标签取代了那个价签。）
+ * client thread and is drawn in the same gold as every coin price (owner, 2026-12-01: the currency is told by colour,
+ * so the discount no longer has a green of its own); this rebuilds an open shop when the bonus starts or ends, since
+ * the Charisma trait's entries store the price they were built with.
+ * 动力损毁期间的 Wathe 商店。折后的数字本身来自客户端线程上的 ShopEntry.price()，与所有金币价同为金色（所有者 2026-12-01：
+ * 货币由颜色区分，折扣不再有自己的绿色）；这里在加成开始或结束时重建打开着的商店，因为魅力词条的条目保存的是构建时的价格。
  */
 public final class EngineShopDisplay {
     private EngineShopDisplay() {
-    }
-
-    /**
-     * Whether {@code entry}'s price is shown discounted by the engine bonus right now.
-     * {@code entry} 的价格此刻是否显示为动力加成后的折扣价。
-     */
-    public static boolean discounted(ShopEntry entry) {
-        return entry != null && EngineEconomy.shownDiscounted(entry);
     }
 
     /**

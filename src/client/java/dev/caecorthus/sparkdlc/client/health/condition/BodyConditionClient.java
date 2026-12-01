@@ -3,13 +3,17 @@ package dev.caecorthus.sparkdlc.client.health.condition;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.render.ManagedPostEffect;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 
 /**
  * The client half of the body conditions ({@code health.condition}), registered once from {@code SparkDLCClient}:
- * the Pain screen sharpening ({@link PainSharpenRenderer}, drawn from {@code WorldPostEffectsMixin}). It only reacts
- * to the {@code pain} effect the server syncs to the local player, which it only gives while health mode applies.
+ * the Pain screen sharpening ({@link PainSharpenRenderer}, drawn from {@code WorldPostEffectsMixin}), the Tremor scope
+ * shake ({@link TremorScopeShake}, applied by {@code TremorScopeShakeCameraMixin}). Both only react to the
+ * {@code pain} and {@code tremor} effects the server syncs to the local player, which it only gives while health
+ * mode applies.
  * 伤病状态（{@code health.condition}）的客户端部分，由 {@code SparkDLCClient} 注册一次：疼痛画面锐化（{@link PainSharpenRenderer}，
- * 由 {@code WorldPostEffectsMixin} 绘制）。它只响应服务端同步给本地玩家的 {@code pain} 效果，而服务端只在部位血量模式生效时给出它。
+ * 由 {@code WorldPostEffectsMixin} 绘制）与战栗开镜抖动（{@link TremorScopeShake}，由 {@code TremorScopeShakeCameraMixin} 应用）。
+ * 两者只响应服务端同步给本地玩家的 {@code pain} 与 {@code tremor} 效果，而服务端只在部位血量模式生效时给出它们。
  */
 public final class BodyConditionClient {
     private static boolean registered;
@@ -24,8 +28,14 @@ public final class BodyConditionClient {
         registered = true;
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             PainSharpenRenderer.tick(client);
+            TremorScopeShake.tick(client);
         });
         ManagedPostEffect.registerLifecycle(SparkDLC.id("body_pain_sharpen"),
                 PainSharpenRenderer::reset, PainSharpenRenderer::reset, PainSharpenRenderer::close);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            TremorScopeShake.reset();
+        });
+        // Also on JOIN: a proxy backend switch re-joins without a disconnect. / JOIN 时同样重置：代理切换后端时不会断线而是重新加入。
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> TremorScopeShake.reset());
     }
 }

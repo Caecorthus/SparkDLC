@@ -118,10 +118,14 @@ public final class BladeStrike {
      * Registered once from {@code SparkDLC#onInitialize}: the plain click of every blade, as a rule of the health
      * feature. A direct melee hit by a player whose main hand holds a registered blade is worth the profile's plain
      * damage and kills with the profile's death reason; one that costs what a kill costs (a lethal one, or one a
-     * shield absorbed) ends the stance, and the weapon's own {@link BladeProfile.PlainClick} is told so.
+     * shield absorbed) ends the stance, and the weapon's own {@link BladeProfile.PlainClick} is told so. The plain
+     * click stays the main hand's although the rest of the mechanic takes the off hand too (owner, 2026-12-01): a
+     * left-click is a vanilla attack, which is made with the main hand, and Wathe lets it land only for what that hand
+     * holds. An off-hand blade's left-click is its stance stab; outside the stance the click is the main hand's own.
      * 由 {@code SparkDLC#onInitialize} 注册一次：把每把刀的普通左键登记为血量功能的一条规则。主手持有已登记刀刃的玩家的直接近战
      * 命中，按配置的普通伤害计算，并以配置的死因击杀；付出击杀代价的一击（致命，或被护盾吸收）会结束架势，并告知武器自身的
-     * {@link BladeProfile.PlainClick}。
+     * {@link BladeProfile.PlainClick}。尽管机制的其余部分同样接入副手（所有者，2026-12-01），普通左键仍属于主手：左键是原版攻击，
+     * 由主手发出，而 Wathe 只依那只手中的物品决定它能否命中。副手刀的左键就是它在架势中的刺击；架势之外，左键是主手自己的。
      */
     public static synchronized void register() {
         if (registered) {
@@ -153,26 +157,29 @@ public final class BladeStrike {
 
     /**
      * Whether {@code attacker} may stab a victim the pool covers right now, and if so takes the stab: the profile's
-     * blade is in the main hand and not cooling down, the attacker is in the stance raised with it or always ready,
-     * and has not stabbed since the last server tick ({@link BladeRules#acceptsStab}). An accepted stab ends the item
-     * use the blade may still be held in, as the release that used to precede a stab did; the stance goes on. Call
-     * once per stab, after the weapon's own target checks and before anything that a refused stab must not spend
-     * (a parry, a record, a use).
-     * {@code attacker} 此刻能否刺向血量池覆盖的受害者；可以时同时占用这一刺：配置对应的刀在主手且未在冷却，攻击者处于用它举起的
-     * 架势中或随时可刺，并且自上一个服务端刻以来尚未刺过（{@link BladeRules#acceptsStab}）。被接受的刺击会结束刀可能仍处于的
-     * 物品使用，如同以往刺击之前的松手；架势继续。每次刺击调用一次，位于武器自身的目标检查之后、任何不应被一次遭拒的刺击消耗的
-     * 东西（格挡、记录、次数）之前。
+     * blade is in the hand the mechanic reads ({@link BladeStance#bladeHand}: the main hand, or the off hand when only
+     * it holds a blade) and not cooling down, the attacker is in the stance raised with it in that hand or always
+     * ready, and has not stabbed since the last server tick ({@link BladeRules#acceptsStab}). An accepted stab ends
+     * the item use the blade may still be held in, as the release that used to precede a stab did; the stance goes
+     * on. Call once per stab, after the weapon's own target checks and before anything that a refused stab must not
+     * spend (a parry, a record, a use). A stab packet names no hand (Wathe's {@code KnifeStabPayload} has only a
+     * target), so the hand is the one the stance was raised in.
+     * {@code attacker} 此刻能否刺向血量池覆盖的受害者；可以时同时占用这一刺：配置对应的刀在机制读取的那只手中
+     * （{@link BladeStance#bladeHand}：主手，或只有副手持刀时的副手）且未在冷却，攻击者处于在那只手中用它举起的架势中或随时可刺，
+     * 并且自上一个服务端刻以来尚未刺过（{@link BladeRules#acceptsStab}）。被接受的刺击会结束刀可能仍处于的物品使用，如同以往
+     * 刺击之前的松手；架势继续。每次刺击调用一次，位于武器自身的目标检查之后、任何不应被一次遭拒的刺击消耗的东西（格挡、记录、
+     * 次数）之前。刺击数据包不携带手（Wathe 的 {@code KnifeStabPayload} 只有目标），因此出刺的手就是举起架势的那只手。
      */
     public static boolean accepts(ServerPlayerEntity attacker, BladeProfile profile) {
-        return accepts(attacker, profile, Hand.MAIN_HAND);
+        return accepts(attacker, profile, BladeStance.bladeHand(attacker));
     }
 
     /**
-     * {@link #accepts(ServerPlayerEntity, BladeProfile)} for a blade held in {@code hand}. A stance is raised from
-     * the main hand only, so in the off hand only a holder who is always ready stabs (the Kunai, whose use key stabs
-     * from either hand as it always did).
-     * 针对握在 {@code hand} 中的刀的 {@link #accepts(ServerPlayerEntity, BladeProfile)}。架势只能由主手举起，因此副手中只有随时
-     * 可刺的持有者能刺出（苦无：其使用键一如既往地可从任一只手刺出）。
+     * {@link #accepts(ServerPlayerEntity, BladeProfile)} for a blade held in {@code hand}, for a weapon whose own
+     * path knows the hand (the Kunai, whose use key stabs from either hand as it always did). A stance stab is
+     * accepted only from the hand the stance was raised in.
+     * 针对握在 {@code hand} 中的刀的 {@link #accepts(ServerPlayerEntity, BladeProfile)}，供自身路径知道是哪只手的武器使用（苦无：
+     * 其使用键一如既往地可从任一只手刺出）。架势中的刺击只接受来自举起架势那只手的。
      */
     public static boolean accepts(ServerPlayerEntity attacker, BladeProfile profile, Hand hand) {
         BladeStanceComponent stance = BladeStanceComponent.KEY.get(attacker);
@@ -180,7 +187,7 @@ public final class BladeStrike {
         if (!BladeRules.acceptsStab(
                 profile.matches(held),
                 attacker.getItemCooldownManager().isCoolingDown(held.getItem()),
-                hand == Hand.MAIN_HAND && stance.isRaisedWith(profile),
+                stance.isRaisedWith(profile, hand),
                 profile.alwaysReady(attacker),
                 stance.struckThisTick())) {
             return false;

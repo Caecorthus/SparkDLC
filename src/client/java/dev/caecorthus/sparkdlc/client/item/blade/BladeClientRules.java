@@ -41,11 +41,11 @@ public final class BladeClientRules {
     }
 
     /**
-     * Whether a press of the attack key is a stab of the main-hand blade instead of a vanilla attack: the blade is
-     * raised, the holder is not a spectator, the blade is not cooling down and the traits do not block the holder's
+     * Whether a press of the attack key is a stab of the raised blade (in either hand, {@code BladeStance.bladeHand})
+     * instead of a vanilla attack: the blade is raised, the holder is not a spectator, the blade is not cooling down and the traits do not block the holder's
      * weapon action (the server refuses all three). With no target in reach such a press is
      * a pure miss: vanilla's attack does not run for it either.
-     * 按下攻击键是否是主手刀刃的一次刺击而非原版攻击：刀已举起、持有者不是旁观者、刀不在冷却中，并且词条没有禁用持有者的武器
+     * 按下攻击键是否是举起的刀（任一只手，{@code BladeStance.bladeHand}）的一次刺击而非原版攻击：刀已举起、持有者不是旁观者、刀不在冷却中，并且词条没有禁用持有者的武器
      * 动作（这三种情况服务端都会拒绝）。距离内没有目标时，这样的按下是一次纯粹的挥空，原版攻击同样不会执行。
      */
     public static boolean stabsOnClick(boolean raised, boolean spectator, boolean coolingDown, boolean actionBlocked) {
@@ -68,12 +68,14 @@ public final class BladeClientRules {
 
     /**
      * Whether the use key is refused because of a stance the client only expects so far: the same answer
-     * {@code BladeStance.blocksUse} gives once the stance is known, so that no charge is predicted in between.
-     * 使用键是否因一个目前仅为客户端预期的架势而被拒绝：与架势确知之后 {@code BladeStance.blocksUse} 的回答相同，从而在两者之间
-     * 不会预测出一次蓄力。
+     * {@code BladeStance.blocksUse} gives once the stance is known (a blade in either hand, unless its holder is
+     * always ready with it or raises it in the stance as a guard), so that no charge is predicted in between.
+     * 使用键是否因一个目前仅为客户端预期的架势而被拒绝：与架势确知之后 {@code BladeStance.blocksUse} 的回答相同（任一只手中的刀，
+     * 除非其持有者随时可用它刺出，或在架势中把它举起作为格挡），从而在两者之间不会预测出一次蓄力。
      */
-    public static boolean refusesUse(boolean predicted, boolean mainHand, boolean holdsBlade, boolean raisesInStance) {
-        return predicted && mainHand && holdsBlade && !raisesInStance;
+    public static boolean refusesUse(boolean predicted, boolean holdsBlade, boolean alwaysReady,
+                                     boolean raisesInStance) {
+        return predicted && holdsBlade && !alwaysReady && !raisesInStance;
     }
 
     /**

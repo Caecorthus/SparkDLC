@@ -57,14 +57,17 @@ public final class ChargeIndicatorHud {
             return;
         }
         // A raised blade shows its stance instead of a charge, also when the use key holds it up (the stance does not
-        // need the key, and a Close Quarters holder may raise the knife again inside it).
+        // need the key, and a Close Quarters holder may raise the knife again inside it). In either hand: the off
+        // hand's blade when only it holds one (owner 2026-12-01).
         // 举起的刀显示的是架势而非蓄力，使用键把它举着时也是如此（架势不需要按键，狭路相逢的持有者还可以在架势中再次举刀）。
-        boolean raised = BladeStanceClient.isRaisedWith(player, player.getMainHandStack());
+        // 任一只手皆可：只有副手持刀时即副手的刀（所有者 2026-12-01）。
+        ItemStack raisedBlade = BladeStanceClient.raisedBlade(player);
+        boolean raised = !raisedBlade.isEmpty();
         // Cheapest exit first: on almost every frame nothing is being used. 先做开销最小的判断：绝大多数帧里并没有在使用物品。
         if (!raised && !player.isUsingItem()) {
             return;
         }
-        ItemStack stack = raised ? player.getMainHandStack() : player.getActiveItem();
+        ItemStack stack = raised ? raisedBlade : player.getActiveItem();
         Kind kind = raised ? null : ChargeItems.kindOf(stack.getItem());
         if (!raised && kind == null) {
             return;

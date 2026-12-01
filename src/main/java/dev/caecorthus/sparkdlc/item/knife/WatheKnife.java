@@ -37,7 +37,8 @@ import org.jetbrains.annotations.Nullable;
  * time, traits included ({@code SparkTraitsApi.getKnifeWindupTicks}: 11 ticks, 9 with Seasoned, 3 raised with Close
  * Quarters). Three holders sharpen it at once ({@link #sharpensInstantly}): for the Veteran, a Coroner whose disguise
  * lends the instant knife, and the NoellesRoles Scavenger, the press of the use key raises the stance itself, with no
- * windup, no item use and no sound ({@code mixin.item.knife.KnifeItemInstantSharpenMixin}). They stab only from the
+ * windup, no item use and no sound ({@code mixin.item.knife.KnifeItemInstantSharpenMixin}), from either hand
+ * ({@code BladeStance.bladeHand}: the off hand when only it holds a blade). They stab only from the
  * stance like everybody else: outside it their left-click is the plain click, so a holder who only wants to shove
  * somebody cannot kill by accident (owner, 2026-11-30; before that these three stabbed straight from the use key).
  * Nobody stabs with the knife without the stance. A Close Quarters holder may raise the knife again during the
@@ -56,7 +57,8 @@ import org.jetbrains.annotations.Nullable;
  * {@code GameConstants.DeathReasons.KNIFE}（常量本身；NoellesRoles 按引用比较）。按住使用达到现有的蓄力时间即磨好，词条照常
  * 计入（{@code SparkTraitsApi.getKnifeWindupTicks}：11 刻，老练 9 刻，狭路相逢举刀 3 刻）。有三类持有者可以立刻磨好
  * （{@link #sharpensInstantly}）：老兵、伪装借得瞬发刀的验尸官，以及 NoellesRoles 的清道夫——按下使用键本身即举起架势，没有前摇、
- * 不开始物品使用、也没有音效（{@code mixin.item.knife.KnifeItemInstantSharpenMixin}）。他们与其他人一样只能在架势中刺出：架势
+ * 不开始物品使用、也没有音效（{@code mixin.item.knife.KnifeItemInstantSharpenMixin}），任一只手皆可
+ * （{@code BladeStance.bladeHand}：只有副手持刀时即副手）。他们与其他人一样只能在架势中刺出：架势
  * 之外的左键就是普通左键，因此只想把人推开的持有者不会误杀（所有者，2026-11-30；在此之前这三类持有者按下使用键即直接刺出）。
  * 没有人能不经架势用小刀刺出。狭路相逢的持有者在架势期间仍可再次举刀，因为那次举刀就是该词条的格挡。致命的普通左键与致命的
  * 刺击付出相同的代价：老兵扣一次次数，其他人进入 Wathe 的小刀冷却。被护盾整个吸收的左键或刺击同样如此（所有者，2026-11-30）；
@@ -125,12 +127,14 @@ public final class WatheKnife {
 
     /**
      * Whether a knife stab of {@code attacker} at {@code victim} must be dropped: the pool applies to the victim and
-     * the attacker is not in the stance, does not hold the knife in the main hand, has it
-     * cooling down, or already stabbed in this server tick ({@code BladeStrike.accepts}, which also takes the stab).
+     * the attacker is not in the stance, does not hold the knife in the hand the stance was raised in (main or off,
+     * {@code BladeStance.bladeHand}), has it cooling down, or already stabbed in this server tick
+     * ({@code BladeStrike.accepts}, which also takes the stab).
      * False, with nothing touched, where the pool does not apply. Ask once per stab, after the path's own target
      * checks and before its parry, record and costs.
-     * {@code attacker} 刺向 {@code victim} 的一刺是否必须丢弃：血量池适用于受害者，而攻击者不在架势中、主手没有
-     * 持刀、刀在冷却中，或本服务端刻内已经刺过（{@code BladeStrike.accepts}，同时占用这一刺）。血量池不适用时返回 false，且不
+     * {@code attacker} 刺向 {@code victim} 的一刺是否必须丢弃：血量池适用于受害者，而攻击者不在架势中、举起架势的那只手
+     * （主手或副手，{@code BladeStance.bladeHand}）中没有持刀、刀在冷却中，或本服务端刻内已经刺过（{@code BladeStrike.accepts}，
+     * 同时占用这一刺）。血量池不适用时返回 false，且不
      * 改动任何状态。每次刺击询问一次，位于该路径自身的目标检查之后、其格挡、记录与各项代价之前。
      */
     public static boolean refusesStab(ServerPlayerEntity attacker, ServerPlayerEntity victim, boolean standIn) {

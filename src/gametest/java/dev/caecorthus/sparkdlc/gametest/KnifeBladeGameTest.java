@@ -506,6 +506,166 @@ public final class KnifeBladeGameTest implements FabricGameTest {
     }
 
     /**
+     * The off hand (owner, 2026-12-01, "刀规则接入副手"): with the knife in the off hand and no blade in the main hand
+     * (a stick there), the knife is the blade the mechanic reads. A stab outside the stance is refused; the off-hand
+     * charge raises the stance at the windup (and a release two ticks early does, as in the main hand); another hotbar
+     * slot does not end an off-hand stance; a stab from it lands 70 points, costs nothing and swings the off hand; the
+     * lethal stab kills as a knife, pays the knife's cooldown and ends the stance.
+     * 副手（所有者，2026-12-01，“刀规则接入副手”）：小刀在副手而主手没有刀（主手拿一根木棍）时，机制读取的就是这把刀。架势之外的
+     * 刺击被拒绝；副手蓄力在前摇时举起架势（与主手一样，早两刻的松手同样可以）；切换快捷栏格不会结束副手的架势；架势中的一刺造成
+     * 70 点伤害、不付出代价并挥动副手；致命的一刺以小刀击杀、付出小刀冷却并结束架势。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void anOffHandKnifeSharpensStabsAndPaysTheCooldown(TestContext context) {
+        Round round = new Round(context, "off_hand");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(victim);
+            attacker.getInventory().setStack(0, new ItemStack(Items.STICK));
+            attacker.setStackInHand(Hand.OFF_HAND, new ItemStack(WatheItems.KNIFE));
+            check(BladeStance.bladeHand(attacker) == Hand.OFF_HAND && BladeStance.bladeStack(attacker).isOf(WatheItems.KNIFE),
+                    "with no blade in the main hand the off-hand knife is the blade");
+            aim(attacker, round.feet, CHEST_UP);
+
+            round.stab();
+            checkPool(round.body, "an off-hand stab outside the stance", 35, 85, 70, 60, 60, 65, 65);
+            check(!cooling(attacker), "a refused off-hand stab pays nothing");
+
+            // A release two ticks early raises the stance from the off hand too. / 早两刻的松手同样能从副手举起架势。
+            round.useOff();
+            setUseTicks(attacker, WatheKnife.WINDUP_TICKS - 2);
+            attacker.stopUsingItem();
+            check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS,
+                    "a release after nine ticks raises the off-hand stance");
+            BladeStance.end(attacker);
+            stance.serverTick();
+
+            round.useOff();
+            setUseTicks(attacker, WatheKnife.WINDUP_TICKS - 1);
+            stance.serverTick();
+            check(!stance.isActive(), "ten ticks of off-hand charge raise nothing");
+            setUseTicks(attacker, WatheKnife.WINDUP_TICKS);
+            stance.serverTick();
+            check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS,
+                    "eleven ticks of off-hand charge raise the stance");
+            attacker.stopUsingItem();
+            check(stance.isActive(), "releasing the use key keeps the off-hand stance");
+            check(BladeStance.blocksUse(attacker, Hand.OFF_HAND) && !BladeStance.blocksUse(attacker, Hand.MAIN_HAND),
+                    "in the off-hand stance the knife's use key is refused, the stick's is not");
+
+            attacker.getInventory().selectedSlot = 1;
+            stance.serverTick();
+            check(stance.isActive(), "another hotbar slot does not end an off-hand stance");
+            attacker.getInventory().selectedSlot = 0;
+
+            round.stab();
+            checkPool(round.body, "an off-hand stance stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            check(stance.isActive() && !cooling(attacker) && !round.game.isPlayerDead(victim.getUuid()),
+                    "an off-hand stab the victim survived costs nothing and keeps the stance");
+            check(attacker.handSwinging && attacker.preferredHand == Hand.OFF_HAND,
+                    "the off-hand stab swings the off hand: " + attacker.preferredHand);
+
+            stance.serverTick();
+            round.stab();
+            check(round.game.isPlayerDead(victim.getUuid()), "the second off-hand stab at the chest kills");
+            round.checkKnifeBody(victim);
+            check(cooling(attacker), "the lethal off-hand stab pays the knife's cooldown");
+            check(!stance.isActive(), "the lethal off-hand stab ends the stance");
+            stance.serverTick();
+            round.useOff();
+            check(!attacker.isUsingItem() && !stance.isActive(), "a cooling off-hand knife is not raised");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A blade in each hand (owner's decision, 2026-12-01): the main hand wins, as vanilla tries its use first. The
+     * off-hand knife charges nothing and is not sharpened at once; the main-hand knife raises the stance, which then
+     * refuses the use key of both knives and stabs with a main-hand swing. A swap of the two knives leaves a knife in
+     * the raised hand and keeps the stance; a swap that moves the raised knife to the other hand ends it, and so does a
+     * blade put into the main hand over an off-hand stance. The Scavenger sharpens an off-hand knife at once only when
+     * the main hand holds no blade.
+     * 两只手都持刀（所有者决定，2026-12-01）：主手优先，与原版先尝试主手使用的顺序一致。副手的刀不蓄力，也不会立刻磨好；主手的刀
+     * 举起架势，此后两把刀的使用键都被拒绝，刺击挥动的是主手。两把刀互换后举起的那只手中仍有刀，架势保留；把举起的刀换到另一只手
+     * 会结束架势，副手架势期间主手拿起一把刀同样会结束它。清道夫只有在主手没有刀时才会立刻磨好副手的刀。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void withABladeInEachHandTheMainHandWins(TestContext context) {
+        Round round = new Round(context, "both_hands");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(victim);
+            attacker.setStackInHand(Hand.OFF_HAND, new ItemStack(WatheItems.KNIFE));
+            check(BladeStance.bladeHand(attacker) == Hand.MAIN_HAND, "with a knife in each hand the main hand wins");
+
+            round.useOff();
+            check(attacker.isUsingItem() && attacker.getActiveHand() == Hand.OFF_HAND,
+                    "the off-hand knife can still be raised as an item");
+            setUseTicks(attacker, 50);
+            stance.serverTick();
+            check(!stance.isActive(), "the off-hand charge raises nothing while the main hand holds a blade");
+            attacker.stopUsingItem();
+            check(!stance.isActive(), "nor does its release");
+            stance.serverTick();
+
+            round.sharpen();
+            check(BladeStance.blocksUse(attacker, Hand.MAIN_HAND) && BladeStance.blocksUse(attacker, Hand.OFF_HAND),
+                    "in the stance neither knife's use key starts a charge");
+            round.useOff();
+            check(!attacker.isUsingItem() || attacker.getActiveHand() == Hand.MAIN_HAND,
+                    "the off-hand knife is not raised in the stance");
+            aim(attacker, round.feet, CHEST_UP);
+            round.stab();
+            checkPool(round.body, "a main-hand stance stab with a knife in each hand", 35, 15, 70, 60, 60, 65, 65);
+            check(attacker.preferredHand == Hand.MAIN_HAND, "the main-hand stab swings the main hand");
+
+            // A swap of two knives leaves a knife in the raised hand. / 两把刀互换后举起的那只手中仍有刀。
+            stance.serverTick();
+            swapHands(attacker);
+            stance.serverTick();
+            check(stance.isActive(), "a swap of two knives keeps the stance of the main hand");
+
+            // The raised knife moved to the off hand by a swap: the stance ends. / 换手把举起的刀移到副手：架势结束。
+            attacker.setStackInHand(Hand.OFF_HAND, new ItemStack(Items.STICK));
+            swapHands(attacker);
+            stance.serverTick();
+            check(!stance.isActive(), "a swap that moves the raised knife to the other hand ends the stance");
+            check(BladeStance.bladeHand(attacker) == Hand.OFF_HAND, "the knife is now the off hand's");
+
+            // An off-hand stance ends when a blade is put into the main hand. / 主手拿起一把刀会结束副手的架势。
+            round.sharpenOff();
+            attacker.getInventory().setStack(0, new ItemStack(WatheItems.KNIFE));
+            stance.serverTick();
+            check(!stance.isActive(), "a blade put into the main hand ends an off-hand stance");
+
+            // Instant sharpening follows the same hand. / “立刻磨好”遵循同一只手。
+            attacker.clearActiveItem();
+            round.game.addRole(attacker, Noellesroles.SCAVENGER);
+            check(BladeStance.sharpensAtOnce(attacker, Hand.MAIN_HAND) && !BladeStance.sharpensAtOnce(attacker, Hand.OFF_HAND),
+                    "with a knife in each hand only the main hand sharpens at once");
+            attacker.getInventory().setStack(0, new ItemStack(Items.STICK));
+            check(BladeStance.sharpensAtOnce(attacker, Hand.OFF_HAND) && !BladeStance.sharpensAtOnce(attacker, Hand.MAIN_HAND),
+                    "with no blade in the main hand the off-hand knife sharpens at once");
+            round.useOff();
+            check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS && !attacker.isUsingItem(),
+                    "the Scavenger's off-hand use key raises the stance on the spot");
+            stance.serverTick();
+            check(stance.isActive(), "the instant off-hand stance holds");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
      * A stab goes through the armour over the part it strikes: behind a whole Bodyguard vest (20 armour, 9 toughness
      * on the chest slot) 7 vanilla points keep a factor of 1 − (20 − 7 / 4.25) / 25 = 0.266, so the chest takes 19
      * of the 70 points, and the vest loses 7 durability, one per vanilla point that landed on it.
@@ -1044,6 +1204,23 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             attacker.interactionManager.interactItem(attacker, world, attacker.getMainHandStack(), Hand.MAIN_HAND);
         }
 
+        /** One press of the use key with the off-hand item, as the server handles it. / 服务端处理的一次副手使用键。 */
+        void useOff() {
+            attacker.interactionManager.interactItem(attacker, world, attacker.getOffHandStack(), Hand.OFF_HAND);
+        }
+
+        /**
+         * Raises the off-hand knife and holds it for its windup: the stance starts in the off hand.
+         * 举起副手的小刀并按住到前摇：架势在副手开始。
+         */
+        void sharpenOff() {
+            useOff();
+            check(attacker.isUsingItem() && attacker.getActiveHand() == Hand.OFF_HAND, "the use key raises the off-hand knife");
+            setUseTicks(attacker, WatheKnife.WINDUP_TICKS);
+            stance.serverTick();
+            check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS, "sharpening raised the off-hand stance");
+        }
+
         /** Raises the knife and holds it for its windup: the stance starts. / 举起小刀并按住到前摇：架势开始。 */
         void sharpen() {
             use();
@@ -1235,6 +1412,16 @@ public final class KnifeBladeGameTest implements FabricGameTest {
         // A positive pitch looks down. / 俯仰角为正表示向下看。
         attacker.setPitch((float) Math.toDegrees(Math.atan2(eyeUp - targetUp, STRIKE_DISTANCE)));
         check(attacker.getEyePos().distanceTo(eyes) < 1.0e-6, "the attacker's eyes are where the test put them");
+    }
+
+    /**
+     * Swaps the stacks of the two hands, as the swap key does (no item use runs here, so nothing else of that key
+     * matters). / 交换双手的物品堆，与换手键相同（此时没有物品使用，因此该键的其他行为无关紧要）。
+     */
+    private static void swapHands(ServerPlayerEntity player) {
+        ItemStack main = player.getMainHandStack();
+        player.setStackInHand(Hand.MAIN_HAND, player.getOffHandStack());
+        player.setStackInHand(Hand.OFF_HAND, main);
     }
 
     private static boolean cooling(ServerPlayerEntity player) {

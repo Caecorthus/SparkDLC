@@ -115,11 +115,29 @@ public final class BladeRules {
     }
 
     /**
+     * Which hand the blade mechanic reads (owner, 2026-12-01: the blade rule takes the off hand too): the off hand
+     * only when it holds a blade and the main hand holds none. With a blade in each hand the main hand wins, as
+     * vanilla tries the main hand's use first; with none the answer is the main hand, so that every caller that
+     * reads "the blade" finds nothing there, as before. Sharpening, the stance, its stab and its end all ask this
+     * one rule ({@code BladeStance.bladeHand}).
+     * 刀刃机制读取哪只手（所有者，2026-12-01：刀规则同样接入副手）：只有副手持刀且主手不持刀时才读副手。两只手都持刀时主手优先，
+     * 与原版先尝试主手使用的顺序一致；都不持刀时答案为主手，因此读取“这把刀”的调用方在那里什么也找不到，与以往相同。磨刀、架势、
+     * 架势中的刺击及其结束都只问这一条规则（{@code BladeStance.bladeHand}）。
+     */
+    public static boolean wieldsInOffHand(boolean mainHoldsBlade, boolean offHoldsBlade) {
+        return !mainHoldsBlade && offHoldsBlade;
+    }
+
+    /**
      * Whether a running stance goes on: the body-health system is on, the holder still wields the blade in the round
      * (playing and alive, or the weapon's own rule, {@code BladeProfile.mayWield}), the
-     * blade it was raised with is still in the main hand, in the slot it was raised from, and is not cooling down.
+     * blade it was raised with is still in the hand it was raised in and that hand is still the one the mechanic
+     * reads ({@code holdsBlade}; a hand swap moves it out, and a blade put into the main hand ends a stance of the
+     * off hand), a main-hand blade is still in the hotbar slot it was raised from ({@code sameSlot}, always true for
+     * the off hand), and it is not cooling down.
      * 进行中的架势是否继续：部位血量系统开启、持有者仍在对局中持用这把刀（在局中存活，或武器自身的规则，
-     * {@code BladeProfile.mayWield}）、举起时所用的刀仍在主手且仍在原来的快捷栏格、并且没有进入冷却。
+     * {@code BladeProfile.mayWield}）、举起时所用的刀仍在举起它的那只手中且那只手仍是机制读取的手（{@code holdsBlade}；换手会把刀
+     * 移走，而主手拿起一把刀会结束副手的架势）、主手的刀仍在原来的快捷栏格（{@code sameSlot}，副手恒为真）、并且没有进入冷却。
      */
     public static boolean keepsStance(boolean healthMode, boolean playingAndAlive, boolean holdsBlade,
                                       boolean sameSlot, boolean coolingDown) {
@@ -127,10 +145,11 @@ public final class BladeRules {
     }
 
     /**
-     * Whether a stab at a victim the pool covers is accepted: the blade is in the hand that stabs (the main hand
-     * for a stance) and not cooling down,
+     * Whether a stab at a victim the pool covers is accepted: the blade is in the hand that stabs (for a stance, the
+     * hand it was raised in) and not cooling down,
      * the holder is in the stance or always ready, and has not stabbed in this server tick yet.
-     * 刺向血量池覆盖的受害者的一刺是否被接受：刀在出刺的那只手中（架势须为主手）且未在冷却、持有者处于架势或随时可刺，并且本服务端刻内尚未刺过。
+     * 刺向血量池覆盖的受害者的一刺是否被接受：刀在出刺的那只手中（架势须为举起它的那只手）且未在冷却、持有者处于架势或随时可刺，
+     * 并且本服务端刻内尚未刺过。
      */
     public static boolean acceptsStab(boolean holdsBlade, boolean coolingDown, boolean inStance, boolean alwaysReady,
                                       boolean struckThisTick) {

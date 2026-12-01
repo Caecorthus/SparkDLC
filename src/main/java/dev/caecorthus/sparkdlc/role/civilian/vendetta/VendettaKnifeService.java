@@ -91,9 +91,11 @@ public final class VendettaKnifeService {
         VendettaPlayerComponent component = VendettaPlayerComponent.KEY.get(attacker);
         Hand heldHand = heldKnifeHand(attacker);
         int heldTicks = consumeQualifiedRelease(attacker);
-        // Body-health mode: a main-hand knife stabs from the stance, which stands for the charge; the release record
-        // is still cleared above. / 部位血量模式：主手的刀从架势刺出，架势即代表蓄力；松手记录仍已在上方清除。
-        boolean fromStance = heldHand == Hand.MAIN_HAND && BladeStance.maySharpen(attacker, PROFILE);
+        // Body-health mode: the knife stabs from the stance, which stands for the charge, in whichever hand the blade
+        // mechanic reads (owner 2026-12-01: the off hand too; BladeStrike.accepts below checks that hand); the release
+        // record is still cleared above. / 部位血量模式：刀从架势刺出，架势即代表蓄力，刀刃机制读取哪只手就在哪只手（所有者
+        // 2026-12-01：副手亦可；由下方 BladeStrike.accepts 检查那只手）；松手记录仍已在上方清除。
+        boolean fromStance = BladeStance.maySharpen(attacker, PROFILE);
         if (fromStance) {
             heldTicks = VendettaKnifeRules.MINIMUM_HOLD_TICKS;
         }

@@ -41,7 +41,11 @@ public final class SwordfishItem extends Item {
         if (user instanceof ServerPlayerEntity player) {
             SwordfishStabService.clearPlayer(player);
         }
-        if (hand != Hand.MAIN_HAND || user.isSpectator()
+        // The main hand only, as always; in body-health mode the hand the blade mechanic reads, which is the off hand
+        // when only it holds a blade (owner 2026-12-01; SwordfishStabService.weaponStack).
+        // 一如既往只允许主手；部位血量模式下改为刀刃机制读取的那只手，只有副手持刀时即副手（所有者 2026-12-01；
+        // SwordfishStabService.weaponStack）。
+        if (stack != SwordfishStabService.weaponStack(user) || user.isSpectator()
                 || user.getItemCooldownManager().isCoolingDown(this)
                 || SparkTraitsApi.blocksWeaponAction(user, stack)
                 || (user instanceof ServerPlayerEntity player && !SwordfishStabService.canUse(player, stack))) {

@@ -17,7 +17,8 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 /**
  * Third-person pose of a raised blade, for every rendered player whose synced stance says so ({@code BladeStancePose};
  * body-health mode only): while the use key is held vanilla already answers {@code THROW_SPEAR} for the knife, and in
- * the stance the main hand keeps that answer after the key is let go. Only vanilla's plain {@code ITEM} answer is
+ * the stance the hand it is in (the main hand, or the off hand when only it holds a blade) keeps that answer after the
+ * key is let go. Only vanilla's plain {@code ITEM} answer is
  * changed, so a pose somebody else chose on purpose stays (Wathe's bat, NoellesRoles' Jester Moment).
  *
  * <p>The scheme of {@code UsecRifleArmPoseMixin} (see there for why a {@code @ModifyReturnValue} would miss the final
@@ -28,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
  * {@code ITEM} answer for their own shown item only, so their nesting with this one does not matter.</p>
  *
  * 举起的刀的第三人称姿势，适用于每个已同步架势表明如此的被渲染玩家（{@code BladeStancePose}；仅部位血量模式）：按住使用键时原版
- * 本就为小刀返回 {@code THROW_SPEAR}，而在架势中，松开按键后主手仍保持这一结果。只改动原版普通的 {@code ITEM} 结果，因此别人有意
+ * 本就为小刀返回 {@code THROW_SPEAR}，而在架势中，松开按键后架势所在的那只手（主手，或只有副手持刀时的副手）仍保持这一结果。只改动原版普通的 {@code ITEM} 结果，因此别人有意
  * 选定的姿势保持不变（Wathe 球棒、NoellesRoles 小丑时刻）。
  *
  * <p>沿用 {@code UsecRifleArmPoseMixin} 的方案（{@code @ModifyReturnValue} 为何织不进最后的 {@code return ITEM}，见该类）：优先级
@@ -42,7 +43,7 @@ public abstract class BladeStanceArmPoseMixin {
     @ModifyVariable(method = "getArmPose", at = @At("STORE"))
     private static ItemStack sparkdlc$noteRaisedBlade(ItemStack shown, AbstractClientPlayerEntity player, Hand hand,
                                                       @Share("bladeRaised") LocalBooleanRef bladeRaised) {
-        bladeRaised.set(hand == Hand.MAIN_HAND && BladeStancePose.isRaised(player, shown));
+        bladeRaised.set(BladeStancePose.isRaised(player, hand, shown));
         return shown;
     }
 

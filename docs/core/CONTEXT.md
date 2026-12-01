@@ -539,7 +539,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   do not move; the block may therefore cover that corner. The reserved figure rectangle is still published as an
   obstacle-only zone widget (`InventoryZoneWidget.Kind.HUD_FIGURE`, not fed into the layout), so the docked guidebook
   keeps out of that corner and off the task rows beside it. The block spans the column exactly at the
-  largest portrait scale (2..5) that fits; only when none does (a 背包-only column, or a headset well on a short one)
+  largest portrait scale (2..5) that fits, preferring one that leaves the docked guidebook's collapsed book button a
+  slot (`leavesGuideButton`: clear of the button's lane at the left edge, `GuidebookLayout.BUTTON_LANE_RIGHT`, or
+  ending `BUTTON_ROOM_BELOW` above the bottom so the button docks under it; else the button would fall back onto the
+  装备 header); only when none does (a 背包-only column, or a headset well on a short one)
   it takes scale 3 and is centred on the column (§2b), kept below the HUD's flag row and on screen; the merged tooltip
   then moves right of the block's lower corner (or under the block when too wide).
   The 商店 panel (`client/inventory/shop`; 176 wide at `sx`, 18 px wells on a 24 px pitch, 7 to a row from `sx + 7`,
@@ -566,10 +569,14 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   fills `InventoryActionPanel.of(screen).row()` (its buttons, lead rows, `Pager`, prompt line, per-frame hook) and
   keeps its candidates, gates, cooldown checks, packets and page memory; the paged head rows share
   `gui/widget/PlayerPageWindow` / `PlayerPageLayout` (ten heads a page), the buttons share
-  `gui/widget/InventoryWidgetPaint`. A page never needs more rows than fit under the 背包 panel: before every layout
-  the panel tells the row's `Pager` its capacity (`Pager.fit`, `InventoryScreenLayout.actionPageCapacity`: 7 per row
-  that fits, after the lead rows), and a pager pages by at most that many (so on a short GUI, e.g. 200 px high, a
-  ten-head page splits instead of running off screen; at 427x240 and up the ten stay). Every pager must implement
+  `gui/widget/InventoryWidgetPaint`. A page never needs more rows than fit between the 背包 panel and the bottom HUD
+  band (`InventoryScreenLayout.BOTTOM_HUD_BAND`: the hotbar and a role hint line lifted above it; 2 rows at 427x240,
+  4 at 640x360, fewer with prompt lines): before every layout the panel tells the row's `Pager` its capacity
+  (`Pager.fit`, `actionPageCapacity`: 7 per row that fits, after the lead rows), and a pager pages by at most that
+  many (a ten-head page splits instead of running off screen or over the hint line: at 427x240 the Magician, whose
+  four action buttons take a row, or a row with a prompt shows 7 heads a page; at 640x360 the ten stay). A pager's
+  first `fit` (the first frame) sets the page size before the remembered page is clamped, so a page that only exists
+  at the smaller size survives reopening. Every pager must implement
   `fit` (Witch Maiden's `FocusedFootstepsPageLayout` and the Professor's wrapper do too); a role
   drawer (`ActionDrawer`, the Medium's) takes the zone instead. `InventoryScreenZones.contentsOf` asks the panel for
   the zone (`contribute`) and hands the computed zone back (`place`): visible buttons go onto the wells, the page

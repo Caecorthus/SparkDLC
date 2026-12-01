@@ -16,6 +16,26 @@ public record GuidebookLayout(Region directory, Region article, boolean compact)
     public static final int MIN_DIRECTORY_HEIGHT = 81;
     /** The collapsed/folded directory button and the pause-menu button are 22 px squares. 收起后的书本按钮边长。 */
     public static final int BUTTON_SIZE = 22;
+    /** Distance of the directory column and the button's lowest slot from the screen edges (any screen of at least
+     * 32 px). 目录列及按钮最低位置与屏幕边缘的距离（屏幕不小于 32 像素时）。 */
+    public static final int EDGE_MARGIN = 8;
+    /** What {@link #widgetObstacle} adds around a widget. {@link #widgetObstacle} 在控件四周外扩的距离。 */
+    public static final int WIDGET_PADDING = 2;
+    /**
+     * A widget whose left edge is at least this far from the screen's left edge leaves the book button's lane free
+     * ({@link #buttonSlot}: the column at {@link #EDGE_MARGIN}, the button, {@link #CLEARANCE}, the widget's padding).
+     * Layouts that must keep the button reachable (the inventory's 装备 block) read it.
+     * 左边缘距屏幕左缘不小于此值的控件不占用书本按钮所在的竖条（{@link #buttonSlot}：位于 {@link #EDGE_MARGIN} 的目录列、按钮、
+     * {@link #CLEARANCE} 与控件外扩）。需要保证按钮可用的布局（背包的“装备”块）读取此值。
+     */
+    public static final int BUTTON_LANE_RIGHT = EDGE_MARGIN + BUTTON_SIZE + CLEARANCE + WIDGET_PADDING;
+    /**
+     * A widget in the book button's lane that ends at least this far above the screen's bottom edge leaves the button
+     * a slot under it ({@link #buttonSlot}: the widget's padding, {@link #CLEARANCE}, the button, the bottom margin).
+     * 位于书本按钮竖条内、底边距屏幕底缘不小于此值的控件，在其下方为按钮留出位置（{@link #buttonSlot}：控件外扩、
+     * {@link #CLEARANCE}、按钮与底部边距）。
+     */
+    public static final int BUTTON_ROOM_BELOW = WIDGET_PADDING + CLEARANCE + BUTTON_SIZE + EDGE_MARGIN;
     private static final int READER_WIDTH = 284;
     private static final int SPREAD_GAP = 8;
     private static final int HUD_BAND_HEIGHT = 16;
@@ -25,7 +45,7 @@ public record GuidebookLayout(Region directory, Region article, boolean compact)
     private static final int STRIP_HEIGHT = 32;
 
     public static GuidebookLayout compute(int width, int height) {
-        int margin = Math.min(8, Math.max(0, Math.min(width, height) / 4));
+        int margin = Math.min(EDGE_MARGIN, Math.max(0, Math.min(width, height) / 4));
         int maxSidebar = (width - 144) / 2 - margin - 8;
         boolean compact = maxSidebar < 64;
         int sidebarWidth = Math.min(Math.max(0, width - margin * 2),
@@ -72,7 +92,8 @@ public record GuidebookLayout(Region directory, Region article, boolean compact)
         if (width == 16 && height == 16) {
             return new Region(x - 4, y - 4, 24, 24);
         }
-        return new Region(x - 2, y - 2, width + 4, height + 4);
+        return new Region(x - WIDGET_PADDING, y - WIDGET_PADDING, width + 2 * WIDGET_PADDING,
+                height + 2 * WIDGET_PADDING);
     }
 
     /** Wathe's top HUD row (money, timer, first task line) ends at y = 15. Wathe 顶部 HUD 行止于 y = 15。 */
@@ -112,7 +133,7 @@ public record GuidebookLayout(Region directory, Region article, boolean compact)
     public static Region buttonSlot(Region column, List<Region> obstacles, int width, int height) {
         Region strip = new Region((width - STRIP_WIDTH) / 2, (height - STRIP_HEIGHT) / 2, STRIP_WIDTH, STRIP_HEIGHT);
         int size = BUTTON_SIZE + 2 * CLEARANCE;
-        for (int y = TOP_LINE; y + BUTTON_SIZE <= height - 8; y++) {
+        for (int y = TOP_LINE; y + BUTTON_SIZE <= height - EDGE_MARGIN; y++) {
             Region padded = new Region(column.x() - CLEARANCE, y - CLEARANCE, size, size);
             if (!padded.intersects(strip) && noneIntersect(obstacles, padded)) {
                 return new Region(column.x(), y, BUTTON_SIZE, BUTTON_SIZE);

@@ -21,6 +21,13 @@ public final class PlayerPageWindow implements InventoryActionRow.Pager {
     private final List<? extends ClickableWidget> buttons;
     private final IntConsumer store;
     private int page;
+    /**
+     * The page the role remembered when the window was built. Until the first {@link #fit} the page size is not known
+     * yet, so {@link #apply} clamps only what it shows and leaves the memory alone; the first fit starts from this.
+     * 构建页窗口时职业记忆的页码。第一次 {@link #fit} 之前尚不知道页大小，因此 {@link #apply} 只夹紧显示的页、不改动页码记忆；
+     * 第一次调整从此值开始。
+     */
+    private final int remembered;
     /** Heads a page: ten, fewer when the 技能 panel has less room ({@link #fit}). / 每页头像数：十个，面板空间不足时更少。 */
     private int perPage = PlayerPageLayout.PLAYERS_PER_PAGE;
     /** Every button hidden by {@link #hide} (the Professor's serum step). / 已由 {@link #hide} 隐藏全部按钮（教授选择试剂时）。 */
@@ -35,14 +42,23 @@ public final class PlayerPageWindow implements InventoryActionRow.Pager {
     public PlayerPageWindow(List<? extends ClickableWidget> buttons, IntSupplier load, IntConsumer store) {
         this.buttons = List.copyOf(buttons);
         this.store = store;
-        this.page = load.getAsInt();
+        this.remembered = load.getAsInt();
+        this.page = remembered;
     }
 
-    /** Clamps and stores the page and shows its buttons. / 夹紧并保存页码，显示该页的按钮。 */
+    /**
+     * Clamps and stores the page and shows its buttons. Before the first {@link #fit} (a role's {@code init}) the page
+     * is clamped at ten a page for the buttons only and not stored, so a page that exists only at the smaller page
+     * size of a short GUI is not lost before the first fit sets that size.
+     * 夹紧并保存页码，显示该页的按钮。第一次 {@link #fit} 之前（职业的 {@code init} 中）只按每页十个夹紧用于显示，不保存，
+     * 因此矮屏幕上只在较小页大小下才存在的页码不会在第一次调整设定页大小之前丢失。
+     */
     public void apply() {
         hidden = false;
         page = Math.clamp(page, 0, pages() - 1);
-        store.accept(page);
+        if (fitted) {
+            store.accept(page);
+        }
         int start = page * perPage;
         int end = Math.min(start + perPage, buttons.size());
         for (int i = 0; i < buttons.size(); i++) {
@@ -80,25 +96,30 @@ public final class PlayerPageWindow implements InventoryActionRow.Pager {
 
     /**
      * At most {@code capacity} heads a page (never more than ten). The first fit (the first frame after the screen
-     * opened) keeps the remembered page number, which was stored at the same screen size; a later change of the page
-     * size (the prompt grew a line) moves to the page holding the first head shown before. The page is shown again
-     * unless the window is {@link #hide hidden}.
-     * 每页至多 {@code capacity} 个头像（不超过十个）。第一次调整（界面打开后的第一帧）保留记忆的页码（它是在同一界面尺寸下保存的）；
-     * 之后页大小再变化（提示多了一行）时，改到包含原先第一个显示头像的那一页。除非页窗口处于 {@link #hide 隐藏} 状态，否则重新显示。
+     * opened) goes back to the page the role remembered ({@link #remembered}, stored at the same screen size) and
+     * clamps and stores it at the new page size; a later change of the page size (the prompt grew a line) moves to
+     * the page holding the first head shown before. The page is shown again unless the window is
+     * {@link #hide hidden} (then the next {@link #apply} stores it).
+     * 每页至多 {@code capacity} 个头像（不超过十个）。第一次调整（界面打开后的第一帧）回到职业记忆的页码（{@link #remembered}，在同一
+     * 界面尺寸下保存），按新的页大小夹紧并保存；之后页大小再变化（提示多了一行）时，改到包含原先第一个显示头像的那一页。除非页窗口处于
+     * {@link #hide 隐藏} 状态（此时由下一次 {@link #apply} 保存），否则重新显示。
      */
     @Override
     public void fit(int capacity) {
         int size = Math.clamp(capacity, 1, PlayerPageLayout.PLAYERS_PER_PAGE);
-        boolean first = !fitted;
-        fitted = true;
-        if (size == perPage) {
-            return;
-        }
-        if (!first) {
+        if (fitted) {
+            if (size == perPage) {
+                return;
+            }
             page = page * perPage / size;
+        } else {
+            fitted = true;
+            page = remembered;
         }
         perPage = size;
-        if (!hidden) {
+        if (hidden) {
+            page = Math.clamp(page, 0, pages() - 1);
+        } else {
             apply();
         }
     }

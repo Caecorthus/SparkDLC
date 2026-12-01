@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.inventory.layout;
 
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHudLayout;
+import dev.caecorthus.sparkdlc.guidebook.GuidebookLayout;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -117,6 +118,15 @@ public final class InventoryScreenLayout {
     public static final int PAGE_TAIL_WIDTH = PAGE_BUTTON + 2 + PAGE_TEXT_WIDTH + 2 + PAGE_BUTTON;
     /** The tooltip keeps this far from the screen edges when clamped. / 提示框被夹紧时与屏幕边缘的距离。 */
     public static final int SCREEN_MARGIN = 2;
+    /**
+     * The bottom HUD band the action panel stays above (rows past it go to pages): Minecraft's hotbar (22 px, still
+     * drawn under the screen) and the role HUD line lifted above it when the right-aligned line would reach the hotbar
+     * (5 px and the 9 px font, e.g. the Magician's {@code 当前选择玩家} hint), which sits over the column at a high GUI
+     * scale.
+     * 技能面板保持在其上方的底部 HUD 带（超出的行改为分页）：原版快捷栏（22 像素，界面打开时仍在其下绘制），以及右对齐提示会碰到
+     * 快捷栏时被抬到其上方的职业 HUD 提示行（5 像素加 9 像素字高，例如魔术师的“当前选择玩家”提示），高 GUI 缩放下它正位于列的下方。
+     */
+    public static final int BOTTOM_HUD_BAND = 22 + 5 + 9;
     /** Vanilla's hovered-tooltip positioner shift and tooltip frame. / 原版悬停提示定位器的偏移与提示框边框。 */
     static final int TOOLTIP_POSITIONER_SHIFT = 12;
     static final int TOOLTIP_FRAME = 4;
@@ -398,7 +408,8 @@ public final class InventoryScreenLayout {
      * 装备 (spec §2b): right edge {@code sx - 4}; top and bottom are the column's ({@code columnTop} ..
      * {@code columnBottom}, the top cut at {@link #EQUIPMENT_MIN_TOP}, the top-left HUD's flag row). The portrait takes
      * the largest scale of 2..5 whose block fits that span exactly (portrait {@code 32s} and the armour column inside
-     * the content) and stays at x >= 2. Only when no scale 2 and up fits (a 背包-only column, or the headset well
+     * the content) and stays at x >= 2, preferring the largest of those that leaves the docked guidebook's book button
+     * a slot ({@link #leavesGuideButton}). Only when no scale 2 and up fits (a 背包-only column, or the headset well
      * on a short one) the block takes scale 3 (content 96, at least the armour column) and is centred on the column as
      * §2b says, kept below the flag row and on screen; scale 1 is the last resort. Inside: the player portrait (16x32
      * skin pixels at scale {@code s}) on the left, vertically centred in the content; 4 px right of it the armour column
@@ -407,21 +418,32 @@ public final class InventoryScreenLayout {
      * block may cover its corner.
      * 装备块（规范 §2b）：右边缘 {@code sx - 4}；上下边与列（{@code columnTop} .. {@code columnBottom}，顶边截于
      * {@link #EQUIPMENT_MIN_TOP}：左上角 HUD 的旗帜行）对齐。正面像取 2..5 中能使块恰好放进该高度（内容区容纳 {@code 32s} 的正面像与
-     * 护甲列）且左边缘不小于 2 的最大缩放。只有 2 及以上都放不下时（只有背包的列，或矮列上多了耳机格），块才取缩放 3（内容 96，且不少于
-     * 护甲列），按 §2b 在列上垂直居中，并保持在旗帜行之下、屏幕之内；缩放 1 为最后手段。内部：左侧为玩家正面像（16x32 皮肤像素、缩放
+     * 护甲列）且左边缘不小于 2 的最大缩放，并优先取其中仍为停靠指南的书本按钮留出位置者（{@link #leavesGuideButton}）。
+     * 只有 2 及以上都放不下时（只有背包的列，或矮列上多了耳机格），块才取缩放 3（内容 96，且不少于护甲列），按 §2b 在列上垂直居中，并保持在旗帜行之下、屏幕之内；缩放 1 为最后手段。内部：左侧为玩家正面像（16x32 皮肤像素、缩放
      * {@code s}），在内容区垂直居中；其右 4 像素为护甲列（头、胸、腿、脚，从内容顶边起按槽位间距排列），耳机格位于内容区底部。宽度
      * {@code 7 + 16s + 4 + 18 + 7}。装备块绘制时左上角 HUD 的身体健康示意图不绘制，因此块可以覆盖其所在角落。
      */
     static EquipmentPanel equipment(int screenHeight, int sx, int columnTop, int columnBottom, boolean headset) {
         int top = Math.max(columnTop, EQUIPMENT_MIN_TOP);
         int span = Math.max(0, columnBottom - top);
+        EquipmentPanel spanning = null;
         for (int s = PORTRAIT_MAX_SCALE; s >= PORTRAIT_MIN_SCALE; s--) {
             EquipmentPanel panel = equipmentAt(screenHeight, sx, top, span, headset, s);
             int content = panel.bounds().height() - CONTENT_TOP - CONTENT_BOTTOM;
             if (panel.bounds().height() == span && PORTRAIT_HEIGHT * s <= content
                     && panel.bounds().x() >= SCREEN_MARGIN) {
-                return panel;
+                // Prefer the largest scale that still leaves the guidebook's book button its slot; else the largest.
+                // 优先取仍为指南书本按钮留出位置的最大缩放；没有时取最大缩放。
+                if (leavesGuideButton(panel.bounds(), screenHeight)) {
+                    return panel;
+                }
+                if (spanning == null) {
+                    spanning = panel;
+                }
             }
+        }
+        if (spanning != null) {
+            return spanning;
         }
         int fallback = equipmentWidth(PORTRAIT_FALLBACK_SCALE) <= sx - GAP - SCREEN_MARGIN ? PORTRAIT_FALLBACK_SCALE : 1;
         return equipmentAt(screenHeight, sx, top, span, headset, fallback);
@@ -455,6 +477,20 @@ public final class InventoryScreenLayout {
         }
         Point headsetWell = headset ? new Point(columnX, contentY + content - WELL) : null;
         return new EquipmentPanel(new Rect(x, y, width, height), List.copyOf(armour), portrait, scale, headsetWell);
+    }
+
+    /**
+     * True when the docked guidebook's collapsed book button ({@code GuidebookLayout.buttonSlot}, a 22 px square in the
+     * guide's column at the screen's left edge) still finds a slot beside the 装备 {@code block}: the block clears the
+     * button's lane, or it ends high enough for the button to fit under it. Without this, a block reaching the bottom
+     * HUD band left the button no slot and it fell back onto the block's header, over the 装备 title.
+     * 停靠指南收起后的书本按钮（{@code GuidebookLayout.buttonSlot}：位于屏幕左缘指南列中的 22 像素方块）在“装备”块
+     * {@code block} 旁仍有位置时为真：块让出按钮所在的竖条，或其底边足够高、按钮能放在其下方。否则块一直延伸到底部 HUD 带时按钮无处
+     * 可放，会回落到块的标题栏上，盖住“装备”标题。
+     */
+    static boolean leavesGuideButton(Rect block, int screenHeight) {
+        return block.x() >= GuidebookLayout.BUTTON_LANE_RIGHT
+                || block.bottom() <= screenHeight - GuidebookLayout.BUTTON_ROOM_BELOW;
     }
 
     /** Width of the 装备 block at portrait scale {@code scale}. / 正面像缩放为 {@code scale} 时装备块的宽度。 */
@@ -553,15 +589,17 @@ public final class InventoryScreenLayout {
 
     /**
      * How many rows of wide wells fit in the action panel under the inventory panel (anchor {@code sy}) with
-     * {@code promptLines} prompt lines before the panel would leave the screen (at least 1). Rows past this go to
-     * pages: the action panel never goes off screen.
-     * 在背包面板（锚点 {@code sy}）下方、带 {@code promptLines} 行提示时，技能面板在离开屏幕之前能放下的宽凹槽行数（至少 1）。
-     * 超出的行改为分页：技能面板永远不会超出屏幕。
+     * {@code promptLines} prompt lines before the panel would reach the bottom HUD band ({@link #BOTTOM_HUD_BAND}: the
+     * hotbar and a role hint line lifted above it) (at least 1). Rows past this go to pages: the action panel never
+     * goes off screen nor over that band (2 rows at 427x240, 4 at 640x360, without a prompt).
+     * 在背包面板（锚点 {@code sy}）下方、带 {@code promptLines} 行提示时，技能面板在碰到底部 HUD 带（{@link #BOTTOM_HUD_BAND}：
+     * 快捷栏及其上方被抬起的职业提示行）之前能放下的宽凹槽行数（至少 1）。超出的行改为分页：技能面板既不会超出屏幕，也不会盖住该带
+     * （无提示时 427x240 为 2 行，640x360 为 4 行）。
      */
     public static int actionRowsFit(int screenHeight, int sy, boolean backpackRow, int promptLines) {
         int top = actionTop(sy, backpackRow);
         int prompt = promptLines == 0 ? 0 : PROMPT_GAP + promptLines * PROMPT_LINE - 1;
-        int room = screenHeight - SCREEN_MARGIN - top - CONTENT_TOP - CONTENT_BOTTOM - prompt;
+        int room = screenHeight - BOTTOM_HUD_BAND - top - CONTENT_TOP - CONTENT_BOTTOM - prompt;
         return Math.max(1, (room + ACTION_PITCH - WIDE_WELL) / ACTION_PITCH);
     }
 

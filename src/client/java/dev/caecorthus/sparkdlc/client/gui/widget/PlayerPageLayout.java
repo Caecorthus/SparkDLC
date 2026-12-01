@@ -17,10 +17,6 @@ public final class PlayerPageLayout {
     private PlayerPageLayout() {
     }
 
-    public static int getTotalPageCount(int totalPlayers) {
-        return getTotalPageCount(totalPlayers, PLAYERS_PER_PAGE);
-    }
-
     /**
      * 每页 {@code perPage} 个时的页数（至少 1 页）；矮屏幕上“技能”面板放不下两行时每页会少于十个。
      * Pages at {@code perPage} heads a page (at least one); fewer than ten a page when the 技能 panel has no room for

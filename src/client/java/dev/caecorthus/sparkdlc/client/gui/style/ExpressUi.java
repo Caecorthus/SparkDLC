@@ -19,7 +19,7 @@ import static dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint.WELL_SH
 
 /**
  * The one look of the in-round inventory screen (Wathe's {@code LimitedInventoryScreen}): panels, slot wells, hover,
- * selection, veils, category tabs, labels, rules and page arrows, all in the Harpy Express
+ * selection, veils, category tabs, labels, rules, page arrows and empty-slot silhouettes, all in the Harpy Express
  * dark tokens of {@link InventoryCardPaint} (no token of its own except the few translucent overlays below). Pure
  * {@code DrawContext} fills, no textures. Every fill-only primitive submits itself as one batch
  * ({@link InventoryCardPaint#batch}); text is always drawn outside a batch, because batched vertices are flushed per
@@ -29,7 +29,7 @@ import static dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint.WELL_SH
  * {@code size} has its 1 px outline on (x, y)..(x + size, y + size) and the item at (x + 1, y + 1) for an 18 px well,
  * (x + 2, y + 2) for a 20 px one.
  * <p>局内背包界面（Wathe 的 {@code LimitedInventoryScreen}）唯一的外观：面板、槽位凹槽、悬停、选中、遮罩、分类角标、文字标签、
- * 刻线与翻页箭头，全部使用 {@link InventoryCardPaint} 的哈比特快暗色令牌（除下列几个半透明叠层外不新增令牌）。纯
+ * 刻线、翻页箭头与空槽剪影，全部使用 {@link InventoryCardPaint} 的哈比特快暗色令牌（除下列几个半透明叠层外不新增令牌）。纯
  * {@code DrawContext} 填充，无贴图。每个纯填充原语自行作为一个批次提交（{@link InventoryCardPaint#batch}）；文字始终在批次外
  * 绘制，因为批次顶点按渲染层而非调用顺序提交。{@link #hover} 与 {@link #veil} 画在物品之上：其填充使用
  * {@code RenderLayer.getGuiOverlay()}（无深度测试，与原版及 Wathe 的槽位高亮相同），遮罩文字抬到 {@link #OVER_ITEMS_Z}；
@@ -41,7 +41,7 @@ public final class ExpressUi {
     // The furniture sizes are aliases of InventoryScreenLayout's compile-time constants, so the painters and the
     // layout cannot drift apart (the layout stays pure: constants are inlined, nothing of it is loaded at run time).
     // 构件尺寸是 InventoryScreenLayout 编译期常量的别名，绘制与布局不会各自漂移（布局保持纯净：常量被内联，运行时不加载它）。
-    /** Slot well (hotbar, backpack, shop entry; the 装备 slots are vanilla slots). / 普通槽位凹槽（“装备”槽为原版槽位）。 */
+    /** Slot well (hotbar, backpack, equipment, headset, shop entry). / 普通槽位凹槽。 */
     public static final int WELL_SIZE = InventoryScreenLayout.WELL;
     /** Wide well (role heads and action buttons: a 16 px face with 2 px of air). / 宽凹槽（头像与技能按钮）。 */
     public static final int WIDE_WELL_SIZE = InventoryScreenLayout.WIDE_WELL;
@@ -81,6 +81,101 @@ public final class ExpressUi {
 
     /** Direction of a {@link #pageButton}. / 翻页箭头方向。 */
     public enum Direction { PREVIOUS, NEXT }
+
+    /** Empty-slot silhouettes, drawn in {@code FAINT} inside an 18 px well. / 空槽剪影，以 FAINT 色画在 18 像素凹槽内。 */
+    public enum Silhouette {
+        HEAD(
+                "................",
+                "................",
+                "................",
+                ".....######.....",
+                "...##......##...",
+                "..#..........#..",
+                "..#..........#..",
+                "..#..........#..",
+                "..#...####...#..",
+                "..#..#....#..#..",
+                "..#..#....#..#..",
+                "..####....####..",
+                "................",
+                "................",
+                "................",
+                "................"),
+        CHEST(
+                "................",
+                "................",
+                "..###......###..",
+                ".#...#....#...#.",
+                "#.....####.....#",
+                "#..............#",
+                ".##..........##.",
+                "...#........#...",
+                "...#........#...",
+                "...#........#...",
+                "...#........#...",
+                "...#........#...",
+                "...##########...",
+                "................",
+                "................",
+                "................"),
+        LEGS(
+                "................",
+                "................",
+                "...##########...",
+                "...#........#...",
+                "...#........#...",
+                "...#...##...#...",
+                "...#..#..#..#...",
+                "...#..#..#..#...",
+                "...#..#..#..#...",
+                "...#..#..#..#...",
+                "...#..#..#..#...",
+                "...####..####...",
+                "................",
+                "................",
+                "................",
+                "................"),
+        FEET(
+                "................",
+                "................",
+                "................",
+                "................",
+                ".####......####.",
+                ".#..#......#..#.",
+                ".#..#......#..#.",
+                ".#..#......#..#.",
+                "##..#......#..##",
+                "#...#......#...#",
+                "#####......#####",
+                "................",
+                "................",
+                "................",
+                "................",
+                "................"),
+        HEADSET(
+                "................",
+                "................",
+                "....########....",
+                "...#........#...",
+                "..#..........#..",
+                ".#............#.",
+                ".#............#.",
+                ".#............#.",
+                "###..........###",
+                "#.#..........#.#",
+                "#.#..........#.#",
+                "#.#..........#.#",
+                "###..........###",
+                "................",
+                "................",
+                "................");
+
+        private final String[] rows;
+
+        Silhouette(String... rows) {
+            this.rows = rows;
+        }
+    }
 
     // ---- panels ----
 
@@ -209,6 +304,11 @@ public final class ExpressUi {
     public static void categoryTab(DrawContext c, int x, int y, int rgb) {
         int color = 0xFF000000 | rgb;
         InventoryCardPaint.batch(c, () -> c.fill(x + 1, y + 1, x + 4, y + 4, color));
+    }
+
+    /** One empty-slot silhouette inside the 18 px well at (x, y). / 在 (x, y) 处 18 像素凹槽内画空槽剪影。 */
+    public static void silhouette(DrawContext c, int x, int y, Silhouette kind) {
+        InventoryCardPaint.batch(c, () -> InventoryCardPaint.bitmap(c, x + 1, y + 1, FAINT, kind.rows));
     }
 
     // ---- text and furniture ----

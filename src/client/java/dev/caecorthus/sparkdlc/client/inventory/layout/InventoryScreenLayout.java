@@ -56,13 +56,13 @@ public final class InventoryScreenLayout {
     public static final int HOTBAR_WELL_DY = 7;
     public static final int RULE_DY = 4;
     /**
-     * Equipment panel: a column of five vanilla slots, always all five for every player: the four armour slots on the
+     * Equipment panel: a column of five slot wells, always all five for every player: the four armour slots on the
      * slot pitch from the content top, then the headset slot at the bottom of the content (right under the feet slot
      * when the content is exactly five rows tall). The player's front portrait is 16x32 skin pixels at an integer
      * scale, preferably 2..5 spanning the column exactly; when none does, scale 3 (or 2) with content never shorter
      * than scale 3 needs. The block is lean (2 px of padding inside its frame, 2 px between portrait and slots) so that
      * at 640 px and wider it fits between the guidebook's directory column and the right column.
-     * 装备面板：一列五个原版槽位，所有玩家始终五个都有：四个护甲槽自内容顶边按槽位间距排列，耳机槽位于内容区底部（内容恰好五行高时
+     * 装备面板：一列五个槽位凹槽，所有玩家始终五个都有：四个护甲槽自内容顶边按槽位间距排列，耳机槽位于内容区底部（内容恰好五行高时
      * 紧贴脚部槽下方）。玩家正面像为 16x32 皮肤像素、整数倍缩放（优先 2..5 且恰好与列等高）；都不行时取缩放 3（或 2），内容高度不少于
      * 3 倍所需。装备块较为紧凑（边框内 2 像素内边距，正面像与槽位之间 2 像素），以便在 640 像素及更宽时放进指南目录列与右侧列之间。
      */

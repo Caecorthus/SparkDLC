@@ -3112,8 +3112,8 @@ Current build baseline:
     the earplugs play `bear.earplugs.insert` to the wearer only, the ComTac stays silent. Screens: vanilla survival
     (77,44) and creative tab (127,20, `client/mixin/role/civilian/bear/HeadsetCreativeScreenMixin` moves the slot's
     `CreativeSlot`) draw a vanilla `container/slot` frame (`client/headset/HeadsetScreenFrames`); Wathe's limited
-    inventory shows it, for every player, as the vanilla headset slot at the bottom of the 装备 panel's slot column
-    (`client/inventory/armor`). Round reset
+    inventory shows it, for every player, as a brass well with the kit's outline headset silhouette at the bottom of
+    the 装备 panel's slot column (`client/inventory/armor`). Round reset
     (`HeadsetLifecycle`), Wathe's join-time inventory wipe (`mixin/role/civilian/bear/HeadsetWatheInventoryWipeMixin`, right after
     the `PlayerInventory.clear()` in `GameFunctions.teleportPlayer`'s server-thread lambda; a living survival rejoin
     into a running round never reaches it) and BEAR death clean-up empty it. The creative write applies only when
@@ -4024,9 +4024,8 @@ Current build baseline:
   装备 panel inside, a `@WrapOperation` on the `onMouseClick` call in `mouseClicked` turns an eligible
   shift + left press into one vanilla `SWAP`, and `close` HEAD plus the `tick` INVOKE before
   `closeHandledScreen` (Wathe's forced close during a fade or after death) run the close-time
-  return below before the close packet. A hovered armour or headset slot gets vanilla's own slot hover
-  (`HandledScreen.drawSlotHighlight`), matching the vanilla slots of the 装备 panel (see `docs/core/CONTEXT.md` for the
-  inventory layout and kit). Rules:
+  return below before the close packet. A hovered armour or headset slot gets the kit's `ExpressUi.hover`, like every
+  other well of the screen (see `docs/core/CONTEXT.md` for the inventory layout and kit). Rules:
   - **Gate.** The panel is added at `init` only for `LimitedInventoryScreen` on a
     `PlayerScreenHandler` and a confirmed SparkDLC server; that gate is cached at `init` and is also what the
     layout reads (`LimitedInventoryArmorSlots.Gate`), and every other seam acts only while the
@@ -4047,12 +4046,12 @@ Current build baseline:
   - **Layout.** The 装备 panel of `InventoryScreenLayout` (right edge `X-4`, spanning the right column at `X`: 商店 top
     to the lowest panel; the top-left HUD body figure is not drawn while it is, the portrait replaces it): the player's
     front portrait, then the slot column head, chest, legs, feet on an 18 px pitch and the headset slot at the bottom
-    of the column, all five always, drawn as vanilla slots (vanilla's inventory slot texture, empty-armour icons and
-    hover). A hovered portrait part's tooltip goes to the merged tooltip spot under the column, like item tooltips.
+    of the column, all five always, drawn as the kit's brass wells (`ExpressUi.well`, the same as the 背包 wells) with
+    the kit's hover. A hovered portrait part's tooltip goes to the merged tooltip spot under the column, like item tooltips.
     Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is the item cell plus
-    Wathe's 1 px slot slack. An empty slot shows its own vanilla background sprite (`Slot.getBackgroundSprite`, which
-    Wathe's `drawSlot` draws only for hotbar slots); items, durability bars and cooldown sweeps are Wathe's
-    `drawSlot`, translated into the well.
+    Wathe's 1 px slot slack. An empty well (no item, no drag preview) shows the kit's `FAINT` outline silhouette
+    (`ExpressUi.Silhouette`: head, chest, legs, feet, headset), not vanilla's empty-armour sprites; items, durability
+    bars and cooldown sweeps are Wathe's `drawSlot`, translated into the well.
   - **Neighbours.** The info card and the guidebook route around the 装备 zone widget `InventoryScreenZones`
     publishes; being inactive, it never consumes a click.
   - **Headset well** (BEAR WP4, E1). The real handler slot 46, which `HeadsetPlayerScreenHandlerMixin` appends to

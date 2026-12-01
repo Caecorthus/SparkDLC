@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionWounds;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
@@ -115,15 +116,16 @@ final class HudSnapshotRound {
      */
     private static final float MOOD_HEADROOM = 0.002f;
     /**
-     * Body points of the sharp wound that starts a case's bleeding on one part. With the fixed {@code u} of
-     * {@link #HEAVY_ROLL_U} the bleed roll {@code floor(1.0 * 45 / 15 + 0.99)} is 3, heavy bleeding; on a limb the
-     * fracture roll {@code u < 1 - exp(-0.3 * (45 - 5) / 30)}, about 0.33, fails, so fractures come only from
-     * {@code BodyConditions.fracture}. The points only feed the roll: nothing is taken off the health.
-     * 在一个部位上引发用例出血的锐器伤口的部位伤害点数。以 {@link #HEAVY_ROLL_U} 的固定 {@code u}，出血骰
-     * {@code floor(1.0 * 45 / 15 + 0.99)} 为 3，即重度出血；在肢体上，骨折骰 {@code u < 1 - exp(-0.3 * (45 - 5) / 30)}（约 0.33）
-     * 不成立，因此骨折只来自 {@code BodyConditions.fracture}。这些点数只用于掷骰，不从血量中扣除。
+     * Body points of the sharp wound that starts a case's bleeding on one part: two tiers' worth plus 5, 75. With the
+     * fixed {@code u} of {@link #HEAVY_ROLL_U} the bleed roll {@code floor(1.0 * 75 / 35 + 0.99)} is 3, heavy
+     * bleeding; on a limb the fracture roll {@code u < 1 - exp(-0.3 * (75 - 5) / 30)}, about 0.50, fails, so fractures
+     * come only from {@code BodyConditions.fracture}. The points only feed the roll: nothing is taken off the health.
+     * 在一个部位上引发用例出血的锐器伤口的部位伤害点数：两级的点数再加 5，即 75。以 {@link #HEAVY_ROLL_U} 的固定 {@code u}，
+     * 出血骰 {@code floor(1.0 * 75 / 35 + 0.99)} 为 3，即重度出血；在肢体上，骨折骰
+     * {@code u < 1 - exp(-0.3 * (75 - 5) / 30)}（约 0.50）不成立，因此骨折只来自 {@code BodyConditions.fracture}。这些点数只
+     * 用于掷骰，不从血量中扣除。
      */
-    private static final int HEAVY_WOUND_POINTS = 45;
+    private static final int HEAVY_WOUND_POINTS = (int) (2 * BodyConditionRules.BLEED_POINTS_PER_TIER) + 5;
     private static final double HEAVY_ROLL_U = 0.99;
 
     /**

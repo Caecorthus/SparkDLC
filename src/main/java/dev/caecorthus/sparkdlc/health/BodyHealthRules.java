@@ -23,11 +23,17 @@ public final class BodyHealthRules {
 
     /** {@code value} limited to {@code 0..part.maxHealth()}, the BASE maximum. / 把 {@code value} 限制在基础上限 {@code 0..part.maxHealth()}。 */
     public static int clamp(BodyPart part, int value) {
-        return clamp(value, part.maxHealth());
+        return clampTo(part.maxHealth(), value);
     }
 
-    /** {@code value} limited to {@code 0..max}. / 把 {@code value} 限制在 {@code 0..max}。 */
-    public static int clamp(int value, int max) {
+    /**
+     * {@code value} limited to {@code 0..max}, e.g. a player's current maximum. The bound comes first, as in
+     * {@link #clamp(BodyPart, int)}; the name differs from it so that two plain ints cannot be read in the wrong order
+     * by analogy.
+     * 把 {@code value} 限制在 {@code 0..max}（例如玩家的当前上限）。与 {@link #clamp(BodyPart, int)} 一样上限在前；名字与之不同，
+     * 以免两个普通 int 参数被类推成错误的顺序。
+     */
+    public static int clampTo(int max, int value) {
         return Math.clamp(value, 0, Math.max(0, max));
     }
 
@@ -36,11 +42,15 @@ public final class BodyHealthRules {
      * {@code value} 按基础上限是否无需限幅即为该部位的合法血量。
      */
     public static boolean isInRange(BodyPart part, int value) {
-        return isInRange(value, part.maxHealth());
+        return isWithin(part.maxHealth(), value);
     }
 
-    /** Whether {@code value} is in {@code 0..max}. / {@code value} 是否在 {@code 0..max} 之内。 */
-    public static boolean isInRange(int value, int max) {
+    /**
+     * Whether {@code value} is in {@code 0..max}; the bound first, as in {@link #isInRange(BodyPart, int)} and
+     * {@link #clampTo}.
+     * {@code value} 是否在 {@code 0..max} 之内；与 {@link #isInRange(BodyPart, int)} 及 {@link #clampTo} 一样上限在前。
+     */
+    public static boolean isWithin(int max, int value) {
         return value >= 0 && value <= max;
     }
 

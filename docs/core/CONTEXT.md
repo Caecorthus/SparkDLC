@@ -531,9 +531,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`; a
   hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point; beside it a column of five
   equipment slots, head, chest, legs, feet and the headset, always all five for every player, drawn as the screen's own
-  brass `ExpressUi.well`s, the same well as the 背包 and 商店 slots, with the kit's own `FAINT` outline
-  `ExpressUi.Silhouette` (head, chest, legs, feet, headset) in an empty well and the kit's `ExpressUi.hover` (owner
-  decision: not vanilla's slot texture, empty-armour sprites or white slot highlight). The block is lean (2 px of
+  brass `ExpressUi.well`s, the same well as the 背包 and 商店 slots, with the slot's own empty icon in an empty well
+  as vanilla draws it (`Slot.getBackgroundSprite`: vanilla's empty helmet, chestplate, leggings and boots sprites and
+  the headset slot's `sparkdlc:item/empty_slot_headset`) and the kit's `ExpressUi.hover` (owner decisions: brass wells
+  and hover, not vanilla's slot texture or white highlight; vanilla's icons, none drawn by the mod). The block is lean (2 px of
   padding, 2 px between portrait and slots: width `5 + 16s + 2 + 18 + 5`). Its right edge is `sx − 4` and it spans the
   column (shop top, else inventory top, down to the lowest panel), at least as tall as its portrait scale needs
   (scale 3 and up: content 96) and as its five slot rows (90); never above the top-left HUD's flag row

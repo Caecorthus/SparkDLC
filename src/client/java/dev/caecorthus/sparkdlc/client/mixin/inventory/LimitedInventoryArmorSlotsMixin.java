@@ -29,13 +29,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 /**
  * Shows the vanilla armor slots 5..8 on Wathe's player inventory for every player (D10), in the 装备 panel. Wathe's
  * screen draws and hit-tests only hotbar slots 36..44 and never sends a shift-click; these seams paint the 装备 panel
- * ({@link EquipmentPanelPainter}: portrait, brass wells, outline silhouettes) as a drawable, draw the slots into its
+ * ({@link EquipmentPanelPainter}: portrait, brass wells, vanilla empty-slot icons) as a drawable, draw the slots into its
  * wells with the screen's own {@code ExpressUi.hover}, let
  * Wathe's own click, drag, release and hover code find the armor slots, turn an eligible shift-click into one vanilla
  * {@code SWAP}, and put a cursor armor piece back into its empty armor slot before a close would offer it to the hidden
@@ -50,7 +51,7 @@ import java.util.Set;
  * focused, shift-clicked (one {@code SWAP}) and returned on close like an armor slot; the server validates with
  * {@code HeadsetSlot.canInsert}, so showing it changes no rule.
  * 为所有玩家在 Wathe 玩家背包的“装备”面板中显示原版护甲槽 5..8（D10）。Wathe 界面只绘制并命中检测快捷栏槽 36..44，且从不发送
- * Shift 点击；这些接缝把“装备”面板（{@link EquipmentPanelPainter}：正面像、黄铜凹槽、轮廓剪影）作为可绘制元素加入并把槽位连同
+ * Shift 点击；这些接缝把“装备”面板（{@link EquipmentPanelPainter}：正面像、黄铜凹槽、原版空槽图标）作为可绘制元素加入并把槽位连同
  * 界面自己的 {@code ExpressUi.hover} 悬停画进凹槽，让
  * Wathe 自己的点击、拖动、松开与悬停代码能找到护甲槽，把符合条件的 Shift 点击转为一次原版 {@code SWAP}，并在关闭界面会把光标上的
  * 护甲放进隐藏主背包之前，将其放回自身的空护甲槽。绘制与命中检测读取同一组凹槽：{@link InventoryScreenZones#layoutOf} 给出的
@@ -304,9 +305,12 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
             return;
         }
         ItemStack cursor = handler.getCursorStack();
+        List<Slot> armour = new ArrayList<>(LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT);
         boolean[] empty = new boolean[LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT + 1];
         for (int index = 0; index < LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT; index++) {
-            empty[index] = sparkdlc$showsEmpty(LimitedInventoryArmorSlots.armorSlot(handler, index), cursor);
+            Slot slot = LimitedInventoryArmorSlots.armorSlot(handler, index);
+            armour.add(slot);
+            empty[index] = sparkdlc$showsEmpty(slot, cursor);
         }
         Slot headset = LimitedInventoryArmorSlots.headsetSlot(handler);
         empty[LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT] = sparkdlc$showsEmpty(headset, cursor);
@@ -315,7 +319,7 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
         Slot hoveredSlot = sparkdlc$equipmentSlotAt(panel, mouseX, mouseY);
         BodyPart hoveredPart = healthMode && hoveredSlot == null
                 ? EquipmentPanelPainter.partAt(panel, portrait.slim(), mouseX, mouseY) : null;
-        EquipmentPanelPainter.paint(context, textRenderer, panel, empty, portrait, hoveredPart);
+        EquipmentPanelPainter.paint(context, textRenderer, panel, armour, headset, empty, portrait, hoveredPart);
         for (int index = 0; index < LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT; index++) {
             sparkdlc$drawSlotInWell(context, LimitedInventoryArmorSlots.armorSlot(handler, index),
                     panel.armourWells().get(index), hoveredSlot);

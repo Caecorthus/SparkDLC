@@ -22,6 +22,10 @@ import java.util.Set;
  * <p>A hit may also name an amount for each part instead of one amount for a set ({@link #applyEach}): a blast adds
  * up what struck each part and lands all of it as one hit. Overflow and lethality are the same.</p>
  *
+ * <p>"Maximum" is the player's current maximum of each part ({@link BodyHealthComponent#maxHealth(BodyPart)}), given
+ * as an array {@code max} indexed by {@link BodyPart#ordinal()}; the overloads without it take every part at its
+ * base maximum ({@link BodyPart#maxHealth()}), which is what every player has until a maximum is lowered.</p>
+ *
  * 部位血量池受伤的纯算术：不涉及 Minecraft 状态，两端与普通单元测试均可使用。血量池是以 {@link BodyPart#ordinal()} 为下标的
  * {@code int[]}。
  *
@@ -36,6 +40,10 @@ import java.util.Set;
  *
  * <p>一次受击也可以为每个部位各给一个数值，而不是为一组部位给一个数值（{@link #applyEach}）：爆炸把落在各部位上的量分别累加，
  * 再作为一击整体落下。溢出与致死规则相同。</p>
+ *
+ * <p>“上限”指玩家每个部位的当前上限（{@link BodyHealthComponent#maxHealth(BodyPart)}），以 {@link BodyPart#ordinal()}
+ * 为下标的数组 {@code max} 传入；不带该参数的重载把每个部位都按基础上限（{@link BodyPart#maxHealth()}）计算，在上限被降低
+ * 之前每名玩家都是如此。</p>
  */
 public final class BodyDamageRules {
     /**
@@ -67,6 +75,8 @@ public final class BodyDamageRules {
     private static final BodyPart[] PARTS = BodyPart.values();
     /** No armour anywhere; never written. / 全身无护甲；从不写入。 */
     private static final float[] UNARMORED = unarmored();
+    /** Every part at its base maximum; never written. / 每个部位均为基础上限；从不写入。 */
+    private static final int[] BASE_MAX = BodyHealthRules.baseMax();
 
     private BodyDamageRules() {
     }
@@ -78,12 +88,23 @@ public final class BodyDamageRules {
      * 血量池；零、负数或 NaN 得 0。
      */
     public static int fromVanilla(float amount) {
+        return fromVanilla(amount, BodyHealthRules.TOTAL_MAX);
+    }
+
+    /**
+     * {@link #fromVanilla(float)} capped at {@code totalMax}, the whole pool of the player it lands on (the sum of
+     * their current maxima, {@link BodyHealthComponent#totalMaxHealth()}); {@code totalMax} is at least 1.
+     * 以 {@code totalMax} 封顶的 {@link #fromVanilla(float)}：{@code totalMax} 是受击玩家的整个血量池（其当前上限之和，
+     * {@link BodyHealthComponent#totalMaxHealth()}），至少为 1。
+     */
+    public static int fromVanilla(float amount, int totalMax) {
         if (!(amount > 0.0F)) {
             return 0;
         }
+        int cap = Math.max(1, totalMax);
         double scaled = (double) amount * VANILLA_DAMAGE_SCALE;
-        if (scaled >= BodyHealthRules.TOTAL_MAX) {
-            return BodyHealthRules.TOTAL_MAX;
+        if (scaled >= cap) {
+            return cap;
         }
         return Math.max(1, (int) Math.round(scaled));
     }
@@ -96,7 +117,7 @@ public final class BodyDamageRules {
      * 只有血量池被清空时它才小于 {@code damage}。目标部位全部归零或目标为空时，全部伤害按溢出处理。
      */
     public static int apply(int[] health, Set<BodyPart> targets, int damage) {
-        return apply(health, targets, damage, UNARMORED);
+        return apply(health, BASE_MAX, targets, damage, UNARMORED);
     }
 
     /**
@@ -115,11 +136,19 @@ public final class BodyDamageRules {
      * 返回血量池实际吸收的伤害；有护甲时它小于 {@code damage}。
      */
     public static int apply(int[] health, Set<BodyPart> targets, int damage, float[] passThrough) {
+        return apply(health, BASE_MAX, targets, damage, passThrough);
+    }
+
+    /**
+     * {@link #apply(int[], Set, int, float[])} on a pool whose current maxima are {@code max} (the sharing weights,
+     * see the class comment). / 当前上限为 {@code max} 的血量池上的 {@link #apply(int[], Set, int, float[])}（分担权重，见类注释）。
+     */
+    public static int apply(int[] health, int[] max, Set<BodyPart> targets, int damage, float[] passThrough) {
         int absorbedInAll = 0;
         int remaining = Math.max(0, damage);
         boolean[] candidates = new boolean[PARTS.length];
         if (remaining > 0 && liveTargets(health, targets, candidates)) {
-            int[] shares = share(remaining, candidates);
+            int[] shares = share(remaining, candidates, max);
             remaining = 0;
             for (BodyPart part : PARTS) {
                 int index = part.ordinal();
@@ -130,7 +159,7 @@ public final class BodyDamageRules {
                 remaining += passed - absorbed;
             }
         }
-        return absorbedInAll + overflow(health, remaining);
+        return absorbedInAll + overflow(health, max, remaining);
     }
 
     /**
@@ -148,6 +177,14 @@ public final class BodyDamageRules {
      * 的状态一次性读取。返回血量池实际吸收的伤害。
      */
     public static int applyEach(int[] health, int[] damage, float[] passThrough) {
+        return applyEach(health, BASE_MAX, damage, passThrough);
+    }
+
+    /**
+     * {@link #applyEach(int[], int[], float[])} on a pool whose current maxima are {@code max} (the overflow weights).
+     * 当前上限为 {@code max} 的血量池上的 {@link #applyEach(int[], int[], float[])}（溢出权重）。
+     */
+    public static int applyEach(int[] health, int[] max, int[] damage, float[] passThrough) {
         int absorbedInAll = 0;
         int remaining = 0;
         for (BodyPart part : PARTS) {
@@ -166,7 +203,7 @@ public final class BodyDamageRules {
             absorbedInAll += absorbed;
             remaining = saturatedSum(remaining, passed - absorbed);
         }
-        return absorbedInAll + overflow(health, remaining);
+        return absorbedInAll + overflow(health, max, remaining);
     }
 
     /**
@@ -193,15 +230,16 @@ public final class BodyDamageRules {
 
     /** {@link #applyEach(int[], int[], float[])} with no armour. / 不计护甲的 {@link #applyEach(int[], int[], float[])}。 */
     public static int applyEach(int[] health, int[] damage) {
-        return applyEach(health, damage, UNARMORED);
+        return applyEach(health, BASE_MAX, damage, UNARMORED);
     }
 
     /**
-     * Spreads {@code remaining} points over every part that still has health, in proportion to its maximum, round
-     * after round until they are used up or the pool is empty; returns what the pool absorbed.
-     * 把 {@code remaining} 点按上限比例摊到所有仍有血量的部位上，逐轮进行，直到用尽或血量池清空；返回血量池吸收的量。
+     * Spreads {@code remaining} points over every part that still has health, in proportion to its maximum
+     * ({@code max}), round after round until they are used up or the pool is empty; returns what the pool absorbed.
+     * 把 {@code remaining} 点按上限（{@code max}）比例摊到所有仍有血量的部位上，逐轮进行，直到用尽或血量池清空；返回血量池
+     * 吸收的量。
      */
-    private static int overflow(int[] health, int remaining) {
+    private static int overflow(int[] health, int[] max, int remaining) {
         int absorbedInAll = 0;
         boolean[] candidates = new boolean[PARTS.length];
         while (remaining > 0) {
@@ -213,7 +251,7 @@ public final class BodyDamageRules {
             if (!any) {
                 break;
             }
-            int[] shares = share(remaining, candidates);
+            int[] shares = share(remaining, candidates, max);
             for (BodyPart part : PARTS) {
                 int index = part.ordinal();
                 int absorbed = Math.min(shares[index], health[index]);
@@ -241,11 +279,19 @@ public final class BodyDamageRules {
      * 总和为 {@code damage}）；没有目标部位仍有血量时全为零，此时这一击属于溢出，不经过护甲。不修改 {@code health}。
      */
     public static int[] targetShares(int[] health, Set<BodyPart> targets, int damage) {
+        return targetShares(health, BASE_MAX, targets, damage);
+    }
+
+    /**
+     * {@link #targetShares(int[], Set, int)} on a pool whose current maxima are {@code max} (the sharing weights).
+     * 当前上限为 {@code max} 的血量池上的 {@link #targetShares(int[], Set, int)}（分担权重）。
+     */
+    public static int[] targetShares(int[] health, int[] max, Set<BodyPart> targets, int damage) {
         boolean[] candidates = new boolean[PARTS.length];
         if (damage <= 0 || !liveTargets(health, targets, candidates)) {
             return new int[PARTS.length];
         }
-        return share(damage, candidates);
+        return share(damage, candidates, max);
     }
 
     /**
@@ -341,10 +387,23 @@ public final class BodyDamageRules {
      * 血量池在这一击之前就已处于致死状态，也不能让它继续如此，否则之后任何轻微伤害都会再次击杀。返回新数组。
      */
     public static int[] rolledBack(int[] before) {
+        return rolledBack(before, BASE_MAX);
+    }
+
+    /**
+     * {@link #rolledBack(int[])} for a pool whose current maxima are {@code max}: each part is also kept within
+     * {@code 0..max}, so a maximum lowered since {@code before} was taken holds. A maximum is at least 1, so a vital
+     * part still comes back at 1 or more.
+     * 当前上限为 {@code max} 的血量池的 {@link #rolledBack(int[])}：每个部位同时保持在 {@code 0..max} 之内，使
+     * {@code before} 记录之后被降低的上限仍然有效。上限至少为 1，因此要害部位仍回到至少 1。
+     */
+    public static int[] rolledBack(int[] before, int[] max) {
         int[] pool = before.clone();
         for (BodyPart part : PARTS) {
-            if (part.vital() && pool[part.ordinal()] < 1) {
-                pool[part.ordinal()] = 1;
+            int index = part.ordinal();
+            pool[index] = BodyHealthRules.clamp(pool[index], max[index]);
+            if (part.vital() && pool[index] < 1) {
+                pool[index] = 1;
             }
         }
         return pool;
@@ -381,18 +440,18 @@ public final class BodyDamageRules {
     }
 
     /**
-     * {@code amount} split among the candidate parts in proportion to their maximum health, summing exactly to
-     * {@code amount}: each part gets the rounded-down share, and the points left go one each to the largest
+     * {@code amount} split among the candidate parts in proportion to their maximum health ({@code max}), summing
+     * exactly to {@code amount}: each part gets the rounded-down share, and the points left go one each to the largest
      * remainders, an earlier part winning a tie.
-     * 把 {@code amount} 按各候选部位的血量上限比例拆分，总和恰为 {@code amount}：每个部位先得向下取整的份额，余下的点数
-     * 按余数从大到小各分一点，余数相同时靠前的部位优先。
+     * 把 {@code amount} 按各候选部位的血量上限（{@code max}）比例拆分，总和恰为 {@code amount}：每个部位先得向下取整的份额，
+     * 余下的点数按余数从大到小各分一点，余数相同时靠前的部位优先。
      */
-    static int[] share(int amount, boolean[] candidates) {
+    static int[] share(int amount, boolean[] candidates, int[] max) {
         int[] shares = new int[PARTS.length];
         long weight = 0;
         for (BodyPart part : PARTS) {
             if (candidates[part.ordinal()]) {
-                weight += part.maxHealth();
+                weight += max[part.ordinal()];
             }
         }
         if (weight == 0 || amount <= 0) {
@@ -403,7 +462,7 @@ public final class BodyDamageRules {
         for (BodyPart part : PARTS) {
             int index = part.ordinal();
             if (candidates[index]) {
-                long scaled = (long) amount * part.maxHealth();
+                long scaled = (long) amount * max[index];
                 shares[index] = (int) (scaled / weight);
                 remainders[index] = scaled % weight;
                 given += shares[index];

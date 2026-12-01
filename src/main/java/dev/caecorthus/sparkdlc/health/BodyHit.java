@@ -301,7 +301,9 @@ public final class BodyHit {
          * 分担并经过受害者所穿护甲的一击：即 {@link BodyDamageService#damageThroughArmor} 所落下的内容。
          */
         public Builder on(Set<BodyPart> targets, float amount) {
-            return shared(targets, BodyDamageRules.fromVanilla(amount), amount, true);
+            // Capped at the victim's whole pool (its current maxima). 以受害者的整个血量池（其当前上限之和）封顶。
+            return shared(targets, BodyDamageRules.fromVanilla(amount,
+                    BodyHealthComponent.KEY.get(victim).totalMaxHealth()), amount, true);
         }
 
         /**
@@ -521,22 +523,24 @@ public final class BodyHit {
 
         /**
          * A shared hit's amount on each part: its share among the targets that still have health; when none has,
-         * among all the targets, and with no target at all over the whole body, by their maxima, which is where
-         * overflow goes.
+         * among all the targets, and with no target at all over the whole body, by the victim's current maxima, which
+         * is where overflow goes.
          * 分担式受击在各部位上的量：在仍有血量的目标部位之间的份额；目标部位全部归零时在全部目标之间、没有任何目标时在全身
-         * 范围内按上限分配，即溢出的去向。
+         * 范围内按受害者的当前上限分配，即溢出的去向。
          */
         private float[] sharedAmounts() {
             float[] amounts = new float[PARTS.length];
             if (sharedPoints <= 0) {
                 return amounts;
             }
-            int[] shares = BodyHealthComponent.KEY.get(victim).targetShares(sharedTargets, sharedPoints);
+            BodyHealthComponent pool = BodyHealthComponent.KEY.get(victim);
+            int[] shares = pool.targetShares(sharedTargets, sharedPoints);
             if (isEmpty(shares)) {
-                shares = BodyDamageRules.targetShares(full(), sharedTargets, sharedPoints);
-            }
-            if (isEmpty(shares)) {
-                shares = BodyDamageRules.targetShares(full(), EVERY_PART, sharedPoints);
+                int[] max = pool.maxSnapshot();
+                shares = BodyDamageRules.targetShares(full(max), max, sharedTargets, sharedPoints);
+                if (isEmpty(shares)) {
+                    shares = BodyDamageRules.targetShares(full(max), max, EVERY_PART, sharedPoints);
+                }
             }
             for (int part = 0; part < amounts.length; part++) {
                 amounts[part] = sharedAmount * shares[part] / sharedPoints;
@@ -553,12 +557,9 @@ public final class BodyHit {
             return true;
         }
 
-        private static int[] full() {
-            int[] pool = new int[PARTS.length];
-            for (BodyPart part : PARTS) {
-                pool[part.ordinal()] = part.maxHealth();
-            }
-            return pool;
+        /** A pool with every part full under {@code max}; a copy. / 每个部位都按 {@code max} 满血的血量池；返回副本。 */
+        private static int[] full(int[] max) {
+            return max.clone();
         }
     }
 }

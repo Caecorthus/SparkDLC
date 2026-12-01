@@ -39,7 +39,7 @@ public final class BodyHealthHud {
             BodyHealthHudRules.Cell cell = BodyHealthHudRules.cell(part);
             int x = BodyHealthHudRules.FIGURE_X + cell.x();
             int y = BodyHealthHudRules.FIGURE_Y + cell.y();
-            int color = BodyHealthHudRules.frameColor(health.health(part), part.maxHealth());
+            int color = BodyHealthHudRules.frameColor(health.health(part), health.maxHealth(part));
             // Frame only: the inside of a cell is never filled. / 只画边框：格子内部从不填充。
             for (int inset = 0; inset < BodyHealthHudRules.FRAME_THICKNESS; inset++) {
                 context.drawBorder(x + inset, y + inset, cell.width() - 2 * inset, cell.height() - 2 * inset, color);

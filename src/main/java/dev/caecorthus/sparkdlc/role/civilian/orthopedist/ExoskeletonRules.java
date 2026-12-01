@@ -37,7 +37,12 @@ public final class ExoskeletonRules {
         return STAMINA_BONUS_PER_LAYER * clampLayers(layers);
     }
 
-    /** Fracture ticks taken off per server tick. / 每个服务端刻扣除的骨折刻数。 */
+    /**
+     * Fracture ticks taken off per server tick. Only the Hunter's fracture layers run down by time; with health mode on
+     * a trap fractures a limb instead (body conditions, which no time heals), so this speed-up is inert there.
+     * 每个服务端刻扣除的骨折刻数。只有猎人的骨折层会随时间消退；血量模式开启时捕兽夹改为让肢体骨折（伤病状态，不会随时间痊愈），
+     * 因此这一加速在那里不起作用。
+     */
     public static int fractureTickStep(int layers) {
         return layers > 0 ? WEARER_FRACTURE_TICK_STEP : 1;
     }

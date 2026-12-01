@@ -1,6 +1,9 @@
 package dev.caecorthus.sparkdlc.role.civilian.orthopedist;
 
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.api.Role;
@@ -25,6 +28,9 @@ import net.minecraft.text.Text;
 public final class OrthopedistSkillService {
     private static final String ACTION_BONE_SETTING = "bone_setting";
     private static final String ACTION_HEAL_FRACTURE = "heal_fracture";
+    private static final BodyPart[] LIMBS = {
+            BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG, BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM
+    };
     private static boolean replayRegistered;
 
     private OrthopedistSkillService() {
@@ -86,9 +92,8 @@ public final class OrthopedistSkillService {
             return;
         }
 
-        HunterPlayerComponent injury = HunterPlayerComponent.KEY.get(target);
         OrthopedistRules.TargetAction action = OrthopedistRules.targetAction(
-                injury.getFractureLayers(),
+                fractures(target),
                 target.hasStatusEffect(OrthopedistEffects.boneSetting())
         );
         if (action == OrthopedistRules.TargetAction.REJECT_ALREADY_ACTIVE) {
@@ -100,7 +105,7 @@ public final class OrthopedistSkillService {
         }
 
         String replayAction;
-        if (action == OrthopedistRules.TargetAction.HEAL_FRACTURE && injury.healOneFractureLayer()) {
+        if (action == OrthopedistRules.TargetAction.HEAL_FRACTURE && healOneFracture(target)) {
             replayAction = ACTION_HEAL_FRACTURE;
         } else {
             target.addStatusEffect(new StatusEffectInstance(
@@ -124,6 +129,38 @@ public final class OrthopedistSkillService {
         ));
         component.setCooldownTicks(OrthopedistRules.POST_USE_COOLDOWN_TICKS);
         recordUse(caster, target, replayAction);
+    }
+
+    /**
+     * The target's fractures the skill can heal: with health mode on (the body pool covers the target, owner
+     * 2026-12-01) its fractured limbs, since a trap then fractures a leg instead of adding a layer; otherwise its
+     * Hunter fracture layers, as before. A destroyed limb that is not fractured is no fracture.
+     * 技能可治疗的目标骨折数：血量模式开启时（部位血量池覆盖该目标，所有者 2026-12-01）为其骨折的肢体数，因为此时捕兽夹折断
+     * 一条腿而不是添加骨折层；否则照旧为猎人骨折层数。未骨折的损毁肢体不算骨折。
+     */
+    private static int fractures(ServerPlayerEntity target) {
+        if (!BodyDamageService.applies(target)) {
+            return HunterPlayerComponent.KEY.get(target).getFractureLayers();
+        }
+        int fractured = 0;
+        for (BodyPart limb : LIMBS) {
+            if (BodyConditions.isFractured(target, limb)) {
+                fractured++;
+            }
+        }
+        return fractured;
+    }
+
+    /**
+     * Heals one fracture of the target: with health mode on one fractured limb (legs before arms, left before right,
+     * {@link BodyConditions#healOneFracture}), otherwise one Hunter fracture layer. / 治愈目标的一处骨折：血量模式开启时
+     * 治愈一条骨折的肢体（先腿后臂、先左后右，{@link BodyConditions#healOneFracture}），否则治愈一层猎人骨折。
+     */
+    private static boolean healOneFracture(ServerPlayerEntity target) {
+        if (BodyDamageService.applies(target)) {
+            return BodyConditions.healOneFracture(target) != null;
+        }
+        return HunterPlayerComponent.KEY.get(target).healOneFractureLayer();
     }
 
     private static void recordUse(ServerPlayerEntity caster, ServerPlayerEntity target, String action) {

@@ -1,0 +1,125 @@
+package dev.caecorthus.sparkdlc.health.condition;
+
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.BodyWoundListener;
+import net.minecraft.server.network.ServerPlayerEntity;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
+import java.util.UUID;
+
+/**
+ * The wounds of one server tick and their rolls. As a {@link BodyWoundListener} it gathers, per victim, per part and
+ * per {@link BodyWoundKind}, the body points every landed hit really took and the player who answers for the latest
+ * of them; {@link #settle()} (the end of the server tick, {@link BodyConditionService}) then rolls ONCE per
+ * (victim, part, kind) on the sum ({@link BodyConditionRules}): a blast's thousand rays, a shotgun's pellets or two
+ * stabs in the same tick are one roll each. A bleed roll is drawn only for a kind that can bleed, a fracture roll only
+ * for a limb that is neither fractured nor destroyed when it is rolled, with more than 5 points lost to that kind.
+ * Only victims the pool covers ({@link BodyDamageService#applies}) at the hit and at the roll are rolled for.
+ *
+ * <p>The random numbers come from the {@link Random} it is built with: the service builds one instance with an
+ * unseeded one, and a test builds its own instance with a {@code Random} of its own and feeds it directly.</p>
+ *
+ * 一个服务端刻内的伤口及其掷骰。作为 {@link BodyWoundListener}，它按受害者、部位与 {@link BodyWoundKind} 汇总每次落下的受击
+ * 实际扣除的部位伤害点数，以及为其中最近一击负责的玩家；随后 {@link #settle()}（服务端刻结束时，{@link BodyConditionService}）
+ * 对每个（受害者、部位、类别）按总和只掷一次骰（{@link BodyConditionRules}）：爆炸的一千条射线、霰弹枪的弹丸或同一刻内的两次
+ * 刺击，各自都只掷一次。只有可能出血的类别才掷出血骰；只有掷骰时既未骨折也未损毁、且因该类别失去超过 5 点的肢体才掷骨折骰。
+ * 只为受击时与掷骰时都被血量池覆盖（{@link BodyDamageService#applies}）的受害者掷骰。
+ *
+ * <p>随机数来自构造时传入的 {@link Random}：服务用一个未设种子的实例构造一份；测试用自己的 {@code Random} 构造自己的实例并直接
+ * 向其输入。</p>
+ */
+public final class BodyConditionWounds implements BodyWoundListener {
+    private static final BodyPart[] PARTS = BodyPart.values();
+    private static final BodyWoundKind[] KINDS = BodyWoundKind.values();
+
+    private final Random random;
+    private final Map<UUID, Pending> pending = new LinkedHashMap<>();
+
+    public BodyConditionWounds(Random random) {
+        this.random = Objects.requireNonNull(random, "random");
+    }
+
+    @Override
+    public void onWound(BodyHit hit, int[] lost) {
+        ServerPlayerEntity victim = hit.victim();
+        if (hit.condition() || !BodyDamageService.applies(victim)) {
+            return;
+        }
+        int kind = BodyWoundKinds.kindOf(hit).ordinal();
+        Pending wounds = pending.computeIfAbsent(victim.getUuid(), uuid -> new Pending());
+        wounds.victim = victim;
+        ServerPlayerEntity killer = hit.killer();
+        UUID by = killer == null || killer == victim ? null : killer.getUuid();
+        for (BodyPart part : PARTS) {
+            int points = lost[part.ordinal()];
+            if (points > 0) {
+                int slot = kind * PARTS.length + part.ordinal();
+                wounds.lost[slot] += points;
+                wounds.by[slot] = by;
+            }
+        }
+    }
+
+    /** Whether wounds wait for {@link #settle()}. / 是否有伤口等待 {@link #settle()}。 */
+    public boolean hasPending() {
+        return !pending.isEmpty();
+    }
+
+    /**
+     * Rolls every wound gathered since the last call and forgets them; a wound landed while it runs waits for the
+     * next call. / 对上次调用以来汇总的每个伤口掷骰并将其清空；执行期间落下的伤口等待下一次调用。
+     */
+    public void settle() {
+        if (pending.isEmpty()) {
+            return;
+        }
+        List<Pending> due = new ArrayList<>(pending.values());
+        pending.clear();
+        for (Pending wounds : due) {
+            roll(wounds);
+        }
+    }
+
+    private void roll(Pending wounds) {
+        ServerPlayerEntity victim = wounds.victim;
+        if (victim.isRemoved() || !BodyDamageService.applies(victim)) {
+            return;
+        }
+        BodyConditionComponent condition = BodyConditionComponent.KEY.get(victim);
+        BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
+        for (BodyPart part : PARTS) {
+            for (BodyWoundKind kind : KINDS) {
+                int slot = kind.ordinal() * PARTS.length + part.ordinal();
+                int lost = wounds.lost[slot];
+                if (lost <= 0) {
+                    continue;
+                }
+                if (BodyConditionRules.canBleed(kind)) {
+                    condition.applyBleedRoll(part, BodyConditionRules.bleedRoll(kind, lost, random.nextDouble()),
+                            wounds.by[slot]);
+                }
+                if (BodyConditionRules.isLimb(part) && !condition.isFractured(part) && body.health(part) > 0
+                        && lost > BodyConditionRules.FRACTURE_THRESHOLD_POINTS
+                        && BodyConditionRules.fractures(kind, lost, random.nextDouble())) {
+                    condition.setFractured(part, true);
+                }
+            }
+        }
+    }
+
+    /** One victim's wounds of this tick, indexed {@code kind * parts + part}. / 一名受害者本刻的伤口，下标为 {@code kind * parts + part}。 */
+    private static final class Pending {
+        @Nullable ServerPlayerEntity victim;
+        final int[] lost = new int[KINDS.length * PARTS.length];
+        final @Nullable UUID[] by = new UUID[KINDS.length * PARTS.length];
+    }
+}

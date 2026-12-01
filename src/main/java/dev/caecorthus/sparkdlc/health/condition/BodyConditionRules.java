@@ -1,0 +1,222 @@
+package dev.caecorthus.sparkdlc.health.condition;
+
+import dev.caecorthus.sparkdlc.health.BodyPart;
+
+/**
+ * The owner's numbers and formulas of the body conditions (owner 2026-12-01), every constant in one place so it can
+ * be tuned. Pure: no Minecraft world access, usable from both sides and from plain unit tests. Every random number is
+ * passed in as {@code u}, uniform in {@code [0, 1)}.
+ *
+ * <p>Bleeding has one tier per player, 0 (none) to 4 ({@link #MAX_BLEEDING_TIER}): minor, moderate, heavy,
+ * catastrophic. At each tier every part that is not destroyed loses {@link #bleedPoints(int)} body points every
+ * {@link #bleedInterval(int)} ticks. A wound of {@code d} body points of a kind rolls
+ * {@code r = floor(k * d / 15 + u)} clamped to {@code 0..4} ({@link #bleedRoll}): on a part that was not bleeding a
+ * positive {@code r} makes it a bleeding part and raises the tier to at least {@code r}; on a part already bleeding
+ * the tier rises by {@code r} ({@link #tierAfter}). A limb that is neither fractured nor destroyed fractures with
+ * probability {@code 1 - exp(-k * max(0, d - 5) / 30)} ({@link #fractureChance}). The leg, arm and stomach numbers
+ * at the end are read by the features that apply those penalties.</p>
+ *
+ * 伤病状态的所有者数值与公式（所有者 2026-12-01），全部常量集中于此以便调整。纯逻辑：不访问 Minecraft 世界，两端与普通单元
+ * 测试均可使用。所有随机数都以 {@code u} 传入，在 {@code [0, 1)} 上均匀分布。
+ *
+ * <p>出血每名玩家一个等级，0（无）到 4（{@link #MAX_BLEEDING_TIER}）：小流血、中等出血、大出血、灾难性出血。每个等级下，
+ * 每个未损毁的部位每 {@link #bleedInterval(int)} 刻失去 {@link #bleedPoints(int)} 点部位血量。某类 {@code d} 点部位伤害的
+ * 伤口掷出 {@code r = floor(k * d / 15 + u)}，限制在 {@code 0..4}（{@link #bleedRoll}）：原本未出血的部位在 {@code r} 为正时
+ * 成为出血部位，等级至少提升到 {@code r}；已在出血的部位则让等级增加 {@code r}（{@link #tierAfter}）。既未骨折也未损毁的
+ * 四肢以 {@code 1 - exp(-k * max(0, d - 5) / 30)} 的概率骨折（{@link #fractureChance}）。末尾的腿、手臂与胃部数值由施加
+ * 这些惩罚的功能读取。</p>
+ */
+public final class BodyConditionRules {
+    /** The highest bleeding tier, catastrophic. / 最高出血等级：灾难性出血。 */
+    public static final int MAX_BLEEDING_TIER = 4;
+    /** Ticks between two bleed ticks, per tier 1..4 (index 0 unused): 6 s, 5 s, 4 s, 3 s. / 各等级两次出血跳伤之间的刻数。 */
+    private static final int[] BLEED_INTERVAL_TICKS = {0, 120, 100, 80, 60};
+    /** Body points each non-destroyed part loses per bleed tick, per tier 1..4. / 各等级每次出血跳伤每个未损毁部位失去的点数。 */
+    private static final int[] BLEED_POINTS = {0, 1, 2, 3, 4};
+
+    /** The body points of a wound that make one bleeding tier on average. / 平均造成一级出血的伤口部位伤害点数。 */
+    public static final double BLEED_POINTS_PER_TIER = 15.0;
+    public static final double BLEED_K_SHARP = 1.0;
+    public static final double BLEED_K_BALLISTIC = 1.0;
+    public static final double BLEED_K_BLAST = 0.8;
+    public static final double BLEED_K_BLUNT = 0.0;
+    public static final double BLEED_K_FALL = 0.0;
+    public static final double BLEED_K_OTHER = 0.0;
+
+    /** Body points of a wound that never fracture. / 绝不会造成骨折的伤口部位伤害点数。 */
+    public static final int FRACTURE_THRESHOLD_POINTS = 5;
+    /** Scale of the fracture curve in body points. / 骨折曲线的部位伤害点数尺度。 */
+    public static final double FRACTURE_SCALE_POINTS = 30.0;
+    public static final double FRACTURE_K_FALL = 1.5;
+    public static final double FRACTURE_K_BLUNT = 1.2;
+    public static final double FRACTURE_K_BLAST = 1.0;
+    public static final double FRACTURE_K_BALLISTIC = 0.6;
+    public static final double FRACTURE_K_SHARP = 0.3;
+    public static final double FRACTURE_K_OTHER = 0.5;
+
+    /** Ticks of continuous pain that bring Tremor (10 s). / 持续疼痛多少刻后带来战栗（10 秒）。 */
+    public static final int PAIN_TICKS_FOR_TREMOR = 200;
+
+    // ---- For the features that apply the penalties (not applied here) / 供施加惩罚的功能使用（此处不施加） ----
+
+    /** Speed multiplier with one impaired leg (no sprint, no jump either). / 一条腿受损时的速度倍率（同时不能疾跑、不能跳跃）。 */
+    public static final double ONE_LEG_SPEED_MULTIPLIER = 0.4;
+    /** Speed multiplier with two impaired legs. / 两条腿受损时的速度倍率。 */
+    public static final double TWO_LEGS_SPEED_MULTIPLIER = 0.15;
+    /** While sedated, sprinting deals this many body points to each fractured leg ... / 镇静时疾跑对每条骨折的腿造成的点数…… */
+    public static final int SEDATED_SPRINT_LEG_STRAIN_POINTS = 2;
+    /** ... every this many ticks (3 s). / ……每隔这么多刻（3 秒）。 */
+    public static final int SEDATED_SPRINT_LEG_STRAIN_INTERVAL_TICKS = 60;
+    /** Chance that a hand action strains the arm, with one impaired arm. / 一条手臂受损时，手部动作造成劳损的概率。 */
+    public static final double ONE_ARM_STRAIN_CHANCE = 0.4;
+    /** Body points of that strain on the fractured arm. / 该劳损对骨折手臂造成的点数。 */
+    public static final int ONE_ARM_STRAIN_POINTS = 3;
+    /** Chance with two impaired arms. / 两条手臂受损时的概率。 */
+    public static final double TWO_ARMS_STRAIN_CHANCE = 0.8;
+    /** Body points with two impaired arms. / 两条手臂受损时的点数。 */
+    public static final int TWO_ARMS_STRAIN_POINTS = 6;
+    /** Max stamina multiplier with a destroyed stomach (-40 %), ignored while sedated. / 胃部损毁时的最大体力倍率（-40%），镇静时忽略。 */
+    public static final double DESTROYED_STOMACH_MAX_STAMINA_MULTIPLIER = 0.6;
+    /** Stamina regeneration multiplier with a destroyed stomach (-40 %), ignored while sedated. / 胃部损毁时的体力恢复倍率。 */
+    public static final double DESTROYED_STOMACH_STAMINA_REGEN_MULTIPLIER = 0.6;
+
+    private BodyConditionRules() {
+    }
+
+    /** Whether {@code part} is a limb (an arm or a leg). / {@code part} 是否为四肢（手臂或腿）。 */
+    public static boolean isLimb(BodyPart part) {
+        return isArm(part) || isLeg(part);
+    }
+
+    public static boolean isArm(BodyPart part) {
+        return part == BodyPart.LEFT_ARM || part == BodyPart.RIGHT_ARM;
+    }
+
+    public static boolean isLeg(BodyPart part) {
+        return part == BodyPart.LEFT_LEG || part == BodyPart.RIGHT_LEG;
+    }
+
+    /** {@code tier} limited to {@code 0..4}. / 把 {@code tier} 限制在 {@code 0..4}。 */
+    public static int clampTier(int tier) {
+        return Math.clamp(tier, 0, MAX_BLEEDING_TIER);
+    }
+
+    /** Ticks between two bleed ticks at {@code tier} (1..4); 0 for no bleeding. / {@code tier} 下两次出血跳伤之间的刻数；无出血为 0。 */
+    public static int bleedInterval(int tier) {
+        return BLEED_INTERVAL_TICKS[clampTier(tier)];
+    }
+
+    /** Body points each non-destroyed part loses per bleed tick at {@code tier}. / {@code tier} 下每次出血跳伤每个未损毁部位失去的点数。 */
+    public static int bleedPoints(int tier) {
+        return BLEED_POINTS[clampTier(tier)];
+    }
+
+    public static double bleedFactor(BodyWoundKind kind) {
+        return switch (kind) {
+            case SHARP -> BLEED_K_SHARP;
+            case BALLISTIC -> BLEED_K_BALLISTIC;
+            case BLAST -> BLEED_K_BLAST;
+            case BLUNT -> BLEED_K_BLUNT;
+            case FALL -> BLEED_K_FALL;
+            case OTHER -> BLEED_K_OTHER;
+        };
+    }
+
+    public static double fractureFactor(BodyWoundKind kind) {
+        return switch (kind) {
+            case FALL -> FRACTURE_K_FALL;
+            case BLUNT -> FRACTURE_K_BLUNT;
+            case BLAST -> FRACTURE_K_BLAST;
+            case BALLISTIC -> FRACTURE_K_BALLISTIC;
+            case SHARP -> FRACTURE_K_SHARP;
+            case OTHER -> FRACTURE_K_OTHER;
+        };
+    }
+
+    /** Whether a wound of this kind can bleed at all, i.e. needs a bleed roll. / 这类伤口是否可能出血，即是否需要掷出血骰。 */
+    public static boolean canBleed(BodyWoundKind kind) {
+        return bleedFactor(kind) > 0.0;
+    }
+
+    /**
+     * The bleed roll {@code r = floor(k * lost / 15 + u)}, clamped to {@code 0..4}, of a wound of {@code lost} body
+     * points of {@code kind}; {@code u} uniform in {@code [0, 1)}. The expected value of an unclamped roll is
+     * {@code k * lost / 15}.
+     * {@code kind} 类、{@code lost} 点部位伤害的伤口的出血骰 {@code r = floor(k * lost / 15 + u)}，限制在 {@code 0..4}；
+     * {@code u} 在 {@code [0, 1)} 上均匀分布。未限幅时的期望值为 {@code k * lost / 15}。
+     */
+    public static int bleedRoll(BodyWoundKind kind, int lost, double u) {
+        if (lost <= 0) {
+            return 0;
+        }
+        double value = bleedFactor(kind) * lost / BLEED_POINTS_PER_TIER + u;
+        return clampTier((int) Math.floor(value));
+    }
+
+    /**
+     * The player's tier after a roll of {@code roll} on a part that {@code partWasBleeding} or not: a fresh bleeding
+     * part raises the tier to at least the roll, an already bleeding one adds the roll; at most 4.
+     * 在 {@code partWasBleeding} 或否的部位上掷出 {@code roll} 之后玩家的等级：新出血的部位把等级至少提升到骰值，已在出血的部位
+     * 则加上骰值；最多为 4。
+     */
+    public static int tierAfter(int tier, boolean partWasBleeding, int roll) {
+        if (roll <= 0) {
+            return clampTier(tier);
+        }
+        return partWasBleeding ? clampTier(tier + roll) : clampTier(Math.max(tier, roll));
+    }
+
+    /**
+     * The chance {@code 1 - exp(-k * max(0, lost - 5) / 30)} that a wound of {@code lost} body points of
+     * {@code kind} fractures the limb it struck.
+     * {@code kind} 类、{@code lost} 点部位伤害的伤口令所击中的肢体骨折的概率 {@code 1 - exp(-k * max(0, lost - 5) / 30)}。
+     */
+    public static double fractureChance(BodyWoundKind kind, int lost) {
+        int over = Math.max(0, lost - FRACTURE_THRESHOLD_POINTS);
+        if (over == 0) {
+            return 0.0;
+        }
+        return 1.0 - Math.exp(-fractureFactor(kind) * over / FRACTURE_SCALE_POINTS);
+    }
+
+    /** Whether a wound fractures, for {@code u} uniform in {@code [0, 1)}. / 伤口是否造成骨折，{@code u} 在 {@code [0, 1)} 上均匀分布。 */
+    public static boolean fractures(BodyWoundKind kind, int lost, double u) {
+        return u < fractureChance(kind, lost);
+    }
+
+    /**
+     * Pain: an impaired limb (fractured or destroyed) or a destroyed stomach, and not sedated.
+     * 疼痛：有受损的肢体（骨折或损毁）或胃部损毁，且未处于镇静。
+     */
+    public static boolean inPain(int impairedLimbs, boolean stomachDestroyed, boolean sedated) {
+        return !sedated && (impairedLimbs > 0 || stomachDestroyed);
+    }
+
+    /** The continuous pain counter after one more tick. / 再过一刻之后的持续疼痛计数。 */
+    public static int painTicksAfter(int painTicks, boolean inPain) {
+        return inPain ? Math.min(painTicks + 1, PAIN_TICKS_FOR_TREMOR) : 0;
+    }
+
+    /**
+     * Tremor: {@link #PAIN_TICKS_FOR_TREMOR} ticks of continuous pain, or Fear; never while sedated.
+     * 战栗：持续疼痛 {@link #PAIN_TICKS_FOR_TREMOR} 刻，或处于恐惧；镇静时绝不出现。
+     */
+    public static boolean trembles(int painTicks, boolean afraid, boolean sedated) {
+        return !sedated && (painTicks >= PAIN_TICKS_FOR_TREMOR || afraid);
+    }
+
+    /** Speed multiplier for {@code impairedLegs} legs (1 for none). / {@code impairedLegs} 条腿受损时的速度倍率（无则为 1）。 */
+    public static double legSpeedMultiplier(int impairedLegs) {
+        return impairedLegs <= 0 ? 1.0 : impairedLegs == 1 ? ONE_LEG_SPEED_MULTIPLIER : TWO_LEGS_SPEED_MULTIPLIER;
+    }
+
+    /** Chance that a hand action strains an arm, for {@code impairedArms} arms. / {@code impairedArms} 条手臂受损时手部动作造成劳损的概率。 */
+    public static double armStrainChance(int impairedArms) {
+        return impairedArms <= 0 ? 0.0 : impairedArms == 1 ? ONE_ARM_STRAIN_CHANCE : TWO_ARMS_STRAIN_CHANCE;
+    }
+
+    /** Body points of an arm strain, for {@code impairedArms} arms. / {@code impairedArms} 条手臂受损时一次劳损的点数。 */
+    public static int armStrainPoints(int impairedArms) {
+        return impairedArms <= 0 ? 0 : impairedArms == 1 ? ONE_ARM_STRAIN_POINTS : TWO_ARMS_STRAIN_POINTS;
+    }
+}

@@ -1,0 +1,197 @@
+package dev.caecorthus.sparkdlc.health.condition;
+
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.doctor4t.wathe.game.GameConstants;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.EnumSet;
+import java.util.Set;
+
+/**
+ * The public face of the body conditions, for the features that apply their penalties and for the features that
+ * give or heal them (the Hunter's trap, the Orthopedist, Last Stand, the Depression role). The numbers of those
+ * penalties are {@link BodyConditionRules}; the effects are {@link BodyConditionEffects}.
+ *
+ * <p>Reads are side-agnostic but answer from what that side knows: the server knows everything; the owner's client
+ * knows its own fractures and bleeding parts and its body pool (both synced to the owner only); every other client
+ * knows only the bleeding tier of other players ({@link #bleedingTier}). With health mode off every read answers
+ * "nothing" (no impaired limb, tier 0, not destroyed) and every write does nothing, so a consumer needs no check of its
+ * own. Outside a round the state is empty anyway (Wathe's {@code ResetPlayer} clears it). Writes are server only and
+ * act only on a player the body pool covers ({@link BodyDamageService#applies}); the mirror effects follow at the
+ * next end of a server tick.</p>
+ *
+ * 伤病状态的公开接口，供施加其惩罚的功能以及造成或治疗伤病的功能使用（猎人的陷阱、骨科大夫、背水一战、抑郁症职业）。这些惩罚
+ * 的数值见 {@link BodyConditionRules}；效果见 {@link BodyConditionEffects}。
+ *
+ * <p>读取两端通用，但按该端所知作答：服务端知道一切；拥有者的客户端知道自己的骨折、出血部位与部位血量池（二者都只同步给本人）；
+ * 其他客户端只知道其他玩家的出血等级（{@link #bleedingTier}）。血量模式关闭时每个读取都回答“没有”（无受损肢体、等级 0、未损毁），
+ * 每个写入都不做任何事，因此调用方不必自行检查。对局之外状态本来就是空的（Wathe 的 {@code ResetPlayer} 会清空它）。写入仅限
+ * 服务端，且只作用于部位血量池覆盖的玩家（{@link BodyDamageService#applies}）；镜像效果在下一个服务端刻结束时跟进。</p>
+ */
+public final class BodyConditions {
+    /** Limbs in the order {@link #healOneFracture} heals them: legs first. / {@link #healOneFracture} 治疗的顺序：先腿。 */
+    private static final BodyPart[] HEALING_ORDER = {
+            BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG, BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM
+    };
+    private static final BodyPart[] LEGS = {BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG};
+    private static final BodyPart[] ARMS = {BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM};
+
+    private BodyConditions() {
+    }
+
+    /**
+     * Whether {@code player} is sedated: it has the {@code sedation} or the {@code last_stand} effect. Sedation cancels
+     * pain, tremor and the leg and stomach penalties. Read on whichever side has the player's effects.
+     * {@code player} 是否处于镇静：拥有 {@code sedation} 或 {@code last_stand} 效果。镇静会取消疼痛、战栗以及腿部与胃部的惩罚。
+     * 在拥有该玩家效果信息的一端读取。
+     */
+    public static boolean isSedated(LivingEntity player) {
+        return player.hasStatusEffect(BodyConditionEffects.sedation())
+                || player.hasStatusEffect(BodyConditionEffects.lastStand());
+    }
+
+    /** The impaired legs (fractured or destroyed) of {@code player}; a new set. / {@code player} 受损（骨折或损毁）的腿；新集合。 */
+    public static Set<BodyPart> impairedLegs(PlayerEntity player) {
+        return impaired(player, LEGS);
+    }
+
+    /** How many legs of {@code player} are impaired, 0..2. / {@code player} 受损的腿的数量，0..2。 */
+    public static int impairedLegCount(PlayerEntity player) {
+        return count(player, LEGS);
+    }
+
+    /** The impaired arms (fractured or destroyed) of {@code player}; a new set. / {@code player} 受损（骨折或损毁）的手臂；新集合。 */
+    public static Set<BodyPart> impairedArms(PlayerEntity player) {
+        return impaired(player, ARMS);
+    }
+
+    /** How many arms of {@code player} are impaired, 0..2. / {@code player} 受损的手臂的数量，0..2。 */
+    public static int impairedArmCount(PlayerEntity player) {
+        return count(player, ARMS);
+    }
+
+    /**
+     * Whether the limb is impaired: fractured or destroyed, which count once; false for a part that is no limb.
+     * 该肢体是否受损：骨折或损毁，两者只计一次；不是肢体的部位为 false。
+     */
+    public static boolean isImpaired(PlayerEntity player, BodyPart limb) {
+        if (!BodyConditionRules.isLimb(limb) || !on(player)) {
+            return false;
+        }
+        return BodyConditionService.impaired(BodyConditionComponent.KEY.get(player),
+                BodyHealthComponent.KEY.get(player), limb) > 0;
+    }
+
+    /** Whether the limb is fractured (destroyed limbs are not fractured unless they also are). / 该肢体是否骨折。 */
+    public static boolean isFractured(PlayerEntity player, BodyPart limb) {
+        return on(player) && BodyConditionComponent.KEY.get(player).isFractured(limb);
+    }
+
+    /** Whether {@code player}'s stomach (abdomen) is destroyed, at 0. / {@code player} 的胃部（腹部）是否损毁（为 0）。 */
+    public static boolean isStomachDestroyed(PlayerEntity player) {
+        return on(player) && BodyHealthComponent.KEY.get(player).health(BodyPart.ABDOMEN) <= 0;
+    }
+
+    /**
+     * {@code player}'s bleeding tier, 0 (none) to 4 (catastrophic); synced to every client, so the blood drawn around
+     * another player can read it. / {@code player} 的出血等级，0（无）到 4（灾难性）；同步给所有客户端，因此在其他玩家周围绘制
+     * 血滴时可以读取。
+     */
+    public static int bleedingTier(PlayerEntity player) {
+        return on(player) ? BodyConditionComponent.KEY.get(player).bleedingTier() : 0;
+    }
+
+    /** Whether {@code part} of {@code player} bleeds (server and owner). / {@code player} 的 {@code part} 是否在出血（服务端与本人）。 */
+    public static boolean isBleeding(PlayerEntity player, BodyPart part) {
+        return on(player) && BodyConditionComponent.KEY.get(player).isBleeding(part);
+    }
+
+    /**
+     * Server only: fractures {@code limb} of {@code player} (the Hunter's trap). Returns whether it changed anything:
+     * nothing for a part that is no limb, a limb already fractured or destroyed, or a player the pool does not cover.
+     * 仅服务端：让 {@code player} 的 {@code limb} 骨折（猎人的陷阱）。返回是否有变化：不是肢体的部位、已骨折或已损毁的肢体，或
+     * 血量池不覆盖的玩家，均不做任何事。
+     */
+    public static boolean fracture(ServerPlayerEntity player, BodyPart limb) {
+        if (!BodyConditionRules.isLimb(limb) || !BodyDamageService.applies(player)
+                || BodyHealthComponent.KEY.get(player).health(limb) <= 0) {
+            return false;
+        }
+        return BodyConditionComponent.KEY.get(player).setFractured(limb, true);
+    }
+
+    /**
+     * Server only: heals the fracture of {@code limb} (the Orthopedist). A destroyed limb stays destroyed. Returns
+     * whether a fracture was healed. / 仅服务端：治愈 {@code limb} 的骨折（骨科大夫）。损毁的肢体仍然损毁。返回是否治愈了骨折。
+     */
+    public static boolean healFracture(ServerPlayerEntity player, BodyPart limb) {
+        if (!BodyDamageService.applies(player)) {
+            return false;
+        }
+        return BodyConditionComponent.KEY.get(player).setFractured(limb, false);
+    }
+
+    /**
+     * Server only: heals one fracture of {@code player}, legs before arms, left before right; returns the limb healed,
+     * or null when none was fractured. Destroyed limbs are not healed.
+     * 仅服务端：治愈 {@code player} 的一处骨折，先腿后臂、先左后右；返回被治愈的肢体，没有骨折时为 null。损毁的肢体不会被治愈。
+     */
+    public static @Nullable BodyPart healOneFracture(ServerPlayerEntity player) {
+        for (BodyPart limb : HEALING_ORDER) {
+            if (healFracture(player, limb)) {
+                return limb;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Server only: the strain of a broken limb: {@code points} body points on {@code limb} alone, down to zero and no
+     * further (nothing overflows to another part when the limb is at 0), no armour, asked of no rule, never a wound
+     * ({@link BodyDamageService#damageByCondition}). The arm strain of a hand action and the sedated sprint's leg
+     * strain call it with {@link BodyConditionRules}' numbers. {@link BodyHitOutcome#VOIDED} for a part that is no
+     * limb, no points or a player the pool does not cover.
+     * 仅服务端：骨折肢体的劳损：只对 {@code limb} 造成 {@code points} 点部位伤害，扣到零为止（肢体为 0 时不会溢出到其他部位），
+     * 不计护甲，不询问任何规则，绝不算作伤口（{@link BodyDamageService#damageByCondition}）。手部动作的手臂劳损与镇静疾跑的腿部
+     * 劳损以 {@link BodyConditionRules} 的数值调用它。不是肢体的部位、点数为零或血量池不覆盖的玩家返回 {@link BodyHitOutcome#VOIDED}。
+     */
+    public static BodyHitOutcome strain(ServerPlayerEntity player, BodyPart limb, int points) {
+        if (!BodyConditionRules.isLimb(limb) || points <= 0 || !BodyDamageService.applies(player)) {
+            return BodyHitOutcome.VOIDED;
+        }
+        int[] each = new int[BodyPart.values().length];
+        each[limb.ordinal()] = points;
+        return BodyDamageService.damageByCondition(player, each, null, GameConstants.DeathReasons.GENERIC);
+    }
+
+    private static boolean on(PlayerEntity player) {
+        return HealthModeComponent.isEnabled(player.getWorld());
+    }
+
+    private static Set<BodyPart> impaired(PlayerEntity player, BodyPart[] limbs) {
+        Set<BodyPart> parts = EnumSet.noneOf(BodyPart.class);
+        for (BodyPart limb : limbs) {
+            if (isImpaired(player, limb)) {
+                parts.add(limb);
+            }
+        }
+        return parts;
+    }
+
+    private static int count(PlayerEntity player, BodyPart[] limbs) {
+        int count = 0;
+        for (BodyPart limb : limbs) {
+            if (isImpaired(player, limb)) {
+                count++;
+            }
+        }
+        return count;
+    }
+}

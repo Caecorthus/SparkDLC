@@ -102,6 +102,14 @@ public final class SparkDlcDeathReasons {
      * （派对客 / 轰炸者无人机一致处理）。
      */
     public static final Identifier SPHINX_HAO_FIST = SparkDLC.id("sphinx_hao_fist");
+    /**
+     * Bled out in body-health mode: a bleed tick of the body conditions left the pool lethal
+     * ({@code health.condition.BodyConditionService}). One non-forced kill, credited to the player whose hit last
+     * started or worsened the bleeding while that player is online, else to nobody.
+     * 部位血量模式下失血而死：伤病状态的一次出血跳伤使血量池致死（{@code health.condition.BodyConditionService}）。一次非强制
+     * 击杀，记在最后一次引发或加重出血的那一击的玩家名下（该玩家在线时），否则不记在任何人名下。
+     */
+    public static final Identifier BLEED_OUT = SparkDLC.id("bleed_out");
 
     private SparkDlcDeathReasons() {
     }

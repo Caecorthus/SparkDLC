@@ -4870,5 +4870,20 @@
   "entity.sparkdlc.banana_peel": "香蕉皮",
   "shop.sparkdlc.fruit_vendor.random_fruit": "随机水果",
   "shop.sparkdlc.fruit_vendor.random_fruit.description": "随机获得一种水果：苹果、甜浆果、西瓜片或发光浆果。每分钟限购一次。",
-  "message.sparkdlc.fruit_vendor.slipped": "你踩到了香蕉皮！"
+  "message.sparkdlc.fruit_vendor.slipped": "你踩到了香蕉皮！",
+  "death_reason.sparkdlc.bleed_out": "失血而死",
+  "replay.death.sparkdlc.bleed_out.killed": "%s 因 %s 造成的§c伤口§r失血而死",
+  "replay.death.sparkdlc.bleed_out.died": "%s §c失血而死§r",
+  "effect.sparkdlc.minor_bleeding": "小流血",
+  "effect.sparkdlc.moderate_bleeding": "中等出血",
+  "effect.sparkdlc.heavy_bleeding": "大出血",
+  "effect.sparkdlc.catastrophic_bleeding": "灾难性出血",
+  "effect.sparkdlc.pain": "疼痛",
+  "effect.sparkdlc.tremor": "战栗",
+  "effect.sparkdlc.broken_leg": "腿部骨折",
+  "effect.sparkdlc.broken_arm": "手臂骨折",
+  "effect.sparkdlc.sedation": "镇静",
+  "effect.sparkdlc.last_stand": "背水一战",
+  "effect.sparkdlc.fear": "恐惧",
+  "effect.sparkdlc.bloodlust": "嗜血"
 }

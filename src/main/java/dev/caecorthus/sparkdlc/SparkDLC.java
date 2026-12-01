@@ -8,6 +8,8 @@ import dev.caecorthus.sparkdlc.event.RoleEvents;
 import dev.caecorthus.sparkdlc.faction.FactionCompatibilityEvents;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHealthService;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
@@ -329,6 +331,13 @@ public final class SparkDLC implements ModInitializer {
     private static void registerBodyHealth() {
         BodyHealthService.register();
         BodyPoseHistory.register();
+        // Body conditions (2026-12-01): their status effects, then their wound listener, round edges and end-of-tick
+        // step, appended after the pool's own steps so that every listener above keeps its place; the end-of-tick
+        // step runs after the pose history's.
+        // 伤病状态（2026-12-01）：先注册其状态效果，再注册其伤口监听器、回合节点与刻末步骤；追加在血量池自身的步骤之后，
+        // 使上方每个监听器的位置不变；刻末步骤在姿态历史之后执行。
+        BodyConditionEffects.register();
+        BodyConditionService.register();
     }
 
     /**

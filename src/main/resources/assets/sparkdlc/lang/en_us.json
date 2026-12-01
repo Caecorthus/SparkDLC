@@ -4870,5 +4870,20 @@
   "entity.sparkdlc.banana_peel": "Banana Peel",
   "shop.sparkdlc.fruit_vendor.random_fruit": "Random Fruit",
   "shop.sparkdlc.fruit_vendor.random_fruit.description": "A random fruit: an apple, sweet berries, a melon slice or glow berries. One per minute.",
-  "message.sparkdlc.fruit_vendor.slipped": "You slipped on a banana peel!"
+  "message.sparkdlc.fruit_vendor.slipped": "You slipped on a banana peel!",
+  "death_reason.sparkdlc.bleed_out": "Bled out",
+  "replay.death.sparkdlc.bleed_out.killed": "%s bled out from %s's §cwounds§r",
+  "replay.death.sparkdlc.bleed_out.died": "%s §cbled out§r",
+  "effect.sparkdlc.minor_bleeding": "Minor Bleeding",
+  "effect.sparkdlc.moderate_bleeding": "Moderate Bleeding",
+  "effect.sparkdlc.heavy_bleeding": "Heavy Bleeding",
+  "effect.sparkdlc.catastrophic_bleeding": "Catastrophic Bleeding",
+  "effect.sparkdlc.pain": "Pain",
+  "effect.sparkdlc.tremor": "Tremor",
+  "effect.sparkdlc.broken_leg": "Broken Leg",
+  "effect.sparkdlc.broken_arm": "Broken Arm",
+  "effect.sparkdlc.sedation": "Sedated",
+  "effect.sparkdlc.last_stand": "Last Stand",
+  "effect.sparkdlc.fear": "Fear",
+  "effect.sparkdlc.bloodlust": "Bloodlust"
 }

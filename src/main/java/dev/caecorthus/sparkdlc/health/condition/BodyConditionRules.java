@@ -33,6 +33,14 @@ public final class BodyConditionRules {
     private static final int[] BLEED_INTERVAL_TICKS = {0, 120, 100, 80, 60};
     /** Body points each non-destroyed part loses per bleed tick, per tier 1..4. / 各等级每次出血跳伤每个未损毁部位失去的点数。 */
     private static final int[] BLEED_POINTS = {0, 1, 2, 3, 4};
+    /**
+     * Ticks after which a bleeding stops by itself, per tier 1..4, 0 for never (owner 2026-12-01: minor stops after
+     * 15 s, moderate after 60 s; heavy and catastrophic do not stop). Counted from the last wound that bled
+     * ({@link BodyConditionComponent}'s bleed age).
+     * 出血自行止住所需的刻数，按等级 1..4，0 表示不会止住（所有者 2026-12-01：小流血 15 秒后止住，中等出血 60 秒后止住；大出血
+     * 与灾难性出血不会止住）。从最近一次造成出血的伤口算起（{@link BodyConditionComponent} 的出血时长）。
+     */
+    private static final int[] BLEED_SELF_STOP_TICKS = {0, 300, 1200, 0, 0};
 
     /** The body points of a wound that make one bleeding tier on average. / 平均造成一级出血的伤口部位伤害点数。 */
     public static final double BLEED_POINTS_PER_TIER = 15.0;
@@ -104,6 +112,20 @@ public final class BodyConditionRules {
     /** Ticks between two bleed ticks at {@code tier} (1..4); 0 for no bleeding. / {@code tier} 下两次出血跳伤之间的刻数；无出血为 0。 */
     public static int bleedInterval(int tier) {
         return BLEED_INTERVAL_TICKS[clampTier(tier)];
+    }
+
+    /** Ticks after which a bleeding of {@code tier} stops by itself; 0 for never. / {@code tier} 的出血自行止住所需刻数；0 表示不会止住。 */
+    public static int bleedSelfStopTicks(int tier) {
+        return BLEED_SELF_STOP_TICKS[clampTier(tier)];
+    }
+
+    /**
+     * Whether a bleeding of {@code tier} that has run {@code bleedAge} ticks since its last bleeding wound stops now.
+     * 自最近一次出血伤口起已持续 {@code bleedAge} 刻、等级为 {@code tier} 的出血此刻是否止住。
+     */
+    public static boolean stopsBleeding(int tier, int bleedAge) {
+        int stop = bleedSelfStopTicks(tier);
+        return stop > 0 && bleedAge >= stop;
     }
 
     /** Body points each non-destroyed part loses per bleed tick at {@code tier}. / {@code tier} 下每次出血跳伤每个未损毁部位失去的点数。 */

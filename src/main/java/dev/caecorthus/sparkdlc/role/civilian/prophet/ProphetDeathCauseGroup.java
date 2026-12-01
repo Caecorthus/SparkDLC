@@ -21,6 +21,8 @@ public enum ProphetDeathCauseGroup {
     BLUNT,
     EXPLOSION,
     POISON,
+    /** Bled out (body-health mode, owner 2026-12-01). / 失血而死（部位血量模式，所有者 2026-12-01）。 */
+    BLEED_OUT,
     ACCIDENT,
     MENTAL,
     SUPERNATURAL,
@@ -102,11 +104,9 @@ public enum ProphetDeathCauseGroup {
             // 第三人攻击决斗者：与其他决斗规则死亡一样属于惩罚。
             entry("sparkdlc:duel_interference", PENALTY),
             entry("sparkdlc:cerebellum", PENALTY),
-            // Bled out in body-health mode (2026-12-01): the wound that started the bleeding may be of any kind, so it
-            // is listed as OTHER, the group an unknown reason falls into, until the owner picks one.
-            // 部位血量模式下失血而死（2026-12-01）：引发出血的伤口可能属于任何类别，因此在所有者选定分组之前列为「其他」，
-            // 即未知死因所归入的分组。
-            entry("sparkdlc:bleed_out", OTHER)
+            // Bled out in body-health mode: its own group, 失血而死 (owner 2026-12-01).
+            // 部位血量模式下失血而死：自成一组「失血而死」（所有者 2026-12-01）。
+            entry("sparkdlc:bleed_out", BLEED_OUT)
     );
 
     private final String id = name().toLowerCase(Locale.ROOT);

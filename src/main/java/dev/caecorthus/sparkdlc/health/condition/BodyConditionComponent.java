@@ -57,6 +57,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
     static final String TIMER_KEY = "BleedTimer";
     static final String PAIN_KEY = "PainTicks";
     static final String CREDIT_KEY = "BleedCredit";
+    static final String AGE_KEY = "BleedAge";
 
     private static final BodyPart[] PARTS = BodyPart.values();
     private static final int ALL_PARTS = (1 << PARTS.length) - 1;
@@ -70,6 +71,11 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
     /** Bit {@link BodyPart#ordinal()} set for a fractured limb. / 骨折肢体对应的 {@link BodyPart#ordinal()} 位被置位。 */
     private int fractures;
     private int bleedTimer;
+    /**
+     * Ticks since the last wound that bled (a positive bleed roll), for a bleeding that stops by itself
+     * ({@link BodyConditionRules#stopsBleeding}). / 自最近一次造成出血的伤口（出血骰为正）以来的刻数，用于会自行止住的出血。
+     */
+    private int bleedAge;
     private int painTicks;
     private @Nullable UUID credit;
     /**
@@ -127,7 +133,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
 
     /** Whether anything at all is set. / 是否有任何状态。 */
     public boolean isClear() {
-        return tier == 0 && bleedingParts == 0 && fractures == 0 && bleedTimer == 0 && painTicks == 0
+        return tier == 0 && bleedingParts == 0 && fractures == 0 && bleedTimer == 0 && bleedAge == 0 && painTicks == 0
                 && credit == null;
     }
 
@@ -152,6 +158,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         tier = nextTier;
         bleedingParts |= bit(part);
         credit = by;
+        bleedAge = 0;
         if (tierChanged) {
             syncAll();
         } else if (freshPart) {
@@ -177,6 +184,32 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
 
     void resetBleedTimer() {
         bleedTimer = 0;
+    }
+
+    /** One more tick of bleeding since the last bleeding wound; returns the new count. / 自最近一次出血伤口起再过一刻；返回新的计数。 */
+    int advanceBleedAge() {
+        return ++bleedAge;
+    }
+
+    /** Server only: ticks since the last bleeding wound. / 仅服务端：自最近一次出血伤口以来的刻数。 */
+    public int bleedAge() {
+        return bleedAge;
+    }
+
+    /**
+     * The bleeding stops by itself: no tier, no bleeding part, no credit; fractures and pain are kept. Synced to
+     * everyone, since the tier changes. / 出血自行止住：等级、出血部位与归属清空；骨折与疼痛保留。等级变化，因此同步给所有人。
+     */
+    void stopBleeding() {
+        if (tier == 0 && bleedingParts == 0) {
+            return;
+        }
+        tier = 0;
+        bleedingParts = 0;
+        bleedTimer = 0;
+        bleedAge = 0;
+        credit = null;
+        syncAll();
     }
 
     void setPainTicks(int ticks) {
@@ -216,6 +249,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         bleedingParts = 0;
         fractures = 0;
         bleedTimer = 0;
+        bleedAge = 0;
         painTicks = 0;
         credit = null;
         sedatedSprintTicks = 0;
@@ -270,6 +304,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         bleedingParts = tag.getInt(BLEEDING_KEY) & ALL_PARTS;
         fractures = tag.getInt(FRACTURES_KEY) & LIMBS;
         bleedTimer = Math.max(0, tag.getInt(TIMER_KEY));
+        bleedAge = Math.max(0, tag.getInt(AGE_KEY));
         painTicks = Math.clamp(tag.getInt(PAIN_KEY), 0, BodyConditionRules.PAIN_TICKS_FOR_TREMOR);
         credit = tag.containsUuid(CREDIT_KEY) ? tag.getUuid(CREDIT_KEY) : null;
     }
@@ -280,6 +315,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         putIfSet(tag, BLEEDING_KEY, bleedingParts);
         putIfSet(tag, FRACTURES_KEY, fractures);
         putIfSet(tag, TIMER_KEY, bleedTimer);
+        putIfSet(tag, AGE_KEY, bleedAge);
         putIfSet(tag, PAIN_KEY, painTicks);
         if (credit != null) {
             tag.putUuid(CREDIT_KEY, credit);

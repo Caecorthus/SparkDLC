@@ -238,6 +238,76 @@ public final class BodyConditionGameTest implements FabricGameTest {
     }
 
     /**
+     * Minor bleeding stops by itself 15 s after its last bleeding wound and moderate after 60 s (owner 2026-12-01);
+     * a new bleeding wound restarts the count; heavy bleeding never stops; fractures stay.
+     * 小流血在最近一次出血伤口 15 秒后自行止住，中等出血 60 秒后；新的出血伤口重新计时；大出血不会止住；骨折保留。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void minorAndModerateBleedingStopByThemselves(TestContext context) {
+        Round round = new Round(context, "self_stop");
+        try {
+            round.begin(true);
+            BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
+            // 15 sharp points at u = 0: minor. / 15 点利器伤，u = 0：小流血。
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 15));
+            wounds.settle();
+            check(round.condition.bleedingTier() == 1, "minor: " + round.condition.bleedingTier());
+            BodyConditions.fracture(round.victim, BodyPart.LEFT_LEG);
+            int minorStop = BodyConditionRules.bleedSelfStopTicks(1);
+            for (int tick = 1; tick < minorStop; tick++) {
+                BodyConditionService.tick(round.victim);
+            }
+            check(round.condition.bleedingTier() == 1, "minor still bleeds one tick before " + minorStop);
+            BodyConditionService.tick(round.victim);
+            check(round.condition.bleedingTier() == 0 && !round.condition.isBleeding(BodyPart.CHEST)
+                    && round.condition.credit() == null, "minor stopped after " + minorStop + " ticks");
+            check(!round.victim.hasStatusEffect(BodyConditionEffects.minorBleeding()), "its effect is gone");
+            check(round.condition.isFractured(BodyPart.LEFT_LEG), "the fracture stays");
+
+            // Moderate: 30 points; a new bleeding wound halfway restarts its 60 s. / 中等出血；中途的新伤口重新计时。
+            wounds.onWound(round.stab(BodyPart.ABDOMEN), lost(BodyPart.ABDOMEN, 30));
+            wounds.settle();
+            check(round.condition.bleedingTier() == 2, "moderate: " + round.condition.bleedingTier());
+            int moderateStop = BodyConditionRules.bleedSelfStopTicks(2);
+            for (int tick = 0; tick < moderateStop / 2; tick++) {
+                BodyConditionService.tick(round.victim);
+            }
+            round.body.restoreAll();
+            wounds.onWound(round.stab(BodyPart.HEAD), lost(BodyPart.HEAD, 15));
+            wounds.settle();
+            check(round.condition.bleedingTier() == 2 && round.condition.bleedAge() == 0,
+                    "a fresh minor wound keeps moderate and restarts the count");
+            for (int tick = 1; tick < moderateStop; tick++) {
+                BodyConditionService.tick(round.victim);
+                if (round.body.health(BodyPart.HEAD) < 10) {
+                    round.body.restoreAll();
+                }
+            }
+            check(round.condition.bleedingTier() == 2, "moderate still bleeds one tick before " + moderateStop);
+            BodyConditionService.tick(round.victim);
+            check(round.condition.bleedingTier() == 0, "moderate stopped " + moderateStop + " ticks after its last wound");
+
+            // Heavy never stops. / 大出血不会止住。
+            round.body.restoreAll();
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, 45));
+            wounds.settle();
+            check(round.condition.bleedingTier() == 3, "heavy: " + round.condition.bleedingTier());
+            check(BodyConditionRules.bleedSelfStopTicks(3) == 0 && BodyConditionRules.bleedSelfStopTicks(4) == 0,
+                    "heavy and catastrophic have no self-stop");
+            for (int tick = 0; tick < moderateStop + 20; tick++) {
+                BodyConditionService.tick(round.victim);
+                if (round.body.health(BodyPart.HEAD) < 10) {
+                    round.body.restoreAll();
+                }
+            }
+            check(round.condition.bleedingTier() == 3, "heavy still bleeds");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
      * A bleed tick that leaves the head at 0 kills with sparkdlc:bleed_out. The attacker is stored as the credit, but
      * a test player never joins, so it is not online and nobody is credited, as for a player who left.
      */

@@ -93,6 +93,12 @@ public final class BodyConditionService {
         }
         BodyConditionComponent condition = BodyConditionComponent.KEY.get(player);
         int tier = condition.bleedingTier();
+        // Minor and moderate bleeding stop by themselves, checked before the bleed tick of the same tick.
+        // 小流血与中等出血会自行止住；在同一刻的出血跳伤之前判断。
+        if (tier > 0 && BodyConditionRules.stopsBleeding(tier, condition.advanceBleedAge())) {
+            condition.stopBleeding();
+            tier = 0;
+        }
         if (tier > 0 && condition.advanceBleedTimer() >= BodyConditionRules.bleedInterval(tier)) {
             condition.resetBleedTimer();
             bleed(player, condition, tier);

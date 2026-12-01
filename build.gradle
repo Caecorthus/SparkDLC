@@ -223,6 +223,12 @@ dependencies {
     modCompileOnly "maven.modrinth:midnightlib:${project.midnightlib_version}"
     modRuntimeOnly "maven.modrinth:midnightlib:${project.midnightlib_version}"
 
+    // Blood - Wathe is required on the client (its blood particle drips from bleeding players, client.health.condition)
+    // and is a client-only mod, so it is on the client source set alone: common code never names it.
+    // Blood - Wathe 在客户端为必需（流血玩家滴落的血滴用的是它的血液粒子，client.health.condition），且它是仅客户端模组，
+    // 因此只加在客户端源码集上：公共代码从不引用它。
+    modClientImplementation "maven.modrinth:wathe-blood:${project.wathe_blood_version}"
+
     // Simple Voice Chat is optional at runtime: only the "voicechat" entrypoints touch its API.
     // Simple Voice Chat 在运行时可选：只有 "voicechat" 入口会接触它的 API。
     compileOnly "de.maxhenkel.voicechat:voicechat-api:${project.voicechat_api_version}"

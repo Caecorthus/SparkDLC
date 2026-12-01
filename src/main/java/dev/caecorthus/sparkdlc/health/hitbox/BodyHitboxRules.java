@@ -56,7 +56,13 @@ public final class BodyHitboxRules {
     private static final double LIMB_WIDTH = 4.0;
     private static final double TORSO_HALF_WIDTH = 4.0;
     private static final double BODY_HALF_DEPTH = 2.0;
-    /** The sneaking model lowers its head by this much on top of {@link #CROUCH_SINK}. / 潜行模型在 {@link #CROUCH_SINK} 之外再把头下移的量。 */
+    /**
+     * The sneaking model lowers its head by this much on top of {@link #CROUCH_SINK} (vanilla's sneaking
+     * {@code head.pivotY}); the torso and arms keep this drop at their shoulder line. The head drops by it in the head's
+     * own pixels, the shoulders in the body's, which differ only for a child. / 潜行模型在 {@link #CROUCH_SINK} 之外再把头
+     * 下移的量（原版潜行时的 {@code head.pivotY}）；躯干与手臂的肩线也按此量下移。头部按头部自身的像素下移，肩线按身体的像素
+     * 下移，两者仅对幼体不同。
+     */
     private static final double CROUCH_DROP = 4.2;
     /**
      * Vanilla draws a sneaking player this many blocks (times its scale) lower as a whole; with {@link #CROUCH_DROP}
@@ -180,11 +186,15 @@ public final class BodyHitboxRules {
      * a whole and lowers its head further: the head keeps its size, the torso and arms shorten, the legs lose what
      * sinks below the soles, and hips and legs move back under the leaning torso. A seated body keeps its trunk and
      * stretches its legs forward; their tops overlap the abdomen's height, where the earlier entry decides.
+     * A child is the vanilla baby biped filled to the adult height: every body part is the adult one at
+     * {@code CHILD_BODY_FACTOR}, the head sits where the body's neck would be and is drawn at {@code CHILD_HEAD_FACTOR},
+     * its sneaking drop included, so a sneaking child's head reaches below its shoulder line.
      * {@link BodyStance#ALL_FOURS} is drawn outside the entity scale and ignores {@code child} and {@code scale}.
      * 某种姿势在身体坐标系中的七个箱体，按 {@link BodyPart} 声明顺序。下蹲的身体整体下沉，头部再额外下移：头保持尺寸，
      * 躯干与手臂变短，腿失去沉到脚底以下的部分，髋部与双腿后移到前倾的躯干下方。坐姿保持躯干不变，双腿向前伸出；腿的
-     * 上沿与腹部的高度有重叠，重叠处由先进入者决定。{@link BodyStance#ALL_FOURS} 的绘制不受实体缩放影响，忽略
-     * {@code child} 与 {@code scale}。
+     * 上沿与腹部的高度有重叠，重叠处由先进入者决定。幼体是填充到成人高度的原版幼体双足模型：每个身体部位都是成人部位乘以
+     * {@code CHILD_BODY_FACTOR}，头位于身体颈部所在处并按 {@code CHILD_HEAD_FACTOR} 绘制（潜行下移量亦然），因此潜行幼体的
+     * 头会低于其肩线。{@link BodyStance#ALL_FOURS} 的绘制不受实体缩放影响，忽略 {@code child} 与 {@code scale}。
      */
     public static List<PartBox> boxes(BodyStance stance, boolean child, double scale) {
         if (stance == BodyStance.ALL_FOURS) {
@@ -196,9 +206,19 @@ public final class BodyHitboxRules {
 
         boolean crouching = stance == BodyStance.CROUCHING;
         double sink = crouching ? CROUCH_SINK * scale(scale) : 0.0;
+        double drop = crouching ? CROUCH_DROP : 0.0;
         double hip = LEG_LENGTH * body - sink;
-        double neck = (LEG_LENGTH + TORSO_HEIGHT - (crouching ? CROUCH_DROP : 0.0)) * body - sink;
-        double waist = hip + (neck - hip) * ABDOMEN_SHARE;
+        // The top of the torso and arms. / 躯干与手臂的上沿。
+        double shoulder = (LEG_LENGTH + TORSO_HEIGHT - drop) * body - sink;
+        // Vanilla's baby biped lowers a sneaking head by head.pivotY inside the head's own (bigger) transform, so a
+        // sneaking child's head drops by CROUCH_DROP head pixels while its shoulders drop by CROUCH_DROP body pixels:
+        // the head then sinks a little into the shoulders, as drawn. For an adult head == body and the neck is the
+        // shoulder line exactly (bit for bit: the correction is drop × 0.0).
+        // 原版幼体双足模型在头部自身（更大的）变换内按 head.pivotY 下移潜行的头，因此潜行幼体的头下移 CROUCH_DROP 个头部
+        // 像素，而肩线下移 CROUCH_DROP 个身体像素：头会像画面上那样略微陷入肩部。成人 head == body，颈部恰为肩线
+        // （逐位相同：修正量为 drop × 0.0）。
+        double neck = shoulder - drop * (head - body);
+        double waist = hip + (shoulder - hip) * ABDOMEN_SHARE;
         double crown = neck + HEAD_SIZE * head;
         double halfHead = HEAD_SIZE / 2.0 * head;
         double halfTorso = TORSO_HALF_WIDTH * body;
@@ -222,12 +242,14 @@ public final class BodyHitboxRules {
         double abdomenBack = crouching ? CROUCH_ABDOMEN_SETBACK * body : 0.0;
         return List.of(
                 new PartBox(BodyPart.HEAD, new Box(-halfHead, neck, -halfHead, halfHead, crown, halfHead)),
-                new PartBox(BodyPart.CHEST, new Box(-halfTorso, waist, -halfDepth - chestBack, halfTorso, neck,
+                new PartBox(BodyPart.CHEST, new Box(-halfTorso, waist, -halfDepth - chestBack, halfTorso, shoulder,
                         halfDepth - chestBack)),
                 new PartBox(BodyPart.ABDOMEN, new Box(-halfTorso, hip, -halfDepth - abdomenBack, halfTorso, waist,
                         halfDepth - abdomenBack)),
-                new PartBox(BodyPart.LEFT_ARM, new Box(halfTorso, hip, -halfDepth, halfTorso + limb, neck, halfDepth)),
-                new PartBox(BodyPart.RIGHT_ARM, new Box(-halfTorso - limb, hip, -halfDepth, -halfTorso, neck, halfDepth)),
+                new PartBox(BodyPart.LEFT_ARM, new Box(halfTorso, hip, -halfDepth, halfTorso + limb, shoulder,
+                        halfDepth)),
+                new PartBox(BodyPart.RIGHT_ARM, new Box(-halfTorso - limb, hip, -halfDepth, -halfTorso, shoulder,
+                        halfDepth)),
                 new PartBox(BodyPart.LEFT_LEG, leftLeg),
                 new PartBox(BodyPart.RIGHT_LEG, rightLeg));
     }

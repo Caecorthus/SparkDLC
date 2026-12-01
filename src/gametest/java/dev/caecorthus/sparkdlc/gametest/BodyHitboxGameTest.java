@@ -7,8 +7,12 @@ import dev.caecorthus.sparkdlc.health.hitbox.BodyPartHit;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyPose;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyStance;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyYawRules;
+import dev.caecorthus.sparkdlc.trait.global.GlobalTraitService;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.EntityPose;
+import net.minecraft.entity.attribute.EntityAttributeInstance;
+import net.minecraft.entity.attribute.EntityAttributeModifier;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
@@ -218,6 +222,91 @@ public final class BodyHitboxGameTest implements FabricGameTest {
             checkSameBox(box(BodyHitboxRules.boxes(BodyStance.ALL_FOURS, true, 1.0), part), box(allFours, part),
                     "all fours " + part.id() + " as a child");
         }
+        context.complete();
+    }
+
+    /**
+     * A sneaking Childish player at its real scale 0.75 is the vanilla baby biped (head parts scaled 0.75 and moved
+     * 16 px down inside that scale, body parts scaled 0.5 and moved 24 px down) filled by 32/18 to the adult height,
+     * drawn 2/16 × 0.75 block lower as a whole. Vanilla's sneaking {@code head.pivotY} 4.2 is applied inside the head
+     * transform, so the head drops 4.2 × 4/3 px, while the torso and arms keep the adult's shoulder line (the head
+     * pivot) in the body transform, 4.2 × 8/9 px lower: the head sinks into the shoulders. Every body part is the
+     * adult layout at 8/9; the head no longer pokes 0.082 block above the drawn one, and its crown stays under the
+     * 1.125-block sneaking box. A ray in that band hits what is drawn there.
+     * 潜行的幼稚玩家在其真实缩放 0.75 下即原版幼体双足模型（头部部件缩放 0.75 并在该缩放内下移 16 像素，身体部件缩放 0.5
+     * 并下移 24 像素），再按 32/18 填充到成人高度，整体下移 2/16 × 0.75 格。原版潜行的 {@code head.pivotY} 4.2 作用于头部
+     * 变换内，因此头下移 4.2 × 4/3 像素，而躯干与手臂在身体变换内保持成人的肩线（头部支点），下移 4.2 × 8/9 像素：头陷入
+     * 肩部。每个身体部位都是成人布局乘以 8/9；头不再比绘制的高出 0.082 格，头顶仍低于 1.125 格的潜行碰撞箱。该区间内的
+     * 射线命中画面上画在那里的部位。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aSneakingChildMatchesTheBabyModel(TestContext context) {
+        double scale = 0.75;
+        double sink = 2.0 / 16.0 * scale;
+        double fill = 32.0 / (8.0 * 0.75 + 24.0 * 0.5);
+        double headPx = PX * scale * 0.75 * fill;
+        double bodyPx = PX * scale * 0.5 * fill;
+        List<BodyHitboxRules.PartBox> boxes = BodyHitboxRules.boxes(BodyStance.CROUCHING, true, scale);
+        Box head = box(boxes, BodyPart.HEAD);
+        Box chest = box(boxes, BodyPart.CHEST);
+        Box abdomen = box(boxes, BodyPart.ABDOMEN);
+
+        checkNear(head.minY, babyHeight(0.75, 16.0, 4.2, scale) - sink, "sneaking child head bottom");
+        checkNear(head.maxY, babyHeight(0.75, 16.0, 4.2 - 8.0, scale) - sink, "sneaking child crown");
+        checkNear(head.minY, 0.59765625, "sneaking child head bottom in blocks");
+        checkNear(head.maxY, 1.06640625, "sneaking child crown in blocks");
+        check(head.maxY < 1.5 * scale, "the sneaking child's crown stays inside its sneaking box: " + head.maxY);
+        checkNear(head.getLengthX(), 8 * headPx, "sneaking child head width");
+        checkNear(head.getLengthZ(), 8 * headPx, "sneaking child head depth");
+        checkNear(head.getCenter().z, 0.0, "sneaking child head centre z");
+
+        double shoulder = babyHeight(0.5, 24.0, 4.2, scale) - sink;
+        double hip = babyHeight(0.5, 24.0, 12.0, scale) - sink;
+        check(head.minY < shoulder, "the sneaking child's head sinks into its shoulders: " + head.minY);
+        checkNear(chest.maxY, shoulder, "sneaking child chest top (shoulder line)");
+        checkNear(chest.maxY, 0.6796875, "sneaking child shoulder line in blocks");
+        checkNear(abdomen.minY, hip, "sneaking child hip");
+        checkNear(chest.minY, hip + (shoulder - hip) * 0.4, "sneaking child waist");
+        checkNear(chest.getCenter().z, -1.5 * bodyPx, "sneaking child chest centre z");
+        checkNear(abdomen.getCenter().z, -4 * bodyPx, "sneaking child abdomen centre z");
+        for (BodyPart arm : List.of(BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM)) {
+            Box box = box(boxes, arm);
+            checkNear(box.maxY, shoulder, "sneaking child " + arm.id() + " top");
+            checkNear(box.minY, hip, "sneaking child " + arm.id() + " bottom");
+            checkNear(box.getLengthX(), 4 * bodyPx, "sneaking child " + arm.id() + " width");
+        }
+        for (BodyPart leg : List.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG)) {
+            Box box = box(boxes, leg);
+            checkNear(box.minY, 0.0, "sneaking child " + leg.id() + " sole");
+            checkNear(box.maxY, hip, "sneaking child " + leg.id() + " top (hip)");
+            checkNear(box.getCenter().z, -4 * bodyPx, "sneaking child " + leg.id() + " centre z");
+        }
+        // Every body part is the adult crouching one, lifted by the sink, at 8/9, lowered again.
+        // 每个身体部位都是成人下蹲部位抬起下沉量、乘以 8/9、再降回。
+        List<BodyHitboxRules.PartBox> adult = BodyHitboxRules.boxes(BodyStance.CROUCHING, false, scale);
+        for (BodyPart part : BodyPart.values()) {
+            if (part == BodyPart.HEAD) {
+                continue;
+            }
+            Box expected = scaled(box(adult, part).offset(0.0, sink, 0.0), 8.0 / 9.0).offset(0.0, -sink, 0.0);
+            Box actual = box(boxes, part);
+            if (part == BodyPart.LEFT_LEG || part == BodyPart.RIGHT_LEG) {
+                // The legs are cut at the soles, which do not sink. / 腿在脚底处截断，脚底不下沉。
+                expected = new Box(expected.minX, 0.0, expected.minZ, expected.maxX, expected.maxY, expected.maxZ);
+            }
+            checkSameBox(actual, expected, "sneaking child " + part.id() + " is the adult one at 8/9");
+        }
+
+        Vec3d feet = new Vec3d(-2.5, 70.0, 6.5);
+        BodyPose pose = new BodyPose(BodyStance.CROUCHING, true, feet, 0.0F, 0.0F, scale);
+        double band = (head.minY + chest.maxY) / 2.0;
+        BodyHitboxRules.Hit low = resolve(pose, frontRay(feet, 0, 0.0, band));
+        checkDirect(low, BodyPart.HEAD, "a sneaking child's chin, from the front");
+        checkNear(low.distanceSquared(), square(REACH - 4 * headPx), NEAR, "entry into the sneaking child's face");
+        // Halfway up the 0.082 block the head used to poke above the drawn crown. / 头部曾高出绘制头顶的 0.082 格的中点。
+        double aboveCrown = head.maxY + 0.041;
+        checkNearMiss(resolve(pose, frontRay(feet, 0, 0.0, aboveCrown)), BodyPart.HEAD, aboveCrown - head.maxY,
+                "above the sneaking child's drawn crown");
         context.complete();
     }
 
@@ -500,6 +589,54 @@ public final class BodyHitboxGameTest implements FabricGameTest {
     }
 
     /**
+     * A real player carrying the Childish trait's synced scale modifier ({@code sparkdlc:childish_scale}, -0.25 of
+     * the total) is read as a child at scale 0.75, and its sneaking head is hit where the baby model draws it: a ray
+     * at its chin, below the shoulder line, enters the face. Without the modifier it is an adult at scale 1 again.
+     * 带有幼稚词条同步体型修饰符（{@code sparkdlc:childish_scale}，总值 -0.25）的真实玩家被读取为缩放 0.75 的幼体，其潜行的
+     * 头在幼体模型绘制之处被命中：射向下巴（低于肩线）的射线进入脸部。去掉修饰符后又是缩放为 1 的成人。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aChildishPlayerIsReadAsAChildAtItsScale(TestContext context) {
+        PlayerEntity player = context.createMockPlayer(GameMode.SURVIVAL);
+        Vec3d feet = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(1, 2, 1)));
+        int yaw = 180;
+        player.setPosition(feet);
+        player.setYaw(yaw);
+        player.bodyYaw = yaw;
+        EntityAttributeInstance scale = player.getAttributeInstance(EntityAttributes.GENERIC_SCALE);
+        check(scale != null, "a mock player has a scale attribute");
+        scale.addTemporaryModifier(new EntityAttributeModifier(GlobalTraitService.CHILDISH_SCALE_MODIFIER_ID,
+                GlobalTraitService.CHILDISH_SCALE_MODIFIER_VALUE, EntityAttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        check(GlobalTraitService.CHILDISH_SCALE_MODIFIER_ID.toString().equals("sparkdlc:childish_scale"),
+                "the Childish modifier id is " + GlobalTraitService.CHILDISH_SCALE_MODIFIER_ID);
+        player.calculateDimensions();
+
+        BodyPose standing = BodyHitboxes.poseOf(player, player.bodyYaw);
+        check(standing.child(), "a player with the Childish modifier is read as a child");
+        checkNear(standing.scale(), 0.75, "a Childish player's scale");
+        check(standing.stance() == BodyStance.STANDING, "a standing Childish player is " + standing.stance());
+
+        player.setPose(EntityPose.CROUCHING);
+        BodyPose crouching = BodyHitboxes.poseOf(player, player.bodyYaw);
+        check(crouching.child() && crouching.stance() == BodyStance.CROUCHING && crouching.scale() == 0.75,
+                "a sneaking Childish player is " + crouching);
+        double chin = babyHeight(0.75, 16.0, 4.2 - 0.5, 0.75) - 2.0 / 16.0 * 0.75;
+        check(chin < babyHeight(0.5, 24.0, 4.2, 0.75) - 2.0 / 16.0 * 0.75, "the chin is below the shoulder line");
+        Ray ray = frontRay(feet, yaw, 0.0, chin);
+        BodyPartHit hit = BodyHitboxes.resolve(null, player, ray.start(), ray.end());
+        check(hit.part() == BodyPart.HEAD && hit.direct(), "a ray at the sneaking Childish player's chin: " + hit);
+        checkSamePoint(hit.point(), around(feet, yaw, 0.0, chin, 0.234375), EPS,
+                "the entry into the sneaking Childish player's face");
+        player.setPose(EntityPose.STANDING);
+
+        scale.removeModifier(GlobalTraitService.CHILDISH_SCALE_MODIFIER_ID);
+        player.calculateDimensions();
+        BodyPose adult = BodyHitboxes.poseOf(player, player.bodyYaw);
+        check(!adult.child() && adult.scale() == 1.0, "without the modifier the player is an adult again: " + adult);
+        context.complete();
+    }
+
+    /**
      * The horizontal direction a Minecraft yaw faces, for the four cardinal yaws: 0 south (+Z), 90 west (-X),
      * 180 north (-Z), 270 east (+X). / Minecraft 偏航角在四个正方向上的水平朝向：0 南（+Z），90 西（-X），180 北（-Z），
      * 270 东（+X）。
@@ -573,6 +710,20 @@ public final class BodyHitboxGameTest implements FabricGameTest {
         Box local = box(BodyHitboxRules.boxes(pose), part);
         return new Box(frame.toWorld(local.minX, local.minY, local.minZ),
                 frame.toWorld(local.maxX, local.maxY, local.maxZ));
+    }
+
+    /**
+     * Height above the soles, in blocks at entity scale {@code scale} before any sneaking sink, of the model y
+     * {@code modelY} (px, y down, soles at 24) of a part drawn by vanilla's baby biped: {@code partScale} and
+     * {@code partOffset} are AnimalModel's child scale and y offset for that part (head 0.75 and 16, body 0.5 and 24),
+     * and the Childish renderer fills the 18 px baby to the 32 px adult height.
+     * 原版幼体双足模型所绘部件中模型 y 值 {@code modelY}（像素，向下为正，脚底为 24）在实体缩放 {@code scale} 下、未计潜行
+     * 下沉时距脚底的高度（格）：{@code partScale} 与 {@code partOffset} 为 AnimalModel 对该部件的幼体缩放与 y 偏移（头 0.75 与
+     * 16，身体 0.5 与 24），幼稚渲染再把 18 像素的幼体填充到 32 像素的成人高度。
+     */
+    private static double babyHeight(double partScale, double partOffset, double modelY, double scale) {
+        double fill = 32.0 / (8.0 * 0.75 + 24.0 * 0.5);
+        return PX * scale * fill * (24.0 - partScale * (modelY + partOffset));
     }
 
     private static Box scaled(Box box, double factor) {

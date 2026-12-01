@@ -66,11 +66,11 @@ public record GuidebookLayout(Region directory, Region article, boolean compact)
         return new GuidebookLayout(largest, base.article(), base.compact());
     }
 
-    /** Footprint of a clickable widget: 16x16 target heads draw a 20x20 wide well (+2), then every widget gets +2.
-     * 可点击控件的占位：16x16 头像控件绘制 20x20 的宽凹槽（+2），所有控件再外扩 2 像素。 */
+    /** Footprint of a clickable widget: 16x16 target heads draw a 30x30 frame (+7), then every widget gets +2.
+     * 可点击控件的占位：16x16 头像控件外绘 30x30 边框（+7），所有控件再外扩 2 像素。 */
     public static Region widgetObstacle(int x, int y, int width, int height) {
         if (width == 16 && height == 16) {
-            return new Region(x - 4, y - 4, 24, 24);
+            return new Region(x - 9, y - 9, 34, 34);
         }
         return new Region(x - 2, y - 2, width + 4, height + 4);
     }

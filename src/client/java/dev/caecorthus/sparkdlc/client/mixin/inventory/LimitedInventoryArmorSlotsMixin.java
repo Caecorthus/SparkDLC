@@ -14,6 +14,7 @@ import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.ScreenHandler;
@@ -29,13 +30,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 /**
  * Shows the vanilla armor slots 5..8 on Wathe's player inventory for every player (D10), in the 装备 panel. Wathe's
  * screen draws and hit-tests only hotbar slots 36..44 and never sends a shift-click; these seams paint the 装备 panel
- * ({@link EquipmentPanelPainter}: portrait, wells, silhouettes) as a drawable, draw the slots into its wells, let
+ * ({@link EquipmentPanelPainter}: portrait, vanilla slots, vanilla empty-slot icons) as a drawable, draw the slots into
+ * its wells with vanilla's slot hover, let
  * Wathe's own click, drag, release and hover code find the armor slots, turn an eligible shift-click into one vanilla
  * {@code SWAP}, and put a cursor armor piece back into its empty armor slot before a close would offer it to the hidden
  * main inventory. Drawing and hit-testing read the same wells: {@code InventoryScreenLayout}'s 装备 panel, from
@@ -44,20 +47,21 @@ import java.util.Set;
  * no packet, NBT or server rule changes. The slots are live exactly while the layout has a 装备 panel, whose gate is
  * {@link LimitedInventoryArmorSlots#applies}, cached at {@code init} and handed to the layout through
  * {@link LimitedInventoryArmorSlots.Gate}.
- * BEAR WP4 (E1) adds the headset well (handler slot 46) at the bottom of the panel's armour column through the same
- * seams: drawn, hit-tested, focused, shift-clicked (one {@code SWAP}) and returned on close like an armor slot, but only
- * on frames whose layout has a headset well ({@link LimitedInventoryArmorSlots#headsetShown}); the server validates with
- * {@code HeadsetSlot.canInsert}.
+ * BEAR WP4 (E1) adds the headset well (handler slot 46, present in every {@code PlayerScreenHandler}) at the bottom of
+ * the panel's slot column through the same seams, for every player whenever the panel shows: drawn, hit-tested,
+ * focused, shift-clicked (one {@code SWAP}) and returned on close like an armor slot; the server validates with
+ * {@code HeadsetSlot.canInsert}, so showing it changes no rule.
  * 为所有玩家在 Wathe 玩家背包的“装备”面板中显示原版护甲槽 5..8（D10）。Wathe 界面只绘制并命中检测快捷栏槽 36..44，且从不发送
- * Shift 点击；这些接缝把“装备”面板（{@link EquipmentPanelPainter}：正面像、凹槽、剪影）作为可绘制元素加入并把槽位画进凹槽，让
+ * Shift 点击；这些接缝把“装备”面板（{@link EquipmentPanelPainter}：正面像、原版槽位、原版空槽图标）作为可绘制元素加入并把槽位连同
+ * 原版槽位悬停画进凹槽，让
  * Wathe 自己的点击、拖动、松开与悬停代码能找到护甲槽，把符合条件的 Shift 点击转为一次原版 {@code SWAP}，并在关闭界面会把光标上的
  * 护甲放进隐藏主背包之前，将其放回自身的空护甲槽。绘制与命中检测读取同一组凹槽：{@link InventoryScreenZones#layoutOf} 给出的
  * {@code InventoryScreenLayout}“装备”面板（每次 {@code render} 开头刷新），二者不会错位。仅为客户端展示：每次移动都是服务器按原版
  * 护甲槽规则校验的原版槽位点击；不改数据包、NBT 或服务器规则。护甲槽仅在布局含“装备”面板时生效，其开关为
  * {@link LimitedInventoryArmorSlots#applies}，在 {@code init} 时缓存，并经 {@link LimitedInventoryArmorSlots.Gate} 交给布局。
- * BEAR WP4（E1）经由相同接缝在面板护甲列底部加入耳机格（46 号界面栏位）：像护甲槽一样绘制、命中检测、获得焦点、Shift 点击
- * （一次 {@code SWAP}）并在关闭时放回，但只在布局含耳机格的帧生效（{@link LimitedInventoryArmorSlots#headsetShown}）；服务器以
- * {@code HeadsetSlot.canInsert} 校验。
+ * BEAR WP4（E1）经由相同接缝在面板槽位列底部加入耳机格（46 号界面栏位，存在于每个 {@code PlayerScreenHandler}），面板显示时对
+ * 所有玩家生效：像护甲槽一样绘制、命中检测、获得焦点、Shift 点击（一次 {@code SWAP}）并在关闭时放回；服务器以
+ * {@code HeadsetSlot.canInsert} 校验，因此显示它不改变任何规则。
  */
 @Mixin(LimitedHandledScreen.class)
 public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements LimitedInventoryArmorSlots.Gate {
@@ -186,7 +190,7 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
                 && client != null && client.player != null) {
             if (button == 0 && hasShiftDown()) {
                 LimitedInventoryArmorLayout.Swap swap = LimitedInventoryArmorSlots.planShiftClick(client.player, handler, slot);
-                if (swap == null && sparkdlc$headsetShown()) {
+                if (swap == null) {
                     swap = LimitedInventoryArmorSlots.planHeadsetShiftClick(handler, slot);
                 }
                 if (swap != null) {
@@ -285,9 +289,8 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
                 return LimitedInventoryArmorSlots.armorSlot(handler, index);
             }
         }
-        InventoryScreenLayout.Point headset = panel.headsetWell();
-        return headset != null && sparkdlc$inWell(headset, mouseX, mouseY)
-                ? LimitedInventoryArmorSlots.headsetSlot(handler) : null;
+        return sparkdlc$inWell(panel.headsetWell(), mouseX, mouseY) ? LimitedInventoryArmorSlots.headsetSlot(handler)
+                : null;
     }
 
     @Unique
@@ -297,37 +300,31 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
     }
 
     @Unique
-    private boolean sparkdlc$headsetShown() {
-        InventoryScreenLayout.EquipmentPanel panel = sparkdlc$equipment();
-        return panel != null && panel.headsetWell() != null;
-    }
-
-    @Unique
     private void sparkdlc$paintEquipment(DrawContext context, int mouseX, int mouseY, float delta) {
         InventoryScreenLayout.EquipmentPanel panel = sparkdlc$equipment();
         if (panel == null || client == null || client.player == null || client.world == null) {
             return;
         }
         ItemStack cursor = handler.getCursorStack();
-        boolean[] armourEmpty = new boolean[LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT];
-        for (int index = 0; index < armourEmpty.length; index++) {
-            armourEmpty[index] = sparkdlc$showsEmpty(LimitedInventoryArmorSlots.armorSlot(handler, index), cursor);
+        List<Slot> armour = new ArrayList<>(LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT);
+        boolean[] empty = new boolean[LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT + 1];
+        for (int index = 0; index < LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT; index++) {
+            Slot slot = LimitedInventoryArmorSlots.armorSlot(handler, index);
+            armour.add(slot);
+            empty[index] = sparkdlc$showsEmpty(slot, cursor);
         }
-        Slot headset = panel.headsetWell() != null ? LimitedInventoryArmorSlots.headsetSlot(handler) : null;
+        Slot headset = LimitedInventoryArmorSlots.headsetSlot(handler);
+        empty[LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT] = sparkdlc$showsEmpty(headset, cursor);
         boolean healthMode = HealthModeComponent.isEnabled(client.world);
         EquipmentPanelPainter.Portrait portrait = EquipmentPanelPainter.Portrait.of(client.player, healthMode);
         Slot hoveredSlot = sparkdlc$equipmentSlotAt(panel, mouseX, mouseY);
         BodyPart hoveredPart = healthMode && hoveredSlot == null
                 ? EquipmentPanelPainter.partAt(panel, portrait.slim(), mouseX, mouseY) : null;
-        EquipmentPanelPainter.paint(context, textRenderer, panel, armourEmpty,
-                headset != null && sparkdlc$showsEmpty(headset, cursor), portrait, hoveredPart);
-        for (int index = 0; index < armourEmpty.length; index++) {
-            sparkdlc$drawSlotInWell(context, LimitedInventoryArmorSlots.armorSlot(handler, index),
-                    panel.armourWells().get(index), hoveredSlot);
+        EquipmentPanelPainter.paint(context, textRenderer, panel, armour, headset, empty, portrait, hoveredPart);
+        for (int index = 0; index < armour.size(); index++) {
+            sparkdlc$drawSlotInWell(context, armour.get(index), panel.armourWells().get(index), hoveredSlot);
         }
-        if (headset != null) {
-            sparkdlc$drawSlotInWell(context, headset, panel.headsetWell(), hoveredSlot);
-        }
+        sparkdlc$drawSlotInWell(context, headset, panel.headsetWell(), hoveredSlot);
     }
 
     /** No item and no drag preview in it. / 没有物品也没有拖动预览。 */
@@ -350,8 +347,11 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
         matrices.translate(itemX - slot.x, itemY - slot.y, 0.0F);
         drawSlot(context, slot);
         matrices.pop();
+        // Vanilla's own slot hover (a white wash over the 16x16 item cell through the GUI overlay layer), to match the
+        // vanilla slot under it; the rest of the screen keeps ExpressUi.hover.
+        // 原版自己的槽位悬停（经 GUI 叠加层在 16x16 物品格上覆盖白色），与其下的原版槽位一致；界面其余部分仍用 ExpressUi.hover。
         if (slot == hovered && slot.canBeHighlighted()) {
-            ExpressUi.hover(context, well.x(), well.y(), ExpressUi.WELL_SIZE);
+            HandledScreen.drawSlotHighlight(context, itemX, itemY, 0);
         }
     }
 }

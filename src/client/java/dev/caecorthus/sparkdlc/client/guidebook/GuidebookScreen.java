@@ -137,6 +137,7 @@ public final class GuidebookScreen extends Screen {
     private Text demoTip = Text.empty();
     private Text demoNote = Text.empty();
     private Text markedTip = Text.empty();
+    private int manaPriceWidth;
     private int countReserveWidth;
 
     // ---- interaction / 交互
@@ -234,6 +235,7 @@ public final class GuidebookScreen extends Screen {
     /** Resolve every chrome string once (always Chinese) so no translation lookup runs per frame.
      * 一次性解析所有界面文字（始终为中文），避免逐帧查询翻译。 */
     private void cacheChrome() {
+        manaPriceWidth = textRenderer.getWidth("888 \uE782");
         // Root and group counts never exceed two digits. 根与分组的计数不超过两位数。
         countReserveWidth = textRenderer.getWidth("88");
         titleFull = chineseString("screen.sparkdlc.guidebook");
@@ -330,11 +332,10 @@ public final class GuidebookScreen extends Screen {
 
     /**
      * Obstacles for the persistent directory: every visible clickable widget of the inventory plus Wathe's HUD band.
-     * Shop entries add nothing of their own: they sit in the 商店 panel, whose SHOP zone widget (one of the visible
-     * widgets) reserves the panel with their wells and price labels. 16x16 widgets (target heads) reserve their 20x20
-     * wide well; everything gets 2 px padding.
-     * 常驻目录的障碍物：背包中所有可见的可点击控件与 Wathe 顶部 HUD 带。商品本身不再加入：它们位于“商店”面板中，面板的 SHOP
-     * 区域控件（可见控件之一）连同凹槽与价格标签一起预留。16x16 控件（目标头像）保留 20x20 宽凹槽，所有障碍物再外扩 2 像素。
+     * Shop items reserve the slot frame and the price tag (wide enough for the mana-priced "N ✦" labels); 16x16 widgets
+     * (target heads) reserve their 30x30 frame; everything gets 2 px padding.
+     * 常驻目录的障碍物：背包中所有可见的可点击控件与 Wathe 顶部 HUD 带。商品保留槽框与价签（宽度足以容纳魔力定价的
+     * “N ✦” 标签），16x16 控件（目标头像）保留 30x30 边框，所有障碍物再外扩 2 像素。
      */
     private List<Region> obstacles() {
         List<Region> occupied = new ArrayList<>();
@@ -343,7 +344,16 @@ public final class GuidebookScreen extends Screen {
             if (!(child instanceof ClickableWidget widget) || !widget.visible) {
                 continue;
             }
-            if (!(widget instanceof StoreItemWidget)) {
+            if (widget instanceof StoreItemWidget item) {
+                int priceWidth = Math.max(textRenderer.getWidth(item.entry.price() + "\uE781"), manaPriceWidth);
+                var price = HoveredTooltipPositioner.INSTANCE.getPosition(width, height,
+                        item.getX() - 4 - priceWidth / 2, item.getY() - 9, priceWidth, 8);
+                int left = Math.min(item.getX() - 7, price.x() - 4) - 2;
+                int top = Math.min(item.getY() - 7, price.y() - 4) - 2;
+                int right = Math.max(item.getX() + 23, price.x() + priceWidth + 4) + 2;
+                int bottom = Math.max(item.getY() + 23, price.y() + 12) + 2;
+                occupied.add(new Region(left, top, right - left, bottom - top));
+            } else {
                 occupied.add(GuidebookLayout.widgetObstacle(widget.getX(), widget.getY(), widget.getWidth(),
                         widget.getHeight()));
             }

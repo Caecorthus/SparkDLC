@@ -14,17 +14,18 @@ import java.util.Arrays;
 
 /**
  * A snapshot of what {@link MedicalRules} needs to know about one player, pure and immutable: each part's health and
- * this player's current maximum, each part's bleeding tier, the fractured limbs, the sedation left, whether health
- * mode is on and whether the player may be treated at all (in a running round, playing and alive, not a spectator).
- * Arrays are indexed by {@link BodyPart#ordinal()} and copied in and out.
+ * this player's current maximum, each part's bleeding tier, the fractured limbs, the sedation left (infinite under the
+ * {@code last_stand} effect, which sedates as {@code BodyConditions#isSedated} counts it), whether health mode is on
+ * and whether the player may be treated at all (in a running round, playing and alive, not a spectator). Arrays are
+ * indexed by {@link BodyPart#ordinal()} and copied in and out.
  *
  * <p>{@link #of} reads the components and works on the server and on the owner's client, which is sent its own pool,
  * maxima, fractures and effects (other clients know only another player's bleeding, so a snapshot of someone else
  * on a client is incomplete and is not taken).</p>
  *
  * {@link MedicalRules} 需要了解的某名玩家的状态快照，纯数据且不可变：各部位血量与该玩家的当前上限、各部位出血等级、骨折的肢体、
- * 剩余镇静时间、血量模式是否开启，以及该玩家能否接受治疗（对局进行中、在局且存活、不是旁观者）。数组以 {@link BodyPart#ordinal()}
- * 为下标，进出都复制。
+ * 剩余镇静时间（带有 {@code last_stand} 效果时为无限：{@code BodyConditions#isSedated} 同样把它算作镇静）、血量模式是否
+ * 开启，以及该玩家能否接受治疗（对局进行中、在局且存活、不是旁观者）。数组以 {@link BodyPart#ordinal()} 为下标，进出都复制。
  *
  * <p>{@link #of} 读取组件，在服务端与拥有者本人的客户端上都可用：后者会收到自己的血量池、上限、骨折与效果（其他客户端只知道别人的
  * 出血，因此不在客户端为他人取快照）。</p>
@@ -61,7 +62,10 @@ public record MedicalBodyState(int[] health, int[] max, int[] bleeding, boolean[
             fractured[part.ordinal()] = BodyConditionRules.isLimb(part) && BodyConditions.isFractured(player, part);
         }
         StatusEffectInstance sedation = player.getStatusEffect(BodyConditionEffects.sedation());
-        int sedationTicks = sedation == null ? 0 : sedation.isInfinite() ? Integer.MAX_VALUE : sedation.getDuration();
+        // Last Stand's infinite last_stand sedates like sedation (BodyConditions#isSedated), so a sedative adds nothing.
+        // 背水一战的无限 last_stand 与镇静效果一样带来镇静（BodyConditions#isSedated），镇静药品因此不会增加任何东西。
+        int sedationTicks = player.hasStatusEffect(BodyConditionEffects.lastStand()) ? Integer.MAX_VALUE
+                : sedation == null ? 0 : sedation.isInfinite() ? Integer.MAX_VALUE : sedation.getDuration();
         boolean eligible = GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator();
         return new MedicalBodyState(health, max, bleeding, fractured, sedationTicks,
                 HealthModeComponent.isEnabled(player.getWorld()), eligible);

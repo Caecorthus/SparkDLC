@@ -16,11 +16,13 @@ import java.util.List;
  * <p><b>What each kind treats.</b> Band-Aid: minor bleeding (tier 1) of a part. Bandage: tier 1..3 of a part, costing
  * the tier in uses. Tourniquet: tier 3..4 of an arm or a leg; that limb then takes 10 (contained) and the mood drops
  * 0.10. Hemostatic: tier 3..4 of a part. Splint: the fracture of a limb that is not destroyed. Concentrated sedative:
- * 90 s of sedation, refused while 90 s or more are left. Tranquilizer: 120 s of sedation and +0.20 mood. Stimulant
- * (Vigor I, 60 s), R-03 serum (vanilla Resistance II, 60 s) and the regenerative injector (vanilla Regeneration III
- * and the hidden regeneration fatigue, 15 s) are never refused (they always (re)start an effect; the injector also
- * brings every destroyed abdomen and limb to 10 and every maximum back to its base). Experimental hemostatic: every
- * bleeding everywhere, mood −0.50; refused when nothing bleeds. Surgery kits: a destroyed abdomen or limb (the field
+ * 90 s of sedation, refused while 90 s or more are left (Last Stand's infinite sedation included). Tranquilizer: 120 s
+ * of sedation and +0.20 mood. Stimulant (Vigor I, 60 s), R-03 serum (vanilla Resistance II, 60 s) and the
+ * regenerative injector (vanilla Regeneration III and the hidden regeneration fatigue, 15 s) are never refused: each
+ * dose goes through vanilla's {@code addStatusEffect}, which restarts the same level at its full duration and keeps a
+ * stronger or longer instance from elsewhere (a weaker dose that outlasts it waits beneath it as a hidden instance;
+ * the item is used up all the same); the injector also brings every destroyed abdomen and limb to 10 and every maximum back to its base.
+ * Experimental hemostatic: every bleeding everywhere, mood −0.50; refused when nothing bleeds. Surgery kits: a destroyed abdomen or limb (the field
  * kit to 1 HP and its current maximum ×0.8 rounded half up, min 1; the professional one to 15 HP). Medkits:
  * {@link #medkitStep}. Every instant or timed use costs 1 use except the bandage.</p>
  *
@@ -35,9 +37,11 @@ import java.util.List;
  *
  * <p><b>各种类治疗什么。</b>创口贴：一个部位的小流血（1 级）。绷带：一个部位的 1..3 级出血，消耗与等级相同的次数。止血带：手臂或
  * 腿的 3..4 级出血；之后该肢体受到 10 点（受限）伤害，理智降低 0.10。止血剂：一个部位的 3..4 级出血。夹板：未损毁肢体的骨折。
- * 浓缩镇静药品：90 秒镇静，剩余镇静已达 90 秒或以上时拒绝。镇静剂：120 秒镇静并提升 0.20 理智。耐力增强剂（活力 I，60 秒）、R-03 试验剂
- * （原版抗性提升 II，60 秒）与再生强效剂（原版生命恢复 III 与隐藏的再生疲劳，15 秒）从不拒绝（它们总会（重新）开始一个效果；再生强效剂还把每个损毁的腹部与肢体恢复到 10 点，并把每个上限恢复为基础值）。试验性
- * 止血剂：止住全身所有出血，理智降低 0.50；没有出血时拒绝。手术包：一个损毁的腹部或肢体（临时手术包恢复到 1 点，当前上限 ×0.8
+ * 浓缩镇静药品：90 秒镇静，剩余镇静已达 90 秒或以上时拒绝（包括背水一战的无限镇静）。镇静剂：120 秒镇静并提升 0.20 理智。
+ * 耐力增强剂（活力 I，60 秒）、R-03 试验剂（原版抗性提升 II，60 秒）与再生强效剂（原版生命恢复 III 与隐藏的再生疲劳，15 秒）从不
+ * 拒绝：每一剂都经由原版 {@code addStatusEffect}，同等级重新开始完整时长，其他来源更强或更长的实例保留（比它弱但持续更久的一剂作为隐藏
+ * 实例在其下等待；物品照样消耗）；再生强效剂还把每个损毁的腹部与肢体恢复到 10 点，并把每个上限恢复为基础值。
+ * 试验性止血剂：止住全身所有出血，理智降低 0.50；没有出血时拒绝。手术包：一个损毁的腹部或肢体（临时手术包恢复到 1 点，当前上限 ×0.8
  * 四舍五入、至少为 1；专业手术包恢复到 15 点）。急救包：见 {@link #medkitStep}。除绷带外，每次即时或计时使用消耗 1 次。</p>
  *
  * <p><b>未指定部位时的目标选择</b>（手持右键）：止血类物品选它能治疗且付得起的最高等级，同级按 {@link BodyPart} 顺序（头、胸、腹、

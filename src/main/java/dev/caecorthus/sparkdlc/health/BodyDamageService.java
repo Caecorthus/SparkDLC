@@ -315,7 +315,11 @@ public final class BodyDamageService {
      *     the repeat's if its kill ran, otherwise still {@code ABSORBED}.</li>
      *     <li>Factors a rule gave ({@link BodyHitAnswer#scaled}) multiply the amount on each part
      *     ({@link BodyHit#amount(BodyPart)}); the hit then is a hit of those amounts, each on its own part, and the
-     *     armour formula and the wear see the reduced amounts. Scaled down to nothing, it is {@code VOIDED}.</li>
+     *     armour formula and the wear see the reduced amounts. A shared hit ({@link BodyHit.Builder#on},
+     *     {@link BodyHit.Builder#unarmored}) whose factor is the same on every part (vanilla Resistance) stays shared
+     *     instead: its whole amount is multiplied, turned into body points once and shared as before, so a small hit
+     *     spread over several parts is not rounded up to a point per part. Scaled down to nothing, it is
+     *     {@code VOIDED}.</li>
      *     <li>The pool is remembered, {@code onLanding} runs, the hit is written through the armour and the pieces
      *     wear. A pool that is not lethal afterwards: {@link BodyHitOutcome#WOUNDED}.</li>
      *     <li>A lethal pool: {@code kill} runs, inside {@link BodyHitScope} if the shields were asked about the hit.
@@ -347,7 +351,9 @@ public final class BodyDamageService {
      *     被护盾整个接下的受击，在某条 {@link BodyHitRepeat} 这样说时重新走一遍全部步骤、再落一次（重复的那一次本身不再重复）；此时若其
      *     击杀执行了，结局取它的结局，否则仍为 {@code ABSORBED}。</li>
      *     <li>规则给出的系数（{@link BodyHitAnswer#scaled}）乘到各部位的数值上（{@link BodyHit#amount(BodyPart)}）；此后这一击
-     *     就是按这些数值、各落各部位的一击，护甲公式与损耗看到的都是削弱后的数值。被缩放到零时为 {@code VOIDED}。</li>
+     *     就是按这些数值、各落各部位的一击，护甲公式与损耗看到的都是削弱后的数值。分担式受击（{@link BodyHit.Builder#on}、
+     *     {@link BodyHit.Builder#unarmored}）在每个部位上的系数都相同时（原版抗性提升）仍保持分担：其总量乘以系数、只换算一次部位
+     *     点数，再照常分担，因此分摊到多个部位的小额受击不会被每个部位各进位到 1 点。被缩放到零时为 {@code VOIDED}。</li>
      *     <li>记下血量池，执行 {@code onLanding}，这一击经护甲写入，穿戴物损耗。之后血量池未致死：
      *     {@link BodyHitOutcome#WOUNDED}。</li>
      *     <li>血量池致死：执行 {@code kill}；若护盾曾就这一击被询问，则在 {@link BodyHitScope} 之内执行。它是调用方针对这名
@@ -382,18 +388,35 @@ public final class BodyDamageService {
             // hit before the shields are asked. / 护盾阶段一经询问，只有它能以 ABSORBED 结束受击：免疫的挡下发生在询问护盾之前。
             return decision.shieldsAsked() ? landAgainIfRepeated(hit, kill) : BodyHitOutcome.ABSORBED;
         }
-        float[] scaled = decision.factors() == null ? null : hit.amountsScaledBy(decision.factors());
-        if (scaled != null && !BodyHit.carriesDamage(scaled)) {
-            return BodyHitOutcome.VOIDED;
-        }
         BodyHealthComponent pool = BodyHealthComponent.KEY.get(victim);
+        float[] factors = decision.factors();
+        // A shared hit scaled alike on every part stays shared (step 4): one rounding for the whole hit.
+        // 每个部位系数相同的分担式受击保持分担（第 4 步）：整击只取整一次。
+        float sharedFactor = factors != null && hit.sharedTargets() != null ? uniformFactor(factors) : Float.NaN;
+        float[] scaled = null;
+        float sharedAmount = 0.0F;
+        int sharedPoints = 0;
+        if (!Float.isNaN(sharedFactor)) {
+            sharedAmount = hit.amount() * sharedFactor;
+            sharedPoints = BodyDamageRules.fromVanilla(sharedAmount, pool.totalMaxHealth());
+            if (sharedPoints <= 0) {
+                return BodyHitOutcome.VOIDED;
+            }
+        } else if (factors != null) {
+            scaled = hit.amountsScaledBy(factors);
+            if (!BodyHit.carriesDamage(scaled)) {
+                return BodyHitOutcome.VOIDED;
+            }
+        }
         int[] before = pool.snapshot();
         hit.runOnLanding();
         boolean lethal;
-        if (scaled != null) {
+        if (!Float.isNaN(sharedFactor)) {
+            lethal = strikeShared(hit, pool, sharedPoints, sharedAmount);
+        } else if (scaled != null) {
             lethal = strikeEachPart(hit, pool, scaled);
         } else if (hit.sharedTargets() != null) {
-            lethal = strikeShared(hit, pool);
+            lethal = strikeShared(hit, pool, hit.sharedPoints(), hit.amount());
         } else {
             lethal = strikeEachPart(hit, pool, hit.amountsScaledBy(null));
         }
@@ -455,6 +478,20 @@ public final class BodyDamageService {
         return land(BodyHit.of(victim, victim.getDamageSources().generic(), killer, deathReason)
                 .asCondition(points)
                 .build());
+    }
+
+    /**
+     * The factor every part has in {@code factors}, or NaN when they differ. / {@code factors} 中所有部位共同的系数；
+     * 各不相同时为 NaN。
+     */
+    private static float uniformFactor(float[] factors) {
+        float first = factors[0];
+        for (float factor : factors) {
+            if (factor != first) {
+                return Float.NaN;
+            }
+        }
+        return first;
     }
 
     /**
@@ -704,13 +741,14 @@ public final class BodyDamageService {
 
     /**
      * Writes a hit shared over a set of parts to the pool and wears the armour; returns whether the pool is lethal.
-     * 把由一组部位分担的受击写入血量池并损耗护甲；返回血量池是否处于致死状态。
+     * {@code damage} body points are shared over the hit's targets, and {@code amount} is the vanilla amount the armour
+     * formula and the wear see: the hit's own, or both scaled by a factor alike on every part ({@link #land}, step 4).
+     * 把由一组部位分担的受击写入血量池并损耗护甲；返回血量池是否处于致死状态。{@code damage} 点部位伤害由这一击的目标分担，
+     * {@code amount} 是护甲公式与损耗看到的原版数值：受击自身的，或两者按各部位相同的系数缩放后的（{@link #land} 第 4 步）。
      */
-    private static boolean strikeShared(BodyHit hit, BodyHealthComponent pool) {
+    private static boolean strikeShared(BodyHit hit, BodyHealthComponent pool, int damage, float amount) {
         ServerPlayerEntity victim = hit.victim();
         Set<BodyPart> targets = hit.sharedTargets();
-        int damage = hit.sharedPoints();
-        float amount = hit.amount();
         float[] passThrough = hit.armored() && !hit.source().isIn(DamageTypeTags.BYPASSES_ARMOR)
                 ? armorPassThrough(victim, amount)
                 : null;

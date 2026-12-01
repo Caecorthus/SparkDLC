@@ -4,7 +4,10 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.health.BodyHitDispatch;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.BodyHitRule;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
@@ -355,6 +358,19 @@ public final class MedicalItemsGameTest implements FabricGameTest {
             expect(MedicalTreatments.apply(round.player, stack(MedicalKind.TRANQUILIZER), MedicalKind.TRANQUILIZER,
                     null), MedicalCheck.OK, "tranquilizer on a longer sedation");
             check(sedation(round.player) == 3000, "the longer one is kept: " + sedation(round.player));
+
+            // Last Stand's infinite last_stand already sedates: the concentrated sedative would add nothing.
+            // 背水一战的无限 last_stand 已带来镇静：浓缩镇静药品不会增加任何东西。
+            round.player.removeStatusEffect(BodyConditionEffects.sedation());
+            round.player.addStatusEffect(new StatusEffectInstance(BodyConditionEffects.lastStand(),
+                    StatusEffectInstance.INFINITE, 0, false, false, true));
+            check(MedicalBodyState.of(round.player).sedationTicks() == Integer.MAX_VALUE, "last_stand counts as sedation");
+            ItemStack underLastStand = stack(MedicalKind.CONCENTRATED_SEDATIVE);
+            expect(MedicalTreatments.apply(round.player, underLastStand, MedicalKind.CONCENTRATED_SEDATIVE, null),
+                    MedicalCheck.NOTHING_TO_TREAT, "concentrated under last_stand");
+            check(sedation(round.player) == 0
+                    && MedicalTreatments.usesLeft(underLastStand, MedicalKind.CONCENTRATED_SEDATIVE) == 4,
+                    "nothing added, nothing spent");
         } finally {
             round.restore();
         }
@@ -615,11 +631,55 @@ public final class MedicalItemsGameTest implements FabricGameTest {
             check(MedicalEffects.answerResistanceHit(generic).factor(BodyPart.ABDOMEN) == 0.6F
                     && MedicalEffects.answerResistanceHit(kill).factor(BodyPart.ABDOMEN) == 1.0F,
                     "BYPASSES_RESISTANCE (/kill) is not reduced");
+            BodyHit starve = BodyHit.of(round.player, sources.starve(), null, GameConstants.DeathReasons.VANILLA_DEATH)
+                    .on(EnumSet.of(BodyPart.CHEST), 2.0F).withoutWeapon().build();
+            check(MedicalEffects.answerResistanceHit(starve).kind() == BodyHitAnswer.Kind.PASS,
+                    "BYPASSES_EFFECTS (starvation) is not reduced, as vanilla returns before any effect");
+
+            // A small hit spread over the whole body is scaled as a whole, not rounded up to a point per part.
+            // 分摊到全身的小额受击整体缩放，而不是每个部位各进位到 1 点。
+            int[][] spreadLoss = {{-1, 10}, {0, 8}, {1, 6}, {3, 2}};
+            for (int[] row : spreadLoss) {
+                round.body.restoreAll();
+                round.player.removeStatusEffect(StatusEffects.RESISTANCE);
+                if (row[0] >= 0) {
+                    round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, row[0]));
+                }
+                BodyHit spread = BodyHit.of(round.player, sources.generic(), null,
+                        GameConstants.DeathReasons.VANILLA_DEATH).on(EnumSet.allOf(BodyPart.class), 1.0F)
+                        .withoutWeapon().build();
+                BodyHitOutcome outcome = BodyDamageService.land(spread);
+                int lost = round.body.totalMaxHealth() - round.body.totalHealth();
+                check(outcome == BodyHitOutcome.WOUNDED && lost == row[1], "a 1.0 hit on the whole body at amplifier "
+                        + row[0] + " takes " + row[1] + ": " + lost);
+            }
 
             round.body.restoreAll();
+            round.player.removeStatusEffect(StatusEffects.RESISTANCE);
             round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 4));
             check(hitChest(round) == BodyHitOutcome.VOIDED && round.body.health(BodyPart.CHEST) == 85,
                     "Resistance V: the hit is void");
+            // Void at the immunity stage: a shield after it is never asked and spends no layer; at II it is.
+            // 在免疫阶段即无效：其后的护盾不会被询问、也不消耗任何一层；抗性提升 II 时则会询问。
+            int[] asked = {0};
+            BodyHitRule shield = hit -> {
+                asked[0]++;
+                return BodyHitAnswer.absorbed();
+            };
+            BodyHit knife = BodyHit.of(round.player, sources.generic(), round.other, GameConstants.DeathReasons.KNIFE)
+                    .on(EnumSet.of(BodyPart.CHEST), 4.0F).build();
+            check(knife.offeredToShields(), "a knife hit is offered to the shields");
+            BodyHitDispatch.Decision immune = BodyHitDispatch.decide(List.of(MedicalEffects::answerResistanceHit),
+                    List.of(shield), knife);
+            check(MedicalEffects.answerResistanceHit(knife).kind() == BodyHitAnswer.Kind.VOIDED
+                    && immune.verdict() == BodyHitDispatch.Verdict.VOIDED && !immune.shieldsAsked() && asked[0] == 0
+                    && immune.layersSpent() == 0, "Resistance V voids before the shields: " + immune);
+            round.player.removeStatusEffect(StatusEffects.RESISTANCE);
+            round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 1));
+            BodyHitDispatch.Decision scaled = BodyHitDispatch.decide(List.of(MedicalEffects::answerResistanceHit),
+                    List.of(shield), knife);
+            check(scaled.verdict() == BodyHitDispatch.Verdict.ABSORBED && asked[0] == 1,
+                    "Resistance II only scales: the shield is still asked");
             round.player.removeStatusEffect(StatusEffects.RESISTANCE);
             check(MedicalEffects.answerResistanceHit(generic).factor(BodyPart.CHEST) == 1.0F, "no Resistance: passes");
         } finally {
@@ -671,6 +731,15 @@ public final class MedicalItemsGameTest implements FabricGameTest {
             });
             check(round.body.health(BodyPart.LEFT_ARM) == 20 && round.body.health(BodyPart.CHEST) == 80,
                     "the next pulse 12 ticks later");
+
+            int[] points = new int[BodyPart.values().length];
+            points[BodyPart.LEFT_ARM.ordinal()] = 100;
+            points[BodyPart.ABDOMEN.ordinal()] = 5;
+            points[BodyPart.HEAD.ordinal()] = -3;
+            int added = round.body.healEach(points);
+            check(added == 40 && round.body.health(BodyPart.LEFT_ARM) == 60 && round.body.health(BodyPart.ABDOMEN) == 50
+                    && round.body.health(BodyPart.HEAD) == 35, "healEach: each part to its max, the sum returned: "
+                    + added);
 
             round.mode.setEnabled(false);
             round.body.setHealth(BodyPart.LEFT_ARM, 0);

@@ -147,6 +147,30 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
+     * Server only: {@link #heal} of {@code points[part.ordinal()]} on every part at once, with one sync if anything was
+     * added (a heal of several parts, such as a pulse of Regeneration, is one packet, not one per part). Returns the
+     * points added in all.
+     * 仅服务端：一次性对每个部位执行 {@code points[part.ordinal()]} 点的 {@link #heal}，有任何增加时只同步一次（多个部位的治疗，例如
+     * 生命恢复的一次脉冲，只发一个数据包，而非每个部位一个）。返回总共增加的点数。
+     */
+    public int healEach(int[] points) {
+        if (points.length != PARTS.length) {
+            throw new IllegalArgumentException("one amount per body part: " + points.length);
+        }
+        int addedInAll = 0;
+        for (BodyPart part : PARTS) {
+            int index = part.ordinal();
+            int added = BodyHealthRules.healed(health[index], max[index], points[index]);
+            health[index] += added;
+            addedInAll += added;
+        }
+        if (addedInAll > 0) {
+            sync();
+        }
+        return addedInAll;
+    }
+
+    /**
      * Server only: sets this player's maximum of {@code part} to {@code max} clamped to {@code 1..part.maxHealth()}
      * ({@link BodyHealthRules#clampMax}); the part's health is clamped down to it (never raised). One sync if anything
      * changed.

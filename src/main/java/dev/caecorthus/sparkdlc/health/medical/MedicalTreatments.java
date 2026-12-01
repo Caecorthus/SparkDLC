@@ -290,11 +290,13 @@ public final class MedicalTreatments {
                 // Maxima first, so a destroyed part is brought to 10 under its base maximum.
                 // 先恢复上限，使损毁的部位在基础上限之下恢复到 10。
                 body.restoreMaxHealth();
+                int[] restored = new int[BodyPart.values().length];
                 for (BodyPart part : BodyPart.values()) {
                     if (!part.vital() && body.health(part) <= 0) {
-                        body.heal(part, MedicalRules.REGEN_INJECTOR_RESTORED_HEALTH);
+                        restored[part.ordinal()] = MedicalRules.REGEN_INJECTOR_RESTORED_HEALTH;
                     }
                 }
+                body.healEach(restored);
                 // Vanilla Regeneration III heals the pool (MedicalEffects#regenerationPulse); the stamina cost rides on
                 // the hidden fatigue for as long. / 原版生命恢复 III 治疗血量池；体力代价由同样时长的隐藏再生疲劳承载。
                 dose(player, StatusEffects.REGENERATION, MedicalRules.REGENERATION_AMPLIFIER,
@@ -320,12 +322,11 @@ public final class MedicalTreatments {
             case STOP_BLEEDING -> BodyConditions.setBleedingTier(player, required(step.part()), step.tier() - 1);
             case HEAL_FRACTURE -> BodyConditions.healFracture(player, required(step.part()));
             case HEAL -> {
-                BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
+                int[] points = new int[BodyPart.values().length];
                 for (BodyPart part : BodyPart.values()) {
-                    if (step.heal(part) > 0) {
-                        body.heal(part, step.heal(part));
-                    }
+                    points[part.ordinal()] = step.heal(part);
                 }
+                BodyHealthComponent.KEY.get(player).healEach(points);
             }
             case DONE, OUT_OF_USES -> {
             }
@@ -348,10 +349,10 @@ public final class MedicalTreatments {
     /**
      * A dose of {@code effect} at {@code amplifier} for {@code ticks}, merged by vanilla's {@code addStatusEffect}: the
      * same level restarts at the full duration (what is left of an item's dose is never longer), a weaker one is
-     * replaced, and a stronger instance from elsewhere is kept with this dose waiting beneath it. No particles, so the
-     * dose does not show on the player; {@code showIcon} false for the hidden regeneration fatigue.
+     * replaced, and a stronger instance from elsewhere is kept, this dose waiting beneath it when it outlasts that one.
+     * No particles, so the dose does not show on the player; {@code showIcon} false for the hidden regeneration fatigue.
      * 以 {@code amplifier} 等级、{@code ticks} 刻给予一剂 {@code effect}，由原版 {@code addStatusEffect} 合并：同等级重新开始完整
-     * 时长（物品给予的剩余时长从不会更长），较弱的被替换，其他来源更强的实例保留、这一剂在其下等待。无粒子，因此不会在玩家身上显示；
+     * 时长（物品给予的剩余时长从不会更长），较弱的被替换，其他来源更强的实例保留，这一剂比它持续更久时在其下等待。无粒子，因此不会在玩家身上显示；
      * 隐藏的再生疲劳 {@code showIcon} 为 false。
      */
     private static void dose(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, int amplifier, int ticks,

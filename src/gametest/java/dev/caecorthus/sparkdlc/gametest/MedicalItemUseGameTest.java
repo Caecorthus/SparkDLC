@@ -360,6 +360,31 @@ public final class MedicalItemUseGameTest implements FabricGameTest {
         });
     }
 
+    /**
+     * The held use key's repeat of an instant item right after it treated is refused silently, so "used on X" is not
+     * overwritten by "nothing to treat".
+     * 即时物品治疗之后紧接着的、按住使用键产生的重复被静默拒绝，使“已对某部位使用”不会被“无可治疗”覆盖。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void anInstantItemsHeldRepeatKeepsTheOutcome(TestContext context) {
+        Round round = new Round(context, "instant_repeat");
+        try {
+            round.begin(true);
+            round.bleed(BodyPart.LEFT_ARM, 1);
+            ItemStack bandage = round.hold(SparkDlcItems.bandage());
+            check(bandage.use(round.world, round.player, Hand.MAIN_HAND).getResult().isAccepted()
+                    && round.saidLast("message.sparkdlc.medical.used_on"), "used on the left arm");
+            int said = round.overlays.size();
+            check(bandage.use(round.world, round.player, Hand.MAIN_HAND).getResult() == ActionResult.FAIL
+                    && bandage.getDamage() == 1, "the repeat is refused and spends nothing");
+            check(round.overlays.size() == said && round.saidLast("message.sparkdlc.medical.used_on"),
+                    "silently: the outcome stays on the action bar");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
     // ---- helpers / 辅助 ----
 
     private static int sedation(ServerPlayerEntity player) {

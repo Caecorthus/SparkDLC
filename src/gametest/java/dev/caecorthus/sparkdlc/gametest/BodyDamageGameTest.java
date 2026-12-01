@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
@@ -661,15 +662,19 @@ public final class BodyDamageGameTest implements FabricGameTest {
             checkPool(round.body, "the pool after a committed death", 35, 85, 70, 60, 60, 65, 65);
             check(round.bodies().size() == 1, "the committed death leaves a body: " + round.bodies().size());
 
-            // Brought back into the round, then a kill that the psycho armour absorbs.
-            // 回到对局中，然后是一次被狂暴护甲吸收的击杀。
+            // Brought back into the round, then a kill that the psycho armour absorbs. The blow is environment
+            // damage (no weapon, nobody answers for it), which the shields are not asked about, so the armour meets
+            // it at the kill: a hit offered to shields would be absorbed by it before landing (ShieldHitGameTest).
+            // 回到对局中，然后是一次被狂暴护甲吸收的击杀。这一击是环境伤害（没有武器、无人负责），不会就它询问护盾，因此护甲在
+            // 击杀时才遇到它：交给护盾的受击会在落下之前就被护甲吸收（ShieldHitGameTest）。
             round.revive();
             player.changeGameMode(GameMode.SURVIVAL);
             check(GameFunctions.isPlayerPlayingAndAlive(player), "the revived player is playing and alive again");
             PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
             psycho.psychoTicks = 200;
             psycho.armour = 1;
-            check(BodyDamageService.damage(player, CHEST, 85, null, GameConstants.DeathReasons.VANILLA_DEATH)
+            check(BodyDamageService.land(BodyHit.of(player, player.getDamageSources().generic(), null,
+                    GameConstants.DeathReasons.VANILLA_DEATH).unarmored(CHEST, 85).withoutWeapon().build())
                     == BodyHitOutcome.KILL_TAKEN_BACK, "emptying the chest is lethal, and that kill is taken back");
             check(psycho.getArmour() == 0, "the psycho armour absorbed the kill: " + psycho.getArmour());
             check(!round.game.isPlayerDead(uuid) && round.bodies().isEmpty(), "an absorbed kill kills nobody");

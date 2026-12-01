@@ -1021,7 +1021,8 @@ Current build baseline:
     low-sanity player, absorbed in `mixin/role/killer/specter/GameFunctionsSpecterShieldMixin` at Wathe psycho armour's position
     (after every `KillPlayer.BEFORE` listener, honouring `force` and `ShouldPiercePsychoArmour`, recording
     `shield_blocked` with source `sparkdlc:specter_otherworld`); it never touches Wathe psycho state (borrowing it
-    froze the server-side hotbar and corrupted `psychosActive`). Non-killers get Slowness I for the window
+    froze the server-side hotbar and corrupted `psychosActive`). In health mode it is also a shield on a hit
+    (`SpecterSecondSkillService.answerHit`, one layer per hit; Shields in health mode). Non-killers get Slowness I for the window
     (`SpecterOtherworldService`, every 10 ticks).
   - Otherworld knife: the knife's natural cooldown is cleared with SparkFactionAPI
     `ForcedCooldowns.clearItemKeepingForced`, so forced penalties still lock it.
@@ -2248,7 +2249,8 @@ Current build baseline:
     shield. The SparkTraits Second Strike mirror in SparkStrength keeps its two settlements; a pierced vest ends them
     and lets the kill go on. An innocent shot the shield stops is never punished (SparkStrength's
     `ShouldPunishGunShooter` cancel, asked before the kill as for the revolver); a vest stop or a pierced vest is
-    punished like the revolver's vest stop. Every other protection hooked on `killPlayer` (Judge, the
+    punished like the revolver's vest stop. In health mode the vest of a player the pool covers is armour only and
+    no layer at all (Shields in health mode), so the AXMC spends no pierce on it. Every other protection hooked on `killPlayer` (Judge, the
     SparkFactionAPI veto, Fiend, Ninja parry, Pig God, Last Stand, Last Escape, Depression, Tofana) runs exactly once
     and is never pierced; KillPlayer.BEFORE fires once and AFTER at most once. Known quirk: a layer earlier in the
     BEFORE chain (or the vest, at HEAD) than a later parry is pierced and spent, then the parry still blocks. The death
@@ -4131,7 +4133,8 @@ Current build baseline:
   the event from `KillPlayer.AFTER`, after Wathe's own `death` record.
   Batch 2026-10-14 (W8-W17, same rules; `target` is a UUID when that player is offline):
   `sparkdlc:ninja_parry` (`actor` Ninja, `target` attacker, `death_reason`, `weapon` = attacker main-hand item id;
-  `NinjaFeatureService.beforeKill`, never for a Ceremonial Sword blow that pierces the parry),
+  `NinjaFeatureService.parry`, from the kill hook or a hit in health mode, never for a Ceremonial Sword blow that
+  pierces the parry),
   `sparkdlc:poison_apple_take` (`actor` placer, UUID when offline; `target` taker; `poisoned` only on the poisoned
   second serving; `PoisonApplePlateService.recordSuccessfulTake`, after the serving is marked),
   `sparkdlc:perfume_mark` (`PerfumeEssenceItem.useOnEntity`, after the mark and the essence spend),
@@ -4317,6 +4320,27 @@ own (Wathe's `shot_innocent` is for guns, and the mod's 小脑 rules name the kn
 follows a blast death comes from the kill listeners, which only see real deaths. The Perfumer's cooling oil is no
 damaging blast and keeps `filterVictims`. The GW-DK, GW-AC and GW-MR shells deal no damage and never cast rays.
 `BlastBodyDamageGameTest` covers it.
+
+Shields in health mode (owner 2026-11-30: a shield takes one whole hit, any size, in the wearer's place and is
+consumed by it). For a player the body-health pool covers, these protections answer a hit before it lands
+(`health.BodyHitRule`, registered in `SparkDLC#registerBodyHitRules` in this order), each through the same absorb its
+kill hook calls, so the reason tables, sounds and records exist once: the Bodyguard's Democracy Shield
+(`BodyguardProtectionService.answerHit`, a barrier: frontal by the hit's origin, else by the killer as at kill time,
+never without either; the table's flat stamina per blocked hit, AXMC 10 / 25; a vanilla frontal hit the raised shield
+blocks itself, free before, now costs the same and counts as absorbed for the weapon,
+`mixin/role/civilian/bodyguard/DemocracyShieldVanillaBlockMixin`), NoellesRoles' Iron Man, else one whiskey level
+(`compat/noellesroles/NoellesShieldLayersCompat`, the one replay of NoellesRoles' branch with its exemptions, which the
+Ceremonial Sword's compat also spends through), the Ninja's parry (`NinjaFeatureService.parry`, a barrier, any hit a
+distinct player answers for inside the window), the Guardian Angel's shield (`GuardianAngelFeatureService.absorb`),
+the Specter's Otherworld shield (`SpecterSecondSkillService.answerHit`, passing what pierces psycho armour) and Wathe's
+psycho armour (`compat/wathe/WathePsychoArmourCompat`). The Close Quarters parry needs no rule: it cancels a stance
+stab on the receiver (and in the Veteran / Silencer services) and a plain click at `PlayerEntity.damage` HEAD, both
+before any damage. One ask per hit: in the kill of a hit the shields answered (`health.BodyHitScope`) every one of
+these kill hooks answers "not mine" (the NoellesRoles reads through `NoellesRopeShieldPassMixin`, the psycho armour and
+Otherworld shield through a `ShouldPiercePsychoArmour` listener that answers true there). The Bodyguard vest is armour
+only for such a player (`BodyguardProtectionService.vestStopsKills`): it no longer stops a kill and breaks, is no AXMC
+layer, no half of the Second Strike mirror and no Partygoer layer (`PartygoerShieldLayers.count`); with health mode
+off, or for a player outside the pool, every protection here is what it was. `ShieldHitGameTest` covers it.
 
 Native Wathe factions (owner D1-D7, 2026-11-04). `fabric.mod.json` declares
 `custom."sparkdlc:native_wathe_factions"` = `{"sparkdlc:jiahao": "JIAHAO", "sparkdlc:witch": "WITCH"}`;

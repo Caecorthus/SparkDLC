@@ -437,9 +437,9 @@ public final class SparkDlcItems {
         );
         // Zero vanilla defence, so no vanilla armour bar shows: the vest stops a Wathe kill (BodyguardVestService),
         // and for the body-health pool it is armour through sparkdlc:body_armor, with durability that only body
-        // damage wears (health.BodyDamageService).
+        // damage wears (health.BodyDamageService); for a victim the pool covers it is armour only.
         // 原版护甲值为 0，因此不显示原版护甲条：防弹衣挡下 Wathe 击杀（BodyguardVestService）；对部位血量池而言，它经由
-        // sparkdlc:body_armor 成为护甲，其耐久只由部位伤害损耗（health.BodyDamageService）。
+        // sparkdlc:body_armor 成为护甲，其耐久只由部位伤害损耗（health.BodyDamageService）；对血量池覆盖的受害者它只是护甲。
         RegistryEntry<ArmorMaterial> vestMaterial = Registry.registerReference(
                 Registries.ARMOR_MATERIAL,
                 BODYGUARD_VEST_ID,

@@ -355,20 +355,39 @@ public final class SparkDLC implements ModInitializer {
      * is the one that is spent, so the order of the shield registrations is the order in which a victim's
      * protections are used up. A feature offers a registrar and this step calls the registrars in the order decided
      * by the owner; a feature never registers its rule from its own start-up step, where the order would follow the
-     * start-up order by accident. Added after the body-health pool and the weapons on it; it registers no event
-     * listener, so no existing listener changes place. Nothing is registered yet: until a protection moves here, a
-     * hit lands exactly as before and every protection still answers only the kill.
+     * start-up order by accident. Added after the body-health pool and the weapons on it; the one event listener it
+     * registers (Wathe's {@code ShouldPiercePsychoArmour}, for the psycho armour's "one ask per hit") is appended to
+     * an event whose invoker answers true if any listener does, so no existing listener changes place or meaning.
      * 在受击落到部位血量池之前作答的规则（{@code health.BodyHitRule}）：各功能的免疫
      * （{@code BodyDamageService.registerImmunity}）与护盾（{@code BodyDamageService.registerShield}），统一且仅在此处列出。
      * 这里的书写顺序就是行为：两张列表各自按注册顺序询问，所有免疫先于任何护盾，而第一个接下受击的护盾就是被消耗的那一个，因此
      * 护盾的注册顺序即受害者各项保护被用掉的顺序。各功能提供注册入口，由本步骤按所有者定下的顺序调用；功能绝不在自己的启动步骤里
-     * 注册规则，否则顺序会意外地跟随启动顺序。本步骤排在部位血量池及其上的武器之后；它不注册任何事件监听器，因此现有监听器的位置
-     * 均不变。目前尚未注册任何规则：在某项保护迁移到这里之前，受击的落下方式与以往完全一致，所有保护仍然只对击杀作答。
+     * 注册规则，否则顺序会意外地跟随启动顺序。本步骤排在部位血量池及其上的武器之后；它注册的唯一一个事件监听器（Wathe 的
+     * {@code ShouldPiercePsychoArmour}，用于疯魔护甲的“每次受击只问一次”）追加在一个“任一监听回答 true 即为 true”的事件上，
+     * 因此现有监听器的位置与含义均不变。
      */
     private static void registerBodyHitRules() {
         // Immunities, in the order they are asked. / 免疫，按询问顺序。
 
         // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
+        // The Democracy Shield first, as the owner fixed for kills ("Democracy shield → everything else"); then the
+        // rest in the order their kill hooks spend them today: the KillPlayer.BEFORE listeners in dispatch order
+        // (NoellesRoles' one listener, Iron Man else whiskey, which NoellesRoles registers before any listener of this
+        // mod; then the Ninja's parry and the Guardian Angel's shield, in this mod's registration order; checked with
+        // runGameTest -PstartupOrderDump), then the two layers Wathe's killPlayer asks after BEFORE (the Otherworld
+        // shield, ahead of the psycho armour). The vest is armour only on the pool (owner 2026-11-30) and is no
+        // shield here. The Close Quarters parry needs no rule: it cancels a melee attack before any damage.
+        // 民主盾牌最先，与所有者为击杀定下的顺序一致（“民主盾牌 → 其他一切”）；其余按它们的击杀钩子如今的消耗顺序：
+        // KillPlayer.BEFORE 监听按分发顺序（NoellesRoles 唯一的监听：铁人，否则威士忌——NoellesRoles 先于本模组的任何监听注册；
+        // 然后是忍者格挡与守护天使护盾，按本模组的注册顺序；已用 runGameTest -PstartupOrderDump 核对），再是 Wathe 的 killPlayer
+        // 在 BEFORE 之后询问的两层（里世界护盾，先于疯魔护甲）。防弹衣在血量池上只是护甲（所有者 2026-11-30），不在此列。
+        // 狭路相逢格挡无需规则：它在任何伤害之前取消近战攻击。
+        dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardProtectionService.registerHitShield();
+        dev.caecorthus.sparkdlc.compat.noellesroles.NoellesShieldLayersCompat.registerHitShield();
+        dev.caecorthus.sparkdlc.role.killer.ninja.NinjaFeatureService.registerHitShield();
+        dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelFeatureService.registerHitShield();
+        dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillService.registerHitShield();
+        dev.caecorthus.sparkdlc.compat.wathe.WathePsychoArmourCompat.registerHitShield();
     }
 
     private static boolean mayUseTextChat(ServerPlayerEntity sender) {

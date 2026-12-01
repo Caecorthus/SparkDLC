@@ -5,6 +5,10 @@ import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPol
 import dev.caecorthus.sparkdlc.item.rope.RopeShieldPolicy;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.health.BodyHitScope;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.api.Role;
@@ -183,21 +187,65 @@ public final class GuardianAngelFeatureService {
         ) ? BlackoutEffect.BlackoutResult.cancel() : null;
     }
 
+    /**
+     * Registers the Guardian Angel's shield on the body-health pool ({@link #answerHit}). Called once, from
+     * {@code SparkDLC#registerBodyHitRules}, which decides its place in the order.
+     * 把守护天使的护盾注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerBodyHitRules} 调用一次，由它决定其在
+     * 顺序中的位置。
+     */
+    public static void registerHitShield() {
+        BodyDamageService.registerShield(GuardianAngelFeatureService::answerHit);
+    }
+
+    /**
+     * The shield's answer to a hit on the body-health pool (owner 2026-11-30: a shield takes one whole hit, whatever
+     * its size): {@code absorbed} once {@link #absorb} has spent it, otherwise {@code pass}.
+     * 护盾对部位血量池上一次受击的答复（所有者 2026-11-30：护盾承受一整次受击，无论大小）：{@link #absorb} 将其消耗后答复
+     * {@code absorbed}，否则答复 {@code pass}。
+     */
+    public static BodyHitAnswer answerHit(BodyHit hit) {
+        return absorb(hit.victim(), hit.killer(), hit.deathReason()) ? BodyHitAnswer.absorbed() : BodyHitAnswer.pass();
+    }
+
     private static @Nullable KillPlayer.KillResult beforeKill(
             ServerPlayerEntity victim,
             @Nullable ServerPlayerEntity killer,
             Identifier deathReason
     ) {
-        if (SparkTraitsApi.isLastEscapeActive(victim)) {
+        // One ask per hit: the kill of a hit the shield has already answered is not its business.
+        // 每次受击只问一次：护盾已作过答的受击，其击杀与护盾无关。
+        if (BodyHitScope.shieldsAnswered(victim) || !absorb(victim, killer, deathReason)) {
             return null;
+        }
+        // O3: an AXMC round with pierce budget left goes through the spent shield. Null, never allow(): later BEFORE
+        // listeners (Saint, Judge, ...) must still run. / O3：仍有穿盾预算的 AXMC 子弹穿过已消耗的护盾。返回 null 而绝不是
+        // allow()：后续 BEFORE 监听（圣徒、法官等）仍须执行。
+        if (UsecShieldPierce.tryPierce(victim, killer, deathReason)) {
+            return null;
+        }
+        return CeremonialSwordProtectionPolicy.afterProtection(deathReason);
+    }
+
+    /**
+     * The shield's absorb, shared by the kill hook and the hit rule: when {@code victim} carries the shield and
+     * {@code deathReason} is one it blocks ({@link GuardianAngelRules#shouldBlockDeath}), the effect is removed, the
+     * owner's target entry cleared, the psycho-armour sound played to everyone near and the activation recorded;
+     * true. False, with nothing spent, during the victim's Last Escape window and for the rope ("不破盾").
+     * 护盾的吸收逻辑，由击杀钩子与受击规则共用：{@code victim} 带有护盾且 {@code deathReason} 是它能挡的死因
+     * （{@link GuardianAngelRules#shouldBlockDeath}）时，移除效果、清除持有者的目标条目、向附近所有人播放疯魔护甲音效并记录触发；
+     * 返回 true。受害者处于绝境逃生窗口时以及对绳索（「不破盾」）返回 false，不消耗任何东西。
+     */
+    private static boolean absorb(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier deathReason) {
+        if (SparkTraitsApi.isLastEscapeActive(victim)) {
+            return false;
         }
         // Rope seam ("不破盾"): the strangle passes this shield without spending it. / 绳索接缝（「不破盾」）：勒杀穿过该护盾且不消耗它。
         if (RopeShieldPolicy.passesShields(deathReason)) {
-            return null;
+            return false;
         }
         if (!victim.hasStatusEffect(GuardianAngelEffects.guardianShield())
                 || !GuardianAngelRules.shouldBlockDeath(deathReason)) {
-            return null;
+            return false;
         }
 
         victim.removeStatusEffect(GuardianAngelEffects.guardianShield());
@@ -219,13 +267,7 @@ public final class GuardianAngelFeatureService {
                 1.0F
         );
         recordShieldActivation(victim, owner, ownerUuid, deathReason);
-        // O3: an AXMC round with pierce budget left goes through the spent shield. Null, never allow(): later BEFORE
-        // listeners (Saint, Judge, ...) must still run. / O3：仍有穿盾预算的 AXMC 子弹穿过已消耗的护盾。返回 null 而绝不是
-        // allow()：后续 BEFORE 监听（圣徒、法官等）仍须执行。
-        if (UsecShieldPierce.tryPierce(victim, killer, deathReason)) {
-            return null;
-        }
-        return CeremonialSwordProtectionPolicy.afterProtection(deathReason);
+        return true;
     }
 
     private static @Nullable UUID findOwnerUuid(ServerPlayerEntity victim) {

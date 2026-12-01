@@ -5,6 +5,10 @@ import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPol
 import dev.caecorthus.sparkdlc.item.rope.RopeShieldPolicy;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.health.BodyHitScope;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -62,22 +66,62 @@ public final class NinjaFeatureService {
         );
     }
 
+    /**
+     * Registers the Ninja's parry on the body-health pool ({@link #answerHit}). Called once, from
+     * {@code SparkDLC#registerBodyHitRules}, which decides its place in the order.
+     * 把忍者的格挡注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerBodyHitRules} 调用一次，由它决定其在
+     * 顺序中的位置。
+     */
+    public static void registerHitShield() {
+        BodyDamageService.registerShield(NinjaFeatureService::answerHit);
+    }
+
+    /**
+     * The parry's answer to a hit on the body-health pool: inside its window it takes any hit a distinct player
+     * answers for, whatever its size (owner 2026-11-30), and is a barrier, so it answers {@code blocked} (no pierce
+     * budget gets through a parry) once {@link #parry} has ended the window; otherwise {@code pass}.
+     * 格挡对部位血量池上一次受击的答复：在窗口内，它接下任何一次由另一名玩家负责的受击，无论大小（所有者 2026-11-30），且是一道
+     * 屏障，因此在 {@link #parry} 结束窗口后答复 {@code blocked}（任何穿透额度都穿不过格挡）；否则答复 {@code pass}。
+     */
+    public static BodyHitAnswer answerHit(BodyHit hit) {
+        return parry(hit.victim(), hit.killer(), hit.deathReason()) ? BodyHitAnswer.blocked() : BodyHitAnswer.pass();
+    }
+
     private static @Nullable KillPlayer.KillResult beforeKill(
             ServerPlayerEntity victim,
             @Nullable ServerPlayerEntity killer,
             Identifier deathReason
     ) {
-        if (SparkTraitsApi.isLastEscapeActive(victim)) {
+        // One ask per hit: the kill of a hit the parry has already answered is not its business.
+        // 每次受击只问一次：格挡已作过答的受击，其击杀与格挡无关。
+        if (BodyHitScope.shieldsAnswered(victim) || !parry(victim, killer, deathReason)) {
             return null;
+        }
+        return CeremonialSwordProtectionPolicy.afterProtection(deathReason);
+    }
+
+    /**
+     * The parry itself, shared by the kill hook and the hit rule: a Ninja inside the parry window, attacked by a real,
+     * distinct player for a reason the parry answers ({@link NinjaRules#shouldParryPlayerKill}), ends the window, hears
+     * the parry and sees the action-bar line; the achievement is recorded for a blow the parry really stops (not the
+     * Ceremonial Sword's). True when it parried. False, with nothing spent, during the Ninja's Last Escape window and
+     * for the rope ("不破盾").
+     * 格挡本身，由击杀钩子与受击规则共用：处于格挡窗口内的忍者，被一名真实且非自身的玩家以格挡会应对的死因攻击时
+     * （{@link NinjaRules#shouldParryPlayerKill}），结束窗口、听到格挡音效并看到动作栏提示；只有格挡确实挡下的一击（不是仪礼剑的）
+     * 才记录成就。格挡时返回 true。忍者处于绝境逃生窗口时以及对绳索（「不破盾」）返回 false，不消耗任何东西。
+     */
+    private static boolean parry(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier deathReason) {
+        if (SparkTraitsApi.isLastEscapeActive(victim)) {
+            return false;
         }
         // Current forced/admin/scripted call sites pass no killer; only a real, distinct player killer may be parried.
         // 当前强制、管理和脚本死亡调用不传 killer；格挡只接受真实且非自身的玩家击杀者。
         if (killer == null || !GameFunctions.isPlayerPlayingAndAlive(victim)) {
-            return null;
+            return false;
         }
         // Rope seam ("不破盾"): the strangle passes the parry without ending its window. / 绳索接缝（「不破盾」）：勒杀穿过格挡且不结束格挡窗口。
         if (RopeShieldPolicy.passesShields(deathReason)) {
-            return null;
+            return false;
         }
         GameWorldComponent gameComponent = GameWorldComponent.KEY.get(victim.getServerWorld());
         WitchPlayerComponent component = WitchPlayerComponent.KEY.get(victim);
@@ -88,7 +132,7 @@ public final class NinjaFeatureService {
                 selfKill,
                 deathReason
         )) {
-            return null;
+            return false;
         }
 
         component.finishNinjaParryWindow();
@@ -99,7 +143,7 @@ public final class NinjaFeatureService {
         if (!CeremonialSwordProtectionPolicy.pierces(deathReason)) {
             AchievementRecords.ninjaParry(victim, killer, deathReason);
         }
-        return CeremonialSwordProtectionPolicy.afterProtection(deathReason);
+        return true;
     }
 
     private static void afterKill(

@@ -106,30 +106,41 @@ public final class HealthModeCommand {
 
     private static int setHealth(CommandContext<ServerCommandSource> context) throws CommandSyntaxException {
         ServerCommandSource source = context.getSource();
-        // Part and value are checked before the selector runs, so a mistyped part or an out-of-range value is
-        // reported as such even when the selector finds nobody.
-        // 先校验部位与数值再解析选择器，这样即使选择器没有选中任何人，写错的部位或越界的数值也会如实报错。
+        // Part and value (against the base maximum) are checked before the selector runs, so a mistyped part or a
+        // value above the base is reported as such even when the selector finds nobody.
+        // 先校验部位与数值（按基础上限）再解析选择器，这样即使选择器没有选中任何人，写错的部位或超过基础上限的数值也会如实报错。
         BodyPart part = part(context);
         int value = IntegerArgumentType.getInteger(context, "value");
         if (!BodyHealthRules.isInRange(part, value)) {
             throw OUT_OF_RANGE.create(part.id(), part.maxHealth(), value);
         }
         Collection<ServerPlayerEntity> targets = EntityArgumentType.getPlayers(context, "targets");
+        // Each target's own maximum may be lower than the base (BodyHealthComponent#maxHealth): every target is checked
+        // before anyone is changed, and the lowest maximum is the one named. 每个目标自己的上限可能低于基础上限：先校验全部
+        // 目标再修改，报错时给出最低的那个上限。
+        int lowestMax = part.maxHealth();
+        for (ServerPlayerEntity target : targets) {
+            lowestMax = Math.min(lowestMax, BodyHealthComponent.KEY.get(target).maxHealth(part));
+        }
+        if (!BodyHealthRules.isInRange(value, lowestMax)) {
+            throw OUT_OF_RANGE.create(part.id(), lowestMax, value);
+        }
         for (ServerPlayerEntity target : targets) {
             BodyHealthComponent.KEY.get(target).setHealth(part, value);
         }
+        int shownMax = lowestMax;
         if (targets.size() == 1) {
             Text name = targets.iterator().next().getDisplayName();
             source.sendFeedback(() -> Text.translatableWithFallback(
                     KEY_PREFIX + "set.single",
                     "Set the %s health of %s to %s/%s",
-                    part.id(), name, value, part.maxHealth()
+                    part.id(), name, value, shownMax
             ), true);
         } else {
             source.sendFeedback(() -> Text.translatableWithFallback(
                     KEY_PREFIX + "set.multiple",
                     "Set the %s health of %s players to %s/%s",
-                    part.id(), targets.size(), value, part.maxHealth()
+                    part.id(), targets.size(), value, shownMax
             ), true);
         }
         return targets.size();

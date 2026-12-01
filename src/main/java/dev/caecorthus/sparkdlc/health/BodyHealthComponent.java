@@ -12,26 +12,37 @@ import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 
+import java.util.Arrays;
 import java.util.Set;
 
 /**
  * Stable CCA contract {@code sparkdlc:body_health} (NEVER_COPY): the health of each {@link BodyPart} of its owner,
- * {@code 0..part.maxHealth()}, every part full by default. Server-authoritative and synced only to its owner, whose
- * HUD draws it; the client never predicts it and clamps what it receives. NBT keeps the values across a mid-round
- * relog (one PascalCase key per part, written only while the part is damaged; a missing key reads as full health);
- * Wathe's {@code ResetPlayer} restores every part ({@link BodyHealthService}). Storage only: the arithmetic of a hit
- * is {@link BodyDamageRules}, what deals damage and kills is {@link BodyDamageService}, and which part a hit lands on
- * is answered by {@code health.hitbox}. The values are kept whether or not {@link HealthModeComponent} is on.
+ * {@code 0..maxHealth(part)}, every part full by default, and the owner's current maximum of each part,
+ * {@code 1..part.maxHealth()} (the base), every maximum at its base by default; health is always kept within the
+ * current maximum. Server-authoritative and synced only to its owner, whose HUD draws it; the client never predicts
+ * it and clamps what it receives. NBT keeps the values across a mid-round relog (one PascalCase key per part, written
+ * only while the part is damaged, and one {@code Max}-prefixed key per part, written only while that maximum is below
+ * its base; a missing key reads as full health or as the base maximum, so saves from before the maxima existed load
+ * unchanged). Wathe's {@code ResetPlayer} and a committed death restore every part and every maximum
+ * ({@link #restoreAll}, {@link BodyHealthService}). Storage only: the arithmetic of a hit is {@link BodyDamageRules},
+ * what deals damage and kills is {@link BodyDamageService}, and which part a hit lands on is answered by
+ * {@code health.hitbox}. The values are kept whether or not {@link HealthModeComponent} is on.
  *
- * <p>Sync packet: one VarInt per part, in {@link BodyPart} declaration order.</p>
+ * <p>Sync packet: one VarInt health per part, in {@link BodyPart} declaration order, then one VarInt current maximum
+ * per part in the same order (the maxima were appended after the original seven healths, which keep their place). The
+ * client reads each maximum clamped to {@code 1..base} and each health clamped to {@code 0..} that maximum.</p>
  *
  * 稳定 CCA 契约 {@code sparkdlc:body_health}（NEVER_COPY）：拥有者每个 {@link BodyPart} 的血量，范围
- * {@code 0..part.maxHealth()}，默认全部满血。服务端权威，只同步给本人，由本人 HUD 绘制；客户端从不预测，并对收到的值限幅。
- * NBT 使数值在局中重新登录后保留（每个部位一个 PascalCase 键，仅在该部位受损时写出；缺失的键按满血读取）；Wathe 的
- * {@code ResetPlayer} 会恢复全部部位（{@link BodyHealthService}）。这里只负责存储：一次受击的算术在 {@link BodyDamageRules}，造成伤害与击杀的是
- * {@link BodyDamageService}，命中落在哪个部位由 {@code health.hitbox} 回答。无论 {@link HealthModeComponent} 是否开启都保留数值。
+ * {@code 0..maxHealth(part)}，默认全部满血；以及拥有者每个部位的当前上限，范围 {@code 1..part.maxHealth()}（基础上限），默认
+ * 均为基础上限；血量始终保持在当前上限之内。服务端权威，只同步给本人，由本人 HUD 绘制；客户端从不预测，并对收到的值限幅。
+ * NBT 使数值在局中重新登录后保留（每个部位一个 PascalCase 键，仅在该部位受损时写出；另有每个部位一个带 {@code Max} 前缀的键，
+ * 仅在该上限低于基础上限时写出；缺失的键按满血或基础上限读取，因此引入上限之前的存档照常读取）。Wathe 的 {@code ResetPlayer}
+ * 与已生效的死亡会恢复全部部位与全部上限（{@link #restoreAll}，{@link BodyHealthService}）。这里只负责存储：一次受击的算术在
+ * {@link BodyDamageRules}，造成伤害与击杀的是 {@link BodyDamageService}，命中落在哪个部位由 {@code health.hitbox} 回答。无论
+ * {@link HealthModeComponent} 是否开启都保留数值。
  *
- * <p>同步包：按 {@link BodyPart} 的声明顺序，每个部位一个 VarInt。</p>
+ * <p>同步包：按 {@link BodyPart} 的声明顺序，每个部位一个 VarInt 血量，随后按同一顺序每个部位一个 VarInt 当前上限（上限追加在
+ * 原有的七个血量之后，血量位置不变）。客户端把每个上限限制在 {@code 1..基础上限}，把每个血量限制在 {@code 0..}该上限。</p>
  */
 public final class BodyHealthComponent implements AutoSyncedComponent {
     public static final ComponentKey<BodyHealthComponent> KEY = ComponentRegistry.getOrCreate(
@@ -43,39 +54,71 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     static final String RIGHT_ARM_KEY = "RightArm";
     static final String LEFT_LEG_KEY = "LeftLeg";
     static final String RIGHT_LEG_KEY = "RightLeg";
+    /**
+     * Prefix of the saved key of a part's current maximum ({@code MaxHead}, {@code MaxLeftArm}, …); saved data.
+     * 部位当前上限存档键的前缀（{@code MaxHead}、{@code MaxLeftArm} 等）；属于存档数据。
+     */
+    static final String MAX_KEY_PREFIX = "Max";
 
     private static final BodyPart[] PARTS = BodyPart.values();
+    /** No armour anywhere; never written. / 全身无护甲；从不写入。 */
+    private static final float[] UNARMORED = unarmored();
 
     private final PlayerEntity player;
     /** Indexed by {@link BodyPart#ordinal()}. / 以 {@link BodyPart#ordinal()} 为下标。 */
-    private final int[] health = new int[PARTS.length];
+    private final int[] health = BodyHealthRules.baseMax();
+    /**
+     * This player's current maximum of each part, {@code 1..part.maxHealth()}; indexed by {@link BodyPart#ordinal()}.
+     * 该玩家每个部位的当前上限，{@code 1..part.maxHealth()}；以 {@link BodyPart#ordinal()} 为下标。
+     */
+    private final int[] max = BodyHealthRules.baseMax();
 
     public BodyHealthComponent(PlayerEntity player) {
         this.player = player;
-        for (BodyPart part : PARTS) {
-            health[part.ordinal()] = part.maxHealth();
-        }
     }
 
     public int health(BodyPart part) {
         return health[part.ordinal()];
     }
 
-    /** Sum of every part's current health, {@code 0..}{@link BodyHealthRules#TOTAL_MAX}. / 所有部位当前血量之和。 */
-    public int totalHealth() {
-        int total = 0;
-        for (int value : health) {
-            total += value;
-        }
-        return total;
+    /**
+     * This player's current maximum of {@code part}, {@code 1..part.maxHealth()}: the base unless lowered
+     * ({@link #setMaxHealth}). What "full" means for this player's part.
+     * 该玩家 {@code part} 的当前上限，{@code 1..part.maxHealth()}：除非被降低（{@link #setMaxHealth}），否则即基础上限。即该玩家
+     * 该部位“满血”的含义。
+     */
+    public int maxHealth(BodyPart part) {
+        return max[part.ordinal()];
     }
 
     /**
-     * Server only: sets one part (clamped to its range) and syncs a change.
-     * 仅服务端：设置一个部位的血量（限制在其范围内），有变化时同步。
+     * Every part's current maximum, indexed by {@link BodyPart#ordinal()}; a copy. What the pure rules take as
+     * {@code max} ({@link BodyDamageRules}).
+     * 每个部位的当前上限，以 {@link BodyPart#ordinal()} 为下标；返回副本。即纯规则接收的 {@code max}（{@link BodyDamageRules}）。
+     */
+    public int[] maxSnapshot() {
+        return max.clone();
+    }
+
+    /** Sum of every part's current health, {@code 0..}{@link #totalMaxHealth()}. / 所有部位当前血量之和。 */
+    public int totalHealth() {
+        return BodyHealthRules.total(health);
+    }
+
+    /**
+     * Sum of every part's current maximum, {@code 7..}{@link BodyHealthRules#TOTAL_MAX}: this player's whole pool.
+     * 所有部位当前上限之和，{@code 7..}{@link BodyHealthRules#TOTAL_MAX}：该玩家的整个血量池。
+     */
+    public int totalMaxHealth() {
+        return BodyHealthRules.total(max);
+    }
+
+    /**
+     * Server only: sets one part (clamped to {@code 0..maxHealth(part)}) and syncs a change.
+     * 仅服务端：设置一个部位的血量（限制在 {@code 0..maxHealth(part)} 内），有变化时同步。
      */
     public void setHealth(BodyPart part, int value) {
-        int next = BodyHealthRules.clamp(part, value);
+        int next = BodyHealthRules.clamp(value, max[part.ordinal()]);
         if (next != health[part.ordinal()]) {
             health[part.ordinal()] = next;
             sync();
@@ -83,14 +126,73 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
-     * Server only: every part back to its maximum, with one sync if anything changed.
-     * 仅服务端：所有部位恢复到上限，有变化时只同步一次。
+     * Server only: adds up to {@code points} to {@code part}, never past its current maximum, and returns the points
+     * actually added (0 for a non-positive heal or a full part), with a sync when that is more than 0. It does not
+     * refuse a destroyed part (health 0): whether such a part may be healed is the caller's decision.
+     * 仅服务端：给 {@code part} 最多增加 {@code points} 点血量，不超过其当前上限，返回实际增加的点数（治疗量非正或部位已满时
+     * 为 0），大于 0 时同步。它不会拒绝已打废（血量为 0）的部位：这类部位能否治疗由调用方决定。
+     */
+    public int heal(BodyPart part, int points) {
+        int index = part.ordinal();
+        int added = BodyHealthRules.healed(health[index], max[index], points);
+        if (added > 0) {
+            health[index] += added;
+            sync();
+        }
+        return added;
+    }
+
+    /**
+     * Server only: sets this player's maximum of {@code part} to {@code max} clamped to {@code 1..part.maxHealth()}
+     * ({@link BodyHealthRules#clampMax}); the part's health is clamped down to it (never raised). One sync if anything
+     * changed.
+     * 仅服务端：把该玩家 {@code part} 的上限设为限制在 {@code 1..part.maxHealth()} 内的 {@code max}
+     * （{@link BodyHealthRules#clampMax}）；该部位血量随之向下限幅（从不提高）。有变化时只同步一次。
+     */
+    public void setMaxHealth(BodyPart part, int max) {
+        int index = part.ordinal();
+        int next = BodyHealthRules.clampMax(part, max);
+        boolean changed = next != this.max[index];
+        this.max[index] = next;
+        if (health[index] > next) {
+            health[index] = next;
+            changed = true;
+        }
+        if (changed) {
+            sync();
+        }
+    }
+
+    /**
+     * Server only: every maximum back to its base; health is not raised. One sync if anything changed.
+     * 仅服务端：所有上限恢复为基础上限；血量不会因此提高。有变化时只同步一次。
+     */
+    public void restoreMaxHealth() {
+        boolean changed = false;
+        for (BodyPart part : PARTS) {
+            if (max[part.ordinal()] != part.maxHealth()) {
+                max[part.ordinal()] = part.maxHealth();
+                changed = true;
+            }
+        }
+        if (changed) {
+            sync();
+        }
+    }
+
+    /**
+     * Server only: every maximum back to its base and every part back to that maximum, with one sync if anything
+     * changed. What {@code ResetPlayer} and a committed death do ({@link BodyHealthService}).
+     * 仅服务端：所有上限恢复为基础上限、所有部位恢复到该上限，有变化时只同步一次。即 {@code ResetPlayer} 与已生效的死亡所做的
+     * （{@link BodyHealthService}）。
      */
     public void restoreAll() {
         boolean changed = false;
         for (BodyPart part : PARTS) {
-            if (health[part.ordinal()] != part.maxHealth()) {
-                health[part.ordinal()] = part.maxHealth();
+            int index = part.ordinal();
+            if (max[index] != part.maxHealth() || health[index] != part.maxHealth()) {
+                max[index] = part.maxHealth();
+                health[index] = part.maxHealth();
                 changed = true;
             }
         }
@@ -110,15 +212,15 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
-     * Server only: every part set to {@code values} (indexed by {@link BodyPart#ordinal()}, each clamped to its
-     * range), with one sync if anything changed.
-     * 仅服务端：把每个部位设为 {@code values} 中的值（以 {@link BodyPart#ordinal()} 为下标，各自限制在其范围内），有变化时只
-     * 同步一次。
+     * Server only: every part set to {@code values} (indexed by {@link BodyPart#ordinal()}, each clamped to
+     * {@code 0..maxHealth(part)}), with one sync if anything changed. The maxima are not touched.
+     * 仅服务端：把每个部位设为 {@code values} 中的值（以 {@link BodyPart#ordinal()} 为下标，各自限制在
+     * {@code 0..maxHealth(part)} 内），有变化时只同步一次。不改动上限。
      */
     public void restore(int[] values) {
         boolean changed = false;
         for (BodyPart part : PARTS) {
-            int next = BodyHealthRules.clamp(part, values[part.ordinal()]);
+            int next = BodyHealthRules.clamp(values[part.ordinal()], max[part.ordinal()]);
             if (next != health[part.ordinal()]) {
                 health[part.ordinal()] = next;
                 changed = true;
@@ -143,7 +245,7 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      * {@link BodyDamageService} 负责。
      */
     public boolean damage(Set<BodyPart> targets, int damage) {
-        if (BodyDamageRules.apply(health, targets, damage) > 0) {
+        if (BodyDamageRules.apply(health, max, targets, damage, UNARMORED) > 0) {
             sync();
         }
         return BodyDamageRules.isLethal(health);
@@ -159,7 +261,7 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      * 仅负责存储：哪件穿戴物给出哪个系数、以及它的损耗，由 {@link BodyDamageService} 负责。
      */
     public boolean damage(Set<BodyPart> targets, int damage, float[] passThrough) {
-        if (BodyDamageRules.apply(health, targets, damage, passThrough) > 0) {
+        if (BodyDamageRules.apply(health, max, targets, damage, passThrough) > 0) {
             sync();
         }
         return BodyDamageRules.isLethal(health);
@@ -174,7 +276,7 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      * {@link #damage(Set, int, float[])} 一样仅负责存储。
      */
     public boolean damageEach(int[] damage, float[] passThrough) {
-        if (BodyDamageRules.applyEach(health, damage, passThrough) > 0) {
+        if (BodyDamageRules.applyEach(health, max, damage, passThrough) > 0) {
             sync();
         }
         return BodyDamageRules.isLethal(health);
@@ -195,12 +297,19 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
-     * The share of {@code damage} each target that still has health would take right now, before armour
-     * ({@link BodyDamageRules#targetShares}); changes nothing.
-     * 此刻每个仍有血量的目标部位将分到的 {@code damage} 份额，尚未计护甲（{@link BodyDamageRules#targetShares}）；不做任何修改。
+     * The share of {@code damage} each target that still has health would take right now, before armour, weighted by
+     * this player's current maxima ({@link BodyDamageRules#targetShares(int[], int[], Set, int)}); changes nothing.
+     * 此刻每个仍有血量的目标部位将分到的 {@code damage} 份额，尚未计护甲，按该玩家的当前上限加权
+     * （{@link BodyDamageRules#targetShares(int[], int[], Set, int)}）；不做任何修改。
      */
     public int[] targetShares(Set<BodyPart> targets, int damage) {
-        return BodyDamageRules.targetShares(health, targets, damage);
+        return BodyDamageRules.targetShares(health, max, targets, damage);
+    }
+
+    private static float[] unarmored() {
+        float[] factors = new float[PARTS.length];
+        Arrays.fill(factors, 1.0F);
+        return factors;
     }
 
     private void sync() {
@@ -219,30 +328,51 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
         for (BodyPart part : PARTS) {
             buf.writeVarInt(health[part.ordinal()]);
         }
+        for (BodyPart part : PARTS) {
+            buf.writeVarInt(max[part.ordinal()]);
+        }
     }
 
     @Override
     public void applySyncPacket(RegistryByteBuf buf) {
+        int[] received = new int[PARTS.length];
         for (BodyPart part : PARTS) {
-            health[part.ordinal()] = BodyHealthRules.clamp(part, buf.readVarInt());
+            received[part.ordinal()] = buf.readVarInt();
+        }
+        for (BodyPart part : PARTS) {
+            int index = part.ordinal();
+            max[index] = BodyHealthRules.clampMax(part, buf.readVarInt());
+            health[index] = BodyHealthRules.clamp(received[index], max[index]);
         }
     }
 
     @Override
     public void readFromNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
         for (BodyPart part : PARTS) {
-            String key = nbtKey(part);
-            health[part.ordinal()] = tag.contains(key, NbtElement.NUMBER_TYPE)
-                    ? BodyHealthRules.clamp(part, tag.getInt(key))
+            int index = part.ordinal();
+            String maxKey = nbtMaxKey(part);
+            max[index] = tag.contains(maxKey, NbtElement.NUMBER_TYPE)
+                    ? BodyHealthRules.clampMax(part, tag.getInt(maxKey))
                     : part.maxHealth();
+            String key = nbtKey(part);
+            health[index] = tag.contains(key, NbtElement.NUMBER_TYPE)
+                    ? BodyHealthRules.clamp(tag.getInt(key), max[index])
+                    : max[index];
         }
     }
 
     @Override
     public void writeToNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
         for (BodyPart part : PARTS) {
-            if (health[part.ordinal()] != part.maxHealth()) {
-                tag.putInt(nbtKey(part), health[part.ordinal()]);
+            int index = part.ordinal();
+            // A missing health key reads as the part's current maximum, so health is written whenever it differs from
+            // the maximum, and a lowered maximum is written next to it. 缺失的血量键按当前上限读取，因此血量与上限不同时就写出，
+            // 被降低的上限另行写出。
+            if (health[index] != max[index]) {
+                tag.putInt(nbtKey(part), health[index]);
+            }
+            if (max[index] != part.maxHealth()) {
+                tag.putInt(nbtMaxKey(part), max[index]);
             }
         }
     }
@@ -258,5 +388,13 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
             case LEFT_LEG -> LEFT_LEG_KEY;
             case RIGHT_LEG -> RIGHT_LEG_KEY;
         };
+    }
+
+    /**
+     * The saved key of a part's current maximum, {@link #MAX_KEY_PREFIX} + {@link #nbtKey}; saved data, must not change.
+     * 部位当前上限的存档键，{@link #MAX_KEY_PREFIX} + {@link #nbtKey}；属于存档数据，不可更改。
+     */
+    static String nbtMaxKey(BodyPart part) {
+        return MAX_KEY_PREFIX + nbtKey(part);
     }
 }

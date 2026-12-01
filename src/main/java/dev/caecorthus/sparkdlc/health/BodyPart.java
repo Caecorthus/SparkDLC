@@ -33,7 +33,12 @@ public enum BodyPart {
         this.id = name().toLowerCase(Locale.ROOT);
     }
 
-    /** Full health of this part, and its default. / 该部位的满血量，也是默认值。 */
+    /**
+     * The BASE maximum of this part: full health and the default, the same for everybody. A player's current maximum
+     * may be lower ({@link BodyHealthComponent#maxHealth(BodyPart)}); whatever means "this player's maximum" reads that.
+     * 该部位的基础上限：即满血量与默认值，对所有人相同。玩家的当前上限可能更低（{@link BodyHealthComponent#maxHealth(BodyPart)}）；
+     * 凡表示“该玩家的上限”之处读取的是后者。
+     */
     public int maxHealth() {
         return maxHealth;
     }

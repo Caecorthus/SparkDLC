@@ -694,6 +694,52 @@ public final class BodyDamageGameTest implements FabricGameTest {
     }
 
     /**
+     * A player's lowered maximum holds on a real server player in a round: a whole-body hit is shared by the current
+     * maxima ({@code 35 : 85 : 70 : 30 : 60 : 65 : 65} with a 30-point left arm), a kill the psycho armour takes back
+     * rolls the blow back within those maxima, a heal stops at them, and a committed death restores every maximum
+     * with the health ({@code restoreAll}).
+     * 降低的上限在对局中的真实服务端玩家身上保持有效：全身受击按当前上限分担（左臂上限 30 时为
+     * {@code 35 : 85 : 70 : 30 : 60 : 65 : 65}），被狂暴护甲取消的击杀在这些上限内回滚，治疗止于上限，已生效的死亡连同血量
+     * 一起恢复全部上限（{@code restoreAll}）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aLoweredMaximumHoldsThroughHitsRollbackAndDeath(TestContext context) {
+        Round round = new Round(context, "maxima");
+        try {
+            ServerPlayerEntity player = round.player;
+            round.begin(true);
+            round.body.setMaxHealth(BodyPart.LEFT_ARM, 30);
+            checkPool(round.body, "a 30-point left arm", 35, 85, 70, 30, 60, 65, 65);
+            check(BodyDamageService.damage(player, EVERY_PART, 41, null, GameConstants.DeathReasons.VANILLA_DEATH)
+                    == BodyHitOutcome.WOUNDED, "41 on the whole body wounds");
+            checkPool(round.body, "41 shared by the current maxima", 31, 76, 63, 27, 54, 59, 59);
+
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
+            psycho.psychoTicks = 200;
+            psycho.armour = 1;
+            check(BodyDamageService.land(BodyHit.of(player, player.getDamageSources().generic(), null,
+                    GameConstants.DeathReasons.VANILLA_DEATH).unarmored(CHEST, 85).withoutWeapon().build())
+                    == BodyHitOutcome.KILL_TAKEN_BACK, "emptying the chest is lethal, and that kill is taken back");
+            checkPool(round.body, "the blow rolled back", 31, 76, 63, 27, 54, 59, 59);
+            check(round.body.maxHealth(BodyPart.LEFT_ARM) == 30, "the rollback keeps the lowered maximum");
+
+            check(round.body.heal(BodyPart.LEFT_ARM, 10) == 3 && round.body.heal(BodyPart.HEAD, 10) == 4,
+                    "a heal stops at the current maximum");
+            checkPool(round.body, "after the heals", 35, 76, 63, 30, 54, 59, 59);
+
+            check(BodyDamageService.damage(player, CHEST, 85, null, GameConstants.DeathReasons.VANILLA_DEATH)
+                    == BodyHitOutcome.LETHAL && round.game.isPlayerDead(player.getUuid()), "emptying the chest kills");
+            checkPool(round.body, "the pool after the death", 35, 85, 70, 60, 60, 65, 65);
+            check(round.body.maxHealth(BodyPart.LEFT_ARM) == 60 && round.body.totalMaxHealth() == 440,
+                    "a committed death restores the maxima");
+        } finally {
+            round.body.restoreAll();
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
      * A player's hit goes through the hook like any other direct hit, and the attacking player is the killer of the
      * death it causes: Wathe reloads the killer's spent derringer on a kill, and only a kill that names a killer does.
      * 玩家的攻击与其他直接命中一样经过钩子，且由此造成的死亡以攻击者为击杀者：Wathe 会在击杀时为击杀者重新装填打空的德林加

@@ -155,7 +155,7 @@ public final class EquipmentPanelPainter {
             // A damaged part is washed towards red over its own colours (a multiply would only darken a dark skin); a
             // destroyed one is washed grey. 受损部位在自身颜色上叠加趋向红色的半透明色（乘色只会让深色皮肤更暗）；归零部位叠加灰色。
             int wash = portrait.health() == null ? 0 : destroyed ? BodyPortraitRules.DESTROYED_WASH
-                    : BodyPortraitRules.damageWash(current, piece.part().maxHealth());
+                    : BodyPortraitRules.damageWash(current, portrait.health().maxHealth(piece.part()));
             if ((wash >>> 24) != 0) {
                 InventoryCardPaint.batch(context, () -> context.fill(x, y, x + w, y + h, wash));
             }
@@ -250,10 +250,11 @@ public final class EquipmentPanelPainter {
      */
     public static List<Text> partTooltip(PlayerEntity player, BodyHealthComponent health, BodyPart part) {
         int current = health.health(part);
-        int color = current <= 0 ? InventoryCardPaint.FAINT : BodyHealthHudRules.frameColor(current, part.maxHealth());
+        int max = health.maxHealth(part);
+        int color = current <= 0 ? InventoryCardPaint.FAINT : BodyHealthHudRules.frameColor(current, max);
         List<Text> lines = new ArrayList<>();
         lines.add(Text.translatable(PART_KEY + part.id()));
-        lines.add(Text.translatable(HP_KEY, current, part.maxHealth()).withColor(color & 0xFFFFFF));
+        lines.add(Text.translatable(HP_KEY, current, max).withColor(color & 0xFFFFFF));
         lines.addAll(BodyPartStatusLines.lines(player, part));
         return lines;
     }

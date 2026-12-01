@@ -606,7 +606,7 @@ public final class BodyDamageService {
         if (!GameFunctions.isPlayerPlayingAndAlive(victim) || !pool.isLethal()) {
             return false;
         }
-        pool.restore(BodyDamageRules.rolledBack(before));
+        pool.restore(BodyDamageRules.rolledBack(before, pool.maxSnapshot()));
         return true;
     }
 
@@ -743,8 +743,9 @@ public final class BodyDamageService {
         int[] damage = new int[PART_COUNT];
         float amount = 0.0F;
         int damageInAll = 0;
+        int wholePool = pool.totalMaxHealth();
         for (int part = 0; part < PART_COUNT; part++) {
-            damage[part] = BodyDamageRules.fromVanilla(amounts[part]);
+            damage[part] = BodyDamageRules.fromVanilla(amounts[part], wholePool);
             if (damage[part] > 0) {
                 amount += amounts[part];
                 damageInAll += damage[part];

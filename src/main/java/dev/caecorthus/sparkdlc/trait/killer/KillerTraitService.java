@@ -316,6 +316,20 @@ public final class KillerTraitService {
         return eligible && !force && !selfKill && !replaying && victimStillAlive && shieldConsumed;
     }
 
+    /**
+     * Second Strike on the body-health pool, registered as a {@code health.BodyHitRepeat}: a hit a shield took whole
+     * lands once more when its attacker holds the trait (owner 2026-11-30). The kill-time retry above knows only the
+     * psycho armour, Iron Man and whiskey (the Democracy Shield mirrors itself); on the pool every shield counts, the
+     * Ninja's parry, the Guardian Angel's and the Specter's shields included. With health mode off nothing asks this.
+     * 二次打击在部位血量池上的形式，注册为 {@code health.BodyHitRepeat}：被护盾整个接下的受击，在攻击者持有该词条时再落一次
+     * （所有者 2026-11-30）。上面的击杀时重试只认识疯魔护甲、铁人与威士忌（民主盾牌自行模拟）；在血量池上每一种护盾都算，
+     * 包括忍者格挡、守护天使与幽魂的护盾。血量模式关闭时没有任何地方询问它。
+     */
+    public static boolean repeatsShieldedHit(dev.caecorthus.sparkdlc.health.BodyHit hit) {
+        ServerPlayerEntity killer = hit.killer();
+        return killer != null && killer != hit.victim() && hasEligibleTrait(killer, KillerTraits.SECOND_STRIKE);
+    }
+
     public static void beginKillAttempt(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, boolean force) {
         boolean eligible = killer != null
                 && victim != killer

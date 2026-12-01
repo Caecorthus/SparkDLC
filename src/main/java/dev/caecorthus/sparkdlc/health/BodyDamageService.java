@@ -117,6 +117,9 @@ public final class BodyDamageService {
     private static final List<VanillaHitRule> VANILLA_HIT_RULES = new CopyOnWriteArrayList<>();
     private static final List<BodyHitRule> IMMUNITIES = new CopyOnWriteArrayList<>();
     private static final List<BodyHitRule> SHIELDS = new CopyOnWriteArrayList<>();
+    private static final List<BodyHitRepeat> REPEATS = new CopyOnWriteArrayList<>();
+    /** True while a repeated hit lands, so the repeat is never repeated. / 重复的一击落下期间为真，使其不再被重复。 */
+    private static final ThreadLocal<Boolean> REPEATING = ThreadLocal.withInitial(() -> false);
     /** The open frames of {@link #runWithDeferredKills}, innermost first. / {@link #runWithDeferredKills} 已打开的帧，最内层在前。 */
     private static final ThreadLocal<ArrayDeque<List<DeferredKill>>> DEFERRED_KILLS =
             ThreadLocal.withInitial(ArrayDeque::new);
@@ -170,6 +173,17 @@ public final class BodyDamageService {
      */
     public static void registerShield(BodyHitRule rule) {
         SHIELDS.add(Objects.requireNonNull(rule, "rule"));
+    }
+
+    /**
+     * Adds a repeat ({@link BodyHitRepeat}): asked about a hit a shield has just taken whole; a yes lands the same
+     * hit once more at once ({@link #land(BodyHit, Runnable)}, step 3). Called at start-up, from
+     * {@code SparkDLC#registerBodyHitRules}, by the feature that owns it.
+     * 添加一条重复规则（{@link BodyHitRepeat}）：就刚被护盾整个接下的受击询问；答“是”时同一击立刻再落一次
+     * （{@link #land(BodyHit, Runnable)} 第 3 步）。由拥有它的功能在启动时经 {@code SparkDLC#registerBodyHitRules} 调用。
+     */
+    public static void registerRepeat(BodyHitRepeat rule) {
+        REPEATS.add(Objects.requireNonNull(rule, "rule"));
     }
 
     /**
@@ -244,18 +258,12 @@ public final class BodyDamageService {
         VanillaHit hit = vanillaHitOf(victim, source);
         float landing = hit == null ? amount : Math.min(amount, hit.amount());
         if (BodyDamageRules.fromVanilla(landing) > 0 && !victim.isInvulnerableTo(source)) {
-            ServerPlayerEntity killer = source.getAttacker() instanceof ServerPlayerEntity attacker
-                    && attacker != victim ? attacker : null;
-            Set<BodyPart> targets = targetsOf(victim, source);
-            Identifier deathReason = hit == null ? GameConstants.DeathReasons.VANILLA_DEATH : hit.deathReason();
-            BodyHit.Builder blow = BodyHit.of(victim, source, killer, deathReason)
-                    .on(targets, landing)
-                    .from(source.getPosition());
+            BodyHit blow = vanillaBlow(victim, source, landing, hit);
             if (hit == null) {
-                land(blow.withoutWeapon().build());
+                land(blow);
             } else {
                 hit.beforeLanding();
-                hit.landed(land(blow.build()));
+                hit.landed(land(blow));
             }
         }
         return true;
@@ -285,7 +293,9 @@ public final class BodyDamageService {
      *     ({@code BYPASSES_INVULNERABILITY}: the void, {@code /kill}), which lands as before.</li>
      *     <li>The rules ({@link BodyHitDispatch}): immunities, then shields if the hit is offered to them. A voided
      *     hit is {@code VOIDED}, an absorbed one {@link BodyHitOutcome#ABSORBED}; neither touches the pool, the
-     *     armour or the kill, and {@link BodyHit.Builder#onLanding} does not run.</li>
+     *     armour or the kill, and {@link BodyHit.Builder#onLanding} does not run. A hit a shield took whole lands
+     *     once more, every step again, when a {@link BodyHitRepeat} says so (never the repeat itself); the outcome is then
+     *     the repeat's if its kill ran, otherwise still {@code ABSORBED}.</li>
      *     <li>Factors a rule gave ({@link BodyHitAnswer#scaled}) multiply the amount on each part
      *     ({@link BodyHit#amount(BodyPart)}); the hit then is a hit of those amounts, each on its own part, and the
      *     armour formula and the wear see the reduced amounts. Scaled down to nothing, it is {@code VOIDED}.</li>
@@ -311,7 +321,9 @@ public final class BodyDamageService {
      *     那种情况（在 Wathe 看来存活却在旁观的玩家）；死亡的玩家同样是旁观者。唯一的例外是原版允许伤及旁观者的来源
      *     （{@code BYPASSES_INVULNERABILITY}：虚空、{@code /kill}），它们照旧落下。</li>
      *     <li>规则（{@link BodyHitDispatch}）：先是免疫，受击交给护盾时再是护盾。被判无效的受击为 {@code VOIDED}，被吸收的为
-     *     {@link BodyHitOutcome#ABSORBED}；两者都不触碰血量池、护甲与击杀，{@link BodyHit.Builder#onLanding} 也不会执行。</li>
+     *     {@link BodyHitOutcome#ABSORBED}；两者都不触碰血量池、护甲与击杀，{@link BodyHit.Builder#onLanding} 也不会执行。
+     *     被护盾整个接下的受击，在某条 {@link BodyHitRepeat} 这样说时重新走一遍全部步骤、再落一次（重复的那一次本身不再重复）；此时若其
+     *     击杀执行了，结局取它的结局，否则仍为 {@code ABSORBED}。</li>
      *     <li>规则给出的系数（{@link BodyHitAnswer#scaled}）乘到各部位的数值上（{@link BodyHit#amount(BodyPart)}）；此后这一击
      *     就是按这些数值、各落各部位的一击，护甲公式与损耗看到的都是削弱后的数值。被缩放到零时为 {@code VOIDED}。</li>
      *     <li>记下血量池，执行 {@code onLanding}，这一击经护甲写入，穿戴物损耗。之后血量池未致死：
@@ -337,7 +349,9 @@ public final class BodyDamageService {
             return BodyHitOutcome.VOIDED;
         }
         if (decision.verdict() == BodyHitDispatch.Verdict.ABSORBED) {
-            return BodyHitOutcome.ABSORBED;
+            // Only the shield stage can end a hit as ABSORBED once it has been asked: an immunity's block ends the
+            // hit before the shields are asked. / 护盾阶段一经询问，只有它能以 ABSORBED 结束受击：免疫的挡下发生在询问护盾之前。
+            return decision.shieldsAsked() ? landAgainIfRepeated(hit, kill) : BodyHitOutcome.ABSORBED;
         }
         float[] scaled = decision.factors() == null ? null : hit.amountsScaledBy(decision.factors());
         if (scaled != null && !BodyHit.carriesDamage(scaled)) {
@@ -404,6 +418,89 @@ public final class BodyDamageService {
                 takeBack(deferred.hit().victim(), deferred.pool(), deferred.before());
             }
         }
+    }
+
+    /**
+     * A hit a shield has just taken whole: lands it once more when a {@link BodyHitRepeat} says so and this is not
+     * already the repeat. The outcome is the repeat's when its kill ran (the attacker got through), otherwise
+     * {@link BodyHitOutcome#ABSORBED}: a shield was spent on the attacker's blow either way, and the attacker pays for
+     * that as for any absorbed hit, even when the repeat only wounds.
+     * 刚被护盾整个接下的一击：当某条 {@link BodyHitRepeat} 这样说、且这一次本身不是重复时，让它再落一次。重复的那一次执行了
+     * 击杀（攻击者打穿了）时结局取它的结局，否则为 {@link BodyHitOutcome#ABSORBED}：无论如何都有一层护盾为攻击者的这一击
+     * 消耗了，攻击者为此付出的代价与任何被吸收的受击相同，即使重复的那一次只造成了伤势。
+     */
+    private static BodyHitOutcome landAgainIfRepeated(BodyHit hit, Runnable kill) {
+        if (REPEATING.get() || !repeats(hit)) {
+            return BodyHitOutcome.ABSORBED;
+        }
+        REPEATING.set(true);
+        BodyHitOutcome again;
+        try {
+            again = land(hit, kill);
+        } finally {
+            REPEATING.set(false);
+        }
+        return again.killRan() ? again : BodyHitOutcome.ABSORBED;
+    }
+
+    private static boolean repeats(BodyHit hit) {
+        for (BodyHitRepeat rule : REPEATS) {
+            if (rule.repeats(hit)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A vanilla hit on {@code victim} that vanilla's own raised shield has just stopped (the Democracy Shield's
+     * {@code BLOCK} use action, before {@code applyDamage} is ever reached), as a hit the shield took whole: when a
+     * {@link BodyHitRepeat} says so, the same blow lands once more through {@link #land(BodyHit)}, where the shield,
+     * if it still stands, is asked again like every other. Returns what became of it, {@link BodyHitOutcome#ABSORBED}
+     * when nothing repeats it. Not gated: the caller asks {@link #applies} first. {@code amount} is what vanilla was
+     * dealing; a hit a {@link VanillaHitRule} covers is worth at most the rule's amount.
+     * {@code victim} 所受、刚被原版自身举起的盾挡下的一次原版受击（民主盾牌的 {@code BLOCK} 使用动作，在到达
+     * {@code applyDamage} 之前），作为一次被盾整个接下的受击：当某条 {@link BodyHitRepeat} 这样说时，同一击经
+     * {@link #land(BodyHit)} 再落一次，盾若仍在，就和其他护盾一样被再次询问。返回它的结局；没有规则重复它时为
+     * {@link BodyHitOutcome#ABSORBED}。不做开关判断：调用方先询问 {@link #applies}。{@code amount} 是原版本要造成的伤害；
+     * {@link VanillaHitRule} 涉及的受击至多按规则给出的数值计算。
+     */
+    public static BodyHitOutcome landAfterVanillaBlock(ServerPlayerEntity victim, DamageSource source, float amount) {
+        VanillaHit named = vanillaHitOf(victim, source);
+        float landing = named == null ? amount : Math.min(amount, named.amount());
+        if (BodyDamageRules.fromVanilla(landing) <= 0 || victim.isInvulnerableTo(source)) {
+            return BodyHitOutcome.ABSORBED;
+        }
+        BodyHit hit = vanillaBlow(victim, source, landing, named);
+        if (REPEATING.get() || !hit.offeredToShields() || !repeats(hit)) {
+            return BodyHitOutcome.ABSORBED;
+        }
+        REPEATING.set(true);
+        BodyHitOutcome again;
+        try {
+            again = land(hit);
+        } finally {
+            REPEATING.set(false);
+        }
+        return again.killRan() ? again : BodyHitOutcome.ABSORBED;
+    }
+
+    /**
+     * The hit a vanilla blow of {@code landing} makes ({@link #onVanillaDamage}): its attacking player as killer, the
+     * parts the source strikes, the source's position as origin; the rule's death reason, or
+     * {@code wathe:vanilla_death} and no weapon identity when no rule covers it.
+     * 一次 {@code landing} 的原版打击构成的受击（{@link #onVanillaDamage}）：发起攻击的玩家为凶手，来源击中的部位，来源位置
+     * 为来源点；死因取规则的死因，没有规则涉及时为 {@code wathe:vanilla_death} 且不带武器身份。
+     */
+    private static BodyHit vanillaBlow(ServerPlayerEntity victim, DamageSource source, float landing,
+                                       @Nullable VanillaHit named) {
+        ServerPlayerEntity killer = source.getAttacker() instanceof ServerPlayerEntity attacker
+                && attacker != victim ? attacker : null;
+        Identifier deathReason = named == null ? GameConstants.DeathReasons.VANILLA_DEATH : named.deathReason();
+        BodyHit.Builder blow = BodyHit.of(victim, source, killer, deathReason)
+                .on(targetsOf(victim, source), landing)
+                .from(source.getPosition());
+        return named == null ? blow.withoutWeapon().build() : blow.build();
     }
 
     /** A lethal hit whose kill somebody else makes later. / 击杀由他人稍后发起的一次致死受击。 */

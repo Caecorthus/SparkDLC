@@ -92,8 +92,9 @@ public final class BodyguardProtectionService {
      * the shield's table ({@link BodyguardProtectionRules}, the same table and the same blast-scope rule as the kill)
      * and the shield faces where the hit comes from; the block has then been paid exactly as a blocked kill is (sound,
      * {@code shield_blocked} record, the table's flat stamina points, the AXMC's 10 / 25, a break at zero stamina),
-     * whatever the size of the hit. Otherwise {@code pass}, with nothing spent. One settlement: the kill's Second
-     * Strike mirror and the Savior's same-tick memo are kill-time matters and are not replayed here.
+     * whatever the size of the hit. Otherwise {@code pass}, with nothing spent. One settlement per ask: the kill's
+     * Second Strike mirror and the Savior's same-tick memo are kill-time matters and are not replayed here; on the
+     * pool Second Strike is a repeat of the whole hit ({@code health.BodyHitRepeat}), which asks this again.
      *
      * <p>Direction: from {@link BodyHit#origin()} when the hit has one (the striker's eyes, the puppet's eyes, the
      * blast centre), whatever the table's source; the melee distance rule exists only to tell a remote knife kill
@@ -103,8 +104,9 @@ public final class BodyguardProtectionService {
      * 民主盾牌对部位血量池上一次受击的答复：当盾已举起可格挡、这一击的死因在盾的表中（{@link BodyguardProtectionRules}，与击杀
      * 使用同一张表与同一条爆炸作用域规则）、且盾朝向这一击的来处时，答复 {@code blocked}（屏障：任何穿透额度都穿不过它，AXMC
      * 子弹也不例外）；此时格挡已按挡下击杀时完全相同的方式付清（音效、{@code shield_blocked} 记录、表中固定的体力点数、AXMC 的
-     * 10 / 25 点、体力耗尽时破盾），与这一击的大小无关。否则答复 {@code pass}，不消耗任何东西。只结算一次：击杀时的二次打击
-     * 模拟与救世主同刻记忆属于击杀，不在此重放。
+     * 10 / 25 点、体力耗尽时破盾），与这一击的大小无关。否则答复 {@code pass}，不消耗任何东西。每次询问只结算一次：击杀时的二次打击
+     * 模拟与救世主同刻记忆属于击杀，不在此重放；在血量池上，二次打击是整次受击的重复（{@code health.BodyHitRepeat}），会再次
+     * 询问这里。
      *
      * <p>方向：这一击带有 {@link BodyHit#origin()} 时以它为准（出手者的眼睛、皮套的眼睛、爆心），与表中的来源无关；近战距离规则
      * 只是用来区分远程刀杀与面前的一击，当这一击自己说明了来处时就不需要它。没有来源位置时，与击杀路径在没有来源作用域时的做法
@@ -155,7 +157,7 @@ public final class BodyguardProtectionService {
      * 由 {@code VanillaHitRule} 命名的受击还会被告知它已被吸收（{@link VanillaHit#landed}），从而让武器付出被吸收的一击应付的
      * 代价（小刀的冷却与架势），与盾挡下一次刺击时相同。
      */
-    public static void onVanillaShieldBlock(ServerPlayerEntity holder, DamageSource source) {
+    public static void onVanillaShieldBlock(ServerPlayerEntity holder, DamageSource source, float amount) {
         if (!holder.getActiveItem().isOf(SparkDlcItems.democracyShield()) || !BodyDamageService.applies(holder)) {
             return;
         }
@@ -180,8 +182,12 @@ public final class BodyguardProtectionService {
             named.beforeLanding();
         }
         payForBlock(holder, attacker, points, deathReason.toString());
+        // A shield took the hit whole, so a repeat (the Second Strike trait) lands the same blow once more; the shield,
+        // if still up, is asked again like any other. / 盾整个接下了这一击，因此重复规则（二次打击词条）让同一击再落一次；
+        // 盾若仍举着，会与其他护盾一样被再次询问。
+        BodyHitOutcome outcome = BodyDamageService.landAfterVanillaBlock(holder, source, amount);
         if (named != null) {
-            named.landed(BodyHitOutcome.ABSORBED);
+            named.landed(outcome);
         }
     }
 

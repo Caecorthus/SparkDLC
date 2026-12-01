@@ -438,6 +438,11 @@ public final class SparkDLC implements ModInitializer {
         // 弹开。请保持它是最后一个护盾。
         dev.caecorthus.sparkdlc.health.BodyDamageService.registerShield(
                 dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.BearRicochetService::answerHit);
+
+        // Repeats: the Second Strike trait lands a hit a shield took whole once more (owner 2026-11-30).
+        // 重复：二次打击词条让被护盾整个接下的受击再落一次（所有者 2026-11-30）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerRepeat(
+                dev.caecorthus.sparkdlc.trait.killer.KillerTraitService::repeatsShieldedHit);
     }
 
     /**

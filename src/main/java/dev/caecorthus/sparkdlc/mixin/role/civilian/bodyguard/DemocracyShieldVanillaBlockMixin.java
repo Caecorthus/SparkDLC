@@ -30,7 +30,7 @@ public abstract class DemocracyShieldVanillaBlockMixin {
     private void sparkdlc$chargeDemocracyShieldBlock(DamageSource source, float amount,
                                                       CallbackInfoReturnable<Boolean> cir) {
         if ((Object) this instanceof ServerPlayerEntity holder) {
-            BodyguardProtectionService.onVanillaShieldBlock(holder, source);
+            BodyguardProtectionService.onVanillaShieldBlock(holder, source, amount);
         }
     }
 }

@@ -276,9 +276,9 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
     }
 
     /**
-     * The armor or (shown) headset slot whose well holds the mouse, or null. A well is the item cell plus Wathe's
+     * The armor or headset slot whose well holds the mouse, or null. A well is the item cell plus Wathe's
      * {@code isPointWithinBounds} slack of one pixel on each side, far edge exclusive: exactly the 18x18 well.
-     * 鼠标所在凹槽对应的护甲槽或（显示中的）耳机槽；没有则为 null。凹槽即物品格加上 Wathe {@code isPointWithinBounds} 四边各 1 像素
+     * 鼠标所在凹槽对应的护甲槽或耳机槽；没有则为 null。凹槽即物品格加上 Wathe {@code isPointWithinBounds} 四边各 1 像素
      * 的余量（远边不含），恰好是 18x18 的凹槽。
      */
     @Unique

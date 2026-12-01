@@ -3112,7 +3112,7 @@ Current build baseline:
     the earplugs play `bear.earplugs.insert` to the wearer only, the ComTac stays silent. Screens: vanilla survival
     (77,44) and creative tab (127,20, `client/mixin/role/civilian/bear/HeadsetCreativeScreenMixin` moves the slot's
     `CreativeSlot`) draw a vanilla `container/slot` frame (`client/headset/HeadsetScreenFrames`); Wathe's limited
-    inventory shows it, for every player, as a brass well with the kit's outline headset silhouette at the bottom of
+    inventory shows it, for every player, as a brass well showing that empty sprite at the bottom of
     the 装备 panel's slot column (`client/inventory/armor`). Round reset
     (`HeadsetLifecycle`), Wathe's join-time inventory wipe (`mixin/role/civilian/bear/HeadsetWatheInventoryWipeMixin`, right after
     the `PlayerInventory.clear()` in `GameFunctions.teleportPlayer`'s server-thread lambda; a living survival rejoin
@@ -4049,8 +4049,8 @@ Current build baseline:
     of the column, all five always, drawn as the kit's brass wells (`ExpressUi.well`, the same as the 背包 wells) with
     the kit's hover. A hovered portrait part's tooltip goes to the merged tooltip spot under the column, like item tooltips.
     Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is the item cell plus
-    Wathe's 1 px slot slack. An empty well (no item, no drag preview) shows the kit's `FAINT` outline silhouette
-    (`ExpressUi.Silhouette`: head, chest, legs, feet, headset), not vanilla's empty-armour sprites; items, durability
+    Wathe's 1 px slot slack. An empty well (no item, no drag preview) shows the slot's own empty icon
+    (`Slot.getBackgroundSprite`: vanilla's empty-armour sprites, the headset's `empty_slot_headset`); items, durability
     bars and cooldown sweeps are Wathe's `drawSlot`, translated into the well.
   - **Neighbours.** The info card and the guidebook route around the 装备 zone widget `InventoryScreenZones`
     publishes; being inactive, it never consumes a click.

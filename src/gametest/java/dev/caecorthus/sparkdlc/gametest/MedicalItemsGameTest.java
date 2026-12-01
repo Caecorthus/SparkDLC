@@ -58,14 +58,16 @@ import java.util.UUID;
  * The server core of the medical items ({@code health.medical}): the pure rules (target choice, checks and the
  * medkit's step plan), every kind's effect through {@link MedicalTreatments} on a health-mode player (costs, the uses
  * spent on the stack, refusals that spend nothing), the R-03 scaling of a landed hit, the regenerating heal and the
- * stamina modifiers. The item classes come later, so a stack here is a vanilla stack given the durability of the kind
- * and the kind is passed explicitly (the overloads an item class, which knows its kind, also calls). Real server
- * players that never join, in a faked running round, as in {@code BodyConditionGameTest}.
+ * stamina modifiers. A stack here is a vanilla stack given the durability of the kind and the kind is passed explicitly
+ * (the overloads an item class, which knows its kind, also calls), so the core is tested apart from the item classes
+ * ({@code MedicalItemUseGameTest}). Real server players that never join, in a faked running round, as in
+ * {@code BodyConditionGameTest}.
  *
  * 医疗物品的服务端核心（{@code health.medical}）：纯规则（目标选择、判定与急救包的步骤规划），每种物品经由
  * {@link MedicalTreatments} 作用于血量模式玩家的效果（消耗、在物品堆上扣除的次数、不消耗任何东西的拒绝）、R-03 对落地受击的缩放、
- * 再生治疗与体力修饰符。物品类稍后才有，因此这里的物品堆是赋予了该种类耐久的原版物品堆，种类显式传入（已知种类的物品类同样调用
- * 这些重载）。与 {@code BodyConditionGameTest} 一样，在伪造的进行中对局里使用从未加入的真实服务端玩家。
+ * 再生治疗与体力修饰符。这里的物品堆是赋予了该种类耐久的原版物品堆，种类显式传入（已知种类的物品类同样调用这些重载），因此核心
+ * 与物品类（{@code MedicalItemUseGameTest}）分开测试。与 {@code BodyConditionGameTest} 一样，在伪造的进行中对局里使用从未加入的
+ * 真实服务端玩家。
  */
 public final class MedicalItemsGameTest implements FabricGameTest {
 

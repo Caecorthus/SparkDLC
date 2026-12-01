@@ -3,6 +3,11 @@ package dev.caecorthus.sparkdlc;
 import com.mojang.serialization.Codec;
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.health.BodyArmor;
+import dev.caecorthus.sparkdlc.health.medical.InstantMedicalItem;
+import dev.caecorthus.sparkdlc.health.medical.MedicalItem;
+import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
+import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
+import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.item.AromaOrbItem;
 import dev.caecorthus.sparkdlc.item.BanditAmmoItem;
 import dev.caecorthus.sparkdlc.item.BanditAttachmentItem;
@@ -930,6 +935,27 @@ public final class SparkDlcItems {
     public static final Identifier BANANA_PEEL_ID = SparkDLC.id("banana_peel");
     public static final Identifier ORANGE_ID = SparkDLC.id("orange");
     public static final Identifier ENLIGHTENMENT_BERRY_ID = SparkDLC.id("enlightenment_berry");
+    /**
+     * The fifteen medical items of health mode (owner 2026-12-01), in {@link MedicalKind} order, appended last so every
+     * earlier raw id keeps its place. Each id path is its kind's {@link MedicalKind#id()}.
+     * 血量模式的十五种医疗物品（所有者 2026-12-01），按 {@link MedicalKind} 顺序，追加在最后以保持既有 id。每个 id 路径即其种类的
+     * {@link MedicalKind#id()}。
+     */
+    public static final Identifier BAND_AID_ID = SparkDLC.id(MedicalKind.BAND_AID.id());
+    public static final Identifier BANDAGE_ID = SparkDLC.id(MedicalKind.BANDAGE.id());
+    public static final Identifier TOURNIQUET_ID = SparkDLC.id(MedicalKind.TOURNIQUET.id());
+    public static final Identifier HEMOSTATIC_ID = SparkDLC.id(MedicalKind.HEMOSTATIC.id());
+    public static final Identifier SPLINT_ID = SparkDLC.id(MedicalKind.SPLINT.id());
+    public static final Identifier CONCENTRATED_SEDATIVE_ID = SparkDLC.id(MedicalKind.CONCENTRATED_SEDATIVE.id());
+    public static final Identifier TRANQUILIZER_ID = SparkDLC.id(MedicalKind.TRANQUILIZER.id());
+    public static final Identifier STIMULANT_ID = SparkDLC.id(MedicalKind.STIMULANT.id());
+    public static final Identifier EXPERIMENTAL_HEMOSTATIC_ID = SparkDLC.id(MedicalKind.EXPERIMENTAL_HEMOSTATIC.id());
+    public static final Identifier REGEN_INJECTOR_ID = SparkDLC.id(MedicalKind.REGEN_INJECTOR.id());
+    public static final Identifier R03_SERUM_ID = SparkDLC.id(MedicalKind.R03_SERUM.id());
+    public static final Identifier AFAK_ID = SparkDLC.id(MedicalKind.AFAK.id());
+    public static final Identifier PRO_MEDKIT_ID = SparkDLC.id(MedicalKind.PRO_MEDKIT.id());
+    public static final Identifier FIELD_SURGERY_KIT_ID = SparkDLC.id(MedicalKind.FIELD_SURGERY_KIT.id());
+    public static final Identifier PRO_SURGERY_KIT_ID = SparkDLC.id(MedicalKind.PRO_SURGERY_KIT.id());
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1012,6 +1038,21 @@ public final class SparkDlcItems {
     private static Item bananaPeel;
     private static Item orange;
     private static Item enlightenmentBerry;
+    private static Item bandAid;
+    private static Item bandage;
+    private static Item tourniquet;
+    private static Item hemostatic;
+    private static Item splint;
+    private static Item concentratedSedative;
+    private static Item tranquilizer;
+    private static Item stimulant;
+    private static Item experimentalHemostatic;
+    private static Item regenInjector;
+    private static Item r03Serum;
+    private static Item afak;
+    private static Item proMedkit;
+    private static Item fieldSurgeryKit;
+    private static Item proSurgeryKit;
 
     private static boolean roleItemsRegistered;
 
@@ -1524,9 +1565,40 @@ public final class SparkDlcItems {
                         .nutrition(2).saturationModifier(0.2F).alwaysEdible().build()),
                         EffectFruitItem.Kind.ENLIGHTENMENT_BERRY)
         );
+        // The fifteen medical items of health mode (owner 2026-12-01), appended after every existing item and block so
+        // earlier raw ids keep their order. Any holder may use them (no role check); uses are vanilla durability, one
+        // per stack. Creative tab and /give only, no shop. One class per behaviour family, parameterised by the kind.
+        // 血量模式的十五种医疗物品（所有者 2026-12-01），追加在所有既有物品与方块之后，保持既有 id 顺序不变。谁拿到都能用
+        // （不检查职业）；次数即原版耐久，每组一个。只能从创造模式物品栏或 /give 获得，没有商店。每类行为一个类，按种类参数化。
+        bandAid = registerMedical(BAND_AID_ID, new InstantMedicalItem(MedicalKind.BAND_AID));
+        bandage = registerMedical(BANDAGE_ID, new InstantMedicalItem(MedicalKind.BANDAGE));
+        tourniquet = registerMedical(TOURNIQUET_ID, new InstantMedicalItem(MedicalKind.TOURNIQUET));
+        hemostatic = registerMedical(HEMOSTATIC_ID, new InstantMedicalItem(MedicalKind.HEMOSTATIC));
+        splint = registerMedical(SPLINT_ID, new InstantMedicalItem(MedicalKind.SPLINT));
+        concentratedSedative = registerMedical(CONCENTRATED_SEDATIVE_ID, new TimedMedicalItem(MedicalKind.CONCENTRATED_SEDATIVE));
+        tranquilizer = registerMedical(TRANQUILIZER_ID, new TimedMedicalItem(MedicalKind.TRANQUILIZER));
+        stimulant = registerMedical(STIMULANT_ID, new TimedMedicalItem(MedicalKind.STIMULANT));
+        experimentalHemostatic = registerMedical(EXPERIMENTAL_HEMOSTATIC_ID, new TimedMedicalItem(MedicalKind.EXPERIMENTAL_HEMOSTATIC));
+        regenInjector = registerMedical(REGEN_INJECTOR_ID, new TimedMedicalItem(MedicalKind.REGEN_INJECTOR));
+        r03Serum = registerMedical(R03_SERUM_ID, new TimedMedicalItem(MedicalKind.R03_SERUM));
+        afak = registerMedical(AFAK_ID, new MedkitItem(MedicalKind.AFAK));
+        proMedkit = registerMedical(PRO_MEDKIT_ID, new MedkitItem(MedicalKind.PRO_MEDKIT));
+        fieldSurgeryKit = registerMedical(FIELD_SURGERY_KIT_ID, new TimedMedicalItem(MedicalKind.FIELD_SURGERY_KIT));
+        proSurgeryKit = registerMedical(PRO_SURGERY_KIT_ID, new TimedMedicalItem(MedicalKind.PRO_SURGERY_KIT));
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
+    }
+
+    /**
+     * Registers one medical item under {@code id}, which must be its kind's id ({@link MedicalKind#id()}).
+     * 在 {@code id} 下注册一种医疗物品；{@code id} 必须是其种类的 id（{@link MedicalKind#id()}）。
+     */
+    private static Item registerMedical(Identifier id, Item item) {
+        if (!(item instanceof MedicalItem medical) || !id.getPath().equals(medical.medicalKind().id())) {
+            throw new IllegalArgumentException("medical item id and kind disagree: " + id + " " + item);
+        }
+        return Registry.register(Registries.ITEM, id, item);
     }
 
     /**
@@ -2163,5 +2235,133 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return enlightenmentBerry;
+    }
+
+    public static Item bandAid() {
+        if (bandAid == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return bandAid;
+    }
+
+    public static Item bandage() {
+        if (bandage == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return bandage;
+    }
+
+    public static Item tourniquet() {
+        if (tourniquet == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return tourniquet;
+    }
+
+    public static Item hemostatic() {
+        if (hemostatic == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return hemostatic;
+    }
+
+    public static Item splint() {
+        if (splint == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return splint;
+    }
+
+    public static Item concentratedSedative() {
+        if (concentratedSedative == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return concentratedSedative;
+    }
+
+    public static Item tranquilizer() {
+        if (tranquilizer == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return tranquilizer;
+    }
+
+    public static Item stimulant() {
+        if (stimulant == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return stimulant;
+    }
+
+    public static Item experimentalHemostatic() {
+        if (experimentalHemostatic == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return experimentalHemostatic;
+    }
+
+    public static Item regenInjector() {
+        if (regenInjector == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return regenInjector;
+    }
+
+    public static Item r03Serum() {
+        if (r03Serum == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return r03Serum;
+    }
+
+    public static Item afak() {
+        if (afak == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return afak;
+    }
+
+    public static Item proMedkit() {
+        if (proMedkit == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return proMedkit;
+    }
+
+    public static Item fieldSurgeryKit() {
+        if (fieldSurgeryKit == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return fieldSurgeryKit;
+    }
+
+    public static Item proSurgeryKit() {
+        if (proSurgeryKit == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return proSurgeryKit;
+    }
+
+    /**
+     * The registered item of medical {@code kind}. / 医疗种类 {@code kind} 对应的已注册物品。
+     */
+    public static Item medicalItem(MedicalKind kind) {
+        return switch (kind) {
+            case BAND_AID -> bandAid();
+            case BANDAGE -> bandage();
+            case TOURNIQUET -> tourniquet();
+            case HEMOSTATIC -> hemostatic();
+            case SPLINT -> splint();
+            case CONCENTRATED_SEDATIVE -> concentratedSedative();
+            case TRANQUILIZER -> tranquilizer();
+            case STIMULANT -> stimulant();
+            case EXPERIMENTAL_HEMOSTATIC -> experimentalHemostatic();
+            case REGEN_INJECTOR -> regenInjector();
+            case R03_SERUM -> r03Serum();
+            case AFAK -> afak();
+            case PRO_MEDKIT -> proMedkit();
+            case FIELD_SURGERY_KIT -> fieldSurgeryKit();
+            case PRO_SURGERY_KIT -> proSurgeryKit();
+        };
     }
 }

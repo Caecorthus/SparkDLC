@@ -1,0 +1,406 @@
+package dev.caecorthus.sparkdlc.gametest;
+
+import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
+import dev.caecorthus.sparkdlc.health.medical.InstantMedicalItem;
+import dev.caecorthus.sparkdlc.health.medical.MedicalItem;
+import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
+import dev.caecorthus.sparkdlc.health.medical.MedicalRules;
+import dev.caecorthus.sparkdlc.health.medical.MedicalSessions;
+import dev.caecorthus.sparkdlc.health.medical.MedicalStamina;
+import dev.caecorthus.sparkdlc.health.medical.MedicalTreatments;
+import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
+import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
+import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.game.GameFunctions;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.registry.Registries;
+import net.minecraft.server.network.ConnectedClientData;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.GameTestException;
+import net.minecraft.test.TestContext;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
+import net.minecraft.util.TypedActionResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import org.jetbrains.annotations.Nullable;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * The fifteen medical items in hand (owner 2026-12-01): each kind is registered under its id with its uses as
+ * durability, and each family's use path works on a health-mode player: an instant item treats on the click, a timed
+ * item only when the hold is full (an early release spends nothing), a medkit steps once a second and ends its own
+ * hold, the durability bar shows what is spent and the last use removes the item, a refused use leaves the stack and
+ * the hand untouched, and a click on the inventory portrait uses the cursor's item. Real server players that never
+ * join, in a faked running round, as in {@code MedicalItemsGameTest}; the vanilla hold is driven by calling the item's
+ * own hooks in the order vanilla calls them.
+ *
+ * 手持的十五种医疗物品（所有者 2026-12-01）：每种都以其 id 注册、次数即耐久；每类的使用路径在血量模式玩家身上都正常：即时物品
+ * 点击即治疗，计时物品只在按满时生效（提前松开不消耗），急救包每秒一步并自行结束按住，耐久条显示已用的次数，最后一次使用移除
+ * 物品，被拒绝的使用不动物品堆与手，背包肖像上的点击使用光标上的物品。与 {@code MedicalItemsGameTest} 一样，在伪造的进行中对局里
+ * 使用从未加入的真实服务端玩家；原版的按住按原版调用的顺序直接调用物品自身的钩子来驱动。
+ */
+public final class MedicalItemUseGameTest implements FabricGameTest {
+
+    /** Every kind has its item, id, family and durability. / 每个种类都有其物品、id、类别与耐久。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void everyKindIsRegisteredAsItsItem(TestContext context) {
+        for (MedicalKind kind : MedicalKind.values()) {
+            Item item = SparkDlcItems.medicalItem(kind);
+            check(item instanceof MedicalItem medical && medical.medicalKind() == kind, kind + " is its kind");
+            check(Registries.ITEM.getId(item).equals(SparkDLC.id(kind.id())), kind + " id " + Registries.ITEM.getId(item));
+            ItemStack stack = new ItemStack(item);
+            check(MedicalTreatments.kindOf(stack) == kind, kind + " is recognised");
+            check(stack.getMaxDamage() == kind.uses() && stack.getMaxCount() == 1 && !stack.isItemBarVisible(),
+                    kind + " has its uses as durability, one per stack, a fresh one shows no bar");
+            Class<?> family = kind.instant() ? InstantMedicalItem.class
+                    : kind.continuous() ? MedkitItem.class : TimedMedicalItem.class;
+            check(family.isInstance(item), kind + " is a " + family.getSimpleName());
+            if (!kind.instant()) {
+                int useTime = item.getMaxUseTime(stack, null);
+                check(useTime == (kind.continuous() ? MedkitItem.MAX_USE_TICKS : kind.useTicks()),
+                        kind + " use time " + useTime);
+            }
+        }
+        check(SparkDlcItems.bandAid() == SparkDlcItems.medicalItem(MedicalKind.BAND_AID)
+                && SparkDlcItems.proSurgeryKit() == SparkDlcItems.medicalItem(MedicalKind.PRO_SURGERY_KIT), "getters");
+        context.complete();
+    }
+
+    /** A click treats at once; refusals touch nothing. / 点击立即治疗；拒绝不动任何东西。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void instantItemsTreatOnTheClick(TestContext context) {
+        Round round = new Round(context, "instant");
+        try {
+            round.begin(true);
+            round.bleed(BodyPart.LEFT_ARM, 1);
+            ItemStack bandAid = round.hold(SparkDlcItems.bandAid());
+            TypedActionResult<ItemStack> result = bandAid.use(round.world, round.player, Hand.MAIN_HAND);
+            check(result.getResult() == ActionResult.SUCCESS && result.getValue().isEmpty(),
+                    "the band-aid is used up: " + result.getResult());
+            check(round.condition.bleedingTier(BodyPart.LEFT_ARM) == 0, "the minor bleeding stopped");
+
+            round.bleed(BodyPart.HEAD, 2);
+            ItemStack bandage = round.hold(SparkDlcItems.bandage());
+            result = bandage.use(round.world, round.player, Hand.MAIN_HAND);
+            check(result.getResult().isAccepted() && result.getValue() == bandage, "the bandage stays in hand");
+            check(round.condition.bleedingTier(BodyPart.HEAD) == 0, "the moderate bleeding stopped");
+            check(bandage.getDamage() == 2 && bandage.isItemBarVisible()
+                    && MedicalTreatments.usesLeft(bandage, MedicalKind.BANDAGE) == 3, "it cost 2, the bar shows it");
+
+            // Nothing bleeds: refused, nothing spent. / 没有出血：被拒绝，不消耗。
+            result = bandage.use(round.world, round.player, Hand.MAIN_HAND);
+            check(result.getResult() == ActionResult.FAIL && bandage.getDamage() == 2
+                    && round.player.getMainHandStack() == bandage, "a use with nothing to treat spends nothing");
+
+            // Health mode off: every item refuses. / 血量模式关闭：所有物品都拒绝。
+            round.mode.setEnabled(false);
+            ItemStack splint = round.hold(SparkDlcItems.splint());
+            result = splint.use(round.world, round.player, Hand.MAIN_HAND);
+            check(result.getResult() == ActionResult.FAIL && splint.getDamage() == 0 && !splint.isEmpty(),
+                    "health mode off refuses");
+            round.mode.setEnabled(true);
+
+            // Creative: treated, nothing spent. / 创造模式：治疗，但不消耗。
+            round.player.getAbilities().creativeMode = true;
+            round.bleed(BodyPart.CHEST, 3);
+            ItemStack hemostatic = round.hold(SparkDlcItems.hemostatic());
+            result = hemostatic.use(round.world, round.player, Hand.MAIN_HAND);
+            check(result.getResult().isAccepted() && hemostatic.getDamage() == 0
+                    && round.condition.bleedingTier(BodyPart.CHEST) == 0, "creative spends nothing");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /** A timed item applies at the end of the hold only. / 计时物品只在按满时生效。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void timedItemsApplyOnlyWhenTheHoldIsFull(TestContext context) {
+        Round round = new Round(context, "timed");
+        try {
+            round.begin(true);
+            ItemStack tranquilizer = round.hold(SparkDlcItems.tranquilizer());
+            TypedActionResult<ItemStack> result = tranquilizer.use(round.world, round.player, Hand.MAIN_HAND);
+            check(result.getResult() == ActionResult.CONSUME && round.player.isUsingItem()
+                    && round.player.getItemUseTimeLeft() == MedicalKind.TRANQUILIZER.useTicks(), "the hold started");
+            // An early release spends nothing. / 提前松开不消耗。
+            round.player.stopUsingItem();
+            check(!round.player.isUsingItem() && sedation(round.player) == 0 && !tranquilizer.isEmpty()
+                    && tranquilizer.getDamage() == 0, "released early: nothing happened");
+            // A full hold applies and uses it up. / 按满则生效并用尽。
+            tranquilizer.use(round.world, round.player, Hand.MAIN_HAND);
+            ItemStack left = round.finishHold(tranquilizer);
+            check(left.isEmpty(), "the tranquilizer is used up");
+            check(sedation(round.player) == MedicalRules.TRANQUILIZER_SEDATION_TICKS, "sedated 120 s");
+
+            // Already sedated 90 s or more: the concentrated sedative refuses before the hold. / 已镇静 ≥90 秒：按住前拒绝。
+            ItemStack sedative = round.hold(SparkDlcItems.concentratedSedative());
+            result = sedative.use(round.world, round.player, Hand.MAIN_HAND);
+            check(result.getResult() == ActionResult.FAIL && !round.player.isUsingItem() && sedative.getDamage() == 0,
+                    "a refused hold never starts");
+
+            // Professional surgery kit: four uses, a destroyed limb to 15. / 专业手术包：四次，损毁肢体恢复到 15。
+            ItemStack kit = round.hold(SparkDlcItems.proSurgeryKit());
+            result = kit.use(round.world, round.player, Hand.MAIN_HAND);
+            check(result.getResult() == ActionResult.FAIL && !round.player.isUsingItem(), "nothing destroyed");
+            round.body.setHealth(BodyPart.LEFT_LEG, 0);
+            result = kit.use(round.world, round.player, Hand.MAIN_HAND);
+            check(result.getResult() == ActionResult.CONSUME && round.player.getItemUseTimeLeft() == 300,
+                    "a 15 s hold");
+            left = round.finishHold(kit);
+            check(left == kit && kit.getDamage() == 1 && kit.isItemBarVisible(), "one of four uses spent");
+            check(round.body.health(BodyPart.LEFT_LEG) == MedicalRules.PRO_SURGERY_HEALTH, "the leg is back to 15");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /** A medkit steps once a second and ends its own hold. / 急救包每秒一步，并自行结束按住。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void medkitsStepEverySecondAndStopWhenDone(TestContext context) {
+        Round round = new Round(context, "medkit");
+        try {
+            round.begin(true);
+            ItemStack afak = round.hold(SparkDlcItems.afak());
+            check(afak.use(round.world, round.player, Hand.MAIN_HAND).getResult() == ActionResult.FAIL
+                    && !round.player.isUsingItem(), "a healthy body: refused up front");
+
+            round.bleed(BodyPart.CHEST, 2);
+            int legMax = round.body.maxHealth(BodyPart.LEFT_LEG);
+            round.body.setHealth(BodyPart.LEFT_LEG, legMax - 20);
+            check(afak.use(round.world, round.player, Hand.MAIN_HAND).getResult() == ActionResult.CONSUME
+                    && round.player.isUsingItem(), "the hold started");
+            round.holdFor(afak, 0);
+            round.holdFor(afak, 19);
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 2 && afak.getDamage() == 0, "nothing before 1 s");
+            round.holdFor(afak, 20);
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 1 && afak.getDamage() == 30,
+                    "1 s: moderate to minor for 30");
+            round.holdFor(afak, 40);
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 0 && afak.getDamage() == 50,
+                    "2 s: minor stopped for 20");
+            check(round.player.isUsingItem(), "HP is still missing: the hold goes on");
+            round.holdFor(afak, 60);
+            check(round.body.health(BodyPart.LEFT_LEG) == legMax && afak.getDamage() == 70, "3 s: 20 HP for 20");
+            check(!round.player.isUsingItem() && round.player.getMainHandStack() == afak, "healthy: the hold ended");
+
+            // A release mid-treatment keeps what was spent. / 治疗中途松开，已扣除的不退还。
+            round.body.setHealth(BodyPart.CHEST, round.body.maxHealth(BodyPart.CHEST) - 40);
+            afak.use(round.world, round.player, Hand.MAIN_HAND);
+            round.holdFor(afak, 20);
+            round.player.stopUsingItem();
+            check(afak.getDamage() == 100 && !round.player.isUsingItem(), "30 HP for 30, then released");
+
+            // The last uses: the kit leaves the hand. / 最后的次数：急救包离开手中。
+            afak.setDamage(afak.getMaxDamage() - 5);
+            afak.use(round.world, round.player, Hand.MAIN_HAND);
+            round.holdFor(afak, 20);
+            check(round.player.getMainHandStack().isEmpty() && !round.player.isUsingItem(), "used up and gone");
+            check(round.body.health(BodyPart.CHEST) == round.body.maxHealth(BodyPart.CHEST) - 5, "its last 5 HP");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /** A click on the portrait uses the cursor's item. / 肖像上的点击使用光标上的物品。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void anInventoryClickUsesTheCursorItem(TestContext context) {
+        Round round = new Round(context, "cursor");
+        try {
+            round.begin(true);
+            var handler = round.player.currentScreenHandler;
+            round.bleed(BodyPart.RIGHT_LEG, 1);
+            handler.setCursorStack(new ItemStack(SparkDlcItems.bandAid()));
+            MedicalSessions.start(round.player, BodyPart.RIGHT_LEG);
+            check(handler.getCursorStack().isEmpty() && round.condition.bleedingTier(BodyPart.RIGHT_LEG) == 0,
+                    "the band-aid on the cursor treated the clicked leg and is gone");
+
+            ItemStack splint = new ItemStack(SparkDlcItems.splint());
+            handler.setCursorStack(splint);
+            MedicalSessions.start(round.player, BodyPart.HEAD);
+            check(handler.getCursorStack() == splint && splint.getDamage() == 0
+                    && !MedicalSessions.isRunning(round.player), "a splint on the head: refused, nothing spent");
+
+            round.body.setHealth(BodyPart.ABDOMEN, 0);
+            ItemStack kit = new ItemStack(SparkDlcItems.fieldSurgeryKit());
+            handler.setCursorStack(kit);
+            MedicalSessions.start(round.player, BodyPart.ABDOMEN);
+            check(MedicalSessions.isRunning(round.player) && kit.getDamage() == 0 && !kit.isEmpty(),
+                    "a timed kit starts a session and spends nothing yet");
+            MedicalSessions.cancel(round.player);
+            check(!MedicalSessions.isRunning(round.player), "cancelled");
+            handler.setCursorStack(ItemStack.EMPTY);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    // ---- helpers / 辅助 ----
+
+    private static int sedation(ServerPlayerEntity player) {
+        StatusEffectInstance instance = player.getStatusEffect(BodyConditionEffects.sedation());
+        return instance == null ? 0 : instance.getDuration();
+    }
+
+    private static final class Round {
+        final ServerWorld world;
+        final GameWorldComponent game;
+        final HealthModeComponent mode;
+        final ServerPlayerEntity other;
+        final ServerPlayerEntity player;
+        final BodyHealthComponent body;
+        final BodyConditionComponent condition;
+        private final GameWorldComponent.GameStatus statusBefore;
+        private final boolean modeBefore;
+
+        Round(TestContext context, String name) {
+            world = context.getWorld();
+            game = GameWorldComponent.KEY.get(world);
+            mode = HealthModeComponent.KEY.get(world.getServer().getScoreboard());
+            statusBefore = game.getGameStatus();
+            modeBefore = mode.isEnabled();
+            other = newPlayer(context, name + "_other");
+            player = newPlayer(context, name + "_patient");
+            Vec3d feet = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(1, 2, 1)));
+            player.setPosition(feet);
+            other.setPosition(feet.add(-2.0, 0.0, 0.0));
+            body = BodyHealthComponent.KEY.get(player);
+            condition = BodyConditionComponent.KEY.get(player);
+            if (statusBefore == GameWorldComponent.GameStatus.STOPPING && game.getRoles().isEmpty()) {
+                game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+            }
+            check(!game.isRunning(), "no round runs when a test starts: " + statusBefore);
+        }
+
+        void begin(boolean healthMode) {
+            mode.setEnabled(healthMode);
+            game.addRole(other, WatheRoles.KILLER);
+            game.addRole(player, WatheRoles.CIVILIAN);
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            check(GameFunctions.isPlayerPlayingAndAlive(player), "the faked round counts the patient as alive");
+        }
+
+        /** A fresh stack of {@code item} in the main hand. / 主手中的一个全新 {@code item} 物品堆。 */
+        ItemStack hold(Item item) {
+            ItemStack stack = new ItemStack(item);
+            player.setStackInHand(Hand.MAIN_HAND, stack);
+            return stack;
+        }
+
+        /**
+         * What vanilla does when a hold is full ({@code LivingEntity.consumeItem}): finishUsing, the returned stack in
+         * the hand, the hold cleared. / 按满时原版所做的（{@code LivingEntity.consumeItem}）：finishUsing、把返回的物品堆放回
+         * 手中、清除按住。
+         */
+        ItemStack finishHold(ItemStack stack) {
+            check(player.isUsingItem() && player.getActiveItem() == stack, "holding " + stack);
+            ItemStack left = stack.finishUsing(world, player);
+            if (left != stack) {
+                player.setStackInHand(Hand.MAIN_HAND, left);
+            }
+            player.clearActiveItem();
+            return left;
+        }
+
+        /**
+         * Vanilla's {@code usageTick} of a held medkit {@code held} ticks into the hold, if it is still held.
+         * 若仍在按住，则模拟原版在按住 {@code held} 刻时对急救包调用的 {@code usageTick}。
+         */
+        void holdFor(ItemStack stack, int held) {
+            if (player.isUsingItem() && player.getActiveItem() == stack) {
+                stack.usageTick(world, player, MedkitItem.MAX_USE_TICKS - held);
+            }
+        }
+
+        /**
+         * Sets {@code part} bleeding at {@code tier} through the component's saved form (the API only lowers).
+         * 通过组件的保存格式让 {@code part} 以 {@code tier} 出血（接口只能降低）。
+         */
+        void bleed(BodyPart part, int tier) {
+            NbtCompound tag = new NbtCompound();
+            condition.writeToNbt(tag, world.getRegistryManager());
+            NbtCompound bleeding = tag.getCompound("Bleeding");
+            NbtCompound entry = new NbtCompound();
+            entry.putInt("Tier", tier);
+            bleeding.put(part.id(), entry);
+            tag.put("Bleeding", bleeding);
+            condition.readFromNbt(tag, world.getRegistryManager());
+        }
+
+        void restore() {
+            MedicalSessions.cancel(player);
+            player.clearActiveItem();
+            player.getInventory().clear();
+            BodyConditionService.reset(player);
+            body.restoreAll();
+            player.clearStatusEffects();
+            MedicalStamina.tick(player);
+            player.getAbilities().creativeMode = false;
+            if (game.getGameStatus() != statusBefore) {
+                game.setGameStatus(statusBefore);
+            }
+            for (ServerPlayerEntity each : List.of(other, player)) {
+                game.getRoles().remove(each.getUuid());
+                game.getGameProfiles().remove(each.getUuid());
+                ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(each.getUuid());
+            }
+            mode.setEnabled(modeBefore);
+        }
+    }
+
+    private static ServerPlayerEntity newPlayer(TestContext context, String name) {
+        ServerWorld world = context.getWorld();
+        UUID uuid = UUID.nameUUIDFromBytes(("sparkdlc-gametest-medical-use-" + name).getBytes(StandardCharsets.UTF_8));
+        ServerPlayerEntity player = new ServerPlayerEntity(world.getServer(), world, new GameProfile(uuid, name),
+                SyncedClientOptions.createDefault());
+        new DeafNetworkHandler(player);
+        return player;
+    }
+
+    /** Sends nothing; its superclass makes it the player's handler. / 不发送任何数据。 */
+    private static final class DeafNetworkHandler extends ServerPlayNetworkHandler {
+        DeafNetworkHandler(ServerPlayerEntity player) {
+            super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
+                    ConnectedClientData.createDefault(player.getGameProfile(), false));
+        }
+
+        @Override
+        public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+        }
+    }
+
+    private static void check(boolean condition, String what) {
+        if (!condition) {
+            throw new GameTestException(what);
+        }
+    }
+}

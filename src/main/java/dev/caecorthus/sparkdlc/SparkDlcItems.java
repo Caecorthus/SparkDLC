@@ -1364,9 +1364,10 @@ public final class SparkDlcItems {
                 CROSS_SWORD_ID,
                 new CrossSwordItem(new Item.Settings().maxCount(1))
         );
-        // Noa's Big Dog Portrait: a plain carried token with no use action. NoaKillWatch finds it by registry id
-        // (NoaRules.DOG_PORTRAIT_ITEM_ID); appended last.
-        // 诺亚的大狗画像：无使用动作的普通携带物品。NoaKillWatch 按注册 ID（NoaRules.DOG_PORTRAIT_ITEM_ID）识别；追加在最后。
+        // Noa's Big Dog Portrait: a plain carried token with no use action, working for whoever carries it. NoaKillWatch
+        // finds it by registry id (NoaRules.DOG_PORTRAIT_ITEM_ID); appended last.
+        // 诺亚的大狗画像：无使用动作的普通携带物品，谁携带谁生效。NoaKillWatch 按注册 ID（NoaRules.DOG_PORTRAIT_ITEM_ID）
+        // 识别；追加在最后。
         bigDogPortrait = Registry.register(
                 Registries.ITEM,
                 BIG_DOG_PORTRAIT_ID,

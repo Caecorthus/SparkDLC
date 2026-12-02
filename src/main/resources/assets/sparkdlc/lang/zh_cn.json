@@ -3477,7 +3477,7 @@
   "item.sparkdlc.sphinx_hao_hand_gun": "“手”枪",
   "item.sparkdlc.sphinx_hao_hand_gun.tooltip.loaded": "已装填一发拳头",
   "item.sparkdlc.sphinx_hao_hand_gun.tooltip.empty": "空膛：右键装填一发拳头子弹",
-  "item.sparkdlc.sphinx_hao_hand_gun.tooltip.usage": "右键发射拳头，射程 25 格 · 仅狮身豪可用",
+  "item.sparkdlc.sphinx_hao_hand_gun.tooltip.usage": "右键发射拳头，射程 25 格 · 谁持有谁能用",
   "item.sparkdlc.sphinx_hao_fist_ammo": "拳头子弹",
   "item.sparkdlc.sphinx_hao_fist_ammo.tooltip": "这是嘉豪手枪的子弹，但这子弹为什么是个拳头？！",
   "entity.sparkdlc.sphinx_hao_fist": "弹簧拳头",

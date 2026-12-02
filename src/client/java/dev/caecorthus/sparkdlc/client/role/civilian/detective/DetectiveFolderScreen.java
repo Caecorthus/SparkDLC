@@ -2,9 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.civilian.detective;
 
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerComponent.DetectiveCase;
-import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveRules;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
+import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseService;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -382,10 +380,9 @@ public final class DetectiveFolderScreen extends Screen {
     private static boolean canKeepOpen(ClientPlayerEntity player) {
         // Wathe's alive check ignores spectator mode (e.g. Taotie-swallowed); the server rejects spectators' edits.
         // Wathe 的存活判断不排除旁观模式（如被饕餮吞下）；服务端会拒绝旁观者的编辑。
-        if (!GameFunctions.isPlayerPlayingAndAlive(player) || player.isSpectator()) {
-            return false;
-        }
-        return DetectiveRules.isDetective(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
+        // The holder's role is never read: the folder is its holder's own (owner 2026-12-01).
+        // 从不读取持有者的身份：文件夹属于持有者自己（所有者 2026-12-01）。
+        return DetectiveCaseService.canUseKit(player);
     }
 
     private void playClick() {

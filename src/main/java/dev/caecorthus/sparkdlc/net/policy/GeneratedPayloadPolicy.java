@@ -15,7 +15,7 @@ import java.util.Set;
  */
 public final class GeneratedPayloadPolicy {
     /** SHA-256 of the canonical table this file was generated from. / 生成本文件所用规范表的 SHA-256。 */
-    public static final String CONTRACT_SHA256 = "100f544b7d199cc4011b8abd99510202e75eea41d0ad7b466a941909312484bf";
+    public static final String CONTRACT_SHA256 = "e42b1623d5832b250d17edca9414c6b8007cb5ce484215dbbec76446461f7a03";
 
     /** Column SAFE_TIME: 107 ids. / SAFE_TIME 列：107 个 id。 */
     public static final Set<Identifier> SAFE_TIME = Set.of(
@@ -127,7 +127,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("wathe", "gunshoot"),
             Identifier.of("wathe", "knifestab"));
 
-    /** Column STUN: 110 ids. / STUN 列：110 个 id。 */
+    /** Column STUN: 111 ids. / STUN 列：111 个 id。 */
     public static final Set<Identifier> STUN = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -235,12 +235,13 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_sphinx_hao_roar"),
             Identifier.of("sparkdlc", "usec_attachment"),
             Identifier.of("sparkdlc", "vendetta_knife_stab"),
+            Identifier.of("sparkdlc", "vending_machine_buy"),
             Identifier.of("sparkdlc", "vulture_super_curse"),
             Identifier.of("wathe", "gunshoot"),
             Identifier.of("wathe", "knifestab"),
             Identifier.of("wathe", "storebuy"));
 
-    /** Column SEEKER: 110 ids. / SEEKER 列：110 个 id。 */
+    /** Column SEEKER: 111 ids. / SEEKER 列：111 个 id。 */
     public static final Set<Identifier> SEEKER = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -346,6 +347,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_sphinx_hao_roar"),
             Identifier.of("sparkdlc", "usec_attachment"),
             Identifier.of("sparkdlc", "vendetta_knife_stab"),
+            Identifier.of("sparkdlc", "vending_machine_buy"),
             Identifier.of("sparkdlc", "vulture_super_curse"),
             Identifier.of("wathe", "gunshoot"),
             Identifier.of("wathe", "knifestab"),
@@ -353,7 +355,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("wathe", "storebuy"),
             Identifier.of("wathe", "walkie_talkie_channel"));
 
-    /** Column RIFT: 109 ids. / RIFT 列：109 个 id。 */
+    /** Column RIFT: 110 ids. / RIFT 列：110 个 id。 */
     public static final Set<Identifier> RIFT = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -458,6 +460,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_sphinx_hao_roar"),
             Identifier.of("sparkdlc", "usec_attachment"),
             Identifier.of("sparkdlc", "vendetta_knife_stab"),
+            Identifier.of("sparkdlc", "vending_machine_buy"),
             Identifier.of("sparkdlc", "vulture_super_curse"),
             Identifier.of("wathe", "gunshoot"),
             Identifier.of("wathe", "knifestab"),

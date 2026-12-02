@@ -36,7 +36,8 @@
       "dev.caecorthus.sparkdlc.gametest.BodyConditionGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyConditionConsumersGameTest",
       "dev.caecorthus.sparkdlc.gametest.MedicalItemsGameTest",
-      "dev.caecorthus.sparkdlc.gametest.MedicalItemUseGameTest"
+      "dev.caecorthus.sparkdlc.gametest.MedicalItemUseGameTest",
+      "dev.caecorthus.sparkdlc.gametest.VendingMachineGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

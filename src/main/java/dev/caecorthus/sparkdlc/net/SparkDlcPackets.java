@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.net;
 
 import dev.caecorthus.sparkdlc.block.ShiningNeonPillarPackets;
+import dev.caecorthus.sparkdlc.block.vending.VendingMachinePackets;
 import dev.caecorthus.sparkdlc.economy.SyncKillerTeamEconomyS2CPacket;
 import dev.caecorthus.sparkdlc.health.medical.MedicalTreatC2SPayload;
 import dev.caecorthus.sparkdlc.item.m67.M67Packets;
@@ -142,6 +143,9 @@ public final class SparkDlcPackets {
         PayloadTypeRegistry.playC2S().register(MedicalTreatC2SPayload.ID, MedicalTreatC2SPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(MedicalTreatC2SPayload.ID,
                 (payload, context) -> MedicalTreatC2SPayload.receive(payload, context.player()));
+        // Vending machine (a map-maker block): the shop / editor view, purchases and the editor's save.
+        // 售货机（供地图作者使用的方块）：商店 / 编辑视图、购买与编辑保存。
+        VendingMachinePackets.register();
     }
 
     /** Civilian roles. / 平民职业。 */

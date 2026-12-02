@@ -1585,6 +1585,10 @@ public final class SparkDlcItems {
         proMedkit = registerMedical(PRO_MEDKIT_ID, new MedkitItem(MedicalKind.PRO_MEDKIT));
         fieldSurgeryKit = registerMedical(FIELD_SURGERY_KIT_ID, new TimedMedicalItem(MedicalKind.FIELD_SURGERY_KIT));
         proSurgeryKit = registerMedical(PRO_SURGERY_KIT_ID, new TimedMedicalItem(MedicalKind.PRO_SURGERY_KIT));
+        // The vending machine (owner 2026-12-01, a map-maker block with its block entity type), appended after every
+        // existing item and block so earlier raw ids keep their order.
+        // 售货机（所有者 2026-12-01，供地图作者使用的方块及其方块实体类型），追加在所有既有物品与方块之后，保持既有 id 顺序不变。
+        SparkDlcBlocks.registerVendingMachine();
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;

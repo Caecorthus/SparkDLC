@@ -1,28 +1,28 @@
 package dev.caecorthus.sparkdlc.role.civilian.knight;
 
 /**
- * Pure decisions of the Cross Sword in whoever's hand (owner 2026-12-01: "凡是单独作为物品永远不绑定角色", a
- * standalone item is never bound to a role). The duel is the Knight's skill and stays the Knight's; the sword is a
- * weapon for every living holder, and nothing here or in {@code CrossSwordStabService} reads the holder's role.
+ * Pure decisions of the Cross Sword in whoever's hand. Two owner rules meet here: a standalone item is never bound
+ * to a role (2026-12-01, "凡是单独作为物品永远不绑定角色"), and the sword works only between the two duelists of a
+ * duel (2026-12-02, "只在双方决斗有效"). So the sword reads the duel, never a role and never a seat of the duel; the
+ * duel itself is the Knight's skill and stays the Knight's.
  * <ul>
- *   <li>Any living holder stabs any living player in reach, under the target rules the sword always had (faction
- *   protection asked with Wathe's KNIFE reason, Last Escape, 3 blocks).</li>
  *   <li>A <b>duel blow</b> is a blow between the two duelists of the active duel, in either direction
- *   ({@link #isDuelBlow}). It is what the sword always was: no cooldown, no trait lock, no parry. No seat is read, so
- *   a duel target who holds a sword strikes the Knight with it too.</li>
- *   <li>Every other blow is that of an ordinary blade: the trait weapon lock and the trait parry answer it, and one
- *   that costs what a kill costs puts the sword on Wathe's knife cooldown ({@link #coolsDown}), which is what keeps
- *   "no cooldown" a bonus of the duel.</li>
+ *   ({@link #isDuelBlow}). Only a duel blow harms: the stab, and in body-health mode the plain click as a hit on the
+ *   pool. It has no cooldown, no trait weapon lock and no parry, whoever of the two holds the sword, so a duel
+ *   target who holds a sword strikes the Knight with it too.</li>
+ *   <li>Every other blow harms nobody and costs nothing: a third player who holds a sword can do nothing with it
+ *   against anyone, nor a duelist against a third party. The stab is refused; the click is what it was for a
+ *   holder outside the duel before any holder could use the sword ({@link #clickLands}).</li>
  * </ul>
- * 十字剑在任何持有者手中的纯判定（所有者 2026-12-01：“凡是单独作为物品永远不绑定角色”）。决斗是骑士的技能，仍属于骑士；
- * 而剑对每一名存活的持有者都是一把武器，这里与 {@code CrossSwordStabService} 都不读取持有者的职业。
+ * 十字剑在任何持有者手中的纯判定。所有者的两条规则在此交汇：单独作为物品永远不绑定角色（2026-12-01，“凡是单独作为物品永远
+ * 不绑定角色”），以及十字剑只在决斗双方之间有效（2026-12-02，“只在双方决斗有效”）。因此十字剑读取的是决斗，从不读取职业，也不
+ * 读取决斗中的席位；决斗本身是骑士的技能，仍属于骑士。
  * <ul>
- *   <li>任何存活的持有者都能刺向距离内任意存活玩家，目标规则与十字剑一直以来的相同（以 Wathe 的 KNIFE 死因询问的阵营保护、
- *   脱险、3 格）。</li>
- *   <li><b>决斗一击</b>指当前决斗的两名决斗者之间的一击，方向不限（{@link #isDuelBlow}）。它与十字剑一直以来的表现相同：
- *   无冷却、不受词条武器封锁、不可被格挡。不读取席位，因此持剑的决斗目标同样可以用它攻击骑士。</li>
- *   <li>其余的一击与普通刀刃相同：词条的武器封锁与格挡会作答，付出击杀代价的一击让十字剑进入 Wathe 的小刀冷却
- *   （{@link #coolsDown}），“无冷却”因此仍是决斗独有的加成。</li>
+ *   <li><b>决斗一击</b>指当前决斗的两名决斗者之间的一击，方向不限（{@link #isDuelBlow}）。只有决斗一击才造成伤害：刺击，以及
+ *   部位血量模式下作为血量池受击的普通左键。它无冷却、不受词条武器封锁、不可被格挡，两人中谁持剑都一样，因此持剑的决斗目标同样
+ *   可以用它攻击骑士。</li>
+ *   <li>其余的一击不伤害任何人，也不付出任何代价：持剑的第三人对谁都无能为力，决斗者对第三人同样如此。刺击被拒绝；左键则与
+ *   “任何持有者都能用剑”之前、决斗之外的持有者的左键相同（{@link #clickLands}）。</li>
  * </ul>
  */
 public final class CrossSwordRules {
@@ -38,12 +38,15 @@ public final class CrossSwordRules {
     }
 
     /**
-     * Whether a blow puts the sword on cooldown: one outside the duel that costs what a kill costs (it killed, a
-     * shield absorbed it whole, or it was parried). A duel blow never cools the sword (spec 无cd).
-     * 一击是否让十字剑进入冷却：决斗之外、付出击杀代价的一击（击杀、被护盾整个吸收，或被格挡）。决斗一击永不让剑冷却
-     * （规格“无cd”）。
+     * Whether Wathe lets the sword's left click through as an attack. Where the body-health pool covers the victim
+     * the click is a 0.5 hit, so it lands only as a duel blow. Everywhere else it is the knife's shove (knockback,
+     * no damage) the sword always had, for every holder: Wathe's per-tick self-call that grants the shove's
+     * knockback, and a victim the pool does not cover (health mode off, or a player outside the round).
+     * Wathe 是否把十字剑的左键作为一次攻击放行。部位血量池覆盖受害者时左键是一次 0.5 的受击，因此只作为决斗一击落下。其余情况
+     * 下它是十字剑一直以来的小刀推击（击退、无伤害），对每名持有者都一样：Wathe 每刻发起、决定推击击退的自询问，以及血量池不覆盖
+     * 的受害者（血量模式关闭，或对局之外的玩家）。
      */
-    public static boolean coolsDown(boolean duelBlow, boolean costsAKill) {
-        return !duelBlow && costsAKill;
+    public static boolean clickLands(boolean selfCall, boolean poolCoversVictim, boolean duelBlow) {
+        return selfCall || !poolCoversVictim || duelBlow;
     }
 }

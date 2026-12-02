@@ -480,14 +480,16 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
     // ---- The Cross Sword / 十字剑 ----
 
     /**
-     * The Cross Sword between the two duelists of a duel is what it always was. With health mode off a qualified
-     * release stabs the duel target dead with Wathe's KNIFE reason. With it on, only from the stance: 120 body points
-     * on a leg (emptied, the rest overflowing) are a wound; at the head the stab kills with the KNIFE constant; behind
-     * a vest the chest takes about 38 of 120 and the vest wears 12; and a shield absorbs a lethal stab whole. A duel
-     * blow never cools the sword.
-     * 决斗双方之间的十字剑与一直以来的表现相同。血量模式关闭时，合格的松手以 Wathe 的 KNIFE 死因把决斗目标刺死。开启时只能从
-     * 架势刺出：刺在腿上的 120 点部位伤害（腿被打空、其余溢出）只是伤势；刺中头部以 KNIFE 常量击杀；隔着防弹衣胸部承受 120 点中
-     * 约 38 点，防弹衣损耗 12；护盾整个吸收致命一刺。决斗一击永不让十字剑冷却。
+     * The Cross Sword between the two duelists of a duel (owner 2026-12-02: it works only there). With health mode
+     * off a qualified release stabs the duel target dead with Wathe's KNIFE reason. With it on, only from the stance:
+     * 120 body points on a leg (emptied, the rest overflowing) are a wound; at the head the stab kills with the KNIFE
+     * constant; behind a vest the chest takes about 38 of 120 and the vest wears 12; and a shield absorbs a lethal
+     * stab whole. The duel reads no seat: the duel target stabs the Knight with a sword of its own, in both modes.
+     * A duel blow never cools the sword.
+     * 决斗双方之间的十字剑（所有者 2026-12-02：它只在那里有效）。血量模式关闭时，合格的松手以 Wathe 的 KNIFE 死因把决斗目标刺死。
+     * 开启时只能从架势刺出：刺在腿上的 120 点部位伤害（腿被打空、其余溢出）只是伤势；刺中头部以 KNIFE 常量击杀；隔着防弹衣胸部
+     * 承受 120 点中约 38 点，防弹衣损耗 12；护盾整个吸收致命一刺。决斗不读取席位：两种模式下，决斗目标都可以用自己的十字剑刺向
+     * 骑士。决斗一击永不让十字剑冷却。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theCrossSwordInADuelNeverCoolsDown(TestContext context) {
@@ -572,85 +574,10 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
         } finally {
             shield.restore();
         }
-        context.complete();
-    }
-
-    /**
-     * The Cross Sword works for whoever holds it (owner 2026-12-01, an item is never bound to a role): the stab reads
-     * no role and no duel seat. Outside a duel a Knight and a plain civilian alike stab any living player; such a
-     * blow that costs a kill puts the sword on Wathe's knife cooldown, a wound costs nothing, and a cooling sword
-     * and a holder who is not alive are refused (the gates that stay). In a duel the duel target stabs the Knight
-     * with a sword of its own, without a cooldown. A third player's blow at a duelist is no duel blow.
-     * 十字剑谁持有谁就能用（所有者 2026-12-01，物品永远不绑定角色）：刺击不读取职业，也不读取决斗席位。决斗之外，骑士与普通平民
-     * 一样可以刺向任意存活玩家；这样付出击杀代价的一击让十字剑进入 Wathe 的小刀冷却，伤势不付出任何代价，冷却中的剑与不再存活的
-     * 持有者会被拒绝（保留下来的门槛）。决斗中，决斗目标可以用自己的十字剑刺向骑士，没有冷却。第三人对决斗者的一击不是决斗一击。
-     */
-    @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theCrossSwordWorksForAnyLivingHolder(TestContext context) {
-        List<Role> holders = List.of(WatheRoles.CIVILIAN, SparkDlcRoles.knight(), WatheRoles.KILLER);
-        for (int index = 0; index < holders.size(); index++) {
-            Role holder = holders.get(index);
-            Round off = new Round(context, "cross_any_off_" + index, SparkDlcItems::crossSword);
-            try {
-                off.begin(false, holder, holder == WatheRoles.KILLER ? WatheRoles.CIVILIAN : WatheRoles.KILLER);
-                off.join();
-                aim(off.attacker, off.feet, LEG_UP);
-                off.release(11);
-                crossSwordStab(off.attacker, off.victim);
-                check(off.dead(off.victim), "outside a duel one stab of " + holder.identifier() + " is one kill");
-                off.checkBody(off.victim, GameConstants.DeathReasons.KNIFE);
-                check(off.cooling() && CrossSwordStabService.nonDuelCooldownTicks() == 1200,
-                        "a kill outside a duel starts the knife's 60 s cooldown on the sword of "
-                                + holder.identifier());
-            } finally {
-                off.restore();
-            }
-        }
-
-        Round on = new Round(context, "cross_any_on", SparkDlcItems::crossSword);
-        try {
-            on.begin(true, WatheRoles.CIVILIAN, WatheRoles.KILLER);
-            on.join();
-            aim(on.attacker, on.feet, LEG_UP);
-            on.sharpen(11);
-            crossSwordStab(on.attacker, on.victim);
-            check(on.body.totalHealth() == WHOLE - 120 && on.legEmptied() && !on.dead(on.victim)
-                            && on.stance.isActive() && !on.cooling(),
-                    "outside a duel a stance stab at a leg is a wound that costs nothing: "
-                            + Arrays.toString(values(on.body)));
-            on.stance.serverTick();
-            aim(on.attacker, on.feet, HEAD_UP);
-            crossSwordStab(on.attacker, on.victim);
-            check(on.dead(on.victim), "outside a duel a stab at the head kills");
-            on.checkBody(on.victim, GameConstants.DeathReasons.KNIFE);
-            check(!on.stance.isActive() && on.cooling(), "the lethal stab ends the stance and cools the sword");
-        } finally {
-            on.restore();
-        }
-
-        // The gates that stay: a cooling sword, and a holder who is not alive. / 保留下来的门槛：冷却中的剑，以及不再存活的持有者。
-        Round cooling = new Round(context, "cross_any_cooling", SparkDlcItems::crossSword);
-        try {
-            cooling.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
-            cooling.join();
-            aim(cooling.attacker, cooling.feet, LEG_UP);
-            cooling.release(11);
-            cooling.attacker.getItemCooldownManager().set(SparkDlcItems.crossSword(), 200);
-            crossSwordStab(cooling.attacker, cooling.victim);
-            check(!cooling.dead(cooling.victim), "a cooling sword stabs nobody");
-
-            cooling.attacker.getItemCooldownManager().remove(SparkDlcItems.crossSword());
-            cooling.release(11);
-            ((GameWorldComponentAccessor) cooling.game).sparkdlc$getDeadPlayers().add(cooling.attacker.getUuid());
-            crossSwordStab(cooling.attacker, cooling.victim);
-            check(!cooling.dead(cooling.victim), "a holder who is not alive stabs nobody");
-        } finally {
-            cooling.restore();
-        }
 
         // The duel reads no seat: the attacker is the duel's target here and the victim its Knight.
         // 决斗不读取席位：这里攻击者是决斗的目标，受害者是决斗的骑士。
-        Round target = new Round(context, "cross_any_target", SparkDlcItems::crossSword);
+        Round target = new Round(context, "cross_target_off", SparkDlcItems::crossSword);
         try {
             target.begin(false, WatheRoles.KILLER, SparkDlcRoles.knight());
             target.join();
@@ -659,80 +586,249 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
             target.release(11);
             crossSwordStab(target.attacker, target.victim);
             check(target.dead(target.victim), "the duel target's own sword stabs the Knight");
+            target.checkBody(target.victim, GameConstants.DeathReasons.KNIFE);
             check(!target.cooling(), "that is a duel blow: no cooldown");
         } finally {
             target.restore();
         }
 
-        Round third = new Round(context, "cross_any_third", SparkDlcItems::crossSword);
+        Round targetOn = new Round(context, "cross_target_on", SparkDlcItems::crossSword);
         try {
-            third.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
-            third.join();
-            third.duel(third.victim.getUuid(),
-                    UUID.nameUUIDFromBytes("sparkdlc-gametest-somebody-else".getBytes(StandardCharsets.UTF_8)));
-            check(!CrossSwordStabService.isDuelBlow(third.attacker, third.victim),
-                    "a third player's blow at a duelist is no duel blow");
+            targetOn.begin(true, WatheRoles.KILLER, SparkDlcRoles.knight());
+            targetOn.join();
+            targetOn.duel(targetOn.victim.getUuid(), targetOn.attacker.getUuid());
+            aim(targetOn.attacker, targetOn.feet, LEG_UP);
+            targetOn.sharpen(11);
+            crossSwordStab(targetOn.attacker, targetOn.victim);
+            check(targetOn.body.totalHealth() == WHOLE - 120 && targetOn.legEmptied() && !targetOn.dead(targetOn.victim),
+                    "in health mode the duel target's stab at the Knight's leg is a 120-point wound: "
+                            + Arrays.toString(values(targetOn.body)));
+            targetOn.stance.serverTick();
+            aim(targetOn.attacker, targetOn.feet, HEAD_UP);
+            crossSwordStab(targetOn.attacker, targetOn.victim);
+            check(targetOn.dead(targetOn.victim), "in health mode the duel target's stab at the head kills the Knight");
+            targetOn.checkBody(targetOn.victim, GameConstants.DeathReasons.KNIFE);
+            check(!targetOn.cooling(), "that is a duel blow: no cooldown");
         } finally {
-            third.restore();
+            targetOn.restore();
         }
         context.complete();
     }
 
     /**
-     * The Cross Sword's plain click, for whoever holds it. With health mode off Wathe lets it punch anybody, as it
-     * always did. With it on it lands (0.5, 5 points) on any player the pool covers, outside a duel too (until
-     * 2026-12-01 only for the Knight of the active duel on the duel target), and a lethal click outside a duel cools
-     * the sword like a stab. Wathe's per-tick self-call keeps the knife's shove either way.
-     * 十字剑的普通左键，谁持有都一样。血量模式关闭时 Wathe 一如既往地允许它攻击任何人。开启时，它可以落在血量池覆盖的任意玩家
-     * 身上（0.5，即 5 点），决斗之外同样如此（2026-12-01 之前只有当前决斗的骑士打向决斗目标时才落下），决斗之外致命的左键与刺击
-     * 一样让十字剑冷却。无论哪种情况，Wathe 每刻的自询问都保留小刀的推击。
+     * Outside a duel blow the Cross Sword stabs nobody (owner 2026-12-02, "只在双方决斗有效"), whatever the holder's
+     * role: the gate reads the duel, never a role and never a seat of it (owner 2026-12-01). With no duel running a
+     * civilian, a Knight and a killer alike deal no damage and get no cooldown, with health mode off (a qualified
+     * release) and on (the stance may be raised, and its stab finds nobody). During a duel a duelist cannot hurt a
+     * third player and a third player cannot hurt a duelist, whichever seat that duelist has. The gates that stay
+     * inside the duel: a cooling sword, and a holder who is not alive.
+     * 不构成决斗一击时，十字剑刺不中任何人（所有者 2026-12-02，“只在双方决斗有效”），与持有者的职业无关：门槛读取的是决斗，从不
+     * 读取职业，也不读取决斗中的席位（所有者 2026-12-01）。没有决斗时，平民、骑士与杀手一样造成不了伤害，也不会进入冷却——血量
+     * 模式关闭（合格的松手）与开启（可以举起架势，但这一刺找不到任何人）皆然。决斗进行中，决斗者伤不了第三人，第三人也伤不了决斗者，
+     * 无论那名决斗者坐在哪个席位。决斗之内保留下来的门槛：冷却中的剑，以及不再存活的持有者。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theCrossSwordClickLandsForAnyHolder(TestContext context) {
-        Round off = new Round(context, "cross_click_off", SparkDlcItems::crossSword);
-        try {
-            off.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
-            check(punchAllowed(off.attacker, off.victim) && punchAllowed(off.attacker, off.attacker),
-                    "with health mode off the sword punches anybody and keeps the knife's shove, as before");
-        } finally {
-            off.restore();
+    public void theCrossSwordStabsOnlyTheOtherDuelist(TestContext context) {
+        List<Role> holders = List.of(WatheRoles.CIVILIAN, SparkDlcRoles.knight(), WatheRoles.KILLER);
+        for (int index = 0; index < holders.size(); index++) {
+            Role holder = holders.get(index);
+            Role other = holder == WatheRoles.KILLER ? WatheRoles.CIVILIAN : WatheRoles.KILLER;
+            Round off = new Round(context, "cross_none_off_" + index, SparkDlcItems::crossSword);
+            try {
+                off.begin(false, holder, other);
+                off.join();
+                aim(off.attacker, off.feet, HEAD_UP);
+                off.release(11);
+                crossSwordStab(off.attacker, off.victim);
+                check(!off.dead(off.victim) && !off.cooling(),
+                        "outside a duel the stab of " + holder.identifier() + " kills nobody and costs nothing");
+            } finally {
+                off.restore();
+            }
+
+            Round on = new Round(context, "cross_none_on_" + index, SparkDlcItems::crossSword);
+            try {
+                on.begin(true, holder, other);
+                on.join();
+                aim(on.attacker, on.feet, HEAD_UP);
+                // The stance may be raised outside a duel; its stab is a pure miss.
+                // 决斗之外可以举起架势；它的刺击是一次纯粹的挥空。
+                on.sharpen(11);
+                crossSwordStab(on.attacker, on.victim);
+                check(on.body.totalHealth() == WHOLE && !on.dead(on.victim) && !on.cooling() && on.stance.isActive(),
+                        "outside a duel the stance stab of " + holder.identifier() + " deals no damage and spends"
+                                + " nothing: " + Arrays.toString(values(on.body)));
+            } finally {
+                on.restore();
+            }
         }
 
-        Round click = new Round(context, "cross_click", SparkDlcItems::crossSword);
-        try {
-            click.begin(true, WatheRoles.CIVILIAN, WatheRoles.KILLER);
-            click.world.getServer().setPvpEnabled(true);
-            endJoinProtection(click.victim);
-            aim(click.attacker, click.feet, CHEST_UP);
-            check(punchAllowed(click.attacker, click.attacker), "the holder keeps the knife's shove");
-            check(punchAllowed(click.attacker, click.victim), "outside a duel the click is allowed for any holder");
-            click.attacker.attack(click.victim);
-            checkPool(click.body, "a plain Cross Sword click at the chest, outside a duel", 35, 80, 70, 60, 60, 65, 65);
-            check(!click.dead(click.victim) && !click.cooling(), "the click is a wound and costs nothing");
-
-            click.body.setHealth(BodyPart.CHEST, 1);
-            click.victim.timeUntilRegen = 0;
-            click.attacker.attack(click.victim);
-            check(click.dead(click.victim), "a click that empties the chest kills");
-            click.checkBody(click.victim, GameConstants.DeathReasons.KNIFE);
-            check(click.cooling(), "a lethal click outside a duel cools the sword like a stab");
-        } finally {
-            click.restore();
+        // A duel runs, and one of the two players is not in it. / 决斗进行中，而两名玩家之一不在其中。
+        UUID somebody = UUID.nameUUIDFromBytes("sparkdlc-gametest-somebody-else".getBytes(StandardCharsets.UTF_8));
+        for (boolean healthMode : new boolean[]{false, true}) {
+            for (int seat = 0; seat < 4; seat++) {
+                // 0, 1: the holder is a duelist (Knight seat, target seat) and the victim a third player.
+                // 2, 3: the holder is a third player and the victim a duelist (Knight seat, target seat).
+                // 0、1：持有者是决斗者（骑士席、目标席），受害者是第三人。2、3：持有者是第三人，受害者是决斗者（骑士席、目标席）。
+                Round third = new Round(context, "cross_third_" + (healthMode ? "on_" : "off_") + seat,
+                        SparkDlcItems::crossSword);
+                try {
+                    third.begin(healthMode, seat == 0 ? SparkDlcRoles.knight() : WatheRoles.CIVILIAN,
+                            seat == 2 ? SparkDlcRoles.knight() : WatheRoles.KILLER);
+                    third.join();
+                    UUID duelist = seat < 2 ? third.attacker.getUuid() : third.victim.getUuid();
+                    if (seat % 2 == 0) {
+                        third.duel(duelist, somebody);
+                    } else {
+                        third.duel(somebody, duelist);
+                    }
+                    String who = seat < 2 ? "a duelist's stab at a third player" : "a third player's stab at a duelist";
+                    check(!CrossSwordStabService.isDuelBlow(third.attacker, third.victim), who + " is no duel blow");
+                    aim(third.attacker, third.feet, HEAD_UP);
+                    if (healthMode) {
+                        third.sharpen(11);
+                    } else {
+                        third.release(11);
+                    }
+                    crossSwordStab(third.attacker, third.victim);
+                    check(!third.dead(third.victim) && (!healthMode || third.body.totalHealth() == WHOLE)
+                                    && !third.cooling(),
+                            who + " (seat case " + seat + ", health mode " + healthMode + ") deals no damage: "
+                                    + Arrays.toString(values(third.body)));
+                } finally {
+                    third.restore();
+                }
+            }
         }
 
-        Round duel = new Round(context, "cross_click_duel", SparkDlcItems::crossSword);
+        // The gates that stay inside the duel: a cooling sword, and a holder who is not alive.
+        // 决斗之内保留下来的门槛：冷却中的剑，以及不再存活的持有者。
+        Round gates = new Round(context, "cross_gates", SparkDlcItems::crossSword);
         try {
-            duel.begin(true, SparkDlcRoles.knight(), WatheRoles.KILLER);
-            duel.world.getServer().setPvpEnabled(true);
-            endJoinProtection(duel.victim);
-            aim(duel.attacker, duel.feet, CHEST_UP);
-            duel.duel(duel.victim.getUuid());
-            duel.body.setHealth(BodyPart.CHEST, 1);
-            duel.attacker.attack(duel.victim);
-            check(duel.dead(duel.victim), "the duel Knight's click that empties the chest kills the duel target");
-            check(!duel.cooling(), "a lethal duel click does not cool the sword");
+            gates.begin(false, SparkDlcRoles.knight(), WatheRoles.KILLER);
+            gates.join();
+            gates.duel(gates.victim.getUuid());
+            aim(gates.attacker, gates.feet, LEG_UP);
+            gates.release(11);
+            gates.attacker.getItemCooldownManager().set(SparkDlcItems.crossSword(), 200);
+            crossSwordStab(gates.attacker, gates.victim);
+            check(!gates.dead(gates.victim), "a cooling sword stabs nobody");
+
+            gates.attacker.getItemCooldownManager().remove(SparkDlcItems.crossSword());
+            gates.release(11);
+            ((GameWorldComponentAccessor) gates.game).sparkdlc$getDeadPlayers().add(gates.attacker.getUuid());
+            crossSwordStab(gates.attacker, gates.victim);
+            check(!gates.dead(gates.victim), "a holder who is not alive stabs nobody");
         } finally {
-            duel.restore();
+            gates.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Cross Sword's plain click. With health mode off it is the knife's shove for every holder, as it always
+     * was: Wathe lets it punch anybody, the hit shows and knocks back, and it harms and costs nothing. With health
+     * mode on the click is a 0.5 hit (5 points) on the pool, so it lands only as a duel blow (owner 2026-12-02):
+     * refused for a civilian and a killer outside a duel, for a duelist at a third player and for a third player at
+     * a duelist; let through between the two duelists in either direction, where a lethal click kills with the KNIFE
+     * constant and still does not cool the sword. Wathe's per-tick self-call keeps the knife's shove either way.
+     * 十字剑的普通左键。血量模式关闭时，它对每名持有者都是一直以来的小刀推击：Wathe 允许它攻击任何人，这一击有受击表现并击退，
+     * 但不造成伤害，也不付出任何代价。血量模式开启时左键是落在血量池上的一次 0.5 受击（5 点），因此只作为决斗一击落下（所有者
+     * 2026-12-02）：决斗之外的平民与杀手、决斗者打向第三人、第三人打向决斗者都会被拒绝；决斗双方之间无论方向都放行，致命的左键以
+     * KNIFE 常量击杀，且仍不会让十字剑冷却。无论哪种情况，Wathe 每刻的自询问都保留小刀的推击。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCrossSwordClickLandsOnlyAsADuelBlow(TestContext context) {
+        UUID somebody = UUID.nameUUIDFromBytes("sparkdlc-gametest-somebody-else".getBytes(StandardCharsets.UTF_8));
+        List<Role> holders = List.of(WatheRoles.CIVILIAN, WatheRoles.KILLER);
+        for (int index = 0; index < holders.size(); index++) {
+            Role holder = holders.get(index);
+            Role other = holder == WatheRoles.KILLER ? WatheRoles.CIVILIAN : WatheRoles.KILLER;
+            Round off = new Round(context, "cross_click_off_" + index, SparkDlcItems::crossSword);
+            try {
+                off.begin(false, holder, other);
+                off.world.getServer().setPvpEnabled(true);
+                endJoinProtection(off.victim);
+                aim(off.attacker, off.feet, CHEST_UP);
+                check(punchAllowed(off.attacker, off.victim) && punchAllowed(off.attacker, off.attacker),
+                        "with health mode off the sword punches anybody and keeps the knife's shove, as before");
+                float health = off.victim.getHealth();
+                off.attacker.attack(off.victim);
+                check(off.victim.hurtTime > 0, "with health mode off the click of " + holder.identifier()
+                        + " lands as the knife's shove");
+                check(off.victim.getHealth() == health && !off.dead(off.victim) && !off.cooling(),
+                        "the shove deals no damage, kills nobody and costs nothing");
+            } finally {
+                off.restore();
+            }
+
+            Round on = new Round(context, "cross_click_on_" + index, SparkDlcItems::crossSword);
+            try {
+                on.begin(true, holder, other);
+                on.world.getServer().setPvpEnabled(true);
+                endJoinProtection(on.victim);
+                aim(on.attacker, on.feet, CHEST_UP);
+                check(punchAllowed(on.attacker, on.attacker), "the holder keeps the knife's shove");
+                check(!punchAllowed(on.attacker, on.victim),
+                        "outside a duel the click of " + holder.identifier() + " at a player the pool covers is refused");
+                on.body.setHealth(BodyPart.CHEST, 1);
+                on.attacker.attack(on.victim);
+                check(on.body.health(BodyPart.CHEST) == 1 && on.victim.hurtTime == 0 && !on.dead(on.victim)
+                                && !on.cooling(),
+                        "outside a duel the click deals no damage, kills nobody and costs nothing");
+
+                // A duelist at a third player, from either seat. / 决斗者打向第三人，两个席位皆然。
+                on.duel(on.attacker.getUuid(), somebody);
+                check(!punchAllowed(on.attacker, on.victim), "a duelist's click at a third player is refused");
+                on.attacker.attack(on.victim);
+                on.duel(somebody, on.attacker.getUuid());
+                check(!punchAllowed(on.attacker, on.victim), "a duel target's click at a third player is refused");
+                on.attacker.attack(on.victim);
+                // A third player at a duelist, in either seat. / 第三人打向决斗者，两个席位皆然。
+                on.duel(on.victim.getUuid(), somebody);
+                check(!punchAllowed(on.attacker, on.victim), "a third player's click at the duel's Knight is refused");
+                on.attacker.attack(on.victim);
+                on.duel(somebody, on.victim.getUuid());
+                check(!punchAllowed(on.attacker, on.victim), "a third player's click at the duel's target is refused");
+                on.attacker.attack(on.victim);
+                check(on.body.health(BodyPart.CHEST) == 1 && on.victim.hurtTime == 0 && !on.dead(on.victim)
+                                && !on.cooling(),
+                        "a click that is no duel blow deals no damage while a duel runs");
+            } finally {
+                on.restore();
+            }
+        }
+
+        // The duel blow, in either direction: the attacker has the Knight's seat first, then the target's.
+        // 决斗一击，方向不限：攻击者先坐骑士席，再坐目标席。
+        for (boolean knightSeat : new boolean[]{true, false}) {
+            Round duel = new Round(context, "cross_click_duel_" + (knightSeat ? "knight" : "target"),
+                    SparkDlcItems::crossSword);
+            try {
+                duel.begin(true, knightSeat ? SparkDlcRoles.knight() : WatheRoles.KILLER,
+                        knightSeat ? WatheRoles.KILLER : SparkDlcRoles.knight());
+                duel.world.getServer().setPvpEnabled(true);
+                endJoinProtection(duel.victim);
+                aim(duel.attacker, duel.feet, CHEST_UP);
+                if (knightSeat) {
+                    duel.duel(duel.attacker.getUuid(), duel.victim.getUuid());
+                } else {
+                    duel.duel(duel.victim.getUuid(), duel.attacker.getUuid());
+                }
+                check(punchAllowed(duel.attacker, duel.victim), "a duelist may click the other duelist");
+                duel.attacker.attack(duel.victim);
+                checkPool(duel.body, "a plain Cross Sword click at the other duelist's chest", 35, 80, 70, 60, 60, 65, 65);
+                check(!duel.dead(duel.victim) && !duel.cooling(), "the click is a wound and costs nothing");
+
+                duel.body.setHealth(BodyPart.CHEST, 1);
+                duel.victim.timeUntilRegen = 0;
+                duel.attacker.attack(duel.victim);
+                check(duel.dead(duel.victim), "a duel click that empties the chest kills the other duelist");
+                duel.checkBody(duel.victim, GameConstants.DeathReasons.KNIFE);
+                check(!duel.cooling(), "a lethal duel click does not cool the sword");
+            } finally {
+                duel.restore();
+            }
         }
         context.complete();
     }

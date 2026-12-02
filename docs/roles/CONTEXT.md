@@ -2416,16 +2416,21 @@ Current build baseline:
     start. The target's knife cooldown is cleared at the start; marked knives are confiscated everywhere (inventories,
     cursor, open containers, item entities) at the end.
   - Cross sword (`CrossSwordItem`, `CrossSwordStabService`, `CrossSwordRules`): 11-tick hold (the same strict
-    threshold as Wathe's knife), the client picks its target (`client/role/civilian/knight/CrossSwordClientStab.aimedTarget`: a duelist's
-    3-block ray first looks for the other duelist alone, then, like any other holder's, for the nearest living player) and
-    sends `sparkdlc:cross_sword_stab`; the server matches it to the release and checks the living holder, the main-hand
-    sword, the living target and 3 blocks. It works for whoever holds it (owner 2026-12-01, see "Any-holder items"):
-    no role and no duel seat is read. A blow between the two duelists of the active duel (`isDuelBlow`, either
-    direction) is what the sword always was, with no cooldown, no trait lock and no parry; any other blow is an
-    ordinary blade's and, when it costs a kill or is parried, starts Wathe's base knife cooldown on the sword
-    (`nonDuelCooldownTicks`); `KnightDuelService.startDuel` clears that cooldown for both duelists. The crosshair
+    threshold as Wathe's knife), the client picks its target (`client/role/civilian/knight/CrossSwordClientStab.aimedDuelOpponent`: a
+    3-block ray that considers only the other duelist of the duel the holder is in; null for a holder who is no
+    duelist) and sends `sparkdlc:cross_sword_stab`; the server matches it to the release and checks the living holder,
+    the main-hand sword, the duel, the living target and 3 blocks. It works only between the two duelists of a duel
+    (owner 2026-12-02, "只在双方决斗有效"; see "Any-holder items"): the stab, and in health mode the plain click as a
+    hit, land only as a duel blow (`CrossSwordStabService.isDuelBlow`: attacker and victim are the two duelists of the
+    active duel, either direction), which reads the duel and never a role or a seat, so a duel target who holds a
+    sword stabs the Knight with it. A duel blow has no cooldown, no trait lock and no parry. Any other blow harms
+    nobody and costs nothing: the stab is refused (a third player's at anyone, a duelist's at a third party), and the
+    left click (`CrossSwordStabService.mayPunch`, the sword's `AllowPlayerPunching` answer on both sides) is the
+    knife's shove where the body pool does not cover the victim (health mode off) and is refused where it does. In
+    health mode any living holder may still raise the stance; outside a duel blow its press finds no target and is a
+    pure miss. Nothing writes a cooldown on the sword. The crosshair
     mixin (`CrossSwordWatheCrosshairMixin`) runs the cross sword through Wathe's own knife
-    branch as soon as a target is in that 3-block reach (no hold gate, never while the sword cools) and forces the
+    branch as soon as the other duelist is in that 3-block reach (no hold gate) and forces the
     shared knife-cooldown read off, so it draws the same knife target reticle as the vanilla knife. It is exempt from
     SparkFactionAPI forced raises. Three gray tooltip lines (`item.sparkdlc.cross_sword.tooltip.line1..3`). It is
     kept out of every creative tab (`SparkDlcItemGroups.creativeHiddenItems`, 2026-11-02); the Knight loadout and
@@ -4503,10 +4508,12 @@ Glowing and the miss line to any shooter and pays hao only to a Sphinx Hao). The
 deletion on the holder's death (`SphinxHaoGunInventory`) read the item only and are unchanged.
 `AnyHolderFiveItemsGameTest` covers the five.
 Blades (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; `BladeWeaponsGameTest` and `MeleeBodyHitGameTest` have
-one any-holder test each): the Cross Sword (`CrossSwordRules`; a living holder stabs and clicks any living player, no
-role and no duel seat read; a blow between the two duelists of the active duel has no cooldown as before, any other
-blow that costs a kill starts Wathe's knife cooldown on the sword and answers the trait weapon lock and parry; both
-duelists' swords are made ready at the duel's start; the client pick is `CrossSwordClientStab.aimedTarget`); the
+one any-holder test each): the Cross Sword (`CrossSwordRules`; owner 2026-12-02, "只在双方决斗有效": its use is
+decided by duel state alone, `CrossSwordStabService.isDuelBlow`, never by a role or a seat of the duel. The stab, and
+in health mode the plain click as a hit, land only between the two duelists of the active duel, in either direction
+and whoever of the two holds the sword, with no cooldown, trait lock or parry; any other blow deals no damage and
+costs nothing, where the click is the knife's shove with health mode off and refused with it on, `mayPunch`; the
+client pick and the crosshair are `CrossSwordClientStab.aimedDuelOpponent`); the
 Vendetta knife (`VendettaKnifeRules.wields(livingHolder, activeVendetta, knifeAvailable, boundTarget)`: a living
 participant stabs any living player once, under the knife's target rules, and the blow that costs a kill uses the
 stack up; the stray sweep leaves a living holder alone, `keepsKnife`; `VendettaKnifeEquipmentFilter` hides only an

@@ -91,6 +91,11 @@ public final class SwordfishItem extends Item {
     @Override
     public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
         super.appendTooltip(stack, context, tooltip, type);
+        int first = tooltip.size();
         FisherItemTooltips.append(tooltip, FisherRules.SWORDFISH_ID, TOOLTIP_LINES);
+        // Line 1 says how to stab: in body-health mode a release only sharpens (BladeTooltips).
+        // 第 1 行说明如何刺出：部位血量模式下松手只是磨刃（BladeTooltips）。
+        tooltip.set(first, Text.translatable(dev.caecorthus.sparkdlc.item.blade.BladeTooltips
+                .stabLineKey("item.sparkdlc.swordfish.tooltip.line1")).formatted(net.minecraft.util.Formatting.GRAY));
     }
 }

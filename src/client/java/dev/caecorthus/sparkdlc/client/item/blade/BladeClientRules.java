@@ -101,6 +101,23 @@ public final class BladeClientRules {
     }
 
     /**
+     * Whether the client expects a stance from a charge it is still holding, on the client tick its own count of that
+     * charge is first full: the server raises the stance from its own tick then, with no packet from the client
+     * ({@code BladeStanceComponent.serverTick}), and its first packet about it is a round trip away, in which vanilla
+     * drains every attack press of the item use. The conditions are those of a release
+     * ({@link #expectsStanceAtRelease}), once per item use ({@code expectedThisUse}): an expectation the server did
+     * not confirm is not raised again by the same hold.
+     * 客户端是否因仍在按住的蓄力而预期出现架势——在它自己的蓄力计数首次计满的那个客户端刻：此时服务端由自身的刻举起架势，
+     * 不需要客户端的任何数据包（{@code BladeStanceComponent.serverTick}），而它关于该架势的第一个数据包还要一次往返才到，其间
+     * 原版会取走物品使用期间的每一次攻击按键。条件与松手相同（{@link #expectsStanceAtRelease}），每次物品使用只预期一次
+     * （{@code expectedThisUse}）：未获服务端确认的预期不会被同一次按住再次举起。
+     */
+    public static boolean expectsStanceAtCharge(boolean expectedThisUse, boolean maySharpen, boolean inStance,
+                                                boolean useMetStance, boolean sharpened, boolean alwaysReady) {
+        return !expectedThisUse && expectsStanceAtRelease(maySharpen, inStance, useMetStance, sharpened, alwaysReady);
+    }
+
+    /**
      * Whether the use key is refused because of a stance the client only expects so far: the same answer
      * {@code BladeStance.blocksUse} gives once the stance is known (a blade in either hand, unless its holder is
      * always ready with it or raises it in the stance as a guard), so that no charge is predicted in between.
@@ -110,6 +127,19 @@ public final class BladeClientRules {
     public static boolean refusesUse(boolean predicted, boolean holdsBlade, boolean alwaysReady,
                                      boolean raisesInStance) {
         return predicted && holdsBlade && !alwaysReady && !raisesInStance;
+    }
+
+    /**
+     * Whether the charge gauge reads the stance of the raised blade: a blade is raised, unless an item in the other
+     * hand is in use ({@code otherHandInUse}) and is itself a weapon the gauge covers ({@code otherItemCharges}), whose
+     * charge is then what the holder is waiting for. Any other use of the other hand (aiming, drinking) leaves the
+     * gauge to the stance, and so does a use of the raised blade itself.
+     * 蓄力仪表是否读取举起的刀的架势：有刀举起，除非另一只手中的物品正在使用（{@code otherHandInUse}）且它本身就是仪表所覆盖
+     * 的武器（{@code otherItemCharges}）——此时持有者等的是那次蓄力。另一只手的其他任何使用（瞄准、饮用）仍把仪表留给架势，
+     * 对举起的刀本身的使用也是如此。
+     */
+    public static boolean gaugeShowsStance(boolean raised, boolean otherHandInUse, boolean otherItemCharges) {
+        return raised && !(otherHandInUse && otherItemCharges);
     }
 
     /**

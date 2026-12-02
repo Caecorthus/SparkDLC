@@ -15,7 +15,8 @@ import org.jetbrains.annotations.Nullable;
  * {@link BladeStanceComponent}. Names no weapon and no role.
  *
  * <p>What raises a stance: the server tick of the component, when it sees a charge complete; a release of the use
- * key that completes one ({@link #released}); and, for a holder who sharpens the weapon at once
+ * key that completes one ({@link #released}), or a stab that arrives while such a charge is still held
+ * ({@code BladeStanceComponent.stabbed}); and, for a holder who sharpens the weapon at once
  * ({@link BladeProfile#sharpensInstantly}), the press of the use key itself ({@link #sharpenAtOnce}).</p>
  *
  * <p><b>Hands</b> (owner, 2026-12-01, "刀规则接入副手"). The mechanic reads one hand, {@link #bladeHand}: the main
@@ -43,7 +44,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * 磨好的刀的举刀架势——供其他代码查询与结束；状态及其服务端刻在 {@link BladeStanceComponent}。不涉及任何武器或职业。
  *
- * <p>举起架势的途径：组件的服务端刻看到蓄力完成时；松开使用键使蓄力完成时（{@link #released}）；以及对能立刻磨好武器的持有者
+ * <p>举起架势的途径：组件的服务端刻看到蓄力完成时；松开使用键使蓄力完成时（{@link #released}），或仍按着这样一次蓄力时有刺击
+ * 到达（{@code BladeStanceComponent.stabbed}）；以及对能立刻磨好武器的持有者
  * （{@link BladeProfile#sharpensInstantly}）而言，按下使用键本身（{@link #sharpenAtOnce}）。</p>
  *
  * <p><b>手</b>（所有者，2026-12-01，“刀规则接入副手”）。机制只读取一只手，即 {@link #bladeHand}：主手；或者副手持刀而主手

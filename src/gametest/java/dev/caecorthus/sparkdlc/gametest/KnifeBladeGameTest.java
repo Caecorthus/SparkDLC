@@ -509,6 +509,74 @@ public final class KnifeBladeGameTest implements FabricGameTest {
     }
 
     /**
+     * A stab during the hold that sharpens the knife. The client stabs from the tick its own count of the charge is
+     * full; the component raises the stance in its own tick, which runs before the player's and so one tick after the
+     * server's count is full. A stab that arrives in between is taken as the release it stands for: with the charge
+     * complete at a release (two ticks short at most) it raises the stance and lands, and it ends the item use. A
+     * stab during a charge that is not complete yet is refused and raises nothing, and the hold goes on.
+     * 磨刀的按住期间刺出的一刺。客户端从自己的蓄力计数计满的那一刻起就会刺出；组件在自己的刻中举起架势，而它先于玩家的刻执行，
+     * 因此要在服务端计数满之后再过一刻。在这之间到达的一刺被当作它所代表的那次松手：蓄力在松手时算完成（至多差两刻）时，它举起
+     * 架势并命中，同时结束物品使用。蓄力尚未完成时的一刺被拒绝，不举起任何东西，按住继续。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aStabDuringACompleteChargeRaisesTheStanceAndLands(TestContext context) {
+        Round round = new Round(context, "held_stab");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(victim);
+            aim(attacker, round.feet, CHEST_UP);
+
+            // The client's half: it expects the stance on the tick its own count is full, once per use and under
+            // the conditions of a release; and the gauge leaves a raised blade only for another weapon's charge.
+            // 客户端的部分：它在自己的计数计满的那一刻预期架势，每次使用一次，条件与松手相同；仪表只在另一件武器蓄力时
+            // 才离开举起的刀。
+            check(BladeClientRules.expectsStanceAtCharge(false, true, false, false, true, false),
+                    "a charge that completes in the hold is expected to raise the stance");
+            check(!BladeClientRules.expectsStanceAtCharge(true, true, false, false, true, false)
+                            && !BladeClientRules.expectsStanceAtCharge(false, false, false, false, true, false)
+                            && !BladeClientRules.expectsStanceAtCharge(false, true, true, false, true, false)
+                            && !BladeClientRules.expectsStanceAtCharge(false, true, false, true, true, false)
+                            && !BladeClientRules.expectsStanceAtCharge(false, true, false, false, false, false)
+                            && !BladeClientRules.expectsStanceAtCharge(false, true, false, false, true, true),
+                    "not twice in one use, nor without the mechanic, in a stance, after one, uncharged or always ready");
+            check(BladeClientRules.gaugeShowsStance(true, false, false) && BladeClientRules.gaugeShowsStance(true, true, false)
+                            && BladeClientRules.gaugeShowsStance(true, false, true)
+                            && !BladeClientRules.gaugeShowsStance(true, true, true)
+                            && !BladeClientRules.gaugeShowsStance(false, false, false),
+                    "the gauge reads the stance unless the other hand winds up a weapon it covers");
+
+            round.use();
+            setUseTicks(attacker, WatheKnife.WINDUP_TICKS - 3);
+            round.stab();
+            checkPool(round.body, "a stab three ticks before the windup", 35, 85, 70, 60, 60, 65, 65);
+            check(!stance.isActive() && attacker.isUsingItem(),
+                    "a stab during an incomplete charge raises nothing and the knife stays raised");
+
+            // The server's count is full, the component has not ticked since: the stance is not raised yet.
+            // 服务端的计数已满，组件此后尚未执行刻：架势还没有举起。
+            setUseTicks(attacker, WatheKnife.WINDUP_TICKS);
+            check(!stance.isActive(), "the charge is complete and no tick has raised the stance yet");
+            round.stab();
+            checkPool(round.body, "a stab the moment the charge is complete", 35, 15, 70, 60, 60, 65, 65);
+            check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS,
+                    "that stab raised the stance for its full length: " + stance.ticksLeft());
+            check(!attacker.isUsingItem() && !cooling(attacker) && !round.game.isPlayerDead(victim.getUuid()),
+                    "it ended the item use, and a stab the victim survived costs nothing");
+
+            // The stance goes on like any other. / 架势与其他架势一样继续。
+            stance.serverTick();
+            check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS - 1,
+                    "the stance raised by a stab counts down like any other: " + stance.ticksLeft());
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
      * The off hand (owner, 2026-12-01, "刀规则接入副手"): with the knife in the off hand and no blade in the main hand
      * (a stick there), the knife is the blade the mechanic reads. A stab outside the stance is refused; the off-hand
      * charge raises the stance at the windup (and a release two ticks early does, as in the main hand); another hotbar

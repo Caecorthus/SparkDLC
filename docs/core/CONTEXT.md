@@ -402,7 +402,12 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   vanilla. A default Wathe shop purchase (no custom buy handler) whose hotbar is
   full is placed with `setStack` in the first empty second-row slot. The static
   `ShopEntry.insertStackInFreeSlot` stays hotbar-only. While psycho ticks are
-  positive, slot clicks on second-row slots are ignored.
+  positive, slot clicks on second-row slots are ignored. A shop purchase is
+  refused (`shop.error.sparkdlc.held_stack`) while the buyer holds a stack on
+  the cursor: `inventory/LimitedInventoryShopGuard`, a `ShopPurchase.BEFORE`
+  listener in its own phase ahead of the default one. The purchase could take
+  the slot that stack left, and a close would then return it to hidden 9-26
+  (Wathe forbids dropping it).
 - Anti-fast-round component id: `sparkdlc:anti_fast_round` (scoreboard).
   Persisted keys `Enabled` (default false) and `Seconds` (default 10, clamped to
   1-600). The safe-time window is runtime-only: synced to clients so they can

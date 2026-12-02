@@ -28,7 +28,8 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
  * round, by default one Wathe counts as playing and alive, {@link BladeProfile#mayWield}), counts a running stance down, and ends it when the time is up or the holder no longer keeps it
  * ({@link BladeRules#keepsStance}). A holder who sharpens the weapon at once has it raised by the press of the use
  * key instead, with no item use at all ({@link BladeStance#sharpenAtOnce}). A release of the use key that reaches the server up to two ticks before its own
- * count is full raises the stance as well ({@link #released}): the client counts the charge on its own clock. The item use itself is left alone: the client may go on holding the use key or
+ * count is full raises the stance as well ({@link #released}): the client counts the charge on its own clock. So does a stab that
+ * arrives while such a charge is still held ({@link #stabbed}): the client stabs from the tick its own count is full. The item use itself is left alone: the client may go on holding the use key or
  * let go, the stance does not care. {@link BladeStance#end} ends it from outside (a lethal blow, an interrupted item
  * use).</p>
  *
@@ -45,7 +46,8 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
  * 一次，架势进行中不生效，对随时可刺的持有者不生效，并且只在部位血量系统开启、玩家在对局中持用这把刀时生效——默认即被 Wathe 认定在局中存活，{@link BladeProfile#mayWield}），对进行中的
  * 架势倒计时，并在时间耗尽或持有者不再满足保持条件时结束它（{@link BladeRules#keepsStance}）。能立刻磨好武器的持有者则由按下
  * 使用键直接举起架势，完全不经过物品使用（{@link BladeStance#sharpenAtOnce}）。松开使用键的操作若在服务端自身计数
- * 满之前至多两刻到达，同样会举起架势（{@link #released}）：客户端按自己的时钟计蓄力。物品使用本身不受干预：客户端可以
+ * 满之前至多两刻到达，同样会举起架势（{@link #released}）：客户端按自己的时钟计蓄力。仍按着这样一次蓄力时到达的刺击也是如此
+ * （{@link #stabbed}）：客户端从自己的计数计满的那一刻起就会刺出。物品使用本身不受干预：客户端可以
  * 继续按住使用键，也可以松开，架势与此无关。{@link BladeStance#end} 用于从外部结束它（致命一击、物品使用被打断）。</p>
  *
  * <p>同步：一个 VarInt，即剩余刻数，发给本人以及所有正在追踪该玩家的玩家（其他人能看到举起的刀），在架势开始、结束时以及
@@ -231,6 +233,25 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
                 && BladeStance.maySharpen(holder, usedBlade)) {
             chargeSpent = true;
             start(usedBlade, holder.getActiveHand());
+        }
+    }
+
+    /**
+     * Server only, called when a stab with {@code profile} from {@code hand} arrives while no stance runs
+     * ({@link BladeStrike#accepts}). A client stabs from the tick its own count of a held charge is full, while this
+     * component ticks before the player does and so raises the stance one tick after the server's count is: that
+     * stab can be here first. It stands for the release it would have followed: a charge of that blade, in that hand,
+     * that would be complete at a release raises the stance now ({@link #released}, the same tolerance and the same
+     * conditions). Any other stab finds everything as it was.
+     * 仅服务端，在没有架势时收到用 {@code hand} 中的 {@code profile} 刺出的一刺时调用（{@link BladeStrike#accepts}）。客户端从
+     * 自己对按住的蓄力计满的那一刻起就会刺出，而本组件先于玩家执行刻，因此要在服务端计数满之后再过一刻才举起架势：那一刺可能
+     * 先到。它代表它本应跟随的那次松手：那只手中那把刀的蓄力若在松手时算完成，则此刻举起架势（{@link #released}，同样的宽限
+     * 与条件）。其他任何刺击都不会改变任何状态。
+     */
+    void stabbed(BladeProfile profile, Hand hand) {
+        if (ticksLeft == 0 && player.isUsingItem() && player.getActiveHand() == hand
+                && profile.matches(player.getActiveItem())) {
+            released();
         }
     }
 

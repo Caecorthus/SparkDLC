@@ -189,6 +189,11 @@ public final class SparkDLC implements ModInitializer {
     private static void registerRoleKitGameplay() {
         RoleKitEvents.register();
         RoleKitReplayFormatters.register();
+        // No purchase with a stack on the cursor of the limited inventory. Its ShopPurchase.BEFORE listener is in a
+        // phase of its own ahead of the default one, so it has no order to keep among the listeners above and below.
+        // 受限物品栏的光标上拿着物品堆时不能购物。它的 ShopPurchase.BEFORE 监听器位于先于默认阶段的独立阶段，因此与上下方的
+        // 监听器之间没有需要保持的顺序。
+        dev.caecorthus.sparkdlc.inventory.LimitedInventoryShopGuard.register();
     }
 
     /**

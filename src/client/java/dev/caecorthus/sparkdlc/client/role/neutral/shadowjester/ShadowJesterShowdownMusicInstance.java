@@ -53,7 +53,15 @@ public final class ShadowJesterShowdownMusicInstance
         }
     }
 
+    /**
+     * Starts the fade-out once; the controller calls this every client tick while the showdown is over, so a fade
+     * already under way must keep counting or the music would hang near full volume forever.
+     * 只启动一次淡出；谢幕结束后控制器每个客户端 tick 都会调用此方法，因此已经开始的淡出必须继续计数，否则音乐会一直以接近满音量播放。
+     */
     public void beginFadeOut() {
+        if (fadingOut) {
+            return;
+        }
         fadingOut = true;
         fadeTicks = 0;
     }

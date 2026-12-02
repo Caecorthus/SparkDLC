@@ -4983,5 +4983,13 @@
   "gui.sparkdlc.medical.use_on_timed": "Click: use it on the %s (%s s)",
   "gui.sparkdlc.medical.use": "Click: use it",
   "gui.sparkdlc.medical.use_timed": "Click: use it (%s s)",
-  "gui.sparkdlc.medical.treat_from": "Click: treat, starting with the %s"
+  "gui.sparkdlc.medical.treat_from": "Click: treat, starting with the %s",
+  "tooltip.sparkdlc.damage.shot": "Shot damage %s",
+  "tooltip.sparkdlc.damage.pellets": "Shot damage %s per pellet ×%s",
+  "tooltip.sparkdlc.damage.thrown": "Throw damage %s",
+  "tooltip.sparkdlc.damage.blast": "Blast damage %s per ray",
+  "tooltip.sparkdlc.damage.backblast": "Backblast damage %s",
+  "tooltip.sparkdlc.damage.stab": "Stab damage %s",
+  "tooltip.sparkdlc.damage.dash": "Dash damage %s",
+  "tooltip.sparkdlc.damage.with_round": "%s (%s)"
 }

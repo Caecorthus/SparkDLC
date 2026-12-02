@@ -4983,5 +4983,13 @@
   "gui.sparkdlc.medical.use_on_timed": "点击：用于%s（%s 秒）",
   "gui.sparkdlc.medical.use": "点击：使用",
   "gui.sparkdlc.medical.use_timed": "点击：使用（%s 秒）",
-  "gui.sparkdlc.medical.treat_from": "点击：开始治疗，先治%s"
+  "gui.sparkdlc.medical.treat_from": "点击：开始治疗，先治%s",
+  "tooltip.sparkdlc.damage.shot": "射击伤害 %s",
+  "tooltip.sparkdlc.damage.pellets": "射击伤害 每颗弹丸 %s ×%s",
+  "tooltip.sparkdlc.damage.thrown": "投掷伤害 %s",
+  "tooltip.sparkdlc.damage.blast": "爆炸伤害 每道射线 %s",
+  "tooltip.sparkdlc.damage.backblast": "尾焰伤害 %s",
+  "tooltip.sparkdlc.damage.stab": "刺击伤害 %s",
+  "tooltip.sparkdlc.damage.dash": "冲刺伤害 %s",
+  "tooltip.sparkdlc.damage.with_round": "%s（%s）"
 }

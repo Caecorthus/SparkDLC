@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.block.ShiningNeonPillarBlock;
 import dev.caecorthus.sparkdlc.block.ScheduleBlock;
 import dev.caecorthus.sparkdlc.block.SparkBedBlock;
 import dev.caecorthus.sparkdlc.block.SparkBedService;
+import dev.caecorthus.sparkdlc.block.vending.VendingMachineBlock;
 import dev.caecorthus.sparkdlc.item.ScheduleWatchItem;
 import dev.doctor4t.wathe.index.WatheBlockEntities;
 import dev.doctor4t.wathe.index.WatheBlocks;
@@ -345,5 +346,47 @@ public final class SparkDlcBlocks {
             throw new IllegalStateException("SparkDLC timetable is not registered yet");
         }
         return scheduleWatch;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Vending machine / 售货机
+    // ---------------------------------------------------------------------------------------------------------------
+    /*
+     * The map-maker vending machine (owner 2026-12-01): two blocks tall, its goods and prices set by a creative-mode
+     * operator, bought by players during a round (see block.vending.VendingMachineService). A map fixture like the
+     * sabotage blocks: unbreakable outside creative, no drops. Its own block entity type keeps the goods in the saved
+     * chunk. Registered from SparkDlcItems.registerRoleItems(), after every existing item, so earlier raw ids keep
+     * their order.
+     * 供地图作者使用的售货机（所有者 2026-12-01）：两格高，货品与价格由创造模式管理员设置，玩家在对局中购买（见
+     * block.vending.VendingMachineService）。与破坏系统的设施一样是地图设施：创造模式以外无法破坏，不掉落。它自己的方块
+     * 实体类型把货品保存在区块里。由 SparkDlcItems.registerRoleItems() 在所有既有物品之后注册，保持既有注册顺序。
+     */
+
+    public static final Identifier VENDING_MACHINE_ID = SparkDLC.id("vending_machine");
+
+    private static Block vendingMachine;
+
+    public static synchronized void registerVendingMachine() {
+        if (vendingMachine != null) {
+            return;
+        }
+        Block machine = Registry.register(Registries.BLOCK, VENDING_MACHINE_ID, new VendingMachineBlock(
+                AbstractBlock.Settings.create()
+                        .mapColor(MapColor.DARK_CRIMSON)
+                        .strength(-1.0F, 3_600_000.0F)
+                        .sounds(BlockSoundGroup.METAL)
+                        .nonOpaque()
+                        .dropsNothing()
+                        .pistonBehavior(PistonBehavior.BLOCK)));
+        SparkDlcBlockEntities.registerVendingMachine(machine);
+        Registry.register(Registries.ITEM, VENDING_MACHINE_ID, new BlockItem(machine, new Item.Settings()));
+        vendingMachine = machine;
+    }
+
+    public static Block vendingMachine() {
+        if (vendingMachine == null) {
+            throw new IllegalStateException("SparkDLC vending machine is not registered yet");
+        }
+        return vendingMachine;
     }
 }

@@ -37,6 +37,9 @@ arrow (`sparkdlc:yellowed_wallpaper_arrow_<n|ne|e|se|s|sw|w|nw>`).
 The Shining Neon Pillar (`sparkdlc:shining_neon_pillar`, 闪烁霓虹灯柱, contributed in PR #2 and reworked in review) is
 Wathe's neon pillar that a creative-mode operator can make blink: sneak-right-click with an empty hand opens a screen
 for the lit and dark durations (1-600 s) or a random mode (3-8 s per phase).
+The Vending Machine (`sparkdlc:vending_machine`, 售货机, owner 2026-12-01) is a two-block-tall map-maker machine with as
+many slots as its editor fills, in pages of 15: a creative-mode operator sneak-right-clicks it to set each slot's goods, currency (coins, mana, Time Stamps,
+traffic or hao) and price, and players right-click it to buy during a round; the goods show behind its glass.
 城崎诺亚 Noa Jogasaki (`sparkdlc:noa`, contributed in PR #186 and reworked in review) is a civilian painter whose
 sanity never drains on its own and never returns from tasks, and whose shared ability key (G) paints a random reward
 from one of two tables chosen by her sanity, with a 60 s cooldown.
@@ -2651,6 +2654,37 @@ Current build baseline:
     end of `SparkDLCClient.registerOwnRoleClient`) opens `ShiningNeonPillarScreen`.
   - Resources: blockstate is Wathe's `neon_pillar` variants on Wathe's models; item model Wathe's unlit pillar; loot
     drops itself; `minecraft:mineable/pickaxe` lists it, like Wathe's pillar.
+- `block/vending/` + `SparkDlcBlocks.registerVendingMachine()` + `SparkDlcBlockEntities` (owner 2026-12-01): the Vending
+  Machine. `VendingMachineBlock` is two blocks tall (`facing`, `half`, door-like: one half without the other turns to
+  air), a fixture like the sabotage blocks (unbreakable outside creative, no drops, `nonOpaque`). Registered last in
+  `SparkDlcItems.registerRoleItems()`, after the Fruit Vendor's fruit.
+  - Goods: the lower half's `sparkdlc:vending_machine` block entity keeps a list of `VendingOffer`s (stack with count
+    and components, `VendingCurrency`, price 0-9999), unlimited (owner 2026-12-01: "货位不限"; `MAX_OFFERS` = 900 is
+    only a safety bound), gaps kept and trailing empty slots dropped. Pages of 15 (`PAGE_SIZE`: 3 columns × 5
+    shelves, slot = page × 15 + row × 3 + column, row 0 the top shelf, column 0 the viewer's left); the window shows
+    page 1, the editor and the shop page through them. Saved under `offers` (only non-empty slots, each with its `slot`; the currency by its
+    saved name, an unknown one reads as coins), copied by the lobby map reset and sent to clients with the chunk and on
+    every save, because the window shows them. Buying never changes them: stock is unlimited.
+  - Who: editing is `isCreativeLevelTwoOp()` with a sneak-right-click (empty hand), like the neon pillar; anyone else's
+    right-click on either half opens the shop. Buying needs `GameFunctions.isPlayerPlayingAndAlive`, no spectator and
+    no restricted wraith; a creative-mode player buys for free (testing outside a round).
+  - Payment (`VendingPayment`): coins follow Wathe's shop through `KillerTeamEconomyService` (`availableForPurchase`,
+    then `personalBalanceAfterPurchase` after delivery, so a killer spends the team purse after their own coins and
+    the wallet rules apply); mana through `WitchPlayerComponent`; Time Stamps through
+    `TimeStealerStampService.purchase` (entry id `sparkdlc:vending_machine`, so the stamp purchase record names it);
+    traffic through the Koko component and hao through the Sphinx Hao component, each only for its own role (anyone
+    else holds none and cannot buy those offers). Every charge is atomic with the delivery, Wathe's
+    `ShopEntry.insertStackInFreeSlot`: no free hotbar slot, nothing charged.
+  - Payloads: `vending_machine_view` (S2C: open shop, refresh the open shop after a purchase with balances and the
+    result line, or open the editor), `vending_machine_buy` and `vending_machine_save` (C2S; one packet per page, `start` / `total` / up to 15 offers,
+    because a client payload is limited to 32 KiB), registered by
+    `block/vending/VendingMachinePackets` from `SparkDlcPackets.registerItemsAndSystems`. Policy rows `role_kit`: the
+    buy row copies `wathe:storebuy`, the save row is allowed everywhere. The receivers re-check reach
+    (`canInteractWithBlockAt(pos, 1.0)` for either half), the block, the permission, and for a purchase that the slot
+    still holds the offer the buyer saw.
+  - Client: `client.block.vending.VendingMachineClient` (called at the end of `SparkDLCClient.registerOwnRoleClient`)
+    opens `VendingShopScreen` / `VendingEditorScreen`, registers the translucent render layer (glass) and
+    `VendingMachineBlockEntityRenderer`, which stands the goods on the five shelves behind the glass.
 - `SparkDlcBlocks.registerDampCarpets()` (PR #3, reworked in review): two map-maker props, pure decoration. The Damp
   Carpet (`sparkdlc:damp_carpet`, 潮湿的地毯) is vanilla's `CarpetBlock` and the Damp Carpet (Full Block)
   (`sparkdlc:damp_carpet_block`, 潮湿的地毯（完整方块）) a plain `Block`, with brown carpet / wool settings (map colour,

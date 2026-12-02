@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.net;
 
 import dev.caecorthus.sparkdlc.block.ShiningNeonPillarPackets;
+import dev.caecorthus.sparkdlc.block.vending.VendingMachinePackets;
 import dev.caecorthus.sparkdlc.economy.SyncKillerTeamEconomyS2CPacket;
 import dev.caecorthus.sparkdlc.item.m67.M67Packets;
 import dev.caecorthus.sparkdlc.role.civilian.accountant.AccountantPassbookService;
@@ -136,6 +137,9 @@ public final class SparkDlcPackets {
         // Shining neon pillar (a map-maker block): the settings screen and the settings it sends back.
         // 闪烁霓虹灯柱（供地图作者使用的方块）：设置界面及其回传的设置。
         ShiningNeonPillarPackets.register();
+        // Vending machine (a map-maker block): the shop / editor view, purchases and the editor's save.
+        // 售货机（供地图作者使用的方块）：商店 / 编辑视图、购买与编辑保存。
+        VendingMachinePackets.register();
     }
 
     /** Civilian roles. / 平民职业。 */

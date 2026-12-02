@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.achievement.AchievementGalaxy;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementAdvancements;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementClientState;
 import dev.caecorthus.sparkdlc.client.block.ShiningNeonPillarClient;
+import dev.caecorthus.sparkdlc.client.block.vending.VendingMachineClient;
 import dev.caecorthus.sparkdlc.client.config.SparkDlcConfigManager;
 import dev.caecorthus.sparkdlc.client.creative.NoellesCreativeEntries;
 import dev.caecorthus.sparkdlc.client.economy.KillerTeamEconomyClientHooks;
@@ -623,6 +624,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // Shining neon pillar (PR #2, a map-maker block registered with the role items): its settings screen receiver.
         // 闪烁霓虹灯柱（PR #2，随职业物品注册的地图作者方块）：其设置界面的接收器。
         ShiningNeonPillarClient.register();
+        // Vending machine (a map-maker block registered with the role items): its glass render layer, the renderer
+        // of the goods behind the glass and the receiver of its shop and editor views.
+        // 售货机（随职业物品注册的地图作者方块）：玻璃的渲染层、玻璃后货品的渲染器，以及商店与编辑视图的接收器。
+        VendingMachineClient.register();
         // Discoverer Night Vision line (PR #12, role-owned HUD), appended last; the request itself rides the shared
         // ability key below. / 探索者夜视行（PR #12，职业自有 HUD），追加在最后；请求本身走下方的共享技能键。
         DiscovererClientModule.init();

@@ -1512,6 +1512,10 @@ public final class SparkDlcItems {
                         .nutrition(2).saturationModifier(0.2F).alwaysEdible().build()),
                         EffectFruitItem.Kind.ENLIGHTENMENT_BERRY)
         );
+        // The vending machine (owner 2026-12-01, a map-maker block with its block entity type), appended after every
+        // existing item and block so earlier raw ids keep their order.
+        // 售货机（所有者 2026-12-01，供地图作者使用的方块及其方块实体类型），追加在所有既有物品与方块之后，保持既有 id 顺序不变。
+        SparkDlcBlocks.registerVendingMachine();
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;

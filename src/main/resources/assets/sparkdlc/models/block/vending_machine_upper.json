@@ -1,0 +1,661 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "sparkdlc:block/vending_machine_side_lower",
+    "back_upper": "sparkdlc:block/vending_machine_back_upper",
+    "front_upper": "sparkdlc:block/vending_machine_front_upper",
+    "glass_upper": "sparkdlc:block/vending_machine_glass_upper",
+    "interior_side_upper": "sparkdlc:block/vending_machine_interior_side_upper",
+    "interior_upper": "sparkdlc:block/vending_machine_interior_upper",
+    "parts": "sparkdlc:block/vending_machine_parts",
+    "shelf": "sparkdlc:block/vending_machine_shelf",
+    "side_upper": "sparkdlc:block/vending_machine_side_upper",
+    "top": "sparkdlc:block/vending_machine_top"
+  },
+  "elements": [
+    {
+      "name": "body back",
+      "from": [
+        1,
+        0,
+        9
+      ],
+      "to": [
+        15,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            0,
+            15,
+            16
+          ],
+          "texture": "#interior_upper"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            7,
+            16
+          ],
+          "texture": "#side_upper"
+        },
+        "south": {
+          "uv": [
+            1,
+            0,
+            15,
+            16
+          ],
+          "texture": "#back_upper",
+          "cullface": "south"
+        },
+        "west": {
+          "uv": [
+            7,
+            0,
+            0,
+            16
+          ],
+          "texture": "#side_upper"
+        },
+        "up": {
+          "uv": [
+            1,
+            9,
+            15,
+            16
+          ],
+          "texture": "#top",
+          "cullface": "up"
+        }
+      }
+    },
+    {
+      "name": "control column",
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        4,
+        14,
+        9
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12,
+            2,
+            15,
+            16
+          ],
+          "texture": "#front_upper"
+        },
+        "east": {
+          "uv": [
+            7,
+            2,
+            15,
+            16
+          ],
+          "texture": "#interior_side_upper"
+        },
+        "west": {
+          "uv": [
+            15,
+            2,
+            7,
+            16
+          ],
+          "texture": "#side_upper"
+        }
+      }
+    },
+    {
+      "name": "left pilaster",
+      "from": [
+        14,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        14,
+        9
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            2,
+            2,
+            16
+          ],
+          "texture": "#front_upper"
+        },
+        "east": {
+          "uv": [
+            7,
+            2,
+            15,
+            16
+          ],
+          "texture": "#side_upper"
+        },
+        "west": {
+          "uv": [
+            15,
+            2,
+            7,
+            16
+          ],
+          "texture": "#interior_side_upper"
+        }
+      }
+    },
+    {
+      "name": "cabinet top",
+      "from": [
+        1,
+        14,
+        1
+      ],
+      "to": [
+        15,
+        16,
+        9
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            7,
+            0,
+            15,
+            2
+          ],
+          "texture": "#side_upper"
+        },
+        "west": {
+          "uv": [
+            15,
+            0,
+            7,
+            2
+          ],
+          "texture": "#side_upper"
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            15,
+            9
+          ],
+          "texture": "#top",
+          "cullface": "up"
+        },
+        "down": {
+          "uv": [
+            0,
+            8,
+            14,
+            16
+          ],
+          "texture": "#parts",
+          "shade": false
+        }
+      }
+    },
+    {
+      "name": "header crown",
+      "from": [
+        1,
+        14,
+        0
+      ],
+      "to": [
+        15,
+        16,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            0,
+            15,
+            2
+          ],
+          "texture": "#parts",
+          "shade": false
+        },
+        "east": {
+          "uv": [
+            0,
+            4,
+            1,
+            6
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            0,
+            4,
+            1,
+            6
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            1,
+            2,
+            15,
+            3
+          ],
+          "texture": "#parts",
+          "cullface": "up"
+        },
+        "down": {
+          "uv": [
+            1,
+            3,
+            15,
+            4
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "shelf 3",
+      "from": [
+        4,
+        0,
+        2
+      ],
+      "to": [
+        14,
+        0.2,
+        9
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            10,
+            8.4
+          ],
+          "texture": "#shelf"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            10,
+            7
+          ],
+          "texture": "#shelf"
+        }
+      }
+    },
+    {
+      "name": "shelf 4",
+      "from": [
+        4,
+        4.3,
+        2
+      ],
+      "to": [
+        14,
+        4.8,
+        9
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            10,
+            9
+          ],
+          "texture": "#shelf"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            10,
+            7
+          ],
+          "texture": "#shelf"
+        },
+        "down": {
+          "uv": [
+            0,
+            10,
+            10,
+            15
+          ],
+          "texture": "#shelf"
+        }
+      }
+    },
+    {
+      "name": "shelf 5",
+      "from": [
+        4,
+        8.9,
+        2
+      ],
+      "to": [
+        14,
+        9.4,
+        9
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            8,
+            10,
+            9
+          ],
+          "texture": "#shelf"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            10,
+            7
+          ],
+          "texture": "#shelf"
+        },
+        "down": {
+          "uv": [
+            0,
+            10,
+            10,
+            15
+          ],
+          "texture": "#shelf"
+        }
+      }
+    },
+    {
+      "name": "glass",
+      "from": [
+        4,
+        0,
+        1.9
+      ],
+      "to": [
+        14,
+        14,
+        2
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            2,
+            12,
+            16
+          ],
+          "texture": "#glass_upper"
+        }
+      }
+    },
+    {
+      "name": "lit placard",
+      "from": [
+        1,
+        9,
+        0.75
+      ],
+      "to": [
+        4,
+        13,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12,
+            3,
+            15,
+            7
+          ],
+          "texture": "#front_upper",
+          "shade": false
+        },
+        "east": {
+          "uv": [
+            1,
+            6,
+            2,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            1,
+            6,
+            2,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            1,
+            6,
+            2,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "down": {
+          "uv": [
+            1,
+            6,
+            2,
+            7
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "coin plate",
+      "from": [
+        1,
+        5,
+        0.75
+      ],
+      "to": [
+        4,
+        8,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            12,
+            8,
+            15,
+            11
+          ],
+          "texture": "#front_upper"
+        },
+        "east": {
+          "uv": [
+            1,
+            6,
+            2,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            1,
+            6,
+            2,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            1,
+            6,
+            2,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "down": {
+          "uv": [
+            1,
+            6,
+            2,
+            7
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "button",
+      "from": [
+        2,
+        1,
+        0.5
+      ],
+      "to": [
+        3,
+        2,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            13,
+            14,
+            14,
+            15
+          ],
+          "texture": "#front_upper"
+        },
+        "east": {
+          "uv": [
+            9,
+            6,
+            10,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            9,
+            6,
+            10,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            9,
+            6,
+            10,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "down": {
+          "uv": [
+            9,
+            6,
+            10,
+            7
+          ],
+          "texture": "#parts"
+        }
+      }
+    },
+    {
+      "name": "button",
+      "from": [
+        2,
+        3,
+        0.5
+      ],
+      "to": [
+        3,
+        4,
+        1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            13,
+            12,
+            14,
+            13
+          ],
+          "texture": "#front_upper"
+        },
+        "east": {
+          "uv": [
+            9,
+            6,
+            10,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "west": {
+          "uv": [
+            9,
+            6,
+            10,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "up": {
+          "uv": [
+            9,
+            6,
+            10,
+            7
+          ],
+          "texture": "#parts"
+        },
+        "down": {
+          "uv": [
+            9,
+            6,
+            10,
+            7
+          ],
+          "texture": "#parts"
+        }
+      }
+    }
+  ]
+}

@@ -17,10 +17,15 @@ import net.minecraft.registry.entry.RegistryEntry;
  * removes them: {@code minor_bleeding}, {@code moderate_bleeding}, {@code heavy_bleeding},
  * {@code catastrophic_bleeding} (one for each tier that some part bleeds at, amplifier = the number of parts at that
  * tier - 1; bleeding is per part, so several can show at once), {@code pain}, {@code tremor}, {@code broken_leg} and
- * {@code broken_arm} (amplifier = impaired limbs of that kind - 1). Input effects are given by whoever grants them,
- * with the duration they choose ({@code /effect} works too), and only read here: {@code sedation} and
+ * {@code broken_arm} (amplifier = the limbs of that kind that are fractured and not destroyed - 1). The two fracture
+ * effects have the same icon, so only one of them draws it on the HUD: {@code broken_arm} is given without its HUD
+ * icon ({@code StatusEffectInstance#shouldShowIcon}) while {@code broken_leg} is on, and gets it back when
+ * {@code broken_leg} goes; both effects stay on, each with its own name. Input effects are given by whoever grants
+ * them, with the duration they choose ({@code /effect} works too), and only read here: {@code sedation} and
  * {@code last_stand} sedate, {@code fear} brings Tremor, {@code bloodlust} is an indicator with no effect yet. A
- * destroyed stomach has no effect of its own (owner 2026-12-01: the abdomen going dark on the body HUD shows it).</p>
+ * destroyed part has no effect of its own (owner 2026-12-01: the part going dark on the body HUD shows it): not the
+ * stomach, and not a limb, which is still impaired for every rule but raises no fracture effect, its own fracture
+ * included until the limb is restored.</p>
  *
  * 伤病状态的状态效果，由 {@code SparkDLC#registerBodyHealth} 注册一次。稳定 id（全部为 {@code sparkdlc:}）；图标为
  * {@code textures/mob_effect/<id>.png}，名称为 {@code effect.sparkdlc.<id>}。
@@ -29,9 +34,12 @@ import net.minecraft.registry.entry.RegistryEntry;
  * 无限、无粒子、显示图标，被其他东西移除时会补回：{@code minor_bleeding}、{@code moderate_bleeding}、{@code heavy_bleeding}、
  * {@code catastrophic_bleeding}（每个有部位处于的出血等级一个，等级 = 处于该等级的部位数 - 1；出血按部位计，因此可同时显示
  * 多个）、{@code pain}、{@code tremor}、{@code broken_leg} 与
- * {@code broken_arm}（等级 = 该类受损肢体数 - 1）。输入效果由授予者给出，持续时间由其决定（{@code /effect} 同样可用），这里只读取：
- * {@code sedation} 与 {@code last_stand} 带来镇静，{@code fear} 带来战栗，{@code bloodlust} 只是标记，暂无效果。胃部损毁没有
- * 自己的效果（所有者 2026-12-01：由部位血量 HUD 上腹部变暗来显示）。</p>
+ * {@code broken_arm}（等级 = 该类已骨折且未损毁的肢体数 - 1）。两个骨折效果的图标相同，因此 HUD 上只有一个绘制图标：
+ * {@code broken_leg} 存在时，{@code broken_arm} 不带 HUD 图标（{@code StatusEffectInstance#shouldShowIcon}），
+ * {@code broken_leg} 消失后取回；两个效果都保留，各有自己的名称。输入效果由授予者给出，持续时间由其决定（{@code /effect}
+ * 同样可用），这里只读取：{@code sedation} 与 {@code last_stand} 带来镇静，{@code fear} 带来战栗，{@code bloodlust} 只是标记，
+ * 暂无效果。损毁的部位没有自己的效果（所有者 2026-12-01：由部位血量 HUD 上该部位变暗来显示）：胃部如此，肢体也如此——损毁的肢体在
+ * 各项规则里仍算受损，但不带来骨折效果，其自身的骨折在肢体恢复之前也不显示。</p>
  */
 public final class BodyConditionEffects {
     private static RegistryEntry<StatusEffect> minorBleeding;

@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.health;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import net.minecraft.enchantment.EnchantmentHelper;
+import net.minecraft.entity.DamageUtil;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
@@ -33,7 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * ({@link BodyDamageRules#fromVanilla}, ×10) on the parts the source names ({@link #targetsOf}). Everything that
  * already vetoes or shapes vanilla damage before {@code applyDamage} still does (invulnerability and the hurt
  * cooldown, the damage game rules, a blocking shield, the {@code ALLOW_DAMAGE} listeners and the cancels on
- * {@code damage()}); protection enchantments and absorption are not applied, and neither is vanilla's own Resistance
+ * {@code damage()}); absorption is not applied, and neither is vanilla's own Resistance
  * step: the effect reaches the pool as a registered immunity that scales every hit by vanilla's factor (registered
  * last in {@code SparkDLC#registerBodyHitRules}, owner revision 2026-12-01). A difficulty-scaled source
  * (explosions, mobs) is already 0 in Wathe's PEACEFUL round. A feature whose weapon hits by a vanilla attack says
@@ -56,6 +58,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * kept off any piece the pool counts as armour ({@link #keepsVanillaWearOff},
  * {@code mixin.health.LivingEntityBodyArmorWearMixin}). Vanilla's own quarter off a helmeted head for an anvil or a falling block (also in {@code damage()}, for any head
  * item) still comes first, as it always did.</p>
+ *
+ * <p>Protection enchantments (owner 2026-12-01) come after the armour, as vanilla's enchantment step in
+ * {@code modifyAppliedDamage} does ({@link #enchantmentPassThrough}): vanilla's protection of everything worn, boots
+ * included, one factor for the whole body that shrinks the body points of an armoured hit, Projectile, Blast and Fire
+ * Protection and Feather Falling for their own sources, a source in {@code BYPASSES_ARMOR} included. The armour
+ * formula and the wear keep the vanilla amount. A hit that meets no armour by design
+ * ({@link BodyHit.Builder#unarmored}, a condition) meets no enchantment either, nor does a source in
+ * {@code BYPASSES_EFFECTS} or {@code BYPASSES_ENCHANTMENTS}.</p>
  *
  * <p>A hit with an amount of its own for each part ({@link #damageEachPartThroughArmor}) is what an area weapon
  * calls, once per victim, with everything about the hit in that one call; its armour is the same, on the sum of the
@@ -82,7 +92,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * {@link HealthModeComponent} 开启时，{@code mixin.health.PlayerEntityBodyDamageMixin} 先把同一个伤害量交给
  * {@link #onVanillaDamage}，由它折算为部位伤害（{@link BodyDamageRules#fromVanilla}，×10），落在伤害来源指明的部位上
  * （{@link #targetsOf}）。凡是在 {@code applyDamage} 之前就否决或改变原版伤害的逻辑依然有效（无敌与受击冷却、伤害类游戏
- * 规则、举起的盾牌、{@code ALLOW_DAMAGE} 监听器以及对 {@code damage()} 的取消）；保护附魔与伤害吸收不参与计算，原版自身的
+ * 规则、举起的盾牌、{@code ALLOW_DAMAGE} 监听器以及对 {@code damage()} 的取消）；伤害吸收不参与计算，原版自身的
  * 抗性提升步骤也不参与：该效果以一项已注册的免疫作用于血量池，按原版系数缩放每一击（在
  * {@code SparkDLC#registerBodyHitRules} 中最后注册，所有者修订 2026-12-01）。
  * 随难度缩放的来源（爆炸、怪物）在 Wathe 的和平难度对局中本来就是 0。武器以原版攻击命中的功能通过 {@link VanillaHitRule}
@@ -99,6 +109,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 剩下的原版损耗，即 {@code damage()} 中的 {@code damageHelmet}，不作用于血量池视为护甲的任何穿戴物（{@link #keepsVanillaWearOff}，
  * {@code mixin.health.LivingEntityBodyArmorWearMixin}）。原版对戴着头部物品时铁砧或下落方块伤害先减去四分之一（同在
  * {@code damage()} 中，任何头部物品都会触发）仍一如既往地先行生效。</p>
+ *
+ * <p>保护类附魔（所有者 2026-12-01）在护甲之后生效，与原版 {@code modifyAppliedDamage} 中的附魔步骤一致
+ * （{@link #enchantmentPassThrough}）：按原版统计全身穿戴（包括靴子）的保护值，以一个作用于全身的系数缩小带护甲受击的部位伤害
+ * 点数；弹射物保护、爆炸保护、火焰保护与摔落缓冲只对各自的来源生效，属于 {@code BYPASSES_ARMOR} 的来源同样适用。护甲公式与
+ * 损耗看到的仍是原版数值。按设计不经过护甲的受击（{@link BodyHit.Builder#unarmored}、伤病状态）同样不经过附魔，属于
+ * {@code BYPASSES_EFFECTS} 或 {@code BYPASSES_ENCHANTMENTS} 的来源也不经过。</p>
  *
  * <p>为每个部位各给一个数值的受击（{@link #damageEachPartThroughArmor}）供范围武器调用：每名受害者一次，这一击的全部信息都在
  * 这一次调用里；护甲规则相同，按各数值之和计算，击杀则是调用方自己的击杀调用。</p>
@@ -681,9 +697,10 @@ public final class BodyDamageService {
      * A hit of the vanilla damage {@code amount} from {@code source} on {@code targets} of {@code victim}, through
      * the armour the victim wears (see the class comment): {@link BodyDamageRules#fromVanilla} body points, each
      * target's share behind its own pass-through factor ({@link #armorPassThrough}), then the wear of every piece
-     * that reduced a share, then the kill as in {@link #damage} when the pool is lethal. A source in
-     * {@code BYPASSES_ARMOR}, or a victim who wears no piece that protects ({@link BodyArmor#protects}), is exactly
-     * {@link #damage} of the same body points. {@code source} decides only whether armour is bypassed; who the
+     * that reduced a share, then the kill as in {@link #damage} when the pool is lethal. Protection enchantments shrink
+     * the body points first (see the class comment). A source in {@code BYPASSES_ARMOR} meets the enchantments alone;
+     * a victim who wears no piece that protects ({@link BodyArmor#protects}) and no protection enchantment that answers
+     * the source takes exactly {@link #damage} of the same body points. {@code source} decides only whether armour and enchantments apply; who the
      * killer is and why are the caller's {@code killer} and {@code deathReason}. Not gated ({@link #applies}); this
      * is what a weapon that deals body damage calls when it has nothing more to say about its hit (no origin, no
      * piercing: otherwise {@link #land(BodyHit, Runnable)}). The rules are asked first and the outcome says what
@@ -691,8 +708,9 @@ public final class BodyDamageService {
      * 来自 {@code source}、原版伤害量为 {@code amount} 的一击落在 {@code victim} 的 {@code targets} 上，并经过其穿戴的护甲
      * （见类注释）：折算为 {@link BodyDamageRules#fromVanilla} 点部位伤害，每个目标部位的份额先乘以各自的穿透系数
      * （{@link #armorPassThrough}），然后损耗每件减免过份额的穿戴物，最后在血量池致死时按 {@link #damage} 的方式击杀。
-     * 来源属于 {@code BYPASSES_ARMOR}，或受害者没有穿戴任何提供防护的物品（{@link BodyArmor#protects}）时，与同等点数的
-     * {@link #damage} 完全一致。{@code source} 只决定是否无视护甲；凶手与死因由调用方的 {@code killer} 与 {@code deathReason}
+     * 保护类附魔先缩小部位伤害点数（见类注释）。来源属于 {@code BYPASSES_ARMOR} 时只经过附魔；受害者既没有穿戴任何提供
+     * 防护的物品（{@link BodyArmor#protects}），也没有对该来源生效的保护类附魔时，与同等点数的 {@link #damage} 完全一致。{@code source} 只决定护甲与附魔
+     * 是否适用；凶手与死因由调用方的 {@code killer} 与 {@code deathReason}
      * 给出。不做开关判断（{@link #applies}）；造成部位伤害的武器在对这一击没有更多说明时调用它（没有来源位置、没有穿透：否则用
      * {@link #land(BodyHit, Runnable)}）。先询问规则，返回值说明发生了什么。
      */
@@ -756,6 +774,14 @@ public final class BodyDamageService {
     private static boolean strikeShared(BodyHit hit, BodyHealthComponent pool, int damage, float amount) {
         ServerPlayerEntity victim = hit.victim();
         Set<BodyPart> targets = hit.sharedTargets();
+        // Protection enchantments shrink the body points of the whole hit (one rounding, overflow included); the
+        // armour formula and the wear keep seeing the vanilla amount, as vanilla's enchantment step comes after both.
+        // 保护类附魔缩小整击的部位伤害点数（只取整一次，溢出也包括在内）；护甲公式与损耗看到的仍是原版数值，因为原版的附魔
+        // 步骤在两者之后。
+        float enchantments = hit.armored() ? enchantmentPassThrough(victim, hit.source()) : 1.0F;
+        if (enchantments < 1.0F) {
+            damage = BodyDamageRules.fromVanilla(amount * enchantments, pool.totalMaxHealth());
+        }
         float[] passThrough = hit.armored() && !hit.source().isIn(DamageTypeTags.BYPASSES_ARMOR)
                 ? armorPassThrough(victim, amount)
                 : null;
@@ -793,9 +819,12 @@ public final class BodyDamageService {
         float amount = 0.0F;
         int damageInAll = 0;
         int wholePool = pool.totalMaxHealth();
+        // As in strikeShared: the enchantments shrink each part's body points, the armour sees the vanilla amounts.
+        // 与 strikeShared 相同：附魔缩小每个部位的部位伤害点数，护甲看到的是原版数值。
+        float enchantments = hit.armored() ? enchantmentPassThrough(victim, hit.source()) : 1.0F;
         for (int part = 0; part < PART_COUNT; part++) {
-            damage[part] = BodyDamageRules.fromVanilla(amounts[part], wholePool);
-            if (damage[part] > 0) {
+            if (BodyDamageRules.fromVanilla(amounts[part], wholePool) > 0) {
+                damage[part] = BodyDamageRules.fromVanilla(amounts[part] * enchantments, wholePool);
                 amount += amounts[part];
                 damageInAll += damage[part];
             }
@@ -881,6 +910,30 @@ public final class BodyDamageService {
             }
         }
         return passThrough;
+    }
+
+    /**
+     * The share of a hit from {@code source} that {@code victim}'s protection enchantments let through, {@code 0.2..1}:
+     * vanilla's enchantment step of {@code LivingEntity.modifyAppliedDamage}. The protection is
+     * {@code EnchantmentHelper.getProtectionAmount} over everything worn, each enchantment counting in the slots it
+     * names itself, so boots count for the whole body as in vanilla (Protection on any piece, Projectile, Blast and
+     * Fire Protection for their sources, Feather Falling for a fall); the factor is
+     * {@code DamageUtil.getInflictedDamage}'s {@code 1 − min(20, protection) / 25}. Unlike armour it is not scaled by
+     * durability, as in vanilla. 1 for a source in {@code BYPASSES_EFFECTS} or {@code BYPASSES_ENCHANTMENTS}, the two
+     * tags vanilla skips this step for. Reads only.
+     * 来自 {@code source} 的一击中，{@code victim} 的保护类附魔放过的比例，{@code 0.2..1}：即原版
+     * {@code LivingEntity.modifyAppliedDamage} 中的附魔步骤。保护值为 {@code EnchantmentHelper.getProtectionAmount} 对全身穿戴的
+     * 统计，每个附魔只在它自己指定的槽位生效，因此靴子与原版一样为全身提供保护（任意部位上的保护、对应来源的弹射物保护、爆炸保护、
+     * 火焰保护、摔落时的摔落缓冲）；系数为 {@code DamageUtil.getInflictedDamage} 的 {@code 1 − min(20, 保护值) / 25}。与护甲不同，
+     * 它与原版一样不随耐久缩放。来源属于 {@code BYPASSES_EFFECTS} 或 {@code BYPASSES_ENCHANTMENTS}（原版跳过这一步的两个标签）时
+     * 为 1。只读。
+     */
+    private static float enchantmentPassThrough(ServerPlayerEntity victim, DamageSource source) {
+        if (source.isIn(DamageTypeTags.BYPASSES_EFFECTS) || source.isIn(DamageTypeTags.BYPASSES_ENCHANTMENTS)) {
+            return 1.0F;
+        }
+        float protection = EnchantmentHelper.getProtectionAmount(victim.getServerWorld(), victim, source);
+        return protection > 0.0F ? DamageUtil.getInflictedDamage(1.0F, protection) : 1.0F;
     }
 
     /**

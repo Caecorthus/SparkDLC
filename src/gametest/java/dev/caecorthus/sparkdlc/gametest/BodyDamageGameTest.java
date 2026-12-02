@@ -22,6 +22,8 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheDataComponentTypes;
 import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.enchantment.Enchantment;
+import net.minecraft.enchantment.Enchantments;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
@@ -31,6 +33,7 @@ import net.minecraft.entity.damage.DamageSources;
 import net.minecraft.entity.mob.ZombieEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.ArrowEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
@@ -38,6 +41,8 @@ import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -572,6 +577,86 @@ public final class BodyDamageGameTest implements FabricGameTest {
     }
 
     /**
+     * Protection enchantments in health mode (owner 2026-12-01), as vanilla's enchantment step: one whole-body factor
+     * 1 − min(20, protection) / 25 on the body points, after the armour, boots included; the armour formula and the
+     * wear keep the vanilla amount. Protection IV on boots alone (protection 4, 0.84): a 2-point arrow at the abdomen
+     * is 1.68, 17 points instead of 20, and the boots do not wear. A 10-point arrow behind a diamond chestplate that
+     * carries Protection IV: 8.4, 84 points, through the chestplate's 0.3143 at the vanilla 10 (not 8.4), 26 instead
+     * of 31, and a wear of 10. Feather Falling IV on the boots (12, 0.52) on a 4-point fall, which bypasses armour:
+     * 2.08, 21 points on the legs instead of 40. Blast Protection IV (8, 0.68) on a 2-point blast at the chest: 1.36,
+     * 14. A sonic boom (BYPASSES_ENCHANTMENTS) and a hit that meets no armour by design are not reduced. Vanilla
+     * health never moves.
+     * 血量模式下的保护类附魔（所有者 2026-12-01），与原版附魔步骤一致：在护甲之后，对部位伤害点数乘以一个全身系数
+     * 1 − min(20, 保护值) / 25，靴子也算；护甲公式与损耗看到的仍是原版数值。只有靴子带保护 IV（保护值 4，0.84）：射向腹部的
+     * 2 点箭为 1.68，即 17 点而非 20 点，靴子不损耗。带保护 IV 的钻石胸甲后的 10 点箭：8.4，即 84 点，再乘以胸甲在原版 10
+     * （而非 8.4）下的 0.3143，得 26 而非 31，损耗 10。靴子带摔落缓冲 IV（12，0.52）时 4 点摔落（无视护甲）：2.08，双腿共
+     * 21 点而非 40 点。爆炸保护 IV（8，0.68）下落在胸部的 2 点爆炸：1.36，即 14 点。音爆（BYPASSES_ENCHANTMENTS）与按设计
+     * 不经过护甲的受击不被减免。原版血量始终不变。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void protectionEnchantmentsReduceBodyDamage(TestContext context) {
+        Round round = new Round(context, "enchanted");
+        try {
+            ServerPlayerEntity player = round.player;
+            DamageSources sources = round.world.getDamageSources();
+            endJoinProtection(player);
+            round.begin(true);
+            Vec3d middle = player.getBoundingBox().getCenter();
+
+            ItemStack boots = enchanted(round.world, Items.IRON_BOOTS, Enchantments.PROTECTION, 4);
+            player.equipStack(EquipmentSlot.FEET, boots);
+            ArrowEntity arrow = create(EntityType.ARROW, round.world);
+            arrow.setPosition(middle.x - STRIKE_DISTANCE, middle.y - arrow.getHeight() / 2.0, middle.z);
+            hit(player, sources.arrow(arrow, null), 2.0F);
+            checkPool(round.body, "a 2-point arrow at the abdomen with Protection IV boots",
+                    35, 85, 53, 60, 60, 65, 65);
+            check(boots.getDamage() == 0, "the boots wore by " + boots.getDamage());
+
+            round.body.restoreAll();
+            ItemStack chestplate = enchanted(round.world, Items.DIAMOND_CHESTPLATE, Enchantments.PROTECTION, 4);
+            player.equipStack(EquipmentSlot.FEET, ItemStack.EMPTY);
+            player.equipStack(EquipmentSlot.CHEST, chestplate);
+            hit(player, sources.arrow(arrow, null), 10.0F);
+            checkPool(round.body, "a 10-point arrow behind a Protection IV diamond chestplate",
+                    35, 85, 44, 60, 60, 65, 65);
+            check(chestplate.getDamage() == 10, "the chestplate lost " + chestplate.getDamage() + ", expected 10");
+
+            round.body.restoreAll();
+            player.equipStack(EquipmentSlot.CHEST, ItemStack.EMPTY);
+            player.equipStack(EquipmentSlot.FEET,
+                    enchanted(round.world, Items.IRON_BOOTS, Enchantments.FEATHER_FALLING, 4));
+            hit(player, sources.fall(), 4.0F);
+            int[] fell = values(round.body);
+            check(total(fell) == total(fullPool()) - 21 && fell[BodyPart.HEAD.ordinal()] == 35
+                            && fell[BodyPart.CHEST.ordinal()] == 85,
+                    "a 4-point fall with Feather Falling IV takes 21 from the legs: " + Arrays.toString(fell));
+
+            round.body.restoreAll();
+            player.equipStack(EquipmentSlot.FEET,
+                    enchanted(round.world, Items.IRON_BOOTS, Enchantments.BLAST_PROTECTION, 4));
+            float[] blast = new float[BodyPart.values().length];
+            blast[BodyPart.CHEST.ordinal()] = 2.0F;
+            BodyDamageService.damageEachPartThroughArmor(player, blast, sources.explosion(null, null), null,
+                    GameConstants.DeathReasons.VANILLA_DEATH, () -> { });
+            checkPool(round.body, "a 2-point blast at the chest with Blast Protection IV", 35, 71, 70, 60, 60, 65, 65);
+
+            round.body.restoreAll();
+            player.equipStack(EquipmentSlot.FEET, enchanted(round.world, Items.IRON_BOOTS, Enchantments.PROTECTION, 4));
+            BodyDamageService.damageThroughArmor(player, EnumSet.of(BodyPart.CHEST), 2.0F, sources.sonicBoom(arrow),
+                    null, GameConstants.DeathReasons.VANILLA_DEATH);
+            BodyDamageService.damage(player, EnumSet.of(BodyPart.HEAD), 20, null,
+                    GameConstants.DeathReasons.VANILLA_DEATH);
+            checkPool(round.body, "a sonic boom and an unarmoured hit beside Protection IV", 15, 65, 70, 60, 60, 65, 65);
+
+            check(player.getHealth() == 20.0F, "vanilla health moved in a round: " + player.getHealth());
+            check(!round.game.isPlayerDead(player.getUuid()), "nothing here was lethal");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
      * Nothing changes where the pool does not apply. Health mode off in a round: the pool is untouched and vanilla
      * health does not move either (Wathe's own cancel). Health mode on, but no round, no role, or a player the round
      * counts as dead: the pool is untouched and vanilla health drops as usual.
@@ -1055,6 +1140,14 @@ public final class BodyDamageGameTest implements FabricGameTest {
                 + striker.getEyePos() + " for " + eyes);
         Vec3d look = striker.getRotationVec(1.0F);
         check(look.x > 0.0 && Math.abs(look.z) < 1.0e-6, "the striker looks east at the victim: " + look);
+    }
+
+    /** A new {@code item} with {@code enchantment} at {@code level}. / 带有 {@code level} 级 {@code enchantment} 的新 {@code item}。 */
+    private static ItemStack enchanted(ServerWorld world, Item item, RegistryKey<Enchantment> enchantment, int level) {
+        ItemStack stack = new ItemStack(item);
+        stack.addEnchantment(world.getRegistryManager().get(RegistryKeys.ENCHANTMENT).getEntry(enchantment)
+                .orElseThrow(), level);
+        return stack;
     }
 
     private static <T extends Entity> T create(EntityType<T> type, ServerWorld world) {

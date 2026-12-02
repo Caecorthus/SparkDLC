@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.entity.NinjaShurikenEntity;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
@@ -125,7 +126,7 @@ public final class ProjectileBodyHitGameTest implements FabricGameTest {
     private static final double LEG_HEIGHT = 0.35;
     private static final double ABDOMEN_HEIGHT = 0.85;
     private static final double HEAD_HEIGHT = 1.62;
-    private static final int FULL_POOL = 440;
+    private static final int FULL_POOL = BodyHealthRules.TOTAL_MAX;
     private static final List<Kill> KILLS = new ArrayList<>();
     /**
      * Each victim's pool total when Wathe was last asked to kill it in a round; a committed death restores the pool
@@ -192,7 +193,7 @@ public final class ProjectileBodyHitGameTest implements FabricGameTest {
             psycho.psychoTicks = 200;
             psycho.armour = 1;
             fly(shuriken(round.world, thrower, victim.getPos().add(0.0, HEAD_HEIGHT, 2.0), motion));
-            check(body.totalHealth() == 440 && psycho.getArmour() == 0 && round.kills().isEmpty(),
+            check(body.totalHealth() == FULL_POOL && psycho.getArmour() == 0 && round.kills().isEmpty(),
                     "psycho armour did not take the shuriken: " + body.totalHealth() + ", armour " + psycho.getArmour());
             psycho.psychoTicks = 0;
 
@@ -531,7 +532,7 @@ public final class ProjectileBodyHitGameTest implements FabricGameTest {
             psycho.psychoTicks = 200;
             psycho.armour = 1;
             PotionBackblastService.fire(gunner, SOUTH, false);
-            check(body.totalHealth() == 440 && psycho.getArmour() == 0 && round.kills().isEmpty(),
+            check(body.totalHealth() == FULL_POOL && psycho.getArmour() == 0 && round.kills().isEmpty(),
                     "psycho armour did not take the backblast");
             psycho.psychoTicks = 0;
 
@@ -597,7 +598,7 @@ public final class ProjectileBodyHitGameTest implements FabricGameTest {
             psycho.psychoTicks = 200;
             psycho.armour = 1;
             PartygoerBite.bite(partygoer, prey, null, false);
-            check(body.totalHealth() == 440 && psycho.getArmour() == 0, "psycho armour did not take the bite");
+            check(body.totalHealth() == FULL_POOL && psycho.getArmour() == 0, "psycho armour did not take the bite");
 
             // The last bite: forced, through the psycho armour still on. / 最后一口：强制，无视仍在的疯魔护甲。
             psycho.armour = 1;
@@ -684,7 +685,8 @@ public final class ProjectileBodyHitGameTest implements FabricGameTest {
             proxy.setStackInHand(Hand.MAIN_HAND, ItemStack.EMPTY);
             place(proxy, visible, victim.getPos().add(0.0, 0.0, -2.0));
             MagicianPlaybackActionExecutor.execute(owner, proxy, visible, MagicianRecordedAction.attack(0));
-            check(body.totalHealth() == 440 && round.kills().isEmpty(), "a replayed punch hurt: " + body.totalHealth());
+            check(body.totalHealth() == FULL_POOL && round.kills().isEmpty(),
+                    "a replayed punch hurt: " + body.totalHealth());
 
             // Health mode off: the shot in the leg kills outright. / 血量模式关闭：打中腿部的一枪直接击杀。
             round.mode.setEnabled(false);
@@ -1053,7 +1055,7 @@ public final class ProjectileBodyHitGameTest implements FabricGameTest {
     }
 
     private static int[] fullPool() {
-        return new int[] {35, 85, 70, 60, 60, 65, 65};
+        return new int[] {35, 85, 70, 60, 60, 65, 65, 20, 20};
     }
 
     private static void checkPool(BodyHealthComponent body, String what, int... expected) {

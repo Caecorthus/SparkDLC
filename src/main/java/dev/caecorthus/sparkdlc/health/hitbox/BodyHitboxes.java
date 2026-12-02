@@ -55,11 +55,11 @@ public final class BodyHitboxes {
     /**
      * Server only. The pose of {@code target} right now, with the body yaw the server tracks and nothing rewound:
      * what an effect with no aiming client behind it (a blast) meets. {@link BodyHitboxRules#frame},
-     * {@link BodyHitboxRules#boxes(BodyPose)} and {@link BodyHitboxRules#strike} turn it into the seven boxes and
+     * {@link BodyHitboxRules#boxes(BodyPose)} and {@link BodyHitboxRules#strike} turn it into the nine boxes and
      * answer whether a ray strikes one.
      * 仅服务端。{@code target} 此刻的姿态，采用服务端推算的身体偏航角，不做任何回溯：背后没有瞄准客户端的效果（爆炸）所面对的
      * 正是它。{@link BodyHitboxRules#frame}、{@link BodyHitboxRules#boxes(BodyPose)} 与 {@link BodyHitboxRules#strike}
-     * 把它转换为七个箱体，并回答射线是否击中其中之一。
+     * 把它转换为九个箱体，并回答射线是否击中其中之一。
      */
     public static BodyPose currentPose(PlayerEntity target) {
         return BodyPoseHistory.currentPose(target);

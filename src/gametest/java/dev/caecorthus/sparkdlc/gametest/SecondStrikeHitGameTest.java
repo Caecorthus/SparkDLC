@@ -99,9 +99,9 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
 
     private static final Set<BodyPart> HEAD = EnumSet.of(BodyPart.HEAD);
     private static final Set<BodyPart> CHEST = EnumSet.of(BodyPart.CHEST);
-    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65};
+    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65, 20, 20};
     /** The pool after one 0.1 hit on the chest. */
-    private static final int[] ONE_CLICK = {35, 84, 70, 60, 60, 65, 65};
+    private static final int[] ONE_CLICK = {35, 84, 70, 60, 60, 65, 65, 20, 20};
 
     /**
      * Every consumable shield, alone, against a Second Strike killer: the shield takes the 0.1 hit whole and is spent,
@@ -326,7 +326,7 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             ironMan.applyBuff();
 
             BodyHit blast = BodyHit.of(fiend, round.world.getDamageSources().explosion(null, null), attacker,
-                    GameConstants.DeathReasons.GRENADE).onEachPart(new float[]{9, 9, 9, 9, 9, 9, 9}).build();
+                    GameConstants.DeathReasons.GRENADE).onEachPart(new float[]{9, 9, 9, 9, 9, 9, 9, 9, 9}).build();
             check(blast.offeredToShields() && KillerTraitService.repeatsShieldedHit(blast),
                     "had a shield taken it, this blast would be repeated");
             BodyHitOutcome outcome = BodyDamageService.land(blast, () -> {

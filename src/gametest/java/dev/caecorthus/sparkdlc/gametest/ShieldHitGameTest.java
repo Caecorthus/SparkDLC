@@ -118,7 +118,7 @@ public final class ShieldHitGameTest implements FabricGameTest {
 
     private static final Set<BodyPart> HEAD = EnumSet.of(BodyPart.HEAD);
     private static final Set<BodyPart> CHEST = EnumSet.of(BodyPart.CHEST);
-    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65};
+    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65, 20, 20};
 
     /**
      * Every shield takes a 0.1 hit that a player answers for whole: it is spent (the Democracy Shield pays its flat
@@ -145,7 +145,8 @@ public final class ShieldHitGameTest implements FabricGameTest {
                     outcome = click(victim, attacker);
                     check(outcome == BodyHitOutcome.WOUNDED, shield.name + ": with the layer gone the hit lands: "
                             + outcome);
-                    checkPool(round.body, shield.name + ": the hit after the layer", 35, 84, 70, 60, 60, 65, 65);
+                    checkPool(round.body, shield.name + ": the hit after the layer",
+                            35, 84, 70, 60, 60, 65, 65, 20, 20);
                 }
                 shield.disarm.accept(victim);
             }

@@ -1,6 +1,7 @@
 {
   "targets": [
     "blind_depth",
+    "blind_map",
     "blind_sil",
     "blind_mask",
     "blind_blur_a",
@@ -58,6 +59,10 @@
         {
           "name": "WorldDepthSampler",
           "id": "blind_depth:depth"
+        },
+        {
+          "name": "MapDepthSampler",
+          "id": "blind_map:depth"
         },
         {
           "name": "SilBlurSampler",

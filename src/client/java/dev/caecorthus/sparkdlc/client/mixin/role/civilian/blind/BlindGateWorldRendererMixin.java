@@ -15,12 +15,15 @@ import org.spongepowered.asm.mixin.Mixin;
  * call and sits above every renderer swap (Wathe corpses, NoellesRoles and role-kit morphs, the Pig trait's body,
  * Wraith and Black Raven skins), so none of them can re-add a hidden player; the outermost whole-method wrap also
  * encloses any later injection. {@code EntityRenderDispatcher.render} stays free for GUI and for the Blind's own
- * silhouette pass. Non-player entities (corpses, items, Seeker devices) are environment and pass (C6).
+ * silhouette pass. A non-player entity (corpse, item, Seeker device) is drawn only where this frame's echo reveals it,
+ * and static map decoration (paintings, item frames, display entities) always, because the echo shader lights every
+ * block of the map since 2026-12-02 and the captured depth holds every entity drawn here.
  * D2 实体闸门：盲人视图生效期间，当前未被感知的其他玩家不会进入世界画面（不画身体、阴影、火焰、名字或描边）。
  * {@code renderEntity} 是世界循环中每个实体唯一的一次调用，位于所有渲染器替换（Wathe 尸体、NoellesRoles 与职业套件的
  * 变形、猪形态词条的身体、冤魂与黑羽鸦皮肤）之上，因此它们都无法把被隐藏的玩家重新画出来；最外层的整方法包裹也覆盖
  * 之后加入的注入。{@code EntityRenderDispatcher.render} 保持开放，供 GUI 与盲人自己的轮廓渲染使用。
- * 非玩家实体（尸体、掉落物、搜寻者装置）属于环境，照常通过（C6）。
+ * 非玩家实体（尸体、掉落物、搜寻者装置）只在本帧回声显出的地方绘制，静态地图装饰（画、物品展示框、展示实体）始终绘制，
+ * 因为自 2026-12-02 起回声着色器点亮地图上的所有方块，而捕获的深度包含这里画出的每个实体。
  */
 @Mixin(value = WorldRenderer.class, priority = 2000)
 public abstract class BlindGateWorldRendererMixin {

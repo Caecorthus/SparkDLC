@@ -17,8 +17,13 @@ import java.util.UUID;
  * know from the tablet.
  * 客户端熄灯本能规则所需的数据：是否正在熄灯（Wathe 只在服务端保存），以及熄灯期间接收者自己的平板互认对象。
  * 每名玩家只会收到自己的互认对象，这些本来就能在平板上看到。
+ *
+ * <p>{@code lineSight} is whether the server grants the receiver blackout line vision
+ * ({@code sabotage.BlackoutLineSightRules}): a bare yes or no about the receiver alone, never another player.
+ * lineSight 表示服务端是否给予接收者熄灯线条视野（见 sabotage.BlackoutLineSightRules）：只关于接收者本人的是或否，从不涉及其他玩家。</p>
  */
-public record SyncBlackoutSightS2CPacket(boolean active, List<UUID> linkedPartners) implements CustomPayload {
+public record SyncBlackoutSightS2CPacket(boolean active, boolean lineSight, List<UUID> linkedPartners)
+        implements CustomPayload {
     /** A round never has more players than this; anything larger is a malformed packet. / 一局玩家数不会超过此值，更大即为畸形包。 */
     private static final int MAX_PARTNERS = 256;
     public static final Identifier PAYLOAD_ID = SparkDLC.id("sync_blackout_sight");
@@ -37,6 +42,7 @@ public record SyncBlackoutSightS2CPacket(boolean active, List<UUID> linkedPartne
 
     public void write(PacketByteBuf buf) {
         buf.writeBoolean(active);
+        buf.writeBoolean(lineSight);
         buf.writeVarInt(linkedPartners.size());
         for (UUID partner : linkedPartners) {
             buf.writeUuid(partner);
@@ -45,6 +51,7 @@ public record SyncBlackoutSightS2CPacket(boolean active, List<UUID> linkedPartne
 
     public static SyncBlackoutSightS2CPacket read(PacketByteBuf buf) {
         boolean active = buf.readBoolean();
+        boolean lineSight = buf.readBoolean();
         int size = buf.readVarInt();
         if (size < 0 || size > MAX_PARTNERS) {
             throw new IllegalArgumentException("Too many linked partners: " + size);
@@ -53,6 +60,6 @@ public record SyncBlackoutSightS2CPacket(boolean active, List<UUID> linkedPartne
         for (int i = 0; i < size; i++) {
             partners.add(buf.readUuid());
         }
-        return new SyncBlackoutSightS2CPacket(active, partners);
+        return new SyncBlackoutSightS2CPacket(active, lineSight, partners);
     }
 }

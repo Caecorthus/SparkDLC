@@ -48,6 +48,7 @@ public final class BlindRenderWiring {
         }
         registered = true;
         WorldRenderEvents.START.register(BlindEchoView::beginFrame);
+        WorldRenderEvents.BEFORE_ENTITIES.register(BlindEchoView::captureMap);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(BlindEchoView::captureWorld);
         // A mod that cancels or swallows the particle draw would otherwise leave the Blind black for good; this copy then
         // also holds that frame's particles. / 若有模组取消或吞掉粒子绘制，盲人会一直黑屏；此时的补拷贝会包含该帧的粒子。

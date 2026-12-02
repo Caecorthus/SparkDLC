@@ -7,6 +7,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.compat.iris.IrisShaderPacks;
 import dev.caecorthus.sparkdlc.client.mixin.render.PostEffectProcessorAccessor;
+import dev.caecorthus.sparkdlc.client.render.BlockEntityDepthPass;
 import dev.caecorthus.sparkdlc.client.render.entity.SecondaryWorldPass;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindView;
 import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
@@ -176,7 +177,9 @@ public final class BlackoutLineSightView {
         try {
             depth.copyDepthFrom(client.getFramebuffer());
             BlockEntityDepthPass.render(client, depth, context.projectionMatrix(), context.positionMatrix(),
-                    context.camera().getPos(), context.tickCounter().getTickDelta(false));
+                    context.camera().getPos(), context.tickCounter().getTickDelta(false),
+                    BlackoutLineSightClientRules.BLOCK_ENTITY_REACH, BlackoutLineSightClientRules::blockEntityInReach,
+                    null, "Blackout line vision");
             INVERSE_PROJECTION.set(context.projectionMatrix()).invert();
             captured = true;
         } catch (RuntimeException exception) {

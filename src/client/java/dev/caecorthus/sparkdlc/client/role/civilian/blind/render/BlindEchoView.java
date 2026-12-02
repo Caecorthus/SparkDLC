@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.client.compat.iris.IrisShaderPacks;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindPerceptionClientState;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindView;
 import dev.caecorthus.sparkdlc.client.mixin.render.PostEffectProcessorAccessor;
+import dev.caecorthus.sparkdlc.client.render.BlockEntityDepthPass;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
 import dev.caecorthus.sparkdlc.client.render.entity.SecondaryWorldPass;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
@@ -48,6 +49,9 @@ import java.util.List;
  *   <li>{@link #beginFrame} at {@code WorldRenderEvents.START}: picks this frame's perceived bodies and records the
  *   world pass's own draw of them (entity render protocol, {@link BlindSilhouettePass#beginFrame}), and fills the
  *   {@link BlindEchoReveal} that keeps unrevealed non-player entities out of the world pass.</li>
+ *   <li>{@link #captureMap} at {@code WorldRenderEvents.BEFORE_ENTITIES}: copies main's depth (solid and cutout terrain,
+ *   no entity yet) into {@code blind_map} and adds the block entities ({@link BlockEntityDepthPass}): the map the Blind
+ *   always sees, which no entity ever enters (owner 2026-12-02).</li>
  *   <li>{@link #captureWorld} at {@code WorldRenderEvents.BEFORE_DEBUG_RENDER}: records this frame's projection, view
  *   rotation and camera, and draws the perceived bodies into {@code blind_sil} ({@link BlindSilhouettePass}).</li>
  *   <li>{@link #captureDepth} at the head of the world's {@code ParticleManager#renderParticles} (both graphics
@@ -66,7 +70,9 @@ import java.util.List;
  * 盲人的画面（C4、C13、D1）：私有后处理器（搜寻者模式，从不使用 {@code GameRenderer.postProcessor}）。
  * 0）{@link #beginFrame} 于 {@code WorldRenderEvents.START}：选出本帧被感知的身体，并录制世界 pass 自己对它们的绘制
  * （实体渲染协议，{@link BlindSilhouettePass#beginFrame}），并填充 {@link BlindEchoReveal}，让未被显出的非玩家实体不进入
- * 世界 pass。1）{@link #captureWorld} 于
+ * 世界 pass。0b）{@link #captureMap} 于 {@code WorldRenderEvents.BEFORE_ENTITIES}：把主深度（实心与镂空地形，尚无实体）
+ * 拷贝到 {@code blind_map}，并加入方块实体（{@link BlockEntityDepthPass}）：这是盲人始终能看到的地图，任何实体都不会进入其中
+ * （所有者 2026-12-02）。1）{@link #captureWorld} 于
  * {@code WorldRenderEvents.BEFORE_DEBUG_RENDER}：记录本帧投影、视角旋转与相机位置，并把被感知身体画到 {@code blind_sil}
  * （{@link BlindSilhouettePass}）。2）{@link #captureDepth} 位于世界渲染中
  * {@code ParticleManager#renderParticles} 的开头（两种画质分支都有）：在半透明地形（玻璃、Wathe 船体与隐私玻璃板）
@@ -82,6 +88,7 @@ public final class BlindEchoView {
     public static final Identifier EFFECT = SparkDLC.id("shaders/post/blind_echo.json");
     static final String DEPTH_TARGET = "blind_depth";
     static final String SILHOUETTE_TARGET = "blind_sil";
+    static final String MAP_TARGET = "blind_map";
     static final String ECHO_PROGRAM = "sparkdlc_blind_echo";
     static final String BLUR_PROGRAM = "sparkdlc_blind_blur";
     /** Feet and head sample heights (fractions of the body height) for "partly hidden". / “部分被遮挡”的脚与头采样高度。 */
@@ -100,6 +107,8 @@ public final class BlindEchoView {
     private static boolean captured;
     /** captureWorld ran this frame and the depth copy is still due. / 本帧已运行 captureWorld，深度拷贝尚未进行。 */
     private static boolean depthPending;
+    /** captureMap filled {@code blind_map} this frame. / 本帧 captureMap 已填充 {@code blind_map}。 */
+    private static boolean mapCaptured;
     private static BlindEchoMode.Hint hint = BlindEchoMode.Hint.NONE;
     private static int missedCaptures;
     private static double cameraX;
@@ -130,6 +139,7 @@ public final class BlindEchoView {
             return;
         }
         bodiesSelected = false;
+        mapCaptured = false;
         REVEAL.clear();
         MinecraftClient client = MinecraftClient.getInstance();
         if (!BlindView.isActive(client) || !seesOwnView(client) || IrisShaderPacks.inUseOrUnknown()) {
@@ -163,6 +173,48 @@ public final class BlindEchoView {
             REVEAL.addBody(MathHelper.lerp(tickDelta, body.lastRenderX, body.getX()),
                     MathHelper.lerp(tickDelta, body.lastRenderY, body.getY()) + body.getHeight() * 0.5,
                     MathHelper.lerp(tickDelta, body.lastRenderZ, body.getZ()));
+        }
+    }
+
+    /**
+     * {@code WorldRenderEvents.BEFORE_ENTITIES}; render thread. For a frame {@link #beginFrame} prepared, copies main's
+     * depth, which holds the solid and cutout terrain and no entity yet, into {@code blind_map} and draws the block
+     * entities (Wathe doors, plates, beds) within the render distance and the view into it, position only. The echo
+     * pass draws the always-on map lines from this depth, so a corpse only partly inside a sound sphere adds nothing
+     * outside it and the terrain behind any entity stays continuous. Translucent terrain (glass, Wathe hull and privacy
+     * panels) comes later in the frame and is not in it: outside an echo the map lines show the blocks behind it.
+     * Restores the framebuffer binding it found. A secondary world pass is ignored.
+     * {@code WorldRenderEvents.BEFORE_ENTITIES}；渲染线程。对 {@link #beginFrame} 准备好的帧，把此时只含实心与镂空地形、尚无
+     * 实体的主深度拷贝到 {@code blind_map}，并把渲染距离与视野内的方块实体（Wathe 门、盘子、床）以纯位置方式画进去。回声
+     * pass 由该深度画出始终显示的地图线条，因此只有一部分在声波球内的尸体在球外不会留下任何线条，任何实体背后的地形也保持连续。
+     * 半透明地形（玻璃、Wathe 船体与隐私玻璃板）在本帧稍后才绘制，不在其中：回声之外，地图线条显示其后方的方块。
+     * 恢复进入时的帧缓冲绑定。忽略第二次世界渲染。
+     */
+    public static void captureMap(WorldRenderContext context) {
+        if (SecondaryWorldPass.isActive() || !bodiesSelected) {
+            return;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        PostEffectProcessor active = ensureProcessor(client);
+        Framebuffer map = active == null ? null : active.getSecondaryTarget(MAP_TARGET);
+        if (map == null) {
+            return;
+        }
+        double reach = client.options.getClampedViewDistance() * 16.0;
+        int bound = GlStateManager.getBoundFramebuffer();
+        try {
+            map.copyDepthFrom(client.getFramebuffer());
+            BlockEntityDepthPass.render(client, map, context.projectionMatrix(), context.positionMatrix(),
+                    context.camera().getPos(), context.tickCounter().getTickDelta(false), reach,
+                    (dx, dy, dz) -> dx * dx + dy * dy + dz * dz <= reach * reach, context.frustum(),
+                    "The Blind's map depth");
+            mapCaptured = true;
+        } catch (RuntimeException exception) {
+            fail(exception);
+        } finally {
+            // copyDepthFrom leaves FBO 0 bound and the block entity draw binds the private target.
+            // copyDepthFrom 结束时绑定的是 FBO 0，方块实体绘制会绑定私有目标。
+            GlStateManager._glBindFramebuffer(GlConst.GL_FRAMEBUFFER, bound);
         }
     }
 
@@ -248,6 +300,15 @@ public final class BlindEchoView {
         int bound = GlStateManager.getBoundFramebuffer();
         try {
             depth.copyDepthFrom(source);
+            if (!mapCaptured) {
+                // No map capture this frame (a mod skipped BEFORE_ENTITIES): the map lines fall back to the full depth,
+                // where only revealed entities are drawn (BlindEchoReveal). / 本帧没有地图捕获（有模组跳过了
+                // BEFORE_ENTITIES）：地图线条退回到完整深度，其中只画出被显出的实体（BlindEchoReveal）。
+                Framebuffer map = active.getSecondaryTarget(MAP_TARGET);
+                if (map != null) {
+                    map.copyDepthFrom(source);
+                }
+            }
             captured = true;
         } catch (RuntimeException exception) {
             fail(exception);
@@ -312,6 +373,7 @@ public final class BlindEchoView {
         }
         release();
         BlindSilhouettePass.close();
+        BlockEntityDepthPass.close();
         failed = false;
         failures = 0;
         retryAtNanos = 0L;
@@ -335,6 +397,7 @@ public final class BlindEchoView {
         BODIES.clear();
         BODY_CENTRES.clear();
         REVEAL.clear();
+        mapCaptured = false;
     }
 
     private static boolean runPasses(MinecraftClient client) {

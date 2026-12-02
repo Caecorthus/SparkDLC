@@ -3766,7 +3766,8 @@ Current build baseline:
   perceived-player memory), `BlindClientStatus` (HUD remaining-tick view),
   `BlindComTacHeadVisibility` (the in-round ComTac head hide), `render/` (the private echo post
   processor `BlindEchoView`, depth capture and fail-closed hint in `BlindRenderWiring`,
-  `BlindEchoReveal` (where this frame's echo reveals non-player entities), `BlindSilhouettePass`, the Iris check (`client.compat.iris.IrisShaderPacks#inUseOrUnknown`), the fog-culling guard
+  `BlindEchoReveal` (where this frame's echo reveals non-player entities), the map-only depth `blind_map` (captured with
+  the shared `client/render/BlockEntityDepthPass`), `BlindSilhouettePass`, the Iris check (`client.compat.iris.IrisShaderPacks#inUseOrUnknown`), the fog-culling guard
   `BlindTerrainFog`, and the outline overlay `BlindSeeThroughOutlines`, whose `add` other features call), `gate/` (`BlindClientGates` and the
   pure `BlindGateRules` behind the `BlindGate*` vetoes, client-only bumps, the plain
   `BlindCrosshair`, and the Attune ducking in `BlindAttuneDucking`) and `kit/` (the owner-only HUD
@@ -5014,18 +5015,30 @@ Seeker and Black Raven filters injected at the same call, and the HUD is drawn o
 instead, and right after a successful echo pass (never the black fallback) `BlindSeeThroughOutlines.render` draws
 them with the frame's captured projection, view rotation and camera, see-through (depth test off), fog-free, line
 width 3.5, in the source's colours, restoring every RenderSystem matrix and state it changes before the HUD. The
-echo pass draws the depth-edge lines of the whole captured frame (owner 2026-12-02: the Blind sees the map's line art at
-any distance within the render distance, so new players learn the map): at `MAP_BRIGHTNESS` 0.5 everywhere, lifted
-towards full white (`mix(MAP_BRIGHTNESS, 1.0, reveal)`) inside a live pulse's sphere and around a perceived body, with
-the old distance thresholds and the 30-150 block fade. Only blocks reach that frame unrevealed: the
-`WorldRenderer#renderEntity` veto keeps every non-player entity out of it unless this frame's echo reveals it
+echo pass draws two kinds of depth-edge line (owner 2026-12-02: the Blind sees the map's line art at any distance within
+the render distance, so new players learn the map). Map lines come from a map-only depth, `blind_map`, captured by
+`BlindEchoView.captureMap` at `WorldRenderEvents.BEFORE_ENTITIES` (main's depth then holds the solid, cutout-mipped and
+cutout terrain and no entity) plus every block entity within the render distance and the frustum, drawn position-only
+by the shared `client/render/BlockEntityDepthPass` (also used by the blackout line vision; the dispatcher still applies
+each renderer's own render distance, vanilla 64 blocks); they show at `MAP_BRIGHTNESS` 0.5 everywhere, lifted towards
+full white (`mix(MAP_BRIGHTNESS, 1.0, reveal)`) inside a live pulse's sphere and around a perceived body, with the old
+distance thresholds and the 30-150 block fade. No entity is ever in that depth, so a corpse only grazed by a sound adds
+no line outside the sphere and the terrain behind it stays continuous. Where the full world depth is nearer than the map
+(`COVER_SLACK` 0.05 blocks: a revealed entity, a perceived body or translucent terrain), the map line behind fades out as
+that point is revealed (`smoothstep(0, 0.5, reveal)`), so a lit corpse hides the floor under it. Echo lines keep the old
+path: the full depth's edges times the reveal, computed only where the reveal is above 0.003, so revealed things fade
+with the sound as before. Translucent terrain (glass, Wathe's hull and privacy panels) is not in the map depth: outside
+an echo the map lines show the blocks behind it and the glass itself has no line; inside an echo it is a wall as before.
+A frame whose map capture did not run (a mod skipping `BEFORE_ENTITIES`) copies the full depth into `blind_map` at the
+late depth copy instead. The per-entity veto stays as a safeguard: the `WorldRenderer#renderEntity` veto keeps every
+non-player entity out of the world pass unless this frame's echo reveals it
 (`render/BlindEchoReveal`, filled at `WorldRenderEvents.START` from the same pulses the shader gets, newest 16, and the
 perceived body centres; an entity's visibility box must come within `PLAYER_REVEAL_RADIUS` 1.3 of a body or where the
 shader's `pulseReveal` formula is above 0.003), so corpses, dropped items, notes, Seeker devices, Partygoers and other
-entities still show only where a sound reveals them. An entity whose box only touches a sphere is drawn whole (at the
-map level outside the sphere) and leaves the frame when the pulse fades out. Static map decoration is drawn like the
-blocks: `AbstractDecorationEntity` (paintings, item frames, leash knots) and `DisplayEntity` (block, item and text
-displays); neither Wathe, NoellesRoles nor this mod spawns them in a round, and Wathe's seat entity draws nothing. Block
+entities never reach even the full depth unless a sound reveals them. Static map decoration is drawn like the
+blocks in the world pass: `AbstractDecorationEntity` (paintings, item frames, leash knots) and `DisplayEntity` (block,
+item and text displays); neither Wathe, NoellesRoles nor this mod spawns them in a round, and Wathe's seat entity draws
+nothing. They are entities, so they reach only the full depth and show inside echoes, not among the map lines. Block
 entities (Wathe doors, plates, beds) are blocks and always drawn. Wave fronts (`WAVE_BRIGHTNESS` 0.12,
 `WAVE_SHARPNESS` 12) and body ripples (`RIPPLE_BRIGHTNESS` 0.4) are dim decoration under the depth-edge lines
 (playtest 2026-10-18). The view
@@ -5105,7 +5118,8 @@ invisible or faded player (the Chameleon fade) is never exposed. Code in `client
 `BlackoutLineSightClientRules` (pure: gates, radius 8, peak brightness 0.7 up to 2 blocks fading to 0 at 8, fog lift,
 block-entity reach 10, backoff), `BlackoutLineSightView` (a private `PostEffectProcessor`,
 `sparkdlc:shaders/post/blackout_lines.json`, program `sparkdlc_blackout_lines` with the Blind echo pass's `edges()`
-depth-crease detector), `BlockEntityDepthPass`, `BlackoutLineSightWiring`; the one mixin is
+depth-crease detector), `BlackoutLineSightWiring`, and the shared `client/render/BlockEntityDepthPass` (also used by
+the Blind's map depth; this view passes its 10-block reach and no frustum); the one mixin is
 `client/mixin/sabotage/BlackoutLineSightFogMixin`. The client gates on top of the grant are decided once per frame at
 `WorldRenderEvents.START` (`BlackoutLineSightClientRules.draws`): a round runs, the local player is playing, alive and not a
 spectator, the camera entity is that player (no Seeker device, Spiritualist possession or Black Raven crow), the Blind

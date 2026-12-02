@@ -12,6 +12,9 @@
       "name": "WorldDepthSampler"
     },
     {
+      "name": "MapDepthSampler"
+    },
+    {
       "name": "SilBlurSampler"
     },
     {

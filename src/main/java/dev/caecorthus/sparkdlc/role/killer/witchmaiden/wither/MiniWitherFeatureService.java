@@ -53,13 +53,10 @@ public final class MiniWitherFeatureService {
                 (payload, context) -> CrimsonSkullFireService.fire(context.player(), payload));
         MiniWitherSkillService.registerReplayFormatter();
         TaskComplete.EVENT.register((player, taskType) -> onTaskComplete(player));
-        // Any new role starts over: progress, Wither and Gohei. / 任何新职业都从头开始：进度、小凋灵与御币。
-        RoleAssigned.EVENT.register((player, role) -> {
-            MiniWitherPlayerComponent.KEY.get(player).clear();
-            if (player instanceof ServerPlayerEntity serverPlayer) {
-                WitherGoheiLoadoutService.stripAll(serverPlayer);
-            }
-        });
+        // Any new role starts over with the Wither: progress and the summon. The Gohei is an item and stays with
+        // whoever holds it (owner 2026-12-01: no role-change strip).
+        // 任何新职业都让小凋灵从头开始：进度与召唤。御币是物品，留给持有它的人（所有者 2026-12-01：换职业不收走）。
+        RoleAssigned.EVENT.register((player, role) -> MiniWitherPlayerComponent.KEY.get(player).clear());
         // A death intercepted by the Last Stand trait leaves the player in play, so nothing is cleared.
         // 被最后的坚守词条拦截的死亡使玩家仍留在对局中，因此不清空任何东西。
         KillPlayer.AFTER.register((victim, killer, deathReason) -> {
@@ -136,11 +133,7 @@ public final class MiniWitherFeatureService {
             if (!isSweepTick(time, player.getId()) || !OffMatchUse.isMatchParticipant(player)) {
                 continue;
             }
-            if (WitherGoheiLoadoutService.mayHold(player)) {
-                WitherGoheiLoadoutService.ensureGohei(player);
-            } else {
-                WitherGoheiLoadoutService.stripAll(player);
-            }
+            WitherGoheiLoadoutService.sweep(player);
         }
     }
 }

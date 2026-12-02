@@ -15,9 +15,11 @@ import net.minecraft.util.Hand;
 import java.util.List;
 
 /**
- * The Pathogen's T-Virus (T病毒): right-click a corpse to revive that player as a converted Pathogen. All rules live in
+ * The T-Virus (T病毒), sold in the Pathogen's shop: right-click a corpse to revive that player as a converted
+ * Pathogen. Whoever holds it can use it; the holder's role is never read. All rules live in
  * {@link PathogenReviveService}; it is consumed only when the revive happened.
- * 病原体的 T病毒：右键尸体使其复活为转化病原体。规则全部位于 {@link PathogenReviveService}；只有复活成功时才消耗。
+ * T病毒，由病原体商店出售：右键尸体使其复活为转化病原体。谁持有谁能用，从不读取持有者的身份。规则全部位于
+ * {@link PathogenReviveService}；只有复活成功时才消耗。
  */
 public final class TVirusItem extends Item {
     public TVirusItem(Settings settings) {

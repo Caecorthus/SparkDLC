@@ -57,15 +57,18 @@ import java.util.List;
  * it is a hit on the body part the ray strikes, and that kill runs only if the hit leaves the pool lethal
  * ({@link #strike}). The shooter then gets the KILL, WOUNDED or NO_KILL effects ({@link SphinxHaoGunRules#effects});
  * hao is paid only through
- * {@link SphinxHaoPlayerComponent#addHao}. No innocent-shot punishment, no mood cost (not a Wathe gun).
+ * {@link SphinxHaoPlayerComponent#addHao}, and only to a Sphinx Hao (the role's own purse). No innocent-shot
+ * punishment, no mood cost (not a Wathe gun). The gun works for whoever holds it (owner 2026-12-01: a standalone item
+ * is never bound to a role): load, dry click and shot never read the shooter's role.
  * 「“手”枪」的服务端部分（所有者规格 2026-11-17）：装填、空响与拳头射击。射击是沿射手瞄准方向（原版已应用使用数据包的朝向）的
  * 服务端权威即时射线：与电击枪相同的眼睛射线，长 {@link SphinxHaoRules#GUN_RANGE}、在第一个方块处截断，对延迟补偿后的体积
  * 选取最近的合格玩家，然后与化鸦乌鸦、魔术师皮套及搜寻者 / 派对客 / 无人机接缝比较最近者（{@link #resolve}）。命中（含乌鸦的主人）
  * 即一次以 {@link SparkDlcDeathReasons#SPHINX_HAO_FIST}
  * 进行的非强制 {@code killPlayer}，因此所有护盾、否决与词条拦截都生效；血量模式下它是对射线击中的身体部位的一击，只有这一击
  * 让血量池进入致死状态才执行该击杀（{@link #strike}）。随后射手获得击杀、负伤或未击杀效果
- * （{@link SphinxHaoGunRules#effects}）；豪度值只经 {@link SphinxHaoPlayerComponent#addHao} 支付。没有误杀惩罚，也不扣理智
- * （不是 Wathe 枪械）。
+ * （{@link SphinxHaoGunRules#effects}）；豪度值只经 {@link SphinxHaoPlayerComponent#addHao} 支付，且只付给狮身豪（职业自己的
+ * 钱包）。没有误杀惩罚，也不扣理智（不是 Wathe 枪械）。这把枪谁持有谁能用（所有者 2026-12-01：单独作为物品的东西永远不绑定
+ * 角色）：装填、空响与射击从不读取射手的职业。
  */
 public final class SphinxHaoGunService {
     static final String NO_AMMO_KEY = "message.sparkdlc.sphinx_hao_hand_gun.no_ammo";
@@ -79,18 +82,18 @@ public final class SphinxHaoGunService {
     }
 
     /**
-     * Both sides: only a playing, living, non-spectator Sphinx Hao. The server also refuses a holder another authority
-     * holds (stun, Seeker remote view, Kidnapper control, active Wraith); the client only predicts the role gate.
-     * 双端：只有在局、存活、非旁观的狮身豪。服务端还会拒绝被其他机制控制的持有者（眩晕、搜寻者远程视角、绑匪操控、激活的冤魂）；
-     * 客户端只预测职业门槛。
+     * Both sides: any playing, living, non-spectator holder, whatever the role (owner 2026-12-01). The server also
+     * refuses a holder another authority holds (stun, Seeker remote view, Kidnapper control, active Wraith); the client
+     * only predicts the playing-and-alive gate.
+     * 双端：任何在局、存活、非旁观的持有者，不论职业（所有者 2026-12-01）。服务端还会拒绝被其他机制控制的持有者（眩晕、
+     * 搜寻者远程视角、绑匪操控、激活的冤魂）；客户端只预测“在局且存活”这一门槛。
      */
     public static boolean mayUse(@Nullable PlayerEntity user) {
         if (user == null) {
             return false;
         }
         boolean held = user instanceof ServerPlayerEntity server && isHeld(server);
-        return SphinxHaoGunRules.mayUse(SphinxHaoParticipation.isSphinxHao(user),
-                GameFunctions.isPlayerPlayingAndAlive(user), user.isSpectator(), held);
+        return SphinxHaoGunRules.mayUse(GameFunctions.isPlayerPlayingAndAlive(user), user.isSpectator(), held);
     }
 
     private static boolean isHeld(ServerPlayerEntity player) {
@@ -286,15 +289,18 @@ public final class SphinxHaoGunService {
     }
 
     /**
-     * The shooter's effects, only while it is still a living participant (a retaliation may have killed it).
-     * 射手的效果，仅在其仍是存活参与者时施加（反噬可能已杀死射手）。
+     * The shooter's effects, only while it is still a living participant (a retaliation may have killed it). Speed,
+     * Glowing and the miss line are the gun's and go to any shooter; hao is the Sphinx Hao's own resource (its shop
+     * currency, like a role's bounty), so only a Sphinx Hao is paid it.
+     * 射手的效果，仅在其仍是存活参与者时施加（反噬可能已杀死射手）。速度、发光与打空提示属于这把枪，任何射手都会获得；
+     * 豪度值是狮身豪自己的资源（其商店货币，与职业赏金同类），因此只付给狮身豪。
      */
     private static void reward(ServerPlayerEntity shooter, SphinxHaoGunRules.Outcome outcome) {
         if (!GameFunctions.isPlayerPlayingAndAlive(shooter) || shooter.isSpectator()) {
             return;
         }
         SphinxHaoGunRules.ShooterEffects effects = SphinxHaoGunRules.effects(outcome);
-        if (effects.hao() > 0) {
+        if (effects.hao() > 0 && SphinxHaoParticipation.isSphinxHao(shooter)) {
             SphinxHaoPlayerComponent.KEY.get(shooter).addHao(effects.hao());
         }
         // No particles: the Glowing outline is the owner's tell, not a Speed swirl. / 无粒子：所有者要的破绽是发光轮廓。

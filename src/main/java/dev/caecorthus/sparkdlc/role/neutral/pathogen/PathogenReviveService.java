@@ -51,7 +51,15 @@ public final class PathogenReviveService {
     private PathogenReviveService() {
     }
 
-    /** Server only: true when the revive happened (the caller consumes the item). / 仅服务端：复活成功时返回 true。 */
+    /**
+     * Server only: true when the revive happened (the caller consumes the item). The user's role is never read (owner
+     * 2026-12-01: a standalone item is never bound to a role): any living, unswallowed participant of an ACTIVE round
+     * raises the corpse, and the dead still stands up as a converted Pathogen, whoever held the vial. Neither refusal
+     * line names anything about the corpse's owner.
+     * 仅服务端：复活成功时返回 true（由调用方消耗物品）。从不读取使用者的身份（所有者 2026-12-01：单独作为物品的东西永远不
+     * 绑定角色）：ACTIVE 对局中任何存活且未被吞下的参与者都能让尸体站起，死者仍成为转化病原体，与谁拿着药剂无关。两条拒绝
+     * 提示都不透露尸体主人的任何信息。
+     */
     public static boolean useTVirus(ServerPlayerEntity user, PlayerBodyEntity body) {
         if (!(body.getWorld() instanceof ServerWorld world)) {
             return false;
@@ -63,8 +71,7 @@ public final class PathogenReviveService {
                 : world.getServer().getPlayerManager().getPlayer(ownerId);
         PathogenRules.ReviveVerdict verdict = PathogenRules.reviveVerdict(
                 game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                        && SparkPlayers.isLivingParticipant(user)
-                        && PathogenVisibility.isPathogen(user),
+                        && SparkPlayers.isLivingParticipant(user),
                 SwallowedPlayerComponent.isPlayerSwallowed(user),
                 owner != null,
                 ownerId != null && game.hasAnyRole(ownerId),

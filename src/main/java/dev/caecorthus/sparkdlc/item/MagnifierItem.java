@@ -1,8 +1,6 @@
 package dev.caecorthus.sparkdlc.item;
 
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseService;
-import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveRules;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
@@ -19,9 +17,10 @@ import java.util.List;
 
 /**
  * Detective magnifying glass: right-click a corpse to file the case; right-click anything else to open the roster and
- * remotely ask anyone how far they were from the body at the time of death. All rules live in
- * {@link DetectiveCaseService}.
- * 侦探放大镜：右键尸体记录命案；右键其他地方打开名单，远程询问任何人案发时距尸体多远。所有规则都在 DetectiveCaseService。
+ * remotely ask anyone how far they were from the body at the time of death. It works for whoever holds it, into the
+ * holder's own folder. All rules live in {@link DetectiveCaseService}.
+ * 侦探放大镜：右键尸体记录命案；右键其他地方打开名单，远程询问任何人案发时距尸体多远。谁持有谁能用，记入持有者自己的
+ * 文件夹。所有规则都在 DetectiveCaseService。
  */
 public final class MagnifierItem extends Item {
     public MagnifierItem(Settings settings) {
@@ -30,10 +29,12 @@ public final class MagnifierItem extends Item {
 
     /**
      * Only a corpse is used here. The client's CONSUME stops the fall-through to {@code use()} and the arm swing; it
-     * depends only on the local player's own role and the target's synced state. The server delegates and returns
+     * depends only on the local player's own {@link DetectiveCaseService#canUseKit} (never the role) and the target's
+     * synced state. The server delegates and returns
      * PASS: an accepted server result would make PlayerEntity.interact emit GameEvent.ENTITY_INTERACT. A living player
      * returns PASS on both sides, so the client falls through to {@code use()} and opens the roster.
-     * 这里只处理尸体。客户端返回 CONSUME，不会继续触发 use() 也不挥手，判断只依赖本地玩家自身身份与目标的同步状态。
+     * 这里只处理尸体。客户端返回 CONSUME，不会继续触发 use() 也不挥手，判断只依赖本地玩家自身的
+     * {@link DetectiveCaseService#canUseKit}（从不读取身份）与目标的同步状态。
      * 服务端委托服务后返回 PASS：若服务端返回已接受结果，PlayerEntity.interact 会发出 ENTITY_INTERACT 游戏事件。
      * 活人在两端都返回 PASS，客户端随后落到 use() 打开名单。
      */
@@ -43,9 +44,7 @@ public final class MagnifierItem extends Item {
             return ActionResult.PASS;
         }
         if (user.getWorld().isClient()) {
-            return DetectiveRules.isDetective(GameWorldComponent.KEY.get(user.getWorld()).getRole(user))
-                    ? ActionResult.CONSUME
-                    : ActionResult.PASS;
+            return DetectiveCaseService.canUseKit(user) ? ActionResult.CONSUME : ActionResult.PASS;
         }
         if (user instanceof ServerPlayerEntity detective) {
             DetectiveCaseService.useMagnifier(detective, stack, entity, hand);

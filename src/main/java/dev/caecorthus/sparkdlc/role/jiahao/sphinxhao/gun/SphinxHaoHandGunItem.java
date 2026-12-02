@@ -21,12 +21,14 @@ import java.util.Objects;
  * 「“手”枪」 ({@code sparkdlc:sphinx_hao_hand_gun}), the Sphinx Hao's spring-fist toy pistol. It holds one fist
  * ({@link SparkDlcDataComponents#SPHINX_HAO_LOADED}). Use is vanilla's use-item packet, like the Taser, so there is no
  * C2S payload of its own: empty with a fist in the inventory loads it, empty without one dry-clicks, loaded fires
- * ({@link SphinxHaoGunService}). Only a living Sphinx Hao can use it; anyone else's use does nothing. It is deliberately
- * outside {@code wathe:guns}: no Wathe gun packet, innocent-shot punishment, gun pickup or gun drop applies.
+ * ({@link SphinxHaoGunService}). Any living participant who holds it can use it, whatever the role (owner 2026-12-01);
+ * the use of anyone who is not playing and alive does nothing. It is deliberately outside {@code wathe:guns}: no Wathe
+ * gun packet, innocent-shot punishment, gun pickup or gun drop applies.
  * 「“手”枪」（{@code sparkdlc:sphinx_hao_hand_gun}），狮身豪的弹簧拳头玩具手枪，可装一发拳头
  * （{@link SparkDlcDataComponents#SPHINX_HAO_LOADED}）。使用走原版使用物品数据包（与电击枪相同），因此没有自有 C2S 载荷：
- * 空膛且背包有拳头时装填、空膛无拳头时空响、已装填时发射（{@link SphinxHaoGunService}）。只有存活的狮身豪能使用；其他人使用
- * 无任何效果。刻意不加入 {@code wathe:guns}：Wathe 的开枪数据包、误杀惩罚、拾枪与掉枪规则都不适用。
+ * 空膛且背包有拳头时装填、空膛无拳头时空响、已装填时发射（{@link SphinxHaoGunService}）。任何持有它的存活参与者都能使用，
+ * 不论职业（所有者 2026-12-01）；不在局或未存活者的使用无任何效果。刻意不加入 {@code wathe:guns}：Wathe 的开枪数据包、
+ * 误杀惩罚、拾枪与掉枪规则都不适用。
  */
 public final class SphinxHaoHandGunItem extends Item {
     static final String TOOLTIP_LOADED_KEY = "item.sparkdlc.sphinx_hao_hand_gun.tooltip.loaded";
@@ -79,8 +81,8 @@ public final class SphinxHaoHandGunItem extends Item {
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
         ItemStack stack = user.getStackInHand(hand);
         if (world.isClient()) {
-            // Presentation only; the server decides everything. Anyone else's use stays silent (PASS).
-            // 仅表现；一切由服务端决定。其他人的使用保持无声（PASS）。
+            // Presentation only; the server decides everything. A use by someone not playing and alive stays silent
+            // (PASS). / 仅表现；一切由服务端决定。不在局或未存活者的使用保持无声（PASS）。
             if (!SphinxHaoGunService.mayUse(user)) {
                 return TypedActionResult.pass(stack);
             }

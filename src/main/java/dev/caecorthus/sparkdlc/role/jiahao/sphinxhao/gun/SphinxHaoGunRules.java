@@ -27,7 +27,7 @@ public final class SphinxHaoGunRules {
 
     /** What one use of the gun does. / 一次使用手枪的结果。 */
     public enum Action {
-        /** Not a living Sphinx Hao, or blocked: nothing happens, nothing is spent. / 非存活狮身豪或被阻止：无事发生。 */
+        /** Not a living participant, or blocked: nothing happens, nothing is spent. / 非存活参与者或被阻止：无事发生。 */
         REFUSED,
         /** Loaded: the fist is fired and the gun is empty again. / 已装填：射出拳头，枪重新变空。 */
         FIRE,
@@ -58,7 +58,8 @@ public final class SphinxHaoGunRules {
      * Shooter effects of an outcome. Zero ticks means no such effect.
      * 某结果给射手的效果。刻数为 0 表示没有该效果。
      *
-     * @param hao            hao paid through {@code SphinxHaoPlayerComponent.addHao} / 经 addHao 支付的豪度值
+     * @param hao            hao paid through {@code SphinxHaoPlayerComponent.addHao}, to a Sphinx Hao shooter only /
+     *                       经 addHao 支付的豪度值，只付给身为狮身豪的射手
      * @param speedAmplifier Speed amplifier (0 = Speed I) / 速度等级（0 = 速度 I）
      * @param speedTicks     Speed duration / 速度持续刻
      * @param glowTicks      Glowing duration / 发光持续刻
@@ -78,12 +79,14 @@ public final class SphinxHaoGunRules {
     }
 
     /**
-     * Use gate: only a Sphinx Hao who is playing, alive and not a spectator, and not held by another authority (Control
-     * Expert stun, Seeker remote view, Kidnapper control, an active Wraith).
-     * 使用门槛：只有在局、存活、非旁观、且未被其他机制控制（控场专家眩晕、搜寻者远程视角、绑匪操控、激活的冤魂）的狮身豪。
+     * Use gate: any holder who is playing, alive and not a spectator, and not held by another authority (Control Expert
+     * stun, Seeker remote view, Kidnapper control, an active Wraith). The holder's role is not an input (owner
+     * 2026-12-01: a standalone item is never bound to a role).
+     * 使用门槛：任何在局、存活、非旁观、且未被其他机制控制（控场专家眩晕、搜寻者远程视角、绑匪操控、激活的冤魂）的持有者。
+     * 持有者的职业不是输入（所有者 2026-12-01：单独作为物品的东西永远不绑定角色）。
      */
-    public static boolean mayUse(boolean sphinxHao, boolean playingAndAlive, boolean spectator, boolean held) {
-        return sphinxHao && playingAndAlive && !spectator && !held;
+    public static boolean mayUse(boolean playingAndAlive, boolean spectator, boolean held) {
+        return playingAndAlive && !spectator && !held;
     }
 
     /**

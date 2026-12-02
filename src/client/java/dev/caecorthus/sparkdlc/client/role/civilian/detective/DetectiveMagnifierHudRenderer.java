@@ -2,10 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.civilian.detective;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerComponent;
-import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveRules;
-import dev.doctor4t.wathe.api.Role;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
+import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseService;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -14,8 +11,9 @@ import net.minecraft.item.Item;
 import net.minecraft.text.Text;
 
 /**
- * Shows the detective's selected case above the bottom-right ability row while a magnifier is held.
- * 侦探手持放大镜时，在右下角技能行上方显示当前调查的命案。
+ * Shows the holder's selected case above the bottom-right ability row while a magnifier is held, whatever the
+ * holder's role (owner 2026-12-01: the kit works for whoever holds it).
+ * 手持放大镜时，在右下角技能行上方显示持有者当前调查的命案，不论持有者的身份（所有者 2026-12-01：谁持有谁能用）。
  *
  * <p>Reads only the owner-synced case component; the server stays authoritative for cases and the limit.
  * 仅读取同步给本人的命案组件；命案与上限均以服务端为准。</p>
@@ -46,11 +44,7 @@ public final class DetectiveMagnifierHudRenderer {
 
     public static void render(DrawContext context, ClientPlayerEntity player) {
         // Spectators (e.g. Taotie-swallowed) cannot use the magnifier server-side. / 旁观者（如被饕餮吞下）无法使用放大镜。
-        if (!GameFunctions.isPlayerPlayingAndAlive(player) || player.isSpectator() || !isHoldingMagnifier(player)) {
-            return;
-        }
-        Role role = GameWorldComponent.KEY.get(player.getWorld()).getRole(player);
-        if (!DetectiveRules.isDetective(role)) {
+        if (!DetectiveCaseService.canUseKit(player) || !isHoldingMagnifier(player)) {
             return;
         }
 

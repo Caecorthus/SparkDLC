@@ -1725,8 +1725,9 @@ Current build baseline:
     `allowComponentsUpdateAnimation` is false. Outside `wathe:guns`: no Wathe gun packet, pickup, drop, mood cost or
     innocent-shot punishment. On `MurderSenseAbility.DANGEROUS_ITEM_IDS`; item-cooldown nominal 20 ticks.
   - Gun use (`SphinxHaoGunService`, vanilla `use()` like the Taser, so no C2S payload): the client predicts only the
-    role gate and kicks a loaded shot's local pitch up 3° after vanilla captured the aim. Server
-    (`SphinxHaoGunRules.decide`): REFUSED (not a playing, living, non-spectator 狮身豪, or held: Control Expert stun,
+    playing-and-alive gate and kicks a loaded shot's local pitch up 3° after vanilla captured the aim. Server
+    (`SphinxHaoGunRules.decide`): REFUSED (not a playing, living, non-spectator holder, whatever the role since
+    2026-12-01, or held: Control Expert stun,
     Seeker remote view, Kidnapper control, active Wraith; PASS, nothing spent); LOAD (empty with a fist in the
     inventory: one consumed, none in creative, 20-tick cooldown, shooter-only crossbow-loading sound); DRY (empty, no
     ammo: shooter-only dispenser click and `message.sparkdlc.sphinx_hao_hand_gun.no_ammo`); FIRE.
@@ -1747,7 +1748,8 @@ Current build baseline:
     KILL only for a victim alive before, on Wathe's dead list after and not intercepted
     (`SparkTraitsApi.isLastStandDeathIntercepted`, Emma semantics: an intercepted death means NO_KILL) →
     Glowing 60 ticks and Speed I 200 ticks; NO_KILL (miss, absorbed, shield, block, interception, Stands Firm) → +5
-    hao, Speed III 60 ticks and 「嘉豪击中了敌人身后的恶灵」 on the action bar. Effects show no particles.
+    hao (paid to a 狮身豪 shooter only), Speed III 60 ticks and 「嘉豪击中了敌人身后的恶灵」 on the action bar. Effects show
+    no particles.
   - Death reason `sparkdlc:sphinx_hao_fist` (`SparkDlcDeathReasons.SPHINX_HAO_FIST` = `SphinxHaoRules.DEATH_REASON`;
     SparkStrength reads the field by name): Prophet GUNSHOT, `BearRicochetRules.RANGED_REASONS`,
     `KnightDuelInterference.HUMAN_LETHAL_REASONS`, `FiendRules.classify` GUN (owner D5: every gun), SparkStrength
@@ -2819,8 +2821,9 @@ Current build baseline:
   - Kills (`NoaKillWatch`, `KillPlayer.AFTER`): a Noa who kills a good player (SparkFactionAPI effective faction
     CIVILIAN) with `wathe:knife` dies with Wathe's `shot_innocent` (non-forced, owner 2026-11-04), skipped only for a
     confirmed Impostor; her revolver keeps Wathe's own innocent-shot punishment. Anyone except a Noa who kills within
-    10 blocks of a Noa carrying `sparkdlc:big_dog_portrait` (main inventory or off hand; a living participant, or the
-    victim herself at that moment; `SparkFactionApi.canAffectPlayer` with `sparkdlc:noa_dog`) gets Slowness IV and
+    10 blocks of a player carrying `sparkdlc:big_dog_portrait` (main inventory or off hand; the carrier's role is never
+    read, owner 2026-12-01: a living participant, or the victim at that moment, never the killer themself;
+    `SparkFactionApi.canAffectPlayer` with `sparkdlc:noa_dog`) gets Slowness IV and
     Blindness for 5 s, a growl, and a skill replay line. The portrait is a plain, unbound item (`SparkDlcItems`,
     creative tab), so it stays in a dead Noa's inventory and can be dropped or picked up while she lives.
   - Deny lists: `use_noa_paint` is classified next to Blind Attune in the Control Expert stun, Knight duel, Seeker
@@ -3892,9 +3895,10 @@ Current build baseline:
     `MOOD_DRAIN` read in `serverTick`/`clientTick` (`@ModifyExpressionValue`, `require = 2`, the Bell Echo scaler's
     seam; MixinExtras chains both). One-off `setMood` drops (Fear, gun penalties, her own failed deduction) are never
     halved.
-  - Caster gate (`SherryDeductionService.mayUse`, the Medium `mayUse` set, shared by 推演, its paid confirmation, 巨力
-    魔法 and the badge hand-over): ACTIVE round, raw role, alive, not spectating/creative, not swallowed, not held by a
-    Ninja grapple, not silenced, not SparkTraits role-skill blocked; each entry checks `GrandWitchFearService
+  - Caster gate (`SherryDeductionService.mayUse`, the Medium `mayUse` set, shared by 推演, its paid confirmation and
+    巨力魔法): ACTIVE round, raw role, alive, not spectating/creative, not swallowed, not held by a
+    Ninja grapple, not silenced, not SparkTraits role-skill blocked (the badge hand-over asks the same set without the
+    role, `mayAct`, owner 2026-12-01); each entry checks `GrandWitchFearService
     .denyRoleSkillIfFeared` last. `request_sherry_deduction`, `confirm_sherry_deduction` and
     `use_sherry_mighty_force` are on the Grand Witch Fear, Rift occupant, Control Expert stun and Seeker remote lists;
     only the two 推演 ids are on the Knight duel lock (skill-key-2 rule). Companion lists: SparkFactionAPI
@@ -3922,8 +3926,9 @@ Current build baseline:
   - 侦探徽章 (`SherryBadgeService`): shop entry `sparkdlc:sherry_badge` (50 coins, stock 2, Charisma discount) for
     the exact role on both sides. `sparkdlc:sherry_badge` is a plain item; `UseEntityCallback` hands it to another
     living player (PASS for everything else, the stack is spent only on success, a second badge on the same holder is
-    refused). In `KillPlayer.AFTER`, for a real death (not a Last Stand interception) of a holder, each living Sherry
-    who gave the badge gets a `sparkdlc:sherry_note` naming the dead holder (custom data `victim_name`, dropped at
+    refused; the giver's role is never read, see "Any-holder items"). In `KillPlayer.AFTER`, for a real death (not a
+    Last Stand interception) of a holder, each living giver of the badge, whatever the role, gets a
+    `sparkdlc:sherry_note` naming the dead holder (custom data `victim_name`, dropped at
     her feet when her inventory is full) and, when another living player killed the holder, tracks that killer on the
     40 s cycle. Replay id `sparkdlc:sherry_badge` (`action` handed/holder_died).
   - Forced cooldowns: stores 26 `sparkdlc:sherry_deduction` and 27 `sparkdlc:sherry_mighty_force`.
@@ -4455,6 +4460,29 @@ Ceremonial Sword (owner 2026-12-01: its slash, dash, movement bonus and both coo
 server, and since that day neither do its slot badge and crosshair marks, `GrandWitchSwordCooldownMixin` /
 `GrandWitchSwordCrosshairMixin`; a role change no longer deletes it; the 2-task unlock, the free grant and the
 "未解锁" line stay the Grand Witch's).
+Covered since 2026-12-01 (the owner's standing rule "凡是单独作为物品永远不绑定角色"), each with what decides its use:
+the T-Virus (`PathogenReviveService.useTVirus` with `PathogenRules.reviveVerdict`: a living, unswallowed participant of
+an ACTIVE round; the corpse rules are unchanged, the dead still becomes a converted Pathogen whoever held the vial, and
+neither refusal names anything about the corpse's owner); the Detective's magnifier and case folder
+(`DetectiveCaseService.canUseKit`: playing, alive, no spectator, asked by every server entry and by the client half,
+which is the corpse click in `MagnifierItem`, `DetectiveMagnifierHudRenderer` and the keep-open test of both screens;
+each holder files into their own owner-synced `DetectiveCasePlayerComponent`; `assignForRole` only grants, strips
+nothing, and empties the folder only of a non-Detective who carries neither item); the Sherry badge
+(`SherryDeductionService.mayAct`, her caster gate without the role, decides the hand-over in `SherryBadgeService`,
+whose death hook serves every living giver; the badge ledger in `SherryComponent`, which is the holders and the reveals
+of their killers per `SherryRules.isBadgeReveal`, is kept for any living participant of a running round and through a
+role change inside it, and `SherryInstinctHooks` draws both outlines for `SherryClient.isActiveParticipant`); Noa's Big
+Dog Portrait (`NoaKillWatch.watchWithDog`: any carrier who is a living participant or the victim, never the killer
+themself); and the 狮身豪 hand gun (`SphinxHaoGunService.mayUse` with
+`SphinxHaoGunRules.mayUse(playingAndAlive, spectator, held)`, on both sides). What stayed with the role for these five:
+the Pathogen's shop entry and its one-per-round limit; the Detective's starter kit, mid-round grant, economy and
+hidden-in-hand rule (`HiddenEquipmentHelperMixin` hides the kit only in a Detective's hand); Sherry's 推演 and 巨力魔法
+(`SherryDeductionService.mayUse` keeps the role), their cooldowns, her income and every reveal faster than the badge's
+40 s, which a non-Sherry's component drops; a killing Noa's immunity to every portrait (a rule about the killer) and
+her knife punishment; the Sphinx Hao's starter gun, fist-ammo shop and hao (`SphinxHaoGunService.reward` gives Speed,
+Glowing and the miss line to any shooter and pays hao only to a Sphinx Hao). The hand gun's bound-item guards and its
+deletion on the holder's death (`SphinxHaoGunInventory`) read the item only and are unchanged.
+`AnyHolderFiveItemsGameTest` covers the five.
 Gear that is no longer stripped: the Bandit revolver with its parts and rounds (`BanditRevolverService.reconcile`
 only grants; `handleAction` and `BanditRevolverShotService.authorizedRevolver` ask playing-and-alive, creative
 exempt); the serial pistols (`SerialPistolInventoryRules.isEntitled(playingAndAlive, serialKiller, psychoTicks)` =
@@ -4525,11 +4553,9 @@ serums and the Party Balloon in hand only for their own role. Unchanged for ever
 death where the item already had it (Democracy Shield and vest, Bandit gear in `BanditRevolverService.afterKill`,
 serial pistols, Shriek Gun, launcher and shells), the reset and finalize strips, and the drop, death-drop, slot-click,
 hand-swap and container guards, which read the item and never the role.
-Not covered, still gated on the role: the T-Virus (`PathogenReviveService.useTVirus`), the Detective's magnifier and
-case folder (`DetectiveCaseService`), the Seeker car and camera (`SeekerTargeting.canUseDevice`), the Sherry badge
-(`SherryDeductionService.mayUse`), the Cross Sword (`CrossSwordStabService`: the Knight of the active duel), Noa's
-Big Dog Portrait (`NoaKillWatch`: a Noa carrier), the Bomber drones (`DroneService.isActiveBomber`), the 狮身豪 hand
-gun (`SphinxHaoGunService`), the Feather Blade's mark (`FeatherBladeItem`; its melee and device breaks never read the
+Not covered, still gated on the role: the Seeker car and camera (`SeekerTargeting.canUseDevice`), the Cross Sword
+(`CrossSwordStabService`: the Knight of the active duel), the Bomber drones (`DroneService.isActiveBomber`), the
+Feather Blade's mark (`FeatherBladeItem`; its melee and device breaks never read the
 role), and the bound sets, which keep their role gate and their role-change strip or stray sweep: the Toll Bell; the
 Time Stealer clock, gift watch and stamps; the Black Raven ledger and mask; the Wither Gohei; the Vendetta knife; the
 Prophet Necrology; the White Cane and ComTac (putting the ComTac on reads no role, but the Blind sweep takes it); and

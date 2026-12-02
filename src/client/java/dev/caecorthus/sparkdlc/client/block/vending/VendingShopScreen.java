@@ -37,7 +37,15 @@ import java.util.Set;
  */
 public final class VendingShopScreen extends Screen {
     private static final String KEY = VendingGui.KEY;
-    private static final int CELL_WIDTH = 66;
+    /**
+     * Wide enough for a seven-digit price with a two-character currency name ("9999999 金币", 64 px in the default
+     * font) and {@link #LABEL_GAP} between the labels of neighbouring columns.
+     * 宽度足以放下七位数价格加两个字的货币名（“9999999 金币”，默认字体下 64 像素），并在相邻两列的标签之间留出
+     * {@link #LABEL_GAP}。
+     */
+    private static final int CELL_WIDTH = 72;
+    /** Kept free between two price labels side by side; a longer label falls back to the bare number. / 并排的两个价格标签之间留出的空隙；更长的标签退回为只显示数字。 */
+    private static final int LABEL_GAP = 8;
     private static final int CELL_HEIGHT = 34;
     private static final int WELL = 20;
     private static final int GRID_WIDTH = CELL_WIDTH * VendingOffer.COLUMNS;
@@ -243,7 +251,7 @@ public final class VendingShopScreen extends Screen {
             if (dimmed) {
                 VendingGui.dim(context, wellX + 1, wellY + 1, WELL - 2, WELL - 2);
             }
-            Text price = VendingGui.priceLabel(textRenderer, offer, CELL_WIDTH - 2);
+            Text price = VendingGui.priceLabel(textRenderer, offer, CELL_WIDTH - LABEL_GAP);
             context.drawCenteredTextWithShadow(textRenderer, price, x + CELL_WIDTH / 2, y + WELL + 4,
                     VendingGui.priceColor(offer, dimmed));
         }

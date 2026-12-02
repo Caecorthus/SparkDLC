@@ -2684,7 +2684,8 @@ Current build baseline:
   air), a fixture like the sabotage blocks (unbreakable outside creative, no drops, `nonOpaque`). Registered last in
   `SparkDlcItems.registerRoleItems()`, after the Fruit Vendor's fruit.
   - Goods: the lower half's `sparkdlc:vending_machine` block entity keeps a list of `VendingOffer`s (stack with count
-    and components, `VendingCurrency`, price 0-9999), unlimited (owner 2026-12-01: "货位不限"; `MAX_OFFERS` = 900 is
+    and components, `VendingCurrency`, price 0-9,999,999 = `MAX_PRICE`, an int in NBT and a VarInt on the wire; the
+    editor's price field takes its digits), unlimited (owner 2026-12-01: "货位不限"; `MAX_OFFERS` = 900 is
     only a safety bound), gaps kept and trailing empty slots dropped. Pages of 15 (`PAGE_SIZE`: 3 columns × 5
     shelves, slot = page × 15 + row × 3 + column, row 0 the top shelf, column 0 the viewer's left); the window shows
     page 1, the editor and the shop page through them. Saved under `offers` (only non-empty slots, each with its `slot`; the currency by its

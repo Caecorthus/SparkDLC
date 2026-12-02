@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.block.vending.VendingPayment;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.BuyFromVendingMachineC2SPacket;
 import dev.caecorthus.sparkdlc.net.SaveVendingMachineC2SPacket;
+import dev.caecorthus.sparkdlc.net.VendingMachineViewS2CPacket;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
@@ -50,6 +51,7 @@ import net.minecraft.world.GameMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -123,12 +125,12 @@ public final class VendingMachineGameTest implements FabricGameTest {
     /**
      * The goods are saved with the chunk: a machine of three pages with a gap, every currency, an item with data
      * components and a count above one come back unchanged, slot for slot. Data from a world is clamped on the way in
-     * (price 0..9999, count up to the stack size), an unknown currency reads as coins, an entry far past the last slot
-     * grows the machine with a gap, entries outside 0..{@link VendingOffer#MAX_OFFERS} are ignored, and empty slots at
-     * the end are dropped.
+     * (price 0..{@link VendingOffer#MAX_PRICE}, count up to the stack size), an unknown currency reads as coins, an
+     * entry far past the last slot grows the machine with a gap, entries outside 0..{@link VendingOffer#MAX_OFFERS}
+     * are ignored, and empty slots at the end are dropped.
      * 货品随区块保存：三页、中间有空位的售货机，每种货币、带数据组件且数量大于一的物品都逐个货位原样读回。来自存档的数据在读入时
-     * 被夹紧（价格 0..9999，数量不超过堆叠上限），未知货币按金币读取，远在最后一个货位之后的条目让售货机变大并留出空位，
-     * 0..{@link VendingOffer#MAX_OFFERS} 之外的条目被忽略，末尾的空货位被去掉。
+     * 被夹紧（价格 0..{@link VendingOffer#MAX_PRICE}，数量不超过堆叠上限），未知货币按金币读取，远在最后一个货位之后的条目让
+     * 售货机变大并留出空位，0..{@link VendingOffer#MAX_OFFERS} 之外的条目被忽略，末尾的空货位被去掉。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theGoodsSurviveTheSavedChunkAndAreClampedOnTheWayIn(TestContext context) {
@@ -159,7 +161,7 @@ public final class VendingMachineGameTest implements FabricGameTest {
         check(entries.getCompound(6).getInt("slot") == 39, "a slot past the first page keeps its index");
         NbtCompound overstocked = entries.getCompound(0);
         overstocked.getCompound("item").putInt("count", 99);
-        overstocked.putInt("price", 20_000);
+        overstocked.putInt("price", VendingOffer.MAX_PRICE + 1);
         entries.getCompound(1).putInt("price", -5);
         entries.getCompound(2).putString("currency", "sparkdlc:no_such_currency");
         for (int slot : new int[] {VendingOffer.MAX_OFFERS, -1}) {
@@ -204,7 +206,7 @@ public final class VendingMachineGameTest implements FabricGameTest {
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void anOfferIsClampedAndTheWireCarriesAtMostOnePage(TestContext context) {
-        VendingOffer huge = new VendingOffer(new ItemStack(Items.PAPER, 200), VendingCurrency.MANA, 123_456).sanitized();
+        VendingOffer huge = new VendingOffer(new ItemStack(Items.PAPER, 200), VendingCurrency.MANA, Integer.MAX_VALUE).sanitized();
         check(huge.stack().getCount() == 64 && huge.price() == VendingOffer.MAX_PRICE && huge.currency() == VendingCurrency.MANA,
                 "an over-sized offer is clamped: " + huge);
         VendingOffer cheap = new VendingOffer(new ItemStack(Items.PAPER), VendingCurrency.COIN, -3).sanitized();
@@ -230,7 +232,7 @@ public final class VendingMachineGameTest implements FabricGameTest {
         ServerWorld world = context.getWorld();
         BlockPos pos = context.getAbsolutePos(MACHINE);
         SaveVendingMachineC2SPacket sent = new SaveVendingMachineC2SPacket(pos, 15, 40, List.of(
-                new VendingOffer(new ItemStack(Items.PAPER, 200), VendingCurrency.TRAFFIC, 50_000),
+                new VendingOffer(new ItemStack(Items.PAPER, 200), VendingCurrency.TRAFFIC, 50_000_000),
                 VendingOffer.EMPTY,
                 new VendingOffer(ticket(3), VendingCurrency.COIN, -1)));
         SaveVendingMachineC2SPacket received = roundTrip(world, sent);
@@ -503,6 +505,114 @@ public final class VendingMachineGameTest implements FabricGameTest {
             for (int slot = 9; slot < buyer.getInventory().main.size(); slot++) {
                 check(buyer.getInventory().getStack(slot).isEmpty(), "goods went past the hotbar into slot " + slot);
             }
+        });
+        witch.clearMana();
+        context.complete();
+    }
+
+    /**
+     * Prices above the old four-digit limit, end to end (owner 2026-12-01: "售货机最多只能设价格为 1000"): offers of
+     * 1,234,567 coins and of {@link VendingOffer#MAX_PRICE} mana go through the editor's save packet, the saved chunk,
+     * the view packet and the buy packet without losing a digit, and a balance of the same size crosses the view
+     * packet too. In a round a buyer one coin short is refused and keeps everything, a buyer with enough pays the
+     * whole price, and a mana price that large is charged in full and comes back in full when the hotbar is full.
+     * 高于旧四位数上限的价格的完整流程（所有者 2026-12-01：“售货机最多只能设价格为 1000”）：标价 1,234,567 金币和
+     * {@link VendingOffer#MAX_PRICE} 魔力的商品经过编辑界面的保存数据包、区块存档、视图数据包和购买数据包，一位数字都不丢；
+     * 同样大小的余额也能通过视图数据包。对局中差一枚金币的买家被拒绝且什么都不变，金币足够的买家付出全价；这么大的魔力价格
+     * 会被全额扣除，快捷栏已满时全额退回。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aSevenDigitPriceIsCarriedAndChargedInFull(TestContext context) {
+        ServerWorld world = context.getWorld();
+        RegistryWrapper.WrapperLookup registries = world.getRegistryManager();
+        placeMachine(context);
+        BlockPos lower = context.getAbsolutePos(MACHINE);
+        int price = 1_234_567;
+        check(price > 9999 && price < VendingOffer.MAX_PRICE,
+                "the price of this test must lie above the old limit and inside the new one");
+        VendingOffer dear = new VendingOffer(new ItemStack(Items.DIAMOND), VendingCurrency.COIN, price);
+        VendingOffer dearest = new VendingOffer(new ItemStack(Items.APPLE, 2), VendingCurrency.MANA, VendingOffer.MAX_PRICE);
+        List<VendingOffer> goods = List.of(dear, dearest);
+
+        // Save: the editor's packet through its codec, then the service. / 保存：编辑界面的数据包先过编解码，再交给服务端。
+        TestPlayer operator = TestPlayer.create(world, "vending-rich-op", 2, GameMode.CREATIVE);
+        standAt(context, operator, NEAR);
+        SaveVendingMachineC2SPacket save = roundTrip(world, wholePage(lower, goods));
+        check(save.page().get(0).price() == price && save.page().get(1).price() == VendingOffer.MAX_PRICE,
+                "the save packet changed a large price: " + save.page());
+        VendingMachineService.save(operator, save);
+        requireOffers(machine(context), goods, "a machine with seven-digit prices");
+
+        // NBT: saved as an int and read back. / NBT：以 int 保存并读回。
+        NbtCompound saved = machine(context).createNbt(registries);
+        NbtList entries = saved.getList("offers", NbtElement.COMPOUND_TYPE);
+        check(entries.getCompound(0).getInt("price") == price
+                        && entries.getCompound(1).getInt("price") == VendingOffer.MAX_PRICE,
+                "the saved prices: " + entries);
+        VendingMachineBlockEntity reloaded = new VendingMachineBlockEntity(lower, context.getBlockState(MACHINE));
+        reloaded.read(saved, registries);
+        requireOffers(reloaded, goods, "seven-digit prices reloaded");
+
+        // View: what the shop and the editor are shown, with a balance as large. / 视图：商店与编辑界面看到的内容，以及同样大的余额。
+        RegistryByteBuf viewBuf = new RegistryByteBuf(Unpooled.buffer(), world.getRegistryManager());
+        VendingMachineViewS2CPacket.CODEC.encode(viewBuf, new VendingMachineViewS2CPacket(lower,
+                VendingMachineViewS2CPacket.Mode.OPEN_SHOP, reloaded.offers(),
+                List.of(VendingOffer.MAX_PRICE, Integer.MAX_VALUE, VendingPayment.NOT_HELD, 0, 7), Optional.empty()));
+        VendingMachineViewS2CPacket view = VendingMachineViewS2CPacket.CODEC.decode(viewBuf);
+        check(view.offers().size() == 2 && view.offers().get(0).sameAs(dear) && view.offers().get(1).sameAs(dearest),
+                "the view packet changed a large price: " + view.offers());
+        check(view.balance(VendingCurrency.COIN) == VendingOffer.MAX_PRICE
+                        && view.balance(VendingCurrency.MANA) == Integer.MAX_VALUE
+                        && view.balance(VendingCurrency.TIME_STAMP) == VendingPayment.NOT_HELD
+                        && view.balance(VendingCurrency.HAO) == 7,
+                "the view packet changed a balance: " + view.balances());
+
+        // Buy: the offer the buyer saw, through the buy packet's codec. / 购买：买家看到的商品，经过购买数据包的编解码。
+        RegistryByteBuf buyBuf = new RegistryByteBuf(Unpooled.buffer(), world.getRegistryManager());
+        BuyFromVendingMachineC2SPacket.CODEC.encode(buyBuf, new BuyFromVendingMachineC2SPacket(lower, 0, view.offers().get(0)));
+        BuyFromVendingMachineC2SPacket buyDear = BuyFromVendingMachineC2SPacket.CODEC.decode(buyBuf);
+        check(buyDear.expected().price() == price, "the buy packet changed a large price: " + buyDear.expected());
+        BuyFromVendingMachineC2SPacket buyDearest = new BuyFromVendingMachineC2SPacket(lower, 1, view.offers().get(1));
+
+        TestPlayer buyer = TestPlayer.create(world, "vending-rich", 0, GameMode.SURVIVAL);
+        standAt(context, buyer, NEAR);
+        PlayerShopComponent shop = PlayerShopComponent.KEY.get(buyer);
+        WitchPlayerComponent witch = WitchPlayerComponent.KEY.get(buyer);
+        inRound(buyer, () -> {
+            shop.setBalance(price - 1);
+            check(VendingPayment.balance(buyer, VendingCurrency.COIN) == price - 1, "the coin balance is read in full");
+            VendingMachineService.buy(buyer, buyDear);
+            check(hotbarIsEmpty(buyer) && shop.getBalance() == price - 1,
+                    "a buyer one coin short of a seven-digit price got goods or paid: " + shop.getBalance());
+            // The low digits alone would be affordable: a price cut to 16 bits is 54,919, to four digits 4,567.
+            // 只看低位的话是买得起的：价格截到 16 位是 54,919，截到四位数是 4,567。
+            shop.setBalance(60_000);
+            VendingMachineService.buy(buyer, buyDear);
+            check(hotbarIsEmpty(buyer) && shop.getBalance() == 60_000,
+                    "a seven-digit price was compared by its low digits only: " + shop.getBalance());
+
+            shop.setBalance(2_000_000);
+            VendingMachineService.buy(buyer, buyDear);
+            check(ItemStack.areEqual(buyer.getInventory().getStack(0), dear.stack()),
+                    "a buyer with enough coins did not get the goods: " + buyer.getInventory().getStack(0));
+            check(shop.getBalance() == 2_000_000 - price, "the whole seven-digit price was not charged: " + shop.getBalance());
+
+            witch.setMana(VendingOffer.MAX_PRICE - 1);
+            VendingMachineService.buy(buyer, buyDearest);
+            check(buyer.getInventory().getStack(1).isEmpty() && witch.getMana() == VendingOffer.MAX_PRICE - 1,
+                    "a buyer one mana short of the largest price got goods or paid: " + witch.getMana());
+            witch.setMana(VendingOffer.MAX_PRICE + 5);
+            VendingMachineService.buy(buyer, buyDearest);
+            check(ItemStack.areEqual(buyer.getInventory().getStack(1), dearest.stack()) && witch.getMana() == 5,
+                    "the largest price was not charged in full: mana " + witch.getMana());
+
+            witch.setMana(VendingOffer.MAX_PRICE);
+            for (int slot = 2; slot < 9; slot++) {
+                buyer.getInventory().setStack(slot, new ItemStack(Items.STONE));
+            }
+            VendingMachineService.buy(buyer, buyDearest);
+            check(witch.getMana() == VendingOffer.MAX_PRICE,
+                    "the largest price did not come back in full without a free hotbar slot: mana " + witch.getMana());
         });
         witch.clearMana();
         context.complete();

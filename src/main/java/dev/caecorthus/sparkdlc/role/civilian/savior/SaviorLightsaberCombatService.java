@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -38,6 +39,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -267,11 +269,18 @@ public final class SaviorLightsaberCombatService {
                 .piercing(SaviorRules.LIGHTSABER_PIERCE_LAYERS)
                 .onLanding(() -> serverWorld.sendEntityDamage(victim, serverWorld.getDamageSources().generic()))
                 .build(), kill);
-        if (outcome.victimDied(victim)) {
-            schedulePunishment(punishment);
+        // A strike the victim survived owes both for the day the victim dies of the bleeding it caused (owner
+        // 2026-12-02): the punishment decided above, which still does nothing for a holder who no longer carries the
+        // lightsaber, and the 30 s on the lightsaber item.
+        // 受害者承受住的一击把两者都欠到受害者因它引发的出血而死的那一天（所有者 2026-12-02）：上面判定的惩罚（对已不再携带光剑的
+        // 持有者仍然什么都不做），以及记在光剑这件物品上的 30 秒。
+        if (punishment != null) {
+            BodyConditions.whenVictimDies(outcome, attacker, victim, () -> schedulePunishment(punishment));
         }
-        if (!creative && outcome.costsAKill()) {
-            SaviorCooldowns.writeCooldown(attacker, stack.getItem(), SaviorRules.LIGHTSABER_KILL_COOLDOWN_TICKS);
+        if (!creative) {
+            Item saber = stack.getItem();
+            BodyConditions.whenKillIsPaid(outcome, attacker, victim, () -> SaviorCooldowns.writeCooldown(attacker,
+                    saber, SaviorRules.LIGHTSABER_KILL_COOLDOWN_TICKS));
         }
         return ActionResult.SUCCESS;
     }

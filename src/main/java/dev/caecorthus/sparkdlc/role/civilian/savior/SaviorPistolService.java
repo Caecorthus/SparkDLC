@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.net.SaviorGunDropS2CPayload;
@@ -240,20 +241,27 @@ public final class SaviorPistolService {
                 .piercing(SaviorRules.PISTOL_SHIELD_LAYERS_PIERCED)
                 .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
                 .build(), () -> SaviorRules.settleKill(target, shooter, SaviorRules.PISTOL_DEATH_REASON));
-        if (!outcome.victimDied(target)) {
+        if (!custom && !backfire && !innocent) {
             return;
         }
-        if (custom) {
-            Scheduler.schedule(punishment::executeCustomPunishment, SaviorRules.PUNISH_DELAY_TICKS);
-        } else if (backfire) {
-            // A shooter the target's kill already took is not killed again (KillPlayer.BEFORE would still be asked).
-            // 已被目标的击杀带走的射手不再被击杀一次（否则 KillPlayer.BEFORE 仍会被询问）。
-            if (GameFunctions.isPlayerPlayingAndAlive(shooter)) {
-                GameFunctions.killPlayer(shooter, true, shooter, GameConstants.DeathReasons.GUN_BACKFIRE);
+        // At once when the target died of the shot; for a shot the target survived, on the day the target dies of the
+        // bleeding it caused (owner 2026-12-02), with everything decided above: the punishments still check, when
+        // they run, that the shooter is alive and carries the pistol.
+        // 目标因这一枪而死时立即执行；目标承受住这一枪时，在目标因它引发的出血而死的那一天执行（所有者 2026-12-02），使用上面
+        // 判定的一切：各项惩罚在执行时仍会检查射手是否存活、是否带着手枪。
+        BodyConditions.whenVictimDies(outcome, shooter, target, () -> {
+            if (custom) {
+                Scheduler.schedule(punishment::executeCustomPunishment, SaviorRules.PUNISH_DELAY_TICKS);
+            } else if (backfire) {
+                // A shooter the target's kill already took is not killed again (KillPlayer.BEFORE would still be asked).
+                // 已被目标的击杀带走的射手不再被击杀一次（否则 KillPlayer.BEFORE 仍会被询问）。
+                if (GameFunctions.isPlayerPlayingAndAlive(shooter)) {
+                    GameFunctions.killPlayer(shooter, true, shooter, GameConstants.DeathReasons.GUN_BACKFIRE);
+                }
+            } else {
+                Scheduler.schedule(() -> punish(shooter, game, policy), SaviorRules.PUNISH_DELAY_TICKS);
             }
-        } else if (innocent) {
-            Scheduler.schedule(() -> punish(shooter, game, policy), SaviorRules.PUNISH_DELAY_TICKS);
-        }
+        });
     }
 
     /**

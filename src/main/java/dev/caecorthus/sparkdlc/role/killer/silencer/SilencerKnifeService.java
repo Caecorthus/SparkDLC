@@ -89,9 +89,9 @@ public final class SilencerKnifeService {
         player.swingHand(heldKnifeHand(player));
         // The cooldown is the price of a kill: every stab where the pool does not apply, only a lethal blow where it
         // does. / 冷却是击杀的代价：血量池不适用时每一刺都付，适用时只有致命一击才付。
-        if (blow.costsAKill()) {
-            applyWatheKnifeCooldown(player, gameComponent);
-        }
+        // A blow the victim survived owes it for a bleed-out of that blow (owner 2026-12-02).
+        // 受害者承受住的一击把它欠到因这一击流血而死之时（所有者 2026-12-02）。
+        BladeStrike.whenKillIsPaid(blow, player, target, () -> applyWatheKnifeCooldown(player, gameComponent));
         return true;
     }
 

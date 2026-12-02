@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.health.VanillaHit;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.damage.DamageTypes;
@@ -269,6 +270,26 @@ public final class BladeStrike {
         return result;
     }
 
+    /**
+     * What a blade pays for a kill (its cooldown, a counted use), for a blow that was settled through
+     * {@link #strike}: {@code cost} runs at once for a blow that {@link Result#costsAKill()}; for one the victim
+     * survived ({@link Result#WOUNDED}) it is handed over for the day the victim dies of the bleeding that blow caused
+     * (owner 2026-12-02, {@code BodyConditions.oweOnBleedOut}), so it must stand being late: the blade may no longer
+     * be in hand, and a cooldown is the item's, wherever the blade is. A refused blow never pays.
+     * 刀为一次击杀付出的代价（冷却、计次），用于经 {@link #strike} 结算的一击：{@link Result#costsAKill()} 的一击立即执行
+     * {@code cost}；受害者承受住的一击（{@link Result#WOUNDED}）把它交出，留待受害者因这一击引发的出血而死的那一天（所有者
+     * 2026-12-02，{@code BodyConditions.oweOnBleedOut}），因此它必须经得起迟到：刀可能已不在手中，而冷却属于物品本身，无论刀在
+     * 哪里。被拒绝的一击永不付出。
+     */
+    public static void whenKillIsPaid(Result blow, ServerPlayerEntity attacker, ServerPlayerEntity victim,
+                                      Runnable cost) {
+        if (blow.costsAKill()) {
+            cost.run();
+        } else if (blow == Result.WOUNDED) {
+            BodyConditions.oweOnBleedOut(attacker, victim, cost);
+        }
+    }
+
     /** The plain click of one blade on one victim. / 某把刀对某名受害者的普通左键。 */
     private static final class PlainClickHit implements VanillaHit {
         private final ServerPlayerEntity attacker;
@@ -307,6 +328,12 @@ public final class BladeStrike {
             landed.landed(costsAKill);
             if (costsAKill) {
                 BladeStance.end(attacker);
+            } else if (outcome == BodyHitOutcome.WOUNDED) {
+                // Owner 2026-12-02: a victim who bleeds out of this click costs the weapon what a kill costs, then.
+                // The stance of that day is not this click's to end.
+                // 所有者 2026-12-02：受害者因这一下左键流血而死时，武器在那时付出一次击杀的代价。届时的架势不归这一下左键结束。
+                BladeProfile.PlainClick.Landed owed = landed;
+                BodyConditions.oweOnBleedOut(attacker, victim, () -> owed.landed(true));
             }
         }
     }

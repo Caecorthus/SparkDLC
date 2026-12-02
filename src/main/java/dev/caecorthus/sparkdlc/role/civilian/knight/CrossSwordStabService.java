@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
+import net.minecraft.item.Item;
 import dev.caecorthus.sparkdlc.net.CrossSwordStabC2SPayload;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent;
@@ -259,6 +260,12 @@ public final class CrossSwordStabService {
                 () -> GameFunctions.killPlayer(victim, true, player, GameConstants.DeathReasons.KNIFE));
         if (CrossSwordRules.coolsDown(duelBlow, blow.costsAKill())) {
             player.getItemCooldownManager().set(stack.getItem(), nonDuelCooldownTicks());
+        } else if (!duelBlow && blow == BladeStrike.Result.WOUNDED) {
+            // A blow outside the duel the victim survived owes the cooldown for a bleed-out of that blow (owner
+            // 2026-12-02). / 决斗之外、受害者承受住的一击把冷却欠到因这一击流血而死之时（所有者 2026-12-02）。
+            Item sword = stack.getItem();
+            BladeStrike.whenKillIsPaid(blow, player, victim,
+                    () -> player.getItemCooldownManager().set(sword, nonDuelCooldownTicks()));
         }
     }
 

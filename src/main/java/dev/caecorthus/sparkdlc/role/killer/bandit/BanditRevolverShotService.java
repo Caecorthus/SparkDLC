@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
@@ -174,9 +175,12 @@ public final class BanditRevolverShotService {
                 .piercing(BanditRevolverRules.shieldLayersPierced(barrel, ammo))
                 .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
                 .build(), () -> GameFunctions.killPlayer(target, true, shooter, GameConstants.DeathReasons.GUN));
-        if (punishResult != null && punishResult.hasCustomPunishment() && outcome.victimDied(target)) {
-            Scheduler.schedule(punishResult::executeCustomPunishment,
-                    SerialPistolShotService.CUSTOM_PUNISHMENT_DELAY_TICKS);
+        if (punishResult != null && punishResult.hasCustomPunishment()) {
+            // Also for a target who bleeds out of this shot later (owner 2026-12-02). / 之后因这一枪流血而死的目标同样适用
+            // （所有者 2026-12-02）。
+            BodyConditions.whenVictimDies(outcome, shooter, target,
+                    () -> Scheduler.schedule(punishResult::executeCustomPunishment,
+                            SerialPistolShotService.CUSTOM_PUNISHMENT_DELAY_TICKS));
         }
     }
 

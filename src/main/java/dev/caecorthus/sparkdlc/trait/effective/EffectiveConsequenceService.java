@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.trait.effective.death.EffectiveDeathConsequenceRu
 import dev.caecorthus.sparkdlc.trait.effective.economy.EffectiveEconomyRules;
 import dev.caecorthus.sparkdlc.trait.effective.gun.EffectiveGunRules;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceSerialKillerService;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
 import dev.doctor4t.wathe.api.event.TaskComplete;
@@ -134,7 +135,10 @@ public final class EffectiveConsequenceService {
         boolean punish = (conscience && EffectiveDeathConsequenceRules.shouldPunishConscienceKill(
                 victimIsEffectiveCivilian, deathReason, poisonSource
         )) || EffectiveDeathConsequenceRules.shouldPunishVeteranKnifeKill(
-                game.getRole(killer), killerTraits, victimRole, victimTraits, deathReason
+                // A victim who bleeds out of the Veteran's knife wound is the knife's kill (owner 2026-12-02).
+                // 因老兵的刀伤流血而死的受害者算作这把刀的击杀（所有者 2026-12-02）。
+                game.getRole(killer), killerTraits, victimRole, victimTraits,
+                BodyConditions.woundReason(victim, deathReason)
         );
         if (punish && GameFunctions.isPlayerPlayingAndAlive(killer)) {
             GameFunctions.killPlayer(killer, true, null, GameConstants.DeathReasons.SHOT_INNOCENT, true);

@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -66,7 +67,9 @@ final class NoaKillWatch {
 
     private static void punishKnifeInnocentKill(ServerPlayerEntity victim, ServerPlayerEntity noa,
                                                 Identifier deathReason, GameWorldComponent game) {
-        if (!GameConstants.DeathReasons.KNIFE.equals(deathReason)
+        // A victim who bleeds out of Noa's knife wound is the knife's kill (owner 2026-12-02).
+        // 因诺亚的刀伤流血而死的受害者算作这把刀的击杀（所有者 2026-12-02）。
+        if (!GameConstants.DeathReasons.KNIFE.equals(BodyConditions.woundReason(victim, deathReason))
                 || !FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(victim, game))
                 || SparkTraitsApi.hasActiveTrait(noa, TraitIds.IMPOSTOR)
                 || !GameFunctions.isPlayerPlayingAndAlive(noa)) {

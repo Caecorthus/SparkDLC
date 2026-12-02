@@ -39,6 +39,8 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.network.packet.s2c.play.EntityStatusEffectS2CPacket;
+import net.minecraft.network.packet.s2c.play.RemoveEntityStatusEffectS2CPacket;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.network.ConnectedClientData;
@@ -55,6 +57,7 @@ import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
@@ -69,14 +72,16 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link BodyConditionWounds} each test builds with a {@link Random} of its own, so the numbers are fixed), the bleed
  * ticks per tier on the parts that are not destroyed, per-part bleeding (each bleeding part its own source, timer, age
  * and credit; a destroyed part stops), escalation, one roll per (part, kind) per tick whatever the number of hits,
- * fractures and the mirror effects, pain and tremor, sedation, the contained strain, bleeding out, the bleeding API
+ * fractures and the mirror effects (no fracture effect for a destroyed limb, one fracture icon on the HUD whatever
+ * the number of fractures), pain and tremor, sedation, the contained strain, bleeding out, the bleeding API
  * that lowers and stops, the sync formats, the saved data (and the former one-tier keys), and health mode off. Real server players that never join, in a faked running round, as in
  * {@code BodyHitGameTest}; the per-player step and the end-of-tick roll of {@link BodyConditionService} are called by
  * the test where the server would call them.
  *
  * 伤病状态（{@code health.condition}）：伤口类别、出血与骨折掷骰（在每个测试用自己的 {@link Random} 构造的
  * {@link BodyConditionWounds} 实例上进行，因此数值固定）、各等级在未损毁部位上的出血跳伤、加重、无论受击多少次每刻每（部位、
- * 类别）只掷一次、按部位出血（每个出血部位各自的来源、计时、时长与归属；损毁的部位止血）、骨折与镜像效果、疼痛与战栗、镇静、受限
+ * 类别）只掷一次、按部位出血（每个出血部位各自的来源、计时、时长与归属；损毁的部位止血）、骨折与镜像效果（损毁的肢体没有骨折效果，
+ * 无论多少处骨折 HUD 上只有一个骨折图标）、疼痛与战栗、镇静、受限
  * 劳损、失血而死、降低与止住出血的接口、同步格式、保存数据（及旧的单一等级键），以及血量模式关闭。与 {@code BodyHitGameTest}
  * 一样，在伪造的进行中对局里使用从未加入的真实服务端玩家；{@link BodyConditionService} 的逐玩家步骤与刻末掷骰由测试在服务器本会
  * 调用它们的地方调用。
@@ -523,7 +528,11 @@ public final class BodyConditionGameTest implements FabricGameTest {
         context.complete();
     }
 
-    /** A fracture gives broken_leg and pain; amplifier = impaired legs - 1; a destroyed arm counts; healing. */
+    /**
+     * A fracture gives broken_leg and pain; amplifier = fractured legs - 1; a destroyed arm is impaired but raises no
+     * broken_arm; healing.
+     * 骨折带来 broken_leg 与疼痛；等级 = 骨折的腿数 - 1；损毁的手臂算受损，但不带来 broken_arm；治疗。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aFractureShowsBrokenLegAndPain(TestContext context) {
         Round round = new Round(context, "fracture");
@@ -546,9 +555,9 @@ public final class BodyConditionGameTest implements FabricGameTest {
             round.body.setHealth(BodyPart.RIGHT_ARM, 0);
             BodyConditionService.tick(victim);
             check(amplifier(victim, BodyConditionEffects.brokenLeg()) == 1, "two legs: broken_leg 1");
-            check(amplifier(victim, BodyConditionEffects.brokenArm()) == 0, "a destroyed arm is impaired");
+            check(!victim.hasStatusEffect(BodyConditionEffects.brokenArm()), "a destroyed arm raises no broken_arm");
             check(BodyConditions.impairedLegCount(victim) == 2 && BodyConditions.impairedArms(victim)
-                    .equals(EnumSet.of(BodyPart.RIGHT_ARM)), "the API counts them");
+                    .equals(EnumSet.of(BodyPart.RIGHT_ARM)), "the API counts them, the destroyed arm as impaired");
 
             check(BodyConditions.healOneFracture(victim) == BodyPart.LEFT_LEG, "legs heal first");
             check(!BodyConditions.healFracture(victim, BodyPart.RIGHT_ARM), "a destroyed limb does not heal");
@@ -563,6 +572,121 @@ public final class BodyConditionGameTest implements FabricGameTest {
                     && !victim.hasStatusEffect(BodyConditionEffects.brokenArm()), "nothing broken any more");
             check(BodyConditions.isStomachDestroyed(victim) && victim.hasStatusEffect(BodyConditionEffects.pain()),
                     "a destroyed stomach hurts too");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A destroyed limb is impaired (pain, the API) but raises no fracture effect: its going dark on the body HUD shows
+     * it, as for the stomach. A limb both fractured and destroyed shows nothing until it is restored, then its
+     * fracture shows again.
+     * 损毁的肢体算受损（疼痛、接口），但不带来骨折效果：与胃部一样，由部位血量 HUD 上该部位变暗来显示。既骨折又损毁的肢体在恢复
+     * 之前不显示任何效果，恢复后其骨折重新显示。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aDestroyedLimbRaisesNoFractureEffect(TestContext context) {
+        Round round = new Round(context, "destroyed_limb");
+        try {
+            round.begin(true);
+            ServerPlayerEntity victim = round.victim;
+            round.body.setHealth(BodyPart.LEFT_LEG, 0);
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(BodyConditionEffects.brokenLeg())
+                    && !victim.hasStatusEffect(BodyConditionEffects.brokenArm()), "a destroyed leg alone: no effect");
+            check(BodyConditions.impairedLegCount(victim) == 1 && victim.hasStatusEffect(BodyConditionEffects.pain()),
+                    "it is impaired all the same: pain");
+
+            check(BodyConditions.fracture(victim, BodyPart.RIGHT_LEG), "the other leg breaks");
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, BodyConditionEffects.brokenLeg()) == 0
+                    && drawsIcon(victim, BodyConditionEffects.brokenLeg()), "the fractured leg shows, counted alone");
+
+            round.body.setHealth(BodyPart.RIGHT_LEG, 0);
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(BodyConditionEffects.brokenLeg()), "fractured and destroyed: nothing shown");
+            check(round.condition.isFractured(BodyPart.RIGHT_LEG) && BodyConditions.impairedLegCount(victim) == 2,
+                    "the fracture is kept and both legs are impaired");
+
+            round.body.setHealth(BodyPart.RIGHT_LEG, 5);
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, BodyConditionEffects.brokenLeg()) == 0
+                    && drawsIcon(victim, BodyConditionEffects.brokenLeg()), "restored: its fracture shows again");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * broken_leg and broken_arm share one icon, so whatever is fractured exactly one of them draws it on the HUD: the
+     * arm's goes while a leg is fractured (the effect stays on, updated in place and sent again, never removed) and
+     * comes back, sent again, when the last leg heals; a tick that changes nothing sends nothing; whatever else
+     * removes them or gives the arm its icon back is undone at the next tick.
+     * broken_leg 与 broken_arm 共用一个图标，因此无论哪些肢体骨折，HUD 上恰好只有其中一个绘制图标：腿骨折时手臂的图标让出（效果
+     * 保留，就地更新并重新发送，绝不移除），最后一条腿痊愈时取回并重新发送；没有变化的刻不发送任何东西；被别的东西移除、或手臂的
+     * 图标被别的东西恢复时，下一刻即被纠正。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void severalFracturesDrawOneHudIcon(TestContext context) {
+        Round round = new Round(context, "one_icon");
+        try {
+            round.begin(true);
+            ServerPlayerEntity victim = round.victim;
+            RegistryEntry<StatusEffect> leg = BodyConditionEffects.brokenLeg();
+            RegistryEntry<StatusEffect> arm = BodyConditionEffects.brokenArm();
+            List<Packet<?>> sent = round.effectPackets();
+            BodyConditions.fracture(victim, BodyPart.LEFT_ARM);
+            BodyConditionService.tick(victim);
+            StatusEffectInstance armShown = victim.getStatusEffect(arm);
+            check(armShown != null && armShown.shouldShowIcon() && !victim.hasStatusEffect(leg),
+                    "an arm alone draws the icon");
+
+            BodyConditions.fracture(victim, BodyPart.LEFT_LEG);
+            sent.clear();
+            BodyConditionService.tick(victim);
+            check(drawsIcon(victim, leg) && victim.hasStatusEffect(arm) && !drawsIcon(victim, arm),
+                    "an arm and a leg: one icon, the leg's, and the arm effect stays on");
+            check(victim.getStatusEffect(arm) == armShown, "the arm effect is updated in place");
+            check(sent.stream().noneMatch(RemoveEntityStatusEffectS2CPacket.class::isInstance)
+                    && sentWithIcon(sent, arm, false) == 1 && sentWithIcon(sent, leg, true) == 1,
+                    "the client is told once: the arm without its icon, the leg with it: " + sent.size());
+            sent.clear();
+            BodyConditionService.tick(victim);
+            check(sent.isEmpty() && fractureIcons(victim) == 1, "a tick that changes nothing sends nothing");
+
+            BodyConditions.fracture(victim, BodyPart.RIGHT_LEG);
+            BodyConditions.fracture(victim, BodyPart.RIGHT_ARM);
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, leg) == 1 && amplifier(victim, arm) == 1 && fractureIcons(victim) == 1
+                    && drawsIcon(victim, leg), "all four limbs: still one icon");
+
+            victim.removeStatusEffect(arm);
+            victim.removeStatusEffect(leg);
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, leg) == 1 && amplifier(victim, arm) == 1 && fractureIcons(victim) == 1
+                    && drawsIcon(victim, leg), "removed by something else: both put back, one icon");
+            victim.addStatusEffect(new StatusEffectInstance(arm, StatusEffectInstance.INFINITE, 1, false, false, true));
+            check(fractureIcons(victim) == 2, "something else gives the arm its icon back");
+            BodyConditionService.tick(victim);
+            check(fractureIcons(victim) == 1 && drawsIcon(victim, leg), "undone at the next tick");
+
+            BodyConditions.healFracture(victim, BodyPart.LEFT_LEG);
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, leg) == 0 && fractureIcons(victim) == 1 && drawsIcon(victim, leg),
+                    "one leg healed: the other leg keeps the icon");
+            BodyConditions.healFracture(victim, BodyPart.RIGHT_LEG);
+            sent.clear();
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(leg) && amplifier(victim, arm) == 1 && drawsIcon(victim, arm),
+                    "the legs healed: the icon goes to the arms");
+            check(sentWithIcon(sent, arm, true) == 1, "and the client is told: " + sent.size());
+
+            BodyConditions.healFracture(victim, BodyPart.LEFT_ARM);
+            BodyConditions.healFracture(victim, BodyPart.RIGHT_ARM);
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(leg) && !victim.hasStatusEffect(arm), "nothing fractured: no icon");
         } finally {
             round.restore();
         }
@@ -797,6 +921,27 @@ public final class BodyConditionGameTest implements FabricGameTest {
         return instance == null ? -1 : instance.getAmplifier();
     }
 
+    /** Whether {@code effect} is on and draws its HUD icon. / {@code effect} 是否生效并绘制 HUD 图标。 */
+    private static boolean drawsIcon(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect) {
+        StatusEffectInstance instance = player.getStatusEffect(effect);
+        return instance != null && instance.shouldShowIcon();
+    }
+
+    /** How many of broken_leg and broken_arm draw their HUD icon. / broken_leg 与 broken_arm 中绘制 HUD 图标的数量。 */
+    private static int fractureIcons(ServerPlayerEntity player) {
+        return (drawsIcon(player, BodyConditionEffects.brokenLeg()) ? 1 : 0)
+                + (drawsIcon(player, BodyConditionEffects.brokenArm()) ? 1 : 0);
+    }
+
+    /**
+     * How many of the {@code sent} packets give {@code effect} with its HUD icon as {@code icon} says.
+     * {@code sent} 中给予 {@code effect} 且 HUD 图标开关为 {@code icon} 的数据包数量。
+     */
+    private static long sentWithIcon(List<Packet<?>> sent, RegistryEntry<StatusEffect> effect, boolean icon) {
+        return sent.stream().filter(packet -> packet instanceof EntityStatusEffectS2CPacket given
+                && given.getEffectId().equals(effect) && given.shouldShowIcon() == icon).count();
+    }
+
     private static synchronized void listen() {
         if (listening) {
             return;
@@ -899,6 +1044,14 @@ public final class BodyConditionGameTest implements FabricGameTest {
             return values;
         }
 
+        /**
+         * The status-effect packets the victim was sent so far (given or removed), a live list the test may clear.
+         * 受害者至今被发送的状态效果数据包（给予或移除），是可由测试清空的实时列表。
+         */
+        List<Packet<?>> effectPackets() {
+            return ((DeafNetworkHandler) victim.networkHandler).effectPackets;
+        }
+
         void checkPool(String what, int... expected) {
             check(Arrays.equals(pool(), expected), what + ": expected " + Arrays.toString(expected) + " but was "
                     + Arrays.toString(pool()));
@@ -933,8 +1086,13 @@ public final class BodyConditionGameTest implements FabricGameTest {
         return player;
     }
 
-    /** Sends nothing; its superclass makes it the player's handler. / 不发送任何数据。 */
+    /**
+     * Sends nothing, and keeps the status-effect packets it was asked to send; its superclass makes it the player's
+     * handler. / 不发送任何数据，但记下被要求发送的状态效果数据包。
+     */
     private static final class DeafNetworkHandler extends ServerPlayNetworkHandler {
+        final List<Packet<?>> effectPackets = new ArrayList<>();
+
         DeafNetworkHandler(ServerPlayerEntity player) {
             super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
                     ConnectedClientData.createDefault(player.getGameProfile(), false));
@@ -942,6 +1100,9 @@ public final class BodyConditionGameTest implements FabricGameTest {
 
         @Override
         public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+            if (packet instanceof EntityStatusEffectS2CPacket || packet instanceof RemoveEntityStatusEffectS2CPacket) {
+                effectPackets.add(packet);
+            }
         }
     }
 

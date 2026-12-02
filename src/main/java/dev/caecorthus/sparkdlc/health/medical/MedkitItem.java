@@ -48,9 +48,14 @@ public final class MedkitItem extends AbstractMedicalItem {
         return TypedActionResult.consume(stack);
     }
 
+    /**
+     * BOW, as {@link TimedMedicalItem#getUseAction}: the hold shows as a bow being drawn, in first person and to
+     * everyone else, for as long as the treatment runs. / BOW，同 {@link TimedMedicalItem#getUseAction}：治疗进行期间，按住在
+     * 第一人称与其他人眼中都显示为拉弓。
+     */
     @Override
     public UseAction getUseAction(ItemStack stack) {
-        return UseAction.NONE;
+        return UseAction.BOW;
     }
 
     @Override

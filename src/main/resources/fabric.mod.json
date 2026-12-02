@@ -170,7 +170,8 @@
       "sparkdlc:body_health",
       "sparkdlc:health_mode",
       "sparkdlc:blade_stance",
-      "sparkdlc:body_condition"
+      "sparkdlc:body_condition",
+      "sparkdlc:medical_use"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

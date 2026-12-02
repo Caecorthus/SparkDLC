@@ -145,6 +145,16 @@ public final class MedicalRules {
         };
     }
 
+    /**
+     * Whether applying {@code kind} roots its user (owner 2026-12-01: "打手术可以直接走动" must not be possible): the two
+     * surgery kits. Read by {@link MedicalUse#rooted}; every other kind leaves movement as it is.
+     * 使用 {@code kind} 期间是否禁锢使用者（所有者 2026-12-01：不得出现“打手术可以直接走动”）：两种手术包。由
+     * {@link MedicalUse#rooted} 读取；其他种类不改变移动。
+     */
+    public static boolean roots(MedicalKind kind) {
+        return kind == MedicalKind.FIELD_SURGERY_KIT || kind == MedicalKind.PRO_SURGERY_KIT;
+    }
+
     // ---- checks / 判定 ----
 
     /**

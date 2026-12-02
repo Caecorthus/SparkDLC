@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.medical.MedicalUseComponent;
 import dev.caecorthus.sparkdlc.item.blade.BladeStanceComponent;
 import dev.caecorthus.sparkdlc.item.rope.RopeHoldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.ApprenticePlayerComponent;
@@ -548,6 +549,14 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, BodyConditionComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(BodyConditionComponent::new);
+        // Medical use (2026-12-01): the kind of the medical use a player runs from the inventory, never saved, synced
+        // to its owner and to the players tracking them (the treating pose, the surgery root); not a role component,
+        // appended last, after the body condition.
+        // 医疗使用（2026-12-01）：玩家在背包中进行的医疗使用的种类，从不存盘，同步给本人及追踪该玩家的玩家（治疗姿势、手术禁锢）；
+        // 不属于任何职业，追加在最后，位于伤病状态之后。
+        registry.beginRegistration(PlayerEntity.class, MedicalUseComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(MedicalUseComponent::new);
     }
 
     @Override

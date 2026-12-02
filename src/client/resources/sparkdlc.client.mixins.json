@@ -452,7 +452,9 @@
     "item.blade.BladeStanceFirstPersonMixin",
     "item.knife.KnifeItemBladeReleaseMixin",
     "health.TremorScopeShakeCameraMixin",
-    "health.medical.LimitedHandledScreenMedicalUseMixin"
+    "health.medical.LimitedHandledScreenMedicalUseMixin",
+    "health.medical.ClientPlayerEntityMedicalRootMixin",
+    "health.medical.MedicalTreatmentArmPoseMixin"
   ],
   "injectors": {
     "defaultRequire": 1

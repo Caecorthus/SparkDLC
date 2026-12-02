@@ -16,6 +16,8 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalRules;
 import dev.caecorthus.sparkdlc.health.medical.MedicalSessions;
 import dev.caecorthus.sparkdlc.health.medical.MedicalStamina;
 import dev.caecorthus.sparkdlc.health.medical.MedicalTreatments;
+import dev.caecorthus.sparkdlc.health.medical.MedicalUse;
+import dev.caecorthus.sparkdlc.health.medical.MedicalUseComponent;
 import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
 import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
@@ -40,6 +42,7 @@ import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.stat.Stats;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
@@ -48,6 +51,7 @@ import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
+import net.minecraft.util.UseAction;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
@@ -62,13 +66,16 @@ import java.util.UUID;
  * durability, and each family's use path works on a health-mode player: an instant item treats on the click, a timed
  * item only when the hold is full (an early release spends nothing), a medkit steps once a second and ends its own
  * hold, the durability bar shows what is spent and the last use removes the item, a refused use leaves the stack and
- * the hand untouched, and a click on the inventory portrait uses the cursor's item. Real server players that never
+ * the hand untouched, and a click on the inventory portrait uses the cursor's item. A hold shows as a bow being drawn,
+ * an inventory use syncs its kind for the same pose, and a surgery kit roots its user by either route for exactly as
+ * long as it is being applied. Real server players that never
  * join, in a faked running round, as in {@code MedicalItemsGameTest}; the vanilla hold is driven by calling the item's
  * own hooks in the order vanilla calls them.
  *
  * 手持的十五种医疗物品（所有者 2026-12-01）：每种都以其 id 注册、次数即耐久；每类的使用路径在血量模式玩家身上都正常：即时物品
  * 点击即治疗，计时物品只在按满时生效（提前松开不消耗），急救包每秒一步并自行结束按住，耐久条显示已用的次数，最后一次使用移除
- * 物品，被拒绝的使用不动物品堆与手，背包肖像上的点击使用光标上的物品。与 {@code MedicalItemsGameTest} 一样，在伪造的进行中对局里
+ * 物品，被拒绝的使用不动物品堆与手，背包肖像上的点击使用光标上的物品。按住显示为拉弓，背包中的使用会同步其种类以显示同样的
+ * 姿势，手术包无论以哪种方式使用都恰好在使用期间禁锢使用者。与 {@code MedicalItemsGameTest} 一样，在伪造的进行中对局里
  * 使用从未加入的真实服务端玩家；原版的按住按原版调用的顺序直接调用物品自身的钩子来驱动。
  */
 public final class MedicalItemUseGameTest implements FabricGameTest {
@@ -319,6 +326,197 @@ public final class MedicalItemUseGameTest implements FabricGameTest {
     }
 
     /**
+     * A hold shows as a bow being drawn (owner: a treatment must be that visible): every timed item and medkit reports
+     * the BOW use action, an instant item none; a use from the inventory, which is no item use, syncs its kind
+     * instead and clears it when it ends.
+     * 按住显示为拉弓（所有者：治疗要有这么明显）：所有计时物品与急救包返回 BOW 使用动作，即时物品没有使用动作；背包中的使用并不是
+     * 物品使用，因此改为同步其种类，并在结束时清除。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aTreatmentInProgressShowsAsABowBeingDrawn(TestContext context) {
+        for (MedicalKind kind : MedicalKind.values()) {
+            ItemStack stack = new ItemStack(SparkDlcItems.medicalItem(kind));
+            check(stack.getUseAction() == (kind.instant() ? UseAction.NONE : UseAction.BOW),
+                    kind + " use action " + stack.getUseAction());
+        }
+        Round round = new Round(context, "pose");
+        try {
+            round.begin(true);
+            MedicalUseComponent shown = MedicalUseComponent.KEY.get(round.player);
+            var handler = round.player.currentScreenHandler;
+            check(shown.sessionKind() == null && MedicalUse.heldKind(round.player) == null, "nothing runs at first");
+
+            // In the hand the vanilla item use is the pose; nothing is synced. / 手持时原版的物品使用就是姿势；不同步任何东西。
+            ItemStack tranquilizer = round.hold(SparkDlcItems.tranquilizer());
+            tranquilizer.use(round.world, round.player, Hand.MAIN_HAND);
+            check(MedicalUse.heldKind(round.player) == MedicalKind.TRANQUILIZER && shown.sessionKind() == null,
+                    "a hold is the item use itself");
+            round.player.stopUsingItem();
+            check(MedicalUse.heldKind(round.player) == null, "released: no hold");
+
+            // From the inventory the session's kind is synced, and cleared by every end. / 背包中的使用同步会话种类，任何结束都会清除。
+            handler.setCursorStack(new ItemStack(SparkDlcItems.tranquilizer()));
+            MedicalSessions.start(round.player, BodyPart.HEAD);
+            check(MedicalSessions.isRunning(round.player) && shown.sessionKind() == MedicalKind.TRANQUILIZER
+                    && MedicalUse.sessionKind(round.player) == MedicalKind.TRANQUILIZER, "the session shows its kind");
+            MedicalSessions.cancel(round.player);
+            check(shown.sessionKind() == null, "cancelled: cleared");
+
+            round.bleed(BodyPart.CHEST, 2);
+            handler.setCursorStack(new ItemStack(SparkDlcItems.afak()));
+            MedicalSessions.start(round.player, BodyPart.CHEST);
+            check(shown.sessionKind() == MedicalKind.AFAK, "a medkit session shows its kind");
+            round.player.clearActiveItem();
+            check(!MedicalSessions.isRunning(round.player) && shown.sessionKind() == null, "interrupted: cleared");
+
+            // A second click replaces the session and its kind; a refused click leaves none.
+            // 第二次点击替换会话及其种类；被拒绝的点击不留下任何会话。
+            MedicalSessions.start(round.player, BodyPart.CHEST);
+            handler.setCursorStack(new ItemStack(SparkDlcItems.stimulant()));
+            MedicalSessions.start(round.player, BodyPart.HEAD);
+            check(shown.sessionKind() == MedicalKind.STIMULANT, "replaced by the new click's kind");
+            handler.setCursorStack(new ItemStack(SparkDlcItems.proSurgeryKit()));
+            MedicalSessions.start(round.player, BodyPart.LEFT_ARM);
+            check(!MedicalSessions.isRunning(round.player) && shown.sessionKind() == null,
+                    "a refused click (nothing destroyed) ended the old session and shows nothing");
+            handler.setCursorStack(ItemStack.EMPTY);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A surgery kit in the hand roots its user for as long as it is applied (owner: no walking during a surgery): no
+     * travel input, the momentum stopped once, no jump; a push from outside still moves them. The root is gone the
+     * moment the hold is released, completes, is interrupted by a lock or health mode goes off. No other hold roots.
+     * 手持使用手术包期间禁锢使用者（所有者：手术时不能走动）：不接受移动输入、原有惯性被止住一次、不能跳跃；外力仍会推动他。松开、
+     * 完成、被锁定打断或血量模式关闭的那一刻禁锢即消失。其他按住都不禁锢。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aSurgeryInTheHandRootsItsUser(TestContext context) {
+        Round round = new Round(context, "root_hand");
+        try {
+            round.begin(true);
+            check(!MedicalUse.rooted(round.player) && round.walked(Vec3d.ZERO) > 0.01 && round.jumped(),
+                    "free before any use");
+
+            // Not a surgery: a timed item and a medkit leave movement alone. / 不是手术：计时物品与急救包不影响移动。
+            ItemStack tranquilizer = round.hold(SparkDlcItems.tranquilizer());
+            tranquilizer.use(round.world, round.player, Hand.MAIN_HAND);
+            check(round.player.isUsingItem() && !MedicalUse.rooted(round.player)
+                    && round.walked(Vec3d.ZERO) > 0.01 && round.jumped(), "a tranquilizer does not root");
+            round.player.stopUsingItem();
+            round.bleed(BodyPart.CHEST, 1);
+            ItemStack afak = round.hold(SparkDlcItems.afak());
+            afak.use(round.world, round.player, Hand.MAIN_HAND);
+            check(round.player.isUsingItem() && !MedicalUse.rooted(round.player)
+                    && round.walked(Vec3d.ZERO) > 0.01 && round.jumped(), "a medkit does not root");
+            round.player.stopUsingItem();
+
+            // The surgery kit roots. / 手术包禁锢。
+            round.body.setHealth(BodyPart.LEFT_LEG, 0);
+            ItemStack kit = round.hold(SparkDlcItems.proSurgeryKit());
+            check(kit.use(round.world, round.player, Hand.MAIN_HAND).getResult() == ActionResult.CONSUME
+                    && MedicalUse.heldKind(round.player) == MedicalKind.PRO_SURGERY_KIT, "the surgery started");
+            check(MedicalUse.rooted(round.player), "a surgery in the hand roots");
+            check(round.walked(new Vec3d(0.3, 0.0, 0.3)) < 1.0E-6,
+                    "no walking, and the momentum the player had is stopped");
+            check(round.walked(Vec3d.ZERO) < 1.0E-6, "still no walking on the next tick");
+            check(round.walked(new Vec3d(0.3, 0.0, 0.0)) > 0.2, "a push from outside still moves a rooted player");
+            check(!round.jumped(), "no jumping");
+
+            // Health mode off: no longer covered, no root; back on, the running surgery roots again.
+            // 血量模式关闭：不再被覆盖，没有禁锢；重新开启后，进行中的手术再次禁锢。
+            round.mode.setEnabled(false);
+            check(!MedicalUse.rooted(round.player) && round.walked(Vec3d.ZERO) > 0.01, "health mode off: free");
+            round.mode.setEnabled(true);
+            check(MedicalUse.rooted(round.player), "health mode on again: rooted");
+
+            // Released: free at once. / 松开：立即自由。
+            round.player.stopUsingItem();
+            check(!MedicalUse.rooted(round.player) && round.walked(Vec3d.ZERO) > 0.01 && round.jumped(),
+                    "released: free");
+
+            // Completed: free at once. / 完成：立即自由。
+            kit.use(round.world, round.player, Hand.MAIN_HAND);
+            check(MedicalUse.rooted(round.player), "rooted again");
+            round.finishHold(kit);
+            check(round.body.health(BodyPart.LEFT_LEG) == MedicalRules.PRO_SURGERY_HEALTH
+                    && !MedicalUse.rooted(round.player) && round.walked(Vec3d.ZERO) > 0.01, "completed: free");
+
+            // Interrupted by a lock (a stun clears the use): free at once. / 被锁定打断（眩晕清除使用）：立即自由。
+            round.body.setHealth(BodyPart.RIGHT_ARM, 0);
+            ItemStack field = round.hold(SparkDlcItems.fieldSurgeryKit());
+            field.use(round.world, round.player, Hand.MAIN_HAND);
+            check(MedicalUse.rooted(round.player), "the field kit roots too");
+            round.player.clearActiveItem();
+            check(!MedicalUse.rooted(round.player) && field.getDamage() == 0, "interrupted: free, nothing spent");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A surgery kit used from the inventory roots its user while its session runs, and no longer once the session is
+     * cancelled, interrupted, replaced by another item's or no longer covered; no other session roots.
+     * 在背包中使用手术包时，会话进行期间禁锢使用者；会话被取消、被打断、被其他物品的会话替换或不再被覆盖后即不再禁锢。其他会话都不
+     * 禁锢。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aSurgeryFromTheInventoryRootsItsUser(TestContext context) {
+        Round round = new Round(context, "root_cursor");
+        try {
+            round.begin(true);
+            var handler = round.player.currentScreenHandler;
+
+            // Not a surgery: no root. / 不是手术：不禁锢。
+            round.bleed(BodyPart.CHEST, 2);
+            handler.setCursorStack(new ItemStack(SparkDlcItems.proMedkit()));
+            MedicalSessions.start(round.player, BodyPart.CHEST);
+            check(MedicalSessions.isRunning(round.player) && !MedicalUse.rooted(round.player)
+                    && round.walked(Vec3d.ZERO) > 0.01 && round.jumped(), "a medkit session does not root");
+            MedicalSessions.cancel(round.player);
+
+            round.body.setHealth(BodyPart.ABDOMEN, 0);
+            ItemStack kit = new ItemStack(SparkDlcItems.fieldSurgeryKit());
+            handler.setCursorStack(kit);
+            MedicalSessions.start(round.player, BodyPart.ABDOMEN);
+            check(MedicalSessions.isRunning(round.player) && !round.player.isUsingItem()
+                    && MedicalUse.rooted(round.player), "a surgery session roots with no item use");
+            check(round.walked(new Vec3d(0.3, 0.0, 0.3)) < 1.0E-6 && round.walked(Vec3d.ZERO) < 1.0E-6
+                    && !round.jumped(), "no walking, no gliding, no jumping");
+            check(round.walked(new Vec3d(0.3, 0.0, 0.0)) > 0.2, "a push from outside still moves them");
+
+            round.mode.setEnabled(false);
+            check(!MedicalUse.rooted(round.player), "health mode off: free");
+            round.mode.setEnabled(true);
+
+            MedicalSessions.cancel(round.player);
+            check(!MedicalUse.rooted(round.player) && round.walked(Vec3d.ZERO) > 0.01 && round.jumped(),
+                    "cancelled: free at once");
+
+            MedicalSessions.start(round.player, BodyPart.ABDOMEN);
+            check(MedicalUse.rooted(round.player), "rooted again");
+            round.player.clearActiveItem();
+            check(!MedicalUse.rooted(round.player) && kit.getDamage() == 0, "interrupted by a lock: free");
+
+            MedicalSessions.start(round.player, BodyPart.ABDOMEN);
+            check(MedicalUse.rooted(round.player), "rooted a third time");
+            handler.setCursorStack(new ItemStack(SparkDlcItems.stimulant()));
+            MedicalSessions.start(round.player, BodyPart.HEAD);
+            check(MedicalSessions.isRunning(round.player) && !MedicalUse.rooted(round.player),
+                    "replaced by a stimulant session: free");
+            MedicalSessions.cancel(round.player);
+            handler.setCursorStack(ItemStack.EMPTY);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
      * The held use key's repeat right after an outcome is refused silently, so "treatment complete" stays readable;
      * a press after the repeat window is answered again.
      * 紧接在结果之后、按住使用键产生的重复被静默拒绝，使“治疗完成”保持可读；重复窗口之后的按下会再次得到回答。
@@ -463,6 +661,34 @@ public final class MedicalItemUseGameTest implements FabricGameTest {
             if (player.isUsingItem() && player.getActiveItem() == stack) {
                 stack.usageTick(world, player, MedkitItem.MAX_USE_TICKS - held);
             }
+        }
+
+        /**
+         * How far one {@code travel} call with full forward input moves the patient horizontally, starting with
+         * {@code velocity}; the patient is put back afterwards. / 以 {@code velocity} 为初速度、满前进输入的一次 {@code travel}
+         * 让病人水平移动的距离；之后把病人放回原处。
+         */
+        double walked(Vec3d velocity) {
+            Vec3d before = player.getPos();
+            player.setVelocity(velocity);
+            player.travel(new Vec3d(0.0, 0.0, 1.0));
+            Vec3d after = player.getPos();
+            player.setPosition(before);
+            player.setVelocity(Vec3d.ZERO);
+            player.fallDistance = 0.0F;
+            return Math.hypot(after.x - before.x, after.z - before.z);
+        }
+
+        /**
+         * Whether a {@code jump} call got past the root: vanilla counts the jump right after the part Wathe's own jump
+         * rule may cancel, so the statistic tells the root apart from that rule. / {@code jump} 调用是否越过了禁锢：原版在
+         * Wathe 自己的跳跃规则可能取消的那一段之后立即计数，因此该统计能把禁锢与那条规则区分开。
+         */
+        boolean jumped() {
+            int before = player.getStatHandler().getStat(Stats.CUSTOM.getOrCreateStat(Stats.JUMP));
+            player.jump();
+            player.setVelocity(Vec3d.ZERO);
+            return player.getStatHandler().getStat(Stats.CUSTOM.getOrCreateStat(Stats.JUMP)) > before;
         }
 
         /**

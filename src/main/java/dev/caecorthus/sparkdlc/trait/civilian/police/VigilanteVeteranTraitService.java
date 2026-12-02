@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.trait.civilian.police;
 
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -690,6 +691,23 @@ public final class VigilanteVeteranTraitService {
                     });
             if (outcome.victimDied(target)) {
                 punishNikoBurstShot(shooter, game, eventResult, punishment, pendingPunishment);
+            } else if (outcome.landed()) {
+                // Owner 2026-12-02: a target this round only wounded and who bleeds out of it costs the same, at
+                // that death. The burst is long over by then, so what it would have left pending for its
+                // continuation runs at once, on a shooter still playing and alive.
+                // 所有者 2026-12-02：只被这一发打伤、之后因它流血而死的目标，在那次死亡时让射手付出同样的代价。届时连射早已
+                // 结束，因此原本留给后续步骤的惩罚立即执行，且只作用于仍在局中存活的射手。
+                BodyConditions.oweOnBleedOut(shooter, target, () -> {
+                    if (!GameFunctions.isPlayerPlayingAndAlive(shooter)) {
+                        return;
+                    }
+                    AtomicReference<Runnable> late = new AtomicReference<>();
+                    punishNikoBurstShot(shooter, game, eventResult, punishment, late);
+                    Runnable left = late.get();
+                    if (left != null) {
+                        left.run();
+                    }
+                });
             }
             return;
         }

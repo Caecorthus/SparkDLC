@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
+import net.minecraft.item.Item;
 import dev.caecorthus.sparkdlc.net.CrossSwordStabC2SPayload;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent;

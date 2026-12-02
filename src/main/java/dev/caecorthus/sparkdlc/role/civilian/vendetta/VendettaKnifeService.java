@@ -181,6 +181,20 @@ public final class VendettaKnifeService {
             // 落定的死亡已经通过 VendettaTerminalService 用掉了它。血量池之外仍只有确认的死亡才会用掉它，与以往相同。
             component.consumeKnifeForCostlyBlow();
         }
+        if (blow == BladeStrike.Result.WOUNDED) {
+            // Owner 2026-12-02: a victim who bleeds out of this blow costs the knife then, as a kill does: the
+            // holder's stack if that hand still holds one (a knife that is gone costs nothing more), or the
+            // once-per-round count, which a committed death of the bound killer has usually spent already.
+            // 所有者 2026-12-02：受害者因这一击流血而死时，与击杀一样在那时用掉刀：持有者那只手里若仍握着刀就用掉该物品堆
+            // （刀已不在时不再付出任何代价），否则用掉每局一次的计数——绑定杀手落定的死亡通常已经用掉了它。
+            BladeStrike.whenKillIsPaid(blow, attacker, target, () -> {
+                if (livingHolder) {
+                    spendKnife(attacker, false, heldHand);
+                } else {
+                    component.consumeKnifeForCostlyBlow();
+                }
+            });
+        }
         if (!VendettaKnifeRules.confirmedDeath(deadBefore, deadAfter)) {
             return;
         }

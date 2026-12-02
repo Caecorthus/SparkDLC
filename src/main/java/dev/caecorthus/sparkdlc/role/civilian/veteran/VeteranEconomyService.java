@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.veteran;
 
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -49,7 +50,10 @@ public final class VeteranEconomyService {
             @Nullable ServerPlayerEntity killer,
             Identifier deathReason
     ) {
-        if (killer == null || !GameConstants.DeathReasons.KNIFE.equals(deathReason)) {
+        // A victim who bleeds out of the Veteran's knife wound is the knife's kill (owner 2026-12-02).
+        // 因老兵的刀伤流血而死的受害者算作这把刀的击杀（所有者 2026-12-02）。
+        if (killer == null
+                || !GameConstants.DeathReasons.KNIFE.equals(BodyConditions.woundReason(victim, deathReason))) {
             return null;
         }
 
@@ -74,7 +78,10 @@ public final class VeteranEconomyService {
             Identifier deathReason
     ) {
         PendingKnifeKill pending = PENDING_KILLS.remove(victim.getUuid());
-        if (killer == null || !GameConstants.DeathReasons.KNIFE.equals(deathReason)) {
+        // A victim who bleeds out of the Veteran's knife wound is the knife's kill (owner 2026-12-02).
+        // 因老兵的刀伤流血而死的受害者算作这把刀的击杀（所有者 2026-12-02）。
+        if (killer == null
+                || !GameConstants.DeathReasons.KNIFE.equals(BodyConditions.woundReason(victim, deathReason))) {
             return;
         }
 

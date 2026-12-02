@@ -247,6 +247,21 @@ public final class SwordfishStabService {
         if (blow == BladeStrike.Result.ABSORBED) {
             // A shield took the blow whole: it costs the fish like a kill. / 护盾整个吸收了这一击：与击杀一样消耗剑鱼。
             consume(attacker, stack);
+        } else if (blow == BladeStrike.Result.WOUNDED) {
+            // Owner 2026-12-02: a victim who bleeds out of this stab costs what the kill would have cost, at that
+            // death: one fish the attacker still carries, and the friendly-fire rule with the factions read before
+            // the stab. / 所有者 2026-12-02：受害者因这一刺流血而死时，在那次死亡时付出这次击杀本应付出的代价：攻击者仍携带的
+            // 一条剑鱼，以及使用这一刺之前读取的阵营的误伤规则。
+            BladeStrike.whenKillIsPaid(blow, attacker, target, () -> {
+                consumeCarried(attacker, stack);
+                if (SwordfishRules.shouldPunish(attackerFaction, victimFaction, deadBefore,
+                        game.isPlayerDead(target.getUuid()), SparkTraitsApi.isLastStandDeathIntercepted(target),
+                        SparkTraitsApi.isNonFinalKillPending(target, attacker))
+                        && GameFunctions.isPlayerPlayingAndAlive(attacker)
+                        && GameFunctions.isPlayerAliveAndSurvival(attacker)) {
+                    GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
+                }
+            });
         }
         if (SwordfishRules.shouldPunish(attackerFaction, victimFaction, deadBefore,
                 game.isPlayerDead(target.getUuid()), SparkTraitsApi.isLastStandDeathIntercepted(target),
@@ -271,11 +286,19 @@ public final class SwordfishStabService {
         Identifier attackerFaction = SparkFactionApi.resolveEffectiveFaction(attacker, game);
         Identifier victimFaction = SparkFactionApi.resolveEffectiveFaction(target, game);
         boolean deadBefore = game.isPlayerDead(target.getUuid());
+        long clickedAt = attacker.getWorld().getTime();
         return costsAKill -> {
             if (!costsAKill) {
                 return;
             }
-            consume(attacker, stack);
+            // Also what a bleed-out of this click pays, much later (owner 2026-12-02): the fish is then looked for
+            // where it is carried. / 这也是因这一下左键流血而死时（在很久之后）所付的代价（所有者 2026-12-02）：届时到剑鱼被
+            // 携带之处去找它。
+            if (attacker.getWorld().getTime() == clickedAt) {
+                consume(attacker, stack);
+            } else {
+                consumeCarried(attacker, stack);
+            }
             if (SwordfishRules.shouldPunish(attackerFaction, victimFaction, deadBefore,
                     game.isPlayerDead(target.getUuid()), SparkTraitsApi.isLastStandDeathIntercepted(target),
                     SparkTraitsApi.isNonFinalKillPending(target, attacker))
@@ -430,6 +453,28 @@ public final class SwordfishStabService {
         stack.decrement(1);
         attacker.getInventory().markDirty();
         attacker.currentScreenHandler.sendContentUpdates();
+    }
+
+    /**
+     * Consumes one Swordfish the attacker carries, for a cost that may be paid long after the blow: {@code stack},
+     * the fish the blow was made with, while it is still a fish in one of the attacker's hands; else the first fish
+     * in the attacker's inventory; nothing when none is carried any more (a fish that is gone costs nothing more).
+     * 消耗攻击者携带的一条剑鱼，用于可能在出手很久之后才支付的代价：{@code stack}（出手所用的那条鱼）仍是攻击者某只手中的剑鱼时
+     * 消耗它；否则消耗攻击者物品栏中的第一条剑鱼；已不再携带任何剑鱼时什么都不做（鱼已不在时不再付出任何代价）。
+     */
+    private static void consumeCarried(ServerPlayerEntity attacker, ItemStack stack) {
+        if (stack.isOf(SparkDlcItems.swordfish())
+                && (attacker.getMainHandStack() == stack || attacker.getOffHandStack() == stack)) {
+            consume(attacker, stack);
+            return;
+        }
+        for (int slot = 0; slot < attacker.getInventory().size(); slot++) {
+            ItemStack carried = attacker.getInventory().getStack(slot);
+            if (carried.isOf(SparkDlcItems.swordfish())) {
+                consume(attacker, carried);
+                return;
+            }
+        }
     }
 
     private static void playStab(ServerPlayerEntity attacker, ItemStack fish, Entity target) {

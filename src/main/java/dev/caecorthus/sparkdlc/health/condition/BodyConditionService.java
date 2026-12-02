@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.health.condition;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
@@ -12,6 +13,7 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Random;
@@ -30,7 +32,9 @@ import java.util.UUID;
  * wound or the last lowering of its tier, else advances its own timer and, when its tier's interval is up, makes its
  * bleed tick: every non-destroyed part loses that part's tier's points, contained and asked of no rule
  * ({@link BodyDamageService#damageByCondition}), killing with {@link SparkDlcDeathReasons#BLEED_OUT} credited to that
- * part's stored player if online. Then pain (an impaired limb or a destroyed stomach, not sedated), the continuous
+ * part's stored player if online; while that kill runs {@link BodyConditions#woundReason} answers with the part's
+ * cause, and when the victim really died of it the part's {@link BleedOutDebt} is paid, once (owner 2026-12-02,
+ * {@link #bleed}). Then pain (an impaired limb or a destroyed stomach, not sedated), the continuous
  * pain counter, tremor (200 ticks of it, or Fear, not sedated), and last the mirror effects are reconciled: one
  * bleeding effect per tier that some part has, amplifier = the number of parts at that tier - 1, added or changed
  * only when they differ from what the player has, never re-added every tick ({@code broken_leg} / {@code broken_arm}
@@ -50,7 +54,9 @@ import java.util.UUID;
  * 其已损毁（为 0）时，或其小流血 / 中等出血自该部位最近一次出血伤口或最近一次降级起已满自行止住时间时止住；否则推进它自己
  * 的计时，在其等级的间隔到时进行出血跳伤：每个未损毁的部位失去该部位等级的点数，受限写入且不询问任何规则
  * （{@link BodyDamageService#damageByCondition}），致死时以 {@link SparkDlcDeathReasons#BLEED_OUT} 击杀，记在该部位保存的
- * 玩家名下（若其在线）。然后是疼痛（有受损的肢体或胃部损毁，且未镇静）、持续疼痛计数、战栗（持续疼痛 200 刻或恐惧，且未镇静），
+ * 玩家名下（若其在线）；该击杀执行期间 {@link BodyConditions#woundReason} 以该部位的起因作答，受害者真的因它而死时支付该部位的
+ * {@link BleedOutDebt}，仅一次（所有者 2026-12-02，{@link #bleed}）。然后是疼痛（有受损的肢体或胃部损毁，且未镇静）、持续疼痛
+ * 计数、战栗（持续疼痛 200 刻或恐惧，且未镇静），
  * 最后核对镜像效果：每个有部位处于的等级一个出血效果，效果等级 = 处于该等级的部位数 - 1；只在与玩家现有效果不同时才添加或修改，
  * 绝不每刻重新添加（{@code broken_leg} / {@code broken_arm} 统计已骨折且未损毁的肢体，两者中只有一个绘制 HUD 图标，见
  * {@link BodyConditionEffects}），随后是腿部与胃部惩罚（{@link BodyConditionPenalties}；对血量池不覆盖的玩家，它们与镜像效果
@@ -63,6 +69,12 @@ public final class BodyConditionService {
     private static final BodyPart[] PARTS = BodyPart.values();
     private static final BodyConditionWounds WOUNDS = new BodyConditionWounds(new Random());
     private static boolean registered;
+    /**
+     * The bleed-out kill being carried out right now, or null: its victim and the cause of the part whose bleed tick
+     * landed it. Server thread only. / 此刻正在执行的流血致死击杀，没有则为 null：受害者，以及落下这次出血跳伤的部位的起因。
+     * 仅限服务端线程。
+     */
+    private static @Nullable BleedOut bleedingOut;
 
     private BodyConditionService() {
     }
@@ -168,8 +180,20 @@ public final class BodyConditionService {
 
     /**
      * The bleed tick of {@code source} at {@code tier}: every part that is not destroyed loses the tier's points,
-     * credited to {@code source}'s stored player. / {@code source} 在 {@code tier} 下的出血跳伤：每个未损毁的部位失去该等级的
-     * 点数，记在 {@code source} 保存的玩家名下。
+     * credited to {@code source}'s stored player. When that leaves the pool lethal the kill is
+     * {@code sparkdlc:bleed_out} (the death keeps that reason: its own Prophecy group), and it is {@code source}, the
+     * part whose tick landed the lethal damage, that decides everything about it, whatever else bleeds: its credit
+     * is the killer, its cause is what {@link BodyConditions#woundReason} answers while the kill runs (so a kill
+     * listener that asks for a knife's or a gun's kill sees one), and its {@link BleedOutDebt} is paid right after,
+     * only when the victim really died of this tick ({@link BodyHitOutcome#victimDied}) and the killer is the very
+     * player who landed the hit. A kill that was taken back or turned into something else pays nothing and keeps the
+     * debt for as long as the part goes on bleeding; a death clears the whole component, so nothing is paid twice.
+     * {@code source} 在 {@code tier} 下的出血跳伤：每个未损毁的部位失去该等级的点数，记在 {@code source} 保存的玩家名下。血量池
+     * 因此致死时，击杀为 {@code sparkdlc:bleed_out}（死因保持不变：它有自己的预言分组），并且无论还有哪些部位在出血，都由
+     * {@code source}——落下致命伤害的那次跳伤所属的部位——决定这次击杀的一切：它的归属是击杀者，它的起因是击杀执行期间
+     * {@link BodyConditions#woundReason} 的答案（因此询问刀杀或枪杀的击杀监听器能看到），它的 {@link BleedOutDebt} 紧随其后
+     * 支付，且只在受害者真的因这次跳伤而死（{@link BodyHitOutcome#victimDied}）、击杀者正是落下那一击的同一名玩家时支付。被
+     * 取消或被转化为别的结果的击杀不支付任何后果，并在该部位继续出血期间保留这笔欠下的后果；死亡会清空整个组件，因此不会支付两次。
      */
     private static void bleed(ServerPlayerEntity player, BodyConditionComponent condition, BodyPart source, int tier) {
         BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
@@ -178,8 +202,35 @@ public final class BodyConditionService {
         for (BodyPart part : PARTS) {
             points[part.ordinal()] = body.health(part) > 0 ? each : 0;
         }
-        BodyDamageService.damageByCondition(player, points, credited(player, condition.credit(source)),
-                SparkDlcDeathReasons.BLEED_OUT);
+        // Read before the kill: a committed death clears the component. / 在击杀之前读取：落定的死亡会清空组件。
+        ServerPlayerEntity killer = credited(player, condition.credit(source));
+        BleedOutDebt debt = condition.debt(source);
+        BleedOut outer = bleedingOut;
+        bleedingOut = new BleedOut(player, condition.cause(source));
+        BodyHitOutcome outcome;
+        try {
+            outcome = BodyDamageService.damageByCondition(player, points, killer, SparkDlcDeathReasons.BLEED_OUT);
+        } finally {
+            bleedingOut = outer;
+        }
+        if (debt != null && killer != null && killer == debt.attacker() && outcome.victimDied(player)) {
+            debt.pay();
+        }
+    }
+
+    /** See {@link BodyConditions#woundReason}. / 见 {@link BodyConditions#woundReason}。 */
+    static Identifier woundReason(ServerPlayerEntity victim, Identifier deathReason) {
+        BleedOut current = bleedingOut;
+        return current != null && current.victim() == victim && current.cause() != null
+                && SparkDlcDeathReasons.BLEED_OUT.equals(deathReason) ? current.cause() : deathReason;
+    }
+
+    /** See {@link BodyConditions#oweOnBleedOut}. / 见 {@link BodyConditions#oweOnBleedOut}。 */
+    static void owe(ServerPlayerEntity attacker, ServerPlayerEntity victim, Runnable consequence) {
+        WOUNDS.owe(attacker, victim, consequence);
+    }
+
+    private record BleedOut(ServerPlayerEntity victim, @Nullable Identifier cause) {
     }
 
     /** The credited player while online and not the victim, else null. / 被记名的玩家（在线且不是受害者本人时），否则为 null。 */

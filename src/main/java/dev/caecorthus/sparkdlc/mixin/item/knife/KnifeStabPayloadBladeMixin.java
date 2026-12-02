@@ -100,6 +100,9 @@ public abstract class KnifeStabPayloadBladeMixin {
                 WatheKnife.isStandIn(attacker, payload.target(), victim),
                 () -> original.call(victim, spawnBody, attacker, deathReason));
         survivedBlow.set(!blow.costsAKill());
+        // The cooldown Wathe sets below is skipped for a blow the victim survived; a bleed-out of it pays it then.
+        // 受害者承受住的一击会跳过下方 Wathe 设置的冷却；因它流血而死时再行支付。
+        WatheKnife.oweKillCooldown(blow, attacker, victim);
         if (blow != BladeStrike.Result.KILLED_OUTRIGHT) {
             // Settled on the pool, so accepted from the stance: the stab came from the hand the stance was raised in.
             // 在血量池上结算，因此是从架势中被接受的：这一刺来自举起架势的那只手。

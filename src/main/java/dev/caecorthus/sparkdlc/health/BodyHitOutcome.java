@@ -24,7 +24,11 @@ import net.minecraft.server.network.ServerPlayerEntity;
  *     it was before this hit ("a blow that was cancelled did not happen"); the armour wear of the hit stays.</li>
  * </ul>
  * The owner's rule for weapons (2026-11-30) is {@link #costsAKill()}: a hit a shield absorbed costs the attacker
- * what a kill costs, exactly as a kill absorbed by a shield always did; a voided hit and a wound cost nothing.
+ * what a kill costs, exactly as a kill absorbed by a shield always did; a voided hit and a wound cost nothing. A
+ * wound costs nothing then: when its victim later dies of the bleeding it caused, credited to the attacker, the
+ * weapon pays what the kill would have cost at that death (owner 2026-12-02), which is why a weapon hands the
+ * consequences it did not run to the body conditions ({@code health.condition.BodyConditions#whenVictimDies} /
+ * {@code #whenKillIsPaid}) instead of dropping them.
  *
  * 部位血量池上一次受击的结果（{@link BodyDamageService#land}）；所有造成部位伤害的入口都返回它。每次受击恰好对应一个值：
  * <ul>
@@ -40,7 +44,9 @@ import net.minecraft.server.network.ServerPlayerEntity;
  *     击杀被取消了。血量池已回滚到这一击之前的状态（“被取消的一击等于没有发生”）；这一击造成的护甲损耗保留。</li>
  * </ul>
  * 所有者为武器定下的规则（2026-11-30）即 {@link #costsAKill()}：被护盾吸收的一击让攻击者付出与一次击杀相同的代价，与以往
- * 击杀被护盾吸收时完全一样；无效的一击与未致死的伤害不付出任何代价。
+ * 击杀被护盾吸收时完全一样；无效的一击与未致死的伤害不付出任何代价。未致死的伤害只是当时不付出代价：其受害者之后因它引发的出血
+ * 而死并记在攻击者名下时，武器在那次死亡时付出这次击杀本应付出的代价（所有者 2026-12-02）；因此武器把它没有执行的后果交给伤病
+ * 状态（{@code health.condition.BodyConditions#whenVictimDies} / {@code #whenKillIsPaid}），而不是直接丢弃。
  */
 public enum BodyHitOutcome {
     VOIDED,

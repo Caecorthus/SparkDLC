@@ -92,9 +92,10 @@ public final class NinjaKnifeItem extends Item {
         // （所有者，2026-11-30：致命，或被护盾吸收）。
         BladeStrike.Result blow = NinjaKnifeBlade.strike(attacker, victim, standIn,
                 () -> GameFunctions.killPlayer(victim, true, attacker, SparkDlcDeathReasons.NINJA_KNIFE_KILL));
-        if (blow.costsAKill()) {
-            attacker.getItemCooldownManager().set(this, KNIFE_COOLDOWN_TICKS);
-        }
+        // A blow the victim survived owes the 30 s for a bleed-out of that blow (owner 2026-12-02).
+        // 受害者承受住的一击把这 30 秒欠到因这一击流血而死之时（所有者 2026-12-02）。
+        BladeStrike.whenKillIsPaid(blow, attacker, victim,
+                () -> attacker.getItemCooldownManager().set(this, KNIFE_COOLDOWN_TICKS));
         return TypedActionResult.consume(stack);
     }
 

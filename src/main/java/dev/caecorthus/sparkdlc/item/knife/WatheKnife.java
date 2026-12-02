@@ -183,6 +183,25 @@ public final class WatheKnife {
         return BladeStrike.strike(attacker, victim, PROFILE, null, start, direction, standIn, kill);
     }
 
+    /**
+     * For a stab that Wathe's own receiver settled ({@code mixin.item.knife.KnifeStabPayloadBladeMixin}): Wathe sets
+     * the knife cooldown only for a blow that costs a kill, so a blow the victim survived owes it for the day the
+     * victim dies of the bleeding it caused (owner 2026-12-02). Paid then with the formula of that moment
+     * ({@code NonPlayerTargetWeapons.applyKnifeStabCooldown}: none in creative, in Loose Ends, for a Veteran or an
+     * instant-knife Coroner), on the knife item, in hand or not.
+     * 用于由 Wathe 自己的接收器结算的刺击（{@code mixin.item.knife.KnifeStabPayloadBladeMixin}）：Wathe 只为付出击杀代价的一击
+     * 设置刀的冷却，因此受害者承受住的一击把冷却欠到受害者因它引发的出血而死的那一天（所有者 2026-12-02）。届时按当时的公式支付
+     * （{@code NonPlayerTargetWeapons.applyKnifeStabCooldown}：创造模式、Loose Ends、老兵与验尸官瞬刀没有冷却），记在小刀这件
+     * 物品上，无论它是否在手中。
+     */
+    public static void oweKillCooldown(BladeStrike.Result blow, ServerPlayerEntity attacker,
+                                       ServerPlayerEntity victim) {
+        if (blow == BladeStrike.Result.WOUNDED) {
+            BladeStrike.whenKillIsPaid(blow, attacker, victim,
+                    () -> NonPlayerTargetWeapons.applyKnifeStabCooldown(attacker, new ItemStack(WatheItems.KNIFE)));
+        }
+    }
+
     private static BladeProfile.PlainClick.Landed beginPlainClick(ServerPlayerEntity attacker,
                                                                   ServerPlayerEntity victim) {
         @Nullable BladeProfile.PlainClick.Landed veteran = VeteranKnifeService.beginPlainClick(attacker, victim);

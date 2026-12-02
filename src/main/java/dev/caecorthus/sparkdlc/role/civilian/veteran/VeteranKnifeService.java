@@ -150,6 +150,19 @@ public final class VeteranKnifeService {
         }
         if (blow.costsAKill()) {
             punishVeteranForStabbingInnocent(game, player, target, preKill);
+        } else if (blow == BladeStrike.Result.WOUNDED) {
+            // Owner 2026-12-02: a victim who bleeds out of this stab costs what the kill would have cost, at that
+            // death: one use (the count is of kills; the knife goes with the last one, wherever it is carried) and
+            // the 小脑 rule, read with what was captured before the stab.
+            // 所有者 2026-12-02：受害者因这一刺流血而死时，在那次死亡时付出这次击杀本应付出的代价：一次次数（次数按击杀计；
+            // 最后一次用完时刀随之消失，无论它带在哪里）以及小脑规则，后者使用这一刺之前捕获的事实。
+            BladeStrike.whenKillIsPaid(blow, player, target, () -> {
+                adoptExistingWatheUsesIfNeeded(player, knife);
+                if (knife.hasStabUsesLeft()) {
+                    spendUse(player, knife);
+                }
+                punishVeteranForStabbingInnocent(game, player, target, preKill);
+            });
         }
         player.swingHand(usedHand);
         // 老兵加强要求刺杀后没有刀 CD；这里显式清掉，防止其他逻辑在同 tick 写入冷却。

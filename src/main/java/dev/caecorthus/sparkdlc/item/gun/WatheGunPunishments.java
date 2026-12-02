@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.item.gun;
 
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.util.Scheduler;
@@ -26,7 +27,12 @@ import java.util.List;
  * When the receiver returns, if the victim died of the shot ({@code BodyHitOutcome.victimDied}) the punishment
  * Wathe decided is carried out: an innocent shooter rolls the backfire with the same chance and, on a backfire, dies
  * of {@code wathe:gun_backfire} (and nothing else is queued, as in Wathe); otherwise every held task is queued with
- * its own delay. A shooter whose victim lived pays nothing. Every decision on the way (Saint, Judge, Dominator, the
+ * its own delay. A shooter whose victim lived pays nothing then; but when the shot landed and the victim later dies
+ * of the bleeding it caused, credited to the shooter, that same held punishment is carried out at that death (owner
+ * 2026-12-02, {@code BodyConditions.oweOnBleedOut}): the backfire roll with the chance read at the shot, else the
+ * held tasks with their delays, exactly what an instant kill does, on a shooter who is still playing and alive
+ * (a dead shooter has nothing left to pay, and its gun is already on the floor). Wathe's own gun-drop task does
+ * nothing for a shooter who carries no gun any more, late as at once. Every decision on the way (Saint, Judge, Dominator, the
  * faction adapter, the Effective trait) is Wathe's as before: they decide what is held. Wathe's passenger mood cost
  * after the target kill follows the death in the same way ({@link #sparesMoodCost}). With the pool not taking the
  * shot (health mode off, a victim outside the round, a crow stand-in, a Saint's shot) nothing is held and Wathe acts
@@ -41,7 +47,11 @@ import java.util.List;
  * {@code ShouldPunishGunShooter} 处 {@link GunBodyShot#poolApplies}），本类把这些全部扣下：走火概率读作“永不”（目标总会被
  * 射中），排队的任务被保留而不入队。接收器返回时，若受害者因这一枪而死（{@code BodyHitOutcome.victimDied}），就执行 Wathe 所
  * 决定的惩罚：好人射手以同样的概率掷走火骰，走火则死于 {@code wathe:gun_backfire}（且与 Wathe 一样不再排入其他任务）；否则每个
- * 被扣下的任务按各自的延迟入队。受害者存活时射手什么都不付出。途中的每项判定（圣徒、法官、支配者、阵营适配器、有效词条）都与
+ * 被扣下的任务按各自的延迟入队。受害者存活时射手当时什么都不付出；但这一枪已经落下、而受害者之后因它引发的出血而死并记在射手
+ * 名下时，被扣下的同一份惩罚在那次死亡时执行（所有者 2026-12-02，{@code BodyConditions.oweOnBleedOut}）：以开枪时读到的概率
+ * 掷走火骰，否则把被扣下的任务按各自的延迟入队，与当场击杀完全相同，且只作用于仍在局中存活的射手（已死的射手没有什么可付的，
+ * 他的枪也已掉在地上）。Wathe 自己的缴枪任务对已不再带枪的射手什么都不做，迟到时与当场一样。途中的每项判定（圣徒、法官、
+ * 支配者、阵营适配器、有效词条）都与
  * 以往一样属于 Wathe：它们决定被扣下的是什么。Wathe 在目标击杀之后的乘客理智扣减同样跟随死亡（{@link #sparesMoodCost}）。血量池
  * 不接这一枪时（血量模式关闭、受害者不在对局中、乌鸦替身、圣徒的一枪），什么都不扣，Wathe 一如既往。</p>
  */
@@ -162,9 +172,28 @@ public final class WatheGunPunishments {
         }
 
         private void settle() {
-            if (!deferring || target == null || outcome == null || !outcome.victimDied(target)) {
+            if (!deferring || target == null || outcome == null) {
                 return;
             }
+            if (backfireChance == null && held.isEmpty()) {
+                // Wathe decided no punishment for this shot. / Wathe 没有为这一枪决定任何惩罚。
+                return;
+            }
+            // Owner 2026-12-02: a victim the shot only wounded and who bleeds out of it costs the same, at that death.
+            // 所有者 2026-12-02：只被这一枪打伤、之后因它流血而死的受害者，在那次死亡时让射手付出同样的代价。
+            if (outcome.victimDied(target)) {
+                carryOut();
+            } else if (outcome.landed()) {
+                BodyConditions.oweOnBleedOut(shooter, target, () -> {
+                    // A dead shooter has nothing left to pay. / 已死的射手没有什么可付的。
+                    if (GameFunctions.isPlayerPlayingAndAlive(shooter)) {
+                        carryOut();
+                    }
+                });
+            }
+        }
+
+        private void carryOut() {
             if (backfireChance != null && shooter.getRandom().nextFloat() <= backfireChance) {
                 // A shooter the target's kill already took is not killed again (KillPlayer.BEFORE would still be asked).
                 // 已被目标的击杀带走的射手不再被击杀一次（否则 KillPlayer.BEFORE 仍会被询问）。

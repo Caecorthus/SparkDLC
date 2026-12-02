@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.InnocentKnifeKillRules;
@@ -194,21 +195,34 @@ public final class UndercoverTomahawkService {
         // an immunity voided (the knife's rule).
         // 击杀冷却跟随每一次到达击杀的挥砍，被背心或盾挡下也一样；血量池上则是付出击杀代价的一次（致死，或被护盾整个接下：
         // 「被挡也进冷却」），未致死的伤势与被免疫判为无效的受击不进冷却（小刀的规则）。
-        if (outcome == null || outcome.costsAKill()) {
+        Runnable killCooldown = () -> {
             int cooldown = UndercoverRules.killCooldownTicks(WorldBlackoutComponent.KEY.get(world).isBlackoutActive());
             attacker.getItemCooldownManager().set(tomahawk, cooldown);
             // Recorded so a blackout can cut it later; UndercoverService owns it from here.
             // 记录下来以便之后熄灯时缩短；之后由 UndercoverService 管理。
             UndercoverPlayerComponent.KEY.get(attacker).setKillCooldownEndTick(world.getTime() + cooldown);
-        }
+        };
         // 小脑 only after a death that really happened, and never twice; on the pool never for a wound or a hit a
         // shield took (owner 2026-11-30). / 只有确实死亡才小脑，且不会重复处死；血量池上伤势或被护盾接下的受击绝不小脑
         // （所有者 2026-11-30）。
-        if ((outcome == null || outcome.victimDied(victim))
-                && InnocentKnifeKillRules.shouldPunish(preKill, game.isPlayerDead(victim.getUuid()),
-                GameFunctions.isPlayerPlayingAndAlive(attacker))) {
-            GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
+        Runnable innocentKill = () -> {
+            if (InnocentKnifeKillRules.shouldPunish(preKill, game.isPlayerDead(victim.getUuid()),
+                    GameFunctions.isPlayerPlayingAndAlive(attacker))) {
+                GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
+            }
+        };
+        if (outcome == null) {
+            killCooldown.run();
+            innocentKill.run();
+            return;
         }
+        // On the pool a swing the victim survived owes both for the day the victim dies of the bleeding it caused
+        // (owner 2026-12-02): the kill cooldown from that moment, on the tomahawk wherever it is, then the 小脑 rule
+        // with what was read before the swing.
+        // 血量池上，受害者承受住的一次挥砍把两者都欠到受害者因它引发的出血而死的那一天（所有者 2026-12-02）：击杀冷却从那一刻
+        // 起算，记在战术斧上（无论它在哪里），然后是使用挥砍之前读取的事实的小脑规则。
+        BodyConditions.whenKillIsPaid(outcome, attacker, victim, killCooldown);
+        BodyConditions.whenVictimDies(outcome, attacker, victim, innocentKill);
     }
 
     /**

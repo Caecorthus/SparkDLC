@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPuppetHits;
 
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
@@ -44,8 +45,18 @@ public final class CeremonialSwordCombatService {
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) ->
                 tryHandleAttack(player, world, hand, entity));
         KillPlayer.AFTER.register((victim, killer, reason) -> {
-            if (killer != null && SparkDlcDeathReasons.CEREMONIAL_BLADE.equals(reason)
-                    && GrandWitchRuntimeComponent.KEY.get(killer).isSwordStrikeInProgress()) {
+            if (killer == null) {
+                return;
+            }
+            if (SparkDlcDeathReasons.CEREMONIAL_BLADE.equals(reason)) {
+                if (GrandWitchRuntimeComponent.KEY.get(killer).isSwordStrikeInProgress()) {
+                    completeSwordKill(killer, victim);
+                }
+            } else if (SparkDlcDeathReasons.CEREMONIAL_BLADE.equals(BodyConditions.woundReason(victim, reason))) {
+                // A victim who bleeds out of the sword's wound is the sword's kill, and costs its kill cooldown then
+                // (owner 2026-12-02); no strike is in progress at that moment.
+                // 因仪礼剑的伤口流血而死的受害者算作这把剑的击杀，并在那时付出其击杀冷却（所有者 2026-12-02）；那一刻并没有
+                // 进行中的挥砍。
                 completeSwordKill(killer, victim);
             }
         });

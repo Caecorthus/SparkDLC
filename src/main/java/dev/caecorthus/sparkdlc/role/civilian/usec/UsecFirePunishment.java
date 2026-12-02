@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
@@ -98,9 +99,16 @@ final class UsecFirePunishment {
             return;
         }
         // Owner 2026-11-30: a friendly-fire punishment follows a death only. / 所有者 2026-11-30：误伤惩罚只跟随死亡。
-        if (land(shooter, victim, ammo, path, distance).victimDied(victim)) {
-            schedule(shooter, victim, game, punishment, eventResult);
+        // Owner 2026-12-02: a victim the round only wounded and who bleeds out of it costs the same, at that death
+        // (the punishment still does nothing for a shooter who carries no rifle any more).
+        // 所有者 2026-12-02：只被这一发打伤、之后因它流血而死的受害者，在那次死亡时让射手付出同样的代价（对已不再携带步枪的
+        // 射手，惩罚仍然什么都不做）。
+        if (punishment == UsecFireRules.Punishment.NONE) {
+            land(shooter, victim, ammo, path, distance);
+            return;
         }
+        BodyConditions.whenVictimDies(land(shooter, victim, ammo, path, distance), shooter, victim,
+                () -> schedule(shooter, victim, game, punishment, eventResult));
     }
 
     /**

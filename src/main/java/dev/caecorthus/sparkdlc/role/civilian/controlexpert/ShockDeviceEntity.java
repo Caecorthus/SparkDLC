@@ -77,25 +77,45 @@ public final class ShockDeviceEntity extends ThrownItemEntity {
     }
 
     /**
-     * Players the thrower may not affect (the thrower, Wraiths, spectators, dead or creative players, Last Escape,
-     * Vendetta-isolated or faction-vetoed players) neither stop nor detonate the device. The veto is server-only, so
-     * the client's flight prediction treats every player as transparent and the server's removal settles the landing.
-     * 投掷者无法影响的玩家（投掷者本人、冤魂、旁观、死亡或创造模式玩家、最后逃脱、复仇者隔离或被阵营否决者）
-     * 既不会挡下也不会引爆装置。否决判定仅在服务端进行，因此客户端的飞行预测把所有玩家视为透明，
-     * 落点以服务端移除实体为准。
+     * Players the device may not affect (the thrower, Wraiths, spectators, dead or creative players, Last Escape,
+     * Vendetta-isolated or faction-vetoed players) neither stop nor detonate the device; the same {@link #canShock}
+     * decides who stops it and who is stunned. The check is server-only, so the client's flight prediction treats every
+     * player as transparent and the server's removal settles the landing.
+     * 装置无法影响的玩家（投掷者本人、冤魂、旁观、死亡或创造模式玩家、最后逃脱、复仇者隔离或被阵营否决者）
+     * 既不会挡下也不会引爆装置；由同一个 {@link #canShock} 决定谁会挡下它、谁会被电击。判定仅在服务端进行，
+     * 因此客户端的飞行预测把所有玩家视为透明，落点以服务端移除实体为准。
      */
     private boolean collidesWith(PlayerEntity player) {
         Entity owner = getOwner();
-        return ControlExpertRules.shockDeviceCollides(isThrower(owner, player), () -> ownerCanAffect(owner, player));
+        return ControlExpertRules.shockDeviceCollides(isThrower(owner, player),
+                () -> player instanceof ServerPlayerEntity target && canShock(liveThrower(owner), target));
     }
 
     private static boolean isThrower(@Nullable Entity owner, PlayerEntity player) {
         return owner != null && (owner == player || owner.getUuid().equals(player.getUuid()));
     }
 
-    private static boolean ownerCanAffect(@Nullable Entity owner, PlayerEntity player) {
-        return owner instanceof ServerPlayerEntity ce && player instanceof ServerPlayerEntity target
-                && ControlExpertTargeting.canAffect(ce, target, ControlExpertRules.SHOCK_ACTION);
+    /**
+     * The thrower while still a participant; null once they died, left or stopped participating mid-flight.
+     * 仍为参与者的投掷者；若其在飞行途中死亡、离开或不再参与则为 null。
+     */
+    @Nullable
+    private static ServerPlayerEntity liveThrower(@Nullable Entity owner) {
+        return owner instanceof ServerPlayerEntity thrower && ControlExpertTargeting.isParticipant(thrower)
+                ? thrower
+                : null;
+    }
+
+    /**
+     * Server only. With a live thrower the usual Control Expert gate; without one (T-0069) the actor-less rule the
+     * Holy Flash uses: no faction veto, Last Escape still honoured, active Vendetta endpoints untouched.
+     * 仅服务端。投掷者仍在时使用控场专家的常规判定；投掷者已不在时（T-0069）使用圣光弹的无发起者规则：
+     * 不做阵营否决，仍遵守最后逃脱，不影响处于激活状态的复仇者一端。
+     */
+    private static boolean canShock(@Nullable ServerPlayerEntity thrower, ServerPlayerEntity target) {
+        return thrower != null
+                ? ControlExpertTargeting.canAffect(thrower, target, ControlExpertRules.SHOCK_ACTION)
+                : ControlExpertTargeting.canAffectWithoutActor(target);
     }
 
     @Override
@@ -104,12 +124,14 @@ public final class ShockDeviceEntity extends ThrownItemEntity {
         if (!(getWorld() instanceof ServerWorld world) || isRemoved()) {
             return;
         }
-        // A thrower who died, left or stopped participating mid-flight shocks nobody.
-        // 投掷者在飞行途中死亡、离开或不再参与时，装置不会电击任何人。
-        if (GameWorldComponent.KEY.get(world).isRunning()
-                && getOwner() instanceof ServerPlayerEntity thrower
-                && ControlExpertTargeting.isParticipant(thrower)) {
-            shock(world, thrower, hitResult.getPos());
+        // A device already thrown still shocks after its thrower died, left or stopped participating mid-flight
+        // (T-0069); targets are then judged without an actor, and the stun is credited to the owner if still present.
+        // 已投出的装置在投掷者飞行途中死亡、离开或不再参与后仍会电击（T-0069）；此时按无发起者规则判定目标，
+        // 眩晕来源记为仍存在的所有者（若有）。
+        if (GameWorldComponent.KEY.get(world).isRunning()) {
+            Entity owner = getOwner();
+            shock(world, liveThrower(owner), owner instanceof ServerPlayerEntity source ? source : null,
+                    hitResult.getPos());
         }
         discard();
     }
@@ -120,11 +142,12 @@ public final class ShockDeviceEntity extends ThrownItemEntity {
      * 电击碰撞箱与落点范围重叠的每名可被影响的参与者。无论无人还是多人被电击，火花与音效都完全相同，
      * 因此落点不会泄露任何关于透明玩家的信息。
      */
-    private static void shock(ServerWorld world, ServerPlayerEntity thrower, Vec3d landing) {
+    private static void shock(ServerWorld world, @Nullable ServerPlayerEntity thrower,
+                              @Nullable ServerPlayerEntity source, Vec3d landing) {
         for (ServerPlayerEntity target : world.getPlayers()) {
             if (ControlExpertRules.inShockArea(landing, target.getBoundingBox())
-                    && ControlExpertTargeting.canAffect(thrower, target, ControlExpertRules.SHOCK_ACTION)) {
-                ControlExpertStun.apply(thrower, target, ControlExpertRules.SHOCK_TAIL_TICKS);
+                    && canShock(thrower, target)) {
+                ControlExpertStun.apply(source, target, ControlExpertRules.SHOCK_TAIL_TICKS);
             }
         }
         world.spawnParticles(ParticleTypes.ELECTRIC_SPARK, landing.x, landing.y + SPARK_SPREAD_VERTICAL, landing.z,

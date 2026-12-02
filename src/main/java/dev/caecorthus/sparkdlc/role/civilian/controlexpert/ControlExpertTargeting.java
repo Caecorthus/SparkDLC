@@ -54,6 +54,27 @@ public final class ControlExpertTargeting {
     }
 
     /**
+     * Server only. The actor-less form of {@link #canAffect} for a thrown device whose thrower died, left or stopped
+     * participating mid-flight (the Holy Flash precedent, {@code HolyFlashTargeting.canFlash}): with no actor there is
+     * nothing for the faction veto to judge, so it is skipped; the target must still be a participant, Last Escape is
+     * still honoured, and an active Vendetta endpoint is never reached (no actor can be its exact pair).
+     * 仅服务端。{@link #canAffect} 的无发起者形式，用于投掷者在飞行途中死亡、离开或不再参与的投掷装置（沿用圣光弹先例，
+     * {@code HolyFlashTargeting.canFlash}）：没有发起者，阵营否决无从判定，因此跳过；目标仍须是参与者，仍遵守最后逃脱，
+     * 且永不影响处于激活状态的复仇者一端（没有发起者能与其构成精确配对）。
+     */
+    public static boolean canAffectWithoutActor(@Nullable ServerPlayerEntity target) {
+        if (target == null) {
+            return false;
+        }
+        return affects(
+                false,
+                () -> isParticipant(target),
+                () -> true,
+                () -> SparkTraitsApi.isLastEscapeActive(target),
+                () -> !VendettaInteractionService.isActiveVendetta(target));
+    }
+
+    /**
      * Server only. The holder must be a participant in a running game, not stunned, and not under a trait role-skill
      * block. Owner 2026-11-30: use never reads the role, so the Disruptor, Taser and Shock Device work for whoever
      * holds them ({@code ce} is the user, a Control Expert or not).

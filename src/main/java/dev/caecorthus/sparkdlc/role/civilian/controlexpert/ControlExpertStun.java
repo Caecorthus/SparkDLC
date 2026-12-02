@@ -54,11 +54,13 @@ public final class ControlExpertStun {
 
     /**
      * Server only. Non-lethal and attributed to {@code ce}; callers have already passed targeting. The long Slowness I
-     * tail goes in first so vanilla hides it under Slowness III and restores it when the stun ends.
+     * tail goes in first so vanilla hides it under Slowness III and restores it when the stun ends. {@code ce} is null
+     * only for a Shock Device whose thrower left mid-flight; the effects then carry no source.
      * 仅服务端。非致命且来源记为 {@code ce}；调用方已通过目标判定。先施加较长的缓慢 I 尾段，
-     * 原版会将其隐藏在缓慢 III 之下，并在眩晕结束时恢复。
+     * 原版会将其隐藏在缓慢 III 之下，并在眩晕结束时恢复。仅当电击装置的投掷者在飞行途中离开时 {@code ce} 为 null，
+     * 此时效果不带来源。
      */
-    public static void apply(ServerPlayerEntity ce, ServerPlayerEntity target, int tailTicks) {
+    public static void apply(@Nullable ServerPlayerEntity ce, ServerPlayerEntity target, int tailTicks) {
         boolean slownessAbsent = target.getStatusEffect(StatusEffects.SLOWNESS) == null;
         boolean blindnessAbsent = target.getStatusEffect(StatusEffects.BLINDNESS) == null;
         target.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, ControlExpertRules.STUN_TICKS + tailTicks,

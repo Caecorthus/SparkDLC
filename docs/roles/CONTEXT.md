@@ -4440,7 +4440,10 @@ before the server's zero sync. Stun effects are attributed to the user of the it
 effects the stun itself introduced are removed on a terminal (not Last Stand-intercepted) death,
 reset, finalize, or disconnect. The Control Expert is non-lethal: no item calls `killPlayer`,
 the Taser never joins `wathe:guns` or `GunShootPayload`, and the Shock Device is a role-owned
-entity, never Wathe's grenade. The Disruptor, Taser and Shock Device work for whoever holds them
+entity, never Wathe's grenade. A Shock Device already thrown still stuns after its thrower died, left or stopped
+participating mid-flight (T-0069, as the Holy Flash): targets are then judged by
+`ControlExpertTargeting.canAffectWithoutActor` (no faction veto, Last Escape honoured, active Vendetta endpoints
+untouched), the same rule decides who stops it, and the stun is credited to the owner while still present. The Disruptor, Taser and Shock Device work for whoever holds them
 (owner 2026-11-30, "谁持有谁能用"): `ControlExpertTargeting.canUse` reads no role (running round,
 `ROLE_HOLDER` participant, not stunned, no trait role-skill block), and the Taser crosshair hint
 (`TaserClientTargeting`) follows the same participant gate. The shop, loadout, economy and the

@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDlcParticles;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.achievement.AchievementGalaxy;
+import dev.caecorthus.sparkdlc.client.health.WeaponDamageTooltips;
 import dev.caecorthus.sparkdlc.client.health.condition.BodyConditionClient;
 import dev.caecorthus.sparkdlc.client.health.condition.WatheBloodRequirement;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementAdvancements;
@@ -294,6 +295,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         registerLateRoleHubs();
         registerBladeClient();
         registerBodyConditionClient();
+        registerWeaponDamageTooltips();
     }
 
     /**
@@ -973,6 +975,17 @@ public final class SparkDLCClient implements ClientModInitializer {
      */
     private static void registerBodyConditionClient() {
         BodyConditionClient.register();
+    }
+
+    /**
+     * The health-mode damage lines on weapon tooltips ({@code client.health.WeaponDamageTooltips}). Appended last: it
+     * adds one tooltip listener, whose lines go after every earlier listener's, and every earlier registration keeps
+     * its place.
+     * 武器提示框上的血量模式伤害行（{@code client.health.WeaponDamageTooltips}）。追加在最后：它只新增一个提示框监听器，其行
+     * 排在之前所有监听器的行之后，之前的每项注册都保持原位。
+     */
+    private static void registerWeaponDamageTooltips() {
+        WeaponDamageTooltips.register();
     }
 
     /** The settings of the mod, loaded in the first start-up step. / 本模组的设置，在启动的第一个步骤中加载。 */

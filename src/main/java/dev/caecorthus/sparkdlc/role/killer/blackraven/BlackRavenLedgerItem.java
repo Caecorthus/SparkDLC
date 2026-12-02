@@ -35,7 +35,7 @@ public final class BlackRavenLedgerItem extends Item {
         }
         if (!(user instanceof ServerPlayerEntity serverUser)
                 || !stack.isOf(SparkDlcItems.blackRavenLedger())
-                || !GameFunctions.isPlayerPlayingAndAlive(serverUser)
+                || !mayOpen(serverUser)
                 || !ServerPlayNetworking.canSend(serverUser, OpenBlackRavenLedgerS2CPacket.ID)) {
             return TypedActionResult.fail(stack);
         }
@@ -44,5 +44,13 @@ public final class BlackRavenLedgerItem extends Item {
         BlackRavenDisguiseService.bindReader(serverUser);
         ServerPlayNetworking.send(serverUser, new OpenBlackRavenLedgerS2CPacket());
         return TypedActionResult.success(stack);
+    }
+
+    /**
+     * Who the server lets open the ledger: a playing, living participant. The role is not asked.
+     * 服务端允许谁打开感知册：在局存活的参与者。不询问职业。
+     */
+    public static boolean mayOpen(ServerPlayerEntity holder) {
+        return holder != null && GameFunctions.isPlayerPlayingAndAlive(holder);
     }
 }

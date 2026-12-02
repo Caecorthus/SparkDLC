@@ -317,8 +317,8 @@ Current build baseline:
   lives in `client/hooks/ProphetCorpseHighlightClientHooks`.
   - The bound Necrology (`sparkdlc:prophet_necrology`): `ProphetNecrologyItem`, the binding rules
     `ProphetNecrologyRules`, and the lifecycle `ProphetNecrologyLoadoutService` (grant on assignment,
-    one-copy restore from `ProphetRuntime.tick`, deletion on death, role loss, reset, round end, and stale
-    match). Its mixins live in `mixin/role/civilian/prophet/` (death drop, item drop, slot click, decorated pot), parallel to
+    one-copy restore from `ProphetRuntime.tick`, deletion on death, reset, round end, and the Prophet's stale
+    match; since 2026-12-01 never on role loss). Its mixins live in `mixin/role/civilian/prophet/` (death drop, item drop, slot click, decorated pot), parallel to
     the Black Raven ledger's; a Fabric `UseEntityCallback` refuses handing it to item frames, armor stands and
     allays, and `DecoratedPotBlockProphetNecrologyMixin` makes a decorated pot answer
     `SKIP_DEFAULT_BLOCK_INTERACTION` so the pot never takes it and the book still opens; hand hiding is the
@@ -4300,9 +4300,10 @@ Current build baseline:
   `GiveCommand.execute`'s second `dropItem(ItemStack, boolean)` (ordinal 1); ordinal 0, the real remainder drop, stays
   outside. It is read by the drop guards that copy or empty a refused drop, each only cancelling the marked template:
   `PotionGunnerLoadoutService.interceptDrop` (launcher and shells),
-  `BlindItemDrops.intercept` (ComTac) and `TimeStealerItemDrops.intercept` (stamps). The other bound-item guards
-  only cancel (Clock, Gift Watch, White Cane, Black Raven ledger and mask, Vendetta knife, Toll Bell, Prophet Necrology)
-  or hand back only the cursor stack (Abyss Listener), which `/give` never drops, so they do not read it. The USEC items
+  `BlindItemDrops.intercept` (ComTac), `TimeStealerItemDrops.intercept` (stamps) and, since 2026-12-01,
+  `item/BoundItemRules.keepRefusedDrop` (Clock, Gift Watch, White Cane, Black Raven ledger and mask, Toll Bell, Prophet
+  Necrology: a refused drop goes back to a living holder of any role). The other bound-item guards only cancel
+  (Vendetta knife) or hand back only the cursor stack (Abyss Listener), which `/give` never drops, so they do not read it. The USEC items
   have no refused-drop guard since 2026-11-05 (only a dead player's drop vanishes), so `/give` of them is vanilla.
 
 ## Runtime Invariants
@@ -4450,6 +4451,53 @@ item and `CqcmMaskItem` has no `use` override); the Shriek Gun (`AbyssListenerGu
 Launcher with its four shells (`PotionGunnerLifecycle.sweepAction`, no `RoleAssigned` strip), whose use already went
 through `util/OffMatchUse`: both sweeps strip only a participant who is not playing and alive and leave every other
 living participant's copies alone.
+The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
+holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
+not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive
+(a free holder is not swept); a refused drop goes back to a living holder of any role
+(`BoundItemRules.keepRefusedDrop` / `keepsRefusedDrop`, the Potion Gunner's move semantics, `/give`'s cosmetic copy
+left alone). Per item, with what now decides its use:
+the Toll Bell (`BellTollService.use`: an exactly ACTIVE round, playing and alive, not a spectator, the bell's cooldown,
+the trait weapon lock; targets unchanged; the glint flag in `BellRingerEchoRuntime.refreshTollReady` follows a living
+participant who holds a bell, `BellRingerLoadoutService.holdsBell`; the sweep is `stripsStray`);
+the Time Stealer Clock and Gift Watch (`TimeStealerTargeting.canUseWhenReady` / `canUseGiftWhenReady`: no role and no
+Conscience faction; the cooldowns are the user's own `ClockReadyAt` / `GiftReadyAt`, kept across a role change and
+shown through `TimeStealerLoadoutService.tickOtherHolder`; a Clock kill is attributed to its online caster whatever
+his role, `TimeStealerRules.settleActor(casterPresent, affectAllowed)`, which replaces the role half of Q7 (a caster
+who went offline or died into a Wraith still leaves the kill unattributed); the crosshair hint
+in `TimeStealerClientTargeting` asks a living participant of an ACTIVE round) and the Time Stamps as items (kept by any
+living holder, re-delivered after a refused drop, counted by the `⌛ N` row for any living holder);
+the Black Raven ledger and mask (`BlackRavenLedgerItem.mayOpen` / `BlackRavenMaskItem.mayOpen`; the book screen asks
+`BlackRavenClientState.canReadLedger`; a holder who is not a bound Raven gets a reader binding,
+`BlackRavenDisguiseService.bindReader`, a transient `BlackRavenDisguiseState.isReader` state that holds only the Absent
+Good Roles list as it stands at the first use and never an acting role or a stash; the perceived players already
+recorded stay with the holder across a role change inside their match, `BlackRavenPerceptionService.endForRoleLoss`
+and `BlackRavenRules.shouldPreservePerceptionRoundState(stored, current)`; a ledger waiting in the Raven stash of a
+disguised Raven is handed back before the stash goes);
+the Wither Gohei (`CrimsonSkullFireService.verdict(witherUnlocked, witherActive, hasMana, mana)`, the holder's own
+state: a holder whose own Mini Wither is unlocked must have it out and the skull leaves it, a holder with no Wither
+fires the same skull from the same point at his side; a holder with a mana pool pays the 75 mana, one without pays the
+cooldown only; the sweep is `WitherGoheiLoadoutService.sweepAction`);
+the Prophet Necrology (`ProphetNecrologyItem.mayOpen`; the pages are the reader's own `ProphetPlayerComponent`: a
+Prophet's are written by his Death Sense, any other reader's by the use itself, `ProphetRuntime.recordForReader`,
+names only through the pulse's own body filter `sensedBodies`, with no sound, count or corpse highlight; pages already
+written survive a role change inside their match, `ProphetPlayerState.endSense`);
+the White Cane (`BlindKitRules.canUseCane(livingParticipant, roundActive, swallowed, psycho, stunned, caneReady)`,
+`BlindParticipants.isLivingParticipant`, the cooldown of the holder's own `sparkdlc:blind` component; the server
+answers with the same CANE pulse and a sighted client outlines the players it lists,
+`BlindCaneOutlineClientHooks`, instead of drawing the echo view) and the ComTac (worn and kept by anyone; the sweep is
+`BlindKitRules.stripsStray`, Last Stand intercept kept for any holder).
+Stays with the role here: the Bell Ringer's grant, one-bell reconcile and Echo; the Time Stealer's grants, one-copy
+reconcile, round-start cooldowns, shop, stamp income (`TimeStealerStampService.mayHold`: a Clock kill by another role
+pays no stamp) and stamp spending, also at the Vending Machine (`VendingPayment`); the Black Raven's transformation
+itself (`BlackRavenDisguiseService.isEligible` still asks the raw Black Raven: the acting overlay
+`BlackRavenActingRole.widens`, the identity stashes and the wallets are built around the Raven as the one home
+identity, so another role gets the mask's page read-only, session 0, with the line
+`message.sparkdlc.black_raven.disguise.raven_only`), its Perception skill, instinct x-ray, mask tooltip and HUD; the
+Witch Maiden's unlock, summon skill, auto-fire and her HUD's crimson line; the Prophet's Death Sense (pulse, sound,
+count, corpse highlight), Prophecy and one-book reconcile; the Blind's grant, one-cane reconcile, Attune, the sound
+perception the ComTac multiplies (a ComTac does nothing for a wearer without it), the kit HUD and the blackout
+exemption. `BoundSetAnyHolderGameTest` covers the six sets.
 What deliberately stayed with the role: every shop entry, every starter or late grant and the role's own bounties and
 passives. Per item: the Control Expert's loadout cooldowns and Vigilante gun exemption; the Coroner's disguise unlock
 and proximity coins (`CoronerService.unlockBodyForCoroner`, exact Coroner only, so another holder never touches
@@ -4479,9 +4527,7 @@ case folder (`DetectiveCaseService`), the Seeker car and camera (`SeekerTargetin
 (`SherryDeductionService.mayUse`), the Cross Sword (`CrossSwordStabService`: the Knight of the active duel), Noa's
 Big Dog Portrait (`NoaKillWatch`: a Noa carrier), the Bomber drones (`DroneService.isActiveBomber`), the 狮身豪 hand
 gun (`SphinxHaoGunService`), the Feather Blade's mark (`FeatherBladeItem`; its melee and device breaks never read the
-role), and the bound sets, which keep their role gate and their role-change strip or stray sweep: the Toll Bell; the
-Time Stealer clock, gift watch and stamps; the Black Raven ledger and mask; the Wither Gohei; the Vendetta knife; the
-Prophet Necrology; the White Cane and ComTac (putting the ComTac on reads no role, but the Blind sweep takes it); and
+role), and the bound sets, which keep their role gate and their role-change strip or stray sweep: the Vendetta knife; and
 the Peachwood Sword (`SpecterPeachwoodService` keeps it only with a cowardly or low-sanity non-killer while the
 Otherworld is open). Also unchanged: the Coroner's inverse disguise gate (`CoronerDisguises.canUse*DisguiseItem`: a
 Coroner uses the capsule, capture device, antidote, Iron Man vial and base spirit only in the matching disguise, and
@@ -4751,7 +4797,7 @@ The same Conscience Time Stealer also holds a second bound watch, the Gift Watch
 (`sparkdlc:time_stealer_gift_watch`, owner decision 2026-10-05), the Clock in reverse. It is
 granted lazily from the living holder's tick (`TimeGiftWatchLoadout`, because SparkTraits Conscience
 settles after RoleAssigned) and kept in the hotbar next to the Clock without ever displacing it;
-everyone else is swept like the Clock. It uses the Clock's ray and target vetoes (`canGift`), with its
+since 2026-12-01 nobody loses a copy for role or faction. It uses the Clock's ray and target vetoes (`canGift`), with its
 own SparkFactionAPI action id `sparkdlc:time_gift` and "already gifted" in place of "already
 stolen", and never the user; Seeker devices neither absorb nor block it. Its 45 s cooldown (also from the first grant of the round) is the
 authoritative `GiftReadyAt` in `sparkdlc:time_stealer`, independent of `ClockReadyAt`, and written
@@ -5592,7 +5638,7 @@ private copy for the Blind), and the CANE pulse (15-block environment radius) li
 playing, alive, non-spectator, non-Wraith, unswallowed player within 5 blocks, invisible ones
 included; every 10 ticks inside the window, late entrants are sent as a zero-radius CANE pulse
 lasting the rest of the window, which the client perceives for that duration only and does not store
-as a pulse. A refused tap (swallowed, in psycho mode, stunned, cooling down, not an active Blind)
+as a pulse. A refused tap (swallowed, in psycho mode, stunned, cooling down, not a living participant)
 costs nothing, and a swallowed Blind gets no re-scan pulse. Attune (the
 shared NoellesRoles ability key sends `sparkdlc:use_blind_attune` while the view is active) is
 refused silently while a Taotie has swallowed the Blind (C7), while stunned, skill-blocked or
@@ -5606,11 +5652,11 @@ refuses the swap-hands action in a round), a container, the crafting grid, an it
 stand, an allay or a decorated pot, where `BlindKitDecoratedPotMixin` answers `SKIP_DEFAULT_BLOCK_INTERACTION`
 on both sides so the pot never takes it and the cane tap or ComTac equip still runs), hidden in hand
 from other players through `NoellesHiddenEquipmentRegistry` (D9),
-and stripped from inventory, headset slot, cursor and open screens of anyone who is not a living,
-playing, exact Blind (role change, terminal death, reset, finalize, disconnect and a staggered
-20-tick sweep that spares a real Blind inside a SparkTraits-intercepted Last Stand death). A
-ComTac caught by the `dropItem` guard is emptied in place and re-delivered only to a living, active
-Blind (`BlindItemDrops`); a cane is just refused. Vanilla `/give`'s cosmetic count-1 copy
+and stripped from inventory, headset slot, cursor and open screens on terminal death, reset, finalize and
+disconnect, and by a staggered 20-tick sweep that takes them only from a match participant who is not playing and
+alive and spares a SparkTraits-intercepted Last Stand death (since 2026-12-01 never for the holder's role). A
+ComTac caught by the `dropItem` guard is emptied in place and re-delivered to a living holder of any role
+(`BlindItemDrops`, `BoundItemRules.keepsRefusedDrop`); a refused cane goes back the same way. Vanilla `/give`'s cosmetic count-1 copy
 (`util/GiveCommandDropScope`) is only cancelled, so a give never adds a second ComTac to the headset
 slot and its message keeps the item name. The
 ComTac goes in silently (right-click moves it into the empty headset slot, server write, no sound) and neither item's
@@ -5621,8 +5667,8 @@ refused with `shop.error.sparkdlc.comtac_owned` when the buyer already owns one 
 one in this match (also after a strip or for a role gained mid-round); it lands in the headset slot when
 that is empty, else in the first empty hotbar slot, and with no room the purchase fails
 without charging. Money follows the Angler: visible to a living Blind, 0 on assignment, +50 per
-task, no Impostor check. Any role change away from the Blind strips the kit at once
-(`BlindLoadoutService.onRoleAssigned`).
+task, no Impostor check. A role change away from the Blind strips nothing since 2026-12-01
+(`BlindLoadoutService.onRoleAssigned`; see "Any-holder items").
 
 Grand Witch rework state uses separate `sparkdlc:grand_witch_runtime` and
 `sparkdlc:witch_factor_world` components; the existing shared packet and NBT layouts remain unchanged. Sword

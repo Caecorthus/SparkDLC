@@ -35,7 +35,7 @@ public final class ProphetNecrologyItem extends Item {
         }
         if (!(user instanceof ServerPlayerEntity serverUser)
                 || !ProphetNecrologyRules.isNecrology(stack)
-                || !GameFunctions.isPlayerPlayingAndAlive(serverUser)
+                || !mayOpen(serverUser)
                 || !ServerPlayNetworking.canSend(serverUser, OpenProphetNecrologyS2CPacket.ID)) {
             return TypedActionResult.fail(stack);
         }
@@ -44,5 +44,13 @@ public final class ProphetNecrologyItem extends Item {
         ProphetRuntime.recordForReader(serverUser);
         ServerPlayNetworking.send(serverUser, new OpenProphetNecrologyS2CPacket());
         return TypedActionResult.success(stack);
+    }
+
+    /**
+     * Who the server lets open the Necrology: a playing, living participant. The role is not asked.
+     * 服务端允许谁打开亡者名录：在局存活的参与者。不询问职业。
+     */
+    public static boolean mayOpen(ServerPlayerEntity holder) {
+        return holder != null && GameFunctions.isPlayerPlayingAndAlive(holder);
     }
 }

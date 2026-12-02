@@ -46,8 +46,7 @@ public final class BlackRavenMaskItem extends Item {
         }
         if (!(user instanceof ServerPlayerEntity player)
                 || !stack.isOf(SparkDlcItems.blackRavenMask())
-                || !GameWorldComponent.KEY.get(world).isRunning()
-                || !GameFunctions.isPlayerPlayingAndAlive(player)
+                || !mayOpen(player)
                 || !ServerPlayNetworking.canSend(player, OpenBlackRavenDisguiseS2CPacket.ID)) {
             return TypedActionResult.fail(stack);
         }
@@ -75,5 +74,15 @@ public final class BlackRavenMaskItem extends Item {
         int session = BlackRavenDisguiseSessions.open(player.getUuid(), player.getServerWorld().getTime());
         ServerPlayNetworking.send(player, new OpenBlackRavenDisguiseS2CPacket(session));
         return TypedActionResult.success(stack);
+    }
+
+    /**
+     * Who the server lets open the mask's page: a playing, living participant of a running round. The role is not
+     * asked; it only decides whether the page is read-only.
+     * 服务端允许谁打开假面的页面：进行中对局里在局存活的参与者。不询问职业；职业只决定该页面是否只读。
+     */
+    public static boolean mayOpen(ServerPlayerEntity holder) {
+        return holder != null && GameWorldComponent.KEY.get(holder.getWorld()).isRunning()
+                && GameFunctions.isPlayerPlayingAndAlive(holder);
     }
 }

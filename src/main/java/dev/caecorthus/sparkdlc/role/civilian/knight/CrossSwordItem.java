@@ -20,17 +20,21 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The Knight's cross sword, a knife-style stab that never cools down. Right-click raises it (Wathe's knife prepare
+ * The cross sword of the Knight's loadout, a knife-style stab for whoever holds it (owner 2026-12-01; the rules are
+ * {@link CrossSwordRules}): between the two duelists of a duel it never cools down, outside a duel a blow that costs
+ * a kill puts it on Wathe's knife cooldown. Right-click raises it (Wathe's knife prepare
  * sound). Releasing after at least {@link #MIN_HOLD_TICKS} (11 ticks, 0.55 s, the same strict threshold as Wathe's
- * knife) makes the Knight's client pick the target from its own view, the way Wathe's knife does: a
- * {@link #STAB_RANGE}-block {@code ProjectileUtil.getCollision} ray whose nearest living player must be the duel
- * target, otherwise nothing is sent. The client then sends {@code sparkdlc:cross_sword_stab}, and
+ * knife) makes the holder's client pick the target from its own view, the way Wathe's knife does: a
+ * {@link #STAB_RANGE}-block {@code ProjectileUtil.getCollision} ray to the nearest living player (a duelist's ray
+ * first looks for the other duelist alone); with nobody on it nothing is sent. The client then sends
+ * {@code sparkdlc:cross_sword_stab}, and
  * {@link CrossSwordStabService} revalidates the stab against the server's own release record and positions. Picking on
  * the client keeps moving targets hittable under lag.
- * 骑士的十字剑，刀式刺击，永不冷却。右键举起（Wathe 小刀的蓄力音效）。至少举起 {@link #MIN_HOLD_TICKS}
- * （11 tick，0.55 秒，与 Wathe 小刀同样严格）后松手，由骑士客户端按自身视角选靶，与 Wathe 小刀相同：
- * {@link #STAB_RANGE} 格的 {@code ProjectileUtil.getCollision} 射线上最近的存活玩家必须是决斗目标，否则不发送。
- * 随后客户端发送 {@code sparkdlc:cross_sword_stab}，由 {@link CrossSwordStabService} 依据服务端自己的松手记录与
+ * 骑士装备中的十字剑，谁持有谁就能用的刀式刺击（所有者 2026-12-01；规则见 {@link CrossSwordRules}）：决斗双方之间永不冷却，
+ * 决斗之外付出击杀代价的一击让它进入 Wathe 的小刀冷却。右键举起（Wathe 小刀的蓄力音效）。至少举起 {@link #MIN_HOLD_TICKS}
+ * （11 tick，0.55 秒，与 Wathe 小刀同样严格）后松手，由持有者的客户端按自身视角选靶，与 Wathe 小刀相同：
+ * {@link #STAB_RANGE} 格的 {@code ProjectileUtil.getCollision} 射线上最近的存活玩家（决斗者的射线先只找另一名决斗者）；射线上
+ * 没有人时不发送。随后客户端发送 {@code sparkdlc:cross_sword_stab}，由 {@link CrossSwordStabService} 依据服务端自己的松手记录与
  * 位置重新校验。在客户端选靶，延迟下移动中的目标依然能被刺中。
  */
 public final class CrossSwordItem extends Item {
@@ -92,10 +96,12 @@ public final class CrossSwordItem extends Item {
         return heldTicks >= MIN_HOLD_TICKS && heldTicks <= MAX_USE_TICKS;
     }
 
-    // No cooldown handling here (spec 无cd): none of the mod's own roles sets one, the duel whitelists the sword, and
-    // the forced-cooldown writers (Fiend aura, Abyss suppression, AC shell) skip it through the forced-cooldown item
+    // No cooldown handling here (spec 无cd for the duel): the only writer of the sword's cooldown is a blow outside a
+    // duel (CrossSwordStabService), the duel start clears it and whitelists the sword, and the forced-cooldown
+    // writers (Fiend aura, Abyss suppression, AC shell) skip it through the forced-cooldown item
     // exemption in RoleForcedCooldowns. Removing a cooldown every tick would send a cooldown packet per tick.
-    // 这里不处理冷却（规格“无cd”）：本模组自有职业的代码都不为它设置冷却，决斗白名单包含十字剑，强制冷却写入方（魔人光环、
+    // 这里不处理冷却（决斗中的规格“无cd”）：十字剑冷却的唯一写入方是决斗之外的一击（CrossSwordStabService），决斗开始时会清除它
+    // 并把十字剑列入白名单，强制冷却写入方（魔人光环、
     // 聆渊压制、AC 弹）经 RoleForcedCooldowns 中的强制冷却物品豁免跳过它。每 tick 移除冷却会每 tick 发送冷却包。
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {

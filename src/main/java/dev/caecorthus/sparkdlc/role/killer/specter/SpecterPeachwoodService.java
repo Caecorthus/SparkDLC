@@ -37,12 +37,17 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Peachwood sword distribution and its only working attack.
  * <ul>
- *   <li>While the world Otherworld window is open, every alive player who is not effective-killer faction and is
+ *   <li>The grant is the Otherworld mechanic's ({@link #earnsSword}): while the world Otherworld window is open,
+ *       every alive player who is not effective-killer faction and is
  *       either cowardly or at effective real sanity 25 or below ({@link SpecterRules#isLowSanity}) holds one peachwood
  *       sword. It is placed only in a visible slot (hotbar, then the shown second row 27-35); with
  *       both full it waits for the next sweep. A copy in the offhand, on the cursor or in the 2×2 crafting grid counts as
- *       held; a copy in a hidden slot cannot be used and is removed. Everyone else loses every copy (inventory, cursor,
- *       crafting grid, open container) when the window closes or they stop qualifying.</li>
+ *       held; a copy in a hidden slot cannot be used and is removed.</li>
+ *   <li>Holding and using it never read the holder's role, faction or sanity (owner 2026-12-01, "凡是单独作为物品永远
+ *       不绑定角色"; {@link SpecterRules#peachwoodSwordWorks}): while the window is open any living participant keeps
+ *       the copies it holds (a kept, looted or given sword, and the sword of a holder whose sanity recovered) and may
+ *       strike with one. The sword belongs to the window: when it closes everyone loses every copy (inventory, cursor,
+ *       crafting grid, open container), and so does a participant who is no longer playing and alive.</li>
  *   <li>Only the Specter can be hit. A full-charge hit resolves four knife stabs, one after another: each stab spends
  *       one Otherworld shield layer, so fewer than four remaining layers means the extra stabs kill the Specter. On
  *       the body-health pool (owner 2026-11-30) each stab is one hit of {@link SpecterRules#PEACHWOOD_CUT_DAMAGE}: a
@@ -53,10 +58,13 @@ import org.jetbrains.annotations.Nullable;
  *       another.</li>
  * </ul>
  * 桃木剑的发放与唯一有效的攻击。
- * 世界里世界窗口开启期间，所有存活、不属于有效杀手阵营，且怯懦或有效真实理智不高于 25（{@link SpecterRules#isLowSanity}）的
- * 玩家持有一把桃木剑。剑只放入可见栏位（快捷栏，其次是显示的第二行 27-35）；两者都满时等待下一轮检查。
- * 副手、光标或 2×2 合成格中的剑视为已持有；隐藏栏位中的剑无法使用，会被移除。其他人在窗口结束或不再符合条件时失去所有副本
- * （背包、光标、合成格与已打开的容器）。
+ * 发放属于里世界机制（{@link #earnsSword}）：世界里世界窗口开启期间，所有存活、不属于有效杀手阵营，且怯懦或有效真实理智不高于
+ * 25（{@link SpecterRules#isLowSanity}）的玩家持有一把桃木剑。剑只放入可见栏位（快捷栏，其次是显示的第二行 27-35）；两者都满时
+ * 等待下一轮检查。副手、光标或 2×2 合成格中的剑视为已持有；隐藏栏位中的剑无法使用，会被移除。
+ * 持有与使用从不读取持有者的职业、阵营或理智（所有者 2026-12-01，“凡是单独作为物品永远不绑定角色”；
+ * {@link SpecterRules#peachwoodSwordWorks}）：窗口开启期间，任何存活的参与者都保留手中的副本（保留、捡到或被给予的剑，以及理智
+ * 已回升的持有者的剑），并可以用它出击。桃木剑属于这个窗口：窗口结束时所有人失去所有副本（背包、光标、合成格与已打开的容器），
+ * 不再在局中存活的参与者同样如此。
  * 只有幽魂能被命中。满蓄力的一次攻击连续结算 4 次刀刺，每刀消耗 1 层里世界护盾；护盾不足 4 层时剩余刀数会击杀幽魂。
  * 部位血量池上（所有者 2026-11-30）每一刀是一次 {@link SpecterRules#PEACHWOOD_CUT_DAMAGE} 的受击：护盾层先接下，没有护盾层时落在
  * 视线所击部位，因此剩余的刀造成伤害，只有血量池致死时才击杀幽魂。
@@ -115,35 +123,52 @@ public final class SpecterPeachwoodService {
 
     private static void maintain(List<ServerPlayerEntity> players) {
         for (ServerPlayerEntity player : players) {
-            boolean otherworldActive = SpecterOtherworldComponent.KEY.get(player.getServerWorld()).isActive();
-            boolean changed;
-            if (otherworldActive && canHoldSword(player)) {
-                changed = keepOneUsableSword(player);
-            } else if (GameFunctions.isPlayerSpectatingOrCreative(player) || player.isSpectator()) {
-                // Leave creative/spectator inventories alone so a manually given sword can be used for testing.
-                // 不碰创造/旁观玩家的背包，方便手动给剑测试。
-                changed = false;
-            } else {
-                changed = removeSwords(player);
-            }
-            if (changed) {
-                player.getInventory().markDirty();
-                player.currentScreenHandler.sendContentUpdates();
-                if (player.currentScreenHandler != player.playerScreenHandler) {
-                    player.playerScreenHandler.sendContentUpdates();
-                }
+            maintain(player);
+        }
+    }
+
+    /**
+     * One player's sweep. An earner is kept at one usable sword; a creative or spectating player is left alone; any
+     * other living participant keeps what it holds while the window is open and is granted nothing; everybody else
+     * loses every copy. / 单名玩家的检查。符合发放条件者保持一把可用的剑；创造或旁观玩家不动；窗口开启期间，其他存活的参与者
+     * 保留手中已有的剑，但不会获得新剑；其余所有人失去所有副本。
+     */
+    static void maintain(ServerPlayerEntity player) {
+        boolean otherworldActive = SpecterOtherworldComponent.KEY.get(player.getServerWorld()).isActive();
+        boolean changed;
+        if (otherworldActive && earnsSword(player)) {
+            changed = keepOneUsableSword(player);
+        } else if (GameFunctions.isPlayerSpectatingOrCreative(player) || player.isSpectator()) {
+            // Leave creative/spectator inventories alone so a manually given sword can be used for testing.
+            // 不碰创造/旁观玩家的背包，方便手动给剑测试。
+            changed = false;
+        } else if (SpecterRules.peachwoodSwordWorks(otherworldActive, GameFunctions.isPlayerPlayingAndAlive(player))) {
+            // Owner 2026-12-01: no sweep takes the sword from a living holder for its role, faction or sanity.
+            // 所有者 2026-12-01：清扫不会因职业、阵营或理智而从存活的持有者手中收走桃木剑。
+            changed = false;
+        } else {
+            changed = removeSwords(player);
+        }
+        if (changed) {
+            player.getInventory().markDirty();
+            player.currentScreenHandler.sendContentUpdates();
+            if (player.currentScreenHandler != player.playerScreenHandler) {
+                player.playerScreenHandler.sendContentUpdates();
             }
         }
     }
 
     /**
-     * Alive and playing, not creative/spectating (a Taotie-swallowed player is a spectator), not the Specter itself,
+     * Who the open Otherworld hands a sword to (the grant only; holding and using one are
+     * {@link SpecterRules#peachwoodSwordWorks}): alive and playing, not creative/spectating (a Taotie-swallowed
+     * player is a spectator), not the Specter itself,
      * not faction-core effective killer faction (an Impostor at low sanity never gets one), and either cowardly or at
      * effective real sanity 25 or below.
+     * 开启的里世界把剑发给谁（仅指发放；持有与使用见 {@link SpecterRules#peachwoodSwordWorks}）：
      * 存活且参与对局、非创造/旁观（被饕餮吞下的玩家是旁观者）、不是幽魂本身、不属于阵营核心的有效杀手阵营（低理智的内鬼也不会获得），
      * 且怯懦或有效真实理智不高于 25。
      */
-    private static boolean canHoldSword(ServerPlayerEntity player) {
+    private static boolean earnsSword(ServerPlayerEntity player) {
         if (player.isSpectator()
                 || GameFunctions.isPlayerSpectatingOrCreative(player)
                 || !GameFunctions.isPlayerPlayingAndAlive(player)) {
@@ -255,11 +280,13 @@ public final class SpecterPeachwoodService {
     }
 
     /**
-     * Only a peachwood sword in the main hand against the Specter does anything. Every other target is cancelled so the
+     * Only a peachwood sword in the main hand against the Specter does anything, for any living holder while the
+     * Otherworld is open (no role, faction or sanity of the holder is read). Every other target is cancelled so the
      * sword never hurts players or mobs; a non-full charge, a trait weapon block and a trait parry also do
      * nothing. FAIL/SUCCESS skip vanilla {@code attack()}, so the attack charge is reset here on every swing (as Wathe's
      * bat path does): a client spamming attack packets never gets more than one full-charge hit.
-     * 只有主手桃木剑攻击幽魂才有效。其他目标一律取消，桃木剑不会伤到玩家或生物；蓄力未满、词条武器封锁与词条
+     * 只有主手桃木剑攻击幽魂才有效，里世界开启期间任何存活的持有者皆可（不读取持有者的职业、阵营或理智）。
+     * 其他目标一律取消，桃木剑不会伤到玩家或生物；蓄力未满、词条武器封锁与词条
      * 格挡同样无效。FAIL/SUCCESS 会跳过原版 {@code attack()}，因此每次挥剑都在此重置攻击蓄力（与 Wathe 球棒路径一致）：
      * 狂发攻击包的客户端也拿不到超过一次满蓄力命中。
      */
@@ -280,12 +307,13 @@ public final class SpecterPeachwoodService {
         if (!(target instanceof ServerPlayerEntity victim) || !isActiveSpecter(victim)) {
             return ActionResult.FAIL;
         }
-        // Require the wielder to still be an eligible low-sanity player in an open Otherworld, so a stashed or traded
-        // sword cannot be used outside the window. Creative is exempt for in-game testing.
-        // 要求持有者仍是里世界内符合条件低理智玩家，避免提前藏起来或转手的剑在窗口外使用。创造模式豁免以便测试。
-        if (!attacker.isCreative()
-                && (!canHoldSword(attacker)
-                || !SpecterOtherworldComponent.KEY.get(attacker.getServerWorld()).isActive())) {
+        // Require a living wielder in an open Otherworld, so a stashed sword cannot be used outside the window; who
+        // the wielder is does not matter (owner 2026-12-01). Creative is exempt for in-game testing.
+        // 要求持有者存活且里世界开启，避免提前藏起来的剑在窗口外使用；持有者是谁无关紧要（所有者 2026-12-01）。创造模式豁免
+        // 以便测试。
+        if (!attacker.isCreative() && !SpecterRules.peachwoodSwordWorks(
+                SpecterOtherworldComponent.KEY.get(attacker.getServerWorld()).isActive(),
+                GameFunctions.isPlayerPlayingAndAlive(attacker) && !attacker.isSpectator())) {
             return ActionResult.FAIL;
         }
         if (charge < 1.0F

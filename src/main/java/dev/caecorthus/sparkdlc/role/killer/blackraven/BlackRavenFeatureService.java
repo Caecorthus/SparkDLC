@@ -101,6 +101,7 @@ public final class BlackRavenFeatureService {
                 }
                 BlackRavenMarkPlayerComponent.KEY.get(player).clear();
                 BlackRavenLoadoutService.removeOwnedItems(player);
+                BlackRavenLoadoutService.removeFeatherBlades(player);
             }
         });
         ServerDisconnectCleanup.register((player, server) -> {
@@ -126,6 +127,9 @@ public final class BlackRavenFeatureService {
             BlackRavenPerceptionService.clearForRoleLossOrDeath(player);
         }
         BlackRavenMarkPlayerComponent.KEY.get(player).clear();
+        // The Feather Blade ends with its holder's life and with the round, whatever the holder's role.
+        // 羽刃随持有者的生命与对局一同终结，与持有者的职业无关。
+        BlackRavenLoadoutService.removeFeatherBlades(player);
         if (BlackRavenRules.isBlackRaven(GameWorldComponent.KEY.get(player.getServerWorld()).getRole(player))) {
             BlackRavenLoadoutService.removeOwnedItems(player);
         } else {

@@ -1080,8 +1080,11 @@ Current build baseline:
     them, and SparkTraits (Paranoid / Manic gate) and SparkStrength (Demon Hunter sniff) read `psycho_mode` in the
     final list. For the Specter those two readers correctly answer "cannot go psycho".
   - Peachwood Sword (`SpecterPeachwoodService`, every 10 ticks): during the window every alive, non-killer,
-    low-sanity or cowardly player (never the Specter) holds one, inserted only into the hotbar or the SparkFactionAPI
-    second row, and stripped when they stop qualifying or the window ends. A full-charge hit on the Specter (attack
+    low-sanity or cowardly player (never the Specter) is handed one (`earnsSword`, the mechanic's grant), inserted only
+    into the hotbar or the SparkFactionAPI second row. Holding and using one read nothing about the holder (owner
+    2026-12-01, `SpecterRules.peachwoodSwordWorks(otherworldOpen, livingHolder)`): while the window is open any living
+    participant keeps the copies it holds and may strike, also after its sanity recovered; everyone loses every copy
+    when the window ends, and so does a participant who is no longer playing and alive. A full-charge hit on the Specter (attack
     ticks reset on every swing; SparkTraits `blocksWeaponAction` / `shouldCancelMeleeAttack`) settles 4 sequential
     `wathe:knife` kills, each spending a shield layer. Item frames, armor stands, allays (`UseEntityCallback` FAIL) and
     decorated pots (`DecoratedPotBlockPeachwoodSwordMixin`) refuse it.
@@ -2410,12 +2413,18 @@ Current build baseline:
     into the hotbar, and the target's own knife and the Knight's cross sword are swapped down from an upper row at the
     start. The target's knife cooldown is cleared at the start; marked knives are confiscated everywhere (inventories,
     cursor, open containers, item entities) at the end.
-  - Cross sword (`CrossSwordItem`, `CrossSwordStabService`): 11-tick hold (the same strict threshold as Wathe's
-    knife), the client picks the duel target on a 3-block target-only ray (`client/role/civilian/knight/CrossSwordClientStab`) and
-    sends `sparkdlc:cross_sword_stab`; the server matches it to the release and checks the duel, the main-hand sword
-    and 3 blocks. The crosshair mixin (`CrossSwordWatheCrosshairMixin`) runs the cross sword through Wathe's own knife
-    branch as soon as the duel target is in that 3-block reach (no hold gate) and forces the shared knife-cooldown read
-    off, so it draws the same knife target reticle as the vanilla knife. It has no cooldown and is exempt from
+  - Cross sword (`CrossSwordItem`, `CrossSwordStabService`, `CrossSwordRules`): 11-tick hold (the same strict
+    threshold as Wathe's knife), the client picks its target (`client/role/civilian/knight/CrossSwordClientStab.aimedTarget`: a duelist's
+    3-block ray first looks for the other duelist alone, then, like any other holder's, for the nearest living player) and
+    sends `sparkdlc:cross_sword_stab`; the server matches it to the release and checks the living holder, the main-hand
+    sword, the living target and 3 blocks. It works for whoever holds it (owner 2026-12-01, see "Any-holder items"):
+    no role and no duel seat is read. A blow between the two duelists of the active duel (`isDuelBlow`, either
+    direction) is what the sword always was, with no cooldown, no trait lock and no parry; any other blow is an
+    ordinary blade's and, when it costs a kill or is parried, starts Wathe's base knife cooldown on the sword
+    (`nonDuelCooldownTicks`); `KnightDuelService.startDuel` clears that cooldown for both duelists. The crosshair
+    mixin (`CrossSwordWatheCrosshairMixin`) runs the cross sword through Wathe's own knife
+    branch as soon as a target is in that 3-block reach (no hold gate, never while the sword cools) and forces the
+    shared knife-cooldown read off, so it draws the same knife target reticle as the vanilla knife. It is exempt from
     SparkFactionAPI forced raises. Three gray tooltip lines (`item.sparkdlc.cross_sword.tooltip.line1..3`). It is
     kept out of every creative tab (`SparkDlcItemGroups.creativeHiddenItems`, 2026-11-02); the Knight loadout and
     `/give` still hand it out.
@@ -4483,6 +4492,27 @@ her knife punishment; the Sphinx Hao's starter gun, fist-ammo shop and hao (`Sph
 Glowing and the miss line to any shooter and pays hao only to a Sphinx Hao). The hand gun's bound-item guards and its
 deletion on the holder's death (`SphinxHaoGunInventory`) read the item only and are unchanged.
 `AnyHolderFiveItemsGameTest` covers the five.
+Blades (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; `BladeWeaponsGameTest` and `MeleeBodyHitGameTest` have
+one any-holder test each): the Cross Sword (`CrossSwordRules`; a living holder stabs and clicks any living player, no
+role and no duel seat read; a blow between the two duelists of the active duel has no cooldown as before, any other
+blow that costs a kill starts Wathe's knife cooldown on the sword and answers the trait weapon lock and parry; both
+duelists' swords are made ready at the duel's start; the client pick is `CrossSwordClientStab.aimedTarget`); the
+Vendetta knife (`VendettaKnifeRules.wields(livingHolder, activeVendetta, knifeAvailable, boundTarget)`: a living
+participant stabs any living player once, under the knife's target rules, and the blow that costs a kill uses the
+stack up; the stray sweep leaves a living holder alone, `keepsKnife`; `VendettaKnifeEquipmentFilter` hides only an
+active Vendetta's knife; `VendettaKnifeService.mayPunch` gives any other holder the knife's click); the Peachwood
+Sword (`SpecterRules.peachwoodSwordWorks(otherworldOpen, livingHolder)` for both the sweep and the hit); and the
+Feather Blade's mark (`BlackRavenRules.canMark` has no role argument; the marker is shown its own marks through
+`BlackRavenClientState.seesOwnMarks`; `BlackRavenLoadoutService.removeOwnedItems`, the role-loss strip, leaves the
+blade, and `removeFeatherBlades` removes it at the holder's death, reset, finalize and the Raven's own re-grant).
+What stays with the role there: the Knight's duel (its start, cost, seal, issued knife and the self-execution for a
+good pick); the Vendetta's revenge, which is the one path that still reads her bond on the knife's use
+(`activeVendetta` in `VendettaKnifeService.use`: Wathe records her dead, so the item's "alive" gate would refuse her;
+her bond lets her stab her bound killer once per round, and refuses nobody else), with her grant, reconcile, HUD and
+terminal outcomes; the Otherworld's grant of the Peachwood Sword and its take-back when the window closes (a
+lifecycle of the mechanic, read from `SpecterOtherworldComponent`, never from the holder); the Black Raven's starter
+blade with its 60 s opening cooldown, and the friendly-fire punishment of a mark, which reads the marker's faction
+after the kill (`BlackRavenMarkPunishment`), not on the use.
 Gear that is no longer stripped: the Bandit revolver with its parts and rounds (`BanditRevolverService.reconcile`
 only grants; `handleAction` and `BanditRevolverShotService.authorizedRevolver` ask playing-and-alive, creative
 exempt); the serial pistols (`SerialPistolInventoryRules.isEntitled(playingAndAlive, serialKiller, psychoTicks)` =
@@ -4553,13 +4583,9 @@ serums and the Party Balloon in hand only for their own role. Unchanged for ever
 death where the item already had it (Democracy Shield and vest, Bandit gear in `BanditRevolverService.afterKill`,
 serial pistols, Shriek Gun, launcher and shells), the reset and finalize strips, and the drop, death-drop, slot-click,
 hand-swap and container guards, which read the item and never the role.
-Not covered, still gated on the role: the Cross Sword (`CrossSwordStabService`: the Knight of the active duel), the
-Feather Blade's mark (`FeatherBladeItem`; its melee and device breaks never read the
-role), and the bound sets, which keep their role gate and their role-change strip or stray sweep: the Toll Bell; the
-Time Stealer clock, gift watch and stamps; the Black Raven ledger and mask; the Wither Gohei; the Vendetta knife; the
-Prophet Necrology; the White Cane and ComTac (putting the ComTac on reads no role, but the Blind sweep takes it); and
-the Peachwood Sword (`SpecterPeachwoodService` keeps it only with a cowardly or low-sanity non-killer while the
-Otherworld is open).
+Not covered, still gated on the role: the bound sets, which keep their role gate and their role-change strip or stray
+sweep: the Toll Bell; the Time Stealer clock, gift watch and stamps; the Black Raven ledger and mask; the Wither Gohei;
+the Prophet Necrology; the White Cane and ComTac (putting the ComTac on reads no role, but the Blind sweep takes it).
 Covered since 2026-12-01 (owner: "凡是单独作为物品永远不绑定角色"; these four were "not covered" or "unchanged" until then),
 each with what now decides its use.
 The Search Car and the Security Camera: `SeekerTargeting.canUseDevice` / `commonDenyReason` over `isActiveParticipant`
@@ -7485,7 +7511,8 @@ Server:
 - `SaintKarmaRuntime` skips players without a Karma entry whose mirror is clear; `EmmaLifecycle` skips the empty penalty copy.
 - `VendettaKnifeLoadoutService` reconciles the entitled Vendetta every world tick; the stray-knife sweep for everyone
   else runs once per 20 ticks per player, offset by entity id (owner decision 2026-10-22), so a stray knife can stay up
-  to 1 s (drops stay blocked by the mixins).
+  to 1 s (drops stay blocked by the mixins). Since 2026-12-01 it takes a knife only from a holder who is not playing
+  and alive (`VendettaKnifeRules.keepsKnife`); a living participant's knife is never a stray.
 - `PlayerHitboxHistory` keeps recording every tick everywhere: off-match shells and early-round rewinds read across
   round edges. `SparkTraitsApi.isLastEscapeActive` is a plain static call.
 - The Coroner queries (`CoronerService`) and the junction-box weapon hit are direct calls since the fusion (before, each

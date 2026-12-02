@@ -21,9 +21,12 @@ import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.swordfish.SwordfishStabService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordStabService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent;
+import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeLoadoutService;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeRules;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeService;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaPlayerComponent;
+import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenLoadoutService;
+import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenMarkPlayerComponent;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithState;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -34,6 +37,7 @@ import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
@@ -476,20 +480,20 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
     // ---- The Cross Sword / 十字剑 ----
 
     /**
-     * The Cross Sword with health mode off is today's: a qualified release stabs the duel target dead with Wathe's
-     * KNIFE reason. With it on, only from the stance and only at the duel target: 120 body points on a leg (emptied,
-     * the rest overflowing) are a wound; at the head the stab kills with the KNIFE constant; behind a vest the chest
-     * takes about 38 of 120 and the vest wears 12; a stab at a player who is not the duel target does nothing; and a
-     * shield absorbs a lethal stab whole. The sword has no cooldown.
-     * 血量模式关闭时的十字剑与现在相同：合格的松手以 Wathe 的 KNIFE 死因把决斗目标刺死。开启时，只能从架势、只能刺向决斗目标：
-     * 刺在腿上的 120 点部位伤害（腿被打空、其余溢出）只是伤势；刺中头部以 KNIFE 常量击杀；隔着防弹衣胸部承受 120 点中约 38 点，
-     * 防弹衣损耗 12；刺向非决斗目标的玩家没有任何作用；护盾整个吸收致命一刺。十字剑没有冷却。
+     * The Cross Sword between the two duelists of a duel is what it always was. With health mode off a qualified
+     * release stabs the duel target dead with Wathe's KNIFE reason. With it on, only from the stance: 120 body points
+     * on a leg (emptied, the rest overflowing) are a wound; at the head the stab kills with the KNIFE constant; behind
+     * a vest the chest takes about 38 of 120 and the vest wears 12; and a shield absorbs a lethal stab whole. A duel
+     * blow never cools the sword.
+     * 决斗双方之间的十字剑与一直以来的表现相同。血量模式关闭时，合格的松手以 Wathe 的 KNIFE 死因把决斗目标刺死。开启时只能从
+     * 架势刺出：刺在腿上的 120 点部位伤害（腿被打空、其余溢出）只是伤势；刺中头部以 KNIFE 常量击杀；隔着防弹衣胸部承受 120 点中
+     * 约 38 点，防弹衣损耗 12；护盾整个吸收致命一刺。决斗一击永不让十字剑冷却。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theCrossSwordWoundsOnlyTheDuelTargetFromTheStance(TestContext context) {
+    public void theCrossSwordInADuelNeverCoolsDown(TestContext context) {
         Round off = new Round(context, "cross_off", SparkDlcItems::crossSword);
         try {
-            off.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            off.begin(false, SparkDlcRoles.knight(), WatheRoles.KILLER);
             off.join();
             off.duel(off.victim.getUuid());
             aim(off.attacker, off.feet, LEG_UP);
@@ -497,24 +501,17 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
             crossSwordStab(off.attacker, off.victim);
             check(off.dead(off.victim), "with health mode off one Cross Sword stab is one kill");
             off.checkBody(off.victim, GameConstants.DeathReasons.KNIFE);
+            check(!off.cooling(), "a duel blow never cools the sword");
         } finally {
             off.restore();
         }
 
         Round on = new Round(context, "cross_on", SparkDlcItems::crossSword);
         try {
-            on.begin(true, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            on.begin(true, SparkDlcRoles.knight(), WatheRoles.KILLER);
             on.join();
-            on.duel(UUID.nameUUIDFromBytes("sparkdlc-gametest-somebody-else".getBytes(StandardCharsets.UTF_8)));
-            aim(on.attacker, on.feet, LEG_UP);
-            on.sharpen(11);
-            crossSwordStab(on.attacker, on.victim);
-            check(on.body.totalHealth() == WHOLE, "a stab at a player who is not the duel target does nothing");
-
             on.duel(on.victim.getUuid());
-            BladeStance.end(on.attacker);
-            on.attacker.clearActiveItem();
-            on.stance.serverTick();
+            aim(on.attacker, on.feet, LEG_UP);
             // A qualified server release that today's flow would accept, then no stance.
             // 一次按现有流程会被接受的合格服务端松手，随后没有架势。
             on.release(11);
@@ -534,7 +531,7 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
             crossSwordStab(on.attacker, on.victim);
             check(on.dead(on.victim), "a stab at the head kills the duel target");
             on.checkBody(on.victim, GameConstants.DeathReasons.KNIFE);
-            check(!on.stance.isActive() && !on.cooling(), "the lethal stab ends the stance; the sword never cools");
+            check(!on.stance.isActive() && !on.cooling(), "the lethal stab ends the stance; a duel blow never cools");
         } finally {
             on.restore();
         }
@@ -570,7 +567,8 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
             crossSwordStab(shield.attacker, shield.victim);
             check(psycho.getArmour() == 0 && !shield.dead(shield.victim) && shield.body.totalHealth() == WHOLE,
                     "the psycho armour took the stab whole");
-            check(!shield.stance.isActive(), "an absorbed stab ends the stance like a kill");
+            check(!shield.stance.isActive() && !shield.cooling(),
+                    "an absorbed duel stab ends the stance like a kill and still does not cool the sword");
         } finally {
             shield.restore();
         }
@@ -578,16 +576,119 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
     }
 
     /**
-     * The Cross Sword's plain click. With health mode off Wathe lets it punch anybody, as it always did. With it on,
-     * at a player the pool covers, it lands (0.5, 5 points) only for the Knight of the active duel on the duel
-     * target: outside a duel and at a player who is not the duel target the click is refused and the pool stays
-     * whole. Wathe's per-tick self-call keeps the knife's shove either way.
-     * 十字剑的普通左键。血量模式关闭时 Wathe 一如既往地允许它攻击任何人。开启时，打向血量池覆盖的玩家，只有当前决斗的骑士打向
-     * 决斗目标时才落下（0.5，即 5 点）：决斗之外以及打向非决斗目标的玩家时左键被拒绝，血量池保持完整。无论哪种情况，Wathe 每刻的
-     * 自询问都保留小刀的推击。
+     * The Cross Sword works for whoever holds it (owner 2026-12-01, an item is never bound to a role): the stab reads
+     * no role and no duel seat. Outside a duel a Knight and a plain civilian alike stab any living player; such a
+     * blow that costs a kill puts the sword on Wathe's knife cooldown, a wound costs nothing, and a cooling sword
+     * and a holder who is not alive are refused (the gates that stay). In a duel the duel target stabs the Knight
+     * with a sword of its own, without a cooldown. A third player's blow at a duelist is no duel blow.
+     * 十字剑谁持有谁就能用（所有者 2026-12-01，物品永远不绑定角色）：刺击不读取职业，也不读取决斗席位。决斗之外，骑士与普通平民
+     * 一样可以刺向任意存活玩家；这样付出击杀代价的一击让十字剑进入 Wathe 的小刀冷却，伤势不付出任何代价，冷却中的剑与不再存活的
+     * 持有者会被拒绝（保留下来的门槛）。决斗中，决斗目标可以用自己的十字剑刺向骑士，没有冷却。第三人对决斗者的一击不是决斗一击。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theCrossSwordClickLandsOnlyOnTheDuelTarget(TestContext context) {
+    public void theCrossSwordWorksForAnyLivingHolder(TestContext context) {
+        List<Role> holders = List.of(WatheRoles.CIVILIAN, SparkDlcRoles.knight(), WatheRoles.KILLER);
+        for (int index = 0; index < holders.size(); index++) {
+            Role holder = holders.get(index);
+            Round off = new Round(context, "cross_any_off_" + index, SparkDlcItems::crossSword);
+            try {
+                off.begin(false, holder, holder == WatheRoles.KILLER ? WatheRoles.CIVILIAN : WatheRoles.KILLER);
+                off.join();
+                aim(off.attacker, off.feet, LEG_UP);
+                off.release(11);
+                crossSwordStab(off.attacker, off.victim);
+                check(off.dead(off.victim), "outside a duel one stab of " + holder.identifier() + " is one kill");
+                off.checkBody(off.victim, GameConstants.DeathReasons.KNIFE);
+                check(off.cooling() && CrossSwordStabService.nonDuelCooldownTicks() == 1200,
+                        "a kill outside a duel starts the knife's 60 s cooldown on the sword of "
+                                + holder.identifier());
+            } finally {
+                off.restore();
+            }
+        }
+
+        Round on = new Round(context, "cross_any_on", SparkDlcItems::crossSword);
+        try {
+            on.begin(true, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            on.join();
+            aim(on.attacker, on.feet, LEG_UP);
+            on.sharpen(11);
+            crossSwordStab(on.attacker, on.victim);
+            check(on.body.totalHealth() == WHOLE - 120 && on.legEmptied() && !on.dead(on.victim)
+                            && on.stance.isActive() && !on.cooling(),
+                    "outside a duel a stance stab at a leg is a wound that costs nothing: "
+                            + Arrays.toString(values(on.body)));
+            on.stance.serverTick();
+            aim(on.attacker, on.feet, HEAD_UP);
+            crossSwordStab(on.attacker, on.victim);
+            check(on.dead(on.victim), "outside a duel a stab at the head kills");
+            on.checkBody(on.victim, GameConstants.DeathReasons.KNIFE);
+            check(!on.stance.isActive() && on.cooling(), "the lethal stab ends the stance and cools the sword");
+        } finally {
+            on.restore();
+        }
+
+        // The gates that stay: a cooling sword, and a holder who is not alive. / 保留下来的门槛：冷却中的剑，以及不再存活的持有者。
+        Round cooling = new Round(context, "cross_any_cooling", SparkDlcItems::crossSword);
+        try {
+            cooling.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            cooling.join();
+            aim(cooling.attacker, cooling.feet, LEG_UP);
+            cooling.release(11);
+            cooling.attacker.getItemCooldownManager().set(SparkDlcItems.crossSword(), 200);
+            crossSwordStab(cooling.attacker, cooling.victim);
+            check(!cooling.dead(cooling.victim), "a cooling sword stabs nobody");
+
+            cooling.attacker.getItemCooldownManager().remove(SparkDlcItems.crossSword());
+            cooling.release(11);
+            ((GameWorldComponentAccessor) cooling.game).sparkdlc$getDeadPlayers().add(cooling.attacker.getUuid());
+            crossSwordStab(cooling.attacker, cooling.victim);
+            check(!cooling.dead(cooling.victim), "a holder who is not alive stabs nobody");
+        } finally {
+            cooling.restore();
+        }
+
+        // The duel reads no seat: the attacker is the duel's target here and the victim its Knight.
+        // 决斗不读取席位：这里攻击者是决斗的目标，受害者是决斗的骑士。
+        Round target = new Round(context, "cross_any_target", SparkDlcItems::crossSword);
+        try {
+            target.begin(false, WatheRoles.KILLER, SparkDlcRoles.knight());
+            target.join();
+            target.duel(target.victim.getUuid(), target.attacker.getUuid());
+            aim(target.attacker, target.feet, LEG_UP);
+            target.release(11);
+            crossSwordStab(target.attacker, target.victim);
+            check(target.dead(target.victim), "the duel target's own sword stabs the Knight");
+            check(!target.cooling(), "that is a duel blow: no cooldown");
+        } finally {
+            target.restore();
+        }
+
+        Round third = new Round(context, "cross_any_third", SparkDlcItems::crossSword);
+        try {
+            third.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            third.join();
+            third.duel(third.victim.getUuid(),
+                    UUID.nameUUIDFromBytes("sparkdlc-gametest-somebody-else".getBytes(StandardCharsets.UTF_8)));
+            check(!CrossSwordStabService.isDuelBlow(third.attacker, third.victim),
+                    "a third player's blow at a duelist is no duel blow");
+        } finally {
+            third.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Cross Sword's plain click, for whoever holds it. With health mode off Wathe lets it punch anybody, as it
+     * always did. With it on it lands (0.5, 5 points) on any player the pool covers, outside a duel too (until
+     * 2026-12-01 only for the Knight of the active duel on the duel target), and a lethal click outside a duel cools
+     * the sword like a stab. Wathe's per-tick self-call keeps the knife's shove either way.
+     * 十字剑的普通左键，谁持有都一样。血量模式关闭时 Wathe 一如既往地允许它攻击任何人。开启时，它可以落在血量池覆盖的任意玩家
+     * 身上（0.5，即 5 点），决斗之外同样如此（2026-12-01 之前只有当前决斗的骑士打向决斗目标时才落下），决斗之外致命的左键与刺击
+     * 一样让十字剑冷却。无论哪种情况，Wathe 每刻的自询问都保留小刀的推击。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCrossSwordClickLandsForAnyHolder(TestContext context) {
         Round off = new Round(context, "cross_click_off", SparkDlcItems::crossSword);
         try {
             off.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
@@ -603,22 +704,35 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
             click.world.getServer().setPvpEnabled(true);
             endJoinProtection(click.victim);
             aim(click.attacker, click.feet, CHEST_UP);
-            check(punchAllowed(click.attacker, click.attacker), "the Knight keeps the knife's shove");
-            check(!punchAllowed(click.attacker, click.victim), "outside a duel the click is refused");
+            check(punchAllowed(click.attacker, click.attacker), "the holder keeps the knife's shove");
+            check(punchAllowed(click.attacker, click.victim), "outside a duel the click is allowed for any holder");
             click.attacker.attack(click.victim);
-            check(click.body.totalHealth() == WHOLE, "outside a duel the click does nothing");
+            checkPool(click.body, "a plain Cross Sword click at the chest, outside a duel", 35, 80, 70, 60, 60, 65, 65);
+            check(!click.dead(click.victim) && !click.cooling(), "the click is a wound and costs nothing");
 
-            click.duel(UUID.nameUUIDFromBytes("sparkdlc-gametest-somebody-else".getBytes(StandardCharsets.UTF_8)));
+            click.body.setHealth(BodyPart.CHEST, 1);
+            click.victim.timeUntilRegen = 0;
             click.attacker.attack(click.victim);
-            check(click.body.totalHealth() == WHOLE, "a click at a player who is not the duel target does nothing");
-
-            click.duel(click.victim.getUuid());
-            check(punchAllowed(click.attacker, click.victim), "the duel Knight may click the duel target");
-            click.attacker.attack(click.victim);
-            checkPool(click.body, "a plain Cross Sword click at the duel target's chest", 35, 80, 70, 60, 60, 65, 65);
-            check(!click.dead(click.victim), "the click is a wound");
+            check(click.dead(click.victim), "a click that empties the chest kills");
+            click.checkBody(click.victim, GameConstants.DeathReasons.KNIFE);
+            check(click.cooling(), "a lethal click outside a duel cools the sword like a stab");
         } finally {
             click.restore();
+        }
+
+        Round duel = new Round(context, "cross_click_duel", SparkDlcItems::crossSword);
+        try {
+            duel.begin(true, SparkDlcRoles.knight(), WatheRoles.KILLER);
+            duel.world.getServer().setPvpEnabled(true);
+            endJoinProtection(duel.victim);
+            aim(duel.attacker, duel.feet, CHEST_UP);
+            duel.duel(duel.victim.getUuid());
+            duel.body.setHealth(BodyPart.CHEST, 1);
+            duel.attacker.attack(duel.victim);
+            check(duel.dead(duel.victim), "the duel Knight's click that empties the chest kills the duel target");
+            check(!duel.cooling(), "a lethal duel click does not cool the sword");
+        } finally {
+            duel.restore();
         }
         context.complete();
     }
@@ -716,6 +830,142 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * The Vendetta knife in a living holder's hand (owner 2026-12-01, an item is never bound to a role): a civilian
+     * with no bond stabs any living player with it, once. With health mode off a qualified release kills and uses the
+     * held knife up. With it on the holder sharpens it like the Vendetta does; a wound keeps the knife, the lethal
+     * stab uses it up. The stray sweep leaves a living holder's knife alone and takes it once that holder is no
+     * longer alive, and such a holder stabs nobody (the gate that stays).
+     * 存活持有者手中的复仇刀（所有者 2026-12-01，物品永远不绑定角色）：没有绑定的平民可以用它刺向任意存活玩家，一次。血量模式
+     * 关闭时，合格的松手击杀并用掉手中的刀。开启时，持有者与仇杀客一样磨刀；伤势不消耗刀，致命的一刺用掉它。残留清理不动存活
+     * 持有者的刀，一旦该持有者不再存活便收走它，这样的持有者也刺不到任何人（保留下来的门槛）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theVendettaKnifeWorksOnceForAnyLivingHolder(TestContext context) {
+        Round off = new Round(context, "vendetta_any_off", SparkDlcItems::vendettaKnife);
+        try {
+            off.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            off.join();
+            check(!VendettaPlayerComponent.KEY.get(off.attacker).isActive()
+                            && VendettaKnifeService.wieldsKnife(off.attacker),
+                    "a living holder without a bond wields the knife");
+            VendettaKnifeLoadoutService.reconcile(off.attacker);
+            check(off.attacker.getMainHandStack().isOf(SparkDlcItems.vendettaKnife()),
+                    "the stray sweep leaves a living holder's knife alone");
+            aim(off.attacker, off.feet, CHEST_UP);
+            off.release(10);
+            VendettaKnifeService.use(off.attacker, off.victim.getId());
+            check(off.dead(off.victim), "with health mode off one stab of a holder without a bond is one kill");
+            off.checkBody(off.victim, GameConstants.DeathReasons.KNIFE);
+            check(off.attacker.getMainHandStack().isEmpty(), "the kill uses the held knife up");
+        } finally {
+            off.restore();
+        }
+
+        Round on = new Round(context, "vendetta_any_on", SparkDlcItems::vendettaKnife);
+        try {
+            on.begin(true, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            on.join();
+            aim(on.attacker, on.feet, CHEST_UP);
+            on.sharpen(10);
+            VendettaKnifeService.use(on.attacker, on.victim.getId());
+            checkPool(on.body, "a stance stab of a holder without a bond at the chest", 35, 15, 70, 60, 60, 65, 65);
+            check(!on.attacker.getMainHandStack().isEmpty() && !on.dead(on.victim) && on.stance.isActive(),
+                    "a wound is free: the knife and the stance remain");
+            on.stance.serverTick();
+            VendettaKnifeService.use(on.attacker, on.victim.getId());
+            check(on.dead(on.victim), "the second stab kills");
+            on.checkBody(on.victim, GameConstants.DeathReasons.KNIFE);
+            check(on.attacker.getMainHandStack().isEmpty(), "the lethal stab uses the held knife up");
+        } finally {
+            on.restore();
+        }
+
+        Round dead = new Round(context, "vendetta_any_dead", SparkDlcItems::vendettaKnife);
+        try {
+            dead.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            dead.join();
+            aim(dead.attacker, dead.feet, CHEST_UP);
+            dead.release(10);
+            ((GameWorldComponentAccessor) dead.game).sparkdlc$getDeadPlayers().add(dead.attacker.getUuid());
+            VendettaKnifeService.use(dead.attacker, dead.victim.getId());
+            check(!dead.dead(dead.victim), "a holder who is neither alive nor a Vendetta stabs nobody");
+            VendettaKnifeLoadoutService.reconcile(dead.attacker);
+            check(dead.attacker.getMainHandStack().isEmpty(), "the stray sweep takes the knife of such a holder");
+        } finally {
+            dead.restore();
+        }
+        context.complete();
+    }
+
+    // ---- The Feather Blade / 羽刃 ----
+
+    /**
+     * The Feather Blade's mark for whoever holds the blade (owner 2026-12-01, an item is never bound to a role): a
+     * plain civilian's right click marks the aimed player in that civilian's name and pays the blade's cooldown. The
+     * gates that stay: a holder who is not alive marks nobody. A role change does not take the blade
+     * ({@code removeOwnedItems}, the role-loss strip, leaves it); the holder's death and the round's end do
+     * ({@code removeFeatherBlades}).
+     * 羽刃的标记，谁持有谁就能用（所有者 2026-12-01，物品永远不绑定角色）：普通平民的右键以该平民的名义标记被瞄准的玩家，并付出
+     * 羽刃的冷却。保留下来的门槛：不再存活的持有者标记不了任何人。职业变更不会收走羽刃（职业丢失时的清理
+     * {@code removeOwnedItems} 不动它）；持有者死亡与对局结束才会（{@code removeFeatherBlades}）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theFeatherBladeMarksForAnyLivingHolder(TestContext context) {
+        Round round = new Round(context, "feather_any", SparkDlcItems::featherBlade);
+        BlackRavenMarkPlayerComponent mark = BlackRavenMarkPlayerComponent.KEY.get(round.victim);
+        Object matchBefore = currentMatch();
+        try {
+            round.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            round.join();
+            // The mark is bound to the recorded match, which a faked round does not start.
+            // 标记绑定到记录中的对局，而伪造的对局不会开启它。
+            GameRecordManager.startMatch(round.world, round.game);
+            aim(round.attacker, round.feet, CHEST_UP);
+            check(!mark.hasMark(), "nobody is marked when the test starts");
+            round.use(Hand.MAIN_HAND);
+            check(mark.hasMark() && round.attacker.getUuid().equals(mark.markerUuid()),
+                    "a civilian's Feather Blade marks the aimed player in the civilian's name");
+            check(round.cooling(), "the mark pays the blade's cooldown");
+
+            mark.clear();
+            round.attacker.getItemCooldownManager().remove(SparkDlcItems.featherBlade());
+            BlackRavenLoadoutService.removeOwnedItems(round.attacker);
+            check(round.attacker.getMainHandStack().isOf(SparkDlcItems.featherBlade()),
+                    "the role-loss strip leaves the blade with its holder");
+            ((GameWorldComponentAccessor) round.game).sparkdlc$getDeadPlayers().add(round.attacker.getUuid());
+            round.use(Hand.MAIN_HAND);
+            check(!mark.hasMark(), "a holder who is not alive marks nobody");
+            BlackRavenLoadoutService.removeFeatherBlades(round.attacker);
+            check(round.attacker.getMainHandStack().isEmpty(), "the blade ends with its holder's life");
+        } finally {
+            mark.clear();
+            setCurrentMatch(matchBefore);
+            round.restore();
+        }
+        context.complete();
+    }
+
+    private static Object currentMatch() {
+        try {
+            Field match = GameRecordManager.class.getDeclaredField("currentMatch");
+            match.setAccessible(true);
+            return match.get(null);
+        } catch (ReflectiveOperationException failure) {
+            throw new GameTestException("cannot read Wathe's current match record: " + failure);
+        }
+    }
+
+    private static void setCurrentMatch(Object value) {
+        try {
+            Field match = GameRecordManager.class.getDeclaredField("currentMatch");
+            match.setAccessible(true);
+            match.set(null, value);
+        } catch (ReflectiveOperationException failure) {
+            throw new GameTestException("cannot put Wathe's current match record back: " + failure);
+        }
+    }
+
     /** Wathe's punching question, all listeners together. / Wathe 的攻击询问，所有监听器合起来的回答。 */
     private static boolean punchAllowed(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
         return AllowPlayerPunching.EVENT.invoker().allowPunching(attacker, victim);
@@ -801,17 +1051,22 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
 
         /** The Knight's duel against {@code target}, as the duel's own start writes it. / 对 {@code target} 的骑士决斗。 */
         void duel(UUID target) {
+            duel(attacker.getUuid(), target);
+        }
+
+        /** A duel of {@code knight} against {@code target}. / {@code knight} 对 {@code target} 的决斗。 */
+        void duel(UUID knight, UUID target) {
             KnightDuelWorldComponent duel = KnightDuelWorldComponent.KEY.get(world);
             try {
                 Method begin = KnightDuelWorldComponent.class.getDeclaredMethod("begin", UUID.class, UUID.class,
                         long.class);
                 begin.setAccessible(true);
-                begin.invoke(duel, attacker.getUuid(), target, world.getTime() + 2400L);
+                begin.invoke(duel, knight, target, world.getTime() + 2400L);
             } catch (ReflectiveOperationException failure) {
                 throw new GameTestException("cannot start the test duel: " + failure);
             }
             dueled = true;
-            check(duel.isKnight(attacker.getUuid()) && duel.isTarget(target), "the duel runs");
+            check(duel.isKnight(knight) && duel.isTarget(target), "the duel runs");
         }
 
         /**

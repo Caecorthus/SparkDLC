@@ -108,6 +108,19 @@ public final class SpecterRules {
     }
 
     /**
+     * Whether a held Peachwood Sword is kept and may strike (owner 2026-12-01, an item is never bound to a role):
+     * the Otherworld window is open and the holder is a living participant. Nothing about who the holder is (role,
+     * faction, cowardice, sanity) is asked; those decide only who the window hands a sword to
+     * ({@code SpecterPeachwoodService.earnsSword}). The sword's target rule is unchanged: only the Specter.
+     * 手中的桃木剑是否得以保留并可以出击（所有者 2026-12-01，物品永远不绑定角色）：里世界窗口开启，且持有者是存活的参与者。
+     * 不询问持有者是谁（职业、阵营、怯懦、理智）；这些只决定窗口把剑发给谁（{@code SpecterPeachwoodService.earnsSword}）。
+     * 桃木剑的目标规则不变：只能命中幽魂。
+     */
+    public static boolean peachwoodSwordWorks(boolean otherworldOpen, boolean livingHolder) {
+        return otherworldOpen && livingHolder;
+    }
+
+    /**
      * Server caster gate shared by skill one and the Otherworld (Dominator {@code mayCast} pattern): an ACTIVE round,
      * the raw Specter role, alive and playing, not spectating/creative, not swallowed, not
      * held (Ninja hook, Kidnapper, stun, Last Escape/Stand, Hunter root, Seeker session), not silenced, and not

@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeRules;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeService;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowEntity;
+import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -90,11 +91,26 @@ public final class VendettaKnifeClientUse {
         return true;
     }
 
-    /** The bound killer (or its Raven Form crow) the knife would hit, or null. / 刀会命中的绑定杀手（或其化鸦乌鸦），没有则为 null。 */
+    /**
+     * What the knife would hit, or null: for an active Vendetta her bound killer (or its Raven Form crow); for any
+     * other holder (owner 2026-12-01, {@code VendettaKnifeRules.wields}) the nearest living player or crow in reach,
+     * as a knife picks. / 刀会命中的目标，没有则为 null：激活的仇杀客为其绑定的杀手（或其化鸦乌鸦）；其他持有者（所有者
+     * 2026-12-01，{@code VendettaKnifeRules.wields}）为距离内最近的存活玩家或乌鸦，与小刀的选靶相同。
+     */
     private static @Nullable Entity aimedTarget(PlayerEntity attacker) {
         VendettaPlayerComponent component = VendettaPlayerComponent.KEY.get(attacker);
+        if (!component.isActive()) {
+            HitResult collision = ProjectileUtil.getCollision(
+                    attacker,
+                    entity -> entity instanceof PlayerEntity target && target != attacker
+                            && GameFunctions.isPlayerAliveAndSurvival(target)
+                            || entity instanceof BlackRavenCrowEntity,
+                    VendettaKnifeRules.MAX_RANGE
+            );
+            return collision instanceof EntityHitResult entityHit ? entityHit.getEntity() : null;
+        }
         UUID killerUuid = component.getBoundKillerUuid();
-        if (killerUuid == null || !component.isActive() || !component.isKnifeAvailable()) {
+        if (killerUuid == null || !component.isKnifeAvailable()) {
             return null;
         }
 

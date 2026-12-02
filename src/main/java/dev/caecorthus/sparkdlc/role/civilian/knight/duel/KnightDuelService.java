@@ -196,6 +196,12 @@ public final class KnightDuelService {
         // Wathe 冷却按物品计，发出的小刀与对手原有小刀共用冷却：清除它，使发出的或自己的小刀能立即举起（所有者反馈）。
         // 小刀在白名单内，封印不会碰它。
         target.getItemCooldownManager().remove(WatheItems.KNIFE);
+        // A Cross Sword cools down only after a blow outside a duel (CrossSwordRules.coolsDown, any holder since
+        // 2026-12-01), so either duelist's sword is made ready too: inside the duel it never cools.
+        // 十字剑只在决斗之外的一击之后才会冷却（CrossSwordRules.coolsDown，自 2026-12-01 起任何持有者皆可使用），因此同样让
+        // 双方的十字剑就绪：决斗之中它永不冷却。
+        knight.getItemCooldownManager().remove(SparkDlcItems.crossSword());
+        target.getItemCooldownManager().remove(SparkDlcItems.crossSword());
         KnightDuelKnives.issue(target);
         sealBoth(world, duel);
         // No stop before the play: endDuel already stopped the last track, and a stop sent in the same tick as the

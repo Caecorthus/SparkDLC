@@ -30,6 +30,23 @@ public final class BlackRavenClientState {
                 BlackRavenClientState::evaluateEligible);
     }
 
+    /**
+     * Whether {@code player} is shown the Feather marks it placed: a living participant of a running round on a
+     * confirmed server, whatever its role (owner 2026-12-01; the per-recipient sync of
+     * {@code BlackRavenMarkPlayerComponent} tells only the marker). Not memoized: it is read only for a target whose
+     * mark bit is set or by the one mark listener.
+     * {@code player} 是否能看到自己放置的羽刃标记：已确认服务端上进行中对局的存活参与者，与职业无关（所有者 2026-12-01；
+     * {@code BlackRavenMarkPlayerComponent} 按接收者同步，只告知标记者）。不做缓存：只在目标的标记位为真时或由唯一的标记监听器读取。
+     */
+    public static boolean seesOwnMarks(@Nullable PlayerEntity player) {
+        if (!SparkDlcServerConnection.isConfirmedServer() || player == null) {
+            return false;
+        }
+        return GameWorldComponent.KEY.get(player.getWorld()).isRunning()
+                && GameFunctions.isPlayerPlayingAndAlive(player)
+                && !GameFunctions.isPlayerSpectatingOrCreative(player);
+    }
+
     public static boolean isPerceptionActive(@Nullable PlayerEntity player) {
         return LocalViewerSnapshot.viewerFact(LocalViewerSnapshot.Fact.BLACK_RAVEN_PERCEPTION_ACTIVE, player,
                 BlackRavenClientState::evaluatePerceptionActive);

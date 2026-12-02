@@ -4567,7 +4567,8 @@ the view. The possession filter is a private
 `PostEffectProcessor`, never `GameRenderer.postProcessor`. The Blind echo view is another private
 processor; the shared `client/mixin/render/PostEffectProcessorAccessor` only reads a private processor's
 pass list (for per-pass matrix and array uniforms, never adding or removing passes) and is used only
-by `client/role/civilian/blind/render/BlindEchoView`. A placed camera's look (`LOOK_YAW`,
+by `client/role/civilian/blind/render/BlindEchoView` and `client/sabotage/linesight/BlackoutLineSightView` (blackout
+line vision). A placed camera's look (`LOOK_YAW`,
 `LOOK_PITCH`) and `VIEWING` flag are public DataTracker state that every tracking client renders
 (the head follows the view, the LED glows while viewed, and an idle head holds its last look); only
 the owner's client sends `seeker_camera_look` while viewing, and the server accepts it only for the
@@ -5094,6 +5095,45 @@ every head for every viewer (D5/C15); other head items and all armor render norm
 renders outside rounds, and the HEAD slot still syncs. Since 2026-11-05 (E1) the ComTac is worn in the headset slot
 (`BlindParticipants.wearsComTac` reads `HeadsetSlots`; effects unchanged) and is no longer an `Equipment`, so only a
 command can put it on a head and this hide is effectively dead code, kept until the owner approves removing it.
+
+Blackout line vision is client-only presentation (owner 2026-12-02). During a Wathe blackout a player the server grants
+it (the blackout's Blindness; who is granted is server-side sabotage code, read on the client only through
+`client/sabotage/BlackoutSightClient.lineSightGranted()`) sees white edge lines of the BLOCKS within 8 blocks of the
+camera, blended over the normal dark frame, which is never replaced. Blocks only: walls, doors, furniture blocks and
+other block entities; other players, corpses, dropped items and every other entity never enter the line art, so an
+invisible or faded player (the Chameleon fade) is never exposed. Code in `client/sabotage/linesight/`:
+`BlackoutLineSightRules` (pure: gates, radius 8, peak brightness 0.7 up to 2 blocks fading to 0 at 8, fog lift,
+block-entity reach 10, backoff), `BlackoutLineSightView` (a private `PostEffectProcessor`,
+`sparkdlc:shaders/post/blackout_lines.json`, program `sparkdlc_blackout_lines` with the Blind echo pass's `edges()`
+depth-crease detector), `BlockEntityDepthPass`, `BlackoutLineSightWiring`; the one mixin is
+`client/mixin/sabotage/BlackoutLineSightFogMixin`. The client gates on top of the grant are decided once per frame at
+`WorldRenderEvents.START` (`BlackoutLineSightRules.draws`): a round runs, the local player is playing, alive and not a
+spectator, the camera entity is that player (no Seeker device, Spiritualist possession or Black Raven crow), the Blind
+view is off (the Blind keeps its own view), the player has no Night Vision (killers and the Veteran get it in a
+blackout; this also guards any other night-vision source), and no Iris shader pack is in use
+(`IrisShaderPacks.inUseOrUnknownThisFrame`). A secondary world pass (scope picture-in-picture) is ignored by every
+step. Render order in one frame: (1) right before `WorldRenderer#setupTerrain` the terrain fog end is lifted to at
+least 24 (radius + 16) and right after it is put back (only if it still holds the lifted value), so Sodium's fog
+occlusion, which reads the fog end only inside `setupTerrain` and searches sections up to `fogEnd + 0.5`, keeps the
+sections in reach while the terrain layers and everything after them draw with the real Blindness fog; Sodium also
+sees the same lifted value every frame, so its graph is not rebuilt per frame. This inject shares its call site with
+`BlindTerrainFogMixin`, but the two never run together. (2) At `WorldRenderEvents.BEFORE_ENTITIES` (after the solid,
+cutout-mipped and cutout terrain layers, before any entity) main's depth is copied into `blackout_depth`, then every
+block entity within 10 blocks is drawn through the block entity render dispatcher into that depth only, with a
+position-only vertex sink (colour masked, no texture, so the alpha-0 glass of Wathe's doors is solid; translucent and
+non-quad layers such as sign text are dropped), and the framebuffer binding found is restored. Translucent terrain
+(stained glass, Wathe's glass panels, water) is not in the depth: the lines show the blocks behind it. (3) At
+`WorldRenderEvents.END` (right after `WorldRenderer#render` returns, so after Fabulous!'s transparency composite and
+every `LAST` drawing) the edge pass writes white lines with their strength in alpha into `blackout_lines`, and that
+target is blended onto main with vanilla's entity-outline blend (`SRC_ALPHA`, `ONE_MINUS_SRC_ALPHA`, alpha kept);
+main's depth is never written. The hand (`GameRenderer#renderWorld`) and `WorldRenderer#drawEntityOutlinesFramebuffer`
+(instinct, glowing and every other outline) are drawn afterwards, so they lie on top of the lines and are neither hidden
+nor doubled: no entity is in the line depth, and Wathe's instinct lightmap boost applies only to killers, who have
+night vision. Blend, depth test, blend function, shader colour, matrices and the framebuffer binding are restored. It
+fails open, never black: a shader pack, a failed load or render, or a frame without a capture draws nothing (the dark
+frame, no HUD message); a failure logs once with the GPU strings and the view is rebuilt after 2, 4, 8, 16, then every
+30 s; the processor is released on every inactive frame and reset on login, join, disconnect and resource reload.
+Tests (local): `client/sabotage/linesight/BlackoutLineSightRulesTest`.
 
 The Blind kit is granted at round start in the `sparkdlc:blind_finish_initialize` phase of
 `GameEvents.ON_FINISH_INITIALIZE`, ordered after `Event.DEFAULT_PHASE` (so SparkTraits' Conscience
@@ -6851,6 +6891,9 @@ Client (render thread):
   world and confirmed flag captured at START; every other call (ticks, HUD, screens, packets) recomputes. It is closed
   at `MinecraftClient#render` HEAD (`WraithMinecraftClientMixin`), START/END_CLIENT_TICK and disconnect. It never caches
   the instinct key (`isPressed`/`isInstinctEnabled`): SparkStrength Blackout and the USEC cloak release it per target.
+- `client/sabotage/linesight/BlackoutLineSightView`: the blackout line vision decides once per main world pass at
+  `WorldRenderEvents.START`, reading the server grant first (every other client leaves there) and Iris once per frame;
+  the fog hooks, the capture and the composite only read that decision.
 - `WitchInstinctSuppressionClientHooks` resolves SparkTraits `isFinalMomentActive` once (latched when absent) and reads it
   only when Fear or Obscure would suppress, since an active Final Moment only ever lifts a suppression. The swallowed
   check calls `NoellesTaotieSeekerBridge.isSwallowed` directly.

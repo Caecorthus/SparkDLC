@@ -40,6 +40,7 @@ import java.util.function.IntSupplier;
  */
 public final class BlackoutSightClient {
     private static boolean blackout;
+    private static boolean lineSight;
     private static Set<UUID> linkedPartners = Set.of();
     private static boolean lineSight;
     /** Key-less evaluations in progress (Magician stand-ins nest). / 正在进行的“松开按键”计算层数（魔术师替身会嵌套）。 */

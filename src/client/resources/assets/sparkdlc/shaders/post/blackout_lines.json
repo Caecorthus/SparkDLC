@@ -1,0 +1,19 @@
+{
+  "targets": [
+    "blackout_depth",
+    "blackout_lines"
+  ],
+  "passes": [
+    {
+      "name": "sparkdlc_blackout_lines",
+      "intarget": "blackout_depth",
+      "outtarget": "blackout_lines",
+      "auxtargets": [
+        {
+          "name": "WorldDepthSampler",
+          "id": "blackout_depth:depth"
+        }
+      ]
+    }
+  ]
+}

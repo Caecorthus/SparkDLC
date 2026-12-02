@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.health.VanillaHit;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import net.minecraft.entity.damage.DamageSource;
@@ -43,8 +44,9 @@ import java.util.EnumSet;
  * whole, {@code BodyHitOutcome.costsAKill}) ends the striker's stance; a wound and a blow an immunity voided cost
  * nothing.</p>
  *
- * <p><b>The plain click</b> is a vanilla attack; {@link #register} tells the health feature what it is worth and why
- * its victim dies ({@code health.VanillaHitRule}), for every registered profile.</p>
+ * <p><b>The plain click</b> is a vanilla attack; {@link #register} tells the health feature what it is worth (the
+ * attack damage of the blade's stack, {@code health.MeleeAttackDamage}) and why its victim dies
+ * ({@code health.VanillaHitRule}), for every registered profile.</p>
  *
  * 刀刃的各种打击（{@link BladeRules}）。仅服务端；不涉及任何武器或职业。
  *
@@ -63,8 +65,8 @@ import java.util.EnumSet;
  * 付出击杀代价的一击（所有者，2026-11-30：致命一击，以及被护盾整个吸收的一击，{@code BodyHitOutcome.costsAKill}）会结束
  * 出手者的架势；未致死的伤害与被免疫判为无效的一击不付出任何代价。</p>
  *
- * <p><b>普通左键</b>是一次原版攻击；{@link #register} 为每个已登记的配置告知血量功能它折合多少伤害、受害者因何而死
- * （{@code health.VanillaHitRule}）。</p>
+ * <p><b>普通左键</b>是一次原版攻击；{@link #register} 为每个已登记的配置告知血量功能它折合多少伤害（刀所在物品堆的攻击伤害，
+ * {@code health.MeleeAttackDamage}）、受害者因何而死（{@code health.VanillaHitRule}）。</p>
  */
 public final class BladeStrike {
     private static boolean registered;
@@ -116,16 +118,18 @@ public final class BladeStrike {
 
     /**
      * Registered once from {@code SparkDLC#onInitialize}: the plain click of every blade, as a rule of the health
-     * feature. A direct melee hit by a player whose main hand holds a registered blade is worth the profile's plain
-     * damage and kills with the profile's death reason; one that costs what a kill costs (a lethal one, or one a
-     * shield absorbed) ends the stance, and the weapon's own {@link BladeProfile.PlainClick} is told so. The plain
-     * click stays the main hand's although the rest of the mechanic takes the off hand too (owner, 2026-12-01): a
-     * left-click is a vanilla attack, which is made with the main hand, and Wathe lets it land only for what that hand
-     * holds. An off-hand blade's left-click is its stance stab; outside the stance the click is the main hand's own.
+     * feature. A direct melee hit by a player whose main hand holds a registered blade is worth the attack damage
+     * of that stack ({@code MeleeAttackDamage.of}, its tooltip value) and kills with the profile's death reason; one
+     * that costs what a kill costs (a lethal one, or one a shield absorbed) ends the stance, and the weapon's own
+     * {@link BladeProfile.PlainClick} is told so. The plain click stays the main hand's although the rest of the
+     * mechanic takes the off hand too (owner, 2026-12-01): a left-click is a vanilla attack, which is made with the
+     * main hand, and Wathe lets it land only for what that hand holds. An off-hand blade's left-click is its stance
+     * stab; outside the stance the click is the main hand's own.
      * 由 {@code SparkDLC#onInitialize} 注册一次：把每把刀的普通左键登记为血量功能的一条规则。主手持有已登记刀刃的玩家的直接近战
-     * 命中，按配置的普通伤害计算，并以配置的死因击杀；付出击杀代价的一击（致命，或被护盾吸收）会结束架势，并告知武器自身的
-     * {@link BladeProfile.PlainClick}。尽管机制的其余部分同样接入副手（所有者，2026-12-01），普通左键仍属于主手：左键是原版攻击，
-     * 由主手发出，而 Wathe 只依那只手中的物品决定它能否命中。副手刀的左键就是它在架势中的刺击；架势之外，左键是主手自己的。
+     * 命中，按该物品堆的攻击伤害（{@code MeleeAttackDamage.of}，即其提示中的数值）计算，并以配置的死因击杀；付出击杀代价的
+     * 一击（致命，或被护盾吸收）会结束架势，并告知武器自身的 {@link BladeProfile.PlainClick}。尽管机制的其余部分同样
+     * 接入副手（所有者，2026-12-01），普通左键仍属于主手：左键是原版攻击，由主手发出，而 Wathe 只依那只手中的物品决定
+     * 它能否命中。副手刀的左键就是它在架势中的刺击；架势之外，左键是主手自己的。
      */
     public static synchronized void register() {
         if (registered) {
@@ -140,8 +144,9 @@ public final class BladeStrike {
                 || source.getSource() != attacker || attacker == victim) {
             return null;
         }
-        BladeProfile profile = BladeProfiles.of(attacker.getMainHandStack());
-        return profile == null ? null : new PlainClickHit(attacker, victim, profile);
+        ItemStack blade = attacker.getMainHandStack();
+        BladeProfile profile = BladeProfiles.of(blade);
+        return profile == null ? null : new PlainClickHit(attacker, victim, profile, MeleeAttackDamage.of(blade));
     }
 
     /**
@@ -258,17 +263,19 @@ public final class BladeStrike {
         private final ServerPlayerEntity attacker;
         private final ServerPlayerEntity victim;
         private final BladeProfile profile;
+        private final float amount;
         private BladeProfile.PlainClick.Landed landed = BladeProfile.PlainClick.NOTHING;
 
-        PlainClickHit(ServerPlayerEntity attacker, ServerPlayerEntity victim, BladeProfile profile) {
+        PlainClickHit(ServerPlayerEntity attacker, ServerPlayerEntity victim, BladeProfile profile, float amount) {
             this.attacker = attacker;
             this.victim = victim;
             this.profile = profile;
+            this.amount = amount;
         }
 
         @Override
         public float amount() {
-            return profile.plainDamage();
+            return amount;
         }
 
         @Override

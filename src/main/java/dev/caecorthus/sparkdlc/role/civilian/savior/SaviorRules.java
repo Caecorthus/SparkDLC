@@ -39,8 +39,10 @@ public final class SaviorRules {
     public static final int LIGHTSABER_KILL_COOLDOWN_TICKS = 30 * 20;
     /**
      * A fully charged lightsaber hit on the body-health pool, vanilla points (owner's damage sheet, 2026-11-30:
-     * {@code savior_lightsaber.hit = 100}, 1000 body points, more than the whole pool). / 部位血量池上满蓄力光剑的一击，原版
-     * 点数（所有者伤害表，2026-11-30：{@code savior_lightsaber.hit = 100}，即 1000 部位点，超过整个血量池）。
+     * {@code savior_lightsaber.hit = 100}, 1000 body points, more than the whole pool): the lightsaber's attack-damage
+     * attribute, read from the stack ({@code health.MeleeAttackDamage}). / 部位血量池上满蓄力光剑的一击，原版点数（所有者
+     * 伤害表，2026-11-30：{@code savior_lightsaber.hit = 100}，即 1000 部位点，超过整个血量池）：即光剑的攻击伤害属性，从物品堆
+     * 读取（{@code health.MeleeAttackDamage}）。
      */
     public static final float LIGHTSABER_HIT_DAMAGE = 100.0F;
     /**

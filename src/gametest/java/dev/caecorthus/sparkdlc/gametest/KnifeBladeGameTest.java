@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
@@ -125,9 +126,9 @@ public final class KnifeBladeGameTest implements FabricGameTest {
         check(BladeRules.KNIFE_STAB_DAMAGE == 7.0F && BodyDamageRules.fromVanilla(BladeRules.KNIFE_STAB_DAMAGE) == 70,
                 "a knife stab is 7, seventy body points");
         check(BladeRules.STANCE_TICKS == 200, "the stance lasts 200 ticks: " + BladeRules.STANCE_TICKS);
-        check(WatheKnife.PROFILE.plainDamage() == 0.1F && WatheKnife.PROFILE.stabDamage() == 7.0F
+        check(MeleeAttackDamage.of(new ItemStack(WatheItems.KNIFE)) == 0.1F && WatheKnife.PROFILE.stabDamage() == 7.0F
                         && WatheKnife.PROFILE.stanceTicks() == 200 && WatheKnife.PROFILE.reach() == 3.0,
-                "the knife's profile carries the knife's numbers");
+                "the knife's attribute and profile carry the knife's numbers");
         check(WatheKnife.PROFILE.deathReason() == GameConstants.DeathReasons.KNIFE,
                 "the knife kills with Wathe's own KNIFE constant, the same instance");
         check(WatheKnife.PROFILE.matches(new ItemStack(WatheItems.KNIFE))
@@ -185,20 +186,21 @@ public final class KnifeBladeGameTest implements FabricGameTest {
         // The other blades' shapes (their real profiles: BladeWeaponsGameTest): a profile is all a weapon needs.
         // 其他刀刃的形态（真实配置见 BladeWeaponsGameTest）：一把武器只需要一个配置。
         BladeProfile kunai = BladeProfile.of(Items.STICK, GameConstants.DeathReasons.KNIFE)
-                .damage(BladeRules.KUNAI_PLAIN_DAMAGE, BladeRules.KUNAI_STAB_DAMAGE)
+                .stabDamage(BladeRules.KUNAI_STAB_DAMAGE)
                 .reach(4.0)
                 .alwaysReadyFor(holder -> true)
                 .build();
-        check(kunai.plainDamage() == 0.2F && kunai.stabDamage() == 10.0F && kunai.reach() == 4.0
+        check(BladeRules.KUNAI_PLAIN_DAMAGE == 0.2F && kunai.stabDamage() == 10.0F && kunai.reach() == 4.0
                         && kunai.alwaysReady(null) && kunai.windupTicks(null, new ItemStack(Items.STICK)) <= 0
                         && !kunai.sharpensInstantly(null),
                 "the Kunai: 0.2 / 10, always ready, never sharpened");
         BladeProfile crossSword = BladeProfile.of(stack -> stack.isOf(Items.BLAZE_ROD), GameConstants.DeathReasons.KNIFE)
-                .damage(BladeRules.CROSS_SWORD_PLAIN_DAMAGE, BladeRules.CROSS_SWORD_STAB_DAMAGE)
+                .stabDamage(BladeRules.CROSS_SWORD_STAB_DAMAGE)
                 .sharpenedAfter((holder, stack) -> 11)
                 .stanceTicks(100)
                 .build();
-        check(crossSword.plainDamage() == 0.5F && crossSword.stabDamage() == 12.0F && crossSword.stanceTicks() == 100
+        check(BladeRules.CROSS_SWORD_PLAIN_DAMAGE == 0.5F && crossSword.stabDamage() == 12.0F
+                        && crossSword.stanceTicks() == 100
                         && crossSword.windupTicks(null, new ItemStack(Items.BLAZE_ROD)) == 11
                         && !crossSword.alwaysReady(null) && !crossSword.sharpensInstantly(null),
                 "the Cross Sword: 0.5 / 12, sharpened");

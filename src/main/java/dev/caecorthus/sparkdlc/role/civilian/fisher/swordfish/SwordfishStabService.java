@@ -90,7 +90,7 @@ public final class SwordfishStabService {
      */
     public static final BladeProfile PROFILE = BladeProfile
             .of(stack -> stack.getItem() instanceof SwordfishItem, SparkDlcDeathReasons.SWORDFISH_STAB)
-            .damage(BladeRules.SWORDFISH_PLAIN_DAMAGE, BladeRules.SWORDFISH_STAB_DAMAGE)
+            .stabDamage(BladeRules.SWORDFISH_STAB_DAMAGE)
             .reach(FisherRules.SWORDFISH_REACH)
             .stanceTicks(BladeRules.STANCE_TICKS)
             .sharpenedAfter((holder, stack) -> FisherRules.SWORDFISH_MIN_HOLD_TICKS)

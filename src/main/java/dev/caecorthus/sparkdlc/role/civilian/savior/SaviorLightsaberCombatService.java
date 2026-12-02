@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.net.SaviorLightsaberIgniteC2SPayload;
@@ -251,17 +252,18 @@ public final class SaviorLightsaberCombatService {
             }
             return ActionResult.SUCCESS;
         }
-        // On the body-health pool (owner 2026-11-30) the strike is one hit on the part the look strikes, through its
-        // armour, piercing nine layers in place of the ten settlements, whose kill is the settlement itself. The
-        // punishment follows only a real death, the 30 s cooldown a strike that costs what a kill costs (lethal, or a
-        // shield took it whole), never a wound.
-        // 部位血量池上（所有者 2026-11-30）这一击是落在视线所击部位、经过其护甲的一次受击，以击穿九层代替十次结算，其击杀就是
+        // On the body-health pool (owner 2026-11-30) the strike is one hit of the blade's attack damage (read from the
+        // stack, MeleeAttackDamage) on the part the look strikes, through its armour, piercing nine layers in place of
+        // the ten settlements, whose kill is the settlement itself. The punishment follows only a real death, the 30 s
+        // cooldown a strike that costs what a kill costs (lethal, or a shield took it whole), never a wound.
+        // 部位血量池上（所有者 2026-11-30）这一击是以光剑攻击伤害（从物品堆读取，MeleeAttackDamage）落在视线所击部位、经过其护甲的
+        // 一次受击，以击穿九层代替十次结算，其击杀就是
         // 该结算本身。惩罚只跟随真正的死亡，30 秒冷却跟随付出击杀代价的一击（致死，或被护盾整个接下），伤势从不进冷却。
         ServerWorld serverWorld = attacker.getServerWorld();
         BodyHitOutcome outcome = BodyDamageService.land(BodyHit
                 .of(victim, serverWorld.getDamageSources().playerAttack(attacker), attacker,
                         SaviorRules.LIGHTSABER_DEATH_REASON)
-                .onLook(attacker, SaviorRules.LIGHTSABER_HIT_DAMAGE)
+                .onLook(attacker, MeleeAttackDamage.of(stack))
                 .piercing(SaviorRules.LIGHTSABER_PIERCE_LAYERS)
                 .onLanding(() -> serverWorld.sendEntityDamage(victim, serverWorld.getDamageSources().generic()))
                 .build(), kill);

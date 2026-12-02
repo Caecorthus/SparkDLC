@@ -64,7 +64,7 @@ public final class VendettaKnifeService {
      */
     public static final BladeProfile PROFILE = BladeProfile
             .of(stack -> stack.getItem() instanceof VendettaKnifeItem, GameConstants.DeathReasons.KNIFE)
-            .damage(BladeRules.VENDETTA_KNIFE_PLAIN_DAMAGE, BladeRules.VENDETTA_KNIFE_STAB_DAMAGE)
+            .stabDamage(BladeRules.VENDETTA_KNIFE_STAB_DAMAGE)
             .reach(VendettaKnifeRules.MAX_RANGE)
             .stanceTicks(BladeRules.STANCE_TICKS)
             .sharpenedAfter((holder, stack) -> VendettaKnifeRules.MINIMUM_HOLD_TICKS)

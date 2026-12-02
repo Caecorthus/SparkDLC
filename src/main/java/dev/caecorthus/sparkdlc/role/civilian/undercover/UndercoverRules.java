@@ -32,8 +32,9 @@ public final class UndercoverRules {
     public static final int TOMAHAWK_KILL_COOLDOWN_TICKS = 20 * 20;
     /**
      * A fully charged tomahawk hit on the body-health pool, vanilla points (owner's damage sheet, 2026-11-30:
-     * {@code tactical_tomahawk.hit = 9}, 90 body points). / 部位血量池上满蓄力战术斧的一击，原版点数（所有者伤害表，
-     * 2026-11-30：{@code tactical_tomahawk.hit = 9}，即 90 部位点）。
+     * {@code tactical_tomahawk.hit = 9}, 90 body points): the tomahawk's attack-damage attribute, read from the stack
+     * ({@code health.MeleeAttackDamage}). / 部位血量池上满蓄力战术斧的一击，原版点数（所有者伤害表，2026-11-30：
+     * {@code tactical_tomahawk.hit = 9}，即 90 部位点）：即战术斧的攻击伤害属性，从物品堆读取（{@code health.MeleeAttackDamage}）。
      */
     public static final float TOMAHAWK_HIT_DAMAGE = 9.0F;
     /**

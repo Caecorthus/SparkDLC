@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.killer.specter;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.BoundItemRules;
@@ -298,13 +299,14 @@ public final class SpecterPeachwoodService {
             Runnable kill = () -> GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE);
             if (BodyDamageService.applies(victim)) {
                 // On the body-health pool each cut is its own hit (owner 2026-11-30), which a left Otherworld layer
-                // takes whole; a cut that lands deals its damage to the part the look strikes, this kill when lethal.
+                // takes whole; a cut that lands deals the sword's attack damage (read from the stack,
+                // MeleeAttackDamage) to the part the look strikes, this kill when lethal.
                 // 部位血量池上每一刀都是单独的一次受击（所有者 2026-11-30），尚存的里世界护盾层会把它整个接下；落下的一刀对视线
-                // 所击部位造成伤害，致死时以此击杀。
+                // 所击部位造成桃木剑的攻击伤害（从物品堆读取，MeleeAttackDamage），致死时以此击杀。
                 BodyDamageService.land(BodyHit
                         .of(victim, serverWorld.getDamageSources().playerAttack(attacker), attacker,
                                 GameConstants.DeathReasons.KNIFE)
-                        .onLook(attacker, SpecterRules.PEACHWOOD_CUT_DAMAGE)
+                        .onLook(attacker, MeleeAttackDamage.of(stack))
                         .onLanding(() -> serverWorld.sendEntityDamage(victim, serverWorld.getDamageSources().generic()))
                         .build(), kill);
             } else {

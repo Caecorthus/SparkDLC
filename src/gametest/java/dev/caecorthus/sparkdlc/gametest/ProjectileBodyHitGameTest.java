@@ -12,9 +12,11 @@ import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxRules;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyPose;
+import dev.caecorthus.sparkdlc.item.bat.WatheBat;
 import dev.caecorthus.sparkdlc.item.throwingaxe.ThrowingAxeRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.net.FireDeathRayC2SPacket;
@@ -641,8 +643,9 @@ public final class ProjectileBodyHitGameTest implements FabricGameTest {
             ServerPlayerEntity victim = round.enlist("victim", WatheRoles.CIVILIAN, new BlockPos(1, 2, 3));
             round.begin(true);
             BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
-            check(MagicianConstants.REPLAYED_REVOLVER_DAMAGE == 8.5F && MagicianConstants.REPLAYED_BAT_DAMAGE == 10.0F,
-                    "the owner's replay damage");
+            check(MagicianConstants.REPLAYED_REVOLVER_DAMAGE == 8.5F
+                            && MeleeAttackDamage.of(new ItemStack(WatheItems.BAT)) == WatheBat.HIT_DAMAGE,
+                    "the owner's replay damage: the revolver's 8.5, the bat's own attack damage 10");
             MagicianPlaybackFakePlayer proxy = new MagicianPlaybackFakePlayer(round.world,
                     new GameProfile(owner.getUuid(), "[MagicianReplay]"), owner.getUuid(), victim.getUuid(),
                     victim.getGameProfile().getName());
@@ -652,7 +655,7 @@ public final class ProjectileBodyHitGameTest implements FabricGameTest {
             for (boolean bat : new boolean[] {false, true}) {
                 round.revive(victim);
                 proxy.setStackInHand(Hand.MAIN_HAND, new ItemStack(bat ? WatheItems.BAT : WatheItems.REVOLVER));
-                float damage = bat ? MagicianConstants.REPLAYED_BAT_DAMAGE : MagicianConstants.REPLAYED_REVOLVER_DAMAGE;
+                float damage = bat ? WatheBat.HIT_DAMAGE : MagicianConstants.REPLAYED_REVOLVER_DAMAGE;
                 double range = bat ? MagicianConstants.KNIFE_RANGE : MagicianConstants.REVOLVER_RANGE;
                 Identifier reason = bat ? GameConstants.DeathReasons.BAT : GameConstants.DeathReasons.GUN;
                 MagicianRecordedAction action = bat

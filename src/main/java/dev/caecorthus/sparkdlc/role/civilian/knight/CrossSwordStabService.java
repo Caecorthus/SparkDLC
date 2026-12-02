@@ -67,7 +67,7 @@ public final class CrossSwordStabService {
      */
     public static final BladeProfile PROFILE = BladeProfile
             .of(stack -> stack.getItem() instanceof CrossSwordItem, GameConstants.DeathReasons.KNIFE)
-            .damage(BladeRules.CROSS_SWORD_PLAIN_DAMAGE, BladeRules.CROSS_SWORD_STAB_DAMAGE)
+            .stabDamage(BladeRules.CROSS_SWORD_STAB_DAMAGE)
             .reach(CrossSwordItem.STAB_RANGE)
             .stanceTicks(BladeRules.STANCE_TICKS)
             .sharpenedAfter((holder, stack) -> CrossSwordItem.MIN_HOLD_TICKS)

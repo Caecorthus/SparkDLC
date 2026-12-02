@@ -13,6 +13,7 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
 import dev.caecorthus.sparkdlc.health.medical.MedicalRules;
 import dev.caecorthus.sparkdlc.health.medical.MedicalTreatC2SPayload;
 import dev.caecorthus.sparkdlc.health.medical.MedicalTreatments;
+import dev.caecorthus.sparkdlc.health.medical.MedicalUse;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.entity.player.PlayerEntity;
@@ -28,33 +29,65 @@ import org.jetbrains.annotations.Nullable;
  * of a slot click; the screen mixin then swallows the matching release, so the cursor stack neither moves nor drops.
  * The server reads the cursor itself and decides; nothing here applies anything.
  *
- * <p><b>Prediction.</b> No packet answers the click, so a timed kind or a medkit is followed here from the client's
- * own state, by exactly the rules {@link MedicalTreatC2SPayload} documents. A click first drops the running use (the
- * server replaces its session), then starts one only when the server would start a session: the same
- * {@link MedicalRules#check} on {@link MedicalBodyState#of} with the cursor's uses, plus the item cooling down. It
- * counts client ticks from the click. It ends when a timed use's time is up; when a medkit's check on its part no
- * longer passes (the server's step leaves nothing it would do); when a slot click changed the cursor stack (the
- * client predicts every click exactly as the server runs it, so the instance changes on both sides or on neither);
- * when the cursor is empty or holds another item; when the screen's handler changed or the screen was removed; when the
- * health mode is off or the player is no longer playing and alive, or is a spectator. A new cursor instance that only
- * the server's resend of the same stack made (after each spent use) is adopted, not a cancel. A payload the server's
- * payload locks drop (safe time, stun, …) is not visible to the client, so the progress may show for it; nor is a
- * stun or daze that ends a running session on the server (the server says "interrupted").</p>
+ * <p><b>The progress follows the server's session.</b> No packet answers the click, but the kind of the session the
+ * server runs is synced ({@link MedicalUse#sessionKind}, {@code sparkdlc:medical_use}), and that is what ends the
+ * progress shown here; the client's own tick count only fills the ring. A click first drops the shown use (the server
+ * replaces its session), then shows one only when the server would start a session: the same {@link MedicalRules#check}
+ * on {@link MedicalBodyState#of} with the cursor's uses, plus the item cooling down. From then on:
+ * <ul>
+ *   <li>the ring of a timed use fills by client ticks counted from the click and then stays full (a medkit pulses)
+ *   for as long as the server's session runs, so a server slower than 20 TPS never shows a finished ring over a use
+ *   that is not finished;</li>
+ *   <li>it ends once no session of its kind has been synced for {@link #SESSION_GONE_TICKS} ticks after one was seen:
+ *   the server applied the use, ran out of steps, or cancelled it (a stun or daze the client cannot see);</li>
+ *   <li>it is hidden {@link #SESSION_GRACE_TICKS} ticks after the click while no session of its kind has been
+ *   synced: the server refused the click or its payload locks dropped it (safe time, stun, …), so nothing is running;
+ *   should the session still show up after that (a slow connection), the ring comes back;</li>
+ *   <li>it ends at once, as before, on what the client itself can see end the session: a slot click changed the
+ *   cursor stack (the client predicts every click exactly as the server runs it, so the instance changes on both
+ *   sides or on neither), the cursor is empty or holds another item, the screen's handler changed or the screen was
+ *   removed, the health mode is off or the player is no longer playing and alive, or is a spectator.</li>
+ * </ul>
+ * A new cursor instance that only the server's resend of the same stack made (after each spent use) is adopted, not a
+ * cancel.</p>
  *
  * 在局内背包中把医疗物品用在身体部位上的客户端部分（所有者 2026-12-01；规范“Use flow”“Client inventory”）。光标上是医疗物品
  * （{@code MedicalItem}）且血量模式开启时，在“装备”正面像的部位上（不是护甲或耳机凹槽）按下左键会发送 {@link MedicalTreatC2SPayload}
  * 而不是槽位点击；界面 mixin 随后吞掉对应的松开，因此光标物品既不移动也不掉落。服务端自己读取光标并作出判定；这里不应用任何东西。
  *
- * <p><b>预测。</b>点击没有回应的数据包，因此计时种类与急救包在这里按客户端自身的状态、严格依照 {@link MedicalTreatC2SPayload}
- * 写明的规则跟随。一次点击先丢弃进行中的使用（服务端替换其会话），只有在服务端会开始会话时才开始新的：同样的
- * {@link MedicalRules#check}（基于 {@link MedicalBodyState#of} 与光标物品的剩余次数），另加物品冷却。自点击起按客户端刻计数。
- * 以下情况结束：计时使用时间到；急救包在其部位上的判定不再通过（服务端那一步之后已无事可做）；某次槽位点击改变了光标物品堆（客户端
- * 对每次点击的预测与服务端的执行完全一致，因此实例要么两端都变、要么都不变）；光标为空或换了物品；界面的处理器变了或界面被移除；
- * 血量模式关闭，或玩家不再在局且存活，或成了旁观者。仅由服务端重发同一物品堆（每用掉一次之后）造成的新光标实例会被接纳，不算取消。
- * 被服务端数据包锁（安全时间、眩晕等）丢弃的数据包客户端看不到，因此这种情况下仍可能显示进度；在服务端结束进行中会话的眩晕或
- * 饕餮眩晕同样看不到（服务端会提示“治疗被打断”）。</p>
+ * <p><b>进度跟随服务端的会话。</b>点击没有回应的数据包，但服务端进行中会话的种类是同步的（{@link MedicalUse#sessionKind}，
+ * {@code sparkdlc:medical_use}），这里显示的进度正是由它结束；客户端自己的刻数只用于填充进度环。一次点击先丢弃正在显示的使用
+ * （服务端替换其会话），只有在服务端会开始会话时才显示新的：同样的 {@link MedicalRules#check}（基于 {@link MedicalBodyState#of}
+ * 与光标物品的剩余次数），另加物品冷却。此后：
+ * <ul>
+ *   <li>计时使用的进度环按自点击起的客户端刻数填充，填满后保持（急救包则脉动），直到服务端的会话结束，因此服务端低于 20 TPS 时
+ *   不会在尚未完成的使用上显示已完成的环；</li>
+ *   <li>见到过同种类的会话之后，连续 {@link #SESSION_GONE_TICKS} 刻没有同步到该种类的会话即结束：服务端已执行、已无步骤可做，
+ *   或取消了它（客户端看不到的眩晕或饕餮眩晕）；</li>
+ *   <li>点击后 {@link #SESSION_GRACE_TICKS} 刻仍没有同步到该种类的会话时隐藏：服务端拒绝了点击，或数据包被其数据包锁
+ *   （安全时间、眩晕等）丢弃，因此什么也没有在进行；此后会话若仍然出现（连接较慢），进度环会重新显示；</li>
+ *   <li>客户端自己能看到会话结束的情况，仍像以前一样立即结束：某次槽位点击改变了光标物品堆（客户端对每次点击的预测与服务端的
+ *   执行完全一致，因此实例要么两端都变、要么都不变），光标为空或换了物品，界面的处理器变了或界面被移除，血量模式关闭，或玩家
+ *   不再在局且存活，或成了旁观者。</li>
+ * </ul>
+ * 仅由服务端重发同一物品堆（每用掉一次之后）造成的新光标实例会被接纳，不算取消。</p>
  */
 public final class InventoryMedicalUse {
+    /**
+     * How long after the click the progress is shown before a session of the clicked kind has shown up in the sync (a
+     * refused or dropped click starts none): half a second, room for an ordinary round trip.
+     * 点击之后，在所点种类的会话出现在同步中之前，进度最多显示多久（被拒绝或被丢弃的点击不会开始会话）：半秒，足够一次普通的往返。
+     */
+    public static final int SESSION_GRACE_TICKS = 10;
+    /**
+     * How many ticks in a row the synced session must be gone before a use that was seen running counts as ended. One
+     * tick is not enough: a click that replaces a session of the same kind is synced as "none" and then the kind
+     * again, and a client tick may fall between the two.
+     * 已见到在进行的使用，要连续多少刻同步中都没有会话才算结束。一刻不够：替换同种类会话的点击会先同步“没有”再同步该种类，客户端
+     * 的一刻可能正好落在两者之间。
+     */
+    public static final int SESSION_GONE_TICKS = 2;
+
     private static @Nullable Running running;
 
     private InventoryMedicalUse() {
@@ -66,7 +99,11 @@ public final class InventoryMedicalUse {
      * 进行中的使用显示的内容：部位、是否为急救包（脉动、没有终点），以及自点击起的刻数（加上不足一刻的部分）。
      */
     public record Progress(BodyPart part, MedicalKind kind, float elapsedTicks) {
-        /** The fraction done of a timed use; 1 for a medkit. / 计时使用完成的比例；急救包为 1。 */
+        /**
+         * The fraction of a timed use's ring that is filled, 1 once its use time has passed on the client (the ring
+         * then waits, full, for the server to end the session); 1 for a medkit.
+         * 计时使用的进度环已填充的比例；客户端上使用时间已过后为 1（此后进度环保持填满，等待服务端结束会话）；急救包为 1。
+         */
         public float fraction() {
             return kind.continuous() ? 1.0F : MedicalProgressRules.fraction(elapsedTicks, kind.useTicks());
         }
@@ -144,25 +181,17 @@ public final class InventoryMedicalUse {
     }
 
     /**
-     * One client tick of the open screen: advances the running use or ends it (class comment).
-     * 打开的界面的一个客户端刻：推进或结束进行中的使用（见类注释）。
+     * One client tick of the open screen: advances the running use, or ends it when the client can see it end or the
+     * server's synced session says so (class comment).
+     * 打开的界面的一个客户端刻：推进进行中的使用；客户端自己能看到它结束，或服务端同步的会话表明它已结束时，则结束它（见类注释）。
      */
     public static void tick(ScreenHandler handler, @Nullable PlayerEntity player) {
         Running use = running;
         if (use == null) {
             return;
         }
-        if (player == null || !use.stillRuns(handler, player)) {
-            running = null;
-            return;
-        }
-        use.ticks++;
-        if (use.kind.continuous()) {
-            if (!MedicalRules.check(use.kind, MedicalBodyState.of(player), use.part,
-                    MedicalTreatments.usesLeft(use.stack, use.kind)).ok()) {
-                running = null;
-            }
-        } else if (use.ticks >= use.kind.useTicks()) {
+        if (player == null || !use.stillRuns(handler, player)
+                || !use.followSession(MedicalUse.sessionKind(player))) {
             running = null;
         }
     }
@@ -202,7 +231,7 @@ public final class InventoryMedicalUse {
      */
     public static @Nullable Progress progress(ScreenHandler handler, float tickDelta) {
         Running use = running;
-        if (use == null || use.handler != handler) {
+        if (use == null || use.handler != handler || !use.shown()) {
             return null;
         }
         return new Progress(use.part, use.kind, use.ticks + tickDelta);
@@ -229,7 +258,12 @@ public final class InventoryMedicalUse {
         private final MedicalKind kind;
         private final BodyPart part;
         private ItemStack stack;
+        /** Client ticks since the click: the fill of the ring, nothing else. / 自点击起的客户端刻数：只用于进度环的填充。 */
         private int ticks;
+        /** Whether a session of this kind was ever synced since the click. / 点击之后是否同步到过该种类的会话。 */
+        private boolean seen;
+        /** Ticks in a row without a synced session of this kind. / 连续没有同步到该种类会话的刻数。 */
+        private int gone;
 
         Running(ScreenHandler handler, ItemStack stack, Item item, MedicalKind kind, BodyPart part) {
             this.handler = handler;
@@ -244,6 +278,32 @@ public final class InventoryMedicalUse {
             if (cursor != stack && !cursor.isEmpty() && cursor.getItem() == item) {
                 stack = cursor;
             }
+        }
+
+        /**
+         * One tick against the server's synced session kind ({@code synced}, null: none): false when the use is over,
+         * that is when the session it followed is gone (class comment). A use whose session has not appeared yet goes
+         * on waiting for it, unseen once the grace is over ({@link #shown}).
+         * 对照服务端同步的会话种类（{@code synced}，null 表示没有）走过一刻：使用已结束（即它所跟随的会话已消失，见类注释）时返回
+         * false。会话尚未出现的使用继续等待，宽限期过后不再显示（{@link #shown}）。
+         */
+        boolean followSession(@Nullable MedicalKind synced) {
+            ticks++;
+            if (synced == kind) {
+                seen = true;
+                gone = 0;
+                return true;
+            }
+            gone++;
+            return !seen || gone < SESSION_GONE_TICKS;
+        }
+
+        /**
+         * Whether the progress is drawn: from the click until the grace is over, and for as long as a session was seen.
+         * 是否绘制进度：自点击起到宽限期结束，以及见到会话之后的整个期间。
+         */
+        boolean shown() {
+            return seen || ticks < SESSION_GRACE_TICKS;
         }
 
         boolean stillRuns(ScreenHandler current, PlayerEntity player) {

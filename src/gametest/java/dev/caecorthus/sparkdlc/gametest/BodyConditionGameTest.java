@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
@@ -45,11 +47,14 @@ import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
+import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
@@ -887,6 +892,90 @@ public final class BodyConditionGameTest implements FabricGameTest {
             check(!victim.hasStatusEffect(BodyConditionEffects.brokenLeg())
                     && !victim.hasStatusEffect(BodyConditionEffects.pain()), "off: the mirrors are gone");
             check(round.condition.isFractured(BodyPart.LEFT_LEG), "the state is kept, like the pool");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * {@code /sparkdlc:healthMode reset} is a full reset of the body, as Wathe's {@code ResetPlayer} is: the pool and
+     * the maxima back to their base and every condition gone with its mirror effects (it used to restore the pool
+     * only, so a reset player went on bleeding). {@code set} refuses 0 for a vital part, before the selector runs and
+     * without touching anyone: a living player with a lethal pool would die of the next scratch. A limb may still be
+     * set to 0 and a vital part to 1.
+     * {@code /sparkdlc:healthMode reset} 与 Wathe 的 {@code ResetPlayer} 一样是对身体的完整重置：血量池与上限恢复为基础值，所有
+     * 伤病状态连同镜像效果一并清除（以前只恢复血量池，被重置的玩家仍在出血）。{@code set} 拒绝把要害部位设为 0，在选择器解析之前
+     * 拒绝且不改动任何人：血量池处于致死状态的存活玩家会死于下一次擦伤。肢体仍可设为 0，要害部位仍可设为 1。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theHealthModeCommandResetsConditionsAndRefusesAVitalZero(TestContext context) {
+        Round round = new Round(context, "command");
+        try {
+            round.begin(true);
+            ServerPlayerEntity victim = round.victim;
+            CommandDispatcher<ServerCommandSource> dispatcher =
+                    round.world.getServer().getCommandManager().getDispatcher();
+            ServerCommandSource source = victim.getCommandSource().withLevel(4).withSilent();
+
+            BodyConditionWounds wounds = new BodyConditionWounds(new FixedRandom(0.0));
+            wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(4)));
+            wounds.settle();
+            check(BodyConditions.fracture(victim, BodyPart.LEFT_LEG), "the leg breaks");
+            round.body.setMaxHealth(BodyPart.ABDOMEN, 40);
+            round.body.setHealth(BodyPart.HEAD, 5);
+            round.tick(10);
+            check(round.condition.bleedingTier(BodyPart.CHEST) == 4 && round.condition.credit(BodyPart.CHEST) != null
+                    && round.condition.bleedTimer(BodyPart.CHEST) > 0
+                    && victim.hasStatusEffect(BodyConditionEffects.catastrophicBleeding())
+                    && victim.hasStatusEffect(BodyConditionEffects.pain())
+                    && victim.hasStatusEffect(BodyConditionEffects.brokenLeg()), "wounded before the reset");
+
+            int reset;
+            try {
+                reset = dispatcher.execute("sparkdlc:healthMode reset @s", source);
+            } catch (CommandSyntaxException e) {
+                throw new GameTestException("reset failed: " + e.getMessage());
+            }
+            check(reset == 1, "one player reset: " + reset);
+            check(round.condition.isClear() && !round.condition.isFractured(BodyPart.LEFT_LEG),
+                    "bleeding, timers, credits, fractures and pain are cleared");
+            check(!victim.hasStatusEffect(BodyConditionEffects.catastrophicBleeding())
+                    && !victim.hasStatusEffect(BodyConditionEffects.pain())
+                    && !victim.hasStatusEffect(BodyConditionEffects.brokenLeg()),
+                    "the mirror effects are gone: " + victim.getStatusEffects());
+            for (BodyPart part : BodyPart.values()) {
+                check(round.body.maxHealth(part) == part.maxHealth() && round.body.health(part) == part.maxHealth(),
+                        part + " is back at its base maximum");
+            }
+            round.tick(40);
+            check(round.body.totalHealth() == round.body.totalMaxHealth(), "nothing bleeds after the reset");
+
+            // A vital part at 0: refused with its own message, even when the selector finds nobody; nothing changes.
+            // 要害部位设为 0：以专门的提示拒绝，选择器选不中任何人时也是如此；什么都不变。
+            for (String command : List.of("sparkdlc:healthMode set @s head 0", "sparkdlc:healthMode set @s chest 0",
+                    "sparkdlc:healthMode set @a[name=sparkdlc_nobody_here] head 0")) {
+                try {
+                    dispatcher.execute(command, source);
+                    throw new GameTestException("'" + command + "' was accepted");
+                } catch (CommandSyntaxException e) {
+                    check(e.getRawMessage() instanceof Text text
+                            && text.getContent() instanceof TranslatableTextContent content
+                            && content.getKey().equals("commands.sparkdlc.healthmode.vital_zero"),
+                            "'" + command + "' is refused as a vital part at 0: " + e.getMessage());
+                }
+            }
+            check(!round.body.isLethal() && round.body.totalHealth() == round.body.totalMaxHealth(),
+                    "a refused set changed nothing");
+            try {
+                check(dispatcher.execute("sparkdlc:healthMode set @s left_arm 0", source) == 1
+                        && round.body.health(BodyPart.LEFT_ARM) == 0, "a limb may be set to 0");
+                check(dispatcher.execute("sparkdlc:healthMode set @s head 1", source) == 1
+                        && round.body.health(BodyPart.HEAD) == 1 && !round.body.isLethal(),
+                        "a vital part may be set to 1");
+            } catch (CommandSyntaxException e) {
+                throw new GameTestException("a valid set failed: " + e.getMessage());
+            }
         } finally {
             round.restore();
         }

@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gametest;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
@@ -21,15 +22,21 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalUseComponent;
 import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
 import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.SelfMovementRoot;
+import dev.caecorthus.sparkdlc.role.civilian.athlete.AthleteComponent;
+import dev.caecorthus.sparkdlc.role.civilian.athlete.AthleteDashService;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
+import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaGrappleService;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
@@ -578,6 +585,164 @@ public final class MedicalItemUseGameTest implements FabricGameTest {
             check(round.overlays.size() == said && round.saidLast("message.sparkdlc.medical.used_on"),
                     "silently: the outcome stays on the action bar");
         } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * One treatment per player (owner 2026-12-01). Vanilla keeps an item use running under an open screen, so a
+     * medkit held in the hand and a second one clicked on the portrait used to step together, at twice the rate. A
+     * click with a medical item on the cursor ends the medical use in the hand, silently, as it replaces a session;
+     * a hand use of a medical item that passes its check ends the session the same way; a refused hand use and a use
+     * of any other item change nothing.
+     * 每名玩家同时只有一次治疗（所有者 2026-12-01）。原版在界面打开时不会结束物品使用，因此手中按住的急救包与在肖像上点击的第二个
+     * 急救包曾经同时各走各的步，速度翻倍。光标上有医疗物品的点击会静默结束手中的医疗使用，与替换会话一致；通过判定的手持医疗
+     * 使用同样会结束会话；被拒绝的手持使用以及其他物品的使用不改变任何东西。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aSessionAndAHandUseNeverRunTogether(TestContext context) {
+        Round round = new Round(context, "one_use");
+        try {
+            round.begin(true);
+            ServerPlayerEntity player = round.player;
+            var handler = player.currentScreenHandler;
+            round.body.setHealth(BodyPart.CHEST, round.body.maxHealth(BodyPart.CHEST) - 40);
+
+            // A medkit in the hand, then a second one from the cursor. / 手中的急救包，然后是光标上的第二个。
+            ItemStack inHand = round.hold(SparkDlcItems.afak());
+            check(inHand.use(round.world, player, Hand.MAIN_HAND).getResult() == ActionResult.CONSUME
+                    && MedicalUse.heldKind(player) == MedicalKind.AFAK, "the medkit in the hand runs");
+            ItemStack onCursor = new ItemStack(SparkDlcItems.afak());
+            handler.setCursorStack(onCursor);
+            round.overlays.clear();
+            MedicalSessions.start(player, BodyPart.CHEST);
+            check(MedicalSessions.isRunning(player) && MedicalUse.sessionKind(player) == MedicalKind.AFAK,
+                    "the click started its session");
+            check(!player.isUsingItem() && MedicalUse.heldKind(player) == null, "and ended the use in the hand");
+            check(round.overlays.isEmpty(), "silently, as a click replaces a session: " + round.overlays);
+            check(inHand.getDamage() == 0 && player.getMainHandStack() == inHand, "the hand's kit is untouched");
+
+            // The hand again: the session ends. / 再次手持使用：会话结束。
+            check(inHand.use(round.world, player, Hand.MAIN_HAND).getResult() == ActionResult.CONSUME
+                    && player.isUsingItem(), "the hand use started again");
+            check(!MedicalSessions.isRunning(player) && MedicalUse.sessionKind(player) == null,
+                    "and ended the session");
+            check(round.overlays.isEmpty(), "silently too: " + round.overlays);
+            check(onCursor.getDamage() == 0 && handler.getCursorStack() == onCursor, "the cursor's kit is untouched");
+            player.stopUsingItem();
+
+            // A surgery in the hand and a medkit from the cursor. / 手中的手术与光标上的急救包。
+            round.body.setHealth(BodyPart.LEFT_LEG, 0);
+            ItemStack kit = round.hold(SparkDlcItems.proSurgeryKit());
+            check(kit.use(round.world, player, Hand.MAIN_HAND).getResult() == ActionResult.CONSUME
+                    && MedicalUse.rooted(player), "the surgery in the hand runs and roots");
+            MedicalSessions.start(player, BodyPart.CHEST);
+            check(MedicalSessions.isRunning(player) && !player.isUsingItem() && !MedicalUse.rooted(player)
+                    && kit.getDamage() == 0, "the medkit's click ended the surgery, which spent nothing");
+
+            // An instant item replaces a running use by either route as well. / 即时物品同样替换任一方式进行中的使用。
+            round.bleed(BodyPart.HEAD, 1);
+            ItemStack bandAid = round.hold(SparkDlcItems.bandAid());
+            check(bandAid.use(round.world, player, Hand.MAIN_HAND).getResult() == ActionResult.SUCCESS
+                    && !MedicalSessions.isRunning(player), "an instant item in the hand ended the session");
+            kit = round.hold(SparkDlcItems.proSurgeryKit());
+            kit.use(round.world, player, Hand.MAIN_HAND);
+            round.bleed(BodyPart.HEAD, 1);
+            handler.setCursorStack(new ItemStack(SparkDlcItems.bandAid()));
+            MedicalSessions.start(player, BodyPart.HEAD);
+            check(!player.isUsingItem() && round.condition.bleedingTier(BodyPart.HEAD) == 0,
+                    "an instant item from the cursor ended the surgery in the hand");
+
+            // A refused hand use leaves the session alone. / 被拒绝的手持使用不影响会话。
+            handler.setCursorStack(onCursor);
+            MedicalSessions.start(player, BodyPart.CHEST);
+            ItemStack bandage = round.hold(SparkDlcItems.bandage());
+            check(bandage.use(round.world, player, Hand.MAIN_HAND).getResult() == ActionResult.FAIL
+                    && MedicalSessions.isRunning(player), "a refused hand use (nothing bleeds) keeps the session");
+            MedicalSessions.cancel(player);
+
+            // A use of another item is no treatment: the click leaves it alone. / 其他物品的使用不是治疗：点击不影响它。
+            player.setStackInHand(Hand.MAIN_HAND, new ItemStack(Items.SHIELD));
+            player.setCurrentHand(Hand.MAIN_HAND);
+            check(player.isUsingItem(), "the shield is raised");
+            MedicalSessions.start(player, BodyPart.CHEST);
+            check(MedicalSessions.isRunning(player) && player.isUsingItem()
+                    && player.getActiveItem().isOf(Items.SHIELD), "a use of another item goes on beside the session");
+            handler.setCursorStack(ItemStack.EMPTY);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A surgery roots its user against their own movement skills too ({@link SelfMovementRoot}): the Athlete's dash
+     * is refused and costs nothing, the Grappling Hook can be neither thrown nor kept, by either route, for exactly
+     * as long as the surgery runs. A surgery is no lock on acting: {@code NinjaGrappleService#isHeld}, which the
+     * caster gates of other skills ask, stays false.
+     * 手术同样禁止使用者用自己的位移技能移动（{@link SelfMovementRoot}）：无论以哪种方式使用，在手术进行期间，运动员的冲刺被拒绝且
+     * 不消耗冷却，钩爪既不能投出也不能保持。手术不是行动锁：其他技能的施放者门槛所询问的 {@code NinjaGrappleService#isHeld}
+     * 仍为 false。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aSurgeryRootsItsUserAgainstMovementSkills(TestContext context) {
+        Round round = new Round(context, "root_skills");
+        // A floor to dash along: the patient stands on it at (1, 2, 1) and looks along +Z.
+        // 供冲刺用的地面：病人站在 (1, 2, 1) 处，面朝 +Z。
+        for (int x = 0; x < 4; x++) {
+            for (int z = 0; z < 8; z++) {
+                context.setBlockState(new BlockPos(x, 1, z), Blocks.STONE);
+            }
+        }
+        ServerPlayerEntity player = round.player;
+        AthleteComponent athlete = AthleteComponent.KEY.get(player);
+        try {
+            round.begin(true);
+            round.game.addRole(player, SparkDlcRoles.athlete());
+            player.setYaw(0.0F);
+            player.setPitch(0.0F);
+            athlete.clear();
+            Vec3d start = player.getPos();
+            round.body.setHealth(BodyPart.LEFT_LEG, 0);
+            check(!SelfMovementRoot.isRooted(player) && NinjaGrappleService.mayGrapple(player)
+                    && !NinjaGrappleService.isHeldOrRooted(player), "free before the surgery");
+
+            // In the hand. / 手持。
+            ItemStack kit = round.hold(SparkDlcItems.proSurgeryKit());
+            check(kit.use(round.world, player, Hand.MAIN_HAND).getResult() == ActionResult.CONSUME
+                    && MedicalUse.rooted(player) && SelfMovementRoot.isRooted(player), "the surgery roots");
+            AthleteDashService.tryUse(player);
+            check(player.getPos().equals(start) && athlete.dashReadyTick() == 0L,
+                    "a dash during a surgery in the hand moves nobody and costs nothing");
+            check(NinjaGrappleService.isHeldOrRooted(player) && !NinjaGrappleService.use(player)
+                    && NinjaGrappleService.activeHook(player) == null, "no hook is thrown during the surgery");
+            check(!NinjaGrappleService.isHeld(player), "a surgery holds nobody: other skills' gates are untouched");
+            player.stopUsingItem();
+            check(!SelfMovementRoot.isRooted(player) && !NinjaGrappleService.isHeldOrRooted(player),
+                    "released: free at once");
+
+            // From the inventory. / 背包中。
+            var handler = player.currentScreenHandler;
+            handler.setCursorStack(new ItemStack(SparkDlcItems.proSurgeryKit()));
+            MedicalSessions.start(player, BodyPart.LEFT_LEG);
+            check(MedicalSessions.isRunning(player) && SelfMovementRoot.isRooted(player),
+                    "the surgery from the inventory roots");
+            AthleteDashService.tryUse(player);
+            check(player.getPos().equals(start) && athlete.dashReadyTick() == 0L,
+                    "a dash during a surgery from the inventory moves nobody and costs nothing");
+            check(NinjaGrappleService.isHeldOrRooted(player) && !NinjaGrappleService.isHeld(player),
+                    "the hook is refused, nobody is held");
+            MedicalSessions.cancel(player);
+            handler.setCursorStack(ItemStack.EMPTY);
+
+            // Free again: the same dash goes through. / 恢复自由：同样的冲刺成功。
+            AthleteDashService.tryUse(player);
+            check(athlete.dashReadyTick() > 0L && player.getPos().z - start.z > 1.0,
+                    "the dash works once the surgery is over: moved " + (player.getPos().z - start.z));
+        } finally {
+            athlete.clear();
+            NinjaGrappleService.discardHook(player);
             round.restore();
         }
         context.complete();

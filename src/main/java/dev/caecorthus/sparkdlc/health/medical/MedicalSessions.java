@@ -20,7 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * body part of the 装备 portrait, which sends {@link MedicalTreatC2SPayload}. The item is read from the cursor
  * ({@code player.currentScreenHandler.getCursorStack()}), never from the payload. An instant kind acts at once
  * ({@link MedicalTreatments#apply}); a timed kind or a medkit is first checked, then runs as a session (one per
- * player; a new click replaces it), ticked at the end of every server tick: a timed use applies when its use time is
+ * player; a new click replaces it, and a session and a hand use of a medical item never run together: whichever starts
+ * ends the other), ticked at the end of every server tick: a timed use applies when its use time is
  * up, a medkit makes a step every {@link MedicalRules#MEDKIT_STEP_TICKS} ticks after the tick the click arrived in
  * ({@link MedicalTreatments#medkitTick}) until it says the treatment is over. Both keep the timing of the same item
  * held in the hand (a timed use applies at the end of tick {@code T + useTicks - 1}, a medkit steps at {@code T + 20},
@@ -41,7 +42,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * 在背包中开始的医疗使用（所有者 2026-12-01）：玩家把医疗物品拿在光标上，点击装备肖像上的一个身体部位，发出
  * {@link MedicalTreatC2SPayload}。物品从光标读取（{@code player.currentScreenHandler.getCursorStack()}），绝不取自数据包。即时种类
- * 立即生效（{@link MedicalTreatments#apply}）；计时种类与急救包先判定，再作为会话进行（每名玩家一个；新的点击会替换它），在每个
+ * 立即生效（{@link MedicalTreatments#apply}）；计时种类与急救包先判定，再作为会话进行（每名玩家一个；新的点击会替换它，会话与手持的医疗
+ * 物品使用绝不同时进行：后开始的结束先前的），在每个
  * 服务端刻结束时推进：计时使用在使用时间到时生效，急救包自点击到达的那一刻起每 {@link MedicalRules#MEDKIT_STEP_TICKS} 刻做一步
  * （{@link MedicalTreatments#medkitTick}），直到它表示治疗结束。两者都与手持同一物品的时机一致（点击在第 {@code T} 刻处理时，计时
  * 使用在第 {@code T + useTicks - 1} 刻结束时生效，急救包在 {@code T + 20}、{@code T + 40}……刻各做一步）。使用在光标物品堆上的任何消耗（损耗，或物品被移除）都立即同步给
@@ -76,9 +78,12 @@ public final class MedicalSessions {
 
     /**
      * What a {@link MedicalTreatC2SPayload} asks for: a use of the cursor's medical item on {@code part}. Replaces any
-     * session of {@code player}; nothing when the cursor holds no medical item.
+     * session of {@code player}; nothing when the cursor holds no medical item. One treatment per player: a medical
+     * item the player is still holding the use key on (vanilla keeps an item use running under an open screen) is
+     * replaced the same way, silently ({@link #endHandUse}).
      * {@link MedicalTreatC2SPayload} 的请求：把光标上的医疗物品用在 {@code part} 上。替换 {@code player} 已有的会话；光标上没有
-     * 医疗物品时不做任何事。
+     * 医疗物品时不做任何事。每名玩家同时只有一次治疗：玩家仍在按住使用的医疗物品（原版在界面打开时不会结束物品使用）同样被静默替换
+     * （{@link #endHandUse}）。
      */
     public static void start(ServerPlayerEntity player, BodyPart part) {
         drop(player);
@@ -88,6 +93,7 @@ public final class MedicalSessions {
         if (kind == null) {
             return;
         }
+        endHandUse(player);
         if (kind.instant()) {
             MedicalTreatments.apply(player, cursor, kind, part);
             syncCursor(handler, cursor);
@@ -96,6 +102,22 @@ public final class MedicalSessions {
         if (MedicalTreatments.check(player, cursor, kind, part).ok()) {
             SESSIONS.put(player.getUuid(), new Session(player, handler, cursor, cursor.getItem(), kind, part));
             MedicalUseComponent.KEY.get(player).setSessionKind(kind);
+        }
+    }
+
+    /**
+     * Ends the medical item use {@code player} runs in the hand, if any, silently, as a new click replaces a session:
+     * the hold is cleared with no "interrupted" (no {@code onStoppedUsing}), a medkit forgets its part, a timed item
+     * spends nothing. A use of any other item is left alone. The owner's client follows through the synced living
+     * flags. The other direction is {@link #cancel}, which every medical item calls before its hand use begins
+     * ({@code AbstractMedicalItem#beginHandUse}).
+     * 静默结束 {@code player} 手中正在进行的医疗物品使用（如有），与新的点击替换会话一致：清除按住而不提示“治疗被打断”（不触发
+     * {@code onStoppedUsing}），急救包忘记正在处理的部位，计时物品不消耗任何东西。其他物品的使用不受影响。本人的客户端随同步的生物
+     * 标志位跟随结束。反方向是 {@link #cancel}：每个医疗物品在手持使用开始前都会调用它（{@code AbstractMedicalItem#beginHandUse}）。
+     */
+    private static void endHandUse(ServerPlayerEntity player) {
+        if (player.isUsingItem() && MedicalTreatments.kindOf(player.getActiveItem()) != null) {
+            player.clearActiveItem();
         }
     }
 

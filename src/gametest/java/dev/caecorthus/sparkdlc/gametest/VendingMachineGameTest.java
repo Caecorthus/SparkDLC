@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.block.vending.VendingCurrency;
 import dev.caecorthus.sparkdlc.block.vending.VendingMachineBlock;
 import dev.caecorthus.sparkdlc.block.vending.VendingMachineBlockEntity;
@@ -12,6 +14,8 @@ import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.BuyFromVendingMachineC2SPacket;
 import dev.caecorthus.sparkdlc.net.SaveVendingMachineC2SPacket;
 import dev.caecorthus.sparkdlc.net.VendingMachineViewS2CPacket;
+import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStampInventory;
+import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerPlayerComponent;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
@@ -31,15 +35,23 @@ import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodecs;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
 import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.server.network.ConnectedClientData;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
 import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
@@ -47,6 +59,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -642,7 +655,89 @@ public final class VendingMachineGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * The shop says why a purchase failed. A Time Stealer whose stamps are bound to another match cannot spend them:
+     * the stamp purchase refuses before the goods are handed over, which the shop used to report as "no free hotbar
+     * slot" although the hotbar was empty; it is "the purchase did not go through" now. A purchase that did reach the
+     * delivery and found no free hotbar slot still says "no room". Neither charges anything.
+     * 商店会说明购买失败的原因。邮票绑定在另一场对局上的窃时者无法花费邮票：邮票购买在交付货物之前就拒绝了，商店以前把它报告为
+     * “快捷栏没有空位”，尽管快捷栏是空的；现在是“购买没有成功”。确实进行到交付、却发现快捷栏没有空位的购买仍然提示“没有空位”。
+     * 两者都不扣除任何东西。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRefusedPaymentIsNotReportedAsNoRoom(TestContext context) {
+        ServerWorld world = context.getWorld();
+        placeMachine(context);
+        VendingOffer stamped = new VendingOffer(new ItemStack(Items.BREAD), VendingCurrency.TIME_STAMP, 2);
+        stock(context, List.of(stamped));
+        BlockPos lower = context.getAbsolutePos(MACHINE);
+        TestPlayer buyer = TestPlayer.create(world, "vending-stamps", 0, GameMode.SURVIVAL);
+        NoticeHandler notices = new NoticeHandler(buyer);
+        standAt(context, buyer, NEAR);
+        TimeStealerPlayerComponent stealer = TimeStealerPlayerComponent.KEY.get(buyer);
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+
+        inRound(buyer, () -> {
+            game.addRole(buyer.getUuid(), SparkDlcRoles.timeStealer());
+            buyer.getInventory().setStack(8, new ItemStack(SparkDlcItems.timeStamp(), 5));
+            check(VendingPayment.balance(buyer, VendingCurrency.TIME_STAMP) == 5, "the Time Stealer holds 5 stamps: "
+                    + VendingPayment.balance(buyer, VendingCurrency.TIME_STAMP));
+            try {
+                // Stamps of another match: the payment refuses before any delivery. / 另一场对局的邮票：扣费在交付之前就拒绝。
+                stealer.bindMatch(UUID.randomUUID());
+                VendingMachineService.buy(buyer, new BuyFromVendingMachineC2SPacket(lower, 0, stamped));
+                check("gui.sparkdlc.vending_machine.notice.failed".equals(notices.lastKey()),
+                        "a refused payment with a free hotbar says the purchase failed, not no room: "
+                                + notices.lastKey());
+                check(buyer.getInventory().getStack(0).isEmpty() && TimeStampInventory.balance(buyer) == 5,
+                        "nothing was delivered and nothing was charged");
+
+                // The current match, a full hotbar: the delivery was tried. / 当前对局、快捷栏已满：交付确实尝试过。
+                stealer.bindMatch(null);
+                for (int slot = 0; slot < 8; slot++) {
+                    buyer.getInventory().setStack(slot, new ItemStack(Items.STONE));
+                }
+                VendingMachineService.buy(buyer, new BuyFromVendingMachineC2SPacket(lower, 0, stamped));
+                check("gui.sparkdlc.vending_machine.notice.no_room".equals(notices.lastKey()),
+                        "a full hotbar still says no room: " + notices.lastKey());
+                check(TimeStampInventory.balance(buyer) == 5, "the stamps came back: "
+                        + TimeStampInventory.balance(buyer));
+            } finally {
+                stealer.clear();
+                buyer.getInventory().clear();
+            }
+        });
+        context.complete();
+    }
+
     // -----------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Keeps the notice of every shop view the server sends its player, and sends nothing; its superclass makes it the
+     * player's handler. / 记下服务端发给该玩家的每个商店视图中的提示，不发送任何数据；其父类使它成为玩家的处理器。
+     */
+    private static final class NoticeHandler extends ServerPlayNetworkHandler {
+        private @Nullable Text last;
+
+        NoticeHandler(ServerPlayerEntity player) {
+            super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
+                    ConnectedClientData.createDefault(player.getGameProfile(), false));
+        }
+
+        @Override
+        public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+            if (packet instanceof CustomPayloadS2CPacket custom
+                    && custom.payload() instanceof VendingMachineViewS2CPacket view) {
+                last = view.notice().orElse(null);
+            }
+        }
+
+        /** The translation key of the last notice, or null. / 最后一条提示的翻译键；没有则为 null。 */
+        @Nullable String lastKey() {
+            return last != null && last.getContent() instanceof TranslatableTextContent content
+                    ? content.getKey() : null;
+        }
+    }
 
     /**
      * A fake server player with a chosen permission level. Fabric's own {@link FakePlayer#get} answers the server's op

@@ -77,9 +77,15 @@ public final class VendingMachineClient {
                 || player.canInteractWithBlockAt(lower.up(), REACH_SLACK));
     }
 
-    /** The shop stays open only while the machine stands, in reach of a living player. / 只有售货机仍在、且存活的玩家在距离之内时，商店才保持打开。 */
+    /**
+     * The shop stays open only while the machine stands, in reach of a living player who is not a spectator: a Wathe
+     * kill switches the game mode instead of a vanilla death, so {@code isAlive()} alone would leave the shop over the
+     * spectator view. The editor does not ask this (a creative operator; {@code VendingEditorScreen#tick}).
+     * 只有售货机仍在、且存活的非旁观玩家在距离之内时，商店才保持打开：Wathe 的击杀是切换游戏模式而不是原版死亡，只看
+     * {@code isAlive()} 会让商店留在旁观视角之上。编辑界面不询问这里（创造模式管理员；{@code VendingEditorScreen#tick}）。
+     */
     static boolean isUsable(MinecraftClient client, BlockPos lower) {
-        return client.player != null && client.player.isAlive() && machineStands(client, lower)
-                && inReach(client, lower);
+        return client.player != null && client.player.isAlive() && !client.player.isSpectator()
+                && machineStands(client, lower) && inReach(client, lower);
     }
 }

@@ -56,6 +56,21 @@ public abstract class AbstractMedicalItem extends Item implements MedicalItem {
     }
 
     /**
+     * One treatment per player (owner 2026-12-01): a hand use that passed {@link #readiness} ends the use the player
+     * runs from the inventory, silently, as a second inventory click replaces the first
+     * ({@link MedicalSessions#cancel}); {@link MedicalSessions#start} ends a hand use the same way. Every family calls
+     * it right before its use takes effect. Nothing on a client.
+     * 每名玩家同时只有一次治疗（所有者 2026-12-01）：通过了 {@link #readiness} 的手持使用会静默结束玩家在背包中进行的使用，与第二次
+     * 背包点击替换第一次一致（{@link MedicalSessions#cancel}）；{@link MedicalSessions#start} 以同样方式结束手持使用。各类物品都在
+     * 使用生效之前调用它。客户端上不做任何事。
+     */
+    protected final void beginHandUse(PlayerEntity user) {
+        if (user instanceof ServerPlayerEntity player) {
+            MedicalSessions.cancel(player);
+        }
+    }
+
+    /**
      * Fabric seam: a use spent on the held stack (a medkit spends every second) must not replay the equip animation.
      * Fabric 接缝：在手持物品堆上扣除次数（急救包每秒扣除）不得让其重播换手动画。
      */

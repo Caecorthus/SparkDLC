@@ -175,8 +175,8 @@ public final class RoleKitEvents {
         BodyguardShopService.register();
         BodyguardEconomyService.register();
         BodyguardProtectionService.register();
-        // Serial pistols exist only during their Serial Killer's psycho: sweep + world-use guard.
-        // 连环手枪只在其连环杀手疯魔期间存在：清扫与世界交互防护。
+        // Serial pistols: the sweep of a holder who is not playing and alive, and the world-use guard.
+        // 连环手枪：对不在对局中或已死亡的持有者的清扫，以及世界交互防护。
         SerialPistolGuardService.register();
         // Bandit moddable revolver: shop (late phase, after NoellesRoles' Bandit handler) and round seating/reconcile.
         // 强盗改装左轮：商店（晚于 NoellesRoles 强盗处理器的阶段）与子弹到位/对账。

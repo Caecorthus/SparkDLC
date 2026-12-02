@@ -15,6 +15,9 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCarEntity;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCooldowns;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceService;
+import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponent;
+import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
+import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoles;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
 import dev.caecorthus.sparkdlc.sabotage.JunctionBoxCircuit;
 import dev.caecorthus.sparkdlc.sabotage.JunctionBoxService;
@@ -54,6 +57,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import org.agmas.noellesroles.ModItems;
 
+import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,18 +67,21 @@ import java.util.UUID;
  * Owner 2026-12-01: a standalone item is never bound to a role. On a real server, a living participant who is not the
  * item's role uses the junction-box tools, the Coroner's bought gear outside the matching disguise, the Search Car and
  * the Security Camera, and holds a Bomber drone with the tablet page that pilots it; for each, one gate that must stay
- * still refuses.
+ * still refuses. The tablet hack of a pried junction box is no item's use (owner 2026-12-02: every player carries a
+ * tablet) and stays with the holders of the sabotage page.
  * 所有者 2026-12-01：单独作为物品的东西永远不绑定角色。在真实服务器上，不是该物品所属职业的存活参与者可以使用接线箱工具、
  * 验尸官在对应伪装之外买来的装备、搜寻小车与摄像头，并持有炸弹客无人机及用来驾驶它的平板页面；每一项都另有一个必须保留的门槛
- * 仍然拒绝。
+ * 仍然拒绝。用平板入侵已撬开的接线箱不是物品的使用（所有者 2026-12-02：人人都带着平板），仍只属于拥有破坏页的人。
  */
 public final class AnyHolderToolsGameTest implements FabricGameTest {
     /**
-     * A civilian (no sabotage identity) pries a junction box with a lockpick, starts hacking the pried box with the
-     * tablet, and repairs it with the repair tool. The repair tool's cooldown still refuses, and so does everything
-     * outside a round.
-     * 平民（没有破坏身份）用开锁器撬接线箱，用平板开始入侵撬开的箱子，再用维修工具修复它。维修工具的冷却仍然拒绝，
-     * 对局之外的一切也仍然拒绝。
+     * A civilian (no sabotage identity) pries a junction box with a lockpick and repairs it with the repair tool, and
+     * so does a stage-2 Undercover with the pry tool. The hack is not theirs: a civilian's tablet click on a pried box
+     * opens the tablet and the server starts no hack for either of them, while a killer, who holds the sabotage page,
+     * still hacks. The repair tool's cooldown still refuses, and so does everything outside a round.
+     * 平民（没有破坏身份）用开锁器撬接线箱，再用维修工具修复它；二阶段卧底拿着撬锁工具同样能撬。入侵不属于他们：平民用平板点击
+     * 已撬开的箱子会打开平板，服务端也不会为两者开始入侵；而拥有破坏页的杀手仍然可以入侵。维修工具的冷却仍然拒绝，对局之外的
+     * 一切也仍然拒绝。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void junctionBoxToolsWorkForWhoeverHoldsThem(TestContext context) {
@@ -87,42 +94,82 @@ public final class AnyHolderToolsGameTest implements FabricGameTest {
         context.setBlockState(relative, closed);
         BlockPos box = context.getAbsolutePos(relative);
         TestPlayer civilian = TestPlayer.create(world, "tools-civilian");
+        TestPlayer killer = TestPlayer.create(world, "tools-killer");
+        TestPlayer undercover = TestPlayer.create(world, "tools-undercover");
+        Role undercoverRole = WatheRoles.getRole(UndercoverRoleRules.UNDERCOVER_ID);
+        check(undercoverRole != null, "NoellesRoles registers the Undercover");
         // The box hugs the south side of its block and faces north: stand north of it, eyes level with its middle,
         // looking south. / 箱子贴着所在方块的南侧并朝北：站在它北面，视线与箱子中部齐平，面朝南。
-        civilian.refreshPositionAndAngles(box.getX() + 0.5, box.getY() + 0.5 - civilian.getStandingEyeHeight(),
-                box.getZ() - 1.5, 0.0F, 0.0F);
+        for (TestPlayer player : List.of(civilian, killer, undercover)) {
+            player.refreshPositionAndAngles(box.getX() + 0.5, box.getY() + 0.5 - player.getStandingEyeHeight(),
+                    box.getZ() - 1.5, 0.0F, 0.0F);
+        }
         SabotageWorldComponent sabotage = SabotageWorldComponent.KEY.get(world);
 
-        check(!SabotageAccess.mayUseBoxTool(civilian) && !SabotageAccess.mayRepairBox(civilian),
-                "no junction-box tool works outside a round");
-        inRound(world, Map.of(civilian, WatheRoles.CIVILIAN), () -> {
+        check(!SabotageAccess.mayPry(civilian) && !SabotageAccess.mayRepairBox(civilian)
+                        && !SabotageAccess.canHack(killer),
+                "no junction-box tool and no hack works outside a round");
+        Map<TestPlayer, Role> roles = new LinkedHashMap<>();
+        roles.put(civilian, WatheRoles.CIVILIAN);
+        roles.put(killer, WatheRoles.KILLER);
+        roles.put(undercover, undercoverRole);
+        inRound(world, roles, () -> {
             sabotage.markMapReady(List.of(), List.of(), List.of());
             try {
-                check(!SabotageAccess.hasSabotageIdentity(civilian) && !SabotageAccess.canPryOrHack(civilian),
-                        "a civilian has no sabotage identity");
-                check(SabotageAccess.mayUseBoxTool(civilian) && SabotageAccess.mayRepairBox(civilian),
+                check(!SabotageAccess.hasSabotageIdentity(civilian) && !SabotageAccess.canHack(civilian),
+                        "a civilian has no sabotage identity and no hack");
+                check(SabotageAccess.mayPry(civilian) && SabotageAccess.mayRepairBox(civilian),
                         "the tools ask no identity of a living participant");
+                check(SabotageAccess.hasSabotageIdentity(killer) && SabotageAccess.canHack(killer),
+                        "a killer holds the sabotage page and hacks");
 
                 civilian.setStackInHand(Hand.MAIN_HAND, new ItemStack(WatheItems.LOCKPICK));
                 JunctionBoxService.onPry(civilian, box, world.getBlockState(box));
-                check(sabotage.existingBox(box) != null, "the civilian's lockpick starts prying the box");
+                check(sabotage.existingBox(box) != null && channels().containsKey(civilian.getUuid()),
+                        "the civilian's lockpick starts prying the box");
                 JunctionBoxService.onDisconnect(civilian);
 
+                // The pry tool is an item: a stage-2 Undercover pries with it like anyone, though the page's rule
+                // still keeps the hack from it (its own track needs no box).
+                // 撬锁工具是物品：二阶段卧底和任何人一样能用它撬箱，但破坏页的规则仍不让它入侵（它自己的轨道不需要箱子）。
+                UndercoverPlayerComponent.KEY.get(undercover).enterStage2();
+                check(UndercoverRoles.isStage2(undercover) && SabotageAccess.hasSabotageIdentity(undercover),
+                        "the Undercover is in stage 2 and holds the sabotage page");
+                check(SabotageAccess.mayPry(undercover) && !SabotageAccess.canHack(undercover),
+                        "a stage-2 Undercover pries and does not hack");
+                undercover.setStackInHand(Hand.MAIN_HAND, new ItemStack(WatheItems.LOCKPICK));
+                JunctionBoxService.onPry(undercover, box, world.getBlockState(box));
+                check(channels().containsKey(undercover.getUuid()), "a stage-2 Undercover's lockpick starts prying");
+                JunctionBoxService.onDisconnect(undercover);
+
                 // The hack channel only advances for a connected player, which a fake one is not; what is checked is
-                // that the block takes a civilian's tablet click on a pried box as a hack (it used to fall through to
-                // the tablet's own screen) and that the server's gate lets it start.
-                // 入侵读条只对已连接的玩家推进，假玩家不算；这里检查的是：平民用平板点击已撬开的箱子时，方块把它当作入侵
-                // （此前会落到平板自己的界面），并且服务端的门槛允许它开始。
+                // what the block makes of a tablet click on a pried box, on the path both sides run, and whether the
+                // server's gate lets a hack start.
+                // 入侵读条只对已连接的玩家推进，假玩家不算；这里检查的是：方块如何处理平板对已撬开箱子的点击（双端都走的路径），
+                // 以及服务端的门槛是否允许入侵开始。
                 BlockState pried = closed.with(JunctionBoxBlock.STATE, JunctionBoxState.BROKEN);
                 world.setBlockState(box, pried);
-                civilian.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.tablet()));
                 BlockHitResult aim = new BlockHitResult(JunctionBoxService.frontOf(box, Direction.NORTH),
                         Direction.NORTH, box, false);
-                ItemActionResult hack = pried.onUseWithItem(civilian.getMainHandStack(), world, civilian,
+                civilian.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.tablet()));
+                ItemActionResult noHack = pried.onUseWithItem(civilian.getMainHandStack(), world, civilian,
                         Hand.MAIN_HAND, aim);
-                check(hack == ItemActionResult.CONSUME, "a civilian's tablet click on a pried box is a hack: " + hack);
-                JunctionBoxService.onDisconnect(civilian);
-                ItemActionResult onClosed = closed.onUseWithItem(civilian.getMainHandStack(), world, civilian,
+                check(noHack == ItemActionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION,
+                        "a civilian's tablet click on a pried box opens the tablet, it is no hack: " + noHack);
+                JunctionBoxService.onHack(civilian, box, pried);
+                check(!channels().containsKey(civilian.getUuid()), "the server starts no hack for a civilian");
+                undercover.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.tablet()));
+                JunctionBoxService.onHack(undercover, box, pried);
+                check(!channels().containsKey(undercover.getUuid()),
+                        "the server starts no hack for a stage-2 Undercover");
+
+                killer.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.tablet()));
+                ItemActionResult hack = pried.onUseWithItem(killer.getMainHandStack(), world, killer,
+                        Hand.MAIN_HAND, aim);
+                check(hack == ItemActionResult.CONSUME && channels().containsKey(killer.getUuid()),
+                        "a killer's tablet click on a pried box starts a hack: " + hack);
+                JunctionBoxService.onDisconnect(killer);
+                ItemActionResult onClosed = closed.onUseWithItem(killer.getMainHandStack(), world, killer,
                         Hand.MAIN_HAND, aim);
                 check(onClosed == ItemActionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION,
                         "a tablet click on a box nobody pried still opens the tablet: " + onClosed);
@@ -140,12 +187,29 @@ public final class AnyHolderToolsGameTest implements FabricGameTest {
                 check(world.getBlockState(box).get(JunctionBoxBlock.STATE) == JunctionBoxState.BROKEN,
                         "a cooling repair tool repairs nothing");
             } finally {
-                JunctionBoxService.onDisconnect(civilian);
+                for (TestPlayer player : List.of(civilian, killer, undercover)) {
+                    JunctionBoxService.onDisconnect(player);
+                }
                 JunctionBoxService.clear(world);
                 sabotage.clearRoundState();
             }
         });
         context.complete();
+    }
+
+    /**
+     * The running pry and hack channels of {@code JunctionBoxService}, by player; the service has no reader of its
+     * own for them.
+     * {@code JunctionBoxService} 中正在进行的撬与入侵读条，按玩家索引；该服务自己没有读取它们的方法。
+     */
+    private static Map<?, ?> channels() {
+        try {
+            Field channels = JunctionBoxService.class.getDeclaredField("CHANNELS");
+            channels.setAccessible(true);
+            return (Map<?, ?>) channels.get(null);
+        } catch (ReflectiveOperationException failure) {
+            throw new GameTestException("cannot read the junction box channels: " + failure);
+        }
     }
 
     /**

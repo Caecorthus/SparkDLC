@@ -78,25 +78,16 @@ public final class UndercoverRules {
     }
 
     /**
-     * Who the CQCM mask and the tactical tomahawk work for (owner 2026-11-30: whoever holds them, use never reads the
-     * role): anyone alive in a running round. The Undercover alone keeps its own stage rule, so for it they work from
-     * stage 2 on, exactly as before.
-     * CQCM 面具与战术斧对谁生效（负责人 2026-11-30：谁持有谁能用，使用从不读取身份）：任何在进行中的对局里存活的人。
-     * 只有卧底保留自己的阶段规则：对它而言仍然从第二阶段起才生效，与之前完全一致。
+     * Speed I needs all three: a wearer alive in a running round, a blackout, and the mask on the head. It is the
+     * mask's own effect, so the wearer's role and stage are not read (owner 2026-12-02; until then an Undercover needed
+     * stage 2, which a living Undercover enters by wearing the mask anyway). Unlike stage 2 it does not stay when the
+     * mask comes off (owner 2026-10-20).
+     * 速度 I 三者缺一不可：在进行中的对局里存活的佩戴者、熄灯、面具戴在头上。这是面具自身的效果，因此不读取佩戴者的身份与阶段
+     * （负责人 2026-12-02；此前卧底须处于第二阶段，而存活的卧底戴上面具本来就会进入第二阶段）。与第二阶段不同，摘下面具就没有
+     * （负责人 2026-10-20）。
      */
-    public static boolean gearWorks(boolean livingInRound, boolean undercover, boolean stage2) {
-        return livingInRound && (!undercover || stage2);
-    }
-
-    /**
-     * Speed I needs all three: a living wearer the gear works for ({@link #gearWorks}; for the Undercover that is
-     * stage 2), a blackout, and the mask on the head. Unlike the rest of stage 2 it does not stay when the mask comes
-     * off (owner 2026-10-20).
-     * 速度 I 三者缺一不可：装备对其生效的存活佩戴者（见 {@link #gearWorks}；对卧底即第二阶段）、熄灯、面具戴在头上。
-     * 与第二阶段其他效果不同，摘下面具就没有（负责人 2026-10-20）。
-     */
-    public static boolean blackoutSpeed(boolean gearWorks, boolean blackout, boolean maskWorn) {
-        return gearWorks && blackout && maskWorn;
+    public static boolean blackoutSpeed(boolean livingInRound, boolean blackout, boolean maskWorn) {
+        return livingInRound && blackout && maskWorn;
     }
 
     /** Door materials the tomahawk can chop down. / 战术斧能拆的门的材质。 */
@@ -125,8 +116,12 @@ public final class UndercoverRules {
         }
     }
 
-    /** Stage 1 may pry and hack junction boxes; stage 2 has its own track and no longer touches boxes. / 第一阶段可撬可入侵；第二阶段走独立轨道，不再碰接线箱。 */
-    public static boolean mayPryOrHack(boolean undercover, boolean stage2) {
+    /**
+     * Stage 1 may hack junction boxes; stage 2 has its own track and no longer hacks them. Prying is the pry tool's
+     * use and asks nothing of the Undercover in either stage (owner 2026-12-02).
+     * 第一阶段可以入侵接线箱；第二阶段走独立轨道，不再入侵。撬箱是撬锁工具的使用，两个阶段都不问卧底任何事（负责人 2026-12-02）。
+     */
+    public static boolean mayHack(boolean undercover, boolean stage2) {
         return !undercover || !stage2;
     }
 

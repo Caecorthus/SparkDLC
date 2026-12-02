@@ -100,18 +100,24 @@ public abstract class SerialKillerPsychoMixin {
     }
 
     /**
-     * Every psycho end of the Serial Killer (timer, killPlayer, reset) strips its pistols from wherever they are: they
-     * come with psycho and leave with it. The client copy follows the server sync. A holder of any other role keeps
-     * the pistols when a psycho of theirs ends (owner 2026-11-30: never taken out of someone else's inventory, a role
-     * change included); their death or the round end is handled by the guard sweep.
-     * 连环杀手每次疯魔结束（计时结束、killPlayer、重置）都从任何位置收走它的手枪：随疯魔而来、随疯魔而去。
-     * 客户端副本随服务端同步移除。其他身份的持有者在自己的疯魔结束时保留手枪（负责人 2026-11-30：不再从别人的背包里收走，
-     * 转职也一样）；其死亡或局终由防护清扫处理。
+     * Every psycho end of the Serial Killer (timer, killPlayer, reset) takes back the pair this psycho handed out, from
+     * where the start above seated it: the left pistol in the off hand and the main pistol in the hotbar slot the
+     * psycho lock holds ({@link SerialPistolGuardService#takeBackPsychoPair}). Wathe calls {@code stopPsycho} outside
+     * psycho too (every reset), which finds no seated pair and takes nothing. Any other pistol the Serial Killer
+     * carries (one bought, looted or given) is an item like anyone's and stays (owner 2026-12-02). The client copy
+     * follows the server sync. A holder of any other role keeps the pistols when a psycho of theirs ends (owner
+     * 2026-11-30: never taken out of someone else's inventory, a role change included); a death or the round end is
+     * handled by the guard sweep.
+     * 连环杀手每次疯魔结束（计时结束、killPlayer、重置）都收回这次疯魔发放的那一对，位置即上面开始时就位之处：副手里的左持枪，
+     * 以及疯魔选槽锁所在快捷栏位里的主手枪（{@link SerialPistolGuardService#takeBackPsychoPair}）。Wathe 在疯魔之外也会调用
+     * {@code stopPsycho}（每次重置），那时没有就位的一对，什么也不收。连环杀手身上的其他手枪（买来的、搜到的或别人给的）和任何人
+     * 的物品一样，留在身上（负责人 2026-12-02）。客户端副本随服务端同步移除。其他身份的持有者在自己的疯魔结束时保留手枪
+     * （负责人 2026-11-30：不再从别人的背包里收走，转职也一样）；死亡或局终由防护清扫处理。
      */
     @Inject(method = "stopPsycho", at = @At("HEAD"))
     private void sparkdlc$removeSerialKillerWeapons(CallbackInfo ci) {
         if (player.getWorld().isClient || !isSerialKiller(player)) return;
-        SerialPistolGuardService.removeAll(player);
+        SerialPistolGuardService.takeBackPsychoPair(player);
     }
 
     @Unique private static boolean isSerialKiller(PlayerEntity player) {

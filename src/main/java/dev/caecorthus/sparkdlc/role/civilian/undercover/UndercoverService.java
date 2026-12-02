@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponent;
+import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialPistolInventoryRules;
 import dev.caecorthus.sparkdlc.sabotage.SabotageRules;
 import dev.caecorthus.sparkdlc.sabotage.SabotageType;
 import dev.caecorthus.sparkdlc.tablet.TabletStateService;
@@ -50,13 +51,13 @@ import net.minecraft.util.Identifier;
  * 熄灯时戴面具的速度 I，以及灯灭时缩短击杀冷却。仅限服务端线程。
  *
  * <p>Owner 2026-11-30: the mask and the tomahawk are no longer taken out of another role's inventory, and whoever
- * holds them uses them ({@link UndercoverRoles#mayUseGear}). What the items themselves do works for any living holder:
- * wearing the mask and taking it off, its Speed I in a blackout, the tomahawk's kill, door breach and blackout
- * cooldown cut. Stage 2 and what it brings (the tomahawk grant, thermal, the own sabotage track, the gun ban, the
- * blackout look, the immunities) stay the Undercover's.</p>
- * <p>负责人 2026-11-30：面具与战术斧不再从其他身份的背包里收走，谁持有谁能用（{@link UndercoverRoles#mayUseGear}）。
- * 物品本身的效果对任何存活的持有者生效：戴上与摘下面具、熄灯时的速度 I、战术斧的击杀、拆门与熄灯缩短冷却。
- * 第二阶段及其带来的一切（发放战术斧、热成像、独立破坏轨道、禁枪、熄灯形态、免疫）仍只属于卧底。</p>
+ * holds them uses them ({@link UndercoverRoles#mayUseGear}; since 2026-12-02 a stage-1 Undercover too). What the items
+ * themselves do works for any living holder: wearing the mask and taking it off, its Speed I in a blackout, the
+ * tomahawk's kill, door breach and blackout cooldown cut. Stage 2 and what it brings (the tomahawk grant, thermal, the
+ * own sabotage track, the gun ban, the blackout look, the immunities) stay the Undercover's.</p>
+ * <p>负责人 2026-11-30：面具与战术斧不再从其他身份的背包里收走，谁持有谁能用（{@link UndercoverRoles#mayUseGear}；
+ * 2026-12-02 起一阶段卧底也一样）。物品本身的效果对任何存活的持有者生效：戴上与摘下面具、熄灯时的速度 I、战术斧的击杀、
+ * 拆门与熄灯缩短冷却。第二阶段及其带来的一切（发放战术斧、热成像、独立破坏轨道、禁枪、熄灯形态、免疫）仍只属于卧底。</p>
  */
 public final class UndercoverService {
     /**
@@ -104,13 +105,13 @@ public final class UndercoverService {
                 dropGuns(player);
             }
             maintainBlackoutLook(player, state, stage2 && blackout);
-            // The mask's Speed I and the tomahawk's blackout cooldown cut are the items' own effects: they follow
-            // whoever the gear works for, a stage-2 Undercover or a living holder of any other role.
-            // 面具的速度 I 与战术斧的熄灯缩短冷却是物品自身的效果：跟随装备对其生效的人，即二阶段卧底或其他身份的存活持有者。
-            boolean gearWorks = UndercoverRules.gearWorks(living, undercover, state.isStage2());
-            maintainBlackoutSpeed(player, state, UndercoverRules.blackoutSpeed(gearWorks, blackout,
+            // The mask's Speed I and the tomahawk's blackout cooldown cut are the items' own effects: they follow any
+            // living holder, whatever the role or the Undercover's stage (UndercoverRoles#mayUseGear).
+            // 面具的速度 I 与战术斧的熄灯缩短冷却是物品自身的效果：跟随任何存活的持有者，不论身份与卧底的阶段
+            // （UndercoverRoles#mayUseGear）。
+            maintainBlackoutSpeed(player, state, UndercoverRules.blackoutSpeed(living, blackout,
                     player.getEquippedStack(EquipmentSlot.HEAD).isOf(SparkDlcItems.cqcmMask())));
-            trackKillCooldown(player, state, gearWorks && blackout, now);
+            trackKillCooldown(player, state, living && blackout, now);
             // Only the Undercover's outfit is ever put on above, so pieces on anyone whose outfit is off are strays.
             // 上面只会给卧底穿上黑衣，因此黑衣未穿的人身上的黑衣都是残留。
             if (!state.isOutfitOn()) {
@@ -153,21 +154,31 @@ public final class UndercoverService {
         }
     }
 
-    /** Stage 2 never holds a gun: any it has falls at its feet for others to take. / 第二阶段不持枪：身上的枪掉在脚下，别人可以捡。 */
+    /**
+     * Stage 2 never holds a gun: any it has falls at its feet for others to take. A gun that can never become an item
+     * entity (the serial pistols, whose drop guard would swallow the stack) is not dropped but left with its holder
+     * (owner 2026-12-02: nothing deletes an item of a living holder because of the holder's role).
+     * 第二阶段不持枪：身上的枪掉在脚下，别人可以捡。永远不能变成掉落物的枪（连环手枪，其丢弃防护会把物品堆吞掉）不丢，留在持有者
+     * 身上（负责人 2026-12-02：不会因为持有者的身份而删除存活持有者的物品）。
+     */
     private static void dropGuns(ServerPlayerEntity player) {
         PlayerInventory inventory = player.getInventory();
         for (int slot = 0; slot < inventory.size(); slot++) {
             ItemStack stack = inventory.getStack(slot);
-            if (!stack.isEmpty() && stack.isIn(WatheItemTags.GUNS)) {
+            if (dropsAsGun(stack)) {
                 inventory.setStack(slot, ItemStack.EMPTY);
                 player.dropItem(stack, false, false);
             }
         }
         ItemStack cursor = player.currentScreenHandler.getCursorStack();
-        if (!cursor.isEmpty() && cursor.isIn(WatheItemTags.GUNS)) {
+        if (dropsAsGun(cursor)) {
             player.currentScreenHandler.setCursorStack(ItemStack.EMPTY);
             player.dropItem(cursor, false, false);
         }
+    }
+
+    private static boolean dropsAsGun(ItemStack stack) {
+        return !stack.isEmpty() && stack.isIn(WatheItemTags.GUNS) && !SerialPistolInventoryRules.blocksDrop(stack);
     }
 
     /** Stage-2 guns never enter the inventory, from the ground or anywhere else. / 第二阶段的枪不会进背包，无论来自地上还是别处。 */

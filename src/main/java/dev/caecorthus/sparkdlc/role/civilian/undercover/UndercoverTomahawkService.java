@@ -52,10 +52,10 @@ import org.jetbrains.annotations.Nullable;
  * 其余任何挥砍都不会生效，绝不会退回到原版拳击。
  *
  * <p>Whoever holds the tomahawk swings it (owner 2026-11-30: use never reads the role): the holder gate is
- * {@link UndercoverRoles#mayUseGear}, alive in a running round, and for an Undercover stage 2 as before. Every other
- * gate and the 小脑 rule apply to any holder alike.
+ * {@link UndercoverRoles#mayUseGear}, alive in a running round, and since 2026-12-02 that is all for an Undercover in
+ * stage 1 too. Every other gate and the 小脑 rule apply to any holder alike.
  * 谁持有战术斧谁就能挥砍（负责人 2026-11-30：使用从不读取身份）：持有者门槛为 {@link UndercoverRoles#mayUseGear}，
- * 即在进行中的对局里存活，卧底则与之前一样须处于第二阶段。其余门槛与小脑规则对任何持有者一视同仁。</p>
+ * 即在进行中的对局里存活；2026-12-02 起对一阶段卧底也只有这一条。其余门槛与小脑规则对任何持有者一视同仁。</p>
  *
  * <p>{@link AttackEntityCallback} runs at the head of the attack on both sides: the client returns SUCCESS to send the
  * attack packet, the server re-checks everything. Both reset the swing charge themselves, because a non-PASS result

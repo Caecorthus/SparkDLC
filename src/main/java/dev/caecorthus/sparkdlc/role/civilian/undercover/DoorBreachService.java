@@ -58,9 +58,10 @@ import java.util.UUID;
  * 仅限服务端线程。
  *
  * <p>Whoever holds the tomahawk chops (owner 2026-11-30: use never reads the role): the holder gate on both sides is
- * {@link UndercoverRoles#mayUseGear}, alive in a running round, and for an Undercover stage 2 as before.
+ * {@link UndercoverRoles#mayUseGear}, alive in a running round, and since 2026-12-02 that is all for an Undercover in
+ * stage 1 too.
  * 谁持有战术斧谁就能拆门（负责人 2026-11-30：使用从不读取身份）：双端的持有者门槛为 {@link UndercoverRoles#mayUseGear}，
- * 即在进行中的对局里存活，卧底则与之前一样须处于第二阶段。</p>
+ * 即在进行中的对局里存活；2026-12-02 起对一阶段卧底也只有这一条。</p>
  *
  * <p>The progress bar, crack overlay and client cancel reuse the junction box channel plumbing
  * ({@link ChannelProgressS2CPacket#KIND_BREACH}); channel ids start high so they never collide with the boxes'.

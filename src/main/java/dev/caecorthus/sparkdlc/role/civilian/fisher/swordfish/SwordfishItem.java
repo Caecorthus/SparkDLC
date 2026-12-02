@@ -31,9 +31,6 @@ public final class SwordfishItem extends Item {
 
     public SwordfishItem(Settings settings) {
         super(settings);
-        // Its attack-damage attribute is its body hit; vanilla's own attack keeps a bare hand (MeleeAttackDamage).
-        // 其攻击伤害属性代表部位受击；原版自身攻击仍按空手计算（MeleeAttackDamage）。
-        MeleeAttackDamage.keepVanillaAttack(this, MeleeAttackDamage.BARE_HAND);
     }
 
     /**

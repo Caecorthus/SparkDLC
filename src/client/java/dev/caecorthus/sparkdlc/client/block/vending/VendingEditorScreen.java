@@ -57,6 +57,8 @@ public final class VendingEditorScreen extends Screen {
     private static final int SHIFT_STEP = 10;
 
     private static final int MAX_PAGES = VendingOffer.MAX_OFFERS / VendingOffer.PAGE_SIZE;
+    /** Digits of the largest price. / 最高价格的位数。 */
+    private static final int PRICE_DIGITS = Integer.toString(VendingOffer.MAX_PRICE).length();
 
     private final BlockPos pos;
     /** Every slot being edited, absolute index; slots past the end are empty. / 正在编辑的全部货位，按绝对序号；末尾之后的货位为空。 */
@@ -117,8 +119,16 @@ public final class VendingEditorScreen extends Screen {
                 .dimensions(side, y + 38, SIDE_WIDTH, 20).build());
         priceField = new TextFieldWidget(textRenderer, side + 42, y + 62, SIDE_WIDTH - 42, 20,
                 Text.translatable(KEY + "price"));
-        priceField.setMaxLength(Integer.toString(VendingOffer.MAX_PRICE).length());
-        priceField.setTextPredicate(typed -> typed.chars().allMatch(c -> c >= '0' && c <= '9'));
+        // One character more than the largest price has digits. The field shows "0" for an unset price, and a text
+        // field refuses input past its length; with exactly as many characters as digits that "0" used one up, so
+        // the largest price could not be typed without deleting it first. isPriceText keeps the number itself within
+        // PRICE_DIGITS, and priceTyped drops the leading zero as soon as a digit joins it.
+        // 比最高价格的位数多一个字符。未设价格时输入框显示“0”，而输入框会拒绝超出长度的输入；长度恰好等于位数时，这个“0”
+        // 占去一位，不先删掉它就输不进最高价格。数字本身的位数由 isPriceText 限制在 PRICE_DIGITS 之内，priceTyped 则在
+        // 有数字加入时立刻去掉前导零。
+        priceField.setMaxLength(PRICE_DIGITS + 1);
+        priceField.setTextPredicate(VendingEditorScreen::isPriceText);
+        priceField.setPlaceholder(Text.literal("0").formatted(Formatting.DARK_GRAY));
         priceField.setChangedListener(this::priceTyped);
         addDrawableChild(priceField);
 
@@ -217,13 +227,41 @@ public final class VendingEditorScreen extends Screen {
         updateControls();
     }
 
+    /** What the price field accepts: digits only, at most {@link #PRICE_DIGITS} after any leading zeros; may be empty. / 价格输入框接受的内容：只有数字，去掉前导零后至多 {@link #PRICE_DIGITS} 位；可以为空。 */
+    private static boolean isPriceText(String text) {
+        return text.chars().allMatch(c -> c >= '0' && c <= '9') && withoutLeadingZeros(text).length() <= PRICE_DIGITS;
+    }
+
+    private static String withoutLeadingZeros(String digits) {
+        int start = 0;
+        while (start < digits.length() && digits.charAt(start) == '0') {
+            start++;
+        }
+        return digits.substring(start);
+    }
+
+    /**
+     * Takes the typed price (an empty field is 0) and makes the field show the number that was stored, without
+     * leading zeros, so they never use up the field's length. An emptied field is left empty to type into. The text
+     * field also calls this when only the cursor moved.
+     * 采用输入的价格（空输入框为 0），并让输入框显示实际存下的数字、不带前导零，这样前导零不会占用输入框的长度。清空后的
+     * 输入框保持为空以便继续输入。仅移动光标时输入框也会调用这里。
+     */
     private void priceTyped(String text) {
         if (syncingPrice) {
             return;
         }
-        int price = text.isEmpty() ? 0 : MathHelper.clamp(Integer.parseInt(text), 0, VendingOffer.MAX_PRICE);
+        String digits = withoutLeadingZeros(text);
+        // At most PRICE_DIGITS digits (isPriceText), so this fits a long. / 至多 PRICE_DIGITS 位（isPriceText），long 放得下。
+        int price = digits.isEmpty() ? 0 : (int) Math.min(Long.parseLong(digits), VendingOffer.MAX_PRICE);
         VendingOffer offer = current();
         set(selected, new VendingOffer(offer.stack(), offer.currency(), price));
+        String shown = text.isEmpty() ? "" : Integer.toString(price);
+        if (!shown.equals(text)) {
+            syncingPrice = true;
+            priceField.setText(shown);
+            syncingPrice = false;
+        }
     }
 
     /** A copy of the player's stack, count and components included; the player's own stack is untouched. / 玩家物品的副本，含数量与组件；玩家自己的物品不变。 */

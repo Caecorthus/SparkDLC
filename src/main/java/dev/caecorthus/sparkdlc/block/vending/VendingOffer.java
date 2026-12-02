@@ -31,7 +31,14 @@ public record VendingOffer(ItemStack stack, VendingCurrency currency, int price)
     public static final int PAGE_SIZE = COLUMNS * ROWS;
     /** Safety bound on the slots of one machine (60 pages). / 单台售货机货位数的安全上限（60 页）。 */
     public static final int MAX_OFFERS = PAGE_SIZE * 60;
-    public static final int MAX_PRICE = 9999;
+    /**
+     * Largest price of a slot: seven digits (owner 2026-12-01: 9999 was too low). Every currency's balance is an
+     * {@code int} and prices travel as VarInts and are saved as NBT ints, so this is far inside what each stage
+     * carries; it is bounded so that a price still fits the editor's field and a cell label of the two screens.
+     * 单个货位的最高价格：七位数（所有者 2026-12-01：9999 太低）。每种货币的余额都是 {@code int}，价格在网络上是 VarInt、
+     * 在存档里是 NBT int，这个上限远在各环节的承载范围之内；设上限是为了让价格仍能放进编辑界面的输入框和两个界面的货位标签。
+     */
+    public static final int MAX_PRICE = 9_999_999;
 
     public static final VendingOffer EMPTY = new VendingOffer(ItemStack.EMPTY, VendingCurrency.COIN, 0);
 

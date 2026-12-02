@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
@@ -13,6 +14,8 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.bat.WatheBat;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordCombatService;
+import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordDashService;
+import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordItem;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.ApprenticePlayerComponent;
@@ -31,6 +34,7 @@ import dev.caecorthus.sparkdlc.role.killer.magician.MagicianStage;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterPeachwoodService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
+import dev.caecorthus.sparkdlc.role.witch.WitchFactionFeatureService;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRules;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRuntimeComponent;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
@@ -49,10 +53,12 @@ import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.util.Scheduler;
+import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
@@ -60,8 +66,10 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.network.packet.s2c.play.CooldownUpdateS2CPacket;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -72,6 +80,7 @@ import net.minecraft.test.TestContext;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.TypedActionResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
@@ -378,6 +387,84 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
                     "with health mode off a slash at a leg");
             runtime.setSwordKillCooldownTicks(0);
         } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The sword is its holder's, whatever the role (owner 2026-12-01): a Civilian who holds one gets the movement
+     * bonus, keeps the sword through a role assignment that is not the Grand Witch's, dashes on the right click with
+     * the 5 s item cooldown sent to the holder's own client, and a kill puts the 30 s kill cooldown in the holder's own
+     * {@code sparkdlc:grand_witch_runtime}, which syncs to the holder: the two timers the sword's HUD reads.
+     * 仪礼剑属于持有者，与职业无关（所有者 2026-12-01）：持剑的平民获得移速加成，在一次非大魔女的身份分配后仍保有此剑，
+     * 右键冲刺并把 5 秒物品冷却发给持有者自己的客户端；击杀则把 30 秒击杀冷却写入持有者自己的
+     * {@code sparkdlc:grand_witch_runtime} 并同步给持有者——这正是仪礼剑 HUD 读取的两个计时。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCeremonialSwordServesAHolderWhoIsNoGrandWitch(TestContext context) {
+        Round round = new Round(context, "sword_holder");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            round.begin(false, WatheRoles.CIVILIAN, WatheRoles.CIVILIAN);
+            Item sword = SparkDlcItems.ceremonialSword();
+            round.hold(new ItemStack(sword));
+            GrandWitchRuntimeComponent runtime = GrandWitchRuntimeComponent.KEY.get(attacker);
+            runtime.setSwordKillCooldownTicks(0);
+            attacker.getItemCooldownManager().remove(sword);
+
+            runtime.serverTick();
+            check(attacker.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED)
+                            .hasModifier(SparkDLC.id("ceremonial_sword_movement_speed")),
+                    "a Civilian holding the sword moves faster");
+
+            WitchFactionFeatureService.assignForRole(attacker, WatheRoles.CIVILIAN);
+            check(attacker.getMainHandStack().isOf(sword), "a role that is not the Grand Witch's keeps the sword");
+
+            round.aim(LEG_UP);
+            List<Packet<?>> sent = new ArrayList<>();
+            DeafNetworkHandler.heard = sent;
+            TypedActionResult<ItemStack> dash;
+            try {
+                dash = attacker.getMainHandStack().use(round.world, attacker, Hand.MAIN_HAND);
+            } finally {
+                DeafNetworkHandler.heard = null;
+                CeremonialSwordDashService.cancel(attacker);
+            }
+            check(dash.getResult().isAccepted(), "the right click dashes for a Civilian: " + dash.getResult());
+            check(attacker.getItemCooldownManager().isCoolingDown(sword), "the dash cools the sword down");
+            check(sent.stream().anyMatch(packet -> packet instanceof CooldownUpdateS2CPacket update
+                            && update.item() == sword && update.cooldown() == CeremonialSwordItem.DASH_COOLDOWN_TICKS),
+                    "the dash cooldown is sent to the holder's own client: " + sent);
+
+            charge(attacker);
+            check(CeremonialSwordCombatService.tryHandleAttack(attacker, round.world, Hand.MAIN_HAND, victim)
+                    == ActionResult.SUCCESS, "the slash is the sword's");
+            round.checkKilledBy(attacker, SparkDlcDeathReasons.CEREMONIAL_BLADE, "a Civilian's slash");
+            check(runtime.getSwordKillCooldownTicks() == GrandWitchRules.CEREMONIAL_SWORD_KILL_COOLDOWN_TICKS,
+                    "the kill costs the holder the 30 s cooldown: " + runtime.getSwordKillCooldownTicks());
+            check(runtime.shouldSyncWith(attacker) && !runtime.shouldSyncWith(victim),
+                    "the kill cooldown syncs to the holder alone");
+            RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), round.world.getRegistryManager());
+            try {
+                runtime.writeSyncPacket(buf, attacker);
+                GrandWitchRuntimeComponent client = new GrandWitchRuntimeComponent(attacker);
+                client.applySyncPacket(buf);
+                check(client.getSwordKillCooldownTicks() == GrandWitchRules.CEREMONIAL_SWORD_KILL_COOLDOWN_TICKS,
+                        "the holder's client reads the 30 s cooldown: " + client.getSwordKillCooldownTicks());
+            } finally {
+                buf.release();
+            }
+
+            round.revive(victim);
+            charge(attacker);
+            CeremonialSwordCombatService.tryHandleAttack(attacker, round.world, Hand.MAIN_HAND, victim);
+            check(round.kills().isEmpty() && GameFunctions.isPlayerPlayingAndAlive(victim),
+                    "the kill cooldown holds a Civilian's next slash back: " + round.kills());
+        } finally {
+            GrandWitchRuntimeComponent.KEY.get(round.attacker).setSwordKillCooldownTicks(0);
+            round.attacker.getItemCooldownManager().remove(SparkDlcItems.ceremonialSword());
             round.restore();
         }
         context.complete();
@@ -1105,8 +1192,14 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
                     ConnectedClientData.createDefault(player.getGameProfile(), false));
         }
 
+        /** Where a test that asks what a player was sent collects it; nothing otherwise. / 需要查看玩家收到了什么的测试在此收集；否则不收集。 */
+        static @Nullable List<Packet<?>> heard;
+
         @Override
         public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+            if (heard != null) {
+                heard.add(packet);
+            }
         }
     }
 

@@ -33,14 +33,14 @@ import org.lwjgl.opengl.GL11;
  * Draws the block entities near the camera into the line view's private depth target, which at that point holds only
  * the solid and cutout terrain. Vanilla draws block entities after every entity, so they cannot be captured on their
  * own from the main depth; without this pass a Wathe door (a block entity) would be a hole in the line art. Every
- * block entity within {@link BlackoutLineSightRules#BLOCK_ENTITY_REACH} goes through the normal block entity render
+ * block entity within {@link BlackoutLineSightClientRules#BLOCK_ENTITY_REACH} goes through the normal block entity render
  * dispatcher, but into a vertex sink that keeps only positions: no texture is sampled, so the alpha-0 glass of Wathe's
  * doors is solid too. Translucent layers (sign text, glass items) and non-quad layers (lines) are dropped. Colour
  * writes are masked off. Render thread only; runs at {@code WorldRenderEvents.BEFORE_ENTITIES} with the main
  * framebuffer bound, and binds the private target only for its own draw.
  * 把镜头附近的方块实体画进线条视图的私有深度目标，此时该目标只含实心与镂空地形。原版在所有实体之后才画方块实体，
  * 因此无法从主深度单独捕获它们；没有这一步，Wathe 的门（方块实体）会在线稿中成为一个洞。
- * {@link BlackoutLineSightRules#BLOCK_ENTITY_REACH} 以内的每个方块实体都经由普通的方块实体渲染分发器绘制，但写入只保留
+ * {@link BlackoutLineSightClientRules#BLOCK_ENTITY_REACH} 以内的每个方块实体都经由普通的方块实体渲染分发器绘制，但写入只保留
  * 位置的顶点接收器：不采样任何纹理，所以 Wathe 门上透明度为 0 的玻璃也是实心的。半透明层（告示牌文字、玻璃物品）与非四边形层
  * （线条）被丢弃，颜色写入被屏蔽。仅限渲染线程；在主帧缓冲绑定时于 {@code WorldRenderEvents.BEFORE_ENTITIES} 运行，
  * 只在自己的绘制期间绑定私有目标。
@@ -97,7 +97,7 @@ final class BlockEntityDepthPass {
 
     private static void collect(BlockEntityRenderDispatcher dispatcher, ClientWorld world, Vec3d camera,
                                 float tickDelta, VertexConsumerProvider provider) {
-        double reach = BlackoutLineSightRules.BLOCK_ENTITY_REACH;
+        double reach = BlackoutLineSightClientRules.BLOCK_ENTITY_REACH;
         int minChunkX = MathHelper.floor(camera.x - reach) >> 4;
         int maxChunkX = MathHelper.floor(camera.x + reach) >> 4;
         int minChunkZ = MathHelper.floor(camera.z - reach) >> 4;
@@ -113,7 +113,7 @@ final class BlockEntityDepthPass {
                     double x = pos.getX() - camera.x;
                     double y = pos.getY() - camera.y;
                     double z = pos.getZ() - camera.z;
-                    if (!BlackoutLineSightRules.blockEntityInReach(x + 0.5, y + 0.5, z + 0.5)) {
+                    if (!BlackoutLineSightClientRules.blockEntityInReach(x + 0.5, y + 0.5, z + 0.5)) {
                         continue;
                     }
                     // A fresh stack per block entity, so one that throws mid-push cannot shift the next.

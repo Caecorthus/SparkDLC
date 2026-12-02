@@ -22,15 +22,16 @@ import java.util.function.BooleanSupplier;
  * {@code SabotageBlackoutEffectsMixin}) marks the player as blinded by the blackout; Wathe does that every tick of a
  * blackout, after {@code BlackoutEffect.BEFORE} let the player through, so the mark goes stale one tick after a
  * listener starts cancelling, whatever the listener order. Any other Blindness is recorded with the tick it runs
- * out, and forgotten as soon as Blindness leaves the player (expired, removed, the blackout end's removal), so a
- * source that ends early (hypnosis broken, gin) frees the lines at once. Sources that refresh their Blindness each
+ * out, and forgotten as soon as Blindness leaves the player (expired, removed, the blackout end's removal); a source
+ * whose Blindness merged into the blackout's longer one cannot remove it early, so its record then lasts until its own
+ * original end. Sources that refresh their Blindness each
  * tick (hypnosis, Black Raven Perception, the restricted Wraith) keep extending it.
  * 两部分都在每个失明必经之处观察：原版 LivingEntity#addStatusEffect 内效果已作用到实体的位置（新加、延长或被更长的
  * 同类效果吸收）；被拒绝的效果（canHaveStatusEffect）以及被其他注入器取消的调用都到不了这里。在 Wathe 的
  * applyBlackoutEffects 施加自身失明期间（由 SabotageBlackoutEffectsMixin 包裹）到达的失明，把玩家标记为被熄灯致盲；
  * Wathe 在熄灯的每一刻、在 BlackoutEffect.BEFORE 放行后都会这样做，因此无论监听器顺序如何，某个监听器开始取消后
  * 一刻标记即失效。其他任何失明都记录其结束刻，并在失明离开玩家时（到期、被移除、熄灯结束时的移除）立即忘记，
- * 所以提前结束的来源（催眠被打断、金酒）会立刻放出线条。每刻刷新失明的来源（催眠、黑鸦感知、受限冤魂）会不断延长记录。</p>
+ * 已并入熄灯更长失明的来源无法提前移除它，此时记录会保留到该来源原定的结束刻。每刻刷新失明的来源（催眠、黑鸦感知、受限冤魂）会不断延长记录。</p>
  *
  * <p>Server thread only. Ticks are server ticks, the same in every world.
  * 仅限服务端线程。刻数为服务端刻，各世界相同。</p>
@@ -106,9 +107,17 @@ public final class BlackoutBlindnessLedger {
                         || BlackoutLineSightVetoes.vetoed(player));
     }
 
-    /** Drops what no longer matters once a blackout or round is over. / 熄灯或对局结束后丢弃不再有用的记录。 */
-    static void prune(long nowTick) {
-        BLACKOUT_MARKS.values().removeIf(mark -> !BlackoutLineSightRules.blackoutMarkFresh(mark, nowTick));
+    /**
+     * A blackout just ended in the world of {@code players}: their blackout marks go (Wathe's last blackout tick still
+     * applies a zero-length Blindness, so a time-based prune would keep it), and expired other-source records anywhere.
+     * Marks of players in other worlds stay, since another world may still be in a blackout.
+     * {@code players} 所在世界的熄灯刚结束：删除他们的熄灯标记（Wathe 在熄灯最后一刻仍会施加零时长失明，按时间清理会把它留下），
+     * 并清理各处已过期的其他来源记录。其他世界玩家的标记保留，因为那里可能仍在熄灯。
+     */
+    static void blackoutEnded(Iterable<? extends ServerPlayerEntity> players, long nowTick) {
+        for (ServerPlayerEntity player : players) {
+            BLACKOUT_MARKS.remove(player.getUuid());
+        }
         OTHER_UNTIL.values().removeIf(until -> !BlackoutLineSightRules.otherBlindnessLasts(until, nowTick));
     }
 

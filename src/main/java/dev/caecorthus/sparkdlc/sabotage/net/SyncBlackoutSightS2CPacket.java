@@ -19,8 +19,8 @@ import java.util.UUID;
  * 每名玩家只会收到自己的互认对象，这些本来就能在平板上看到。
  *
  * <p>{@code lineSight} is whether the server grants the receiver blackout line vision
- * ({@code BlackoutLineSightRules}): a bare yes or no about the receiver alone, never another player.
- * lineSight 表示服务端是否给予接收者熄灯线条视野（见 BlackoutLineSightRules）：只关于接收者本人的是或否，从不涉及其他玩家。</p>
+ * ({@code sabotage.BlackoutLineSightRules}): a bare yes or no about the receiver alone, never another player.
+ * lineSight 表示服务端是否给予接收者熄灯线条视野（见 sabotage.BlackoutLineSightRules）：只关于接收者本人的是或否，从不涉及其他玩家。</p>
  */
 public record SyncBlackoutSightS2CPacket(boolean active, boolean lineSight, List<UUID> linkedPartners)
         implements CustomPayload {

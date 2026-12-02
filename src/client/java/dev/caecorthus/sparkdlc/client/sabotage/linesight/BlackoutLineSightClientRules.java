@@ -7,7 +7,7 @@ package dev.caecorthus.sparkdlc.client.sabotage.linesight;
  * 熄灯线条视野（所有者 2026-12-02）的纯规则：本客户端是否绘制、可见距离、为它抬高地形雾的方式，以及管线失败后的退避。
  * 由服务端决定谁获得该视野；这些规则只补充服务端看不到的客户端条件（镜头、光影包、盲人自己的视图）。
  */
-public final class BlackoutLineSightRules {
+public final class BlackoutLineSightClientRules {
     /** Lines are drawn on blocks up to this distance from the camera. / 只为距镜头这么远以内的方块画线。 */
     public static final float RADIUS = 8.0f;
     /** Line brightness up to {@link #FULL_BRIGHTNESS_RADIUS}. / {@link #FULL_BRIGHTNESS_RADIUS} 以内的线条亮度。 */
@@ -26,7 +26,7 @@ public final class BlackoutLineSightRules {
     public static final int FIRST_RETRY_SECONDS = 2;
     public static final int MAX_RETRY_SECONDS = 30;
 
-    private BlackoutLineSightRules() {
+    private BlackoutLineSightClientRules() {
     }
 
     /**

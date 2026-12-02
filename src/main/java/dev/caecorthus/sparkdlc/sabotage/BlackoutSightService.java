@@ -56,7 +56,10 @@ public final class BlackoutSightService {
             SENT.remove(handler.player.getUuid());
             refresh(handler.player);
         });
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> SENT.remove(handler.player.getUuid()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            SENT.remove(handler.player.getUuid());
+            BlackoutBlindnessLedger.forget(handler.player.getUuid());
+        });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> refresh(newPlayer));
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) ->
                 refresh(player));
@@ -87,7 +90,7 @@ public final class BlackoutSightService {
             }
         }
         if (previous && !active) {
-            BlackoutBlindnessLedger.prune(world.getServer().getTicks());
+            BlackoutBlindnessLedger.blackoutEnded(world.getPlayers(), world.getServer().getTicks());
         }
     }
 

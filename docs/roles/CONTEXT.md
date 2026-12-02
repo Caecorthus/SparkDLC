@@ -5102,12 +5102,12 @@ it (the blackout's Blindness; who is granted is server-side sabotage code, read 
 camera, blended over the normal dark frame, which is never replaced. Blocks only: walls, doors, furniture blocks and
 other block entities; other players, corpses, dropped items and every other entity never enter the line art, so an
 invisible or faded player (the Chameleon fade) is never exposed. Code in `client/sabotage/linesight/`:
-`BlackoutLineSightRules` (pure: gates, radius 8, peak brightness 0.7 up to 2 blocks fading to 0 at 8, fog lift,
+`BlackoutLineSightClientRules` (pure: gates, radius 8, peak brightness 0.7 up to 2 blocks fading to 0 at 8, fog lift,
 block-entity reach 10, backoff), `BlackoutLineSightView` (a private `PostEffectProcessor`,
 `sparkdlc:shaders/post/blackout_lines.json`, program `sparkdlc_blackout_lines` with the Blind echo pass's `edges()`
 depth-crease detector), `BlockEntityDepthPass`, `BlackoutLineSightWiring`; the one mixin is
 `client/mixin/sabotage/BlackoutLineSightFogMixin`. The client gates on top of the grant are decided once per frame at
-`WorldRenderEvents.START` (`BlackoutLineSightRules.draws`): a round runs, the local player is playing, alive and not a
+`WorldRenderEvents.START` (`BlackoutLineSightClientRules.draws`): a round runs, the local player is playing, alive and not a
 spectator, the camera entity is that player (no Seeker device, Spiritualist possession or Black Raven crow), the Blind
 view is off (the Blind keeps its own view), the player has no Night Vision (killers and the Veteran get it in a
 blackout; this also guards any other night-vision source), and no Iris shader pack is in use
@@ -5133,7 +5133,7 @@ night vision. Blend, depth test, blend function, shader colour, matrices and the
 fails open, never black: a shader pack, a failed load or render, or a frame without a capture draws nothing (the dark
 frame, no HUD message); a failure logs once with the GPU strings and the view is rebuilt after 2, 4, 8, 16, then every
 30 s; the processor is released on every inactive frame and reset on login, join, disconnect and resource reload.
-Tests (local): `client/sabotage/linesight/BlackoutLineSightRulesTest`.
+Tests (local): `client/sabotage/linesight/BlackoutLineSightClientRulesTest`.
 
 The Blind kit is granted at round start in the `sparkdlc:blind_finish_initialize` phase of
 `GameEvents.ON_FINISH_INITIALIZE`, ordered after `Event.DEFAULT_PHASE` (so SparkTraits' Conscience

@@ -30,12 +30,12 @@ import java.io.IOException;
 
 /**
  * Blackout line vision (owner 2026-12-02): a player the server granted it (the blackout's Blindness) sees white edge
- * lines of the BLOCKS within {@link BlackoutLineSightRules#RADIUS} drawn over the normal dark frame. Only blocks: other
+ * lines of the BLOCKS within {@link BlackoutLineSightClientRules#RADIUS} drawn over the normal dark frame. Only blocks: other
  * players, corpses, dropped items and every other entity never become line art, so nothing invisible or faded is
  * exposed. A PRIVATE post processor (never {@code GameRenderer.postProcessor}), one world pass per frame:
  * <ol>
  *   <li>{@link #beginFrame} at {@code WorldRenderEvents.START}: decides once for the frame
- *   ({@link BlackoutLineSightRules#draws}).</li>
+ *   ({@link BlackoutLineSightClientRules#draws}).</li>
  *   <li>{@link #beforeTerrainSetup} / {@link #afterTerrainSetup} around {@code WorldRenderer#setupTerrain}
  *   ({@code BlackoutLineSightFogMixin}): the terrain fog end is lifted for the section search only and put back, so
  *   Sodium's fog occlusion keeps the sections within reach while the visible Blindness fog is unchanged.</li>
@@ -48,12 +48,12 @@ import java.io.IOException;
  * </ol>
  * Fails open: an Iris shader pack, a failed load or render, or a frame without a capture draws nothing (the normal dark
  * frame, no HUD message); a failed pipeline is rebuilt after a growing backoff
- * ({@link BlackoutLineSightRules#retryDelaySeconds}). Released on every inactive frame; {@link #reset()} on disconnect,
+ * ({@link BlackoutLineSightClientRules#retryDelaySeconds}). Released on every inactive frame; {@link #reset()} on disconnect,
  * join and resource reload.
  * 熄灯线条视野（所有者 2026-12-02）：服务端给予该视野的玩家（熄灯失明者）在普通的黑暗画面上方看到
- * {@link BlackoutLineSightRules#RADIUS} 以内方块的白色边缘线。只有方块：其他玩家、尸体、掉落物以及其他所有实体都不会成为线稿，
+ * {@link BlackoutLineSightClientRules#RADIUS} 以内方块的白色边缘线。只有方块：其他玩家、尸体、掉落物以及其他所有实体都不会成为线稿，
  * 因此任何隐身或淡化的东西都不会暴露。私有后处理器（从不使用 {@code GameRenderer.postProcessor}），每帧一次世界渲染：
- * 1）{@link #beginFrame} 于 {@code WorldRenderEvents.START}：本帧只判定一次（{@link BlackoutLineSightRules#draws}）。
+ * 1）{@link #beginFrame} 于 {@code WorldRenderEvents.START}：本帧只判定一次（{@link BlackoutLineSightClientRules#draws}）。
  * 2）{@link #beforeTerrainSetup} / {@link #afterTerrainSetup} 包住 {@code WorldRenderer#setupTerrain}
  * （{@code BlackoutLineSightFogMixin}）：只为区块段搜索抬高地形雾终点，随后恢复，使 Sodium 的雾遮挡保留可达范围内的区块段，
  * 而可见的失明雾不变。3）{@link #captureTerrain} 于 {@code WorldRenderEvents.BEFORE_ENTITIES}：把主深度（实心与镂空地形，
@@ -62,7 +62,7 @@ import java.io.IOException;
  * 边缘 pass 把线条写进 {@code blackout_lines}，再把该目标混合到主颜色上，深度不动。手与实体描边帧缓冲（本能、发光）
  * 在其之后绘制，因此位于线条之上。
  * 失败即不画：Iris 光影包、加载或渲染失败、本帧没有捕获时都不画任何东西（保持普通黑暗画面，无 HUD 提示）；失败的管线在逐渐
- * 变长的退避后重建（{@link BlackoutLineSightRules#retryDelaySeconds}）。非激活帧都会释放；断线、加入与资源重载时调用
+ * 变长的退避后重建（{@link BlackoutLineSightClientRules#retryDelaySeconds}）。非激活帧都会释放；断线、加入与资源重载时调用
  * {@link #reset()}。
  */
 public final class BlackoutLineSightView {
@@ -126,7 +126,7 @@ public final class BlackoutLineSightView {
             return;
         }
         float current = RenderSystem.getShaderFogEnd();
-        float lifted = BlackoutLineSightRules.liftedFogEnd(current);
+        float lifted = BlackoutLineSightClientRules.liftedFogEnd(current);
         if (lifted != current) {
             savedFogEnd = current;
             liftedFogEnd = lifted;
@@ -145,7 +145,7 @@ public final class BlackoutLineSightView {
             return;
         }
         fogLifted = false;
-        if (BlackoutLineSightRules.restoresFogEnd(RenderSystem.getShaderFogEnd(), liftedFogEnd)) {
+        if (BlackoutLineSightClientRules.restoresFogEnd(RenderSystem.getShaderFogEnd(), liftedFogEnd)) {
             RenderSystem.setShaderFogEnd(savedFogEnd);
         }
     }
@@ -218,9 +218,9 @@ public final class BlackoutLineSightView {
             for (PostEffectPass pass : ((PostEffectProcessorAccessor) active).sparkdlc$getPasses()) {
                 JsonEffectShaderProgram program = pass.getProgram();
                 program.getUniformByNameOrDummy("InvProj").set(INVERSE_PROJECTION);
-                program.getUniformByNameOrDummy("Radius").set(BlackoutLineSightRules.RADIUS);
-                program.getUniformByNameOrDummy("FullRadius").set(BlackoutLineSightRules.FULL_BRIGHTNESS_RADIUS);
-                program.getUniformByNameOrDummy("Brightness").set(BlackoutLineSightRules.PEAK_BRIGHTNESS);
+                program.getUniformByNameOrDummy("Radius").set(BlackoutLineSightClientRules.RADIUS);
+                program.getUniformByNameOrDummy("FullRadius").set(BlackoutLineSightClientRules.FULL_BRIGHTNESS_RADIUS);
+                program.getUniformByNameOrDummy("Brightness").set(BlackoutLineSightClientRules.PEAK_BRIGHTNESS);
                 pass.render(0.0F);
             }
             // Lines are white with their strength in alpha: blend them over the frame like vanilla's entity outlines,
@@ -293,7 +293,7 @@ public final class BlackoutLineSightView {
         if (player == null || client.world == null) {
             return false;
         }
-        return BlackoutLineSightRules.draws(true,
+        return BlackoutLineSightClientRules.draws(true,
                 GameWorldComponent.KEY.get(client.world).isRunning(),
                 GameFunctions.isPlayerPlayingAndAlive(player),
                 player.isSpectator(),
@@ -337,7 +337,7 @@ public final class BlackoutLineSightView {
 
     private static void fail(Exception exception) {
         failures++;
-        int retrySeconds = BlackoutLineSightRules.retryDelaySeconds(failures);
+        int retrySeconds = BlackoutLineSightClientRules.retryDelaySeconds(failures);
         if (failures == 1) {
             SparkDLC.LOGGER.warn("Blackout line vision failed on {} / {} / OpenGL {}; the frame stays dark, "
                             + "retrying in {} s", GlDebugInfo.getRenderer(), GlDebugInfo.getVendor(),

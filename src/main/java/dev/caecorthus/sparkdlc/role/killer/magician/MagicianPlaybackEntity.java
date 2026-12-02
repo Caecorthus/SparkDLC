@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.role.killer.magician;
 
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityDimensions;
+import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
@@ -78,6 +80,13 @@ public class MagicianPlaybackEntity extends LivingEntity {
     @Override public boolean isInvulnerableTo(DamageSource source) { return !source.isOf(DamageTypes.GENERIC_KILL) && !source.isOf(DamageTypes.OUT_OF_WORLD); }
     @Override public boolean canTakeDamage() { return false; }
     @Override public void kill() { discard(); }
+    /**
+     * The copied player's body for the replayed pose (forum T-0051), so every hit test, crosshair pick and eye position
+     * that reads this box matches the player; scale (Childish) still applies on top.
+     * 回放姿态下被复制玩家的身体尺寸（论坛 T-0051），使所有读取该碰撞箱的命中判定、准星选取与眼部位置与玩家一致；体型缩放
+     * （幼稚）仍叠加其上。
+     */
+    @Override protected EntityDimensions getBaseDimensions(EntityPose pose) { return MagicianPuppetBodySize.playerDimensions(pose); }
     @Override public boolean isPushedByFluids() { return false; }
     @Override protected void pushAway(Entity entity) {}
     @Override public boolean isPushable() { return false; }

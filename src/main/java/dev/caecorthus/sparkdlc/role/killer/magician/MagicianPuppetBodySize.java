@@ -2,15 +2,20 @@ package dev.caecorthus.sparkdlc.role.killer.magician;
 
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.game.GameFunctions;
+import net.minecraft.entity.EntityDimensions;
+import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.attribute.EntityAttributeInstance;
 import net.minecraft.entity.attribute.EntityAttributeModifier;
 import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -42,7 +47,48 @@ public final class MagicianPuppetBodySize {
     static final EntityAttributeModifier CHILDISH_SNAPSHOT_SCALE = new EntityAttributeModifier(CHILDISH_SCALE, -0.25,
             EntityAttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
+    /**
+     * A player's body for each pose (vanilla 1.21.1 {@code PlayerEntity.POSE_DIMENSIONS}, which is private; standing is
+     * the public {@link PlayerEntity#STANDING_DIMENSIONS}), before scale. The puppet replays the copied player's pose, so
+     * a crouching, crawling or swimming puppet has that player's box and eye height instead of the entity type's fixed
+     * 0.6 x 1.8 (forum T-0051). The vehicle attachment is left out: a puppet never rides.
+     * 玩家每个姿态的身体尺寸（原版 1.21.1 私有的 {@code PlayerEntity.POSE_DIMENSIONS}；站立取公开的
+     * {@link PlayerEntity#STANDING_DIMENSIONS}），未乘体型缩放。皮套回放被复制玩家的姿态，因此潜行、爬行或游泳的皮套使用
+     * 该玩家的碰撞箱与视线高度，而非实体类型固定的 0.6 x 1.8（论坛 T-0051）。不含载具挂点：皮套从不骑乘。
+     */
+    private static final class PlayerPoses {
+        static final Map<EntityPose, EntityDimensions> TABLE = playerPoses();
+    }
+
     private MagicianPuppetBodySize() {
+    }
+
+    /**
+     * The copied player's unscaled body in {@code pose}, as {@code PlayerEntity#getBaseDimensions} gives it (sleeping is
+     * already handled by {@code LivingEntity#getDimensions}). The Childish {@code generic.scale} copied by
+     * {@link #copyOnto} still applies on top, through vanilla. A Pig player's pig box is not copied: the puppet always
+     * looks like a human (see {@code MagicianPuppetAppearance}), and its box follows that look.
+     * 被复制玩家在 {@code pose} 下未缩放的身体尺寸，与 {@code PlayerEntity#getBaseDimensions} 一致（睡姿已由
+     * {@code LivingEntity#getDimensions} 处理）。{@link #copyOnto} 复制的幼稚 {@code generic.scale} 仍经由原版叠加其上。
+     * 不复制猪玩家的猪碰撞箱：皮套始终呈人形（见 {@code MagicianPuppetAppearance}），碰撞箱跟随其外观。
+     */
+    static EntityDimensions playerDimensions(EntityPose pose) {
+        return PlayerPoses.TABLE.getOrDefault(pose, PlayerEntity.STANDING_DIMENSIONS);
+    }
+
+    private static Map<EntityPose, EntityDimensions> playerPoses() {
+        Map<EntityPose, EntityDimensions> poses = new EnumMap<>(EntityPose.class);
+        EntityDimensions lying = EntityDimensions.changing(0.6F, 0.6F).withEyeHeight(0.4F);
+        poses.put(EntityPose.STANDING, PlayerEntity.STANDING_DIMENSIONS);
+        // LivingEntity.SLEEPING_DIMENSIONS (protected); LivingEntity#getDimensions answers sleeping before asking us.
+        // 即 LivingEntity.SLEEPING_DIMENSIONS（protected）；LivingEntity#getDimensions 在询问本表之前已处理睡姿。
+        poses.put(EntityPose.SLEEPING, EntityDimensions.fixed(0.2F, 0.2F).withEyeHeight(0.2F));
+        poses.put(EntityPose.FALL_FLYING, lying);
+        poses.put(EntityPose.SWIMMING, lying);
+        poses.put(EntityPose.SPIN_ATTACK, lying);
+        poses.put(EntityPose.CROUCHING, EntityDimensions.changing(0.6F, 1.5F).withEyeHeight(1.27F));
+        poses.put(EntityPose.DYING, EntityDimensions.fixed(0.2F, 0.2F).withEyeHeight(1.62F));
+        return Map.copyOf(poses);
     }
 
     /** Server only, before the puppet spawns. / 仅服务端，在皮套生成之前调用。 */

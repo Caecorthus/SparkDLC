@@ -30,10 +30,11 @@ import java.util.UUID;
  * wound or the last lowering of its tier, else advances its own timer and, when its tier's interval is up, makes its
  * bleed tick: every non-destroyed part loses that part's tier's points, contained and asked of no rule
  * ({@link BodyDamageService#damageByCondition}), killing with {@link SparkDlcDeathReasons#BLEED_OUT} credited to that
- * part's stored player if online. Then pain (an impaired limb or a destroyed stomach, not sedated), the continuous
+ * part's stored player if online. Then pain (an impaired limb, a foot included, or a destroyed stomach, not sedated), the continuous
  * pain counter, tremor (200 ticks of it, or Fear, not sedated), and last the mirror effects are reconciled: one
  * bleeding effect per tier that some part has, amplifier = the number of parts at that tier - 1, added or changed
- * only when they differ from what the player has, never re-added every tick, and the leg and stomach penalties follow
+ * only when they differ from what the player has, never re-added every tick ({@code broken_leg}, {@code broken_arm}
+ * and {@code broken_foot}: amplifier = impaired limbs of that kind - 1), and the leg, foot and stomach penalties follow
  * ({@link BodyConditionPenalties}; for anyone the pool does not cover they are taken off with the mirror effects).
  * Sedated means the {@code sedation} or the {@code last_stand} effect. Time cures only minor (15 s) and moderate
  * (60 s) bleeding of a part (owner 2026-12-01); heavy and catastrophic bleeding and fractures stay until treated
@@ -48,9 +49,9 @@ import java.util.UUID;
  * 其已损毁（为 0）时，或其小流血 / 中等出血自该部位最近一次出血伤口或最近一次降级起已满自行止住时间时止住；否则推进它自己
  * 的计时，在其等级的间隔到时进行出血跳伤：每个未损毁的部位失去该部位等级的点数，受限写入且不询问任何规则
  * （{@link BodyDamageService#damageByCondition}），致死时以 {@link SparkDlcDeathReasons#BLEED_OUT} 击杀，记在该部位保存的
- * 玩家名下（若其在线）。然后是疼痛（有受损的肢体或胃部损毁，且未镇静）、持续疼痛计数、战栗（持续疼痛 200 刻或恐惧，且未镇静），
+ * 玩家名下（若其在线）。然后是疼痛（有受损的肢体，包括脚，或胃部损毁，且未镇静）、持续疼痛计数、战栗（持续疼痛 200 刻或恐惧，且未镇静），
  * 最后核对镜像效果：每个有部位处于的等级一个出血效果，效果等级 = 处于该等级的部位数 - 1；只在与玩家现有效果不同时才添加或修改，
- * 绝不每刻重新添加，随后是腿部与胃部惩罚（{@link BodyConditionPenalties}；对血量池不覆盖的玩家，它们与镜像效果一起被移除）。
+ * 绝不每刻重新添加（{@code broken_leg}、{@code broken_arm} 与 {@code broken_foot}：等级 = 该类受损肢体数 - 1），随后是腿部、脚部与胃部惩罚（{@link BodyConditionPenalties}；对血量池不覆盖的玩家，它们与镜像效果一起被移除）。
  * 镇静指拥有 {@code sedation} 或 {@code last_stand} 效果。时间只会治愈部位的小流血（15 秒）与中等出血（60 秒）（所有者
  * 2026-12-01）；大出血、灾难性出血与骨折会一直保留，直到经由 {@link BodyConditions} 治疗。Wathe 的 {@code ResetPlayer} 与
  * 真正落定的死亡会清空一切。</p>
@@ -133,7 +134,8 @@ public final class BodyConditionService {
         boolean sedated = BodyConditions.isSedated(player);
         int legs = impaired(condition, body, BodyPart.LEFT_LEG) + impaired(condition, body, BodyPart.RIGHT_LEG);
         int arms = impaired(condition, body, BodyPart.LEFT_ARM) + impaired(condition, body, BodyPart.RIGHT_ARM);
-        boolean pain = BodyConditionRules.inPain(legs + arms, body.health(BodyPart.ABDOMEN) <= 0, sedated);
+        int feet = impaired(condition, body, BodyPart.LEFT_FOOT) + impaired(condition, body, BodyPart.RIGHT_FOOT);
+        boolean pain = BodyConditionRules.inPain(legs + arms + feet, body.health(BodyPart.ABDOMEN) <= 0, sedated);
         int painTicks = BodyConditionRules.painTicksAfter(condition.painTicks(), pain);
         condition.setPainTicks(painTicks);
         boolean tremor = BodyConditionRules.trembles(painTicks,
@@ -150,7 +152,8 @@ public final class BodyConditionService {
         reconcile(player, BodyConditionEffects.tremor(), tremor ? 0 : -1);
         reconcile(player, BodyConditionEffects.brokenLeg(), legs - 1);
         reconcile(player, BodyConditionEffects.brokenArm(), arms - 1);
-        BodyConditionPenalties.tick(player, condition, legs, sedated);
+        reconcile(player, BodyConditionEffects.brokenFoot(), feet - 1);
+        BodyConditionPenalties.tick(player, condition, legs, feet, sedated);
     }
 
     /**
@@ -227,6 +230,7 @@ public final class BodyConditionService {
         reconcile(player, BodyConditionEffects.tremor(), -1);
         reconcile(player, BodyConditionEffects.brokenLeg(), -1);
         reconcile(player, BodyConditionEffects.brokenArm(), -1);
+        reconcile(player, BodyConditionEffects.brokenFoot(), -1);
         BodyConditionPenalties.remove(player);
     }
 }

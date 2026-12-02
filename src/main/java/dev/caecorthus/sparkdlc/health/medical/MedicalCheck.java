@@ -29,9 +29,9 @@ public enum MedicalCheck {
     BLEEDING_TOO_HEAVY,
     /** The part bleeds too lightly for this item (tourniquet, hemostatic). / 出血太轻，不适用此物品（止血带、止血剂）。 */
     BLEEDING_TOO_LIGHT,
-    /** Only on an arm or a leg. / 只能用于手臂或腿。 */
+    /** Only on an arm, a leg or a foot. / 只能用于手臂、腿或脚。 */
     LIMB_ONLY,
-    /** Surgery: only on the abdomen, an arm or a leg. / 手术：只能用于腹部、手臂或腿。 */
+    /** Surgery: only on the abdomen, an arm, a leg or a foot. / 手术：只能用于腹部、手臂、腿或脚。 */
     ABDOMEN_OR_LIMB_ONLY,
     /** Surgery: the part is not destroyed. / 手术：该部位没有损毁。 */
     NOT_DESTROYED,

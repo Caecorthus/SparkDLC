@@ -569,6 +569,79 @@ public final class BodyConditionGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * A foot (2026-12-01) is a limb: a wound on it rolls a fracture; a fractured or destroyed foot hurts and shows
+     * broken_foot (amplifier = impaired feet - 1) and no broken_leg; sedation takes the pain; a reset and health mode
+     * off take the mirror off.
+     * 脚（2026-12-01）是肢体：脚上的伤口会掷骨折骰；骨折或损毁的脚带来疼痛并显示 broken_foot（等级 = 受损脚数 - 1），不显示
+     * broken_leg；镇静消除疼痛；重置与关闭血量模式移除镜像效果。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFootFracturesFromAWoundAndHurts(TestContext context) {
+        Round round = new Round(context, "foot");
+        try {
+            round.begin(true);
+            ServerPlayerEntity victim = round.victim;
+            check(BodyConditionRules.isLimb(BodyPart.LEFT_FOOT) && BodyConditionRules.isFoot(BodyPart.RIGHT_FOOT)
+                    && !BodyConditionRules.isLeg(BodyPart.LEFT_FOOT) && !BodyConditionRules.isArm(BodyPart.LEFT_FOOT)
+                    && !BodyConditionRules.isFoot(BodyPart.LEFT_LEG), "a foot is a limb, neither leg nor arm");
+
+            // 10 sharp points at u = 0.5: floor(10 / 35 + 0.5) = 0, no bleeding; the fracture chance is
+            // 1 - exp(-0.3 * 5 / 30) ≈ 0.049, so 0.5 does not fracture and 0 does.
+            // u = 0.5 时 10 点锐器伤：floor(10 / 35 + 0.5) = 0，不出血；骨折概率约 0.049，因此 0.5 不骨折，0 骨折。
+            FixedRandom random = new FixedRandom(0.5);
+            BodyConditionWounds wounds = new BodyConditionWounds(random);
+            wounds.onWound(round.stab(BodyPart.LEFT_FOOT), lost(BodyPart.LEFT_FOOT, 10));
+            wounds.settle();
+            check(random.draws == 2 && !round.condition.isFractured(BodyPart.LEFT_FOOT)
+                    && !round.condition.isBleeding(BodyPart.LEFT_FOOT),
+                    "a bleed roll and a fracture roll on the foot, 0.5 is above the sharp chance of 10: " + random.draws);
+            random.value = 0.0;
+            wounds.onWound(round.stab(BodyPart.LEFT_FOOT), lost(BodyPart.LEFT_FOOT, 10));
+            wounds.settle();
+            check(round.condition.isFractured(BodyPart.LEFT_FOOT) && BodyConditions.isFractured(victim, BodyPart.LEFT_FOOT),
+                    "u = 0 fractures the foot");
+            check(!round.condition.isFractured(BodyPart.LEFT_LEG), "only the foot");
+
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, BodyConditionEffects.brokenFoot()) == 0, "broken_foot 0");
+            check(!victim.hasStatusEffect(BodyConditionEffects.brokenLeg()), "no broken_leg for a foot");
+            check(victim.hasStatusEffect(BodyConditionEffects.pain()), "a broken foot hurts");
+            StatusEffectInstance shown = victim.getStatusEffect(BodyConditionEffects.brokenFoot());
+            check(shown.isInfinite() && !shown.shouldShowParticles() && shown.shouldShowIcon(), "a quiet mirror");
+
+            round.body.setHealth(BodyPart.RIGHT_FOOT, 0);
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, BodyConditionEffects.brokenFoot()) == 1, "a destroyed foot counts: broken_foot 1");
+            check(BodyConditions.impairedFootCount(victim) == 2 && BodyConditions.impairedFeet(victim)
+                    .equals(EnumSet.of(BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT)) && BodyConditions.impairedLegCount(victim) == 0
+                    && BodyConditions.impairedArmCount(victim) == 0, "the API counts the feet apart");
+
+            victim.addStatusEffect(new StatusEffectInstance(BodyConditionEffects.sedation(), 100));
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(BodyConditionEffects.pain())
+                    && victim.hasStatusEffect(BodyConditionEffects.brokenFoot()), "sedation takes the pain, not the mirror");
+            victim.removeStatusEffect(BodyConditionEffects.sedation());
+
+            check(BodyConditions.healOneFracture(victim) == BodyPart.LEFT_FOOT, "the foot fracture heals");
+            round.body.setHealth(BodyPart.RIGHT_FOOT, 20);
+            BodyConditions.fracture(victim, BodyPart.RIGHT_FOOT);
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, BodyConditionEffects.brokenFoot()) == 0, "one foot again");
+            round.mode.setEnabled(false);
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(BodyConditionEffects.brokenFoot()), "health mode off takes broken_foot off");
+            round.mode.setEnabled(true);
+            BodyConditionService.tick(victim);
+            check(victim.hasStatusEffect(BodyConditionEffects.brokenFoot()), "and on puts it back");
+            BodyConditionService.reset(victim);
+            check(!victim.hasStatusEffect(BodyConditionEffects.brokenFoot()), "a reset takes it off");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
     /** 200 ticks of pain bring tremor; sedation or Last Stand take both away; Fear brings tremor alone. */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void painBringsTremorAndSedationTakesThemAway(TestContext context) {
@@ -618,10 +691,12 @@ public final class BodyConditionGameTest implements FabricGameTest {
             round.body.setHealth(BodyPart.LEFT_ARM, 2);
             BodyHitOutcome outcome = BodyConditions.strain(round.victim, BodyPart.LEFT_ARM, 3);
             check(outcome == BodyHitOutcome.WOUNDED, "the strain lands: " + outcome);
-            round.checkPool("down to 0", 35, 85, 70, 0, 60, 65, 65);
+            round.checkPool("down to 0", 35, 85, 70, 0, 60, 65, 65, 20, 20);
             BodyConditions.strain(round.victim, BodyPart.LEFT_ARM, 6);
-            round.checkPool("nothing overflows", 35, 85, 70, 0, 60, 65, 65);
+            round.checkPool("nothing overflows", 35, 85, 70, 0, 60, 65, 65, 20, 20);
             check(BodyConditions.strain(round.victim, BodyPart.HEAD, 6) == BodyHitOutcome.VOIDED, "limbs only");
+            BodyConditions.strain(round.victim, BodyPart.RIGHT_FOOT, 25);
+            round.checkPool("a foot is a limb, contained too", 35, 85, 70, 0, 60, 65, 65, 20, 0);
             BodyConditionService.settleWounds();
             check(round.condition.bleedingTier() == 0, "a strain is no wound");
         } finally {

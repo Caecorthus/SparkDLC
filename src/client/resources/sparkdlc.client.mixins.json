@@ -453,7 +453,7 @@
     "item.knife.KnifeItemBladeReleaseMixin",
     "health.TremorScopeShakeCameraMixin",
     "health.medical.LimitedHandledScreenMedicalUseMixin",
-    "health.medical.ClientPlayerEntityMedicalRootMixin",
+    "health.medical.ClientPlayerEntityMedicalUseSlowdownMixin",
     "health.medical.MedicalTreatmentArmPoseMixin"
   ],
   "injectors": {

@@ -1,8 +1,7 @@
 package dev.caecorthus.sparkdlc.health.medical;
 
-import dev.caecorthus.sparkdlc.health.HealthModeComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -11,29 +10,39 @@ import org.jetbrains.annotations.Nullable;
  * portrait is the session the server syncs ({@link #sessionKind}, {@link MedicalUseComponent}). Nothing is stored
  * here, so nothing can be left behind: when the use or the session is gone, so is everything derived from it.
  *
- * <p><b>The surgery root</b> ({@link #rooted}). While a surgery kit ({@link MedicalRules#roots}) is being applied by
- * either route its user cannot walk, sprint or jump; looking around and every other action stay free. It is the Hunter
- * trap's root seam, {@code PlayerEntity.travel} with no movement input on the server and on the owner's client
- * ({@code mixin.health.medical.PlayerEntityMedicalRootMixin}, which also stops the momentum the player had, refuses
- * the jump and clears the sprint), so a push from outside (knockback, an explosion) still moves the player as it does
- * a trapped one; the owner's client also drops the movement keys' input
- * ({@code client.mixin.health.medical.ClientPlayerEntityMedicalRootMixin}). The owner's client knows a hand use at
- * once (it starts the item use itself) and an inventory use when the sync arrives; the open screen has taken the
- * movement keys away long before that, unless an inventory-walk mod lets them through for that moment. A skill that
- * moves its own user (a dash, a grappling hook) is refused while the root holds: those skills ask
- * {@code role.SelfMovementRoot}, which asks this.</p>
+ * <p><b>Moving</b> (owner 2026-12-02: "手术应该是一动就打断。使用医疗物品应该和使用食物、拉弓一样会有减速").</p>
+ * <ul>
+ *   <li>Every use that takes time slows its user as vanilla slows a player who eats or draws a bow
+ *   ({@link #movementFactor}): the movement input is scaled and there is no sprinting. As in vanilla it is the owner's
+ *   client that does it ({@code client.mixin.health.medical.ClientPlayerEntityMedicalUseSlowdownMixin}); the server
+ *   changes no speed, so nothing can rubber-band and nobody else's client is involved.</li>
+ *   <li>A surgery kit ({@link MedicalRules#interruptedByMoving}, {@link #surgery}) is applied standing still: the
+ *   surgery is not a root, its user may move at any time, and the surgery ends when they do
+ *   ({@link #interruptSurgery}), exactly as if they had let go: "interrupted", nothing spent. The server decides,
+ *   from the position it holds for the player: {@link MedicalUseComponent} remembers where the surgery was first seen
+ *   and ends it once the player is farther than {@link MedicalRules#SURGERY_STILL_DISTANCE} from there, whatever
+ *   carried them (their own steps, a dash, a grappling hook's pull, a vehicle, a push or knockback from outside: the
+ *   server sees displacement, not its cause), and {@code mixin.health.medical.PlayerEntitySurgeryJumpMixin} ends it on
+ *   a jump. Turning the head, sneaking in place and a hit that does not move the player change no position and
+ *   interrupt nothing.</li>
+ * </ul>
  *
  * 玩家正在进行哪一种医疗使用，两端以相同方式读取（所有者 2026-12-01）：手持计时物品或急救包的按住就是原版的物品使用
  * （{@link #heldKind}），在背包肖像上开始的使用是服务端同步的会话（{@link #sessionKind}、{@link MedicalUseComponent}）。这里不保存
  * 任何状态，因此不会有残留：使用或会话结束，由它推得的一切也随之结束。
  *
- * <p><b>手术的禁锢</b>（{@link #rooted}）。无论以哪种方式使用手术包（{@link MedicalRules#roots}），使用期间使用者都不能行走、疾跑或
- * 跳跃；转动视角与其他操作不受影响。它沿用猎人捕兽夹禁锢的接缝：服务端与本人客户端上的 {@code PlayerEntity.travel} 不接受移动输入
- * （{@code mixin.health.medical.PlayerEntityMedicalRootMixin}，它还会止住玩家已有的惯性、拒绝跳跃并清除疾跑），因此外力（击退、爆炸）
- * 仍会像推动被夹住的玩家那样推动他；本人客户端还会丢弃移动键的输入
- * （{@code client.mixin.health.medical.ClientPlayerEntityMedicalRootMixin}）。本人客户端对手持使用立即知情（物品使用由它自己开始），
- * 对背包使用则在同步到达时知情——打开的界面在此之前早已拿走了移动键，除非有背包行走模组在这一瞬间放行。会移动使用者自身的技能
- * （冲刺、钩爪）在禁锢期间被拒绝：这些技能询问 {@code role.SelfMovementRoot}，后者询问这里。</p>
+ * <p><b>移动</b>（所有者 2026-12-02：“手术应该是一动就打断。使用医疗物品应该和使用食物、拉弓一样会有减速”）。</p>
+ * <ul>
+ *   <li>凡是需要时间的使用，都像原版对进食或拉弓的玩家那样让使用者减速（{@link #movementFactor}）：移动输入被缩小，且不能疾跑。
+ *   与原版一样，这由本人的客户端完成（{@code client.mixin.health.medical.ClientPlayerEntityMedicalUseSlowdownMixin}）；服务端不改
+ *   任何速度，因此不会回弹，也与其他人的客户端无关。</li>
+ *   <li>手术包（{@link MedicalRules#interruptedByMoving}、{@link #surgery}）要站着不动使用：手术不是禁锢，使用者随时可以移动，
+ *   一动手术就结束（{@link #interruptSurgery}），与松开完全相同：提示“治疗被打断”，不消耗任何东西。由服务端依据它为该玩家保存的
+ *   位置判定：{@link MedicalUseComponent} 记住第一次见到这场手术时的位置，玩家离开那里超过
+ *   {@link MedicalRules#SURGERY_STILL_DISTANCE} 就结束手术，不论是什么带动了他（自己走动、冲刺、钩爪的拉拽、载具、外来的推挤或
+ *   击退：服务端看到的是位移，而不是原因）；{@code mixin.health.medical.PlayerEntitySurgeryJumpMixin} 则在跳跃时结束它。转动视角、
+ *   原地潜行以及没有推动玩家的受击都不改变位置，也就不打断任何东西。</li>
+ * </ul>
  */
 public final class MedicalUse {
     private MedicalUse() {
@@ -60,20 +69,49 @@ public final class MedicalUse {
     }
 
     /**
-     * Whether {@code player} is rooted by a surgery in progress (class comment). False as soon as the surgery is over
-     * by any path, and for a player the health mode no longer covers (mode off, round over, dead, spectator).
-     * {@code player} 是否因进行中的手术而被禁锢（见类注释）。手术以任何方式结束后立即为 false；血量模式不再覆盖的玩家（模式关闭、
-     * 对局结束、死亡、旁观）同样为 false。
+     * The surgery kit {@code player} is applying by either route, or null: the one kind of use that moving
+     * interrupts (class comment). / {@code player} 正以任一方式使用的手术包；没有则为 null：唯一会被移动打断的使用（见类注释）。
      */
-    public static boolean rooted(PlayerEntity player) {
+    public static @Nullable MedicalKind surgery(PlayerEntity player) {
         MedicalKind held = heldKind(player);
-        if (held == null || !MedicalRules.roots(held)) {
-            MedicalKind session = sessionKind(player);
-            if (session == null || !MedicalRules.roots(session)) {
-                return false;
-            }
+        if (held != null && MedicalRules.interruptedByMoving(held)) {
+            return held;
         }
-        return HealthModeComponent.isEnabled(player.getWorld()) && GameFunctions.isPlayerPlayingAndAlive(player)
-                && !player.isSpectator();
+        MedicalKind session = sessionKind(player);
+        return session != null && MedicalRules.interruptedByMoving(session) ? session : null;
+    }
+
+    /**
+     * The factor on {@code player}'s movement input while a medical use runs by either route, 1 when none does
+     * ({@link MedicalRules#useMovementFactor}). Read by the owner's client.
+     * 医疗使用以任一方式进行期间 {@code player} 移动输入的系数，没有使用时为 1（{@link MedicalRules#useMovementFactor}）。由本人的
+     * 客户端读取。
+     */
+    public static float movementFactor(PlayerEntity player) {
+        return MedicalRules.useMovementFactor(heldKind(player), sessionKind(player));
+    }
+
+    /**
+     * Server: {@code player} moved (class comment). Ends the surgery they are applying, by whichever route, the way a
+     * release does: a hold in the hand through vanilla's {@code stopUsingItem} (the item says "interrupted" and spends
+     * nothing; the owner's client ends its own use when the cleared living flags arrive), an inventory use through
+     * {@link MedicalSessions#interrupt}. Returns whether there was a surgery; any other use is left alone.
+     * 服务端：{@code player} 移动了（见类注释）。以与松开相同的方式结束其正在进行的手术，无论哪种方式：手中的按住经由原版的
+     * {@code stopUsingItem}（物品提示“治疗被打断”且不消耗；本人的客户端在被清除的生物标志位到达时结束自己的使用），背包中的使用经由
+     * {@link MedicalSessions#interrupt}。返回是否存在手术；其他使用不受影响。
+     */
+    public static boolean interruptSurgery(ServerPlayerEntity player) {
+        boolean interrupted = false;
+        MedicalKind held = heldKind(player);
+        if (held != null && MedicalRules.interruptedByMoving(held)) {
+            player.stopUsingItem();
+            interrupted = true;
+        }
+        MedicalKind session = sessionKind(player);
+        if (session != null && MedicalRules.interruptedByMoving(session)) {
+            MedicalSessions.interrupt(player);
+            interrupted = true;
+        }
+        return interrupted;
     }
 }

@@ -100,6 +100,18 @@ public final class MedicalRules {
     public static final int REGENERATION_HEAL_PER_PULSE = 10;
     public static final int FIELD_SURGERY_HEALTH = 1;
     public static final int PRO_SURGERY_HEALTH = 15;
+    /**
+     * How far (blocks, straight line on all three axes) the user of a surgery kit may be from where the surgery
+     * started before it counts as moving ({@link #movedDuringSurgery}): one sixteenth of a block.
+     * 手术包的使用者距手术开始处多远（格，三个轴上的直线距离）以内不算移动（{@link #movedDuringSurgery}）：十六分之一格。
+     */
+    public static final double SURGERY_STILL_DISTANCE = 0.0625;
+    /**
+     * Vanilla's factor on the movement input of a player using an item ({@code ClientPlayerEntity.tickMovement},
+     * 1.21.1: {@code 0.2F}). / 原版对正在使用物品的玩家移动输入所乘的系数（{@code ClientPlayerEntity.tickMovement}，
+     * 1.21.1：{@code 0.2F}）。
+     */
+    public static final float USE_MOVEMENT_FACTOR = 0.2F;
 
     /**
      * Vigor, per level (amplifier + 1): max stamina +0.5 (ADD_MULTIPLIED_TOTAL) and stamina regeneration +0.5 of the
@@ -146,13 +158,44 @@ public final class MedicalRules {
     }
 
     /**
-     * Whether applying {@code kind} roots its user (owner 2026-12-01: "打手术可以直接走动" must not be possible): the two
-     * surgery kits. Read by {@link MedicalUse#rooted}; every other kind leaves movement as it is.
-     * 使用 {@code kind} 期间是否禁锢使用者（所有者 2026-12-01：不得出现“打手术可以直接走动”）：两种手术包。由
-     * {@link MedicalUse#rooted} 读取；其他种类不改变移动。
+     * Whether applying {@code kind} is interrupted the moment its user moves (owner 2026-12-02: "手术应该是一动就打断"):
+     * the two surgery kits. Every other kind may be applied while walking, slowed like any item use
+     * ({@link #useMovementFactor}).
+     * 使用 {@code kind} 期间使用者一动是否就打断（所有者 2026-12-02：“手术应该是一动就打断”）：两种手术包。其他种类都可以边走边用，
+     * 只是像任何物品使用一样被减速（{@link #useMovementFactor}）。
      */
-    public static boolean roots(MedicalKind kind) {
+    public static boolean interruptedByMoving(MedicalKind kind) {
         return kind == MedicalKind.FIELD_SURGERY_KIT || kind == MedicalKind.PRO_SURGERY_KIT;
+    }
+
+    /**
+     * Whether the user of a surgery kit who is now {@code squaredDistance} (blocks squared, all three axes) from where
+     * the surgery started has moved: farther than {@link #SURGERY_STILL_DISTANCE}. A player standing still does not
+     * change position at all, so the distance only has to forgive the last of a slide to a halt; under the use
+     * slowdown a walk at Wathe's round speed crosses it on its fourth tick.
+     * 手术包的使用者现在距手术开始处 {@code squaredDistance}（格的平方，三个轴都算）时是否算作移动：超过
+     * {@link #SURGERY_STILL_DISTANCE}。站着不动的玩家位置完全不变，因此这段距离只需容忍停步时最后一点滑行；在使用减速下，以 Wathe
+     * 对局中的步速行走，第四刻就会越过它。
+     */
+    public static boolean movedDuringSurgery(double squaredDistance) {
+        return squaredDistance > SURGERY_STILL_DISTANCE * SURGERY_STILL_DISTANCE;
+    }
+
+    /**
+     * The factor on the movement input of a player who holds a medical item in use ({@code held}) or runs one from
+     * the inventory ({@code session}); either may be null. Every use that takes time slows like eating or drawing a
+     * bow in vanilla (owner 2026-12-02), by vanilla's own factor {@link #USE_MOVEMENT_FACTOR}; with no such use the
+     * factor is 1. An instant kind never is in use.
+     * 手中正在使用医疗物品（{@code held}）或在背包中进行医疗使用（{@code session}）的玩家的移动输入系数；两者都可为 null。凡是需要
+     * 时间的使用都像原版进食或拉弓一样减速（所有者 2026-12-02），系数取原版自己的 {@link #USE_MOVEMENT_FACTOR}；没有这样的使用时
+     * 系数为 1。即时种类不会处于使用中。
+     */
+    public static float useMovementFactor(@Nullable MedicalKind held, @Nullable MedicalKind session) {
+        return slowsItsUser(held) || slowsItsUser(session) ? USE_MOVEMENT_FACTOR : 1.0F;
+    }
+
+    private static boolean slowsItsUser(@Nullable MedicalKind kind) {
+        return kind != null && !kind.instant();
     }
 
     // ---- checks / 判定 ----

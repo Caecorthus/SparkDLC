@@ -2,9 +2,9 @@ package dev.caecorthus.sparkdlc.role.civilian.athlete;
 
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.role.SelfMovementRoot;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
+import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KidnapperControlComponent;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -92,15 +92,14 @@ public final class AthleteDashService {
 
     /**
      * Held or locked by another mechanic (the Riftwalker session's private list, deliberately copied like the Ninja
-     * hook's, plus the roots): swallowed by a Taotie, Last Stand, Last Escape, Kidnapper control, Control Expert
-     * stun, Seeker session, borrowed camera or rooted in place ({@link SelfMovementRoot}: a Hunter trap, or a surgery
-     * kit being applied in health mode). A teleport would carry the body out of its hold, or through its surgery.
-     * 被其他机制持有或锁定（隙行者会话的私有列表，与忍者钩爪一样有意复制，另加定身）：饕餮吞下、背水一战、脱险、
-     * 绑架者控制、控场专家眩晕、搜寻者会话、镜头被占用或被定在原地（{@link SelfMovementRoot}：猎人陷阱，或血量模式下正在使用的
-     * 手术包）。传送会把身体带出这些控制，或让手术在移动中继续。
+     * hook's, plus the Hunter root): swallowed by a Taotie, Last Stand, Last Escape, Kidnapper control, Control Expert
+     * stun, Seeker session, borrowed camera or rooted by a Hunter trap. A teleport would carry the body out of its hold.
+     * 被其他机制持有或锁定（隙行者会话的私有列表，与忍者钩爪一样有意复制，另加猎人定身）：饕餮吞下、背水一战、脱险、
+     * 绑架者控制、控场专家眩晕、搜寻者会话、镜头被占用或被猎人陷阱定身。传送会把身体带出这些控制。
      */
     static boolean isHeld(ServerPlayerEntity player) {
         KidnapperControlComponent kidnap = KidnapperControlComponent.KEY.get(player);
+        HunterPlayerComponent hunter = HunterPlayerComponent.KEY.get(player);
         return NoellesTaotieSeekerBridge.isSwallowed(player)
                 || SparkTraitsApi.isLastStandPending(player)
                 || SparkTraitsApi.isLastEscapeActive(player)
@@ -108,7 +107,7 @@ public final class AthleteDashService {
                 || ControlExpertStun.isStunned(player)
                 || SeekerRemoteSessionService.isLocked(player)
                 || player.getCameraEntity() != player
-                || SelfMovementRoot.isRooted(player);
+                || hunter.isRooted();
     }
 
     /**

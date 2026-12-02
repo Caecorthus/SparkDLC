@@ -504,9 +504,7 @@ Current build baseline:
     breaks the chain when the owner is over 32 blocks away, stops holding it in either hand, no longer passes
     `mayGrapple`, or is held (`NinjaGrappleService.isHeld`: the Rift session's private list, deliberately copied —
     Taotie swallow, Last Stand, Last Escape, Kidnapper control, Control Expert stun, Seeker session, foreign camera —
-    plus a Hunter root; a held player can neither throw nor pull) or rooted in place (`isHeldOrRooted`, the hook's
-    own gate: `isHeld` or `role.SelfMovementRoot.isRooted`, which adds a surgery kit being applied in health mode;
-    other skills' caster gates keep asking `isHeld`). A second right-click on a latched hook starts the
+    plus a Hunter root; a held player can neither throw nor pull). A second right-click on a latched hook starts the
     pull: the server syncs the feet target (`NinjaRules.grappleFeetTarget`, floor/wall/ceiling) as tracked data and the
     owner's client (`client/role/killer/ninja/NinjaGrappleClientPull`, START_CLIENT_TICK) sets its own velocity toward it, so walls
     and doors stop it through client physics and latency cannot overshoot; the server keeps fall distance at zero and
@@ -2591,8 +2589,7 @@ Current build baseline:
   - Dash (`AthleteFeatureService` registers the empty C2S `sparkdlc:use_athlete_dash`, the replay formatter and the
     lifecycle): `AthleteDashService.tryUse` gates through the pure `AthleteDashRules.verdict` (ACTIVE round, playing,
     alive and not a spectator, not held — swallowed, Last Stand, Last Escape, Kidnapper control, Control Expert stun,
-    Seeker session, borrowed camera, rooted in place (`role.SelfMovementRoot.isRooted`: a Hunter root, or a surgery
-    kit being applied in health mode) —, not riding or sleeping, not SparkTraits role-skill blocked, ready;
+    Seeker session, borrowed camera, Hunter root —, not riding or sleeping, not SparkTraits role-skill blocked, ready;
     Fear last, which sends Grand Witch's "skill blocked" line). `AthleteDashPath` then moves the whole bounding box
     forward in 1/16 steps with vanilla collision and the player's own shape context (an entity already overlapping
     the start box never blocks, like walking): flat first, else the smallest 1/16 rise up to the step height that

@@ -95,11 +95,10 @@ public final class WatheKnife {
     /**
      * Registered once from {@code SparkDLC#onInitialize}: the profile, and Wathe's knife carrying its plain click
      * ({@link BladeRules#KNIFE_PLAIN_DAMAGE}) as its main-hand attack damage, added to its default components (Fabric's
-     * {@code DefaultItemComponentEvents.MODIFY}, merged with what it has); vanilla's own attack keeps the bare hand it
-     * read before ({@code MeleeAttackDamage.keepVanillaAttack}).
+     * {@code DefaultItemComponentEvents.MODIFY}, merged with what it has), which vanilla's own attack reads too.
      * 由 {@code SparkDLC#onInitialize} 注册一次：配置，以及让 Wathe 小刀以主手攻击伤害携带其普通左键伤害
      * （{@link BladeRules#KNIFE_PLAIN_DAMAGE}），通过 Fabric 的 {@code DefaultItemComponentEvents.MODIFY} 加入其默认组件（与其已有
-     * 组件合并）；原版自身攻击仍按以往的空手计算（{@code MeleeAttackDamage.keepVanillaAttack}）。
+     * 组件合并），原版自身攻击同样读取它。
      */
     public static synchronized void register() {
         if (registered) {
@@ -111,7 +110,6 @@ public final class WatheKnife {
                 components.add(DataComponentTypes.ATTRIBUTE_MODIFIERS, MeleeAttackDamage.withAttackDamage(
                         components.getOrDefault(DataComponentTypes.ATTRIBUTE_MODIFIERS,
                                 AttributeModifiersComponent.DEFAULT), BladeRules.KNIFE_PLAIN_DAMAGE))));
-        MeleeAttackDamage.keepVanillaAttack(WatheItems.KNIFE, MeleeAttackDamage.BARE_HAND);
     }
 
     /**

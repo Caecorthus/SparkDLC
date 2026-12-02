@@ -572,7 +572,8 @@
     "health.medical.PlayerEntityMedicalStaminaMixin",
     "health.medical.LivingEntityMedicalUseLockMixin",
     "health.medical.RegenerationStatusEffectBodyHealMixin",
-    "health.LivingEntityMeleeAttackDamageMixin"
+    "health.LivingEntityEquipmentChangesInvoker",
+    "health.PlayerEntityAttackEquipmentMixin"
   ],
   "injectors": {
     "defaultRequire": 1

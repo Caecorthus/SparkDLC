@@ -23,9 +23,6 @@ import java.util.List;
 public final class TacticalTomahawkItem extends Item {
     public TacticalTomahawkItem(Settings settings) {
         super(settings.attributeModifiers(attributes()));
-        // Its attack-damage attribute is its body hit; vanilla's own attack keeps a bare hand (MeleeAttackDamage).
-        // 其攻击伤害属性代表部位受击；原版自身攻击仍按空手计算（MeleeAttackDamage）。
-        MeleeAttackDamage.keepVanillaAttack(this, MeleeAttackDamage.BARE_HAND);
     }
 
     /**

@@ -23,15 +23,6 @@ public class CeremonialSwordItem extends Item {
             SparkDLC.id("ceremonial_sword_movement_speed");
     private static final net.minecraft.util.Identifier ATTACK_RANGE_MODIFIER_ID =
             SparkDLC.id("ceremonial_sword_attack_range");
-    /**
-     * The attack damage vanilla's own attack reads with the sword (iron-sword style, 1 + 2 + 13). Its attribute shows
-     * the slash on the body-health pool instead ({@link GrandWitchRules#CEREMONIAL_SWORD_SLASH_DAMAGE}); every sword
-     * attack is answered by {@code CeremonialSwordCombatService} before vanilla's attack, so this number deals nothing.
-     * 原版自身攻击持该剑时读取的攻击伤害（铁剑式，1 + 2 + 13）。其属性改为显示部位血量池上的一斩
-     * （{@link GrandWitchRules#CEREMONIAL_SWORD_SLASH_DAMAGE}）；每一次剑击都在原版攻击之前由 {@code CeremonialSwordCombatService}
-     * 作答，因此这个数值不造成任何伤害。
-     */
-    public static final float VANILLA_ATTACK_DAMAGE = 16.0F;
 
     public static Settings createSettings() {
         return new Settings()
@@ -89,7 +80,6 @@ public class CeremonialSwordItem extends Item {
 
     public CeremonialSwordItem(Settings settings) {
         super(settings);
-        MeleeAttackDamage.keepVanillaAttack(this, VANILLA_ATTACK_DAMAGE);
     }
 
     public static boolean shouldStartDash(

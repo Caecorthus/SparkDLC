@@ -52,9 +52,6 @@ public final class CrossSwordItem extends Item {
      */
     public CrossSwordItem(Settings settings) {
         super(settings.attributeModifiers(MeleeAttackDamage.attackDamage(BladeRules.CROSS_SWORD_PLAIN_DAMAGE)));
-        // Its attack-damage attribute is its body hit; vanilla's own attack keeps a bare hand (MeleeAttackDamage).
-        // 其攻击伤害属性代表部位受击；原版自身攻击仍按空手计算（MeleeAttackDamage）。
-        MeleeAttackDamage.keepVanillaAttack(this, MeleeAttackDamage.BARE_HAND);
     }
 
     /**

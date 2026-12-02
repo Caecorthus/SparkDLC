@@ -17,6 +17,9 @@ import dev.caecorthus.sparkdlc.role.civilian.spiritualist.SpiritPossessionPlayer
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchComponent;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
+import dev.caecorthus.sparkdlc.role.civilian.athlete.AthleteComponent;
+import dev.caecorthus.sparkdlc.role.civilian.noa.NoaComponent;
+import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerComponent;
 import dev.caecorthus.sparkdlc.mixin.cooldown.ItemCooldownManagerAccessor;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -234,6 +237,15 @@ public final class TimekeeperWatchService {
         PartyAnimalSkillComponent.KEY.get(player).clearCooldown();
         TaotieHeadPlayerComponent.KEY.get(player).setCooldownTicks(0);
         SpiritPossessionPlayerComponent.KEY.get(player).setCooldownTicks(0);
+
+        // Civilian skills that keep a bare ready tick in their own component and run no window of their own: setting
+        // it to 0 makes the skill ready now (the opening cooldown included), like the counters above. Their
+        // forced-cooldown stores (cooldown.provider.RoleForcedCooldowns) only ever move the tick later, so they cannot
+        // serve a refresh. / 在自身组件里只保存就绪刻、且没有自身持续窗口的好人技能：置 0 即立刻就绪（含开局冷却），与上面的
+        // 计数一致。它们的强制冷却存储（cooldown.provider.RoleForcedCooldowns）只会把就绪刻推后，无法用于刷新。
+        PlannerComponent.KEY.get(player).setSkillReadyTick(0L);
+        AthleteComponent.KEY.get(player).setDashReadyTick(0L);
+        NoaComponent.KEY.get(player).setPaintReadyTick(0L);
     }
 
     private static void rewardAliveTimekeepers(ServerPlayerEntity victim) {

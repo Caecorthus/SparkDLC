@@ -99,7 +99,7 @@
   "item.sparkdlc.serial_pistol": "Serial Pistol",
   "item.sparkdlc.serial_pistol.tooltip": "The Serial Killer's Psycho Mode pistol; any holder can fire it; very short cooldown",
   "item.sparkdlc.serial_left_pistol": "Serial Offhand Pistol",
-  "item.sparkdlc.serial_left_pistol.tooltip": "The Serial Killer's off-hand Psycho Mode pistol; any holder can fire it; very short cooldown",
+  "item.sparkdlc.serial_left_pistol.tooltip": "The Serial Killer's off-hand Psycho Mode pistol; any holder can fire it from either hand; very short cooldown",
   "item.sparkdlc.m67": "M67 Grenade",
   "item.sparkdlc.m67.tooltip.line1": "Hold right-click for 1s, then release to throw. Explodes after 3.5s.",
   "item.sparkdlc.m67.tooltip.line2": "Cannot use during the first 90s. Throw cooldown: 10s.",

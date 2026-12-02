@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.item;
 
-import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.net.SerialPistolShootC2SPayload;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerHitGeometry;
@@ -29,14 +28,16 @@ public final class SerialPistolItem extends RevolverItem {
         super(settings);
     }
 
-    /** The main pistol fires only from the main hand, the left pistol only from the off hand. / 主手枪只在主手、左持枪只在副手开火。 */
-    public static boolean isPistolForHand(ItemStack stack, Hand hand) {
-        return hand == Hand.MAIN_HAND
-                ? stack.isOf(SparkDlcItems.serialPistol())
-                : hand == Hand.OFF_HAND && stack.isOf(SparkDlcItems.serialLeftPistol());
-    }
-
-    /** Either serial pistol, regardless of slot. / 任一把连环手枪（不论所在槽位）。 */
+    /**
+     * Either serial pistol, regardless of slot. This is also all a shot asks of the stack in the firing hand: a pistol
+     * fires from whichever hand holds it (2026-12-01). The Serial Killer's pair is seated main pistol in the hotbar,
+     * left pistol in the off hand, and never moves; any other holder's pistol lies where it was put (a purchase lands
+     * in a hotbar slot) and the slot guards never let it change hands, so a rule by hand would leave a left pistol in
+     * the main hand a dead item.
+     * 任一把连环手枪（不论所在槽位）。开火时对开火手上的物品堆也只问这一条：手枪在哪只手就从哪只手开火（2026-12-01）。
+     * 连环杀手的一对手枪固定为主手枪在快捷栏、左持枪在副手，且永不移动；其他持有者的手枪留在放入的位置（买到的会落在快捷栏），
+     * 栏位防护又不允许它换手，按手位区分的规则会让主手里的左持枪变成废品。
+     */
     public static boolean isSerialPistol(ItemStack stack) {
         return stack.getItem() instanceof SerialPistolItem;
     }

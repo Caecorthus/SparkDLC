@@ -28,6 +28,7 @@ import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverTomahawkServic
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianRecordedAction;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianStage;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterPeachwoodService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
@@ -434,6 +435,68 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
             round.restore();
         }
         context.complete();
+    }
+
+    /**
+     * The Peachwood Sword in any living holder's hand (owner 2026-12-01, an item is never bound to a role). A killer,
+     * whom the Otherworld never hands a sword to, holds one: with the window closed the hit is refused and the sweep
+     * takes the sword (the gate that stays); with it open the sweep leaves the sword, grants no second one, and a
+     * full-charge hit on the Specter is accepted and kills; a holder who is no longer alive loses the sword even
+     * while the window is open.
+     * 任何存活持有者手中的桃木剑（所有者 2026-12-01，物品永远不绑定角色）。里世界从不发剑给杀手，而一名杀手持有一把：窗口关闭时
+     * 这一击被拒绝，检查会收走剑（保留下来的门槛）；窗口开启时检查不动这把剑、也不再发第二把，对幽魂的满蓄力一击被接受并击杀；
+     * 不再存活的持有者即使在窗口开启期间也会失去剑。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void thePeachwoodSwordWorksForAnyLivingHolderWhileTheOtherworldIsOpen(TestContext context) {
+        Round round = new Round(context, "peachwood_any_holder");
+        SpecterOtherworldComponent window = SpecterOtherworldComponent.KEY.get(round.world);
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(false, WatheRoles.KILLER, SparkDlcRoles.specter());
+            check(!window.isActive(), "no Otherworld window is open when the test starts");
+            round.hold(new ItemStack(SparkDlcItems.peachwoodSword()));
+            round.aim(LEG_UP);
+
+            charge(attacker);
+            check(attackCallback(SpecterPeachwoodService.class, round) == ActionResult.FAIL,
+                    "with the window closed the hit is refused");
+            check(round.kills().isEmpty(), "a refused hit kills nobody");
+            peachwoodSweep(attacker);
+            check(peachwoodSwords(attacker) == 0, "with the window closed the sweep takes the sword");
+
+            window.start(200);
+            round.hold(new ItemStack(SparkDlcItems.peachwoodSword()));
+            peachwoodSweep(attacker);
+            check(peachwoodSwords(attacker) == 1,
+                    "with the window open a living holder keeps the sword and is granted no second one: "
+                            + peachwoodSwords(attacker));
+            peachwood(round);
+            round.checkKilledBy(attacker, GameConstants.DeathReasons.KNIFE,
+                    "a killer's full-charge hit on a Specter without layers");
+
+            ((GameWorldComponentAccessor) round.game).sparkdlc$getDeadPlayers().add(attacker.getUuid());
+            peachwoodSweep(attacker);
+            check(peachwoodSwords(attacker) == 0, "a holder who is no longer alive loses the sword");
+        } finally {
+            window.clear();
+            round.restore();
+        }
+        context.complete();
+    }
+
+    private static void peachwoodSweep(ServerPlayerEntity player) {
+        try {
+            Method maintain = SpecterPeachwoodService.class.getDeclaredMethod("maintain", ServerPlayerEntity.class);
+            maintain.setAccessible(true);
+            maintain.invoke(null, player);
+        } catch (ReflectiveOperationException failure) {
+            throw new GameTestException("cannot run the Peachwood sweep: " + failure);
+        }
+    }
+
+    private static int peachwoodSwords(ServerPlayerEntity player) {
+        return player.getInventory().count(SparkDlcItems.peachwoodSword());
     }
 
     // ---- The Savior's lightsaber / 救世主光剑 ----

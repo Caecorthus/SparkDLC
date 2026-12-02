@@ -6,7 +6,6 @@ import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.caecorthus.sparkdlc.util.hitscan.PlayerHitboxHistory;
 
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.UUID;
 import net.minecraft.entity.player.PlayerEntity;
@@ -17,7 +16,13 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.World;
 
-/** Applies one silent, non-refreshable delayed mark on right click. */
+/**
+ * Applies one silent, non-refreshable delayed mark on right click, for whoever holds the blade (owner 2026-12-01:
+ * the use reads no role; a living holder, the target rules and the blade's cooldown decide,
+ * {@link BlackRavenRules#canMark}).
+ * 右键施加一个无声、不可刷新的延迟标记，谁持有羽刃谁就能用（所有者 2026-12-01：使用不读取职业；由持有者存活、目标规则与羽刃
+ * 的冷却决定，{@link BlackRavenRules#canMark}）。
+ */
 public final class FeatherBladeItem extends Item {
     public FeatherBladeItem(Settings settings) {
         super(settings);
@@ -52,7 +57,6 @@ public final class FeatherBladeItem extends Item {
         UUID matchId = BlackRavenMatch.currentId();
         BlackRavenMarkPlayerComponent mark = target == null ? null : BlackRavenMarkPlayerComponent.KEY.get(target);
         boolean allowed = BlackRavenRules.canMark(
-                BlackRavenRules.isBlackRaven(GameWorldComponent.KEY.get(world).getRole(serverUser)),
                 GameFunctions.isPlayerPlayingAndAlive(serverUser),
                 target != null && VendettaInteractionService.isOrdinaryAliveOrBoundKillerTarget(serverUser, target),
                 target == serverUser,

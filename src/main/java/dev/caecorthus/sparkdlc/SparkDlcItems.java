@@ -81,7 +81,6 @@ import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaHandkerchiefItem;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaUmbrellaItem;
 import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordItem;
-import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordStabService;
 import dev.caecorthus.sparkdlc.role.civilian.noa.NoaRules;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonItem;
 import dev.caecorthus.sparkdlc.role.civilian.perfumer.CologneItem;
@@ -108,9 +107,9 @@ import dev.caecorthus.sparkdlc.role.civilian.usec.UsecMagazineItem;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleItem;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRules;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecSuppressorItem;
-import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeItem;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeLoadoutService;
+import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeService;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.gun.SphinxHaoFistAmmoItem;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.gun.SphinxHaoHandGunItem;
@@ -1922,18 +1921,21 @@ public final class SparkDlcItems {
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
                 attacker.getMainHandStack().isOf(ninjaKnife)
         );
-        // Cross Sword keeps the knife's left-click punching contract; where the body pool covers the victim the click
-        // is a blow, so it lands only where the stab may (CrossSwordStabService.mayPoke).
-        // 十字剑沿用与小刀一致的主手攻击规则；部位血量池覆盖受害者时左键是一次伤害，因此只落在刺击可落之处
-        // （CrossSwordStabService.mayPoke）。
+        // Cross Sword keeps the knife's left-click punching contract for every holder (owner 2026-12-01: an item is
+        // never bound to a role; until then a click at a player the body pool covers landed only for the Knight of
+        // the active duel on the duel target). Where the pool covers the victim the click is a 0.5 blow; what it
+        // costs is CrossSwordStabService.PROFILE's plain click.
+        // 十字剑对每名持有者都沿用与小刀一致的主手攻击规则（所有者 2026-12-01：物品永远不绑定角色；在此之前，打向血量池覆盖的
+        // 玩家的左键只对当前决斗的骑士打向决斗目标时落下）。血量池覆盖受害者时左键是一次 0.5 的伤害；其代价见
+        // CrossSwordStabService.PROFILE 的普通左键。
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
-                attacker.getMainHandStack().isOf(crossSword) && CrossSwordStabService.mayPoke(attacker, victim)
+                attacker.getMainHandStack().isOf(crossSword)
         );
+        // The Vendetta knife: the Vendetta's own rule for her, the knife's contract for any other holder
+        // (VendettaKnifeService.mayPunch). / 复仇刀：仇杀客沿用她自己的规则，其他持有者沿用小刀的规则
+        // （VendettaKnifeService.mayPunch）。
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
-                attacker.getMainHandStack().isOf(vendettaKnife)
-                        && (attacker == victim
-                        ? VendettaInteractionService.isActiveVendetta(attacker)
-                        : VendettaInteractionService.isExactPair(attacker, victim))
+                attacker.getMainHandStack().isOf(vendettaKnife) && VendettaKnifeService.mayPunch(attacker, victim)
         );
         // Shuriken kills through its explicit server path and must never fall back to vanilla melee damage.
         // 手里剑只通过明确的服务端路径击杀，不能回退为原版近战伤害。

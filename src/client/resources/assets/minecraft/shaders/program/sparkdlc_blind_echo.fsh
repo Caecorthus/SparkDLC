@@ -1,10 +1,12 @@
 #version 150
 
-// The Blind, final pass: black everywhere except white depth-edge line art inside the sound spheres and around
-// perceived bodies, plus identity-free ripples and distance-blurred silhouettes for perceived bodies behind walls.
-// Colour input is never read, so sky, fog, particles, outlines and every earlier filter are consumed.
-// 盲人最终步骤：除声波球内与被感知身体周围的白色深度边缘线稿外全黑；墙后的被感知身体另画无身份的涟漪与随距离
-// 模糊的人形轮廓。从不读取颜色，因此天空、雾、粒子、描边以及之前的所有滤镜都会被吞掉。
+// The Blind, final pass: black with depth-edge line art of the whole captured world, dim everywhere (the map's blocks;
+// non-player entities reach the depth only where an echo reveals them, BlindEchoReveal) and full white inside the sound
+// spheres and around perceived bodies, plus identity-free ripples and distance-blurred silhouettes for perceived bodies
+// behind walls. Colour input is never read, so sky, fog, particles, outlines and every earlier filter are consumed.
+// 盲人最终步骤：黑底上画出整个捕获世界的深度边缘线稿，各处为暗线（地图方块；非玩家实体只在回声显出处进入深度，见
+// BlindEchoReveal），声波球内与被感知身体周围为全白；墙后的被感知身体另画无身份的涟漪与随距离模糊的人形轮廓。
+// 从不读取颜色，因此天空、雾、粒子、描边以及之前的所有滤镜都会被吞掉。
 
 uniform sampler2D DiffuseSampler;    // blind_mask: r = hidden body coverage, g = distance / 64 / 被遮挡身体遮罩
 uniform sampler2D WorldDepthSampler; // world depth copied before particles, glass included / 粒子之前拷贝的世界深度（含玻璃）
@@ -37,6 +39,10 @@ const float RIPPLE_PERIOD = 0.9;
 const float WAVE_BRIGHTNESS = 0.12;
 const float WAVE_SHARPNESS = 12.0;
 const float RIPPLE_BRIGHTNESS = 0.4;
+// Owner 2026-12-02: the map's line art shows everywhere at this level so new players learn the map; an echo lifts its
+// area towards full white, so sounds still read on top of it.
+// 所有者 2026-12-02：地图线稿在各处以此亮度显示，方便新玩家认路；回声把其范围提亮到接近全白，声音仍清晰可辨。
+const float MAP_BRIGHTNESS = 0.5;
 
 vec3 viewPos(vec2 uv, float depth) {
     vec4 p = InvViewProj * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -220,9 +226,8 @@ void main() {
         float range = length(p);
         float wave;
         float reveal = max(pulseReveal(p, wave), playerReveal(p));
-        if (reveal > 0.003) {
-            line = edges(texCoord, p, range) * reveal * mix(1.0, 0.6, smoothstep(30.0, 150.0, range));
-        }
+        float lit = mix(MAP_BRIGHTNESS, 1.0, reveal);
+        line = edges(texCoord, p, range) * lit * mix(1.0, 0.6, smoothstep(30.0, 150.0, range));
         line = max(line, wave * WAVE_BRIGHTNESS);
     }
     float value = max(line, max(silhouettes(texCoord), ripples(texCoord)));

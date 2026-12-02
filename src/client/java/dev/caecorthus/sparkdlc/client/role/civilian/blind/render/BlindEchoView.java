@@ -29,6 +29,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.shape.VoxelShape;
@@ -45,7 +46,8 @@ import java.util.List;
  * {@code GameRenderer.postProcessor}).
  * <ol>
  *   <li>{@link #beginFrame} at {@code WorldRenderEvents.START}: picks this frame's perceived bodies and records the
- *   world pass's own draw of them (entity render protocol, {@link BlindSilhouettePass#beginFrame}).</li>
+ *   world pass's own draw of them (entity render protocol, {@link BlindSilhouettePass#beginFrame}), and fills the
+ *   {@link BlindEchoReveal} that keeps unrevealed non-player entities out of the world pass.</li>
  *   <li>{@link #captureWorld} at {@code WorldRenderEvents.BEFORE_DEBUG_RENDER}: records this frame's projection, view
  *   rotation and camera, and draws the perceived bodies into {@code blind_sil} ({@link BlindSilhouettePass}).</li>
  *   <li>{@link #captureDepth} at the head of the world's {@code ParticleManager#renderParticles} (both graphics
@@ -63,7 +65,8 @@ import java.util.List;
  * frame; {@link #reset()} on disconnect and resource reload.
  * 盲人的画面（C4、C13、D1）：私有后处理器（搜寻者模式，从不使用 {@code GameRenderer.postProcessor}）。
  * 0）{@link #beginFrame} 于 {@code WorldRenderEvents.START}：选出本帧被感知的身体，并录制世界 pass 自己对它们的绘制
- * （实体渲染协议，{@link BlindSilhouettePass#beginFrame}）。1）{@link #captureWorld} 于
+ * （实体渲染协议，{@link BlindSilhouettePass#beginFrame}），并填充 {@link BlindEchoReveal}，让未被显出的非玩家实体不进入
+ * 世界 pass。1）{@link #captureWorld} 于
  * {@code WorldRenderEvents.BEFORE_DEBUG_RENDER}：记录本帧投影、视角旋转与相机位置，并把被感知身体画到 {@code blind_sil}
  * （{@link BlindSilhouettePass}）。2）{@link #captureDepth} 位于世界渲染中
  * {@code ParticleManager#renderParticles} 的开头（两种画质分支都有）：在半透明地形（玻璃、Wathe 船体与隐私玻璃板）
@@ -107,6 +110,8 @@ public final class BlindEchoView {
     private static final BlindEchoUniforms UNIFORMS = new BlindEchoUniforms();
     private static final List<AbstractClientPlayerEntity> BODIES = new ArrayList<>();
     private static final List<BlindEchoUniforms.Body> BODY_CENTRES = new ArrayList<>();
+    /** This frame's reveal for non-player entities; empty hides them all. / 本帧非玩家实体的显出范围；为空时全部隐藏。 */
+    private static final BlindEchoReveal REVEAL = new BlindEchoReveal();
     /** {@link #beginFrame} picked this frame's {@link #BODIES}. / {@link #beginFrame} 已选出本帧的 {@link #BODIES}。 */
     private static boolean bodiesSelected;
 
@@ -125,14 +130,40 @@ public final class BlindEchoView {
             return;
         }
         bodiesSelected = false;
+        REVEAL.clear();
         MinecraftClient client = MinecraftClient.getInstance();
         if (!BlindView.isActive(client) || !seesOwnView(client) || IrisShaderPacks.inUseOrUnknown()) {
             BlindSilhouettePass.discardFrame();
             return;
         }
-        selectBodies(client, context.camera().getPos(), Util.getMeasuringTimeNano());
+        long now = Util.getMeasuringTimeNano();
+        selectBodies(client, context.camera().getPos(), now);
         BlindSilhouettePass.beginFrame(BODIES);
         bodiesSelected = true;
+        fillReveal(now, context.tickCounter().getTickDelta(true));
+    }
+
+    /**
+     * Whether this frame's echo lights any point of the box, so a non-player entity there may enter the frame
+     * ({@link BlindEchoReveal}); false on a frame that shows no echo (black). Render thread.
+     * 本帧回声是否点亮该碰撞箱内的任一点，从而允许那里的非玩家实体进入画面（{@link BlindEchoReveal}）；不显示回声的帧
+     * （全黑）为 false。渲染线程。
+     */
+    public static boolean reveals(Box box) {
+        return REVEAL.reveals(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+    }
+
+    /**
+     * The pulses and perceived bodies the echo pass will light, for the entity veto during this frame's world pass.
+     * 回声 pass 将要点亮的脉冲与被感知身体，供本帧世界 pass 中的实体否决使用。
+     */
+    private static void fillReveal(long now, float tickDelta) {
+        REVEAL.setPulses(BlindPerceptionClientState.get().activePulses(now), now);
+        for (AbstractClientPlayerEntity body : BODIES) {
+            REVEAL.addBody(MathHelper.lerp(tickDelta, body.lastRenderX, body.getX()),
+                    MathHelper.lerp(tickDelta, body.lastRenderY, body.getY()) + body.getHeight() * 0.5,
+                    MathHelper.lerp(tickDelta, body.lastRenderZ, body.getZ()));
+        }
     }
 
     /**
@@ -303,6 +334,7 @@ public final class BlindEchoView {
         bodiesSelected = false;
         BODIES.clear();
         BODY_CENTRES.clear();
+        REVEAL.clear();
     }
 
     private static boolean runPasses(MinecraftClient client) {

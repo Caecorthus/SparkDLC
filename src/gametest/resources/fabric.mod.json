@@ -40,7 +40,8 @@
       "dev.caecorthus.sparkdlc.gametest.VendingMachineGameTest",
       "dev.caecorthus.sparkdlc.gametest.MeleeAttackDamageGameTest",
       "dev.caecorthus.sparkdlc.gametest.AnyHolderGearGameTest",
-      "dev.caecorthus.sparkdlc.gametest.AnyHolderFiveItemsGameTest"
+      "dev.caecorthus.sparkdlc.gametest.AnyHolderFiveItemsGameTest",
+      "dev.caecorthus.sparkdlc.gametest.AnyHolderToolsGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

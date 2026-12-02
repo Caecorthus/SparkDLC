@@ -4,7 +4,6 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.sabotage.JunctionBoxCircuit;
 import dev.caecorthus.sparkdlc.sabotage.JunctionBoxService;
 import dev.caecorthus.sparkdlc.sabotage.JunctionBoxState;
-import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
 import dev.caecorthus.sparkdlc.sabotage.SabotageType;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.block.Block;
@@ -126,9 +125,9 @@ public final class JunctionBoxBlock extends HorizontalFacingBlock {
         if (stack.isOf(ModItems.REPAIR_TOOL)) {
             return Interaction.REPAIR;
         }
-        if (stack.isOf(SparkDlcItems.tablet())
-                && state.get(STATE) == JunctionBoxState.BROKEN
-                && SabotageAccess.hasSabotageIdentity(player)) {
+        // Whoever holds the tablet hacks a pried box (owner 2026-12-01); the server checks the rest and explains a
+        // refusal. / 拿着平板的人都能入侵已撬开的箱子（所有者 2026-12-01）；其余条件由服务端检查并说明拒绝原因。
+        if (stack.isOf(SparkDlcItems.tablet()) && state.get(STATE) == JunctionBoxState.BROKEN) {
             return Interaction.HACK;
         }
         return Interaction.NONE;

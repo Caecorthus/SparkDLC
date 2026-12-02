@@ -1,23 +1,23 @@
 package dev.caecorthus.sparkdlc.sabotage;
 
-import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoles;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRules;
 import dev.caecorthus.sparkdlc.tablet.TabletChannel;
 import dev.caecorthus.sparkdlc.tablet.TabletChannelResolver;
-import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
 /**
- * The one permission check of the sabotage system: tablet page, prying, hacking and triggering all ask it.
- * 破坏系统唯一的权限判定：平板页面、撬开、入侵与触发都只问它。
+ * The permission checks of the sabotage system: the tablet page, its notices and outlines and triggering ask the
+ * identity ({@link #canUse}, {@link #canPryOrHack}, {@link #canTrigger}); the junction-box tools ask only who holds
+ * them ({@link #mayUseBoxTool}, {@link #mayRepairBox}).
+ * 破坏系统的权限判定：平板页面、通知与描边以及触发只问身份（canUse、canPryOrHack、canTrigger）；接线箱工具只问谁拿着它
+ * （mayUseBoxTool、mayRepairBox）。
  *
  * <p>"May sabotage" is exactly "belongs to the killer tablet network by identity": real killers, the Impostor trait
  * and the NoellesRoles Undercover (who must not be exposed by a page teammates have), while the witch faction (checked
@@ -33,8 +33,6 @@ import java.util.UUID;
  * 用自己的轨道触发。</p>
  */
 public final class SabotageAccess {
-    public static final Identifier ENGINEER_ROLE_ID = Identifier.of("noellesroles", "engineer");
-
     private SabotageAccess() {
     }
 
@@ -57,12 +55,38 @@ public final class SabotageAccess {
     }
 
     /**
-     * Junction boxes: everyone with the page, except a stage-2 Undercover, whose own track needs no box.
-     * 接线箱：有破坏页的人都可以，二阶段卧底除外（它自己的轨道不需要箱子）。
+     * What the sabotage identity gets around junction boxes without a tool: the instinct outline of the boxes
+     * ({@code SabotageStatusS2CPacket#canSabotage}) and a weapon hit that counts as prying
+     * ({@code JunctionBoxService.damageByWeapon}). Everyone with the page, except a stage-2 Undercover, whose own track
+     * needs no box. Prying and hacking by hand ask {@link #mayUseBoxTool} instead.
+     * 破坏身份在接线箱上不靠工具就有的东西：本能键下的接线箱描边（SabotageStatusS2CPacket#canSabotage），以及算作撬箱的武器命中
+     * （JunctionBoxService.damageByWeapon）。有破坏页的人都可以，二阶段卧底除外（它自己的轨道不需要箱子）。亲手撬开与入侵改问
+     * mayUseBoxTool。
      */
     public static boolean canPryOrHack(ServerPlayerEntity player) {
         return canUse(player) && UndercoverRules.mayPryOrHack(UndercoverRoles.isUndercover(player),
                 UndercoverRoles.isStage2(player));
+    }
+
+    /**
+     * The junction-box tools (owner 2026-12-01: a standalone item is never bound to a role): whoever is alive in an
+     * ACTIVE round and holds a pry tool may pry a box, and whoever holds the tablet may hack a pried one; the caller
+     * checks the held item. The holder's role is not read. The one exception is the Undercover's own stage rule: a
+     * stage-2 Undercover neither pries nor hacks, because its own track needs no box (the same shape as its mask and
+     * tomahawk, {@code UndercoverRules.gearWorks}). What the unlocked sabotage then offers stays with the page's
+     * holders ({@link #canTrigger}).
+     * 接线箱工具（所有者 2026-12-01：单独作为物品的东西永远不绑定角色）：在 ACTIVE 对局中存活且拿着撬锁工具的人都能撬箱，拿着平板
+     * 的人都能入侵已撬开的箱子；手持物品由调用方检查。不读取持有者的职业。唯一的例外是卧底自己的阶段规则：二阶段卧底既不撬也不
+     * 入侵，因为它自己的轨道不需要箱子（与它的面具和战斧同形，见 UndercoverRules.gearWorks）。解锁后的破坏能做什么仍只属于
+     * 拥有破坏页的人（canTrigger）。
+     */
+    public static boolean mayUseBoxTool(ServerPlayerEntity player) {
+        if (player == null || !GameFunctions.isPlayerPlayingAndAlive(player)) {
+            return false;
+        }
+        GameWorldComponent game = GameWorldComponent.KEY.get(player.getServerWorld());
+        return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                && UndercoverRules.mayPryOrHack(UndercoverRoles.isUndercover(player), UndercoverRoles.isStage2(player));
     }
 
     /** Triggering: an Undercover only once it has put the CQCM mask on (stage 2). / 触发：卧底只有戴过 CQCM 面具（第二阶段）后才行。 */
@@ -80,13 +104,14 @@ public final class SabotageAccess {
         return UndercoverRoles.isStage2(player) ? player.getUuid() : null;
     }
 
-    /** The real Engineer, or a Coroner disguised as one, may repair junction boxes. / 真工程师或伪装成工程师的验尸官可以修复接线箱。 */
-    public static boolean isEngineer(ServerPlayerEntity player) {
-        if (player == null || !GameFunctions.isPlayerPlayingAndAlive(player)) {
-            return false;
-        }
-        Role role = GameWorldComponent.KEY.get(player.getServerWorld()).getRole(player);
-        return (role != null && ENGINEER_ROLE_ID.equals(role.identifier())) || CoronerService.hasEngineerDisguise(player);
+    /**
+     * Whoever is alive in the round and holds the repair tool may repair a junction box (owner 2026-12-01; it used to
+     * be the Engineer, or a Coroner in that disguise). The caller checks the held tool and its cooldown.
+     * 在对局中存活且拿着维修工具的人都能修复接线箱（所有者 2026-12-01；此前仅限工程师或伪装成工程师的验尸官）。手持的工具及其
+     * 冷却由调用方检查。
+     */
+    public static boolean mayRepairBox(ServerPlayerEntity player) {
+        return player != null && GameFunctions.isPlayerPlayingAndAlive(player);
     }
 
     /** Anyone alive in a running round may repair a circuit breaker, killers included. / 进行中的对局里任何存活玩家都能修电闸，杀手也可以。 */

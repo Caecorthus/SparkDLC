@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerCarState;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerDeviceKind;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerExitReason;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerLifecycleService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerSessionMode;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerStatusComponent;
@@ -104,20 +105,29 @@ public final class SeekerDeviceService {
 
     // ---- Car: deploy, recall, deplete ----
 
-    /** READY car item use. / READY 状态下使用小车物品。 */
+    /**
+     * Car item use while no car of the holder is out: READY, or NONE for a holder who never got the loadout (a looted,
+     * bought or given car), who adopts the car on this first use ({@code SeekerState.adopt}: READY, no cooldown) once
+     * every gate passed. The gates read no role (owner 2026-12-01).
+     * 持有者没有小车在场时使用小车物品：READY，或从未获得开局装备的持有者的 NONE（缴获、买来或被给予的小车）；后者在所有门槛
+     * 通过后于这第一次使用时接管小车（{@code SeekerState.adopt}：READY，不写冷却）。这些门槛不读取职业（所有者 2026-12-01）。
+     */
     public static TypedActionResult<ItemStack> deployCar(ServerPlayerEntity owner, Hand hand) {
         ItemStack stack = owner.getStackInHand(hand);
         if (!(stack.getItem() instanceof SeekerCarItem)) {
             return TypedActionResult.pass(stack);
         }
+        SeekerLifecycleService.bindToCurrentMatch(owner);
         SeekerStatusComponent status = SeekerStatusComponent.KEY.get(owner);
-        if (status.carState() != SeekerCarState.READY
+        if ((status.carState() != SeekerCarState.READY && status.carState() != SeekerCarState.NONE)
                 || status.sessionMode() != SeekerSessionMode.NONE
                 || owner.getItemCooldownManager().isCoolingDown(stack.getItem())
                 || !SeekerTargeting.canUseDevice(owner, stack)) {
             actionBar(owner, DEVICE_BLOCKED);
             return TypedActionResult.fail(stack);
         }
+        // No-op for a READY car. / 对 READY 的小车为空操作。
+        status.apply(status.state().adopt());
         ServerWorld world = owner.getServerWorld();
         Box playArea = MapVariablesWorldComponent.KEY.get(world).getPlayArea();
         Vec3d spot = findCarSpawn(world, owner, playArea);
@@ -239,10 +249,11 @@ public final class SeekerDeviceService {
     // ---- Camera ----
 
     /**
-     * Camera item use on a block. A use is one successful placement: it consumes one camera and puts the camera item
+     * Camera item use on a block, by whoever holds the item (no role is read; the camera then belongs to that
+     * holder). A use is one successful placement: it consumes one camera and puts the camera item
      * on its 45 s cooldown (owner spec 2026-11-28); a refused placement costs neither. Vanilla already skips
      * {@code useOnBlock} for an item that is cooling down; the check here is the server's own backstop.
-     * 对方块使用摄像头物品。一次使用即一次成功放置：消耗一个摄像头，并让摄像头物品进入 45 秒冷却（所有者规格 2026-11-28）；
+     * 对方块使用摄像头物品，谁持有谁能用（不读取职业；摄像头随后属于该持有者）。一次使用即一次成功放置：消耗一个摄像头，并让摄像头物品进入 45 秒冷却（所有者规格 2026-11-28）；
      * 被拒绝的放置两者都不消耗。原版对冷却中的物品本就不调用 {@code useOnBlock}；此处的检查是服务端自己的兜底。
      */
     public static ActionResult placeCamera(ServerPlayerEntity owner, ItemUsageContext context) {
@@ -250,6 +261,7 @@ public final class SeekerDeviceService {
         if (!(stack.getItem() instanceof SeekerCameraItem)) {
             return ActionResult.PASS;
         }
+        SeekerLifecycleService.bindToCurrentMatch(owner);
         SeekerStatusComponent status = SeekerStatusComponent.KEY.get(owner);
         if (status.sessionMode() != SeekerSessionMode.NONE
                 || owner.getItemCooldownManager().isCoolingDown(stack.getItem())

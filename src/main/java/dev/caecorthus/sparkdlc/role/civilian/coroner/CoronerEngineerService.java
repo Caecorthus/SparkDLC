@@ -5,6 +5,7 @@ import dev.doctor4t.wathe.api.event.DoorStateChanged;
 import dev.doctor4t.wathe.block.SmallDoorBlock;
 import dev.doctor4t.wathe.block_entity.DoorBlockEntity;
 import dev.doctor4t.wathe.block_entity.SmallDoorBlockEntity;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheSounds;
@@ -18,14 +19,26 @@ import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import org.agmas.noellesroles.ModItems;
+import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.item.RepairToolItem;
 import org.agmas.noellesroles.packet.EngineerDoorHighlightS2CPacket;
 
 /**
- * 验尸官伪装工程师时借用 NoellesRoles 工程师维修工具能力。
+ * The NoellesRoles repair tool's door actions (repair a pried door, unjam, lock) for every holder NoellesRoles itself
+ * leaves out, and the Engineer's door notices for a Coroner in that disguise.
+ * NoellesRoles 维修工具的门上操作（修好被撬的门、解开卡住的门、锁门），面向 NoellesRoles 自己不处理的所有持有者；以及伪装成工程师的
+ * 验尸官所获得的工程师门提示。
  *
- * <p>NoellesRoles 原实现直接在事件里判断真实 ENGINEER，因此验尸官拿到维修工具后不会进入那段逻辑。
- * 这里只在“真实职业是验尸官且当前有效伪装是工程师”时接管，避免影响真实工程师。</p>
+ * <p>NoellesRoles' own listener only acts for {@code isRole(player, ENGINEER)}, so the tool did nothing on a door in
+ * anybody else's hands. Since 2026-12-01 (owner: a standalone item is never bound to a role) this listener takes every
+ * other living participant who holds the tool, with the same three actions and the tool's own cooldown; until then it
+ * took only a Coroner in the Engineer disguise. The real Engineer stays with NoellesRoles' listener (same predicate,
+ * so exactly one of the two acts). The door notices and highlight are the Engineer's passive and stay with the
+ * Engineer and a Coroner in that disguise.
+ * NoellesRoles 原实现只在 {@code isRole(player, ENGINEER)} 时生效，因此维修工具在其他人手里对门毫无作用。自 2026-12-01 起
+ * （所有者：单独作为物品的东西永远不绑定角色），本监听器接管其余所有持有该工具的存活参与者，三种操作与工具自身的冷却都相同；此前它
+ * 只接管伪装成工程师的验尸官。真实工程师仍由 NoellesRoles 的监听器处理（判定相同，因此两者恰有一个生效）。门提示与高亮是工程师的
+ * 被动，仍只属于工程师与伪装成工程师的验尸官。</p>
  */
 public final class CoronerEngineerService {
     private static boolean registered;
@@ -49,7 +62,7 @@ public final class CoronerEngineerService {
         if (!context.getHandItem().isOf(ModItems.REPAIR_TOOL) || !context.isServerSide()) {
             return DoorInteraction.DoorInteractionResult.PASS;
         }
-        if (!(context.getPlayer() instanceof ServerPlayerEntity player) || !CoronerService.hasEngineerDisguise(player)) {
+        if (!(context.getPlayer() instanceof ServerPlayerEntity player) || !handlesDoorUse(player)) {
             return DoorInteraction.DoorInteractionResult.PASS;
         }
         if (player.getItemCooldownManager().isCoolingDown(ModItems.REPAIR_TOOL)) {
@@ -115,6 +128,18 @@ public final class CoronerEngineerService {
         finishRepairToolAction(player, world, lowerPos, "tip.engineer.locked", "lock",
                 WatheSounds.BLOCK_DOOR_LOCKED, 0.8F);
         return DoorInteraction.DoorInteractionResult.HANDLED;
+    }
+
+    /**
+     * A living participant NoellesRoles' own repair-tool listener passes over: anybody but its Engineer (the same
+     * {@code isRole} test, which the Black Raven's acting overlay widens on both listeners alike). No role is read
+     * beyond leaving the Engineer to that listener.
+     * NoellesRoles 自身的维修工具监听器不处理的存活参与者：除它的工程师之外的任何人（同一个 {@code isRole} 判定，黑羽鸦的扮演
+     * 覆盖对两个监听器同样放宽）。除了把工程师留给那个监听器之外，不读取职业。
+     */
+    static boolean handlesDoorUse(ServerPlayerEntity player) {
+        return GameFunctions.isPlayerPlayingAndAlive(player)
+                && !GameWorldComponent.KEY.get(player.getWorld()).isRole(player, Noellesroles.ENGINEER);
     }
 
     private static void finishRepairToolAction(

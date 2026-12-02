@@ -197,7 +197,7 @@ public final class DroneCombatService {
             int charge = drone.charge();
             drone.discard();
             if (ownerUuid != null) {
-                // Core makes this a no-op for a dead/offline/non-Bomber owner. / 主人死亡/离线/非炸弹客时核心不会返还。
+                // Core makes this a no-op for a dead or offline owner. / 主人死亡或离线时核心不会返还。
                 DroneService.returnGrenadeDrone(world, ownerUuid, charge, DroneRules.GRENADE_LOST_COOLDOWN_TICKS);
             }
         } finally {

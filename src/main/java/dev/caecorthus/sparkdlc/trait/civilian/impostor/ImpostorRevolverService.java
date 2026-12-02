@@ -8,6 +8,9 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 
 import java.util.Collection;
@@ -42,6 +45,28 @@ public final class ImpostorRevolverService {
      *  保留地面拾取调用点的可读性，同时复用更严格的非商店拿枪策略。 */
     public static boolean shouldBlockGroundGunPickup(Collection<Identifier> traits, boolean gunStack) {
         return shouldBlockNonShopGunAcquisition(traits, gunStack);
+    }
+
+    /**
+     * Server, {@code ScreenHandler#onClosed} of the Impostor's own inventory screen: puts the gun lifted onto the cursor
+     * straight back into a free main slot (in the limited inventory's visible-first order), bypassing the insert guard
+     * above because the gun is already the Impostor's own. Only while the player is alive and connected, the case in
+     * which vanilla would offer the cursor stack back too; {@code false} (nothing changed) otherwise or when full.
+     * 服务端，内鬼自己背包界面的 {@code ScreenHandler#onClosed}：把拿到光标上的枪直接放回一个空的主背包槽位（按受限物品栏
+     * 先可见行的顺序），绕过上面的入包拦截，因为这把枪本来就是内鬼自己的。仅在玩家存活且在线时（原版也会把光标物品 offer
+     * 回去的情形）；否则或背包已满时返回 {@code false}，不做任何改动。
+     */
+    public static boolean returnCursorGunToOwnInventory(ServerPlayerEntity player, ItemStack cursorGun) {
+        if (cursorGun.isEmpty() || !player.isAlive() || player.isDisconnected()) {
+            return false;
+        }
+        PlayerInventory inventory = player.getInventory();
+        int slot = inventory.getEmptySlot();
+        if (slot < 0) {
+            return false;
+        }
+        inventory.setStack(slot, cursorGun.copy());
+        return true;
     }
 
     private static void addRevolver(PlayerEntity player, BuildShopEntries.ShopContext context) {

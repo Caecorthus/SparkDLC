@@ -16,6 +16,13 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 /**
  * Owner-only Ceremonial Sword readiness, separate from skill cooldowns.
  * 仅拥有者可见的仪礼剑就绪状态，不占用技能或物品冷却。
+ *
+ * <p>Despite its name the component reads no role: every player has one, it ticks and syncs to its own player
+ * whatever the role, and the sword's combat ({@code CeremonialSwordCombatService}) and HUD
+ * ({@code GrandWitchSwordHud}) read it for whoever holds a sword. The id is published, so the name stays.
+ * 组件虽以大魔女命名，但不读取职业：每名玩家都有一个，无论职业都会计时并同步给玩家本人；仪礼剑的战斗
+ * （{@code CeremonialSwordCombatService}）与 HUD（{@code GrandWitchSwordHud}）为任何持剑者读取它。组件 id 已发布，
+ * 因此名称保持不变。</p>
  */
 public final class GrandWitchRuntimeComponent
         implements AutoSyncedComponent, ServerTickingComponent, ClientTickingComponent {

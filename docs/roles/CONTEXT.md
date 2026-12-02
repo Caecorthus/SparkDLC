@@ -2021,6 +2021,18 @@ Current build baseline:
   `GrandWitchSwordCooldownMixin` draws a slot badge (kill seconds plus five dash pips) above whichever hotbar or
   off-hand slot holds the sword. While the sword is held, the badge replaces Wathe's own cooldown number. The
   bottom-right role lines no longer show the kill or dash timers.
+  Both mixins belong to the item and ask no role (owner 2026-12-01, "仪礼剑对非大魔女没有显示 cd UI"; until then both
+  also asked `GrandWitchClientPresentation.isGrandWitch`, so another holder saw neither the kill cooldown nor the
+  marks): their gates are the confirmed server and `GameFunctions.isPlayerPlayingAndAlive` (the crosshair also first
+  person, HUD shown, sword in the main hand). Where the badge is not drawn (no round, a dead holder) Wathe's number
+  is not cancelled either. The timers they read are the holder's own whatever the role: the 30 s kill cooldown in
+  `sparkdlc:grand_witch_runtime` (registered for every player, ticked on both sides, `shouldSyncWith` the player
+  alone) and the sword's vanilla item cooldown for the dash. What stays the Grand Witch's is her grant: the
+  bottom-right "未解锁 (n/2任务)" line (`GrandWitchClientPresentation.renderHud`, behind `isGrandWitch`) and the sword
+  row of her inventory skill card (`OwnerInventoryPresenter`, unlock progress and kill / dash seconds). Server:
+  `WitchFactionFeatureService.assignForRole` no longer deletes the sword of a player assigned another role (it
+  retires only the legacy sword window and its music); death, reset and round end still delete it
+  (`clearPlayerRuntime`). Game test `MeleeBodyHitGameTest#theCeremonialSwordServesAHolderWhoIsNoGrandWitch`.
 - `role/witch/abysslistener/`: Abyss Listener (`sparkdlc:abyss_listener`, 聆渊者) frozen tuning constants and pure
   predicates (`AbyssListenerRules`), the role definition (`AbyssListenerRole`), its special-accomplice pool entry and
   feature wiring (`AbyssListenerFeatureService`), the role-owned shop (`AbyssListenerShopService`), replay formatters
@@ -4435,8 +4447,12 @@ player's state again to a viewer who stops being a Party Animal); the Ghost Trig
 (`SpecterRules.mayPlaceGhostTrigger`); the Virus (`VirusService.useVirus` with `PathogenRules.virusVerdict`; the two refusals that name what the target
 is, a Pathogen or already a carrier, keep their wording only for a user who may know it, `PathogenVisibility.isPathogen`
 / `seesCarriers`, and read "unavailable" for everyone else, so a looted Virus is no role test); the Rift
-Gate (`RiftGatePlacementService.userFailure`); and the Skateboard (`VultureSkateboardService.mayRide`; the lock
-window follows whoever holds a board or is riding, and `SkateboardHud` shows its line to any living holder).
+Gate (`RiftGatePlacementService.userFailure`); the Skateboard (`VultureSkateboardService.mayRide`; the lock
+window follows whoever holds a board or is riding, and `SkateboardHud` shows its line to any living holder); and the
+Ceremonial Sword (owner 2026-12-01: its slash, dash, movement bonus and both cooldowns never read the role on the
+server, and since that day neither do its slot badge and crosshair marks, `GrandWitchSwordCooldownMixin` /
+`GrandWitchSwordCrosshairMixin`; a role change no longer deletes it; the 2-task unlock, the free grant and the
+"未解锁" line stay the Grand Witch's).
 Gear that is no longer stripped: the Bandit revolver with its parts and rounds (`BanditRevolverService.reconcile`
 only grants; `handleAction` and `BanditRevolverShotService.authorizedRevolver` ask playing-and-alive, creative
 exempt); the serial pistols (`SerialPistolInventoryRules.isEntitled(playingAndAlive, serialKiller, psychoTicks)` =

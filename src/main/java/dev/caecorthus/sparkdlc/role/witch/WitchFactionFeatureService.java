@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.witch;
 
+import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.witch.accomplice.shop.AccompliceShopService;
@@ -37,10 +38,19 @@ public final class WitchFactionFeatureService {
         AccompliceShopService.register();
     }
 
+    /**
+     * A role other than the Grand Witch retires only the role's own state (the legacy sword window and its music).
+     * The Ceremonial Sword itself is an item and is never taken from a living holder because of the holder's role
+     * (owner 2026-12-01; the any-holder rule of 2026-11-30): a role change keeps it, like every other kept item.
+     * Death, reset and round end still delete it ({@link #clearPlayerRuntime}).
+     * 非大魔女的身份只清理该职业自身的状态（旧的仪礼剑窗口及其配乐）。仪礼剑本身是物品，绝不因持有者的职业而从存活的
+     * 持有者手中收走（所有者 2026-12-01；2026-11-30 的“谁持有谁能用”规则）：更换身份时与其他保留物品一样保留。
+     * 死亡、重置与对局结束时仍会删除它（{@link #clearPlayerRuntime}）。
+     */
     public static void assignForRole(ServerPlayerEntity player, Role role) {
         WitchFactionEconomyPolicy.assignStartingLoadout(player, role);
         if (!WitchFactionRules.isGrandWitch(role)) {
-            GrandWitchActiveSkillService.clearCeremonialSword(player, false);
+            GrandWitchActiveSkillService.finishCeremonialSwordWindow(player, WitchPlayerComponent.KEY.get(player));
         }
     }
 

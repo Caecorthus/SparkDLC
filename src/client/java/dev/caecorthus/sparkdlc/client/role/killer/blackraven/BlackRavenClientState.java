@@ -35,6 +35,22 @@ public final class BlackRavenClientState {
                 BlackRavenClientState::evaluatePerceptionActive);
     }
 
+    /**
+     * Who may have the ledger book open: a living, non-spectating participant of a running round on a confirmed
+     * server, whatever the role (owner 2026-12-01: the ledger and the mask open for whoever holds them; the server's
+     * use gates read no role either). The Raven's passives keep asking {@link #isEligible}.
+     * 谁可以打开感知册：已确认服务端上进行中对局里存活且非旁观的参与者，不论职业（所有者 2026-12-01：感知册与假面为任何
+     * 持有者打开；服务端的使用判定同样不读取职业）。黑羽鸦的被动仍询问 {@link #isEligible}。
+     */
+    public static boolean canReadLedger(@Nullable PlayerEntity player) {
+        if (!SparkDlcServerConnection.isConfirmedServer() || player == null) {
+            return false;
+        }
+        return GameWorldComponent.KEY.get(player.getWorld()).isRunning()
+                && GameFunctions.isPlayerPlayingAndAlive(player)
+                && !GameFunctions.isPlayerSpectatingOrCreative(player);
+    }
+
     private static boolean evaluateEligible(@Nullable PlayerEntity player) {
         if (!SparkDlcServerConnection.isConfirmedServer() || player == null) {
             return false;

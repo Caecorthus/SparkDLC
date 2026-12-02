@@ -24,6 +24,14 @@ import net.minecraft.world.World;
  * server re-validates on select.
  * 绑定的变身物品：经服务端校验的使用会开启一次选择会话并打开“未登场的善良职业”页。从不设置原版物品冷却（否则会拒绝使用），
  * 伪装组件才是权威。变身尚未解锁或冷却中也允许打开：界面显示倒计时，服务端在选择时重新校验。
+ * Owner 2026-12-01 ("凡是单独作为物品永远不绑定角色"): any living participant who holds the mask opens that page. Taking
+ * a role from it is the one part that still needs the raw Black Raven: the acting overlay, the per-identity stashes
+ * and the wallets are built around the Raven as the single home identity, and another role would keep its own
+ * abilities beside the claimed ones. A holder of another role therefore gets the page read-only (session 0) and one
+ * line saying so; nothing is refused silently.
+ * 所有者 2026-12-01（“凡是单独作为物品永远不绑定角色”）：任何持有假面的存活参与者都能打开该页。从中取用职业是唯一仍需
+ * 真实职业为黑羽鸦的部分：扮演覆盖层、各身份存档与钱包都以黑羽鸦作为唯一的原身份构建，而其他职业会在取得的能力之外保留
+ * 自己的能力。因此其他职业的持有者得到只读的页面（会话为 0）以及一行说明；不存在无提示的拒绝。
  */
 public final class BlackRavenMaskItem extends Item {
     public BlackRavenMaskItem(Settings settings) {
@@ -40,9 +48,14 @@ public final class BlackRavenMaskItem extends Item {
                 || !stack.isOf(SparkDlcItems.blackRavenMask())
                 || !GameWorldComponent.KEY.get(world).isRunning()
                 || !GameFunctions.isPlayerPlayingAndAlive(player)
-                || !BlackRavenRules.isBlackRaven(GameWorldComponent.KEY.get(world).getRole(player))
-                || !BlackRavenDisguiseService.isBoundToCurrentMatch(player)
                 || !ServerPlayNetworking.canSend(player, OpenBlackRavenDisguiseS2CPacket.ID)) {
+            return TypedActionResult.fail(stack);
+        }
+        boolean raven = BlackRavenRules.isBlackRaven(GameWorldComponent.KEY.get(world).getRole(player));
+        if (!raven) {
+            BlackRavenDisguiseService.bindReader(player);
+        }
+        if (!BlackRavenDisguiseService.isBoundToCurrentMatch(player)) {
             return TypedActionResult.fail(stack);
         }
         if (GrandWitchFearService.denyRoleSkillIfFeared(player)) {
@@ -51,6 +64,13 @@ public final class BlackRavenMaskItem extends Item {
         if (SparkTraitsApi.isRoleSkillBlocked(player)) {
             player.sendMessage(Text.translatable(BlackRavenDisguiseRules.messageKey("blocked")), true);
             return TypedActionResult.fail(stack);
+        }
+        if (!raven) {
+            // Read-only page: session 0 makes no row clickable, and no selection session is opened.
+            // 只读页面：会话 0 使任何行都不可点击，也不开启选择会话。
+            ServerPlayNetworking.send(player, new OpenBlackRavenDisguiseS2CPacket(0));
+            player.sendMessage(Text.translatable(BlackRavenDisguiseRules.messageKey("raven_only")), true);
+            return TypedActionResult.success(stack);
         }
         int session = BlackRavenDisguiseSessions.open(player.getUuid(), player.getServerWorld().getTime());
         ServerPlayNetworking.send(player, new OpenBlackRavenDisguiseS2CPacket(session));

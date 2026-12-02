@@ -6783,6 +6783,45 @@ Seeker car.
   list but drops it silently (`GrandWitchFearService.isSilentlyBlockedPayload`). The Blind's server sound probe treats a
   hidden body as SILENT and the cane never lists it; the crow is an ordinary non-player source.
 
+Blackout sight (sabotage feature, `sabotage/BlackoutSight*`, `sabotage/BlackoutLineSight*`,
+`sabotage/BlackoutBlindnessLedger`). One owner-only S2C payload, `sparkdlc:sync_blackout_sight`
+(`SyncBlackoutSightS2CPacket`: `active`, `lineSight`, then the receiver's own tablet links), carries both halves:
+- **Instinct.** `BlackoutSightRules.keyMayReveal`: in the dark the instinct key reveals only teammates who already
+  know each other (killer tablet links, the witch faction, the Corrupt Cop with Team Jiahao); the client releases the
+  key per target (`BlackoutSightClient.highlight`).
+- **Line vision** (owner 2026-12-02). A player blinded by the blackout itself gets an 8-block line view of blocks,
+  drawn on the client when `BlackoutSightClient.lineSightGranted()`. The server decides
+  (`BlackoutLineSightRules.granted`): a Wathe blackout is on, the player is Wathe-playing-and-alive and not a
+  spectator, Wathe applied its blackout Blindness to the player this tick or the last, the player has Blindness, has
+  no Night Vision, and no other source blinds them. So killers, the Veteran, the Undercover, the Savior and anyone on
+  gin (Night Vision) get nothing; the Blind, crow form, gin immunity, witch-faction immunity and every other
+  `BlackoutEffect.BEFORE` cancel get nothing (never marked); a lights-sabotage outage blinds nobody and grants
+  nothing; and a player also blinded by anything else stays fully blind while that lasts.
+- **Which Blindness is the blackout's** (`BlackoutBlindnessLedger`). `SabotageBlackoutEffectsMixin` runs Wathe's own
+  Blindness call inside `applyingBlackoutBlindness`; `mixin/sabotage/BlackoutBlindnessObserverMixin` observes, without
+  cancelling, the `onApplied` step of `LivingEntity#addStatusEffect` (reached when the effect was added, lengthened or
+  absorbed; not when refused or cancelled, e.g. by the Wraith isolation) and `onStatusEffectRemoved`. Blindness that
+  lands during Wathe's call marks the player with the server tick; Wathe repeats it every tick of a blackout after
+  `BlackoutEffect.BEFORE`, so a cancel that starts mid-blackout (crow form) ends the grant within a tick whatever the
+  listener order. Any other Blindness, from this mod, NoellesRoles (a base spirit drunk without ice) or anything
+  else, is recorded with the tick it runs out (vanilla infinite = forever) and forgotten the moment Blindness leaves
+  the player. That covers, with no registration: the Grand Witch Blindness spell, the Shriek Gun, Potion Gunner
+  shells, Noa's dog punishment, the Control Expert Taser and Shock Device, Sherry's wrong deduction, the restricted
+  Wraith, Taotie heads, Natsume hypnosis, Black Raven Perception, the Specter trigger, the Fire Poker's mana hit,
+  Close Quarters' parry, the Last Stand and Depression fake deaths (and their effect restores), and the NoellesRoles
+  base spirit.
+- **Vetoes** (`BlackoutLineSightVetoes.register(Predicate<ServerPlayerEntity>)`): blinding that is not Blindness
+  registers from its own wiring; the sabotage feature names no role. Registrants: the Holy Flash
+  (`HolyFlashFeatureService`, `HolyFlashComponent#isActive`) and the Kidnapper's Knockout Drug control
+  (`KidnapperKnockoutService`, `KidnapperControlGuards::isLocked`). The Perfumer's Cooling Oil only blurs, so it is
+  not a veto. A new blinding source that is not vanilla Blindness adds itself here.
+- **Sync.** `BlackoutSightService` sends a player only when their payload changed: on a blackout edge and once a
+  second while it lasts (links and grant), every tick in between for the grant alone, and on join, respawn, world
+  change and round reset (`clear`, which also forgets the ledger rows of that world's players). The payload is S2C
+  only, so it has no row in `config/payload-policy/actions.tsv` (C2S only); both sides run the same jar version
+  (handshake), so the added boolean needs no compatibility path. It carries a yes/no about the receiver alone: no
+  role, UUID other than the receiver's own links, or name.
+
 ## Hot-Path Caches and Cadences
 
 Performance pass 2026-10-22. Each entry names a cache or cadence on a hot path and what keeps it exact. A change to one
@@ -6851,6 +6890,10 @@ Server:
   when a veil ends) and then acts only on players whose feign is active (camera pin, anchor pull-back, wake-up at the
   deadline); `FerrymanMomentService.tick` returns per world at once unless a Soul Moment runs, then prunes fallen souls
   and spawns soul-fire particles every third tick. None allocates for an idle round or syncs unless a value changed.
+- `BlackoutSightService.tick` checks every player's blackout line vision grant every tick of a blackout (map reads,
+  two status-effect reads and the vetoes' component flags) and sends only when it changed; outside a blackout it does
+  nothing but compare the blackout state. `BlackoutBlindnessLedger` is pruned when a blackout ends, cleared on server
+  stop and per player on round reset.
 
 Network:
 - `HunterTrapEntity` zeroes and syncs its velocity only when it was non-zero.

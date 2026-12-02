@@ -28,11 +28,17 @@ import java.util.UUID;
  * 向每个客户端发送 BlackoutSightRules 所需的数据：熄灯状态与每名玩家自己的平板互认对象。熄灯状态一变化就检查，熄灯期间
  * 每秒检查一次，但只有当某名玩家的数据与他上次收到的不同时才发送。熄灯中完成的互认立即推送给双方；加入、重生或切换世界时
  * 立即重新检查该玩家。
+ *
+ * <p>The same payload carries the player's own blackout line vision grant ({@link BlackoutLineSightRules}). It follows
+ * Blindness, Night Vision and the other blinding sources, which change mid-second (a hypnosis, a flash), so during a
+ * blackout it is re-checked every tick and a player whose grant changed is sent at once.
+ * 同一数据包还携带该玩家自己的熄灯线条视野授权（见 BlackoutLineSightRules）。它取决于失明、夜视与其他致盲来源，
+ * 而这些会在一秒之内变化（催眠、闪光），所以熄灯期间每刻都重新检查，授权变化的玩家立即收到新数据。</p>
  */
 public final class BlackoutSightService {
     private static final int ACTIVE_RESYNC_INTERVAL_TICKS = 20;
     /** What a client holds before its first packet and after a disconnect. / 客户端收到首个包之前以及断线后持有的状态。 */
-    private static final SyncBlackoutSightS2CPacket INACTIVE = new SyncBlackoutSightS2CPacket(false, List.of());
+    private static final SyncBlackoutSightS2CPacket INACTIVE = new SyncBlackoutSightS2CPacket(false, false, List.of());
     private static final Map<RegistryKey<World>, Boolean> LAST_STATE = new HashMap<>();
     /** Last payload sent to each player; absent means {@link #INACTIVE}. / 每名玩家上次收到的数据；缺省即 INACTIVE。 */
     private static final Map<UUID, SyncBlackoutSightS2CPacket> SENT = new HashMap<>();
@@ -59,6 +65,7 @@ public final class BlackoutSightService {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             LAST_STATE.clear();
             SENT.clear();
+            BlackoutBlindnessLedger.clear();
         });
     }
 
@@ -69,12 +76,25 @@ public final class BlackoutSightService {
             for (ServerPlayerEntity player : world.getPlayers()) {
                 send(player, active);
             }
+        } else if (active) {
+            // Between the once-a-second checks only the line vision grant is followed, tick by tick.
+            // 两次每秒检查之间只逐刻跟踪线条视野授权。
+            for (ServerPlayerEntity player : world.getPlayers()) {
+                boolean sent = SENT.getOrDefault(player.getUuid(), INACTIVE).lineSight();
+                if (BlackoutBlindnessLedger.granted(player, true) != sent) {
+                    send(player, true);
+                }
+            }
+        }
+        if (previous && !active) {
+            BlackoutBlindnessLedger.prune(world.getServer().getTicks());
         }
     }
 
     public static void clear(ServerWorld world) {
         LAST_STATE.put(world.getRegistryKey(), false);
         for (ServerPlayerEntity player : world.getPlayers()) {
+            BlackoutBlindnessLedger.forget(player.getUuid());
             send(player, false);
         }
     }
@@ -97,7 +117,8 @@ public final class BlackoutSightService {
         List<UUID> partners = active
                 ? List.copyOf(TabletWorldComponent.KEY.get(player.getServerWorld()).identityLinks(player.getUuid()))
                 : List.of();
-        SyncBlackoutSightS2CPacket packet = new SyncBlackoutSightS2CPacket(active, partners);
+        SyncBlackoutSightS2CPacket packet = new SyncBlackoutSightS2CPacket(active,
+                BlackoutBlindnessLedger.granted(player, active), partners);
         if (packet.equals(SENT.getOrDefault(player.getUuid(), INACTIVE))) {
             return;
         }

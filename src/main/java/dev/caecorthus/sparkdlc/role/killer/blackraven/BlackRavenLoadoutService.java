@@ -15,11 +15,11 @@ import net.minecraft.server.network.ServerPlayerEntity;
 /**
  * Owns assignment, cleanup, and one-copy restoration of Black Raven's starting items (blade, ledger, Raven Mask), plus
  * the police revolver it grants on assignment. Owner 2026-12-01: the ledger and the mask are bound to the holder's
- * life, never to the role; a role change takes neither ({@link #removeFeatherBlades} is all it removes), and only the
- * holder's death, the reset and the round end strip them.
+ * life, never to the role; a role change takes neither, nor the Feather Blade, and only the holder's death, the reset
+ * and the round end strip them ({@link #removeOwnedItems}, {@link #removeFeatherBlades}).
  * 负责黑羽鸦开局物品（羽刃、账本、鸦羽假面）的发放、清理与单份补回，以及分配时发放的警察左轮。所有者 2026-12-01：
- * 感知册与假面只绑定持有者的生命，从不绑定职业；换职业不收走它们（只经 {@link #removeFeatherBlades} 收走羽刃），
- * 只有持有者死亡、重置与局末才清除。
+ * 感知册与假面只绑定持有者的生命，从不绑定职业；换职业既不收走它们，也不收走羽刃，只有持有者死亡、重置与局末才清除
+ * （{@link #removeOwnedItems}、{@link #removeFeatherBlades}）。
  */
 public final class BlackRavenLoadoutService {
     private BlackRavenLoadoutService() {
@@ -120,24 +120,6 @@ public final class BlackRavenLoadoutService {
             ItemStack stack = slot.getStack();
             if (BlackRavenInventoryRules.isBound(stack)) {
                 slot.setStack(ItemStack.EMPTY);
-                changed = true;
-            }
-        }
-        if (changed) {
-            player.getInventory().markDirty();
-            player.currentScreenHandler.sendContentUpdates();
-        }
-    }
-
-    /**
-     * Role loss: removes the Feather Blade only; the ledger and the mask stay with the holder.
-     * 失去职业：只移除羽刃；感知册与假面留给持有者。
-     */
-    public static void removeFeatherBlades(ServerPlayerEntity player) {
-        boolean changed = false;
-        for (int slot = 0; slot < player.getInventory().size(); slot++) {
-            if (player.getInventory().getStack(slot).isOf(SparkDlcItems.featherBlade())) {
-                player.getInventory().setStack(slot, ItemStack.EMPTY);
                 changed = true;
             }
         }

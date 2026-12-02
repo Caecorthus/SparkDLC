@@ -243,17 +243,17 @@ public final class BoundSetAnyHolderGameTest implements FabricGameTest {
             check(!BlackRavenDisguiseService.isBoundToCurrentMatch(holder),
                     "without a match record a reader is bound to nothing");
             BlackRavenPerceptionService.tick(holder, BlackRavenPerceptionPlayerComponent.KEY.get(holder));
-            BlackRavenLoadoutService.removeFeatherBlades(holder);
             check(count(holder, SparkDlcItems.blackRavenLedger()) == 1
                             && count(holder, SparkDlcItems.blackRavenMask()) == 1
-                            && count(holder, SparkDlcItems.featherBlade()) == 0,
-                    "the ledger and the mask stay with a living holder of another role; the role loss takes the blade");
+                            && count(holder, SparkDlcItems.featherBlade()) == 1,
+                    "the ledger, the mask and the Feather Blade stay with a living holder of another role");
 
             round.die(holder);
             check(!BlackRavenLedgerItem.mayOpen(holder) && !BlackRavenMaskItem.mayOpen(holder),
                     "a dead holder opens neither the ledger nor the mask");
         } finally {
             BlackRavenLoadoutService.removeOwnedItems(round.holder);
+            BlackRavenLoadoutService.removeFeatherBlades(round.holder);
             round.restore();
         }
         context.complete();

@@ -49,14 +49,13 @@ public final class BlackRavenFeatureService {
                 // Role loss ends any disguise first: stashes vanish, the live set stays with the new role.
                 // 失去职业时先结束伪装：存档消失，当前物品留给新职业。
                 BlackRavenDisguiseService.endForRoleLoss(serverPlayer);
-                // Owner 2026-12-01: the ledger and the mask are never taken for a role, so no role change strips them
-                // and the pages already written (the perceived players) stay with the holder. Only the running
-                // Perception window, the role's skill, ends; the Feather Blade is still taken here.
-                // 所有者 2026-12-01：感知册与假面从不因职业被收走，因此换职业不收走它们，已写下的册页（已感知的玩家）
-                // 也留给持有者。只结束进行中的感知窗口（职业的技能）；羽刃仍在此处收走。
+                // Owner 2026-12-01: the ledger, the mask and the Feather Blade are never taken for a role, so no role
+                // change strips them and the pages already written (the perceived players) stay with the holder.
+                // Only the running Perception window, the role's skill, ends.
+                // 所有者 2026-12-01：感知册、假面与羽刃从不因职业被收走，因此换职业不收走它们，已写下的册页（已感知的玩家）
+                // 也留给持有者。只结束进行中的感知窗口（职业的技能）。
                 if (perception.hasRoundState()) {
                     BlackRavenPerceptionService.endForRoleLoss(serverPlayer);
-                    BlackRavenLoadoutService.removeFeatherBlades(serverPlayer);
                 }
                 return;
             }

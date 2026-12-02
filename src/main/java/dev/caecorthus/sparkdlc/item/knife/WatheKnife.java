@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.item.knife;
 
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -12,6 +13,9 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.index.WatheItems;
+import net.fabricmc.fabric.api.item.v1.DefaultItemComponentEvents;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
@@ -74,7 +78,7 @@ public final class WatheKnife {
     public static final double REACH = 3.0;
 
     public static final BladeProfile PROFILE = BladeProfile.of(WatheItems.KNIFE, GameConstants.DeathReasons.KNIFE)
-            .damage(BladeRules.KNIFE_PLAIN_DAMAGE, BladeRules.KNIFE_STAB_DAMAGE)
+            .stabDamage(BladeRules.KNIFE_STAB_DAMAGE)
             .reach(REACH)
             .stanceTicks(BladeRules.STANCE_TICKS)
             .sharpenedAfter((holder, stack) -> SparkTraitsApi.getKnifeWindupTicks(holder, stack, WINDUP_TICKS))
@@ -88,13 +92,26 @@ public final class WatheKnife {
     private WatheKnife() {
     }
 
-    /** Registered once from {@code SparkDLC#onInitialize}. / 由 {@code SparkDLC#onInitialize} 注册一次。 */
+    /**
+     * Registered once from {@code SparkDLC#onInitialize}: the profile, and Wathe's knife carrying its plain click
+     * ({@link BladeRules#KNIFE_PLAIN_DAMAGE}) as its main-hand attack damage, added to its default components (Fabric's
+     * {@code DefaultItemComponentEvents.MODIFY}, merged with what it has); vanilla's own attack keeps the bare hand it
+     * read before ({@code MeleeAttackDamage.keepVanillaAttack}).
+     * 由 {@code SparkDLC#onInitialize} 注册一次：配置，以及让 Wathe 小刀以主手攻击伤害携带其普通左键伤害
+     * （{@link BladeRules#KNIFE_PLAIN_DAMAGE}），通过 Fabric 的 {@code DefaultItemComponentEvents.MODIFY} 加入其默认组件（与其已有
+     * 组件合并）；原版自身攻击仍按以往的空手计算（{@code MeleeAttackDamage.keepVanillaAttack}）。
+     */
     public static synchronized void register() {
         if (registered) {
             return;
         }
         registered = true;
         BladeProfiles.register(PROFILE);
+        DefaultItemComponentEvents.MODIFY.register(context -> context.modify(WatheItems.KNIFE, components ->
+                components.add(DataComponentTypes.ATTRIBUTE_MODIFIERS, MeleeAttackDamage.withAttackDamage(
+                        components.getOrDefault(DataComponentTypes.ATTRIBUTE_MODIFIERS,
+                                AttributeModifiersComponent.DEFAULT), BladeRules.KNIFE_PLAIN_DAMAGE))));
+        MeleeAttackDamage.keepVanillaAttack(WatheItems.KNIFE, MeleeAttackDamage.BARE_HAND);
     }
 
     /**

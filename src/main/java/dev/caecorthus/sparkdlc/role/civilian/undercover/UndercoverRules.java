@@ -32,8 +32,9 @@ public final class UndercoverRules {
     public static final int TOMAHAWK_KILL_COOLDOWN_TICKS = 20 * 20;
     /**
      * A fully charged tomahawk hit on the body-health pool, vanilla points (owner's damage sheet, 2026-11-30:
-     * {@code tactical_tomahawk.hit = 9}, 90 body points). / 部位血量池上满蓄力战术斧的一击，原版点数（所有者伤害表，
-     * 2026-11-30：{@code tactical_tomahawk.hit = 9}，即 90 部位点）。
+     * {@code tactical_tomahawk.hit = 9}, 90 body points): the tomahawk's attack-damage attribute, read from the stack
+     * ({@code health.MeleeAttackDamage}). / 部位血量池上满蓄力战术斧的一击，原版点数（所有者伤害表，2026-11-30：
+     * {@code tactical_tomahawk.hit = 9}，即 90 部位点）：即战术斧的攻击伤害属性，从物品堆读取（{@code health.MeleeAttackDamage}）。
      */
     public static final float TOMAHAWK_HIT_DAMAGE = 9.0F;
     /**
@@ -51,25 +52,13 @@ public final class UndercoverRules {
      */
     public static final float KNOCKBACK_RESISTANCE_PER_PIECE = 0.1F;
     /**
-     * The mask as body armour for the head ({@code sparkdlc:body_armor} base values, read by the body-health pool
-     * only) and its durability (owner 2026-11-30). Its vanilla armour points stay 0.
-     * 面具作为头部的部位护甲（{@code sparkdlc:body_armor} 基础值，只由部位血量池读取）及其耐久（负责人 2026-11-30）。
-     * 它的原版护甲点数仍为 0。
+     * The mask's vanilla head armour and toughness (its attribute modifiers, owner 2026-12-01; the body-health pool
+     * reads them as the head's base values) and its durability (owner 2026-11-30).
+     * 面具的原版头部护甲与韧性（其属性修饰符，负责人 2026-12-01；部位血量池把它们读作头部的基础值）及其耐久（负责人 2026-11-30）。
      */
-    public static final float MASK_BODY_ARMOR = 1.0F;
-    public static final float MASK_BODY_TOUGHNESS = 0.0F;
+    public static final float MASK_ARMOR = 1.0F;
+    public static final float MASK_TOUGHNESS = 0.0F;
     public static final int MASK_DURABILITY = 45;
-    /**
-     * Each blackout leather piece as body armour: vanilla leather's own armour points as {@code sparkdlc:body_armor}
-     * base values, no toughness, and unbreakable, so it always protects at full value and never wears (owner
-     * 2026-12-01). The boots' value is there for completeness only: the pool has no feet, so the feet slot covers
-     * nothing. Vanilla armour points stay 0.
-     * 每件熄灯皮衣作为部位护甲：以原版皮革自身的护甲点数作为 {@code sparkdlc:body_armor} 基础值，无韧性，且无法破坏，因此始终
-     * 按满值防护、从不损耗（负责人 2026-12-01）。靴子的数值只为完整：血量池没有脚，脚部槽不覆盖任何部位。原版护甲点数仍为 0。
-     */
-    public static final float OUTFIT_CHEST_BODY_ARMOR = 3.0F;
-    public static final float OUTFIT_LEGS_BODY_ARMOR = 2.0F;
-    public static final float OUTFIT_FEET_BODY_ARMOR = 1.0F;
 
     private UndercoverRules() {
     }

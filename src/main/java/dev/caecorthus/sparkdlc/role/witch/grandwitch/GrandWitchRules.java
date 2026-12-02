@@ -16,8 +16,10 @@ public final class GrandWitchRules {
     public static final int CEREMONIAL_SWORD_KILL_COOLDOWN_TICKS = GameConstants.getInTicks(0, 30);
     /**
      * A fully charged slash of the Ceremonial Sword on the body-health pool, vanilla points (owner's damage sheet,
-     * 2026-11-30: {@code ceremonial_sword.slash = 15}, 150 body points). / 部位血量池上仪礼剑满蓄力的一斩，原版点数（所有者
-     * 伤害表，2026-11-30：{@code ceremonial_sword.slash = 15}，即 150 部位点）。
+     * 2026-11-30: {@code ceremonial_sword.slash = 15}, 150 body points): the sword's attack-damage attribute, read
+     * from the stack ({@code health.MeleeAttackDamage}). / 部位血量池上仪礼剑满蓄力的一斩，原版点数（所有者伤害表，
+     * 2026-11-30：{@code ceremonial_sword.slash = 15}，即 150 部位点）：即仪礼剑的攻击伤害属性，从物品堆读取
+     * （{@code health.MeleeAttackDamage}）。
      */
     public static final float CEREMONIAL_SWORD_SLASH_DAMAGE = 15.0F;
     /**

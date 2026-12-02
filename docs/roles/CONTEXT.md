@@ -2939,8 +2939,9 @@ Current build baseline:
     while STARTING). Stamina: the single USEC regen mixin boosts
     `UsecStaminaRules.boostsRole` (USEC or BEAR).
   - Helmet (WP2, `bear/helmet/`, `client/role/civilian/bear/helmet/`): `RysTHelmetItem` is a head-slot vanilla `Equipment` (not an
-    `ArmorItem`: no armor points; iron equip sound; 70 durability and `sparkdlc:body_armor` 2.5 / 2, head armour for
-    the body-health pool only, worn by body damage alone), so only the head armor slot takes it, right-click in hand and
+    `ArmorItem`: no armor material; iron equip sound; 70 durability; vanilla head armour 2.5 / toughness 2 as its
+    default attribute modifiers, owner 2026-12-01, which the body-health pool reads too; worn by body damage alone,
+    `health.WornOnlyByBodyDamage`), so only the head armor slot takes it, right-click in hand and
     shift-click equip it, and vanilla `HeadFeatureRenderer` draws the art model (`display.head` scale 1.6; head box
     [4,12]^3, +x the wearer's right) for everyone; predicate `sparkdlc:visor_up` (`RysTModelPredicates`, 1 = raised)
     picks `item/rys_t_visor_up` (art v9 2026-11-11, owner call: a plain cube shell x 3..13, y 4..13, z 3..13 with no

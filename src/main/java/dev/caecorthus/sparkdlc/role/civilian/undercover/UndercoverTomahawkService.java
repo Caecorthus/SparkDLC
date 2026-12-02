@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.InnocentKnifeKillRules;
 import dev.caecorthus.sparkdlc.sabotage.SabotageActionLocks;
@@ -68,11 +69,13 @@ import org.jetbrains.annotations.Nullable;
  * 但永远不会小脑（它不是好人）。</p>
  *
  * <p>On the body-health pool (health mode on, a victim in the round; owner 2026-11-30) the swing at a player is one
- * hit of {@link UndercoverRules#TOMAHAWK_HIT_DAMAGE} on the part the attacker's look strikes, through its armour, with
+ * hit of the tomahawk's attack damage ({@link UndercoverRules#TOMAHAWK_HIT_DAMAGE}, read from the swung stack,
+ * {@code health.MeleeAttackDamage}) on the part the attacker's look strikes, through its armour, with
  * the same kill call for a lethal pool. The kill cooldown follows a swing that costs what a kill costs (lethal, or
  * absorbed whole by a shield), not a wound, and 小脑 only a real death. A Raven Form crow still kills its owner
  * outright, a Partygoer is still killed by one swing.
- * 部位血量池上（血量模式开启、受害者在对局中；所有者 2026-11-30），挥向玩家的一击是一次 {@link UndercoverRules#TOMAHAWK_HIT_DAMAGE}
+ * 部位血量池上（血量模式开启、受害者在对局中；所有者 2026-11-30），挥向玩家的一击是一次战术斧攻击伤害
+ * （{@link UndercoverRules#TOMAHAWK_HIT_DAMAGE}，从挥出的物品堆读取，{@code health.MeleeAttackDamage}）
  * 的受击，落在攻击者视线击中的部位并经过其护甲，血量池致死时以同一个击杀调用击杀。击杀冷却跟随付出击杀代价的一次挥砍（致死，或被
  * 护盾整个吸收），伤势不进冷却；小脑只跟随真正的死亡。化鸦乌鸦仍让其主人被直接击杀，派对客仍被一挥击杀。</p>
  */
@@ -180,7 +183,7 @@ public final class UndercoverTomahawkService {
         if (crowPos == null && BodyDamageService.applies(victim)) {
             outcome = BodyDamageService.land(BodyHit
                     .of(victim, world.getDamageSources().playerAttack(attacker), attacker, DEATH_REASON)
-                    .onLook(attacker, UndercoverRules.TOMAHAWK_HIT_DAMAGE)
+                    .onLook(attacker, MeleeAttackDamage.of(held))
                     .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
                     .build(), kill);
         } else {

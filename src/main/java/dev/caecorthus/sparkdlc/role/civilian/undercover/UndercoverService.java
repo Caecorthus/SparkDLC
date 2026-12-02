@@ -1,8 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.undercover;
 
-import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.health.BodyArmor;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponent;
@@ -16,7 +14,6 @@ import dev.doctor4t.wathe.index.tag.WatheItemTags;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.AttributeModifierSlot;
-import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.component.type.DyedColorComponent;
 import net.minecraft.component.type.ItemEnchantmentsComponent;
 import net.minecraft.component.type.NbtComponent;
@@ -381,32 +378,23 @@ public final class UndercoverService {
         return data != null && data.contains(OUTFIT_MARKER);
     }
 
-    private static float outfitBodyArmor(ArmorItem.Type type) {
-        return switch (type) {
-            case CHESTPLATE -> UndercoverRules.OUTFIT_CHEST_BODY_ARMOR;
-            case LEGGINGS -> UndercoverRules.OUTFIT_LEGS_BODY_ARMOR;
-            case BOOTS -> UndercoverRules.OUTFIT_FEET_BODY_ARMOR;
-            default -> 0.0F;
-        };
-    }
-
     private static ItemStack outfitPiece(ServerPlayerEntity player, Item item) {
         ArmorItem piece = (ArmorItem) item;
         ItemStack stack = piece.getDefaultStack();
         stack.set(DataComponentTypes.DYED_COLOR, new DyedColorComponent(OUTFIT_COLOR, false));
-        // Netherite's knockback resistance and no vanilla armour points. The list must not be empty: an empty one falls
-        // back to the leather defaults. The leather's protection is body armour instead, read by the body-health pool
-        // only (health mode). Unbreakable: a piece without durability always protects at full value and is never worn
-        // (health.BodyDamageService), and vanilla never wears it either.
-        // 下界合金的击退抗性、没有原版护甲值。列表不能为空：空列表会退回皮革的默认属性。皮革的防护改为部位护甲，只由部位血量池
-        // 读取（血量模式）。无法破坏：没有耐久的穿戴物始终按满值防护、从不损耗（health.BodyDamageService），原版也不会损耗它。
-        stack.set(DataComponentTypes.ATTRIBUTE_MODIFIERS, AttributeModifiersComponent.builder()
-                .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, new EntityAttributeModifier(
-                                Identifier.ofVanilla("armor." + piece.getType().getName()),
-                                UndercoverRules.KNOCKBACK_RESISTANCE_PER_PIECE,
-                                EntityAttributeModifier.Operation.ADD_VALUE),
-                        AttributeModifierSlot.forEquipmentSlot(piece.getSlotType()))
-                .build());
+        // Plain leather armour (owner 2026-12-01: chest 3, legs 2, boots 1, no toughness), the vanilla defaults of the
+        // leather item, plus netherite's knockback resistance under the same vanilla per-slot id. A stack's own list
+        // replaces the item's defaults whole (an empty one falls back to them), so the leather defaults are copied in.
+        // The body-health pool reads the same attributes (health.BodyArmor). Unbreakable: a piece without durability
+        // always protects at full value and is never worn, by body damage or by vanilla.
+        // 普通皮革护甲（负责人 2026-12-01：胸甲 3、护腿 2、靴子 1，无韧性），即皮革物品的原版默认值，再以同一个原版槽位 id 加上
+        // 下界合金的击退抗性。物品堆自身的列表会整体取代物品的默认值（空列表则退回默认值），因此把皮革的默认值复制进来。部位血量池
+        // 读取同样的属性（health.BodyArmor）。无法破坏：没有耐久的穿戴物始终按满值防护，部位伤害与原版都不会损耗它。
+        stack.set(DataComponentTypes.ATTRIBUTE_MODIFIERS, piece.getAttributeModifiers().with(
+                EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE,
+                new EntityAttributeModifier(Identifier.ofVanilla("armor." + piece.getType().getName()),
+                        UndercoverRules.KNOCKBACK_RESISTANCE_PER_PIECE, EntityAttributeModifier.Operation.ADD_VALUE),
+                AttributeModifierSlot.forEquipmentSlot(piece.getSlotType())));
         // Curse of Binding keeps it on through the limited inventory's armour slots; the glint stays hidden.
         // 绑定诅咒让它在受限物品栏的盔甲栏里也脱不下；附魔光效隐藏。
         RegistryEntry<Enchantment> binding = player.getRegistryManager().get(RegistryKeys.ENCHANTMENT)
@@ -418,7 +406,6 @@ public final class UndercoverService {
             stack.set(DataComponentTypes.ENCHANTMENTS, enchantments.build().withShowInTooltip(false));
         }
         stack.set(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, false);
-        stack.set(SparkDlcDataComponents.BODY_ARMOR, new BodyArmor(outfitBodyArmor(piece.getType()), 0.0F));
         stack.set(DataComponentTypes.UNBREAKABLE, new UnbreakableComponent(false));
         NbtCompound marker = new NbtCompound();
         marker.putBoolean(OUTFIT_MARKER, true);

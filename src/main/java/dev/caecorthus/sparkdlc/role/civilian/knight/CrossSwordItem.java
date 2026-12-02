@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.knight;
 
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.doctor4t.wathe.index.WatheSounds;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -44,8 +46,15 @@ public final class CrossSwordItem extends Item {
     };
     private static volatile ClientRelease clientRelease = NO_CLIENT_RELEASE;
 
+    /**
+     * Carries the plain click (owner's damage sheet, 2026-11-30) as its main-hand attack damage.
+     * 以主手攻击伤害携带普通左键的伤害（所有者伤害表，2026-11-30）。
+     */
     public CrossSwordItem(Settings settings) {
-        super(settings);
+        super(settings.attributeModifiers(MeleeAttackDamage.attackDamage(BladeRules.CROSS_SWORD_PLAIN_DAMAGE)));
+        // Its attack-damage attribute is its body hit; vanilla's own attack keeps a bare hand (MeleeAttackDamage).
+        // 其攻击伤害属性代表部位受击；原版自身攻击仍按空手计算（MeleeAttackDamage）。
+        MeleeAttackDamage.keepVanillaAttack(this, MeleeAttackDamage.BARE_HAND);
     }
 
     /**

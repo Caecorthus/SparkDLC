@@ -155,8 +155,13 @@ import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.item.CocktailItem;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.component.ComponentType;
+import net.minecraft.component.type.AttributeModifierSlot;
+import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.component.type.FoodComponent;
 import net.minecraft.component.type.FoodComponents;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.attribute.EntityAttributeModifier;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.item.ArmorItem;
 import net.minecraft.item.ArmorMaterial;
 import net.minecraft.item.Item;
@@ -441,11 +446,14 @@ public final class SparkDlcItems {
                 DEMOCRACY_SHIELD_ID,
                 new DemocracyShieldItem(new Item.Settings().maxCount(1))
         );
-        // Zero vanilla defence, so no vanilla armour bar shows: the vest stops a Wathe kill (BodyguardVestService),
-        // and for the body-health pool it is armour through sparkdlc:body_armor, with durability that only body
-        // damage wears (health.BodyDamageService); for a victim the pool covers it is armour only.
-        // 原版护甲值为 0，因此不显示原版护甲条：防弹衣挡下 Wathe 击杀（BodyguardVestService）；对部位血量池而言，它经由
-        // sparkdlc:body_armor 成为护甲，其耐久只由部位伤害损耗（health.BodyDamageService）；对血量池覆盖的受害者它只是护甲。
+        // The vest stops a Wathe kill (BodyguardVestService). Its armour is real vanilla armour (owner 2026-12-01: the
+        // armour bar shows, and outside health mode it also softens vanilla damage), carried by the item's own
+        // attribute modifiers under its own id, which replace the material's defaults, so the material's defence
+        // stays 0. The body-health pool reads those attributes (health.BodyArmor), and only body damage wears its
+        // durability (health.WornOnlyByBodyDamage); for a victim the pool covers it is armour only.
+        // 防弹衣挡下 Wathe 击杀（BodyguardVestService）。它的护甲是真正的原版护甲（所有者 2026-12-01：会显示护甲条，血量模式之外
+        // 也会减免原版伤害），由物品自身以其 id 写入的属性修饰符提供，这些修饰符取代材质的默认值，因此材质的护甲值仍为 0。部位血量池
+        // 读取这些属性（health.BodyArmor），其耐久只由部位伤害损耗（health.WornOnlyByBodyDamage）；对血量池覆盖的受害者它只是护甲。
         RegistryEntry<ArmorMaterial> vestMaterial = Registry.registerReference(
                 Registries.ARMOR_MATERIAL,
                 BODYGUARD_VEST_ID,
@@ -463,13 +471,15 @@ public final class SparkDlcItems {
                 Registries.ITEM,
                 BODYGUARD_VEST_ID,
                 new BodyguardVestItem(vestMaterial, new Item.Settings().maxDamage(BodyguardRules.VEST_DURABILITY)
-                        .component(SparkDlcDataComponents.BODY_ARMOR,
-                                new BodyArmor(BodyguardRules.VEST_BODY_ARMOR, BodyguardRules.VEST_BODY_TOUGHNESS)))
+                        .attributeModifiers(BodyArmor.withArmor(AttributeModifiersComponent.DEFAULT,
+                                BODYGUARD_VEST_ID, EquipmentSlot.CHEST,
+                                BodyguardRules.VEST_ARMOR, BodyguardRules.VEST_TOUGHNESS)))
         );
-        // Same idea as the vest: zero vanilla defence, the vanilla armour layer draws the mask on the face, and
-        // sparkdlc:body_armor makes it head armour for the body-health pool. It does resist knockback like a
-        // netherite helmet. / 与防弹衣同理：原版护甲值为 0，由原版盔甲层把面具画在脸上，sparkdlc:body_armor 使它成为部位
-        // 血量池的头部护甲；击退抗性同下界合金头盔。
+        // Same idea as the vest: the vanilla armour layer draws the mask on the face, and its vanilla head armour and
+        // its knockback resistance (a netherite helmet's) are the item's own attribute modifiers under its own id,
+        // replacing the material's defaults, so the material gives neither. / 与防弹衣同理：由原版盔甲层把面具画在
+        // 脸上，其原版头部护甲与击退抗性（同下界合金头盔）由物品自身以其 id 写入的属性修饰符提供，取代材质的默认值，因此材质两者都
+        // 不提供。
         RegistryEntry<ArmorMaterial> maskMaterial = Registry.registerReference(
                 Registries.ARMOR_MATERIAL,
                 CQCM_MASK_ID,
@@ -480,15 +490,21 @@ public final class SparkDlcItems {
                         () -> Ingredient.EMPTY,
                         List.of(new ArmorMaterial.Layer(CQCM_MASK_ID)),
                         0.0F,
-                        UndercoverRules.KNOCKBACK_RESISTANCE_PER_PIECE
+                        0.0F
                 )
         );
         cqcmMask = Registry.register(
                 Registries.ITEM,
                 CQCM_MASK_ID,
                 new CqcmMaskItem(maskMaterial, new Item.Settings().maxDamage(UndercoverRules.MASK_DURABILITY)
-                        .component(SparkDlcDataComponents.BODY_ARMOR,
-                                new BodyArmor(UndercoverRules.MASK_BODY_ARMOR, UndercoverRules.MASK_BODY_TOUGHNESS)))
+                        .attributeModifiers(BodyArmor.withArmor(AttributeModifiersComponent.builder()
+                                        .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, new EntityAttributeModifier(
+                                                        CQCM_MASK_ID, UndercoverRules.KNOCKBACK_RESISTANCE_PER_PIECE,
+                                                        EntityAttributeModifier.Operation.ADD_VALUE),
+                                                AttributeModifierSlot.HEAD)
+                                        .build(),
+                                CQCM_MASK_ID, EquipmentSlot.HEAD,
+                                UndercoverRules.MASK_ARMOR, UndercoverRules.MASK_TOUGHNESS)))
         );
         tacticalTomahawk = Registry.register(
                 Registries.ITEM,

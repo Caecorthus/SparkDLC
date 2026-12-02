@@ -8,10 +8,15 @@ import java.util.Set;
  * tests. A pool is an {@code int[]} indexed by {@link BodyPart#ordinal()}.
  *
  * <p>Damage lands on a set of parts and is shared among those that still have health in proportion to their maximum
- * (two legs share evenly, the whole body shares 35 : 85 : 70 : 60 : 60 : 65 : 65). What a part cannot absorb because
- * it reached zero overflows to every part that still has health, again in proportion to its maximum, until the
- * damage is used up or the whole pool is empty. So a destroyed limb never shields the rest of the body. A pool is
- * lethal once a {@linkplain BodyPart#vital() vital} part is at zero.</p>
+ * (two legs share evenly, the whole body shares 35 : 85 : 70 : 60 : 60 : 65 : 65 : 20 : 20). What a part cannot absorb
+ * because it reached zero overflows to every part that still has health, again in proportion to its maximum, until
+ * the damage is used up or the whole pool is empty. So a destroyed limb never shields the rest of the body. A foot
+ * is the exception in size, not in kind (owner 2026-12-01): what it cannot absorb spreads at only
+ * {@link #DESTROYED_FOOT_OVERFLOW} of itself ({@link #overflowFactor}), both what lands on a foot already at zero
+ * and what is left past the health of a foot the hit destroys. A hit whose targets all have no health left is shared
+ * among them by their maxima first, so each target's share spreads at its own factor. Damage that is already
+ * overflow (spread over the pool) is not reduced again. A pool is lethal once a {@linkplain BodyPart#vital() vital}
+ * part is at zero.</p>
  *
  * <p>Armour is per part. Each target's share of a hit is multiplied by that part's pass-through factor before the
  * part absorbs it ({@link #apply(int[], Set, int, float[])}); the factor is vanilla's armour formula on the vanilla
@@ -29,9 +34,12 @@ import java.util.Set;
  * 部位血量池受伤的纯算术：不涉及 Minecraft 状态，两端与普通单元测试均可使用。血量池是以 {@link BodyPart#ordinal()} 为下标的
  * {@code int[]}。
  *
- * <p>伤害落在一组部位上，由其中仍有血量的部位按各自上限的比例分担（双腿平分，全身按 35 : 85 : 70 : 60 : 60 : 65 : 65
- * 分担）。某部位因归零而吸收不了的部分，会溢出到所有仍有血量的部位，同样按上限比例分担，直到伤害用尽或整个血量池清空。
- * 因此被打废的肢体不会成为其余部位的挡箭牌。只要有一个{@linkplain BodyPart#vital() 要害}部位归零，血量池即为致死状态。</p>
+ * <p>伤害落在一组部位上，由其中仍有血量的部位按各自上限的比例分担（双腿平分，全身按
+ * 35 : 85 : 70 : 60 : 60 : 65 : 65 : 20 : 20 分担）。某部位因归零而吸收不了的部分，会溢出到所有仍有血量的部位，同样按上限
+ * 比例分担，直到伤害用尽或整个血量池清空。因此被打废的肢体不会成为其余部位的挡箭牌。脚只在倍率上例外（所有者 2026-12-01）：
+ * 它吸收不了的部分只按自身的 {@link #DESTROYED_FOOT_OVERFLOW} 扩散（{@link #overflowFactor}），无论是落在已归零的脚上的伤害，
+ * 还是这一击打废某只脚后超出其血量的剩余部分。目标部位全部归零的一击先按上限在这些目标之间分担，每份再按各自部位的倍率扩散。
+ * 已经属于溢出（摊到全身）的伤害不再缩减。只要有一个{@linkplain BodyPart#vital() 要害}部位归零，血量池即为致死状态。</p>
  *
  * <p>护甲按部位计算。一次受击中每个目标部位分到的份额，在该部位吸收之前先乘以它的穿透系数
  * （{@link #apply(int[], Set, int, float[])}）；该系数是把原版护甲公式用在这次受击的原版伤害量上得到的
@@ -47,9 +55,9 @@ import java.util.Set;
  */
 public final class BodyDamageRules {
     /**
-     * Body damage per point of vanilla damage: a vanilla player has 20 health, the pool 440, and a 10-point hit
+     * Body damage per point of vanilla damage: a vanilla player has 20 health, the pool 480, and a 10-point hit
      * should matter against a 35-point head.
-     * 每点原版伤害折算的部位伤害：原版玩家 20 血，血量池 440 点，10 点的一击应当对 35 点的头部有分量。
+     * 每点原版伤害折算的部位伤害：原版玩家 20 血，血量池 480 点，10 点的一击应当对 35 点的头部有分量。
      */
     public static final int VANILLA_DAMAGE_SCALE = 10;
 
@@ -67,6 +75,22 @@ public final class BodyDamageRules {
     public static final float CHEST_TOUGHNESS_SCALE = 3.0F;
     public static final float LEGS_ARMOR_SCALE = 3.0F;
     public static final float LEGS_TOUGHNESS_SCALE = 3.0F;
+    /**
+     * Boots are small next to a vanilla set (iron 2 of 15, diamond 3 of 20, leather 1 of 7), so their armour is
+     * scaled about seven times and their toughness (diamond 2 of 8) four times (my call, owner agreed 2026-12-01 that
+     * boots protect the feet). / 靴子相对整套原版护甲很小（铁 2/15、钻石 3/20、皮革 1/7），因此护甲约放大七倍、韧性（钻石 2/8）
+     * 放大四倍（我的取值；所有者 2026-12-01 同意靴子保护双脚）。
+     */
+    public static final float FEET_ARMOR_SCALE = 7.0F;
+    public static final float FEET_TOUGHNESS_SCALE = 4.0F;
+
+    /**
+     * What a destroyed foot passes on (owner 2026-12-01, "损毁后伤害扩散倍率为 0.2x"): the share of what a foot cannot
+     * absorb that overflows to the rest of the body ({@link #overflowFactor}).
+     * 被打废的脚向外传递的比例（所有者 2026-12-01，“损毁后伤害扩散倍率为 0.2x”）：脚吸收不了的部分中溢出到身体其余部位的比例
+     * （{@link #overflowFactor}）。
+     */
+    public static final double DESTROYED_FOOT_OVERFLOW = 0.2;
 
     /** The cap of the armour formula: 20 effective armour points, an 80 % reduction. / 护甲公式的上限：20 点有效护甲，即减免 80%。 */
     public static final float MAX_EFFECTIVE_ARMOR = 20.0F;
@@ -111,10 +135,12 @@ public final class BodyDamageRules {
 
     /**
      * Deals {@code damage} to {@code targets} of {@code health} in place (see the class comment), with no armour, and
-     * returns the damage the pool absorbed, which is less than {@code damage} only when the pool ran empty. A target
-     * set with no health left, or an empty one, passes the whole damage on as overflow.
+     * returns the damage the pool absorbed, which is less than {@code damage} only when the pool ran empty or a foot
+     * passed on less than it could not absorb ({@link #overflowFactor}). A target set with no health left passes the
+     * damage on as overflow, each target's share (by its maximum) at its own factor; an empty one passes all of it.
      * 就地对 {@code health} 的 {@code targets} 造成 {@code damage} 点伤害（见类注释），不计护甲，返回血量池实际吸收的伤害；
-     * 只有血量池被清空时它才小于 {@code damage}。目标部位全部归零或目标为空时，全部伤害按溢出处理。
+     * 只有血量池被清空、或某只脚传出的少于它吸收不了的量（{@link #overflowFactor}）时它才小于 {@code damage}。目标部位全部归零
+     * 时，伤害按溢出处理，每个目标（按其上限）分到的份额按各自的倍率扩散；目标为空时全部伤害按溢出处理。
      */
     public static int apply(int[] health, Set<BodyPart> targets, int damage) {
         return apply(health, BASE_MAX, targets, damage, UNARMORED);
@@ -156,7 +182,21 @@ public final class BodyDamageRules {
                 int absorbed = Math.min(passed, health[index]);
                 health[index] -= absorbed;
                 absorbedInAll += absorbed;
-                remaining += passed - absorbed;
+                remaining += spilled(part, passed - absorbed);
+            }
+        } else if (remaining > 0 && !targets.isEmpty()) {
+            // Every target is at zero: the hit lands on them as it would on whole ones (by their maxima) and each
+            // share spreads at its own factor, so a fall on two dead feet passes on a fifth of itself.
+            // 目标部位全部归零：这一击按满血时的方式（按上限）落在它们身上，每份按各自的倍率扩散，因此落在两只已打废的脚上的
+            // 摔落只传出五分之一。
+            boolean[] all = new boolean[PARTS.length];
+            for (BodyPart part : targets) {
+                all[part.ordinal()] = true;
+            }
+            int[] shares = share(remaining, all, max);
+            remaining = 0;
+            for (BodyPart part : PARTS) {
+                remaining += spilled(part, shares[part.ordinal()]);
             }
         }
         return absorbedInAll + overflow(health, max, remaining);
@@ -168,12 +208,12 @@ public final class BodyDamageRules {
      * its amount behind its own {@code passThrough} factor (1 = no armour), rounded, and absorbs what it can of it;
      * what it cannot absorb, and the whole amount of a part that was already at zero (which meets no armour, as a
      * hit on such a part never does), overflows to every part that still has health exactly as in
-     * {@link #apply(int[], Set, int, float[])} and is not reduced again. Which parts have health is read before the
-     * hit, for all of them at once. Returns the damage the pool absorbed.
+     * {@link #apply(int[], Set, int, float[])} (a foot's at its {@link #overflowFactor}) and is not reduced again.
+     * Which parts have health is read before the hit, for all of them at once. Returns the damage the pool absorbed.
      * 每个部位各自承受一个数值、而不是把一个数值分摊到一组部位上的一击：{@code damage}（以 {@link BodyPart#ordinal()} 为下标，
      * 单位为部位伤害点）给出落在各部位上的量。仍有血量的部位隔着自己的 {@code passThrough} 穿透系数（1 表示无护甲）承受该量，
      * 四舍五入后尽量吸收；吸收不了的部分，以及落在已归零部位上的全部数值（它不经过护甲，落在这类部位上的受击一向如此），
-     * 与 {@link #apply(int[], Set, int, float[])} 完全一样地溢出到所有仍有血量的部位，且不再减免。哪些部位仍有血量按受击之前
+     * 与 {@link #apply(int[], Set, int, float[])} 完全一样地溢出到所有仍有血量的部位（脚按其 {@link #overflowFactor}），且不再减免。哪些部位仍有血量按受击之前
      * 的状态一次性读取。返回血量池实际吸收的伤害。
      */
     public static int applyEach(int[] health, int[] damage, float[] passThrough) {
@@ -194,14 +234,14 @@ public final class BodyDamageRules {
                 continue;
             }
             if (health[index] <= 0) {
-                remaining = saturatedSum(remaining, landing);
+                remaining = saturatedSum(remaining, spilled(part, landing));
                 continue;
             }
             int passed = passed(landing, passThrough[index]);
             int absorbed = Math.min(passed, health[index]);
             health[index] -= absorbed;
             absorbedInAll += absorbed;
-            remaining = saturatedSum(remaining, passed - absorbed);
+            remaining = saturatedSum(remaining, spilled(part, passed - absorbed));
         }
         return absorbedInAll + overflow(health, max, remaining);
     }
@@ -263,6 +303,33 @@ public final class BodyDamageRules {
             // 每一轮要么用尽伤害，要么至少清空一个候选部位，因此必然结束。
         }
         return absorbedInAll;
+    }
+
+    /**
+     * The share of what {@code part} cannot absorb that overflows to the rest of the body: {@link #DESTROYED_FOOT_OVERFLOW}
+     * for a foot, 1 for every other part. Applies to what lands on the part itself (on its share of a hit, or its own
+     * amount), not to overflow from elsewhere that the part was allotted.
+     * {@code part} 吸收不了的部分中溢出到身体其余部位的比例：脚为 {@link #DESTROYED_FOOT_OVERFLOW}，其余部位均为 1。只作用于
+     * 落在该部位自身上的伤害（它在一击中的份额或它自己的数值），不作用于从别处溢出、恰好分到该部位的伤害。
+     */
+    public static double overflowFactor(BodyPart part) {
+        return switch (part) {
+            case LEFT_FOOT, RIGHT_FOOT -> DESTROYED_FOOT_OVERFLOW;
+            default -> 1.0;
+        };
+    }
+
+    /**
+     * {@code points} that {@code part} could not absorb, times its {@link #overflowFactor}, rounded to the nearest
+     * point (0 allowed); 0 for none. / {@code part} 吸收不了的 {@code points} 乘以其 {@link #overflowFactor} 并四舍五入
+     * （可为 0）；没有时为 0。
+     */
+    static int spilled(BodyPart part, int points) {
+        if (points <= 0) {
+            return 0;
+        }
+        double factor = overflowFactor(part);
+        return factor == 1.0 ? points : (int) Math.round(points * factor);
     }
 
     /** {@code a + b} for non-negative values, capped at the largest int. / 非负数的 {@code a + b}，以 int 上限封顶。 */

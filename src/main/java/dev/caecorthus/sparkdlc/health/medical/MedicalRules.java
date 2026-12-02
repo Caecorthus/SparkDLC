@@ -15,48 +15,62 @@ import java.util.List;
  *
  * <p><b>What each kind treats.</b> Band-Aid: minor bleeding (tier 1) of a part. Bandage: tier 1..3 of a part, costing
  * the tier in uses. Tourniquet: tier 3..4 of an arm or a leg; that limb then takes 10 (contained) and the mood drops
- * 0.10. Hemostatic: tier 3..4 of a part. Splint: the fracture of a limb that is not destroyed. Concentrated sedative:
+ * 0.10. Hemostatic: tier 3..4 of a part. Splint: the fracture of a limb that is not destroyed. A limb is an arm, a leg
+ * or a foot (the feet came 2026-12-01; {@code BodyConditionRules#isLimb}), so the tourniquet, the splint and the
+ * surgery kits treat a foot as they treat a leg. Concentrated sedative:
  * 90 s of sedation, refused while 90 s or more are left (Last Stand's infinite sedation included). Tranquilizer: 120 s
  * of sedation and +0.20 mood. Stimulant (Vigor I, 60 s), R-03 serum (vanilla Resistance II, 60 s) and the
  * regenerative injector (vanilla Regeneration III and the hidden regeneration fatigue, 15 s) are never refused: each
  * dose goes through vanilla's {@code addStatusEffect}, which restarts the same level at its full duration and keeps a
  * stronger or longer instance from elsewhere (a weaker dose that outlasts it waits beneath it as a hidden instance;
- * the item is used up all the same); the injector also brings every destroyed abdomen and limb to 10 and every maximum back to its base.
+ * the item is used up all the same); the injector also brings every destroyed abdomen and limb (feet included) to 10 and every maximum back to its base.
  * Experimental hemostatic: every bleeding everywhere, mood −0.50; refused when nothing bleeds. Surgery kits: a destroyed abdomen or limb (the field
- * kit to 1 HP and its current maximum ×0.8 rounded half up, min 1; the professional one to 15 HP). Medkits:
+ * kit to 1 HP and its current maximum ×0.8 rounded half up, min 1, so a foot's 20 becomes 16; the professional one to
+ * 15 HP). Medkits:
  * {@link #medkitStep}. Every instant or timed use costs 1 use except the bandage.</p>
  *
  * <p><b>Target choice without a part</b> (a right-click in hand): bleeding items the highest tier they can treat and
- * pay for, ties in {@link BodyPart} order (head, chest, abdomen, left arm, right arm, left leg, right leg); the
- * tourniquet the limb with the highest tier ≥ 3; the splint the first fractured, not destroyed limb in the
- * Orthopedist's order (legs before arms, left before right); surgery kits the first destroyed part among abdomen,
- * left arm, right arm, left leg, right leg (head and chest at 0 mean death). Whole-body kinds take no part.</p>
+ * pay for, ties in {@link BodyPart} order (head, chest, abdomen, left arm, right arm, left leg, right leg, left foot,
+ * right foot); the tourniquet the limb with the highest tier ≥ 3; the splint the first fractured, not destroyed limb in
+ * the Orthopedist's order (legs, then feet, then arms, left before right); surgery kits the first destroyed part among
+ * abdomen, left arm, right arm, left leg, right leg, left foot, right foot (head and chest at 0 mean death). Whole-body
+ * kinds take no part.</p>
  *
  * 医疗物品的全部规则与数值（所有者 2026-12-01），纯逻辑，两端共用：服务端据此执行（{@link MedicalTreatments}），客户端背包在点击
  * 之前显示同样的答复。这里不读写任何 Minecraft 状态，只看一个 {@link MedicalBodyState}。
  *
  * <p><b>各种类治疗什么。</b>创口贴：一个部位的小流血（1 级）。绷带：一个部位的 1..3 级出血，消耗与等级相同的次数。止血带：手臂或
  * 腿的 3..4 级出血；之后该肢体受到 10 点（受限）伤害，理智降低 0.10。止血剂：一个部位的 3..4 级出血。夹板：未损毁肢体的骨折。
+ * 肢体指手臂、腿或脚（双脚于 2026-12-01 加入；{@code BodyConditionRules#isLimb}），因此止血带、夹板与手术包对脚的处理与对腿相同。
  * 浓缩镇静药品：90 秒镇静，剩余镇静已达 90 秒或以上时拒绝（包括背水一战的无限镇静）。镇静剂：120 秒镇静并提升 0.20 理智。
  * 耐力增强剂（活力 I，60 秒）、R-03 试验剂（原版抗性提升 II，60 秒）与再生强效剂（原版生命恢复 III 与隐藏的再生疲劳，15 秒）从不
  * 拒绝：每一剂都经由原版 {@code addStatusEffect}，同等级重新开始完整时长，其他来源更强或更长的实例保留（比它弱但持续更久的一剂作为隐藏
- * 实例在其下等待；物品照样消耗）；再生强效剂还把每个损毁的腹部与肢体恢复到 10 点，并把每个上限恢复为基础值。
+ * 实例在其下等待；物品照样消耗）；再生强效剂还把每个损毁的腹部与肢体（包括脚）恢复到 10 点，并把每个上限恢复为基础值。
  * 试验性止血剂：止住全身所有出血，理智降低 0.50；没有出血时拒绝。手术包：一个损毁的腹部或肢体（临时手术包恢复到 1 点，当前上限 ×0.8
- * 四舍五入、至少为 1；专业手术包恢复到 15 点）。急救包：见 {@link #medkitStep}。除绷带外，每次即时或计时使用消耗 1 次。</p>
+ * 四舍五入、至少为 1，因此脚的 20 变为 16；专业手术包恢复到 15 点）。急救包：见 {@link #medkitStep}。除绷带外，每次即时或计时使用消耗 1 次。</p>
  *
  * <p><b>未指定部位时的目标选择</b>（手持右键）：止血类物品选它能治疗且付得起的最高等级，同级按 {@link BodyPart} 顺序（头、胸、腹、
- * 左臂、右臂、左腿、右腿）；止血带选出血等级 ≥ 3 中最高的肢体；夹板按骨科大夫的顺序（先腿后臂、先左后右）选第一个骨折且未损毁的
- * 肢体；手术包在腹部、左臂、右臂、左腿、右腿中选第一个损毁的部位（头部与胸部归零即死亡）。作用于全身的种类不取部位。</p>
+ * 左臂、右臂、左腿、右腿、左脚、右脚）；止血带选出血等级 ≥ 3 中最高的肢体；夹板按骨科大夫的顺序（先腿、再脚、后臂，先左后右）选
+ * 第一个骨折且未损毁的肢体；手术包在腹部、左臂、右臂、左腿、右腿、左脚、右脚中选第一个损毁的部位（头部与胸部归零即死亡）。作用于
+ * 全身的种类不取部位。</p>
  */
 public final class MedicalRules {
     private static final BodyPart[] PARTS = BodyPart.values();
-    /** The splint's order, the same as {@code BodyConditions.healOneFracture}. / 夹板的顺序，与 healOneFracture 相同。 */
+    /**
+     * The splint's order, the same as {@code BodyConditions.healOneFracture}: legs, feet, arms, left before right.
+     * 夹板的顺序，与 healOneFracture 相同：腿、脚、手臂，先左后右。
+     */
     private static final BodyPart[] FRACTURE_ORDER = {
-            BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG, BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM
+            BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG, BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT, BodyPart.LEFT_ARM,
+            BodyPart.RIGHT_ARM
     };
-    /** Parts a surgery kit restores, in its order. / 手术包可恢复的部位，按其顺序。 */
+    /**
+     * Parts a surgery kit restores, in its order: the feet (2026-12-01) last, after the legs, as in {@link BodyPart}.
+     * 手术包可恢复的部位，按其顺序：脚（2026-12-01）排在最后、紧随腿之后，与 {@link BodyPart} 一致。
+     */
     private static final BodyPart[] SURGERY_ORDER = {
-            BodyPart.ABDOMEN, BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM, BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG
+            BodyPart.ABDOMEN, BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM, BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG,
+            BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT
     };
 
     /** Ticks between two medkit steps. / 两步急救包治疗之间的刻数。 */
@@ -263,8 +277,8 @@ public final class MedicalRules {
      * before its fracture; a bleeding step lowers the tier by one for {@link #medkitBleedCost}; only the professional
      * medkit heals a fracture ({@link #PRO_MEDKIT_FRACTURE_COST}). A step the kit cannot pay for is skipped. With no
      * debuff step left, HP: up to {@link #medkitHealPerStep} (and no more than {@code usesLeft}), one use per point,
-     * to {@code focus} first, then head and chest (lower health fraction first), then abdomen and limbs (lower fraction
-     * first, ties in {@link BodyPart} order), each to its current maximum, the rest flowing on; a destroyed part is not
+     * to {@code focus} first, then head and chest (lower health fraction first), then abdomen and limbs, feet included
+     * (lower fraction first, ties in {@link BodyPart} order), each to its current maximum, the rest flowing on; a destroyed part is not
      * healed. Nothing left: {@link MedicalStep#DONE}, or {@link MedicalStep#OUT_OF_USES} when a debuff or missing HP
      * remains that the kit cannot pay for.
      * 急救包这一秒所做的一步（所有者 2026-12-01）。只要还有急救包付得起的可治疗减益，就做一步减益治疗：若 {@code focus}（被点击
@@ -272,7 +286,7 @@ public final class MedicalRules {
      * 减益最严重的部位身上（出血按等级排在任何骨折之前，同级按 {@link BodyPart} 顺序）。一个部位先治出血再治骨折；出血一步把等级
      * 降一级，消耗 {@link #medkitBleedCost}；只有专业急救包治疗骨折（{@link #PRO_MEDKIT_FRACTURE_COST}）。付不起的步骤被跳过。没有
      * 减益步骤时治疗血量：至多 {@link #medkitHealPerStep}（且不超过 {@code usesLeft}），每点一次，先给 {@code focus}，再给头部与
-     * 胸部（血量比例低者优先），再给腹部与四肢（比例低者优先，同比例按 {@link BodyPart} 顺序），各自至当前上限，余量顺延；损毁的
+     * 胸部（血量比例低者优先），再给腹部与肢体，包括脚（比例低者优先，同比例按 {@link BodyPart} 顺序），各自至当前上限，余量顺延；损毁的
      * 部位不治疗。无事可做：{@link MedicalStep#DONE}；若仍有付不起的减益或缺失血量，则为 {@link MedicalStep#OUT_OF_USES}。
      */
     public static MedicalStep medkitStep(MedicalKind kind, MedicalBodyState state, @Nullable BodyPart focus,

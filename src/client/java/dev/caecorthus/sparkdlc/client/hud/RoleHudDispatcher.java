@@ -363,14 +363,14 @@ public final class RoleHudDispatcher {
     }
 
     /**
-     * Body health figure (health mode; new layer, appended last): the local player's seven-part paper-doll in the
+     * Body health figure (health mode; new layer, appended last): the local player's per-part paper-doll in the
      * top-left corner. Not a role panel; it is a layer here because this is the mod's one main-HUD TAIL seam, so it is
      * hidden with F1 like the rest of the main HUD. Every gate (confirmed server, health mode, round, liveness, train
      * HUD) is {@code BodyHealthHudRules.visible}, which the renderer checks, plus one checked here: the layer is
      * skipped while the in-round inventory screen draws its 装备 block ({@link InventoryScreenZones#drawsEquipment}, also
      * through a sheet drawn over that screen), whose body portrait replaces the figure. The check sits here, not in
      * {@code client.health}, so the health feature keeps no edge back into the inventory screen.
-     * 身体健康示意图（健康模式；新增层，追加在最后）：左上角显示本地玩家七个部位的纸娃娃。它不是职业面板；之所以作为此处的
+     * 身体健康示意图（健康模式；新增层，追加在最后）：左上角显示本地玩家各部位的纸娃娃。它不是职业面板；之所以作为此处的
      * 一层，是因为这是本模组唯一的主 HUD TAIL 接缝，因此与主 HUD 其余部分一样在 F1 时隐藏。全部门槛（已确认服务器、健康
      * 模式、回合、存活、列车 HUD）都在 {@code BodyHealthHudRules.visible} 中，由渲染器检查；另有一条在此检查：局内背包界面
      * 绘制其“装备”块时（{@link InventoryScreenZones#drawsEquipment}，盖在该界面上的图纸也算）跳过本层，由块中的身体正面像取代

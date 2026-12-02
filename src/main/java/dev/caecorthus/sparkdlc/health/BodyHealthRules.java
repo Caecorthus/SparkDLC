@@ -15,7 +15,7 @@ package dev.caecorthus.sparkdlc.health;
  * “该玩家的上限”之处都以数值或数组（以 {@link BodyPart#ordinal()} 为下标）接收当前上限；按基础上限计算的辅助方法会注明。</p>
  */
 public final class BodyHealthRules {
-    /** Sum of every part's BASE maximum (440). / 所有部位基础上限之和（440）。 */
+    /** Sum of every part's BASE maximum (480). / 所有部位基础上限之和（480）。 */
     public static final int TOTAL_MAX = totalMax();
 
     private BodyHealthRules() {

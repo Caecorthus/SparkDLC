@@ -42,8 +42,9 @@ import java.util.Map;
  * the mod's own headset icon), which Wathe's {@code drawSlot} only draws for hotbar slots (owner decisions: brass
  * wells, not vanilla's slot texture; vanilla's icons, none drawn by us). Over each part go the icons of its body
  * conditions ({@link BodyConditionMarks}: bleeding and fractures on their parts, the player's states on the head; owner
- * 2026-12-01), the status effects' own sprites laid out by {@link BodyPortraitRules#markSlots}, drawn outlined and
- * without their black square. A hovered portrait part
+ * 2026-12-01), the status effects' own sprites laid out by {@link BodyPortraitRules#markSlots} on each piece's mark
+ * area (a foot's sits over the bottom of its leg, the foot being two skin rows tall), drawn outlined and without their
+ * black square. A hovered portrait part
  * gets a 1 px {@code BRASS_HI} outline; its tooltip ({@link #partTooltip}) is drawn by the caller. Everything sits on
  * {@link InventoryScreenLayout.EquipmentPanel}'s rectangles. The items, durability bars, cooldown sweeps and the
  * {@link ExpressUi#hover} slot hover are drawn afterwards by {@code LimitedInventoryArmorSlotsMixin} through Wathe's own
@@ -54,7 +55,7 @@ import java.util.Map;
  * （{@code Slot.getBackgroundSprite}：原版空头盔/胸甲/护腿/靴子精灵，耳机槽为模组自己的耳机图标 {@code HeadsetSlot.EMPTY_SPRITE}），
  * Wathe 的 {@code drawSlot} 只为快捷栏槽绘制这些图标（所有者决定：黄铜凹槽而非原版槽位贴图；图标用原版的，不自己画）。各部位上画该部位
  * 伤病状态的图标（{@link BodyConditionMarks}：出血与骨折画在所在部位，玩家的状态画在头部；所有者 2026-12-01），使用状态效果自己的
- * 精灵，由 {@link BodyPortraitRules#markSlots} 排布，带轮廓、不画黑底。悬停的正面像部位加 1 像素 BRASS_HI 轮廓；其提示框（{@link #partTooltip}）由
+ * 精灵，由 {@link BodyPortraitRules#markSlots} 排布在各块的图标区域上（脚只有两个皮肤行高，其图标区域覆盖在腿的底部），带轮廓、不画黑底。悬停的正面像部位加 1 像素 BRASS_HI 轮廓；其提示框（{@link #partTooltip}）由
  * 调用方绘制。全部位于 {@link InventoryScreenLayout.EquipmentPanel} 的矩形上。物品、耐久条、冷却扫光与
  * {@link ExpressUi#hover} 槽位悬停随后由 {@code LimitedInventoryArmorSlotsMixin} 经 Wathe 自己的 {@code drawSlot} 绘制。
  */
@@ -201,7 +202,7 @@ public final class EquipmentPanelPainter {
             if (marks == null) {
                 continue;
             }
-            List<BodyPortraitRules.Area> slots = BodyPortraitRules.markSlots(piece.area(), scale, marks.size());
+            List<BodyPortraitRules.Area> slots = BodyPortraitRules.markSlots(piece.marks(), scale, marks.size());
             for (int i = 0; i < slots.size(); i++) {
                 BodyPortraitRules.Area slot = slots.get(i);
                 Sprite sprite = MinecraftClient.getInstance().getStatusEffectSpriteManager().getSprite(marks.get(i));

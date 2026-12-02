@@ -573,7 +573,8 @@
     "health.medical.LivingEntityMedicalUseLockMixin",
     "health.medical.RegenerationStatusEffectBodyHealMixin",
     "health.LivingEntityEquipmentChangesInvoker",
-    "health.PlayerEntityAttackEquipmentMixin"
+    "health.PlayerEntityAttackEquipmentMixin",
+    "health.LivingEntityFracturedJumpStrainMixin"
   ],
   "injectors": {
     "defaultRequire": 1

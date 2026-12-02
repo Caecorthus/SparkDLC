@@ -17,7 +17,8 @@ import net.minecraft.registry.entry.RegistryEntry;
  * removes them: {@code minor_bleeding}, {@code moderate_bleeding}, {@code heavy_bleeding},
  * {@code catastrophic_bleeding} (one for each tier that some part bleeds at, amplifier = the number of parts at that
  * tier - 1; bleeding is per part, so several can show at once), {@code pain}, {@code tremor}, {@code broken_leg} and
- * {@code broken_arm} (amplifier = impaired limbs of that kind - 1). Input effects are given by whoever grants them,
+ * {@code broken_arm} and {@code broken_foot} (amplifier = impaired limbs or feet of that kind - 1; {@code broken_foot}
+ * came with the feet, owner 2026-12-01, and is registered last so the older effects keep their order). Input effects are given by whoever grants them,
  * with the duration they choose ({@code /effect} works too), and only read here: {@code sedation} and
  * {@code last_stand} sedate, {@code fear} brings Tremor, {@code bloodlust} is an indicator with no effect yet. A
  * destroyed stomach has no effect of its own (owner 2026-12-01: the abdomen going dark on the body HUD shows it).</p>
@@ -29,7 +30,8 @@ import net.minecraft.registry.entry.RegistryEntry;
  * 无限、无粒子、显示图标，被其他东西移除时会补回：{@code minor_bleeding}、{@code moderate_bleeding}、{@code heavy_bleeding}、
  * {@code catastrophic_bleeding}（每个有部位处于的出血等级一个，等级 = 处于该等级的部位数 - 1；出血按部位计，因此可同时显示
  * 多个）、{@code pain}、{@code tremor}、{@code broken_leg} 与
- * {@code broken_arm}（等级 = 该类受损肢体数 - 1）。输入效果由授予者给出，持续时间由其决定（{@code /effect} 同样可用），这里只读取：
+ * {@code broken_arm} 与 {@code broken_foot}（等级 = 该类受损肢体或脚的数量 - 1；{@code broken_foot} 随双脚加入，所有者
+ * 2026-12-01，最后注册，使原有效果的顺序不变）。输入效果由授予者给出，持续时间由其决定（{@code /effect} 同样可用），这里只读取：
  * {@code sedation} 与 {@code last_stand} 带来镇静，{@code fear} 带来战栗，{@code bloodlust} 只是标记，暂无效果。胃部损毁没有
  * 自己的效果（所有者 2026-12-01：由部位血量 HUD 上腹部变暗来显示）。</p>
  */
@@ -46,6 +48,7 @@ public final class BodyConditionEffects {
     private static RegistryEntry<StatusEffect> lastStand;
     private static RegistryEntry<StatusEffect> fear;
     private static RegistryEntry<StatusEffect> bloodlust;
+    private static RegistryEntry<StatusEffect> brokenFoot;
     private static boolean registered;
 
     private BodyConditionEffects() {
@@ -67,6 +70,7 @@ public final class BodyConditionEffects {
         lastStand = register("last_stand", StatusEffectCategory.BENEFICIAL, 0xE8C547);
         fear = register("fear", StatusEffectCategory.HARMFUL, 0x3D3552);
         bloodlust = register("bloodlust", StatusEffectCategory.NEUTRAL, 0xD0284F);
+        brokenFoot = register("broken_foot", StatusEffectCategory.HARMFUL, 0x9A7458);
         registered = true;
     }
 
@@ -118,6 +122,10 @@ public final class BodyConditionEffects {
 
     public static RegistryEntry<StatusEffect> brokenArm() {
         return ready(brokenArm);
+    }
+
+    public static RegistryEntry<StatusEffect> brokenFoot() {
+        return ready(brokenFoot);
     }
 
     public static RegistryEntry<StatusEffect> sedation() {

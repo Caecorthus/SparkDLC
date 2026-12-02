@@ -12,13 +12,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Body-part hitbox debug view: after vanilla has drawn an entity's hitbox (F3+B), {@link BodyHitboxDebugRenderer}
- * adds the seven part boxes of a player into the same lines buffer. The hook is the TAIL of the private static
+ * adds the part boxes of a player (one per body part) into the same lines buffer. The hook is the TAIL of the private static
  * {@code EntityRenderDispatcher#renderHitbox} on purpose: its only caller is {@code render}, behind
  * {@code renderHitboxes && !entity.isInvisible() && !hasReducedDebugInfo()}, so every vanilla gate is inherited, and
  * so is {@code EntityRenderProtocolDispatcherMixin}'s suppression of the hitbox during an {@code EntityRedraw}. At
  * that point the matrix origin is the entity's interpolated position (the renderer's position offset is already
  * undone, and the ender dragon branch pops what it pushes). This mixin only forwards; display only.
- * 部位命中箱调试视图：原版绘制完实体碰撞箱（F3+B）之后，由 {@link BodyHitboxDebugRenderer} 向同一线段缓冲补画玩家的七个部位
+ * 部位命中箱调试视图：原版绘制完实体碰撞箱（F3+B）之后，由 {@link BodyHitboxDebugRenderer} 向同一线段缓冲补画玩家的各部位
  * 箱体。有意挂在私有静态方法 {@code EntityRenderDispatcher#renderHitbox} 的 TAIL：其唯一调用方是 {@code render}，位于
  * {@code renderHitboxes && !entity.isInvisible() && !hasReducedDebugInfo()} 之后，因此继承原版的全部门槛，也继承
  * {@code EntityRenderProtocolDispatcherMixin} 在 {@code EntityRedraw} 期间对碰撞箱的屏蔽。此时矩阵原点为实体的插值位置

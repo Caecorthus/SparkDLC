@@ -18,12 +18,15 @@ import net.minecraft.text.Text;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Server-authoritative Time Stamp economy: who may hold stamps, grants, re-delivery, reserve-then-undo purchases, the
- * owner's per-tick upkeep, and clearing on role change or reset. Stamps exist only as items in the holder's inventory;
- * the component keeps just the server-only {@code UndeliveredStamps} retry counter, which purchases never spend.
- * 服务端权威的时光邮票经济：谁能持有邮票、发放、重新发放、先预留后退回的购买、持有者每 tick 维护，
- * 以及换职业或重置时的清空。邮票只以物品形式存在于持有者背包中；组件只保存仅服务端的 {@code UndeliveredStamps}
- * 重试计数，购买从不花费它。
+ * Server-authoritative Time Stamp economy: who earns and spends stamps, grants, re-delivery, reserve-then-undo
+ * purchases, the Time Stealer's per-tick upkeep, and clearing on reset. Stamps exist only as items in the holder's
+ * inventory; the component keeps just the server-only {@code UndeliveredStamps} retry counter, which purchases never
+ * spend. Owner 2026-12-01: holding a stamp reads no role (a living participant of another role keeps the stamps he
+ * holds, and a refused drop goes back to him); earning and spending them stay the Time Stealer's ({@link #mayHold}).
+ * 服务端权威的时光邮票经济：谁获得并花费邮票、发放、重新发放、先预留后退回的购买、窃时者每 tick 的维护，以及重置时的清空。
+ * 邮票只以物品形式存在于持有者背包中；组件只保存仅服务端的 {@code UndeliveredStamps} 重试计数，购买从不花费它。
+ * 所有者 2026-12-01：持有邮票不读取职业（其他职业的存活参与者保留手中的邮票，被拒绝的丢弃会还给他）；获得与花费邮票仍
+ * 属于窃时者（{@link #mayHold}）。
  */
 public final class TimeStealerStampService {
     private static final int RETRY_INTERVAL_TICKS = 20;
@@ -32,11 +35,13 @@ public final class TimeStealerStampService {
     }
 
     /**
-     * Only a living, playing, exact Time Stealer may hold stamps (plan D10). Spectator mode is deliberately not a
-     * condition: a Time Stealer swallowed by the NoellesRoles Taotie (or in any other alive-spectator state) is still
+     * The currency gate: only a living, playing, exact Time Stealer earns stamps, spends them and gets the role's
+     * upkeep (plan D10). Since the owner's 2026-12-01 rule it no longer decides who may keep the items. Spectator mode
+     * is deliberately not a condition: a Time Stealer swallowed by the NoellesRoles Taotie (or in any other alive-spectator state) is still
      * playing and alive, so the 20-tick sweep never destroys their stamps and a Clock kill that settles meanwhile still
      * pays. Clock use refuses spectators on its own.
-     * 只有存活、参与中的精确窃时者能持有邮票（计划 D10）。刻意不以旁观模式为条件：被 NoellesRoles 饕餮吞下（或处于其他
+     * 货币门槛：只有存活、参与中的精确窃时者能获得、花费邮票并得到职业的维护（计划 D10）。按所有者 2026-12-01 的规则，
+     * 它不再决定谁能保留这些物品。刻意不以旁观模式为条件：被 NoellesRoles 饕餮吞下（或处于其他
      * 存活旁观状态）的窃时者仍在参与且存活，因此 20 tick 清理不会销毁其邮票，期间结算的时钟击杀照常发放。时钟使用自身会拒绝旁观者。
      */
     public static boolean mayHold(ServerPlayerEntity player) {
@@ -84,15 +89,32 @@ public final class TimeStealerStampService {
     }
 
     /**
-     * Silent re-delivery used by the drop guard after it emptied the caught stack (move semantics). A player who may
-     * not hold stamps gets nothing: death and role loss clear stamps anyway.
-     * 丢弃拦截在清空被拦下的物品堆后使用的静默重新发放（移动语义）。不能持有邮票的玩家什么也得不到：死亡与失去职业本就清空邮票。
+     * Silent re-delivery used by the drop guard after it emptied the caught stack (move semantics), to a living holder
+     * of any role; the caller decides who keeps a refused drop ({@code BoundItemRules.keepsRefusedDrop}). What finds no
+     * slot waits in the retry counter ({@link #retryUndelivered}).
+     * 丢弃拦截在清空被拦下的物品堆后使用的静默重新发放（移动语义），对象是任何职业的存活持有者；谁能留住被拒绝的丢弃由
+     * 调用方决定（{@code BoundItemRules.keepsRefusedDrop}）。放不下的部分留在重试计数中等待（{@link #retryUndelivered}）。
      */
     public static void redeliver(ServerPlayerEntity player, int amount) {
-        if (player == null || amount <= 0 || !mayHold(player)) {
+        if (player == null || amount <= 0) {
             return;
         }
         deliver(player, amount);
+    }
+
+    /**
+     * Retries {@code UndeliveredStamps} every 20 ticks for a living holder who is not the Time Stealer (the role's own
+     * retry is in {@link #tickOwner}); nothing is merged or moved.
+     * 为不是窃时者的存活持有者每 20 tick 重试 {@code UndeliveredStamps}（职业自身的重试在 {@link #tickOwner} 中）；
+     * 不合并也不移动任何邮票。
+     */
+    static void retryUndelivered(ServerPlayerEntity player) {
+        TimeStealerPlayerComponent state = TimeStealerPlayerComponent.KEY.get(player);
+        int pending = state.undeliveredStamps();
+        if (pending > 0 && StaggeredSweep.isDue(player.getWorld().getTime(), player.getId(), RETRY_INTERVAL_TICKS)) {
+            state.setUndeliveredStamps(0);
+            deliver(player, pending);
+        }
     }
 
     /**
@@ -165,21 +187,25 @@ public final class TimeStealerStampService {
     /**
      * Keeps stamps only when the Time Stealer role is re-assigned within the same, already-bound match (N1). At round
      * start the match id is not bound yet (Wathe starts the record after RoleAssigned), so every round-start
-     * assignment strips; any other role strips and zeroes the retry counter. Wathe fires RoleAssigned after the role is
-     * stored and the component binds every player's match, so the previous role is not observable here; a mid-match
-     * first acquisition keeps only stamps that the non-holder sweep had not yet removed.
+     * assignment of the Time Stealer strips. Any other role keeps the stamp items it holds (owner 2026-12-01: no
+     * role-change strip) and only has the retry counter zeroed, since undelivered stamps are the role's pending grant.
+     * Wathe fires RoleAssigned after the role is stored and the component binds every player's match, so the previous
+     * role is not observable here; a mid-match first acquisition keeps the stamps the player already holds.
      * 仅当在同一个已绑定的对局内再次分配窃时者职业时保留邮票（N1）。开局时对局 id 尚未绑定（Wathe 在 RoleAssigned
-     * 之后才开始记录），因此所有开局分配都会清空；其他任何职业都会清空邮票并将重试计数归零。Wathe 在写入职业之后才
-     * 触发 RoleAssigned，且组件为所有玩家绑定对局，因此此处无法得知先前职业；对局中首次获得该职业时，只会保留非持有者
-     * 清扫尚未移除的邮票。
+     * 之后才开始记录），因此窃时者的所有开局分配都会清空。其他任何职业保留手中的邮票物品（所有者 2026-12-01：换职业
+     * 不收走），只把重试计数归零，因为未送达的邮票是职业尚未兑现的发放。Wathe 在写入职业之后才触发 RoleAssigned，且组件
+     * 为所有玩家绑定对局，因此此处无法得知先前职业；对局中首次获得该职业时保留玩家已持有的邮票。
      */
     public static void onRoleAssigned(ServerPlayerEntity player, @Nullable Role role) {
         if (player == null) {
             return;
         }
+        if (!TimeStealerRules.isTimeStealer(role)) {
+            TimeStealerPlayerComponent.KEY.get(player).setUndeliveredStamps(0);
+            return;
+        }
         UUID current = TimeStealerMatch.currentId();
-        if (TimeStealerRules.isTimeStealer(role) && current != null
-                && current.equals(TimeStealerPlayerComponent.KEY.get(player).matchId())) {
+        if (current != null && current.equals(TimeStealerPlayerComponent.KEY.get(player).matchId())) {
             return;
         }
         reset(player);

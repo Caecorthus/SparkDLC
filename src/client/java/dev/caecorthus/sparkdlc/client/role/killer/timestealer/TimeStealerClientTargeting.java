@@ -26,8 +26,10 @@ public final class TimeStealerClientTargeting {
     }
 
     /**
-     * Ready Clock or Gift Watch in the local Time Stealer's main hand with a visible player on the ray.
-     * 本地窃时者主手持就绪的时钟或赠时怀表，且射线上有可见玩家。
+     * Ready Clock or Gift Watch in the main hand of the local player, a living participant of an ACTIVE round whatever
+     * the role (the server's use gate reads no role either), with a visible player on the ray.
+     * 本地玩家（ACTIVE 对局中的存活参与者，不论职业；服务端的使用判定同样不读取职业）主手持就绪的时钟或赠时怀表，
+     * 且射线上有可见玩家。
      */
     public static boolean showsTargetCrosshair(ClientPlayerEntity player) {
         ItemStack stack = player.getMainHandStack();
@@ -35,7 +37,9 @@ public final class TimeStealerClientTargeting {
         // 只处理自己的道具；手持其他物品时不改动串联的准星值。
         if (!(stack.getItem() instanceof TimeStealerClockItem || stack.getItem() instanceof TimeGiftWatchItem)
                 || player.getItemCooldownManager().isCoolingDown(stack.getItem())
-                || !TimeStealerRules.isTimeStealer(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))) {
+                || GameWorldComponent.KEY.get(player.getWorld()).getGameStatus()
+                != GameWorldComponent.GameStatus.ACTIVE
+                || !GameFunctions.isPlayerPlayingAndAlive(player) || player.isSpectator()) {
             return false;
         }
         PlayerEntity target = ClockGeometry.findTarget(player, TimeStealerRules.CLOCK_RANGE,

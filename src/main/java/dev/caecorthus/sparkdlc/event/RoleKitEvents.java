@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowService;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackService;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.AttendantFlashlightService;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.DoorLogService;
+import dev.caecorthus.sparkdlc.role.civilian.bartender.BartenderVodkaStaminaService;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardEconomyService;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardProtectionService;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardShieldService;
@@ -196,6 +197,9 @@ public final class RoleKitEvents {
         // After packet handling in the same tick: sees hotbar switches and raises opened this tick.
         // 位于同一 tick 的数据包处理之后：能看到本 tick 的快捷栏切换与举盾。
         ServerTickEvents.END_WORLD_TICK.register(BodyguardShieldService::tick);
+        // Vodka's stamina cap must not outlive its Stimulation effect (T-0058); see BartenderVodkaStaminaService.
+        // 伏特加的体力上限不能比亢奋效果活得更久（T-0058）；见 BartenderVodkaStaminaService。
+        ServerTickEvents.END_WORLD_TICK.register(BartenderVodkaStaminaService::tick);
 
         RoleAssigned.EVENT.register((player, role) -> {
             if (player instanceof ServerPlayerEntity serverPlayer) {

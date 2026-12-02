@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumUserCompone
 import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationComponent;
 import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchComponent;
 import dev.caecorthus.sparkdlc.role.killer.assassin.AssassinGuessService;
+import dev.caecorthus.sparkdlc.role.civilian.bartender.BartenderVodkaStaminaService;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardShieldService;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopAbilityService;
@@ -74,5 +75,6 @@ public final class PlayerRoundReset {
         PartyBalloonService.clearPlayer(player);
         PartygoerSkillService.reset(player);
         AssassinGuessService.reset(player);
+        BartenderVodkaStaminaService.reset(player);
     }
 }

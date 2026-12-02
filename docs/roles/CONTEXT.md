@@ -4525,22 +4525,26 @@ blade with its 60 s opening cooldown, and the friendly-fire punishment of a mark
 after the kill (`BlackRavenMarkPunishment`), not on the use.
 Gear that is no longer stripped: the Bandit revolver with its parts and rounds (`BanditRevolverService.reconcile`
 only grants; `handleAction` and `BanditRevolverShotService.authorizedRevolver` ask playing-and-alive, creative
-exempt); the serial pistols (`SerialPistolInventoryRules.isEntitled(playingAndAlive, serialKiller, psychoTicks)` =
-`playingAndAlive && (!serialKiller || psychoTicks > 0)`, read through `SerialPistolGuardService.mayHold` by the
-per-tick sweep (`SerialPistolGuardService.sweep`) and by `SerialPistolShotService.authorizedPistol`, so the sweep and
-the shot never disagree; since 2026-12-01 either pistol fires from whichever hand holds it, `authorizedPistol` asking
+exempt); the serial pistols (`SerialPistolGuardService.mayHold` = playing and alive, asked by the per-tick sweep
+(`SerialPistolGuardService.sweep`, `SerialPistolInventoryRules.sweeps`) and by
+`SerialPistolShotService.authorizedPistol`, so the sweep and the shot never disagree; neither the role nor psycho is
+read since 2026-12-02 (owner: "放开"), so a Serial Killer outside psycho keeps and fires any pistol it holds, one
+bought at the Vending Machine, looted or given, like everyone else, where until then
+`isEntitled(playingAndAlive, serialKiller, psychoTicks)` refused it; since 2026-12-01 either pistol fires from whichever hand holds it, `authorizedPistol` asking
 only `SerialPistolItem.isSerialPistol` of the stack in the hand the client names: the Serial Killer's pair is seated
 main pistol in the hotbar and left pistol in the off hand, but another holder's pistol lies where it was put, a
 Vending Machine purchase in a hotbar slot, and the slot-click and hand-swap guards never let it change hands, so the
 former "main pistol from the main hand, left pistol from the off hand" rule left a bought left pistol a dead item whose
 client still showed the recoil; a dead holder loses them in `KillPlayer.AFTER` of `RoleKitEvents`, before
 the Ragpicker's snapshot, also when the death is a disconnect); the CQCM
-mask and Tactical Tomahawk (`UndercoverRules.gearWorks(livingInRound, undercover, stage2)` =
-`livingInRound && (!undercover || stage2)`, read through `UndercoverRoles.mayUseGear` by the tomahawk swing
+mask and Tactical Tomahawk (`UndercoverRoles.mayUseGear` = alive in a running round, asked by the tomahawk swing
 (`UndercoverTomahawkService.onAttack`, the same listener on both sides, so the client predicts with the server's rule)
-and by the door breach, and directly by `UndercoverService.tick` for the mask's blackout Speed I and the blackout cut
-of the kill cooldown; that tick strips neither item and `CqcmMaskItem` has no `use` override, so vanilla's armour use
-puts the mask on anyone); the Shriek Gun (`AbyssListenerGunSweep.action`) and the Anti-Tank
+and by the door breach (`DoorBreachService.onDoorInteraction`, also on both sides, and `isStillValid`); the same
+"living" decides the mask's blackout Speed I (`UndercoverRules.blackoutSpeed`) and the blackout cut of the kill
+cooldown in `UndercoverService.tick`; neither the role nor the Undercover's stage is read since 2026-12-02 (owner:
+"放开"), so a stage-1 Undercover who holds a tomahawk uses it like everyone else, where until then
+`UndercoverRules.gearWorks(livingInRound, undercover, stage2)` kept it for stage 2; that tick strips neither item
+and `CqcmMaskItem` has no `use` override, so vanilla's armour use puts the mask on anyone); the Shriek Gun (`AbyssListenerGunSweep.action`) and the Anti-Tank
 Launcher with its four shells (`PotionGunnerLifecycle.sweepAction`, no `RoleAssigned` strip), whose use already went
 through `util/OffMatchUse`: both sweeps strip only a participant who is not playing and alive and leave every other
 living participant's copies alone.
@@ -4560,15 +4564,19 @@ the stacks in the two hands; only the three hotbar-lock mixins ask `SerialPistol
 no use gate of the item and were left as they are: the tomahawk's 小脑 follows any holder (`InnocentKnifeKillRules`
 reads the victim and the Impostor trait only, so a killer who kills an innocent with it dies as an Undercover would),
 and a role's own gun ban covers the whole `wathe:guns` tag, where the pistols and the Bandit revolver sit: the
-Recruit's one ground pickup, the Impostor trait's non-shop gun veto, and the stage-2 Undercover's
-`UndercoverService.dropGuns`, which empties the slot every tick and so deletes a serial pistol, whose drop guard
-refuses the item entity (open point for the owner: that one does take an item from a living holder by role).
+Recruit's one ground pickup, the Impostor trait's non-shop gun veto, and the stage-2 Undercover's ban (owner
+2026-10-19: stage 2 hunts with the tomahawk and never holds a gun; `refusesStack` keeps guns out of its inventory, by
+pickup or insertion, and `UndercoverService.dropGuns` drops at its feet, every tick, the ones it holds, for others to
+take). That ban deletes nothing since 2026-12-02: a serial pistol, whose drop guard would swallow the stack, is not
+dropped but left with its holder (`dropsAsGun`), so a stage-2 Undercover keeps and fires one it already held.
 `AnyHolderGearGameTest` drives the gear on real server
-players with health mode on and off: a civilian and a killer land the tomahawk through the whole
-`AttackEntityCallback` event, fire both pistols (the left one also from the main hand), keep them across the sweep and
-lose them at death; a civilian fires a loaded Bandit revolver and keeps it across `BanditRevolverService.tick`; a
-civilian wears the mask and keeps it and the tomahawk across `UndercoverService.tick` without entering stage 2; a
-stage-1 Undercover's swing and a Serial Killer's shot outside psycho are still refused.
+players with health mode on and off: a civilian, a killer and a Serial Killer outside psycho fire both pistols (the
+left one also from the main hand), keep them across the sweep and lose them at death; a civilian, a killer and a
+stage-1 Undercover land the tomahawk through the whole `AttackEntityCallback` event, the last without entering stage
+2; a civilian fires a loaded Bandit revolver and keeps it across `BanditRevolverService.tick`; a civilian wears the
+mask and keeps it and the tomahawk across `UndercoverService.tick` without entering stage 2; the stage-2 gun ban drops
+a revolver and leaves a serial pistol; and a Serial Killer's psycho, started and run out through Wathe's own
+component, seats its pair and takes back that pair alone.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive
@@ -4630,8 +4638,16 @@ Animal's view of every balloon and its helium outline; the Specter's skill-one m
 (`SpecterSkillService.markFromTrigger` keeps `SpecterRules.mayCast`); who sees Virus carriers
 (`PathogenVisibility.seesCarriers`); travel through Rift Gates (`RiftGateUsers`), the tablet console and Magic
 Resonance; the Vulture's starter board (`settleStarter`, behind `isActiveVulture`) and Super Curse; the plain Wathe
-revolver a dead Bandit leaves; the Serial Killer's psycho lifecycle (the grant at psycho start and the strip at the
-HEAD of `stopPsycho` in `SerialKillerPsychoMixin`, both for the Serial Killer only) and hotbar lock
+revolver a dead Bandit leaves; the Serial Killer's psycho lifecycle (in `SerialKillerPsychoMixin`, both for the Serial
+Killer only: the grant at psycho start, which wants an empty off hand and a free hotbar slot and seats the main pistol
+in that slot and the left pistol in the off hand, and the take-back at the HEAD of `stopPsycho`,
+`SerialPistolGuardService.takeBackPsychoPair`, which since 2026-12-02 takes that seated pair and nothing else:
+`SerialPistolInventoryRules.psychoPairSlots` names the off hand when it holds the left pistol and the hotbar slot the
+psycho lock holds the main pistol in, `SerialPistolHotbar.findSerialPistolSlot`. The off-hand left pistol is the mark
+that a pair is out, because the slot guards never let a pistol change slots and nothing else puts one there; so
+Wathe's `stopPsycho` outside psycho, which every reset calls, takes nothing, and every other copy the Serial Killer
+carries stays: any left pistol outside the off hand, any main pistol outside the hotbar, and of two main pistols in
+the hotbar the one in the higher slot, the two being the same stack) and hotbar lock
 (`SerialPistolHotbar.locksHotbar`, both sides); Undercover stage 2 (entered only by a living Undercover with the mask
 on) and everything behind `UndercoverRoles.isStage2` / `isLivingStage2`; the Potion Gunner's +15 hit reward
 (`PotionBlastService.payReward`); and, in the two witch sweeps, the reconcile of the role's own copy (one gun or one
@@ -4640,11 +4656,12 @@ serums and the Party Balloon in hand only for their own role. Unchanged for ever
 death where the item already had it (Democracy Shield and vest, Bandit gear in `BanditRevolverService.afterKill`,
 serial pistols, Shriek Gun, launcher and shells), the reset and finalize strips, and the drop, death-drop, slot-click,
 hand-swap and container guards, which read the item and never the role.
-Still read the holder's role after 2026-12-01, each waiting for the owner's decision: the Raven Mask's transformation
+Still read the holder's role after 2026-12-01, each waiting for the owner's decision (the owner ruled on three on
+2026-12-02: the stage-1 Undercover's tomahawk and the Serial Killer's pistols outside psycho were opened, see the gear
+clause above, and the tablet hack of a pried junction box was taken back for the sabotage page, see the junction-box
+tools below): the Raven Mask's transformation
 itself (`BlackRavenDisguiseService.isEligible`: the disguise framework is built around the Raven as the one home
-identity; another holder gets the mask's page read-only); a stage-1 Undercover's tomahawk and a Serial Killer's pistols
-outside psycho (`UndercoverRules.gearWorks`, `SerialPistolInventoryRules.isEntitled`: the role's own lifecycle is
-stricter than everyone else's); the Vendetta's own path of the Vendetta knife (`VendettaKnifeService.use`, which
+identity; another holder gets the mask's page read-only); the Vendetta's own path of the Vendetta knife (`VendettaKnifeService.use`, which
 refuses nobody else); the Accountant passbook's deposit (`AccountantPassbookService`, `NOT_ACCOUNTANT`); the sneak
 reclaim of a Hunter trap by a placer who is no longer the Hunter (`HunterFeatureService`); the antidote on a
 poisoned-apple plate (`PoisonApplePlateService`: an exact Toxicologist); and upstream NoellesRoles items the mod does
@@ -4677,18 +4694,26 @@ with its owner's death or disconnect, not with a role change. `TabletChannelReso
 a living Bomber and to any living player with a drone of their own (`DroneService.holdsDrones`: an item, a placed drone
 or a queued return), because the page is how a drone is piloted; it lists only the viewer's own drones. Stays with the
 Bomber: the starter drone (`settleStarter`, behind `isRealBomber`), the drone shop and the tablet eligibility line.
-The junction-box tools: `SabotageAccess.mayUseBoxTool` (alive in an ACTIVE round) for the pry tool or Wathe lockpick
-and for the tablet hack of a pried box, with the action locks, the box state and the held item as before;
-`JunctionBoxBlock.interactionFor` takes any tablet click on a pried box as a hack on both sides. The Undercover's own
-stage rule is kept inside it (`UndercoverRules.mayPryOrHack`: a stage-2 Undercover neither pries nor hacks, the shape of
-`gearWorks`). `SabotageAccess.mayRepairBox` (alive in the round) with the tool's cooldown for the repair tool on a
+The junction-box tools: `SabotageAccess.mayPry` (alive in an ACTIVE round) for the pry tool or Wathe lockpick, with
+the action locks, the box state and the held item as before; no role and, since 2026-12-02, no Undercover stage is
+read, so a stage-2 Undercover who holds one pries like anyone. The tablet hack of a pried box was open to every tablet
+holder for one day (2026-12-01) and is the sabotage page's again (owner 2026-12-02, "不能黑入。剩下可以": every player
+carries a tablet, so the hack is the role's ability and not an item): `JunctionBoxService.onHack` and the running hack
+channel ask `SabotageAccess.canHack` (the page's holders, `canUse`, without a stage-2 Undercover,
+`UndercoverRules.mayHack`: its own track needs no box), and `JunctionBoxBlock.interactionFor` takes a tablet click on
+a pried box as a hack only for `SabotageAccess.hasSabotageIdentity`, on both sides, so anybody else's click opens the
+tablet as on any other block. A player who pries without the hack is told the box is open without the "aim your
+tablet" half (`message.sparkdlc.sabotage.box_pried.no_hack`, `box_already_open.no_hack`).
+`SabotageAccess.mayRepairBox` (alive in the round) with the tool's cooldown for the repair tool on a
 junction box; on a door, NoellesRoles' own listener still acts only for its Engineer, and
 `CoronerEngineerService.doorInteraction` now gives the same three actions (repair, unjam, lock, with the tool's
 cooldown) to every other living holder (`handlesDoorUse`; it took only a Coroner in the Engineer disguise before),
 while the Engineer's door notices and highlight stay with the Engineer and that disguise. Stays
-with the sabotage identity (`canUse` / `canPryOrHack` / `canTrigger`): the tablet page, the notices, the instinct
+with the sabotage identity (`canUse` / `canHack` / `canTrigger`): the tablet page, the notices, the hack, the instinct
 outline of the boxes, triggering, and a weapon hit that counts as prying (`JunctionBoxService.damageByWeapon`, the
 Hunter's shotgun). The Impostor's starter pry tool and the Undercover's +100 hack reward stay with them.
+`AnyHolderToolsGameTest` has a civilian and a stage-2 Undercover pry, the civilian repair, neither start a hack (the
+civilian's tablet click falls through to the tablet), and a killer hack.
 The capsule, capture device, antidote, Iron Man vial and base spirit in a Coroner's hands: the inverse disguise gate
 (`CoronerDisguises.canUse*DisguiseItem`, `CoronerBaseSpiritItemMixin`, `CoronerIronManVialItemMixin`, two injections
 of `ToxicologistAntidoteItemMixin`) is removed, so a Coroner uses them like every other role always did. The loan

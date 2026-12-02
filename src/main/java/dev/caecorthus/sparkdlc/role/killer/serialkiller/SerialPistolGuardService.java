@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.serialkiller;
 
-import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -12,16 +11,17 @@ import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.ActionResult;
-import org.agmas.noellesroles.Noellesroles;
 
 /**
  * Server lifecycle of the serial pistols outside psycho start: a per-tick sweep strips every copy from a holder who is
- * dead or not playing (death, round over or reset) and from a Serial Killer who is not in psycho (reconnected after
- * psycho), and the pistols cannot be handed to item frames, armor stands or allays. A living holder of any other role
- * keeps them (owner 2026-11-30: no longer taken out of someone else's inventory).
- * 连环手枪在疯魔开始之外的服务端生命周期：每 tick 清扫会从已死亡或不在对局中的持有者（死亡、局终或重置）以及不在疯魔中的
- * 连环杀手（疯魔结束后重连）身上收走全部副本；手枪也不能交给物品展示框、盔甲架或悦灵。存活的其他身份持有者保留手枪
- * （负责人 2026-11-30：不再从别人的背包里收走）。
+ * dead or not playing (death, round over or reset), the end of a Serial Killer's psycho takes back the pair that
+ * psycho seated ({@link #takeBackPsychoPair}), and the pistols cannot be handed to item frames, armor stands or
+ * allays. A living holder keeps every other copy, whatever the role (owner 2026-11-30: no longer taken out of someone
+ * else's inventory; owner 2026-12-02: the Serial Killer outside psycho included).
+ * 连环手枪在疯魔开始之外的服务端生命周期：每 tick 清扫会从已死亡或不在对局中的持有者（死亡、局终或重置）身上收走全部副本；
+ * 连环杀手的疯魔结束时收回这次疯魔发放并就位的那一对（{@link #takeBackPsychoPair}）；手枪也不能交给物品展示框、盔甲架或悦灵。
+ * 存活的持有者保留其余所有副本，不论身份（负责人 2026-11-30：不再从别人的背包里收走；负责人 2026-12-02：不在疯魔中的连环杀手
+ * 也一样）。
  */
 public final class SerialPistolGuardService {
     private static boolean registered;
@@ -59,15 +59,37 @@ public final class SerialPistolGuardService {
     }
 
     /**
-     * Playing and alive; the Serial Killer must also be in psycho. Keeping a pistol and firing it share this rule
-     * ({@link SerialPistolShotService}).
-     * 正在对局且存活；连环杀手还须处于疯魔。保留手枪与开火共用这条规则（见 {@link SerialPistolShotService}）。
+     * Playing and alive, and nothing else: neither the role nor psycho is read (owner 2026-12-02; until then the
+     * Serial Killer also had to be in psycho). Keeping a pistol and firing it share this rule
+     * ({@link SerialPistolShotService}), so the sweep and the shot never disagree.
+     * 正在对局且存活，仅此而已：不读取身份，也不读取疯魔（负责人 2026-12-02；此前连环杀手还须处于疯魔）。保留手枪与开火共用这条
+     * 规则（见 {@link SerialPistolShotService}），清扫与开火因此永不矛盾。
      */
     public static boolean mayHold(PlayerEntity player) {
-        return SerialPistolInventoryRules.isEntitled(
-                GameFunctions.isPlayerPlayingAndAlive(player),
-                GameWorldComponent.KEY.get(player.getWorld()).isRole(player, Noellesroles.SERIAL_KILLER),
-                PlayerPsychoComponent.KEY.get(player).getPsychoTicks());
+        return GameFunctions.isPlayerPlayingAndAlive(player);
+    }
+
+    /**
+     * The end of a Serial Killer's psycho: takes back the pair that psycho seated and nothing else
+     * ({@link SerialPistolInventoryRules#psychoPairSlots}: the left pistol in the off hand and the main pistol in the
+     * hotbar slot the psycho lock holds). The two main pistols of a Serial Killer who already carried one are the same
+     * stack, so which of them leaves does not matter: one remains.
+     * 连环杀手的疯魔结束：只收回这次疯魔发放并就位的那一对（{@link SerialPistolInventoryRules#psychoPairSlots}：副手里的左持枪，
+     * 以及疯魔选槽锁所在快捷栏位里的主手枪），别的都不动。连环杀手原本就带着一把主手枪时，两把主手枪是相同的物品堆，收走哪一把
+     * 都一样：会留下一把。
+     */
+    public static void takeBackPsychoPair(PlayerEntity player) {
+        PlayerInventory inventory = player.getInventory();
+        int[] slots = SerialPistolInventoryRules.psychoPairSlots(
+                inventory.getStack(PlayerInventory.OFF_HAND_SLOT).isOf(SparkDlcItems.serialLeftPistol()),
+                SerialPistolHotbar.findSerialPistolSlot(inventory));
+        for (int slot : slots) {
+            inventory.setStack(slot, ItemStack.EMPTY);
+        }
+        if (slots.length > 0) {
+            inventory.markDirty();
+            player.currentScreenHandler.sendContentUpdates();
+        }
     }
 
     /**

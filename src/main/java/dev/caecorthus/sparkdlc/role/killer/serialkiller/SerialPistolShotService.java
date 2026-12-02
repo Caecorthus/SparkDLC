@@ -175,9 +175,11 @@ public final class SerialPistolShotService {
                 || !GameFunctions.isPlayerAliveAndSurvival(shooter)) {
             return null;
         }
-        // The same rule that lets a holder keep the pistol: no role is required, and only the Serial Killer must be
-        // in psycho (its pistols come and go with it), so the shot and the sweep never disagree.
-        // 与允许持有者保留手枪的规则相同：不要求身份，只有连环杀手须处于疯魔（它的手枪随疯魔来去），开火与清扫因此永不矛盾。
+        // The same rule that lets a holder keep the pistol: neither a role nor psycho is required (owner 2026-12-02:
+        // the Serial Killer outside psycho fires a pistol it holds like everyone else), so the shot and the sweep
+        // never disagree.
+        // 与允许持有者保留手枪的规则相同：不要求身份，也不要求疯魔（负责人 2026-12-02：不在疯魔中的连环杀手与其他人一样能用手里的
+        // 手枪开火），开火与清扫因此永不矛盾。
         if (!SerialPistolGuardService.mayHold(shooter)) {
             return null;
         }

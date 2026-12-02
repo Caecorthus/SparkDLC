@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.item.SerialPistolItem;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
+import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoles;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRules;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverService;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverTomahawkService;
@@ -19,6 +20,7 @@ import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverService;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverShotService;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverState;
 import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialPistolGuardService;
+import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialPistolHotbar;
 import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialPistolShotService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -29,12 +31,16 @@ import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheItems;
+import dev.doctor4t.wathe.index.tag.WatheItemTags;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.ClientConnection;
@@ -71,8 +77,10 @@ import java.util.UUID;
  * Items are never bound to a role (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"), checked for the gear that used
  * to be taken away from other roles: the Tactical Tomahawk, the CQCM mask, the two serial pistols and the Bandit's
  * revolver. A living participant of a role that never owned them holds them, uses them and keeps them, with health mode
- * on (a body hit on the part the look strikes) and off (the outright kill). What stays a role's own lifecycle is checked next to it: an
- * Undercover's tomahawk works only from stage 2 on, and a Serial Killer's pistols exist only in psycho mode.
+ * on (a body hit on the part the look strikes) and off (the outright kill). The roles the gear came from are holders
+ * like any other (owner 2026-12-02): an Undercover swings the tomahawk in stage 1, and a Serial Killer keeps and fires a
+ * pistol outside psycho mode. What stays a role's own lifecycle is checked next to it: stage 2 is entered only with the
+ * mask, its gun ban deletes nothing, and the end of a psycho takes back the pair that psycho handed out, nothing else.
  *
  * <p>Every swing goes through the whole {@code AttackEntityCallback} event and every shot through the payload's
  * server entry, so each gate on the way is part of the test. The harness is {@code GunBodyDamageGameTest}'s: real
@@ -81,8 +89,9 @@ import java.util.UUID;
  *
  * 物品永不绑定角色（所有者 2026-12-01：「凡是单独作为物品永远不绑定角色」），针对过去会从其他身份身上收走的装备检验：战术斧、
  * CQCM 面具、两把连环手枪与强盗改装左轮。从未拥有它们的身份的存活参与者可以持有、使用并保留它们，血量模式开启时（落在视线所击部位的部位受击）
- * 与关闭时（直接击杀）皆然。仍属于职业自身生命周期的部分在旁边一并检验：卧底的战术斧从第二阶段起才生效，连环杀手的手枪只在
- * 疯魔期间存在。
+ * 与关闭时（直接击杀）皆然。这些装备原本所属的职业也只是普通的持有者（所有者 2026-12-02）：卧底在第一阶段就能挥动战术斧，
+ * 连环杀手不在疯魔中也能保留手枪并开火。仍属于职业自身生命周期的部分在旁边一并检验：只有戴上面具才进入第二阶段，第二阶段的禁枪
+ * 不删除任何物品，疯魔结束时只收回这次疯魔发放的那一对手枪。
  *
  * <p>每一次挥砍都经过完整的 {@code AttackEntityCallback} 事件，每一枪都经过数据包的服务端入口，因此途中的每道门槛都在测试之内。
  * 测试支架沿用 {@code GunBodyDamageGameTest}：从未加入但位于世界中的真实服务端玩家、伪造的进行中对局、每个测试一个服务器任务，
@@ -179,35 +188,70 @@ public final class AnyHolderGearGameTest implements FabricGameTest {
     }
 
     /**
-     * The stage rule is the Undercover's own: before stage 2 its swing is refused, with health mode on and off, and
-     * nothing happens; from stage 2 on it lands.
-     * 阶段规则属于卧底自己：进入第二阶段之前，无论血量模式开关，它的挥砍都被拒绝且什么也不会发生；进入第二阶段后即可命中。
+     * An Undercover is a holder like any other (owner 2026-12-02): in stage 1 its swing lands, with health mode on and
+     * off, and neither the swing nor the Undercover's tick starts stage 2, which only the mask does.
+     * 卧底也只是普通的持有者（所有者 2026-12-02）：第一阶段的挥砍无论血量模式开关都会命中；挥砍与卧底的每 tick 流程都不会让它
+     * 进入第二阶段，只有面具可以。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void anUndercoverSwingsTheTomahawkOnlyFromStage2(TestContext context) {
+    public void aStage1UndercoverLandsTheTomahawk(TestContext context) {
         Round round = new Round(context, "tomahawk_undercover");
         try {
             ServerPlayerEntity holder = round.enlist("holder", undercover(), ALOFT);
             ServerPlayerEntity victim = round.victim("victim", WatheRoles.KILLER);
             round.begin(true);
             BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
+            UndercoverPlayerComponent stage = UndercoverPlayerComponent.KEY.get(holder);
             Item tomahawk = SparkDlcItems.tacticalTomahawk();
             hold(holder, new ItemStack(tomahawk));
             aim(holder, round.feet, SWING_DISTANCE, LEG_UP);
+            check(UndercoverRoles.isUndercover(holder) && !stage.isStage2(), "the holder is a stage-1 Undercover");
 
-            check(swing(round, holder, victim) == ActionResult.FAIL, "a stage-1 Undercover's swing is refused");
-            checkPool(body, "a refused swing", WHOLE);
+            check(swing(round, holder, victim) == ActionResult.SUCCESS, "a stage-1 Undercover's swing is accepted");
+            checkLegHit(round, body, victim, UndercoverRules.TOMAHAWK_HIT_DAMAGE, "a stage-1 swing at a leg");
+
+            UndercoverService.tick(round.world);
+            check(!stage.isStage2() && holder.getMainHandStack().isOf(tomahawk),
+                    "holding and swinging the tomahawk starts no stage 2, and the tick leaves it alone");
+
+            body.restoreAll();
             round.mode.setEnabled(false);
-            check(swing(round, holder, victim) == ActionResult.FAIL,
-                    "with health mode off a stage-1 Undercover's swing is refused too");
-            check(GameFunctions.isPlayerPlayingAndAlive(victim) && round.kills().isEmpty()
-                            && !holder.getItemCooldownManager().isCoolingDown(tomahawk),
-                    "a refused swing kills nobody and costs no cooldown");
+            check(swing(round, holder, victim) == ActionResult.SUCCESS,
+                    "with health mode off a stage-1 Undercover's swing is accepted too");
+            round.checkFirstKill(victim, holder, UndercoverTomahawkService.DEATH_REASON,
+                    "with health mode off a stage-1 swing");
+            check(holder.getItemCooldownManager().isCoolingDown(tomahawk), "and cools the tomahawk down");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
 
+    /**
+     * Stage 2 never holds a gun, but its ban deletes nothing: a gun that can become an item entity falls at the
+     * Undercover's feet, and a serial pistol, which never can, stays with its holder.
+     * 第二阶段不持枪，但禁枪不删除任何物品：能变成掉落物的枪掉在卧底脚下，而永远不能变成掉落物的连环手枪留在持有者身上。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theStage2GunBanDeletesNothing(TestContext context) {
+        Round round = new Round(context, "gun_ban");
+        try {
+            ServerPlayerEntity holder = round.victim("holder", undercover());
+            round.begin(true);
             UndercoverPlayerComponent.KEY.get(holder).enterStage2();
-            round.mode.setEnabled(true);
-            check(swing(round, holder, victim) == ActionResult.SUCCESS, "from stage 2 on the swing is accepted");
-            checkLegHit(round, body, victim, UndercoverRules.TOMAHAWK_HIT_DAMAGE, "a stage-2 swing at a leg");
+            ItemStack pistol = new ItemStack(SparkDlcItems.serialPistol());
+            ItemStack revolver = new ItemStack(WatheItems.REVOLVER);
+            check(pistol.isIn(WatheItemTags.GUNS) && revolver.isIn(WatheItemTags.GUNS), "both are guns of the ban");
+            holder.getInventory().setStack(1, pistol);
+            holder.getInventory().setStack(2, revolver);
+
+            UndercoverService.tick(round.world);
+            check(holder.getInventory().getStack(1) == pistol, "the ban leaves a serial pistol with its holder");
+            check(holder.getInventory().getStack(2).isEmpty(), "the ban takes a revolver out of the inventory");
+            List<ItemEntity> dropped = round.world.getEntitiesByClass(ItemEntity.class,
+                    holder.getBoundingBox().expand(4.0), item -> item.getStack().isOf(WatheItems.REVOLVER));
+            check(dropped.size() == 1, "and drops it at the Undercover's feet: " + dropped);
+            dropped.forEach(Entity::discard);
         } finally {
             round.restore();
         }
@@ -279,7 +323,7 @@ public final class AnyHolderGearGameTest implements FabricGameTest {
             holdPistols(shooter, main, left);
 
             sweep(shooter);
-            checkPistols(shooter, 2, "the sweep leaves a living holder of another role alone");
+            checkPistols(shooter, 2, "the sweep leaves a living holder alone");
 
             // Health mode on: the main pistol wounds where the look strikes.
             // 血量模式开启：主手枪在视线所击之处造成伤势。
@@ -326,13 +370,28 @@ public final class AnyHolderGearGameTest implements FabricGameTest {
     }
 
     /**
-     * The psycho rule is the Serial Killer's own: outside psycho mode its shot is dropped, with health mode on and
-     * off, and the sweep takes both pistols; in psycho mode it fires and keeps them.
-     * 疯魔规则属于连环杀手自己：不在疯魔中时，无论血量模式开关，它的射击都被丢弃，清扫会收走两把手枪；疯魔期间可以开火并保留。
+     * A Serial Killer is a holder like any other (owner 2026-12-02): outside psycho mode it keeps both pistols across
+     * the sweep and fires them, with health mode on and off; a death takes them.
+     * 连环杀手也只是普通的持有者（所有者 2026-12-02）：不在疯魔中时，两把手枪在清扫后仍然保留并可以开火，无论血量模式开关；
+     * 死亡时收走。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void aSerialKillerHasThePistolsOnlyInPsycho(TestContext context) {
-        Round round = new Round(context, "pistols_serial");
+    public void aSerialKillerFiresAndKeepsThePistolsOutsidePsycho(TestContext context) {
+        serialPistolsWorkFor(context, "pistols_serial", Noellesroles.SERIAL_KILLER, WatheRoles.CIVILIAN);
+        context.complete();
+    }
+
+    /**
+     * The psycho lifecycle stays the Serial Killer's: its start seats a pair (the main pistol in a free hotbar slot,
+     * the left one in the off hand) and its end, here the timer running out, takes that pair back and leaves the
+     * copies the Serial Killer carried before. A {@code stopPsycho} outside psycho (Wathe's reset) takes nothing, and
+     * the kept pistol still fires.
+     * 疯魔的生命周期仍属于连环杀手：开始时让一对手枪就位（主手枪放进空的快捷栏位，左持枪放进副手），结束时（此处为计时耗尽）
+     * 收回这一对，连环杀手原本带着的副本留下。疯魔之外的 {@code stopPsycho}（Wathe 的重置）什么也不收，留下的手枪仍可开火。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void thePsychoEndTakesOnlyThePairItGave(TestContext context) {
+        Round round = new Round(context, "pistols_psycho_end");
         ServerPlayerEntity shooter = null;
         try {
             shooter = round.enlist("shooter", Noellesroles.SERIAL_KILLER, ALOFT);
@@ -340,31 +399,43 @@ public final class AnyHolderGearGameTest implements FabricGameTest {
             round.begin(true);
             BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
             PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(shooter);
+            PlayerInventory inventory = shooter.getInventory();
             Item main = SparkDlcItems.serialPistol();
             Item left = SparkDlcItems.serialLeftPistol();
-            psycho.psychoTicks = 0;
-            holdPistols(shooter, main, left);
+            // Copies that are the holder's own, as a Vending Machine purchase leaves them: in hotbar slots.
+            // 属于持有者自己的副本，位置与售货机购买后一致：在快捷栏位里。
+            inventory.selectedSlot = 0;
+            inventory.setStack(1, new ItemStack(main));
+            inventory.setStack(2, new ItemStack(left));
+            check(psycho.getPsychoTicks() == 0 && shooter.getOffHandStack().isEmpty(), "no psycho runs yet");
+
+            check(psycho.startPsycho() && psycho.getPsychoTicks() > 0, "the Serial Killer's psycho starts");
+            check(inventory.getStack(0).isOf(main) && shooter.getOffHandStack().isOf(left),
+                    "the start seats the main pistol in the free hotbar slot and the left one in the off hand");
+            checkPistols(shooter, 4, "the pair came on top of the two own copies");
+            sweep(shooter);
+            checkPistols(shooter, 4, "the sweep leaves a Serial Killer in psycho mode alone");
+
+            // The timer's last tick: Wathe counts down to 0, then calls stopPsycho.
+            // 计时的最后一 tick：Wathe 先倒数到 0，再调用 stopPsycho。
+            psycho.psychoTicks = 1;
+            psycho.serverTick();
+            check(psycho.getPsychoTicks() == 0, "the psycho ended");
+            check(shooter.getOffHandStack().isEmpty(), "the end takes the left pistol out of the off hand");
+            check(count(shooter, main) == 1 && count(shooter, left) == 1 && inventory.getStack(2).isOf(left),
+                    "the end takes one main pistol and leaves the Serial Killer's own copies: " + count(shooter, main)
+                            + " main, " + count(shooter, left) + " left");
+
+            psycho.stopPsycho();
+            sweep(shooter);
+            checkPistols(shooter, 2, "a stopPsycho outside psycho and the sweep take nothing");
+
+            // The copy that stayed fires outside psycho mode. / 留下的副本在疯魔之外可以开火。
+            inventory.selectedSlot = SerialPistolHotbar.findSerialPistolSlot(inventory);
+            check(shooter.getMainHandStack().isOf(main), "the kept main pistol is in a hotbar slot");
             aim(shooter, round.feet, SHOT_DISTANCE, CHEST_UP);
-
             SerialPistolShotService.handle(shooter, victim.getId(), Hand.MAIN_HAND);
-            SerialPistolShotService.handle(shooter, victim.getId(), Hand.OFF_HAND);
-            checkPool(body, "a shot outside psycho mode", WHOLE);
-            round.mode.setEnabled(false);
-            SerialPistolShotService.handle(shooter, victim.getId(), Hand.MAIN_HAND);
-            check(GameFunctions.isPlayerPlayingAndAlive(victim) && round.kills().isEmpty(),
-                    "outside psycho mode the Serial Killer's shot kills nobody");
-            check(!shooter.getItemCooldownManager().isCoolingDown(main)
-                    && !shooter.getItemCooldownManager().isCoolingDown(left), "a dropped shot costs no cooldown");
-            sweep(shooter);
-            checkPistols(shooter, 0, "the sweep takes the pistols of a Serial Killer outside psycho mode");
-
-            psycho.psychoTicks = 200;
-            round.mode.setEnabled(true);
-            holdPistols(shooter, main, left);
-            sweep(shooter);
-            checkPistols(shooter, 2, "the sweep leaves a Serial Killer in psycho mode alone");
-            SerialPistolShotService.handle(shooter, victim.getId(), Hand.MAIN_HAND);
-            checkPool(body, "a shot in psycho mode", CHEST_SHOT);
+            checkPool(body, "a kept pistol outside psycho mode", CHEST_SHOT);
         } finally {
             if (shooter != null) {
                 PlayerPsychoComponent.KEY.get(shooter).psychoTicks = 0;
@@ -477,6 +548,16 @@ public final class AnyHolderGearGameTest implements FabricGameTest {
         hold(player, new ItemStack(main));
         player.setStackInHand(Hand.OFF_HAND, new ItemStack(left));
         checkPistols(player, 2, "the pistols were handed out");
+    }
+
+    private static int count(ServerPlayerEntity player, Item item) {
+        int held = 0;
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            if (player.getInventory().getStack(slot).isOf(item)) {
+                held++;
+            }
+        }
+        return held;
     }
 
     private static void checkPistols(ServerPlayerEntity player, int expected, String what) {

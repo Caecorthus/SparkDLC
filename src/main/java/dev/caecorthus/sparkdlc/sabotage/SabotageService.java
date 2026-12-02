@@ -448,7 +448,7 @@ public final class SabotageService {
         boolean resyncTimer = false;
         for (ServerPlayerEntity player : world.getPlayers()) {
             SabotageStatusS2CPacket status = new SabotageStatusS2CPacket(lightsOut, lightsOut ? outage.id() : 0,
-                    lightsOut ? outage.mode().wire() : 0, sabotage.isMapReady() && SabotageAccess.canPryOrHack(player),
+                    lightsOut ? outage.mode().wire() : 0, sabotage.isMapReady() && SabotageAccess.canHack(player),
                     EnginePhase.wireOf(enginePhase), engineTriggeredAt, engineUnits,
                     economyBoosted && EngineEconomy.isEligible(player));
             SabotageStatusS2CPacket previous = SENT_STATUS.get(player.getUuid());

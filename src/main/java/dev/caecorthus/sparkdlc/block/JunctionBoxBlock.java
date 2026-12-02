@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.sabotage.JunctionBoxCircuit;
 import dev.caecorthus.sparkdlc.sabotage.JunctionBoxService;
 import dev.caecorthus.sparkdlc.sabotage.JunctionBoxState;
+import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
 import dev.caecorthus.sparkdlc.sabotage.SabotageType;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.block.Block;
@@ -125,9 +126,14 @@ public final class JunctionBoxBlock extends HorizontalFacingBlock {
         if (stack.isOf(ModItems.REPAIR_TOOL)) {
             return Interaction.REPAIR;
         }
-        // Whoever holds the tablet hacks a pried box (owner 2026-12-01); the server checks the rest and explains a
-        // refusal. / 拿着平板的人都能入侵已撬开的箱子（所有者 2026-12-01）；其余条件由服务端检查并说明拒绝原因。
-        if (stack.isOf(SparkDlcItems.tablet()) && state.get(STATE) == JunctionBoxState.BROKEN) {
+        // Hacking is the sabotage page's ability, not the tablet's (owner 2026-12-02: every player carries a tablet):
+        // only its holders' click on a pried box is a hack, on both sides (the identity is owner-synced); anybody
+        // else's falls through and opens the tablet. The server checks the rest and explains a refusal.
+        // 入侵是破坏页的能力，而不是平板的（所有者 2026-12-02：人人都带着平板）：只有拥有破坏页的人点击已撬开的箱子才算入侵，
+        // 双端一致（身份会同步给本人）；其他人的点击会落到平板自己的界面。其余条件由服务端检查并说明拒绝原因。
+        if (stack.isOf(SparkDlcItems.tablet())
+                && state.get(STATE) == JunctionBoxState.BROKEN
+                && SabotageAccess.hasSabotageIdentity(player)) {
             return Interaction.HACK;
         }
         return Interaction.NONE;

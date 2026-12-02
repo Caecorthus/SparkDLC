@@ -23,12 +23,15 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Server-authoritative lifecycle of the bound Necrology: granted on Prophet assignment, kept at exactly one copy while
- * its owner is a living, playing Prophet of the current match, and deleted on death, role loss, player reset, round
- * finish and stale-match cleanup. The book never drops and cannot be handed to item frames, armor stands, allays or
- * decorated pots, so deletion is the only way it leaves a player.
- * 亡者名录的服务端权威生命周期：分配先知时发放；持有者是本局存活且参与对局的先知时始终恰好保留一本；死亡、失去职业、
- * 玩家重置、对局结束与过期对局清理时删除。书本永不掉落，也无法交给物品展示框、盔甲架、悦灵或饰纹陶罐，
- * 因此删除是它离开玩家的唯一途径。
+ * its owner is a living, playing Prophet of the current match, and deleted on death, player reset, round finish and
+ * the Prophet's stale-match cleanup. The book never drops and cannot be handed to item frames, armor stands, allays or
+ * decorated pots, so deletion is the only way it leaves a player. Owner 2026-12-01 ("凡是单独作为物品永远不绑定角色"): it
+ * is bound to its holder's life, never to the role, so a role change and the round start take it from nobody; a
+ * living participant of another role who holds one keeps it.
+ * 亡者名录的服务端权威生命周期：分配先知时发放；持有者是本局存活且参与对局的先知时始终恰好保留一本；死亡、玩家重置、
+ * 对局结束与先知的过期对局清理时删除。书本永不掉落，也无法交给物品展示框、盔甲架、悦灵或饰纹陶罐，因此删除是它离开玩家的
+ * 唯一途径。所有者 2026-12-01（“凡是单独作为物品永远不绑定角色”）：它只绑定持有者的生命，从不绑定职业，因此换职业与开局
+ * 都不会从任何人身上收走它；持有它的其他职业存活参与者继续持有。
  */
 public final class ProphetNecrologyLoadoutService {
     /**
@@ -75,9 +78,9 @@ public final class ProphetNecrologyLoadoutService {
                     // playing-and-alive gate would always skip; check role, life and match instead.
                     // 此时 Wathe 仍处于 STARTING（本事件之后才设为 ACTIVE），逐刻的“参与且存活”检查总会跳过；改为检查职业、存活与对局。
                     restoreAtRoundStart(player, game);
-                } else {
-                    removeNecrology(player);
                 }
+                // Anyone else keeps what he holds: ResetPlayer already cleared every inventory before this round.
+                // 其他人保留手中的书：本局开始前 ResetPlayer 已清空所有背包。
             }
         });
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
@@ -89,10 +92,13 @@ public final class ProphetNecrologyLoadoutService {
         });
     }
 
-    /** A fresh Prophet assignment re-grants one clean book; any other role loses it. / 新分配先知时重新发放一本；其他职业失去它。 */
+    /**
+     * A fresh Prophet assignment re-grants one clean book; any other role keeps the book it holds (no role-change
+     * strip). / 新分配先知时重新发放一本；其他职业保留手中的书（换职业不收走）。
+     */
     public static void assignForRole(ServerPlayerEntity player, @Nullable Role role) {
-        removeNecrology(player);
         if (ProphetRules.isProphet(role)) {
+            removeNecrology(player);
             player.giveItemStack(new ItemStack(SparkDlcItems.prophetNecrology()));
             player.currentScreenHandler.sendContentUpdates();
         }

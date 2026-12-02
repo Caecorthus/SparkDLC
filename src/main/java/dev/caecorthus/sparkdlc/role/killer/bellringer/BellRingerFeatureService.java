@@ -41,9 +41,8 @@ public final class BellRingerFeatureService {
             BellEchoPlayerComponent component = BellEchoPlayerComponent.KEY.get(serverPlayer);
             BellRingerEchoRuntime.dropEchoSilently(serverPlayer, component);
             component.clearHeard();
-            if (!BellRingerRules.isBellRinger(role)) {
-                component.setTollReady(false);
-            }
+            // The toll flag follows the bell, not the role: the scan recomputes it for whoever still holds one.
+            // 敲钟标记跟随钟而不是职业：扫描会为仍持有钟的人重新计算。
             BellRingerLoadoutService.assignForRole(serverPlayer, role);
         });
         GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {

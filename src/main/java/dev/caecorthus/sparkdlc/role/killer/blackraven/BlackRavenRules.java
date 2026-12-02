@@ -71,12 +71,12 @@ public final class BlackRavenRules {
         return squaredDistance <= XRAY_RADIUS_SQUARED;
     }
 
-    /** Preserves disconnected knowledge only inside its original match and role. / 仅在原对局且仍为黑羽鸦时保留离线感知记录。 */
-    public static boolean shouldPreservePerceptionRoundState(
-            UUID storedMatchId,
-            UUID currentMatchId,
-            boolean exactRole
-    ) {
-        return exactRole && storedMatchId != null && storedMatchId.equals(currentMatchId);
+    /**
+     * Preserves the perception record only inside its original match. The role is not asked (owner 2026-12-01): the
+     * record is the content of the ledger its holder keeps across a role change.
+     * 仅在原对局内保留感知记录。不询问职业（所有者 2026-12-01）：该记录是持有者换职业后仍保留的感知册的内容。
+     */
+    public static boolean shouldPreservePerceptionRoundState(UUID storedMatchId, UUID currentMatchId) {
+        return storedMatchId != null && storedMatchId.equals(currentMatchId);
     }
 }

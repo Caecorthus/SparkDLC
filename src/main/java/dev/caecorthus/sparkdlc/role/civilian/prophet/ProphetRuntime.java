@@ -64,10 +64,12 @@ public final class ProphetRuntime {
     }
 
     /**
-     * Every Prophet assignment starts a fresh record with the first pulse one interval later; any other role drops
-     * all Prophet state. The match id binds later in {@link #tick}, since Wathe starts the match record after
-     * RoleAssigned at round start.
-     * 每次分配先知都会重新开始记录，首次感知在一个周期之后；其他职业清空全部先知状态。对局 id 稍后在 {@link #tick} 中绑定，
+     * Every Prophet assignment starts a fresh record with the first pulse one interval later. Any other role loses
+     * the Death Sense, the role's passive, but keeps the pages already written (owner 2026-12-01: the Necrology stays
+     * with its holder across a role change, and its pages with it). The match id binds later in {@link #tick}, since
+     * Wathe starts the match record after RoleAssigned at round start.
+     * 每次分配先知都会重新开始记录，首次感知在一个周期之后。其他职业失去死亡感知（职业的被动），但保留已写下的书页
+     * （所有者 2026-12-01：亡者名录换职业后仍留给持有者，书页随之保留）。对局 id 稍后在 {@link #tick} 中绑定，
      * 因为开局时 Wathe 在 RoleAssigned 之后才开始对局记录。
      */
     public static void assignForRole(ServerPlayerEntity player, @Nullable Role role) {
@@ -75,7 +77,7 @@ public final class ProphetRuntime {
         if (ProphetRules.isProphet(role)) {
             component.arm();
         } else {
-            component.clear();
+            component.endSense();
         }
     }
 
@@ -88,11 +90,17 @@ public final class ProphetRuntime {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         if (!ProphetRules.isProphet(game.getRole(player))) {
             if (component.hasState()) {
-                // Role lost without a RoleAssigned callback: the bound book goes with the state.
-                // 未经 RoleAssigned 回调失去职业：绑定的名录随状态一同删除。
-                ProphetNecrologyLoadoutService.removeNecrology(player);
+                // Not the Prophet: no Death Sense runs and no corpse is highlighted. The pages of the book this player
+                // may hold stay his inside their own match; pages left over from another match are dropped. The book
+                // itself is never taken here (owner 2026-12-01).
+                // 不是先知：不运行死亡感知，也不高亮尸体。该玩家可能持有的书的书页在其原对局内仍归他；其他对局遗留的
+                // 书页被丢弃。书本本身从不在此收走（所有者 2026-12-01）。
+                if (ProphetPlayerState.isStale(component.matchId(), currentMatchId())) {
+                    component.clear();
+                } else {
+                    component.endSense();
+                }
             }
-            component.clear();
             return;
         }
         UUID currentMatch = currentMatchId();
@@ -119,6 +127,50 @@ public final class ProphetRuntime {
     }
 
     /**
+     * Owner 2026-12-01 ("凡是单独作为物品永远不绑定角色"): what opening the Necrology does for a reader who is not the
+     * Prophet. The book is the list of the dead, so reading it writes down, once per use, the owners of the bodies
+     * lying in the world now, through the very filter of the Prophet's pulse ({@link #sensedBodies}: nothing hidden,
+     * faked or decoyed is listed). The Death Sense itself stays the role's passive: no periodic pulse, no sound, no
+     * count and no corpse highlight for this reader. A Prophet's pages are written by his own pulses, so this is a
+     * no-op for him.
+     * 所有者 2026-12-01（“凡是单独作为物品永远不绑定角色”）：不是先知的阅读者打开亡者名录时发生什么。这本书就是亡者的名单，
+     * 因此每次使用时会记下此刻世界中尸体的主人，并经过与先知感知完全相同的过滤（{@link #sensedBodies}：隐藏、假死与诱饵的
+     * 尸体都不会列入）。死亡感知本身仍是职业的被动：该阅读者没有周期感知、没有音效、没有计数，也没有尸体高亮。先知的书页
+     * 由他自己的感知写入，因此对先知无操作。
+     */
+    public static void recordForReader(ServerPlayerEntity reader) {
+        ServerWorld world = reader.getServerWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        UUID currentMatch = currentMatchId();
+        if (currentMatch == null || game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
+                || ProphetRules.isProphet(game.getRole(reader))) {
+            return;
+        }
+        ProphetPlayerComponent component = ProphetPlayerComponent.KEY.get(reader);
+        component.bindMatch(currentMatch);
+        component.recordNames(necrologyEntries(world, sensedBodies(world).bodies(), component));
+    }
+
+    /** The bodies one pulse lists, oldest death first, and whether a Magician decoy was skipped. / 一次感知列出的尸体（按死亡时间先后），以及是否跳过了魔术师诱饵。 */
+    private record SensedBodies(List<PlayerBodyEntity> bodies, boolean skippedDecoy) {
+    }
+
+    /** Body owners in first-seen order, one entry per player, named as the server knows them now. / 按首次出现顺序列出尸体主人，每名玩家一条，名字取服务端此刻所知。 */
+    private static List<NecrologyEntry> necrologyEntries(ServerWorld world, List<PlayerBodyEntity> bodies,
+                                                         ProphetPlayerComponent component) {
+        Map<UUID, String> knownNames = new LinkedHashMap<>();
+        component.necrology().forEach(entry -> knownNames.put(entry.player(), entry.name()));
+        Map<UUID, NecrologyEntry> owners = new LinkedHashMap<>();
+        for (PlayerBodyEntity body : bodies) {
+            owners.computeIfAbsent(body.getPlayerUuid(), uuid -> new NecrologyEntry(
+                    uuid,
+                    resolveName(world.getServer(), uuid, knownNames.get(uuid))
+            ));
+        }
+        return List.copyOf(owners.values());
+    }
+
+    /**
      * Snapshots every visible body in the Prophet's world (no distance limit; Scavenger-hidden, Depression fake-death
      * and Magician decoy bodies excluded), then sends a private sound and action-bar count to the Prophet alone. When a
      * decoy was skipped, the line says some bodies were illusions (owner decision 2026-10-07 D8).
@@ -126,6 +178,30 @@ public final class ProphetRuntime {
      * 发送动作栏计数。跳过了诱饵尸体时，提示中会说明有尸体是幻象（所有者 2026-10-07 决定 D8）。
      */
     private static void pulse(ServerPlayerEntity prophet, ServerWorld world, ProphetPlayerComponent component) {
+        SensedBodies sensed = sensedBodies(world);
+        List<PlayerBodyEntity> bodies = sensed.bodies();
+        boolean skippedDecoy = sensed.skippedDecoy();
+        List<UUID> bodyUuids = new ArrayList<>(bodies.size());
+        for (PlayerBodyEntity body : bodies) {
+            bodyUuids.add(body.getUuid());
+        }
+        component.recordPulse(bodyUuids, necrologyEntries(world, bodies, component));
+
+        prophet.playSoundToPlayer(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.PLAYERS, 0.8F, 0.6F);
+        String messageKey = senseMessageKey(bodies.size(), skippedDecoy);
+        prophet.sendMessage(
+                bodies.isEmpty()
+                        ? Text.translatable(messageKey)
+                        : Text.translatable(messageKey, bodies.size()),
+                true
+        );
+    }
+
+    /**
+     * The one body filter of the Death Sense, shared by the Prophet's pulse and a reader's use of the book.
+     * 死亡感知唯一的尸体过滤，由先知的感知与阅读者使用书本共用。
+     */
+    private static SensedBodies sensedBodies(ServerWorld world) {
         List<? extends PlayerBodyEntity> visible = world.getEntitiesByType(
                 WatheEntities.PLAYER_BODY,
                 body -> !body.isRemoved()
@@ -159,29 +235,7 @@ public final class ProphetRuntime {
             }
         }
         bodies.sort(Comparator.comparingInt(PlayerBodyEntity::getDeathGameTime).thenComparing(Entity::getUuid));
-
-        Map<UUID, String> knownNames = new LinkedHashMap<>();
-        component.necrology().forEach(entry -> knownNames.put(entry.player(), entry.name()));
-        List<UUID> bodyUuids = new ArrayList<>(bodies.size());
-        Map<UUID, NecrologyEntry> owners = new LinkedHashMap<>();
-        for (PlayerBodyEntity body : bodies) {
-            bodyUuids.add(body.getUuid());
-            UUID owner = body.getPlayerUuid();
-            owners.computeIfAbsent(owner, uuid -> new NecrologyEntry(
-                    uuid,
-                    resolveName(world.getServer(), uuid, knownNames.get(uuid))
-            ));
-        }
-        component.recordPulse(bodyUuids, List.copyOf(owners.values()));
-
-        prophet.playSoundToPlayer(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.PLAYERS, 0.8F, 0.6F);
-        String messageKey = senseMessageKey(bodies.size(), skippedDecoy);
-        prophet.sendMessage(
-                bodies.isEmpty()
-                        ? Text.translatable(messageKey)
-                        : Text.translatable(messageKey, bodies.size()),
-                true
-        );
+        return new SensedBodies(List.copyOf(bodies), skippedDecoy);
     }
 
     /**

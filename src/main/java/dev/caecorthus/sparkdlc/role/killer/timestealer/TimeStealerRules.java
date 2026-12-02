@@ -156,14 +156,19 @@ public final class TimeStealerRules {
     }
 
     /**
-     * Who a settling curse is attributed to. An online stealer who is still the exact Time Stealer is the killer
-     * unless the faction core's structural veto refuses him, in which case the curse is spent (toll parity). A
-     * stealer who is offline or changed role leaves the kill unattributed (owner decision Q7: the curse still kills).
-     * 结算中的诅咒归属于谁。在线且仍为精确窃时者时记为击杀者，除非阵营核心的结构性否决拒绝他，
-     * 此时诅咒作废（与丧钟一致）。窃时者离线或已换职业时击杀无归属（所有者决定 Q7：诅咒照样致死）。
+     * Who a settling curse is attributed to. A caster who can still answer for it ({@code casterPresent}: online and
+     * not an active Wraith) is the killer unless the faction core's structural veto refuses him, in which case the
+     * curse is spent (toll parity). A caster who went offline or died into a Wraith leaves the kill unattributed
+     * (owner decision Q7: the curse still kills). The caster's role is otherwise not read (owner 2026-12-01: whoever
+     * holds the Clock uses it with its full effect, so the kill is the user's whatever living role he has now); this
+     * replaces the "changed role" half of Q7 for every case but the Wraith.
+     * 结算中的诅咒归属于谁。仍能为之负责的施放者（{@code casterPresent}：在线且不是激活冤魂）记为击杀者，除非阵营核心的
+     * 结构性否决拒绝他，此时诅咒作废（与丧钟一致）。施放者离线或死后成为冤魂时击杀无归属（所有者决定 Q7：诅咒照样致死）。
+     * 除此之外不读取施放者的职业（所有者 2026-12-01：谁持有时钟谁就能以完整效果使用，因此无论他现在是哪个存活职业，
+     * 击杀都算他的）；这取代了 Q7 中“已换职业”的那一半，冤魂除外。
      */
-    public static SettleActor settleActor(boolean stealerOnline, boolean stillTimeStealer, boolean affectAllowed) {
-        if (!stealerOnline || !stillTimeStealer) {
+    public static SettleActor settleActor(boolean casterPresent, boolean affectAllowed) {
+        if (!casterPresent) {
             return SettleActor.UNATTRIBUTED;
         }
         return affectAllowed ? SettleActor.ATTRIBUTED : SettleActor.VETOED;
@@ -202,9 +207,11 @@ public final class TimeStealerRules {
     }
 
     /**
-     * Owner decision 2026-10-05: only a Conscience Time Stealer holds the Gift Watch, read the same way as the task
-     * stamps (effective faction known and not {@code wathe:killer}).
-     * 所有者决定 2026-10-05：只有善良窃时者持有赠时怀表，判定方式与任务邮票相同（有效阵营已知且不是 {@code wathe:killer}）。
+     * Owner decision 2026-10-05: only a Conscience Time Stealer is granted the Gift Watch, read the same way as the
+     * task stamps (effective faction known and not {@code wathe:killer}). This decides the grant and the reconcile of
+     * the role's own copy only; using or keeping a watch never asks it (owner 2026-12-01).
+     * 所有者决定 2026-10-05：赠时怀表只发给善良窃时者，判定方式与任务邮票相同（有效阵营已知且不是 {@code wathe:killer}）。
+     * 它只决定发放与职业自身副本的校正；使用或保留怀表从不询问它（所有者 2026-12-01）。
      */
     public static boolean holdsGiftWatch(boolean exactTimeStealer, @Nullable Identifier effectiveFaction) {
         return exactTimeStealer && isConscienceFaction(effectiveFaction);

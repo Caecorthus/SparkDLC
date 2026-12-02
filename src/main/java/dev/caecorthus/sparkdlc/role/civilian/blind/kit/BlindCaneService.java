@@ -30,8 +30,14 @@ import net.minecraft.util.TypedActionResult;
  * Server side of the White Cane: the tap (validated here, no custom packet), its public sound (D6), the CANE pulse to
  * the Blind (15-block environment, players within 5 blocks, invisible ones included, D4), the 10-tick re-scan that adds
  * players entering the radius while the 5 s window lasts, and the raise-only hotbar cooldown. Server thread only.
+ * Owner 2026-12-01 ("凡是单独作为物品永远不绑定角色"): the tap reads no role. Any living participant who holds a cane taps
+ * it, on the cane cooldown of his own {@code sparkdlc:blind} component, and receives the same CANE pulse; a sighted
+ * client outlines the players it lists ({@code BlindCaneOutlineClientHooks}) instead of drawing the Blind's echo view.
  * 盲杖的服务端部分：敲击（在此校验，无自定义数据包）、公开的敲击声（D6）、发给盲人的 CANE 脉冲（15 格环境、5 格内玩家，
  * 含隐身者，D4）、在 5 秒窗口内每 10 刻补充新进入半径的玩家，以及只增不减的快捷栏冷却。仅服务端线程。
+ * 所有者 2026-12-01（“凡是单独作为物品永远不绑定角色”）：敲击不读取职业。任何持有盲杖的存活参与者都能敲击，使用其自身
+ * {@code sparkdlc:blind} 组件中的盲杖冷却，并收到同样的 CANE 脉冲；视力正常的客户端为其中列出的玩家描边
+ * （{@code BlindCaneOutlineClientHooks}），而不是绘制盲人的回声画面。
  */
 public final class BlindCaneService {
     private static final float TAP_VOLUME = 1.0F;
@@ -53,8 +59,13 @@ public final class BlindCaneService {
         long now = world.getTime();
         BlindComponent state = BlindComponent.KEY.get(blind);
         boolean roundActive = GameWorldComponent.KEY.get(world).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE;
-        if (!BlindKitRules.canUseCane(BlindParticipants.isActiveBlind(blind), roundActive,
-                BlindLoadoutService.isGranted(blind), NoellesTaotieSeekerBridge.isSwallowed(blind),
+        // No role and no grant is asked: a Blind's kit is always granted before the round is ACTIVE, and another
+        // holder taps on his own (initially ready) cane cooldown. The component's match stays unbound for him, so a
+        // later assignment as the Blind is still a fresh grant with its round-start cooldowns.
+        // 不询问职业与发放状态：盲人的道具在回合进入 ACTIVE 之前必然已发放，其他持有者使用自己（初始即就绪）的盲杖冷却。
+        // 对他而言组件不绑定对局，因此之后被分配为盲人时仍是带开局冷却的全新发放。
+        if (!BlindKitRules.canUseCane(BlindParticipants.isLivingParticipant(blind), roundActive,
+                NoellesTaotieSeekerBridge.isSwallowed(blind),
                 BlindParticipants.isInPsychoMode(blind), ControlExpertStun.isStunned(blind), state.caneReady(now))) {
             return TypedActionResult.fail(stack);
         }
@@ -70,8 +81,13 @@ public final class BlindCaneService {
         return TypedActionResult.consume(stack);
     }
 
+    /** Whether this player has a cane window being re-scanned. / 该玩家是否有正在补扫的盲杖窗口。 */
+    public static boolean hasWindow(UUID player) {
+        return REVEALED.containsKey(player);
+    }
+
     /**
-     * Per-tick upkeep for an active Blind: while the cane window lasts, every {@link BlindKitRules#CANE_RESCAN_TICKS}
+     * Per-tick upkeep for a living holder with a cane window (an active Blind every tick): while the cane window lasts, every {@link BlindKitRules#CANE_RESCAN_TICKS}
      * the players who entered the 5-block radius are sent as a zero-radius CANE pulse lasting the rest of the window
      * (no new environment reveal); the window's memory is dropped when it ends.
      * 激活盲人的每 tick 维护：盲杖窗口内每隔 {@link BlindKitRules#CANE_RESCAN_TICKS} 刻，把新进入 5 格半径的玩家以零半径、

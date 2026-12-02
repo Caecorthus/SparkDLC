@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.blade.BladeStanceComponent;
+import dev.caecorthus.sparkdlc.item.blade.BladeTooltips;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
@@ -36,13 +37,21 @@ import java.lang.ref.WeakReference;
  * up when the blade leaves the hand it was expected in, that hand is no longer the one the mechanic reads, the blade
  * starts cooling down, or the holder may no longer raise a stance.</p>
  *
+ * <p>The third source sends no packet: a charge that completes while the use key is still held is raised by the
+ * server's own tick. The client expects that stance on the tick its own count of the charge is first full
+ * ({@link BladeClientRules#expectsStanceAtCharge}, once per item use), because vanilla drains the attack presses of
+ * an item use and a click in that round trip would otherwise do nothing at all. The stab such a click sends may
+ * reach the server before its tick has raised the stance; the server then raises it at the stab, as it would at a
+ * release ({@code BladeStanceComponent.stabbed}). A press that finds no target is still a swing and nothing else:
+ * during the item use vanilla runs no attack, and after it the press is swallowed ({@link BladeStanceInput}).</p>
+ *
  * <p>Hands (owner, 2026-12-01): the raised blade is the one in {@code BladeStance.bladeHand}, the main hand or, when
  * only it holds a blade, the off hand; the synced component carries no hand, because the server ends any stance whose
  * hand is no longer that one, so every client finds the raised hand from the stacks it already sees
  * ({@link #isRaisedIn}, {@link #raisedBlade}).</p>
  *
- * <p>With health mode off nothing is ever raised or expected here ({@link #isRaised} is false, and both sources of an
- * expectation ask {@code BladeStance.maySharpen} first).</p>
+ * <p>With health mode off nothing is ever raised or expected here ({@link #isRaised} is false, and every source of an
+ * expectation asks {@code BladeStance.maySharpen} first).</p>
  *
  * 客户端眼中磨好的刀的举刀架势（{@code item.blade.BladeStance}）：所有客户端使用方（攻击键、使用键、姿势、HUD）所问的问题，以及
  * 其背后唯一的一份客户端状态。
@@ -55,11 +64,17 @@ import java.lang.ref.WeakReference;
  * 服务端；若服务端并未举起架势，它会像任何架势之外的刺击一样被丢弃。当刀离开预期它的那只手、那只手不再是机制读取的手、刀进入
  * 冷却，或持有者不再可以举起架势时，预期同样被放弃。</p>
  *
+ * <p>第三个来源不发送任何数据包：仍按着使用键时完成的蓄力，由服务端自身的刻举起架势。客户端在自己的蓄力计数首次计满的那一刻
+ * 预期该架势（{@link BladeClientRules#expectsStanceAtCharge}，每次物品使用一次），因为原版会取走物品使用期间的攻击按键，
+ * 否则这次往返中的点击什么都不会做。这样的点击所发出的刺击可能先于服务端举起架势的那一刻到达；服务端此时会在刺击到达时举起
+ * 架势，与松手时相同（{@code BladeStanceComponent.stabbed}）。找不到目标的按下仍然只是一次挥手：物品使用期间原版不执行攻击，
+ * 使用结束后这次按下会被吞掉（{@link BladeStanceInput}）。</p>
+ *
  * <p>手（所有者，2026-12-01）：举起的刀是 {@code BladeStance.bladeHand} 中的那把——主手，或只有副手持刀时的副手；同步组件不携带
  * 手，因为一旦架势所在的手不再是那只手，服务端就会结束它，所以每个客户端都能从已经看到的物品堆推得举起的手（{@link #isRaisedIn}、
  * {@link #raisedBlade}）。</p>
  *
- * <p>血量模式关闭时，这里永远不会举起或预期任何架势（{@link #isRaised} 为 false，且预期的两个来源都先询问
+ * <p>血量模式关闭时，这里永远不会举起或预期任何架势（{@link #isRaised} 为 false，且预期的每个来源都先询问
  * {@code BladeStance.maySharpen}）。</p>
  */
 public final class BladeStanceClient {
@@ -79,6 +94,14 @@ public final class BladeStanceClient {
      * “这次蓄力已用掉”在客户端的对应记录。
      */
     private static boolean useMetStance;
+    /**
+     * How long the local player's blade had been in use at the last client tick, -1 when none was; and whether that
+     * use already made the client expect a stance from its completed charge ({@link BladeClientRules#expectsStanceAtCharge}).
+     * 上一个客户端刻时本地玩家的刀已持续使用的刻数，没有在使用时为 -1；以及这次使用是否已经让客户端因蓄力完成而预期过架势
+     * （{@link BladeClientRules#expectsStanceAtCharge}）。
+     */
+    private static int lastUseTicks = -1;
+    private static boolean chargeExpected;
 
     private BladeStanceClient() {
     }
@@ -86,10 +109,11 @@ public final class BladeStanceClient {
     /**
      * Registered once from {@code SparkDLCClient#onInitializeClient}, as its last step: the upkeep of the expected
      * stance on the client tick, its two use-key rules as the last {@code UseItemCallback} listener (after the
-     * common {@code BladeStance.blocksUse} one and every lock that fails a use), and its reset on disconnect.
+     * common {@code BladeStance.blocksUse} one and every lock that fails a use), its reset on disconnect, and how the
+     * blades' tooltips read the health-mode switch ({@code BladeTooltips}).
      * 由 {@code SparkDLCClient#onInitializeClient} 在最后一个步骤中注册一次：客户端刻上对预期架势的维护、作为最后一个
      * {@code UseItemCallback} 监听器的两条使用键规则（位于公共端的 {@code BladeStance.blocksUse} 监听器以及所有会让使用失败的锁
-     * 之后），以及断开连接时的重置。
+     * 之后）、断开连接时的重置，以及各把刀的提示读取血量模式开关的方式（{@code BladeTooltips}）。
      */
     public static synchronized void register() {
         if (registered) {
@@ -99,6 +123,12 @@ public final class BladeStanceClient {
         ClientTickEvents.END_CLIENT_TICK.register(BladeStanceClient::tick);
         UseItemCallback.EVENT.register(BladeStanceClient::onUse);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(BladeStanceClient::reset));
+        // The blades' "how to stab" tooltip line follows the synced switch of the client's world (BladeTooltips).
+        // 各把刀提示中“如何刺出”的一行跟随客户端所在世界已同步的开关（BladeTooltips）。
+        BladeTooltips.installClientHealthMode(() -> {
+            MinecraftClient client = MinecraftClient.getInstance();
+            return client.world != null && HealthModeComponent.isEnabled(client.world);
+        });
     }
 
     /**
@@ -246,9 +276,34 @@ public final class BladeStanceClient {
                 forgetExpectation();
             }
         }
-        boolean usesBlade = player.isUsingItem() && player.getActiveHand() == BladeStance.bladeHand(player)
-                && BladeProfiles.of(player.getActiveItem()) != null;
+        ItemStack used = player.isUsingItem() && player.getActiveHand() == BladeStance.bladeHand(player)
+                ? player.getActiveItem() : ItemStack.EMPTY;
+        BladeProfile usedBlade = BladeProfiles.of(used);
+        boolean usesBlade = usedBlade != null;
         useMetStance = usesBlade && (useMetStance || BladeStance.isActive(player));
+        int useTicks = usesBlade ? player.getItemUseTime() : -1;
+        if (useTicks < 0 || useTicks < lastUseTicks) {
+            // No blade in use, or a use younger than the one seen last tick: a new charge (the server's
+            // BladeStanceComponent.serverTick asks the same). / 没有在使用刀，或这次使用比上一刻看到的更“年轻”：一次新的蓄力
+            // （服务端 BladeStanceComponent.serverTick 问的也是这个）。
+            chargeExpected = false;
+        }
+        lastUseTicks = useTicks;
+        // The charge completes while the use key is still held: the server raises the stance in its own tick, so the
+        // client expects it from this tick on and the next attack press already stabs (the server takes such a stab
+        // as the release it stands for, BladeStanceComponent.stabbed).
+        // 蓄力在仍按着使用键时完成：服务端在自身的刻中举起架势，因此客户端从这一刻起预期它，下一次攻击按键就已经刺出（服务端把
+        // 这样的一刺当作它所代表的松手，BladeStanceComponent.stabbed）。
+        if (usesBlade && BladeClientRules.expectsStanceAtCharge(
+                chargeExpected,
+                BladeStance.maySharpen(player, usedBlade),
+                BladeStance.isActive(player),
+                useMetStance,
+                BladeRules.sharpened(useTicks, usedBlade.windupTicks(player, used)),
+                usedBlade.alwaysReady(player))) {
+            chargeExpected = true;
+            expect(player, usedBlade, player.getActiveHand());
+        }
     }
 
     private static void forgetExpectation() {
@@ -261,5 +316,7 @@ public final class BladeStanceClient {
     private static void reset() {
         forgetExpectation();
         useMetStance = false;
+        lastUseTicks = -1;
+        chargeExpected = false;
     }
 }

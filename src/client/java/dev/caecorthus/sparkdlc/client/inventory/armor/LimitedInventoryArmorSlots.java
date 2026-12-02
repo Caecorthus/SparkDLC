@@ -81,6 +81,24 @@ public final class LimitedInventoryArmorSlots {
     }
 
     /**
+     * Shift-click plan for the moves that start or end in the second row
+     * ({@link LimitedInventoryArmorLayout#planShiftMove}), or null: the slot of the 装备 panel an item goes into is its
+     * empty preferred armor slot, else the empty headset slot that accepts it, the order the {@code SWAP} plans try.
+     * 起点或终点在第二行的 Shift 点击规划（{@link LimitedInventoryArmorLayout#planShiftMove}），没有则为 null：物品进入的“装备”
+     * 面板槽位是其空着的首选护甲槽，否则是接受它的空耳机栏位，与 {@code SWAP} 规划尝试的顺序相同。
+     */
+    public static LimitedInventoryArmorLayout.@Nullable Move planShiftMove(PlayerEntity player, ScreenHandler handler,
+                                                                         Slot slot) {
+        ItemStack stack = slot.getStack();
+        int equip = preferredArmorSlotId(player, stack);
+        if (equip < 0 || handler.getSlot(equip).hasStack()) {
+            equip = HeadsetSlots.accepts(stack) && !headsetSlot(handler).hasStack() ? HEADSET_SLOT_ID : -1;
+        }
+        return LimitedInventoryArmorLayout.planShiftMove(slot.id, !stack.isEmpty(), handler.getCursorStack().isEmpty(),
+                equip, firstEmptyHotbarButton(handler), firstEmptySecondRowSlotId(handler));
+    }
+
+    /**
      * The armor slot the cursor piece is put back into before the screen closes (see
      * {@link LimitedInventoryArmorLayout#cursorReturnArmorSlotId}), or -1.
      * 关闭界面前光标上的护甲应放回的护甲槽，没有则为 -1。
@@ -158,15 +176,16 @@ public final class LimitedInventoryArmorSlots {
      * 有空快捷栏格，或有空的第二行格：服务器在关闭界面时放回光标物品会先落在这些位置，而不是隐藏栏位。
      */
     private static boolean shownSlotFree(ScreenHandler handler) {
-        if (firstEmptyHotbarButton(handler) >= 0) {
-            return true;
-        }
+        return firstEmptyHotbarButton(handler) >= 0 || firstEmptySecondRowSlotId(handler) >= 0;
+    }
+
+    private static int firstEmptySecondRowSlotId(ScreenHandler handler) {
         for (int id = SECOND_ROW_START; id < SECOND_ROW_END; id++) {
             if (!handler.getSlot(id).hasStack()) {
-                return true;
+                return id;
             }
         }
-        return false;
+        return -1;
     }
 
     private static int firstEmptyHotbarButton(ScreenHandler handler) {

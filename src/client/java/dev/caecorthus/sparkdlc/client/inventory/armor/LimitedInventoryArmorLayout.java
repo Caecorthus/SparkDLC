@@ -4,7 +4,7 @@ import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Slot ids and shift-click / pick-up planning for the four armor slots and the headset slot on Wathe's
+ * Slot ids and shift-click / pick-up planning (hotbar and second row) for the four armor slots and the headset slot on Wathe's
  * {@code LimitedInventoryScreen} (D10, BEAR WP4); all five are shown for every player. Slots are the real
  * {@code PlayerScreenHandler} armor slots 5..8 and the headset slot 46; only their on-screen position is ours, and that
  * belongs to the 装备 panel of {@code InventoryScreenLayout} (the former Wathe-bitmap 2x2 block and the separate
@@ -39,6 +39,10 @@ public final class LimitedInventoryArmorLayout {
 
     public static boolean isHotbarSlotId(int slotId) {
         return slotId >= HOTBAR_START && slotId < HOTBAR_END;
+    }
+
+    public static boolean isSecondRowSlotId(int slotId) {
+        return slotId >= SECOND_ROW_START && slotId < SECOND_ROW_END;
     }
 
     /**
@@ -77,6 +81,53 @@ public final class LimitedInventoryArmorLayout {
         if (isArmorSlotId(clickedSlotId)) {
             return firstEmptyHotbarButton >= 0 && firstEmptyHotbarButton < HOTBAR_END - HOTBAR_START
                     ? new Swap(clickedSlotId, firstEmptyHotbarButton)
+                    : null;
+        }
+        return null;
+    }
+
+    /**
+     * A move as vanilla {@code PICKUP} clicks with an empty cursor: {@code fromSlotId} is picked up and put down in
+     * {@code toSlotId}. For the moves a {@link Swap} cannot make: a {@code SWAP} click names a hotbar slot, and the
+     * second row is not one.
+     * 以空光标的原版 {@code PICKUP} 点击完成的一次移动：拿起 {@code fromSlotId}，放入 {@code toSlotId}。用于 {@link Swap} 做不到的
+     * 移动：{@code SWAP} 点击指定的是快捷栏格，而第二行不是。
+     */
+    public record Move(int fromSlotId, int toSlotId) {
+    }
+
+    /**
+     * Plans the shift-clicks {@link #planShiftClick} and {@link #planHeadsetShiftClick} leave out, the ones that start
+     * or end in the second row (27-35): an item lying there goes into the empty slot of the 装备 panel it belongs in
+     * ({@code equipSlotId}: its preferred armor slot, else the headset slot that accepts it), and a worn piece goes to
+     * the first empty second-row slot when the hotbar has no room (with room the {@code SWAP} plans take it there).
+     * Only with an empty cursor. Everything else returns null and stays Wathe's plain pick-up click.
+     * 规划 {@link #planShiftClick} 与 {@link #planHeadsetShiftClick} 没有覆盖的 Shift 点击，即起点或终点在第二行（27-35）的那些：
+     * 放在那里的物品进入“装备”面板中属于它的空槽（{@code equipSlotId}：其首选护甲槽，否则是接受它的耳机栏位）；快捷栏没有空位
+     * 时，已穿戴的物品移到第二行第一个空格（有空位时由 {@code SWAP} 规划送去快捷栏）。只在光标为空时生效。其余情况返回 null，
+     * 保持 Wathe 的普通拾取点击。
+     *
+     * @param clickedSlotId             handler slot id that was shift-clicked
+     * @param clickedHasStack           that slot holds an item
+     * @param cursorEmpty               nothing is on the cursor
+     * @param equipSlotId               empty armor or headset slot id the clicked item goes into, or -1
+     * @param firstEmptyHotbarButton    first empty hotbar index (0..8), or -1
+     * @param firstEmptySecondRowSlotId first empty second-row handler slot id (27..35), or -1
+     */
+    public static @Nullable Move planShiftMove(int clickedSlotId, boolean clickedHasStack, boolean cursorEmpty,
+                                               int equipSlotId, int firstEmptyHotbarButton,
+                                               int firstEmptySecondRowSlotId) {
+        if (!clickedHasStack || !cursorEmpty) {
+            return null;
+        }
+        if (isSecondRowSlotId(clickedSlotId)) {
+            return isArmorSlotId(equipSlotId) || isHeadsetSlotId(equipSlotId)
+                    ? new Move(clickedSlotId, equipSlotId)
+                    : null;
+        }
+        if (isArmorSlotId(clickedSlotId) || isHeadsetSlotId(clickedSlotId)) {
+            return firstEmptyHotbarButton < 0 && isSecondRowSlotId(firstEmptySecondRowSlotId)
+                    ? new Move(clickedSlotId, firstEmptySecondRowSlotId)
                     : null;
         }
         return null;

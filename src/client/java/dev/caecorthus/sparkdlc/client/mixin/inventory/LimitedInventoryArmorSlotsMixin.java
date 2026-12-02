@@ -39,7 +39,7 @@ import java.util.Set;
  * ({@link EquipmentPanelPainter}: portrait, brass wells, vanilla empty-slot icons) as a drawable, draw the slots into its
  * wells with the screen's own {@code ExpressUi.hover}, let
  * Wathe's own click, drag, release and hover code find the armor slots, turn an eligible shift-click into one vanilla
- * {@code SWAP}, and put a cursor armor piece back into its empty armor slot before a close would offer it to the hidden
+ * {@code SWAP} (or, to and from the second row, into {@code PICKUP} clicks on source and destination), and put a cursor armor piece back into its empty armor slot before a close would offer it to the hidden
  * main inventory. Drawing and hit-testing read the same wells: {@code InventoryScreenLayout}'s 装备 panel, from
  * {@link InventoryScreenZones#layoutOf} (refreshed at the head of every {@code render}), so they cannot drift apart.
  * Client presentation only: every move is a vanilla slot click the server validates with the vanilla armor-slot rules;
@@ -53,7 +53,8 @@ import java.util.Set;
  * 为所有玩家在 Wathe 玩家背包的“装备”面板中显示原版护甲槽 5..8（D10）。Wathe 界面只绘制并命中检测快捷栏槽 36..44，且从不发送
  * Shift 点击；这些接缝把“装备”面板（{@link EquipmentPanelPainter}：正面像、黄铜凹槽、原版空槽图标）作为可绘制元素加入并把槽位连同
  * 界面自己的 {@code ExpressUi.hover} 悬停画进凹槽，让
- * Wathe 自己的点击、拖动、松开与悬停代码能找到护甲槽，把符合条件的 Shift 点击转为一次原版 {@code SWAP}，并在关闭界面会把光标上的
+ * Wathe 自己的点击、拖动、松开与悬停代码能找到护甲槽，把符合条件的 Shift 点击转为一次原版 {@code SWAP}（进出第二行时则转为对来源
+ * 与目标的 {@code PICKUP} 点击），并在关闭界面会把光标上的
  * 护甲放进隐藏主背包之前，将其放回自身的空护甲槽。绘制与命中检测读取同一组凹槽：{@link InventoryScreenZones#layoutOf} 给出的
  * {@code InventoryScreenLayout}“装备”面板（每次 {@code render} 开头刷新），二者不会错位。仅为客户端展示：每次移动都是服务器按原版
  * 护甲槽规则校验的原版槽位点击；不改数据包、NBT 或服务器规则。护甲槽仅在布局含“装备”面板时生效，其开关为
@@ -168,12 +169,15 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
 
     /**
      * Wathe's press always sends PICKUP. A shift + left press that vanilla would quick-move between the hotbar and an
-     * armor slot becomes one {@code SWAP} with that hotbar index instead. Taking a worn piece onto an empty cursor
+     * armor slot becomes one {@code SWAP} with that hotbar index instead; one that starts or ends in the second row
+     * (an item lying there into its empty 装备 slot, a worn piece into that row when the hotbar is full) becomes
+     * {@code PICKUP} clicks on the source and the destination ({@link #sparkdlc$moveByPickUp}). Taking a worn piece onto an empty cursor
      * needs a free shown slot (the hotbar plus the second row): otherwise closing the screen
      * would return it into the main inventory Wathe hides (number-key swaps still exchange it). Any other press is
      * untouched.
      * Wathe 的按下总是发送 PICKUP。原版会在快捷栏与护甲槽之间快速移动的 Shift + 左键改为一次带快捷栏序号的
-     * {@code SWAP}。用空光标取下已穿的护甲需要有空的显示栏位（快捷栏与第二行），
+     * {@code SWAP}；起点或终点在第二行的（放在那里的物品进入其空着的“装备”槽，快捷栏已满时已穿戴的物品进入该行）改为对来源
+     * 与目标的 {@code PICKUP} 点击（{@link #sparkdlc$moveByPickUp}）。用空光标取下已穿的护甲需要有空的显示栏位（快捷栏与第二行），
      * 否则关闭界面时它会被放回 Wathe 隐藏的主背包（数字键交换仍可调换）。其他按下保持不变。
      */
     @WrapOperation(
@@ -196,6 +200,11 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
                     original.call(screen, handler.getSlot(swap.slotId()), swap.slotId(), swap.button(), SlotActionType.SWAP);
                     return;
                 }
+                LimitedInventoryArmorLayout.Move move = LimitedInventoryArmorSlots.planShiftMove(client.player, handler, slot);
+                if (move != null) {
+                    sparkdlc$moveByPickUp(screen, move, original);
+                    return;
+                }
             }
             // BEAR WP2: a right press on the worn Rys-T toggles its visor and never picks it up, so the gate below
             // does not apply. / BEAR WP2：右键已戴的 Rys-T 只开合面罩、从不拿起，因此不受下方门槛限制。
@@ -213,6 +222,33 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
             }
         }
         original.call(screen, slot, slotId, button, action);
+    }
+
+    /**
+     * A shift-click move that starts or ends in the second row, as plain {@code PICKUP} clicks (a {@code SWAP} names a
+     * hotbar slot only): the source, then the destination. Each click is predicted here and validated by the server
+     * like any other press of this screen, so every slot guard applies to it unchanged. If the source does not come up
+     * (the Psycho freeze of the second row, a slot that may not be taken from) nothing else is clicked; if the
+     * destination does not take all of it, the rest is clicked back into the source, so nothing is left on the cursor.
+     * A click the server alone refuses is answered by vanilla's slot and cursor corrections for that click.
+     * 起点或终点在第二行的 Shift 点击移动，以普通 {@code PICKUP} 点击完成（{@code SWAP} 只能指定快捷栏格）：先点来源，再点目标。
+     * 每次点击都在此处预测，并像本界面的其他按下一样由服务器校验，因此所有栏位限制对它原样生效。来源没有被拿起时（狂暴模式
+     * 冻结第二行、不允许取出的栏位）不再点击别的；目标没有全部收下时，剩余部分点回来源，因此光标上不会留下任何东西。只有服务器
+     * 拒绝的点击，由原版针对该次点击的栏位与光标纠正作答。
+     */
+    @Unique
+    private void sparkdlc$moveByPickUp(LimitedHandledScreen<?> screen, LimitedInventoryArmorLayout.Move move,
+                                       Operation<Void> click) {
+        Slot from = handler.getSlot(move.fromSlotId());
+        click.call(screen, from, from.id, 0, SlotActionType.PICKUP);
+        if (handler.getCursorStack().isEmpty()) {
+            return;
+        }
+        Slot to = handler.getSlot(move.toSlotId());
+        click.call(screen, to, to.id, 0, SlotActionType.PICKUP);
+        if (!handler.getCursorStack().isEmpty()) {
+            click.call(screen, from, from.id, 0, SlotActionType.PICKUP);
+        }
     }
 
     /**

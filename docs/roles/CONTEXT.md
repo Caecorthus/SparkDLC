@@ -4131,7 +4131,11 @@ Current build baseline:
     `canTakeItems`. No packet, NBT or server mixin.
   - **Shift-click** (mouse mode, one `SWAP` either way). Hotbar item → its preferred armor slot when
     empty (as vanilla quick-move would); worn piece → first empty hotbar slot (Wathe hides the main
-    inventory vanilla would fill). Anything else stays Wathe's PICKUP.
+    inventory vanilla would fill). To and from the second row a `SWAP` cannot name the slot, so the
+    move is PICKUP clicks on the source, then the destination (`planShiftMove`): a second-row item →
+    its empty armor slot, else the empty headset slot that accepts it; a worn piece → first empty
+    second-row slot when the hotbar is full. A destination that does not take all of it gets the rest
+    clicked back into the source. Anything else stays Wathe's PICKUP.
   - **No shown room** (mouse mode). Shown slots are the hotbar, plus the second row (inventory
     27-35) with SparkFactionAPI 0.1.5.13+, whose `getEmptySlot` fills that row before hidden 9-26.
     A worn piece cannot be picked onto an empty cursor while every shown slot is taken (a vanilla

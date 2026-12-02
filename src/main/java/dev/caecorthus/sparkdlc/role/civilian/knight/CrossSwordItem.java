@@ -69,7 +69,11 @@ public final class CrossSwordItem extends Item {
     @Override
     public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
         for (int line = 1; line <= TOOLTIP_LINES; line++) {
-            tooltip.add(Text.translatable("item.sparkdlc.cross_sword.tooltip.line" + line)
+            String key = "item.sparkdlc.cross_sword.tooltip.line" + line;
+            // Line 1 says how to stab: in body-health mode a release only sharpens (BladeTooltips).
+            // 第 1 行说明如何刺出：部位血量模式下松手只是磨刃（BladeTooltips）。
+            tooltip.add(Text.translatable(line == 1
+                            ? dev.caecorthus.sparkdlc.item.blade.BladeTooltips.stabLineKey(key) : key)
                     .formatted(Formatting.GRAY));
         }
         super.appendTooltip(stack, context, tooltip, type);

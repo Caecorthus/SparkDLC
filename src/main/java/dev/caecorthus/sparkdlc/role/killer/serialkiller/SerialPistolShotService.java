@@ -40,14 +40,14 @@ import java.util.List;
 /**
  * Server authority for {@code sparkdlc:serial_pistol_shoot}. Mirrors Wathe's {@code GunShootPayload.Receiver}
  * (click, record, ShouldPunishGunShooter custom punishment, killPlayer with DeathReasons.GUN, shoot sound, muzzle,
- * cooldown) and adds what that receiver trusts the client for: the shooter must be alive in the round and hold the
- * matching pistol in the claimed hand (whatever their role; owner 2026-11-30: use never reads the role, only the
+ * cooldown) and adds what that receiver trusts the client for: the shooter must be alive in the round and hold a
+ * serial pistol in the claimed hand (whatever their role; owner 2026-11-30: use never reads the role, only the
  * Serial Killer is also held to psycho mode, its own lifecycle), and the target must be alive, in survival, in range,
  * in clear line of sight and affectable under the faction core. A shot refused by a shooter gate, the Last Escape
  * trait or the faction core leaves no trace (no sound, record or cooldown), like the revolver; a target that fails the
  * liveness or sight check turns the shot into a recorded miss, as Wathe does for a missing target.
  * 连环手枪开火包的服务端权威处理。复刻 Wathe 左轮接收器（咔哒声、回放记录、ShouldPunishGunShooter 自定义惩罚、
- * 以 GUN 死因击杀、枪声、枪口火光、冷却），并补上原接收器信任客户端的部分：射手须在对局中存活且所声明的手持有对应手枪
+ * 以 GUN 死因击杀、枪声、枪口火光、冷却），并补上原接收器信任客户端的部分：射手须在对局中存活且所声明的手持有连环手枪
  * （不看身份；负责人 2026-11-30：使用从不读取身份，只有连环杀手还须处于疯魔，那是它自己的生命周期）；
  * 目标须存活、生存模式、在射程内、视线无遮挡且阵营核心允许影响。被射手门槛、脱险词条或
  * 阵营核心拒绝的射击与左轮一样不留痕迹（无声音、记录、冷却）；目标未通过存活或视线检查时按空枪记录，与 Wathe 对无目标的处理一致。
@@ -181,8 +181,11 @@ public final class SerialPistolShotService {
         if (!SerialPistolGuardService.mayHold(shooter)) {
             return null;
         }
+        // Either pistol fires from the hand that holds it (SerialPistolItem#isSerialPistol): the client names the hand
+        // its use ran for, and each pistol keeps its own cooldown.
+        // 任一把手枪都从持有它的那只手开火（SerialPistolItem#isSerialPistol）：客户端上报其使用所在的手，两把手枪各有各的冷却。
         ItemStack stack = shooter.getStackInHand(hand);
-        if (!SerialPistolItem.isPistolForHand(stack, hand)
+        if (!SerialPistolItem.isSerialPistol(stack)
                 || shooter.getItemCooldownManager().isCoolingDown(stack.getItem())) {
             return null;
         }

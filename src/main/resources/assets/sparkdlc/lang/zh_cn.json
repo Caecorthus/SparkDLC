@@ -99,7 +99,7 @@
   "item.sparkdlc.serial_pistol": "连环手枪",
   "item.sparkdlc.serial_pistol.tooltip": "连环杀手的疯魔手枪，谁持有谁能开火，冷却极短",
   "item.sparkdlc.serial_left_pistol": "连环左持手枪",
-  "item.sparkdlc.serial_left_pistol.tooltip": "连环杀手的疯魔左持手枪，谁持有谁能用副手开火，冷却极短",
+  "item.sparkdlc.serial_left_pistol.tooltip": "连环杀手的疯魔左持手枪，谁持有谁能开火，拿在主手或副手都行，冷却极短",
   "item.sparkdlc.m67": "M67 手雷",
   "item.sparkdlc.m67.tooltip.line1": "按住右键蓄力 1 秒，蓄满后松开投掷；扔出 3.5 秒后爆炸。",
   "item.sparkdlc.m67.tooltip.line2": "开局前 90 秒不可使用；投掷后冷却 10 秒。",

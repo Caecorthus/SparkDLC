@@ -36,9 +36,7 @@ public final class SerialPistolGuardService {
         registered = true;
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-                if (SerialPistolInventoryRules.sweeps(player.isCreative(), mayHold(player))) {
-                    removeAll(player);
-                }
+                sweep(player);
             }
         });
         // Both sides: the client stops before sending, the server refuses a forged packet. Decorated pots are guarded
@@ -47,6 +45,17 @@ public final class SerialPistolGuardService {
         UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) ->
                 SerialPistolInventoryRules.blocksEntityUse(player.getStackInHand(hand), entity)
                         ? ActionResult.FAIL : ActionResult.PASS);
+    }
+
+    /**
+     * One player's turn in the per-tick sweep: every pistol copy goes unless the holder may keep it
+     * ({@link #mayHold}); creative players are left alone.
+     * 每 tick 清扫中一名玩家的一轮：持有者不能保留手枪（{@link #mayHold}）时收走全部副本；创造模式玩家不处理。
+     */
+    private static void sweep(PlayerEntity player) {
+        if (SerialPistolInventoryRules.sweeps(player.isCreative(), mayHold(player))) {
+            removeAll(player);
+        }
     }
 
     /**

@@ -4441,15 +4441,48 @@ Gear that is no longer stripped: the Bandit revolver with its parts and rounds (
 only grants; `handleAction` and `BanditRevolverShotService.authorizedRevolver` ask playing-and-alive, creative
 exempt); the serial pistols (`SerialPistolInventoryRules.isEntitled(playingAndAlive, serialKiller, psychoTicks)` =
 `playingAndAlive && (!serialKiller || psychoTicks > 0)`, read through `SerialPistolGuardService.mayHold` by the
-per-tick sweep and by `SerialPistolShotService.authorizedPistol`, so the sweep and the shot never disagree; a dead holder loses them in `KillPlayer.AFTER` of `RoleKitEvents`, before
+per-tick sweep (`SerialPistolGuardService.sweep`) and by `SerialPistolShotService.authorizedPistol`, so the sweep and
+the shot never disagree; since 2026-12-01 either pistol fires from whichever hand holds it, `authorizedPistol` asking
+only `SerialPistolItem.isSerialPistol` of the stack in the hand the client names: the Serial Killer's pair is seated
+main pistol in the hotbar and left pistol in the off hand, but another holder's pistol lies where it was put, a
+Vending Machine purchase in a hotbar slot, and the slot-click and hand-swap guards never let it change hands, so the
+former "main pistol from the main hand, left pistol from the off hand" rule left a bought left pistol a dead item whose
+client still showed the recoil; a dead holder loses them in `KillPlayer.AFTER` of `RoleKitEvents`, before
 the Ragpicker's snapshot, also when the death is a disconnect); the CQCM
 mask and Tactical Tomahawk (`UndercoverRules.gearWorks(livingInRound, undercover, stage2)` =
-`livingInRound && (!undercover || stage2)`, read through `UndercoverRoles.mayUseGear` by the tomahawk kill, the door
-breach, the mask's blackout Speed I and the blackout cut of the kill cooldown; `UndercoverService.tick` strips neither
-item and `CqcmMaskItem` has no `use` override); the Shriek Gun (`AbyssListenerGunSweep.action`) and the Anti-Tank
+`livingInRound && (!undercover || stage2)`, read through `UndercoverRoles.mayUseGear` by the tomahawk swing
+(`UndercoverTomahawkService.onAttack`, the same listener on both sides, so the client predicts with the server's rule)
+and by the door breach, and directly by `UndercoverService.tick` for the mask's blackout Speed I and the blackout cut
+of the kill cooldown; that tick strips neither item and `CqcmMaskItem` has no `use` override, so vanilla's armour use
+puts the mask on anyone); the Shriek Gun (`AbyssListenerGunSweep.action`) and the Anti-Tank
 Launcher with its four shells (`PotionGunnerLifecycle.sweepAction`, no `RoleAssigned` strip), whose use already went
 through `util/OffMatchUse`: both sweeps strip only a participant who is not playing and alive and leave every other
 living participant's copies alone.
+Health mode adds no holder gate to any of this gear (checked 2026-12-01 against the body-health code, which the fix
+above was written without). Where the pool covers the victim, the tomahawk swing is one hit of
+`UndercoverRules.TOMAHAWK_HIT_DAMAGE` and a serial pistol or Bandit revolver shot one hit on the part the look strikes
+(`BodyDamageService.land`, for the guns behind `GunBodyShot.poolApplies`), built after the same holder check as the
+outright kill and with that kill as its lethal end; the immunities and shields that answer it are the victim's
+(`SparkDLC.registerBodyHitRules`), and the one shooter the gun path names is the Saint, whose shot with any gun stays
+her non-lethal kill call. The mask is head body armour (`sparkdlc:body_armor`) and the Bodyguard vest armour for
+whoever wears them, the raised Democracy Shield a shield rule for whoever raises it
+(`BodyguardProtectionService.answerHit`), and the reality stabilization anchor that replaced the Disruptor in the
+Control Expert's shop asks nothing of its holder (`RealityAnchorItem.useOnBlock`). The client half holds no role read
+either: no client class names the tomahawk (its charge is vanilla's attack indicator, its crosshair Wathe's plain
+one), and the pistols' crosshair, off-hand fire and third-person arm (`client/mixin/role/killer/serialkiller/`) read
+the stacks in the two hands; only the three hotbar-lock mixins ask `SerialPistolHotbar.locksHotbar`. Two things are
+no use gate of the item and were left as they are: the tomahawk's 小脑 follows any holder (`InnocentKnifeKillRules`
+reads the victim and the Impostor trait only, so a killer who kills an innocent with it dies as an Undercover would),
+and a role's own gun ban covers the whole `wathe:guns` tag, where the pistols and the Bandit revolver sit: the
+Recruit's one ground pickup, the Impostor trait's non-shop gun veto, and the stage-2 Undercover's
+`UndercoverService.dropGuns`, which empties the slot every tick and so deletes a serial pistol, whose drop guard
+refuses the item entity (open point for the owner: that one does take an item from a living holder by role).
+`AnyHolderGearGameTest` drives the gear on real server
+players with health mode on and off: a civilian and a killer land the tomahawk through the whole
+`AttackEntityCallback` event, fire both pistols (the left one also from the main hand), keep them across the sweep and
+lose them at death; a civilian fires a loaded Bandit revolver and keeps it across `BanditRevolverService.tick`; a
+civilian wears the mask and keeps it and the tomahawk across `UndercoverService.tick` without entering stage 2; a
+stage-1 Undercover's swing and a Serial Killer's shot outside psycho are still refused.
 What deliberately stayed with the role: every shop entry, every starter or late grant and the role's own bounties and
 passives. Per item: the Control Expert's loadout cooldowns and Vigilante gun exemption; the Coroner's disguise unlock
 and proximity coins (`CoronerService.unlockBodyForCoroner`, exact Coroner only, so another holder never touches

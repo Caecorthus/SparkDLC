@@ -46,15 +46,17 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
 
     /**
      * Every case, in the order they are shot. Health values are head, chest, abdomen, left arm, right arm, left leg,
-     * right leg.
-     * 全部用例，按拍摄顺序。血量依次为头、胸、腹、左臂、右臂、左腿、右腿。
+     * right leg, left foot, right foot.
+     * 全部用例，按拍摄顺序。血量依次为头、胸、腹、左臂、右臂、左腿、右腿、左脚、右脚。
      */
     static final List<HudSnapshotCase> HUD = List.of(
-            civilian("civilian_mixed", 0.87f, Task.SLEEP, Task.EAT, Task.DRINK).withHealth(35, 85, 22, 0, 60, 65, 40),
+            civilian("civilian_mixed", 0.87f, Task.SLEEP, Task.EAT, Task.DRINK)
+                    .withHealth(35, 85, 22, 0, 60, 65, 40, 0, 9),
             civilian("civilian_full", 1.0f, Task.EAT),
-            civilian("civilian_low_mood", 0.15f, Task.OUTSIDE, Task.DRINK).withHealthPercent(100, 84, 68, 52, 36, 20, 5),
+            civilian("civilian_low_mood", 0.15f, Task.OUTSIDE, Task.DRINK).withHealthPercent(100, 84, 68, 52, 36, 20, 5, 60, 15),
             // Below zero Wathe draws its breakdown warning; it kills only at -1. / 低于零时 Wathe 显示崩溃警告；到 -1 才致死。
-            civilian("civilian_breakdown", -0.5f, Task.SLEEP, Task.EAT, Task.DRINK).withHealth(35, 85, 22, 0, 60, 65, 40),
+            civilian("civilian_breakdown", -0.5f, Task.SLEEP, Task.EAT, Task.DRINK)
+                    .withHealth(35, 85, 22, 0, 60, 65, 40, 0, 9),
             civilian("health_mode_off", 0.41f, Task.SLEEP, Task.DRINK).withHealthMode(false),
             killer("killer", Task.EAT, Task.OUTSIDE),
             killer("psycho").withPsycho(true),
@@ -87,14 +89,14 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 .headset(() -> BearItems.EARPLUGS)
                 // Between the shop's prices (50, 75, 100): some affordable, some not. / 介于商店价格之间：有的买得起，有的买不起。
                 .balance(60)
-                .build()).withHealth(20, 50, 70, 60, 31, 65, 12);
+                .build()).withHealth(20, 50, 70, 60, 31, 65, 12, 20, 4);
         HudSnapshotCase civilian = inventory("inv_civilian", WatheRoles.CIVILIAN, HudSnapshotInventory.builder()
                 .slot(0, () -> WatheItems.KEY)
                 .slot(1, () -> WatheItems.LETTER)
                 .slot(27, () -> WatheItems.MOJITO)
                 .slot(28, () -> WatheItems.NOTE)
                 .slot(29, () -> WatheItems.CHAMPAGNE)
-                .build()).withHealth(35, 85, 22, 0, 60, 65, 40);
+                .build()).withHealth(35, 85, 22, 0, 60, 65, 40, 0, 9);
         HudSnapshotCase killer = inventory("inv_killer", WatheRoles.KILLER, HudSnapshotInventory.builder()
                 .slot(0, () -> WatheItems.KNIFE)
                 .slot(1, () -> WatheItems.LOCKPICK)
@@ -120,10 +122,17 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
         // the head shows pain, tremor, fear and bloodlust. 装备正面像上的伤病状态：胸部、左臂与左腿重度出血，右臂与左腿骨折，
         // 恐惧与嗜血；疼痛（骨折）与战栗（恐惧）由服务端 tick 跟进，因此头部显示疼痛、战栗、恐惧与嗜血。
         HudSnapshotCase conditions = inventory("inv_conditions", WatheRoles.CIVILIAN, civilian.inventory)
-                .withHealth(30, 60, 70, 45, 50, 40, 65)
+                .withHealth(30, 60, 70, 45, 50, 40, 65, 20, 20)
                 .withConditions(HudSnapshotConditions.heavyBleeding(BodyPart.CHEST, BodyPart.LEFT_ARM, BodyPart.LEFT_LEG)
                         .fractured(BodyPart.RIGHT_ARM, BodyPart.LEFT_LEG)
                         .with(HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST));
+        // The feet on the 装备 portrait: the left foot fractured, the right one bleeding heavily, both damaged; the cursor
+        // on the fractured foot lists its statuses. (The destroyed foot is inv_civilian's left one.)
+        // 装备正面像上的双脚：左脚骨折、右脚重度出血，两只都受损；光标停在骨折的脚上，列出其状态。（损毁的脚见 inv_civilian 的左脚。）
+        HudSnapshotCase feet = inventory("inv_feet", WatheRoles.CIVILIAN,
+                civilian.inventory.withHover(HudSnapshotInventory.Hover.LEFT_FOOT))
+                .withHealth(35, 85, 70, 60, 60, 65, 65, 12, 6)
+                .withConditions(HudSnapshotConditions.heavyBleeding(BodyPart.RIGHT_FOOT).fractured(BodyPart.LEFT_FOOT));
         return List.of(
                 civilian,
                 killer,
@@ -208,7 +217,7 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 // head carries its own bleeding and four effects, five icons in all (the crowded layout).
                 // 镇静（镇静与背水一战）：尽管有骨折与恐惧，也没有疼痛与战栗，因此头部带着自身的出血与四个效果，共五个图标（拥挤布局）。
                 inventory("inv_conditions_sedated", WatheRoles.CIVILIAN, civilian.inventory)
-                        .withHealth(30, 60, 70, 45, 50, 40, 65)
+                        .withHealth(30, 60, 70, 45, 50, 40, 65, 20, 20)
                         .withConditions(HudSnapshotConditions.heavyBleeding(BodyPart.HEAD, BodyPart.RIGHT_LEG)
                                 .fractured(BodyPart.LEFT_ARM)
                                 .with(HudSnapshotConditions.Effect.LAST_STAND, HudSnapshotConditions.Effect.SEDATION,
@@ -219,6 +228,13 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 inventory("inv_conditions_vigor", WatheRoles.CIVILIAN, civilian.inventory)
                         .withConditions(HudSnapshotConditions.heavyBleeding().fractured(BodyPart.LEFT_LEG)
                                 .with(HudSnapshotConditions.Effect.SEDATION, HudSnapshotConditions.Effect.VIGOR)),
+                feet,
+                // A bandage on the cursor over the bleeding right foot: the click targets that foot.
+                // 光标上的绷带停在出血的右脚上：点击的目标就是这只脚。
+                inventory("inv_feet_medical", feet.role, feet.inventory
+                        .withHover(HudSnapshotInventory.Hover.RIGHT_FOOT)
+                        .withCursor(SparkDlcItems::bandage))
+                        .withHealth(feet.health).withConditions(feet.conditions),
                 new HudSnapshotCase("inv_health_off", killer.role, killer.mood, killer.tasks, false, civilian.health,
                         killer.psycho, killer.inventory, killer.guiScale, HudSnapshotConditions.NONE),
                 shopPaged,

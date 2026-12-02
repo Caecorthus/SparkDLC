@@ -428,9 +428,9 @@ Current build baseline:
     - Fracture: `HunterPlayerComponent.serverTick` passes `ExoskeletonRules.fractureTickStep(layers)` to
       `HunterInjuryState.tick(int)`, so a wearer's fracture layers lose 2 ticks per tick (a 60 s layer lasts 30 s, and
       layers gained before the fitting run down at double speed from then on). The root is not shortened.
-      With health mode on a trap adds no layer (it fractures a leg, see Body conditions in `CONTEXT.md`) and limb
-      fractures do not heal by time, so this is inert there; the skill then counts and heals limb fractures, legs
-      first (`OrthopedistFractures`).
+      With health mode on a trap adds no layer (it fractures a leg and the foot on its side, see Body conditions in
+      `CONTEXT.md`) and limb fractures do not heal by time, so this is inert there; the skill then counts and heals
+      limb fractures, feet included, legs first, then feet, then arms (`OrthopedistFractures`).
   - Black Raven disguise (`OrthopedistDisguiseAdapter`): money visible, shop whitelist `orthopedist_exoskeleton`
     (native entry only), task income `OWN_ROLE`.
 - `role/civilian/demonhunter/`: the NoellesRoles Demon Hunter (`noellesroles:demon_hunter`, 猎魔人). NoellesRoles

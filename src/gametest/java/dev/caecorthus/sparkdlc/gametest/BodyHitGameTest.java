@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
 import dev.caecorthus.sparkdlc.health.BodyHitDispatch;
@@ -202,7 +203,7 @@ public final class BodyHitGameTest implements FabricGameTest {
         check(punch.offeredToShields() && !punch.weapon(), "a hit a player answers for is offered");
         // A weapon nobody answers for (an ownerless blast). / 无人负责的武器（没有主人的爆炸）。
         BodyHit ownerless = BodyHit.of(victim, sources.explosion(null, null), null, GameConstants.DeathReasons.GRENADE)
-                .onEachPart(amounts(0, 4, 0, 0, 0, 0, 0)).build();
+                .onEachPart(amounts(0, 4, 0, 0, 0, 0, 0, 0, 0)).build();
         check(ownerless.offeredToShields() && ownerless.weapon() && ownerless.killer() == null,
                 "a weapon's hit is offered even with nobody answering for it");
 
@@ -395,7 +396,8 @@ public final class BodyHitGameTest implements FabricGameTest {
         ServerPlayerEntity attacker = newPlayer(context, "scale_attacker");
         BodyHit hit = stab(victim, attacker).build();
         BodyHitRule head = ignored -> BodyHitAnswer.scaled(BodyPart.HEAD, 0.1F);
-        BodyHitRule half = ignored -> BodyHitAnswer.scaled(new float[] {0.5F, 0.5F, 0.5F, 0.5F, 0.5F, 0.5F, 0.5F});
+        BodyHitRule half = ignored -> BodyHitAnswer.scaled(
+                new float[] {0.5F, 0.5F, 0.5F, 0.5F, 0.5F, 0.5F, 0.5F, 0.5F, 0.5F});
 
         BodyHitDispatch.Decision decision = BodyHitDispatch.decide(List.of(), List.of(head, half), hit);
         check(decision.verdict() == BodyHitDispatch.Verdict.LANDS && decision.factors() != null,
@@ -436,26 +438,26 @@ public final class BodyHitGameTest implements FabricGameTest {
         check(hit.victim() == victim && hit.killer() == attacker && hit.source() == source && hit.weapon()
                 && hit.deathReason() == GameConstants.DeathReasons.KNIFE && hit.origin() == origin
                 && hit.pierce() == 3 && !hit.ignoresShields(), "the hit carries what it was built with");
-        checkAmounts(hit, "2 points on both legs", 0, 0, 0, 0, 0, 1, 1);
+        checkAmounts(hit, "2 points on both legs", 0, 0, 0, 0, 0, 1, 1, 0, 0);
         check(hit.strikes(BodyPart.LEFT_LEG) && !hit.strikes(BodyPart.HEAD), "the legs are struck, the head is not");
         check(stab(victim, attacker).build().origin() == null, "an origin nobody gave is unknown");
 
         body.setHealth(BodyPart.LEFT_LEG, 0);
         checkAmounts(BodyHit.of(victim, source, attacker, GameConstants.DeathReasons.KNIFE).on(LEGS, 2.0F).build(),
-                "2 points on the legs, the left one at zero", 0, 0, 0, 0, 0, 0, 2);
+                "2 points on the legs, the left one at zero", 0, 0, 0, 0, 0, 0, 2, 0, 0);
         body.setHealth(BodyPart.RIGHT_LEG, 0);
         checkAmounts(BodyHit.of(victim, source, attacker, GameConstants.DeathReasons.KNIFE).on(LEGS, 2.0F).build(),
-                "2 points on legs that are both at zero", 0, 0, 0, 0, 0, 1, 1);
+                "2 points on legs that are both at zero", 0, 0, 0, 0, 0, 1, 1, 0, 0);
         body.restoreAll();
 
         checkAmounts(BodyHit.of(victim, source, attacker, GameConstants.DeathReasons.KNIFE)
-                        .onEachPart(amounts(2, 4, Float.NaN, -1, 0, 4, 0)).build(),
-                "an amount for each part", 2, 4, 0, 0, 0, 4, 0);
+                        .onEachPart(amounts(2, 4, Float.NaN, -1, 0, 4, 0, 0, 0)).build(),
+                "an amount for each part", 2, 4, 0, 0, 0, 4, 0, 0, 0);
         checkAmounts(BodyHit.of(victim, source, attacker, GameConstants.DeathReasons.KNIFE)
                         .unarmored(HEAD, 35).build(),
-                "35 body points on the head", 3.5F, 0, 0, 0, 0, 0, 0);
+                "35 body points on the head", 3.5F, 0, 0, 0, 0, 0, 0, 0, 0);
         checkAmounts(BodyHit.of(victim, source, attacker, GameConstants.DeathReasons.KNIFE).on(HEAD, 0.0F).build(),
-                "a hit of nothing", 0, 0, 0, 0, 0, 0, 0);
+                "a hit of nothing", 0, 0, 0, 0, 0, 0, 0, 0, 0);
         boolean refused = false;
         try {
             BodyHit.of(victim, source, attacker, GameConstants.DeathReasons.KNIFE).build();
@@ -501,7 +503,7 @@ public final class BodyHitGameTest implements FabricGameTest {
             script.layers = 1;
             BodyHitOutcome outcome = BodyDamageService.land(stab(victim, attacker).onLanding(() -> shown[0]++).build());
             check(outcome == BodyHitOutcome.ABSORBED, "the layer takes the stab: " + outcome);
-            checkPool(round.body, "a stab a shield absorbed", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a stab a shield absorbed", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(vest.getDamage() == 0 && shown[0] == 0 && script.layers == 0,
                     "nothing wore, nothing was shown and the layer is gone: " + vest.getDamage() + ", " + shown[0]);
             check(script.immunityAsked.size() == 1 && script.shieldAsked.size() == 1, "each rule was asked once");
@@ -509,7 +511,7 @@ public final class BodyHitGameTest implements FabricGameTest {
             // 7 vanilla points behind a whole vest: 70 × 0.266 = 19 (see KnifeBladeGameTest). / 隔着完好的防弹衣 7 点原版伤害。
             outcome = BodyDamageService.land(stab(victim, attacker).onLanding(() -> shown[0]++).build());
             check(outcome == BodyHitOutcome.WOUNDED, "with the layer gone the next stab lands: " + outcome);
-            checkPool(round.body, "a stab at the chest behind a vest", 35, 66, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a stab at the chest behind a vest", 35, 66, 70, 60, 60, 65, 65, 20, 20);
             check(vest.getDamage() == 7 && shown[0] == 1, "the vest wore and the hurt was shown once");
 
             script.layers = 1;
@@ -517,7 +519,7 @@ public final class BodyHitGameTest implements FabricGameTest {
             int shieldAsked = script.shieldAsked.size();
             outcome = BodyDamageService.land(stab(victim, attacker).onLanding(() -> shown[0]++).build());
             check(outcome == BodyHitOutcome.VOIDED, "the immunity voids the stab: " + outcome);
-            checkPool(round.body, "a stab an immunity voided", 35, 66, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a stab an immunity voided", 35, 66, 70, 60, 60, 65, 65, 20, 20);
             check(vest.getDamage() == 7 && shown[0] == 1 && script.layers == 1
                     && script.shieldAsked.size() == shieldAsked, "a voided hit spends no layer and asks no shield");
             check(GameFunctions.isPlayerPlayingAndAlive(victim), "nobody died");
@@ -551,7 +553,7 @@ public final class BodyHitGameTest implements FabricGameTest {
             BodyHitOutcome outcome = BodyDamageService.damageThroughArmor(victim, CHEST, 10.0F, source, attacker,
                     GameConstants.DeathReasons.KNIFE);
             check(outcome == BodyHitOutcome.WOUNDED, "10 points behind a vest wound: " + outcome);
-            checkPool(round.body, "10 points on the chest behind a vest", 35, 56, 70, 60, 60, 65, 65);
+            checkPool(round.body, "10 points on the chest behind a vest", 35, 56, 70, 60, 60, 65, 65, 20, 20);
             check(vest.getDamage() == 10, "the vest lost " + vest.getDamage());
 
             round.body.restoreAll();
@@ -560,7 +562,7 @@ public final class BodyHitGameTest implements FabricGameTest {
             outcome = BodyDamageService.damageThroughArmor(victim, CHEST, 10.0F, source, attacker,
                     GameConstants.DeathReasons.KNIFE);
             check(outcome == BodyHitOutcome.WOUNDED, "the halved hit wounds: " + outcome);
-            checkPool(round.body, "10 points on the chest, halved, behind a vest", 35, 73, 70, 60, 60, 65, 65);
+            checkPool(round.body, "10 points on the chest, halved, behind a vest", 35, 73, 70, 60, 60, 65, 65, 20, 20);
             check(vest.getDamage() == 5, "the vest lost " + vest.getDamage() + " to the halved hit");
 
             // A hit with an amount per part: only the head's amount is scaled. 2 × 0.1 = 0.2 points, 2 body points;
@@ -569,20 +571,20 @@ public final class BodyHitGameTest implements FabricGameTest {
             round.body.restoreAll();
             victim.equipStack(EquipmentSlot.CHEST, ItemStack.EMPTY);
             script.shield = hit -> BodyHitAnswer.scaled(BodyPart.HEAD, 0.1F);
-            outcome = BodyDamageService.damageEachPartThroughArmor(victim, amounts(2, 4, 0, 0, 0, 0, 0),
+            outcome = BodyDamageService.damageEachPartThroughArmor(victim, amounts(2, 4, 0, 0, 0, 0, 0, 0, 0),
                     round.world.getDamageSources().explosion(null, null), attacker, GameConstants.DeathReasons.GRENADE,
                     () -> {
                         throw new GameTestException("a hit the victim survives runs no kill");
                     });
             check(outcome == BodyHitOutcome.WOUNDED, "the ricochet wounds: " + outcome);
-            checkPool(round.body, "2 on the head at a tenth, 4 on the chest", 33, 45, 70, 60, 60, 65, 65);
+            checkPool(round.body, "2 on the head at a tenth, 4 on the chest", 33, 45, 70, 60, 60, 65, 65, 20, 20);
 
             round.body.restoreAll();
             script.shield = hit -> BodyHitAnswer.scaled(BodyPart.CHEST, 0.0F);
             int[] shown = new int[1];
             outcome = BodyDamageService.land(stab(victim, attacker).onLanding(() -> shown[0]++).build());
             check(outcome == BodyHitOutcome.VOIDED && shown[0] == 0, "a hit scaled to nothing does nothing: " + outcome);
-            checkPool(round.body, "a hit scaled to nothing", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a hit scaled to nothing", 35, 85, 70, 60, 60, 65, 65, 20, 20);
         } finally {
             round.restore();
         }
@@ -614,7 +616,7 @@ public final class BodyHitGameTest implements FabricGameTest {
 
             script.layers = 1;
             attacker.attack(victim);
-            checkPool(round.body, "a knife click a shield absorbed", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a knife click a shield absorbed", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(script.layers == 0 && script.shieldAsked.size() == 1, "the click spent the layer");
             BodyHit click = script.shieldAsked.get(0);
             check(click.amount() == BladeRules.KNIFE_PLAIN_DAMAGE && click.strikes(BodyPart.CHEST)
@@ -630,17 +632,21 @@ public final class BodyHitGameTest implements FabricGameTest {
             attacker.getItemCooldownManager().remove(WatheItems.KNIFE);
             victim.timeUntilRegen = 0;
             attacker.attack(victim);
-            checkPool(round.body, "the next click, with the layer gone", 35, 84, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the next click, with the layer gone", 35, 84, 70, 60, 60, 65, 65, 20, 20);
             check(!cooling(attacker), "a click the victim survived costs nothing");
 
-            // A fall: nobody answers for it and no weapon dealt it. / 摔落：无人负责，也并非武器造成。
+            // A fall: nobody answers for it and no weapon dealt it. Its 20 body points land on the legs and feet,
+            // shared 65 : 65 : 20 : 20 (of 170): 7.6, 7.6, 2.4, 2.4 round down to 7, 7, 2, 2 and the two points left
+            // go to the largest remainders, the legs: 8, 8, 2, 2.
+            // 摔落：无人负责，也并非武器造成。它的 20 点部位伤害按 65 : 65 : 20 : 20（共 170）落在双腿与双脚上：7.6、7.6、
+            // 2.4、2.4 向下取整为 7、7、2、2，余下的两点给余数最大的双腿：8、8、2、2。
             round.body.restoreAll();
             script.layers = 1;
             int shieldAsked = script.shieldAsked.size();
             int immunityAsked = script.immunityAsked.size();
             victim.timeUntilRegen = 0;
             victim.damage(sources.fall(), 2.0F);
-            checkPool(round.body, "a 2-point fall with a shield up", 35, 85, 70, 60, 60, 55, 55);
+            checkPool(round.body, "a 2-point fall with a shield up", 35, 85, 70, 60, 60, 57, 57, 18, 18);
             check(script.layers == 1 && script.shieldAsked.size() == shieldAsked, "a fall is not offered to the shield");
             check(script.immunityAsked.size() == immunityAsked + 1, "the immunity was asked about the fall");
             BodyHit fall = script.immunityAsked.get(immunityAsked);
@@ -649,7 +655,7 @@ public final class BodyHitGameTest implements FabricGameTest {
             script.immunity = hit -> BodyHitAnswer.voided();
             victim.timeUntilRegen = 0;
             victim.damage(sources.fall(), 2.0F);
-            checkPool(round.body, "a fall an immunity voided", 35, 85, 70, 60, 60, 55, 55);
+            checkPool(round.body, "a fall an immunity voided", 35, 85, 70, 60, 60, 57, 57, 18, 18);
             script.immunity = hit -> BodyHitAnswer.pass();
 
             // A player's hit that no weapon named. / 没有任何武器为之命名的玩家攻击。
@@ -657,7 +663,7 @@ public final class BodyHitGameTest implements FabricGameTest {
             attacker.getInventory().setStack(0, ItemStack.EMPTY);
             victim.timeUntilRegen = 0;
             victim.damage(sources.playerAttack(attacker), 1.0F);
-            checkPool(round.body, "an unnamed hit a shield absorbed", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "an unnamed hit a shield absorbed", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(script.layers == 0, "a hit a player answers for is offered to the shield");
             BodyHit punch = script.shieldAsked.get(script.shieldAsked.size() - 1);
             check(!punch.weapon() && punch.killer() == attacker, "it has no weapon identity, but somebody answers");
@@ -689,7 +695,7 @@ public final class BodyHitGameTest implements FabricGameTest {
             script.immunity = hit -> BodyHitAnswer.voided();
             script.layers = 1;
             round.stab();
-            checkPool(round.body, "a stab an immunity voided", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a stab an immunity voided", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(!cooling(attacker) && round.stance.isActive(), "a voided stab costs nothing");
             check(script.layers == 1 && script.shieldAsked.isEmpty(), "a voided stab reaches no shield");
 
@@ -697,13 +703,13 @@ public final class BodyHitGameTest implements FabricGameTest {
             script.layers = 0;
             round.stance.serverTick();
             round.stab();
-            checkPool(round.body, "a stab that lands", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a stab that lands", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(!cooling(attacker) && round.stance.isActive(), "a wound costs nothing");
 
             script.layers = 1;
             round.stance.serverTick();
             round.stab();
-            checkPool(round.body, "a stab a shield absorbed", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a stab a shield absorbed", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(script.layers == 0, "the stab spent the layer");
             BodyHit stab = script.shieldAsked.get(script.shieldAsked.size() - 1);
             check(stab.amount() == BladeRules.KNIFE_STAB_DAMAGE && stab.strikes(BodyPart.CHEST)
@@ -743,14 +749,14 @@ public final class BodyHitGameTest implements FabricGameTest {
             check(round.stance.isActive(), "the Veteran's use key raises the stance at once");
             script.immunity = hit -> BodyHitAnswer.voided();
             round.stab();
-            checkPool(round.body, "the Veteran's stab an immunity voided", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the Veteran's stab an immunity voided", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(uses.getStabUsesLeft() == 2 && round.stance.isActive(), "a voided stab spends no use");
 
             script.immunity = hit -> BodyHitAnswer.pass();
             script.layers = 1;
             round.stance.serverTick();
             round.stab();
-            checkPool(round.body, "the Veteran's stab a shield absorbed", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the Veteran's stab a shield absorbed", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(script.layers == 0 && uses.getStabUsesLeft() == 1, "an absorbed stab spends a use: "
                     + uses.getStabUsesLeft());
             check(!cooling(attacker), "the Veteran has no cooldown");
@@ -797,12 +803,12 @@ public final class BodyHitGameTest implements FabricGameTest {
                     });
             check(outcome == BodyHitOutcome.KILL_TAKEN_BACK && kills[0] == 1 && !outcome.victimDied(victim),
                     "the kill ran and was taken back, nobody died: " + outcome);
-            checkPool(round.body, "the pool before the blow that was taken back", 35, 85, 70, 60, 60, 40, 65);
+            checkPool(round.body, "the pool before the blow that was taken back", 35, 85, 70, 60, 60, 40, 65, 20, 20);
             check(vest.getDamage() == 40, "the armour wear of the blow stays: " + vest.getDamage());
             outcome = BodyDamageService.damage(victim, LEGS, 1, attacker, GameConstants.DeathReasons.KNIFE);
             check(outcome == BodyHitOutcome.WOUNDED && GameFunctions.isPlayerPlayingAndAlive(victim)
                     && !outcome.victimDied(victim), "a later scratch does not kill: " + outcome);
-            checkPool(round.body, "a scratch after the rollback", 35, 85, 70, 60, 60, 39, 65);
+            checkPool(round.body, "a scratch after the rollback", 35, 85, 70, 60, 60, 39, 65, 20, 20);
 
             // "Died and came back": the kill restores the pool itself. / “死而复返”：击杀自行恢复了血量池。
             victim.equipStack(EquipmentSlot.CHEST, ItemStack.EMPTY);
@@ -815,7 +821,7 @@ public final class BodyHitGameTest implements FabricGameTest {
             check(outcome == BodyHitOutcome.LETHAL && kills[0] == 2, "a kill that restored the pool is not taken back: "
                     + outcome);
             check(!outcome.victimDied(victim), "a victim who died and came back did not die of the hit");
-            checkPool(round.body, "the pool a reborn victim was given", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the pool a reborn victim was given", 35, 85, 70, 60, 60, 65, 65, 20, 20);
 
             // Already lethal before the hit: the rollback leaves the vital part at 1. / 受击之前就已致死：回滚后要害部位为 1。
             round.body.setHealth(BodyPart.HEAD, 0);
@@ -825,11 +831,11 @@ public final class BodyHitGameTest implements FabricGameTest {
                     () -> kills[0]++);
             check(outcome == BodyHitOutcome.KILL_TAKEN_BACK && kills[0] == 3, "a scratch on a lethal pool tries the"
                     + " kill: " + outcome);
-            checkPool(round.body, "a pool that was lethal before the hit", 1, 85, 70, 30, 60, 65, 65);
+            checkPool(round.body, "a pool that was lethal before the hit", 1, 85, 70, 30, 60, 65, 65, 20, 20);
             outcome = BodyDamageService.damage(victim, LEGS, 2, attacker, GameConstants.DeathReasons.KNIFE);
             check(outcome == BodyHitOutcome.WOUNDED, "the lethal state did not stick: " + outcome);
-            int[] pool = {0, 0, 5, 6, 7, 8, 9};
-            check(Arrays.equals(BodyDamageRules.rolledBack(pool), new int[] {1, 1, 5, 6, 7, 8, 9})
+            int[] pool = {0, 0, 5, 6, 7, 8, 9, 10, 11};
+            check(Arrays.equals(BodyDamageRules.rolledBack(pool), new int[] {1, 1, 5, 6, 7, 8, 9, 10, 11})
                     && pool[0] == 0, "the vital parts of a rolled-back pool are at least 1");
 
             // A committed death. / 落定的死亡。
@@ -837,7 +843,7 @@ public final class BodyHitGameTest implements FabricGameTest {
             outcome = BodyDamageService.damage(victim, HEAD, 35, attacker, GameConstants.DeathReasons.KNIFE);
             check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid())
                     && outcome.victimDied(victim), "a kill nothing takes back is a death: " + outcome);
-            checkPool(round.body, "the pool after a committed death", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the pool after a committed death", 35, 85, 70, 60, 60, 65, 65, 20, 20);
         } finally {
             round.restore();
         }
@@ -890,8 +896,9 @@ public final class BodyHitGameTest implements FabricGameTest {
                     "both kills ran: " + seen);
             check(!BodyHitScope.shieldsAnswered(victim) && !BodyHitScope.shieldsAnswered(attacker),
                     "after the kill the scope is closed");
-            checkPool(round.body, "the victim after the kill that was taken back", 35, 85, 70, 60, 60, 65, 65);
-            check(attackerBody.totalHealth() == 440, "the attacker after the nested kill that was taken back");
+            checkPool(round.body, "the victim after the kill that was taken back", 35, 85, 70, 60, 60, 65, 65, 20, 20);
+            check(attackerBody.totalHealth() == BodyHealthRules.TOTAL_MAX,
+                    "the attacker after the nested kill that was taken back");
 
             // The shields were never asked about these two. / 这两种受击从未询问过护盾。
             BodyHit anvil = BodyHit.of(victim, sources.generic(), null, GameConstants.DeathReasons.VANILLA_DEATH)
@@ -912,7 +919,7 @@ public final class BodyHitGameTest implements FabricGameTest {
             // A kill somebody else makes later. / 由他人稍后发起的击杀。
             round.body.setHealth(BodyPart.LEFT_LEG, 40);
             BodyHit blast = BodyHit.of(victim, sources.explosion(null, null), attacker,
-                    GameConstants.DeathReasons.GRENADE).onEachPart(amounts(4, 0, 0, 0, 0, 0, 0)).build();
+                    GameConstants.DeathReasons.GRENADE).onEachPart(amounts(4, 0, 0, 0, 0, 0, 0, 0, 0)).build();
             BodyDamageService.runWithDeferredKills(() -> {
                 BodyHitOutcome deferred = BodyDamageService.land(blast, BodyDamageService.KILL_LATER);
                 check(deferred == BodyHitOutcome.LETHAL, "the victim is the caller's to kill: " + deferred);
@@ -920,7 +927,7 @@ public final class BodyHitGameTest implements FabricGameTest {
                         "until the loop is done the hit stays open and the pool lethal");
             });
             check(!BodyHitScope.shieldsAnswered(victim), "the loop is done: the scope is closed");
-            checkPool(round.body, "a later kill that never came", 35, 85, 70, 60, 60, 40, 65);
+            checkPool(round.body, "a later kill that never came", 35, 85, 70, 60, 60, 40, 65, 20, 20);
 
             BodyDamageService.runWithDeferredKills(() -> {
                 check(BodyDamageService.land(blast, BodyDamageService.KILL_LATER) == BodyHitOutcome.LETHAL,
@@ -929,14 +936,14 @@ public final class BodyHitGameTest implements FabricGameTest {
             });
             check(round.game.isPlayerDead(victim.getUuid()) && !BodyHitScope.shieldsAnswered(victim),
                     "the later kill was committed");
-            checkPool(round.body, "the pool after the committed later kill", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the pool after the committed later kill", 35, 85, 70, 60, 60, 65, 65, 20, 20);
 
             round.revive(victim);
             round.body.setHealth(BodyPart.LEFT_LEG, 40);
             outcome = BodyDamageService.land(blast, BodyDamageService.KILL_LATER);
             check(outcome == BodyHitOutcome.KILL_TAKEN_BACK && !BodyHitScope.shieldsAnswered(victim),
                     "outside any loop a later kill is settled at once: " + outcome);
-            checkPool(round.body, "a later kill outside any loop", 35, 85, 70, 60, 60, 40, 65);
+            checkPool(round.body, "a later kill outside any loop", 35, 85, 70, 60, 60, 40, 65, 20, 20);
         } finally {
             round.restore();
         }
@@ -967,19 +974,20 @@ public final class BodyHitGameTest implements FabricGameTest {
             int[] shown = new int[1];
             BodyHitOutcome outcome = BodyDamageService.land(stab(victim, attacker).onLanding(() -> shown[0]++).build());
             check(outcome == BodyHitOutcome.VOIDED && shown[0] == 0, "a stab at a spectator does nothing: " + outcome);
-            outcome = BodyDamageService.damageEachPartThroughArmor(victim, amounts(9, 9, 0, 0, 0, 0, 0),
+            outcome = BodyDamageService.damageEachPartThroughArmor(victim, amounts(9, 9, 0, 0, 0, 0, 0, 0, 0),
                     sources.explosion(null, null), attacker, GameConstants.DeathReasons.GRENADE, () -> {
                         throw new GameTestException("a spectator is not killed by a blast");
                     });
             check(outcome == BodyHitOutcome.VOIDED, "a blast on a spectator does nothing: " + outcome);
-            checkPool(round.body, "a spectator's pool", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a spectator's pool", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(script.layers == 1 && script.immunityAsked.isEmpty() && script.shieldAsked.isEmpty(),
                     "no rule is asked about a hit on a spectator");
 
             outcome = BodyDamageService.land(BodyHit.of(victim, sources.genericKill(), null,
                     GameConstants.DeathReasons.VANILLA_DEATH).on(LEGS, 2.0F).withoutWeapon().build(), () -> { });
             check(outcome == BodyHitOutcome.WOUNDED, "what vanilla lets hurt a spectator lands: " + outcome);
-            checkPool(round.body, "a spectator's pool after 2 points of /kill damage", 35, 85, 70, 60, 60, 55, 55);
+            checkPool(round.body, "a spectator's pool after 2 points of /kill damage",
+                    35, 85, 70, 60, 60, 55, 55, 20, 20);
 
             victim.changeGameMode(GameMode.SURVIVAL);
             round.body.restoreAll();
@@ -1049,8 +1057,8 @@ public final class BodyHitGameTest implements FabricGameTest {
     }
 
     private static float[] amounts(float head, float chest, float abdomen, float leftArm, float rightArm,
-                                   float leftLeg, float rightLeg) {
-        return new float[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg};
+                                   float leftLeg, float rightLeg, float leftFoot, float rightFoot) {
+        return new float[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg, leftFoot, rightFoot};
     }
 
     private static void checkDecision(BodyHitDispatch.Decision decision, BodyHitDispatch.Verdict verdict,

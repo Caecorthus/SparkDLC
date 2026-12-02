@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.health.BodyArmorSlot;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
@@ -195,10 +196,12 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
         // 没有随机性：这个方位（爆炸位于面朝南的玩家的南侧）总是得到这些数量。
         check(Arrays.equals(atFive, new int[] {0, 56, 21, 11, 5, 3}), "the pinned ray counts at 1 to 5 blocks: "
                 + Arrays.toString(atFive));
+        // The feet are the bottom tenth of the leg boxes, so they take the lowest of the rays a leg took before.
+        // 双脚是腿部箱体最下方的十分之一，因此它们接走的是原本落在腿上的最低处的射线。
         checkPool(raysInFront(1, 5.0, BlastRayGeometry.Metric.SPHERE), "the rays on each part at 1 block",
-                4, 6, 6, 6, 6, 14, 14);
+                4, 6, 6, 6, 6, 12, 13, 2, 1);
         checkPool(raysInFront(2, 5.0, BlastRayGeometry.Metric.SPHERE), "the rays on each part at 2 blocks",
-                3, 2, 2, 3, 3, 4, 4);
+                3, 2, 2, 3, 3, 3, 4, 1, 0);
 
         // The reach ends the rays: nothing at 4 blocks from a 3-block grenade, and what a 3-block one strikes at 3
         // blocks is the part of the body within 3 blocks, the feet end of it.
@@ -290,8 +293,9 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
     public void aCentreInsideABodyPartSendsEveryRayIntoIt(TestContext context) {
         BodyPose smothering = standing(new Vec3d(0.0, 0.0, 0.0), SOUTH);
         BodyPose neighbour = standing(new Vec3d(0.0, 0.0, 0.8), SOUTH);
-        // A grenade at rest between the feet: 0.1 to the player's left, inside the left leg (0 to 0.234).
-        // 静止在双脚之间的手雷：位于玩家左侧 0.1 处，在左腿箱体内（0 到 0.234）。
+        // A grenade at rest between the feet: 0.1 to the player's left, inside the left leg (0 to 0.234), and 0.125
+        // up, above the left foot (the bottom 0.07).
+        // 静止在双脚之间的手雷：位于玩家左侧 0.1 处，在左腿箱体内（0 到 0.234），高 0.125，在左脚（最下方 0.07）之上。
         GrenadeBlastGeometry.Point inside = new GrenadeBlastGeometry.Point(0.1, FLOOR_BLAST_HEIGHT, 0.0);
         int[][] struck = cast(inside, 5.0, BlastRayGeometry.Metric.SPHERE, smothering, neighbour);
         check(struck[0][BodyPart.LEFT_LEG.ordinal()] == 1000 && total(struck[0]) == 1000,
@@ -322,63 +326,72 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aHitLandsItsOwnAmountOnEachPart(TestContext context) {
         int[] pool = fullPool();
-        int absorbed = BodyDamageRules.applyEach(pool, pool(20, 30, 0, 0, 0, 40, 0));
-        checkPool(pool, "20 on the head, 30 on the chest, 40 on the left leg", 15, 55, 70, 60, 60, 25, 65);
+        int absorbed = BodyDamageRules.applyEach(pool, pool(20, 30, 0, 0, 0, 40, 0, 0, 0));
+        checkPool(pool, "20 on the head, 30 on the chest, 40 on the left leg", 15, 55, 70, 60, 60, 25, 65, 20, 20);
         check(absorbed == 90 && !BodyDamageRules.isLethal(pool), "the pool absorbed " + absorbed + " of 90");
 
-        // 100 on a 60-point arm: 40 overflow over 35 : 85 : 70 : 60 : 65 : 65 as 4, 9, 7, 6, 7, 7.
-        // 100 点落在 60 点的手臂上：40 点按 35 : 85 : 70 : 60 : 65 : 65 溢出为 4、9、7、6、7、7。
+        // 100 on a 60-point arm: 40 overflow over 35 : 85 : 70 : 60 : 65 : 65 : 20 : 20 (of 420) as 3, 8, 7, 6, 6, 6,
+        // 2, 2 (3.3, 8.1, 6.7, 5.7, 6.2, 6.2, 1.9, 1.9 rounded down, the 4 points left to the feet, the right arm
+        // and the abdomen).
+        // 100 点落在 60 点的手臂上：40 点按 35 : 85 : 70 : 60 : 65 : 65 : 20 : 20（共 420）溢出为 3、8、7、6、6、6、2、2
+        // （3.3、8.1、6.7、5.7、6.2、6.2、1.9、1.9 向下取整，余下 4 点给双脚、右臂与腹部）。
         pool = fullPool();
-        absorbed = BodyDamageRules.applyEach(pool, pool(0, 0, 0, 100, 0, 0, 0));
-        checkPool(pool, "100 on the left arm", 31, 76, 63, 0, 54, 58, 58);
+        absorbed = BodyDamageRules.applyEach(pool, pool(0, 0, 0, 100, 0, 0, 0, 0, 0));
+        checkPool(pool, "100 on the left arm", 32, 77, 63, 0, 54, 59, 59, 18, 18);
         check(absorbed == 100, "the pool absorbed " + absorbed + " of 100");
 
-        // Both legs emptied at once, 5 left over: 1 each to the head, chest, abdomen and arms.
-        // 双腿同时被清空，余下 5 点：头、胸、腹与双臂各 1 点。
+        // Both legs emptied at once, 5 left over: 1 each to the head, chest, abdomen and arms (shared 35 : 85 : 70 :
+        // 60 : 60 : 20 : 20 of 350, the chest and the abdomen get 1 each rounded down and the 3 points left go to the
+        // largest remainders, the arms and the head).
+        // 双腿同时被清空，余下 5 点：头、胸、腹与双臂各 1 点（按 35 : 85 : 70 : 60 : 60 : 20 : 20 分配，腹部与胸部向下取整
+        // 各得 1 点，余下 3 点给余数最大的双臂与头部）。
         pool = fullPool();
-        absorbed = BodyDamageRules.applyEach(pool, pool(20, 30, 0, 0, 0, 65, 70));
-        checkPool(pool, "both legs emptied and 5 points over", 14, 54, 69, 59, 59, 0, 0);
+        absorbed = BodyDamageRules.applyEach(pool, pool(20, 30, 0, 0, 0, 65, 70, 0, 0));
+        checkPool(pool, "both legs emptied and 5 points over", 14, 54, 69, 59, 59, 0, 0, 20, 20);
         check(absorbed == 185, "the pool absorbed " + absorbed + " of 185");
 
-        // 100 on the head behind a Rys-T (0.46): 46 pass, the head takes 35, 11 overflow unreduced as 2, 2, 2, 1, 2, 2
-        // whatever the chest wears.
-        // 100 点隔着 Rys-T（0.46）落在头部：通过 46 点，头部吸收 35 点，其余 11 点不再减免地溢出为 2、2、2、1、2、2，
-        // 与胸部穿着什么无关。
+        // 100 on the head behind a Rys-T (0.46): 46 pass, the head takes 35, 11 overflow unreduced over 85 : 70 : 60 :
+        // 60 : 65 : 65 : 20 : 20 as 2, 2, 1, 1, 2, 2, 1, 0 whatever the chest wears.
+        // 100 点隔着 Rys-T（0.46）落在头部：通过 46 点，头部吸收 35 点，其余 11 点不再减免地按 85 : 70 : 60 : 60 : 65 : 65 :
+        // 20 : 20 溢出为 2、2、1、1、2、2、1、0，与胸部穿着什么无关。
         float helmet = BodyDamageRules.passThrough(BodyArmorSlot.HEAD, 2.5F, 2.0F, 1.0F, 10.0F);
         float vest = BodyDamageRules.passThrough(BodyArmorSlot.CHEST, 8.0F, 3.0F, 1.0F, 10.0F);
         for (float chestFactor : new float[] {1.0F, vest}) {
             pool = fullPool();
-            absorbed = BodyDamageRules.applyEach(pool, pool(100, 0, 0, 0, 0, 0, 0), factors(helmet, chestFactor, 1.0F));
-            checkPool(pool, "100 on the head behind a Rys-T, chest factor " + chestFactor, 0, 83, 68, 58, 59, 63, 63);
+            absorbed = BodyDamageRules.applyEach(pool, pool(100, 0, 0, 0, 0, 0, 0, 0, 0),
+                    factors(helmet, chestFactor, 1.0F, 1.0F));
+            checkPool(pool, "100 on the head behind a Rys-T, chest factor " + chestFactor,
+                    0, 83, 68, 59, 59, 63, 63, 19, 20);
             check(absorbed == 46 && BodyDamageRules.isLethal(pool), "an emptied head is lethal; absorbed " + absorbed);
         }
 
         // Each struck part behind its own factor: 20 × 0.46 = 9 on the head, 40 × 0.294 = 12 on the chest, the leg bare.
         // 每个被击中的部位隔着各自的系数：头部 20 × 0.46 = 9，胸部 40 × 0.294 = 12，腿部无护甲。
         pool = fullPool();
-        BodyDamageRules.applyEach(pool, pool(20, 40, 0, 0, 0, 40, 0), factors(helmet, vest, 1.0F));
-        checkPool(pool, "head, chest and leg behind a Rys-T and a vest", 26, 73, 70, 60, 60, 25, 65);
+        BodyDamageRules.applyEach(pool, pool(20, 40, 0, 0, 0, 40, 0, 0, 0), factors(helmet, vest, 1.0F, 1.0F));
+        checkPool(pool, "head, chest and leg behind a Rys-T and a vest", 26, 73, 70, 60, 60, 25, 65, 20, 20);
 
         // An amount on an arm at zero is the plain overflow of a hit on that arm, vest or not.
         // 落在已归零手臂上的数值，与打在该手臂上的普通溢出完全一致，无论是否穿防弹衣。
-        pool = pool(35, 85, 70, 0, 60, 65, 65);
+        pool = pool(35, 85, 70, 0, 60, 65, 65, 20, 20);
         int[] plain = pool.clone();
-        BodyDamageRules.applyEach(pool, pool(0, 0, 0, 38, 0, 0, 0), factors(1.0F, vest, 1.0F));
+        BodyDamageRules.applyEach(pool, pool(0, 0, 0, 38, 0, 0, 0, 0, 0), factors(1.0F, vest, 1.0F, 1.0F));
         BodyDamageRules.apply(plain, EnumSet.of(BodyPart.LEFT_ARM), 38);
         checkPool(pool, "38 on an arm at zero behind a vest", plain);
-        check(total(plain) == 380 - 38, "the whole 38 points landed");
+        check(total(plain) == 420 - 38, "the whole 38 points landed");
 
         // One part alone is the hit on that part. / 只落在一个部位上时，就是打在该部位上的那一击。
-        for (int damage : new int[] {1, 7, 34, 35, 36, 99, 440, 1000}) {
-            pool = pool(12, 85, 3, 60, 0, 65, 30);
+        for (int damage : new int[] {1, 7, 34, 35, 36, 99, 480, 1000}) {
+            pool = pool(12, 85, 3, 60, 0, 65, 30, 20, 20);
             plain = pool.clone();
-            int each = BodyDamageRules.applyEach(pool, pool(damage, 0, 0, 0, 0, 0, 0));
+            int each = BodyDamageRules.applyEach(pool, pool(damage, 0, 0, 0, 0, 0, 0, 0, 0));
             int single = BodyDamageRules.apply(plain, EnumSet.of(BodyPart.HEAD), damage);
             checkPool(pool, damage + " on the head alone", plain);
             check(each == single, "the absorbed damage differs: " + each + " and " + single);
         }
         pool = fullPool();
-        check(BodyDamageRules.applyEach(pool, pool(0, 0, 0, 0, 0, 0, 0)) == 0 && total(pool) == 440, "no amount, no hit");
+        check(BodyDamageRules.applyEach(pool, pool(0, 0, 0, 0, 0, 0, 0, 0, 0)) == 0
+                && total(pool) == BodyHealthRules.TOTAL_MAX, "no amount, no hit");
         context.complete();
     }
 
@@ -410,9 +423,9 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
         // 头部一条、胸部两条、左腿两条射线，每条 2 点：共 10 点的一击。对 10 点，Rys-T 通过 0.46、防弹衣通过 0.294：头部承受
         // 20 × 0.46 = 9，胸部承受 40 × 0.294 = 12，腿部承受 40。头盔损耗 10 × 20 / 100 = 2，防弹衣损耗 10 × 40 / 100 = 4。
         // 若逐条射线结算（每次 2 点），Rys-T 只通过 0.38，头部将承受 8 点。
-        boolean lethal = BodyDamageService.damageEachPartThroughArmor(player, amounts(2, 4, 0, 0, 0, 4, 0), blast, null,
-                GameConstants.DeathReasons.GRENADE, kill).killRan();
-        checkPool(body, "a 10-point blast behind a Rys-T and a vest", 26, 73, 70, 60, 60, 25, 65);
+        boolean lethal = BodyDamageService.damageEachPartThroughArmor(player, amounts(2, 4, 0, 0, 0, 4, 0, 0, 0), blast,
+                null, GameConstants.DeathReasons.GRENADE, kill).killRan();
+        checkPool(body, "a 10-point blast behind a Rys-T and a vest", 26, 73, 70, 60, 60, 25, 65, 20, 20);
         check(!lethal && kills[0] == 0, "a hit the player survives runs no kill");
         check(helmet.getDamage() == 2 && vest.getDamage() == 4,
                 "the helmet lost " + helmet.getDamage() + " and the vest " + vest.getDamage());
@@ -421,32 +434,34 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
         // 落在已归零手臂上的射线属于溢出：不减免，防弹衣也不损耗。
         body.restoreAll();
         body.setHealth(BodyPart.LEFT_ARM, 0);
-        BodyDamageService.damageEachPartThroughArmor(player, amounts(0, 0, 0, 3.8F, 0, 0, 0), blast, null,
+        BodyDamageService.damageEachPartThroughArmor(player, amounts(0, 0, 0, 3.8F, 0, 0, 0, 0, 0), blast, null,
                 GameConstants.DeathReasons.GRENADE, kill);
-        check(body.totalHealth() == 380 - 38, "38 points on an arm at zero leave " + body.totalHealth());
+        check(body.totalHealth() == 420 - 38, "38 points on an arm at zero leave " + body.totalHealth());
         check(helmet.getDamage() == 2 && vest.getDamage() == 4, "nothing wore: " + helmet.getDamage() + " and "
                 + vest.getDamage());
 
         // A source that bypasses armour: the plain amounts, no wear. / 无视护甲的来源：数值原样落下，不损耗。
         body.restoreAll();
-        BodyDamageService.damageEachPartThroughArmor(player, amounts(2, 4, 0, 0, 0, 4, 0), sources.magic(), null,
+        BodyDamageService.damageEachPartThroughArmor(player, amounts(2, 4, 0, 0, 0, 4, 0, 0, 0), sources.magic(), null,
                 GameConstants.DeathReasons.GRENADE, kill);
-        checkPool(body, "the same hit by magic", 15, 45, 70, 60, 60, 25, 65);
+        checkPool(body, "the same hit by magic", 15, 45, 70, 60, 60, 25, 65, 20, 20);
         check(helmet.getDamage() == 2 && vest.getDamage() == 4 && kills[0] == 0, "magic wore a piece or killed");
 
         // No ray, no hit. / 没有射线就没有受击。
         body.restoreAll();
-        check(!BodyDamageService.damageEachPartThroughArmor(player, amounts(0, 0, 0, 0, 0, 0, 0), blast, null,
-                GameConstants.DeathReasons.GRENADE, kill).killRan() && body.totalHealth() == 440 && kills[0] == 0,
+        check(!BodyDamageService.damageEachPartThroughArmor(player, amounts(0, 0, 0, 0, 0, 0, 0, 0, 0), blast, null,
+                GameConstants.DeathReasons.GRENADE, kill).killRan() && body.totalHealth() == BodyHealthRules.TOTAL_MAX
+                && kills[0] == 0,
                 "a hit of nothing did something");
 
         // Nothing worn, 9 points on the chest: 90 empty its 85 and 5 overflow. Lethal: the kill call runs, once.
         // 什么都不穿，胸部 9 点：90 点清空其 85 点，溢出 5 点。致死：击杀调用执行，且只执行一次。
         player.equipStack(EquipmentSlot.CHEST, ItemStack.EMPTY);
         player.equipStack(EquipmentSlot.HEAD, ItemStack.EMPTY);
-        lethal = BodyDamageService.damageEachPartThroughArmor(player, amounts(0, 9, 0, 0, 0, 0, 0), blast, null,
+        lethal = BodyDamageService.damageEachPartThroughArmor(player, amounts(0, 9, 0, 0, 0, 0, 0, 0, 0), blast, null,
                 GameConstants.DeathReasons.GRENADE, kill).killRan();
-        check(lethal && kills[0] == 1 && body.health(BodyPart.CHEST) == 0 && body.totalHealth() == 350,
+        check(lethal && kills[0] == 1 && body.health(BodyPart.CHEST) == 0
+                && body.totalHealth() == BodyHealthRules.TOTAL_MAX - 90,
                 "9 points on a bare chest: lethal " + lethal + ", kills " + kills[0] + ", " + body.totalHealth());
         context.complete();
     }
@@ -524,7 +539,7 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             GrenadeEntity far = grenade(round.world, thrower, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 2.8));
             int[] expected = expectedPool(far, victim, GrenadeBlastRules.WATHE_BLAST_RADIUS,
                     BlastRayGeometry.Metric.SPHERE, GrenadeBlastRules.WATHE_RAY_DAMAGE);
-            check(total(expected) < 440 && !BodyDamageRules.isLethal(expected),
+            check(total(expected) < BodyHealthRules.TOTAL_MAX && !BodyDamageRules.isLethal(expected),
                     "the test needs a wounding blast, the rule gives " + Arrays.toString(expected));
             explode(far);
             check(far.isRemoved(), "the grenade exploded");
@@ -539,7 +554,8 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
                     BlastRayGeometry.Metric.SPHERE, GrenadeBlastRules.WATHE_RAY_DAMAGE)), "one block away is lethal");
             explode(near);
             round.checkKilled(victim, thrower, GameConstants.DeathReasons.GRENADE);
-            check(body.totalHealth() == 440, "a committed death restores the pool: " + body.totalHealth());
+            check(body.totalHealth() == BodyHealthRules.TOTAL_MAX,
+                    "a committed death restores the pool: " + body.totalHealth());
         } finally {
             round.restore();
         }
@@ -580,7 +596,8 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
 
             explode(far);
             round.checkKilled(victim, thrower, GameConstants.DeathReasons.GRENADE);
-            check(body.totalHealth() == 440, "with health mode off the pool was touched: " + body.totalHealth());
+            check(body.totalHealth() == BodyHealthRules.TOTAL_MAX,
+                    "with health mode off the pool was touched: " + body.totalHealth());
 
             // Health mode on, a player outside the round between the blast and a player of the round: judged by the
             // samples, killed by the caller's call, and no shield for the one behind.
@@ -602,7 +619,8 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             int[] kills = new int[1];
             check(victims.settle(bystander, M67Rules.BLAST_RAY_DAMAGE, thrower, GameConstants.DeathReasons.GRENADE,
                     () -> kills[0]++) && kills[0] == 1, "a victim off the pool is handed to the kill call");
-            check(BodyHealthComponent.KEY.get(bystander).totalHealth() == 440, "a victim off the pool took body damage");
+            check(BodyHealthComponent.KEY.get(bystander).totalHealth() == BodyHealthRules.TOTAL_MAX,
+                    "a victim off the pool took body damage");
         } finally {
             round.restore();
         }
@@ -649,8 +667,8 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
                 Entity far = m67(round.world, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, blast.survivable()));
                 int[] expected = expectedPool(far, victim, blast.radius(), BlastRayGeometry.Metric.SPHERE,
                         blast.damagePerRay());
-                check(total(expected) < 440 && !BodyDamageRules.isLethal(expected), "the test needs a wounding "
-                        + blast.name() + ", the rule gives " + Arrays.toString(expected));
+                check(total(expected) < BodyHealthRules.TOTAL_MAX && !BodyDamageRules.isLethal(expected),
+                        "the test needs a wounding " + blast.name() + ", the rule gives " + Arrays.toString(expected));
                 BlastVictims victims = GrenadeBlastService.victims(round.world, far, candidates, blast.radius());
                 check(victims.all().equals(List.of(victim)), "the victims of the " + blast.name() + ": "
                         + victims.all());
@@ -742,7 +760,8 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             check(hit.bodyRays() == null && hit.crow() == null, "with health mode off a hit carries rays");
             TrShellEffect.apply(context(round, side, gunner, List.of(hit)));
             round.checkKilled(victim, gunner, SparkDlcDeathReasons.POTION_SHELL);
-            check(body.totalHealth() == 440, "with health mode off the pool was touched: " + body.totalHealth());
+            check(body.totalHealth() == BodyHealthRules.TOTAL_MAX,
+                    "with health mode off the pool was touched: " + body.totalHealth());
         } finally {
             round.restore();
         }
@@ -1109,29 +1128,31 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
     }
 
     private static float[] amounts(float head, float chest, float abdomen, float leftArm, float rightArm,
-                                   float leftLeg, float rightLeg) {
-        return new float[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg};
+                                   float leftLeg, float rightLeg, float leftFoot, float rightFoot) {
+        return new float[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg, leftFoot, rightFoot};
     }
 
     /** Pass-through factors by slot. / 按槽位给出的穿透系数。 */
-    private static float[] factors(float head, float chest, float legs) {
+    private static float[] factors(float head, float chest, float legs, float feet) {
         float[] factors = new float[PARTS.length];
         for (BodyPart part : PARTS) {
             factors[part.ordinal()] = switch (BodyArmorSlot.of(part)) {
                 case HEAD -> head;
                 case CHEST -> chest;
                 case LEGS -> legs;
+                case FEET -> feet;
             };
         }
         return factors;
     }
 
-    private static int[] pool(int head, int chest, int abdomen, int leftArm, int rightArm, int leftLeg, int rightLeg) {
-        return new int[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg};
+    private static int[] pool(int head, int chest, int abdomen, int leftArm, int rightArm, int leftLeg, int rightLeg,
+                              int leftFoot, int rightFoot) {
+        return new int[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg, leftFoot, rightFoot};
     }
 
     private static int[] fullPool() {
-        return pool(35, 85, 70, 60, 60, 65, 65);
+        return pool(35, 85, 70, 60, 60, 65, 65, 20, 20);
     }
 
     private static int total(int[] values) {

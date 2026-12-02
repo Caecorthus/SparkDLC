@@ -138,7 +138,7 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
     /** Heights above the victim's soles at which a look passes the head and a leg. / 视线穿过头部与腿部时距受害者脚底的高度。 */
     private static final double HEAD_UP = 28 * PX;
     private static final double LEG_UP = 6 * PX;
-    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65};
+    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65, 20, 20};
 
     private static final List<Kill> KILLS = new ArrayList<>();
     private static boolean listening;
@@ -802,9 +802,9 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
             round.hold(new ItemStack(rope));
             Object session = strangle(round, byUser, byVictim);
             check(!choke(session, attacker, victim, 20), "the first choke goes on strangling");
-            checkPool(round.body, "one choke", 20, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "one choke", 20, 85, 70, 60, 60, 65, 65, 20, 20);
             check(!choke(session, attacker, victim, 40), "the second choke goes on strangling");
-            checkPool(round.body, "two chokes", 5, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "two chokes", 5, 85, 70, 60, 60, 65, 65, 20, 20);
             check(mask.getDamage() == 0, "no choke asked the mask");
             check(victim.hasStatusEffect(GuardianAngelEffects.guardianShield()), "no choke spent the shield");
             check(round.kills().isEmpty() && byUser.containsKey(attacker.getUuid()),

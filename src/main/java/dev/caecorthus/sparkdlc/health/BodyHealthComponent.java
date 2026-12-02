@@ -31,8 +31,8 @@ import java.util.Set;
  * {@code health.hitbox}. The values are kept whether or not {@link HealthModeComponent} is on.
  *
  * <p>Sync packet: one VarInt health per part, in {@link BodyPart} declaration order, then one VarInt current maximum
- * per part in the same order (the maxima were appended after the original seven healths, which keep their place). The
- * client reads each maximum clamped to {@code 1..base} and each health clamped to {@code 0..} that maximum.</p>
+ * per part in the same order (the maxima were appended after the original seven healths; the two feet added later
+ * made it nine of each, so a client and a server of different versions cannot read each other's packet). The client reads each maximum clamped to {@code 1..base} and each health clamped to {@code 0..} that maximum.</p>
  *
  * 稳定 CCA 契约 {@code sparkdlc:body_health}（NEVER_COPY）：拥有者每个 {@link BodyPart} 的血量，范围
  * {@code 0..maxHealth(part)}，默认全部满血；以及拥有者每个部位的当前上限，范围 {@code 1..part.maxHealth()}（基础上限），默认
@@ -46,7 +46,7 @@ import java.util.Set;
  * {@link HealthModeComponent} 是否开启都保留数值。
  *
  * <p>同步包：按 {@link BodyPart} 的声明顺序，每个部位一个 VarInt 血量，随后按同一顺序每个部位一个 VarInt 当前上限（上限追加在
- * 原有的七个血量之后，血量位置不变）。客户端把每个上限限制在 {@code 1..基础上限}，把每个血量限制在 {@code 0..}该上限。</p>
+ * 原有的七个血量之后；后来加入的双脚使两者各为九个，因此不同版本的客户端与服务端无法读取对方的数据包）。客户端把每个上限限制在 {@code 1..基础上限}，把每个血量限制在 {@code 0..}该上限。</p>
  */
 public final class BodyHealthComponent implements AutoSyncedComponent {
     public static final ComponentKey<BodyHealthComponent> KEY = ComponentRegistry.getOrCreate(
@@ -58,6 +58,8 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     static final String RIGHT_ARM_KEY = "RightArm";
     static final String LEFT_LEG_KEY = "LeftLeg";
     static final String RIGHT_LEG_KEY = "RightLeg";
+    static final String LEFT_FOOT_KEY = "LeftFoot";
+    static final String RIGHT_FOOT_KEY = "RightFoot";
     /**
      * Prefix of the saved key of a part's current maximum ({@code MaxHead}, {@code MaxLeftArm}, …); saved data.
      * 部位当前上限存档键的前缀（{@code MaxHead}、{@code MaxLeftArm} 等）；属于存档数据。
@@ -110,8 +112,8 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
-     * Sum of every part's current maximum, {@code 7..}{@link BodyHealthRules#TOTAL_MAX}: this player's whole pool.
-     * 所有部位当前上限之和，{@code 7..}{@link BodyHealthRules#TOTAL_MAX}：该玩家的整个血量池。
+     * Sum of every part's current maximum, {@code 9..}{@link BodyHealthRules#TOTAL_MAX}: this player's whole pool.
+     * 所有部位当前上限之和，{@code 9..}{@link BodyHealthRules#TOTAL_MAX}：该玩家的整个血量池。
      */
     public int totalMaxHealth() {
         return BodyHealthRules.total(max);
@@ -420,6 +422,8 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
             case RIGHT_ARM -> RIGHT_ARM_KEY;
             case LEFT_LEG -> LEFT_LEG_KEY;
             case RIGHT_LEG -> RIGHT_LEG_KEY;
+            case LEFT_FOOT -> LEFT_FOOT_KEY;
+            case RIGHT_FOOT -> RIGHT_FOOT_KEY;
         };
     }
 

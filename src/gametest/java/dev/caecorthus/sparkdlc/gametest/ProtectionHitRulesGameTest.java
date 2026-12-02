@@ -130,9 +130,9 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
     private static final Set<BodyPart> LEGS = EnumSet.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG);
     private static final Set<BodyPart> HEAD = EnumSet.of(BodyPart.HEAD);
     private static final Set<BodyPart> CHEST = EnumSet.of(BodyPart.CHEST);
-    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65};
+    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65, 20, 20};
     /** The pool after one 7-point knife stab at the bare chest. / 赤裸胸部挨一记 7 点小刀刺击后的血量池。 */
-    private static final int[] STABBED = {35, 15, 70, 60, 60, 65, 65};
+    private static final int[] STABBED = {35, 15, 70, 60, 60, 65, 65, 20, 20};
 
     /** Victims the registered test policy refuses; no entry is "allow". / 已注册的测试策略拒绝的受害者；没有条目即“放行”。 */
     private static final Set<UUID> REFUSED_TARGETS = ConcurrentHashMap.newKeySet();
@@ -212,10 +212,10 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
                     "the test policy refuses the attacker's knife on the victim");
 
             BodyHit ownerless = BodyHit.of(victim, round.world.getDamageSources().explosion(null, null), null,
-                    GameConstants.DeathReasons.GRENADE).onEachPart(amounts(0, 4, 0, 0, 0, 0, 0)).build();
+                    GameConstants.DeathReasons.GRENADE).onEachPart(amounts(0, 4, 0, 0, 0, 0, 0, 0, 0)).build();
             check(BodyDamageService.land(ownerless) == BodyHitOutcome.WOUNDED,
                     "a hit nobody answers for is not vetoed");
-            checkPool(round.body, "an ownerless 4-point blast on the chest", 35, 45, 70, 60, 60, 65, 65);
+            checkPool(round.body, "an ownerless 4-point blast on the chest", 35, 45, 70, 60, 60, 65, 65, 20, 20);
             round.body.restoreAll();
 
             voidsThenLands(round, () -> stab(victim, attacker).build(),
@@ -453,7 +453,7 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             // A blast: blocked, no weapon reward. / 爆炸：被挡下，没有武器报酬。
             BodyHitOutcome outcome = BodyDamageService.land(BodyHit.of(fiend,
                     round.world.getDamageSources().explosion(null, null), attacker, GameConstants.DeathReasons.GRENADE)
-                    .onEachPart(amounts(9, 9, 9, 9, 9, 9, 9)).build(), () -> {
+                    .onEachPart(amounts(9, 9, 9, 9, 9, 9, 9, 9, 9)).build(), () -> {
                         throw new GameTestException("a blocked blast runs no kill");
                     });
             check(outcome == BodyHitOutcome.ABSORBED && outcome.costsAKill(), "a blast is blocked: " + outcome);
@@ -499,7 +499,7 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             random.setSeed(deflects);
             BodyHitOutcome outcome = blastInFreshScope(round, 6.0F, 4.0F);
             check(outcome == BodyHitOutcome.WOUNDED, "the deflected blast wounds: " + outcome);
-            checkPool(round.body, "a blast the Rys-T deflected", 35 - head, 45, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a blast the Rys-T deflected", 35 - head, 45, 70, 60, 60, 65, 65, 20, 20);
             check(helmet.getDamage() == 1, "the helmet wore by the reduced hit: " + helmet.getDamage());
 
             round.body.restoreAll();
@@ -509,7 +509,7 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             random.setSeed(stays);
             outcome = blastInFreshScope(round, 6.0F, 4.0F);
             check(outcome == BodyHitOutcome.WOUNDED, "the blast wounds: " + outcome);
-            checkPool(round.body, "a blast the Rys-T did not deflect", 35 - head, 45, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a blast the Rys-T did not deflect", 35 - head, 45, 70, 60, 60, 65, 65, 20, 20);
             check(helmet.getDamage() == 6, "the helmet wore by the whole hit: " + helmet.getDamage());
             check(random.nextFloat() == secondDraw(random, stays), "the roll spent exactly one draw");
         } finally {
@@ -544,14 +544,14 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             BodyHitOutcome outcome = RangedOriginScope.call(attacker.getEyePos(), new Object(),
                     () -> BodyDamageService.land(knife));
             check(outcome == BodyHitOutcome.WOUNDED, "the knife wounds: " + outcome);
-            checkPool(round.body, "a knife on the head of a Rys-T wearer", 35 - head, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a knife on the head of a Rys-T wearer", 35 - head, 85, 70, 60, 60, 65, 65, 20, 20);
             check(random.nextFloat() == firstDraw(random, deflects), "a knife rolls nothing");
 
             round.body.restoreAll();
             random.setSeed(deflects);
             outcome = blastInFreshScope(round, 0.0F, 4.0F);
             check(outcome == BodyHitOutcome.WOUNDED, "the chest blast wounds: " + outcome);
-            checkPool(round.body, "a blast on the chest of a Rys-T wearer", 35, 45, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a blast on the chest of a Rys-T wearer", 35, 45, 70, 60, 60, 65, 65, 20, 20);
             check(random.nextFloat() == firstDraw(random, deflects), "a blast that misses the head rolls nothing");
         } finally {
             round.restore();
@@ -627,17 +627,17 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
                     + outcome);
             check(victim.isSpectator() && GameFunctions.isPlayerPlayingAndAlive(victim)
                     && !round.game.isPlayerDead(victim.getUuid()), "the victim is parked, alive to Wathe");
-            checkPool(round.body, "the pool before the blow that was saved", 35, 85, 70, 60, 60, 40, 65);
+            checkPool(round.body, "the pool before the blow that was saved", 35, 85, 70, 60, 60, 40, 65, 20, 20);
 
             outcome = BodyDamageService.land(stab(victim, attacker).build());
             check(outcome == BodyHitOutcome.VOIDED, "a parked victim is not hit: " + outcome);
-            checkPool(round.body, "a parked victim's pool", 35, 85, 70, 60, 60, 40, 65);
+            checkPool(round.body, "a parked victim's pool", 35, 85, 70, 60, 60, 40, 65, 20, 20);
 
             victim.changeGameMode(GameMode.SURVIVAL);
             outcome = BodyDamageService.damage(victim, LEGS, 1, attacker, GameConstants.DeathReasons.KNIFE);
             check(outcome == BodyHitOutcome.WOUNDED && GameFunctions.isPlayerPlayingAndAlive(victim),
                     "back in the round a scratch only wounds: " + outcome);
-            checkPool(round.body, "a scratch after the return", 35, 85, 70, 60, 60, 39, 65);
+            checkPool(round.body, "a scratch after the return", 35, 85, 70, 60, 60, 39, 65, 20, 20);
         } finally {
             round.victim.changeGameMode(GameMode.SURVIVAL);
             round.restore();
@@ -727,7 +727,8 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
     private static BodyHitOutcome blastInFreshScope(Round round, float head, float chest) {
         Vec3d origin = blastOrigin(round);
         BodyHit blast = BodyHit.of(round.victim, round.world.getDamageSources().explosion(null, null), round.attacker,
-                GameConstants.DeathReasons.GRENADE).onEachPart(amounts(head, chest, 0, 0, 0, 0, 0)).from(origin).build();
+                GameConstants.DeathReasons.GRENADE).onEachPart(amounts(head, chest, 0, 0, 0, 0, 0, 0, 0))
+                .from(origin).build();
         return RangedOriginScope.call(origin, new Object(), () -> BodyDamageService.land(blast, () -> {
             throw new GameTestException("a blast the victim survives runs no kill");
         }));
@@ -770,8 +771,8 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
     }
 
     private static float[] amounts(float head, float chest, float abdomen, float leftArm, float rightArm,
-                                   float leftLeg, float rightLeg) {
-        return new float[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg};
+                                   float leftLeg, float rightLeg, float leftFoot, float rightFoot) {
+        return new float[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg, leftFoot, rightFoot};
     }
 
     // ---- Harness (see BodyHitGameTest) / 测试支架（见 BodyHitGameTest） ----

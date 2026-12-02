@@ -77,7 +77,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link BodyConditionWounds} each test builds with a {@link Random} of its own, so the numbers are fixed), the bleed
  * ticks per tier on the parts that are not destroyed, per-part bleeding (each bleeding part its own source, timer, age
  * and credit; a destroyed part stops), escalation, one roll per (part, kind) per tick whatever the number of hits,
- * fractures and the mirror effects (no fracture effect for a destroyed limb, one fracture icon on the HUD whatever
+ * fractures and the mirror effects (no fracture effect for a destroyed limb or foot, one fracture icon on the HUD whatever
  * the number of fractures), pain and tremor, sedation, the contained strain, bleeding out, the bleeding API
  * that lowers and stops, the sync formats, the saved data (and the former one-tier keys), and health mode off. Real server players that never join, in a faked running round, as in
  * {@code BodyHitGameTest}; the per-player step and the end-of-tick roll of {@link BodyConditionService} are called by
@@ -85,7 +85,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * 伤病状态（{@code health.condition}）：伤口类别、出血与骨折掷骰（在每个测试用自己的 {@link Random} 构造的
  * {@link BodyConditionWounds} 实例上进行，因此数值固定）、各等级在未损毁部位上的出血跳伤、加重、无论受击多少次每刻每（部位、
- * 类别）只掷一次、按部位出血（每个出血部位各自的来源、计时、时长与归属；损毁的部位止血）、骨折与镜像效果（损毁的肢体没有骨折效果，
+ * 类别）只掷一次、按部位出血（每个出血部位各自的来源、计时、时长与归属；损毁的部位止血）、骨折与镜像效果（损毁的肢体与脚没有骨折效果，
  * 无论多少处骨折 HUD 上只有一个骨折图标）、疼痛与战栗、镇静、受限
  * 劳损、失血而死、降低与止住出血的接口、同步格式、保存数据（及旧的单一等级键），以及血量模式关闭。与 {@code BodyHitGameTest}
  * 一样，在伪造的进行中对局里使用从未加入的真实服务端玩家；{@link BodyConditionService} 的逐玩家步骤与刻末掷骰由测试在服务器本会
@@ -625,13 +625,14 @@ public final class BodyConditionGameTest implements FabricGameTest {
     }
 
     /**
-     * broken_leg and broken_arm share one icon, so whatever is fractured exactly one of them draws it on the HUD: the
-     * arm's goes while a leg is fractured (the effect stays on, updated in place and sent again, never removed) and
-     * comes back, sent again, when the last leg heals; a tick that changes nothing sends nothing; whatever else
-     * removes them or gives the arm its icon back is undone at the next tick.
-     * broken_leg 与 broken_arm 共用一个图标，因此无论哪些肢体骨折，HUD 上恰好只有其中一个绘制图标：腿骨折时手臂的图标让出（效果
-     * 保留，就地更新并重新发送，绝不移除），最后一条腿痊愈时取回并重新发送；没有变化的刻不发送任何东西；被别的东西移除、或手臂的
-     * 图标被别的东西恢复时，下一刻即被纠正。
+     * broken_leg, broken_arm and broken_foot share one icon, so whatever is fractured exactly one of them draws it on
+     * the HUD (the foot's turn is in {@link #aFootFractureDrawsTheSharedIconLast}): the arm's goes while a leg is
+     * fractured (the effect stays on, updated in place and sent again, never removed) and comes back, sent again,
+     * when the last leg heals; a tick that changes nothing sends nothing; whatever else removes them or gives the arm
+     * its icon back is undone at the next tick.
+     * broken_leg、broken_arm 与 broken_foot 共用一个图标，因此无论哪些肢体骨折，HUD 上恰好只有其中一个绘制图标（脚的次序见
+     * {@link #aFootFractureDrawsTheSharedIconLast}）：腿骨折时手臂的图标让出（效果保留，就地更新并重新发送，绝不移除），最后一条
+     * 腿痊愈时取回并重新发送；没有变化的刻不发送任何东西；被别的东西移除、或手臂的图标被别的东西恢复时，下一刻即被纠正。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void severalFracturesDrawOneHudIcon(TestContext context) {
@@ -698,6 +699,188 @@ public final class BodyConditionGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * broken_foot is the third effect with the shared icon and the last in line (leg, arm, foot): a fractured foot
+     * alone draws it; with a fractured arm the foot's instance loses its HUD icon (kept on, updated in place, sent
+     * again); with a leg both the arm's and the foot's are without it; a fractured limb that is destroyed shows
+     * nothing, so it hands the icon on like a healed one; healing hands it on in order, leg, arm, foot.
+     * broken_foot 是共用该图标的第三个效果，排在最后（腿、臂、脚）：只有脚骨折时由它绘制图标；手臂也骨折时，脚的实例失去 HUD 图标
+     * （效果保留，就地更新并重新发送）；腿也骨折时，手臂与脚都不带图标；既骨折又损毁的肢体什么都不显示，因此与痊愈一样把图标让给
+     * 下一个；痊愈时按腿、臂、脚的顺序依次接手。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFootFractureDrawsTheSharedIconLast(TestContext context) {
+        Round round = new Round(context, "foot_icon");
+        try {
+            round.begin(true);
+            ServerPlayerEntity victim = round.victim;
+            RegistryEntry<StatusEffect> leg = BodyConditionEffects.brokenLeg();
+            RegistryEntry<StatusEffect> arm = BodyConditionEffects.brokenArm();
+            RegistryEntry<StatusEffect> foot = BodyConditionEffects.brokenFoot();
+            List<Packet<?>> sent = round.effectPackets();
+            BodyConditions.fracture(victim, BodyPart.LEFT_FOOT);
+            BodyConditionService.tick(victim);
+            StatusEffectInstance footShown = victim.getStatusEffect(foot);
+            check(footShown != null && footShown.shouldShowIcon() && !victim.hasStatusEffect(leg)
+                    && !victim.hasStatusEffect(arm), "a foot alone draws the icon");
+
+            BodyConditions.fracture(victim, BodyPart.LEFT_ARM);
+            sent.clear();
+            BodyConditionService.tick(victim);
+            check(drawsIcon(victim, arm) && victim.hasStatusEffect(foot) && !drawsIcon(victim, foot)
+                    && fractureIcons(victim) == 1, "a foot and an arm: one icon, the arm's, and the foot effect stays on");
+            check(victim.getStatusEffect(foot) == footShown, "the foot effect is updated in place");
+            check(sent.stream().noneMatch(RemoveEntityStatusEffectS2CPacket.class::isInstance)
+                    && sentWithIcon(sent, foot, false) == 1 && sentWithIcon(sent, arm, true) == 1,
+                    "the client is told once: the foot without its icon, the arm with it: " + sent.size());
+
+            BodyConditions.fracture(victim, BodyPart.LEFT_LEG);
+            sent.clear();
+            BodyConditionService.tick(victim);
+            check(drawsIcon(victim, leg) && victim.hasStatusEffect(arm) && !drawsIcon(victim, arm)
+                    && victim.hasStatusEffect(foot) && !drawsIcon(victim, foot) && fractureIcons(victim) == 1,
+                    "a leg too: one icon, the leg's; the arm and the foot stay on without theirs");
+            check(sent.stream().noneMatch(RemoveEntityStatusEffectS2CPacket.class::isInstance)
+                    && sentWithIcon(sent, leg, true) == 1 && sentWithIcon(sent, arm, false) == 1
+                    && sentWithIcon(sent, foot, false) == 0 && sentWithIcon(sent, foot, true) == 0,
+                    "the client is told of the leg and the arm; the foot did not change: " + sent.size());
+            sent.clear();
+            BodyConditionService.tick(victim);
+            check(sent.isEmpty() && fractureIcons(victim) == 1, "a tick that changes nothing sends nothing");
+
+            // A fractured limb that is destroyed shows nothing: the next in line draws the icon meanwhile.
+            // 既骨折又损毁的肢体什么都不显示：其间由下一个绘制图标。
+            round.body.setHealth(BodyPart.LEFT_LEG, 0);
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(leg) && drawsIcon(victim, arm) && !drawsIcon(victim, foot)
+                    && fractureIcons(victim) == 1, "the fractured leg destroyed: the icon goes to the arm");
+            round.body.setHealth(BodyPart.LEFT_ARM, 0);
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(leg) && !victim.hasStatusEffect(arm) && drawsIcon(victim, foot)
+                    && fractureIcons(victim) == 1, "the fractured arm destroyed too: the icon goes to the foot");
+            round.body.setHealth(BodyPart.LEFT_LEG, 5);
+            round.body.setHealth(BodyPart.LEFT_ARM, 5);
+            BodyConditionService.tick(victim);
+            check(drawsIcon(victim, leg) && victim.hasStatusEffect(arm) && !drawsIcon(victim, arm)
+                    && victim.hasStatusEffect(foot) && !drawsIcon(victim, foot) && fractureIcons(victim) == 1,
+                    "both restored: the leg draws the icon again");
+
+            BodyConditions.healFracture(victim, BodyPart.LEFT_LEG);
+            sent.clear();
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(leg) && drawsIcon(victim, arm) && victim.hasStatusEffect(foot)
+                    && !drawsIcon(victim, foot), "the leg healed: the icon goes to the arm, not to the foot");
+            check(sentWithIcon(sent, arm, true) == 1 && sentWithIcon(sent, foot, true) == 0,
+                    "and the client is told of the arm alone: " + sent.size());
+
+            BodyConditions.healFracture(victim, BodyPart.LEFT_ARM);
+            sent.clear();
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(arm) && drawsIcon(victim, foot) && fractureIcons(victim) == 1,
+                    "the arm healed: the icon goes to the foot");
+            check(victim.getStatusEffect(foot) == footShown && sentWithIcon(sent, foot, true) == 1,
+                    "updated in place, and the client is told: " + sent.size());
+
+            BodyConditions.healFracture(victim, BodyPart.LEFT_FOOT);
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(leg) && !victim.hasStatusEffect(arm) && !victim.hasStatusEffect(foot),
+                    "nothing fractured: no icon");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A foot (2026-12-01) is a limb: a wound on it rolls a fracture; a fractured or destroyed foot hurts and is
+     * impaired for the API; a fractured foot that is not destroyed shows broken_foot (amplifier = those feet - 1) and
+     * no broken_leg, a destroyed one raises no effect, its own fracture included until it is restored; sedation
+     * takes the pain; a reset and health mode off take the mirror off.
+     * 脚（2026-12-01）是肢体：脚上的伤口会掷骨折骰；骨折或损毁的脚带来疼痛，在接口里算受损；已骨折且未损毁的脚显示 broken_foot
+     * （等级 = 这样的脚数 - 1），不显示 broken_leg；损毁的脚不带来任何效果，其自身的骨折在恢复之前也不显示；镇静消除疼痛；重置与
+     * 关闭血量模式移除镜像效果。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFootFracturesFromAWoundAndHurts(TestContext context) {
+        Round round = new Round(context, "foot");
+        try {
+            round.begin(true);
+            ServerPlayerEntity victim = round.victim;
+            check(BodyConditionRules.isLimb(BodyPart.LEFT_FOOT) && BodyConditionRules.isFoot(BodyPart.RIGHT_FOOT)
+                    && !BodyConditionRules.isLeg(BodyPart.LEFT_FOOT) && !BodyConditionRules.isArm(BodyPart.LEFT_FOOT)
+                    && !BodyConditionRules.isFoot(BodyPart.LEFT_LEG), "a foot is a limb, neither leg nor arm");
+
+            // 10 sharp points at u = 0.5: floor(10 / 35 + 0.5) = 0, no bleeding; the fracture chance is
+            // 1 - exp(-0.3 * 5 / 30) ≈ 0.049, so 0.5 does not fracture and 0 does.
+            // u = 0.5 时 10 点锐器伤：floor(10 / 35 + 0.5) = 0，不出血；骨折概率约 0.049，因此 0.5 不骨折，0 骨折。
+            FixedRandom random = new FixedRandom(0.5);
+            BodyConditionWounds wounds = new BodyConditionWounds(random);
+            wounds.onWound(round.stab(BodyPart.LEFT_FOOT), lost(BodyPart.LEFT_FOOT, 10));
+            wounds.settle();
+            check(random.draws == 2 && !round.condition.isFractured(BodyPart.LEFT_FOOT)
+                    && !round.condition.isBleeding(BodyPart.LEFT_FOOT),
+                    "a bleed roll and a fracture roll on the foot, 0.5 is above the sharp chance of 10: " + random.draws);
+            random.value = 0.0;
+            wounds.onWound(round.stab(BodyPart.LEFT_FOOT), lost(BodyPart.LEFT_FOOT, 10));
+            wounds.settle();
+            check(round.condition.isFractured(BodyPart.LEFT_FOOT) && BodyConditions.isFractured(victim, BodyPart.LEFT_FOOT),
+                    "u = 0 fractures the foot");
+            check(!round.condition.isFractured(BodyPart.LEFT_LEG), "only the foot");
+
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, BodyConditionEffects.brokenFoot()) == 0, "broken_foot 0");
+            check(!victim.hasStatusEffect(BodyConditionEffects.brokenLeg()), "no broken_leg for a foot");
+            check(victim.hasStatusEffect(BodyConditionEffects.pain()), "a broken foot hurts");
+            StatusEffectInstance shown = victim.getStatusEffect(BodyConditionEffects.brokenFoot());
+            check(shown.isInfinite() && !shown.shouldShowParticles() && shown.shouldShowIcon(), "a quiet mirror");
+
+            round.body.setHealth(BodyPart.RIGHT_FOOT, 0);
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, BodyConditionEffects.brokenFoot()) == 0,
+                    "a destroyed foot raises no broken_foot: the fractured foot is counted alone");
+            check(BodyConditions.impairedFootCount(victim) == 2 && BodyConditions.impairedFeet(victim)
+                    .equals(EnumSet.of(BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT)) && BodyConditions.impairedLegCount(victim) == 0
+                    && BodyConditions.impairedArmCount(victim) == 0,
+                    "the API counts the feet apart, the destroyed one as impaired");
+            check(victim.hasStatusEffect(BodyConditionEffects.pain()), "both hurt");
+
+            // Fractured and destroyed: nothing shown until the foot is restored. / 既骨折又损毁：脚恢复之前什么都不显示。
+            int leftFoot = round.body.health(BodyPart.LEFT_FOOT);
+            round.body.setHealth(BodyPart.LEFT_FOOT, 0);
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(BodyConditionEffects.brokenFoot())
+                    && round.condition.isFractured(BodyPart.LEFT_FOOT) && BodyConditions.impairedFootCount(victim) == 2
+                    && victim.hasStatusEffect(BodyConditionEffects.pain()),
+                    "two destroyed feet: no broken_foot, the fracture is kept and they still hurt");
+            round.body.setHealth(BodyPart.LEFT_FOOT, leftFoot);
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, BodyConditionEffects.brokenFoot()) == 0, "restored: its fracture shows again");
+
+            victim.addStatusEffect(new StatusEffectInstance(BodyConditionEffects.sedation(), 100));
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(BodyConditionEffects.pain())
+                    && victim.hasStatusEffect(BodyConditionEffects.brokenFoot()), "sedation takes the pain, not the mirror");
+            victim.removeStatusEffect(BodyConditionEffects.sedation());
+
+            check(BodyConditions.healOneFracture(victim) == BodyPart.LEFT_FOOT, "the foot fracture heals");
+            round.body.setHealth(BodyPart.RIGHT_FOOT, 20);
+            BodyConditions.fracture(victim, BodyPart.RIGHT_FOOT);
+            BodyConditionService.tick(victim);
+            check(amplifier(victim, BodyConditionEffects.brokenFoot()) == 0, "one foot again");
+            round.mode.setEnabled(false);
+            BodyConditionService.tick(victim);
+            check(!victim.hasStatusEffect(BodyConditionEffects.brokenFoot()), "health mode off takes broken_foot off");
+            round.mode.setEnabled(true);
+            BodyConditionService.tick(victim);
+            check(victim.hasStatusEffect(BodyConditionEffects.brokenFoot()), "and on puts it back");
+            BodyConditionService.reset(victim);
+            check(!victim.hasStatusEffect(BodyConditionEffects.brokenFoot()), "a reset takes it off");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
     /** 200 ticks of pain bring tremor; sedation or Last Stand take both away; Fear brings tremor alone. */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void painBringsTremorAndSedationTakesThemAway(TestContext context) {
@@ -747,10 +930,12 @@ public final class BodyConditionGameTest implements FabricGameTest {
             round.body.setHealth(BodyPart.LEFT_ARM, 2);
             BodyHitOutcome outcome = BodyConditions.strain(round.victim, BodyPart.LEFT_ARM, 3);
             check(outcome == BodyHitOutcome.WOUNDED, "the strain lands: " + outcome);
-            round.checkPool("down to 0", 35, 85, 70, 0, 60, 65, 65);
+            round.checkPool("down to 0", 35, 85, 70, 0, 60, 65, 65, 20, 20);
             BodyConditions.strain(round.victim, BodyPart.LEFT_ARM, 6);
-            round.checkPool("nothing overflows", 35, 85, 70, 0, 60, 65, 65);
+            round.checkPool("nothing overflows", 35, 85, 70, 0, 60, 65, 65, 20, 20);
             check(BodyConditions.strain(round.victim, BodyPart.HEAD, 6) == BodyHitOutcome.VOIDED, "limbs only");
+            BodyConditions.strain(round.victim, BodyPart.RIGHT_FOOT, 25);
+            round.checkPool("a foot is a limb, contained too", 35, 85, 70, 0, 60, 65, 65, 20, 0);
             BodyConditionService.settleWounds();
             check(round.condition.bleedingTier() == 0, "a strain is no wound");
         } finally {
@@ -902,11 +1087,11 @@ public final class BodyConditionGameTest implements FabricGameTest {
      * {@code /sparkdlc:healthMode reset} is a full reset of the body, as Wathe's {@code ResetPlayer} is: the pool and
      * the maxima back to their base and every condition gone with its mirror effects (it used to restore the pool
      * only, so a reset player went on bleeding). {@code set} refuses 0 for a vital part, before the selector runs and
-     * without touching anyone: a living player with a lethal pool would die of the next scratch. A limb may still be
-     * set to 0 and a vital part to 1.
+     * without touching anyone: a living player with a lethal pool would die of the next scratch. A limb or a foot may
+     * still be set to 0 and a vital part to 1.
      * {@code /sparkdlc:healthMode reset} 与 Wathe 的 {@code ResetPlayer} 一样是对身体的完整重置：血量池与上限恢复为基础值，所有
      * 伤病状态连同镜像效果一并清除（以前只恢复血量池，被重置的玩家仍在出血）。{@code set} 拒绝把要害部位设为 0，在选择器解析之前
-     * 拒绝且不改动任何人：血量池处于致死状态的存活玩家会死于下一次擦伤。肢体仍可设为 0，要害部位仍可设为 1。
+     * 拒绝且不改动任何人：血量池处于致死状态的存活玩家会死于下一次擦伤。肢体与脚仍可设为 0，要害部位仍可设为 1。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theHealthModeCommandResetsConditionsAndRefusesAVitalZero(TestContext context) {
@@ -922,6 +1107,7 @@ public final class BodyConditionGameTest implements FabricGameTest {
             wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(4)));
             wounds.settle();
             check(BodyConditions.fracture(victim, BodyPart.LEFT_LEG), "the leg breaks");
+            check(BodyConditions.fracture(victim, BodyPart.RIGHT_FOOT), "a foot breaks");
             round.body.setMaxHealth(BodyPart.ABDOMEN, 40);
             round.body.setHealth(BodyPart.HEAD, 5);
             round.tick(10);
@@ -929,7 +1115,8 @@ public final class BodyConditionGameTest implements FabricGameTest {
                     && round.condition.bleedTimer(BodyPart.CHEST) > 0
                     && victim.hasStatusEffect(BodyConditionEffects.catastrophicBleeding())
                     && victim.hasStatusEffect(BodyConditionEffects.pain())
-                    && victim.hasStatusEffect(BodyConditionEffects.brokenLeg()), "wounded before the reset");
+                    && victim.hasStatusEffect(BodyConditionEffects.brokenLeg())
+                    && victim.hasStatusEffect(BodyConditionEffects.brokenFoot()), "wounded before the reset");
 
             int reset;
             try {
@@ -938,11 +1125,13 @@ public final class BodyConditionGameTest implements FabricGameTest {
                 throw new GameTestException("reset failed: " + e.getMessage());
             }
             check(reset == 1, "one player reset: " + reset);
-            check(round.condition.isClear() && !round.condition.isFractured(BodyPart.LEFT_LEG),
+            check(round.condition.isClear() && !round.condition.isFractured(BodyPart.LEFT_LEG)
+                    && !round.condition.isFractured(BodyPart.RIGHT_FOOT),
                     "bleeding, timers, credits, fractures and pain are cleared");
             check(!victim.hasStatusEffect(BodyConditionEffects.catastrophicBleeding())
                     && !victim.hasStatusEffect(BodyConditionEffects.pain())
-                    && !victim.hasStatusEffect(BodyConditionEffects.brokenLeg()),
+                    && !victim.hasStatusEffect(BodyConditionEffects.brokenLeg())
+                    && !victim.hasStatusEffect(BodyConditionEffects.brokenFoot()),
                     "the mirror effects are gone: " + victim.getStatusEffects());
             for (BodyPart part : BodyPart.values()) {
                 check(round.body.maxHealth(part) == part.maxHealth() && round.body.health(part) == part.maxHealth(),
@@ -970,6 +1159,9 @@ public final class BodyConditionGameTest implements FabricGameTest {
             try {
                 check(dispatcher.execute("sparkdlc:healthMode set @s left_arm 0", source) == 1
                         && round.body.health(BodyPart.LEFT_ARM) == 0, "a limb may be set to 0");
+                check(dispatcher.execute("sparkdlc:healthMode set @s left_foot 0", source) == 1
+                        && round.body.health(BodyPart.LEFT_FOOT) == 0 && !round.body.isLethal(),
+                        "a foot is no vital part: it may be set to 0");
                 check(dispatcher.execute("sparkdlc:healthMode set @s head 1", source) == 1
                         && round.body.health(BodyPart.HEAD) == 1 && !round.body.isLethal(),
                         "a vital part may be set to 1");
@@ -1016,10 +1208,14 @@ public final class BodyConditionGameTest implements FabricGameTest {
         return instance != null && instance.shouldShowIcon();
     }
 
-    /** How many of broken_leg and broken_arm draw their HUD icon. / broken_leg 与 broken_arm 中绘制 HUD 图标的数量。 */
+    /**
+     * How many of broken_leg, broken_arm and broken_foot draw their HUD icon.
+     * broken_leg、broken_arm 与 broken_foot 中绘制 HUD 图标的数量。
+     */
     private static int fractureIcons(ServerPlayerEntity player) {
         return (drawsIcon(player, BodyConditionEffects.brokenLeg()) ? 1 : 0)
-                + (drawsIcon(player, BodyConditionEffects.brokenArm()) ? 1 : 0);
+                + (drawsIcon(player, BodyConditionEffects.brokenArm()) ? 1 : 0)
+                + (drawsIcon(player, BodyConditionEffects.brokenFoot()) ? 1 : 0);
     }
 
     /**

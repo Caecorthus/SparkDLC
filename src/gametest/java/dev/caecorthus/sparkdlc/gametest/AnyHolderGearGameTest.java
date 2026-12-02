@@ -114,9 +114,9 @@ public final class AnyHolderGearGameTest implements FabricGameTest {
     private static final BlockPos VICTIM_BLOCK = new BlockPos(1, 2, 1);
     /** Where a holder waits until it is aimed: far above the test. / 持有者在被摆好瞄准之前等待的位置：远在测试上方。 */
     private static final BlockPos ALOFT = new BlockPos(1, 40, 1);
-    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65};
+    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65, 20, 20};
     /** A whole pool after one serial pistol shot at the chest. / 完好血量池胸部中一枪连环手枪之后。 */
-    private static final int[] CHEST_SHOT = {35, 25, 70, 60, 60, 65, 65};
+    private static final int[] CHEST_SHOT = {35, 25, 70, 60, 60, 65, 65, 20, 20};
 
     private static final List<Kill> KILLS = new ArrayList<>();
     private static boolean listening;

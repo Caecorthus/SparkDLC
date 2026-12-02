@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.item.blade.BladeClientRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
@@ -232,23 +233,23 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             aim(attacker, round.feet, CHEST_UP);
 
             attacker.attack(victim);
-            checkPool(round.body, "a knife click with health mode off", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a knife click with health mode off", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(!round.game.isPlayerDead(victim.getUuid()), "a knife click with health mode off kills nobody");
 
             round.mode.setEnabled(true);
             victim.timeUntilRegen = 0;
             attacker.attack(victim);
-            checkPool(round.body, "one knife click at the chest", 35, 84, 70, 60, 60, 65, 65);
+            checkPool(round.body, "one knife click at the chest", 35, 84, 70, 60, 60, 65, 65, 20, 20);
             // The first click was uncharged (0.2 of vanilla's damage). A fully charged one inside the window would
             // pass vanilla's hurt cooldown by the difference if the cooldown saw vanilla's numbers; it sees 0.1 twice.
             // 第一次点击没有蓄力（原版伤害的 0.2 倍）。若受击冷却看到的是原版数值，窗口内蓄满的一击会以差额穿过冷却；
             // 而它两次看到的都是 0.1。
             chargeAttack(attacker);
             attacker.attack(victim);
-            checkPool(round.body, "a second, fully charged click inside the hurt cooldown", 35, 84, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a second, fully charged click inside the hurt cooldown", 35, 84, 70, 60, 60, 65, 65, 20, 20);
             victim.timeUntilRegen = 0;
             attacker.attack(victim);
-            checkPool(round.body, "a click after the hurt cooldown", 35, 83, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a click after the hurt cooldown", 35, 83, 70, 60, 60, 65, 65, 20, 20);
             check(!cooling(attacker), "a click the victim survived starts no cooldown");
 
             round.sharpen();
@@ -291,12 +292,12 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                     "the patched knife carries 0.3 attack damage and the knife itself still its 0.1");
             victim.timeUntilRegen = 0;
             attacker.attack(victim);
-            checkPool(round.body, "one click of a knife patched to 0.3 attack damage", 35, 82, 70, 60, 60, 65, 65);
+            checkPool(round.body, "one click of a knife patched to 0.3 attack damage", 35, 82, 70, 60, 60, 65, 65, 20, 20);
 
             attacker.getInventory().setStack(0, new ItemStack(WatheItems.KNIFE));
             victim.timeUntilRegen = 0;
             attacker.attack(victim);
-            checkPool(round.body, "one click of the knife as it is registered", 35, 81, 70, 60, 60, 65, 65);
+            checkPool(round.body, "one click of the knife as it is registered", 35, 81, 70, 60, 60, 65, 65, 20, 20);
             check(!round.game.isPlayerDead(victim.getUuid()), "neither click kills");
         } finally {
             round.restore();
@@ -475,7 +476,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             aim(attacker, round.feet, HEAD_UP);
 
             round.stab();
-            checkPool(round.body, "a stab outside the stance", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a stab outside the stance", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(!round.game.isPlayerDead(victim.getUuid()) && !cooling(attacker),
                     "a stab outside the stance kills nobody and starts no cooldown");
 
@@ -514,7 +515,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             victim.timeUntilRegen = 20;
             Vec3d velocity = victim.getVelocity();
             round.stab();
-            checkPool(round.body, "a stance stab at the chest inside the hurt cooldown", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a stance stab at the chest inside the hurt cooldown", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(victim.timeUntilRegen == 20, "a stab leaves the hurt cooldown alone: " + victim.timeUntilRegen);
             check(victim.getVelocity().equals(velocity), "a stab does not knock back: " + victim.getVelocity());
             check(!round.game.isPlayerDead(victim.getUuid()) && !cooling(attacker) && round.stance.isActive(),
@@ -522,13 +523,13 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             check(!attacker.isUsingItem(), "the stab ended the item use the knife was held in");
 
             round.stab();
-            checkPool(round.body, "a second stab in the same server tick", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a second stab in the same server tick", 35, 15, 70, 60, 60, 65, 65, 20, 20);
 
             // A leg holds 65: it is emptied and the last 5 points overflow to the rest. / 一条腿只有 65 点：被打空后余下 5 点溢出到其余部位。
             round.stance.serverTick();
             aim(attacker, round.feet, 6 * PX);
             round.stab();
-            check(round.body.totalHealth() == 440 - 140 && round.body.health(BodyPart.CHEST) > 0
+            check(round.body.totalHealth() == BodyHealthRules.TOTAL_MAX - 140 && round.body.health(BodyPart.CHEST) > 0
                             && round.body.health(BodyPart.LEFT_LEG) * round.body.health(BodyPart.RIGHT_LEG) == 0
                             && !round.game.isPlayerDead(victim.getUuid()) && !cooling(attacker)
                             && round.stance.isActive(),
@@ -591,7 +592,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             round.use();
             setUseTicks(attacker, WatheKnife.WINDUP_TICKS - 3);
             round.stab();
-            checkPool(round.body, "a stab three ticks before the windup", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a stab three ticks before the windup", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(!stance.isActive() && attacker.isUsingItem(),
                     "a stab during an incomplete charge raises nothing and the knife stays raised");
 
@@ -600,7 +601,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             setUseTicks(attacker, WatheKnife.WINDUP_TICKS);
             check(!stance.isActive(), "the charge is complete and no tick has raised the stance yet");
             round.stab();
-            checkPool(round.body, "a stab the moment the charge is complete", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a stab the moment the charge is complete", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS,
                     "that stab raised the stance for its full length: " + stance.ticksLeft());
             check(!attacker.isUsingItem() && !cooling(attacker) && !round.game.isPlayerDead(victim.getUuid()),
@@ -642,7 +643,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             aim(attacker, round.feet, CHEST_UP);
 
             round.stab();
-            checkPool(round.body, "an off-hand stab outside the stance", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "an off-hand stab outside the stance", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(!cooling(attacker), "a refused off-hand stab pays nothing");
 
             // A release two ticks early raises the stance from the off hand too. / 早两刻的松手同样能从副手举起架势。
@@ -673,7 +674,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             attacker.getInventory().selectedSlot = 0;
 
             round.stab();
-            checkPool(round.body, "an off-hand stance stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "an off-hand stance stab at the chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(stance.isActive() && !cooling(attacker) && !round.game.isPlayerDead(victim.getUuid()),
                     "an off-hand stab the victim survived costs nothing and keeps the stance");
             check(attacker.handSwinging && attacker.preferredHand == Hand.OFF_HAND,
@@ -735,7 +736,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                     "the off-hand knife is not raised in the stance");
             aim(attacker, round.feet, CHEST_UP);
             round.stab();
-            checkPool(round.body, "a main-hand stance stab with a knife in each hand", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a main-hand stance stab with a knife in each hand", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(attacker.preferredHand == Hand.MAIN_HAND, "the main-hand stab swings the main hand");
 
             // A swap of two knives leaves a knife in the raised hand. / 两把刀互换后举起的那只手中仍有刀。
@@ -846,7 +847,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             round.sharpen();
 
             round.stab();
-            checkPool(round.body, "a stance stab at the chest behind a vest", 35, 66, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a stance stab at the chest behind a vest", 35, 66, 70, 60, 60, 65, 65, 20, 20);
             check(vest.getDamage() == 7, "the vest lost " + vest.getDamage());
             check(!cooling(attacker) && round.stance.isActive(), "a stab the vest softened costs nothing");
         } finally {
@@ -880,7 +881,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             check(psycho.getArmour() == 0, "the psycho armour absorbed the kill: " + psycho.getArmour());
             check(!round.game.isPlayerDead(victim.getUuid()) && round.bodiesOf(victim).isEmpty(),
                     "an absorbed lethal blow kills nobody");
-            checkPool(round.body, "a blow whose kill was taken back did not happen", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a blow whose kill was taken back did not happen", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(cooling(attacker), "an absorbed lethal blow pays the cooldown");
             check(!round.stance.isActive(), "an absorbed lethal blow ends the stance");
         } finally {
@@ -926,14 +927,14 @@ public final class KnifeBladeGameTest implements FabricGameTest {
 
             round.mode.setEnabled(true);
             round.stab();
-            checkPool(round.body, "an instant holder's stab outside the stance", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "an instant holder's stab outside the stance", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(!round.game.isPlayerDead(victim.getUuid()) && !cooling(attacker) && !stance.isActive(),
                     "outside the stance an instant holder stabs nobody the pool covers");
             stance.serverTick();
 
             victim.timeUntilRegen = 0;
             attacker.attack(victim);
-            checkPool(round.body, "an instant holder's plain click outside the stance", 35, 84, 70, 60, 60, 65, 65);
+            checkPool(round.body, "an instant holder's plain click outside the stance", 35, 84, 70, 60, 60, 65, 65, 20, 20);
             check(!stance.isActive(), "a plain click raises nothing");
 
             check(BladeStance.sharpensAtOnce(attacker, Hand.MAIN_HAND) && !BladeStance.sharpensAtOnce(attacker, Hand.OFF_HAND),
@@ -951,7 +952,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS - 1, "the stance counts down");
 
             round.stab();
-            checkPool(round.body, "an instant holder's stance stab at the chest", 35, 14, 70, 60, 60, 65, 65);
+            checkPool(round.body, "an instant holder's stance stab at the chest", 35, 14, 70, 60, 60, 65, 65, 20, 20);
             check(stance.isActive() && !cooling(attacker), "a stab the victim survived costs nothing");
 
             // What refuses it. / 拒绝“立刻磨好”的情况。
@@ -1000,7 +1001,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             round.use();
             check(round.stance.isActive(), "the Scavenger's use key raises the stance");
             round.stab();
-            checkPool(round.body, "the Scavenger's stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the Scavenger's stab at the chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(round.stance.isActive() && !cooling(attacker), "the stance goes on and no cooldown is paid");
             round.stance.serverTick();
             round.stab();
@@ -1050,14 +1051,14 @@ public final class KnifeBladeGameTest implements FabricGameTest {
 
             aim(attacker, round.feet, CHEST_UP);
             round.stab();
-            checkPool(round.body, "the Veteran's stab outside the stance", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the Veteran's stab outside the stance", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(uses.getStabUsesLeft() == 2 && !round.stance.isActive(), "a dropped stab spends no use");
             round.stance.serverTick();
 
             // Outside the stance the left-click only shoves: one body point. / 架势之外左键只是推人：1 点部位伤害。
             victim.timeUntilRegen = 0;
             attacker.attack(victim);
-            checkPool(round.body, "the Veteran's plain click outside the stance", 35, 84, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the Veteran's plain click outside the stance", 35, 84, 70, 60, 60, 65, 65, 20, 20);
             check(uses.getStabUsesLeft() == 2 && !round.game.isPlayerDead(victim.getUuid()),
                     "a plain click the victim survived spends no use");
 
@@ -1065,13 +1066,13 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             check(round.stance.isActive() && round.stance.ticksLeft() == BladeRules.STANCE_TICKS && !attacker.isUsingItem(),
                     "the Veteran's use key raises the stance at once, with no item use");
             round.stab();
-            checkPool(round.body, "the Veteran's stance stab at the chest", 35, 14, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the Veteran's stance stab at the chest", 35, 14, 70, 60, 60, 65, 65, 20, 20);
             check(uses.getStabUsesLeft() == 2 && !round.game.isPlayerDead(victim.getUuid()),
                     "a stab the victim survived spends no use: " + uses.getStabUsesLeft());
             check(!cooling(attacker) && round.stance.isActive(), "the Veteran has no cooldown and keeps the stance");
 
             round.stab();
-            checkPool(round.body, "a second stab in the same server tick", 35, 14, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a second stab in the same server tick", 35, 14, 70, 60, 60, 65, 65, 20, 20);
 
             round.stance.serverTick();
             round.stab();
@@ -1141,7 +1142,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             round.use();
             check(round.stance.isActive(), "the Veteran's use key raises the stance");
             round.stab();
-            checkPool(round.body, "the Veteran's stab at a civilian's chest", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the Veteran's stab at a civilian's chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(!round.game.isPlayerDead(attacker.getUuid()) && !round.game.isPlayerDead(victim.getUuid()),
                     "a stab the civilian survived punishes nobody");
             round.stance.serverTick();
@@ -1173,12 +1174,12 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             aim(attacker, round.feet, CHEST_UP);
 
             round.stab();
-            checkPool(round.body, "the Silencer's stab outside the stance", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the Silencer's stab outside the stance", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(!cooling(attacker), "a refused stab starts no cooldown");
 
             round.sharpen();
             round.stab();
-            checkPool(round.body, "the Silencer's stance stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "the Silencer's stance stab at the chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(!cooling(attacker) && round.stance.isActive() && !round.game.isPlayerDead(victim.getUuid()),
                     "a stab the victim survived costs the Silencer nothing");
             round.stance.serverTick();
@@ -1237,7 +1238,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
 
             // No release precedes this stab. / 这一刺之前没有松手。
             round.stab();
-            checkPool(round.body, "a Close Quarters stance stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(round.body, "a Close Quarters stance stab at the chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(!attacker.isUsingItem() && round.stance.isActive(), "the stab ended the raise, not the stance");
 
             int left = round.stance.ticksLeft();
@@ -1269,14 +1270,14 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             aim(attacker, parry.feet, CHEST_UP);
 
             parry.stab();
-            checkPool(parry.body, "a stab outside the stance at a raised guard", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(parry.body, "a stab outside the stance at a raised guard", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(victim.isUsingItem() && SparkTraitsApi.getForcedMeleeCooldownTicks(attacker,
                             attacker.getMainHandStack()) == 0,
                     "a dropped stab spends no parry and locks nobody");
 
             parry.sharpen();
             parry.stab();
-            checkPool(parry.body, "a parried stance stab", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(parry.body, "a parried stance stab", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(!victim.isUsingItem(), "the parry spent the guard's raise");
             check(SparkTraitsApi.getForcedMeleeCooldownTicks(attacker, attacker.getMainHandStack()) > 0,
                     "the parry locks the attacker's knife");

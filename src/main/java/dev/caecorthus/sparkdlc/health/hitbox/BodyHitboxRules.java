@@ -12,9 +12,10 @@ import java.util.Optional;
 /**
  * Pure geometry of the body-part hitboxes: no entity and no world, usable from both sides and from plain tests.
  *
- * <p>The seven boxes follow what a viewer sees, not the vanilla collision box: they have the proportions of the
+ * <p>The nine boxes follow what a viewer sees, not the vanilla collision box: they have the proportions of the
  * vanilla player model (head 8x8x8, torso 8x12x4 split 6:4 into the chest above and the abdomen below, arms and legs
- * 4x12x4, in model pixels) at the size it is drawn, and they turn with the body. The arms therefore reach past the
+ * 4x12x4, in model pixels, each foot the far tenth of its leg, owner 2026-12-01) at the size it is drawn, and they
+ * turn with the body. The arms therefore reach past the
  * 0.6-wide collision box, as they do on screen. They are boxes in the body's own {@link Frame}: x towards the
  * player's LEFT, y along the body from the soles to the crown, z towards the FRONT. A ray is moved into that frame
  * and tested there, so a turned or lying body costs nothing more than an upright one.</p>
@@ -28,8 +29,8 @@ import java.util.Optional;
  *
  * 部位命中箱的纯几何：不涉及实体与世界，两端与普通测试均可使用。
  *
- * <p>七个箱体依据观察者所见，而非原版碰撞箱：采用原版玩家模型的比例（头 8x8x8，躯干 8x12x4 并按 6:4 分为上方的胸部与下方的
- * 腹部，手臂与腿 4x12x4，单位为模型像素），按绘制尺寸取值，并随身体转动。因此手臂会像画面上那样伸出 0.6 宽的碰撞箱。
+ * <p>九个箱体依据观察者所见，而非原版碰撞箱：采用原版玩家模型的比例（头 8x8x8，躯干 8x12x4 并按 6:4 分为上方的胸部与下方的
+ * 腹部，手臂与腿 4x12x4，单位为模型像素；每只脚是所在腿末端的十分之一，所有者 2026-12-01），按绘制尺寸取值，并随身体转动。因此手臂会像画面上那样伸出 0.6 宽的碰撞箱。
  * 箱体定义在身体自身的 {@link Frame} 中：x 指向玩家的左侧，y 沿身体从脚底指向头顶，z 指向正面。射线被变换到该坐标系中
  * 再检测，因此转身或躺下的身体与直立时开销相同。</p>
  *
@@ -53,6 +54,12 @@ public final class BodyHitboxRules {
     /** Chest to abdomen is 6:4: the abdomen is the lower four tenths of the torso. / 胸部与腹部之比为 6:4：腹部是躯干下方的十分之四。 */
     private static final double ABDOMEN_SHARE = 4.0 / 10.0;
     private static final double LEG_LENGTH = 12.0;
+    /**
+     * Each foot is the far end of its leg, this share of the leg's drawn length (owner 2026-12-01: "about the lowest
+     * 10 % of the leg"); the leg keeps the rest. / 每只脚是所在腿的末端，占腿绘制长度的这一比例（所有者 2026-12-01：
+     * “大概占腿部底下的 10%”）；其余仍属于腿。
+     */
+    public static final double FOOT_SHARE = 0.1;
     private static final double LIMB_WIDTH = 4.0;
     private static final double TORSO_HALF_WIDTH = 4.0;
     private static final double BODY_HALF_DEPTH = 2.0;
@@ -77,6 +84,8 @@ public final class BodyHitboxRules {
     private static final double CROUCH_CHEST_SETBACK = 1.5;
     /** The riding model splays its legs: each foot ends this far outside the hip. / 骑乘模型双腿外张：脚尖比髋部向外偏出的量。 */
     private static final double SEATED_LEG_SPLAY = 4.0;
+    /** The pig's legs are 6 animal pixels tall. / 猪腿高 6 个动物像素。 */
+    private static final double PIG_LEG_HEIGHT = 6.0;
 
     // A Childish player is drawn as the vanilla baby biped scaled up to its box: head 4/3, body and limbs 8/9.
     // 幼稚玩家按原版幼体双足模型绘制并放大至其碰撞箱：头为 4/3，身体与四肢为 8/9。
@@ -176,23 +185,26 @@ public final class BodyHitboxRules {
         };
     }
 
-    /** The seven boxes of a pose, in its {@link #frame}, in {@link BodyPart} order. / 某个姿态在其 {@link #frame} 中的七个箱体，按 {@link BodyPart} 顺序。 */
+    /** The nine boxes of a pose, in its {@link #frame}, in {@link BodyPart} order. / 某个姿态在其 {@link #frame} 中的九个箱体，按 {@link BodyPart} 顺序。 */
     public static List<PartBox> boxes(BodyPose pose) {
         return boxes(pose.stance(), pose.child(), pose.scale());
     }
 
     /**
-     * The seven boxes of a stance in the body frame, in {@link BodyPart} declaration order. A crouching body sinks as
+     * The nine boxes of a stance in the body frame, in {@link BodyPart} declaration order. A crouching body sinks as
      * a whole and lowers its head further: the head keeps its size, the torso and arms shorten, the legs lose what
      * sinks below the soles, and hips and legs move back under the leaning torso. A seated body keeps its trunk and
-     * stretches its legs forward; their tops overlap the abdomen's height, where the earlier entry decides.
+     * stretches its legs forward; their tops overlap the abdomen's height, where the earlier entry decides. In every
+     * stance each foot is the far {@link #FOOT_SHARE} of its leg box's length (the bottom of a standing or sneaking
+     * leg, the front end of a seated one), cut off the leg, so the two never overlap.
      * A child is the vanilla baby biped filled to the adult height: every body part is the adult one at
      * {@code CHILD_BODY_FACTOR}, the head sits where the body's neck would be and is drawn at {@code CHILD_HEAD_FACTOR},
      * its sneaking drop included, so a sneaking child's head reaches below its shoulder line.
      * {@link BodyStance#ALL_FOURS} is drawn outside the entity scale and ignores {@code child} and {@code scale}.
-     * 某种姿势在身体坐标系中的七个箱体，按 {@link BodyPart} 声明顺序。下蹲的身体整体下沉，头部再额外下移：头保持尺寸，
+     * 某种姿势在身体坐标系中的九个箱体，按 {@link BodyPart} 声明顺序。下蹲的身体整体下沉，头部再额外下移：头保持尺寸，
      * 躯干与手臂变短，腿失去沉到脚底以下的部分，髋部与双腿后移到前倾的躯干下方。坐姿保持躯干不变，双腿向前伸出；腿的
-     * 上沿与腹部的高度有重叠，重叠处由先进入者决定。幼体是填充到成人高度的原版幼体双足模型：每个身体部位都是成人部位乘以
+     * 上沿与腹部的高度有重叠，重叠处由先进入者决定。任何姿势下，每只脚都是所在腿箱体长度末端的 {@link #FOOT_SHARE}
+     * （站立或潜行时为腿的底部，坐姿时为腿的前端），从腿上切下，因此两者互不重叠。幼体是填充到成人高度的原版幼体双足模型：每个身体部位都是成人部位乘以
      * {@code CHILD_BODY_FACTOR}，头位于身体颈部所在处并按 {@code CHILD_HEAD_FACTOR} 绘制（潜行下移量亦然），因此潜行幼体的
      * 头会低于其肩线。{@link BodyStance#ALL_FOURS} 的绘制不受实体缩放影响，忽略 {@code child} 与 {@code scale}。
      */
@@ -227,16 +239,27 @@ public final class BodyHitboxRules {
 
         Box leftLeg;
         Box rightLeg;
+        Box leftFoot;
+        Box rightFoot;
         if (stance == BodyStance.SEATED) {
-            // Thighs level with the hips, feet forward and slightly apart. / 大腿与髋部齐平，双脚向前并略微分开。
+            // Thighs level with the hips, feet forward and slightly apart: the foot is the front end of the reach.
+            // 大腿与髋部齐平，双脚向前并略微分开：脚是前伸长度的最前端。
             double reach = LEG_LENGTH * body;
+            double ankle = reach * (1.0 - FOOT_SHARE);
             double outer = (LIMB_WIDTH + SEATED_LEG_SPLAY) * body;
-            leftLeg = new Box(0.0, hip - limb, -halfDepth, outer, hip + limb / 2.0, reach);
-            rightLeg = new Box(-outer, hip - limb, -halfDepth, 0.0, hip + limb / 2.0, reach);
+            leftLeg = new Box(0.0, hip - limb, -halfDepth, outer, hip + limb / 2.0, ankle);
+            rightLeg = new Box(-outer, hip - limb, -halfDepth, 0.0, hip + limb / 2.0, ankle);
+            leftFoot = new Box(0.0, hip - limb, ankle, outer, hip + limb / 2.0, reach);
+            rightFoot = new Box(-outer, hip - limb, ankle, 0.0, hip + limb / 2.0, reach);
         } else {
+            // The leg box runs from the soles to the hip (a sneaking one shortened by the sink); the foot is its bottom
+            // share and is set back with it. / 腿箱体从脚底延伸到髋部（潜行时因下沉而变短）；脚是其底部的那一份，并随腿一起后移。
             double back = crouching ? CROUCH_LEG_SETBACK * body : 0.0;
-            leftLeg = new Box(0.0, 0.0, -halfDepth - back, limb, hip, halfDepth - back);
-            rightLeg = new Box(-limb, 0.0, -halfDepth - back, 0.0, hip, halfDepth - back);
+            double ankle = hip * FOOT_SHARE;
+            leftLeg = new Box(0.0, ankle, -halfDepth - back, limb, hip, halfDepth - back);
+            rightLeg = new Box(-limb, ankle, -halfDepth - back, 0.0, hip, halfDepth - back);
+            leftFoot = new Box(0.0, 0.0, -halfDepth - back, limb, ankle, halfDepth - back);
+            rightFoot = new Box(-limb, 0.0, -halfDepth - back, 0.0, ankle, halfDepth - back);
         }
         double chestBack = crouching ? CROUCH_CHEST_SETBACK * body : 0.0;
         double abdomenBack = crouching ? CROUCH_ABDOMEN_SETBACK * body : 0.0;
@@ -251,24 +274,30 @@ public final class BodyHitboxRules {
                 new PartBox(BodyPart.RIGHT_ARM, new Box(-halfTorso - limb, hip, -halfDepth, -halfTorso, shoulder,
                         halfDepth)),
                 new PartBox(BodyPart.LEFT_LEG, leftLeg),
-                new PartBox(BodyPart.RIGHT_LEG, rightLeg));
+                new PartBox(BodyPart.RIGHT_LEG, rightLeg),
+                new PartBox(BodyPart.LEFT_FOOT, leftFoot),
+                new PartBox(BodyPart.RIGHT_FOOT, rightFoot));
     }
 
     /**
      * The vanilla pig model with the player's head where the Pig trait draws it: trunk 10x8x16, legs 4x6x4, the
-     * 8x8x8 head above the front of the trunk. / 原版猪模型，玩家头颅位于猪词条绘制它的位置：躯干 10x8x16，腿 4x6x4，
-     * 8x8x8 的头位于躯干前部上方。
+     * 8x8x8 head above the front of the trunk. The front legs are the arms, the hind legs the legs, and the feet are the
+     * bottom {@link #FOOT_SHARE} of the hind legs. / 原版猪模型，玩家头颅位于猪词条绘制它的位置：躯干 10x8x16，腿 4x6x4，
+     * 8x8x8 的头位于躯干前部上方。前腿是手臂，后腿是腿，双脚是后腿底部的 {@link #FOOT_SHARE}。
      */
     private static List<PartBox> allFours() {
         double p = ANIMAL_PIXEL;
+        double ankle = PIG_LEG_HEIGHT * FOOT_SHARE * p;
         return List.of(
                 new PartBox(BodyPart.HEAD, new Box(-4 * p, 12 * p, 2 * p, 4 * p, 20 * p, 10 * p)),
                 new PartBox(BodyPart.CHEST, new Box(-5 * p, 6 * p, 0.0, 5 * p, 14 * p, 8 * p)),
                 new PartBox(BodyPart.ABDOMEN, new Box(-5 * p, 6 * p, -8 * p, 5 * p, 14 * p, 0.0)),
                 new PartBox(BodyPart.LEFT_ARM, new Box(1 * p, 0.0, 3 * p, 5 * p, 6 * p, 7 * p)),
                 new PartBox(BodyPart.RIGHT_ARM, new Box(-5 * p, 0.0, 3 * p, -1 * p, 6 * p, 7 * p)),
-                new PartBox(BodyPart.LEFT_LEG, new Box(1 * p, 0.0, -9 * p, 5 * p, 6 * p, -5 * p)),
-                new PartBox(BodyPart.RIGHT_LEG, new Box(-5 * p, 0.0, -9 * p, -1 * p, 6 * p, -5 * p)));
+                new PartBox(BodyPart.LEFT_LEG, new Box(1 * p, ankle, -9 * p, 5 * p, PIG_LEG_HEIGHT * p, -5 * p)),
+                new PartBox(BodyPart.RIGHT_LEG, new Box(-5 * p, ankle, -9 * p, -1 * p, PIG_LEG_HEIGHT * p, -5 * p)),
+                new PartBox(BodyPart.LEFT_FOOT, new Box(1 * p, 0.0, -9 * p, 5 * p, ankle, -5 * p)),
+                new PartBox(BodyPart.RIGHT_FOOT, new Box(-5 * p, 0.0, -9 * p, -1 * p, ankle, -5 * p)));
     }
 
     /** {@link #resolve(Frame, List, Vec3d, Vec3d)} on the frame and boxes of {@code pose}. / 对 {@code pose} 的坐标系与箱体执行 {@link #resolve(Frame, List, Vec3d, Vec3d)}。 */

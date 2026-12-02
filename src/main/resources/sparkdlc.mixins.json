@@ -572,7 +572,8 @@
     "health.medical.RegenerationStatusEffectBodyHealMixin",
     "health.medical.PlayerEntitySurgeryJumpMixin",
     "health.LivingEntityEquipmentChangesInvoker",
-    "health.PlayerEntityAttackEquipmentMixin"
+    "health.PlayerEntityAttackEquipmentMixin",
+    "health.LivingEntityFracturedJumpStrainMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -7,13 +7,13 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
 
 /**
- * Draws the body health figure ({@link BodyHealthHudRules}): seven hollow cells, no textures and no numbers, each
- * a frame coloured by the health its part has left. Called only by the {@code RoleHudDispatcher.renderBodyHealth} layer of
+ * Draws the body health figure ({@link BodyHealthHudRules}): nine hollow cells, one per {@link BodyPart}, no textures
+ * and no numbers, each a frame coloured by the health its part has left. Called only by the {@code RoleHudDispatcher.renderBodyHealth} layer of
  * the main-HUD TAIL seam, which also skips it while the in-round inventory screen draws its 装备 block (the block's
  * body portrait replaces the figure; its place stays reserved, so the flag row and tasks beside it do not move); every
  * gate of its own is {@link BodyHealthHudRules#visible}. Display only: it reads the local player's synced
  * {@link BodyHealthComponent} and predicts nothing.
- * 绘制身体健康示意图（{@link BodyHealthHudRules}）：七个不使用贴图、不带数字的空心格子，边框各自按其部位的剩余血量着色。
+ * 绘制身体健康示意图（{@link BodyHealthHudRules}）：九个（每个 {@link BodyPart} 一个）不使用贴图、不带数字的空心格子，边框各自按其部位的剩余血量着色。
  * 只由主 HUD TAIL 接缝的 {@code RoleHudDispatcher.renderBodyHealth} 层调用；局内背包界面绘制其“装备”块时该层不调用本类（块中的
  * 身体正面像取代示意图；其位置仍保留，旁边的旗帜行与任务不移动）；本类自身的全部门槛在 {@link BodyHealthHudRules#visible} 中。
  * 仅用于展示：读取本地玩家同步的 {@link BodyHealthComponent}，不做任何预测。

@@ -25,8 +25,9 @@ import java.util.List;
  * <li>A bleeding part shows the effect of its own bleeding tier
  * ({@link BodyConditions#bleedingTier(PlayerEntity, BodyPart)}; bleeding is per part), so its tooltip line names that
  * part's tier.</li>
- * <li>A fractured limb ({@link BodyConditions#isFractured}) shows {@code broken_arm} or {@code broken_leg}. A destroyed
- * limb that is not fractured shows nothing: the portrait already greys it out.</li>
+ * <li>A fractured limb or foot ({@link BodyConditions#isFractured}) shows {@code broken_arm}, {@code broken_leg} or
+ * {@code broken_foot}. A destroyed limb or foot that is not fractured shows nothing: the portrait already greys it
+ * out.</li>
  * <li>The head also shows the states: {@code last_stand}, {@code fear}, {@code bloodlust}, {@code sedation} (the owner
  * named these four), the medical items' {@code vigor} (owner revision 2026-12-01), then {@code pain} and
  * {@code tremor}, which belong to no single part either. The medical items' hidden regeneration fatigue and the
@@ -39,8 +40,8 @@ import java.util.List;
  * <ul>
  * <li>出血部位显示其自身出血等级的效果（{@link BodyConditions#bleedingTier(PlayerEntity, BodyPart)}；出血按部位计），因此其
  * 提示行写出该部位的等级。</li>
- * <li>骨折的肢体（{@link BodyConditions#isFractured}）显示 {@code broken_arm} 或 {@code broken_leg}。损毁但未骨折的肢体不显示：
- * 正面像已将其置灰。</li>
+ * <li>骨折的肢体或脚（{@link BodyConditions#isFractured}）显示 {@code broken_arm}、{@code broken_leg} 或 {@code broken_foot}。
+ * 损毁但未骨折的肢体或脚不显示：正面像已将其置灰。</li>
  * <li>头部另外显示状态：{@code last_stand}、{@code fear}、{@code bloodlust}、{@code sedation}（所有者点名的四个），医疗物品的
  * {@code vigor}（所有者修订 2026-12-01），然后是同样不属于单一部位的 {@code pain} 与 {@code tremor}。医疗物品隐藏的再生疲劳与
  * 原版效果不作为标记。</li>
@@ -74,8 +75,7 @@ public final class BodyConditionMarks {
             marks.add(BodyConditionEffects.bleeding(tier));
         }
         if (BodyConditions.isFractured(player, part)) {
-            marks.add(part == BodyPart.LEFT_LEG || part == BodyPart.RIGHT_LEG
-                    ? BodyConditionEffects.brokenLeg() : BodyConditionEffects.brokenArm());
+            marks.add(fracture(part));
         }
         if (part == BodyPart.HEAD) {
             for (RegistryEntry<StatusEffect> state : List.of(BodyConditionEffects.lastStand(),
@@ -90,18 +90,31 @@ public final class BodyConditionMarks {
     }
 
     /**
+     * The fracture effect drawn on a fractured {@code part}: {@code broken_foot} on a foot, {@code broken_leg} on a leg,
+     * {@code broken_arm} otherwise (only the arms are left that can be fractured).
+     * 骨折的 {@code part} 上画的骨折效果：脚为 {@code broken_foot}，腿为 {@code broken_leg}，其余为 {@code broken_arm}（能骨折的只剩手臂）。
+     */
+    private static RegistryEntry<StatusEffect> fracture(BodyPart part) {
+        return switch (part) {
+            case LEFT_FOOT, RIGHT_FOOT -> BodyConditionEffects.brokenFoot();
+            case LEFT_LEG, RIGHT_LEG -> BodyConditionEffects.brokenLeg();
+            default -> BodyConditionEffects.brokenArm();
+        };
+    }
+
+    /**
      * Whether the effect's icon is a white pictogram on an opaque black square (owner 2026-12-01: 简笔画，黑底白色图标),
      * which the portrait draws as a mask without its black; false for the icons drawn on transparent, which go by
-     * their alpha: {@code broken_arm} / {@code broken_leg} (the earlier fracture icon, coloured) and {@code vigor}
-     * (white, owner revision 2026-12-01: drawn without the black background). Both ways the portrait shows a white
-     * pictogram outlined in dark, so vigor looks like the other marks.
+     * their alpha: {@code broken_arm} / {@code broken_leg} / {@code broken_foot} (the earlier fracture icon,
+     * coloured) and {@code vigor} (white, owner revision 2026-12-01: drawn without the black background). Both ways
+     * the portrait shows a white pictogram outlined in dark, so vigor looks like the other marks.
      * 该效果的图标是否为不透明黑底上的白色图形（所有者 2026-12-01：简笔画，黑底白色图标），正面像将其作为遮罩、不画黑底；透明底
-     * 绘制的图标为 false，按其 alpha 处理：{@code broken_arm} / {@code broken_leg}（沿用早先的彩色骨折图标）与 {@code vigor}
-     * （白色，所有者修订 2026-12-01：去掉黑底绘制）。两种方式在正面像上都显示为带深色轮廓的白色图形，因此活力与其他标记外观一致。
+     * 绘制的图标为 false，按其 alpha 处理：{@code broken_arm} / {@code broken_leg} / {@code broken_foot}（沿用早先的彩色骨折
+     * 图标）与 {@code vigor}（白色，所有者修订 2026-12-01：去掉黑底绘制）。两种方式在正面像上都显示为带深色轮廓的白色图形，因此活力与其他标记外观一致。
      */
     public static boolean whiteOnBlack(RegistryEntry<StatusEffect> effect) {
         return !effect.equals(BodyConditionEffects.brokenArm()) && !effect.equals(BodyConditionEffects.brokenLeg())
-                && !effect.equals(MedicalEffects.vigor());
+                && !effect.equals(BodyConditionEffects.brokenFoot()) && !effect.equals(MedicalEffects.vigor());
     }
 
     /**

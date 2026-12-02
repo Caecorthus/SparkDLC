@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
@@ -119,9 +120,9 @@ public final class GunBodyShotGameTest implements FabricGameTest {
     private static final double CHEST_UP = 20 * PX;
     private static final double HEAD_UP = 28 * PX;
 
-    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65};
+    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65, 20, 20};
     /** The sum of {@link #WHOLE}. / {@link #WHOLE} 之和。 */
-    private static final int WHOLE_TOTAL = 440;
+    private static final int WHOLE_TOTAL = BodyHealthRules.TOTAL_MAX;
     private static final Identifier FIRST = Identifier.of("sparkdlc_gametest", "gun_body_shot_first");
     /**
      * The victim's pool total when Wathe was last asked to kill it, while {@link #recordPoolAtKill} listens: a death
@@ -147,9 +148,9 @@ public final class GunBodyShotGameTest implements FabricGameTest {
     private record Asked(UUID victim, Identifier reason) {
     }
     /** One 8.5 shot at the chest behind a whole vest. / 隔着完好防弹衣打在胸部的一枪 8.5。 */
-    private static final int[] VEST_SHOT = {35, 61, 70, 60, 60, 65, 65};
+    private static final int[] VEST_SHOT = {35, 61, 70, 60, 60, 65, 65, 20, 20};
     /** One 10 shot at the chest behind a whole vest. / 隔着完好防弹衣打在胸部的一枪 10。 */
-    private static final int[] VEST_PISTOL_SHOT = {35, 56, 70, 60, 60, 65, 65};
+    private static final int[] VEST_PISTOL_SHOT = {35, 56, 70, 60, 60, 65, 65, 20, 20};
 
     /**
      * The numbers are the owner's: 8.5 for either Wathe gun, 10 for the Demon Hunter pistol.

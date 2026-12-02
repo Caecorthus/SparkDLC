@@ -42,8 +42,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * through a {@link VanillaHitRule} what that hit is worth and why its victim dies; this class names no weapon.</p>
  *
  * <p>Armour is per part ({@link #damageThroughArmor}). A part is protected only by the piece worn in the equipment
- * slot that covers it ({@link BodyArmorSlot}: head; chest for chest, abdomen and both arms; legs; the feet slot
- * covers nothing, the pool has no feet), by the vanilla armour and armour toughness that stack's own attribute
+ * slot that covers it ({@link BodyArmorSlot}: head; chest for chest, abdomen and both arms; legs; feet for both
+ * feet), by the vanilla armour and armour toughness that stack's own attribute
  * modifiers give in that slot ({@link BodyArmor#of}; owner 2026-12-01: any worn piece counts, vanilla armour too, and
  * a piece that gives neither protects nothing). The piece's base values, scaled by its durability left and its slot's
  * coefficients, go through vanilla's armour formula on the vanilla amount of the hit
@@ -99,7 +99,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 说明这次受击折合多少伤害、受害者因何而死；本类不涉及任何武器。</p>
  *
  * <p>护甲按部位计算（{@link #damageThroughArmor}）。一个部位只受覆盖它的装备槽里那一件穿戴物保护（{@link BodyArmorSlot}：
- * 头部；胸部槽覆盖胸、腹与双臂；腿部；脚部槽不覆盖任何部位，血量池没有脚），数值取该物品堆自身属性修饰符在这个槽位给出的原版
+ * 头部；胸部槽覆盖胸、腹与双臂；腿部；脚部槽覆盖双脚），数值取该物品堆自身属性修饰符在这个槽位给出的原版
  * 护甲与护甲韧性（{@link BodyArmor#of}；所有者 2026-12-01：任何穿戴物都算，包括原版护甲；两者皆无的穿戴物不提供防护）。穿戴物的基础值按剩余耐久与槽位系数
  * 缩放后，连同这次受击的原版伤害量代入原版护甲公式（{@link BodyDamageRules#passThrough}），每个目标部位分到的部位伤害再乘以各自
  * 的系数。属于 {@code BYPASSES_ARMOR} 的来源（摔落、溺水、着火、魔法等）无视护甲，也不损耗耐久，与原版一致。减免过份额的穿戴物，
@@ -132,8 +132,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class BodyDamageService {
     private static final Set<BodyPart> EVERY_PART = Collections.unmodifiableSet(EnumSet.allOf(BodyPart.class));
-    private static final Set<BodyPart> LEGS =
-            Collections.unmodifiableSet(EnumSet.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG));
+    private static final Set<BodyPart> LEGS_AND_FEET = Collections.unmodifiableSet(EnumSet.of(
+            BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG, BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT));
     private static final Set<BodyPart> HEAD = Collections.unmodifiableSet(EnumSet.of(BodyPart.HEAD));
 
     /** How far past a striker's eyes or a projectile the part ray runs. / 部位射线越过攻击者眼睛或投射物的长度。 */
@@ -954,7 +954,8 @@ public final class BodyDamageService {
             return true;
         }
         return wearer instanceof ServerPlayerEntity player
-                && (slot == EquipmentSlot.HEAD || slot == EquipmentSlot.CHEST || slot == EquipmentSlot.LEGS)
+                && (slot == EquipmentSlot.HEAD || slot == EquipmentSlot.CHEST || slot == EquipmentSlot.LEGS
+                        || slot == EquipmentSlot.FEET)
                 && applies(player)
                 && BodyArmor.of(stack, slot).protects();
     }
@@ -971,22 +972,24 @@ public final class BodyDamageService {
             case HEAD -> EquipmentSlot.HEAD;
             case CHEST -> EquipmentSlot.CHEST;
             case LEGS -> EquipmentSlot.LEGS;
+            case FEET -> EquipmentSlot.FEET;
         };
     }
 
     /**
-     * The parts a vanilla damage source lands on: a fall on both legs; what vanilla lets a helmet soften (an anvil,
+     * The parts a vanilla damage source lands on: a fall on both legs and both feet (shared by their maxima,
+     * 65 : 65 : 20 : 20; owner 2026-12-01); what vanilla lets a helmet soften (an anvil,
      * a falling block, a stalactite) on the head; a direct hit by an entity that is not an explosion on the one part
      * its ray strikes ({@link BodyHitboxes#resolve}: along the look of a living striker, lag-compensated for a
      * player, or along the flight of anything else); every other source (fire, drowning, magic, explosions, …) on
      * the whole body.
-     * 原版伤害来源所落的部位：摔落落在双腿；原版允许头盔减免的伤害（铁砧、下落方块、钟乳石）落在头部；非爆炸的实体直接
+     * 原版伤害来源所落的部位：摔落落在双腿与双脚（按上限 65 : 65 : 20 : 20 分担；所有者 2026-12-01）；原版允许头盔减免的伤害（铁砧、下落方块、钟乳石）落在头部；非爆炸的实体直接
      * 命中落在其射线击中的那一个部位（{@link BodyHitboxes#resolve}：生物攻击者沿其视线，玩家带延迟补偿；其他实体沿其飞行
      * 方向）；其余来源（火、溺水、魔法、爆炸等）落在全身。
      */
     public static Set<BodyPart> targetsOf(ServerPlayerEntity victim, DamageSource source) {
         if (source.isIn(DamageTypeTags.IS_FALL)) {
-            return LEGS;
+            return LEGS_AND_FEET;
         }
         if (source.isIn(DamageTypeTags.DAMAGES_HELMET)) {
             return HEAD;

@@ -2881,7 +2881,7 @@
   "message.sparkdlc.usec_attachment.no_room": "No room in your inventory",
   "item.sparkdlc.wither_gohei": "Wither Gohei",
   "item.sparkdlc.wither_gohei.tooltip.fire": "Left-click: fire a crimson skull (%s mana, %ss cooldown)",
-  "item.sparkdlc.wither_gohei.tooltip.wither": "If you have a Mini Wither, it must be at your side. Without a mana pool only the cooldown applies",
+  "item.sparkdlc.wither_gohei.tooltip.wither": "If you have a Mini Wither, it must be at your side. Without mana it cannot fire",
   "entity.sparkdlc.mini_wither_skull": "Mini Wither Skull",
   "skill.sparkdlc.mini_wither.name": "Mini Wither",
   "skill.sparkdlc.mini_wither.description": "Unlocks after 2 tasks together with the Wither Gohei. Role Skill 2 summons or dismisses the Mini Wither (10 s cooldown). Every 5 s it fires a wither skull at a visible non-killer within 24 blocks; the burst gives non-killers in range Slowness II for 2 s. Left-click with the Wither Gohei spends 75 mana on a crimson skull that kills the first player it hits (15 s cooldown).",

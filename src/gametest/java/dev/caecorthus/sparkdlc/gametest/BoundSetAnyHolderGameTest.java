@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gametest;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.BoundItemRules;
@@ -30,6 +31,7 @@ import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerStampService;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerTargeting;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.CrimsonSkullFireService;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherPlayerComponent;
+import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherRules;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherSkullEntity;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.WitherGoheiLoadoutService;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.net.FireCrimsonSkullC2SPayload;
@@ -260,12 +262,14 @@ public final class BoundSetAnyHolderGameTest implements FabricGameTest {
     }
 
     /**
-     * The Wither Gohei in the hands of a plain killer who has no Mini Wither and no mana pool: the click fires one
-     * crimson skull and starts the 15 s cooldown, on which a second click fires nothing. A holder whose own Mini
-     * Wither is unlocked but not out is refused (the gate that stays). The sweep leaves the Gohei with a living holder
-     * of another role and takes it once he is recorded dead.
-     * 没有小凋灵也没有魔力池的普通杀手手中的凋灵御币：点击射出一枚赤色凋灵之首并开始 15 秒冷却，冷却期间第二次点击什么也不射出。
-     * 已解锁自己的小凋灵但未召唤的持有者被拒绝（保留的门槛）。清扫把御币留给其他职业的存活持有者，一旦他被记为死亡就收走。
+     * The Wither Gohei in the hands of a plain killer who has no Mini Wither: with the 75 mana its shot costs every
+     * holder, the click fires one crimson skull and starts the 15 s cooldown, on which a second click fires nothing.
+     * Without a mana pool, or one mana short, it fires nothing (the cost that stays, owner 2026-12-01), and a holder
+     * whose own Mini Wither is unlocked but not out is refused (the gate that stays). The sweep leaves the Gohei with a
+     * living holder of another role and takes it once he is recorded dead.
+     * 没有小凋灵的普通杀手手中的凋灵御币：付得起每个持有者都要付的 75 魔力时，点击射出一枚赤色凋灵之首并开始 15 秒冷却，
+     * 冷却期间第二次点击什么也不射出。没有魔力池或差 1 点魔力时什么也不射出（保留的花费，所有者 2026-12-01）；已解锁自己的
+     * 小凋灵但未召唤的持有者被拒绝（保留的门槛）。清扫把御币留给其他职业的存活持有者，一旦他被记为死亡就收走。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theWitherGoheiFiresForAHolderWithoutAWither(TestContext context) {
@@ -286,9 +290,23 @@ public final class BoundSetAnyHolderGameTest implements FabricGameTest {
                     "a holder whose own Mini Wither is not out fires nothing and pays nothing");
             wither.clear();
 
+            // The 75 mana is the Gohei's cost for every holder (owner 2026-12-01): no mana pool, no shot.
+            // 75 魔力是御币对每个持有者的花费（所有者 2026-12-01）：没有魔力池就不能射击。
+            WitchPlayerComponent mana = WitchPlayerComponent.KEY.get(holder);
+            check(!mana.hasManaSystem(), "a plain killer has no mana pool");
             CrimsonSkullFireService.fire(holder, click);
-            check(round.skulls().size() == 1, "a holder with no Mini Wither and no mana pool fires one crimson skull: "
+            check(round.skulls().isEmpty() && !holder.getItemCooldownManager().isCoolingDown(gohei),
+                    "a holder without a mana pool fires nothing and pays nothing");
+            mana.setMana(MiniWitherRules.CRIMSON_MANA_COST - 1);
+            CrimsonSkullFireService.fire(holder, click);
+            check(round.skulls().isEmpty() && mana.getMana() == MiniWitherRules.CRIMSON_MANA_COST - 1,
+                    "a holder one mana short fires nothing and pays nothing");
+
+            mana.setMana(MiniWitherRules.CRIMSON_MANA_COST + 5);
+            CrimsonSkullFireService.fire(holder, click);
+            check(round.skulls().size() == 1, "a holder with no Mini Wither and enough mana fires one crimson skull: "
                     + round.skulls().size());
+            check(mana.getMana() == 5, "the shot costs the Gohei's mana: " + mana.getMana());
             check(holder.getItemCooldownManager().isCoolingDown(gohei), "the shot starts the Gohei's cooldown");
             CrimsonSkullFireService.fire(holder, click);
             check(round.skulls().size() == 1, "a Gohei on cooldown fires nothing");
@@ -300,6 +318,7 @@ public final class BoundSetAnyHolderGameTest implements FabricGameTest {
             check(count(holder, gohei) == 0, "the sweep takes the Gohei of a dead holder");
         } finally {
             MiniWitherPlayerComponent.KEY.get(round.holder).clear();
+            WitchPlayerComponent.KEY.get(round.holder).clearMana();
             round.skulls().forEach(Entity::discard);
             round.restore();
         }

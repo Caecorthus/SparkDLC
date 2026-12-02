@@ -4585,8 +4585,8 @@ and `BlackRavenRules.shouldPreservePerceptionRoundState(stored, current)`; a led
 disguised Raven is handed back before the stash goes);
 the Wither Gohei (`CrimsonSkullFireService.verdict(witherUnlocked, witherActive, hasMana, mana)`, the holder's own
 state: a holder whose own Mini Wither is unlocked must have it out and the skull leaves it, a holder with no Wither
-fires the same skull from the same point at his side; a holder with a mana pool pays the 75 mana, one without pays the
-cooldown only; the sweep is `WitherGoheiLoadoutService.sweepAction`);
+fires the same skull from the same point at his side; the 75 mana is the cost for every holder, so one without a mana
+pool cannot fire (owner 2026-12-01, a cost and not a role gate); the sweep is `WitherGoheiLoadoutService.sweepAction`);
 the Prophet Necrology (`ProphetNecrologyItem.mayOpen`; the pages are the reader's own `ProphetPlayerComponent`: a
 Prophet's are written by his Death Sense, any other reader's by the use itself, `ProphetRuntime.recordForReader`,
 names only through the pulse's own body filter `sensedBodies`, with no sound, count or corpse highlight; pages already

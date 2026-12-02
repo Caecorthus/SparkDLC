@@ -37,11 +37,17 @@ import java.util.Set;
  * 镜像效果在下一个服务端刻结束时跟进。</p>
  */
 public final class BodyConditions {
-    /** Limbs in the order {@link #healOneFracture} heals them: legs first. / {@link #healOneFracture} 治疗的顺序：先腿。 */
+    /**
+     * Limbs in the order {@link #healOneFracture} heals them: legs, then feet (they came 2026-12-01 and slow less than
+     * a leg), then arms, left before right. / {@link #healOneFracture} 治疗的顺序：先腿，再脚（2026-12-01 加入，减速比腿轻），
+     * 再手臂，先左后右。
+     */
     private static final BodyPart[] HEALING_ORDER = {
-            BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG, BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM
+            BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG, BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT, BodyPart.LEFT_ARM,
+            BodyPart.RIGHT_ARM
     };
     private static final BodyPart[] LEGS = {BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG};
+    private static final BodyPart[] FEET = {BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT};
     private static final BodyPart[] ARMS = {BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM};
 
     private BodyConditions() {
@@ -49,8 +55,8 @@ public final class BodyConditions {
 
     /**
      * Whether {@code player} is sedated: it has the {@code sedation} or the {@code last_stand} effect. Sedation cancels
-     * pain, tremor and the leg and stomach penalties. Read on whichever side has the player's effects.
-     * {@code player} 是否处于镇静：拥有 {@code sedation} 或 {@code last_stand} 效果。镇静会取消疼痛、战栗以及腿部与胃部的惩罚。
+     * pain, tremor and the leg, foot and stomach penalties. Read on whichever side has the player's effects.
+     * {@code player} 是否处于镇静：拥有 {@code sedation} 或 {@code last_stand} 效果。镇静会取消疼痛、战栗以及腿部、脚部与胃部的惩罚。
      * 在拥有该玩家效果信息的一端读取。
      */
     public static boolean isSedated(LivingEntity player) {
@@ -66,6 +72,26 @@ public final class BodyConditions {
     /** How many legs of {@code player} are impaired, 0..2. / {@code player} 受损的腿的数量，0..2。 */
     public static int impairedLegCount(PlayerEntity player) {
         return count(player, LEGS);
+    }
+
+    /** The impaired feet (fractured or destroyed) of {@code player}; a new set. / {@code player} 受损（骨折或损毁）的脚；新集合。 */
+    public static Set<BodyPart> impairedFeet(PlayerEntity player) {
+        return impaired(player, FEET);
+    }
+
+    /** How many feet of {@code player} are impaired, 0..2. / {@code player} 受损的脚的数量，0..2。 */
+    public static int impairedFootCount(PlayerEntity player) {
+        return count(player, FEET);
+    }
+
+    /**
+     * Whether {@code player} may neither sprint nor jump for its legs and feet: an impaired leg or foot and not sedated
+     * ({@link BodyConditionRules#grounded}). Read on both sides, like the rest; false with health mode off.
+     * {@code player} 是否因腿与脚而不能疾跑与跳跃：有受损的腿或脚且未镇静（{@link BodyConditionRules#grounded}）。两端皆可读取；
+     * 血量模式关闭时为 false。
+     */
+    public static boolean isGrounded(PlayerEntity player) {
+        return BodyConditionRules.grounded(impairedLegCount(player), impairedFootCount(player), isSedated(player));
     }
 
     /** The impaired arms (fractured or destroyed) of {@code player}; a new set. / {@code player} 受损（骨折或损毁）的手臂；新集合。 */
@@ -161,9 +187,9 @@ public final class BodyConditions {
     }
 
     /**
-     * Server only: fractures {@code limb} of {@code player} (the Hunter's trap). Returns whether it changed anything:
+     * Server only: fractures {@code limb} (an arm, a leg or a foot) of {@code player} (the Hunter's trap). Returns whether it changed anything:
      * nothing for a part that is no limb, a limb already fractured or destroyed, or a player the pool does not cover.
-     * 仅服务端：让 {@code player} 的 {@code limb} 骨折（猎人的陷阱）。返回是否有变化：不是肢体的部位、已骨折或已损毁的肢体，或
+     * 仅服务端：让 {@code player} 的 {@code limb}（手臂、腿或脚）骨折（猎人的陷阱）。返回是否有变化：不是肢体的部位、已骨折或已损毁的肢体，或
      * 血量池不覆盖的玩家，均不做任何事。
      */
     public static boolean fracture(ServerPlayerEntity player, BodyPart limb) {
@@ -186,9 +212,9 @@ public final class BodyConditions {
     }
 
     /**
-     * Server only: heals one fracture of {@code player}, legs before arms, left before right; returns the limb healed,
-     * or null when none was fractured. Destroyed limbs are not healed.
-     * 仅服务端：治愈 {@code player} 的一处骨折，先腿后臂、先左后右；返回被治愈的肢体，没有骨折时为 null。损毁的肢体不会被治愈。
+     * Server only: heals one fracture of {@code player}, legs, then feet, then arms, left before right; returns the limb
+     * healed, or null when none was fractured. Destroyed limbs are not healed.
+     * 仅服务端：治愈 {@code player} 的一处骨折，先腿、再脚、后臂，先左后右；返回被治愈的肢体，没有骨折时为 null。损毁的肢体不会被治愈。
      */
     public static @Nullable BodyPart healOneFracture(ServerPlayerEntity player) {
         for (BodyPart limb : HEALING_ORDER) {
@@ -202,12 +228,12 @@ public final class BodyConditions {
     /**
      * Server only: the strain of a broken limb: {@code points} body points on {@code limb} alone, down to zero and no
      * further (nothing overflows to another part when the limb is at 0), no armour, asked of no rule, never a wound
-     * ({@link BodyDamageService#damageByCondition}). The arm strain of a hand action and the sedated sprint's leg
-     * strain call it with {@link BodyConditionRules}' numbers. {@link BodyHitOutcome#VOIDED} for a part that is no
+     * ({@link BodyDamageService#damageByCondition}). The arm strain of a hand action and the sedated sprint's and
+     * sedated jump's leg and foot strain call it with {@link BodyConditionRules}' numbers. {@link BodyHitOutcome#VOIDED} for a part that is no
      * limb, no points or a player the pool does not cover.
      * 仅服务端：骨折肢体的劳损：只对 {@code limb} 造成 {@code points} 点部位伤害，扣到零为止（肢体为 0 时不会溢出到其他部位），
-     * 不计护甲，不询问任何规则，绝不算作伤口（{@link BodyDamageService#damageByCondition}）。手部动作的手臂劳损与镇静疾跑的腿部
-     * 劳损以 {@link BodyConditionRules} 的数值调用它。不是肢体的部位、点数为零或血量池不覆盖的玩家返回 {@link BodyHitOutcome#VOIDED}。
+     * 不计护甲，不询问任何规则，绝不算作伤口（{@link BodyDamageService#damageByCondition}）。手部动作的手臂劳损，以及镇静疾跑与
+     * 镇静跳跃的腿部、脚部劳损，以 {@link BodyConditionRules} 的数值调用它。不是肢体的部位、点数为零或血量池不覆盖的玩家返回 {@link BodyHitOutcome#VOIDED}。
      */
     public static BodyHitOutcome strain(ServerPlayerEntity player, BodyPart limb, int points) {
         if (!BodyConditionRules.isLimb(limb) || points <= 0 || !BodyDamageService.applies(player)) {

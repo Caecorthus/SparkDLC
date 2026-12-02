@@ -94,8 +94,13 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
 
     private static final BodyPart[] PARTS = BodyPart.values();
     private static final int ALL_PARTS = (1 << PARTS.length) - 1;
-    private static final int LIMBS = bit(BodyPart.LEFT_ARM) | bit(BodyPart.RIGHT_ARM) | bit(BodyPart.LEFT_LEG)
-            | bit(BodyPart.RIGHT_LEG);
+    /**
+     * The parts that can fracture, arms, legs and feet ({@link BodyConditionRules#isLimb}); the feet's bits (7 and 8)
+     * came with the feet, 2026-12-01, and ride in the same VarInt mask and NBT int.
+     * 能骨折的部位：手臂、腿与脚（{@link BodyConditionRules#isLimb}）；脚的位（7 与 8）随双脚于 2026-12-01 加入，沿用同一个
+     * VarInt 掩码与 NBT 整数。
+     */
+    private static final int LIMBS = limbMask();
 
     private final PlayerEntity player;
     /** Bleeding tier per part, by {@link BodyPart#ordinal()}. / 各部位的出血等级，下标为 {@link BodyPart#ordinal()}。 */
@@ -121,6 +126,12 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
      */
     private int sedatedSprintTicks;
     /**
+     * Server only, neither saved nor synced: the same count for the feet, with a fractured foot, since the last foot
+     * strain; counted apart from the legs' so each keeps its own interval.
+     * 仅服务端，不保存也不同步：脚的同类计数，在有骨折的脚时计，自上次脚部劳损以来；与腿的计数分开，使两者各守自己的间隔。
+     */
+    private int sedatedFootSprintTicks;
+    /**
      * Server only, neither saved nor synced: the server tick of the last arm strain roll, so one click that fires
      * several callbacks rolls once ({@link BodyConditionArmStrain}); -1 for none.
      * 仅服务端，不保存也不同步：上一次手臂劳损掷骰所在的服务端刻，使一次点击触发多个回调时只掷一次
@@ -142,6 +153,16 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
 
     static int bit(BodyPart part) {
         return 1 << part.ordinal();
+    }
+
+    private static int limbMask() {
+        int mask = 0;
+        for (BodyPart part : PARTS) {
+            if (BodyConditionRules.isLimb(part)) {
+                mask |= bit(part);
+            }
+        }
+        return mask;
     }
 
     /**
@@ -340,6 +361,15 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         return sedatedSprintTicks;
     }
 
+    /** One more sedated sprint tick with a fractured foot; returns the new count. / 再记一刻有骨折脚的镇静疾跑；返回新的计数。 */
+    int advanceSedatedFootSprintTicks() {
+        return ++sedatedFootSprintTicks;
+    }
+
+    void resetSedatedFootSprintTicks() {
+        sedatedFootSprintTicks = 0;
+    }
+
     /**
      * Claims the arm strain roll of server tick {@code tick}: true the first time in that tick, false after.
      * 占用服务端刻 {@code tick} 的手臂劳损掷骰：该刻第一次为 true，之后为 false。
@@ -363,6 +393,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         fractures = 0;
         painTicks = 0;
         sedatedSprintTicks = 0;
+        sedatedFootSprintTicks = 0;
         lastArmStrainRollTick = -1L;
         if (tierSeen) {
             owe(SYNC_ALL);

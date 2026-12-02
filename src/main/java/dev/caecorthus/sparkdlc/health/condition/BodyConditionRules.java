@@ -15,8 +15,9 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
  * that was not bleeding takes the tier {@code r}, a part already bleeding rises by {@code r} ({@link #tierAfter}).
  * Minor and moderate bleeding of a part stop by themselves after {@link #bleedSelfStopTicks(int)} from that part's
  * last bleeding wound or the last lowering of its tier. A limb that is neither fractured nor destroyed fractures with probability
- * {@code 1 - exp(-k * max(0, d - 5) / 30)} ({@link #fractureChance}). The leg, arm and stomach numbers at the end are
- * read by the features that apply those penalties.</p>
+ * {@code 1 - exp(-k * max(0, d - 5) / 30)} ({@link #fractureChance}). A limb is an arm, a leg or a foot
+ * ({@link #isLimb}; the feet came 2026-12-01 and fracture, strain, hurt and heal like the other limbs). The leg, foot,
+ * arm and stomach numbers at the end are read by the features that apply those penalties.</p>
  *
  * 伤病状态的所有者数值与公式（所有者 2026-12-01），全部常量集中于此以便调整。纯逻辑：不访问 Minecraft 世界，两端与普通单元
  * 测试均可使用。所有随机数都以 {@code u} 传入，在 {@code [0, 1)} 上均匀分布。
@@ -27,7 +28,8 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
  * 一个部位上掷出 {@code r = floor(k * d / 35 + u)}，限制在 {@code 0..4}（{@link #bleedRoll}）：原本未出血的部位取等级
  * {@code r}，已在出血的部位则增加 {@code r}（{@link #tierAfter}）。某部位的小流血与中等出血自该部位最近一次出血伤口或最近一次
  * 降级起 {@link #bleedSelfStopTicks(int)} 刻后自行止住。既未骨折也未损毁的四肢以 {@code 1 - exp(-k * max(0, d - 5) / 30)} 的概率
- * 骨折（{@link #fractureChance}）。末尾的腿、手臂与胃部数值由施加这些惩罚的功能读取。</p>
+ * 骨折（{@link #fractureChance}）。肢体指手臂、腿或脚（{@link #isLimb}；双脚于 2026-12-01 加入，与其他肢体一样会骨折、劳损、
+ * 疼痛与被治疗）。末尾的腿、脚、手臂与胃部数值由施加这些惩罚的功能读取。</p>
  */
 public final class BodyConditionRules {
     /** The highest bleeding tier, catastrophic. / 最高出血等级：灾难性出血。 */
@@ -76,7 +78,10 @@ public final class BodyConditionRules {
 
     // ---- For the features that apply the penalties (not applied here) / 供施加惩罚的功能使用（此处不施加） ----
 
-    /** Speed multiplier with one impaired leg (no sprint, no jump either). / 一条腿受损时的速度倍率（同时不能疾跑、不能跳跃）。 */
+    /**
+     * Speed multiplier with one impaired leg (no sprint, no jump either); it multiplies with the foot multiplier.
+     * 一条腿受损时的速度倍率（同时不能疾跑、不能跳跃）；与脚的倍率相乘。
+     */
     public static final double ONE_LEG_SPEED_MULTIPLIER = 0.4;
     /** Speed multiplier with two impaired legs. / 两条腿受损时的速度倍率。 */
     public static final double TWO_LEGS_SPEED_MULTIPLIER = 0.15;
@@ -84,6 +89,24 @@ public final class BodyConditionRules {
     public static final int SEDATED_SPRINT_LEG_STRAIN_POINTS = 2;
     /** ... every this many ticks (3 s). / ……每隔这么多刻（3 秒）。 */
     public static final int SEDATED_SPRINT_LEG_STRAIN_INTERVAL_TICKS = 60;
+    /**
+     * Speed multiplier with one impaired foot (owner 2026-12-01; no sprint, no jump either), multiplied with the leg
+     * multiplier: one leg and one foot are 0.4 × 0.6.
+     * 一只脚受损时的速度倍率（所有者 2026-12-01；同时不能疾跑、不能跳跃），与腿的倍率相乘：一条腿加一只脚为 0.4 × 0.6。
+     */
+    public static final double ONE_FOOT_SPEED_MULTIPLIER = 0.6;
+    /** Speed multiplier with two impaired feet. / 两只脚受损时的速度倍率。 */
+    public static final double TWO_FEET_SPEED_MULTIPLIER = 0.4;
+    /** While sedated, sprinting deals this many body points to each fractured foot ... / 镇静时疾跑对每只骨折的脚造成的点数…… */
+    public static final int SEDATED_SPRINT_FOOT_STRAIN_POINTS = 1;
+    /** ... every this many ticks (3 s), counted on its own. / ……每隔这么多刻（3 秒），单独计数。 */
+    public static final int SEDATED_SPRINT_FOOT_STRAIN_INTERVAL_TICKS = 60;
+    /**
+     * While sedated (the only state in which a broken leg or foot can jump), each jump deals this many body points to
+     * each fractured leg and each fractured foot (owner 2026-12-01), contained.
+     * 镇静时（骨折的腿或脚只有此时能跳），每次跳跃对每条骨折的腿与每只骨折的脚造成这么多点部位伤害（所有者 2026-12-01），受限写入。
+     */
+    public static final int SEDATED_JUMP_STRAIN_POINTS = 3;
     /** Chance that a hand action strains the arm, with one impaired arm. / 一条手臂受损时，手部动作造成劳损的概率。 */
     public static final double ONE_ARM_STRAIN_CHANCE = 0.4;
     /** Body points of that strain on the fractured arm. / 该劳损对骨折手臂造成的点数。 */
@@ -100,9 +123,14 @@ public final class BodyConditionRules {
     private BodyConditionRules() {
     }
 
-    /** Whether {@code part} is a limb (an arm or a leg). / {@code part} 是否为四肢（手臂或腿）。 */
+    /**
+     * Whether {@code part} is a limb: an arm, a leg or a foot. Everything a limb has, a foot has too (fracture rolls,
+     * fracture, strain, pain, the splint, the tourniquet); what only arms or only legs have asks {@link #isArm} or
+     * {@link #isLeg}. / {@code part} 是否为肢体：手臂、腿或脚。肢体有的，脚也都有（骨折骰、骨折、劳损、疼痛、夹板、止血带）；
+     * 只属于手臂或只属于腿的规则询问 {@link #isArm} 或 {@link #isLeg}。
+     */
     public static boolean isLimb(BodyPart part) {
-        return isArm(part) || isLeg(part);
+        return isArm(part) || isLeg(part) || isFoot(part);
     }
 
     public static boolean isArm(BodyPart part) {
@@ -111,6 +139,10 @@ public final class BodyConditionRules {
 
     public static boolean isLeg(BodyPart part) {
         return part == BodyPart.LEFT_LEG || part == BodyPart.RIGHT_LEG;
+    }
+
+    public static boolean isFoot(BodyPart part) {
+        return part == BodyPart.LEFT_FOOT || part == BodyPart.RIGHT_FOOT;
     }
 
     /** {@code tier} limited to {@code 0..4}. / 把 {@code tier} 限制在 {@code 0..4}。 */
@@ -216,8 +248,8 @@ public final class BodyConditionRules {
     }
 
     /**
-     * Pain: an impaired limb (fractured or destroyed) or a destroyed stomach, and not sedated.
-     * 疼痛：有受损的肢体（骨折或损毁）或胃部损毁，且未处于镇静。
+     * Pain: an impaired limb (an arm, a leg or a foot, fractured or destroyed) or a destroyed stomach, and not sedated.
+     * 疼痛：有受损的肢体（手臂、腿或脚，骨折或损毁）或胃部损毁，且未处于镇静。
      */
     public static boolean inPain(int impairedLimbs, boolean stomachDestroyed, boolean sedated) {
         return !sedated && (impairedLimbs > 0 || stomachDestroyed);
@@ -239,6 +271,27 @@ public final class BodyConditionRules {
     /** Speed multiplier for {@code impairedLegs} legs (1 for none). / {@code impairedLegs} 条腿受损时的速度倍率（无则为 1）。 */
     public static double legSpeedMultiplier(int impairedLegs) {
         return impairedLegs <= 0 ? 1.0 : impairedLegs == 1 ? ONE_LEG_SPEED_MULTIPLIER : TWO_LEGS_SPEED_MULTIPLIER;
+    }
+
+    /** Speed multiplier for {@code impairedFeet} feet (1 for none). / {@code impairedFeet} 只脚受损时的速度倍率（无则为 1）。 */
+    public static double footSpeedMultiplier(int impairedFeet) {
+        return impairedFeet <= 0 ? 1.0 : impairedFeet == 1 ? ONE_FOOT_SPEED_MULTIPLIER : TWO_FEET_SPEED_MULTIPLIER;
+    }
+
+    /**
+     * The whole speed multiplier of impaired legs and feet: the two multiply (two legs and two feet: 0.15 × 0.4).
+     * 腿与脚受损时的总速度倍率：两者相乘（两条腿加两只脚：0.15 × 0.4）。
+     */
+    public static double speedMultiplier(int impairedLegs, int impairedFeet) {
+        return legSpeedMultiplier(impairedLegs) * footSpeedMultiplier(impairedFeet);
+    }
+
+    /**
+     * Whether impaired legs or feet keep a player from sprinting and jumping: any of them, unless sedated.
+     * 受损的腿或脚是否让玩家不能疾跑与跳跃：只要有一处受损即是，镇静时除外。
+     */
+    public static boolean grounded(int impairedLegs, int impairedFeet, boolean sedated) {
+        return !sedated && (impairedLegs > 0 || impairedFeet > 0);
     }
 
     /** Chance that a hand action strains an arm, for {@code impairedArms} arms. / {@code impairedArms} 条手臂受损时手部动作造成劳损的概率。 */

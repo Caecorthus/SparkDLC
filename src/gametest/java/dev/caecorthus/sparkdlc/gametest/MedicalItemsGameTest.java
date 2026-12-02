@@ -332,6 +332,67 @@ public final class MedicalItemsGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * The feet (2026-12-01) are limbs to the medical items: the splint's order is legs, feet, arms; the tourniquet, the
+     * splint and the surgery kits take a foot; a medkit heals the feet with the abdomen and limbs; the injector brings a
+     * destroyed foot to 10.
+     * 双脚（2026-12-01）对医疗物品而言是肢体：夹板的顺序为腿、脚、手臂；止血带、夹板与手术包可用于脚；急救包与腹部、肢体一起治疗脚；
+     * 再生强效剂把损毁的脚恢复到 10。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theFeetAreTreatedLikeLimbs(TestContext context) {
+        MedicalBodyState healthy = MedicalBodyState.healthy();
+        check(MedicalRules.pickTarget(MedicalKind.SPLINT, healthy.withFractured(BodyPart.RIGHT_FOOT, true)
+                .withFractured(BodyPart.LEFT_ARM, true)) == BodyPart.RIGHT_FOOT, "feet before arms");
+        check(MedicalRules.pickTarget(MedicalKind.SPLINT, healthy.withFractured(BodyPart.LEFT_FOOT, true)
+                .withFractured(BodyPart.RIGHT_LEG, true)) == BodyPart.RIGHT_LEG, "legs before feet");
+        expect(MedicalRules.check(MedicalKind.SPLINT, healthy.withFractured(BodyPart.LEFT_FOOT, true),
+                BodyPart.LEFT_FOOT, 1), MedicalCheck.OK, "a splint on a foot");
+        expect(MedicalRules.check(MedicalKind.TOURNIQUET, healthy, BodyPart.LEFT_FOOT, 1),
+                MedicalCheck.NOTHING_TO_TREAT, "a foot is a limb to the tourniquet");
+        MedicalBodyState feet = healthy.withHealth(BodyPart.RIGHT_FOOT, 0).withHealth(BodyPart.LEFT_FOOT, 0);
+        check(MedicalRules.pickTarget(MedicalKind.FIELD_SURGERY_KIT, feet) == BodyPart.LEFT_FOOT,
+                "surgery finds a destroyed foot, left first");
+        check(MedicalRules.pickTarget(MedicalKind.PRO_SURGERY_KIT, feet.withHealth(BodyPart.RIGHT_LEG, 0))
+                == BodyPart.RIGHT_LEG, "surgery takes a leg before a foot");
+        List<BodyPart> order = MedicalRules.healOrder(healthy, null);
+        check(order.size() == BodyPart.values().length && order.indexOf(BodyPart.LEFT_FOOT) > order.indexOf(BodyPart.CHEST)
+                && order.indexOf(BodyPart.RIGHT_FOOT) == order.size() - 1, "the feet heal with the second group: " + order);
+        check(MedicalRules.fieldSurgeryMax(BodyPart.LEFT_FOOT.maxHealth()) == 16, "a foot's 20 becomes 16");
+
+        Round round = new Round(context, "feet");
+        try {
+            round.begin(true);
+            BodyConditions.fracture(round.player, BodyPart.LEFT_FOOT);
+            ItemStack splint = stack(MedicalKind.SPLINT);
+            expect(MedicalTreatments.apply(round.player, splint, MedicalKind.SPLINT, null), MedicalCheck.OK,
+                    "the splint picks the foot");
+            check(!round.condition.isFractured(BodyPart.LEFT_FOOT) && splint.isEmpty(), "the foot is set");
+
+            round.bleed(BodyPart.RIGHT_FOOT, 3);
+            expect(MedicalTreatments.apply(round.player, stack(MedicalKind.TOURNIQUET), MedicalKind.TOURNIQUET,
+                    BodyPart.RIGHT_FOOT), MedicalCheck.OK, "a tourniquet on the foot");
+            check(round.condition.bleedingTier(BodyPart.RIGHT_FOOT) == 0
+                    && round.body.health(BodyPart.RIGHT_FOOT) == 20 - MedicalRules.TOURNIQUET_LIMB_DAMAGE,
+                    "the foot stopped and took 10: " + round.body.health(BodyPart.RIGHT_FOOT));
+
+            round.body.setHealth(BodyPart.LEFT_FOOT, 0);
+            expect(MedicalTreatments.apply(round.player, stack(MedicalKind.FIELD_SURGERY_KIT),
+                    MedicalKind.FIELD_SURGERY_KIT, null), MedicalCheck.OK, "field surgery on the foot");
+            check(round.body.health(BodyPart.LEFT_FOOT) == 1 && round.body.maxHealth(BodyPart.LEFT_FOOT) == 16,
+                    "1 HP, max 20 → 16");
+
+            round.body.setHealth(BodyPart.RIGHT_FOOT, 0);
+            expect(MedicalTreatments.apply(round.player, stack(MedicalKind.REGEN_INJECTOR), MedicalKind.REGEN_INJECTOR,
+                    null), MedicalCheck.OK, "injector");
+            check(round.body.health(BodyPart.RIGHT_FOOT) == MedicalRules.REGEN_INJECTOR_RESTORED_HEALTH
+                    && round.body.maxHealth(BodyPart.LEFT_FOOT) == 20, "the destroyed foot at 10, the foot's max back");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
     /** Sedation takes the longer of what is left and the dose; the tranquilizer lifts the mood. / 镇静取较长者。 */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void sedativesKeepTheLongerSedation(TestContext context) {

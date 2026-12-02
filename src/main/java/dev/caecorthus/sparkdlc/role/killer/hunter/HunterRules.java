@@ -83,6 +83,12 @@ public final class HunterRules {
      * armour. / 血量模式（所有者 2026-12-01）：捕兽夹对其折断的那条腿造成的部位伤害点数，只作用于这条腿且不计护甲。
      */
     public static final int TRAP_LEG_DAMAGE_POINTS = 40;
+    /**
+     * Health mode (owner 2026-12-01, with the feet): the body points a trap deals the foot on the side of the leg it
+     * breaks, which it fractures too; on that foot alone and through no armour.
+     * 血量模式（所有者 2026-12-01，随双脚加入）：捕兽夹对所折断的腿同侧的脚造成的部位伤害点数，这只脚同样骨折；只作用于这只脚且不计护甲。
+     */
+    public static final int TRAP_FOOT_DAMAGE_POINTS = 10;
     // Class 1 dismantling is a channel: five seconds of held right-clicks in range, and a gap longer than the press
     // timeout restarts it (owner 2026-11-11). Every accepted press but the one that finishes the channel floors the
     // dismantler's carried items at the press timeout plus one tick, so they stay locked for exactly as long as the

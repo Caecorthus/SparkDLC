@@ -58,12 +58,13 @@ public final class HunterPlayerComponent implements AutoSyncedComponent, ServerT
      * The injury of a trap catch: the root, then the fracture, which an active Bone Setting absorbs (and is spent on).
      * With health mode off (or for a player the body pool does not cover) the fracture is one more layer, as it always
      * was. With health mode on (owner 2026-12-01) no layer is added, so neither the layer slow nor the layer sprint
-     * lock applies; instead {@link HunterTrapLegInjury} fractures one leg and deals that leg
-     * {@link HunterRules#TRAP_LEG_DAMAGE_POINTS}; Bone Setting then absorbs only the fracture, the damage still lands.
+     * lock applies; instead {@link HunterTrapLegInjury} fractures one leg and the foot on its side and deals them
+     * {@link HunterRules#TRAP_LEG_DAMAGE_POINTS} and {@link HunterRules#TRAP_FOOT_DAMAGE_POINTS}; Bone Setting then
+     * absorbs both fractures (one catch, one decision), the damage still lands.
      * 被捕兽夹夹住的伤害：先禁锢，再骨折，生效中的正骨会吸收骨折（并被消耗）。血量模式关闭时（或部位血量池不覆盖该玩家时），
      * 骨折照旧是再加一层。血量模式开启时（所有者 2026-12-01）不加骨折层，因此骨折层的减速与禁止疾跑都不生效；改由
-     * {@link HunterTrapLegInjury} 让一条腿骨折并对这条腿造成 {@link HunterRules#TRAP_LEG_DAMAGE_POINTS} 点伤害；此时正骨只吸收
-     * 骨折，伤害照常落下。
+     * {@link HunterTrapLegInjury} 让一条腿及其同侧的脚骨折，并分别造成 {@link HunterRules#TRAP_LEG_DAMAGE_POINTS} 与
+     * {@link HunterRules#TRAP_FOOT_DAMAGE_POINTS} 点伤害；此时正骨吸收这两处骨折（一次夹住，一次判定），伤害照常落下。
      */
     public HunterInjuryState.FractureApplication applyTrapInjury() {
         injury.rootFor(HunterRules.TRAP_ROOT_TICKS);

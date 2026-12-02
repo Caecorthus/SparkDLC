@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.health;
 
-import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -42,16 +41,21 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>Armour is per part ({@link #damageThroughArmor}). A part is protected only by the piece worn in the equipment
  * slot that covers it ({@link BodyArmorSlot}: head; chest for chest, abdomen and both arms; legs; the feet slot
- * covers nothing, the pool has no feet), and only if that stack carries {@code sparkdlc:body_armor}
- * ({@link BodyArmor}); vanilla armour points and the armour attributes are not read, they stay 0 so the vanilla
- * armour bar stays empty. The piece's base values, scaled by its durability left and its slot's coefficients, go
- * through vanilla's armour formula on the vanilla amount of the hit ({@link BodyDamageRules#passThrough}), and each
- * target part's share of the body damage is multiplied by its own factor. A source in {@code BYPASSES_ARMOR} (fall,
+ * covers nothing, the pool has no feet), by the vanilla armour and armour toughness that stack's own attribute
+ * modifiers give in that slot ({@link BodyArmor#of}; owner 2026-12-01: any worn piece counts, vanilla armour too, and
+ * a piece that gives neither protects nothing). The piece's base values, scaled by its durability left and its slot's
+ * coefficients, go through vanilla's armour formula on the vanilla amount of the hit
+ * ({@link BodyDamageRules#passThrough}), and each target part's share of the body damage is multiplied by its own
+ * factor. A source in {@code BYPASSES_ARMOR} (fall,
  * drowning, burning, magic, …) ignores armour and wears nothing, as in vanilla. A piece that reduced a share loses
  * one durability per vanilla damage point that landed on what it covers ({@link BodyDamageRules#armorWear}), by
  * vanilla's {@code ItemStack.damage}, so it breaks like any armour; the reduction of a hit is from the durability
- * before that hit's wear, and the wear comes before the kill. Nothing else wears such a piece:
- * {@code mixin.health.LivingEntityBodyArmorWearMixin} keeps vanilla's own armour wear off it.</p>
+ * before that hit's wear, and the wear comes before the kill. Vanilla never reduces or wears for the same hit: the
+ * hook cancels {@code applyDamage}, and with it vanilla's {@code applyArmorToDamage} and {@code damageArmor}, for
+ * every player the pool covers; the one vanilla wear left ahead of that, {@code damageHelmet} in {@code damage()}, is
+ * kept off any piece the pool counts as armour ({@link #keepsVanillaWearOff},
+ * {@code mixin.health.LivingEntityBodyArmorWearMixin}). Vanilla's own quarter off a helmeted head for an anvil or a falling block (also in {@code damage()}, for any head
+ * item) still comes first, as it always did.</p>
  *
  * <p>A hit with an amount of its own for each part ({@link #damageEachPartThroughArmor}) is what an area weapon
  * calls, once per victim, with everything about the hit in that one call; its armour is the same, on the sum of the
@@ -85,13 +89,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 说明这次受击折合多少伤害、受害者因何而死；本类不涉及任何武器。</p>
  *
  * <p>护甲按部位计算（{@link #damageThroughArmor}）。一个部位只受覆盖它的装备槽里那一件穿戴物保护（{@link BodyArmorSlot}：
- * 头部；胸部槽覆盖胸、腹与双臂；腿部；脚部槽不覆盖任何部位，血量池没有脚），并且该物品堆必须带有 {@code sparkdlc:body_armor}
- * （{@link BodyArmor}）；原版护甲点数与护甲属性不参与，它们保持为 0，原版护甲条因此保持为空。穿戴物的基础值按剩余耐久与槽位系数
+ * 头部；胸部槽覆盖胸、腹与双臂；腿部；脚部槽不覆盖任何部位，血量池没有脚），数值取该物品堆自身属性修饰符在这个槽位给出的原版
+ * 护甲与护甲韧性（{@link BodyArmor#of}；所有者 2026-12-01：任何穿戴物都算，包括原版护甲；两者皆无的穿戴物不提供防护）。穿戴物的基础值按剩余耐久与槽位系数
  * 缩放后，连同这次受击的原版伤害量代入原版护甲公式（{@link BodyDamageRules#passThrough}），每个目标部位分到的部位伤害再乘以各自
  * 的系数。属于 {@code BYPASSES_ARMOR} 的来源（摔落、溺水、着火、魔法等）无视护甲，也不损耗耐久，与原版一致。减免过份额的穿戴物，
  * 每有一点原版伤害落在其覆盖的部位上就损耗一点耐久（{@link BodyDamageRules#armorWear}），经由原版 {@code ItemStack.damage}，
- * 因此会像普通护甲一样损坏；一次受击的减免按这次损耗之前的耐久计算，损耗先于击杀。除此之外没有任何东西会损耗这类穿戴物：
- * {@code mixin.health.LivingEntityBodyArmorWearMixin} 把原版自身的护甲损耗挡在它之外。</p>
+ * 因此会像普通护甲一样损坏；一次受击的减免按这次损耗之前的耐久计算，损耗先于击杀。原版不会对同一击再减免或损耗一次：对血量池
+ * 覆盖的每名玩家，钩子取消了 {@code applyDamage}，连同其中原版的 {@code applyArmorToDamage} 与 {@code damageArmor}；在此之前唯一
+ * 剩下的原版损耗，即 {@code damage()} 中的 {@code damageHelmet}，不作用于血量池视为护甲的任何穿戴物（{@link #keepsVanillaWearOff}，
+ * {@code mixin.health.LivingEntityBodyArmorWearMixin}）。原版对戴着头部物品时铁砧或下落方块伤害先减去四分之一（同在
+ * {@code damage()} 中，任何头部物品都会触发）仍一如既往地先行生效。</p>
  *
  * <p>为每个部位各给一个数值的受击（{@link #damageEachPartThroughArmor}）供范围武器调用：每名受害者一次，这一击的全部信息都在
  * 这一次调用里；护甲规则相同，按各数值之和计算，击杀则是调用方自己的击杀调用。</p>
@@ -675,7 +682,7 @@ public final class BodyDamageService {
      * the armour the victim wears (see the class comment): {@link BodyDamageRules#fromVanilla} body points, each
      * target's share behind its own pass-through factor ({@link #armorPassThrough}), then the wear of every piece
      * that reduced a share, then the kill as in {@link #damage} when the pool is lethal. A source in
-     * {@code BYPASSES_ARMOR}, or a victim who wears no {@code sparkdlc:body_armor} piece, is exactly
+     * {@code BYPASSES_ARMOR}, or a victim who wears no piece that protects ({@link BodyArmor#protects}), is exactly
      * {@link #damage} of the same body points. {@code source} decides only whether armour is bypassed; who the
      * killer is and why are the caller's {@code killer} and {@code deathReason}. Not gated ({@link #applies}); this
      * is what a weapon that deals body damage calls when it has nothing more to say about its hit (no origin, no
@@ -684,7 +691,7 @@ public final class BodyDamageService {
      * 来自 {@code source}、原版伤害量为 {@code amount} 的一击落在 {@code victim} 的 {@code targets} 上，并经过其穿戴的护甲
      * （见类注释）：折算为 {@link BodyDamageRules#fromVanilla} 点部位伤害，每个目标部位的份额先乘以各自的穿透系数
      * （{@link #armorPassThrough}），然后损耗每件减免过份额的穿戴物，最后在血量池致死时按 {@link #damage} 的方式击杀。
-     * 来源属于 {@code BYPASSES_ARMOR}，或受害者没有穿戴任何带 {@code sparkdlc:body_armor} 的物品时，与同等点数的
+     * 来源属于 {@code BYPASSES_ARMOR}，或受害者没有穿戴任何提供防护的物品（{@link BodyArmor#protects}）时，与同等点数的
      * {@link #damage} 完全一致。{@code source} 只决定是否无视护甲；凶手与死因由调用方的 {@code killer} 与 {@code deathReason}
      * 给出。不做开关判断（{@link #applies}）；造成部位伤害的武器在对这一击没有更多说明时调用它（没有来源位置、没有穿透：否则用
      * {@link #land(BodyHit, Runnable)}）。先询问规则，返回值说明发生了什么。
@@ -842,18 +849,20 @@ public final class BodyDamageService {
     /**
      * The pass-through factor of each part of {@code victim} (indexed by {@link BodyPart#ordinal()}) for a hit of
      * the vanilla damage {@code amount} that does not bypass armour, from what is worn right now: 1 for a part whose
-     * slot holds no {@code sparkdlc:body_armor} piece, {@link BodyDamageRules#passThrough} of the piece's base
-     * values and durability left otherwise. Null when no part is protected. Reads only; wears nothing.
+     * slot holds no piece that protects ({@link BodyArmor#of} of the stack in that slot),
+     * {@link BodyDamageRules#passThrough} of the piece's base values and durability left otherwise. Null when no part
+     * is protected. Reads only; wears nothing.
      * {@code victim} 各部位（以 {@link BodyPart#ordinal()} 为下标）对一次不无视护甲、原版伤害量为 {@code amount} 的受击的穿透
-     * 系数，按此刻的穿戴计算：所在槽位没有带 {@code sparkdlc:body_armor} 的物品时为 1，否则为该物品基础值与剩余耐久代入
+     * 系数，按此刻的穿戴计算：所在槽位没有提供防护的物品（该槽位物品堆的 {@link BodyArmor#of}）时为 1，否则为该物品基础值与剩余耐久代入
      * {@link BodyDamageRules#passThrough} 的结果。没有任何部位受保护时返回 null。只读，不损耗任何东西。
      */
     public static float @Nullable [] armorPassThrough(ServerPlayerEntity victim, float amount) {
         float[] passThrough = null;
         for (BodyArmorSlot slot : ARMOR_SLOTS) {
-            ItemStack piece = victim.getEquippedStack(equipmentSlot(slot));
-            BodyArmor armor = piece.get(SparkDlcDataComponents.BODY_ARMOR);
-            if (armor == null) {
+            EquipmentSlot equipmentSlot = equipmentSlot(slot);
+            ItemStack piece = victim.getEquippedStack(equipmentSlot);
+            BodyArmor armor = BodyArmor.of(piece, equipmentSlot);
+            if (!armor.protects()) {
                 continue;
             }
             float ratio = piece.isDamageable()
@@ -872,6 +881,29 @@ public final class BodyDamageService {
             }
         }
         return passThrough;
+    }
+
+    /**
+     * Whether vanilla's own armour wear ({@code LivingEntity.damageEquipment}) must leave {@code stack}, worn by
+     * {@code wearer} in {@code slot}, alone, so that every piece is worn exactly once per hit: always for a
+     * {@link WornOnlyByBodyDamage} item; and, for a player the pool covers ({@link #applies}), for any piece the pool
+     * counts as armour in a slot it reads ({@link BodyArmor#protects}), since body damage wears that piece for the
+     * same hit. Only {@code damageHelmet} can reach such a player (the hook cancels {@code applyDamage}, and with it
+     * {@code damageArmor}). Everywhere else vanilla armour wears as in vanilla. Side-safe; false on the client.
+     * 原版自身的护甲损耗（{@code LivingEntity.damageEquipment}）是否必须放过 {@code wearer} 穿在 {@code slot} 的 {@code stack}，
+     * 使每件穿戴物每次受击只损耗一次：{@link WornOnlyByBodyDamage} 物品始终如此；对血量池覆盖的玩家（{@link #applies}），凡是
+     * 在血量池读取的槽位中被视为护甲的穿戴物（{@link BodyArmor#protects}）也如此，因为部位伤害会为同一击损耗它。能落到这类玩家
+     * 身上的只有 {@code damageHelmet}（钩子取消了 {@code applyDamage}，连同 {@code damageArmor}）。其余情况下原版护甲照原版损耗。
+     * 两端安全；客户端恒为 false。
+     */
+    public static boolean keepsVanillaWearOff(LivingEntity wearer, ItemStack stack, EquipmentSlot slot) {
+        if (stack.getItem() instanceof WornOnlyByBodyDamage) {
+            return true;
+        }
+        return wearer instanceof ServerPlayerEntity player
+                && (slot == EquipmentSlot.HEAD || slot == EquipmentSlot.CHEST || slot == EquipmentSlot.LEGS)
+                && applies(player)
+                && BodyArmor.of(stack, slot).protects();
     }
 
     private static float[] unarmored() {

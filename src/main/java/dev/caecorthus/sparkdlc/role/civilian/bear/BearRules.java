@@ -52,13 +52,14 @@ public final class BearRules {
     public static final int PRICE_SMOKE_ROUND = 75;
     public static final int RYS_T_STOCK = 1;
     /**
-     * The Rys-T as body armour for the head ({@code sparkdlc:body_armor} base values, read by the body-health pool
-     * only) and its durability (owner 2026-11-30). The ricochet does not depend on either.
-     * Rys-T 作为头部的部位护甲（{@code sparkdlc:body_armor} 基础值，只由部位血量池读取）及其耐久（所有者 2026-11-30）。
-     * 跳弹与两者均无关。
+     * The Rys-T's vanilla head armour and toughness (its attribute modifiers, owner 2026-12-01; the body-health pool
+     * reads them as the head's base values) and its durability (owner 2026-11-30). The ricochet does not depend on
+     * either.
+     * Rys-T 的原版头部护甲与韧性（其属性修饰符，所有者 2026-12-01；部位血量池把它们读作头部的基础值）及其耐久
+     * （所有者 2026-11-30）。跳弹与两者均无关。
      */
-    public static final float RYS_T_BODY_ARMOR = 2.5F;
-    public static final float RYS_T_BODY_TOUGHNESS = 2.0F;
+    public static final float RYS_T_ARMOR = 2.5F;
+    public static final float RYS_T_TOUGHNESS = 2.0F;
     public static final int RYS_T_DURABILITY = 70;
     public static final int EARPLUGS_STOCK = 1;
 

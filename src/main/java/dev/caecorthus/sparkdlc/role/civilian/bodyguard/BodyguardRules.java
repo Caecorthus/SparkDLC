@@ -20,17 +20,17 @@ public final class BodyguardRules {
     public static final int SHIELD_PRICE = 100;
     public static final int ENTRY_STOCK = 1;
     /**
-     * The vest as body armour for the chest, abdomen and arms ({@code sparkdlc:body_armor} base values, read by the
-     * body-health pool only) and its durability (owner 2026-11-30). Its vanilla armour points stay 0. For a victim the
-     * pool covers the vest is armour only (owner 2026-11-30): it no longer stops a kill. With health mode off, or for a
-     * victim outside the pool, it still stops one kill and then breaks, whatever durability it had left
+     * The vest's vanilla chest armour and toughness (its attribute modifiers, owner 2026-12-01; the body-health pool
+     * reads them as the base values of the chest, abdomen and arms) and its durability (owner 2026-11-30). For a
+     * victim the pool covers the vest is armour only (owner 2026-11-30): it no longer stops a kill. With health mode
+     * off, or for a victim outside the pool, it still stops one kill and then breaks, whatever durability it had left
      * ({@code BodyguardProtectionService.vestStopsKills}).
-     * 防弹衣作为胸、腹与双臂的部位护甲（{@code sparkdlc:body_armor} 基础值，只由部位血量池读取）及其耐久（所有者 2026-11-30）。
-     * 它的原版护甲点数仍为 0。对血量池覆盖的受害者，防弹衣只是护甲（所有者 2026-11-30）：不再挡下击杀。血量模式关闭时、或受害者
+     * 防弹衣的原版胸部护甲与韧性（其属性修饰符，所有者 2026-12-01；部位血量池把它们读作胸、腹与双臂的基础值）及其耐久
+     * （所有者 2026-11-30）。对血量池覆盖的受害者，防弹衣只是护甲（所有者 2026-11-30）：不再挡下击杀。血量模式关闭时、或受害者
      * 不在血量池覆盖范围内时，它仍挡下一次击杀后报废，与剩余耐久无关（{@code BodyguardProtectionService.vestStopsKills}）。
      */
-    public static final float VEST_BODY_ARMOR = 8.0F;
-    public static final float VEST_BODY_TOUGHNESS = 3.0F;
+    public static final float VEST_ARMOR = 8.0F;
+    public static final float VEST_TOUGHNESS = 3.0F;
     public static final int VEST_DURABILITY = 110;
 
     /** Coins lost when the protected target dies. / 保护目标死亡时扣除的金币。 */

@@ -5,7 +5,6 @@ import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetDeathCauseGroup;
 import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetPlayerComponent.NecrologyEntry;
 import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetPlayerComponent.ProphecyRecord;
-import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.ArrayList;
@@ -88,18 +87,22 @@ public final class ProphetNecrologyBookScreen extends Screen {
         client.setScreen(new ProphetNecrologyBookScreen(Tab.NAMES));
     }
 
-    /** Living, playing, non-spectating Prophet in an active round on a confirmed server. / 已确认服务器上、进行中的对局里存活且非旁观的先知。 */
+    /**
+     * A living, playing, non-spectating participant of an active round on a confirmed server, whatever the role
+     * (owner 2026-12-01: the Necrology opens for whoever holds it; the server's use gate reads no role either).
+     * 已确认服务器上、进行中的对局里存活且非旁观的参与者，不论职业（所有者 2026-12-01：亡者名录为任何持有者打开；
+     * 服务端的使用判定同样不读取职业）。
+     */
     public static boolean isEligible(@Nullable PlayerEntity player) {
         if (!SparkDlcServerConnection.isConfirmedServer() || player == null) {
             return false;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
-        // ACTIVE only, like the Prophecy gate: STOPPING already ends the round for the Prophet.
-        // 与预言门禁一致只认 ACTIVE：STOPPING 时本局对先知而言已结束。
+        // ACTIVE only, like the Prophecy gate: STOPPING already ends the round for the reader.
+        // 与预言门禁一致只认 ACTIVE：STOPPING 时本局对阅读者而言已结束。
         return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                 && GameFunctions.isPlayerPlayingAndAlive(player)
-                && !GameFunctions.isPlayerSpectatingOrCreative(player)
-                && ProphetRules.isProphet(game.getRole(player));
+                && !GameFunctions.isPlayerSpectatingOrCreative(player);
     }
 
     @Override

@@ -195,6 +195,24 @@ public final class ProphetPlayerComponent
         syncOwner();
     }
 
+    /** {@link ProphetPlayerState#endSense}; syncs the owner only on a change. / 仅在有变化时同步给拥有者。 */
+    void endSense() {
+        if (state.endSense()) {
+            syncOwner();
+        }
+    }
+
+    /**
+     * Names written by a reader who is not the Prophet ({@code ProphetRuntime.recordForReader}): they join the
+     * necrology, never the highlight set; syncs the owner only on a change.
+     * 不是先知的阅读者写下的名字（{@code ProphetRuntime.recordForReader}）：加入名录，从不加入高亮集合；仅在有变化时同步。
+     */
+    void recordNames(List<NecrologyEntry> owners) {
+        if (state.recordPulse(List.of(), owners)) {
+            syncOwner();
+        }
+    }
+
     public void clear() {
         if (state.isEmpty()) {
             return;

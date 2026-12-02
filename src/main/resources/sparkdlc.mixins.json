@@ -211,7 +211,6 @@
     "trait.LastStandEntityCollisionMixin",
     "trait.LastStandLivingEntityCollisionMixin",
     "trait.KillerTraitLivingEntityMixin",
-    "trait.KnifeCooldownKnockbackMixin",
     "trait.ItemEntityMixin",
     "trait.LastStandFinalMomentCooldownMixin",
     "trait.LivingEntityDamageCooldownAccessor",

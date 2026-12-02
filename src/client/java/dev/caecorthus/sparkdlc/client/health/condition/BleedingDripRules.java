@@ -44,15 +44,16 @@ public final class BleedingDripRules {
      * Where a part's drops start, by {@link BodyPart#ordinal()}: lowest and highest fraction of the body height, the
      * sideways distance of the part from the body axis towards the player's left (negative = right), blocks, and the
      * random spread around that point in x and z, blocks. Head: under the chin; chest and abdomen: the upper and lower
-     * torso; arms: the forearm at the side; legs: thigh to shin.
+     * torso; arms: the forearm at the side; legs: thigh to shin; feet: the ankle, just above the ground, under their
+     * leg.
      * 各部位血滴的起点，下标为 {@link BodyPart#ordinal()}：身高比例的下限与上限、该部位相对身体中轴朝玩家左侧的横向距离（负 =
      * 右侧，格），以及该点周围 x 与 z 方向的随机散布（格）。头部：下巴下方；胸部与腹部：上躯干与下躯干；手臂：体侧的前臂；腿：
-     * 大腿到小腿。
+     * 大腿到小腿；脚：脚踝，紧贴地面，位于其腿的正下方。
      */
-    static final double[] MIN_HEIGHT_FRACTION = {0.76, 0.58, 0.42, 0.40, 0.40, 0.12, 0.12};
-    static final double[] MAX_HEIGHT_FRACTION = {0.85, 0.72, 0.56, 0.62, 0.62, 0.32, 0.32};
-    static final double[] LEFTWARD_BLOCKS = {0.0, 0.0, 0.0, 0.35, -0.35, 0.12, -0.12};
-    static final double[] SPREAD_BLOCKS = {0.12, 0.18, 0.18, 0.06, 0.06, 0.06, 0.06};
+    static final double[] MIN_HEIGHT_FRACTION = {0.76, 0.58, 0.42, 0.40, 0.40, 0.12, 0.12, 0.03, 0.03};
+    static final double[] MAX_HEIGHT_FRACTION = {0.85, 0.72, 0.56, 0.62, 0.62, 0.32, 0.32, 0.07, 0.07};
+    static final double[] LEFTWARD_BLOCKS = {0.0, 0.0, 0.0, 0.35, -0.35, 0.12, -0.12, 0.12, -0.12};
+    static final double[] SPREAD_BLOCKS = {0.12, 0.18, 0.18, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06};
     /** First person: drops start at this fraction of the body height (about the knee). / 第一人称：血滴起点位于身高的此比例（约膝盖处）。 */
     public static final double FIRST_PERSON_HEIGHT_FRACTION = 0.30;
     /**

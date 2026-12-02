@@ -570,7 +570,7 @@
     "health.medical.PlayerEntityMedicalStaminaMixin",
     "health.medical.LivingEntityMedicalUseLockMixin",
     "health.medical.RegenerationStatusEffectBodyHealMixin",
-    "health.medical.PlayerEntityMedicalRootMixin",
+    "health.medical.PlayerEntitySurgeryJumpMixin",
     "health.LivingEntityEquipmentChangesInvoker",
     "health.PlayerEntityAttackEquipmentMixin"
   ],

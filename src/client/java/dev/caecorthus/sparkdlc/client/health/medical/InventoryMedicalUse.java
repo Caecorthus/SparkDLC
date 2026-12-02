@@ -39,7 +39,8 @@ import org.jetbrains.annotations.Nullable;
  *   for as long as the server's session runs, so a server slower than 20 TPS never shows a finished ring over a use
  *   that is not finished;</li>
  *   <li>it ends once no session of its kind has been synced for {@link #SESSION_GONE_TICKS} ticks after one was seen:
- *   the server applied the use, ran out of steps, or cancelled it (a stun or daze the client cannot see);</li>
+ *   the server applied the use, ran out of steps, or cancelled it (a stun or daze the client cannot see, or a
+ *   surgery whose user moved);</li>
  *   <li>it is hidden {@link #SESSION_GRACE_TICKS} ticks after the click while no session of its kind has been
  *   synced: the server refused the click or its payload locks dropped it (safe time, stun, …), so nothing is running;
  *   should the session still show up after that (a slow connection), the ring comes back;</li>
@@ -63,7 +64,7 @@ import org.jetbrains.annotations.Nullable;
  *   <li>计时使用的进度环按自点击起的客户端刻数填充，填满后保持（急救包则脉动），直到服务端的会话结束，因此服务端低于 20 TPS 时
  *   不会在尚未完成的使用上显示已完成的环；</li>
  *   <li>见到过同种类的会话之后，连续 {@link #SESSION_GONE_TICKS} 刻没有同步到该种类的会话即结束：服务端已执行、已无步骤可做，
- *   或取消了它（客户端看不到的眩晕或饕餮眩晕）；</li>
+ *   或取消了它（客户端看不到的眩晕或饕餮眩晕，或使用者在手术中移动）；</li>
  *   <li>点击后 {@link #SESSION_GRACE_TICKS} 刻仍没有同步到该种类的会话时隐藏：服务端拒绝了点击，或数据包被其数据包锁
  *   （安全时间、眩晕等）丢弃，因此什么也没有在进行；此后会话若仍然出现（连接较慢），进度环会重新显示；</li>
  *   <li>客户端自己能看到会话结束的情况，仍像以前一样立即结束：某次槽位点击改变了光标物品堆（客户端对每次点击的预测与服务端的

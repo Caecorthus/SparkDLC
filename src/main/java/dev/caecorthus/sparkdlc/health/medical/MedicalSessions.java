@@ -27,8 +27,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * held in the hand (a timed use applies at the end of tick {@code T + useTicks - 1}, a medkit steps at {@code T + 20},
  * {@code T + 40}, … for a click handled in tick {@code T}). Whatever a use spends on the cursor stack (damage, or the stack removed) is
  * synced to the client at once. While a session runs its kind is in the player's {@link MedicalUseComponent}, synced to
- * the player and to everyone tracking them: the others see the treating pose and a surgery kit roots its user
- * ({@link MedicalUse}); it is cleared in the tick the session ends, by whatever path.
+ * the player and to everyone tracking them: the others see the treating pose and the player's own client slows them
+ * as for an item use ({@link MedicalUse}); it is cleared in the tick the session ends, by whatever path.
  *
  * <p><b>Cancellation</b> (exactly what {@link MedicalTreatC2SPayload} documents for the client): the cursor stack is
  * no longer the very stack the session started with (put down, swapped, or the screen closed, which returns the
@@ -37,8 +37,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * daze or any other lock that cancels an item use ({@link #interrupt}: every {@code clearActiveItem} that is not
  * vanilla's own end of a use, through {@code LivingEntityMedicalUseLockMixin}, and the lock sites that clear a use only
  * while one runs, which call it themselves), as such a lock cancels the same item held in the hand (owner: a stun
- * interrupts a use). A cancelled timed use spends nothing; a player who put the item down, closed the screen or was
- * locked is told "interrupted".</p>
+ * interrupts a use); and, for a surgery kit only, its user moving ({@link MedicalUse#interruptSurgery}, owner
+ * 2026-12-02). A cancelled timed use spends nothing; a player who put the item down, closed the screen, was locked or
+ * moved during a surgery is told "interrupted".</p>
  *
  * 在背包中开始的医疗使用（所有者 2026-12-01）：玩家把医疗物品拿在光标上，点击装备肖像上的一个身体部位，发出
  * {@link MedicalTreatC2SPayload}。物品从光标读取（{@code player.currentScreenHandler.getCursorStack()}），绝不取自数据包。即时种类
@@ -48,14 +49,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * （{@link MedicalTreatments#medkitTick}），直到它表示治疗结束。两者都与手持同一物品的时机一致（点击在第 {@code T} 刻处理时，计时
  * 使用在第 {@code T + useTicks - 1} 刻结束时生效，急救包在 {@code T + 20}、{@code T + 40}……刻各做一步）。使用在光标物品堆上的任何消耗（损耗，或物品被移除）都立即同步给
  * 客户端。会话进行期间，其种类保存在玩家的 {@link MedicalUseComponent} 中，同步给本人及所有正在追踪该玩家的玩家：其他人看到治疗
- * 姿势，手术包则禁锢使用者（{@link MedicalUse}）；会话无论以何种方式结束，它都在那一刻被清除。
+ * 姿势，本人的客户端则像物品使用那样让玩家减速（{@link MedicalUse}）；会话无论以何种方式结束，它都在那一刻被清除。
  *
  * <p><b>取消</b>（与 {@link MedicalTreatC2SPayload} 为客户端写明的完全一致）：光标物品堆不再是会话开始时的那一个实例（被放下、
  * 被交换，或界面被关闭——关闭会归还光标物品），或已为空，或其物品变了；玩家不再被部位血量池覆盖（{@link BodyDamageService#applies}：
  * 血量模式关闭、对局结束、死亡）或成了旁观者；玩家离开；眩晕、饕餮眩晕或任何取消物品使用的锁定（{@link #interrupt}：经由
  * {@code LivingEntityMedicalUseLockMixin}，凡不是原版自身结束使用的 {@code clearActiveItem}；以及只在使用进行时才清除使用的锁定点，
- * 它们自行调用），与这类锁定取消手持的同一物品一致（所有者：眩晕会打断使用）。被取消的计时使用不消耗任何东西；放下物品、关闭界面或
- * 被锁定的玩家会看到“治疗被打断”。</p>
+ * 它们自行调用），与这类锁定取消手持的同一物品一致（所有者：眩晕会打断使用）；以及仅对手术包而言，使用者移动
+ * （{@link MedicalUse#interruptSurgery}，所有者 2026-12-02）。被取消的计时使用不消耗任何东西；放下物品、关闭界面、被锁定或在手术中
+ * 移动的玩家会看到“治疗被打断”。</p>
  */
 public final class MedicalSessions {
     private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
@@ -147,8 +149,8 @@ public final class MedicalSessions {
 
     /**
      * Removes {@code player}'s session, if any: the medkit forgets its part and the synced kind is cleared, so the
-     * treating pose and a surgery's root end in the same tick. Returns whether there was one.
-     * 移除 {@code player} 的会话（如有）：急救包忘记正在处理的部位，已同步的种类被清除，因此治疗姿势与手术的禁锢在同一刻结束。返回
+     * treating pose and the use slowdown end in the same tick. Returns whether there was one.
+     * 移除 {@code player} 的会话（如有）：急救包忘记正在处理的部位，已同步的种类被清除，因此治疗姿势与使用减速在同一刻结束。返回
      * 是否存在会话。
      */
     private static boolean drop(ServerPlayerEntity player) {

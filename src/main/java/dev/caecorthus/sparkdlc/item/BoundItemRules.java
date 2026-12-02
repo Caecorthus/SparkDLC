@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.item;
 
+import dev.caecorthus.sparkdlc.util.GiveCommandDropScope;
+import dev.caecorthus.sparkdlc.util.OffMatchUse;
+import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.function.Predicate;
 import net.minecraft.block.DecoratedPotBlock;
 import net.minecraft.entity.decoration.ArmorStandEntity;
@@ -11,6 +14,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -40,6 +44,50 @@ public final class BoundItemRules {
                 || ArmorStandEntity.class.isAssignableFrom(targetType)
                 || AllayEntity.class.isAssignableFrom(targetType)
                 || DecoratedPotBlock.class.isAssignableFrom(targetType));
+    }
+
+    /**
+     * Pure: whether a refused drop of a bound item that any holder may keep goes back into the holder's inventory
+     * (owner 2026-12-01: a standalone item is never bound to a role, so no role's reconcile can be relied on to
+     * restore it). A living free holder ({@code matchParticipant} false, {@link OffMatchUse#isMatchParticipant}) and a
+     * playing, living participant of any role keep it; the copy of a participant who is not playing and alive is
+     * destroyed, as the sweeps would strip it anyway.
+     * 纯函数：任何持有者都可保留的绑定物品被拒绝丢弃后是否放回持有者背包（所有者 2026-12-01：单独作为物品的东西永远不绑定
+     * 角色，因此不能指望某个职业的校正来补回）。存活的自由持有者（{@code matchParticipant} 为 false，
+     * {@link OffMatchUse#isMatchParticipant}）与任何职业的在局存活参与者都保留；不在局或已死亡的参与者的副本被销毁，
+     * 清扫本来也会收走。
+     */
+    public static boolean keepsRefusedDrop(boolean alive, boolean matchParticipant, boolean playingAndAlive) {
+        return alive && (!matchParticipant || playingAndAlive);
+    }
+
+    /**
+     * Server follow-up of a refused drop, called by the drop guards of the any-holder bound items before they cancel.
+     * Some callers already took the stack out of its slot (the hotbar drop key, a closing screen's cursor), so a plain
+     * refusal would delete it. Move semantics, as the Potion Gunner's guard: the passed stack is emptied and a copy
+     * goes back into the emptied selected slot or the first free slot; what does not fit returns to the passed stack.
+     * Vanilla {@code /give}'s cosmetic copy ({@link GiveCommandDropScope}) is left alone. No-op on the client.
+     * 丢弃被拒后的服务端处理，由任何持有者可用的绑定物品的丢弃防护在取消之前调用。有些调用方已先把物品堆移出栏位（快捷栏
+     * 丢弃键、关闭界面时的光标），单纯拒绝会把它删除。与药炮手的防护一样采用移动语义：清空传入的物品堆，把副本放回已空的
+     * 当前选中栏位或第一个空栏位；放不下的部分回到传入的物品堆。原版 {@code /give} 的装饰性副本
+     * （{@link GiveCommandDropScope}）不处理。客户端无操作。
+     */
+    public static void keepRefusedDrop(@Nullable PlayerEntity player, @Nullable ItemStack refused) {
+        if (!(player instanceof ServerPlayerEntity holder) || refused == null || refused.isEmpty()
+                || GiveCommandDropScope.isCosmeticCopy(refused)
+                || !keepsRefusedDrop(holder.isAlive(), OffMatchUse.isMatchParticipant(holder),
+                GameFunctions.isPlayerPlayingAndAlive(holder))) {
+            return;
+        }
+        ItemStack kept = refused.copy();
+        refused.setCount(0);
+        PlayerInventory inventory = holder.getInventory();
+        if (inventory.getStack(inventory.selectedSlot).isEmpty()) {
+            inventory.setStack(inventory.selectedSlot, kept);
+        } else if (!inventory.insertStack(kept) && !kept.isEmpty()) {
+            refused.setCount(kept.getCount());
+        }
+        inventory.markDirty();
     }
 
     /**

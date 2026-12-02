@@ -137,6 +137,11 @@ public final class BladeStrike {
         }
         registered = true;
         BodyDamageService.registerVanillaHitRule(BladeStrike::plainClickOf);
+        // A blade's plain click is its stack's attack damage, so every blade must be a weapon that carries one: a
+        // profile whose item was given none would hit as a bare hand, and that is caught at start-up instead.
+        // 刀刃的普通左键即其物品堆的攻击伤害，因此每把刀都必须是带有该属性的武器：物品没有该属性的配置会按空手命中，这一点改在
+        // 启动时发现。
+        MeleeAttackDamage.requireWeapons("a blade of the blade mechanic", stack -> BladeProfiles.of(stack) != null);
     }
 
     private static @Nullable VanillaHit plainClickOf(ServerPlayerEntity victim, DamageSource source) {

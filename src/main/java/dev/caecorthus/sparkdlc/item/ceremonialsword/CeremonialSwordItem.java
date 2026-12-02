@@ -24,12 +24,17 @@ public class CeremonialSwordItem extends Item {
     private static final net.minecraft.util.Identifier ATTACK_RANGE_MODIFIER_ID =
             SparkDLC.id("ceremonial_sword_attack_range");
     /**
-     * The attack damage vanilla's own attack reads with the sword (iron-sword style, 1 + 2 + 13). Its attribute shows
-     * the slash on the body-health pool instead ({@link GrandWitchRules#CEREMONIAL_SWORD_SLASH_DAMAGE}); every sword
-     * attack is answered by {@code CeremonialSwordCombatService} before vanilla's attack, so this number deals nothing.
-     * 原版自身攻击持该剑时读取的攻击伤害（铁剑式，1 + 2 + 13）。其属性改为显示部位血量池上的一斩
+     * The attack damage vanilla's own attack reads with the sword now, 16: the number the sword was first meant to
+     * have. It is not what vanilla read before the attribute became the body hit (2026-12-01): the modifier then was
+     * 13 ({@code (int) (16 - 1 - 2)}, the 2 being the iron material's bonus, which only {@code SwordItem} adds and
+     * this plain {@code Item} never got), so the live value was 1 + 13 = 14. The attribute itself holds the slash on
+     * the body-health pool ({@link GrandWitchRules#CEREMONIAL_SWORD_SLASH_DAMAGE}); every sword attack is answered by
+     * {@code CeremonialSwordCombatService} before vanilla's attack, so neither 14 nor 16 ever dealt anything.
+     * 原版自身攻击如今持该剑时读取的攻击伤害，16：即这把剑最初想要的数值。它并不是属性改为代表部位受击（2026-12-01）之前原版所
+     * 读到的值：当时的修饰是 13（{@code (int) (16 - 1 - 2)}，其中的 2 是铁材料的加成，只由 {@code SwordItem} 加上，而这个普通的
+     * {@code Item} 从未得到），因此实时值为 1 + 13 = 14。属性本身保存的是部位血量池上的一斩
      * （{@link GrandWitchRules#CEREMONIAL_SWORD_SLASH_DAMAGE}）；每一次剑击都在原版攻击之前由 {@code CeremonialSwordCombatService}
-     * 作答，因此这个数值不造成任何伤害。
+     * 作答，因此 14 与 16 都从未造成过任何伤害。
      */
     public static final float VANILLA_ATTACK_DAMAGE = 16.0F;
 

@@ -36,6 +36,7 @@ import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -258,6 +259,45 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             round.checkKnifeBody(victim);
             check(cooling(attacker), "a lethal click puts the knife on its cooldown");
             check(!round.stance.isActive(), "a lethal click ends the stance");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The plain click reads the attack damage of the stack that hits ({@code MeleeAttackDamage.of}), not a number of
+     * the item: a knife stack whose base attack-damage modifier was patched to a total of 0.3 clicks for three body
+     * points, and the knife as it is registered, in the same hand right after, for one.
+     * 普通左键读取的是用来打击的物品堆的攻击伤害（{@code MeleeAttackDamage.of}），而不是物品的某个固定数值：基础攻击伤害修饰被改写为
+     * 合计 0.3 的小刀物品堆一击造成 3 点部位伤害，紧接着换到同一只手上的原样小刀则造成 1 点。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aPlainKnifeClickReadsTheAttackDamageOfItsStack(TestContext context) {
+        Round round = new Round(context, "patched");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.world.getServer().setPvpEnabled(true);
+            endJoinProtection(victim);
+            aim(attacker, round.feet, CHEST_UP);
+
+            ItemStack patched = new ItemStack(WatheItems.KNIFE);
+            patched.set(DataComponentTypes.ATTRIBUTE_MODIFIERS, MeleeAttackDamage.attackDamage(0.3F));
+            attacker.getInventory().setStack(0, patched);
+            check(MeleeAttackDamage.of(attacker.getMainHandStack()) == 0.3F
+                            && MeleeAttackDamage.of(new ItemStack(WatheItems.KNIFE)) == BladeRules.KNIFE_PLAIN_DAMAGE,
+                    "the patched knife carries 0.3 attack damage and the knife itself still its 0.1");
+            victim.timeUntilRegen = 0;
+            attacker.attack(victim);
+            checkPool(round.body, "one click of a knife patched to 0.3 attack damage", 35, 82, 70, 60, 60, 65, 65);
+
+            attacker.getInventory().setStack(0, new ItemStack(WatheItems.KNIFE));
+            victim.timeUntilRegen = 0;
+            attacker.attack(victim);
+            checkPool(round.body, "one click of the knife as it is registered", 35, 81, 70, 60, 60, 65, 65);
+            check(!round.game.isPlayerDead(victim.getUuid()), "neither click kills");
         } finally {
             round.restore();
         }

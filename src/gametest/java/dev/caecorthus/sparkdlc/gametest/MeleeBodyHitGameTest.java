@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.bat.WatheBat;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordCombatService;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordDashService;
@@ -56,6 +57,8 @@ import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.util.Scheduler;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
@@ -189,6 +192,45 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
             charge(attacker);
             attacker.attack(victim);
             round.checkKilledBy(attacker, GameConstants.DeathReasons.BAT, "with health mode off a swing at a leg");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The swing reads the attack damage of the bat stack in the hand ({@code MeleeAttackDamage.of}), not
+     * {@link WatheBat#HIT_DAMAGE}: a bat whose base attack-damage modifier was patched to a total of 7.5, its attack
+     * speed kept, takes 75 body points from a whole pool where the bat as it is registered takes 100.
+     * 挥击读取的是手中球棒物品堆的攻击伤害（{@code MeleeAttackDamage.of}），而不是 {@link WatheBat#HIT_DAMAGE}：基础攻击伤害修饰被
+     * 改写为合计 7.5、攻速保留的球棒，从完好的血量池打掉 75 点部位伤害，而原样的球棒打掉 100 点。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aBatSwingReadsTheAttackDamageOfItsStack(TestContext context) {
+        Round round = new Round(context, "patched_bat");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            float patchedDamage = 7.5F;
+            ItemStack patched = new ItemStack(WatheItems.BAT);
+            patched.set(DataComponentTypes.ATTRIBUTE_MODIFIERS, MeleeAttackDamage.withAttackDamage(
+                    patched.getOrDefault(DataComponentTypes.ATTRIBUTE_MODIFIERS, AttributeModifiersComponent.DEFAULT),
+                    patchedDamage));
+            check(MeleeAttackDamage.of(patched) == patchedDamage && patchedDamage != WatheBat.HIT_DAMAGE
+                            && MeleeAttackDamage.of(new ItemStack(WatheItems.BAT)) == WatheBat.HIT_DAMAGE,
+                    "the patched bat carries 7.5 attack damage and the bat itself still its 10");
+            round.hold(patched);
+            round.aim(LEG_UP);
+            charge(attacker);
+            attacker.attack(victim);
+            checkLegHit(round, patchedDamage, "a swing of a bat patched to 7.5 attack damage at a leg");
+
+            round.body.restoreAll();
+            round.hold(new ItemStack(WatheItems.BAT));
+            charge(attacker);
+            attacker.attack(victim);
+            checkLegHit(round, WatheBat.HIT_DAMAGE, "a swing of the bat as it is registered at a leg");
         } finally {
             round.restore();
         }

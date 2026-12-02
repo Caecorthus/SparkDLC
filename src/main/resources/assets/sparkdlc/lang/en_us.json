@@ -4984,9 +4984,12 @@
   "tooltip.sparkdlc.damage.shot": "Shot damage %s",
   "tooltip.sparkdlc.damage.pellets": "Shot damage %s per pellet ×%s",
   "tooltip.sparkdlc.damage.thrown": "Throw damage %s",
-  "tooltip.sparkdlc.damage.blast": "Blast damage %s per ray",
+  "tooltip.sparkdlc.damage.skull": "Crimson skull damage %s",
+  "tooltip.sparkdlc.damage.blast": "Blast damage %s per ray (%s rays in all directions, radius %s)",
+  "tooltip.sparkdlc.damage.blast_cube": "Blast damage %1$s per ray (%2$s rays in all directions, %3$s×%3$s×%3$s cube)",
   "tooltip.sparkdlc.damage.backblast": "Backblast damage %s",
   "tooltip.sparkdlc.damage.stab": "Stab damage %s",
   "tooltip.sparkdlc.damage.dash": "Dash damage %s",
+  "tooltip.sparkdlc.damage.choke": "Choke damage %s ×%s (head, ignores armour)",
   "tooltip.sparkdlc.damage.with_round": "%s (%s)"
 }

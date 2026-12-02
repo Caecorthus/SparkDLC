@@ -4984,9 +4984,12 @@
   "tooltip.sparkdlc.damage.shot": "射击伤害 %s",
   "tooltip.sparkdlc.damage.pellets": "射击伤害 每颗弹丸 %s ×%s",
   "tooltip.sparkdlc.damage.thrown": "投掷伤害 %s",
-  "tooltip.sparkdlc.damage.blast": "爆炸伤害 每道射线 %s",
+  "tooltip.sparkdlc.damage.skull": "赤色凋灵之首伤害 %s",
+  "tooltip.sparkdlc.damage.blast": "爆炸伤害 每道射线 %s（向四周共 %s 道，半径 %s 格）",
+  "tooltip.sparkdlc.damage.blast_cube": "爆炸伤害 每道射线 %1$s（向四周共 %2$s 道，%3$s×%3$s×%3$s 格立方体）",
   "tooltip.sparkdlc.damage.backblast": "尾焰伤害 %s",
   "tooltip.sparkdlc.damage.stab": "刺击伤害 %s",
   "tooltip.sparkdlc.damage.dash": "冲刺伤害 %s",
+  "tooltip.sparkdlc.damage.choke": "勒颈伤害 %s ×%s（头部，无视护甲）",
   "tooltip.sparkdlc.damage.with_round": "%s（%s）"
 }

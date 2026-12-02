@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.event.RoleEvents;
 import dev.caecorthus.sparkdlc.faction.FactionCompatibilityEvents;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHealthService;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionArmStrain;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
@@ -359,12 +360,15 @@ public final class SparkDLC implements ModInitializer {
      * The blade mechanic of body-health mode ({@code item.blade}): the use-key guard of the raised stance, the plain
      * click of every blade as a rule of the health feature, and the weapons themselves (so far the Wathe knife,
      * {@code item.knife}), then the Wathe bat's attack damage ({@code item.bat}; with the knife's, the two Wathe items
-     * this mod gives a body-hit attack-damage attribute, {@code health.MeleeAttackDamage}). Added after the
+     * this mod gives a body-hit attack-damage attribute, {@code health.MeleeAttackDamage}), and last the start-up
+     * check that every registered melee weapon carries that attribute ({@code MeleeAttackDamage.register}; it runs
+     * when the registries freeze and only reads). Added after the
      * body-health pool it builds on, so it follows that step: the guard is the last {@code UseItemCallback} listener
      * of its phase, behind every lock of a role, and none of them changes place.
      * 部位血量模式下的刀刃机制（{@code item.blade}）：举刀架势对使用键的限制、作为血量功能规则登记的各把刀的普通左键，以及武器
      * 本身（目前为 Wathe 小刀，{@code item.knife}），随后是 Wathe 球棒的攻击伤害（{@code item.bat}；与小刀的一起，是本模组为其
-     * 加上部位受击攻击伤害属性的两件 Wathe 物品，{@code health.MeleeAttackDamage}）。它建立在部位血量池之上且晚于后者
+     * 加上部位受击攻击伤害属性的两件 Wathe 物品，{@code health.MeleeAttackDamage}），最后是“每把已登记近战武器都带有该属性”的
+     * 启动检查（{@code MeleeAttackDamage.register}；在注册表冻结时运行，只读不写）。它建立在部位血量池之上且晚于后者
      * 加入，因此排在该步骤之后：其限制是所在阶段最后一个 {@code UseItemCallback} 监听器，位于所有职业的锁之后，后者的
      * 位置均不变。
      */
@@ -373,6 +377,7 @@ public final class SparkDLC implements ModInitializer {
         BladeStrike.register();
         WatheKnife.register();
         WatheBat.register();
+        MeleeAttackDamage.register();
     }
 
     /**

@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
 import dev.caecorthus.sparkdlc.item.m16a4.M16A4Rules;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Rules;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
+import dev.caecorthus.sparkdlc.item.rope.RopeRules;
 import dev.caecorthus.sparkdlc.item.throwingaxe.ThrowingAxeRules;
 import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterPistolRules;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
@@ -20,8 +21,10 @@ import dev.caecorthus.sparkdlc.role.killer.hunter.HunterRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterShotgunAim;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaRules;
 import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialKillerConstants;
+import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherRules;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRules;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerRules;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
 import dev.doctor4t.wathe.index.WatheItems;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -40,18 +43,24 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Body-damage lines on the tooltips of the weapons whose health-mode damage is a Java constant rather than a vanilla
- * {@code generic.attack_damage} attribute (owner 2026-12-01): guns, thrown weapons, blasts, the stab of each blade
- * (the attribute shows only its plain click) and the dash of the Ceremonial Sword. Every number is read from the same
- * common rules constant the hit uses, so tooltip and gameplay cannot drift; it is shown in vanilla points (×10 is
- * body points), formatted like a vanilla attribute line and in its dark green. The lines are shown only while the
- * server's health mode is on ({@link HealthModeComponent}, synced to every client): with it off these weapons kill
+ * {@code generic.attack_damage} attribute (owner 2026-12-01): guns and the rounds that are items, thrown weapons,
+ * blasts, the stab of each blade (the attribute shows only its plain click), the dash of the Ceremonial Sword, the
+ * Wither Gohei's crimson skull and the Rope's chokes. A melee weapon's attack damage is not repeated here: vanilla's
+ * own "When in Main Hand" line shows it, with health mode on or off ({@code health.MeleeAttackDamage}). Every number
+ * is read from the same common rules constant the hit uses, so tooltip and gameplay cannot drift; it is shown in
+ * vanilla points (×10 is body points), formatted like a vanilla attribute line and in its dark green. A blast line
+ * also names what its damage per ray is out of: the {@code GrenadeBlastRules.BODY_RAY_COUNT} rays one blast casts in
+ * all directions and how far they reach, each ray hurting the part it strikes first. The lines are shown only while
+ * the server's health mode is on ({@link HealthModeComponent}, synced to every client): with it off these weapons kill
  * outright and a damage number would be wrong. Wathe's and NoellesRoles' own items are covered through their item
  * fields, like the mod's own.
  * 部位伤害提示行，加在血量模式伤害来自 Java 常量而非原版 {@code generic.attack_damage} 属性的武器上（所有者 2026-12-01）：
- * 枪械、投掷武器、爆炸物、每把刀刃的刺击（属性只显示其普通左键）以及仪式剑的冲刺。每个数值都读自受击所用的同一个公共规则常量，
- * 因此提示与玩法不会脱节；以原版点数显示（×10 即部位点数），格式与颜色（深绿）同原版属性行。只在服务器开启血量模式时显示
- * （{@link HealthModeComponent}，同步给所有客户端）：关闭时这些武器直接击杀，显示伤害数值是错误的。Wathe 与 NoellesRoles
- * 自己的物品通过它们的物品字段覆盖，与本模组物品相同。
+ * 枪械及本身是物品的子弹、投掷武器、爆炸物、每把刀刃的刺击（属性只显示其普通左键）、仪式剑的冲刺、凋灵御币的赤首以及绳索的勒颈。
+ * 近战武器的攻击伤害不在此重复：原版自身的“在主手时”一行会显示它，无论血量模式开关（{@code health.MeleeAttackDamage}）。每个
+ * 数值都读自受击所用的同一个公共规则常量，因此提示与玩法不会脱节；以原版点数显示（×10 即部位点数），格式与颜色（深绿）同原版
+ * 属性行。爆炸行还说明“每道射线”的伤害出自什么：一次爆炸向四周投出的 {@code GrenadeBlastRules.BODY_RAY_COUNT} 道射线及其射程，
+ * 每道射线伤害它最先击中的部位。只在服务器开启血量模式时显示（{@link HealthModeComponent}，同步给所有客户端）：关闭时这些武器
+ * 直接击杀，显示伤害数值是错误的。Wathe 与 NoellesRoles 自己的物品通过它们的物品字段覆盖，与本模组物品相同。
  */
 public final class WeaponDamageTooltips {
     private static final String KEY_PREFIX = "tooltip.sparkdlc.damage.";
@@ -95,44 +104,58 @@ public final class WeaponDamageTooltips {
      */
     private static Map<Item, List<Line>> build() {
         Map<Item, List<Line>> lines = new IdentityHashMap<>();
-        // Guns. / 枪械。
+        // Guns, and the rounds that are items. / 枪械，以及本身是物品的子弹。
         add(lines, WatheItems.REVOLVER, Line.of(Kind.SHOT, WatheGunRules.REVOLVER_SHOT_DAMAGE));
         add(lines, WatheItems.DERRINGER, Line.of(Kind.SHOT, WatheGunRules.DERRINGER_SHOT_DAMAGE));
         add(lines, SparkDlcItems.m1903a4(), Line.of(Kind.SHOT, M1903A4Rules.SHOT_DAMAGE));
+        add(lines, SparkDlcItems.ammo3006(), Line.of(Kind.SHOT, M1903A4Rules.SHOT_DAMAGE));
         add(lines, SparkDlcItems.m16a4(), Line.of(Kind.SHOT, M16A4Rules.ROUND_DAMAGE));
         add(lines, ModItems.DEMON_HUNTER_PISTOL, Line.of(Kind.SHOT, DemonHunterPistolRules.SHOT_DAMAGE));
         add(lines, SparkDlcItems.saviorPistol(), Line.of(Kind.SHOT, SaviorRules.PISTOL_SHOT_DAMAGE));
         add(lines, SparkDlcItems.serialPistol(), Line.of(Kind.SHOT, SerialKillerConstants.PISTOL_SHOT_DAMAGE));
         add(lines, SparkDlcItems.serialLeftPistol(), Line.of(Kind.SHOT, SerialKillerConstants.PISTOL_SHOT_DAMAGE));
         add(lines, SparkDlcItems.sphinxHaoHandGun(), Line.of(Kind.SHOT, SphinxHaoGunRules.FIST_DAMAGE));
+        add(lines, SparkDlcItems.sphinxHaoFistAmmo(), Line.of(Kind.SHOT, SphinxHaoGunRules.FIST_DAMAGE));
         for (BanditAmmo ammo : BanditAmmo.values()) {
-            add(lines, SparkDlcItems.banditRevolver(), Line.of(Kind.SHOT, BanditRevolverRules.shotDamage(ammo),
-                    Text.literal(ammo.name())));
+            add(lines, SparkDlcItems.banditRevolver(), Line.of(Kind.SHOT, BanditRevolverRules.shotDamage(ammo))
+                    .labelled(Text.literal(ammo.name())));
+            add(lines, SparkDlcItems.banditAmmo(ammo), Line.of(Kind.SHOT, BanditRevolverRules.shotDamage(ammo)));
         }
         for (UsecAmmoType ammo : UsecAmmoType.values()) {
             Item round = switch (ammo) {
                 case FMJ -> SparkDlcItems.usecFmjRound();
                 case AP -> SparkDlcItems.usecApRound();
             };
-            add(lines, SparkDlcItems.usecRifle(), Line.of(Kind.SHOT, ammo.bodyDamage(), round.getName()));
+            add(lines, SparkDlcItems.usecRifle(), Line.of(Kind.SHOT, ammo.bodyDamage()).labelled(round.getName()));
             add(lines, round, Line.of(Kind.SHOT, ammo.bodyDamage()));
         }
-        Line buckshot = Line.pellets(HunterRules.BUCKSHOT_PELLET_DAMAGE, HunterShotgunAim.RAY_COUNT, null);
+        Line buckshot = Line.of(Kind.PELLETS, HunterRules.BUCKSHOT_PELLET_DAMAGE, HunterShotgunAim.RAY_COUNT);
         Line slug = Line.of(Kind.SHOT, HunterRules.SLUG_SHOT_DAMAGE);
-        add(lines, SparkDlcItems.doubleBarrelShotgun(), Line.pellets(HunterRules.BUCKSHOT_PELLET_DAMAGE,
-                HunterShotgunAim.RAY_COUNT, Text.translatable("item.sparkdlc.double_barrel_shotgun.tooltip.buckshot")));
-        add(lines, SparkDlcItems.doubleBarrelShotgun(), Line.of(Kind.SHOT, HunterRules.SLUG_SHOT_DAMAGE,
+        add(lines, SparkDlcItems.doubleBarrelShotgun(), buckshot.labelled(
+                Text.translatable("item.sparkdlc.double_barrel_shotgun.tooltip.buckshot")));
+        add(lines, SparkDlcItems.doubleBarrelShotgun(), slug.labelled(
                 Text.translatable("item.sparkdlc.double_barrel_shotgun.tooltip.slug")));
         add(lines, SparkDlcItems.doubleBarrelShell(), buckshot);
         add(lines, SparkDlcItems.doubleBarrelSlug(), slug);
-        // Thrown weapons. / 投掷武器。
+        // Thrown weapons, and the crimson skull the Wither Gohei's left-click asks the Mini Wither for.
+        // 投掷武器，以及凋灵御币左键令小凋灵射出的赤首。
         add(lines, SparkDlcItems.ninjaShuriken(), Line.of(Kind.THROWN, NinjaRules.NINJA_SHURIKEN_DAMAGE));
         add(lines, ModItems.THROWING_AXE, Line.of(Kind.THROWN, ThrowingAxeRules.DAMAGE));
-        // Blasts, per body ray. / 爆炸物，按每道部位射线。
-        add(lines, WatheItems.GRENADE, Line.of(Kind.BLAST, GrenadeBlastRules.WATHE_RAY_DAMAGE));
-        add(lines, SparkDlcItems.m67(), Line.of(Kind.BLAST, M67Rules.BLAST_RAY_DAMAGE));
-        add(lines, SparkDlcItems.bombDrone(), Line.of(Kind.BLAST, DroneRules.BOMB_BLAST_RAY_DAMAGE));
-        add(lines, SparkDlcItems.trShell(), Line.of(Kind.BLAST, PotionGunnerRules.TR_RAY_DAMAGE));
+        add(lines, SparkDlcItems.witherGohei(), Line.of(Kind.SKULL, MiniWitherRules.CRIMSON_SKULL_DAMAGE));
+        // Blasts: the damage of one ray, of the rays one blast casts and within its reach. The Grenade Drone drops
+        // an ordinary M67 (DroneCombatService), so its blast is the M67's.
+        // 爆炸物：一道射线的伤害、一次爆炸投出的射线数及其射程。手雷无人机投下的是普通 M67（DroneCombatService），因此其爆炸即
+        // M67 的爆炸。
+        Line m67 = Line.of(Kind.BLAST, M67Rules.BLAST_RAY_DAMAGE, GrenadeBlastRules.BODY_RAY_COUNT,
+                M67Rules.BLAST_RADIUS);
+        add(lines, WatheItems.GRENADE, Line.of(Kind.BLAST, GrenadeBlastRules.WATHE_RAY_DAMAGE,
+                GrenadeBlastRules.BODY_RAY_COUNT, GrenadeBlastRules.WATHE_BLAST_RADIUS));
+        add(lines, SparkDlcItems.m67(), m67);
+        add(lines, SparkDlcItems.grenadeDrone(), m67);
+        add(lines, SparkDlcItems.bombDrone(), Line.of(Kind.BLAST, DroneRules.BOMB_BLAST_RAY_DAMAGE,
+                GrenadeBlastRules.BODY_RAY_COUNT, DroneRules.BOMB_BLAST_RADIUS));
+        add(lines, SparkDlcItems.trShell(), Line.of(Kind.BLAST_CUBE, PotionGunnerRules.TR_RAY_DAMAGE,
+                GrenadeBlastRules.BODY_RAY_COUNT, PotionShellType.TR.size()));
         add(lines, SparkDlcItems.potionLauncher(), Line.of(Kind.BACKBLAST, PotionGunnerRules.BACKBLAST_DAMAGE));
         // Blade stabs (the plain click is the attribute line) and the Ceremonial Sword's dash.
         // 刀刃刺击（普通左键由属性行显示）与仪式剑冲刺。
@@ -142,6 +165,10 @@ public final class WeaponDamageTooltips {
         add(lines, SparkDlcItems.crossSword(), Line.of(Kind.STAB, BladeRules.CROSS_SWORD_STAB_DAMAGE));
         add(lines, SparkDlcItems.swordfish(), Line.of(Kind.STAB, BladeRules.SWORDFISH_STAB_DAMAGE));
         add(lines, SparkDlcItems.ceremonialSword(), Line.of(Kind.DASH, GrandWitchRules.CEREMONIAL_SWORD_DASH_DAMAGE));
+        // The Rope: one choke on the head, unarmoured, at each hit tick of the strangle (RopeStrangleService).
+        // 绳索：勒杀的每个受击刻对头部造成一次不经护甲的勒颈（RopeStrangleService）。
+        add(lines, SparkDlcItems.rope(), Line.of(Kind.CHOKE, RopeRules.CHOKE_HEAD_DAMAGE,
+                RopeRules.CHANNEL_TICKS / RopeRules.HIT_INTERVAL_TICKS));
         return lines;
     }
 
@@ -149,15 +176,24 @@ public final class WeaponDamageTooltips {
         lines.computeIfAbsent(item, ignored -> new ArrayList<>()).add(line);
     }
 
-    /** What a line names; its lang key is {@code tooltip.sparkdlc.damage.<key>}. / 提示行的种类，语言键为该前缀加 key。 */
+    /**
+     * What a line names; its lang key is {@code tooltip.sparkdlc.damage.<key>}, whose placeholders are the line's
+     * numbers in order: the damage first, then what the kind adds (pellets or chokes; a blast's rays and its radius,
+     * or the edge of its cube).
+     * 提示行的种类，语言键为 {@code tooltip.sparkdlc.damage.<key>}，其占位符依次为该行的数值：先是伤害，再是该种类附加的内容
+     * （弹丸数或勒颈次数；爆炸的射线数与半径，或其立方体的边长）。
+     */
     private enum Kind {
         SHOT("shot"),
         PELLETS("pellets"),
         THROWN("thrown"),
+        SKULL("skull"),
         BLAST("blast"),
+        BLAST_CUBE("blast_cube"),
         BACKBLAST("backblast"),
         STAB("stab"),
-        DASH("dash");
+        DASH("dash"),
+        CHOKE("choke");
 
         private final String key;
 
@@ -167,27 +203,29 @@ public final class WeaponDamageTooltips {
     }
 
     /**
-     * One line: the kind, the damage in vanilla points, the pellet count (pellets only) and an optional round label.
-     * 一行：种类、原版点数伤害、弹丸数（仅霰弹）与可选的弹种标注。
+     * One line: the kind, its numbers in the order of the lang key's placeholders (each already formatted) and an
+     * optional round label.
+     * 一行：种类、按语言键占位符顺序排列的数值（均已格式化）与可选的弹种标注。
      */
-    private record Line(Kind kind, float damage, int count, @Nullable Text label) {
-        static Line of(Kind kind, float damage) {
-            return new Line(kind, damage, 0, null);
+    private record Line(Kind kind, Object[] numbers, @Nullable Text label) {
+        /** Whole numbers are counts; the rest are formatted like a vanilla attribute value. / 整数是计数；其余按原版属性数值格式化。 */
+        static Line of(Kind kind, Number... numbers) {
+            Object[] formatted = new Object[numbers.length];
+            for (int index = 0; index < numbers.length; index++) {
+                Number number = numbers[index];
+                formatted[index] = number instanceof Integer
+                        ? number.toString()
+                        : AttributeModifiersComponent.DECIMAL_FORMAT.format(number.doubleValue());
+            }
+            return new Line(kind, formatted, null);
         }
 
-        static Line of(Kind kind, float damage, Text label) {
-            return new Line(kind, damage, 0, label);
-        }
-
-        static Line pellets(float damage, int count, @Nullable Text label) {
-            return new Line(Kind.PELLETS, damage, count, label);
+        Line labelled(Text label) {
+            return new Line(kind, numbers, label);
         }
 
         Text text() {
-            String number = AttributeModifiersComponent.DECIMAL_FORMAT.format(damage);
-            MutableText text = kind == Kind.PELLETS
-                    ? Text.translatable(KEY_PREFIX + kind.key, number, count)
-                    : Text.translatable(KEY_PREFIX + kind.key, number);
+            MutableText text = Text.translatable(KEY_PREFIX + kind.key, numbers);
             if (label != null) {
                 text = Text.translatable(KEY_PREFIX + "with_round", text, label);
             }

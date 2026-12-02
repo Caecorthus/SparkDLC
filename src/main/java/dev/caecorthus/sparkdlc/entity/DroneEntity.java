@@ -215,9 +215,9 @@ public class DroneEntity extends Entity {
             return;
         }
         if (!ownerLost && !DroneService.keepsDrones(world.getServer().getPlayerManager().getPlayer(ownerUuid))) {
-            // Owner died, left, or stopped being the real Bomber: the drone loses control for good. A Bomber merely out
-            // of survival (NoellesRoles Taotie swallow) keeps it; the drone just holds its current state meanwhile.
-            // 主人死亡、离线或不再是真实炸弹客：无人机永久失控。仅暂时脱离生存模式（NoellesRoles 饕餮吞噬）的炸弹客保留控制权，
+            // Owner died or left: the drone loses control for good (a role change does not take it). An owner merely
+            // out of survival (NoellesRoles Taotie swallow) keeps it; the drone just holds its current state meanwhile.
+            // 主人死亡或离线：无人机永久失控（职业变更不会夺走它）。仅暂时脱离生存模式（NoellesRoles 饕餮吞噬）的主人保留控制权，
             // 期间无人机维持当前状态。
             ownerLost = true;
             if (kind() == DroneKind.BOMB) {

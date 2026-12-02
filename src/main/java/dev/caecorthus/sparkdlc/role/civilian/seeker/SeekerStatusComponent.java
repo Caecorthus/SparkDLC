@@ -27,16 +27,18 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Stable CCA contract {@code sparkdlc:seeker_status} (NEVER_COPY): the Seeker's own car, camera, session, battery
- * and mark state. Server-authoritative; synced only to the owner as remaining ticks, never absolute server ticks. It
- * never enters the shared {@code sparkdlc:player} schema.
- * <p>Every player has this component. A police-channel member who is no Seeker uses only its session fields, while
- * watching a Seeker's camera (owner spec 2026-11-28); the rest stays empty for them, and nothing of the camera's owner
- * is copied here (the list of shared cameras travels in the viewer's tablet snapshot).
- * 稳定 CCA 契约 {@code sparkdlc:seeker_status}（NEVER_COPY）：搜寻者自己的小车、摄像头、会话、电量与标记状态。
+ * Stable CCA contract {@code sparkdlc:seeker_status} (NEVER_COPY): the device holder's own car, camera, session,
+ * battery and mark state. Server-authoritative; synced only to the owner as remaining ticks, never absolute server
+ * ticks. It never enters the shared {@code sparkdlc:player} schema.
+ * <p>Every player has this component, ticking and syncing alike, so the Search Car and the Security Camera work for
+ * whoever holds them (owner 2026-12-01); the Seeker is only the role that starts with them. A police-channel member
+ * who owns no device uses only its session fields, while watching a camera of the channel (owner spec 2026-11-28);
+ * nothing of the camera's owner is copied here (the list of shared cameras travels in the viewer's tablet snapshot).
+ * 稳定 CCA 契约 {@code sparkdlc:seeker_status}（NEVER_COPY）：设备持有者自己的小车、摄像头、会话、电量与标记状态。
  * 由服务端权威决定，仅以剩余刻数同步给拥有者，从不发送绝对服务端刻；从不进入共享的 {@code sparkdlc:player} 结构。
- * 每名玩家都有此组件。非搜寻者的义警频道成员只在观看搜寻者的摄像头时使用其中的会话字段（所有者规格 2026-11-28）；
- * 其余字段对他们始终为空，摄像头拥有者的任何状态都不会复制到这里（共享摄像头的列表随观看者的平板快照下发）。
+ * 每名玩家都有此组件，并同样地运行与同步，因此搜寻小车与摄像头谁持有谁能用（所有者 2026-12-01）；搜寻者只是开局就带着它们的
+ * 职业。没有任何设备的义警频道成员只在观看该频道的摄像头时使用其中的会话字段（所有者规格 2026-11-28）；
+ * 摄像头拥有者的任何状态都不会复制到这里（共享摄像头的列表随观看者的平板快照下发）。
  */
 public final class SeekerStatusComponent
         implements AutoSyncedComponent, ServerTickingComponent, ClientTickingComponent {
@@ -185,26 +187,28 @@ public final class SeekerStatusComponent
      */
     @Override
     public void serverTick() {
-        // Ticks for every player: non-Seekers who are not watching a camera hold no state and leave here after a few
-        // field reads.
-        // 每位玩家都会执行：未在观看摄像头的非搜寻者不持有状态，仅读取几个字段后即在此返回。
+        // Ticks for every player: whoever owns no device and watches no camera holds no state and leaves here after a
+        // few field reads.
+        // 每位玩家都会执行：没有设备、也未在观看摄像头的人不持有状态，仅读取几个字段后即在此返回。
         if (sessionState == null && state.isIdle()) {
             return;
         }
         if (!(player instanceof ServerPlayerEntity owner)) {
             return;
         }
-        // 1. Owner-of-record self-heal: role lost, round over or a stale match drops everything.
-        // 1. 记录拥有者自愈：失去职业、对局结束或对局过期时清除一切。
+        // 1. Owner-of-record self-heal: no round role any more, round over or a stale match drops everything. A change
+        // from one role to another does not (the devices are the holder's, whatever the role).
+        // 1. 记录拥有者自愈：不再拥有局内身份、对局结束或对局过期时清除一切。从一个职业换成另一个职业不会（设备属于持有者，
+        // 与职业无关）。
         if (!SeekerTargeting.isOwnerOfRecord(owner)) {
             if (state.holdsOwnerState()) {
                 SeekerLifecycleService.cleanUp(owner, selfHealReason(owner));
                 return;
             }
-            // A police-channel member who is no Seeker and watches a camera (owner spec 2026-11-28) holds nothing but
-            // the session: only the session checks run, and they end it by themselves (round over, access lost, death,
-            // camera gone). Stale session data without a session is dropped there too.
-            // 非搜寻者的义警频道成员观看摄像头时（所有者规格 2026-11-28）只持有会话：只执行会话检查，并由其自行结束会话
+            // Only a session is left (a camera viewer who is no owner of record, e.g. bound to no match): only the
+            // session checks run, and they end it by themselves (round over, access lost, death, camera gone). Stale
+            // session data without a session is dropped there too.
+            // 只剩会话（不是记录拥有者的摄像头观看者，例如未绑定任何对局）：只执行会话检查，并由其自行结束会话
             // （对局结束、失去权限、死亡、摄像头消失）。没有会话却残留的会话数据也在那里清除。
             SeekerRemoteSessionService.tick(owner, this);
             return;
@@ -339,7 +343,7 @@ public final class SeekerStatusComponent
 
     private static SeekerExitReason selfHealReason(ServerPlayerEntity owner) {
         GameWorldComponent game = GameWorldComponent.KEY.get(owner.getWorld());
-        return game.isRunning() && !SeekerRules.isSeeker(game.getRole(owner))
+        return game.isRunning() && !game.hasAnyRole(owner)
                 ? SeekerExitReason.ROLE_CHANGED
                 : SeekerExitReason.ROUND_END;
     }

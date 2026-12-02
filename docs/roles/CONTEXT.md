@@ -4475,18 +4475,62 @@ death where the item already had it (Democracy Shield and vest, Bandit gear in `
 serial pistols, Shriek Gun, launcher and shells), the reset and finalize strips, and the drop, death-drop, slot-click,
 hand-swap and container guards, which read the item and never the role.
 Not covered, still gated on the role: the T-Virus (`PathogenReviveService.useTVirus`), the Detective's magnifier and
-case folder (`DetectiveCaseService`), the Seeker car and camera (`SeekerTargeting.canUseDevice`), the Sherry badge
+case folder (`DetectiveCaseService`), the Sherry badge
 (`SherryDeductionService.mayUse`), the Cross Sword (`CrossSwordStabService`: the Knight of the active duel), Noa's
-Big Dog Portrait (`NoaKillWatch`: a Noa carrier), the Bomber drones (`DroneService.isActiveBomber`), the 狮身豪 hand
+Big Dog Portrait (`NoaKillWatch`: a Noa carrier), the 狮身豪 hand
 gun (`SphinxHaoGunService`), the Feather Blade's mark (`FeatherBladeItem`; its melee and device breaks never read the
 role), and the bound sets, which keep their role gate and their role-change strip or stray sweep: the Toll Bell; the
 Time Stealer clock, gift watch and stamps; the Black Raven ledger and mask; the Wither Gohei; the Vendetta knife; the
 Prophet Necrology; the White Cane and ComTac (putting the ComTac on reads no role, but the Blind sweep takes it); and
 the Peachwood Sword (`SpecterPeachwoodService` keeps it only with a cowardly or low-sanity non-killer while the
-Otherworld is open). Also unchanged: the Coroner's inverse disguise gate (`CoronerDisguises.canUse*DisguiseItem`: a
-Coroner uses the capsule, capture device, antidote, Iron Man vial and base spirit only in the matching disguise, and
-every other role uses them freely) and the junction-box tools (`SabotageAccess`: pry tool and tablet hack for the
-sabotage page's holders, repair tool for the Engineer or a Coroner in that disguise).
+Otherworld is open).
+Covered since 2026-12-01 (owner: "凡是单独作为物品永远不绑定角色"; these four were "not covered" or "unchanged" until then),
+each with what now decides its use.
+The Search Car and the Security Camera: `SeekerTargeting.canUseDevice` / `commonDenyReason` over `isActiveParticipant`
+(an ACTIVE round; a living participant bound to the match, not spectating, creative or an active Wraith; not swallowed,
+feared, role-skill-blocked, stunned, kidnapped; no other remote body, that is Raven Form, a rift, a piloted drone or a
+possessed Wraith, which only matters now that the holder can be anybody; no Impostor trait, which is a trait lock and
+so denies any holder), the item's own cooldown, no open session and the placement rules. `isOwnerOfRecord` asks "holds a round role", not which,
+so the per-tick self-heal, the device self-check and the keep-alive tickets take nothing at a role change, and
+`RoleAssigned` only closes an open view. A holder who never got the loadout adopts the car on the first use
+(`SeekerState.adopt`: NONE to READY, no cooldown; the item carries the holder's own cooldown) and is bound to the match
+on demand (`SeekerLifecycleService.bindToCurrentMatch`). Car, cameras, session, battery and breaker mark live in the
+holder's own `sparkdlc:seeker_status`, which ticks and syncs for every player; the console
+(`SeekerConsoleOpener.isLiveOperator`), the status line (`SeekerHudRules.visible`) and the mark outline
+(`SeekerMarkClientHooks`) key on `SeekerClientState.holdsDeviceState`, never on the role. A camera is watched by its
+owner and, only when that owner is on the police channel, by the channel (`SeekerTargeting.mayViewCameraOf`, applied by
+every list and lookup of `SeekerSharedCameras`; `mayViewCameras` is the entitlement of a CAMERA view); the same rule
+keeps the tablet suspect list to devices of owners on the channel (`SeekerMarkService`), so a camera placed by a holder
+outside it gives the police no feed, no owner row and no suspect, and such a holder sees nobody else's camera. Stays
+with the Seeker: the loadout and late loadout, the shop with the car service, the economy and the quick-connect key
+(`SeekerQuickConnectHandler`, by role id).
+The Bomber drones: `DroneService.mayOperateDrones` (alive and playing in survival) for placing, picking up and
+receiving a returned grenade drone, `keepsDrones` (alive and playing) for control of placed drones and queued returns,
+and `DronePilotService.refusal` / `endReason` without the Bomber test for piloting and firing; stun, the two trait
+blocks, the opening lock, the tablet in hand, the one-bomb-drone cap and the owner check are as before. A drone is lost
+with its owner's death or disconnect, not with a role change. `TabletChannelResolver.features` gives the DRONE page to
+a living Bomber and to any living player with a drone of their own (`DroneService.holdsDrones`: an item, a placed drone
+or a queued return), because the page is how a drone is piloted; it lists only the viewer's own drones. Stays with the
+Bomber: the starter drone (`settleStarter`, behind `isRealBomber`), the drone shop and the tablet eligibility line.
+The junction-box tools: `SabotageAccess.mayUseBoxTool` (alive in an ACTIVE round) for the pry tool or Wathe lockpick
+and for the tablet hack of a pried box, with the action locks, the box state and the held item as before;
+`JunctionBoxBlock.interactionFor` takes any tablet click on a pried box as a hack on both sides. The Undercover's own
+stage rule is kept inside it (`UndercoverRules.mayPryOrHack`: a stage-2 Undercover neither pries nor hacks, the shape of
+`gearWorks`). `SabotageAccess.mayRepairBox` (alive in the round) with the tool's cooldown for the repair tool on a
+junction box; on a door, NoellesRoles' own listener still acts only for its Engineer, and
+`CoronerEngineerService.doorInteraction` now gives the same three actions (repair, unjam, lock, with the tool's
+cooldown) to every other living holder (`handlesDoorUse`; it took only a Coroner in the Engineer disguise before),
+while the Engineer's door notices and highlight stay with the Engineer and that disguise. Stays
+with the sabotage identity (`canUse` / `canPryOrHack` / `canTrigger`): the tablet page, the notices, the instinct
+outline of the boxes, triggering, and a weapon hit that counts as prying (`JunctionBoxService.damageByWeapon`, the
+Hunter's shotgun). The Impostor's starter pry tool and the Undercover's +100 hack reward stay with them.
+The capsule, capture device, antidote, Iron Man vial and base spirit in a Coroner's hands: the inverse disguise gate
+(`CoronerDisguises.canUse*DisguiseItem`, `CoronerBaseSpiritItemMixin`, `CoronerIronManVialItemMixin`, two injections
+of `ToxicologistAntidoteItemMixin`) is removed, so a Coroner uses them like every other role always did. The loan
+lifecycle (`CoronerLoanedGear`) only ever takes back the stacks it marked (the lent antidote and vial among them) when
+the disguise changes; the gate was what switched off unmarked copies, in practice the gear bought in a disguise shop,
+and those now keep working after the disguise changes. The disguise shops, the loans and the disguise-only syncs
+(poison, Iron Man and Bartender state for the matching disguise) stay with the disguise.
 
 Native Wathe factions (owner D1-D7, 2026-11-04). `fabric.mod.json` declares
 `custom."sparkdlc:native_wathe_factions"` = `{"sparkdlc:jiahao": "JIAHAO", "sparkdlc:witch": "WITCH"}`;
@@ -4967,10 +5011,12 @@ while `BlindView.isActive` holds on that client, so nothing is layered over the 
 fail-closed black; the tinnitus, the muffle and the voice muffle are not gated on the Blind view.
 
 Seeker state never enters that shared schema either. `sparkdlc:seeker_status` (`NEVER_COPY`,
-owner-only sync) holds the Seeker's car, cameras, session, battery, cooldown-reason, and mark state
+owner-only sync) holds the device holder's car, cameras, session, battery, cooldown-reason, and mark state
 bound to the current Wathe match id; remote-session bookkeeping stays server-only and is never
-synced or saved, and other players never see the battery or the mark. Every player has the component; a
-police-channel member who is no Seeker uses only its session fields, while watching a Seeker's camera
+synced or saved, and other players never see the battery or the mark. Every player has the component, and since
+2026-12-01 the car and the camera work for whoever holds the items (Any-holder items under Runtime Invariants): the
+Seeker is the role that starts with them, and "owner" below is the player whose devices they are, whatever the role. A
+police-channel member who owns no device uses only its session fields, while watching a camera of the channel
 (shared cameras, below). The remote view is a
 client-only camera switch (`MinecraftClient#setCameraEntity` on the owner's client); the server
 never calls `ServerPlayerEntity#setCameraEntity`, so server camera writers (Taotie, Last Stand,
@@ -5017,8 +5063,8 @@ with a 45 s nominal). Each camera keeps a per-match label, the synced session fo
 camera, an untargeted camera open views the last-viewed usable camera (else the lowest label), and
 while viewing, a fresh strafe-key press requests the previous or next camera by label as an atomic
 switch (a held key cycles once and must be released after every session start or switch).
-Role change, final death, and reset
-end the session and clean up devices and state; disconnect only ends the session. A deployed car
+Final death, losing the round role altogether, and reset
+end the session and clean up devices and state; a role change (2026-12-01) and a disconnect only end the session. A deployed car
 starts at 100% battery and drains 1% every 10 ticks while driven and 1% every 60 ticks otherwise;
 the drain runs on the server tick and the client only displays the synced value. At 0% the car shuts
 down (`BATTERY_DEPLETED`) with the broken-car cooldown and no mark. Car cooldowns are exact + max
@@ -5082,14 +5128,16 @@ monitors). Viewing a camera, and switching between cameras, is open to every liv
 belongs to the tablet's police network by identity and carries the tablet: `SeekerTargeting.canWatchCameras`
 = `TabletChannelResolver.isPoliceNetworkMember` (police-network roles and Impostors; for a living holder the
 same as `access(player).isMember(POLICE)`, read without that call's bookkeeping). Such a viewer sees every
-camera of every Seeker of the round. Everything else stays the owner's: the car (CAR opens, moves, use,
-recall), placing, the breaker mark, the economy.
-- Gate. `SeekerTargeting.sessionDenyReason(player, mode)` picks it: CAR keeps `commonDenyReason` (exact role,
-  owner of record, no Impostor). CAMERA uses `cameraViewDenyReason`, the same ordered gate with police
-  membership in place of the Seeker role, the role-agnostic `isRoundParticipant` in place of the owner's
-  participant rule, no Impostor denial (an Impostor Seeker may watch cameras, and still may not use devices),
-  and `blocked` for a player who holds another remote body (Raven Form, a rift, a piloted drone, a possessed
-  Wraith), which only a non-Seeker can; the start payloads of those four are on the Seeker session deny-list,
+camera of every owner who is on the police channel too (`SeekerTargeting.sharesCameras`; every Seeker is). Since
+2026-12-01 a camera can be placed by any holder: an owner always watches their own cameras, and a camera of an owner
+outside the channel is watched by nobody else (`mayViewCameraOf`). Everything else stays the owner's: the car (CAR
+opens, moves, use, recall), placing, the breaker mark.
+- Gate. `SeekerTargeting.sessionDenyReason(player, mode)` picks it: CAR keeps `commonDenyReason` (owner of
+  record, no Impostor; no role since 2026-12-01). CAMERA uses `cameraViewDenyReason`, the same ordered gate with
+  `mayViewCameras` (police membership, or a placed camera of one's own) as the entitlement, `isRoundParticipant`
+  in place of the owner's participant rule, no Impostor denial (an Impostor may watch cameras, and still may not
+  use devices), and `blocked` for a player who holds another remote body (Raven Form, a rift, a piloted drone, a
+  possessed Wraith); the start payloads of those four are on the Seeker session deny-list,
   so the reverse order was already refused. Swallow, Fear, role-skill block, stun, kidnap, Last Stand, footing,
   busy, throttle, tablet and play area apply unchanged, at open and every tick.
 - Where the session lives. In the viewer's own `sparkdlc:seeker_status`: the session fields
@@ -5101,9 +5149,9 @@ recall), placing, the breaker mark, the economy.
 - Cleanup paths. The component tick cleans up a non-owner of record that holds owner state
   (`SeekerState.holdsOwnerState`: car, cameras, mark, a car owed by a Taotie) as before; one that holds only a
   session is a viewer, for whom only `SeekerRemoteSessionService.tick` runs. Its exit checks end the view:
-  round not ACTIVE, police membership lost (`ROLE_CHANGED`), death, spectator, stun, kidnap, Fear, tablet gone
-  (`CONSOLE_LOST`), body moved, focus gone (`FOCUS_LOST`). `RoleAssigned` to any non-Seeker role, a final death,
-  reset, win, finalize and disconnect end a viewer's session through the unchanged lifecycle hooks.
+  round not ACTIVE, police membership lost with no camera of one's own (`ROLE_CHANGED`), death, spectator, stun,
+  kidnap, Fear, tablet gone (`CONSOLE_LOST`), body moved, focus gone or no longer viewable (`FOCUS_LOST`). Any
+  `RoleAssigned`, a final death, reset, win, finalize and disconnect end a session through the lifecycle hooks.
 - The camera. It still belongs to, and dies with, its owner (self-check, `discardAllFor`). The device service
   ends only the owner's own session; every other viewer of that camera ends on its next tick with `FOCUS_LOST`
   ("Signal lost"). Several players may view one camera at once; `VIEWING` is true while any player of the
@@ -5117,7 +5165,8 @@ recall), placing, the breaker mark, the economy.
   (wire 4): a living police-network member while at least one camera stands in their world, so a round
   without cameras shows no extra tab and keeps its tab count. `TabletStateService.syncPoliceMembers` pushes it
   when a camera is placed or broken; the periodic sync covers every other change.
-- Entry point. The Seeker keeps the console. Everybody else (and the Seeker too, through "Police network")
+- Entry point. A device holder keeps the console (it opens for whoever has a car or camera of their own in play,
+  `SeekerConsoleOpener.isLiveOperator`). Everybody else (and a device holder too, through the console's tablet button)
   uses the tablet's camera section (`TabletUiSession.Section.CAMERAS`, `client/tablet/screen/TabletCamerasPage`
   and `TabletCamerasPainter`): one card per camera, with whose camera it is when several Seekers own cameras,
   and a View button that sends the existing `seeker_remote_open` (CAMERA, explicit target), the request the

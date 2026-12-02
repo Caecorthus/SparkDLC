@@ -325,22 +325,6 @@ public final class CoronerService {
         return CoronerDisguises.isActualCoroner(player);
     }
 
-    public static boolean canUseToxicologistDisguiseItem(PlayerEntity player) {
-        return CoronerDisguises.canUseToxicologistDisguiseItem(player);
-    }
-
-    public static boolean canUseProfessorDisguiseItem(PlayerEntity player) {
-        return CoronerDisguises.canUseProfessorDisguiseItem(player);
-    }
-
-    public static boolean canUseBartenderDisguiseItem(PlayerEntity player) {
-        return CoronerDisguises.canUseBartenderDisguiseItem(player);
-    }
-
-    public static boolean canUseEngineerDisguiseItem(PlayerEntity player) {
-        return CoronerDisguises.canUseEngineerDisguiseItem(player);
-    }
-
     public static boolean hasNeutralDisguise(PlayerEntity player) {
         return CoronerDisguises.hasNeutralDisguise(player);
     }

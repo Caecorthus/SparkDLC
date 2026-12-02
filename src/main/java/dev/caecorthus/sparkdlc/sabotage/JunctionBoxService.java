@@ -40,10 +40,16 @@ import java.util.UUID;
 
 /**
  * Junction box interactions: prying with a lockpick (continuous, the damage stays), hacking with the tablet (restarts
- * when interrupted), hits from role weapons, the Engineer's repair, healing and the vanilla crack overlay. Server
+ * when interrupted), hits from role weapons, the repair tool's repair, healing and the vanilla crack overlay. Server
  * thread only.
- * 接线箱交互：用开锁器撬（可连续，伤害保留）、用平板入侵（中断后重来）、职业武器的命中、工程师修复、自然恢复与原版裂纹显示。
+ * 接线箱交互：用开锁器撬（可连续，伤害保留）、用平板入侵（中断后重来）、职业武器的命中、维修工具的修复、自然恢复与原版裂纹显示。
  * 仅限服务端线程。
+ *
+ * <p>The three tools work for whoever holds them (owner 2026-12-01): prying and hacking ask
+ * {@code SabotageAccess.mayUseBoxTool}, the repair asks {@code SabotageAccess.mayRepairBox}, and neither reads the
+ * holder's role. A weapon hit ({@link #damageByWeapon}) is no tool of the box and keeps the sabotage identity.
+ * 三种工具谁拿着谁能用（所有者 2026-12-01）：撬与入侵问 SabotageAccess.mayUseBoxTool，修复问 SabotageAccess.mayRepairBox，
+ * 都不读取持有者的职业。武器命中（damageByWeapon）不是接线箱的工具，仍只属于破坏身份。</p>
  *
  * <p>Holding right-click re-sends the block interaction every 4 ticks; each one refreshes the channel's heartbeat, and
  * the client sends {@code CancelChannelC2SPacket} the moment the button is released or the aim leaves the box.
@@ -89,7 +95,7 @@ public final class JunctionBoxService {
     }
 
     public static void onPry(ServerPlayerEntity player, BlockPos pos, BlockState state) {
-        if (!SabotageAccess.canPryOrHack(player)) {
+        if (!SabotageAccess.mayUseBoxTool(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.sabotage.cannot_pry"), true);
             return;
         }
@@ -141,7 +147,7 @@ public final class JunctionBoxService {
     }
 
     public static void onHack(ServerPlayerEntity player, BlockPos pos, BlockState state) {
-        if (!SabotageAccess.canPryOrHack(player)) {
+        if (!SabotageAccess.mayUseBoxTool(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.sabotage.cannot_hack"), true);
             return;
         }
@@ -178,7 +184,7 @@ public final class JunctionBoxService {
     }
 
     public static void onRepair(ServerPlayerEntity player, BlockPos pos, BlockState state) {
-        if (!SabotageAccess.isEngineer(player)) {
+        if (!SabotageAccess.mayRepairBox(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.sabotage.engineer_only"), true);
             return;
         }
@@ -217,12 +223,14 @@ public final class JunctionBoxService {
      * box its shot landed on. Server thread only.
      * 武器命中未打开的接线箱：猎人的猎枪（{@code DoubleBarrelShotgunItem}）对其落点处的箱子调用本方法。仅限服务端线程。
      *
-     * <p>Same gates as {@link #onPry}, but silent (a shot is not an interaction) and fail-closed: a null argument,
+     * <p>The box gates of {@link #onPry} behind the sabotage identity ({@code SabotageAccess.canPryOrHack}; the pry
+     * tool itself asks no identity), silent (a shot is not an interaction) and fail-closed: a null argument,
      * {@code damage <= 0}, a client world or any refused gate returns false and changes nothing. The caller owns
      * {@code damage}, in durability units ({@link SabotageRules#DURABILITY_MAX} = 100%); Master Saboteur adds nothing.
      * A hit delays healing like a pry tick; the crack overlay and anyone prying the same box catch up in {@link #tick};
      * a hit that empties the box opens it exactly like a pry, credited to {@code attacker}.
-     * 门槛与 onPry 相同，但静默（开枪不是交互）且失败即关闭：参数为 null、damage <= 0、客户端世界或任一门槛不通过时返回
+     * 箱子方面的门槛与 onPry 相同，另需破坏身份（SabotageAccess.canPryOrHack；撬锁工具本身不问身份），静默（开枪不是交互）且
+     * 失败即关闭：参数为 null、damage <= 0、客户端世界或任一门槛不通过时返回
      * false 且不做任何改动。damage 由调用方决定，单位为耐久（DURABILITY_MAX = 100%）；破坏大师不加成。命中像撬一样推迟恢复；
      * 裂纹与正在撬同一箱子的人在 tick 中跟上；打空耐久的一击与撬开完全相同地打开箱子，记在 attacker 名下。</p>
      *
@@ -362,7 +370,7 @@ public final class JunctionBoxService {
 
     private static boolean isStillValid(ServerPlayerEntity player, Channel channel, BlockState state,
                                         SabotageWorldComponent sabotage, long now) {
-        if (!SabotageAccess.canPryOrHack(player) || player.isSneaking() || SabotageActionLocks.isLocked(player)
+        if (!SabotageAccess.mayUseBoxTool(player) || player.isSneaking() || SabotageActionLocks.isLocked(player)
                 || now - channel.lastHeartbeatTick > SabotageRules.HEARTBEAT_TIMEOUT_TICKS) {
             return false;
         }

@@ -37,14 +37,17 @@ import java.util.List;
  * {@code seeker_car_recall}, 90 s), and "Police network" (only for the tablet: one-shot bypass and
  * vanilla re-use so the tablet opens its own screen). Every enablement is a client prediction shared with quick
  * connect through {@link SeekerDeviceAvailability}; the server validates each packet. The console never pauses and
- * closes itself when the device leaves the inventory, the role changes, the player dies, or a session starts.
+ * closes itself when the device leaves the inventory, the player no longer holds any device state, the player dies,
+ * or a session starts. It opens for whoever holds device state ({@code SeekerConsoleOpener.isLiveOperator}), not for a
+ * role.
  * 职业自有的搜寻者控制台（键名 {@code screen.sparkdlc.seeker_console.*}；绝不使用魔女技能面板）。仅客户端展示：
  * 状态行（小车、电量、摄像头数量与最近距离、标记；仅当本客户端追踪到设备时才显示距离，因为远处设备没有距离限制且通常
  * 不被追踪）；“操控小车”“查看摄像头”（发送 {@code seeker_remote_open} 并关闭，
  * “查看摄像头”由服务端选择默认摄像头；由服务端开启附身会话、遥控视角接管）；“回收小车”（远程，二次确认后发送
  * {@code seeker_car_recall}，90 秒）；“警察网络”（仅限平板：一次性旁路后重发原版使用，由平板
  * 打开自己的界面）。所有启用状态都只是客户端预测，经 {@link SeekerDeviceAvailability} 与快速连接共用，
- * 服务端校验每个数据包。控制台不暂停游戏，并在设备离开背包、职业变化、死亡或会话开始时自动关闭。
+ * 服务端校验每个数据包。控制台不暂停游戏，并在设备离开背包、玩家不再持有任何设备状态、死亡或会话开始时自动关闭。它对任何持有
+ * 设备状态的人打开（{@code SeekerConsoleOpener.isLiveOperator}），而不是对某个职业打开。
  */
 public class SeekerConsoleScreen extends Screen {
     private static final int MAX_PANEL_WIDTH = 260;
@@ -168,7 +171,7 @@ public class SeekerConsoleScreen extends Screen {
             return;
         }
         ClientPlayerEntity player = client.player;
-        boolean live = SparkDlcServerConnection.isConfirmedServer() && SeekerConsoleOpener.isLiveSeeker(player);
+        boolean live = SparkDlcServerConnection.isConfirmedServer() && SeekerConsoleOpener.isLiveOperator(player);
         if (SeekerConsoleRules.shouldAutoClose(live, SeekerConsoleDevices.hasConsoleDevice(player),
                 SeekerConsoleOpener.isInSession())) {
             close();

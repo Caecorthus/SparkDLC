@@ -81,6 +81,7 @@ import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaHandkerchiefItem;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaUmbrellaItem;
 import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordItem;
+import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordStabService;
 import dev.caecorthus.sparkdlc.role.civilian.noa.NoaRules;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonItem;
 import dev.caecorthus.sparkdlc.role.civilian.perfumer.CologneItem;
@@ -1938,15 +1939,13 @@ public final class SparkDlcItems {
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
                 attacker.getMainHandStack().isOf(ninjaKnife)
         );
-        // Cross Sword keeps the knife's left-click punching contract for every holder (owner 2026-12-01: an item is
-        // never bound to a role; until then a click at a player the body pool covers landed only for the Knight of
-        // the active duel on the duel target). Where the pool covers the victim the click is a 0.5 blow; what it
-        // costs is CrossSwordStabService.PROFILE's plain click.
-        // 十字剑对每名持有者都沿用与小刀一致的主手攻击规则（所有者 2026-12-01：物品永远不绑定角色；在此之前，打向血量池覆盖的
-        // 玩家的左键只对当前决斗的骑士打向决斗目标时落下）。血量池覆盖受害者时左键是一次 0.5 的伤害；其代价见
-        // CrossSwordStabService.PROFILE 的普通左键。
+        // Cross Sword keeps the knife's left-click punching contract for every holder; where the body pool covers the
+        // victim the click is a blow, so it lands only where the stab may, between the two duelists of a duel
+        // (owner 2026-12-02; CrossSwordStabService.mayPunch, which reads the duel and no role).
+        // 十字剑对每名持有者都沿用与小刀一致的主手攻击规则；部位血量池覆盖受害者时左键是一次伤害，因此只落在刺击可落之处，
+        // 即决斗双方之间（所有者 2026-12-02；CrossSwordStabService.mayPunch，读取决斗而不读取职业）。
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
-                attacker.getMainHandStack().isOf(crossSword)
+                attacker.getMainHandStack().isOf(crossSword) && CrossSwordStabService.mayPunch(attacker, victim)
         );
         // The Vendetta knife: the Vendetta's own rule for her, the knife's contract for any other holder
         // (VendettaKnifeService.mayPunch). / 复仇刀：仇杀客沿用她自己的规则，其他持有者沿用小刀的规则

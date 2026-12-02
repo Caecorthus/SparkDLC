@@ -116,6 +116,12 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   reset, a template area or paste offset changed since the reset, a narrowed
   copy that asked for a retry, or any `/wathe:mapVariables set ...` run outside
   a reset.
+- **Round-start empty hand**: `round/start/RoundStartHandGuard`. Wathe hides the round-start items only on the
+  client (its client selects hotbar slot 8 when it sees the round running), so until that client's selected-slot
+  packet arrived the server kept the lobby slot selected and broadcast whatever the round start had put there as the
+  held item (T-0052, "漏刀"). At `ON_FINISH_INITIALIZE` the server selects slot 8 for every living round player and
+  sends it to the client; for the 40-tick fade-out after the start, a stack that lands in that still-selected slot is
+  moved to the leftmost free hotbar slot. A slot the player selects is left alone.
 
 ## Stable Runtime Contracts
 

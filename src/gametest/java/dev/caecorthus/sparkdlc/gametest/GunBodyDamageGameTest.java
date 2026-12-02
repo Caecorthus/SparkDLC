@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
@@ -250,7 +251,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
             ItemStack gun = bandit(shooter, null, BanditAmmo.PS12);
             BanditRevolverShotService.handle(shooter, victim.getId());
-            check(!victim.hasStatusEffect(GuardianAngelEffects.guardianShield()) && body.totalHealth() == 440
+            check(!victim.hasStatusEffect(GuardianAngelEffects.guardianShield()) && body.totalHealth() == BodyHealthRules.TOTAL_MAX
                     && round.kills().isEmpty(), "the Guardian Angel's shield took the PS12 whole");
 
             PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
@@ -259,7 +260,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             shooter.getItemCooldownManager().remove(gun.getItem());
             bandit(shooter, BanditAttachment.LONG_BARREL, BanditAmmo.PS12);
             BanditRevolverShotService.handle(shooter, victim.getId());
-            check(psycho.getArmour() == 0 && body.totalHealth() == 440 && round.kills().isEmpty(),
+            check(psycho.getArmour() == 0 && body.totalHealth() == BodyHealthRules.TOTAL_MAX && round.kills().isEmpty(),
                     "the long barrel pierced one psycho layer and the second absorbed: armour " + psycho.getArmour()
                             + ", pool " + body.totalHealth());
 
@@ -300,7 +301,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             ItemStack gun = bandit(shooter, null, BanditAmmo.PS12);
             aim(shooter, round.feet, 3.0, CHEST_UP);
             check(customPunishments(() -> BanditRevolverShotService.handle(shooter, victim.getId())) == 0
-                    && body.totalHealth() < 440 && GameFunctions.isPlayerPlayingAndAlive(victim),
+                    && body.totalHealth() < BodyHealthRules.TOTAL_MAX && GameFunctions.isPlayerPlayingAndAlive(victim),
                     "a wound scheduled the custom punishment");
 
             victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
@@ -334,7 +335,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             check(customPunishments(() -> BanditRevolverShotService.handle(shooter, victim.getId())) == 1,
                     "with health mode off the punishment is scheduled at the attempt");
             round.checkKilled(victim, shooter, GameConstants.DeathReasons.GUN);
-            check(body.totalHealth() == 440, "with health mode off the pool was touched: " + body.totalHealth());
+            check(body.totalHealth() == BodyHealthRules.TOTAL_MAX, "with health mode off the pool was touched: " + body.totalHealth());
         } finally {
             customFor = null;
             round.restore();
@@ -369,7 +370,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             aim(shooter, round.feet, 3.0, CHEST_UP);
             check(customPunishments(() -> SerialPistolShotService.handle(gunner, victim.getId(), Hand.MAIN_HAND)) == 0,
                     "a wound scheduled the custom punishment");
-            checkPool(body, "a serial pistol at the chest", 35, 25, 70, 60, 60, 65, 65);
+            checkPool(body, "a serial pistol at the chest", 35, 25, 70, 60, 60, 65, 65, 20, 20);
             check(GameFunctions.isPlayerPlayingAndAlive(victim) && round.kills().isEmpty()
                     && shooter.getItemCooldownManager().isCoolingDown(pistol), "a wound killed, or wrote no cooldown");
 
@@ -386,7 +387,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             aim(shooter, round.feet, 3.0, CHEST_UP);
             SerialPistolShotService.handle(shooter, victim.getId(), Hand.MAIN_HAND);
             round.checkKilled(victim, shooter, GameConstants.DeathReasons.GUN);
-            check(body.totalHealth() == 440, "with health mode off the pool was touched: " + body.totalHealth());
+            check(body.totalHealth() == BodyHealthRules.TOTAL_MAX, "with health mode off the pool was touched: " + body.totalHealth());
         } finally {
             customFor = null;
             if (shooter != null) {
@@ -442,7 +443,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             raiseShield(victim);
             check(customPunishments(() -> saviorShot(shooter, target)) == 0, "a blocked shot scheduled a punishment");
             check(GameFunctions.isPlayerPlayingAndAlive(victim) && round.kills().isEmpty()
-                    && BodyHealthComponent.KEY.get(victim).totalHealth() == 440,
+                    && BodyHealthComponent.KEY.get(victim).totalHealth() == BodyHealthRules.TOTAL_MAX,
                     "the Democracy Shield stopped the Savior's pistol whole");
             lowerShield(victim);
             check(customPunishments(() -> saviorShot(shooter, target)) == 1,
@@ -516,12 +517,12 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             saviorShot(shooter, victim);
             lowerShield(victim);
             check(GameFunctions.isPlayerPlayingAndAlive(shooter) && GameFunctions.isPlayerPlayingAndAlive(victim)
-                    && round.kills().isEmpty() && BodyHealthComponent.KEY.get(victim).totalHealth() == 440,
+                    && round.kills().isEmpty() && BodyHealthComponent.KEY.get(victim).totalHealth() == BodyHealthRules.TOTAL_MAX,
                     "an absorbed shot brought no backfire: " + round.kills());
             spareFor = victim;
             saviorShot(shooter, victim);
             check(GameFunctions.isPlayerPlayingAndAlive(shooter) && GameFunctions.isPlayerPlayingAndAlive(victim)
-                    && round.kills().isEmpty() && BodyHealthComponent.KEY.get(victim).totalHealth() == 440,
+                    && round.kills().isEmpty() && BodyHealthComponent.KEY.get(victim).totalHealth() == BodyHealthRules.TOTAL_MAX,
                     "a kill taken back brought no backfire: " + round.kills());
             round.game.setBackfireChance(0.0F);
             scheduled = scheduledCapturing(() -> saviorShot(shooter, target),
@@ -557,7 +558,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             saviorShot(shooter, victim);
             round.checkKilled(shooter, shooter, GameConstants.DeathReasons.GUN_BACKFIRE);
             check(GameFunctions.isPlayerPlayingAndAlive(victim)
-                    && BodyHealthComponent.KEY.get(victim).totalHealth() == 440,
+                    && BodyHealthComponent.KEY.get(victim).totalHealth() == BodyHealthRules.TOTAL_MAX,
                     "with health mode off the backfire spares the target");
         } finally {
             spareFor = null;
@@ -593,7 +594,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             aim(shooter, round.feet, 2.0, CHEST_UP);
             float[] pellets = pelletsOn(shooter, victim, DoubleBarrelShotgunItem.spreadAims(shooter),
                     HunterRules.BUCKSHOT_PELLET_DAMAGE);
-            check(Arrays.equals(pellets, amounts(0, 18, 0, 0, 0, 0, 0)), "point blank, all nine pellets on the chest: "
+            check(Arrays.equals(pellets, amounts(0, 18, 0, 0, 0, 0, 0, 0, 0)), "point blank, all nine pellets on the chest: "
                     + Arrays.toString(pellets));
 
             ItemStack vest = wearVest(victim);
@@ -610,7 +611,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             body.restoreAll();
             victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
             fireShotgun(shooter, false);
-            check(!victim.hasStatusEffect(GuardianAngelEffects.guardianShield()) && body.totalHealth() == 440
+            check(!victim.hasStatusEffect(GuardianAngelEffects.guardianShield()) && body.totalHealth() == BodyHealthRules.TOTAL_MAX
                     && round.kills().isEmpty(), "the Guardian Angel's shield took the whole shot");
 
             victim.equipStack(EquipmentSlot.CHEST, ItemStack.EMPTY);
@@ -627,7 +628,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             fireShotgun(shooter, false);
             round.checkKilled(victim, shooter, GameConstants.DeathReasons.GUN);
             Integer pool = POOL_ASKED.get(victim.getUuid());
-            check(pool != null && pool == 440, "with health mode off the kill found the pool touched: " + pool);
+            check(pool != null && pool == BodyHealthRules.TOTAL_MAX, "with health mode off the kill found the pool touched: " + pool);
         } finally {
             round.restore();
         }
@@ -661,7 +662,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             BodyHealthComponent body = BodyHealthComponent.KEY.get(back);
             checkPool(body, "the pellets that went on to the one behind " + Arrays.toString(onBack),
                     values(BodyHealthComponent.KEY.get(twin)));
-            check(body.totalHealth() < 440 && GameFunctions.isPlayerPlayingAndAlive(back),
+            check(body.totalHealth() < BodyHealthRules.TOTAL_MAX && GameFunctions.isPlayerPlayingAndAlive(back),
                     "the one behind was wounded: " + body.totalHealth());
         } finally {
             round.restore();
@@ -684,7 +685,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
             aim(shooter, round.feet, 4.0, CHEST_UP);
             float[] slug = pelletsOn(shooter, victim, List.of(DoubleBarrelShotgunItem.slugAim(shooter)),
                     HunterRules.SLUG_SHOT_DAMAGE);
-            check(Arrays.equals(slug, amounts(0, 9, 0, 0, 0, 0, 0)), "the slug on the chest: " + Arrays.toString(slug));
+            check(Arrays.equals(slug, amounts(0, 9, 0, 0, 0, 0, 0, 0, 0)), "the slug on the chest: " + Arrays.toString(slug));
             ItemStack vest = wearVest(victim);
             ItemStack twinVest = wearVest(twin);
             fireShotgun(shooter, true);
@@ -722,7 +723,7 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
                     "the slug strikes a leg, a wound on the pool: " + Arrays.toString(slug));
             fireShotgun(shooter, true);
             BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
-            check(body.totalHealth() == 440, "a Saint's slug leaves the pool whole: " + body.totalHealth());
+            check(body.totalHealth() == BodyHealthRules.TOTAL_MAX, "a Saint's slug leaves the pool whole: " + body.totalHealth());
             check(GameFunctions.isPlayerPlayingAndAlive(victim) && round.kills().isEmpty(),
                     "a Saint's slug kills nobody: " + round.kills());
             check(HunterPlayerComponent.KEY.get(victim).isRooted(), "a Saint's slug roots the victim");
@@ -1164,8 +1165,8 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
     }
 
     private static float[] amounts(float head, float chest, float abdomen, float leftArm, float rightArm,
-                                   float leftLeg, float rightLeg) {
-        return new float[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg};
+                                   float leftLeg, float rightLeg, float leftFoot, float rightFoot) {
+        return new float[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg, leftFoot, rightFoot};
     }
 
     private static int[] values(BodyHealthComponent body) {

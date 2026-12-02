@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
@@ -98,7 +99,7 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
     private static final double CHEST_UP = 20 * PX;
     private static final double HEAD_UP = 28 * PX;
     private static final double LEG_UP = 6 * PX;
-    private static final int WHOLE = 440;
+    private static final int WHOLE = BodyHealthRules.TOTAL_MAX;
 
     /**
      * The four profiles: registered, the owner's numbers, the death-reason constants themselves, who is always ready
@@ -266,7 +267,7 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
             endJoinProtection(click.victim);
             aim(click.attacker, click.feet, CHEST_UP);
             click.attacker.attack(click.victim);
-            checkPool(click.body, "a plain Kunai click at the chest", 35, 83, 70, 60, 60, 65, 65);
+            checkPool(click.body, "a plain Kunai click at the chest", 35, 83, 70, 60, 60, 65, 65, 20, 20);
             check(!click.cooling(), "a click the victim survived starts no cooldown");
             click.body.setHealth(BodyPart.CHEST, 1);
             click.victim.timeUntilRegen = 0;
@@ -322,13 +323,13 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
             check(on.stance.isActive(), "a complete charge raises the stance at the release");
             BladeStance.end(on.attacker);
             SwordfishStabService.use(on.attacker, on.victim.getId());
-            checkPool(on.body, "a Swordfish stab outside the stance", 35, 85, 70, 60, 60, 65, 65);
+            checkPool(on.body, "a Swordfish stab outside the stance", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(!on.attacker.getMainHandStack().isEmpty(), "a refused stab consumes nothing");
             on.stance.serverTick();
 
             on.sharpen(11);
             SwordfishStabService.use(on.attacker, on.victim.getId());
-            checkPool(on.body, "a Swordfish stance stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(on.body, "a Swordfish stance stab at the chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(!on.attacker.getMainHandStack().isEmpty() && on.stance.isActive(),
                     "a wound keeps the fish and the stance");
             check(!on.dead(on.attacker) && !on.dead(on.victim), "a wound punishes nobody");
@@ -377,7 +378,7 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
                     "the off-hand charge raises the stance");
 
             SwordfishStabService.use(on.attacker, on.victim.getId());
-            checkPool(on.body, "an off-hand Swordfish stance stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(on.body, "an off-hand Swordfish stance stab at the chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(on.attacker.getOffHandStack() == fish && !fish.isEmpty() && on.stance.isActive(),
                     "a wound keeps the off-hand fish and the stance");
             check(on.attacker.preferredHand == Hand.OFF_HAND, "the off-hand stab swings the off hand");
@@ -420,7 +421,7 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
             aim(armour.attacker, armour.feet, CHEST_UP);
             armour.sharpen(11);
             SwordfishStabService.use(armour.attacker, armour.victim.getId());
-            checkPool(armour.body, "a Swordfish stab at the chest behind a vest", 35, 66, 70, 60, 60, 65, 65);
+            checkPool(armour.body, "a Swordfish stab at the chest behind a vest", 35, 66, 70, 60, 60, 65, 65, 20, 20);
             check(vest.getDamage() == 7, "the vest lost " + vest.getDamage());
             check(!armour.attacker.getMainHandStack().isEmpty(), "a softened wound keeps the fish");
         } finally {
@@ -457,7 +458,7 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
             check(punchAllowed(click.attacker, click.victim) && !punchAllowed(click.attacker, click.attacker),
                     "the fish may poke a covered player but gets no knife shove");
             click.attacker.attack(click.victim);
-            checkPool(click.body, "a plain Swordfish click at the chest", 35, 84, 70, 60, 60, 65, 65);
+            checkPool(click.body, "a plain Swordfish click at the chest", 35, 84, 70, 60, 60, 65, 65, 20, 20);
             check(!click.attacker.getMainHandStack().isEmpty() && !click.dead(click.attacker),
                     "a click the victim survived costs nothing and punishes nobody");
             click.body.setHealth(BodyPart.CHEST, 1);
@@ -615,7 +616,7 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
             click.duel(click.victim.getUuid());
             check(punchAllowed(click.attacker, click.victim), "the duel Knight may click the duel target");
             click.attacker.attack(click.victim);
-            checkPool(click.body, "a plain Cross Sword click at the duel target's chest", 35, 80, 70, 60, 60, 65, 65);
+            checkPool(click.body, "a plain Cross Sword click at the duel target's chest", 35, 80, 70, 60, 60, 65, 65, 20, 20);
             check(!click.dead(click.victim), "the click is a wound");
         } finally {
             click.restore();
@@ -683,7 +684,7 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
             check(on.stance.isActive(), "her own 10 ticks raise the stance");
 
             VendettaKnifeService.use(on.attacker, on.victim.getId());
-            checkPool(on.body, "a Vendetta stance stab at the chest", 35, 15, 70, 60, 60, 65, 65);
+            checkPool(on.body, "a Vendetta stance stab at the chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
             check(bond.isKnifeAvailable() && !on.dead(on.victim) && on.stance.isActive(),
                     "a wound is free: the knife and the stance remain");
             on.stance.serverTick();

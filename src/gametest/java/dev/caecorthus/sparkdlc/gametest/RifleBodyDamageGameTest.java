@@ -139,7 +139,7 @@ public final class RifleBodyDamageGameTest implements FabricGameTest {
     private static final float STAMINA = 200.0F;
     /** The Sphinx Hao's "hit the ghost behind the enemy" line. / 狮身豪“击中了敌人身后的恶灵”的提示。 */
     private static final String MISS_KEY = "message.sparkdlc.sphinx_hao_hand_gun.miss";
-    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65};
+    private static final int[] WHOLE = {35, 85, 70, 60, 60, 65, 65, 20, 20};
     private static final List<Kill> KILLS = new ArrayList<>();
     private static boolean listening;
     private static boolean recording;

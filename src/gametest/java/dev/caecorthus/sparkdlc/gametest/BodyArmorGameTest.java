@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.health.BodyArmorSlot;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.WornOnlyByBodyDamage;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearItems;
@@ -140,43 +141,44 @@ public final class BodyArmorGameTest implements FabricGameTest {
         float vestAgainst10 = BodyDamageRules.passThrough(BodyArmorSlot.CHEST, 8.0F, 3.0F, 1.0F, 10.0F);
         float helmetAgainst10 = BodyDamageRules.passThrough(BodyArmorSlot.HEAD, 2.5F, 2.0F, 1.0F, 10.0F);
 
-        // 100 points on the whole body share 8, 19, 16, 14, 13, 15, 15; behind a vest (0.294) the chest, abdomen and
-        // arms take 6, 5, 4, 4 of theirs. / 全身 100 点按 8、19、16、14、13、15、15 分担；防弹衣（0.294）之后，胸、腹、双臂
-        // 各自只承受 6、5、4、4 点。
+        // 100 points on the whole body share 7, 18, 15, 12, 12, 14, 14, 4, 4; behind a vest (0.294) the chest, abdomen
+        // and arms take 5, 4, 4, 4 of theirs. / 全身 100 点按 7、18、15、12、12、14、14、4、4 分担；防弹衣（0.294）之后，
+        // 胸、腹、双臂各自只承受 5、4、4、4 点。
         int[] pool = fullPool();
-        checkPool(BodyDamageRules.targetShares(pool, EVERY_PART, 100), "the shares of 100", 8, 19, 16, 14, 13, 15, 15);
-        int absorbed = BodyDamageRules.apply(pool, EVERY_PART, 100, factors(1.0F, vestAgainst10, 1.0F));
-        checkPool(pool, "100 points behind a vest", 27, 79, 65, 56, 56, 50, 50);
-        check(absorbed == 57, "the pool absorbed " + absorbed + " of 100 behind a vest");
+        checkPool(BodyDamageRules.targetShares(pool, EVERY_PART, 100), "the shares of 100",
+                7, 18, 15, 12, 12, 14, 14, 4, 4);
+        int absorbed = BodyDamageRules.apply(pool, EVERY_PART, 100, factors(1.0F, vestAgainst10, 1.0F, 1.0F));
+        checkPool(pool, "100 points behind a vest", 28, 80, 66, 56, 56, 51, 51, 16, 16);
+        check(absorbed == 60, "the pool absorbed " + absorbed + " of 100 behind a vest");
 
         // 100 points on a head with 5 left, behind a Rys-T (0.46): 46 pass, the head takes 5, and 41 overflow to the
-        // rest (9, 7, 6, 6, 7, 6) whatever those parts wear.
+        // rest (8, 6, 6, 5, 6, 6, 2, 2) whatever those parts wear.
         // 100 点落在只剩 5 点的头部，隔着 Rys-T（0.46）：通过 46 点，头部吸收 5 点，其余 41 点溢出到其他部位
-        // （9、7、6、6、7、6），与那些部位穿着什么无关。
+        // （8、6、6、5、6、6、2、2），与那些部位穿着什么无关。
         for (float chestFactor : new float[] {1.0F, vestAgainst10}) {
-            pool = pool(5, 85, 70, 60, 60, 65, 65);
-            absorbed = BodyDamageRules.apply(pool, HEAD, 100, factors(helmetAgainst10, chestFactor, 1.0F));
-            checkPool(pool, "overflow behind a chest factor of " + chestFactor, 0, 76, 63, 54, 54, 58, 59);
+            pool = pool(5, 85, 70, 60, 60, 65, 65, 20, 20);
+            absorbed = BodyDamageRules.apply(pool, HEAD, 100, factors(helmetAgainst10, chestFactor, 1.0F, 1.0F));
+            checkPool(pool, "overflow behind a chest factor of " + chestFactor, 0, 77, 64, 54, 55, 59, 59, 18, 18);
             check(absorbed == 46, "46 points passed the helmet, the pool absorbed " + absorbed);
         }
 
         // A hit on an arm already at zero is overflow from the start: no armour, no share for the vest to wear on.
         // 落在已归零手臂上的一击从一开始就是溢出：不经过护甲，也没有可供防弹衣损耗的份额。
-        pool = pool(35, 85, 70, 0, 60, 65, 65);
+        pool = pool(35, 85, 70, 0, 60, 65, 65, 20, 20);
         int[] plain = pool.clone();
-        BodyDamageRules.apply(pool, LEFT_ARM, 38, factors(1.0F, vestAgainst10, 1.0F));
+        BodyDamageRules.apply(pool, LEFT_ARM, 38, factors(1.0F, vestAgainst10, 1.0F, 1.0F));
         BodyDamageRules.apply(plain, LEFT_ARM, 38);
         checkPool(pool, "38 points on an arm at zero, behind a vest", plain);
-        check(total(plain) == 380 - 38, "the whole 38 points landed");
-        checkPool(BodyDamageRules.targetShares(pool(35, 85, 70, 0, 60, 65, 65), LEFT_ARM, 38),
-                "the shares of a hit on an arm at zero", 0, 0, 0, 0, 0, 0, 0);
+        check(total(plain) == 420 - 38, "the whole 38 points landed");
+        checkPool(BodyDamageRules.targetShares(pool(35, 85, 70, 0, 60, 65, 65, 20, 20), LEFT_ARM, 38),
+                "the shares of a hit on an arm at zero", 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
         // Every factor 1: the plain hit, to the point. / 所有系数为 1：与普通受击逐点一致。
-        for (int damage : new int[] {1, 7, 20, 99, 250, 440, 1000}) {
+        for (int damage : new int[] {1, 7, 20, 99, 250, 480, 1000}) {
             for (Set<BodyPart> targets : Arrays.asList(EVERY_PART, HEAD, CHEST, LEFT_ARM, EnumSet.noneOf(BodyPart.class))) {
-                int[] armoured = pool(12, 85, 3, 60, 0, 65, 30);
+                int[] armoured = pool(12, 85, 3, 60, 0, 65, 30, 20, 0);
                 plain = armoured.clone();
-                int withFactors = BodyDamageRules.apply(armoured, targets, damage, factors(1.0F, 1.0F, 1.0F));
+                int withFactors = BodyDamageRules.apply(armoured, targets, damage, factors(1.0F, 1.0F, 1.0F, 1.0F));
                 int without = BodyDamageRules.apply(plain, targets, damage);
                 checkPool(armoured, damage + " points on " + targets + " with every factor 1", plain);
                 check(withFactors == without, "the absorbed damage differs: " + withFactors + " and " + without);
@@ -318,7 +320,7 @@ public final class BodyArmorGameTest implements FabricGameTest {
 
         check(BodyDamageService.armorPassThrough(player, 10.0F) == null, "nothing worn, nothing protected");
         hit(player, EVERY_PART, 10.0F, blast);
-        checkPool(body, "10 points on the whole body, nothing worn", 27, 66, 54, 46, 47, 50, 50);
+        checkPool(body, "10 points on the whole body, nothing worn", 28, 67, 55, 48, 48, 51, 51, 16, 16);
 
         ItemStack vest = new ItemStack(SparkDlcItems.bodyguardVest());
         ItemStack helmet = new ItemStack(BearItems.RYS_T);
@@ -330,16 +332,18 @@ public final class BodyArmorGameTest implements FabricGameTest {
         for (BodyPart part : BodyArmorSlot.CHEST.parts()) {
             near(factors[part.ordinal()], 0.29412F, "the " + part.id() + " behind the vest");
         }
-        check(factors[BodyPart.LEFT_LEG.ordinal()] == 1.0F && factors[BodyPart.RIGHT_LEG.ordinal()] == 1.0F,
-                "nothing covers the legs");
+        check(factors[BodyPart.LEFT_LEG.ordinal()] == 1.0F && factors[BodyPart.RIGHT_LEG.ordinal()] == 1.0F
+                        && factors[BodyPart.LEFT_FOOT.ordinal()] == 1.0F
+                        && factors[BodyPart.RIGHT_FOOT.ordinal()] == 1.0F,
+                "nothing covers the legs or the feet");
 
-        // Shares 8, 19, 16, 14, 13, 15, 15: the head takes 8 × 0.46 = 4, the vest's parts 6, 5, 4, 4. The helmet wears
-        // 10 × 8 / 100 = 1, the vest 10 × 62 / 100 = 6.
-        // 份额 8、19、16、14、13、15、15：头部承受 8 × 0.46 = 4，防弹衣覆盖的部位承受 6、5、4、4。头盔损耗 10 × 8 / 100 = 1，
-        // 防弹衣损耗 10 × 62 / 100 = 6。
+        // Shares 7, 18, 15, 12, 12, 14, 14, 4, 4: the head takes 7 × 0.46 = 3, the vest's parts 5, 4, 4, 4. The helmet
+        // wears 10 × 7 / 100 = 1, the vest 10 × 57 / 100 = 6.
+        // 份额 7、18、15、12、12、14、14、4、4：头部承受 7 × 0.46 = 3，防弹衣覆盖的部位承受 5、4、4、4。头盔损耗
+        // 10 × 7 / 100 = 1，防弹衣损耗 10 × 57 / 100 = 6。
         body.restoreAll();
         check(!hit(player, EVERY_PART, 10.0F, blast), "nothing vital is at zero");
-        checkPool(body, "10 points on the whole body, vest and Rys-T", 31, 79, 65, 56, 56, 50, 50);
+        checkPool(body, "10 points on the whole body, vest and Rys-T", 32, 80, 66, 56, 56, 51, 51, 16, 16);
         check(helmet.getDamage() == 1 && vest.getDamage() == 6,
                 "the helmet lost " + helmet.getDamage() + " and the vest " + vest.getDamage());
         // 104 of 110 left: 18.9 armour, 8.5 toughness. / 剩 104 / 110：18.9 护甲、8.5 韧性。
@@ -351,17 +355,17 @@ public final class BodyArmorGameTest implements FabricGameTest {
         // 只打头部：20 点隔着 0.389（剩 69 / 70 时为 15.79 护甲、7.89 韧性）为 8 点，头盔损耗全部 2 点。
         body.restoreAll();
         hit(player, HEAD, 2.0F, blast);
-        checkPool(body, "2 points on the head behind a Rys-T", 27, 85, 70, 60, 60, 65, 65);
+        checkPool(body, "2 points on the head behind a Rys-T", 27, 85, 70, 60, 60, 65, 65, 20, 20);
         check(helmet.getDamage() == 3 && vest.getDamage() == 6, "only the helmet wears: " + helmet.getDamage()
                 + " and " + vest.getDamage());
 
         // No armour for the plain damage, nor for a source that bypasses it. / 普通伤害与无视护甲的来源都不计护甲。
         body.restoreAll();
         BodyDamageService.damage(player, EVERY_PART, 100, null, GameConstants.DeathReasons.VANILLA_DEATH);
-        checkPool(body, "100 plain points", 27, 66, 54, 46, 47, 50, 50);
+        checkPool(body, "100 plain points", 28, 67, 55, 48, 48, 51, 51, 16, 16);
         body.restoreAll();
         hit(player, EVERY_PART, 10.0F, sources.magic());
-        checkPool(body, "10 points of magic", 27, 66, 54, 46, 47, 50, 50);
+        checkPool(body, "10 points of magic", 28, 67, 55, 48, 48, 51, 51, 16, 16);
         check(helmet.getDamage() == 3 && vest.getDamage() == 6, "neither wears a piece: " + helmet.getDamage()
                 + " and " + vest.getDamage());
 
@@ -369,7 +373,7 @@ public final class BodyArmorGameTest implements FabricGameTest {
         body.restoreAll();
         body.setHealth(BodyPart.LEFT_ARM, 0);
         hit(player, LEFT_ARM, 3.8F, blast);
-        check(body.totalHealth() == 380 - 38, "38 points on an arm at zero leave " + body.totalHealth());
+        check(body.totalHealth() == 420 - 38, "38 points on an arm at zero leave " + body.totalHealth());
         check(vest.getDamage() == 6, "the vest did not wear: " + vest.getDamage());
         context.complete();
     }
@@ -391,7 +395,7 @@ public final class BodyArmorGameTest implements FabricGameTest {
         mask.setDamage(43);
         player.equipStack(EquipmentSlot.HEAD, mask);
         hit(player, HEAD, 3.0F, blast);
-        checkPool(body, "3 points on the head behind a mask about to break", 5, 85, 70, 60, 60, 65, 65);
+        checkPool(body, "3 points on the head behind a mask about to break", 5, 85, 70, 60, 60, 65, 65, 20, 20);
         check(player.getEquippedStack(EquipmentSlot.HEAD).isEmpty(), "the mask broke and left the head slot");
 
         // A whole mask: 7 armour against 2 is 0.76, so 20 points are 15, and it wears 2.
@@ -400,7 +404,7 @@ public final class BodyArmorGameTest implements FabricGameTest {
         mask = new ItemStack(SparkDlcItems.cqcmMask());
         player.equipStack(EquipmentSlot.HEAD, mask);
         hit(player, HEAD, 2.0F, blast);
-        checkPool(body, "2 points on the head behind a mask", 20, 85, 70, 60, 60, 65, 65);
+        checkPool(body, "2 points on the head behind a mask", 20, 85, 70, 60, 60, 65, 65, 20, 20);
         check(mask.getDamage() == 2 && player.getEquippedStack(EquipmentSlot.HEAD) == mask, "the mask lost "
                 + mask.getDamage());
 
@@ -447,7 +451,8 @@ public final class BodyArmorGameTest implements FabricGameTest {
         check(leggings.getDamage() == 1, "vanilla leggings wear as always: " + leggings.getDamage());
         check(mask.getDamage() == 0 && vest.getDamage() == 0, "vanilla wore the mask by " + mask.getDamage()
                 + " and the vest by " + vest.getDamage());
-        check(BodyHealthComponent.KEY.get(player).totalHealth() == 440, "outside a round the pool is untouched");
+        check(BodyHealthComponent.KEY.get(player).totalHealth() == BodyHealthRules.TOTAL_MAX,
+                "outside a round the pool is untouched");
         context.complete();
     }
 
@@ -518,16 +523,14 @@ public final class BodyArmorGameTest implements FabricGameTest {
     }
 
     /** Pass-through factors by slot. / 按槽位给出的穿透系数。 */
-    private static float[] factors(float head, float chest, float legs) {
+    private static float[] factors(float head, float chest, float legs, float feet) {
         float[] factors = new float[BodyPart.values().length];
         for (BodyPart part : BodyPart.values()) {
             factors[part.ordinal()] = switch (BodyArmorSlot.of(part)) {
                 case HEAD -> head;
                 case CHEST -> chest;
                 case LEGS -> legs;
-                // Boots are not part of these cases: the feet stay unarmoured here.
-                // 这些用例不涉及靴子：此处双脚无护甲。
-                case FEET -> 1.0F;
+                case FEET -> feet;
             };
         }
         return factors;
@@ -576,12 +579,13 @@ public final class BodyArmorGameTest implements FabricGameTest {
         }
     }
 
-    private static int[] pool(int head, int chest, int abdomen, int leftArm, int rightArm, int leftLeg, int rightLeg) {
-        return new int[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg};
+    private static int[] pool(int head, int chest, int abdomen, int leftArm, int rightArm, int leftLeg, int rightLeg,
+                              int leftFoot, int rightFoot) {
+        return new int[] {head, chest, abdomen, leftArm, rightArm, leftLeg, rightLeg, leftFoot, rightFoot};
     }
 
     private static int[] fullPool() {
-        return pool(35, 85, 70, 60, 60, 65, 65);
+        return pool(35, 85, 70, 60, 60, 65, 65, 20, 20);
     }
 
     private static int total(int[] pool) {

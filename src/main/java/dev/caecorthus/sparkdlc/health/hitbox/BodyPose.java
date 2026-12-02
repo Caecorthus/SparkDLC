@@ -4,7 +4,7 @@ import net.minecraft.util.math.Vec3d;
 
 /**
  * Everything the part hitboxes of one player at one moment are built from: a snapshot, never a live view. Pure data,
- * shared by both sides; {@link BodyHitboxRules} turns it into a frame and seven boxes.
+ * shared by both sides; {@link BodyHitboxRules} turns it into a frame and nine boxes.
  *
  * <p>{@code position} is the entity position (bottom centre of its vanilla box). {@code bodyYaw} is the yaw of the
  * BODY in degrees, not of the head; for {@link BodyStance#SUPINE} it is the yaw the bed's head points to.
@@ -13,7 +13,7 @@ import net.minecraft.util.math.Vec3d;
  * drawn with.</p>
  *
  * 构建某一时刻某名玩家部位命中箱所需的全部数据：是快照，而非实时视图。纯数据，两端共用；{@link BodyHitboxRules} 把它转换为
- * 坐标系与七个箱体。
+ * 坐标系与九个箱体。
  *
  * <p>{@code position} 为实体位置（原版碰撞箱底面中心）。{@code bodyYaw} 是身体（而非头部）的偏航角，单位为度；
  * {@link BodyStance#SUPINE} 时为床头所指方向的偏航角。{@code pitch} 只对水中的 {@link BodyStance#PRONE} 与

@@ -112,8 +112,8 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
-     * Sum of every part's current maximum, {@code 7..}{@link BodyHealthRules#TOTAL_MAX}: this player's whole pool.
-     * 所有部位当前上限之和，{@code 7..}{@link BodyHealthRules#TOTAL_MAX}：该玩家的整个血量池。
+     * Sum of every part's current maximum, {@code 9..}{@link BodyHealthRules#TOTAL_MAX}: this player's whole pool.
+     * 所有部位当前上限之和，{@code 9..}{@link BodyHealthRules#TOTAL_MAX}：该玩家的整个血量池。
      */
     public int totalMaxHealth() {
         return BodyHealthRules.total(max);

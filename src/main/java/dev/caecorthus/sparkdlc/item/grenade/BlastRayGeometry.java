@@ -18,7 +18,7 @@ import static dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastGeometry.Space;
  *
  * <p>The rays: {@link GrenadeBlastRules#BODY_RAY_COUNT} directions spread evenly over the sphere
  * ({@link #directions}, a Fibonacci sphere: the same directions for every blast, no randomness). A ray is a straight
- * line. Among the bodies given, it strikes the one whose part box ({@code health.hitbox}, the seven boxes of each
+ * line. Among the bodies given, it strikes the one whose part box ({@code health.hitbox}, the nine boxes of each
  * body's pose) it enters first and stops there, so a body shields whatever is behind it; a centre inside a part box
  * sends every ray into that part. The ray then has to get there by the hardness rule of
  * {@link GrenadeBlastGeometry}: the reach it has used to the point it strikes, as the blast's {@link Metric} measures
@@ -30,7 +30,7 @@ import static dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastGeometry.Space;
  * 波及”；它从爆心投出一组固定的射线，每条射线对其最先击中的身体部位造成伤害。
  *
  * <p>射线：{@link GrenadeBlastRules#BODY_RAY_COUNT} 个在球面上均匀分布的方向（{@link #directions}，斐波那契球：每次爆炸的
- * 方向都相同，没有随机性）。射线是直线。在给定的身体中，它击中最先进入其部位箱体（{@code health.hitbox}，各身体姿态的七个
+ * 方向都相同，没有随机性）。射线是直线。在给定的身体中，它击中最先进入其部位箱体（{@code health.hitbox}，各身体姿态的九个
  * 箱体）的那个身体并就此停下，因此身体会挡住其后的一切；爆心位于某个部位箱体内时，所有射线都落在该部位上。射线还须按
  * {@link GrenadeBlastGeometry} 的硬度规则到达那里：到击中点已用去的射程（按爆炸的 {@link Metric} 量取）加上途经方块追加的
  * 消耗（{@code Space.extraReach}）不得超过爆炸的射程，挡住射线的方块直接将其挡下。到不了的射线不伤害任何人：那个身体之后的
@@ -168,7 +168,7 @@ public final class BlastRayGeometry {
         return rays;
     }
 
-    /** One body made ready for many rays: its frame, its seven boxes and the sphere around them. / 为大量射线准备好的一个身体。 */
+    /** One body made ready for many rays: its frame, its nine boxes and the sphere around them. / 为大量射线准备好的一个身体。 */
     private record Body(int index, BodyHitboxRules.Frame frame, List<BodyHitboxRules.PartBox> boxes,
                         double x, double y, double z, double radius) {
         static Body of(int index, BodyPose pose) {
@@ -188,7 +188,7 @@ public final class BlastRayGeometry {
 
         /**
          * Whether a ray of {@code length} can touch the sphere around the body at all: the cheap test ahead of the
-         * seven boxes. / 长度为 {@code length} 的射线是否可能碰到身体的包围球：在检测七个箱体之前的廉价判断。
+         * nine boxes. / 长度为 {@code length} 的射线是否可能碰到身体的包围球：在检测九个箱体之前的廉价判断。
          */
         boolean mayMeet(Vec3d start, Vec3d direction, double length) {
             double dx = x - start.x;

@@ -50,7 +50,7 @@ public final class BodyHealthGameTest implements FabricGameTest {
         RegistryWrapper.WrapperLookup registries = context.getWorld().getRegistryManager();
         PlayerEntity player = context.createMockPlayer(GameMode.SURVIVAL);
         BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
-        check(BodyHealthRules.TOTAL_MAX == 440, "total maximum: " + BodyHealthRules.TOTAL_MAX);
+        check(BodyHealthRules.TOTAL_MAX == 480, "total maximum: " + BodyHealthRules.TOTAL_MAX);
         for (BodyPart part : BodyPart.values()) {
             check(body.health(part) == part.maxHealth(), part.id() + " starts at " + body.health(part));
         }
@@ -98,11 +98,11 @@ public final class BodyHealthGameTest implements FabricGameTest {
      * does not refuse a destroyed part), comes back by {@code restoreMaxHealth} (health not raised) and by
      * {@code restoreAll} (health filled). The save writes a {@code Max} key only for a maximum below its base and a
      * health key only for a health below its maximum; a save without {@code Max} keys reads every maximum as the base.
-     * The sync packet carries the seven healths first and the seven maxima after them.
+     * The sync packet carries the nine healths first and the nine maxima after them.
      * 玩家每个部位的上限初始为基础上限，{@code setMaxHealth} 在 {@code 1..基础上限} 内降低它（血量随之向下、从不向上），它约束
      * {@code setHealth} 与 {@code heal}（{@code heal} 返回实际增加量，且不拒绝已打废的部位），{@code restoreMaxHealth} 恢复上限
      * （不提高血量），{@code restoreAll} 恢复上限并补满血量。存档只为低于基础上限的上限写 {@code Max} 键、只为低于上限的血量写
-     * 血量键；没有 {@code Max} 键的存档把每个上限都读作基础上限。同步包先写七个血量，再写七个上限。
+     * 血量键；没有 {@code Max} 键的存档把每个上限都读作基础上限。同步包先写九个血量，再写九个上限。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aPlayersMaximumIsLoweredHealedSavedSyncedAndRestored(TestContext context) {
@@ -112,13 +112,14 @@ public final class BodyHealthGameTest implements FabricGameTest {
         for (BodyPart part : BodyPart.values()) {
             check(body.maxHealth(part) == part.maxHealth(), part.id() + " maximum starts at " + body.maxHealth(part));
         }
-        check(Arrays.equals(body.maxSnapshot(), BodyHealthRules.baseMax()) && body.totalMaxHealth() == 440,
+        check(Arrays.equals(body.maxSnapshot(), BodyHealthRules.baseMax())
+                        && body.totalMaxHealth() == BodyHealthRules.TOTAL_MAX,
                 "a fresh pool has the base maxima: " + Arrays.toString(body.maxSnapshot()));
 
         body.setMaxHealth(BodyPart.LEFT_ARM, 30);
         check(body.maxHealth(BodyPart.LEFT_ARM) == 30 && body.health(BodyPart.LEFT_ARM) == 30,
                 "a lowered maximum takes the health down with it: " + body.health(BodyPart.LEFT_ARM));
-        check(body.totalMaxHealth() == 410 && body.totalHealth() == 410, "the whole pool shrinks to 410");
+        check(body.totalMaxHealth() == 450 && body.totalHealth() == 450, "the whole pool shrinks to 450");
         body.setHealth(BodyPart.LEFT_ARM, 999);
         check(body.health(BodyPart.LEFT_ARM) == 30, "setHealth stops at the lowered maximum");
         body.setMaxHealth(BodyPart.LEFT_ARM, 0);
@@ -148,12 +149,13 @@ public final class BodyHealthGameTest implements FabricGameTest {
         RegistryByteBuf packet = new RegistryByteBuf(Unpooled.buffer(), context.getWorld().getRegistryManager());
         body.writeSyncPacket(packet, null);
         RegistryByteBuf layout = new RegistryByteBuf(packet.copy(), context.getWorld().getRegistryManager());
-        int[] wire = new int[14];
+        int[] wire = new int[18];
         for (int i = 0; i < wire.length; i++) {
             wire[i] = layout.readVarInt();
         }
-        check(Arrays.equals(wire, new int[] {35, 85, 20, 30, 60, 65, 10, 35, 85, 50, 30, 60, 65, 65})
-                && layout.readableBytes() == 0, "the packet is seven healths then seven maxima: " + Arrays.toString(wire));
+        check(Arrays.equals(wire, new int[] {35, 85, 20, 30, 60, 65, 10, 20, 20, 35, 85, 50, 30, 60, 65, 65, 20, 20})
+                && layout.readableBytes() == 0,
+                "the packet is nine healths then nine maxima: " + Arrays.toString(wire));
         BodyHealthComponent mirror = BodyHealthComponent.KEY.get(context.createMockPlayer(GameMode.SURVIVAL));
         mirror.applySyncPacket(packet);
         check(Arrays.equals(mirror.snapshot(), body.snapshot()) && Arrays.equals(mirror.maxSnapshot(), body.maxSnapshot()),
@@ -164,7 +166,8 @@ public final class BodyHealthGameTest implements FabricGameTest {
                 && body.health(BodyPart.ABDOMEN) == 20, "restoreMaxHealth restores the maxima and heals nothing");
         body.setMaxHealth(BodyPart.LEFT_ARM, 30);
         body.restoreAll();
-        check(Arrays.equals(body.maxSnapshot(), BodyHealthRules.baseMax()) && body.totalHealth() == 440,
+        check(Arrays.equals(body.maxSnapshot(), BodyHealthRules.baseMax())
+                        && body.totalHealth() == BodyHealthRules.TOTAL_MAX,
                 "restoreAll restores the maxima and fills every part");
         NbtCompound full = new NbtCompound();
         body.writeToNbt(full, registries);
@@ -208,14 +211,14 @@ public final class BodyHealthGameTest implements FabricGameTest {
     public void theDamageRulesWeighByTheGivenMaxima(TestContext context) {
         Set<BodyPart> every = EnumSet.allOf(BodyPart.class);
         int[] base = BodyHealthRules.baseMax();
-        check(Arrays.equals(base, new int[] {35, 85, 70, 60, 60, 65, 65}) && BodyHealthRules.total(base) == 440,
+        check(Arrays.equals(base, new int[] {35, 85, 70, 60, 60, 65, 65, 20, 20}) && BodyHealthRules.total(base) == 480,
                 "the base maxima: " + Arrays.toString(base));
         float[] unarmored = new float[base.length];
         Arrays.fill(unarmored, 1.0F);
         for (Set<BodyPart> targets : List.of(every, EnumSet.of(BodyPart.LEFT_ARM),
                 EnumSet.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG))) {
             for (int damage = 0; damage <= 460; damage += 23) {
-                int[] plain = {35, 40, 0, 60, 7, 65, 1};
+                int[] plain = {35, 40, 0, 60, 7, 65, 1, 20, 0};
                 int[] weighed = plain.clone();
                 int a = BodyDamageRules.apply(plain, targets, damage);
                 int b = BodyDamageRules.apply(weighed, base, targets, damage, unarmored);
@@ -224,22 +227,25 @@ public final class BodyHealthGameTest implements FabricGameTest {
             }
         }
 
-        int[] lowered = {35, 85, 70, 30, 60, 65, 65};
-        check(Arrays.equals(BodyDamageRules.targetShares(lowered.clone(), every, 41), new int[] {3, 8, 6, 6, 6, 6, 6}),
+        int[] lowered = {35, 85, 70, 30, 60, 65, 65, 20, 20};
+        check(Arrays.equals(BodyDamageRules.targetShares(lowered.clone(), every, 41),
+                        new int[] {3, 7, 6, 5, 5, 6, 5, 2, 2}),
                 "41 over the whole body by the base maxima");
         check(Arrays.equals(BodyDamageRules.targetShares(lowered.clone(), lowered, every, 41),
-                new int[] {4, 9, 7, 3, 6, 6, 6}), "41 over the whole body by a 30-point left arm");
+                new int[] {3, 8, 6, 3, 5, 6, 6, 2, 2}), "41 over the whole body by a 30-point left arm");
         int[] pool = lowered.clone();
         check(BodyDamageRules.apply(pool, lowered, EnumSet.of(BodyPart.LEFT_LEG), 106, unarmored) == 106
-                && Arrays.equals(pool, new int[] {31, 75, 62, 26, 53, 0, 57}),
+                && Arrays.equals(pool, new int[] {31, 76, 62, 27, 54, 0, 58, 18, 18}),
                 "the overflow of a destroyed leg is weighed by the lowered maxima: " + Arrays.toString(pool));
         int[] each = lowered.clone();
-        check(BodyDamageRules.applyEach(each, lowered, new int[] {0, 0, 0, 0, 0, 106, 0}, unarmored) == 106
-                && Arrays.equals(each, new int[] {31, 75, 62, 26, 53, 0, 57}), "applyEach overflows the same way");
-        check(Arrays.equals(BodyDamageRules.rolledBack(new int[] {0, 90, 70, 60, 60, 65, 65}, lowered),
-                new int[] {1, 85, 70, 30, 60, 65, 65}), "a rollback stays within the current maxima, vitals at 1");
-        check(BodyDamageRules.fromVanilla(1000.0F, 410) == 410 && BodyDamageRules.fromVanilla(1.0F, 410) == 10
-                && BodyDamageRules.fromVanilla(0.0F, 410) == 0 && BodyDamageRules.fromVanilla(1000.0F) == 440,
+        check(BodyDamageRules.applyEach(each, lowered, new int[] {0, 0, 0, 0, 0, 106, 0, 0, 0}, unarmored) == 106
+                && Arrays.equals(each, new int[] {31, 76, 62, 27, 54, 0, 58, 18, 18}),
+                "applyEach overflows the same way");
+        check(Arrays.equals(BodyDamageRules.rolledBack(new int[] {0, 90, 70, 60, 60, 65, 65, 20, 20}, lowered),
+                new int[] {1, 85, 70, 30, 60, 65, 65, 20, 20}),
+                "a rollback stays within the current maxima, vitals at 1");
+        check(BodyDamageRules.fromVanilla(1000.0F, 450) == 450 && BodyDamageRules.fromVanilla(1.0F, 450) == 10
+                && BodyDamageRules.fromVanilla(0.0F, 450) == 0 && BodyDamageRules.fromVanilla(1000.0F) == 480,
                 "vanilla damage is capped at the player's whole pool");
 
         check(BodyHealthRules.clampMax(BodyPart.LEFT_ARM, 0) == 1 && BodyHealthRules.clampMax(BodyPart.LEFT_ARM, 999) == 60

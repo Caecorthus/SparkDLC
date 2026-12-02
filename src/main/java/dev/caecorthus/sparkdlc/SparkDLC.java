@@ -44,6 +44,7 @@ import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionGunnerEntitie
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateEntities;
 import dev.caecorthus.sparkdlc.round.antifastround.AntiFastRoundBootstrap;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetBootstrap;
+import dev.caecorthus.sparkdlc.round.start.RoundStartHandGuard;
 import dev.caecorthus.sparkdlc.skill.BuiltInWitchSkills;
 import dev.caecorthus.sparkdlc.team.CaecorthusTeamSync;
 import dev.caecorthus.sparkdlc.trait.civilian.jester.JesterTraitService;
@@ -137,9 +138,10 @@ public final class SparkDLC implements ModInitializer {
 
     /**
      * The faction registry with the native factions and the faction win service, NoellesRoles collision glue,
-     * compatibility events, replay, match record, anti-fast-round, lobby map reset and team sync.
+     * compatibility events, replay, match record, anti-fast-round, lobby map reset, the round-start empty hand and
+     * team sync.
      * 阵营注册表（含原生阵营与阵营胜利服务）、NoellesRoles 碰撞兼容、兼容事件、回放、对局记录、防速通、
-     * 大厅地图重置与团队名单同步。
+     * 大厅地图重置、开局空手与团队名单同步。
      */
     private static void startFactionAndRoundServices() {
         SparkFactionApi.bootstrap();
@@ -150,6 +152,7 @@ public final class SparkDLC implements ModInitializer {
         PsychoRecorder.register();
         AntiFastRoundBootstrap.register();
         LobbyMapResetBootstrap.register();
+        RoundStartHandGuard.register();
         CaecorthusTeamSync.start();
     }
 

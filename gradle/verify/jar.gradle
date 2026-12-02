@@ -349,6 +349,8 @@ def requiredRuntimeClasses = ([
         "dev/caecorthus/sparkdlc/mixin/round/mapreset/GameFunctionsMapResetMixin.class",
         "dev/caecorthus/sparkdlc/mixin/round/mapreset/MapVotingComponentMapResetMixin.class",
         "dev/caecorthus/sparkdlc/client/round/mapreset/MapResetHud.class",
+        "dev/caecorthus/sparkdlc/round/start/RoundStartHandGuard.class",
+        "dev/caecorthus/sparkdlc/round/start/RoundStartHandRules.class",
         "dev/caecorthus/sparkdlc/client/gui/card/InventoryCardLayout.class",
         "dev/caecorthus/sparkdlc/client/gui/card/InventoryCardPaint.class",
         "dev/caecorthus/sparkdlc/client/gui/card/InventoryInfoCard.class",

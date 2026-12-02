@@ -25,7 +25,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * ({@link MedicalTreatments#medkitTick}) until it says the treatment is over. Both keep the timing of the same item
  * held in the hand (a timed use applies at the end of tick {@code T + useTicks - 1}, a medkit steps at {@code T + 20},
  * {@code T + 40}, … for a click handled in tick {@code T}). Whatever a use spends on the cursor stack (damage, or the stack removed) is
- * synced to the client at once.
+ * synced to the client at once. While a session runs its kind is in the player's {@link MedicalUseComponent}, synced to
+ * the player and to everyone tracking them: the others see the treating pose and a surgery kit roots its user
+ * ({@link MedicalUse}); it is cleared in the tick the session ends, by whatever path.
  *
  * <p><b>Cancellation</b> (exactly what {@link MedicalTreatC2SPayload} documents for the client): the cursor stack is
  * no longer the very stack the session started with (put down, swapped, or the screen closed, which returns the
@@ -43,7 +45,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 服务端刻结束时推进：计时使用在使用时间到时生效，急救包自点击到达的那一刻起每 {@link MedicalRules#MEDKIT_STEP_TICKS} 刻做一步
  * （{@link MedicalTreatments#medkitTick}），直到它表示治疗结束。两者都与手持同一物品的时机一致（点击在第 {@code T} 刻处理时，计时
  * 使用在第 {@code T + useTicks - 1} 刻结束时生效，急救包在 {@code T + 20}、{@code T + 40}……刻各做一步）。使用在光标物品堆上的任何消耗（损耗，或物品被移除）都立即同步给
- * 客户端。
+ * 客户端。会话进行期间，其种类保存在玩家的 {@link MedicalUseComponent} 中，同步给本人及所有正在追踪该玩家的玩家：其他人看到治疗
+ * 姿势，手术包则禁锢使用者（{@link MedicalUse}）；会话无论以何种方式结束，它都在那一刻被清除。
  *
  * <p><b>取消</b>（与 {@link MedicalTreatC2SPayload} 为客户端写明的完全一致）：光标物品堆不再是会话开始时的那一个实例（被放下、
  * 被交换，或界面被关闭——关闭会归还光标物品），或已为空，或其物品变了；玩家不再被部位血量池覆盖（{@link BodyDamageService#applies}：
@@ -78,9 +81,7 @@ public final class MedicalSessions {
      * 医疗物品时不做任何事。
      */
     public static void start(ServerPlayerEntity player, BodyPart part) {
-        if (SESSIONS.remove(player.getUuid()) != null) {
-            MedicalTreatments.endTreatment(player);
-        }
+        drop(player);
         ScreenHandler handler = player.currentScreenHandler;
         ItemStack cursor = handler.getCursorStack();
         MedicalKind kind = MedicalTreatments.kindOf(cursor);
@@ -94,6 +95,7 @@ public final class MedicalSessions {
         }
         if (MedicalTreatments.check(player, cursor, kind, part).ok()) {
             SESSIONS.put(player.getUuid(), new Session(player, handler, cursor, cursor.getItem(), kind, part));
+            MedicalUseComponent.KEY.get(player).setSessionKind(kind);
         }
     }
 
@@ -104,9 +106,7 @@ public final class MedicalSessions {
 
     /** Ends {@code player}'s session, if any, silently. / 静默结束 {@code player} 的会话（如有）。 */
     public static void cancel(ServerPlayerEntity player) {
-        if (SESSIONS.remove(player.getUuid()) != null) {
-            MedicalTreatments.endTreatment(player);
-        }
+        drop(player);
     }
 
     /**
@@ -118,10 +118,29 @@ public final class MedicalSessions {
      * 使用并不是一次物品使用。
      */
     public static void interrupt(ServerPlayerEntity player) {
-        if (SESSIONS.remove(player.getUuid()) != null) {
-            MedicalTreatments.endTreatment(player);
+        if (drop(player)) {
             MedicalTreatments.sendInterrupted(player);
         }
+    }
+
+    /**
+     * Removes {@code player}'s session, if any: the medkit forgets its part and the synced kind is cleared, so the
+     * treating pose and a surgery's root end in the same tick. Returns whether there was one.
+     * 移除 {@code player} 的会话（如有）：急救包忘记正在处理的部位，已同步的种类被清除，因此治疗姿势与手术的禁锢在同一刻结束。返回
+     * 是否存在会话。
+     */
+    private static boolean drop(ServerPlayerEntity player) {
+        if (SESSIONS.remove(player.getUuid()) == null) {
+            return false;
+        }
+        ended(player);
+        return true;
+    }
+
+    /** What every end of a session does to its player. / 会话无论如何结束都要对其玩家做的事。 */
+    private static void ended(ServerPlayerEntity player) {
+        MedicalTreatments.endTreatment(player);
+        MedicalUseComponent.KEY.get(player).setSessionKind(null);
     }
 
     private static void tick(MinecraftServer server) {
@@ -130,7 +149,7 @@ public final class MedicalSessions {
             Session session = sessions.next();
             if (!session.advance(server)) {
                 sessions.remove();
-                MedicalTreatments.endTreatment(session.player);
+                ended(session.player);
             }
         }
     }

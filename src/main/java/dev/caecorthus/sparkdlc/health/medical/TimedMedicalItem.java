@@ -15,12 +15,14 @@ import net.minecraft.world.World;
  * refused fails up front and says why; vanilla calls {@link #finishUsing} only when the full hold elapsed, where the
  * server checks again and applies ({@link MedicalTreatments#apply}, target chosen then). Letting go early
  * ({@link #onStoppedUsing}) spends nothing and says "interrupted". No hit interrupts the hold (owner); switching the
- * item or a stun's {@code clearActiveItem} ends it silently.
+ * item or a stun's {@code clearActiveItem} ends it silently. The hold shows as a bow being drawn
+ * ({@link #getUseAction}); the hold of a surgery kit also roots its user ({@link MedicalUse#rooted}).
  *
  * 有使用时间的医疗物品（两种镇静药、耐力增强剂、试验性止血剂、再生强效剂、R-03 与两种手术包）：按住右键
  * {@link MedicalKind#useTicks()}。会被拒绝的使用一开始就失败并说明原因；只有按满时间原版才调用 {@link #finishUsing}，服务端在那里
  * 再次判定并生效（{@link MedicalTreatments#apply}，届时才选目标）。提前松开（{@link #onStoppedUsing}）不消耗任何东西，并提示
- * “治疗被打断”。受击不会打断按住（所有者）；切换物品或眩晕的 {@code clearActiveItem} 会静默结束它。
+ * “治疗被打断”。受击不会打断按住（所有者）；切换物品或眩晕的 {@code clearActiveItem} 会静默结束它。按住期间显示为拉弓
+ * （{@link #getUseAction}）；按住手术包还会禁锢使用者（{@link MedicalUse#rooted}）。
  */
 public final class TimedMedicalItem extends AbstractMedicalItem {
 
@@ -46,12 +48,20 @@ public final class TimedMedicalItem extends AbstractMedicalItem {
     }
 
     /**
-     * NONE: no eating or drinking sound and particles for everyone nearby, and no shield pose.
-     * NONE：不向附近所有人播放进食或饮用的声音与粒子，也没有举盾姿势。
+     * BOW (owner 2026-12-01: a treatment in progress must be as visible as a bow being drawn): for the whole hold
+     * the user's first-person hand raises the item and draws it like a bow, and everyone else sees both arms in the
+     * bow-drawing pose. Both read the item use itself (vanilla's first-person renderer and {@code getArmPose} ask
+     * the use action and the use time left, never the bow item), so they end with the hold. Nothing else follows the
+     * action: no sound and no particles (those belong to EAT and DRINK), no zoom (vanilla's FOV asks for the bow
+     * item itself) and no slowdown (Wathe removes vanilla's use slowdown for every item, whatever the action).
+     * BOW（所有者 2026-12-01：进行中的治疗要像拉弓一样明显）：整个按住期间，使用者第一人称的手会举起物品并像拉弓一样拉开，其他人
+     * 则看到双臂呈拉弓姿势。两者读取的都是物品使用本身（原版第一人称渲染与 {@code getArmPose} 询问的是使用动作与剩余使用时间，
+     * 而不是弓这个物品），因此随按住一同结束。这个动作不带来别的东西：没有声音与粒子（那属于 EAT 与 DRINK），没有视野缩放（原版
+     * 视野只认弓这个物品），也没有减速（无论动作为何，Wathe 都移除了原版对所有物品的使用减速）。
      */
     @Override
     public UseAction getUseAction(ItemStack stack) {
-        return UseAction.NONE;
+        return UseAction.BOW;
     }
 
     @Override

@@ -16,7 +16,9 @@ import org.jetbrains.annotations.Nullable;
  * {@code config/payload-policy/actions.tsv} (denied under safe time, stun, Seeker, rift and daze, as the hand use of
  * the same item is).
  *
- * <p><b>What the client may predict.</b> No S2C packet answers it. An instant kind acts at once (or is refused with an
+ * <p><b>What the client may predict.</b> No S2C packet answers it (the kind of a running session is synced to
+ * everyone as {@link MedicalUseComponent}, for the treating pose and the surgery root; it says nothing of a refusal or
+ * of the progress). An instant kind acts at once (or is refused with an
  * action-bar reason). A timed kind runs {@code kind.useTicks()} server ticks from the tick the payload arrives, then
  * applies (checked again; a refusal is said); a medkit makes its first step {@link MedicalRules#MEDKIT_STEP_TICKS}
  * ticks after it arrives and one every {@code MEDKIT_STEP_TICKS} after that, until the treatment is over (nothing left
@@ -35,7 +37,8 @@ import org.jetbrains.annotations.Nullable;
  * {@code config/payload-policy/actions.tsv} 中与 {@code m16a4_reload} 同样锁定（安全时间、眩晕、搜寻者、裂隙与饕餮眩晕下拒绝，
  * 与同一物品的手持使用一致）。
  *
- * <p><b>客户端可以预测什么。</b>没有 S2C 数据包回应它。即时种类立即生效（或在动作栏说明拒绝原因）。计时种类自数据包到达的那一刻起
+ * <p><b>客户端可以预测什么。</b>没有 S2C 数据包回应它（进行中会话的种类会以 {@link MedicalUseComponent} 同步给所有人，用于治疗姿势与
+ * 手术禁锢；它不表示拒绝，也不表示进度）。即时种类立即生效（或在动作栏说明拒绝原因）。计时种类自数据包到达的那一刻起
  * 经过 {@code kind.useTicks()} 个服务端刻后生效（重新判定；拒绝会说明）；急救包在到达后 {@link MedicalRules#MEDKIT_STEP_TICKS} 刻
  * 做第一步，之后每 {@code MEDKIT_STEP_TICKS} 刻一步，直到治疗结束（无可治疗、付不起任何治疗或急救包用尽）。第二个数据包会替换进行中
  * 的会话（计时使用从零重新开始）。在任一下列条件成立的第一个服务端刻结束时，服务端取消会话，不再消耗任何东西：光标物品堆与会话开始

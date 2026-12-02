@@ -18,7 +18,7 @@ import net.minecraft.registry.entry.RegistryEntry;
  * {@code BodyConditionService} 自身的服务端 tick 跟进，客户端在拍摄前逐项确认。
  *
  * @param bleeding  parts that bleed, all at {@link #HEAVY_TIER} / 出血的部位，全部为 {@link #HEAVY_TIER}
- * @param fractures fractured limbs / 骨折的肢体
+ * @param fractures fractured limbs and feet / 骨折的肢体与脚
  * @param effects   input effects given with infinite duration / 以无限时长给予的输入效果
  */
 record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Set<Effect> effects) {
@@ -56,8 +56,8 @@ record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Se
         fractures = Set.copyOf(fractures);
         effects = Set.copyOf(effects);
         for (BodyPart limb : fractures) {
-            if (!BodyConditionRules.isLimb(limb)) {
-                throw new IllegalArgumentException("only a limb can be fractured, not " + limb);
+            if (!BodyConditionRules.isLimb(limb) && !foot(limb)) {
+                throw new IllegalArgumentException("only a limb or a foot can be fractured, not " + limb);
             }
         }
     }
@@ -118,5 +118,13 @@ record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Se
 
     boolean brokenLeg() {
         return fractures.stream().anyMatch(BodyConditionRules::isLeg);
+    }
+
+    boolean brokenFoot() {
+        return fractures.stream().anyMatch(HudSnapshotConditions::foot);
+    }
+
+    private static boolean foot(BodyPart part) {
+        return part == BodyPart.LEFT_FOOT || part == BodyPart.RIGHT_FOOT;
     }
 }

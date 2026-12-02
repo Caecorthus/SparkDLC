@@ -21,14 +21,14 @@ import java.util.List;
 
 /**
  * Debug view of the body-part hitboxes ({@link BodyHitboxRules}): wherever vanilla draws an entity's hitbox (F3+B),
- * the seven part boxes of a player are drawn over it as lines, one fixed colour per {@link BodyPart}; the part under
- * the camera's crosshair is white. Called only by {@code BodyHitboxDebugMixin} at the TAIL of vanilla
+ * the part boxes of a player (one per {@link BodyPart}) are drawn over it as lines, one fixed colour per part; the
+ * part under the camera's crosshair is white. Called only by {@code BodyHitboxDebugMixin} at the TAIL of vanilla
  * {@code EntityRenderDispatcher.renderHitbox}, so every vanilla gate (hitboxes on, entity not invisible, no reduced
  * debug info) and the mod's own suppression during an {@code EntityRedraw} already hold; the gates here only add a
  * confirmed SparkDLC server with the health mode on. Display only: it keeps no state, sends nothing and predicts
  * nothing; the boxes are those the server resolves a hit on, built from what this client draws (interpolated body yaw
  * and pitch), not from the server's pose history. No entity is drawn, only lines into vanilla's own buffer.
- * 部位命中箱（{@link BodyHitboxRules}）的调试视图：凡是原版绘制实体碰撞箱之处（F3+B），都会在其上以线框叠画玩家的七个部位
+ * 部位命中箱（{@link BodyHitboxRules}）的调试视图：凡是原版绘制实体碰撞箱之处（F3+B），都会在其上以线框叠画玩家的各部位
  * 箱体，每个 {@link BodyPart} 一种固定颜色；摄像机准星所指的部位为白色。只由 {@code BodyHitboxDebugMixin} 在原版
  * {@code EntityRenderDispatcher.renderHitbox} 的 TAIL 调用，因此原版的全部门槛（已开启碰撞箱显示、实体未隐身、未开启
  * 简化调试信息）以及本模组在 {@code EntityRedraw} 期间的屏蔽均已成立；此处的门槛只额外要求已确认的 SparkDLC 服务器且健康

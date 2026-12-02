@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.killer.magician;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
@@ -110,9 +111,12 @@ public final class MagicianPlaybackActionExecutor {
         }
         if (target == null) return;
         boolean standIn = target != pickPlayer(owner, proxy, MagicianConstants.KNIFE_RANGE);
+        // On the body-health pool the replayed blow deals what the bat's own swing deals: the attack damage of the bat
+        // in the proxy's hand (MeleeAttackDamage). / 部位血量池上回放的一击与球棒自身的挥击相同：代理手中球棒的攻击伤害
+        // （MeleeAttackDamage）。
+        float damage = MeleeAttackDamage.of(proxy.getMainHandStack());
         puppetBlow(owner, visible, target, WatheItems.BAT, () -> replayedHit(owner, proxy, target,
-                GameConstants.DeathReasons.BAT, MagicianConstants.KNIFE_RANGE, MagicianConstants.REPLAYED_BAT_DAMAGE,
-                standIn));
+                GameConstants.DeathReasons.BAT, MagicianConstants.KNIFE_RANGE, damage, standIn));
         proxy.getWorld().playSound(null, target.getX(), target.getEyeY(), target.getZ(),
                 WatheSounds.ITEM_BAT_HIT, SoundCategory.PLAYERS, 3.0F, 1.0F);
         proxy.swingHand(Hand.MAIN_HAND);

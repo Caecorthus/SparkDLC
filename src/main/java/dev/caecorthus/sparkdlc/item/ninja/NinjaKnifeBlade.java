@@ -38,7 +38,7 @@ import net.minecraft.util.Hand;
 public final class NinjaKnifeBlade {
     public static final BladeProfile PROFILE = BladeProfile
             .of(stack -> stack.getItem() instanceof NinjaKnifeItem, SparkDlcDeathReasons.NINJA_KNIFE_KILL)
-            .damage(BladeRules.KUNAI_PLAIN_DAMAGE, BladeRules.KUNAI_STAB_DAMAGE)
+            .stabDamage(BladeRules.KUNAI_STAB_DAMAGE)
             .reach(NinjaKnifeItem.MAX_RANGE)
             .alwaysReadyFor(holder -> true)
             .plainClick((attacker, victim) -> costsAKill -> {

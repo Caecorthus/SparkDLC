@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.entity.DroneEntity;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.grenade.BlastVictims;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
@@ -342,10 +343,13 @@ public final class DroneCombatService {
 
     /**
      * Left-click weapon test from the item itself, never live attributes (Strength would turn fists into weapons):
-     * id whitelist, Wathe knives, swords/axes/mace/trident, or a positive ADD_VALUE main-hand attack-damage modifier;
-     * pickaxes, shovels and hoes never count.
+     * id whitelist, Wathe knives, swords/axes/mace/trident, or a positive ADD_VALUE main-hand attack-damage modifier
+     * as vanilla sees it ({@code MeleeAttackDamage.vanillaSide}: a melee weapon whose attack damage is its body hit
+     * counts by the vanilla attack damage it keeps, so that number never makes a weapon of it); pickaxes, shovels and
+     * hoes never count.
      * 仅依据物品本身判断左键武器，绝不读取实时属性（力量效果会让空手变成武器）：id 白名单、Wathe 刀、剑/斧/重锤/三叉戟，
-     * 或主手正值 ADD_VALUE 攻击伤害修饰；镐、锹、锄永远不算。
+     * 或原版所见的主手正值 ADD_VALUE 攻击伤害修饰（{@code MeleeAttackDamage.vanillaSide}：攻击伤害代表部位受击的近战武器按其保留的
+     * 原版攻击伤害计算，该数值不会让它成为武器）；镐、锹、锄永远不算。
      */
     public static boolean isMeleeWeapon(ItemStack stack) {
         if (stack == null || stack.isEmpty()
@@ -361,10 +365,12 @@ public final class DroneCombatService {
         AttributeModifiersComponent modifiers = stack.getOrDefault(DataComponentTypes.ATTRIBUTE_MODIFIERS,
                 AttributeModifiersComponent.DEFAULT);
         for (AttributeModifiersComponent.Entry entry : modifiers.modifiers()) {
-            if (entry.attribute().value() == EntityAttributes.GENERIC_ATTACK_DAMAGE.value()
+            EntityAttributeModifier seen = MeleeAttackDamage.vanillaSide(stack, entry.attribute(), entry.modifier());
+            if (seen != null
+                    && entry.attribute().value() == EntityAttributes.GENERIC_ATTACK_DAMAGE.value()
                     && entry.slot().matches(EquipmentSlot.MAINHAND)
-                    && entry.modifier().operation() == EntityAttributeModifier.Operation.ADD_VALUE
-                    && entry.modifier().value() > 0.0) {
+                    && seen.operation() == EntityAttributeModifier.Operation.ADD_VALUE
+                    && seen.value() > 0.0) {
                 return true;
             }
         }

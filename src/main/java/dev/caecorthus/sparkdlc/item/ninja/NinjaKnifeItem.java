@@ -7,6 +7,8 @@ package dev.caecorthus.sparkdlc.item.ninja;
 
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
@@ -31,8 +33,15 @@ public final class NinjaKnifeItem extends Item {
     public static final double MAX_RANGE = 4.0;
     public static final int KNIFE_COOLDOWN_TICKS = 30 * 20;
 
+    /**
+     * Carries the plain click (owner's damage sheet, 2026-11-30) as its main-hand attack damage.
+     * 以主手攻击伤害携带普通左键的伤害（所有者伤害表，2026-11-30）。
+     */
     public NinjaKnifeItem(Settings settings) {
-        super(settings);
+        super(settings.attributeModifiers(MeleeAttackDamage.attackDamage(BladeRules.KUNAI_PLAIN_DAMAGE)));
+        // Its attack-damage attribute is its body hit; vanilla's own attack keeps a bare hand (MeleeAttackDamage).
+        // 其攻击伤害属性代表部位受击；原版自身攻击仍按空手计算（MeleeAttackDamage）。
+        MeleeAttackDamage.keepVanillaAttack(this, MeleeAttackDamage.BARE_HAND);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.item;
 
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRules;
 import net.minecraft.component.type.AttributeModifierSlot;
 import net.minecraft.component.type.AttributeModifiersComponent;
@@ -22,15 +23,24 @@ import java.util.List;
 public final class TacticalTomahawkItem extends Item {
     public TacticalTomahawkItem(Settings settings) {
         super(settings.attributeModifiers(attributes()));
+        // Its attack-damage attribute is its body hit; vanilla's own attack keeps a bare hand (MeleeAttackDamage).
+        // 其攻击伤害属性代表部位受击；原版自身攻击仍按空手计算（MeleeAttackDamage）。
+        MeleeAttackDamage.keepVanillaAttack(this, MeleeAttackDamage.BARE_HAND);
     }
 
-    /** Only the swing speed matters: kills never go through vanilla damage. / 只有挥击速度有意义：击杀从不走原版伤害。 */
+    /**
+     * The swing speed, which sets the full charge a kill needs, and the attack damage of a hit on the body-health
+     * pool ({@link UndercoverRules#TOMAHAWK_HIT_DAMAGE}, read from the stack by UndercoverTomahawkService). Kills and
+     * every other hit never go through vanilla damage.
+     * 挥击速度（决定击杀所需的满蓄力），以及部位血量池上一击的攻击伤害（{@link UndercoverRules#TOMAHAWK_HIT_DAMAGE}，由
+     * UndercoverTomahawkService 从物品堆读取）。击杀与其他命中从不走原版伤害。
+     */
     private static AttributeModifiersComponent attributes() {
-        return AttributeModifiersComponent.builder()
+        return MeleeAttackDamage.withAttackDamage(AttributeModifiersComponent.builder()
                 .add(EntityAttributes.GENERIC_ATTACK_SPEED, new EntityAttributeModifier(BASE_ATTACK_SPEED_MODIFIER_ID,
                         UndercoverRules.TOMAHAWK_ATTACK_SPEED - 4.0, EntityAttributeModifier.Operation.ADD_VALUE),
                         AttributeModifierSlot.MAINHAND)
-                .build();
+                .build(), UndercoverRules.TOMAHAWK_HIT_DAMAGE);
     }
 
     @Override

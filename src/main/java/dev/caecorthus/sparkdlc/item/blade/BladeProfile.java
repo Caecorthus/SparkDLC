@@ -12,17 +12,19 @@ import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /**
- * One weapon of the blade mechanic ({@link BladeRules}): which stacks it is, what its plain click and its stab deal,
- * how far its stab reaches, the death reason of its kills, how long it has to be held to be sharpened and for how
- * long it then stays raised, who sharpens it at once by pressing the use key, who stabs with it without any stance,
- * what a lethal plain click costs, and who wields it in the round. A profile is
- * data and callbacks; the shared code ({@link BladeStance}, {@link BladeStrike}) knows no weapon and no role. The
- * weapon's own feature builds its profile and registers it in {@link BladeProfiles} at start-up.
+ * One weapon of the blade mechanic ({@link BladeRules}): which stacks it is, what its stab deals (its plain click
+ * deals the attack damage its stack carries, {@code health.MeleeAttackDamage}), how far its stab reaches, the death
+ * reason of its kills, how long it has to be held to be sharpened and for how long it then stays raised, who
+ * sharpens it at once by pressing the use key, who stabs with it without any stance, what a lethal plain click costs,
+ * and who wields it in the round. A profile is data and callbacks; the shared code ({@link BladeStance},
+ * {@link BladeStrike}) knows no weapon and no role. The weapon's own feature builds its profile and registers it in
+ * {@link BladeProfiles} at start-up.
  *
  * <p>{@code deathReason} is handed to Wathe as this very instance: NoellesRoles compares
  * {@code GameConstants.DeathReasons} by reference, so a weapon that kills with one of them passes the constant.</p>
  *
- * 刀刃机制（{@link BladeRules}）中的一把武器：对应哪些物品堆、普通左键与刺击各造成多少伤害、刺击够得着多远、击杀所用的死因、
+ * 刀刃机制（{@link BladeRules}）中的一把武器：对应哪些物品堆、刺击造成多少伤害（普通左键造成其物品堆携带的攻击伤害，
+ * {@code health.MeleeAttackDamage}）、刺击够得着多远、击杀所用的死因、
  * 需要按住多久才算磨好以及之后保持举起多久、谁按下使用键即可立刻磨好、谁不必进入架势即可刺出、致命的普通左键要付出什么，以及谁在
  * 对局中持用它。
  * 配置只是数据与回调；共用代码
@@ -34,7 +36,6 @@ import java.util.function.Predicate;
  */
 public final class BladeProfile {
     private final Predicate<ItemStack> blade;
-    private final float plainDamage;
     private final float stabDamage;
     private final double reach;
     private final int stanceTicks;
@@ -48,7 +49,6 @@ public final class BladeProfile {
 
     private BladeProfile(Builder builder) {
         this.blade = builder.blade;
-        this.plainDamage = builder.plainDamage;
         this.stabDamage = builder.stabDamage;
         this.reach = builder.reach;
         this.stanceTicks = builder.stanceTicks;
@@ -74,11 +74,6 @@ public final class BladeProfile {
 
     public boolean matches(ItemStack stack) {
         return stack != null && !stack.isEmpty() && blade.test(stack);
-    }
-
-    /** Vanilla damage points of a plain left-click. / 普通左键的原版伤害点数。 */
-    public float plainDamage() {
-        return plainDamage;
     }
 
     /** Vanilla damage points of a stab. / 一次刺击的原版伤害点数。 */
@@ -200,7 +195,6 @@ public final class BladeProfile {
     public static final class Builder {
         private final Predicate<ItemStack> blade;
         private final Identifier deathReason;
-        private float plainDamage;
         private float stabDamage;
         private double reach = 3.0;
         private int stanceTicks = BladeRules.STANCE_TICKS;
@@ -216,9 +210,12 @@ public final class BladeProfile {
             this.deathReason = deathReason;
         }
 
-        /** Vanilla damage points of the plain click and of the stab. / 普通左键与刺击的原版伤害点数。 */
-        public Builder damage(float plainDamage, float stabDamage) {
-            this.plainDamage = plainDamage;
+        /**
+         * Vanilla damage points of the stab. The plain click is the attack-damage attribute of the blade's item
+         * ({@code health.MeleeAttackDamage}). / 刺击的原版伤害点数。普通左键即刀所属物品的攻击伤害属性
+         * （{@code health.MeleeAttackDamage}）。
+         */
+        public Builder stabDamage(float stabDamage) {
             this.stabDamage = stabDamage;
             return this;
         }
@@ -274,9 +271,9 @@ public final class BladeProfile {
         }
 
         public BladeProfile build() {
-            if (!(plainDamage >= 0.0F) || !(stabDamage > 0.0F) || !(reach > 0.0) || stanceTicks <= 0) {
-                throw new IllegalArgumentException("a blade deals damage, reaches somewhere and stays raised: plain "
-                        + plainDamage + ", stab " + stabDamage + ", reach " + reach + ", stance " + stanceTicks);
+            if (!(stabDamage > 0.0F) || !(reach > 0.0) || stanceTicks <= 0) {
+                throw new IllegalArgumentException("a blade deals damage, reaches somewhere and stays raised: stab "
+                        + stabDamage + ", reach " + reach + ", stance " + stanceTicks);
             }
             return new BladeProfile(this);
         }

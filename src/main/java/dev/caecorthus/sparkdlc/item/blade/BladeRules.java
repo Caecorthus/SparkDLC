@@ -7,7 +7,8 @@ package dev.caecorthus.sparkdlc.item.blade;
  * Damage is in vanilla points (×10 on the pool). Each weapon is a {@link BladeProfile} that carries its own numbers
  * from here; nothing in this class knows a player, an item or a round.
  *
- * <p>The owner's numbers (damage sheet, 2026-11-30), read by the five profiles: the Wathe knife
+ * <p>The owner's numbers (damage sheet, 2026-11-30). Each stab is read by its profile, each plain click is the
+ * main-hand attack-damage attribute of its item ({@code health.MeleeAttackDamage}); the five weapons: the Wathe knife
  * ({@code item.knife.WatheKnife}), the Kunai ({@code item.ninja.NinjaKnifeBlade}), the Vendetta knife
  * ({@code role.civilian.vendetta.VendettaKnifeService}), the Cross Sword ({@code role.civilian.knight.CrossSwordStabService})
  * and the Swordfish ({@code role.civilian.fisher.swordfish.SwordfishStabService}).</p>
@@ -16,7 +17,8 @@ package dev.caecorthus.sparkdlc.item.blade;
  * 固定伤害，按住右键是“磨刀”，磨好的刀会保持举起一段时间，其间每次左键都以全额伤害刺出。伤害以原版点数计（落到血量池时 ×10）。
  * 每把武器是一个 {@link BladeProfile}，从这里取得自己的数值；本类不涉及玩家、物品或对局。
  *
- * <p>以下为所有者给定的数值（伤害表，2026-11-30），由五个配置读取：Wathe 小刀（{@code item.knife.WatheKnife}）、苦无
+ * <p>以下为所有者给定的数值（伤害表，2026-11-30）。刺击由各自的配置读取，普通左键即其物品的主手攻击伤害属性
+ * （{@code health.MeleeAttackDamage}）；五把武器为：Wathe 小刀（{@code item.knife.WatheKnife}）、苦无
  * （{@code item.ninja.NinjaKnifeBlade}）、复仇刀（{@code role.civilian.vendetta.VendettaKnifeService}）、十字剑
  * （{@code role.civilian.knight.CrossSwordStabService}）与剑鱼（{@code role.civilian.fisher.swordfish.SwordfishStabService}）。</p>
  */

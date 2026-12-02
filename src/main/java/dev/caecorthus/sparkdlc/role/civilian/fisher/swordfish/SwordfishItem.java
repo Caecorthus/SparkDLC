@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.fisher.swordfish;
 
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.item.FisherItemTooltips;
@@ -29,10 +31,18 @@ public final class SwordfishItem extends Item {
 
     public SwordfishItem(Settings settings) {
         super(settings);
+        // Its attack-damage attribute is its body hit; vanilla's own attack keeps a bare hand (MeleeAttackDamage).
+        // 其攻击伤害属性代表部位受击；原版自身攻击仍按空手计算（MeleeAttackDamage）。
+        MeleeAttackDamage.keepVanillaAttack(this, MeleeAttackDamage.BARE_HAND);
     }
 
+    /**
+     * One per stack; the plain click (owner's damage sheet, 2026-11-30) is its main-hand attack damage.
+     * 每堆一个；普通左键的伤害（所有者伤害表，2026-11-30）即其主手攻击伤害。
+     */
     public static Item.Settings createSettings() {
-        return new Item.Settings().maxCount(1);
+        return new Item.Settings().maxCount(1)
+                .attributeModifiers(MeleeAttackDamage.attackDamage(BladeRules.SWORDFISH_PLAIN_DAMAGE));
     }
 
     @Override

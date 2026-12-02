@@ -3,11 +3,15 @@ package dev.caecorthus.sparkdlc.item.bat;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianRecordedAction;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianServerHooks;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.index.WatheSounds;
+import net.fabricmc.fabric.api.item.v1.DefaultItemComponentEvents;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -20,7 +24,8 @@ import org.jetbrains.annotations.Nullable;
  * DeathReasons.BAT)}, then its hit sound and the attack-charge reset) and never reaches vanilla's attack, so the
  * conversion sits around that wrapper ({@code mixin.item.bat.PlayerEntityBatBodyHitMixin}, and the Silencer's own
  * quiet branch, which kills where Wathe would): where the pool applies to the victim ({@link #strike}) the swing is one
- * hit of {@link #HIT_DAMAGE} on the part the attacker's look strikes, through the armour over it, landed directly like
+ * hit of the bat's attack damage ({@link #HIT_DAMAGE}, carried by the bat as its attribute, {@link #register}, and
+ * read from the swung stack) on the part the attacker's look strikes, through the armour over it, landed directly like
  * a knife stab (no hurt cooldown read or started), with Wathe's very kill call as the kill of a lethal pool. A hit that
  * lands shows the vanilla hurt and knocks the victim back as any vanilla hit with an attacker does
  * ({@link #KNOCKBACK}); a voided or absorbed one shows nothing. Wathe's hit sound and charge reset follow every
@@ -34,7 +39,8 @@ import org.jetbrains.annotations.Nullable;
  * 部位血量池上的 Wathe 球棒（所有者伤害表，2026-11-30）。Wathe 自己的 {@code PlayerEntity.attack} 包装会直接击杀满蓄力球棒
  * 挥击的受害者（{@code killPlayer(victim, true, attacker, DeathReasons.BAT)}，随后是命中音与攻击蓄力重置），并且从不进入原版
  * 攻击，因此转换位于该包装外层（{@code mixin.item.bat.PlayerEntityBatBodyHitMixin}，以及静语者在 Wathe 本会击杀之处自行击杀的
- * 静音分支）：血量池适用于受害者时（{@link #strike}），这一挥是一次 {@link #HIT_DAMAGE} 的受击，落在攻击者视线击中的部位，经过
+ * 静音分支）：血量池适用于受害者时（{@link #strike}），这一挥是一次球棒攻击伤害的受击（{@link #HIT_DAMAGE}，作为属性由球棒携带，
+ * {@link #register}，并从挥出的物品堆读取），落在攻击者视线击中的部位，经过
  * 其上的护甲，像小刀刺击一样直接落下（不读取也不开始受击冷却），血量池致死时以 Wathe 的同一个击杀调用击杀。落下的受击表现原版
  * 受击，并像任何带攻击者的原版受击一样击退受害者（{@link #KNOCKBACK}）；被判无效或被吸收的受击不作任何表现。Wathe 的命中音与
  * 蓄力重置照旧跟随每一次挥击。未蓄满的点击不受影响：Wathe 把它交给原版攻击，在血量池上就是一次普通的拳击。血量模式关闭、受害者
@@ -45,7 +51,9 @@ import org.jetbrains.annotations.Nullable;
 public final class WatheBat {
     /**
      * A fully charged bat hit, vanilla points (owner's damage sheet, 2026-11-30: {@code bat.hit = 10}, 100 body
-     * points). / 满蓄力球棒的一击，原版点数（所有者伤害表，2026-11-30：{@code bat.hit = 10}，即 100 部位点）。
+     * points): the bat's attack-damage attribute ({@link #register}), which the hit reads from the stack.
+     * 满蓄力球棒的一击，原版点数（所有者伤害表，2026-11-30：{@code bat.hit = 10}，即 100 部位点）：即球棒的攻击伤害属性
+     * （{@link #register}），这一击从物品堆读取它。
      */
     public static final float HIT_DAMAGE = 10.0F;
     /**
@@ -58,7 +66,30 @@ public final class WatheBat {
     /** See {@link #isLandingASwing}. / 见 {@link #isLandingASwing}。 */
     private static final ThreadLocal<Boolean> LANDING = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
+    private static boolean registered;
+
     private WatheBat() {
+    }
+
+    /**
+     * Registered once from {@code SparkDLC#onInitialize}: Wathe's bat carries {@link #HIT_DAMAGE} as its main-hand
+     * attack damage, added to its default components (Fabric's {@code DefaultItemComponentEvents.MODIFY}) in place of
+     * Wathe's wooden-axe damage modifier, its -3 attack speed kept; vanilla's own attack keeps the bare hand it read
+     * before ({@code MeleeAttackDamage.keepVanillaAttack}), so the uncharged click and every vanilla outcome stay.
+     * 由 {@code SparkDLC#onInitialize} 注册一次：Wathe 球棒以主手攻击伤害携带 {@link #HIT_DAMAGE}，通过 Fabric 的
+     * {@code DefaultItemComponentEvents.MODIFY} 加入其默认组件，取代 Wathe 的木斧伤害修饰，保留其 -3 攻速；原版自身攻击仍按以往的空手
+     * 计算（{@code MeleeAttackDamage.keepVanillaAttack}），因此未蓄满的点击以及一切原版结果保持不变。
+     */
+    public static synchronized void register() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        DefaultItemComponentEvents.MODIFY.register(context -> context.modify(WatheItems.BAT, components ->
+                components.add(DataComponentTypes.ATTRIBUTE_MODIFIERS, MeleeAttackDamage.withAttackDamage(
+                        components.getOrDefault(DataComponentTypes.ATTRIBUTE_MODIFIERS,
+                                AttributeModifiersComponent.DEFAULT), HIT_DAMAGE))));
+        MeleeAttackDamage.keepVanillaAttack(WatheItems.BAT, MeleeAttackDamage.BARE_HAND);
     }
 
     /**
@@ -98,7 +129,7 @@ public final class WatheBat {
             return BodyDamageService.land(BodyHit
                     .of(victim, world.getDamageSources().playerAttack(attacker), attacker,
                             GameConstants.DeathReasons.BAT)
-                    .onLook(attacker, HIT_DAMAGE)
+                    .onLook(attacker, MeleeAttackDamage.of(attacker.getMainHandStack()))
                     .onLanding(() -> {
                         world.sendEntityDamage(victim, world.getDamageSources().generic());
                         victim.takeKnockback(KNOCKBACK, attacker.getX() - victim.getX(),

@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -115,14 +116,18 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
                         && BladeProfiles.of(new ItemStack(SparkDlcItems.crossSword())) == cross
                         && BladeProfiles.of(new ItemStack(SparkDlcItems.swordfish())) == fish,
                 "each blade's stack finds its own profile");
-        check(kunai.plainDamage() == 0.2F && kunai.stabDamage() == 10.0F && kunai.reach() == NinjaKnifeItem.MAX_RANGE
+        check(MeleeAttackDamage.of(new ItemStack(SparkDlcItems.ninjaKnife())) == 0.2F
+                        && kunai.stabDamage() == 10.0F && kunai.reach() == NinjaKnifeItem.MAX_RANGE
                         && BodyDamageRules.fromVanilla(kunai.stabDamage()) == 100,
                 "the Kunai: 0.2 / 10, reach 4");
-        check(vendetta.plainDamage() == 0.1F && vendetta.stabDamage() == 7.0F && vendetta.reach() == 3.0,
+        check(MeleeAttackDamage.of(new ItemStack(SparkDlcItems.vendettaKnife())) == 0.1F
+                        && vendetta.stabDamage() == 7.0F && vendetta.reach() == 3.0,
                 "the Vendetta knife: 0.1 / 7");
-        check(cross.plainDamage() == 0.5F && cross.stabDamage() == 12.0F && cross.reach() == 3.0,
+        check(MeleeAttackDamage.of(new ItemStack(SparkDlcItems.crossSword())) == 0.5F
+                        && cross.stabDamage() == 12.0F && cross.reach() == 3.0,
                 "the Cross Sword: 0.5 / 12");
-        check(fish.plainDamage() == 0.1F && fish.stabDamage() == 7.0F && fish.reach() == 3.0,
+        check(MeleeAttackDamage.of(new ItemStack(SparkDlcItems.swordfish())) == 0.1F
+                        && fish.stabDamage() == 7.0F && fish.reach() == 3.0,
                 "the Swordfish: 0.1 / 7");
         check(kunai.deathReason() == SparkDlcDeathReasons.NINJA_KNIFE_KILL
                         && vendetta.deathReason() == GameConstants.DeathReasons.KNIFE

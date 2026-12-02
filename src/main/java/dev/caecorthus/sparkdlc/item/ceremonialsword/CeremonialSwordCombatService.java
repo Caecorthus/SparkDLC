@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.item.ceremonialsword;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.CustomMeleeAffect;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
@@ -227,28 +228,36 @@ public final class CeremonialSwordCombatService {
 
     /**
      * How one blow of the sword meets a body on the pool. {@link #SLASH}: the fully charged left click, along the
-     * attacker's look, rewound for the attacker's ping ({@code BodyHit.Builder.onLook}). {@link #DASH}: a contact of
+     * attacker's look, rewound for the attacker's ping ({@code BodyHit.Builder.onLook}), dealing the attack damage of
+     * the sword in the attacker's main hand ({@code MeleeAttackDamage.of}: the sword's attribute is the slash,
+     * {@link GrandWitchRules#CEREMONIAL_SWORD_SLASH_DAMAGE}). {@link #DASH}: a contact of
      * the server's dash sweep, along the attacker's look from its eyes against the victim's current pose (nothing a
      * client aimed, so nothing rewound). {@link #STAND_IN}: a Raven Form crow struck in its owner's place, whose owner
      * is killed outright as before.
      * 仪礼剑的一击在血量池上如何与身体相遇。{@link #SLASH}：满蓄力左键，沿攻击者视线，按攻击者延迟回溯
-     * （{@code BodyHit.Builder.onLook}）。{@link #DASH}：服务端冲刺扫掠的接触，自攻击者眼睛沿其视线、对受害者当前姿态求解
-     * （并非客户端瞄准，因此不回溯）。{@link #STAND_IN}：代替其主人被击中的化鸦乌鸦，其主人与以往一样被直接击杀。
+     * （{@code BodyHit.Builder.onLook}），造成攻击者主手中剑的攻击伤害（{@code MeleeAttackDamage.of}：剑的属性即这一斩，
+     * {@link GrandWitchRules#CEREMONIAL_SWORD_SLASH_DAMAGE}）。{@link #DASH}：服务端冲刺扫掠的接触，自攻击者眼睛沿其
+     * 视线、对受害者当前姿态求解（并非客户端瞄准，因此不回溯）。{@link #STAND_IN}：代替其主人被击中的化鸦乌鸦，其主人
+     * 与以往一样被直接击杀。
      */
     public enum Blow {
-        SLASH(GrandWitchRules.CEREMONIAL_SWORD_SLASH_DAMAGE),
-        DASH(GrandWitchRules.CEREMONIAL_SWORD_DASH_DAMAGE),
-        STAND_IN(0.0F);
+        SLASH,
+        DASH,
+        STAND_IN;
 
-        private final float damage;
-
-        Blow(float damage) {
-            this.damage = damage;
-        }
-
-        /** The vanilla damage of this blow. / 这一击的原版伤害。 */
-        public float damage() {
-            return damage;
+        /**
+         * The vanilla damage of this blow, struck by {@code attacker}: a slash deals the attack damage of the
+         * attacker's main-hand stack, the sword it slashes with; a dash contact
+         * {@link GrandWitchRules#CEREMONIAL_SWORD_DASH_DAMAGE}, a move of its own. / 由 {@code attacker} 打出的这一击的
+         * 原版伤害：一斩造成攻击者主手物品堆（即挥出的剑）的攻击伤害；冲刺接触是另一种招式，造成
+         * {@link GrandWitchRules#CEREMONIAL_SWORD_DASH_DAMAGE}。
+         */
+        public float damage(ServerPlayerEntity attacker) {
+            return switch (this) {
+                case SLASH -> MeleeAttackDamage.of(attacker.getMainHandStack());
+                case DASH -> GrandWitchRules.CEREMONIAL_SWORD_DASH_DAMAGE;
+                case STAND_IN -> 0.0F;
+            };
         }
 
         /** Whether the victim is killed outright, off the pool. / 受害者是否不经血量池、被直接击杀。 */
@@ -258,13 +267,13 @@ public final class CeremonialSwordCombatService {
 
         BodyHit.Builder aim(BodyHit.Builder hit, ServerPlayerEntity attacker, ServerPlayerEntity target) {
             if (this == SLASH) {
-                return hit.onLook(attacker, damage);
+                return hit.onLook(attacker, damage(attacker));
             }
             Vec3d eyes = attacker.getEyePos();
             Box box = target.getBoundingBox();
             double reach = eyes.distanceTo(box.getCenter()) + Math.sqrt(box.getLengthX() * box.getLengthX()
                     + box.getLengthY() * box.getLengthY() + box.getLengthZ() * box.getLengthZ());
-            return hit.onRay(null, eyes, eyes.add(attacker.getRotationVec(1.0F).multiply(reach)), damage);
+            return hit.onRay(null, eyes, eyes.add(attacker.getRotationVec(1.0F).multiply(reach)), damage(attacker));
         }
     }
 }

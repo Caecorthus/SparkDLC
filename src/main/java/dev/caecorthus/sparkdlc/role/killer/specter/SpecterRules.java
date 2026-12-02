@@ -90,9 +90,10 @@ public final class SpecterRules {
     /**
      * One of the Peachwood Sword's four cuts on the body-health pool, vanilla points (owner's damage sheet,
      * 2026-11-30: {@code peachwood_sword.hit = 5}, 50 body points; owner 2026-11-30: four cuts per full-charge hit,
-     * each its own hit, each first taken by an Otherworld layer if one is left). / 部位血量池上桃木剑四刀中的一刀，原版点数
+     * each its own hit, each first taken by an Otherworld layer if one is left): the sword's attack-damage attribute,
+     * read from the stack ({@code health.MeleeAttackDamage}). / 部位血量池上桃木剑四刀中的一刀，原版点数
      * （所有者伤害表，2026-11-30：{@code peachwood_sword.hit = 5}，即 50 部位点；所有者 2026-11-30：每次满蓄力攻击四刀，每刀是
-     * 单独的一次受击，若还有里世界护盾层则先被一层接下）。
+     * 单独的一次受击，若还有里世界护盾层则先被一层接下）：即桃木剑的攻击伤害属性，从物品堆读取（{@code health.MeleeAttackDamage}）。
      */
     public static final float PEACHWOOD_CUT_DAMAGE = 5.0F;
     // The HUD colour blends 1:1 with 0x2F2F2F to COLOR: (0xA72F2F + 0x2F2F2F) / 2 = 0x6B2F2F.

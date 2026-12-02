@@ -525,6 +525,9 @@ public final class BodyArmorGameTest implements FabricGameTest {
                 case HEAD -> head;
                 case CHEST -> chest;
                 case LEGS -> legs;
+                // Boots are not part of these cases: the feet stay unarmoured here.
+                // 这些用例不涉及靴子：此处双脚无护甲。
+                case FEET -> 1.0F;
             };
         }
         return factors;

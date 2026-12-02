@@ -163,6 +163,8 @@ public final class BodyHitboxDebugRenderer {
             case RIGHT_ARM -> 0xFF40D8FF;
             case LEFT_LEG -> 0xFF4A6CFF;
             case RIGHT_LEG -> 0xFFE050FF;
+            case LEFT_FOOT -> 0xFF9060FF;
+            case RIGHT_FOOT -> 0xFFC08040;
         };
     }
 }

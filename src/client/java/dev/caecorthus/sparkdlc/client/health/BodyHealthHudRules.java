@@ -50,8 +50,12 @@ public final class BodyHealthHudRules {
     private static final Cell ABDOMEN_CELL = new Cell(8, 27, 16, 13);
     private static final Cell RIGHT_ARM_CELL = new Cell(0, 16, 8, 24);
     private static final Cell LEFT_ARM_CELL = new Cell(24, 16, 8, 24);
-    private static final Cell RIGHT_LEG_CELL = new Cell(8, 40, 8, 24);
-    private static final Cell LEFT_LEG_CELL = new Cell(16, 40, 8, 24);
+    // The feet are the lowest 4 of the legs' 24 pixels, about the 10 % of the leg the foot hitbox takes.
+    // 双脚是腿部 24 像素中最下方的 4 像素，约等于脚部命中箱所占腿部的 10%。
+    private static final Cell RIGHT_LEG_CELL = new Cell(8, 40, 8, 20);
+    private static final Cell LEFT_LEG_CELL = new Cell(16, 40, 8, 20);
+    private static final Cell RIGHT_FOOT_CELL = new Cell(8, 60, 8, 4);
+    private static final Cell LEFT_FOOT_CELL = new Cell(16, 60, 8, 4);
 
     private BodyHealthHudRules() {
     }
@@ -109,6 +113,8 @@ public final class BodyHealthHudRules {
             case RIGHT_ARM -> RIGHT_ARM_CELL;
             case LEFT_LEG -> LEFT_LEG_CELL;
             case RIGHT_LEG -> RIGHT_LEG_CELL;
+            case LEFT_FOOT -> LEFT_FOOT_CELL;
+            case RIGHT_FOOT -> RIGHT_FOOT_CELL;
         };
     }
 

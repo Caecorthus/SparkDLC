@@ -954,7 +954,8 @@ public final class BodyDamageService {
             return true;
         }
         return wearer instanceof ServerPlayerEntity player
-                && (slot == EquipmentSlot.HEAD || slot == EquipmentSlot.CHEST || slot == EquipmentSlot.LEGS)
+                && (slot == EquipmentSlot.HEAD || slot == EquipmentSlot.CHEST || slot == EquipmentSlot.LEGS
+                        || slot == EquipmentSlot.FEET)
                 && applies(player)
                 && BodyArmor.of(stack, slot).protects();
     }
@@ -971,6 +972,7 @@ public final class BodyDamageService {
             case HEAD -> EquipmentSlot.HEAD;
             case CHEST -> EquipmentSlot.CHEST;
             case LEGS -> EquipmentSlot.LEGS;
+            case FEET -> EquipmentSlot.FEET;
         };
     }
 

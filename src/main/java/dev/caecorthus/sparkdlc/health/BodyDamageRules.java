@@ -47,9 +47,9 @@ import java.util.Set;
  */
 public final class BodyDamageRules {
     /**
-     * Body damage per point of vanilla damage: a vanilla player has 20 health, the pool 440, and a 10-point hit
+     * Body damage per point of vanilla damage: a vanilla player has 20 health, the pool 480, and a 10-point hit
      * should matter against a 35-point head.
-     * 每点原版伤害折算的部位伤害：原版玩家 20 血，血量池 440 点，10 点的一击应当对 35 点的头部有分量。
+     * 每点原版伤害折算的部位伤害：原版玩家 20 血，血量池 480 点，10 点的一击应当对 35 点的头部有分量。
      */
     public static final int VANILLA_DAMAGE_SCALE = 10;
 
@@ -67,6 +67,14 @@ public final class BodyDamageRules {
     public static final float CHEST_TOUGHNESS_SCALE = 3.0F;
     public static final float LEGS_ARMOR_SCALE = 3.0F;
     public static final float LEGS_TOUGHNESS_SCALE = 3.0F;
+    /**
+     * Boots are small next to a vanilla set (iron 2 of 15, diamond 3 of 20, leather 1 of 7), so their armour is
+     * scaled about seven times and their toughness (diamond 2 of 8) four times (my call, owner agreed 2026-12-01 that
+     * boots protect the feet). / 靴子相对整套原版护甲很小（铁 2/15、钻石 3/20、皮革 1/7），因此护甲约放大七倍、韧性（钻石 2/8）
+     * 放大四倍（我的取值；所有者 2026-12-01 同意靴子保护双脚）。
+     */
+    public static final float FEET_ARMOR_SCALE = 7.0F;
+    public static final float FEET_TOUGHNESS_SCALE = 4.0F;
 
     /** The cap of the armour formula: 20 effective armour points, an 80 % reduction. / 护甲公式的上限：20 点有效护甲，即减免 80%。 */
     public static final float MAX_EFFECTIVE_ARMOR = 20.0F;

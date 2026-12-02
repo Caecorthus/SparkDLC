@@ -29,9 +29,9 @@ import org.jetbrains.annotations.Nullable;
  * a knife stab (no hurt cooldown read or started), with Wathe's very kill call as the kill of a lethal pool. A hit that
  * lands shows the vanilla hurt and knocks the victim back as any vanilla hit with an attacker does
  * ({@link #KNOCKBACK}); a voided or absorbed one shows nothing. Wathe's hit sound and charge reset follow every
- * swing, as before. The uncharged click is not this: Wathe hands it to vanilla's attack, where it is an ordinary
- * vanilla hit on the pool, of the bat's attack damage scaled by the attack charge as vanilla scales it ({@link
- * #register}). With health mode off, for a victim outside the round and for every non-player target (a Raven
+ * swing, as before. The uncharged click is not this: in a round Wathe refuses it on a player for anyone not in
+ * creative (no {@code AllowPlayerPunching} listener answers yes for the bat); only a creative attacker's click
+ * reaches vanilla's attack, as the bat's attack damage scaled by the attack charge ({@link #register}). With health mode off, for a victim outside the round and for every non-player target (a Raven
  * Form crow, a Partygoer, a puppet, a drone: each answered by its own hook before this) the bat is what it was.
  * The bat has no friendly-fire rule and nothing of its own that waits for a kill. A recording Magician's swing on the
  * pool is recorded as {@code BAT_HIT} at the swing, whatever becomes of it, because Wathe's kill call, its only anchor
@@ -44,7 +44,8 @@ import org.jetbrains.annotations.Nullable;
  * {@link #register}，并从挥出的物品堆读取），落在攻击者视线击中的部位，经过
  * 其上的护甲，像小刀刺击一样直接落下（不读取也不开始受击冷却），血量池致死时以 Wathe 的同一个击杀调用击杀。落下的受击表现原版
  * 受击，并像任何带攻击者的原版受击一样击退受害者（{@link #KNOCKBACK}）；被判无效或被吸收的受击不作任何表现。Wathe 的命中音与
- * 蓄力重置照旧跟随每一次挥击。未蓄满的点击不在此列：Wathe 把它交给原版攻击，在血量池上就是一次普通的原版受击，数值为球棒的攻击伤害按原版方式随攻击蓄力缩放（{@link #register}）。血量模式关闭、受害者
+ * 蓄力重置照旧跟随每一次挥击。未蓄满的点击不在此列：对局中 Wathe 拒绝非创造模式玩家用它攻击玩家（没有任何 {@code AllowPlayerPunching} 监听器对球棒
+ * 回答是）；只有创造模式攻击者的点击会进入原版攻击，数值为球棒的攻击伤害按攻击蓄力缩放（{@link #register}）。血量模式关闭、受害者
  * 不在对局中、以及所有非玩家目标（化鸦乌鸦、派对客、皮套、无人机：各自的钩子在此之前作答）时，球棒与以往完全一致。球棒没有误伤
  * 规则，也没有任何只在击杀后才发生的效果。录制中魔术师在血量池上的挥击在挥出时即录制为 {@code BAT_HIT}，无论其结局如何，因为
  * 原先唯一的锚点 Wathe 击杀调用如今只在血量池致死时执行（{@link #isLandingASwing}）。
@@ -76,11 +77,11 @@ public final class WatheBat {
      * Registered once from {@code SparkDLC#onInitialize}: Wathe's bat carries {@link #HIT_DAMAGE} as its main-hand
      * attack damage, added to its default components (Fabric's {@code DefaultItemComponentEvents.MODIFY}) in place of
      * Wathe's wooden-axe damage modifier, its -3 attack speed kept. Vanilla's own attack reads it too (owner
-     * 2026-12-01), so the uncharged click, which Wathe hands to vanilla, is a vanilla attack of the bat's 10 scaled
-     * by the attack charge.
+     * 2026-12-01): wherever an uncharged click reaches vanilla (a creative attacker, or a non-player target), it is
+     * the bat's 10 scaled by the attack charge.
      * 由 {@code SparkDLC#onInitialize} 注册一次：Wathe 球棒以主手攻击伤害携带 {@link #HIT_DAMAGE}，通过 Fabric 的
      * {@code DefaultItemComponentEvents.MODIFY} 加入其默认组件，取代 Wathe 的木斧伤害修饰，保留其 -3 攻速。原版自身攻击同样读取它
-     * （所有者 2026-12-01），因此 Wathe 交给原版的未蓄满点击是一次以球棒的 10 按攻击蓄力缩放的原版攻击。
+     * （所有者 2026-12-01）：未蓄满点击凡进入原版之处（创造模式攻击者，或非玩家目标），都是球棒的 10 按攻击蓄力缩放。
      */
     public static synchronized void register() {
         if (registered) {

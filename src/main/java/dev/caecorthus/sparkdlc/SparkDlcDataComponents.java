@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc;
 
 import com.mojang.serialization.Codec;
-import dev.caecorthus.sparkdlc.health.BodyArmor;
 import dev.caecorthus.sparkdlc.role.civilian.bear.helmet.RysTVisor;
 import dev.caecorthus.sparkdlc.role.civilian.bear.launcher.M32Cylinder;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverState;
@@ -112,18 +111,6 @@ public final class SparkDlcDataComponents {
             ComponentType.<Boolean>builder()
                     .codec(Codec.BOOL)
                     .packetCodec(PacketCodecs.BOOL));
-
-    /**
-     * Stable contract: the armour a worn piece gives the body parts its equipment slot covers ({@link BodyArmor},
-     * read by {@code health.BodyDamageService}). Persistent and synced. The only thing that makes a stack armour for
-     * the body-health pool; vanilla armour points are not read. A default component of the items that have it.
-     * 稳定契约：一件穿戴物为其装备槽所覆盖的部位提供的护甲（{@link BodyArmor}，由 {@code health.BodyDamageService} 读取）。
-     * 持久化并同步。只有它能让物品堆成为部位血量池的护甲；原版护甲点数不参与。拥有它的物品以默认组件携带。
-     */
-    public static final ComponentType<BodyArmor> BODY_ARMOR = register("body_armor",
-            ComponentType.<BodyArmor>builder()
-                    .codec(BodyArmor.CODEC)
-                    .packetCodec(BodyArmor.PACKET_CODEC));
 
     private SparkDlcDataComponents() {
     }

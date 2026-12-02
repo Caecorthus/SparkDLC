@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
@@ -23,6 +24,7 @@ import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.damage.DamageSources;
@@ -30,6 +32,7 @@ import net.minecraft.entity.mob.ZombieEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.ArrowEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
@@ -492,6 +495,75 @@ public final class BodyDamageGameTest implements FabricGameTest {
             checkPool(round.body, "no damage", 35, 85, 70, 60, 60, 65, 65);
 
             check(player.getHealth() == health, "vanilla health moved in a round: " + player.getHealth());
+            check(!round.game.isPlayerDead(player.getUuid()), "nothing here was lethal");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Armour in a round counts once (owner 2026-12-01: armour is vanilla armour). Health mode off: Wathe keeps vanilla
+     * health, the pool is untouched, and an anvil on an iron helmet wears it as vanilla does ({@code damageHelmet},
+     * max(1, 2 / 4) = 1). Health mode on: vanilla takes its quarter off a helmeted head first (2 to 1.5), the pool
+     * reads the helmet's own attributes (2 armour, 13 on the head) and lets 0.51 of 15 points through, 8, and only
+     * body damage wears it, round(1.5) = 2, vanilla's 1 being kept off; a DLC mask is worn by body damage alone
+     * either way. An arrow at rest strikes the abdomen behind a diamond chestplate (8 / 2, 20 armour and 6 toughness
+     * in the chest slot): 0.2229 of 20 points, 4, and a wear of 2; vanilla's own reduction and {@code damageArmor}
+     * never run, since the hook cancels {@code applyDamage}. Vanilla health never moves.
+     * 对局中护甲只计一次（负责人 2026-12-01：护甲即原版护甲）。血量模式关闭：Wathe 保持原版血量，血量池不变，铁砧砸在铁头盔上时
+     * 按原版方式损耗它（{@code damageHelmet}，max(1, 2 / 4) = 1）。血量模式开启：原版先对戴着头部物品的头减去四分之一（2 变为
+     * 1.5），血量池读取头盔自身的属性（2 护甲，头部为 13），15 点中通过 0.51，即 8 点，且只有部位伤害会损耗它，round(1.5) = 2，
+     * 原版的 1 点被挡下；DLC 面具无论如何都只由部位伤害损耗。静止的箭击中钻石胸甲（8 / 2，在胸部槽为 20 护甲、6 韧性）后的腹部：
+     * 20 点通过 0.2229，即 4 点，损耗 2 点；原版自身的减免与 {@code damageArmor} 从不执行，因为钩子取消了 {@code applyDamage}。
+     * 原版血量始终不变。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void armourInARoundIsCountedOnce(TestContext context) {
+        Round round = new Round(context, "armour_once");
+        try {
+            ServerPlayerEntity player = round.player;
+            DamageSources sources = round.world.getDamageSources();
+            endJoinProtection(player);
+            Entity anvil = create(EntityType.FALLING_BLOCK, round.world);
+            anvil.setPosition(round.feet.x, round.feet.y + 3.0, round.feet.z);
+            ItemStack helmet = new ItemStack(Items.IRON_HELMET);
+            player.equipStack(EquipmentSlot.HEAD, helmet);
+
+            round.begin(false);
+            hit(player, sources.fallingAnvil(anvil), 2.0F);
+            checkPool(round.body, "an anvil with health mode off", 35, 85, 70, 60, 60, 65, 65);
+            check(helmet.getDamage() == 1, "vanilla wore the helmet by " + helmet.getDamage() + ", expected 1");
+
+            round.mode.setEnabled(true);
+            helmet.setDamage(0);
+            hit(player, sources.fallingAnvil(anvil), 2.0F);
+            checkPool(round.body, "a 2-point anvil on an iron helmet", 27, 85, 70, 60, 60, 65, 65);
+            check(helmet.getDamage() == 2, "the helmet lost " + helmet.getDamage() + ", expected body damage's 2 alone");
+
+            ItemStack mask = new ItemStack(SparkDlcItems.cqcmMask());
+            player.equipStack(EquipmentSlot.HEAD, mask);
+            round.mode.setEnabled(false);
+            hit(player, sources.fallingAnvil(anvil), 2.0F);
+            check(mask.getDamage() == 0, "vanilla wore the mask by " + mask.getDamage());
+            round.mode.setEnabled(true);
+            round.body.restoreAll();
+            hit(player, sources.fallingAnvil(anvil), 2.0F);
+            check(mask.getDamage() == 2, "the mask lost " + mask.getDamage() + ", expected body damage's 2 alone");
+
+            player.equipStack(EquipmentSlot.HEAD, ItemStack.EMPTY);
+            ItemStack chestplate = new ItemStack(Items.DIAMOND_CHESTPLATE);
+            player.equipStack(EquipmentSlot.CHEST, chestplate);
+            round.body.restoreAll();
+            ArrowEntity arrow = create(EntityType.ARROW, round.world);
+            Vec3d middle = player.getBoundingBox().getCenter();
+            arrow.setPosition(middle.x - STRIKE_DISTANCE, middle.y - arrow.getHeight() / 2.0, middle.z);
+            hit(player, sources.arrow(arrow, null), 2.0F);
+            checkPool(round.body, "a 2-point arrow at the abdomen behind a diamond chestplate",
+                    35, 85, 66, 60, 60, 65, 65);
+            check(chestplate.getDamage() == 2, "the chestplate lost " + chestplate.getDamage() + ", expected 2");
+
+            check(player.getHealth() == 20.0F, "vanilla health moved in a round: " + player.getHealth());
             check(!round.game.isPlayerDead(player.getUuid()), "nothing here was lethal");
         } finally {
             round.restore();

@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
-import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.health.BodyArmor;
 import dev.caecorthus.sparkdlc.health.BodyArmorSlot;
@@ -9,14 +8,20 @@ import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.WornOnlyByBodyDamage;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearItems;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverService;
 import dev.doctor4t.wathe.game.GameConstants;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.AttributeModifierSlot;
+import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.attribute.EntityAttribute;
+import net.minecraft.entity.attribute.EntityAttributeInstance;
+import net.minecraft.entity.attribute.EntityAttributeModifier;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.damage.DamageSources;
@@ -28,6 +33,7 @@ import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -35,6 +41,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -48,9 +55,10 @@ import java.util.UUID;
 /**
  * Per-part armour of the body-health pool: the pure arithmetic ({@link BodyDamageRules#armorReduction},
  * {@link BodyDamageRules#passThrough}, the armoured {@link BodyDamageRules#apply(int[], Set, int, float[])},
- * {@link BodyDamageRules#armorWear}), the three items that carry {@code sparkdlc:body_armor}, and
- * {@link BodyDamageService#damageThroughArmor} on a real server player: the reduction, the wear, a piece breaking, a
- * source that bypasses armour, and vanilla's own armour wear staying off these pieces. The expected numbers are
+ * {@link BodyDamageRules#armorWear}), the vanilla armour attributes a piece is read by ({@link BodyArmor#of}) and
+ * those of the three DLC pieces and the Undercover's leather, and {@link BodyDamageService#damageThroughArmor} on a
+ * real server player: the reduction, the wear, a piece breaking, a source that bypasses armour, and vanilla's own
+ * armour wear staying off the DLC pieces. The expected numbers are
  * worked out by hand from the rule, not read from the code under test. The vanilla hook in a running round is
  * {@link BodyDamageGameTest}'s; with nothing worn every number there is what it was before armour existed.
  *
@@ -58,9 +66,10 @@ import java.util.UUID;
  * {@code damageThroughArmor} is not gated, and no hit here is lethal.</p>
  *
  * 部位血量池的分部位护甲：纯算术（{@link BodyDamageRules#armorReduction}、{@link BodyDamageRules#passThrough}、带护甲的
- * {@link BodyDamageRules#apply(int[], Set, int, float[])}、{@link BodyDamageRules#armorWear}）、带有
- * {@code sparkdlc:body_armor} 的三件物品，以及在真实服务端玩家身上的 {@link BodyDamageService#damageThroughArmor}：减免、
- * 损耗、穿戴物损坏、无视护甲的来源，以及原版自身的护甲损耗不作用于这些穿戴物。期望数值依据规则手工算出，而非取自被测代码。
+ * {@link BodyDamageRules#apply(int[], Set, int, float[])}、{@link BodyDamageRules#armorWear}）、读取穿戴物所依据的
+ * 原版护甲属性（{@link BodyArmor#of}）以及三件 DLC 护甲与卧底皮衣的这些属性，以及在真实服务端玩家身上的
+ * {@link BodyDamageService#damageThroughArmor}：减免、损耗、穿戴物损坏、无视护甲的来源，以及原版自身的护甲损耗不作用于
+ * DLC 护甲。期望数值依据规则手工算出，而非取自被测代码。
  * 进行中对局里的原版钩子由 {@link BodyDamageGameTest} 检验；什么都不穿时，那里的每个数值都与护甲出现之前相同。
  *
  * <p>玩家是一个从未加入、也不在任何对局中的普通 {@code ServerPlayerEntity}：{@code damageThroughArmor} 不做开关判断，
@@ -183,35 +192,75 @@ public final class BodyArmorGameTest implements FabricGameTest {
     }
 
     /**
-     * The three items carry their base values and durability by default, are still one to a stack, and give no
-     * vanilla armour point.
-     * 三件物品默认带有各自的基础值与耐久，仍然每组一个，并且不提供任何原版护甲点数。
+     * The three items carry their base values as vanilla armour attributes in their own slot (owner 2026-12-01) and
+     * their durability by default, and are still one to a stack; the mask keeps its knockback resistance. A piece is
+     * read in its own slot only, any worn piece counts by the same rule (a diamond chestplate is 8 / 2), the
+     * multiplier operations fold as vanilla folds them, and a piece without armour or toughness protects nothing.
+     * 三件物品默认在各自槽位以原版护甲属性携带其基础值（负责人 2026-12-01）并带有耐久，仍然每组一个；面具保留其击退抗性。
+     * 穿戴物只在自己的槽位读取，任何穿戴物都按同一规则计算（钻石胸甲为 8 / 2），乘法运算按原版方式折算，没有护甲也没有韧性的
+     * 穿戴物不提供防护。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theThreeItemsCarryBodyArmourAndDurability(TestContext context) {
-        checkItem(BearItems.RYS_T, "the Rys-T", 2.5F, 2.0F, 70);
-        checkItem(SparkDlcItems.bodyguardVest(), "the vest", 8.0F, 3.0F, 110);
-        checkItem(SparkDlcItems.cqcmMask(), "the mask", 1.0F, 0.0F, 45);
-        check(!new ItemStack(Items.DIAMOND_CHESTPLATE).contains(SparkDlcDataComponents.BODY_ARMOR),
-                "vanilla armour is no body armour");
+    public void theThreeItemsCarryVanillaArmourAndDurability(TestContext context) {
+        checkItem(BearItems.RYS_T, EquipmentSlot.HEAD, "the Rys-T", 2.5F, 2.0F, 70);
+        checkItem(SparkDlcItems.bodyguardVest(), EquipmentSlot.CHEST, "the vest", 8.0F, 3.0F, 110);
+        checkItem(SparkDlcItems.cqcmMask(), EquipmentSlot.HEAD, "the mask", 1.0F, 0.0F, 45);
+        near((float) attribute(new ItemStack(SparkDlcItems.cqcmMask()), EquipmentSlot.HEAD,
+                EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE), 0.1F, "the mask's knockback resistance");
+        check(SparkDlcItems.bodyguardVest() instanceof WornOnlyByBodyDamage
+                        && SparkDlcItems.cqcmMask() instanceof WornOnlyByBodyDamage
+                        && BearItems.RYS_T instanceof WornOnlyByBodyDamage
+                        && !(Items.IRON_HELMET instanceof WornOnlyByBodyDamage),
+                "only the three DLC pieces are worn by body damage alone");
 
-        check(vanillaArmor(new ItemStack(SparkDlcItems.bodyguardVest()), EquipmentSlot.CHEST) == 0.0
-                        && vanillaArmor(new ItemStack(SparkDlcItems.cqcmMask()), EquipmentSlot.HEAD) == 0.0
-                        && vanillaArmor(new ItemStack(BearItems.RYS_T), EquipmentSlot.HEAD) == 0.0,
-                "a body-armour piece gives vanilla armour or toughness");
-        check(vanillaArmor(new ItemStack(Items.DIAMOND_CHESTPLATE), EquipmentSlot.CHEST) == 10.0,
-                "a diamond chestplate gives 8 armour and 2 toughness");
+        check(BodyArmor.of(new ItemStack(SparkDlcItems.bodyguardVest()), EquipmentSlot.HEAD).equals(BodyArmor.NONE)
+                        && BodyArmor.of(new ItemStack(BearItems.RYS_T), EquipmentSlot.CHEST).equals(BodyArmor.NONE),
+                "a piece gives nothing outside its own slot");
+        check(BodyArmor.of(new ItemStack(Items.DIAMOND_CHESTPLATE), EquipmentSlot.CHEST)
+                        .equals(new BodyArmor(8.0F, 2.0F)),
+                "a diamond chestplate is 8 / 2");
+        check(BodyArmor.of(new ItemStack(Items.TURTLE_HELMET), EquipmentSlot.HEAD).equals(new BodyArmor(2.0F, 0.0F)),
+                "a turtle helmet is 2 / 0");
+        for (Item plain : new Item[] {Items.CARVED_PUMPKIN, Items.PLAYER_HEAD, Items.WITHER_SKELETON_SKULL,
+                Items.ELYTRA, Items.STONE}) {
+            BodyArmor none = BodyArmor.of(new ItemStack(plain), EquipmentSlot.HEAD);
+            check(!none.protects() && !BodyArmor.of(new ItemStack(plain), EquipmentSlot.CHEST).protects(),
+                    plain + " protects nothing: " + none);
+        }
+        check(!BodyArmor.of(ItemStack.EMPTY, EquipmentSlot.HEAD).protects(), "an empty slot protects nothing");
+
+        // 3 + 1 added, +50 % of that, then ×1.5 of the total: 9; a main-hand modifier is not the head's; a negative
+        // total reads as 0. / 加 3 + 1，再加其 50%，最后整体 ×1.5：9；主手修饰符不属于头部；总和为负时读作 0。
+        ItemStack folded = new ItemStack(Items.STONE);
+        folded.set(DataComponentTypes.ATTRIBUTE_MODIFIERS, AttributeModifiersComponent.builder()
+                .add(EntityAttributes.GENERIC_ARMOR, modifier("a", 3.0, EntityAttributeModifier.Operation.ADD_VALUE),
+                        AttributeModifierSlot.HEAD)
+                .add(EntityAttributes.GENERIC_ARMOR, modifier("b", 1.0, EntityAttributeModifier.Operation.ADD_VALUE),
+                        AttributeModifierSlot.ARMOR)
+                .add(EntityAttributes.GENERIC_ARMOR,
+                        modifier("c", 0.5, EntityAttributeModifier.Operation.ADD_MULTIPLIED_BASE),
+                        AttributeModifierSlot.HEAD)
+                .add(EntityAttributes.GENERIC_ARMOR,
+                        modifier("d", 0.5, EntityAttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
+                        AttributeModifierSlot.ANY)
+                .add(EntityAttributes.GENERIC_ARMOR_TOUGHNESS,
+                        modifier("e", -2.0, EntityAttributeModifier.Operation.ADD_VALUE), AttributeModifierSlot.HEAD)
+                .add(EntityAttributes.GENERIC_ARMOR, modifier("f", 7.0, EntityAttributeModifier.Operation.ADD_VALUE),
+                        AttributeModifierSlot.MAINHAND)
+                .build());
+        BodyArmor value = BodyArmor.of(folded, EquipmentSlot.HEAD);
+        check(value.equals(new BodyArmor(9.0F, 0.0F)), "the folded modifiers are " + value + ", expected 9 / 0");
         context.complete();
     }
 
     /**
-     * The Undercover's blackout leather (owner 2026-12-01) is body armour at vanilla leather's own points: chestplate
-     * 3, leggings 2, boots 1, no toughness, unbreakable, and still no vanilla armour point. A 10-point hit leaves 0.9
+     * The Undercover's blackout leather (owner 2026-12-01) is plain vanilla leather armour: chestplate 3, leggings 2,
+     * boots 1, no toughness, unbreakable, with a netherite piece's knockback resistance. A 10-point hit leaves 0.9
      * of the chest's parts (7.5 armour) and 0.952 of the legs' (6 armour, the floor of a fifth), nothing covers the
      * head, and however hard the hits the pieces never wear. The pieces are made by the Undercover's own private
      * factory, by name.
-     * 卧底的熄灯皮衣（负责人 2026-12-01）以原版皮革自身的点数作为部位护甲：胸甲 3、护腿 2、靴子 1，无韧性，无法破坏，
-     * 且仍不提供原版护甲点数。10 点的一击让胸部槽覆盖的部位剩 0.9（7.5 护甲），腿部剩 0.952（6 护甲，取五分之一的下限），头部无人覆盖；
+     * 卧底的熄灯皮衣（负责人 2026-12-01）就是普通的原版皮革护甲：胸甲 3、护腿 2、靴子 1，无韧性，无法破坏，并带有一件下界合金
+     * 护甲的击退抗性。10 点的一击让胸部槽覆盖的部位剩 0.9（7.5 护甲），腿部剩 0.952（6 护甲，取五分之一的下限），头部无人覆盖；
      * 无论受击多重，衣服都不损耗。
      * 衣服由卧底自己的私有工厂方法按名称调用制成。
      */
@@ -221,12 +270,9 @@ public final class BodyArmorGameTest implements FabricGameTest {
         ItemStack chest = outfitPiece(player, Items.LEATHER_CHESTPLATE);
         ItemStack legs = outfitPiece(player, Items.LEATHER_LEGGINGS);
         ItemStack feet = outfitPiece(player, Items.LEATHER_BOOTS);
-        checkPiece(chest, "the outfit chestplate", 3.0F);
-        checkPiece(legs, "the outfit leggings", 2.0F);
-        checkPiece(feet, "the outfit boots", 1.0F);
-        check(vanillaArmor(chest, EquipmentSlot.CHEST) == 0.0 && vanillaArmor(legs, EquipmentSlot.LEGS) == 0.0
-                        && vanillaArmor(feet, EquipmentSlot.FEET) == 0.0,
-                "the outfit gives no vanilla armour or toughness");
+        checkPiece(chest, EquipmentSlot.CHEST, "the outfit chestplate", 3.0F);
+        checkPiece(legs, EquipmentSlot.LEGS, "the outfit leggings", 2.0F);
+        checkPiece(feet, EquipmentSlot.FEET, "the outfit boots", 1.0F);
 
         player.equipStack(EquipmentSlot.CHEST, chest);
         player.equipStack(EquipmentSlot.LEGS, legs);
@@ -369,10 +415,12 @@ public final class BodyArmorGameTest implements FabricGameTest {
     }
 
     /**
-     * Vanilla's own armour wear does not touch a body-armour piece, in or out of a round: an anvil on a mask and a
-     * hit on a vest leave their durability alone, while vanilla armour next to them wears as always.
-     * 无论是否在对局中，原版自身的护甲损耗都不作用于部位护甲：铁砧砸在面具上、打在防弹衣上的一击都不动它们的耐久，而旁边的
-     * 原版护甲照常损耗。
+     * Vanilla's own armour wear does not touch a DLC piece ({@link WornOnlyByBodyDamage}) outside a round either,
+     * although its vanilla armour now softens the hit there: an anvil on a mask and a hit on a vest leave their
+     * durability alone, while vanilla armour next to them wears as always. In a round, see
+     * {@code BodyDamageGameTest}.
+     * 在对局之外，原版自身的护甲损耗同样不作用于 DLC 护甲（{@link WornOnlyByBodyDamage}），尽管其原版护甲如今会在那里减免受击：
+     * 铁砧砸在面具上、打在防弹衣上的一击都不动它们的耐久，而旁边的原版护甲照常损耗。对局中的情形见 {@code BodyDamageGameTest}。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void vanillaArmourWearStaysOffBodyArmour(TestContext context) {
@@ -410,20 +458,28 @@ public final class BodyArmorGameTest implements FabricGameTest {
                 GameConstants.DeathReasons.VANILLA_DEATH).killRan();
     }
 
-    private static void checkItem(Item item, String what, float armor, float toughness, int durability) {
+    private static void checkItem(Item item, EquipmentSlot slot, String what, float armor, float toughness,
+                                  int durability) {
         ItemStack stack = new ItemStack(item);
-        BodyArmor value = stack.get(SparkDlcDataComponents.BODY_ARMOR);
-        check(value != null && value.armor() == armor && value.toughness() == toughness,
+        BodyArmor value = BodyArmor.of(stack, slot);
+        check(value.armor() == armor && value.toughness() == toughness,
                 what + " carries " + value + ", expected " + armor + " / " + toughness);
+        check(attribute(stack, slot, EntityAttributes.GENERIC_ARMOR) == armor
+                        && attribute(stack, slot, EntityAttributes.GENERIC_ARMOR_TOUGHNESS) == toughness,
+                what + "'s vanilla attributes are not " + armor + " / " + toughness);
         check(stack.isDamageable() && stack.getMaxDamage() == durability && stack.getDamage() == 0,
                 what + " has " + stack.getMaxDamage() + " durability, expected " + durability);
         check(stack.getMaxCount() == 1, what + " stacks to " + stack.getMaxCount());
     }
 
-    private static void checkPiece(ItemStack stack, String what, float armor) {
-        BodyArmor value = stack.get(SparkDlcDataComponents.BODY_ARMOR);
-        check(value != null && value.armor() == armor && value.toughness() == 0.0F,
+    private static void checkPiece(ItemStack stack, EquipmentSlot slot, String what, float armor) {
+        BodyArmor value = BodyArmor.of(stack, slot);
+        check(value.armor() == armor && value.toughness() == 0.0F,
                 what + " carries " + value + ", expected " + armor + " / 0");
+        check(attribute(stack, slot, EntityAttributes.GENERIC_ARMOR) == armor,
+                what + "'s vanilla armour attribute is not " + armor);
+        near((float) attribute(stack, slot, EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE), 0.1F,
+                what + "'s knockback resistance");
         check(stack.contains(DataComponentTypes.UNBREAKABLE) && !stack.isDamageable(), what + " is unbreakable");
     }
 
@@ -440,18 +496,25 @@ public final class BodyArmorGameTest implements FabricGameTest {
     }
 
     /**
-     * The vanilla armour and toughness a stack gives when worn in {@code slot}, added up.
-     * 物品堆穿在 {@code slot} 时提供的原版护甲与韧性之和。
+     * What {@code attribute} comes to on a player who wears only {@code stack}, in {@code slot}: vanilla's own
+     * attribute instance, with the stack's modifiers for that slot added to a fresh one.
+     * 只在 {@code slot} 穿着 {@code stack} 的玩家身上 {@code attribute} 的数值：原版自己的属性实例，把该物品堆在这个槽位的修饰符
+     * 加到一个新实例上。
      */
-    private static double vanillaArmor(ItemStack stack, EquipmentSlot slot) {
-        double[] sum = new double[1];
-        stack.applyAttributeModifiers(slot, (attribute, modifier) -> {
-            if (attribute.equals(EntityAttributes.GENERIC_ARMOR)
-                    || attribute.equals(EntityAttributes.GENERIC_ARMOR_TOUGHNESS)) {
-                sum[0] += Math.abs(modifier.value());
+    private static double attribute(ItemStack stack, EquipmentSlot slot, RegistryEntry<EntityAttribute> attribute) {
+        EntityAttributeInstance instance = new EntityAttributeInstance(attribute, ignored -> {
+        });
+        stack.applyAttributeModifiers(slot, (which, modifier) -> {
+            if (which.equals(attribute)) {
+                instance.addTemporaryModifier(modifier);
             }
         });
-        return sum[0];
+        return instance.getValue();
+    }
+
+    private static EntityAttributeModifier modifier(String name, double value,
+                                                    EntityAttributeModifier.Operation operation) {
+        return new EntityAttributeModifier(Identifier.of("sparkdlc", "gametest_" + name), value, operation);
     }
 
     /** Pass-through factors by slot. / 按槽位给出的穿透系数。 */

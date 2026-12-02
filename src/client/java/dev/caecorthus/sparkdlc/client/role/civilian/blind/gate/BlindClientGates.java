@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.client.role.civilian.blind.gate;
 import dev.caecorthus.sparkdlc.client.ponder.ActorPlayer;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindPerceptionClientState;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindView;
+import dev.caecorthus.sparkdlc.client.role.civilian.blind.render.BlindEchoReveal;
+import dev.caecorthus.sparkdlc.client.role.civilian.blind.render.BlindEchoView;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.render.BlindSilhouettePass;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
 import dev.caecorthus.sparkdlc.entity.NinjaGrapplingHookEntity;
@@ -10,6 +12,8 @@ import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowForm;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.decoration.AbstractDecorationEntity;
+import net.minecraft.entity.decoration.DisplayEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.FishingBobberEntity;
 import net.minecraft.util.Util;
@@ -32,8 +36,12 @@ public final class BlindClientGates {
 
     /**
      * D2: an unperceived other player, or a spectator, is not drawn at all; neither is a fishing bobber or Ninja
-     * grappling hook whose owner is hidden, because its line or chain is drawn to the owner's hand.
-     * D2：未被感知的其他玩家或旁观者完全不画；主人被隐藏的浮漂或忍者钩爪也不画，因为钓线或锁链会连到主人手上。
+     * grappling hook whose owner is hidden, because its line or chain is drawn to the owner's hand. Every other
+     * non-player entity is drawn only where this frame's echo reveals it (owner 2026-12-02, {@link BlindEchoReveal}):
+     * the shader now lights the whole map, and the captured depth holds every entity the world pass draws.
+     * D2：未被感知的其他玩家或旁观者完全不画；主人被隐藏的浮漂或忍者钩爪也不画，因为钓线或锁链会连到主人手上。其他非玩家实体
+     * 只在本帧回声显出的地方绘制（所有者 2026-12-02，{@link BlindEchoReveal}）：着色器现在点亮整张地图，而捕获的深度包含
+     * 世界 pass 画出的每个实体。
      */
     public static boolean hidesEntity(@Nullable Entity entity) {
         MinecraftClient client = MinecraftClient.getInstance();
@@ -45,17 +53,40 @@ public final class BlindClientGates {
             return BlindGateRules.hidesEntity(BlindView.isActive(client), true, false, false);
         }
         if (entity instanceof FishingBobberEntity bobber) {
-            return hidesPlayer(client, bobber.getPlayerOwner());
+            return hidesPlayer(client, bobber.getPlayerOwner()) || hidesUnrevealed(client, entity);
         }
         if (entity instanceof NinjaGrapplingHookEntity hook) {
-            return hidesPlayer(client, hook.getOwnerPlayer());
+            return hidesPlayer(client, hook.getOwnerPlayer()) || hidesUnrevealed(client, entity);
         }
         if (BlackRavenCrowForm.isHiddenBody(entity) && isOtherPlayer(client, entity) && BlindView.isActive(client)) {
             // The Black Raven's left-behind Raven Form body is never drawn or echoed (the crow is a normal entity).
             // 黑羽鸦化鸦时被留下的本体从不绘制、也不回声显示（乌鸦是普通实体）。
             return true;
         }
-        return hidesPlayer(client, entity);
+        if (entity instanceof PlayerEntity) {
+            return hidesPlayer(client, entity);
+        }
+        return hidesUnrevealed(client, entity);
+    }
+
+    /**
+     * Static map decoration drawn like blocks: paintings, item frames and leash knots
+     * ({@link AbstractDecorationEntity}), and block, item and text displays ({@link DisplayEntity}), which maps use as
+     * furniture and signage; no role or item of this mod, Wathe or NoellesRoles spawns either during a round.
+     * 与方块一样绘制的静态地图装饰：画、物品展示框与拴绳结（{@link AbstractDecorationEntity}），以及方块、物品与文字展示实体
+     * （{@link DisplayEntity}），地图用它们做家具与标识；本模组、Wathe 与 NoellesRoles 的职业和物品都不会在对局中生成这两类实体。
+     */
+    static boolean isMapDecoration(Entity entity) {
+        return entity instanceof AbstractDecorationEntity || entity instanceof DisplayEntity;
+    }
+
+    private static boolean hidesUnrevealed(MinecraftClient client, @Nullable Entity entity) {
+        if (entity == null || !BlindView.isActive(client)) {
+            return false;
+        }
+        boolean decoration = isMapDecoration(entity);
+        return BlindGateRules.hidesUnrevealedEntity(true, decoration,
+                !decoration && BlindEchoView.reveals(entity.getVisibilityBoundingBox()));
     }
 
     /**

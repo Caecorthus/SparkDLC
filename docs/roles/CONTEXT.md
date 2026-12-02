@@ -135,8 +135,9 @@ cooldown; whose passive
 魔女化 (Witchification) grants a witch factor, Speed II and a derringer after enough kills; and whose shop replaces
 the killer shop with a knife, lockpick, crowbar, Fire Poker and the Rope (`sparkdlc:rope`, a strangle from behind).
 She is a mana role on the Witch Maiden's numbers, never a Witch-skill role.
-It also adds the Blind (`sparkdlc:blind`), a civilian whose screen stays black and who perceives
-the world through sounds, helped by a White Cane, the Attune skill and a ComTac VIII headset.
+It also adds the Blind (`sparkdlc:blind`), a civilian whose screen stays black but for dim line art of the map's
+blocks and who perceives people and things through sounds, helped by a White Cane, the Attune skill and a ComTac VIII
+headset.
 It also adds the Abyss Listener (`sparkdlc:abyss_listener`, 聆渊者), a witch-faction special accomplice that only a
 Bewitched promotion (through the special-accomplice pool) or an admin force assigns; it is never drawn naturally.
 It also adds the Potion Gunner (`sparkdlc:potion_gunner`), a witch-faction special accomplice that only a Bewitched
@@ -391,7 +392,8 @@ Current build baseline:
     anchor; geometry in `NinjaGrapplingChainGeometry`), taut unless FLYING, and nothing at all for an owner invisible
     to the viewer. The old billboard `textures/entity/ninja_grappling_hook.png` is no longer drawn in game but stays
     because SparkAssist's ponder scene draws it by id.
-    `BlindClientGates.hidesEntity` hides a hook whose owner is hidden, like the fishing bobber.
+    `BlindClientGates.hidesEntity` hides a hook whose owner is hidden, like the fishing bobber, and otherwise draws it
+    only where the Blind's echo reveals it, like every non-player entity.
 - `role/killer/kidnapper/`: corpse targeting, dragging, positioning, and cleanup. `KidnapperFalseBodyPolicy` refuses
   SparkTraits fake bodies, camera-bound bodies, Magician decoys and Fiend feign-death corpses; a deliberate drag on a
   decoy tells the Kidnapper.
@@ -3764,7 +3766,7 @@ Current build baseline:
   perceived-player memory), `BlindClientStatus` (HUD remaining-tick view),
   `BlindComTacHeadVisibility` (the in-round ComTac head hide), `render/` (the private echo post
   processor `BlindEchoView`, depth capture and fail-closed hint in `BlindRenderWiring`,
-  `BlindSilhouettePass`, the Iris check (`client.compat.iris.IrisShaderPacks#inUseOrUnknown`), the fog-culling guard
+  `BlindEchoReveal` (where this frame's echo reveals non-player entities), `BlindSilhouettePass`, the Iris check (`client.compat.iris.IrisShaderPacks#inUseOrUnknown`), the fog-culling guard
   `BlindTerrainFog`, and the outline overlay `BlindSeeThroughOutlines`, whose `add` other features call), `gate/` (`BlindClientGates` and the
   pure `BlindGateRules` behind the `BlindGate*` vetoes, client-only bumps, the plain
   `BlindCrosshair`, and the Attune ducking in `BlindAttuneDucking`) and `kit/` (the owner-only HUD
@@ -5010,9 +5012,22 @@ Seeker and Black Raven filters injected at the same call, and the HUD is drawn o
 `WorldRenderEvents.LAST` are consumed by the echo pass; other features register them through `BlindSeeThroughOutlines.add`
 instead, and right after a successful echo pass (never the black fallback) `BlindSeeThroughOutlines.render` draws
 them with the frame's captured projection, view rotation and camera, see-through (depth test off), fog-free, line
-width 3.5, in the source's colours, restoring every RenderSystem matrix and state it changes before the HUD. Wave
-fronts (`WAVE_BRIGHTNESS` 0.12, `WAVE_SHARPNESS` 12) and body ripples (`RIPPLE_BRIGHTNESS` 0.4) are dim decoration
-under the full-white depth-edge lines (playtest 2026-10-18). The view
+width 3.5, in the source's colours, restoring every RenderSystem matrix and state it changes before the HUD. The
+echo pass draws the depth-edge lines of the whole captured frame (owner 2026-12-02: the Blind sees the map's line art at
+any distance within the render distance, so new players learn the map): at `MAP_BRIGHTNESS` 0.5 everywhere, lifted
+towards full white (`mix(MAP_BRIGHTNESS, 1.0, reveal)`) inside a live pulse's sphere and around a perceived body, with
+the old distance thresholds and the 30-150 block fade. Only blocks reach that frame unrevealed: the
+`WorldRenderer#renderEntity` veto keeps every non-player entity out of it unless this frame's echo reveals it
+(`render/BlindEchoReveal`, filled at `WorldRenderEvents.START` from the same pulses the shader gets, newest 16, and the
+perceived body centres; an entity's visibility box must come within `PLAYER_REVEAL_RADIUS` 1.3 of a body or where the
+shader's `pulseReveal` formula is above 0.003), so corpses, dropped items, notes, Seeker devices, Partygoers and other
+entities still show only where a sound reveals them. An entity whose box only touches a sphere is drawn whole (at the
+map level outside the sphere) and leaves the frame when the pulse fades out. Static map decoration is drawn like the
+blocks: `AbstractDecorationEntity` (paintings, item frames, leash knots) and `DisplayEntity` (block, item and text
+displays); neither Wathe, NoellesRoles nor this mod spawns them in a round, and Wathe's seat entity draws nothing. Block
+entities (Wathe doors, plates, beds) are blocks and always drawn. Wave fronts (`WAVE_BRIGHTNESS` 0.12,
+`WAVE_SHARPNESS` 12) and body ripples (`RIPPLE_BRIGHTNESS` 0.4) are dim decoration under the depth-edge lines
+(playtest 2026-10-18). The view
 fails closed to black, never to the plain world: an Iris shader pack in use (reflective check; an
 error counts as in use) paints black and shows `hud.sparkdlc.blind.view_unavailable` (turn shader
 packs off); a load or render failure, or 20 consecutive missed depth captures, with no shader pack
@@ -5023,9 +5038,11 @@ renderer, vendor and OpenGL version. A swallowed, off-camera or fake-death spect
 with no line art. While the view is active,
 `BlindTerrainFogMixin` lifts the terrain fog end to the render distance right before
 `WorldRenderer#setupTerrain`, so Sodium's fog occlusion never culls sections, entities or block
-entities out of the captured depth (Blindness, Darkness, Wathe train fog). The `BlindGate*` vetoes:
+entities out of the captured depth (Blindness, Darkness, Wathe train fog), and the map's line art reaches the render
+distance. The `BlindGate*` vetoes:
 `WorldRenderer#renderEntity` (priority 2000) skips every other player who is unperceived or a
-spectator, and a fishing bobber whose owner is so hidden (its line is drawn to the owner's hand);
+spectator, a fishing bobber or Ninja hook whose owner is so hidden (its line is drawn to the owner's hand), and every
+other non-player entity the echo does not reveal (above; map decoration excepted);
 `LivingEntityRenderer` (priority 2000) skips features and name labels on every other player and
 forces a perceived one visible unless it is a spectator or an active Wraith, and for that forced
 player calls `getRenderLayer` (opaque layer) and the model's `render` (full alpha) directly, so
@@ -5047,8 +5064,8 @@ draws the same plain reticle on the vanilla path; and the `@WrapMethod`s on Wath
 name-tag and cohort-label seams included) and `CrosshairRenderer.renderCrosshair` (priority 2100,
 Wathe's plain 3x3 reticle only, so no target pip, name, corpse info or note text) are pinned in
 `watheClientMixinContracts`. Non-player entities (corpses, dropped items, Seeker devices) are
-environment and are never gated, except a hidden player's fishing bobber and Magician puppets, which stay
-hidden like a never-perceived player. A body another mod draws in place of the
+environment: they render where the echo reveals them, as above, except a hidden player's fishing bobber and Magician
+puppets, which stay hidden like a never-perceived player. A body another mod draws in place of the
 player model keeps its own shape (owner 2026-10-07). A perceived SparkTraits Pig, whose renderer cancels
 `PlayerEntityRenderer#render` before `LivingEntityRenderer` runs, stays a pig outline in the line art and the
 silhouette: the pig body and head, with the helmet cut by the armor veto. Feature-like extras drawn outside the feature

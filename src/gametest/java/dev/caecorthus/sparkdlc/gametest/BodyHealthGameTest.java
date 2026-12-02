@@ -258,10 +258,11 @@ public final class BodyHealthGameTest implements FabricGameTest {
     /**
      * The switch is read the same way through the world and through the server scoreboard, {@code on} / {@code off}
      * change it, and a save without the key reads as off. {@code set} checks the part and the part's own range before
-     * it resolves the selector; with nobody online a valid {@code set} or {@code reset} stops at the empty selector.
+     * it resolves the selector, 0 for a vital part (head, chest) included: a lethal pool on a living player is no
+     * value to set; with nobody online a valid {@code set} or {@code reset} stops at the empty selector.
      * 开关经由世界读取与经由服务器计分板读取的结果一致，{@code on} / {@code off} 会修改它，没有该键的存档按关闭读取。
-     * {@code set} 在解析选择器之前先校验部位以及该部位自身的范围；没有玩家在线时，合法的 {@code set} 或 {@code reset}
-     * 会停在空选择器上。
+     * {@code set} 在解析选择器之前先校验部位以及该部位自身的范围，包括要害部位（头部、胸部）不得为 0：存活玩家的致死血量池不是
+     * 可以设置的值；没有玩家在线时，合法的 {@code set} 或 {@code reset} 会停在空选择器上。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theHealthModeSwitchAndItsCommand(TestContext context) {
@@ -294,8 +295,10 @@ public final class BodyHealthGameTest implements FabricGameTest {
         }
 
         for (String command : List.of(
-                "sparkdlc:healthMode set @a head 0", "sparkdlc:healthMode set @a head 35",
-                "sparkdlc:healthMode set @a chest 85", "sparkdlc:healthMode set @a abdomen 70",
+                "sparkdlc:healthMode set @a head 1", "sparkdlc:healthMode set @a head 35",
+                "sparkdlc:healthMode set @a chest 1", "sparkdlc:healthMode set @a chest 85",
+                "sparkdlc:healthMode set @a abdomen 0", "sparkdlc:healthMode set @a abdomen 70",
+                "sparkdlc:healthMode set @a left_leg 0",
                 "sparkdlc:healthMode set @a left_arm 60", "sparkdlc:healthMode set @a right_arm 60",
                 "sparkdlc:healthMode set @a left_leg 65", "sparkdlc:healthMode set @a right_leg 65",
                 "sparkdlc:healthMode reset @a")) {
@@ -308,11 +311,12 @@ public final class BodyHealthGameTest implements FabricGameTest {
         for (String command : List.of(
                 "sparkdlc:healthMode set @a head 36", "sparkdlc:healthMode set @a chest 86",
                 "sparkdlc:healthMode set @a left_arm 61", "sparkdlc:healthMode set @a head -1",
+                "sparkdlc:healthMode set @a head 0", "sparkdlc:healthMode set @a chest 0",
                 "sparkdlc:healthMode set @a nose 1", "sparkdlc:healthMode set @a HEAD 1")) {
             CommandSyntaxException failure = failureOf(dispatcher, command, source);
             if (failure == null || failure.getType() == EntityArgumentType.PLAYER_NOT_FOUND_EXCEPTION) {
-                throw new GameTestException("'" + command + "' names no part or a value outside the part's range and"
-                        + " must be rejected before the selector");
+                throw new GameTestException("'" + command + "' names no part, a value outside the part's range or 0"
+                        + " for a vital part and must be rejected before the selector");
             }
         }
         context.complete();

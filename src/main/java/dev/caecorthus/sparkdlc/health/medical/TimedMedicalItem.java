@@ -43,6 +43,7 @@ public final class TimedMedicalItem extends AbstractMedicalItem {
         if (!readiness(user, stack).ok()) {
             return TypedActionResult.fail(stack);
         }
+        beginHandUse(user);
         user.setCurrentHand(hand);
         return TypedActionResult.consume(stack);
     }

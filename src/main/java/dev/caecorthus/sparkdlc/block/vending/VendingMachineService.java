@@ -144,8 +144,17 @@ public final class VendingMachineService {
             return fail("not_in_round");
         }
         ItemStack goods = offer.stack().copy();
+        // Whether the payment got as far as handing the goods over, and whether they went in. A payment that refused
+        // before that (the Time Stealer's stamp purchase outside its bound match, a currency that could not be spent
+        // after all) is no "no room": nothing was tried, nothing is charged.
+        // 扣费是否已进行到交付货物这一步，以及货物是否放了进去。在此之前就拒绝的扣费（窃时者的邮票购买不在其绑定的对局内、货币
+        // 最终没能扣除）不是“没有空位”：什么都没尝试，也什么都没扣。
+        boolean[] attempted = {false};
         boolean[] delivered = {false};
-        BooleanSupplier delivery = () -> delivered[0] = ShopEntry.insertStackInFreeSlot(player, goods);
+        BooleanSupplier delivery = () -> {
+            attempted[0] = true;
+            return delivered[0] = ShopEntry.insertStackInFreeSlot(player, goods);
+        };
         boolean free = buysForFree(player);
         if (!free) {
             int balance = VendingPayment.balance(player, offer.currency());
@@ -159,7 +168,7 @@ public final class VendingMachineService {
         }
         boolean paid = free ? delivery.getAsBoolean() : VendingPayment.pay(player, offer.currency(), offer.price(), delivery);
         if (!paid) {
-            return fail(delivered[0] ? "failed" : "no_room");
+            return fail(attempted[0] && !delivered[0] ? "no_room" : "failed");
         }
         return new Result(true, Text.translatable(NOTICE + "bought", offer.stack().getName()).formatted(Formatting.GREEN));
     }

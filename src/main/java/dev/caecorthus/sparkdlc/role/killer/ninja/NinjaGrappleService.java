@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.NinjaGrapplingHookEntity;
+import dev.caecorthus.sparkdlc.role.SelfMovementRoot;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
@@ -57,9 +58,10 @@ public final class NinjaGrappleService {
     /**
      * Item right-click on the server. A live hook takes every press: a latched one starts the pull, a flying or
      * pulling one swallows it. Otherwise a hook is thrown when the item is ready, the thrower may grapple
-     * ({@link #mayGrapple}) and is not held. Returns whether the press was consumed.
+     * ({@link #mayGrapple}) and is neither held nor rooted ({@link #isHeldOrRooted}). Returns whether the press was
+     * consumed.
      * 服务端物品右键。存在活动钩爪时接收每次按键：已钩住则开始拉拽，飞行或拉拽中则吞掉按键。否则在物品就绪、投掷者可以使用
-     * 钩爪（{@link #mayGrapple}）且未被持有时投出钩爪。返回该按键是否被消耗。
+     * 钩爪（{@link #mayGrapple}）且既未被持有也未被定身（{@link #isHeldOrRooted}）时投出钩爪。返回该按键是否被消耗。
      */
     public static boolean use(ServerPlayerEntity player) {
         // Magician replay stand-ins share the Magician's UUID; a replayed hook would chain and pull the real player.
@@ -69,14 +71,14 @@ public final class NinjaGrappleService {
         }
         NinjaGrapplingHookEntity hook = activeHook(player);
         if (hook != null) {
-            if (hook.getState() == NinjaGrapplingHookEntity.State.LATCHED && !isHeld(player)) {
+            if (hook.getState() == NinjaGrapplingHookEntity.State.LATCHED && !isHeldOrRooted(player)) {
                 hook.startPull(player);
             }
             return true;
         }
         if (player.getItemCooldownManager().isCoolingDown(SparkDlcItems.ninjaGrapplingHook())
                 || !mayGrapple(player)
-                || isHeld(player)) {
+                || isHeldOrRooted(player)) {
             return false;
         }
         ServerWorld world = player.getServerWorld();
@@ -136,6 +138,20 @@ public final class NinjaGrappleService {
                 || SeekerRemoteSessionService.isLocked(player)
                 || player.getCameraEntity() != player
                 || hunter.isRooted();
+    }
+
+    /**
+     * The hook's own gate: {@link #isHeld}, or rooted in place by anything ({@link SelfMovementRoot}: the Hunter trap
+     * that {@code isHeld} already names, and a surgery kit being applied in health mode). Such a player can neither
+     * throw nor pull and an active hook's chain breaks, so a pull never carries a player through their surgery. Asked
+     * only by the hook; the caster gates of other skills keep asking {@link #isHeld}, because a surgery roots without
+     * locking any other action.
+     * 钩爪自身的门槛：{@link #isHeld}，或被任何方式定在原地（{@link SelfMovementRoot}：{@code isHeld} 已列入的猎人陷阱，以及血量
+     * 模式下正在使用的手术包）。这样的玩家既不能投掷也不能拉拽，活动钩爪的铁链会断开，因此拉拽绝不会让玩家在手术中被带走。只有
+     * 钩爪询问它；其他技能的施放者门槛仍询问 {@link #isHeld}，因为手术只定身，不锁定其他任何操作。
+     */
+    public static boolean isHeldOrRooted(ServerPlayerEntity player) {
+        return isHeld(player) || SelfMovementRoot.isRooted(player);
     }
 
     public static boolean holdsHook(PlayerEntity player) {

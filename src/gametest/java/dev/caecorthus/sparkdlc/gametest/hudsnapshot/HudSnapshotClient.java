@@ -14,6 +14,9 @@ import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
+import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
+import dev.caecorthus.sparkdlc.health.medical.MedicalTreatments;
+import dev.caecorthus.sparkdlc.health.medical.MedicalUseComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -26,6 +29,7 @@ import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.game.gamemode.MurderGameMode;
+import io.netty.buffer.Unpooled;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -47,6 +51,7 @@ import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.RegistryKeys;
@@ -669,8 +674,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
 
     /**
      * One left click at the held cursor through the screen's own mouse handling (press and release), as a player's
-     * click would arrive; the picture is shot one settle time later.
-     * 通过界面自身的鼠标处理在保持的光标处左键点击一次（按下与松开），与玩家点击到达的方式相同；再过一个稳定时间后拍摄。
+     * click would arrive; the picture is shot one settle time later. The cursor item exists on this client only, so
+     * the server starts no session for a medical click; the progress the screen shows follows the server's synced
+     * session ({@code InventoryMedicalUse}), so the harness stands in for that sync with the kind a real click would
+     * have started ({@link #standInMedicalSession}).
+     * 通过界面自身的鼠标处理在保持的光标处左键点击一次（按下与松开），与玩家点击到达的方式相同；再过一个稳定时间后拍摄。光标物品只
+     * 存在于本客户端，因此服务端不会为医疗点击开始会话；而界面显示的进度跟随服务端同步的会话（{@code InventoryMedicalUse}），
+     * 所以本工具以真实点击本会开始的种类代替这次同步（{@link #standInMedicalSession}）。
      */
     private void press(LimitedInventoryScreen screen, HudSnapshotCase snapshotCase) {
         pressed = true;
@@ -678,6 +688,8 @@ public final class HudSnapshotClient implements ClientModInitializer {
         double y = heldCursor[1];
         boolean handled = screen.mouseClicked(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
         screen.mouseReleased(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        MedicalKind kind = MedicalTreatments.kindOf(screen.getScreenHandler().getCursorStack());
+        standInMedicalSession(MinecraftClient.getInstance(), kind != null && !kind.instant() ? kind : null);
         if (!handled) {
             failures.add("case '" + snapshotCase.name() + "': the click at " + x + "," + y + " was not handled");
         }
@@ -686,8 +698,25 @@ public final class HudSnapshotClient implements ClientModInitializer {
         inventoryOpenedFrame = frames;
     }
 
+    /**
+     * Writes what the server's {@code sparkdlc:medical_use} sync would carry for a running session of {@code kind}
+     * (null: none) into this client's own component, in the sync's own format.
+     * 以同步自身的格式，把服务端 {@code sparkdlc:medical_use} 同步在 {@code kind} 的会话进行时会携带的内容（null：没有）写入本客户端
+     * 自己的组件。
+     */
+    private static void standInMedicalSession(MinecraftClient client, MedicalKind kind) {
+        if (client.player == null) {
+            return;
+        }
+        RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), client.player.getRegistryManager());
+        buf.writeVarInt(kind == null ? 0 : kind.ordinal() + 1);
+        MedicalUseComponent.KEY.get(client.player).applySyncPacket(buf);
+        buf.release();
+    }
+
     /** Closes the screen as Esc would (the close packet included). / 与按 Esc 一样关闭界面（包括关闭数据包）。 */
     private void closeInventory(MinecraftClient client) {
+        standInMedicalSession(client, null);
         if (client.player != null) {
             // A case's client-only cursor item must not reach the next case. / 用例仅在客户端的光标物品不能带到下一个用例。
             client.player.playerScreenHandler.setCursorStack(ItemStack.EMPTY);

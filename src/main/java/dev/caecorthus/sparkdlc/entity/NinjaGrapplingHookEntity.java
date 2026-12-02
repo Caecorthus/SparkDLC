@@ -182,15 +182,16 @@ public final class NinjaGrapplingHookEntity extends Entity {
     /**
      * Chain-break rule: the owner must still pass the throw gate ({@link NinjaGrappleService#mayGrapple}: a match
      * participant stays playing, alive and in survival, anyone else alive and not a spectator), stay within range, not
-     * be held by another authority ({@link NinjaGrappleService#isHeld}), and keep the hook in either hand.
+     * be held by another authority or rooted in place ({@link NinjaGrappleService#isHeldOrRooted}), and keep the hook
+     * in either hand.
      * 断链规则：持有者必须仍满足投掷门槛（{@link NinjaGrappleService#mayGrapple}：对局参与者须在局、存活且为生存模式，其他人
-     * 须存活且不是旁观者），处于距离内，未被其他机制持有（{@link NinjaGrappleService#isHeld}），并在任一手中握着钩爪。
+     * 须存活且不是旁观者），处于距离内，未被其他机制持有或定在原地（{@link NinjaGrappleService#isHeldOrRooted}），并在任一手中握着钩爪。
      */
     private boolean mayKeepChain(ServerPlayerEntity owner) {
         return !owner.isRemoved()
                 && owner.getWorld() == getWorld()
                 && NinjaGrappleService.mayGrapple(owner)
-                && !NinjaGrappleService.isHeld(owner)
+                && !NinjaGrappleService.isHeldOrRooted(owner)
                 && NinjaGrappleService.holdsHook(owner)
                 && !NinjaRules.isGrappleChainOverstretched(owner.distanceTo(this));
     }

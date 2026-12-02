@@ -256,6 +256,9 @@ public final class VendingEditorScreen extends Screen {
         int price = digits.isEmpty() ? 0 : (int) Math.min(Long.parseLong(digits), VendingOffer.MAX_PRICE);
         VendingOffer offer = current();
         set(selected, new VendingOffer(offer.stack(), offer.currency(), price));
+        // A price alone makes the slot clearable; updateControls is not called here because it rewrites this field.
+        // 只有价格也使货位可清空；这里不调用 updateControls，因为它会改写这个输入框。
+        clearButton.active = !current().sameAs(VendingOffer.EMPTY);
         String shown = text.isEmpty() ? "" : Integer.toString(price);
         if (!shown.equals(text)) {
             syncingPrice = true;

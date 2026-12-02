@@ -19,7 +19,9 @@ import org.jetbrains.annotations.Nullable;
  * a trapped one; the owner's client also drops the movement keys' input
  * ({@code client.mixin.health.medical.ClientPlayerEntityMedicalRootMixin}). The owner's client knows a hand use at
  * once (it starts the item use itself) and an inventory use when the sync arrives; the open screen has taken the
- * movement keys away long before that, unless an inventory-walk mod lets them through for that moment.</p>
+ * movement keys away long before that, unless an inventory-walk mod lets them through for that moment. A skill that
+ * moves its own user (a dash, a grappling hook) is refused while the root holds: those skills ask
+ * {@code role.SelfMovementRoot}, which asks this.</p>
  *
  * 玩家正在进行哪一种医疗使用，两端以相同方式读取（所有者 2026-12-01）：手持计时物品或急救包的按住就是原版的物品使用
  * （{@link #heldKind}），在背包肖像上开始的使用是服务端同步的会话（{@link #sessionKind}、{@link MedicalUseComponent}）。这里不保存
@@ -30,7 +32,8 @@ import org.jetbrains.annotations.Nullable;
  * （{@code mixin.health.medical.PlayerEntityMedicalRootMixin}，它还会止住玩家已有的惯性、拒绝跳跃并清除疾跑），因此外力（击退、爆炸）
  * 仍会像推动被夹住的玩家那样推动他；本人客户端还会丢弃移动键的输入
  * （{@code client.mixin.health.medical.ClientPlayerEntityMedicalRootMixin}）。本人客户端对手持使用立即知情（物品使用由它自己开始），
- * 对背包使用则在同步到达时知情——打开的界面在此之前早已拿走了移动键，除非有背包行走模组在这一瞬间放行。</p>
+ * 对背包使用则在同步到达时知情——打开的界面在此之前早已拿走了移动键，除非有背包行走模组在这一瞬间放行。会移动使用者自身的技能
+ * （冲刺、钩爪）在禁锢期间被拒绝：这些技能询问 {@code role.SelfMovementRoot}，后者询问这里。</p>
  */
 public final class MedicalUse {
     private MedicalUse() {

@@ -504,7 +504,9 @@ Current build baseline:
     breaks the chain when the owner is over 32 blocks away, stops holding it in either hand, no longer passes
     `mayGrapple`, or is held (`NinjaGrappleService.isHeld`: the Rift session's private list, deliberately copied —
     Taotie swallow, Last Stand, Last Escape, Kidnapper control, Control Expert stun, Seeker session, foreign camera —
-    plus a Hunter root; a held player can neither throw nor pull). A second right-click on a latched hook starts the
+    plus a Hunter root; a held player can neither throw nor pull) or rooted in place (`isHeldOrRooted`, the hook's
+    own gate: `isHeld` or `role.SelfMovementRoot.isRooted`, which adds a surgery kit being applied in health mode;
+    other skills' caster gates keep asking `isHeld`). A second right-click on a latched hook starts the
     pull: the server syncs the feet target (`NinjaRules.grappleFeetTarget`, floor/wall/ceiling) as tracked data and the
     owner's client (`client/role/killer/ninja/NinjaGrappleClientPull`, START_CLIENT_TICK) sets its own velocity toward it, so walls
     and doors stop it through client physics and latency cannot overshoot; the server keeps fall distance at zero and
@@ -2584,7 +2586,8 @@ Current build baseline:
   - Dash (`AthleteFeatureService` registers the empty C2S `sparkdlc:use_athlete_dash`, the replay formatter and the
     lifecycle): `AthleteDashService.tryUse` gates through the pure `AthleteDashRules.verdict` (ACTIVE round, playing,
     alive and not a spectator, not held — swallowed, Last Stand, Last Escape, Kidnapper control, Control Expert stun,
-    Seeker session, borrowed camera, Hunter root —, not riding or sleeping, not SparkTraits role-skill blocked, ready;
+    Seeker session, borrowed camera, rooted in place (`role.SelfMovementRoot.isRooted`: a Hunter root, or a surgery
+    kit being applied in health mode) —, not riding or sleeping, not SparkTraits role-skill blocked, ready;
     Fear last, which sends Grand Witch's "skill blocked" line). `AthleteDashPath` then moves the whole bounding box
     forward in 1/16 steps with vanilla collision and the player's own shape context (an entity already overlapping
     the start box never blocks, like walking): flat first, else the smallest 1/16 rise up to the step height that
@@ -2723,7 +2726,8 @@ Current build baseline:
     `TimeStealerStampService.purchase` (entry id `sparkdlc:vending_machine`, so the stamp purchase record names it);
     traffic through the Koko component and hao through the Sphinx Hao component, each only for its own role (anyone
     else holds none and cannot buy those offers). Every charge is atomic with the delivery, Wathe's
-    `ShopEntry.insertStackInFreeSlot`: no free hotbar slot, nothing charged.
+    `ShopEntry.insertStackInFreeSlot`: no free hotbar slot, nothing charged (notice `no_room`); a payment that
+    refuses before the delivery is tried (stamps bound to another match) says `failed`, not `no_room`.
   - Payloads: `vending_machine_view` (S2C: open shop, refresh the open shop after a purchase with balances and the
     result line, or open the editor), `vending_machine_buy` and `vending_machine_save` (C2S; one packet per page, `start` / `total` / up to 15 offers,
     because a client payload is limited to 32 KiB), registered by
@@ -2732,7 +2736,8 @@ Current build baseline:
     (`canInteractWithBlockAt(pos, 1.0)` for either half), the block, the permission, and for a purchase that the slot
     still holds the offer the buyer saw.
   - Client: `client.block.vending.VendingMachineClient` (called at the end of `SparkDLCClient.registerOwnRoleClient`)
-    opens `VendingShopScreen` / `VendingEditorScreen`, registers the translucent render layer (glass) and
+    opens `VendingShopScreen` / `VendingEditorScreen` (the shop closes itself when the machine is gone or out of
+    reach, or the player is dead or a spectator, `isUsable`), registers the translucent render layer (glass) and
     `VendingMachineBlockEntityRenderer`, which stands the goods on the five shelves behind the glass.
 - `SparkDlcBlocks.registerDampCarpets()` (PR #3, reworked in review): two map-maker props, pure decoration. The Damp
   Carpet (`sparkdlc:damp_carpet`, 潮湿的地毯) is vanilla's `CarpetBlock` and the Damp Carpet (Full Block)

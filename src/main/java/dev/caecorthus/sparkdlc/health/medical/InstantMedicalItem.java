@@ -43,7 +43,11 @@ public final class InstantMedicalItem extends AbstractMedicalItem {
         }
         // The held key's repeat: a refusal right after an outcome is not said (MedicalTreatments#checkHandUse).
         // 按住使用键的重复：紧接在结果之后的拒绝不予说明（MedicalTreatments#checkHandUse）。
-        if (!readiness(player, stack).ok() || !MedicalTreatments.apply(player, stack, medicalKind(), null).ok()) {
+        if (!readiness(player, stack).ok()) {
+            return TypedActionResult.fail(stack);
+        }
+        beginHandUse(player);
+        if (!MedicalTreatments.apply(player, stack, medicalKind(), null).ok()) {
             return TypedActionResult.fail(stack);
         }
         // The last use removes the item instead of leaving an empty stack in the hand. / 最后一次使用直接移除物品。

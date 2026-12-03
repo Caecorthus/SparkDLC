@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.magician;
 
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
@@ -41,6 +41,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumSet;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * 播放动作执行层。第一层只实现 Wathe 原版匕首、左轮和普通交互；
@@ -80,20 +81,21 @@ public final class MagicianPlaybackActionExecutor {
         // that reached the attack chain (a punch, also with a knife in hand, as in Wathe); a full-charge bat kill is
         // recorded separately as BAT_HIT. / 录制的 ATTACK 是进入攻击链的左键（与 Wathe 一致，手持刀也只是普通一拳）；
         // 满蓄力球棒击杀另行录制为 BAT_HIT。
-        // Body-health mode: where the pool covers the target, a vanilla attack would land body damage answered for
-        // by the attacker, here the fake proxy (and a knife click would put the knife's costs on it), so the replayed
-        // punch stays what it was outside health mode, harmless: the swing only, no attack. Elsewhere it attacks as
-        // before. / 部位血量模式：血量池覆盖目标时，原版攻击会落下由攻击者（此处为假代理）负责的部位伤害（刀的左键还会把刀的
-        // 代价记在代理身上），因此回放的拳击保持血量模式之外的样子，不造成伤害：只挥手，不攻击。其余情况照旧攻击。
-        if (!BodyDamageService.applies(target)) proxy.attack(target);
+        // Body-health mode: where the pool covers the target (the attack core's gate), a vanilla attack would land body
+        // damage answered for by the attacker, here the fake proxy (and a knife click would put the knife's costs on
+        // it), so the replayed punch stays what it was outside health mode, harmless: the swing only, no attack.
+        // Elsewhere it attacks as before. / 部位血量模式：血量池覆盖目标时（攻击核心的关口），原版攻击会落下由攻击者（此处为
+        // 假代理）负责的部位伤害（刀的左键还会把刀的代价记在代理身上），因此回放的拳击保持血量模式之外的样子，不造成伤害：只挥手，
+        // 不攻击。其余情况照旧攻击。
+        if (!Attacks.landsOnPool(target)) proxy.attack(target);
         proxy.swingHand(Hand.MAIN_HAND); visible.playReplaySwing(Hand.MAIN_HAND);
     }
     /**
-     * Replays a full-charge bat kill the Magician landed while recording (recorded at Wathe's kill call, or on the
-     * body-health pool at the accepted full-charge swing, so a weak swing never replays as a kill). The bat must be in
-     * the proxy's main hand at this frame.
-     * 回放录制期间魔术师打出的满蓄力球棒击杀（在 Wathe 击杀调用处录制，部位血量池上则在被接受的满蓄力挥击处录制，弱挥击永远不会
-     * 回放成击杀）。该帧代理主手必须持球棒。
+     * Replays a full-charge bat kill the Magician landed while recording (recorded at the accepted full-charge swing,
+     * {@code item.bat.WatheBat.strike}, or at any other bat kill call, so a weak swing never replays as a kill). The bat
+     * must be in the proxy's main hand at this frame.
+     * 回放录制期间魔术师打出的满蓄力球棒击杀（在被接受的满蓄力挥击处录制，{@code item.bat.WatheBat.strike}，或在其他任何球棒击杀
+     * 调用处录制，弱挥击永远不会回放成击杀）。该帧代理主手必须持球棒。
      */
     private static void bat(ServerPlayerEntity owner, MagicianPlaybackFakePlayer proxy, MagicianPlaybackEntity visible) {
         if (!proxy.getMainHandStack().isOf(WatheItems.BAT)) return;
@@ -115,8 +117,8 @@ public final class MagicianPlaybackActionExecutor {
         // in the proxy's hand (MeleeAttackDamage). / 部位血量池上回放的一击与球棒自身的挥击相同：代理手中球棒的攻击伤害
         // （MeleeAttackDamage）。
         float damage = MeleeAttackDamage.of(proxy.getMainHandStack());
-        puppetBlow(owner, visible, target, WatheItems.BAT, () -> replayedHit(owner, proxy, target,
-                GameConstants.DeathReasons.BAT, MagicianConstants.KNIFE_RANGE, damage, standIn));
+        puppetBlow(owner, visible, target, WatheItems.BAT, kill -> replayedHit(owner, proxy, target,
+                GameConstants.DeathReasons.BAT, MagicianConstants.KNIFE_RANGE, damage, standIn, kill));
         proxy.getWorld().playSound(null, target.getX(), target.getEyeY(), target.getZ(),
                 WatheSounds.ITEM_BAT_HIT, SoundCategory.PLAYERS, 3.0F, 1.0F);
         proxy.swingHand(Hand.MAIN_HAND);
@@ -159,9 +161,9 @@ public final class MagicianPlaybackActionExecutor {
             GameRecordManager.recordItemUse(owner, net.minecraft.registry.Registries.ITEM.getId(WatheItems.REVOLVER), target, null);
             ServerPlayerEntity shot = target;
             boolean standIn = shot != pickPlayer(owner, proxy, MagicianConstants.REVOLVER_RANGE);
-            puppetBlow(owner, visible, shot, WatheItems.REVOLVER, () -> replayedHit(owner, proxy, shot,
+            puppetBlow(owner, visible, shot, WatheItems.REVOLVER, kill -> replayedHit(owner, proxy, shot,
                     GameConstants.DeathReasons.GUN, MagicianConstants.REVOLVER_RANGE,
-                    MagicianConstants.REPLAYED_REVOLVER_DAMAGE, standIn));
+                    MagicianConstants.REPLAYED_REVOLVER_DAMAGE, standIn, kill));
         } else {
             GameRecordManager.recordItemUse(owner, net.minecraft.registry.Registries.ITEM.getId(WatheItems.REVOLVER), null, null);
             if (partygoer != null) PartygoerWeaponTarget.killByWeapon(owner, partygoer, GameConstants.DeathReasons.GUN);
@@ -202,73 +204,74 @@ public final class MagicianPlaybackActionExecutor {
         // 血量池适用于目标时，对皮套视线击中的部位造成 7 点伤害；不适用时或乌鸦替其主人挨刺时，仍为原有的击杀。录制的刺击在
         // 当时已被接受，因此回放不要求架势。
         boolean standIn = target != pickPlayer(owner, proxy, MagicianConstants.KNIFE_RANGE);
-        BladeStrike.Result[] blow = new BladeStrike.Result[1];
-        puppetBlow(owner, visible, target, WatheItems.KNIFE, () -> blow[0] = WatheKnife.strikeFrom(owner, target,
-                proxy.getEyePos(), proxy.getRotationVec(1.0F), standIn,
-                () -> GameFunctions.killPlayer(target, true, owner, GameConstants.DeathReasons.KNIFE)));
+        // The proxy's own knife cooldown, as Wathe sets it after a stab that costs a kill, is shown at the stab only: the
+        // proxy's cooldowns are cleared before every replayed action, so nothing is owed to a later bleed-out.
+        // 代理自己的刀冷却与 Wathe 在付出击杀代价的一刺之后设置的一致，只在刺击当时显示：每条回放动作之前都会清掉代理的冷却，
+        // 因此不欠之后的流血致死任何东西。
+        puppetBlow(owner, visible, target, WatheItems.KNIFE, record -> WatheKnife.stabFrom(owner, target,
+                        proxy.getEyePos(), proxy.getRotationVec(1.0F))
+                .throughStandIn(standIn)
+                .whenVictimDies(record)
+                .onOutcome(outcome -> {
+                    if (outcome.costsAKill()) {
+                        proxy.getItemCooldownManager().set(WatheItems.KNIFE,
+                                GameConstants.ITEM_COOLDOWNS.getOrDefault(WatheItems.KNIFE, 0));
+                    }
+                })
+                .strike(() -> GameFunctions.killPlayer(target, true, owner, GameConstants.DeathReasons.KNIFE)));
         target.playSound(WatheSounds.ITEM_KNIFE_STAB, 1f, 1f); proxy.swingHand(Hand.MAIN_HAND); visible.playReplaySwing(Hand.MAIN_HAND);
-        if (blow[0].costsAKill()) {
-            proxy.getItemCooldownManager().set(WatheItems.KNIFE, GameConstants.ITEM_COOLDOWNS.getOrDefault(WatheItems.KNIFE, 0));
-        }
     }
     /**
-     * A replayed revolver shot or bat blow on {@code target}, answered for by the owner: {@code killPlayer(target, true,
-     * owner, deathReason)}, the puppet's old kill, where the body-health pool does not apply or a Raven Form crow stood
-     * in for its owner ({@code standIn}); where it applies, {@code damage} on the part the puppet's look ray
-     * ({@code range} long, from the proxy's eyes) strikes, resolved as the puppet's replayed stab and shotgun resolve
-     * theirs ({@code BodyHitboxes.resolve} with no shooter: the current pose and the view-delay-rewound ones, since no
-     * client aimed it), through the armour over it, coming from the proxy's eyes, and that old kill only if the hit
-     * leaves the pool lethal. The source names the proxy as what dealt it and the owner as attacker, so it is never
-     * read as the owner's own hand-held blow.
-     * 回放的一枪或一棒落在 {@code target} 身上，由主人负责：血量池不适用或化鸦乌鸦替其主人挨下时（{@code standIn}），为皮套原有的
-     * 击杀 {@code killPlayer(target, true, owner, deathReason)}；适用时，皮套视线射线（自代理眼睛起，长 {@code range}）击中的部位
-     * ——与皮套回放的刺击和霰弹枪的求解方式相同（无射手的 {@code BodyHitboxes.resolve}：当前姿态与按视图滞后回溯的姿态，因为
-     * 没有客户端瞄准）——经其上护甲承受 {@code damage}，来自代理的眼睛，只有受击让血量池致死才执行那个原有的击杀。伤害来源以代理为
-     * 直接来源、主人为攻击者，因此绝不会被当作主人亲手的一击。
+     * A replayed revolver shot or bat blow on {@code target}, answered for by the owner, one attack struck through the
+     * attack core with {@code killPlayer(target, true, owner, deathReason)}, the puppet's old kill, as its kill: that
+     * kill where the body-health pool does not take it or a Raven Form crow stood in for its owner ({@code standIn});
+     * on the pool, {@code damage} on the part the puppet's look ray ({@code range} long, from the proxy's eyes)
+     * strikes, resolved as the puppet's replayed stab and shotgun resolve theirs ({@code BodyHitboxes.resolve} with no
+     * shooter: the current pose and the view-delay-rewound ones, since no client aimed it), through the armour over it,
+     * coming from the proxy's eyes, and that old kill only if the hit leaves the pool lethal. The source names the proxy
+     * as what dealt it and the owner as attacker, so it is never read as the owner's own hand-held blow. {@code record}
+     * (W17) follows a real death of {@code target}, at once or at a bleed-out of the wound.
+     * 回放的一枪或一棒落在 {@code target} 身上，由主人负责：经攻击核心打出的一次攻击，以皮套原有的击杀
+     * {@code killPlayer(target, true, owner, deathReason)} 作为击杀：血量池不接下它或化鸦乌鸦替其主人挨下时（{@code standIn}）即为
+     * 该击杀；在血量池上，皮套视线射线（自代理眼睛起，长 {@code range}）击中的部位——与皮套回放的刺击和霰弹枪的求解方式相同（无射手
+     * 的 {@code BodyHitboxes.resolve}：当前姿态与按视图滞后回溯的姿态，因为没有客户端瞄准）——经其上护甲承受 {@code damage}，来自
+     * 代理的眼睛，只有受击让血量池致死才执行那个原有的击杀。伤害来源以代理为直接来源、主人为攻击者，因此绝不会被当作主人亲手的
+     * 一击。{@code record}（W17）跟随 {@code target} 的真实死亡，立即或在伤口流血致死时执行。
      */
     private static void replayedHit(ServerPlayerEntity owner, MagicianPlaybackFakePlayer proxy, ServerPlayerEntity target,
-                                    Identifier deathReason, double range, float damage, boolean standIn) {
-        Runnable kill = () -> GameFunctions.killPlayer(target, true, owner, deathReason);
-        if (standIn || !BodyDamageService.applies(target)) {
-            kill.run();
-            return;
-        }
+                                    Identifier deathReason, double range, float damage, boolean standIn,
+                                    Runnable record) {
         ServerWorld world = target.getServerWorld();
         Vec3d start = proxy.getEyePos();
         BodyPart part = BodyHitboxes.resolve(null, target, start,
                 start.add(proxy.getRotationVec(1.0F).multiply(range))).part();
-        BodyDamageService.land(BodyHit
+        BladeStrike.strike(BodyHit
                 .of(target, world.getDamageSources().create(DamageTypes.PLAYER_ATTACK, proxy, owner), owner,
                         deathReason)
                 .on(EnumSet.of(part), damage)
                 .from(start)
                 .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
-                .build(), kill);
+                .whenVictimDies(record)
+                .build(), standIn, () -> GameFunctions.killPlayer(target, true, owner, deathReason));
     }
     /**
-     * A puppet's blow, followed by achievement record W17 only when it took: the target was alive before and is dead
-     * after (a parry, shield or protection, or a hit that only wounds, leaves them alive). {@code blow} is whatever may
-     * reach {@code killPlayer} on {@code target} (a weapon's body-damage blow that kills only when it is lethal, or
-     * the kill itself where the pool does not apply). The disguise's death state is read before the blow, so a puppet
-     * disguised as its own victim reads false.
-     * 皮套的一击，仅当击杀生效时（目标此前存活、此后死亡；格挡、护盾或保护，或只造成伤势的一击会让其存活）才写入成就记录 W17。
-     * {@code blow} 是可能对 {@code target} 触达 {@code killPlayer} 的任何动作（只在致命时才击杀的武器部位伤害，或血量池不适用时的
-     * 击杀本身）。伪装对象的死亡状态在这一击之前读取，因此伪装成受害者本人的皮套记为未死亡。
+     * A puppet's blow, followed by achievement record W17 only when it took: {@code blow} strikes the puppet's attack
+     * and declares the record handed to it as what that attack does when its victim really dies of it, at once or at
+     * a bleed-out of the wound it leaves (owner ruling 5, 2026-12-03); a parry, a shield, a protection or a wound the
+     * victim survives records nothing. The disguise's death state is read before the blow, so a puppet disguised as its
+     * own victim reads false.
+     * 皮套的一击，仅当击杀生效时才写入成就记录 W17：{@code blow} 打出皮套的攻击，并把交给它的记录声明为受害者真的因这次攻击而死时
+     * 所做的事——立即，或在它留下的伤口流血致死时（所有者裁决 5，2026-12-03）；格挡、护盾、保护，或受害者承受住的伤势都不记录。
+     * 伪装对象的死亡状态在这一击之前读取，因此伪装成受害者本人的皮套记为未死亡。
      */
     private static void puppetBlow(ServerPlayerEntity owner, MagicianPlaybackEntity visible, ServerPlayerEntity target,
-                                   Item weapon, Runnable blow) {
+                                   Item weapon, Consumer<Runnable> blow) {
         GameWorldComponent game = GameWorldComponent.KEY.get(target.getWorld());
         UUID disguise = visible.disguise();
         boolean disguiseDead = disguise != null && game.isPlayerDead(disguise);
-        boolean wasDead = game.isPlayerDead(target.getUuid());
-        RangedOriginScope.run(visible.getEyePos(), blow); // BEAR: the puppet is the origin / 皮套即来源
-        if (killTook(wasDead, game.isPlayerDead(target.getUuid()))) {
-            AchievementRecords.magicianPuppetKill(owner, target, Registries.ITEM.getId(weapon), disguise, disguiseDead);
-        }
-    }
-    /** W17: a puppet kill took only when it turned a living target dead. / W17：仅当把存活目标变为死亡时皮套击杀才算生效。 */
-    static boolean killTook(boolean deadBefore, boolean deadAfter) {
-        return !deadBefore && deadAfter;
+        Identifier weaponId = Registries.ITEM.getId(weapon);
+        Runnable record = () -> AchievementRecords.magicianPuppetKill(owner, target, weaponId, disguise, disguiseDead);
+        RangedOriginScope.run(visible.getEyePos(), () -> blow.accept(record)); // BEAR: the puppet is the origin / 皮套即来源
     }
     /**
      * The player the puppet's weapon hits, picked like Wathe's own knife/revolver targeting

@@ -7,9 +7,9 @@ import java.util.List;
 
 /**
  * What one hit still owes if the victim it only wounded dies of the bleeding it caused (owner 2026-12-02: a bleed-out
- * credited to an attacker costs that attacker what the kill would have cost). A weapon whose hit landed without
- * killing hands over, through {@link BodyConditions#oweOnBleedOut}, the very thing it does when its hit kills: its
- * friendly-fire punishment, its kill cooldown, a counted use. Each is decided when the hit landed, by the weapon's
+ * credited to an attacker costs that attacker what the kill would have cost). A hit that landed without killing hands
+ * over, through {@link BodyConditions#oweOnBleedOut}, the consequences its weapon declared on the attack, the very
+ * things it does when its hit kills: its friendly-fire punishment, its kill cooldown, a counted use. Each is decided when the hit landed, by the weapon's
  * own code and with what that code knew then (Wathe's held punishment tasks, a listener's custom punishment, a
  * snapshot of both factions), so a later death is judged "as if that hit had killed"; a consequence that reads live
  * state when it runs (is the shooter still alive, does it still carry a gun) still reads it then.
@@ -22,7 +22,7 @@ import java.util.List;
  * is reset. It is never saved.</p>
  *
  * 一次受击在只造成伤势的受害者因其引发的出血而死时仍欠下的后果（所有者 2026-12-02：记在攻击者名下的流血致死，让该攻击者付出
- * 这次击杀本应付出的代价）。命中但未击杀的武器通过 {@link BodyConditions#oweOnBleedOut} 交出它在击杀时所做的那件事：误杀惩罚、
+ * 这次击杀本应付出的代价）。命中但未击杀的一击通过 {@link BodyConditions#oweOnBleedOut} 交出其武器在攻击上声明的后果，即它在击杀时所做的事：误杀惩罚、
  * 击杀冷却、计次。每一项都在命中时由武器自己的代码、凭当时所知作出判定（Wathe 扣下的惩罚任务、监听器的自定义惩罚、双方阵营的
  * 快照），因此之后的死亡按“如同那一击击杀了受害者”来判定；执行时读取实时状态的后果（射手是否还活着、是否还带着枪）仍在执行时
  * 读取。

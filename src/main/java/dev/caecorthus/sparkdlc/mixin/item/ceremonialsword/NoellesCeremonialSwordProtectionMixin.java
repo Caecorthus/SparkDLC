@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.mixin.item.ceremonialsword;
 
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesCeremonialSwordProtectionCompat;
-import dev.caecorthus.sparkdlc.health.BodyHitScope;
+import dev.caecorthus.sparkdlc.attack.api.AttackScope;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -22,9 +22,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * BEFORE 监听。跳过它也避免其小丑假死分支为即将被杀死的目标开启时刻。
  *
  * <p>In the kill of a hit on the body-health pool whose shields have already been asked
- * ({@code health.BodyHitScope.shieldsAnswered}) the layers were spent by that hit already
+ * ({@code attack.api.AttackScope.answered(victim, SHIELDS)}) the layers were spent by that hit already
  * ({@code NoellesShieldLayersCompat.answerHit}): the listener is still skipped, but nothing is spent a second time.</p>
- * <p>在部位血量池上一次已询问过护盾的受击的击杀中（{@code health.BodyHitScope.shieldsAnswered}），护盾层已由该受击消耗过
+ * <p>在部位血量池上一次已询问过护盾的受击的击杀中（{@code attack.api.AttackScope.answered(victim, SHIELDS)}），护盾层已由该受击消耗过
  * （{@code NoellesShieldLayersCompat.answerHit}）：仍跳过该监听，但不会再消耗一次。</p>
  */
 @Mixin(value = Noellesroles.class, remap = false)
@@ -37,7 +37,7 @@ public abstract class NoellesCeremonialSwordProtectionMixin {
                 && !SaviorRules.isTerminalKill(deathReason)) {
             return;
         }
-        if (!BodyHitScope.shieldsAnswered(victim)) {
+        if (!AttackScope.answered(victim, AttackScope.Stage.SHIELDS)) {
             NoellesCeremonialSwordProtectionCompat.consumeProtections(victim, killer, deathReason);
         }
         // Swallowed no-body behavior is preserved at GameFunctions, without short-circuiting listeners.

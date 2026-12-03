@@ -4,9 +4,8 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.item.CustomMeleeAffect;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -189,23 +188,22 @@ public final class MightyForceCombatService {
         Identifier attackerFaction = SparkFactionApi.resolveEffectiveFaction(attacker, game);
         Identifier victimFaction = SparkFactionApi.resolveEffectiveFaction(target, game);
         boolean deadBefore = game.isPlayerDead(target.getUuid());
-        Runnable kill = () -> GameFunctions.killPlayer(target, true, attacker, SparkDlcDeathReasons.MIGHTY_FORCE);
-        if (standIn || !BodyDamageService.applies(target)) {
-            kill.run();
-            punishMisfire(attacker, target, game, attackerFaction, victimFaction, deadBefore, sherryStrike);
-        } else {
-            BodyHitOutcome outcome = BodyDamageService.land(BodyHit
-                    .of(target, world.getDamageSources().playerAttack(attacker), attacker,
-                            SparkDlcDeathReasons.MIGHTY_FORCE)
-                    .onLook(attacker, MightyForceAbility.HIT_DAMAGE)
-                    .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
-                    .build(), kill);
-            // A misfire's consequences follow only a real death (owner 2026-11-30), never a wound or a hit a shield
-            // took. / 误杀的后果只跟随真正的死亡（所有者 2026-11-30），伤势或被护盾接下的受击绝不触发。
-            if (outcome.victimDied(target)) {
-                punishMisfire(attacker, target, game, attackerFaction, victimFaction, deadBefore, sherryStrike);
-            }
-        }
+        // One attack in both modes (2026-12-03): the kill in classic mode and for a Raven Form crow's owner struck
+        // through the crow (BladeStrike); on the body-health pool a hit on the part the look strikes, this kill for a
+        // lethal pool. A misfire's consequences follow only a real death (owner 2026-11-30), never a wound or a hit a
+        // shield took; declared on the attack, so a wound that bleeds the victim out pays them then (owner ruling 5).
+        // 两种模式下同一次攻击（2026-12-03）：原模式下以及经由乌鸦击中化鸦主人时为击杀（BladeStrike）；部位血量池上为落在视线
+        // 所击部位的受击，血量池致死时以此击杀。误杀的后果只跟随真正的死亡（所有者 2026-11-30），伤势或被护盾接下的受击绝不触发；
+        // 它们声明在攻击上，因此让受害者流血而死的伤口会在那时支付（所有者裁决 5）。
+        BladeStrike.strike(BodyHit
+                .of(target, world.getDamageSources().playerAttack(attacker), attacker,
+                        SparkDlcDeathReasons.MIGHTY_FORCE)
+                .onLook(attacker, MightyForceAbility.HIT_DAMAGE)
+                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                .whenVictimDies(() -> punishMisfire(attacker, target, game, attackerFaction, victimFaction,
+                        deadBefore, sherryStrike))
+                .build(), standIn,
+                () -> GameFunctions.killPlayer(target, true, attacker, SparkDlcDeathReasons.MIGHTY_FORCE));
         if (terminalVendetta) {
             // The terminal handler installs suppression before this caller-owned record is attempted.
             // 终止结算会先安装抑制标记，再尝试写入调用方自己的技能回放。

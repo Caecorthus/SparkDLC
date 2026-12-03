@@ -6,7 +6,7 @@ import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
@@ -819,12 +819,12 @@ public final class BodyDamageGameTest implements FabricGameTest {
             // Not committed: no round, so the player is not playing and alive. / 未落定：没有对局，玩家并非在局中存活。
             check(!round.game.isRunning() && !GameFunctions.isPlayerPlayingAndAlive(player), "no round is running");
             check(BodyDamageService.damage(player, HEAD, 35, null, GameConstants.DeathReasons.VANILLA_DEATH)
-                    == BodyHitOutcome.LETHAL, "emptying the head is lethal outside a round too");
+                    == AttackOutcome.LETHAL, "emptying the head is lethal outside a round too");
             checkPool(round.body, "a kill outside a round", 0, 85, 70, 60, 60, 65, 65, 20, 20);
             check(!round.game.isPlayerDead(uuid) && round.bodies().isEmpty() && !player.isSpectator(),
                     "a kill outside a round kills nobody");
             check(BodyDamageService.damage(player, LEGS, 2, null, GameConstants.DeathReasons.VANILLA_DEATH)
-                    == BodyHitOutcome.LETHAL, "a pool with the head at zero stays lethal");
+                    == AttackOutcome.LETHAL, "a pool with the head at zero stays lethal");
             checkPool(round.body, "a second kill outside a round", 0, 85, 70, 60, 60, 64, 64, 20, 20);
             check(!round.game.isPlayerDead(uuid), "the second kill outside a round kills nobody either");
 
@@ -832,7 +832,7 @@ public final class BodyDamageGameTest implements FabricGameTest {
             // 落定：同一血量池进入对局；任意部位的一点伤害都会再次尝试并击杀。
             round.begin(true);
             check(BodyDamageService.damage(player, LEFT_ARM, 1, null, GameConstants.DeathReasons.VANILLA_DEATH)
-                    == BodyHitOutcome.LETHAL, "one more point on a pool with the head at zero is lethal");
+                    == AttackOutcome.LETHAL, "one more point on a pool with the head at zero is lethal");
             check(round.game.isPlayerDead(uuid), "in a round the kill is committed");
             checkPool(round.body, "the pool after a committed death", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(round.bodies().size() == 1, "the committed death leaves a body: " + round.bodies().size());
@@ -850,17 +850,17 @@ public final class BodyDamageGameTest implements FabricGameTest {
             psycho.armour = 1;
             check(BodyDamageService.land(BodyHit.of(player, player.getDamageSources().generic(), null,
                     GameConstants.DeathReasons.VANILLA_DEATH).unarmored(CHEST, 85).withoutWeapon().build())
-                    == BodyHitOutcome.KILL_TAKEN_BACK, "emptying the chest is lethal, and that kill is taken back");
+                    == AttackOutcome.KILL_TAKEN_BACK, "emptying the chest is lethal, and that kill is taken back");
             check(psycho.getArmour() == 0, "the psycho armour absorbed the kill: " + psycho.getArmour());
             check(!round.game.isPlayerDead(uuid) && round.bodies().isEmpty(), "an absorbed kill kills nobody");
             checkPool(round.body, "a blow whose kill was taken back did not happen",
                     35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(BodyDamageService.damage(player, LEGS, 1, null, GameConstants.DeathReasons.VANILLA_DEATH)
-                    == BodyHitOutcome.WOUNDED, "a later scratch only wounds");
+                    == AttackOutcome.WOUNDED, "a later scratch only wounds");
             check(!round.game.isPlayerDead(uuid), "a scratch after a kill that was taken back kills nobody");
             checkPool(round.body, "a scratch on the legs", 35, 85, 70, 60, 60, 64, 65, 20, 20);
             check(BodyDamageService.damage(player, CHEST, 85, null, GameConstants.DeathReasons.VANILLA_DEATH)
-                    == BodyHitOutcome.LETHAL, "emptying the chest again is lethal");
+                    == AttackOutcome.LETHAL, "emptying the chest again is lethal");
             check(round.game.isPlayerDead(uuid), "with the armour gone the same blow kills");
             checkPool(round.body, "the pool after the second committed death",
                     35, 85, 70, 60, 60, 65, 65, 20, 20);
@@ -888,7 +888,7 @@ public final class BodyDamageGameTest implements FabricGameTest {
             round.body.setMaxHealth(BodyPart.LEFT_ARM, 30);
             checkPool(round.body, "a 30-point left arm", 35, 85, 70, 30, 60, 65, 65, 20, 20);
             check(BodyDamageService.damage(player, EVERY_PART, 41, null, GameConstants.DeathReasons.VANILLA_DEATH)
-                    == BodyHitOutcome.WOUNDED, "41 on the whole body wounds");
+                    == AttackOutcome.WOUNDED, "41 on the whole body wounds");
             checkPool(round.body, "41 shared by the current maxima", 32, 77, 64, 27, 55, 59, 59, 18, 18);
 
             PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
@@ -896,7 +896,7 @@ public final class BodyDamageGameTest implements FabricGameTest {
             psycho.armour = 1;
             check(BodyDamageService.land(BodyHit.of(player, player.getDamageSources().generic(), null,
                     GameConstants.DeathReasons.VANILLA_DEATH).unarmored(CHEST, 85).withoutWeapon().build())
-                    == BodyHitOutcome.KILL_TAKEN_BACK, "emptying the chest is lethal, and that kill is taken back");
+                    == AttackOutcome.KILL_TAKEN_BACK, "emptying the chest is lethal, and that kill is taken back");
             checkPool(round.body, "the blow rolled back", 32, 77, 64, 27, 55, 59, 59, 18, 18);
             check(round.body.maxHealth(BodyPart.LEFT_ARM) == 30, "the rollback keeps the lowered maximum");
 
@@ -905,7 +905,7 @@ public final class BodyDamageGameTest implements FabricGameTest {
             checkPool(round.body, "after the heals", 35, 77, 64, 30, 55, 59, 59, 18, 18);
 
             check(BodyDamageService.damage(player, CHEST, 85, null, GameConstants.DeathReasons.VANILLA_DEATH)
-                    == BodyHitOutcome.LETHAL && round.game.isPlayerDead(player.getUuid()), "emptying the chest kills");
+                    == AttackOutcome.LETHAL && round.game.isPlayerDead(player.getUuid()), "emptying the chest kills");
             checkPool(round.body, "the pool after the death", 35, 85, 70, 60, 60, 65, 65, 20, 20);
             check(round.body.maxHealth(BodyPart.LEFT_ARM) == 60
                             && round.body.totalMaxHealth() == BodyHealthRules.TOTAL_MAX,

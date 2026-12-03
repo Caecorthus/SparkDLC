@@ -1,7 +1,10 @@
 package dev.caecorthus.sparkdlc.role.neutral.jester;
 
-import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
+import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -39,6 +42,19 @@ import java.util.List;
  * 按击杀的灰度只在客户端。
  */
 public final class JesterMomentService {
+    /**
+     * The Jester's fake corpse as a protection (an immunity), this mod's own. Not saved, not on the wire.
+     * 小丑的假尸体作为一项保护（免疫），属于本模组自身。不保存，也不上线路。
+     */
+    public static final Identifier FAKE_CORPSE_PROTECTION = SparkDLC.id("jester_fake_corpse");
+    /**
+     * NoellesRoles' Jester stasis as a protection (an immunity) whose classic hook is NoellesRoles' own
+     * {@code KillPlayer.BEFORE} listener. Not saved, not on the wire.
+     * NoellesRoles 的小丑禁锢作为一项保护（免疫），其原模式钩子是 NoellesRoles 自己的 {@code KillPlayer.BEFORE} 监听。不保存，也
+     * 不上线路。
+     */
+    public static final Identifier STASIS_PROTECTION = SparkDLC.id("jester_stasis");
+
     private JesterMomentService() {
     }
 
@@ -93,28 +109,44 @@ public final class JesterMomentService {
     }
 
     /**
-     * The Jester's two still states as immunities of the body-health pool ({@code SparkDLC#registerBodyHitRules}),
-     * each by the test of the kill hook that guards it, with nothing written: the fake corpse
-     * ({@link JesterMomentRules#blocksKillDuringFakeDeath}, the test of {@link #blocksFakeDeathKill}; the corpse is a
-     * spectator, so in practice only what vanilla lets hurt a spectator reaches it), and NoellesRoles' stasis after
-     * the revive ({@link #inStasis}). Leaving the game is not blocked by either, as for the kill. A voided hit records
-     * nothing and resets nothing: the kill hooks do that when a death is refused.
-     * 小丑的两种静止状态作为部位血量池的免疫（{@code SparkDLC#registerBodyHitRules}），各自沿用守护它的击杀钩子的判定，且不写入
-     * 任何东西：假尸体（{@link JesterMomentRules#blocksKillDuringFakeDeath}，即 {@link #blocksFakeDeathKill} 的判定；假尸体是
-     * 旁观者，因此实际上只有原版允许伤及旁观者的来源才会到达这里），以及 NoellesRoles 复活后的禁锢（{@link #inStasis}）。与击杀
-     * 相同，两者都不阻止离开游戏。被判无效的受击不做记录、不做重置：拒绝死亡时由击杀钩子负责这些。
+     * The fake corpse as an immunity, the same in both damage modes ({@code SparkDLC#registerProtections}): an attack
+     * on a Jester lying in its fake death is voided and recorded, and a reason that leaves the game resets the Jester
+     * and passes, all by {@link #blocksFakeDeathKill}. The corpse is a spectator, so on the pool in practice only what
+     * vanilla lets hurt a spectator reaches it. Its classic hook is {@code JesterFakeDeathImmunityMixin} (HEAD 1000),
+     * which asks it through {@code ClassicProtection}.
+     * 假尸体作为一项免疫，两种伤害模式相同（{@code SparkDLC#registerProtections}）：落在处于假死中的小丑身上的攻击判为无效并被记录，
+     * 离开对局的死因则重置小丑并放行，均由 {@link #blocksFakeDeathKill} 判定。假尸体是旁观者，因此在血量池上实际只有原版允许伤及
+     * 旁观者的来源才会到达这里。其原模式钩子是 {@code JesterFakeDeathImmunityMixin}（HEAD 1000），经 {@code ClassicProtection} 询问它。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
-        ServerPlayerEntity victim = hit.victim();
-        if (!GameWorldComponent.KEY.get(victim.getWorld()).isRole(victim, Noellesroles.JESTER)) {
-            return BodyHitAnswer.pass();
+    public static ProtectionAnswer answerFakeCorpse(Attack attack) {
+        return blocksFakeDeathKill(attack.victim(), attack.deathReason())
+                ? ProtectionAnswer.voided()
+                : ProtectionAnswer.pass();
+    }
+
+    /**
+     * NoellesRoles' stasis after the revive as an immunity of the body-health pool, read as NoellesRoles' own
+     * {@code KillPlayer.BEFORE} listener decides it in classic mode (that listener is its classic hook; this mod does not
+     * own it): a Jester in stasis is spared every attack but a fall out of the train and leaving the game, except the
+     * Ceremonial Sword's and the Savior's terminal kills, for which classic skips that whole listener
+     * ({@code NoellesCeremonialSwordProtectionMixin}) so the stasis never answers them (2026-12-03, mode parity: the pool
+     * used to void them too). Nothing is written: the listener records a refused death in classic, the pool records
+     * nothing.
+     * NoellesRoles 复活后的禁锢作为部位血量池的一项免疫，按原模式下 NoellesRoles 自己的 {@code KillPlayer.BEFORE} 监听的判定读取
+     * （该监听即其原模式钩子，本模组并不拥有它）：处于禁锢中的小丑免于一切攻击，坠车与离开对局除外；仪礼剑与救世主的终结击杀也
+     * 除外——原模式对它们跳过整个监听（{@code NoellesCeremonialSwordProtectionMixin}），禁锢因此从不对它们作答（2026-12-03，模式
+     * 互通：血量池曾经也把它们判为无效）。不写入任何东西：原模式下由该监听记录被拒绝的死亡，血量池不做记录。
+     */
+    public static ProtectionAnswer answerStasis(Attack attack) {
+        ServerPlayerEntity victim = attack.victim();
+        Identifier reason = attack.deathReason();
+        if (!GameWorldComponent.KEY.get(victim.getWorld()).isRole(victim, Noellesroles.JESTER)
+                || CeremonialSwordProtectionPolicy.pierces(reason) || SaviorRules.isTerminalKill(reason)) {
+            return ProtectionAnswer.pass();
         }
-        JesterPlayerComponent jester = JesterPlayerComponent.KEY.get(victim);
-        boolean leavingGame = leavesGame(hit.deathReason());
-        return JesterMomentRules.blocksKillDuringFakeDeath(true, jester.spectatorTicks, leavingGame)
-                || inStasis(jester, hit.deathReason())
-                ? BodyHitAnswer.voided()
-                : BodyHitAnswer.pass();
+        return inStasis(JesterPlayerComponent.KEY.get(victim), reason)
+                ? ProtectionAnswer.voided()
+                : ProtectionAnswer.pass();
     }
 
     /**

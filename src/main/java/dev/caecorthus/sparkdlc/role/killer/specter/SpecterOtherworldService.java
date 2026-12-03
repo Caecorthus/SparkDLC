@@ -1,7 +1,9 @@
 package dev.caecorthus.sparkdlc.role.killer.specter;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.item.tofana.TofanaRules;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowEntity;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowSessions;
@@ -32,6 +34,12 @@ import org.jetbrains.annotations.Nullable;
  * 窗口结束后自然过期；其他来源更长/更强的缓慢不会被覆盖或移除。窗口是世界级的，幽魂死亡后仍继续。
  */
 public final class SpecterOtherworldService {
+    /**
+     * The Otherworld target void as a protection (an immunity). Not saved, not on the wire.
+     * 里世界索敌作废作为一项保护（免疫）。不保存，也不上线路。
+     */
+    public static final Identifier TARGET_VOID_PROTECTION = SparkDLC.id("otherworld_target_void");
+
     /** Slowness refresh interval; half a second. / 缓慢刷新间隔：半秒。 */
     private static final int REFRESH_INTERVAL_TICKS = 10;
     /** Extra ticks so the effect survives between sweeps and expires just after the window. / 余量：撑过两次刷新并略晚于窗口结束。 */
@@ -133,16 +141,20 @@ public final class SpecterOtherworldService {
     }
 
     /**
-     * The targeting rule as an immunity of the body-health pool ({@code SparkDLC#registerBodyHitRules}): a hit the
-     * rule rejects is voided, by {@link #blocksKill} as the kill hook asks it (a hit is never forced). So a blast or a
-     * stab that the receivers did not already drop wounds a rejected target no more than it could kill one.
-     * 索敌规则作为部位血量池的一项免疫（{@code SparkDLC#registerBodyHitRules}）：被规则拒绝的受击判为无效，判定即击杀钩子所问的
-     * {@link #blocksKill}（受击从不是强制的）。因此接收器没有提前丢弃的爆炸或刺击，既杀不死被拒绝的目标，也伤不到它。
+     * The targeting rule as an immunity, the same in both damage modes ({@code SparkDLC#registerProtections}): an
+     * attack the rule rejects is voided, by {@link #blocksKill} (a forced kill is never judged; a pool hit is never
+     * forced). So a blast or a stab that the receivers did not already drop wounds a rejected target no more than it
+     * could kill one. Its classic hook is {@code GameFunctionsSpecterOtherworldTargetMixin} (HEAD 1040), which asks it
+     * through {@code ClassicProtection}.
+     * 索敌规则作为一项免疫，两种伤害模式相同（{@code SparkDLC#registerProtections}）：被规则拒绝的攻击判为无效，判定即
+     * {@link #blocksKill}（强制击杀从不受其评判；血量池受击从不是强制的）。因此接收器没有提前丢弃的爆炸或刺击，既杀不死被拒绝的
+     * 目标，也伤不到它。其原模式钩子是 {@code GameFunctionsSpecterOtherworldTargetMixin}（HEAD 1040），经 {@code ClassicProtection}
+     * 询问它。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
-        return blocksKill(hit.victim(), hit.killer(), hit.deathReason(), false)
-                ? BodyHitAnswer.voided()
-                : BodyHitAnswer.pass();
+    public static ProtectionAnswer answer(Attack attack) {
+        return blocksKill(attack.victim(), attack.killer(), attack.deathReason(), attack.forced())
+                ? ProtectionAnswer.voided()
+                : ProtectionAnswer.pass();
     }
 
     /**

@@ -1,7 +1,10 @@
 package dev.caecorthus.sparkdlc.role.civilian.judge;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.SparkDLC;
+import net.minecraft.util.Identifier;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroVictimFeignService;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -12,6 +15,12 @@ import java.util.UUID;
 
 /** Narrow synchronous cause bridge; queued work must retain its own UUID. / 同步归属桥；异步任务自行保存 UUID。 */
 public final class JudgeKillAttribution {
+    /**
+     * The sentence as a protection (an immunity, attacker-side). Not saved, not on the wire.
+     * 判决作为一项保护（免疫，作用于攻击方）。不保存，也不上线路。
+     */
+    public static final Identifier SENTENCE_PROTECTION = SparkDLC.id("judge_sentence");
+
     private static final JudgeAttributionScope<ServerWorld> CAUSES = new JudgeAttributionScope<>();
     private static final ThreadLocal<Attempt> ATTEMPTS = new ThreadLocal<>();
 
@@ -22,10 +31,17 @@ public final class JudgeKillAttribution {
         CAUSES.runWith(world, responsible, action);
     }
 
+    /**
+     * Runs the kill {@code action} as the attempt of its responsible player (the open cause, else {@code killer}), for
+     * {@link #committed} and the readers of {@link #attemptResponsible}. The sentence has been asked before
+     * ({@link #answer}, through the classic adapter in {@code JudgeKillCompletionMixin}).
+     * 以责任人（打开的归因，否则 {@code killer}）的尝试身份执行击杀 {@code action}，供 {@link #committed} 与
+     * {@link #attemptResponsible} 的读取方使用。判决已在此之前询问过（{@link #answer}，由 {@code JudgeKillCompletionMixin} 经原模式
+     * 适配器询问）。
+     */
     public static void attempt(ServerPlayerEntity victim, ServerPlayerEntity killer, Runnable action) {
         ServerWorld world = victim.getServerWorld();
         UUID responsible = responsible(world, killer);
-        if (refuses(world, responsible, victim)) return;
 
         Attempt previous = ATTEMPTS.get();
         ATTEMPTS.set(new Attempt(world, responsible, victim.getUuid()));
@@ -40,25 +56,29 @@ public final class JudgeKillAttribution {
     }
 
     /**
-     * The sentence as an immunity of the body-health pool ({@code SparkDLC#registerBodyHitRules}), attacker-side: a
-     * hit whose responsible player is sentenced does nothing, by the same test that refuses that player's kill
-     * ({@link #attempt}). The responsible player is the open cause, else the hit's killer, else the actor the vanilla
-     * twin reads from the damage source ({@link JudgeVanillaDamage#actor(ServerPlayerEntity, DamageSource)}: a
-     * projectile's owner, a proven train fall), so a sentenced player can no longer wound where the vanilla twin only
-     * guarded the last point of vanilla health.
-     * 判决作为部位血量池的一项免疫（{@code SparkDLC#registerBodyHitRules}），作用于攻击方：责任人处于判决中的受击不产生任何效果，
-     * 判定与拒绝其击杀的相同（{@link #attempt}）。责任人依次取打开的归因、受击的凶手、原版分支从伤害来源读出的行为者
+     * The sentence as an immunity, attacker-side, the same in both damage modes ({@code SparkDLC#registerProtections}):
+     * an attack whose responsible player is sentenced is voided. The responsible player is the open cause, else the
+     * attack's killer, else the actor the vanilla twin reads from the damage source
+     * ({@link JudgeVanillaDamage#actor(ServerPlayerEntity, DamageSource)}: a projectile's owner, a proven train fall), so
+     * a sentenced player can no longer wound where the vanilla twin only guarded the last point of vanilla health. A
+     * classic kill call that names no killer carries a generic source, from which no actor is read: the cause decides, as
+     * it always did. On the pool the landing asks it before the hit lands; in classic mode the Judge's wrap
+     * ({@code JudgeKillCompletionMixin}, the innermost wrap) asks it through {@code ClassicProtection}.
+     * 判决作为一项作用于攻击方的免疫，两种伤害模式相同（{@code SparkDLC#registerProtections}）：责任人处于判决中的攻击判为无效。
+     * 责任人依次取打开的归因、攻击的凶手、原版分支从伤害来源读出的行为者
      * （{@link JudgeVanillaDamage#actor(ServerPlayerEntity, DamageSource)}：投射物的主人、已证实的坠车），因此被判决者再也无法
-     * 造成伤势；原版分支只守住原版血量的最后一点。
+     * 造成伤势；原版分支只守住原版血量的最后一点。未指明凶手的原模式击杀调用带的是通用来源，读不出行为者：一如既往由归因决定。
+     * 血量池在受击落下前询问它；原模式下由法官的包装（{@code JudgeKillCompletionMixin}，最内层包装）经 {@code ClassicProtection}
+     * 询问它。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
-        ServerPlayerEntity victim = hit.victim();
+    public static ProtectionAnswer answer(Attack attack) {
+        ServerPlayerEntity victim = attack.victim();
         ServerWorld world = victim.getServerWorld();
-        UUID responsible = responsible(world, hit.killer());
+        UUID responsible = responsible(world, attack.killer());
         if (responsible == null) {
-            responsible = JudgeVanillaDamage.actor(victim, hit.source());
+            responsible = JudgeVanillaDamage.actor(victim, attack.source());
         }
-        return refuses(world, responsible, victim) ? BodyHitAnswer.voided() : BodyHitAnswer.pass();
+        return refuses(world, responsible, victim) ? ProtectionAnswer.voided() : ProtectionAnswer.pass();
     }
 
     /** The open cause, else the killer. / 打开的归因，否则为凶手。 */

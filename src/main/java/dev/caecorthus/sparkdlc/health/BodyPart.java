@@ -1,7 +1,9 @@
 package dev.caecorthus.sparkdlc.health;
 
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.Locale;
 
 /**
@@ -69,5 +71,19 @@ public enum BodyPart {
             }
         }
         return null;
+    }
+
+    /**
+     * A protection's {@code scaled} answer for this part only: the part's amount is multiplied by {@code factor}
+     * (limited to {@code 0..1}, NaN counting as 1) before armour, every other part keeps its own. Read a factor back
+     * with {@code answer.factor(part.ordinal())}.
+     * 只针对本部位的保护 {@code scaled} 答复：本部位的数值在护甲之前乘以 {@code factor}（限制在 {@code 0..1}，NaN 视为 1），其余
+     * 部位不变。读取系数用 {@code answer.factor(part.ordinal())}。
+     */
+    public ProtectionAnswer scaled(float factor) {
+        float[] factors = new float[values().length];
+        Arrays.fill(factors, 1.0F);
+        factors[ordinal()] = factor;
+        return ProtectionAnswer.scaled(factors);
     }
 }

@@ -570,7 +570,6 @@
     "role.civilian.detective.DetectiveBowRulesMixin",
     "role.civilian.detective.DetectiveStaminaMixin",
     "role.killer.dream.EnderPearlEntityDreamMixin",
-    "role.killer.dream.GameFunctionsDreamStrengthMixin",
     "role.GameFunctionsConfirmedRoleKillMixin",
     "role.killer.commander.CommanderThreatKnifeMixin",
     "health.PlayerEntityBodyDamageMixin",
@@ -594,7 +593,8 @@
     "health.medical.PlayerEntitySurgeryJumpMixin",
     "health.LivingEntityEquipmentChangesInvoker",
     "health.PlayerEntityAttackEquipmentMixin",
-    "health.LivingEntityFracturedJumpStrainMixin"
+    "health.LivingEntityFracturedJumpStrainMixin",
+    "attack.GameFunctionsAttackMixin"
   ],
   "injectors": {
     "defaultRequire": 1

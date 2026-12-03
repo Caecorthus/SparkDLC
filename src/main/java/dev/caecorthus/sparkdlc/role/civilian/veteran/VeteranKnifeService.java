@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.role.civilian.veteran;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
-import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -35,10 +34,12 @@ import org.jetbrains.annotations.Nullable;
  * (no windup; outside the stance the left-click is the plain click, so a shove never kills by accident). A stab
  * deals the knife's 7 damage instead of killing, and a use is spent only by a lethal blow, a stab or a plain click
  * alike: uses count kills, not stabs. The punishment for knifing a good player is settled for a lethal blow only. Where the pool does
- * not apply every line below runs as it always did.
+ * not take the stab it is the outright kill it always was; since 2026-12-03 (one attack in both modes) its use is
+ * spent once the kill has run, as on the pool, and a stab an immunity voided spends none.
  * 部位血量模式（{@code item.knife.WatheKnife}）：血量池适用于受害者时，老兵与借得瞬发刀的验尸官一样只能在举刀架势中刺出，
  * 而按下使用键即可立刻举起架势（没有前摇；架势之外的左键是普通左键，因此推人不会误杀）。一刺造成小刀的 7 点伤害而不是直接击杀，
- * 并且只有致命一击才扣次数——无论来自刺击还是普通左键：次数按击杀计，而不是按刺击计。刀到好人的惩罚只在致命一击时结算。血量池不适用时，下方每一行都与以往完全一致。</p>
+ * 并且只有致命一击才扣次数——无论来自刺击还是普通左键：次数按击杀计，而不是按刺击计。刀到好人的惩罚只在致命一击时结算。血量池不接下这一刺时，它仍是一贯的直接击杀；自 2026-12-03 起
+ * （两种模式下同一次攻击），其次数与血量池上一样在击杀执行之后扣除，被免疫判为无效的一刺不扣次数。</p>
  */
 public final class VeteranKnifeService {
     private VeteranKnifeService() {
@@ -124,16 +125,6 @@ public final class VeteranKnifeService {
                 || SparkTraitsApi.blocksOrCancelsMeleeAttack(player, target, player.getStackInHand(usedHand))) {
             return true;
         }
-        // Uses count kills. Where the pool does not apply every stab is a kill attempt and the use is spent ahead of
-        // it, as always; where it applies only a blow that costs a kill spends one (a lethal blow, or one a shield
-        // absorbed whole: owner, 2026-11-30), once that is known.
-        // 次数按击杀计。血量池不适用时，每一刺都是一次击杀尝试，次数照旧在击杀之前扣除；适用时只有付出击杀代价的一击才扣次数
-        // （致命一击，或被护盾整个吸收的一击：所有者，2026-11-30），并且是在得知结果之后。
-        boolean pool = BladeStrike.poolApplies(target, standIn);
-        if (!pool) {
-            spendUse(player, knife);
-        }
-
         // 保留 Wathe 的回放记录：之后复盘仍能看到老兵使用了刀。
         GameRecordManager.recordItemUse(
                 player,
@@ -143,27 +134,25 @@ public final class VeteranKnifeService {
         );
 
         InnocentKnifeKillRules.PreKill preKill = captureInnocentKnifeKill(game, player, target);
-        BladeStrike.Result blow = WatheKnife.strike(player, target, standIn,
-                () -> GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE));
-        if (pool && blow.costsAKill()) {
-            spendUse(player, knife);
-        }
-        if (blow.costsAKill()) {
-            punishVeteranForStabbingInnocent(game, player, target, preKill);
-        } else if (blow == BladeStrike.Result.WOUNDED) {
-            // Owner 2026-12-02: a victim who bleeds out of this stab costs what the kill would have cost, at that
-            // death: one use (the count is of kills; the knife goes with the last one, wherever it is carried) and
-            // the 小脑 rule, read with what was captured before the stab.
-            // 所有者 2026-12-02：受害者因这一刺流血而死时，在那次死亡时付出这次击杀本应付出的代价：一次次数（次数按击杀计；
-            // 最后一次用完时刀随之消失，无论它带在哪里）以及小脑规则，后者使用这一刺之前捕获的事实。
-            BladeStrike.whenKillIsPaid(blow, player, target, () -> {
-                adoptExistingWatheUsesIfNeeded(player, knife);
-                if (knife.hasStabUsesLeft()) {
-                    spendUse(player, knife);
-                }
-                punishVeteranForStabbingInnocent(game, player, target, preKill);
-            });
-        }
+        // Uses count kills (one attack in both modes, 2026-12-03): a blow that costs a kill (a lethal one, or one a shield
+        // absorbed whole: owner, 2026-11-30) spends one, once that is known, and the 小脑 rule follows a real death, with
+        // what was captured before the stab; a stab an immunity voided costs nothing. A blow the victim survived owes both
+        // for the day the victim dies of the bleeding it caused (owner 2026-12-02): one use (the count is of kills; the
+        // knife goes with the last one, wherever it is carried), then the 小脑 rule.
+        // 次数按击杀计（两种模式下同一次攻击，2026-12-03）：付出击杀代价的一击（致命一击，或被护盾整个吸收的一击：所有者，
+        // 2026-11-30）在得知结果之后扣一次次数，小脑规则跟随真实的死亡，使用这一刺之前捕获的事实；被免疫判为无效的一刺不付出任何
+        // 代价。受害者承受住的一击把两者都欠到受害者因它引发的出血而死的那一天（所有者 2026-12-02）：一次次数（次数按击杀计；最后
+        // 一次用完时刀随之消失，无论它带在哪里），然后是小脑规则。
+        WatheKnife.stab(player, target)
+                .throughStandIn(standIn)
+                .whenKillIsPaid(() -> {
+                    adoptExistingWatheUsesIfNeeded(player, knife);
+                    if (knife.hasStabUsesLeft()) {
+                        spendUse(player, knife);
+                    }
+                })
+                .whenVictimDies(() -> punishVeteranForStabbingInnocent(game, player, target, preKill))
+                .strike(() -> GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE));
         player.swingHand(usedHand);
         // 老兵加强要求刺杀后没有刀 CD；这里显式清掉，防止其他逻辑在同 tick 写入冷却。
         player.getItemCooldownManager().remove(WatheItems.KNIFE);
@@ -246,8 +235,9 @@ public final class VeteranKnifeService {
                 target,
                 null
         );
-        WatheKnife.strike(player, target, standIn,
-                () -> GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE));
+        WatheKnife.stab(player, target)
+                .throughStandIn(standIn)
+                .strike(() -> GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE));
         player.swingHand(usedHand);
         player.getItemCooldownManager().remove(WatheItems.KNIFE);
         return true;

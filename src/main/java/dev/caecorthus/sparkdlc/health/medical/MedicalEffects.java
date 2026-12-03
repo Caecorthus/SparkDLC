@@ -1,10 +1,12 @@
 package dev.caecorthus.sparkdlc.health.medical;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import net.minecraft.util.Identifier;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffect;
@@ -37,7 +39,7 @@ import java.util.Arrays;
  *
  * <p><b>Vanilla effects on the pool</b>, whatever gave them ({@code /effect}, a beacon, an item of this mod):</p>
  * <ul>
- *     <li>Resistance ({@link #answerResistanceHit}, the last immunity of {@code SparkDLC#registerBodyHitRules}): every
+ *     <li>Resistance ({@link #answerResistanceHit}, the last immunity of {@code SparkDLC#registerProtections}): every
  *     body hit is scaled on every part by vanilla's factor ({@link MedicalRules#resistanceFactor}: I −20 %, II −40 %,
  *     V and above the hit is void before any shield), except a source in {@code BYPASSES_EFFECTS} (starvation) or
  *     {@code BYPASSES_RESISTANCE} (the void, {@code /kill}), which vanilla's Resistance lets through too. A hit shared
@@ -70,7 +72,7 @@ import java.util.Arrays;
  *
  * <p><b>原版效果作用于血量池</b>，无论来源（{@code /effect}、信标、本模组的物品）：</p>
  * <ul>
- *     <li>抗性提升（{@link #answerResistanceHit}，{@code SparkDLC#registerBodyHitRules} 的最后一个免疫）：每次部位受击在每个部位上
+ *     <li>抗性提升（{@link #answerResistanceHit}，{@code SparkDLC#registerProtections} 的最后一个免疫）：每次部位受击在每个部位上
  *     按原版系数缩放（{@link MedicalRules#resistanceFactor}：I −20%、II −40%、V 及以上整击在任何护盾之前即无效），
  *     {@code BYPASSES_EFFECTS}（饥饿）与 {@code BYPASSES_RESISTANCE}（虚空、{@code /kill}）中的来源除外，原版抗性同样放过
  *     它们。由多个部位分担的受击先整体缩放、再分担（{@code BodyDamageService#land}），因此小额的分摊受击按原版比例减免，而不是
@@ -86,6 +88,12 @@ import java.util.Arrays;
  * 一剂作为隐藏实例在其下等待）。血量模式关闭时效果依然存在；其对身体的作用不生效（血量池既不受击也不被治疗）。
  */
 public final class MedicalEffects {
+    /**
+     * Vanilla Resistance on the pool as a protection (an immunity that scales). Not saved, not on the wire.
+     * 原版抗性提升作用于血量池，作为一项保护（缩放的免疫）。不保存，也不上线路。
+     */
+    public static final Identifier RESISTANCE_PROTECTION = SparkDLC.id("resistance");
+
     private static RegistryEntry<StatusEffect> vigor;
     private static RegistryEntry<StatusEffect> regenFatigue;
     private static boolean registered;
@@ -117,36 +125,38 @@ public final class MedicalEffects {
     }
 
     /**
-     * Vanilla Resistance on the body pool, an immunity registered last ({@code SparkDLC#registerBodyHitRules}): while
+     * Vanilla Resistance on the body pool, an immunity registered last ({@code SparkDLC#registerProtections}): while
      * the victim has Resistance, a hit whose source vanilla's Resistance would reduce is scaled on every part by
      * {@link MedicalRules#resistanceFactor} of its amplifier, and at a factor of 0 (V and above) it is voided here, so
      * no shield after the immunities is asked about it or spends a layer on it; otherwise it passes. The sources it
      * lets through are vanilla's: {@code BYPASSES_EFFECTS} (starvation), for which vanilla's
      * {@code modifyAppliedDamage} returns before any effect, and {@code BYPASSES_RESISTANCE} (the void, {@code /kill}).
-     * It spends nothing.
-     * 原版抗性提升作用于部位血量池，最后注册的一项免疫（{@code SparkDLC#registerBodyHitRules}）：受害者带有抗性提升时，原版抗性会
+     * It spends nothing. Pool-only by design: a classic attack is a whole kill with no damage to scale, so the rule has
+     * no classic hook and passes a classic attack.
+     * 原版抗性提升作用于部位血量池，最后注册的一项免疫（{@code SparkDLC#registerProtections}）：受害者带有抗性提升时，原版抗性会
      * 减免其来源的受击在每个部位上按其等级的 {@link MedicalRules#resistanceFactor} 缩放；系数为 0（V 及以上）时在此直接判为无效，
      * 因此免疫之后的护盾不会就它被询问，也不会为它消耗一层；否则放行。放行的来源与原版一致：{@code BYPASSES_EFFECTS}（饥饿，原版
-     * {@code modifyAppliedDamage} 在计算任何效果之前就对它返回）与 {@code BYPASSES_RESISTANCE}（虚空、{@code /kill}）。不消耗任何东西。
+     * {@code modifyAppliedDamage} 在计算任何效果之前就对它返回）与 {@code BYPASSES_RESISTANCE}（虚空、{@code /kill}）。不消耗任何东西。按设计只作用于血量池：原模式的攻击是一次
+     * 完整的击杀，没有可缩放的伤害，因此该规则没有原模式钩子，对原模式攻击放行。
      */
-    public static BodyHitAnswer answerResistanceHit(BodyHit hit) {
+    public static ProtectionAnswer answerResistanceHit(Attack hit) {
         StatusEffectInstance resistance = hit.victim().getStatusEffect(StatusEffects.RESISTANCE);
-        if (resistance == null || hit.source().isIn(DamageTypeTags.BYPASSES_EFFECTS)
+        if (hit.classic() || resistance == null || hit.source().isIn(DamageTypeTags.BYPASSES_EFFECTS)
                 || hit.source().isIn(DamageTypeTags.BYPASSES_RESISTANCE)) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
         float factor = MedicalRules.resistanceFactor(resistance.getAmplifier());
         if (factor >= 1.0F) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
         if (factor <= 0.0F) {
-            // A scaled answer goes on to the shields; a void one ends the asking before them (BodyHitDispatch).
-            // 缩放的答复会继续交给护盾；无效的答复在护盾之前就结束询问（BodyHitDispatch）。
-            return BodyHitAnswer.voided();
+            // A scaled answer goes on to the shields; a void one ends the asking before them (ProtectionDispatch).
+            // 缩放的答复会继续交给护盾；无效的答复在护盾之前就结束询问（ProtectionDispatch）。
+            return ProtectionAnswer.voided();
         }
         float[] factors = new float[BodyPart.values().length];
         Arrays.fill(factors, factor);
-        return BodyHitAnswer.scaled(factors);
+        return ProtectionAnswer.scaled(factors);
     }
 
     /**

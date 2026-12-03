@@ -8,7 +8,7 @@ import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -17,7 +17,9 @@ import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearItems;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearRules;
+import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.BearRicochetService;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterCowardiceComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldComponent;
@@ -67,6 +69,7 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
@@ -87,7 +90,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
- * The protections of the body-health pool, each through the very rule {@code SparkDLC#registerBodyHitRules}
+ * The protections of the body-health pool, each through the very rule {@code SparkDLC#registerProtections}
  * registers: every immunity voids a hit (nothing lands, nothing is spent, and the same hit lands once the protecting
  * state is gone, so the rule is what stopped it), the dormant Fiend is a barrier that costs the attacker a kill and
  * pays the Fiend once, the Rys-T ricochet scales only the head of a ranged hit and rolls only for one, its kill hook
@@ -103,7 +106,7 @@ import java.util.function.Supplier;
  * only where Wathe's stab receiver must find it), one server task per test, and a {@code finally} that puts every
  * global back.</p>
  *
- * 部位血量池的各项保护，均经由 {@code SparkDLC#registerBodyHitRules} 注册的那条规则本身检验：每项免疫都会让受击无效（什么都不
+ * 部位血量池的各项保护，均经由 {@code SparkDLC#registerProtections} 注册的那条规则本身检验：每项免疫都会让受击无效（什么都不
  * 落下、什么都不消耗，而保护状态消失后同一击便会落下，可见挡下它的正是该规则）；休眠魔人是一道屏障，让攻击者付出一次击杀的代价
  * 并只向魔人支付一次报酬；Rys-T 跳弹只缩放远程受击落在头部的部分，且只为这类受击掷骰；它的击杀钩子把血量池覆盖的受害者交给受击
  * 规则；把受害者以存活旁观者身份安置起来的击杀会被取消。
@@ -141,14 +144,16 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
     // ---- Immunities / 免疫 ----
 
     /**
-     * Last Escape, both sides: a knife stab at a victim in its window is refused (the knife does not cool down, the
-     * stance goes on, the pool is whole) and lands once the window is over; a hit by an attacker in its window is
-     * voided too, and lands once that window is over.
-     * 脱险，双方：刺向处于窗口内的受害者的一刀被拒绝（小刀不进入冷却，架势继续，血量池完好），窗口结束后便会落下；处于窗口内的
-     * 攻击者的受击同样无效，该窗口结束后便会落下。
+     * Last Escape, victim side, as in classic (2026-12-03, mode parity): a knife stab at a victim in its window is
+     * refused (the knife does not cool down, the stance goes on, the pool is whole) and lands once the window is over;
+     * a hit an attacker in its own window answers for is no longer voided by the rule (classic never refused such a
+     * kill; the window's own attacks are refused where they start), so it lands.
+     * 脱险，受害方，与原模式相同（2026-12-03，模式互通）：刺向处于窗口内的受害者的一刀被拒绝（小刀不进入冷却，架势继续，血量池
+     * 完好），窗口结束后便会落下；由处于自身窗口内的攻击者负责的受击不再被规则判为无效（原模式从不拒绝这样的击杀；窗口内的攻击
+     * 在发起处就被拒绝），因此会落下。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void lastEscapeVoidsAHitOnEitherSide(TestContext context) {
+    public void lastEscapeVoidsAHitOnItsHolder(TestContext context) {
         Round round = new Round(context, "escape");
         TraitWorldComponent traits = TraitWorldComponent.KEY.get(round.world);
         LastEscapeRoundState windows = traits.lastEscape();
@@ -165,7 +170,7 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             round.stab();
             checkPool(round.body, "a stab at a victim in Last Escape", WHOLE);
             check(!cooling(attacker) && round.stance.isActive(), "a refused stab costs nothing");
-            check(BodyDamageService.land(stab(victim, attacker).build()) == BodyHitOutcome.VOIDED,
+            check(BodyDamageService.land(stab(victim, attacker).build()) == AttackOutcome.VOIDED,
                     "a hit on a victim in Last Escape is voided");
             checkPool(round.body, "a voided hit on a victim in Last Escape", WHOLE);
 
@@ -179,8 +184,10 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             round.body.restoreAll();
             check(windows.activate(attacker.getUuid(), round.world.getTime()) && LastEscapeService.isActive(attacker),
                     "the attacker's Last Escape window is open");
-            voidsThenLands(round, () -> stab(victim, attacker).build(),
-                    () -> windows.onDeath(attacker.getUuid()), "a hit by an attacker in Last Escape");
+            AttackOutcome outcome = BodyDamageService.land(stab(victim, attacker).build());
+            check(outcome == AttackOutcome.WOUNDED, "a hit by an attacker in Last Escape lands, as in classic: "
+                    + outcome);
+            checkPool(round.body, "a hit by an attacker in Last Escape", STABBED);
         } finally {
             windows.onDeath(round.attacker.getUuid());
             windows.onDeath(round.victim.getUuid());
@@ -213,7 +220,7 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
 
             BodyHit ownerless = BodyHit.of(victim, round.world.getDamageSources().explosion(null, null), null,
                     GameConstants.DeathReasons.GRENADE).onEachPart(amounts(0, 4, 0, 0, 0, 0, 0, 0, 0)).build();
-            check(BodyDamageService.land(ownerless) == BodyHitOutcome.WOUNDED,
+            check(BodyDamageService.land(ownerless) == AttackOutcome.WOUNDED,
                     "a hit nobody answers for is not vetoed");
             checkPool(round.body, "an ownerless 4-point blast on the chest", 35, 45, 70, 60, 60, 65, 65, 20, 20);
             round.body.restoreAll();
@@ -230,9 +237,10 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
     /**
      * The Jester lying still: a Jester in NoellesRoles' stasis is not hit, nor is a Jester in its fake death (here
      * still in survival, so the rule itself acts and not the spectator gate); each lands once the state is over. Not
-     * for a reason that leaves the game.
+     * for a reason that leaves the game, and the stasis not for the Ceremonial Sword or the Savior's weapons, as in
+     * classic.
      * 静止不动的小丑：处于 NoellesRoles 禁锢中的小丑不会被击中，处于假死中的小丑同样不会（此处仍为生存模式，因此起作用的是规则
-     * 本身而非旁观关卡）；状态结束后受击便会落下。离开对局的死因不在此列。
+     * 本身而非旁观关卡）；状态结束后受击便会落下。离开对局的死因不在此列；仪礼剑与救世主的武器也不在禁锢之列，与原模式相同。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aJesterInStasisOrFakeDeathIsNotHit(TestContext context) {
@@ -254,10 +262,23 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
 
             // A reason that leaves the game is not stopped. / 离开对局的死因不会被挡下。
             jester.inStasis = true;
-            BodyHitOutcome outcome = BodyDamageService.land(BodyHit.of(victim,
+            AttackOutcome outcome = BodyDamageService.land(BodyHit.of(victim,
                     round.world.getDamageSources().generic(), attacker, GameConstants.DeathReasons.FELL_OUT_OF_TRAIN)
                     .on(LEGS, 1.0F).build());
-            check(outcome == BodyHitOutcome.WOUNDED, "a fall out of the train passes the stasis: " + outcome);
+            check(outcome == AttackOutcome.WOUNDED, "a fall out of the train passes the stasis: " + outcome);
+            round.body.restoreAll();
+
+            // The Ceremonial Sword and the Savior's weapons are not stopped by the stasis: classic skips NoellesRoles'
+            // whole listener for them (2026-12-03, mode parity). / 仪礼剑与救世主的武器不被禁锢挡下：原模式对它们跳过
+            // NoellesRoles 的整个监听（2026-12-03，模式互通）。
+            for (Identifier reason : List.of(Identifier.of("sparkdlc", "ceremonial_blade"),
+                    SaviorRules.PISTOL_DEATH_REASON, SaviorRules.LIGHTSABER_DEATH_REASON)) {
+                outcome = BodyDamageService.land(BodyHit.of(victim,
+                        round.world.getDamageSources().playerAttack(attacker), attacker, reason)
+                        .on(LEGS, 1.0F).build());
+                check(outcome == AttackOutcome.WOUNDED, reason + " passes the stasis, as in classic: " + outcome);
+                round.body.restoreAll();
+            }
         } finally {
             JesterPlayerComponent jester = JesterPlayerComponent.KEY.get(round.victim);
             jester.inStasis = false;
@@ -283,8 +304,8 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             traits.setActiveTraits(List.of(StandsFirmTrait.ID), TraitAssignmentReason.INTERNAL);
             check(traits.hasActiveTrait(StandsFirmTrait.ID), "the victim stands firm");
 
-            BodyHitOutcome outcome = BodyDamageService.land(stab(attacker, victim).build());
-            check(outcome == BodyHitOutcome.WOUNDED, "a holder's own hit on a player without the trait lands: "
+            AttackOutcome outcome = BodyDamageService.land(stab(attacker, victim).build());
+            check(outcome == AttackOutcome.WOUNDED, "a holder's own hit on a player without the trait lands: "
                     + outcome);
             check(BodyHealthComponent.KEY.get(attacker).health(BodyPart.CHEST) == 15, "the attacker was stabbed");
 
@@ -316,8 +337,8 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             check(judge.isSentenced(attacker.getUuid()) && !judge.isSentenced(victim.getUuid()),
                     "the attacker, and only the attacker, is sentenced");
 
-            BodyHitOutcome outcome = BodyDamageService.land(stab(attacker, victim).build());
-            check(outcome == BodyHitOutcome.WOUNDED, "a hit on the sentenced player lands: " + outcome);
+            AttackOutcome outcome = BodyDamageService.land(stab(attacker, victim).build());
+            check(outcome == AttackOutcome.WOUNDED, "a hit on the sentenced player lands: " + outcome);
             check(BodyHealthComponent.KEY.get(attacker).health(BodyPart.CHEST) == 15, "the sentenced player was hit");
 
             voidsThenLands(round, () -> stab(victim, attacker).build(), () -> {
@@ -353,11 +374,11 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             otherworld.start(200);
             check(otherworld.isActive(), "the Otherworld is open");
 
-            check(BodyDamageService.land(stab(victim, attacker).build()) == BodyHitOutcome.VOIDED,
+            check(BodyDamageService.land(stab(victim, attacker).build()) == AttackOutcome.VOIDED,
                     "a Specter's hit on a sane victim in the Otherworld is voided");
             checkPool(round.body, "a voided hit in the Otherworld", WHOLE);
             mood.setMood(0.0F);
-            check(BodyDamageService.land(stab(victim, attacker).build()) == BodyHitOutcome.WOUNDED,
+            check(BodyDamageService.land(stab(victim, attacker).build()) == AttackOutcome.WOUNDED,
                     "a Specter's hit on a low-sanity target lands");
             checkPool(round.body, "a hit on an Otherworld target", STABBED);
             round.body.restoreAll();
@@ -451,19 +472,19 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
                     "the same attacker's knife the same tick is paid once");
 
             // A blast: blocked, no weapon reward. / 爆炸：被挡下，没有武器报酬。
-            BodyHitOutcome outcome = BodyDamageService.land(BodyHit.of(fiend,
+            AttackOutcome outcome = BodyDamageService.land(BodyHit.of(fiend,
                     round.world.getDamageSources().explosion(null, null), attacker, GameConstants.DeathReasons.GRENADE)
                     .onEachPart(amounts(9, 9, 9, 9, 9, 9, 9, 9, 9)).build(), () -> {
                         throw new GameTestException("a blocked blast runs no kill");
                     });
-            check(outcome == BodyHitOutcome.ABSORBED && outcome.costsAKill(), "a blast is blocked: " + outcome);
+            check(outcome == AttackOutcome.ABSORBED && outcome.costsAKill(), "a blast is blocked: " + outcome);
             checkPool(round.body, "a blast at a dormant Fiend", WHOLE);
             check(shop.getBalance() == balance + FiendRules.KNIFE_GOLD, "a blast pays nothing");
 
             // What may kill a dormant Fiend passes it. / 能杀死休眠魔人的死因会穿过它。
             outcome = BodyDamageService.land(BodyHit.of(fiend, round.world.getDamageSources().generic(), attacker,
                     GameConstants.DeathReasons.FELL_OUT_OF_TRAIN).on(LEGS, 1.0F).build());
-            check(outcome == BodyHitOutcome.WOUNDED, "a fall out of the train is not blocked: " + outcome);
+            check(outcome == AttackOutcome.WOUNDED, "a fall out of the train is not blocked: " + outcome);
         } finally {
             round.restore();
         }
@@ -497,8 +518,8 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             int head = throughArmour(victim, BodyPart.HEAD, BodyDamageRules.fromVanilla(reduced), reduced + 4.0F);
             check(head == 2, "a tenth of the head's 6 points through the helmet: " + head);
             random.setSeed(deflects);
-            BodyHitOutcome outcome = blastInFreshScope(round, 6.0F, 4.0F);
-            check(outcome == BodyHitOutcome.WOUNDED, "the deflected blast wounds: " + outcome);
+            AttackOutcome outcome = blastInFreshScope(round, 6.0F, 4.0F);
+            check(outcome == AttackOutcome.WOUNDED, "the deflected blast wounds: " + outcome);
             checkPool(round.body, "a blast the Rys-T deflected", 35 - head, 45, 70, 60, 60, 65, 65, 20, 20);
             check(helmet.getDamage() == 1, "the helmet wore by the reduced hit: " + helmet.getDamage());
 
@@ -508,7 +529,7 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             check(head == 28, "the head's 6 points through the helmet: " + head);
             random.setSeed(stays);
             outcome = blastInFreshScope(round, 6.0F, 4.0F);
-            check(outcome == BodyHitOutcome.WOUNDED, "the blast wounds: " + outcome);
+            check(outcome == AttackOutcome.WOUNDED, "the blast wounds: " + outcome);
             checkPool(round.body, "a blast the Rys-T did not deflect", 35 - head, 45, 70, 60, 60, 65, 65, 20, 20);
             check(helmet.getDamage() == 6, "the helmet wore by the whole hit: " + helmet.getDamage());
             check(random.nextFloat() == secondDraw(random, stays), "the roll spent exactly one draw");
@@ -541,16 +562,16 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             random.setSeed(deflects);
             BodyHit knife = BodyHit.of(victim, round.world.getDamageSources().playerAttack(attacker), attacker,
                     GameConstants.DeathReasons.KNIFE).on(HEAD, 6.0F).build();
-            BodyHitOutcome outcome = RangedOriginScope.call(attacker.getEyePos(), new Object(),
+            AttackOutcome outcome = RangedOriginScope.call(attacker.getEyePos(), new Object(),
                     () -> BodyDamageService.land(knife));
-            check(outcome == BodyHitOutcome.WOUNDED, "the knife wounds: " + outcome);
+            check(outcome == AttackOutcome.WOUNDED, "the knife wounds: " + outcome);
             checkPool(round.body, "a knife on the head of a Rys-T wearer", 35 - head, 85, 70, 60, 60, 65, 65, 20, 20);
             check(random.nextFloat() == firstDraw(random, deflects), "a knife rolls nothing");
 
             round.body.restoreAll();
             random.setSeed(deflects);
             outcome = blastInFreshScope(round, 0.0F, 4.0F);
-            check(outcome == BodyHitOutcome.WOUNDED, "the chest blast wounds: " + outcome);
+            check(outcome == AttackOutcome.WOUNDED, "the chest blast wounds: " + outcome);
             checkPool(round.body, "a blast on the chest of a Rys-T wearer", 35, 45, 70, 60, 60, 65, 65, 20, 20);
             check(random.nextFloat() == firstDraw(random, deflects), "a blast that misses the head rolls nothing");
         } finally {
@@ -580,18 +601,18 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
 
             check(BodyDamageService.applies(victim), "the pool covers the victim");
             random.setSeed(deflects);
-            check(!RangedOriginScope.call(origin, new Object(), () -> BearRicochetService.interceptKill(victim,
-                    attacker, GameConstants.DeathReasons.GRENADE, false)), "a covered victim's kill is not deflected");
+            check(!RangedOriginScope.call(origin, new Object(), () -> ClassicProtection.cancels(
+                    BearRicochetService.RICOCHET_PROTECTION, victim, attacker, GameConstants.DeathReasons.GRENADE)), "a covered victim's kill is not deflected");
             check(random.nextFloat() == firstDraw(random, deflects), "the hook rolls nothing for a covered victim");
 
             round.mode.setEnabled(false);
             check(!BodyDamageService.applies(victim), "with health mode off the pool covers nobody");
             random.setSeed(stays);
-            check(!RangedOriginScope.call(origin, new Object(), () -> BearRicochetService.interceptKill(victim,
-                    attacker, GameConstants.DeathReasons.GRENADE, false)), "a roll that fails deflects nothing");
+            check(!RangedOriginScope.call(origin, new Object(), () -> ClassicProtection.cancels(
+                    BearRicochetService.RICOCHET_PROTECTION, victim, attacker, GameConstants.DeathReasons.GRENADE)), "a roll that fails deflects nothing");
             random.setSeed(deflects);
-            check(RangedOriginScope.call(origin, new Object(), () -> BearRicochetService.interceptKill(victim,
-                    attacker, GameConstants.DeathReasons.GRENADE, false)), "a roll that succeeds deflects the kill");
+            check(RangedOriginScope.call(origin, new Object(), () -> ClassicProtection.cancels(
+                    BearRicochetService.RICOCHET_PROTECTION, victim, attacker, GameConstants.DeathReasons.GRENADE)), "a roll that succeeds deflects the kill");
         } finally {
             round.restore();
         }
@@ -617,25 +638,25 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             round.body.setHealth(BodyPart.LEFT_LEG, 40);
             int[] kills = new int[1];
 
-            BodyHitOutcome outcome = BodyDamageService.land(BodyHit.of(victim,
+            AttackOutcome outcome = BodyDamageService.land(BodyHit.of(victim,
                     round.world.getDamageSources().playerAttack(attacker), attacker, GameConstants.DeathReasons.KNIFE)
                     .on(HEAD, 4.0F).build(), () -> {
                         kills[0]++;
                         victim.changeGameMode(GameMode.SPECTATOR);
                     });
-            check(outcome == BodyHitOutcome.KILL_TAKEN_BACK && kills[0] == 1, "the saved kill was taken back: "
+            check(outcome == AttackOutcome.KILL_TAKEN_BACK && kills[0] == 1, "the saved kill was taken back: "
                     + outcome);
             check(victim.isSpectator() && GameFunctions.isPlayerPlayingAndAlive(victim)
                     && !round.game.isPlayerDead(victim.getUuid()), "the victim is parked, alive to Wathe");
             checkPool(round.body, "the pool before the blow that was saved", 35, 85, 70, 60, 60, 40, 65, 20, 20);
 
             outcome = BodyDamageService.land(stab(victim, attacker).build());
-            check(outcome == BodyHitOutcome.VOIDED, "a parked victim is not hit: " + outcome);
+            check(outcome == AttackOutcome.VOIDED, "a parked victim is not hit: " + outcome);
             checkPool(round.body, "a parked victim's pool", 35, 85, 70, 60, 60, 40, 65, 20, 20);
 
             victim.changeGameMode(GameMode.SURVIVAL);
             outcome = BodyDamageService.damage(victim, LEGS, 1, attacker, GameConstants.DeathReasons.KNIFE);
-            check(outcome == BodyHitOutcome.WOUNDED && GameFunctions.isPlayerPlayingAndAlive(victim),
+            check(outcome == AttackOutcome.WOUNDED && GameFunctions.isPlayerPlayingAndAlive(victim),
                     "back in the round a scratch only wounds: " + outcome);
             checkPool(round.body, "a scratch after the return", 35, 85, 70, 60, 60, 39, 65, 20, 20);
         } finally {
@@ -653,12 +674,12 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
      * {@code hit} 所造的受击在保护状态存续时无效（血量池完好），{@code clear} 结束该状态后便会落下并造成受伤；之后血量池再次复原。
      */
     private static void voidsThenLands(Round round, Supplier<BodyHit> hit, Runnable clear, String what) {
-        BodyHitOutcome outcome = BodyDamageService.land(hit.get());
-        check(outcome == BodyHitOutcome.VOIDED, what + " is voided: " + outcome);
+        AttackOutcome outcome = BodyDamageService.land(hit.get());
+        check(outcome == AttackOutcome.VOIDED, what + " is voided: " + outcome);
         checkPool(round.body, what + ", voided", WHOLE);
         clear.run();
         outcome = BodyDamageService.land(hit.get());
-        check(outcome == BodyHitOutcome.WOUNDED, what + " lands once the protection is gone: " + outcome);
+        check(outcome == AttackOutcome.WOUNDED, what + " lands once the protection is gone: " + outcome);
         checkPool(round.body, what + ", landed", STABBED);
         round.body.restoreAll();
     }
@@ -724,7 +745,7 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
      * its own, so the ricochet rolls afresh. / 攻击者的一次手雷爆炸，头部与胸部分别为 {@code head} 与 {@code chest} 点原版
      * 伤害，在其专属的远程作用域内落下，使跳弹重新掷骰。
      */
-    private static BodyHitOutcome blastInFreshScope(Round round, float head, float chest) {
+    private static AttackOutcome blastInFreshScope(Round round, float head, float chest) {
         Vec3d origin = blastOrigin(round);
         BodyHit blast = BodyHit.of(round.victim, round.world.getDamageSources().explosion(null, null), round.attacker,
                 GameConstants.DeathReasons.GRENADE).onEachPart(amounts(head, chest, 0, 0, 0, 0, 0, 0, 0))

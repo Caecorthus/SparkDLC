@@ -21,9 +21,9 @@ import org.spongepowered.asm.mixin.Shadow;
  * 这里用更高优先级提前处理静语者/验尸官静语者伪装的球棒命中，只删除声音，
  * 其它角色仍交回 Wathe 原逻辑。</p>
  *
- * <p>Where the body-health pool covers the victim the quiet hit is a body hit like every bat hit
- * ({@code item.bat.WatheBat#strike}), still without the bat sound. / 血量池覆盖受害者时，静音的一击与所有球棒一击一样是部位
- * 受击（{@code item.bat.WatheBat#strike}），仍然没有球棒音效。</p>
+ * <p>The quiet hit is one attack like every bat hit ({@code item.bat.WatheBat#strike}): the kill in classic mode, a body
+ * hit where the body-health pool covers the victim, still without the bat sound. / 静音的一击与所有球棒一击一样是一次攻击
+ * （{@code item.bat.WatheBat#strike}）：原模式下为击杀，血量池覆盖受害者时为部位受击，仍然没有球棒音效。</p>
  */
 @Mixin(value = PlayerEntity.class, priority = 1200)
 public abstract class SilencerBatAttackMixin {
@@ -48,9 +48,9 @@ public abstract class SilencerBatAttackMixin {
                     || SparkTraitsApi.blocksOrCancelsMeleeAttack(serverPlayer, playerTarget, self.getMainHandStack())) {
                 return;
             }
-            // Where the body-health pool covers the victim the swing is a body hit, with this kill for a lethal pool
-            // (WatheBat); elsewhere the kill runs as before. / 血量池覆盖受害者时这一挥是部位受击，血量池致死时以此击杀
-            // （WatheBat）；否则照旧执行击杀。
+            // One attack in both modes (WatheBat.strike): this kill in classic mode, a body hit on the pool with this
+            // kill for a lethal pool. / 两种模式下同一次攻击（WatheBat.strike）：原模式下即此击杀，血量池上为部位受击，血量池
+            // 致死时以此击杀。
             WatheBat.strike(serverPlayer, playerTarget,
                     () -> GameFunctions.killPlayer(playerTarget, true, serverPlayer, GameConstants.DeathReasons.BAT));
             resetLastAttackedTicks();

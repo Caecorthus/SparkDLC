@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.specter;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
@@ -324,22 +324,19 @@ public final class SpecterPeachwoodService {
         GameRecordManager.recordItemUse(attacker, SparkDlcItems.PEACHWOOD_SWORD_ID, victim, null);
         ServerWorld serverWorld = attacker.getServerWorld();
         for (int stab = 0; stab < STABS_PER_HIT && GameFunctions.isPlayerPlayingAndAlive(victim); stab++) {
-            Runnable kill = () -> GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE);
-            if (BodyDamageService.applies(victim)) {
-                // On the body-health pool each cut is its own hit (owner 2026-11-30), which a left Otherworld layer
-                // takes whole; a cut that lands deals the sword's attack damage (read from the stack,
-                // MeleeAttackDamage) to the part the look strikes, this kill when lethal.
-                // 部位血量池上每一刀都是单独的一次受击（所有者 2026-11-30），尚存的里世界护盾层会把它整个接下；落下的一刀对视线
-                // 所击部位造成桃木剑的攻击伤害（从物品堆读取，MeleeAttackDamage），致死时以此击杀。
-                BodyDamageService.land(BodyHit
-                        .of(victim, serverWorld.getDamageSources().playerAttack(attacker), attacker,
-                                GameConstants.DeathReasons.KNIFE)
-                        .onLook(attacker, MeleeAttackDamage.of(stack))
-                        .onLanding(() -> serverWorld.sendEntityDamage(victim, serverWorld.getDamageSources().generic()))
-                        .build(), kill);
-            } else {
-                kill.run();
-            }
+            // Each cut is its own attack, struck through the attack core (2026-12-03): the kill in classic mode; on the
+            // body-health pool (owner 2026-11-30) a hit a left Otherworld layer takes whole, and a cut that lands deals
+            // the sword's attack damage (read from the stack, MeleeAttackDamage) to the part the look strikes, this kill
+            // when lethal. The sword owes nothing for a kill.
+            // 每一刀都是经攻击核心打出的一次单独攻击（2026-12-03）：原模式下即击杀；部位血量池上（所有者 2026-11-30）尚存的里世界
+            // 护盾层会把它整个接下，落下的一刀对视线所击部位造成桃木剑的攻击伤害（从物品堆读取，MeleeAttackDamage），致死时以此
+            // 击杀。桃木剑不为击杀欠下任何东西。
+            Attacks.strike(BodyHit
+                    .of(victim, serverWorld.getDamageSources().playerAttack(attacker), attacker,
+                            GameConstants.DeathReasons.KNIFE)
+                    .onLook(attacker, MeleeAttackDamage.of(stack))
+                    .onLanding(() -> serverWorld.sendEntityDamage(victim, serverWorld.getDamageSources().generic()))
+                    .build(), () -> GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE));
         }
         serverWorld.playSound(null, victim.getX(), victim.getY(), victim.getZ(),
                 WatheSounds.ITEM_KNIFE_STAB, SoundCategory.PLAYERS, 1.0F, 1.0F);

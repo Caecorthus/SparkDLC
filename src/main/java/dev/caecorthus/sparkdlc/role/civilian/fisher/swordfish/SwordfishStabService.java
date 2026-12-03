@@ -5,7 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -129,7 +129,7 @@ public final class SwordfishStabService {
         // 以决定持有者是否获得小刀的推击（+0.5 攻击击退）；剑鱼对此回答否，因此它的戳击不带小刀的推击，两端一致。
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
                 attacker != victim && attacker.getMainHandStack().getItem() instanceof SwordfishItem
-                        && victim instanceof ServerPlayerEntity target && BodyDamageService.applies(target));
+                        && victim instanceof ServerPlayerEntity target && Attacks.landsOnPool(target));
     }
 
     /** Called from the server release of {@link SwordfishItem}. / 由剑鱼的服务端松手调用。 */
@@ -222,54 +222,44 @@ public final class SwordfishStabService {
         // This trait check parries non-knife melee too. Query before costs while the exact stack is still nonempty;
         // Q4 consumes an accepted hit even when parried, shielded, revived, or met by Tofana retaliation.
         // 此词条检查也格挡非刀近战；在原栈尚非空、扣费前查询。Q4：有效命中被格挡、护盾、复活或托法娜反击也消耗。
-        boolean parried = SparkTraitsApi.shouldCancelMeleeAttack(attacker, target, stack);
-        // Body-health mode: where the pool covers the target (not a crow stand-in) the fish is consumed only by a
-        // blow that costs a kill (owner, 2026-11-30); a parry still costs it, as Q4 says.
-        // 部位血量模式：血量池覆盖目标（且不是乌鸦替身）时，剑鱼只被付出击杀代价的一击消耗（所有者，2026-11-30）；格挡仍按 Q4
-        // 消耗它。
-        boolean pooled = BladeStrike.poolApplies(target, crowOwner != null);
-        if (!pooled || parried) {
+        if (SparkTraitsApi.shouldCancelMeleeAttack(attacker, target, stack)) {
             consume(attacker, stack);
-        }
-        playStab(attacker, stack, target);
-        if (parried) {
+            playStab(attacker, stack, target);
             return;
         }
-        // The kill call is unchanged; on the pool it runs only for a blow that leaves the pool lethal, and the fish
-        // is consumed right before it there, as it always was before the kill.
-        // 击杀调用保持不变；在血量池上只有使血量池致死的一击才执行它，剑鱼在它之前被消耗，与以往在击杀之前消耗一致。
-        BladeStrike.Result blow = BladeStrike.strike(attacker, target, PROFILE, crowOwner != null, () -> {
-            if (pooled) {
-                consume(attacker, stack);
-            }
-            GameFunctions.killPlayer(target, true, attacker, SparkDlcDeathReasons.SWORDFISH_STAB);
-        });
-        if (blow == BladeStrike.Result.ABSORBED) {
-            // A shield took the blow whole: it costs the fish like a kill. / 护盾整个吸收了这一击：与击杀一样消耗剑鱼。
-            consume(attacker, stack);
-        } else if (blow == BladeStrike.Result.WOUNDED) {
-            // Owner 2026-12-02: a victim who bleeds out of this stab costs what the kill would have cost, at that
-            // death: one fish the attacker still carries, and the friendly-fire rule with the factions read before
-            // the stab. / 所有者 2026-12-02：受害者因这一刺流血而死时，在那次死亡时付出这次击杀本应付出的代价：攻击者仍携带的
-            // 一条剑鱼，以及使用这一刺之前读取的阵营的误伤规则。
-            BladeStrike.whenKillIsPaid(blow, attacker, target, () -> {
-                consumeCarried(attacker, stack);
-                if (SwordfishRules.shouldPunish(attackerFaction, victimFaction, deadBefore,
-                        game.isPlayerDead(target.getUuid()), SparkTraitsApi.isLastStandDeathIntercepted(target),
-                        SparkTraitsApi.isNonFinalKillPending(target, attacker))
-                        && GameFunctions.isPlayerPlayingAndAlive(attacker)
-                        && GameFunctions.isPlayerAliveAndSurvival(attacker)) {
-                    GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
-                }
-            });
-        }
-        if (SwordfishRules.shouldPunish(attackerFaction, victimFaction, deadBefore,
-                game.isPlayerDead(target.getUuid()), SparkTraitsApi.isLastStandDeathIntercepted(target),
-                SparkTraitsApi.isNonFinalKillPending(target, attacker))
-                && GameFunctions.isPlayerPlayingAndAlive(attacker)
-                && GameFunctions.isPlayerAliveAndSurvival(attacker)) {
-            GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
-        }
+        playStab(attacker, stack, target);
+        // One attack (2026-12-03, mode parity): the kill call is unchanged and the fish is consumed right before it,
+        // as it always was before the kill, so on the pool only for a lethal blow and in classic mode for every stab.
+        // A blow a shield took whole costs the fish like a kill (owner, 2026-11-30); a wound owes it to a bleed-out of
+        // that stab (owner 2026-12-02), when the fish is looked for where it is carried; the friendly-fire rule follows a
+        // real death only, with the factions read before the stab, at once or at that bleed-out.
+        // 一次攻击（2026-12-03，模式互通）：击杀调用保持不变，剑鱼在它之前被消耗，与以往在击杀之前消耗一致，因此在血量池上只有致命
+        // 一击、在原模式下每一刺都会消耗。被护盾整个接下的一击与击杀一样消耗剑鱼（所有者，2026-11-30）；伤势把它欠到因这一刺流血而死
+        // 之时（所有者 2026-12-02），届时到剑鱼被携带之处去找它；误伤规则只跟随真实的死亡，使用这一刺之前读取的阵营，立即或在那次
+        // 流血致死时执行。
+        boolean[] consumed = {false};
+        BladeStrike.stab(attacker, target, PROFILE)
+                .throughStandIn(crowOwner != null)
+                .whenKillIsPaid(() -> {
+                    if (!consumed[0]) {
+                        consumed[0] = true;
+                        consumeCarried(attacker, stack);
+                    }
+                })
+                .whenVictimDies(() -> {
+                    if (SwordfishRules.shouldPunish(attackerFaction, victimFaction, deadBefore,
+                            game.isPlayerDead(target.getUuid()), SparkTraitsApi.isLastStandDeathIntercepted(target),
+                            SparkTraitsApi.isNonFinalKillPending(target, attacker))
+                            && GameFunctions.isPlayerPlayingAndAlive(attacker)
+                            && GameFunctions.isPlayerAliveAndSurvival(attacker)) {
+                        GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
+                    }
+                })
+                .strike(() -> {
+                    consumed[0] = true;
+                    consume(attacker, stack);
+                    GameFunctions.killPlayer(target, true, attacker, SparkDlcDeathReasons.SWORDFISH_STAB);
+                });
     }
 
     /**

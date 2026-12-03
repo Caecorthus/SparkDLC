@@ -358,8 +358,17 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   `victim_psycho` (bool); with a killer, `killer_role` (string, same omission),
   `killer_faction` (string), `killer_psycho` (bool), `killer_item` (string,
   `minecraft:air` when empty) and, in the same world only, `distance` (double,
-  blocks). Effective faction is `SparkFactionApi.resolveEffectiveFaction`;
-  psycho is `getPsychoTicks() > 0`. Snapshots live in a per-thread stack keyed
+  blocks). Optional `weapon_reason` (string, owner ruling 5, 2026-12-03): for a
+  death that came later than its attack (a bleed-out on the body-health pool),
+  the death reason of the hit that wounded (`attack.api.DeathCause.weapon()`,
+  `record.DeathRecordEnricher.KEY_WEAPON_REASON`), written only when it differs
+  from `death_reason`, which stays the raw reason (the body, the replay, the
+  Prophecy group); absent for every death at once, so a classic round's record
+  is unchanged. The achievement rules judge a death by it (`Rules.reason`, the
+  非好人 kill counts, 一斧双雕 counting an axe hit whose wound later bled its
+  target out); the lifetime death ways keep the raw reason, bleeding out being a
+  way to die of its own. Effective faction is
+  `SparkFactionApi.resolveEffectiveFaction`; psycho is `getPsychoTicks() > 0`. Snapshots live in a per-thread stack keyed
   by victim and popped in `finally`, so a kill cancelled at HEAD, in
   `KillPlayer.BEFORE` or by the psycho shield records nothing and leaves
   nothing behind, and a kill nested in another kill uses its own snapshot.

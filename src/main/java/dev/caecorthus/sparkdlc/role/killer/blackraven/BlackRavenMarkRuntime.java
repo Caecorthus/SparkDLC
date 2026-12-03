@@ -1,13 +1,21 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven;
 
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.UUID;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 
-/** Settles each delayed Feather Blade mark exactly once. */
+/**
+ * Settles each delayed Feather Blade mark exactly once: its kill is an attack ({@code Attacks.strike}), outright in
+ * both damage modes until the owner gives it pool damage.
+ * 每个延迟的羽刃标记恰好结算一次：其击杀是一次攻击（{@code Attacks.strike}），在所有者给出血量池伤害之前在两种伤害模式下都是直接击杀。
+ */
 public final class BlackRavenMarkRuntime {
     private BlackRavenMarkRuntime() {
     }
@@ -45,10 +53,23 @@ public final class BlackRavenMarkRuntime {
                 killer == null ? null : SparkFactionApi.resolveEffectiveFaction(killer, game),
                 SparkFactionApi.resolveEffectiveFaction(victim, game),
                 game.isPlayerDead(victim.getUuid()));
+        // The mark's kill is an attack, struck through the one entry point (2026-12-03, mode parity) so every
+        // protection answers it the same way in both damage modes. It stays an OUTRIGHT kill in both modes: the owner
+        // has given the mark no damage on the body-health pool yet, so its pool damage awaits his value (then drop
+        // outright() and land that value here). / 标记的击杀是一次攻击，经唯一入口发出（2026-12-03，模式互通），使每项保护在两种
+        // 伤害模式下对它的答复相同。它在两种模式下仍是<b>直接击杀</b>：所有者尚未给出标记在部位血量池上的伤害，其血量池伤害有待
+        // 他给出数值（届时去掉 outright() 并在此落下该数值）。
+        ServerWorld world = victim.getServerWorld();
+        BodyHit mark = BodyHit.of(victim, killer == null ? world.getDamageSources().generic()
+                                : world.getDamageSources().playerAttack(killer), killer,
+                        GameConstants.DeathReasons.KNIFE)
+                .onEachPart(new float[BodyPart.values().length])
+                .outright()
+                .build();
         // Retain the marker UUID even when the online entity lookup fails. / 离线也保留清标前的责任 UUID。
-        dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution.runWith(
-                victim.getServerWorld(), markerUuid,
-                () -> GameFunctions.killPlayer(victim, true, killer, GameConstants.DeathReasons.KNIFE));
+        dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution.runWith(world, markerUuid,
+                () -> Attacks.strike(mark,
+                        () -> GameFunctions.killPlayer(victim, true, killer, GameConstants.DeathReasons.KNIFE)));
         BlackRavenMarkPunishment.afterSettlement(killer, victim, game, snapshot);
     }
 }

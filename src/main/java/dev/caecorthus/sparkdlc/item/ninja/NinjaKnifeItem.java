@@ -9,7 +9,6 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
-import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -86,16 +85,15 @@ public final class NinjaKnifeItem extends Item {
         if (SparkTraitsApi.shouldCancelMeleeAttack(attacker, victim, stack)) {
             return TypedActionResult.fail(stack);
         }
-        // The kill call is unchanged and runs only when the blow leaves the pool lethal (or the pool does not apply);
+        // The kill call is unchanged and runs only when the blow leaves the pool lethal (or the pool does not take it);
         // the 30 s cooldown follows only a blow that costs a kill (owner, 2026-11-30: lethal, or absorbed by a
-        // shield). / 击杀调用保持不变，只在这一击使血量池致死（或血量池不适用）时执行；30 秒冷却只跟随付出击杀代价的一击
-        // （所有者，2026-11-30：致命，或被护盾吸收）。
-        BladeStrike.Result blow = NinjaKnifeBlade.strike(attacker, victim, standIn,
-                () -> GameFunctions.killPlayer(victim, true, attacker, SparkDlcDeathReasons.NINJA_KNIFE_KILL));
-        // A blow the victim survived owes the 30 s for a bleed-out of that blow (owner 2026-12-02).
-        // 受害者承受住的一击把这 30 秒欠到因这一击流血而死之时（所有者 2026-12-02）。
-        BladeStrike.whenKillIsPaid(blow, attacker, victim,
-                () -> attacker.getItemCooldownManager().set(this, KNIFE_COOLDOWN_TICKS));
+        // shield), and a blow the victim survived owes it for a bleed-out of that blow (owner 2026-12-02), declared on
+        // the attack. / 击杀调用保持不变，只在这一击使血量池致死（或血量池不接下它）时执行；30 秒冷却只跟随付出击杀代价的一击
+        // （所有者，2026-11-30：致命，或被护盾吸收），受害者承受住的一击把它欠到因这一击流血而死之时（所有者 2026-12-02），
+        // 声明在攻击上。
+        NinjaKnifeBlade.stab(attacker, victim, standIn)
+                .whenKillIsPaid(() -> attacker.getItemCooldownManager().set(this, KNIFE_COOLDOWN_TICKS))
+                .strike(() -> GameFunctions.killPlayer(victim, true, attacker, SparkDlcDeathReasons.NINJA_KNIFE_KILL));
         return TypedActionResult.consume(stack);
     }
 

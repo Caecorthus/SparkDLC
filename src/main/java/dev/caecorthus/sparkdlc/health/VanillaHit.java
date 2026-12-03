@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.health;
 
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import net.minecraft.util.Identifier;
 
 /**
@@ -24,9 +25,24 @@ public interface VanillaHit {
     Identifier deathReason();
 
     /**
-     * Right before the hit is settled: before any {@link BodyHitRule} is asked about it and before it lands on the
+     * Declares on the blow this hit is about to become what the weapon owes for it ({@link BodyHit.Builder#whenKillIsPaid},
+     * {@link BodyHit.Builder#whenVictimDies}, {@link BodyHit.Builder#onOutcome}), so that the landing settles it once the
+     * outcome is final and a wound that bleeds out later pays it by itself (owner ruling 5, 2026-12-03). Called once
+     * per blow, while it is built, before {@link #beforeLanding}; also for a blow that only repeats one a vanilla shield
+     * stopped ({@code BodyDamageService.landAfterVanillaBlock}), which {@link #beforeLanding} is never called for. Does
+     * nothing by default.
+     * 在这次受击即将成为的那一击上声明武器为它欠下的东西（{@link BodyHit.Builder#whenKillIsPaid}、
+     * {@link BodyHit.Builder#whenVictimDies}、{@link BodyHit.Builder#onOutcome}），由落点在结局确定后结算，之后流血致死的伤口
+     * 也会自行支付（所有者裁决 5，2026-12-03）。每一击在构造时调用一次，早于 {@link #beforeLanding}；只是重复一次被原版盾挡下的
+     * 受击时（{@code BodyDamageService.landAfterVanillaBlock}）同样调用，而那时从不调用 {@link #beforeLanding}。默认不做任何事。
+     */
+    default void declare(BodyHit.Builder blow) {
+    }
+
+    /**
+     * Right before the hit is settled: before any {@link ProtectionRule} is asked about it and before it lands on the
      * pool. Also called for a hit that is then voided or absorbed.
-     * 这次受击结算之前：早于就它询问任何 {@link BodyHitRule}，也早于它落到血量池。之后被判无效或被吸收的受击同样会调用。
+     * 这次受击结算之前：早于就它询问任何 {@link ProtectionRule}，也早于它落到血量池。之后被判无效或被吸收的受击同样会调用。
      */
     default void beforeLanding() {
     }
@@ -38,6 +54,6 @@ public interface VanillaHit {
      * 这次受击结算之后；{@code outcome} 即 {@link BodyDamageService#land} 的返回值：无效、被护盾吸收、受伤或致死——致死时
      * Wathe 的击杀（无论落定还是被取消）此时已经执行。
      */
-    default void landed(BodyHitOutcome outcome) {
+    default void landed(AttackOutcome outcome) {
     }
 }

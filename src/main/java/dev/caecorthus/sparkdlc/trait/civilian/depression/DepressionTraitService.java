@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.civilian.depression;
 
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.faction.economy.FactionEconomyRules;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.economy.EffectiveEconomyRules;
@@ -261,7 +262,10 @@ public final class DepressionTraitService {
                 GameWorldComponent game = GameWorldComponent.KEY.get(victim.getWorld());
                 Role victimRole = game == null ? null : game.getRole(victim);
                 Collection<Identifier> victimTraits = TraitPlayerComponent.KEY.get(victim).getActiveTraitIds();
-                if (DepressionRules.shouldPunishDepressionPsychoBatKill(true, deathReason, victimRole, victimTraits)
+                // Judged by the weapon of the death cause: a civilian who bleeds out of the psycho bat's wound is its
+                // kill. / 按死因的武器评判：因疯魔球棒的伤口流血而死的好人算作它的击杀。
+                Identifier weapon = DeathCause.of(victim, deathReason).weapon();
+                if (DepressionRules.shouldPunishDepressionPsychoBatKill(true, weapon, victimRole, victimTraits)
                         && GameFunctions.isPlayerPlayingAndAlive(killer)) {
                     GameFunctions.killPlayer(killer, true, null, GameConstants.DeathReasons.SHOT_INNOCENT, true);
                 }

@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.faction.target;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.faction.api.PlayerAffectExemption;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -24,6 +27,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 以 {@link PlayerAffectExemption} 注册。
  */
 public final class PlayerAffectGuard {
+    /**
+     * The player-affect veto as a protection (an immunity), the faction core's own. Not saved, not on the wire.
+     * 玩家影响否决作为一项保护（免疫），属于阵营核心自身。不保存，也不上线路。
+     */
+    public static final Identifier PROTECTION = SparkDLC.id("faction_veto");
+
     // Asked in registration order, first true wins. Copy-on-write like the policy list: a check iterates a snapshot.
     // 按注册顺序询问，第一个 true 生效。与策略列表一样写时复制：检查遍历快照。
     private static final List<PlayerAffectExemption> EXEMPTIONS = new CopyOnWriteArrayList<>();
@@ -38,6 +47,21 @@ public final class PlayerAffectGuard {
      */
     public static void registerExemption(PlayerAffectExemption exemption) {
         EXEMPTIONS.add(Objects.requireNonNull(exemption, "exemption"));
+    }
+
+    /**
+     * The veto as an immunity, the same in both damage modes ({@code SparkDLC#registerProtections}): an attack a player
+     * answers for is voided where {@link #allows} refuses its death reason; an attack nobody answers for is never
+     * asked. Its classic hook is {@code mixin.faction.GameFunctionsPlayerAffectMixin} (HEAD 1000), which asks it
+     * through {@code ClassicProtection}; the rift door and Wraith isolation are among the policies it asks.
+     * 否决作为一项免疫，两种伤害模式相同（{@code SparkDLC#registerProtections}）：凡有玩家负责、而 {@link #allows} 拒绝其死因的
+     * 攻击判为无效；无人负责的攻击从不询问。其原模式钩子是 {@code mixin.faction.GameFunctionsPlayerAffectMixin}（HEAD 1000），经
+     * {@code ClassicProtection} 询问它；裂隙门与冤魂隔离都在它询问的策略之中。
+     */
+    public static ProtectionAnswer answer(Attack attack) {
+        return attack.killer() != null && !allows(attack.killer(), attack.victim(), attack.deathReason())
+                ? ProtectionAnswer.voided()
+                : ProtectionAnswer.pass();
     }
 
     public static boolean allows(PlayerEntity actor, PlayerEntity target, Identifier actionId) {

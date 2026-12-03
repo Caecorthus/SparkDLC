@@ -74,9 +74,11 @@ final class RoleKitRecordRules {
     /**
      * 一斧双雕: as the Bandit, one throwing axe kills 2 players: an axe I threw as the Bandit
      * ({@code sparkdlc:throwing_axe_throw}) has hits on two different players with {@code killed} set (its hits
-     * repeat the throw's {@code throw_id}). A hit a shield, vest or fake death stopped is not {@code killed}.
+     * repeat the throw's {@code throw_id}), or whose wound later bled the player out ({@link #bledOut}). A hit a
+     * shield, vest or fake death stopped is not {@code killed}.
      * 以强盗身份用一把飞斧杀死 2 名玩家：一把我以强盗身份扔出的飞斧（{@code sparkdlc:throwing_axe_throw}）对两名不同玩家的命中都带
-     * {@code killed}（命中记录沿用投掷的 {@code throw_id}）。被护盾、防弹衣或假死挡下的命中不算 {@code killed}。
+     * {@code killed}（命中记录沿用投掷的 {@code throw_id}），或其伤口之后让该玩家流血而死（{@link #bledOut}）。被护盾、防弹衣或
+     * 假死挡下的命中不算 {@code killed}。
      */
     static boolean oneAxeTwoKills(AchievementContext context) {
         UUID self = context.self();
@@ -87,12 +89,43 @@ final class RoleKitRecordRules {
                 myAxes.add(axe);
             }
         }
-        List<MatchEvent> kills = context.timeline().events(THROWING_AXE_HIT).stream()
-                .filter(hit -> hit.bool("killed") && hit.target() != null && !hit.target().equals(self))
+        List<MatchEvent> hits = context.timeline().events(THROWING_AXE_HIT);
+        Set<MatchEvent> bledOut = bledOut(context, hits);
+        List<MatchEvent> kills = hits.stream()
+                .filter(hit -> (hit.bool("killed") || bledOut.contains(hit))
+                        && hit.target() != null && !hit.target().equals(self))
                 .toList();
         return myAxes.stream().anyMatch(axe -> kills.stream()
                 .filter(hit -> axe.equals(hit.uuid("throw_id")))
                 .map(MatchEvent::target).distinct().count() >= AXE_KILLS);
+    }
+
+    /**
+     * The axe hits whose wound later bled their target out (owner ruling 5, 2026-12-03: a bleed-out is the kill of the
+     * weapon that wounded): for each death that came later than its attack ({@link Rules#WEAPON_REASON} present) by a
+     * throwing axe, the latest axe hit by the same thrower on the same player at or before it.
+     * 伤口之后让目标流血而死的飞斧命中（所有者裁决 5，2026-12-03：流血致死是造成伤口的武器的击杀）：对每次晚于其攻击（带有
+     * {@link Rules#WEAPON_REASON}）、武器为飞斧的死亡，取同一投掷者在它之前（含同刻）对同一玩家的最近一次飞斧命中。
+     */
+    private static Set<MatchEvent> bledOut(AchievementContext context, List<MatchEvent> hits) {
+        Set<MatchEvent> bledOut = new HashSet<>();
+        for (MatchEvent death : context.timeline().events(MatchEvent.DEATH)) {
+            if (!death.has(Rules.WEAPON_REASON) || !Rules.reason(death, NoellesKillerRules.THROWING_AXE)
+                    || death.actor() == null || death.target() == null) {
+                continue;
+            }
+            MatchEvent latest = null;
+            for (MatchEvent hit : hits) {
+                if (hit.tick() <= death.tick() && death.actor().equals(hit.actor())
+                        && death.target().equals(hit.target()) && (latest == null || hit.tick() >= latest.tick())) {
+                    latest = hit;
+                }
+            }
+            if (latest != null) {
+                bledOut.add(latest);
+            }
+        }
+        return bledOut;
     }
 
     // ---- Attendant 乘务员 ----

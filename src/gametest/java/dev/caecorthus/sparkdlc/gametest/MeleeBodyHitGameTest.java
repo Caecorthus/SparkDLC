@@ -9,7 +9,7 @@ import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
@@ -862,14 +862,14 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
             attackerTraits.setActiveTraits(List.of(StandsFirmTrait.ID), TraitAssignmentReason.INTERNAL);
             BodyHit refused = BodyHit.of(attacker, attacker.getDamageSources().playerAttack(victim), victim,
                     GameConstants.DeathReasons.KNIFE).on(EnumSet.of(BodyPart.CHEST), 0.1F).build();
-            check(BodyDamageService.land(refused) == BodyHitOutcome.VOIDED, "Stands Firm voids the hit");
+            check(BodyDamageService.land(refused) == AttackOutcome.VOIDED, "Stands Firm voids the hit");
             check(!byUser.containsKey(attacker.getUuid()) && !byVictim.containsKey(victim.getUuid()),
                     "a hit Stands Firm voids still interrupts the strangle");
             attackerTraits.clearActiveTraits(TraitRemovalReason.INTERNAL);
             strangle(round, byUser, byVictim);
             BodyHit byVictimHit = BodyHit.of(attacker, attacker.getDamageSources().playerAttack(victim), victim,
                     GameConstants.DeathReasons.KNIFE).on(EnumSet.of(BodyPart.CHEST), 0.1F).build();
-            check(BodyDamageService.land(byVictimHit) == BodyHitOutcome.WOUNDED, "the hit on the strangler wounds");
+            check(BodyDamageService.land(byVictimHit) == AttackOutcome.WOUNDED, "the hit on the strangler wounds");
             check(!byUser.containsKey(attacker.getUuid()) && !byVictim.containsKey(victim.getUuid()),
                     "and interrupts the strangle");
         } finally {

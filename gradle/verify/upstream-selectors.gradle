@@ -1557,6 +1557,21 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
         ],
         [
+                // The psycho armour's classic pierce, a native layer, at Wathe's armour read (first getArmour: the absorb
+                // check, after the layers above), so the armour is spent last, as on the pool (2026-12-03).
+                // 疯魔护甲（原生护盾层）在原模式下的穿透，挂在 Wathe 读取护甲之处（第一次 getArmour：吸收判定，位于上面各护盾层之后），
+                // 因此护甲最后被消耗，与血量池一致（2026-12-03）。
+                configName: "role.civilian.usec.GameFunctionsUsecPsychoArmourMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/civilian/usec/GameFunctionsUsecPsychoArmourMixin.class",
+                handler: "sparkdlc\$pierceNativePsychoArmour",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;",
+                selector: "killPlayer(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V",
+                atTarget: "Ldev/doctor4t/wathe/cca/PlayerPsychoComponent;getArmour()I",
+                providerEntry: "dev/doctor4t/wathe/game/GameFunctions.class",
+                providerMethod: "killPlayer",
+                providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
+        ],
+        [
                 // Specter Otherworld knife drop: HEAD 900, before the default-1000 knife guards (rejected targets only).
                 // 幽魂里世界刀刺丢弃：HEAD 900，先于默认 1000 的刀守卫（仅被拒绝的目标）。
                 configName: "role.killer.specter.SpecterOtherworldKnifeMixin",
@@ -1878,13 +1893,16 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "()I"
         ],
         [
-                // Dream strength: wraps the whole five-argument killPlayer.
-                // 巨幕力量：包装整个五参数 killPlayer。
-                configName: "role.killer.dream.GameFunctionsDreamStrengthMixin",
-                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/killer/dream/GameFunctionsDreamStrengthMixin.class",
-                handler: "sparkdlc\$applyStrength",
+                // Attack core (2026-12-03): the outermost wrap of the five-argument killPlayer, priority 3000, outside the
+                // traits' 2000 (a higher priority wraps a lower one); it opens the classic attack of every kill call.
+                // 攻击核心（2026-12-03）：五参 killPlayer 最外层的包装，优先级 3000，位于词条的 2000 之外（较高优先级包住较低的）；
+                // 为每次击杀调用打开原模式攻击。
+                configName: "attack.GameFunctionsAttackMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/attack/GameFunctionsAttackMixin.class",
+                handler: "sparkdlc\$openAttack",
                 annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
                 selector: "killPlayer(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V",
+                priority: 3000,
                 providerEntry: "dev/doctor4t/wathe/game/GameFunctions.class",
                 providerMethod: "killPlayer",
                 providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"

@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.silencer;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
-import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.KnifeStabTargets;
@@ -84,14 +83,18 @@ public final class SilencerKnifeService {
 
         // A Coroner in a Silencer body stabs like a real Silencer: no innocent-kill "小脑".
         // 验尸官顶着静语者尸体刀人与真静语者一致，杀到好人也不会“小脑”。
-        BladeStrike.Result blow = WatheKnife.strike(player, target, standIn,
-                () -> GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE));
+        // The cooldown is the price of a kill, declared on the attack (one attack in both modes, 2026-12-03): a blow
+        // that costs a kill pays it (the outright kill where the pool does not take the stab, a lethal blow or one a
+        // shield took whole where it does; one an immunity voided pays nothing), once the kill has run, before the
+        // swing; a blow the victim survived owes it for a bleed-out of that blow (owner 2026-12-02).
+        // 冷却是击杀的代价，声明在攻击上（两种模式下同一次攻击，2026-12-03）：付出击杀代价的一击支付它（血量池不接下这一刺时即
+        // 直接击杀，接下时为致命一击或被护盾整个接下的一击；被免疫判为无效的一击不支付），在击杀执行之后、挥手之前；受害者承受住的
+        // 一击把它欠到因这一击流血而死之时（所有者 2026-12-02）。
+        WatheKnife.stab(player, target)
+                .throughStandIn(standIn)
+                .whenKillIsPaid(() -> applyWatheKnifeCooldown(player, gameComponent))
+                .strike(() -> GameFunctions.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE));
         player.swingHand(heldKnifeHand(player));
-        // The cooldown is the price of a kill: every stab where the pool does not apply, only a lethal blow where it
-        // does. / 冷却是击杀的代价：血量池不适用时每一刺都付，适用时只有致命一击才付。
-        // A blow the victim survived owes it for a bleed-out of that blow (owner 2026-12-02).
-        // 受害者承受住的一击把它欠到因这一击流血而死之时（所有者 2026-12-02）。
-        BladeStrike.whenKillIsPaid(blow, player, target, () -> applyWatheKnifeCooldown(player, gameComponent));
         return true;
     }
 

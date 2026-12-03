@@ -1,13 +1,14 @@
 package dev.caecorthus.sparkdlc.gametest;
 
+import dev.caecorthus.sparkdlc.attack.api.ProtectionDecision;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
-import dev.caecorthus.sparkdlc.health.BodyHitDispatch;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
-import dev.caecorthus.sparkdlc.health.BodyHitRule;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
+import dev.caecorthus.sparkdlc.attack.ProtectionDispatch;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionRule;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
@@ -661,24 +662,24 @@ public final class MedicalItemsGameTest implements FabricGameTest {
         Round round = new Round(context, "resistance");
         try {
             round.begin(true);
-            check(hitChest(round) == BodyHitOutcome.WOUNDED && round.body.health(BodyPart.CHEST) == 45,
+            check(hitChest(round) == AttackOutcome.WOUNDED && round.body.health(BodyPart.CHEST) == 45,
                     "40 without Resistance");
             round.body.restoreAll();
             // A source that is not a medical item: the command's way. / 不是医疗物品的来源：与指令相同的方式。
             round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 0));
-            check(hitChest(round) == BodyHitOutcome.WOUNDED && round.body.health(BodyPart.CHEST) == 53,
+            check(hitChest(round) == AttackOutcome.WOUNDED && round.body.health(BodyPart.CHEST) == 53,
                     "32 with Resistance I: " + round.body.health(BodyPart.CHEST));
             round.body.restoreAll();
             round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 1));
-            check(hitChest(round) == BodyHitOutcome.WOUNDED && round.body.health(BodyPart.CHEST) == 61,
+            check(hitChest(round) == AttackOutcome.WOUNDED && round.body.health(BodyPart.CHEST) == 61,
                     "24 with Resistance II: " + round.body.health(BodyPart.CHEST));
             float[] amounts = new float[BodyPart.values().length];
             amounts[BodyPart.HEAD.ordinal()] = 2.0F;
             amounts[BodyPart.LEFT_LEG.ordinal()] = 3.0F;
-            BodyHitOutcome each = BodyDamageService.damageEachPartThroughArmor(round.player, amounts,
+            AttackOutcome each = BodyDamageService.damageEachPartThroughArmor(round.player, amounts,
                     round.world.getDamageSources().generic(), round.other, GameConstants.DeathReasons.KNIFE, () -> {
                     });
-            check(each == BodyHitOutcome.WOUNDED && round.body.health(BodyPart.HEAD) == 23
+            check(each == AttackOutcome.WOUNDED && round.body.health(BodyPart.HEAD) == 23
                     && round.body.health(BodyPart.LEFT_LEG) == 47, "every part ×0.6: "
                     + round.body.health(BodyPart.HEAD) + " / " + round.body.health(BodyPart.LEFT_LEG));
             BodyConditions.strain(round.player, BodyPart.LEFT_ARM, 20);
@@ -689,12 +690,12 @@ public final class MedicalItemsGameTest implements FabricGameTest {
                     .on(EnumSet.of(BodyPart.CHEST), 2.0F).withoutWeapon().build();
             BodyHit kill = BodyHit.of(round.player, sources.genericKill(), null, GameConstants.DeathReasons.VANILLA_DEATH)
                     .on(EnumSet.of(BodyPart.CHEST), 2.0F).withoutWeapon().build();
-            check(MedicalEffects.answerResistanceHit(generic).factor(BodyPart.ABDOMEN) == 0.6F
-                    && MedicalEffects.answerResistanceHit(kill).factor(BodyPart.ABDOMEN) == 1.0F,
+            check(MedicalEffects.answerResistanceHit(generic).factor(BodyPart.ABDOMEN.ordinal()) == 0.6F
+                    && MedicalEffects.answerResistanceHit(kill).factor(BodyPart.ABDOMEN.ordinal()) == 1.0F,
                     "BYPASSES_RESISTANCE (/kill) is not reduced");
             BodyHit starve = BodyHit.of(round.player, sources.starve(), null, GameConstants.DeathReasons.VANILLA_DEATH)
                     .on(EnumSet.of(BodyPart.CHEST), 2.0F).withoutWeapon().build();
-            check(MedicalEffects.answerResistanceHit(starve).kind() == BodyHitAnswer.Kind.PASS,
+            check(MedicalEffects.answerResistanceHit(starve).kind() == ProtectionAnswer.Kind.PASS,
                     "BYPASSES_EFFECTS (starvation) is not reduced, as vanilla returns before any effect");
 
             // A small hit spread over the whole body is scaled as a whole, not rounded up to a point per part.
@@ -709,40 +710,40 @@ public final class MedicalItemsGameTest implements FabricGameTest {
                 BodyHit spread = BodyHit.of(round.player, sources.generic(), null,
                         GameConstants.DeathReasons.VANILLA_DEATH).on(EnumSet.allOf(BodyPart.class), 1.0F)
                         .withoutWeapon().build();
-                BodyHitOutcome outcome = BodyDamageService.land(spread);
+                AttackOutcome outcome = BodyDamageService.land(spread);
                 int lost = round.body.totalMaxHealth() - round.body.totalHealth();
-                check(outcome == BodyHitOutcome.WOUNDED && lost == row[1], "a 1.0 hit on the whole body at amplifier "
+                check(outcome == AttackOutcome.WOUNDED && lost == row[1], "a 1.0 hit on the whole body at amplifier "
                         + row[0] + " takes " + row[1] + ": " + lost);
             }
 
             round.body.restoreAll();
             round.player.removeStatusEffect(StatusEffects.RESISTANCE);
             round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 4));
-            check(hitChest(round) == BodyHitOutcome.VOIDED && round.body.health(BodyPart.CHEST) == 85,
+            check(hitChest(round) == AttackOutcome.VOIDED && round.body.health(BodyPart.CHEST) == 85,
                     "Resistance V: the hit is void");
             // Void at the immunity stage: a shield after it is never asked and spends no layer; at II it is.
             // 在免疫阶段即无效：其后的护盾不会被询问、也不消耗任何一层；抗性提升 II 时则会询问。
             int[] asked = {0};
-            BodyHitRule shield = hit -> {
+            ProtectionRule shield = hit -> {
                 asked[0]++;
-                return BodyHitAnswer.absorbed();
+                return ProtectionAnswer.absorbed();
             };
             BodyHit knife = BodyHit.of(round.player, sources.generic(), round.other, GameConstants.DeathReasons.KNIFE)
                     .on(EnumSet.of(BodyPart.CHEST), 4.0F).build();
             check(knife.offeredToShields(), "a knife hit is offered to the shields");
-            BodyHitDispatch.Decision immune = BodyHitDispatch.decide(List.of(MedicalEffects::answerResistanceHit),
+            ProtectionDecision immune = ProtectionDispatch.decide(List.of(MedicalEffects::answerResistanceHit),
                     List.of(shield), knife);
-            check(MedicalEffects.answerResistanceHit(knife).kind() == BodyHitAnswer.Kind.VOIDED
-                    && immune.verdict() == BodyHitDispatch.Verdict.VOIDED && !immune.shieldsAsked() && asked[0] == 0
+            check(MedicalEffects.answerResistanceHit(knife).kind() == ProtectionAnswer.Kind.VOIDED
+                    && immune.verdict() == ProtectionDecision.Verdict.VOIDED && !immune.shieldsAsked() && asked[0] == 0
                     && immune.layersSpent() == 0, "Resistance V voids before the shields: " + immune);
             round.player.removeStatusEffect(StatusEffects.RESISTANCE);
             round.player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 1));
-            BodyHitDispatch.Decision scaled = BodyHitDispatch.decide(List.of(MedicalEffects::answerResistanceHit),
+            ProtectionDecision scaled = ProtectionDispatch.decide(List.of(MedicalEffects::answerResistanceHit),
                     List.of(shield), knife);
-            check(scaled.verdict() == BodyHitDispatch.Verdict.ABSORBED && asked[0] == 1,
+            check(scaled.verdict() == ProtectionDecision.Verdict.ABSORBED && asked[0] == 1,
                     "Resistance II only scales: the shield is still asked");
             round.player.removeStatusEffect(StatusEffects.RESISTANCE);
-            check(MedicalEffects.answerResistanceHit(generic).factor(BodyPart.CHEST) == 1.0F, "no Resistance: passes");
+            check(MedicalEffects.answerResistanceHit(generic).factor(BodyPart.CHEST.ordinal()) == 1.0F, "no Resistance: passes");
         } finally {
             round.restore();
         }
@@ -895,7 +896,7 @@ public final class MedicalItemsGameTest implements FabricGameTest {
     }
 
     /** 40 on the chest by a knife. / 刀对胸部造成 40 点。 */
-    private static BodyHitOutcome hitChest(Round round) {
+    private static AttackOutcome hitChest(Round round) {
         return BodyDamageService.damage(round.player, EnumSet.of(BodyPart.CHEST), 40, round.other,
                 GameConstants.DeathReasons.KNIFE);
     }

@@ -4,7 +4,6 @@ import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Which kills the Bodyguard's vest and Democracy Shield stop (owner-confirmed table, 2026-10-07). Kills are told apart
@@ -12,6 +11,12 @@ import java.util.Set;
  * because their roles used to live in another jar) are value-compared here and never passed back to their owners.
  * 保镖防弹衣与民主盾牌能挡哪些击杀（所有者确认的表，2026-10-07）。按死因区分；这些 id（Wathe 的、NoellesRoles 的，以及本模组
  * 自己的——后者仍用字符串重建，部分是因为所属职业曾在另一个 jar 中）在这里只做值比较，从不回传给其所有者。
+ *
+ * <p>The table is asked about an attack's own reason, never a death cause ({@code attack.api.DeathCause}): the vest
+ * and the shield answer attacks, and the kill of a bleed-out is no attack (owner ruling 1, 2026-12-03: shields cannot
+ * save a player from bleeding out), so {@code sparkdlc:bleed_out} rightly finds nothing here.
+ * 这张表按攻击自身的死因查询，而非解析后的死因（{@code attack.api.DeathCause}）：防弹衣与盾回答的是攻击，而流血致死的击杀不是
+ * 攻击（所有者裁决 1，2026-12-03：护盾不能救流血至死的玩家），因此 {@code sparkdlc:bleed_out} 在这里理应查不到任何东西。</p>
  */
 public final class BodyguardProtectionRules {
     /** Where the shield measures the attack from. / 盾判定攻击方向时取的来源位置。 */
@@ -42,16 +47,6 @@ public final class BodyguardProtectionRules {
     private static final Identifier BOMB = Identifier.of("noellesroles", "bomb");
     private static final Identifier SAVIOR_PISTOL_KILL = Identifier.of("sparkdlc", "savior_pistol_kill");
     private static final Identifier SAVIOR_LIGHTSABER_KILL = Identifier.of("sparkdlc", "lightsaber_kill");
-    /**
-     * Kill reasons settled by the Savior's {@code SaviorRules.settleKill}, which retries {@code killPlayer} up to ten
-     * times in one server tick so that each retry spends one protection layer. A shield block of such a hit stops the
-     * whole hit: same-tick retries with the same victim, killer and reason are blocked again at no cost
-     * ({@link BodyguardSettlementMemo}). Every other reason keeps one block per {@code killPlayer} call.
-     * 由救世主的 {@code SaviorRules.settleKill} 结算的死因：它在同一服务端刻内最多重试 10 次 {@code killPlayer}，
-     * 每次重试消耗一层保护。盾挡下这样的一击就挡下整击：同一刻内受害者、击杀者与死因都相同的重试再次被免费挡下
-     * （{@link BodyguardSettlementMemo}）。其他死因仍然每次 {@code killPlayer} 调用各自结算。
-     */
-    private static final Set<Identifier> SAME_TICK_SETTLEMENTS = Set.of(SAVIOR_PISTOL_KILL, SAVIOR_LIGHTSABER_KILL);
     private static final Map<Identifier, Protection> TABLE = Map.ofEntries(
             Map.entry(Identifier.of("wathe", "knife_stab"), new Protection(true, BLOCK, Source.MELEE)),
             Map.entry(Identifier.of("wathe", "gun_shot"), PHYSICAL),
@@ -79,9 +74,9 @@ public final class BodyguardProtectionRules {
             // 一样按枪击处理（防弹衣与盾都能挡下；协调者 2026-11-17 决定）。
             Map.entry(Identifier.of("sparkdlc", "sphinx_hao_fist"), PHYSICAL),
             // The Savior's pistol and lightsaber kills (SparkWitch PR #200): the shield blocks them, the vest does
-            // not (owner 2026-11-09, "盾可以挡住它的击杀"). One hit is one settlement per tick, see SAME_TICK_SETTLEMENTS.
-            // 救世主的手枪与光剑击杀（SparkWitch PR #200）：盾能挡，防弹衣不能（所有者 2026-11-09，
-            // “盾可以挡住它的击杀”）。一次命中在同一刻内只结算一次，见 SAME_TICK_SETTLEMENTS。
+            // not (owner 2026-11-09, "盾可以挡住它的击杀"). Each hit is one attack piercing nine layers, which the
+            // shield, a barrier, stops whole. / 救世主的手枪与光剑击杀（SparkWitch PR #200）：盾能挡，防弹衣不能（所有者
+            // 2026-11-09，“盾可以挡住它的击杀”）。每次命中都是击穿九层的一次攻击，而盾作为屏障把它整个挡下。
             Map.entry(SAVIOR_PISTOL_KILL, new Protection(false, BLOCK, Source.ATTACKER)),
             Map.entry(SAVIOR_LIGHTSABER_KILL, new Protection(false, BLOCK, Source.MELEE)),
             // Party Animal's Partygoer: a worn vest is one layer it chews through (one 5 s bite); a raised shield can't
@@ -111,14 +106,6 @@ public final class BodyguardProtectionRules {
             return BodyguardRules.SHIELD_AXMC_AP_POINTS;
         }
         return protection.shieldPoints();
-    }
-
-    /**
-     * Whether a shield block of this kill also covers same-tick retries of the same hit (see SAME_TICK_SETTLEMENTS).
-     * 盾挡下这次击杀后，是否同时覆盖同一刻内对同一击的重试（见 SAME_TICK_SETTLEMENTS）。
-     */
-    public static boolean settlesOncePerTick(@Nullable Identifier deathReason) {
-        return deathReason != null && SAME_TICK_SETTLEMENTS.contains(deathReason);
     }
 
     /**

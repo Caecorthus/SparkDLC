@@ -1,6 +1,10 @@
 package dev.caecorthus.sparkdlc.role.civilian.knight.duel;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
 import dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
@@ -16,19 +20,31 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Set;
 
 /**
- * Duel interference rule: while the duel variable ({@link KnightDuelWorldComponent#active()} is 1), a player outside
- * the pair whose human-caused lethal death reason is in {@link #HUMAN_LETHAL_REASONS} kills a duelist is force-killed
- * with {@link SparkDlcDeathReasons#DUEL_INTERFERENCE}. Ordinary non-lethal hits and non-damage kills never trigger
- * it. The attacker's kill is forced and trait-terminal, so their traits and every shield are bypassed; the
- * victim's damage still resolves. When the interferer is good for the Knight and kills the Knight's target, the Knight
- * dies as well, with {@link SparkDlcDeathReasons#DUEL_TARGET_STOLEN}.
- * 决斗干扰规则：决斗变量（{@link KnightDuelWorldComponent#active()} 为 1）期间，局外玩家以
- * {@link #HUMAN_LETHAL_REASONS} 中的人为致死原因击杀决斗者时，会以
- * {@link SparkDlcDeathReasons#DUEL_INTERFERENCE} 强制击杀该玩家。普通非致命攻击与非伤害类死亡不会触发。攻击者的
- * 死亡为强制且是词条的终结原因，绕过其词条与一切护盾；受害者的伤害仍正常结算。若干扰者对骑士而言是好人且杀死了骑士的决斗
- * 目标，骑士也会以 {@link SparkDlcDeathReasons#DUEL_TARGET_STOLEN} 死亡。
+ * Duel interference rule: while the duel variable ({@link KnightDuelWorldComponent#active()} is 1), an attack on a
+ * duelist by a player outside the pair, with a human-caused lethal reason ({@link #HUMAN_LETHAL_REASONS}), gets its
+ * attacker force-killed with {@link SparkDlcDeathReasons#DUEL_INTERFERENCE}. Since 2026-12-03 (mode parity, owner
+ * ruling 3, "这个也改") this is a protection that never voids ({@link #answer}), asked before any shield in both damage
+ * modes, so a third party's attack is punished even when a shield then stops it, on the pool a wound included. Ordinary
+ * non-lethal hits (the Saint's shot) and non-damage kills never trigger it. The attacker's kill is forced and
+ * trait-terminal, so their traits and every shield are bypassed; the victim's damage still resolves. When the
+ * interferer is good for the Knight and the Knight's target really dies of the interference, the Knight dies as well,
+ * with {@link SparkDlcDeathReasons#DUEL_TARGET_STOLEN} ({@link #atKill}, {@link #afterKill}). Both judge a death by
+ * its weapon ({@code DeathCause}, owner ruling 5): a bleed-out from a third party's wound counts as that weapon.
+ * 决斗干扰规则：决斗变量（{@link KnightDuelWorldComponent#active()} 为 1）期间，局外玩家以 {@link #HUMAN_LETHAL_REASONS} 中的人为
+ * 致死原因攻击决斗者时，会以 {@link SparkDlcDeathReasons#DUEL_INTERFERENCE} 强制击杀该玩家。自 2026-12-03（模式互通，所有者裁决 3，
+ * 「这个也改」）起，这是一项从不判无效的保护（{@link #answer}），在两种伤害模式下都先于任何护盾询问，因此第三方的攻击即使随后被
+ * 护盾挡下也会受罚，在血量池上一次伤势同样如此。普通非致命攻击（圣徒的枪击）与非伤害类死亡不会触发。攻击者的死亡为强制且是词条的
+ * 终结原因，绕过其词条与一切护盾；受害者的伤害仍正常结算。若干扰者对骑士而言是好人、且骑士的决斗目标确实死于这次干扰，骑士也会以
+ * {@link SparkDlcDeathReasons#DUEL_TARGET_STOLEN} 死亡（{@link #atKill}、{@link #afterKill}）。两者都按武器评判一次死亡
+ * （{@code DeathCause}，所有者裁决 5）：第三方造成的伤口引发的流血致死算作那件武器的击杀。
  */
 public final class KnightDuelInterference {
+    /**
+     * The duel interference as a protection (an immunity that never voids). Not saved, not on the wire.
+     * 决斗干扰作为一项保护（从不判无效的免疫）。不保存，也不上线路。
+     */
+    public static final Identifier PROTECTION = SparkDLC.id("knight_duel_interference");
+
     /**
      * Human-caused lethal reasons from this pack: Wathe weapon damage, every player-caused kill of the mod's own
      * roles, the role-kit kills, and the NoellesRoles attacks reachable here (the Bomber kit's bomber drone credits
@@ -79,24 +95,43 @@ public final class KnightDuelInterference {
     }
 
     /**
-     * Called from the {@code killPlayer} HEAD mixin: this method is the exact point where Wathe turns a would-be lethal
-     * blow into a kill, before every protection listener. The kill itself is never cancelled here; only the attacker is
-     * punished. The death reason must be one of the human-caused lethal reasons above.
-     * 由 {@code killPlayer} 的 HEAD mixin 调用：这是 Wathe 把可能致死的伤害转为击杀的确切位置，早于所有保护监听。
-     * 这里绝不取消击杀本身，只处死攻击者。死因必须属于上面的人为致死原因集合。
+     * The interference as a protection that never voids, the same in both damage modes
+     * ({@code SparkDLC#registerProtections}, at the place of its classic hook: HEAD 1000, its config entry after the
+     * Jester's fake corpse, before the Rope's interrupt; {@code GameFunctionsKnightDuelInterferenceMixin} asks it through
+     * {@code ClassicProtection}): an attack that interferes with the duel ({@link #interferes}, judged by the attack's
+     * own weapon) punishes its attacker at once, before any shield is asked, so also when a shield then stops it (owner
+     * ruling 3 of 2026-12-03). An attack an earlier immunity voided never reaches it. Always {@code pass}: the victim's
+     * own protections still answer.
+     * 干扰作为一项从不判无效的保护，两种伤害模式相同（{@code SparkDLC#registerProtections}，位于其原模式钩子的位置：HEAD 1000，
+     * 配置条目在小丑假尸体之后、绳索打断之前；{@code GameFunctionsKnightDuelInterferenceMixin} 经 {@code ClassicProtection} 询问它）：
+     * 干扰决斗的攻击（{@link #interferes}，按攻击自身的武器评判）立即处死其攻击者，先于任何护盾被询问，因此随后被护盾挡下时同样如此
+     * （所有者 2026-12-03 裁决 3）。被更早的免疫判为无效的攻击到不了这里。总是答复 {@code pass}：受害者自己的保护仍会作答。
      */
-    public static @Nullable ServerPlayerEntity onKillPlayer(ServerPlayerEntity victim,
-            @Nullable ServerPlayerEntity attacker, Identifier reason) {
-        if (reason == null || !HUMAN_LETHAL_REASONS.contains(reason)) {
-            return null;
+    public static ProtectionAnswer answer(Attack attack) {
+        ServerPlayerEntity attacker = attack.killer();
+        if (interferes(attack.victim(), attacker, attack.deathReason())) {
+            punish(attacker, SparkDlcDeathReasons.DUEL_INTERFERENCE);
         }
-        if (attacker == null || attacker == victim || !isThirdParty(victim, attacker)) {
-            return null;
-        }
-        // The Saint's gunshot never kills (it roots and lights the target up instead), so it is a non-lethal hit and,
-        // like every other non-lethal hit, no interference. This HEAD runs long before her replacement of the kill.
-        // 圣徒的枪击永不致死（改为禁锢并点亮目标），属于非致死命中，与其他非致死命中一样不算干扰决斗。本 HEAD 远早于她对击杀的替换。
-        if (SaintGunShotService.isNonLethalShot(victim, attacker, reason)) {
+        return ProtectionAnswer.pass();
+    }
+
+    /**
+     * At the HEAD of every kill call ({@code GameFunctionsKnightDuelInterferenceMixin}, before the protection is
+     * asked): the Knight to kill afterwards if this death of the Knight's target is the work of an interferer who is good
+     * for the Knight ({@link #afterKill}), else null; the pair and the faction are read now, before the interferer is
+     * punished or the duel ends. The death is judged by its cause ({@code DeathCause}, owner ruling 5): a bleed-out of a
+     * duelist counts as the kill of the weapon that wounded, by the player it is credited to. Such a condition's death
+     * is no attack, so the protection never answered it ({@link #answer}); its interferer is punished here instead.
+     * 在每次击杀调用的 HEAD（{@code GameFunctionsKnightDuelInterferenceMixin}，先于询问保护）：若骑士决斗目标的这次死亡出自一名对
+     * 骑士而言是好人的干扰者，返回之后要处死的骑士（{@link #afterKill}），否则为 null；决斗双方与阵营在此刻、在干扰者受罚或决斗结束
+     * 之前读取。死亡按其死因评判（{@code DeathCause}，所有者裁决 5）：决斗者的流血致死算作造成伤口的武器的击杀，记在被记名的玩家
+     * 名下。这种伤病状态的死亡不是攻击，保护从未对它作答（{@link #answer}）；因此其干扰者改在这里受罚。
+     */
+    public static @Nullable ServerPlayerEntity atKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
+                                                      Identifier reason) {
+        DeathCause cause = DeathCause.of(victim, reason);
+        ServerPlayerEntity attacker = killer != null ? killer : cause.attacker();
+        if (!interferes(victim, attacker, cause.weapon())) {
             return null;
         }
         ServerWorld world = victim.getServerWorld();
@@ -107,8 +142,29 @@ public final class KnightDuelInterference {
                 && KnightRules.isGoodForKnight(attacker, GameWorldComponent.KEY.get(world))
                 ? world.getPlayerByUuid(duel.knight()) instanceof ServerPlayerEntity player ? player : null
                 : null;
-        punish(attacker, SparkDlcDeathReasons.DUEL_INTERFERENCE);
+        if (cause.ofCondition()) {
+            punish(attacker, SparkDlcDeathReasons.DUEL_INTERFERENCE);
+        }
         return knight;
+    }
+
+    /**
+     * Whether {@code attacker}'s {@code weapon} on {@code victim} interferes with the duel: a human-caused lethal reason,
+     * a living player outside the pair attacking a duelist while the duel variable is 1, and not the Saint's shot, which
+     * never kills (it roots and lights the target up instead), so it is a non-lethal hit and, like every other
+     * non-lethal hit, no interference.
+     * {@code attacker} 以 {@code weapon} 对 {@code victim} 的攻击是否干扰决斗：人为致死原因，决斗变量为 1 时局外的存活玩家攻击决斗者，
+     * 且不是圣徒的枪击——它永不致死（改为禁锢并点亮目标），属于非致死命中，与其他非致死命中一样不算干扰决斗。
+     */
+    private static boolean interferes(ServerPlayerEntity victim, @Nullable ServerPlayerEntity attacker,
+                                      @Nullable Identifier weapon) {
+        if (weapon == null || !HUMAN_LETHAL_REASONS.contains(weapon)) {
+            return false;
+        }
+        if (attacker == null || attacker == victim || !isThirdParty(victim, attacker)) {
+            return false;
+        }
+        return !SaintGunShotService.isNonLethalShot(victim, attacker, weapon);
     }
 
     /**

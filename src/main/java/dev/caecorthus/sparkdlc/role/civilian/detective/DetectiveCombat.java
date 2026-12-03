@@ -3,7 +3,10 @@ package dev.caecorthus.sparkdlc.role.civilian.detective;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.item.roundbow.RoundBowItem;
 import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.FeigningVictims;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
@@ -27,6 +30,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.projectile.PersistentProjectileEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -133,9 +137,17 @@ public final class DetectiveCombat {
         return SparkTraitsApi.hasActiveTrait(player, TraitIds.IMPOSTOR);
     }
 
+    /**
+     * A detective bow was fired by {@code player}: a Detective's poison arrow comes back 3 s later (the role's grant,
+     * {@link #tick}). Any other holder's shot starts nothing and creates no Detective state, so nothing of the role is
+     * ever cleared from that holder. / {@code player} 射出了侦探之弓：侦探的毒箭在 3 秒后补回（职业的发放，{@link #tick}）。
+     * 其他持有者的射击不开始任何东西，也不创建侦探状态，因此不会从该持有者身上清除任何属于职业的东西。
+     */
     public static void fired(ServerPlayerEntity player) {
-        DETECTIVES.computeIfAbsent(player.getUuid(), ignored -> new State()).replenishAt =
-                player.getWorld().getTime() + 60;
+        State state = DETECTIVES.get(player.getUuid());
+        if (state != null) {
+            state.replenishAt = player.getWorld().getTime() + 60;
+        }
     }
 
     private static void tick(ServerWorld world) {
@@ -160,10 +172,34 @@ public final class DetectiveCombat {
         }
     }
 
-    public static void hit(ServerPlayerEntity player, ServerPlayerEntity target) {
-        if (!eligible(player) || player == target || !GameFunctions.isPlayerPlayingAndAlive(target)) return;
+    /**
+     * Whether {@code player} may shoot the detective bow at a player now: any holder playing and alive in an active
+     * round; no role is read (AGENTS.md, items are never bound to a role). / {@code player} 此刻能否用侦探之弓射向玩家：进行中
+     * 对局里任何在局存活的持有者；不读取职业（AGENTS.md，物品永不绑定职业）。
+     */
+    private static boolean canShoot(ServerPlayerEntity player) {
+        return GameFunctions.isPlayerPlayingAndAlive(player)
+                && GameWorldComponent.KEY.get(player.getWorld()).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE;
+    }
+
+    /**
+     * A poison arrow of the detective bow shot by {@code player} strikes {@code target}. An Impostor shooter needs 50 and
+     * the bow off cooldown. A protected target makes the arrow a no-op. An unmarked target who has killed no one
+     * recently makes the shooter die of shame instead (a rule forcing the shooter's death, no attack). Otherwise the
+     * arrow is one attack of the attack core (owner ruling 2, 2026-12-03): the kill in classic mode; on the pool
+     * {@code RoundBowItem.ARROW_DAMAGE} on the part the arrow's flight enters, through armour, killing only a lethal pool.
+     * An Impostor shooter pays 50 from the pre-hit wallet and a 15 s bow cooldown when the target really died of it, at
+     * once or at a bleed-out of the wound (owner ruling 5). Marks are the Detective's; any other holder has none.
+     * {@code player} 用侦探之弓射出的毒箭命中 {@code target}。内鬼射手需要 50 元且弓不在冷却。受保护的目标使这一箭无效。未被标记且
+     * 近期没有杀人的目标会让射手因羞愧而死（强制射手死亡的规则，不是攻击）。否则这一箭是攻击核心的一次攻击（所有者裁决 2，
+     * 2026-12-03）：原模式下为击杀；血量池上对箭的飞行轨迹进入的部位经护甲造成 {@code RoundBowItem.ARROW_DAMAGE}，只有血量池致死
+     * 才击杀。目标真的因此而死时，内鬼射手从命中前的余额支付 50 元并让弓进入 15 秒冷却，立即或在伤口流血致死时支付（所有者裁决 5）。
+     * 标记属于侦探；其他持有者没有标记。
+     */
+    public static void hit(ServerPlayerEntity player, ServerPlayerEntity target, PersistentProjectileEntity arrow) {
+        if (!canShoot(player) || player == target || !GameFunctions.isPlayerPlayingAndAlive(target)) return;
         boolean impostor = hasImpostor(player);
-        State state = DETECTIVES.computeIfAbsent(player.getUuid(), ignored -> new State());
+        State state = DETECTIVES.get(player.getUuid());
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
         PlayerShopComponent wallet = PlayerShopComponent.KEY.get(player);
         if (impostor && (wallet.getBalance() < PRICE
@@ -171,17 +207,25 @@ public final class DetectiveCombat {
         // A protected target makes the arrow a no-op, so protection is asked before the shame rule: a blocked arrow
         // never kills the detective. / 受保护的目标使这一箭无效，因此先询问保护再判定羞愧规则：被挡下的箭绝不会害死侦探。
         if (!SparkFactionApi.canAffectPlayer(player, target, ARROW, game)) return;
-        if (!impostor && !state.marked.contains(target.getUuid()) && !killedRecently(target)) {
+        boolean marked = state != null && state.marked.contains(target.getUuid());
+        if (!impostor && !marked && !killedRecently(target)) {
             GameFunctions.killPlayer(player, true, null, SHAME, true);
             return;
         }
-        GameFunctions.killPlayer(target, true, player, ARROW);
-        if (impostor && game.isPlayerDead(target.getUuid()) && !SparkTraitsApi.isLastStandDeathIntercepted(target)) {
-            // The arrow costs 50 from the pre-hit wallet; native kill rewards may have already been applied.
-            // 从命中前的余额收取 50 元，保留击杀流程已发出的正常奖励。
-            wallet.addToBalance(-PRICE);
-            player.getItemCooldownManager().set(SparkDlcItems.detectiveBow(), 300);
-        }
+        ServerWorld world = target.getServerWorld();
+        Attacks.strike(BodyHit
+                .of(target, world.getDamageSources().arrow(arrow, player), player, ARROW)
+                .onProjectile(arrow.getPos(), arrow.getVelocity(), RoundBowItem.ARROW_DAMAGE)
+                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                .whenVictimDies(() -> {
+                    if (impostor && !SparkTraitsApi.isLastStandDeathIntercepted(target)) {
+                        // The arrow costs 50 from the pre-hit wallet; native kill rewards may have already been applied.
+                        // 从命中前的余额收取 50 元，保留击杀流程已发出的正常奖励。
+                        wallet.addToBalance(-PRICE);
+                        player.getItemCooldownManager().set(SparkDlcItems.detectiveBow(), 300);
+                    }
+                })
+                .build(), () -> GameFunctions.killPlayer(target, true, player, ARROW));
     }
 
     private static boolean killedRecently(ServerPlayerEntity target) {

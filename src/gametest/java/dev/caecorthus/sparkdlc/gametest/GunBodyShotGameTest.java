@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterPistolRules;
+import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelEffects;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotAim;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotService;
@@ -41,6 +42,7 @@ import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -418,6 +420,46 @@ public final class GunBodyShotGameTest implements FabricGameTest {
             check(round.game.isPlayerDead(round.victim.getUuid()), "Heavy Artillery's repeat kills");
             round.checkBody(round.victim, GameConstants.DeathReasons.GUN);
         } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Heavy Artillery in classic mode (2026-12-03, mode parity): the owner's pool rule now holds there too, through the
+     * core's repeat instead of a second kill call of its own. A Vigilante's revolver shot within 5 blocks that the
+     * Guardian Angel's shield (a converted shield) took whole is struck once more by the outer kill wrap and kills;
+     * without the trait the shield takes it and the victim lives.
+     * 原模式下的重炮手（2026-12-03，模式互通）：所有者为血量池定下的规则如今在原模式下同样成立，由核心的重复完成，不再是它自己的
+     * 第二次击杀调用。义警 5 格内被守护天使护盾（已转换的护盾）整个接下的左轮一枪由最外层击杀包装再出手一次并致命；没有该词条时护盾
+     * 接下这一枪，受害者存活。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void heavyArtilleryRepeatsAShieldedShotInClassicMode(TestContext context) {
+        Round round = new Round(context, "heavy_artillery_classic", WatheItems.REVOLVER);
+        try {
+            round.begin(false, WatheRoles.VIGILANTE, WatheRoles.KILLER);
+            round.join(round.victim);
+            aim(round.shooter, round.feet, CHEST_UP);
+
+            round.victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+            round.shoot();
+            check(!round.victim.hasStatusEffect(GuardianAngelEffects.guardianShield())
+                            && GameFunctions.isPlayerPlayingAndAlive(round.victim),
+                    "without Heavy Artillery the Guardian Angel's shield takes the shot and the victim lives");
+
+            TraitPlayerComponent traits = TraitPlayerComponent.KEY.get(round.shooter);
+            traits.setActiveTraits(List.of(PoliceTraits.HEAVY_ARTILLERY), TraitAssignmentReason.INTERNAL);
+            check(traits.hasActiveTrait(PoliceTraits.HEAVY_ARTILLERY), "the shooter holds Heavy Artillery");
+            round.victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+            round.cool();
+            round.shoot();
+            check(!round.victim.hasStatusEffect(GuardianAngelEffects.guardianShield()),
+                    "the Guardian Angel's shield took the first strike");
+            check(round.game.isPlayerDead(round.victim.getUuid()), "Heavy Artillery's repeat kills in classic mode");
+            round.checkBody(round.victim, GameConstants.DeathReasons.GUN);
+        } finally {
+            round.victim.removeStatusEffect(GuardianAngelEffects.guardianShield());
             round.restore();
         }
         context.complete();

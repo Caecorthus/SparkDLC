@@ -2,9 +2,11 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
@@ -14,6 +16,7 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.item.blade.BladeStanceComponent;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeComponent;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranRules;
@@ -22,6 +25,7 @@ import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -73,18 +77,18 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * A bleed-out credited to an attacker costs that attacker what the kill would have cost (owner 2026-12-02): the
- * weapon whose hit started the bleeding hands its kill consequences over ({@code BodyConditions.oweOnBleedOut}) and
- * the bleed tick that really kills pays them, once, while the death stays {@code sparkdlc:bleed_out}. Each test fakes
- * a running round around fresh server players, lands the real hit through the weapon's own receiver (Wathe's gun and
- * knife packets), rolls the wounds of the tick with the service's own roller (the hits are heavy enough that the
+ * A bleed-out credited to an attacker costs that attacker what the kill would have cost (owner 2026-12-02): the hit
+ * that started the bleeding hands over the kill consequences its weapon declared ({@code BodyConditions.oweOnBleedOut})
+ * and the bleed tick that really kills pays them, once, while the death stays {@code sparkdlc:bleed_out}. Each test
+ * fakes a running round around fresh server players, lands the real hit through the weapon's own receiver (Wathe's gun
+ * and knife packets), rolls the wounds of the tick with the service's own roller (the hits are heavy enough that the
  * roll is positive whatever the random number), and then ticks the victim's conditions until the bleeding kills.
  * Wathe's revolver: an innocent who wounded an innocent is punished at the bleed-out exactly as for an instant kill
  * (the backfire, else the queued gun drop and {@code wathe:shot_innocent}); a good shooter whose victim was a killer
- * pays nothing. The knife: the kill cooldown is paid on the knife item, in hand or not; a Veteran's count is spent,
- * the Veteran's knife reward is paid and its 小脑 rule applies. Nothing is paid when the bleeding stopped (treatment,
- * time), when somebody else killed the victim first, or when another hit took the bleeding over. A saved bleeding
- * keeps its credit and its cause and owes nothing; a save older than the cause loads and bleeds out as before.
+ * pays nothing. The knife: the kill cooldown is paid on the knife item, in hand or not; a Veteran's count is spent, the
+ * Veteran's knife reward is paid and its 小脑 rule applies. Nothing is paid when the bleeding stopped (treatment, time),
+ * when somebody else killed the victim first, or when another hit took the bleeding over. A saved bleeding keeps its
+ * credit and its cause and owes nothing; a save older than the cause loads and bleeds out as before.
  *
  * 记在攻击者名下的流血致死，让该攻击者付出这次击杀本应付出的代价（所有者 2026-12-02）：引发出血的那一击所属的武器交出它的击杀
  * 后果（{@code BodyConditions.oweOnBleedOut}），真正致死的那次出血跳伤支付它们，仅一次，而死因仍是 {@code sparkdlc:bleed_out}。
@@ -110,7 +114,7 @@ public final class BleedOutConsequenceGameTest implements FabricGameTest {
 
     /**
      * One committed death: its killer, its reason, and the wound's reason as a kill listener reads it during the kill
-     * ({@code BodyConditions.woundReason}). / 一次落定的死亡：击杀者、死因，以及击杀监听器在击杀期间读到的伤口死因。
+     * ({@code DeathCause.of(victim, reason).weapon()}). / 一次落定的死亡：击杀者、死因，以及击杀监听器在击杀期间读到的伤口死因。
      */
     private record Death(@Nullable UUID killer, Identifier reason, Identifier woundReason) {
     }
@@ -197,6 +201,43 @@ public final class BleedOutConsequenceGameTest implements FabricGameTest {
             round.checkBledOut(round.attacker, GameConstants.DeathReasons.GUN);
             check(GameFunctions.isPlayerPlayingAndAlive(round.attacker) && round.holds(WatheItems.REVOLVER)
                     && queued.isEmpty(), "the killer's bleed-out costs the good shooter nothing: " + queued.size());
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Knight's wrong derringer shot (2026-12-03, mode parity: its sanity cost is declared on the shot's attack): a
+     * derringer shot at a good player behind leather wounds and costs the Knight no sanity then; when the victim bleeds
+     * out of it, credited to the Knight, the whole sanity bar is paid, as for an instant kill.
+     * 骑士的德林加误射（2026-12-03，模式互通：其理智代价声明在这一枪的攻击上）：德林加隔着皮革射向好人，造成伤势，当时骑士不损失
+     * 理智；受害者因它流血而死、记在骑士名下时，支付整条理智，与当场击杀相同。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theKnightsWrongDerringerShotCostsSanityAtTheBleedOut(TestContext context) {
+        Round round = new Round(context, "knight", WatheItems.DERRINGER);
+        try {
+            round.begin(SparkDlcRoles.knight(), WatheRoles.CIVILIAN);
+            PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(round.attacker);
+            mood.setMood(1.0F);
+            round.victim.equipStack(EquipmentSlot.CHEST, new ItemStack(Items.LEATHER_CHESTPLATE));
+            round.shoot();
+            int lost = CHEST - round.body.health(BodyPart.CHEST);
+            check(lost >= (int) BodyConditionRules.BLEED_POINTS_PER_TIER && round.body.health(BodyPart.CHEST) > 0
+                            && GameFunctions.isPlayerPlayingAndAlive(round.victim),
+                    "the derringer wounds the chest heavily behind leather: lost " + lost);
+            check(Math.abs(mood.getMood() - 1.0F) < 1.0e-4F, "a wound costs the Knight no sanity: " + mood.getMood());
+            round.roll();
+            check(round.condition.isBleeding(BodyPart.CHEST)
+                            && round.attacker.getUuid().equals(round.condition.credit(BodyPart.CHEST))
+                            && round.condition.owesOnBleedOut(BodyPart.CHEST),
+                    "the chest bleeds, credited to the Knight, owing the shot's sanity cost");
+
+            round.bleedOut(BodyPart.CHEST);
+            round.checkBledOut(round.attacker, GameConstants.DeathReasons.GUN);
+            check(Math.abs(mood.getMood() - (1.0F - KnightRules.WRONG_KILL_MOOD_COST)) < 1.0e-4F,
+                    "the bleed-out costs the Knight the sanity of a good kill: " + mood.getMood());
         } finally {
             round.restore();
         }
@@ -370,10 +411,10 @@ public final class BleedOutConsequenceGameTest implements FabricGameTest {
             round.begin(WatheRoles.KILLER, WatheRoles.CIVILIAN);
             round.woundWithTheKnife();
             round.body.restoreAll();
-            BodyHitOutcome outcome = BodyDamageService.damageThroughArmor(round.victim, EnumSet.of(BodyPart.CHEST), 4.0F,
+            AttackOutcome outcome = BodyDamageService.damageThroughArmor(round.victim, EnumSet.of(BodyPart.CHEST), 4.0F,
                     round.world.getDamageSources().playerAttack(round.third), round.third,
                     GameConstants.DeathReasons.GUN);
-            check(outcome == BodyHitOutcome.WOUNDED, "the third player's 40 points wound the chest: " + outcome);
+            check(outcome == AttackOutcome.WOUNDED, "the third player's 40 points wound the chest: " + outcome);
             round.roll();
             check(round.third.getUuid().equals(round.condition.credit(BodyPart.CHEST))
                             && GameConstants.DeathReasons.GUN.equals(round.condition.cause(BodyPart.CHEST))
@@ -690,7 +731,7 @@ public final class BleedOutConsequenceGameTest implements FabricGameTest {
         listening = true;
         KillPlayer.AFTER.register((victim, killer, reason) -> DEATHS.put(victim.getUuid(),
                 new Death(killer == null ? null : killer.getUuid(), reason,
-                        BodyConditions.woundReason(victim, reason))));
+                        DeathCause.of(victim, reason).weapon())));
     }
 
     /** See {@code ProjectileBodyHitGameTest#onlinePlayers}. / 见 {@code ProjectileBodyHitGameTest#onlinePlayers}。 */

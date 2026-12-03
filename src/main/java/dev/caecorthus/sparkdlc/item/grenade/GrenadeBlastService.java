@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.item.grenade;
 
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.Entity;
@@ -25,21 +25,23 @@ import static dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastGeometry.*;
  * drone and the Perfumer's cooling oil; {@link #targetCover} judges every other target of a sphere blast, and every
  * target in the cube of a Potion Gunner shell ({@code PotionBlastCover}).
  *
- * <p>Where the body-health pool covers a player ({@code BodyDamageService.applies}) the three damaging sphere blasts
- * and the TR shell do not ask whether that player is caught: they cast {@link GrenadeBlastRules#BODY_RAY_COUNT} rays
- * with the same hardness rule at the body-part boxes, and each ray damages the part it strikes first
- * ({@link #victims}, {@link #victimsForForeignLoop}, {@link #bodyRays}; {@link BlastRayGeometry},
- * {@link BlastBodyRays}). Every other player and every non-player target keeps the rules above, and the cooling oil,
- * which is no damaging blast, always does.</p>
+ * <p>Where the body-health pool covers a player ({@code Attacks.landsOnPool}, the one gate of an attack) the three
+ * damaging sphere blasts and the TR shell do not ask whether that player is caught: they cast
+ * {@link GrenadeBlastRules#BODY_RAY_COUNT} rays with the same hardness rule at the body-part boxes, and each ray damages
+ * the part it strikes first ({@link #victims}, {@link #victimsForForeignLoop}, {@link #bodyRays};
+ * {@link BlastRayGeometry}, {@link BlastBodyRays}). Which players a blast reaches is the one thing that depends on the
+ * mode here; how each is struck is the attack's ({@link BlastBodyRays#strike}). Every other player and every non-player
+ * target keeps the rules above, and the cooling oil, which is no damaging blast, always does.</p>
  *
  * 爆炸遮挡判定：从中心出发的直线射线，射程随途经方块的硬度缩短。{@link #filterVictims} 为 Wathe 手雷、M67、炸弹无人机与
  * 调香师风油精判定玩家；{@link #targetCover} 判定球形爆炸的其余所有目标，以及药炮手炮弹立方体内的所有目标
  * （{@code PotionBlastCover}）。
  *
- * <p>部位血量池覆盖某名玩家时（{@code BodyDamageService.applies}），三种造成伤害的球形爆炸与 TR 弹不再询问该玩家是否被波及：
- * 它们按同样的硬度规则向部位箱体投出 {@link GrenadeBlastRules#BODY_RAY_COUNT} 条射线，每条射线对其最先击中的部位造成伤害
- * （{@link #victims}、{@link #victimsForForeignLoop}、{@link #bodyRays}；{@link BlastRayGeometry}、{@link BlastBodyRays}）。
- * 其余玩家与所有非玩家目标沿用上述规则；风油精不是造成伤害的爆炸，始终沿用上述规则。</p>
+ * <p>部位血量池覆盖某名玩家时（{@code Attacks.landsOnPool}，攻击唯一的关口），三种造成伤害的球形爆炸与 TR 弹不再询问该玩家是否被
+ * 波及：它们按同样的硬度规则向部位箱体投出 {@link GrenadeBlastRules#BODY_RAY_COUNT} 条射线，每条射线对其最先击中的部位造成伤害
+ * （{@link #victims}、{@link #victimsForForeignLoop}、{@link #bodyRays}；{@link BlastRayGeometry}、{@link BlastBodyRays}）。这里只有
+ * “爆炸触及哪些玩家”取决于模式；每人如何被击中由攻击决定（{@link BlastBodyRays#strike}）。其余玩家与所有非玩家目标沿用上述规则；
+ * 风油精不是造成伤害的爆炸，始终沿用上述规则。</p>
  */
 public final class GrenadeBlastService {
     private static final double COLLISION_EPSILON = 1.0e-5;
@@ -66,21 +68,21 @@ public final class GrenadeBlastService {
     /**
      * The player victims of one sphere blast around the centre of {@code grenade}'s box, of the blast's own
      * {@code candidates} ({@link BlastVictims}). No candidate on the body-health pool
-     * ({@code BodyDamageService.applies}: health mode off, or nobody of them in a running round): exactly
+     * ({@code Attacks.landsOnPool}: health mode off, or nobody of them in a running round): exactly
      * {@link #filterVictims} of the whole list, by the same call. Otherwise the candidates the pool does not cover
      * still go through {@link #filterVictims}, and the ones it covers are judged by the blast's rays instead
      * ({@link BlastRayGeometry}, reach {@code radius}, the length of a ray as its measure): their bodies, and only
      * theirs, stop and receive rays. A covered candidate in a Last Escape window is left out altogether, neither
      * struck nor in the way, as a knife stab is refused on one. One block snapshot serves both rules.
      * 以 {@code grenade} 碰撞箱中心为爆心的一次球形爆炸在其自身 {@code candidates} 中的玩家受害者（{@link BlastVictims}）。没有任何
-     * 候选者在部位血量池上时（{@code BodyDamageService.applies}：血量模式关闭，或他们都不在进行中的对局里）：就是对整个列表的
+     * 候选者在部位血量池上时（{@code Attacks.landsOnPool}：血量模式关闭，或他们都不在进行中的对局里）：就是对整个列表的
      * {@link #filterVictims}，走同一个调用。否则血量池未覆盖的候选者仍走 {@link #filterVictims}，被覆盖的候选者改由爆炸的射线
      * 判定（{@link BlastRayGeometry}，射程为 {@code radius}，以射线长度为量值）：只有他们的身体会挡住并承受射线。处于脱险窗口
      * 的被覆盖候选者完全不参与，既不被击中也不挡路，正如小刀的刺击会被其拒绝。两条规则共用一份方块快照。
      */
     public static BlastVictims victims(ServerWorld world, Entity grenade, List<ServerPlayerEntity> candidates,
                                        double radius) {
-        List<ServerPlayerEntity> covered = candidates.stream().filter(BodyDamageService::applies).toList();
+        List<ServerPlayerEntity> covered = candidates.stream().filter(Attacks::landsOnPool).toList();
         if (covered.isEmpty()) {
             return new BlastVictims(filterVictims(world, grenade, candidates, radius), BlastBodyRays.NONE,
                     grenade.getBoundingBox().getCenter());
@@ -118,7 +120,7 @@ public final class GrenadeBlastService {
                                                                  @Nullable ServerPlayerEntity killer,
                                                                  Identifier deathReason) {
         List<ServerPlayerEntity> covered = world.getPlayers(player ->
-                GameFunctions.isPlayerAliveAndSurvival(player) && BodyDamageService.applies(player));
+                GameFunctions.isPlayerAliveAndSurvival(player) && Attacks.landsOnPool(player));
         if (covered.isEmpty()) {
             return filterVictims(world, grenade, original, radius);
         }

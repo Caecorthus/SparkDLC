@@ -1,5 +1,11 @@
 package dev.caecorthus.sparkdlc.health;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionRule;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxRules;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import net.minecraft.entity.damage.DamageSource;
@@ -9,13 +15,16 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
- * One whole hit on the body-health pool, as it is before it lands: everything a {@link BodyHitRule} judges it by,
+ * One whole hit on the body-health pool, as it is before it lands: everything a {@link ProtectionRule} judges it by,
  * and what {@link BodyDamageService#land} then writes. Immutable. Built by whoever deals the damage
  * ({@link #of}), right before landing it; the three older entry points of {@link BodyDamageService} build one
  * themselves. A weapon that strikes along a ray, a projectile's flight or the shooter's look has the struck part
@@ -37,13 +46,20 @@ import java.util.Set;
  *     <li>{@link #origin()}: where the hit comes from (the striker's eyes, the blast centre), when its caller knows;
  *     null means unknown, and a rule that needs a direction decides what that is worth;</li>
  *     <li>{@link #pierce()} and {@link #ignoresShields()}: how the hit treats shields. They are the dispatcher's
- *     business ({@link BodyHitDispatch}), shown for records and presentation only.</li>
+ *     business ({@code attack.ProtectionDispatch}), shown for records and presentation only.</li>
  * </ul>
  *
  * <p>Shields are asked only about a hit {@link #offeredToShields()} (owner, 2026-11-30): every hit a player answers
  * for or a weapon dealt, down to a 0.1 click; not damage nobody answers for and no weapon dealt.</p>
  *
- * 落到部位血量池上的一整次受击在落下之前的样子：{@link BodyHitRule} 据以评判的一切，以及 {@link BodyDamageService#land} 随后
+ * <p>A hit is the pool's {@link Attack} ({@link #classic()} false): the one entry point {@code Attacks.strike} lands
+ * it here where the pool covers the victim, and a weapon declares on its builder what the attack costs or earns
+ * ({@link Builder#whenVictimDies}, {@link Builder#whenKillIsPaid}, {@link Builder#punishment}, {@link Builder#onOutcome});
+ * the entry point settles them once the outcome is final (classic mode {@link #settled}, the pool {@link #settledOnPool})
+ * and the pool hands what a wound still owes to a later bleed-out by itself. The same built hit is the attack in both
+ * modes: in classic mode its pool damage is simply never written.</p>
+ *
+ * 落到部位血量池上的一整次受击在落下之前的样子：{@link ProtectionRule} 据以评判的一切，以及 {@link BodyDamageService#land} 随后
  * 写入的内容。不可变。由造成伤害的一方在落下之前构造（{@link #of}）；{@link BodyDamageService} 原有的三个入口会自行构造。
  * 沿射线、投射物飞行轨迹或射手视线命中的武器可由此求出被击中的部位（{@link Builder#onRay}、{@link Builder#onProjectile}、
  * {@link Builder#onLook}）。
@@ -60,14 +76,20 @@ import java.util.Set;
  *     （落到血量池时 ×10）。对于由一组部位分担的受击，某部位的量是构造这一击时按当时血量池算出的份额；</li>
  *     <li>{@link #origin()}：这一击来自何处（出手者的眼睛、爆心），调用方知道时才有；null 表示未知，需要方向的规则自行决定
  *     如何对待；</li>
- *     <li>{@link #pierce()} 与 {@link #ignoresShields()}：这一击如何对待护盾。它们由分发器处理（{@link BodyHitDispatch}），
+ *     <li>{@link #pierce()} 与 {@link #ignoresShields()}：这一击如何对待护盾。它们由分发器处理（{@code attack.ProtectionDispatch}），
  *     在此仅供记录与表现使用。</li>
  * </ul>
  *
  * <p>只有 {@link #offeredToShields()} 的受击才会询问护盾（所有者，2026-11-30）：凡是有玩家负责或由武器造成的受击，哪怕是
  * 0.1 的一次点击；无人负责且并非武器造成的伤害不在此列。</p>
+ *
+ * <p>一次受击就是血量池的 {@link Attack}（{@link #classic()} 为 false）：唯一的入口 {@code Attacks.strike} 在血量池覆盖受害者时
+ * 让它落在这里；武器在构造器上声明这次攻击的代价或收益（{@link Builder#whenVictimDies}、{@link Builder#whenKillIsPaid}、
+ * {@link Builder#punishment}、{@link Builder#onOutcome}），入口在结局确定后结算它们（原模式 {@link #settled}，血量池
+ * {@link #settledOnPool}），血量池并自行把伤势仍欠下的部分交给之后的流血致死。构造好的同一次受击在两种模式下都是这次攻击：原模式下
+ * 只是从不写入其血量池伤害。</p>
  */
-public final class BodyHit {
+public final class BodyHit implements Attack {
     private static final BodyPart[] PARTS = BodyPart.values();
     private static final Set<BodyPart> EVERY_PART = Collections.unmodifiableSet(EnumSet.allOf(BodyPart.class));
     private static final Runnable NOTHING = () -> {
@@ -81,7 +103,10 @@ public final class BodyHit {
     private final @Nullable Vec3d origin;
     private final int pierce;
     private final boolean ignoresShields;
+    private final boolean outright;
     private final Runnable onLanding;
+    /** The consequences declared on the builder, in declaration order. / 构造器上声明的后果，按声明顺序。 */
+    private final List<Consequence> consequences;
     /** Vanilla points on each part, indexed by {@link BodyPart#ordinal()}. / 各部位上的原版点数，以 {@link BodyPart#ordinal()} 为下标。 */
     private final float[] amounts;
     private final float amount;
@@ -102,7 +127,12 @@ public final class BodyHit {
         this.origin = builder.origin;
         this.pierce = builder.pierce;
         this.ignoresShields = builder.ignoresShields;
-        this.onLanding = builder.onLanding;
+        this.outright = builder.outright;
+        // Unless the builder said otherwise, a hit that lands shows the vanilla hurt (2026-12-03, one default for the
+        // ~24 weapons that each wrote it). / 除非构造器另有说明，落下的受击都表现原版受击（2026-12-03，替代约 24 把武器
+        // 各写一遍的同一段代码）。
+        this.onLanding = builder.onLanding == null ? () -> showHurt(builder.victim) : builder.onLanding;
+        this.consequences = List.copyOf(builder.consequences);
         this.amounts = amounts;
         this.amount = amount;
         this.sharedTargets = builder.sharedTargets;
@@ -126,15 +156,18 @@ public final class BodyHit {
                 Objects.requireNonNull(deathReason, "deathReason"));
     }
 
+    @Override
     public ServerPlayerEntity victim() {
         return victim;
     }
 
+    @Override
     public DamageSource source() {
         return source;
     }
 
     /** The player who answers for the hit, or null. / 为这一击负责的玩家，没有则为 null。 */
+    @Override
     public @Nullable ServerPlayerEntity killer() {
         return killer;
     }
@@ -142,16 +175,19 @@ public final class BodyHit {
     /**
      * The death reason, as the very object the kill passes on (class comment). / 死因，即击杀所传递的那个对象本身（见类注释）。
      */
+    @Override
     public Identifier deathReason() {
         return deathReason;
     }
 
     /** Whether what dealt the hit named it (class comment). / 造成这一击的东西是否为它命名（见类注释）。 */
+    @Override
     public boolean weapon() {
         return weapon;
     }
 
     /** Where the hit comes from, or null when its caller does not know. / 这一击来自何处；调用方不知道时为 null。 */
+    @Override
     public @Nullable Vec3d origin() {
         return origin;
     }
@@ -160,6 +196,7 @@ public final class BodyHit {
      * How many absorbing layers this hit breaks through before one stops it; 0 for an ordinary hit. / 这一击在被挡下之前
      * 能击穿多少层吸收护盾；普通受击为 0。
      */
+    @Override
     public int pierce() {
         return pierce;
     }
@@ -168,6 +205,7 @@ public final class BodyHit {
      * Whether the hit goes past every shield without spending any; immunities still answer it. / 这一击是否越过所有护盾且
      * 不消耗它们；免疫仍会作答。
      */
+    @Override
     public boolean ignoresShields() {
         return ignoresShields;
     }
@@ -178,6 +216,7 @@ public final class BodyHit {
      * 是否就这一击询问护盾阶段：它没有无视护盾，并且有玩家为之负责或由武器造成。两者皆无的环境伤害不交给护盾。在此统一判定一次，
      * 对所有规则生效。
      */
+    @Override
     public boolean offeredToShields() {
         return conditionPoints == null && !ignoresShields && (killer != null || weapon);
     }
@@ -191,6 +230,139 @@ public final class BodyHit {
      */
     public boolean condition() {
         return conditionPoints != null;
+    }
+
+    /** Never: a hit on the pool is not a forced kill. / 从不：血量池上的受击不是强制击杀。 */
+    @Override
+    public boolean forced() {
+        return false;
+    }
+
+    /** Never: a hit is the pool's attack. / 从不：受击是血量池的攻击。 */
+    @Override
+    public boolean classic() {
+        return false;
+    }
+
+    /**
+     * Whether this attack lands as the kill it always was in both modes ({@link Builder#outright}). / 这次攻击是否在两种
+     * 模式下都按一贯的击杀落下（{@link Builder#outright}）。
+     */
+    @Override
+    public boolean outright() {
+        return outright;
+    }
+
+    /**
+     * Whether the punishment declared on this attack ({@link Builder#punishment}) is paid when it is struck (classic
+     * mode, and an {@linkplain #outright() outright} attack) rather than only on its victim's death (the pool, owner
+     * 2026-11-30). Ask it before striking, while the victim is alive: it is the same gate {@code Attacks.strike} reads.
+     * A weapon whose classic punishment replaces the attack itself (a backfire: the gun blows up instead of firing)
+     * asks this to know whether the attack is struck at all; nothing else needs it.
+     * 这次攻击上声明的惩罚（{@link Builder#punishment}）是在出手时支付（原模式，以及{@linkplain #outright() 直接击杀}的攻击），
+     * 还是只在受害者死亡时支付（血量池，所有者 2026-11-30）。在出手之前、受害者仍存活时询问：它与 {@code Attacks.strike} 读取的
+     * 是同一个关口。原模式惩罚会取代攻击本身的武器（走火：枪炸膛而不是射出）借此得知是否出手；其他地方都不需要它。
+     */
+    public boolean paysPunishmentAtOnce() {
+        return paysPunishmentAtOnce(victim, killer, deathReason, outright);
+    }
+
+    /**
+     * {@link #paysPunishmentAtOnce()} of an attack not built yet, for a receiver that decides its punishment before it
+     * builds the shot (Wathe's gun receiver). / 尚未构造的攻击的 {@link #paysPunishmentAtOnce()}，供在构造这一枪之前就判定惩罚的
+     * 接收器使用（Wathe 的枪械接收器）。
+     */
+    public static boolean paysPunishmentAtOnce(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
+                                               Identifier deathReason, boolean outright) {
+        return outright || !Attacks.landsOnPool(victim, killer, deathReason);
+    }
+
+    /**
+     * Settles the consequences declared on the builder for a classic kill attempt: called by {@code Attacks.strike}
+     * once the attempt has returned (never by a rule), in declaration order: {@link Builder#onOutcome} with the
+     * outcome; {@link Builder#whenVictimDies} when the victim died of it; {@link Builder#whenKillIsPaid} when it
+     * {@link AttackOutcome#costsAKill()} (the kill ran, or a shield took it whole: the owner's rule of 2026-11-30, now in
+     * both modes); {@link Builder#punishment} always, as classic mode punishes the attack itself. A classic attack
+     * leaves no wound, so nothing is handed to a bleed-out. The pool settles through {@link #settledOnPool}.
+     * 为一次原模式击杀尝试结算构造器上声明的后果：由 {@code Attacks.strike} 在该尝试返回后调用（规则绝不调用），按声明顺序：
+     * {@link Builder#onOutcome} 以结局调用；{@link Builder#whenVictimDies} 在受害者因它而死时执行；{@link Builder#whenKillIsPaid}
+     * 在它 {@link AttackOutcome#costsAKill()} 时执行（击杀已执行，或护盾整个接下了它：所有者 2026-11-30 的规则，如今两种模式皆然）；
+     * {@link Builder#punishment} 总是执行，因为原模式惩罚的是攻击本身。原模式攻击不留伤口，因此不向流血致死交出任何东西。血量池经
+     * {@link #settledOnPool} 结算。
+     */
+    @Override
+    public void settled(AttackOutcome outcome) {
+        for (Consequence consequence : consequences) {
+            switch (consequence.kind()) {
+                case ON_OUTCOME -> consequence.onOutcome().accept(outcome);
+                case WHEN_VICTIM_DIES -> {
+                    if (outcome.victimDied(victim)) {
+                        consequence.run().run();
+                    }
+                }
+                case WHEN_KILL_IS_PAID -> {
+                    if (outcome.costsAKill()) {
+                        consequence.run().run();
+                    }
+                }
+                case PUNISHMENT -> consequence.run().run();
+            }
+        }
+    }
+
+    /**
+     * Settles the consequences declared on the builder, in declaration order, once the pool's landing knows the
+     * outcome (called by {@link BodyDamageService}, never by a rule): {@link Builder#onOutcome} with the outcome;
+     * {@link Builder#whenVictimDies} and {@link Builder#punishment} at once when the victim died of the hit, handed to a
+     * later bleed-out when the hit landed and the victim lives; {@link Builder#whenKillIsPaid} at once when the hit
+     * {@link AttackOutcome#costsAKill()}, handed to a later bleed-out when it only wounded. What is handed over is paid
+     * only if the bleeding this very hit caused kills the victim, credited to the same attacker
+     * ({@code BodyConditions.oweOnBleedOut}, owner 2026-12-02); a hit nobody answers for owes nothing.
+     * 在血量池的落点知道结局后按声明顺序结算构造器上声明的后果（由 {@link BodyDamageService} 调用，规则绝不调用）：
+     * {@link Builder#onOutcome} 以结局调用；{@link Builder#whenVictimDies} 与 {@link Builder#punishment} 在受害者因这一击而死时
+     * 立即执行，这一击落下而受害者存活时交给之后的流血致死；{@link Builder#whenKillIsPaid} 在这一击
+     * {@link AttackOutcome#costsAKill()} 时立即执行，只造成伤势时交给之后的流血致死。交出的部分只在这一击本身引发的出血杀死受害者、
+     * 并记在同一攻击者名下时才支付（{@code BodyConditions.oweOnBleedOut}，所有者 2026-12-02）；无人负责的受击不欠任何东西。
+     */
+    void settledOnPool(AttackOutcome outcome) {
+        for (Consequence consequence : consequences) {
+            switch (consequence.kind()) {
+                case ON_OUTCOME -> consequence.onOutcome().accept(outcome);
+                case WHEN_VICTIM_DIES, PUNISHMENT -> {
+                    if (outcome.victimDied(victim)) {
+                        consequence.run().run();
+                    } else if (outcome.landed()) {
+                        BodyConditions.oweOnBleedOut(this, consequence.run());
+                    }
+                }
+                case WHEN_KILL_IS_PAID -> {
+                    if (outcome.costsAKill()) {
+                        consequence.run().run();
+                    } else if (outcome == AttackOutcome.WOUNDED) {
+                        BodyConditions.oweOnBleedOut(this, consequence.run());
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The hurt a struck victim shows by default: the vanilla hurt packet with an attacker-less source, as for a knife
+     * stab, which tells nothing about who struck. / 被击中的受害者默认的受击表现：来源不带攻击者的原版受击数据包，与小刀刺击
+     * 相同，不透露出手者是谁。
+     */
+    private static void showHurt(ServerPlayerEntity victim) {
+        victim.getServerWorld().sendEntityDamage(victim, victim.getDamageSources().generic());
+    }
+
+    /** One declared consequence. / 一项声明的后果。 */
+    private record Consequence(Kind kind, Runnable run, Consumer<AttackOutcome> onOutcome) {
+        enum Kind {
+            WHEN_VICTIM_DIES,
+            WHEN_KILL_IS_PAID,
+            PUNISHMENT,
+            ON_OUTCOME
+        }
     }
 
     /** The vanilla damage points of the whole hit. / 整次受击的原版伤害点数。 */
@@ -278,7 +450,10 @@ public final class BodyHit {
         private @Nullable Vec3d origin;
         private int pierce;
         private boolean ignoresShields;
-        private Runnable onLanding = NOTHING;
+        private boolean outright;
+        /** Null: the default, the vanilla hurt ({@link #showHurt}). / null：默认，原版受击（{@link #showHurt}）。 */
+        private @Nullable Runnable onLanding;
+        private final List<Consequence> consequences = new ArrayList<>(2);
         private @Nullable Set<BodyPart> sharedTargets;
         private int sharedPoints;
         private float sharedAmount;
@@ -383,6 +558,8 @@ public final class BodyHit {
             this.sharedTargets = null;
             this.armored = false;
             this.weapon = false;
+            // A condition is the victim's own state: it shows no hurt. / 伤病状态是受害者自身的状态：不表现受击。
+            this.onLanding = NOTHING;
             this.shaped = true;
             return this;
         }
@@ -469,14 +646,14 @@ public final class BodyHit {
         /**
          * The hit breaks through up to {@code layers} absorbing layers, spending each, and then lands in full; the
          * next layer after those absorbs it whole. A protection with several layers (whiskey levels, psycho armour)
-         * is several layers: it is asked again after each one the hit pierces ({@link BodyHitDispatch}). A barrier
-         * ({@link BodyHitAnswer#blocked()}) stops it at any budget. {@code Integer.MAX_VALUE} breaks through every
+         * is several layers: it is asked again after each one the hit pierces ({@code attack.ProtectionDispatch}). A barrier
+         * ({@link ProtectionAnswer#blocked()}) stops it at any budget. {@code Integer.MAX_VALUE} breaks through every
          * absorbing layer it meets; a protection that a weapon should cost only one layer answers
-         * {@link BodyHitAnswer#spent()} for that weapon's hits.
+         * {@link ProtectionAnswer#spent()} for that weapon's hits.
          * 这一击最多击穿 {@code layers} 层吸收护盾并各消耗一层，之后全额落下；再往后的一层会把它整个吸收。拥有多层的保护（威士忌
-         * 的层数、疯魔护甲）就是多层：这一击每击穿其中一层，就再询问它一次（{@link BodyHitDispatch}）。屏障
-         * （{@link BodyHitAnswer#blocked()}）无论额度多少都能挡下它。{@code Integer.MAX_VALUE} 会击穿途中遇到的每一层吸收护盾；
-         * 某件武器只应让某项保护消耗一层时，该保护对这件武器的受击答复 {@link BodyHitAnswer#spent()}。
+         * 的层数、疯魔护甲）就是多层：这一击每击穿其中一层，就再询问它一次（{@code attack.ProtectionDispatch}）。屏障
+         * （{@link ProtectionAnswer#blocked()}）无论额度多少都能挡下它。{@code Integer.MAX_VALUE} 会击穿途中遇到的每一层吸收护盾；
+         * 某件武器只应让某项保护消耗一层时，该保护对这件武器的受击答复 {@link ProtectionAnswer#spent()}。
          */
         public Builder piercing(int layers) {
             this.pierce = Math.max(0, layers);
@@ -494,13 +671,107 @@ public final class BodyHit {
 
         /**
          * Runs once, right before the hit is written to the pool, and only then: never for a voided or an absorbed
-         * hit. This is where a caller shows what a struck victim shows (the hurt packet). It must not touch the
-         * pool or kill.
-         * 在这一击写入血量池之前执行一次，且仅在那时执行：无效或被吸收的受击不会执行。调用方在这里做出被击中的受害者应有的表现
-         * （受击数据包）。它不得触碰血量池，也不得击杀。
+         * hit, never in classic mode (no hit is written there). This is where a struck victim shows what it shows. By
+         * default (2026-12-03) it shows the vanilla hurt with an attacker-less source, as a knife stab does, which
+         * tells nothing about who struck; a weapon that shows its own feedback replaces that here, and one that
+         * shows none says {@link #withoutHurtShown()}. It must not touch the pool or kill.
+         * 在这一击写入血量池之前执行一次，且仅在那时执行：无效或被吸收的受击不会执行，原模式下也从不执行（那里没有受击写入）。被击中
+         * 的受害者在这里做出它的表现。默认（2026-12-03）表现来源不带攻击者的原版受击，与小刀刺击相同，不透露出手者是谁；自有表现的
+         * 武器在此替换它，什么都不表现的武器调用 {@link #withoutHurtShown()}。它不得触碰血量池，也不得击杀。
          */
         public Builder onLanding(Runnable shown) {
             this.onLanding = Objects.requireNonNull(shown, "shown");
+            return this;
+        }
+
+        /**
+         * The victim shows nothing when this hit lands (vanilla damage, which shows its own hurt; a condition; the older
+         * entries of {@link BodyDamageService}). / 这一击落下时受害者不做任何表现（自带受击表现的原版伤害、伤病状态、
+         * {@link BodyDamageService} 原有的几个入口）。
+         */
+        public Builder withoutHurtShown() {
+            this.onLanding = NOTHING;
+            return this;
+        }
+
+        /**
+         * The attack lands as the kill it always was in both modes, never on the pool ({@link Attack#outright()}): the
+         * weapon reached the victim through a stand-in one blow ends (a Raven Form crow resolved to its owner), or the
+         * attack carries no pool damage at all (a victim a blast cast no rays at). The one home of that decision
+         * (2026-12-03): a weapon says it here instead of keeping a branch of its own around its kill.
+         * 这次攻击在两种模式下都按一贯的击杀落下、从不进入血量池（{@link Attack#outright()}）：武器经由一击即结束的替身触及受害者
+         * （被解析为其主人的化鸦乌鸦），或这次攻击根本不带血量池伤害（爆炸未向其投射线的受害者）。这一决定唯一的归属（2026-12-03）：
+         * 武器在这里说明，而不是在自己的击杀外围保留一个分支。
+         */
+        public Builder outright(boolean outright) {
+            this.outright = outright;
+            return this;
+        }
+
+        /** {@link #outright(boolean)} with true. / 即 {@link #outright(boolean)} 传入 true。 */
+        public Builder outright() {
+            return outright(true);
+        }
+
+        /**
+         * What the weapon does only when the victim really died of this hit (a friendly-fire punishment, a kill
+         * reward): run once the outcome is final if {@link AttackOutcome#victimDied}, carried to a later bleed-out of
+         * this hit's own wound otherwise when the hit landed ({@link BodyHit#settled}). Never for a voided or an
+         * absorbed hit. It must stand being late: the attacker may be dead or hold something else by then.
+         * 武器只在受害者真的因这一击而死时才做的事（误杀惩罚、击杀奖励）：结局确定后若 {@link AttackOutcome#victimDied} 则执行，
+         * 否则在这一击已落下时带到这一击自身伤口之后的流血致死（{@link BodyHit#settled}）。无效或被吸收的受击永不执行。它必须经得起
+         * 迟到：届时攻击者可能已死或手持别的物品。
+         */
+        public Builder whenVictimDies(Runnable consequence) {
+            consequences.add(new Consequence(Consequence.Kind.WHEN_VICTIM_DIES,
+                    Objects.requireNonNull(consequence, "consequence"), ignored -> {
+            }));
+            return this;
+        }
+
+        /**
+         * What the weapon pays for a kill (its cooldown, a counted use): run once the outcome is final if the hit
+         * {@link AttackOutcome#costsAKill()}, carried to a later bleed-out of this hit's own wound when it only wounded
+         * ({@link BodyHit#settled}); never for a voided hit.
+         * 武器为一次击杀付出的代价（冷却、计次）：结局确定后若这一击 {@link AttackOutcome#costsAKill()} 则执行，只造成伤势时带到
+         * 这一击自身伤口之后的流血致死（{@link BodyHit#settled}）；无效的受击永不执行。
+         */
+        public Builder whenKillIsPaid(Runnable cost) {
+            consequences.add(new Consequence(Consequence.Kind.WHEN_KILL_IS_PAID,
+                    Objects.requireNonNull(cost, "cost"), ignored -> {
+            }));
+            return this;
+        }
+
+        /**
+         * The attacker's punishment for this attack, decided by the weapon when it builds the attack (Wathe's
+         * {@code ShouldPunishGunShooter}, a friendly-fire rule): its timing is the one consequence that differs by mode,
+         * written here once instead of per weapon. In classic mode, and for an {@linkplain #outright outright} attack,
+         * it is paid as soon as the attack has been struck, whatever became of it, as classic always punished the
+         * attack itself ({@link BodyHit#settled}); on the pool only when the victim died of this hit, at once or at the
+         * later bleed-out of its own wound (owner 2026-11-30 and 2026-12-02, {@link BodyHit#settledOnPool}), like
+         * {@link #whenVictimDies}. A weapon whose classic punishment replaces the attack (a backfire) asks
+         * {@link BodyHit#paysPunishmentAtOnce()} before striking. It must stand being late.
+         * 攻击者为这次攻击受到的惩罚，由武器在构造攻击时判定（Wathe 的 {@code ShouldPunishGunShooter}、误伤规则）：它的时机是唯一按
+         * 模式区分的后果，在此只写一次，不再每把武器各写一遍。原模式下以及{@linkplain #outright 直接击杀}的攻击，出手之后立即支付，
+         * 无论结局如何，因为原模式惩罚的一向是攻击本身（{@link BodyHit#settled}）；血量池上只在受害者因这一击而死时支付，当场或在其
+         * 自身伤口之后的流血致死时（所有者 2026-11-30 与 2026-12-02，{@link BodyHit#settledOnPool}），与 {@link #whenVictimDies} 相同。
+         * 原模式惩罚会取代攻击本身的武器（走火）在出手之前询问 {@link BodyHit#paysPunishmentAtOnce()}。它必须经得起迟到。
+         */
+        public Builder punishment(Runnable punishment) {
+            consequences.add(new Consequence(Consequence.Kind.PUNISHMENT,
+                    Objects.requireNonNull(punishment, "punishment"), ignored -> {
+            }));
+            return this;
+        }
+
+        /**
+         * Told the outcome once it is final, whatever it is (presentation, records). / 结局确定后被告知，无论结局如何（表现、
+         * 记录）。
+         */
+        public Builder onOutcome(Consumer<AttackOutcome> listener) {
+            consequences.add(new Consequence(Consequence.Kind.ON_OUTCOME, NOTHING,
+                    Objects.requireNonNull(listener, "listener")));
             return this;
         }
 

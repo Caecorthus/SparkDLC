@@ -43,6 +43,10 @@
       "dev.caecorthus.sparkdlc.gametest.ShieldHitGameTest",
       "dev.caecorthus.sparkdlc.gametest.ProtectionHitRulesGameTest",
       "dev.caecorthus.sparkdlc.gametest.SecondStrikeHitGameTest",
+      "dev.caecorthus.sparkdlc.gametest.AttackCoreGameTest",
+      "dev.caecorthus.sparkdlc.gametest.ImmunityParityGameTest",
+      "dev.caecorthus.sparkdlc.gametest.ModeParityGameTest",
+      "dev.caecorthus.sparkdlc.gametest.BladeAttackGameTest",
       "dev.caecorthus.sparkdlc.gametest.GunBodyShotGameTest",
       "dev.caecorthus.sparkdlc.gametest.RifleBodyDamageGameTest",
       "dev.caecorthus.sparkdlc.gametest.GunBodyDamageGameTest",
@@ -59,7 +63,9 @@
       "dev.caecorthus.sparkdlc.gametest.AnyHolderGearGameTest",
       "dev.caecorthus.sparkdlc.gametest.AnyHolderFiveItemsGameTest",
       "dev.caecorthus.sparkdlc.gametest.AnyHolderToolsGameTest",
-      "dev.caecorthus.sparkdlc.gametest.BoundSetAnyHolderGameTest"
+      "dev.caecorthus.sparkdlc.gametest.BoundSetAnyHolderGameTest",
+      "dev.caecorthus.sparkdlc.gametest.DeathCauseConsumersGameTest",
+      "dev.caecorthus.sparkdlc.achievement.DeathCauseAchievementGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

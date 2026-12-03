@@ -8,7 +8,7 @@ package dev.caecorthus.sparkdlc.entity;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
@@ -147,13 +147,15 @@ public final class NinjaShurikenEntity extends PersistentProjectileEntity implem
     }
 
     /**
-     * The shuriken's blow on {@code victim}. Where the body-health pool covers a victim the shuriken itself struck,
+     * The shuriken's blow on {@code victim}, one attack in both modes through {@code Attacks.strike} (2026-12-03, mode
+     * parity). Where the body-health pool covers a victim the shuriken itself struck,
      * the part its flight enters takes {@link NinjaRules#NINJA_SHURIKEN_DAMAGE} through the armour over it, from one
      * step back along the flight, and the old kill runs only if that leaves the pool lethal; nothing of the shuriken
      * depends on the kill (its use and cooldown are paid at the throw). Elsewhere (health mode off, a victim outside
      * the round) and for a Raven Form crow's owner ({@code standIn}: the flight struck the crow, not the body) the
      * old kill runs as it always did.
-     * 手里剑对 {@code victim} 的一击。部位血量池覆盖被手里剑直接命中的受害者时，其飞行轨迹进入的部位经其上护甲承受
+     * 手里剑对 {@code victim} 的一击，两种模式下都是经 {@code Attacks.strike} 的一次攻击（2026-12-03，模式互通）。部位血量池覆盖被
+     * 手里剑直接命中的受害者时，其飞行轨迹进入的部位经其上护甲承受
      * {@link NinjaRules#NINJA_SHURIKEN_DAMAGE}，来源为沿飞行方向回退一步处，只有血量池因此致死才执行原有的击杀；手里剑的任何
      * 东西都不依赖击杀（消耗与冷却在投出时已支付）。其余情况（血量模式关闭、受害者不在对局中）以及化鸦乌鸦的主人
      * （{@code standIn}：飞行轨迹击中的是乌鸦而非身体）照旧执行原有的击杀。
@@ -165,15 +167,11 @@ public final class NinjaShurikenEntity extends PersistentProjectileEntity implem
                 thrower,
                 SparkDlcDeathReasons.NINJA_SHURIKEN_KILL
         );
-        if (standIn || !BodyDamageService.applies(victim)) {
-            kill.run();
-            return;
-        }
-        BodyDamageService.land(BodyHit
+        Attacks.strike(BodyHit
                 .of(victim, world.getDamageSources().thrown(this, thrower), thrower,
                         SparkDlcDeathReasons.NINJA_SHURIKEN_KILL)
                 .onProjectile(getPos(), getVelocity(), NinjaRules.NINJA_SHURIKEN_DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .outright(standIn)
                 .build(), kill);
     }
 

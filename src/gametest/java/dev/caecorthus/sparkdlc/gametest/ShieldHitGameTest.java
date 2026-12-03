@@ -8,8 +8,15 @@ import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
-import dev.caecorthus.sparkdlc.health.BodyHitScope;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackScope;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import dev.caecorthus.sparkdlc.trait.api.TraitRemovalReason;
+import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.jester.JesterPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -143,13 +150,13 @@ public final class ShieldHitGameTest implements FabricGameTest {
                 round.body.restoreAll();
                 shield.arm.accept(victim);
                 check(shield.up.test(victim), shield.name + " is up");
-                BodyHitOutcome outcome = click(victim, attacker);
-                check(outcome == BodyHitOutcome.ABSORBED, shield.name + " absorbs a 0.1 hit: " + outcome);
+                AttackOutcome outcome = click(victim, attacker);
+                check(outcome == AttackOutcome.ABSORBED, shield.name + " absorbs a 0.1 hit: " + outcome);
                 checkPool(round.body, shield.name + ": an absorbed hit leaves the pool whole", WHOLE);
                 check(!shield.up.test(victim), shield.name + " is spent by one hit");
                 if (shield.layer) {
                     outcome = click(victim, attacker);
-                    check(outcome == BodyHitOutcome.WOUNDED, shield.name + ": with the layer gone the hit lands: "
+                    check(outcome == AttackOutcome.WOUNDED, shield.name + ": with the layer gone the hit lands: "
                             + outcome);
                     checkPool(round.body, shield.name + ": the hit after the layer",
                             35, 84, 70, 60, 60, 65, 65, 20, 20);
@@ -182,24 +189,24 @@ public final class ShieldHitGameTest implements FabricGameTest {
             ironMan.applyBuff();
             victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 1));
 
-            check(click(victim, attacker) == BodyHitOutcome.ABSORBED, "the first hit is absorbed");
+            check(click(victim, attacker) == AttackOutcome.ABSORBED, "the first hit is absorbed");
             check(!ironMan.hasBuff() && whiskeyLayers(victim) == 2, "the first hit spent Iron Man only: whiskey "
                     + whiskeyLayers(victim));
-            check(click(victim, attacker) == BodyHitOutcome.ABSORBED && whiskeyLayers(victim) == 1,
+            check(click(victim, attacker) == AttackOutcome.ABSORBED && whiskeyLayers(victim) == 1,
                     "the second hit spent one whiskey level: " + whiskeyLayers(victim));
-            BodyHitOutcome exempt = BodyDamageService.land(BodyHit.of(victim,
+            AttackOutcome exempt = BodyDamageService.land(BodyHit.of(victim,
                     victim.getDamageSources().playerAttack(attacker), attacker,
                     GameConstants.DeathReasons.SHOT_INNOCENT).on(CHEST, 0.1F).build());
-            check(exempt == BodyHitOutcome.WOUNDED && whiskeyLayers(victim) == 1,
+            check(exempt == AttackOutcome.WOUNDED && whiskeyLayers(victim) == 1,
                     "an exempt reason passes the whiskey unspent: " + exempt);
-            check(click(victim, attacker) == BodyHitOutcome.ABSORBED && whiskeyLayers(victim) == 0,
+            check(click(victim, attacker) == AttackOutcome.ABSORBED && whiskeyLayers(victim) == 0,
                     "the third hit spent the last whiskey level");
-            check(click(victim, attacker) == BodyHitOutcome.WOUNDED, "then the hit lands");
+            check(click(victim, attacker) == AttackOutcome.WOUNDED, "then the hit lands");
 
             PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
             psycho.psychoTicks = 200;
             psycho.armour = 0;
-            check(click(victim, attacker) == BodyHitOutcome.WOUNDED && psycho.getPsychoTicks() == 200,
+            check(click(victim, attacker) == AttackOutcome.WOUNDED && psycho.getPsychoTicks() == 200,
                     "psycho mode with no armour left lets a hit land and goes on");
 
             // The order: the Democracy Shield, then Iron Man, then the Guardian Angel, then the psycho armour.
@@ -208,15 +215,15 @@ public final class ShieldHitGameTest implements FabricGameTest {
             victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
             ironMan.applyBuff();
             raiseShield(victim);
-            check(click(victim, attacker) == BodyHitOutcome.ABSORBED && ironMan.hasBuff()
+            check(click(victim, attacker) == AttackOutcome.ABSORBED && ironMan.hasBuff()
                     && PlayerStaminaComponent.KEY.get(victim).getSprintingTicks() < STAMINA,
                     "the Democracy Shield is asked first");
             lowerShield(victim);
-            check(click(victim, attacker) == BodyHitOutcome.ABSORBED && !ironMan.hasBuff()
+            check(click(victim, attacker) == AttackOutcome.ABSORBED && !ironMan.hasBuff()
                     && victim.hasStatusEffect(GuardianAngelEffects.guardianShield()), "then Iron Man");
-            check(click(victim, attacker) == BodyHitOutcome.ABSORBED && psycho.getArmour() == 1
+            check(click(victim, attacker) == AttackOutcome.ABSORBED && psycho.getArmour() == 1
                     && !victim.hasStatusEffect(GuardianAngelEffects.guardianShield()), "then the Guardian Angel");
-            check(click(victim, attacker) == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
+            check(click(victim, attacker) == AttackOutcome.ABSORBED && psycho.getArmour() == 0,
                     "then the psycho armour");
             psycho.psychoTicks = 0;
         } finally {
@@ -273,14 +280,14 @@ public final class ShieldHitGameTest implements FabricGameTest {
                 BodyHit lethal = BodyHit.of(victim, victim.getDamageSources().playerAttack(attacker), attacker,
                         GameConstants.DeathReasons.KNIFE).on(HEAD, 4.0F).build();
                 boolean[] armed = new boolean[1];
-                BodyHitOutcome outcome = BodyDamageService.land(lethal, () -> {
-                    check(BodyHitScope.shieldsAnswered(victim), "the kill runs in the scope");
+                AttackOutcome outcome = BodyDamageService.land(lethal, () -> {
+                    check(AttackScope.answered(victim, AttackScope.Stage.SHIELDS), "the kill runs in the scope");
                     shield.arm.accept(victim);
                     armed[0] = shield.up.test(victim);
                     GameFunctions.killPlayer(victim, true, attacker, lethal.deathReason());
                 });
                 check(armed[0], shield.name + " was up in the kill");
-                check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
+                check(outcome == AttackOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
                         shield.name + " does not stop the kill of a hit it answered: " + outcome);
                 shield.disarm.accept(victim);
                 round.revive(victim);
@@ -316,8 +323,8 @@ public final class ShieldHitGameTest implements FabricGameTest {
             PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
             psycho.psychoTicks = 200;
             psycho.armour = 2;
-            BodyHitOutcome outcome = BodyDamageService.land(knifeAtHead(victim, attacker, 1));
-            check(outcome == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
+            AttackOutcome outcome = BodyDamageService.land(knifeAtHead(victim, attacker, 1));
+            check(outcome == AttackOutcome.ABSORBED && psycho.getArmour() == 0,
                     "pierce 1 into two psycho layers: the second absorbs, both spent: " + outcome + ", armour "
                             + psycho.getArmour());
             checkPool(round.body, "an absorbed piercing hit", WHOLE);
@@ -330,7 +337,7 @@ public final class ShieldHitGameTest implements FabricGameTest {
                 GameFunctions.killPlayer(victim, true, attacker, two.deathReason());
             });
             check(armourInKill[0] == 0, "pierce 2 went through both psycho layers: " + armourInKill[0]);
-            check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
+            check(outcome == AttackOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
                     "and its kill commits: " + outcome);
             psycho.psychoTicks = 0;
             psycho.armour = 0;
@@ -338,7 +345,7 @@ public final class ShieldHitGameTest implements FabricGameTest {
 
             victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 1));
             outcome = BodyDamageService.land(knifeAtHead(victim, attacker, 1));
-            check(outcome == BodyHitOutcome.ABSORBED && whiskeyLayers(victim) == 0,
+            check(outcome == AttackOutcome.ABSORBED && whiskeyLayers(victim) == 0,
                     "pierce 1 into two whiskey levels: the second absorbs, both spent: " + outcome);
             victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 1));
             int[] whiskeyInKill = {-1};
@@ -348,7 +355,7 @@ public final class ShieldHitGameTest implements FabricGameTest {
                 GameFunctions.killPlayer(victim, true, attacker, second.deathReason());
             });
             check(whiskeyInKill[0] == 0, "pierce 2 went through both whiskey levels: " + whiskeyInKill[0]);
-            check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
+            check(outcome == AttackOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
                     "and its kill commits: " + outcome);
             victim.removeStatusEffect(ModEffects.WHISKEY_SHIELD);
         } finally {
@@ -375,9 +382,9 @@ public final class ShieldHitGameTest implements FabricGameTest {
             Identifier sword = SparkDlcDeathReasons.CEREMONIAL_BLADE;
 
             armLayers(victim);
-            BodyHitOutcome outcome = BodyDamageService.land(weaponHit(victim, attacker, sword, CHEST, 0.1F,
+            AttackOutcome outcome = BodyDamageService.land(weaponHit(victim, attacker, sword, CHEST, 0.1F,
                     Integer.MAX_VALUE));
-            check(outcome == BodyHitOutcome.WOUNDED, "the sword's hit lands: " + outcome);
+            check(outcome == AttackOutcome.WOUNDED, "the sword's hit lands: " + outcome);
             checkLayers(victim, "the sword", false, 1, false, false, 2, 1);
 
             disarmLayers(victim);
@@ -389,7 +396,7 @@ public final class ShieldHitGameTest implements FabricGameTest {
                 inKill[0] = whiskeyLayers(victim);
                 inKill[1] = PlayerPsychoComponent.KEY.get(victim).getArmour();
             });
-            check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
+            check(outcome == AttackOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
                     "the sword's lethal hit kills: " + outcome);
             check(inKill[0] == 1 && inKill[1] == 1, "its kill spent no second whiskey level or psycho layer: whiskey "
                     + inKill[0] + ", armour " + inKill[1]);
@@ -399,7 +406,7 @@ public final class ShieldHitGameTest implements FabricGameTest {
             armLayers(victim);
             raiseShield(victim);
             outcome = BodyDamageService.land(weaponHit(victim, attacker, sword, CHEST, 0.1F, Integer.MAX_VALUE));
-            check(outcome == BodyHitOutcome.ABSORBED, "the Democracy Shield stops the sword whole: " + outcome);
+            check(outcome == AttackOutcome.ABSORBED, "the Democracy Shield stops the sword whole: " + outcome);
             checkLayers(victim, "behind the Democracy Shield", true, 2, true, true, 2, 2);
             lowerShield(victim);
             disarmLayers(victim);
@@ -410,13 +417,13 @@ public final class ShieldHitGameTest implements FabricGameTest {
     }
 
     /**
-     * The Dream's brewed strength on the pool (2026-12-03): while it lasts each of his hits pierces one layer, as
-     * each of his kills does at kill time, so one psycho layer is spent and the hit lands, and of two layers the
+     * The Dream's brewed strength on the pool (owner ruling 4, 2026-12-03, a pierce floor in both modes): while it
+     * lasts each of his hits pierces one layer, so one psycho layer is spent and the hit lands, and of two layers the
      * second absorbs it. Without the strength, or once he is no longer the Dream, the same hit is absorbed. An AXMC
-     * shot inside its own pierce scope keeps that scope's budget, even a budget of none, as its kill keeps the scope.
-     * 部位血量池上巨幕的药水力量（2026-12-03）：持续期间他的每一击击穿一层，与击杀时他的每次击杀一致，因此一层疯魔护甲被消耗且
-     * 这一击落下；两层时第二层接下它。没有力量、或他已不再是巨幕时，同样的一击被吸收。处于自身穿透作用域内的 AXMC 射击保留该
-     * 作用域的额度，哪怕额度为零，与其击杀保留作用域一致。
+     * round he fires is the round's attack, with the round's own pierce (here none): the floor stays out of it.
+     * 部位血量池上巨幕的药水力量（所有者裁决 4，2026-12-03，两种模式下都是穿透下限）：持续期间他的每一击击穿一层，因此一层疯魔
+     * 护甲被消耗且这一击落下；两层时第二层接下它。没有力量、或他已不再是巨幕时，同样的一击被吸收。他射出的 AXMC 子弹是该子弹的
+     * 攻击，带子弹自身的穿透（此处为零）：下限不介入其中。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theDreamsStrengthPiercesOneLayerOfEachHit(TestContext context) {
@@ -430,8 +437,8 @@ public final class ShieldHitGameTest implements FabricGameTest {
             psycho.psychoTicks = 200;
 
             psycho.armour = 1;
-            BodyHitOutcome outcome = click(victim, attacker);
-            check(outcome == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
+            AttackOutcome outcome = click(victim, attacker);
+            check(outcome == AttackOutcome.ABSORBED && psycho.getArmour() == 0,
                     "without the strength one psycho layer absorbs the Dream's click: " + outcome);
             checkPool(round.body, "an absorbed click leaves the pool whole", WHOLE);
 
@@ -439,27 +446,27 @@ public final class ShieldHitGameTest implements FabricGameTest {
             check(DreamRole.strengthActive(attacker), "the strength is up");
             psycho.armour = 1;
             outcome = click(victim, attacker);
-            check(outcome == BodyHitOutcome.WOUNDED && psycho.getArmour() == 0,
+            check(outcome == AttackOutcome.WOUNDED && psycho.getArmour() == 0,
                     "with the strength the click pierces the one layer and lands: " + outcome);
             checkPool(round.body, "the click that pierced", 35, 84, 70, 60, 60, 65, 65, 20, 20);
 
             round.body.restoreAll();
             psycho.armour = 2;
             outcome = click(victim, attacker);
-            check(outcome == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
+            check(outcome == AttackOutcome.ABSORBED && psycho.getArmour() == 0,
                     "with the strength one layer is pierced and the second absorbs: " + outcome);
             checkPool(round.body, "two layers take the strong click", WHOLE);
 
             psycho.armour = 1;
             outcome = axmc(victim, attacker, UsecAmmoType.FMJ, 0);
-            check(outcome == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
-                    "an AXMC shot keeps its own scope's budget of none: " + outcome);
+            check(outcome == AttackOutcome.ABSORBED && psycho.getArmour() == 0,
+                    "an AXMC round keeps its own pierce of none: " + outcome);
 
             round.game.addRole(attacker, WatheRoles.KILLER);
             check(!DreamRole.strengthActive(attacker), "the strength is the Dream's own");
             psycho.armour = 1;
             outcome = click(victim, attacker);
-            check(outcome == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
+            check(outcome == AttackOutcome.ABSORBED && psycho.getArmour() == 0,
                     "once he is no longer the Dream the layer absorbs his click: " + outcome);
             psycho.psychoTicks = 0;
             psycho.armour = 0;
@@ -470,14 +477,14 @@ public final class ShieldHitGameTest implements FabricGameTest {
     }
 
     /**
-     * The AXMC on the pool, as its kill (its hit lands inside its pierce scope, {@code UsecShieldPierce}): it pierces
-     * Iron Man, whiskey levels, the Guardian Angel's shield and psycho armour layer by layer for its budget, and the
-     * next layer absorbs it; the Ninja's parry, the Otherworld shield and the Democracy Shield stop it whole (the
-     * Otherworld shield spending one layer). Outside that scope a piercing gunshot goes through the Otherworld shield
-     * layer by layer.
-     * 血量池上的 AXMC，与其击杀一致（其受击在它的穿透作用域内落下，{@code UsecShieldPierce}）：在预算之内逐层击穿铁人、威士忌、
-     * 守护天使护盾与疯魔护甲，下一层吸收它；忍者格挡、里世界护盾与民主盾牌整个挡下它（里世界护盾消耗一层）。在该作用域之外，
-     * 带穿透的枪击会逐层击穿里世界护盾。
+     * The AXMC on the pool, as in classic mode (its hit carries the round's pierce and lands inside the round's scope,
+     * {@code UsecShieldPierce}, which names the round): it pierces Iron Man, whiskey levels, the Guardian Angel's shield
+     * and psycho armour layer by layer for its budget, and the next layer absorbs it; the Ninja's parry, the
+     * Otherworld shield and the Democracy Shield stop it whole (the Otherworld shield spending one layer). Outside that
+     * scope a piercing gunshot goes through the Otherworld shield layer by layer.
+     * 血量池上的 AXMC，与原模式一致（其受击带着子弹的穿透，在标明弹种的子弹作用域 {@code UsecShieldPierce} 内落下）：在预算之内逐层
+     * 击穿铁人、威士忌、守护天使护盾与疯魔护甲，下一层吸收它；忍者格挡、里世界护盾与民主盾牌整个挡下它（里世界护盾消耗一层）。在该
+     * 作用域之外，带穿透的枪击会逐层击穿里世界护盾。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theAxmcPiercesLayersButNotTheBarriers(TestContext context) {
@@ -489,8 +496,8 @@ public final class ShieldHitGameTest implements FabricGameTest {
             Identifier gun = GameConstants.DeathReasons.GUN;
 
             victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 2));
-            BodyHitOutcome outcome = axmc(victim, attacker, UsecAmmoType.FMJ, 2);
-            check(outcome == BodyHitOutcome.ABSORBED && whiskeyLayers(victim) == 0,
+            AttackOutcome outcome = axmc(victim, attacker, UsecAmmoType.FMJ, 2);
+            check(outcome == AttackOutcome.ABSORBED && whiskeyLayers(victim) == 0,
                     "FMJ into three whiskey levels: two pierced, the third absorbs: " + outcome);
 
             IronManPlayerComponent.KEY.get(victim).applyBuff();
@@ -499,7 +506,7 @@ public final class ShieldHitGameTest implements FabricGameTest {
             psycho.psychoTicks = 200;
             psycho.armour = 1;
             outcome = axmc(victim, attacker, UsecAmmoType.FMJ, 2);
-            check(outcome == BodyHitOutcome.ABSORBED && !IronManPlayerComponent.KEY.get(victim).hasBuff()
+            check(outcome == AttackOutcome.ABSORBED && !IronManPlayerComponent.KEY.get(victim).hasBuff()
                     && !victim.hasStatusEffect(GuardianAngelEffects.guardianShield()) && psycho.getArmour() == 0,
                     "FMJ pierces Iron Man and the Guardian Angel, the psycho armour absorbs it: " + outcome);
             IronManPlayerComponent.KEY.get(victim).applyBuff();
@@ -507,7 +514,7 @@ public final class ShieldHitGameTest implements FabricGameTest {
             victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 0));
             psycho.armour = 2;
             outcome = axmc(victim, attacker, UsecAmmoType.AP, 5);
-            check(outcome == BodyHitOutcome.WOUNDED && !IronManPlayerComponent.KEY.get(victim).hasBuff()
+            check(outcome == AttackOutcome.WOUNDED && !IronManPlayerComponent.KEY.get(victim).hasBuff()
                     && whiskeyLayers(victim) == 0 && !victim.hasStatusEffect(GuardianAngelEffects.guardianShield())
                     && psycho.getArmour() == 0, "AP pierces five layers and lands: " + outcome);
             psycho.psychoTicks = 0;
@@ -516,24 +523,24 @@ public final class ShieldHitGameTest implements FabricGameTest {
             specter.clear();
             check(specter.activate(2), "the Otherworld window opens");
             outcome = axmc(victim, attacker, UsecAmmoType.AP, 5);
-            check(outcome == BodyHitOutcome.ABSORBED && specter.getShieldLayers() == 1,
+            check(outcome == AttackOutcome.ABSORBED && specter.getShieldLayers() == 1,
                     "the Otherworld shield stops the AXMC with one layer: " + outcome + ", "
                             + specter.getShieldLayers());
             outcome = BodyDamageService.land(weaponHit(victim, attacker, gun, CHEST, 0.1F, 5));
-            check(outcome == BodyHitOutcome.WOUNDED && specter.getShieldLayers() == 0,
+            check(outcome == AttackOutcome.WOUNDED && specter.getShieldLayers() == 0,
                     "outside the AXMC's scope a piercing gunshot goes through it layer by layer: " + outcome);
             specter.clear();
 
             round.game.addRole(victim, SparkDlcRoles.ninja());
             WitchPlayerComponent.KEY.get(victim).beginNinjaParryWindow(50);
             outcome = axmc(victim, attacker, UsecAmmoType.AP, 5);
-            check(outcome == BodyHitOutcome.ABSORBED && !WitchPlayerComponent.KEY.get(victim).isNinjaParryActive(),
+            check(outcome == AttackOutcome.ABSORBED && !WitchPlayerComponent.KEY.get(victim).isNinjaParryActive(),
                     "the Ninja's parry stops the AXMC whole: " + outcome);
             round.game.addRole(victim, WatheRoles.CIVILIAN);
 
             raiseShield(victim);
             outcome = axmc(victim, attacker, UsecAmmoType.FMJ, 2);
-            check(outcome == BodyHitOutcome.ABSORBED, "the Democracy Shield stops the AXMC whole: " + outcome);
+            check(outcome == AttackOutcome.ABSORBED, "the Democracy Shield stops the AXMC whole: " + outcome);
             near(PlayerStaminaComponent.KEY.get(victim).getSprintingTicks(),
                     STAMINA - BodyguardRules.staminaCostTicks(BodyguardRules.SHIELD_AXMC_FMJ_POINTS),
                     "at the price of an FMJ round");
@@ -545,12 +552,12 @@ public final class ShieldHitGameTest implements FabricGameTest {
     }
 
     /**
-     * The Savior's weapons on the pool, as their kills of up to ten settlements: Iron Man and one whiskey level are
-     * spent together, the Ninja's parry and the Guardian Angel's shield are pierced, psycho armour and the Otherworld
-     * shield are passed unspent, and the kill of a lethal hit spends no second whiskey level; the Democracy Shield
-     * stops them whole.
-     * 血量池上的救世主武器，与其至多十次结算的击杀一致：铁人与一级威士忌一同被消耗，忍者格挡与守护天使护盾被击穿，疯魔护甲与里世界
-     * 护盾不被消耗而直接通过，致死一击的击杀不会再消耗第二级威士忌；民主盾牌整个挡下它们。
+     * The Savior's weapons on the pool, one attack piercing nine layers as in classic mode: Iron Man and one whiskey
+     * level are spent together, the Ninja's parry and the Guardian Angel's shield are pierced, psycho armour and the
+     * Otherworld shield are passed unspent, and the kill of a lethal hit spends no second whiskey level; the Democracy
+     * Shield stops them whole.
+     * 血量池上的救世主武器，与原模式一样是击穿九层的一次攻击：铁人与一级威士忌一同被消耗，忍者格挡与守护天使护盾被击穿，疯魔护甲与
+     * 里世界护盾不被消耗而直接通过，致死一击的击杀不会再消耗第二级威士忌；民主盾牌整个挡下它们。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theSaviorStripsLayersButTheDemocracyShieldStopsItWhole(TestContext context) {
@@ -562,8 +569,8 @@ public final class ShieldHitGameTest implements FabricGameTest {
 
             for (Identifier reason : List.of(SaviorRules.PISTOL_DEATH_REASON, SaviorRules.LIGHTSABER_DEATH_REASON)) {
                 armLayers(victim);
-                BodyHitOutcome outcome = BodyDamageService.land(weaponHit(victim, attacker, reason, CHEST, 0.1F, 9));
-                check(outcome == BodyHitOutcome.WOUNDED, reason + " lands: " + outcome);
+                AttackOutcome outcome = BodyDamageService.land(weaponHit(victim, attacker, reason, CHEST, 0.1F, 9));
+                check(outcome == AttackOutcome.WOUNDED, reason + " lands: " + outcome);
                 checkLayers(victim, reason.toString(), false, 1, false, false, 2, 2);
                 disarmLayers(victim);
                 round.body.restoreAll();
@@ -572,11 +579,11 @@ public final class ShieldHitGameTest implements FabricGameTest {
             victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 1));
             BodyHit lethal = weaponHit(victim, attacker, SaviorRules.PISTOL_DEATH_REASON, HEAD, 4.0F, 9);
             int[] whiskeyInKill = {-1};
-            BodyHitOutcome outcome = BodyDamageService.land(lethal, () -> {
+            AttackOutcome outcome = BodyDamageService.land(lethal, () -> {
                 GameFunctions.killPlayer(victim, true, attacker, lethal.deathReason());
                 whiskeyInKill[0] = whiskeyLayers(victim);
             });
-            check(outcome == BodyHitOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()) && whiskeyInKill[0] == 1,
+            check(outcome == AttackOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()) && whiskeyInKill[0] == 1,
                     "a lethal Savior hit kills and its kill spends no second whiskey level: " + outcome + ", "
                             + whiskeyInKill[0]);
             victim.removeStatusEffect(ModEffects.WHISKEY_SHIELD);
@@ -586,7 +593,7 @@ public final class ShieldHitGameTest implements FabricGameTest {
             raiseShield(victim);
             outcome = BodyDamageService.land(weaponHit(victim, attacker, SaviorRules.PISTOL_DEATH_REASON, CHEST, 0.1F,
                     9));
-            check(outcome == BodyHitOutcome.ABSORBED, "the Democracy Shield stops the Savior whole: " + outcome);
+            check(outcome == AttackOutcome.ABSORBED, "the Democracy Shield stops the Savior whole: " + outcome);
             checkLayers(victim, "behind the Democracy Shield", true, 2, true, true, 2, 2);
             lowerShield(victim);
             disarmLayers(victim);
@@ -594,6 +601,149 @@ public final class ShieldHitGameTest implements FabricGameTest {
             round.restore();
         }
         context.complete();
+    }
+
+    /**
+     * Classic mode spends ONE pierce budget per attack, as the pool does (2026-12-03, mode parity): a classic strike that
+     * carries a pierce of 1 (what the Dream's brewed strength gives; owner ruling 4) gets through one layer of the
+     * Otherworld shield, the curtain and the Bell Ringer's layer, whose hooks used to cancel without looking at any
+     * budget, and the next layer, native or not, takes it whole; the native layers spend the same budget (Iron Man
+     * pierced, a whiskey level absorbing; psycho armour stripped one layer per pierce). Barriers stay barriers: the
+     * Democracy Shield stops a piercing strike whole, the curtain stops the AXMC's round whole and the psycho armour
+     * behind it is not touched, as on the pool, where the curtain is asked first.
+     * 原模式下每次攻击只花一份穿透额度，与血量池相同（2026-12-03，模式互通）：带 1 点穿透的原模式出手（巨幕药水力量给予的穿透；
+     * 所有者裁决 4）穿过里世界护盾、谢幕护盾与敲钟人护盾层的一层——它们的钩子以往取消击杀时不看任何额度——下一层（无论是否原生）
+     * 将其整个接下；原生护盾层花费同一份额度（铁人被击穿、一级威士忌吸收；疯魔护甲按每次穿透剥去一层）。屏障仍是屏障：民主盾牌整个
+     * 挡下带穿透的出手，谢幕护盾整个挡下 AXMC 子弹，其后的疯魔护甲不被触碰，与血量池先询问谢幕护盾一致。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aClassicStrikeSpendsOneBudgetAsOnThePool(TestContext context) {
+        Round round = new Round(context, "classic_budget");
+        try {
+            ServerPlayerEntity victim = round.victim;
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(false, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            check(!BodyDamageService.applies(victim), "health mode is off");
+            Identifier knife = GameConstants.DeathReasons.KNIFE;
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
+
+            SpecterSecondSkillComponent specter = SpecterSecondSkillComponent.KEY.get(victim);
+            specter.clear();
+            check(specter.activate(2), "the Otherworld window opens");
+            check(classicStrike(victim, attacker, knife, 0) == AttackOutcome.ABSORBED
+                    && specter.getShieldLayers() == 1, "without a pierce one Otherworld layer takes the strike");
+            specter.clear();
+            check(specter.activate(2), "the Otherworld window opens again");
+            AttackOutcome outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.ABSORBED && GameFunctions.isPlayerPlayingAndAlive(victim)
+                            && specter.getShieldLayers() == 0,
+                    "a pierce of 1 gets through one Otherworld layer and the second takes it: " + outcome);
+            specter.clear();
+
+            DualFacedCurtainShieldFixture.arm(victim);
+            psycho.psychoTicks = 200;
+            psycho.armour = 1;
+            outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.ABSORBED && !DualFacedCurtainShieldFixture.up(victim)
+                            && psycho.getArmour() == 0 && GameFunctions.isPlayerPlayingAndAlive(victim),
+                    "a pierce of 1 gets through the curtain and the psycho armour takes it: " + outcome);
+            DualFacedCurtainShieldFixture.arm(victim);
+            psycho.armour = 1;
+            UsecShieldPierce.run(attacker.getUuid(), victim.getUuid(), UsecAmmoType.FMJ,
+                    () -> classicStrike(victim, attacker, GameConstants.DeathReasons.GUN, 2));
+            check(GameFunctions.isPlayerPlayingAndAlive(victim) && !DualFacedCurtainShieldFixture.up(victim)
+                            && psycho.getArmour() == 1,
+                    "the curtain stops the AXMC's round whole, the psycho armour behind it untouched: "
+                            + psycho.getArmour());
+            DualFacedCurtainShieldFixture.disarm(victim);
+
+            round.game.addRole(victim, SparkDlcRoles.bellRinger());
+            BellRingerShieldFixture.arm(victim);
+            outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.ABSORBED && !BellRingerShieldFixture.up(victim) && psycho.getArmour() == 0,
+                    "a pierce of 1 gets through the Bell Ringer's layer and the psycho armour takes it: " + outcome);
+            round.game.addRole(victim, WatheRoles.CIVILIAN);
+
+            psycho.armour = 2;
+            outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.ABSORBED && psycho.getArmour() == 0
+                            && GameFunctions.isPlayerPlayingAndAlive(victim),
+                    "one psycho layer is pierced, Wathe absorbs with the second: " + outcome);
+            psycho.armour = 1;
+            outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
+                    "a pierce of 1 gets through a single psycho layer and kills: " + outcome);
+            psycho.psychoTicks = 0;
+            psycho.armour = 0;
+            round.revive(victim);
+
+            IronManPlayerComponent ironMan = IronManPlayerComponent.KEY.get(victim);
+            ironMan.applyBuff();
+            victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 0));
+            outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.ABSORBED && !ironMan.hasBuff() && whiskeyLayers(victim) == 0
+                            && GameFunctions.isPlayerPlayingAndAlive(victim),
+                    "Iron Man is pierced and the whiskey level takes the strike: " + outcome);
+
+            raiseShield(victim);
+            outcome = classicStrike(victim, attacker, knife, 3);
+            check(outcome == AttackOutcome.ABSORBED && GameFunctions.isPlayerPlayingAndAlive(victim)
+                            && PlayerStaminaComponent.KEY.get(victim).getSprintingTicks() < STAMINA,
+                    "the Democracy Shield stops a piercing strike whole: " + outcome);
+            lowerShield(victim);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * NoellesRoles' layers on a Jester are asked on the pool as in classic mode: who triggers her moment is this mod's
+     * rule (an original innocent without the Impostor trait, {@code SparkTraitsApi.triggersJesterMoment}), not the raw
+     * {@code Role.isInnocent()}. An Impostor civilian's shot reaches Iron Man in both modes and is taken by it.
+     * NoellesRoles 护盾层在血量池上对小丑的询问方式与原模式相同：谁会触发她的时刻由本模组的规则决定（没有内鬼词条的原始好人，
+     * {@code SparkTraitsApi.triggersJesterMoment}），而非原始的 {@code Role.isInnocent()}。带内鬼词条的平民的一枪在两种模式下都到达
+     * 铁人并被它接下。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theJesterLayersAnswerAnImpostorAsInClassic(TestContext context) {
+        Round round = new Round(context, "jester");
+        try {
+            ServerPlayerEntity victim = round.victim;
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(true, WatheRoles.CIVILIAN, Noellesroles.JESTER);
+            TraitPlayerComponent traits = TraitPlayerComponent.KEY.get(attacker);
+            traits.setActiveTraits(List.of(TraitIds.IMPOSTOR), TraitAssignmentReason.INTERNAL);
+            check(traits.hasActiveTrait(TraitIds.IMPOSTOR), "the shooter is an Impostor");
+            IronManPlayerComponent ironMan = IronManPlayerComponent.KEY.get(victim);
+            Identifier gun = GameConstants.DeathReasons.GUN;
+
+            ironMan.applyBuff();
+            AttackOutcome outcome = BodyDamageService.land(weaponHit(victim, attacker, gun, CHEST, 0.1F, 0));
+            check(outcome == AttackOutcome.ABSORBED && !ironMan.hasBuff(),
+                    "on the pool Iron Man takes the Impostor's shot: " + outcome);
+
+            round.mode.setEnabled(false);
+            ironMan.applyBuff();
+            GameFunctions.killPlayer(victim, true, attacker, gun);
+            check(GameFunctions.isPlayerPlayingAndAlive(victim) && !ironMan.hasBuff()
+                            && !JesterPlayerComponent.KEY.get(victim).isTransitioning(),
+                    "in classic mode Iron Man takes it too, and no moment starts");
+        } finally {
+            TraitPlayerComponent.KEY.get(round.attacker).clearActiveTraits(TraitRemovalReason.INTERNAL);
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A classic strike (health mode off) for {@code reason} that carries {@code layers} of pierce: its kill call runs
+     * as its attack. / 带 {@code layers} 层穿透、以 {@code reason} 发起的原模式出手（血量模式关闭）：其击杀调用即作为它的攻击执行。
+     */
+    private static AttackOutcome classicStrike(ServerPlayerEntity victim, ServerPlayerEntity attacker,
+                                               Identifier reason, int layers) {
+        BodyHit hit = weaponHit(victim, attacker, reason, CHEST, 7.0F, layers);
+        return Attacks.strike(hit, () -> GameFunctions.killPlayer(victim, true, attacker, reason));
     }
 
     /** A knife hit on the head that pierces {@code layers}. / 落在头部、穿透 {@code layers} 层的小刀受击。 */
@@ -609,14 +759,14 @@ public final class ShieldHitGameTest implements FabricGameTest {
     }
 
     /**
-     * A 0.1 AXMC round at the chest, landed inside its pierce scope as the rifle's conversion will land it.
-     * 胸部的一发 0.1 AXMC 子弹，如同步枪接入后那样在其穿透作用域内落下。
+     * A 0.1 AXMC round at the chest that pierces {@code pierce} layers, landed inside the round's scope as the rifle
+     * lands it. / 胸部的一发穿透 {@code pierce} 层的 0.1 AXMC 子弹，如同步枪那样在子弹作用域内落下。
      */
-    private static BodyHitOutcome axmc(ServerPlayerEntity victim, ServerPlayerEntity attacker, UsecAmmoType ammo,
+    private static AttackOutcome axmc(ServerPlayerEntity victim, ServerPlayerEntity attacker, UsecAmmoType ammo,
                                        int pierce) {
-        BodyHitOutcome[] outcome = new BodyHitOutcome[1];
+        AttackOutcome[] outcome = new AttackOutcome[1];
         BodyHit hit = weaponHit(victim, attacker, GameConstants.DeathReasons.GUN, CHEST, 0.1F, pierce);
-        UsecShieldPierce.run(attacker.getUuid(), victim.getUuid(), ammo, pierce,
+        UsecShieldPierce.run(attacker.getUuid(), victim.getUuid(), ammo,
                 () -> outcome[0] = BodyDamageService.land(hit));
         return outcome[0];
     }
@@ -693,24 +843,24 @@ public final class ShieldHitGameTest implements FabricGameTest {
 
             BodyHit big = BodyHit.of(victim, source, attacker, GameConstants.DeathReasons.KNIFE)
                     .on(CHEST, 30.0F).from(front).build();
-            check(BodyDamageService.land(big) == BodyHitOutcome.ABSORBED, "a frontal hit is blocked whole");
+            check(BodyDamageService.land(big) == AttackOutcome.ABSORBED, "a frontal hit is blocked whole");
             checkPool(round.body, "a blocked hit", WHOLE);
             near(stamina.getSprintingTicks(), STAMINA - KNIFE_BLOCK_TICKS, "a block costs its flat price");
 
             BodyHit fromBehind = BodyHit.of(victim, source, attacker, GameConstants.DeathReasons.KNIFE)
                     .on(CHEST, 0.1F).from(behind).build();
-            check(BodyDamageService.land(fromBehind) == BodyHitOutcome.WOUNDED, "a hit from behind lands");
+            check(BodyDamageService.land(fromBehind) == AttackOutcome.WOUNDED, "a hit from behind lands");
             near(stamina.getSprintingTicks(), STAMINA - KNIFE_BLOCK_TICKS, "a hit from behind costs nothing");
 
             round.body.restoreAll();
-            check(click(victim, attacker) == BodyHitOutcome.ABSORBED, "without an origin it faces the killer");
+            check(click(victim, attacker) == AttackOutcome.ABSORBED, "without an origin it faces the killer");
             near(stamina.getSprintingTicks(), STAMINA - 2 * KNIFE_BLOCK_TICKS, "the same flat price for 0.1");
             BodyHit nobody = BodyHit.of(victim, source, null, GameConstants.DeathReasons.KNIFE)
                     .on(CHEST, 0.1F).build();
-            check(BodyDamageService.land(nobody) == BodyHitOutcome.WOUNDED, "with neither origin nor killer it lands");
+            check(BodyDamageService.land(nobody) == AttackOutcome.WOUNDED, "with neither origin nor killer it lands");
             BodyHit unpriced = BodyHit.of(victim, source, attacker, GameConstants.DeathReasons.SHOT_INNOCENT)
                     .on(CHEST, 0.1F).from(front).build();
-            check(BodyDamageService.land(unpriced) == BodyHitOutcome.WOUNDED, "a reason outside its table lands");
+            check(BodyDamageService.land(unpriced) == AttackOutcome.WOUNDED, "a reason outside its table lands");
             near(stamina.getSprintingTicks(), STAMINA - 2 * KNIFE_BLOCK_TICKS, "and costs nothing");
 
             // Vanilla's own frontal block of the knife's plain click. / 原版自身对小刀普通左键的正面格挡。
@@ -759,9 +909,9 @@ public final class ShieldHitGameTest implements FabricGameTest {
             victim.equipStack(EquipmentSlot.CHEST, vest);
             check(PartygoerShieldLayers.count(victim) == 0, "on the pool the vest is no layer to the Partygoer");
 
-            BodyHitOutcome outcome = BodyDamageService.damageThroughArmor(victim, CHEST, 2.0F,
+            AttackOutcome outcome = BodyDamageService.damageThroughArmor(victim, CHEST, 2.0F,
                     victim.getDamageSources().playerAttack(attacker), attacker, GameConstants.DeathReasons.KNIFE);
-            check(outcome == BodyHitOutcome.WOUNDED, "a hit on the vest lands: " + outcome);
+            check(outcome == AttackOutcome.WOUNDED, "a hit on the vest lands: " + outcome);
             check(round.body.health(BodyPart.CHEST) > 65 && vest.getDamage() > 0
                             && victim.getEquippedStack(EquipmentSlot.CHEST) == vest,
                     "reduced, the vest worn and still on: chest " + round.body.health(BodyPart.CHEST) + ", wear "
@@ -896,7 +1046,7 @@ public final class ShieldHitGameTest implements FabricGameTest {
     }
 
     /** A 0.1 hit on the chest that {@code attacker} answers for, as the knife's click. / 由 {@code attacker} 负责、落在胸部的 0.1 受击，如同小刀的左键。 */
-    private static BodyHitOutcome click(ServerPlayerEntity victim, ServerPlayerEntity attacker) {
+    private static AttackOutcome click(ServerPlayerEntity victim, ServerPlayerEntity attacker) {
         return BodyDamageService.damageThroughArmor(victim, CHEST, BladeRules.KNIFE_PLAIN_DAMAGE,
                 victim.getDamageSources().playerAttack(attacker), attacker, GameConstants.DeathReasons.KNIFE);
     }

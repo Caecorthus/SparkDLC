@@ -1,8 +1,17 @@
 package dev.caecorthus.sparkdlc.role.killer.commander;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyRules;
 import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyWorldComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.item.m67.M67ShopService;
 import dev.caecorthus.sparkdlc.tablet.TabletAnonymousAliases;
 import dev.caecorthus.sparkdlc.tablet.TabletChannel;
@@ -15,6 +24,7 @@ import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
+import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
@@ -27,6 +37,8 @@ import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
@@ -36,9 +48,11 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.world.GameMode;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -287,6 +301,84 @@ public final class CommanderGameTest implements FabricGameTest {
                 world.removePlayer(player, Entity.RemovalReason.DISCARDED);
             }
             clock.setTime(start);
+            game.readFromNbt(savedGame, world.getRegistryManager());
+        }
+        test.complete();
+    }
+
+    /**
+     * Owner ruling 5 (2026-12-03): a threat who bleeds out of a killer's knife wound is the knife's kill, so the
+     * Commander's settlement halves the cooldown of the knife that wounded (its item judged when the wound was dealt;
+     * the hand holds something else by the time it bleeds out), and no other weapon's.
+     * 所有者裁决 5（2026-12-03）：因杀手的刀伤流血而死的威胁算作这把刀的击杀，因此指挥官的结算把造成伤口的那把刀的冷却减半（其物品
+     * 在伤口落下时判定；流血致死时手里已拿着别的东西），而不动其他武器。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aThreatWhoBleedsOutHalvesTheWoundingWeapon(TestContext test) throws ReflectiveOperationException {
+        ServerWorld world = test.getWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        var wallet = KillerTeamEconomyWorldComponent.KEY.get(world);
+        var mode = HealthModeComponent.KEY.get(world.getServer().getScoreboard());
+        boolean modeBefore = mode.isEnabled();
+        var savedGame = new NbtCompound();
+        var savedWallet = new NbtCompound();
+        game.writeToNbt(savedGame, world.getRegistryManager());
+        wallet.writeToNbt(savedWallet, world.getRegistryManager());
+        var clock = world.getServer().getSaveProperties().getMainWorldProperties();
+        long start = world.getTime();
+        List<ServerPlayerEntity> players = new ArrayList<>();
+        Map<UUID, ServerPlayerEntity> online = playerMap(world);
+        BlockPos anchor = test.getAbsolutePos(new BlockPos(1, 12, 1));
+        try {
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            wallet.initializeRound(2);
+            mode.setEnabled(true);
+            var commander = add(world, game, online, players, WatheRoles.getRole(CommanderRole.ID), anchor);
+            var ally = add(world, game, online, players, WatheRoles.KILLER, anchor);
+            var threat = add(world, game, online, players, WatheRoles.CIVILIAN, anchor);
+            add(world, game, online, players, WatheRoles.CIVILIAN, anchor);
+            test.assertFalse(CommanderRole.mark(commander, threat), "marks are locked at round start");
+            clock.setTime(start + CommanderRole.OPENING_COOLDOWN);
+            test.assertTrue(CommanderRole.mark(commander, threat), "the threat is marked");
+
+            ally.setStackInHand(Hand.MAIN_HAND, new ItemStack(WatheItems.KNIFE));
+            BodyHit stab = BodyHit.of(threat, world.getDamageSources().playerAttack(ally), ally,
+                    GameConstants.DeathReasons.KNIFE).on(EnumSet.of(BodyPart.CHEST), 7.0F).build();
+            test.assertEquals(AttackOutcome.WOUNDED, Attacks.strike(stab,
+                    () -> GameFunctions.killPlayer(threat, true, ally, GameConstants.DeathReasons.KNIFE)),
+                    "the stab only wounds the threat");
+            BodyConditionService.settleWounds();
+            BodyConditionComponent condition = BodyConditionComponent.KEY.get(threat);
+            test.assertTrue(condition.isBleeding(BodyPart.CHEST), "the threat bleeds from the knife wound");
+            ally.setStackInHand(Hand.MAIN_HAND, new ItemStack(Items.APPLE));
+            ally.getItemCooldownManager().set(WatheItems.KNIFE, 400);
+            ally.getItemCooldownManager().set(WatheItems.REVOLVER, 400);
+
+            BodyHealthComponent.KEY.get(threat).setHealth(BodyPart.CHEST, 1);
+            int interval = BodyConditionRules.bleedInterval(condition.bleedingTier(BodyPart.CHEST));
+            for (int tick = 0; tick < interval && GameFunctions.isPlayerPlayingAndAlive(threat); tick++) {
+                BodyConditionService.tick(threat);
+            }
+            test.assertTrue(game.isPlayerDead(threat.getUuid()), "the threat bled out");
+            DepressionFakeKillCooldowns.flushAll(world.getServer());
+            test.assertEquals(200, ExactItemCooldowns.remainingTicks(ally, WatheItems.KNIFE),
+                    "the knife that wounded is halved by the bleed-out");
+            test.assertEquals(400, ExactItemCooldowns.remainingTicks(ally, WatheItems.REVOLVER),
+                    "another weapon is untouched");
+        } finally {
+            for (var player : players) {
+                ResetPlayer.EVENT.invoker().onReset(player);
+                BodyConditionService.reset(player);
+                BodyHealthComponent.KEY.get(player).restoreAll();
+                UUID uuid = player.getUuid();
+                world.getEntitiesByClass(PlayerBodyEntity.class, new Box(player.getPos(), player.getPos()).expand(16.0),
+                        corpse -> uuid.equals(corpse.getPlayerUuid())).forEach(Entity::discard);
+                online.remove(uuid);
+                world.removePlayer(player, Entity.RemovalReason.DISCARDED);
+            }
+            mode.setEnabled(modeBefore);
+            clock.setTime(start);
+            wallet.readFromNbt(savedWallet, world.getRegistryManager());
             game.readFromNbt(savedGame, world.getRegistryManager());
         }
         test.complete();

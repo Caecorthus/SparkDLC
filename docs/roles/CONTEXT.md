@@ -245,15 +245,18 @@ Current build baseline:
     recorded as `REVOLVER`). The caller finishes such a shot as a miss. `SparkRoleApi.isBoundKillerTargetingVendetta(
     PlayerEntity, PlayerEntity)` (`VendettaInteractionService`'s rule) lets the pistols' own alive check accept the
     shooter's bound active Vendetta, so `killPlayer` resolves its terminal death as under a revolver shot.
-  - Shield pierce seam (2026-10-07, frozen names and signatures, server thread only, called directly by the
-    Bodyguard gear): `SparkRoleApi.tryPierceShieldLayer(PlayerEntity,
-    PlayerEntity, Identifier)` spends one pierce of the shot being settled against exactly that victim, killer and death
-    reason (today only the USEC AXMC's `wathe:gun_shot` scope, `UsecShieldPierce.tryPierce`); true means the caller
-    spends its layer and lets the same kill go on. `SparkRoleApi.piercingShotAmmoId(PlayerEntity, PlayerEntity,
-    Identifier)` returns that shot's stable round id (`"fmj"` or `"ap"`, `UsecAmmoType.id()`), budget left or not, and
-    spends nothing; null for every other kill. Both fail closed (false / null) for nulls and outside the exact scope.
-    The facade exposes the round, not a price: the add-on owns its balance numbers (the Democracy Shield's 10 / 25
-    points live in SparkStrength's `BodyguardRules`, next to its sword and TR shell costs).
+  - Shield pierce seam (2026-10-07, frozen names and signatures, server thread only):
+    `SparkRoleApi.tryPierceShieldLayer(PlayerEntity, PlayerEntity, Identifier)` is for a shield layer of another mod
+    about to stop a kill: true spends one pierce of the classic attack running on that victim, the attack's one
+    budget, which every layer of this mod spends too (`ClassicProtection.pierceNativeLayer`: the attack's own pierce,
+    such as the AXMC's round, raised by the pierce floors, such as the Dream's strength); the caller then spends its
+    layer and lets the same kill go on. Its killer and reason are no longer compared (2026-12-03: one budget per
+    attack), and this mod's own layers no longer call it. `SparkRoleApi.piercingShotAmmoId(PlayerEntity, PlayerEntity,
+    Identifier)` returns the round id of the AXMC shot being settled against exactly that victim, shooter and
+    `wathe:gun_shot` (`"fmj"` or `"ap"`, `UsecAmmoType.id()`, read from the round's `UsecShieldPierce` scope, which
+    only names the round) and spends nothing; null for every other kill. Both fail closed (false / null) for nulls,
+    outside a classic attack and outside the exact scope. The facade exposes the round, not a price: the Democracy
+    Shield's 10 / 25 points live in `BodyguardRules`, next to its sword and TR shell costs.
   - Raven Form crow seam (2026-10-21, frozen names and signatures, called directly by the knives,
     the tomahawk and the bomb drone; plan v2 §2.5): `SparkRoleApi.isBlackRavenCrow(Entity)` (side-neutral, lets a client gate that
     accepts only players send the attack); server `SparkRoleApi.crowMeleeStandIn(ServerPlayerEntity, Entity, double
@@ -490,7 +493,10 @@ Current build baseline:
   - `tarot_divination_snapshot` is five VarInts in that order (jiahao appended last), so client and server jars
     must match. The HUD table has five rows; the identity selector has six jump tabs (Jiahao before Special). Team
     Jiahao's colour comes from SFA, falling back to `InsiderRules.TEAM_JIAHAO_COLOR` (0xFFC125) when unregistered.
-- `role/killer/ninja/`: parry, dark-kill bounty, shop, and death cleanup.
+- `role/killer/ninja/`: parry, dark-kill bounty, shop, and death cleanup. The parry is the shield
+  `sparkdlc:ninja_parry` of the attack core (`NinjaFeatureService.answerHit`, one rule in both damage modes, asked in
+  classic mode by its `KillPlayer.BEFORE` slot through `ClassicProtection.before`). The dark-kill bounty is judged at
+  the attack: for a bleed-out, whether the Ninja was in the dark when the wound was dealt (`WoundFacts`), not at the death.
   - Focus (专注, the second skill, PR #21, owner design; `NinjaSecondSkill`): the Role Skill 2 key (a
     `SecondaryAbilityRegistry` handler in `SparkDLCClient`) sends the empty C2S `sparkdlc:use_ninja_second_skill`.
     Ready 60 s after the Ninja role is assigned, then a 45 s cooldown counted from each use (the hold included).
@@ -1245,11 +1251,13 @@ Current build baseline:
     - Fake corpse contract: every corpse consumer leaves a `HiroFakeBodies.isFake` body alone, silently (Vulture eat,
       body bag, Kidnapper drag, Ragpicker search, Charon ferry, Prophet pulse, Wraith death body). SparkStrength's
       Coroner already ignores a corpse whose owner is alive in Wathe.
-    - Attacked: `HiroReturnService.onKillAttempt` at HEAD of `killPlayer`. An attack is another player's kill attempt
-      (`killer` or the Judge-attributed cause), never an environment death or her own action, and not gated on stun
-      or control. Any attack revives her fake-dead victims, also after the window and when it kills her. Inside the
-      window a cancellable attack (not forced, not SparkTraits- or Savior-terminal, she is not a Knight duelist) is
-      cancelled before any shield is spent and the Return fires once: +75 coins (0 from an attacker whose
+    - Attacked: `HiroReturnService.answer`, the immunity `sparkdlc:hiro_return` of the attack core, third in
+      `SparkDLC#registerProtections` and the same rule in both damage modes (owner ruling 3, 2026-12-03, "这个也改": in
+      classic mode every kill call through its HEAD hook, on the pool every hit, lethal or not, before it lands). An
+      attack is another player's (`killer` or the Judge-attributed cause), never an environment death or her own
+      action, and not gated on stun or control. Any attack revives her fake-dead victims, also after the window and
+      when it kills her. Inside the window a cancellable attack (not forced, not SparkTraits- or Savior-terminal, she
+      is not a Knight duelist) is cancelled before any shield is spent and the Return fires once: +75 coins (0 from an attacker whose
       SparkFactionAPI effective faction is killer: an Impostor ally pays nothing, a Conscience killer pays),
       teleport to the record point (skipped in another dimension, when swallowed, in a Rift Gate, Kidnapper-controlled
       or in a Seeker session), 5 s Glowing, 10 s all-item cooldown at `END_SERVER_TICK`
@@ -1258,8 +1266,8 @@ Current build baseline:
       the elixir holder) is an attack like any other and fires the Return; the hook runs before SparkFactionAPI's
       structural veto, so an attacker who could not have affected her still triggers it ("blocked or not").
     - Mixins (`mixin/role/killer/hiro/`): `GameFunctionsHiroReturnMixin` (HEAD `order = 0` fake-dead victim untouchable, HEAD
-      `order = 900` attack on Hiro before every default-order HEAD guard, `changeGameMode` call `order = 1200` after
-      Tofana / Last Escape / the Cat), `ServerPlayerEntityHiroFeignMixin` and
+      `order = 900` attack on Hiro before every default-order HEAD guard, one `ClassicProtection.cancels` call,
+      `changeGameMode` call `order = 1200` after Tofana / Last Escape / the Cat), `ServerPlayerEntityHiroFeignMixin` and
       `ServerPlayNetworkHandlerHiroFeignMixin` (camera possession, spectator teleport), `HiroFeignPayloadGuardMixin`,
       `NoellesSwapperHiroFeignMixin`, `vulture/NoellesVultureMealBodiesMixin` (shared body-lookup wrapper), `NoellesRolesHiroFeignAliveCountMixin`.
       Lifecycle: a role assignment or reset clears Hiro's own state; a re-roled or offline Hiro keeps her fake-dead
@@ -1347,12 +1355,17 @@ Current build baseline:
       without Blindness/Slowness; mouse look and voice stay free. The owner-synced, never-saved
       `RopeHoldComponent` (`sparkdlc:rope_hold`, `Side` NONE / STRANGLER / STRANGLED, registered beside the stun
       status) is what the owner's client reads; the server reads the session table.
-    - Shields ("不破盾", `RopeShieldPolicy.passesShields`): passed without consuming: Guardian Angel shield, Pig God
-      chase freeze, Ninja parry (early `null` in each `beforeKill`), NoellesRoles Iron Man and whiskey
-      (`mixin/item/rope/NoellesRopeShieldPassMixin`, two `@ModifyExpressionValue` in the pinned BEFORE lambda), Wathe psycho
-      armour and the Specter's Otherworld shield (a `ShouldPiercePsychoArmour` listener); SparkStrength's shield/vest
-      table and the Rys-T ricochet never list the reason. Still stopping it: SparkTraits traits, the Fiend, the
-      Charon's pardon, SparkFactionAPI vetoes, Tofana, the Cat, NoellesRoles moment immunities and Jester stasis.
+    - Shields ("不破盾"): the rope's one attack (`RopeStrangleService.strike`, through `Attacks.strike` in both damage
+      modes) ignores shields (`BodyHit.Builder.ignoringShields`), so the attack core offers it to no shield: the
+      Guardian Angel shield, the Ninja's parry, the Democracy Shield and every other registered shield step aside
+      unspent. The layers this mod does not own read the same flag from the attack running on the victim
+      (`RopeShieldPolicy.attackPassesShields`): NoellesRoles Iron Man and whiskey
+      (`mixin/item/rope/NoellesRopeShieldPassMixin`, two `@ModifyExpressionValue` in the pinned BEFORE lambda), Wathe
+      psycho armour and, behind the same answer, the Specter's Otherworld shield, the Two-Faced curtain and the Bell
+      Ringer's layer (a `ShouldPiercePsychoArmour` listener). The Pig God's chase freeze, an immunity, steps aside by
+      the reason (`RopeShieldPolicy.passesShields`). Still stopping it: the traits (Last Stand, Last Escape, Stands
+      Firm, Depression), the Fiend, the Charon's pardon, the faction vetoes, Tofana, the Cat, NoellesRoles moment
+      immunities and Jester stasis.
   - Client (presentation only): `client/role/killer/hiro/HiroClientModule` registers `client/hud/HiroHudRenderer`, two
     right-aligned corner rows like the Specter's (pure layout and state in `client/hud/HiroHudRules`;
     `SaintHudLayoutRules.ownsTwoCornerRows` reserves both): 死亡回归 below (key hint, `魔力不足` under
@@ -1471,9 +1484,12 @@ Current build baseline:
   sets; `RoleAssigned` and
   `ResetPlayer` give a Charon the 60 s round-start pardon cooldown) and the server-only `sparkdlc:ferryman_feign`
   component (`FerrymanFeignComponent`).
-  - Pardon (`FerrymanPardonService.interceptKill`): `mixin/role/neutral/ferryman/GameFunctionsFerrymanPardonMixin` is a cancellable
-    HEAD guard on Wathe's 5-arg `killPlayer` at priority 1200 (pinned in `watheCommonMixinContracts`), never a
-    `KillPlayer.BEFORE` listener, so it sees `force` and keeps `spawnBody`. It holds nothing for a forced kill, a
+  - Pardon (`FerrymanPardonService.answer`, the immunity `sparkdlc:charon_pardon` of the attack core, tenth in
+    `SparkDLC#registerProtections`, asked before every shield in both damage modes; owner ruling 3, 2026-12-03): its
+    classic hook `mixin/role/neutral/ferryman/GameFunctionsFerrymanPardonMixin` is a cancellable HEAD guard on Wathe's
+    5-arg `killPlayer` at priority 1200 (pinned in `watheCommonMixinContracts`), never a `KillPlayer.BEFORE` listener,
+    so it sees `force` and keeps `spawnBody`; on the pool it holds only a hit that would kill
+    (`BodyDamageService.wouldBeLethal`), and any other hit lands. It holds nothing for a forced kill, a
     SparkTraits-terminal reason or a Savior weapon reason (`SaviorRules.isTerminalKill`), a kill without an attacker or by the Charon itself, `wathe:fell_out_of_train`,
     `wathe:escaped`, `wathe:vanilla_death`, `wathe:drowned` (`FerrymanRules.UNHELD_DEATH_REASONS`, `mayHoldKill`), its
     own replay, or a Charon that is not playing and alive or is swallowed. A marked attacker's lethal hit is answered
@@ -1487,8 +1503,10 @@ Current build baseline:
     its remaining seconds (`message.sparkdlc.ferryman.pardon.cooling`) and is never extended; otherwise the press is
     a whiff that starts `PARDON_WHIFF_COOLDOWN_TICKS` (15 s), except for a swallowed or spectating Charon, whose press
     does nothing. A lapsed
-    window replays the held kill unchanged (killer, reason, `spawnBody`, not forced) only while the Charon is still
-    playing and alive, and any committed death of the Charon (`KillPlayer.AFTER`) closes the window.
+    window replays the held attack unchanged (killer, reason, `spawnBody`, not forced, its pierce and shield flags)
+    only while the Charon is still playing and alive, in either mode as an ordinary kill call through
+    `AttackScope.replayHeld`, which asks only the protections after the pardon (no protection answers one attack
+    twice); any committed death of the Charon (`KillPlayer.AFTER`) closes the window.
   - Feign (`FerrymanFeignService`, 10 s; `FerrymanRules.canFeign` copies the Fiend's start gate: ACTIVE round,
     attacker playing and alive in the world, not already feigning, not swallowed, not in a Rift session, Kidnapper
     control, Raven Form or Seeker session): the attacker becomes a living spectator pinned to a fake corpse at its feet
@@ -2344,43 +2362,42 @@ Current build baseline:
     not lag-rewound like the box pick (known gap).
     Then `MagicianPuppetHits.onUsecRifleFired` ends a puppet strictly nearer than that player and every breakable device
     (`gun_shot`); else `SeekerDeviceHits.onUsecRifleFired` breaks a device strictly nearer than the player as
-    `USEC_RIFLE` (AP reaches devices behind pierced walls); else the single kill, `UsecFirePunishment.kill`. The bullet
+    `USEC_RIFLE` (AP reaches devices behind pierced walls); else the single attack, `UsecFirePunishment.killAndPunish`. The bullet
     stops at whatever it hit. Presentation shots trace blocks only (sound, particles, cracks): they never hit a player,
     device or puppet and record no replay.
-  - Shield piercing (owner O3, 2026-10-07; `UsecShieldPierce`): the kill is ONE `killPlayer(victim, true, shooter,
-    wathe:gun_shot)` run inside a scoped pierce budget: FMJ 2 shield layers, AP 5 (`UsecAmmoType.shieldPierce`,
-    `UsecRules`), +1 when
+  - Shield piercing (owner O3, 2026-10-07; since 2026-12-03 the attack's own pierce, the same in both damage modes):
+    the round is ONE attack (`UsecFirePunishment.killAndPunish`, through `Attacks.strike`; in classic mode its kill is
+    ONE `killPlayer(victim, true, shooter, wathe:gun_shot)`) that pierces the round's budget, declared on the attack:
+    FMJ 2 shield layers, AP 5 (`UsecAmmoType.shieldPierce`, `UsecShieldPierce.budget`), +1 when
     `SparkTraitsApi.isHeavyArtilleryGunShot(ServerPlayerEntity, ServerPlayerEntity)` (asked before the kill, false for
-    a missing player) says it is a Heavy Artillery shot. The scope is a server-thread `ThreadLocal` restored in
-    `finally`, and `tryPierce` spends one unit only for the exact scoped victim, killer and `wathe:gun_shot`, so nested
-    kills (Bodyguard, deaths in AFTER, Tofana retaliation) never spend it. The scope also names its round
-    (`UsecShieldPierce.scopedAmmo`). Only four shield-layer consumers ask it, each spending its layer and then letting
-    the shot on: SparkStrength's Bodyguard vest (owner 2026-10-07, through the frozen
-    `SparkRoleApi.tryPierceShieldLayer`; its HEAD hook on `killPlayer` runs before every BEFORE listener, so the vest
-    is always the first layer and is pierced by both rounds, then the same kill goes on with one unit fewer), the pinned
-    NoellesRoles BEFORE listener `lambda$registerEvents$5` (whiskey stack and Iron Man;
-    `mixin/role/civilian/usec/NoellesUsecShieldPierceMixin`, a `@WrapMethod` that, for the scoped shot only, re-invokes it while each
-    cancel spent exactly one layer and a pierce is paid, with layers read by `compat/noellesroles/NoellesShieldLayersCompat`; its
-    earlier non-shield branches such as the Jester stasis and fake death still run first), the Guardian Angel shield
-    (`GuardianAngelFeatureService.beforeKill` returns null, never `allow()`, after removing it), and Wathe psycho
-    armour, Jester-moment armour included (`mixin/role/civilian/usec/GameFunctionsUsecPsychoArmourMixin`, an expression hook on
-    `ShouldPiercePsychoArmour.pierces` that strips one layer per pierce left, each recorded as `shield_blocked` with
-    source `sparkdlc:usec_rifle`, then returns the original answer so Wathe absorbs with the next layer or stops
-    psycho mode and lets the death through). The layer that finds the budget empty blocks as usual. SparkStrength's
-    Democracy Shield is NOT a layer (owner 2026-10-07: the shield is too strong): a raised shield facing the shot blocks
-    the AXMC before the vest, spends no budget and leaves the vest alone, and only its stamina cost depends on the
-    round, read through the frozen `SparkRoleApi.piercingShotAmmoId`: 10 stamina points for FMJ, 25 for AP
-    (SparkStrength's points, 10 ticks each, a base bar of 20; it owns the numbers), instead of the default 5, so an AP
-    block breaks even a full shield. Revolvers and every other weapon get no round id and keep the vest and the 5-point
-    shield. The SparkTraits Second Strike mirror in SparkStrength keeps its two settlements; a pierced vest ends them
-    and lets the kill go on. An innocent shot the shield stops is never punished (SparkStrength's
-    `ShouldPunishGunShooter` cancel, asked before the kill as for the revolver); a vest stop or a pierced vest is
-    punished like the revolver's vest stop. In health mode the vest of a player the pool covers is armour only and
-    no layer at all (Shields in health mode), so the AXMC spends no pierce on it. Every other protection hooked on `killPlayer` (Judge, the
-    SparkFactionAPI veto, Fiend, Ninja parry, Pig God, Last Stand, Last Escape, Depression, Tofana) runs exactly once
-    and is never pierced; KillPlayer.BEFORE fires once and AFTER at most once. Known quirk: a layer earlier in the
-    BEFORE chain (or the vest, at HEAD) than a later parry is pierced and spent, then the parry still blocks. The death
-    reason stays `wathe:gun_shot`, and the Ceremonial Sword path is unchanged.
+    a missing player) says it is a Heavy Artillery shot. The attack core spends it layer by layer by one arithmetic
+    (`attack.ProtectionDispatch`): only shield layers can be pierced, and nested kills (Bodyguard, deaths in AFTER,
+    Tofana retaliation) are attacks of their own that never spend it. The strike runs inside the round's
+    `UsecShieldPierce` scope (a server-thread `ThreadLocal` restored in `finally`), which holds no budget: it only
+    names the round (`UsecShieldPierce.scopedAmmo`) for exactly that victim, shooter and `wathe:gun_shot`. Layers the
+    round gets through, each spent: Iron Man and whiskey levels (the pinned NoellesRoles BEFORE listener
+    `lambda$registerEvents$5`, re-invoked by `mixin/role/civilian/usec/NoellesUsecShieldPierceMixin` while each cancel
+    spent exactly one layer and a pierce of the attack is paid, `ClassicProtection.pierceNativeLayer`, with layers read
+    by `compat/noellesroles/NoellesShieldLayersCompat`; its earlier non-shield branches such as the Jester stasis and
+    fake death still run first), the Guardian Angel shield, the Bell Ringer's layer and Wathe psycho armour,
+    Jester-moment armour included (`mixin/role/civilian/usec/GameFunctionsUsecPsychoArmourMixin` at Wathe's armour
+    read, each stripped layer recorded as `shield_blocked` with source `sparkdlc:usec_rifle`); the layer that finds
+    the budget empty takes the round whole. Barriers no pierce gets through: the Ninja's parry, the Specter's
+    Otherworld shield (one layer spent) and the Two-Faced curtain, which recognise the AXMC by its scope. The
+    Bodyguard vest is one layer for a victim outside the pool (owner 2026-10-07) and armour only on the pool (owner
+    2026-11-30), so the AXMC spends no pierce on it there. The Democracy Shield is NOT a layer (owner 2026-10-07: the
+    shield is too strong): a raised shield facing the shot blocks the AXMC before the vest, spends no budget and leaves
+    the vest alone, and only its stamina cost depends on the round, read through the frozen
+    `SparkRoleApi.piercingShotAmmoId`: 10 stamina points for FMJ, 25 for AP (10 ticks each, a base bar of 20;
+    `BodyguardRules` owns the numbers), instead of the default 5, so an AP block breaks even a full shield. Revolvers
+    and every other weapon get no round id and keep the vest and the 5-point shield. A shield that takes the round
+    whole lets the Second Strike trait repeat it, as after any shield. An innocent shot the shield stops is never
+    punished (the Bodyguard's `ShouldPunishGunShooter` cancel, asked before the kill as for the revolver); a vest stop
+    or a pierced vest is punished like the revolver's vest stop. Every other protection (Judge, the faction veto,
+    Fiend, Pig God, Last Stand, Last Escape, Depression, Tofana) answers once and is never pierced; KillPlayer.BEFORE
+    fires once and AFTER at most once. Known quirk: a layer earlier in the shield order (the vest, Iron Man, whiskey)
+    than a later parry is pierced and spent, then the parry still blocks. The death reason stays `wathe:gun_shot`, and
+    the Ceremonial Sword path is unchanged.
   - Hit punishment (`UsecFirePunishment`, Q8 and owner O1 2026-10-07, Wathe's revolver receiver): Wathe's
     `ShouldPunishGunShooter` is asked for every player hit, before the kill, and the punishment is decided on the hit,
     whether or not the victim dies (a shield, Last Stand or Judge denial does not spare the USEC). A listener's
@@ -2447,8 +2464,9 @@ Current build baseline:
     per player, and scoping out is silent.
   - Cross-mod seams: `SeekerDeviceHits.onUsecRifleFired` first asks the Partygoer and the drone entries, so Bomber
     drones absorb the shot like a device, and mirrors `sparkdlc:fire_usec_rifle` and `sparkdlc:usec_attachment` in
-    its Taotie daze list. SparkTraits excludes USEC from Niko by role id (`PoliceRoleCategory.canReceiveNikoTrait`). Its
-    Heavy Artillery repeat-kill hooks only Wathe's revolver receiver; the AXMC instead asks the public
+    its Taotie daze list. SparkTraits excludes USEC from Niko by role id (`PoliceRoleCategory.canReceiveNikoTrait`).
+    Heavy Artillery's repeat (the attack core's `sparkdlc:heavy_artillery`) is asked only about a Wathe gun shot
+    struck through `VigilanteVeteranTraitService.strikeGunShot`; the AXMC instead asks the public
     `SparkTraitsApi.isHeavyArtilleryGunShot` facade for one extra shield layer (O3, see shield piercing). SparkAssist
     owns the guidebook page.
 - `role/civilian/knight/`: the Knight (`sparkdlc:knight`, 骑士), a police variant. The owner spec and the
@@ -2483,8 +2501,12 @@ Current build baseline:
     SparkStrength kills (`tomahawk`, `partygoer_eaten`, `partygoer_kicked`), and the NoellesRoles attacks reachable in
     this pack (`bomb`, `throwing_axe`, `demon_hunter_shot`, `assassinated`). Self
     penalties, duel-rule deaths and environment reasons stay out; ordinary non-lethal hits never trigger it, and the
-    victim's damage still resolves (`KnightDuelInterference` + the `killPlayer` HEAD mixin); the 120 s timeout force-kills both
-    with `duel_failed`; a disconnect or round end just ends it. `duel_suicide`, `duel_failed` and `duel_interference`
+    victim's damage still resolves (`KnightDuelInterference` + the `killPlayer` HEAD mixin). Since 2026-12-03 (owner
+    ruling 3) the interference is the never-voiding immunity `sparkdlc:knight_duel_interference` of the attack core,
+    asked in both damage modes before any shield: a third party's attack on a duelist with such a reason (on the pool
+    any hit, lethal or not) punishes its attacker even when a shield then stops it, and a duelist's bleed-out from a
+    third party's wound counts as that weapon's kill (`DeathCause`, judged at the kill call's HEAD); the 120 s
+    timeout force-kills both with `duel_failed`; a disconnect or round end just ends it. `duel_suicide`, `duel_failed` and `duel_interference`
     are SparkTraits terminal death reasons. Prophecy groups the three duel reasons, Wathe's `shot_innocent` and the
     legacy `sparkdlc:cerebellum` (kept for older records) as PENALTY.
     When that interferer is good for the Knight and kills his target, the Knight also dies, with
@@ -2586,14 +2608,17 @@ Current build baseline:
     volume 5.0 it is non-positional (no direction, no falloff inside the 80-block packet range); only the Hunter
     shotgun spatializes a stereo shot (`DoubleBarrelShotAudio`). Kills use the SparkWitch-terminal reasons
     `sparkdlc:savior_pistol_kill` (Prophecy GUNSHOT) and `sparkdlc:lightsaber_kill` (BLADE,
-    `SaviorRules.isTerminalKill`) through `SaviorRules.settleKill` (up to 10 `killPlayer` retries, each may spend one
-    shield layer). They are deliberately NOT registered SparkTraits-terminal (owner 2026-11-16: a Last Escape killer
+    `SaviorRules.isTerminalKill`), each hit one attack through `Attacks.strike` that pierces
+    `SaviorRules.SHIELD_LAYERS_PIERCED` (9) shield layers in both damage modes, with one ordinary kill call (until
+    2026-12-03 `SaviorRules.settleKill` retried `killPlayer` up to 10 times, each retry able to spend one layer).
+    They are deliberately NOT registered SparkTraits-terminal (owner 2026-11-16: a Last Escape killer
     died to one pistol shot), so Last Escape (trigger and escape phase), Last Stand, Depression and Stands Firm answer
-    them like a Wathe gun or bat; a retry after such a protection is a no-op. They pierce psycho armour, the Saint and
-    NoellesRoles Iron Man / whiskey / Jester mixins let them through (the swallowed no-body rule still applies), and
+    them like a Wathe gun or bat. They pierce psycho armour, the Saint and NoellesRoles Iron Man / whiskey / Jester
+    mixins let them through (the swallowed no-body rule still applies; the Jester stasis too on the pool since
+    2026-12-03, `JesterMomentService.answerStasis`, as classic skips that listener for them), and
     the Charon never pardons them and the Hiro Return never cancels them (both OR `SaviorRules.isTerminalKill`). Both are Knight-duel interference reasons; the Fiend's D5 hit reward counts the
-    pistol as GUN and the lightsaber as BAT; the Rys-T may deflect the pistol (ranged set; the settle retries are one
-    call burst of one shooter, so one roll holds for every retry).
+    pistol as GUN and the lightsaber as BAT; the Rys-T may deflect the pistol (ranged set; one shot is one attack and
+    one roll).
   - Innocent kill (SparkFactionAPI effective faction CIVILIAN, the Knight/Recruit rule): Wathe's policy 4 ticks later,
     only while the shooter is still alive in the round: the used weapon is taken; a killer-feature shooter loses only
     that; otherwise a Savior's hidden revolver moves into the selected hotbar slot (`SaviorRules.swapInRevolver`, owner
@@ -3099,8 +3124,9 @@ Current build baseline:
   - Ricochet (WP3, `bear/ricochet/`, `client/role/civilian/bear/ricochet/`): `mixin/role/civilian/bear/RicochetKillPlayerMixin` (HEAD of Wathe's
     5-arg `killPlayer`, priority 1050: after every default-1000 immunity guard, before the Fiend at 1090 and the SparkStrength vest
     at 1100, the Charon's pardon guard at 1200, every `KillPlayer.BEFORE` listener, psycho armour, Tofana and the Cat)
-    calls
-    `BearRicochetService.interceptKill`: a non-forced kill of a living participant WEARING the Rys-T in the head slot
+    is one `ClassicProtection.cancels` call for `sparkdlc:rys_t_ricochet`, which asks the one rule of both damage
+    modes, `BearRicochetService.answerHit` (2026-12-03): a non-forced kill of a living participant WEARING the Rys-T
+    in the head slot
     (D1) by someone else for a reason in `BearRicochetRules.RANGED_REASONS` (D2; blasts in `BLAST_REASONS`) rolls
     `RICOCHET_CHANCE` once per attack source and wearer (owner 2026-11-13, "one source, one roll"; `RicochetMemo`, key
     wearer + `BearRicochetRules.AttackSource`): every further attempt of that source reuses the first answer whatever
@@ -3109,15 +3135,18 @@ Current build baseline:
     throwing axe, shuriken and crimson skull pass their entity UUID, so the identity survives ticks; the TR shell one
     token per blast; the Magician puppet a fresh one per scope), plus SparkStrength's innermost blast centre so a blast
     it chains inside that scope (a bomb drone broken by a Wathe grenade) rolls apart; else SparkStrength's blast alone
-    (centre + tick); else the call burst: the killer entity's network id + server tick (the Savior settle loop, Heavy
-    Artillery, Second Strike, Bandit and USEC shots; each Niko burst bullet is its own tick). The memo keeps an entry
+    (centre + tick); else the call burst: the killer entity's network id + server tick (a kill call and its repeat by
+    the attack core after a shield, Second Strike or Heavy Artillery; each Niko burst bullet is its own tick). The
+    memo keeps an entry
     for 2400 ticks after its last use (the NoellesRoles axe's 120 s life), drops it when the tick runs backwards and
     evicts the least recently used beyond 512. A Charon's expired pardon replays its held kill up to 30 ticks later outside
     any scope; that replay never rolls (`FerrymanPardonService.isReplayingHeldKill`): the held kill already passed this
     hook un-deflected. Visor up + origin in the head-yaw front hemisphere (D3)
-    never rolls. Health mode (owner 2026-11-30): for a victim the body-health pool covers (`BodyDamageService.applies`)
-    `interceptKill` answers no and the roll moves to the hit, `BearRicochetService.answerHit`, the last shield of
-    `SparkDLC#registerBodyHitRules`: only a hit that strikes the head rolls, once, by the same eligibility, memo, visor
+    never rolls. The rule keeps each mode's own semantics, so the parity fixtures list it apart: for a classic attack
+    a deflection voids the kill whole (nothing happened and no shield took it, so no repeat follows), never for a
+    forced kill, a victim the pool covers or a Charon replay. Health mode (owner 2026-11-30): for a victim the
+    body-health pool covers (`Attacks.landsOnPool`) the roll belongs to the hit, the rule being the last shield of
+    `SparkDLC#registerProtections`: only a hit that strikes the head rolls, once, by the same eligibility, memo, visor
     and front rules (origin: an open `RangedOriginScope`, else the hit's own origin such as the blast centre, else the
     fallbacks above; a blast landed outside any scope names its source by its centre), and a deflection lands the
     head's share at `BearRules.RICOCHET_HEAD_SHARE` (10 %) before armour, the helmet's own included, while every other
@@ -3939,9 +3968,12 @@ Current build baseline:
     40 mana, else `message.sparkdlc.hanna.no_mana`), spends the mana, starts the 10 s float and adds the transient
     `sparkdlc:hanna_float_speed` movement modifier (+0.4 `ADD_MULTIPLIED_TOTAL`, Speed II; never a status effect, so
     ending it strips nobody else's Speed). The 45 s cooldown starts when the float ends.
-  - Interruption (`HannaFloatService.touch(target, toucher)`, the only entry): Wathe's `KillPlayer.BEFORE` (phase
-    `sparkdlc:hanna_float_observe` before the default one, always answering null, so cancelled attempts are seen
-    and nothing is altered), Fabric's `AttackEntityCallback` and `UseEntityCallback` (server side, always PASS) and
+  - Interruption (`HannaFloatService.touch(target, toucher)`, the only entry): an attack on her, as the registered
+    never-voiding immunity `sparkdlc:hanna_float_interrupt` (mode parity, 2026-12-03: a player's hit on the pool that
+    only wounds her or that a later protection stops interrupts her as a classic kill attempt always did); its classic
+    hook is `ClassicProtection.before` in Wathe's `KillPlayer.BEFORE` phase `sparkdlc:hanna_float_observe` before the
+    default one (registered 12th, after the Charon's pardon and before NoellesRoles' Jester stasis; a Democracy Shield
+    or Rys-T stop at HEAD still comes before it in classic only), Fabric's `AttackEntityCallback` and `UseEntityCallback` (server side, always PASS) and
     the projectile mixin in `mixin/role/civilian/hanna/`. `HannaRules.interrupts`: an unknown toucher (null) interrupts, she never
     interrupts herself, and only a living, non-spectator round participant counts otherwise. An interruption ends
     the float, restarts the cooldown, removes the modifier and starts 10 s of penalty (-5% sanity per second through
@@ -4487,7 +4519,7 @@ Unchanged: where a shell that hits a body bursts (`PotionShellEntity.bodyBurst`,
 launcher backblast lanes, the Mini Wither burst, the Holy Flash, and melee and gun line of sight.
 
 Blasts in health mode (owner 2026-11-30). With `sparkdlc:health_mode` on, a player the body-health pool covers
-(`BodyDamageService.applies`: playing and alive in the running round) is no longer judged by the player rules above
+(`Attacks.landsOnPool`: playing and alive in the running round) is no longer judged by the player rules above
 by the four damaging blasts: the Wathe grenade, the M67, the bomb drone and the TR shell. The blast casts 1000 rays
 (`GrenadeBlastRules.BODY_RAY_COUNT`) from its centre, in the same evenly spread directions every time
 (`item/grenade/BlastRayGeometry`, a Fibonacci sphere), at the seven body-part boxes of every covered player at their
@@ -4500,8 +4532,10 @@ must be within the blast's reach, a stopping block stops it, a centre inside a s
 cube measures (the largest offset on one axis), so in open air a TR ray ends where it leaves the 9×9×9 cube. Damage
 per ray, in vanilla points (10 body points each): grenade 3 (`GrenadeBlastRules.WATHE_RAY_DAMAGE`), M67 2
 (`M67Rules.BLAST_RAY_DAMAGE`), drone 2 (`DroneRules.BOMB_BLAST_RAY_DAMAGE`), TR 5 (`PotionGunnerRules.TR_RAY_DAMAGE`).
-Per victim all the rays of one blast are one hit through the victim's armour (`BlastBodyRays.land`, one call into
-`BodyDamageService.damageEachPartThroughArmor`), and only a victim the hit leaves lethal is killed, by the blast's
+Per victim all the rays of one blast are one hit through the victim's armour (`BlastBodyRays.strike`, one attack
+through `Attacks.strike` from the blast centre; a victim the blast cast no rays at, or a Raven Form crow's owner
+caught through the crow, is an outright attack, the blast's old kill), and only a victim the hit leaves lethal is
+killed, by the blast's
 original kill call: the same killer and the same death-reason object (`GameConstants.DeathReasons.GRENADE`,
 `Noellesroles.DEATH_REASON_BOMB`, `SparkDlcDeathReasons.POTION_SHELL`) inside the same scopes and wrappers, so
 shields, the Judge cause bridge, the bomb bounty, the weapon hint and the crow kill link behave as for any blast
@@ -4520,30 +4554,72 @@ follows a blast death comes from the kill listeners, which only see real deaths.
 damaging blast and keeps `filterVictims`. The GW-DK, GW-AC and GW-MR shells deal no damage and never cast rays.
 `BlastBodyDamageGameTest` covers it.
 
-Shields in health mode (owner 2026-11-30: a shield takes one whole hit, any size, in the wearer's place and is
-consumed by it). For a player the body-health pool covers, these protections answer a hit before it lands
-(`health.BodyHitRule`, registered in `SparkDLC#registerBodyHitRules` in this order), each through the same absorb its
-kill hook calls, so the reason tables, sounds and records exist once: the Bodyguard's Democracy Shield
-(`BodyguardProtectionService.answerHit`, a barrier: frontal by the hit's origin, else by the killer as at kill time,
-never without either; the table's flat stamina per blocked hit, AXMC 10 / 25; a vanilla frontal hit the raised shield
-blocks itself, free before, now costs the same and counts as absorbed for the weapon,
-`mixin/role/civilian/bodyguard/DemocracyShieldVanillaBlockMixin`), NoellesRoles' Iron Man, else one whiskey level
-(`compat/noellesroles/NoellesShieldLayersCompat`, the one replay of NoellesRoles' branch with its exemptions, which the
-Ceremonial Sword's compat also spends through), the Ninja's parry (`NinjaFeatureService.parry`, a barrier, any hit a
-distinct player answers for inside the window), the Guardian Angel's shield (`GuardianAngelFeatureService.absorb`),
-the Specter's Otherworld shield (`SpecterSecondSkillService.answerHit`, passing what pierces psycho armour), the
-Two-Faced curtain shield (`DualFacedService.answerCurtainHit`, the Otherworld shield's answer: blocked for the AXMC),
-the Bell Ringer's earned layer (`BellRingerBuffs.answerHit`, absorbed, so a piercing hit goes on as its kill hook's
-`UsecShieldPierce.tryPierce` lets it; both added 2026-12-03, in the order their kill hooks sit at Wathe's
-psycho-armour step) and Wathe's psycho armour (`compat/wathe/WathePsychoArmourCompat`). The Close Quarters parry needs no rule: it cancels a stance
-stab on the receiver (and in the Veteran / Silencer services) and a plain click at `PlayerEntity.damage` HEAD, both
-before any damage. One ask per hit: in the kill of a hit the shields answered (`health.BodyHitScope`) every one of
-these kill hooks answers "not mine" (the NoellesRoles reads through `NoellesRopeShieldPassMixin`, the psycho armour and
-Otherworld, curtain and Bell Ringer shields through a `ShouldPiercePsychoArmour` listener that answers true there, the
-last three also guarded by `BodyHitScope.shieldsAnswered` in their own hooks). The Bodyguard vest is armour
-only for such a player (`BodyguardProtectionService.vestStopsKills`): it no longer stops a kill and breaks, is no AXMC
-layer, no half of the Second Strike mirror and no Partygoer layer (`PartygoerShieldLayers.count`); with health mode
-off, or for a player outside the pool, every protection here is what it was. `ShieldHitGameTest` covers it.
+Protections in both damage modes (owner 2026-11-30 for the pool: a shield takes one whole hit, any size, in the
+wearer's place and is consumed by it; 2026-12-03, mode parity: one protocol for both modes, `CONTEXT.md`, Attack
+core). Each protection is one rule over an `attack.api.Attack`, registered under its id in
+`SparkDLC#registerProtections` in the real classic order, asked by the pool before a hit lands and by its unchanged
+classic kill hook through `ClassicProtection` during a kill call, on the attack's one pierce budget. Shields, in the
+order they are spent: the Bodyguard's Democracy Shield and vest (`BodyguardProtectionService.answerHit`; the shield a
+barrier, frontal by the attack's origin, else by the killer, never without either; the table's flat stamina per
+blocked attack, AXMC 10 / 25; a vanilla frontal hit the raised shield blocks itself, free before, now costs the same
+in health mode and counts as absorbed for the weapon, `mixin/role/civilian/bodyguard/DemocracyShieldVanillaBlockMixin`;
+the vest one layer of a classic attack on a victim the pool does not cover and armour only on the pool,
+`vestStopsKills`, so there it is no AXMC layer and no Partygoer layer, `PartygoerShieldLayers.count`), NoellesRoles'
+Iron Man, else one whiskey level (`compat/noellesroles/NoellesShieldLayersCompat`, the one reading of NoellesRoles'
+branch with its exemptions, which the Ceremonial Sword's compat also spends through; in classic mode NoellesRoles'
+own listener, re-invoked per pierced layer), the Ninja's parry (`NinjaFeatureService.answerHit`, a barrier, any attack
+a distinct player answers for inside the window; `spent` for the Ceremonial Sword, `absorbed` for the Savior's
+weapons; the parry writes no `shield_blocked` record), the Guardian Angel's shield
+(`GuardianAngelFeatureService.answer`),
+the Specter's Otherworld shield (`SpecterSecondSkillService.answerHit`), the Two-Faced curtain shield
+(`DualFacedService.answerCurtainHit`) and the Bell Ringer's earned layer (`BellRingerBuffs.answerHit`), these three at
+Wathe's psycho-armour step and built on `WathePsychoArmourCompat.answerAtStep` (an attack that passes the step passes
+them unspent; otherwise a layer is spent, and the Otherworld shield and the curtain are barriers to the AXMC's round),
+Wathe's psycho armour (`compat/wathe/WathePsychoArmourCompat`; in classic mode Wathe's own step, whose armour read
+`GameFunctionsUsecPsychoArmourMixin` strips one layer per pierce of the attack), and last the Rys-T ricochet (its two
+modes differ by design, see the BEAR). The Close Quarters parry needs no rule: it cancels a stance stab on the
+receiver (and in the Veteran / Silencer services) and a plain click at `PlayerEntity.damage` HEAD, both before any
+damage. One ask per attack: in the kill of a pool hit the shields answered every protection's classic hook stands
+down by itself, and the native layers' hooks read `AttackScope.answered(victim, SHIELDS)` (NoellesRoles through
+`NoellesRopeShieldPassMixin`, psycho armour through a `ShouldPiercePsychoArmour` listener that answers true there).
+Pierce is declared on the attack, the same in both modes: the AXMC's round (FMJ 2, AP 5, +1 on a Heavy Artillery
+shot), the Savior's pistol and lightsaber (`SaviorRules.SHIELD_LAYERS_PIERCED`, 9: one strike instead of ten classic
+kill calls), the Bandit's long barrel and PS12B (`piercing(hits - 1)` instead of one classic kill per hit), the
+Ceremonial Sword (every layer); the Dream's brewed strength is a pierce floor of every unforced attack of his on
+another player (owner ruling 4, 2026-12-03, "ok": classic now gets through one layer of the Otherworld shield and the
+curtain too, whose hooks used to cancel without looking at any budget), except an AXMC round he fires, which keeps the
+round's own pierce. The native layers of other mods spend the same classic budget through
+`SparkRoleApi.tryPierceShieldLayer`. Repeats, the core's in both modes: the Second Strike trait lands an attack a
+shield took whole once more (`KillerTraitService.repeatsShieldedHit`, owner 2026-11-30: after ANY shield, native layers
+included, which classic's old kill-time retry did not know; never a forced kill, one nobody answers for or one on the
+holder himself), and Heavy Artillery a Wathe gun shot within 5 blocks a shield took whole
+(`VigilanteVeteranTraitService.repeatsShieldedHit`, the old classic second kill call); a second shield takes the
+repeat whole again. Immunities answer before every shield. Owner ruling 3 (2026-12-03, "这个也改") put three of them
+there on the pool as in classic: Hiro's Return fires on any attack by a player during her window before any shield
+is spent; the Knight duel's interference punishes a third party's attack even when a shield then stops it; the
+Charon's pardon is asked before the shields and its held attack, replayed, asks no protection that already answered
+it. NoellesRoles' Jester stasis is an immunity of its own whose classic hook is NoellesRoles' listener; on the pool it
+no longer voids the Ceremonial Sword and the Savior's weapons, which classic skips that listener for
+(`JesterMomentService.answerStasis`), and the pool's Jester-moment check of Iron Man / whiskey asks the same rule as
+classic (`SparkTraitsApi.triggersJesterMoment`). The rope's "不破盾" is its attack's `ignoresShields`. A bleed-out's
+kill is no attack (owner ruling 1, "不能": shields cannot save a player from bleeding out): no shield or native layer
+answers it, the immunities and death-savers do. `ShieldHitGameTest`, `SecondStrikeHitGameTest`,
+`ImmunityParityGameTest` and the parity fixtures (`gametest/parity`) cover it.
+
+Death causes (owner ruling 5, 2026-12-03: a bleed-out is the kill of the weapon that wounded). A consumer that judges a
+death by weapon reads `DeathCause.of(victim, reason).weapon()` during the kill, or `DeathCause.last(victim)` later in
+the round; only a consumer that means "bled out" (the Prophet's groups) reads the raw `sparkdlc:bleed_out`. What a
+pool weapon owes is declared on its attack and paid at a bleed-out of its own wound (`BleedOutDebt`). A kill judged by
+state read at the attack reads that state back from the wound (`health.condition.WoundFacts`): the Ninja's dark-kill
+bounty asks whether the Ninja was in the dark when the wound was dealt, the Showman's reward counts the witnesses of
+that moment, the fake-kill cooldowns (the Commander's threat halving, the Depression discount) take the weapon item the
+wound was dealt with, and a Dancer's gun or blade stays non-lethal at a bleed-out of its wound: the bleed-out feigns
+as the hit would have, while the Dancer can still hold a feign (`DualFacedWeapons`, `DancerDeathCommitMixin`);
+otherwise it kills, since cancelling it would only roll the pool back and leave the victim bleeding without end. For a
+death at once nothing changes (the kill is the attack). The protection tables (the Bodyguard's vest and shield, the
+Rys-T's ranged set, `SaviorRules.isTerminalKill`) keep the attack's own reason on purpose: they answer attacks. A
+bleed-out's death record also names its weapon (`weapon_reason`, `docs/core/CONTEXT.md`), which the achievements read.
+`DeathCauseConsumersGameTest` and `BleedOutConsequenceGameTest` cover it.
 
 Any-holder items (owner 2026-11-30). The owner's report was "修复一下部分物品强制绑定身份才能使用的 bug", decided in
 two halves: ordinary consumables and tools "改为谁持有谁能用，其余条件（存活、冷却、对局状态）不变", and gear that used
@@ -4658,10 +4734,11 @@ living participant's copies alone.
 Health mode adds no holder gate to any of this gear (checked 2026-12-01 against the body-health code, which the fix
 above was written without). Where the pool covers the victim, the tomahawk swing is one hit of
 `UndercoverRules.TOMAHAWK_HIT_DAMAGE` and a serial pistol or Bandit revolver shot one hit on the part the look strikes
-(`BodyDamageService.land`, for the guns behind `GunBodyShot.poolApplies`), built after the same holder check as the
+(one attack through `Attacks.strike`, built by `GunBodyShot` for the guns), built after the same holder check as the
 outright kill and with that kill as its lethal end; the immunities and shields that answer it are the victim's
-(`SparkDLC.registerBodyHitRules`), and the one shooter the gun path names is the Saint, whose shot with any gun stays
-her non-lethal kill call. The mask is head body armour (`sparkdlc:body_armor`) and the Bodyguard vest armour for
+(`SparkDLC.registerProtections`), and the one shooter the gun path names is the Saint, whose shot with any gun stays
+her non-lethal kill call (the pool exclusion `sparkdlc:saint_gun_shot`). The mask is head body armour
+(`sparkdlc:body_armor`) and the Bodyguard vest armour for
 whoever wears them, the raised Democracy Shield a shield rule for whoever raises it
 (`BodyguardProtectionService.answerHit`), and the reality stabilization anchor that replaced the Disruptor in the
 Control Expert's shop asks nothing of its holder (`RealityAnchorItem.useOnBlock`). The client half holds no role read
@@ -4684,6 +4761,22 @@ stage-1 Undercover land the tomahawk through the whole `AttackEntityCallback` ev
 mask and keeps it and the tomahawk across `UndercoverService.tick` without entering stage 2; the stage-2 gun ban drops
 a revolver and leaves a serial pistol; and a Serial Killer's psycho, started and run out through Wathe's own
 component, seats its pair and takes back that pair alone.
+The round bows, the Dream axe and the Blade of Justice (owner ruling 2, 2026-12-03, "给一个伤害吧", made with the mode
+parity; `BladeAttackGameTest` has a Civilian use each): they work for any holder playing and alive in an active round,
+and on the body-health pool they stop killing outright and deal damage, each hit one attack through `Attacks.strike`;
+classic mode is unchanged for them. A poison arrow of the Detective bow or the Dream bow (`item.roundbow.RoundBowItem`,
+the Dream bow's cooldown lifted for a wearer of the Dream mask) deals `RoundBowItem.ARROW_DAMAGE` 8.5 on the part its
+flight enters (`onProjectile`, the arrow handed in by `PersistentProjectilePoisonArrowMixin`), as the revolver; the
+Detective's Impostor price and the bow cooldown follow the target's real death, a bleed-out included. The Dream axe:
+the first hit of a pair only marks, in both modes, and the killing hit deals `DreamRole.AXE_DAMAGE` 9.0 on the part the
+swinger's look strikes (`onLook`), as the tactical tomahawk; its three-kills cooldown is the axe's own consequence,
+declared on the attack (it used to be read from the role's confirmed-kill hook). The Blade of Justice keeps "two hits
+on the same player within 5 s": the first a plain `XiaKe.FIRST_HIT_DAMAGE` 0.5 (it kills only a body it leaves lethal,
+so never in classic mode), the second within the window a `XiaKe.SECOND_HIT_DAMAGE` 7.0 stab (`onLook`); the slow and
+the item lock stay in both modes, and its 30 s cooldown follows a real death, a bleed-out included. In health mode the
+arrow carries the shot line, the blade a stab line and the axe a chop line (`WeaponDamageTooltips`). What stays with
+the roles: the Detective's marks, arrow replenish and deduction (a non-Detective's shot creates no Detective state),
+and the Dream's mask, brew, strength (a pierce floor of his attacks, see Protections) and mask kills.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive
@@ -5591,8 +5684,9 @@ SparkFactionAPI `ForcedCooldowns.raiseAll(player, CooldownKind.ITEM, …)` (exac
 untouched; the registry's exemptions skip the Seeker car and NoellesRoles `timed_bomb`, whose cooldown is the Bomber
 pass gate); a hand-held
 stab, recognised only by `FiendStabScope` around Wathe's `KnifeStabPayload` receiver, +50 gold and 4 notes
-(in body-health mode the immunity answers every hit before it lands, `FiendImmunityService.answerHit`, a barrier
-among the pool's immunities in `SparkDLC#registerBodyHitRules`: the hit does nothing, its attacker pays what a kill
+(the immunity is one rule in both damage modes, `FiendImmunityService.answer`, `sparkdlc:dormant_fiend`, a barrier
+among the immunities of `SparkDLC#registerProtections`; in body-health mode it answers every hit before it lands: the
+hit does nothing, its attacker pays what a kill
 costs, and the feign and the reaction fire once per blocked hit; a plain knife click, which settles outside that
 receiver, counts as hand-held through `FiendStabScope.isKnifeClick`);
 `wathe:bat_hit` and `sparkdlc:ceremonial_blade` +100 gold. A bomb the Fiend passed that kills its direct
@@ -7577,7 +7671,11 @@ Seeker car.
     小脑/backfire/mood, the USEC, Swordfish and Mighty Force misfire deaths, faction vetoes, Vendetta isolation, Judge
     attribution, rewards, records). The substitution remembers the crow for that server tick only;
     `mixin/role/killer/blackraven/BlackRavenCrowKillLinkMixin` (non-cancelling HEAD of the 5-argument `killPlayer`) ends the
-    session with `CROW_KILLED` when the weapon then kills that owner, exactly `killOwnerVia`'s first half. A
+    session with `CROW_KILLED` when the weapon then attacks that owner, exactly `killOwnerVia`'s first half. Since
+    2026-12-03 (mode parity) the link is the registered never-voiding immunity `sparkdlc:raven_crow_kill_link`
+    (registered 7th, after the Knight's interference and before the Rope's interrupt) and the mixin its one-line
+    `ClassicProtection` adapter, so on the pool a hit that only wounds a substituted owner, or that a shield takes,
+    ends the session and is recorded for the grenade's crow pass as a classic kill attempt is. A
     substitution that never reaches `killPlayer` (a backfire, a refused target) expires at the end of the tick, and a
     receiver that resolves a real player id drops a pending one (`forget`). Weapons without a reusable player path
     (the bat, sphere blasts, add-on guns) call `killOwnerVia` directly.

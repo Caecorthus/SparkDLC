@@ -231,14 +231,18 @@ public final class DepressionRules {
         return (normalReward + FAKE_DEATH_REWARD_DIVISOR - 1) / FAKE_DEATH_REWARD_DIVISOR;
     }
 
+    /**
+     * {@code weapon} is the death cause's weapon ({@code attack.api.DeathCause#weapon}): a bleed-out of the bat's wound
+     * is the bat's kill. / {@code weapon} 为死因的武器（{@code attack.api.DeathCause#weapon}）：球棒伤口的流血致死算作球棒的击杀。
+     */
     public static boolean shouldPunishDepressionPsychoBatKill(
             boolean depressionPsychoActive,
-            Identifier deathReason,
+            Identifier weapon,
             Role victimRole,
             Collection<Identifier> victimTraits
     ) {
         return depressionPsychoActive
-                && GameConstants.DeathReasons.BAT.equals(deathReason)
+                && GameConstants.DeathReasons.BAT.equals(weapon)
                 && EffectiveTraitService.isEffectiveCivilian(victimRole, victimTraits);
     }
 

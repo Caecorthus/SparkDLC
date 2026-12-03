@@ -20,8 +20,8 @@ import net.minecraft.server.network.ServerPlayerEntity;
  * since the blocked kill puts it into its spectator feign death. The blast service runs this inside Judge attribution.
  * Health mode: a target the body-health pool covers is not killed outright. The rays that struck it land as one hit
  * of {@link PotionGunnerRules#TR_RAY_DAMAGE} vanilla points each on the parts they struck, through its armour, and
- * the same kill call runs only when that leaves the pool lethal ({@code BlastBodyRays.land}, with the shell's centre
- * as the hit's origin). The fallback is unchanged and so reaches every struck target that is still alive
+ * the same kill call runs only when that leaves the pool lethal ({@code BlastBodyRays.strike}, the one entry of a
+ * blast's attack, with the shell's centre as the hit's origin). The fallback is unchanged and so reaches every struck target that is still alive
  * afterwards: a wounded one, one whose kill was prevented, and one whose hit an immunity voided or a shield absorbed
  * whole before it landed.
  * TR：对所有被波及者进行普通击杀；幸存者获得 3 秒的后备效果。
@@ -31,7 +31,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
  * 会让它进入旁观假死。爆炸服务在审判官归因内调用本效果。
  * 血量模式：部位血量池覆盖的目标不会被直接击杀。击中它的射线作为一击落在各自击中的部位上，每条
  * {@link PotionGunnerRules#TR_RAY_DAMAGE} 点原版伤害，并经过其护甲；只有血量池因此进入致死状态才执行同一个击杀调用
- * （{@code BlastBodyRays.land}，以炮弹中心作为这一击的来源位置）。后备效果未作改动，因此会作用于每个被击中且之后仍存活的
+ * （{@code BlastBodyRays.strike}，爆炸攻击唯一的入口，以炮弹中心作为这一击的来源位置）。后备效果未作改动，因此会作用于每个被击中且之后仍存活的
  * 目标：受伤者、击杀被挡下者，以及受击在落下之前就被免疫判为无效或被护盾整个吸收者。
  */
 public final class TrShellEffect {
@@ -53,20 +53,19 @@ public final class TrShellEffect {
             ServerPlayerEntity killer = TrShellEffectRules.killer(gunner, PotionShellTargets.isSelf(context, hit));
             Runnable kill = () -> GameFunctions.killPlayer(target, true, killer, SparkDlcDeathReasons.POTION_SHELL);
             RangedOriginScope.run(context.center(), shell, () -> { // BEAR: blast-centre origin / 爆心来源
-                if (hit.bodyRays() == null) {
-                    kill.run();
-                    return;
-                }
-                // Health mode: the rays land as one hit of body damage, inside the same scope, and the kill above
-                // runs only if that leaves the pool lethal. A caught crow of the target still ends it outright, like
-                // a crow hit alone: the owner substitution is armed just before that kill.
-                // 血量模式：射线在同一作用域内作为一击部位伤害落下，只有血量池因此进入致死状态才执行上面的击杀。目标被波及的
-                // 乌鸦仍会让其直接死亡，与单独命中乌鸦时一样：主人替身在该次击杀之前才装好。
-                BlastBodyRays.land(target, hit.bodyRays(), PotionGunnerRules.TR_RAY_DAMAGE, killer,
+                // One attack through the blast's one entry (2026-12-03, mode parity): with rays (health mode, a body of
+                // this shell) one hit of body damage inside the same scope, whose kill above runs only if it leaves the
+                // pool lethal; without them the kill as it always was. A caught crow of a body still ends it outright,
+                // like a crow hit alone: a second attack, struck once the owner substitution is armed.
+                // 经爆炸唯一的入口出手的一次攻击（2026-12-03，模式互通）：有射线时（血量模式、本炮弹的身体）在同一作用域内作为一击
+                // 部位伤害落下，只有血量池因此进入致死状态才执行上面的击杀；没有射线时就是一贯的击杀。身体被波及的乌鸦仍会让其直接
+                // 死亡，与单独命中乌鸦时一样：在主人替身装好之后出手的第二次攻击。
+                BlastBodyRays.strike(target, hit.bodyRays(), PotionGunnerRules.TR_RAY_DAMAGE, killer,
                         SparkDlcDeathReasons.POTION_SHELL, context.center(), kill);
-                if (hit.crow() != null && PotionShellTargets.isLiving(target)) {
+                if (hit.bodyRays() != null && hit.crow() != null && PotionShellTargets.isLiving(target)) {
                     BlackRavenCrowTargets.substitute(hit.crow());
-                    kill.run();
+                    BlastBodyRays.strike(target, null, PotionGunnerRules.TR_RAY_DAMAGE, killer,
+                            SparkDlcDeathReasons.POTION_SHELL, context.center(), kill);
                 }
             });
             // BEAR (owner Q3, superseded 2026-11-13: one source, one roll): a worn Rys-T deflects the fallback only with

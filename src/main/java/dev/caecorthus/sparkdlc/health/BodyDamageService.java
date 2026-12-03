@@ -395,7 +395,7 @@ public final class BodyDamageService {
         // A hit whose kill somebody else makes later settles at the end of runWithDeferredKills.
         // 击杀由他人稍后发起的受击在 runWithDeferredKills 结束时结算。
         if (!landed.deferred()) {
-            hit.settled(landed.outcome());
+            hit.settledOnPool(landed.outcome());
         }
         return landed.outcome();
     }
@@ -640,7 +640,7 @@ public final class BodyDamageService {
                 AttackScope.close(deferred.scope());
                 boolean takenBack = takeBack(deferred.hit().victim(), deferred.pool(), deferred.before());
                 settled(deferred.hit(), deferred.pool(), deferred.before());
-                deferred.hit().settled(takenBack ? AttackOutcome.KILL_TAKEN_BACK : AttackOutcome.LETHAL);
+                deferred.hit().settledOnPool(takenBack ? AttackOutcome.KILL_TAKEN_BACK : AttackOutcome.LETHAL);
             }
         }
     }
@@ -713,9 +713,11 @@ public final class BodyDamageService {
         ServerPlayerEntity killer = source.getAttacker() instanceof ServerPlayerEntity attacker
                 && attacker != victim ? attacker : null;
         Identifier deathReason = named == null ? GameConstants.DeathReasons.VANILLA_DEATH : named.deathReason();
+        // Vanilla has shown this blow's hurt already. / 原版已经表现过这次打击的受击。
         BodyHit.Builder blow = BodyHit.of(victim, source, killer, deathReason)
                 .on(targetsOf(victim, source), landing)
-                .from(source.getPosition());
+                .from(source.getPosition())
+                .withoutHurtShown();
         return named == null ? blow.withoutWeapon().build() : blow.build();
     }
 
@@ -761,6 +763,7 @@ public final class BodyDamageService {
                                         @Nullable ServerPlayerEntity killer, Identifier deathReason) {
         return land(BodyHit.of(victim, victim.getDamageSources().generic(), killer, deathReason)
                 .unarmored(targets, damage)
+                .withoutHurtShown()
                 .build());
     }
 
@@ -788,7 +791,7 @@ public final class BodyDamageService {
     public static AttackOutcome damageThroughArmor(ServerPlayerEntity victim, Set<BodyPart> targets, float amount,
                                                     DamageSource source, @Nullable ServerPlayerEntity killer,
                                                     Identifier deathReason) {
-        return land(BodyHit.of(victim, source, killer, deathReason).on(targets, amount).build());
+        return land(BodyHit.of(victim, source, killer, deathReason).on(targets, amount).withoutHurtShown().build());
     }
 
     /**
@@ -832,7 +835,8 @@ public final class BodyDamageService {
     public static AttackOutcome damageEachPartThroughArmor(ServerPlayerEntity victim, float[] amounts,
                                                             DamageSource source, @Nullable ServerPlayerEntity killer,
                                                             Identifier deathReason, Runnable kill) {
-        return land(BodyHit.of(victim, source, killer, deathReason).onEachPart(amounts).build(), kill);
+        return land(BodyHit.of(victim, source, killer, deathReason).onEachPart(amounts).withoutHurtShown().build(),
+                kill);
     }
 
     /**

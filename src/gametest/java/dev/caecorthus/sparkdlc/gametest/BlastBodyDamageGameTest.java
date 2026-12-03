@@ -617,8 +617,12 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
                     BlastRayGeometry.Metric.SPHERE, BodyHitboxes.currentPose(victim))[0];
             check(Arrays.equals(victims.rays().on(victim), alone), "a body the pool does not cover stopped rays");
             int[] kills = new int[1];
-            check(victims.settle(bystander, M67Rules.BLAST_RAY_DAMAGE, thrower, GameConstants.DeathReasons.GRENADE,
-                    () -> kills[0]++) && kills[0] == 1, "a victim off the pool is handed to the kill call");
+            // The kill here is a stand-in that makes no kill call, so the attack never reaches Wathe's kill; only that
+            // the blast handed the victim to its kill call is checked. / 这里的击杀是不发起击杀调用的替身，因此攻击从未到达
+            // Wathe 的击杀；只检查爆炸把受害者交给了它的击杀调用。
+            victims.settle(bystander, M67Rules.BLAST_RAY_DAMAGE, thrower, GameConstants.DeathReasons.GRENADE,
+                    () -> kills[0]++);
+            check(kills[0] == 1, "a victim off the pool is handed to the kill call");
             check(BodyHealthComponent.KEY.get(bystander).totalHealth() == BodyHealthRules.TOTAL_MAX,
                     "a victim off the pool took body damage");
         } finally {
@@ -690,6 +694,69 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
                         "the " + blast.name() + " has a victim beyond its reach");
             }
         } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Mode parity (2026-12-03): a blast's victim is ONE attack through the blast's one entry
+     * ({@code BlastBodyRays.strike}) and the one entry point of an attack, in both modes. A layer that answers in both
+     * modes as a converted shield does ({@link ScriptedLayers}) takes the M67 whole in classic mode (a victim the
+     * blast cast no rays at, killed by its old kill) and on the pool (a body its rays struck) alike: the victim lives
+     * and its pool is whole, and the attack the layer saw is the blast's declared one in both modes, coming from the
+     * blast centre with the blast's own reason and owner; without the layer the same blast kills by its own kill.
+     * 模式互通（2026-12-03）：爆炸的一名受害者在两种模式下都是经爆炸唯一的入口（{@code BlastBodyRays.strike}）与攻击唯一的入口的
+     * <b>一次</b>攻击。在两种模式下都像已转换护盾那样作答的一层（{@link ScriptedLayers}）在原模式下（爆炸未向其投射线、以旧击杀处死的
+     * 受害者）与血量池上（被其射线击中的身体）同样把 M67 整个接下：受害者存活、血量池完好，且该层看到的攻击在两种模式下都是爆炸声明的
+     * 那次，来自爆心，带着爆炸自己的死因与主人；没有这一层时，同一次爆炸以其自身的击杀致死。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aBlastIsOneAttackInBothModes(TestContext context) {
+        Round round = new Round(context, "blast_parity");
+        ServerPlayerEntity victim = null;
+        try {
+            ServerPlayerEntity owner = round.enlist("owner", WatheRoles.KILLER, ALOFT);
+            victim = round.enlist("victim", WatheRoles.CIVILIAN, new BlockPos(1, 2, 1));
+            ServerPlayerEntity target = victim;
+            round.begin(false);
+            BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
+            Runnable kill = () -> GameFunctions.killPlayer(target, true, owner, GameConstants.DeathReasons.GRENADE);
+            for (boolean healthMode : new boolean[] {false, true}) {
+                round.mode.setEnabled(healthMode);
+                String where = healthMode ? " on the pool" : " in classic mode";
+                List<ServerPlayerEntity> candidates = List.copyOf(round.world.getPlayers(
+                        GameFunctions::isPlayerAliveAndSurvival));
+                Entity near = m67(round.world, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 1.5));
+                Vec3d centre = near.getBoundingBox().getCenter();
+                BlastVictims victims = GrenadeBlastService.victims(round.world, near, candidates,
+                        M67Rules.BLAST_RADIUS);
+                check(victims.all().contains(victim) && victims.rays().covers(victim) == healthMode,
+                        "the victim of the M67" + where + ", a body of it only on the pool");
+
+                ScriptedLayers.give(victim, 1);
+                check(!victims.settle(victim, M67Rules.BLAST_RAY_DAMAGE, owner, GameConstants.DeathReasons.GRENADE,
+                                kill) && ScriptedLayers.left(victim) == 0,
+                        "the layer took the M67 whole" + where);
+                check(GameFunctions.isPlayerPlayingAndAlive(victim) && round.kills().isEmpty()
+                        && body.totalHealth() == BodyHealthRules.TOTAL_MAX, "an absorbed blast left the victim whole" + where);
+                List<ScriptedLayers.Seen> seen = ScriptedLayers.seen(victim);
+                check(seen.size() == 1 && seen.get(0).classic() == !healthMode && seen.get(0).origin() != null
+                                && seen.get(0).origin().distanceTo(centre) < 1.0e-6
+                                && seen.get(0).reason() == GameConstants.DeathReasons.GRENADE
+                                && seen.get(0).killer() == owner,
+                        "the layer saw the blast's declared attack" + where + ": " + seen);
+
+                victims = GrenadeBlastService.victims(round.world, near, candidates, M67Rules.BLAST_RADIUS);
+                check(victims.settle(victim, M67Rules.BLAST_RAY_DAMAGE, owner, GameConstants.DeathReasons.GRENADE,
+                        kill), "without the layer the M67 reaches its kill" + where);
+                round.checkKilled(victim, owner, GameConstants.DeathReasons.GRENADE);
+                round.revive(victim);
+            }
+        } finally {
+            if (victim != null) {
+                ScriptedLayers.clear(victim);
+            }
             round.restore();
         }
         context.complete();

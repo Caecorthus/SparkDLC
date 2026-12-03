@@ -4,7 +4,7 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
@@ -293,7 +293,8 @@ public class MiniWitherSkullEntity extends ThrownEntity {
     }
 
     /**
-     * The crimson blow on {@code victim}. Where the body-health pool covers a victim the skull itself struck, the
+     * The crimson blow on {@code victim}, one attack in both modes through {@code Attacks.strike} (2026-12-03, mode
+     * parity). Where the body-health pool covers a victim the skull itself struck, the
      * part its flight {@code from → to} enters takes {@link MiniWitherRules#CRIMSON_SKULL_DAMAGE} through the armour
      * over it, from one step back along the flight, and the old kill runs only if that leaves the pool lethal. The
      * part is resolved as the skull's own pick was made, rewinding only the view delay ({@code BodyHitboxes.resolve}
@@ -302,7 +303,8 @@ public class MiniWitherSkullEntity extends ThrownEntity {
      * Judge's immunity cannot find the owner the kill never named). Nothing of the Gohei depends on the kill (mana and
      * cooldown are paid at the shot). Elsewhere (health mode off, a victim outside the round) and for a Raven Form
      * crow's owner ({@code standIn}) the old kill runs as it always did.
-     * 赤首对 {@code victim} 的一击。部位血量池覆盖被头颅直接命中的受害者时，其飞行线段 {@code from → to} 进入的部位经其上
+     * 赤首对 {@code victim} 的一击，两种模式下都是经 {@code Attacks.strike} 的一次攻击（2026-12-03，模式互通）。部位血量池覆盖被头颅
+     * 直接命中的受害者时，其飞行线段 {@code from → to} 进入的部位经其上
      * 护甲承受 {@link MiniWitherRules#CRIMSON_SKULL_DAMAGE}，来源为沿飞行方向回退一步处，只有血量池因此致死才执行原有的击杀。
      * 部位的求法与头颅自身的选取一致，只回溯视图滞后（不带射手的 {@code BodyHitboxes.resolve}），无论命中是原版碰撞还是延迟
      * 补偿选取找到的。主人离线的头颅以无凶手、伤害来源不含头颅的方式落下，与其击杀没有凶手一致（因此法官的免疫找不到击杀从未
@@ -312,10 +314,6 @@ public class MiniWitherSkullEntity extends ThrownEntity {
     private void strike(ServerWorld world, @Nullable ServerPlayerEntity owner, ServerPlayerEntity victim, Vec3d from,
                         Vec3d to, boolean standIn) {
         Runnable kill = () -> GameFunctions.killPlayer(victim, true, owner, SparkDlcDeathReasons.CRIMSON_WITHER_SKULL);
-        if (standIn || !BodyDamageService.applies(victim)) {
-            kill.run();
-            return;
-        }
         BodyPart part = BodyHitboxes.resolve(null, victim, from, to).part();
         // An ownerless skull's kill names nobody and runs in no Judge scope, so the hit must not expose the skull
         // either: the Judge's pool immunity would read the projectile's remembered owner and refuse a hit that the
@@ -325,12 +323,12 @@ public class MiniWitherSkullEntity extends ThrownEntity {
         DamageSource source = owner == null
                 ? world.getDamageSources().create(DamageTypes.THROWN)
                 : world.getDamageSources().thrown(this, owner);
-        BodyDamageService.land(BodyHit
+        Attacks.strike(BodyHit
                 .of(victim, source, owner,
                         SparkDlcDeathReasons.CRIMSON_WITHER_SKULL)
                 .on(EnumSet.of(part), MiniWitherRules.CRIMSON_SKULL_DAMAGE)
                 .from(from.subtract(to.subtract(from)))
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .outright(standIn)
                 .build(), kill);
     }
 

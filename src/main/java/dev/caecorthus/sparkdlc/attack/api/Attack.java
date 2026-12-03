@@ -81,11 +81,27 @@ public interface Attack {
     boolean classic();
 
     /**
-     * Called once, by the entry point that decided the attack ({@link Attacks#strike}, or the pool's landing), when its
-     * {@code outcome} is final: runs the consequences the attack declared (for a pool hit, those of
-     * {@code BodyHit.Builder}, which hands to a later bleed-out what a wound leaves owed). Never called by a rule.
-     * 由决定这次攻击的入口（{@link Attacks#strike}，或血量池的落点）在其 {@code outcome} 确定时调用一次：执行这次攻击声明的
-     * 后果（血量池受击即 {@code BodyHit.Builder} 声明的后果，伤势尚欠的部分交给之后的流血致死）。规则绝不调用它。
+     * Whether the attack lands as the kill it always was in both modes, never on the pool ({@link Attacks#strike}): it
+     * reached its victim through a stand-in that one blow ends (a Raven Form crow resolved to its owner, the knife's
+     * precedent), or it carries nothing the pool could take. Its protections still answer it, through the classic
+     * hooks, as they answer every kill. Decided by the weapon, once, on the attack (2026-12-03, mode parity): no
+     * weapon keeps a stand-in branch of its own.
+     * 这次攻击是否在两种模式下都按一贯的击杀落下、从不进入血量池（{@link Attacks#strike}）：它经由一击即结束的替身触及受害者
+     * （被解析为其主人的化鸦乌鸦，沿用小刀的先例），或它不带任何血量池可承受的东西。各项保护仍经原模式钩子对它作答，与对待每次击杀
+     * 相同。由武器在攻击上一次性决定（2026-12-03，模式互通）：没有武器再保留自己的替身分支。
+     */
+    default boolean outright() {
+        return false;
+    }
+
+    /**
+     * Called once by {@link Attacks#strike} when the attack it landed in classic mode (or {@linkplain #outright
+     * outright}) has its final {@code outcome}: runs the consequences the attack declared, with classic timing. Never
+     * called by a rule. The pool's landing settles the attacks it lands itself, with the pool's timing (for a
+     * {@code health.BodyHit}, which hands to a later bleed-out what a wound leaves owed; 2026-12-03).
+     * 由 {@link Attacks#strike} 在其以原模式（或{@linkplain #outright 直接击杀}）落下的攻击得出最终 {@code outcome} 时调用一次：以原模式的
+     * 时机执行这次攻击声明的后果。规则绝不调用它。血量池的落点自行结算它所落下的攻击，采用血量池的时机（{@code health.BodyHit}
+     * 会把伤势尚欠的部分交给之后的流血致死；2026-12-03）。
      */
     default void settled(AttackOutcome outcome) {
     }

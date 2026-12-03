@@ -98,16 +98,18 @@ public final class Attacks {
      * Strikes with {@code attack}; {@code kill} is the caller's own kill call for this victim, expected to be
      * {@code GameFunctions.killPlayer(victim, …, attack.killer(), attack.deathReason())} with these same objects, so
      * whatever wraps that call at the caller still wraps it. On the pool the landing runs it only when the hit is
-     * lethal; in classic mode it runs at once, as the attack declared for the victim's next kill call. Returns what
-     * became of the attack; its consequences are settled before this returns.
+     * lethal; in classic mode it runs at once, as the attack declared for the victim's next kill call. An
+     * {@linkplain Attack#outright() outright} attack lands as in classic mode whatever the mode. Returns what became of
+     * the attack; its consequences are settled before this returns.
      * 以 {@code attack} 出手；{@code kill} 是调用方针对这名受害者自己的击杀调用，应当是使用这同一组对象的
      * {@code GameFunctions.killPlayer(victim, …, attack.killer(), attack.deathReason())}，因此调用方那里包着该调用的一切仍然包着它。
-     * 在血量池上由落点仅在受击致死时执行它；原模式下立即执行，作为为受害者下一次击杀调用声明的攻击。返回这次攻击的结局；返回之前
-     * 已结算其后果。
+     * 在血量池上由落点仅在受击致死时执行它；原模式下立即执行，作为为受害者下一次击杀调用声明的攻击。
+     * {@linkplain Attack#outright() 直接击杀}的攻击无论何种模式都按原模式落下。返回这次攻击的结局；返回之前已结算其后果。
      */
     public static AttackOutcome strike(Attack attack, Runnable kill) {
         PoolLanding landing = pool;
-        if (landing != null && landsOnPool(attack.victim(), attack.killer(), attack.deathReason())) {
+        if (landing != null && !attack.outright()
+                && landsOnPool(attack.victim(), attack.killer(), attack.deathReason())) {
             return landing.land(attack, kill);
         }
         AttackFrames.Pending pending = AttackFrames.declare(attack);

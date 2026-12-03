@@ -2,10 +2,8 @@ package dev.caecorthus.sparkdlc.role.civilian.savior;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
-import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -156,14 +154,15 @@ public final class SaviorLightsaberCombatService {
      * in a living holder's hand ({@link SaviorRules#mayUseWeapons}). Gates in order, like the Swordfish and the
      * Ceremonial Sword: the trait weapon gate, cooldown and charge, an ordinary living survival target, the
      * {@code SparkFactionApi.canAffectPlayer} veto, then the trait melee parry (Close Quarters / forced melee lock),
-     * and only then the innocent-kill punishment and the terminal kill. The 30 s cooldown follows only a real kill. A
+     * and only then the innocent-kill punishment and the terminal kill. The 30 s cooldown follows a strike that costs a
+     * kill (it killed, or a shield took it whole; owner 2026-11-30, in both modes since 2026-12-03). A
      * Black Raven crow in reach stands in for its owner; a Magician puppet or a Partygoer takes the strike as a kill
      * (decoy rule D3: same 30 s cost). Every refused strike answers FAIL, so it never falls through to vanilla damage.
      * Creative mode ignores both the cooldown gate and the post-kill cooldown.
      * 光剑击杀：只有蓄满且武器不在物品冷却时的一击才会击杀；对局进行中还必须握在存活的持有者手里
      * （{@link SaviorRules#mayUseWeapons}）。门槛顺序与剑鱼、仪礼剑一致：词条武器门槛、冷却与蓄力、普通存活的生存
      * 模式目标、{@code SparkFactionApi.canAffectPlayer} 否决，然后是词条近战格挡（近身格斗 / 强制近战锁），最后才是误杀惩罚与
-     * 终结击杀。30 秒冷却只在真正击杀后生效。近战距离内的黑羽鸦乌鸦以其主人代入；魔术师皮套或派对客按一次击杀承受这一击
+     * 终结击杀。30 秒冷却跟随付出击杀代价的一击（致死，或被护盾整个接下；所有者 2026-11-30，自 2026-12-03 起两种模式皆然）。近战距离内的黑羽鸦乌鸦以其主人代入；魔术师皮套或派对客按一次击杀承受这一击
      * （诱饵规则 D3：同样 30 秒代价）。所有被拒绝的攻击都返回 FAIL，绝不回退为原版伤害。创造模式同时忽略冷却门槛与击杀后冷却。
      */
     private static ActionResult onSwordAttack(PlayerEntity player, World world, Hand hand, Entity target,
@@ -244,44 +243,34 @@ public final class SaviorLightsaberCombatService {
         Runnable punishment = innocentSwordKillPunishment(attacker, victim);
         GameRecordManager.recordItemUse(attacker, SaviorRules.LIGHTSABER_ID, victim, null);
         spawnImpactFlash(attacker.getServerWorld(), hitPos);
-        Runnable kill = () -> SaviorRules.settleKill(victim, attacker, SaviorRules.LIGHTSABER_DEATH_REASON);
-        if (standIn || !BodyDamageService.applies(victim)) {
-            schedulePunishment(punishment);
-            kill.run();
-            // "击杀 30s": only a strike that actually killed costs the cooldown. / 「击杀 30 秒」：只有真正击杀才进入冷却。
-            if (!creative && !GameFunctions.isPlayerPlayingAndAlive(victim)) {
-                SaviorCooldowns.writeCooldown(attacker, stack.getItem(), SaviorRules.LIGHTSABER_KILL_COOLDOWN_TICKS);
-            }
-            return ActionResult.SUCCESS;
-        }
-        // On the body-health pool (owner 2026-11-30) the strike is one hit of the blade's attack damage (read from the
-        // stack, MeleeAttackDamage) on the part the look strikes, through its armour, piercing nine layers in place of
-        // the ten settlements, whose kill is the settlement itself. The punishment follows only a real death, the 30 s
-        // cooldown a strike that costs what a kill costs (lethal, or a shield took it whole), never a wound.
-        // 部位血量池上（所有者 2026-11-30）这一击是以光剑攻击伤害（从物品堆读取，MeleeAttackDamage）落在视线所击部位、经过其护甲的
-        // 一次受击，以击穿九层代替十次结算，其击杀就是
-        // 该结算本身。惩罚只跟随真正的死亡，30 秒冷却跟随付出击杀代价的一击（致死，或被护盾整个接下），伤势从不进冷却。
-        ServerWorld serverWorld = attacker.getServerWorld();
-        AttackOutcome outcome = BodyDamageService.land(BodyHit
-                .of(victim, serverWorld.getDamageSources().playerAttack(attacker), attacker,
+        // One attack in both modes (2026-12-03, mode parity): a hit of the blade's attack damage (read from the stack,
+        // MeleeAttackDamage) on the part the look strikes, through its armour, piercing nine layers in place of the
+        // ten settlements of old, with one ordinary kill; a Raven Form crow's owner (standIn) is killed outright. The
+        // punishment decided above is the attack's: classic pays it with the strike, the pool only for a real death,
+        // a later bleed-out included (owner 2026-11-30 and 2026-12-02); it still does nothing for a holder who no longer
+        // carries the lightsaber. The 30 s cooldown on the lightsaber item follows a strike that costs what a kill
+        // costs (it killed, or a shield took it whole; owner 2026-11-30, now in both modes), a wound at its bleed-out.
+        // 两种模式下都是一次攻击（2026-12-03，模式互通）：以光剑攻击伤害（从物品堆读取，MeleeAttackDamage）落在视线所击部位、经过
+        // 其护甲的一击，以击穿九层代替以往的十次结算，击杀为一次普通击杀；化鸦乌鸦的主人（standIn）被直接击杀。上面判定的惩罚属于
+        // 这次攻击：原模式随这一击支付，血量池只在真正死亡时支付，包括之后的流血致死（所有者 2026-11-30 与 2026-12-02）；对已不再
+        // 携带光剑的持有者它仍然什么都不做。记在光剑这件物品上的 30 秒冷却跟随付出击杀代价的一击（致死，或被护盾整个接下；所有者
+        // 2026-11-30，如今两种模式皆然），伤势则在其流血致死时。
+        BodyHit.Builder strike = BodyHit
+                .of(victim, attacker.getServerWorld().getDamageSources().playerAttack(attacker), attacker,
                         SaviorRules.LIGHTSABER_DEATH_REASON)
                 .onLook(attacker, MeleeAttackDamage.of(stack))
-                .piercing(SaviorRules.LIGHTSABER_PIERCE_LAYERS)
-                .onLanding(() -> serverWorld.sendEntityDamage(victim, serverWorld.getDamageSources().generic()))
-                .build(), kill);
-        // A strike the victim survived owes both for the day the victim dies of the bleeding it caused (owner
-        // 2026-12-02): the punishment decided above, which still does nothing for a holder who no longer carries the
-        // lightsaber, and the 30 s on the lightsaber item.
-        // 受害者承受住的一击把两者都欠到受害者因它引发的出血而死的那一天（所有者 2026-12-02）：上面判定的惩罚（对已不再携带光剑的
-        // 持有者仍然什么都不做），以及记在光剑这件物品上的 30 秒。
+                .piercing(SaviorRules.SHIELD_LAYERS_PIERCED)
+                .outright(standIn);
         if (punishment != null) {
-            BodyConditions.whenVictimDies(outcome, attacker, victim, () -> schedulePunishment(punishment));
+            strike.punishment(() -> schedulePunishment(punishment));
         }
         if (!creative) {
             Item saber = stack.getItem();
-            BodyConditions.whenKillIsPaid(outcome, attacker, victim, () -> SaviorCooldowns.writeCooldown(attacker,
-                    saber, SaviorRules.LIGHTSABER_KILL_COOLDOWN_TICKS));
+            strike.whenKillIsPaid(() -> SaviorCooldowns.writeCooldown(attacker, saber,
+                    SaviorRules.LIGHTSABER_KILL_COOLDOWN_TICKS));
         }
+        Attacks.strike(strike.build(),
+                () -> GameFunctions.killPlayer(victim, true, attacker, SaviorRules.LIGHTSABER_DEATH_REASON));
         return ActionResult.SUCCESS;
     }
 

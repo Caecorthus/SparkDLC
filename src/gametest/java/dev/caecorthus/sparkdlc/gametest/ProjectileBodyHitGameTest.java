@@ -212,6 +212,58 @@ public final class ProjectileBodyHitGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * Mode parity (2026-12-03): a projectile's blow is ONE attack through {@code Attacks.strike} in both modes. A layer
+     * that answers in both modes as a converted shield does ({@link ScriptedLayers}) takes a shuriken at the head
+     * whole in classic mode and on the pool alike, and the attack it saw is the shuriken's declared one in both modes
+     * (coming from one step back along the flight, the thrower's, the shuriken's own reason); without the layer the
+     * same shuriken kills by its own kill.
+     * 模式互通（2026-12-03）：投射物的一击在两种模式下都是经 {@code Attacks.strike} 的<b>一次</b>攻击。在两种模式下都像已转换护盾那样
+     * 作答的一层（{@link ScriptedLayers}）在原模式与血量池上同样把打向头部的手里剑整个接下，且它看到的攻击在两种模式下都是手里剑声明的
+     * 那次（来自沿飞行方向回退一步处、属于投掷者、带着手里剑自己的死因）；没有这一层时，同一枚手里剑以其自身的击杀致死。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aShurikenIsOneAttackInBothModes(TestContext context) {
+        Round round = new Round(context, "shuriken_parity");
+        ServerPlayerEntity victim = null;
+        try {
+            ServerPlayerEntity thrower = round.enlist("thrower", WatheRoles.KILLER, ALOFT);
+            victim = round.enlist("victim", WatheRoles.CIVILIAN, new BlockPos(1, 2, 1));
+            round.begin(false);
+            BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
+            Vec3d motion = new Vec3d(0.0, 0.0, -2.5);
+            for (boolean healthMode : new boolean[] {false, true}) {
+                round.mode.setEnabled(healthMode);
+                String where = healthMode ? " on the pool" : " in classic mode";
+                Vec3d at = victim.getPos().add(0.0, HEAD_HEIGHT, 2.0);
+                ScriptedLayers.give(victim, 1);
+                fly(shuriken(round.world, thrower, at, motion));
+                check(ScriptedLayers.left(victim) == 0 && GameFunctions.isPlayerPlayingAndAlive(victim)
+                        && round.kills().isEmpty() && body.totalHealth() == FULL_POOL,
+                        "the layer took the shuriken whole" + where);
+                List<ScriptedLayers.Seen> seen = ScriptedLayers.seen(victim);
+                check(seen.size() == 1 && seen.get(0).classic() == !healthMode && seen.get(0).origin() != null
+                                && seen.get(0).reason() == SparkDlcDeathReasons.NINJA_SHURIKEN_KILL
+                                && seen.get(0).killer() == thrower,
+                        "the layer saw the shuriken's declared attack" + where + ": " + seen);
+
+                fly(shuriken(round.world, thrower, at, motion));
+                if (healthMode) {
+                    round.checkKilled(victim, thrower, SparkDlcDeathReasons.NINJA_SHURIKEN_KILL);
+                } else {
+                    round.checkKilledOutright(victim, thrower, SparkDlcDeathReasons.NINJA_SHURIKEN_KILL);
+                }
+                round.revive(victim);
+            }
+        } finally {
+            if (victim != null) {
+                ScriptedLayers.clear(victim);
+            }
+            round.restore();
+        }
+        context.complete();
+    }
+
     // ---- The crimson wither skull / 赤首凋灵头颅 ----
 
     /**

@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.assignment.TraitRoleChangeRevalidation;
 import dev.caecorthus.sparkdlc.trait.presentation.OwnerInventoryPresentation;
+import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveInstinctService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.RoundEndTraitResolver;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
@@ -357,6 +358,22 @@ public final class SparkTraitsApi {
             return false;
         }
         return role.isInnocent();
+    }
+
+    /**
+     * Whether a kill of NoellesRoles' Jester by {@code killer}, whose role is {@code killerRole}, starts her moment
+     * (her fake death), by this mod's rule rather than NoellesRoles' raw {@code Role.isInnocent()}: an original
+     * innocent without the Impostor trait. The same rule the kill-time redirect inside NoellesRoles' listener applies
+     * ({@code NoellesRolesJesterMomentMixin}), for code outside the trait feature that replays that listener (the pool's
+     * Iron Man / whiskey rule). A null killer counts as holding no trait.
+     * NoellesRoles 小丑被身份为 {@code killerRole} 的 {@code killer} 击杀时是否开启她的时刻（假死），按本模组的规则而非 NoellesRoles
+     * 原始的 {@code Role.isInnocent()}：没有内鬼词条的原始好人。与 NoellesRoles 监听内击杀时的重定向
+     * （{@code NoellesRolesJesterMomentMixin}）使用同一规则，供特质功能之外复现该监听的代码使用（血量池上的铁人 / 威士忌规则）。
+     * 击杀者为空时视为没有任何词条。
+     */
+    public static boolean triggersJesterMoment(Role killerRole, @Nullable PlayerEntity killer) {
+        return EffectiveConsequenceService.shouldTriggerJesterMoment(killerRole,
+                killer == null ? Set.of() : TraitPlayerComponent.KEY.get(killer).getActiveTraitIds());
     }
 
     /**

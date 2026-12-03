@@ -81,4 +81,22 @@ public final class ClassicProtection {
         ClassicAttack attack = frame == null ? null : frame.classic();
         return attack != null && attack.pierceNativeLayer();
     }
+
+    /**
+     * For a native layer the mod does not own, once its native step has stopped the classic attack running on
+     * {@code victim} with a layer and no pierce left (Wathe absorbs the kill with psycho armour; NoellesRoles cancels it
+     * after spending Iron Man or whiskey): records that stop under {@code id}, the protection that answers for that
+     * layer on the pool, so the attack is {@code ABSORBED} and the repeats (Second Strike) are asked, as after any
+     * shield. Nothing outside a classic attack.
+     * 供本模组并不拥有的原生护盾层使用：其原生步骤以一层、在没有剩余穿透时挡下了正在 {@code victim} 身上执行的原模式攻击之后
+     * （Wathe 以疯魔护甲吸收击杀；NoellesRoles 消耗铁人或威士忌后取消击杀），以 {@code id}（血量池上为该层作答的保护）记录这次挡下，
+     * 因此这次攻击为 {@code ABSORBED}，并与任何护盾之后一样询问重复规则（二次打击）。不在原模式攻击之中时不做任何事。
+     */
+    public static void nativeLayerHeld(Identifier id, ServerPlayerEntity victim) {
+        AttackFrames.Frame frame = AttackFrames.innermost(victim);
+        ClassicAttack attack = frame == null ? null : frame.classic();
+        if (attack != null) {
+            attack.nativeLayerHeld(id);
+        }
+    }
 }

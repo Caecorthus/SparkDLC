@@ -203,6 +203,23 @@ public final class ClassicAttack implements Attack {
         return true;
     }
 
+    /**
+     * A native layer took this attack whole (its native step stops the kill with no pierce left): recorded as the
+     * shield-stage stop of the protection {@code id} that answers for that layer on the pool, so the outcome is
+     * {@code ABSORBED} and the repeats are asked, as after any shield. Nothing when a protection stopped it already.
+     * 原生护盾层整个接下了这次攻击（其原生步骤在没有剩余穿透时挡下击杀）：记录为该层在血量池上对应的保护 {@code id} 在护盾阶段的
+     * 挡下，因此结局为 {@code ABSORBED}，并与任何护盾之后一样询问重复规则。已有保护挡下它时不做任何事。
+     */
+    public void nativeLayerHeld(Identifier id) {
+        if (state.stoppedBy != null) {
+            return;
+        }
+        Answered answered = new Answered(Objects.requireNonNull(id, "id"), AttackScope.Stage.SHIELDS,
+                ProtectionDispatch.Stop.ABSORBED, 0);
+        state.answers.add(answered);
+        state.stoppedBy = answered;
+    }
+
     /** What a classic strike declared for this call, or null for an implicit attack. / 原模式出手为此调用声明的攻击；隐式攻击为 null。 */
     public @Nullable Attack declared() {
         return declared;

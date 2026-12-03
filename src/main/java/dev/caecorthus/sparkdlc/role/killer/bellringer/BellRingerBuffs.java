@@ -6,13 +6,10 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import net.minecraft.util.Identifier;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
-import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
-import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
+import dev.caecorthus.sparkdlc.compat.wathe.WathePsychoArmourCompat;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssSuppression;
 import dev.doctor4t.wathe.api.event.GameEvents;
-import dev.doctor4t.wathe.api.event.ShouldPiercePsychoArmour;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
@@ -32,13 +29,14 @@ import java.util.UUID;
  * living players within 5 blocks who are not of the killer faction, have real sanity and may be affected by the
  * Echo skill. Every 5 ticks it syncs to each living Bell Ringer the players below 50 sanity (real sanity only), which
  * the client outlines. A confirmed kill of such a low-sanity player pays 50 gold on top of the normal kill money;
- * the second one in a round earns a one-time shield that absorbs one later kill at Wathe's psycho-armour step
- * ({@code GameFunctionsBellRingerShieldMixin}), can be pierced like other shield layers, and does not come back.
+ * the second one in a round earns a one-time shield that absorbs one later attack at Wathe's psycho-armour step
+ * ({@link #answerHit}; in classic mode {@code GameFunctionsBellRingerShieldMixin}), can be pierced like other shield
+ * layers, and does not come back.
  * Kill counts and the shield reset at round start and end. Also registers {@link PlacedBell}.
  * 敲钟人回响之外的增益。施放回响后开启 10 秒光环：每秒对 5 格内、非杀手阵营、拥有真实理智且可被回响技能影响的存活玩家扣除
  * 0.05 理智。每 5 tick 向每名存活的敲钟人同步理智低于 50 的玩家（仅真实理智），客户端为其描边。确认击杀这类低理智玩家时，
- * 在普通击杀金币之外再得 50 金币；同一局第二次这样的击杀获得一次性护盾，在 Wathe 疯魔护甲结算点挡下之后的一次击杀
- * （{@code GameFunctionsBellRingerShieldMixin}），可像其他护盾层一样被击穿，且不会再生。击杀计数与护盾在开局与回合结束时重置。
+ * 在普通击杀金币之外再得 50 金币；同一局第二次这样的击杀获得一次性护盾，在 Wathe 疯魔护甲结算点挡下之后的一次攻击
+ * （{@link #answerHit}；原模式下为 {@code GameFunctionsBellRingerShieldMixin}），可像其他护盾层一样被击穿，且不会再生。击杀计数与护盾在开局与回合结束时重置。
  * 同时注册 {@link PlacedBell}。
  */
 public final class BellRingerBuffs {
@@ -142,18 +140,10 @@ public final class BellRingerBuffs {
         }
     }
 
-    public static boolean absorbShield(ServerPlayerEntity victim, ServerPlayerEntity killer,
-                                       net.minecraft.util.Identifier reason, boolean force) {
-        if (force || !spendShield(victim)) {
-            return false;
-        }
-        return !dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce.tryPierce(victim, killer, reason);
-    }
-
     /**
-     * Registers the earned layer on the body-health pool ({@link #answerHit}). Called once, from
+     * Registers the earned layer as a protection ({@link #answerHit}). Called once, from
      * {@code SparkDLC#registerProtections}, which decides its place in the order.
-     * 把敲钟人获得的护盾层注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其
+     * 把敲钟人获得的护盾层注册为一项保护（{@link #answerHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其
      * 在顺序中的位置。
      */
     public static void registerHitShield() {
@@ -161,24 +151,20 @@ public final class BellRingerBuffs {
     }
 
     /**
-     * The earned layer's answer to a hit on the body-health pool, any hit whatever its size (owner 2026-11-30: a shield
-     * takes one whole hit): {@code absorbed} once the layer is spent, as its kill hook spends it at Wathe's psycho-armour
-     * step ({@code GameFunctionsBellRingerShieldMixin}). A reason that pierces the psycho armour
-     * ({@code ShouldPiercePsychoArmour}) and the Ceremonial Sword pass it unspent, as at kill time, where the hook sits
-     * behind that same answer. A piercing hit (the AXMC) spends it and goes on through the hit's pierce budget, as
-     * {@code UsecShieldPierce.tryPierce} lets the kill go on after spending it.
-     * 敲钟人护盾层对部位血量池上一次受击的答复，任何受击，无论大小（所有者 2026-11-30：护盾承受一整次受击）：消耗该层后答复
-     * {@code absorbed}，与它的击杀钩子在 Wathe 疯魔护甲结算点消耗它一致（{@code GameFunctionsBellRingerShieldMixin}）。穿透疯魔护甲的
-     * 死因（{@code ShouldPiercePsychoArmour}）与仪礼剑不消耗它而直接通过，与击杀时一致——在那里钩子位于同一答复之后。带穿透的受击
-     * （AXMC）消耗它后凭这一击的穿透额度继续，与 {@code UsecShieldPierce.tryPierce} 在消耗后让击杀继续一致。
+     * The earned layer's answer to an attack, the same in both damage modes, any attack whatever its size (owner
+     * 2026-11-30: a shield takes one whole attack): a layer asked at Wathe's psycho-armour step
+     * ({@code WathePsychoArmourCompat.answerAtStep}): an attack that passes the step (forced, the Ceremonial Sword, a
+     * reason that pierces the psycho armour) passes it unspent; otherwise {@code absorbed} once the layer is spent, and
+     * a piercing attack (the AXMC's round, the Dream's brewed strength) goes on through it on its pierce budget. In
+     * classic mode its hook ({@code GameFunctionsBellRingerShieldMixin}, at the step) asks it through
+     * {@code ClassicProtection}.
+     * 敲钟人护盾层对一次攻击的答复，两种伤害模式相同，任何攻击，无论大小（所有者 2026-11-30：护盾承受一整次攻击）：在 Wathe 疯魔护甲
+     * 结算点被询问的一层（{@code WathePsychoArmourCompat.answerAtStep}）：通过该结算点的攻击（强制、仪礼剑、穿透疯魔护甲的死因）
+     * 不消耗地通过；否则消耗该层后答复 {@code absorbed}，带穿透的攻击（AXMC 子弹、巨幕的药水力量）凭其穿透额度穿过它继续。原模式下
+     * 其钩子（{@code GameFunctionsBellRingerShieldMixin}，位于该结算点）经 {@code ClassicProtection} 询问它。
      */
-    static ProtectionAnswer answerHit(Attack hit) {
-        ServerPlayerEntity victim = hit.victim();
-        if (CeremonialSwordProtectionPolicy.pierces(hit.deathReason())
-                || ShouldPiercePsychoArmour.EVENT.invoker().pierces(victim, hit.deathReason())) {
-            return ProtectionAnswer.pass();
-        }
-        return spendShield(victim) ? ProtectionAnswer.absorbed() : ProtectionAnswer.pass();
+    static ProtectionAnswer answerHit(Attack attack) {
+        return WathePsychoArmourCompat.answerAtStep(attack, () -> spendShield(attack.victim()), false);
     }
 
     /**

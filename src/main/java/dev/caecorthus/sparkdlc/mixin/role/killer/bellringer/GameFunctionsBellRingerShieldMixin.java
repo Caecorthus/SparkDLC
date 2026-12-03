@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.role.killer.bellringer;
 
-import dev.caecorthus.sparkdlc.attack.api.AttackScope;
+import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerBuffs;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -11,10 +11,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Bell Ringer's earned layer absorbs at Wathe's ordinary psycho armour step. In the kill of a hit on the body-health
- * pool that the shields have already answered ({@code attack.api.AttackScope}) it spends nothing: one ask per hit.
- * 敲钟人获得的护盾在 Wathe 的常规疯魔护甲结算点拦截。在部位血量池上一次护盾已作过答的受击的击杀中
- * （{@code attack.api.AttackScope}）它不消耗任何东西：每次受击只问一次。 */
+/** The Bell Ringer's earned layer, its classic kill hook at Wathe's ordinary psycho armour step (the step's first
+ * {@code getPsychoTicks()}): the layer's rule ({@code BellRingerBuffs.answerHit}) asked through the classic adapter
+ * ({@link ClassicProtection}), which stands down in the kill of an attack already answered and spends the attack's one
+ * pierce budget.
+ * 敲钟人获得的护盾层，其原模式击杀钩子位于 Wathe 的常规疯魔护甲结算点（该结算点第一次 {@code getPsychoTicks()}）：经原模式适配器
+ * （{@link ClassicProtection}）询问该层的规则（{@code BellRingerBuffs.answerHit}），适配器会在已作答攻击的击杀中让位，并花费这次
+ * 攻击唯一的穿透额度。 */
 @Mixin(value = GameFunctions.class, remap = false)
 public abstract class GameFunctionsBellRingerShieldMixin {
     @Inject(
@@ -36,8 +39,7 @@ public abstract class GameFunctionsBellRingerShieldMixin {
             boolean force,
             CallbackInfo ci
     ) {
-        if (!force && !AttackScope.answered(victim, AttackScope.Stage.SHIELDS)
-                && BellRingerBuffs.absorbShield(victim, killer, deathReason, force)) {
+        if (ClassicProtection.cancels(BellRingerBuffs.EARNED_LAYER_PROTECTION, victim, killer, deathReason)) {
             ci.cancel();
         }
     }

@@ -10,6 +10,13 @@ import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.attack.api.AttackScope;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import dev.caecorthus.sparkdlc.trait.api.TraitRemovalReason;
+import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.jester.JesterPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -594,6 +601,149 @@ public final class ShieldHitGameTest implements FabricGameTest {
             round.restore();
         }
         context.complete();
+    }
+
+    /**
+     * Classic mode spends ONE pierce budget per attack, as the pool does (2026-12-03, mode parity): a classic strike that
+     * carries a pierce of 1 (what the Dream's brewed strength gives; owner ruling 4) gets through one layer of the
+     * Otherworld shield, the curtain and the Bell Ringer's layer, whose hooks used to cancel without looking at any
+     * budget, and the next layer, native or not, takes it whole; the native layers spend the same budget (Iron Man
+     * pierced, a whiskey level absorbing; psycho armour stripped one layer per pierce). Barriers stay barriers: the
+     * Democracy Shield stops a piercing strike whole, the curtain stops the AXMC's round whole and the psycho armour
+     * behind it is not touched, as on the pool, where the curtain is asked first.
+     * 原模式下每次攻击只花一份穿透额度，与血量池相同（2026-12-03，模式互通）：带 1 点穿透的原模式出手（巨幕药水力量给予的穿透；
+     * 所有者裁决 4）穿过里世界护盾、谢幕护盾与敲钟人护盾层的一层——它们的钩子以往取消击杀时不看任何额度——下一层（无论是否原生）
+     * 将其整个接下；原生护盾层花费同一份额度（铁人被击穿、一级威士忌吸收；疯魔护甲按每次穿透剥去一层）。屏障仍是屏障：民主盾牌整个
+     * 挡下带穿透的出手，谢幕护盾整个挡下 AXMC 子弹，其后的疯魔护甲不被触碰，与血量池先询问谢幕护盾一致。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aClassicStrikeSpendsOneBudgetAsOnThePool(TestContext context) {
+        Round round = new Round(context, "classic_budget");
+        try {
+            ServerPlayerEntity victim = round.victim;
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(false, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            check(!BodyDamageService.applies(victim), "health mode is off");
+            Identifier knife = GameConstants.DeathReasons.KNIFE;
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
+
+            SpecterSecondSkillComponent specter = SpecterSecondSkillComponent.KEY.get(victim);
+            specter.clear();
+            check(specter.activate(2), "the Otherworld window opens");
+            check(classicStrike(victim, attacker, knife, 0) == AttackOutcome.ABSORBED
+                    && specter.getShieldLayers() == 1, "without a pierce one Otherworld layer takes the strike");
+            specter.clear();
+            check(specter.activate(2), "the Otherworld window opens again");
+            AttackOutcome outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.ABSORBED && GameFunctions.isPlayerPlayingAndAlive(victim)
+                            && specter.getShieldLayers() == 0,
+                    "a pierce of 1 gets through one Otherworld layer and the second takes it: " + outcome);
+            specter.clear();
+
+            DualFacedCurtainShieldFixture.arm(victim);
+            psycho.psychoTicks = 200;
+            psycho.armour = 1;
+            outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.ABSORBED && !DualFacedCurtainShieldFixture.up(victim)
+                            && psycho.getArmour() == 0 && GameFunctions.isPlayerPlayingAndAlive(victim),
+                    "a pierce of 1 gets through the curtain and the psycho armour takes it: " + outcome);
+            DualFacedCurtainShieldFixture.arm(victim);
+            psycho.armour = 1;
+            UsecShieldPierce.run(attacker.getUuid(), victim.getUuid(), UsecAmmoType.FMJ, 2,
+                    () -> GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.GUN));
+            check(GameFunctions.isPlayerPlayingAndAlive(victim) && !DualFacedCurtainShieldFixture.up(victim)
+                            && psycho.getArmour() == 1,
+                    "the curtain stops the AXMC's round whole, the psycho armour behind it untouched: "
+                            + psycho.getArmour());
+            DualFacedCurtainShieldFixture.disarm(victim);
+
+            round.game.addRole(victim, SparkDlcRoles.bellRinger());
+            BellRingerShieldFixture.arm(victim);
+            outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.ABSORBED && !BellRingerShieldFixture.up(victim) && psycho.getArmour() == 0,
+                    "a pierce of 1 gets through the Bell Ringer's layer and the psycho armour takes it: " + outcome);
+            round.game.addRole(victim, WatheRoles.CIVILIAN);
+
+            psycho.armour = 2;
+            outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.ABSORBED && psycho.getArmour() == 0
+                            && GameFunctions.isPlayerPlayingAndAlive(victim),
+                    "one psycho layer is pierced, Wathe absorbs with the second: " + outcome);
+            psycho.armour = 1;
+            outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
+                    "a pierce of 1 gets through a single psycho layer and kills: " + outcome);
+            psycho.psychoTicks = 0;
+            psycho.armour = 0;
+            round.revive(victim);
+
+            IronManPlayerComponent ironMan = IronManPlayerComponent.KEY.get(victim);
+            ironMan.applyBuff();
+            victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 0));
+            outcome = classicStrike(victim, attacker, knife, 1);
+            check(outcome == AttackOutcome.ABSORBED && !ironMan.hasBuff() && whiskeyLayers(victim) == 0
+                            && GameFunctions.isPlayerPlayingAndAlive(victim),
+                    "Iron Man is pierced and the whiskey level takes the strike: " + outcome);
+
+            raiseShield(victim);
+            outcome = classicStrike(victim, attacker, knife, 3);
+            check(outcome == AttackOutcome.ABSORBED && GameFunctions.isPlayerPlayingAndAlive(victim)
+                            && PlayerStaminaComponent.KEY.get(victim).getSprintingTicks() < STAMINA,
+                    "the Democracy Shield stops a piercing strike whole: " + outcome);
+            lowerShield(victim);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * NoellesRoles' layers on a Jester are asked on the pool as in classic mode: who triggers her moment is this mod's
+     * rule (an original innocent without the Impostor trait, {@code SparkTraitsApi.triggersJesterMoment}), not the raw
+     * {@code Role.isInnocent()}. An Impostor civilian's shot reaches Iron Man in both modes and is taken by it.
+     * NoellesRoles 护盾层在血量池上对小丑的询问方式与原模式相同：谁会触发她的时刻由本模组的规则决定（没有内鬼词条的原始好人，
+     * {@code SparkTraitsApi.triggersJesterMoment}），而非原始的 {@code Role.isInnocent()}。带内鬼词条的平民的一枪在两种模式下都到达
+     * 铁人并被它接下。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theJesterLayersAnswerAnImpostorAsInClassic(TestContext context) {
+        Round round = new Round(context, "jester");
+        try {
+            ServerPlayerEntity victim = round.victim;
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(true, WatheRoles.CIVILIAN, Noellesroles.JESTER);
+            TraitPlayerComponent traits = TraitPlayerComponent.KEY.get(attacker);
+            traits.setActiveTraits(List.of(TraitIds.IMPOSTOR), TraitAssignmentReason.INTERNAL);
+            check(traits.hasActiveTrait(TraitIds.IMPOSTOR), "the shooter is an Impostor");
+            IronManPlayerComponent ironMan = IronManPlayerComponent.KEY.get(victim);
+            Identifier gun = GameConstants.DeathReasons.GUN;
+
+            ironMan.applyBuff();
+            AttackOutcome outcome = BodyDamageService.land(weaponHit(victim, attacker, gun, CHEST, 0.1F, 0));
+            check(outcome == AttackOutcome.ABSORBED && !ironMan.hasBuff(),
+                    "on the pool Iron Man takes the Impostor's shot: " + outcome);
+
+            round.mode.setEnabled(false);
+            ironMan.applyBuff();
+            GameFunctions.killPlayer(victim, true, attacker, gun);
+            check(GameFunctions.isPlayerPlayingAndAlive(victim) && !ironMan.hasBuff()
+                            && !JesterPlayerComponent.KEY.get(victim).isTransitioning(),
+                    "in classic mode Iron Man takes it too, and no moment starts");
+        } finally {
+            TraitPlayerComponent.KEY.get(round.attacker).clearActiveTraits(TraitRemovalReason.INTERNAL);
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A classic strike (health mode off) for {@code reason} that carries {@code layers} of pierce: its kill call runs
+     * as its attack. / 带 {@code layers} 层穿透、以 {@code reason} 发起的原模式出手（血量模式关闭）：其击杀调用即作为它的攻击执行。
+     */
+    private static AttackOutcome classicStrike(ServerPlayerEntity victim, ServerPlayerEntity attacker,
+                                               Identifier reason, int layers) {
+        BodyHit hit = weaponHit(victim, attacker, reason, CHEST, 7.0F, layers);
+        return Attacks.strike(hit, () -> GameFunctions.killPlayer(victim, true, attacker, reason));
     }
 
     /** A knife hit on the head that pierces {@code layers}. / 落在头部、穿透 {@code layers} 层的小刀受击。 */

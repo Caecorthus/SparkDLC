@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.role.witch.potiongunner.shell;
 
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.item.grenade.BlastBodyRays;
 import dev.caecorthus.sparkdlc.item.grenade.BlastRayGeometry;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
@@ -113,7 +113,7 @@ public final class PotionBlastResolver {
         }
         List<ServerPlayerEntity> bodies = new ArrayList<>();
         for (ServerPlayerEntity target : world.getPlayers()) {
-            if (isCandidate(target) && BodyDamageService.applies(target)
+            if (isCandidate(target) && Attacks.landsOnPool(target)
                     && keeps(true, isSelf(gunnerUuid, target.getUuid()),
                     isAlly(SparkFactionApi.resolveEffectiveFaction(target, game)), gunner != null,
                     () -> gunnerMayAffect(gunner, target, game))) {

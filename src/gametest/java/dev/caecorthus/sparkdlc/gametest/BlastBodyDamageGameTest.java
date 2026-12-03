@@ -617,8 +617,12 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
                     BlastRayGeometry.Metric.SPHERE, BodyHitboxes.currentPose(victim))[0];
             check(Arrays.equals(victims.rays().on(victim), alone), "a body the pool does not cover stopped rays");
             int[] kills = new int[1];
-            check(victims.settle(bystander, M67Rules.BLAST_RAY_DAMAGE, thrower, GameConstants.DeathReasons.GRENADE,
-                    () -> kills[0]++) && kills[0] == 1, "a victim off the pool is handed to the kill call");
+            // The kill here is a stand-in that makes no kill call, so the attack never reaches Wathe's kill; only that
+            // the blast handed the victim to its kill call is checked. / 这里的击杀是不发起击杀调用的替身，因此攻击从未到达
+            // Wathe 的击杀；只检查爆炸把受害者交给了它的击杀调用。
+            victims.settle(bystander, M67Rules.BLAST_RAY_DAMAGE, thrower, GameConstants.DeathReasons.GRENADE,
+                    () -> kills[0]++);
+            check(kills[0] == 1, "a victim off the pool is handed to the kill call");
             check(BodyHealthComponent.KEY.get(bystander).totalHealth() == BodyHealthRules.TOTAL_MAX,
                     "a victim off the pool took body damage");
         } finally {

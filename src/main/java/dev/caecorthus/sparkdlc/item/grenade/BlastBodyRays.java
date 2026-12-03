@@ -1,13 +1,13 @@
 package dev.caecorthus.sparkdlc.item.grenade;
 
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
-import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyPose;
+import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
@@ -22,26 +22,26 @@ import java.util.Map;
  * that lands on a victim. Server only. Cast once per blast, before any of its victims is hurt or killed, at each
  * body's pose of that moment ({@code BodyHitboxes.currentPose}: a blast has no aiming client, so nothing is rewound).
  *
- * <p>{@link #land}: all the rays of one blast on one victim are ONE hit. The rays on each part are added up, each
- * worth the weapon's damage per ray in vanilla points, and that per-part amount enters the {@code health} feature
- * through a single call ({@code BodyDamageService.land}, the hit built by {@code BodyHit.Builder.onEachPart})
- * together with the killer, the death-reason object, the blast centre as the hit's origin and the blast's own kill
- * call; nothing is written to the pool before it. There the registered immunities and shields are asked about the
+ * <p>{@link #strike}: all the rays of one blast on one victim are ONE hit, and the one entry of a blast's attack. The
+ * rays on each part are added up, each worth the weapon's damage per ray in vanilla points, and that per-part amount is
+ * struck through the one entry point of an attack ({@code Attacks.strike}, the hit built by
+ * {@code BodyHit.Builder.onEachPart}) together with the killer, the death-reason object, the blast centre as the hit's
+ * origin and the blast's own kill call; nothing is written to the pool before it. There the registered immunities and shields are asked about the
  * whole hit first: one they void or absorb does nothing to the victim, shows no hurt and reaches no kill call, and
  * a blast has no attacker-side cost to pay for it. The kill call runs only when the hit leaves the pool lethal, so
- * a victim who survives is never handed to it. A struck victim shows a hurt as for a knife stab: the vanilla hurt
- * packet with an attacker-less source, which tells nothing about who threw the blast.</p>
+ * a victim who survives is never handed to it. A struck victim shows a hurt as for a knife stab (the hit's default):
+ * the vanilla hurt packet with an attacker-less source, which tells nothing about who threw the blast.</p>
  *
  * 一次爆炸的射线在部位血量池所覆盖的身体上击中了什么（{@link BlastRayGeometry}），以及它如何落到受害者身上。仅服务端。每次爆炸
  * 只投射一次，早于其任何受害者受伤或被击杀，采用各身体当时的姿态（{@code BodyHitboxes.currentPose}：爆炸背后没有瞄准的客户端，
  * 因此不做回溯）。
  *
- * <p>{@link #land}：一次爆炸落在同一名受害者身上的所有射线算作一击。各部位上的射线分别累加，每条按该武器每条射线的伤害（原版
- * 点数）计，这组分部位的数值连同凶手、死因对象、作为来源位置的爆心与爆炸自身的击杀调用，经由唯一一次调用进入 {@code health}
- * 功能（{@code BodyDamageService.land}，受击由 {@code BodyHit.Builder.onEachPart} 构造）；在此之前不向血量池写入任何东西。
+ * <p>{@link #strike}：一次爆炸落在同一名受害者身上的所有射线算作一击，也是爆炸攻击唯一的入口。各部位上的射线分别累加，每条按该武器
+ * 每条射线的伤害（原版点数）计，这组分部位的数值连同凶手、死因对象、作为来源位置的爆心与爆炸自身的击杀调用，经由攻击唯一的入口
+ * 出手（{@code Attacks.strike}，受击由 {@code BodyHit.Builder.onEachPart} 构造）；在此之前不向血量池写入任何东西。
  * 在那里会先就整次受击询问已注册的免疫与护盾：被判无效或被吸收的受击对受害者毫无影响，没有受击表现，也不会走到击杀调用，
  * 而爆炸没有需要为此支付的攻击方代价。只有这一击让血量池进入致死状态时才执行击杀调用，因此幸存的受害者绝不会被交给它。
- * 被击中的受害者与被小刀刺中时一样表现一次受击：原版受击数据包，来源不带攻击者，不透露爆炸出自谁手。</p>
+ * 被击中的受害者与被小刀刺中时一样表现一次受击（受击的默认表现）：原版受击数据包，来源不带攻击者，不透露爆炸出自谁手。</p>
  */
 public final class BlastBodyRays {
     /** A blast with no body on the pool in it. / 范围内没有任何血量池覆盖的身体的爆炸。 */
@@ -102,38 +102,49 @@ public final class BlastBodyRays {
     }
 
     /**
-     * Lands the rays of one blast on {@code victim} as one hit (class comment): {@code rays[part]} rays of
+     * THE entry of a blast's attack on one victim (2026-12-03, mode parity): builds the attack and strikes it through
+     * {@code Attacks.strike}, which picks the landing, so no blast branches on the mode. {@code rays} are the rays of
+     * this blast that struck {@code victim} ({@link #on}, indexed by {@link BodyPart#ordinal()}), null for a victim the
+     * blast cast no rays at. With rays the attack is one hit (class comment): {@code rays[part]} rays of
      * {@code damagePerRay} vanilla points each, through the victim's armour, by {@code killer} with
-     * {@code deathReason}, coming from {@code origin} (the blast centre; null when unknown); {@code kill} is the
-     * blast's own kill call for this victim and runs only when the pool is lethal afterwards. Nothing happens, and
-     * {@code VOIDED} is returned, when the pool no longer applies to the victim (the round ended while the blast
-     * was being settled) or no ray struck. Returns what became of the hit ({@code attack.api.AttackOutcome}).
-     * 把一次爆炸的射线作为一击落到 {@code victim} 身上（见类注释）：{@code rays[部位]} 条射线、每条 {@code damagePerRay} 点原版
-     * 伤害，经过受害者的护甲，由 {@code killer} 以 {@code deathReason} 负责，来自 {@code origin}（爆心；未知时为 null）；
-     * {@code kill} 是爆炸针对这名受害者自己的击杀调用，只有之后血量池处于致死状态时才执行。血量池已不再适用于受害者时（爆炸结算
-     * 途中对局结束），或没有射线击中时，什么都不做并返回 {@code VOIDED}。返回这一击的结局（{@code attack.api.AttackOutcome}）。
+     * {@code deathReason}, coming from {@code origin} (the blast centre; null when unknown), whose {@code kill} (the
+     * blast's own kill call for this victim) runs only when the pool is lethal afterwards; nothing happens, and
+     * {@code VOIDED} is returned, when no ray struck or the victim is no longer playing and alive (the round ended while
+     * the blast was being settled). Without rays the attack carries no pool damage and is
+     * {@linkplain BodyHit.Builder#outright outright}: the blast's old kill, as it always was (a victim the pool did not
+     * cover when the rays were cast, a Raven Form crow's owner caught through the crow). {@code kill} may be
+     * {@code BodyDamageService.KILL_LATER} for a hit with rays. Returns what became of the attack.
+     * 一次爆炸对一名受害者的攻击的<b>唯一</b>入口（2026-12-03，模式互通）：构造攻击并经 {@code Attacks.strike} 出手，由它选择落地
+     * 方式，因此没有爆炸按模式分支。{@code rays} 是本次爆炸击中 {@code victim} 的射线（{@link #on}，以 {@link BodyPart#ordinal()} 为
+     * 下标），爆炸未向其投射线的受害者为 null。有射线时这次攻击是一击（见类注释）：{@code rays[部位]} 条射线、每条
+     * {@code damagePerRay} 点原版伤害，经过受害者的护甲，由 {@code killer} 以 {@code deathReason} 负责，来自 {@code origin}（爆心；
+     * 未知时为 null），其 {@code kill}（爆炸针对这名受害者自己的击杀调用）只有之后血量池处于致死状态时才执行；没有射线击中，或受害者
+     * 已不在局中存活时（爆炸结算途中对局结束），什么都不做并返回 {@code VOIDED}。没有射线时这次攻击不带血量池伤害，为
+     * {@linkplain BodyHit.Builder#outright 直接击杀}：即爆炸一贯的击杀（投射线时血量池不覆盖的受害者、经由乌鸦被波及的化鸦乌鸦主人）。
+     * 带射线的受击可以 {@code BodyDamageService.KILL_LATER} 作为 {@code kill}。返回这次攻击的结局。
      */
-    public static AttackOutcome land(ServerPlayerEntity victim, int[] rays, float damagePerRay,
-                                      @Nullable ServerPlayerEntity killer, Identifier deathReason,
-                                      @Nullable Vec3d origin, Runnable kill) {
-        if (!BodyDamageService.applies(victim)) {
-            return AttackOutcome.VOIDED;
-        }
+    public static AttackOutcome strike(ServerPlayerEntity victim, int @Nullable [] rays, float damagePerRay,
+                                        @Nullable ServerPlayerEntity killer, Identifier deathReason,
+                                        @Nullable Vec3d origin, Runnable kill) {
         float[] amounts = new float[PART_COUNT];
-        boolean any = false;
-        for (int part = 0; part < PART_COUNT; part++) {
-            amounts[part] = rays[part] * damagePerRay;
-            any |= amounts[part] > 0.0F;
+        if (rays != null) {
+            if (!GameFunctions.isPlayerPlayingAndAlive(victim)) {
+                return AttackOutcome.VOIDED;
+            }
+            boolean any = false;
+            for (int part = 0; part < PART_COUNT; part++) {
+                amounts[part] = rays[part] * damagePerRay;
+                any |= amounts[part] > 0.0F;
+            }
+            if (!any) {
+                return AttackOutcome.VOIDED;
+            }
         }
-        if (!any) {
-            return AttackOutcome.VOIDED;
-        }
-        ServerWorld world = victim.getServerWorld();
-        return BodyDamageService.land(BodyHit
-                .of(victim, world.getDamageSources().explosion(null, null), killer, deathReason)
+        return Attacks.strike(BodyHit
+                .of(victim, victim.getServerWorld().getDamageSources().explosion(null, null), killer, deathReason)
                 .onEachPart(amounts)
                 .from(origin)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .outright(rays == null)
                 .build(), kill);
     }
 }

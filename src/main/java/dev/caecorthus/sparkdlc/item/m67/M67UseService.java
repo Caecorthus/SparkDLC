@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.item.m67;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
@@ -18,7 +17,6 @@ import net.minecraft.entity.player.ItemCooldownManager;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
 import net.minecraft.text.Text;
 import net.minecraft.util.Hand;
 
@@ -164,9 +162,6 @@ public final class M67UseService {
         if (!presentation) {
             GameRecordManager.recordItemUse(player, SparkDlcItems.M67_ID, null, null);
         }
-        // Broadcast only after a successful throw; canceled sessions stay silent. / 仅成功投掷后广播，取消会话不播放投掷声。
-        world.playSound(null, player.getX(), player.getY(), player.getZ(), SparkDlcSounds.M67_THROW,
-                SoundCategory.PLAYERS, 1.0F, 1.0F);
     }
 
     /** Cancellation never adds a cooldown without a charge; idle equip audio may still stop.

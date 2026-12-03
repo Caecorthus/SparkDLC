@@ -1140,7 +1140,6 @@ sound_event	sparkstrength:item.m67.equip	sparkdlc:item.m67.equip
 sound_event	sparkstrength:item.m67.explode	sparkdlc:item.m67.explode	
 sound_event	sparkstrength:item.m67.land	sparkdlc:item.m67.land	
 sound_event	sparkstrength:item.m67.pull	sparkdlc:item.m67.pull	
-sound_event	sparkstrength:item.m67.throw	sparkdlc:item.m67.throw	
 sound_event	sparkstrength:music.takediskrush	sparkdlc:music.takediskrush	
 sound_event	sparkstrength:ui.sabotage.ready	sparkdlc:ui.sabotage.ready	
 sound_event	sparkstrength:vulture.death_scream	sparkdlc:vulture.death_scream	

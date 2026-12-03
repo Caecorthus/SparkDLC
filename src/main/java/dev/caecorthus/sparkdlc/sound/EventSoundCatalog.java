@@ -284,14 +284,12 @@ final class EventSoundCatalog {
                         eventIds("sparkdlc",
                                 "item.m67.equip",
                                 "item.m67.pull",
-                                "item.m67.throw",
                                 "item.m67.land",
                                 "item.m67.explode"
                         ),
                         resourceIds("sparkdlc",
                                 "item/m67_equip",
                                 "item/m67_pull",
-                                "item/m67_throw",
                                 "item/m67_land",
                                 "item/m67_explode"
                         )

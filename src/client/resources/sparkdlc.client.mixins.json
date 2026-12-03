@@ -136,6 +136,7 @@
     "role.killer.serialkiller.SerialKillerPlayerInventoryClientMixin",
     "sabotage.BlackoutInstinctSightMixin",
     "sabotage.BlackoutLightUpdatesMixin",
+    "sabotage.BlackoutLineSightFogMixin",
     "sabotage.EngineCameraShakeMixin",
     "sabotage.EngineChimneySmokeMixin",
     "sabotage.EngineHaltTimerMixin",

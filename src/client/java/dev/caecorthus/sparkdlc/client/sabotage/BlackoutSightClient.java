@@ -40,6 +40,7 @@ import java.util.function.IntSupplier;
  */
 public final class BlackoutSightClient {
     private static boolean blackout;
+    private static boolean lineSight;
     private static Set<UUID> linkedPartners = Set.of();
     /** Key-less evaluations in progress (Magician stand-ins nest). / 正在进行的“松开按键”计算层数（魔术师替身会嵌套）。 */
     private static int keyReleasedDepth;
@@ -55,15 +56,22 @@ public final class BlackoutSightClient {
 
     public static void apply(SyncBlackoutSightS2CPacket packet) {
         blackout = packet.active();
+        lineSight = packet.lineSight();
         linkedPartners = Set.copyOf(packet.linkedPartners());
     }
 
     public static void reset() {
         blackout = false;
+        lineSight = false;
         linkedPartners = Set.of();
         keyReleasedDepth = 0;
         cachedWorld = null;
         cachedViewer = null;
+    }
+
+    /** Whether the server granted blackout line vision to this client. / 服务端是否给予本客户端熄灯线条视野。 */
+    public static boolean lineSightGranted() {
+        return lineSight;
     }
 
     /** Whether {@code key} must read as released right now. / 此刻 key 是否必须视为未按下。 */

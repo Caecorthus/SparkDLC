@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.kidnapper;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.sabotage.BlackoutLineSightVetoes;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
@@ -45,6 +46,9 @@ public final class KidnapperKnockoutService {
         BuildShopEntries.EVENT.register(KidnapperKnockoutService::buildShopEntries);
         RoleAssigned.EVENT.register(KidnapperKnockoutService::assignForRole);
         ResetPlayer.EVENT.register(player -> KidnapperControlComponent.KEY.get(player).resetAll());
+        // A controlled player's screen is drawn opaque black without Blindness: no blackout line vision meanwhile.
+        // 受控玩家的屏幕不借助失明就绘制为全黑：期间不给熄灯线条视野。
+        BlackoutLineSightVetoes.register(KidnapperControlGuards::isLocked);
         KillPlayer.AFTER.register(KidnapperKnockoutService::afterKill);
         ServerDisconnectCleanup.register((player, server) -> KidnapperControlComponent.KEY.get(player).reset());
         GameEvents.ON_WIN_DETERMINED.register((world, component, status, neutralWinner) -> clearWorld(world));

@@ -17,10 +17,10 @@ import net.minecraft.world.World;
  * 兼容桥接直接读取。
  *
  * <p>A scavenger kill does not delete the corpse — the body entity still exists and still ticks, it is simply not shown.
- * That matters here because Wathe Blood 1.1.4 spawns its spray from the presence of a {@code PlayerBodyEntity}, so it
- * would happily paint blood next to an invisible body.
- * 清道夫击杀并不会删除尸体——尸体实体仍然存在、仍然 tick，只是不显示。这一点在这里很关键，因为 Wathe Blood 1.1.4 正是
- * 依据 {@code PlayerBodyEntity} 的出现来喷血的，它会给一具不可见的尸体旁边照喷不误。</p>
+ * That matters here because Wathe Blood 1.1.4 and 1.1.5 spawn their spray from the presence of a
+ * {@code PlayerBodyEntity}, so they would happily paint blood next to an invisible body.
+ * 清道夫击杀并不会删除尸体——尸体实体仍然存在、仍然 tick，只是不显示。这一点在这里很关键，因为 Wathe Blood 1.1.4 与
+ * 1.1.5 正是依据 {@code PlayerBodyEntity} 的出现来喷血的，它们会给一具不可见的尸体旁边照喷不误。</p>
  */
 public final class ScavengerBlood {
     private ScavengerBlood() {

@@ -140,8 +140,9 @@ cooldown; whose passive
 魔女化 (Witchification) grants a witch factor, Speed II and a derringer after enough kills; and whose shop replaces
 the killer shop with a knife, lockpick, crowbar, Fire Poker and the Rope (`sparkdlc:rope`, a strangle from behind).
 She is a mana role on the Witch Maiden's numbers, never a Witch-skill role.
-It also adds the Blind (`sparkdlc:blind`), a civilian whose screen stays black and who perceives
-the world through sounds, helped by a White Cane, the Attune skill and a ComTac VIII headset.
+It also adds the Blind (`sparkdlc:blind`), a civilian whose screen stays black but for dim line art of the map's
+blocks and who perceives people and things through sounds, helped by a White Cane, the Attune skill and a ComTac VIII
+headset.
 It also adds the Abyss Listener (`sparkdlc:abyss_listener`, 聆渊者), a witch-faction special accomplice that only a
 Bewitched promotion (through the special-accomplice pool) or an admin force assigns; it is never drawn naturally.
 It also adds the Potion Gunner (`sparkdlc:potion_gunner`), a witch-faction special accomplice that only a Bewitched
@@ -536,7 +537,8 @@ Current build baseline:
     anchor; geometry in `NinjaGrapplingChainGeometry`), taut unless FLYING, and nothing at all for an owner invisible
     to the viewer. The old billboard `textures/entity/ninja_grappling_hook.png` is no longer drawn in game but stays
     because SparkAssist's ponder scene draws it by id.
-    `BlindClientGates.hidesEntity` hides a hook whose owner is hidden, like the fishing bobber.
+    `BlindClientGates.hidesEntity` hides a hook whose owner is hidden, like the fishing bobber, and otherwise draws it
+    only where the Blind's echo reveals it, like every non-player entity.
 - `role/killer/kidnapper/`: corpse targeting, dragging, positioning, and cleanup. `KidnapperFalseBodyPolicy` refuses
   SparkTraits fake bodies, camera-bound bodies, Magician decoys and Fiend feign-death corpses; a deliberate drag on a
   decoy tells the Kidnapper.
@@ -4189,7 +4191,8 @@ Current build baseline:
   perceived-player memory), `BlindClientStatus` (HUD remaining-tick view),
   `BlindComTacHeadVisibility` (the in-round ComTac head hide), `render/` (the private echo post
   processor `BlindEchoView`, depth capture and fail-closed hint in `BlindRenderWiring`,
-  `BlindSilhouettePass`, the Iris check (`client.compat.iris.IrisShaderPacks#inUseOrUnknown`), the fog-culling guard
+  `BlindEchoReveal` (where this frame's echo reveals non-player entities), the map-only depth `blind_map` (captured with
+  the shared `client/render/BlockEntityDepthPass`), `BlindSilhouettePass`, the Iris check (`client.compat.iris.IrisShaderPacks#inUseOrUnknown`), the fog-culling guard
   `BlindTerrainFog`, and the outline overlay `BlindSeeThroughOutlines`, whose `add` other features call), `gate/` (`BlindClientGates` and the
   pure `BlindGateRules` behind the `BlindGate*` vetoes, client-only bumps, the plain
   `BlindCrosshair`, and the Attune ducking in `BlindAttuneDucking`) and `kit/` (the owner-only HUD
@@ -5314,7 +5317,8 @@ the view. The possession filter is a private
 `PostEffectProcessor`, never `GameRenderer.postProcessor`. The Blind echo view is another private
 processor; the shared `client/mixin/render/PostEffectProcessorAccessor` only reads a private processor's
 pass list (for per-pass matrix and array uniforms, never adding or removing passes) and is used only
-by `client/role/civilian/blind/render/BlindEchoView`. A placed camera's look (`LOOK_YAW`,
+by `client/role/civilian/blind/render/BlindEchoView` and `client/sabotage/linesight/BlackoutLineSightView` (blackout
+line vision). A placed camera's look (`LOOK_YAW`,
 `LOOK_PITCH`) and `VIEWING` flag are public DataTracker state that every tracking client renders
 (the head follows the view, the LED glows while anybody views, and an idle head holds its last look); a
 viewing client sends `seeker_camera_look`, and the server accepts it only for the sender's own open
@@ -5840,9 +5844,34 @@ Seeker and Black Raven filters injected at the same call, and the HUD is drawn o
 `WorldRenderEvents.LAST` are consumed by the echo pass; other features register them through `BlindSeeThroughOutlines.add`
 instead, and right after a successful echo pass (never the black fallback) `BlindSeeThroughOutlines.render` draws
 them with the frame's captured projection, view rotation and camera, see-through (depth test off), fog-free, line
-width 3.5, in the source's colours, restoring every RenderSystem matrix and state it changes before the HUD. Wave
-fronts (`WAVE_BRIGHTNESS` 0.12, `WAVE_SHARPNESS` 12) and body ripples (`RIPPLE_BRIGHTNESS` 0.4) are dim decoration
-under the full-white depth-edge lines (playtest 2026-10-18). The view
+width 3.5, in the source's colours, restoring every RenderSystem matrix and state it changes before the HUD. The
+echo pass draws two kinds of depth-edge line (owner 2026-12-02: the Blind sees the map's line art at any distance within
+the render distance, so new players learn the map). Map lines come from a map-only depth, `blind_map`, captured by
+`BlindEchoView.captureMap` at `WorldRenderEvents.BEFORE_ENTITIES` (main's depth then holds the solid, cutout-mipped and
+cutout terrain and no entity) plus every block entity within the render distance and the frustum, drawn position-only
+by the shared `client/render/BlockEntityDepthPass` (also used by the blackout line vision; the dispatcher still applies
+each renderer's own render distance, vanilla 64 blocks); they show at `MAP_BRIGHTNESS` 0.5 everywhere, lifted towards
+full white (`mix(MAP_BRIGHTNESS, 1.0, reveal)`) inside a live pulse's sphere and around a perceived body, with the old
+distance thresholds and the 30-150 block fade. No entity is ever in that depth, so a corpse only grazed by a sound adds
+no line outside the sphere and the terrain behind it stays continuous. Where the full world depth is nearer than the map
+(`COVER_SLACK` 0.05 blocks: a revealed entity, a perceived body or translucent terrain), the map line behind fades out as
+that point is revealed (`smoothstep(0, 0.5, reveal)`), so a lit corpse hides the floor under it. Echo lines keep the old
+path: the full depth's edges times the reveal, computed only where the reveal is above 0.003, so revealed things fade
+with the sound as before. Translucent terrain (glass, Wathe's hull and privacy panels) is not in the map depth: outside
+an echo the map lines show the blocks behind it and the glass itself has no line; inside an echo it is a wall as before.
+A frame whose map capture did not run (a mod skipping `BEFORE_ENTITIES`) copies the full depth into `blind_map` at the
+late depth copy instead. The per-entity veto stays as a safeguard: the `WorldRenderer#renderEntity` veto keeps every
+non-player entity out of the world pass unless this frame's echo reveals it
+(`render/BlindEchoReveal`, filled at `WorldRenderEvents.START` from the same pulses the shader gets, newest 16, and the
+perceived body centres; an entity's visibility box must come within `PLAYER_REVEAL_RADIUS` 1.3 of a body or where the
+shader's `pulseReveal` formula is above 0.003), so corpses, dropped items, notes, Seeker devices, Partygoers and other
+entities never reach even the full depth unless a sound reveals them. Static map decoration is drawn like the
+blocks in the world pass: `AbstractDecorationEntity` (paintings, item frames, leash knots) and `DisplayEntity` (block,
+item and text displays); neither Wathe, NoellesRoles nor this mod spawns them in a round, and Wathe's seat entity draws
+nothing. They are entities, so they reach only the full depth and show inside echoes, not among the map lines. Block
+entities (Wathe doors, plates, beds) are blocks and always drawn. Wave fronts (`WAVE_BRIGHTNESS` 0.12,
+`WAVE_SHARPNESS` 12) and body ripples (`RIPPLE_BRIGHTNESS` 0.4) are dim decoration under the depth-edge lines
+(playtest 2026-10-18). The view
 fails closed to black, never to the plain world: an Iris shader pack in use (reflective check; an
 error counts as in use) paints black and shows `hud.sparkdlc.blind.view_unavailable` (turn shader
 packs off); a load or render failure, or 20 consecutive missed depth captures, with no shader pack
@@ -5853,9 +5882,11 @@ renderer, vendor and OpenGL version. A swallowed, off-camera or fake-death spect
 with no line art. While the view is active,
 `BlindTerrainFogMixin` lifts the terrain fog end to the render distance right before
 `WorldRenderer#setupTerrain`, so Sodium's fog occlusion never culls sections, entities or block
-entities out of the captured depth (Blindness, Darkness, Wathe train fog). The `BlindGate*` vetoes:
+entities out of the captured depth (Blindness, Darkness, Wathe train fog), and the map's line art reaches the render
+distance. The `BlindGate*` vetoes:
 `WorldRenderer#renderEntity` (priority 2000) skips every other player who is unperceived or a
-spectator, and a fishing bobber whose owner is so hidden (its line is drawn to the owner's hand);
+spectator, a fishing bobber or Ninja hook whose owner is so hidden (its line is drawn to the owner's hand), and every
+other non-player entity the echo does not reveal (above; map decoration excepted);
 `LivingEntityRenderer` (priority 2000) skips features and name labels on every other player and
 forces a perceived one visible unless it is a spectator or an active Wraith, and for that forced
 player calls `getRenderLayer` (opaque layer) and the model's `render` (full alpha) directly, so
@@ -5877,8 +5908,8 @@ draws the same plain reticle on the vanilla path; and the `@WrapMethod`s on Wath
 name-tag and cohort-label seams included) and `CrosshairRenderer.renderCrosshair` (priority 2100,
 Wathe's plain 3x3 reticle only, so no target pip, name, corpse info or note text) are pinned in
 `watheClientMixinContracts`. Non-player entities (corpses, dropped items, Seeker devices) are
-environment and are never gated, except a hidden player's fishing bobber and Magician puppets, which stay
-hidden like a never-perceived player. A body another mod draws in place of the
+environment: they render where the echo reveals them, as above, except a hidden player's fishing bobber and Magician
+puppets, which stay hidden like a never-perceived player. A body another mod draws in place of the
 player model keeps its own shape (owner 2026-10-07). A perceived SparkTraits Pig, whose renderer cancels
 `PlayerEntityRenderer#render` before `LivingEntityRenderer` runs, stays a pig outline in the line art and the
 silhouette: the pig body and head, with the helmet cut by the armor veto. Feature-like extras drawn outside the feature
@@ -5907,6 +5938,46 @@ every head for every viewer (D5/C15); other head items and all armor render norm
 renders outside rounds, and the HEAD slot still syncs. Since 2026-11-05 (E1) the ComTac is worn in the headset slot
 (`BlindParticipants.wearsComTac` reads `HeadsetSlots`; effects unchanged) and is no longer an `Equipment`, so only a
 command can put it on a head and this hide is effectively dead code, kept until the owner approves removing it.
+
+Blackout line vision is client-only presentation (owner 2026-12-02). During a Wathe blackout a player the server grants
+it (the blackout's Blindness; who is granted is server-side sabotage code, read on the client only through
+`client/sabotage/BlackoutSightClient.lineSightGranted()`) sees white edge lines of the BLOCKS within 8 blocks of the
+camera, blended over the normal dark frame, which is never replaced. Blocks only: walls, doors, furniture blocks and
+other block entities; other players, corpses, dropped items and every other entity never enter the line art, so an
+invisible or faded player (the Chameleon fade) is never exposed. Code in `client/sabotage/linesight/`:
+`BlackoutLineSightClientRules` (pure: gates, radius 8, peak brightness 0.7 up to 2 blocks fading to 0 at 8, fog lift,
+block-entity reach 10, backoff), `BlackoutLineSightView` (a private `PostEffectProcessor`,
+`sparkdlc:shaders/post/blackout_lines.json`, program `sparkdlc_blackout_lines` with the Blind echo pass's `edges()`
+depth-crease detector), `BlackoutLineSightWiring`, and the shared `client/render/BlockEntityDepthPass` (also used by
+the Blind's map depth; this view passes its 10-block reach and no frustum); the one mixin is
+`client/mixin/sabotage/BlackoutLineSightFogMixin`. The client gates on top of the grant are decided once per frame at
+`WorldRenderEvents.START` (`BlackoutLineSightClientRules.draws`): a round runs, the local player is playing, alive and not a
+spectator, the camera entity is that player (no Seeker device, Spiritualist possession or Black Raven crow), the Blind
+view is off (the Blind keeps its own view), the player has no Night Vision (killers and the Veteran get it in a
+blackout; this also guards any other night-vision source), and no Iris shader pack is in use
+(`IrisShaderPacks.inUseOrUnknownThisFrame`). A secondary world pass (scope picture-in-picture) is ignored by every
+step. Render order in one frame: (1) right before `WorldRenderer#setupTerrain` the terrain fog end is lifted to at
+least 24 (radius + 16) and right after it is put back (only if it still holds the lifted value), so Sodium's fog
+occlusion, which reads the fog end only inside `setupTerrain` and searches sections up to `fogEnd + 0.5`, keeps the
+sections in reach while the terrain layers and everything after them draw with the real Blindness fog; Sodium also
+sees the same lifted value every frame, so its graph is not rebuilt per frame. This inject shares its call site with
+`BlindTerrainFogMixin`, but the two never run together. (2) At `WorldRenderEvents.BEFORE_ENTITIES` (after the solid,
+cutout-mipped and cutout terrain layers, before any entity) main's depth is copied into `blackout_depth`, then every
+block entity within 10 blocks is drawn through the block entity render dispatcher into that depth only, with a
+position-only vertex sink (colour masked, no texture, so the alpha-0 glass of Wathe's doors is solid; translucent and
+non-quad layers such as sign text are dropped), and the framebuffer binding found is restored. Translucent terrain
+(stained glass, Wathe's glass panels, water) is not in the depth: the lines show the blocks behind it. (3) At
+`WorldRenderEvents.END` (right after `WorldRenderer#render` returns, so after Fabulous!'s transparency composite and
+every `LAST` drawing) the edge pass writes white lines with their strength in alpha into `blackout_lines`, and that
+target is blended onto main with vanilla's entity-outline blend (`SRC_ALPHA`, `ONE_MINUS_SRC_ALPHA`, alpha kept);
+main's depth is never written. The hand (`GameRenderer#renderWorld`) and `WorldRenderer#drawEntityOutlinesFramebuffer`
+(instinct, glowing and every other outline) are drawn afterwards, so they lie on top of the lines and are neither hidden
+nor doubled: no entity is in the line depth, and Wathe's instinct lightmap boost applies only to killers, who have
+night vision. Blend, depth test, blend function, shader colour, matrices and the framebuffer binding are restored. It
+fails open, never black: a shader pack, a failed load or render, or a frame without a capture draws nothing (the dark
+frame, no HUD message); a failure logs once with the GPU strings and the view is rebuilt after 2, 4, 8, 16, then every
+30 s; the processor is released on every inactive frame and reset on login, join, disconnect and resource reload.
+Tests (local): `client/sabotage/linesight/BlackoutLineSightClientRulesTest`.
 
 The Blind kit is granted at round start in the `sparkdlc:blind_finish_initialize` phase of
 `GameEvents.ON_FINISH_INITIALIZE`, ordered after `Event.DEFAULT_PHASE` (so SparkTraits' Conscience
@@ -7641,6 +7712,45 @@ Seeker car.
   list but drops it silently (`GrandWitchFearService.isSilentlyBlockedPayload`). The Blind's server sound probe treats a
   hidden body as SILENT and the cane never lists it; the crow is an ordinary non-player source.
 
+Blackout sight (sabotage feature, `sabotage/BlackoutSight*`, `sabotage/BlackoutLineSight*`,
+`sabotage/BlackoutBlindnessLedger`). One owner-only S2C payload, `sparkdlc:sync_blackout_sight`
+(`SyncBlackoutSightS2CPacket`: `active`, `lineSight`, then the receiver's own tablet links), carries both halves:
+- **Instinct.** `BlackoutSightRules.keyMayReveal`: in the dark the instinct key reveals only teammates who already
+  know each other (killer tablet links, the witch faction, the Corrupt Cop with Team Jiahao); the client releases the
+  key per target (`BlackoutSightClient.highlight`).
+- **Line vision** (owner 2026-12-02). A player blinded by the blackout itself gets an 8-block line view of blocks,
+  drawn on the client when `BlackoutSightClient.lineSightGranted()`. The server decides
+  (`BlackoutLineSightRules.granted`): a Wathe blackout is on, the player is Wathe-playing-and-alive and not a
+  spectator, Wathe applied its blackout Blindness to the player this tick or the last, the player has Blindness, has
+  no Night Vision, and no other source blinds them. So killers, the Veteran, the Undercover, the Savior and anyone on
+  gin (Night Vision) get nothing; the Blind, crow form, gin immunity, witch-faction immunity and every other
+  `BlackoutEffect.BEFORE` cancel get nothing (never marked); a lights-sabotage outage blinds nobody and grants
+  nothing; and a player also blinded by anything else stays fully blind while that lasts.
+- **Which Blindness is the blackout's** (`BlackoutBlindnessLedger`). `SabotageBlackoutEffectsMixin` runs Wathe's own
+  Blindness call inside `applyingBlackoutBlindness`; `mixin/sabotage/BlackoutBlindnessObserverMixin` observes, without
+  cancelling, the `onApplied` step of `LivingEntity#addStatusEffect` (reached when the effect was added, lengthened or
+  absorbed; not when refused or cancelled, e.g. by the Wraith isolation) and `onStatusEffectRemoved`. Blindness that
+  lands during Wathe's call marks the player with the server tick; Wathe repeats it every tick of a blackout after
+  `BlackoutEffect.BEFORE`, so a cancel that starts mid-blackout (crow form) ends the grant within a tick whatever the
+  listener order. Any other Blindness, from this mod, NoellesRoles (a base spirit drunk without ice) or anything
+  else, is recorded with the tick it runs out (vanilla infinite = forever) and forgotten the moment Blindness leaves
+  the player. That covers, with no registration: the Grand Witch Blindness spell, the Shriek Gun, Potion Gunner
+  shells, Noa's dog punishment, the Control Expert Taser and Shock Device, Sherry's wrong deduction, the restricted
+  Wraith, Taotie heads, Natsume hypnosis, Black Raven Perception, the Specter trigger, the Fire Poker's mana hit,
+  Close Quarters' parry, the Last Stand and Depression fake deaths (and their effect restores), and the NoellesRoles
+  base spirit.
+- **Vetoes** (`BlackoutLineSightVetoes.register(Predicate<ServerPlayerEntity>)`): blinding that is not Blindness
+  registers from its own wiring; the sabotage feature names no role. Registrants: the Holy Flash
+  (`HolyFlashFeatureService`, `HolyFlashComponent#isActive`) and the Kidnapper's Knockout Drug control
+  (`KidnapperKnockoutService`, `KidnapperControlGuards::isLocked`). The Perfumer's Cooling Oil only blurs, so it is
+  not a veto. A new blinding source that is not vanilla Blindness adds itself here.
+- **Sync.** `BlackoutSightService` sends a player only when their payload changed: on a blackout edge and once a
+  second while it lasts (links and grant), every tick in between for the grant alone, and on join, respawn, world
+  change and round reset (`clear`, which also forgets the ledger rows of that world's players). The payload is S2C
+  only, so it has no row in `config/payload-policy/actions.tsv` (C2S only); both sides run the same jar version
+  (handshake), so the added boolean needs no compatibility path. It carries a yes/no about the receiver alone: no
+  role, UUID other than the receiver's own links, or name.
+
 ## Hot-Path Caches and Cadences
 
 Performance pass 2026-10-22. Each entry names a cache or cadence on a hot path and what keeps it exact. A change to one
@@ -7653,6 +7763,9 @@ Client (render thread):
   world and confirmed flag captured at START; every other call (ticks, HUD, screens, packets) recomputes. It is closed
   at `MinecraftClient#render` HEAD (`WraithMinecraftClientMixin`), START/END_CLIENT_TICK and disconnect. It never caches
   the instinct key (`isPressed`/`isInstinctEnabled`): SparkStrength Blackout and the USEC cloak release it per target.
+- `client/sabotage/linesight/BlackoutLineSightView`: the blackout line vision decides once per main world pass at
+  `WorldRenderEvents.START`, reading the server grant first (every other client leaves there) and Iris once per frame;
+  the fog hooks, the capture and the composite only read that decision.
 - `WitchInstinctSuppressionClientHooks` resolves SparkTraits `isFinalMomentActive` once (latched when absent) and reads it
   only when Fear or Obscure would suppress, since an active Final Moment only ever lifts a suppression. The swallowed
   check calls `NoellesTaotieSeekerBridge.isSwallowed` directly.
@@ -7710,6 +7823,10 @@ Server:
   when a veil ends) and then acts only on players whose feign is active (camera pin, anchor pull-back, wake-up at the
   deadline); `FerrymanMomentService.tick` returns per world at once unless a Soul Moment runs, then prunes fallen souls
   and spawns soul-fire particles every third tick. None allocates for an idle round or syncs unless a value changed.
+- `BlackoutSightService.tick` checks every player's blackout line vision grant every tick of a blackout (map reads,
+  two status-effect reads and the vetoes' component flags) and sends only when it changed; outside a blackout it does
+  nothing but compare the blackout state. `BlackoutBlindnessLedger` is pruned when a blackout ends, cleared on server
+  stop and per player on round reset.
 
 Network:
 - `HunterTrapEntity` zeroes and syncs its velocity only when it was non-zero.

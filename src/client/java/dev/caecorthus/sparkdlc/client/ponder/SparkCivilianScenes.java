@@ -112,6 +112,11 @@ final class SparkCivilianScenes {
      * floor. 声波前沿扫过表面的淡淡光带（着色器中的 wave * 0.3），提亮一些以便在调暗的地面上看清。
      */
     private static final int ECHO_WAVE_GREY = 0xA8A8A8;
+    /**
+     * The map's always-on line art (MAP_BRIGHTNESS 0.5 in the shader); an echo lifts its area towards full white.
+     * 地图始终显示的线稿（着色器中的 MAP_BRIGHTNESS 0.5）；回声把其范围提亮到接近全白。
+     */
+    private static final float ECHO_MAP_LEVEL = 0.5f;
     /** Blocks a sound lights up around its source (BlindRules.SOUND_REVEAL_RADIUS). 声音照亮声源周围的格数。 */
     private static final double SOUND_REVEAL_RADIUS = 4;
     /** A sound pulse and a sounding player last 1.5 s (BlindRules.SOUND_PULSE_TICKS). 声音脉冲与发声玩家持续 1.5 秒。 */
@@ -1376,9 +1381,10 @@ final class SparkCivilianScenes {
      * BlindCaneService, BlindKitRules, BlindAttuneService, WhiteCaneItem, ComTacItem; client BlindView, BlindEchoView,
      * BlindEchoUniforms, BlindPerceptionClientState, BlindGateRules, HeadsetSlots,
      * sparkdlc_blind_echo.fsh; vanilla PlayerEntity.getMoveEffect; Wathe PlayerEntityMixin; NoellesRoles
-     * HiddenEquipmentHelper): the Blind's screen is black. A public sound within the Blind's range (10 blocks, x3 with a
-     * worn ComTac, x5 while Attuned; a whisper counts half, the USEC rifle double or half) sends a pulse: as its front
-     * sweeps out over 0.25 s, the depth edges the Blind can see within 4 blocks of the source light up as white lines,
+     * HiddenEquipmentHelper): the Blind's screen is black but for dim line art of every block of the map, always shown
+     * (owner 2026-12-02); people, corpses and items show only through sound. A public sound within the Blind's range
+     * (10 blocks, x3 with a worn ComTac, x5 while Attuned; a whisper counts half, the USEC rifle double or half) sends a
+     * pulse: as its front sweeps out over 0.25 s, the depth edges within 4 blocks of the source light up full white,
      * fading from 0.6 s to 1.5 s. A player who made it is perceived for 1.5 s and drawn as white line art (a silhouette
      * and ripple through walls) with no name, held item or armour; object sounds (doors, non-player entities) light only
      * the environment. Unperceived players are not drawn at all; a sneaking player on the ground makes no footsteps (nor
@@ -1389,8 +1395,9 @@ final class SparkCivilianScenes {
      * since 2026-11-05): a bought one goes straight into an empty headset slot, a held one goes in on right-click, and
      * it is never drawn on a body; the cane and the ComTac are hidden in hand from other living players, so onlookers
      * see an empty hand. Wathe walks at about 3 blocks a second and sneaks at about 0.9. The stage is dimmed to stand
-     * for the black screen; the white boxes, block outlines and the grey ring stand in for the line art.
-     * 盲人：屏幕一片漆黑。盲人感知范围内（10 格，戴 ComTac ×3，凝神时 ×5；悄悄话按一半算，USEC 步枪按两倍或一半）的公开
+     * for the black screen; the dim outline of every block (MapLines), the white boxes, the brighter block outlines and
+     * the grey ring stand in for the line art.
+     * 盲人：屏幕是黑的，只有地图上所有方块的暗淡线稿始终显示（所有者 2026-12-02）；人、尸体和物品只能靠声音显出。盲人感知范围内（10 格，戴 ComTac ×3，凝神时 ×5；悄悄话按一半算，USEC 步枪按两倍或一半）的公开
      * 声音会发来一个脉冲：波前在 0.25 秒内扩散开，声源 4 格内盲人能看到的深度边缘随之亮成白线，从 0.6 秒淡出到 1.5 秒。发出
      * 声音的玩家被感知 1.5 秒，画成白色线稿（隔墙为人形轮廓和涟漪），没有名字、手持物和护甲；物体声（门、非玩家实体）只照亮
      * 环境。未被感知的玩家完全不画；在地面潜行的玩家没有脚步声（“小心翼翼”词条也一样）。盲杖右键（CONSUME：不挥手）在 0.6 秒
@@ -1398,7 +1405,7 @@ final class SparkCivilianScenes {
      * 除外）；敲击声是公开的。凝神（技能键）10 秒内感知距离 ×5。ComTac 自 2026-11-05 起戴在耳机槽（HeadsetSlots，
      * 护甲栏旁的第五格）：买到时耳机槽空着就直接戴上，拿在手上右键戴上，且从不画在身上；盲杖和 ComTac 拿在手上时其他活着的
      * 玩家看不见，旁人只看到空手。Wathe 中步行约每秒 3 格，潜行约每秒 0.9 格。
-     * 舞台调暗代表黑屏；白框、方块白色轮廓线和灰色圆圈代表线稿。
+     * 舞台调暗代表黑屏；所有方块的暗淡轮廓（MapLines）、白框、更亮的方块白色轮廓线和灰色圆圈代表线稿。
      */
     private static void blind(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_blind", "盲人：听声辨位与盲杖");
@@ -1418,7 +1425,9 @@ final class SparkCivilianScenes {
         SceneCaptions.keyframeCaption(scene, 65, "盲人看不见：屏幕一片漆黑，主要靠声音感知周围");
         scene.idle(75);
         StageLights.lights(scene, false);
-        SceneCaptions.keyframeCaption(scene, 75, "切到盲人眼中（示意）：舞台调暗代表黑屏，安静时一片漆黑");
+        MapLines mapLines = new MapLines();
+        scene.addInstruction(mapLines);
+        SceneCaptions.keyframeCaption(scene, 75, "切到盲人眼中（示意）：舞台调暗代表黑屏，地图方块始终显示为暗淡的线条");
         scene.idle(85);
         // Wathe's walking pace, about 3 blocks a second. Wathe 的步行速度，约每秒 3 格。
         loudWalk(scene, civilian, new Vec3d(3.4, 0, 0), 24);
@@ -1450,6 +1459,7 @@ final class SparkCivilianScenes {
         scene.idle(45);
         scene.overlay().showControls(overHead, Pointing.DOWN, 40).withItem(stack("sparkdlc:comtac_viii"));
         scene.idle(50);
+        scene.addInstruction(ponder -> mapLines.stopped = true);
         StageLights.lights(scene, true);
         // Back to the onlookers' view: the cane is hidden in hand. 回到旁人视角：手里的盲杖被隐藏。
         Actors.hold(scene, blind, ItemStack.EMPTY);
@@ -1968,14 +1978,66 @@ final class SparkCivilianScenes {
     }
 
     /**
+     * The map's line art the Blind always sees (owner 2026-12-02, MAP_BRIGHTNESS in sparkdlc_blind_echo.fsh): every
+     * solid block above the floor as one dim cluster outline, thinner than an echo's, until stopped. People and things
+     * never join it; they show only through sound.
+     * 盲人始终能看到的地图线稿（所有者 2026-12-02，sparkdlc_blind_echo.fsh 中的 MAP_BRIGHTNESS）：地面以上所有实心方块
+     * 合成一个暗淡的整体描边，比回声的线更细，直到被停止。人和物从不并入其中，只能靠声音显出。
+     */
+    private static final class MapLines extends TickingInstruction {
+        private final Object cluster = new Object();
+        private boolean stopped;
+
+        private MapLines() {
+            super(false, UNTIL_STOPPED);
+        }
+
+        @Override
+        public void reset(PonderScene scene) {
+            super.reset(scene);
+            stopped = false;
+        }
+
+        @Override
+        public boolean isComplete() {
+            return stopped || super.isComplete();
+        }
+
+        @Override
+        public void tick(PonderScene scene) {
+            super.tick(scene);
+            if (stopped || scene.getOutliner().edit(cluster).isPresent()) {
+                return;
+            }
+            List<BlockPos> blocks = new ArrayList<>();
+            PonderLevel world = scene.getWorld();
+            for (int x = 0; x < PLATE; x++) {
+                for (int y = 1; y <= EchoPulse.TOP; y++) {
+                    for (int z = 0; z < PLATE; z++) {
+                        BlockPos pos = new BlockPos(x, y, z);
+                        if (!world.getBlockState(pos).isAir()) {
+                            blocks.add(pos);
+                        }
+                    }
+                }
+            }
+            if (!blocks.isEmpty()) {
+                scene.getOutliner().showCluster(cluster, blocks).lineWidth(1 / 32f)
+                        .colored(ActorSkins.scale(ECHO_WHITE, ECHO_MAP_LEVEL));
+            }
+        }
+    }
+
+    /**
      * One pulse of the Blind's echo view, as sparkdlc_blind_echo.fsh draws it: as the front grows to {@code radius}
      * over {@code expandTicks} (the shader's ease-out), every solid block above the floor it reaches joins one white
      * cluster outline (its creases and corners are the depth edges the shader lights; a flat floor has none), which
-     * fades from max(expand, 40%) of {@code ticks} to the end; a faint ring on the floor marks the front and fades
-     * over 0.3 s after it stops.
+     * fades from max(expand, 40%) of {@code ticks} to the end, down to the map's own dim level ({@link MapLines}); a
+     * faint ring on the floor marks the front and fades over 0.3 s after it stops.
      * 盲人回声视图的一个脉冲，与 sparkdlc_blind_echo.fsh 的画法对应：波前在 expandTicks 内按着色器的缓出曲线扩张到 radius，
      * 它扫到的地面以上实心方块并入同一个白色整体描边（折角与棱角就是着色器点亮的深度边缘；平坦地面没有边缘），描边从
-     * ticks 的 max(扩张, 40%) 处淡出到结束；地面上一圈淡淡的环标出波前，停止扩张后 0.3 秒内淡出。
+     * ticks 的 max(扩张, 40%) 处淡出到结束，降到地图本身的暗淡亮度（MapLines）；地面上一圈淡淡的环标出波前，停止扩张后
+     * 0.3 秒内淡出。
      */
     private static final class EchoPulse {
         private static final int RING_SEGMENTS = 64;
@@ -2010,7 +2072,7 @@ final class SparkCivilianScenes {
             double front = radius * (1 - (1 - grow) * (1 - grow));
             float fade = 1 - smoothstep(Math.max(expandTicks, ticks * FADE_FROM_SHARE), ticks, age);
             if (age <= ticks) {
-                outlineWithin(scene, front, grey(ECHO_WHITE, fade));
+                outlineWithin(scene, front, grey(ECHO_WHITE, ECHO_MAP_LEVEL + (1 - ECHO_MAP_LEVEL) * fade));
             }
             float sweep = 1 - smoothstep(expandTicks, expandTicks + SWEEP_FADE_TICKS, age);
             if (sweep > 0) {

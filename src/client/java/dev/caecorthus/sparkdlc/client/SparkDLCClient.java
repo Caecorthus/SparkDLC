@@ -145,6 +145,7 @@ import dev.caecorthus.sparkdlc.client.hud.rolecard.RoleCardHud;
 import dev.caecorthus.sparkdlc.client.hud.rolecard.RoleCardState;
 import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
 import dev.caecorthus.sparkdlc.client.sabotage.SabotageClient;
+import dev.caecorthus.sparkdlc.client.sabotage.linesight.BlackoutLineSightWiring;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.tablet.TabletChatNotifier;
 import dev.caecorthus.sparkdlc.client.tablet.TabletClientHighlights;
@@ -448,6 +449,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         TabletChatNotifier.register();
         TabletHeldHud.register();
         SabotageClient.register();
+        // Blackout line vision: block edge lines over the dark frame for players the server grants it.
+        // 熄灯线条视野：为服务端给予的玩家在黑暗画面上绘制方块边缘线。
+        BlackoutLineSightWiring.register();
         // Binds to the Role Skill 2 key by a direct call to its registry.
         // 直接调用按键注册表挂接到“职业技能 2”按键。
         VultureSuperCurseClientHooks.register();

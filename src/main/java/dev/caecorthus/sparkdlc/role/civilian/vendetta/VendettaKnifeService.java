@@ -45,7 +45,9 @@ import java.util.UUID;
  * ({@code BladeRules.VENDETTA_KNIFE_STAB_DAMAGE}) on the part it strikes, through armour, and Wathe's kill call below
  * runs only when that leaves the pool lethal; the plain click is 0.1. The once-per-round knife is spent only by a blow
  * that costs a kill (lethal, or absorbed by a shield); a wound is free and may be repeated. A crow stand-in still
- * kills its owner outright. With health mode off every stab is what it was.</p>
+ * kills its owner outright. With health mode off a stab is the outright kill it always was, and since 2026-12-03 (one
+ * attack in both modes) what it spends follows the same rule: a stab a shield took whole spends the knife there too,
+ * and one an immunity voided does not.</p>
  *
  * 负责由服务端裁定的、成功复仇的那一刺，以及这把刀在其他存活持有者手中的刺击（所有者 2026-12-01，{@link VendettaKnifeRules}）：
  * 这样的持有者经同一个数据包、按小刀的目标规则（以 Wathe 的 KNIFE 死因询问的阵营保护、脱险）刺向距离内任意存活玩家，付出击杀
@@ -58,7 +60,8 @@ import java.util.UUID;
  * 不会举起架势，松手仍然刺出。无论哪种方式，刺向血量池覆盖的绑定杀手的一刺都对其击中的部位经护甲造成 7
  * （{@code BladeRules.VENDETTA_KNIFE_STAB_DAMAGE}），只有当血量池因此致死时才执行下方 Wathe 的击杀调用；普通左键为 0.1。每局
  * 一次的刀只被付出击杀代价的一击（致命，或被护盾吸收）用掉；未致死的伤害不消耗，可以重复。乌鸦替身仍直接击杀其主人。血量模式
- * 关闭时每一刺都与以往相同。</p>
+ * 关闭时一刺仍是一贯的直接击杀，而自 2026-12-03 起（两种模式下同一次攻击）它的花费遵循同一规则：被护盾整个接下的一刺在那里同样
+ * 用掉刀，被免疫判为无效的一刺则不会。</p>
  */
 public final class VendettaKnifeService {
     private static final long RELEASE_VALID_TICKS = 5L;
@@ -162,39 +165,27 @@ public final class VendettaKnifeService {
             return;
         }
         boolean deadBefore = game.isPlayerDead(target.getUuid());
-        // The kill call is unchanged; where the pool covers the bound killer it runs only for a blow that leaves the
-        // pool lethal (BladeStrike). / 击杀调用保持不变；血量池覆盖绑定杀手时，只有使血量池致死的一击才会执行它（BladeStrike）。
-        BladeStrike.Result blow = BladeStrike.strike(attacker, target, PROFILE, crowStandIn,
-                () -> GameFunctions.killPlayer(target, true, attacker, GameConstants.DeathReasons.KNIFE));
+        // The kill call is unchanged; where the pool takes the stab it runs only for a blow that leaves the pool lethal
+        // (BladeStrike.Stab, one attack in both modes). A blow that costs a kill (owner, 2026-11-30: lethal, or absorbed
+        // by a shield, the kill taken back included; now in both modes, 2026-12-03) spends the knife: the holder's
+        // one-use stack, or the Vendetta's once-per-round count, which a committed death of the bound killer has already
+        // spent through VendettaTerminalService; a wound owes it to a bleed-out of that blow (owner 2026-12-02), paid
+        // from the holder's hand if it still holds the knife (a knife that is gone costs nothing more).
+        // 击杀调用保持不变；血量池接下这一刺时，只有使血量池致死的一击才会执行它（BladeStrike.Stab，两种模式下同一次攻击）。
+        // 付出击杀代价的一击（所有者，2026-11-30：致命，或被护盾吸收，含被取消的击杀；2026-12-03 起两种模式一致）用掉这把刀：
+        // 持有者的一次性物品堆，或仇杀客每局一次的计数——绑定杀手落定的死亡已经通过 VendettaTerminalService 用掉了它；伤势把它
+        // 欠到因这一击流血而死之时（所有者 2026-12-02），届时持有者那只手里若仍握着刀就从中支付（刀已不在时不再付出任何代价）。
+        BladeStrike.stab(attacker, target, PROFILE)
+                .throughStandIn(crowStandIn)
+                .whenKillIsPaid(() -> {
+                    if (livingHolder) {
+                        spendKnife(attacker, false, heldHand);
+                    } else {
+                        component.consumeKnifeForCostlyBlow();
+                    }
+                })
+                .strike(() -> GameFunctions.killPlayer(target, true, attacker, GameConstants.DeathReasons.KNIFE));
         boolean deadAfter = game.isPlayerDead(target.getUuid());
-        if (livingHolder) {
-            // The one-use knife of a holder without a bond is the stack itself: a blow that costs a kill uses it up.
-            // 没有绑定的持有者的一次性刀就是物品堆本身：付出击杀代价的一击会用掉它。
-            if (blow.costsAKill()) {
-                spendKnife(attacker, false, heldHand);
-            }
-        } else if (blow != BladeStrike.Result.KILLED_OUTRIGHT && blow.costsAKill()) {
-            // Owner, 2026-11-30: a blow on the pool that costs a kill spends the once-per-round knife even when the
-            // death does not stick (a shield absorbed it, the kill was taken back); a committed death already spent
-            // it through VendettaTerminalService. Outside the pool only a confirmed death spends it, as before.
-            // 所有者，2026-11-30：在血量池上付出击杀代价的一击会用掉每局一次的刀，即使死亡没有成立（被护盾吸收、击杀被取消）；
-            // 落定的死亡已经通过 VendettaTerminalService 用掉了它。血量池之外仍只有确认的死亡才会用掉它，与以往相同。
-            component.consumeKnifeForCostlyBlow();
-        }
-        if (blow == BladeStrike.Result.WOUNDED) {
-            // Owner 2026-12-02: a victim who bleeds out of this blow costs the knife then, as a kill does: the
-            // holder's stack if that hand still holds one (a knife that is gone costs nothing more), or the
-            // once-per-round count, which a committed death of the bound killer has usually spent already.
-            // 所有者 2026-12-02：受害者因这一击流血而死时，与击杀一样在那时用掉刀：持有者那只手里若仍握着刀就用掉该物品堆
-            // （刀已不在时不再付出任何代价），否则用掉每局一次的计数——绑定杀手落定的死亡通常已经用掉了它。
-            BladeStrike.whenKillIsPaid(blow, attacker, target, () -> {
-                if (livingHolder) {
-                    spendKnife(attacker, false, heldHand);
-                } else {
-                    component.consumeKnifeForCostlyBlow();
-                }
-            });
-        }
         if (!VendettaKnifeRules.confirmedDeath(deadBefore, deadAfter)) {
             return;
         }

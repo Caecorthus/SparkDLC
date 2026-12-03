@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.item.knife;
 
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
@@ -32,8 +33,9 @@ import org.jetbrains.annotations.Nullable;
  * Magician's replay of a recorded stab. The client still sends Wathe's {@code KnifeStabPayload}; there is no packet
  * of this mod for the knife.
  *
- * <p>Where the body-health pool does not apply to the victim (health mode off, a victim outside the round, a
- * stand-in target) nothing here acts and every knife is what it was.</p>
+ * <p>Every stab strikes through the attack core ({@code BladeStrike.Stab}): a kill where the body-health pool does not
+ * take it (health mode off, a victim outside the round, a stand-in target), as every knife always was; the knife's blow
+ * where it does.</p>
  *
  * <p>Profile: a plain left-click deals {@link BladeRules#KNIFE_PLAIN_DAMAGE}, a stab
  * {@link BladeRules#KNIFE_STAB_DAMAGE}, both with reason {@code GameConstants.DeathReasons.KNIFE} (the constant
@@ -55,7 +57,8 @@ import org.jetbrains.annotations.Nullable;
  * （{@code VeteranKnifeService} 中的老兵与验尸官瞬发刀、{@code SilencerKnifeService} 中的静语者），外加魔术师对录制刺击的回放。
  * 客户端仍然发送 Wathe 的 {@code KnifeStabPayload}；本模组没有为小刀新增数据包。
  *
- * <p>部位血量池不适用于受害者时（血量模式关闭、受害者不在对局中、替身目标），这里不做任何事，每把小刀都与以往完全一致。</p>
+ * <p>每一刺都经攻击核心出手（{@code BladeStrike.Stab}）：部位血量池不接下时（血量模式关闭、受害者不在对局中、替身目标）为击杀，
+ * 与每把小刀一贯的行为一致；接下时为小刀的一击。</p>
  *
  * <p>配置：普通左键造成 {@link BladeRules#KNIFE_PLAIN_DAMAGE}，刺击造成 {@link BladeRules#KNIFE_STAB_DAMAGE}，死因均为
  * {@code GameConstants.DeathReasons.KNIFE}（常量本身；NoellesRoles 按引用比较）。按住使用达到现有的蓄力时间即磨好，词条照常
@@ -141,35 +144,43 @@ public final class WatheKnife {
     }
 
     /**
-     * Whether a knife stab of {@code attacker} at {@code victim} must be dropped: the pool applies to the victim and
-     * the attacker is not in the stance, does not hold the knife in the hand the stance was raised in (main or off,
-     * {@code BladeStance.bladeHand}), has it cooling down, or already stabbed in this server tick
-     * ({@code BladeStrike.accepts}, which also takes the stab).
-     * False, with nothing touched, where the pool does not apply. Ask once per stab, after the path's own target
-     * checks and before its parry, record and costs.
-     * {@code attacker} 刺向 {@code victim} 的一刺是否必须丢弃：血量池适用于受害者，而攻击者不在架势中、举起架势的那只手
-     * （主手或副手，{@code BladeStance.bladeHand}）中没有持刀、刀在冷却中，或本服务端刻内已经刺过（{@code BladeStrike.accepts}，
-     * 同时占用这一刺）。血量池不适用时返回 false，且不
-     * 改动任何状态。每次刺击询问一次，位于该路径自身的目标检查之后、其格挡、记录与各项代价之前。
+     * Whether a knife stab of {@code attacker} at {@code victim} must be dropped: the blade mechanic governs it (it would
+     * land on the pool and does not go through a stand-in) and the attacker is not in the stance, does not hold the knife
+     * in the hand the stance was raised in (main or off, {@code BladeStance.bladeHand}), has it cooling down, or already
+     * stabbed in this server tick ({@code BladeStrike.refusesStab}, which also takes an accepted stab). False, with
+     * nothing touched, for a stab the mechanic does not govern. Ask once per stab, after the path's own target checks
+     * and before its parry, record and costs.
+     * {@code attacker} 刺向 {@code victim} 的一刺是否必须丢弃：刀刃机制管辖它（它会落在血量池上且不经由替身），而攻击者不在架势中、
+     * 举起架势的那只手（主手或副手，{@code BladeStance.bladeHand}）中没有持刀、刀在冷却中，或本服务端刻内已经刺过
+     * （{@code BladeStrike.refusesStab}，同时占用被接受的一刺）。机制不管辖的刺击返回 false，且不改动任何状态。每次刺击询问一次，
+     * 位于该路径自身的目标检查之后、其格挡、记录与各项代价之前。
      */
     public static boolean refusesStab(ServerPlayerEntity attacker, ServerPlayerEntity victim, boolean standIn) {
-        return BladeStrike.poolApplies(victim, standIn) && !BladeStrike.accepts(attacker, PROFILE);
+        return BladeStrike.refusesStab(attacker, victim, PROFILE, standIn);
+    }
+
+    /**
+     * The blade mechanic's gate of a knife stab whose path knows the victim directly (Wathe's receiver before any
+     * stand-in is resolved); see {@code BladeStrike.gate}. / 路径直接知道受害者时（Wathe 的接收器，尚未解析任何替身）小刀刺击的
+     * 刀刃机制关口；见 {@code BladeStrike.gate}。
+     */
+    public static BladeStrike.StabGate gateStab(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
+        return BladeStrike.gate(attacker, victim, PROFILE, false);
     }
 
     /**
      * The blow of an accepted knife stab, in place of the path's own
      * {@code GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE)}, which the caller
-     * passes as {@code kill}: that call unchanged where the pool does not apply, 7 damage on the struck body part
-     * where it does ({@code BladeStrike.strike}). The caller pays its cooldown or its use only if the result
-     * {@code costsAKill()}.
+     * passes to {@code strike} as the kill: 7 damage on the struck body part where the pool takes it, that kill call
+     * where it does not ({@code BladeStrike.Stab}). The caller declares on it what the stab owes (its cooldown or its
+     * use, as {@code whenKillIsPaid}).
      * 已被接受的小刀刺击的这一击，用来取代该路径自身的
-     * {@code GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE)}——调用方把后者作为 {@code kill}
-     * 传入：血量池不适用时原样执行该调用；适用时对被击中的部位造成 7 点伤害（{@code BladeStrike.strike}）。只有结果
-     * {@code costsAKill()} 时，调用方才支付其冷却或次数。
+     * {@code GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE)}——调用方把后者作为击杀传给
+     * {@code strike}：血量池接下时对被击中的部位造成 7 点伤害，不接下时即该击杀调用（{@code BladeStrike.Stab}）。调用方在其上声明
+     * 这一刺欠下的东西（冷却或次数，作为 {@code whenKillIsPaid}）。
      */
-    public static BladeStrike.Result strike(ServerPlayerEntity attacker, ServerPlayerEntity victim, boolean standIn,
-                                            Runnable kill) {
-        return BladeStrike.strike(attacker, victim, PROFILE, standIn, kill);
+    public static BladeStrike.Stab stab(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
+        return BladeStrike.stab(attacker, victim, PROFILE);
     }
 
     /**
@@ -178,28 +189,38 @@ public final class WatheKnife {
      * 同样的一击，用于此刻无人瞄准的刺击（魔术师的回放）：由 {@code attacker} 负责，射线自 {@code start} 起沿 {@code direction}
      * 延伸，不回溯任何玩家的延迟。
      */
-    public static BladeStrike.Result strikeFrom(ServerPlayerEntity attacker, ServerPlayerEntity victim, Vec3d start,
-                                                Vec3d direction, boolean standIn, Runnable kill) {
-        return BladeStrike.strike(attacker, victim, PROFILE, null, start, direction, standIn, kill);
+    public static BladeStrike.Stab stabFrom(ServerPlayerEntity attacker, ServerPlayerEntity victim, Vec3d start,
+                                            Vec3d direction) {
+        return stab(attacker, victim).along(null, start, direction);
     }
 
     /**
-     * For a stab that Wathe's own receiver settled ({@code mixin.item.knife.KnifeStabPayloadBladeMixin}): Wathe sets
-     * the knife cooldown only for a blow that costs a kill, so a blow the victim survived owes it for the day the
-     * victim dies of the bleeding it caused (owner 2026-12-02). Paid then with the formula of that moment
-     * ({@code NonPlayerTargetWeapons.applyKnifeStabCooldown}: none in creative, in Loose Ends, for a Veteran or an
-     * instant-knife Coroner), on the knife item, in hand or not.
-     * 用于由 Wathe 自己的接收器结算的刺击（{@code mixin.item.knife.KnifeStabPayloadBladeMixin}）：Wathe 只为付出击杀代价的一击
-     * 设置刀的冷却，因此受害者承受住的一击把冷却欠到受害者因它引发的出血而死的那一天（所有者 2026-12-02）。届时按当时的公式支付
-     * （{@code NonPlayerTargetWeapons.applyKnifeStabCooldown}：创造模式、Loose Ends、老兵与验尸官瞬刀没有冷却），记在小刀这件
-     * 物品上，无论它是否在手中。
+     * The blow of a stab that Wathe's own receiver settles ({@code mixin.item.knife.KnifeStabPayloadBladeMixin}), with
+     * {@code kill} Wathe's kill call. Wathe sets the knife cooldown itself right after that call, with every modifier
+     * of that call, and the receiver lets it do so only for a blow that {@code costsAKill()}; what a wound owes is the
+     * cooldown at the day the victim dies of the bleeding it caused (owner 2026-12-02), paid then with the formula of
+     * that moment ({@code NonPlayerTargetWeapons.applyKnifeStabCooldown}: none in creative, in Loose Ends, for a Veteran
+     * or an instant-knife Coroner), on the knife item, in hand or not. Declared on the attack, so the bleed-out pays it
+     * by itself; the declared cost does nothing at the stab itself, where Wathe's call is the payment.
+     * 由 Wathe 自己的接收器结算的一刺（{@code mixin.item.knife.KnifeStabPayloadBladeMixin}），{@code kill} 为 Wathe 的击杀调用。
+     * Wathe 会在该调用之后立即自行设置刀的冷却（带有该调用上的全部修正），接收器只让 {@code costsAKill()} 的一击这样做；伤势欠下的
+     * 是受害者因它引发的出血而死那一天的冷却（所有者 2026-12-02），届时按当时的公式支付
+     * （{@code NonPlayerTargetWeapons.applyKnifeStabCooldown}：创造模式、Loose Ends、老兵与验尸官瞬刀没有冷却），记在小刀这件物品
+     * 上，无论它是否在手中。它声明在攻击上，因此流血致死会自行支付；声明的代价在刺击当时什么都不做，那时 Wathe 的调用就是支付。
      */
-    public static void oweKillCooldown(BladeStrike.Result blow, ServerPlayerEntity attacker,
-                                       ServerPlayerEntity victim) {
-        if (blow == BladeStrike.Result.WOUNDED) {
-            BladeStrike.whenKillIsPaid(blow, attacker, victim,
-                    () -> NonPlayerTargetWeapons.applyKnifeStabCooldown(attacker, new ItemStack(WatheItems.KNIFE)));
-        }
+    public static AttackOutcome receiverStab(ServerPlayerEntity attacker, ServerPlayerEntity victim, boolean standIn,
+                                             Runnable kill) {
+        boolean[] struck = {false};
+        AttackOutcome blow = stab(attacker, victim)
+                .throughStandIn(standIn)
+                .whenKillIsPaid(() -> {
+                    if (struck[0]) {
+                        NonPlayerTargetWeapons.applyKnifeStabCooldown(attacker, new ItemStack(WatheItems.KNIFE));
+                    }
+                })
+                .strike(kill);
+        struck[0] = true;
+        return blow;
     }
 
     private static BladeProfile.PlainClick.Landed beginPlainClick(ServerPlayerEntity attacker,

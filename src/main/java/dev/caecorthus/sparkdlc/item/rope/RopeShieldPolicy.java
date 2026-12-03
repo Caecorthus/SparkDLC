@@ -19,10 +19,10 @@ import org.jetbrains.annotations.Nullable;
  *   <li>Wathe psycho armour and, behind the same answer, the Specter's Otherworld shield, the Two-Faced curtain and the
  *       Bell Ringer's layer: a {@code ShouldPiercePsychoArmour} listener registered by {@code RopeStrangleService}.</li>
  * </ul>
- * {@link #passesShields} is the older reading by death reason ({@code sparkdlc:strangled}), kept for the checks that
- * still ask it: the Pig God's chase freeze (an immunity the rope passes by design: immunities are asked about an attack
- * that ignores shields), and the shield hooks not yet asked through {@code ClassicProtection}, for which it is
- * redundant once they are. Trait-type protections and role immunities are not shields and keep stopping the rope (the
+ * {@link #passesShields} is the reading by death reason ({@code sparkdlc:strangled}), kept for the one protection that
+ * steps aside for the rope although it is no shield: the Pig God's chase freeze, an immunity, which is asked about an
+ * attack that ignores shields as every immunity is. Trait-type protections and role immunities are not shields and keep
+ * stopping the rope (the
  * Ceremonial Sword's line): the traits Last Stand, Last Escape, Stands Firm and Depression, the Fiend's immunity, the
  * Charon's pardon, the faction-core affect vetoes, Tofana, Schrödinger's Cat, the Jester's stasis. Unlike
  * {@code CeremonialSwordProtectionPolicy}, nothing is consumed first.
@@ -32,8 +32,8 @@ import org.jetbrains.annotations.Nullable;
  * 护盾层从受害者身上正在进行的攻击读取同一标记（{@link #attackPassesShields}）：NoellesRoles 铁人与威士忌护盾由
  * {@code mixin/item/rope/NoellesRopeShieldPassMixin} 处理；Wathe 疯魔护甲以及依赖同一答案的幽魂里世界护盾、双面怜人谢幕护盾与
  * 敲钟人护盾层由 {@code RopeStrangleService} 注册的 {@code ShouldPiercePsychoArmour} 监听处理。{@link #passesShields} 是按死因
- * （{@code sparkdlc:strangled}）读取的旧写法，保留给仍在询问它的判定：皮革噶的追杀定身（按设计被绳索穿过的免疫：无视护盾的攻击
- * 仍会询问免疫），以及尚未经 {@code ClassicProtection} 询问的护盾钩子——它们一经转换，此判定即成多余。词条类保护与职业免疫不是
+ * （{@code sparkdlc:strangled}）的读取，保留给唯一一项并非护盾却为绳索让路的保护：皮革噶的追杀定身，它是免疫，与每项免疫一样会就
+ * 无视护盾的攻击被询问。词条类保护与职业免疫不是
  * 护盾，仍会挡下绳索（与仪礼剑同一条线）：词条背水一战、脱险、站得住与抑郁，魔人免疫，卡戎宽恕，阵营核心的影响否决，托法娜，
  * 薛定谔之猫，小丑禁锢。与 {@code CeremonialSwordProtectionPolicy} 不同，这里不会先消耗任何东西。
  */
@@ -41,7 +41,7 @@ public final class RopeShieldPolicy {
     private RopeShieldPolicy() {
     }
 
-    /** The older reading by death reason; see the class comment. / 按死因读取的旧写法；见类注释。 */
+    /** The reading by death reason, for the Pig God; see the class comment. / 按死因的读取，供皮革噶使用；见类注释。 */
     public static boolean passesShields(@Nullable Identifier deathReason) {
         return SparkDlcDeathReasons.STRANGLED.equals(deathReason);
     }

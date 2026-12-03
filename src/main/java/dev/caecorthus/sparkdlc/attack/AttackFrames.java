@@ -14,13 +14,14 @@ import java.util.List;
  * ({@code mixin.attack.GameFunctionsAttackMixin}) and the landings write. Two kinds of frame: a classic attack, open for
  * exactly as long as its {@code killPlayer} call runs, whose stages are answered hook by hook during that call; and a
  * landing frame, open around the kill of an attack whose stages a landing has already answered as a whole (the kill of
- * a lethal pool hit, a condition's kill), inside which the outer wrap only passes through. Also the attacks a classic
- * {@code Attacks.strike} has declared for its kill call and the outer wrap has not taken yet. Server thread only;
+ * a lethal pool hit), inside which the outer wrap only passes through. Also the attacks declared for the victim's next
+ * kill call that the outer wrap has not taken yet: a classic {@code Attacks.strike}'s, a condition's kill (not offered
+ * to shields), the replay of a held attack. Server thread only;
  * frames of different victims nest freely, and a deferred landing frame may be closed out of order.
  * 本线程上打开的攻击，最内层在后：{@link AttackScope} 读取它，核心最外层的击杀包装（{@code mixin.attack.GameFunctionsAttackMixin}）
  * 与各落点写入它。两种帧：原模式攻击帧，恰在其 {@code killPlayer} 调用执行期间打开，各阶段由钩子在调用中逐个作答；落点帧，
- * 在落点已整体作答过各阶段的攻击的击杀外围打开（致死的血量池受击的击杀、伤病状态的击杀），最外层包装在其中只做透传。另有
- * 原模式 {@code Attacks.strike} 为其击杀调用声明、而最外层包装尚未取走的攻击。仅服务端线程；不同受害者的帧可自由嵌套，推迟
+ * 在落点已整体作答过各阶段的攻击的击杀外围打开（致死的血量池受击的击杀），最外层包装在其中只做透传。另有为受害者下一次击杀
+ * 调用声明、而最外层包装尚未取走的攻击：原模式 {@code Attacks.strike} 的、伤病状态的击杀（不交给护盾）、被扣住攻击的重放。仅服务端线程；不同受害者的帧可自由嵌套，推迟
  * 结算的落点帧可以乱序关闭。
  */
 public final class AttackFrames {

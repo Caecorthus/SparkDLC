@@ -445,7 +445,7 @@ public final class SparkDLC implements ModInitializer {
         // order in both damage modes (2026-12-03, mode parity). With MixinExtras 0.5 a higher @WrapMethod priority
         // wraps a lower one, so inside the attack core's own wrap (3000) classic meets: the traits' wrap (2000), the
         // 1000 wraps, the Judge's wrap (500, the innermost), then the body: its HEAD hooks by injector order, then by
-        // mixin priority, then by config entry (AttackCoreGameTest, ImmunityOrderGameTest read this from the class Mixin
+        // mixin priority, then by config entry (AttackCoreGameTest, ImmunityParityGameTest read this from the class Mixin
         // produces), then the KillPlayer.BEFORE listeners in registration order (NoellesRoles' one listener first: it
         // registers before any listener of this mod; then the traits' step, then the roles' step). Only a protection
         // with a side effect cares which of two immunities that would both stop an attack comes first (the Return, the
@@ -455,7 +455,7 @@ public final class SparkDLC implements ModInitializer {
         // 与它们挂在 Wathe 五参 killPlayer 上的击杀钩子的<b>真实</b>顺序相同，因此两种伤害模式下一次攻击遇到它们的顺序相同
         // （2026-12-03，模式互通）。在 MixinExtras 0.5 中，@WrapMethod 优先级较高者包住较低者，因此在攻击核心自身的包装（3000）
         // 之内，原模式依次遇到：词条的包装（2000）、各 1000 包装、法官的包装（500，最内层），然后是方法体：其 HEAD 钩子先按注入器
-        // order、再按 mixin 优先级、再按配置条目排序（AttackCoreGameTest、ImmunityOrderGameTest 从 Mixin 实际生成的类中读出这一点），
+        // order、再按 mixin 优先级、再按配置条目排序（AttackCoreGameTest、ImmunityParityGameTest 从 Mixin 实际生成的类中读出这一点），
         // 然后是按注册顺序的 KillPlayer.BEFORE 监听（NoellesRoles 唯一的监听最先：它先于本模组的任何监听注册；然后是词条步骤，
         // 再是职业步骤）。只有带副作用的保护才在意两项都会挡下攻击的免疫谁先谁后（回归、休眠魔人、宽恕、从不判无效的干扰与打断）：
         // 被更早的免疫挡下的攻击到不了它们，与击杀相同。猫的幽灵形态、希罗假死的受害者、假死中的魔人与被吞噬者都是旁观者，落点在
@@ -534,14 +534,15 @@ public final class SparkDLC implements ModInitializer {
         // mod; then the Ninja's parry and the Guardian Angel's shield, in this mod's registration order; checked with
         // runGameTest -PstartupOrderDump), then the layers Wathe's killPlayer asks after BEFORE, at its psycho-armour
         // step in mixin config order: the Otherworld shield, the Two-Faced curtain shield, the Bell Ringer's earned
-        // layer, then the psycho armour itself. The vest is armour only on the pool (owner 2026-11-30) and is no
-        // shield here. The Close Quarters parry needs no rule: it cancels a melee attack before any damage.
+        // layer, then the psycho armour itself. The vest is part of the Democracy Shield's rule: one layer of a classic
+        // attack on a victim the pool does not cover, armour only on the pool (owner 2026-11-30). The Close Quarters
+        // parry needs no rule: it cancels a melee attack before any damage.
         // 民主盾牌最先，与所有者为击杀定下的顺序一致（“民主盾牌 → 其他一切”）；其余按它们的击杀钩子如今的消耗顺序：
         // KillPlayer.BEFORE 监听按分发顺序（NoellesRoles 唯一的监听：铁人，否则威士忌——NoellesRoles 先于本模组的任何监听注册；
         // 然后是忍者格挡与守护天使护盾，按本模组的注册顺序；已用 runGameTest -PstartupOrderDump 核对），再是 Wathe 的 killPlayer
         // 在 BEFORE 之后、于其疯魔护甲结算点按 mixin 配置顺序询问的各层（里世界护盾、双面怜人谢幕护盾、敲钟人获得的护盾层，
-        // 最后是疯魔护甲本身）。防弹衣在血量池上只是护甲（所有者 2026-11-30），不在此列。
-        // 狭路相逢格挡无需规则：它在任何伤害之前取消近战攻击。
+        // 最后是疯魔护甲本身）。防弹衣属于民主盾牌的规则：对血量池不覆盖的受害者的原模式攻击是一层护盾，在血量池上只是护甲
+        // （所有者 2026-11-30）。狭路相逢格挡无需规则：它在任何伤害之前取消近战攻击。
         dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardProtectionService.registerHitShield();
         dev.caecorthus.sparkdlc.compat.noellesroles.NoellesShieldLayersCompat.registerHitShield();
         dev.caecorthus.sparkdlc.role.killer.ninja.NinjaFeatureService.registerHitShield();
@@ -571,18 +572,12 @@ public final class SparkDLC implements ModInitializer {
                 dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService.HEAVY_ARTILLERY_REPEAT,
                 dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService::repeatsShieldedHit);
 
-        // Pierce floors (2026-12-03): the Dream's brewed strength makes each of his hits pierce at least one layer,
-        // as each of his kills does at kill time. The largest floor wins, so their order does not matter.
-        // 穿透下限（2026-12-03）：巨幕的药水力量使他的每一击至少击穿一层，与击杀时他的每次击杀一致。取最大的下限，因此顺序无关紧要。
+        // Pierce floors: the Dream's brewed strength makes each of his attacks pierce at least one layer, in both damage
+        // modes (owner ruling 4, 2026-12-03). The largest floor wins, so their order does not matter. A weapon's own
+        // pierce is declared on its attack (the AXMC's round, the Savior's weapons, the Bandit's long barrel).
+        // 穿透下限：巨幕的药水力量使他的每次攻击至少击穿一层，两种伤害模式相同（所有者裁决 4，2026-12-03）。取最大的下限，
+        // 因此顺序无关紧要。武器自身的穿透声明在其攻击上（AXMC 的子弹、救世主的武器、强盗的长枪管）。
         dev.caecorthus.sparkdlc.role.killer.dream.DreamRole.registerHitPierce();
-        // Transitional (2026-12-03, mode parity): the AXMC's and the Dream's UsecShieldPierce scope around a classic kill
-        // call is that attack's pierce budget too, so a converted protection and an unconverted layer spend one budget.
-        // 过渡用（2026-12-03，模式互通）：AXMC 与巨幕在原模式击杀调用外围的 UsecShieldPierce 作用域也是该次攻击的穿透额度，
-        // 因此已转换的保护与未转换的护盾层花的是同一份额度。
-        Protections.registerClassicPierceReserve(
-                dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce.CLASSIC_RESERVE,
-                attack -> dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce.tryPierce(attack.victim(),
-                        attack.killer(), attack.deathReason()));
 
         // Last of the immunities, 14., vanilla Resistance, POOL-ONLY BY DESIGN (owner revision 2026-12-01; the R-03 serum
         // gives Resistance II): it scales the damage of a hit, and a classic attack is a whole kill with no damage to
@@ -603,10 +598,10 @@ public final class SparkDLC implements ModInitializer {
         // 跳伤、劳损）不询问任何规则，不减免。
         Protections.registerImmunity(MedicalEffects.RESISTANCE_PROTECTION, MedicalEffects::answerResistanceHit);
 
-        // The gate of the pool beyond health mode (what GunBodyShot.poolApplies added, 2026-12-03): the Saint's shot
-        // stays off the pool and keeps its outright kill call, which never kills and roots its victim.
-        // 血量池在血量模式之外的关口（原先由 GunBodyShot.poolApplies 加上，2026-12-03）：圣徒的一枪不进入血量池、保留其直接击杀
-        // 调用，该调用从不致死并禁锢受害者。
+        // The gate of the pool beyond health mode (Attacks.landsOnPool, 2026-12-03): the Saint's shot stays off the pool
+        // and keeps its outright kill call, which never kills and roots its victim.
+        // 血量池在血量模式之外的关口（Attacks.landsOnPool，2026-12-03）：圣徒的一枪不进入血量池、保留其直接击杀调用，该调用从不
+        // 致死并禁锢受害者。
         Attacks.registerPoolExclusion(
                 dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService.NON_LETHAL_SHOT_POOL_EXCLUSION,
                 dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService::isNonLethalShot);

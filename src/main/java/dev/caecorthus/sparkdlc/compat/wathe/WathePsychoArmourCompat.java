@@ -142,15 +142,15 @@ public final class WathePsychoArmourCompat {
      * armour to decide whether it absorbs ({@code armour}, the value read): that read is reached only for a non-forced,
      * non-piercing kill in psycho mode, after every layer Wathe asks before its own (the Otherworld shield, the curtain,
      * the Bell Ringer's layer), so the armour is spent last, in the order the pool asks it. While a layer is left and
-     * the running classic attack has a pierce left ({@code ClassicProtection.pierceNativeLayer}: its own budget, then
-     * the transitional weapon scopes), one layer is stripped, recorded from {@code source}. Returns the armour left,
+     * the running classic attack has a pierce left ({@code ClassicProtection.pierceNativeLayer}: the attack's one
+     * budget), one layer is stripped, recorded from {@code source}. Returns the armour left,
      * which Wathe then reads: above zero it absorbs the kill with its next layer, and this records that the armour took
      * the attack whole ({@code ClassicProtection.nativeLayerHeld}: the repeats are asked as after any shield); at zero
      * it ends psycho mode and the death goes on. Outside a classic attack nothing is pierced and the read is unchanged.
      * 原模式原生步骤的穿透，由 {@code GameFunctionsUsecPsychoArmourMixin} 在 Wathe 读取护甲以决定是否吸收之处调用（{@code armour}
      * 即读到的值）：只有疯魔模式中非强制、非穿甲的击杀才会走到这次读取，且在 Wathe 于自身护甲之前询问的每一层（里世界护盾、
      * 谢幕护盾、敲钟人护盾层）之后，因此护甲最后被消耗，与血量池询问它的顺序一致。只要还剩一层且正在执行的原模式攻击还有穿透
-     * （{@code ClassicProtection.pierceNativeLayer}：先其自身额度，再过渡用的武器作用域），就剥去一层，以 {@code source} 记录。返回
+     * （{@code ClassicProtection.pierceNativeLayer}：攻击唯一的额度），就剥去一层，以 {@code source} 记录。返回
      * 剩余护甲，随后由 Wathe 读取：大于零时以下一层吸收击杀，并在此记录护甲整个接下了这次攻击
      * （{@code ClassicProtection.nativeLayerHeld}：与任何护盾之后一样询问重复规则）；为零时结束疯魔模式，死亡继续。不在原模式攻击
      * 之中时不击穿任何东西，读取值不变。

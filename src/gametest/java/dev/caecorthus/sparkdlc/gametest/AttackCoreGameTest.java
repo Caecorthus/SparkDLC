@@ -204,11 +204,11 @@ public final class AttackCoreGameTest implements FabricGameTest {
 
     /**
      * A classic kill call is an implicit attack (health mode off): the Guardian Angel's shield, converted, takes a knife
-     * kill whole and is spent; an AXMC round whose scope still has a pierce gets through it (the scope feeds the
-     * attack's budget); the death resolves to the weapon and the killer of the attack the call opened. A classic strike
+     * kill whole and is spent; the scope of an AXMC round pierces nothing by itself (the round declares its pierce on
+     * its attack); the death resolves to the weapon and the killer of the attack the call opened. A classic strike
      * makes its attack that of the next kill call: absorbed it pays a kill's cost only, pierced it kills and pays both.
-     * 原模式的一次击杀调用是一次隐式攻击（血量模式关闭）：已转换的守护天使护盾整个接下一次小刀击杀并被消耗；作用域仍有穿透的 AXMC
-     * 子弹穿过它（作用域为攻击的额度供给）；死亡解析为这次调用所开攻击的武器与凶手。原模式出手把其攻击作为下一次击杀调用的攻击：
+     * 原模式的一次击杀调用是一次隐式攻击（血量模式关闭）：已转换的守护天使护盾整个接下一次小刀击杀并被消耗；AXMC 子弹的作用域本身
+     * 不击穿任何东西（子弹在其攻击上声明穿透）；死亡解析为这次调用所开攻击的武器与凶手。原模式出手把其攻击作为下一次击杀调用的攻击：
      * 被吸收时只付出击杀的代价，被穿透时击杀并两者都付。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -225,10 +225,12 @@ public final class AttackCoreGameTest implements FabricGameTest {
             check(DeathCause.last(victim) == null, "no death, no cause");
 
             shield(victim);
-            UsecShieldPierce.run(attacker.getUuid(), victim.getUuid(), UsecAmmoType.FMJ, 1,
+            UsecShieldPierce.run(attacker.getUuid(), victim.getUuid(), UsecAmmoType.FMJ,
                     () -> GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.GUN));
-            check(!GameFunctions.isPlayerPlayingAndAlive(victim) && !shielded(victim),
-                    "an AXMC round with a pierce left gets through the spent shield");
+            check(GameFunctions.isPlayerPlayingAndAlive(victim) && !shielded(victim),
+                    "a kill call inside an AXMC round's scope pierces nothing by itself: the shield takes it");
+            GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.GUN);
+            check(!GameFunctions.isPlayerPlayingAndAlive(victim), "with the shield spent the gun kill call kills");
             DeathCause cause = DeathCause.last(victim);
             check(cause != null && cause.kind() == DeathCause.Kind.INSTANT
                             && GameConstants.DeathReasons.GUN.equals(cause.weapon())

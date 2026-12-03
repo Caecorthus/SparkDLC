@@ -29,7 +29,7 @@ import java.util.UUID;
  * Only victims the pool covers ({@link BodyDamageService#applies}) at the hit and at the roll are rolled for.
  *
  * <p>Each gathered hit is one {@link Wound}: who answers for it, its death reason, and what it owes on a bleed-out
- * ({@link #owe}, which a weapon calls right after its hit returned and so before the roll at the end of the tick).
+ * ({@link #owe}, which the hit's settling calls right after it landed and so before the roll at the end of the tick).
  * The latest hit on a (part, kind) owns that roll, and a positive roll hands credit, cause and debt to the part
  * together ({@link BodyConditionComponent#applyBleedRoll}).</p>
  *
@@ -43,8 +43,8 @@ import java.util.UUID;
  * {@link BodyConditionRules#tierAfter}）；只有掷骰时既未骨折也未损毁、且因该类别失去超过 5 点的肢体才掷骨折骰。
  * 只为受击时与掷骰时都被血量池覆盖（{@link BodyDamageService#applies}）的受害者掷骰。
  *
- * <p>汇总的每一击是一个 {@link Wound}：由谁负责、其死因，以及它在流血致死时欠下的后果（{@link #owe}，武器在其受击返回之后立即
- * 调用，因此先于刻末的掷骰）。某个（部位、类别）上最近的一击拥有该次掷骰，掷骰为正时把归属、起因与欠下的后果一并交给该部位
+ * <p>汇总的每一击是一个 {@link Wound}：由谁负责、其死因，以及它在流血致死时欠下的后果（{@link #owe}，由这一击的结算在其落下后
+ * 立即调用，因此先于刻末的掷骰）。某个（部位、类别）上最近的一击拥有该次掷骰，掷骰为正时把归属、起因与欠下的后果一并交给该部位
  * （{@link BodyConditionComponent#applyBleedRoll}）。</p>
  *
  * <p>随机数来自构造时传入的 {@link Random}：服务用一个未设种子的实例构造一份；测试用自己的 {@code Random} 构造自己的实例并直接
@@ -84,29 +84,9 @@ public final class BodyConditionWounds implements BodyWoundListener {
     }
 
     /**
-     * Hands over what {@code attacker}'s hit on {@code victim} owes if the victim dies of the bleeding it caused
-     * ({@link BleedOutDebt}). It is attached to the latest wound gathered for the victim, when {@code attacker}
-     * answers for that wound; so it is called right after the hit returned, for a hit that landed, and before the end
-     * of the tick. Several calls for one hit add up in order. Nothing is kept when no such wound waits (the hit did
-     * not land, or its victim is not covered), nor when that wound's roll starts no bleeding.
-     * 交出 {@code attacker} 对 {@code victim} 的一击在受害者因其引发的出血而死时欠下的后果（{@link BleedOutDebt}）。它被挂在为该
-     * 受害者汇总的最近一处伤口上，前提是该伤口由 {@code attacker} 负责；因此要在受击返回之后立即调用，针对确实落下的一击，且在
-     * 刻末之前。针对同一击的多次调用按顺序累加。没有这样的伤口在等待时（这一击没有落下，或受害者不在覆盖范围内）什么都不保留，
-     * 该伤口的掷骰没有引发出血时同样如此。
-     */
-    public void owe(ServerPlayerEntity attacker, ServerPlayerEntity victim, Runnable consequence) {
-        Objects.requireNonNull(consequence, "consequence");
-        Pending wounds = pending.get(victim.getUuid());
-        if (wounds == null || wounds.latest == null || wounds.latest.by != attacker) {
-            return;
-        }
-        wounds.latest.owe(consequence);
-    }
-
-    /**
      * Hands over what {@code hit} owes if its victim dies of the bleeding this very hit caused ({@link BleedOutDebt}):
      * attached to the wound gathered for that hit, when somebody other than the victim answers for it. Nothing is kept
-     * when no wound of that hit waits. / 交出 {@code hit} 在其受害者因这一击本身引发的出血而死时欠下的后果
+     * when no wound of that hit waits; several calls for one hit add up in order. / 交出 {@code hit} 在其受害者因这一击本身引发的出血而死时欠下的后果
      * （{@link BleedOutDebt}）：挂在为这一击汇总的伤口上，前提是有受害者以外的人为它负责。没有这一击的伤口在等待时什么都不保留。
      */
     public void owe(BodyHit hit, Runnable consequence) {

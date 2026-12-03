@@ -417,13 +417,13 @@ public final class ShieldHitGameTest implements FabricGameTest {
     }
 
     /**
-     * The Dream's brewed strength on the pool (2026-12-03): while it lasts each of his hits pierces one layer, as
-     * each of his kills does at kill time, so one psycho layer is spent and the hit lands, and of two layers the
+     * The Dream's brewed strength on the pool (owner ruling 4, 2026-12-03, a pierce floor in both modes): while it
+     * lasts each of his hits pierces one layer, so one psycho layer is spent and the hit lands, and of two layers the
      * second absorbs it. Without the strength, or once he is no longer the Dream, the same hit is absorbed. An AXMC
-     * shot inside its own pierce scope keeps that scope's budget, even a budget of none, as its kill keeps the scope.
-     * 部位血量池上巨幕的药水力量（2026-12-03）：持续期间他的每一击击穿一层，与击杀时他的每次击杀一致，因此一层疯魔护甲被消耗且
-     * 这一击落下；两层时第二层接下它。没有力量、或他已不再是巨幕时，同样的一击被吸收。处于自身穿透作用域内的 AXMC 射击保留该
-     * 作用域的额度，哪怕额度为零，与其击杀保留作用域一致。
+     * round he fires is the round's attack, with the round's own pierce (here none): the floor stays out of it.
+     * 部位血量池上巨幕的药水力量（所有者裁决 4，2026-12-03，两种模式下都是穿透下限）：持续期间他的每一击击穿一层，因此一层疯魔
+     * 护甲被消耗且这一击落下；两层时第二层接下它。没有力量、或他已不再是巨幕时，同样的一击被吸收。他射出的 AXMC 子弹是该子弹的
+     * 攻击，带子弹自身的穿透（此处为零）：下限不介入其中。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theDreamsStrengthPiercesOneLayerOfEachHit(TestContext context) {
@@ -460,7 +460,7 @@ public final class ShieldHitGameTest implements FabricGameTest {
             psycho.armour = 1;
             outcome = axmc(victim, attacker, UsecAmmoType.FMJ, 0);
             check(outcome == AttackOutcome.ABSORBED && psycho.getArmour() == 0,
-                    "an AXMC shot keeps its own scope's budget of none: " + outcome);
+                    "an AXMC round keeps its own pierce of none: " + outcome);
 
             round.game.addRole(attacker, WatheRoles.KILLER);
             check(!DreamRole.strengthActive(attacker), "the strength is the Dream's own");
@@ -477,14 +477,14 @@ public final class ShieldHitGameTest implements FabricGameTest {
     }
 
     /**
-     * The AXMC on the pool, as its kill (its hit lands inside its pierce scope, {@code UsecShieldPierce}): it pierces
-     * Iron Man, whiskey levels, the Guardian Angel's shield and psycho armour layer by layer for its budget, and the
-     * next layer absorbs it; the Ninja's parry, the Otherworld shield and the Democracy Shield stop it whole (the
-     * Otherworld shield spending one layer). Outside that scope a piercing gunshot goes through the Otherworld shield
-     * layer by layer.
-     * 血量池上的 AXMC，与其击杀一致（其受击在它的穿透作用域内落下，{@code UsecShieldPierce}）：在预算之内逐层击穿铁人、威士忌、
-     * 守护天使护盾与疯魔护甲，下一层吸收它；忍者格挡、里世界护盾与民主盾牌整个挡下它（里世界护盾消耗一层）。在该作用域之外，
-     * 带穿透的枪击会逐层击穿里世界护盾。
+     * The AXMC on the pool, as in classic mode (its hit carries the round's pierce and lands inside the round's scope,
+     * {@code UsecShieldPierce}, which names the round): it pierces Iron Man, whiskey levels, the Guardian Angel's shield
+     * and psycho armour layer by layer for its budget, and the next layer absorbs it; the Ninja's parry, the
+     * Otherworld shield and the Democracy Shield stop it whole (the Otherworld shield spending one layer). Outside that
+     * scope a piercing gunshot goes through the Otherworld shield layer by layer.
+     * 血量池上的 AXMC，与原模式一致（其受击带着子弹的穿透，在标明弹种的子弹作用域 {@code UsecShieldPierce} 内落下）：在预算之内逐层
+     * 击穿铁人、威士忌、守护天使护盾与疯魔护甲，下一层吸收它；忍者格挡、里世界护盾与民主盾牌整个挡下它（里世界护盾消耗一层）。在该
+     * 作用域之外，带穿透的枪击会逐层击穿里世界护盾。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theAxmcPiercesLayersButNotTheBarriers(TestContext context) {
@@ -552,12 +552,12 @@ public final class ShieldHitGameTest implements FabricGameTest {
     }
 
     /**
-     * The Savior's weapons on the pool, as their kills of up to ten settlements: Iron Man and one whiskey level are
-     * spent together, the Ninja's parry and the Guardian Angel's shield are pierced, psycho armour and the Otherworld
-     * shield are passed unspent, and the kill of a lethal hit spends no second whiskey level; the Democracy Shield
-     * stops them whole.
-     * 血量池上的救世主武器，与其至多十次结算的击杀一致：铁人与一级威士忌一同被消耗，忍者格挡与守护天使护盾被击穿，疯魔护甲与里世界
-     * 护盾不被消耗而直接通过，致死一击的击杀不会再消耗第二级威士忌；民主盾牌整个挡下它们。
+     * The Savior's weapons on the pool, one attack piercing nine layers as in classic mode: Iron Man and one whiskey
+     * level are spent together, the Ninja's parry and the Guardian Angel's shield are pierced, psycho armour and the
+     * Otherworld shield are passed unspent, and the kill of a lethal hit spends no second whiskey level; the Democracy
+     * Shield stops them whole.
+     * 血量池上的救世主武器，与原模式一样是击穿九层的一次攻击：铁人与一级威士忌一同被消耗，忍者格挡与守护天使护盾被击穿，疯魔护甲与
+     * 里世界护盾不被消耗而直接通过，致死一击的击杀不会再消耗第二级威士忌；民主盾牌整个挡下它们。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theSaviorStripsLayersButTheDemocracyShieldStopsItWhole(TestContext context) {
@@ -649,8 +649,8 @@ public final class ShieldHitGameTest implements FabricGameTest {
                     "a pierce of 1 gets through the curtain and the psycho armour takes it: " + outcome);
             DualFacedCurtainShieldFixture.arm(victim);
             psycho.armour = 1;
-            UsecShieldPierce.run(attacker.getUuid(), victim.getUuid(), UsecAmmoType.FMJ, 2,
-                    () -> GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.GUN));
+            UsecShieldPierce.run(attacker.getUuid(), victim.getUuid(), UsecAmmoType.FMJ,
+                    () -> classicStrike(victim, attacker, GameConstants.DeathReasons.GUN, 2));
             check(GameFunctions.isPlayerPlayingAndAlive(victim) && !DualFacedCurtainShieldFixture.up(victim)
                             && psycho.getArmour() == 1,
                     "the curtain stops the AXMC's round whole, the psycho armour behind it untouched: "
@@ -759,14 +759,14 @@ public final class ShieldHitGameTest implements FabricGameTest {
     }
 
     /**
-     * A 0.1 AXMC round at the chest, landed inside its pierce scope as the rifle's conversion will land it.
-     * 胸部的一发 0.1 AXMC 子弹，如同步枪接入后那样在其穿透作用域内落下。
+     * A 0.1 AXMC round at the chest that pierces {@code pierce} layers, landed inside the round's scope as the rifle
+     * lands it. / 胸部的一发穿透 {@code pierce} 层的 0.1 AXMC 子弹，如同步枪那样在子弹作用域内落下。
      */
     private static AttackOutcome axmc(ServerPlayerEntity victim, ServerPlayerEntity attacker, UsecAmmoType ammo,
                                        int pierce) {
         AttackOutcome[] outcome = new AttackOutcome[1];
         BodyHit hit = weaponHit(victim, attacker, GameConstants.DeathReasons.GUN, CHEST, 0.1F, pierce);
-        UsecShieldPierce.run(attacker.getUuid(), victim.getUuid(), ammo, pierce,
+        UsecShieldPierce.run(attacker.getUuid(), victim.getUuid(), ammo,
                 () -> outcome[0] = BodyDamageService.land(hit));
         return outcome[0];
     }

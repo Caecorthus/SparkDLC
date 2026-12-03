@@ -9,24 +9,26 @@ import org.jetbrains.annotations.Nullable;
  * "This stage has already answered this attack." The attacks open on this thread, kept by the core: a classic attack
  * for exactly as long as its {@code killPlayer} call runs, and, around the kill of an attack whose stages a landing has
  * answered as a whole, a landing frame. A lethal pool hit asks its protections once, before it lands, and then runs
- * an ordinary Wathe kill on which the same protections have their kill hooks; a condition's damage (a bleed tick, a
- * broken limb's strain) is not an attack at all (owner ruling 1, 2026-12-03: shields cannot save a player from
- * bleeding out) and its kill asks no protection. So the pool opens a landing frame around those kills: the immunity
- * stage always answered, the shield stage answered when it was asked (or, for a condition, always).
+ * an ordinary Wathe kill on which the same protections have their kill hooks, so the pool opens a landing frame around
+ * that kill: the immunity stage always answered, the shield stage answered when it was asked. A condition's damage (a
+ * bleed tick, a broken limb's strain) asks no rule when it lands, and its kill is the condition's hit declared as an
+ * attack that is not offered to shields ({@link #runWithoutShields}; owner ruling 1, 2026-12-03: shields cannot save a
+ * player from bleeding out): no shield answers it, the immunities and the death-savers do.
  *
- * <p>The queries are for kill hooks. A converted protection's hook ({@link ClassicProtection}) stands down by itself; a
- * hook not yet converted asks {@link #answered} for its own stage and answers "not mine" while it is true. Death-savers
+ * <p>The queries are for kill hooks. A protection's hook ({@link ClassicProtection}) stands down by itself; a native
+ * layer this mod does not own (Wathe's psycho armour, NoellesRoles' layers) asks {@link #answered} for the shield stage
+ * through its compat and answers "not mine" while it is true. Death-savers
  * (whatever acts on a real death: a counter-kill, a fake death, a revive) do not read it. Kept per thread as a stack, so
  * a kill that starts another attack inside it nests correctly; an attack of another player is not covered by it.</p>
  *
  * “该阶段已就这次攻击作过答。”本线程上打开的攻击，由核心维护：原模式攻击恰在其 {@code killPlayer} 调用执行期间打开；在落点已
  * 整体作答过各阶段的攻击的击杀外围，打开一个落点帧。致死的血量池受击在落下之前问过一次各项保护，随后执行一次普通的 Wathe 击杀，
- * 而同样的保护在该击杀上挂有钩子；伤病状态的伤害（出血跳伤、骨折肢体的劳损）根本不是攻击（所有者裁决 1，2026-12-03：护盾不能救
- * 流血至死的玩家），其击杀不询问任何保护。因此血量池在这些击杀外围打开落点帧：免疫阶段总是已作答，护盾阶段在被询问过时（伤病
- * 状态则总是）已作答。
+ * 而同样的保护在该击杀上挂有钩子，因此血量池在该击杀外围打开落点帧：免疫阶段总是已作答，护盾阶段在被询问过时已作答。伤病状态的
+ * 伤害（出血跳伤、骨折肢体的劳损）落下时不询问任何规则，其击杀是被声明为不交给护盾的攻击的伤病受击（{@link #runWithoutShields}；
+ * 所有者裁决 1，2026-12-03：护盾不能救流血至死的玩家）：任何护盾都不对它作答，免疫与救死机制照常作答。
  *
- * <p>这些查询供击杀钩子使用。已转换的保护的钩子（{@link ClassicProtection}）会自行让位；尚未转换的钩子就自己的阶段询问
- * {@link #answered}，为真时回答“与我无关”。救死机制（凡作用于真实死亡的：反杀、假死、复活）不读取它。按线程以栈保存，因此击杀中
+ * <p>这些查询供击杀钩子使用。保护的钩子（{@link ClassicProtection}）会自行让位；本模组并不拥有的原生护盾层（Wathe 的疯魔护甲、
+ * NoellesRoles 的护盾层）经其兼容层就护盾阶段询问 {@link #answered}，为真时回答“与我无关”。救死机制（凡作用于真实死亡的：反杀、假死、复活）不读取它。按线程以栈保存，因此击杀中
  * 发起的另一次攻击能正确嵌套；其他玩家的攻击不在其覆盖范围内。</p>
  */
 public final class AttackScope {
@@ -77,9 +79,10 @@ public final class AttackScope {
 
     /**
      * For a landing only (the body-health pool): runs {@code kill} as the kill of {@code attack}, whose immunities have
-     * answered and whose shields have too when {@code shieldsAnswered}. A condition's kill passes true (ruling 1).
+     * answered and whose shields have too when {@code shieldsAnswered}. A condition's kill goes through
+     * {@link #runWithoutShields} instead.
      * 仅供落点使用（部位血量池）：把 {@code kill} 作为 {@code attack} 的击杀来执行；其免疫已作答，{@code shieldsAnswered} 时护盾
-     * 也已作答。伤病状态的击杀传 true（裁决 1）。
+     * 也已作答。伤病状态的击杀改走 {@link #runWithoutShields}。
      */
     public static void runAnswered(Attack attack, boolean shieldsAnswered, Runnable kill) {
         AttackFrames.Frame frame = AttackFrames.openLanding(attack, shieldsAnswered);

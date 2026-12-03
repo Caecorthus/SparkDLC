@@ -60,7 +60,6 @@ public final class BodyguardProtectionService {
 
     public static final String SHIELD_SOURCE = "sparkdlc:democracy_shield";
     public static final String VEST_SOURCE = "sparkdlc:bodyguard_vest";
-    private static final BodyguardSettlementMemo SETTLEMENTS = new BodyguardSettlementMemo();
     private static boolean registered;
 
     private BodyguardProtectionService() {
@@ -99,9 +98,9 @@ public final class BodyguardProtectionService {
      * </ul>
      * Otherwise {@code pass}, with nothing spent. One settlement per ask; the Second Strike trait repeats an attack the
      * shield or the vest took whole as it does after any shield ({@code attack.api.AttackRepeat}), which asks this
-     * again (the kill-time mirror of two settlements in one ask is gone, 2026-12-03). The Savior's same-tick retries
-     * of one classic hit ({@code SaviorRules.settleKill}) find a shield that has blocked that hit blocking again for
-     * free ({@link BodyguardSettlementMemo}); a pool hit is one ask and never retried that way.
+     * again and pays again, in both modes (owner 2026-11-30; the kill-time mirror of two settlements in one ask is
+     * gone, 2026-12-03). The Savior's weapons are one attack like any other, piercing on the attack's budget, which the
+     * shield never lets through.
      *
      * <p>Direction: from the attack's {@link Attack#origin()} when it has one (the striker's eyes, the puppet's eyes,
      * the blast centre), whatever the table's source; the melee distance rule exists only to tell a remote knife kill
@@ -114,9 +113,8 @@ public final class BodyguardProtectionService {
      * 点、体力耗尽时破盾），与攻击的大小无关。防弹衣，对血量池不覆盖的受害者的原模式攻击（{@link #vestStopsKills}）：穿着时报废并答复
      * {@code absorbed}，是带穿透的攻击可以穿过的一层（AXMC，所有者 2026-10-07）；在血量池上它只是护甲，从不作答。否则答复
      * {@code pass}，不消耗任何东西。每次询问只结算一次；二次打击词条与任何护盾之后一样，让被盾或防弹衣整个接下的攻击再落一次
-     * （{@code attack.api.AttackRepeat}），会再次询问这里（击杀时在一次询问中模拟两次结算的做法已于 2026-12-03 移除）。救世主对同一次
-     * 原模式命中的同刻重试（{@code SaviorRules.settleKill}）会发现已挡下这一击的盾再次免费挡下（{@link BodyguardSettlementMemo}）；
-     * 血量池受击只询问一次，从不以这种方式重试。
+     * （{@code attack.api.AttackRepeat}），会再次询问这里并再次付出代价，两种模式相同（所有者 2026-11-30；击杀时在一次询问中模拟两次
+     * 结算的做法已于 2026-12-03 移除）。救世主的武器与其他武器一样是一次攻击，按攻击的额度穿透，而盾从不让它穿过。
      *
      * <p>方向：攻击带有 {@link Attack#origin()} 时以它为准（出手者的眼睛、皮套的眼睛、爆心），与表中的来源无关；近战距离规则只是用来
      * 区分远程刀杀与面前的一击，当这一击自己说明了来处时就不需要它。没有来源位置时：爆炸死因取打开的爆炸作用域的爆心，否则取凶手的
@@ -129,19 +127,6 @@ public final class BodyguardProtectionService {
         }
         ServerPlayerEntity killer = attack.killer();
         Identifier deathReason = attack.deathReason();
-        // The Savior settles one classic hit with up to ten kill calls in the same tick (SaviorRules.settleKill,
-        // SparkWitch PR #200). Once the shield has blocked that hit, the retries are the same hit: blocked again with no
-        // stamina, sound or record, even if that block broke the shield. Other reasons and pool hits never take this
-        // path. / 救世主在同一刻内以最多 10 次击杀调用结算一次原模式命中（SaviorRules.settleKill，SparkWitch PR #200）。盾挡下
-        // 这一击后，这些重试仍是同一击：再次挡下，不耗体力、不响音效、不记录，即使那次格挡已经破盾。其他死因与血量池受击不走此路径。
-        BodyguardSettlementMemo.Key settlement = attack.classic()
-                && BodyguardProtectionRules.settlesOncePerTick(deathReason)
-                ? new BodyguardSettlementMemo.Key(victim.getUuid(), killer == null ? null : killer.getUuid(),
-                        deathReason, victim.getServer().getTicks())
-                : null;
-        if (settlement != null && SETTLEMENTS.wasBlocked(settlement)) {
-            return ProtectionAnswer.blocked();
-        }
         Vec3d blast = AttackOriginScope.currentBlast();
         BodyguardProtectionRules.Protection protection = BodyguardProtectionRules.forReason(deathReason, blast != null);
         if (protection.shieldBlocks() && shieldFaces(victim, killer, protection.source(), blast, attack.origin())) {
@@ -150,9 +135,6 @@ public final class BodyguardProtectionService {
             int points = BodyguardProtectionRules.shieldPoints(protection,
                     SparkRoleApi.piercingShotAmmoId(victim, killer, deathReason));
             blockWithShield(victim, killer, points, deathReason.toString());
-            if (settlement != null) {
-                SETTLEMENTS.rememberBlock(settlement);
-            }
             return ProtectionAnswer.blocked();
         }
         // The vest is one shield layer to a classic attack (owner 2026-10-07: the AXMC pierces it): spent, it is never

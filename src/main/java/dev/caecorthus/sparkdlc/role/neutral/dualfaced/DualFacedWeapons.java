@@ -127,6 +127,17 @@ public final class DualFacedWeapons {
                 && DualFacedRoles.is(GameWorldComponent.KEY.get(user.getWorld()).getRole(user), DualFacedRoles.DANCER));
     }
 
+    /**
+     * Whether a kill with {@code stack} skips the native item cooldown ({@link #skipsNativeCooldown}): the Oath
+     * weapons, which keep their own timer, and the Dancer blade. Reads the stack only; the knife's stance is priced
+     * from it ({@code item.knife.WatheKnife}).
+     * 用 {@code stack} 击杀时是否跳过原生物品冷却（{@link #skipsNativeCooldown}）：影誓武器（使用自己的计时）与舞者之刃。只读取
+     * 物品堆；小刀的架势据此计价（{@code item.knife.WatheKnife}）。
+     */
+    public static boolean killSkipsNativeCooldown(ItemStack stack) {
+        return Weapon.DANCER_BLADE.matches(stack) || Weapon.OATH_BLADE.matches(stack) || Weapon.OATH_GUN.matches(stack);
+    }
+
     public static boolean skipsNativeCooldown(ItemCooldownManager manager, Item item) {
         Attack attack = CURRENT.get();
         return attack != null && attack.weapon.item == item && attack.actor.getItemCooldownManager() == manager

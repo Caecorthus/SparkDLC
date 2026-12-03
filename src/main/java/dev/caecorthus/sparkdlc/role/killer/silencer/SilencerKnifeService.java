@@ -62,11 +62,11 @@ public final class SilencerKnifeService {
         }
         // Body-health mode (item.knife.WatheKnife): the Silencer's knife is the plain knife without its sounds, so a
         // stab at a victim the pool covers is accepted only from the stance, with the knife in the hand that stance
-        // was raised in (main or off), once per server tick. Asked before the parry, so a dropped stab never spends the victim's counter. A crow
-        // stand-in keeps the old outcome (its owner dies).
+        // was raised in (main or off), three times a stance and once per server tick. Asked before the parry, so a
+        // dropped stab never spends the victim's counter. A crow stand-in keeps the old outcome (its owner dies).
         // 部位血量模式（item.knife.WatheKnife）：静语者的刀就是去掉音效的普通小刀，因此刺向血量池覆盖的受害者时，只有处于架势、
-        // 刀在举起架势的那只手（主手或副手）中、且每个服务端刻至多一次的刺击才被接受。先于格挡询问，因此被丢弃的刺击不会消耗受害者的反制。乌鸦替身保持
-        // 原有结果（其主人直接死亡）。
+        // 刀在举起架势的那只手（主手或副手）中、每次架势至多三刺且每个服务端刻至多一次的刺击才被接受。先于格挡询问，因此被丢弃的
+        // 刺击不会消耗受害者的反制。乌鸦替身保持原有结果（其主人直接死亡）。
         boolean standIn = WatheKnife.isStandIn(player, payload.target(), target);
         if (WatheKnife.refusesStab(player, target, standIn)
                 || SparkTraitsApi.blocksOrCancelsMeleeAttack(player, target, player.getStackInHand(heldKnifeHand(player)))) {

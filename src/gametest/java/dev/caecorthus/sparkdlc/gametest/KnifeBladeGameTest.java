@@ -2,7 +2,10 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
+import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.client.item.blade.BladeClientRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
@@ -15,13 +18,18 @@ import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.blade.BladeStanceComponent;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
+import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeItem;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.NonPlayerTargetWeapons;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeComponent;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeService;
+import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRoles;
+import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedWeapons;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.killer.combat.CloseQuartersService;
 import dev.caecorthus.sparkdlc.trait.killer.combat.ForcedMeleeCooldownService;
+import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
@@ -45,6 +53,7 @@ import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ConnectedClientData;
@@ -106,6 +115,12 @@ public final class KnifeBladeGameTest implements FabricGameTest {
     /** Heights above the victim's soles at which a look passes the chest and the head. / 视线穿过胸部与头部时距受害者脚底的高度。 */
     private static final double CHEST_UP = 20 * PX;
     private static final double HEAD_UP = 28 * PX;
+    /**
+     * Heights at which a look passes the abdomen (between the hips at 12 px and the waist at 16.8 px) and a leg.
+     * 视线穿过腹部（髋部 12 像素与腰部 16.8 像素之间）与一条腿时的高度。
+     */
+    private static final double ABDOMEN_UP = 14 * PX;
+    private static final double LEG_UP = 6 * PX;
     private static final Identifier TRAIT_CLOSE_QUARTERS = SparkDLC.id("close_quarters");
 
     /**
@@ -172,12 +187,27 @@ public final class KnifeBladeGameTest implements FabricGameTest {
         check(!BladeRules.keepsStance(true, true, true, false, false), "another hotbar slot ends the stance");
         check(!BladeRules.keepsStance(true, true, true, true, true), "a cooldown ends the stance");
 
-        check(BladeRules.acceptsStab(true, false, true, false, false), "a stab from the stance is accepted");
-        check(BladeRules.acceptsStab(true, false, false, true, false), "a stab of an always-ready holder is accepted");
-        check(!BladeRules.acceptsStab(true, false, false, false, false), "a stab outside the stance is refused");
-        check(!BladeRules.acceptsStab(false, false, true, true, false), "a stab without the blade in the main hand");
-        check(!BladeRules.acceptsStab(true, true, true, true, false), "a stab with the blade cooling down");
-        check(!BladeRules.acceptsStab(true, false, true, true, true), "a second stab in one server tick");
+        check(BladeRules.acceptsStab(true, false, true, true, false, false), "a stab from the stance is accepted");
+        check(BladeRules.acceptsStab(true, false, false, false, true, false), "a stab of an always-ready holder is accepted");
+        check(!BladeRules.acceptsStab(true, false, false, true, false, false), "a stab outside the stance is refused");
+        check(!BladeRules.acceptsStab(true, false, true, false, false, false),
+                "a stab from a stance with no stab left is refused");
+        check(!BladeRules.acceptsStab(false, false, true, true, true, false), "a stab without the blade in the main hand");
+        check(!BladeRules.acceptsStab(true, true, true, true, true, false), "a stab with the blade cooling down");
+        check(!BladeRules.acceptsStab(true, false, true, true, true, true), "a second stab in one server tick");
+        // Owner, 2026-12-03: three stabs a stance; 10 s after a stance without a stab, 33 % of the kill cooldown per
+        // stab, nothing where a kill costs no cooldown. / 所有者，2026-12-03：每次架势三刺；一刺未出 10 秒，每刺击杀冷却的
+        // 33%，击杀不付冷却之处不付。
+        check(BladeRules.hasStabsLeft(0) && BladeRules.hasStabsLeft(2) && !BladeRules.hasStabsLeft(3),
+                "a stance allows three stabs");
+        check(BladeRules.stanceCooldownTicks(0, 1200) == 200, "no stab: 10 s");
+        check(BladeRules.stanceCooldownTicks(1, 1200) == 396, "one stab: 33 % of a minute");
+        check(BladeRules.stanceCooldownTicks(2, 1200) == 792, "two stabs: 66 %");
+        check(BladeRules.stanceCooldownTicks(3, 1200) == 1188, "three stabs: 99 %");
+        check(BladeRules.stanceCooldownTicks(1, 200) == 66, "one stab of a 10 s kill cooldown: 66 ticks");
+        check(BladeRules.stanceCooldownTicks(1, 1) == 1, "the share is rounded up");
+        check(BladeRules.stanceCooldownTicks(0, 0) == 0 && BladeRules.stanceCooldownTicks(3, 0) == 0,
+                "no kill cooldown, no stance cooldown");
 
         check(BladeRules.costsAKill(false, false) && BladeRules.costsAKill(false, true)
                 && BladeRules.costsAKill(true, true), "a kill attempt and a lethal blow cost a kill");
@@ -308,16 +338,17 @@ public final class KnifeBladeGameTest implements FabricGameTest {
     /**
      * Sharpening: holding the knife in use raises the stance at Wathe's windup (11 ticks), not a tick earlier (a
      * release of the use key may come two ticks early, the client counts on its own clock), and the stance lasts 200
-     * ticks whether the use key is held or not. In it the use key starts no new charge. When it
-     * runs out there is no cooldown and the knife can be sharpened again at once; but the use that raised it, still
-     * held, raises nothing a second time. With health mode off a full charge raises nothing.
+     * ticks whether the use key is held or not. In it the use key starts no new charge. A stance that runs out (or is
+     * ended) without a stab leaves the knife cooling down for 10 s (owner, 2026-12-03), in which the use key raises
+     * nothing; after that the knife can be sharpened again, but the use that raised a stance, still held, raises
+     * nothing a second time. With health mode off a full charge raises nothing and leaves no cooldown.
      * 磨刀：持续使用小刀到 Wathe 的前摇（11 刻）时举起架势，早一刻都不行（松开使用键可以早两刻，因为客户端按自己的时钟计数）；
      * 无论是否按住使用键，架势都持续 200 刻。架势中使用键
-     * 不会开始新的蓄力。架势耗尽后没有冷却，可以立刻再次磨刀；但举起它的那次使用若仍按着，不会第二次举起架势。血量模式关闭时，
-     * 蓄满也不会举起任何架势。
+     * 不会开始新的蓄力。一刺未出就耗尽（或被结束）的架势让小刀冷却 10 秒（所有者，2026-12-03），其间使用键举不起任何东西；之后
+     * 可以再次磨刀，但举起过架势的那次使用若仍按着，不会第二次举起架势。血量模式关闭时，蓄满既不会举起任何架势，也不留下冷却。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void sharpeningRaisesTheStanceAndItRunsOutWithoutACooldown(TestContext context) {
+    public void sharpeningRaisesTheStanceAndAStanceWithoutAStabLeavesTenSeconds(TestContext context) {
         Round round = new Round(context, "sharpen");
         try {
             ServerPlayerEntity attacker = round.attacker;
@@ -331,6 +362,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             check(!stance.isActive(), "with health mode off a full charge raises no stance");
             attacker.stopUsingItem();
             stance.serverTick();
+            check(!cooling(attacker), "with health mode off a full charge leaves no cooldown");
 
             round.mode.setEnabled(true);
             // The client counts the charge itself and may release up to two ticks before the server's count is full.
@@ -347,6 +379,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                     "a release after nine ticks raises the stance");
             BladeStance.end(attacker);
             stance.serverTick();
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "a stance ended without a stab leaves 10 s");
 
             round.use();
             setUseTicks(attacker, WatheKnife.WINDUP_TICKS - 1);
@@ -372,13 +405,19 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             check(stance.isActive() && stance.ticksLeft() == 1, "199 ticks later one tick is left: " + stance.ticksLeft());
             stance.serverTick();
             check(!stance.isActive() && !BladeStance.isActive(attacker), "the stance runs out after 200 ticks");
-            check(!cooling(attacker), "a stance that ran out leaves no cooldown");
-            check(!BladeStance.blocksUse(attacker, Hand.MAIN_HAND), "the use key works again");
+            check(!BladeStance.blocksUse(attacker, Hand.MAIN_HAND), "the stance no longer refuses the use key");
+            // Owner, 2026-12-03: a stance without a stab costs 10 s. / 所有者，2026-12-03：一刺未出的架势付 10 秒。
+            check(cooldownTicks(attacker) == BladeRules.IDLE_STANCE_COOLDOWN_TICKS,
+                    "a stance that ran out without a stab leaves 10 s: " + cooldownTicks(attacker));
+            round.use();
+            check(!attacker.isUsingItem() && !stance.isActive(), "the use key of the cooling knife raises nothing");
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "the 10 s are still there");
 
-            // At once: a new use, a new charge, a new stance. / 立刻：新的使用、新的蓄力、新的架势。
+            // Once the cooldown is over: a new use, a new charge, a new stance. / 冷却结束后：新的使用、新的蓄力、新的架势。
             round.sharpen();
             // The use that raised a stance raises none again while it is held. / 举起过架势的那次使用，只要还按着就不会再举起。
             BladeStance.end(attacker);
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "a stance ended without a stab leaves 10 s");
             setUseTicks(attacker, 50);
             stance.serverTick();
             check(!stance.isActive(), "a charge that already raised a stance raises none again");
@@ -395,9 +434,13 @@ public final class KnifeBladeGameTest implements FabricGameTest {
      * What ends a running stance at once: a cancelled item use (the {@code clearActiveItem()} of every stun, feign,
      * session and parry), a lock that is applied while no use runs (the Taotie daze), another hotbar slot, the knife
      * leaving the main hand, the knife cooling down, leaving the round, and health mode going off. An ordinary
-     * release of the use key ends nothing.
+     * release of the use key ends nothing. Each of these stances saw no stab, so each end leaves the 10 s of such a
+     * stance on the knife (owner, 2026-12-03), a shorter cooldown that ended it included (it is raised to the 10 s);
+     * leaving the round and health mode going off leave none.
      * 立即结束进行中架势的情况：被取消的物品使用（所有眩晕、假死、会话与格挡所调用的 {@code clearActiveItem()}）、在没有使用物品时
      * 施加的锁（饕餮眩晕）、切换快捷栏格、小刀离开主手、小刀进入冷却、离开对局，以及血量模式被关闭。正常松开使用键不会结束它。
+     * 这些架势都一刺未出，因此每种结束都在小刀上留下这种架势的 10 秒冷却（所有者，2026-12-03），结束它的较短冷却也不例外（被
+     * 提高到 10 秒）；离开对局与血量模式被关闭则不留下冷却。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void whatEndsTheStance(TestContext context) {
@@ -415,42 +458,49 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             round.resharpen();
             attacker.clearActiveItem();
             check(!stance.isActive(), "a cancelled item use ends the stance");
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "a stance a cancelled use ended leaves 10 s");
 
             round.resharpen();
             attacker.stopUsingItem();
             TaotieHeadDaze.apply(attacker, 40);
             check(!stance.isActive(), "a daze ends the stance although no use is running");
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "a stance a daze ended leaves 10 s");
             TaotieHeadDaze.clear(attacker);
 
             round.resharpen();
             attacker.getInventory().selectedSlot = 1;
             stance.serverTick();
             check(!stance.isActive(), "another hotbar slot ends the stance");
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "a stance another hotbar slot ended leaves 10 s");
             attacker.getInventory().selectedSlot = 0;
 
             round.resharpen();
             attacker.getInventory().setStack(0, new ItemStack(WatheItems.BAT));
             stance.serverTick();
             check(!stance.isActive(), "the knife leaving the main hand ends the stance");
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS,
+                    "a stance the knife left leaves 10 s on the knife it was raised with");
             attacker.getInventory().setStack(0, new ItemStack(WatheItems.KNIFE));
 
             round.resharpen();
             attacker.getItemCooldownManager().set(WatheItems.KNIFE, 100);
             stance.serverTick();
             check(!stance.isActive(), "the knife cooling down ends the stance");
-            attacker.getItemCooldownManager().remove(WatheItems.KNIFE);
-            check(!cooling(attacker), "the test took the cooldown off again");
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS,
+                    "a 5 s cooldown that ended a stance without a stab is raised to the stance's 10 s");
 
             round.resharpen();
             round.game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
             stance.serverTick();
             check(!stance.isActive(), "leaving the round ends the stance");
+            check(!cooling(attacker), "a holder who left the round is left no cooldown");
             round.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
 
             round.resharpen();
             round.mode.setEnabled(false);
             stance.serverTick();
             check(!stance.isActive(), "health mode going off ends the stance");
+            check(!cooling(attacker), "a stance health mode ended leaves no cooldown");
         } finally {
             TaotieHeadDaze.clear(round.attacker);
             round.restore();
@@ -621,11 +671,13 @@ public final class KnifeBladeGameTest implements FabricGameTest {
      * The off hand (owner, 2026-12-01, "刀规则接入副手"): with the knife in the off hand and no blade in the main hand
      * (a stick there), the knife is the blade the mechanic reads. A stab outside the stance is refused; the off-hand
      * charge raises the stance at the windup (and a release two ticks early does, as in the main hand); another hotbar
-     * slot does not end an off-hand stance; a stab from it lands 70 points, costs nothing and swings the off hand; the
-     * lethal stab kills as a knife, pays the knife's cooldown and ends the stance.
+     * slot does not end an off-hand stance; one ended without a stab leaves the knife its 10 s (owner, 2026-12-03); a
+     * stab from it lands 70 points, costs nothing and swings the off hand; the lethal stab kills as a knife, pays the
+     * knife's cooldown and ends the stance.
      * 副手（所有者，2026-12-01，“刀规则接入副手”）：小刀在副手而主手没有刀（主手拿一根木棍）时，机制读取的就是这把刀。架势之外的
-     * 刺击被拒绝；副手蓄力在前摇时举起架势（与主手一样，早两刻的松手同样可以）；切换快捷栏格不会结束副手的架势；架势中的一刺造成
-     * 70 点伤害、不付出代价并挥动副手；致命的一刺以小刀击杀、付出小刀冷却并结束架势。
+     * 刺击被拒绝；副手蓄力在前摇时举起架势（与主手一样，早两刻的松手同样可以）；切换快捷栏格不会结束副手的架势；一刺未出就结束的
+     * 副手架势让小刀冷却 10 秒（所有者，2026-12-03）；架势中的一刺造成 70 点伤害、不付出代价并挥动副手；致命的一刺以小刀击杀、
+     * 付出小刀冷却并结束架势。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void anOffHandKnifeSharpensStabsAndPaysTheCooldown(TestContext context) {
@@ -654,6 +706,8 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                     "a release after nine ticks raises the off-hand stance");
             BladeStance.end(attacker);
             stance.serverTick();
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS,
+                    "an off-hand stance ended without a stab leaves 10 s on the knife");
 
             round.useOff();
             setUseTicks(attacker, WatheKnife.WINDUP_TICKS - 1);
@@ -700,11 +754,13 @@ public final class KnifeBladeGameTest implements FabricGameTest {
      * off-hand knife charges nothing and is not sharpened at once; the main-hand knife raises the stance, which then
      * refuses the use key of both knives and stabs with a main-hand swing. A swap of the two knives leaves a knife in
      * the raised hand and keeps the stance; a swap that moves the raised knife to the other hand ends it, and so does a
-     * blade put into the main hand over an off-hand stance. The Scavenger sharpens an off-hand knife at once only when
-     * the main hand holds no blade.
+     * blade put into the main hand over an off-hand stance. Each of those ends leaves the knife the stance's cooldown
+     * (owner, 2026-12-03): a third of the kill cooldown after the one stab, 10 s after none. The Scavenger sharpens an
+     * off-hand knife at once only when the main hand holds no blade.
      * 两只手都持刀（所有者决定，2026-12-01）：主手优先，与原版先尝试主手使用的顺序一致。副手的刀不蓄力，也不会立刻磨好；主手的刀
      * 举起架势，此后两把刀的使用键都被拒绝，刺击挥动的是主手。两把刀互换后举起的那只手中仍有刀，架势保留；把举起的刀换到另一只手
-     * 会结束架势，副手架势期间主手拿起一把刀同样会结束它。清道夫只有在主手没有刀时才会立刻磨好副手的刀。
+     * 会结束架势，副手架势期间主手拿起一把刀同样会结束它。这些结束都会在小刀上留下架势的冷却（所有者，2026-12-03）：出过一刺为击杀
+     * 冷却的三分之一，一刺未出为 10 秒。清道夫只有在主手没有刀时才会立刻磨好副手的刀。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void withABladeInEachHandTheMainHandWins(TestContext context) {
@@ -751,12 +807,16 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             stance.serverTick();
             check(!stance.isActive(), "a swap that moves the raised knife to the other hand ends the stance");
             check(BladeStance.bladeHand(attacker) == Hand.OFF_HAND, "the knife is now the off hand's");
+            // That stance saw one stab: a third of the kill cooldown (owner, 2026-12-03). / 该架势出过一刺：击杀冷却的三分之一。
+            round.takeCooldown(stabsShare(1, killCooldown(attacker)), "a stance a swap ended after one stab leaves 33 %");
 
             // An off-hand stance ends when a blade is put into the main hand. / 主手拿起一把刀会结束副手的架势。
             round.sharpenOff();
             attacker.getInventory().setStack(0, new ItemStack(WatheItems.KNIFE));
             stance.serverTick();
             check(!stance.isActive(), "a blade put into the main hand ends an off-hand stance");
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS,
+                    "an off-hand stance a main-hand blade ended without a stab leaves 10 s");
 
             // Instant sharpening follows the same hand. / “立刻磨好”遵循同一只手。
             attacker.clearActiveItem();
@@ -1290,6 +1350,600 @@ public final class KnifeBladeGameTest implements FabricGameTest {
     }
 
     /**
+     * Three stabs a stance (owner, 2026-12-03, "一次举刀最多只能刺 3 次"): three stance stabs that the victim survives
+     * land their 70 each and cost nothing yet; the stance is still up in the tick of the third, where a fourth stab is
+     * refused as a second stab of that tick; the server tick after the third ends the stance, and the knife then cools
+     * down for three stabs' worth, 99 % of its kill cooldown ({@code BladeRules.stanceCooldownTicks(3, …)}). A fourth
+     * stab in a later tick is refused and changes nothing, with that cooldown running and with it taken off.
+     * 每次架势三刺（所有者，2026-12-03，“一次举刀最多只能刺 3 次”）：受害者承受得住的三次架势刺击各造成 70 点伤害，此时尚不付出
+     * 代价；第三刺的那一刻架势仍举着，此刻的第四刺作为同一刻的第二刺被拒绝；第三刺之后的那个服务端刻结束架势，小刀随即冷却三刺的
+     * 份额，即击杀冷却的 99%（{@code BladeRules.stanceCooldownTicks(3, …)}）。之后某一刻的第四刺被拒绝且不改变任何东西，无论该冷却
+     * 是否仍在。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aStanceAllowsThreeStabsAndItsEndCoolsTheKnife(TestContext context) {
+        Round round = new Round(context, "three_stabs");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(victim);
+            int kill = killCooldown(attacker);
+            check(kill > 0, "an ordinary killer's knife kill costs a cooldown: " + kill);
+            check(BladeRules.stanceCooldownTicks(3, kill) == stabsShare(3, kill),
+                    "the rule prices three stabs at 99 % of the kill cooldown, rounded up: " + stabsShare(3, kill));
+
+            round.sharpen();
+            round.threeStabs("an ordinary killer");
+            check(!cooling(attacker), "the three stabs cost nothing while the stance is up");
+            int[] afterThree = values(round.body);
+            aim(attacker, round.feet, CHEST_UP);
+            round.stab();
+            check(Arrays.equals(values(round.body), afterThree) && stance.isActive(),
+                    "a fourth stab in the tick of the third is refused");
+
+            stance.serverTick();
+            check(!stance.isActive() && !BladeStance.isActive(attacker),
+                    "the server tick after the third stab ends the stance");
+            check(cooldownTicks(attacker) == stabsShare(3, kill),
+                    "three stabs leave 99 % of the kill cooldown (" + stabsShare(3, kill) + " of " + kill + "): "
+                            + cooldownTicks(attacker));
+
+            // At the chest (15 left) a stab that landed would kill. / 胸部只剩 15 点，落下的一刺即致命。
+            stance.serverTick();
+            round.stab();
+            check(Arrays.equals(values(round.body), afterThree) && !round.game.isPlayerDead(victim.getUuid())
+                            && cooldownTicks(attacker) == stabsShare(3, kill) && !stance.isActive(),
+                    "a fourth stab in a later tick is refused and changes nothing");
+            round.takeCooldown(stabsShare(3, kill), "the stance's cooldown is still all there");
+            stance.serverTick();
+            round.stab();
+            check(Arrays.equals(values(round.body), afterThree) && !round.game.isPlayerDead(victim.getUuid())
+                            && !cooling(attacker) && !stance.isActive(),
+                    "with the cooldown taken off a fourth stab still finds no stance");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * What a stance that runs out costs (owner, 2026-12-03): 10 s when it saw no stab ("如果一次都没刺那 10s 后还能举刀"),
+     * otherwise 33 % of the knife's kill cooldown per stab, rounded up ("刺一次在举刀时间结束后给正常 cd 的 33%"): one
+     * stab 33 %, two 66 %. Each stance runs its full 200 ticks first, and the cooldown starts when it is down.
+     * 耗尽的架势的代价（所有者，2026-12-03）：一刺未出为 10 秒（“如果一次都没刺那 10s 后还能举刀”），否则每刺小刀击杀冷却的
+     * 33%，向上取整（“刺一次在举刀时间结束后给正常 cd 的 33%”）：一刺 33%，两刺 66%。每次架势都先走完 200 刻，放下时冷却才开始。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aStanceThatRunsOutCostsTenSecondsOrAThirdOfTheKillCooldownPerStab(TestContext context) {
+        Round round = new Round(context, "run_out");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(victim);
+            int kill = killCooldown(attacker);
+            check(kill > 0 && stabsShare(1, kill) != BladeRules.IDLE_STANCE_COOLDOWN_TICKS,
+                    "an ordinary killer's knife kill costs a cooldown whose third is not 10 s: " + kill);
+
+            round.sharpen();
+            attacker.stopUsingItem();
+            check(round.runOut() == BladeRules.STANCE_TICKS, "a stance without a stab runs its 200 ticks");
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "a stance that ran out without a stab leaves 10 s");
+
+            round.sharpen();
+            aim(attacker, round.feet, CHEST_UP);
+            round.stab();
+            checkPool(round.body, "the one stab of the stance", 35, 15, 70, 60, 60, 65, 65, 20, 20);
+            check(!cooling(attacker), "a stab the victim survived costs nothing while the stance is up");
+            check(round.runOut() == BladeRules.STANCE_TICKS, "a stance with one stab runs its 200 ticks");
+            round.takeCooldown(stabsShare(1, kill), "a stance that ran out after one stab leaves 33 % of the kill cooldown");
+
+            round.body.restoreAll();
+            round.sharpen();
+            aim(attacker, round.feet, CHEST_UP);
+            round.stab();
+            stance.serverTick();
+            aim(attacker, round.feet, ABDOMEN_UP);
+            round.stab();
+            checkPool(round.body, "the two stabs of the stance", 35, 15, 0, 60, 60, 65, 65, 20, 20);
+            check(round.runOut() == BladeRules.STANCE_TICKS - 1, "a stance with two stabs runs out at its 200th tick");
+            round.takeCooldown(stabsShare(2, kill), "a stance that ran out after two stabs leaves 66 % of the kill cooldown");
+            check(!round.game.isPlayerDead(victim.getUuid()), "nobody died");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A blow that costs a kill ends the stance and is paid as a kill (owner, 2026-12-03): the lethal third stab after
+     * two wounding ones puts the knife on Wathe's whole knife cooldown, not on the 66 % share of the two stabs before
+     * it (nor the 99 % of three), and the stance is over at once, with nothing more left at the next tick.
+     * 付出击杀代价的一击结束架势，并按击杀付费（所有者，2026-12-03）：两次致伤之后致命的第三刺让小刀进入 Wathe 完整的小刀冷却，
+     * 而不是此前两刺的 66% 份额（也不是三刺的 99%），架势立即结束，下一刻也不再留下任何东西。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aLethalStabAfterTwoWoundsPaysTheWholeKillCooldown(TestContext context) {
+        Round round = new Round(context, "lethal_third");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(victim);
+            int kill = killCooldown(attacker);
+            check(kill > 0 && kill != stabsShare(2, kill) && kill != stabsShare(3, kill),
+                    "the whole kill cooldown is neither share: " + kill);
+
+            round.sharpen();
+            aim(attacker, round.feet, CHEST_UP);
+            round.stab();
+            stance.serverTick();
+            aim(attacker, round.feet, ABDOMEN_UP);
+            round.stab();
+            checkPool(round.body, "two wounding stabs", 35, 15, 0, 60, 60, 65, 65, 20, 20);
+            check(!cooling(attacker) && stance.isActive(), "two wounding stabs cost nothing yet");
+            stance.serverTick();
+            aim(attacker, round.feet, CHEST_UP);
+            round.stab();
+            check(round.game.isPlayerDead(victim.getUuid()), "the third stab, at the chest, kills");
+            round.checkKnifeBody(victim);
+            check(!stance.isActive(), "the lethal stab ends the stance at once");
+            check(cooldownTicks(attacker) == kill,
+                    "the lethal stab pays Wathe's whole knife cooldown (" + kill + "), not the stance's share: "
+                            + cooldownTicks(attacker));
+            stance.serverTick();
+            check(cooldownTicks(attacker) == kill && !stance.isActive(), "the next tick changes nothing");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A stance ended early pays like one that ran out (owner, 2026-12-03), on the knife it was raised with: after one
+     * stab, another hotbar slot leaves 33 % of the kill cooldown. A cooldown that ended the stance stays when it is
+     * longer than the stance's own and is raised to it, in place (the same cooldown entry), when it is shorter. Nothing
+     * is written for a holder who no longer wields the knife in the round (dead, or out of the round) or once health
+     * mode is off.
+     * 提前结束的架势与耗尽的架势付同样的代价（所有者，2026-12-03），记在举起它时所用的小刀上：出过一刺后切换快捷栏格留下击杀冷却的
+     * 33%。结束架势的冷却若比架势自己的长则保留，比它短则被原地（同一个冷却条目）提高到架势的冷却。持有者已不在对局中持刀（死亡或
+     * 离开对局）或血量模式已关闭时，不写入任何冷却。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aStanceEndedEarlyPaysItsShareUnlessTheHolderIsOutOrHealthModeIsOff(TestContext context) {
+        Round round = new Round(context, "ended_early");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(victim);
+            int kill = killCooldown(attacker);
+            int share = stabsShare(1, kill);
+            check(share > 1, "one stab of an ordinary killer is worth a cooldown: " + share);
+
+            round.sharpenAndStabOnce();
+            attacker.getInventory().selectedSlot = 1;
+            stance.serverTick();
+            check(!stance.isActive(), "another hotbar slot ends the stance");
+            round.takeCooldown(share, "a stance another hotbar slot ended after one stab leaves 33 %");
+            attacker.getInventory().selectedSlot = 0;
+
+            round.sharpenAndStabOnce();
+            attacker.getItemCooldownManager().set(WatheItems.KNIFE, share / 2);
+            Object shorter = ExactItemCooldowns.liveEntry(attacker.getItemCooldownManager(), WatheItems.KNIFE);
+            stance.serverTick();
+            check(!stance.isActive(), "a shorter cooldown ends the stance");
+            check(shorter != null
+                            && ExactItemCooldowns.liveEntry(attacker.getItemCooldownManager(), WatheItems.KNIFE) == shorter,
+                    "the shorter cooldown's entry is lengthened in place, not replaced");
+            round.takeCooldown(share, "a shorter cooldown that ended the stance is raised to the stance's 33 %");
+
+            round.sharpenAndStabOnce();
+            attacker.getItemCooldownManager().set(WatheItems.KNIFE, share + 600);
+            stance.serverTick();
+            check(!stance.isActive(), "a longer cooldown ends the stance");
+            round.takeCooldown(share + 600, "a longer cooldown that ended the stance is kept, not replaced");
+
+            round.sharpenAndStabOnce();
+            round.game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+            stance.serverTick();
+            check(!stance.isActive() && !cooling(attacker), "leaving the round ends the stance and leaves no cooldown");
+            round.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+
+            round.sharpenAndStabOnce();
+            ((GameWorldComponentAccessor) round.game).sparkdlc$getDeadPlayers().add(attacker.getUuid());
+            check(!GameFunctions.isPlayerPlayingAndAlive(attacker), "the attacker counts as dead");
+            stance.serverTick();
+            check(!stance.isActive() && !cooling(attacker), "a holder who died is left no cooldown");
+            ((GameWorldComponentAccessor) round.game).sparkdlc$getDeadPlayers().remove(attacker.getUuid());
+
+            round.sharpenAndStabOnce();
+            round.mode.setEnabled(false);
+            stance.serverTick();
+            check(!stance.isActive() && !cooling(attacker),
+                    "health mode going off ends the stance and leaves no cooldown");
+            check(!round.game.isPlayerDead(victim.getUuid()), "nobody died");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Holders whose knife kill costs no cooldown pay no stance cooldown either (owner, 2026-12-03), and still stab three
+     * times a stance at most. The Veteran, who sharpens at once: after three stabs the stance ends at the next tick
+     * with no cooldown and no use spent, a fourth stab is refused, and the use key raises the stance again at once; a
+     * stance that runs out without a stab leaves nothing either. A creative-mode killer: three stabs, the stance ends,
+     * no cooldown, the fourth refused, and a stance without a stab that runs out costs nothing.
+     * 用小刀击杀不付冷却的持有者，架势同样不付冷却（所有者，2026-12-03），但每次架势仍至多三刺。立刻磨好的老兵：三刺之后架势在
+     * 下一刻结束，没有冷却也不扣次数，第四刺被拒绝，使用键可以立刻再次举起架势；一刺未出就耗尽的架势同样不留下任何东西。创造模式的
+     * 杀手：三刺后架势结束、没有冷却、第四刺被拒绝，一刺未出就耗尽的架势同样不付代价。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void holdersWhoseKillsCostNoCooldownPayNoStanceCooldownButStabThreeTimesAtMost(TestContext context) {
+        Round round = new Round(context, "veteran_three");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(true, WatheRoles.VETERAN, WatheRoles.KILLER);
+            round.join(victim);
+            VeteranKnifeService.assignForRole(attacker, WatheRoles.VETERAN);
+            VeteranKnifeComponent uses = VeteranKnifeComponent.KEY.get(attacker);
+            check(uses.getStabUsesLeft() == 2 && killCooldown(attacker) == 0,
+                    "a Veteran has two uses and a knife kill that costs no cooldown");
+
+            round.use();
+            check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS && !attacker.isUsingItem(),
+                    "the Veteran's use key raises the stance at once");
+            round.threeStabs("the Veteran");
+            int[] afterThree = values(round.body);
+            stance.serverTick();
+            check(!stance.isActive(), "the server tick after the Veteran's third stab ends the stance");
+            check(!cooling(attacker) && uses.getStabUsesLeft() == 2,
+                    "the Veteran's stance with three stabs leaves no cooldown and spends no use: " + uses.getStabUsesLeft());
+            aim(attacker, round.feet, CHEST_UP);
+            round.stab();
+            check(Arrays.equals(values(round.body), afterThree) && !round.game.isPlayerDead(victim.getUuid())
+                            && uses.getStabUsesLeft() == 2,
+                    "the Veteran's fourth stab is refused although no cooldown runs");
+
+            round.use();
+            check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS,
+                    "the Veteran's use key raises the next stance at once");
+            check(round.runOut() == BladeRules.STANCE_TICKS && !cooling(attacker),
+                    "the Veteran's stance that ran out without a stab leaves no cooldown");
+            round.use();
+            check(stance.isActive(), "and the use key raises the stance again at once");
+        } finally {
+            VeteranKnifeService.reset(round.attacker);
+            round.restore();
+        }
+
+        Round creative = new Round(context, "creative_three");
+        try {
+            ServerPlayerEntity attacker = creative.attacker;
+            ServerPlayerEntity victim = creative.victim;
+            BladeStanceComponent stance = creative.stance;
+            creative.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            creative.join(victim);
+            attacker.changeGameMode(GameMode.CREATIVE);
+            check(attacker.isCreative() && killCooldown(attacker) == 0,
+                    "a creative-mode killer's knife kill costs no cooldown");
+
+            creative.sharpen();
+            creative.threeStabs("a creative-mode killer");
+            int[] afterThree = values(creative.body);
+            stance.serverTick();
+            check(!stance.isActive() && !cooling(attacker),
+                    "the creative stance ends at the tick after its third stab and leaves no cooldown");
+            aim(attacker, creative.feet, CHEST_UP);
+            creative.stab();
+            check(Arrays.equals(values(creative.body), afterThree) && !creative.game.isPlayerDead(victim.getUuid()),
+                    "the creative killer's fourth stab is refused although no cooldown runs");
+
+            creative.sharpen();
+            attacker.stopUsingItem();
+            check(creative.runOut() == BladeRules.STANCE_TICKS && !cooling(attacker),
+                    "a creative stance that ran out without a stab leaves no cooldown");
+        } finally {
+            creative.attacker.changeGameMode(GameMode.SURVIVAL);
+            creative.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * With health mode off none of this exists (owner, 2026-12-03, the rule is the body-health stance's): a full
+     * charge and its release raise no stance and leave no cooldown, ending a stance that is not there writes nothing,
+     * and one stab is one kill that pays Wathe's whole knife cooldown, as before.
+     * 血量模式关闭时这一切都不存在（所有者，2026-12-03，该规则属于部位血量模式的架势）：蓄满与松手既不举起架势也不留下冷却，结束
+     * 一个并不存在的架势不写入任何东西，一刺即一杀并付出 Wathe 完整的小刀冷却，与以往相同。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void withHealthModeOffTheKnifeHasNoStanceCooldown(TestContext context) {
+        Round round = new Round(context, "classic");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(false, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(victim);
+            aim(attacker, round.feet, CHEST_UP);
+
+            round.use();
+            setUseTicks(attacker, 100);
+            stance.serverTick();
+            attacker.stopUsingItem();
+            stance.serverTick();
+            check(!stance.isActive() && !cooling(attacker),
+                    "with health mode off a full charge and its release raise no stance and leave no cooldown");
+            BladeStance.end(attacker);
+            check(!cooling(attacker), "ending a stance that is not there writes nothing");
+
+            int kill = killCooldown(attacker);
+            round.stab();
+            check(round.game.isPlayerDead(victim.getUuid()), "with health mode off one stab is one kill");
+            round.checkKnifeBody(victim);
+            check(cooldownTicks(attacker) == kill && !stance.isActive(),
+                    "with health mode off the stab pays Wathe's whole knife cooldown (" + kill + "): "
+                            + cooldownTicks(attacker));
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The hotbar packet, through vanilla's own handler ({@code ServerPlayNetworkHandler.onUpdateSelectedSlot}), which
+     * clears the active item on every slot change of a player whose active hand is the main hand and who uses nothing.
+     * That clear cancels nothing and ends no stance ({@code BladeStance.clearCancellingNothing}): an off-hand stance
+     * raised with no item use (the Scavenger's, at once) goes on through a slot change with no cooldown (owner,
+     * 2026-12-01, another hotbar slot does not end an off-hand stance), as does one raised by an off-hand charge (whose
+     * released use leaves the off hand active, so vanilla clears nothing), and a main-hand stance is
+     * still up right after the packet and ends at the next server tick, its slot left behind, at the stance's price
+     * (owner, 2026-12-03: 33 % after one stab). A slot change during a main-hand use does cancel it: a charge in
+     * progress is dropped and raises nothing, and a stance whose raising use is still held ends at once, at its
+     * price (10 s without a stab).
+     * 快捷栏数据包，经由原版自身的处理器（{@code ServerPlayNetworkHandler.onUpdateSelectedSlot}）：玩家活动手为主手且未在使用物品时，
+     * 每次切换格子它都会清除活动物品。这样的清除没有取消任何东西，也不结束架势（{@code BladeStance.clearCancellingNothing}）：不经物品
+     * 使用举起的副手架势（清道夫立刻举起的）在切换格子后继续且没有冷却（所有者，2026-12-01，切换快捷栏格不结束副手架势），经副手蓄力
+     * 举起的同样如此（松开的使用让副手保持为活动手，原版根本不清除）；主手架势在数据包之后仍举着，在下一个服务端刻因离开原格子而
+     * 结束，并付出架势的价格（所有者，2026-12-03：一刺之后为 33%）。主手正在使用时切换格子则会取消这次使用：进行中的蓄力被放弃且
+     * 不举起任何东西；举起架势的那次使用仍按着时，架势立即结束并付出其价格（一刺未出为 10 秒）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theHotbarPacketEndsOnlyAMainHandStanceOrUse(TestContext context) {
+        Round round = new Round(context, "hotbar_packet");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(victim);
+            check(attacker.networkHandler != null, "the test attacker has a server network handler");
+            int share = stabsShare(1, killCooldown(attacker));
+
+            // The off hand, raised with no item use at all (the Scavenger sharpens at once): the player's active hand
+            // is the main hand, so the packet does clear, and that clear cancels nothing.
+            // 副手，完全不经物品使用而举起（清道夫立刻磨好）：玩家的活动手是主手，因此数据包确实会清除，而这次清除没有取消任何东西。
+            attacker.getInventory().setStack(0, new ItemStack(Items.STICK));
+            attacker.setStackInHand(Hand.OFF_HAND, new ItemStack(WatheItems.KNIFE));
+            round.game.addRole(attacker, Noellesroles.SCAVENGER);
+            round.useOff();
+            check(stance.isActive() && !attacker.isUsingItem() && attacker.getActiveHand() == Hand.MAIN_HAND,
+                    "the Scavenger's off-hand stance is up, nothing is in use and the active hand is the main hand");
+            round.selectSlot(1);
+            check(stance.isActive() && !cooling(attacker), "a hotbar packet keeps the off-hand stance and costs nothing");
+            stance.serverTick();
+            check(stance.isActive() && !cooling(attacker), "the off-hand stance goes on after the next tick");
+            round.selectSlot(0);
+            check(stance.isActive(), "and through a packet back to the first slot");
+            BladeStance.end(attacker);
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "the test lowers the off-hand stance (10 s)");
+            stance.serverTick();
+
+            // The off hand, raised by a charge: a released off-hand use leaves the off hand active, and vanilla clears
+            // nothing at all. / 副手，经蓄力举起：松开的副手使用让副手保持为活动手，原版根本不清除。
+            round.game.addRole(attacker, WatheRoles.KILLER);
+            round.sharpenOff();
+            attacker.stopUsingItem();
+            check(!attacker.isUsingItem() && stance.isActive(), "the charged off-hand stance is up with nothing in use");
+            round.selectSlot(1);
+            stance.serverTick();
+            check(stance.isActive() && !cooling(attacker), "a charged off-hand stance goes on through a hotbar packet");
+            round.selectSlot(0);
+            BladeStance.end(attacker);
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "the test lowers the off-hand stance (10 s)");
+            attacker.setStackInHand(Hand.OFF_HAND, ItemStack.EMPTY);
+            attacker.getInventory().setStack(0, new ItemStack(WatheItems.KNIFE));
+            stance.serverTick();
+
+            // The main hand, nothing in use: the stance ends by its own tick. / 主手、未在使用：架势由自身的刻结束。
+            round.sharpenAndStabOnce();
+            check(!attacker.isUsingItem(), "the stab ended the use the knife was raised in");
+            round.selectSlot(1);
+            check(stance.isActive(), "right after the packet the main-hand stance is still up");
+            stance.serverTick();
+            check(!stance.isActive(), "the next server tick ends the main-hand stance, its slot left behind");
+            round.takeCooldown(share, "a main-hand stance a hotbar packet ended after one stab leaves 33 %");
+            round.selectSlot(0);
+
+            // A charge in progress: the packet cancels the use. / 进行中的蓄力：数据包取消这次使用。
+            round.body.restoreAll();
+            round.use();
+            setUseTicks(attacker, WatheKnife.WINDUP_TICKS - 5);
+            round.selectSlot(1);
+            check(!attacker.isUsingItem() && !stance.isActive(), "a hotbar packet cancels a charge in progress");
+            stance.serverTick();
+            check(!stance.isActive() && !cooling(attacker), "the cancelled charge raises nothing and costs nothing");
+            round.selectSlot(0);
+
+            // A stance whose raising use is still held: cancelled, the stance ends at once. / 举起架势的使用仍按着：被取消，架势立即结束。
+            round.sharpen();
+            check(attacker.isUsingItem(), "the use that raised the stance is still held");
+            round.selectSlot(1);
+            check(!attacker.isUsingItem() && !stance.isActive(),
+                    "a hotbar packet during the raising use cancels it and ends the stance at once");
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "that stance saw no stab: 10 s");
+            check(!round.game.isPlayerDead(victim.getUuid()), "nobody died");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Only the stance's own kill spares the stance's price (owner, 2026-12-03): a kill with another weapon, or one the
+     * holder did not aim, lowers the stance at its price. A main-hand knife stance with two wounding stabs, then a
+     * lethal Kunai stab from the off hand: the knife stance is over, the knife pays the 66 % of its two stabs, and the
+     * Kunai its own 30 s kill cooldown. And a lethal replayed knife stab ({@code WatheKnife.strikeFrom}, the Magician's
+     * path, aimed by nobody) while the owner is in a knife stance with one stab: the stance ends at its 33 %, not for
+     * free.
+     * 只有架势自己的击杀才免去架势的价格（所有者，2026-12-03）：用其他武器完成的击杀，或并非持有者亲手瞄准的击杀，按架势的价格
+     * 放下它。主手小刀架势出过两次致伤的刺击后，副手苦无的一刺致命：小刀架势结束，小刀付出其两刺的 66%，苦无付出自己 30 秒的击杀
+     * 冷却。以及：拥有者处于出过一刺的小刀架势中时，一次回放的致命小刀刺击（{@code WatheKnife.strikeFrom}，魔术师的路径，无人瞄准）：
+     * 架势以其 33% 的价格结束，而不是免费。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aKillByAnotherWeaponOrAReplayLowersTheStanceAtItsPrice(TestContext context) {
+        Round kunai = new Round(context, "kunai_kill");
+        try {
+            ServerPlayerEntity attacker = kunai.attacker;
+            ServerPlayerEntity victim = kunai.victim;
+            BladeStanceComponent stance = kunai.stance;
+            kunai.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            kunai.join(victim);
+            attacker.setStackInHand(Hand.OFF_HAND, new ItemStack(SparkDlcItems.ninjaKnife()));
+            check(BladeStance.bladeHand(attacker) == Hand.MAIN_HAND, "with the knife in the main hand it is the blade");
+            int kill = killCooldown(attacker);
+
+            kunai.sharpen();
+            aim(attacker, kunai.feet, CHEST_UP);
+            kunai.stab();
+            stance.serverTick();
+            aim(attacker, kunai.feet, ABDOMEN_UP);
+            kunai.stab();
+            checkPool(kunai.body, "two wounding knife stabs", 35, 15, 0, 60, 60, 65, 65, 20, 20);
+            stance.serverTick();
+            check(stance.isActive() && !cooling(attacker), "the knife stance is up and has cost nothing yet");
+
+            aim(attacker, kunai.feet, CHEST_UP);
+            kunai.useOff();
+            check(kunai.game.isPlayerDead(victim.getUuid()), "the off-hand Kunai's stab at the chest kills");
+            List<PlayerBodyEntity> bodies = kunai.bodiesOf(victim);
+            check(bodies.size() == 1 && SparkDlcDeathReasons.NINJA_KNIFE_KILL.equals(bodies.get(0).getDeathReason()),
+                    "the victim died of the Kunai");
+            check(!stance.isActive(), "a kill by the Kunai ends the knife stance");
+            check(cooldownTicks(attacker) == stabsShare(2, kill),
+                    "the knife pays its stance's 66 % (" + stabsShare(2, kill) + "): " + cooldownTicks(attacker));
+            int kunaiLeft = ExactItemCooldowns.remainingTicks(attacker, SparkDlcItems.ninjaKnife());
+            check(kunaiLeft == NinjaKnifeItem.KNIFE_COOLDOWN_TICKS, "the Kunai pays its own 30 s: " + kunaiLeft);
+        } finally {
+            kunai.restore();
+        }
+
+        Round replay = new Round(context, "replay_kill");
+        try {
+            ServerPlayerEntity owner = replay.attacker;
+            ServerPlayerEntity victim = replay.victim;
+            replay.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            replay.join(victim);
+            int kill = killCooldown(owner);
+
+            replay.sharpenAndStabOnce();
+            replay.stance.serverTick();
+            // The Magician's replay strikes a stab nobody aims now (WatheKnife.stabFrom has no shooter).
+            // 魔术师的回放打出一次此刻无人瞄准的刺击（WatheKnife.stabFrom 没有射手）。
+            AttackOutcome blow = WatheKnife.stabFrom(owner, victim, owner.getEyePos(), owner.getRotationVec(1.0F))
+                    .strike(() -> GameFunctions.killPlayer(victim, true, owner, GameConstants.DeathReasons.KNIFE));
+            check(blow.costsAKill() && replay.game.isPlayerDead(victim.getUuid()), "the replayed stab kills: " + blow);
+            replay.checkKnifeBody(victim);
+            check(!replay.stance.isActive(), "a replayed kill ends the owner's stance");
+            check(cooldownTicks(owner) == stabsShare(1, kill),
+                    "a stance a replayed kill ended after one stab leaves 33 % (" + stabsShare(1, kill) + "): "
+                            + cooldownTicks(owner));
+        } finally {
+            replay.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A Dual-Faced blade (a knife marked {@code sparkdlc:dual_faced_weapon}, here the Lone Dancer's) kills without the
+     * native knife cooldown, so its stance costs none either (owner, 2026-12-03); what decides is the stack, not the
+     * holder. A stance with no stab runs out with no cooldown and the blade is sharpened again at once; a stance with
+     * a stab (the Dancer's, through Wathe's receiver and the Dual-Faced scope) runs out with no cooldown too. The same
+     * holder's plain knife pays the 10 s of an idle stance.
+     * 双面人的刀刃（带 {@code sparkdlc:dual_faced_weapon} 标记的小刀，此处为孤舞者的）击杀不付原生小刀冷却，因此其架势同样不付
+     * （所有者，2026-12-03）；决定这一点的是物品堆，而不是持有者。一刺未出的架势耗尽后没有冷却，刀可以立刻再次磨好；出过一刺的
+     * 架势（孤舞者的一刺，经由 Wathe 的接收器与双面人的作用域）耗尽后同样没有冷却。同一持有者手中的普通小刀则付一刺未出架势的 10 秒。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aDualFacedBladesStanceCostsNoCooldown(TestContext context) {
+        Round round = new Round(context, "dual_faced");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            BladeStanceComponent stance = round.stance;
+            round.begin(true, DualFacedRoles.resolve(DualFacedRoles.DANCER), WatheRoles.CIVILIAN);
+            round.join(victim);
+            ItemStack blade = DualFacedWeapons.dancerBlade();
+            attacker.getInventory().setStack(0, blade);
+            check(DualFacedWeapons.isMarked(blade) && WatheKnife.PROFILE.matches(blade)
+                            && WatheKnife.PROFILE.killCooldownTicks(attacker, blade) == 0
+                            && WatheKnife.PROFILE.killCooldownTicks(attacker, new ItemStack(WatheItems.KNIFE)) > 0,
+                    "a marked knife's kill costs no knife cooldown, a plain knife's does");
+            // Only the Dancer and Oath blades skip the native knife cooldown on a kill; the Undecided and Revenge
+            // knives pay Wathe's, so their stance is priced like any knife. / 只有舞者之刃与影誓刀的击杀跳过原生小刀冷却；
+            // 未定之刃与复仇之刃支付 Wathe 的冷却，因此其架势与普通小刀一样计价。
+            int plainKill = WatheKnife.PROFILE.killCooldownTicks(attacker, new ItemStack(WatheItems.KNIFE));
+            for (String id : new String[]{"undecided", "revenge", "oath_blade"}) {
+                ItemStack marked = new ItemStack(WatheItems.KNIFE);
+                marked.set(SparkDlcDataComponents.DUAL_FACED_WEAPON, id);
+                int expected = id.equals("oath_blade") ? 0 : plainKill;
+                check(DualFacedWeapons.isMarked(marked) && WatheKnife.PROFILE.killCooldownTicks(attacker, marked) == expected,
+                        "the " + id + " knife's stance is priced from " + expected + " ticks");
+            }
+
+            round.sharpen();
+            attacker.stopUsingItem();
+            check(round.runOut() == BladeRules.STANCE_TICKS && !cooling(attacker),
+                    "a Dual-Faced blade's stance without a stab runs out with no cooldown");
+
+            round.sharpen();
+            aim(attacker, round.feet, CHEST_UP);
+            round.stab();
+            checkPool(round.body, "the Dancer's stance stab at the chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
+            check(stance.isActive() && !cooling(attacker), "a stab the victim survived keeps the stance");
+            round.runOut();
+            check(!cooling(attacker), "a Dual-Faced blade's stance with a stab runs out with no cooldown");
+            round.sharpen();
+            check(stance.isActive(), "and the blade is sharpened again at once");
+            BladeStance.end(attacker);
+            check(!cooling(attacker), "a Dual-Faced blade's stance ended early costs nothing either");
+
+            // The same holder's plain knife pays. / 同一持有者手中的普通小刀要付。
+            attacker.clearActiveItem();
+            attacker.getInventory().setStack(0, new ItemStack(WatheItems.KNIFE));
+            stance.serverTick();
+            round.sharpen();
+            attacker.stopUsingItem();
+            round.runOut();
+            round.takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "the same holder's plain knife pays the idle 10 s");
+            check(!round.game.isPlayerDead(victim.getUuid()), "nobody died");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
      * A faked running round around a fresh attacker, who holds a Wathe knife in the selected hotbar slot, and a
      * fresh victim. Nothing global is touched before {@link #begin}; {@link #restore} puts back the round status, the
      * roles, profiles and deaths of both players, the psycho counter, the health-mode switch, the round clock, the
@@ -1358,6 +2012,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             check(world.spawnEntity(player) && world.getEntityById(player.getId()) == player,
                     "the victim is in the world");
             joined = true;
+            check(attacker.canSee(player), "nothing stands between the attacker and the victim");
         }
 
         /** One press of the use key with the main-hand knife, as the server handles it. / 服务端处理的一次主手小刀使用键。 */
@@ -1391,17 +2046,105 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             check(stance.isActive() && stance.ticksLeft() == BladeRules.STANCE_TICKS, "sharpening raised the stance");
         }
 
-        /** Lowers whatever is raised, then sharpens afresh. / 放下已举起的一切，然后重新磨刀。 */
+        /**
+         * Lowers whatever is raised, then sharpens afresh. A stance still up is lowered by the cancelled use, with no
+         * stab taken from it, so it leaves the 10 s of such a stance (owner, 2026-12-03): that is checked and taken
+         * off, and the knife must not be cooling down before it is raised again.
+         * 放下已举起的一切，然后重新磨刀。仍举着的架势由被取消的使用放下，且其中一刺未出，因此留下这种架势的 10 秒冷却（所有者，
+         * 2026-12-03）：检查后将其移除；再次举刀之前小刀不得处于冷却。
+         */
         void resharpen() {
+            boolean raised = stance.isActive();
             attacker.clearActiveItem();
             stance.serverTick();
             check(!stance.isActive(), "nothing is raised before the knife is sharpened afresh");
+            if (raised) {
+                takeCooldown(BladeRules.IDLE_STANCE_COOLDOWN_TICKS, "a stance lowered without a stab leaves 10 s");
+            }
+            check(!cooling(attacker), "the knife is not cooling down when it is sharpened afresh");
             sharpen();
+        }
+
+        /**
+         * Checks that the knife cools down for exactly {@code ticks} (the players are never ticked, so a cooldown
+         * stands still), then takes it off, so that the next raise of the knife is not refused for it.
+         * 检查小刀的冷却恰为 {@code ticks} 刻（玩家从不被 tick，冷却因此停在原处），然后将其移除，使下一次举刀不会因它被拒绝。
+         */
+        void takeCooldown(int ticks, String what) {
+            int left = cooldownTicks(attacker);
+            check(left == ticks, what + ": expected " + ticks + " ticks of cooldown but was " + left);
+            attacker.getItemCooldownManager().remove(WatheItems.KNIFE);
+            check(!cooling(attacker), "the test took the cooldown off again");
+        }
+
+        /**
+         * Runs the stance's server ticks until it is down and returns how many it took (at most a little more than a
+         * stance lasts). / 执行架势的服务端刻直到它放下，并返回所用的刻数（至多比一次架势的时长略多）。
+         */
+        int runOut() {
+            int ticks = 0;
+            while (stance.isActive() && ticks <= BladeRules.STANCE_TICKS) {
+                stance.serverTick();
+                ticks++;
+            }
+            check(!stance.isActive(), "the stance ran out");
+            return ticks;
+        }
+
+        /**
+         * The attacker's hotbar packet for {@code slot}, through vanilla's own handler
+         * ({@code ServerPlayNetworkHandler.onUpdateSelectedSlot}) and every hook on it.
+         * 攻击者选择 {@code slot} 的快捷栏数据包，经由原版自身的处理器（{@code ServerPlayNetworkHandler.onUpdateSelectedSlot}）及其上的
+         * 全部钩子。
+         */
+        void selectSlot(int slot) {
+            attacker.networkHandler.onUpdateSelectedSlot(new UpdateSelectedSlotC2SPacket(slot));
+            check(attacker.getInventory().selectedSlot == slot, "the hotbar packet selected slot " + slot);
         }
 
         /** The attacker's stab packet at the victim, through Wathe's receiver. / 攻击者刺向受害者的数据包，经由 Wathe 的接收器。 */
         void stab() {
             new KnifeStabPayload.Receiver().receive(new KnifeStabPayload(victim.getId()), new Sender(attacker));
+        }
+
+        /**
+         * Sharpens afresh at a whole victim and lands one stance stab at the chest (85 → 15) that the victim survives;
+         * the stance is left up. / 对满血的受害者重新磨刀，并在胸部落下一次受害者承受得住的架势刺击（85 → 15）；架势保持举起。
+         */
+        void sharpenAndStabOnce() {
+            body.restoreAll();
+            check(!cooling(attacker) && !stance.isActive(), "the knife is down and not cooling before it is sharpened");
+            sharpen();
+            aim(attacker, feet, CHEST_UP);
+            stab();
+            checkPool(body, "one stance stab at a whole chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
+            check(stance.isActive() && !cooling(attacker), "a stab the victim survived keeps the stance and costs nothing yet");
+        }
+
+        /**
+         * Three stance stabs one server tick apart that the whole victim survives: the chest (85 → 15), the abdomen
+         * (70 → 0) and a leg (65 → 0, its last 5 points overflowing to the rest), 210 points in all. The stance has to
+         * be up; it is left in the tick of the third stab, still up.
+         * 间隔一个服务端刻的三次架势刺击，满血的受害者都承受得住：胸部（85 → 15）、腹部（70 → 0）与一条腿（65 → 0，最后 5 点溢出到
+         * 其余部位），共 210 点。调用时架势须已举起；结束时停在第三刺的那一刻，架势仍举着。
+         */
+        void threeStabs(String who) {
+            aim(attacker, feet, CHEST_UP);
+            stab();
+            checkPool(body, who + ": the first stance stab, at the chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
+            stance.serverTick();
+            aim(attacker, feet, ABDOMEN_UP);
+            stab();
+            checkPool(body, who + ": the second stance stab, at the abdomen", 35, 15, 0, 60, 60, 65, 65, 20, 20);
+            stance.serverTick();
+            check(stance.isActive(), who + ": the stance holds after two stabs");
+            aim(attacker, feet, LEG_UP);
+            stab();
+            check(body.totalHealth() == BodyHealthRules.TOTAL_MAX - 3 * 70 && body.health(BodyPart.HEAD) > 0
+                            && body.health(BodyPart.CHEST) > 0 && !game.isPlayerDead(victim.getUuid()),
+                    who + ": the third stance stab, at a leg, takes 70 more and kills nobody: "
+                            + Arrays.toString(values(body)));
+            check(stance.isActive(), who + ": the stance is still up in the tick of its third stab");
         }
 
         /** Brings a dead player back into the round, whole and where the victim stands. / 让死亡的玩家回到对局，状态完整并站回原位。 */
@@ -1546,9 +2289,14 @@ public final class KnifeBladeGameTest implements FabricGameTest {
         check(player.getAttackCooldownProgress(0.0F) >= 1.0F, "the attack is fully charged");
     }
 
-    /** Stands the player in the test structure, facing west. / 让玩家站在测试结构中，面朝西。 */
+    /**
+     * Stands the player in the test structure, facing west, far enough in that the attacker's eyes, two blocks west,
+     * are inside it too: the Kunai and the Dual-Faced blades pick their target with a ray that blocks stop (as in
+     * {@code BladeWeaponsGameTest}). / 让玩家站在测试结构中、面朝西，且足够靠里，使西侧两格处攻击者的眼睛同样位于结构内：苦无与
+     * 双面人的刀刃用会被方块挡住的射线选靶（与 {@code BladeWeaponsGameTest} 相同）。
+     */
     private static Vec3d stand(TestContext context, ServerPlayerEntity player) {
-        Vec3d feet = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(1, 2, 1)));
+        Vec3d feet = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(3, 2, 1)));
         player.setPosition(feet);
         player.setYaw(VICTIM_YAW);
         player.setHeadYaw(VICTIM_YAW);
@@ -1572,6 +2320,11 @@ public final class KnifeBladeGameTest implements FabricGameTest {
         attacker.setHeadYaw(STRIKER_YAW);
         // A positive pitch looks down. / 俯仰角为正表示向下看。
         attacker.setPitch((float) Math.toDegrees(Math.atan2(eyeUp - targetUp, STRIKE_DISTANCE)));
+        // ProjectileUtil.getCollision (the Kunai's and the Dual-Faced blades' pick) reads the look of the previous
+        // tick; this player is never ticked. / ProjectileUtil.getCollision（苦无与双面人刀刃的选靶）读取上一刻的视线；这个玩家从不被 tick。
+        attacker.prevYaw = attacker.getYaw();
+        attacker.prevHeadYaw = attacker.getYaw();
+        attacker.prevPitch = attacker.getPitch();
         check(attacker.getEyePos().distanceTo(eyes) < 1.0e-6, "the attacker's eyes are where the test put them");
     }
 
@@ -1587,6 +2340,28 @@ public final class KnifeBladeGameTest implements FabricGameTest {
 
     private static boolean cooling(ServerPlayerEntity player) {
         return player.getItemCooldownManager().isCoolingDown(WatheItems.KNIFE);
+    }
+
+    /** The knife's cooldown left, in ticks, read exactly; 0 when none. / 小刀剩余的冷却刻数（精确读取）；没有时为 0。 */
+    private static int cooldownTicks(ServerPlayerEntity player) {
+        return ExactItemCooldowns.remainingTicks(player, WatheItems.KNIFE);
+    }
+
+    /**
+     * What a knife kill would cost {@code attacker} right now: Wathe's knife cooldown, 0 for a holder who pays none.
+     * 此刻 {@code attacker} 用小刀击杀一次的代价：Wathe 的小刀冷却；不付冷却的持有者为 0。
+     */
+    private static int killCooldown(ServerPlayerEntity attacker) {
+        return NonPlayerTargetWeapons.knifeStabCooldownTicks(attacker);
+    }
+
+    /**
+     * The owner's price of a stance with {@code stabs} stabs (2026-12-03), worked out here by hand rather than read from
+     * {@code BladeRules}: 33 % of the kill cooldown per stab, rounded up.
+     * 所有者给出的 {@code stabs} 刺架势的代价（2026-12-03），在此手工算出而不读取 {@code BladeRules}：每刺击杀冷却的 33%，向上取整。
+     */
+    private static int stabsShare(int stabs, int killCooldown) {
+        return (killCooldown * 33 * stabs + 99) / 100;
     }
 
     private static int[] values(BodyHealthComponent body) {

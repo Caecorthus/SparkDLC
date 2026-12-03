@@ -79,7 +79,9 @@ import java.util.function.Supplier;
  * Vendetta's, the Cross Sword's and the Swordfish's stab handlers), with health mode on and off. Checked for each:
  * the part struck, the damage through armour, a lethal blow that kills with the weapon's own death reason, a wound
  * that costs nothing and punishes nobody, a shield that absorbs the whole blow and costs what a kill costs, and that
- * with health mode off the weapon kills outright as before. None of these weapons pierces a shield.
+ * with health mode off the weapon kills outright as before. None of these weapons pierces a shield. Since the owner's
+ * rule of 2026-12-03 also: a stance of the Swordfish, the Vendetta knife or the Cross Sword takes three stabs and,
+ * since a kill with these three costs no cooldown, costs none itself; the always-ready Kunai has no such limit.
  *
  * <p>The harness is that of {@code KnifeBladeGameTest}: real server players that never join, a faked running round,
  * one server task per test and a {@code finally} that puts every global back; the victim is put into the world for
@@ -89,7 +91,8 @@ import java.util.function.Supplier;
  * 继 Wathe 小刀之后接入刀刃机制的四把刀（所有者，2026-11-30）：苦无、复仇刀、十字剑与剑鱼，各自经由其真实的服务端路径（苦无的
  * {@code use}，复仇刀、十字剑与剑鱼的刺击处理器），血量模式开启与关闭两种情况。逐一检验：击中的部位、经过护甲的伤害、以武器
  * 自身死因击杀的致命一击、不付出任何代价也不惩罚任何人的伤势、整个吸收这一击并付出击杀代价的护盾，以及血量模式关闭时武器照旧
- * 直接击杀。这些武器都不穿透护盾。
+ * 直接击杀。这些武器都不穿透护盾。依所有者 2026-12-03 的规则还检验：剑鱼、复仇刀或十字剑的一次架势只能刺三刀，且由于用这三把刀
+ * 击杀不付冷却，架势本身也不付；随时可刺的苦无没有这一限制。
  *
  * <p>测试支架沿用 {@code KnifeBladeGameTest}：从未加入的真实服务端玩家、伪造的进行中对局、每个测试一个服务器任务，并在
  * {@code finally} 中恢复所有全局状态；受害者在测试期间被放入世界以供服务端自身选靶，攻击者的架势通过调用组件的
@@ -995,6 +998,182 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
         context.complete();
     }
 
+    // ---- Three stabs per stance (owner, 2026-12-03) / 一次架势三刺（所有者，2026-12-03） ----
+
+    /**
+     * The Swordfish's stance takes three stabs (owner, 2026-12-03, "一次举刀最多只能刺 3 次"): three stance stabs at a
+     * leg in successive server ticks land 70 points each on a victim who survives them (the first empties the leg, the
+     * rest overflows over the body); the stance is still up after the third and ends at the next server tick, long
+     * before its 200 ticks; a fourth stab in a later tick deals nothing. A kill with the fish costs no cooldown, so
+     * neither does its stance: the fish is not cooling down, neither the wounds nor the refused stab consumed it, and
+     * it is sharpened again at once into a new stance whose first stab lands.
+     * 剑鱼的架势只能刺三刀（所有者，2026-12-03，“一次举刀最多只能刺 3 次”）：在连续服务端刻内刺向腿部的三次架势刺击各造成 70 点
+     * 伤害，受害者全部承受住（第一刺打空那条腿，其余溢出到全身）；第三刺之后架势仍在，并在下一个服务端刻结束，远早于其 200 刻；
+     * 之后某一刻的第四刺不造成任何伤害。用剑鱼击杀不付冷却，因此它的架势同样不付：剑鱼没有进入冷却，伤势与被拒绝的那一刺都没有
+     * 消耗它，并且可以立刻再次磨好，新架势的第一刺照常落下。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theSwordfishStanceTakesThreeStabsAndLeavesNoCooldown(TestContext context) {
+        Round on = new Round(context, "fish_three", SparkDlcItems::swordfish);
+        try {
+            on.begin(true, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            on.join();
+            ItemStack fish = on.attacker.getMainHandStack();
+            aim(on.attacker, on.feet, LEG_UP);
+            on.sharpen(11);
+            threeStanceStabs(on, () -> SwordfishStabService.use(on.attacker, on.victim.getId()), 70, "Swordfish");
+            check(on.attacker.getMainHandStack() == fish && fish.getCount() == 1,
+                    "neither the wounds nor the refused fourth stab consumed the fish");
+            check(!on.dead(on.attacker), "nobody died, so nobody is punished");
+
+            on.sharpen(11);
+            SwordfishStabService.use(on.attacker, on.victim.getId());
+            check(on.body.totalHealth() == WHOLE - 4 * 70 && !on.dead(on.victim) && on.stance.isActive(),
+                    "the new stance stabs again: " + Arrays.toString(values(on.body)));
+        } finally {
+            on.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Vendetta knife's stance takes three stabs too (owner, 2026-12-03), here for the active Vendetta, whom Wathe
+     * records dead and whom the knife's own rule lets raise it: three stance stabs at the bound killer's leg land 70
+     * each on a killer who survives them and leave the once-per-round knife unspent and in her hand; the stance ends at
+     * the server tick after the third and leaves no cooldown (her kill costs none); a fourth stab deals nothing and
+     * spends nothing; she sharpens again at once.
+     * 复仇刀的架势同样只能刺三刀（所有者，2026-12-03），这里针对被 Wathe 记为死亡、凭刀自身规则举起架势的激活仇杀客：刺向绑定杀手
+     * 腿部的三次架势刺击各造成 70 点伤害，杀手全部承受住，每局一次的刀不被用掉，仍在她手中；架势在第三刺之后的服务端刻结束，不留下
+     * 冷却（她的击杀不付冷却）；第四刺不造成伤害，也不消耗任何东西；她可以立刻再次磨刀。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theVendettaStanceTakesThreeStabsAndSpendsNothing(TestContext context) {
+        Round on = new Round(context, "vendetta_three", SparkDlcItems::vendettaKnife);
+        try {
+            on.begin(true, SparkDlcRoles.vendetta(), WatheRoles.KILLER);
+            on.join();
+            on.vendetta();
+            VendettaPlayerComponent bond = VendettaPlayerComponent.KEY.get(on.attacker);
+            aim(on.attacker, on.feet, LEG_UP);
+            on.sharpen(10);
+            threeStanceStabs(on, () -> VendettaKnifeService.use(on.attacker, on.victim.getId()), 70, "Vendetta knife");
+            check(bond.isKnifeAvailable() && on.attacker.getMainHandStack().isOf(SparkDlcItems.vendettaKnife()),
+                    "the wounds and the refused fourth stab leave the once-per-round knife unspent and in her hand");
+
+            on.sharpen(10);
+            check(!on.cooling(), "she sharpens again at once");
+        } finally {
+            on.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Cross Sword's stance takes three stabs (owner, 2026-12-03), here in a duel, where its blows cost nothing:
+     * three stance stabs at the duel target's leg land 120 each on a target who survives them; the stance ends at the
+     * server tick after the third and leaves no cooldown; a fourth stab deals nothing; the sword is sharpened again at
+     * once.
+     * 十字剑的架势只能刺三刀（所有者，2026-12-03），这里在决斗中，决斗一击不付出任何代价：刺向决斗目标腿部的三次架势刺击各造成
+     * 120 点伤害，目标全部承受住；架势在第三刺之后的服务端刻结束，不留下冷却；第四刺不造成伤害；剑可以立刻再次磨好。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCrossSwordStanceTakesThreeDuelStabsAndLeavesNoCooldown(TestContext context) {
+        Round on = new Round(context, "cross_three", SparkDlcItems::crossSword);
+        try {
+            on.begin(true, SparkDlcRoles.knight(), WatheRoles.KILLER);
+            on.join();
+            on.duel(on.victim.getUuid());
+            aim(on.attacker, on.feet, LEG_UP);
+            on.sharpen(11);
+            threeStanceStabs(on, () -> crossSwordStab(on.attacker, on.victim), 120, "Cross Sword");
+
+            on.sharpen(11);
+            check(!on.cooling(), "the sword is sharpened again at once");
+        } finally {
+            on.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Kunai is always ready and has no stance, so the three-stab limit of a stance (owner, 2026-12-03) is not its:
+     * four stabs at a leg in four successive server ticks all land, 100 each, on a victim who survives them, with no
+     * stance raised and no cooldown; the fifth, at the head, kills, and only that kill pays the Kunai's 30 s cooldown.
+     * 苦无随时可刺、没有架势，因此架势的三刺限制（所有者，2026-12-03）不适用于它：在连续四个服务端刻内刺向腿部的四刺全部落下，
+     * 各 100 点，受害者全部承受住，既不举起架势也不进入冷却；第五刺刺中头部击杀，只有这次击杀才付出苦无的 30 秒冷却。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theKunaiHasNoStanceAndNoStabLimit(TestContext context) {
+        Round on = new Round(context, "kunai_many", SparkDlcItems::ninjaKnife);
+        try {
+            on.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            on.join();
+            aim(on.attacker, on.feet, LEG_UP);
+            for (int stabs = 1; stabs <= 4; stabs++) {
+                on.use(Hand.MAIN_HAND);
+                check(on.body.totalHealth() == WHOLE - stabs * 100 && on.legEmptied() && !on.dead(on.victim),
+                        "Kunai stab " + stabs + " lands 100 and the victim lives: " + Arrays.toString(values(on.body)));
+                check(!on.stance.isActive() && !on.cooling(),
+                        "Kunai stab " + stabs + " raises no stance and starts no cooldown");
+                on.stance.serverTick();
+            }
+            aim(on.attacker, on.feet, HEAD_UP);
+            on.use(Hand.MAIN_HAND);
+            check(on.dead(on.victim), "the fifth stab, at the head, kills");
+            on.checkBody(on.victim, SparkDlcDeathReasons.NINJA_KNIFE_KILL);
+            check(on.cooling(), "only the kill pays the 30 s cooldown");
+        } finally {
+            on.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A stance of a blade whose kill costs no cooldown costs none either (owner, 2026-12-03), also when it ends without
+     * a stab: for the Swordfish, the Cross Sword (raised outside a duel, which any living holder may) and the Vendetta
+     * knife (in a living civilian's hand), a kill costs this holder no cooldown, a stance with no stab runs out after
+     * its 200 ticks and leaves no cooldown, the blade is sharpened again at once, and that stance, ended early
+     * ({@code BladeStance.end}), leaves none either.
+     * 击杀不付冷却的刀，其架势同样不付（所有者，2026-12-03），一刺未出就结束时亦然：剑鱼、十字剑（在决斗之外举起，任何存活持有者
+     * 都可以）与复仇刀（在存活平民手中），该持有者击杀不付冷却；一刺未出的架势在 200 刻后耗尽且不留下冷却，刀可以立刻再次磨好，
+     * 这次架势被提前结束（{@code BladeStance.end}）时同样不留下冷却。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void anIdleStanceOfABladeWhoseKillCostsNoCooldownLeavesNone(TestContext context) {
+        List<Supplier<Item>> blades = List.of(SparkDlcItems::swordfish, SparkDlcItems::crossSword,
+                SparkDlcItems::vendettaKnife);
+        List<String> names = List.of("Swordfish", "Cross Sword", "Vendetta knife");
+        int[] windups = {11, 11, 10};
+        for (int index = 0; index < blades.size(); index++) {
+            String name = names.get(index);
+            Round round = new Round(context, "idle_stance_" + index, blades.get(index));
+            try {
+                round.begin(true, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+                BladeProfile profile = BladeProfiles.of(round.attacker.getMainHandStack());
+                check(profile != null && profile.killCooldownTicks(round.attacker, round.attacker.getMainHandStack()) == 0,
+                        "a kill with the " + name + " costs its holder no cooldown");
+                round.sharpen(windups[index]);
+                round.attacker.stopUsingItem();
+                for (int tick = 1; tick < BladeRules.STANCE_TICKS; tick++) {
+                    round.stance.serverTick();
+                }
+                check(round.stance.isActive() && round.stance.ticksLeft() == 1,
+                        "199 ticks later one tick of the " + name + " stance is left: " + round.stance.ticksLeft());
+                round.stance.serverTick();
+                check(!round.stance.isActive(), "the " + name + " stance runs out after 200 ticks");
+                check(!round.cooling(), "a " + name + " stance that ran out with no stab leaves no cooldown");
+
+                round.sharpen(windups[index]);
+                BladeStance.end(round.attacker);
+                check(!round.stance.isActive() && !round.cooling(),
+                        "a " + name + " stance ended early with no stab leaves no cooldown either");
+            } finally {
+                round.restore();
+            }
+        }
+        context.complete();
+    }
+
     // ---- The Feather Blade / 羽刃 ----
 
     /**
@@ -1076,6 +1255,39 @@ public final class BladeWeaponsGameTest implements FabricGameTest {
         } catch (ReflectiveOperationException failure) {
             throw new GameTestException("cannot reach the Cross Sword's stab handler: " + failure);
         }
+    }
+
+    /**
+     * The owner's three stabs of one stance (2026-12-03), for a blade whose kill costs no cooldown, raised and aimed
+     * at a leg of a whole victim: each of three {@code stab}s in successive server ticks lands {@code points} and the
+     * victim lives; the stance is still up after the third and ends at the next server tick, long before its time,
+     * leaving no cooldown on the blade; a fourth stab right after deals nothing.
+     * 所有者规定的一次架势三刺（2026-12-03），针对击杀不付冷却、已举起并瞄准完好受害者腿部的刀：连续服务端刻中的三次
+     * {@code stab} 各造成 {@code points} 点伤害，受害者存活；第三刺之后架势仍在，并在下一个服务端刻结束，远未到时，且不在刀上留下
+     * 冷却；紧随其后的第四刺不造成任何伤害。
+     */
+    private static void threeStanceStabs(Round round, Runnable stab, int points, String blade) {
+        check(BladeRules.STABS_PER_STANCE == 3, "the owner's limit is three stabs: " + BladeRules.STABS_PER_STANCE);
+        for (int stabs = 1; stabs <= 3; stabs++) {
+            stab.run();
+            check(round.body.totalHealth() == WHOLE - stabs * points && round.legEmptied() && !round.dead(round.victim),
+                    blade + " stance stab " + stabs + " lands " + points + " and the victim lives: "
+                            + Arrays.toString(values(round.body)));
+            check(round.stance.isActive() && round.stance.ticksLeft() == BladeRules.STANCE_TICKS - (stabs - 1),
+                    "the " + blade + " stance is up after stab " + stabs + ": " + round.stance.ticksLeft());
+            check(!round.cooling(), blade + " stab " + stabs + " starts no cooldown");
+            if (stabs < 3) {
+                round.stance.serverTick();
+            }
+        }
+        round.stance.serverTick();
+        check(!round.stance.isActive(), "the server tick after the third stab ends the " + blade + " stance");
+        check(!round.cooling(), "a kill with the " + blade + " costs no cooldown, so its stance leaves none");
+        stab.run();
+        check(round.body.totalHealth() == WHOLE - 3 * points && !round.dead(round.victim),
+                "a fourth " + blade + " stab in a later tick deals nothing: " + Arrays.toString(values(round.body)));
+        check(!round.stance.isActive() && !round.cooling(),
+                "the refused " + blade + " stab raises nothing and costs nothing");
     }
 
     /**

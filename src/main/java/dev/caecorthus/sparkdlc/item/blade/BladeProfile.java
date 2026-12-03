@@ -16,7 +16,8 @@ import java.util.function.Predicate;
  * deals the attack damage its stack carries, {@code health.MeleeAttackDamage}), how far its stab reaches, the death
  * reason of its kills, how long it has to be held to be sharpened and for how long it then stays raised, who
  * sharpens it at once by pressing the use key, who stabs with it without any stance, what a lethal plain click costs,
- * and who wields it in the round. A profile is data and callbacks; the shared code ({@link BladeStance},
+ * what cooldown a kill with it costs (which prices the end of a stance, {@link BladeRules#stanceCooldownTicks}), and who
+ * wields it in the round. A profile is data and callbacks; the shared code ({@link BladeStance},
  * {@link BladeStrike}) knows no weapon and no role. The weapon's own feature builds its profile and registers it in
  * {@link BladeProfiles} at start-up.
  *
@@ -25,8 +26,8 @@ import java.util.function.Predicate;
  *
  * 刀刃机制（{@link BladeRules}）中的一把武器：对应哪些物品堆、刺击造成多少伤害（普通左键造成其物品堆携带的攻击伤害，
  * {@code health.MeleeAttackDamage}）、刺击够得着多远、击杀所用的死因、
- * 需要按住多久才算磨好以及之后保持举起多久、谁按下使用键即可立刻磨好、谁不必进入架势即可刺出、致命的普通左键要付出什么，以及谁在
- * 对局中持用它。
+ * 需要按住多久才算磨好以及之后保持举起多久、谁按下使用键即可立刻磨好、谁不必进入架势即可刺出、致命的普通左键要付出什么、
+ * 用它击杀一次要付出多少冷却（架势结束时据此计价，{@link BladeRules#stanceCooldownTicks}），以及谁在对局中持用它。
  * 配置只是数据与回调；共用代码
  * （{@link BladeStance}、{@link BladeStrike}）不涉及任何武器或职业。武器所属的功能在启动时构造配置并登记到
  * {@link BladeProfiles}。
@@ -45,6 +46,7 @@ public final class BladeProfile {
     private final Predicate<PlayerEntity> alwaysReady;
     private final BiPredicate<PlayerEntity, ItemStack> raisesInStance;
     private final PlainClick plainClick;
+    private final KillCooldown killCooldown;
     private final Predicate<PlayerEntity> wielder;
 
     private BladeProfile(Builder builder) {
@@ -58,6 +60,7 @@ public final class BladeProfile {
         this.alwaysReady = builder.alwaysReady;
         this.raisesInStance = builder.raisesInStance;
         this.plainClick = builder.plainClick;
+        this.killCooldown = builder.killCooldown;
         this.wielder = builder.wielder;
     }
 
@@ -156,6 +159,19 @@ public final class BladeProfile {
         return holder != null && GameFunctions.isPlayerPlayingAndAlive(holder) && !holder.isSpectator();
     }
 
+    /**
+     * Server only: the item cooldown, in ticks, that a kill with {@code blade} (a stack of this weapon) would cost
+     * {@code holder} right now; 0 when a kill costs no item cooldown (a weapon that is spent, has none or keeps its own
+     * timer, a holder who pays none). It prices the end of a stance ({@link BladeRules#stanceCooldownTicks}); the
+     * weapon's own kill path still pays its kill.
+     * 仅服务端：此刻 {@code holder} 用 {@code blade}（这把武器的一个物品堆）击杀一次所要付出的物品冷却刻数；击杀不付物品冷却时为 0
+     * （会被消耗、没有冷却或使用自己计时的武器，不付冷却的持有者）。架势结束时据此计价（{@link BladeRules#stanceCooldownTicks}）；
+     * 击杀本身仍由武器自己的击杀路径支付。
+     */
+    public int killCooldownTicks(ServerPlayerEntity holder, ItemStack blade) {
+        return Math.max(0, killCooldown.ticks(holder, blade));
+    }
+
     /** What a plain click of {@code attacker} on {@code victim} costs. / {@code attacker} 对 {@code victim} 的普通左键要付出什么。 */
     PlainClick.Landed beginPlainClick(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
         return plainClick.begin(attacker, victim);
@@ -165,6 +181,12 @@ public final class BladeProfile {
     @FunctionalInterface
     public interface Windup {
         int ticks(PlayerEntity holder, ItemStack stack);
+    }
+
+    /** See {@link #killCooldownTicks}. / 见 {@link #killCooldownTicks}。 */
+    @FunctionalInterface
+    public interface KillCooldown {
+        int ticks(ServerPlayerEntity holder, ItemStack blade);
     }
 
     /**
@@ -203,6 +225,7 @@ public final class BladeProfile {
         private Predicate<PlayerEntity> alwaysReady = holder -> false;
         private BiPredicate<PlayerEntity, ItemStack> raisesInStance = (holder, stack) -> false;
         private PlainClick plainClick = (attacker, victim) -> PlainClick.NOTHING;
+        private KillCooldown killCooldown = (holder, blade) -> 0;
         private Predicate<PlayerEntity> wielder = BladeProfile::playingAndAlive;
 
         private Builder(Predicate<ItemStack> blade, Identifier deathReason) {
@@ -258,6 +281,15 @@ public final class BladeProfile {
 
         public Builder plainClick(PlainClick plainClick) {
             this.plainClick = Objects.requireNonNull(plainClick, "plainClick");
+            return this;
+        }
+
+        /**
+         * The cooldown a kill with the weapon costs its holder ({@link BladeProfile#killCooldownTicks}); unset, none.
+         * 用这把武器击杀一次要付出的冷却（{@link BladeProfile#killCooldownTicks}）；未设置即没有。
+         */
+        public Builder killCooldown(KillCooldown killCooldown) {
+            this.killCooldown = Objects.requireNonNull(killCooldown, "killCooldown");
             return this;
         }
 

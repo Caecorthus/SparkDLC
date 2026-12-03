@@ -3,7 +3,8 @@ package dev.caecorthus.sparkdlc.item.blade;
 /**
  * The numbers and the pure decisions of the blade mechanic, which exists only where the body-health pool applies
  * ({@code health.BodyDamageService.applies}): a plain left-click is a light flat hit, holding right-click sharpens
- * the blade, and a sharpened blade stays raised for a while in which every left-click stabs for its full damage.
+ * the blade, and a sharpened blade stays raised for a while in which a left-click stabs for its full damage, three
+ * times at most; a stance that ends without a kill leaves a cooldown ({@link #stanceCooldownTicks}).
  * Damage is in vanilla points (×10 on the pool). Each weapon is a {@link BladeProfile} that carries its own numbers
  * from here; nothing in this class knows a player, an item or a round.
  *
@@ -14,7 +15,8 @@ package dev.caecorthus.sparkdlc.item.blade;
  * and the Swordfish ({@code role.civilian.fisher.swordfish.SwordfishStabService}).</p>
  *
  * 刀刃机制的数值与纯判定。该机制只在部位血量池适用时存在（{@code health.BodyDamageService.applies}）：普通左键是一次轻微的
- * 固定伤害，按住右键是“磨刀”，磨好的刀会保持举起一段时间，其间每次左键都以全额伤害刺出。伤害以原版点数计（落到血量池时 ×10）。
+ * 固定伤害，按住右键是“磨刀”，磨好的刀会保持举起一段时间，其间左键以全额伤害刺出，最多三次；没有击杀而结束的架势会留下冷却
+ * （{@link #stanceCooldownTicks}）。伤害以原版点数计（落到血量池时 ×10）。
  * 每把武器是一个 {@link BladeProfile}，从这里取得自己的数值；本类不涉及玩家、物品或对局。
  *
  * <p>以下为所有者给定的数值（伤害表，2026-11-30）。刺击由各自的配置读取，普通左键即其物品的主手攻击伤害属性
@@ -25,6 +27,24 @@ package dev.caecorthus.sparkdlc.item.blade;
 public final class BladeRules {
     /** How long a sharpened blade stays raised: 10 s. / 磨好的刀保持举起的时长：10 秒。 */
     public static final int STANCE_TICKS = 200;
+
+    /**
+     * How many stabs one stance allows (owner, 2026-12-03, "一次举刀最多只能刺 3 次"); the stance ends with the last.
+     * 一次架势允许的刺击次数（所有者，2026-12-03，“一次举刀最多只能刺 3 次”）；最后一刺之后架势结束。
+     */
+    public static final int STABS_PER_STANCE = 3;
+    /**
+     * The cooldown a stance leaves when it ends without a single stab: 10 s (owner, 2026-12-03, "如果一次都没刺那 10s
+     * 后还能举刀"). / 一次都没刺的架势结束后留下的冷却：10 秒（所有者，2026-12-03，“如果一次都没刺那 10s 后还能举刀”）。
+     */
+    public static final int IDLE_STANCE_COOLDOWN_TICKS = 200;
+    /**
+     * The share of the weapon's kill cooldown that each stab of a stance costs when the stance ends, in percent
+     * (owner, 2026-12-03, "刺一次在举刀时间结束后给正常 cd 的 33%", and per stab: one 33 %, two 66 %, three 99 %).
+     * 架势结束时，架势中每一刺折合武器击杀冷却的百分比（所有者，2026-12-03，“刺一次在举刀时间结束后给正常 cd 的 33%”，按刺累加：
+     * 一刺 33%，两刺 66%，三刺 99%）。
+     */
+    public static final int STAB_COOLDOWN_PERCENT = 33;
 
     /** Wathe knife, plain left-click: 1 body point. / Wathe 小刀普通左键：1 点部位伤害。 */
     public static final float KNIFE_PLAIN_DAMAGE = 0.1F;
@@ -149,13 +169,46 @@ public final class BladeRules {
     /**
      * Whether a stab at a victim the pool covers is accepted: the blade is in the hand that stabs (for a stance, the
      * hand it was raised in) and not cooling down,
-     * the holder is in the stance or always ready, and has not stabbed in this server tick yet.
-     * 刺向血量池覆盖的受害者的一刺是否被接受：刀在出刺的那只手中（架势须为举起它的那只手）且未在冷却、持有者处于架势或随时可刺，
-     * 并且本服务端刻内尚未刺过。
+     * the holder is in the stance with a stab of it left ({@code stanceStabsLeft}, {@link #hasStabsLeft}) or always
+     * ready, and has not stabbed in this server tick yet.
+     * 刺向血量池覆盖的受害者的一刺是否被接受：刀在出刺的那只手中（架势须为举起它的那只手）且未在冷却、持有者处于架势且该架势
+     * 还剩刺击次数（{@code stanceStabsLeft}，{@link #hasStabsLeft}）或随时可刺，并且本服务端刻内尚未刺过。
      */
-    public static boolean acceptsStab(boolean holdsBlade, boolean coolingDown, boolean inStance, boolean alwaysReady,
-                                      boolean struckThisTick) {
-        return holdsBlade && !coolingDown && (inStance || alwaysReady) && !struckThisTick;
+    public static boolean acceptsStab(boolean holdsBlade, boolean coolingDown, boolean inStance,
+                                      boolean stanceStabsLeft, boolean alwaysReady, boolean struckThisTick) {
+        return holdsBlade && !coolingDown && ((inStance && stanceStabsLeft) || alwaysReady) && !struckThisTick;
+    }
+
+    /**
+     * Whether a stance in which {@code stabs} stabs were accepted allows another ({@link #STABS_PER_STANCE}).
+     * 已接受 {@code stabs} 次刺击的架势是否还允许再刺一次（{@link #STABS_PER_STANCE}）。
+     */
+    public static boolean hasStabsLeft(int stabs) {
+        return stabs < STABS_PER_STANCE;
+    }
+
+    /**
+     * The cooldown, in ticks, that a stance leaves on its blade when it ends by anything but a blow that costs what a
+     * kill costs (that blow pays the weapon's own kill cost instead): {@code killCooldownTicks} is what a kill would
+     * cost this holder with this weapon right now. Where a kill costs no cooldown (a weapon that has none, or a holder
+     * who pays none: creative, Loose Ends, the Veteran, an instant-knife Coroner) the stance costs none either (owner,
+     * 2026-12-03). Otherwise a stance without a stab costs {@link #IDLE_STANCE_COOLDOWN_TICKS}, and one with stabs
+     * costs {@link #STAB_COOLDOWN_PERCENT} of the kill cooldown per stab (at most {@link #STABS_PER_STANCE}), rounded up.
+     * 架势以“付出击杀代价的一击”以外的任何方式结束时在其刀上留下的冷却刻数（那一击改为支付武器自身的击杀代价）：
+     * {@code killCooldownTicks} 是此刻该持有者用这把武器击杀一次要付出的冷却。击杀不付冷却之处（没有冷却的武器，或不付冷却的
+     * 持有者：创造模式、Loose Ends、老兵、验尸官瞬刀）架势同样不付（所有者，2026-12-03）。其余情况下，一刺未出的架势付
+     * {@link #IDLE_STANCE_COOLDOWN_TICKS}，有刺击的架势按每刺 {@link #STAB_COOLDOWN_PERCENT}% 的击杀冷却计（至多
+     * {@link #STABS_PER_STANCE} 刺），向上取整。
+     */
+    public static int stanceCooldownTicks(int stabs, int killCooldownTicks) {
+        if (killCooldownTicks <= 0) {
+            return 0;
+        }
+        if (stabs <= 0) {
+            return IDLE_STANCE_COOLDOWN_TICKS;
+        }
+        long percent = (long) Math.min(stabs, STABS_PER_STANCE) * STAB_COOLDOWN_PERCENT;
+        return (int) ((killCooldownTicks * percent + 99L) / 100L);
     }
 
     /**

@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.role.NonPlayerTargetWeapons;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranRules;
+import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedWeapons;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -52,6 +53,11 @@ import org.jetbrains.annotations.Nullable;
  * use, everybody else Wathe's knife cooldown. So does a click or a stab that a shield absorbed whole (owner,
  * 2026-11-30); one an immunity voided costs nothing.</p>
  *
+ * <p>A stance allows three stabs, and one that ends without a kill leaves a cooldown on the knife (owner, 2026-12-03,
+ * {@code BladeRules.stanceCooldownTicks}): 10 s when it saw no stab, 33 % of the knife's kill cooldown per stab
+ * ({@code NonPlayerTargetWeapons.knifeStabCooldownTicks}); none for the holders whose kills cost no cooldown, nor for the
+ * Dancer and Oath blades, whose kills skip the native knife cooldown ({@link #killCooldownTicks}).</p>
+ *
  * 作为刀刃（{@code item.blade}）的 Wathe 小刀：它的配置，以及小刀刺击的每条服务端路径都要问的两个问题。路径本身留在原处：
  * Wathe 的 {@code KnifeStabPayload} 接收器（{@code mixin.item.knife.KnifeStabPayloadBladeMixin}）与对该接收器的接管
  * （{@code VeteranKnifeService} 中的老兵与验尸官瞬发刀、{@code SilencerKnifeService} 中的静语者），外加魔术师对录制刺击的回放。
@@ -70,6 +76,10 @@ import org.jetbrains.annotations.Nullable;
  * 没有人能不经架势用小刀刺出。狭路相逢的持有者在架势期间仍可再次举刀，因为那次举刀就是该词条的格挡。致命的普通左键与致命的
  * 刺击付出相同的代价：老兵扣一次次数，其他人进入 Wathe 的小刀冷却。被护盾整个吸收的左键或刺击同样如此（所有者，2026-11-30）；
  * 被免疫判为无效的则不付出任何代价。</p>
+ *
+ * <p>一次架势允许刺三刀；没有击杀而结束的架势会在小刀上留下冷却（所有者，2026-12-03，{@code BladeRules.stanceCooldownTicks}）：
+ * 一刺未出 10 秒，每刺小刀击杀冷却的 33%（{@code NonPlayerTargetWeapons.knifeStabCooldownTicks}）；击杀不付冷却的持有者
+ * 同样不付；舞者之刃与影誓刀也不付——它们的击杀跳过原生小刀冷却（{@link #killCooldownTicks}）。</p>
  */
 public final class WatheKnife {
     /**
@@ -88,6 +98,7 @@ public final class WatheKnife {
             .sharpenedAtOnceBy(WatheKnife::sharpensInstantly)
             .raisesInStance(SparkTraitsApi::raisesKnifeAsGuard)
             .plainClick(WatheKnife::beginPlainClick)
+            .killCooldown(WatheKnife::killCooldownTicks)
             .build();
 
     private static boolean registered;
@@ -146,14 +157,14 @@ public final class WatheKnife {
     /**
      * Whether a knife stab of {@code attacker} at {@code victim} must be dropped: the blade mechanic governs it (it would
      * land on the pool and does not go through a stand-in) and the attacker is not in the stance, does not hold the knife
-     * in the hand the stance was raised in (main or off, {@code BladeStance.bladeHand}), has it cooling down, or already
-     * stabbed in this server tick ({@code BladeStrike.refusesStab}, which also takes an accepted stab). False, with
-     * nothing touched, for a stab the mechanic does not govern. Ask once per stab, after the path's own target checks
-     * and before its parry, record and costs.
+     * in the hand the stance was raised in (main or off, {@code BladeStance.bladeHand}), has it cooling down, has used
+     * the stance's three stabs, or already stabbed in this server tick ({@code BladeStrike.refusesStab}, which also takes
+     * and counts an accepted stab). False, with nothing touched, for a stab the mechanic does not govern. Ask once per
+     * stab, after the path's own target checks and before its parry, record and costs.
      * {@code attacker} 刺向 {@code victim} 的一刺是否必须丢弃：刀刃机制管辖它（它会落在血量池上且不经由替身），而攻击者不在架势中、
-     * 举起架势的那只手（主手或副手，{@code BladeStance.bladeHand}）中没有持刀、刀在冷却中，或本服务端刻内已经刺过
-     * （{@code BladeStrike.refusesStab}，同时占用被接受的一刺）。机制不管辖的刺击返回 false，且不改动任何状态。每次刺击询问一次，
-     * 位于该路径自身的目标检查之后、其格挡、记录与各项代价之前。
+     * 举起架势的那只手（主手或副手，{@code BladeStance.bladeHand}）中没有持刀、刀在冷却中、架势的三刺已用完，或本服务端刻内已经
+     * 刺过（{@code BladeStrike.refusesStab}，同时占用并计入被接受的一刺）。机制不管辖的刺击返回 false，且不改动任何状态。每次刺击
+     * 询问一次，位于该路径自身的目标检查之后、其格挡、记录与各项代价之前。
      */
     public static boolean refusesStab(ServerPlayerEntity attacker, ServerPlayerEntity victim, boolean standIn) {
         return BladeStrike.refusesStab(attacker, victim, PROFILE, standIn);
@@ -221,6 +232,19 @@ public final class WatheKnife {
                 .strike(kill);
         struck[0] = true;
         return blow;
+    }
+
+    /**
+     * The knife cooldown a kill with {@code blade} costs {@code holder} now, which prices the end of a stance: Wathe's
+     * ({@code NonPlayerTargetWeapons.knifeStabCooldownTicks}), and none for the Dual-Faced blades whose kills skip the
+     * native knife cooldown, the Dancer and Oath blades ({@code DualFacedWeapons.killSkipsNativeCooldown}; the Oath
+     * blade keeps its own timer). Reads the stack, never the role.
+     * {@code holder} 此刻用 {@code blade} 击杀一次所付的小刀冷却，架势结束时据此计价：Wathe 的
+     * （{@code NonPlayerTargetWeapons.knifeStabCooldownTicks}）；击杀跳过原生小刀冷却的双面人之刃——舞者之刃与影誓刀——没有
+     * （{@code DualFacedWeapons.killSkipsNativeCooldown}；影誓刀使用自己的计时）。只读取物品堆，从不读取职业。
+     */
+    private static int killCooldownTicks(ServerPlayerEntity holder, ItemStack blade) {
+        return DualFacedWeapons.killSkipsNativeCooldown(blade) ? 0 : NonPlayerTargetWeapons.knifeStabCooldownTicks(holder);
     }
 
     private static BladeProfile.PlainClick.Landed beginPlainClick(ServerPlayerEntity attacker,

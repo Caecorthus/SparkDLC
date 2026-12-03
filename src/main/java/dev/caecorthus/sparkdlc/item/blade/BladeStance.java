@@ -33,14 +33,19 @@ import org.jetbrains.annotations.Nullable;
  * hand the mechanic reads, the blade cooling down, the holder dead or out of the round, the body-health system
  * switched off):</p>
  * <ul>
- * <li>a lethal blow, from {@link BladeStrike};</li>
+ * <li>a blow that costs what a kill costs, from {@link BladeStrike} ({@link #endAfterAKill});</li>
  * <li>an item use that is cancelled instead of released or finished: {@code mixin.item.blade.LivingEntityBladeStanceMixin}
  * calls {@link #end} from {@code LivingEntity.clearActiveItem} unless vanilla is ending the use in the ordinary way
- * ({@code stopUsingItem}, {@code consumeItem}). That is the path every stun, feign, session and parry already takes
- * to lower a raised knife without a release, and a hotbar or hand swap takes it too;</li>
+ * ({@code stopUsingItem}, {@code consumeItem}) or the clear cancels nothing ({@link #clearCancellingNothing}: vanilla's
+ * hotbar packet with no use running). That is the path every stun, feign, session and parry already takes to lower a
+ * raised knife without a release, and a hotbar or hand swap during a use takes it too;</li>
  * <li>the few lock sites that clear an item use only while one runs call {@link #end} themselves, because a stance
  * outlives the use that raised it.</li>
  * </ul>
+ *
+ * <p>Every end but the stance's own kill leaves the stance's own cooldown on the blade (owner, 2026-12-03: 10 s after
+ * no stab, 33 % of the kill cooldown per stab; {@link BladeRules#stanceCooldownTicks}), and the stance ends by itself
+ * after its {@link BladeRules#STABS_PER_STANCE}th stab.</p>
  *
  * 磨好的刀的举刀架势——供其他代码查询与结束；状态及其服务端刻在 {@link BladeStanceComponent}。不涉及任何武器或职业。
  *
@@ -57,12 +62,16 @@ import org.jetbrains.annotations.Nullable;
  * <p>除自身的刻（时间耗尽、刀不再位于其手中、原快捷栏格，或那只手不再是机制读取的手、刀进入冷却、持有者死亡或离开对局、部位血量
  * 系统被关闭）之外，结束架势的还有：</p>
  * <ul>
- * <li>致命一击，由 {@link BladeStrike} 触发；</li>
+ * <li>付出击杀代价的一击，由 {@link BladeStrike} 触发（{@link #endAfterAKill}）；</li>
  * <li>被取消（而非松手或用完）的物品使用：{@code mixin.item.blade.LivingEntityBladeStanceMixin} 在
  * {@code LivingEntity.clearActiveItem} 处调用 {@link #end}，除非是原版在以正常方式结束使用（{@code stopUsingItem}、
- * {@code consumeItem}）。所有眩晕、假死、会话与格挡本来就走这条路径来放下举起的刀而不触发松手，切换快捷栏或换手同样如此；</li>
+ * {@code consumeItem}），或这次清除并未取消任何东西（{@link #clearCancellingNothing}：未在使用物品时原版的快捷栏数据包）。所有眩晕、
+ * 假死、会话与格挡本来就走这条路径来放下举起的刀而不触发松手，使用期间切换快捷栏或换手同样如此；</li>
  * <li>少数只在物品使用进行时才清除它的锁定点会自行调用 {@link #end}，因为架势比举起它的那次使用活得更久。</li>
  * </ul>
+ *
+ * <p>除架势自己的击杀之外，每一种结束都会在刀上留下架势自己的冷却（所有者，2026-12-03：一刺未出 10 秒，每刺 33% 的击杀
+ * 冷却；{@link BladeRules#stanceCooldownTicks}）；架势在第 {@link BladeRules#STABS_PER_STANCE} 刺之后自行结束。</p>
  */
 public final class BladeStance {
     private static boolean registered;
@@ -97,13 +106,64 @@ public final class BladeStance {
     }
 
     /**
-     * Server only: ends the stance of {@code player} at once; nothing when there is none.
-     * 仅服务端：立即结束 {@code player} 的架势；不在架势中时不做任何事。
+     * Server only: ends the stance of {@code player} at once, which leaves the stance's cooldown on its blade
+     * ({@link BladeRules#stanceCooldownTicks}); nothing when there is none. A blow that costs a kill ends it with
+     * {@link #endAfterAKill} instead.
+     * 仅服务端：立即结束 {@code player} 的架势，并在其刀上留下架势的冷却（{@link BladeRules#stanceCooldownTicks}）；不在架势中时
+     * 不做任何事。付出击杀代价的一击改用 {@link #endAfterAKill} 结束它。
      */
     public static void end(@Nullable PlayerEntity player) {
         if (player instanceof ServerPlayerEntity) {
-            BladeStanceComponent.KEY.get(player).end();
+            BladeStanceComponent.KEY.get(player).end(false);
         }
+    }
+
+    /**
+     * Server only: ends the stance of {@code player} after a blow of {@code profile} that costs what a kill costs.
+     * When that blow is the stance's own stab ({@code ownStab}: aimed by {@code player} now, not a replay, and the
+     * stance was raised with {@code profile}) the weapon pays the kill (its cooldown, a counted use) and the stance
+     * leaves no cooldown of its own; a kill with anything else lowers the stance at the stance's price, as
+     * {@link #end} does. Nothing when there is none.
+     * 仅服务端：在 {@code profile} 的一次付出击杀代价的一击之后结束 {@code player} 的架势。若那一击是架势自己的一刺
+     * （{@code ownStab}：由 {@code player} 此刻亲手瞄准而非回放，且架势正是用 {@code profile} 举起的），击杀由武器支付（冷却、计次），
+     * 架势不再留下自己的冷却；用其他任何东西完成的击杀则按架势的价格放下它，与 {@link #end} 相同。不在架势中时不做任何事。
+     */
+    public static void endAfterAKill(@Nullable PlayerEntity player, BladeProfile profile, boolean ownStab) {
+        if (player instanceof ServerPlayerEntity) {
+            BladeStanceComponent.KEY.get(player).endAfterAKill(profile, ownStab);
+        }
+    }
+
+    /** Server thread only: how many item-use clears that cancel no use are running. / 仅服务端线程：正在执行的、不取消任何使用的清除层数。 */
+    private static int clearsCancellingNothing;
+
+    /**
+     * Server only: runs {@code clear}, a {@code clearActiveItem()} of a player who is using no item, as one that ends
+     * no stance. Vanilla's hotbar packet ({@code ServerPlayNetworkHandler.onUpdateSelectedSlot}) clears the active
+     * item on every slot change of a player whose active hand is the main hand, which is every player using nothing;
+     * cancelling nothing, that clear must not end an off-hand stance (a main-hand one ends by its own tick, its slot
+     * left behind). {@code mixin.item.blade.ServerPlayNetworkHandlerBladeStanceMixin} calls it.
+     * 仅服务端：执行 {@code clear}——对一名未在使用任何物品的玩家的 {@code clearActiveItem()}——且不因它结束架势。原版快捷栏数据包
+     * （{@code ServerPlayNetworkHandler.onUpdateSelectedSlot}）在活动手为主手的玩家每次切换格子时都会清除活动物品，而这包括所有
+     * 未在使用物品的玩家；这样的清除没有取消任何东西，不应结束副手架势（主手架势会因离开原格子由其自身的刻结束）。
+     * 由 {@code mixin.item.blade.ServerPlayNetworkHandlerBladeStanceMixin} 调用。
+     */
+    public static void clearCancellingNothing(Runnable clear) {
+        clearsCancellingNothing++;
+        try {
+            clear.run();
+        } finally {
+            clearsCancellingNothing--;
+        }
+    }
+
+    /**
+     * Server only: whether a {@link #clearCancellingNothing} clear is running, which
+     * {@code mixin.item.blade.LivingEntityBladeStanceMixin} lets pass. / 仅服务端：是否正在执行
+     * {@link #clearCancellingNothing} 的清除；{@code mixin.item.blade.LivingEntityBladeStanceMixin} 对它放行。
+     */
+    public static boolean isClearCancellingNothing() {
+        return clearsCancellingNothing > 0;
     }
 
     /**

@@ -250,18 +250,20 @@ public final class BladeStrike {
      * Whether {@code attacker} may stab a victim the pool covers right now, and if so takes the stab: the profile's
      * blade is in the hand the mechanic reads ({@link BladeStance#bladeHand}: the main hand, or the off hand when only
      * it holds a blade) and not cooling down, the attacker is in the stance raised with it in that hand or always
-     * ready, and has not stabbed since the last server tick ({@link BladeRules#acceptsStab}). A stab that arrives while
+     * ready, the stance has a stab left ({@link BladeRules#STABS_PER_STANCE}; an accepted stance stab is counted), and
+     * the attacker has not stabbed since the last server tick ({@link BladeRules#acceptsStab}). A stab that arrives while
      * the blade's charge is still held and would be complete at a release raises the stance first
      * ({@link BladeStanceComponent#stabbed}). An accepted stab ends
      * the item use the blade may still be held in, as the release that used to precede a stab did; the stance goes
-     * on. Call once per stab, after the weapon's own target checks and before anything that a refused stab must not
+     * on, until the server tick after its last stab. Call once per stab, after the weapon's own target checks and before anything that a refused stab must not
      * spend (a parry, a record, a use). A stab packet names no hand (Wathe's {@code KnifeStabPayload} has only a
      * target), so the hand is the one the stance was raised in.
      * {@code attacker} 此刻能否刺向血量池覆盖的受害者；可以时同时占用这一刺：配置对应的刀在机制读取的那只手中
      * （{@link BladeStance#bladeHand}：主手，或只有副手持刀时的副手）且未在冷却，攻击者处于在那只手中用它举起的架势中或随时可刺，
-     * 并且自上一个服务端刻以来尚未刺过（{@link BladeRules#acceptsStab}）。刀的蓄力仍被按住、且在松手时已算完成时到达的刺击，
+     * 该架势还剩刺击次数（{@link BladeRules#STABS_PER_STANCE}；被接受的架势刺击会被计数），并且自上一个服务端刻以来尚未刺过
+     * （{@link BladeRules#acceptsStab}）。刀的蓄力仍被按住、且在松手时已算完成时到达的刺击，
      * 会先举起架势（{@link BladeStanceComponent#stabbed}）。被接受的刺击会结束刀可能仍处于的物品使用，如同以往
-     * 刺击之前的松手；架势继续。每次刺击调用一次，位于武器自身的目标检查之后、任何不应被一次遭拒的刺击消耗的东西（格挡、记录、
+     * 刺击之前的松手；架势继续，直到其最后一刺之后的那个服务端刻。每次刺击调用一次，位于武器自身的目标检查之后、任何不应被一次遭拒的刺击消耗的东西（格挡、记录、
      * 次数）之前。刺击数据包不携带手（Wathe 的 {@code KnifeStabPayload} 只有目标），因此出刺的手就是举起架势的那只手。
      */
     public static boolean accepts(ServerPlayerEntity attacker, BladeProfile profile) {
@@ -281,15 +283,22 @@ public final class BladeStrike {
         // A stab sent the moment the client's own count of a held charge was full raises the stance it stands for.
         // 客户端对按住的蓄力刚计满时发出的一刺，会举起它所代表的架势。
         stance.stabbed(profile, hand);
+        boolean fromStance = stance.isRaisedWith(profile, hand);
         if (!BladeRules.acceptsStab(
                 profile.matches(held),
                 attacker.getItemCooldownManager().isCoolingDown(held.getItem()),
-                stance.isRaisedWith(profile, hand),
+                fromStance,
+                stance.hasStabsLeft(),
                 profile.alwaysReady(attacker),
                 stance.struckThisTick())) {
             return false;
         }
         stance.takeStrike();
+        if (fromStance) {
+            // One of the stance's three stabs, whatever then answers it (a parry, an immunity, a wound, a kill).
+            // 架势三刺中的一刺，无论随后由什么作答（格挡、免疫、致伤、击杀）。
+            stance.countStab();
+        }
         if (attacker.isUsingItem() && profile.matches(attacker.getActiveItem())) {
             // An ordinary end of the use: the stance survives it (BladeStance). / 以正常方式结束使用：架势不受影响（BladeStance）。
             attacker.stopUsingItem();
@@ -383,6 +392,7 @@ public final class BladeStrike {
          */
         public AttackOutcome strike(Runnable kill) {
             ServerWorld world = victim.getServerWorld();
+            boolean ownStab = shooter == attacker;
             Vec3d end = start.add(direction.multiply(profile.reach()));
             BodyPart part = BodyHitboxes.resolve(shooter, victim, start, end).part();
             BodyHit.Builder hit = BodyHit
@@ -391,10 +401,13 @@ public final class BladeStrike {
                     .from(start)
                     .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
                     // Owner, 2026-11-30: a blow that costs a kill ends the stance; a wound and a voided blow do not.
-                    // 所有者，2026-11-30：付出击杀代价的一击结束架势；伤势与被判无效的一击不会。
+                    // It is the stance's own kill, which leaves no stance price, only when the attacker aimed this
+                    // stab now (a replay has no shooter).
+                    // 所有者，2026-11-30：付出击杀代价的一击结束架势；伤势与被判无效的一击不会。只有攻击者此刻亲手瞄准的
+                    // 这一刺才算架势自己的击杀，不留架势代价（回放没有射手）。
                     .onOutcome(outcome -> {
                         if (outcome.costsAKill()) {
-                            BladeStance.end(attacker);
+                            BladeStance.endAfterAKill(attacker, profile, ownStab);
                         }
                     });
             for (Consumer<BodyHit.Builder> consequence : owed) {
@@ -475,7 +488,7 @@ public final class BladeStrike {
             }
             landed.landed(costsAKill);
             if (costsAKill) {
-                BladeStance.end(attacker);
+                BladeStance.endAfterAKill(attacker, profile, true);
             }
             settled = true;
         }

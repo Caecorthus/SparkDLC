@@ -4709,6 +4709,13 @@ terminal outcomes; the Otherworld's grant of the Peachwood Sword and its take-ba
 lifecycle of the mechanic, read from `SpecterOtherworldComponent`, never from the holder); the Black Raven's starter
 blade with its 60 s opening cooldown, and the friendly-fire punishment of a mark, which reads the marker's faction
 after the kill (`BlackRavenMarkPunishment`), not on the use.
+The blade stance's price (owner 2026-12-03: three stabs a stance; 10 s after a stance without a stab, 33 % of the kill
+cooldown per stab) reads no role of its own: it is priced from what a kill with the raised stack costs its holder
+(`BladeProfile.killCooldownTicks`). For the Wathe knife that is the existing kill-cooldown formula
+(`NonPlayerTargetWeapons.knifeStabCooldownTicks`), whose exemptions for the Veteran and an instant-knife Coroner
+disguise (with creative and Loose Ends) predate the price and are the knife's kill cost, not a use gate; the owner
+ruled that those holders pay no stance cooldown either. The Dancer and Oath blades of the Dual-Faced are priced from
+their stack (`DualFacedWeapons.killSkipsNativeCooldown`): none, as their kills skip the native knife cooldown.
 Gear that is no longer stripped: the Bandit revolver with its parts and rounds (`BanditRevolverService.reconcile`
 only grants; `handleAction` and `BanditRevolverShotService.authorizedRevolver` ask playing-and-alive, creative
 exempt); the serial pistols (`SerialPistolGuardService.mayHold` = playing and alive, asked by the per-tick sweep

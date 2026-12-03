@@ -22,6 +22,8 @@ import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAmmoType;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerShieldLayers;
+import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
+import dev.caecorthus.sparkdlc.role.killer.dream.DreamStrengthFixture;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedCurtainShieldFixture;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerShieldFixture;
@@ -401,6 +403,66 @@ public final class ShieldHitGameTest implements FabricGameTest {
             checkLayers(victim, "behind the Democracy Shield", true, 2, true, true, 2, 2);
             lowerShield(victim);
             disarmLayers(victim);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Dream's brewed strength on the pool (2026-12-03): while it lasts each of his hits pierces one layer, as
+     * each of his kills does at kill time, so one psycho layer is spent and the hit lands, and of two layers the
+     * second absorbs it. Without the strength, or once he is no longer the Dream, the same hit is absorbed. An AXMC
+     * shot inside its own pierce scope keeps that scope's budget, even a budget of none, as its kill keeps the scope.
+     * 部位血量池上巨幕的药水力量（2026-12-03）：持续期间他的每一击击穿一层，与击杀时他的每次击杀一致，因此一层疯魔护甲被消耗且
+     * 这一击落下；两层时第二层接下它。没有力量、或他已不再是巨幕时，同样的一击被吸收。处于自身穿透作用域内的 AXMC 射击保留该
+     * 作用域的额度，哪怕额度为零，与其击杀保留作用域一致。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theDreamsStrengthPiercesOneLayerOfEachHit(TestContext context) {
+        Round round = new Round(context, "dream");
+        try {
+            ServerPlayerEntity victim = round.victim;
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(true, WatheRoles.getRole(DreamRole.ID), WatheRoles.CIVILIAN);
+            round.body.restoreAll();
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
+            psycho.psychoTicks = 200;
+
+            psycho.armour = 1;
+            BodyHitOutcome outcome = click(victim, attacker);
+            check(outcome == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
+                    "without the strength one psycho layer absorbs the Dream's click: " + outcome);
+            checkPool(round.body, "an absorbed click leaves the pool whole", WHOLE);
+
+            DreamStrengthFixture.grant(attacker);
+            check(DreamRole.strengthActive(attacker), "the strength is up");
+            psycho.armour = 1;
+            outcome = click(victim, attacker);
+            check(outcome == BodyHitOutcome.WOUNDED && psycho.getArmour() == 0,
+                    "with the strength the click pierces the one layer and lands: " + outcome);
+            checkPool(round.body, "the click that pierced", 35, 84, 70, 60, 60, 65, 65, 20, 20);
+
+            round.body.restoreAll();
+            psycho.armour = 2;
+            outcome = click(victim, attacker);
+            check(outcome == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
+                    "with the strength one layer is pierced and the second absorbs: " + outcome);
+            checkPool(round.body, "two layers take the strong click", WHOLE);
+
+            psycho.armour = 1;
+            outcome = axmc(victim, attacker, UsecAmmoType.FMJ, 0);
+            check(outcome == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
+                    "an AXMC shot keeps its own scope's budget of none: " + outcome);
+
+            round.game.addRole(attacker, WatheRoles.KILLER);
+            check(!DreamRole.strengthActive(attacker), "the strength is the Dream's own");
+            psycho.armour = 1;
+            outcome = click(victim, attacker);
+            check(outcome == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
+                    "once he is no longer the Dream the layer absorbs his click: " + outcome);
+            psycho.psychoTicks = 0;
+            psycho.armour = 0;
         } finally {
             round.restore();
         }

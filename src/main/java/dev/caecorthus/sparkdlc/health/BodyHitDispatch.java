@@ -91,7 +91,18 @@ public final class BodyHitDispatch {
      */
     public static Decision decide(List<? extends BodyHitRule> immunities, List<? extends BodyHitRule> shields,
                                   BodyHit hit) {
-        Tally tally = new Tally(hit.pierce());
+        return decide(immunities, shields, hit, hit.pierce());
+    }
+
+    /**
+     * {@link #decide(List, List, BodyHit)} with the hit's pierce budget given: its own {@link BodyHit#pierce()} raised
+     * by the pierce floors ({@link BodyHitPierceFloor}), which {@link BodyDamageService} works out.
+     * 给定这一击穿透额度的 {@link #decide(List, List, BodyHit)}：即其自身的 {@link BodyHit#pierce()} 经穿透下限
+     * （{@link BodyHitPierceFloor}）提升后的值，由 {@link BodyDamageService} 算出。
+     */
+    public static Decision decide(List<? extends BodyHitRule> immunities, List<? extends BodyHitRule> shields,
+                                  BodyHit hit, int pierce) {
+        Tally tally = new Tally(Math.max(0, pierce));
         Verdict verdict = ask(immunities, hit, tally);
         boolean shieldsAsked = false;
         if (verdict == Verdict.LANDS && hit.offeredToShields()) {

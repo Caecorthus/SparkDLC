@@ -513,6 +513,11 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.health.BodyDamageService.registerRepeat(
                 dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService::repeatsShieldedHit);
 
+        // Pierce floors (2026-12-03): the Dream's brewed strength makes each of his hits pierce at least one layer,
+        // as each of his kills does at kill time. The largest floor wins, so their order does not matter.
+        // 穿透下限（2026-12-03）：巨幕的药水力量使他的每一击至少击穿一层，与击杀时他的每次击杀一致。取最大的下限，因此顺序无关紧要。
+        dev.caecorthus.sparkdlc.role.killer.dream.DreamRole.registerHitPierce();
+
         // Last of the immunities, vanilla Resistance on the pool (owner revision 2026-12-01; the R-03 serum gives
         // Resistance II): every hit on a player with Resistance, from any source, gets vanilla's factor
         // max(0, 1 − 0.2 × (amplifier + 1)) on every part and goes on, except a source vanilla's Resistance lets

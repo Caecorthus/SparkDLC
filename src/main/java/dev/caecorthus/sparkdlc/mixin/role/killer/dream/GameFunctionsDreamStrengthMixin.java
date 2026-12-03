@@ -14,9 +14,11 @@ import org.spongepowered.asm.mixin.Mixin;
  * Wathe seam: while the Dream's brewed strength lasts, each non-forced kill he makes runs inside a one-layer
  * {@code UsecShieldPierce} scope with no round, keyed to that kill's own reason, so exactly one shield layer
  * (psycho armour, whiskey / Iron Man, Guardian Angel and the other pierce-aware layers) is pierced. A kill already
- * inside a scope (an AXMC shot) keeps that scope. / Wathe 接缝：巨幕的药水力量持续期间，他发起的每次非强制击杀都在一个
+ * inside a scope (an AXMC shot) keeps that scope. On the body-health pool, where shields answer each hit before its
+ * kill, the same layer comes from {@code DreamRole.strengthPierce}. / Wathe 接缝：巨幕的药水力量持续期间，他发起的每次非强制击杀都在一个
  * 不带弹种、以该次击杀自身死因为键、预算为一层的 {@code UsecShieldPierce} 作用域内执行，因此恰好击穿一层护盾（疯魔护甲、
- * 威士忌 / 铁人、守护天使及其他支持穿透的护盾层）。已处于作用域内的击杀（AXMC 射击）保持原作用域。
+ * 威士忌 / 铁人、守护天使及其他支持穿透的护盾层）。已处于作用域内的击杀（AXMC 射击）保持原作用域。在部位血量池上，护盾在每一击的击杀之前就已作答，同样的一层由
+ * {@code DreamRole.strengthPierce} 提供。
  */
 @Mixin(value = GameFunctions.class, remap = false)
 public abstract class GameFunctionsDreamStrengthMixin {

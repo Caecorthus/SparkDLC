@@ -146,6 +146,7 @@ public final class BodyDamageService {
     private static final List<BodyHitRule> IMMUNITIES = new CopyOnWriteArrayList<>();
     private static final List<BodyHitRule> SHIELDS = new CopyOnWriteArrayList<>();
     private static final List<BodyHitRepeat> REPEATS = new CopyOnWriteArrayList<>();
+    private static final List<BodyHitPierceFloor> PIERCE_FLOORS = new CopyOnWriteArrayList<>();
     private static final List<BodyWoundListener> WOUND_LISTENERS = new CopyOnWriteArrayList<>();
     /** True while a repeated hit lands, so the repeat is never repeated. / 重复的一击落下期间为真，使其不再被重复。 */
     private static final ThreadLocal<Boolean> REPEATING = ThreadLocal.withInitial(() -> false);
@@ -213,6 +214,28 @@ public final class BodyDamageService {
      */
     public static void registerRepeat(BodyHitRepeat rule) {
         REPEATS.add(Objects.requireNonNull(rule, "rule"));
+    }
+
+    /**
+     * Adds a pierce floor ({@link BodyHitPierceFloor}): asked once about every hit the rules are asked about; the
+     * hit's pierce budget at the shield stage is the largest of its own {@link BodyHit#pierce()} and every floor. The
+     * order does not matter. Called at start-up, from {@code SparkDLC#registerBodyHitRules}, by the feature that owns
+     * it.
+     * 添加一条穿透下限（{@link BodyHitPierceFloor}）：凡询问规则的受击都会就它询问一次；护盾阶段这一击的穿透额度取其自身的
+     * {@link BodyHit#pierce()} 与所有下限中的最大值。顺序无关紧要。由拥有它的功能在启动时经 {@code SparkDLC#registerBodyHitRules}
+     * 调用。
+     */
+    public static void registerPierceFloor(BodyHitPierceFloor rule) {
+        PIERCE_FLOORS.add(Objects.requireNonNull(rule, "rule"));
+    }
+
+    /** The hit's own pierce, raised to the largest floor. / 这一击自身的穿透，提升到最大的下限。 */
+    private static int pierceOf(BodyHit hit) {
+        int pierce = hit.pierce();
+        for (BodyHitPierceFloor rule : PIERCE_FLOORS) {
+            pierce = Math.max(pierce, rule.floor(hit));
+        }
+        return pierce;
     }
 
     /**
@@ -402,7 +425,7 @@ public final class BodyDamageService {
         if (hit.condition()) {
             return landCondition(hit, kill);
         }
-        BodyHitDispatch.Decision decision = BodyHitDispatch.decide(IMMUNITIES, SHIELDS, hit);
+        BodyHitDispatch.Decision decision = BodyHitDispatch.decide(IMMUNITIES, SHIELDS, hit, pierceOf(hit));
         if (decision.verdict() == BodyHitDispatch.Verdict.VOIDED) {
             return BodyHitOutcome.VOIDED;
         }

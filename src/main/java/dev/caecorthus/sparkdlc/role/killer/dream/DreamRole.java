@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.role.killer.dream;
 
+import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import com.mojang.authlib.properties.PropertyMap;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
@@ -148,6 +151,34 @@ public final class DreamRole {
     public static boolean strengthActive(ServerPlayerEntity player) {
         State state = STATES.get(player.getUuid());
         return isActive(player) && state != null && state.strengthUntil > player.getWorld().getTime();
+    }
+
+    /**
+     * Registers the brewed strength on the body-health pool ({@link #strengthPierce}). Called once, from
+     * {@code SparkDLC#registerBodyHitRules}.
+     * 把药水力量注册到部位血量池上（{@link #strengthPierce}）。只由 {@code SparkDLC#registerBodyHitRules} 调用一次。
+     */
+    public static void registerHitPierce() {
+        BodyDamageService.registerPierceFloor(DreamRole::strengthPierce);
+    }
+
+    /**
+     * The brewed strength on the body-health pool: while it lasts, every hit the Dream lands on another player
+     * pierces at least one shield layer, as each kill he makes runs in a one-layer pierce scope at kill time
+     * ({@code GameFunctionsDreamStrengthMixin}; there shields answer a kill, here they answer each hit before it
+     * lands). A hit already inside a pierce scope (an AXMC shot) keeps that scope's budget, as its kill does.
+     * 部位血量池上的药水力量：持续期间，巨幕对其他玩家落下的每一击至少击穿一层护盾，与击杀时他的每次击杀都在一层的穿透作用域内
+     * 执行一致（{@code GameFunctionsDreamStrengthMixin}；那里护盾对击杀作答，这里护盾在每一击落下前作答）。已处于穿透作用域内的
+     * 受击（AXMC 射击）保留该作用域的额度，与其击杀一致。
+     */
+    static int strengthPierce(BodyHit hit) {
+        ServerPlayerEntity killer = hit.killer();
+        ServerPlayerEntity victim = hit.victim();
+        if (killer == null || killer == victim || !strengthActive(killer)
+                || UsecShieldPierce.isScoped(victim, killer, hit.deathReason())) {
+            return 0;
+        }
+        return 1;
     }
 
     static void grantStrength(ServerPlayerEntity player) {

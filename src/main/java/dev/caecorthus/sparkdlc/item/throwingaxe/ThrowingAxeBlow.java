@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.item.throwingaxe;
 
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import net.minecraft.entity.Entity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -12,17 +12,17 @@ import org.jetbrains.annotations.Nullable;
 /**
  * NoellesRoles' throwing axe on the body-health pool (owner, 2026-11-30). The axe pierces players: its server tick
  * hands every player its flight enters to its own {@code onEntityHit}, whose one Wathe kill call
- * ({@code mixin.item.throwingaxe.ThrowingAxeBodyHitMixin}, the innermost wrap of that call) becomes {@link #strike}:
- * where the pool covers the player, {@link ThrowingAxeRules#DAMAGE} on the part the flight enters, one hit per player,
- * and the axe flies on whatever became of it, as it does after a kill. Elsewhere (health mode off, a player outside
- * the round), and for a Raven Form crow's owner the axe reaches only through the crow ({@link #asStandIn}), the kill
- * call is what it was. The wraps around it (the Rys-T origin scope, the Judge's attribution scope, the S14 hit record)
+ * ({@code mixin.item.throwingaxe.ThrowingAxeBodyHitMixin}, the innermost wrap of that call) becomes {@link #strike},
+ * one attack of the attack core: where the pool covers the player, {@link ThrowingAxeRules#DAMAGE} on the part the
+ * flight enters, one hit per player, and the axe flies on whatever became of it, as it does after a kill. Elsewhere
+ * (health mode off, a player outside the round), and for a Raven Form crow's owner the axe reaches only through the crow
+ * ({@link #asStandIn}, an outright kill: {@code item.blade.BladeStrike}), it lands as the kill call it was. The wraps around it (the Rys-T origin scope, the Judge's attribution scope, the S14 hit record)
  * enclose the whole hit, so the shields are asked inside those scopes and the record reads the outcome.
  * NoellesRoles 飞斧作用于部位血量池（所有者，2026-11-30）。飞斧贯穿玩家：其服务端 tick 把飞行轨迹进入的每名玩家交给它自己的
  * {@code onEntityHit}，其中唯一的 Wathe 击杀调用（{@code mixin.item.throwingaxe.ThrowingAxeBodyHitMixin}，该调用最内层的包装）
- * 变为 {@link #strike}：血量池覆盖该玩家时，飞行轨迹进入的部位承受 {@link ThrowingAxeRules#DAMAGE}，每名玩家一次受击；无论
- * 结局如何，飞斧都与击杀之后一样继续飞行。其余情况（血量模式关闭、玩家不在对局中），以及飞斧只是经由乌鸦才触及的化鸦乌鸦主人
- * （{@link #asStandIn}），击杀调用保持原样。外层的包装（Rys-T 来源作用域、法官归因作用域、S14 命中记录）包住整次受击，因此护盾
+ * 变为攻击核心的一次攻击 {@link #strike}：血量池覆盖该玩家时，飞行轨迹进入的部位承受 {@link ThrowingAxeRules#DAMAGE}，每名
+ * 玩家一次受击；无论结局如何，飞斧都与击杀之后一样继续飞行。其余情况（血量模式关闭、玩家不在对局中），以及飞斧只是经由乌鸦才触及
+ * 的化鸦乌鸦主人（{@link #asStandIn}，直接击杀：{@code item.blade.BladeStrike}），作为原有的击杀调用落下。外层的包装（Rys-T 来源作用域、法官归因作用域、S14 命中记录）包住整次受击，因此护盾
  * 在这些作用域之内被询问，记录读到的是结局。
  */
 public final class ThrowingAxeBlow {
@@ -53,7 +53,8 @@ public final class ThrowingAxeBlow {
      * The axe's blow on {@code victim}: {@code kill} is the axe's own kill call for this victim, with {@code killer}
      * and {@code deathReason} the very objects it passes. {@code flight} is the step the sweep tested this tick, the
      * velocity the axe had at the top of its tick: every earlier hit of the same tick has already slowed the axe
-     * itself by 0.9. Where the pool does not apply, or inside {@link #asStandIn}, {@code kill} runs and that is all.
+     * itself by 0.9. One attack through the attack core: where the pool does not take it, or inside {@link #asStandIn},
+     * it lands as {@code kill}.
      * Otherwise the part the flight enters (the ray {@code flight} long on either side of the axe's position, before
      * this tick's move; the victim's current pose) takes {@link ThrowingAxeRules#DAMAGE} through the armour over it,
      * from one step back, and {@code kill} runs only if that leaves the pool lethal.
@@ -65,15 +66,11 @@ public final class ThrowingAxeBlow {
      */
     public static void strike(Entity axe, Vec3d flight, ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
                               Identifier deathReason, Runnable kill) {
-        if (STAND_IN.get()[0] > 0 || !BodyDamageService.applies(victim)) {
-            kill.run();
-            return;
-        }
         ServerWorld world = victim.getServerWorld();
-        BodyDamageService.land(BodyHit
+        BladeStrike.strike(BodyHit
                 .of(victim, world.getDamageSources().thrown(axe, killer), killer, deathReason)
                 .onProjectile(axe.getPos(), flight, ThrowingAxeRules.DAMAGE)
                 .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
-                .build(), kill);
+                .build(), STAND_IN.get()[0] > 0, kill);
     }
 }

@@ -8,10 +8,8 @@ import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponent;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
-import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.InnocentKnifeKillRules;
@@ -175,26 +173,13 @@ public final class UndercoverTomahawkService {
         attacker.getWorld().playSound(null, hitAt.x, hitAt.y, hitAt.z,
                 SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, SoundCategory.PLAYERS, 1.0F, 0.8F);
         ServerWorld world = attacker.getServerWorld();
-        Runnable kill = () -> GameFunctions.killPlayer(victim, true, attacker, DEATH_REASON);
-        // On the body-health pool (owner 2026-11-30) a direct hit is a body hit on the part the look strikes, this
-        // kill for a lethal pool; a Raven Form crow's owner is still killed outright, as by the knife.
-        // 部位血量池上（所有者 2026-11-30）直接命中是落在视线所击部位的部位受击，血量池致死时以此击杀；化鸦乌鸦的主人仍被
-        // 直接击杀，与小刀一致。
-        AttackOutcome outcome = null;
-        if (crowPos == null && BodyDamageService.applies(victim)) {
-            outcome = BodyDamageService.land(BodyHit
-                    .of(victim, world.getDamageSources().playerAttack(attacker), attacker, DEATH_REASON)
-                    .onLook(attacker, MeleeAttackDamage.of(held))
-                    .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
-                    .build(), kill);
-        } else {
-            kill.run();
-        }
-        // The kill cooldown follows every swing that reached the kill, also one a vest or shield stopped; on the pool
-        // one that cost what a kill costs (lethal, or a shield took it whole: "被挡也进冷却"), never a wound or a hit
-        // an immunity voided (the knife's rule).
-        // 击杀冷却跟随每一次到达击杀的挥砍，被背心或盾挡下也一样；血量池上则是付出击杀代价的一次（致死，或被护盾整个接下：
-        // 「被挡也进冷却」），未致死的伤势与被免疫判为无效的受击不进冷却（小刀的规则）。
+        // The kill cooldown follows every swing that costs what a kill costs: the kill ran (whatever became of the
+        // death, also when a vest or shield hook stopped it in classic mode), or a shield took the swing whole on the
+        // pool ("被挡也进冷却"); never a wound, nor a swing an immunity voided (the knife's rule, in both modes since
+        // 2026-12-03).
+        // 击杀冷却跟随每一次付出击杀代价的挥砍：击杀已执行（无论死亡结局如何，原模式下被背心或盾的钩子挡下也一样），或护盾在
+        // 血量池上整个接下了这一挥（「被挡也进冷却」）；未致死的伤势与被免疫判为无效的挥砍不进冷却（小刀的规则，自 2026-12-03 起
+        // 两种模式一致）。
         Runnable killCooldown = () -> {
             int cooldown = UndercoverRules.killCooldownTicks(WorldBlackoutComponent.KEY.get(world).isBlackoutActive());
             attacker.getItemCooldownManager().set(tomahawk, cooldown);
@@ -202,27 +187,29 @@ public final class UndercoverTomahawkService {
             // 记录下来以便之后熄灯时缩短；之后由 UndercoverService 管理。
             UndercoverPlayerComponent.KEY.get(attacker).setKillCooldownEndTick(world.getTime() + cooldown);
         };
-        // 小脑 only after a death that really happened, and never twice; on the pool never for a wound or a hit a
-        // shield took (owner 2026-11-30). / 只有确实死亡才小脑，且不会重复处死；血量池上伤势或被护盾接下的受击绝不小脑
-        // （所有者 2026-11-30）。
+        // 小脑 only after a death that really happened, and never twice; never for a wound or a hit a shield took
+        // (owner 2026-11-30). / 只有确实死亡才小脑，且不会重复处死；伤势或被护盾接下的受击绝不小脑（所有者 2026-11-30）。
         Runnable innocentKill = () -> {
             if (InnocentKnifeKillRules.shouldPunish(preKill, game.isPlayerDead(victim.getUuid()),
                     GameFunctions.isPlayerPlayingAndAlive(attacker))) {
                 GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
             }
         };
-        if (outcome == null) {
-            killCooldown.run();
-            innocentKill.run();
-            return;
-        }
-        // On the pool a swing the victim survived owes both for the day the victim dies of the bleeding it caused
-        // (owner 2026-12-02): the kill cooldown from that moment, on the tomahawk wherever it is, then the 小脑 rule
-        // with what was read before the swing.
-        // 血量池上，受害者承受住的一次挥砍把两者都欠到受害者因它引发的出血而死的那一天（所有者 2026-12-02）：击杀冷却从那一刻
-        // 起算，记在战术斧上（无论它在哪里），然后是使用挥砍之前读取的事实的小脑规则。
-        BodyConditions.whenKillIsPaid(outcome, attacker, victim, killCooldown);
-        BodyConditions.whenVictimDies(outcome, attacker, victim, innocentKill);
+        // One attack in both modes (2026-12-03): on the body-health pool (owner 2026-11-30) a direct hit is a body hit on
+        // the part the look strikes, this kill for a lethal pool, and a swing the victim survived owes both
+        // consequences for the day the victim dies of the bleeding it caused (owner 2026-12-02): the kill cooldown from
+        // that moment, on the tomahawk wherever it is, then the 小脑 rule with what was read before the swing. A Raven
+        // Form crow's owner is still killed outright, as by the knife.
+        // 两种模式下同一次攻击（2026-12-03）：部位血量池上（所有者 2026-11-30）直接命中是落在视线所击部位的部位受击，血量池致死时
+        // 以此击杀，受害者承受住的一次挥砍把两项后果欠到受害者因它引发的出血而死的那一天（所有者 2026-12-02）：击杀冷却从那一刻
+        // 起算，记在战术斧上（无论它在哪里），然后是使用挥砍之前读取的事实的小脑规则。化鸦乌鸦的主人仍被直接击杀，与小刀一致。
+        BladeStrike.strike(BodyHit
+                .of(victim, world.getDamageSources().playerAttack(attacker), attacker, DEATH_REASON)
+                .onLook(attacker, MeleeAttackDamage.of(held))
+                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .whenKillIsPaid(killCooldown)
+                .whenVictimDies(innocentKill)
+                .build(), crowPos != null, () -> GameFunctions.killPlayer(victim, true, attacker, DEATH_REASON));
     }
 
     /**

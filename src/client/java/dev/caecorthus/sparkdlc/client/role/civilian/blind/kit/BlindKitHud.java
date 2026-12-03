@@ -8,8 +8,6 @@ import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
-import dev.caecorthus.sparkdlc.role.civilian.blind.BlindParticipants;
-import dev.caecorthus.sparkdlc.role.civilian.blind.kit.BlindInventoryRules;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.WatheClient;
@@ -22,16 +20,15 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.text.Text;
 import net.minecraft.util.Language;
 
 /**
  * Draws the Blind's owner-only status lines ({@link BlindKitHudRules}) after the world, so they sit over the black
- * screen. Reads only the local player's own synced {@code sparkdlc:blind} countdowns, own vanilla cane cooldown (a
- * forced cooldown such as the Fiend aura can outlast the component's) and own inventory.
+ * screen. Reads only the local player's own synced {@code sparkdlc:blind} countdowns and own vanilla cane cooldown (a
+ * forced cooldown such as the Fiend aura can outlast the component's).
  * 在世界之后绘制盲人仅本人可见的状态行（{@link BlindKitHudRules}），因此显示在黑屏之上。只读取本地玩家自己同步的
- * {@code sparkdlc:blind} 倒计时、自己的原版盲杖冷却（魔人光环等强制冷却可能长于组件冷却）以及自己的背包。
+ * {@code sparkdlc:blind} 倒计时与自己的原版盲杖冷却（魔人光环等强制冷却可能长于组件冷却）。
  */
 final class BlindKitHud {
     private static boolean registered;
@@ -82,8 +79,7 @@ final class BlindKitHud {
                 Math.max(status.caneCooldownTicks(), ExactItemCooldowns.remainingTicks(player, SparkDlcItems.whiteCane())),
                 status.caneActiveTicks(),
                 status.attuneCooldownTicks(),
-                status.attuneActiveTicks(),
-                comTacState(player));
+                status.attuneActiveTicks());
         // Defensive: the shared bottom-right line draws only for an active witch skill id, which a Blind lacks.
         // 防御性处理：共享右下角技能行只在存在魔女技能 id 时绘制，而盲人没有。
         boolean sharedLineOccupied = WitchPlayerComponent.KEY.get(player).getActiveSkillId() != null;
@@ -150,19 +146,6 @@ final class BlindKitHud {
             args.add(seconds);
         }
         return Text.translatable(line.key(), args.toArray());
-    }
-
-    private static BlindKitHudRules.ComTac comTacState(ClientPlayerEntity player) {
-        if (BlindParticipants.wearsComTac(player)) {
-            return BlindKitHudRules.ComTac.WORN;
-        }
-        PlayerInventory inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.size(); slot++) {
-            if (BlindInventoryRules.isComTac(inventory.getStack(slot))) {
-                return BlindKitHudRules.ComTac.NOT_WORN;
-            }
-        }
-        return BlindKitHudRules.ComTac.NONE;
     }
 
     /** One built line: its Text, drawn width and lift-measuring width. / 一行构建结果：文本、绘制宽度与抬升测量宽度。 */

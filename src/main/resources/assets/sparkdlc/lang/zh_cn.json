@@ -2688,8 +2688,6 @@
   "hud.sparkdlc.blind.cane.ready": "%s就绪：右键敲击",
   "hud.sparkdlc.blind.cane.active": "%1$s敲击中：%2$s秒",
   "hud.sparkdlc.blind.cane.cooldown": "%1$s冷却中：%2$s秒",
-  "hud.sparkdlc.blind.comtac.worn": "ComTac VIII 已佩戴：听觉范围×3",
-  "hud.sparkdlc.blind.comtac.not_worn": "ComTac VIII 未佩戴",
   "item.sparkdlc.white_cane.tooltip.line1": "右键敲击：5秒内照亮周围15格，并显示5格内的玩家。",
   "item.sparkdlc.white_cane.tooltip.line2": "敲击结束后冷却10秒。别人也听得见敲击声。",
   "item.sparkdlc.comtac_viii.tooltip.line1": "戴在耳机槽：听觉范围×3，自身脚步照亮范围×3。",

@@ -2688,8 +2688,6 @@
   "hud.sparkdlc.blind.cane.ready": "%s ready: right-click",
   "hud.sparkdlc.blind.cane.active": "%1$s tapping: %2$ss",
   "hud.sparkdlc.blind.cane.cooldown": "%1$s cooling down: %2$ss",
-  "hud.sparkdlc.blind.comtac.worn": "ComTac VIII worn: hearing ×3",
-  "hud.sparkdlc.blind.comtac.not_worn": "ComTac VIII not worn",
   "item.sparkdlc.white_cane.tooltip.line1": "Right-click to tap: for 5 s it lights up 15 blocks around you and shows players within 5 blocks.",
   "item.sparkdlc.white_cane.tooltip.line2": "10 s cooldown after the tap ends. Others hear the tap.",
   "item.sparkdlc.comtac_viii.tooltip.line1": "Wear it in the headset slot: hearing range ×3, own footstep reveal ×3.",

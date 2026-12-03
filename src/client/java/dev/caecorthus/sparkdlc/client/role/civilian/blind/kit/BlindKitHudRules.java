@@ -2,20 +2,21 @@ package dev.caecorthus.sparkdlc.client.role.civilian.blind.kit;
 
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.caecorthus.sparkdlc.util.TickTime;
-import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Pure presentation rules of the Blind's owner-only HUD: the cane and Attune states (ready / active Ns / cooldown Ns)
- * and whether the ComTac VIII is worn. Text only and only the local player's own state, so it can never leak another
+ * Pure presentation rules of the Blind's owner-only HUD: the cane and Attune states (ready / active Ns / cooldown Ns).
+ * The ComTac VIII has no line: the owner dropped its worn / not-worn line on 2026-12-03, because armour status in this
+ * corner ran into the skill lines. Text only and only the local player's own state, so it can never leak another
  * player. Right-aligned in the bottom-right corner with the shared skill line's 5 px padding, Attune on the bottom row
  * (the Blind has no witch skill, so that row is normally free; if it is ever occupied the block moves up one line),
  * stacked upward with a 2 px gap. When the widest line would reach the centred hotbar column (narrow GUI widths), the
  * whole block is lifted above the hotbar, Wathe's stamina row and its cooldown number ({@code SeekerHudRules}
  * precedent). Role-owned presentation; never the witch skill inventory panel.
- * 盲人仅本人可见 HUD 的纯展示规则：盲杖与凝神状态（就绪 / 持续 N 秒 / 冷却 N 秒）以及是否戴着 ComTac VIII。只有文字，
- * 且只读本地玩家自己的状态，因此绝不会泄露其他玩家。在右下角右对齐，边距与共享技能行相同（5 像素），凝神位于最底行
+ * 盲人仅本人可见 HUD 的纯展示规则：盲杖与凝神状态（就绪 / 持续 N 秒 / 冷却 N 秒）。ComTac VIII 没有状态行：所有者于
+ * 2026-12-03 去掉了“已佩戴 / 未佩戴”一行，因为防具状态在这个角落会与技能行重叠。只有文字，且只读本地玩家自己的状态，
+ * 因此绝不会泄露其他玩家。在右下角右对齐，边距与共享技能行相同（5 像素），凝神位于最底行
  * （盲人没有魔女技能，该行通常空闲；若被占用则整体上移一行），自下而上堆叠，行距 2 像素。最宽的一行会伸入居中快捷栏列时
  * （GUI 较窄），整块抬升到快捷栏、Wathe 体力行及其冷却数字之上（参照 {@code SeekerHudRules}）。属于职业自有展示，
  * 从不使用魔女技能背包面板。
@@ -29,8 +30,6 @@ public final class BlindKitHudRules {
     public static final String CANE_READY_KEY = "hud.sparkdlc.blind.cane.ready";
     public static final String CANE_ACTIVE_KEY = "hud.sparkdlc.blind.cane.active";
     public static final String CANE_COOLDOWN_KEY = "hud.sparkdlc.blind.cane.cooldown";
-    public static final String COMTAC_WORN_KEY = "hud.sparkdlc.blind.comtac.worn";
-    public static final String COMTAC_NOT_WORN_KEY = "hud.sparkdlc.blind.comtac.not_worn";
     public static final int READY_COLOR = 0xFF000000 | BlindRules.COLOR;
     public static final int ACTIVE_COLOR = 0xFFFFFFFF;
     public static final int COOLDOWN_COLOR = 0xFF8C99A6;
@@ -53,13 +52,6 @@ public final class BlindKitHudRules {
     public static final int MEASURE_SECONDS = 99;
 
     private BlindKitHudRules() {
-    }
-
-    /** ComTac state shown on the HUD. / HUD 上显示的 ComTac 状态。 */
-    public enum ComTac {
-        NONE,
-        WORN,
-        NOT_WORN
     }
 
     /**
@@ -93,23 +85,16 @@ public final class BlindKitHudRules {
     }
 
     /**
-     * Top-to-bottom lines: ComTac (when owned), cane, Attune. A cooldown includes its active window, so the active
-     * state is checked first.
-     * 自上而下：ComTac（持有时）、盲杖、凝神。冷却包含持续窗口，因此先判断持续状态。
+     * Top-to-bottom lines: cane, Attune. A cooldown includes its active window, so the active state is checked first.
+     * 自上而下：盲杖、凝神。冷却包含持续窗口，因此先判断持续状态。
      */
     public static List<Line> lines(int caneCooldownTicks, int caneActiveTicks, int attuneCooldownTicks,
-                                   int attuneActiveTicks, ComTac comTac) {
-        List<Line> lines = new ArrayList<>(3);
-        if (comTac == ComTac.WORN) {
-            lines.add(new Line(COMTAC_WORN_KEY, null, false, -1, ACTIVE_COLOR));
-        } else if (comTac == ComTac.NOT_WORN) {
-            lines.add(new Line(COMTAC_NOT_WORN_KEY, null, false, -1, COOLDOWN_COLOR));
-        }
-        lines.add(skillLine(CANE_NAME_KEY, CANE_READY_KEY, CANE_ACTIVE_KEY, CANE_COOLDOWN_KEY, false,
-                caneCooldownTicks, caneActiveTicks));
-        lines.add(skillLine(ATTUNE_NAME_KEY, ATTUNE_READY_KEY, ATTUNE_ACTIVE_KEY, ATTUNE_COOLDOWN_KEY, true,
-                attuneCooldownTicks, attuneActiveTicks));
-        return lines;
+                                   int attuneActiveTicks) {
+        return List.of(
+                skillLine(CANE_NAME_KEY, CANE_READY_KEY, CANE_ACTIVE_KEY, CANE_COOLDOWN_KEY, false,
+                        caneCooldownTicks, caneActiveTicks),
+                skillLine(ATTUNE_NAME_KEY, ATTUNE_READY_KEY, ATTUNE_ACTIVE_KEY, ATTUNE_COOLDOWN_KEY, true,
+                        attuneCooldownTicks, attuneActiveTicks));
     }
 
     /** Left x of a right-aligned line. / 右对齐行的左侧 x。 */

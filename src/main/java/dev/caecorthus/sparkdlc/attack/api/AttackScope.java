@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.attack.api;
 
 import dev.caecorthus.sparkdlc.attack.AttackFrames;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -95,6 +96,27 @@ public final class AttackScope {
      */
     public static Handle openAnswered(Attack attack, boolean shieldsAnswered) {
         return new Handle(AttackFrames.openLanding(attack, shieldsAnswered));
+    }
+
+    /**
+     * Runs {@code kill}, the replay of {@code held}, an attack the immunity registered as {@code heldBy} held instead
+     * of letting it land (the Charon's pardon window): its victim's next kill call, in either damage mode an ordinary
+     * Wathe kill call, is that attack again (its pierce, its shield flags, its source) and asks no protection that has
+     * answered it already: {@code heldBy} and every immunity registered before it stand down, the later immunities and
+     * the shields answer as for any attack. {@code kill} is expected to be
+     * {@code GameFunctions.killPlayer(held.victim(), …)}; nothing of {@code held} is settled again.
+     * 执行 {@code kill}，即 {@code held} 的重放：{@code held} 是一次被以 {@code heldBy} 注册的免疫扣住、未让其落下的攻击（卡戎的宽恕
+     * 窗口）。其受害者的下一次击杀调用（两种伤害模式下都是一次普通的 Wathe 击杀调用）就是这次攻击本身（其穿透、护盾标记与来源），
+     * 并且不再询问已就它作过答的任何保护：{@code heldBy} 及其之前注册的每项免疫让位，之后的免疫与护盾照常作答。{@code kill} 应为
+     * {@code GameFunctions.killPlayer(held.victim(), …)}；{@code held} 的任何后果都不会再结算一次。
+     */
+    public static void replayHeld(Attack held, Identifier heldBy, Runnable kill) {
+        AttackFrames.Pending pending = AttackFrames.declare(held, heldBy);
+        try {
+            kill.run();
+        } finally {
+            AttackFrames.withdraw(pending);
+        }
     }
 
     /** Closes a frame {@link #openAnswered} opened. / 关闭 {@link #openAnswered} 打开的帧。 */

@@ -54,7 +54,8 @@ public final class ClassicKills {
         }
         AttackFrames.Pending pending = AttackFrames.untaken(victim);
         Attack declared = pending == null ? null : pending.declared();
-        ClassicAttack attack = ClassicAttack.open(victim, killer, reason, force, declared);
+        Identifier answeredThrough = pending == null ? null : pending.answeredThrough();
+        ClassicAttack attack = ClassicAttack.open(victim, killer, reason, force, declared, answeredThrough);
         if (pending != null) {
             AttackFrames.take(pending, attack);
         }
@@ -63,7 +64,7 @@ public final class ClassicKills {
                 && Protections.repeats(attack)) {
             REPEATING.set(true);
             try {
-                ClassicAttack again = ClassicAttack.open(victim, killer, reason, force, declared);
+                ClassicAttack again = ClassicAttack.open(victim, killer, reason, force, declared, answeredThrough);
                 attack.repeatedBy(again);
                 runOnce(again, true, kill);
             } finally {

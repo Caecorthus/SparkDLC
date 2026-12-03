@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.attack;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.AttackScope;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -65,17 +66,32 @@ public final class AttackFrames {
         }
     }
 
-    /** An attack a classic strike declared for its kill call. / 原模式出手为其击杀调用声明的攻击。 */
+    /**
+     * An attack a classic strike declared for its kill call, or the replay of a held attack
+     * ({@code AttackScope.replayHeld}), which also names the immunity that held it.
+     * 原模式出手为其击杀调用声明的攻击，或被扣住的攻击的重放（{@code AttackScope.replayHeld}），后者还指明扣住它的那项免疫。
+     */
     public static final class Pending {
         private final Attack declared;
+        private final @Nullable Identifier answeredThrough;
         private @Nullable ClassicAttack taken;
 
-        private Pending(Attack declared) {
+        private Pending(Attack declared, @Nullable Identifier answeredThrough) {
             this.declared = declared;
+            this.answeredThrough = answeredThrough;
         }
 
         public Attack declared() {
             return declared;
+        }
+
+        /**
+         * For a replay, the immunity that held the attack: it and every immunity registered before it have answered
+         * already. Null for an ordinary declaration. / 对于重放，扣住这次攻击的免疫：它及其之前注册的每项免疫都已作答。
+         * 普通声明为 null。
+         */
+        public @Nullable Identifier answeredThrough() {
+            return answeredThrough;
         }
 
         /** The classic attack the outer wrap opened for it, or null if its kill call never came. / 最外层包装为它打开的原模式攻击；击杀调用始终未到时为 null。 */
@@ -122,7 +138,16 @@ public final class AttackFrames {
 
     /** Declares {@code attack} for the next kill call of its victim. / 为其受害者的下一次击杀调用声明 {@code attack}。 */
     public static Pending declare(Attack attack) {
-        Pending pending = new Pending(attack);
+        return declare(attack, null);
+    }
+
+    /**
+     * Declares {@code attack} for the next kill call of its victim, as the replay of a held attack whose immunities
+     * through {@code answeredThrough} have answered (null: an ordinary declaration). / 为其受害者的下一次击杀调用声明
+     * {@code attack}，作为被扣住攻击的重放，其截至 {@code answeredThrough} 的免疫均已作答（null：普通声明）。
+     */
+    public static Pending declare(Attack attack, @Nullable Identifier answeredThrough) {
+        Pending pending = new Pending(attack, answeredThrough);
         PENDING.get().add(pending);
         return pending;
     }

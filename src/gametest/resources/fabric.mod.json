@@ -45,6 +45,7 @@
       "dev.caecorthus.sparkdlc.gametest.SecondStrikeHitGameTest",
       "dev.caecorthus.sparkdlc.gametest.AttackCoreGameTest",
       "dev.caecorthus.sparkdlc.gametest.ImmunityParityGameTest",
+      "dev.caecorthus.sparkdlc.gametest.ModeParityGameTest",
       "dev.caecorthus.sparkdlc.gametest.BladeAttackGameTest",
       "dev.caecorthus.sparkdlc.gametest.GunBodyShotGameTest",
       "dev.caecorthus.sparkdlc.gametest.RifleBodyDamageGameTest",

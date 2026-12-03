@@ -9,19 +9,6 @@ import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.attack.api.Protections;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.faction.target.PlayerAffectGuard;
-import dev.caecorthus.sparkdlc.gametest.parity.CharonPardonParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.DormantFiendParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.FactionVetoParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.HiroReturnParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.JesterFakeCorpseParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.JesterStasisParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.JudgeSentenceParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.KnightDuelInterferenceParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.LastEscapeParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.OtherworldTargetVoidParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.ProtectionParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.RopeInterruptParityFixture;
-import dev.caecorthus.sparkdlc.gametest.parity.StandsFirmParityFixture;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
@@ -90,10 +77,8 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
 
 /**
  * The immunity stage written once (2026-12-03, mode parity): the registry's immunity order is the real classic order of
@@ -360,63 +345,6 @@ public final class ImmunityParityGameTest implements FabricGameTest {
             } finally {
                 round.restore();
             }
-        }
-        context.complete();
-    }
-
-    /**
-     * Self-check of the immunity fixtures of the parity test (agent A's): each, armed on a fresh victim, gives the
-     * same answer to the same knife attack in classic mode and on the pool: stopped or not as the protection says, and
-     * standing or not alike. The coordinator's runner supersedes this.
-     * 对照测试中各免疫夹具（A 的）的自检：每个夹具布置在新的受害者身上后，对同一次小刀攻击，在原模式与血量池上给出相同的答复：是否
-     * 挡下如该保护所言，是否仍在也相同。协调者的运行器会取代它。
-     */
-    @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theImmunityFixturesAgreeInBothModes(TestContext context) {
-        List<Supplier<ProtectionParityFixture>> fixtures = List.of(LastEscapeParityFixture::new,
-                JudgeSentenceParityFixture::new, HiroReturnParityFixture::new, FactionVetoParityFixture::new,
-                JesterFakeCorpseParityFixture::new, KnightDuelInterferenceParityFixture::new,
-                RopeInterruptParityFixture::new, OtherworldTargetVoidParityFixture::new,
-                DormantFiendParityFixture::new, CharonPardonParityFixture::new, JesterStasisParityFixture::new,
-                StandsFirmParityFixture::new);
-        Set<Identifier> neverVoid = Set.of(KnightDuelInterference.PROTECTION, RopeStrangleService.INTERRUPT_PROTECTION);
-        for (Supplier<ProtectionParityFixture> make : fixtures) {
-            ProtectionParityFixture fixture = make.get();
-            Identifier id = fixture.protection();
-            check(Protections.entry(id) != null, id + " is a registered protection");
-            boolean[] stopped = new boolean[2];
-            boolean[] standing = new boolean[2];
-            for (int mode = 0; mode < 2; mode++) {
-                Round round = new Round(context, "fixture_" + id.getPath() + "_" + mode);
-                try {
-                    round.begin(mode == 1, WatheRoles.KILLER, WatheRoles.CIVILIAN);
-                    fixture.arm(context, round.victim, fixture.needsAttacker() ? round.attacker : null);
-                    BodyHit probe = BodyHit.of(round.victim, round.world.getDamageSources().playerAttack(round.attacker),
-                            round.attacker, fixture.probeReason()).on(EnumSet.of(BodyPart.CHEST), 7.0F).build();
-                    AttackOutcome outcome = Attacks.strike(probe, () -> GameFunctions.killPlayer(round.victim, true,
-                            round.attacker, fixture.probeReason()));
-                    // A native classic hook (NoellesRoles' stasis) is not recorded on the classic attack, whose outcome
-                    // then reads LETHAL for a kill taken back: in classic mode the victim's survival says it.
-                    // 原模式下的原生钩子（NoellesRoles 的禁锢）不记录在原模式攻击上，其结局对被取消的击杀记为 LETHAL：原模式下
-                    // 以受害者是否存活为准。
-                    stopped[mode] = outcome == AttackOutcome.VOIDED || outcome == AttackOutcome.ABSORBED
-                            || mode == 0 && GameFunctions.isPlayerPlayingAndAlive(round.victim);
-                    standing[mode] = fixture.standing(round.victim);
-                } finally {
-                    if (fixture instanceof AutoCloseable closeable) {
-                        try {
-                            closeable.close();
-                        } catch (Exception failure) {
-                            throw new GameTestException("closing " + id + ": " + failure);
-                        }
-                    }
-                    round.restore();
-                }
-            }
-            check(stopped[0] == !neverVoid.contains(id), id + " stops the classic attack as it should: " + stopped[0]);
-            check(stopped[0] == stopped[1] && standing[0] == standing[1],
-                    id + " answers alike in both modes: stopped " + stopped[0] + "/" + stopped[1] + ", standing "
-                            + standing[0] + "/" + standing[1]);
         }
         context.complete();
     }

@@ -189,7 +189,7 @@ public final class BodyguardProtectionService {
      * 代价（小刀的冷却与架势），与盾挡下一次刺击时相同。
      */
     public static void onVanillaShieldBlock(ServerPlayerEntity holder, DamageSource source, float amount) {
-        if (!holder.getActiveItem().isOf(SparkDlcItems.democracyShield()) || !BodyDamageService.applies(holder)) {
+        if (!holder.getActiveItem().isOf(SparkDlcItems.democracyShield()) || !Attacks.landsOnPool(holder)) {
             return;
         }
         // Vanilla takes a block before its hurt cooldown, so it blocks every swing; inside the cooldown that swing

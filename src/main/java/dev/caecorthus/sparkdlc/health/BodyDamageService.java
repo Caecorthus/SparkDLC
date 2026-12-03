@@ -673,13 +673,14 @@ public final class BodyDamageService {
      * {@code BLOCK} use action, before {@code applyDamage} is ever reached), as a hit the shield took whole: when a
      * {@code attack.api.AttackRepeat} says so, the same blow lands once more through {@link #land(BodyHit)}, where the shield,
      * if it still stands, is asked again like every other. Returns what became of it, {@link AttackOutcome#ABSORBED}
-     * when nothing repeats it. Not gated: the caller asks {@link #applies} first. {@code amount} is what vanilla was
-     * dealing; a hit a {@link VanillaHitRule} covers is worth at most the rule's amount.
+     * when nothing repeats it. Not gated: the caller asks the pool's gate first ({@code Attacks.landsOnPool}, which is
+     * {@link #applies}). {@code amount} is what vanilla was dealing; a hit a {@link VanillaHitRule} covers is worth at
+     * most the rule's amount.
      * {@code victim} 所受、刚被原版自身举起的盾挡下的一次原版受击（民主盾牌的 {@code BLOCK} 使用动作，在到达
      * {@code applyDamage} 之前），作为一次被盾整个接下的受击：当某条 {@code attack.api.AttackRepeat} 这样说时，同一击经
      * {@link #land(BodyHit)} 再落一次，盾若仍在，就和其他护盾一样被再次询问。返回它的结局；没有规则重复它时为
-     * {@link AttackOutcome#ABSORBED}。不做开关判断：调用方先询问 {@link #applies}。{@code amount} 是原版本要造成的伤害；
-     * {@link VanillaHitRule} 涉及的受击至多按规则给出的数值计算。
+     * {@link AttackOutcome#ABSORBED}。不做开关判断：调用方先询问血量池的关口（{@code Attacks.landsOnPool}，即
+     * {@link #applies}）。{@code amount} 是原版本要造成的伤害；{@link VanillaHitRule} 涉及的受击至多按规则给出的数值计算。
      */
     public static AttackOutcome landAfterVanillaBlock(ServerPlayerEntity victim, DamageSource source, float amount) {
         VanillaHit named = vanillaHitOf(victim, source);

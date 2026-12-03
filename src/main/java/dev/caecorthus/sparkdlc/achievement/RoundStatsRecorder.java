@@ -104,7 +104,10 @@ public final class RoundStatsRecorder {
         }
     }
 
-    /** Every death of mine in the record, else the reason on my body. 记录里我的每次死亡，否则取我尸体上的死因。 */
+    /**
+     * Every death of mine in the record, else the reason on my body. The raw reason: bleeding out is a way to die of its
+     * own. / 记录里我的每次死亡，否则取我尸体上的死因。取原始死因：流血而死本身就是一种死法。
+     */
     private static void recordDeathReasons(LifetimeStats stats, RoundFacts facts, MatchTimeline timeline) {
         List<MatchEvent> deaths = timeline.eventsOn(MatchEvent.DEATH, facts.self());
         if (deaths.isEmpty()) {
@@ -176,8 +179,8 @@ public final class RoundStatsRecorder {
         List<RoleKitRecordRules.Blackout> blackouts = RoleKitRecordRules.blackouts(timeline);
         for (MatchEvent kill : timeline.killsBy(self)) {
             if (!timeline.isFakeDeath(kill) && Factions.isNonCivilian(timeline.victimFaction(kill))) {
-                stats.recordNonCivilianKill(kill.value(Rules.DEATH_REASON, null),
-                        RoleKitRecordRules.inBlackout(blackouts, kill));
+                // By weapon: a tomahawk wound that bleeds out is a tomahawk kill. / 按武器计：战术斧伤口流血致死算作战术斧击杀。
+                stats.recordNonCivilianKill(Rules.weapon(kill), RoleKitRecordRules.inBlackout(blackouts, kill));
             }
         }
     }

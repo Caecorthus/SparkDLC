@@ -23,14 +23,11 @@ import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.entity.attribute.EntityAttributeInstance;
 import net.minecraft.entity.attribute.EntityAttributeModifier;
 import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
-import org.agmas.noellesroles.ModEffects;
-import org.agmas.noellesroles.professor.IronManPlayerComponent;
 import org.agmas.noellesroles.taotie.SwallowedPlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
@@ -66,7 +63,6 @@ public final class KillerTraitService {
     public static final Identifier MANIC_ATTACK_SPEED_MODIFIER_ID = SparkDLC.id("manic_attack_speed");
 
     private static final ThreadLocal<Deque<KillAttempt>> KILL_ATTEMPTS = ThreadLocal.withInitial(ArrayDeque::new);
-    private static final ThreadLocal<Boolean> SECOND_STRIKE_REPLAYING = ThreadLocal.withInitial(() -> false);
     private static final ThreadLocal<Boolean> MASTER_SABOTEUR_BLACKOUT = ThreadLocal.withInitial(() -> false);
     private static final EntityAttributeModifier THRUST_KNOCKBACK_MODIFIER = new EntityAttributeModifier(
             THRUST_KNOCKBACK_MODIFIER_ID,
@@ -313,43 +309,42 @@ public final class KillerTraitService {
         return oppressiveAdjustedMood(currentMood, proposedMood, hasActiveOppressiveInWorld(affectedPlayer));
     }
 
-    public static boolean shouldRetrySecondStrike(
-            boolean eligible,
-            boolean force,
-            boolean selfKill,
-            boolean replaying,
-            boolean victimStillAlive,
-            boolean shieldConsumed
-    ) {
-        return eligible && !force && !selfKill && !replaying && victimStillAlive && shieldConsumed;
+    /**
+     * Second Strike, registered as an {@code attack.api.AttackRepeat}, the same in both damage modes: an attack a
+     * shield took whole lands once more when its attacker is an eligible holder of the trait (owner 2026-11-30: every
+     * shield counts, the Democracy Shield and the vest, the Ninja's parry, the Guardian Angel's and the Specter's
+     * shields, the curtain, the Bell Ringer's layer and the native layers included). The core asks it, never about the
+     * repeat itself: on the pool the landing repeats the hit, in classic mode the outer kill wrap runs the kill once
+     * more. Not for a forced kill, an attack nobody answers for, nor one the holder makes on himself.
+     *
+     * <p>Until 2026-12-03 the classic kill was retried here, by a snapshot around the kill call, only after the psycho
+     * armour, Iron Man or whiskey had been consumed, and the Democracy Shield mirrored the retry for its own gear by
+     * {@code SparkTraitsApi.hasActiveTrait}; the owner's rule now holds in classic mode too, and both use this one
+     * check. The eligible holder ({@link #hasEligibleTrait}: an original killer without Conscience or Impostor) is
+     * the one every other killer trait asks: Second Strike is a killer trait, and Conscience excludes the killer
+     * traits.</p>
+     * 二次打击，注册为 {@code attack.api.AttackRepeat}，两种伤害模式相同：被护盾整个接下的攻击，在攻击者是该词条的合格持有者时再落
+     * 一次（所有者 2026-11-30：每一种护盾都算，民主盾牌与防弹衣、忍者格挡、守护天使与幽魂的护盾、谢幕护盾、敲钟人护盾层以及各原生
+     * 护盾层）。由核心询问，且从不就重复的那一次询问：血量池上由落点重复这一击，原模式下由最外层的击杀包装再执行一次击杀。强制击杀、
+     * 无人负责的攻击以及持有者对自己的攻击都不重复。
+     *
+     * <p>2026-12-03 之前，原模式的击杀在此通过击杀调用外围的快照重试，且只在疯魔护甲、铁人或威士忌被消耗之后；民主盾牌则按
+     * {@code SparkTraitsApi.hasActiveTrait} 为自己的装备模拟重试；如今所有者的规则在原模式下同样成立，两者使用这同一个判断。合格持有者
+     * （{@link #hasEligibleTrait}：没有善良或内鬼词条的原始杀手）与其他所有杀手词条的判断相同：二次打击是杀手词条，而善良排斥杀手词条。</p>
+     */
+    public static boolean repeatsShieldedHit(Attack attack) {
+        ServerPlayerEntity killer = attack.killer();
+        return !attack.forced() && killer != null && killer != attack.victim()
+                && hasEligibleTrait(killer, KillerTraits.SECOND_STRIKE);
     }
 
     /**
-     * Second Strike on the body-health pool, registered as an {@code attack.api.AttackRepeat}: a hit a shield took whole
-     * lands once more when its attacker holds the trait (owner 2026-11-30). The kill-time retry above knows only the
-     * psycho armour, Iron Man and whiskey (the Democracy Shield mirrors itself); on the pool every shield counts, the
-     * Ninja's parry, the Guardian Angel's and the Specter's shields included. With health mode off nothing asks this.
-     * 二次打击在部位血量池上的形式，注册为 {@code attack.api.AttackRepeat}：被护盾整个接下的受击，在攻击者持有该词条时再落一次
-     * （所有者 2026-11-30）。上面的击杀时重试只认识疯魔护甲、铁人与威士忌（民主盾牌自行模拟）；在血量池上每一种护盾都算，
-     * 包括忍者格挡、守护天使与幽魂的护盾。血量模式关闭时没有任何地方询问它。
+     * Opens the kill attempt of one {@code killPlayer} call ({@code TraitKillRulesMixin}, the traits' wrap), which
+     * keeps its force flag for {@link #isCurrentKillAttemptForced}. / 打开一次 {@code killPlayer} 调用的击杀尝试
+     * （{@code TraitKillRulesMixin}，词条的包装），保存其强制标记供 {@link #isCurrentKillAttemptForced} 使用。
      */
-    public static boolean repeatsShieldedHit(Attack hit) {
-        ServerPlayerEntity killer = hit.killer();
-        // Transitional (2026-12-03): a classic attack is still retried by the kill-time retry above (beginKillAttempt /
-        // finishKillAttempt), until that moves into the attack core's repeat; a yes here as well would repeat twice.
-        // 过渡用（2026-12-03）：原模式攻击仍由上面的击杀时重试处理（beginKillAttempt / finishKillAttempt），直到它迁入攻击核心的
-        // 重复规则；在此再答“是”会重复两次。
-        return !hit.classic() && killer != null && killer != hit.victim()
-                && hasEligibleTrait(killer, KillerTraits.SECOND_STRIKE);
-    }
-
     public static void beginKillAttempt(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, boolean force) {
-        boolean eligible = killer != null
-                && victim != killer
-                && !force
-                && !SECOND_STRIKE_REPLAYING.get()
-                && hasEligibleTrait(killer, KillerTraits.SECOND_STRIKE);
-        KILL_ATTEMPTS.get().push(new KillAttempt(eligible ? ShieldState.capture(victim) : null, force));
+        KILL_ATTEMPTS.get().push(new KillAttempt(force));
     }
 
     /**
@@ -368,10 +363,17 @@ public final class KillerTraitService {
         return attempt.forced;
     }
 
+    /**
+     * Last Escape's activation inside a kill. It used to keep the kill-time Second Strike retry from reading the psycho
+     * armour its activation clears as a spent shield; since Second Strike is the attack core's repeat (2026-12-03),
+     * which only a shield's own answer triggers, nothing needs it, and it only leaves the attempt as it is.
+     * 击杀中脱险的触发。它过去用于防止击杀时的二次打击重试把触发时清除的疯魔护甲当作被消耗的护盾；自二次打击改为攻击核心的重复规则
+     * （2026-12-03，只由护盾自己的答复触发）以来不再需要它，它只让尝试保持原样。
+     */
     public static void terminateKillAttempt() {
-        KillAttempt attempt = KILL_ATTEMPTS.get().peek();
-        if (attempt != null) attempt.terminated = true;
-        else KILL_ATTEMPTS.remove();
+        if (KILL_ATTEMPTS.get().isEmpty()) {
+            KILL_ATTEMPTS.remove();
+        }
     }
 
     public static void abortKillAttempt() {
@@ -380,6 +382,12 @@ public final class KillerTraitService {
         if (attempts.isEmpty()) KILL_ATTEMPTS.remove();
     }
 
+    /**
+     * Closes the kill attempt of a {@code killPlayer} call that returned. Second Strike no longer retries here: the
+     * attack core repeats an attack a shield took whole ({@link #repeatsShieldedHit}).
+     * 关闭一次已返回的 {@code killPlayer} 调用的击杀尝试。二次打击不再在此重试：由攻击核心重复被护盾整个接下的攻击
+     * （{@link #repeatsShieldedHit}）。
+     */
     public static void finishKillAttempt(
             ServerPlayerEntity victim,
             boolean spawnBody,
@@ -387,34 +395,7 @@ public final class KillerTraitService {
             Identifier deathReason,
             boolean force
     ) {
-        Deque<KillAttempt> attempts = KILL_ATTEMPTS.get();
-        KillAttempt attempt = attempts.isEmpty() ? KillAttempt.EMPTY : attempts.pop();
-        if (attempts.isEmpty()) {
-            KILL_ATTEMPTS.remove();
-        }
-        if (attempt.before == null || attempt.terminated || killer == null) {
-            return;
-        }
-
-        ShieldState after = ShieldState.capture(victim);
-        boolean retry = shouldRetrySecondStrike(
-                true,
-                force,
-                victim == killer,
-                SECOND_STRIKE_REPLAYING.get(),
-                GameFunctions.isPlayerPlayingAndAlive(victim),
-                attempt.before.wasConsumedBy(after)
-        );
-        if (!retry) {
-            return;
-        }
-
-        SECOND_STRIKE_REPLAYING.set(true);
-        try {
-            GameFunctions.killPlayer(victim, spawnBody, killer, deathReason, false);
-        } finally {
-            SECOND_STRIKE_REPLAYING.set(false);
-        }
+        abortKillAttempt();
     }
 
     public static void handleAfterRealKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier deathReason) {
@@ -606,31 +587,9 @@ public final class KillerTraitService {
         return canSelectKillerTrait(game.getRole(player), TraitPlayerComponent.KEY.get(player).getActiveTraitIds());
     }
 
-    private static final class KillAttempt {
-        private static final KillAttempt EMPTY = new KillAttempt(null, false);
-        private final ShieldState before;
-        // Wathe's force flag for this attempt, as passed on to the wrapped killPlayer. 本次尝试传给 killPlayer 的强制标记。
-        private final boolean forced;
-        private boolean terminated;
-        private KillAttempt(@Nullable ShieldState before, boolean forced) { this.before = before; this.forced = forced; }
-    }
-
-    private record ShieldState(int psychoArmour, boolean psychoActive, boolean ironManBuff, int whiskeyLayers) {
-        private static ShieldState capture(ServerPlayerEntity player) {
-            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
-            int armour = psycho.getPsychoTicks() > 0 ? psycho.getArmour() : 0;
-            boolean ironMan = IronManPlayerComponent.KEY.get(player).hasBuff();
-            StatusEffectInstance whiskey = player.getStatusEffect(ModEffects.WHISKEY_SHIELD);
-            int whiskeyLayers = whiskey == null ? 0 : whiskey.getAmplifier() + 1;
-            return new ShieldState(armour, psycho.getPsychoTicks() > 0, ironMan, whiskeyLayers);
-        }
-
-        private boolean wasConsumedBy(ShieldState after) {
-            // stopPsycho clears armour too; only an active psycho losing armour absorbed a hit.
-            return (after.psychoActive && after.psychoArmour < psychoArmour)
-                    || (ironManBuff && !after.ironManBuff)
-                    || after.whiskeyLayers < whiskeyLayers;
-        }
+    /** One {@code killPlayer} call on this thread. / 本线程上的一次 {@code killPlayer} 调用。 */
+    private record KillAttempt(boolean forced) {
+        // forced: Wathe's force flag for this attempt, as passed on to the wrapped killPlayer. / 本次尝试传给 killPlayer 的强制标记。
     }
 
     private static final class DiscountedShopEntry extends ShopEntry {

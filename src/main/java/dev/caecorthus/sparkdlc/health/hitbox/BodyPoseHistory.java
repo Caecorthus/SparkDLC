@@ -84,6 +84,29 @@ public final class BodyPoseHistory {
     }
 
     /**
+     * The pose this recorder kept for {@code target} at the end of server tick {@code tick} in the target's current
+     * dimension, or null when it has none (older than the history, another dimension, the tick of a join).
+     * 本记录器为 {@code target} 在服务端刻 {@code tick} 结束时、于目标当前维度记录的姿态；没有时（早于历史、其他维度、加入的
+     * 那一刻）为 null。
+     */
+    static @Nullable BodyPose poseAt(PlayerEntity target, int tick) {
+        ArrayDeque<Sample> samples = HISTORY.get(target.getUuid());
+        if (samples == null) {
+            return null;
+        }
+        RegistryKey<World> world = target.getWorld().getRegistryKey();
+        for (Sample sample : samples) {
+            if (sample.tick() == tick) {
+                return sample.world().equals(world) ? sample.pose() : null;
+            }
+            if (sample.tick() < tick) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /**
      * The pose of {@code target} right now, nothing rewound: its live position with the body yaw this recorder
      * tracks (the server's own {@code bodyYaw} only trails the head), or the entity's own yaw for a player without a
      * history in this dimension.

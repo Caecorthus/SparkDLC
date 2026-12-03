@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.dominator;
 
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.Optional;
@@ -144,9 +145,9 @@ public final class DominatorRules {
             if (!isMarkable(caster, target) || !extraFilter.test(target)) {
                 continue;
             }
-            Optional<Vec3d> hit = target.getBoundingBox()
-                    .expand(target.getTargetingMargin())
-                    .raycast(start, end);
+            // The crosshair's volumes: the vanilla box, or with health mode on the body-part boxes (PlayerHitVolumes).
+            // 准星所用的体积：原版碰撞箱，健康模式开启时为身体部位箱体（PlayerHitVolumes）。
+            Optional<Vec3d> hit = PlayerHitVolumes.raycast(target, start, end, target.getTargetingMargin());
             if (hit.isEmpty()) {
                 continue;
             }

@@ -594,7 +594,9 @@
     "health.LivingEntityEquipmentChangesInvoker",
     "health.PlayerEntityAttackEquipmentMixin",
     "health.LivingEntityFracturedJumpStrainMixin",
-    "attack.GameFunctionsAttackMixin"
+    "attack.GameFunctionsAttackMixin",
+    "health.ProjectileUtilBodyPartPickMixin",
+    "health.ServerPlayNetworkHandlerBodyPartReachMixin"
   ],
   "injectors": {
     "defaultRequire": 1

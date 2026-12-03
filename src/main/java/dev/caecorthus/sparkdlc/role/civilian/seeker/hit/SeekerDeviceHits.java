@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.seeker.hit;
 
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
@@ -826,8 +827,10 @@ public final class SeekerDeviceHits {
                 candidate -> !SeekerDamageRules.isSamePlayer(candidate, thrower)
                         && GameFunctions.isPlayerAliveAndSurvival(candidate)
                         && candidate.canBeHitByProjectile())) {
-            Box box = player.getBoundingBox().expand(player.getTargetingMargin());
-            double distance = SeekerDeviceRaycast.entryDistanceSquared(from, end, box);
+            // Where the projectile meets the player: its vanilla box, or with health mode on its body-part boxes
+            // (PlayerHitVolumes), grown by its targeting margin as vanilla projectiles grow it.
+            // 投射物与玩家相遇处：原版碰撞箱，健康模式开启时为身体部位箱体（PlayerHitVolumes），按其瞄准余量扩大，与原版投射物一致。
+            double distance = PlayerHitVolumes.entrySquared(player, from, end, player.getTargetingMargin());
             if (distance >= 0.0 && distance < nearest) {
                 nearest = distance;
             }

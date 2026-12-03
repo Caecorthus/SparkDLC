@@ -768,7 +768,7 @@ public final class PartygoerWeaponHits {
         Vec3d end = DroneHitGeometry.clipToBlocks(user.getWorld(), start,
                 start.add(user.getRotationVec(1.0F).multiply(range)), user);
         double beat = target == null ? Double.POSITIVE_INFINITY
-                : DroneHitGeometry.targetDistanceSquared(start, end, target.getBoundingBox());
+                : DroneHitGeometry.targetDistanceSquared(start, end, target);
         return killNearestOnSegment(user, start, end, beat, deathReason, dronesBlock);
     }
 

@@ -6,6 +6,7 @@ import net.minecraft.util.math.Vec3d;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,12 +21,12 @@ import java.util.Optional;
  * player's LEFT, y along the body from the soles to the crown, z towards the FRONT. A ray is moved into that frame
  * and tested there, so a turned or lying body costs nothing more than an upright one.</p>
  *
- * <p>For an aimed weapon these boxes never decide WHETHER a player is hit; that stays with each weapon's own
- * targeting on the vanilla box. They only answer WHICH part a hit landed on, so {@link #resolve} always names a part:
- * the one the ray enters first, or, when the ray passes beside every box (a weapon's aim margin, a corner of the
- * collision box the model does not fill), the one it passes closest to. The one exception is {@link #strike}, for
- * rays that have no targeting of their own (a blast's): there the boxes are the body, and a ray beside them
- * misses.</p>
+ * <p>Two kinds of query. {@link #strike}, {@link #raycast} and {@link #contains} decide WHETHER a body is struck and
+ * can miss: with health mode on the part boxes are what a player is hit through (owner 2026-12-03: the vanilla box
+ * let shots at a limb or a lying body miss), see {@link PlayerHitVolumes}; a blast's rays use them too. {@link #resolve}
+ * answers WHICH part a hit that is already established landed on, so it always names a part: the one the ray enters
+ * first, or, when the ray passes beside every box (a weapon's aim margin, a lag-compensated volume a little larger
+ * than the part), the one it passes closest to.</p>
  *
  * 部位命中箱的纯几何：不涉及实体与世界，两端与普通测试均可使用。
  *
@@ -34,10 +35,10 @@ import java.util.Optional;
  * 箱体定义在身体自身的 {@link Frame} 中：x 指向玩家的左侧，y 沿身体从脚底指向头顶，z 指向正面。射线被变换到该坐标系中
  * 再检测，因此转身或躺下的身体与直立时开销相同。</p>
  *
- * <p>对瞄准类武器而言，这些箱体从不决定玩家是否被命中；那仍由各武器自身针对原版碰撞箱的瞄准逻辑决定。它们只回答命中落在
- * 哪个部位，因此 {@link #resolve} 总会给出一个部位：射线最先进入的那个；若射线从所有箱体旁边掠过（武器的瞄准余量、模型未填满
- * 的碰撞箱角落），则给出离射线最近的那个。唯一的例外是 {@link #strike}，它服务于自身没有瞄准逻辑的射线（爆炸的射线）：此时
- * 箱体就是身体，从旁边掠过的射线即为落空。</p>
+ * <p>两类查询。{@link #strike}、{@link #raycast} 与 {@link #contains} 决定身体是否被击中，可以落空：健康模式开启时，部位
+ * 箱体就是玩家被命中所依据的体积（所有者 2026-12-03：原版碰撞箱会让打向肢体或躺倒身体的射击落空），见
+ * {@link PlayerHitVolumes}；爆炸的射线同样使用它们。{@link #resolve} 回答一次已确认的命中落在哪个部位，因此总会给出一个
+ * 部位：射线最先进入的那个；若射线从所有箱体旁边掠过（武器的瞄准余量、略大于部位的延迟补偿体积），则给出离射线最近的那个。</p>
  */
 public final class BodyHitboxRules {
     /**
@@ -403,6 +404,87 @@ public final class BodyHitboxRules {
     }
 
     /**
+     * The earliest point at which the world-space ray {@code start → end} enters one of {@code boxes}, each grown by
+     * {@code margin} on every side, or empty. It answers as vanilla {@link Box#raycast} answers for one box: a box
+     * the ray starts inside is not entered ({@link #contains} asks that), so the two together are the body-part twin
+     * of vanilla's entity ray tests. Unlike {@link #resolve} it can miss: it is what decides WHETHER a body is hit
+     * where the part boxes are the hit volume (health mode).
+     * 世界坐标射线 {@code start → end} 最早进入 {@code boxes}（各边均扩大 {@code margin}）之一的点；没有则为空。其回答方式与
+     * 原版 {@link Box#raycast} 对单个箱体的回答一致：射线起点所在的箱体不算“进入”（由 {@link #contains} 回答），两者合起来即为
+     * 原版实体射线检测的部位版。与 {@link #resolve} 不同，它可以落空：在部位箱体即命中体积之处（健康模式），由它决定身体
+     * 是否被命中。
+     */
+    public static Optional<Vec3d> raycast(Frame frame, List<PartBox> boxes, Vec3d start, Vec3d end, double margin) {
+        Vec3d from = frame.toLocal(start);
+        Vec3d to = frame.toLocal(end);
+        double grow = grow(margin);
+        Vec3d nearest = null;
+        double nearestSquared = 0.0;
+        for (PartBox part : boxes) {
+            Optional<Vec3d> entry = part.box().expand(grow).raycast(from, to);
+            if (entry.isPresent()) {
+                double squared = from.squaredDistanceTo(entry.get());
+                if (nearest == null || squared < nearestSquared) {
+                    nearest = entry.get();
+                    nearestSquared = squared;
+                }
+            }
+        }
+        return nearest == null ? Optional.empty() : Optional.of(frame.toWorld(nearest));
+    }
+
+    /**
+     * Whether the world-space {@code point} lies inside one of {@code boxes}, each grown by {@code margin}: the
+     * body-part twin of vanilla's {@link Box#contains} on an entity's box. / 世界坐标点 {@code point} 是否位于
+     * {@code boxes}（各扩大 {@code margin}）之一内部：原版对实体箱体调用 {@link Box#contains} 的部位版。
+     */
+    public static boolean contains(Frame frame, List<PartBox> boxes, Vec3d point, double margin) {
+        Vec3d local = frame.toLocal(point);
+        double grow = grow(margin);
+        for (PartBox part : boxes) {
+            if (part.box().expand(grow).contains(local)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The world-space axis-aligned box around each part box, in {@code boxes} order: where a caller can only take
+     * axis-aligned boxes (lag-compensated hit volumes, which are swept and grown as boxes), each part is the box that
+     * just holds it. On an upright body turned square to an axis they are the part boxes themselves; turned or lying
+     * at an angle they are a little larger.
+     * 每个部位箱体在世界坐标中的外接轴对齐箱体，按 {@code boxes} 的顺序：调用方只能接受轴对齐箱体时（以箱体形式扫掠并扩大的
+     * 延迟补偿命中体积），每个部位用恰好容纳它的箱体表示。直立且正对坐标轴的身体上它们就是部位箱体本身；转向斜角或躺倒时会略大。
+     */
+    public static List<Box> worldBoxes(Frame frame, List<PartBox> boxes) {
+        List<Box> world = new ArrayList<>(boxes.size());
+        for (PartBox part : boxes) {
+            Box box = part.box();
+            double minX = Double.POSITIVE_INFINITY;
+            double minY = Double.POSITIVE_INFINITY;
+            double minZ = Double.POSITIVE_INFINITY;
+            double maxX = Double.NEGATIVE_INFINITY;
+            double maxY = Double.NEGATIVE_INFINITY;
+            double maxZ = Double.NEGATIVE_INFINITY;
+            for (int corner = 0; corner < 8; corner++) {
+                Vec3d point = frame.toWorld(
+                        (corner & 1) == 0 ? box.minX : box.maxX,
+                        (corner & 2) == 0 ? box.minY : box.maxY,
+                        (corner & 4) == 0 ? box.minZ : box.maxZ);
+                minX = Math.min(minX, point.x);
+                minY = Math.min(minY, point.y);
+                minZ = Math.min(minZ, point.z);
+                maxX = Math.max(maxX, point.x);
+                maxY = Math.max(maxY, point.y);
+                maxZ = Math.max(maxZ, point.z);
+            }
+            world.add(new Box(minX, minY, minZ, maxX, maxY, maxZ));
+        }
+        return world;
+    }
+
+    /**
      * The sphere around every part box of a body in world space, as {@code {x, y, z, radius}}: a cheap test of
      * whether anything can reach the body at all. / 包住某个身体全部部位箱体的世界坐标球，形如 {@code {x, y, z, radius}}：
      * 用于廉价地判断是否有东西可能够到这个身体。
@@ -497,5 +579,9 @@ public final class BodyHitboxRules {
 
     private static double scale(double scale) {
         return Double.isFinite(scale) && scale > 0.0 ? scale : 1.0;
+    }
+
+    private static double grow(double margin) {
+        return Double.isFinite(margin) ? Math.max(0.0, margin) : 0.0;
     }
 }

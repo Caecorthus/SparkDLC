@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.partyanimal;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonMarkComponent;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.caecorthus.sparkdlc.util.SparkPlayers;
@@ -48,7 +49,11 @@ public final class PartyBalloonService {
                 SwallowedPlayerComponent.isPlayerSwallowed(target),
                 SparkFactionApi.canAffectPlayer(user, target, BALLOON_ACTION_ID),
                 PartyBalloonMarkComponent.isMarked(target),
-                target.getBoundingBox().squaredMagnitude(user.getEyePos()),
+                // Reach to the box the click was aimed at: the vanilla box, or with health mode on the whole drawn body
+                // (PlayerHitVolumes#envelope), as the server's own interaction reach check measures it.
+                // 量到点击所瞄准的箱体：原版碰撞箱，健康模式开启时为整个绘制身体（PlayerHitVolumes#envelope），与服务端自身
+                // 的交互距离检查一致。
+                PlayerHitVolumes.envelope(target).squaredMagnitude(user.getEyePos()),
                 user.canSee(target)
         );
         switch (verdict) {

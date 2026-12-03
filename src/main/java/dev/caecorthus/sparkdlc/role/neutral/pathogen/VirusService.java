@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.neutral.pathogen;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.VirusCarrierComponent;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.util.SparkPlayers;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -55,6 +56,10 @@ public final class VirusService {
      */
     public static boolean useVirus(ServerPlayerEntity user, ServerPlayerEntity target) {
         GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
+        // The range is measured to the target's box, or with health mode on to the box around its drawn body: the
+        // crosshair picks a player by its body-part boxes, so an arm or a lying body past the vanilla box is in reach.
+        // 距离量到目标的碰撞箱；健康模式开启时量到包住其绘制身体的箱体：准星按身体部位箱体选取玩家，因此伸出原版碰撞箱的
+        // 手臂或躺倒的身体也在距离内。
         boolean userIsLivingParticipant = game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                 && SparkPlayers.isLivingParticipant(user);
         PathogenRules.VirusVerdict verdict = PathogenRules.virusVerdict(
@@ -64,7 +69,7 @@ public final class VirusService {
                 SwallowedPlayerComponent.isPlayerSwallowed(target),
                 PathogenVisibility.isPathogen(target),
                 VirusCarrierComponent.isCarrier(target),
-                target.getBoundingBox().squaredMagnitude(user.getEyePos()),
+                PlayerHitVolumes.envelope(target).squaredMagnitude(user.getEyePos()),
                 user.canSee(target),
                 SparkFactionApi.canAffectPlayer(user, target, VIRUS_ACTION_ID)
         );

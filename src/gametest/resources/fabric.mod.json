@@ -29,6 +29,7 @@
       "dev.caecorthus.sparkdlc.gametest.RoleTuningGameTest",
       "dev.caecorthus.sparkdlc.role.killer.commander.CommanderGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyHitboxGameTest",
+      "dev.caecorthus.sparkdlc.gametest.PartHitboxTargetingGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedOwnerRulesGameTest",
       "dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveGameTest",
       "dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeSavedDataGameTest",

@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponent;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
@@ -237,19 +238,27 @@ public final class UndercoverTomahawkService {
 
     /**
      * Server truth for a forged or laggy attack packet: the victim's box is within the knife's 3 blocks of the eyes and
-     * nothing solid stands between (eyes to the victim's eyes or body centre).
+     * nothing solid stands between (eyes to the victim's eyes or body centre). The box is the one the swing was aimed
+     * at: the vanilla box, or with health mode on the box around the whole drawn body
+     * ({@link PlayerHitVolumes#envelope}, owner 2026-12-03), as the server's own attack reach check measures it, so a
+     * swing at an arm or a lying body the crosshair found is not refused; the sight line still ends at the vanilla
+     * box's centre.
      * 对伪造或延迟的攻击包以服务端为准：目标碰撞箱距眼睛不超过刀的 3 格，且之间没有实心方块（眼睛到目标眼睛或身体中心）。
+     * 碰撞箱即挥砍所瞄准的箱体：原版碰撞箱；健康模式开启时为包住整个绘制身体的箱体（{@link PlayerHitVolumes#envelope}，所有者
+     * 2026-12-03），与服务端自身的攻击距离检查量法一致，因此准星找到的手臂或躺倒身体上的挥砍不会被拒绝；视线仍终止于原版碰撞箱
+     * 的中心。
      */
     private static boolean inReach(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
         Vec3d eye = attacker.getEyePos();
-        Box box = victim.getBoundingBox();
+        Box box = PlayerHitVolumes.envelope(victim);
         Vec3d closest = new Vec3d(MathHelper.clamp(eye.x, box.minX, box.maxX),
                 MathHelper.clamp(eye.y, box.minY, box.maxY), MathHelper.clamp(eye.z, box.minZ, box.maxZ));
         double reach = UndercoverRules.TOMAHAWK_RANGE + REACH_TOLERANCE;
         if (eye.squaredDistanceTo(closest) > reach * reach) {
             return false;
         }
-        return clearLine(attacker, eye, victim.getEyePos()) || clearLine(attacker, eye, box.getCenter());
+        return clearLine(attacker, eye, victim.getEyePos())
+                || clearLine(attacker, eye, victim.getBoundingBox().getCenter());
     }
 
     private static boolean clearLine(ServerPlayerEntity attacker, Vec3d from, Vec3d to) {

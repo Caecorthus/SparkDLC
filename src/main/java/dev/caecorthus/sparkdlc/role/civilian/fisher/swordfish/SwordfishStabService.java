@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -337,14 +338,14 @@ public final class SwordfishStabService {
         }
         Vec3d start = attacker.getEyePos();
         Vec3d end = aimEnd(attacker, start);
-        if (SwordfishRules.entryDistanceSquared(start, end, aimBox(submitted)) < 0.0) {
+        if (aimEntrySquared(start, end, submitted) < 0.0) {
             return null;
         }
 
         // Compare all eligible players and foreign devices on THIS ray, never on a ray toward the submitted id.
         // 在这一条射线上比较所有合格玩家与他人设备；绝不向数据包所报目标另发一条射线。
         List<Entity> candidates = rayCandidates(attacker, start, end);
-        Entity nearest = SwordfishRules.nearestOnRay(start, end, candidates, SwordfishStabService::aimBox);
+        Entity nearest = SwordfishRules.nearestOnRay(candidates, candidate -> aimEntrySquared(start, end, candidate));
         // A nearer device intercepts; a different nearer player rejects the request instead of changing the victim.
         // 更近设备拦截；若另一个玩家更近则拒绝请求，不擅自更换受害者。
         if (nearest == submitted || nearest instanceof SeekerDeviceEntity) {
@@ -355,8 +356,8 @@ public final class SwordfishStabService {
         // 猎物与它重叠）保留派对客，而不是白白浪费已松开的蓄力。
         if (nearest != null && PartygoerWeaponTarget.isPartygoer(submitted)
                 && SwordfishRules.withinPartygoerTie(
-                SwordfishRules.entryDistanceSquared(start, end, aimBox(submitted)),
-                SwordfishRules.entryDistanceSquared(start, end, aimBox(nearest)))) {
+                aimEntrySquared(start, end, submitted),
+                aimEntrySquared(start, end, nearest))) {
             return submitted;
         }
         return null;
@@ -378,7 +379,7 @@ public final class SwordfishStabService {
         Vec3d end = aimEnd(attacker, start);
         double beat = Double.POSITIVE_INFINITY;
         for (Entity candidate : rayCandidates(attacker, start, end)) {
-            double entry = SwordfishRules.entryDistanceSquared(start, end, aimBox(candidate));
+            double entry = aimEntrySquared(start, end, candidate);
             if (entry >= 0.0 && entry < beat) {
                 beat = entry;
             }
@@ -394,12 +395,24 @@ public final class SwordfishStabService {
         return block.getType() != HitResult.Type.MISS ? block.getPos() : end;
     }
 
-    /** Eligible players, foreign devices, puppets and Partygoers around the stab ray. / 刺击射线附近的合格玩家、他人设备、皮套与派对客。 */
+    /**
+     * Eligible players, foreign devices, puppets and Partygoers around the stab ray. With health mode on a lying body
+     * reaches further past its vanilla box than the search padding, so a player is kept when its whole drawn body
+     * ({@link PlayerHitVolumes#envelope}) meets the search box, as the client's knife pick keeps it
+     * ({@code health.hitbox.BodyPartRayPicks}); otherwise the submitted player could be missing here.
+     * 刺击射线附近的合格玩家、他人设备、皮套与派对客。健康模式开启时，躺倒的身体伸出其原版碰撞箱的距离超过搜索外扩量，因此只要
+     * 玩家整个绘制身体（{@link PlayerHitVolumes#envelope}）与搜索箱相交就保留该玩家，与客户端刀选取的保留方式一致
+     * （{@code health.hitbox.BodyPartRayPicks}）；否则数据包所报的玩家可能不在这里。
+     */
     private static List<Entity> rayCandidates(ServerPlayerEntity attacker, Vec3d start, Vec3d end) {
         Box search = new Box(start, end).expand(1.0);
         var candidates = new ArrayList<Entity>();
-        candidates.addAll(attacker.getServerWorld().getEntitiesByClass(ServerPlayerEntity.class, search,
-                target -> isAimCandidate(attacker, target)));
+        ServerWorld world = attacker.getServerWorld();
+        candidates.addAll(PlayerHitVolumes.usesBodyParts(world)
+                ? world.getPlayers(target -> PlayerHitVolumes.envelope(target).intersects(search)
+                        && isAimCandidate(attacker, target))
+                : world.getEntitiesByClass(ServerPlayerEntity.class, search,
+                        target -> isAimCandidate(attacker, target)));
         candidates.addAll(attacker.getServerWorld().getEntitiesByClass(SeekerDeviceEntity.class, search,
                 device -> isAimCandidate(attacker, device)));
         // Magician puppets compete as players do (a nearer puppet rejects a stab submitted on a player behind it).
@@ -435,6 +448,23 @@ public final class SwordfishStabService {
     private static Box aimBox(Entity entity) {
         double margin = entity instanceof SeekerDeviceEntity device ? Math.max(0.0, device.targetingMargin()) : 0.0;
         return entity.getBoundingBox().expand(margin + SwordfishRules.AIM_TOLERANCE);
+    }
+
+    /**
+     * Squared distance from {@code start} to where the stab ray enters {@code entity}'s aim volume: 0 when it starts
+     * inside, -1 on a miss ({@link SwordfishRules#entryDistanceSquared} on {@link #aimBox}). A player's aim volume is
+     * its hit volumes grown by {@link SwordfishRules#AIM_TOLERANCE}: the vanilla box, or with health mode on its
+     * body-part boxes ({@link PlayerHitVolumes}, owner 2026-12-03), the volumes the client's knife pick found it by.
+     * 从 {@code start} 到刺击射线进入 {@code entity} 瞄准体积处的平方距离：起点在内部时为 0，未命中为 -1（对 {@link #aimBox}
+     * 调用 {@link SwordfishRules#entryDistanceSquared}）。玩家的瞄准体积为其命中体积按 {@link SwordfishRules#AIM_TOLERANCE}
+     * 扩大：原版碰撞箱；健康模式开启时为其身体部位箱体（{@link PlayerHitVolumes}，所有者 2026-12-03），即客户端刀选取找到它所用
+     * 的体积。
+     */
+    private static double aimEntrySquared(Vec3d start, Vec3d end, Entity entity) {
+        if (!(entity instanceof PlayerEntity player)) {
+            return SwordfishRules.entryDistanceSquared(start, end, aimBox(entity));
+        }
+        return PlayerHitVolumes.entrySquared(player, start, end, SwordfishRules.AIM_TOLERANCE);
     }
 
     private static void consume(ServerPlayerEntity attacker, ItemStack stack) {

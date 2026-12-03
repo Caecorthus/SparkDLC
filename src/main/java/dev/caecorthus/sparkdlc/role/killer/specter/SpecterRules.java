@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaGrappleService;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
@@ -282,10 +283,12 @@ public final class SpecterRules {
      * Nearest {@link #isMarkable} player hit by the crosshair ray within {@link #MARK_RANGE} blocks, requiring line of
      * sight. Side-neutral: the HUD names exactly this player, and the server marks exactly this player after its own
      * faction-core check (a refused target is not skipped for the one behind it, so the HUD never names someone the
-     * server would not pick).
+     * server would not pick). The ray tests each player's hit volumes ({@link PlayerHitVolumes}: the vanilla box, or
+     * with health mode on the body-part boxes) on both sides alike.
      * 准星射线 {@link #MARK_RANGE} 格内最近的 {@link #isMarkable} 玩家，并要求视线可见。两端通用：HUD 点名的正是该玩家，
      * 服务端在自身的阵营核心检查后标记的也正是该玩家（被拒绝的目标不会让射线改选其身后的玩家，因此 HUD 不会点名服务端
-     * 不会选中的人）。
+     * 不会选中的人）。射线在两端同样检测每名玩家的命中体积（{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为身体部位
+     * 箱体）。
      */
     public static @Nullable PlayerEntity findMarkTarget(PlayerEntity caster) {
         Vec3d start = caster.getEyePos();
@@ -296,9 +299,7 @@ public final class SpecterRules {
             if (!isMarkable(caster, target) || !caster.canSee(target)) {
                 continue;
             }
-            Optional<Vec3d> hit = target.getBoundingBox()
-                    .expand(target.getTargetingMargin())
-                    .raycast(start, end);
+            Optional<Vec3d> hit = PlayerHitVolumes.raycast(target, start, end, target.getTargetingMargin());
             if (hit.isEmpty()) {
                 continue;
             }

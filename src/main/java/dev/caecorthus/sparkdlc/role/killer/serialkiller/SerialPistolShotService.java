@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
@@ -34,6 +35,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -243,7 +245,10 @@ public final class SerialPistolShotService {
     /**
      * Wathe re-raycasts nothing server-side; this re-checks that no collider block stands between the shooter's eye
      * and the target (eye, centre, upper and lower body), with the same COLLIDER/no-fluid rules as the client ray.
+     * With health mode on the client picks on the body-part boxes, so the centre of each part counts too: a target
+     * seen only by an arm past a corner or by a lying body is in sight.
      * Wathe 服务端不重做射线；这里复查射手眼睛到目标（眼睛、中心、上身、下身）之间没有碰撞方块，规则与客户端射线一致。
+     * 健康模式开启时客户端按身体部位箱体选靶，因此每个部位的中心也算数：只露出拐角外一条手臂或躺倒身体的目标也在视线内。
      */
     public static boolean hasLineOfSight(ServerPlayerEntity shooter, ServerPlayerEntity target) {
         Vec3d eye = shooter.getEyePos();
@@ -261,10 +266,18 @@ public final class SerialPistolShotService {
         Box box = target.getBoundingBox();
         Vec3d centre = box.getCenter();
         double inset = Math.min(LINE_OF_SIGHT_INSET, box.getLengthY() / 4.0D);
-        return List.of(
+        List<Vec3d> points = List.of(
                 target.getEyePos(),
                 centre,
                 new Vec3d(centre.x, box.maxY - inset, centre.z),
                 new Vec3d(centre.x, box.minY + inset, centre.z));
+        if (!PlayerHitVolumes.usesBodyParts(target.getWorld())) {
+            return points;
+        }
+        List<Vec3d> withParts = new ArrayList<>(points);
+        for (Box part : PlayerHitVolumes.current(target)) {
+            withParts.add(part.getCenter());
+        }
+        return withParts;
     }
 }

@@ -7,7 +7,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 
@@ -51,26 +53,39 @@ public final class HunterShotgunAim {
     private HunterShotgunAim() {
     }
 
-    /** A player the client could see on its ray: entity id and current client box. / 客户端射线上可见的玩家。 */
+    /**
+     * One hit volume of a player the client could see on its ray: entity id and one current client volume. A player
+     * is one candidate per volume of {@code health.hitbox.PlayerHitVolumes.current}: its vanilla box, or with health
+     * mode on each of its nine part boxes. Client-side only; the packet carries ids.
+     * 客户端射线上可见玩家的一个命中体积：实体 id 与一个当前客户端体积。每名玩家按
+     * {@code health.hitbox.PlayerHitVolumes.current} 的每个体积各成一个候选：其原版碰撞箱；健康模式开启时为其九个部位箱体
+     * 之一。仅在客户端使用；数据包只携带 id。
+     */
     public record Candidate(int id, Box box) {
     }
 
     /**
      * Ids of the candidates whose box, grown by {@link #CLAIM_BOX_EXPANSION}, the segment {@code start → end} enters,
-     * nearest entry first, at most {@link #MAX_CLAIMED_PER_RAY}. Eligibility is left to the server.
-     * 线段进入其扩大箱体的候选 id，按进入距离由近到远，最多 {@link #MAX_CLAIMED_PER_RAY} 个。资格由服务端判定。
+     * nearest entry first, at most {@link #MAX_CLAIMED_PER_RAY}; an id with several boxes (a body in part boxes) is
+     * listed once, at its nearest entry. Eligibility is left to the server.
+     * 线段进入其扩大箱体的候选 id，按进入距离由近到远，最多 {@link #MAX_CLAIMED_PER_RAY} 个；拥有多个箱体的 id（以部位箱体
+     * 表示的身体）只列出一次，取其最近的进入处。资格由服务端判定。
      */
     public static List<Integer> claimOrder(Vec3d start, Vec3d end, List<Candidate> candidates) {
         record Entry(int id, double distance) {
         }
-        List<Entry> entries = new ArrayList<>();
+        Map<Integer, Entry> nearest = new LinkedHashMap<>();
         for (Candidate candidate : candidates) {
             double distance = HitscanLagRules.entryDistanceSquared(start, end,
                     List.of(candidate.box().expand(CLAIM_BOX_EXPANSION)));
             if (distance >= 0.0D) {
-                entries.add(new Entry(candidate.id(), distance));
+                Entry known = nearest.get(candidate.id());
+                if (known == null || distance < known.distance()) {
+                    nearest.put(candidate.id(), new Entry(candidate.id(), distance));
+                }
             }
         }
+        List<Entry> entries = new ArrayList<>(nearest.values());
         entries.sort(Comparator.comparingDouble(Entry::distance));
         return entries.stream().limit(MAX_CLAIMED_PER_RAY).map(Entry::id).toList();
     }

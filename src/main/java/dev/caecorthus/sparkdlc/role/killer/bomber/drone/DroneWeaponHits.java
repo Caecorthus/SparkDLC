@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.DroneEntity;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeItem;
 import dev.caecorthus.sparkdlc.role.NonPlayerTargetWeapons;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
@@ -284,7 +285,7 @@ public final class DroneWeaponHits {
         Vec3d end = DroneHitGeometry.clipToBlocks(user.getWorld(), start,
                 start.add(user.getRotationVec(1.0F).multiply(range)), user);
         double beat = aimed instanceof EntityHitResult entityHit
-                ? DroneHitGeometry.targetDistanceSquared(start, end, entityHit.getEntity().getBoundingBox())
+                ? DroneHitGeometry.targetDistanceSquared(start, end, entityHit.getEntity())
                 : Double.POSITIVE_INFINITY;
         DroneHitGeometry.DroneHit hit = DroneHitGeometry.nearestDrone(user.getWorld(), start, end, beat,
                 DroneCombatService::usable);
@@ -391,7 +392,7 @@ public final class DroneWeaponHits {
         Vec3d end = DroneHitGeometry.clipToBlocks(user.getWorld(), start,
                 start.add(user.getRotationVec(1.0F).multiply(range)), user);
         double beat = target == null ? Double.POSITIVE_INFINITY
-                : DroneHitGeometry.targetDistanceSquared(start, end, target.getBoundingBox());
+                : DroneHitGeometry.targetDistanceSquared(start, end, target);
         DroneHitGeometry.DroneHit hit = DroneHitGeometry.nearestDrone(user.getWorld(), start, end, beat,
                 DroneCombatService::usable);
         if (hit == null) {
@@ -438,8 +439,10 @@ public final class DroneWeaponHits {
         for (PlayerEntity player : shell.getWorld().getEntitiesByClass(PlayerEntity.class,
                 new Box(from, end).expand(1.0), candidate -> candidate != thrower
                         && GameFunctions.isPlayerAliveAndSurvival(candidate) && candidate.canBeHitByProjectile())) {
-            double distance = DroneHitGeometry.entryDistanceSquared(from, end,
-                    player.getBoundingBox().expand(player.getTargetingMargin()));
+            // The player's vanilla box, or with health mode on its body-part boxes (PlayerHitVolumes), grown by its
+            // targeting margin as vanilla projectiles grow it. / 玩家的原版碰撞箱，健康模式开启时为身体部位箱体
+            // （PlayerHitVolumes），按其瞄准余量扩大，与原版投射物一致。
+            double distance = PlayerHitVolumes.entrySquared(player, from, end, player.getTargetingMargin());
             if (distance >= 0.0 && distance < beat) {
                 beat = distance;
             }

@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
@@ -306,12 +307,15 @@ public final class MagicianPlaybackActionExecutor {
      * Partygoer seam (owner rule 2026-10-21: whatever kills a player kills a Partygoer in one hit): the
      * killable Partygoer the replayed weapon's ray meets strictly nearer than {@code player} (the {@link #target} pick,
      * or null), else null; the player behind it is then not hit. Picked on the same ray as {@link #target}
-     * ({@code ProjectileUtil.getCollision}, cut by blocks), with entries compared on that ray.
+     * ({@code ProjectileUtil.getCollision}, cut by blocks), with entries compared on that ray: the Partygoer's on its
+     * box, the player's on its hit volumes ({@link PlayerHitVolumes}: the vanilla box, or with health mode on the
+     * body-part boxes the pick itself went through).
      * 派对客接缝（所有者规则 2026-10-21：能杀死玩家的东西一击打死派对客）：回放武器射线上严格近于 {@code player}
      * （{@link #target} 的选中结果，或 null）的可击杀派对客，否则为 null；此时其后的玩家不会被命中。与 {@link #target} 在同一条
-     * 射线上选取（{@code ProjectileUtil.getCollision}，被方块截断），并在该射线上比较入射距离。
+     * 射线上选取（{@code ProjectileUtil.getCollision}，被方块截断），并在该射线上比较入射距离：派对客按其碰撞箱，玩家按其命中
+     * 体积（{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为选取本身所经由的身体部位箱体）。
      */
-    private static @Nullable Entity nearerPartygoer(PlayerEntity proxy, double range, @Nullable Entity player) {
+    private static @Nullable Entity nearerPartygoer(PlayerEntity proxy, double range, @Nullable PlayerEntity player) {
         HitResult hit = ProjectileUtil.getCollision(proxy, PartygoerWeaponTarget::isKillable, range);
         if (!(hit instanceof EntityHitResult entityHit)) return null;
         Entity partygoer = entityHit.getEntity();
@@ -319,7 +323,8 @@ public final class MagicianPlaybackActionExecutor {
         Vec3d start = proxy.getEyePos();
         Vec3d end = start.add(proxy.getRotationVec(0.0F).multiply(range));
         return partygoerFirst(entryDistanceSquared(start, end, partygoer.getBoundingBox()),
-                entryDistanceSquared(start, end, player.getBoundingBox())) ? partygoer : null;
+                PlayerHitVolumes.raycast(player, start, end, 0.0).map(start::squaredDistanceTo)
+                        .orElse(Double.POSITIVE_INFINITY)) ? partygoer : null;
     }
     /** Strictly nearer wins; a tie keeps the player. / 严格更近者胜出；等距时保留玩家。 */
     static boolean partygoerFirst(double partygoerDistanceSquared, double playerDistanceSquared) {

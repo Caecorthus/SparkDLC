@@ -4385,7 +4385,10 @@ Current build baseline:
   double-barrel shotgun (to confirm its client aim claim, below), the Murderous Witch Death Ray, the Control Expert
   Taser, the Abyss Listener Shriek Gun, the USEC rifle (its whole bullet path against `hitVolumes` grown by 0.1), and
   the Black Raven Feather Blade (whose sight and feet-distance reach are taken at the rewound hit);
-  client crosshair hints keep current boxes. Known trade-off of a nearest pick over the whole window: against a running
+  client crosshair hints keep current volumes (`health.hitbox.PlayerHitVolumes.current`). With health mode on the
+  volumes are the nine body-part boxes, not the vanilla box (owner 2026-12-03): one track per part, the current pose
+  then the poses `health.hitbox.BodyPoseHistory` kept at the same ticks, each swept like the vanilla box (the
+  hittable / connected cut-offs are still decided on the vanilla boxes). Known trade-off of a nearest pick over the whole window: against a running
   target the hit zone reaches from where the shooter saw it to where the server has it now (~2 blocks ahead at sprint
   and 100 ms), which players read as shots "offset by movement speed". The Potion Gunner shell's in-flight player
   check uses `projectileHitVolumes`, which rewinds only the ping-independent view delay: the gunner's client also

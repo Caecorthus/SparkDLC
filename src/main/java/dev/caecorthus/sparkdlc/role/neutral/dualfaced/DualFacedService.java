@@ -1,8 +1,10 @@
 package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.Protections;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.doctor4t.wathe.api.event.ShouldPiercePsychoArmour;
@@ -45,6 +47,12 @@ import java.util.Map;
 import java.util.UUID;
 
 public final class DualFacedService {
+    /**
+     * The Two-Faced curtain shield as a protection (a shield). Not saved, not on the wire.
+     * 双面怜人谢幕护盾作为一项保护（护盾）。不保存，也不上线路。
+     */
+    public static final Identifier CURTAIN_SHIELD_PROTECTION = SparkDLC.id("curtain_shield");
+
     private static final Identifier OATH_DEATH = SparkDLC.id("shadow_oath_death");
     private static final Identifier ANGER_SPENT = SparkDLC.id("anger_spent");
     /**
@@ -340,12 +348,12 @@ public final class DualFacedService {
 
     /**
      * Registers the curtain shield on the body-health pool ({@link #answerCurtainHit}). Called once, from
-     * {@code SparkDLC#registerBodyHitRules}, which decides its place in the order.
-     * 把谢幕护盾注册到部位血量池上（{@link #answerCurtainHit}）。只由 {@code SparkDLC#registerBodyHitRules} 调用一次，由它决定其在
+     * {@code SparkDLC#registerProtections}, which decides its place in the order.
+     * 把谢幕护盾注册到部位血量池上（{@link #answerCurtainHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其在
      * 顺序中的位置。
      */
     public static void registerHitShield() {
-        BodyDamageService.registerShield(DualFacedService::answerCurtainHit);
+        Protections.registerShield(CURTAIN_SHIELD_PROTECTION, DualFacedService::answerCurtainHit);
     }
 
     /**
@@ -358,19 +366,19 @@ public final class DualFacedService {
      * 两者的击杀钩子位于 Wathe 的同一结算点（{@code SpecterSecondSkillService.answerHit}）：穿透疯魔护甲的死因与仪礼剑不消耗它而直接
      * 通过；否则消耗该成员的护盾后答复 {@code absorbed}；AXMC 的射击答复 {@code blocked}，因为谢幕钩子取消其击杀时不询问其穿透额度。
      */
-    static BodyHitAnswer answerCurtainHit(BodyHit hit) {
+    static ProtectionAnswer answerCurtainHit(Attack hit) {
         ServerPlayerEntity victim = hit.victim();
         Identifier reason = hit.deathReason();
         if (CeremonialSwordProtectionPolicy.pierces(reason)
                 || ShouldPiercePsychoArmour.EVENT.invoker().pierces(victim, reason)) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
         ServerPlayerEntity killer = hit.killer();
         if (!absorbCurtainHit(victim, killer, reason)) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
         return killer != null && SparkRoleApi.piercingShotAmmoId(victim, killer, reason) != null
-                ? BodyHitAnswer.blocked() : BodyHitAnswer.absorbed();
+                ? ProtectionAnswer.blocked() : ProtectionAnswer.absorbed();
     }
 
     /** Wathe's armour gate already checked force and piercing. / 复用疯魔护盾的穿透判定，免于开启完整疯魔模式。 */

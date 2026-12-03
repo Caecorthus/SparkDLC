@@ -1,12 +1,15 @@
 package dev.caecorthus.sparkdlc.item.rope;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.SparkDLC;
+import net.minecraft.util.Identifier;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnService;
@@ -99,6 +102,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * 两个会话查询可能被数据包拦截从网络线程读取（因此使用并发映射）外，仅在服务端线程运行。
  */
 public final class RopeStrangleService {
+    /**
+     * The strangle interrupt as a protection (an immunity that never voids). Not saved, not on the wire.
+     * 勒杀打断作为一项保护（从不判无效的免疫）。不保存，也不上线路。
+     */
+    public static final Identifier INTERRUPT_PROTECTION = SparkDLC.id("rope_strangle_interrupt");
+
     static final String BLOCKED_KEY = "message.sparkdlc.rope.blocked";
     static final String NO_TARGET_KEY = "message.sparkdlc.rope.no_target";
     static final String NOT_BEHIND_KEY = "message.sparkdlc.rope.not_behind";
@@ -381,7 +390,7 @@ public final class RopeStrangleService {
      */
     private static boolean choke(Session session, ServerPlayerEntity user, ServerPlayerEntity victim, int elapsed) {
         playChoke(victim);
-        BodyHitOutcome outcome = landChoke(user, victim, () -> finish(session, user, victim));
+        AttackOutcome outcome = landChoke(user, victim, () -> finish(session, user, victim));
         if (outcome.killRan()) {
             return true;
         }
@@ -405,7 +414,7 @@ public final class RopeStrangleService {
      * {@link RopeRules#CHOKE_HEAD_DAMAGE}，不经护甲、无视护盾，死因 {@code sparkdlc:strangled}，来自使用者的眼睛，落下时表现原版
      * 受击。不做开关判断：调用方先询问 {@code BodyDamageService.applies}。
      */
-    public static BodyHitOutcome landChoke(ServerPlayerEntity user, ServerPlayerEntity victim, Runnable kill) {
+    public static AttackOutcome landChoke(ServerPlayerEntity user, ServerPlayerEntity victim, Runnable kill) {
         ServerWorld world = victim.getServerWorld();
         return BodyDamageService.land(BodyHit
                 .of(victim, world.getDamageSources().playerAttack(user), user, SparkDlcDeathReasons.STRANGLED)
@@ -418,19 +427,19 @@ public final class RopeStrangleService {
 
     /**
      * The body-health pool's word on a hit on a strangler (an immunity of the pool that never voids, registered in
-     * {@code SparkDLC#registerBodyHitRules} at the place of its kill hook, HEAD 1030: after the Judge, Last Escape, the
+     * {@code SparkDLC#registerProtections} at the place of its kill hook, HEAD 1030: after the Judge, Last Escape, the
      * faction veto and the Jester, before the Otherworld void, the Fiend, Stands Firm and the Pig God): a hit another
      * player answers for interrupts the strangle, as a kill attempt on the user does ({@link #onKillAttempt}), so a
      * wound breaks the grip too, and so does a hit a later immunity voids or a shield takes; a hit one of the four
      * earlier immunities voided does not reach it. Always {@code pass}.
-     * 部位血量池对勒杀者所受一击的处理（血量池的一项从不判无效的免疫，在 {@code SparkDLC#registerBodyHitRules} 中注册于其击杀
+     * 部位血量池对勒杀者所受一击的处理（血量池的一项从不判无效的免疫，在 {@code SparkDLC#registerProtections} 中注册于其击杀
      * 钩子的位置 HEAD 1030：法官、脱险、阵营否决与小丑之后，里世界作废、魔人、立场坚定与皮革噶的之前）：由其他玩家负责的受击会
      * 打断勒杀，与对使用者的击杀尝试一致（{@link #onKillAttempt}），因此伤势同样会让人松手，被其后的免疫判为无效或被护盾接下的受击
      * 也是如此；被前面四项免疫之一判为无效的受击到不了这里。总是答复 {@code pass}。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
+    public static ProtectionAnswer answerHit(Attack hit) {
         onKillAttempt(hit.victim(), hit.killer());
-        return BodyHitAnswer.pass();
+        return ProtectionAnswer.pass();
     }
 
     private static void sendProgress(ServerPlayerEntity user, ServerPlayerEntity victim, int elapsed) {

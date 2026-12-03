@@ -4,7 +4,7 @@ import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -139,7 +139,7 @@ public final class SerialPistolShotService {
                 // GunBodyShot.poolApplies）：对射手视线击中的部位造成 PISTOL_SHOT_DAMAGE 的一击，
                 // 经过该部位的护甲，来自射手的眼睛；下方的击杀只在血量池因此致死时执行，自定义惩罚只在目标确实死亡时执行
                 // （造成伤势、被判无效或被吸收的一击不惩罚任何人）。
-                BodyHitOutcome outcome = BodyDamageService.land(BodyHit
+                AttackOutcome outcome = BodyDamageService.land(BodyHit
                         .of(target, world.getDamageSources().playerAttack(shooter), shooter,
                                 GameConstants.DeathReasons.GUN)
                         .onLook(shooter, SerialKillerConstants.PISTOL_SHOT_DAMAGE)

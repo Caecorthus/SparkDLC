@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Wathe's psycho armour. The AXMC may pierce the vest; the kill then goes on past HEAD instead of being
  * cancelled (BodyguardProtectionService). In body-health mode the vest stops no kill of a victim the pool covers (it
  * is armour there), and the shield answers "not mine" in the kill of a hit it has already been asked about
- * ({@code health.BodyHitScope}); both decisions are inside BodyguardProtectionService, this hook is unchanged.
+ * ({@code attack.api.AttackScope}); both decisions are inside BodyguardProtectionService, this hook is unchanged.
  *
  * <p>Priority 1100: HEAD injectors run in apply order (priority, then entry order in
  * {@code sparkdlc.mixins.json}), so this one runs after every
@@ -27,7 +27,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 民主盾牌与防弹衣，挂在所有 Wathe 击杀汇总的 killPlayer 重载的 HEAD。此处能看到 force 标记，并且装备先于任何
  * KillPlayer.BEFORE 监听（NoellesRoles 铁人/威士忌）与 Wathe 疯魔护甲消耗。AXMC 可以击穿防弹衣，此时击杀
  * 不在 HEAD 取消而是继续（BodyguardProtectionService）。部位血量模式下，防弹衣不再挡下血量池覆盖的受害者的击杀（在那里它只是
- * 护甲），而盾在已经就某次受击被询问过之后，于该受击的击杀中回答“与我无关”（{@code health.BodyHitScope}）；两者都在
+ * 护甲），而盾在已经就某次受击被询问过之后，于该受击的击杀中回答“与我无关”（{@code attack.api.AttackScope}）；两者都在
  * BodyguardProtectionService 内判定，本钩子不变。
  *
  * <p>优先级 1100：同一 HEAD 的注入按应用顺序执行（先优先级，再按 {@code sparkdlc.mixins.json} 中的条目顺序），因此本钩子排在所有默认优先级的免死判断之后：

@@ -1,10 +1,14 @@
 package dev.caecorthus.sparkdlc.role.killer.bellringer;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.Protections;
+import dev.caecorthus.sparkdlc.SparkDLC;
+import net.minecraft.util.Identifier;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssSuppression;
 import dev.doctor4t.wathe.api.event.GameEvents;
@@ -38,6 +42,12 @@ import java.util.UUID;
  * 同时注册 {@link PlacedBell}。
  */
 public final class BellRingerBuffs {
+    /**
+     * The Bell Ringer's earned layer as a protection (a shield). Not saved, not on the wire.
+     * 敲钟人获得的护盾层作为一项保护（护盾）。不保存，也不上线路。
+     */
+    public static final Identifier EARNED_LAYER_PROTECTION = SparkDLC.id("bell_ringer_layer");
+
     private record Aura(long next, int remaining) {}
     private static final Map<UUID, Aura> AURAS = new HashMap<>();
     private static final Map<UUID, Integer> LOW_SANITY_KILLS = new HashMap<>();
@@ -142,12 +152,12 @@ public final class BellRingerBuffs {
 
     /**
      * Registers the earned layer on the body-health pool ({@link #answerHit}). Called once, from
-     * {@code SparkDLC#registerBodyHitRules}, which decides its place in the order.
-     * 把敲钟人获得的护盾层注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerBodyHitRules} 调用一次，由它决定其
+     * {@code SparkDLC#registerProtections}, which decides its place in the order.
+     * 把敲钟人获得的护盾层注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其
      * 在顺序中的位置。
      */
     public static void registerHitShield() {
-        BodyDamageService.registerShield(BellRingerBuffs::answerHit);
+        Protections.registerShield(EARNED_LAYER_PROTECTION, BellRingerBuffs::answerHit);
     }
 
     /**
@@ -162,13 +172,13 @@ public final class BellRingerBuffs {
      * 死因（{@code ShouldPiercePsychoArmour}）与仪礼剑不消耗它而直接通过，与击杀时一致——在那里钩子位于同一答复之后。带穿透的受击
      * （AXMC）消耗它后凭这一击的穿透额度继续，与 {@code UsecShieldPierce.tryPierce} 在消耗后让击杀继续一致。
      */
-    static BodyHitAnswer answerHit(BodyHit hit) {
+    static ProtectionAnswer answerHit(Attack hit) {
         ServerPlayerEntity victim = hit.victim();
         if (CeremonialSwordProtectionPolicy.pierces(hit.deathReason())
                 || ShouldPiercePsychoArmour.EVENT.invoker().pierces(victim, hit.deathReason())) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
-        return spendShield(victim) ? BodyHitAnswer.absorbed() : BodyHitAnswer.pass();
+        return spendShield(victim) ? ProtectionAnswer.absorbed() : ProtectionAnswer.pass();
     }
 
     /**

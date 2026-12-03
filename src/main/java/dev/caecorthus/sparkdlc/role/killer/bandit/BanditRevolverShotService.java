@@ -4,7 +4,7 @@ import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -169,7 +169,7 @@ public final class BanditRevolverShotService {
                                        @Nullable BanditAttachment barrel, @Nullable BanditAmmo ammo) {
         ShouldPunishGunShooter.PunishResult punishResult =
                 ShouldPunishGunShooter.EVENT.invoker().shouldPunish(shooter, target);
-        BodyHitOutcome outcome = BodyDamageService.land(BodyHit
+        AttackOutcome outcome = BodyDamageService.land(BodyHit
                 .of(target, world.getDamageSources().playerAttack(shooter), shooter, GameConstants.DeathReasons.GUN)
                 .onLook(shooter, BanditRevolverRules.shotDamage(ammo))
                 .piercing(BanditRevolverRules.shieldLayersPierced(barrel, ammo))

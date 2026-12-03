@@ -6,7 +6,7 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertTaserTargeting;
@@ -278,14 +278,14 @@ public final class SphinxHaoGunService {
                     SparkTraitsApi.isLastStandDeathIntercepted(victim));
         }
         ServerWorld world = shooter.getServerWorld();
-        BodyHitOutcome landed = BodyDamageService.land(BodyHit
+        AttackOutcome landed = BodyDamageService.land(BodyHit
                 .of(victim, world.getDamageSources().playerAttack(shooter), shooter,
                         SparkDlcDeathReasons.SPHINX_HAO_FIST)
                 .onRay(shooter, start, rayEnd, SphinxHaoGunRules.FIST_DAMAGE)
                 .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
                 .build(), kill);
         return SphinxHaoGunRules.outcome(true, aliveBefore, game.isPlayerDead(victim.getUuid()),
-                SparkTraitsApi.isLastStandDeathIntercepted(victim), landed == BodyHitOutcome.WOUNDED);
+                SparkTraitsApi.isLastStandDeathIntercepted(victim), landed == AttackOutcome.WOUNDED);
     }
 
     /**

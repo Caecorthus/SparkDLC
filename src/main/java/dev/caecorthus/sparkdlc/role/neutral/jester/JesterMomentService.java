@@ -1,7 +1,9 @@
 package dev.caecorthus.sparkdlc.role.neutral.jester;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -39,6 +41,12 @@ import java.util.List;
  * 按击杀的灰度只在客户端。
  */
 public final class JesterMomentService {
+    /**
+     * The Jester lying still (fake corpse, stasis) as a protection (an immunity). Not saved, not on the wire.
+     * 小丑静止不动（假尸体、禁锢）作为一项保护（免疫）。不保存，也不上线路。
+     */
+    public static final Identifier STILLNESS_PROTECTION = SparkDLC.id("jester_stillness");
+
     private JesterMomentService() {
     }
 
@@ -93,28 +101,28 @@ public final class JesterMomentService {
     }
 
     /**
-     * The Jester's two still states as immunities of the body-health pool ({@code SparkDLC#registerBodyHitRules}),
+     * The Jester's two still states as immunities of the body-health pool ({@code SparkDLC#registerProtections}),
      * each by the test of the kill hook that guards it, with nothing written: the fake corpse
      * ({@link JesterMomentRules#blocksKillDuringFakeDeath}, the test of {@link #blocksFakeDeathKill}; the corpse is a
      * spectator, so in practice only what vanilla lets hurt a spectator reaches it), and NoellesRoles' stasis after
      * the revive ({@link #inStasis}). Leaving the game is not blocked by either, as for the kill. A voided hit records
      * nothing and resets nothing: the kill hooks do that when a death is refused.
-     * 小丑的两种静止状态作为部位血量池的免疫（{@code SparkDLC#registerBodyHitRules}），各自沿用守护它的击杀钩子的判定，且不写入
+     * 小丑的两种静止状态作为部位血量池的免疫（{@code SparkDLC#registerProtections}），各自沿用守护它的击杀钩子的判定，且不写入
      * 任何东西：假尸体（{@link JesterMomentRules#blocksKillDuringFakeDeath}，即 {@link #blocksFakeDeathKill} 的判定；假尸体是
      * 旁观者，因此实际上只有原版允许伤及旁观者的来源才会到达这里），以及 NoellesRoles 复活后的禁锢（{@link #inStasis}）。与击杀
      * 相同，两者都不阻止离开游戏。被判无效的受击不做记录、不做重置：拒绝死亡时由击杀钩子负责这些。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
+    public static ProtectionAnswer answerHit(Attack hit) {
         ServerPlayerEntity victim = hit.victim();
         if (!GameWorldComponent.KEY.get(victim.getWorld()).isRole(victim, Noellesroles.JESTER)) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
         JesterPlayerComponent jester = JesterPlayerComponent.KEY.get(victim);
         boolean leavingGame = leavesGame(hit.deathReason());
         return JesterMomentRules.blocksKillDuringFakeDeath(true, jester.spectatorTicks, leavingGame)
                 || inStasis(jester, hit.deathReason())
-                ? BodyHitAnswer.voided()
-                : BodyHitAnswer.pass();
+                ? ProtectionAnswer.voided()
+                : ProtectionAnswer.pass();
     }
 
     /**

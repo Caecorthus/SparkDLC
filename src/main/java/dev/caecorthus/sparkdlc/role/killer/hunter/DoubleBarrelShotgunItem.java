@@ -4,7 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
@@ -384,7 +384,7 @@ public final class DoubleBarrelShotgunItem extends Item {
                 if (slug && index > 0) {
                     continue;
                 }
-                BodyHitOutcome outcome = landPellets(shooter, victim, slug, aims,
+                AttackOutcome outcome = landPellets(shooter, victim, slug, aims,
                         raysOn.getOrDefault(victim.getUuid(), List.of()));
                 if (outcome.killRan() && firstKilled == null) {
                     firstKilled = victim;
@@ -411,10 +411,10 @@ public final class DoubleBarrelShotgunItem extends Item {
      * 进入任何部位箱的弹丸计在最近的部位上），总和经过护甲、以射手眼睛为来源落下，因此护盾会接下整枪。击杀就是这一枪自己的击杀调用。
      * 血量池不再覆盖受害者时（这一枪更早的击杀结束了对局）返回 {@code VOIDED}。
      */
-    private static BodyHitOutcome landPellets(ServerPlayerEntity shooter, ServerPlayerEntity victim, boolean slug,
+    private static AttackOutcome landPellets(ServerPlayerEntity shooter, ServerPlayerEntity victim, boolean slug,
                                               List<Aim> aims, List<Integer> rayIndices) {
         if (!BodyDamageService.applies(victim)) {
-            return BodyHitOutcome.VOIDED;
+            return AttackOutcome.VOIDED;
         }
         float perRay = slug ? HunterRules.SLUG_SHOT_DAMAGE : HunterRules.BUCKSHOT_PELLET_DAMAGE;
         ServerPlayerEntity rewind = shooter instanceof FakePlayer ? null : shooter;

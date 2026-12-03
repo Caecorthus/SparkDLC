@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.mixin.item.ceremonialsword;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import dev.caecorthus.sparkdlc.health.BodyHitScope;
+import dev.caecorthus.sparkdlc.attack.api.AttackScope;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
@@ -18,10 +18,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /** Pinned Wathe 1.5.6: preserve one armour cost, then use native psycho cleanup and normal death. In the kill of a
- * hit on the body-health pool whose shields have already been asked ({@code health.BodyHitScope}) that layer was
+ * hit on the body-health pool whose shields have already been asked ({@code attack.api.AttackScope}) that layer was
  * spent by the hit ({@code WathePsychoArmourCompat.answerHit}) and is not spent again.
  * 锁定 Wathe 1.5.6：保留一层疯魔盾消耗，再走原生疯魔清理与正常死亡。在部位血量池上一次已询问过护盾的受击的击杀中
- * （{@code health.BodyHitScope}），那一层已由该受击消耗（{@code WathePsychoArmourCompat.answerHit}），不会再消耗一次。 */
+ * （{@code attack.api.AttackScope}），那一层已由该受击消耗（{@code WathePsychoArmourCompat.answerHit}），不会再消耗一次。 */
 @Mixin(GameFunctions.class)
 public abstract class GameFunctionsCeremonialSwordProtectionMixin {
     @ModifyExpressionValue(
@@ -35,7 +35,7 @@ public abstract class GameFunctionsCeremonialSwordProtectionMixin {
             return original;
         }
         PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(victim);
-        if (!force && !BodyHitScope.shieldsAnswered(victim) && psycho.getPsychoTicks() > 0 && psycho.getArmour() > 0) {
+        if (!force && !AttackScope.answered(victim, AttackScope.Stage.SHIELDS) && psycho.getPsychoTicks() > 0 && psycho.getArmour() > 0) {
             psycho.setArmour(psycho.getArmour() - 1);
             psycho.sync();
             victim.playSoundToPlayer(WatheSounds.ITEM_PSYCHO_ARMOUR, SoundCategory.MASTER, 5.0F, 1.0F);

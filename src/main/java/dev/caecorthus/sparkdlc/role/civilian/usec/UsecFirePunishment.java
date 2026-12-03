@@ -4,7 +4,7 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -44,7 +44,7 @@ import org.jetbrains.annotations.Nullable;
  * that same {@link UsecShieldPierce} scope, so the Democracy Shield prices it by round and the parry and the
  * Otherworld shield stop it, each in its own rule ({@link #land}); the kill above runs only if the hit leaves the pool
  * lethal. The punishment is still decided before the hit, but is scheduled only when the victim really died of it
- * ({@code BodyHitOutcome#victimDied}): a wound, an absorbed or a voided hit costs the shooter nothing.</p>
+ * ({@code AttackOutcome#victimDied}): a wound, an absorbed or a voided hit costs the shooter nothing.</p>
  *
  * 对局命中的致命部分：击杀与命中惩罚（Q8 与所有者 O1 2026-10-07，与 Wathe 左轮接收器一致）。
  * 阵营取射击前的有效阵营快照（{@code SparkFactionApi#resolveEffectiveFaction}）。
@@ -60,7 +60,7 @@ import org.jetbrains.annotations.Nullable;
  * 造成 {@link UsecAmmoType#bodyDamage()} 的一击，按本发子弹的预算击穿护盾层（{@code BodyHit.Builder#piercing}），并在同一个
  * {@link UsecShieldPierce} 作用域内落下，使民主盾牌按弹种定价、忍者格挡与里世界护盾各在其规则中挡下它（{@link #land}）；
  * 只有这一击让血量池进入致死状态，上述击杀才会执行。惩罚仍在这一击之前判定，但只有受害者真的因它而死
- * （{@code BodyHitOutcome#victimDied}）才会安排执行：造成伤势、被吸收或被判无效的一击不让射手付出任何代价。</p>
+ * （{@code AttackOutcome#victimDied}）才会安排执行：造成伤势、被吸收或被判无效的一击不让射手付出任何代价。</p>
  */
 final class UsecFirePunishment {
     /** Wathe's own gun receiver waits this long before punishing. / Wathe 自身开枪接收器执行惩罚前的延迟。 */
@@ -146,7 +146,7 @@ final class UsecFirePunishment {
      * 依据该作用域为弹种定价，里世界护盾依据它认出 AXMC。击杀即 {@link #kill} 中使用同一组对象的 {@code killPlayer}；在已作答
      * 护盾的作用域内，它们的击杀钩子不会再消耗任何一层。
      */
-    static BodyHitOutcome land(ServerPlayerEntity shooter, ServerPlayerEntity victim, UsecAmmoType ammo,
+    static AttackOutcome land(ServerPlayerEntity shooter, ServerPlayerEntity victim, UsecAmmoType ammo,
                                UsecShotPath path, double distance) {
         int budget = UsecShieldPierce.budget(ammo, SparkTraitsApi.isHeavyArtilleryGunShot(shooter, victim));
         ServerWorld world = shooter.getServerWorld();
@@ -165,7 +165,7 @@ final class UsecFirePunishment {
                 .piercing(budget)
                 .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
                 .build();
-        BodyHitOutcome[] outcome = {BodyHitOutcome.VOIDED};
+        AttackOutcome[] outcome = {AttackOutcome.VOIDED};
         UsecShieldPierce.run(shooter.getUuid(), victim.getUuid(), ammo, budget,
                 () -> outcome[0] = BodyDamageService.land(hit,
                         () -> GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN)));

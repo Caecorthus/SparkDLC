@@ -6,7 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.item.CustomMeleeAffect;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -194,7 +194,7 @@ public final class MightyForceCombatService {
             kill.run();
             punishMisfire(attacker, target, game, attackerFaction, victimFaction, deadBefore, sherryStrike);
         } else {
-            BodyHitOutcome outcome = BodyDamageService.land(BodyHit
+            AttackOutcome outcome = BodyDamageService.land(BodyHit
                     .of(target, world.getDamageSources().playerAttack(attacker), attacker,
                             SparkDlcDeathReasons.MIGHTY_FORCE)
                     .onLook(attacker, MightyForceAbility.HIT_DAMAGE)

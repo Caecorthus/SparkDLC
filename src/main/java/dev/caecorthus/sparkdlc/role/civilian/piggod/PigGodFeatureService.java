@@ -1,7 +1,8 @@
 package dev.caecorthus.sparkdlc.role.civilian.piggod;
 
-import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.item.rope.RopeShieldPolicy;
@@ -32,6 +33,11 @@ import org.jetbrains.annotations.Nullable;
  * 通过公开的 Wathe、Fabric 挂钩与阵营契约（{@code SparkFactionApi}）接入皮革噶的的临时追杀能力。
  */
 public final class PigGodFeatureService {
+    /**
+     * The chase freeze as a protection (an immunity of {@code attack.api.Protections}). Not saved, not on the wire.
+     * 追杀定身作为一项保护（{@code attack.api.Protections} 的免疫）。不保存，也不上线路。
+     */
+    public static final Identifier CHASE_FREEZE_PROTECTION = SparkDLC.id("pig_god_chase_freeze");
     private static final Identifier SURVIVAL_MASTER_ID = Identifier.of("noellesroles", "survival_master");
     private static boolean registered;
 
@@ -150,17 +156,17 @@ public final class PigGodFeatureService {
     }
 
     /**
-     * The chase freeze as an immunity of the body-health pool ({@code SparkDLC#registerBodyHitRules}): a hit on a
+     * The chase freeze as an immunity of the body-health pool ({@code SparkDLC#registerProtections}): a hit on a
      * frozen player does nothing whenever the freeze would cancel its kill, i.e. not for the rope nor the Ceremonial
      * Sword, which pass it. Nothing is spent: the freeze is a timer.
-     * 追杀定身作为部位血量池的一项免疫（{@code SparkDLC#registerBodyHitRules}）：凡定身会取消其击杀的受击，落在被定身者身上都不
+     * 追杀定身作为部位血量池的一项免疫（{@code SparkDLC#registerProtections}）：凡定身会取消其击杀的受击，落在被定身者身上都不
      * 产生效果，即能穿过定身的绳索与仪礼剑除外。不消耗任何东西：定身只是计时。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
+    public static ProtectionAnswer answerHit(Attack hit) {
         return freezeHolds(hit.victim(), hit.deathReason())
                 && !CeremonialSwordProtectionPolicy.pierces(hit.deathReason())
-                ? BodyHitAnswer.voided()
-                : BodyHitAnswer.pass();
+                ? ProtectionAnswer.voided()
+                : ProtectionAnswer.pass();
     }
 
     private static void afterKill(

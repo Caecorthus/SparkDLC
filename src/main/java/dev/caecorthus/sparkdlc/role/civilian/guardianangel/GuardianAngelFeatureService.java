@@ -5,10 +5,10 @@ import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPol
 import dev.caecorthus.sparkdlc.item.rope.RopeShieldPolicy;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
-import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
-import dev.caecorthus.sparkdlc.health.BodyHitScope;
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.AttackScope;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
+import dev.caecorthus.sparkdlc.attack.api.Protections;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.api.Role;
@@ -42,6 +42,11 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class GuardianAngelFeatureService {
     public static final Identifier SHIELD_ACTIVATED_EVENT = SparkDLC.id("guardian_shield_activated");
+    /**
+     * The shield as a protection (a shield of {@code attack.api.Protections}). Not saved, not on the wire.
+     * 护盾作为一项保护（{@code attack.api.Protections} 的护盾）。不保存，也不上线路。
+     */
+    public static final Identifier SHIELD_PROTECTION = SparkDLC.id("guardian_angel_shield");
 
     private static final Map<UUID, UUID> SHIELD_OWNERS_BY_TARGET = new ConcurrentHashMap<>();
     private static boolean registered;
@@ -189,12 +194,12 @@ public final class GuardianAngelFeatureService {
 
     /**
      * Registers the Guardian Angel's shield on the body-health pool ({@link #answerHit}). Called once, from
-     * {@code SparkDLC#registerBodyHitRules}, which decides its place in the order.
-     * 把守护天使的护盾注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerBodyHitRules} 调用一次，由它决定其在
+     * {@code SparkDLC#registerProtections}, which decides its place in the order.
+     * 把守护天使的护盾注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其在
      * 顺序中的位置。
      */
     public static void registerHitShield() {
-        BodyDamageService.registerShield(GuardianAngelFeatureService::answerHit);
+        Protections.registerShield(SHIELD_PROTECTION, GuardianAngelFeatureService::answerHit);
     }
 
     /**
@@ -208,12 +213,12 @@ public final class GuardianAngelFeatureService {
      * 以及救世主的一次结算（{@code SaviorRules.settleKill}）一致。仪礼剑消耗它后继续，与其击杀一致（{@link #beforeKill} 中的
      * {@code CeremonialSwordProtectionPolicy.afterProtection}）：答复 {@code spent}。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
+    public static ProtectionAnswer answerHit(Attack hit) {
         if (!absorb(hit.victim(), hit.killer(), hit.deathReason())) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
-        return CeremonialSwordProtectionPolicy.pierces(hit.deathReason()) ? BodyHitAnswer.spent()
-                : BodyHitAnswer.absorbed();
+        return CeremonialSwordProtectionPolicy.pierces(hit.deathReason()) ? ProtectionAnswer.spent()
+                : ProtectionAnswer.absorbed();
     }
 
     private static @Nullable KillPlayer.KillResult beforeKill(
@@ -223,7 +228,7 @@ public final class GuardianAngelFeatureService {
     ) {
         // One ask per hit: the kill of a hit the shield has already answered is not its business.
         // 每次受击只问一次：护盾已作过答的受击，其击杀与护盾无关。
-        if (BodyHitScope.shieldsAnswered(victim) || !absorb(victim, killer, deathReason)) {
+        if (AttackScope.answered(victim, AttackScope.Stage.SHIELDS) || !absorb(victim, killer, deathReason)) {
             return null;
         }
         // O3: an AXMC round with pierce budget left goes through the spent shield. Null, never allow(): later BEFORE

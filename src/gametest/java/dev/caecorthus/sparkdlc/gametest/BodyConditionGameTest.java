@@ -7,7 +7,7 @@ import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
@@ -171,9 +171,9 @@ public final class BodyConditionGameTest implements FabricGameTest {
         try {
             round.begin(true);
             BodyConditionService.settleWounds();
-            BodyHitOutcome outcome = BodyDamageService.damage(round.victim, EnumSet.of(BodyPart.CHEST), 60,
+            AttackOutcome outcome = BodyDamageService.damage(round.victim, EnumSet.of(BodyPart.CHEST), 60,
                     round.attacker, GameConstants.DeathReasons.KNIFE);
-            check(outcome == BodyHitOutcome.WOUNDED, "the stab wounds: " + outcome);
+            check(outcome == AttackOutcome.WOUNDED, "the stab wounds: " + outcome);
             BodyConditionService.settleWounds();
             int least = (int) Math.floor(60 / BodyConditionRules.BLEED_POINTS_PER_TIER);
             check(round.condition.bleedingTier() >= least && round.condition.bleedingTier() <= least + 1
@@ -928,12 +928,12 @@ public final class BodyConditionGameTest implements FabricGameTest {
         try {
             round.begin(true);
             round.body.setHealth(BodyPart.LEFT_ARM, 2);
-            BodyHitOutcome outcome = BodyConditions.strain(round.victim, BodyPart.LEFT_ARM, 3);
-            check(outcome == BodyHitOutcome.WOUNDED, "the strain lands: " + outcome);
+            AttackOutcome outcome = BodyConditions.strain(round.victim, BodyPart.LEFT_ARM, 3);
+            check(outcome == AttackOutcome.WOUNDED, "the strain lands: " + outcome);
             round.checkPool("down to 0", 35, 85, 70, 0, 60, 65, 65, 20, 20);
             BodyConditions.strain(round.victim, BodyPart.LEFT_ARM, 6);
             round.checkPool("nothing overflows", 35, 85, 70, 0, 60, 65, 65, 20, 20);
-            check(BodyConditions.strain(round.victim, BodyPart.HEAD, 6) == BodyHitOutcome.VOIDED, "limbs only");
+            check(BodyConditions.strain(round.victim, BodyPart.HEAD, 6) == AttackOutcome.VOIDED, "limbs only");
             BodyConditions.strain(round.victim, BodyPart.RIGHT_FOOT, 25);
             round.checkPool("a foot is a limb, contained too", 35, 85, 70, 0, 60, 65, 65, 20, 0);
             BodyConditionService.settleWounds();
@@ -1063,7 +1063,7 @@ public final class BodyConditionGameTest implements FabricGameTest {
             wounds.onWound(round.stab(BodyPart.CHEST), lost(BodyPart.CHEST, tiers(4)));
             wounds.settle();
             check(round.condition.isClear(), "no roll");
-            check(BodyConditions.strain(victim, BodyPart.LEFT_ARM, 3) == BodyHitOutcome.VOIDED, "no strain");
+            check(BodyConditions.strain(victim, BodyPart.LEFT_ARM, 3) == AttackOutcome.VOIDED, "no strain");
             BodyConditionService.tick(victim);
             check(victim.getStatusEffects().isEmpty(), "no effect");
 

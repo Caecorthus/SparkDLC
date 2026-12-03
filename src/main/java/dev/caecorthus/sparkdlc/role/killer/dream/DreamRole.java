@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.dream;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.Protections;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
@@ -57,6 +59,12 @@ import java.util.UUID;
  * 回合内存活回来的巨幕（例如复仇者的重连宽限）保留斧杀窗口与药水力量。
  */
 public final class DreamRole {
+    /**
+     * The brewed strength as a pierce floor of the protections. Not saved, not on the wire.
+     * 药水力量作为保护登记表中的一条穿透下限。不保存，也不上线路。
+     */
+    public static final Identifier STRENGTH_PIERCE = SparkDLC.id("dream_strength");
+
     public static final Identifier ID = SparkDLC.id("dream");
     public static final Identifier AXE_DEATH = SparkDLC.id("dream_axe");
     public static final Identifier ARROW_DEATH = SparkDLC.id("poison_arrow");
@@ -155,11 +163,11 @@ public final class DreamRole {
 
     /**
      * Registers the brewed strength on the body-health pool ({@link #strengthPierce}). Called once, from
-     * {@code SparkDLC#registerBodyHitRules}.
-     * 把药水力量注册到部位血量池上（{@link #strengthPierce}）。只由 {@code SparkDLC#registerBodyHitRules} 调用一次。
+     * {@code SparkDLC#registerProtections}.
+     * 把药水力量注册到部位血量池上（{@link #strengthPierce}）。只由 {@code SparkDLC#registerProtections} 调用一次。
      */
     public static void registerHitPierce() {
-        BodyDamageService.registerPierceFloor(DreamRole::strengthPierce);
+        Protections.registerPierceFloor(STRENGTH_PIERCE, DreamRole::strengthPierce);
     }
 
     /**
@@ -171,10 +179,14 @@ public final class DreamRole {
      * 执行一致（{@code GameFunctionsDreamStrengthMixin}；那里护盾对击杀作答，这里护盾在每一击落下前作答）。已处于穿透作用域内的
      * 受击（AXMC 射击）保留该作用域的额度，与其击杀一致。
      */
-    static int strengthPierce(BodyHit hit) {
+    static int strengthPierce(Attack hit) {
         ServerPlayerEntity killer = hit.killer();
         ServerPlayerEntity victim = hit.victim();
-        if (killer == null || killer == victim || !strengthActive(killer)
+        // Transitional (2026-12-03): a classic kill still gets its layer from GameFunctionsDreamStrengthMixin's scope,
+        // which the classic attack spends as its pierce reserve; a floor here as well would pierce twice.
+        // 过渡用（2026-12-03）：原模式击杀仍从 GameFunctionsDreamStrengthMixin 的作用域得到这一层，原模式攻击把它当作穿透储备
+        // 花费；在此再给下限会穿透两次。
+        if (hit.classic() || killer == null || killer == victim || !strengthActive(killer)
                 || UsecShieldPierce.isScoped(victim, killer, hit.deathReason())) {
             return 0;
         }

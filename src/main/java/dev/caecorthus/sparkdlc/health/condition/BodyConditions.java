@@ -2,7 +2,8 @@ package dev.caecorthus.sparkdlc.health.condition;
 
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -230,15 +231,15 @@ public final class BodyConditions {
      * Server only: the strain of a broken limb: {@code points} body points on {@code limb} alone, down to zero and no
      * further (nothing overflows to another part when the limb is at 0), no armour, asked of no rule, never a wound
      * ({@link BodyDamageService#damageByCondition}). The arm strain of a hand action and the sedated sprint's and
-     * sedated jump's leg and foot strain call it with {@link BodyConditionRules}' numbers. {@link BodyHitOutcome#VOIDED} for a part that is no
+     * sedated jump's leg and foot strain call it with {@link BodyConditionRules}' numbers. {@link AttackOutcome#VOIDED} for a part that is no
      * limb, no points or a player the pool does not cover.
      * 仅服务端：骨折肢体的劳损：只对 {@code limb} 造成 {@code points} 点部位伤害，扣到零为止（肢体为 0 时不会溢出到其他部位），
      * 不计护甲，不询问任何规则，绝不算作伤口（{@link BodyDamageService#damageByCondition}）。手部动作的手臂劳损，以及镇静疾跑与
-     * 镇静跳跃的腿部、脚部劳损，以 {@link BodyConditionRules} 的数值调用它。不是肢体的部位、点数为零或血量池不覆盖的玩家返回 {@link BodyHitOutcome#VOIDED}。
+     * 镇静跳跃的腿部、脚部劳损，以 {@link BodyConditionRules} 的数值调用它。不是肢体的部位、点数为零或血量池不覆盖的玩家返回 {@link AttackOutcome#VOIDED}。
      */
-    public static BodyHitOutcome strain(ServerPlayerEntity player, BodyPart limb, int points) {
+    public static AttackOutcome strain(ServerPlayerEntity player, BodyPart limb, int points) {
         if (!BodyConditionRules.isLimb(limb) || points <= 0 || !BodyDamageService.applies(player)) {
-            return BodyHitOutcome.VOIDED;
+            return AttackOutcome.VOIDED;
         }
         int[] each = new int[BodyPart.values().length];
         each[limb.ordinal()] = points;
@@ -251,10 +252,10 @@ public final class BodyConditions {
      * kill would have cost; {@link BleedOutDebt}). A weapon calls it where it would have run {@code consequence} had
      * the hit killed, right after its hit returned having landed without that consequence being run:
      * <ul>
-     *     <li>what it does only for a real death ({@link BodyHitOutcome#victimDied}: a friendly-fire punishment, a
-     *     kill reward) for a hit that {@link BodyHitOutcome#landed()} and whose victim did not die;</li>
-     *     <li>what it pays for a kill ({@link BodyHitOutcome#costsAKill()}: a cooldown, a counted use) for a hit that
-     *     is {@link BodyHitOutcome#WOUNDED}.</li>
+     *     <li>what it does only for a real death ({@link AttackOutcome#victimDied}: a friendly-fire punishment, a
+     *     kill reward) for a hit that {@link AttackOutcome#landed()} and whose victim did not die;</li>
+     *     <li>what it pays for a kill ({@link AttackOutcome#costsAKill()}: a cooldown, a counted use) for a hit that
+     *     is {@link AttackOutcome#WOUNDED}.</li>
      * </ul>
      * {@code consequence} is the weapon's own code with what it decided at the hit; it runs at most once, on the
      * server thread, right after the bleed-out kill committed, and must stand being late: the attacker may be dead
@@ -266,10 +267,10 @@ public final class BodyConditions {
      * （所有者 2026-12-02：记在攻击者名下的流血致死付出这次击杀本应付出的代价；{@link BleedOutDebt}）。武器在其受击返回之后、
      * 本应在击杀时执行 {@code consequence} 的位置调用它，前提是这一击已落下而该后果尚未执行：
      * <ul>
-     *     <li>只在真正死亡时才做的事（{@link BodyHitOutcome#victimDied}：误杀惩罚、击杀奖励）：针对
-     *     {@link BodyHitOutcome#landed()} 且受害者没有死的受击；</li>
-     *     <li>为一次击杀付出的代价（{@link BodyHitOutcome#costsAKill()}：冷却、计次）：针对
-     *     {@link BodyHitOutcome#WOUNDED} 的受击。</li>
+     *     <li>只在真正死亡时才做的事（{@link AttackOutcome#victimDied}：误杀惩罚、击杀奖励）：针对
+     *     {@link AttackOutcome#landed()} 且受害者没有死的受击；</li>
+     *     <li>为一次击杀付出的代价（{@link AttackOutcome#costsAKill()}：冷却、计次）：针对
+     *     {@link AttackOutcome#WOUNDED} 的受击。</li>
      * </ul>
      * {@code consequence} 是武器自己的代码，带着它在命中时作出的判定；它至多执行一次，在服务端线程上、流血致死的击杀落定之后
      * 立即执行，并且必须经得起迟到：届时攻击者可能已死或手持别的物品（像即时路径那样检查死亡或缺失物品会使之失去意义的部分）。
@@ -281,15 +282,32 @@ public final class BodyConditions {
     }
 
     /**
-     * Server only: what a weapon does only when its hit's {@code victim} really died of it, for a hit that was
-     * settled on the pool: {@code consequence} runs at once when {@link BodyHitOutcome#victimDied}; for a hit that
-     * {@link BodyHitOutcome#landed()} and left the victim alive it is handed over for a later bleed-out
+     * Server only: {@link #oweOnBleedOut(ServerPlayerEntity, ServerPlayerEntity, Runnable)} for this very {@code hit},
+     * which {@link BodyHit#settled} calls for the consequences declared on the hit's builder, so a weapon never calls
+     * it itself: the debt is attached to the wound this hit left (matched by the hit, not by "the latest wound of that
+     * attacker"), credited to its killer; nothing is kept for a hit nobody answers for, for one that left no wound, or
+     * when that wound's roll starts no bleeding.
+     * 仅服务端：针对这一击本身的 {@link #oweOnBleedOut(ServerPlayerEntity, ServerPlayerEntity, Runnable)}，由
+     * {@link BodyHit#settled} 为该受击构造器上声明的后果调用，因此武器从不自己调用它：欠下的后果挂在这一击留下的伤口上（按受击
+     * 本身匹配，而非“该攻击者最近的伤口”），记在其凶手名下；无人负责的受击、没有留下伤口的受击，或该伤口的掷骰没有引发出血时，
+     * 什么都不保留。
+     */
+    public static void oweOnBleedOut(BodyHit hit, Runnable consequence) {
+        BodyConditionService.owe(hit, consequence);
+    }
+
+    /**
+     * Server only (kept for the weapons that do not declare their consequences on their attack yet,
+     * {@link BodyHit.Builder#whenVictimDies}, which carries them by itself): what a weapon does only when its hit's
+     * {@code victim} really died of it, for a hit that was settled on the pool: {@code consequence} runs at once when {@link AttackOutcome#victimDied}; for a hit that
+     * {@link AttackOutcome#landed()} and left the victim alive it is handed over for a later bleed-out
      * ({@link #oweOnBleedOut}); a voided or an absorbed hit never runs it.
-     * 仅服务端：武器只在其受击的 {@code victim} 真的因它而死时才做的事，用于在血量池上结算的受击：
-     * {@link BodyHitOutcome#victimDied} 时立即执行 {@code consequence}；这一击 {@link BodyHitOutcome#landed()} 而受害者存活时，
+     * 仅服务端（为尚未在攻击上声明后果的武器保留；{@link BodyHit.Builder#whenVictimDies} 会自行带过去）：武器只在其受击的
+     * {@code victim} 真的因它而死时才做的事，用于在血量池上结算的受击：
+     * {@link AttackOutcome#victimDied} 时立即执行 {@code consequence}；这一击 {@link AttackOutcome#landed()} 而受害者存活时，
      * 把它交出以备之后的流血致死（{@link #oweOnBleedOut}）；被判无效或被吸收的受击永不执行它。
      */
-    public static void whenVictimDies(BodyHitOutcome outcome, ServerPlayerEntity attacker, ServerPlayerEntity victim,
+    public static void whenVictimDies(AttackOutcome outcome, ServerPlayerEntity attacker, ServerPlayerEntity victim,
                                       Runnable consequence) {
         if (outcome.victimDied(victim)) {
             consequence.run();
@@ -299,19 +317,21 @@ public final class BodyConditions {
     }
 
     /**
-     * Server only: what a weapon pays for a kill (its cooldown, a counted use), for a hit that was settled on the
-     * pool: {@code cost} runs at once when the hit {@link BodyHitOutcome#costsAKill()} (the kill ran, or a shield
-     * took it whole); for a {@link BodyHitOutcome#WOUNDED} one it is handed over for a later bleed-out
+     * Server only (kept for the weapons that do not declare their consequences on their attack yet,
+     * {@link BodyHit.Builder#whenKillIsPaid}, which carries them by itself): what a weapon pays for a kill (its
+     * cooldown, a counted use), for a hit that was settled on the pool: {@code cost} runs at once when the hit {@link AttackOutcome#costsAKill()} (the kill ran, or a shield
+     * took it whole); for a {@link AttackOutcome#WOUNDED} one it is handed over for a later bleed-out
      * ({@link #oweOnBleedOut}); a voided hit never pays it.
-     * 仅服务端：武器为一次击杀付出的代价（冷却、计次），用于在血量池上结算的受击：这一击
-     * {@link BodyHitOutcome#costsAKill()}（击杀已执行，或被护盾整个接下）时立即执行 {@code cost}；
-     * {@link BodyHitOutcome#WOUNDED} 时把它交出以备之后的流血致死（{@link #oweOnBleedOut}）；被判无效的受击永不付出它。
+     * 仅服务端（为尚未在攻击上声明后果的武器保留；{@link BodyHit.Builder#whenKillIsPaid} 会自行带过去）：武器为一次击杀付出的
+     * 代价（冷却、计次），用于在血量池上结算的受击：这一击
+     * {@link AttackOutcome#costsAKill()}（击杀已执行，或被护盾整个接下）时立即执行 {@code cost}；
+     * {@link AttackOutcome#WOUNDED} 时把它交出以备之后的流血致死（{@link #oweOnBleedOut}）；被判无效的受击永不付出它。
      */
-    public static void whenKillIsPaid(BodyHitOutcome outcome, ServerPlayerEntity attacker, ServerPlayerEntity victim,
+    public static void whenKillIsPaid(AttackOutcome outcome, ServerPlayerEntity attacker, ServerPlayerEntity victim,
                                       Runnable cost) {
         if (outcome.costsAKill()) {
             cost.run();
-        } else if (outcome == BodyHitOutcome.WOUNDED) {
+        } else if (outcome == AttackOutcome.WOUNDED) {
             oweOnBleedOut(attacker, victim, cost);
         }
     }

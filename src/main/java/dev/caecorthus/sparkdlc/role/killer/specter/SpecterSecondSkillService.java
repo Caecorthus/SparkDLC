@@ -1,9 +1,11 @@
 package dev.caecorthus.sparkdlc.role.killer.specter;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.Protections;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
@@ -30,6 +32,12 @@ import org.jetbrains.annotations.Nullable;
  * （如救世主手枪/光剑）直接穿过。
  */
 public final class SpecterSecondSkillService {
+    /**
+     * The Specter's Otherworld shield as a protection (a shield). Not saved, not on the wire.
+     * 幽魂的里世界护盾作为一项保护（护盾）。不保存，也不上线路。
+     */
+    public static final Identifier OTHERWORLD_SHIELD_PROTECTION = SparkDLC.id("otherworld_shield");
+
     /**
      * Stable {@code shield_blocked} record source; the replay keys are
      * {@code replay.shield_blocked.sparkdlc.specter_otherworld[.by]}.
@@ -67,12 +75,12 @@ public final class SpecterSecondSkillService {
 
     /**
      * Registers the Otherworld shield on the body-health pool ({@link #answerHit}). Called once, from
-     * {@code SparkDLC#registerBodyHitRules}, which decides its place in the order.
-     * 把里世界护盾注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerBodyHitRules} 调用一次，由它决定其在
+     * {@code SparkDLC#registerProtections}, which decides its place in the order.
+     * 把里世界护盾注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其在
      * 顺序中的位置。
      */
     public static void registerHitShield() {
-        BodyDamageService.registerShield(SpecterSecondSkillService::answerHit);
+        Protections.registerShield(OTHERWORLD_SHIELD_PROTECTION, SpecterSecondSkillService::answerHit);
     }
 
     /**
@@ -93,19 +101,19 @@ public final class SpecterSecondSkillService {
      * 被 {@code blocked}：击杀时这里从不询问它的穿透预算，护盾取消它唯一的一次 {@code killPlayer}
      * （{@code GameFunctionsSpecterShieldMixin}）。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
+    public static ProtectionAnswer answerHit(Attack hit) {
         ServerPlayerEntity victim = hit.victim();
         Identifier deathReason = hit.deathReason();
         if (CeremonialSwordProtectionPolicy.pierces(deathReason)
                 || ShouldPiercePsychoArmour.EVENT.invoker().pierces(victim, deathReason)) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
         ServerPlayerEntity killer = hit.killer();
         if (!absorbLethalHit(victim, killer, deathReason)) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
         return killer != null && SparkRoleApi.piercingShotAmmoId(victim, killer, deathReason) != null
-                ? BodyHitAnswer.blocked() : BodyHitAnswer.absorbed();
+                ? ProtectionAnswer.blocked() : ProtectionAnswer.absorbed();
     }
 
     /**

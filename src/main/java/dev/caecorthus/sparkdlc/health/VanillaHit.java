@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.health;
 
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import net.minecraft.util.Identifier;
 
 /**
@@ -24,9 +25,9 @@ public interface VanillaHit {
     Identifier deathReason();
 
     /**
-     * Right before the hit is settled: before any {@link BodyHitRule} is asked about it and before it lands on the
+     * Right before the hit is settled: before any {@link ProtectionRule} is asked about it and before it lands on the
      * pool. Also called for a hit that is then voided or absorbed.
-     * 这次受击结算之前：早于就它询问任何 {@link BodyHitRule}，也早于它落到血量池。之后被判无效或被吸收的受击同样会调用。
+     * 这次受击结算之前：早于就它询问任何 {@link ProtectionRule}，也早于它落到血量池。之后被判无效或被吸收的受击同样会调用。
      */
     default void beforeLanding() {
     }
@@ -38,6 +39,6 @@ public interface VanillaHit {
      * 这次受击结算之后；{@code outcome} 即 {@link BodyDamageService#land} 的返回值：无效、被护盾吸收、受伤或致死——致死时
      * Wathe 的击杀（无论落定还是被取消）此时已经执行。
      */
-    default void landed(BodyHitOutcome outcome) {
+    default void landed(AttackOutcome outcome) {
     }
 }

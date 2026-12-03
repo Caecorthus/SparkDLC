@@ -10,7 +10,7 @@ import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponen
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
@@ -180,7 +180,7 @@ public final class UndercoverTomahawkService {
         // kill for a lethal pool; a Raven Form crow's owner is still killed outright, as by the knife.
         // 部位血量池上（所有者 2026-11-30）直接命中是落在视线所击部位的部位受击，血量池致死时以此击杀；化鸦乌鸦的主人仍被
         // 直接击杀，与小刀一致。
-        BodyHitOutcome outcome = null;
+        AttackOutcome outcome = null;
         if (crowPos == null && BodyDamageService.applies(victim)) {
             outcome = BodyDamageService.land(BodyHit
                     .of(victim, world.getDamageSources().playerAttack(attacker), attacker, DEATH_REASON)

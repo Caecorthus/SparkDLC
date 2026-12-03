@@ -1,7 +1,8 @@
 package dev.caecorthus.sparkdlc.trait.civilian.police;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
@@ -56,6 +57,9 @@ import dev.caecorthus.sparkdlc.SparkDLC;
  * 警职类别枪械天赋与老兵专属天赋的共享规则入口，避免影响其他角色或阵营翻转逻辑。
  */
 public final class VigilanteVeteranTraitService {
+    /** Heavy Artillery as a repeat of the protections. Not saved, not on the wire. / 重炮手作为保护登记表中的一条重复规则。不保存，也不上线路。 */
+    public static final Identifier HEAVY_ARTILLERY_REPEAT = SparkDLC.id("heavy_artillery");
+
     public static final double REVOLVER_RANGE = 30.0;
     public static final double DERRINGER_RANGE = 7.0;
     public static final double MARKSMAN_RANGE_MULTIPLIER = 1.3;
@@ -459,7 +463,7 @@ public final class VigilanteVeteranTraitService {
      * 击杀调用：在这次落下之内，{@link #repeatsShieldedHit} 让被护盾整个接下的受击再落一次（所有者 2026-11-30），伤势从不重复。
      * 返回这一击的结局。
      */
-    public static BodyHitOutcome landGunShot(
+    public static AttackOutcome landGunShot(
             ServerPlayerEntity victim,
             boolean spawnBody,
             ServerPlayerEntity shooter,
@@ -467,7 +471,7 @@ public final class VigilanteVeteranTraitService {
             BodyHit hit,
             Runnable beforeKill
     ) {
-        BodyHitOutcome[] outcome = {BodyHitOutcome.VOIDED};
+        AttackOutcome[] outcome = {AttackOutcome.VOIDED};
         GunShotCycles.observeTargetKill(shooter, victim, () -> {
             BodyHit outer = HEAVY_ARTILLERY_HIT.get();
             HEAVY_ARTILLERY_HIT.set(hit);
@@ -488,7 +492,7 @@ public final class VigilanteVeteranTraitService {
     }
 
     /**
-     * Heavy Artillery on the body-health pool, registered as a {@code health.BodyHitRepeat} after Second Strike: a
+     * Heavy Artillery on the body-health pool, registered as a {@code attack.api.AttackRepeat} after Second Strike: a
      * Wathe gun shot ({@link #landGunShot}, the only hits it is asked about with a yes) that a shield took whole lands
      * once more when the shot is a Heavy Artillery shot ({@link #isHeavyArtilleryShot}: a gun police holder of the
      * trait, {@code wathe:gun_shot} or the Savior pistol's reason, within 5 blocks) and the victim is not in the
@@ -496,14 +500,14 @@ public final class VigilanteVeteranTraitService {
      * a shield, not a wound, keeps the victim alive. Other guns that kill with {@code wathe:gun_shot} (the AXMC, whose
      * Heavy Artillery is one more layer of pierce, the Bandit and Serial pistols, the shotgun) are never repeated,
      * as Heavy Artillery never covered them. With health mode off nothing asks this.
-     * 部位血量池上的重炮手，作为 {@code health.BodyHitRepeat} 注册在二次打击之后：一次被护盾整个接下的 Wathe 枪击
+     * 部位血量池上的重炮手，作为 {@code attack.api.AttackRepeat} 注册在二次打击之后：一次被护盾整个接下的 Wathe 枪击
      * （{@link #landGunShot}，只有它的受击会得到“是”）在它是重炮手射击（{@link #isHeavyArtilleryShot}：持有该词条的枪械警职、
      * {@code wathe:gun_shot} 或救世主手枪的死因、5 格以内）且受害者不处于小丑时刻（击杀时的守卫）时再落一次。这就是击杀时第二次
      * {@code killPlayer} 在血量池上的形式：在血量池上，让受害者存活的只会是护盾，而不是伤势。其他以 {@code wathe:gun_shot} 击杀的枪
      * （重炮手为其多加一层穿透的 AXMC、强盗与连环杀手的手枪、霰弹枪）从不重复，重炮手原本也不覆盖它们。血量模式关闭时没有任何地方
      * 询问它。
      */
-    public static boolean repeatsShieldedHit(BodyHit hit) {
+    public static boolean repeatsShieldedHit(Attack hit) {
         return hit == HEAVY_ARTILLERY_HIT.get()
                 && isHeavyArtilleryShot(hit.killer(), hit.victim(), hit.deathReason())
                 && !isJesterMomentActiveOrTransitioning(hit.victim());
@@ -683,7 +687,7 @@ public final class VigilanteVeteranTraitService {
             // target's feet, not where the ray entered). / 上面的判定在目标存活时作出（死亡会清除其词条）；下面只在死亡
             // 时执行。部位沿选靶所用的同一条射线求解（命中结果的位置是目标的脚底，而不是射线进入之处）。
             Vec3d eyes = shooter.getEyePos();
-            BodyHitOutcome outcome = landGunShot(target, true, shooter, GameConstants.DeathReasons.GUN,
+            AttackOutcome outcome = landGunShot(target, true, shooter, GameConstants.DeathReasons.GUN,
                     GunBodyShot.along(shooter, target, GameConstants.DeathReasons.GUN,
                             WatheGunRules.REVOLVER_SHOT_DAMAGE, eyes,
                             eyes.add(shooter.getRotationVec(0.0F).multiply(NIKO_GUN_RANGE))),

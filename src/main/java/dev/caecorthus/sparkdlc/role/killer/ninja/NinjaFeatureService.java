@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.role.killer.ninja;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.Protections;
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.item.rope.RopeShieldPolicy;
@@ -8,8 +11,8 @@ import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeBlade;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
-import dev.caecorthus.sparkdlc.health.BodyHitScope;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
+import dev.caecorthus.sparkdlc.attack.api.AttackScope;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.doctor4t.wathe.api.Role;
@@ -32,6 +35,9 @@ import org.jetbrains.annotations.Nullable;
  * 通过 Wathe 公共挂钩桥接忍者格挡、黑暗赏金与死亡清理（物品与任何活动钩爪）。
  */
 public final class NinjaFeatureService {
+    /** The Ninja's parry as a protection (a shield). Not saved, not on the wire. / 忍者格挡作为一项保护（护盾）。不保存，也不上线路。 */
+    public static final Identifier PARRY_PROTECTION = SparkDLC.id("ninja_parry");
+
     private static boolean registered;
 
     private NinjaFeatureService() {
@@ -75,12 +81,12 @@ public final class NinjaFeatureService {
 
     /**
      * Registers the Ninja's parry on the body-health pool ({@link #answerHit}). Called once, from
-     * {@code SparkDLC#registerBodyHitRules}, which decides its place in the order.
-     * 把忍者的格挡注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerBodyHitRules} 调用一次，由它决定其在
+     * {@code SparkDLC#registerProtections}, which decides its place in the order.
+     * 把忍者的格挡注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其在
      * 顺序中的位置。
      */
     public static void registerHitShield() {
-        BodyDamageService.registerShield(NinjaFeatureService::answerHit);
+        Protections.registerShield(PARRY_PROTECTION, NinjaFeatureService::answerHit);
     }
 
     /**
@@ -100,15 +106,15 @@ public final class NinjaFeatureService {
      * {@code spent}。救世主的武器（{@code SaviorRules.isTerminalKill}）：格挡取消 {@code SaviorRules.settleKill} 至多十次结算中的
      * 一次，下一次结算时它已不在，因此它是穿透可以穿过的一层，答复 {@code absorbed}。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
+    public static ProtectionAnswer answerHit(Attack hit) {
         Identifier deathReason = hit.deathReason();
         if (!parry(hit.victim(), hit.killer(), deathReason)) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
         if (CeremonialSwordProtectionPolicy.pierces(deathReason)) {
-            return BodyHitAnswer.spent();
+            return ProtectionAnswer.spent();
         }
-        return SaviorRules.isTerminalKill(deathReason) ? BodyHitAnswer.absorbed() : BodyHitAnswer.blocked();
+        return SaviorRules.isTerminalKill(deathReason) ? ProtectionAnswer.absorbed() : ProtectionAnswer.blocked();
     }
 
     private static @Nullable KillPlayer.KillResult beforeKill(
@@ -118,7 +124,7 @@ public final class NinjaFeatureService {
     ) {
         // One ask per hit: the kill of a hit the parry has already answered is not its business.
         // 每次受击只问一次：格挡已作过答的受击，其击杀与格挡无关。
-        if (BodyHitScope.shieldsAnswered(victim) || !parry(victim, killer, deathReason)) {
+        if (AttackScope.answered(victim, AttackScope.Stage.SHIELDS) || !parry(victim, killer, deathReason)) {
             return null;
         }
         return CeremonialSwordProtectionPolicy.afterProtection(deathReason);

@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.item.gun;
 
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -24,7 +24,7 @@ import java.util.List;
  * drop (and, with {@code KILL_SHOOTER}, the {@code wathe:shot_innocent} death) queued for 4 ticks later. For a shot
  * the pool takes ({@link GunBodyShot#poolApplies} at {@code ShouldPunishGunShooter}) this class holds all of it
  * back: the backfire chance reads as never (the target is always shot) and the queued tasks are kept, not queued.
- * When the receiver returns, if the victim died of the shot ({@code BodyHitOutcome.victimDied}) the punishment
+ * When the receiver returns, if the victim died of the shot ({@code AttackOutcome.victimDied}) the punishment
  * Wathe decided is carried out: an innocent shooter rolls the backfire with the same chance and, on a backfire, dies
  * of {@code wathe:gun_backfire} (and nothing else is queued, as in Wathe); otherwise every held task is queued with
  * its own delay. A shooter whose victim lived pays nothing then; but when the shot landed and the victim later dies
@@ -45,7 +45,7 @@ import java.util.List;
  * <p>Wathe 在目标击杀之前决定惩罚：监听器的自定义惩罚，排在 4 刻之后；否则对好人射手掷走火骰，走火时射手代替目标死亡；否则
  * 把缴枪（以及 {@code KILL_SHOOTER} 时的 {@code wathe:shot_innocent} 死亡）排在 4 刻之后。对血量池接下的一枪（在
  * {@code ShouldPunishGunShooter} 处 {@link GunBodyShot#poolApplies}），本类把这些全部扣下：走火概率读作“永不”（目标总会被
- * 射中），排队的任务被保留而不入队。接收器返回时，若受害者因这一枪而死（{@code BodyHitOutcome.victimDied}），就执行 Wathe 所
+ * 射中），排队的任务被保留而不入队。接收器返回时，若受害者因这一枪而死（{@code AttackOutcome.victimDied}），就执行 Wathe 所
  * 决定的惩罚：好人射手以同样的概率掷走火骰，走火则死于 {@code wathe:gun_backfire}（且与 Wathe 一样不再排入其他任务）；否则每个
  * 被扣下的任务按各自的延迟入队。受害者存活时射手当时什么都不付出；但这一枪已经落下、而受害者之后因它引发的出血而死并记在射手
  * 名下时，被扣下的同一份惩罚在那次死亡时执行（所有者 2026-12-02，{@code BodyConditions.oweOnBleedOut}）：以开枪时读到的概率
@@ -149,7 +149,7 @@ public final class WatheGunPunishments {
     }
 
     /** What became of the shot at {@code victim} ({@link GunBodyShot#land}). / 射向 {@code victim} 的一枪的结局。 */
-    static void landed(ServerPlayerEntity victim, BodyHitOutcome outcome) {
+    static void landed(ServerPlayerEntity victim, AttackOutcome outcome) {
         Frame frame = FRAMES.get().peek();
         if (frame != null && frame.target == victim) {
             frame.outcome = outcome;
@@ -164,7 +164,7 @@ public final class WatheGunPunishments {
         private @Nullable ServerPlayerEntity target;
         private boolean deferring;
         private @Nullable Float backfireChance;
-        private @Nullable BodyHitOutcome outcome;
+        private @Nullable AttackOutcome outcome;
 
         private Frame(ServerPlayerEntity shooter, int targetId) {
             this.shooter = shooter;

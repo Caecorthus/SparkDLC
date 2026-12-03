@@ -4,7 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
@@ -370,10 +370,10 @@ public final class BleedOutConsequenceGameTest implements FabricGameTest {
             round.begin(WatheRoles.KILLER, WatheRoles.CIVILIAN);
             round.woundWithTheKnife();
             round.body.restoreAll();
-            BodyHitOutcome outcome = BodyDamageService.damageThroughArmor(round.victim, EnumSet.of(BodyPart.CHEST), 4.0F,
+            AttackOutcome outcome = BodyDamageService.damageThroughArmor(round.victim, EnumSet.of(BodyPart.CHEST), 4.0F,
                     round.world.getDamageSources().playerAttack(round.third), round.third,
                     GameConstants.DeathReasons.GUN);
-            check(outcome == BodyHitOutcome.WOUNDED, "the third player's 40 points wound the chest: " + outcome);
+            check(outcome == AttackOutcome.WOUNDED, "the third player's 40 points wound the chest: " + outcome);
             round.roll();
             check(round.third.getUuid().equals(round.condition.credit(BodyPart.CHEST))
                             && GameConstants.DeathReasons.GUN.equals(round.condition.cause(BodyPart.CHEST))

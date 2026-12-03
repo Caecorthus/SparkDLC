@@ -1,8 +1,11 @@
 package dev.caecorthus.sparkdlc.compat.noellesroles;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.Protections;
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
@@ -39,6 +42,12 @@ import org.jetbrains.annotations.Nullable;
  * 这里不会自动跟上；固定版本的 jar 由 {@code verifyUpstreamJars} 校验。
  */
 public final class NoellesShieldLayersCompat {
+    /**
+     * NoellesRoles' Iron Man and whiskey layers as a protection (a shield). Not saved, not on the wire.
+     * NoellesRoles 的铁人与威士忌护盾层作为一项保护（护盾）。不保存，也不上线路。
+     */
+    public static final Identifier IRON_MAN_WHISKEY_PROTECTION = SparkDLC.id("iron_man_whiskey");
+
     private NoellesShieldLayersCompat() {
     }
 
@@ -51,12 +60,12 @@ public final class NoellesShieldLayersCompat {
 
     /**
      * Registers the Iron Man / whiskey shield on the body-health pool ({@link #answerHit}). Called once, from
-     * {@code SparkDLC#registerBodyHitRules}, which decides its place in the order.
-     * 把铁人 / 威士忌护盾注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerBodyHitRules} 调用一次，由它决定其
+     * {@code SparkDLC#registerProtections}, which decides its place in the order.
+     * 把铁人 / 威士忌护盾注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其
      * 在顺序中的位置。
      */
     public static void registerHitShield() {
-        BodyDamageService.registerShield(NoellesShieldLayersCompat::answerHit);
+        Protections.registerShield(IRON_MAN_WHISKEY_PROTECTION, NoellesShieldLayersCompat::answerHit);
     }
 
     /**
@@ -81,20 +90,20 @@ public final class NoellesShieldLayersCompat {
      * {@link NoellesCeremonialSwordProtectionCompat#consumeProtections}）；这里也一样：一次询问消耗两者，答复 {@code spent}
      * （这一击继续，不占用穿透，不再询问），两者都没有时答复 {@code pass}。</p>
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
+    public static ProtectionAnswer answerHit(Attack hit) {
         ServerPlayerEntity victim = hit.victim();
         ServerPlayerEntity killer = hit.killer();
         Identifier reason = hit.deathReason();
         if (CeremonialSwordProtectionPolicy.pierces(reason) || SaviorRules.isTerminalKill(reason)) {
             boolean ironMan = spendIronMan(victim, killer, reason);
             boolean whiskey = spendWhiskey(victim, killer, reason);
-            return ironMan || whiskey ? BodyHitAnswer.spent() : BodyHitAnswer.pass();
+            return ironMan || whiskey ? ProtectionAnswer.spent() : ProtectionAnswer.pass();
         }
         if (!reachesLayers(victim, killer, reason)) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
         return spendIronMan(victim, killer, reason) || spendWhiskey(victim, killer, reason)
-                ? BodyHitAnswer.absorbed() : BodyHitAnswer.pass();
+                ? ProtectionAnswer.absorbed() : ProtectionAnswer.pass();
     }
 
     /**

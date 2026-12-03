@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.gametest;
 
+import dev.caecorthus.sparkdlc.attack.api.ProtectionDecision;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
@@ -7,10 +8,10 @@ import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
-import dev.caecorthus.sparkdlc.health.BodyHitDispatch;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
-import dev.caecorthus.sparkdlc.health.BodyHitRule;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
+import dev.caecorthus.sparkdlc.attack.ProtectionDispatch;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionRule;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -119,8 +120,8 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
                 round.body.restoreAll();
                 shield.arm.accept(victim);
                 check(shield.up.test(victim), shield.name + " is up");
-                BodyHitOutcome outcome = click(victim, attacker);
-                check(outcome == BodyHitOutcome.ABSORBED, shield.name + ": a repeat that only wounds is still "
+                AttackOutcome outcome = click(victim, attacker);
+                check(outcome == AttackOutcome.ABSORBED, shield.name + ": a repeat that only wounds is still "
                         + "ABSORBED: " + outcome);
                 check(!shield.up.test(victim), shield.name + " is spent by the first strike");
                 checkPool(round.body, shield.name + ": the repeat lands on the body once", ONE_CLICK);
@@ -147,9 +148,9 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             IronManPlayerComponent ironMan = IronManPlayerComponent.KEY.get(victim);
             ironMan.applyBuff();
 
-            BodyHitOutcome outcome = BodyDamageService.land(lethal(victim, attacker));
+            AttackOutcome outcome = BodyDamageService.land(lethal(victim, attacker));
             check(!ironMan.hasBuff(), "Iron Man took the first strike");
-            check(outcome == BodyHitOutcome.LETHAL, "the repeat's outcome is the hit's: " + outcome);
+            check(outcome == AttackOutcome.LETHAL, "the repeat's outcome is the hit's: " + outcome);
             check(round.game.isPlayerDead(victim.getUuid()), "the repeat killed the victim");
         } finally {
             round.restore();
@@ -178,15 +179,15 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             IronManPlayerComponent ironMan = IronManPlayerComponent.KEY.get(victim);
             ironMan.applyBuff();
             victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 0));
-            BodyHitOutcome outcome = BodyDamageService.land(lethal(victim, attacker), noKill);
-            check(outcome == BodyHitOutcome.ABSORBED, "Iron Man and whiskey absorb both strikes: " + outcome);
+            AttackOutcome outcome = BodyDamageService.land(lethal(victim, attacker), noKill);
+            check(outcome == AttackOutcome.ABSORBED, "Iron Man and whiskey absorb both strikes: " + outcome);
             check(!ironMan.hasBuff() && whiskeyLayers(victim) == 0, "both layers are spent: whiskey "
                     + whiskeyLayers(victim));
             checkPool(round.body, "two shields: the body is untouched", WHOLE);
 
             victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 1));
             outcome = BodyDamageService.land(lethal(victim, attacker), noKill);
-            check(outcome == BodyHitOutcome.ABSORBED && whiskeyLayers(victim) == 0,
+            check(outcome == AttackOutcome.ABSORBED && whiskeyLayers(victim) == 0,
                     "two whiskey levels absorb both strikes: " + outcome + ", whiskey " + whiskeyLayers(victim));
             checkPool(round.body, "two whiskey levels: the body is untouched", WHOLE);
 
@@ -194,7 +195,7 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             psycho.psychoTicks = 200;
             psycho.armour = 2;
             outcome = BodyDamageService.land(lethal(victim, attacker), noKill);
-            check(outcome == BodyHitOutcome.ABSORBED && psycho.getArmour() == 0,
+            check(outcome == AttackOutcome.ABSORBED && psycho.getArmour() == 0,
                     "two psycho armour points absorb both strikes: " + outcome + ", armour " + psycho.getArmour());
             checkPool(round.body, "two psycho points: the body is untouched", WHOLE);
             psycho.psychoTicks = 0;
@@ -203,16 +204,16 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             // Three layers: the next hit spends two, one is left. / 三层：一击消耗两层，剩一层。
             ironMan.applyBuff();
             victim.addStatusEffect(new StatusEffectInstance(ModEffects.WHISKEY_SHIELD, 400, 1));
-            check(click(victim, attacker) == BodyHitOutcome.ABSORBED && !ironMan.hasBuff()
+            check(click(victim, attacker) == AttackOutcome.ABSORBED && !ironMan.hasBuff()
                     && whiskeyLayers(victim) == 1, "three layers: one hit spends two, whiskey " + whiskeyLayers(victim));
             checkPool(round.body, "three layers", WHOLE);
-            check(click(victim, attacker) == BodyHitOutcome.ABSORBED && whiskeyLayers(victim) == 0,
+            check(click(victim, attacker) == AttackOutcome.ABSORBED && whiskeyLayers(victim) == 0,
                     "the last layer takes the next first strike");
             checkPool(round.body, "the repeat of the next hit lands", ONE_CLICK);
 
             // No layer: no shield took the hit, nothing repeats it. / 无层：没有护盾接下，不重复。
             round.body.restoreAll();
-            check(click(victim, attacker) == BodyHitOutcome.WOUNDED, "with no layer the hit lands");
+            check(click(victim, attacker) == AttackOutcome.WOUNDED, "with no layer the hit lands");
             checkPool(round.body, "a hit no shield took lands once", ONE_CLICK);
         } finally {
             round.restore();
@@ -235,7 +236,7 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             for (Shield shield : layers(round)) {
                 round.body.restoreAll();
                 shield.arm.accept(victim);
-                check(click(victim, attacker) == BodyHitOutcome.ABSORBED, shield.name + " absorbs the hit");
+                check(click(victim, attacker) == AttackOutcome.ABSORBED, shield.name + " absorbs the hit");
                 check(!shield.up.test(victim), shield.name + " is spent");
                 checkPool(round.body, shield.name + ": without the trait the body is untouched", WHOLE);
                 shield.disarm.accept(victim);
@@ -247,10 +248,10 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
                     "a civilian holding the trait is no eligible killer");
             IronManPlayerComponent ironMan = IronManPlayerComponent.KEY.get(victim);
             ironMan.applyBuff();
-            BodyHitOutcome outcome = BodyDamageService.land(lethal(victim, attacker), () -> {
+            AttackOutcome outcome = BodyDamageService.land(lethal(victim, attacker), () -> {
                 throw new GameTestException("an ineligible holder's absorbed hit runs no kill");
             });
-            check(outcome == BodyHitOutcome.ABSORBED && !ironMan.hasBuff(), "an ineligible holder: " + outcome);
+            check(outcome == AttackOutcome.ABSORBED && !ironMan.hasBuff(), "an ineligible holder: " + outcome);
             checkPool(round.body, "an ineligible holder: the body is untouched", WHOLE);
         } finally {
             round.restore();
@@ -277,7 +278,7 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             BodyHit nobody = BodyHit.of(victim, source, null, GameConstants.DeathReasons.KNIFE).on(CHEST, 0.1F).build();
             check(nobody.offeredToShields() && !KillerTraitService.repeatsShieldedHit(nobody),
                     "a weapon hit nobody answers for is offered to shields and not repeated");
-            check(BodyDamageService.land(nobody) == BodyHitOutcome.ABSORBED && whiskeyLayers(victim) == 0,
+            check(BodyDamageService.land(nobody) == AttackOutcome.ABSORBED && whiskeyLayers(victim) == 0,
                     "the whiskey takes a hit nobody answers for");
             checkPool(round.body, "a hit nobody answers for is not repeated", WHOLE);
 
@@ -289,7 +290,7 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             BodyHit environment = BodyHit.of(victim, victim.getDamageSources().generic(), null,
                     GameConstants.DeathReasons.VANILLA_DEATH).on(CHEST, 0.1F).withoutWeapon().build();
             check(!environment.offeredToShields(), "an environment hit is offered to no shield");
-            check(BodyDamageService.land(environment) == BodyHitOutcome.WOUNDED && whiskeyLayers(victim) == 1,
+            check(BodyDamageService.land(environment) == AttackOutcome.WOUNDED && whiskeyLayers(victim) == 1,
                     "an environment hit lands past the whiskey");
             checkPool(round.body, "an environment hit lands once", ONE_CLICK);
 
@@ -298,7 +299,7 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
                     .on(CHEST, 0.1F).ignoringShields().build();
             check(!ignoring.offeredToShields() && KillerTraitService.repeatsShieldedHit(ignoring),
                     "a Second Strike hit that ignores shields is offered to none");
-            check(BodyDamageService.land(ignoring) == BodyHitOutcome.WOUNDED && whiskeyLayers(victim) == 1,
+            check(BodyDamageService.land(ignoring) == AttackOutcome.WOUNDED && whiskeyLayers(victim) == 1,
                     "a hit that ignores shields lands past the whiskey");
             checkPool(round.body, "a hit that ignores shields lands once", ONE_CLICK);
             victim.removeStatusEffect(ModEffects.WHISKEY_SHIELD);
@@ -329,22 +330,22 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
                     GameConstants.DeathReasons.GRENADE).onEachPart(new float[]{9, 9, 9, 9, 9, 9, 9, 9, 9}).build();
             check(blast.offeredToShields() && KillerTraitService.repeatsShieldedHit(blast),
                     "had a shield taken it, this blast would be repeated");
-            BodyHitOutcome outcome = BodyDamageService.land(blast, () -> {
+            AttackOutcome outcome = BodyDamageService.land(blast, () -> {
                 throw new GameTestException("a blocked blast runs no kill");
             });
-            check(outcome == BodyHitOutcome.ABSORBED, "the Fiend blocks the blast: " + outcome);
+            check(outcome == AttackOutcome.ABSORBED, "the Fiend blocks the blast: " + outcome);
             checkPool(round.body, "a blast at a dormant Fiend", WHOLE);
             check(ironMan.hasBuff(), "no shield was asked, so Iron Man is still up");
             ironMan.removeBuff();
 
             // The decision the repeat is gated on. / 重复所依据的裁决。
-            BodyHitRule barrier = hit -> BodyHitAnswer.blocked();
-            BodyHitRule layer = hit -> BodyHitAnswer.absorbed();
-            BodyHitDispatch.Decision decision = BodyHitDispatch.decide(List.of(barrier), List.of(layer), blast);
-            check(decision.verdict() == BodyHitDispatch.Verdict.ABSORBED && !decision.shieldsAsked(),
+            ProtectionRule barrier = hit -> ProtectionAnswer.blocked();
+            ProtectionRule layer = hit -> ProtectionAnswer.absorbed();
+            ProtectionDecision decision = ProtectionDispatch.decide(List.of(barrier), List.of(layer), blast);
+            check(decision.verdict() == ProtectionDecision.Verdict.ABSORBED && !decision.shieldsAsked(),
                     "an immunity's block ends the hit before the shields: " + decision);
-            decision = BodyHitDispatch.decide(List.of(), List.of(layer), blast);
-            check(decision.verdict() == BodyHitDispatch.Verdict.ABSORBED && decision.shieldsAsked(),
+            decision = ProtectionDispatch.decide(List.of(), List.of(layer), blast);
+            check(decision.verdict() == ProtectionDecision.Verdict.ABSORBED && decision.shieldsAsked(),
                     "a shield's absorb is the shield stage's: " + decision);
         } finally {
             round.restore();
@@ -368,7 +369,7 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             raiseShield(victim);
             PlayerStaminaComponent stamina = PlayerStaminaComponent.KEY.get(victim);
 
-            check(click(victim, attacker) == BodyHitOutcome.ABSORBED, "the raised shield blocks both strikes");
+            check(click(victim, attacker) == AttackOutcome.ABSORBED, "the raised shield blocks both strikes");
             checkPool(round.body, "a hit the shield blocked twice", WHOLE);
             near(stamina.getSprintingTicks(), STAMINA - 2 * KNIFE_BLOCK_TICKS, "each strike pays the flat price");
 
@@ -477,7 +478,7 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
     }
 
     /** A 0.1 hit on the chest that {@code attacker} answers for, as the knife's click. */
-    private static BodyHitOutcome click(ServerPlayerEntity victim, ServerPlayerEntity attacker) {
+    private static AttackOutcome click(ServerPlayerEntity victim, ServerPlayerEntity attacker) {
         return BodyDamageService.damageThroughArmor(victim, CHEST, BladeRules.KNIFE_PLAIN_DAMAGE,
                 victim.getDamageSources().playerAttack(attacker), attacker, GameConstants.DeathReasons.KNIFE);
     }

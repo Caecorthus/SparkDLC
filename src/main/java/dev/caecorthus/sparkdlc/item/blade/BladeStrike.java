@@ -1,8 +1,9 @@
 package dev.caecorthus.sparkdlc.item.blade;
 
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.health.VanillaHit;
@@ -42,7 +43,7 @@ import java.util.EnumSet;
  * immunities and shields before it lands, with the ray's start as its origin. A lethal blow is one that leaves the
  * pool lethal and therefore calls {@code killPlayer}, whether that death is then committed, taken back or turned
  * into a fake death. A blow that costs what a kill costs (owner, 2026-11-30: a lethal one, and one a shield absorbed
- * whole, {@code BodyHitOutcome.costsAKill}) ends the striker's stance; a wound and a blow an immunity voided cost
+ * whole, {@code AttackOutcome.costsAKill}) ends the striker's stance; a wound and a blow an immunity voided cost
  * nothing.</p>
  *
  * <p><b>The plain click</b> is a vanilla attack; {@link #register} tells the health feature what it is worth (the
@@ -63,7 +64,7 @@ import java.util.EnumSet;
  *
  * <p>一击就是血量功能的一次受击（{@code BodyDamageService.land}），因此在落下之前会交给已注册的免疫与护盾，并以射线起点作为
  * 来源位置。致命一击指让血量池进入致死状态、因而调用 {@code killPlayer} 的一击，无论该死亡随后落定、被取消还是变为假死。
- * 付出击杀代价的一击（所有者，2026-11-30：致命一击，以及被护盾整个吸收的一击，{@code BodyHitOutcome.costsAKill}）会结束
+ * 付出击杀代价的一击（所有者，2026-11-30：致命一击，以及被护盾整个吸收的一击，{@code AttackOutcome.costsAKill}）会结束
  * 出手者的架势；未致死的伤害与被免疫判为无效的一击不付出任何代价。</p>
  *
  * <p><b>普通左键</b>是一次原版攻击；{@link #register} 为每个已登记的配置告知血量功能它折合多少伤害（刀所在物品堆的攻击伤害，
@@ -107,7 +108,7 @@ public final class BladeStrike {
         }
 
         /** The result of a blow that was settled on the pool. / 在血量池上结算的一击所对应的结果。 */
-        static Result of(BodyHitOutcome outcome) {
+        static Result of(AttackOutcome outcome) {
             return switch (outcome) {
                 case VOIDED -> REFUSED;
                 case ABSORBED -> ABSORBED;
@@ -163,7 +164,9 @@ public final class BladeStrike {
      * 结束”的替身命中时（解析为其主人的化鸦乌鸦），武器传入 {@code outright}，其结果仍是一直以来的直接击杀。
      */
     public static boolean poolApplies(ServerPlayerEntity victim, boolean outright) {
-        return !outright && BodyDamageService.applies(victim);
+        // The one gate of the attack core (2026-12-03); kept for its callers until they strike through Attacks.strike.
+        // 攻击核心唯一的关口（2026-12-03）；在调用方改为经 Attacks.strike 出手之前保留。
+        return !outright && Attacks.landsOnPool(victim);
     }
 
     /**
@@ -257,7 +260,7 @@ public final class BladeStrike {
         ServerWorld world = victim.getServerWorld();
         Vec3d end = start.add(direction.multiply(profile.reach()));
         BodyPart part = BodyHitboxes.resolve(shooter, victim, start, end).part();
-        BodyHitOutcome outcome = BodyDamageService.land(BodyHit
+        AttackOutcome outcome = BodyDamageService.land(BodyHit
                 .of(victim, world.getDamageSources().playerAttack(attacker), attacker, profile.deathReason())
                 .on(EnumSet.of(part), profile.stabDamage())
                 .from(start)
@@ -321,14 +324,14 @@ public final class BladeStrike {
         }
 
         @Override
-        public void landed(BodyHitOutcome outcome) {
+        public void landed(AttackOutcome outcome) {
             // Owner, 2026-11-30: a click a shield absorbed costs what a lethal one costs; a voided one costs nothing.
             // 所有者，2026-11-30：被护盾吸收的左键与致命的左键付出同样的代价；被判无效的左键不付出任何代价。
             boolean costsAKill = outcome.costsAKill();
             landed.landed(costsAKill);
             if (costsAKill) {
                 BladeStance.end(attacker);
-            } else if (outcome == BodyHitOutcome.WOUNDED) {
+            } else if (outcome == AttackOutcome.WOUNDED) {
                 // Owner 2026-12-02: a victim who bleeds out of this click costs the weapon what a kill costs, then.
                 // The stance of that day is not this click's to end.
                 // 所有者 2026-12-02：受害者因这一下左键流血而死时，武器在那时付出一次击杀的代价。届时的架势不归这一下左键结束。

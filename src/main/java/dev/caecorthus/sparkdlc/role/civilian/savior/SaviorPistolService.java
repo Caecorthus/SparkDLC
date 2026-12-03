@@ -7,7 +7,7 @@ import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -235,7 +235,7 @@ public final class SaviorPistolService {
         ShootInnocentPunishment policy = innocent ? game.getShootInnocentPunishment() : null;
         boolean backfire = innocent && SaviorRules.isGoodPlayer(shooter, game)
                 && shooter.getRandom().nextFloat() <= game.getBackfireChance();
-        BodyHitOutcome outcome = BodyDamageService.land(BodyHit
+        AttackOutcome outcome = BodyDamageService.land(BodyHit
                 .of(target, world.getDamageSources().playerAttack(shooter), shooter, SaviorRules.PISTOL_DEATH_REASON)
                 .onLook(shooter, SaviorRules.PISTOL_SHOT_DAMAGE)
                 .piercing(SaviorRules.PISTOL_SHIELD_LAYERS_PIERCED)

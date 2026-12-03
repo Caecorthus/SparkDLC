@@ -3,7 +3,10 @@ package dev.caecorthus.sparkdlc.health.condition;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
@@ -190,14 +193,14 @@ public final class BodyConditionService {
      * part whose tick landed the lethal damage, that decides everything about it, whatever else bleeds: its credit
      * is the killer, its cause is what {@link BodyConditions#woundReason} answers while the kill runs (so a kill
      * listener that asks for a knife's or a gun's kill sees one), and its {@link BleedOutDebt} is paid right after,
-     * only when the victim really died of this tick ({@link BodyHitOutcome#victimDied}) and the killer is the very
+     * only when the victim really died of this tick ({@link AttackOutcome#victimDied}) and the killer is the very
      * player who landed the hit. A kill that was taken back or turned into something else pays nothing and keeps the
      * debt for as long as the part goes on bleeding; a death clears the whole component, so nothing is paid twice.
      * {@code source} 在 {@code tier} 下的出血跳伤：每个未损毁的部位失去该等级的点数，记在 {@code source} 保存的玩家名下。血量池
      * 因此致死时，击杀为 {@code sparkdlc:bleed_out}（死因保持不变：它有自己的预言分组），并且无论还有哪些部位在出血，都由
      * {@code source}——落下致命伤害的那次跳伤所属的部位——决定这次击杀的一切：它的归属是击杀者，它的起因是击杀执行期间
      * {@link BodyConditions#woundReason} 的答案（因此询问刀杀或枪杀的击杀监听器能看到），它的 {@link BleedOutDebt} 紧随其后
-     * 支付，且只在受害者真的因这次跳伤而死（{@link BodyHitOutcome#victimDied}）、击杀者正是落下那一击的同一名玩家时支付。被
+     * 支付，且只在受害者真的因这次跳伤而死（{@link AttackOutcome#victimDied}）、击杀者正是落下那一击的同一名玩家时支付。被
      * 取消或被转化为别的结果的击杀不支付任何后果，并在该部位继续出血期间保留这笔欠下的后果；死亡会清空整个组件，因此不会支付两次。
      */
     private static void bleed(ServerPlayerEntity player, BodyConditionComponent condition, BodyPart source, int tier) {
@@ -212,7 +215,7 @@ public final class BodyConditionService {
         BleedOutDebt debt = condition.debt(source);
         BleedOut outer = bleedingOut;
         bleedingOut = new BleedOut(player, condition.cause(source));
-        BodyHitOutcome outcome;
+        AttackOutcome outcome;
         try {
             outcome = BodyDamageService.damageByCondition(player, points, killer, SparkDlcDeathReasons.BLEED_OUT);
         } finally {
@@ -233,6 +236,34 @@ public final class BodyConditionService {
     /** See {@link BodyConditions#oweOnBleedOut}. / 见 {@link BodyConditions#oweOnBleedOut}。 */
     static void owe(ServerPlayerEntity attacker, ServerPlayerEntity victim, Runnable consequence) {
         WOUNDS.owe(attacker, victim, consequence);
+    }
+
+    /** See {@link BodyConditions#oweOnBleedOut(BodyHit, Runnable)}. / 见 {@link BodyConditions#oweOnBleedOut(BodyHit, Runnable)}。 */
+    static void owe(BodyHit hit, Runnable consequence) {
+        WOUNDS.owe(hit, consequence);
+    }
+
+    /**
+     * The death cause of a condition's kill (registered with {@code attack.api.DeathCause} from
+     * {@code SparkDLC#registerBodyHealth}): inside the kill of a condition's damage on {@code victim} with that
+     * condition's own reason, a bleed-out resolves to the death reason of the hit whose bleeding killed (its cause,
+     * {@link BodyConditions#woundReason}; the bleed-out itself for a cause loaded from an older save), credited to the
+     * part's stored player, and any other condition to itself; null for every other death.
+     * 伤病状态击杀的死因（在 {@code SparkDLC#registerBodyHealth} 中向 {@code attack.api.DeathCause} 注册）：在 {@code victim}
+     * 所受伤病伤害、以该伤病自身死因执行的击杀之内，流血致死解析为其出血致死的那一击的死因（其起因，
+     * {@link BodyConditions#woundReason}；从更早存档读入的起因则为流血致死本身），记在该部位保存的玩家名下，其他伤病解析为其自身；
+     * 其余一切死亡为 null。
+     */
+    public static @Nullable DeathCause resolveDeath(ServerPlayerEntity victim, Identifier reason,
+                                                    @Nullable Attack attack) {
+        if (!(attack instanceof BodyHit hit) || !hit.condition() || hit.victim() != victim
+                || !hit.deathReason().equals(reason)) {
+            return null;
+        }
+        if (SparkDlcDeathReasons.BLEED_OUT.equals(reason)) {
+            return new DeathCause(reason, woundReason(victim, reason), hit.killer(), DeathCause.Kind.BLED_OUT);
+        }
+        return new DeathCause(reason, reason, hit.killer(), DeathCause.Kind.CONDITION);
     }
 
     private record BleedOut(ServerPlayerEntity victim, @Nullable Identifier cause) {

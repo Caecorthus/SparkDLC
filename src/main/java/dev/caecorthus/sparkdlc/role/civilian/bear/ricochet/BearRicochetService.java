@@ -1,9 +1,11 @@
 package dev.caecorthus.sparkdlc.role.civilian.bear.ricochet;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearRules;
 import dev.caecorthus.sparkdlc.role.civilian.bear.helmet.RysTHelmetItem;
@@ -51,6 +53,12 @@ import org.jetbrains.annotations.Nullable;
  * 作答（{@link #answerHit}：头部只承受十分之一），击杀钩子不再处理这样的受害者。
  */
 public final class BearRicochetService {
+    /**
+     * The Rys-T ricochet as a protection (the last shield). Not saved, not on the wire.
+     * Rys-T 跳弹作为一项保护（最后一个护盾）。不保存，也不上线路。
+     */
+    public static final Identifier RICOCHET_PROTECTION = SparkDLC.id("rys_t_ricochet");
+
     /** The helmet surface sits this far from the eyes toward the shot. / 头盔表面距眼睛（朝来枪方向）的距离。 */
     private static final double HELMET_SURFACE = 0.3;
     private static final RicochetMemo MEMO = new RicochetMemo();
@@ -95,7 +103,7 @@ public final class BearRicochetService {
 
     /**
      * The ricochet on a hit of the body-health pool (owner, 2026-11-30), registered as the last shield in
-     * {@code SparkDLC#registerBodyHitRules}: still a 25 % chance, rolled only for a hit that strikes the head and
+     * {@code SparkDLC#registerProtections}: still a 25 % chance, rolled only for a hit that strikes the head and
      * only by the rules of the kill hook ({@link #eligibleHelmet}: the worn helmet, a ranged reason, someone else's
      * hit; the visor and front rule, the memo of one roll per attack source and wearer, and the presentation of
      * {@link #settle}). When it deflects, the head's share of that hit becomes {@link BearRules#RICOCHET_HEAD_SHARE}
@@ -105,7 +113,7 @@ public final class BearRicochetService {
      * {@code RangedOriginScope} decides alone, as for the kill; else the hit's own origin (a blast passes its
      * centre); else the kill's fallbacks. A blast landed outside any scope names its source by its centre, so two
      * blasts of one thrower in one tick roll apart. Being last, it is asked only about a hit no shield has taken.
-     * 部位血量池上一次受击的跳弹（所有者，2026-11-30），在 {@code SparkDLC#registerBodyHitRules} 中注册为最后一个护盾：仍为 25%
+     * 部位血量池上一次受击的跳弹（所有者，2026-11-30），在 {@code SparkDLC#registerProtections} 中注册为最后一个护盾：仍为 25%
      * 的几率，只在受击击中头部时掷骰，且只按击杀钩子的规则掷骰（{@link #eligibleHelmet}：佩戴的头盔、远程死因、他人的受击；
      * {@link #settle} 的面罩与正面规则、每个攻击来源对每名佩戴者只掷一次骰的记忆，以及表现）。弹开时，这一击落在头部的份额在计算
      * 护甲之前变为 {@link BearRules#RICOCHET_HEAD_SHARE}（之后照常计算头盔自身的护甲），其余部位全额承受。分发器对每次受击只询问
@@ -114,16 +122,17 @@ public final class BearRicochetService {
      * 回退值。在任何作用域之外落下的爆炸以其爆心标识来源，因此同一投掷者在同一刻的两次爆炸分别掷骰。由于排在最后，只有没被任何
      * 护盾接下的受击才会询问它。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
-        if (!hit.strikes(BodyPart.HEAD)) {
-            return BodyHitAnswer.pass();
+    public static ProtectionAnswer answerHit(Attack attack) {
+        // Only a pool hit strikes a part. / 只有血量池受击才击中某个部位。
+        if (!(attack instanceof BodyHit hit) || !hit.strikes(BodyPart.HEAD)) {
+            return ProtectionAnswer.pass();
         }
         ServerPlayerEntity victim = hit.victim();
         ServerPlayerEntity killer = hit.killer();
         Identifier deathReason = hit.deathReason();
         ItemStack helmet = eligibleHelmet(victim, killer, deathReason);
         if (helmet.isEmpty()) {
-            return BodyHitAnswer.pass();
+            return ProtectionAnswer.pass();
         }
         Vec3d blast = RoleKitBlastOrigin.current();
         Object frame = RangedOriginScope.currentSource();
@@ -135,8 +144,8 @@ public final class BearRicochetService {
                 ? hit.origin()
                 : blast;
         return settle(victim, helmet, killer, frame, source, origin)
-                ? BodyHitAnswer.scaled(BodyPart.HEAD, BearRules.RICOCHET_HEAD_SHARE)
-                : BodyHitAnswer.pass();
+                ? BodyPart.HEAD.scaled(BearRules.RICOCHET_HEAD_SHARE)
+                : ProtectionAnswer.pass();
     }
 
     /**

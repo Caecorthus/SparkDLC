@@ -4,7 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
@@ -262,7 +262,7 @@ public final class SaviorLightsaberCombatService {
         // 一次受击，以击穿九层代替十次结算，其击杀就是
         // 该结算本身。惩罚只跟随真正的死亡，30 秒冷却跟随付出击杀代价的一击（致死，或被护盾整个接下），伤势从不进冷却。
         ServerWorld serverWorld = attacker.getServerWorld();
-        BodyHitOutcome outcome = BodyDamageService.land(BodyHit
+        AttackOutcome outcome = BodyDamageService.land(BodyHit
                 .of(victim, serverWorld.getDamageSources().playerAttack(attacker), attacker,
                         SaviorRules.LIGHTSABER_DEATH_REASON)
                 .onLook(attacker, MeleeAttackDamage.of(stack))

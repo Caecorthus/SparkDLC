@@ -1,8 +1,9 @@
 package dev.caecorthus.sparkdlc.item.gun;
 
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -58,8 +59,10 @@ public final class GunBodyShot {
      */
     public static boolean poolApplies(ServerPlayerEntity victim, ServerPlayerEntity shooter, Identifier deathReason,
                                       boolean standIn) {
-        return !standIn && BodyDamageService.applies(victim)
-                && !SaintGunShotService.isNonLethalShot(victim, shooter, deathReason);
+        // The one gate of the attack core; the Saint's shot is one of its registered pool exclusions (2026-12-03).
+        // Kept for its callers until they strike through Attacks.strike. / 攻击核心唯一的关口；圣徒的一枪是其已注册的血量池
+        // 排除规则之一（2026-12-03）。在调用方改为经 Attacks.strike 出手之前保留。
+        return !standIn && Attacks.landsOnPool(victim, shooter, deathReason);
     }
 
     /**
@@ -114,8 +117,8 @@ public final class GunBodyShot {
      * 以枪自己的击杀调用作为 {@code kill} 落下 {@code hit}（{@code BodyDamageService.land}），并把结局告知 Wathe 接收器被推迟的
      * 惩罚（{@link WatheGunPunishments}）。不做开关判断：调用方先询问 {@link #poolApplies}。
      */
-    public static BodyHitOutcome land(BodyHit hit, Runnable kill) {
-        BodyHitOutcome outcome = BodyDamageService.land(hit, kill);
+    public static AttackOutcome land(BodyHit hit, Runnable kill) {
+        AttackOutcome outcome = BodyDamageService.land(hit, kill);
         WatheGunPunishments.landed(hit.victim(), outcome);
         return outcome;
     }

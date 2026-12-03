@@ -1,7 +1,9 @@
 package dev.caecorthus.sparkdlc.trait.global;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.TerminalDeathRules;
@@ -23,6 +25,9 @@ import org.jetbrains.annotations.Nullable;
  * 天然豁免了它们，无需硬编码死亡原因。
  */
 public final class StandsFirmService {
+    /** Stands Firm as a protection (an immunity). Not saved, not on the wire. / 立场坚定作为一项保护（免疫）。不保存，也不上线路。 */
+    public static final Identifier PROTECTION = SparkDLC.id("stands_firm");
+
 
     private StandsFirmService() {
     }
@@ -60,14 +65,14 @@ public final class StandsFirmService {
     }
 
     /**
-     * Stands Firm as an immunity of the body-health pool ({@code SparkDLC#registerBodyHitRules}): a same-faction hit
+     * Stands Firm as an immunity of the body-health pool ({@code SparkDLC#registerProtections}): a same-faction hit
      * on a holder does nothing ({@link #blocksKill}), as its kill is refused.
-     * 立场坚定作为部位血量池的一项免疫（{@code SparkDLC#registerBodyHitRules}）：落在持有者身上的同阵营受击不产生任何效果
+     * 立场坚定作为部位血量池的一项免疫（{@code SparkDLC#registerProtections}）：落在持有者身上的同阵营受击不产生任何效果
      * （{@link #blocksKill}），与其击杀被拒绝相同。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
+    public static ProtectionAnswer answerHit(Attack hit) {
         return blocksKill(hit.victim(), hit.killer(), hit.deathReason())
-                ? BodyHitAnswer.voided()
-                : BodyHitAnswer.pass();
+                ? ProtectionAnswer.voided()
+                : ProtectionAnswer.pass();
     }
 }

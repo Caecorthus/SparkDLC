@@ -54,6 +54,12 @@ import java.util.function.Supplier;
  * 供民主盾牌定价）并为里世界护盾标记 AXMC，已对这一击作答的护盾，其击杀钩子不会再消耗一层。</p>
  */
 public final class UsecShieldPierce {
+    /**
+     * Transitional: this scope as the pierce reserve of a classic attack ({@code attack.api.ClassicPierceReserve}). Not saved, not on the wire.
+     * 过渡用：本作用域作为原模式攻击的穿透储备（{@code attack.api.ClassicPierceReserve}）。不保存，也不上线路。
+     */
+    public static final Identifier CLASSIC_RESERVE = Identifier.of("sparkdlc", "usec_shield_pierce");
+
     private static final ThreadLocal<Budget> SCOPE = new ThreadLocal<>();
 
     private UsecShieldPierce() {

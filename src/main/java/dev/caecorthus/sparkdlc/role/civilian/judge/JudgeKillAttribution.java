@@ -1,7 +1,10 @@
 package dev.caecorthus.sparkdlc.role.civilian.judge;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.SparkDLC;
+import net.minecraft.util.Identifier;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroVictimFeignService;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -12,6 +15,12 @@ import java.util.UUID;
 
 /** Narrow synchronous cause bridge; queued work must retain its own UUID. / 同步归属桥；异步任务自行保存 UUID。 */
 public final class JudgeKillAttribution {
+    /**
+     * The sentence as a protection (an immunity, attacker-side). Not saved, not on the wire.
+     * 判决作为一项保护（免疫，作用于攻击方）。不保存，也不上线路。
+     */
+    public static final Identifier SENTENCE_PROTECTION = SparkDLC.id("judge_sentence");
+
     private static final JudgeAttributionScope<ServerWorld> CAUSES = new JudgeAttributionScope<>();
     private static final ThreadLocal<Attempt> ATTEMPTS = new ThreadLocal<>();
 
@@ -40,25 +49,25 @@ public final class JudgeKillAttribution {
     }
 
     /**
-     * The sentence as an immunity of the body-health pool ({@code SparkDLC#registerBodyHitRules}), attacker-side: a
+     * The sentence as an immunity of the body-health pool ({@code SparkDLC#registerProtections}), attacker-side: a
      * hit whose responsible player is sentenced does nothing, by the same test that refuses that player's kill
      * ({@link #attempt}). The responsible player is the open cause, else the hit's killer, else the actor the vanilla
      * twin reads from the damage source ({@link JudgeVanillaDamage#actor(ServerPlayerEntity, DamageSource)}: a
      * projectile's owner, a proven train fall), so a sentenced player can no longer wound where the vanilla twin only
      * guarded the last point of vanilla health.
-     * 判决作为部位血量池的一项免疫（{@code SparkDLC#registerBodyHitRules}），作用于攻击方：责任人处于判决中的受击不产生任何效果，
+     * 判决作为部位血量池的一项免疫（{@code SparkDLC#registerProtections}），作用于攻击方：责任人处于判决中的受击不产生任何效果，
      * 判定与拒绝其击杀的相同（{@link #attempt}）。责任人依次取打开的归因、受击的凶手、原版分支从伤害来源读出的行为者
      * （{@link JudgeVanillaDamage#actor(ServerPlayerEntity, DamageSource)}：投射物的主人、已证实的坠车），因此被判决者再也无法
      * 造成伤势；原版分支只守住原版血量的最后一点。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
+    public static ProtectionAnswer answerHit(Attack hit) {
         ServerPlayerEntity victim = hit.victim();
         ServerWorld world = victim.getServerWorld();
         UUID responsible = responsible(world, hit.killer());
         if (responsible == null) {
             responsible = JudgeVanillaDamage.actor(victim, hit.source());
         }
-        return refuses(world, responsible, victim) ? BodyHitAnswer.voided() : BodyHitAnswer.pass();
+        return refuses(world, responsible, victim) ? ProtectionAnswer.voided() : ProtectionAnswer.pass();
     }
 
     /** The open cause, else the killer. / 打开的归因，否则为凶手。 */

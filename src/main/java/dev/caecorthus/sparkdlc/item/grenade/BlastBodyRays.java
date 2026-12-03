@@ -2,7 +2,7 @@ package dev.caecorthus.sparkdlc.item.grenade;
 
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyPose;
@@ -107,17 +107,17 @@ public final class BlastBodyRays {
      * {@code deathReason}, coming from {@code origin} (the blast centre; null when unknown); {@code kill} is the
      * blast's own kill call for this victim and runs only when the pool is lethal afterwards. Nothing happens, and
      * {@code VOIDED} is returned, when the pool no longer applies to the victim (the round ended while the blast
-     * was being settled) or no ray struck. Returns what became of the hit ({@code health.BodyHitOutcome}).
+     * was being settled) or no ray struck. Returns what became of the hit ({@code attack.api.AttackOutcome}).
      * 把一次爆炸的射线作为一击落到 {@code victim} 身上（见类注释）：{@code rays[部位]} 条射线、每条 {@code damagePerRay} 点原版
      * 伤害，经过受害者的护甲，由 {@code killer} 以 {@code deathReason} 负责，来自 {@code origin}（爆心；未知时为 null）；
      * {@code kill} 是爆炸针对这名受害者自己的击杀调用，只有之后血量池处于致死状态时才执行。血量池已不再适用于受害者时（爆炸结算
-     * 途中对局结束），或没有射线击中时，什么都不做并返回 {@code VOIDED}。返回这一击的结局（{@code health.BodyHitOutcome}）。
+     * 途中对局结束），或没有射线击中时，什么都不做并返回 {@code VOIDED}。返回这一击的结局（{@code attack.api.AttackOutcome}）。
      */
-    public static BodyHitOutcome land(ServerPlayerEntity victim, int[] rays, float damagePerRay,
+    public static AttackOutcome land(ServerPlayerEntity victim, int[] rays, float damagePerRay,
                                       @Nullable ServerPlayerEntity killer, Identifier deathReason,
                                       @Nullable Vec3d origin, Runnable kill) {
         if (!BodyDamageService.applies(victim)) {
-            return BodyHitOutcome.VOIDED;
+            return AttackOutcome.VOIDED;
         }
         float[] amounts = new float[PART_COUNT];
         boolean any = false;
@@ -126,7 +126,7 @@ public final class BlastBodyRays {
             any |= amounts[part] > 0.0F;
         }
         if (!any) {
-            return BodyHitOutcome.VOIDED;
+            return AttackOutcome.VOIDED;
         }
         ServerWorld world = victim.getServerWorld();
         return BodyDamageService.land(BodyHit

@@ -71,7 +71,7 @@ public final class BodyConditionWounds implements BodyWoundListener {
         Pending wounds = pending.computeIfAbsent(victim.getUuid(), uuid -> new Pending());
         wounds.victim = victim;
         ServerPlayerEntity killer = hit.killer();
-        Wound wound = new Wound(killer == null || killer == victim ? null : killer, hit.deathReason());
+        Wound wound = new Wound(killer == null || killer == victim ? null : killer, hit.deathReason(), hit);
         wounds.latest = wound;
         for (BodyPart part : PARTS) {
             int points = lost[part.ordinal()];
@@ -101,6 +101,29 @@ public final class BodyConditionWounds implements BodyWoundListener {
             return;
         }
         wounds.latest.owe(consequence);
+    }
+
+    /**
+     * Hands over what {@code hit} owes if its victim dies of the bleeding this very hit caused ({@link BleedOutDebt}):
+     * attached to the wound gathered for that hit, when somebody other than the victim answers for it. Nothing is kept
+     * when no wound of that hit waits. / 交出 {@code hit} 在其受害者因这一击本身引发的出血而死时欠下的后果
+     * （{@link BleedOutDebt}）：挂在为这一击汇总的伤口上，前提是有受害者以外的人为它负责。没有这一击的伤口在等待时什么都不保留。
+     */
+    public void owe(BodyHit hit, Runnable consequence) {
+        Objects.requireNonNull(consequence, "consequence");
+        Pending wounds = pending.get(hit.victim().getUuid());
+        if (wounds == null) {
+            return;
+        }
+        Wound wound = wounds.latest != null && wounds.latest.hit == hit ? wounds.latest : null;
+        for (int slot = 0; wound == null && slot < wounds.by.length; slot++) {
+            if (wounds.by[slot] != null && wounds.by[slot].hit == hit) {
+                wound = wounds.by[slot];
+            }
+        }
+        if (wound != null && wound.by != null) {
+            wound.owe(consequence);
+        }
     }
 
     /** Whether wounds wait for {@link #settle()}. / 是否有伤口等待 {@link #settle()}。 */
@@ -170,11 +193,14 @@ public final class BodyConditionWounds implements BodyWoundListener {
     private static final class Wound {
         final @Nullable ServerPlayerEntity by;
         final Identifier cause;
+        /** The hit itself, for the debts it declared ({@link #owe(BodyHit, Runnable)}). / 这一击本身，用于它声明的欠账。 */
+        final BodyHit hit;
         @Nullable BleedOutDebt debt;
 
-        Wound(@Nullable ServerPlayerEntity by, Identifier cause) {
+        Wound(@Nullable ServerPlayerEntity by, Identifier cause, BodyHit hit) {
             this.by = by;
             this.cause = cause;
+            this.hit = hit;
         }
 
         void owe(Runnable consequence) {

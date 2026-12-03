@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.mixin.item.rope;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import dev.caecorthus.sparkdlc.health.BodyHitScope;
+import dev.caecorthus.sparkdlc.attack.api.AttackScope;
 import dev.caecorthus.sparkdlc.item.rope.RopeShieldPolicy;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * body. Every other death reason reads the original value.
  *
  * <p>The same two reads also answer false in the kill of a hit on the body-health pool whose shields have already
- * been asked ({@code health.BodyHitScope.shieldsAnswered}): there the layers were offered that hit once already, by
+ * been asked ({@code attack.api.AttackScope.answered(victim, SHIELDS)}): there the layers were offered that hit once already, by
  * {@code compat.noellesroles.NoellesShieldLayersCompat}, and are not spent a second time by its kill.</p>
  * 针对 NoellesRoles 两层护盾的「不破盾」，位于固定版本 1.7.6 的 {@code KillPlayer.BEFORE} 监听内（与仪礼剑、AXMC 所挂的是同一个
  * lambda；NoellesRoles 成员，{@code remap = false}）。每层护盾都以一次自身状态读取开头：{@code IronManPlayerComponent.hasBuff()}，
@@ -30,7 +30,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * 在 HEAD 取消不同，监听的其余部分照常执行：时刻免疫与小丑禁锢仍会挡下绳索（职业免疫而非护盾），被吞噬的受害者仍不留尸体。其他死因
  * 一律读取原值。
  *
- * <p>在部位血量池上一次已询问过护盾的受击的击杀中（{@code health.BodyHitScope.shieldsAnswered}），这两次读取同样回答 false：
+ * <p>在部位血量池上一次已询问过护盾的受击的击杀中（{@code attack.api.AttackScope.answered(victim, SHIELDS)}），这两次读取同样回答 false：
  * 那里护盾层已经由 {@code compat.noellesroles.NoellesShieldLayersCompat} 就该受击询问过一次，不会因其击杀再被消耗一次。</p>
  */
 @Mixin(value = Noellesroles.class, remap = false)
@@ -44,7 +44,7 @@ public abstract class NoellesRopeShieldPassMixin {
     )
     private static boolean sparkdlc$ropePassesIronMan(boolean hasBuff, ServerPlayerEntity victim,
             @Nullable ServerPlayerEntity killer, Identifier deathReason) {
-        return hasBuff && !RopeShieldPolicy.passesShields(deathReason) && !BodyHitScope.shieldsAnswered(victim);
+        return hasBuff && !RopeShieldPolicy.passesShields(deathReason) && !AttackScope.answered(victim, AttackScope.Stage.SHIELDS);
     }
 
     @ModifyExpressionValue(
@@ -57,6 +57,6 @@ public abstract class NoellesRopeShieldPassMixin {
     )
     private static boolean sparkdlc$ropePassesWhiskey(boolean hasShield, ServerPlayerEntity victim,
             @Nullable ServerPlayerEntity killer, Identifier deathReason) {
-        return hasShield && !RopeShieldPolicy.passesShields(deathReason) && !BodyHitScope.shieldsAnswered(victim);
+        return hasShield && !RopeShieldPolicy.passesShields(deathReason) && !AttackScope.answered(victim, AttackScope.Stage.SHIELDS);
     }
 }

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.killer.escape;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.mixin.minecraft.PlayerManagerAccessor;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -9,7 +10,7 @@ import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
@@ -33,6 +34,12 @@ import java.util.UUID;
 
 /** Owns the finite escape phase separately from the round's consumed/visual memory. */
 public final class LastEscapeService {
+    /**
+     * The Last Escape window as a protection (an immunity, both sides). Not saved, not on the wire.
+     * 脱险窗口作为一项保护（免疫，双方）。不保存，也不上线路。
+     */
+    public static final Identifier WINDOW_PROTECTION = SparkDLC.id("last_escape_window");
+
     private static final Identifier SPEED = SparkDLC.id("last_escape_speed");
     private static final Map<UUID, ServerPlayerEntity> offline = new HashMap<>();
     private static boolean registered;
@@ -97,20 +104,20 @@ public final class LastEscapeService {
     }
 
     /**
-     * The window as an immunity of the body-health pool ({@code SparkDLC#registerBodyHitRules}): a hit on a holder in
+     * The window as an immunity of the body-health pool ({@code SparkDLC#registerProtections}): a hit on a holder in
      * the window is voided by the very rule that refuses its kill ({@link #blocksDeath}, asked by
      * {@code TraitKillRulesMixin}), and so is a hit a holder answers for, since the window cannot attack (the stab
      * refused both sides before this rule existed). A blast still leaves a holder out of its rays altogether
      * ({@code GrenadeBlastService.victims}): a rule voids a hit, it cannot make a body let rays through.
-     * 脱险窗口作为部位血量池的一项免疫（{@code SparkDLC#registerBodyHitRules}）：落在窗口内持有者身上的受击，由拒绝其击杀的
+     * 脱险窗口作为部位血量池的一项免疫（{@code SparkDLC#registerProtections}）：落在窗口内持有者身上的受击，由拒绝其击杀的
      * 同一条规则判为无效（{@link #blocksDeath}，由 {@code TraitKillRulesMixin} 询问）；由持有者负责的受击同样无效，因为窗口内
      * 无法攻击（本规则出现之前，刺击就同时拒绝双方）。爆炸仍让持有者完全不参与其射线（{@code GrenadeBlastService.victims}）：
      * 规则只能把受击判为无效，无法让身体放行射线。
      */
-    public static BodyHitAnswer answerHit(BodyHit hit) {
+    public static ProtectionAnswer answerHit(Attack hit) {
         return blocksDeath(hit.victim(), hit.deathReason()) || isActive(hit.killer())
-                ? BodyHitAnswer.voided()
-                : BodyHitAnswer.pass();
+                ? ProtectionAnswer.voided()
+                : ProtectionAnswer.pass();
     }
 
     public static boolean tryActivate(ServerPlayerEntity player) {

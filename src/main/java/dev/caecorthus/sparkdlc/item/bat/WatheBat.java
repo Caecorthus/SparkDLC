@@ -2,7 +2,7 @@ package dev.caecorthus.sparkdlc.item.bat;
 
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianRecordedAction;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianServerHooks;
@@ -113,7 +113,7 @@ public final class WatheBat {
      * {@code kill}，返回 null。适用时按类注释落下这一击，以 {@code kill}（Wathe 的 {@code killPlayer(victim, true, attacker,
      * DeathReasons.BAT)}）作为血量池致死时的击杀；返回它的结局。调用方像击杀之后那样自行播放音效并重置蓄力。
      */
-    public static @Nullable BodyHitOutcome strike(ServerPlayerEntity attacker, ServerPlayerEntity victim,
+    public static @Nullable AttackOutcome strike(ServerPlayerEntity attacker, ServerPlayerEntity victim,
                                                   Runnable kill) {
         if (!BodyDamageService.applies(victim)) {
             kill.run();

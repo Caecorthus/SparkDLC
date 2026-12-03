@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.killer;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -44,6 +45,9 @@ import java.util.function.BooleanSupplier;
  * 杀手专用天赋的运行时规则集中入口，避免污染阵营翻转服务。
  */
 public final class KillerTraitService {
+    /** Second Strike as a repeat of the protections. Not saved, not on the wire. / 二次打击作为保护登记表中的一条重复规则。不保存，也不上线路。 */
+    public static final Identifier SECOND_STRIKE_REPEAT = SparkDLC.id("second_strike");
+
     public static final int SHOWMAN_RANGE = 8;
     public static final int SHOWMAN_MAX_PLAYERS = 10;
     public static final int SHOWMAN_MONEY_PER_PLAYER = 8;
@@ -321,17 +325,22 @@ public final class KillerTraitService {
     }
 
     /**
-     * Second Strike on the body-health pool, registered as a {@code health.BodyHitRepeat}: a hit a shield took whole
+     * Second Strike on the body-health pool, registered as an {@code attack.api.AttackRepeat}: a hit a shield took whole
      * lands once more when its attacker holds the trait (owner 2026-11-30). The kill-time retry above knows only the
      * psycho armour, Iron Man and whiskey (the Democracy Shield mirrors itself); on the pool every shield counts, the
      * Ninja's parry, the Guardian Angel's and the Specter's shields included. With health mode off nothing asks this.
-     * 二次打击在部位血量池上的形式，注册为 {@code health.BodyHitRepeat}：被护盾整个接下的受击，在攻击者持有该词条时再落一次
+     * 二次打击在部位血量池上的形式，注册为 {@code attack.api.AttackRepeat}：被护盾整个接下的受击，在攻击者持有该词条时再落一次
      * （所有者 2026-11-30）。上面的击杀时重试只认识疯魔护甲、铁人与威士忌（民主盾牌自行模拟）；在血量池上每一种护盾都算，
      * 包括忍者格挡、守护天使与幽魂的护盾。血量模式关闭时没有任何地方询问它。
      */
-    public static boolean repeatsShieldedHit(dev.caecorthus.sparkdlc.health.BodyHit hit) {
+    public static boolean repeatsShieldedHit(Attack hit) {
         ServerPlayerEntity killer = hit.killer();
-        return killer != null && killer != hit.victim() && hasEligibleTrait(killer, KillerTraits.SECOND_STRIKE);
+        // Transitional (2026-12-03): a classic attack is still retried by the kill-time retry above (beginKillAttempt /
+        // finishKillAttempt), until that moves into the attack core's repeat; a yes here as well would repeat twice.
+        // 过渡用（2026-12-03）：原模式攻击仍由上面的击杀时重试处理（beginKillAttempt / finishKillAttempt），直到它迁入攻击核心的
+        // 重复规则；在此再答“是”会重复两次。
+        return !hit.classic() && killer != null && killer != hit.victim()
+                && hasEligibleTrait(killer, KillerTraits.SECOND_STRIKE);
     }
 
     public static void beginKillAttempt(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, boolean force) {

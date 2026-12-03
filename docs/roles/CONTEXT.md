@@ -4639,8 +4639,9 @@ the Taser hint in `TaserClientTargeting` asks `ControlExpertTargeting.isParticip
 (`FisherFishingService.fish`, `FisherParticipants.isLivingParticipant`); the Coroner Body Bag
 (`CoronerService.collectBodyWithBag` gates on `canUseBodyBag`: playing, alive, survival); the Democracy Shield
 (`BodyguardShieldService.canRaise`: playing and alive with stamina left; `tryStartRaise` has no "not a Bodyguard"
-answer, and `BodyguardHud` draws the shield and vest lines for any playing holder); the Cooling Oil, Aroma Orb and
-Zephyr Perfume (`PerfumerKitService.canUse`); the Cologne and Perfume Essence (`PerfumerRules.canApplyCologne` /
+answer, and `BodyguardHud` draws the shield line for any playing holder; the vest has no HUD line since
+2026-12-03); the Cooling Oil, Aroma Orb and Zephyr Perfume (`PerfumerKitService.canUse`); the Cologne and Perfume
+Essence (`PerfumerRules.canApplyCologne` /
 `canApplyPerfumeEssence`; `PerfumerRuntime.afterKill` promotes a marked killer in any marker's component and
 `PerfumerFeatureService` draws both player outlines from the viewer's own marks); the four Professor serums used by
 hand (`ProfessorSerumService.canUseSerum`); the Dying Watch (`TimekeeperWatchService.isUsableHolder` for the mode pick

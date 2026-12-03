@@ -824,8 +824,6 @@
   "shop.sparkdlc.democracy_shield.description": "由超级驱逐舰的同款材料和源石技艺的极致组合，非常抗揍！",
   "tip.sparkdlc.democracy_shield.no_stamina": "体力耗尽，举不起盾牌",
   "tip.sparkdlc.bodyguard.target_lost": "你的保护目标没了：-%s 金币",
-  "tip.sparkdlc.bodyguard.hud.vest": "防弹衣已穿戴",
-  "tip.sparkdlc.bodyguard.hud.vest_unworn": "防弹衣未穿戴：手持右键穿上",
   "tip.sparkdlc.bodyguard.hud.shield_ready": "盾牌就绪",
   "tip.sparkdlc.bodyguard.hud.shield_raised": "举盾中：%s 秒",
   "tip.sparkdlc.bodyguard.hud.shield_cooldown": "盾牌冷却：%s 秒",

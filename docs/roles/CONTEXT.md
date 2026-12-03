@@ -3961,9 +3961,12 @@ Current build baseline:
     40 mana, else `message.sparkdlc.hanna.no_mana`), spends the mana, starts the 10 s float and adds the transient
     `sparkdlc:hanna_float_speed` movement modifier (+0.4 `ADD_MULTIPLIED_TOTAL`, Speed II; never a status effect, so
     ending it strips nobody else's Speed). The 45 s cooldown starts when the float ends.
-  - Interruption (`HannaFloatService.touch(target, toucher)`, the only entry): Wathe's `KillPlayer.BEFORE` (phase
-    `sparkdlc:hanna_float_observe` before the default one, always answering null, so cancelled attempts are seen
-    and nothing is altered), Fabric's `AttackEntityCallback` and `UseEntityCallback` (server side, always PASS) and
+  - Interruption (`HannaFloatService.touch(target, toucher)`, the only entry): an attack on her, as the registered
+    never-voiding immunity `sparkdlc:hanna_float_interrupt` (mode parity, 2026-12-03: a player's hit on the pool that
+    only wounds her or that a later protection stops interrupts her as a classic kill attempt always did); its classic
+    hook is `ClassicProtection.before` in Wathe's `KillPlayer.BEFORE` phase `sparkdlc:hanna_float_observe` before the
+    default one (registered 12th, after the Charon's pardon and before NoellesRoles' Jester stasis; a Democracy Shield
+    or Rys-T stop at HEAD still comes before it in classic only), Fabric's `AttackEntityCallback` and `UseEntityCallback` (server side, always PASS) and
     the projectile mixin in `mixin/role/civilian/hanna/`. `HannaRules.interrupts`: an unknown toucher (null) interrupts, she never
     interrupts herself, and only a living, non-spectator round participant counts otherwise. An interruption ends
     the float, restarts the cooldown, removes the modifier and starts 10 s of penalty (-5% sanity per second through
@@ -7661,7 +7664,11 @@ Seeker car.
     小脑/backfire/mood, the USEC, Swordfish and Mighty Force misfire deaths, faction vetoes, Vendetta isolation, Judge
     attribution, rewards, records). The substitution remembers the crow for that server tick only;
     `mixin/role/killer/blackraven/BlackRavenCrowKillLinkMixin` (non-cancelling HEAD of the 5-argument `killPlayer`) ends the
-    session with `CROW_KILLED` when the weapon then kills that owner, exactly `killOwnerVia`'s first half. A
+    session with `CROW_KILLED` when the weapon then attacks that owner, exactly `killOwnerVia`'s first half. Since
+    2026-12-03 (mode parity) the link is the registered never-voiding immunity `sparkdlc:raven_crow_kill_link`
+    (registered 7th, after the Knight's interference and before the Rope's interrupt) and the mixin its one-line
+    `ClassicProtection` adapter, so on the pool a hit that only wounds a substituted owner, or that a shield takes,
+    ends the session and is recorded for the grenade's crow pass as a classic kill attempt is. A
     substitution that never reaches `killPlayer` (a backfire, a refused target) expires at the end of the tick, and a
     receiver that resolves a real player id drops a pending one (`forget`). Weapons without a reusable player path
     (the bat, sphere blasts, add-on guns) call `killOwnerVia` directly.

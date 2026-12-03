@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlayerComponent;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthSpectators;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
@@ -36,8 +37,10 @@ import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -49,7 +52,12 @@ import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.util.Window;
 import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.RegistryByteBuf;
@@ -92,6 +100,11 @@ import org.slf4j.LoggerFactory;
  * {@code LimitedInventoryScreen} (its {@code init} builds the shop and every panel once, so each case opens its own),
  * holds the cursor where the case says, lets it draw for a few seconds, saves the whole window and closes it again.</p>
  *
+ * <p>A spectator case ({@code spec_}, {@link HudSnapshotCase#spectators}) waits for the server to have killed this player
+ * into a spectator and for every stand-in passenger of its scene to have arrived here as it should: tab entry, a fresh
+ * player entity (not one of the case before), playing and alive, and its body health, bleeding and fractures as staged,
+ * synced to this spectator by the feature under test. Then it is shot like a HUD case.</p>
+ *
  * {@code ./gradlew runHudSnapshot} 的客户端部分：仅供开发使用，用来在真实游戏里查看对局左上角的 HUD（身体健康示意图、Wathe 的心情
  * 旗帜与任务清单）。该 HUD 只在 SparkDLC 服务器的谋杀对局中、对参与且存活的玩家绘制，而开发环境没有带 Wathe 地图的存档，因此这个
  * 入口在无人操作的情况下走完全程：等待标题界面，创建一次性虚空世界，由 {@link HudSnapshotRound} 在内置服务器上伪造对局，然后对每个
@@ -104,6 +117,10 @@ import org.slf4j.LoggerFactory;
  * <p>背包用例（{@code inv_}，{@link HudSnapshotCase#opensInventory}）再多走一步：同样的就绪条件成立且其背包、商店与技能都已到达后，
  * 打开一个新的 Wathe {@code LimitedInventoryScreen}（其 {@code init} 只构建一次商店与各面板，因此每个用例各开一个），把光标固定在
  * 用例指定的位置，让它绘制几秒，保存整个窗口后再关闭。</p>
+ *
+ * <p>旁观者用例（{@code spec_}，{@link HudSnapshotCase#spectators}）等到服务端已把本玩家杀死成为旁观者，且其场景中的每名替身乘客都已
+ * 按预期到达本客户端：玩家列表条目、新的玩家实体（不是上一个用例的）、参与且存活，以及按布置的部位血量、出血与骨折——由被测功能
+ * 同步给本旁观者。之后像 HUD 用例一样拍摄。</p>
  */
 public final class HudSnapshotClient implements ClientModInitializer {
     /** {@code -PhudSnapshotCases=a,b}: a subset of {@link HudSnapshotCase#ALL}. / {@link HudSnapshotCase#ALL} 的子集。 */
@@ -240,6 +257,12 @@ public final class HudSnapshotClient implements ClientModInitializer {
      * 背包界面打开期间光标被固定的位置（GUI 像素）；未固定则为 null。每个 tick 与每帧都重新应用，因此鼠标划过窗口也不会改变图片。
      */
     private volatile double[] heldCursor;
+    /**
+     * Entity ids of the other players this client had when the case started: a spectator case's stand-ins must be new
+     * entities, so the state of the case before can never pass for the case's own.
+     * 用例开始时本客户端已有的其他玩家实体 id：旁观者用例的替身必须是新的实体，因此上一个用例的状态绝不会被当作本用例的状态。
+     */
+    private Set<Integer> staleStandIns = Set.of();
     /** The case's page arrow has been clicked on the open screen. / 当前界面上已点击过用例的翻页箭头。 */
     private boolean pageTurned;
     private boolean pressed;
@@ -345,11 +368,11 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 }
             }
             case WARMUP -> {
-                holdCamera(client);
+                holdCamera(client, CAMERA_YAW, CAMERA_PITCH);
                 if (serverFailure != null) {
                     failures.add(serverFailure);
                     finish(client);
-                } else if (phaseMillis() >= WARMUP_MS && onStage(client)) {
+                } else if (phaseMillis() >= WARMUP_MS && onStage(client, cases.get(0))) {
                     enter(Phase.CASES);
                     caseIndex = 0;
                     startCase(client);
@@ -429,10 +452,16 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
     }
 
-    private static boolean onStage(MinecraftClient client) {
+    /**
+     * The player is on the stage, or, when the first case is a spectator case (whose server steps already run during
+     * the warm-up), possibly already at the spectator's viewpoint.
+     * 玩家位于台子上；若第一个用例是旁观者用例（其服务端步骤在预热期间就已开始），也可能已在旁观者的观看位置。
+     */
+    private static boolean onStage(MinecraftClient client, HudSnapshotCase first) {
         ClientPlayerEntity player = client.player;
         return player != null && client.currentScreen == null && client.getOverlay() == null
-                && player.getBlockPos().isWithinDistance(HudSnapshotRound.STAGE, 1.5);
+                && (player.getBlockPos().isWithinDistance(HudSnapshotRound.STAGE, 1.5) || first.watchesAsSpectator()
+                && player.getPos().isInRange(HudSnapshotSpectators.VIEWER, 1.5));
     }
 
     private void startCase(MinecraftClient client) {
@@ -451,13 +480,33 @@ public final class HudSnapshotClient implements ClientModInitializer {
             client.options.getGuiScale().setValue(guiScale);
             client.onResolutionChanged();
         }
+        if (!client.getLanguageManager().getLanguage().equals(snapshotCase.language())) {
+            // Only the translations are reloaded, as a language change needs; the readiness check waits for it.
+            // 只重新加载译文，语言切换只需这一步；就绪检查会等待它。
+            client.getLanguageManager().setLanguage(snapshotCase.language());
+            client.getLanguageManager().reload(client.getResourceManager());
+            LOGGER.info(TAG + "language switched to {}", client.getLanguageManager().getLanguage());
+        }
+        Set<Integer> stale = new HashSet<>();
+        if (client.world != null) {
+            for (AbstractClientPlayerEntity other : client.world.getPlayers()) {
+                if (other != client.player) {
+                    stale.add(other.getId());
+                }
+            }
+        }
+        staleStandIns = stale;
         LOGGER.info(TAG + "case '{}' ({}/{})", snapshotCase.name(), caseIndex + 1, cases.size());
         onServer(client, player -> HudSnapshotRound.apply(player, snapshotCase));
     }
 
     private void caseTick(MinecraftClient client) throws Exception {
         HudSnapshotCase snapshotCase = cases.get(caseIndex);
-        holdCamera(client);
+        if (snapshotCase.watchesAsSpectator()) {
+            holdCamera(client, HudSnapshotSpectators.VIEWER_YAW, HudSnapshotSpectators.VIEWER_PITCH);
+        } else {
+            holdCamera(client, CAMERA_YAW, CAMERA_PITCH);
+        }
         if (inventoryOpenedAt >= 0) {
             inventoryTick(client, snapshotCase);
             return;
@@ -472,7 +521,7 @@ public final class HudSnapshotClient implements ClientModInitializer {
             }
             client.setScreen(null);
         }
-        String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven, false);
+        String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven, false, staleStandIns);
         if (missing == null) {
             if (readySince < 0) {
                 readySince = System.nanoTime();
@@ -565,7 +614,7 @@ public final class HudSnapshotClient implements ClientModInitializer {
             nextCase(client);
             return;
         }
-        String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven, true);
+        String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven, true, staleStandIns);
         if (missing != null && serverFailure == null && ++inventoryMismatches < 2) {
             // Nothing is saved or turned on this tick; the next one decides. / 本刻不保存也不翻页；由下一刻决定。
             return;
@@ -811,15 +860,15 @@ public final class HudSnapshotClient implements ClientModInitializer {
     }
 
     /**
-     * The GUI scale option for the case. An inventory case means the scaled size of a 1280x720 framebuffer (427x240
-     * at 3, 640x360 at 2); on a high-density display the 1280x720 window has a larger framebuffer (2560x1440 on a
-     * Retina Mac), so its scale is multiplied by the density to show the same layout. A HUD case keeps its plain
-     * scale, as it always has.
-     * 用例的 GUI 缩放选项。背包用例指的是 1280x720 帧缓冲的缩放尺寸（3 时为 427x240，2 时为 640x360）；在高密度显示器上，1280x720
-     * 的窗口有更大的帧缓冲（Retina Mac 上为 2560x1440），因此缩放乘以密度，以显示相同的布局。HUD 用例保持原来的普通缩放。
+     * The GUI scale option for the case. An inventory or spectator case means the scaled size of a 1280x720
+     * framebuffer (427x240 at 3, 640x360 at 2); on a high-density display the 1280x720 window has a larger framebuffer
+     * (2560x1440 on a Retina Mac), so its scale is multiplied by the density to show the same layout. A HUD case keeps
+     * its plain scale, as it always has.
+     * 用例的 GUI 缩放选项。背包用例与旁观者用例指的是 1280x720 帧缓冲的缩放尺寸（3 时为 427x240，2 时为 640x360）；在高密度显示器上，
+     * 1280x720 的窗口有更大的帧缓冲（Retina Mac 上为 2560x1440），因此缩放乘以密度，以显示相同的布局。HUD 用例保持原来的普通缩放。
      */
     private static int guiScale(MinecraftClient client, HudSnapshotCase snapshotCase) {
-        if (!snapshotCase.opensInventory()) {
+        if (!snapshotCase.scaledSize()) {
             return snapshotCase.guiScale();
         }
         int density = Math.max(1, Math.round(client.getWindow().getFramebufferWidth() / (float) WINDOW_WIDTH));
@@ -858,12 +907,16 @@ public final class HudSnapshotClient implements ClientModInitializer {
     /**
      * What this client has not yet received of the case, or null when everything the top-left HUD draws from is in
      * place: the gates of the HUD (confirmed server, round running for this player, murder game mode, train HUD) and
-     * the case's values (role, health switch and parts, mood, psycho, and the last {@code tasksGiven} tasks).
+     * the case's values (role, health switch and parts, mood, psycho, and the last {@code tasksGiven} tasks). A
+     * spectator case instead wants this player a dead spectator of the running round and its stand-ins in place
+     * ({@link #standInsMissing}); every other case wants nothing of a spectator case left (camera, other players).
      * 本客户端尚未收到该用例的哪些内容；左上角 HUD 绘制所依据的一切都已到位时返回 null：HUD 的门槛（已确认的服务器、对局对该玩家
-     * 处于进行中、谋杀模式、列车 HUD）以及用例的数值（身份、健康开关与各部位、心情、狂暴，以及后 {@code tasksGiven} 个任务）。
+     * 处于进行中、谋杀模式、列车 HUD）以及用例的数值（身份、健康开关与各部位、心情、狂暴，以及后 {@code tasksGiven} 个任务）。旁观者
+     * 用例则要求本玩家是进行中对局里已死亡的旁观者，且其替身都已到位（{@link #standInsMissing}）；其余用例要求不留下旁观者用例的任何
+     * 东西（镜头、其他玩家）。
      */
     private static String notInState(MinecraftClient client, HudSnapshotCase snapshotCase, int tasksGiven,
-            boolean inventoryOpen) {
+            boolean inventoryOpen, Set<Integer> staleStandIns) {
         ClientPlayerEntity player = client.player;
         if (player == null || client.world == null || client.interactionManager == null) {
             return "no player";
@@ -900,19 +953,38 @@ public final class HudSnapshotClient implements ClientModInitializer {
         if (client.options.hudHidden) {
             missing.add("the HUD is hidden (F1)");
         }
+        if (!client.getLanguageManager().getLanguage().equals(snapshotCase.language())) {
+            missing.add("language is " + client.getLanguageManager().getLanguage());
+        }
         if (!SparkDlcServerConnection.isConfirmedServer()) {
             missing.add("server not confirmed as SparkDLC");
         }
-        if (client.interactionManager.getCurrentGameMode() != GameMode.ADVENTURE) {
+        boolean spectator = snapshotCase.watchesAsSpectator();
+        if (client.interactionManager.getCurrentGameMode() != (spectator ? GameMode.SPECTATOR : GameMode.ADVENTURE)) {
             missing.add("player game mode is " + client.interactionManager.getCurrentGameMode());
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
         if (!(game.getGameMode() instanceof MurderGameMode)) {
             missing.add("game mode is " + (game.getGameMode() == null ? null : game.getGameMode().identifier));
         }
-        if (!GameFunctions.isPlayerPlayingAndAlive(player)) {
-            missing.add("not playing and alive (status " + game.getGameStatus() + ", has role " + game.hasAnyRole(player)
-                    + ", dead " + game.isPlayerDead(player.getUuid()) + ")");
+        if (spectator) {
+            if (!game.isRunning() || GameFunctions.isPlayerPlayingAndAlive(player)) {
+                missing.add("not a spectator of a running round (status " + game.getGameStatus() + ", dead "
+                        + game.isPlayerDead(player.getUuid()) + ")");
+            }
+            standInsMissing(client, snapshotCase.spectators(), staleStandIns, missing);
+        } else {
+            if (!GameFunctions.isPlayerPlayingAndAlive(player)) {
+                missing.add("not playing and alive (status " + game.getGameStatus() + ", has role "
+                        + game.hasAnyRole(player) + ", dead " + game.isPlayerDead(player.getUuid()) + ")");
+            }
+            // Nothing of a spectator case may be left. / 不得留下旁观者用例的任何东西。
+            if (client.getCameraEntity() != player) {
+                missing.add("the camera is on " + client.getCameraEntity());
+            }
+            if (client.world.getPlayers().size() != 1) {
+                missing.add(client.world.getPlayers().size() - 1 + " other player entities are left");
+            }
         }
         Role role = game.getRole(player);
         if (role != snapshotCase.role()) {
@@ -996,25 +1068,103 @@ public final class HudSnapshotClient implements ClientModInitializer {
     }
 
     /**
+     * Whether the stand-ins of a spectator case are on this client as staged, and this player watches them
+     * ({@code BodyHealthSpectators.watches}, the gate of the spectator health HUD). The camera is this player, or for
+     * {@code EYES} the target's entity. Body health, bleeding tiers and fractures are compared part by part: they reach
+     * this client only through the sync paths under test, so a path that does not deliver shows up here by name.
+     * 旁观者用例的替身是否按布置出现在本客户端上，且本玩家正在观看它们（{@code BodyHealthSpectators.watches}，旁观者血量 HUD 的门槛）。
+     * 镜头是本玩家，{@code EYES} 时为目标的实体。部位血量、出血等级与骨折逐个部位比较：它们只能经由被测的同步路径到达本客户端，因此
+     * 未送达的路径会在这里按名字显示出来。
+     */
+    private static void standInsMissing(MinecraftClient client, HudSnapshotSpectators scene, Set<Integer> staleStandIns,
+            List<String> missing) {
+        ClientPlayerEntity player = client.player;
+        ClientPlayNetworkHandler network = client.getNetworkHandler();
+        GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
+        if (!game.isPlayerDead(player.getUuid())) {
+            missing.add("this player is not marked dead");
+        }
+        if (!BodyHealthSpectators.watches(player)) {
+            missing.add("this player does not watch (spectator " + player.isSpectator() + ")");
+        }
+        Set<UUID> expected = new HashSet<>();
+        expected.add(player.getUuid());
+        for (HudSnapshotSpectators.StandIn standIn : scene.standIns()) {
+            expected.add(standIn.uuid());
+        }
+        for (PlayerListEntry entry : network.getPlayerList()) {
+            if (!expected.contains(entry.getProfile().getId())) {
+                missing.add("tab entry " + entry.getProfile().getName() + " is left");
+            }
+        }
+        for (AbstractClientPlayerEntity other : client.world.getPlayers()) {
+            if (!expected.contains(other.getUuid())) {
+                missing.add("player entity " + other.getGameProfile().getName() + " is left");
+            }
+        }
+        List<UUID> alive = game.getAllAlivePlayers();
+        for (int i = 0; i < scene.standIns().size(); i++) {
+            HudSnapshotSpectators.StandIn standIn = scene.standIns().get(i);
+            String name = standIn.name();
+            if (network.getPlayerListEntry(standIn.uuid()) == null) {
+                missing.add(name + " has no tab entry");
+                continue;
+            }
+            if (!alive.contains(standIn.uuid())) {
+                missing.add(name + " is not in Wathe's alive list");
+            }
+            PlayerEntity entity = client.world.getPlayerByUuid(standIn.uuid());
+            if (entity == null || staleStandIns.contains(entity.getId())) {
+                missing.add(name + (entity == null ? " has no entity" : " is still the entity of the case before"));
+                continue;
+            }
+            if (entity.isSpectator() || !GameFunctions.isPlayerPlayingAndAlive(entity)) {
+                missing.add(name + " is not a living participant here");
+            }
+            if (entity.getPos().squaredDistanceTo(scene.position(i)) > 0.01) {
+                missing.add(name + " is at " + entity.getPos());
+            }
+            BodyHealthComponent body = BodyHealthComponent.KEY.get(entity);
+            for (BodyPart part : BodyPart.values()) {
+                if (body.health(part) != standIn.health(part)) {
+                    missing.add(name + " " + part.id() + " is " + body.health(part));
+                }
+                if (BodyConditions.bleedingTier(entity, part) != standIn.conditions().tier(part)) {
+                    missing.add(name + " " + part.id() + " bleeding tier is " + BodyConditions.bleedingTier(entity, part));
+                }
+                if (BodyConditions.isFractured(entity, part) != standIn.conditions().fractures().contains(part)) {
+                    missing.add(name + " " + part.id() + " fractured is " + BodyConditions.isFractured(entity, part));
+                }
+            }
+        }
+        Entity camera = client.getCameraEntity();
+        HudSnapshotSpectators.StandIn target = scene.targetStandIn();
+        boolean onTarget = target != null && camera != null && camera.getUuid().equals(target.uuid());
+        if (scene.view() == HudSnapshotSpectators.View.EYES ? !onTarget : camera != player) {
+            missing.add("the camera is on " + (camera == null ? null : camera.getName().getString()));
+        }
+    }
+
+    /**
      * Whether Wathe's per-frame eased copy of the mood has arrived. Psycho mode draws no mood, so there is nothing to
-     * wait for.
-     * Wathe 逐帧缓动的心情副本是否已经到位。狂暴模式不绘制心情，因此无需等待。
+     * wait for; nor is there for a spectator, whose mood is not drawn.
+     * Wathe 逐帧缓动的心情副本是否已经到位。狂暴模式不绘制心情，因此无需等待；旁观者的心情也不绘制，同样无需等待。
      */
     private static boolean moodEased(MinecraftClient client, HudSnapshotCase snapshotCase) {
-        return snapshotCase.psycho() || client.player == null || Math.abs(MoodRenderer.moodRender
+        return snapshotCase.psycho() || snapshotCase.watchesAsSpectator() || client.player == null || Math.abs(MoodRenderer.moodRender
                 - PlayerMoodComponent.KEY.get(client.player).getMood()) <= MOOD_EASING_TOLERANCE;
     }
 
-    private static void holdCamera(MinecraftClient client) {
+    private static void holdCamera(MinecraftClient client, float yaw, float pitch) {
         ClientPlayerEntity player = client.player;
         if (player == null) {
             return;
         }
-        player.setYaw(CAMERA_YAW);
-        player.setPitch(CAMERA_PITCH);
-        player.prevYaw = CAMERA_YAW;
-        player.prevPitch = CAMERA_PITCH;
-        player.setHeadYaw(CAMERA_YAW);
+        player.setYaw(yaw);
+        player.setPitch(pitch);
+        player.prevYaw = yaw;
+        player.prevPitch = pitch;
+        player.setHeadYaw(yaw);
     }
 
     /** Runs a step on the server thread; a failure there is reported by the client. / 在服务器线程上执行一步；其失败由客户端报告。 */

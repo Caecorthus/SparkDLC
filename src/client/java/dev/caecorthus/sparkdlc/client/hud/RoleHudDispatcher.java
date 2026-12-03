@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.hud;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHud;
+import dev.caecorthus.sparkdlc.client.health.spectator.SpectatorHealthHud;
 import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.BlackRavenHudRenderer;
 import dev.caecorthus.sparkdlc.client.role.witch.curser.CurserHudRenderer;
@@ -78,8 +79,9 @@ public final class RoleHudDispatcher {
 
     /**
      * Layers at {@code InGameHud.renderMainHud} TAIL (hidden with F1), in the former JSON order; the body health
-     * figure is a newer layer appended after them.
-     * {@code InGameHud.renderMainHud} TAIL 处的各层（F1 时隐藏），按原 JSON 顺序；身体健康示意图是之后追加在末尾的新层。
+     * figure and then the spectator health HUD are newer layers appended after them.
+     * {@code InGameHud.renderMainHud} TAIL 处的各层（F1 时隐藏），按原 JSON 顺序；身体健康示意图与其后的旁观者血量 HUD 是之后
+     * 追加在末尾的新层。
      */
     public static void renderMainHudTail(DrawContext context) {
         renderWitchMana(context);
@@ -87,6 +89,7 @@ public final class RoleHudDispatcher {
         renderMagician(context);
         renderBlackRaven(context);
         renderBodyHealth(context);
+        renderSpectatorHealth(context);
     }
 
     /**
@@ -381,5 +384,18 @@ public final class RoleHudDispatcher {
             return;
         }
         BodyHealthHud.render(context);
+    }
+
+    /**
+     * Spectator health HUD (health mode; new layer, appended after the body health figure): the focus card and the
+     * roster of the living for a spectator of a running round. Not a role panel; a layer here for the same reason as
+     * the figure (the one main-HUD TAIL seam, hidden with F1). The figure is drawn for living players only and this
+     * HUD for spectators only, so the two never show together. Every gate is {@code SpectatorHealthHud.active}.
+     * 旁观者血量 HUD（健康模式；新增层，追加在身体健康示意图之后）：为进行中对局的旁观者绘制焦点卡与存活名单。它不是职业面板；
+     * 作为此处的一层，原因与示意图相同（唯一的主 HUD TAIL 接缝，F1 时隐藏）。示意图只为存活玩家绘制，本 HUD 只为旁观者绘制，因此
+     * 两者从不同时出现。全部门槛在 {@code SpectatorHealthHud.active} 中。
+     */
+    private static void renderSpectatorHealth(DrawContext context) {
+        SpectatorHealthHud.render(context);
     }
 }

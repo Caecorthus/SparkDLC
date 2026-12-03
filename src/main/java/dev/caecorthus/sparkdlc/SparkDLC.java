@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.event.RoleEvents;
 import dev.caecorthus.sparkdlc.faction.FactionCompatibilityEvents;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHealthService;
+import dev.caecorthus.sparkdlc.health.BodyHealthSpectators;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionArmStrain;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
@@ -368,6 +369,10 @@ public final class SparkDLC implements ModInitializer {
         MedicalEffects.register();
         MedicalSessions.register();
         MedicalStamina.register();
+        // Spectators' view of the living players' health (2026-12-03): an end-of-tick catch-up sync for a player who
+        // has just become a spectator, appended last; it only sends packets.
+        // 旁观者查看存活玩家血量（2026-12-03）：为刚成为旁观者的玩家补发同步的刻末步骤，追加在最后；它只发送数据包。
+        BodyHealthSpectators.register();
     }
 
     /**

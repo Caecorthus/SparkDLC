@@ -33,8 +33,10 @@ import java.util.List;
  * {@code tremor}, which belong to no single part either. The medical items' hidden regeneration fatigue and the
  * vanilla effects are not marks.</li>
  * </ul>
- * Reads only what the owner's client is synced (its own per-part bleeding tiers, fractures and effects), so it answers
- * for the local player; with health mode off the bleeding and fracture reads answer nothing. Display only.
+ * Reads only what the client is synced: for the local player its own per-part bleeding tiers, fractures and effects;
+ * for another player on a spectator's client (the spectator health card) the bleeding tiers and fractures, and never
+ * the states, whose effects vanilla does not send for other players. With health mode off the bleeding and fracture
+ * reads answer nothing. Display only.
  * 哪些伤病效果属于哪个部位，供“装备”面板正面像（在所属部位上画每个效果的图标）与部位提示框（经 {@link BodyPartStatusLines}
  * 每个效果一行）使用。所有者决定（2026-12-01）：状态显示在它所涉及的部位上，关于整个人的状态放在头部。
  * <ul>
@@ -46,8 +48,8 @@ import java.util.List;
  * {@code vigor}（所有者修订 2026-12-01），然后是同样不属于单一部位的 {@code pain} 与 {@code tremor}。医疗物品隐藏的再生疲劳与
  * 原版效果不作为标记。</li>
  * </ul>
- * 只读取同步给拥有者客户端的内容（自己各部位的出血等级、骨折与效果），因此回答的是本地玩家；血量模式关闭时出血与骨折的读取不返回任何
- * 内容。仅用于展示。
+ * 只读取同步给本客户端的内容：对本地玩家为其自己各部位的出血等级、骨折与效果；对旁观者客户端上的其他玩家（旁观者血量卡）为出血等级
+ * 与骨折，而从不包括各状态，因为原版不会发送其他玩家的效果。血量模式关闭时出血与骨折的读取不返回任何内容。仅用于展示。
  */
 public final class BodyConditionMarks {
     private static boolean registered;

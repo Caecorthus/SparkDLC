@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.achievement.AchievementGalaxy;
 import dev.caecorthus.sparkdlc.client.health.WeaponDamageTooltips;
 import dev.caecorthus.sparkdlc.client.health.condition.BodyConditionClient;
 import dev.caecorthus.sparkdlc.client.health.condition.WatheBloodRequirement;
+import dev.caecorthus.sparkdlc.client.health.spectator.SpectatorHealthHud;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementAdvancements;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementClientState;
 import dev.caecorthus.sparkdlc.client.block.ShiningNeonPillarClient;
@@ -298,6 +299,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         registerBladeClient();
         registerBodyConditionClient();
         registerWeaponDamageTooltips();
+        registerSpectatorHealthHud();
     }
 
     /**
@@ -1016,6 +1018,17 @@ public final class SparkDLCClient implements ClientModInitializer {
      */
     private static void registerWeaponDamageTooltips() {
         WeaponDamageTooltips.register();
+    }
+
+    /**
+     * The spectator health HUD's focus tick and its resets ({@code client.health.spectator}, 2026-12-03). Appended
+     * last: it adds one end-of-tick listener and a disconnect and a join listener, and every earlier registration
+     * keeps its place.
+     * 旁观者血量 HUD 的焦点刻处理及其重置（{@code client.health.spectator}，2026-12-03）。追加在最后：它只新增一个 tick 结束监听器、
+     * 一个断开连接监听器与一个加入监听器，之前的每项注册都保持原位。
+     */
+    private static void registerSpectatorHealthHud() {
+        SpectatorHealthHud.register();
     }
 
     /** The settings of the mod, loaded in the first start-up step. / 本模组的设置，在启动的第一个步骤中加载。 */

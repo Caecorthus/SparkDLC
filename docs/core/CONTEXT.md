@@ -539,7 +539,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   (`LimitedInventoryArmorSlots.Gate`), so layout, drawing and hit-tests never disagree.
   `client/inventory/InventoryPanelPainter` paints the 背包 panel,
   `client/inventory/EquipmentPanelPainter` the 装备 block (the player's own skin as a flat front portrait at an integer
-  scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`; a
+  scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`,
+  painted with its condition icons by `client/health/BodyPortraitPainter`, which the spectator health card shares; a
   hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point; over each part the icons of
   its body conditions from `client/health/condition/BodyConditionMarks`, the effects' own sprites placed by
   `BodyPortraitRules.markSlots`, drawn without their black square and outlined by their own shape (blend modes only;

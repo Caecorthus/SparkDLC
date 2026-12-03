@@ -21,6 +21,7 @@
       "dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPairGameTest",
       "dev.caecorthus.sparkdlc.gametest.DualFacedWeaponsGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyHealthGameTest",
+      "dev.caecorthus.sparkdlc.gametest.BodyHealthSpectatorsGameTest",
       "dev.caecorthus.sparkdlc.gametest.LoneDancerGameTest",
       "dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKeGameTest",
       "dev.caecorthus.sparkdlc.role.killer.specter.SpecterBuffGameTest",

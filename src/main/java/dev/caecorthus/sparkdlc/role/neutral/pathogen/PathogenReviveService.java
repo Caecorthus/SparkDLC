@@ -100,6 +100,13 @@ public final class PathogenReviveService {
             return false;
         }
         if (accepted) {
+            // The answer can come up to 15 s after the use: the user must still be within reach of the body (the
+            // interaction range plus one block), or nothing happens and the dose is kept (owner 2026-12-03).
+            // 答复可能在使用后 15 秒内才到：使用者必须仍在尸体的可交互范围内（交互距离再加一格），否则什么也不发生，
+            // 病毒保留（所有者 2026-12-03）。
+            if (!user.canInteractWithEntityIn(body.getBoundingBox(), 1.0D)) {
+                return false;
+            }
             revive(user, body, owner, world, game);
             dose.decrementUnlessCreative(1, user);
             user.getInventory().markDirty();

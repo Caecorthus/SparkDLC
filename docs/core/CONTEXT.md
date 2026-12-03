@@ -130,7 +130,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   for a refusal, timeout, disconnect, revival by other means, the round leaving ACTIVE or `cancel`; a round
   boundary or server stop closes the screen without a callback. Nothing is spent before the callback: the T-Virus
   dose and the Charon's Soul Moment purchase are taken only after the role re-checks its own state there (Wathe
-  still counts STOPPING as playing, so a callback that acts on `false` checks the round itself). `sparkdlc:revival_reply` is allowed in
+  still counts STOPPING as playing, so a callback that acts on `false` checks the round itself; the T-Virus also
+  re-checks that its user is still within reach of the body, the interaction range plus one block). `sparkdlc:revival_reply` is allowed in
   every locked-player profile.
 
 ## Stable Runtime Contracts

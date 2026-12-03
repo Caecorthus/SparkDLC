@@ -70,8 +70,10 @@ public final class DualFacedClient {
             event = next;
             sound = null;
             if (next != null) {
-                // Like the Final Moment, play on master volume at the listener. / 同终局时刻，走主音量并以听众为中心播放。
-                sound = new PositionedSoundInstance(next.getId(), SoundCategory.MASTER, 1F, 1F, SoundInstance.createRandom(),
+                // Played at the listener on the Music channel, as before the client took it over (owner 2026-12-03:
+                // the Music slider must still turn it down). / 以听众为中心在音乐声道播放，与改由客户端播放之前相同
+                // （所有者 2026-12-03：音乐滑块仍须能调低它）。
+                sound = new PositionedSoundInstance(next.getId(), SoundCategory.MUSIC, 1F, 1F, SoundInstance.createRandom(),
                         false, 0, SoundInstance.AttenuationType.NONE, 0, 0, 0, true);
                 client.getSoundManager().play(sound);
             }

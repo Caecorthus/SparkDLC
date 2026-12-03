@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.hunter;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonRules;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistEffects;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistPlayerComponent;
@@ -73,7 +73,7 @@ public final class HunterPlayerComponent implements AutoSyncedComponent, ServerT
             player.removeStatusEffect(OrthopedistEffects.boneSetting());
         }
         HunterInjuryState.FractureApplication application;
-        if (player instanceof ServerPlayerEntity serverPlayer && BodyDamageService.applies(serverPlayer)) {
+        if (player instanceof ServerPlayerEntity serverPlayer && Attacks.landsOnPool(serverPlayer)) {
             HunterTrapLegInjury.apply(serverPlayer, !boneSetting, player.getRandom().nextBoolean());
             application = boneSetting
                     ? HunterInjuryState.FractureApplication.CONSUMED_BONE_SETTING

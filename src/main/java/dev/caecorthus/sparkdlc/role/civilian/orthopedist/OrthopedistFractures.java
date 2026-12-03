@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.orthopedist;
 
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
@@ -26,7 +26,7 @@ public final class OrthopedistFractures {
 
     /** How many fractures the skill can heal on {@code target}. / {@code target} 身上技能可治疗的骨折数。 */
     public static int count(ServerPlayerEntity target) {
-        if (!BodyDamageService.applies(target)) {
+        if (!Attacks.landsOnPool(target)) {
             return HunterPlayerComponent.KEY.get(target).getFractureLayers();
         }
         int fractured = 0;
@@ -46,7 +46,7 @@ public final class OrthopedistFractures {
      * {@link BodyConditions#healOneFracture}），否则治愈一层猎人骨折。返回是否治愈了一处。
      */
     public static boolean healOne(ServerPlayerEntity target) {
-        if (BodyDamageService.applies(target)) {
+        if (Attacks.landsOnPool(target)) {
             return BodyConditions.healOneFracture(target) != null;
         }
         return HunterPlayerComponent.KEY.get(target).healOneFractureLayer();

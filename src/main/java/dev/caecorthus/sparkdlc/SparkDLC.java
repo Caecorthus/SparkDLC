@@ -476,19 +476,23 @@ public final class SparkDLC implements ModInitializer {
         // rest in the order their kill hooks spend them today: the KillPlayer.BEFORE listeners in dispatch order
         // (NoellesRoles' one listener, Iron Man else whiskey, which NoellesRoles registers before any listener of this
         // mod; then the Ninja's parry and the Guardian Angel's shield, in this mod's registration order; checked with
-        // runGameTest -PstartupOrderDump), then the two layers Wathe's killPlayer asks after BEFORE (the Otherworld
-        // shield, ahead of the psycho armour). The vest is armour only on the pool (owner 2026-11-30) and is no
+        // runGameTest -PstartupOrderDump), then the layers Wathe's killPlayer asks after BEFORE, at its psycho-armour
+        // step in mixin config order: the Otherworld shield, the Two-Faced curtain shield, the Bell Ringer's earned
+        // layer, then the psycho armour itself. The vest is armour only on the pool (owner 2026-11-30) and is no
         // shield here. The Close Quarters parry needs no rule: it cancels a melee attack before any damage.
         // 民主盾牌最先，与所有者为击杀定下的顺序一致（“民主盾牌 → 其他一切”）；其余按它们的击杀钩子如今的消耗顺序：
         // KillPlayer.BEFORE 监听按分发顺序（NoellesRoles 唯一的监听：铁人，否则威士忌——NoellesRoles 先于本模组的任何监听注册；
         // 然后是忍者格挡与守护天使护盾，按本模组的注册顺序；已用 runGameTest -PstartupOrderDump 核对），再是 Wathe 的 killPlayer
-        // 在 BEFORE 之后询问的两层（里世界护盾，先于疯魔护甲）。防弹衣在血量池上只是护甲（所有者 2026-11-30），不在此列。
+        // 在 BEFORE 之后、于其疯魔护甲结算点按 mixin 配置顺序询问的各层（里世界护盾、双面怜人谢幕护盾、敲钟人获得的护盾层，
+        // 最后是疯魔护甲本身）。防弹衣在血量池上只是护甲（所有者 2026-11-30），不在此列。
         // 狭路相逢格挡无需规则：它在任何伤害之前取消近战攻击。
         dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardProtectionService.registerHitShield();
         dev.caecorthus.sparkdlc.compat.noellesroles.NoellesShieldLayersCompat.registerHitShield();
         dev.caecorthus.sparkdlc.role.killer.ninja.NinjaFeatureService.registerHitShield();
         dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelFeatureService.registerHitShield();
         dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillService.registerHitShield();
+        dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedService.registerHitShield();
+        dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerBuffs.registerHitShield();
         dev.caecorthus.sparkdlc.compat.wathe.WathePsychoArmourCompat.registerHitShield();
 
         // Last of all the shields, the Rys-T ricochet: it spends nothing, and only a hit no shield has taken can strike

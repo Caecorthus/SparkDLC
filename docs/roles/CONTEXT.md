@@ -4524,12 +4524,16 @@ blocks itself, free before, now costs the same and counts as absorbed for the we
 (`compat/noellesroles/NoellesShieldLayersCompat`, the one replay of NoellesRoles' branch with its exemptions, which the
 Ceremonial Sword's compat also spends through), the Ninja's parry (`NinjaFeatureService.parry`, a barrier, any hit a
 distinct player answers for inside the window), the Guardian Angel's shield (`GuardianAngelFeatureService.absorb`),
-the Specter's Otherworld shield (`SpecterSecondSkillService.answerHit`, passing what pierces psycho armour) and Wathe's
-psycho armour (`compat/wathe/WathePsychoArmourCompat`). The Close Quarters parry needs no rule: it cancels a stance
+the Specter's Otherworld shield (`SpecterSecondSkillService.answerHit`, passing what pierces psycho armour), the
+Two-Faced curtain shield (`DualFacedService.answerCurtainHit`, the Otherworld shield's answer: blocked for the AXMC),
+the Bell Ringer's earned layer (`BellRingerBuffs.answerHit`, absorbed, so a piercing hit goes on as its kill hook's
+`UsecShieldPierce.tryPierce` lets it; both added 2026-12-03, in the order their kill hooks sit at Wathe's
+psycho-armour step) and Wathe's psycho armour (`compat/wathe/WathePsychoArmourCompat`). The Close Quarters parry needs no rule: it cancels a stance
 stab on the receiver (and in the Veteran / Silencer services) and a plain click at `PlayerEntity.damage` HEAD, both
 before any damage. One ask per hit: in the kill of a hit the shields answered (`health.BodyHitScope`) every one of
 these kill hooks answers "not mine" (the NoellesRoles reads through `NoellesRopeShieldPassMixin`, the psycho armour and
-Otherworld shield through a `ShouldPiercePsychoArmour` listener that answers true there). The Bodyguard vest is armour
+Otherworld, curtain and Bell Ringer shields through a `ShouldPiercePsychoArmour` listener that answers true there, the
+last three also guarded by `BodyHitScope.shieldsAnswered` in their own hooks). The Bodyguard vest is armour
 only for such a player (`BodyguardProtectionService.vestStopsKills`): it no longer stops a kill and breaks, is no AXMC
 layer, no half of the Second Strike mirror and no Partygoer layer (`PartygoerShieldLayers.count`); with health mode
 off, or for a player outside the pool, every protection here is what it was. `ShieldHitGameTest` covers it.

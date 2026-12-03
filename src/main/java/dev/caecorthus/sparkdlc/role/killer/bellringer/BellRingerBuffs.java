@@ -2,8 +2,13 @@ package dev.caecorthus.sparkdlc.role.killer.bellringer;
 
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssSuppression;
 import dev.doctor4t.wathe.api.event.GameEvents;
+import dev.doctor4t.wathe.api.event.ShouldPiercePsychoArmour;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
@@ -129,7 +134,50 @@ public final class BellRingerBuffs {
 
     public static boolean absorbShield(ServerPlayerEntity victim, ServerPlayerEntity killer,
                                        net.minecraft.util.Identifier reason, boolean force) {
-        if (force || !SHIELDS.contains(victim.getUuid())
+        if (force || !spendShield(victim)) {
+            return false;
+        }
+        return !dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce.tryPierce(victim, killer, reason);
+    }
+
+    /**
+     * Registers the earned layer on the body-health pool ({@link #answerHit}). Called once, from
+     * {@code SparkDLC#registerBodyHitRules}, which decides its place in the order.
+     * 把敲钟人获得的护盾层注册到部位血量池上（{@link #answerHit}）。只由 {@code SparkDLC#registerBodyHitRules} 调用一次，由它决定其
+     * 在顺序中的位置。
+     */
+    public static void registerHitShield() {
+        BodyDamageService.registerShield(BellRingerBuffs::answerHit);
+    }
+
+    /**
+     * The earned layer's answer to a hit on the body-health pool, any hit whatever its size (owner 2026-11-30: a shield
+     * takes one whole hit): {@code absorbed} once the layer is spent, as its kill hook spends it at Wathe's psycho-armour
+     * step ({@code GameFunctionsBellRingerShieldMixin}). A reason that pierces the psycho armour
+     * ({@code ShouldPiercePsychoArmour}) and the Ceremonial Sword pass it unspent, as at kill time, where the hook sits
+     * behind that same answer. A piercing hit (the AXMC) spends it and goes on through the hit's pierce budget, as
+     * {@code UsecShieldPierce.tryPierce} lets the kill go on after spending it.
+     * 敲钟人护盾层对部位血量池上一次受击的答复，任何受击，无论大小（所有者 2026-11-30：护盾承受一整次受击）：消耗该层后答复
+     * {@code absorbed}，与它的击杀钩子在 Wathe 疯魔护甲结算点消耗它一致（{@code GameFunctionsBellRingerShieldMixin}）。穿透疯魔护甲的
+     * 死因（{@code ShouldPiercePsychoArmour}）与仪礼剑不消耗它而直接通过，与击杀时一致——在那里钩子位于同一答复之后。带穿透的受击
+     * （AXMC）消耗它后凭这一击的穿透额度继续，与 {@code UsecShieldPierce.tryPierce} 在消耗后让击杀继续一致。
+     */
+    static BodyHitAnswer answerHit(BodyHit hit) {
+        ServerPlayerEntity victim = hit.victim();
+        if (CeremonialSwordProtectionPolicy.pierces(hit.deathReason())
+                || ShouldPiercePsychoArmour.EVENT.invoker().pierces(victim, hit.deathReason())) {
+            return BodyHitAnswer.pass();
+        }
+        return spendShield(victim) ? BodyHitAnswer.absorbed() : BodyHitAnswer.pass();
+    }
+
+    /**
+     * Spends the earned layer of a Bell Ringer with Wathe's psycho-armour sound and answers true; false, spending
+     * nothing, without a layer or when the victim is no longer a Bell Ringer.
+     * 以 Wathe 疯魔护甲音效消耗敲钟人获得的护盾层并返回 true；没有护盾层或受害者已不是敲钟人时不消耗任何东西，返回 false。
+     */
+    private static boolean spendShield(ServerPlayerEntity victim) {
+        if (!SHIELDS.contains(victim.getUuid())
                 || !BellRingerRules.isBellRinger(GameWorldComponent.KEY.get(victim.getWorld()).getRole(victim))) {
             return false;
         }
@@ -137,6 +185,6 @@ public final class BellRingerBuffs {
         victim.getWorld().playSound(null, victim.getBlockPos(),
                 dev.doctor4t.wathe.index.WatheSounds.ITEM_PSYCHO_ARMOUR,
                 net.minecraft.sound.SoundCategory.PLAYERS, 1.0F, 1.0F);
-        return !dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce.tryPierce(victim, killer, reason);
+        return true;
     }
 }

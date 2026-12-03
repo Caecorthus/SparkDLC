@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.role.killer.bellringer;
 
+import dev.caecorthus.sparkdlc.health.BodyHitScope;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerBuffs;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -10,8 +11,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Bell Ringer's earned layer absorbs at Wathe's ordinary psycho armour step.
- * 敲钟人获得的护盾在 Wathe 的常规疯魔护甲结算点拦截。 */
+/** Bell Ringer's earned layer absorbs at Wathe's ordinary psycho armour step. In the kill of a hit on the body-health
+ * pool that the shields have already answered ({@code health.BodyHitScope}) it spends nothing: one ask per hit.
+ * 敲钟人获得的护盾在 Wathe 的常规疯魔护甲结算点拦截。在部位血量池上一次护盾已作过答的受击的击杀中
+ * （{@code health.BodyHitScope}）它不消耗任何东西：每次受击只问一次。 */
 @Mixin(value = GameFunctions.class, remap = false)
 public abstract class GameFunctionsBellRingerShieldMixin {
     @Inject(
@@ -33,7 +36,8 @@ public abstract class GameFunctionsBellRingerShieldMixin {
             boolean force,
             CallbackInfo ci
     ) {
-        if (!force && BellRingerBuffs.absorbShield(victim, killer, deathReason, force)) {
+        if (!force && !BodyHitScope.shieldsAnswered(victim)
+                && BellRingerBuffs.absorbShield(victim, killer, deathReason, force)) {
             ci.cancel();
         }
     }

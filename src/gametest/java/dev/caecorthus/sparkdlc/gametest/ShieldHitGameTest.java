@@ -23,6 +23,8 @@ import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAmmoType;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerShieldLayers;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
+import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedCurtainShieldFixture;
+import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerShieldFixture;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
@@ -79,7 +81,8 @@ import java.util.function.Predicate;
 /**
  * The protections registered as shields on the body-health pool (owner 2026-11-30: a shield takes one whole hit, any
  * size, in the wearer's place and is consumed by it): the Democracy Shield, the Ninja's parry, the Guardian Angel's
- * shield, NoellesRoles' Iron Man and whiskey, the Specter's Otherworld shield and Wathe's psycho armour. Checked on
+ * shield, NoellesRoles' Iron Man and whiskey, the Specter's Otherworld shield, the Two-Faced curtain shield, the Bell
+ * Ringer's earned layer and Wathe's psycho armour. Checked on
  * real server players in a faked running round, through the real registered rules and the real Wathe kill: each takes
  * a 0.1 hit whole and is spent by it with the pool untouched, the next hit lands once no layer is left, a real stab one
  * of them absorbs pays the knife's cooldown, the kill of a hit the shields have already answered finds every one of
@@ -91,7 +94,8 @@ import java.util.function.Predicate;
  * and a {@code finally} that puts every global back.</p>
  *
  * 注册为部位血量池上护盾的各项保护（所有者 2026-11-30：护盾替佩戴者承受一整次受击，无论大小，并被它消耗）：民主盾牌、忍者格挡、
- * 守护天使护盾、NoellesRoles 的铁人与威士忌、幽魂的里世界护盾以及 Wathe 的疯魔护甲。在伪造的进行中对局里，对真实的服务端玩家，
+ * 守护天使护盾、NoellesRoles 的铁人与威士忌、幽魂的里世界护盾、双面怜人的谢幕护盾、敲钟人获得的护盾层以及 Wathe 的疯魔护甲。
+ * 在伪造的进行中对局里，对真实的服务端玩家，
  * 经由真实注册的规则与真实的 Wathe 击杀检验：每一项都把 0.1 的受击整个接下并因此被消耗，血量池不受影响；没有剩余层时下一击照常
  * 落下；被其中一项吸收的真实刺击让小刀付出冷却；护盾已作过答的受击的击杀发现它们每一项都“与我无关”；它们的击杀钩子仍能挡下普通的
  * 击杀；血量模式关闭时每一项都像以往一样挡下击杀。另外检验民主盾牌的正面、其体力代价（含原版自身的正面格挡）以及防弹衣——对血量池
@@ -787,6 +791,15 @@ public final class ShieldHitGameTest implements FabricGameTest {
                     check(specter.activate(1), "the Otherworld window opens");
                 }, player -> SpecterSecondSkillComponent.KEY.get(player).getShieldLayers() > 0,
                         player -> SpecterSecondSkillComponent.KEY.get(player).clear()),
+                new Shield("the Two-Faced curtain shield", true, DualFacedCurtainShieldFixture::arm,
+                        DualFacedCurtainShieldFixture::up, DualFacedCurtainShieldFixture::disarm),
+                new Shield("the Bell Ringer's earned layer", true, player -> {
+                    round.game.addRole(player, SparkDlcRoles.bellRinger());
+                    BellRingerShieldFixture.arm(player);
+                }, BellRingerShieldFixture::up, player -> {
+                    BellRingerShieldFixture.disarm(player);
+                    round.game.addRole(player, WatheRoles.CIVILIAN);
+                }),
                 new Shield("the psycho armour", true, player -> {
                     PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
                     psycho.psychoTicks = 200;

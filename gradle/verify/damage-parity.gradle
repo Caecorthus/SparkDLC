@@ -93,6 +93,7 @@ def killHooks = [
         "mixin/role/civilian/judge/JudgeKillCompletionMixin"                   : ["protection", "the Judge's sentence; also records the committed kill attempt"],
         "mixin/role/civilian/knight/GameFunctionsKnightDuelInterferenceMixin"  : ["protection", "the Knight duel's interference; also a bleed-out's interferer and the TAIL follow-up"],
         "mixin/role/killer/bellringer/GameFunctionsBellRingerShieldMixin"      : ["protection", "the Bell Ringer's earned layer at the psycho-armour step"],
+        "mixin/role/killer/blackraven/BlackRavenCrowKillLinkMixin"             : ["protection", "the Raven Form kill link: ends a crow-substituted Raven's session, records blast victims; never voids"],
         "mixin/role/killer/hiro/GameFunctionsHiroReturnMixin"                  : ["protection", "Hiro's Return; also guards her fake-dead victims and commits a victim's feign"],
         "mixin/role/killer/specter/GameFunctionsSpecterOtherworldTargetMixin"  : ["protection", "the Otherworld target void"],
         "mixin/role/killer/specter/GameFunctionsSpecterShieldMixin"            : ["protection", "the Otherworld shield at the psycho-armour step"],
@@ -102,6 +103,7 @@ def killHooks = [
         "mixin/role/neutral/jester/JesterFakeDeathImmunityMixin"               : ["protection", "the Jester's fake corpse"],
         "mixin/trait/TraitKillRulesMixin"                                      : ["protection", "Last Escape's window; also the kill-attempt scope and the Conscience reward cut"],
         "role/civilian/guardianangel/GuardianAngelFeatureService"              : ["protection", "the Guardian Angel's shield (a KillPlayer.BEFORE listener)"],
+        "role/civilian/hanna/HannaFloatService"                                : ["protection", "Hanna's float interrupt (a KillPlayer.BEFORE listener in its own early phase); never voids"],
         "role/civilian/piggod/PigGodFeatureService"                            : ["protection", "the Pig God's chase freeze; AFTER: a chasing Pig God who kills a civilian dies"],
         "role/killer/ninja/NinjaFeatureService"                                : ["protection", "the Ninja's parry; AFTER: strips the dead's Ninja gear, pays the dark-kill bounty"],
         "trait/global/StandsFirmService"                                       : ["protection", "Stands Firm: voids an attack by the victim's own faction"],
@@ -149,7 +151,6 @@ def killHooks = [
         "mixin/role/civilian/judge/JudgeVoodooQueueMixin"                      : ["bookkeeping", "binds NoellesRoles' pending Voodoo death to the dead Voodoo for the Judge"],
         "mixin/role/civilian/knight/KnightDerringerReloadMixin"                : ["bookkeeping", "stops Wathe's derringer refill when a Knight kills a good player"],
         "mixin/role/civilian/savior/GameFunctionsSaviorObservationMixin"       : ["bookkeeping", "samples the Savior's observers once per kill attempt"],
-        "mixin/role/killer/blackraven/BlackRavenCrowKillLinkMixin"             : ["bookkeeping", "ends a crow-substituted Raven's session before the kill; records blast victims"],
         "mixin/role/killer/blackraven/GameFunctionsBlackRavenTimeBonusMixin"   : ["bookkeeping", "a dying Black Raven adds no civilian-death round time"],
         "mixin/role/killer/blackraven/GameFunctionsBlackRavenWalletMixin"      : ["bookkeeping", "routes a disguised Black Raven's kill rewards into its stashed wallet"],
         "mixin/role/killer/dominator/GameFunctionsForcedShotDeathMixin"        : ["bookkeeping", "settles a running Dominator forced shot (stack back) before death drops"],
@@ -230,11 +231,12 @@ def killHooks = [
         "role/witch/potiongunner/shell/effect/PotionShellBurn"                 : ["bookkeeping", "closes the dead's TR-shell burn window and puts the fire out"],
         "role/witch/riftwalker/session/RiftSessionLifecycle"                   : ["bookkeeping", "force-exits a dying player's Rift Gate session"],
 
-        // Not an attack: a death no attack carries (NoellesRoles' Voodoo linked death, forced role deaths, terminals).
-        // 不是攻击：任何攻击都不会带有的死亡（NoellesRoles 的巫毒连带死亡、强制的职业死亡、终结死亡）。
+        // Not an attack: a death no attack carries (NoellesRoles' Voodoo linked death and assassination, forced role
+        // deaths, terminals). / 不是攻击：任何攻击都不会带有的死亡（NoellesRoles 的巫毒连带死亡与刺杀、强制的职业死亡、终结死亡）。
         "mixin/role/civilian/emma/EmmaBacklashDeathMixin"                      : ["not-an-attack", "Emma's killer-less forced backlash death skips every KillPlayer.BEFORE listener"],
         "mixin/role/civilian/saint/GameFunctionsSaintGunShotMixin"             : ["not-an-attack", "the Saint's shot never kills: its kill call roots and lights the victim (kept off the pool)"],
         "mixin/role/civilian/saint/GameFunctionsSaintProtectionMixin"          : ["not-an-attack", "the Saint refuses NoellesRoles' Voodoo linked death"],
+        "mixin/role/civilian/undercover/UndercoverAssassinKillGuardMixin"      : ["not-an-attack", "a stage-2 Undercover survives NoellesRoles' assassination, its own outright kill call in both modes"],
         "mixin/role/civilian/vendetta/VendettaTerminalKillMixin"               : ["not-an-attack", "a Wathe-dead Vendetta's terminal settlement; pauses an offline bound killer's ESCAPED"],
         "mixin/role/civilian/xiake/XiaKeExecutionMixin"                        : ["not-an-attack", "XiaKe's killer-less forced execution skips every KillPlayer.BEFORE listener"],
         "mixin/role/killer/dominator/GameFunctionsForcedShotProtectionMixin"   : ["not-an-attack", "spares the shooter Wathe's shot_innocent punishment during a Dominator forced shot"],
@@ -260,6 +262,7 @@ def directKills = [
         "role/civilian/xiake/XiaKe"                                            : "both Blade of Justice kills passed into Attacks.strike",
         "role/jiahao/sphinxhao/gun/SphinxHaoGunService"                        : "the Sphinx Hao gun's kill passed into Attacks.strike",
         "role/killer/bandit/BanditRevolverShotService"                         : "the Bandit revolver's kill passed into Attacks.strike",
+        "role/killer/blackraven/BlackRavenMarkRuntime"                         : "the Feather Blade mark's kill passed into Attacks.strike (outright in both modes until the owner gives it pool damage)",
         "role/killer/bomber/drone/DroneCombatService"                          : "the drone blast's kill passed into Attacks.strike (BlastVictims.settle)",
         "role/killer/dream/DreamRole"                                          : "the Dream bow's and axe's kills passed into Attacks.strike",
         "role/killer/hunter/DoubleBarrelShotgunItem"                           : "the double-barrel shotgun's kill passed into Attacks.strike",

@@ -48,16 +48,18 @@ public final class M1903A4CrosshairRules {
     }
 
     /**
-     * The candidate whose box the ray {@code eye..end} (already cut at the first block) enters first; a box holding the
-     * eye counts as distance 0. {@code null} when the ray enters none.
-     * 射线 {@code eye..end}（已在第一个方块处截断）最先进入其箱体的候选者；包含眼睛的箱体距离记为 0。射线未进入任何箱体时为
-     * {@code null}。
+     * The candidate whose volumes the ray {@code eye..end} (already cut at the first block) enters first; a volume
+     * holding the eye counts as distance 0. {@code null} when the ray enters none. A player's volumes are its vanilla
+     * box, or with health mode on its body-part boxes ({@code PlayerHitVolumes.current}), as the server pick's are.
+     * 射线 {@code eye..end}（已在第一个方块处截断）最先进入其体积的候选者；包含眼睛的体积距离记为 0。射线未进入任何体积时为
+     * {@code null}。玩家的体积是其原版碰撞箱，健康模式开启时是其身体部位箱体（{@code PlayerHitVolumes.current}），与服务端
+     * 选取一致。
      */
-    public static <T> @Nullable T nearest(Vec3d eye, Vec3d end, List<T> candidates, Function<T, Box> box) {
+    public static <T> @Nullable T nearest(Vec3d eye, Vec3d end, List<T> candidates, Function<T, List<Box>> volumes) {
         T nearest = null;
         double nearestDistance = Double.POSITIVE_INFINITY;
         for (T candidate : candidates) {
-            double distance = HitscanLagRules.entryDistanceSquared(eye, end, List.of(box.apply(candidate)));
+            double distance = HitscanLagRules.entryDistanceSquared(eye, end, volumes.apply(candidate));
             if (distance >= 0.0 && distance < nearestDistance) {
                 nearest = candidate;
                 nearestDistance = distance;

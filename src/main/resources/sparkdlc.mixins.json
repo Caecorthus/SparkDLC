@@ -594,7 +594,9 @@
     "health.medical.PlayerEntitySurgeryJumpMixin",
     "health.LivingEntityEquipmentChangesInvoker",
     "health.PlayerEntityAttackEquipmentMixin",
-    "health.LivingEntityFracturedJumpStrainMixin"
+    "health.LivingEntityFracturedJumpStrainMixin",
+    "health.ProjectileUtilBodyPartPickMixin",
+    "health.ServerPlayNetworkHandlerBodyPartReachMixin"
   ],
   "injectors": {
     "defaultRequire": 1

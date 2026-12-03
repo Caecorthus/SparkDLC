@@ -2,12 +2,16 @@ package dev.caecorthus.sparkdlc.mixin.role.civilian.seeker;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceRaycast;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPuppetHits;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.agmas.noellesroles.entity.ThrowingAxeEntity;
@@ -24,7 +28,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@link SeekerDeviceHits#onThrowingAxeSweep} and the axe is removed instead of flying on. The three hooks run only in
  * NoellesRoles' server-side, not-stuck pierce branch (the only {@code World#getOtherEntities} and
  * {@code Box#raycast} calls in {@code tick}); with no device on the segment the cut stays infinite and every player
- * test returns NoellesRoles' own result, so behaviour is unchanged. Coexists with
+ * test returns NoellesRoles' own result, so behaviour is unchanged. With health mode on that player test is made on
+ * the player's body-part boxes instead of its vanilla box ({@link PlayerHitVolumes}, owner 2026-12-03). Coexists with
  * {@code NoellesThrowingAxeVendettaTargetMixin} and {@code JudgeThrowingAxeAttributionMixin}, which only touch
  * {@code onEntityHit}. The pre-loop hook also pierces Magician puppets before the cut
  * ({@code MagicianPuppetHits.onThrowingAxeSweep}), since NoellesRoles' loop sees only players. Default remap:
@@ -33,7 +38,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * “飞斧止于设备”：本刻路径上设备之前的玩家照常被命中，其后的玩家不会被命中，设备经由
  * {@link SeekerDeviceHits#onThrowingAxeSweep} 被打坏，飞斧随即移除而不再继续飞行。三个钩子只在 NoellesRoles
  * 服务端、未插入方块的贯穿分支中运行（{@code tick} 中唯一的 {@code World#getOtherEntities} 与 {@code Box#raycast}
- * 调用）；路径上没有设备时截断距离保持无穷大，每次玩家检测都返回 NoellesRoles 自身的结果，行为不变。
+ * 调用）；路径上没有设备时截断距离保持无穷大，每次玩家检测都返回 NoellesRoles 自身的结果，行为不变。健康模式开启时，该玩家
+ * 检测改为针对玩家的身体部位箱体而非其原版碰撞箱（{@link PlayerHitVolumes}，所有者 2026-12-03）。
  * 与只作用于 {@code onEntityHit} 的 {@code NoellesThrowingAxeVendettaTargetMixin} 和
  * {@code JudgeThrowingAxeAttributionMixin} 共存。由于 NoellesRoles 的循环只认玩家，循环前的钩子同时贯穿截断点之前的魔术师
  * 皮套（{@code MagicianPuppetHits.onThrowingAxeSweep}）。默认 remap：{@code tick} 与所有 {@code @At} 目标均为原版成员。
@@ -81,14 +87,22 @@ public abstract class SeekerThrowingAxeMixin {
     }
 
     /**
-     * Inside the pierce loop: a player whose entry point is not nearer than the device is shielded by it.
-     * 贯穿循环内：入射点不比设备更近的玩家被设备挡住。
+     * Inside the pierce loop: a player whose entry point is not nearer than the device is shielded by it. NoellesRoles
+     * tests the player's vanilla box grown by its targeting margin; with health mode on the axe meets the player's
+     * body-part boxes grown by that same margin instead ({@link PlayerHitVolumes#raycast}), so an arm or a lying body
+     * the axe flies through is hit. {@code entity} is the loop's candidate, always a server player here.
+     * 贯穿循环内：入射点不比设备更近的玩家被设备挡住。NoellesRoles 检测的是玩家按瞄准余量扩大的原版碰撞箱；健康模式开启时
+     * 飞斧改为与玩家按同一余量扩大的身体部位箱体相交（{@link PlayerHitVolumes#raycast}），因此飞斧穿过的手臂或躺倒的身体也会
+     * 被命中。{@code entity} 为循环中的候选，此处恒为服务端玩家。
      */
     @WrapOperation(method = "tick", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/util/math/Box;raycast(Lnet/minecraft/util/math/Vec3d;Lnet/minecraft/util/math/Vec3d;)Ljava/util/Optional;"))
     private Optional<Vec3d> sparkdlc$shieldPlayersBehindDevice(Box box, Vec3d from, Vec3d to,
-                                                                Operation<Optional<Vec3d>> original) {
-        Optional<Vec3d> hit = original.call(box, from, to);
+                                                                Operation<Optional<Vec3d>> original,
+                                                                @Local Entity entity) {
+        Optional<Vec3d> hit = entity instanceof PlayerEntity player && PlayerHitVolumes.usesBodyParts(player.getWorld())
+                ? PlayerHitVolumes.raycast(player, from, to, player.getTargetingMargin())
+                : original.call(box, from, to);
         double cut = sparkdlc$deviceCutSquared;
         return hit.filter(point -> !SeekerDeviceRaycast.deviceWins(cut, from.squaredDistanceTo(point)));
     }

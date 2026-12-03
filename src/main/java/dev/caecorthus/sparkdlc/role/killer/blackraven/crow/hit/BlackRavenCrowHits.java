@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit;
 
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
@@ -282,9 +283,11 @@ public final class BlackRavenCrowHits {
     /**
      * Server look-ray picks that see players only (the Ninja Knife, a Magician puppet's replayed revolver or
      * knife): a crow strictly nearer on the attacker's block-clipped look ray of {@code range} than the player pick
-     * {@code current} becomes the victim (its substituted owner, lag-compensated volumes), else null.
+     * {@code current} (measured on its hit volumes, {@link #pickDistanceSquared}) becomes the victim (its substituted
+     * owner, lag-compensated volumes), else null.
      * 只识别玩家的服务端视线选取（忍者刀、魔术师皮套回放的左轮或刀）：在攻击者按方块截断、长 {@code range} 的视线上
-     * 严格近于玩家选取 {@code current} 的乌鸦成为受害者（返回被替身的主人，延迟补偿体积），否则为 null。
+     * 严格近于玩家选取 {@code current}（按其命中体积量取，{@link #pickDistanceSquared}）的乌鸦成为受害者（返回被替身的主人，
+     * 延迟补偿体积），否则为 null。
      */
     public static @Nullable ServerPlayerEntity nearerOnLook(ServerPlayerEntity attacker, @Nullable Entity current,
                                                             double range) {
@@ -295,7 +298,7 @@ public final class BlackRavenCrowHits {
         Vec3d end = BlackRavenCrowTargets.clipToBlocks(attacker.getWorld(), start,
                 start.add(attacker.getRotationVec(1.0F).multiply(range)), attacker);
         double beat = current == null ? Double.POSITIVE_INFINITY
-                : boxDistanceSquared(start, end, current.getBoundingBox());
+                : pickDistanceSquared(start, end, current);
         BlackRavenCrowTargets.RayHit hit = BlackRavenCrowTargets.nearestOnRay(attacker, start, end, 0.0, beat);
         return hit == null ? null : BlackRavenCrowTargets.substitute(hit.target());
     }
@@ -735,6 +738,23 @@ public final class BlackRavenCrowHits {
     }
 
     // ---- Internal / 内部 ----
+
+    /**
+     * Ray entry into the pick {@code current}, or its plain distance when the ray starts inside or skims it. A player
+     * is measured on its hit volumes ({@link PlayerHitVolumes}: the vanilla box, or with health mode on the body-part
+     * boxes, which the look pick itself went through), so an arm or a lying body the pick hit outside the vanilla box
+     * is not measured as farther than it is and never loses its hit to a crow behind it; any other entity on its box.
+     * 射线进入选取结果 {@code current} 的平方距离；射线起点在内或只擦过时取其直线距离。玩家按其命中体积量取
+     * （{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为身体部位箱体，视线选取本身也经由它们），因此选取命中的、伸出原版
+     * 碰撞箱的手臂或躺倒身体不会被量得更远，其命中也绝不会被身后的乌鸦抢走；其他实体按其碰撞箱量取。
+     */
+    private static double pickDistanceSquared(Vec3d start, Vec3d end, Entity current) {
+        if (!(current instanceof PlayerEntity player)) {
+            return boxDistanceSquared(start, end, current.getBoundingBox());
+        }
+        double entry = PlayerHitVolumes.entrySquared(player, start, end, 0.0);
+        return entry >= 0.0 ? entry : PlayerHitVolumes.squaredDistanceTo(player, start, 0.0);
+    }
 
     /** Ray entry into a box, or its plain distance when the ray starts inside or skims it. / 射线进入箱体的平方距离。 */
     private static double boxDistanceSquared(Vec3d start, Vec3d end, Box box) {

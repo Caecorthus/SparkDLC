@@ -21,7 +21,9 @@ import java.util.List;
  *     {@link UsecBallistics#apMaxDistance}, the shooter's Marksman), cut at the first COLLIDER, fluid-less block
  *     ({@code UsecTracerWorldProbe}); no AP penetration preview, and no drop (AP sinks nothing within 75 blocks);</li>
  *     <li>volumes: current boxes grown by {@link UsecRules#HIT_MARGIN} (the server grows rewound ones,
- *     {@code UsecShotTargets}), entered as {@link HitscanLagRules#entryDistanceSquared} counts it.</li>
+ *     {@code UsecShotTargets}), entered as {@link HitscanLagRules#entryDistanceSquared} counts it; a player's boxes are
+ *     its vanilla box, or with health mode on its body-part boxes ({@code PlayerHitVolumes.current}), as on the
+ *     server.</li>
  * </ul>
  * Candidates pass public state only, so the hint never tells a hidden role, faction or trait veto apart.
  * 稳定契约：AXMC 目标准星（所有者 2026-10-09，与左轮一致）背后的唯一判定，纯逻辑、不访问世界。
@@ -29,7 +31,8 @@ import java.util.List;
  * 瞄准方向为 {@link UsecFireRules#aimDirection}（开火数据包所带的偏航与俯仰）；射程为上膛弹种的无障碍射程（按射手精确
  * 枪手倍率），在第一个 COLLIDER、忽略流体的方块处截断（{@code UsecTracerWorldProbe}），不预示 AP 穿墙，也不计下坠（AP 在
  * 75 格内不下沉）；体积为按 {@link UsecRules#HIT_MARGIN} 扩大的当前箱体（服务端扩大的是回溯箱体，{@code UsecShotTargets}），
- * 进入判定同 {@link HitscanLagRules#entryDistanceSquared}。候选者只按公开状态筛选，因此提示无法区分隐藏的职业、阵营或词条否决。
+ * 进入判定同 {@link HitscanLagRules#entryDistanceSquared}；玩家的箱体是其原版碰撞箱，健康模式开启时是其身体部位箱体
+ * （{@code PlayerHitVolumes.current}），与服务端一致。候选者只按公开状态筛选，因此提示无法区分隐藏的职业、阵营或词条否决。
  */
 public final class UsecCrosshairRules {
     /** Growth of every candidate box: the server pick's margin. / 每个候选箱体的扩大量：即服务端选取的余量。 */

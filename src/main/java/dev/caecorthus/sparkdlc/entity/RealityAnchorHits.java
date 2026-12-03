@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.entity;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDamageRules;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.block.ShapeContext;
@@ -124,12 +125,21 @@ public final class RealityAnchorHits {
         double hitDistance = Double.POSITIVE_INFINITY;
         if (hit != null && hit != shooter && !hit.isSpectator() && !(hit instanceof RealityAnchorEntity)) {
             // Where the server's look ray enters the target; when it misses the server-side box (the client aimed at
-            // its own, slightly older picture), the nearest point of that box.
-            // 服务端视线进入目标的位置；视线没有碰到服务端包围盒时（客户端瞄的是自己稍旧的画面），取该包围盒上最近的点。
-            Box box = hit.getBoundingBox();
-            double nearest = Math.sqrt(SeekerDamageRules.squaredDistanceToBox(eye, box));
+            // its own, slightly older picture), the nearest point of that box. A player's box is its hit volumes:
+            // the vanilla box, or with health mode on its body-part boxes (PlayerHitVolumes), what the shot hit.
+            // 服务端视线进入目标的位置；视线没有碰到服务端包围盒时（客户端瞄的是自己稍旧的画面），取该包围盒上最近的点。玩家的
+            // 包围盒为其命中体积：原版碰撞箱，健康模式开启时为身体部位箱体（PlayerHitVolumes），即这一枪所命中的体积。
+            List<Box> boxes = hit instanceof PlayerEntity player ? PlayerHitVolumes.current(player)
+                    : List.of(hit.getBoundingBox());
+            double nearestSquared = Double.POSITIVE_INFINITY;
+            for (Box box : boxes) {
+                nearestSquared = Math.min(nearestSquared, SeekerDamageRules.squaredDistanceToBox(eye, box));
+            }
+            double nearest = Math.sqrt(nearestSquared);
+            Vec3d end = eye.add(look.multiply(gunReach(range, targetCap, Double.POSITIVE_INFINITY)));
             hitDistance = nearest <= 0.0D ? 0.0D
-                    : box.raycast(eye, eye.add(look.multiply(gunReach(range, targetCap, Double.POSITIVE_INFINITY))))
+                    : (hit instanceof PlayerEntity player ? PlayerHitVolumes.raycast(player, eye, end, 0.0D)
+                    : hit.getBoundingBox().raycast(eye, end))
                     .map(eye::distanceTo).orElse(nearest);
         }
         double reach = gunReach(range, targetCap, hitDistance);

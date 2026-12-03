@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.timestealer;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
@@ -43,12 +45,15 @@ public final class ClockGeometry {
      * candidate before the nearest pick: the eye-to-real-(unexpanded)-hitbox distance must be at most {@code range},
      * and the line of sight from the eye to the unexpanded hitbox must be unobstructed by collider blocks (a door is
      * thinner than the expansion), so an out-of-range or hidden player never shields a reachable one behind it.
-     * Callers pass {@link TimeStealerRules#CLOCK_RANGE}. Returns {@code null} when nothing qualifies.
+     * A player's hitbox is its vanilla box, or with health mode on its body-part boxes ({@link #playerHitbox}), on
+     * both sides, so the server and the crosshair still agree. Callers pass {@link TimeStealerRules#CLOCK_RANGE}.
+     * Returns {@code null} when nothing qualifies.
      * 冻结契约（对应 {@code ControlExpertTaserTargeting.findTarget}）：沿 {@code user} 视线、长度为 {@code range}
      * 且在第一个碰撞方块处截断的射线上最近的合格玩家；资格判定先于任何几何计算，因此不合格者是透明的；选取时命中盒
      * 按 {@link TimeStealerRules#CLOCK_BOX_EXPANSION} 扩展，仅用于瞄准容差。选取最近者之前，对每个被射线触及的候选者
      * 施加两道硬校验：眼睛到真实（未扩展）命中盒的距离不超过 {@code range}，且眼睛到未扩展命中盒的视线不被碰撞方块
-     * 遮挡（门的厚度小于扩展量），因此超出距离或被遮住的玩家绝不会挡住其后可命中的玩家。
+     * 遮挡（门的厚度小于扩展量），因此超出距离或被遮住的玩家绝不会挡住其后可命中的玩家。玩家的命中盒在两端都是其原版
+     * 碰撞箱，健康模式开启时为其身体部位箱体（{@link #playerHitbox}），因此服务端与准星仍然一致。
      * 调用方传入 {@link TimeStealerRules#CLOCK_RANGE}。无人合格时返回 {@code null}。
      */
     public static <T extends PlayerEntity> @Nullable T findTarget(PlayerEntity user, double range,
@@ -60,8 +65,8 @@ public final class ClockGeometry {
         World world = user.getWorld();
         Vec3d start = user.getEyePos();
         Vec3d end = aimEnd(world, user, start, range);
-        return pick(start, end, range, candidates, candidate -> candidate != user && eligible.test(candidate),
-                Entity::getBoundingBox, (from, to) -> segmentClear(world, from, to, user));
+        return pickBy(start, end, range, candidates, candidate -> candidate != user && eligible.test(candidate),
+                ClockGeometry::playerHitbox, (from, to) -> segmentClear(world, from, to, user));
     }
 
     /**
@@ -92,15 +97,17 @@ public final class ClockGeometry {
     /**
      * Squared eye distance at which the Clock's aim ray (cut at blocks, boxes grown by
      * {@link TimeStealerRules#CLOCK_BOX_EXPANSION}) enters {@code entity}; infinity when it misses. Used to compare a
-     * Partygoer with the picked player on the same terms.
+     * Partygoer with the picked player on the same terms: a player on its {@link #playerHitbox}, as it was picked.
      * 时钟瞄准射线（在方块处截断，命中盒按 CLOCK_BOX_EXPANSION 扩展）进入 entity 时距眼睛的距离平方；未命中时为无穷大。
-     * 用于以同一标准比较派对客与选中的玩家。
+     * 用于以同一标准比较派对客与选中的玩家：玩家按其 {@link #playerHitbox} 量取，与选中它时一致。
      */
     public static double aimEntrySquared(PlayerEntity user, Entity entity, double range) {
         Vec3d start = user.getEyePos();
         Vec3d end = aimEnd(user.getWorld(), user, start, range);
-        Box aimBox = entity.getBoundingBox().expand(TimeStealerRules.CLOCK_BOX_EXPANSION);
-        Vec3d hit = aimBox.contains(start) ? start : aimBox.raycast(start, end).orElse(null);
+        Hitbox hitbox = entity instanceof PlayerEntity player
+                ? playerHitbox(player)
+                : boxHitbox(entity.getBoundingBox());
+        Vec3d hit = hitbox.entry(start, end, TimeStealerRules.CLOCK_BOX_EXPANSION);
         return hit == null ? Double.POSITIVE_INFINITY : start.squaredDistanceTo(hit);
     }
 
@@ -125,28 +132,120 @@ public final class ClockGeometry {
     static <T> @Nullable T pick(Vec3d start, Vec3d end, double range, Iterable<? extends T> candidates,
                                 Predicate<? super T> eligible, Function<? super T, Box> boxOf,
                                 BiPredicate<Vec3d, Vec3d> segmentClear) {
+        return pickBy(start, end, range, candidates, eligible, candidate -> boxHitbox(boxOf.apply(candidate)),
+                segmentClear);
+    }
+
+    /**
+     * {@link #pick} over each candidate's {@link Hitbox}, read only for an eligible candidate.
+     * 按每个候选者的 {@link Hitbox} 执行的 {@link #pick}，只对合格候选者读取。
+     */
+    static <T> @Nullable T pickBy(Vec3d start, Vec3d end, double range, Iterable<? extends T> candidates,
+                                  Predicate<? super T> eligible, Function<? super T, Hitbox> hitboxOf,
+                                  BiPredicate<Vec3d, Vec3d> segmentClear) {
         T selected = null;
         double closest = Double.POSITIVE_INFINITY;
         for (T candidate : candidates) {
             if (!eligible.test(candidate)) {
                 continue;
             }
-            Box box = boxOf.apply(candidate);
-            Box aimBox = box.expand(TimeStealerRules.CLOCK_BOX_EXPANSION);
-            Vec3d hit = aimBox.contains(start) ? start : aimBox.raycast(start, end).orElse(null);
+            Hitbox hitbox = hitboxOf.apply(candidate);
+            Vec3d hit = hitbox.entry(start, end, TimeStealerRules.CLOCK_BOX_EXPANSION);
             if (hit == null) {
                 continue;
             }
             double distance = start.squaredDistanceTo(hit);
             if (distance >= closest
-                    || squaredDistanceToBox(start, box) > range * range
-                    || !hasLineOfSight(start, end, box, segmentClear)) {
+                    || hitbox.squaredDistance(start) > range * range
+                    || !hasLineOfSight(start, end, hitbox, segmentClear)) {
                 continue;
             }
             closest = distance;
             selected = candidate;
         }
         return selected;
+    }
+
+    /**
+     * What the Clock tests on one candidate: the real hitbox, which the aim may enter grown by a margin, whose distance
+     * is the reach and whose sample points stand for it in the sight check.
+     * 时钟对一名候选者检测的对象：真实命中盒，瞄准可按余量扩大后进入它，到它的距离即射程，其采样点在视线检查中代表它。
+     */
+    interface Hitbox {
+        /**
+         * Where {@code start → end} enters the hitbox grown by {@code margin}: {@code start} when it lies inside,
+         * null on a miss. / {@code start → end} 进入按 {@code margin} 扩大的命中盒处：起点在内时为起点，未命中为 null。
+         */
+        @Nullable Vec3d entry(Vec3d start, Vec3d end, double margin);
+
+        /** Squared distance from {@code point} to the real hitbox (0 inside). / 点到真实命中盒的距离平方（在内为 0）。 */
+        double squaredDistance(Vec3d point);
+
+        /** Points whose sight from the eye proves sight of the hitbox. / 从眼睛看到即可证明命中盒可见的采样点。 */
+        List<Vec3d> samplePoints();
+    }
+
+    /** A single box as the hitbox (every non-player entity). / 以单个箱体为命中盒（所有非玩家实体）。 */
+    static Hitbox boxHitbox(Box box) {
+        return new Hitbox() {
+            @Override
+            public @Nullable Vec3d entry(Vec3d start, Vec3d end, double margin) {
+                Box aimBox = box.expand(margin);
+                return aimBox.contains(start) ? start : aimBox.raycast(start, end).orElse(null);
+            }
+
+            @Override
+            public double squaredDistance(Vec3d point) {
+                return squaredDistanceToBox(point, box);
+            }
+
+            @Override
+            public List<Vec3d> samplePoints() {
+                return ClockGeometry.samplePoints(box);
+            }
+        };
+    }
+
+    /**
+     * A player's hitbox through {@link PlayerHitVolumes}: with health mode off exactly its vanilla box
+     * ({@link #boxHitbox}); with it on its nine body-part boxes, entered exactly as the drawn body lies (an arm out of
+     * the vanilla box, a crouching, crawling or sleeping body), reach measured to the nearest part, and the centre of
+     * each part as the sight samples (nine at most, so the per-frame crosshair stays cheap).
+     * 经 {@link PlayerHitVolumes} 得到的玩家命中盒：健康模式关闭时恰为其原版碰撞箱（{@link #boxHitbox}）；开启时为其九个身体
+     * 部位箱体，按绘制出的身体精确检测进入（伸出原版碰撞箱的手臂、潜行、爬行或睡觉的身体），射程量到最近的部位，视线采样取
+     * 每个部位的中心（至多九个，使逐帧的准星保持低开销）。
+     */
+    static Hitbox playerHitbox(PlayerEntity player) {
+        if (!PlayerHitVolumes.usesBodyParts(player.getWorld())) {
+            return boxHitbox(player.getBoundingBox());
+        }
+        return new Hitbox() {
+            @Override
+            public @Nullable Vec3d entry(Vec3d start, Vec3d end, double margin) {
+                return PlayerHitVolumes.contains(player, start, margin)
+                        ? start
+                        : PlayerHitVolumes.raycast(player, start, end, margin).orElse(null);
+            }
+
+            @Override
+            public double squaredDistance(Vec3d point) {
+                double nearest = Double.POSITIVE_INFINITY;
+                for (Box part : PlayerHitVolumes.current(player)) {
+                    nearest = Math.min(nearest, squaredDistanceToBox(point, part));
+                }
+                return nearest;
+            }
+
+            @Override
+            public List<Vec3d> samplePoints() {
+                List<Box> parts = PlayerHitVolumes.current(player);
+                List<Vec3d> points = new ArrayList<>(parts.size());
+                for (Box part : parts) {
+                    points.add(part.getCenter());
+                }
+                return points;
+            }
+        };
     }
 
     /** Squared distance from {@code point} to the closest point of {@code box} (0 inside). / 点到盒最近点距离的平方（在盒内为 0）。 */
@@ -167,10 +266,15 @@ public final class ClockGeometry {
      * 扩展被选中，而其所有采样点都在门后，因此会被拒绝。
      */
     static boolean hasLineOfSight(Vec3d start, Vec3d end, Box box, BiPredicate<Vec3d, Vec3d> segmentClear) {
-        if (box.contains(start) || box.raycast(start, end).isPresent()) {
+        return hasLineOfSight(start, end, boxHitbox(box), segmentClear);
+    }
+
+    /** {@link #hasLineOfSight(Vec3d, Vec3d, Box, BiPredicate)} on a {@link Hitbox}. / 对 {@link Hitbox} 的视线判定。 */
+    static boolean hasLineOfSight(Vec3d start, Vec3d end, Hitbox hitbox, BiPredicate<Vec3d, Vec3d> segmentClear) {
+        if (hitbox.entry(start, end, 0.0D) != null) {
             return true;
         }
-        for (Vec3d point : samplePoints(box)) {
+        for (Vec3d point : hitbox.samplePoints()) {
             if (segmentClear.test(start, point)) {
                 return true;
             }

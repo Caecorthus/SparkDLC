@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.WitchMaidenRules;
@@ -21,6 +22,8 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
+
+import java.util.Optional;
 
 /**
  * Wither Gohei left-click: the summoned Mini Wither fires a crimson skull at the point under the crosshair, for 75 mana
@@ -123,10 +126,14 @@ public final class CrimsonSkullFireService {
      * range. The click aimed at the owner's delayed client view, so players are tested against their lag-compensated
      * volumes ({@link PlayerHitboxHistory#hitVolumes}); the skull then aims at that player's current box
      * ({@link MiniWitherRules#crimsonAimOnTarget}), or a moving target would be missed and the skull would burst on
-     * the wall behind it (fix 2026-10-25).
+     * the wall behind it (fix 2026-10-25). With health mode on, where the ray enters one of the player's current
+     * body-part boxes ({@link PlayerHitVolumes}) comes first, so an arm out of the box or a crouching, crawling or
+     * sleeping body is aimed at where it is drawn; with it off that test is the box's own first test, unchanged.
      * 准星在 48 格内落在的位置：第一名存活玩家，否则第一个方块，否则射程末端。点击时主人瞄准的是客户端的延迟画面，因此按玩家的
      * 延迟补偿体积（{@link PlayerHitboxHistory#hitVolumes}）检测；头颅随后瞄准该玩家的当前箱体
      * （{@link MiniWitherRules#crimsonAimOnTarget}），否则移动中的目标会被打空，头颅在其身后的墙上炸开（2026-10-25 修复）。
+     * 健康模式开启时先取射线进入该玩家当前身体部位箱体（{@link PlayerHitVolumes}）之处，使伸出碰撞箱的手臂或潜行、爬行、睡觉
+     * 的身体按其绘制位置被瞄准；关闭时这一检测正是对碰撞箱的首个检测，不变。
      */
     static Vec3d aimPoint(ServerPlayerEntity player, float yaw, float pitch) {
         Vec3d eye = player.getEyePos();
@@ -149,7 +156,14 @@ public final class CrimsonSkullFireService {
                 nearest = entry;
             }
         }
-        return target == null ? end
+        if (target == null) {
+            return end;
+        }
+        if (PlayerHitVolumes.contains(target, eye, 0.0)) {
+            return eye;
+        }
+        Optional<Vec3d> entry = PlayerHitVolumes.raycast(target, eye, end, 0.0);
+        return entry.isPresent() ? entry.get()
                 : MiniWitherRules.crimsonAimOnTarget(eye, end, Math.sqrt(nearest), target.getBoundingBox());
     }
 

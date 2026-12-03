@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.seeker.hit;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerStatusComponent;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import net.minecraft.entity.Entity;
@@ -100,7 +101,7 @@ public final class SeekerDeviceRaycast {
         Vec3d clipped = clipToBlocks(shooter.getWorld(), start, end, shooter);
         double targetDistance = playerTarget == null
                 ? Double.POSITIVE_INFINITY
-                : targetDistanceSquared(start, clipped, playerTarget.getBoundingBox());
+                : targetDistanceSquared(start, clipped, playerTarget);
         return nearestDevice(shooter.getWorld(), start, clipped, targetDistance, eligible);
     }
 
@@ -176,6 +177,22 @@ public final class SeekerDeviceRaycast {
         return entry >= 0.0 ? entry : SeekerDamageRules.squaredDistanceToBox(start, targetBox);
     }
 
+    /**
+     * {@link #targetDistanceSquared(Vec3d, Vec3d, Box)} on what {@code target} is hit through: a player's hit volumes
+     * ({@link PlayerHitVolumes}: its vanilla box, or with health mode on its body-part boxes, owner 2026-12-03), so a
+     * device is weighed against the part the shot really meets; any other entity's own box.
+     * 对 {@code target} 被命中所依据的体积调用 {@link #targetDistanceSquared(Vec3d, Vec3d, Box)}：玩家为其命中体积
+     * （{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为其身体部位箱体，所有者 2026-12-03），因此设备与射击真正碰到的
+     * 部位相比较；其他实体为其自身箱体。
+     */
+    static double targetDistanceSquared(Vec3d start, Vec3d end, Entity target) {
+        if (!(target instanceof PlayerEntity player)) {
+            return targetDistanceSquared(start, end, target.getBoundingBox());
+        }
+        double entry = PlayerHitVolumes.entrySquared(player, start, end, 0.0);
+        return entry >= 0.0 ? entry : PlayerHitVolumes.squaredDistanceTo(player, start, 0.0);
+    }
+
     /** The device box grown by its own small targeting margin. / 按设备自身小余量扩大的箱体。 */
     static Box targetBox(SeekerDeviceEntity device) {
         return device.getBoundingBox().expand(Math.max(0.0, device.targetingMargin()));
@@ -211,11 +228,22 @@ public final class SeekerDeviceRaycast {
 
     /**
      * Reference distance of the original target: the player box entry for an entity hit (Wathe's EntityHitResult
-     * carries the feet position), otherwise the hit/miss position; {@code range} when neither is usable.
+     * carries the feet position), otherwise the hit/miss position; {@code range} when neither is usable. A player's
+     * box is its hit volumes ({@link PlayerHitVolumes}: with health mode on its body-part boxes, which Wathe's pick
+     * found it by), any other entity's its own box.
      * 原目标的参考距离：命中实体时取其箱体入射点（Wathe 的 EntityHitResult 位置为脚下），否则取命中/未命中位置；
-     * 两者都不可用时取 {@code range}。
+     * 两者都不可用时取 {@code range}。玩家的箱体为其命中体积（{@link PlayerHitVolumes}：健康模式开启时为其身体部位箱体，
+     * Wathe 的选取正是据此找到它），其他实体为其自身箱体。
      */
     private static double referenceDistance(Vec3d start, Vec3d look, HitResult original, double range) {
+        if (original instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof PlayerEntity player) {
+            double reach = Math.max(range, Math.sqrt(PlayerHitVolumes.squaredDistanceTo(player, start, 0.0)) + 2.0);
+            double entry = PlayerHitVolumes.entrySquared(player, start, start.add(look.multiply(reach)), 0.0);
+            if (entry >= 0.0) {
+                return Math.sqrt(entry);
+            }
+            return Math.sqrt(PlayerHitVolumes.squaredDistanceTo(player, start, 0.0));
+        }
         if (original instanceof EntityHitResult entityHit) {
             Box box = entityHit.getEntity().getBoundingBox();
             double reach = Math.max(range, Math.sqrt(SeekerDamageRules.squaredDistanceToBox(start, box)) + 2.0);

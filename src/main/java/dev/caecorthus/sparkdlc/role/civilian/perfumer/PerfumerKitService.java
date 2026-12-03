@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.perfumer;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
@@ -91,17 +92,23 @@ public final class PerfumerKitService {
      * full throw-speed short of the surface, so step to the real impact and then back along the ray that
      * was just proven clear: the burst origin then never sits inside or on the struck block, which would
      * make the shared blast cover check reject every victim (inside or on a hard block) or charge every ray for it
-     * (inside a soft one).
+     * (inside a soft one). A struck player is entered where the hit found it: its box, or with health mode on its
+     * body-part boxes ({@link PlayerHitVolumes}), which vanilla's entity pick now tests.
      * 药瓶真正碎裂的位置。原版投掷物在移动前就报告命中，可能离表面还差一整格速度；
      * 因此先取真实撞击点，再沿刚判定为无阻挡的射线后退一点，保证爆点不在被撞方块内部或表面，
      * 否则共用爆炸遮挡判定会排除所有目标（位于硬方块内或表面）或让每条射线都为它付出消耗（位于软方块内）。
+     * 被击中的玩家按命中判定找到它的位置进入：其碰撞箱；健康模式开启时为其身体部位箱体（{@link PlayerHitVolumes}），
+     * 原版实体选取现在检测的正是它们。
      */
     public static Vec3d impactPoint(ProjectileEntity vial, HitResult hit) {
         Vec3d start = vial.getPos();
         Vec3d impact;
         if (hit instanceof EntityHitResult entityHit) {
             Vec3d end = start.add(vial.getVelocity());
-            impact = entityHit.getEntity().getBoundingBox().expand(ENTITY_HIT_MARGIN).raycast(start, end).orElse(start);
+            impact = (entityHit.getEntity() instanceof PlayerEntity player
+                    ? PlayerHitVolumes.raycast(player, start, end, ENTITY_HIT_MARGIN)
+                    : entityHit.getEntity().getBoundingBox().expand(ENTITY_HIT_MARGIN).raycast(start, end))
+                    .orElse(start);
         } else {
             impact = hit.getPos();
         }

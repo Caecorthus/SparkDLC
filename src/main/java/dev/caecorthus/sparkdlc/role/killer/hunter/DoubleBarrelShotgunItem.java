@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.sabotage.JunctionBoxService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -501,14 +502,17 @@ public final class DoubleBarrelShotgunItem extends Item {
 
     /**
      * Side-neutral crosshair pick over the next shot's rays — the slug's single centre ray or the whole spread: the
-     * nearest eligible player any ray enters (current boxes on the client — already the delayed view —, rewound
-     * volumes on the server). Eligibility is checked before geometry, so ineligible players stay transparent.
-     * 端无关的下一发射线选取——独头弹的单中心射线或整片散射：任意射线进入的最近合格玩家（客户端传入当前箱体，
-     * 本就是延迟画面；服务端传入回溯体积）。先判定资格再算几何，不合格的玩家保持“透明”。
+     * nearest eligible player any ray enters (current volumes on the client — already the delayed view —, rewound
+     * volumes on the server; a player's volumes are its body-part boxes with health mode on, {@link PlayerHitVolumes}).
+     * Eligibility is checked before geometry, so ineligible players stay transparent.
+     * 端无关的下一发射线选取——独头弹的单中心射线或整片散射：任意射线进入的最近合格玩家（客户端传入当前体积，
+     * 本就是延迟画面；服务端传入回溯体积；健康模式开启时玩家的体积为其身体部位箱体，{@link PlayerHitVolumes}）。先判定资格再算
+     * 几何，不合格的玩家保持“透明”。
      */
     public static PlayerEntity findTarget(PlayerEntity user, ItemStack shotgun) {
-        return findTarget(user, shotgun,
-                candidate -> List.of(candidate.getBoundingBox().expand(TARGET_BOX_EXPANSION)));
+        return findTarget(user, shotgun, candidate -> PlayerHitVolumes.current(candidate).stream()
+                .map(volume -> volume.expand(TARGET_BOX_EXPANSION))
+                .toList());
     }
 
     /** {@link #findTarget} with explicit hit volumes. / 显式指定命中体积的 {@link #findTarget}。 */

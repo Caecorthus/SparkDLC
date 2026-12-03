@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.gametest.parity.DemocracyShieldParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.DormantFiendParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.FactionVetoParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.GuardianAngelShieldParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.HannaInterruptParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.HiroReturnParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.IronManWhiskeyParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.JesterFakeCorpseParityFixture;
@@ -25,6 +26,7 @@ import dev.caecorthus.sparkdlc.gametest.parity.OtherworldTargetVoidParityFixture
 import dev.caecorthus.sparkdlc.gametest.parity.PigGodChaseFreezeParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.ProtectionParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.PsychoArmourParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.RavenCrowKillLinkParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.RopeInterruptParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.StandsFirmParityFixture;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
@@ -36,7 +38,9 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalEffects;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.BearRicochetService;
+import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaFloatService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelInterference;
+import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowTargets;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -100,10 +104,12 @@ public final class ModeParityGameTest implements FabricGameTest {
             FactionVetoParityFixture::new,
             JesterFakeCorpseParityFixture::new,
             KnightDuelInterferenceParityFixture::new,
+            RavenCrowKillLinkParityFixture::new,
             RopeInterruptParityFixture::new,
             OtherworldTargetVoidParityFixture::new,
             DormantFiendParityFixture::new,
             CharonPardonParityFixture::new,
+            HannaInterruptParityFixture::new,
             JesterStasisParityFixture::new,
             StandsFirmParityFixture::new,
             PigGodChaseFreezeParityFixture::new,
@@ -122,7 +128,8 @@ public final class ModeParityGameTest implements FabricGameTest {
      * 无效的保护。
      */
     private static final Set<Identifier> NEVER_STOPS = Set.of(KnightDuelInterference.PROTECTION,
-            RopeStrangleService.INTERRUPT_PROTECTION);
+            BlackRavenCrowTargets.KILL_LINK_PROTECTION, RopeStrangleService.INTERRUPT_PROTECTION,
+            HannaFloatService.INTERRUPT_PROTECTION);
 
     /** Protections not checked here, each with the reason. / 不在此检查的保护及理由。 */
     private static final Map<Identifier, String> EXEMPT = new LinkedHashMap<>();

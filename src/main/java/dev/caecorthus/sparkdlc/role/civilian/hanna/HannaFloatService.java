@@ -1,6 +1,9 @@
 package dev.caecorthus.sparkdlc.role.civilian.hanna;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
@@ -34,8 +37,9 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  *   <li>{@link #tryUse}: gates the request ({@link HannaRules#floatVerdict}), spends the mana, starts the float and
  *   puts on the transient Speed II modifier. A refused request changes nothing and costs nothing.</li>
- *   <li>{@link #touch}: the single interruption entry. Wathe's {@code KillPlayer.BEFORE} (observed only, never
- *   answered), Fabric's attack and use-entity callbacks (always PASS) and the projectile mixin all end here.</li>
+ *   <li>{@link #touch}: the single interruption entry. The float's interrupt as a protection that never voids
+ *   ({@link #answer}, asked about every attack in both damage modes; its classic hook is a {@code KillPlayer.BEFORE}
+ *   listener), Fabric's attack and use-entity callbacks (always PASS) and the projectile mixin all end here.</li>
  *   <li>The world tick: reconciles the speed modifier with the running float (a relog loses the transient modifier
  *   while the saved float still runs), forgets a float that ran out, and pulses the interruption penalty and the
  *   handkerchief's regeneration once per second. A float or a penalty never outlives her death, role or round.</li>
@@ -44,8 +48,9 @@ import org.jetbrains.annotations.Nullable;
  * from somewhere else. Silence and the instinct veil are presentation: they read {@link HannaComponent#isFloating()}.
  * 汉娜浮游（{@code sparkdlc:use_hanna_float}）与 {@link HannaComponent} 中全部计时的服务端部分：
  * {@link #tryUse} 判定请求（{@link HannaRules#floatVerdict}）、扣除魔力、开始浮游并挂上临时的速度 II 修饰符；被拒绝的请求不改变
- * 任何东西，也不消耗任何东西。{@link #touch} 是唯一的打断入口：Wathe 的 {@code KillPlayer.BEFORE}（只观察、从不作答）、Fabric
- * 的攻击与实体交互回调（始终 PASS）以及投掷物 mixin 都汇入这里。世界刻：让速度修饰符与进行中的浮游保持一致（重新登录会丢失
+ * 任何东西，也不消耗任何东西。{@link #touch} 是唯一的打断入口：作为从不判无效的保护的浮游打断（{@link #answer}，两种伤害模式下
+ * 都就每次攻击询问；其原模式钩子是一个 {@code KillPlayer.BEFORE} 监听）、Fabric 的攻击与实体交互回调（始终 PASS）以及投掷物
+ * mixin 都汇入这里。世界刻：让速度修饰符与进行中的浮游保持一致（重新登录会丢失
  * 临时修饰符，而已保存的浮游仍在进行），清掉已自然结束的浮游，并每秒结算一次被打断惩罚与手帕回理智。浮游与惩罚都不会在她死亡、
  * 换职业或换局后继续。
  * 速度用属性修饰符而非状态效果实现，因此结束浮游不会移除来自别处的速度效果。静音与本能遮蔽属于表现层：它们读取
@@ -53,11 +58,21 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class HannaFloatService {
     /**
+     * The float's interrupt as a protection (an immunity that never voids). Not saved, not on the wire.
+     * 浮游打断作为一项保护（从不判无效的免疫）。不保存，也不上线路。
+     */
+    public static final Identifier INTERRUPT_PROTECTION = SparkDLC.id("hanna_float_interrupt");
+
+    /**
      * Runs before the default phase of {@code KillPlayer.BEFORE}: Wathe's invoker stops at the first non-null answer,
      * so a default-phase observer would miss every attempt that an earlier listener cancels (a shield, a parry). This
-     * listener always answers null, so nothing after it changes.
+     * listener always answers null, so nothing after it changes. It is the interrupt's classic hook, so its place (after
+     * every HEAD hook of {@code killPlayer}, before NoellesRoles' listener and every default-phase listener) is the
+     * interrupt's place in {@code SparkDLC#registerProtections}.
      * 排在 {@code KillPlayer.BEFORE} 默认阶段之前：Wathe 的调用器在第一个非 null 结果处停止，默认阶段的观察者会漏掉被更早的
-     * 监听器取消的击杀尝试（护盾、格挡）。本监听器始终返回 null，因此其后的一切都不变。
+     * 监听器取消的击杀尝试（护盾、格挡）。本监听器始终返回 null，因此其后的一切都不变。它是打断在原模式下的钩子，因此其位置（在
+     * {@code killPlayer} 的所有 HEAD 钩子之后、NoellesRoles 的监听与所有默认阶段监听之前）就是打断在
+     * {@code SparkDLC#registerProtections} 中的位置。
      */
     static final Identifier OBSERVE_PHASE = SparkDLC.id("hanna_float_observe");
 
@@ -66,14 +81,9 @@ public final class HannaFloatService {
 
     static void register() {
         KillPlayer.BEFORE.addPhaseOrdering(OBSERVE_PHASE, Event.DEFAULT_PHASE);
-        KillPlayer.BEFORE.register(OBSERVE_PHASE, (victim, killer, deathReason) -> {
-            // A death nobody caused (a train fall, a breakdown) is not another player's touch: the world tick ends
-            // her float without a penalty. / 无人造成的死亡（坠车、精神崩溃）不算他人的接触：浮游由世界刻直接结束，没有惩罚。
-            if (killer != null) {
-                touch(victim, killer);
-            }
-            return null;
-        });
+        // The interrupt's classic hook: asks its rule (answer, a protection that never voids) through the classic
+        // adapter. / 打断在原模式下的钩子：经原模式适配器询问其规则（answer，从不判无效的保护）。
+        KillPlayer.BEFORE.register(OBSERVE_PHASE, ClassicProtection.before(INTERRUPT_PROTECTION));
         // Both callbacks also fire on the client and for spectators; only a server-side living participant counts,
         // and neither ever consumes the click. / 两个回调在客户端与旁观者身上同样会触发；只认服务端的存活参与者，且从不吞掉点击。
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
@@ -150,6 +160,27 @@ public final class HannaFloatService {
     private static void tellNoMana(ServerPlayerEntity player) {
         player.sendMessage(Text.translatable("message.sparkdlc.hanna.no_mana", HannaRules.FLOAT_MANA)
                 .formatted(Formatting.RED), true);
+    }
+
+    /**
+     * The float's interrupt as an immunity that never voids, the same in both damage modes
+     * ({@code SparkDLC#registerProtections}, at the place of its classic hook, the {@code KillPlayer.BEFORE} listener in
+     * {@link #OBSERVE_PHASE}, which asks it through {@code ClassicProtection}): an attack another player answers for
+     * interrupts a running float ({@link #touch}), so a wound or a shot interrupts it on the body-health pool as a kill
+     * attempt does in classic mode, and so does an attack a later immunity voids or a shield takes; an attack an earlier
+     * immunity voided does not reach it. A death nobody caused (a train fall, a breakdown) is not another player's
+     * touch: the world tick ends her float without a penalty. Always {@code pass}.
+     * 浮游打断作为一项从不判无效的免疫，两种伤害模式相同（{@code SparkDLC#registerProtections}，位于其原模式钩子的位置，即
+     * {@link #OBSERVE_PHASE} 中的 {@code KillPlayer.BEFORE} 监听，该钩子经 {@code ClassicProtection} 询问它）：由其他玩家负责的攻击
+     * 会打断进行中的浮游（{@link #touch}），因此在部位血量池上一次伤势或一枪与原模式下的一次击杀尝试一样会打断它，被其后的免疫判为
+     * 无效或被护盾接下的攻击也是如此；被更早的免疫判为无效的攻击到不了这里。无人造成的死亡（坠车、精神崩溃）不算他人的接触：浮游由
+     * 世界刻直接结束，没有惩罚。总是答复 {@code pass}。
+     */
+    public static ProtectionAnswer answer(Attack attack) {
+        if (attack.killer() != null) {
+            touch(attack.victim(), attack.killer());
+        }
+        return ProtectionAnswer.pass();
     }
 
     /**

@@ -20,10 +20,12 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalEffects;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelEffects;
+import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaFloatService;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelInterference;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowTargets;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnComponent;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldService;
@@ -116,9 +118,10 @@ public final class ImmunityParityGameTest implements FabricGameTest {
         List<Identifier> expected = List.of(LastEscapeService.WINDOW_PROTECTION,
                 JudgeKillAttribution.SENTENCE_PROTECTION, HiroReturnService.RETURN_PROTECTION,
                 PlayerAffectGuard.PROTECTION, JesterMomentService.FAKE_CORPSE_PROTECTION,
-                KnightDuelInterference.PROTECTION, RopeStrangleService.INTERRUPT_PROTECTION,
-                SpecterOtherworldService.TARGET_VOID_PROTECTION, FiendImmunityService.DORMANT_PROTECTION,
-                FerrymanPardonService.PARDON_PROTECTION, JesterMomentService.STASIS_PROTECTION,
+                KnightDuelInterference.PROTECTION, BlackRavenCrowTargets.KILL_LINK_PROTECTION,
+                RopeStrangleService.INTERRUPT_PROTECTION, SpecterOtherworldService.TARGET_VOID_PROTECTION,
+                FiendImmunityService.DORMANT_PROTECTION, FerrymanPardonService.PARDON_PROTECTION,
+                HannaFloatService.INTERRUPT_PROTECTION, JesterMomentService.STASIS_PROTECTION,
                 StandsFirmService.PROTECTION, PigGodFeatureService.CHASE_FREEZE_PROTECTION,
                 MedicalEffects.RESISTANCE_PROTECTION);
         List<Identifier> registered = Protections.ids(AttackScope.Stage.IMMUNITIES).stream()
@@ -146,11 +149,14 @@ public final class ImmunityParityGameTest implements FabricGameTest {
             }
         }
         check(body != null, "the killPlayer body is there");
-        // The HEAD hooks of immunities 3 to 10, in the registry's order. / 第 3 至 10 项免疫的 HEAD 钩子，按登记表的顺序。
+        // The HEAD hooks of immunities 3 to 11, in the registry's order (the later ones are KillPlayer.BEFORE listeners,
+        // Hanna's ahead of the default phase). / 第 3 至 11 项免疫的 HEAD 钩子，按登记表的顺序（其后各项是 KillPlayer.BEFORE
+        // 监听，汉娜的位于默认阶段之前）。
         List<String> hooks = List.of("sparkdlc$returnOnAttack", "sparkdlc$guardPlayerAttributedDeath",
                 "sparkdlc$jesterFakeDeathImmunity", "sparkdlc$punishDuelInterference",
-                "sparkdlc$interruptRopeStrangle", "sparkdlc$blockOtherworldKillOnInvalidTarget",
-                "sparkdlc$protectDormantFiend", "sparkdlc$holdCharonKill");
+                "sparkdlc$endSubstitutedCrowSession", "sparkdlc$interruptRopeStrangle",
+                "sparkdlc$blockOtherworldKillOnInvalidTarget", "sparkdlc$protectDormantFiend",
+                "sparkdlc$holdCharonKill");
         int previous = -1;
         for (String hook : hooks) {
             int at = body.indexOf(hook);

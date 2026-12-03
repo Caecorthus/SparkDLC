@@ -2,8 +2,8 @@ package dev.caecorthus.sparkdlc.item.ceremonialsword;
 
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.CustomMeleeAffect;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -198,19 +198,18 @@ public final class CeremonialSwordCombatService {
             boolean boundVendetta = VendettaInteractionService.isActiveVendetta(target)
                     && VendettaInteractionService.isExactPair(attacker, target);
             boolean alreadyNonFinal = SparkTraitsApi.isNonFinalKillPending(target, attacker);
-            Runnable kill = () -> GameFunctions.killPlayer(target, true, attacker,
-                    SparkDlcDeathReasons.CEREMONIAL_BLADE);
-            if (blow.outright() || !BodyDamageService.applies(target)) {
-                kill.run();
-            } else {
-                BodyDamageService.land(blow.aim(BodyHit.of(target,
-                                        attacker.getServerWorld().getDamageSources().playerAttack(attacker), attacker,
-                                        SparkDlcDeathReasons.CEREMONIAL_BLADE), attacker, target)
-                        .piercing(Integer.MAX_VALUE)
-                        .onLanding(() -> attacker.getServerWorld().sendEntityDamage(target,
-                                attacker.getServerWorld().getDamageSources().generic()))
-                        .build(), kill);
-            }
+            // One attack in both modes (2026-12-03), with the blade's pierce through every absorbing layer declared on
+            // it, so a converted protection meets the same budget in classic mode as on the pool; a stand-in's owner
+            // is killed outright (BladeStrike). / 两种模式下同一次攻击（2026-12-03），其上声明了击穿所有吸收层的穿透，因此已转换的
+            // 保护在原模式下与在血量池上遇到同一份额度；替身的主人被直接击杀（BladeStrike）。
+            BladeStrike.strike(blow.aim(BodyHit.of(target,
+                                    attacker.getServerWorld().getDamageSources().playerAttack(attacker), attacker,
+                                    SparkDlcDeathReasons.CEREMONIAL_BLADE), attacker, target)
+                    .piercing(Integer.MAX_VALUE)
+                    .onLanding(() -> attacker.getServerWorld().sendEntityDamage(target,
+                            attacker.getServerWorld().getDamageSources().generic()))
+                    .build(), blow.outright(), () -> GameFunctions.killPlayer(target, true, attacker,
+                    SparkDlcDeathReasons.CEREMONIAL_BLADE));
             // A non-final kill (e.g. a Depression fake death) never reaches AFTER, which would leave the sword
             // with no kill cooldown; it keeps Traits' reduced share of the kill cooldown instead.
             // 非最终击杀（如抑郁假死）不会派发 AFTER，否则仪礼剑不会进入击杀冷却；改为保留 Traits 规定的缩短冷却。

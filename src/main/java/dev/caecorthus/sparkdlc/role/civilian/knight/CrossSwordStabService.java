@@ -2,7 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.knight;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
@@ -155,10 +155,10 @@ public final class CrossSwordStabService {
      * 血量模式与决斗状态回答同一个问题，因此不会预测出服务端会拒绝的命中。
      */
     public static boolean mayPunch(PlayerEntity attacker, PlayerEntity victim) {
-        // The server asks the pool's own gate; the client reads the two synced facts that gate is made of.
-        // 服务端询问血量池自身的开关；客户端读取构成该开关的两项同步状态。
+        // The server asks the attack core's gate of the pool; the client reads the two synced facts that gate is made
+        // of. / 服务端询问攻击核心的血量池关口；客户端读取构成该关口的两项同步状态。
         boolean poolCoversVictim = victim instanceof ServerPlayerEntity target
-                ? BodyDamageService.applies(target)
+                ? Attacks.landsOnPool(target)
                 : HealthModeComponent.isEnabled(victim.getWorld()) && GameFunctions.isPlayerPlayingAndAlive(victim);
         return CrossSwordRules.clickLands(attacker == victim, poolCoversVictim, isDuelBlow(attacker, victim));
     }
@@ -242,11 +242,12 @@ public final class CrossSwordStabService {
         }
         world.playSound(null, victim.getX(), victim.getY(), victim.getZ(), WatheSounds.ITEM_KNIFE_STAB,
                 SoundCategory.PLAYERS, 1.0F, 1.0F);
-        // The kill call is unchanged; where the pool covers the target it runs only for a blow that leaves the pool
-        // lethal (BladeStrike). The sword has no cost to pay either way.
-        // 击杀调用保持不变；血量池覆盖目标时，只有使血量池致死的一击才会执行它（BladeStrike）。十字剑无论如何都没有代价要付。
-        BladeStrike.strike(player, victim, PROFILE, false,
-                () -> GameFunctions.killPlayer(victim, true, player, GameConstants.DeathReasons.KNIFE));
+        // The kill call is unchanged; where the pool takes the stab it runs only for a blow that leaves the pool lethal
+        // (BladeStrike.Stab, one attack in both modes). The sword has no cost to pay either way.
+        // 击杀调用保持不变；血量池接下这一刺时，只有使血量池致死的一击才会执行它（BladeStrike.Stab，两种模式下同一次攻击）。
+        // 十字剑无论如何都没有代价要付。
+        BladeStrike.stab(player, victim, PROFILE)
+                .strike(() -> GameFunctions.killPlayer(victim, true, player, GameConstants.DeathReasons.KNIFE));
     }
 
     private record Release(ServerWorld world, long releasedAt, ItemStack stack) {

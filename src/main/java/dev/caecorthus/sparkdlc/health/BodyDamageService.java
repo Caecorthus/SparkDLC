@@ -703,10 +703,12 @@ public final class BodyDamageService {
 
     /**
      * The hit a vanilla blow of {@code landing} makes ({@link #onVanillaDamage}): its attacking player as killer, the
-     * parts the source strikes, the source's position as origin; the rule's death reason, or
-     * {@code wathe:vanilla_death} and no weapon identity when no rule covers it.
+     * parts the source strikes, the source's position as origin; the rule's death reason and what the rule's hit
+     * declares it owes ({@link VanillaHit#declare}), or {@code wathe:vanilla_death} and no weapon identity when no rule
+     * covers it.
      * 一次 {@code landing} 的原版打击构成的受击（{@link #onVanillaDamage}）：发起攻击的玩家为凶手，来源击中的部位，来源位置
-     * 为来源点；死因取规则的死因，没有规则涉及时为 {@code wathe:vanilla_death} 且不带武器身份。
+     * 为来源点；死因取规则的死因，并带上规则给出的受击所声明的欠账（{@link VanillaHit#declare}）；没有规则涉及时为
+     * {@code wathe:vanilla_death} 且不带武器身份。
      */
     private static BodyHit vanillaBlow(ServerPlayerEntity victim, DamageSource source, float landing,
                                        @Nullable VanillaHit named) {
@@ -718,7 +720,11 @@ public final class BodyDamageService {
                 .on(targetsOf(victim, source), landing)
                 .from(source.getPosition())
                 .withoutHurtShown();
-        return named == null ? blow.withoutWeapon().build() : blow.build();
+        if (named == null) {
+            return blow.withoutWeapon().build();
+        }
+        named.declare(blow);
+        return blow.build();
     }
 
     /** A lethal hit whose kill somebody else makes later. / 击杀由他人稍后发起的一次致死受击。 */

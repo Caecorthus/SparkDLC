@@ -296,17 +296,17 @@ public final class RoleTuningGameTest implements FabricGameTest {
             int ordinaryKillMoney = wallet.getBalance();
             test.assertTrue(round.dead(control), "reference kill pays the same normal and trait rewards");
             wallet.setBalance(49);
-            DetectiveCombat.hit(detective, target);
+            DetectiveCombat.hit(detective, target, arrow(detective));
             test.assertFalse(round.dead(target), "unaffordable shot does not kill");
             test.assertFalse(round.dead(detective), "impostor never suffers shame");
             test.assertEquals(49, wallet.getBalance(), "unaffordable shot does not charge");
             wallet.setBalance(50);
             shield(target, 1);
-            DetectiveCombat.hit(detective, target);
+            DetectiveCombat.hit(detective, target, arrow(detective));
             test.assertEquals(50, wallet.getBalance(), "shielded shot does not charge");
             test.assertFalse(detective.getItemCooldownManager().isCoolingDown(SparkDlcItems.detectiveBow()),
                     "shielded impostor shot does not cool down");
-            DetectiveCombat.hit(detective, target);
+            DetectiveCombat.hit(detective, target, arrow(detective));
             test.assertTrue(round.dead(target), "paid shot can kill an unmarked civilian");
             test.assertEquals(ordinaryKillMoney, wallet.getBalance(), "successful shot deducts fifty from the starting balance");
             test.assertTrue(detective.getItemCooldownManager().isCoolingDown(SparkDlcItems.detectiveBow()),
@@ -522,5 +522,13 @@ public final class RoleTuningGameTest implements FabricGameTest {
             WitchFactorWorldComponent.KEY.get(world).readFromNbt(savedFactors, world.getRegistryManager());
             game.readFromNbt(savedGame, world.getRegistryManager());
         }
+    }
+
+    /** A poison arrow of the detective bow, as {@code shooter} looses it. / {@code shooter} 射出的一支侦探之弓毒箭。 */
+    private static net.minecraft.entity.projectile.PersistentProjectileEntity arrow(
+            net.minecraft.server.network.ServerPlayerEntity shooter) {
+        return new net.minecraft.entity.projectile.ArrowEntity(shooter.getWorld(), shooter,
+                new net.minecraft.item.ItemStack(dev.caecorthus.sparkdlc.SparkDlcItems.poisonArrow()),
+                new net.minecraft.item.ItemStack(dev.caecorthus.sparkdlc.SparkDlcItems.detectiveBow()));
     }
 }

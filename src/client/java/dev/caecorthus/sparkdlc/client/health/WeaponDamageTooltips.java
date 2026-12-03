@@ -9,15 +9,18 @@ import dev.caecorthus.sparkdlc.item.m16a4.M16A4Rules;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Rules;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
 import dev.caecorthus.sparkdlc.item.rope.RopeRules;
+import dev.caecorthus.sparkdlc.item.roundbow.RoundBowItem;
 import dev.caecorthus.sparkdlc.item.throwingaxe.ThrowingAxeRules;
 import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterPistolRules;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAmmoType;
+import dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKe;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.gun.SphinxHaoGunRules;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditAmmo;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditAttachment;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverRules;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneRules;
+import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterShotgunAim;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaRules;
@@ -45,7 +48,8 @@ import org.jetbrains.annotations.Nullable;
  * Body-damage lines on the tooltips of the weapons whose health-mode damage is a Java constant rather than a vanilla
  * {@code generic.attack_damage} attribute (owner 2026-12-01): guns and the rounds that are items, thrown weapons,
  * blasts, the stab of each blade (the attribute shows only its plain click), the dash of the Ceremonial Sword, the
- * Wither Gohei's crimson skull and the Rope's chokes. A melee weapon's attack damage is not repeated here: vanilla's
+ * Wither Gohei's crimson skull, the Rope's chokes, and the PR #21 weapons that deal damage since owner ruling 2
+ * (2026-12-03): the poison arrow of the round bows, the Blade of Justice's stab and the Dream axe's chop. A melee weapon's attack damage is not repeated here: vanilla's
  * own "When in Main Hand" line shows it, with health mode on or off ({@code health.MeleeAttackDamage}). Every number
  * is read from the same common rules constant the hit uses, so tooltip and gameplay cannot drift; it is shown in
  * vanilla points (×10 is body points), formatted like a vanilla attribute value but in red, so it does not read as one
@@ -58,7 +62,8 @@ import org.jetbrains.annotations.Nullable;
  * ({@link HealthModeComponent}, synced to every client): with it off these weapons kill outright and the numbers would
  * be wrong. Wathe's and NoellesRoles' own items are covered through their item fields, like the mod's own.
  * 部位伤害提示行，加在血量模式伤害来自 Java 常量而非原版 {@code generic.attack_damage} 属性的武器上（所有者 2026-12-01）：
- * 枪械及本身是物品的子弹、投掷武器、爆炸物、每把刀刃的刺击（属性只显示其普通左键）、仪式剑的冲刺、凋灵御币的赤首以及绳索的勒颈。
+ * 枪械及本身是物品的子弹、投掷武器、爆炸物、每把刀刃的刺击（属性只显示其普通左键）、仪式剑的冲刺、凋灵御币的赤首、绳索的勒颈，
+ * 以及自所有者裁决 2（2026-12-03）起造成伤害的 PR #21 武器：圆弓的毒箭、正义之刃的刺击与巨幕之斧的劈砍。
  * 近战武器的攻击伤害不在此重复：原版自身的“在主手时”一行会显示它，无论血量模式开关（{@code health.MeleeAttackDamage}）。每个
  * 数值都读自受击所用的同一个公共规则常量，因此提示与玩法不会脱节；以原版点数显示（×10 即部位点数），数值格式同原版属性，但为
  * 红色，以免被看成原版深绿色的属性行（所有者 2026-12-03）。装填物品子弹的枪自身不带伤害行：它造成的伤害取决于子弹，因此伤害
@@ -141,6 +146,9 @@ public final class WeaponDamageTooltips {
         add(lines, SparkDlcItems.doubleBarrelShell(),
                 Line.of(Kind.PELLETS, HunterRules.BUCKSHOT_PELLET_DAMAGE, HunterShotgunAim.RAY_COUNT));
         add(lines, SparkDlcItems.doubleBarrelSlug(), Line.of(Kind.SHOT, HunterRules.SLUG_SHOT_DAMAGE));
+        // The poison arrow, the round both round bows load (owner ruling 2, 2026-12-03: the Detective's and the Dream's
+        // arrow deal the same). / 毒箭，两张圆弓都装填的弹药（所有者裁决 2，2026-12-03：侦探与巨幕的箭伤害相同）。
+        add(lines, SparkDlcItems.poisonArrow(), Line.of(Kind.SHOT, RoundBowItem.ARROW_DAMAGE));
         // A Bandit part whose shot breaks through more layers says how many more (the long barrel's extra attack).
         // 能让一枪多击穿护盾层的强盗配件写明多几层（长枪管的额外攻击）。
         for (BanditAttachment attachment : BanditAttachment.values()) {
@@ -179,6 +187,12 @@ public final class WeaponDamageTooltips {
         add(lines, SparkDlcItems.vendettaKnife(), Line.of(Kind.STAB, BladeRules.VENDETTA_KNIFE_STAB_DAMAGE));
         add(lines, SparkDlcItems.crossSword(), Line.of(Kind.STAB, BladeRules.CROSS_SWORD_STAB_DAMAGE));
         add(lines, SparkDlcItems.swordfish(), Line.of(Kind.STAB, BladeRules.SWORDFISH_STAB_DAMAGE));
+        // Owner ruling 2 (2026-12-03): the Blade of Justice's second hit in its window is a stab; the Dream axe's killing
+        // blow a chop. Neither weapon's vanilla attack is used, so its attribute line says nothing of these.
+        // 所有者裁决 2（2026-12-03）：正义之刃窗口内的第二击是一次刺击；巨幕之斧致命的那一下是一次劈砍。两件武器都不使用原版攻击，
+        // 因此其属性行与这些数值无关。
+        add(lines, SparkDlcItems.bladeOfJustice(), Line.of(Kind.STAB, XiaKe.SECOND_HIT_DAMAGE));
+        add(lines, SparkDlcItems.dreamAxe(), Line.of(Kind.CHOP, DreamRole.AXE_DAMAGE));
         add(lines, SparkDlcItems.ceremonialSword(), Line.of(Kind.DASH, GrandWitchRules.CEREMONIAL_SWORD_DASH_DAMAGE));
         add(lines, SparkDlcItems.ceremonialSword(), Line.of(Kind.PIERCE_ALL));
         addPierce(lines, SparkDlcItems.saviorLightsaber(), SaviorRules.SHIELD_LAYERS_PIERCED);
@@ -216,6 +230,7 @@ public final class WeaponDamageTooltips {
         BLAST_CUBE("blast_cube", DAMAGE_COLOR),
         BACKBLAST("backblast", DAMAGE_COLOR),
         STAB("stab", DAMAGE_COLOR),
+        CHOP("chop", DAMAGE_COLOR),
         DASH("dash", DAMAGE_COLOR),
         CHOKE("choke", DAMAGE_COLOR),
         /** Shield layers one hit breaks through. / 一击可击穿的护盾层数。 */

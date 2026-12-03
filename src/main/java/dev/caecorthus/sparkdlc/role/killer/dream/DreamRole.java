@@ -1,10 +1,12 @@
 package dev.caecorthus.sparkdlc.role.killer.dream;
 
 import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.attack.api.Protections;
+import dev.caecorthus.sparkdlc.item.roundbow.RoundBowItem;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
 import dev.caecorthus.sparkdlc.health.BodyHit;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import com.mojang.authlib.properties.PropertyMap;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
@@ -27,6 +29,7 @@ import net.minecraft.component.type.NbtComponent;
 import net.minecraft.component.type.ProfileComponent;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.projectile.PersistentProjectileEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -53,10 +56,18 @@ import java.util.UUID;
  * world). Per-player state is server-only, keyed by UUID and kept for the round: a round end, a reset or a new role
  * drops it, while a disconnect only takes the mask off (before vanilla saves the leaver), so a Dream who comes back
  * alive in the same round (a reconnect grace such as the Vendetta's) keeps the axe kill window and brewed strength.
+ * The bow and the axe are items, never bound to the role (AGENTS.md): any holder playing and alive in an active round
+ * uses them by the same rules (the axe's two-hit window and its three-kills cooldown are the axe's); the mask, the
+ * brew, the strength and the mask kills are the role's. Each arrow and each killing axe blow is one attack of the attack
+ * core (owner ruling 2, 2026-12-03): the kill in classic mode, damage on the body-health pool
+ * ({@code RoundBowItem.ARROW_DAMAGE}, {@link #AXE_DAMAGE}); the first axe hit only marks, in both modes.
  * 巨幕，杀手：巨幕之弓与毒箭、巨幕之斧（30 秒内对同一目标两次命中即击杀；60 秒内三次斧杀后斧进入 60 秒冷却）、巨幕珍珠、
  * 调制药水与商店面具（45 秒内弓与斧无冷却、斧一击必杀，戴面具每击杀三人得一支毒箭，并向全世界播放面具音乐）。逐玩家状态只在
  * 服务端，按 UUID 保存并在本回合内保留：回合结束、重置或新职业会丢弃它，断线只会摘下面具（在原版保存离开者之前），因此在同一
- * 回合内存活回来的巨幕（例如复仇者的重连宽限）保留斧杀窗口与药水力量。
+ * 回合内存活回来的巨幕（例如复仇者的重连宽限）保留斧杀窗口与药水力量。弓与斧是物品，永不绑定职业（AGENTS.md）：进行中对局里任何
+ * 在局存活的持有者都按同样的规则使用它们（斧的两击窗口与三杀冷却属于斧）；面具、调制、力量与面具击杀属于职业。每一箭与每一次
+ * 致命的斧击都是攻击核心的一次攻击（所有者裁决 2，2026-12-03）：原模式下为击杀，部位血量池上为伤害
+ * （{@code RoundBowItem.ARROW_DAMAGE}、{@link #AXE_DAMAGE}）；斧的第一击在两种模式下都只做标记。
  */
 public final class DreamRole {
     /**
@@ -64,6 +75,14 @@ public final class DreamRole {
      * 药水力量作为保护登记表中的一条穿透下限。不保存，也不上线路。
      */
     public static final Identifier STRENGTH_PIERCE = SparkDLC.id("dream_strength");
+
+    /**
+     * The Dream axe's killing blow on the body-health pool, vanilla points (owner ruling 2, 2026-12-03, "给一个伤害吧":
+     * 9.0, as the tactical tomahawk), on the part the swinger's look strikes. With health mode off it kills outright, as
+     * always. / 巨幕之斧致命的那一下在部位血量池上的伤害，原版点数（所有者裁决 2，2026-12-03，「给一个伤害吧」：9.0，与战术斧相同），
+     * 落在挥斧者视线击中的部位。血量模式关闭时仍一如既往直接击杀。
+     */
+    public static final float AXE_DAMAGE = 9.0F;
 
     public static final Identifier ID = SparkDLC.id("dream");
     public static final Identifier AXE_DEATH = SparkDLC.id("dream_axe");
@@ -162,32 +181,33 @@ public final class DreamRole {
     }
 
     /**
-     * Registers the brewed strength on the body-health pool ({@link #strengthPierce}). Called once, from
+     * Registers the brewed strength as a pierce floor of the attack core ({@link #strengthPierce}). Called once, from
      * {@code SparkDLC#registerProtections}.
-     * 把药水力量注册到部位血量池上（{@link #strengthPierce}）。只由 {@code SparkDLC#registerProtections} 调用一次。
+     * 把药水力量注册为攻击核心的一条穿透下限（{@link #strengthPierce}）。只由 {@code SparkDLC#registerProtections} 调用一次。
      */
     public static void registerHitPierce() {
         Protections.registerPierceFloor(STRENGTH_PIERCE, DreamRole::strengthPierce);
     }
 
     /**
-     * The brewed strength on the body-health pool: while it lasts, every hit the Dream lands on another player
-     * pierces at least one shield layer, as each kill he makes runs in a one-layer pierce scope at kill time
-     * ({@code GameFunctionsDreamStrengthMixin}; there shields answer a kill, here they answer each hit before it
-     * lands). A hit already inside a pierce scope (an AXMC shot) keeps that scope's budget, as its kill does.
-     * 部位血量池上的药水力量：持续期间，巨幕对其他玩家落下的每一击至少击穿一层护盾，与击杀时他的每次击杀都在一层的穿透作用域内
-     * 执行一致（{@code GameFunctionsDreamStrengthMixin}；那里护盾对击杀作答，这里护盾在每一击落下前作答）。已处于穿透作用域内的
-     * 受击（AXMC 射击）保留该作用域的额度，与其击杀一致。
+     * The brewed strength (owner ruling 4, 2026-12-03, "ok"): while it lasts, every attack the Dream makes on another
+     * player that is not a forced kill pierces at least one absorbing shield layer, in both damage modes: the floor
+     * raises the attack's one pierce budget, which the protections spend by the same arithmetic in classic mode as on
+     * the pool, so the Otherworld shield and the Two-Faced curtain give one layer to it there too. It used to be a
+     * one-layer {@code UsecShieldPierce} scope around each of his classic kills (the retired
+     * {@code GameFunctionsDreamStrengthMixin}). Transitional, until the AXMC declares its own pierce on its attack: an
+     * attack inside an AXMC pierce scope keeps that scope's budget, even a budget of none, as its kill always did.
+     * 药水力量（所有者裁决 4，2026-12-03，「ok」）：持续期间，巨幕对其他玩家发起的每一次非强制击杀的攻击，在两种伤害模式下都至少
+     * 击穿一层吸收型护盾：该下限提升攻击唯一的穿透额度，各项保护在原模式下与在血量池上以同样的算术花费它，因此里世界护盾与双面
+     * 谢幕在原模式下同样为它让出一层。它原先是包住他每次原模式击杀的一层 {@code UsecShieldPierce} 作用域（已退役的
+     * {@code GameFunctionsDreamStrengthMixin}）。过渡用，直到 AXMC 在其攻击上声明自己的穿透：处于 AXMC 穿透作用域内的攻击保留该作用域
+     * 的额度，哪怕额度为零，与其击杀一贯的做法一致。
      */
-    static int strengthPierce(Attack hit) {
-        ServerPlayerEntity killer = hit.killer();
-        ServerPlayerEntity victim = hit.victim();
-        // Transitional (2026-12-03): a classic kill still gets its layer from GameFunctionsDreamStrengthMixin's scope,
-        // which the classic attack spends as its pierce reserve; a floor here as well would pierce twice.
-        // 过渡用（2026-12-03）：原模式击杀仍从 GameFunctionsDreamStrengthMixin 的作用域得到这一层，原模式攻击把它当作穿透储备
-        // 花费；在此再给下限会穿透两次。
-        if (hit.classic() || killer == null || killer == victim || !strengthActive(killer)
-                || UsecShieldPierce.isScoped(victim, killer, hit.deathReason())) {
+    static int strengthPierce(Attack attack) {
+        ServerPlayerEntity killer = attack.killer();
+        ServerPlayerEntity victim = attack.victim();
+        if (attack.forced() || killer == null || killer == victim || !strengthActive(killer)
+                || UsecShieldPierce.isScoped(victim, killer, attack.deathReason())) {
             return 0;
         }
         return 1;
@@ -269,17 +289,54 @@ public final class DreamRole {
         if (state != null) endMask(player, state);
     }
 
-    public static void arrowHit(ServerPlayerEntity shooter, ServerPlayerEntity victim) {
-        if (!isActive(shooter) || !GameFunctions.isPlayerPlayingAndAlive(victim) || shooter == victim) return;
+    /**
+     * Whether {@code holder} may use the Dream bow or axe on a player now: any holder playing and alive in an active
+     * round; no role is read (AGENTS.md). / {@code holder} 此刻能否对玩家使用巨幕之弓或斧：进行中对局里任何在局存活的持有者；
+     * 不读取职业（AGENTS.md）。
+     */
+    private static boolean wields(ServerPlayerEntity holder) {
+        return GameWorldComponent.KEY.get(holder.getWorld()).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                && GameFunctions.isPlayerPlayingAndAlive(holder);
+    }
+
+    /**
+     * A poison arrow of the Dream bow shot by {@code shooter} strikes {@code victim}: the bow's 15 s cooldown is paid at
+     * the hit (none while masked), whatever then becomes of it, and the arrow is one attack of the attack core: the kill
+     * in classic mode; on the pool {@code RoundBowItem.ARROW_DAMAGE} on the part {@code arrow}'s flight enters, through
+     * armour, killing only a lethal pool (owner ruling 2, 2026-12-03). A protected victim makes it a no-op.
+     * {@code shooter} 用巨幕之弓射出的毒箭命中 {@code victim}：弓的 15 秒冷却在命中时支付（戴面具时没有），无论之后结局如何；这一箭是
+     * 攻击核心的一次攻击：原模式下为击杀；血量池上对 {@code arrow} 的飞行轨迹进入的部位经护甲造成 {@code RoundBowItem.ARROW_DAMAGE}，
+     * 只有血量池致死才击杀（所有者裁决 2，2026-12-03）。受保护的受害者使这一箭无效。
+     */
+    public static void arrowHit(ServerPlayerEntity shooter, ServerPlayerEntity victim, PersistentProjectileEntity arrow) {
+        if (!wields(shooter) || !GameFunctions.isPlayerPlayingAndAlive(victim) || shooter == victim) return;
         if (!masked(shooter)) {
             if (shooter.getItemCooldownManager().isCoolingDown(SparkDlcItems.dreamBow())) return;
             shooter.getItemCooldownManager().set(SparkDlcItems.dreamBow(), 300);
         }
-        kill(shooter, victim, ARROW_DEATH);
+        if (!canDamage(shooter, victim, ARROW_DEATH)) return;
+        ServerWorld world = victim.getServerWorld();
+        Attacks.strike(BodyHit
+                .of(victim, world.getDamageSources().arrow(arrow, shooter), shooter, ARROW_DEATH)
+                .onProjectile(arrow.getPos(), arrow.getVelocity(), RoundBowItem.ARROW_DAMAGE)
+                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .build(), () -> GameFunctions.killPlayer(victim, true, shooter, ARROW_DEATH));
     }
 
+    /**
+     * A charged swing of the Dream axe by {@code shooter} at {@code victim}; true when the axe answered it. Two hits on
+     * one victim within 30 s kill; a masked holder's every hit kills. The first hit of a pair only marks the victim, in
+     * both damage modes; the killing hit is one attack of the attack core (owner ruling 2, 2026-12-03): the kill in
+     * classic mode, {@link #AXE_DAMAGE} on the part the swinger's look strikes on the pool, killing only a lethal pool.
+     * Three axe kills by an unmasked holder within 60 s put the axe on a 60 s cooldown: what the axe owes for a kill,
+     * declared on the attack, so a wound that bleeds the victim out counts too (owner ruling 5).
+     * {@code shooter} 对 {@code victim} 挥出的一次蓄满的巨幕之斧；斧作答时为 true。30 秒内对同一目标两次命中即击杀；戴面具的持有者
+     * 每一击都致命。一对命中中的第一击在两种伤害模式下都只标记目标；致命的一击是攻击核心的一次攻击（所有者裁决 2，2026-12-03）：
+     * 原模式下为击杀，血量池上对挥斧者视线击中的部位造成 {@link #AXE_DAMAGE}，只有血量池致死才击杀。未戴面具的持有者 60 秒内三次
+     * 斧杀会让斧进入 60 秒冷却：这是斧为击杀欠下的东西，声明在攻击上，因此让受害者流血而死的伤口同样计数（所有者裁决 5）。
+     */
     static boolean axeHit(ServerPlayerEntity shooter, ServerPlayerEntity victim) {
-        if (!isActive(shooter) || shooter == victim || !GameFunctions.isPlayerPlayingAndAlive(victim)
+        if (!wields(shooter) || shooter == victim || !GameFunctions.isPlayerPlayingAndAlive(victim)
                 || !canDamage(shooter, victim, AXE_DEATH)) return false;
         State state = STATES.computeIfAbsent(shooter.getUuid(), ignored -> new State());
         if (!masked(shooter) && shooter.getItemCooldownManager().isCoolingDown(SparkDlcItems.dreamAxe())) return false;
@@ -288,7 +345,13 @@ public final class DreamRole {
         if (!masked(shooter) && (first == null || now - first > 600)) {
             state.axeHits.put(victim.getUuid(), now);
         } else {
-            kill(shooter, victim, AXE_DEATH);
+            ServerWorld world = victim.getServerWorld();
+            Attacks.strike(BodyHit
+                    .of(victim, world.getDamageSources().playerAttack(shooter), shooter, AXE_DEATH)
+                    .onLook(shooter, AXE_DAMAGE)
+                    .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                    .whenVictimDies(() -> axeKill(shooter, victim))
+                    .build(), () -> GameFunctions.killPlayer(victim, true, shooter, AXE_DEATH));
         }
         return true;
     }
@@ -297,26 +360,33 @@ public final class DreamRole {
         return SparkFactionApi.canAffectPlayer(shooter, victim, action, GameWorldComponent.KEY.get(shooter.getWorld()));
     }
 
-    private static void kill(ServerPlayerEntity shooter, ServerPlayerEntity victim, Identifier reason) {
-        if (canDamage(shooter, victim, reason)) GameFunctions.killPlayer(victim, true, shooter, reason);
+    /**
+     * An axe kill of {@code shooter}, unmasked, whose death holds: the third within 60 s puts the axe on a 60 s
+     * cooldown. / {@code shooter} 一次未戴面具、死亡成立的斧杀：60 秒内的第三次让斧进入 60 秒冷却。
+     */
+    private static void axeKill(ServerPlayerEntity shooter, ServerPlayerEntity victim) {
+        if (masked(shooter) || SparkTraitsApi.isLastStandDeathIntercepted(victim)) return;
+        State state = STATES.computeIfAbsent(shooter.getUuid(), ignored -> new State());
+        long now = shooter.getWorld().getTime();
+        while (!state.axeKills.isEmpty() && now - state.axeKills.getFirst() > 1200) state.axeKills.removeFirst();
+        state.axeKills.addLast(now);
+        if (state.axeKills.size() == 3) {
+            state.axeKills.clear();
+            shooter.getItemCooldownManager().set(SparkDlcItems.dreamAxe(), 1200);
+        }
     }
 
+    /**
+     * A confirmed kill by {@code shooter} (any weapon, {@code reason} the raw death reason): a masked Dream gets a poison
+     * arrow for every third. The axe's own kill count is the axe's ({@code axeHit}). / {@code shooter} 的一次确认击杀（任何
+     * 武器，{@code reason} 为原始死因）：戴面具的巨幕每三次获得一支毒箭。斧自身的击杀计数属于斧（{@code axeHit}）。
+     */
     public static void confirmedKill(ServerPlayerEntity shooter, Identifier reason) {
         State state = STATES.get(shooter.getUuid());
-        if (state == null || !isDream(shooter)) return;
-        if (masked(shooter)) {
-            if (++state.maskKills == 3) {
-                state.maskKills = 0;
-                shooter.getInventory().offerOrDrop(SparkDlcItems.poisonArrow().getDefaultStack());
-            }
-        } else if (AXE_DEATH.equals(reason)) {
-            long now = shooter.getWorld().getTime();
-            while (!state.axeKills.isEmpty() && now - state.axeKills.getFirst() > 1200) state.axeKills.removeFirst();
-            state.axeKills.addLast(now);
-            if (state.axeKills.size() == 3) {
-                state.axeKills.clear();
-                shooter.getItemCooldownManager().set(SparkDlcItems.dreamAxe(), 1200);
-            }
+        if (state == null || !isDream(shooter) || !masked(shooter)) return;
+        if (++state.maskKills == 3) {
+            state.maskKills = 0;
+            shooter.getInventory().offerOrDrop(SparkDlcItems.poisonArrow().getDefaultStack());
         }
     }
 

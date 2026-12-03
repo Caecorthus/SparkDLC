@@ -55,16 +55,18 @@ public abstract class GameFunctionsUsecPsychoArmourMixin {
     }
 
     /**
-     * What a pierced layer is recorded from: the AXMC's rifle inside its round's scope, the Dream's brew inside the
-     * scope of his strength (a scope with no round), else Wathe's own source. / 被击穿的一层记录的来源：在其子弹作用域内为
-     * AXMC 步枪，在巨幕力量的作用域内（不带弹种的作用域）为巨幕的药水，否则为 Wathe 自身的来源。
+     * What a pierced layer is recorded from: the AXMC's rifle inside its round's scope, the Dream's brew while his
+     * strength is up, else Wathe's own source. / 被击穿的一层记录的来源：在其子弹作用域内为
+     * AXMC 步枪，在巨幕的力量生效时为巨幕的药水，否则为 Wathe 自身的来源。
      */
     private static String pierceSource(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
                                        Identifier deathReason) {
         if (UsecShieldPierce.scopedAmmo(victim, killer, deathReason) != null) {
             return UsecRules.RIFLE_ITEM_ID.toString();
         }
-        return UsecShieldPierce.isScoped(victim, killer, deathReason) ? DreamRole.BREW.toString()
+        // The Dream's strength is a pierce floor of his attacks since 2026-12-03 (no scope any more).
+        // 巨幕的药水力量自 2026-12-03 起是他攻击的穿透下限（不再是作用域）。
+        return killer != null && DreamRole.strengthActive(killer) ? DreamRole.BREW.toString()
                 : WathePsychoArmourCompat.SOURCE;
     }
 }

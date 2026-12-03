@@ -4,7 +4,7 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
@@ -254,36 +254,41 @@ public final class SphinxHaoGunService {
     }
 
     /**
-     * One non-forced kill; KILL only when the victim was alive before, is dead after, and no trait intercepted
-     * the death. Where the body-health pool covers the victim and the fist did not reach it through a crow
-     * ({@code outright}), the fist is a hit of {@link SphinxHaoGunRules#FIST_DAMAGE} on the part the ray
-     * {@code start → rayEnd} strikes (rewound for the shooter as the pick was), through the armour over it, coming
-     * from the shooter's eyes; the shields and immunities answer it first, the victim shows the hurt only when it
-     * lands, and the same kill runs only if it leaves the pool lethal. A wound the victim survives is
-     * {@link SphinxHaoGunRules.Outcome#WOUNDED} (owner 2026-11-30).
-     * 一次非强制击杀；只有受害者此前存活、之后死亡且词条未拦截死亡时才算击杀。部位血量池覆盖受害者、且拳头不是经由乌鸦命中
-     * （{@code outright}）时，拳头是对射线 {@code start → rayEnd} 击中的部位（与选取目标时一样按射手回溯）造成
-     * {@link SphinxHaoGunRules#FIST_DAMAGE} 的一击，经其上的护甲，来自射手的眼睛；护盾与免疫先行作答，只有落下时受害者才有受击
-     * 表现，只有血量池因此进入致死状态才执行同一次击杀。受害者存活下来的伤势为 {@link SphinxHaoGunRules.Outcome#WOUNDED}
-     * （所有者 2026-11-30）。
+     * The fist at {@code victim}, one attack in both modes (2026-12-03, mode parity): a hit of
+     * {@link SphinxHaoGunRules#FIST_DAMAGE} on the part the ray {@code start → rayEnd} strikes (rewound for the shooter
+     * as the pick was), through the armour over it, coming from the shooter's eyes, struck through {@code Attacks.strike}
+     * with one non-forced kill; {@code outright} (the fist reached the victim through a crow) keeps it that kill. On the
+     * pool the shields and immunities answer it first, the victim shows the hurt only when it lands, and the kill runs
+     * only if it leaves the pool lethal. KILL only when the victim was alive before, is dead after, and no trait
+     * intercepted the death; a wound the victim survives is {@link SphinxHaoGunRules.Outcome#WOUNDED} (owner 2026-11-30),
+     * and the victim's later bleed-out of it pays the shooter the kill effects then, which the attack carries by itself
+     * (owner ruling 5; the wounded effects were paid at the shot).
+     * 射向 {@code victim} 的拳头，两种模式下都是一次攻击（2026-12-03，模式互通）：对射线 {@code start → rayEnd} 击中的部位（与选取
+     * 目标时一样按射手回溯）造成 {@link SphinxHaoGunRules#FIST_DAMAGE} 的一击，经其上的护甲，来自射手的眼睛，经 {@code Attacks.strike}
+     * 以一次非强制击杀出手；{@code outright}（拳头经由乌鸦命中受害者）使其保持该击杀。血量池上护盾与免疫先行作答，只有落下时受害者才
+     * 有受击表现，只有血量池因此致死才执行击杀。只有受害者此前存活、之后死亡且词条未拦截死亡时才算击杀；受害者存活下来的伤势为
+     * {@link SphinxHaoGunRules.Outcome#WOUNDED}（所有者 2026-11-30），受害者之后因它流血而死时在那时付给射手击杀效果，由攻击自行带过去
+     * （所有者裁决 5；伤势效果已在开枪时付过）。
      */
     private static SphinxHaoGunRules.Outcome strike(ServerPlayerEntity shooter, ServerPlayerEntity victim,
                                                     GameWorldComponent game, Vec3d start, Vec3d rayEnd,
                                                     boolean outright) {
         boolean aliveBefore = GameFunctions.isPlayerPlayingAndAlive(victim);
-        Runnable kill = () -> GameFunctions.killPlayer(victim, true, shooter, SparkDlcDeathReasons.SPHINX_HAO_FIST);
-        if (outright || !BodyDamageService.applies(victim)) {
-            kill.run();
-            return SphinxHaoGunRules.outcome(true, aliveBefore, game.isPlayerDead(victim.getUuid()),
-                    SparkTraitsApi.isLastStandDeathIntercepted(victim));
-        }
-        ServerWorld world = shooter.getServerWorld();
-        AttackOutcome landed = BodyDamageService.land(BodyHit
-                .of(victim, world.getDamageSources().playerAttack(shooter), shooter,
+        boolean[] struck = {false};
+        AttackOutcome landed = Attacks.strike(BodyHit
+                .of(victim, shooter.getServerWorld().getDamageSources().playerAttack(shooter), shooter,
                         SparkDlcDeathReasons.SPHINX_HAO_FIST)
                 .onRay(shooter, start, rayEnd, SphinxHaoGunRules.FIST_DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
-                .build(), kill);
+                .outright(outright)
+                // The kill effects at once are judged below, as ever; a later bleed-out pays them here.
+                // 当场的击杀效果由下方判定，一如既往；之后的流血致死在这里支付。
+                .whenVictimDies(() -> {
+                    if (struck[0]) {
+                        reward(shooter, SphinxHaoGunRules.Outcome.KILL);
+                    }
+                })
+                .build(), () -> GameFunctions.killPlayer(victim, true, shooter, SparkDlcDeathReasons.SPHINX_HAO_FIST));
+        struck[0] = true;
         return SphinxHaoGunRules.outcome(true, aliveBefore, game.isPlayerDead(victim.getUuid()),
                 SparkTraitsApi.isLastStandDeathIntercepted(victim), landed == AttackOutcome.WOUNDED);
     }

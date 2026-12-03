@@ -37,11 +37,16 @@ public abstract class KnightPoliceGunMixin {
     /**
      * Wathe's target kill (ordinal 1 at line 116; ordinal 0 is the revolver backfire self-kill at line 93). The gun is
      * Wathe's own {@code mainHandStack} local (the only ItemStack local of {@code receive}), and the wrong-shot check
-     * runs before the kill, while the victim is alive. Only a derringer shot at a good player costs sanity; a revolver
-     * misfire keeps Wathe's punishment alone. The no-refill rule for kills lives in {@code KnightDerringerReloadMixin}.
+     * runs before the kill, while the victim is alive: a derringer the wrong shot spent stays spent after the kill. The
+     * sanity cost of that shot (only a derringer shot at a good player; a revolver misfire keeps Wathe's punishment
+     * alone) is declared on the shot's attack, inside this call ({@code GunShootPayloadMixin},
+     * {@code KnightKillService.declareWrongDerringerShot}), so a later bleed-out pays it too. The no-refill rule for
+     * kills lives in {@code KnightDerringerReloadMixin}.
      * Wathe 的目标击杀（ordinal 1，第 116 行；ordinal 0 是第 93 行的左轮走火自杀）。枪械取 Wathe 自身的
-     * {@code mainHandStack} 局部变量（{@code receive} 中唯一的 ItemStack 局部变量），误射判断在击杀前、受害者仍存活时进行。
-     * 只有德林加射击好人才扣理智；左轮误杀只保留 Wathe 的惩罚。击杀不补弹规则位于 {@code KnightDerringerReloadMixin}。
+     * {@code mainHandStack} 局部变量（{@code receive} 中唯一的 ItemStack 局部变量），误射判断在击杀前、受害者仍存活时进行：误射用掉的
+     * 德林加在击杀之后保持已使用。该次误射的理智代价（只有德林加射击好人才扣；左轮误杀只保留 Wathe 的惩罚）声明在这一枪的攻击上，
+     * 位于本调用之内（{@code GunShootPayloadMixin}、{@code KnightKillService.declareWrongDerringerShot}），因此之后的流血致死同样会
+     * 支付它。击杀不补弹规则位于 {@code KnightDerringerReloadMixin}。
      */
     @WrapOperation(method = "receive(Ldev/doctor4t/wathe/util/GunShootPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context;)V",
             at = @At(value = "INVOKE", ordinal = 1,
@@ -53,7 +58,7 @@ public abstract class KnightPoliceGunMixin {
         boolean spentBeforeKill = Boolean.TRUE.equals(mainHandStack.get(WatheDataComponentTypes.USED));
         original.call(victim, spawnBody, shooter, reason);
         if (wrongDerringerShot) {
-            KnightKillService.afterWrongDerringerShot(shooter, victim, mainHandStack, spentBeforeKill);
+            KnightKillService.keepDerringerSpent(mainHandStack, spentBeforeKill);
         }
     }
 }

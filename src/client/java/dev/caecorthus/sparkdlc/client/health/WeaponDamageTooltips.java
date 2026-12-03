@@ -119,7 +119,7 @@ public final class WeaponDamageTooltips {
         add(lines, SparkDlcItems.m16a4(), Line.of(Kind.SHOT, M16A4Rules.ROUND_DAMAGE));
         add(lines, ModItems.DEMON_HUNTER_PISTOL, Line.of(Kind.SHOT, DemonHunterPistolRules.SHOT_DAMAGE));
         add(lines, SparkDlcItems.saviorPistol(), Line.of(Kind.SHOT, SaviorRules.PISTOL_SHOT_DAMAGE));
-        addPierce(lines, SparkDlcItems.saviorPistol(), SaviorRules.PISTOL_SHIELD_LAYERS_PIERCED);
+        addPierce(lines, SparkDlcItems.saviorPistol(), SaviorRules.SHIELD_LAYERS_PIERCED);
         add(lines, SparkDlcItems.serialPistol(), Line.of(Kind.SHOT, SerialKillerConstants.PISTOL_SHOT_DAMAGE));
         add(lines, SparkDlcItems.serialLeftPistol(), Line.of(Kind.SHOT, SerialKillerConstants.PISTOL_SHOT_DAMAGE));
         // Rounds that are items: the damage of the gun they are loaded into. / 本身是物品的子弹：装入枪后造成的伤害。
@@ -181,7 +181,7 @@ public final class WeaponDamageTooltips {
         add(lines, SparkDlcItems.swordfish(), Line.of(Kind.STAB, BladeRules.SWORDFISH_STAB_DAMAGE));
         add(lines, SparkDlcItems.ceremonialSword(), Line.of(Kind.DASH, GrandWitchRules.CEREMONIAL_SWORD_DASH_DAMAGE));
         add(lines, SparkDlcItems.ceremonialSword(), Line.of(Kind.PIERCE_ALL));
-        addPierce(lines, SparkDlcItems.saviorLightsaber(), SaviorRules.LIGHTSABER_PIERCE_LAYERS);
+        addPierce(lines, SparkDlcItems.saviorLightsaber(), SaviorRules.SHIELD_LAYERS_PIERCED);
         // The Rope: one choke on the head, unarmoured, at each hit tick of the strangle (RopeStrangleService).
         // 绳索：勒杀的每个受击刻对头部造成一次不经护甲的勒颈（RopeStrangleService）。
         add(lines, SparkDlcItems.rope(), Line.of(Kind.CHOKE, RopeRules.CHOKE_HEAD_DAMAGE,

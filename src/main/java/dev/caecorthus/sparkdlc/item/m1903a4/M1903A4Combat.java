@@ -2,7 +2,7 @@ package dev.caecorthus.sparkdlc.item.m1903a4;
 
 import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
@@ -198,7 +198,7 @@ public final class M1903A4Combat {
         extra.putBoolean(M1903A4Rules.RECORD_HIT, victim != null);
         GameRecordManager.recordItemUse(shooter, recordId, victim, extra);
 
-        if (victim != null && strike(shooter, victim, game, start, rayEnd, damage, hit.outright())
+        if (victim != null && strike(shooter, victim, game, start, rayEnd, damage, hit.outright(), killSound)
                 && killSound != null) {
             // Shooter only: bystanders must not learn the outcome, nor hear a Fiend / Charon feign fail.
             // 只给射手：旁观者不得得知结果，也不得听出魔人 / 卡戎假死。
@@ -261,34 +261,43 @@ public final class M1903A4Combat {
     }
 
     /**
-     * One non-forced kill with Wathe's gun reason; true only for a real terminal death. Where the body-health pool
-     * covers the victim and the round did not reach it through a crow ({@code outright}), the round is a hit of
-     * {@code damage} vanilla points on the part the ray {@code start → rayEnd} strikes, rewound for the shooter as
-     * the pick was, through the armour over it, coming from the shooter's eyes; the shields and immunities answer it
-     * first, the victim shows the hurt only when it lands, and the same kill runs only if it leaves the pool lethal.
-     * A wound is no kill: the confirmation stays silent, as for a round that does not kill today.
-     * 一次以 Wathe 枪击死因进行的非强制击杀；只有真正的最终死亡才返回 true。部位血量池覆盖受害者、且这一发不是经由乌鸦命中
-     * （{@code outright}）时，这一发是对射线 {@code start → rayEnd} 击中的部位造成 {@code damage} 点原版伤害的一击：与选取目标
-     * 时一样按射手回溯，经该部位上的护甲，来自射手的眼睛；护盾与免疫先行作答，只有落下时受害者才有受击表现，只有血量池因此进入
-     * 致死状态才执行同一次击杀。造成伤势不算击杀：确认音效保持静默，与如今未击杀的一发相同。
+     * The round at {@code victim}, one attack in both modes (2026-12-03, mode parity): a shot of {@code damage} vanilla
+     * points on the part the ray {@code start → rayEnd} strikes, rewound for the shooter as the pick was, through the
+     * armour over it, coming from the shooter's eyes, struck through {@code Attacks.strike} with one non-forced kill
+     * with Wathe's gun reason; {@code outright} (the round reached the victim through a crow) keeps it that kill. On the
+     * pool the shields and immunities answer it first, the victim shows the hurt only when it lands, and the kill runs
+     * only if it leaves the pool lethal. True only for a real terminal death of this round, which the caller confirms
+     * with {@code killSound}; a wound is no kill, but its victim's later bleed-out confirms the kill then, which the
+     * attack carries by itself (owner ruling 5).
+     * 射向 {@code victim} 的这一发，两种模式下都是一次攻击（2026-12-03，模式互通）：对射线 {@code start → rayEnd} 击中的部位造成
+     * {@code damage} 点原版伤害的一枪，与选取目标时一样按射手回溯，经该部位上的护甲，来自射手的眼睛，经 {@code Attacks.strike} 以一次
+     * 使用 Wathe 枪击死因的非强制击杀出手；{@code outright}（这一发经由乌鸦命中受害者）使其保持该击杀。血量池上护盾与免疫先行作答，只有
+     * 落下时受害者才有受击表现，只有血量池因此致死才执行击杀。只有这一发造成真正的最终死亡才返回 true，由调用方以 {@code killSound}
+     * 确认；造成伤势不算击杀，但其受害者之后的流血致死会在那时确认击杀，由攻击自行带过去（所有者裁决 5）。
      */
     private static boolean strike(ServerPlayerEntity shooter, ServerPlayerEntity victim, GameWorldComponent game,
-                                  Vec3d start, Vec3d rayEnd, float damage, boolean outright) {
+                                  Vec3d start, Vec3d rayEnd, float damage, boolean outright,
+                                  @Nullable SoundEvent killSound) {
         boolean aliveBefore = GameFunctions.isPlayerPlayingAndAlive(victim);
-        Runnable kill = () -> GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN);
-        // A Saint's round stays the outright kill call, off the pool: her mixin roots and makes the victim glow
-        // (GunBodyShot.poolApplies). / 圣徒的一发保持为直接的击杀调用、不进入血量池：由她的 mixin 禁锢受害者并使其发光
-        // （GunBodyShot.poolApplies）。
-        if (outright || !GunBodyShot.poolApplies(victim, shooter, GameConstants.DeathReasons.GUN, false)) {
-            kill.run();
-        } else {
-            ServerWorld world = shooter.getServerWorld();
-            BodyDamageService.land(BodyHit
-                    .of(victim, world.getDamageSources().playerAttack(shooter), shooter, GameConstants.DeathReasons.GUN)
-                    .onRay(shooter, start, rayEnd, damage)
-                    .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
-                    .build(), kill);
+        BodyHit.Builder round = GunBodyShot.shot(shooter, victim, GameConstants.DeathReasons.GUN)
+                .onRay(shooter, start, rayEnd, damage)
+                .outright(outright);
+        // The confirmation at once is the caller's (the test below, as ever); the attack carries it to a later
+        // bleed-out of this round's wound. / 当场的确认由调用方负责（下方的判定，一如既往）；攻击把它带到这一发伤口之后的
+        // 流血致死。
+        boolean[] struck = {false};
+        if (killSound != null) {
+            round.whenVictimDies(() -> {
+                if (struck[0] && shooter.isAlive()) {
+                    shooter.playSoundToPlayer(killSound, SoundCategory.PLAYERS, 1.0F, 1.0F);
+                }
+            });
         }
+        // A Saint's round stays off the pool there and keeps its kill call: her mixin roots and makes the victim glow.
+        // 圣徒的一发在那里不进入血量池、保留其击杀调用：由她的 mixin 禁锢受害者并使其发光。
+        Attacks.strike(round.build(),
+                () -> GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN));
+        struck[0] = true;
         return M1903A4Rules.confirmsKill(true, aliveBefore, game.isPlayerDead(victim.getUuid()),
                 SparkTraitsApi.isLastStandDeathIntercepted(victim));
     }

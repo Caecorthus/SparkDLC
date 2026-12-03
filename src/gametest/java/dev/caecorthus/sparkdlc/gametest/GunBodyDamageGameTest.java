@@ -179,7 +179,8 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
                 && BanditRevolverRules.shieldLayersPierced(BanditAttachment.LONG_BARREL, BanditAmmo.PS12B) == 2
                 && BanditRevolverRules.shieldLayersPierced(null, null) == 0, "the Bandit's extra attacks as layers");
         check(SerialKillerConstants.PISTOL_SHOT_DAMAGE == 6.0F, "the serial pistols");
-        check(SaviorRules.PISTOL_SHOT_DAMAGE == 100.0F && SaviorRules.PISTOL_SHIELD_LAYERS_PIERCED == 9,
+        check(SaviorRules.PISTOL_SHOT_DAMAGE == 100.0F && SaviorRules.SHIELD_LAYERS_PIERCED == 9
+                        && SaviorRules.SHIELD_LAYERS_PIERCED == SaviorRules.KILL_SETTLEMENTS - 1,
                 "the Savior's pistol");
         check(HunterRules.BUCKSHOT_PELLET_DAMAGE == 2.0F && HunterRules.SLUG_SHOT_DAMAGE == 9.0F, "the shotgun");
         context.complete();
@@ -402,11 +403,11 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
 
     /**
      * The Savior's pistol is 100 on the part it strikes, more than the whole pool: through a vest it kills, by
-     * {@code SaviorRules.settleKill} with the pistol's own reason; it pierces the Guardian Angel's shield and passes
+     * one ordinary kill with the pistol's own reason; it pierces the Guardian Angel's shield and passes
      * psycho armour unspent; the Democracy Shield stops it whole and then the custom punishment is not scheduled,
      * while a lethal shot schedules it once.
-     * 救世主手枪对其击中的部位造成 100 点，超过整个血量池：隔着防弹衣也会致死，经 {@code SaviorRules.settleKill} 以手枪自己的死因
-     * 击杀；它击穿守护天使护盾，不消耗地穿过疯魔护甲；民主盾牌把它整个挡下，此时不安排自定义惩罚，而致死的一枪安排一次。
+     * 救世主手枪对其击中的部位造成 100 点，超过整个血量池：隔着防弹衣也会致死，以手枪自己的死因经一次普通
+     * 击杀致死；它击穿守护天使护盾，不消耗地穿过疯魔护甲；民主盾牌把它整个挡下，此时不安排自定义惩罚，而致死的一枪安排一次。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theSaviorsPistolPiercesAndKillsThroughArmour(TestContext context) {

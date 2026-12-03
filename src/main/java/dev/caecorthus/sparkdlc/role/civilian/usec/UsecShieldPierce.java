@@ -7,51 +7,38 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
-import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * Stable contract (owner O3, 2026-10-07): AXMC shield piercing. One rifle kill is ONE ordinary
  * {@code killPlayer(victim, true, shooter, wathe:gun_shot)} run inside a scoped pierce budget ({@link #run}): FMJ 2
- * layers, AP 5, +1 on a Heavy Artillery trait shot. Only the shield-layer consumers spend it, each through
- * {@link #tryPierce}: the NoellesRoles whiskey / Iron Man BEFORE listener (re-invoked by
- * {@code mixin/usec/NoellesUsecShieldPierceMixin} through {@link #pierceLayers}), the Guardian Angel shield
- * ({@code GuardianAngelFeatureService}), Wathe psycho armour, Jester-moment armour included
- * ({@code mixin/usec/GameFunctionsUsecPsychoArmourMixin}), and other shield layers through the frozen
- * {@code SparkRoleApi.tryPierceShieldLayer} (owner 2026-10-07: the Bodyguard vest). A pierced layer is
- * spent as if it had blocked, then the shot goes on; the layer that finds the budget empty blocks as usual. The scope
- * also carries the round ({@link #scopedAmmo}), which {@code SparkRoleApi.piercingShotAmmoId} exposes so a
- * shield that is never pierced (the Bodyguard's Democracy Shield) can price its block by round. Every other
- * protection (Judge, the {@code PlayerAffectPolicy} veto, Fiend, Ninja parry, Pig God, Last Stand, Last Escape,
- * Depression, Jester fake death, Tofana) runs exactly once in its native place and is never pierced, because nothing
- * calls {@code killPlayer} again. Only the exact scoped victim, killer and {@code wathe:gun_shot} reason match, so
- * nested kills inside the scope (a Bodyguard sacrifice, a death in AFTER, Tofana retaliation) never spend it. The
- * scope is a server-thread {@link ThreadLocal}, restored in {@code finally}. Holds no item, world or registry state,
- * so it is unit-testable.
- * <p>Health mode (owner 2026-11-30): where the body-health pool covers the victim, the round is not a bare
- * {@code killPlayer} but a {@code BodyHit} with {@code piercing(budget)}, landed inside {@link #run}
- * ({@code UsecFirePunishment.land}). The hit dispatcher spends that pierce, one per shield layer, so this scope's
- * budget is not spent; the scope then only names the round ({@link #scopedAmmo}, {@code piercingShotAmmoId}, which
- * prices the Democracy Shield) and marks the AXMC for the Otherworld shield, and the kill hooks of the shields that
- * already answered the hit do not spend a layer again.</p>
+ * layers, AP 5, +1 on a Heavy Artillery trait shot ({@link #budget}). The scope also carries the round
+ * ({@link #scopedAmmo}), which {@code SparkRoleApi.piercingShotAmmoId} exposes so a shield that is never pierced (the
+ * Bodyguard's Democracy Shield) can price its block by round, and the layers that are barriers to a round (the
+ * Otherworld shield, the curtain) can tell it. Only the exact scoped victim, killer and {@code wathe:gun_shot} reason
+ * match, so nested kills inside the scope (a Bodyguard sacrifice, a death in AFTER, Tofana retaliation) never spend
+ * it. The scope is a server-thread {@link ThreadLocal}, restored in {@code finally}. Holds no item, world or registry
+ * state, so it is unit-testable.
+ *
+ * <p>Since the protections were written once for both modes (2026-12-03, mode parity) nothing spends this scope
+ * directly any more: every layer, converted ({@code attack.api.ClassicProtection}) or native (Wathe's psycho armour,
+ * NoellesRoles' Iron Man and whiskey, {@code ClassicProtection.pierceNativeLayer}), spends the classic attack's one
+ * budget, which, transitionally, draws on this scope as a reserve ({@link #CLASSIC_RESERVE}, spent through
+ * {@link #tryPierce}) until the AXMC and the Dream declare their pierce on the attack. In health mode (owner
+ * 2026-11-30) the round is a {@code BodyHit} with {@code piercing(budget)}, landed inside {@link #run}
+ * ({@code UsecFirePunishment.land}); the hit's dispatcher spends that pierce and the scope only names the round.</p>
  * 稳定契约（所有者 O3，2026-10-07）：AXMC 穿盾。一次步枪击杀就是在限定作用域的穿盾预算内（{@link #run}）执行的一次普通
- * {@code killPlayer(victim, true, shooter, wathe:gun_shot)}：FMJ 2 层，AP 5 层，重炮手词条射击再 +1。只有护盾层
- * 消耗方会通过 {@link #tryPierce} 花费它：NoellesRoles 威士忌 / 铁人 BEFORE 监听（由
- * {@code mixin/usec/NoellesUsecShieldPierceMixin} 经 {@link #pierceLayers} 重复调用）、守护天使护盾
- * （{@code GuardianAngelFeatureService}）、Wathe 疯魔护甲，含小丑时刻护甲（{@code mixin/usec/GameFunctionsUsecPsychoArmourMixin}），
- * 以及经冻结的 {@code SparkRoleApi.tryPierceShieldLayer} 接入的其他护盾层（所有者 2026-10-07：保镖防弹衣）。
- * 被击穿的一层如同挡下一样被消耗，随后子弹继续；遇到预算已空的那一层照常挡下。作用域还携带弹种（{@link #scopedAmmo}），由
- * {@code SparkRoleApi.piercingShotAmmoId} 对外提供，使从不被击穿的盾牌（保镖的民主盾牌）能按弹种为格挡定价。
- * 其他所有保护（法官、{@code PlayerAffectPolicy} 否决、
- * 魔人、忍者格挡、猪神、背水一战、绝处逢生、抑郁、小丑假死、托法娜）都只在原处执行一次且从不被击穿，因为没有任何地方再次调用
- * {@code killPlayer}。只有作用域内确切的受害者、击杀者与 {@code wathe:gun_shot} 死因才匹配，因此作用域内的嵌套击杀（保镖牺牲、
- * AFTER 中的死亡、托法娜反击）从不花费预算。作用域是服务端线程上的 {@link ThreadLocal}，在 {@code finally} 中恢复。不持有任何
- * 物品、世界或注册表状态，可直接单测。
- * <p>血量模式（所有者 2026-11-30）：部位血量池覆盖受害者时，这一发不是单纯的 {@code killPlayer}，而是带
- * {@code piercing(budget)} 的 {@code BodyHit}，在 {@link #run} 内落下（{@code UsecFirePunishment.land}）。由受击分派器按每层
- * 护盾花费该穿透，因此本作用域的预算不会被花费；此时作用域只用于标明弹种（{@link #scopedAmmo}、{@code piercingShotAmmoId}，
- * 供民主盾牌定价）并为里世界护盾标记 AXMC，已对这一击作答的护盾，其击杀钩子不会再消耗一层。</p>
+ * {@code killPlayer(victim, true, shooter, wathe:gun_shot)}：FMJ 2 层，AP 5 层，重炮手词条射击再 +1（{@link #budget}）。作用域还
+ * 携带弹种（{@link #scopedAmmo}），由 {@code SparkRoleApi.piercingShotAmmoId} 对外提供，使从不被击穿的盾牌（保镖的民主盾牌）能按
+ * 弹种为格挡定价，并让对子弹而言是屏障的护盾层（里世界护盾、谢幕护盾）认出它。只有作用域内确切的受害者、击杀者与
+ * {@code wathe:gun_shot} 死因才匹配，因此作用域内的嵌套击杀（保镖牺牲、AFTER 中的死亡、托法娜反击）从不花费预算。作用域是服务端
+ * 线程上的 {@link ThreadLocal}，在 {@code finally} 中恢复。不持有任何物品、世界或注册表状态，可直接单测。
+ *
+ * <p>自各项保护在两种模式下只写一次起（2026-12-03，模式互通），再没有任何东西直接花费本作用域：每一层，无论已转换
+ * （{@code attack.api.ClassicProtection}）还是原生（Wathe 疯魔护甲、NoellesRoles 铁人与威士忌，
+ * {@code ClassicProtection.pierceNativeLayer}），都花费原模式攻击唯一的额度，而该额度在过渡期内把本作用域当作储备
+ * （{@link #CLASSIC_RESERVE}，经 {@link #tryPierce} 花费），直到 AXMC 与巨幕在攻击上声明各自的穿透。血量模式下（所有者 2026-11-30）
+ * 这一发是带 {@code piercing(budget)} 的 {@code BodyHit}，在 {@link #run} 内落下（{@code UsecFirePunishment.land}）；由受击分派器
+ * 花费该穿透，作用域只用于标明弹种。</p>
  */
 public final class UsecShieldPierce {
     /**
@@ -119,9 +106,11 @@ public final class UsecShieldPierce {
     }
 
     /**
-     * A shield-layer consumer asks this right after spending one layer: true spends one pierce, and the consumer then
-     * lets the shot go on instead of blocking it. Never true outside the exact scope or with the budget empty.
-     * 护盾层消耗方在消耗一层后立即询问：返回 true 即花费一次穿透，消耗方随后放行子弹而不是挡下。作用域不匹配或预算已空时绝不为 true。
+     * Transitional, the classic reserve's spend only ({@link #CLASSIC_RESERVE}, registered in
+     * {@code SparkDLC#registerProtections}): true spends one pierce of the exact scope. Never true outside the exact
+     * scope or with the budget empty. No layer asks this itself any more; it goes with the reserve.
+     * 过渡用，仅供原模式储备花费（{@link #CLASSIC_RESERVE}，在 {@code SparkDLC#registerProtections} 中注册）：返回 true 即花费确切作用域
+     * 的一次穿透。作用域不匹配或预算已空时绝不为 true。任何护盾层都不再自行询问它；它随储备一起移除。
      */
     public static boolean tryPierce(@Nullable PlayerEntity victim, @Nullable PlayerEntity killer,
                                     @Nullable Identifier reason) {
@@ -150,39 +139,6 @@ public final class UsecShieldPierce {
     static @Nullable UsecAmmoType scopedAmmo(UUID victim, UUID killer, @Nullable Identifier reason) {
         Budget scope = SCOPE.get();
         return scope != null && scope.matches(victim, killer, reason) ? scope.ammo : null;
-    }
-
-    /**
-     * Pure re-invocation loop for a listener that spends at most one layer per call and then cancels (the NoellesRoles
-     * whiskey / Iron Man listener): call it; while its result is a cancel that spent exactly one layer and a pierce is
-     * paid for, call it again. A cancel that spent no layer (a non-shield branch such as Jester stasis or the Jester
-     * moment), a non-cancel result, or an empty budget is returned as is. Each extra call costs one pierce, so it ends.
-     * 针对每次调用至多消耗一层后取消的监听（NoellesRoles 威士忌 / 铁人监听）的纯重复调用循环：调用它；只要结果是恰好消耗了一层的
-     * 取消且穿透已付费，就再次调用。未消耗任何层的取消（非护盾分支，如小丑禁锢或小丑时刻）、非取消结果或预算已空时原样返回。
-     * 每多调用一次就花费一次穿透，因此必然结束。
-     */
-    public static <R> R pierceLayers(Supplier<Layers> layers, Supplier<R> listener, Predicate<R> cancelled,
-                                     BooleanSupplier pierce) {
-        while (true) {
-            Layers before = layers.get();
-            R result = listener.get();
-            if (!cancelled.test(result) || !before.spentExactlyOne(layers.get()) || !pierce.getAsBoolean()) {
-                return result;
-            }
-        }
-    }
-
-    /**
-     * NoellesRoles shield layers on the victim: the Iron Man buff and the whiskey stack (amplifier + 1).
-     * 受害者身上的 NoellesRoles 护盾层：铁人增益与威士忌层数（等级 + 1）。
-     */
-    public record Layers(boolean ironMan, int whiskey) {
-        /** One layer, and only one, was spent since this snapshot. / 自本快照以来恰好消耗了一层。 */
-        public boolean spentExactlyOne(Layers after) {
-            boolean ironSpent = ironMan && !after.ironMan();
-            int whiskeySpent = whiskey - after.whiskey();
-            return ironSpent ? whiskeySpent == 0 : (ironMan == after.ironMan() && whiskeySpent == 1);
-        }
     }
 
     /** One shot's scope. Server thread only. / 单发射击的作用域。仅服务端线程。 */

@@ -3369,6 +3369,13 @@ Current build baseline:
     render's camera): a living entity or corpse whose 5 points are all at optical depth 4 or more
     (`SmokeVolumes.opticalDepthAtLeast`, early exit) is not drawn. Never beside the ray march, because the CPU depth
     ignores the march's noise erosion. CPU only; never asked for a shot, stab, packet or the server's line of sight.
+  - Spectators see through smoke (2026-12-03): `client/role/civilian/bear/smoke/SmokeSpectatorSight` exempts a local
+    player who sees spectator information (Wathe's `canSeeSpectatorInformation`: spectator or creative and not
+    playing-and-alive, read through `LocalViewerSnapshot`) from every smoke occlusion: the `SmokeEntityOcclusion` sets
+    stay empty and `hidesBody` answers false, `SmokeOutlineMask` does not arm (its coverage stays set for
+    `SmokeHeatMask`), and `SmokeLabelOcclusion` returns its predicate, so labels and hints agree with the outlines.
+    Living participants in spectator mode (Rift Gate occupants, a feign-dead Fiend) stay covered by the 2026-11-05
+    rule. The smoke is still drawn for them.
   - Thermal heat mask (WP5, for SparkStrength's Undercover thermal, S4/Q6): `SmokeHeatMask` (the entries of the dissolved `client.api.BearSmokeViewApi`; called by `UndercoverThermalSmoke`)
     `maskHeatTarget(color, depth, w, h)`, `drawHeatHaze(color, depth, w, h, heat)` (`DEFAULT_HEAT_HAZE` 1.0: owner Q6 "一坨亮白", smoke as hot as a body) and
     `heatSmokeRect(w, h)`, called right after SS draws its bodies (body depth makes it exact, world depth fails

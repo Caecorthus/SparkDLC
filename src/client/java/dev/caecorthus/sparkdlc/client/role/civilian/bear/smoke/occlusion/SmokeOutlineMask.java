@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeClientState;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeGlErrors;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeOcclusion;
+import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeSpectatorSight;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.gl.SimpleFramebuffer;
@@ -50,7 +51,8 @@ import java.util.List;
  * </ol>
  * Every composite of the target ({@code drawEntityOutlinesFramebuffer}: vanilla, the Black Raven, Seeker and Rift
  * filters, the scope lens) therefore reads the masked result. If the GL pipeline fails, the smoke rectangle of the
- * outline target is cleared instead (fail closed).
+ * outline target is cleared instead (fail closed). A viewer who sees spectator information
+ * ({@code SmokeSpectatorSight}) is never masked: the pass is not armed for them.
  * 逐像素擦掉原版实体描边目标中烟后的一切高亮（所有者 2026-11-05：任何阵营都不能透过烟看到玩家；身体一半在烟后只丢
  * 那一半的高亮）。本能、职业透视、阵营颜色、尸体、掉落物、原版发光与 M67 警示都画进这同一个目标，遮住它即覆盖全部；
  * 盲人回声定位与服务端视线判定不受影响。每次 {@code WorldRenderer#render} 调用（主画面与瞄具镜内相同）：
@@ -64,7 +66,8 @@ import java.util.List;
  * 可见度缩放其 alpha（与从检查点纹素解出的光学厚度成线性，薄烟按比例变淡）。已跟踪的区域原地混合；整个烟雾矩形的退路
  * 先另存颜色。因此该目标的所有合成
  * （原版、黑羽鸦、探索者与隙行者滤镜、瞄具镜内的 {@code drawEntityOutlinesFramebuffer}）读到的都是遮罩后的结果。GL 管线
- * 失败时改为清空描边目标中的烟雾矩形（失败即遮挡）。
+ * 失败时改为清空描边目标中的烟雾矩形（失败即遮挡）。可查看旁观信息的观察者（{@code SmokeSpectatorSight}）从不被遮罩：
+ * 对他们本次渲染不进入就绪状态。
  */
 public final class SmokeOutlineMask {
     private static boolean armed;
@@ -138,7 +141,9 @@ public final class SmokeOutlineMask {
         POSITION.set(positionMatrix);
         PROJECTION.set(projection);
         coverage = SmokeOcclusionMarch.coverage(passCamera, positionMatrix, projection, passWidth, passHeight);
-        armed = coverage != null;
+        // Coverage stays set for SmokeHeatMask; only the outline mask stands down for a viewer who sees spectator
+        // information (SmokeSpectatorSight). / 覆盖范围仍为 SmokeHeatMask 保留；只有描边遮罩对可查看旁观信息的观察者让路。
+        armed = coverage != null && !SmokeSpectatorSight.seesThroughSmoke();
     }
 
     /** True while outline layers must keep the nearest silhouette depth. / 描边层需要保留最近剪影深度时为 true。 */

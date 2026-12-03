@@ -13,9 +13,13 @@ import java.util.function.Function;
 /**
  * Caecorthus team badge: a bitmap-font glyph appended after team members' names, the way Ratatouille marks its
  * supporters. The glyph is registered in {@code assets/minecraft/font/default.json}; the member list comes from the
- * website through {@link CaecorthusTeamSync}.
+ * website through {@link CaecorthusTeamSync}. Its provider has ascent 7, not the 8 of Ratatouille's icon and Wathe's
+ * coin: those leave their top rows blank, while this badge fills its whole 8-pixel cell, so ascent 8 sat it one pixel
+ * above the text line and the Tab-list row. Ascent 7 puts it in the same 8-pixel band as the row and the player head.
  * Caecorthus 团队标签：在团队成员的名字后面加一个位图字体图标，做法同 Ratatouille 的赞助者图标。
  * 字符登记在 {@code assets/minecraft/font/default.json}，名单由 {@link CaecorthusTeamSync} 从网站拉取。
+ * 它的 ascent 是 7，不是 Ratatouille 图标和 Wathe 金币用的 8：那两个图的顶部几行是空的，本图标却占满整个 8 像素格，
+ * ascent 8 会让它比文字行和 Tab 列表的行高出一个像素。ascent 7 让它与该行和玩家头像处在同一条 8 像素带里。
  */
 public final class CaecorthusTeamTag {
     /**

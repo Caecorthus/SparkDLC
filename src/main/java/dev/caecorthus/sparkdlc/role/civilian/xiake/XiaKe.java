@@ -187,7 +187,6 @@ public final class XiaKe {
             Attacks.strike(BodyHit
                     .of(target, world.getDamageSources().playerAttack(attacker), attacker, BLADE)
                     .onLook(attacker, FIRST_HIT_DAMAGE)
-                    .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
                     .build(), () -> {
                 if (BodyHealthComponent.KEY.get(target).isLethal()) {
                     GameFunctions.killPlayer(target, true, attacker, BLADE);
@@ -198,7 +197,6 @@ public final class XiaKe {
         Attacks.strike(BodyHit
                 .of(target, world.getDamageSources().playerAttack(attacker), attacker, BLADE)
                 .onLook(attacker, SECOND_HIT_DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
                 .whenVictimDies(() -> {
                     if (!SparkTraitsApi.isLastStandDeathIntercepted(target)) {
                         ExactItemCooldowns.setPastModifiers(attacker, sword.getItem(), 600);

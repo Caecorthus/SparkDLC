@@ -433,6 +433,9 @@ public final class RopeStrangleService {
                 .unarmored(EnumSet.of(BodyPart.HEAD), BodyDamageRules.fromVanilla(RopeRules.CHOKE_HEAD_DAMAGE))
                 .ignoringShields()
                 .from(user.getEyePos())
+                // The choke's own hurt (the victim's packet and the public choke sound, a drowning hurt) stands in
+                // for vanilla's. / 勒颈自己的受击表现（受害者的数据包与公开的窒息声，即溺水受击音）代替原版的受击。
+                .withoutHurtShown()
                 .onLanding(() -> showHurt(victim))
                 .build(), kill);
     }

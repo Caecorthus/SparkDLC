@@ -128,7 +128,6 @@ public final class WatheBat {
                             GameConstants.DeathReasons.BAT)
                     .onLook(attacker, MeleeAttackDamage.of(attacker.getMainHandStack()))
                     .onLanding(() -> {
-                        world.sendEntityDamage(victim, world.getDamageSources().generic());
                         victim.takeKnockback(KNOCKBACK, attacker.getX() - victim.getX(),
                                 attacker.getZ() - victim.getZ());
                         // A server player's own client hears of the push only through this flag.

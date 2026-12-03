@@ -70,7 +70,6 @@ public final class ThrowingAxeBlow {
         BladeStrike.strike(BodyHit
                 .of(victim, world.getDamageSources().thrown(axe, killer), killer, deathReason)
                 .onProjectile(axe.getPos(), flight, ThrowingAxeRules.DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
                 .build(), STAND_IN.get()[0] > 0, kill);
     }
 }

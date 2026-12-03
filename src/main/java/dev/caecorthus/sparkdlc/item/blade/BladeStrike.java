@@ -51,8 +51,10 @@ import java.util.function.Consumer;
  * {@code GameFunctions.killPlayer} it strikes with {@link #stab}, its kill call passed as the kill: the stab deals the
  * profile's stab damage to the body part its ray strikes, through the victim's armour, from the ray's start. A stab does
  * not go through {@code LivingEntity.damage}: the victim's hurt invulnerability neither stops it nor is started by it,
- * and it does not knock back, so stabs can follow each other; a stab that lands shows the vanilla hurt (an
- * attacker-less source, so nothing about the striker is sent). A blow that costs what a kill costs ends the striker's
+ * and it does not knock back, so stabs can follow each other; a stab that lands shows the vanilla hurt (the hit's
+ * default, {@code health.BodyHurt}: the hurt packet with an attacker-less source, which names no striker; the
+ * victim's camera tilt towards the ray's start, as vanilla tilts towards an attacker; the hurt sound for everybody
+ * around). A blow that costs what a kill costs ends the striker's
  * stance; a wound and a voided blow do not.</p>
  *
  * <p><b>The plain click</b> is a vanilla attack; {@link #register} tells the health feature what it is worth (the
@@ -78,7 +80,8 @@ import java.util.function.Consumer;
  * 机制的关口（{@link #gate}，经由 {@link #refusesStab}）：血量池会接下的刺击只能从刀的架势中接受。原先调用
  * {@code GameFunctions.killPlayer} 的地方改为以 {@link #stab} 出手，把那次击杀调用作为击杀传入：这一刺对其射线击中的部位、经
  * 受害者的护甲造成配置的刺击伤害，来源为射线起点。刺击不经过 {@code LivingEntity.damage}：受害者的受击无敌既挡不住它，也不会因它
- * 而开始，并且没有击退，因此可以连续刺出；落下的刺击表现原版受击（无攻击者的来源，不发送任何关于出手者的信息）。付出击杀代价的
+ * 而开始，并且没有击退，因此可以连续刺出；落下的刺击表现原版受击（受击的默认表现，{@code health.BodyHurt}：使用无攻击者来源的受击数据包，不点名出手者；受害者
+ * 的镜头朝射线起点倾斜，正如原版朝攻击者倾斜；给周围每个人的受击音）。付出击杀代价的
  * 一击结束出手者的架势；伤势与被判无效的一击不会。</p>
  *
  * <p><b>普通左键</b>是一次原版攻击；{@link #register} 为每个已登记的配置告知血量功能它折合多少伤害（刀所在物品堆的攻击伤害，
@@ -399,7 +402,6 @@ public final class BladeStrike {
                     .of(victim, world.getDamageSources().playerAttack(attacker), attacker, profile.deathReason())
                     .on(EnumSet.of(part), profile.stabDamage())
                     .from(start)
-                    .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
                     // Owner, 2026-11-30: a blow that costs a kill ends the stance; a wound and a voided blow do not.
                     // It is the stance's own kill, which leaves no stance price, only when the attacker aimed this
                     // stab now (a replay has no shooter).

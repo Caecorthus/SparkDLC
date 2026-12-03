@@ -216,7 +216,6 @@ public final class DetectiveCombat {
         Attacks.strike(BodyHit
                 .of(target, world.getDamageSources().arrow(arrow, player), player, ARROW)
                 .onProjectile(arrow.getPos(), arrow.getVelocity(), RoundBowItem.ARROW_DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
                 .whenVictimDies(() -> {
                     if (impostor && !SparkTraitsApi.isLastStandDeathIntercepted(target)) {
                         // The arrow costs 50 from the pre-hit wallet; native kill rewards may have already been applied.

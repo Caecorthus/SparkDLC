@@ -595,6 +595,7 @@
     "health.LivingEntityEquipmentChangesInvoker",
     "health.PlayerEntityAttackEquipmentMixin",
     "health.LivingEntityFracturedJumpStrainMixin",
+    "health.LivingEntityHurtSoundInvoker",
     "attack.GameFunctionsAttackMixin",
     "health.ProjectileUtilBodyPartPickMixin",
     "health.ServerPlayNetworkHandlerBodyPartReachMixin"

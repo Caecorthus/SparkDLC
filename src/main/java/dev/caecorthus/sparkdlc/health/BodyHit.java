@@ -105,6 +105,8 @@ public final class BodyHit implements Attack {
     private final boolean ignoresShields;
     private final boolean outright;
     private final Runnable onLanding;
+    private final boolean showsHurt;
+    private final boolean hurtSound;
     /** The consequences declared on the builder, in declaration order. / 构造器上声明的后果，按声明顺序。 */
     private final List<Consequence> consequences;
     /** Vanilla points on each part, indexed by {@link BodyPart#ordinal()}. / 各部位上的原版点数，以 {@link BodyPart#ordinal()} 为下标。 */
@@ -129,9 +131,12 @@ public final class BodyHit implements Attack {
         this.ignoresShields = builder.ignoresShields;
         this.outright = builder.outright;
         // Unless the builder said otherwise, a hit that lands shows the vanilla hurt (2026-12-03, one default for the
-        // ~24 weapons that each wrote it). / 除非构造器另有说明，落下的受击都表现原版受击（2026-12-03，替代约 24 把武器
-        // 各写一遍的同一段代码）。
-        this.onLanding = builder.onLanding == null ? () -> showHurt(builder.victim) : builder.onLanding;
+        // ~24 weapons that each wrote it; owner 2026-12-03: with vanilla's sound and tilt, BodyHurt). / 除非构造器另有
+        // 说明，落下的受击都表现原版受击（2026-12-03，替代约 24 把武器各写一遍的同一段代码；所有者 2026-12-03：带原版的受击音与
+        // 镜头倾斜，见 BodyHurt）。
+        this.onLanding = builder.onLanding;
+        this.showsHurt = builder.showsHurt;
+        this.hurtSound = builder.hurtSound;
         this.consequences = List.copyOf(builder.consequences);
         this.amounts = amounts;
         this.amount = amount;
@@ -346,15 +351,6 @@ public final class BodyHit implements Attack {
         }
     }
 
-    /**
-     * The hurt a struck victim shows by default: the vanilla hurt packet with an attacker-less source, as for a knife
-     * stab, which tells nothing about who struck. / 被击中的受害者默认的受击表现：来源不带攻击者的原版受击数据包，与小刀刺击
-     * 相同，不透露出手者是谁。
-     */
-    private static void showHurt(ServerPlayerEntity victim) {
-        victim.getServerWorld().sendEntityDamage(victim, victim.getDamageSources().generic());
-    }
-
     /** One declared consequence. / 一项声明的后果。 */
     private record Consequence(Kind kind, Runnable run, Consumer<AttackOutcome> onOutcome) {
         enum Kind {
@@ -400,7 +396,24 @@ public final class BodyHit implements Attack {
         return conditionPoints == null ? null : conditionPoints.clone();
     }
 
+    /**
+     * Whether the vanilla hurt this hit shows includes the hurt sound for the players around. / 这一击表现的原版受击
+     * 是否包括给周围玩家的受击音。
+     */
+    boolean hurtSound() {
+        return hurtSound;
+    }
+
+    /**
+     * The landing's presentation, right before the hit is written: the vanilla hurt first unless the builder said
+     * {@link Builder#withoutHurtShown()} ({@code BodyHurt}), then the caller's own {@link Builder#onLanding}.
+     * 落下时的表现，在这一击写入之前：除非构造器声明了 {@link Builder#withoutHurtShown()}，先表现原版受击（{@code BodyHurt}），
+     * 再执行调用方自己的 {@link Builder#onLanding}。
+     */
     void runOnLanding() {
+        if (showsHurt) {
+            BodyHurt.show(this);
+        }
         onLanding.run();
     }
 
@@ -451,8 +464,10 @@ public final class BodyHit implements Attack {
         private int pierce;
         private boolean ignoresShields;
         private boolean outright;
-        /** Null: the default, the vanilla hurt ({@link #showHurt}). / null：默认，原版受击（{@link #showHurt}）。 */
-        private @Nullable Runnable onLanding;
+        private Runnable onLanding = NOTHING;
+        /** True: the default, the vanilla hurt ({@code BodyHurt}). / true：默认，原版受击（{@code BodyHurt}）。 */
+        private boolean showsHurt = true;
+        private boolean hurtSound = true;
         private final List<Consequence> consequences = new ArrayList<>(2);
         private @Nullable Set<BodyPart> sharedTargets;
         private int sharedPoints;
@@ -558,8 +573,6 @@ public final class BodyHit implements Attack {
             this.sharedTargets = null;
             this.armored = false;
             this.weapon = false;
-            // A condition is the victim's own state: it shows no hurt. / 伤病状态是受害者自身的状态：不表现受击。
-            this.onLanding = NOTHING;
             this.shaped = true;
             return this;
         }
@@ -671,13 +684,13 @@ public final class BodyHit implements Attack {
 
         /**
          * Runs once, right before the hit is written to the pool, and only then: never for a voided or an absorbed
-         * hit, never in classic mode (no hit is written there). This is where a struck victim shows what it shows. By
-         * default (2026-12-03) it shows the vanilla hurt with an attacker-less source, as a knife stab does, which
-         * tells nothing about who struck; a weapon that shows its own feedback replaces that here, and one that
-         * shows none says {@link #withoutHurtShown()}. It must not touch the pool or kill.
-         * 在这一击写入血量池之前执行一次，且仅在那时执行：无效或被吸收的受击不会执行，原模式下也从不执行（那里没有受击写入）。被击中
-         * 的受害者在这里做出它的表现。默认（2026-12-03）表现来源不带攻击者的原版受击，与小刀刺击相同，不透露出手者是谁；自有表现的
-         * 武器在此替换它，什么都不表现的武器调用 {@link #withoutHurtShown()}。它不得触碰血量池，也不得击杀。
+         * hit, never in classic mode (no hit is written there); after the vanilla hurt the hit shows by default
+         * ({@link #withoutHurtShown()}). This is where a caller shows what else a struck victim shows (the bat's push),
+         * or, after {@link #withoutHurtShown()}, its own hurt instead (the rope's choke). It must not touch the pool or
+         * kill.
+         * 在这一击写入血量池之前执行一次，且仅在那时执行：无效或被吸收的受击不会执行，原模式下也从不执行（那里没有受击写入）；
+         * 在这一击默认表现的原版受击之后执行（{@link #withoutHurtShown()}）。调用方在这里做出被击中的受害者另外应有的表现（球棒的
+         * 击退），或在 {@link #withoutHurtShown()} 之后改为自己的受击表现（绳索的勒颈）。它不得触碰血量池，也不得击杀。
          */
         public Builder onLanding(Runnable shown) {
             this.onLanding = Objects.requireNonNull(shown, "shown");
@@ -685,12 +698,33 @@ public final class BodyHit implements Attack {
         }
 
         /**
-         * The victim shows nothing when this hit lands (vanilla damage, which shows its own hurt; a condition; the older
-         * entries of {@link BodyDamageService}). / 这一击落下时受害者不做任何表现（自带受击表现的原版伤害、伤病状态、
-         * {@link BodyDamageService} 原有的几个入口）。
+         * The hit shows no vanilla hurt when it lands. By default every hit shows it as {@code LivingEntity.damage}
+         * would have (owner 2026-12-03: every damage in health mode, a broken leg's strain too, sounds and looks like
+         * vanilla damage; {@code BodyHurt}): the hurt packet, the camera tilt towards {@link #from} for a source vanilla
+         * knocks back with, and the hurt sound for everybody around; nothing changes on the server (no hurt cooldown,
+         * no knockback). Only these say otherwise: vanilla damage, which shows its own; a condition that takes nothing
+         * ({@link BodyDamageService#damageByCondition}); and the rope, whose choke shows its own in {@link #onLanding}
+         * (the victim's hurt packet and the public choke sound, a drowning hurt).
+         * 这一击落下时不表现原版受击。默认情况下每一击都像 {@code LivingEntity.damage} 本会表现的那样表现它（所有者 2026-12-03：
+         * 血量模式下的每一种伤害，包括骨折的腿的劳损，听起来、看起来都像原版伤害；{@code BodyHurt}）：受击数据包，对原版会造成击退
+         * 的来源朝 {@link #from} 倾斜镜头，以及给周围每个人的受击音；服务端什么都不改变（没有受击冷却，没有击退）。只有以下几种另行
+         * 说明：自带受击表现的原版伤害；什么都没扣到的伤病状态（{@link BodyDamageService#damageByCondition}）；以及绳索，其勒颈在
+         * {@link #onLanding} 中做出自己的表现（受害者的受击数据包与公开的窒息声，即溺水受击音）。
          */
         public Builder withoutHurtShown() {
-            this.onLanding = NOTHING;
+            this.showsHurt = false;
+            return this;
+        }
+
+        /**
+         * The vanilla hurt without the hurt sound, for a blow whose sound vanilla's {@code damage} has already played to
+         * everybody around (a hit vanilla's shield blocked, landed again by an {@code AttackRepeat}).
+         * 不带受击音的原版受击，用于原版的 {@code damage} 已经向周围每个人播放过受击音的打击（被原版盾牌挡下、又由
+         * {@code AttackRepeat} 再落一次的受击）。
+         */
+        Builder showingHurtHeardAlready() {
+            this.showsHurt = true;
+            this.hurtSound = false;
             return this;
         }
 

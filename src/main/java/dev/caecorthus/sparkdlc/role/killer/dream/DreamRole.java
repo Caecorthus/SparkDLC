@@ -318,7 +318,6 @@ public final class DreamRole {
         Attacks.strike(BodyHit
                 .of(victim, world.getDamageSources().arrow(arrow, shooter), shooter, ARROW_DEATH)
                 .onProjectile(arrow.getPos(), arrow.getVelocity(), RoundBowItem.ARROW_DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
                 .build(), () -> GameFunctions.killPlayer(victim, true, shooter, ARROW_DEATH));
     }
 
@@ -348,7 +347,6 @@ public final class DreamRole {
             Attacks.strike(BodyHit
                     .of(victim, world.getDamageSources().playerAttack(shooter), shooter, AXE_DEATH)
                     .onLook(shooter, AXE_DAMAGE)
-                    .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
                     .whenVictimDies(() -> axeKill(shooter, victim))
                     .build(), () -> GameFunctions.killPlayer(victim, true, shooter, AXE_DEATH));
         }

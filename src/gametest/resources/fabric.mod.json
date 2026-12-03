@@ -42,6 +42,7 @@
       "dev.caecorthus.sparkdlc.gametest.KnifeBladeGameTest",
       "dev.caecorthus.sparkdlc.gametest.BlastBodyDamageGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyHitGameTest",
+      "dev.caecorthus.sparkdlc.gametest.BodyHurtGameTest",
       "dev.caecorthus.sparkdlc.gametest.ShieldHitGameTest",
       "dev.caecorthus.sparkdlc.gametest.ProtectionHitRulesGameTest",
       "dev.caecorthus.sparkdlc.gametest.SecondStrikeHitGameTest",

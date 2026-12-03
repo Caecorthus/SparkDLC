@@ -251,7 +251,6 @@ public final class MagicianPlaybackActionExecutor {
                         deathReason)
                 .on(EnumSet.of(part), damage)
                 .from(start)
-                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
                 .whenVictimDies(record)
                 .build(), standIn, () -> GameFunctions.killPlayer(target, true, owner, deathReason));
     }

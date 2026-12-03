@@ -19,8 +19,9 @@ import net.minecraft.util.math.Vec3d;
  *
  * <p>A shot is the shooter's: the hit's killer is the shooter, its death reason is the gun's own object, the source
  * is a player attack of the shooter (armour applies), the origin is the shooter's eyes (the Democracy Shield's front
- * and the Rys-T read it), and a shot that lands on the pool shows the hit's default vanilla hurt with an attacker-less
- * source, as a stab does. No pierce unless the gun declares one.</p>
+ * and the Rys-T read it), and a shot that lands on the pool shows the hit's default vanilla hurt as a stab does: the hurt
+ * packet with an attacker-less source, the camera tilt towards the shooter's eyes, the hurt sound for everybody
+ * around ({@code health.BodyHurt}). No pierce unless the gun declares one.</p>
  *
  * 作为一次攻击的即时射线枪击，用于自身接收器已经判定击中了某名玩家的枪（Wathe 的左轮与德林加、Niko 连射、NoellesRoles 的猎魔枪、
  * 救世主、强盗与连环杀手的手枪）。仅服务端；不涉及任何职业。枪保留自己的选目标、否决、弹药、音效与冷却；原先调用
@@ -30,7 +31,8 @@ import net.minecraft.util.math.Vec3d;
  * {@code outright} 构造，使它在两种模式下都保持一贯的击杀。
  *
  * <p>一枪归射手：这一击的凶手是射手，死因是枪自己的那个对象，来源是射手的玩家攻击（计入护甲），来源位置是射手的眼睛（民主盾牌
- * 的正面判定与 Rys-T 都会读取），落到血量池上的一枪以受击默认的、无攻击者来源的原版受击表现，与刺击相同。除非枪自己声明，否则不穿透。</p>
+ * 的正面判定与 Rys-T 都会读取），落到血量池上的一枪与刺击一样表现受击默认的原版受击：使用无攻击者来源的受击数据包，镜头朝射手的眼睛倾斜，给周围每个人的
+ * 受击音（{@code health.BodyHurt}）。除非枪自己声明，否则不穿透。</p>
  */
 public final class GunBodyShot {
     private GunBodyShot() {

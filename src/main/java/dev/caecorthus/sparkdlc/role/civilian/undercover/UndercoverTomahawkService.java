@@ -207,7 +207,6 @@ public final class UndercoverTomahawkService {
         BladeStrike.strike(BodyHit
                 .of(victim, world.getDamageSources().playerAttack(attacker), attacker, DEATH_REASON)
                 .onLook(attacker, MeleeAttackDamage.of(held))
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
                 .whenKillIsPaid(killCooldown)
                 .whenVictimDies(innocentKill)
                 .build(), crowPos != null, () -> GameFunctions.killPlayer(victim, true, attacker, DEATH_REASON));

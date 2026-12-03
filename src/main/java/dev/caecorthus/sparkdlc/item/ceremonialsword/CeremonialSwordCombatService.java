@@ -206,8 +206,6 @@ public final class CeremonialSwordCombatService {
                                     attacker.getServerWorld().getDamageSources().playerAttack(attacker), attacker,
                                     SparkDlcDeathReasons.CEREMONIAL_BLADE), attacker, target)
                     .piercing(Integer.MAX_VALUE)
-                    .onLanding(() -> attacker.getServerWorld().sendEntityDamage(target,
-                            attacker.getServerWorld().getDamageSources().generic()))
                     .build(), blow.outright(), () -> GameFunctions.killPlayer(target, true, attacker,
                     SparkDlcDeathReasons.CEREMONIAL_BLADE));
             // A non-final kill (e.g. a Depression fake death) never reaches AFTER, which would leave the sword

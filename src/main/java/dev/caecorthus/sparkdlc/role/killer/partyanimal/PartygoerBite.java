@@ -63,7 +63,6 @@ public final class PartygoerBite {
                 .of(prey, world.getDamageSources().mobAttack(body), killer, PartyAnimalRules.DEATH_REASON_EATEN)
                 .on(WHOLE_BODY, PartyAnimalRules.BITE_DAMAGE)
                 .from(body.getEyePos())
-                .onLanding(() -> world.sendEntityDamage(prey, world.getDamageSources().generic()))
                 .build(), () -> GameFunctions.killPlayer(prey, false, killer, PartyAnimalRules.DEATH_REASON_EATEN,
                 false));
     }

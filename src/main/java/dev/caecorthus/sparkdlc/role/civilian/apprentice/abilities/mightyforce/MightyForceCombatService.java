@@ -199,7 +199,6 @@ public final class MightyForceCombatService {
                 .of(target, world.getDamageSources().playerAttack(attacker), attacker,
                         SparkDlcDeathReasons.MIGHTY_FORCE)
                 .onLook(attacker, MightyForceAbility.HIT_DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
                 .whenVictimDies(() -> punishMisfire(attacker, target, game, attackerFaction, victimFaction,
                         deadBefore, sherryStrike))
                 .build(), standIn,

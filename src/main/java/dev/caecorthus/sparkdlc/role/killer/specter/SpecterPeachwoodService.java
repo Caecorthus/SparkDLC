@@ -335,7 +335,7 @@ public final class SpecterPeachwoodService {
                         .of(victim, serverWorld.getDamageSources().playerAttack(attacker), attacker,
                                 GameConstants.DeathReasons.KNIFE)
                         .onLook(attacker, MeleeAttackDamage.of(stack))
-                        .onLanding(() -> serverWorld.sendEntityDamage(victim, serverWorld.getDamageSources().generic()))
+                        .showingHurt()
                         .build(), kill);
             } else {
                 kill.run();

@@ -177,7 +177,7 @@ public final class MurderousWitchDeathRayService {
                 .of(target, world.getDamageSources().create(DamageTypes.PLAYER_ATTACK, null, caster), caster,
                         SparkDlcDeathReasons.PIERCED_BY_RAY)
                 .onRay(caster, start, end, MurderousWitchDeathRayRules.DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                .showingHurt()
                 .build(), kill);
     }
 

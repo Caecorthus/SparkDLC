@@ -82,6 +82,8 @@ public final class BodyHit {
     private final int pierce;
     private final boolean ignoresShields;
     private final Runnable onLanding;
+    private final boolean showsHurt;
+    private final boolean hurtSound;
     /** Vanilla points on each part, indexed by {@link BodyPart#ordinal()}. / 各部位上的原版点数，以 {@link BodyPart#ordinal()} 为下标。 */
     private final float[] amounts;
     private final float amount;
@@ -103,6 +105,8 @@ public final class BodyHit {
         this.pierce = builder.pierce;
         this.ignoresShields = builder.ignoresShields;
         this.onLanding = builder.onLanding;
+        this.showsHurt = builder.showsHurt;
+        this.hurtSound = builder.hurtSound;
         this.amounts = amounts;
         this.amount = amount;
         this.sharedTargets = builder.sharedTargets;
@@ -228,7 +232,24 @@ public final class BodyHit {
         return conditionPoints == null ? null : conditionPoints.clone();
     }
 
+    /**
+     * The landing's presentation, right before the hit is written: the vanilla hurt first when the hit shows one
+     * ({@link Builder#showingHurt}), then the caller's own {@link Builder#onLanding}.
+     * 落下时的表现，在这一击写入之前：这一击表现受击时先表现原版受击（{@link Builder#showingHurt}），再执行调用方自己的
+     * {@link Builder#onLanding}。
+     */
+    /**
+     * Whether the vanilla hurt this hit shows includes the hurt sound for the players around. / 这一击表现的原版受击
+     * 是否包括给周围玩家的受击音。
+     */
+    boolean hurtSound() {
+        return hurtSound;
+    }
+
     void runOnLanding() {
+        if (showsHurt) {
+            BodyHurt.show(this);
+        }
         onLanding.run();
     }
 
@@ -279,6 +300,8 @@ public final class BodyHit {
         private int pierce;
         private boolean ignoresShields;
         private Runnable onLanding = NOTHING;
+        private boolean showsHurt;
+        private boolean hurtSound;
         private @Nullable Set<BodyPart> sharedTargets;
         private int sharedPoints;
         private float sharedAmount;
@@ -494,13 +517,45 @@ public final class BodyHit {
 
         /**
          * Runs once, right before the hit is written to the pool, and only then: never for a voided or an absorbed
-         * hit. This is where a caller shows what a struck victim shows (the hurt packet). It must not touch the
-         * pool or kill.
-         * 在这一击写入血量池之前执行一次，且仅在那时执行：无效或被吸收的受击不会执行。调用方在这里做出被击中的受害者应有的表现
-         * （受击数据包）。它不得触碰血量池，也不得击杀。
+         * hit; after the vanilla hurt when the hit shows one ({@link #showingHurt}). This is where a caller shows what
+         * else a struck victim shows (the bat's push). It must not touch the pool or kill.
+         * 在这一击写入血量池之前执行一次，且仅在那时执行：无效或被吸收的受击不会执行；这一击表现受击时在原版受击之后执行
+         * （{@link #showingHurt}）。调用方在这里做出被击中的受害者另外应有的表现（球棒的击退）。它不得触碰血量池，也不得击杀。
          */
         public Builder onLanding(Runnable shown) {
             this.onLanding = Objects.requireNonNull(shown, "shown");
+            return this;
+        }
+
+        /**
+         * The hit shows vanilla's hurt when it lands, as {@code LivingEntity.damage} would have shown it: the hurt
+         * packet, the camera tilt towards {@link #from} for a source vanilla knocks back with, and the hurt sound for
+         * everybody around ({@code BodyHurt}). Every hit that lands without going through {@code damage} shows it
+         * (owner 2026-12-03): a weapon's, a condition's ({@link BodyDamageService#damageByCondition}), the older
+         * entries of {@link BodyDamageService}. The one exception is the rope, whose choke keeps its own (the victim's
+         * hurt packet and the public choke sound, a drowning hurt). Like {@link #onLanding}, never for a voided or an
+         * absorbed hit. Nothing on the server changes (no hurt cooldown, no knockback).
+         * 这一击落下时表现原版受击，与 {@code LivingEntity.damage} 本会表现的一样：受击数据包，对原版会造成击退的来源朝 {@link #from}
+         * 倾斜镜头，以及给周围每个人的受击音（{@code BodyHurt}）。每一次不经过 {@code damage} 而落下的受击都表现它（所有者
+         * 2026-12-03）：武器的、伤病状态的（{@link BodyDamageService#damageByCondition}）、{@link BodyDamageService} 原有的入口。
+         * 唯一的例外是绳索，其勒颈保留自己的表现（受害者的受击数据包与公开的窒息声，即溺水受击音）。与 {@link #onLanding} 一样，
+         * 无效或被吸收的受击不会表现。服务端什么都不改变（没有受击冷却，没有击退）。
+         */
+        public Builder showingHurt() {
+            this.showsHurt = true;
+            this.hurtSound = true;
+            return this;
+        }
+
+        /**
+         * {@link #showingHurt} without the hurt sound, for a blow whose sound vanilla's {@code damage} has already
+         * played to everybody around (a hit vanilla's shield blocked, landed again by a {@link BodyHitRepeat}).
+         * 不带受击音的 {@link #showingHurt}，用于原版的 {@code damage} 已经向周围每个人播放过受击音的打击（被原版盾牌挡下、又由
+         * {@link BodyHitRepeat} 再落一次的受击）。
+         */
+        Builder showingHurtHeardAlready() {
+            this.showsHurt = true;
+            this.hurtSound = false;
             return this;
         }
 

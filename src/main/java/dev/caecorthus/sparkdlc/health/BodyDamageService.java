@@ -321,7 +321,7 @@ public final class BodyDamageService {
         VanillaHit hit = vanillaHitOf(victim, source);
         float landing = hit == null ? amount : Math.min(amount, hit.amount());
         if (BodyDamageRules.fromVanilla(landing) > 0 && !victim.isInvulnerableTo(source)) {
-            BodyHit blow = vanillaBlow(victim, source, landing, hit);
+            BodyHit blow = vanillaBlow(victim, source, landing, hit).build();
             if (hit == null) {
                 land(blow);
             } else {
@@ -366,8 +366,9 @@ public final class BodyDamageService {
      *     instead: its whole amount is multiplied, turned into body points once and shared as before, so a small hit
      *     spread over several parts is not rounded up to a point per part. Scaled down to nothing, it is
      *     {@code VOIDED}.</li>
-     *     <li>The pool is remembered, {@code onLanding} runs, the hit is written through the armour and the pieces
-     *     wear. A pool that is not lethal afterwards: {@link BodyHitOutcome#WOUNDED}.</li>
+     *     <li>The pool is remembered, the vanilla hurt shows ({@link BodyHit.Builder#showingHurt}) and
+     *     {@code onLanding} runs, the hit is written through the armour and the pieces wear. A pool that is not
+     *     lethal afterwards: {@link BodyHitOutcome#WOUNDED}.</li>
      *     <li>A lethal pool: {@code kill} runs, inside {@link BodyHitScope} if the shields were asked about the hit.
      *     It is the caller's own kill call for this victim, expected to be
      *     {@code GameFunctions.killPlayer(victim, …, hit.killer(), hit.deathReason())} with these same objects.</li>
@@ -400,8 +401,8 @@ public final class BodyDamageService {
      *     就是按这些数值、各落各部位的一击，护甲公式与损耗看到的都是削弱后的数值。分担式受击（{@link BodyHit.Builder#on}、
      *     {@link BodyHit.Builder#unarmored}）在每个部位上的系数都相同时（原版抗性提升）仍保持分担：其总量乘以系数、只换算一次部位
      *     点数，再照常分担，因此分摊到多个部位的小额受击不会被每个部位各进位到 1 点。被缩放到零时为 {@code VOIDED}。</li>
-     *     <li>记下血量池，执行 {@code onLanding}，这一击经护甲写入，穿戴物损耗。之后血量池未致死：
-     *     {@link BodyHitOutcome#WOUNDED}。</li>
+     *     <li>记下血量池，表现原版受击（{@link BodyHit.Builder#showingHurt}）并执行 {@code onLanding}，这一击经护甲写入，
+     *     穿戴物损耗。之后血量池未致死：{@link BodyHitOutcome#WOUNDED}。</li>
      *     <li>血量池致死：执行 {@code kill}；若护盾曾就这一击被询问，则在 {@link BodyHitScope} 之内执行。它是调用方针对这名
      *     受害者自己的击杀调用，应当是使用这同一组对象的
      *     {@code GameFunctions.killPlayer(victim, …, hit.killer(), hit.deathReason())}。</li>
@@ -513,17 +514,38 @@ public final class BodyDamageService {
      * {@link BodyPart#ordinal()}), contained, asked of no rule ({@link BodyHit.Builder#asCondition}), with the
      * ordinary Wathe kill {@code GameFunctions.killPlayer(victim, true, killer, deathReason)} when the pool is lethal
      * afterwards, rolled back like any hit when that kill is taken back. {@code killer} is who is credited with such a
-     * death (null: nobody). Not gated ({@link #applies}).
+     * death (null: nobody). It shows vanilla's hurt ({@link BodyHit.Builder#showingHurt}; owner 2026-12-03: a broken
+     * leg's strain sounds and looks like vanilla damage), with no camera direction, as vanilla's generic damage,
+     * whenever it takes something from the pool: a tick on parts that are all at 0 already shows nothing. Not gated
+     * ({@link #applies}).
      * {@code victim} 所受的伤病状态伤害：每个部位 {@code points} 中的部位伤害点数（以 {@link BodyPart#ordinal()} 为下标），受限
      * 写入，不询问任何规则（{@link BodyHit.Builder#asCondition}）；之后血量池若处于致死状态，则以普通的 Wathe 击杀
      * {@code GameFunctions.killPlayer(victim, true, killer, deathReason)} 击杀，击杀被取消时与任何受击一样回滚。{@code killer}
-     * 是这种死亡记在谁名下（null：无人）。不做开关判断（{@link #applies}）。
+     * 是这种死亡记在谁名下（null：无人）。只要它从血量池中扣掉了东西，就表现原版受击（{@link BodyHit.Builder#showingHurt}；所有者
+     * 2026-12-03：骨折的腿的劳损听起来、看起来都要像原版伤害），与原版的 generic 伤害一样不带镜头方向；落在全部已为 0 的部位上的一跳
+     * 什么都不表现。不做开关判断（{@link #applies}）。
      */
     public static BodyHitOutcome damageByCondition(ServerPlayerEntity victim, int[] points,
                                                    @Nullable ServerPlayerEntity killer, Identifier deathReason) {
-        return land(BodyHit.of(victim, victim.getDamageSources().generic(), killer, deathReason)
-                .asCondition(points)
-                .build());
+        BodyHit.Builder hit = BodyHit.of(victim, victim.getDamageSources().generic(), killer, deathReason)
+                .asCondition(points);
+        if (takesAnything(BodyHealthComponent.KEY.get(victim), points)) {
+            hit.showingHurt();
+        }
+        return land(hit.build());
+    }
+
+    /**
+     * Whether contained condition damage of {@code points} takes anything from {@code pool}: some part it names is
+     * above 0. / 受限写入的 {@code points} 伤病状态伤害是否会从 {@code pool} 中扣掉任何东西：它指明的某个部位高于 0。
+     */
+    private static boolean takesAnything(BodyHealthComponent pool, int[] points) {
+        for (int part = 0; part < PART_COUNT; part++) {
+            if (points[part] > 0 && pool.health(PARTS[part]) > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -636,12 +658,17 @@ public final class BodyDamageService {
      * {@link BodyHitRepeat} says so, the same blow lands once more through {@link #land(BodyHit)}, where the shield,
      * if it still stands, is asked again like every other. Returns what became of it, {@link BodyHitOutcome#ABSORBED}
      * when nothing repeats it. Not gated: the caller asks {@link #applies} first. {@code amount} is what vanilla was
-     * dealing; a hit a {@link VanillaHitRule} covers is worth at most the rule's amount.
+     * dealing; a hit a {@link VanillaHitRule} covers is worth at most the rule's amount. A repeat that lands shows
+     * the hurt the block did not show, the hurt packet and the camera tilt, but no hurt sound: vanilla's
+     * {@code damage} already played that to everybody around for the blocked hit
+     * ({@link BodyHit.Builder#showingHurtHeardAlready}).
      * {@code victim} 所受、刚被原版自身举起的盾挡下的一次原版受击（民主盾牌的 {@code BLOCK} 使用动作，在到达
      * {@code applyDamage} 之前），作为一次被盾整个接下的受击：当某条 {@link BodyHitRepeat} 这样说时，同一击经
      * {@link #land(BodyHit)} 再落一次，盾若仍在，就和其他护盾一样被再次询问。返回它的结局；没有规则重复它时为
      * {@link BodyHitOutcome#ABSORBED}。不做开关判断：调用方先询问 {@link #applies}。{@code amount} 是原版本要造成的伤害；
-     * {@link VanillaHitRule} 涉及的受击至多按规则给出的数值计算。
+     * {@link VanillaHitRule} 涉及的受击至多按规则给出的数值计算。落下的重复一击补上格挡没有表现的受击，即受击数据包与镜头倾斜，
+     * 但不播受击音：原版的 {@code damage} 已经为被挡下的那一击向周围每个人播放过了
+     * （{@link BodyHit.Builder#showingHurtHeardAlready}）。
      */
     public static BodyHitOutcome landAfterVanillaBlock(ServerPlayerEntity victim, DamageSource source, float amount) {
         VanillaHit named = vanillaHitOf(victim, source);
@@ -649,7 +676,7 @@ public final class BodyDamageService {
         if (BodyDamageRules.fromVanilla(landing) <= 0 || victim.isInvulnerableTo(source)) {
             return BodyHitOutcome.ABSORBED;
         }
-        BodyHit hit = vanillaBlow(victim, source, landing, named);
+        BodyHit hit = vanillaBlow(victim, source, landing, named).showingHurtHeardAlready().build();
         if (REPEATING.get() || !hit.offeredToShields() || !repeats(hit)) {
             return BodyHitOutcome.ABSORBED;
         }
@@ -666,19 +693,21 @@ public final class BodyDamageService {
     /**
      * The hit a vanilla blow of {@code landing} makes ({@link #onVanillaDamage}): its attacking player as killer, the
      * parts the source strikes, the source's position as origin; the rule's death reason, or
-     * {@code wathe:vanilla_death} and no weapon identity when no rule covers it.
+     * {@code wathe:vanilla_death} and no weapon identity when no rule covers it. It shows no hurt of its own: vanilla's
+     * {@code damage} shows it.
      * 一次 {@code landing} 的原版打击构成的受击（{@link #onVanillaDamage}）：发起攻击的玩家为凶手，来源击中的部位，来源位置
-     * 为来源点；死因取规则的死因，没有规则涉及时为 {@code wathe:vanilla_death} 且不带武器身份。
+     * 为来源点；死因取规则的死因，没有规则涉及时为 {@code wathe:vanilla_death} 且不带武器身份。它自身不表现受击：由原版的
+     * {@code damage} 表现。
      */
-    private static BodyHit vanillaBlow(ServerPlayerEntity victim, DamageSource source, float landing,
-                                       @Nullable VanillaHit named) {
+    private static BodyHit.Builder vanillaBlow(ServerPlayerEntity victim, DamageSource source, float landing,
+                                               @Nullable VanillaHit named) {
         ServerPlayerEntity killer = source.getAttacker() instanceof ServerPlayerEntity attacker
                 && attacker != victim ? attacker : null;
         Identifier deathReason = named == null ? GameConstants.DeathReasons.VANILLA_DEATH : named.deathReason();
         BodyHit.Builder blow = BodyHit.of(victim, source, killer, deathReason)
                 .on(targetsOf(victim, source), landing)
                 .from(source.getPosition());
-        return named == null ? blow.withoutWeapon().build() : blow.build();
+        return named == null ? blow.withoutWeapon() : blow;
     }
 
     /** A lethal hit whose kill somebody else makes later. / 击杀由他人稍后发起的一次致死受击。 */
@@ -703,16 +732,19 @@ public final class BodyDamageService {
      * armour: the points land as they are and nothing worn wears ({@link #damageThroughArmor} is the armoured hit).
      * Not gated: the caller decides whether health mode applies ({@link #applies}). A hit like any other
      * ({@link #land(BodyHit, Runnable)}, with a generic damage source and a weapon identity): the rules are asked
-     * first and the outcome says what happened.
+     * first and the outcome says what happened. It shows vanilla's hurt when it lands
+     * ({@link BodyHit.Builder#showingHurt}), as the two entries below do.
      * 对 {@code victim} 的 {@code targets} 造成 {@code damage} 点伤害（{@link BodyDamageRules#apply}），之后血量池若处于致死
      * 状态，则以 {@code GameFunctions.killPlayer(victim, true, killer, deathReason)} 击杀。不计护甲：这些点数原样落下，穿戴物
      * 也不损耗（带护甲的受击见 {@link #damageThroughArmor}）。不做开关判断：是否适用血量模式由调用方决定（{@link #applies}）。
      * 与其他受击一样（{@link #land(BodyHit, Runnable)}，使用通用伤害来源并带武器身份）：先询问规则，返回值说明发生了什么。
+     * 落下时表现原版受击（{@link BodyHit.Builder#showingHurt}），下面两个入口同样如此。
      */
     public static BodyHitOutcome damage(ServerPlayerEntity victim, Set<BodyPart> targets, int damage,
                                         @Nullable ServerPlayerEntity killer, Identifier deathReason) {
         return land(BodyHit.of(victim, victim.getDamageSources().generic(), killer, deathReason)
                 .unarmored(targets, damage)
+                .showingHurt()
                 .build());
     }
 
@@ -740,7 +772,7 @@ public final class BodyDamageService {
     public static BodyHitOutcome damageThroughArmor(ServerPlayerEntity victim, Set<BodyPart> targets, float amount,
                                                     DamageSource source, @Nullable ServerPlayerEntity killer,
                                                     Identifier deathReason) {
-        return land(BodyHit.of(victim, source, killer, deathReason).on(targets, amount).build());
+        return land(BodyHit.of(victim, source, killer, deathReason).on(targets, amount).showingHurt().build());
     }
 
     /**
@@ -784,7 +816,7 @@ public final class BodyDamageService {
     public static BodyHitOutcome damageEachPartThroughArmor(ServerPlayerEntity victim, float[] amounts,
                                                             DamageSource source, @Nullable ServerPlayerEntity killer,
                                                             Identifier deathReason, Runnable kill) {
-        return land(BodyHit.of(victim, source, killer, deathReason).onEachPart(amounts).build(), kill);
+        return land(BodyHit.of(victim, source, killer, deathReason).onEachPart(amounts).showingHurt().build(), kill);
     }
 
     /**

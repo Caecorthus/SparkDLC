@@ -73,7 +73,7 @@ public final class ThrowingAxeBlow {
         BodyDamageService.land(BodyHit
                 .of(victim, world.getDamageSources().thrown(axe, killer), killer, deathReason)
                 .onProjectile(axe.getPos(), flight, ThrowingAxeRules.DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .showingHurt()
                 .build(), kill);
     }
 }

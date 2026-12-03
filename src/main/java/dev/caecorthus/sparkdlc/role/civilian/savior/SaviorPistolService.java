@@ -239,7 +239,7 @@ public final class SaviorPistolService {
                 .of(target, world.getDamageSources().playerAttack(shooter), shooter, SaviorRules.PISTOL_DEATH_REASON)
                 .onLook(shooter, SaviorRules.PISTOL_SHOT_DAMAGE)
                 .piercing(SaviorRules.PISTOL_SHIELD_LAYERS_PIERCED)
-                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                .showingHurt()
                 .build(), () -> SaviorRules.settleKill(target, shooter, SaviorRules.PISTOL_DEATH_REASON));
         if (!custom && !backfire && !innocent) {
             return;

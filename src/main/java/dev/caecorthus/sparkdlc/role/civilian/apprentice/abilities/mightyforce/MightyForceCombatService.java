@@ -198,7 +198,7 @@ public final class MightyForceCombatService {
                     .of(target, world.getDamageSources().playerAttack(attacker), attacker,
                             SparkDlcDeathReasons.MIGHTY_FORCE)
                     .onLook(attacker, MightyForceAbility.HIT_DAMAGE)
-                    .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                    .showingHurt()
                     .build(), kill);
             // A misfire's consequences follow only a real death (owner 2026-11-30), never a wound or a hit a shield
             // took. / 误杀的后果只跟随真正的死亡（所有者 2026-11-30），伤势或被护盾接下的受击绝不触发。

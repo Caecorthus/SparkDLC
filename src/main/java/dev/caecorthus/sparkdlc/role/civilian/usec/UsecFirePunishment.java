@@ -163,7 +163,7 @@ final class UsecFirePunishment {
                 .onRay(shooter, start, end, ammo.bodyDamage())
                 .from(eyes)
                 .piercing(budget)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .showingHurt()
                 .build();
         BodyHitOutcome[] outcome = {BodyHitOutcome.VOIDED};
         UsecShieldPierce.run(shooter.getUuid(), victim.getUuid(), ammo, budget,

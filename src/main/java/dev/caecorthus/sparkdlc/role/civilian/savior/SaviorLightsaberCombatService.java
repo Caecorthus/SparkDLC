@@ -267,7 +267,7 @@ public final class SaviorLightsaberCombatService {
                         SaviorRules.LIGHTSABER_DEATH_REASON)
                 .onLook(attacker, MeleeAttackDamage.of(stack))
                 .piercing(SaviorRules.LIGHTSABER_PIERCE_LAYERS)
-                .onLanding(() -> serverWorld.sendEntityDamage(victim, serverWorld.getDamageSources().generic()))
+                .showingHurt()
                 .build(), kill);
         // A strike the victim survived owes both for the day the victim dies of the bleeding it caused (owner
         // 2026-12-02): the punishment decided above, which still does nothing for a holder who no longer carries the

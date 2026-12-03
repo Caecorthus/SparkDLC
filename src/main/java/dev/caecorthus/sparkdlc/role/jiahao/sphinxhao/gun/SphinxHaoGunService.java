@@ -282,7 +282,7 @@ public final class SphinxHaoGunService {
                 .of(victim, world.getDamageSources().playerAttack(shooter), shooter,
                         SparkDlcDeathReasons.SPHINX_HAO_FIST)
                 .onRay(shooter, start, rayEnd, SphinxHaoGunRules.FIST_DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .showingHurt()
                 .build(), kill);
         return SphinxHaoGunRules.outcome(true, aliveBefore, game.isPlayerDead(victim.getUuid()),
                 SparkTraitsApi.isLastStandDeathIntercepted(victim), landed == BodyHitOutcome.WOUNDED);

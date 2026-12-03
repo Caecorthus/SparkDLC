@@ -428,7 +428,7 @@ public final class DoubleBarrelShotgunItem extends Item {
                 .of(victim, world.getDamageSources().playerAttack(shooter), shooter, GameConstants.DeathReasons.GUN)
                 .onEachPart(amounts)
                 .from(shooter.getEyePos())
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .showingHurt()
                 .build(), () -> GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN));
     }
 

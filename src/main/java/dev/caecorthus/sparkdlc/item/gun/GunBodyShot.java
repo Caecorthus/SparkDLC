@@ -124,6 +124,6 @@ public final class GunBodyShot {
                                            Identifier deathReason) {
         ServerWorld world = victim.getServerWorld();
         return BodyHit.of(victim, world.getDamageSources().playerAttack(shooter), shooter, deathReason)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()));
+                .showingHurt();
     }
 }

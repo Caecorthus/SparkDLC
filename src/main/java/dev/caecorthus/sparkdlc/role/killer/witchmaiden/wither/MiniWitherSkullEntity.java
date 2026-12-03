@@ -330,7 +330,7 @@ public class MiniWitherSkullEntity extends ThrownEntity {
                         SparkDlcDeathReasons.CRIMSON_WITHER_SKULL)
                 .on(EnumSet.of(part), MiniWitherRules.CRIMSON_SKULL_DAMAGE)
                 .from(from.subtract(to.subtract(from)))
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .showingHurt()
                 .build(), kill);
     }
 

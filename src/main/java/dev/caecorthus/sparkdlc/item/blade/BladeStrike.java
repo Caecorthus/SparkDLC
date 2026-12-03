@@ -32,8 +32,9 @@ import java.util.EnumSet;
  *
  * <p>A stab does not go through {@code LivingEntity.damage}: the victim's hurt invulnerability neither stops it nor
  * is started by it, and it does not knock back, so stabs can follow each other. What that call would have done and
- * still matters is done here: the hurt animation and sound (the vanilla hurt packet, with an attacker-less source so
- * that nothing about the striker is sent). The Last Escape window of either player, which that call refused, is an
+ * still matters is done here: the vanilla hurt ({@code BodyHit.Builder.showingHurt}: the hurt packet with an
+ * attacker-less source, which names no striker; the victim's camera tilt towards the ray's start, as vanilla tilts
+ * towards an attacker; the hurt sound for everybody around). The Last Escape window of either player, which that call refused, is an
  * immunity of the health feature now and voids the blow like any other hit. Whatever else answers a stab before it
  * lands in the weapon's own path (a parry, a role's target limits, the packet guards) stays where it is, ahead of
  * this call.</p>
@@ -57,7 +58,8 @@ import java.util.EnumSet;
  * 配置规定的刺击伤害，并经过受害者的护甲。之后只有在 {@link Result#costsAKill()} 时，武器才支付一次击杀的代价（冷却、计次）。</p>
  *
  * <p>刺击不经过 {@code LivingEntity.damage}：受害者的受击无敌既挡不住它，也不会因它而开始，并且没有击退，因此可以连续刺出。
- * 那次调用本会做而仍然重要的事在这里补上：受击动画与音效（原版受击数据包，使用无攻击者的来源，不发送任何关于出手者的信息）。
+ * 那次调用本会做而仍然重要的事在这里补上：原版受击（{@code BodyHit.Builder.showingHurt}：使用无攻击者来源的受击数据包，不点名
+ * 出手者；受害者的镜头朝射线起点倾斜，正如原版朝攻击者倾斜；给周围每个人的受击音）。
  * 那次调用会拒绝的任一方的脱险窗口，如今是血量功能的一项免疫，与其他受击一样把这一击判为无效。武器自身路径中其余在刺击落下之前
  * 作答的逻辑（格挡、职业的目标限制、数据包守卫）仍留在原处，即本调用之前的位置。</p>
  *
@@ -261,7 +263,7 @@ public final class BladeStrike {
                 .of(victim, world.getDamageSources().playerAttack(attacker), attacker, profile.deathReason())
                 .on(EnumSet.of(part), profile.stabDamage())
                 .from(start)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .showingHurt()
                 .build(), kill);
         Result result = Result.of(outcome);
         if (result.costsAKill()) {

@@ -286,7 +286,7 @@ public final class M1903A4Combat {
             BodyDamageService.land(BodyHit
                     .of(victim, world.getDamageSources().playerAttack(shooter), shooter, GameConstants.DeathReasons.GUN)
                     .onRay(shooter, start, rayEnd, damage)
-                    .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                    .showingHurt()
                     .build(), kill);
         }
         return M1903A4Rules.confirmsKill(true, aliveBefore, game.isPlayerDead(victim.getUuid()),

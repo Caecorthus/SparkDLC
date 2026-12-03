@@ -143,7 +143,7 @@ public final class SerialPistolShotService {
                         .of(target, world.getDamageSources().playerAttack(shooter), shooter,
                                 GameConstants.DeathReasons.GUN)
                         .onLook(shooter, SerialKillerConstants.PISTOL_SHOT_DAMAGE)
-                        .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                        .showingHurt()
                         .build(), () -> GameFunctions.killPlayer(target, true, shooter, GameConstants.DeathReasons.GUN));
                 if (punishResult != null && punishResult.hasCustomPunishment()) {
                     // Also for a target who bleeds out of this shot later (owner 2026-12-02). / 之后因这一枪流血而死的目标

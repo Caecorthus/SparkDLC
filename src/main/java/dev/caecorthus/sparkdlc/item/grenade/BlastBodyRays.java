@@ -29,8 +29,10 @@ import java.util.Map;
  * call; nothing is written to the pool before it. There the registered immunities and shields are asked about the
  * whole hit first: one they void or absorb does nothing to the victim, shows no hurt and reaches no kill call, and
  * a blast has no attacker-side cost to pay for it. The kill call runs only when the hit leaves the pool lethal, so
- * a victim who survives is never handed to it. A struck victim shows a hurt as for a knife stab: the vanilla hurt
- * packet with an attacker-less source, which tells nothing about who threw the blast.</p>
+ * a victim who survives is never handed to it. A struck victim shows the vanilla hurt as a knife stab does
+ * ({@code BodyHit.Builder.showingHurt}): the hurt packet with an attacker-less source, which tells nothing about who
+ * threw the blast, the hurt sound for everybody around, and, an explosion being a source vanilla does not knock back
+ * with, no camera direction.</p>
  *
  * 一次爆炸的射线在部位血量池所覆盖的身体上击中了什么（{@link BlastRayGeometry}），以及它如何落到受害者身上。仅服务端。每次爆炸
  * 只投射一次，早于其任何受害者受伤或被击杀，采用各身体当时的姿态（{@code BodyHitboxes.currentPose}：爆炸背后没有瞄准的客户端，
@@ -41,7 +43,8 @@ import java.util.Map;
  * 功能（{@code BodyDamageService.land}，受击由 {@code BodyHit.Builder.onEachPart} 构造）；在此之前不向血量池写入任何东西。
  * 在那里会先就整次受击询问已注册的免疫与护盾：被判无效或被吸收的受击对受害者毫无影响，没有受击表现，也不会走到击杀调用，
  * 而爆炸没有需要为此支付的攻击方代价。只有这一击让血量池进入致死状态时才执行击杀调用，因此幸存的受害者绝不会被交给它。
- * 被击中的受害者与被小刀刺中时一样表现一次受击：原版受击数据包，来源不带攻击者，不透露爆炸出自谁手。</p>
+ * 被击中的受害者与被小刀刺中时一样表现原版受击（{@code BodyHit.Builder.showingHurt}）：来源不带攻击者的受击数据包，不透露爆炸
+ * 出自谁手；给周围每个人的受击音；爆炸属于原版不造成击退的来源，因此镜头晃动不带方向。</p>
  */
 public final class BlastBodyRays {
     /** A blast with no body on the pool in it. / 范围内没有任何血量池覆盖的身体的爆炸。 */
@@ -133,7 +136,7 @@ public final class BlastBodyRays {
                 .of(victim, world.getDamageSources().explosion(null, null), killer, deathReason)
                 .onEachPart(amounts)
                 .from(origin)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .showingHurt()
                 .build(), kill);
     }
 }

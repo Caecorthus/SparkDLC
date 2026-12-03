@@ -185,7 +185,7 @@ public final class UndercoverTomahawkService {
             outcome = BodyDamageService.land(BodyHit
                     .of(victim, world.getDamageSources().playerAttack(attacker), attacker, DEATH_REASON)
                     .onLook(attacker, MeleeAttackDamage.of(held))
-                    .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                    .showingHurt()
                     .build(), kill);
         } else {
             kill.run();

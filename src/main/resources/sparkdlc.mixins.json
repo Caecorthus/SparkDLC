@@ -594,7 +594,8 @@
     "health.medical.PlayerEntitySurgeryJumpMixin",
     "health.LivingEntityEquipmentChangesInvoker",
     "health.PlayerEntityAttackEquipmentMixin",
-    "health.LivingEntityFracturedJumpStrainMixin"
+    "health.LivingEntityFracturedJumpStrainMixin",
+    "health.LivingEntityHurtSoundInvoker"
   ],
   "injectors": {
     "defaultRequire": 1

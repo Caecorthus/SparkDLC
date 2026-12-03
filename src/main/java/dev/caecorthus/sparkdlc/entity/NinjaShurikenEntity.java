@@ -173,7 +173,7 @@ public final class NinjaShurikenEntity extends PersistentProjectileEntity implem
                 .of(victim, world.getDamageSources().thrown(this, thrower), thrower,
                         SparkDlcDeathReasons.NINJA_SHURIKEN_KILL)
                 .onProjectile(getPos(), getVelocity(), NinjaRules.NINJA_SHURIKEN_DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .showingHurt()
                 .build(), kill);
     }
 

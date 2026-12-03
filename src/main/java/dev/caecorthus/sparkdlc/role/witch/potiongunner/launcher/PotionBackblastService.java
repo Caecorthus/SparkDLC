@@ -132,7 +132,7 @@ public final class PotionBackblastService {
                 .of(target, world.getDamageSources().explosion(null, gunner), gunner,
                         SparkDlcDeathReasons.POTION_BACKBLAST)
                 .onRay(null, origin, end, PotionGunnerRules.BACKBLAST_DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                .showingHurt()
                 .build(), kill);
     }
 

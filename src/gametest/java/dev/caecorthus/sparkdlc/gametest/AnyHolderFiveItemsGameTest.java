@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.role.civilian.sherry.SherryRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoPlayerComponent;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.gun.SphinxHaoHandGunItem;
+import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenReviveService;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenRules;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenStrainComponent;
 import dev.doctor4t.wathe.api.Role;
@@ -98,6 +99,7 @@ public final class AnyHolderFiveItemsGameTest implements FabricGameTest {
     private static final double SHOT_DISTANCE = 3.0;
     private static final String REVIVE_UNAVAILABLE = "message.sparkdlc.pathogen.revive_unavailable";
     private static final String REVIVE_DONE = "message.sparkdlc.pathogen.revive_done";
+    private static final String OFFER_UNAVAILABLE = "message.sparkdlc.revive_offer.unavailable";
     private static final String CASE_RECORDED = "message.sparkdlc.detective.case_recorded";
     private static final String CLUE = "message.sparkdlc.detective.clue";
     private static final String BADGE_HANDED = "message.sparkdlc.sherry.badge.handed";
@@ -116,9 +118,13 @@ public final class AnyHolderFiveItemsGameTest implements FabricGameTest {
     // ---- T-Virus / T病毒 ----
 
     /**
-     * A Civilian holding a T-Virus: refused while dead (the vial is kept), then raises the corpse; the dead player is a
-     * living converted Pathogen again and the vial is spent.
-     * 持有 T病毒的平民：死亡时被拒绝（药剂保留），随后让尸体复活；死者重新成为存活的转化病原体，药剂被消耗。
+     * A Civilian holding a T-Virus: refused while dead (the vial is kept); alive, the role-free gate lets the use through
+     * to the dead player's consent (PR #32: {@code RevivalOffers}), which a fake player cannot receive, so the offer is
+     * "unavailable" and the vial is still kept; the accepted revival, driven as the consent callback drives it, raises
+     * the corpse: the dead player is a living converted Pathogen again and the vial is spent.
+     * 持有 T病毒的平民：死亡时被拒绝（药剂保留）；存活时不读身份的门槛放行，进入死者确认（PR #32：{@code RevivalOffers}），假玩家
+     * 收不到确认框，因此邀请“无法发出”，药剂仍保留；按确认回调的方式执行“已接受”的复活后尸体站起：死者重新成为存活的转化病原体，
+     * 药剂被消耗。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aCivilianRaisesACorpseWithTheTVirus(TestContext context) {
@@ -140,9 +146,13 @@ public final class AnyHolderFiveItemsGameTest implements FabricGameTest {
             stage.alive(user);
 
             heard.clear();
-            ActionResult used = vial.getItem().useOnEntity(vial, user, body, Hand.MAIN_HAND);
-            check(used == ActionResult.SUCCESS && vial.isEmpty(), "a Civilian's T-Virus is used and spent: " + used
-                    + " " + heard);
+            ActionResult offered = vial.getItem().useOnEntity(vial, user, body, Hand.MAIN_HAND);
+            check(offered == ActionResult.FAIL && vial.getCount() == 1 && heard.contains(OFFER_UNAVAILABLE)
+                    && !heard.contains(REVIVE_UNAVAILABLE) && stage.game.isPlayerDead(dead.getUuid()),
+                    "a Civilian's T-Virus passes the gate to the consent step, spending nothing: " + offered + " "
+                            + heard);
+            heard.clear();
+            check(acceptedRevival(user, body, vial) && vial.isEmpty(), "the accepted revival spends the vial: " + heard);
             check(GameFunctions.isPlayerPlayingAndAlive(dead) && !dead.isSpectator(), "the dead player lives again");
             check(PathogenRules.isPathogen(stage.game.getRole(dead))
                             && stage.game.getRole(dead) == Noellesroles.PATHOGEN
@@ -154,6 +164,24 @@ public final class AnyHolderFiveItemsGameTest implements FabricGameTest {
             stage.restore();
         }
         context.complete();
+    }
+
+    /**
+     * The consent callback's accepted branch ({@code PathogenReviveService.handleTVirus(..., true)}), which a fake dead
+     * player can never reach through the dialog; reflection, since production keeps it private and the rules forbid a
+     * test-only accessor.
+     * 确认回调的“已接受”分支（{@code PathogenReviveService.handleTVirus(..., true)}），假死者无法经确认框触发；生产代码保持其私有，
+     * 规则又禁止只为测试添加访问器，因此通过反射调用。
+     */
+    private static boolean acceptedRevival(ServerPlayerEntity user, PlayerBodyEntity body, ItemStack dose) {
+        try {
+            java.lang.reflect.Method handle = PathogenReviveService.class.getDeclaredMethod("handleTVirus",
+                    ServerPlayerEntity.class, PlayerBodyEntity.class, ItemStack.class, boolean.class);
+            handle.setAccessible(true);
+            return (boolean) handle.invoke(null, user, body, dose, true);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("PathogenReviveService.handleTVirus is gone; update this test", e);
+        }
     }
 
     // ---- Detective kit / 侦探道具 ----

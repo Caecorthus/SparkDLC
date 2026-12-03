@@ -1231,7 +1231,7 @@ final class SparkKillerScenes {
         scene.idle(20);
         Actors.walk(scene, magician, shotFrom.subtract(start), 28);
         scene.idle(70);
-        scene.overlay().showControls(shotFrom.add(0, 2.6, 0), Pointing.DOWN, 30).rightClick().withItem(revolver);
+        scene.overlay().showControls(shotFrom.add(0, 2.6, 0), Pointing.DOWN, 30).leftClick().withItem(revolver);
         SceneCaptions.keyframeCaption(scene, 90, "录制时你是真的在走、在开枪，这些都会录下（红线示意弹道）");
         scene.idle(10);
         // A miss: the line runs on along the diagonal past where a passenger will stand.
@@ -1279,7 +1279,7 @@ final class SparkKillerScenes {
         scene.idle(37);
         Actors.turn(scene, puppet, TO_CAMERA);
         scene.idle(38);
-        scene.overlay().showControls(guardFeet.add(0, 2.6, 0), Pointing.DOWN, 25).rightClick().withItem(revolver);
+        scene.overlay().showControls(guardFeet.add(0, 2.6, 0), Pointing.DOWN, 25).leftClick().withItem(revolver);
         scene.idle(10);
         // Still within the recording: it was stopped 100 ticks after the shot. 仍在录像之内：录制在开枪 100 tick 后才停止。
         WatheItemScenes.shoot(scene, vigilante, muzzle(guardFeet, guardAim), shotFrom.add(0, 0.9, 0));

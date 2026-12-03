@@ -514,7 +514,7 @@ final class SparkCivilianScenes {
         scene.idle(50);
         Actors.hold(scene, expert, revolver);
         scene.idle(15);
-        scene.overlay().showControls(overHead, Pointing.DOWN, 30).rightClick().withItem(revolver);
+        scene.overlay().showControls(overHead, Pointing.DOWN, 30).leftClick().withItem(revolver);
         scene.idle(10);
         Effects.gunshotFlash(scene, new Vec3d(5.2, 2.05, 1.8));
         WatheItemScenes.shoot(scene, expert, new Vec3d(5.2, 2.05, 1.8), new Vec3d(3.6, 2.0, 3.4));
@@ -867,7 +867,7 @@ final class SparkCivilianScenes {
         scene.idle(15);
         SceneCaptions.keyframeCaption(scene, 54, "圣徒可以捡枪，但你的子弹杀不了人");
         scene.idle(50);
-        scene.overlay().showControls(shooterFeet.add(0, 2.6, 0), Pointing.DOWN, 30).rightClick().withItem(revolver);
+        scene.overlay().showControls(shooterFeet.add(0, 2.6, 0), Pointing.DOWN, 30).leftClick().withItem(revolver);
         scene.idle(10);
         // The muzzle of a levelled revolver held by an actor at (5.8, 1, 1.2) facing screen-right, as in
         // controlExpert; RevolverItem kicks the view up 4 degrees. 与 controlExpert 相同的端平左轮枪口；开枪时视角上抬 4 度。
@@ -1132,7 +1132,7 @@ final class SparkCivilianScenes {
         scene.idle(100);
         Actors.hold(scene, emma, revolver);
         scene.idle(10);
-        scene.overlay().showControls(overHead, Pointing.DOWN, 30).rightClick().withItem(revolver);
+        scene.overlay().showControls(overHead, Pointing.DOWN, 30).leftClick().withItem(revolver);
         scene.idle(10);
         // The levelled revolver's muzzle, as in controlExpert; RevolverItem kicks the view up 4 degrees.
         // 与 controlExpert 相同的端平左轮枪口；开枪时视角上抬 4 度。

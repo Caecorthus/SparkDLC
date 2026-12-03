@@ -150,7 +150,7 @@ public final class MagicianPlaybackActionExecutor {
     private static void shoot(ServerPlayerEntity owner, MagicianPlaybackFakePlayer proxy, MagicianPlaybackEntity visible) {
         ItemStack stack = proxy.getMainHandStack();
         if (!stack.isOf(WatheItems.REVOLVER)) return;
-        // 真实左轮右键会先发机械上膛声，再发射击声；回放代理没有客户端物品 use 链，需在服务端补齐。
+        // 真实左轮开枪会先发机械上膛声，再发射击声；回放代理没有客户端物品 use 链，需在服务端补齐。
         proxy.getWorld().playSound(null, proxy.getX(), proxy.getEyeY(), proxy.getZ(),
                 WatheSounds.ITEM_REVOLVER_CLICK, SoundCategory.PLAYERS, 0.5F, 1.0F);
         ServerPlayerEntity target = target(owner, proxy, MagicianConstants.REVOLVER_RANGE);

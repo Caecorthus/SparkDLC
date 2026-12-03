@@ -123,13 +123,13 @@
     "role.neutral.vulture.SkateboardPresenceFootstepsMixin",
     "role.neutral.vulture.SkateboardReplacedBodyMixin",
     "wathe.RoleAnnouncementGoalTextMixin",
+    "wathe.WatheGunTooltipKeyMixin",
     "hud.rolecard.RoundTextRendererRoleCardMixin",
     "inventory.LimitedInventoryScreenShopPanelMixin",
     "inventory.StoreItemWidgetExpressMixin",
     "role.killer.bandit.BanditRevolverCrosshairMixin",
     "role.killer.bandit.BanditRevolverFovMixin",
     "role.killer.serialkiller.SerialKillerCrosshairMixin",
-    "role.killer.serialkiller.SerialKillerClientUseMixin",
     "role.killer.serialkiller.SerialKillerClientSlotLockMixin",
     "role.killer.serialkiller.SerialKillerClientSlotWriteMixin",
     "role.killer.serialkiller.SerialKillerBipedEntityModelMixin",
@@ -464,7 +464,10 @@
     "health.TremorScopeShakeCameraMixin",
     "health.medical.LimitedHandledScreenMedicalUseMixin",
     "health.medical.ClientPlayerEntityMedicalUseSlowdownMixin",
-    "health.medical.MedicalTreatmentArmPoseMixin"
+    "health.medical.MedicalTreatmentArmPoseMixin",
+    "item.pistol.PistolInputMixin",
+    "item.pistol.PistolMacControlClickMixin",
+    "item.pistol.PistolRightClickMixin"
   ],
   "injectors": {
     "defaultRequire": 1

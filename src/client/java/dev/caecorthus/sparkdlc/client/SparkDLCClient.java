@@ -34,6 +34,7 @@ import dev.caecorthus.sparkdlc.client.hooks.WitchInstinctSuppressionClientHooks;
 import dev.caecorthus.sparkdlc.client.hooks.WitchPoisonVisionClientHooks;
 import dev.caecorthus.sparkdlc.client.hud.charge.ChargeIndicatorHud;
 import dev.caecorthus.sparkdlc.client.item.blade.BladeStanceClient;
+import dev.caecorthus.sparkdlc.client.item.pistol.PistolLeftClick;
 import dev.caecorthus.sparkdlc.client.item.knife.WatheKnifeClient;
 import dev.caecorthus.sparkdlc.client.input.InstinctKeyController;
 import dev.caecorthus.sparkdlc.client.instinct.InstinctViewer;
@@ -306,6 +307,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         // The dual-select pick sheet (PR #7), appended last so every earlier client listener keeps its place.
         // 双选模式的抉择页（PR #7），追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.gamemode.dualselect.DualSelectClient.register();
+        registerPistolLeftClick();
     }
 
     /**
@@ -1043,6 +1045,16 @@ public final class SparkDLCClient implements ClientModInitializer {
      */
     private static void registerSpectatorHealthHud() {
         SpectatorHealthHud.register();
+    }
+
+    /**
+     * The pistol left click's latch tick and its resets ({@code client.item.pistol}, 2026-12-03). Appended last: it adds
+     * one end-of-tick listener and a disconnect and a join listener, and every earlier registration keeps its place.
+     * 手枪左键的闸门刻处理及其重置（{@code client.item.pistol}，2026-12-03）。追加在最后：它只新增一个 tick 结束监听器、一个断开
+     * 连接监听器与一个加入监听器，之前的每项注册都保持原位。
+     */
+    private static void registerPistolLeftClick() {
+        PistolLeftClick.register();
     }
 
     /** The settings of the mod, loaded in the first start-up step. / 本模组的设置，在启动的第一个步骤中加载。 */

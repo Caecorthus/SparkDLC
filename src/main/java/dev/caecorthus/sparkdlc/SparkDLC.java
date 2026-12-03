@@ -8,7 +8,18 @@ import dev.caecorthus.sparkdlc.event.RoleEvents;
 import dev.caecorthus.sparkdlc.faction.FactionCompatibilityEvents;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHealthService;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionArmStrain;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
+import dev.caecorthus.sparkdlc.item.bat.WatheBat;
+import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyPoseHistory;
+import dev.caecorthus.sparkdlc.health.medical.MedicalEffects;
+import dev.caecorthus.sparkdlc.health.medical.MedicalSessions;
+import dev.caecorthus.sparkdlc.health.medical.MedicalStamina;
 import dev.caecorthus.sparkdlc.item.m16a4.M16A4Service;
 import dev.caecorthus.sparkdlc.legacy.LegacyFiles;
 import dev.caecorthus.sparkdlc.legacy.LegacyRegistryAliases;
@@ -59,6 +70,7 @@ import dev.caecorthus.sparkdlc.trait.replay.TraitReplayEvents;
 import dev.caecorthus.sparkdlc.trait.replay.TraitReplayTooltips;
 import dev.caecorthus.sparkdlc.util.hitscan.PlayerHitboxHistory;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
@@ -129,6 +141,8 @@ public final class SparkDLC implements ModInitializer {
         registerOwnRolesAndSkills();
         registerOwnRoleGameplay();
         registerBodyHealth();
+        registerBlades();
+        registerBodyHitRules();
         // Every command of the mod, and the old command names, in one place.
         // 本模组的全部命令以及旧命令名，统一在一处注册。
         SparkDlcCommands.register();
@@ -180,6 +194,11 @@ public final class SparkDLC implements ModInitializer {
     private static void registerRoleKitGameplay() {
         RoleKitEvents.register();
         RoleKitReplayFormatters.register();
+        // No purchase with a stack on the cursor of the limited inventory. Its ShopPurchase.BEFORE listener is in a
+        // phase of its own ahead of the default one, so it has no order to keep among the listeners above and below.
+        // 受限物品栏的光标上拿着物品堆时不能购物。它的 ShopPurchase.BEFORE 监听器位于先于默认阶段的独立阶段，因此与上下方的
+        // 监听器之间没有需要保持的顺序。
+        dev.caecorthus.sparkdlc.inventory.LimitedInventoryShopGuard.register();
     }
 
     /**
@@ -320,17 +339,204 @@ public final class SparkDLC implements ModInitializer {
     }
 
     /**
-     * The body-health pool: its reset on Wathe's {@code ResetPlayer}. It belongs to no role, kit or trait and was
-     * added after the fusion, so it is a step of its own after every gameplay step: its listener runs after every
-     * older {@code ResetPlayer} listener and none of them changes place. The pose history of the body-part hitboxes
+     * The body-health pool: its reset on Wathe's {@code ResetPlayer} and on a death ({@code KillPlayer.AFTER}). It
+     * belongs to no role, kit or trait and was added after the fusion, so it is a step of its own after every
+     * gameplay step: its listeners run after every older listener of those two events and none of them changes place. The pose history of the body-part hitboxes
      * records at the end of each server tick, after every older end-of-tick listener for the same reason.
-     * 部位血量池：在 Wathe 的 {@code ResetPlayer} 时重置。它不属于任何职业、套件或词条，且在融合之后新增，因此单独成为排在
-     * 所有玩法步骤之后的一步：它的监听器在所有更早的 {@code ResetPlayer} 监听器之后执行，后者的位置均不变。部位命中箱的
+     * 部位血量池：在 Wathe 的 {@code ResetPlayer} 时以及死亡时（{@code KillPlayer.AFTER}）重置。它不属于任何职业、套件或
+     * 词条，且在融合之后新增，因此单独成为排在所有玩法步骤之后的一步：它的监听器在这两个事件所有更早的监听器之后执行，
+     * 后者的位置均不变。部位命中箱的
      * 姿态历史在每个服务端刻结束时记录，出于同样的原因排在所有更早的刻末监听器之后。
      */
     private static void registerBodyHealth() {
         BodyHealthService.register();
         BodyPoseHistory.register();
+        // Body conditions (2026-12-01): their status effects, then their wound listener, round edges and end-of-tick
+        // step, appended after the pool's own steps so that every listener above keeps its place; the end-of-tick
+        // step runs after the pose history's.
+        // 伤病状态（2026-12-01）：先注册其状态效果，再注册其伤口监听器、回合节点与刻末步骤；追加在血量池自身的步骤之后，
+        // 使上方每个监听器的位置不变；刻末步骤在姿态历史之后执行。
+        BodyConditionEffects.register();
+        BodyConditionService.register();
+        // The arm strain of a hand action observes Fabric's five interaction callbacks from a phase of its own.
+        // 手部动作造成的手臂劳损在自己的阶段中观察 Fabric 的五个交互回调。
+        BodyConditionArmStrain.register();
+        // Medical items (2026-12-01): their two effects (vigor, the hidden regeneration fatigue), then the inventory
+        // sessions and the stamina of the two effects, each an end-of-tick step appended after the body conditions' own.
+        // 医疗物品（2026-12-01）：先注册其两个效果（活力、隐藏的再生疲劳），再注册背包会话与这两个效果的体力部分，各为一个刻末
+        // 步骤，追加在伤病状态自身的步骤之后。
+        MedicalEffects.register();
+        MedicalSessions.register();
+        MedicalStamina.register();
+    }
+
+    /**
+     * The blade mechanic of body-health mode ({@code item.blade}): the use-key guard of the raised stance, the plain
+     * click of every blade as a rule of the health feature, and the weapons themselves (so far the Wathe knife,
+     * {@code item.knife}), then the Wathe bat's attack damage ({@code item.bat}; with the knife's, the two Wathe items
+     * this mod gives a body-hit attack-damage attribute, {@code health.MeleeAttackDamage}), and last the start-up
+     * check that every melee weapon of the damage sheet carries that attribute ({@code MeleeAttackDamage.register}; it runs
+     * when the registries freeze and only reads). Added after the
+     * body-health pool it builds on, so it follows that step: the guard is the last {@code UseItemCallback} listener
+     * of its phase, behind every lock of a role, and none of them changes place.
+     * 部位血量模式下的刀刃机制（{@code item.blade}）：举刀架势对使用键的限制、作为血量功能规则登记的各把刀的普通左键，以及武器
+     * 本身（目前为 Wathe 小刀，{@code item.knife}），随后是 Wathe 球棒的攻击伤害（{@code item.bat}；与小刀的一起，是本模组为其
+     * 加上部位受击攻击伤害属性的两件 Wathe 物品，{@code health.MeleeAttackDamage}），最后是“伤害表中的每把近战武器都带有该属性”的
+     * 启动检查（{@code MeleeAttackDamage.register}；在注册表冻结时运行，只读不写）。它建立在部位血量池之上且晚于后者
+     * 加入，因此排在该步骤之后：其限制是所在阶段最后一个 {@code UseItemCallback} 监听器，位于所有职业的锁之后，后者的
+     * 位置均不变。
+     */
+    private static void registerBlades() {
+        BladeStance.register();
+        BladeStrike.register();
+        WatheKnife.register();
+        WatheBat.register();
+        // The single-move melee weapons of the damage sheet read MeleeAttackDamage.of too (the blades declare
+        // themselves in BladeStrike.register). / 伤害表中的单招式近战武器同样读取 MeleeAttackDamage.of（刀刃在
+        // BladeStrike.register 中自行声明）。
+        MeleeAttackDamage.requireWeapons("a melee weapon of the damage sheet", stack -> stack.isOf(WatheItems.BAT)
+                || stack.isOf(SparkDlcItems.tacticalTomahawk()) || stack.isOf(SparkDlcItems.peachwoodSword())
+                || stack.isOf(SparkDlcItems.saviorLightsaber()) || stack.isOf(SparkDlcItems.ceremonialSword()));
+        MeleeAttackDamage.register();
+    }
+
+    /**
+     * What answers a hit on the body-health pool before it lands ({@code health.BodyHitRule}): the immunities
+     * ({@code BodyDamageService.registerImmunity}) and the shields ({@code BodyDamageService.registerShield}) of every
+     * feature, listed here and nowhere else. THE ORDER WRITTEN HERE IS BEHAVIOUR: within each of the two lists the
+     * rules are asked in registration order, every immunity before any shield, and the first shield that takes a hit
+     * is the one that is spent, so the order of the shield registrations is the order in which a victim's
+     * protections are used up. A feature offers a registrar and this step calls the registrars in the order decided
+     * by the owner; a feature never registers its rule from its own start-up step, where the order would follow the
+     * start-up order by accident. Added after the body-health pool and the weapons on it; the one event listener it
+     * registers (Wathe's {@code ShouldPiercePsychoArmour}, for the psycho armour's "one ask per hit") is appended to
+     * an event whose invoker answers true if any listener does, so no existing listener changes place or meaning.
+     * A protection not listed here still answers only the kill of a lethal hit.
+     * 在受击落到部位血量池之前作答的规则（{@code health.BodyHitRule}）：各功能的免疫
+     * （{@code BodyDamageService.registerImmunity}）与护盾（{@code BodyDamageService.registerShield}），统一且仅在此处列出。
+     * 这里的书写顺序就是行为：两张列表各自按注册顺序询问，所有免疫先于任何护盾，而第一个接下受击的护盾就是被消耗的那一个，因此
+     * 护盾的注册顺序即受害者各项保护被用掉的顺序。各功能提供注册入口，由本步骤按所有者定下的顺序调用；功能绝不在自己的启动步骤里
+     * 注册规则，否则顺序会意外地跟随启动顺序。本步骤排在部位血量池及其上的武器之后；它注册的唯一一个事件监听器（Wathe 的
+     * {@code ShouldPiercePsychoArmour}，用于疯魔护甲的“每次受击只问一次”）追加在一个“任一监听回答 true 即为 true”的事件上，
+     * 因此现有监听器的位置与含义均不变。
+     * 未在此列出的保护仍然只对致死受击的击杀作答。
+     */
+    private static void registerBodyHitRules() {
+        // Immunities, in the order they are asked. / 免疫，按询问顺序。
+        // The order of their kill hooks on Wathe's killPlayer (the two outer wraps, then HEAD by mixin priority and
+        // config entry, then KillPlayer.BEFORE by registration), so a hit meets the vetoes of its kill in the same
+        // order. Only the dormant Fiend has a side effect when it stops a hit, so its place among them is the one that
+        // matters: a hit another veto ahead of it stops earns no reaction, as for the kill. Each rule is its
+        // protection's own kill test. The cat's spectre, Hiro's fake-dead victims, a feigning Fiend and swallowed
+        // players are spectators, which the landing point already turns away before any rule.
+        // 与它们挂在 Wathe killPlayer 上的击杀钩子顺序相同（两层外部包装，然后按 mixin 优先级与配置条目顺序的 HEAD，然后按注册
+        // 顺序的 KillPlayer.BEFORE），因此一次受击遇到各项否决的顺序与其击杀相同。只有休眠魔人在挡下受击时有副作用，所以它在其中的
+        // 位置才真正要紧：排在它前面的否决挡下的受击得不到反应，与击杀相同。每条规则都是该保护自身的击杀判定。猫的幽灵形态、希罗
+        // 假死的受害者、假死中的魔人与被吞噬者都是旁观者，落点在询问任何规则之前就已把它们挡在外面。
+        // 1. The Judge's sentence, attacker-side (the outermost wrap, priority 500). / 法官的判决，作用于攻击方（最外层包装，优先级 500）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution::answerHit);
+        // 2. Last Escape's window, both sides (the traits' wrap, priority 2000). / 脱险窗口，双方（词条包装，优先级 2000）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.trait.killer.escape.LastEscapeService::answerHit);
+        // 3. The faction veto, the rift door and Wraith isolation among its policies (HEAD 1000, config entry 19).
+        //    The shared core names no feature, the health one included, so its rule is written here.
+        //    阵营否决，其策略包括裂隙门与冤魂隔离（HEAD 1000，配置条目 19）。共享核心不点名任何功能，血量功能也不例外，因此其规则写在这里。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(SparkDLC::factionVeto);
+        // 4. The Jester's fake corpse and NoellesRoles' Jester stasis (HEAD 1000 entry 139; the stasis is a BEFORE guard
+        //    of NoellesRoles, kept with the corpse because both are the Jester lying still).
+        //    小丑的假尸体与 NoellesRoles 的小丑禁锢（HEAD 1000 条目 139；禁锢是 NoellesRoles 的 BEFORE 守卫，与假尸体放在一起，
+        //    因为两者都是小丑静止不动的状态）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.role.neutral.jester.JesterMomentService::answerHit);
+        // 4a. The Rope's interrupt (HEAD 1030), one that never voids: a hit on a strangler that 1-4 let through
+        //     interrupts the strangle, as a kill attempt on the user does today, also one that 5-8 or a shield then
+        //     stops (owner 2026-11-30). / 绳索打断（HEAD 1030），从不判无效：勒杀者所受、1-4 放行的一击会打断勒杀，与如今对使用者
+        //     的击杀尝试一致，随后被 5-8 或护盾挡下的一击也是如此（所有者 2026-11-30）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.item.rope.RopeStrangleService::answerHit);
+        // 5. The Otherworld target void (HEAD 1040). / 里世界索敌作废（HEAD 1040）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldService::answerHit);
+        // 6. The dormant Fiend (HEAD 1090), a barrier: the hit is blocked, the attacker pays a kill's price and the Fiend
+        //    reacts, so every immunity it shares a hit with must come first and nothing after it is asked.
+        //    休眠魔人（HEAD 1090），一道屏障：受击被挡下，攻击者付出击杀的代价，魔人作出反应；因此与它同时作答的免疫都必须排在它
+        //    前面，其后的规则不再被询问。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.role.neutral.fiend.FiendImmunityService::answerHit);
+        // 7. Stands Firm (KillPlayer.BEFORE, the traits' step). / 立场坚定（KillPlayer.BEFORE，词条步骤）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.trait.global.StandsFirmService::answerHit);
+        // 8. The Pig God's chase freeze (KillPlayer.BEFORE, the roles' step). / 皮革噶的的追杀定身（KillPlayer.BEFORE，职业步骤）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(
+                dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService::answerHit);
+
+        // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
+        // The Democracy Shield first, as the owner fixed for kills ("Democracy shield → everything else"); then the
+        // rest in the order their kill hooks spend them today: the KillPlayer.BEFORE listeners in dispatch order
+        // (NoellesRoles' one listener, Iron Man else whiskey, which NoellesRoles registers before any listener of this
+        // mod; then the Ninja's parry and the Guardian Angel's shield, in this mod's registration order; checked with
+        // runGameTest -PstartupOrderDump), then the two layers Wathe's killPlayer asks after BEFORE (the Otherworld
+        // shield, ahead of the psycho armour). The vest is armour only on the pool (owner 2026-11-30) and is no
+        // shield here. The Close Quarters parry needs no rule: it cancels a melee attack before any damage.
+        // 民主盾牌最先，与所有者为击杀定下的顺序一致（“民主盾牌 → 其他一切”）；其余按它们的击杀钩子如今的消耗顺序：
+        // KillPlayer.BEFORE 监听按分发顺序（NoellesRoles 唯一的监听：铁人，否则威士忌——NoellesRoles 先于本模组的任何监听注册；
+        // 然后是忍者格挡与守护天使护盾，按本模组的注册顺序；已用 runGameTest -PstartupOrderDump 核对），再是 Wathe 的 killPlayer
+        // 在 BEFORE 之后询问的两层（里世界护盾，先于疯魔护甲）。防弹衣在血量池上只是护甲（所有者 2026-11-30），不在此列。
+        // 狭路相逢格挡无需规则：它在任何伤害之前取消近战攻击。
+        dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardProtectionService.registerHitShield();
+        dev.caecorthus.sparkdlc.compat.noellesroles.NoellesShieldLayersCompat.registerHitShield();
+        dev.caecorthus.sparkdlc.role.killer.ninja.NinjaFeatureService.registerHitShield();
+        dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelFeatureService.registerHitShield();
+        dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillService.registerHitShield();
+        dev.caecorthus.sparkdlc.compat.wathe.WathePsychoArmourCompat.registerHitShield();
+
+        // Last of all the shields, the Rys-T ricochet: it spends nothing, and only a hit no shield has taken can strike
+        // the head, so a deflection is rolled and shown only for a hit that lands. Keep it the last shield.
+        // 所有护盾之后是 Rys-T 跳弹：它不消耗任何东西，而只有没被任何护盾接下的受击才会打到头上，因此只对会落下的受击掷骰并表现
+        // 弹开。请保持它是最后一个护盾。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerShield(
+                dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.BearRicochetService::answerHit);
+
+        // Repeats: the Second Strike trait lands a hit a shield took whole once more (owner 2026-11-30).
+        // 重复：二次打击词条让被护盾整个接下的受击再落一次（所有者 2026-11-30）。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerRepeat(
+                dev.caecorthus.sparkdlc.trait.killer.KillerTraitService::repeatsShieldedHit);
+        // Heavy Artillery (police trait): a Wathe gun shot within 5 blocks that a shield took whole lands once more,
+        // the kill-time second kill call on the pool (owner 2026-11-30); only the shot being landed is asked.
+        // 重炮手（警职词条）：5 格内被护盾整个接下的 Wathe 枪击再落一次，即击杀时第二次击杀调用在血量池上的形式（所有者
+        // 2026-11-30）；只就正在落下的那一枪询问。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerRepeat(
+                dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService::repeatsShieldedHit);
+
+        // Last of the immunities, vanilla Resistance on the pool (owner revision 2026-12-01; the R-03 serum gives
+        // Resistance II): every hit on a player with Resistance, from any source, gets vanilla's factor
+        // max(0, 1 − 0.2 × (amplifier + 1)) on every part and goes on, except a source vanilla's Resistance lets
+        // through (BYPASSES_RESISTANCE: the void, /kill); at V and above the factor is 0 and the hit is voided. It
+        // spends nothing, so its place after every veto only means a hit already voided is never scaled. The factor is
+        // collected with the others and applied, before armour, only when the hit lands (BodyDamageService); every
+        // later rule, shields included, is asked about the unscaled BodyHit. A condition's damage (bleed ticks,
+        // strain) asks no rule and is not reduced.
+        // 免疫的最后一项，原版抗性提升作用于血量池（所有者修订 2026-12-01；R-03 试验剂给予抗性提升 II）：带有抗性提升（任何来源）
+        // 的玩家所受的每一击在每个部位上得到原版系数 max(0, 1 − 0.2 × (等级 + 1)) 后继续，原版抗性放过的来源
+        // （BYPASSES_RESISTANCE：虚空、/kill）除外；V 级及以上系数为 0，受击判为无效。它不消耗任何东西，因此排在所有否决之后只意味着
+        // 已被判无效的受击从不被缩放。该系数与其他系数一起收集，只在受击落下时于护甲之前生效（BodyDamageService）；之后的每条规则
+        // （包括护盾）被询问时看到的都是未缩放的 BodyHit。伤病伤害（出血跳伤、劳损）不询问任何规则，不减免。
+        dev.caecorthus.sparkdlc.health.BodyDamageService.registerImmunity(MedicalEffects::answerResistanceHit);
+    }
+
+    /**
+     * The faction core's player-affect veto as an immunity of the body-health pool: a hit a player answers for is
+     * voided where {@code SparkFactionApi.allowsPlayerAction} refuses its death reason, the very test of the core's
+     * kill hook ({@code mixin.faction.GameFunctionsPlayerAffectMixin}); a hit nobody answers for is never asked.
+     * 阵营核心的玩家影响否决作为部位血量池的一项免疫：凡有玩家负责、而 {@code SparkFactionApi.allowsPlayerAction} 拒绝其死因的
+     * 受击判为无效，即核心击杀钩子（{@code mixin.faction.GameFunctionsPlayerAffectMixin}）的同一判定；无人负责的受击从不询问。
+     */
+    private static dev.caecorthus.sparkdlc.health.BodyHitAnswer factionVeto(dev.caecorthus.sparkdlc.health.BodyHit hit) {
+        return hit.killer() != null
+                && !SparkFactionApi.allowsPlayerAction(hit.killer(), hit.victim(), hit.deathReason())
+                ? dev.caecorthus.sparkdlc.health.BodyHitAnswer.voided()
+                : dev.caecorthus.sparkdlc.health.BodyHitAnswer.pass();
     }
 
     private static boolean mayUseTextChat(ServerPlayerEntity sender) {

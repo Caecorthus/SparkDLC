@@ -40,6 +40,11 @@ public final class ProfessorSerumClientHooks {
         }
 
         ProfessorSerumTargetComponent targetComponent = ProfessorSerumTargetComponent.KEY.get(target);
+        // Seeing who is under a serum is the Professor's private information, not part of using a serum: the server
+        // sends the door-passing and sedative timers only to the target and to Professors
+        // (ProfessorSerumTargetComponent#writeSyncPacket). It stays with the role.
+        // 看见谁处于试剂效果中是教授的私有情报，不属于试剂的使用：穿门与镇静计时只由服务端发给目标本人和教授
+        // （ProfessorSerumTargetComponent#writeSyncPacket）。它仍只属于该身份。
         // The viewer's disguise is resolved once per frame (InstinctViewer). / 观察者的伪装每帧只解析一次。
         InstinctViewer frame = InstinctViewer.current();
         boolean localProfessor = frame != null && (frame.game().isRole(localPlayer, Noellesroles.PROFESSOR)

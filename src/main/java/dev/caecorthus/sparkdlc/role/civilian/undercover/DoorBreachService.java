@@ -57,6 +57,12 @@ import java.util.UUID;
  * 被拆的门随世界保存（RemovedDoorsWorldComponent），在回合开始与结束、服务器关闭以及下次启动时原样放回，任何地图都不会少门。
  * 仅限服务端线程。
  *
+ * <p>Whoever holds the tomahawk chops (owner 2026-11-30: use never reads the role): the holder gate on both sides is
+ * {@link UndercoverRoles#mayUseGear}, alive in a running round, and since 2026-12-02 that is all for an Undercover in
+ * stage 1 too.
+ * 谁持有战术斧谁就能拆门（负责人 2026-11-30：使用从不读取身份）：双端的持有者门槛为 {@link UndercoverRoles#mayUseGear}，
+ * 即在进行中的对局里存活；2026-12-02 起对一阶段卧底也只有这一条。</p>
+ *
  * <p>The progress bar, crack overlay and client cancel reuse the junction box channel plumbing
  * ({@link ChannelProgressS2CPacket#KIND_BREACH}); channel ids start high so they never collide with the boxes'.
  * 读条、裂纹与客户端取消复用接线箱的读条管线（KIND_BREACH）；读条编号从很大的值开始，不会与接线箱冲突。</p>
@@ -126,7 +132,7 @@ public final class DoorBreachService {
     /** Both sides: HANDLED keeps Wathe's door logic out and lets the held button resend every 4 ticks. / 双端：HANDLED 让 Wathe 门逻辑不执行，按住时每 4 tick 重发。 */
     private static DoorInteraction.DoorInteractionResult onDoorInteraction(DoorInteraction.DoorInteractionContext context) {
         if (!context.getHandItem().isOf(SparkDlcItems.tacticalTomahawk())
-                || !UndercoverRoles.isLivingStage2(context.getPlayer())) {
+                || !UndercoverRoles.mayUseGear(context.getPlayer())) {
             return DoorInteraction.DoorInteractionResult.PASS;
         }
         UndercoverRules.DoorKind kind = kindOf(context.getState());
@@ -236,7 +242,7 @@ public final class DoorBreachService {
     }
 
     private static boolean isStillValid(ServerWorld world, ServerPlayerEntity player, Channel channel, long now) {
-        if (!UndercoverRoles.isLivingStage2(player) || player.isSneaking() || SabotageActionLocks.isLocked(player)
+        if (!UndercoverRoles.mayUseGear(player) || player.isSneaking() || SabotageActionLocks.isLocked(player)
                 || !player.getMainHandStack().isOf(SparkDlcItems.tacticalTomahawk())
                 || player.getItemCooldownManager().isCoolingDown(SparkDlcItems.tacticalTomahawk())
                 || now - channel.lastHeartbeatTick > HEARTBEAT_TIMEOUT_TICKS) {

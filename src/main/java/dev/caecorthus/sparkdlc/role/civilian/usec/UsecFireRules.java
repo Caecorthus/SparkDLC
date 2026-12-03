@@ -223,11 +223,13 @@ public final class UsecFireRules {
      * the shooter. A listener's custom result wins for any hit, as in Wathe; otherwise only an innocent shot by a
      * non-creative shooter that no listener cancelled is punished, by Wathe's configured punishment
      * ({@code PREVENT_GUN_PICKUP} confiscates, anything else kills the shooter, Wathe's own default). No backfire
-     * roll: Wathe's backfire chance defaults to 0.
+     * roll: Wathe's backfire chance defaults to 0. In health mode the decision is the same, but the caller schedules
+     * it only when the victim really died of the round (owner 2026-11-30, {@code UsecFirePunishment}).
      * 与左轮一致的命中惩罚（所有者 O1，2026-10-07；Wathe 左轮接收器）：在命中时即作判定，因此即使受害者
      * 被护盾、背水一战或法官禁杀救下，射手仍要受罚。与 Wathe 一样，监听器的自定义结果对任何命中都优先；否则只有未被
      * 监听器取消、非创造模式射手的误杀才受罚，执行 Wathe 配置的惩罚（{@code PREVENT_GUN_PICKUP} 没收，其余一律处死射手，
-     * 即 Wathe 自身的默认值）。没有走火判定：Wathe 的走火概率默认为 0。
+     * 即 Wathe 自身的默认值）。没有走火判定：Wathe 的走火概率默认为 0。血量模式下判定相同，但调用方只在受害者真的因这一发
+     * 而死时才安排执行（所有者 2026-11-30，{@code UsecFirePunishment}）。
      */
     public static Punishment punishment(boolean innocentShot, boolean shooterCreative,
                                         @Nullable ShouldPunishGunShooter.PunishResult eventResult,

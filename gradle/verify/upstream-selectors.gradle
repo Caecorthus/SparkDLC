@@ -90,15 +90,40 @@ def watheClientMixinContracts = [
                 providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
         ],
         [
-                configName: "wathe.ShopCurrencyPriceMixin",
-                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/wathe/ShopCurrencyPriceMixin.class",
-                handler: "sparkdlc\$renderManaPrice",
-                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Redirect;",
+                // The 商店 panel draws each shop entry (well, category tab, veil, price label) instead of Wathe.
+                // “商店”面板代替 Wathe 绘制每个商品（凹槽、分类角标、遮罩、价格标签）。
+                configName: "inventory.StoreItemWidgetExpressMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/StoreItemWidgetExpressMixin.class",
+                handler: "sparkdlc\$renderExpressEntry",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
                 selector: "method_48579(Lnet/minecraft/class_332;IIF)V",
-                atTarget: "Lnet/minecraft/class_2561;method_43470(Ljava/lang/String;)Lnet/minecraft/class_5250;",
                 providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen\$StoreItemWidget.class",
                 providerMethod: "method_48579",
                 providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
+        ],
+        [
+                // The 商店 panel's header page arrows are added at both returns of init.
+                // “商店”面板标题栏的翻页箭头在 init 的两处返回加入。
+                configName: "inventory.LimitedInventoryScreenShopPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenShopPanelMixin.class",
+                handler: "sparkdlc\$addShopPageArrows",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25426()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "method_25426",
+                providerDescriptor: "()V"
+        ],
+        [
+                // The 商店 panel is painted at the tail of drawBackground, under the entries.
+                // “商店”面板在 drawBackground 末尾绘制，位于商品之下。
+                configName: "inventory.LimitedInventoryScreenShopPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenShopPanelMixin.class",
+                handler: "sparkdlc\$drawShopPanel",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "drawBackground(Lnet/minecraft/class_332;FII)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "drawBackground",
+                providerDescriptor: "(Lnet/minecraft/class_332;FII)V"
         ],
         [
                 configName: "role.special.wraith.WraithNameTagRaycastMixin",
@@ -185,18 +210,10 @@ def watheClientMixinContracts = [
                 providerDescriptor: "()V"
         ],
         [
-                configName: "role.killer.witchmaiden.WitchMaidenInventoryScreenMixin",
-                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/witchmaiden/WitchMaidenInventoryScreenMixin.class",
-                handler: "sparkdlc\$renderWitchMaidenEmptyState",
-                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
-                selector: "method_25394(Lnet/minecraft/class_332;IIF)V",
-                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
-                providerMethod: "method_25394",
-                providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
-        ],
-        [
-                // Medium 招魂 drawer (owner, 2026-11-13): attached at init, gate and layout re-checked at render head.
-                // 通灵师招魂抽屉（所有者 2026-11-13）：init 时挂载，渲染开头重新检查门槛与布局。
+                // Medium 招魂 drawer (owner, 2026-11-13): attached at every return of init (Wathe returns early with no
+                // shop); the inventory's 技能 panel re-checks its gate and places it at render head.
+                // 通灵师招魂抽屉（所有者 2026-11-13）：在 init 的每处返回挂载（无商店时 Wathe 提前返回）；背包“技能”面板在
+                // 渲染开头重新检查其门槛并放置它。
                 configName: "role.civilian.medium.MediumHauntInventoryScreenMixin",
                 mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/civilian/medium/MediumHauntInventoryScreenMixin.class",
                 handler: "sparkdlc\$attachHauntDrawer",
@@ -207,13 +224,114 @@ def watheClientMixinContracts = [
                 providerDescriptor: "()V"
         ],
         [
-                configName: "role.civilian.medium.MediumHauntInventoryScreenMixin",
-                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/civilian/medium/MediumHauntInventoryScreenMixin.class",
-                handler: "sparkdlc\$refreshHauntDrawer",
+                // Magician 技能 row (inventory UI phase C review): attached at every return of init (was TAIL, which
+                // missed Wathe's early return with an empty shop; a Magician always has a shop, so in practice nothing
+                // changes). / 魔术师“技能”行（背包界面 C 阶段评审）：在 init 的每处返回挂载（原为 TAIL，会漏掉商店为空时 Wathe 的
+                // 提前返回；魔术师总有商店，因此实际上没有变化）。
+                configName: "role.killer.magician.MagicianInventoryButtonsMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/magician/MagicianInventoryButtonsMixin.class",
+                handler: "sparkdlc\$addMagicianTargets",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25426()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "method_25426",
+                providerDescriptor: "()V"
+        ],
+        [
+                // Inventory screen layout: zones attached at both returns of init (Wathe returns early with no shop),
+                // refreshed at render head; the strip becomes the 背包 panel and the logo is no longer drawn.
+                // 背包界面布局：在 init 的两处返回挂载区域（无商店时 Wathe 提前返回），render 开头刷新；热栏条改为背包面板，
+                // 不再绘制标志。
+                configName: "inventory.LimitedInventoryScreenPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenPanelMixin.class",
+                handler: "sparkdlc\$attachZones",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25426()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "method_25426",
+                providerDescriptor: "()V"
+        ],
+        [
+                configName: "inventory.LimitedInventoryScreenPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenPanelMixin.class",
+                handler: "sparkdlc\$refreshZones",
                 annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
                 selector: "method_25394(Lnet/minecraft/class_332;IIF)V",
                 providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
                 providerMethod: "method_25394",
+                providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
+        ],
+        [
+                configName: "inventory.LimitedInventoryScreenPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenPanelMixin.class",
+                handler: "sparkdlc\$drawInventoryPanel",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+                selector: "drawBackground(Lnet/minecraft/class_332;FII)V",
+                atTarget: "Lnet/minecraft/class_332;method_25302(Lnet/minecraft/class_2960;IIIIII)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "drawBackground",
+                providerDescriptor: "(Lnet/minecraft/class_332;FII)V"
+        ],
+        [
+                configName: "inventory.LimitedInventoryScreenPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenPanelMixin.class",
+                handler: "sparkdlc\$skipLogo",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+                selector: "drawBackground(Lnet/minecraft/class_332;FII)V",
+                atTarget: "Lnet/minecraft/class_332;method_48466(Lnet/minecraft/class_2960;IIIIIFFFFFFFF)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "drawBackground",
+                providerDescriptor: "(Lnet/minecraft/class_332;FII)V"
+        ],
+        [
+                // The one hover of the inventory screen replaces Wathe's white slot highlight in its slot loop.
+                // 背包界面唯一的悬停样式取代 Wathe 槽位循环中的白色高亮。
+                configName: "inventory.LimitedHandledScreenHoverMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedHandledScreenHoverMixin.class",
+                handler: "sparkdlc\$expressHover",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+                selector: "method_25394(Lnet/minecraft/class_332;IIF)V",
+                atTarget: "Ldev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen;drawSlotHighlight(Lnet/minecraft/class_332;III)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "method_25394",
+                providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
+        ],
+        [
+                // The 技能 action panel: a fresh panel at init HEAD, injector order 900 (before every default-order role
+                // row HEAD handler registers, whatever the config order), painted at the TAIL of drawBackground under the
+                // role buttons.
+                // “技能”面板：init HEAD 新建面板，注入器 order 900（无论配置顺序如何都早于所有默认顺序的职业行 HEAD 处理注册），
+                // 在 drawBackground 的 TAIL 处绘制于职业按钮之下。
+                configName: "inventory.LimitedInventoryScreenActionPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenActionPanelMixin.class",
+                handler: "sparkdlc\$createActionPanel",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25426()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "method_25426",
+                providerDescriptor: "()V"
+        ],
+        [
+                configName: "inventory.LimitedInventoryScreenActionPanelMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenActionPanelMixin.class",
+                handler: "sparkdlc\$paintActionPanel",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "drawBackground(Lnet/minecraft/class_332;FII)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "drawBackground",
+                providerDescriptor: "(Lnet/minecraft/class_332;FII)V"
+        ],
+        [
+                // NoellesRoles' player heads (Morphling, Swapper, Voodoo) drawn in the 技能 panel's look.
+                // NoellesRoles 的玩家头像（变形者、交换者、巫毒师）改用“技能”面板的外观。
+                configName: "inventory.NoellesPlayerSelectWidgetMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/NoellesPlayerSelectWidgetMixin.class",
+                handler: "sparkdlc\$expressPlayerHead",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_48579(Lnet/minecraft/class_332;IIF)V",
+                provider: "noellesroles",
+                providerEntry: "org/agmas/noellesroles/client/widget/PlayerSelectWidget.class",
+                providerMethod: "method_48579",
                 providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
         ],
         [
@@ -442,7 +560,7 @@ def watheClientMixinContracts = [
         [
                 configName: "inventory.LimitedInventoryArmorSlotsMixin",
                 mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryArmorSlotsMixin.class",
-                handler: "sparkdlc\$addArmorPanel",
+                handler: "sparkdlc\$addEquipmentPanel",
                 annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
                 selector: "method_25426()V",
                 providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
@@ -510,6 +628,72 @@ def watheClientMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
                 providerMethod: "method_25393",
                 providerDescriptor: "()V"
+        ],
+        [
+                // Inventory medical use: a left press with a medical stack on a portrait part sends the payload and sets
+                // Wathe's cancelNextRelease (the shadowed private field must exist; the client audit applies it).
+                // 背包医疗使用：光标上是医疗物品时在正面像部位按下左键会发送数据包并设置 Wathe 的 cancelNextRelease
+                // （被 shadow 的私有字段必须存在；客户端审计会应用它）。
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$medicalPress",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25402(DDI)Z",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "method_25402",
+                providerDescriptor: "(DDI)Z"
+        ],
+        [
+                // Every slot click Wathe predicts and sends is bracketed: one that changed the cursor stack ends the predicted use.
+                // Wathe 预测并发送的每次槽位点击都前后检查：改变了光标物品堆的点击结束预测中的使用。
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$beforeSlotClick",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "onMouseClick(Lnet/minecraft/class_1735;IILnet/minecraft/class_1713;)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "onMouseClick",
+                providerDescriptor: "(Lnet/minecraft/class_1735;IILnet/minecraft/class_1713;)V"
+        ],
+        [
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$afterSlotClick",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "onMouseClick(Lnet/minecraft/class_1735;IILnet/minecraft/class_1713;)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "onMouseClick",
+                providerDescriptor: "(Lnet/minecraft/class_1735;IILnet/minecraft/class_1713;)V"
+        ],
+        [
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$tickMedicalUse",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25393()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "method_25393",
+                providerDescriptor: "()V"
+        ],
+        [
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$endMedicalUse",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25432()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "method_25432",
+                providerDescriptor: "()V"
+        ],
+        [
+                configName: "health.medical.LimitedHandledScreenMedicalUseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/health/medical/LimitedHandledScreenMedicalUseMixin.class",
+                handler: "sparkdlc\$drawMedicalUse",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25394(Lnet/minecraft/class_332;IIF)V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedHandledScreen.class",
+                providerMethod: "method_25394",
+                providerDescriptor: "(Lnet/minecraft/class_332;IIF)V"
         ],
         [
                 // Riftwalker C7: NR Swapper head-click lambda; the occupant pick falls back to a listed alive spectator.
@@ -1042,6 +1226,20 @@ def watheClientMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/item/DerringerItem.class",
                 providerMethod: "getGunTarget",
                 providerDescriptor: "(Lnet/minecraft/class_1657;)Lnet/minecraft/class_239;"
+        ],
+        [
+                // Blade stance (body-health mode): the client half of Wathe's knife release (KnifeItem#onStoppedUsing,
+                // a vanilla override, remapped in the shipped jar) sends no stab where the release only sharpens.
+                // 举刀架势（部位血量模式）：Wathe 小刀松手的客户端部分（KnifeItem#onStoppedUsing，原版方法的重写，发布包中已重映射）
+                // 在松手只是磨刀的情况下不发送刺击。
+                configName: "item.knife.KnifeItemBladeReleaseMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/item/knife/KnifeItemBladeReleaseMixin.class",
+                handler: "sparkdlc\$releaseOnlySharpens",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_7840(Lnet/minecraft/class_1799;Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;I)V",
+                providerEntry: "dev/doctor4t/wathe/item/KnifeItem.class",
+                providerMethod: "method_7840",
+                providerDescriptor: "(Lnet/minecraft/class_1799;Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;I)V"
         ]
 ]
 
@@ -1884,6 +2082,77 @@ def watheCommonMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/cca/ScoreboardRoleSelectorComponent.class",
                 providerMethod: "assignVigilantes",
                 providerDescriptor: "(Lnet/minecraft/class_3218;Ldev/doctor4t/wathe/cca/GameWorldComponent;Ljava/util/List;I)V"
+        ],
+        [
+                // Blade stance (body-health mode), knife stab acceptance: HEAD 1500, after the default-1000 veto and takeovers,
+                // before the traits' 2200 guard and parry. / 举刀架势（部位血量模式）的刀刺接受判定：HEAD 1500，位于默认 1000 的否决与接管之后、词条 2200 的守卫与格挡之前。
+                configName: "item.knife.KnifeStabPayloadBladeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/item/knife/KnifeStabPayloadBladeMixin.class",
+                handler: "sparkdlc\$dropStabOutsideTheStance",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "receive(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                priority: 1500,
+                providerEntry: "dev/doctor4t/wathe/util/KnifeStabPayload\$Receiver.class",
+                providerMethod: "receive",
+                providerDescriptor: "(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // Blade stance: Wathe's one killPlayer call in the receiver becomes the knife's blow (7 body damage, a kill only
+                // when lethal). / 举刀架势：接收器中 Wathe 唯一的 killPlayer 调用变为小刀的一击（7 点部位伤害，致命时才击杀）。
+                configName: "item.knife.KnifeStabPayloadBladeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/item/knife/KnifeStabPayloadBladeMixin.class",
+                handler: "sparkdlc\$strikeInsteadOfKill",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+                selector: "receive(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Ldev/doctor4t/wathe/game/GameFunctions;killPlayer(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;)V",
+                providerEntry: "dev/doctor4t/wathe/util/KnifeStabPayload\$Receiver.class",
+                providerMethod: "receive",
+                providerDescriptor: "(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // Blade stance: Wathe's knife cooldown write (vanilla ItemCooldownManager#set, remapped in the shipped jar) is
+                // skipped after a blow the victim survived. / 举刀架势：受害者承受住这一击后，跳过 Wathe 的小刀冷却写入（原版 ItemCooldownManager#set，发布包中已重映射）。
+                configName: "item.knife.KnifeStabPayloadBladeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/item/knife/KnifeStabPayloadBladeMixin.class",
+                handler: "sparkdlc\$cooldownOnlyForALethalBlow",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+                selector: "receive(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Lnet/minecraft/class_1796;method_7906(Lnet/minecraft/class_1792;I)V",
+                providerEntry: "dev/doctor4t/wathe/util/KnifeStabPayload\$Receiver.class",
+                providerMethod: "receive",
+                providerDescriptor: "(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // Blade stance, off hand (owner 2026-12-01): Wathe's one swingHand(MAIN_HAND) in the receiver (vanilla
+                // LivingEntity#swingHand on a ServerPlayerEntity, remapped in the shipped jar) swings the hand the stance
+                // was raised in for a blow settled on the pool. / 举刀架势接入副手（所有者 2026-12-01）：接收器中 Wathe 唯一的
+                // swingHand(MAIN_HAND)（ServerPlayerEntity 上的原版 LivingEntity#swingHand，发布包中已重映射）在血量池上结算的一刺中
+                // 改为挥动举起架势的那只手。
+                configName: "item.knife.KnifeStabPayloadBladeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/item/knife/KnifeStabPayloadBladeMixin.class",
+                handler: "sparkdlc\$swingTheStabbingHand",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+                selector: "receive(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Lnet/minecraft/class_3222;method_6104(Lnet/minecraft/class_1268;)V",
+                providerEntry: "dev/doctor4t/wathe/util/KnifeStabPayload\$Receiver.class",
+                providerMethod: "receive",
+                providerDescriptor: "(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // Blade stance, instant sharpening (owner 2026-11-30): HEAD 900 on Wathe's KnifeItem#use (a vanilla
+                // override, remapped in the shipped jar), before the default-1000 handlers that stab or raise from the
+                // use key (Veteran, Silencer, NoellesRoles' Scavenger). Common config, so it answers on both sides.
+                // 举刀架势的“立刻磨好”（所有者 2026-11-30）：Wathe 的 KnifeItem#use（原版方法的重写，发布包中已重映射）上的 HEAD 900，
+                // 先于默认 1000 的、从使用键刺出或举刀的处理器（老兵、静语者、NoellesRoles 的清道夫）。位于通用配置，因此两端都作答。
+                configName: "item.knife.KnifeItemInstantSharpenMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/item/knife/KnifeItemInstantSharpenMixin.class",
+                handler: "sparkdlc\$sharpenAtOnce",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_7836(Lnet/minecraft/class_1937;Lnet/minecraft/class_1657;Lnet/minecraft/class_1268;)Lnet/minecraft/class_1271;",
+                priority: 900,
+                providerEntry: "dev/doctor4t/wathe/item/KnifeItem.class",
+                providerMethod: "method_7836",
+                providerDescriptor: "(Lnet/minecraft/class_1937;Lnet/minecraft/class_1657;Lnet/minecraft/class_1268;)Lnet/minecraft/class_1271;"
         ]
 ]
 

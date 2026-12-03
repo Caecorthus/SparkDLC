@@ -1,13 +1,21 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
+import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.role.civilian.bear.BearItems;
+import dev.caecorthus.sparkdlc.role.witch.grandwitch.factor.WitchFactorService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent.Task;
+import dev.doctor4t.wathe.index.WatheItems;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import org.agmas.noellesroles.Noellesroles;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One picture of {@code ./gradlew runHudSnapshot}: the state the local player is put into before the screenshot.
@@ -26,40 +34,249 @@ import java.util.Map;
  * @param healthMode the server-wide body-health switch / 全服部位血量开关
  * @param health     health per {@link BodyPart}, in declaration order / 各 {@link BodyPart} 的血量，按声明顺序
  * @param psycho     whether Wathe's psycho mode is active on the player / 玩家是否处于 Wathe 的狂暴模式
+ * @param inventory  null for a HUD case; otherwise the inventory staged before Wathe's in-round inventory screen is
+ *                   opened and shot (an {@code inv_} case) / HUD 用例为 null；否则为打开并拍摄 Wathe 局内背包界面之前布置的
+ *                   背包内容（{@code inv_} 用例）
+ * @param guiScale   the GUI scale of the picture; the window stays 1280x720 / 图片的 GUI 缩放；窗口保持 1280x720
+ * @param conditions the body conditions staged on top of the health ({@link HudSnapshotConditions#NONE} for most
+ *                   cases) / 在血量之上布置的伤病状态（大多数用例为 {@link HudSnapshotConditions#NONE}）
  */
 record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boolean healthMode, int[] health,
-        boolean psycho) {
+        boolean psycho, @Nullable HudSnapshotInventory inventory, int guiScale, HudSnapshotConditions conditions) {
 
     /**
      * Every case, in the order they are shot. Health values are head, chest, abdomen, left arm, right arm, left leg,
-     * right leg.
-     * 全部用例，按拍摄顺序。血量依次为头、胸、腹、左臂、右臂、左腿、右腿。
+     * right leg, left foot, right foot.
+     * 全部用例，按拍摄顺序。血量依次为头、胸、腹、左臂、右臂、左腿、右腿、左脚、右脚。
      */
-    static final List<HudSnapshotCase> ALL = List.of(
-            civilian("civilian_mixed", 0.87f, Task.SLEEP, Task.EAT, Task.DRINK).withHealth(35, 85, 22, 0, 60, 65, 40),
+    static final List<HudSnapshotCase> HUD = List.of(
+            civilian("civilian_mixed", 0.87f, Task.SLEEP, Task.EAT, Task.DRINK)
+                    .withHealth(35, 85, 22, 0, 60, 65, 40, 0, 9),
             civilian("civilian_full", 1.0f, Task.EAT),
-            civilian("civilian_low_mood", 0.15f, Task.OUTSIDE, Task.DRINK).withHealthPercent(100, 84, 68, 52, 36, 20, 5),
+            civilian("civilian_low_mood", 0.15f, Task.OUTSIDE, Task.DRINK).withHealthPercent(100, 84, 68, 52, 36, 20, 5, 60, 15),
             // Below zero Wathe draws its breakdown warning; it kills only at -1. / 低于零时 Wathe 显示崩溃警告；到 -1 才致死。
-            civilian("civilian_breakdown", -0.5f, Task.SLEEP, Task.EAT, Task.DRINK).withHealth(35, 85, 22, 0, 60, 65, 40),
+            civilian("civilian_breakdown", -0.5f, Task.SLEEP, Task.EAT, Task.DRINK)
+                    .withHealth(35, 85, 22, 0, 60, 65, 40, 0, 9),
             civilian("health_mode_off", 0.41f, Task.SLEEP, Task.DRINK).withHealthMode(false),
             killer("killer", Task.EAT, Task.OUTSIDE),
             killer("psycho").withPsycho(true),
             civilian("no_tasks", 0.7f));
 
+    /**
+     * The inventory cases at the default GUI scale. Each opens Wathe's {@code LimitedInventoryScreen} after its state
+     * has reached the client. Rys-T durability is 70 and the Bodyguard vest's 110, so both are shown partly worn.
+     * 默认 GUI 缩放下的背包用例。每个都在其状态到达客户端之后打开 Wathe 的 {@code LimitedInventoryScreen}。Rys-T 耐久为 70，
+     * 保镖背心为 110，因此两者都显示为部分磨损。
+     */
+    static final List<HudSnapshotCase> INVENTORY = inventoryCases();
+
+    /**
+     * Every case, in the order they are shot: the HUD cases, the inventory cases at GUI scale 3, then the same
+     * inventory cases at GUI scale 2 ({@code <name>@2}, 640x360 scaled).
+     * 全部用例，按拍摄顺序：HUD 用例、GUI 缩放 3 下的背包用例，然后是 GUI 缩放 2 下的同一批背包用例（{@code <名字>@2}，缩放后
+     * 640x360）。
+     */
+    static final List<HudSnapshotCase> ALL = Stream.of(HUD.stream(), INVENTORY.stream(),
+            INVENTORY.stream().map(snapshotCase -> snapshotCase.atGuiScale(2))).flatMap(cases -> cases).toList();
+
+    private static List<HudSnapshotCase> inventoryCases() {
+        HudSnapshotCase bear = inventory("inv_bear", SparkDlcRoles.bear(), HudSnapshotInventory.builder()
+                .slot(0, () -> BearItems.M32A1)
+                .slot(1, () -> WatheItems.KEY)
+                .slot(27, () -> BearItems.SMOKE_ROUND, 3, 0)
+                .slot(38, SparkDlcItems::bodyguardVest, 1, 40)
+                .slot(39, () -> BearItems.RYS_T, 1, 25)
+                .headset(() -> BearItems.EARPLUGS)
+                // Between the shop's prices (50, 75, 100): some affordable, some not. / 介于商店价格之间：有的买得起，有的买不起。
+                .balance(60)
+                .build()).withHealth(20, 50, 70, 60, 31, 65, 12, 20, 4);
+        HudSnapshotCase civilian = inventory("inv_civilian", WatheRoles.CIVILIAN, HudSnapshotInventory.builder()
+                .slot(0, () -> WatheItems.KEY)
+                .slot(1, () -> WatheItems.LETTER)
+                .slot(27, () -> WatheItems.MOJITO)
+                .slot(28, () -> WatheItems.NOTE)
+                .slot(29, () -> WatheItems.CHAMPAGNE)
+                .build()).withHealth(35, 85, 22, 0, 60, 65, 40, 0, 9);
+        HudSnapshotCase killer = inventory("inv_killer", WatheRoles.KILLER, HudSnapshotInventory.builder()
+                .slot(0, () -> WatheItems.KNIFE)
+                .slot(1, () -> WatheItems.LOCKPICK)
+                .balance(250)
+                .build());
+        // Paging: a killer shop with 30 stand-in entries more than its own overflows the 商店 rows at both sizes, and a
+        // Magician with a 20-player roster needs two pages of heads under its four actions; the _p2 cases click the
+        // panel's ▶ arrow once. 分页：杀手商店在自身商品之外再加 30 个替身商品，两种尺寸下都超出“商店”的行数；魔术师有 20 人名单，
+        // 其四个动作之下的头像需要两页；_p2 用例点击一次面板的 ▶ 箭头。
+        HudSnapshotCase shopPaged = inventory("inv_shop_paged", WatheRoles.KILLER, HudSnapshotInventory.builder()
+                .slot(0, () -> WatheItems.KNIFE)
+                .balance(250)
+                .extraShop(30)
+                .build());
+        HudSnapshotCase skillsPaged = inventory("inv_skills_paged", SparkDlcRoles.magician(),
+                HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KNIFE)
+                        .balance(100)
+                        .roster(20)
+                        .build());
+        // Body conditions on the 装备 portrait: heavy bleeding on the chest, left arm and left leg, fractures on the right
+        // arm and left leg, Fear and Bloodlust; pain (the fractures) and tremor (Fear) follow from the server tick, so
+        // the head shows pain, tremor, fear and bloodlust. 装备正面像上的伤病状态：胸部、左臂与左腿重度出血，右臂与左腿骨折，
+        // 恐惧与嗜血；疼痛（骨折）与战栗（恐惧）由服务端 tick 跟进，因此头部显示疼痛、战栗、恐惧与嗜血。
+        HudSnapshotCase conditions = inventory("inv_conditions", WatheRoles.CIVILIAN, civilian.inventory)
+                .withHealth(30, 60, 70, 45, 50, 40, 65, 20, 20)
+                .withConditions(HudSnapshotConditions.heavyBleeding(BodyPart.CHEST, BodyPart.LEFT_ARM, BodyPart.LEFT_LEG)
+                        .fractured(BodyPart.RIGHT_ARM, BodyPart.LEFT_LEG)
+                        .with(HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST));
+        // The feet on the 装备 portrait: the left foot fractured, the right one bleeding heavily, both damaged; the cursor
+        // on the fractured foot lists its statuses. (The destroyed foot is inv_civilian's left one.)
+        // 装备正面像上的双脚：左脚骨折、右脚重度出血，两只都受损；光标停在骨折的脚上，列出其状态。（损毁的脚见 inv_civilian 的左脚。）
+        HudSnapshotCase feet = inventory("inv_feet", WatheRoles.CIVILIAN,
+                civilian.inventory.withHover(HudSnapshotInventory.Hover.LEFT_FOOT))
+                .withHealth(35, 85, 70, 60, 60, 65, 65, 12, 6)
+                .withConditions(HudSnapshotConditions.heavyBleeding(BodyPart.RIGHT_FOOT).fractured(BodyPart.LEFT_FOOT));
+        return List.of(
+                civilian,
+                killer,
+                // The Bandit: his parts and rounds are the shop's second semantic page, so the 商店 header shows its
+                // page arrows. 强盗：配件与子弹是商店的第二个语义页，因此“商店”标题栏显示翻页箭头。
+                inventory("inv_bandit", Noellesroles.BANDIT, HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KNIFE)
+                        .slot(1, () -> WatheItems.LOCKPICK)
+                        .balance(250)
+                        .build()),
+                bear,
+                // The Grand Witch: her Witch Factor passes the owner card's skill panel gate
+                // (WitchSkillPresentationRules), so the card shows its "职业技能" section.
+                // 大魔女：她的魔女因子通过信息卡的技能面板资格（WitchSkillPresentationRules），因此卡片显示“职业技能”分节。
+                inventory("inv_witch", SparkDlcRoles.grandWitch(), HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KNIFE)
+                        .slot(1, () -> WatheItems.KEY)
+                        .witchSkill(WitchFactorService.SKILL_ID)
+                        .build()),
+                inventory("inv_magician", SparkDlcRoles.magician(), HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KNIFE)
+                        .slot(1, () -> WatheItems.LOCKPICK)
+                        .balance(100)
+                        .build()),
+                inventory("inv_medium", SparkDlcRoles.medium(), HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KEY)
+                        .slot(1, () -> WatheItems.LETTER)
+                        .build()),
+                // A head row of the 技能 panel: the Reporter lists the online players and always itself, so the
+                // one-player fake round shows one head and the prompt line.
+                // “技能”面板的一行头像：记者列出在线玩家并总包含自己，单人伪造对局因此显示一个头像与提示行。
+                inventory("inv_reporter", Noellesroles.REPORTER, HudSnapshotInventory.builder()
+                        .slot(0, () -> WatheItems.KEY)
+                        .build()),
+                new HudSnapshotCase("inv_hover", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
+                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.HELMET), bear.guiScale,
+                        HudSnapshotConditions.NONE),
+                // Wathe's own slot loop (backpack 27, holding a stack of 3): the hover is drawn over the item and count.
+                // Wathe 自己的槽位循环（背包 27，3 个一叠）：悬停覆盖在物品与数量之上。
+                new HudSnapshotCase("inv_hover_slot", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
+                        bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.BACKPACK), bear.guiScale,
+                        HudSnapshotConditions.NONE),
+                // The 装备 portrait: a hovered part (the chest) gets its outline and HP tooltip; with the health mode off
+                // the portrait is untinted even over the civilian's damaged health. 装备正面像：悬停的部位（胸部）显示轮廓与
+                // HP 提示框；健康模式关闭时，即使带着平民的受损血量，正面像也不染色。
+                new HudSnapshotCase("inv_hover_body", civilian.role, civilian.mood, civilian.tasks, civilian.healthMode,
+                        civilian.health, civilian.psycho, civilian.inventory.withHover(HudSnapshotInventory.Hover.BODY),
+                        civilian.guiScale, HudSnapshotConditions.NONE),
+                conditions,
+                // The same state with the cursor on the portrait's left leg (bleeding and fractured): its tooltip lists
+                // the part's statuses. 同一状态，光标停在正面像的左腿上（出血且骨折）：其提示框列出该部位的状态。
+                inventory("inv_conditions_hover", conditions.role,
+                        conditions.inventory.withHover(HudSnapshotInventory.Hover.LEFT_LEG))
+                        .withHealth(conditions.health).withConditions(conditions.conditions),
+                // Inventory medical use (the real medical items): a bandage on the cursor over the
+                // bleeding left leg says what a click does; over the civilian's unbleeding chest it is refused, the
+                // outline in the alert colour; a click with the concentrated sedative (4 s) shows its ring three
+                // quarters full a settle time later; a click with the AFAK shows the medkit's pulse.
+                // 背包医疗使用（真实的医疗物品）：光标上的绷带停在出血的左腿上时说明点击会做什么；停在平民
+                // 未出血的胸部上时被拒绝，轮廓为警示色；用浓缩镇静药品（4 秒）点击后，一个稳定时间后其进度环约满四分之三；用
+                // AFAK 点击后显示急救包的脉动。
+                inventory("inv_medical_hover", conditions.role, conditions.inventory
+                        .withHover(HudSnapshotInventory.Hover.LEFT_LEG)
+                        .withCursor(SparkDlcItems::bandage))
+                        .withHealth(conditions.health).withConditions(conditions.conditions),
+                new HudSnapshotCase("inv_medical_refused", civilian.role, civilian.mood, civilian.tasks,
+                        civilian.healthMode, civilian.health, civilian.psycho, civilian.inventory
+                        .withHover(HudSnapshotInventory.Hover.BODY)
+                        .withCursor(SparkDlcItems::bandage),
+                        civilian.guiScale, HudSnapshotConditions.NONE),
+                inventory("inv_medical_progress", conditions.role, conditions.inventory
+                        .withHover(HudSnapshotInventory.Hover.LEFT_LEG)
+                        .withCursor(SparkDlcItems::concentratedSedative)
+                        .withPress())
+                        .withHealth(conditions.health).withConditions(conditions.conditions),
+                inventory("inv_medical_medkit", conditions.role, conditions.inventory
+                        .withHover(HudSnapshotInventory.Hover.LEFT_LEG)
+                        .withCursor(SparkDlcItems::afak)
+                        .withPress())
+                        .withHealth(conditions.health).withConditions(conditions.conditions),
+                // Sedated (Sedation and Last Stand): no pain and no tremor in spite of the fracture and Fear, so the
+                // head carries its own bleeding and four effects, five icons in all (the crowded layout).
+                // 镇静（镇静与背水一战）：尽管有骨折与恐惧，也没有疼痛与战栗，因此头部带着自身的出血与四个效果，共五个图标（拥挤布局）。
+                inventory("inv_conditions_sedated", WatheRoles.CIVILIAN, civilian.inventory)
+                        .withHealth(30, 60, 70, 45, 50, 40, 65, 20, 20)
+                        .withConditions(HudSnapshotConditions.heavyBleeding(BodyPart.HEAD, BodyPart.RIGHT_LEG)
+                                .fractured(BodyPart.LEFT_ARM)
+                                .with(HudSnapshotConditions.Effect.LAST_STAND, HudSnapshotConditions.Effect.SEDATION,
+                                        HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST)),
+                // Vigor (the stimulant's effect, white on transparent) beside Sedation (white on black) on the head, and
+                // a fracture (coloured on transparent) on a leg: the three ways a mark's icon is drawn, side by side.
+                // 头部的活力（耐力增强剂的效果，透明底白色）与镇静（黑底白色）并排，腿上一处骨折（透明底彩色）：标记图标的三种绘制方式并列。
+                inventory("inv_conditions_vigor", WatheRoles.CIVILIAN, civilian.inventory)
+                        .withConditions(HudSnapshotConditions.heavyBleeding().fractured(BodyPart.LEFT_LEG)
+                                .with(HudSnapshotConditions.Effect.SEDATION, HudSnapshotConditions.Effect.VIGOR)),
+                feet,
+                // A bandage on the cursor over the bleeding right foot: the click targets that foot.
+                // 光标上的绷带停在出血的右脚上：点击的目标就是这只脚。
+                inventory("inv_feet_medical", feet.role, feet.inventory
+                        .withHover(HudSnapshotInventory.Hover.RIGHT_FOOT)
+                        .withCursor(SparkDlcItems::bandage))
+                        .withHealth(feet.health).withConditions(feet.conditions),
+                new HudSnapshotCase("inv_health_off", killer.role, killer.mood, killer.tasks, false, civilian.health,
+                        killer.psycho, killer.inventory, killer.guiScale, HudSnapshotConditions.NONE),
+                shopPaged,
+                inventory("inv_shop_paged_p2", shopPaged.role,
+                        shopPaged.inventory.withPageTurn(HudSnapshotInventory.PageTurn.SHOP)),
+                skillsPaged,
+                inventory("inv_skills_paged_p2", skillsPaged.role,
+                        skillsPaged.inventory.withPageTurn(HudSnapshotInventory.PageTurn.ACTION)));
+    }
+
     private static HudSnapshotCase civilian(String name, float mood, Task... tasks) {
-        return new HudSnapshotCase(name, WatheRoles.CIVILIAN, mood, List.of(tasks), true, fullHealth(), false);
+        return new HudSnapshotCase(name, WatheRoles.CIVILIAN, mood, List.of(tasks), true, fullHealth(), false, null,
+                HudSnapshotRunDirectory.GUI_SCALE, HudSnapshotConditions.NONE);
     }
 
     /** A killer's tasks are the ones it may pretend to do. / 杀手的任务是它可以假装去做的任务。 */
     private static HudSnapshotCase killer(String name, Task... tasks) {
-        return new HudSnapshotCase(name, WatheRoles.KILLER, 1.0f, List.of(tasks), true, fullHealth(), false);
+        return new HudSnapshotCase(name, WatheRoles.KILLER, 1.0f, List.of(tasks), true, fullHealth(), false, null,
+                HudSnapshotRunDirectory.GUI_SCALE, HudSnapshotConditions.NONE);
+    }
+
+    /** No tasks, full mood, health mode on. / 无任务、满心情、开启部位血量。 */
+    private static HudSnapshotCase inventory(String name, Role role, HudSnapshotInventory inventory) {
+        return new HudSnapshotCase(name, role, 1.0f, List.of(), true, fullHealth(), false, inventory,
+                HudSnapshotRunDirectory.GUI_SCALE, HudSnapshotConditions.NONE);
+    }
+
+    private HudSnapshotCase atGuiScale(int scale) {
+        return new HudSnapshotCase(name + "@" + scale, role, mood, tasks, healthMode, health, psycho, inventory, scale,
+                conditions);
+    }
+
+    boolean opensInventory() {
+        return inventory != null;
     }
 
     private HudSnapshotCase withHealth(int... values) {
         if (values.length != BodyPart.values().length) {
             throw new IllegalArgumentException(name + ": one health value per body part, got " + values.length);
         }
-        return new HudSnapshotCase(name, role, mood, tasks, healthMode, values.clone(), psycho);
+        return new HudSnapshotCase(name, role, mood, tasks, healthMode, values.clone(), psycho, inventory, guiScale,
+                conditions);
     }
 
     /** Health as a percentage of each part's own maximum, at least 1. / 以各部位自身上限的百分比给出血量，至少为 1。 */
@@ -73,11 +290,30 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
     }
 
     private HudSnapshotCase withHealthMode(boolean enabled) {
-        return new HudSnapshotCase(name, role, mood, tasks, enabled, health, psycho);
+        return new HudSnapshotCase(name, role, mood, tasks, enabled, health, psycho, inventory, guiScale, conditions);
     }
 
     private HudSnapshotCase withPsycho(boolean active) {
-        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, active);
+        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, active, inventory, guiScale, conditions);
+    }
+
+    /**
+     * The case with body conditions. Health mode must be on (the conditions read as nothing otherwise) and no part may
+     * be at 0: a destroyed limb or stomach would bring pain of its own, which {@link HudSnapshotConditions#pain} does
+     * not expect.
+     * 带伤病状态的用例。血量模式必须开启（否则伤病一律读作没有），且不允许任何部位为 0：损毁的肢体或胃部会自行带来疼痛，而
+     * {@link HudSnapshotConditions#pain} 并不预期这种疼痛。
+     */
+    private HudSnapshotCase withConditions(HudSnapshotConditions given) {
+        if (!healthMode) {
+            throw new IllegalArgumentException(name + ": body conditions need the health mode");
+        }
+        for (int value : health) {
+            if (value <= 0) {
+                throw new IllegalArgumentException(name + ": no part may be at 0 in a case with body conditions");
+            }
+        }
+        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, psycho, inventory, guiScale, given);
     }
 
     private static int[] fullHealth() {
@@ -98,9 +334,13 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
     }
 
     /**
-     * The cases named by a comma-separated list, in the list's order; blank selects every case. An unknown name is an
-     * error that lists the known ones.
-     * 逗号分隔列表所点名的用例，按列表顺序；留空则选择全部用例。未知的名字是错误，错误信息会列出已知的名字。
+     * The cases named by a comma-separated list, in the list's order; blank selects every case, {@code hud} every HUD
+     * case and {@code inv} every inventory case, and a name ending in {@code *} every case whose name starts with the
+     * rest ({@code inv_conditions*}: the four condition cases at both GUI scales). An unknown name, or a prefix that
+     * matches nothing, is an error that lists the known ones.
+     * 逗号分隔列表所点名的用例，按列表顺序；留空则选择全部用例，{@code hud} 选择全部 HUD 用例，{@code inv} 选择全部背包用例，
+     * 以 {@code *} 结尾的名字选择名字以其余部分开头的全部用例（{@code inv_conditions*}：两种 GUI 缩放下的四个伤病用例）。未知的
+     * 名字或没有匹配的前缀是错误，错误信息会列出已知的名字。
      */
     static List<HudSnapshotCase> select(String names) {
         if (names == null || names.isBlank()) {
@@ -114,6 +354,34 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
         for (String name : names.split(",")) {
             String trimmed = name.trim();
             if (trimmed.isEmpty()) {
+                continue;
+            }
+            // Two group names: every HUD case, every inventory case (both GUI scales).
+            // 两个分组名：全部 HUD 用例、全部背包用例（两种 GUI 缩放）。
+            if (trimmed.equals("hud") || trimmed.equals("inv")) {
+                boolean inventory = trimmed.equals("inv");
+                for (HudSnapshotCase member : ALL) {
+                    if (member.opensInventory() == inventory && !selected.contains(member)) {
+                        selected.add(member);
+                    }
+                }
+                continue;
+            }
+            if (trimmed.endsWith("*")) {
+                String prefix = trimmed.substring(0, trimmed.length() - 1);
+                boolean any = false;
+                for (HudSnapshotCase member : ALL) {
+                    if (member.name().startsWith(prefix)) {
+                        any = true;
+                        if (!selected.contains(member)) {
+                            selected.add(member);
+                        }
+                    }
+                }
+                if (!any) {
+                    throw new IllegalArgumentException("no case starts with '" + prefix + "'; known cases: "
+                            + byName.keySet());
+                }
                 continue;
             }
             HudSnapshotCase snapshotCase = byName.get(trimmed);

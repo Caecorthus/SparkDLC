@@ -38,6 +38,14 @@ import java.util.UUID;
  * 橘雪莉仅同步给本人的状态：两个技能冷却、她自己的巨力魔法窗口、徽章持有者与揭示追踪。全部由服务端权威、只同步给本人
  * （线人与嫌疑人都是她的私密信息）；两次同步之间客户端本地倒计时，从不预判使用。所有回合计时都保存在这里，
  * 不通过静态表跨回合泄漏。
+ *
+ * <p>Every player has this component, and the badge ledger in it (the badge holders and the reveals of their killers,
+ * {@link SherryRules#isBadgeReveal}) is kept for any living participant of a running round: the Detective Badge is an
+ * item and works for whoever hands it over (owner 2026-12-01). The cooldowns, the 巨力魔法 window, the passive income
+ * and the reveals a 推演 bought are the role's and exist only while the owner is 橘雪莉.
+ * 每名玩家都有这个组件，其中的徽章记录（徽章持有者，以及对杀死他们的凶手的揭示，见 {@link SherryRules#isBadgeReveal}）
+ * 对进行中对局的任何存活参与者都保留：侦探徽章是物品，谁赠出谁生效（所有者 2026-12-01）。冷却、巨力魔法窗口、被动收入
+ * 与推演买来的揭示属于职业，只在持有者是橘雪莉时存在。</p>
  */
 public final class SherryComponent implements AutoSyncedComponent, ServerTickingComponent, ClientTickingComponent {
     public static final ComponentKey<SherryComponent> KEY = ComponentRegistry.getOrCreate(
@@ -176,25 +184,53 @@ public final class SherryComponent implements AutoSyncedComponent, ServerTicking
     // ---- Server writes ----
 
     /**
-     * Server only, from {@code RoleAssigned}: a fresh Sherry starts both skills on the opening cooldown with an empty
-     * ledger; every other role is cleared. The pre-round window keeps the countdown (Medium precedent).
-     * 仅服务端，来自 {@code RoleAssigned}：新的雪莉两个技能都进入开局冷却、记录清空；其余职业一律清空。
-     * 回合开始前不清倒计时（通灵师先例）。
+     * Server only, from {@code RoleAssigned}: a fresh Sherry starts both skills on the opening cooldown; every other
+     * role loses the role's state. The pre-round window keeps the countdown (Medium precedent). The badge ledger is
+     * emptied with everything else when the role is dealt for a round (the game is not running yet) and kept through
+     * a role change inside a running round, in both directions: the badges are items and stay in the inventory, so
+     * what they recorded stays with them.
+     * 仅服务端，来自 {@code RoleAssigned}：新的雪莉两个技能都进入开局冷却；其余职业失去属于职业的状态。回合开始前不清
+     * 倒计时（通灵师先例）。发牌时（对局尚未运行）徽章记录与其他状态一并清空；进行中对局内的职业变更则保留徽章记录，
+     * 双向皆然：徽章是物品、仍留在背包里，它们记下的内容也随之保留。
      */
     public void assignForRole(@Nullable Role role) {
+        boolean keepBadgeLedger = GameWorldComponent.KEY.get(player.getWorld()).isRunning();
         if (!SherryRules.isSherry(role)) {
-            clear();
+            if (!keepBadgeLedger) {
+                clear();
+            } else if (dropRoleState()) {
+                syncTicks = 0;
+                syncOwner();
+            }
             return;
+        }
+        dropRoleState();
+        if (!keepBadgeLedger) {
+            badgeHolders.clear();
+            trackers.clear();
         }
         deductionCooldownTicks = SherryRules.OPENING_COOLDOWN_TICKS;
         mightyCooldownTicks = SherryRules.OPENING_COOLDOWN_TICKS;
-        mightyWindowTicks = 0;
-        mightyForfeited = false;
-        badgeHolders.clear();
-        trackers.clear();
-        incomeTicks = 0;
         syncTicks = 0;
         syncOwner();
+    }
+
+    /**
+     * Drops what belongs to the role and keeps the badge ledger: both cooldowns, the 巨力魔法 window and its forfeit,
+     * the income timer, and every reveal that is not the badge's alone. Returns whether synced state changed.
+     * 清除属于职业的状态并保留徽章记录：两个冷却、巨力魔法窗口及其失效标记、收入计时，以及所有并非只属于徽章的揭示。
+     * 返回同步状态是否发生变化。
+     */
+    private boolean dropRoleState() {
+        boolean changed = deductionCooldownTicks != 0 || mightyWindowTicks != 0 || mightyCooldownTicks != 0
+                || mightyForfeited;
+        deductionCooldownTicks = 0;
+        mightyWindowTicks = 0;
+        mightyCooldownTicks = 0;
+        mightyForfeited = false;
+        incomeTicks = 0;
+        changed |= trackers.removeIf(tracker -> !SherryRules.isBadgeReveal(tracker.intervalTicks));
+        return changed;
     }
 
     public void startDeductionCooldown(int ticks) {
@@ -310,38 +346,46 @@ public final class SherryComponent implements AutoSyncedComponent, ServerTicking
             return;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(owner.getWorld());
-        if (!SherryRules.isSherry(game.getRole(owner))) {
-            clear();
-            return;
-        }
-        // Roles are dealt before the round is RUNNING; keep the opening cooldowns through that window.
-        // 职业在回合 RUNNING 之前发放；这段时间保留开局冷却。
+        boolean sherry = SherryRules.isSherry(game.getRole(owner));
+        // Roles are dealt before the round is RUNNING; keep the opening cooldowns through that window. Nobody else
+        // holds anything outside a running round.
+        // 职业在回合 RUNNING 之前发放；这段时间保留开局冷却。其他人在对局运行之外不保留任何状态。
         if (!game.isRunning()) {
+            if (!sherry) {
+                clear();
+            }
             return;
         }
         // Only a Wathe death clears; a Last Stand hold and an alive spectator (Taotie-swallowed, Rift occupant) keep
-        // the state counting (Medium / Dominator precedent).
+        // the state counting (Medium / Dominator precedent). A player outside the round is cleared here too.
         // 只有 Wathe 判定的死亡才清空；背水一战保持期与存活旁观者（被饕餮吞下、裂隙门内）期间状态照常倒数（通灵师、支配者先例）。
+        // 不在本局中的玩家同样在此清空。
         if (!SparkTraitsApi.isLastStandPending(owner)
                 && !GameFunctions.isPlayerPlayingAndAlive(owner)) {
             clear();
             return;
         }
         boolean changed = false;
-        if (deductionCooldownTicks > 0) {
-            deductionCooldownTicks--;
-        }
-        if (mightyWindowTicks > 0) {
-            if (--mightyWindowTicks == 0) {
-                // The window ran out unused: the cooldown starts now. / 窗口未使用而结束：此刻进入冷却。
-                mightyCooldownTicks = Math.max(mightyCooldownTicks, SherryMightyForceService.cooldownTicks());
-                changed = true;
+        if (!sherry) {
+            // Any other living participant keeps only the badge ledger (owner 2026-12-01: the badge is an item).
+            // 其他存活参与者只保留徽章记录（所有者 2026-12-01：徽章是物品）。
+            changed = dropRoleState();
+        } else {
+            if (deductionCooldownTicks > 0) {
+                deductionCooldownTicks--;
             }
-        } else if (mightyCooldownTicks > 0) {
-            mightyCooldownTicks--;
+            if (mightyWindowTicks > 0) {
+                if (--mightyWindowTicks == 0) {
+                    // The window ran out unused: the cooldown starts now. / 窗口未使用而结束：此刻进入冷却。
+                    mightyCooldownTicks = Math.max(mightyCooldownTicks, SherryMightyForceService.cooldownTicks());
+                    changed = true;
+                }
+            } else if (mightyCooldownTicks > 0) {
+                mightyCooldownTicks--;
+            }
         }
         changed |= tickTrackers(game);
-        if (++incomeTicks >= SherryRules.PASSIVE_INTERVAL_TICKS) {
+        if (sherry && ++incomeTicks >= SherryRules.PASSIVE_INTERVAL_TICKS) {
             incomeTicks = 0;
             SherryEconomyService.payPassiveIncome(owner);
         }

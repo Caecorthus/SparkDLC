@@ -127,6 +127,29 @@ public final class UsecRules {
      */
     public static final int HEAVY_ARTILLERY_SHIELD_PIERCE_BONUS = 1;
 
+    // ---- Body damage (health mode; the owner's damage sheet, 2026-11-30) ----
+    /**
+     * What one .338 FMJ round deals to the body part it strikes, in vanilla points (200 body points, through the
+     * armour over that part). / 一发 .338 FMJ 对其击中的身体部位造成的伤害，单位为原版点数（200 部位点，经该部位上的护甲）。
+     */
+    public static final float FMJ_BODY_DAMAGE = 20.0F;
+    /**
+     * What one .338 AP round deals to the body part it strikes, in vanilla points (250 body points, through the
+     * armour over that part). / 一发 .338 AP 对其击中的身体部位造成的伤害，单位为原版点数（250 部位点，经该部位上的护甲）。
+     */
+    public static final float AP_BODY_DAMAGE = 25.0F;
+    /**
+     * How far back along the bullet's path, from where it entered the victim, the ray that finds the struck body
+     * part starts: outside the victim's box, so the ray enters the part boxes as the bullet did.
+     * 用于求出被击中身体部位的射线，从子弹进入受害者之处沿弹道回退多远起始：位于受害者碰撞箱之外，使射线像子弹一样进入部位箱体。
+     */
+    public static final double BODY_RAY_LEAD = 1.0;
+    /**
+     * How long that ray is: past the far side of any stance's body (a sleeper lies about two blocks long).
+     * 该射线的长度：足以穿过任何姿态下身体的另一侧（睡觉的玩家约两格长）。
+     */
+    public static final double BODY_RAY_LENGTH = 4.0;
+
     // ---- Sound (D12, Q6; louder re-master 2026-10-08) ----
     /**
      * Gain is clamped to 1, so a volume above 1 only widens the linear roll-off radius (16 x volume): 192 blocks.

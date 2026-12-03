@@ -21,6 +21,8 @@ public enum ProphetDeathCauseGroup {
     BLUNT,
     EXPLOSION,
     POISON,
+    /** Bled out (body-health mode, owner 2026-12-01). / 失血而死（部位血量模式，所有者 2026-12-01）。 */
+    BLEED_OUT,
     ACCIDENT,
     MENTAL,
     SUPERNATURAL,
@@ -104,7 +106,10 @@ public enum ProphetDeathCauseGroup {
             // The Knight dying because a good player killed his duel target: a duel-rule death too.
             // 好人杀死骑士的决斗目标导致骑士死亡：同样属于决斗规则死亡。
             entry("sparkdlc:duel_target_stolen", PENALTY),
-            entry("sparkdlc:cerebellum", PENALTY)
+            entry("sparkdlc:cerebellum", PENALTY),
+            // Bled out in body-health mode: its own group, 失血而死 (owner 2026-12-01).
+            // 部位血量模式下失血而死：自成一组「失血而死」（所有者 2026-12-01）。
+            entry("sparkdlc:bleed_out", BLEED_OUT)
     );
 
     private final String id = name().toLowerCase(Locale.ROOT);

@@ -37,6 +37,9 @@ arrow (`sparkdlc:yellowed_wallpaper_arrow_<n|ne|e|se|s|sw|w|nw>`).
 The Shining Neon Pillar (`sparkdlc:shining_neon_pillar`, 闪烁霓虹灯柱, contributed in PR #2 and reworked in review) is
 Wathe's neon pillar that a creative-mode operator can make blink: sneak-right-click with an empty hand opens a screen
 for the lit and dark durations (1-600 s) or a random mode (3-8 s per phase).
+The Vending Machine (`sparkdlc:vending_machine`, 售货机, owner 2026-12-01) is a two-block-tall map-maker machine with as
+many slots as its editor fills, in pages of 15: a creative-mode operator sneak-right-clicks it to set each slot's goods, currency (coins, mana, Time Stamps,
+traffic or hao) and price, and players right-click it to buy during a round; the goods show behind its glass.
 城崎诺亚 Noa Jogasaki (`sparkdlc:noa`, contributed in PR #186 and reworked in review) is a civilian painter whose
 sanity never drains on its own and never returns from tasks, and whose shared ability key (G) paints a random reward
 from one of two tables chosen by her sanity, with a 60 s cooldown.
@@ -315,8 +318,8 @@ Current build baseline:
   lives in `client/hooks/ProphetCorpseHighlightClientHooks`.
   - The bound Necrology (`sparkdlc:prophet_necrology`): `ProphetNecrologyItem`, the binding rules
     `ProphetNecrologyRules`, and the lifecycle `ProphetNecrologyLoadoutService` (grant on assignment,
-    one-copy restore from `ProphetRuntime.tick`, deletion on death, role loss, reset, round end, and stale
-    match). Its mixins live in `mixin/role/civilian/prophet/` (death drop, item drop, slot click, decorated pot), parallel to
+    one-copy restore from `ProphetRuntime.tick`, deletion on death, reset, round end, and the Prophet's stale
+    match; since 2026-12-01 never on role loss). Its mixins live in `mixin/role/civilian/prophet/` (death drop, item drop, slot click, decorated pot), parallel to
     the Black Raven ledger's; a Fabric `UseEntityCallback` refuses handing it to item frames, armor stands and
     allays, and `DecoratedPotBlockProphetNecrologyMixin` makes a decorated pot answer
     `SKIP_DEFAULT_BLOCK_INTERACTION` so the pot never takes it and the book still opens; hand hiding is the
@@ -394,7 +397,10 @@ Current build baseline:
     owner-only component, victim targeting, inventory rules, and lifecycle;
     its no-drop mixin lives in `mixin/role/civilian/saint/`.
 - `role/civilian/perfumer/`: private scent marks, cologne healing, corpse mood,
-  outlines, shop, and economy.
+  outlines, shop, and economy. Its five items (Perfume Essence, Cologne, Cooling Oil, Aroma Orb, Zephyr Perfume)
+  work for whoever holds them (owner 2026-11-30): the use gates read no role, and the essence's mark, its promotion
+  and both player outlines follow the player who applied it; the corpse outline, the corpse sanity drain and the shop
+  stay the Perfumer's.
 - `role/civilian/orthopedist/`: Bone Setting (`OrthopedistSkillService`, `OrthopedistRules`, the 25% cheaper sprint
   drain in `mixin/role/civilian/orthopedist/`), the per-player `OrthopedistPlayerComponent` (`sparkdlc:orthopedist`,
   on every player), and since the owner's 2026-11-28 buff an economy and a shop.
@@ -423,6 +429,9 @@ Current build baseline:
     - Fracture: `HunterPlayerComponent.serverTick` passes `ExoskeletonRules.fractureTickStep(layers)` to
       `HunterInjuryState.tick(int)`, so a wearer's fracture layers lose 2 ticks per tick (a 60 s layer lasts 30 s, and
       layers gained before the fitting run down at double speed from then on). The root is not shortened.
+      With health mode on a trap adds no layer (it fractures a leg and the foot on its side, see Body conditions in
+      `CONTEXT.md`) and limb fractures do not heal by time, so this is inert there; the skill then counts and heals
+      limb fractures, feet included, legs first, then feet, then arms (`OrthopedistFractures`).
   - Black Raven disguise (`OrthopedistDisguiseAdapter`): money visible, shop whitelist `orthopedist_exoskeleton`
     (native entry only), task income `OWN_ROLE`.
 - `role/civilian/demonhunter/`: the NoellesRoles Demon Hunter (`noellesroles:demon_hunter`, 猎魔人). NoellesRoles
@@ -531,6 +540,12 @@ Current build baseline:
 - `role/killer/kidnapper/`: corpse targeting, dragging, positioning, and cleanup. `KidnapperFalseBodyPolicy` refuses
   SparkTraits fake bodies, camera-bound bodies, Magician decoys and Fiend feign-death corpses; a deliberate drag on a
   decoy tells the Kidnapper.
+  - Knockout Drug use (owner 2026-11-30, "谁持有谁能用"): `KnockoutDrugItem` asks no role. Any living player in the
+    round who holds a bottle can drug a target (the item cooldown, the refusal while sneaking, target alive and not
+    already controlled, and the creative / spectator bypass are unchanged); the control state is
+    `KidnapperControlComponent` on the target and names its controller by UUID. Only the 100-coin bounty for killing
+    one's own captive reads the role (`KidnapperKnockoutService.earnsControlledKillReward`: Kidnapper, or a Coroner
+    disguised as one), with the starting bottle and the shop entry.
   - Knockout Drug control lock (2026-11 review pass): the client lock (`client/mixin/role/killer/kidnapper/*`: attack key, use
     key, hotbar keys and scroll, plus the black HUD) is backed by the server. `KidnapperControlGuards` fails the five
     Fabric player callbacks in its own phase before the default one (both sides, no empty-hand exception) and
@@ -778,6 +793,10 @@ Current build baseline:
     `MagicianPlaybackActionExecutor` replays through a `FakePlayer` proxy that carries the owner's UUID; weapon
     targets are picked like Wathe's own (`ProjectileUtil.getCollision`, cut by blocks) and never the owner; a
     recorded left-click replays as a punch, a knife stab needs the knife in hand, a bat kill needs `BAT_HIT`.
+    In body-health mode every accepted stance stab is recorded, lethal or not, and each replays as the knife's blow
+    (`item.knife.WatheKnife.strikeFrom`: 7 on the part the puppet's look strikes, the owner as attacker, no stance
+    asked; the old kill where the pool does not apply or a crow stood in), with the proxy's cooldown written only
+    after a blow that costs a kill.
     A recorded SparkStrength M67 throw replays through SparkStrength's own session
     (`role/killer/magician/MagicianM67Replay`, forum T-0015, 2026-10-25): the replayed use first lets SparkStrength note
     the proxy's M67 and drops its equip lock, an unchanged hand M67 keeps its stack object across frames
@@ -1068,8 +1087,10 @@ Current build baseline:
     pending.
   - Caster gate (`SpecterRules.mayCast`, Dominator pattern): ACTIVE round, raw role, alive, not spectating/creative, not
     swallowed, not held (`NinjaGrappleService.isHeld`), not silenced, not SparkTraits role-skill-blocked; then
-    `GrandWitchFearService.denyRoleSkillIfFeared`. Effective sanity everywhere is `SpecterRules.hasRealSanity`
-    (`AbyssSuppression.hasRealSanity`: SparkTraits Conscience/Impostor/Wraith aware). Low sanity is ≤35.
+    `GrandWitchFearService.denyRoleSkillIfFeared`. The Ghost Trigger item has its own gate,
+    `SpecterRules.mayPlaceGhostTrigger`: the same set without the raw role (owner 2026-11-30), then the same Fear
+    check. Effective sanity everywhere is `SpecterRules.hasRealSanity`
+    (`AbyssSuppression.hasRealSanity`: SparkTraits Conscience/Impostor/Wraith aware); low sanity is ≤35.
   - Skill one (`SpecterSkillService`, empty C2S `sparkdlc:use_specter_skill`, G): marks the crosshair player within
     3 blocks with line of sight (`SpecterRules.isMarkable`: not invisible to the caster, not swallowed, not an active
     Wraith, not SparkTraits instinct-hidden, not creative; then SparkFactionAPI `canAffectPlayer` with
@@ -1093,7 +1114,8 @@ Current build baseline:
     low-sanity player, absorbed in `mixin/role/killer/specter/GameFunctionsSpecterShieldMixin` at Wathe psycho armour's position
     (after every `KillPlayer.BEFORE` listener, honouring `force` and `ShouldPiercePsychoArmour`, recording
     `shield_blocked` with source `sparkdlc:specter_otherworld`); it never touches Wathe psycho state (borrowing it
-    froze the server-side hotbar and corrupted `psychosActive`). Non-killers get Slowness I for the window
+    froze the server-side hotbar and corrupted `psychosActive`). In health mode it is also a shield on a hit
+    (`SpecterSecondSkillService.answerHit`, one layer per hit; Shields in health mode). Non-killers get Slowness I for the window
     (`SpecterOtherworldService`, every 10 ticks).
   - Otherworld knife: the knife's natural cooldown is cleared with SparkFactionAPI
     `ForcedCooldowns.clearItemKeepingForced`, so forced penalties still lock it.
@@ -1106,7 +1128,9 @@ Current build baseline:
     `bodyguard_sacrifice` (voiding it would make the protected valid target unkillable), the Tofana retaliation, a
     shot the Dominator forces out of a Specter (`DominatorForcedShotScope.isFiring`) and a Charon pardon replay
     (`FerrymanPardonService.isReplayingHeldKill`). A new death reason that credits a player who did not attack the
-    victim must join `NON_ATTACK_REASONS`.
+    victim must join `NON_ATTACK_REASONS`. In body-health mode the same test voids a hit on such a victim before it
+    lands (`SpecterOtherworldService.answerHit`, an immunity of the pool), so a blast wounds a rejected target no
+    more than it could kill one.
     `SpecterOtherworldKnifeMixin` and `SpecterOtherworldGunMixin` (Wathe knife / gun receiver HEAD, priority 900) only
     drop a stab or shot that rule would void, with no side effects (no record, cooldown, Veteran use, spent derringer
     or shot-an-innocent revolver loss); every other stab or shot runs Wathe's receiver and all its guards (SparkTraits,
@@ -1114,11 +1138,14 @@ Current build baseline:
     such seam: they are spent as usual and only the kill is voided. Raven Form: a kill the rule voids never ends the
     crow session (`BlackRavenCrowTargets.killCanLand`), and the two receiver seams resolve a crow to its owner.
   - Ghost Trigger (`GhostTriggerItem` / `GhostTriggerEntity`, Specter shop 50 coins, POISON frame, registered in the
-    DEFAULT `BuildShopEntries` phase so Charisma applies): one per support block, arms after 0.5 s; victims follow
+    DEFAULT `BuildShopEntries` phase so Charisma applies; placed by whoever holds it since 2026-11-30, gate
+    `SpecterRules.mayPlaceGhostTrigger`, no role on the server or in the client swing predictor): one per support
+    block, arms after 0.5 s; victims follow
     `HunterTrapEntity.canCatch` (owner and killer teammates included, Wraiths only for their bound killer) plus a role.
     Effect (`SpecterTriggerService`): −30 effective real sanity (never raises a negative bar), blindness and Slowness II
     for 2 s, a private cave sound, a viewer-only `GhostVisageEntity` (not hittable, `canBeSpectated` viewer only), an
-    automatic mark when the owner's skill one is ready and passes `mayCast`, and cowardice for non-killer fake-mood
+    automatic mark when the owner's skill one is ready and passes `mayCast` (so only for a placer who is a Specter:
+    the mark is the Specter's skill), and cowardice for non-killer fake-mood
     roles and the Savior (`sparkdlc:savior`, a role from the still-open PR #200; the id check fails closed). Triggers
     stamp the Wathe match id, discard themselves outside an ACTIVE round or on a mismatch, and are swept on
     `ON_WIN_DETERMINED` and `ON_FINISH_FINALIZE`.
@@ -1129,8 +1156,11 @@ Current build baseline:
     them, and SparkTraits (Paranoid / Manic gate) and SparkStrength (Demon Hunter sniff) read `psycho_mode` in the
     final list. For the Specter those two readers correctly answer "cannot go psycho".
   - Peachwood Sword (`SpecterPeachwoodService`, every 10 ticks): during the window every alive, non-killer,
-    low-sanity or cowardly player (never the Specter) holds one, inserted only into the hotbar or the SparkFactionAPI
-    second row, and stripped when they stop qualifying or the window ends. A full-charge hit on the Specter (attack
+    low-sanity or cowardly player (never the Specter) is handed one (`earnsSword`, the mechanic's grant), inserted only
+    into the hotbar or the SparkFactionAPI second row. Holding and using one read nothing about the holder (owner
+    2026-12-01, `SpecterRules.peachwoodSwordWorks(otherworldOpen, livingHolder)`): while the window is open any living
+    participant keeps the copies it holds and may strike, also after its sanity recovered; everyone loses every copy
+    when the window ends, and so does a participant who is no longer playing and alive. A full-charge hit on the Specter (attack
     ticks reset on every swing; SparkTraits `blocksWeaponAction` / `shouldCancelMeleeAttack`) settles 4 sequential
     `wathe:knife` kills, each spending a shield layer. Item frames, armor stands, allays (`UseEntityCallback` FAIL) and
     decorated pots (`DecoratedPotBlockPeachwoodSwordMixin`) refuse it.
@@ -1774,8 +1804,9 @@ Current build baseline:
     `allowComponentsUpdateAnimation` is false. Outside `wathe:guns`: no Wathe gun packet, pickup, drop, mood cost or
     innocent-shot punishment. On `MurderSenseAbility.DANGEROUS_ITEM_IDS`; item-cooldown nominal 20 ticks.
   - Gun use (`SphinxHaoGunService`, vanilla `use()` like the Taser, so no C2S payload): the client predicts only the
-    role gate and kicks a loaded shot's local pitch up 3° after vanilla captured the aim. Server
-    (`SphinxHaoGunRules.decide`): REFUSED (not a playing, living, non-spectator 狮身豪, or held: Control Expert stun,
+    playing-and-alive gate and kicks a loaded shot's local pitch up 3° after vanilla captured the aim. Server
+    (`SphinxHaoGunRules.decide`): REFUSED (not a playing, living, non-spectator holder, whatever the role since
+    2026-12-01, or held: Control Expert stun,
     Seeker remote view, Kidnapper control, active Wraith; PASS, nothing spent); LOAD (empty with a fist in the
     inventory: one consumed, none in creative, 20-tick cooldown, shooter-only crossbow-loading sound); DRY (empty, no
     ammo: shooter-only dispenser click and `message.sparkdlc.sphinx_hao_hand_gun.no_ammo`); FIRE.
@@ -1796,7 +1827,8 @@ Current build baseline:
     KILL only for a victim alive before, on Wathe's dead list after and not intercepted
     (`SparkTraitsApi.isLastStandDeathIntercepted`, Emma semantics: an intercepted death means NO_KILL) →
     Glowing 60 ticks and Speed I 200 ticks; NO_KILL (miss, absorbed, shield, block, interception, Stands Firm) → +5
-    hao, Speed III 60 ticks and 「嘉豪击中了敌人身后的恶灵」 on the action bar. Effects show no particles.
+    hao (paid to a 狮身豪 shooter only), Speed III 60 ticks and 「嘉豪击中了敌人身后的恶灵」 on the action bar. Effects show
+    no particles.
   - Death reason `sparkdlc:sphinx_hao_fist` (`SparkDlcDeathReasons.SPHINX_HAO_FIST` = `SphinxHaoRules.DEATH_REASON`;
     SparkStrength reads the field by name): Prophet GUNSHOT, `BearRicochetRules.RANGED_REASONS`,
     `KnightDuelInterference.HUMAN_LETHAL_REASONS`, `FiendRules.classify` GUN (owner D5: every gun), SparkStrength
@@ -1999,7 +2031,7 @@ Current build baseline:
     +100 per kill (`KillPlayer.AFTER`, a killer other than the victim), both through `addToBalance` and both only in
     an ACTIVE round for a living, survival, not Wraith-restricted Fruit Vendor. The kill reward does not look at the
     victim's faction, and an Impostor holder also keeps the trait's own kill coins.
-  - Fruit (`item/fruit/`, registered last in `SparkDlcItems.registerRoleItems`): banana (4 / 0.4), orange (3 / 0.3),
+  - Fruit (`item/fruit/`, registered in `SparkDlcItems.registerRoleItems` right before the medical items, which come last): banana (4 / 0.4), orange (3 / 0.3),
     enlightenment berry (2 / 0.2), all always edible. They are real food, so for anyone who eats one Wathe's
     `eatFood` hook completes the eat task, as platter food does. `BananaItem` hands the eater a banana peel (inventory,
     else dropped); `EffectFruitItem` adds Speed II for 8 s (orange) or vanilla Glowing for 12 s (berry), which every
@@ -2070,6 +2102,18 @@ Current build baseline:
   `GrandWitchSwordCooldownMixin` draws a slot badge (kill seconds plus five dash pips) above whichever hotbar or
   off-hand slot holds the sword. While the sword is held, the badge replaces Wathe's own cooldown number. The
   bottom-right role lines no longer show the kill or dash timers.
+  Both mixins belong to the item and ask no role (owner 2026-12-01, "仪礼剑对非大魔女没有显示 cd UI"; until then both
+  also asked `GrandWitchClientPresentation.isGrandWitch`, so another holder saw neither the kill cooldown nor the
+  marks): their gates are the confirmed server and `GameFunctions.isPlayerPlayingAndAlive` (the crosshair also first
+  person, HUD shown, sword in the main hand). Where the badge is not drawn (no round, a dead holder) Wathe's number
+  is not cancelled either. The timers they read are the holder's own whatever the role: the 30 s kill cooldown in
+  `sparkdlc:grand_witch_runtime` (registered for every player, ticked on both sides, `shouldSyncWith` the player
+  alone) and the sword's vanilla item cooldown for the dash. What stays the Grand Witch's is her grant: the
+  bottom-right "未解锁 (n/2任务)" line (`GrandWitchClientPresentation.renderHud`, behind `isGrandWitch`) and the sword
+  row of her inventory skill card (`OwnerInventoryPresenter`, unlock progress and kill / dash seconds). Server:
+  `WitchFactionFeatureService.assignForRole` no longer deletes the sword of a player assigned another role (it
+  retires only the legacy sword window and its music); death, reset and round end still delete it
+  (`clearPlayerRuntime`). Game test `MeleeBodyHitGameTest#theCeremonialSwordServesAHolderWhoIsNoGrandWitch`.
 - `role/witch/abysslistener/`: Abyss Listener (`sparkdlc:abyss_listener`, 聆渊者) frozen tuning constants and pure
   predicates (`AbyssListenerRules`), the role definition (`AbyssListenerRole`), its special-accomplice pool entry and
   feature wiring (`AbyssListenerFeatureService`), the role-owned shop (`AbyssListenerShopService`), replay formatters
@@ -2081,10 +2125,10 @@ Current build baseline:
     beam, hit, presentation, record, and the off-match presentation shot), `ShriekGunRules` (pure fire mode, ally/enemy
     hit plan, sync-capped knockback vector, particle spacing, Vendetta rule), and `ShriekGunTargeting` (side-neutral
     beam geometry shared by the server hit and the client crosshair).
-  - `loadout/`: the bound gun: `AbyssListenerInventoryRules` (pure binding matrix, holder entitlement, free-holder
-    drop return, round-start gate), `AbyssListenerGunSweep` (participant-only sweep gate, pure reconcile decisions,
-    staggered cadence, full-hotbar displacement slot), and `AbyssListenerLoadout` (grants, entitlement sweep,
-    free-holder drop return, death/reset/finalize removal).
+  - `loadout/`: the bound gun: `AbyssListenerInventoryRules` (pure binding matrix, the role's own-gun entitlement,
+    the drop return for a holder no sweep decides, round-start gate), `AbyssListenerGunSweep` (participant-only sweep
+    gate, the three-way sweep action, pure reconcile decisions, staggered cadence, full-hotbar displacement slot), and
+    `AbyssListenerLoadout` (grants, the sweep, the drop return, death/reset/finalize removal).
   - `zone/`: the Deep Dark Spore Flask (item, thrown entity, and its registration in `AbyssListenerEntities`); the Deep
     Dark Zone terrain: flood-fill shape and landing cell (`DeepDarkZoneShape`), eligibility and palette
     (`DeepDarkZoneEligibility`), timeline (`DeepDarkZoneSchedule`), in-memory registry (`DeepDarkZoneState`), section
@@ -2329,7 +2373,8 @@ Current build baseline:
     shield. The SparkTraits Second Strike mirror in SparkStrength keeps its two settlements; a pierced vest ends them
     and lets the kill go on. An innocent shot the shield stops is never punished (SparkStrength's
     `ShouldPunishGunShooter` cancel, asked before the kill as for the revolver); a vest stop or a pierced vest is
-    punished like the revolver's vest stop. Every other protection hooked on `killPlayer` (Judge, the
+    punished like the revolver's vest stop. In health mode the vest of a player the pool covers is armour only and
+    no layer at all (Shields in health mode), so the AXMC spends no pierce on it. Every other protection hooked on `killPlayer` (Judge, the
     SparkFactionAPI veto, Fiend, Ninja parry, Pig God, Last Stand, Last Escape, Depression, Tofana) runs exactly once
     and is never pierced; KillPlayer.BEFORE fires once and AFTER at most once. Known quirk: a layer earlier in the
     BEFORE chain (or the vest, at HEAD) than a later parry is pierced and spent, then the parry still blocks. The death
@@ -2457,12 +2502,23 @@ Current build baseline:
     into the hotbar, and the target's own knife and the Knight's cross sword are swapped down from an upper row at the
     start. The target's knife cooldown is cleared at the start; marked knives are confiscated everywhere (inventories,
     cursor, open containers, item entities) at the end.
-  - Cross sword (`CrossSwordItem`, `CrossSwordStabService`): 11-tick hold (the same strict threshold as Wathe's
-    knife), the client picks the duel target on a 3-block target-only ray (`client/role/civilian/knight/CrossSwordClientStab`) and
-    sends `sparkdlc:cross_sword_stab`; the server matches it to the release and checks the duel, the main-hand sword
-    and 3 blocks. The crosshair mixin (`CrossSwordWatheCrosshairMixin`) runs the cross sword through Wathe's own knife
-    branch as soon as the duel target is in that 3-block reach (no hold gate) and forces the shared knife-cooldown read
-    off, so it draws the same knife target reticle as the vanilla knife. It has no cooldown and is exempt from
+  - Cross sword (`CrossSwordItem`, `CrossSwordStabService`, `CrossSwordRules`): 11-tick hold (the same strict
+    threshold as Wathe's knife), the client picks its target (`client/role/civilian/knight/CrossSwordClientStab.aimedDuelOpponent`: a
+    3-block ray that considers only the other duelist of the duel the holder is in; null for a holder who is no
+    duelist) and sends `sparkdlc:cross_sword_stab`; the server matches it to the release and checks the living holder,
+    the main-hand sword, the duel, the living target and 3 blocks. It works only between the two duelists of a duel
+    (owner 2026-12-02, "只在双方决斗有效"; see "Any-holder items"): the stab, and in health mode the plain click as a
+    hit, land only as a duel blow (`CrossSwordStabService.isDuelBlow`: attacker and victim are the two duelists of the
+    active duel, either direction), which reads the duel and never a role or a seat, so a duel target who holds a
+    sword stabs the Knight with it. A duel blow has no cooldown, no trait lock and no parry. Any other blow harms
+    nobody and costs nothing: the stab is refused (a third player's at anyone, a duelist's at a third party), and the
+    left click (`CrossSwordStabService.mayPunch`, the sword's `AllowPlayerPunching` answer on both sides) is the
+    knife's shove where the body pool does not cover the victim (health mode off) and is refused where it does. In
+    health mode any living holder may still raise the stance; outside a duel blow its press finds no target and is a
+    pure miss. Nothing writes a cooldown on the sword. The crosshair
+    mixin (`CrossSwordWatheCrosshairMixin`) runs the cross sword through Wathe's own knife
+    branch as soon as the other duelist is in that 3-block reach (no hold gate) and forces the
+    shared knife-cooldown read off, so it draws the same knife target reticle as the vanilla knife. It is exempt from
     SparkFactionAPI forced raises. Three gray tooltip lines (`item.sparkdlc.cross_sword.tooltip.line1..3`). It is
     kept out of every creative tab (`SparkDlcItemGroups.creativeHiddenItems`, 2026-11-02); the Knight loadout and
     `/give` still hand it out.
@@ -2740,6 +2796,40 @@ Current build baseline:
     end of `SparkDLCClient.registerOwnRoleClient`) opens `ShiningNeonPillarScreen`.
   - Resources: blockstate is Wathe's `neon_pillar` variants on Wathe's models; item model Wathe's unlit pillar; loot
     drops itself; `minecraft:mineable/pickaxe` lists it, like Wathe's pillar.
+- `block/vending/` + `SparkDlcBlocks.registerVendingMachine()` + `SparkDlcBlockEntities` (owner 2026-12-01): the Vending
+  Machine. `VendingMachineBlock` is two blocks tall (`facing`, `half`, door-like: one half without the other turns to
+  air), a fixture like the sabotage blocks (unbreakable outside creative, no drops, `nonOpaque`). Registered last in
+  `SparkDlcItems.registerRoleItems()`, after the Fruit Vendor's fruit.
+  - Goods: the lower half's `sparkdlc:vending_machine` block entity keeps a list of `VendingOffer`s (stack with count
+    and components, `VendingCurrency`, price 0-9,999,999 = `MAX_PRICE`, an int in NBT and a VarInt on the wire; the
+    editor's price field takes its digits), unlimited (owner 2026-12-01: "货位不限"; `MAX_OFFERS` = 900 is
+    only a safety bound), gaps kept and trailing empty slots dropped. Pages of 15 (`PAGE_SIZE`: 3 columns × 5
+    shelves, slot = page × 15 + row × 3 + column, row 0 the top shelf, column 0 the viewer's left); the window shows
+    page 1, the editor and the shop page through them. Saved under `offers` (only non-empty slots, each with its `slot`; the currency by its
+    saved name, an unknown one reads as coins), copied by the lobby map reset and sent to clients with the chunk and on
+    every save, because the window shows them. Buying never changes them: stock is unlimited.
+  - Who: editing is `isCreativeLevelTwoOp()` with a sneak-right-click (empty hand), like the neon pillar; anyone else's
+    right-click on either half opens the shop. Buying needs `GameFunctions.isPlayerPlayingAndAlive`, no spectator and
+    no restricted wraith; a creative-mode player buys for free (testing outside a round).
+  - Payment (`VendingPayment`): coins follow Wathe's shop through `KillerTeamEconomyService` (`availableForPurchase`,
+    then `personalBalanceAfterPurchase` after delivery, so a killer spends the team purse after their own coins and
+    the wallet rules apply); mana through `WitchPlayerComponent`; Time Stamps through
+    `TimeStealerStampService.purchase` (entry id `sparkdlc:vending_machine`, so the stamp purchase record names it);
+    traffic through the Koko component and hao through the Sphinx Hao component, each only for its own role (anyone
+    else holds none and cannot buy those offers). Every charge is atomic with the delivery, Wathe's
+    `ShopEntry.insertStackInFreeSlot`: no free hotbar slot, nothing charged (notice `no_room`); a payment that
+    refuses before the delivery is tried (stamps bound to another match) says `failed`, not `no_room`.
+  - Payloads: `vending_machine_view` (S2C: open shop, refresh the open shop after a purchase with balances and the
+    result line, or open the editor), `vending_machine_buy` and `vending_machine_save` (C2S; one packet per page, `start` / `total` / up to 15 offers,
+    because a client payload is limited to 32 KiB), registered by
+    `block/vending/VendingMachinePackets` from `SparkDlcPackets.registerItemsAndSystems`. Policy rows `role_kit`: the
+    buy row copies `wathe:storebuy`, the save row is allowed everywhere. The receivers re-check reach
+    (`canInteractWithBlockAt(pos, 1.0)` for either half), the block, the permission, and for a purchase that the slot
+    still holds the offer the buyer saw.
+  - Client: `client.block.vending.VendingMachineClient` (called at the end of `SparkDLCClient.registerOwnRoleClient`)
+    opens `VendingShopScreen` / `VendingEditorScreen` (the shop closes itself when the machine is gone or out of
+    reach, or the player is dead or a spectator, `isUsable`), registers the translucent render layer (glass) and
+    `VendingMachineBlockEntityRenderer`, which stands the goods on the five shelves behind the glass.
 - `SparkDlcBlocks.registerDampCarpets()` (PR #3, reworked in review): two map-maker props, pure decoration. The Damp
   Carpet (`sparkdlc:damp_carpet`, 潮湿的地毯) is vanilla's `CarpetBlock` and the Damp Carpet (Full Block)
   (`sparkdlc:damp_carpet_block`, 潮湿的地毯（完整方块）) a plain `Block`, with brown carpet / wool settings (map colour,
@@ -2836,8 +2926,9 @@ Current build baseline:
   - Kills (`NoaKillWatch`, `KillPlayer.AFTER`): a Noa who kills a good player (SparkFactionAPI effective faction
     CIVILIAN) with `wathe:knife` dies with Wathe's `shot_innocent` (non-forced, owner 2026-11-04), skipped only for a
     confirmed Impostor; her revolver keeps Wathe's own innocent-shot punishment. Anyone except a Noa who kills within
-    10 blocks of a Noa carrying `sparkdlc:big_dog_portrait` (main inventory or off hand; a living participant, or the
-    victim herself at that moment; `SparkFactionApi.canAffectPlayer` with `sparkdlc:noa_dog`) gets Slowness IV and
+    10 blocks of a player carrying `sparkdlc:big_dog_portrait` (main inventory or off hand; the carrier's role is never
+    read, owner 2026-12-01: a living participant, or the victim at that moment, never the killer themself;
+    `SparkFactionApi.canAffectPlayer` with `sparkdlc:noa_dog`) gets Slowness IV and
     Blindness for 5 s, a growl, and a skill replay line. The portrait is a plain, unbound item (`SparkDlcItems`,
     creative tab), so it stays in a dead Noa's inventory and can be dropped or picked up while she lives.
   - Deny lists: `use_noa_paint` is classified next to Blind Attune in the Control Expert stun, Knight duel, Seeker
@@ -2956,7 +3047,9 @@ Current build baseline:
     while STARTING). Stamina: the single USEC regen mixin boosts
     `UsecStaminaRules.boostsRole` (USEC, BEAR or, since PR #21, the NoellesRoles Detective).
   - Helmet (WP2, `bear/helmet/`, `client/role/civilian/bear/helmet/`): `RysTHelmetItem` is a head-slot vanilla `Equipment` (not an
-    `ArmorItem`: no armor points; iron equip sound), so only the head armor slot takes it, right-click in hand and
+    `ArmorItem`: no armor material; iron equip sound; 70 durability; vanilla head armour 2.5 / toughness 2 as its
+    default attribute modifiers, owner 2026-12-01, which the body-health pool reads too; worn by body damage alone,
+    `health.WornOnlyByBodyDamage`), so only the head armor slot takes it, right-click in hand and
     shift-click equip it, and vanilla `HeadFeatureRenderer` draws the art model (`display.head` scale 1.6; head box
     [4,12]^3, +x the wearer's right) for everyone; predicate `sparkdlc:visor_up` (`RysTModelPredicates`, 1 = raised)
     picks `item/rys_t_visor_up` (art v9 2026-11-11, owner call: a plain cube shell x 3..13, y 4..13, z 3..13 with no
@@ -2969,8 +3062,8 @@ Current build baseline:
     model is the GUI/ground/item-frame look through its own `display` entries (no 2-D icon, owner call 2026-11-07). Visor toggle (H9, only way): `RysTVisorToggle` from
     `onClicked`, an empty-cursor right-click on the helmet in the player's own head slot (inventory index 39) in any
     screen; both sides claim, the server writes in place and plays `bear.rys_t.visor_up/down` publicly, the creative
-    screen's client writes and plays it locally (USEC writer rule, probe from `RysTHelmetClient`); Wathe's armor
-    block exempts that press from its `mayPickUp` gate (`RysTVisorClicks`, one hunk in
+    screen's client writes and plays it locally (USEC writer rule, probe from `RysTHelmetClient`); the inventory's
+    装备 panel exempts that press from its `mayPickUp` gate (`RysTVisorClicks`, one hunk in
     `LimitedInventoryArmorSlotsMixin`). WP3 seams: `RysTVisorGeometry.glassPoint` /
     `nearestGlassPoint(incomingDir, headYaw, pitch)` (shot aimed through the eye onto the visor-down glass window
     x 4..12, y 6..9 (art v6: 8 × 3, eye row centred, above the mouth), face z 1.5; null off the glass / from the side
@@ -3020,7 +3113,13 @@ Current build baseline:
     evicts the least recently used beyond 512. A Charon's expired pardon replays its held kill up to 30 ticks later outside
     any scope; that replay never rolls (`FerrymanPardonService.isReplayingHeldKill`): the held kill already passed this
     hook un-deflected. Visor up + origin in the head-yaw front hemisphere (D3)
-    never rolls. A ricochet only cancels the kill: the shooter's innocent-shot punishment and mood loss (decided before
+    never rolls. Health mode (owner 2026-11-30): for a victim the body-health pool covers (`BodyDamageService.applies`)
+    `interceptKill` answers no and the roll moves to the hit, `BearRicochetService.answerHit`, the last shield of
+    `SparkDLC#registerBodyHitRules`: only a hit that strikes the head rolls, once, by the same eligibility, memo, visor
+    and front rules (origin: an open `RangedOriginScope`, else the hit's own origin such as the blast centre, else the
+    fallbacks above; a blast landed outside any scope names its source by its centre), and a deflection lands the
+    head's share at `BearRules.RICOCHET_HEAD_SHARE` (10 %) before armour, the helmet's own included, while every other
+    part takes its damage whole; a hit still lethal kills. With health mode off nothing changed. A ricochet only cancels the kill: the shooter's innocent-shot punishment and mood loss (decided before
     `killPlayer` in Wathe's receiver and USEC's `killAndPunish`) stay, kill-time effects (Conscience, owner Q4 "吃不到") do not
     fire. TR survivor debuffs still apply; owner Q3 (2026-11-06) gave them a roll of their own, superseded 2026-11-13:
     `BearRicochetService.deflectsAfterEffect` from `TrShellEffect` is another attempt of the same shell (the token
@@ -3198,7 +3297,8 @@ Current build baseline:
     the earplugs play `bear.earplugs.insert` to the wearer only, the ComTac stays silent. Screens: vanilla survival
     (77,44) and creative tab (127,20, `client/mixin/role/civilian/bear/HeadsetCreativeScreenMixin` moves the slot's
     `CreativeSlot`) draw a vanilla `container/slot` frame (`client/headset/HeadsetScreenFrames`); Wathe's limited
-    inventory shows a one-cell Wathe-strip frame under the armor block's head column (`client/inventory/armor`). Round reset
+    inventory shows it, for every player, as a brass well showing that empty sprite at the bottom of
+    the 装备 panel's slot column (`client/inventory/armor`). Round reset
     (`HeadsetLifecycle`), Wathe's join-time inventory wipe (`mixin/role/civilian/bear/HeadsetWatheInventoryWipeMixin`, right after
     the `PlayerInventory.clear()` in `GameFunctions.teleportPlayer`'s server-thread lambda; a living survival rejoin
     into a running round never reaches it) and BEAR death clean-up empty it. The creative write applies only when
@@ -3422,7 +3522,8 @@ Current build baseline:
     where magazines are changed (besides the cursor magazine swap above), with one button per `UsecAttachmentAction`
     (geometry `UsecAttachmentLayout`,
     400×260, scaled down only on small GUIs; paint `UsecAttachmentPaint`; rifle line art `UsecAttachmentRifleArt`;
-    button predictions `UsecAttachmentModel`). It draws its parent inventory behind it, returns to that inventory on Esc
+    button predictions `UsecAttachmentModel`). It draws its parent inventory behind it (and, as an `InventoryScreenZones.Backdrop`, keeps the top-left HUD body
+    figure hidden while that inventory's 装备 block shows behind it), returns to that inventory on Esc
     or the inventory key, closes fully during a Wathe fade or on death, and names the rifle by its item display name
     (AXMC). `UsecAttachmentClient.tryOpen` opens it on an empty-cursor right press (PICKUP, button 1) on a rifle in the
     player's own inventory, resolved to the inventory index (0-35, 40) by `UsecAttachmentModel.ownInventoryIndex`: a
@@ -3790,16 +3891,22 @@ Current build baseline:
       colour at `PRIORITY_DEFAULT + 40` (the Charon body-mark priority, below every `skip()`) for a `PlayerBodyEntity`
       whose entity UUID is in the local active Medium's synced set, on a confirmed server and independent of the
       instinct key; a NoellesRoles-hidden body stays hidden.
-    - 招魂 drawer: `MediumHauntInventoryScreenMixin` on Wathe's `LimitedInventoryScreen` (`init` TAIL attaches the
-      drawer, `render` HEAD calls `refresh()`; both pinned in `watheClientMixinContracts`) adds one `MediumHauntDrawer`
-      widget when the local raw synced role is the Medium. It is shown and active only for an active Medium
+    - 招魂 drawer: `MediumHauntInventoryScreenMixin` on Wathe's `LimitedInventoryScreen` (`init` RETURN attaches the
+      drawer, every return, so a Medium without shop entries gets it too; pinned in `watheClientMixinContracts`) adds
+      one `MediumHauntDrawer` widget when the local raw synced role is the Medium; it is the inventory's action-zone
+      drawer (`InventoryActionPanel.drawer`), refreshed and placed by the 技能 panel at `render` HEAD. It is shown and active only for an active Medium
       (`isActiveMedium`) in a running round, re-decided every frame. Candidates are the tab-list entries that pass
       `mayHaunt`, sorted by name and then UUID, never filtered, ordered or tinted by death (leak guard); bound faces
       stay listed, dimmed with the wisp badge, and inert. A click on a face only selects; the confirm button sends
       `submit_medium_haunt_target` once and stays disabled until the binding syncs back or 2 s pass, so a double click
       never pays twice. Every click inside the frame is consumed (only the left button acts) and the wheel turns pages.
-      Geometry and hit tests live in the pure `MediumHauntLayout`; the region is in the `client/inventory/armor/` rules below
-      (**Medium 招魂 drawer**).
+      Geometry and hit tests live in the pure `MediumHauntLayout`. The frame is the 技能 zone (`MediumHauntLayout.in`):
+      left edge `sx`, 8 px under the inventory panel, 176 px wide (7 columns of 20 px face tiles on a 22 px pitch, 8 px
+      inset), `70 + 22 * rows` px tall with 1 to 4 rows (as many as fit above a 6 px bottom gap, fewer preferred), paged
+      when the candidates do not fit. The footer row holds only the pager and the confirm button; a two-line message
+      band above it carries the shortage, the paid question or the (wrapped) hint, then the "they won't notice" note on
+      the next free line. The drawer is one visible, active `ClickableWidget` (frame plus 1 px shadow); the info card
+      routes around it as a visible widget child.
   - Lang: `role`/`announcement` keys for `medium` and `sparkdlc.medium`, `hud.sparkdlc.medium.*`,
     `screen.sparkdlc.medium.*` (`vote`, `blessing`, `seance`, `haunt`), the four `blessing.sparkdlc.medium.*` names
     the replay line uses, and the four replay keys (`replay.skill.sparkdlc.medium_seance_skill`,
@@ -3893,9 +4000,10 @@ Current build baseline:
     `MOOD_DRAIN` read in `serverTick`/`clientTick` (`@ModifyExpressionValue`, `require = 2`, the Bell Echo scaler's
     seam; MixinExtras chains both). One-off `setMood` drops (Fear, gun penalties, her own failed deduction) are never
     halved.
-  - Caster gate (`SherryDeductionService.mayUse`, the Medium `mayUse` set, shared by 推演, its paid confirmation, 巨力
-    魔法 and the badge hand-over): ACTIVE round, raw role, alive, not spectating/creative, not swallowed, not held by a
-    Ninja grapple, not silenced, not SparkTraits role-skill blocked; each entry checks `GrandWitchFearService
+  - Caster gate (`SherryDeductionService.mayUse`, the Medium `mayUse` set, shared by 推演, its paid confirmation and
+    巨力魔法): ACTIVE round, raw role, alive, not spectating/creative, not swallowed, not held by a
+    Ninja grapple, not silenced, not SparkTraits role-skill blocked (the badge hand-over asks the same set without the
+    role, `mayAct`, owner 2026-12-01); each entry checks `GrandWitchFearService
     .denyRoleSkillIfFeared` last. `request_sherry_deduction`, `confirm_sherry_deduction` and
     `use_sherry_mighty_force` are on the Grand Witch Fear, Rift occupant, Control Expert stun and Seeker remote lists;
     only the two 推演 ids are on the Knight duel lock (skill-key-2 rule). Companion lists: SparkFactionAPI
@@ -3923,8 +4031,9 @@ Current build baseline:
   - 侦探徽章 (`SherryBadgeService`): shop entry `sparkdlc:sherry_badge` (50 coins, stock 2, Charisma discount) for
     the exact role on both sides. `sparkdlc:sherry_badge` is a plain item; `UseEntityCallback` hands it to another
     living player (PASS for everything else, the stack is spent only on success, a second badge on the same holder is
-    refused). In `KillPlayer.AFTER`, for a real death (not a Last Stand interception) of a holder, each living Sherry
-    who gave the badge gets a `sparkdlc:sherry_note` naming the dead holder (custom data `victim_name`, dropped at
+    refused; the giver's role is never read, see "Any-holder items"). In `KillPlayer.AFTER`, for a real death (not a
+    Last Stand interception) of a holder, each living giver of the badge, whatever the role, gets a
+    `sparkdlc:sherry_note` naming the dead holder (custom data `victim_name`, dropped at
     her feet when her inventory is full) and, when another living player killed the holder, tracks that killer on the
     40 s cycle. Replay id `sparkdlc:sherry_badge` (`action` handed/holder_died).
   - Forced cooldowns: stores 26 `sparkdlc:sherry_deduction` and 27 `sparkdlc:sherry_mighty_force`.
@@ -4089,28 +4198,35 @@ Current build baseline:
   `BlindTerrainFogMixin`, `BlindDepthCaptureMixin` (the late depth copy), `BlindDoorDepthMixin` (the Wathe door
   depth seam), `BlindAttuneSoundSystemMixin`, and `BlindComTacHeadRenderMixin`.
 - `client/inventory/armor/`: the four vanilla armor slots (`PlayerScreenHandler` 5..8) on Wathe's
-  `LimitedInventoryScreen` for every player (D10), client presentation only.
-  `LimitedInventoryArmorLayout` (pure geometry, the shift-click plan and the full-hotbar rule),
-  `LimitedInventoryArmorSlots` (gate, frame, empty icons, hit test, shift-click and pick-up adapters)
-  and `LimitedInventoryArmorPanel` (the block as a visible, inactive `ClickableWidget`); BEAR WP4 adds the headset
-  cell (`client/headset/LimitedInventoryHeadsetCell`, rules below). Its one
+  `LimitedInventoryScreen` for every player (D10), client presentation only, shown in the 装备 panel
+  (`client/inventory/EquipmentPanelPainter`, positions from `InventoryScreenLayout`, see `docs/core/CONTEXT.md`).
+  `LimitedInventoryArmorLayout` (pure slot ids, the shift-click plan and the full-hotbar rule) and
+  `LimitedInventoryArmorSlots` (gate, slots, shift-click and pick-up adapters); BEAR WP4 adds the
+  headset well (rules below). Its one
   mixin, `client/mixin/inventory/LimitedInventoryArmorSlotsMixin`, has seven seams on Wathe's
-  `LimitedHandledScreen`, each pinned in `watheClientMixinContracts`: `init` TAIL adds the panel,
-  `render` TAIL hands an unset `focusedSlot` to a hovered armor slot, `getSlotAt` RETURN answers
+  `LimitedHandledScreen`, each pinned in `watheClientMixinContracts`: `init` TAIL adds the 装备 panel's drawable,
+  `render` TAIL hands an unset `focusedSlot` to a hovered armor slot (or, with an empty cursor, shows a hovered
+  portrait part's tooltip), `getSlotAt` RETURN answers
   armor slots where no hotbar slot hit, `isClickOutsideBounds` RETURN keeps a Touchscreen tap on the
-  block inside, a `@WrapOperation` on the `onMouseClick` call in `mouseClicked` turns an eligible
+  装备 panel inside, a `@WrapOperation` on the `onMouseClick` call in `mouseClicked` turns an eligible
   shift + left press into one vanilla `SWAP`, and `close` HEAD plus the `tick` INVOKE before
   `closeHandledScreen` (Wathe's forced close during a fade or after death) run the close-time
-  return below before the close packet. Rules:
+  return below before the close packet. A hovered armour or headset slot gets the kit's `ExpressUi.hover`, like every
+  other well of the screen (see `docs/core/CONTEXT.md` for the inventory layout and kit). Rules:
   - **Gate.** The panel is added at `init` only for `LimitedInventoryScreen` on a
-    `PlayerScreenHandler` and a confirmed SparkWitch server; every other seam acts only while that
-    panel exists. Elsewhere Wathe's hotbar-only screen is untouched.
+    `PlayerScreenHandler` and a confirmed SparkDLC server; that gate is cached at `init` and is also what the
+    layout reads (`LimitedInventoryArmorSlots.Gate`), and every other seam acts only while the
+    screen's layout has a 装备 panel. Elsewhere Wathe's hotbar-only screen is untouched.
   - **Server.** Unchanged. Every move is a vanilla click (PICKUP, QUICK_CRAFT drag, PICKUP_ALL,
     number-key or shift `SWAP`) that the server checks with `ArmorSlot.canInsert` /
     `canTakeItems`. No packet, NBT or server mixin.
   - **Shift-click** (mouse mode, one `SWAP` either way). Hotbar item → its preferred armor slot when
     empty (as vanilla quick-move would); worn piece → first empty hotbar slot (Wathe hides the main
-    inventory vanilla would fill). Anything else stays Wathe's PICKUP.
+    inventory vanilla would fill). To and from the second row a `SWAP` cannot name the slot, so the
+    move is PICKUP clicks on the source, then the destination (`planShiftMove`): a second-row item →
+    its empty armor slot, else the empty headset slot that accepts it; a worn piece → first empty
+    second-row slot when the hotbar is full. A destination that does not take all of it gets the rest
+    clicked back into the source. Anything else stays Wathe's PICKUP.
   - **No shown room** (mouse mode). Shown slots are the hotbar, plus the second row (inventory
     27-35) with SparkFactionAPI 0.1.5.13+, whose `getEmptySlot` fills that row before hidden 9-26.
     A worn piece cannot be picked onto an empty cursor while every shown slot is taken (a vanilla
@@ -4118,35 +4234,23 @@ Current build baseline:
     still exchange it. Touchscreen release pick-ups are not guarded. In either mode, while every
     shown slot is taken a close first clicks a cursor armor piece back into its own empty armor slot
     (one vanilla PICKUP); with a free shown slot vanilla's close offer already lands there.
-  - **Layout.** A 50x50 2x2 block (head, chest / legs, feet) at `[X-54, X-4) x [Y-9, Y+41)` beside
-    Wathe's 176x32 strip, or at `[X-54, X-4) x [Y-20, Y+30)` centred on the 176x54 two-row block
-    `(X, Y-22)` with SparkFactionAPI 0.1.5.13+ (`LimitedInventoryArmorLayout.anchorY`), clear of the
-    shop row, role head rows, logo and the right-hand info card at every scaled size the layout test
-    covers (320 px wide and up). Its frame is cut at draw time from Wathe's own
-    `limited_inventory.png`; no copied art.
-  - **Neighbours.** The SparkWitch/SparkTraits info card and SparkAssist's guidebook route around
-    the panel because it is a visible `ClickableWidget` child; being inactive, it never consumes a
-    click.
-  - **Headset cell** (BEAR WP4, E1). The real handler slot 46 in a 32x32 one-cell frame cut from the same strip
-    texture, 2 px under the block's head column (`[X-54, X-22)`, from `Y+43`, or `Y+32` with the second row). The
-    2x2 block already fills the band between the shop row and the role head rows, so the cell reaches into the head-row
-    band and is shown (widget `visible`, recomputed each frame in the `render` TAIL seam) only while the slot holds an
-    item, the cursor or inventory holds an accepted item, or a shop entry on the screen sells one (BEAR earplugs, Blind
-    ComTac); no head-row role owns such an item. The same seven seams hit-test, focus, shift-click (one `SWAP` between
-    the hotbar and slot 46), guard the empty-cursor pick-up and return an accepted cursor item on close, exactly like
-    an armor slot; the server checks `HeadsetSlot.canInsert`.
-  - **Medium 招魂 drawer** (`client/role/civilian/medium/MediumHauntDrawer`, pure geometry in `MediumHauntLayout`; owner
-    2026-11-13). Not part of this module, listed here because it occupies the head-row band under the inventory
-    block, the band the NoellesRoles, Magician and Witch Maiden head rows use; the Medium owns no head row and no shop
-    row. The frame is docked 6 px under the hotbar strip (top at `Y+38`) and centred: at least 236 px wide, wider
-    when its columns need it (20 px face tiles on a 22 px pitch, 8 px inset), never past an 8 px screen margin;
-    `48 + 22 * rows` px tall with 1 to 4 rows (as many as fit above a 6 px bottom gap, fewer preferred), paged when the
-    candidates do not fit. While the headset cell shows, the frame starts at least 4 px right of it (`X-18`). It is
-    one visible, active `ClickableWidget` (the frame plus its 1 px shadow) that `MediumHauntInventoryScreenMixin` adds
-    at `init` TAIL only when the local raw role is the Medium, shown only for an active Medium in a running round
-    (re-decided at `render` HEAD). The info card routes around it as a visible widget child, and it consumes every
-    click inside its frame. For the Medium this band is taken; a role that owns a head row cannot also dock a drawer
-    here.
+  - **Layout.** The 装备 panel of `InventoryScreenLayout` (right edge `X-4`, spanning the right column at `X`: 商店 top
+    to the lowest panel; the top-left HUD body figure is not drawn while it is, the portrait replaces it): the player's
+    front portrait, then the slot column head, chest, legs, feet on an 18 px pitch and the headset slot at the bottom
+    of the column, all five always, drawn as the kit's brass wells (`ExpressUi.well`, the same as the 背包 wells) with
+    the kit's hover. A hovered portrait part's tooltip goes to the merged tooltip spot under the column, like item tooltips.
+    Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is the item cell plus
+    Wathe's 1 px slot slack. An empty well (no item, no drag preview) shows the slot's own empty icon
+    (`Slot.getBackgroundSprite`: vanilla's empty-armour sprites, the headset's `empty_slot_headset`); items, durability
+    bars and cooldown sweeps are Wathe's `drawSlot`, translated into the well.
+  - **Neighbours.** The info card and the guidebook route around the 装备 zone widget `InventoryScreenZones`
+    publishes; being inactive, it never consumes a click.
+  - **Headset well** (BEAR WP4, E1). The real handler slot 46, which `HeadsetPlayerScreenHandlerMixin` appends to
+    every `PlayerScreenHandler` on both sides, shown for every player whenever the 装备 panel is (owner decision
+    2026-11-30: five slots always; it was shown only to players with an accepted item to wear or buy). The same seven
+    seams hit-test, focus, shift-click (one `SWAP` between the hotbar and slot 46), guard the empty-cursor pick-up and
+    return an accepted cursor item on close, exactly like an armor slot; the server checks `HeadsetSlot.canInsert`
+    (only the earplugs and the ComTac, one at a time), so showing it changes no rule.
 - `PoliceSlotAssignmentService` (`role/civilian/judge/`) with `mixin/role/civilian/judge/PoliceSlotAssignmentMixin`
   and `mixin/role/civilian/judge/PoliceRoleHistoryMixin`: police-slot ownership. Judge, Emma, the Control Expert, the
   Seeker, USEC and the Black Raven share the Vigilante slots uniformly through `VARIANT_IDS`; no variant owns a
@@ -4185,7 +4289,7 @@ Current build baseline:
   gun: a full-hotbar re-grant moves the displaced item into the slot a removed stray vacated, but
   never into hidden storage while the shown row has room), Potion Gunner launcher placement and
   keeper move, shell returns and surfacing, the Seeker's swallowed-car return, USEC round purchases
-  (`UsecShopPurchase` tops up 27-35 only while the row is shown), the armor block, and the info card's reserved
+  (`UsecShopPurchase` tops up 27-35 only while the row is shown), the 装备 panel's armor slots, and the info card's reserved
   inventory block. Hotbar-only rules are unchanged: a bound item in 27-35
   is still a stray.
 - `cooldown/provider/`: SparkWitch's registrations with the SparkFactionAPI forced-cooldown contract
@@ -4215,7 +4319,8 @@ Current build baseline:
   the event from `KillPlayer.AFTER`, after Wathe's own `death` record.
   Batch 2026-10-14 (W8-W17, same rules; `target` is a UUID when that player is offline):
   `sparkdlc:ninja_parry` (`actor` Ninja, `target` attacker, `death_reason`, `weapon` = attacker main-hand item id;
-  `NinjaFeatureService.beforeKill`, never for a Ceremonial Sword blow that pierces the parry),
+  `NinjaFeatureService.parry`, from the kill hook or a hit in health mode, never for a Ceremonial Sword blow that
+  pierces the parry),
   `sparkdlc:poison_apple_take` (`actor` placer, UUID when offline; `target` taker; `poisoned` only on the poisoned
   second serving; `PoisonApplePlateService.recordSuccessfulTake`, after the serving is marked),
   `sparkdlc:perfume_mark` (`PerfumeEssenceItem.useOnEntity`, after the mark and the essence spend),
@@ -4301,6 +4406,8 @@ Current build baseline:
   Shriek Gun, SparkStrength M67, and the USEC AXMC with its attachment actions). `mode` gives a living participant of
   an `ACTIVE` round a match shot, refuses a dead one, and gives anyone else a presentation-only shot;
   `isMatchParticipant` scopes the bound-item rules and splits the Ninja Grappling Hook gate (`NinjaRules.mayGrapple`).
+  Since 2026-11-30 the Shriek Gun and the launcher with its shells are bound to the holder's life, not the role:
+  their sweeps strip only a participant who is not playing and alive.
 - `util/TickTime`: the shared tick-to-second roundings (`ceilSeconds` = 0 at or below zero, else rounded up;
   `ceilSecondsUnclamped` = `Math.ceil(t / 20.0)`; `ceilSecondsAtLeastOne`; `ceilSecondsRaw` = `(t + 19) / 20`). They
   differ only for zero and negative input; every call site keeps the variant it used before (2026-10-22).
@@ -4321,9 +4428,10 @@ Current build baseline:
   `GiveCommand.execute`'s second `dropItem(ItemStack, boolean)` (ordinal 1); ordinal 0, the real remainder drop, stays
   outside. It is read by the drop guards that copy or empty a refused drop, each only cancelling the marked template:
   `PotionGunnerLoadoutService.interceptDrop` (launcher and shells),
-  `BlindItemDrops.intercept` (ComTac) and `TimeStealerItemDrops.intercept` (stamps). The other bound-item guards
-  only cancel (Clock, Gift Watch, White Cane, Black Raven ledger and mask, Vendetta knife, Toll Bell, Prophet Necrology)
-  or hand back only the cursor stack (Abyss Listener), which `/give` never drops, so they do not read it. The USEC items
+  `BlindItemDrops.intercept` (ComTac), `TimeStealerItemDrops.intercept` (stamps) and, since 2026-12-01,
+  `item/BoundItemRules.keepRefusedDrop` (Clock, Gift Watch, White Cane, Black Raven ledger and mask, Toll Bell, Prophet
+  Necrology: a refused drop goes back to a living holder of any role). The other bound-item guards only cancel
+  (Vendetta knife) or hand back only the cursor stack (Abyss Listener), which `/give` never drops, so they do not read it. The USEC items
   have no refused-drop guard since 2026-11-05 (only a dead player's drop vanishes), so `/give` of them is vanilla.
 
 ## Runtime Invariants
@@ -4367,6 +4475,345 @@ player rule of all four shells and the rule for what only the TR cube catches be
 feet inside the horizontal square, body overlapping the vertical slab, samples feet, body centre and eyes).
 Unchanged: where a shell that hits a body bursts (`PotionShellEntity.bodyBurst`, still clear COLLIDER segments), the
 launcher backblast lanes, the Mini Wither burst, the Holy Flash, and melee and gun line of sight.
+
+Blasts in health mode (owner 2026-11-30). With `sparkdlc:health_mode` on, a player the body-health pool covers
+(`BodyDamageService.applies`: playing and alive in the running round) is no longer judged by the player rules above
+by the four damaging blasts: the Wathe grenade, the M67, the bomb drone and the TR shell. The blast casts 1000 rays
+(`GrenadeBlastRules.BODY_RAY_COUNT`) from its centre, in the same evenly spread directions every time
+(`item/grenade/BlastRayGeometry`, a Fibonacci sphere), at the seven body-part boxes of every covered player at their
+current server-side pose (`health.hitbox`, nothing rewound). A ray damages the part it strikes first and stops at
+that body: bodies shield what stands behind them, and a blast whose centre is inside a part box (an M67 at rest
+between someone's feet) puts all 1000 rays into that part of that player and strikes nobody else. The ray keeps the
+hardness rule of the blast cover: the reach it has used to the point it strikes plus what the crossed blocks add
+must be within the blast's reach, a stopping block stops it, a centre inside a stopping block strikes nothing. Reach:
+3 / 5 / 4 blocks of ray length for the grenade / M67 / drone, and for TR half its cube edge (4.5) measured as the
+cube measures (the largest offset on one axis), so in open air a TR ray ends where it leaves the 9×9×9 cube. Damage
+per ray, in vanilla points (10 body points each): grenade 3 (`GrenadeBlastRules.WATHE_RAY_DAMAGE`), M67 2
+(`M67Rules.BLAST_RAY_DAMAGE`), drone 2 (`DroneRules.BOMB_BLAST_RAY_DAMAGE`), TR 5 (`PotionGunnerRules.TR_RAY_DAMAGE`).
+Per victim all the rays of one blast are one hit through the victim's armour (`BlastBodyRays.land`, one call into
+`BodyDamageService.damageEachPartThroughArmor`), and only a victim the hit leaves lethal is killed, by the blast's
+original kill call: the same killer and the same death-reason object (`GameConstants.DeathReasons.GRENADE`,
+`Noellesroles.DEATH_REASON_BOMB`, `SparkDlcDeathReasons.POTION_SHELL`) inside the same scopes and wrappers, so
+shields, the Judge cause bridge, the bomb bounty, the weapon hint and the crow kill link behave as for any blast
+kill. A survivor is wounded, shows a hurt, and reaches no kill call. In open air a standing player facing a blast on
+the floor takes about 56 rays at 1 block, 21 at 2, 11 at 3, 5 at 4 and 3 at 5 (it varies a little with the bearing).
+Only covered players' bodies stop or receive rays; a covered player in a Last Escape window neither. Players the pool
+does not cover (health mode off, anyone outside the round) keep `filterVictims` / `PotionBlastCover` and the outright
+kill, and so does every non-player target of every blast: those passes are untouched and still run after the
+players. A Black Raven whose body was only wounded is therefore still killed through a crow the blast catches (the
+grenade's crow pass skips only owners whose kill was attempted; the M67 and drone passes skip the dead; TR attaches
+the caught crow to the body hit, `PotionBlastHit.crow`, and kills through it after the body damage). TR's survivor
+fallback and its +15 reward are keyed as before, to a caught target that is still alive and to a caught target: in
+health mode "caught" means struck by at least one ray. None of the four blasts has a friendly-fire punishment of its
+own (Wathe's `shot_innocent` is for guns, and the mod's 小脑 rules name the knife, pushes and other weapons); what
+follows a blast death comes from the kill listeners, which only see real deaths. The Perfumer's cooling oil is no
+damaging blast and keeps `filterVictims`. The GW-DK, GW-AC and GW-MR shells deal no damage and never cast rays.
+`BlastBodyDamageGameTest` covers it.
+
+Shields in health mode (owner 2026-11-30: a shield takes one whole hit, any size, in the wearer's place and is
+consumed by it). For a player the body-health pool covers, these protections answer a hit before it lands
+(`health.BodyHitRule`, registered in `SparkDLC#registerBodyHitRules` in this order), each through the same absorb its
+kill hook calls, so the reason tables, sounds and records exist once: the Bodyguard's Democracy Shield
+(`BodyguardProtectionService.answerHit`, a barrier: frontal by the hit's origin, else by the killer as at kill time,
+never without either; the table's flat stamina per blocked hit, AXMC 10 / 25; a vanilla frontal hit the raised shield
+blocks itself, free before, now costs the same and counts as absorbed for the weapon,
+`mixin/role/civilian/bodyguard/DemocracyShieldVanillaBlockMixin`), NoellesRoles' Iron Man, else one whiskey level
+(`compat/noellesroles/NoellesShieldLayersCompat`, the one replay of NoellesRoles' branch with its exemptions, which the
+Ceremonial Sword's compat also spends through), the Ninja's parry (`NinjaFeatureService.parry`, a barrier, any hit a
+distinct player answers for inside the window), the Guardian Angel's shield (`GuardianAngelFeatureService.absorb`),
+the Specter's Otherworld shield (`SpecterSecondSkillService.answerHit`, passing what pierces psycho armour) and Wathe's
+psycho armour (`compat/wathe/WathePsychoArmourCompat`). The Close Quarters parry needs no rule: it cancels a stance
+stab on the receiver (and in the Veteran / Silencer services) and a plain click at `PlayerEntity.damage` HEAD, both
+before any damage. One ask per hit: in the kill of a hit the shields answered (`health.BodyHitScope`) every one of
+these kill hooks answers "not mine" (the NoellesRoles reads through `NoellesRopeShieldPassMixin`, the psycho armour and
+Otherworld shield through a `ShouldPiercePsychoArmour` listener that answers true there). The Bodyguard vest is armour
+only for such a player (`BodyguardProtectionService.vestStopsKills`): it no longer stops a kill and breaks, is no AXMC
+layer, no half of the Second Strike mirror and no Partygoer layer (`PartygoerShieldLayers.count`); with health mode
+off, or for a player outside the pool, every protection here is what it was. `ShieldHitGameTest` covers it.
+
+Any-holder items (owner 2026-11-30). The owner's report was "修复一下部分物品强制绑定身份才能使用的 bug", decided in
+two halves: ordinary consumables and tools "改为谁持有谁能用，其余条件（存活、冷却、对局状态）不变", and gear that used
+to be taken away "改为按 USEC/BEAR 的规则：不再从别人包里收走，谁持有谁能用". The rule for a covered item: its use never
+reads the holder's role (exact role, role family or Coroner disguise), on the server or in the client half
+(prediction, crosshair hint, HUD of the item's own state); every other gate stays as it was (round state, alive,
+spectator, Wraith, stun, silence, trait locks, cooldowns, cost, hand, target rules, faction protection); and nothing
+strips it from a living holder because of the holder's role. Other players come to hold these items through the
+Ragpicker's loot, a mid-round role change (the inventory is kept), the Coroner's borrowed gear and `/give`. The
+precedents are `util/OffMatchUse` (2026-10-04), the USEC items (2026-11-05), the Savior weapons, the Holy Flash and
+the Ninja items.
+Covered, each with what now decides its use: the Disruptor, Taser and Shock Device (`ControlExpertTargeting.canUse`;
+the Taser hint in `TaserClientTargeting` asks `ControlExpertTargeting.isParticipant`); the Fishing Rod
+(`FisherFishingService.fish`, `FisherParticipants.isLivingParticipant`); the Coroner Body Bag
+(`CoronerService.collectBodyWithBag` gates on `canUseBodyBag`: playing, alive, survival); the Democracy Shield
+(`BodyguardShieldService.canRaise`: playing and alive with stamina left; `tryStartRaise` has no "not a Bodyguard"
+answer, and `BodyguardHud` draws the shield and vest lines for any playing holder); the Cooling Oil, Aroma Orb and
+Zephyr Perfume (`PerfumerKitService.canUse`); the Cologne and Perfume Essence (`PerfumerRules.canApplyCologne` /
+`canApplyPerfumeEssence`; `PerfumerRuntime.afterKill` promotes a marked killer in any marker's component and
+`PerfumerFeatureService` draws both player outlines from the viewer's own marks); the four Professor serums used by
+hand (`ProfessorSerumService.canUseSerum`); the Dying Watch (`TimekeeperWatchService.isUsableHolder` for the mode pick
+and the use, `TimekeeperWatchClientHooks.isWatchModeSwitchAvailable` on the client); the Blue Vitriol
+(`ToxicologistBlueItemRules.shouldHandleBlockUse` for the block use, `ToxicologistBlueVitriolService.canUseVitriol`
+for the inventory click); the Knockout Drug (`KnockoutDrugItem`); the Morph Reagent and Morph Remote
+(`MorphlingService.canUseMorphItem`; marks live on the marked player in `MorphMarkPlayerComponent` under the marker's
+UUID, and `MorphlingClientHooks` outlines a marked player for whoever placed the mark, in that viewer's role colour);
+the Party Balloon (`PartyBalloonService` with `PartyBalloonRules.verdict`: a living participant of an ACTIVE round;
+`PartyBalloonMarkComponent` shows the mark to Party Animals and to its giver through `PartyBalloonRules.markShownTo`,
+still one boolean per recipient, and because the client outline in `PartyBalloonClientHooks` and the balloon half of
+`PartyAnimalInstinctClientHooks.ownKeylessHighlight` ask no role, the component's server tick sends every other
+player's state again to a viewer who stops being a Party Animal); the Ghost Trigger
+(`SpecterRules.mayPlaceGhostTrigger`); the Virus (`VirusService.useVirus` with `PathogenRules.virusVerdict`; the two refusals that name what the target
+is, a Pathogen or already a carrier, keep their wording only for a user who may know it, `PathogenVisibility.isPathogen`
+/ `seesCarriers`, and read "unavailable" for everyone else, so a looted Virus is no role test); the Rift
+Gate (`RiftGatePlacementService.userFailure`); the Skateboard (`VultureSkateboardService.mayRide`; the lock
+window follows whoever holds a board or is riding, and `SkateboardHud` shows its line to any living holder); and the
+Ceremonial Sword (owner 2026-12-01: its slash, dash, movement bonus and both cooldowns never read the role on the
+server, and since that day neither do its slot badge and crosshair marks, `GrandWitchSwordCooldownMixin` /
+`GrandWitchSwordCrosshairMixin`; a role change no longer deletes it; the 2-task unlock, the free grant and the
+"未解锁" line stay the Grand Witch's).
+Covered since 2026-12-01 (the owner's standing rule "凡是单独作为物品永远不绑定角色"), each with what decides its use:
+the T-Virus (`PathogenReviveService.useTVirus` with `PathogenRules.reviveVerdict`: a living, unswallowed participant of
+an ACTIVE round; the corpse rules are unchanged, the dead still becomes a converted Pathogen whoever held the vial, and
+neither refusal names anything about the corpse's owner); the Detective's magnifier and case folder
+(`DetectiveCaseService.canUseKit`: playing, alive, no spectator, asked by every server entry and by the client half,
+which is the corpse click in `MagnifierItem`, `DetectiveMagnifierHudRenderer` and the keep-open test of both screens;
+each holder files into their own owner-synced `DetectiveCasePlayerComponent`; `assignForRole` only grants, strips
+nothing, and empties the folder only of a non-Detective who carries neither item); the Sherry badge
+(`SherryDeductionService.mayAct`, her caster gate without the role, decides the hand-over in `SherryBadgeService`,
+whose death hook serves every living giver; the badge ledger in `SherryComponent`, which is the holders and the reveals
+of their killers per `SherryRules.isBadgeReveal`, is kept for any living participant of a running round and through a
+role change inside it, and `SherryInstinctHooks` draws both outlines for `SherryClient.isActiveParticipant`); Noa's Big
+Dog Portrait (`NoaKillWatch.watchWithDog`: any carrier who is a living participant or the victim, never the killer
+themself); and the 狮身豪 hand gun (`SphinxHaoGunService.mayUse` with
+`SphinxHaoGunRules.mayUse(playingAndAlive, spectator, held)`, on both sides). What stayed with the role for these five:
+the Pathogen's shop entry and its one-per-round limit; the Detective's starter kit, mid-round grant, economy and
+hidden-in-hand rule (`HiddenEquipmentHelperMixin` hides the kit only in a Detective's hand); Sherry's 推演 and 巨力魔法
+(`SherryDeductionService.mayUse` keeps the role), their cooldowns, her income and every reveal faster than the badge's
+40 s, which a non-Sherry's component drops; a killing Noa's immunity to every portrait (a rule about the killer) and
+her knife punishment; the Sphinx Hao's starter gun, fist-ammo shop and hao (`SphinxHaoGunService.reward` gives Speed,
+Glowing and the miss line to any shooter and pays hao only to a Sphinx Hao). The hand gun's bound-item guards and its
+deletion on the holder's death (`SphinxHaoGunInventory`) read the item only and are unchanged.
+`AnyHolderFiveItemsGameTest` covers the five.
+Blades (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; `BladeWeaponsGameTest` and `MeleeBodyHitGameTest` have
+one any-holder test each): the Cross Sword (`CrossSwordRules`; owner 2026-12-02, "只在双方决斗有效": its use is
+decided by duel state alone, `CrossSwordStabService.isDuelBlow`, never by a role or a seat of the duel. The stab, and
+in health mode the plain click as a hit, land only between the two duelists of the active duel, in either direction
+and whoever of the two holds the sword, with no cooldown, trait lock or parry; any other blow deals no damage and
+costs nothing, where the click is the knife's shove with health mode off and refused with it on, `mayPunch`; the
+client pick and the crosshair are `CrossSwordClientStab.aimedDuelOpponent`); the
+Vendetta knife (`VendettaKnifeRules.wields(livingHolder, activeVendetta, knifeAvailable, boundTarget)`: a living
+participant stabs any living player once, under the knife's target rules, and the blow that costs a kill uses the
+stack up; the stray sweep leaves a living holder alone, `keepsKnife`; `VendettaKnifeEquipmentFilter` hides only an
+active Vendetta's knife; `VendettaKnifeService.mayPunch` gives any other holder the knife's click); the Peachwood
+Sword (`SpecterRules.peachwoodSwordWorks(otherworldOpen, livingHolder)` for both the sweep and the hit); and the
+Feather Blade's mark (`BlackRavenRules.canMark` has no role argument; the marker is shown its own marks through
+`BlackRavenClientState.seesOwnMarks`; `BlackRavenLoadoutService.removeOwnedItems`, the role-loss strip, leaves the
+blade, and `removeFeatherBlades` removes it at the holder's death, reset, finalize and the Raven's own re-grant).
+What stays with the role there: the Knight's duel (its start, cost, seal, issued knife and the self-execution for a
+good pick); the Vendetta's revenge, which is the one path that still reads her bond on the knife's use
+(`activeVendetta` in `VendettaKnifeService.use`: Wathe records her dead, so the item's "alive" gate would refuse her;
+her bond lets her stab her bound killer once per round, and refuses nobody else), with her grant, reconcile, HUD and
+terminal outcomes; the Otherworld's grant of the Peachwood Sword and its take-back when the window closes (a
+lifecycle of the mechanic, read from `SpecterOtherworldComponent`, never from the holder); the Black Raven's starter
+blade with its 60 s opening cooldown, and the friendly-fire punishment of a mark, which reads the marker's faction
+after the kill (`BlackRavenMarkPunishment`), not on the use.
+Gear that is no longer stripped: the Bandit revolver with its parts and rounds (`BanditRevolverService.reconcile`
+only grants; `handleAction` and `BanditRevolverShotService.authorizedRevolver` ask playing-and-alive, creative
+exempt); the serial pistols (`SerialPistolGuardService.mayHold` = playing and alive, asked by the per-tick sweep
+(`SerialPistolGuardService.sweep`, `SerialPistolInventoryRules.sweeps`) and by
+`SerialPistolShotService.authorizedPistol`, so the sweep and the shot never disagree; neither the role nor psycho is
+read since 2026-12-02 (owner: "放开"), so a Serial Killer outside psycho keeps and fires any pistol it holds, one
+bought at the Vending Machine, looted or given, like everyone else, where until then
+`isEntitled(playingAndAlive, serialKiller, psychoTicks)` refused it; since 2026-12-01 either pistol fires from whichever hand holds it, `authorizedPistol` asking
+only `SerialPistolItem.isSerialPistol` of the stack in the hand the client names: the Serial Killer's pair is seated
+main pistol in the hotbar and left pistol in the off hand, but another holder's pistol lies where it was put, a
+Vending Machine purchase in a hotbar slot, and the slot-click and hand-swap guards never let it change hands, so the
+former "main pistol from the main hand, left pistol from the off hand" rule left a bought left pistol a dead item whose
+client still showed the recoil; a dead holder loses them in `KillPlayer.AFTER` of `RoleKitEvents`, before
+the Ragpicker's snapshot, also when the death is a disconnect); the CQCM
+mask and Tactical Tomahawk (`UndercoverRoles.mayUseGear` = alive in a running round, asked by the tomahawk swing
+(`UndercoverTomahawkService.onAttack`, the same listener on both sides, so the client predicts with the server's rule)
+and by the door breach (`DoorBreachService.onDoorInteraction`, also on both sides, and `isStillValid`); the same
+"living" decides the mask's blackout Speed I (`UndercoverRules.blackoutSpeed`) and the blackout cut of the kill
+cooldown in `UndercoverService.tick`; neither the role nor the Undercover's stage is read since 2026-12-02 (owner:
+"放开"), so a stage-1 Undercover who holds a tomahawk uses it like everyone else, where until then
+`UndercoverRules.gearWorks(livingInRound, undercover, stage2)` kept it for stage 2; that tick strips neither item
+and `CqcmMaskItem` has no `use` override, so vanilla's armour use puts the mask on anyone); the Shriek Gun (`AbyssListenerGunSweep.action`) and the Anti-Tank
+Launcher with its four shells (`PotionGunnerLifecycle.sweepAction`, no `RoleAssigned` strip), whose use already went
+through `util/OffMatchUse`: both sweeps strip only a participant who is not playing and alive and leave every other
+living participant's copies alone.
+Health mode adds no holder gate to any of this gear (checked 2026-12-01 against the body-health code, which the fix
+above was written without). Where the pool covers the victim, the tomahawk swing is one hit of
+`UndercoverRules.TOMAHAWK_HIT_DAMAGE` and a serial pistol or Bandit revolver shot one hit on the part the look strikes
+(`BodyDamageService.land`, for the guns behind `GunBodyShot.poolApplies`), built after the same holder check as the
+outright kill and with that kill as its lethal end; the immunities and shields that answer it are the victim's
+(`SparkDLC.registerBodyHitRules`), and the one shooter the gun path names is the Saint, whose shot with any gun stays
+her non-lethal kill call. The mask is head body armour (`sparkdlc:body_armor`) and the Bodyguard vest armour for
+whoever wears them, the raised Democracy Shield a shield rule for whoever raises it
+(`BodyguardProtectionService.answerHit`), and the reality stabilization anchor that replaced the Disruptor in the
+Control Expert's shop asks nothing of its holder (`RealityAnchorItem.useOnBlock`). The client half holds no role read
+either: no client class names the tomahawk (its charge is vanilla's attack indicator, its crosshair Wathe's plain
+one), and the pistols' crosshair, off-hand fire and third-person arm (`client/mixin/role/killer/serialkiller/`) read
+the stacks in the two hands; only the three hotbar-lock mixins ask `SerialPistolHotbar.locksHotbar`. Two things are
+no use gate of the item and were left as they are: the tomahawk's 小脑 follows any holder (`InnocentKnifeKillRules`
+reads the victim and the Impostor trait only, so a killer who kills an innocent with it dies as an Undercover would),
+and a role's own gun ban covers the whole `wathe:guns` tag, where the pistols and the Bandit revolver sit: the
+Recruit's one ground pickup, the Impostor trait's non-shop gun veto, and the stage-2 Undercover's ban (owner
+2026-10-19: stage 2 hunts with the tomahawk and never holds a gun; `refusesStack` keeps guns out of its inventory, by
+pickup or insertion, and `UndercoverService.dropGuns` drops at its feet, every tick, the ones it holds, for others to
+take). That ban deletes nothing since 2026-12-02: a serial pistol, whose drop guard would swallow the stack, is not
+dropped but left with its holder (`dropsAsGun`), so a stage-2 Undercover keeps and fires one it already held.
+`AnyHolderGearGameTest` drives the gear on real server
+players with health mode on and off: a civilian, a killer and a Serial Killer outside psycho fire both pistols (the
+left one also from the main hand), keep them across the sweep and lose them at death; a civilian, a killer and a
+stage-1 Undercover land the tomahawk through the whole `AttackEntityCallback` event, the last without entering stage
+2; a civilian fires a loaded Bandit revolver and keeps it across `BanditRevolverService.tick`; a civilian wears the
+mask and keeps it and the tomahawk across `UndercoverService.tick` without entering stage 2; the stage-2 gun ban drops
+a revolver and leaves a serial pistol; and a Serial Killer's psycho, started and run out through Wathe's own
+component, seats its pair and takes back that pair alone.
+The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
+holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
+not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive
+(a free holder is not swept); a refused drop goes back to a living holder of any role
+(`BoundItemRules.keepRefusedDrop` / `keepsRefusedDrop`, the Potion Gunner's move semantics, `/give`'s cosmetic copy
+left alone). Per item, with what now decides its use:
+the Toll Bell (`BellTollService.use`: an exactly ACTIVE round, playing and alive, not a spectator, the bell's cooldown,
+the trait weapon lock; targets unchanged; the glint flag in `BellRingerEchoRuntime.refreshTollReady` follows a living
+participant who holds a bell, `BellRingerLoadoutService.holdsBell`; the sweep is `stripsStray`);
+the Time Stealer Clock and Gift Watch (`TimeStealerTargeting.canUseWhenReady` / `canUseGiftWhenReady`: no role and no
+Conscience faction; the cooldowns are the user's own `ClockReadyAt` / `GiftReadyAt`, kept across a role change and
+shown through `TimeStealerLoadoutService.tickOtherHolder`; a Clock kill is attributed to its online caster whatever
+his role, `TimeStealerRules.settleActor(casterPresent, affectAllowed)`, which replaces the role half of Q7 (a caster
+who went offline or died into a Wraith still leaves the kill unattributed); the crosshair hint
+in `TimeStealerClientTargeting` asks a living participant of an ACTIVE round) and the Time Stamps as items (kept by any
+living holder, re-delivered after a refused drop, counted by the `⌛ N` row for any living holder);
+the Black Raven ledger and mask (`BlackRavenLedgerItem.mayOpen` / `BlackRavenMaskItem.mayOpen`; the book screen asks
+`BlackRavenClientState.canReadLedger`; a holder who is not a bound Raven gets a reader binding,
+`BlackRavenDisguiseService.bindReader`, a transient `BlackRavenDisguiseState.isReader` state that holds only the Absent
+Good Roles list as it stands at the first use and never an acting role or a stash; the perceived players already
+recorded stay with the holder across a role change inside their match, `BlackRavenPerceptionService.endForRoleLoss`
+and `BlackRavenRules.shouldPreservePerceptionRoundState(stored, current)`; a ledger waiting in the Raven stash of a
+disguised Raven is handed back before the stash goes);
+the Wither Gohei (`CrimsonSkullFireService.verdict(witherUnlocked, witherActive, hasMana, mana)`, the holder's own
+state: a holder whose own Mini Wither is unlocked must have it out and the skull leaves it, a holder with no Wither
+fires the same skull from the same point at his side; the 75 mana is the cost for every holder, so one without a mana
+pool cannot fire (owner 2026-12-01, a cost and not a role gate); the sweep is `WitherGoheiLoadoutService.sweepAction`);
+the Prophet Necrology (`ProphetNecrologyItem.mayOpen`; the pages are the reader's own `ProphetPlayerComponent`: a
+Prophet's are written by his Death Sense, any other reader's by the use itself, `ProphetRuntime.recordForReader`,
+names only through the pulse's own body filter `sensedBodies`, with no sound, count or corpse highlight; pages already
+written survive a role change inside their match, `ProphetPlayerState.endSense`);
+the White Cane (`BlindKitRules.canUseCane(livingParticipant, roundActive, swallowed, psycho, stunned, caneReady)`,
+`BlindParticipants.isLivingParticipant`, the cooldown of the holder's own `sparkdlc:blind` component; the server
+answers with the same CANE pulse and a sighted client outlines the players it lists,
+`BlindCaneOutlineClientHooks`, instead of drawing the echo view) and the ComTac (worn and kept by anyone; the sweep is
+`BlindKitRules.stripsStray`, Last Stand intercept kept for any holder).
+Stays with the role here: the Bell Ringer's grant, one-bell reconcile and Echo; the Time Stealer's grants, one-copy
+reconcile, round-start cooldowns, shop, stamp income (`TimeStealerStampService.mayHold`: a Clock kill by another role
+pays no stamp) and stamp spending, also at the Vending Machine (`VendingPayment`); the Black Raven's transformation
+itself (`BlackRavenDisguiseService.isEligible` still asks the raw Black Raven: the acting overlay
+`BlackRavenActingRole.widens`, the identity stashes and the wallets are built around the Raven as the one home
+identity, so another role gets the mask's page read-only, session 0, with the line
+`message.sparkdlc.black_raven.disguise.raven_only`), its Perception skill, instinct x-ray, mask tooltip and HUD; the
+Witch Maiden's unlock, summon skill, auto-fire and her HUD's crimson line; the Prophet's Death Sense (pulse, sound,
+count, corpse highlight), Prophecy and one-book reconcile; the Blind's grant, one-cane reconcile, Attune, the sound
+perception the ComTac multiplies (a ComTac does nothing for a wearer without it), the kit HUD and the blackout
+exemption. `BoundSetAnyHolderGameTest` covers the six sets.
+What deliberately stayed with the role: every shop entry, every starter or late grant and the role's own bounties and
+passives. Per item: the Control Expert's loadout cooldowns and Vigilante gun exemption; the Coroner's disguise unlock
+and proximity coins (`CoronerService.unlockBodyForCoroner`, exact Coroner only, so another holder never touches
+`CoronerPlayerComponent`; `selectDisguise` keeps `canUseCoronerAbility`); the Professor's backpack remote feed
+(`ProfessorSerumService.canRemoteFeed`: Professor, or a Coroner in that disguise) and serum sight
+(`ProfessorSerumClientHooks`, the `ProfessorSerumTargetComponent` sync); the Perfumer's corpse outline and corpse
+sanity drain, and every Perfumer's immunity to Cooling Oil (a target rule); the Timekeeper's 25-coin death reward; the
+Toxicologist's blue passive and the Blue Belladonna's eater effect; the Kidnapper's 100-coin captive bounty
+(`KidnapperKnockoutService.earnsControlledKillReward`); the Morphling's 30 / 60 coin self-morph kill bounty and the +50 paid to the marker when a marked player kills or
+dies (`MorphlingService.rewardMarkerForActivePlayer`, a Morphling marker only); the Party
+Animal's view of every balloon and its helium outline; the Specter's skill-one mark from a trigger
+(`SpecterSkillService.markFromTrigger` keeps `SpecterRules.mayCast`); who sees Virus carriers
+(`PathogenVisibility.seesCarriers`); travel through Rift Gates (`RiftGateUsers`), the tablet console and Magic
+Resonance; the Vulture's starter board (`settleStarter`, behind `isActiveVulture`) and Super Curse; the plain Wathe
+revolver a dead Bandit leaves; the Serial Killer's psycho lifecycle (in `SerialKillerPsychoMixin`, both for the Serial
+Killer only: the grant at psycho start, which wants an empty off hand and a free hotbar slot and seats the main pistol
+in that slot and the left pistol in the off hand, and the take-back at the HEAD of `stopPsycho`,
+`SerialPistolGuardService.takeBackPsychoPair`, which since 2026-12-02 takes that seated pair and nothing else:
+`SerialPistolInventoryRules.psychoPairSlots` names the off hand when it holds the left pistol and the hotbar slot the
+psycho lock holds the main pistol in, `SerialPistolHotbar.findSerialPistolSlot`. The off-hand left pistol is the mark
+that a pair is out, because the slot guards never let a pistol change slots and nothing else puts one there; so
+Wathe's `stopPsycho` outside psycho, which every reset calls, takes nothing, and every other copy the Serial Killer
+carries stays: any left pistol outside the off hand, any main pistol outside the hotbar, and of two main pistols in
+the hotbar the one in the higher slot, the two being the same stack) and hotbar lock
+(`SerialPistolHotbar.locksHotbar`, both sides); Undercover stage 2 (entered only by a living Undercover with the mask
+on) and everything behind `UndercoverRoles.isStage2` / `isLivingStage2`; the Potion Gunner's +15 hit reward
+(`PotionBlastService.payReward`); and, in the two witch sweeps, the reconcile of the role's own copy (one gun or one
+launcher, re-grant, dedupe, shell surfacing). `HiddenEquipmentHelperMixin` still hides the Perfumer's three vials, the
+serums and the Party Balloon in hand only for their own role. Unchanged for every holder: deletion on the holder's
+death where the item already had it (Democracy Shield and vest, Bandit gear in `BanditRevolverService.afterKill`,
+serial pistols, Shriek Gun, launcher and shells), the reset and finalize strips, and the drop, death-drop, slot-click,
+hand-swap and container guards, which read the item and never the role.
+Still read the holder's role after 2026-12-01, each waiting for the owner's decision (the owner ruled on three on
+2026-12-02: the stage-1 Undercover's tomahawk and the Serial Killer's pistols outside psycho were opened, see the gear
+clause above, and the tablet hack of a pried junction box was taken back for the sabotage page, see the junction-box
+tools below): the Raven Mask's transformation
+itself (`BlackRavenDisguiseService.isEligible`: the disguise framework is built around the Raven as the one home
+identity; another holder gets the mask's page read-only); the Vendetta's own path of the Vendetta knife (`VendettaKnifeService.use`, which
+refuses nobody else); the Accountant passbook's deposit (`AccountantPassbookService`, `NOT_ACCOUNTANT`); the sneak
+reclaim of a Hunter trap by a placer who is no longer the Hunter (`HunterFeatureService`); the antidote on a
+poisoned-apple plate (`PoisonApplePlateService`: an exact Toxicologist); and upstream NoellesRoles items the mod does
+not widen (Poison Needle, Catalyst, Timed Bomb outside the Coroner's disguise).
+Covered since 2026-12-01 (owner: "凡是单独作为物品永远不绑定角色"; these four were "not covered" or "unchanged" until then),
+each with what now decides its use.
+The Search Car and the Security Camera: `SeekerTargeting.canUseDevice` / `commonDenyReason` over `isActiveParticipant`
+(an ACTIVE round; a living participant bound to the match, not spectating, creative or an active Wraith; not swallowed,
+feared, role-skill-blocked, stunned, kidnapped; no other remote body, that is Raven Form, a rift, a piloted drone or a
+possessed Wraith, which only matters now that the holder can be anybody; no Impostor trait, which is a trait lock and
+so denies any holder), the item's own cooldown, no open session and the placement rules. `isOwnerOfRecord` asks "holds a round role", not which,
+so the per-tick self-heal, the device self-check and the keep-alive tickets take nothing at a role change, and
+`RoleAssigned` only closes an open view. A holder who never got the loadout adopts the car on the first use
+(`SeekerState.adopt`: NONE to READY, no cooldown; the item carries the holder's own cooldown) and is bound to the match
+on demand (`SeekerLifecycleService.bindToCurrentMatch`). Car, cameras, session, battery and breaker mark live in the
+holder's own `sparkdlc:seeker_status`, which ticks and syncs for every player; the console
+(`SeekerConsoleOpener.isLiveOperator`), the status line (`SeekerHudRules.visible`) and the mark outline
+(`SeekerMarkClientHooks`) key on `SeekerClientState.holdsDeviceState`, never on the role. A camera is watched by its
+owner and, only when that owner is on the police channel, by the channel (`SeekerTargeting.mayViewCameraOf`, applied by
+every list and lookup of `SeekerSharedCameras`; `mayViewCameras` is the entitlement of a CAMERA view); the same rule
+keeps the tablet suspect list to devices of owners on the channel (`SeekerMarkService`), so a camera placed by a holder
+outside it gives the police no feed, no owner row and no suspect, and such a holder sees nobody else's camera. Stays
+with the Seeker: the loadout and late loadout, the shop with the car service, the economy and the quick-connect key
+(`SeekerQuickConnectHandler`, by role id).
+The Bomber drones: `DroneService.mayOperateDrones` (alive and playing in survival) for placing, picking up and
+receiving a returned grenade drone, `keepsDrones` (alive and playing) for control of placed drones and queued returns,
+and `DronePilotService.refusal` / `endReason` without the Bomber test for piloting and firing; stun, the two trait
+blocks, the opening lock, the tablet in hand, the one-bomb-drone cap and the owner check are as before. A drone is lost
+with its owner's death or disconnect, not with a role change. `TabletChannelResolver.features` gives the DRONE page to
+a living Bomber and to any living player with a drone of their own (`DroneService.holdsDrones`: an item, a placed drone
+or a queued return), because the page is how a drone is piloted; it lists only the viewer's own drones. Stays with the
+Bomber: the starter drone (`settleStarter`, behind `isRealBomber`), the drone shop and the tablet eligibility line.
+The junction-box tools: `SabotageAccess.mayPry` (alive in an ACTIVE round) for the pry tool or Wathe lockpick, with
+the action locks, the box state and the held item as before; no role and, since 2026-12-02, no Undercover stage is
+read, so a stage-2 Undercover who holds one pries like anyone. The tablet hack of a pried box was open to every tablet
+holder for one day (2026-12-01) and is the sabotage page's again (owner 2026-12-02, "不能黑入。剩下可以": every player
+carries a tablet, so the hack is the role's ability and not an item): `JunctionBoxService.onHack` and the running hack
+channel ask `SabotageAccess.canHack` (the page's holders, `canUse`, without a stage-2 Undercover,
+`UndercoverRules.mayHack`: its own track needs no box), and `JunctionBoxBlock.interactionFor` takes a tablet click on
+a pried box as a hack only for `SabotageAccess.hasSabotageIdentity`, on both sides, so anybody else's click opens the
+tablet as on any other block. A player who pries without the hack is told the box is open without the "aim your
+tablet" half (`message.sparkdlc.sabotage.box_pried.no_hack`, `box_already_open.no_hack`).
+`SabotageAccess.mayRepairBox` (alive in the round) with the tool's cooldown for the repair tool on a
+junction box; on a door, NoellesRoles' own listener still acts only for its Engineer, and
+`CoronerEngineerService.doorInteraction` now gives the same three actions (repair, unjam, lock, with the tool's
+cooldown) to every other living holder (`handlesDoorUse`; it took only a Coroner in the Engineer disguise before),
+while the Engineer's door notices and highlight stay with the Engineer and that disguise. Stays
+with the sabotage identity (`canUse` / `canHack` / `canTrigger`): the tablet page, the notices, the hack, the instinct
+outline of the boxes, triggering, and a weapon hit that counts as prying (`JunctionBoxService.damageByWeapon`, the
+Hunter's shotgun). The Impostor's starter pry tool and the Undercover's +100 hack reward stay with them.
+`AnyHolderToolsGameTest` has a civilian and a stage-2 Undercover pry, the civilian repair, neither start a hack (the
+civilian's tablet click falls through to the tablet), and a killer hack.
+The capsule, capture device, antidote, Iron Man vial and base spirit in a Coroner's hands: the inverse disguise gate
+(`CoronerDisguises.canUse*DisguiseItem`, `CoronerBaseSpiritItemMixin`, `CoronerIronManVialItemMixin`, two injections
+of `ToxicologistAntidoteItemMixin`) is removed, so a Coroner uses them like every other role always did. The loan
+lifecycle (`CoronerLoanedGear`) only ever takes back the stacks it marked (the lent antidote and vial among them) when
+the disguise changes; the gate was what switched off unmarked copies, in practice the gear bought in a disguise shop,
+and those now keep working after the disguise changes. The disguise shops, the loans and the disguise-only syncs
+(poison, Iron Man and Bartender state for the matching disguise) stay with the disguise.
 
 Native Wathe factions (owner D1-D7, 2026-11-04). `fabric.mod.json` declares
 `custom."sparkdlc:native_wathe_factions"` = `{"sparkdlc:jiahao": "JIAHAO", "sparkdlc:witch": "WITCH"}`;
@@ -4631,7 +5078,7 @@ The same Conscience Time Stealer also holds a second bound watch, the Gift Watch
 (`sparkdlc:time_stealer_gift_watch`, owner decision 2026-10-05), the Clock in reverse. It is
 granted lazily from the living holder's tick (`TimeGiftWatchLoadout`, because SparkTraits Conscience
 settles after RoleAssigned) and kept in the hotbar next to the Clock without ever displacing it;
-everyone else is swept like the Clock. It uses the Clock's ray and target vetoes (`canGift`), with its
+since 2026-12-01 nobody loses a copy for role or faction. It uses the Clock's ray and target vetoes (`canGift`), with its
 own SparkFactionAPI action id `sparkdlc:time_gift` and "already gifted" in place of "already
 stolen", and never the user; Seeker devices neither absorb nor block it. Its 45 s cooldown (also from the first grant of the round) is the
 authoritative `GiftReadyAt` in `sparkdlc:time_stealer`, independent of `ClockReadyAt`, and written
@@ -4705,14 +5152,19 @@ the `gui.sparkdlc.skills` panel.
 Control Expert state never enters that shared schema either.
 `sparkdlc:control_expert_status` (`NEVER_COPY`, owner-only sync) holds only the Disruptor
 and stun countdowns; the stun counter is never persisted, and the owner's client never unlocks
-before the server's zero sync. Stun effects are attributed to the Control Expert, and only
+before the server's zero sync. Stun effects are attributed to the user of the item, and only
 effects the stun itself introduced are removed on a terminal (not Last Stand-intercepted) death,
 reset, finalize, or disconnect. The Control Expert is non-lethal: no item calls `killPlayer`,
 the Taser never joins `wathe:guns` or `GunShootPayload`, and the Shock Device is a role-owned
 entity, never Wathe's grenade. A Shock Device already thrown still stuns after its thrower died, left or stopped
 participating mid-flight (T-0069, as the Holy Flash): targets are then judged by
 `ControlExpertTargeting.canAffectWithoutActor` (no faction veto, Last Escape honoured, active Vendetta endpoints
-untouched), the same rule decides who stops it, and the stun is credited to the owner while still present. Wathe's
+untouched), the same rule decides who stops it, and the stun is credited to the owner while still present.
+The Disruptor, Taser and Shock Device work for whoever holds them
+(owner 2026-11-30, "谁持有谁能用"): `ControlExpertTargeting.canUse` reads no role (running round,
+`ROLE_HOLDER` participant, not stunned, no trait role-skill block), and the Taser crosshair hint
+(`TaserClientTargeting`) follows the same participant gate. The shop, loadout, economy and the
+Vigilante gun exemption stay the Control Expert's. Wathe's
 gun packet sees the Control Expert as its native Vigilante only through
 `mixin/role/civilian/controlexpert/ControlExpertPoliceGunMixin` (OR-wrapped `isRole`, no `@Redirect`). The
 stun's input lock is client-side; the server denies item use, interactions, and the listed C2S
@@ -4846,10 +5298,12 @@ while `BlindView.isActive` holds on that client, so nothing is layered over the 
 fail-closed black; the tinnitus, the muffle and the voice muffle are not gated on the Blind view.
 
 Seeker state never enters that shared schema either. `sparkdlc:seeker_status` (`NEVER_COPY`,
-owner-only sync) holds the Seeker's car, cameras, session, battery, cooldown-reason, and mark state
+owner-only sync) holds the device holder's car, cameras, session, battery, cooldown-reason, and mark state
 bound to the current Wathe match id; remote-session bookkeeping stays server-only and is never
-synced or saved, and other players never see the battery or the mark. Every player has the component; a
-police-channel member who is no Seeker uses only its session fields, while watching a Seeker's camera
+synced or saved, and other players never see the battery or the mark. Every player has the component, and since
+2026-12-01 the car and the camera work for whoever holds the items (Any-holder items under Runtime Invariants): the
+Seeker is the role that starts with them, and "owner" below is the player whose devices they are, whatever the role. A
+police-channel member who owns no device uses only its session fields, while watching a camera of the channel
 (shared cameras, below). The remote view is a
 client-only camera switch (`MinecraftClient#setCameraEntity` on the owner's client); the server
 never calls `ServerPlayerEntity#setCameraEntity`, so server camera writers (Taotie, Last Stand,
@@ -4896,8 +5350,8 @@ with a 45 s nominal). Each camera keeps a per-match label, the synced session fo
 camera, an untargeted camera open views the last-viewed usable camera (else the lowest label), and
 while viewing, a fresh strafe-key press requests the previous or next camera by label as an atomic
 switch (a held key cycles once and must be released after every session start or switch).
-Role change, final death, and reset
-end the session and clean up devices and state; disconnect only ends the session. A deployed car
+Final death, losing the round role altogether, and reset
+end the session and clean up devices and state; a role change (2026-12-01) and a disconnect only end the session. A deployed car
 starts at 100% battery and drains 1% every 10 ticks while driven and 1% every 60 ticks otherwise;
 the drain runs on the server tick and the client only displays the synced value. At 0% the car shuts
 down (`BATTERY_DEPLETED`) with the broken-car cooldown and no mark. Car cooldowns are exact + max
@@ -4961,14 +5415,16 @@ monitors). Viewing a camera, and switching between cameras, is open to every liv
 belongs to the tablet's police network by identity and carries the tablet: `SeekerTargeting.canWatchCameras`
 = `TabletChannelResolver.isPoliceNetworkMember` (police-network roles and Impostors; for a living holder the
 same as `access(player).isMember(POLICE)`, read without that call's bookkeeping). Such a viewer sees every
-camera of every Seeker of the round. Everything else stays the owner's: the car (CAR opens, moves, use,
-recall), placing, the breaker mark, the economy.
-- Gate. `SeekerTargeting.sessionDenyReason(player, mode)` picks it: CAR keeps `commonDenyReason` (exact role,
-  owner of record, no Impostor). CAMERA uses `cameraViewDenyReason`, the same ordered gate with police
-  membership in place of the Seeker role, the role-agnostic `isRoundParticipant` in place of the owner's
-  participant rule, no Impostor denial (an Impostor Seeker may watch cameras, and still may not use devices),
-  and `blocked` for a player who holds another remote body (Raven Form, a rift, a piloted drone, a possessed
-  Wraith), which only a non-Seeker can; the start payloads of those four are on the Seeker session deny-list,
+camera of every owner who is on the police channel too (`SeekerTargeting.sharesCameras`; every Seeker is). Since
+2026-12-01 a camera can be placed by any holder: an owner always watches their own cameras, and a camera of an owner
+outside the channel is watched by nobody else (`mayViewCameraOf`). Everything else stays the owner's: the car (CAR
+opens, moves, use, recall), placing, the breaker mark.
+- Gate. `SeekerTargeting.sessionDenyReason(player, mode)` picks it: CAR keeps `commonDenyReason` (owner of
+  record, no Impostor; no role since 2026-12-01). CAMERA uses `cameraViewDenyReason`, the same ordered gate with
+  `mayViewCameras` (police membership, or a placed camera of one's own) as the entitlement, `isRoundParticipant`
+  in place of the owner's participant rule, no Impostor denial (an Impostor may watch cameras, and still may not
+  use devices), and `blocked` for a player who holds another remote body (Raven Form, a rift, a piloted drone, a
+  possessed Wraith); the start payloads of those four are on the Seeker session deny-list,
   so the reverse order was already refused. Swallow, Fear, role-skill block, stun, kidnap, Last Stand, footing,
   busy, throttle, tablet and play area apply unchanged, at open and every tick.
 - Where the session lives. In the viewer's own `sparkdlc:seeker_status`: the session fields
@@ -4980,9 +5436,9 @@ recall), placing, the breaker mark, the economy.
 - Cleanup paths. The component tick cleans up a non-owner of record that holds owner state
   (`SeekerState.holdsOwnerState`: car, cameras, mark, a car owed by a Taotie) as before; one that holds only a
   session is a viewer, for whom only `SeekerRemoteSessionService.tick` runs. Its exit checks end the view:
-  round not ACTIVE, police membership lost (`ROLE_CHANGED`), death, spectator, stun, kidnap, Fear, tablet gone
-  (`CONSOLE_LOST`), body moved, focus gone (`FOCUS_LOST`). `RoleAssigned` to any non-Seeker role, a final death,
-  reset, win, finalize and disconnect end a viewer's session through the unchanged lifecycle hooks.
+  round not ACTIVE, police membership lost with no camera of one's own (`ROLE_CHANGED`), death, spectator, stun,
+  kidnap, Fear, tablet gone (`CONSOLE_LOST`), body moved, focus gone or no longer viewable (`FOCUS_LOST`). Any
+  `RoleAssigned`, a final death, reset, win, finalize and disconnect end a session through the lifecycle hooks.
 - The camera. It still belongs to, and dies with, its owner (self-check, `discardAllFor`). The device service
   ends only the owner's own session; every other viewer of that camera ends on its next tick with `FOCUS_LOST`
   ("Signal lost"). Several players may view one camera at once; `VIEWING` is true while any player of the
@@ -4996,7 +5452,8 @@ recall), placing, the breaker mark, the economy.
   (wire 4): a living police-network member while at least one camera stands in their world, so a round
   without cameras shows no extra tab and keeps its tab count. `TabletStateService.syncPoliceMembers` pushes it
   when a camera is placed or broken; the periodic sync covers every other change.
-- Entry point. The Seeker keeps the console. Everybody else (and the Seeker too, through "Police network")
+- Entry point. A device holder keeps the console (it opens for whoever has a car or camera of their own in play,
+  `SeekerConsoleOpener.isLiveOperator`). Everybody else (and a device holder too, through the console's tablet button)
   uses the tablet's camera section (`TabletUiSession.Section.CAMERAS`, `client/tablet/screen/TabletCamerasPage`
   and `TabletCamerasPainter`): one card per camera, with whose camera it is when several Seekers own cameras,
   and a View button that sends the existing `seeker_remote_open` (CAMERA, explicit target), the request the
@@ -5070,18 +5527,23 @@ Swordfish stay visible. Fishing is a Fabric `UseBlockCallback` in its own phase 
 interaction guards, for a main-hand rod on `wathe:drink_tray` only: the client answers SUCCESS (the
 ordinary tray swing, identical to taking a drink), the server answers CONSUME on every handled
 path, and before rolling reserves an empty hotbar slot (or the single-Bait slot this cast empties);
-a no-room refusal only sets the 20-tick rod cooldown, never rolls or spends bait. Catches go only
+a no-room refusal only sets the 20-tick rod cooldown, never rolls or spends bait. Whoever holds the
+rod may cast it (owner 2026-11-30; `FisherFishingService.fish` reads no role, only
+`FisherParticipants.isLivingParticipant`, the rod cooldown, bait and the reserved slot), and the
+catch goes to the caster. Catches go only
 into the hotbar, tray contents and poison are never touched, and feedback and sounds are private. Fish use never calls vanilla food
 completion, so Wathe's EAT and DRINK tasks never complete from a fish; fish use and the Glimmerfish
 start share one living-participant check (`FisherParticipants`), and a Glimmerfish is consumed only
 after its window really starts. The Key Fish opens a closed
 locked cabin door or train door on Wathe's `DoorInteraction.EVENT`, never a jammed one, and is
 consumed only after a real closed-to-open transition; locks and auto-close are unchanged. Pufferfish
-are vanilla entities tagged and tracked by the Angler: while puffed they drain 0.1 sanity from any
+are vanilla entities tagged and tracked by their caster (the rod's holder, an Angler or not): while
+puffed they drain 0.1 sanity from any
 living REAL-mood participant they touch (one shared two-second cooldown per player, SparkFactionAPI
-veto for anyone but the Angler, and no one but the Angler while the Angler is offline), carry an
+veto for anyone but the caster, and no one but the caster while the caster is offline), carry an
 empty loot table, and are discarded after ten seconds or
-at lifecycle sweeps. The Swordfish is an independent `Item` (never a `KnifeItem`, never the Wathe
+at lifecycle sweeps (the caster's death, reset, finalize, disconnect, and a `RoleAssigned` to any
+role but the Angler). The Swordfish is an independent `Item` (never a `KnifeItem`, never the Wathe
 knife payload, identity, tags, or cooldown): SPEAR charge, release after at least 11 held ticks
 on the client (the server accepts 9 for packet timing), 3 blocks, its own `sparkdlc:swordfish_stab`
 payload paired once with a five-tick server release bound to the exact main-hand stack. The server
@@ -5113,7 +5575,11 @@ floor on every other participant within 8 blocks, queued at the hit and applied 
 SparkFactionAPI `ForcedCooldowns.raiseAll(player, CooldownKind.ITEM, …)` (exact, never shortened; role-skill counters
 untouched; the registry's exemptions skip the Seeker car and NoellesRoles `timed_bomb`, whose cooldown is the Bomber
 pass gate); a hand-held
-stab, recognised only by `FiendStabScope` around Wathe's `KnifeStabPayload` receiver, +50 gold and 4 notes;
+stab, recognised only by `FiendStabScope` around Wathe's `KnifeStabPayload` receiver, +50 gold and 4 notes
+(in body-health mode the immunity answers every hit before it lands, `FiendImmunityService.answerHit`, a barrier
+among the pool's immunities in `SparkDLC#registerBodyHitRules`: the hit does nothing, its attacker pays what a kill
+costs, and the feign and the reaction fire once per blocked hit; a plain knife click, which settles outside that
+receiver, counts as hand-held through `FiendStabScope.isKnifeClick`);
 `wathe:bat_hit` and `sparkdlc:ceremonial_blade` +100 gold. A bomb the Fiend passed that kills its direct
 recipient pays +50 only while the Fiend is still dormant (server-only `FiendBombLedger`). The Taotie cannot
 swallow a dormant Fiend (SparkWitch guard on NoellesRoles `TaotiePlayerComponent.swallowPlayer`; SparkFactionAPI's
@@ -5462,7 +5928,7 @@ private copy for the Blind), and the CANE pulse (15-block environment radius) li
 playing, alive, non-spectator, non-Wraith, unswallowed player within 5 blocks, invisible ones
 included; every 10 ticks inside the window, late entrants are sent as a zero-radius CANE pulse
 lasting the rest of the window, which the client perceives for that duration only and does not store
-as a pulse. A refused tap (swallowed, in psycho mode, stunned, cooling down, not an active Blind)
+as a pulse. A refused tap (swallowed, in psycho mode, stunned, cooling down, not a living participant)
 costs nothing, and a swallowed Blind gets no re-scan pulse. Attune (the
 shared NoellesRoles ability key sends `sparkdlc:use_blind_attune` while the view is active) is
 refused silently while a Taotie has swallowed the Blind (C7), while stunned, skill-blocked or
@@ -5476,11 +5942,11 @@ refuses the swap-hands action in a round), a container, the crafting grid, an it
 stand, an allay or a decorated pot, where `BlindKitDecoratedPotMixin` answers `SKIP_DEFAULT_BLOCK_INTERACTION`
 on both sides so the pot never takes it and the cane tap or ComTac equip still runs), hidden in hand
 from other players through `NoellesHiddenEquipmentRegistry` (D9),
-and stripped from inventory, headset slot, cursor and open screens of anyone who is not a living,
-playing, exact Blind (role change, terminal death, reset, finalize, disconnect and a staggered
-20-tick sweep that spares a real Blind inside a SparkTraits-intercepted Last Stand death). A
-ComTac caught by the `dropItem` guard is emptied in place and re-delivered only to a living, active
-Blind (`BlindItemDrops`); a cane is just refused. Vanilla `/give`'s cosmetic count-1 copy
+and stripped from inventory, headset slot, cursor and open screens on terminal death, reset, finalize and
+disconnect, and by a staggered 20-tick sweep that takes them only from a match participant who is not playing and
+alive and spares a SparkTraits-intercepted Last Stand death (since 2026-12-01 never for the holder's role). A
+ComTac caught by the `dropItem` guard is emptied in place and re-delivered to a living holder of any role
+(`BlindItemDrops`, `BoundItemRules.keepsRefusedDrop`); a refused cane goes back the same way. Vanilla `/give`'s cosmetic count-1 copy
 (`util/GiveCommandDropScope`) is only cancelled, so a give never adds a second ComTac to the headset
 slot and its message keeps the item name. The
 ComTac goes in silently (right-click moves it into the empty headset slot, server write, no sound) and neither item's
@@ -5491,8 +5957,8 @@ refused with `shop.error.sparkdlc.comtac_owned` when the buyer already owns one 
 one in this match (also after a strip or for a role gained mid-round); it lands in the headset slot when
 that is empty, else in the first empty hotbar slot, and with no room the purchase fails
 without charging. Money follows the Angler: visible to a living Blind, 0 on assignment, +50 per
-task, no Impostor check. Any role change away from the Blind strips the kit at once
-(`BlindLoadoutService.onRoleAssigned`).
+task, no Impostor check. A role change away from the Blind strips nothing since 2026-12-01
+(`BlindLoadoutService.onRoleAssigned`; see "Any-holder items").
 
 Grand Witch rework state uses separate `sparkdlc:grand_witch_runtime` and
 `sparkdlc:witch_factor_world` components; the existing shared packet and NBT layouts remain unchanged. Sword
@@ -5991,8 +6457,11 @@ The Abyss Listener (`sparkdlc:abyss_listener`) is a special accomplice. Its own 
     `ENTITY_WARDEN_SONIC_BOOM` at the shooter, and records
     `GameRecordManager.recordItemUse(shooter, sparkdlc:shriek_gun, target, {hit, ally})` (`ally` only on a hit).
   - The client crosshair chains one more `@ModifyExpressionValue` on Wathe `CrosshairRenderer.CROSSHAIR`: a ready gun
-    in the local Abyss Listener's main hand lights Wathe's target crosshair for any alive, survival, visible player on
-    the beam (current boxes), the same for allies and enemies.
+    in the local player's main hand lights Wathe's target crosshair for any alive, survival, visible player on
+    the beam (current boxes), the same for allies and enemies. There is no role gate (owner 2026-11-30: use never
+    reads the role), but the hint lights only where the server would fire a match shot (`OffMatchUse.mode` is `MATCH`
+    for a playing, living, non-spectator holder): an off-match holder's presentation shot hits nobody and gets no
+    hint. It reads only public state, so it reveals nothing.
 - **Fall credit.** `FirePokerFallAttributionService` is one train-fall push ledger for every pushing weapon: each record
   stores the pusher, the pushing `Item`, and the window end (`FirePokerRules.FALL_ATTRIBUTION_WINDOW_TICKS`, 200
   ticks), and the latest push wins regardless of weapon. `FirePokerFallKillMixin` still redirects only Wathe's
@@ -6011,14 +6480,18 @@ The Abyss Listener (`sparkdlc:abyss_listener`) is a special accomplice. Its own 
     moves into the slot a removed stray gun vacated (Time Stealer rule; a gun parked in SparkFactionAPI 0.1.5.13+'s
     visible row 27-35 is a stray), else an empty main slot, else an empty offhand, preferring the shown second row
     over hidden storage; with no room at all nothing is placed and the next sweep retries.
-  - The holder entitlement (`mayHold`) is playing, alive, and exactly the Abyss Listener. A staggered 20-tick sweep
-    reconciles only match participants (`OffMatchUse.isMatchParticipant`: a role in a running ACTIVE/STOPPING match).
-    It keeps exactly one gun for an entitled holder (the first hotbar copy, else a gun mid-move on the cursor, else a
-    fresh hotbar grant that leaves the per-Item cooldown untouched), removes duplicates and strays (hidden slots,
-    offhand, crafting grid, containers), and strips every other participant (role change, Wraith transition, death).
-    Everyone else is a free holder whose copy the sweep never strips, grants, or deduplicates. `KillPlayer.AFTER`
-    removes the gun unless `SparkTraitsApi.isLastStandDeathIntercepted`; `ResetPlayer` and `ON_FINISH_FINALIZE` remove
-    it. There is no creative exemption.
+  - The gun is bound to its holder's life, never to the role (owner, 2026-11-30: "改为按 USEC/BEAR 的规则：不再从别人
+    包里收走，谁持有谁能用"). `mayHold` (playing, alive, and exactly the Abyss Listener) only says whose gun the grants
+    and the reconcile serve. A staggered 20-tick sweep covers only match participants
+    (`OffMatchUse.isMatchParticipant`: a role in a running ACTIVE/STOPPING match) and does one of three things
+    (`AbyssListenerGunSweep.action`): for the living Abyss Listener it keeps exactly one gun (the first hotbar copy,
+    else a gun mid-move on the cursor, else a fresh hotbar grant that leaves the per-Item cooldown untouched) and
+    removes duplicates and strays (hidden slots, offhand, crafting grid, containers); a participant who is not
+    playing and alive (dead, a Wraith) is stripped whatever the role; any other living participant who holds a gun
+    (a role change away from the Abyss Listener, a looted or given copy) is left alone: no strip, no grant, no
+    dedupe. Everyone else is a free holder whose copy the sweep never strips, grants, or deduplicates.
+    `KillPlayer.AFTER` removes the gun unless `SparkTraitsApi.isLastStandDeathIntercepted`; `ResetPlayer` and
+    `ON_FINISH_FINALIZE` remove it. There is no creative exemption.
   - The binding matrix (`AbyssListenerInventoryRules`) is the strict `item/BoundItemRules` policy it shares with the
     Time Stealer, Potion Gunner and Wither Gohei rules, keyed on its own `isGun`. Its
     five guards in `mixin/role/witch/abysslistener/` are HEAD, cancellable, and delegation-only:
@@ -6029,8 +6502,9 @@ The Abyss Listener (`sparkdlc:abyss_listener`) is a special accomplice. Its own 
     takes the gun and the gun still fires). A `UseEntityCallback` veto in `AbyssListenerLoadout` refuses item frames,
     armor stands and allays, which would otherwise take the gun and let the sweep mint another. These guards hold for
     every holder. A drop path that removed the stack before `dropItem` (cursor drop on close, full-inventory offer)
-    loses it; for a participant the next sweep restores the Abyss Listener's gun with its cooldown intact. A living free
-    holder gets a closing screen's cursor gun straight back (`AbyssListenerLoadout.keepRefusedDrop`, placed like a sweep
+    loses it; the next sweep restores the living Abyss Listener's gun with its cooldown intact. A living holder whose
+    copy no sweep decides (a free holder, or a living participant who is not the Abyss Listener) gets a closing
+    screen's cursor gun straight back (`AbyssListenerLoadout.keepRefusedDrop`, placed like a sweep
     grant; with every slot full the displaced hotbar item drops instead), and no other refused drop is handed back, so
     `/give`'s pickup-animation copy never duplicates the gun.
 - **Deep Dark Zone terrain.** The zone is a client-only overlay: the server world is never written.
@@ -6149,14 +6623,17 @@ special-accomplice pool from `PotionGunnerFeatureService`, and its post-promotio
   item entity, never in a container or the offhand, never handed to a world target, and never a death drop: a
   `UseEntityCallback` veto in `PotionGunnerLifecycle` refuses item frames, armor stands and allays, and
   `DecoratedPotBlockPotionGunnerItemMixin` makes a decorated pot answer `SKIP_DEFAULT_BLOCK_INTERACTION`, so the
-  sweep never mints a second launcher. In a running match only a living, playing, exact Potion Gunner holds them;
-  every other participant is stripped on role change, terminal death (not a SparkTraits-intercepted one), reset,
-  finalize, and by a staggered 20-tick sweep, which also re-grants a living gunner exactly one launcher. Both items
+  sweep never mints a second launcher. They are bound to the holder's life, never to the role (owner, 2026-11-30,
+  the USEC rule): every holder is stripped on terminal death (not a SparkTraits-intercepted one), reset and finalize,
+  and a staggered 20-tick sweep (`PotionGunnerLifecycle.sweepAction`) strips a participant who is not playing and
+  alive, re-grants a living gunner exactly one launcher, and leaves any other living participant's launcher and
+  shells alone (no strip, no grant, no dedupe, no surfacing). A role change strips nothing. Both items
   stay visible in hand; the launcher is outside `wathe:guns`.
   - Free holders (owner rule 2026-10-04): the sweep binds only match participants
-    (`OffMatchUse.isMatchParticipant`), so it never strips, grants, deduplicates or surfaces anyone else's copies,
-    and a living free holder's refused drop goes back into the inventory like the gunner's. The role-change, reset
-    and finalize strips still apply to everyone (Wathe's finalize clears every inventory anyway).
+    (`OffMatchUse.isMatchParticipant`), so it never strips, grants, deduplicates or surfaces anyone else's copies.
+    A living free holder's refused drop, and that of a living participant of any role, goes back into the inventory;
+    only a participant who is not playing and alive loses it. The reset and finalize strips still apply to everyone
+    (Wathe's finalize clears every inventory anyway).
   - A holder's shell is never deleted. A removed duplicate launcher's shell loads the kept launcher or returns
     hotbar-first (the shown second row with SparkFactionAPI 0.1.5.13+, then a hidden slot, else the empty cursor, when
     the hotbar is full); a copy whose shell has nowhere to go stays put. A re-inserted drop keeps any remainder in its
@@ -6164,7 +6641,8 @@ special-accomplice pool from `PotionGunnerFeatureService`, and its post-promotio
     re-inserted or emptied, so a give yields exactly the requested launchers or shells and its message keeps the item
     name. With a full hotbar a new launcher, or a kept one in hidden storage, the offhand or armor, goes to
     the shown second row before hidden slots; a launcher in that row still moves into a free hotbar slot.
-  - The sweep also moves shells from hidden main slots into shown room (same-type stacks first, then empty slots) and
+  - For a living gunner the sweep also
+    moves shells from hidden main slots into shown room (same-type stacks first, then empty slots) and
     never displaces another item. Hidden means 9-35, or 9-26 when SparkFactionAPI 0.1.5.13+ shows 27-35: shells the
     player parks in that row stay there, and surfaced shells fill that row before an empty hotbar slot.
 - **Scope and fire.** Holding use (main hand only) scopes, client-side only, through the shared `client/scope` module:
@@ -6212,8 +6690,8 @@ special-accomplice pool from `PotionGunnerFeatureService`, and its post-promotio
   - Use never checks the role (owner rule 2026-10-04, `util/OffMatchUse`). The server re-checks, in order: the
     shot's mode (a dead participant of an `ACTIVE` round is refused), launcher in the main hand, not a spectator, not
     stunned, no Seeker session, no SparkTraits weapon block, the 20-tick launcher cooldown, and a loaded shell.
-  - A living participant of a round that is exactly `ACTIVE` fires a match shot, whatever its role (the sweep strips
-    a non-gunner's launcher). Anyone else (no match, `STARTING`, `STOPPING` once the winner is decided, or a lobby
+  - A living participant of a round that is exactly `ACTIVE` fires a match shot, whatever its role (a non-gunner
+    keeps a launcher it holds; only the +15 hit reward stays with the Potion Gunner). Anyone else (no match, `STARTING`, `STOPPING` once the winner is decided, or a lobby
     player during an `ACTIVE` match) fires a presentation shot: it consumes the shell, cools down and sounds like
     any shot, but its backblast and burst play only sound and particles, it breaks no Seeker device, and it records
     no replay line.
@@ -6311,6 +6789,10 @@ special-accomplice pool from `PotionGunnerFeatureService`, and its post-promotio
   - GW-AC: every `ForcedCooldowns.slots` entry with a known nominal is extended by `ceil(nominal × 20% × falloff)`.
   - TR: an ordinary, non-forced `killPlayer` with `sparkdlc:potion_shell` (the gunner's own death has no killer and
     comes last). A survivor gets Blindness, Slowness II and 3 s of harmless burning. Prophecy group: Explosion.
+    In health mode a target the body-health pool covers is not killed outright: the blast's rays inside the cube land
+    on the body parts they strike as one hit, 5 vanilla points a ray (`PotionGunnerRules.TR_RAY_DAMAGE`), and the
+    same kill runs only if that is lethal (Blasts in health mode under Runtime Invariants); a wounded target is a
+    survivor and gets the fallback.
   - The harmless burn is a global `ServerLivingEntityEvents.ALLOW_DAMAGE` listener that vetoes fire damage only
     while a player holds an owned burn window (`PotionShellBurn`, server-only, never saved).
   - Kill bounties follow the normal faction rules; an ally kill still pays the SparkFactionAPI direct-kill reward
@@ -6336,19 +6818,22 @@ client renders and sends requests. Its `gui.sparkdlc.skills` panel shows only `s
   the Potion Gunner, before the Wind Spirit; the assassin-guess order is the same), never drawn; exact-role
   gates `isRegisteredSkillRole`, `WitchManaRules.isManaRole` and `usesGrandWitchManaEconomy` (the Grand Witch
   economy, starting at 0, D7). `RiftwalkerShopService` appends `sparkdlc_rift_gate` (50 mana, charged in `onBuy`;
-  label in `ShopCurrencyTexts`) to the plain Accomplice entries.
+  cost and label in `ShopCurrencyTexts`, drawn by the 商店 panel as a purple number) to the plain Accomplice entries.
 - **State and packets.** `sparkdlc:rift_session` (player, `NEVER_COPY`, owner-only sync, never persisted) and
   `sparkdlc:rift_gates` (world, server-only). C2S `rift_hop`, `rift_exit`, `rift_gate_close`,
   `rift_gate_console_request` and S2C `rift_gate_console` are registered by `net/RiftwalkerNetworking`; the Control
   Expert stun and Seeker session guards also drop `rift_hop` and `rift_gate_close`, never `rift_exit`.
-- **Gates** (`gate/`). `RiftGatePlacementService.tryPlace` (living RAW Riftwalker, ACTIVE round, not
-  Kidnapper-controlled, C16) floor-snaps at the feet facing the yaw; the 1×2 standing cell in front
-  (`RiftGatePlacementRules.frontCell`) must be block-free, so no gate faces a wall as a dead exit (C15); ≥ 3.0 from
+- **Gates** (`gate/`). `RiftGatePlacementService.tryPlace` (any living holder since 2026-11-30: use never reads the
+  role; ACTIVE round, not Kidnapper-controlled, C16) floor-snaps at the feet facing the yaw; the 1×2 standing cell in
+  front (`RiftGatePlacementRules.frontCell`) must be block-free, so no gate faces a wall as a dead exit (C15); ≥ 3.0 from
   other gates, clear of Seeker devices and `RiftGateNeighbourRules`. Of the Wathe play area only its fall line
   counts, base ≥ `playArea.minY` (`RiftGatePlacementRules.aboveFallLine`; owner 2026-10-05: server play areas
   refused every Harpy Express spot), and there is no height cap (owner 2026-10-06: the old y 148 cull cap refused
   every 星穹列车 spot). A refusal is free; a placement starts a 1 s item cooldown (N-2). Bought gates merge into the first hotbar gate stack (F-5).
   `RiftGateEntity` is an unsaved, indestructible, facing-rotated 1×2×0.25 slab; gates are unlimited (D4).
+  Owner 2026-11-30: whoever holds a Rift Gate can place it (Ragpicker loot, kept inventory, `/give`); the gate joins
+  the same world registry under the placer's UUID. Travelling through gates (`RiftGateUsers`) and the tablet console
+  stay with the witch roles, and a non-witch placement makes no Magic Resonance.
   `RiftGateRegistry` is the only writer: per-round numbers never reused (C9), number order = hop ring, a level-31 chunk
   ticket per gate, `repair` respawns a lost entity, `close` ends in `RiftSessionService.onGateRemoved`.
   `RiftGateLifecycle` sweeps silently at round edges and has no death or role listener, so gates outlive their placer.
@@ -7097,7 +7582,13 @@ Seeker car.
     - SparkStrength Veteran knife, Coroner instant silent knife and Silencer knife: their HEAD takeovers in
       `KnifeStabPayload$Receiver` resolve a non-player id through `SparkRoleApi.crowMeleeStandIn` (reach 3 + 0.5) and
       run their own player path on the owner; `wathe:knife`; Veteran: `InnocentKnifeKillRules` 小脑
-      (`wathe:shot_innocent`) as for any effective innocent; Coroner and Silencer: none (their own rules).
+      (`wathe:shot_innocent`) as for any effective innocent; Coroner and Silencer: none (their own rules). In
+      body-health mode the crow keeps that outcome (`WatheKnife.isStandIn`: the owner dies outright, no stance
+      asked), while a stab at a player the pool covers follows the blade rules of `CONTEXT.md` (Body health): the
+      Veteran and the instant Coroner stab only from the stance, which their use key raises at once (instant
+      sharpening, owner 2026-11-30; their use key no longer stabs in body-health mode), and a Veteran use is spent
+      by a lethal blow only; the Silencer sharpens like any knife, stabs from the stance and pays its cooldown for a
+      lethal blow only.
     - SparkStrength Undercover tomahawk: the client gate accepts `isBlackRavenCrow`, the server strikes the owner from
       `crowMeleeStandIn` (reach 3 + 0.5, crit sound at the crow); `sparkdlc:tomahawk`; the tomahawk's 小脑 rule
       and its kill cooldown.
@@ -7205,7 +7696,8 @@ Server:
 - `SaintKarmaRuntime` skips players without a Karma entry whose mirror is clear; `EmmaLifecycle` skips the empty penalty copy.
 - `VendettaKnifeLoadoutService` reconciles the entitled Vendetta every world tick; the stray-knife sweep for everyone
   else runs once per 20 ticks per player, offset by entity id (owner decision 2026-10-22), so a stray knife can stay up
-  to 1 s (drops stay blocked by the mixins).
+  to 1 s (drops stay blocked by the mixins). Since 2026-12-01 it takes a knife only from a holder who is not playing
+  and alive (`VendettaKnifeRules.keepsKnife`); a living participant's knife is never a stray.
 - `PlayerHitboxHistory` keeps recording every tick everywhere: off-match shells and early-round rewinds read across
   round edges. `SparkTraitsApi.isLastEscapeActive` is a plain static call.
 - The Coroner queries (`CoronerService`) and the junction-box weapon hit are direct calls since the fusion (before, each

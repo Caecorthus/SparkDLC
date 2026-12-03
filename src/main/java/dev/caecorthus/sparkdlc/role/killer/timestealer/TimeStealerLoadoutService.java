@@ -3,8 +3,10 @@ package dev.caecorthus.sparkdlc.role.killer.timestealer;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.util.OffMatchUse;
 import dev.caecorthus.sparkdlc.util.StaggeredSweep;
 import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.IntPredicate;
@@ -18,15 +20,21 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Clock loadout: grant on role assignment, per-tick restore into the hotbar for a living owner (plus the owner's stamp
- * upkeep), staggered stray sweep for everyone else, and removal on death or reset. Server-authoritative; it never
- * creates item entities and never routes a Clock through the vanilla give/offer paths (which can spill into hidden
- * slots or the floor), so every placement is an explicit slot write.
- * 时钟装备：职业分配时发放；存活持有者每 tick 恢复到快捷栏（并维护其邮票）；其他人错峰清理残留；死亡或重置时移除。
- * 由服务端裁定；从不生成物品实体，也从不经由原版给予/放入路径（可能落入隐藏栏位或地面）放置时钟，每次放置都是显式的栏位写入。
+ * Clock loadout: grant on role assignment, per-tick restore into the hotbar for a living Time Stealer (plus that
+ * role's stamp upkeep), and removal on death or reset. Server-authoritative; it never creates item entities and never
+ * routes a Clock through the vanilla give/offer paths (which can spill into hidden slots or the floor), so every
+ * placement is an explicit slot write. Owner 2026-12-01 ("凡是单独作为物品永远不绑定角色"): the Clock, the Gift Watch and
+ * the stamps are bound to the holder's life, never to the role. A living participant of another role keeps the copies
+ * he holds (a kept inventory after a role change, a given or bought copy) with their cooldowns; the staggered sweep
+ * strips only a match participant who is not playing and alive, and a free holder is not swept at all.
+ * 时钟装备：职业分配时发放；存活窃时者每 tick 恢复到快捷栏（并维护该职业的邮票）；死亡或重置时移除。由服务端裁定；
+ * 从不生成物品实体，也从不经由原版给予/放入路径（可能落入隐藏栏位或地面）放置时钟，每次放置都是显式的栏位写入。
+ * 所有者 2026-12-01（“凡是单独作为物品永远不绑定角色”）：时钟、赠时怀表与邮票只绑定持有者的生命，从不绑定职业。
+ * 其他职业的存活参与者保留手中的副本（换职业后保留的背包、被给予或买到的副本）及其冷却；错峰清扫只收走不在局或已死亡
+ * 的对局参与者，自由持有者完全不被清扫。
  */
 public final class TimeStealerLoadoutService {
-    /** Cadence of the stray sweep for non-holders. / 非持有者残留清理的间隔。 */
+    /** Cadence of the stray sweep for participants who are not alive. / 未存活参与者残留清理的间隔。 */
     static final int STRAY_SWEEP_INTERVAL_TICKS = 20;
     private static final int NO_SLOT = -1;
 
@@ -37,19 +45,16 @@ public final class TimeStealerLoadoutService {
      * Every RoleAssigned (round start, trait compensation, a mid-round role change). An exact Time Stealer ends
      * with exactly one Clock in the hotbar; the round-start cooldown (N1) is written only when the role is newly
      * acquired or the round state belongs to another match, so a repeated assignment keeps the cooldown and stamps.
-     * Anyone else loses Clocks and stamps and has the round flag cleared.
+     * Any other role keeps what it holds, and the Clock and Gift Watch cooldowns of its own component keep running
+     * (no role-change strip): a player who used a Clock this round and then becomes the Time Stealer continues with
+     * that cooldown instead of the round-start one.
      * 每次 RoleAssigned（开局、词条补偿、局中职业变化）。精确窃时者最终在快捷栏恰好持有一个时钟；开局冷却（N1）
-     * 只在新获得该职业或回合状态属于其他对局时写入，因此重复分配保留冷却与邮票。其他玩家失去时钟与邮票，并清除回合标记。
+     * 只在新获得该职业或回合状态属于其他对局时写入，因此重复分配保留冷却与邮票。其他职业保留手中的物品，其自身组件中的
+     * 时钟与赠时怀表冷却继续计时（换职业不收走）：本局用过时钟后才成为窃时者的玩家沿用该冷却，而不是开局冷却。
      */
     public static void onRoleAssigned(ServerPlayerEntity player, @Nullable Role role) {
         TimeStealerPlayerComponent state = TimeStealerPlayerComponent.KEY.get(player);
         if (!TimeStealerRules.isTimeStealer(role)) {
-            removeClocks(player);
-            TimeGiftWatchLoadout.removeGiftWatches(player);
-            TimeStampInventory.stripAll(player);
-            // A later re-assignment to Time Stealer then counts as newly acquired. / 之后再次分配为窃时者即视为新获得。
-            state.setClockReadyAt(0L);
-            state.setGiftReadyAt(0L);
             return;
         }
         boolean continuing = continuesRound(state.clockReadyAt(), state.matchId(), TimeStealerMatch.currentId());
@@ -59,7 +64,16 @@ public final class TimeStealerLoadoutService {
         }
     }
 
-    /** Called every server tick for every player from {@link TimeStealerPlayerComponent}. / 由组件对每名玩家每 tick 调用。 */
+    /**
+     * Called every server tick for every player from {@link TimeStealerPlayerComponent}. A living Time Stealer gets
+     * the role's reconcile (one Clock in the hotbar, the lazily granted Gift Watch, the stamp upkeep). Any other
+     * living participant is never stripped: only his own cooldown displays and a pending stamp re-delivery are kept
+     * honest ({@link #tickOtherHolder}). The staggered sweep takes the items only of a match participant who is not
+     * playing and alive ({@link #stripsStray}).
+     * 由组件对每名玩家每 tick 调用。存活窃时者得到职业的校正（快捷栏一个时钟、延迟发放的赠时怀表、邮票维护）。其他存活
+     * 参与者从不被收走：只维护其自身的冷却显示与待补发的邮票（{@link #tickOtherHolder}）。错峰清扫只收走不在局或已死亡的
+     * 对局参与者的物品（{@link #stripsStray}）。
+     */
     public static void tick(ServerPlayerEntity player) {
         if (TimeStealerStampService.mayHold(player)) {
             ensureClockInHotbar(player);
@@ -69,10 +83,46 @@ public final class TimeStealerLoadoutService {
             TimeStealerStampService.tickOwner(player);
             return;
         }
-        if (StaggeredSweep.isDue(player.getServerWorld().getTime(), player.getId(), STRAY_SWEEP_INTERVAL_TICKS)) {
+        boolean playingAndAlive = GameFunctions.isPlayerPlayingAndAlive(player);
+        if (playingAndAlive) {
+            tickOtherHolder(player);
+            return;
+        }
+        if (StaggeredSweep.isDue(player.getServerWorld().getTime(), player.getId(), STRAY_SWEEP_INTERVAL_TICKS)
+                && stripsStray(OffMatchUse.isMatchParticipant(player), playingAndAlive)) {
             removeClocks(player);
             TimeGiftWatchLoadout.removeGiftWatches(player);
             TimeStampInventory.stripAll(player);
+        }
+    }
+
+    /**
+     * Pure: the sweep strips only a participant (alive or dead) of a running match who is not playing and alive; the
+     * holder's role is never read.
+     * 纯函数：清扫只收走进行中对局里不在局或已死亡的参与者；从不读取持有者的职业。
+     */
+    static boolean stripsStray(boolean matchParticipant, boolean playingAndAlive) {
+        return matchParticipant && !playingAndAlive;
+    }
+
+    /**
+     * A living participant who is not the Time Stealer: while one of his own authoritative deadlines is still ahead,
+     * the slot shows no less than it (the same upkeep the role gets), and stamps a refused drop could not place are
+     * retried. Two long compares when nothing is pending; no strip, no grant, no dedupe.
+     * 不是窃时者的存活参与者：其自身的权威截止尚未到期时，栏位显示不少于它（与职业相同的维护），并重试被拒丢弃后放不下的
+     * 邮票。没有待处理内容时只做两次长整型比较；不收走、不补发、不去重。
+     */
+    private static void tickOtherHolder(ServerPlayerEntity player) {
+        TimeStealerPlayerComponent state = TimeStealerPlayerComponent.KEY.get(player);
+        long now = player.getServerWorld().getTime();
+        if (state.clockReadyAt() > now) {
+            TimeStealerClockService.keepDisplayedCooldown(player);
+        }
+        if (state.giftReadyAt() > now) {
+            TimeGiftWatchService.keepDisplayedCooldown(player);
+        }
+        if (state.undeliveredStamps() > 0) {
+            TimeStealerStampService.retryUndelivered(player);
         }
     }
 
@@ -93,13 +143,14 @@ public final class TimeStealerLoadoutService {
     /**
      * Same-match re-assignment detection (N1). RoleAssigned carries no previous role and fires before Wathe binds the
      * match id at ON_FINISH_INITIALIZE, so a round-start assignment sees a null match on both sides. The round flag is
-     * therefore {@code ClockReadyAt > 0}: ResetPlayer clears it before round-start assignment, a non-Time-Stealer
-     * assignment clears it, and every Time Stealer grant writes a positive tick. The match ids must also agree, which
-     * rejects state left over from another match (e.g. a player who missed the previous finalize).
+     * therefore {@code ClockReadyAt > 0}: ResetPlayer clears it before round-start assignment, and every Time Stealer
+     * grant and every Clock use by any holder writes a positive tick (a non-Time-Stealer assignment no longer clears
+     * it, owner 2026-12-01: the Clock's cooldown follows the player, not the role). The match ids must also agree,
+     * which rejects state left over from another match (e.g. a player who missed the previous finalize).
      * 同局重复分配检测（N1）。RoleAssigned 不携带先前职业，且早于 Wathe 在 ON_FINISH_INITIALIZE 绑定对局 id，
      * 因此开局分配时两侧对局均为 null。于是以 {@code ClockReadyAt > 0} 作为回合标记：开局分配前 ResetPlayer 会清除它，
-     * 非窃时者分配会清除它，而每次窃时者发放都会写入正的 tick。另外双方对局 id 必须一致，以拒绝其他对局遗留的状态
-     * （例如错过上一局收尾的玩家）。
+     * 而每次窃时者发放以及任何持有者每次使用时钟都会写入正的 tick（非窃时者分配不再清除它，所有者 2026-12-01：时钟的冷却
+     * 跟随玩家而不是职业）。另外双方对局 id 必须一致，以拒绝其他对局遗留的状态（例如错过上一局收尾的玩家）。
      */
     static boolean continuesRound(long clockReadyAt, @Nullable UUID boundMatch, @Nullable UUID currentMatch) {
         return clockReadyAt > 0L && Objects.equals(boundMatch, currentMatch);

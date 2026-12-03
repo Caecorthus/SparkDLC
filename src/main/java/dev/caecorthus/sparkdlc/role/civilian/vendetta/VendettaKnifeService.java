@@ -1,8 +1,14 @@
 package dev.caecorthus.sparkdlc.role.civilian.vendetta;
 
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.util.RoundParticipants;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowTargets;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
@@ -12,6 +18,7 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheSounds;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -21,10 +28,65 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Owns the server-authoritative successful revenge stab transaction. */
+/**
+ * Owns the server-authoritative successful revenge stab transaction, and the knife's stab in any other living
+ * holder's hand (owner 2026-12-01, {@link VendettaKnifeRules}): such a holder stabs any living player in reach under
+ * the knife's target rules (faction protection asked with Wathe's KNIFE reason, Last Escape), from the same packet,
+ * and the blow that costs a kill uses the held knife up. The bond, the once-per-round count in
+ * {@code VendettaPlayerComponent} and the terminal outcomes are the Vendetta's alone.
+ *
+ * <p>Body-health mode ({@code item.blade}, owner 2026-11-30): the Vendetta knife is a blade ({@link #PROFILE}). Held
+ * in the main hand by an active Vendetta (Wathe records her dead, so the profile names its own wielder,
+ * {@link #wieldsKnife}) it is sharpened by holding it in use for her own {@link VendettaKnifeRules#MINIMUM_HOLD_TICKS}
+ * (10 ticks) and then stabs from the raised stance with the attack key; her client sends the same
+ * {@link UseVendettaKnifeC2SPacket} from the stance instead of from the release, so a stab is accepted from the stance
+ * ({@code BladeStrike.accepts}) instead of a qualified release. In the off hand, where no stance is raised, the
+ * release still stabs. Either way a stab at the bound killer whom the pool covers deals 7
+ * ({@code BladeRules.VENDETTA_KNIFE_STAB_DAMAGE}) on the part it strikes, through armour, and Wathe's kill call below
+ * runs only when that leaves the pool lethal; the plain click is 0.1. The once-per-round knife is spent only by a blow
+ * that costs a kill (lethal, or absorbed by a shield); a wound is free and may be repeated. A crow stand-in still
+ * kills its owner outright. With health mode off every stab is what it was.</p>
+ *
+ * 负责由服务端裁定的、成功复仇的那一刺，以及这把刀在其他存活持有者手中的刺击（所有者 2026-12-01，{@link VendettaKnifeRules}）：
+ * 这样的持有者经同一个数据包、按小刀的目标规则（以 Wathe 的 KNIFE 死因询问的阵营保护、脱险）刺向距离内任意存活玩家，付出击杀
+ * 代价的那一击会用掉手中的刀。绑定、{@code VendettaPlayerComponent} 中每局一次的计数与终结结果只属于仇杀客。
+ *
+ * <p>部位血量模式（{@code item.blade}，所有者 2026-11-30）：复仇刀是一把刀刃（{@link #PROFILE}）。由激活中的仇杀客握在主手时
+ * （Wathe 把她记为死亡，因此该配置自行说明持用者，{@link #wieldsKnife}），按住使用达到她自己的
+ * {@link VendettaKnifeRules#MINIMUM_HOLD_TICKS}（10 刻）即磨好，随后在举起的架势中用攻击键刺出；她的客户端改为从架势而非松手
+ * 发送同一个 {@link UseVendettaKnifeC2SPacket}，因此一刺凭架势（{@code BladeStrike.accepts}）而非合格的松手被接受。握在副手时
+ * 不会举起架势，松手仍然刺出。无论哪种方式，刺向血量池覆盖的绑定杀手的一刺都对其击中的部位经护甲造成 7
+ * （{@code BladeRules.VENDETTA_KNIFE_STAB_DAMAGE}），只有当血量池因此致死时才执行下方 Wathe 的击杀调用；普通左键为 0.1。每局
+ * 一次的刀只被付出击杀代价的一击（致命，或被护盾吸收）用掉；未致死的伤害不消耗，可以重复。乌鸦替身仍直接击杀其主人。血量模式
+ * 关闭时每一刺都与以往相同。</p>
+ */
 public final class VendettaKnifeService {
     private static final long RELEASE_VALID_TICKS = 5L;
     private static final Map<UUID, QualifiedRelease> QUALIFIED_RELEASES = new HashMap<>();
+
+    /**
+     * The Vendetta knife as a blade; its numbers are in {@code BladeRules} (owner's damage sheet, 2026-11-30).
+     * Registered from {@code VendettaKnifeLoadoutService.register}.
+     * 作为刀刃的复仇刀；数值见 {@code BladeRules}（所有者伤害表，2026-11-30）。由 {@code VendettaKnifeLoadoutService.register}
+     * 登记。
+     */
+    public static final BladeProfile PROFILE = BladeProfile
+            .of(stack -> stack.getItem() instanceof VendettaKnifeItem, GameConstants.DeathReasons.KNIFE)
+            .stabDamage(BladeRules.VENDETTA_KNIFE_STAB_DAMAGE)
+            .reach(VendettaKnifeRules.MAX_RANGE)
+            .stanceTicks(BladeRules.STANCE_TICKS)
+            .sharpenedAfter((holder, stack) -> VendettaKnifeRules.MINIMUM_HOLD_TICKS)
+            .wieldedBy(VendettaKnifeService::wieldsKnife)
+            .plainClick((attacker, victim) -> {
+                // Read before the hit: her lethal blow ends the bond. / 在命中之前读取：她的致命一击会结束绑定。
+                boolean vendetta = VendettaInteractionService.isActiveVendetta(attacker);
+                return costsAKill -> {
+                    if (costsAKill) {
+                        spendKnife(attacker, vendetta, Hand.MAIN_HAND);
+                    }
+                };
+            })
+            .build();
 
     private VendettaKnifeService() {
     }
@@ -41,6 +103,14 @@ public final class VendettaKnifeService {
         VendettaPlayerComponent component = VendettaPlayerComponent.KEY.get(attacker);
         Hand heldHand = heldKnifeHand(attacker);
         int heldTicks = consumeQualifiedRelease(attacker);
+        // Body-health mode: the knife stabs from the stance, which stands for the charge, in whichever hand the blade
+        // mechanic reads (owner 2026-12-01: the off hand too; BladeStrike.accepts below checks that hand); the release
+        // record is still cleared above. / 部位血量模式：刀从架势刺出，架势即代表蓄力，刀刃机制读取哪只手就在哪只手（所有者
+        // 2026-12-01：副手亦可；由下方 BladeStrike.accepts 检查那只手）；松手记录仍已在上方清除。
+        boolean fromStance = BladeStance.maySharpen(attacker, PROFILE);
+        if (fromStance) {
+            heldTicks = VendettaKnifeRules.MINIMUM_HOLD_TICKS;
+        }
         if (heldTicks < VendettaKnifeRules.MINIMUM_HOLD_TICKS) {
             return;
         }
@@ -57,10 +127,14 @@ public final class VendettaKnifeService {
                 && game.isRole(attacker, SparkDlcRoles.vendetta())
                 && WraithStateService.isActive(attacker)
                 && component.isActive();
+        // Any other holder (owner 2026-12-01): a living participant, who is never an active Vendetta (Wathe records
+        // her dead). / 其他持有者（所有者 2026-12-01）：存活的参与者，其绝不会是激活的仇杀客（Wathe 把她记为死亡）。
+        boolean livingHolder = !activeVendetta && RoundParticipants.LIVING_SURVIVOR.test(attacker);
         boolean targetAlive = !target.isSpectator()
                 && GameFunctions.isPlayerPlayingAndAlive(target)
                 && GameFunctions.isPlayerAliveAndSurvival(target);
         if (!VendettaKnifeRules.canAttempt(
+                livingHolder,
                 activeVendetta,
                 component.isKnifeAvailable(),
                 heldHand != null,
@@ -71,13 +145,56 @@ public final class VendettaKnifeService {
                 crowStandIn || attacker.canSee(target))) {
             return;
         }
+        // The knife's target rules for a holder without a bond; the Vendetta's pair is settled by the bond itself.
+        // 没有绑定的持有者适用小刀的目标规则；仇杀客的那一对由绑定本身裁定。
+        if (livingHolder && (target == attacker
+                || !SparkFactionApi.canAffectPlayer(attacker, target, GameConstants.DeathReasons.KNIFE, game)
+                || SparkTraitsApi.isLastEscapeActive(target))) {
+            return;
+        }
 
+        // A stance stab is taken here, before the parry can be spent; a refused one does nothing.
+        // 架势刺击在此占用，位于格挡可能被消耗之前；被拒绝的一刺什么也不做。
+        if (fromStance && !BladeStrike.accepts(attacker, PROFILE)) {
+            return;
+        }
         if (SparkTraitsApi.shouldCancelMeleeAttack(attacker, target, attacker.getStackInHand(heldHand))) {
             return;
         }
         boolean deadBefore = game.isPlayerDead(target.getUuid());
-        GameFunctions.killPlayer(target, true, attacker, GameConstants.DeathReasons.KNIFE);
+        // The kill call is unchanged; where the pool covers the bound killer it runs only for a blow that leaves the
+        // pool lethal (BladeStrike). / 击杀调用保持不变；血量池覆盖绑定杀手时，只有使血量池致死的一击才会执行它（BladeStrike）。
+        BladeStrike.Result blow = BladeStrike.strike(attacker, target, PROFILE, crowStandIn,
+                () -> GameFunctions.killPlayer(target, true, attacker, GameConstants.DeathReasons.KNIFE));
         boolean deadAfter = game.isPlayerDead(target.getUuid());
+        if (livingHolder) {
+            // The one-use knife of a holder without a bond is the stack itself: a blow that costs a kill uses it up.
+            // 没有绑定的持有者的一次性刀就是物品堆本身：付出击杀代价的一击会用掉它。
+            if (blow.costsAKill()) {
+                spendKnife(attacker, false, heldHand);
+            }
+        } else if (blow != BladeStrike.Result.KILLED_OUTRIGHT && blow.costsAKill()) {
+            // Owner, 2026-11-30: a blow on the pool that costs a kill spends the once-per-round knife even when the
+            // death does not stick (a shield absorbed it, the kill was taken back); a committed death already spent
+            // it through VendettaTerminalService. Outside the pool only a confirmed death spends it, as before.
+            // 所有者，2026-11-30：在血量池上付出击杀代价的一击会用掉每局一次的刀，即使死亡没有成立（被护盾吸收、击杀被取消）；
+            // 落定的死亡已经通过 VendettaTerminalService 用掉了它。血量池之外仍只有确认的死亡才会用掉它，与以往相同。
+            component.consumeKnifeForCostlyBlow();
+        }
+        if (blow == BladeStrike.Result.WOUNDED) {
+            // Owner 2026-12-02: a victim who bleeds out of this blow costs the knife then, as a kill does: the
+            // holder's stack if that hand still holds one (a knife that is gone costs nothing more), or the
+            // once-per-round count, which a committed death of the bound killer has usually spent already.
+            // 所有者 2026-12-02：受害者因这一击流血而死时，与击杀一样在那时用掉刀：持有者那只手里若仍握着刀就用掉该物品堆
+            // （刀已不在时不再付出任何代价），否则用掉每局一次的计数——绑定杀手落定的死亡通常已经用掉了它。
+            BladeStrike.whenKillIsPaid(blow, attacker, target, () -> {
+                if (livingHolder) {
+                    spendKnife(attacker, false, heldHand);
+                } else {
+                    component.consumeKnifeForCostlyBlow();
+                }
+            });
+        }
         if (!VendettaKnifeRules.confirmedDeath(deadBefore, deadAfter)) {
             return;
         }
@@ -92,6 +209,56 @@ public final class VendettaKnifeService {
             target.playSound(WatheSounds.ITEM_KNIFE_STAB, 1.0F, 1.0F);
         }
         attacker.swingHand(heldHand);
+    }
+
+    /**
+     * Both sides: whether {@code holder} wields the Vendetta knife in the round ({@code BladeProfile.mayWield}): any
+     * holder the blade's default rule accepts (playing and alive, no spectator; owner 2026-12-01), and an
+     * active Vendetta of a running round, an active Wraith and no spectator. Wathe records her dead, so the blade's
+     * default "playing and alive" would never let her raise a stance.
+     * 两端通用：{@code holder} 是否在对局中持用复仇刀（{@code BladeProfile.mayWield}）：刀刃默认规则接受的任何持有者（在局中存活、
+     * 不是旁观者；所有者 2026-12-01），以及进行中对局里激活的仇杀客、激活的冤魂，
+     * 且不是旁观者。Wathe 把她记为死亡，因此刀刃默认的“在局中存活”永远不会让她举起架势。
+     */
+    public static boolean wieldsKnife(PlayerEntity holder) {
+        return BladeProfile.playingAndAlive(holder)
+                || holder != null && holder.getWorld() != null && !holder.isSpectator()
+                && GameWorldComponent.KEY.get(holder.getWorld()).isRunning()
+                && VendettaInteractionService.isActiveVendetta(holder)
+                && WraithStateService.isActive(holder);
+    }
+
+    /**
+     * Wathe's {@code AllowPlayerPunching} answer for a Vendetta knife in {@code attacker}'s main hand (registered in
+     * {@code SparkDlcItems}). An active Vendetta keeps her rule: the knife's shove for herself and a click only
+     * within her exact pair. Any other holder has the knife's contract (owner 2026-12-01): the shove, and a click at
+     * an ordinary living player or at the Vendetta bound to that holder.
+     * Wathe 的 {@code AllowPlayerPunching} 对 {@code attacker} 主手复仇刀的回答（在 {@code SparkDlcItems} 中注册）。激活的仇杀客
+     * 沿用她的规则：自己获得小刀的推击，左键只在她那一对之内生效。其他持有者沿用小刀的规则（所有者 2026-12-01）：推击，以及打向
+     * 普通存活玩家或与该持有者绑定的仇杀客的左键。
+     */
+    public static boolean mayPunch(PlayerEntity attacker, PlayerEntity victim) {
+        if (VendettaInteractionService.isActiveVendetta(attacker)) {
+            return attacker == victim || VendettaInteractionService.isExactPair(attacker, victim);
+        }
+        return attacker == victim
+                || VendettaInteractionService.isOrdinaryAliveOrBoundKillerTarget(attacker, victim);
+    }
+
+    /**
+     * Pays for a blow that cost a kill: the Vendetta's once-per-round count, or, for a holder without a bond, the
+     * knife in {@code hand} itself. / 为付出击杀代价的一击付费：仇杀客每局一次的计数；没有绑定的持有者则是 {@code hand} 中的
+     * 这把刀本身。
+     */
+    private static void spendKnife(ServerPlayerEntity attacker, boolean vendetta, Hand hand) {
+        if (vendetta) {
+            VendettaPlayerComponent.KEY.get(attacker).consumeKnifeForCostlyBlow();
+            return;
+        }
+        ItemStack held = attacker.getStackInHand(hand);
+        if (held.isOf(SparkDlcItems.vendettaKnife())) {
+            held.decrement(1);
+        }
     }
 
     /** Records the real server-side release so a custom payload cannot skip the half-second charge. */

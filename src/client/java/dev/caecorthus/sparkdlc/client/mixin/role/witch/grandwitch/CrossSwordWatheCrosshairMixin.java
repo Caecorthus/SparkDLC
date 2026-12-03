@@ -17,12 +17,16 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Puts the cross sword through Wathe's own knife crosshair branch: the branch is selected as soon as the duel target is
- * within the 3-block knife reach ({@link CrossSwordClientStab#aimedDuelTarget}), not only after the hold threshold, and
- * the shared knife-cooldown read is forced off because the cross sword never cools down. Wathe then draws its knife
+ * Puts the cross sword through Wathe's own knife crosshair branch: the branch is selected as soon as the other
+ * duelist of the holder's duel is within the 3-block knife reach ({@link CrossSwordClientStab#aimedDuelOpponent}),
+ * not only after the hold threshold, and never outside a duel or at a third player (owner 2026-12-02: the sword works
+ * only between the two duelists; the duel is read, no role). The shared knife-cooldown read is forced off because
+ * the cross sword never cools down. Wathe then draws its knife
  * target reticle (five-dot X) exactly as it does for the vanilla knife. Client-only presentation; the server decides.
- * 十字剑直接走 Wathe 自己的小刀准星分支：决斗目标进入 3 格刀距时（{@link CrossSwordClientStab#aimedDuelTarget}）就选中
- * 该分支，而不是只在举够时长后；同时强制关闭共用的刀冷却读取，因为十字剑永不冷却。随后 Wathe 与原版小刀一样绘制五点 X
+ * 十字剑直接走 Wathe 自己的小刀准星分支：持有者所在决斗的另一名决斗者进入 3 格刀距时
+ * （{@link CrossSwordClientStab#aimedDuelOpponent}）就选中该分支，而不是只在举够时长后；决斗之外或瞄向第三人时从不选中
+ * （所有者 2026-12-02：十字剑只在决斗双方之间有效；读取的是决斗，不读取职业）。同时强制关闭共用的刀冷却读取，因为十字剑
+ * 永不冷却。随后 Wathe 与原版小刀一样绘制五点 X
  * 目标准星。仅为客户端表现，判定由服务端负责。
  */
 @Mixin(CrosshairRenderer.class)
@@ -37,10 +41,10 @@ public abstract class CrossSwordWatheCrosshairMixin {
                                                                 Operation<Boolean> original) {
         if (item == WatheItems.KNIFE && stack.isOf(SparkDlcItems.crossSword())) {
             ClientPlayerEntity player = MinecraftClient.getInstance().player;
-            // Hint only: a duel target hidden by BEAR smoke keeps the plain crosshair; the release still sends the
-            // stab from the unfiltered aimedDuelTarget. / 仅提示：被 BEAR 烟雾挡住的决斗目标保持普通准星；松手仍按未过滤
-            // 的 aimedDuelTarget 发送刺击。
-            PlayerEntity target = player == null ? null : CrossSwordClientStab.aimedDuelTarget(player);
+            // Hint only: a duel opponent hidden by BEAR smoke keeps the plain crosshair; the release still sends the
+            // stab from the unfiltered aimedDuelOpponent. / 仅提示：被 BEAR 烟雾挡住的决斗对手保持普通准星；松手仍按
+            // 未过滤的 aimedDuelOpponent 发送刺击。
+            PlayerEntity target = player == null ? null : CrossSwordClientStab.aimedDuelOpponent(player);
             return target != null && !SmokeTargetOcclusion.hides(player, target);
         }
         return original.call(stack, item);

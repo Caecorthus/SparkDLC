@@ -1,7 +1,12 @@
 package dev.caecorthus.sparkdlc.role.killer.serialkiller;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
+import org.agmas.noellesroles.Noellesroles;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Hotbar slot the psycho slot locks hold on, shared by both sides (client tick restore, number-key write and mouse
@@ -12,6 +17,19 @@ import net.minecraft.entity.player.PlayerInventory;
  */
 public final class SerialPistolHotbar {
     private SerialPistolHotbar() {
+    }
+
+    /**
+     * Whose hotbar the psycho slot lock holds: the Serial Killer in psycho mode, the same condition on both sides. The
+     * lock is the Serial Killer's psycho, not the pistol's: a holder of another role (owner 2026-11-30: whoever holds
+     * a pistol keeps and fires it) switches slots freely, and Wathe's own bat lock is left alone for them.
+     * 疯魔选槽锁约束谁的快捷栏：处于疯魔的连环杀手，双端条件相同。这把锁属于连环杀手的疯魔而不是手枪：其他身份的持有者
+     * （负责人 2026-11-30：谁持有手枪谁就能保留并开火）可以自由切槽，Wathe 自己的球棒锁对他们照常生效。
+     */
+    public static boolean locksHotbar(@Nullable PlayerEntity player) {
+        return player != null
+                && PlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0
+                && GameWorldComponent.KEY.get(player.getWorld()).isRole(player, Noellesroles.SERIAL_KILLER);
     }
 
     public static int findSerialPistolSlot(PlayerInventory inventory) {

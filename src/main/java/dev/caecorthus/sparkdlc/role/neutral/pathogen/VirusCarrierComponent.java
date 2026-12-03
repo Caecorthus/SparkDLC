@@ -17,12 +17,13 @@ import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 import java.util.UUID;
 
 /**
- * "Has the virus" (拥有病毒) on one player: the carrier flag, the Pathogen whose Virus started it (used as NoellesRoles'
- * {@code infectedBy} for the people it infects) and the 30 s spread countdown. Only the flag is synced, and only to the
+ * "Has the virus" (拥有病毒) on one player: the carrier flag, the player whose Virus started it (any holder since
+ * 2026-11-30, usually the Pathogen; used as NoellesRoles' {@code infectedBy} for the people it infects) and the 30 s
+ * spread countdown. Only the flag is synced, and only to the
  * players who may see carriers: Pathogens, Toxicologists (Black Raven acting overlay included) and a Coroner disguised
  * as a Toxicologist ({@link PathogenVisibility#seesCarriers}). The carrier itself is never told. No game logic here.
- * 单名玩家的“拥有病毒”状态：带毒标记、使用病毒的病原体（作为其传染对象在 NoellesRoles 中的 {@code infectedBy}）以及
- * 30 秒传播倒计时。只同步标记，且只同步给可以看到带毒者的玩家：病原体、毒理学家（含黑羽鸦扮演覆盖层）以及伪装成毒理学家
+ * 单名玩家的“拥有病毒”状态：带毒标记、使用病毒的玩家（2026-11-30 起可以是任何持有者，通常是病原体；作为其传染对象在
+ * NoellesRoles 中的 {@code infectedBy}）以及 30 秒传播倒计时。只同步标记，且只同步给可以看到带毒者的玩家：病原体、毒理学家（含黑羽鸦扮演覆盖层）以及伪装成毒理学家
  * 的验尸官（{@link PathogenVisibility#seesCarriers}）。带毒者本人不会得知。这里不含游戏逻辑。
  */
 public final class VirusCarrierComponent implements AutoSyncedComponent {
@@ -57,10 +58,10 @@ public final class VirusCarrierComponent implements AutoSyncedComponent {
     }
 
     /** Server only: starts carrying with a full 30 s countdown. / 仅服务端：开始带毒，倒计时为完整 30 秒。 */
-    public void startCarrying(@Nullable UUID pathogen) {
+    public void startCarrying(@Nullable UUID user) {
         boolean changed = !carrier;
         carrier = true;
-        source = pathogen;
+        source = user;
         spreadCountdown = PathogenRules.SPREAD_INTERVAL_TICKS;
         if (changed) {
             sync();

@@ -171,7 +171,10 @@
       "sparkdlc:dual_faced_pair",
       "sparkdlc:body_health",
       "sparkdlc:health_mode",
-      "sparkdlc:placed_bells"
+      "sparkdlc:placed_bells",
+      "sparkdlc:blade_stance",
+      "sparkdlc:body_condition",
+      "sparkdlc:medical_use"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",
@@ -200,6 +203,7 @@
     "cardinal-components-scoreboard": ">=${cca_version}"
   },
   "suggests": {
+    "wathe_blood": ">=1.1.5",
     "ponder": "*",
     "lambdynlights": ">=3.0.0"
   }

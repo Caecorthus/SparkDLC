@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.piggod;
 
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
 import dev.caecorthus.sparkdlc.item.rope.RopeShieldPolicy;
@@ -129,14 +131,36 @@ public final class PigGodFeatureService {
             ServerPlayerEntity killer,
             Identifier deathReason
     ) {
+        return freezeHolds(victim, deathReason) ? CeremonialSwordProtectionPolicy.afterProtection(deathReason) : null;
+    }
+
+    /**
+     * Whether the chase freeze answers an attempt on {@code victim} at all: the freeze is on, the victim is not in a
+     * Last Escape window, and the reason is not the rope's, which passes it. The Ceremonial Sword then passes it too
+     * ({@link CeremonialSwordProtectionPolicy#afterProtection}).
+     * 追杀定身是否对针对 {@code victim} 的尝试作答：定身生效、受害者不在脱险窗口内、死因不是能穿过它的绳索。之后仪礼剑同样会
+     * 穿过它（{@link CeremonialSwordProtectionPolicy#afterProtection}）。
+     */
+    private static boolean freezeHolds(ServerPlayerEntity victim, Identifier deathReason) {
         if (SparkTraitsApi.isLastEscapeActive(victim)) {
-            return null;
+            return false;
         }
         // Rope seam ("不破盾"): the strangle passes the chase freeze. / 绳索接缝（「不破盾」）：勒杀穿过追杀定身的免伤。
-        if (RopeShieldPolicy.passesShields(deathReason)) {
-            return null;
-        }
-        return shouldBlockDamage(victim) ? CeremonialSwordProtectionPolicy.afterProtection(deathReason) : null;
+        return !RopeShieldPolicy.passesShields(deathReason) && shouldBlockDamage(victim);
+    }
+
+    /**
+     * The chase freeze as an immunity of the body-health pool ({@code SparkDLC#registerBodyHitRules}): a hit on a
+     * frozen player does nothing whenever the freeze would cancel its kill, i.e. not for the rope nor the Ceremonial
+     * Sword, which pass it. Nothing is spent: the freeze is a timer.
+     * 追杀定身作为部位血量池的一项免疫（{@code SparkDLC#registerBodyHitRules}）：凡定身会取消其击杀的受击，落在被定身者身上都不
+     * 产生效果，即能穿过定身的绳索与仪礼剑除外。不消耗任何东西：定身只是计时。
+     */
+    public static BodyHitAnswer answerHit(BodyHit hit) {
+        return freezeHolds(hit.victim(), hit.deathReason())
+                && !CeremonialSwordProtectionPolicy.pierces(hit.deathReason())
+                ? BodyHitAnswer.voided()
+                : BodyHitAnswer.pass();
     }
 
     private static void afterKill(

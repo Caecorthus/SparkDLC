@@ -2,8 +2,11 @@ package dev.caecorthus.sparkdlc.item.m1903a4;
 
 import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
@@ -55,13 +58,16 @@ import java.util.List;
  * puppets and the Seeker / Partygoer / drone seam ({@link #resolve}). A player hit (a crow's owner included) is ONE
  * non-forced {@code killPlayer} with Wathe's {@code GUN} reason, so every shield, veto, BEAR ricochet, Bodyguard vest,
  * Knight duel rule and trait interception applies; only a real terminal death plays the kill confirmation, to
- * the shooter alone.
+ * the shooter alone. Where the body-health pool covers the victim (health mode) the round is instead a hit of the
+ * gun's damage on the body part the eye ray strikes, and that same kill runs only if it leaves the pool lethal
+ * ({@link #strike}); the vest is then armour only, and the shields and the Rys-T answer the hit before it lands.
  * M1903A4 的开火门槛与服务端即时射线，沿用狮身豪“手”枪。射击沿射手当前的服务端朝向进行，为服务端权威（没有瞄准数据包：
  * 原版已应用最近一个移动数据包的朝向，可能比客户端松手晚约一刻）：长 {@link #RANGE}、在第一个碰撞方块处截断的眼睛射线，
  * 对延迟补偿后的体积选取最近的合格玩家，然后与化鸦乌鸦、魔术师皮套及搜寻者 / 派对客 / 无人机接缝比较最近者
  * （{@link #resolve}）。命中玩家（含乌鸦的主人）即一次以 Wathe {@code GUN} 死因进行的非强制 {@code killPlayer}，因此所有
  * 护盾、否决、BEAR 跳弹、保镖防弹衣、骑士决斗规则与词条拦截都生效；只有真正的最终死亡才会播放击杀确认音效，且只给
- * 射手本人。
+ * 射手本人。部位血量池覆盖受害者时（血量模式），这一发改为对眼睛射线击中的身体部位造成该枪伤害的一击，只有血量池因此进入
+ * 致死状态时才执行同一次击杀（{@link #strike}）；此时防弹衣只是护甲，护盾与 Rys-T 在这一击落下之前作答。
  */
 public final class M1903A4Combat {
     /** Gun range and crosshair range, both 50 blocks. / 射程与准星判定距离同为 50 格。 */
@@ -148,7 +154,8 @@ public final class M1903A4Combat {
      * 及只有射手听得到的确认音效。
      */
     static void fire(ServerPlayerEntity shooter, ItemStack rifle) {
-        fireRifle(shooter, rifle, SparkDlcItems.M1903A4_ID, RANGE, true, SparkDlcSounds.M1903A4_KILL);
+        fireRifle(shooter, rifle, SparkDlcItems.M1903A4_ID, RANGE, M1903A4Rules.SHOT_DAMAGE, true,
+                SparkDlcSounds.M1903A4_KILL);
     }
 
     /**
@@ -156,15 +163,16 @@ public final class M1903A4Combat {
      * (every hitscan ray carves one), the optional white trace, replay (recorded before the kill, like Wathe's gun),
      * then the one kill and its optional shooter-only confirmation. {@code recordId} is the gun the record names
      * (every round is recorded: the record is also the "really used" signal other features read, such as the
-     * Ragpicker's loot spend); {@code whiteTrace} draws the sniper rifle's trail (the M16A4 fires fifteen rounds a
+     * Ragpicker's loot spend); {@code damage} is what the round deals on the body-health pool, in vanilla points
+     * ({@link #strike}); {@code whiteTrace} draws the sniper rifle's trail (the M16A4 fires fifteen rounds a
      * second, so it leaves none); a null {@code killSound} stays silent on a kill.
      * 一次被接受的步枪射击的服务端部分，由 M1903A4 与 M16A4 共用：结算、BEAR 烟雾通道（每条即时射线都会开出）、可选的白色
      * 弹道、回放（与 Wathe 枪械一样在击杀之前记录），然后是唯一一次击杀及可选的、只有射手听得到的确认音效。{@code recordId}
-     * 是记录中的枪械（每一发都记录：该记录同时是其他功能读取的“确实使用过”信号，例如拾荒者战利品的消耗）；
-     * {@code whiteTrace} 绘制狙击步枪的弹道（M16A4 每秒 15 发，因此不画）；{@code killSound} 为 null 时击杀不播放音效。
+     * 是记录中的枪械（每一发都记录：该记录同时是其他功能读取的“确实使用过”信号，例如拾荒者战利品的消耗）；{@code damage}
+     * 是这一发在部位血量池上造成的伤害，单位为原版点数（{@link #strike}）；{@code whiteTrace} 绘制狙击步枪的弹道（M16A4 每秒 15 发，因此不画）；{@code killSound} 为 null 时击杀不播放音效。
      */
     public static void fireRifle(ServerPlayerEntity shooter, ItemStack gun, Identifier recordId, double range,
-                                 boolean whiteTrace, @Nullable SoundEvent killSound) {
+                                 float damage, boolean whiteTrace, @Nullable SoundEvent killSound) {
         ServerWorld world = shooter.getServerWorld();
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         Vec3d start = shooter.getEyePos();
@@ -190,7 +198,8 @@ public final class M1903A4Combat {
         extra.putBoolean(M1903A4Rules.RECORD_HIT, victim != null);
         GameRecordManager.recordItemUse(shooter, recordId, victim, extra);
 
-        if (victim != null && strike(shooter, victim, game) && killSound != null) {
+        if (victim != null && strike(shooter, victim, game, start, rayEnd, damage, hit.outright())
+                && killSound != null) {
             // Shooter only: bystanders must not learn the outcome, nor hear a Fiend / Charon feign fail.
             // 只给射手：旁观者不得得知结果，也不得听出魔人 / 卡戎假死。
             shooter.playSoundToPlayer(killSound, SoundCategory.PLAYERS, 1.0F, 1.0F);
@@ -199,10 +208,15 @@ public final class M1903A4Combat {
 
     /**
      * What the round met and where it stopped. {@code victim} is the player to kill (a crow's owner included), null for
-     * a miss or an absorbed round. / 子弹碰到了什么、停在哪里。{@code victim} 为要击杀的玩家（含乌鸦的主人），未命中或被吸收
-     * 时为 null。
+     * a miss or an absorbed round; {@code outright} is true when the victim was reached through a Raven Form crow,
+     * whose owner the round kills outright, as the knife does (a stand-in keeps its outcome on the pool).
+     * 子弹碰到了什么、停在哪里。{@code victim} 为要击杀的玩家（含乌鸦的主人），未命中或被吸收时为 null；受害者是经由化鸦乌鸦
+     * 命中时 {@code outright} 为 true，这一发直接击杀其主人，与小刀一致（替身在血量池上保持其结果）。
      */
-    record Hit(@Nullable ServerPlayerEntity victim, Vec3d stop) {
+    record Hit(@Nullable ServerPlayerEntity victim, Vec3d stop, boolean outright) {
+        Hit(@Nullable ServerPlayerEntity victim, Vec3d stop) {
+            this(victim, stop, false);
+        }
     }
 
     /**
@@ -221,7 +235,7 @@ public final class M1903A4Combat {
         BlackRavenCrowHits.ShotgunHit crow = BlackRavenCrowHits.onM1903A4Fired(shooter, picked, start, rayEnd,
                 M1903A4Rules.HIT_MARGIN);
         if (crow != null) {
-            return new Hit(crow.owner(), along(start, rayEnd, Math.sqrt(crow.entryDistanceSquared())));
+            return new Hit(crow.owner(), along(start, rayEnd, Math.sqrt(crow.entryDistanceSquared())), true);
         }
         MagicianPlaybackEntity puppet = MagicianPuppetHits.m1903a4PuppetOnRay(shooter, picked, start, rayEnd);
         if (puppet != null) {
@@ -247,12 +261,34 @@ public final class M1903A4Combat {
     }
 
     /**
-     * One non-forced kill with Wathe's gun reason; true only for a real terminal death.
-     * 一次以 Wathe 枪击死因进行的非强制击杀；只有真正的最终死亡才返回 true。
+     * One non-forced kill with Wathe's gun reason; true only for a real terminal death. Where the body-health pool
+     * covers the victim and the round did not reach it through a crow ({@code outright}), the round is a hit of
+     * {@code damage} vanilla points on the part the ray {@code start → rayEnd} strikes, rewound for the shooter as
+     * the pick was, through the armour over it, coming from the shooter's eyes; the shields and immunities answer it
+     * first, the victim shows the hurt only when it lands, and the same kill runs only if it leaves the pool lethal.
+     * A wound is no kill: the confirmation stays silent, as for a round that does not kill today.
+     * 一次以 Wathe 枪击死因进行的非强制击杀；只有真正的最终死亡才返回 true。部位血量池覆盖受害者、且这一发不是经由乌鸦命中
+     * （{@code outright}）时，这一发是对射线 {@code start → rayEnd} 击中的部位造成 {@code damage} 点原版伤害的一击：与选取目标
+     * 时一样按射手回溯，经该部位上的护甲，来自射手的眼睛；护盾与免疫先行作答，只有落下时受害者才有受击表现，只有血量池因此进入
+     * 致死状态才执行同一次击杀。造成伤势不算击杀：确认音效保持静默，与如今未击杀的一发相同。
      */
-    private static boolean strike(ServerPlayerEntity shooter, ServerPlayerEntity victim, GameWorldComponent game) {
+    private static boolean strike(ServerPlayerEntity shooter, ServerPlayerEntity victim, GameWorldComponent game,
+                                  Vec3d start, Vec3d rayEnd, float damage, boolean outright) {
         boolean aliveBefore = GameFunctions.isPlayerPlayingAndAlive(victim);
-        GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN);
+        Runnable kill = () -> GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN);
+        // A Saint's round stays the outright kill call, off the pool: her mixin roots and makes the victim glow
+        // (GunBodyShot.poolApplies). / 圣徒的一发保持为直接的击杀调用、不进入血量池：由她的 mixin 禁锢受害者并使其发光
+        // （GunBodyShot.poolApplies）。
+        if (outright || !GunBodyShot.poolApplies(victim, shooter, GameConstants.DeathReasons.GUN, false)) {
+            kill.run();
+        } else {
+            ServerWorld world = shooter.getServerWorld();
+            BodyDamageService.land(BodyHit
+                    .of(victim, world.getDamageSources().playerAttack(shooter), shooter, GameConstants.DeathReasons.GUN)
+                    .onRay(shooter, start, rayEnd, damage)
+                    .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                    .build(), kill);
+        }
         return M1903A4Rules.confirmsKill(true, aliveBefore, game.isPlayerDead(victim.getUuid()),
                 SparkTraitsApi.isLastStandDeathIntercepted(victim));
     }

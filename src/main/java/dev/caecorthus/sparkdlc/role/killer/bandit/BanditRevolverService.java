@@ -14,6 +14,8 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.screen.ScreenHandler;
+import net.minecraft.screen.slot.Slot;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
@@ -32,6 +34,12 @@ import java.util.UUID;
  * Server side of the Bandit's moddable revolver outside the shot itself: the round-start grant, seating pushed rounds
  * while the gun is held, the workbench actions, and the plain revolver a dying Bandit drops.
  * 强盗改装左轮在开火之外的服务端逻辑：开局发放、手持时让塞入的子弹逐发到位、改装界面的操作，以及强盗死亡时掉落的普通左轮。
+ *
+ * <p>Owner 2026-11-30: use never reads the role, and the gear is no longer taken out of anyone's inventory. Only the
+ * grant, the shop and the plain revolver a dead Bandit leaves belong to the role; the revolver, its parts and its
+ * rounds work for whoever holds them and are bound to the holder's life only, like the USEC items.</p>
+ * <p>负责人 2026-11-30：使用从不读取身份，装备也不再从任何人的背包里收走。只有发放、商店以及强盗死亡留下的普通左轮属于该职业；
+ * 改装左轮、配件与子弹谁持有谁能用，只与持有者的生命绑定，与 USEC 物品相同。</p>
  */
 public final class BanditRevolverService {
     /** Workbench and ability-key actions carried by {@code sparkdlc:bandit_revolver_action}. / 改装界面与技能键的操作。 */
@@ -61,7 +69,7 @@ public final class BanditRevolverService {
     private BanditRevolverService() {
     }
 
-    public static boolean isBandit(PlayerEntity player) {
+    private static boolean isBandit(PlayerEntity player) {
         return GameWorldComponent.KEY.get(player.getWorld()).isRole(player, Noellesroles.BANDIT);
     }
 
@@ -89,10 +97,13 @@ public final class BanditRevolverService {
 
     /**
      * END_WORLD_TICK. Seats pending rounds for whoever holds a revolver, and once a second while the round is ACTIVE
-     * reconciles: a living Bandit not settled yet (a mid-round role change) gets a revolver if they hold none, and
-     * living non-Bandits lose any revolver, part or round (the gear belongs to the role).
+     * reconciles: a living Bandit not settled yet (a mid-round role change) gets a revolver if they hold none. Nobody
+     * loses gear for not being the Bandit (owner 2026-11-30): a revolver, part or round in another role's inventory
+     * (a role change, an admin's {@code /give}) stays there and works. A Ragpicker finds none: the gear is deleted
+     * with every dead holder ({@link #afterKill}).
      * END_WORLD_TICK。为手持左轮的玩家推进子弹到位；对局 ACTIVE 期间每秒对账一次：尚未结算的存活强盗（局中转职）在身上
-     * 没有左轮时补发，存活的非强盗身上的左轮、配件与子弹一律收回（这些装备属于该职业）。
+     * 没有左轮时补发。不会因为不是强盗而收走装备（负责人 2026-11-30）：其他身份背包里的左轮、配件或子弹
+     * （转职、管理员 {@code /give}）照常保留并可使用。拾荒者搜不到：装备随每个死去的持有者一起删除（{@link #afterKill}）。
      */
     public static void tick(ServerWorld world) {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
@@ -106,15 +117,11 @@ public final class BanditRevolverService {
         }
     }
 
+    /** The role's own grant only; it never strips. / 只负责该职业自己的补发，从不收走。 */
     private static void reconcile(ServerPlayerEntity player, GameWorldComponent game) {
-        if (game.isRole(player, Noellesroles.BANDIT)) {
-            if (SETTLED.add(player.getUuid()) && findRevolverSlot(player.getInventory()) < 0) {
-                grant(player);
-            }
-            return;
-        }
-        if (removeGear(player)) {
-            LOAD_PROGRESS.remove(player.getUuid());
+        if (game.isRole(player, Noellesroles.BANDIT)
+                && SETTLED.add(player.getUuid()) && findRevolverSlot(player.getInventory()) < 0) {
+            grant(player);
         }
     }
 
@@ -145,13 +152,17 @@ public final class BanditRevolverService {
                 WatheSounds.ITEM_REVOLVER_CLICK, SoundCategory.PLAYERS, 0.35F, 1.5F);
     }
 
-    /** Receiver of {@code sparkdlc:bandit_revolver_action}; everything is re-validated here. / 操作包接收端，全部在此复核。 */
+    /**
+     * Receiver of {@code sparkdlc:bandit_revolver_action}; everything is re-validated here. Any living holder may work
+     * on the revolver (owner 2026-11-30: use never reads the role).
+     * 操作包接收端，全部在此复核。任何存活的持有者都可以改装、装填（负责人 2026-11-30：使用从不读取身份）。
+     */
     public static void handleAction(ServerPlayerEntity player, int actionOrdinal, int arg) {
         Action action = Action.byOrdinal(actionOrdinal);
         if (action == null || player.isSpectator()) {
             return;
         }
-        if (!player.isCreative() && !(GameFunctions.isPlayerPlayingAndAlive(player) && isBandit(player))) {
+        if (!player.isCreative() && !GameFunctions.isPlayerPlayingAndAlive(player)) {
             return;
         }
         PlayerInventory inventory = player.getInventory();
@@ -287,16 +298,22 @@ public final class BanditRevolverService {
 
     /**
      * {@code KillPlayer.AFTER}: a dead Bandit leaves one plain Wathe revolver where they fell (owner 2026-11-12), under
-     * Wathe's usual pickup rules; the modded revolver, parts and rounds are gone.
+     * Wathe's usual pickup rules; the modded revolver, parts and rounds are gone. The gear is bound to the holder's
+     * life whatever the role (owner 2026-11-30, the USEC rule): any victim's revolver, parts and rounds are deleted
+     * with them, and only a Bandit leaves the plain revolver.
      * {@code KillPlayer.AFTER}：强盗死亡时在原地留下一把普通 Wathe 左轮（负责人 2026-11-12），拾取沿用 Wathe 的规则；
-     * 改装左轮、配件与子弹随之消失。
+     * 改装左轮、配件与子弹随之消失。装备只与持有者的生命绑定，不看身份（负责人 2026-11-30，同 USEC 规则）：任何死者身上的
+     * 左轮、配件与子弹都随之删除，只有强盗会留下普通左轮。
      */
     public static void afterKill(PlayerEntity victim) {
-        if (!(victim instanceof ServerPlayerEntity player) || !isBandit(player)) {
+        if (!(victim instanceof ServerPlayerEntity player)) {
             return;
         }
         removeGear(player);
         LOAD_PROGRESS.remove(player.getUuid());
+        if (!isBandit(player)) {
+            return;
+        }
         ItemEntity drop = new ItemEntity(player.getWorld(), player.getX(), player.getY() + 0.3D, player.getZ(),
                 new ItemStack(WatheItems.REVOLVER), 0.0D, 0.2D, 0.0D);
         drop.setPickupDelay(40);
@@ -309,20 +326,36 @@ public final class BanditRevolverService {
                 || item instanceof BanditAmmoItem;
     }
 
-    private static boolean removeGear(ServerPlayerEntity player) {
+    private static void removeGear(ServerPlayerEntity player) {
         PlayerInventory inventory = player.getInventory();
-        boolean removed = false;
         for (int slot = 0; slot < inventory.size(); slot++) {
             if (isGear(inventory.getStack(slot))) {
                 inventory.setStack(slot, ItemStack.EMPTY);
-                removed = true;
             }
         }
-        if (isGear(player.currentScreenHandler.getCursorStack())) {
-            player.currentScreenHandler.setCursorStack(ItemStack.EMPTY);
-            removed = true;
+        removeGearFromHandler(player.playerScreenHandler, inventory);
+        // With no screen open both are the same handler: scan it once. / 没开界面时两者是同一个界面：只扫一次。
+        if (player.currentScreenHandler != player.playerScreenHandler) {
+            removeGearFromHandler(player.currentScreenHandler, inventory);
         }
-        return removed;
+    }
+
+    /**
+     * The cursor and the handler's slots outside the inventory (the 2x2 crafting grid, a container): a piece parked
+     * there would return to the dead holder's inventory when the screen closes and be looted. No sweep takes it back
+     * since the gear is no longer stripped from another role (owner 2026-11-30).
+     * 光标以及界面中背包之外的栏位（2x2 合成格、容器）：留在那里的装备会在界面关闭时回到死者背包并被搜走。装备不再从其他
+     * 身份身上收走（负责人 2026-11-30），因此之后没有任何清扫会把它拿回来。
+     */
+    private static void removeGearFromHandler(ScreenHandler handler, PlayerInventory inventory) {
+        if (isGear(handler.getCursorStack())) {
+            handler.setCursorStack(ItemStack.EMPTY);
+        }
+        for (Slot slot : handler.slots) {
+            if (slot.inventory != inventory && isGear(slot.getStack())) {
+                slot.setStack(ItemStack.EMPTY);
+            }
+        }
     }
 
     /** The revolver the actions work on: the held one, else the first in the inventory; -1 when none. / 操作所针对的左轮。 */

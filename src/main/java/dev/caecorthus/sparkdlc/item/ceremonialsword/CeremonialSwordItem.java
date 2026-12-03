@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.item.ceremonialsword;
 
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRules;
 import net.minecraft.component.type.AttributeModifierSlot;
 import net.minecraft.component.type.AttributeModifiersComponent;
@@ -10,7 +11,6 @@ import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.item.ToolMaterials;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
@@ -19,16 +19,10 @@ import org.jetbrains.annotations.NotNull;
 
 public class CeremonialSwordItem extends Item {
     public static final int DASH_COOLDOWN_TICKS = 100;
-    public static final int ATTACK_DAMAGE = 16;
     private static final net.minecraft.util.Identifier MOVEMENT_SPEED_MODIFIER_ID =
             SparkDLC.id("ceremonial_sword_movement_speed");
     private static final net.minecraft.util.Identifier ATTACK_RANGE_MODIFIER_ID =
             SparkDLC.id("ceremonial_sword_attack_range");
-    // Player-facing vanilla damage = player base damage + material damage + item bonus.
-    // 玩家看到/实际原版伤害 = 玩家基础伤害 + 材料伤害 + 物品 bonus。
-    public static final int ATTACK_DAMAGE_BONUS_VALUE = (int) (ATTACK_DAMAGE
-            - 1
-            - ToolMaterials.IRON.getAttackDamage());
 
     public static Settings createSettings() {
         return new Settings()
@@ -41,16 +35,9 @@ public class CeremonialSwordItem extends Item {
         // 战斗属性仅用于主手攻击；移速单独汇总主副手持有状态。
         // Entity reach is shared by client targeting and server validation; block reach stays unchanged.
         // 实体距离同时用于客户端选中与服务端校验；方块交互距离保持不变。
-        return AttributeModifiersComponent.builder()
-                .add(
-                        EntityAttributes.GENERIC_ATTACK_DAMAGE,
-                        new EntityAttributeModifier(
-                                BASE_ATTACK_DAMAGE_MODIFIER_ID,
-                                ATTACK_DAMAGE_BONUS_VALUE,
-                                EntityAttributeModifier.Operation.ADD_VALUE
-                        ),
-                        AttributeModifierSlot.MAINHAND
-                )
+        // The attack damage is the slash on the body-health pool, read from the stack (MeleeAttackDamage).
+        // 攻击伤害即部位血量池上的一斩，从物品堆读取（MeleeAttackDamage）。
+        return MeleeAttackDamage.withAttackDamage(AttributeModifiersComponent.builder()
                 .add(
                         EntityAttributes.GENERIC_ATTACK_SPEED,
                         new EntityAttributeModifier(
@@ -69,7 +56,7 @@ public class CeremonialSwordItem extends Item {
                         ),
                         AttributeModifierSlot.MAINHAND
                 )
-                .build();
+                .build(), GrandWitchRules.CEREMONIAL_SWORD_SLASH_DAMAGE);
     }
 
     /** One player-owned modifier survives hand swaps without stacking or removing the other hand's bonus.

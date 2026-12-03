@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.specter;
 
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
 import dev.caecorthus.sparkdlc.item.tofana.TofanaRules;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowEntity;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowSessions;
@@ -128,6 +130,19 @@ public final class SpecterOtherworldService {
             return false;
         }
         return !isOtherworldTarget(victim);
+    }
+
+    /**
+     * The targeting rule as an immunity of the body-health pool ({@code SparkDLC#registerBodyHitRules}): a hit the
+     * rule rejects is voided, by {@link #blocksKill} as the kill hook asks it (a hit is never forced). So a blast or a
+     * stab that the receivers did not already drop wounds a rejected target no more than it could kill one.
+     * 索敌规则作为部位血量池的一项免疫（{@code SparkDLC#registerBodyHitRules}）：被规则拒绝的受击判为无效，判定即击杀钩子所问的
+     * {@link #blocksKill}（受击从不是强制的）。因此接收器没有提前丢弃的爆炸或刺击，既杀不死被拒绝的目标，也伤不到它。
+     */
+    public static BodyHitAnswer answerHit(BodyHit hit) {
+        return blocksKill(hit.victim(), hit.killer(), hit.deathReason(), false)
+                ? BodyHitAnswer.voided()
+                : BodyHitAnswer.pass();
     }
 
     /**

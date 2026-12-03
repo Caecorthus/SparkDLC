@@ -1,8 +1,16 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
+import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionWounds;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.WatheMapEffects;
@@ -10,13 +18,30 @@ import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.cca.TrainWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.util.ShopUtils;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlayerComponent;
+import dev.doctor4t.wathe.api.event.BuildShopEntries;
+import dev.doctor4t.wathe.util.ShopEntry;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.block.Blocks;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -90,6 +115,18 @@ final class HudSnapshotRound {
      * 以内），因此带任务时客户端读到的值略低于 1，与真实对局一致。
      */
     private static final float MOOD_HEADROOM = 0.002f;
+    /**
+     * Body points of the sharp wound that starts a case's bleeding on one part: two tiers' worth plus 5, 75. With the
+     * fixed {@code u} of {@link #HEAVY_ROLL_U} the bleed roll {@code floor(1.0 * 75 / 35 + 0.99)} is 3, heavy
+     * bleeding; on a limb the fracture roll {@code u < 1 - exp(-0.3 * (75 - 5) / 30)}, about 0.50, fails, so fractures
+     * come only from {@code BodyConditions.fracture}. The points only feed the roll: nothing is taken off the health.
+     * 在一个部位上引发用例出血的锐器伤口的部位伤害点数：两级的点数再加 5，即 75。以 {@link #HEAVY_ROLL_U} 的固定 {@code u}，
+     * 出血骰 {@code floor(1.0 * 75 / 35 + 0.99)} 为 3，即重度出血；在肢体上，骨折骰
+     * {@code u < 1 - exp(-0.3 * (75 - 5) / 30)}（约 0.50）不成立，因此骨折只来自 {@code BodyConditions.fracture}。这些点数只
+     * 用于掷骰，不从血量中扣除。
+     */
+    private static final int HEAVY_WOUND_POINTS = (int) (2 * BodyConditionRules.BLEED_POINTS_PER_TIER) + 5;
+    private static final double HEAVY_ROLL_U = 0.99;
 
     /**
      * Stands in for Wathe's murder game mode on the server only: same id, nothing in the loop. It is never
@@ -125,8 +162,38 @@ final class HudSnapshotRound {
     private static float drainPerTick;
     /** Why the fake round is no longer what it should be, for the client's report. / 假对局偏离预期的原因，供客户端报告。 */
     private static volatile String trouble;
+    /**
+     * Stand-in shop entries of the active case ({@link HudSnapshotInventory#extraShop}): written on the server thread
+     * before the shop is initialised, read by {@link #appendStandInShop} on both threads (Wathe builds the entry list
+     * on the server for the shop component and on the client for the screen).
+     * 当前用例的替身商品数（{@link HudSnapshotInventory#extraShop}）：在初始化商店之前由服务器线程写入，由
+     * {@link #appendStandInShop} 在两个线程上读取（Wathe 在服务端为商店组件、在客户端为界面各构建一次商品列表）。
+     */
+    private static volatile int standInShop;
+    /** Items of the stand-in shop entries, one per entry, cycled. / 替身商品的物品，每个商品一个，循环使用。 */
+    private static final Item[] STAND_IN_ITEMS = {Items.APPLE, Items.BREAD, Items.COOKIE, Items.CARROT, Items.POTATO,
+            Items.BEETROOT, Items.MELON_SLICE, Items.PUMPKIN_PIE, Items.GOLDEN_APPLE, Items.COMPASS, Items.CLOCK,
+            Items.MAP, Items.BOOK, Items.PAPER, Items.FEATHER, Items.STRING, Items.BONE, Items.ARROW, Items.SHEARS,
+            Items.FLINT, Items.BUCKET, Items.LEAD, Items.NAME_TAG, Items.SADDLE, Items.BOWL, Items.STICK, Items.TORCH,
+            Items.LANTERN, Items.BELL, Items.SPYGLASS};
 
     private HudSnapshotRound() {
+    }
+
+    /**
+     * Wathe {@code BuildShopEntries} listener, registered by the harness only: appends the active case's stand-in
+     * entries (prices 25..200, the three categories in turn) after the role's own, so purchase indexes of the role's
+     * entries are unchanged. Nothing when the case asks for none.
+     * Wathe {@code BuildShopEntries} 监听器，仅由本工具注册：在职业自身商品之后追加当前用例的替身商品（价格 25..200，三种类别轮换），
+     * 职业自身商品的购买下标因此不变。用例不需要时不做任何事。
+     */
+    static void appendStandInShop(PlayerEntity player, BuildShopEntries.ShopContext context) {
+        int count = standInShop;
+        ShopEntry.Type[] types = ShopEntry.Type.values();
+        for (int i = 0; i < count; i++) {
+            context.addEntry(new ShopEntry(new ItemStack(STAND_IN_ITEMS[i % STAND_IN_ITEMS.length]), 25 * (1 + i % 8),
+                    types[i % types.length]));
+        }
     }
 
     static String trouble() {
@@ -190,6 +257,9 @@ final class HudSnapshotRound {
         int airOnArrival = player.getAir();
         apply(player, first);
         game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+        // The body conditions act only on a player playing and alive, which it became just now.
+        // 伤病状态只作用于在局中存活的玩家，而玩家刚刚才成为这样的玩家。
+        stageConditions(player, first);
         return "round faked in " + world.getRegistryKey().getValue() + " at " + player.getBlockPos() + ", backdrop "
                 + backdrop.id() + " (air on arrival " + airOnArrival + "/" + player.getMaxAir() + ")";
     }
@@ -232,6 +302,130 @@ final class HudSnapshotRound {
         psycho.psychoTicks = snapshotCase.psycho() ? GameConstants.PSYCHO_TIMER : 0;
         psycho.armour = 0;
         psycho.sync();
+
+        stageInventory(player, snapshotCase.inventory());
+        stageConditions(player, snapshotCase);
+    }
+
+    /**
+     * The case's body conditions, after its health and role. Every case first clears what the case before left, through
+     * the public reset that Wathe's {@code ResetPlayer} uses (conditions and mirror effects), and takes off the input
+     * effects a case can give. Then, for a case with conditions: one sharp wound per bleeding part, rolled at once on
+     * an instance of {@link BodyConditionWounds} of the harness's own with a fixed random (as
+     * {@code BodyConditionGameTest} does), the fractures and the input effects. Pain, tremor and the mirror effects
+     * follow at the end of the server tick from {@code BodyConditionService}. Before the round runs for the player
+     * ({@link #begin}, first case) nothing is staged: the conditions act only on a player playing and alive, and
+     * {@link #begin} calls this again once the round is on.
+     * 用例的伤病状态，在其血量与身份之后。每个用例都先通过 Wathe 的 {@code ResetPlayer} 所用的公开重置清掉上一个用例留下的东西
+     * （伤病状态与镜像效果），并移除用例可能给予的输入效果。然后，对带伤病的用例：每个出血部位一次锐器伤口，在本工具自己的
+     * {@link BodyConditionWounds} 实例上以固定随机数立即掷骰（与 {@code BodyConditionGameTest} 的做法相同），再加上骨折与输入效果。
+     * 疼痛、战栗与镜像效果在服务端 tick 结束时由 {@code BodyConditionService} 跟进。对局对玩家开始之前（{@link #begin}，第一个
+     * 用例）不布置任何东西：伤病状态只作用于在局中存活的玩家，{@link #begin} 在对局开启后会再调用一次。
+     */
+    static void stageConditions(ServerPlayerEntity player, HudSnapshotCase snapshotCase) {
+        BodyConditionService.reset(player);
+        for (HudSnapshotConditions.Effect effect : HudSnapshotConditions.Effect.values()) {
+            player.removeStatusEffect(effect.entry());
+        }
+        HudSnapshotConditions conditions = snapshotCase.conditions();
+        if (conditions.none() || !BodyDamageService.applies(player)) {
+            return;
+        }
+        BodyConditionWounds wounds = new BodyConditionWounds(new Random() {
+            @Override
+            public double nextDouble() {
+                return HEAVY_ROLL_U;
+            }
+        });
+        for (BodyPart part : conditions.bleeding()) {
+            BodyHit stab = BodyHit.of(player, player.getDamageSources().generic(), null,
+                    GameConstants.DeathReasons.KNIFE).on(EnumSet.of(part), 1.0F).build();
+            int[] lost = new int[BodyPart.values().length];
+            lost[part.ordinal()] = HEAVY_WOUND_POINTS;
+            wounds.onWound(stab, lost);
+        }
+        wounds.settle();
+        for (BodyPart limb : conditions.fractures()) {
+            BodyConditions.fracture(player, limb);
+        }
+        // Checked here, so a change of the rules fails the case with its reason instead of a timeout.
+        // 在这里就检查，规则变化时用例会带着原因失败，而不是超时。
+        if (BodyConditions.bleedingTier(player) != conditions.tier()) {
+            throw new IllegalStateException(snapshotCase.name() + ": the wounds gave bleeding tier "
+                    + BodyConditions.bleedingTier(player) + ", not " + conditions.tier());
+        }
+        for (BodyPart part : BodyPart.values()) {
+            if (BodyConditions.bleedingTier(player, part) != conditions.tier(part)) {
+                throw new IllegalStateException(snapshotCase.name() + ": " + part + " bleeding tier is "
+                        + BodyConditions.bleedingTier(player, part));
+            }
+            if (BodyConditions.isFractured(player, part) != conditions.fractures().contains(part)) {
+                throw new IllegalStateException(snapshotCase.name() + ": " + part + " fractured is "
+                        + BodyConditions.isFractured(player, part));
+            }
+        }
+        for (HudSnapshotConditions.Effect effect : conditions.effects()) {
+            player.addStatusEffect(new StatusEffectInstance(effect.entry(), StatusEffectInstance.INFINITE, 0, false,
+                    false, true));
+        }
+    }
+
+    /**
+     * The inventory, headset slot, shop and witch skill of the case, written by hand after the role (the shop entries
+     * and the witch panel are decided by it). A HUD case gets an empty inventory and no skill, which is what a fresh
+     * world gives it anyway, and its shop is left alone. A real round would hand these out through {@code RoleAssigned} listeners and
+     * Wathe's round start; neither runs here.
+     * 用例的背包、耳机槽、商店与魔女技能，在身份之后手工写入（商店条目与魔女面板都由身份决定）。HUD 用例得到空背包且无技能，
+     * 与新世界本来的状态相同，其商店保持不动。真实对局会经由 {@code RoleAssigned} 监听器与 Wathe 的开局发放这些；这里两者都不运行。
+     */
+    private static void stageInventory(ServerPlayerEntity player, HudSnapshotInventory inventory) {
+        PlayerInventory items = player.getInventory();
+        items.clear();
+        HeadsetSlots.set(player, null);
+        if (inventory != null) {
+            for (HudSnapshotInventory.Stack stack : inventory.slots()) {
+                items.setStack(stack.index(), stack.create());
+            }
+            if (inventory.headset() != null) {
+                HeadsetSlots.set(player, inventory.headset().create());
+            }
+        }
+        items.markDirty();
+        player.playerScreenHandler.sendContentUpdates();
+        player.currentScreenHandler.sendContentUpdates();
+
+        standInShop = inventory == null ? 0 : inventory.extraShop();
+        if (inventory != null) {
+            PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
+            shop.initializeShop(ShopUtils.getShopEntriesForPlayer(player));
+            shop.setBalance(inventory.balance());
+            shop.sync();
+        }
+
+        // A Magician's round roster is captured at round start, which the fake round never has: empty unless the case
+        // stands in passengers (the Magician first, as MagicianRoster orders it). 魔术师的本局名单在开局时记录，伪造对局
+        // 没有开局：除非用例要求替身乘客（魔术师本人在前，与 MagicianRoster 的顺序一致），否则为空。
+        if (inventory != null && GameWorldComponent.KEY.get(player.getWorld()).getRole(player) == SparkDlcRoles.magician()) {
+            List<MagicianPlayerComponent.RosterEntry> roster = new ArrayList<>();
+            if (inventory.roster() > 0) {
+                roster.add(new MagicianPlayerComponent.RosterEntry(player.getUuid(), player.getGameProfile().getName()));
+            }
+            for (int i = 1; i < inventory.roster(); i++) {
+                String name = String.format("Passenger%02d", i);
+                roster.add(new MagicianPlayerComponent.RosterEntry(
+                        UUID.nameUUIDFromBytes(("sparkdlc-hud-snapshot:" + name).getBytes(StandardCharsets.UTF_8)), name));
+            }
+            MagicianPlayerComponent.KEY.get(player).setRoster(roster);
+        }
+
+        WitchPlayerComponent witch = WitchPlayerComponent.KEY.get(player);
+        if (inventory != null && inventory.witchSkill() != null) {
+            witch.setActiveSkill(inventory.witchSkill());
+            witch.initializeMana();
+        } else {
+            witch.setActiveSkill(null);
+            witch.clearMana();
+        }
     }
 
     /** Gives the player one more task of the active case. / 给玩家添加当前用例的又一个任务。 */
@@ -269,6 +463,27 @@ final class HudSnapshotRound {
         }
         ServerPlayerEntity player = server.getPlayerManager().getPlayerList().get(0);
         pinMood(PlayerMoodComponent.KEY.get(player), snapshotCase);
+        // A bleed tick (heavy bleeding: 3 points on every part each 80 ticks, from BodyConditionService's end-of-tick
+        // listener, which the mod registered before this one) would move the health the client compares. Put back in the
+        // same tick, after the bleed has already synced the lowered value, so the client may see it for one tick
+        // (HudSnapshotClient forgives one). Held for every case: setHealth does nothing, and syncs nothing, while the
+        // value is already the case's.
+        // 出血跳伤（重度出血：每 80 刻每个部位 3 点，来自 BodyConditionService 的刻末监听器，模组先于本监听器注册它）会改变客户端
+        // 比对的血量。在同一刻内改回，但出血已先同步了降低后的值，客户端可能看到一刻（HudSnapshotClient 容忍一刻）。对每个用例都
+        // 维持：数值已是用例的值时 setHealth 什么都不做，也不同步。
+        BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
+        for (BodyPart part : BodyPart.values()) {
+            body.setHealth(part, snapshotCase.health(part));
+        }
+        // Passive income (Wathe's and the roles' own, on world ticks before this) would move the balance shown.
+        // 被动收入（Wathe 与各职业自己的，在此之前的世界 tick 发放）会改变显示的余额。
+        // HUD cases leave the shop as it was before the inventory cases existed. / HUD 用例保持商店原样（与背包用例出现之前一致）。
+        PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
+        int balance = snapshotCase.inventory() == null ? shop.getBalance() : snapshotCase.inventory().balance();
+        if (shop.getBalance() != balance) {
+            shop.setBalance(balance);
+            shop.sync();
+        }
         if (trouble == null && (!GameFunctions.isPlayerPlayingAndAlive(player) || player.isSpectator())) {
             GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
             trouble = "the fake round stopped on the server during '" + snapshotCase.name() + "': status "

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc;
 
 import dev.caecorthus.sparkdlc.block.ShiningNeonPillarBlockEntity;
+import dev.caecorthus.sparkdlc.block.vending.VendingMachineBlockEntity;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.registry.Registries;
@@ -8,12 +9,14 @@ import net.minecraft.registry.Registry;
 
 /**
  * The block entity types of the mod. The map-maker beds use Wathe's own trimmed bed type (see {@code SparkDlcBlocks});
- * the shining neon pillar has its own, which keeps a column's blink settings in the saved chunk.
+ * the shining neon pillar has its own, which keeps a column's blink settings in the saved chunk, and so has the vending
+ * machine, which keeps its goods there.
  * 本模组的方块实体类型。供地图作者使用的床沿用 Wathe 自己的裁剪床类型（见 {@code SparkDlcBlocks}）；闪烁霓虹灯柱有自己的
- * 类型，用来把灯柱的闪烁设置保存在区块里。
+ * 类型，用来把灯柱的闪烁设置保存在区块里；售货机也有自己的类型，用来把货品保存在区块里。
  */
 public final class SparkDlcBlockEntities {
     private static BlockEntityType<ShiningNeonPillarBlockEntity> shiningNeonPillar;
+    private static BlockEntityType<VendingMachineBlockEntity> vendingMachine;
 
     private SparkDlcBlockEntities() {
     }
@@ -35,5 +38,24 @@ public final class SparkDlcBlockEntities {
             throw new IllegalStateException("SparkDLC block entity types are not registered yet");
         }
         return shiningNeonPillar;
+    }
+
+    /** Called by {@code SparkDlcBlocks} right after the vending machine registers. / 由 {@code SparkDlcBlocks} 在售货机注册后立即调用。 */
+    static synchronized void registerVendingMachine(Block block) {
+        if (vendingMachine != null) {
+            return;
+        }
+        vendingMachine = Registry.register(
+                Registries.BLOCK_ENTITY_TYPE,
+                SparkDlcBlocks.VENDING_MACHINE_ID,
+                BlockEntityType.Builder.create(VendingMachineBlockEntity::new, block).build(null)
+        );
+    }
+
+    public static BlockEntityType<VendingMachineBlockEntity> vendingMachine() {
+        if (vendingMachine == null) {
+            throw new IllegalStateException("SparkDLC block entity types are not registered yet");
+        }
+        return vendingMachine;
     }
 }

@@ -13,11 +13,12 @@ import net.minecraft.world.World;
 import java.util.List;
 
 /**
- * The Wither Gohei (凋灵御币), granted with the Mini Wither unlock and bound to its Witch Maiden. Its left-click asks the
- * summoned Wither for a crimson skull; the click path is client input plus {@code fire_crimson_skull}, never vanilla
- * melee or mining.
- * 凋灵御币，随小凋灵解锁发放并绑定于巫女。左键令已召唤的小凋灵射出赤色凋灵之首；点击经客户端输入与
- * {@code fire_crimson_skull} 处理，从不走原版近战或挖掘。
+ * The Wither Gohei (凋灵御币), granted to the Witch Maiden with the Mini Wither unlock and bound to whoever holds it (it
+ * never drops; the holder's role is not read, owner 2026-12-01). Its left-click fires a crimson skull, from the
+ * holder's summoned Wither when he has one; the click path is client input plus {@code fire_crimson_skull}, never
+ * vanilla melee or mining.
+ * 凋灵御币，随小凋灵解锁发放给巫女，并绑定于持有它的人（永不掉落；不读取持有者的职业，所有者 2026-12-01）。左键射出赤色
+ * 凋灵之首，持有者拥有已召唤的小凋灵时由它射出；点击经客户端输入与 {@code fire_crimson_skull} 处理，从不走原版近战或挖掘。
  */
 public class WitherGoheiItem extends Item {
     static final String TOOLTIP_FIRE_KEY = "item.sparkdlc.wither_gohei.tooltip.fire";

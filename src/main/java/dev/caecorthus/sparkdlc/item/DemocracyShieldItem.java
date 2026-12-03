@@ -18,9 +18,10 @@ import java.util.List;
 
 /**
  * The Bodyguard's Democracy Shield: hold right-click to raise it for up to 10 s. Wathe kills skip vanilla damage, so
- * the block itself is decided by BodyguardProtectionService; this item only starts and ends the raise.
+ * the block itself is decided by BodyguardProtectionService; this item only starts and ends the raise. Sold to the
+ * Bodyguard only, but whoever holds it raises it and is protected by it (owner 2026-11-30: use never reads the role).
  * 保镖的民主盾牌：按住右键最多举 10 秒。Wathe 的击杀绕过原版伤害，所以格挡由 BodyguardProtectionService 判定；
- * 本物品只负责开始与结束举盾。
+ * 本物品只负责开始与结束举盾。只卖给保镖，但谁持有谁就能举盾并受其保护（所有者 2026-11-30：使用从不读取职业）。
  */
 public final class DemocracyShieldItem extends Item {
     public DemocracyShieldItem(Settings settings) {

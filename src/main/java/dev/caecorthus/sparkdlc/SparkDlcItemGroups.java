@@ -209,6 +209,22 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.enlightenmentBerry(),
                 // Defense Vial (any holder, PR #240) / 防御药剂（任何持有者，PR #240）
                 SparkDlcItems.defenseVial(),
+                // Medical items of health mode (any holder, owner 2026-12-01) / 血量模式的医疗物品（任何持有者，所有者 2026-12-01）
+                SparkDlcItems.bandAid(),
+                SparkDlcItems.bandage(),
+                SparkDlcItems.tourniquet(),
+                SparkDlcItems.hemostatic(),
+                SparkDlcItems.splint(),
+                SparkDlcItems.concentratedSedative(),
+                SparkDlcItems.tranquilizer(),
+                SparkDlcItems.stimulant(),
+                SparkDlcItems.experimentalHemostatic(),
+                SparkDlcItems.regenInjector(),
+                SparkDlcItems.r03Serum(),
+                SparkDlcItems.afak(),
+                SparkDlcItems.proMedkit(),
+                SparkDlcItems.fieldSurgeryKit(),
+                SparkDlcItems.proSurgeryKit(),
                 // Savior (civilian police) / 救世主（平民警察）
                 SparkDlcItems.saviorPistol(),
                 SparkDlcItems.saviorLightsaber(),

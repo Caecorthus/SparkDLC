@@ -4,7 +4,6 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardRules;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardVestService;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -16,9 +15,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The Bodyguard's bottom-right status lines in NoellesRoles' role-line style and the Bodyguard colour: the shield
- * (ready / raised seconds left / cooldown) and the vest (worn, or bought but not yet put on).
- * 保镖右下角状态行，沿用 NoellesRoles 职业提示的样式与保镖颜色：盾（就绪 / 举盾剩余秒数 / 冷却），以及防弹衣（已穿戴，或已买未穿）。
+ * The Bodyguard gear's bottom-right status lines in NoellesRoles' role-line style and the Bodyguard colour: the shield
+ * (ready / raised seconds left / cooldown) and the vest (worn, or bought but not yet put on). The lines are the gear's
+ * own state, so they are drawn for any playing holder of the gear (owner 2026-11-30: use never reads the role); a
+ * player without the gear gets no line.
+ * 保镖装备的右下角状态行，沿用 NoellesRoles 职业提示的样式与保镖颜色：盾（就绪 / 举盾剩余秒数 / 冷却），以及防弹衣
+ * （已穿戴，或已买未穿）。这些行是装备自身的状态，因此对任何在局中持有该装备的玩家显示（所有者 2026-11-30：使用从不
+ * 读取职业）；没有该装备的玩家不显示任何行。
  */
 public final class BodyguardHud {
     /** NoellesRoles' Bodyguard role colour. / NoellesRoles 保镖职业颜色。 */
@@ -29,8 +32,7 @@ public final class BodyguardHud {
     }
 
     public static void render(TextRenderer renderer, ClientPlayerEntity player, DrawContext context) {
-        if (!GameFunctions.isPlayerPlayingAndAlive(player)
-                || !BodyguardRules.isBodyguard(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))) {
+        if (!GameFunctions.isPlayerPlayingAndAlive(player)) {
             return;
         }
         List<Text> lines = new ArrayList<>();

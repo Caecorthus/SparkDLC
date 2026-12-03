@@ -173,6 +173,17 @@ public final class SparkTraitsApi {
                         .knifeReleaseThreshold(player, knife, baseTicks - 1) + 1;
     }
 
+    /** Whether raising {@code knife} is a guard of its own for {@code player}: the raised knife of an active Close
+     * Quarters, which parries while it is held up. The blade stance asks this so that such a holder may raise the
+     * knife again while the stance runs; the stance itself is neither restarted nor extended by that raise. False for
+     * every other holder and item. Null-safe, both sides.
+     * 对 {@code player} 而言举起 {@code knife} 本身是否就是一种防御：即生效的狭路相逢的举刀，举着时可以格挡。举刀架势据此允许
+     * 这类持有者在架势进行期间再次举刀；架势本身不会因这次举刀重新开始或延长。其他持有者与物品均为 false。支持空值，两端均可调用。 */
+    public static boolean raisesKnifeAsGuard(PlayerEntity player, ItemStack knife) {
+        return player != null && player.getWorld() != null && knife != null
+                && CloseQuartersService.isRaisedKnife(knife) && CloseQuartersService.hasRaisedKnifeTrait(player);
+    }
+
     /** Makes a death reason terminal: kills with it skip the trait revive/counter hooks (an unprotectable penalty).
      * Read live at kill time, so registering at server start is early enough; idempotent; {@code reason} must not
      * be null.

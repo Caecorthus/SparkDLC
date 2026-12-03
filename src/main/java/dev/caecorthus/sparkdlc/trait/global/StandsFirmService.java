@@ -1,11 +1,16 @@
 package dev.caecorthus.sparkdlc.trait.global;
 
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.TerminalDeathRules;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Blocks same-faction kills for 立场坚定 holders.
@@ -27,24 +32,42 @@ public final class StandsFirmService {
         // every later protection (Last Stand, Depression, Jester, other mods' shields).
         // 返回 null 才是“交给下一个监听器”；返回 KillResult.allow() 会直接终止 BEFORE 链，
         // 让后面的保护（背水一战、抑郁、小丑、其他模组的护盾）全部失效。
-        KillPlayer.BEFORE.register((victim, killer, deathReason) -> {
-            // Terminal penalties are not combat attempts, so no kill protection applies to them.
-            // 终结惩罚不是战斗攻击，任何击杀保护都不对其生效。
-            if (killer == null || killer == victim || TerminalDeathRules.contains(deathReason)) {
-                return null;
-            }
-            if (!TraitPlayerComponent.KEY.get(victim).hasActiveTrait(StandsFirmTrait.ID)) {
-                return null;
-            }
-            GameWorldComponent game = GameWorldComponent.KEY.get(victim.getWorld());
-            // Faction after the traits' alignment flips: an Impostor plays for the killers and a Conscience killer for
-            // the civilians, so the role's own faction would protect them from the wrong side.
-            // 天赋阵营翻转后的阵营：内鬼属于杀手方、善良杀手属于好人方，直接用身份原始阵营会保护错对象。
-            Faction victimFaction = EffectiveTraitService.effectiveFaction(game, victim);
-            if (victimFaction == Faction.NONE || victimFaction != EffectiveTraitService.effectiveFaction(game, killer)) {
-                return null;
-            }
-            return KillPlayer.KillResult.cancel();
-        });
+        KillPlayer.BEFORE.register((victim, killer, deathReason) ->
+                blocksKill(victim, killer, deathReason) ? KillPlayer.KillResult.cancel() : null);
+    }
+
+    /**
+     * Whether a same-faction attempt on a Stands Firm holder is refused: the test of the kill listener above, and the
+     * immunity of the body-health pool ({@link #answerHit}).
+     * 对立场坚定持有者的同阵营尝试是否被拒绝：即上方击杀监听的判定，也是部位血量池的免疫（{@link #answerHit}）。
+     */
+    public static boolean blocksKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
+                                     Identifier deathReason) {
+        // Terminal penalties are not combat attempts, so no kill protection applies to them.
+        // 终结惩罚不是战斗攻击，任何击杀保护都不对其生效。
+        if (killer == null || killer == victim || TerminalDeathRules.contains(deathReason)) {
+            return false;
+        }
+        if (!TraitPlayerComponent.KEY.get(victim).hasActiveTrait(StandsFirmTrait.ID)) {
+            return false;
+        }
+        GameWorldComponent game = GameWorldComponent.KEY.get(victim.getWorld());
+        // Faction after the traits' alignment flips: an Impostor plays for the killers and a Conscience killer for
+        // the civilians, so the role's own faction would protect them from the wrong side.
+        // 天赋阵营翻转后的阵营：内鬼属于杀手方、善良杀手属于好人方，直接用身份原始阵营会保护错对象。
+        Faction victimFaction = EffectiveTraitService.effectiveFaction(game, victim);
+        return victimFaction != Faction.NONE && victimFaction == EffectiveTraitService.effectiveFaction(game, killer);
+    }
+
+    /**
+     * Stands Firm as an immunity of the body-health pool ({@code SparkDLC#registerBodyHitRules}): a same-faction hit
+     * on a holder does nothing ({@link #blocksKill}), as its kill is refused.
+     * 立场坚定作为部位血量池的一项免疫（{@code SparkDLC#registerBodyHitRules}）：落在持有者身上的同阵营受击不产生任何效果
+     * （{@link #blocksKill}），与其击杀被拒绝相同。
+     */
+    public static BodyHitAnswer answerHit(BodyHit hit) {
+        return blocksKill(hit.victim(), hit.killer(), hit.deathReason())
+                ? BodyHitAnswer.voided()
+                : BodyHitAnswer.pass();
     }
 }

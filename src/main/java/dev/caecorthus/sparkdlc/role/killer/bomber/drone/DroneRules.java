@@ -51,6 +51,13 @@ public final class DroneRules {
      * 炸弹无人机爆炸半径，受害者判定沿用共用的直线爆炸遮挡判定。
      */
     public static final double BOMB_BLAST_RADIUS = 4.0;
+    /**
+     * Vanilla damage points one ray of the bomb drone's blast deals to the body part it strikes, where the
+     * body-health pool covers the victim ({@code GrenadeBlastRules.BODY_RAY_COUNT} rays, ×10 body points).
+     * 部位血量池覆盖受害者时，炸弹无人机爆炸的一条射线对其击中部位造成的原版伤害点数（共
+     * {@code GrenadeBlastRules.BODY_RAY_COUNT} 条射线，部位伤害为其 10 倍）。
+     */
+    public static final float BOMB_BLAST_RAY_DAMAGE = 2.0F;
     /** At most one undetonated bomb drone in the world per owner. / 每名主人场上最多一架未引爆的炸弹无人机。 */
     public static final int MAX_ACTIVE_BOMB_DRONES = 1;
 

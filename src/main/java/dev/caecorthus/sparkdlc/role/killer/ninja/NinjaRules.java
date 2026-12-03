@@ -25,6 +25,14 @@ public final class NinjaRules {
     public static final int DARKNESS_MAX_RAW_BRIGHTNESS = 5;
     public static final int NINJA_KNIFE_PRICE = 100;
     public static final int NINJA_SHURIKEN_PRICE = 275;
+    /**
+     * Vanilla damage points a shuriken deals to the body part it strikes, through the armour over it, where the
+     * body-health pool covers the victim (owner's damage sheet, 2026-11-30: {@code ninja_shuriken} hit 8.5, ×10 body
+     * points).
+     * 部位血量池覆盖受害者时，手里剑经其上护甲对所击中部位造成的原版伤害点数（所有者伤害表，2026-11-30：
+     * {@code ninja_shuriken} 命中 8.5，部位伤害为其 10 倍）。
+     */
+    public static final float NINJA_SHURIKEN_DAMAGE = 8.5F;
     public static final int LOCKPICK_PRICE = 50;
     // Grappling Hook (owner 2026-10-07): role-agnostic tool; the item cooldown only starts once a hook cycle ends.
     // 钩爪（所有者 2026-10-07）：不限职业的工具；物品冷却只在一次钩爪循环结束后开始。

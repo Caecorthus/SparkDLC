@@ -188,20 +188,20 @@ public final class SeekerState {
     }
 
     /**
-     * True when this player holds no Seeker state at all (every non-Seeker who is not watching a camera). The
-     * component's per-tick early return.
-     * 该玩家不持有任何搜寻者状态时为真（所有未在观看摄像头的非搜寻者）；组件每刻的提前返回条件。
+     * True when this player holds no device state at all (everybody who owns no car or camera and is not watching
+     * one). The component's per-tick early return.
+     * 该玩家不持有任何设备状态时为真（所有既没有小车或摄像头、也未在观看摄像头的人）；组件每刻的提前返回条件。
      */
     public boolean isIdle() {
         return !holdsOwnerState() && sessionMode == SeekerSessionMode.NONE;
     }
 
     /**
-     * True when this player holds state only a Seeker can have: a car, cameras, a mark or a car owed by a Taotie. A
-     * session alone is not owner state: every police-channel member may watch a Seeker's camera (owner spec
+     * True when this player holds state only a device owner has: a car, cameras, a mark or a car owed by a Taotie. A
+     * session alone is not owner state: every police-channel member may watch the channel's cameras (owner spec
      * 2026-11-28), and such a viewer holds nothing but the session fields.
-     * 该玩家持有只有搜寻者才会有的状态时为真：小车、摄像头、标记或饕餮欠还的小车。仅有会话不算拥有者状态：
-     * 义警频道的每名成员都可以观看搜寻者的摄像头（所有者规格 2026-11-28），这样的观看者只持有会话字段。
+     * 该玩家持有只有设备拥有者才会有的状态时为真：小车、摄像头、标记或饕餮欠还的小车。仅有会话不算拥有者状态：
+     * 义警频道的每名成员都可以观看该频道的摄像头（所有者规格 2026-11-28），这样的观看者只持有会话字段。
      */
     public boolean holdsOwnerState() {
         return carState != SeekerCarState.NONE
@@ -219,6 +219,21 @@ public final class SeekerState {
         }
         carState = SeekerCarState.READY;
         return cooldown(SeekerCooldownReason.INITIAL, null);
+    }
+
+    /**
+     * NONE → READY without a cooldown: the first use of a Search Car item by a holder who never got the loadout (a
+     * looted, bought or given car; owner 2026-12-01, the item works for whoever holds it). The item itself carries
+     * whatever cooldown that holder has. Any other state is a no-op.
+     * NONE → READY，不写冷却：从未获得开局装备的持有者第一次使用搜寻小车物品时（缴获、买来或被给予的小车；所有者 2026-12-01，
+     * 该物品谁持有谁能用）。物品本身承载该持有者已有的冷却。其他状态为空操作。
+     */
+    public Delta adopt() {
+        if (carState != SeekerCarState.NONE) {
+            return Delta.NONE;
+        }
+        carState = SeekerCarState.READY;
+        return new Delta(true, 0, SeekerCooldownReason.NONE, false, null, false);
     }
 
     /** READY → DEPLOYED with a full battery. / READY → DEPLOYED，电量充满。 */

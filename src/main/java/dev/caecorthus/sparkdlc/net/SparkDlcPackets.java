@@ -1,7 +1,9 @@
 package dev.caecorthus.sparkdlc.net;
 
 import dev.caecorthus.sparkdlc.block.ShiningNeonPillarPackets;
+import dev.caecorthus.sparkdlc.block.vending.VendingMachinePackets;
 import dev.caecorthus.sparkdlc.economy.SyncKillerTeamEconomyS2CPacket;
+import dev.caecorthus.sparkdlc.health.medical.MedicalTreatC2SPayload;
 import dev.caecorthus.sparkdlc.item.m67.M67Packets;
 import dev.caecorthus.sparkdlc.role.civilian.accountant.AccountantPassbookService;
 import dev.caecorthus.sparkdlc.role.civilian.bear.net.BearNetworking;
@@ -136,6 +138,14 @@ public final class SparkDlcPackets {
         // Shining neon pillar (a map-maker block): the settings screen and the settings it sends back.
         // 闪烁霓虹灯柱（供地图作者使用的方块）：设置界面及其回传的设置。
         ShiningNeonPillarPackets.register();
+        // Medical items (health mode): a click on a body part of the inventory portrait with a medical item on the
+        // cursor. / 医疗物品（血量模式）：光标上拿着医疗物品时点击背包肖像上的身体部位。
+        PayloadTypeRegistry.playC2S().register(MedicalTreatC2SPayload.ID, MedicalTreatC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(MedicalTreatC2SPayload.ID,
+                (payload, context) -> MedicalTreatC2SPayload.receive(payload, context.player()));
+        // Vending machine (a map-maker block): the shop / editor view, purchases and the editor's save.
+        // 售货机（供地图作者使用的方块）：商店 / 编辑视图、购买与编辑保存。
+        VendingMachinePackets.register();
     }
 
     /** Civilian roles. / 平民职业。 */

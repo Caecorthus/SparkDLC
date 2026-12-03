@@ -7,9 +7,13 @@ import dev.caecorthus.sparkdlc.SparkDlcParticles;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.achievement.AchievementGalaxy;
+import dev.caecorthus.sparkdlc.client.health.WeaponDamageTooltips;
+import dev.caecorthus.sparkdlc.client.health.condition.BodyConditionClient;
+import dev.caecorthus.sparkdlc.client.health.condition.WatheBloodRequirement;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementAdvancements;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementClientState;
 import dev.caecorthus.sparkdlc.client.block.ShiningNeonPillarClient;
+import dev.caecorthus.sparkdlc.client.block.vending.VendingMachineClient;
 import dev.caecorthus.sparkdlc.client.config.SparkDlcConfigManager;
 import dev.caecorthus.sparkdlc.client.creative.NoellesCreativeEntries;
 import dev.caecorthus.sparkdlc.client.economy.KillerTeamEconomyClientHooks;
@@ -28,6 +32,8 @@ import dev.caecorthus.sparkdlc.client.hooks.WitchCohortClientHooks;
 import dev.caecorthus.sparkdlc.client.hooks.WitchInstinctSuppressionClientHooks;
 import dev.caecorthus.sparkdlc.client.hooks.WitchPoisonVisionClientHooks;
 import dev.caecorthus.sparkdlc.client.hud.charge.ChargeIndicatorHud;
+import dev.caecorthus.sparkdlc.client.item.blade.BladeStanceClient;
+import dev.caecorthus.sparkdlc.client.item.knife.WatheKnifeClient;
 import dev.caecorthus.sparkdlc.client.input.InstinctKeyController;
 import dev.caecorthus.sparkdlc.client.instinct.InstinctViewer;
 import dev.caecorthus.sparkdlc.client.item.CapsuleClient;
@@ -265,6 +271,10 @@ public final class SparkDLCClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // Blood - Wathe is required on the client but cannot be a "depends" (a dedicated server never has the
+        // client-only mod): stop here, before anything registers, when it is missing or too old.
+        // Blood - Wathe 在客户端为必需，但不能写成 "depends"（专用服务器上永远没有这个仅客户端模组）：缺失或过旧时在任何注册之前就停止。
+        WatheBloodRequirement.check();
         // Files and key bindings saved under the old names, before any module reads the new ones.
         // 以旧名字保存的文件与按键绑定，要在任何模块读取新名字之前带过来。
         LegacyClientNames.carryOver();
@@ -284,6 +294,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         registerSharedAbilityKey();
         registerWitchCohortAndPoisonVision();
         registerLateRoleHubs();
+        registerBladeClient();
+        registerBodyConditionClient();
+        registerWeaponDamageTooltips();
     }
 
     /**
@@ -623,6 +636,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // Shining neon pillar (PR #2, a map-maker block registered with the role items): its settings screen receiver.
         // 闪烁霓虹灯柱（PR #2，随职业物品注册的地图作者方块）：其设置界面的接收器。
         ShiningNeonPillarClient.register();
+        // Vending machine (a map-maker block registered with the role items): its glass render layer, the renderer
+        // of the goods behind the glass and the receiver of its shop and editor views.
+        // 售货机（随职业物品注册的地图作者方块）：玻璃的渲染层、玻璃后货品的渲染器，以及商店与编辑视图的接收器。
+        VendingMachineClient.register();
         // Discoverer Night Vision line (PR #12, role-owned HUD), appended last; the request itself rides the shared
         // ability key below. / 探索者夜视行（PR #12，职业自有 HUD），追加在最后；请求本身走下方的共享技能键。
         DiscovererClientModule.init();
@@ -953,6 +970,48 @@ public final class SparkDLCClient implements ClientModInitializer {
         // USEC client hub, appended last: scope, HUD, attachment screen, impact cracks.
         // USEC 客户端注册中心，追加在最后：开镜、HUD、配件界面、命中裂痕。
         UsecClientModule.register();
+    }
+
+    /**
+     * The client half of the blade mechanic of body-health mode ({@code client.item.blade}) and its weapons: the
+     * Wathe knife ({@code client.item.knife}), then the stabs of the Vendetta knife, the Cross Sword and the Swordfish
+     * (each a {@code BladeClientStabs} entry, no listener; the Kunai stabs with its use key and needs none). The last
+     * step, as the blade mechanic is the last gameplay step on the common side: its {@code UseItemCallback} listener
+     * answers after every other one (the locks that fail a use and the common {@code BladeStance.blocksUse}), and
+     * every earlier listener keeps its place.
+     * 部位血量模式下刀刃机制的客户端部分（{@code client.item.blade}）及其武器：Wathe 小刀（{@code client.item.knife}），随后是
+     * 复仇刀、十字剑与剑鱼的刺击（各为一项 {@code BladeClientStabs} 登记，没有监听器；苦无用使用键刺出，不需要）。
+     * 它是最后一个步骤，正如刀刃机制在公共端是最后一个玩法步骤：它的 {@code UseItemCallback} 监听器在其他所有监听器（让使用失败的
+     * 各种锁，以及公共端的 {@code BladeStance.blocksUse}）之后作答，之前的每个监听器都保持原位。
+     */
+    private static void registerBladeClient() {
+        BladeStanceClient.register();
+        WatheKnifeClient.register();
+        dev.caecorthus.sparkdlc.client.role.civilian.vendetta.VendettaKnifeClientUse.register();
+        dev.caecorthus.sparkdlc.client.role.civilian.knight.CrossSwordClientStab.registerBlade();
+        dev.caecorthus.sparkdlc.client.role.civilian.fisher.SwordfishClientUse.register();
+    }
+
+    /**
+     * The client half of the body conditions ({@code client.health.condition}): the Pain sharpening, the Tremor scope
+     * shake and the blood drips of bleeding players. Appended after the blade client: it adds one end-of-tick listener
+     * and its session resets, and every earlier registration keeps its place.
+     * 伤病状态的客户端部分（{@code client.health.condition}）：疼痛锐化、战栗开镜抖动与流血玩家的血滴。追加在刀刃客户端之后：它只新增
+     * 一个 tick 结束监听器及其会话重置，之前的每项注册都保持原位。
+     */
+    private static void registerBodyConditionClient() {
+        BodyConditionClient.register();
+    }
+
+    /**
+     * The health-mode damage lines on weapon tooltips ({@code client.health.WeaponDamageTooltips}). Appended last: it
+     * adds one tooltip listener, whose lines go after every earlier listener's, and every earlier registration keeps
+     * its place.
+     * 武器提示框上的血量模式伤害行（{@code client.health.WeaponDamageTooltips}）。追加在最后：它只新增一个提示框监听器，其行
+     * 排在之前所有监听器的行之后，之前的每项注册都保持原位。
+     */
+    private static void registerWeaponDamageTooltips() {
+        WeaponDamageTooltips.register();
     }
 
     /** The settings of the mod, loaded in the first start-up step. / 本模组的设置，在启动的第一个步骤中加载。 */

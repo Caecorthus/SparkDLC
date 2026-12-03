@@ -2,6 +2,12 @@ package dev.caecorthus.sparkdlc.item.rope;
 
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.health.BodyDamageRules;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitAnswer;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnService;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
@@ -29,6 +35,7 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -61,6 +68,13 @@ import java.util.concurrent.ConcurrentHashMap;
  *       {@link RopeRules#INTERRUPT_COOLDOWN_TICKS}.</li>
  *   <li><b>Lifecycle</b>: sessions live in memory only and always release (death, disconnect, player reset, round
  *       end, server stop). Every rope a player carries is deleted when that player dies (Ninja item precedent).</li>
+ *   <li><b>Body-health pool</b> (health mode on, a victim in the round; owner 2026-11-30): each of the three hits is a
+ *       real one, {@link RopeRules#CHOKE_HEAD_DAMAGE} on the head with no armour, past every shield without spending
+ *       it ({@link #choke}); the kill above runs at the hit that leaves the pool lethal (the third on a whole head,
+ *       earlier on a hurt one), and a last hit that leaves the victim alive ends the strangle like a protected
+ *       victim. The damage of the chokes stays when the strangle is interrupted, so that victim is released hurt, not
+ *       unharmed; and a hit on the user by another player that no immunity voids interrupts too ({@link #answerHit}),
+ *       as a kill attempt does.</li>
  * </ul>
  * Server thread only, except the two session lookups behind {@link #isStrangling} / {@link RopeStrangleHold}, which
  * payload guards may read from a network thread (hence the concurrent maps).
@@ -77,7 +91,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * 同样触发）、使用者受到任何控制、使用者被推离或传送离开锚点、双方分开（{@link RopeRules#pairSeparated}：坠落、移动的座位）、绳索
  * 离手、任一方死亡或离开，或调用 {@link #interruptUser}（火钳的推搡会调用它：否则每刻的拉回会把推搡吞掉）；目标毫发无伤地被放开，
  * 绳索保留并冷却 {@link RopeRules#INTERRUPT_COOLDOWN_TICKS}。生命周期：会话只存在于内存且必定释放（死亡、断线、玩家重置、
- * 回合结束、服务器停止）；玩家死亡时其携带的所有绳索都会被删除（忍者道具先例）。除 {@link #isStrangling} / {@link RopeStrangleHold} 背后的
+ * 回合结束、服务器停止）；玩家死亡时其携带的所有绳索都会被删除（忍者道具先例）。部位血量池（血量模式开启、目标在对局中；所有者
+ * 2026-11-30）：三次受击都是真实的受击，头部受到 {@link RopeRules#CHOKE_HEAD_DAMAGE}，不经护甲、越过所有护盾且不消耗它们
+ * （{@link #choke}）；上述击杀在让血量池致死的那次受击时执行（完好的头部是第三次，受伤的头部更早），最后一次受击后目标仍活着时
+ * 勒杀像目标受保护时一样结束。勒杀被打断时勒颈造成的伤害保留，因此该目标被放开时是受了伤的，而不是毫发无伤；其他玩家对使用者
+ * 的一击只要未被免疫判为无效，同样会打断勒杀（{@link #answerHit}），与击杀尝试一致。除 {@link #isStrangling} / {@link RopeStrangleHold} 背后的
  * 两个会话查询可能被数据包拦截从网络线程读取（因此使用并发映射）外，仅在服务端线程运行。
  */
 public final class RopeStrangleService {
@@ -305,7 +323,13 @@ public final class RopeStrangleService {
         }
         int elapsed = server.getTicks() - session.startTick;
         if (RopeRules.isHitTick(elapsed)) {
-            cosmeticHit(victim);
+            if (BodyDamageService.applies(victim)) {
+                if (choke(session, user, victim, elapsed)) {
+                    return;
+                }
+            } else {
+                cosmeticHit(victim);
+            }
         }
         if (RopeRules.isComplete(elapsed)) {
             finish(session, user, victim);
@@ -328,10 +352,85 @@ public final class RopeStrangleService {
      * 状态完全不变：不改生命值、不产生无敌帧、不记录攻击者，也不经过任何模组的 {@code damage()} 钩子。
      */
     private static void cosmeticHit(ServerPlayerEntity victim) {
+        showHurt(victim);
+        playChoke(victim);
+    }
+
+    private static void showHurt(ServerPlayerEntity victim) {
         ServerWorld world = victim.getServerWorld();
         world.sendEntityDamage(victim, world.getDamageSources().generic());
+    }
+
+    private static void playChoke(ServerPlayerEntity victim) {
+        ServerWorld world = victim.getServerWorld();
         world.playSound(null, victim.getX(), victim.getEyeY(), victim.getZ(), CHOKE_SOUND, SoundCategory.PLAYERS,
                 CHOKE_VOLUME, CHOKE_PITCH, world.getRandom().nextLong());
+    }
+
+    /**
+     * One choke on the body-health pool (owner 2026-11-30): {@link RopeRules#CHOKE_HEAD_DAMAGE} on the head, with no
+     * armour and past every shield without spending it, the immunities still answering; the hurt shows only when it
+     * lands, the choke is heard either way. The kill is the strangle's own {@link #finish}, run when the choke leaves
+     * the pool lethal, at whichever hit tick that is. A choke on the last tick that leaves the victim alive (an immunity
+     * voided a choke, a kill taken back) ends the strangle as a protected victim does: the rope is kept and cools down.
+     * Damage the chokes dealt stays, also after an interrupt. Returns whether the strangle ended here.
+     * 部位血量池上的一次勒颈（所有者 2026-11-30）：头部受到 {@link RopeRules#CHOKE_HEAD_DAMAGE}，不经护甲、越过所有护盾且不消耗它们，
+     * 免疫照常作答；只有落下时才表现受击，窒息声无论如何都会响起。击杀即勒杀自身的 {@link #finish}，在勒颈让血量池致死时执行，无论
+     * 那是第几个受击刻。最后一刻的勒颈未能杀死目标时（某次勒颈被免疫判为无效、击杀被取消），勒杀像目标受保护时一样结束：绳索保留并
+     * 进入冷却。勒颈造成的伤害保留，被打断后也是如此。返回勒杀是否在此结束。
+     */
+    private static boolean choke(Session session, ServerPlayerEntity user, ServerPlayerEntity victim, int elapsed) {
+        playChoke(victim);
+        BodyHitOutcome outcome = landChoke(user, victim, () -> finish(session, user, victim));
+        if (outcome.killRan()) {
+            return true;
+        }
+        if (!RopeRules.isComplete(elapsed)) {
+            return false;
+        }
+        forget(session);
+        release(user);
+        release(victim);
+        coolDown(user);
+        user.sendMessage(Text.translatable(PROTECTED_KEY), true);
+        return true;
+    }
+
+    /**
+     * The hit of one choke of {@code user} on {@code victim}, landed on the body-health pool with {@code kill} for a
+     * lethal pool ({@link #choke}): {@link RopeRules#CHOKE_HEAD_DAMAGE} on the head, unarmoured, ignoring shields,
+     * {@code sparkdlc:strangled}, from the user's eyes, the vanilla hurt shown when it lands. Not gated: the caller asks
+     * {@code BodyDamageService.applies} first.
+     * {@code user} 对 {@code victim} 的一次勒颈受击，落在部位血量池上，血量池致死时执行 {@code kill}（{@link #choke}）：头部受到
+     * {@link RopeRules#CHOKE_HEAD_DAMAGE}，不经护甲、无视护盾，死因 {@code sparkdlc:strangled}，来自使用者的眼睛，落下时表现原版
+     * 受击。不做开关判断：调用方先询问 {@code BodyDamageService.applies}。
+     */
+    public static BodyHitOutcome landChoke(ServerPlayerEntity user, ServerPlayerEntity victim, Runnable kill) {
+        ServerWorld world = victim.getServerWorld();
+        return BodyDamageService.land(BodyHit
+                .of(victim, world.getDamageSources().playerAttack(user), user, SparkDlcDeathReasons.STRANGLED)
+                .unarmored(EnumSet.of(BodyPart.HEAD), BodyDamageRules.fromVanilla(RopeRules.CHOKE_HEAD_DAMAGE))
+                .ignoringShields()
+                .from(user.getEyePos())
+                .onLanding(() -> showHurt(victim))
+                .build(), kill);
+    }
+
+    /**
+     * The body-health pool's word on a hit on a strangler (an immunity of the pool that never voids, registered in
+     * {@code SparkDLC#registerBodyHitRules} at the place of its kill hook, HEAD 1030: after the Judge, Last Escape, the
+     * faction veto and the Jester, before the Otherworld void, the Fiend, Stands Firm and the Pig God): a hit another
+     * player answers for interrupts the strangle, as a kill attempt on the user does ({@link #onKillAttempt}), so a
+     * wound breaks the grip too, and so does a hit a later immunity voids or a shield takes; a hit one of the four
+     * earlier immunities voided does not reach it. Always {@code pass}.
+     * 部位血量池对勒杀者所受一击的处理（血量池的一项从不判无效的免疫，在 {@code SparkDLC#registerBodyHitRules} 中注册于其击杀
+     * 钩子的位置 HEAD 1030：法官、脱险、阵营否决与小丑之后，里世界作废、魔人、立场坚定与皮革噶的之前）：由其他玩家负责的受击会
+     * 打断勒杀，与对使用者的击杀尝试一致（{@link #onKillAttempt}），因此伤势同样会让人松手，被其后的免疫判为无效或被护盾接下的受击
+     * 也是如此；被前面四项免疫之一判为无效的受击到不了这里。总是答复 {@code pass}。
+     */
+    public static BodyHitAnswer answerHit(BodyHit hit) {
+        onKillAttempt(hit.victim(), hit.killer());
+        return BodyHitAnswer.pass();
     }
 
     private static void sendProgress(ServerPlayerEntity user, ServerPlayerEntity victim, int elapsed) {

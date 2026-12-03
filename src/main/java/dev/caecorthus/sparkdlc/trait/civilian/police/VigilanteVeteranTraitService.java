@@ -1,5 +1,10 @@
 package dev.caecorthus.sparkdlc.trait.civilian.police;
 
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
+import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
+import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionFakeKillCooldowns;
@@ -34,6 +39,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.math.Vec3d;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -72,6 +78,11 @@ public final class VigilanteVeteranTraitService {
      *  手枪用自己的死因而非 {@code wathe:gun_shot} 击杀；重炮手对两者都算数。 */
     private static final Identifier SAVIOR_PISTOL_DEATH_REASON = Identifier.of("sparkdlc", "savior_pistol_kill");
     private static final Map<UUID, NikoNightVisionState> NIKO_NIGHT_VISION = new HashMap<>();
+    /**
+     * The Wathe gun shot being landed on the body-health pool on this thread ({@link #landGunShot}), the one hit
+     * Heavy Artillery may repeat. / 本线程上正在落到部位血量池上的 Wathe 枪击（{@link #landGunShot}），即重炮手唯一可以重复的受击。
+     */
+    private static final ThreadLocal<BodyHit> HEAVY_ARTILLERY_HIT = new ThreadLocal<>();
 
     private VigilanteVeteranTraitService() {
     }
@@ -435,6 +446,69 @@ public final class VigilanteVeteranTraitService {
         }
     }
 
+    /**
+     * The target kill of a Wathe gun shot (the receiver's, or a Niko burst round) that the body-health pool takes:
+     * {@code hit} (built by {@code item.gun}) lands with Wathe's own
+     * {@code GameFunctions.killPlayer(victim, spawnBody, shooter, deathReason)} as its kill, preceded by
+     * {@code beforeKill}; the whole landing is one target kill for the gun-cycle listeners (Emma), as the kill was.
+     * Heavy Artillery is no second kill call here: inside this landing {@link #repeatsShieldedHit} lands once more a
+     * hit a shield took whole (owner 2026-11-30), and a wound is never repeated. Returns what became of the hit.
+     * 被部位血量池接下的 Wathe 枪击（接收器的一枪，或 Niko 连射的一发）的目标击杀：{@code hit}（由 {@code item.gun} 构造）以
+     * Wathe 自己的 {@code GameFunctions.killPlayer(victim, spawnBody, shooter, deathReason)} 作为击杀落下，击杀之前先执行
+     * {@code beforeKill}；对枪械循环监听者（艾玛）而言，整个落下过程就是一次目标击杀，与原先的击杀相同。这里的重炮手不是第二次
+     * 击杀调用：在这次落下之内，{@link #repeatsShieldedHit} 让被护盾整个接下的受击再落一次（所有者 2026-11-30），伤势从不重复。
+     * 返回这一击的结局。
+     */
+    public static BodyHitOutcome landGunShot(
+            ServerPlayerEntity victim,
+            boolean spawnBody,
+            ServerPlayerEntity shooter,
+            Identifier deathReason,
+            BodyHit hit,
+            Runnable beforeKill
+    ) {
+        BodyHitOutcome[] outcome = {BodyHitOutcome.VOIDED};
+        GunShotCycles.observeTargetKill(shooter, victim, () -> {
+            BodyHit outer = HEAVY_ARTILLERY_HIT.get();
+            HEAVY_ARTILLERY_HIT.set(hit);
+            try {
+                outcome[0] = GunBodyShot.land(hit, () -> {
+                    beforeKill.run();
+                    GameFunctions.killPlayer(victim, spawnBody, shooter, deathReason);
+                });
+            } finally {
+                if (outer == null) {
+                    HEAVY_ARTILLERY_HIT.remove();
+                } else {
+                    HEAVY_ARTILLERY_HIT.set(outer);
+                }
+            }
+        });
+        return outcome[0];
+    }
+
+    /**
+     * Heavy Artillery on the body-health pool, registered as a {@code health.BodyHitRepeat} after Second Strike: a
+     * Wathe gun shot ({@link #landGunShot}, the only hits it is asked about with a yes) that a shield took whole lands
+     * once more when the shot is a Heavy Artillery shot ({@link #isHeavyArtilleryShot}: a gun police holder of the
+     * trait, {@code wathe:gun_shot} or the Savior pistol's reason, within 5 blocks) and the victim is not in the
+     * Jester's moment (the kill-time guard). This is the kill-time second {@code killPlayer} for the pool, where only
+     * a shield, not a wound, keeps the victim alive. Other guns that kill with {@code wathe:gun_shot} (the AXMC, whose
+     * Heavy Artillery is one more layer of pierce, the Bandit and Serial pistols, the shotgun) are never repeated,
+     * as Heavy Artillery never covered them. With health mode off nothing asks this.
+     * 部位血量池上的重炮手，作为 {@code health.BodyHitRepeat} 注册在二次打击之后：一次被护盾整个接下的 Wathe 枪击
+     * （{@link #landGunShot}，只有它的受击会得到“是”）在它是重炮手射击（{@link #isHeavyArtilleryShot}：持有该词条的枪械警职、
+     * {@code wathe:gun_shot} 或救世主手枪的死因、5 格以内）且受害者不处于小丑时刻（击杀时的守卫）时再落一次。这就是击杀时第二次
+     * {@code killPlayer} 在血量池上的形式：在血量池上，让受害者存活的只会是护盾，而不是伤势。其他以 {@code wathe:gun_shot} 击杀的枪
+     * （重炮手为其多加一层穿透的 AXMC、强盗与连环杀手的手枪、霰弹枪）从不重复，重炮手原本也不覆盖它们。血量模式关闭时没有任何地方
+     * 询问它。
+     */
+    public static boolean repeatsShieldedHit(BodyHit hit) {
+        return hit == HEAVY_ARTILLERY_HIT.get()
+                && isHeavyArtilleryShot(hit.killer(), hit.victim(), hit.deathReason())
+                && !isJesterMomentActiveOrTransitioning(hit.victim());
+    }
+
     private static boolean isJesterMomentActiveOrTransitioning(ServerPlayerEntity victim) {
         if (victim == null || victim.getWorld() == null) {
             return false;
@@ -562,15 +636,29 @@ public final class VigilanteVeteranTraitService {
             return;
         }
         playNikoBurstFeedback(shooter);
+        fireNikoRound(shooter, pendingPunishment);
+    }
+
+    /**
+     * One Niko round as the server fires it: its own pick along the shooter's look ({@link #currentNikoGunTarget}),
+     * then the round at that target. / 服务端打出的一发 Niko 补射：沿射手视线自行选靶（{@link #currentNikoGunTarget}），
+     * 再对该目标结算这一发。
+     */
+    private static void fireNikoRound(ServerPlayerEntity shooter, AtomicReference<Runnable> pendingPunishment) {
         ServerPlayerEntity target = currentNikoGunTarget(shooter);
-        if (target == null) {
-            return;
+        if (target != null) {
+            resolveNikoBurstShot(shooter, target, pendingPunishment);
         }
-        resolveNikoBurstShot(shooter, target, pendingPunishment);
     }
 
     /** Mirrors only Wathe's per-hit punishment for synthetic Niko shots, not its packet side effects.
-     *  仅为 Niko 合成补发复用 Wathe 的单发命中惩罚，不重复执行完整枪械包副作用。 */
+     *  Where the body-health pool covers the target, the round is one revolver shot on the part struck by the ray
+     *  the server picked the target with ({@link #currentNikoGunTarget}: the shooter's look at tick delta 0, as
+     *  {@code ProjectileUtil.getCollision} casts it), and the punishment decided before it is carried out only if the
+     *  target died of it (owner 2026-11-30), the backfire being rolled then, after the target was shot.
+     *  仅为 Niko 合成补发复用 Wathe 的单发命中惩罚，不重复执行完整枪械包副作用。部位血量池覆盖目标时，这一发是落在服务端选靶
+     *  所用射线（{@link #currentNikoGunTarget}：射手在 tick 插值 0 处的视线，与 {@code ProjectileUtil.getCollision} 的投射相同）
+     *  击中部位上的一枪左轮；在它之前决定的惩罚只在目标因它而死时执行（所有者 2026-11-30），走火骰也在目标中枪之后才掷。 */
     private static void resolveNikoBurstShot(
             ServerPlayerEntity shooter,
             ServerPlayerEntity target,
@@ -589,17 +677,74 @@ public final class VigilanteVeteranTraitService {
                 game.getShootInnocentPunishment()
         );
 
+        if (GunBodyShot.poolApplies(target, shooter, GameConstants.DeathReasons.GUN, false)) {
+            // Decided above, while the target was alive (its traits are cleared by a death); carried out below only
+            // on a death. The part is resolved along the very ray of the pick (the hit result's position is the
+            // target's feet, not where the ray entered). / 上面的判定在目标存活时作出（死亡会清除其词条）；下面只在死亡
+            // 时执行。部位沿选靶所用的同一条射线求解（命中结果的位置是目标的脚底，而不是射线进入之处）。
+            Vec3d eyes = shooter.getEyePos();
+            BodyHitOutcome outcome = landGunShot(target, true, shooter, GameConstants.DeathReasons.GUN,
+                    GunBodyShot.along(shooter, target, GameConstants.DeathReasons.GUN,
+                            WatheGunRules.REVOLVER_SHOT_DAMAGE, eyes,
+                            eyes.add(shooter.getRotationVec(0.0F).multiply(NIKO_GUN_RANGE))),
+                    () -> {
+                    });
+            if (outcome.victimDied(target)) {
+                punishNikoBurstShot(shooter, game, eventResult, punishment, pendingPunishment);
+            } else if (outcome.landed()) {
+                // Owner 2026-12-02: a target this round only wounded and who bleeds out of it costs the same, at
+                // that death. The burst is long over by then, so what it would have left pending for its
+                // continuation runs at once, on a shooter still playing and alive.
+                // 所有者 2026-12-02：只被这一发打伤、之后因它流血而死的目标，在那次死亡时让射手付出同样的代价。届时连射早已
+                // 结束，因此原本留给后续步骤的惩罚立即执行，且只作用于仍在局中存活的射手。
+                BodyConditions.oweOnBleedOut(shooter, target, () -> {
+                    if (!GameFunctions.isPlayerPlayingAndAlive(shooter)) {
+                        return;
+                    }
+                    AtomicReference<Runnable> late = new AtomicReference<>();
+                    punishNikoBurstShot(shooter, game, eventResult, punishment, late);
+                    Runnable left = late.get();
+                    if (left != null) {
+                        left.run();
+                    }
+                });
+            }
+            return;
+        }
+        if (punishNikoBurstShot(shooter, game, eventResult, punishment, pendingPunishment)) {
+            return;
+        }
+
+        killPlayerWithHeavyArtillery(target, true, shooter, GameConstants.DeathReasons.GUN);
+    }
+
+    /**
+     * The punishment of one Niko round, as Wathe's receiver decides it: a custom punishment or the gun drop is left
+     * pending for the continuation; an innocent shooter's backfire kills the shooter at once. Returns whether the
+     * shooter backfired. / 一发 Niko 补射的惩罚，与 Wathe 接收器的判定相同：自定义惩罚或缴枪留待后续执行；好人射手走火则立即
+     * 击杀射手。返回射手是否走火。
+     */
+    private static boolean punishNikoBurstShot(
+            ServerPlayerEntity shooter,
+            GameWorldComponent game,
+            ShouldPunishGunShooter.PunishResult eventResult,
+            NikoRepeatShotPunishment punishment,
+            AtomicReference<Runnable> pendingPunishment
+    ) {
         if (punishment == NikoRepeatShotPunishment.CUSTOM) {
             pendingPunishment.set(eventResult::executeCustomPunishment);
         } else if (punishment.attemptsBackfire()) {
             if (game.isInnocent(shooter) && shooter.getRandom().nextFloat() <= game.getBackfireChance()) {
-                GameFunctions.killPlayer(shooter, true, shooter, GameConstants.DeathReasons.GUN_BACKFIRE);
-                return;
+                // A shooter the target's kill already took is not killed again (KillPlayer.BEFORE would still be asked).
+                // 已被目标的击杀带走的射手不再被击杀一次（否则 KillPlayer.BEFORE 仍会被询问）。
+                if (GameFunctions.isPlayerPlayingAndAlive(shooter)) {
+                    GameFunctions.killPlayer(shooter, true, shooter, GameConstants.DeathReasons.GUN_BACKFIRE);
+                }
+                return true;
             }
             pendingPunishment.set(() -> executeNikoRepeatShotPunishment(shooter, game, punishment));
         }
-
-        killPlayerWithHeavyArtillery(target, true, shooter, GameConstants.DeathReasons.GUN);
+        return false;
     }
 
     private static void runNikoBurstContinuation(

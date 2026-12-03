@@ -1,6 +1,10 @@
 package dev.caecorthus.sparkdlc.role.neutral.fiend;
 
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.doctor4t.wathe.index.WatheItems;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.Nullable;
@@ -50,5 +54,20 @@ public final class FiendStabScope {
     /** Whether this killer is resolving a hand-held knife stab right now. / 该击杀者当前是否正在结算手持刀刺击。 */
     public static boolean isStabbing(@Nullable PlayerEntity killer) {
         return killer != null && killer.getUuid().equals(STABBER.get());
+    }
+
+    /**
+     * Whether {@code hit} is the plain click of a Wathe knife in health mode: a melee attack of the killer's own hand
+     * ({@code player_attack}, the killer is both attacker and direct source) with the knife in the main hand, which
+     * is what the blade's plain-click rule takes as a knife hit. The click is a vanilla attack and never passes
+     * through the stab receiver, so the scope above cannot see it.
+     * {@code hit} 是否为血量模式下 Wathe 小刀的普通左键：凶手亲手发起的近战攻击（{@code player_attack}，凶手同时是攻击者与直接
+     * 来源），主手持小刀，即刀刃的普通左键规则认作刀击的那种攻击。左键是原版攻击，从不经过刺击接收器，因此上方的作用域看不到它。
+     */
+    public static boolean isKnifeClick(BodyHit hit) {
+        ServerPlayerEntity killer = hit.killer();
+        DamageSource source = hit.source();
+        return killer != null && source.isOf(DamageTypes.PLAYER_ATTACK) && source.getAttacker() == killer
+                && source.getSource() == killer && killer.getMainHandStack().isOf(WatheItems.KNIFE);
     }
 }

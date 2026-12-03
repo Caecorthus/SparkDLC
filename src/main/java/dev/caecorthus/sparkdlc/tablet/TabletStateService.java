@@ -65,10 +65,12 @@ import java.util.concurrent.ThreadLocalRandom;
  * 无人机行只为拥有无人机功能的观看者填充，且只列出查看者自己的无人机；除周期同步外，DronePilotService 在驾驶会话开始或结束时推送快照。</p>
  *
  * <p>Camera rows are filled only for viewers holding {@link TabletFeature#CAMERAS} (living police-network members while
- * a Seeker camera stands) and list every Seeker's wall cameras; an owner's name is sent only under the police
+ * a camera of the channel stands) and list the wall cameras of every owner on the police channel; an owner's name is
+ * sent only under the police
  * channel's own identity rule. Besides the periodic sync, the Seeker's device service calls
  * {@link #syncPoliceMembers} when a camera is placed or destroyed.
- * 摄像头行只为拥有摄像头功能的观看者填充（有搜寻者摄像头存在时的存活义警网络成员），并列出每名搜寻者的摄像头；拥有者的名字只按
+ * 摄像头行只为拥有摄像头功能的观看者填充（有该频道的摄像头存在时的存活义警网络成员），并列出身处义警频道的每名拥有者的摄像头；
+ * 拥有者的名字只按
  * 义警频道自身的身份规则下发。除周期同步外，搜寻者的设备服务在摄像头被放置或损坏时调用 syncPoliceMembers。</p>
  *
  * <p>The server remembers the last snapshot each client holds: periodic and fan-out syncs skip a viewer whose

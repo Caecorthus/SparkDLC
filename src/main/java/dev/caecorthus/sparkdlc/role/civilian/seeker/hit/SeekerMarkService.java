@@ -28,9 +28,12 @@ import java.util.function.BooleanSupplier;
  * breaker's name.
  * <p>Owner spec 2026-11-28: the same call also puts the breaker on the tablet's suspect list
  * ({@code TabletStateService.markSuspect}; a new suspect is announced to the police channel by name, with the kind of
- * device). That needs only a breaker other than the owner: not the owner's tablet, a living owner or the faction
+ * device). That needs only a breaker other than the owner, and an owner who is on the police channel
+ * ({@code SeekerTargeting.sharesCameras}; every Seeker is, while a device of a holder outside the channel, owner
+ * 2026-12-01, feeds no police list): not the owner's tablet, a living owner or the faction
  * check of the outline, and it is no outline, so the two stay independent. Recalls, battery depletion, a void fall and
- * a Taotie swallow never reach this class, so they never make a suspect.
+ * a Taotie swallow never reach this class, so they never make a suspect. The mark itself belongs to the device's owner
+ * whatever the role.
  * <p>冻结契约：拥有者背包任意位置持有平板时标记损坏者（10 秒、仅拥有者可见、新标记替换旧标记）。仅由
  * {@code SeekerDeviceService.breakDevice} 在可归属来源下调用；小车与摄像头被打坏都会标记（Q8），饕餮吞车、回收与电量耗尽
  * 永远不会走到这里。仅服务端。条件（计划 §3.14）：损坏者不是拥有者；拥有者是记录中的拥有者且在本局存活；拥有者背包任意位置
@@ -38,8 +41,10 @@ import java.util.function.BooleanSupplier;
  * {@code MARK_ACTION_ID} 影响损坏者。标记保存在仅同步给拥有者的组件中（衰减由 WP-02 负责、渲染由 WP-05 负责），
  * 因此其他客户端无从得知；拥有者只会被告知“已标记”，不会得知损坏者的名字。
  * <p>所有者规格 2026-11-28：同一次调用还会把损坏者列入平板的嫌疑人名单（{@code TabletStateService.markSuspect}；新嫌疑人会连同
- * 设备种类点名通知义警频道）。这只要求损坏者不是拥有者：不要求拥有者持有平板、拥有者存活，也不经过描边所用的阵营判定；它也不是
- * 描边，两者互相独立。回收、电量耗尽、掉出列车与饕餮吞车永远不会走到本类，因此不会产生嫌疑人。
+ * 设备种类点名通知义警频道）。这只要求损坏者不是拥有者，且拥有者身处义警频道（{@code SeekerTargeting.sharesCameras}；搜寻者始终如此，
+ * 而频道之外的持有者的设备（所有者 2026-12-01）不会写入任何义警名单）：不要求拥有者持有平板、拥有者存活，也不经过描边所用的阵营判定；它也不是
+ * 描边，两者互相独立。回收、电量耗尽、掉出列车与饕餮吞车永远不会走到本类，因此不会产生嫌疑人。标记本身属于设备的拥有者，
+ * 与职业无关。
  */
 public final class SeekerMarkService {
     static final String APPLIED_MESSAGE_KEY = "message.sparkdlc.seeker.mark.applied";
@@ -56,7 +61,13 @@ public final class SeekerMarkService {
         }
         // Suspect first and on its own gate: it needs neither the owner's tablet nor a living owner.
         // 先处理嫌疑人，且使用独立的门槛：既不要求拥有者持有平板，也不要求拥有者存活。
-        if (shouldMarkSuspect(breaker != null, breaker != null && SeekerDamageRules.isSamePlayer(owner, breaker))) {
+        // The suspect list is the police channel's, so only a device of an owner on that channel feeds it: a camera a
+        // killer looted and placed must not put its breaker on the police tablets (owner 2026-12-01, any holder may
+        // own a device). A Seeker is always on the channel.
+        // 嫌疑人名单属于义警频道，因此只有身处该频道的拥有者的设备才会写入：杀手缴获并放置的摄像头被打坏时，不能把损坏者列到义警
+        // 平板上（所有者 2026-12-01，任何持有者都可以拥有设备）。搜寻者始终在该频道中。
+        if (SeekerTargeting.sharesCameras(owner)
+                && shouldMarkSuspect(breaker != null, breaker != null && SeekerDamageRules.isSamePlayer(owner, breaker))) {
             // The seam adds the breaker only when new, tells the police channel (action bar) and resyncs the tablets.
             // 该接口仅在损坏者尚未在名单上时加入，通知义警频道（动作栏）并重新同步平板。
             TabletStateService.markSuspect(breaker,

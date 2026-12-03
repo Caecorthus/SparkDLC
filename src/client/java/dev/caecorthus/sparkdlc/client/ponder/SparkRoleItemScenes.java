@@ -304,12 +304,12 @@ final class SparkRoleItemScenes {
     /**
      * Cologne (CologneItem, PerfumerRules, PerfumerState, PerfumerRuntime, PerfumerShopService; the
      * NoellesHiddenEquipmentRegistry list): 50 coins in the Perfumer's shop, no stock limit, hidden in hand from other living
-     * players, usable only by an active Perfumer. A right-click on a living player within 3 blocks and in sight, or any
+     * players, usable by any living holder. A right-click on a living player within 3 blocks and in sight, or any
      * right-click that reaches no player (the air) for oneself, swings (the client returns success), uses one up and
      * starts (or restarts, never stacks) a 10 s timer: +5% sanity every second, capped at 100%. The user gets an
      * action-bar line, and so does the target when it is someone else; there are no particles and no sound, and sanity
      * shows only in the target's own HUD.
-     * 古龙水：调香师商店 50 金币，不限购，手持对其他活人隐藏，只有在场的调香师能用。右键 3 格内看得见的活人，或没对准人
+     * 古龙水：调香师商店 50 金币，不限购，手持对其他活人隐藏，任何存活的持有者都能用。右键 3 格内看得见的活人，或没对准人
      * （对着空气）右键给自己用，会挥手（客户端返回成功），用掉一瓶，开始（或重新开始，不叠加）10 秒计时：每秒回复 5% 理
      * 智，最多到 100%。使用者收到一行动作栏提示，给别人用时目标也会收到；没有粒子和声音，理智只显示在目标自己的界面上。
      */
@@ -354,7 +354,7 @@ final class SparkRoleItemScenes {
         SceneCaptions.keyframeCaption(scene, 70, "没对准 3 格内的人（比如对着空气）右键，就是给自己用，同样用掉一瓶");
         scene.idle(80);
         Actors.lookPitch(scene, perfumer, 0);
-        SceneCaptions.caption(scene, 80, "再用一次只会把 10 秒重新计时，不会叠加；只有调香师能用");
+        SceneCaptions.caption(scene, 80, "再用一次只会把 10 秒重新计时，不会叠加；谁拿到谁都能用");
         scene.idle(90);
         scene.markAsFinished();
     }
@@ -362,7 +362,7 @@ final class SparkRoleItemScenes {
     /**
      * Disruptor (DisruptorItem, ControlExpertRules, ControlExpertTargeting, ControlExpertShopService,
      * ControlExpertInventoryRules; client ControlExpertInstinctGateMixin; Wathe WatheClient instinct): 100 coins in the
-     * Control Expert's shop, one per round, 30 s locked at round start, usable only by an unstunned Control Expert and
+     * Control Expert's shop, one per round, 30 s locked at round start, usable by any unstunned holder in the round and
      * never droppable; not hidden in hand. A right-click (no swing: the client returns success without a swing) gives
      * every other affectable participant whose feet are within 6 blocks of the user's, walls ignored and allies
      * included (Wraiths, the Last Escape trait, Vendetta isolation and faction-core vetoes excepted), 10 s without
@@ -370,7 +370,7 @@ final class SparkRoleItemScenes {
      * hears a private sound and sees an on-screen countdown (the action-bar line is best effort); the user alone hears
      * a fixed use sound. Not used up; a plain 90 s cooldown that the Fast Hands trait may shorten. Outlines are
      * boxes, the 6-block edge gold dust.
-     * 干扰器：控场专家商店 100 金币，每局限 1 个，开局锁 30 秒，只有未被电住的控场专家能用，丢不出去；手持不隐藏。右键
+     * 干扰器：控场专家商店 100 金币，每局限 1 个，开局锁 30 秒，任何未被电住的在局持有者都能用，丢不出去；手持不隐藏。右键
      * （不挥手：客户端返回成功但不挥手）让脚下距使用者 6 格内的其他所有可影响参与者 10 秒内失去按键本能：需要按键的本能
      * 高亮和本能夜视都失效，不需按键的描边不受影响；墙挡不住，队友也算（冤魂、最后逃脱词条、复仇者隔离与
      * 阵营核心否决除外）。每人听到一声私密音效，屏幕上显示倒计时（动作栏提示只是尽力而为）；使用声固定、只有使
@@ -413,7 +413,7 @@ final class SparkRoleItemScenes {
                 .independent()
                 .attachKeyFrame();
         scene.idle(90);
-        SceneCaptions.caption(scene, 80, "干扰器不会用掉，默认冷却 90 秒；只有控场专家能用，也丢不出去");
+        SceneCaptions.caption(scene, 80, "干扰器不会用掉，默认冷却 90 秒；谁拿到谁都能用，但丢不出去");
         scene.idle(90);
         scene.markAsFinished();
     }

@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
 import com.mojang.brigadier.exceptions.Dynamic3CommandExceptionType;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
@@ -14,6 +15,7 @@ import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import net.minecraft.command.argument.EntityArgumentType;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
@@ -26,12 +28,19 @@ import java.util.concurrent.CompletableFuture;
 /**
  * {@code /sparkdlc:healthMode [on|off | set <targets> <part> <value> | reset <targets>]}: shows or changes the
  * server-wide switch of the body-health system, and edits the stored body health of players. {@code set} and
- * {@code reset} work whether the switch is on or off, because the values are kept either way. Administrator tool
+ * {@code reset} work whether the switch is on or off, because the values are kept either way. {@code set} refuses 0
+ * for a vital part (head, chest): the pool would be lethal with nobody killed, and the next hit of any kind, a bleed
+ * tick included, would kill with that hit's reason. {@code reset} is what Wathe's {@code ResetPlayer} does to the
+ * body and nothing of the round: every part and maximum back to its base ({@link BodyHealthComponent#restoreAll})
+ * and every condition cleared (bleeding, fractures, pain; {@link BodyConditionService#reset}). Administrator tool
  * (node {@code sparkdlc.command.admin}); it sits outside {@code command.admin} because that package is shared core
  * and must not name this feature. Feedback uses translation keys with English fallbacks so dedicated-server consoles
  * stay readable.
  * {@code /sparkdlc:healthMode [on|off | set <targets> <part> <value> | reset <targets>]}：查看或修改部位血量系统的全服
- * 开关，并编辑玩家已存储的部位血量。{@code set} 与 {@code reset} 不受开关影响，因为无论开关如何数值都会保留。属于管理
+ * 开关，并编辑玩家已存储的部位血量。{@code set} 与 {@code reset} 不受开关影响，因为无论开关如何数值都会保留。{@code set} 拒绝把
+ * 要害部位（头部、胸部）设为 0：那样血量池已处于致死状态却没有人被击杀，下一次任何受击（包括一次出血）都会以那次受击的死因击杀。
+ * {@code reset} 做的是 Wathe 的 {@code ResetPlayer} 对身体所做的事，不涉及对局：所有部位与上限恢复为基础值
+ * （{@link BodyHealthComponent#restoreAll}），所有伤病状态清空（出血、骨折、疼痛；{@link BodyConditionService#reset}）。属于管理
  * 工具（节点 {@code sparkdlc.command.admin}）；它不放在 {@code command.admin} 中，因为该包属于共享核心，不得引用本功能。
  * 反馈使用带英文回退的翻译键，保证专用服务器控制台可读。
  */
@@ -44,6 +53,12 @@ public final class HealthModeCommand {
                     KEY_PREFIX + "out_of_range",
                     "The health of %s must be between 0 and %s, got %s",
                     part, max, value
+            ));
+    private static final Dynamic2CommandExceptionType VITAL_ZERO = new Dynamic2CommandExceptionType(
+            (part, max) -> Text.translatableWithFallback(
+                    KEY_PREFIX + "vital_zero",
+                    "%s is a vital part: its health must be between 1 and %s (kill the player instead)",
+                    part, max
             ));
 
     private HealthModeCommand() {
@@ -106,30 +121,44 @@ public final class HealthModeCommand {
 
     private static int setHealth(CommandContext<ServerCommandSource> context) throws CommandSyntaxException {
         ServerCommandSource source = context.getSource();
-        // Part and value are checked before the selector runs, so a mistyped part or an out-of-range value is
-        // reported as such even when the selector finds nobody.
-        // 先校验部位与数值再解析选择器，这样即使选择器没有选中任何人，写错的部位或越界的数值也会如实报错。
+        // Part and value (against the base maximum) are checked before the selector runs, so a mistyped part or a
+        // value above the base is reported as such even when the selector finds nobody.
+        // 先校验部位与数值（按基础上限）再解析选择器，这样即使选择器没有选中任何人，写错的部位或超过基础上限的数值也会如实报错。
         BodyPart part = part(context);
         int value = IntegerArgumentType.getInteger(context, "value");
         if (!BodyHealthRules.isInRange(part, value)) {
             throw OUT_OF_RANGE.create(part.id(), part.maxHealth(), value);
         }
+        if (part.vital() && value == 0) {
+            throw VITAL_ZERO.create(part.id(), part.maxHealth());
+        }
         Collection<ServerPlayerEntity> targets = EntityArgumentType.getPlayers(context, "targets");
+        // Each target's own maximum may be lower than the base (BodyHealthComponent#maxHealth): every target is checked
+        // before anyone is changed, and the lowest maximum is the one named. 每个目标自己的上限可能低于基础上限：先校验全部
+        // 目标再修改，报错时给出最低的那个上限。
+        int lowestMax = part.maxHealth();
+        for (ServerPlayerEntity target : targets) {
+            lowestMax = Math.min(lowestMax, BodyHealthComponent.KEY.get(target).maxHealth(part));
+        }
+        if (!BodyHealthRules.isWithin(lowestMax, value)) {
+            throw OUT_OF_RANGE.create(part.id(), lowestMax, value);
+        }
         for (ServerPlayerEntity target : targets) {
             BodyHealthComponent.KEY.get(target).setHealth(part, value);
         }
+        int shownMax = lowestMax;
         if (targets.size() == 1) {
             Text name = targets.iterator().next().getDisplayName();
             source.sendFeedback(() -> Text.translatableWithFallback(
                     KEY_PREFIX + "set.single",
                     "Set the %s health of %s to %s/%s",
-                    part.id(), name, value, part.maxHealth()
+                    part.id(), name, value, shownMax
             ), true);
         } else {
             source.sendFeedback(() -> Text.translatableWithFallback(
                     KEY_PREFIX + "set.multiple",
                     "Set the %s health of %s players to %s/%s",
-                    part.id(), targets.size(), value, part.maxHealth()
+                    part.id(), targets.size(), value, shownMax
             ), true);
         }
         return targets.size();
@@ -138,6 +167,7 @@ public final class HealthModeCommand {
     private static int reset(ServerCommandSource source, Collection<ServerPlayerEntity> targets) {
         for (ServerPlayerEntity target : targets) {
             BodyHealthComponent.KEY.get(target).restoreAll();
+            BodyConditionService.reset(target);
         }
         if (targets.size() == 1) {
             Text name = targets.iterator().next().getDisplayName();

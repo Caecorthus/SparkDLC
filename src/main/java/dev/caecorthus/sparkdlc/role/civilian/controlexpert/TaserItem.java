@@ -62,9 +62,9 @@ public final class TaserItem extends Item {
             return TypedActionResult.fail(stack);
         }
         double range = ControlExpertRules.taserRange(SparkTraitsApi.getMarksmanRangeMultiplier(ce));
-        // Players the Control Expert may not affect are filtered out before the nearest pick, so they are transparent.
+        // Players the user may not affect are filtered out before the nearest pick, so they are transparent.
         // The shooter aimed at its delayed client view of others, so the server tests their rewound volumes.
-        // 控场专家无法影响的玩家在选取最近者之前就被过滤，因此对射线透明。
+        // 使用者无法影响的玩家在选取最近者之前就被过滤，因此对射线透明。
         // 射手瞄准的是客户端延迟画面中的其他玩家，因此服务端改为检测其回溯后的命中体积。
         ServerPlayerEntity target = ControlExpertTaserTargeting.findTarget(ce, range, serverWorld.getPlayers(),
                 candidate -> ControlExpertTargeting.canAffect(ce, candidate, ControlExpertRules.TASER_ACTION),

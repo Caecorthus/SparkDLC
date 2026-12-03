@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.AttendantRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
+import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerSharedCameras;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
 import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
@@ -113,21 +114,27 @@ public final class TabletChannelResolver {
      * 房门监控：真实局内身份为乘务员（Wathe 死亡后保留身份，因此死亡的乘务员与冻结频道一样保留只读权限），
      * 或当前伪装成乘务员的验尸官（死亡时 CoronerService.afterKill 会清除伪装，权限随之结束）。</p>
      *
-     * <p>Drones: an ALIVE player whose REAL round role is Bomber (a Coroner's Bomber disguise never counts). A dead
-     * Bomber's drones are cleaned up, so the section ends with the life.
-     * 无人机：真实局内身份为炸弹客且仍存活（验尸官的炸弹客伪装不算）。炸弹客死亡后其无人机会被清理，该分区随之结束。</p>
+     * <p>Drones: an ALIVE player whose REAL round role is Bomber (a Coroner's Bomber disguise never counts), or any
+     * alive player who has a drone of their own ({@code DroneService.holdsDrones}: a carried drone item, a placed drone
+     * or a queued return; owner 2026-12-01, a drone works for whoever holds it, and the page is how it is piloted). The
+     * page lists only the viewer's own drones. A dead owner's drones are cleaned up, so the section ends with the life.
+     * 无人机：真实局内身份为炸弹客且仍存活（验尸官的炸弹客伪装不算），或任何拥有自己的无人机的存活玩家（DroneService.holdsDrones：
+     * 随身的无人机物品、已放置的无人机或排队中的归还；所有者 2026-12-01，无人机谁持有谁能用，而驾驶它靠的就是这一页）。页面只列出
+     * 查看者自己的无人机。主人死亡后其无人机会被清理，该分区随之结束。</p>
      *
      * <p>Sabotage: an alive player who may sabotage ({@code SabotageAccess}: the killer network by identity, which
      * keeps it independent of the selected channel, so an Impostor viewing the police channel keeps it).
      * 破坏：可以破坏的存活玩家（SabotageAccess：按身份属于杀手网络，因此与所选频道无关，内鬼查看义警频道时仍保留）。</p>
      *
      * <p>Cameras: an alive player on the police network by identity ({@link #isPoliceNetworkMember}, the predicate of
-     * {@code SeekerTargeting.canWatchCameras}: police-network roles and Impostors), while at least one Seeker camera
-     * stands in the player's world ({@code SeekerSharedCameras.hasAny}). Without a camera there is no section, so a
+     * {@code SeekerTargeting.canWatchCameras}: police-network roles and Impostors), while at least one camera this
+     * player may view stands in the player's world ({@code SeekerSharedCameras.hasAny}: a camera of an owner on the
+     * police channel; one placed by a holder outside the channel never counts). Without a camera there is no section, so a
      * round without a Seeker shows no empty tab and keeps the tab count (and with it the layout mode) it had before.
      * Opening a camera is validated again by the Seeker's session service.
      * 摄像头：按身份属于义警网络的存活玩家（isPoliceNetworkMember，即 SeekerTargeting.canWatchCameras 的谓词：义警网络身份
-     * 与内鬼），且其所在世界至少立着一台搜寻者摄像头（SeekerSharedCameras.hasAny）。没有摄像头就没有该分区，因此没有搜寻者的
+     * 与内鬼），且其所在世界至少立着一台该玩家可以观看的摄像头（SeekerSharedCameras.hasAny：身处义警频道的拥有者的摄像头；
+     * 频道之外的持有者放置的摄像头从不计入）。没有摄像头就没有该分区，因此没有搜寻者的
      * 对局不会出现空标签，标签数量（以及随之而定的布局模式）与此前相同。打开摄像头时由搜寻者的会话服务再次校验。</p>
      */
     public static EnumSet<TabletFeature> features(ServerPlayerEntity player) {
@@ -136,7 +143,8 @@ public final class TabletChannelResolver {
         if (AttendantRules.hasDoorLog(realRole, CoronerService.hasAttendantDisguise(player))) {
             features.add(TabletFeature.DOOR_LOG);
         }
-        if (CoronerRules.isBomber(realRole) && GameFunctions.isPlayerPlayingAndAlive(player)) {
+        if (GameFunctions.isPlayerPlayingAndAlive(player)
+                && (CoronerRules.isBomber(realRole) || DroneService.holdsDrones(player))) {
             features.add(TabletFeature.DRONE);
         }
         if (SabotageAccess.canUse(player)) {

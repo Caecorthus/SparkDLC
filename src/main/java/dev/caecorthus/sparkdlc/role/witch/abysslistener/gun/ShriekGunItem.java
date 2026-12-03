@@ -17,12 +17,12 @@ import net.minecraft.world.World;
 
 /**
  * Abyss Listener Shriek Gun (Taser template): a non-lethal, server-authoritative hitscan that any holder may fire
- * ({@link OffMatchUse}); the binding applies only to match participants. It never joins Wathe's gun tag or gun packet,
- * so no forged client packet can turn it into a lethal shot; vanilla's use-item packet (which carries the aim) is the
- * whole request.
+ * ({@link OffMatchUse}); the gun is bound to its holder's life, never to the role (owner 2026-11-30). It never joins
+ * Wathe's gun tag or gun packet, so no forged client packet can turn it into a lethal shot; vanilla's use-item packet
+ * (which carries the aim) is the whole request.
  * 聆渊者的啸音铳（以电击枪为模板）：非致命、由服务端权威判定的直射道具，任何持有者都可开火（{@link OffMatchUse}）；
- * 绑定只约束对局参与者。它永不加入 Wathe 枪械标签或枪械数据包，因此伪造的客户端数据包无法把它变成致命射击；
- * 原版使用物品数据包（已携带瞄准方向）就是全部请求。
+ * 枪只绑定持有者的生命，从不绑定职业（所有者 2026-11-30）。它永不加入 Wathe 枪械标签或枪械数据包，因此伪造的客户端
+ * 数据包无法把它变成致命射击；原版使用物品数据包（已携带瞄准方向）就是全部请求。
  */
 public final class ShriekGunItem extends Item {
     /**

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.knight;
 
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.doctor4t.wathe.index.WatheSounds;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -18,18 +20,22 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The Knight's cross sword, a knife-style stab that never cools down. Right-click raises it (Wathe's knife prepare
+ * The cross sword of the Knight's loadout, a knife-style stab that never cools down and works only between the two
+ * duelists of a duel, whoever of them holds it (owner 2026-12-02, "只在双方决斗有效"; the rules are
+ * {@link CrossSwordRules}). Right-click raises it (Wathe's knife prepare
  * sound). Releasing after at least {@link #MIN_HOLD_TICKS} (11 ticks, 0.55 s, the same strict threshold as Wathe's
- * knife) makes the Knight's client pick the target from its own view, the way Wathe's knife does: a
- * {@link #STAB_RANGE}-block {@code ProjectileUtil.getCollision} ray whose nearest living player must be the duel
- * target, otherwise nothing is sent. The client then sends {@code sparkdlc:cross_sword_stab}, and
+ * knife) makes the holder's client pick the target from its own view, the way Wathe's knife does: a
+ * {@link #STAB_RANGE}-block {@code ProjectileUtil.getCollision} ray that considers only the other duelist of the
+ * duel the holder is in; with that player not on it, or with a holder who is no duelist, nothing is sent. The client
+ * then sends {@code sparkdlc:cross_sword_stab}, and
  * {@link CrossSwordStabService} revalidates the stab against the server's own release record and positions. Picking on
  * the client keeps moving targets hittable under lag.
- * 骑士的十字剑，刀式刺击，永不冷却。右键举起（Wathe 小刀的蓄力音效）。至少举起 {@link #MIN_HOLD_TICKS}
- * （11 tick，0.55 秒，与 Wathe 小刀同样严格）后松手，由骑士客户端按自身视角选靶，与 Wathe 小刀相同：
- * {@link #STAB_RANGE} 格的 {@code ProjectileUtil.getCollision} 射线上最近的存活玩家必须是决斗目标，否则不发送。
- * 随后客户端发送 {@code sparkdlc:cross_sword_stab}，由 {@link CrossSwordStabService} 依据服务端自己的松手记录与
- * 位置重新校验。在客户端选靶，延迟下移动中的目标依然能被刺中。
+ * 骑士装备中的十字剑，刀式刺击，永不冷却，只在决斗双方之间有效，两人中谁持有都一样（所有者 2026-12-02，“只在双方决斗有效”；
+ * 规则见 {@link CrossSwordRules}）。右键举起（Wathe 小刀的蓄力音效）。至少举起 {@link #MIN_HOLD_TICKS}
+ * （11 tick，0.55 秒，与 Wathe 小刀同样严格）后松手，由持有者的客户端按自身视角选靶，与 Wathe 小刀相同：
+ * {@link #STAB_RANGE} 格的 {@code ProjectileUtil.getCollision} 射线只考虑持有者所在决斗的另一名决斗者；该玩家不在射线上、或
+ * 持有者不是决斗者时不发送。随后客户端发送 {@code sparkdlc:cross_sword_stab}，由 {@link CrossSwordStabService} 依据服务端自己的
+ * 松手记录与位置重新校验。在客户端选靶，延迟下移动中的目标依然能被刺中。
  */
 public final class CrossSwordItem extends Item {
     public static final int MAX_USE_TICKS = 100;
@@ -44,8 +50,12 @@ public final class CrossSwordItem extends Item {
     };
     private static volatile ClientRelease clientRelease = NO_CLIENT_RELEASE;
 
+    /**
+     * Carries the plain click (owner's damage sheet, 2026-11-30) as its main-hand attack damage.
+     * 以主手攻击伤害携带普通左键的伤害（所有者伤害表，2026-11-30）。
+     */
     public CrossSwordItem(Settings settings) {
-        super(settings);
+        super(settings.attributeModifiers(MeleeAttackDamage.attackDamage(BladeRules.CROSS_SWORD_PLAIN_DAMAGE)));
     }
 
     /**
@@ -56,7 +66,11 @@ public final class CrossSwordItem extends Item {
     @Override
     public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
         for (int line = 1; line <= TOOLTIP_LINES; line++) {
-            tooltip.add(Text.translatable("item.sparkdlc.cross_sword.tooltip.line" + line)
+            String key = "item.sparkdlc.cross_sword.tooltip.line" + line;
+            // Line 1 says how to stab: in body-health mode a release only sharpens (BladeTooltips).
+            // 第 1 行说明如何刺出：部位血量模式下松手只是磨刃（BladeTooltips）。
+            tooltip.add(Text.translatable(line == 1
+                            ? dev.caecorthus.sparkdlc.item.blade.BladeTooltips.stabLineKey(key) : key)
                     .formatted(Formatting.GRAY));
         }
         super.appendTooltip(stack, context, tooltip, type);

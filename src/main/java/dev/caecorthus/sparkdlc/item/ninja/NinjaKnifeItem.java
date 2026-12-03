@@ -7,6 +7,9 @@ package dev.caecorthus.sparkdlc.item.ninja;
 
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -30,8 +33,12 @@ public final class NinjaKnifeItem extends Item {
     public static final double MAX_RANGE = 4.0;
     public static final int KNIFE_COOLDOWN_TICKS = 30 * 20;
 
+    /**
+     * Carries the plain click (owner's damage sheet, 2026-11-30) as its main-hand attack damage.
+     * 以主手攻击伤害携带普通左键的伤害（所有者伤害表，2026-11-30）。
+     */
     public NinjaKnifeItem(Settings settings) {
-        super(settings);
+        super(settings.attributeModifiers(MeleeAttackDamage.attackDamage(BladeRules.KUNAI_PLAIN_DAMAGE)));
     }
 
     @Override
@@ -68,11 +75,27 @@ public final class NinjaKnifeItem extends Item {
             return TypedActionResult.pass(stack);
         }
 
+        // Body-health mode (NinjaKnifeBlade): a crow stand-in keeps its outright kill; for a victim the pool covers
+        // the stab is taken here, before the parry can be spent. Where the pool does not apply nothing is asked.
+        // 部位血量模式（NinjaKnifeBlade）：乌鸦替身保持直接击杀；对血量池覆盖的受害者，在格挡可能被消耗之前于此占用这一刺。
+        // 血量池不适用时不询问任何东西。
+        boolean standIn = crowOwner != null;
+        if (NinjaKnifeBlade.refusesStab(attacker, victim, hand, standIn)) {
+            return TypedActionResult.pass(stack);
+        }
         if (SparkTraitsApi.shouldCancelMeleeAttack(attacker, victim, stack)) {
             return TypedActionResult.fail(stack);
         }
-        GameFunctions.killPlayer(victim, true, attacker, SparkDlcDeathReasons.NINJA_KNIFE_KILL);
-        attacker.getItemCooldownManager().set(this, KNIFE_COOLDOWN_TICKS);
+        // The kill call is unchanged and runs only when the blow leaves the pool lethal (or the pool does not apply);
+        // the 30 s cooldown follows only a blow that costs a kill (owner, 2026-11-30: lethal, or absorbed by a
+        // shield). / 击杀调用保持不变，只在这一击使血量池致死（或血量池不适用）时执行；30 秒冷却只跟随付出击杀代价的一击
+        // （所有者，2026-11-30：致命，或被护盾吸收）。
+        BladeStrike.Result blow = NinjaKnifeBlade.strike(attacker, victim, standIn,
+                () -> GameFunctions.killPlayer(victim, true, attacker, SparkDlcDeathReasons.NINJA_KNIFE_KILL));
+        // A blow the victim survived owes the 30 s for a bleed-out of that blow (owner 2026-12-02).
+        // 受害者承受住的一击把这 30 秒欠到因这一击流血而死之时（所有者 2026-12-02）。
+        BladeStrike.whenKillIsPaid(blow, attacker, victim,
+                () -> attacker.getItemCooldownManager().set(this, KNIFE_COOLDOWN_TICKS));
         return TypedActionResult.consume(stack);
     }
 

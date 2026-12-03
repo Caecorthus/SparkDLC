@@ -81,12 +81,24 @@ public final class SherryClient {
      * 先查职业，其他客户端立即返回。
      */
     public static boolean isActiveSherry(@Nullable PlayerEntity player) {
+        return player != null
+                && SherryRules.isSherry(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
+                && isActiveParticipant(player);
+    }
+
+    /**
+     * {@link #isActiveSherry} without the role: the viewer gate of the Detective Badge's outlines. The badge is an item
+     * and works for whoever handed it over (owner 2026-12-01), so its gold outline and the reveal of a dead holder's
+     * killer are drawn for any such viewer, from that viewer's own owner-synced component.
+     * 不含职业的 {@link #isActiveSherry}：侦探徽章描边的观察者门槛。徽章是物品，谁赠出谁生效（所有者 2026-12-01），因此它的
+     * 金色描边与对杀死持有者的凶手的揭示会为任何这样的观察者绘制，数据来自该观察者自己、仅同步给本人的组件。
+     */
+    public static boolean isActiveParticipant(@Nullable PlayerEntity player) {
         if (player == null) {
             return false;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
-        return SherryRules.isSherry(game.getRole(player))
-                && SparkDlcServerConnection.isConfirmedServer()
+        return SparkDlcServerConnection.isConfirmedServer()
                 && game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                 && GameFunctions.isPlayerPlayingAndAlive(player)
                 && !GameFunctions.isPlayerSpectatingOrCreative(player)

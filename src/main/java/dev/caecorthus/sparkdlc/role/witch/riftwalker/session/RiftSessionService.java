@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.witch.riftwalker.session;
 
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -354,6 +355,9 @@ public final class RiftSessionService {
             // Clear, never release: releasing a Wathe knife would stab. / 只清除、绝不释放：释放 Wathe 小刀会触发刺击。
             player.clearActiveItem();
         }
+        // A blade stance outlives the use that raised it, so it is ended whether or not a use is running.
+        // 举刀架势比举起它的那次使用活得更久，因此无论是否正在使用物品都要结束它。
+        BladeStance.end(player);
         player.setSprinting(false);
         if (player.currentScreenHandler != player.playerScreenHandler) {
             player.closeHandledScreen();

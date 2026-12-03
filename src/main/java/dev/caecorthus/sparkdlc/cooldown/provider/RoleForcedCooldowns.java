@@ -970,11 +970,11 @@ public final class RoleForcedCooldowns {
      * 搜寻者小车豁免：SeekerCooldowns 是其冻结的唯一“取最大 + 精确”写入方，只由搜寻者状态机驱动（且只由搜寻者自己的商店缩短），
      * 不向其他功能开放写入。搜寻者摄像头不豁免：它的冷却只是按物品的普通门槛、背后没有状态，而且携带的摄像头在拥有自己的冷却之前
      * 就已经是强制冷却槽位。
-     * The Knight's cross sword is exempt too: it has no cooldown at all, so forced raises must not lock it.
-     * 骑士十字剑同样豁免：它完全没有冷却，强制抬高不得将其锁住。
+     * The cross sword is exempt too: it has no cooldown at all, so forced raises must not lock it.
+     * 十字剑同样豁免：它完全没有冷却，强制抬高不得将其锁住。
      */
     static boolean isExemptItem(Identifier itemId) {
-        // The Knight's cross sword never cools down (spec 无cd). / 骑士十字剑永不冷却（规格“无cd”）。
+        // The cross sword never cools down (spec 无cd). / 十字剑永不冷却（规格“无cd”）。
         return SparkDlcItems.SEEKER_CAR_ID.equals(itemId) || SparkDlcItems.CROSS_SWORD_ID.equals(itemId);
     }
 }

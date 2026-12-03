@@ -65,12 +65,8 @@ public final class BodyPoseHistory {
     static List<BodyPose> recentPoses(@Nullable ServerPlayerEntity shooter, PlayerEntity target) {
         List<BodyPose> poses = new ArrayList<>();
         ArrayDeque<Sample> samples = HISTORY.get(target.getUuid());
-        Sample newest = samples == null ? null : samples.peekFirst();
         RegistryKey<World> world = target.getWorld().getRegistryKey();
-        // The live position with the tracked body yaw: the server's own bodyYaw only trails the head.
-        // 实时位置配合推算出的身体偏航角：服务端自身的 bodyYaw 只会跟随头部。
-        poses.add(BodyHitboxes.poseOf(target, newest != null && newest.world().equals(world)
-                ? newest.pose().bodyYaw() : target.bodyYaw));
+        poses.add(currentPose(target));
         MinecraftServer server = target.getServer();
         if (samples == null || server == null) {
             return poses;
@@ -85,6 +81,21 @@ public final class BodyPoseHistory {
             poses.add(sample.pose());
         }
         return poses;
+    }
+
+    /**
+     * The pose of {@code target} right now, nothing rewound: its live position with the body yaw this recorder
+     * tracks (the server's own {@code bodyYaw} only trails the head), or the entity's own yaw for a player without a
+     * history in this dimension.
+     * {@code target} 此刻的姿态，不做任何回溯：实时位置配合本记录器推算出的身体偏航角（服务端自身的 {@code bodyYaw} 只会跟随
+     * 头部）；在本维度没有历史的玩家取实体自身的偏航角。
+     */
+    static BodyPose currentPose(PlayerEntity target) {
+        ArrayDeque<Sample> samples = HISTORY.get(target.getUuid());
+        Sample newest = samples == null ? null : samples.peekFirst();
+        return BodyHitboxes.poseOf(target, newest != null
+                && newest.world().equals(target.getWorld().getRegistryKey())
+                ? newest.pose().bodyYaw() : target.bodyYaw);
     }
 
     private static void record(MinecraftServer server) {

@@ -21,6 +21,11 @@ import net.minecraft.util.Hand;
  * 射手受控状态（控场专家眩晕、工程师定身、饕餮眩晕、搜寻者远程锁定、绑匪操控、激活的冤魂、支配者序列）、词条拦截、步枪的
  * 物品冷却与至少一发子弹。本枪自己从不写入冷却，因此该事实只可能来自外部锁定（骑士决斗封印、强制冷却）。被接受的子弹执行
  * 共用的步枪即时射线，使用本枪的回放 id，但不画狙击步枪的白色弹道、也不播狙击步枪的击杀确认音。
+ *
+ * <p>Health mode: each round is its own hit of {@link M16A4Rules#ROUND_DAMAGE} on the part it strikes
+ * ({@link M1903A4Combat#fireRifle}), so a shield takes one round of a burst and the next round asks the next shield.</p>
+ * <p>血量模式：每一发都是独立的一击，对其击中的部位造成 {@link M16A4Rules#ROUND_DAMAGE}（{@link M1903A4Combat#fireRifle}），
+ * 因此护盾接下点射中的一发，下一发再询问下一个护盾。</p>
  */
 public final class M16A4Combat {
     private M16A4Combat() {
@@ -60,6 +65,7 @@ public final class M16A4Combat {
                 GameFunctions.isPlayerPlayingAndAlive(shooter) && !shooter.isSpectator()) != OffMatchUse.Mode.MATCH) {
             return;
         }
-        M1903A4Combat.fireRifle(shooter, gun, SparkDlcItems.M16A4_ID, M16A4Rules.RANGE, false, null);
+        M1903A4Combat.fireRifle(shooter, gun, SparkDlcItems.M16A4_ID, M16A4Rules.RANGE, M16A4Rules.ROUND_DAMAGE,
+                false, null);
     }
 }

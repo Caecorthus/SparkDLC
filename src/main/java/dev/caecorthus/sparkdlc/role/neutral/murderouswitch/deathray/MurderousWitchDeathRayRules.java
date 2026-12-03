@@ -25,6 +25,14 @@ public final class MurderousWitchDeathRayRules {
     public static final int INITIAL_COOLDOWN_TICKS = GameConstants.getInTicks(1, 0);
     public static final int MAX_CHARGES = 3;
     public static final double RANGE_BLOCKS = 12.0;
+    /**
+     * Vanilla damage points the ray deals to each player on its line, on the body part it strikes of that player,
+     * through the armour over it, where the body-health pool covers the player (owner's damage sheet, 2026-11-30:
+     * {@code death_ray} hit 12, ×10 body points).
+     * 部位血量池覆盖玩家时，射线对其路径上每名玩家、经其上护甲对所击中部位造成的原版伤害点数（所有者伤害表，2026-11-30：
+     * {@code death_ray} 命中 12，部位伤害为其 10 倍）。
+     */
+    public static final float DAMAGE = 12.0F;
     public static final double PARTICLE_STEP_BLOCKS = 0.35;
     public static final float PARTICLE_SCALE = 1.2f;
 

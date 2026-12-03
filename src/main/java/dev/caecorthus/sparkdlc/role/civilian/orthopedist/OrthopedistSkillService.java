@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.orthopedist;
 
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
-import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -86,9 +85,8 @@ public final class OrthopedistSkillService {
             return;
         }
 
-        HunterPlayerComponent injury = HunterPlayerComponent.KEY.get(target);
         OrthopedistRules.TargetAction action = OrthopedistRules.targetAction(
-                injury.getFractureLayers(),
+                OrthopedistFractures.count(target),
                 target.hasStatusEffect(OrthopedistEffects.boneSetting())
         );
         if (action == OrthopedistRules.TargetAction.REJECT_ALREADY_ACTIVE) {
@@ -100,7 +98,7 @@ public final class OrthopedistSkillService {
         }
 
         String replayAction;
-        if (action == OrthopedistRules.TargetAction.HEAL_FRACTURE && injury.healOneFractureLayer()) {
+        if (action == OrthopedistRules.TargetAction.HEAL_FRACTURE && OrthopedistFractures.healOne(target)) {
             replayAction = ACTION_HEAL_FRACTURE;
         } else {
             target.addStatusEffect(new StatusEffectInstance(

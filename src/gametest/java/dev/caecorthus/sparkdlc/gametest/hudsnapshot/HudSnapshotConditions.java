@@ -1,0 +1,130 @@
+package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
+
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
+import dev.caecorthus.sparkdlc.health.medical.MedicalEffects;
+import java.util.Set;
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.registry.entry.RegistryEntry;
+
+/**
+ * The body conditions an inventory case of {@code ./gradlew runHudSnapshot} gives the player (the moodles on the
+ * 装备 portrait): heavy bleeding on some parts, fractures on some limbs and the input effects. Staged on the server
+ * through the public condition API ({@link HudSnapshotRound#stageConditions}); pain, tremor and the mirror effects then
+ * follow from {@code BodyConditionService}'s own server tick, and the client checks all of it before the picture.
+ * {@code ./gradlew runHudSnapshot} 的背包用例给玩家的伤病状态（“装备”正面像上的状态图标）：若干部位重度出血、若干肢体骨折，以及
+ * 输入效果。在服务端经由公开的伤病接口布置（{@link HudSnapshotRound#stageConditions}）；疼痛、战栗与镜像效果随后由
+ * {@code BodyConditionService} 自身的服务端 tick 跟进，客户端在拍摄前逐项确认。
+ *
+ * @param bleeding  parts that bleed, all at {@link #HEAVY_TIER} / 出血的部位，全部为 {@link #HEAVY_TIER}
+ * @param fractures fractured limbs and feet / 骨折的肢体与脚
+ * @param effects   input effects given with infinite duration / 以无限时长给予的输入效果
+ */
+record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Set<Effect> effects) {
+    /** No condition at all: what every other case expects. / 没有任何伤病：其余所有用例的期望。 */
+    static final HudSnapshotConditions NONE = new HudSnapshotConditions(Set.of(), Set.of(), Set.of());
+
+    /**
+     * Heavy bleeding: the one tier that never stops by itself (minor and moderate stop after 15 and 60 s, longer than
+     * a case may take but not than a whole run).
+     * 重度出血：唯一不会自行止住的等级（小流血与中等出血分别在 15 与 60 秒后止住，比单个用例长，但不比整次运行长）。
+     */
+    static final int HEAVY_TIER = 3;
+
+    /**
+     * The input effects a case can give; the mirror effects are the service's alone.
+     * 用例可以给予的输入效果；镜像效果只由服务给出。
+     */
+    enum Effect {
+        SEDATION, LAST_STAND, FEAR, BLOODLUST, VIGOR;
+
+        /** Looked up when used: the effects are registered by the mod initializer. / 使用时才查找：效果由模组初始化器注册。 */
+        RegistryEntry<StatusEffect> entry() {
+            return switch (this) {
+                case SEDATION -> BodyConditionEffects.sedation();
+                case LAST_STAND -> BodyConditionEffects.lastStand();
+                case FEAR -> BodyConditionEffects.fear();
+                case BLOODLUST -> BodyConditionEffects.bloodlust();
+                case VIGOR -> MedicalEffects.vigor();
+            };
+        }
+    }
+
+    HudSnapshotConditions {
+        bleeding = Set.copyOf(bleeding);
+        fractures = Set.copyOf(fractures);
+        effects = Set.copyOf(effects);
+        for (BodyPart limb : fractures) {
+            if (!BodyConditionRules.isLimb(limb) && !foot(limb)) {
+                throw new IllegalArgumentException("only a limb or a foot can be fractured, not " + limb);
+            }
+        }
+    }
+
+    /** Heavy bleeding on {@code parts}, nothing else yet. / {@code parts} 重度出血，其余暂无。 */
+    static HudSnapshotConditions heavyBleeding(BodyPart... parts) {
+        return new HudSnapshotConditions(Set.of(parts), Set.of(), Set.of());
+    }
+
+    HudSnapshotConditions fractured(BodyPart... limbs) {
+        return new HudSnapshotConditions(bleeding, Set.of(limbs), effects);
+    }
+
+    HudSnapshotConditions with(Effect... given) {
+        return new HudSnapshotConditions(bleeding, fractures, Set.of(given));
+    }
+
+    boolean none() {
+        return bleeding.isEmpty() && fractures.isEmpty() && effects.isEmpty();
+    }
+
+    /** The worst bleeding tier the player ends up with. / 玩家最终最严重的出血等级。 */
+    int tier() {
+        return bleeding.isEmpty() ? 0 : HEAVY_TIER;
+    }
+
+    /** The bleeding tier {@code part} ends up with (bleeding is per part). / {@code part} 最终的出血等级（出血按部位计）。 */
+    int tier(BodyPart part) {
+        return bleeding.contains(part) ? HEAVY_TIER : 0;
+    }
+
+    /** Sedation or Last Stand, as {@code BodyConditions.isSedated} reads them. / 镇静或背水一战，与 {@code BodyConditions.isSedated} 一致。 */
+    boolean sedated() {
+        return effects.contains(Effect.SEDATION) || effects.contains(Effect.LAST_STAND);
+    }
+
+    /**
+     * Pain follows a fracture unless sedated. The case's health has no part at 0 ({@code HudSnapshotCase} refuses
+     * one), so no destroyed limb or stomach adds to it.
+     * 有骨折且未镇静即有疼痛。用例的血量没有为 0 的部位（{@code HudSnapshotCase} 拒绝这种用例），因此不会有损毁的肢体或胃部额外
+     * 带来疼痛。
+     */
+    boolean pain() {
+        return !sedated() && !fractures.isEmpty();
+    }
+
+    /**
+     * Tremor follows Fear at once, or 200 ticks of pain, unless sedated.
+     * 恐惧立即带来战栗，持续疼痛 200 刻亦然；镇静时都没有。
+     */
+    boolean tremor() {
+        return !sedated() && (effects.contains(Effect.FEAR) || pain());
+    }
+
+    boolean brokenArm() {
+        return fractures.stream().anyMatch(BodyConditionRules::isArm);
+    }
+
+    boolean brokenLeg() {
+        return fractures.stream().anyMatch(BodyConditionRules::isLeg);
+    }
+
+    boolean brokenFoot() {
+        return fractures.stream().anyMatch(HudSnapshotConditions::foot);
+    }
+
+    private static boolean foot(BodyPart part) {
+        return part == BodyPart.LEFT_FOOT || part == BodyPart.RIGHT_FOOT;
+    }
+}

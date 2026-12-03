@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.entity.DroneEntity;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
+import dev.caecorthus.sparkdlc.item.grenade.BlastVictims;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
@@ -38,6 +39,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.agmas.noellesroles.Noellesroles;
@@ -194,7 +196,7 @@ public final class DroneCombatService {
             int charge = drone.charge();
             drone.discard();
             if (ownerUuid != null) {
-                // Core makes this a no-op for a dead/offline/non-Bomber owner. / 主人死亡/离线/非炸弹客时核心不会返还。
+                // Core makes this a no-op for a dead or offline owner. / 主人死亡或离线时核心不会返还。
                 DroneService.returnGrenadeDrone(world, ownerUuid, charge, DroneRules.GRENADE_LOST_COOLDOWN_TICKS);
             }
         } finally {
@@ -237,8 +239,10 @@ public final class DroneCombatService {
             recordDetonated(world, ownerUuid);
             List<ServerPlayerEntity> candidates = List.copyOf(
                     world.getPlayers(GameFunctions::isPlayerAliveAndSurvival));
-            for (ServerPlayerEntity victim : GrenadeBlastService.filterVictims(world, drone, candidates,
-                    DroneRules.BOMB_BLAST_RADIUS)) {
+            // The rays of the blast are cast here, once, before anyone is hurt. / 爆炸的射线在此一次性投出，早于任何人受伤。
+            BlastVictims victims = GrenadeBlastService.victims(world, drone, candidates,
+                    DroneRules.BOMB_BLAST_RADIUS);
+            for (ServerPlayerEntity victim : victims.all()) {
                 if (!roundId.equals(DroneService.currentRoundId(world))) {
                     break;
                 }
@@ -250,8 +254,15 @@ public final class DroneCombatService {
                     // 才发放炸弹赏金，因此直接传入该字段（调用时读取）。
                     // The blast scope tells this drone blast from the Bomber's carried bomb (same reason) and lets a
                     // Bodyguard's shield face it. / 爆炸作用域把无人机爆炸与炸弹客随身炸弹（同一死因）区分开，并让保镖的盾按爆炸点判定方向。
-                    AttackOriginScope.runBlast(center, () ->
-                            GameFunctions.killPlayer(victim, true, owner, Noellesroles.DEATH_REASON_BOMB));
+                    // A victim the body-health pool covers takes the rays as body damage first and reaches this
+                    // same kill call (same owner, same reason instance) only if that leaves the pool lethal
+                    // (BlastVictims.settle); anyone else is killed as before. The body damage lands inside the blast
+                    // scope too. / 部位血量池覆盖的受害者先以部位伤害承受射线，只有血量池因此进入致死状态才走到这同一个
+                    // 击杀调用（同一主人、同一死因实例）；其余受害者照旧被击杀。部位伤害同样在爆炸作用域内落下。
+                    Identifier bombReason = Noellesroles.DEATH_REASON_BOMB;
+                    AttackOriginScope.runBlast(center, () -> victims.settle(victim,
+                            DroneRules.BOMB_BLAST_RAY_DAMAGE, owner, bombReason,
+                            () -> GameFunctions.killPlayer(victim, true, owner, bombReason)));
                 }
             }
             if (roundId.equals(DroneService.currentRoundId(world))) {
@@ -331,10 +342,13 @@ public final class DroneCombatService {
 
     /**
      * Left-click weapon test from the item itself, never live attributes (Strength would turn fists into weapons):
-     * id whitelist, Wathe knives, swords/axes/mace/trident, or a positive ADD_VALUE main-hand attack-damage modifier;
+     * id whitelist, Wathe knives, swords/axes/mace/trident, or a positive ADD_VALUE main-hand attack-damage modifier
+     * (a melee weapon of the damage sheet carries its body hit there, {@code health.MeleeAttackDamage}: the tomahawk's
+     * and the lightsaber's count, the Cross Sword's and the Swordfish's plain clicks, below a bare hand, do not);
      * pickaxes, shovels and hoes never count.
      * 仅依据物品本身判断左键武器，绝不读取实时属性（力量效果会让空手变成武器）：id 白名单、Wathe 刀、剑/斧/重锤/三叉戟，
-     * 或主手正值 ADD_VALUE 攻击伤害修饰；镐、锹、锄永远不算。
+     * 或主手正值 ADD_VALUE 攻击伤害修饰（伤害表中的近战武器在此携带其部位受击，{@code health.MeleeAttackDamage}：战术斧与光剑的算，
+     * 十字剑与剑鱼低于空手的普通左键不算）；镐、锹、锄永远不算。
      */
     public static boolean isMeleeWeapon(ItemStack stack) {
         if (stack == null || stack.isEmpty()

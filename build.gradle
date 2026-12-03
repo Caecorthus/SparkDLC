@@ -83,12 +83,17 @@ loom {
         // fakes a running murder round on the integrated server, saves one PNG (plus a 2x crop of the top-left
         // corner) per case to build/run/hudSnapshot/snapshots and closes the game; the exit code is non-zero when a
         // case was not saved. `-PhudSnapshotCases=a,b` runs a subset, `-PhudSnapshotBackdrop=mid|sky|dark` picks
-        // what is behind the HUD (a mid-tone wall by default). Not a check: nothing here is named `verify*`.
+        // what is behind the HUD (a mid-tone wall by default). The `inv_` cases open Wathe's in-round inventory screen
+        // instead and save the whole window, at GUI scale 3 (427x240) and again at 2 (`<case>@2`, 640x360);
+        // `-PhudSnapshotCases=hud` or `=inv` picks either group, and a name ending in `*` is a prefix
+        // (`'-PhudSnapshotCases=inv_conditions*'`, quoted for zsh). Not a check: nothing here is named `verify*`.
         // 仅供开发使用的对局左上角 HUD 截图（gametest 的 `hudsnapshot` 包）：`./gradlew runHudSnapshot` 在独立运行目录中
         // 启动真实的 1280x720 客户端，创建一次性虚空世界，在内置服务器上伪造一局进行中的谋杀对局，为每个用例保存一张 PNG
         // （外加左上角的 2 倍裁剪图）到 build/run/hudSnapshot/snapshots，然后自行关闭；有用例未保存时退出码非零。
         // `-PhudSnapshotCases=a,b` 只运行部分用例，`-PhudSnapshotBackdrop=mid|sky|dark` 选择 HUD 背后的内容（默认是中间调
-        // 的墙）。它不是校验：这里没有任何以 `verify` 命名的东西。
+        // 的墙）。`inv_` 用例改为打开 Wathe 的局内背包界面并保存整个窗口，GUI 缩放 3（427x240）一次、缩放 2（`<用例>@2`，
+        // 640x360）再一次；`-PhudSnapshotCases=hud` 或 `=inv` 选择其中一组，以 `*` 结尾的名称按前缀匹配
+        // （`'-PhudSnapshotCases=inv_conditions*'`，zsh 中需加引号）。它不是校验：这里没有任何以 `verify` 命名的东西。
         hudSnapshot {
             client()
             configName = "HUD Snapshot"
@@ -219,6 +224,12 @@ dependencies {
     // 因此编译期也需要。
     modCompileOnly "maven.modrinth:midnightlib:${project.midnightlib_version}"
     modRuntimeOnly "maven.modrinth:midnightlib:${project.midnightlib_version}"
+
+    // Blood - Wathe is required on the client (its blood particle drips from bleeding players, client.health.condition)
+    // and is a client-only mod, so it is on the client source set alone: common code never names it.
+    // Blood - Wathe 在客户端为必需（流血玩家滴落的血滴用的是它的血液粒子，client.health.condition），且它是仅客户端模组，
+    // 因此只加在客户端源码集上：公共代码从不引用它。
+    modClientImplementation "maven.modrinth:wathe-blood:${project.wathe_blood_version}"
 
     // Simple Voice Chat is optional at runtime: only the "voicechat" entrypoints touch its API.
     // Simple Voice Chat 在运行时可选：只有 "voicechat" 入口会接触它的 API。

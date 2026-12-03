@@ -25,13 +25,14 @@ public final class TimeStealerTargeting {
     }
 
     /**
-     * Use gate (plan §2): the round is exactly ACTIVE (not merely running), the user is exactly the Time Stealer
-     * whatever their effective faction (owner decision 2026-10-05 replaces Q10: a Conscience Time Stealer uses the
-     * Clock too), alive and not a spectator, the authoritative {@code ClockReadyAt} tick has passed, not silenced by
+     * Use gate (plan §2): the round is exactly ACTIVE (not merely running), the user is alive and not a spectator, the
+     * authoritative {@code ClockReadyAt} tick of the user's own component has passed, the user is not silenced by
      * NoellesRoles or traits, and traits allow the weapon action. A failed NoellesRoles silence read adds no block.
-     * 使用判定（计划 §2）：对局恰为 ACTIVE（而非仅在进行中）；使用者精确为窃时者，不论有效阵营（所有者决定 2026-10-05
-     * 取代 Q10：善良窃时者同样能使用时钟）；存活且非旁观；权威的 {@code ClockReadyAt} tick 已到；未被 NoellesRoles 或
-     * 词条沉默；词条允许该武器动作。读取 NoellesRoles 沉默状态失败时不附加限制。
+     * The holder's role and faction are never read (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"): whoever holds
+     * the Clock uses it.
+     * 使用判定（计划 §2）：对局恰为 ACTIVE（而非仅在进行中）；使用者存活且非旁观；使用者自身组件中权威的
+     * {@code ClockReadyAt} tick 已到；未被 NoellesRoles 或词条沉默；词条允许该武器动作。读取 NoellesRoles 沉默状态失败时
+     * 不附加限制。从不读取持有者的职业与阵营（所有者 2026-12-01，“凡是单独作为物品永远不绑定角色”）：谁持有时钟谁就能用。
      */
     public static boolean canUse(ServerPlayerEntity user, ItemStack clock) {
         return user != null && clock != null && isClockReady(user) && canUseWhenReady(user, clock);
@@ -63,10 +64,12 @@ public final class TimeStealerTargeting {
     }
 
     /**
-     * Gift Watch use gate (owner decision 2026-10-05): the Clock's gates with its own {@code GiftReadyAt} cooldown, plus
-     * a Conscience holder ({@link TimeStealerRules#holdsGiftWatch}), so a stray copy in anyone else's hands does nothing.
-     * 赠时怀表使用判定（所有者决定 2026-10-05）：时钟的各项判定，使用其独立的 {@code GiftReadyAt} 冷却，并要求持有者为
-     * 善良窃时者（{@link TimeStealerRules#holdsGiftWatch}），因此落到其他人手里的残留副本不起作用。
+     * Gift Watch use gate (owner decision 2026-10-05): the Clock's gates with its own {@code GiftReadyAt} cooldown.
+     * Since the owner's 2026-12-01 rule the holder's role and faction are not read: the watch is granted only to a
+     * Conscience Time Stealer ({@link TimeStealerRules#holdsGiftWatch}), but whoever holds one uses it.
+     * 赠时怀表使用判定（所有者决定 2026-10-05）：时钟的各项判定，使用其独立的 {@code GiftReadyAt} 冷却。按所有者
+     * 2026-12-01 的规则不再读取持有者的职业与阵营：怀表只发给善良窃时者（{@link TimeStealerRules#holdsGiftWatch}），
+     * 但谁持有谁就能用。
      */
     public static boolean canUseGift(ServerPlayerEntity user, ItemStack watch) {
         return user != null && watch != null && isGiftReady(user) && canUseGiftWhenReady(user, watch);
@@ -102,8 +105,6 @@ public final class TimeStealerTargeting {
         GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
         return usable(
                 game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
-                TimeStealerRules.holdsGiftWatch(TimeStealerRules.isTimeStealer(game.getRole(user)),
-                        SparkFactionApi.resolveEffectiveFaction(user, game)),
                 () -> GameFunctions.isPlayerPlayingAndAlive(user) && !user.isSpectator(),
                 () -> NoellesSilenceBridge.isSilenced(user),
                 () -> SparkTraitsApi.isRoleSkillBlocked(user),
@@ -124,7 +125,6 @@ public final class TimeStealerTargeting {
         GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
         return usable(
                 game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
-                TimeStealerRules.isTimeStealer(game.getRole(user)),
                 () -> GameFunctions.isPlayerPlayingAndAlive(user) && !user.isSpectator(),
                 () -> NoellesSilenceBridge.isSilenced(user),
                 () -> SparkTraitsApi.isRoleSkillBlocked(user),
@@ -132,11 +132,10 @@ public final class TimeStealerTargeting {
     }
 
     /** Pure gate; later seams are consulted only after every earlier one passed. / 纯判定；前序条件全部通过后才查询后续接缝。 */
-    static boolean usable(boolean active, boolean timeStealer, BooleanSupplier aliveParticipant,
+    static boolean usable(boolean active, BooleanSupplier aliveParticipant,
                           BooleanSupplier noellesSilenced, BooleanSupplier roleSkillBlocked,
                           BooleanSupplier weaponActionBlocked) {
         return active
-                && timeStealer
                 && aliveParticipant.getAsBoolean()
                 && !noellesSilenced.getAsBoolean()
                 && !roleSkillBlocked.getAsBoolean()

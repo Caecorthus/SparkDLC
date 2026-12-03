@@ -4,6 +4,9 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHitOutcome;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertTaserTargeting;
@@ -50,16 +53,22 @@ import java.util.List;
  * eye ray of {@link SphinxHaoRules#GUN_RANGE} cut at the first block, nearest eligible player against lag-compensated
  * volumes, then nearest wins against Raven Form crows, Magician puppets and the Seeker / Partygoer / drone seam
  * ({@link #resolve}). A hit (a crow's owner included) is ONE non-forced {@code killPlayer} with
- * {@link SparkDlcDeathReasons#SPHINX_HAO_FIST}, so every shield, veto and trait interception applies. The shooter
- * then gets the KILL or NO_KILL effects ({@link SphinxHaoGunRules#effects}); hao is paid only through
- * {@link SphinxHaoPlayerComponent#addHao}. No innocent-shot punishment, no mood cost (not a Wathe gun).
+ * {@link SparkDlcDeathReasons#SPHINX_HAO_FIST}, so every shield, veto and trait interception applies; in health mode
+ * it is a hit on the body part the ray strikes, and that kill runs only if the hit leaves the pool lethal
+ * ({@link #strike}). The shooter then gets the KILL, WOUNDED or NO_KILL effects ({@link SphinxHaoGunRules#effects});
+ * hao is paid only through
+ * {@link SphinxHaoPlayerComponent#addHao}, and only to a Sphinx Hao (the role's own purse). No innocent-shot
+ * punishment, no mood cost (not a Wathe gun). The gun works for whoever holds it (owner 2026-12-01: a standalone item
+ * is never bound to a role): load, dry click and shot never read the shooter's role.
  * 「“手”枪」的服务端部分（所有者规格 2026-11-17）：装填、空响与拳头射击。射击是沿射手瞄准方向（原版已应用使用数据包的朝向）的
  * 服务端权威即时射线：与电击枪相同的眼睛射线，长 {@link SphinxHaoRules#GUN_RANGE}、在第一个方块处截断，对延迟补偿后的体积
  * 选取最近的合格玩家，然后与化鸦乌鸦、魔术师皮套及搜寻者 / 派对客 / 无人机接缝比较最近者（{@link #resolve}）。命中（含乌鸦的主人）
  * 即一次以 {@link SparkDlcDeathReasons#SPHINX_HAO_FIST}
- * 进行的非强制 {@code killPlayer}，因此所有护盾、否决与词条拦截都生效。随后射手获得击杀或未击杀效果
- * （{@link SphinxHaoGunRules#effects}）；豪度值只经 {@link SphinxHaoPlayerComponent#addHao} 支付。没有误杀惩罚，也不扣理智
- * （不是 Wathe 枪械）。
+ * 进行的非强制 {@code killPlayer}，因此所有护盾、否决与词条拦截都生效；血量模式下它是对射线击中的身体部位的一击，只有这一击
+ * 让血量池进入致死状态才执行该击杀（{@link #strike}）。随后射手获得击杀、负伤或未击杀效果
+ * （{@link SphinxHaoGunRules#effects}）；豪度值只经 {@link SphinxHaoPlayerComponent#addHao} 支付，且只付给狮身豪（职业自己的
+ * 钱包）。没有误杀惩罚，也不扣理智（不是 Wathe 枪械）。这把枪谁持有谁能用（所有者 2026-12-01：单独作为物品的东西永远不绑定
+ * 角色）：装填、空响与射击从不读取射手的职业。
  */
 public final class SphinxHaoGunService {
     static final String NO_AMMO_KEY = "message.sparkdlc.sphinx_hao_hand_gun.no_ammo";
@@ -73,18 +82,18 @@ public final class SphinxHaoGunService {
     }
 
     /**
-     * Both sides: only a playing, living, non-spectator Sphinx Hao. The server also refuses a holder another authority
-     * holds (stun, Seeker remote view, Kidnapper control, active Wraith); the client only predicts the role gate.
-     * 双端：只有在局、存活、非旁观的狮身豪。服务端还会拒绝被其他机制控制的持有者（眩晕、搜寻者远程视角、绑匪操控、激活的冤魂）；
-     * 客户端只预测职业门槛。
+     * Both sides: any playing, living, non-spectator holder, whatever the role (owner 2026-12-01). The server also
+     * refuses a holder another authority holds (stun, Seeker remote view, Kidnapper control, active Wraith); the client
+     * only predicts the playing-and-alive gate.
+     * 双端：任何在局、存活、非旁观的持有者，不论职业（所有者 2026-12-01）。服务端还会拒绝被其他机制控制的持有者（眩晕、
+     * 搜寻者远程视角、绑匪操控、激活的冤魂）；客户端只预测“在局且存活”这一门槛。
      */
     public static boolean mayUse(@Nullable PlayerEntity user) {
         if (user == null) {
             return false;
         }
         boolean held = user instanceof ServerPlayerEntity server && isHeld(server);
-        return SphinxHaoGunRules.mayUse(SphinxHaoParticipation.isSphinxHao(user),
-                GameFunctions.isPlayerPlayingAndAlive(user), user.isSpectator(), held);
+        return SphinxHaoGunRules.mayUse(GameFunctions.isPlayerPlayingAndAlive(user), user.isSpectator(), held);
     }
 
     private static boolean isHeld(ServerPlayerEntity player) {
@@ -171,17 +180,23 @@ public final class SphinxHaoGunService {
         GameRecordManager.recordItemUse(shooter, SphinxHaoRules.HAND_GUN_ID, target, extra);
 
         SphinxHaoGunRules.Outcome outcome = target == null
-                ? SphinxHaoGunRules.Outcome.NO_KILL : strike(shooter, target, game);
+                ? SphinxHaoGunRules.Outcome.NO_KILL : strike(shooter, target, game, start, rayEnd, hit.outright());
         reward(shooter, outcome);
     }
 
     /**
      * What the fist met and where it stopped. {@code victim} is the player to kill (a crow's owner included), null for a
-     * miss or an absorbed shot; {@code struck} picks the arrival thump (a player, a crow or a puppet).
+     * miss or an absorbed shot; {@code struck} picks the arrival thump (a player, a crow or a puppet); {@code outright}
+     * is true when the victim was reached through a Raven Form crow, whose owner the fist kills outright, also in
+     * health mode, as the knife does (a stand-in keeps its outcome on the pool).
      * 拳头碰到了什么、停在哪里。{@code victim} 为要击杀的玩家（含乌鸦的主人），未命中或被吸收时为 null；{@code struck} 决定到达
-     * 时的击打声（玩家、乌鸦或皮套）。
+     * 时的击打声（玩家、乌鸦或皮套）；受害者是经由化鸦乌鸦命中时 {@code outright} 为 true，拳头直接击杀其主人，血量模式下亦然，
+     * 与小刀一致（替身在血量池上保持其结果）。
      */
-    record Hit(@Nullable ServerPlayerEntity victim, Vec3d stop, boolean struck) {
+    record Hit(@Nullable ServerPlayerEntity victim, Vec3d stop, boolean struck, boolean outright) {
+        Hit(@Nullable ServerPlayerEntity victim, Vec3d stop, boolean struck) {
+            this(victim, stop, struck, false);
+        }
     }
 
     /**
@@ -201,7 +216,7 @@ public final class SphinxHaoGunService {
         BlackRavenCrowHits.ShotgunHit crow = BlackRavenCrowHits.onSphinxHaoFistFired(shooter, picked, start, rayEnd,
                 SphinxHaoGunRules.HIT_MARGIN);
         if (crow != null) {
-            return new Hit(crow.owner(), along(start, rayEnd, Math.sqrt(crow.entryDistanceSquared())), true);
+            return new Hit(crow.owner(), along(start, rayEnd, Math.sqrt(crow.entryDistanceSquared())), true, true);
         }
         MagicianPlaybackEntity puppet = MagicianPuppetHits.sphinxHaoFistPuppetOnRay(shooter, picked, start, rayEnd);
         if (puppet != null) {
@@ -240,26 +255,52 @@ public final class SphinxHaoGunService {
 
     /**
      * One non-forced kill; KILL only when the victim was alive before, is dead after, and no trait intercepted
-     * the death. / 一次非强制击杀；只有受害者此前存活、之后死亡且词条未拦截死亡时才算击杀。
+     * the death. Where the body-health pool covers the victim and the fist did not reach it through a crow
+     * ({@code outright}), the fist is a hit of {@link SphinxHaoGunRules#FIST_DAMAGE} on the part the ray
+     * {@code start → rayEnd} strikes (rewound for the shooter as the pick was), through the armour over it, coming
+     * from the shooter's eyes; the shields and immunities answer it first, the victim shows the hurt only when it
+     * lands, and the same kill runs only if it leaves the pool lethal. A wound the victim survives is
+     * {@link SphinxHaoGunRules.Outcome#WOUNDED} (owner 2026-11-30).
+     * 一次非强制击杀；只有受害者此前存活、之后死亡且词条未拦截死亡时才算击杀。部位血量池覆盖受害者、且拳头不是经由乌鸦命中
+     * （{@code outright}）时，拳头是对射线 {@code start → rayEnd} 击中的部位（与选取目标时一样按射手回溯）造成
+     * {@link SphinxHaoGunRules#FIST_DAMAGE} 的一击，经其上的护甲，来自射手的眼睛；护盾与免疫先行作答，只有落下时受害者才有受击
+     * 表现，只有血量池因此进入致死状态才执行同一次击杀。受害者存活下来的伤势为 {@link SphinxHaoGunRules.Outcome#WOUNDED}
+     * （所有者 2026-11-30）。
      */
     private static SphinxHaoGunRules.Outcome strike(ServerPlayerEntity shooter, ServerPlayerEntity victim,
-                                                    GameWorldComponent game) {
+                                                    GameWorldComponent game, Vec3d start, Vec3d rayEnd,
+                                                    boolean outright) {
         boolean aliveBefore = GameFunctions.isPlayerPlayingAndAlive(victim);
-        GameFunctions.killPlayer(victim, true, shooter, SparkDlcDeathReasons.SPHINX_HAO_FIST);
+        Runnable kill = () -> GameFunctions.killPlayer(victim, true, shooter, SparkDlcDeathReasons.SPHINX_HAO_FIST);
+        if (outright || !BodyDamageService.applies(victim)) {
+            kill.run();
+            return SphinxHaoGunRules.outcome(true, aliveBefore, game.isPlayerDead(victim.getUuid()),
+                    SparkTraitsApi.isLastStandDeathIntercepted(victim));
+        }
+        ServerWorld world = shooter.getServerWorld();
+        BodyHitOutcome landed = BodyDamageService.land(BodyHit
+                .of(victim, world.getDamageSources().playerAttack(shooter), shooter,
+                        SparkDlcDeathReasons.SPHINX_HAO_FIST)
+                .onRay(shooter, start, rayEnd, SphinxHaoGunRules.FIST_DAMAGE)
+                .onLanding(() -> world.sendEntityDamage(victim, world.getDamageSources().generic()))
+                .build(), kill);
         return SphinxHaoGunRules.outcome(true, aliveBefore, game.isPlayerDead(victim.getUuid()),
-                SparkTraitsApi.isLastStandDeathIntercepted(victim));
+                SparkTraitsApi.isLastStandDeathIntercepted(victim), landed == BodyHitOutcome.WOUNDED);
     }
 
     /**
-     * The shooter's effects, only while it is still a living participant (a retaliation may have killed it).
-     * 射手的效果，仅在其仍是存活参与者时施加（反噬可能已杀死射手）。
+     * The shooter's effects, only while it is still a living participant (a retaliation may have killed it). Speed,
+     * Glowing and the miss line are the gun's and go to any shooter; hao is the Sphinx Hao's own resource (its shop
+     * currency, like a role's bounty), so only a Sphinx Hao is paid it.
+     * 射手的效果，仅在其仍是存活参与者时施加（反噬可能已杀死射手）。速度、发光与打空提示属于这把枪，任何射手都会获得；
+     * 豪度值是狮身豪自己的资源（其商店货币，与职业赏金同类），因此只付给狮身豪。
      */
     private static void reward(ServerPlayerEntity shooter, SphinxHaoGunRules.Outcome outcome) {
         if (!GameFunctions.isPlayerPlayingAndAlive(shooter) || shooter.isSpectator()) {
             return;
         }
         SphinxHaoGunRules.ShooterEffects effects = SphinxHaoGunRules.effects(outcome);
-        if (effects.hao() > 0) {
+        if (effects.hao() > 0 && SphinxHaoParticipation.isSphinxHao(shooter)) {
             SphinxHaoPlayerComponent.KEY.get(shooter).addHao(effects.hao());
         }
         // No particles: the Glowing outline is the owner's tell, not a Speed swirl. / 无粒子：所有者要的破绽是发光轮廓。

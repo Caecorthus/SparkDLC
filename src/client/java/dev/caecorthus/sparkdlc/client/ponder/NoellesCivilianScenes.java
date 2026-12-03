@@ -853,12 +853,12 @@ final class NoellesCivilianScenes {
 
     /**
      * Bodyguard's Democracy Shield (SparkDLC DemocracyShieldItem, BodyguardShieldService, BodyguardRules,
-     * BodyguardProtectionService and ProtectionRules; vanilla BLOCK pose): 100 coins, raised only by a Bodyguard,
+     * BodyguardProtectionService and ProtectionRules; vanilla BLOCK pose): 100 coins, raised by whoever holds it,
      * main-hand hold right-click for up to 10 s at 30% walking speed. After 5 ticks it stops kills from the front half
      * circle (vanilla's shield arc on the head yaw; a knife only from within 5 blocks) with the shield-block sound and
      * no particles, costing stamina; when the stamina cannot pay, the block still lands and the shield breaks for 30 s.
      * Attacks from behind or the side are not blocked. Lowering it costs 3 ticks of cooldown per raised tick (1-30 s).
-     * 保镖的民主盾牌：100 金币，只有保镖能举，主手按住右键最多举 10 秒，举着时移速降到 30%。举起 5 tick 后挡下来自前方
+     * 保镖的民主盾牌：100 金币，谁拿到都能举，主手按住右键最多举 10 秒，举着时移速降到 30%。举起 5 tick 后挡下来自前方
      * 半圆的击杀（按头部朝向判定的原版盾牌范围；刀需在 5 格内），只有格挡声、没有粒子，并消耗体力；体力不够时这一下照样
      * 挡住，但盾被打破、冷却 30 秒。背后和侧面的攻击挡不住。放下后每举 1 tick 冷却 3 tick（1～30 秒）。
      */
@@ -872,7 +872,7 @@ final class NoellesCivilianScenes {
                 guardSpot, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, guard, shield);
         scene.idle(15);
-        SceneCaptions.keyframeCaption(scene, 75, "保镖还能花 100 金币买【民主盾牌】，只有保镖举得起来");
+        SceneCaptions.keyframeCaption(scene, 75, "保镖还能花 100 金币买【民主盾牌】，谁拿到都能举");
         scene.idle(30);
         Vec3d frontStart = new Vec3d(1.0, 1, 6.0);
         Vec3d frontSpot = new Vec3d(1.6, 1, 5.4);

@@ -178,6 +178,9 @@ public final class UsecRifleFireService {
         double stop = reach;
         ServerPlayerEntity victim = null;
         Double victimDistance = null;
+        // A crow's owner is killed outright, also in health mode (the knife's precedent for a stand-in).
+        // 乌鸦的主人被直接击杀，血量模式下亦然（小刀对替身的先例）。
+        boolean outright = false;
         double puppetEnd = MagicianPuppetHits.onUsecRifleFired(player, rifle, path.points(), reach);
         if (puppetEnd < reach) {
             stop = puppetEnd;
@@ -188,6 +191,7 @@ public final class UsecRifleFireService {
             } else if (crow != null) {
                 victim = BlackRavenCrowTargets.substitute(crow.target());
                 victimDistance = crow.distance();
+                outright = true;
             } else if (hit != null) {
                 victim = hit.player();
                 victimDistance = hit.distance();
@@ -196,7 +200,7 @@ public final class UsecRifleFireService {
         GameRecordManager.recordItemUse(player, UsecReplay.RECORD_ID, victim,
                 UsecReplay.fireData(ammo, penetratedBefore(trace, stop), victimDistance, isScoped(player)));
         if (victim != null) {
-            UsecFirePunishment.killAndPunish(player, victim, ammo);
+            UsecFirePunishment.killAndPunish(player, victim, ammo, path, victimDistance, outright);
         }
         return stop;
     }

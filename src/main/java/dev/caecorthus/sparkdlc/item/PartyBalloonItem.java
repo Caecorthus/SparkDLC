@@ -15,9 +15,10 @@ import java.util.List;
 
 /**
  * The Party Animal's Party Balloon (派对气球): right-click a player within 3 blocks to slip them a balloon without their
- * knowing. All rules live in {@link PartyBalloonService}; one balloon is consumed only when it was given.
+ * knowing. All rules live in {@link PartyBalloonService}; one balloon is consumed only when it was given. Any living
+ * holder may give one, whatever the role (owner 2026-11-30).
  * 派对狂的派对气球：右键 3 格内的玩家，神不知鬼不觉地把气球塞给对方。规则全部位于 {@link PartyBalloonService}；只有塞出去时
- * 才消耗一个。
+ * 才消耗一个。任何存活的持有者都能塞，不论身份（所有者 2026-11-30）。
  */
 public final class PartyBalloonItem extends Item {
     public PartyBalloonItem(Settings settings) {

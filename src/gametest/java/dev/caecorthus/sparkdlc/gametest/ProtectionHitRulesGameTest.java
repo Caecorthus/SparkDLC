@@ -18,6 +18,7 @@ import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearItems;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearRules;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.BearRicochetService;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterCowardiceComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldComponent;
@@ -67,6 +68,7 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
@@ -141,14 +143,16 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
     // ---- Immunities / 免疫 ----
 
     /**
-     * Last Escape, both sides: a knife stab at a victim in its window is refused (the knife does not cool down, the
-     * stance goes on, the pool is whole) and lands once the window is over; a hit by an attacker in its window is
-     * voided too, and lands once that window is over.
-     * 脱险，双方：刺向处于窗口内的受害者的一刀被拒绝（小刀不进入冷却，架势继续，血量池完好），窗口结束后便会落下；处于窗口内的
-     * 攻击者的受击同样无效，该窗口结束后便会落下。
+     * Last Escape, victim side, as in classic (2026-12-03, mode parity): a knife stab at a victim in its window is
+     * refused (the knife does not cool down, the stance goes on, the pool is whole) and lands once the window is over;
+     * a hit an attacker in its own window answers for is no longer voided by the rule (classic never refused such a
+     * kill; the window's own attacks are refused where they start), so it lands.
+     * 脱险，受害方，与原模式相同（2026-12-03，模式互通）：刺向处于窗口内的受害者的一刀被拒绝（小刀不进入冷却，架势继续，血量池
+     * 完好），窗口结束后便会落下；由处于自身窗口内的攻击者负责的受击不再被规则判为无效（原模式从不拒绝这样的击杀；窗口内的攻击
+     * 在发起处就被拒绝），因此会落下。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void lastEscapeVoidsAHitOnEitherSide(TestContext context) {
+    public void lastEscapeVoidsAHitOnItsHolder(TestContext context) {
         Round round = new Round(context, "escape");
         TraitWorldComponent traits = TraitWorldComponent.KEY.get(round.world);
         LastEscapeRoundState windows = traits.lastEscape();
@@ -179,8 +183,10 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             round.body.restoreAll();
             check(windows.activate(attacker.getUuid(), round.world.getTime()) && LastEscapeService.isActive(attacker),
                     "the attacker's Last Escape window is open");
-            voidsThenLands(round, () -> stab(victim, attacker).build(),
-                    () -> windows.onDeath(attacker.getUuid()), "a hit by an attacker in Last Escape");
+            AttackOutcome outcome = BodyDamageService.land(stab(victim, attacker).build());
+            check(outcome == AttackOutcome.WOUNDED, "a hit by an attacker in Last Escape lands, as in classic: "
+                    + outcome);
+            checkPool(round.body, "a hit by an attacker in Last Escape", STABBED);
         } finally {
             windows.onDeath(round.attacker.getUuid());
             windows.onDeath(round.victim.getUuid());
@@ -230,9 +236,10 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
     /**
      * The Jester lying still: a Jester in NoellesRoles' stasis is not hit, nor is a Jester in its fake death (here
      * still in survival, so the rule itself acts and not the spectator gate); each lands once the state is over. Not
-     * for a reason that leaves the game.
+     * for a reason that leaves the game, and the stasis not for the Ceremonial Sword or the Savior's weapons, as in
+     * classic.
      * 静止不动的小丑：处于 NoellesRoles 禁锢中的小丑不会被击中，处于假死中的小丑同样不会（此处仍为生存模式，因此起作用的是规则
-     * 本身而非旁观关卡）；状态结束后受击便会落下。离开对局的死因不在此列。
+     * 本身而非旁观关卡）；状态结束后受击便会落下。离开对局的死因不在此列；仪礼剑与救世主的武器也不在禁锢之列，与原模式相同。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aJesterInStasisOrFakeDeathIsNotHit(TestContext context) {
@@ -258,6 +265,19 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
                     round.world.getDamageSources().generic(), attacker, GameConstants.DeathReasons.FELL_OUT_OF_TRAIN)
                     .on(LEGS, 1.0F).build());
             check(outcome == AttackOutcome.WOUNDED, "a fall out of the train passes the stasis: " + outcome);
+            round.body.restoreAll();
+
+            // The Ceremonial Sword and the Savior's weapons are not stopped by the stasis: classic skips NoellesRoles'
+            // whole listener for them (2026-12-03, mode parity). / 仪礼剑与救世主的武器不被禁锢挡下：原模式对它们跳过
+            // NoellesRoles 的整个监听（2026-12-03，模式互通）。
+            for (Identifier reason : List.of(Identifier.of("sparkdlc", "ceremonial_blade"),
+                    SaviorRules.PISTOL_DEATH_REASON, SaviorRules.LIGHTSABER_DEATH_REASON)) {
+                outcome = BodyDamageService.land(BodyHit.of(victim,
+                        round.world.getDamageSources().playerAttack(attacker), attacker, reason)
+                        .on(LEGS, 1.0F).build());
+                check(outcome == AttackOutcome.WOUNDED, reason + " passes the stasis, as in classic: " + outcome);
+                round.body.restoreAll();
+            }
         } finally {
             JesterPlayerComponent jester = JesterPlayerComponent.KEY.get(round.victim);
             jester.inStasis = false;

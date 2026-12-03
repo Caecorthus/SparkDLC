@@ -2,12 +2,8 @@ package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.Protections;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
-import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
-import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
-import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
-import dev.doctor4t.wathe.api.event.ShouldPiercePsychoArmour;
+import dev.caecorthus.sparkdlc.compat.wathe.WathePsychoArmourCompat;
 import dev.caecorthus.sparkdlc.role.FeigningVictims;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
@@ -347,9 +343,9 @@ public final class DualFacedService {
     }
 
     /**
-     * Registers the curtain shield on the body-health pool ({@link #answerCurtainHit}). Called once, from
+     * Registers the curtain shield as a protection ({@link #answerCurtainHit}). Called once, from
      * {@code SparkDLC#registerProtections}, which decides its place in the order.
-     * 把谢幕护盾注册到部位血量池上（{@link #answerCurtainHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其在
+     * 把谢幕护盾注册为一项保护（{@link #answerCurtainHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其在
      * 顺序中的位置。
      */
     public static void registerHitShield() {
@@ -357,32 +353,32 @@ public final class DualFacedService {
     }
 
     /**
-     * The curtain shield's answer to a hit on the body-health pool, any hit whatever its size (owner 2026-11-30: a
-     * shield takes one whole hit), the same answer as the Otherworld shield's, whose kill hook sits at the same Wathe
-     * step ({@code SpecterSecondSkillService.answerHit}): a reason that pierces the psycho armour and the Ceremonial
-     * Sword pass it unspent; otherwise {@code absorbed} once the member's shield is spent, and {@code blocked} for the
-     * AXMC's shot, whose kill the curtain hook cancels without asking its pierce budget.
-     * 谢幕护盾对部位血量池上一次受击的答复，任何受击，无论大小（所有者 2026-11-30：护盾承受一整次受击）；与里世界护盾的答复相同，
-     * 两者的击杀钩子位于 Wathe 的同一结算点（{@code SpecterSecondSkillService.answerHit}）：穿透疯魔护甲的死因与仪礼剑不消耗它而直接
-     * 通过；否则消耗该成员的护盾后答复 {@code absorbed}；AXMC 的射击答复 {@code blocked}，因为谢幕钩子取消其击杀时不询问其穿透额度。
+     * The curtain shield's answer to an attack, the same in both damage modes, any attack whatever its size (owner
+     * 2026-11-30: a shield takes one whole attack): a layer asked at Wathe's psycho-armour step, like the Otherworld
+     * shield, whose kill hook sits at the same step ({@code WathePsychoArmourCompat.answerAtStep}): an attack that
+     * passes the step (forced, the Ceremonial Sword, a reason that pierces the psycho armour) passes it unspent;
+     * otherwise {@code absorbed} once the member's shield is spent, which a piercing attack gets through, the Dream's
+     * brewed strength included (owner ruling 4, 2026-12-03, in classic mode too); {@code blocked} for the AXMC's round,
+     * whose kill the curtain hook always cancelled without asking its pierce budget. In classic mode its hook
+     * ({@code GameFunctionsCurtainShieldMixin}) asks it through {@code ClassicProtection}.
+     * 谢幕护盾对一次攻击的答复，两种伤害模式相同，任何攻击，无论大小（所有者 2026-11-30：护盾承受一整次攻击）：与里世界护盾一样是在
+     * Wathe 疯魔护甲结算点被询问的一层，两者的击杀钩子位于同一结算点（{@code WathePsychoArmourCompat.answerAtStep}）：通过该结算点的
+     * 攻击（强制、仪礼剑、穿透疯魔护甲的死因）不消耗地通过；否则消耗该成员的护盾后答复 {@code absorbed}，带穿透的攻击可以穿过它，
+     * 巨幕的药水力量也是如此（所有者 2026-12-03 裁决 4，原模式下亦然）；AXMC 子弹答复 {@code blocked}，谢幕钩子取消其击杀时一向不
+     * 询问其穿透额度。原模式下其钩子（{@code GameFunctionsCurtainShieldMixin}）经 {@code ClassicProtection} 询问它。
      */
-    static ProtectionAnswer answerCurtainHit(Attack hit) {
-        ServerPlayerEntity victim = hit.victim();
-        Identifier reason = hit.deathReason();
-        if (CeremonialSwordProtectionPolicy.pierces(reason)
-                || ShouldPiercePsychoArmour.EVENT.invoker().pierces(victim, reason)) {
-            return ProtectionAnswer.pass();
-        }
-        ServerPlayerEntity killer = hit.killer();
-        if (!absorbCurtainHit(victim, killer, reason)) {
-            return ProtectionAnswer.pass();
-        }
-        return killer != null && SparkRoleApi.piercingShotAmmoId(victim, killer, reason) != null
-                ? ProtectionAnswer.blocked() : ProtectionAnswer.absorbed();
+    static ProtectionAnswer answerCurtainHit(Attack attack) {
+        return WathePsychoArmourCompat.answerAtStep(attack,
+                () -> absorbCurtainHit(attack.victim(), attack.killer(), attack.deathReason()), true);
     }
 
-    /** Wathe's armour gate already checked force and piercing. / 复用疯魔护盾的穿透判定，免于开启完整疯魔模式。 */
-    public static boolean absorbCurtainHit(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason) {
+    /**
+     * Spends the member's curtain shield, with Wathe's psycho-armour sound and record; false, spending nothing, without
+     * it. What the shield's rule ({@link #answerCurtainHit}) spends; the step's force and pierce gate is the rule's.
+     * 消耗该成员的谢幕护盾，并播放 Wathe 疯魔护甲音效与记录；没有护盾时不消耗任何东西，返回 false。即护盾规则
+     * （{@link #answerCurtainHit}）所消耗的；结算点的强制与穿甲判定由规则负责。
+     */
+    static boolean absorbCurtainHit(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason) {
         DualFacedRound round = DualFacedRound.KEY.get(victim.getServerWorld());
         if (!round.consumeShield(victim.getUuid())) return false;
         victim.playSoundToPlayer(WatheSounds.ITEM_PSYCHO_ARMOUR, SoundCategory.MASTER, 5F, 1F);

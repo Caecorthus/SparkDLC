@@ -1557,6 +1557,21 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
         ],
         [
+                // The psycho armour's classic pierce, a native layer, at Wathe's armour read (first getArmour: the absorb
+                // check, after the layers above), so the armour is spent last, as on the pool (2026-12-03).
+                // 疯魔护甲（原生护盾层）在原模式下的穿透，挂在 Wathe 读取护甲之处（第一次 getArmour：吸收判定，位于上面各护盾层之后），
+                // 因此护甲最后被消耗，与血量池一致（2026-12-03）。
+                configName: "role.civilian.usec.GameFunctionsUsecPsychoArmourMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/civilian/usec/GameFunctionsUsecPsychoArmourMixin.class",
+                handler: "sparkdlc\$pierceNativePsychoArmour",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;",
+                selector: "killPlayer(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V",
+                atTarget: "Ldev/doctor4t/wathe/cca/PlayerPsychoComponent;getArmour()I",
+                providerEntry: "dev/doctor4t/wathe/game/GameFunctions.class",
+                providerMethod: "killPlayer",
+                providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
+        ],
+        [
                 // Specter Otherworld knife drop: HEAD 900, before the default-1000 knife guards (rejected targets only).
                 // 幽魂里世界刀刺丢弃：HEAD 900，先于默认 1000 的刀守卫（仅被拒绝的目标）。
                 configName: "role.killer.specter.SpecterOtherworldKnifeMixin",

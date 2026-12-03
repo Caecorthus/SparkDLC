@@ -1,0 +1,302 @@
+package dev.caecorthus.sparkdlc.attack;
+
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.attack.api.AttackScope;
+import dev.caecorthus.sparkdlc.attack.api.Protections;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * One classic kill attempt as an {@link Attack}: opened by the core's outer wrap around every
+ * {@code GameFunctions.killPlayer} call ({@link ClassicKills}), from the attack a classic {@code Attacks.strike}
+ * declared for that call or, without one, implicitly from the call's own arguments. Its protections answer it hook by
+ * hook during the call ({@link #ask}), on ONE pierce budget for the whole call: its own pierce (the declared attack's,
+ * else 0) raised by the pierce floors, set once when it opens, then, transitionally, the weapon scopes registered as
+ * {@code ClassicPierceReserve}s. Every answer that stops it or spends a layer is recorded on it, and the outcome
+ * ({@link #outcome()}) is read from those records once the call has returned.
+ *
+ * <p>An implicit attack shows what classic always meant: every classic kill names its reason, so it has a weapon
+ * identity and is offered to shields (a protection that never answered some reasons still says so itself); its
+ * source is a stand-in (the killer's attack, else a generic source), it has no origin, and it is forced when the call
+ * is.</p>
+ *
+ * 作为 {@link Attack} 的一次原模式击杀尝试：由核心最外层的包装在每次 {@code GameFunctions.killPlayer} 调用外围打开
+ * （{@link ClassicKills}），来源是原模式 {@code Attacks.strike} 为该调用声明的攻击，没有时由调用自身的参数隐式构造。其各项保护
+ * 在调用期间由钩子逐个作答（{@link #ask}），整次调用共用<b>一份</b>穿透额度：自身穿透（声明攻击的，否则为 0）经穿透下限提升，
+ * 打开时设定一次；之后（过渡用）是登记为 {@code ClassicPierceReserve} 的武器作用域。每个挡下它或消耗一层的答复都记录在它身上，
+ * 调用返回后从这些记录读出结局（{@link #outcome()}）。
+ *
+ * <p>隐式攻击体现原模式一贯的含义：原模式的每次击杀都命名了死因，因此它具有武器身份并交给护盾（从不应对某些死因的保护仍由它
+ * 自己说明）；其来源是替代来源（凶手的攻击，否则为通用来源），没有来源位置，调用为强制时它也是强制的。</p>
+ */
+public final class ClassicAttack implements Attack {
+    /** One recorded answer: which protection, at which stage, how its turn ended, and the layers it spent. / 一条记录。 */
+    public record Answered(Identifier id, AttackScope.Stage stage, ProtectionDispatch.Stop stop, int layersSpent) {
+    }
+
+    /** What every view of one classic attack shares. / 同一次原模式攻击的各视图共享的状态。 */
+    private static final class State {
+        int pierce;
+        int pierceLeft;
+        int layersSpent;
+        final List<Answered> answers = new ArrayList<>(2);
+        @Nullable Answered stoppedBy;
+        boolean died;
+        @Nullable ClassicAttack repeat;
+    }
+
+    private final ServerPlayerEntity victim;
+    private final @Nullable ServerPlayerEntity killer;
+    private final Identifier deathReason;
+    private final DamageSource source;
+    private final boolean weapon;
+    private final @Nullable Vec3d origin;
+    private final boolean ignoresShields;
+    private final boolean forced;
+    private final @Nullable Attack declared;
+    private final State state;
+
+    private ClassicAttack(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier deathReason,
+                          DamageSource source, boolean weapon, @Nullable Vec3d origin, boolean ignoresShields,
+                          boolean forced, @Nullable Attack declared, State state) {
+        this.victim = victim;
+        this.killer = killer;
+        this.deathReason = deathReason;
+        this.source = source;
+        this.weapon = weapon;
+        this.origin = origin;
+        this.ignoresShields = ignoresShields;
+        this.forced = forced;
+        this.declared = declared;
+        this.state = state;
+    }
+
+    /**
+     * Opens the classic attack of one {@code killPlayer(victim, …, killer, reason, force)} call: from {@code declared}
+     * (what a classic strike declared for it) when given, implicitly otherwise; its budget is set here, once
+     * ({@link Protections#pierceOf}). Not pushed anywhere: {@link ClassicKills} opens its frame.
+     * 打开一次 {@code killPlayer(victim, …, killer, reason, force)} 调用的原模式攻击：给出 {@code declared}（原模式出手为它声明的
+     * 攻击）时由它构造，否则隐式构造；额度在此设定一次（{@link Protections#pierceOf}）。不入栈：其帧由 {@link ClassicKills} 打开。
+     */
+    public static ClassicAttack open(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason,
+                                     boolean force, @Nullable Attack declared) {
+        Objects.requireNonNull(victim, "victim");
+        Objects.requireNonNull(reason, "reason");
+        DamageSource source;
+        if (declared != null) {
+            source = declared.source();
+        } else if (killer != null) {
+            source = victim.getDamageSources().playerAttack(killer);
+        } else {
+            source = victim.getDamageSources().generic();
+        }
+        State state = new State();
+        // The attack's own pierce first, which the floors then raise. / 先是攻击自身的穿透，再由下限提升。
+        state.pierce = declared == null ? 0 : Math.max(0, declared.pierce());
+        ClassicAttack attack = new ClassicAttack(victim, killer, reason, source,
+                declared == null || declared.weapon(), declared == null ? null : declared.origin(),
+                declared != null && declared.ignoresShields(), force, declared, state);
+        state.pierce = Math.max(0, Protections.pierceOf(attack));
+        state.pierceLeft = state.pierce;
+        return attack;
+    }
+
+    /**
+     * This attack as a hook sees it, when the hook was handed another killer or reason than the call (a wrap inside the
+     * call changed them): the same budget and records, the hook's killer and reason. / 钩子眼中的这次攻击（调用内部的包装
+     * 改变了凶手或死因时）：同一份额度与记录，钩子收到的凶手与死因。
+     */
+    public ClassicAttack as(@Nullable ServerPlayerEntity hookKiller, Identifier hookReason) {
+        if (hookKiller == killer && hookReason == deathReason) {
+            return this;
+        }
+        return new ClassicAttack(victim, hookKiller, Objects.requireNonNull(hookReason, "hookReason"), source, weapon,
+                origin, ignoresShields, forced, declared, state);
+    }
+
+    /**
+     * Asks {@code protection} about this attack with the dispatcher's arithmetic on its one budget and records how its
+     * turn ended; true when that ended the attack (voided, blocked, or absorbed with no pierce left). A shield is asked
+     * only if the attack is offered to shields. The body of every classic protection hook, through
+     * {@code ClassicProtection.cancels}.
+     * 以分发器的算术、在这次攻击唯一的额度上询问 {@code protection}，并记录其作答如何结束；结束了这次攻击（判为无效、被挡下、
+     * 或在没有剩余穿透时被吸收）时为 true。只有交给护盾的攻击才询问护盾。即每个原模式保护钩子的钩子体（经
+     * {@code ClassicProtection.cancels}）。
+     */
+    public boolean ask(Protections.Entry protection) {
+        if (protection.stage() == AttackScope.Stage.SHIELDS && !offeredToShields()) {
+            return false;
+        }
+        ProtectionDispatch.Tally tally = new ProtectionDispatch.Tally(this::trySpendPierce);
+        ProtectionDispatch.Stop stop = ProtectionDispatch.askOne(protection.rule(), this, tally);
+        state.layersSpent += tally.layersSpent();
+        if (stop != ProtectionDispatch.Stop.NONE || tally.layersSpent() > 0) {
+            Answered answered = new Answered(protection.id(), protection.stage(), stop, tally.layersSpent());
+            state.answers.add(answered);
+            if (stop != ProtectionDispatch.Stop.NONE && state.stoppedBy == null) {
+                state.stoppedBy = answered;
+            }
+        }
+        return stop != ProtectionDispatch.Stop.NONE;
+    }
+
+    /**
+     * Spends one pierce: the attack's own first, then the transitional reserves. / 花一次穿透：先花攻击自己的，再花过渡用的储备。
+     */
+    public boolean trySpendPierce() {
+        if (state.pierceLeft > 0) {
+            state.pierceLeft--;
+            return true;
+        }
+        return Protections.spendClassicReserve(this);
+    }
+
+    /**
+     * A native layer (one the mod does not own) asks one pierce of this attack: true, and the layer counts as spent,
+     * if one was left. / 原生护盾层（本模组并不拥有的）向这次攻击要一次穿透：有剩余时为 true，该层记为已消耗。
+     */
+    public boolean pierceNativeLayer() {
+        if (!trySpendPierce()) {
+            return false;
+        }
+        state.layersSpent++;
+        return true;
+    }
+
+    /** What a classic strike declared for this call, or null for an implicit attack. / 原模式出手为此调用声明的攻击；隐式攻击为 null。 */
+    public @Nullable Attack declared() {
+        return declared;
+    }
+
+    /** The recorded answers, in the order they came. / 已记录的答复，按先后顺序。 */
+    public List<Answered> answers() {
+        return List.copyOf(state.answers);
+    }
+
+    /** The layers spent without stopping the attack. / 被消耗却没能挡下攻击的层数。 */
+    public int layersSpent() {
+        return state.layersSpent;
+    }
+
+    /** The pierce left of the attack's own budget (the reserves not counted). / 攻击自身额度的剩余穿透（不含储备）。 */
+    public int pierceLeft() {
+        return state.pierceLeft;
+    }
+
+    /** The first answer that stopped the attack, or null. / 第一个挡下攻击的答复；没有则为 null。 */
+    public @Nullable Answered stoppedBy() {
+        return state.stoppedBy;
+    }
+
+    /**
+     * Whether a shield took the attack whole: what asks the repeats. / 是否有护盾整个接下了这次攻击：据此询问重复规则。
+     */
+    public boolean shieldTookWhole() {
+        Answered stop = state.stoppedBy;
+        return stop != null && stop.stage() == AttackScope.Stage.SHIELDS
+                && (stop.stop() == ProtectionDispatch.Stop.ABSORBED || stop.stop() == ProtectionDispatch.Stop.BLOCKED);
+    }
+
+    void finish(boolean died) {
+        state.died = died;
+    }
+
+    void repeatedBy(ClassicAttack repeat) {
+        state.repeat = repeat;
+    }
+
+    /**
+     * What became of the attack, once its call has returned: the repeat's outcome when a repeat reached its kill, else
+     * {@code ABSORBED} after a repeat; otherwise {@code LETHAL} when the victim died of the call, {@code VOIDED} or
+     * {@code ABSORBED} when a recorded protection stopped it, and {@code LETHAL} (the kill ran) for anything else,
+     * including a kill an unconverted hook or a death-saver took back. Never {@code WOUNDED}.
+     * 调用返回后这次攻击的结局：重复走到了击杀时取重复的结局，重复之后否则为 {@code ABSORBED}；没有重复时，受害者因此次调用而死
+     * 为 {@code LETHAL}，被已记录的保护挡下为 {@code VOIDED} 或 {@code ABSORBED}，其余一切（包括被未转换的钩子或救死机制取消的
+     * 击杀）为 {@code LETHAL}（击杀已执行）。从不为 {@code WOUNDED}。
+     */
+    public AttackOutcome outcome() {
+        if (state.repeat != null) {
+            AttackOutcome again = state.repeat.outcome();
+            return again.killRan() ? again : AttackOutcome.ABSORBED;
+        }
+        if (state.died) {
+            return AttackOutcome.LETHAL;
+        }
+        Answered stop = state.stoppedBy;
+        if (stop == null) {
+            return AttackOutcome.LETHAL;
+        }
+        return stop.stop() == ProtectionDispatch.Stop.VOIDED ? AttackOutcome.VOIDED : AttackOutcome.ABSORBED;
+    }
+
+    @Override
+    public ServerPlayerEntity victim() {
+        return victim;
+    }
+
+    @Override
+    public @Nullable ServerPlayerEntity killer() {
+        return killer;
+    }
+
+    @Override
+    public Identifier deathReason() {
+        return deathReason;
+    }
+
+    @Override
+    public DamageSource source() {
+        return source;
+    }
+
+    @Override
+    public boolean weapon() {
+        return weapon;
+    }
+
+    @Override
+    public @Nullable Vec3d origin() {
+        return origin;
+    }
+
+    /** The budget set when the attack opened (own pierce raised by the floors). / 攻击打开时设定的额度（自身穿透经下限提升）。 */
+    @Override
+    public int pierce() {
+        return state.pierce;
+    }
+
+    @Override
+    public boolean ignoresShields() {
+        return ignoresShields;
+    }
+
+    @Override
+    public boolean offeredToShields() {
+        return !ignoresShields && (killer != null || weapon);
+    }
+
+    @Override
+    public boolean forced() {
+        return forced;
+    }
+
+    @Override
+    public boolean classic() {
+        return true;
+    }
+
+    @Override
+    public String toString() {
+        return "ClassicAttack[" + victim.getNameForScoreboard() + " by "
+                + (killer == null ? "nobody" : killer.getNameForScoreboard()) + ", " + deathReason + ", pierce "
+                + state.pierce + ", " + state.answers + "]";
+    }
+}

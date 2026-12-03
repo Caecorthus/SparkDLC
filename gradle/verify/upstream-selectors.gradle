@@ -1878,6 +1878,21 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "()I"
         ],
         [
+                // Attack core (2026-12-03): the outermost wrap of the five-argument killPlayer, priority 3000, outside the
+                // traits' 2000 (a higher priority wraps a lower one); it opens the classic attack of every kill call.
+                // 攻击核心（2026-12-03）：五参 killPlayer 最外层的包装，优先级 3000，位于词条的 2000 之外（较高优先级包住较低的）；
+                // 为每次击杀调用打开原模式攻击。
+                configName: "attack.GameFunctionsAttackMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/attack/GameFunctionsAttackMixin.class",
+                handler: "sparkdlc\$openAttack",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "killPlayer(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V",
+                priority: 3000,
+                providerEntry: "dev/doctor4t/wathe/game/GameFunctions.class",
+                providerMethod: "killPlayer",
+                providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
+        ],
+        [
                 // Dream strength: wraps the whole five-argument killPlayer.
                 // 巨幕力量：包装整个五参数 killPlayer。
                 configName: "role.killer.dream.GameFunctionsDreamStrengthMixin",

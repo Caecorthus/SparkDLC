@@ -40,9 +40,23 @@ import org.jetbrains.annotations.Nullable;
  * @param guiScale   the GUI scale of the picture; the window stays 1280x720 / 图片的 GUI 缩放；窗口保持 1280x720
  * @param conditions the body conditions staged on top of the health ({@link HudSnapshotConditions#NONE} for most
  *                   cases) / 在血量之上布置的伤病状态（大多数用例为 {@link HudSnapshotConditions#NONE}）
+ * @param spectators null, or the scene of a spectator case ({@code spec_}): the player is killed into a spectator
+ *                   who watches stand-in passengers ({@link HudSnapshotSpectators}); the picture is the HUD's, like a
+ *                   HUD case, at the inventory cases' scaled sizes / 为 null，或旁观者用例（{@code spec_}）的场景：玩家被杀死
+ *                   成为旁观者，观看替身乘客（{@link HudSnapshotSpectators}）；图片与 HUD 用例一样拍 HUD，缩放后尺寸与背包用例相同
+ * @param language   the client language of the picture ({@link HudSnapshotRunDirectory#LANGUAGE} unless a case asks for
+ *                   another) / 图片的客户端语言（除非用例另有要求，否则为 {@link HudSnapshotRunDirectory#LANGUAGE}）
  */
 record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boolean healthMode, int[] health,
-        boolean psycho, @Nullable HudSnapshotInventory inventory, int guiScale, HudSnapshotConditions conditions) {
+        boolean psycho, @Nullable HudSnapshotInventory inventory, int guiScale, HudSnapshotConditions conditions,
+        @Nullable HudSnapshotSpectators spectators, String language) {
+
+    /** A HUD or inventory case, in the run's own language. / HUD 或背包用例，使用本次运行自身的语言。 */
+    HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boolean healthMode, int[] health,
+            boolean psycho, @Nullable HudSnapshotInventory inventory, int guiScale, HudSnapshotConditions conditions) {
+        this(name, role, mood, tasks, healthMode, health, psycho, inventory, guiScale, conditions, null,
+                HudSnapshotRunDirectory.LANGUAGE);
+    }
 
     /**
      * Every case, in the order they are shot. Health values are head, chest, abdomen, left arm, right arm, left leg,
@@ -71,13 +85,36 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
     static final List<HudSnapshotCase> INVENTORY = inventoryCases();
 
     /**
+     * The spectator cases (spectator health HUD, health mode): the player eliminated, watching living stand-ins. The
+     * dead player of {@code spec_card} is a killer, whose top-right money row a dead killer may still be shown; the
+     * roster must stay below it.
+     * 旁观者用例（旁观者血量 HUD，健康模式）：玩家已出局，观看存活的替身。{@code spec_card} 中的死者是杀手，死亡的杀手仍可能看到右上角的
+     * 金钱行；名单必须保持在其下方。
+     */
+    static final List<HudSnapshotCase> SPECTATOR = List.of(
+            // The focus card: the crosshair on a damaged, bleeding, fractured passenger 4 blocks ahead.
+            // 焦点卡：准星对准前方 4 格处一名受伤、出血且骨折的乘客。
+            spectator("spec_card", WatheRoles.KILLER, HudSnapshotSpectators.six(HudSnapshotSpectators.View.AIM)),
+            // The same in English: other label widths in the card's grid. / 英文版同一场景：卡片网格中的标签宽度不同。
+            spectator("spec_card_en", WatheRoles.KILLER, HudSnapshotSpectators.six(HudSnapshotSpectators.View.AIM))
+                    .inLanguage("en_us"),
+            // More living players than the roster holds; nobody in the crosshair, so no card.
+            // 存活玩家多于名单容量；准星下无人，因此没有卡片。
+            spectator("spec_roster_many", WatheRoles.CIVILIAN, HudSnapshotSpectators.crowd()),
+            // Watching the damaged passenger through its eyes. / 以受伤乘客的视角观看。
+            spectator("spec_first_person", WatheRoles.CIVILIAN,
+                    HudSnapshotSpectators.six(HudSnapshotSpectators.View.EYES)));
+
+    /**
      * Every case, in the order they are shot: the HUD cases, the inventory cases at GUI scale 3, then the same
-     * inventory cases at GUI scale 2 ({@code <name>@2}, 640x360 scaled).
+     * inventory cases at GUI scale 2 ({@code <name>@2}, 640x360 scaled), then the spectator cases at the same two
+     * scales.
      * 全部用例，按拍摄顺序：HUD 用例、GUI 缩放 3 下的背包用例，然后是 GUI 缩放 2 下的同一批背包用例（{@code <名字>@2}，缩放后
-     * 640x360）。
+     * 640x360），最后是两种缩放下的旁观者用例。
      */
     static final List<HudSnapshotCase> ALL = Stream.of(HUD.stream(), INVENTORY.stream(),
-            INVENTORY.stream().map(snapshotCase -> snapshotCase.atGuiScale(2))).flatMap(cases -> cases).toList();
+            INVENTORY.stream().map(snapshotCase -> snapshotCase.atGuiScale(2)), SPECTATOR.stream(),
+            SPECTATOR.stream().map(snapshotCase -> snapshotCase.atGuiScale(2))).flatMap(cases -> cases).toList();
 
     private static List<HudSnapshotCase> inventoryCases() {
         HudSnapshotCase bear = inventory("inv_bear", SparkDlcRoles.bear(), HudSnapshotInventory.builder()
@@ -262,13 +299,43 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 HudSnapshotRunDirectory.GUI_SCALE, HudSnapshotConditions.NONE);
     }
 
+    /** Dead killer or civilian, full mood and health, no tasks. / 死亡的杀手或平民，满心情与满血，无任务。 */
+    private static HudSnapshotCase spectator(String name, Role role, HudSnapshotSpectators scene) {
+        return new HudSnapshotCase(name, role, 1.0f, List.of(), true, fullHealth(), false, null,
+                HudSnapshotRunDirectory.GUI_SCALE, HudSnapshotConditions.NONE, scene, HudSnapshotRunDirectory.LANGUAGE);
+    }
+
     private HudSnapshotCase atGuiScale(int scale) {
         return new HudSnapshotCase(name + "@" + scale, role, mood, tasks, healthMode, health, psycho, inventory, scale,
-                conditions);
+                conditions, spectators, language);
+    }
+
+    private HudSnapshotCase inLanguage(String code) {
+        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, psycho, inventory, guiScale,
+                conditions, spectators, code);
     }
 
     boolean opensInventory() {
         return inventory != null;
+    }
+
+    /** A spectator case ({@code spec_}). / 旁观者用例（{@code spec_}）。 */
+    boolean watchesAsSpectator() {
+        return spectators != null;
+    }
+
+    /**
+     * Whether the picture is meant at a scaled size of the 1280x720 window (427x240 at 3, 640x360 at 2) rather than at
+     * a plain GUI scale: the inventory and spectator cases. / 图片是否按 1280x720 窗口的缩放后尺寸（3 时 427x240，2 时 640x360）
+     * 而非普通 GUI 缩放来拍：背包用例与旁观者用例。
+     */
+    boolean scaledSize() {
+        return opensInventory() || watchesAsSpectator();
+    }
+
+    /** The selection group: {@code hud}, {@code inv} or {@code spec}. / 选择分组：{@code hud}、{@code inv} 或 {@code spec}。 */
+    String group() {
+        return opensInventory() ? "inv" : watchesAsSpectator() ? "spec" : "hud";
     }
 
     private HudSnapshotCase withHealth(int... values) {
@@ -276,7 +343,7 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
             throw new IllegalArgumentException(name + ": one health value per body part, got " + values.length);
         }
         return new HudSnapshotCase(name, role, mood, tasks, healthMode, values.clone(), psycho, inventory, guiScale,
-                conditions);
+                conditions, spectators, language);
     }
 
     /** Health as a percentage of each part's own maximum, at least 1. / 以各部位自身上限的百分比给出血量，至少为 1。 */
@@ -290,11 +357,13 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
     }
 
     private HudSnapshotCase withHealthMode(boolean enabled) {
-        return new HudSnapshotCase(name, role, mood, tasks, enabled, health, psycho, inventory, guiScale, conditions);
+        return new HudSnapshotCase(name, role, mood, tasks, enabled, health, psycho, inventory, guiScale, conditions,
+                spectators, language);
     }
 
     private HudSnapshotCase withPsycho(boolean active) {
-        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, active, inventory, guiScale, conditions);
+        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, active, inventory, guiScale, conditions,
+                spectators, language);
     }
 
     /**
@@ -313,7 +382,8 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 throw new IllegalArgumentException(name + ": no part may be at 0 in a case with body conditions");
             }
         }
-        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, psycho, inventory, guiScale, given);
+        return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, psycho, inventory, guiScale, given,
+                spectators, language);
     }
 
     private static int[] fullHealth() {
@@ -335,10 +405,11 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
 
     /**
      * The cases named by a comma-separated list, in the list's order; blank selects every case, {@code hud} every HUD
-     * case and {@code inv} every inventory case, and a name ending in {@code *} every case whose name starts with the
-     * rest ({@code inv_conditions*}: the four condition cases at both GUI scales). An unknown name, or a prefix that
-     * matches nothing, is an error that lists the known ones.
+     * case, {@code inv} every inventory case and {@code spec} every spectator case, and a name ending in {@code *} every
+     * case whose name starts with the rest ({@code inv_conditions*}: the four condition cases at both GUI scales). An
+     * unknown name, or a prefix that matches nothing, is an error that lists the known ones.
      * 逗号分隔列表所点名的用例，按列表顺序；留空则选择全部用例，{@code hud} 选择全部 HUD 用例，{@code inv} 选择全部背包用例，
+     * {@code spec} 选择全部旁观者用例，
      * 以 {@code *} 结尾的名字选择名字以其余部分开头的全部用例（{@code inv_conditions*}：两种 GUI 缩放下的四个伤病用例）。未知的
      * 名字或没有匹配的前缀是错误，错误信息会列出已知的名字。
      */
@@ -356,12 +427,11 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
             if (trimmed.isEmpty()) {
                 continue;
             }
-            // Two group names: every HUD case, every inventory case (both GUI scales).
-            // 两个分组名：全部 HUD 用例、全部背包用例（两种 GUI 缩放）。
-            if (trimmed.equals("hud") || trimmed.equals("inv")) {
-                boolean inventory = trimmed.equals("inv");
+            // Three group names: every HUD case, every inventory case, every spectator case (both GUI scales).
+            // 三个分组名：全部 HUD 用例、全部背包用例、全部旁观者用例（两种 GUI 缩放）。
+            if (trimmed.equals("hud") || trimmed.equals("inv") || trimmed.equals("spec")) {
                 for (HudSnapshotCase member : ALL) {
-                    if (member.opensInventory() == inventory && !selected.contains(member)) {
+                    if (member.group().equals(trimmed) && !selected.contains(member)) {
                         selected.add(member);
                     }
                 }

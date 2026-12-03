@@ -237,6 +237,7 @@ final class HudSnapshotRound {
         ServerWorld world = player.getServerWorld();
         player.changeGameMode(net.minecraft.world.GameMode.ADVENTURE);
         player.teleport(world, STAGE.getX() + 0.5, STAGE.getY(), STAGE.getZ() + 0.5, yaw, pitch);
+        HudSnapshotSpectatorRound.rememberStage(yaw, pitch);
 
         MapVariablesWorldComponent.KEY.get(world).setPlayArea(new Box(
                 STAGE.getX() - 256.0, world.getBottomY() - 256.0, STAGE.getZ() - 256.0,
@@ -267,14 +268,17 @@ final class HudSnapshotRound {
     /**
      * Puts the player into one case, without its tasks: those follow one at a time through {@link #addTask}, so that
      * their rows stand in the case's order (see {@code HudSnapshotClient}). Order matters here too: the role first,
-     * because Wathe's mood tick asks for it.
+     * because Wathe's mood tick asks for it. A spectator case's stand-ins and the local player's death follow over the
+     * next few ticks ({@link HudSnapshotSpectatorRound}); what a spectator case before left is taken back first.
      * 把玩家置入一个用例，但不含任务：任务随后经由 {@link #addTask} 逐个给出，使各行按用例的顺序出现（见
-     * {@code HudSnapshotClient}）。这里的顺序同样有讲究：先设身份，因为 Wathe 的心情 tick 会查询它。
+     * {@code HudSnapshotClient}）。这里的顺序同样有讲究：先设身份，因为 Wathe 的心情 tick 会查询它。旁观者用例的替身与本地玩家的
+     * 死亡在随后几刻内跟进（{@link HudSnapshotSpectatorRound}）；之前的旁观者用例留下的东西会先被撤回。
      */
     static void apply(ServerPlayerEntity player, HudSnapshotCase snapshotCase) {
         ServerWorld world = player.getServerWorld();
         MinecraftServer server = world.getServer();
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        HudSnapshotSpectatorRound.prepare(player, snapshotCase);
         game.getRoles().clear();
         game.addRole(player, snapshotCase.role());
         game.setPsychosActive(snapshotCase.psycho() ? 1 : 0);
@@ -331,6 +335,21 @@ final class HudSnapshotRound {
         if (conditions.none() || !BodyDamageService.applies(player)) {
             return;
         }
+        stageConditions(player, snapshotCase.name(), conditions);
+    }
+
+    /**
+     * The staging part of {@link #stageConditions(ServerPlayerEntity, HudSnapshotCase)} for any player covered by the
+     * pool (the local player or a spectator case's stand-in), checked at once. / 对受血量池覆盖的任意玩家（本地玩家或旁观者
+     * 用例的替身）执行 {@link #stageConditions(ServerPlayerEntity, HudSnapshotCase)} 的布置部分，并立即检查。
+     */
+    static void stageConditions(ServerPlayerEntity player, String name, HudSnapshotConditions conditions) {
+        if (conditions.none()) {
+            return;
+        }
+        if (!BodyDamageService.applies(player)) {
+            throw new IllegalStateException(name + ": the body conditions do not cover the player");
+        }
         BodyConditionWounds wounds = new BodyConditionWounds(new Random() {
             @Override
             public double nextDouble() {
@@ -351,16 +370,16 @@ final class HudSnapshotRound {
         // Checked here, so a change of the rules fails the case with its reason instead of a timeout.
         // 在这里就检查，规则变化时用例会带着原因失败，而不是超时。
         if (BodyConditions.bleedingTier(player) != conditions.tier()) {
-            throw new IllegalStateException(snapshotCase.name() + ": the wounds gave bleeding tier "
+            throw new IllegalStateException(name + ": the wounds gave bleeding tier "
                     + BodyConditions.bleedingTier(player) + ", not " + conditions.tier());
         }
         for (BodyPart part : BodyPart.values()) {
             if (BodyConditions.bleedingTier(player, part) != conditions.tier(part)) {
-                throw new IllegalStateException(snapshotCase.name() + ": " + part + " bleeding tier is "
+                throw new IllegalStateException(name + ": " + part + " bleeding tier is "
                         + BodyConditions.bleedingTier(player, part));
             }
             if (BodyConditions.isFractured(player, part) != conditions.fractures().contains(part)) {
-                throw new IllegalStateException(snapshotCase.name() + ": " + part + " fractured is "
+                throw new IllegalStateException(name + ": " + part + " fractured is "
                         + BodyConditions.isFractured(player, part));
             }
         }
@@ -484,7 +503,14 @@ final class HudSnapshotRound {
             shop.setBalance(balance);
             shop.sync();
         }
-        if (trouble == null && (!GameFunctions.isPlayerPlayingAndAlive(player) || player.isSpectator())) {
+        if (snapshotCase.spectators() != null) {
+            // A spectator case: its own steps, and it wants the player dead in spectator mode, not playing.
+            // 旁观者用例：执行其自身的步骤；它要求玩家死亡并处于旁观模式，而不是参与对局。
+            String sceneTrouble = HudSnapshotSpectatorRound.tick(player, snapshotCase);
+            if (trouble == null && sceneTrouble != null) {
+                trouble = "the fake round stopped on the server during '" + snapshotCase.name() + "': " + sceneTrouble;
+            }
+        } else if (trouble == null && (!GameFunctions.isPlayerPlayingAndAlive(player) || player.isSpectator())) {
             GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
             trouble = "the fake round stopped on the server during '" + snapshotCase.name() + "': status "
                     + game.getGameStatus() + ", has role " + game.hasAnyRole(player) + ", dead "

@@ -84,16 +84,21 @@ loom {
         // corner) per case to build/run/hudSnapshot/snapshots and closes the game; the exit code is non-zero when a
         // case was not saved. `-PhudSnapshotCases=a,b` runs a subset, `-PhudSnapshotBackdrop=mid|sky|dark` picks
         // what is behind the HUD (a mid-tone wall by default). The `inv_` cases open Wathe's in-round inventory screen
-        // instead and save the whole window, at GUI scale 3 (427x240) and again at 2 (`<case>@2`, 640x360);
-        // `-PhudSnapshotCases=hud` or `=inv` picks either group, and a name ending in `*` is a prefix
-        // (`'-PhudSnapshotCases=inv_conditions*'`, quoted for zsh). Not a check: nothing here is named `verify*`.
+        // instead and save the whole window, at GUI scale 3 (427x240) and again at 2 (`<case>@2`, 640x360). The `spec_`
+        // cases kill the player into a spectator who watches stand-in passengers (fake players with tab entries, roles
+        // and body health) and save the spectator health HUD at the same two sizes, with the corner crop;
+        // `spec_card_en` is shot in English, every other case in Simplified Chinese. `-PhudSnapshotCases=hud`, `=inv`
+        // or `=spec` picks one group, and a name ending in `*` is a prefix (`'-PhudSnapshotCases=inv_conditions*'`,
+        // quoted for zsh). Not a check: nothing here is named `verify*`.
         // 仅供开发使用的对局左上角 HUD 截图（gametest 的 `hudsnapshot` 包）：`./gradlew runHudSnapshot` 在独立运行目录中
         // 启动真实的 1280x720 客户端，创建一次性虚空世界，在内置服务器上伪造一局进行中的谋杀对局，为每个用例保存一张 PNG
         // （外加左上角的 2 倍裁剪图）到 build/run/hudSnapshot/snapshots，然后自行关闭；有用例未保存时退出码非零。
         // `-PhudSnapshotCases=a,b` 只运行部分用例，`-PhudSnapshotBackdrop=mid|sky|dark` 选择 HUD 背后的内容（默认是中间调
         // 的墙）。`inv_` 用例改为打开 Wathe 的局内背包界面并保存整个窗口，GUI 缩放 3（427x240）一次、缩放 2（`<用例>@2`，
-        // 640x360）再一次；`-PhudSnapshotCases=hud` 或 `=inv` 选择其中一组，以 `*` 结尾的名称按前缀匹配
-        // （`'-PhudSnapshotCases=inv_conditions*'`，zsh 中需加引号）。它不是校验：这里没有任何以 `verify` 命名的东西。
+        // 640x360）再一次。`spec_` 用例让玩家死亡成为旁观者，观看替身乘客（带玩家列表条目、身份与部位血量的假玩家），在同样两种
+        // 尺寸下保存旁观者血量 HUD，并带角落裁剪图；`spec_card_en` 以英文拍摄，其余用例均为简体中文。`-PhudSnapshotCases=hud`、
+        // `=inv` 或 `=spec` 选择其中一组，以 `*` 结尾的名称按前缀匹配（`'-PhudSnapshotCases=inv_conditions*'`，zsh 中需加引号）。
+        // 它不是校验：这里没有任何以 `verify` 命名的东西。
         hudSnapshot {
             client()
             configName = "HUD Snapshot"

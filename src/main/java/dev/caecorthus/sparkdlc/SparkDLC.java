@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.attack.api.Protections;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthService;
+import dev.caecorthus.sparkdlc.health.BodyHealthSpectators;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionArmStrain;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
@@ -378,6 +379,10 @@ public final class SparkDLC implements ModInitializer {
         // 因此上方没有任何东西改变位置。
         Attacks.registerPoolLanding(BodyDamageService.POOL);
         DeathCause.registerResolver(BodyConditionService::resolveDeath);
+        // Spectators' view of the living players' health (2026-12-03): an end-of-tick catch-up sync for a player who
+        // has just become a spectator, appended last; it only sends packets.
+        // 旁观者查看存活玩家血量（2026-12-03）：为刚成为旁观者的玩家补发同步的刻末步骤，追加在最后；它只发送数据包。
+        BodyHealthSpectators.register();
     }
 
     /**

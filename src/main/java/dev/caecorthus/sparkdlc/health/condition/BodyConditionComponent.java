@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.health.condition;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.health.BodyHealthSpectators;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
@@ -14,7 +15,6 @@ import org.jetbrains.annotations.Nullable;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
-import org.ladysnake.cca.api.v3.component.sync.PlayerSyncPredicate;
 
 import java.util.Arrays;
 import java.util.UUID;
@@ -39,9 +39,10 @@ import java.util.UUID;
  *
  * <p>Sync, only when something a client sees changed, and at most once per batch of changes: the writers only note
  * what is owed, and {@link #flushSync()} sends it (the wound rolls once per victim, the per-player tick once per tick,
- * {@link BodyConditions}' writers after each call). The owner gets the per-part tiers and the fractures, every
- * other client the per-part tiers alone (the drops of blood drawn at each bleeding part of another player). Packet
- * contract, first byte the format: {@link #FORMAT_PARTS_FULL} (owner) then a byte count {@code n} of parts, {@code n}
+ * {@link BodyConditions}' writers after each call). The owner, and a spectator of a running round
+ * ({@link BodyHealthSpectators}), get the per-part tiers and the fractures, every other client the per-part tiers
+ * alone (the drops of blood drawn at each bleeding part of another player). Packet
+ * contract, first byte the format: {@link #FORMAT_PARTS_FULL} (owner and spectators) then a byte count {@code n} of parts, {@code n}
  * tier bytes in {@link BodyPart#ordinal()} order and a VarInt bit mask of fractured limbs (bit =
  * {@link BodyPart#ordinal()}); {@link #FORMAT_PARTS} (everyone else) then the same count and tier bytes. The retired
  * one-tier formats {@link #FORMAT_TIER} and {@link #FORMAT_FULL} are no longer written and still read as they were.
@@ -61,8 +62,8 @@ import java.util.UUID;
  * {@code sparkdlc:body_health} 一同进行。损毁的部位不存于此：部位血量池中为 0 的部位即为损毁。
  *
  * <p>同步，仅在客户端可见的内容变化时，且每批变化至多一次：写入方法只记下欠下的同步，由 {@link #flushSync()} 发出（伤口掷骰
- * 每名受害者一次，每名玩家的刻处理每刻一次，{@link BodyConditions} 的写入方法每次调用后一次）。拥有者得到各部位等级与骨折，其他每个客户端只得到各部位等级（用于在其他玩家的每个出血
- * 部位绘制血滴）。数据包契约，首字节为格式：{@link #FORMAT_PARTS_FULL}（拥有者）之后是一个字节的部位数 {@code n}、按
+ * 每名受害者一次，每名玩家的刻处理每刻一次，{@link BodyConditions} 的写入方法每次调用后一次）。拥有者与进行中对局的旁观者（{@link BodyHealthSpectators}）得到各部位等级与骨折，其他每个客户端只得到各部位等级（用于在其他玩家的每个出血
+ * 部位绘制血滴）。数据包契约，首字节为格式：{@link #FORMAT_PARTS_FULL}（拥有者与旁观者）之后是一个字节的部位数 {@code n}、按
  * {@link BodyPart#ordinal()} 顺序的 {@code n} 个等级字节，以及骨折肢体的 VarInt 位掩码（位 = {@link BodyPart#ordinal()}）；
  * {@link #FORMAT_PARTS}（其他所有人）之后是同样的部位数与等级字节。已退役的单一等级格式 {@link #FORMAT_TIER} 与
  * {@link #FORMAT_FULL} 不再写出，仍按原样读取。新增格式使用新的字节值，已有格式永不改变。计时、时长、归属、起因与欠下的后果只在
@@ -486,16 +487,29 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         }
     }
 
-    /** To the owner alone: only what the owner sees changed. / 只同步给拥有者：变化的只是拥有者可见的内容。 */
+    /**
+     * To the owner and the spectators alone: only what they see changed (the fractures).
+     * 只同步给拥有者与旁观者：变化的只是他们可见的内容（骨折）。
+     */
     private void syncOwner() {
         if (player instanceof ServerPlayerEntity) {
-            KEY.sync(player, this, PlayerSyncPredicate.only(player));
+            KEY.sync(player, this, this::seesFractures);
         }
+    }
+
+    /**
+     * Whether {@code recipient} is sent the fractures ({@link #FORMAT_PARTS_FULL}): the owner, and a spectator of a
+     * running round ({@link BodyHealthSpectators}, owner 2026-12-03: spectators see living players' health).
+     * {@code recipient} 是否收到骨折（{@link #FORMAT_PARTS_FULL}）：拥有者，以及进行中对局的旁观者（{@link BodyHealthSpectators}，
+     * 所有者 2026-12-03：旁观者可查看存活玩家的血量）。
+     */
+    private boolean seesFractures(ServerPlayerEntity recipient) {
+        return recipient == player || BodyHealthSpectators.receives(recipient);
     }
 
     @Override
     public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
-        boolean owner = recipient == player;
+        boolean owner = seesFractures(recipient);
         buf.writeByte(owner ? FORMAT_PARTS_FULL : FORMAT_PARTS);
         buf.writeByte(PARTS.length);
         for (int tier : tiers) {

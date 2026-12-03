@@ -19,8 +19,9 @@ import java.util.Set;
  * Stable CCA contract {@code sparkdlc:body_health} (NEVER_COPY): the health of each {@link BodyPart} of its owner,
  * {@code 0..maxHealth(part)}, every part full by default, and the owner's current maximum of each part,
  * {@code 1..part.maxHealth()} (the base), every maximum at its base by default; health is always kept within the
- * current maximum. Server-authoritative and synced only to its owner, whose HUD draws it; the client never predicts
- * it and clamps what it receives. NBT keeps the values across a mid-round relog: one PascalCase health key per part,
+ * current maximum. Server-authoritative and synced to its owner, whose HUD draws it, and to the spectators of a
+ * running round ({@link BodyHealthSpectators}), whose spectator HUD draws it; the client never predicts it and clamps
+ * what it receives. NBT keeps the values across a mid-round relog: one PascalCase health key per part,
  * written whenever that health is below the part's BASE maximum, and one {@code Max}-prefixed key per part, written
  * whenever that maximum is below its base. Both missing keys mean the base, so a missing health key reads as the base
  * maximum clamped to the current maximum (only possible with the maximum at its base, i.e. a full part), and saves
@@ -36,7 +37,8 @@ import java.util.Set;
  *
  * 稳定 CCA 契约 {@code sparkdlc:body_health}（NEVER_COPY）：拥有者每个 {@link BodyPart} 的血量，范围
  * {@code 0..maxHealth(part)}，默认全部满血；以及拥有者每个部位的当前上限，范围 {@code 1..part.maxHealth()}（基础上限），默认
- * 均为基础上限；血量始终保持在当前上限之内。服务端权威，只同步给本人，由本人 HUD 绘制；客户端从不预测，并对收到的值限幅。
+ * 均为基础上限；血量始终保持在当前上限之内。服务端权威，同步给本人（由本人 HUD 绘制）以及进行中对局的旁观者（{@link BodyHealthSpectators}，由旁观者 HUD
+ * 绘制）；客户端从不预测，并对收到的值限幅。
  * NBT 使数值在局中重新登录后保留：每个部位一个 PascalCase 血量键，只要该血量低于部位的基础上限就写出；另有每个部位一个带
  * {@code Max} 前缀的键，只要该上限低于基础上限就写出。两种键缺失时都表示基础上限：缺失的血量键读作基础上限再限制到当前上限
  * （只有上限为基础上限、即该部位满血时才会缺失），引入上限之前的存档（同样只在低于基础上限时写出血量）照常读取。Wathe 的
@@ -354,7 +356,9 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
 
     @Override
     public boolean shouldSyncWith(ServerPlayerEntity recipient) {
-        return recipient == player;
+        // The owner, and a settled spectator of a running round (BodyHealthSpectators, owner 2026-12-03).
+        // 拥有者，以及已确认的进行中对局旁观者（BodyHealthSpectators，所有者 2026-12-03）。
+        return recipient == player || BodyHealthSpectators.receives(recipient);
     }
 
     @Override

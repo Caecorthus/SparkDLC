@@ -77,7 +77,8 @@ import java.util.function.Predicate;
  * more, through every landing step again; a second shield takes the repeat whole again, and with none left it lands
  * on the body. The outcome is the repeat's if its kill ran, otherwise ABSORBED. Never repeated: the repeat itself, a
  * hit an immunity stopped (the dormant Fiend), a hit no shield took, a hit nobody answers for, a hit of a player who
- * is not an eligible Second Strike killer. With health mode off Second Strike is the kill-time retry it always was.
+ * is not an eligible Second Strike killer. With health mode off the same rule repeats the kill (2026-12-03: it used to
+ * retry only after the psycho armour, Iron Man or whiskey).
  *
  * <p>Checked on real server players in a faked running round, through the real registered rules, the real trait
  * component and the real Wathe kill. The harness is that of {@code ShieldHitGameTest}.</p>
@@ -392,7 +393,7 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
     }
 
     /**
-     * With health mode off the pool is not involved and Second Strike is the kill-time retry it always was: a kill
+     * With health mode off the pool is not involved and Second Strike is the attack core's repeat of the kill: a kill
      * one whiskey level stops is settled once more and commits.
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -408,6 +409,55 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE);
             check(whiskeyLayers(victim) == 0, "the whiskey stopped the first strike");
             check(round.game.isPlayerDead(victim.getUuid()), "the retry commits the kill");
+            checkPool(round.body, "with health mode off the pool is untouched", WHOLE);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * With health mode off the owner's rule holds too (2026-12-03, mode parity): a classic kill ANY shield takes whole
+     * is run once more by the attack core's repeat, the converted shields (the Ninja's parry, the Guardian Angel's and
+     * the Specter's shields, the Democracy Shield) as well as the native layers (Iron Man, whiskey, psycho armour),
+     * which only the latter three did before; the repeat finds the layer spent and commits the kill. The Democracy
+     * Shield, still raised, takes the repeat as well and is paid twice. Without the trait the shield holds and nothing
+     * is repeated.
+     * 血量模式关闭时所有者的规则同样成立（2026-12-03，模式互通）：被任何护盾整个接下的原模式击杀都由攻击核心的重复规则再执行一次，
+     * 已转换的护盾（忍者格挡、守护天使与幽魂的护盾、民主盾牌）与原生护盾层（铁人、威士忌、疯魔护甲）一样，而以往只有后三者如此；
+     * 重复的一次发现护盾层已被消耗，击杀成立。仍举着的民主盾牌也接下重复的一次，付出两次代价。没有该词条时护盾挡下，什么都不重复。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void withHealthModeOffEveryShieldIsRepeatedToo(TestContext context) {
+        Round round = new Round(context, "off_any");
+        try {
+            ServerPlayerEntity victim = round.victim;
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(false, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            check(!BodyDamageService.applies(victim), "health mode is off");
+            for (Shield shield : layers(round)) {
+                shield.arm.accept(victim);
+                GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE);
+                check(!round.game.isPlayerDead(victim.getUuid()) && !shield.up.test(victim),
+                        "without the trait " + shield.name + " takes the kill and nothing repeats it");
+                shield.disarm.accept(victim);
+            }
+            round.secondStrike(attacker);
+            for (Shield shield : layers(round)) {
+                shield.arm.accept(victim);
+                GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE);
+                check(!shield.up.test(victim), shield.name + " took the first strike");
+                check(round.game.isPlayerDead(victim.getUuid()), "the repeat after " + shield.name + " commits the kill");
+                shield.disarm.accept(victim);
+                round.revive(victim);
+            }
+
+            raiseShield(victim);
+            PlayerStaminaComponent stamina = PlayerStaminaComponent.KEY.get(victim);
+            GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE);
+            check(!round.game.isPlayerDead(victim.getUuid()), "the raised Democracy Shield takes the strike and the repeat");
+            near(stamina.getSprintingTicks(), STAMINA - 2 * KNIFE_BLOCK_TICKS, "each block pays the flat price");
+            lowerShield(victim);
             checkPool(round.body, "with health mode off the pool is untouched", WHOLE);
         } finally {
             round.restore();
@@ -475,6 +525,13 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
         stamina.setMaxSprintTime((int) STAMINA);
         stamina.setSprintingTicks(STAMINA);
         stamina.setExhausted(false);
+    }
+
+    /** Lowers and takes away the Democracy Shield, the stamina bar reset. */
+    private static void lowerShield(ServerPlayerEntity player) {
+        player.clearActiveItem();
+        player.getInventory().setStack(0, ItemStack.EMPTY);
+        PlayerStaminaComponent.KEY.get(player).reset();
     }
 
     /** A 0.1 hit on the chest that {@code attacker} answers for, as the knife's click. */
@@ -547,6 +604,17 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
             check(game.isRunning() && GameFunctions.isPlayerPlayingAndAlive(attacker)
                     && GameFunctions.isPlayerPlayingAndAlive(victim), "the faked round counts both players as alive");
+        }
+
+        /** Brings a dead player back into the round, whole and where the victim stands. */
+        void revive(ServerPlayerEntity player) {
+            ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(player.getUuid());
+            bodiesOf(player).forEach(Entity::discard);
+            player.changeGameMode(GameMode.SURVIVAL);
+            player.setPosition(feet);
+            player.setHeadYaw(VICTIM_YAW);
+            BodyHealthComponent.KEY.get(player).restoreAll();
+            check(GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(), "the revived player is alive");
         }
 
         /** Gives {@code player} the Second Strike trait, the only one, through the real trait component. */

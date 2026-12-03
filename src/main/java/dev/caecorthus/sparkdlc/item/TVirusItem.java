@@ -15,11 +15,12 @@ import net.minecraft.util.Hand;
 import java.util.List;
 
 /**
- * The T-Virus (T病毒), sold in the Pathogen's shop: right-click a corpse to revive that player as a converted
- * Pathogen. Whoever holds it can use it; the holder's role is never read. All rules live in
- * {@link PathogenReviveService}; it is consumed only when the revive happened.
- * T病毒，由病原体商店出售：右键尸体使其复活为转化病原体。谁持有谁能用，从不读取持有者的身份。规则全部位于
- * {@link PathogenReviveService}；只有复活成功时才消耗。
+ * The T-Virus (T病毒), sold in the Pathogen's shop: right-click a corpse to offer its dead player a revival as a
+ * converted Pathogen ({@code RevivalOffers}); they come back only if they accept. Whoever holds it can use it; the
+ * holder's role is never read. All rules live in {@link PathogenReviveService}; the dose is consumed only when the
+ * revive happened, never when the offer is sent.
+ * T病毒，由病原体商店出售：右键尸体向其死者发出复活为转化病原体的邀请（{@code RevivalOffers}），对方接受才会复活。谁持有谁能用，
+ * 从不读取持有者的身份。规则全部位于 {@link PathogenReviveService}；只有复活成功时才消耗，发出邀请时不消耗。
  */
 public final class TVirusItem extends Item {
     public TVirusItem(Settings settings) {
@@ -34,10 +35,9 @@ public final class TVirusItem extends Item {
         if (user.getWorld().isClient()) {
             return ActionResult.SUCCESS;
         }
-        if (!(user instanceof ServerPlayerEntity serverUser) || !PathogenReviveService.useTVirus(serverUser, body)) {
+        if (!(user instanceof ServerPlayerEntity serverUser) || !PathogenReviveService.useTVirus(serverUser, body, stack)) {
             return ActionResult.FAIL;
         }
-        stack.decrementUnlessCreative(1, serverUser);
         return ActionResult.SUCCESS;
     }
 

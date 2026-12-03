@@ -88,6 +88,9 @@ public final class XiaKeGameTest implements FabricGameTest {
             test.assertEquals(1200, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.gunOfBenevolence()), "60 s opening gun cooldown");
             test.assertEquals(0, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.bladeOfJustice()), "no opening sword cooldown");
             actor.setStackInHand(Hand.MAIN_HAND, SparkDlcItems.bladeOfJustice().getDefaultStack());
+            actor.resetLastAttackedTicks();
+            AttackEntityCallback.EVENT.invoker().interact(actor, actor.getWorld(), Hand.MAIN_HAND, first, null);
+            test.assertFalse(first.hasStatusEffect(StatusEffects.SLOWNESS), "an uncharged swing does not apply the combo");
             attack(actor, first);
             test.assertEquals(60, first.getStatusEffect(StatusEffects.SLOWNESS).getDuration(), "first hit slows for 3 s");
             test.assertEquals(40, ExactItemCooldowns.remainingTicks(first, WatheItems.KNIFE), "first hit locks items for 2 s");
@@ -284,6 +287,13 @@ public final class XiaKeGameTest implements FabricGameTest {
                                PacketSender responseSender) implements ServerPlayNetworking.Context {}
 
     private static void attack(FakePlayer actor, FakePlayer target) {
+        try {
+            var ticks = net.minecraft.entity.LivingEntity.class.getDeclaredField("lastAttackedTicks");
+            ticks.setAccessible(true);
+            ticks.setInt(actor, (int) Math.ceil(actor.getAttackCooldownProgressPerTick()));
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError("could not prepare a fully charged swing", exception);
+        }
         AttackEntityCallback.EVENT.invoker().interact(actor, actor.getWorld(), Hand.MAIN_HAND, target, null);
     }
 

@@ -39,9 +39,9 @@ public abstract class CommanderPsychoMixin {
     }
 
     @Inject(method = "startPsycho(Ldev/doctor4t/wathe/api/event/PsychoType;)Z", at = @At("RETURN"))
-    private void sparkdlc$capCommanderCooldowns(PsychoType type, CallbackInfoReturnable<Boolean> cir) {
+    private void sparkdlc$refreshCommanderCooldowns(PsychoType type, CallbackInfoReturnable<Boolean> cir) {
         if (cir.getReturnValueZ() && player instanceof ServerPlayerEntity server && CommanderRole.isCommander(server)) {
-            CommanderShop.capPsychoCooldowns(server);
+            CommanderShop.refreshPsychoCooldowns(server);
         }
     }
 

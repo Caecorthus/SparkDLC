@@ -14,7 +14,10 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.item.m67.M67ShopService;
 import dev.caecorthus.sparkdlc.tablet.TabletAnonymousAliases;
+import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
 import dev.caecorthus.sparkdlc.tablet.TabletChannel;
+import dev.caecorthus.sparkdlc.tablet.TabletStateService;
+import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.net.TabletSnapshot;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionFakeKillCooldowns;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
@@ -55,9 +58,20 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public final class CommanderGameTest implements FabricGameTest {
+    private static boolean tabletHasNotice(ServerPlayerEntity player, String suffix) throws ReflectiveOperationException {
+        var rowsMethod = TabletStateService.class.getDeclaredMethod("chatRows", ServerPlayerEntity.class,
+                TabletWorldComponent.class, TabletChannel.class, Set.class, int.class);
+        rowsMethod.setAccessible(true);
+        var rows = (List<?>) rowsMethod.invoke(null, player, TabletWorldComponent.KEY.get(player.getWorld()),
+                TabletChannel.KILLER, Set.of(), 0);
+        return rows.stream().map(TabletSnapshot.ChatRow.class::cast)
+                .anyMatch(row -> row.message().contains("message.sparkdlc.commander." + suffix));
+    }
+
     private record WeaponContext(MinecraftServer server, ServerPlayerEntity player,
                                  PacketSender responseSender) implements ServerPlayNetworking.Context {}
 
@@ -116,6 +130,9 @@ public final class CommanderGameTest implements FabricGameTest {
             ExactItemCooldowns.setPastModifiers(ally, WatheItems.REVOLVER, 200);
             killWithWeapon(second, ally, WatheItems.KNIFE, 400, world);
             test.assertTrue(game.isPlayerDead(second.getUuid()), "marked player really dies");
+            test.assertTrue(tabletHasNotice(commander, "cleared"), "the Commander receives the threat notice");
+            test.assertTrue(tabletHasNotice(ally, "cleared"), "the partner receives the threat notice");
+            test.assertFalse(tabletHasNotice(fifth, "cleared"), "a civilian receives no killer notice");
             test.assertEquals(ordinaryTeamIncome, wallet.getBalance() - ordinaryTeamIncome - 75,
                     "two living killers produce a 75-coin team bounty in addition to the normal kill share");
             test.assertEquals(200, ExactItemCooldowns.remainingTicks(ally, WatheItems.KNIFE), "kill weapon is halved");
@@ -182,8 +199,8 @@ public final class CommanderGameTest implements FabricGameTest {
             commander.getInventory().setStack(0, WatheItems.BAT.getDefaultStack());
             psycho.clientTick();
             test.assertEquals(2, commander.getInventory().selectedSlot, "psycho client tick does not force the bat slot");
-            test.assertEquals(100, ExactItemCooldowns.remainingTicks(commander, WatheItems.REVOLVER),
-                    "starting psycho caps the running revolver cooldown at five seconds");
+            test.assertEquals(0, ExactItemCooldowns.remainingTicks(commander, WatheItems.REVOLVER),
+                    "starting psycho refreshes the revolver immediately");
 
             clock.setTime(start + CommanderRole.OPENING_COOLDOWN + CommanderRole.THREAT_DEATH_COOLDOWN);
             test.assertTrue(CommanderRole.mark(commander, fourth), "skill reopens after 30 seconds");
@@ -204,8 +221,19 @@ public final class CommanderGameTest implements FabricGameTest {
 
             clock.setTime(world.getTime() + CommanderRole.THREAT_DEATH_COOLDOWN);
             test.assertTrue(CommanderRole.mark(commander, sixth), "a live mark remains before the Commander dies");
-            kill(commander, fifth);
             var replacement = add(world, game, online, players, WatheRoles.KILLER, anchor);
+            Role undercoverRole = WatheRoles.getRole(UndercoverRoleRules.UNDERCOVER_ID);
+            var undercover = add(world, game, online, players, undercoverRole, anchor);
+            var survivingUndercover = add(world, game, online, players, undercoverRole, anchor);
+            kill(undercover, fifth);
+            test.assertTrue(tabletHasNotice(commander, "undercover_dead"), "the Commander learns of the undercover death");
+            test.assertFalse(tabletHasNotice(replacement, "undercover_dead"), "ordinary killers see no private intelligence");
+            test.assertFalse(tabletHasNotice(survivingUndercover, "undercover_dead"), "the other undercover sees no private intelligence");
+            kill(commander, fifth);
+            test.assertTrue(tabletHasNotice(replacement, "died"), "the living killer receives the Commander death notice");
+            test.assertTrue(tabletHasNotice(survivingUndercover, "died"), "the living undercover receives the Commander death notice");
+            test.assertFalse(tabletHasNotice(ally, "died"), "the dead killer does not receive new intelligence");
+            test.assertFalse(tabletHasNotice(fifth, "died"), "a civilian receives no Commander death notice");
             wallet.initializeRound(2);
             var replacementShop = PlayerShopComponent.KEY.get(replacement);
             int initialPersonalBalance = replacementShop.getBalance();

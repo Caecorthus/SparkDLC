@@ -60,7 +60,10 @@ public enum EventSoundGroup {
     // 2026-12-02：main 在上述分组之外新增的声音（M16A4 彩蛋步枪、巨幕的面具、双面怜人），在两条线合入同一构建时补上分组。
     M16A4_RIFLE("m16a4_rifle", "option.sparkdlc.event_sound_volume.m16a4_rifle"),
     DREAM_MASK_MUSIC("dream_mask_music", "option.sparkdlc.event_sound_volume.dream_mask_music"),
-    DUAL_FACED_MUSIC("dual_faced_music", "option.sparkdlc.event_sound_volume.dual_faced_music");
+    DUAL_FACED_MUSIC("dual_faced_music", "option.sparkdlc.event_sound_volume.dual_faced_music"),
+    // 2026-12-03: the Stowaway's whistle main gained with PR #31, grouped when main met this branch again.
+    // 2026-12-03：main 随 PR #31 新增的偷渡客哨声，在 main 再次合入本分支时补上分组。
+    STOWAWAY_WHISTLE("stowaway_whistle", "option.sparkdlc.event_sound_volume.stowaway_whistle");
 
     private final String serializedName;
     private final String translationKey;

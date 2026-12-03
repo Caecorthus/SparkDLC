@@ -1,126 +1,99 @@
 package dev.caecorthus.sparkdlc.role.neutral.stowaway;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
+import dev.caecorthus.sparkdlc.attack.api.Protections;
+import dev.caecorthus.sparkdlc.compat.wathe.WathePsychoArmourCompat;
+import dev.caecorthus.sparkdlc.SparkDlcFactions;
+import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
-import dev.doctor4t.wathe.api.event.KillPlayer;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
-import dev.doctor4t.wathe.index.WatheItems;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
+import dev.doctor4t.wathe.index.WatheSounds;
+import dev.doctor4t.wathe.record.GameRecordManager;
+import dev.doctor4t.wathe.record.GameRecordTypes;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.UUID;
-
-/**
- * Owner request 2026-11-02: when a Stowaway is killed by an effective good player, the nearest eligible good player
- * (alive, effective civilian, no Impostor flip, not banned from guns by a Wathe misfire, no revolver anywhere in the
- * inventory) receives one revolver at the death spot, and the responsible good killer receives 75 extra coins. The
- * revolver goes to the nearest candidate whose inventory accepts it: a role that refuses guns (USEC, a stage-2
- * Undercover, a psycho Depression civilian) or a full inventory passes it on to the next nearest, never destroys it.
- * The scan runs only on death; there is no per-tick position tracking.
- * 所有者 2026-11-02 需求：偷渡客被有效好人击杀时，死亡位置附近最近的合格好人（存活、有效平民、没有内鬼翻转、未因 Wathe
- * 误杀被禁止拾取枪械、物品栏任何位置都没有左轮）获得一把左轮，责任好人凶手额外获得 75 金钱。左轮交给最近且物品栏接受它
- * 的候选者：拒绝枪械的职业（USEC、第二阶段卧底、疯魔中的抑郁平民）或物品栏已满时顺延给下一位，绝不销毁。只在死亡时扫描
- * 一次，不做每 tick 的位置记录。
- */
+/** Rewards the effective faction of the responsible killer after a camouflaged Stowaway's real death.
+ * 变色偷渡客真正死亡后，按责任凶手的有效阵营发放奖励。 */
 public final class StowawayKillRewardService {
-    static final int EXTRA_KILL_MONEY = 75;
-    private static boolean registered;
+    private static final int BONUS = 50;
+    /** The earned shield's protection id, also the replay's shield source. / 奖励护盾的保护 id，也是回放中的护盾来源。 */
+    public static final Identifier EARNED_SHIELD_PROTECTION = SparkDLC.id("stowaway_earned_shield");
 
-    private StowawayKillRewardService() {
-    }
+    private StowawayKillRewardService() {}
 
-    public static synchronized void register() {
-        if (registered) {
-            return;
-        }
-        registered = true;
-        KillPlayer.AFTER.register(StowawayKillRewardService::afterKill);
-    }
-
-    private static void afterKill(
-            ServerPlayerEntity victim,
-            @Nullable ServerPlayerEntity killer,
-            Identifier deathReason
-    ) {
+    public static void afterConfirmedDeath(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
+            boolean wasCamouflaged) {
         GameWorldComponent game = GameWorldComponent.KEY.get(victim.getWorld());
-        if (!StowawayRules.isStowaway(game.getRole(victim))) {
-            return;
-        }
-        UUID responsibleId = JudgeKillAttribution.committedResponsible(victim);
-        if (responsibleId == null && killer != null) {
-            responsibleId = killer.getUuid();
-        }
-        if (responsibleId == null) {
-            return;
-        }
-        ServerPlayerEntity responsible = victim.getServer().getPlayerManager().getPlayer(responsibleId);
-        if (responsible == null || !isGood(responsible, game)) {
-            return;
-        }
+        if (!game.isPlayerDead(victim.getUuid()) || SparkTraitsApi.isLastStandDeathIntercepted(victim)) return;
+        StowawayPlayerComponent.KEY.get(victim).clear();
+        if (!wasCamouflaged) return;
+        var responsibleId = JudgeKillAttribution.committedResponsible(victim);
+        ServerPlayerEntity responsible = responsibleId == null || killer != null && responsibleId.equals(killer.getUuid())
+                ? killer : victim.getServerWorld().getServer().getPlayerManager().getPlayer(responsibleId);
+        if (responsible == null || responsible == victim || responsible.getWorld() != victim.getWorld()) return;
 
-        grantRevolverToNearestGood(victim, game);
-        PlayerShopComponent.KEY.get(responsible).addToBalance(EXTRA_KILL_MONEY);
-    }
-
-    /**
-     * Rescans once at the death spot (the victim is already a spectator, but its position is the death position) and
-     * gives exactly one revolver to the nearest eligible good player whose inventory accepts it. {@code giveItemStack}
-     * leaves a refused stack intact (unlike {@code offerOrDrop}, whose split stack is lost when a role guard refuses
-     * the insert), so the next candidate is tried. No accepting candidate means no item.
-     * 在死亡位置只重新扫描一次（受害者已是旁观者，但位置仍是死亡位置），把恰好一把左轮发给物品栏接受它的最近合格好人。
-     * {@code giveItemStack} 被拒绝时保留原物品（{@code offerOrDrop} 拆分出的物品在职业守卫拒绝插入时会丢失），因此可以
-     * 尝试下一位候选者；没有候选者接受就不发。
-     */
-    private static void grantRevolverToNearestGood(ServerPlayerEntity victim, GameWorldComponent game) {
-        ServerWorld world = victim.getServerWorld();
-        List<ServerPlayerEntity> candidates = new ArrayList<>();
-        for (ServerPlayerEntity candidate : world.getPlayers()) {
-            if (candidate == victim
-                    || candidate.isSpectator()
-                    || candidate.isCreative()
-                    || !GameFunctions.isPlayerPlayingAndAlive(candidate)
-                    || game.isPreventedFromGunPickup(candidate)
-                    || !isGood(candidate, game)
-                    || hasRevolver(candidate)) {
-                continue;
-            }
-            candidates.add(candidate);
-        }
-        candidates.sort(Comparator.comparingDouble(victim::squaredDistanceTo));
-        for (ServerPlayerEntity candidate : candidates) {
-            if (candidate.giveItemStack(new ItemStack(WatheItems.REVOLVER))) {
-                candidate.currentScreenHandler.sendContentUpdates();
-                return;
-            }
+        Identifier faction = SparkFactionApi.resolveEffectiveFaction(responsible, game);
+        if (FactionIds.CIVILIAN.equals(faction)) {
+            StowawayPlayerComponent.KEY.get(responsible).addShield();
+            responsible.sendMessage(Text.translatable("message.sparkdlc.stowaway.bounty_shield"), true);
+        } else if (SparkDlcFactions.WITCH.equals(faction)) {
+            PlayerShopComponent.KEY.get(responsible).addToBalance(BONUS);
+            WitchPlayerComponent.KEY.get(responsible).addMana(BONUS);
+            responsible.sendMessage(Text.translatable("message.sparkdlc.stowaway.bounty_witch", BONUS, BONUS), true);
+        } else if (FactionIds.KILLER.equals(faction) || SparkDlcFactions.JIAHAO.equals(faction)) {
+            PlayerShopComponent.KEY.get(responsible).addToBalance(BONUS);
+            responsible.sendMessage(Text.translatable("message.sparkdlc.stowaway.bounty_gold", BONUS), true);
         }
     }
 
     /**
-     * Effective faction, not the raw role: a Conscience killer counts as good, an Impostor civilian does not.
-     * 使用有效阵营而不是原始职业：善良词条杀手算好人，内鬼词条平民不算。
+     * Registers the earned shield as a protection ({@link #answerHit}). Called once, from
+     * {@code SparkDLC#registerProtections}, which decides its place in the order.
+     * 把奖励护盾注册为一项保护（{@link #answerHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其在顺序中的位置。
      */
-    static boolean isGood(ServerPlayerEntity player, GameWorldComponent game) {
-        return FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(player, game));
+    public static void registerHitShield() {
+        Protections.registerShield(EARNED_SHIELD_PROTECTION, StowawayKillRewardService::answerHit);
     }
 
-    /** Checks hotbar, main inventory, armor, offhand and the cursor. / 检查快捷栏、主背包、盔甲、副手与光标。 */
-    static boolean hasRevolver(ServerPlayerEntity player) {
-        PlayerInventory inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.size(); slot++) {
-            if (inventory.getStack(slot).isOf(WatheItems.REVOLVER)) {
-                return true;
-            }
-        }
-        return player.currentScreenHandler.getCursorStack().isOf(WatheItems.REVOLVER);
+    /**
+     * The earned shield's answer to an attack, the same in both damage modes: layers asked at Wathe's psycho-armour
+     * step ({@code WathePsychoArmourCompat.answerAtStep}) without starting a psycho or changing the player's look. An
+     * attack that passes the step (forced, the Ceremonial Sword, a reason that pierces the psycho armour) passes them
+     * unspent; otherwise one layer is spent ({@code absorbed}), and a piercing attack goes on through it on its pierce
+     * budget. In classic mode its hook ({@code GameFunctionsStowawayShieldMixin}, at the step) asks it through
+     * {@code ClassicProtection}.
+     * 奖励护盾对一次攻击的答复，两种伤害模式相同：在 Wathe 疯魔护甲结算点被询问的护盾层（{@code WathePsychoArmourCompat.answerAtStep}），
+     * 不进入疯魔也不改变外观。通过该结算点的攻击（强制、仪礼剑、穿透疯魔护甲的死因）不消耗地通过；否则消耗一层（{@code absorbed}），
+     * 带穿透的攻击凭其穿透额度穿过它继续。原模式下其钩子（{@code GameFunctionsStowawayShieldMixin}，位于该结算点）经
+     * {@code ClassicProtection} 询问它。
+     */
+    static ProtectionAnswer answerHit(Attack attack) {
+        return WathePsychoArmourCompat.answerAtStep(attack, () -> spendShield(attack), false);
+    }
+
+    private static boolean spendShield(Attack attack) {
+        ServerPlayerEntity victim = attack.victim();
+        if (GameWorldComponent.KEY.get(victim.getWorld()).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) return false;
+        var state = StowawayPlayerComponent.KEY.get(victim);
+        if (!state.consumeShield()) return false;
+        victim.sendMessage(Text.translatable("message.sparkdlc.stowaway.shield_blocked", state.shieldLayers()), true);
+        victim.playSoundToPlayer(WatheSounds.ITEM_PSYCHO_ARMOUR, SoundCategory.MASTER, 5.0F, 1.0F);
+        var event = GameRecordManager.event(GameRecordTypes.SHIELD_BLOCKED)
+                .actor(victim).put("source", EARNED_SHIELD_PROTECTION.toString())
+                .put("death_reason", attack.deathReason().toString())
+                .putInt("armour_remaining", state.shieldLayers());
+        if (attack.killer() != null) event.target(attack.killer());
+        event.record();
+        return true;
     }
 }

@@ -237,14 +237,30 @@ public final class DualFacedWeapons {
         attack.accepted = true;
         if (attack.targetId < 0) return;
         switch (attack.weapon) {
-            case DANCER_GUN -> {
-                attack.stack.set(WatheDataComponentTypes.USED, false);
-                actor.playSoundToPlayer(WatheSounds.ITEM_DERRINGER_RELOAD, SoundCategory.PLAYERS, 1.0f, 1.0f);
-            }
+            case DANCER_GUN -> reloadDancerGun(actor, attack.stack);
             case OATH_GUN -> refreshCounterpart(actor, true);
             case OATH_BLADE -> refreshCounterpart(actor, false);
             default -> {}
         }
+    }
+
+    /** Reloads the first spent Dancer gun the player carries (main inventory, armour, off hand); reads the item only.
+     * 为玩家携带的第一把已打空的独舞手枪补弹（主背包、盔甲栏、副手）；只读取物品。 */
+    static void reloadDancerGun(ServerPlayerEntity dancer) {
+        var inventory = dancer.getInventory();
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (Weapon.DANCER_GUN.matches(stack) && stack.getOrDefault(WatheDataComponentTypes.USED, false)) {
+                reloadDancerGun(dancer, stack);
+                inventory.markDirty();
+                return;
+            }
+        }
+    }
+
+    private static void reloadDancerGun(ServerPlayerEntity dancer, ItemStack gun) {
+        gun.set(WatheDataComponentTypes.USED, false);
+        dancer.playSoundToPlayer(WatheSounds.ITEM_DERRINGER_RELOAD, SoundCategory.PLAYERS, 1.0f, 1.0f);
     }
 
     private static void refreshCounterpart(ServerPlayerEntity actor, boolean knife) {

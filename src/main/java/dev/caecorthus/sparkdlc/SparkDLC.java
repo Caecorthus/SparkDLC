@@ -63,6 +63,7 @@ import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionGunnerEntitie
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateEntities;
 import dev.caecorthus.sparkdlc.round.antifastround.AntiFastRoundBootstrap;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetBootstrap;
+import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.round.start.RoundStartHandGuard;
 import dev.caecorthus.sparkdlc.skill.BuiltInWitchSkills;
 import dev.caecorthus.sparkdlc.team.CaecorthusTeamSync;
@@ -161,10 +162,10 @@ public final class SparkDLC implements ModInitializer {
 
     /**
      * The faction registry with the native factions and the faction win service, NoellesRoles collision glue,
-     * compatibility events, replay, match record, anti-fast-round, lobby map reset, the round-start empty hand and
-     * team sync.
+     * compatibility events, replay, match record, anti-fast-round, lobby map reset, the round-start empty hand,
+     * revival offers and team sync.
      * 阵营注册表（含原生阵营与阵营胜利服务）、NoellesRoles 碰撞兼容、兼容事件、回放、对局记录、防速通、
-     * 大厅地图重置、开局空手与团队名单同步。
+     * 大厅地图重置、开局空手、复活邀请与团队名单同步。
      */
     private static void startFactionAndRoundServices() {
         SparkFactionApi.bootstrap();
@@ -176,6 +177,9 @@ public final class SparkDLC implements ModInitializer {
         AntiFastRoundBootstrap.register();
         LobbyMapResetBootstrap.register();
         RoundStartHandGuard.register();
+        // Revival offers: expiry, disconnect and round-boundary listeners; the payloads are in the packet hub.
+        // 复活邀请：过期、断线与回合边界监听器；数据包在数据包注册中心。
+        RevivalOffers.register();
         CaecorthusTeamSync.start();
     }
 
@@ -333,6 +337,10 @@ public final class SparkDLC implements ModInitializer {
         // 原因追加在 M16A4 之后，所有更早的监听器位置不变。
         dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKe.registerGameplay();
         dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPairing.register();
+        // The dual-select game mode (PR #7): the mode, its pick payload and the drop of an abandoned pick. Appended
+        // after PR #21, so every earlier listener keeps its place. / 双选模式（PR #7）：模式本身、选择数据包与被放弃抉择的
+        // 清理。追加在 PR #21 之后，所有更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectService.register();
         ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(
                 (message, sender, params) -> mayUseTextChat(sender)
         );
@@ -559,20 +567,21 @@ public final class SparkDLC implements ModInitializer {
         // (NoellesRoles' one listener, Iron Man else whiskey, which NoellesRoles registers before any listener of this
         // mod; then the Ninja's parry and the Guardian Angel's shield, in this mod's registration order; checked with
         // runGameTest -PstartupOrderDump), then the layers Wathe's killPlayer asks after BEFORE, at its psycho-armour
-        // step in mixin config order: the Otherworld shield, the Two-Faced curtain shield, the Bell Ringer's earned
-        // layer, then the psycho armour itself. The vest is part of the Democracy Shield's rule: one layer of a classic
+        // step in mixin config order: the Stowaway bounty's earned shield (PR #31), the Otherworld shield, the Two-Faced
+        // curtain shield, the Bell Ringer's earned layer, then the psycho armour itself. The vest is part of the Democracy Shield's rule: one layer of a classic
         // attack on a victim the pool does not cover, armour only on the pool (owner 2026-11-30). The Close Quarters
         // parry needs no rule: it cancels a melee attack before any damage.
         // 民主盾牌最先，与所有者为击杀定下的顺序一致（“民主盾牌 → 其他一切”）；其余按它们的击杀钩子如今的消耗顺序：
         // KillPlayer.BEFORE 监听按分发顺序（NoellesRoles 唯一的监听：铁人，否则威士忌——NoellesRoles 先于本模组的任何监听注册；
         // 然后是忍者格挡与守护天使护盾，按本模组的注册顺序；已用 runGameTest -PstartupOrderDump 核对），再是 Wathe 的 killPlayer
-        // 在 BEFORE 之后、于其疯魔护甲结算点按 mixin 配置顺序询问的各层（里世界护盾、双面怜人谢幕护盾、敲钟人获得的护盾层，
+        // 在 BEFORE 之后、于其疯魔护甲结算点按 mixin 配置顺序询问的各层（偷渡客悬赏的奖励护盾（PR #31）、里世界护盾、双面怜人谢幕护盾、敲钟人获得的护盾层，
         // 最后是疯魔护甲本身）。防弹衣属于民主盾牌的规则：对血量池不覆盖的受害者的原模式攻击是一层护盾，在血量池上只是护甲
         // （所有者 2026-11-30）。狭路相逢格挡无需规则：它在任何伤害之前取消近战攻击。
         dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardProtectionService.registerHitShield();
         dev.caecorthus.sparkdlc.compat.noellesroles.NoellesShieldLayersCompat.registerHitShield();
         dev.caecorthus.sparkdlc.role.killer.ninja.NinjaFeatureService.registerHitShield();
         dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelFeatureService.registerShield();
+        dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayKillRewardService.registerHitShield();
         dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillService.registerHitShield();
         dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedService.registerHitShield();
         dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerBuffs.registerHitShield();

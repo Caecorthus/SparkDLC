@@ -54,6 +54,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
     @Nullable UUID watchedCorpse;
     @Nullable dev.doctor4t.wathe.cca.PlayerMoodComponent.Task purpleType;
     int taskMask;
+    int activeTaskMask;
     int knifeHits;
     int completedRemainder;
     private int charges;
@@ -117,7 +118,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
 
     public @Nullable dev.doctor4t.wathe.cca.PlayerMoodComponent.Task purpleType() { return purpleType; }
     public int charges() { return charges; }
-    public int taskMask() { return taskMask; }
+    public int activeTaskMask() { return activeTaskMask; }
     public int knifeHits() { return knifeHits; }
     public boolean isManic() { return manic; }
 
@@ -139,7 +140,8 @@ public final class NatsumeComponent implements AutoSyncedComponent {
     }
 
     void completeTask(int bit) {
-        if ((taskMask & bit) != 0) return;
+        if ((activeTaskMask & bit) == 0) return;
+        activeTaskMask &= ~bit;
         taskMask |= bit;
         completedRemainder++;
         if (completedRemainder == 2) {
@@ -151,7 +153,8 @@ public final class NatsumeComponent implements AutoSyncedComponent {
     }
 
     int resetSpecialTasks() {
-        int unfinished = 4 - Integer.bitCount(taskMask);
+        int unfinished = Integer.bitCount(activeTaskMask);
+        activeTaskMask = 0;
         taskMask = 0;
         knifeHits = 0;
         corpseTicks = 0;
@@ -210,6 +213,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         locked = false;
         maniaUntil = 0;
         manic = false;
+        activeTaskMask = 0;
         taskMask = 0;
         knifeHits = 0;
         completedRemainder = 0;
@@ -241,6 +245,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         buf.writeVarInt(knifeHits);
         buf.writeBoolean(locked);
         buf.writeBoolean(manic);
+        buf.writeVarInt(activeTaskMask);
     }
 
     @Override
@@ -255,6 +260,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         knifeHits = buf.readVarInt();
         locked = buf.readBoolean();
         manic = buf.readBoolean();
+        activeTaskMask = buf.isReadable() ? buf.readVarInt() & 15 : 15 & ~taskMask;
     }
 
     @Override
@@ -273,6 +279,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         maniaUntil = tag.getLong("ManiaUntil");
         manic = maniaUntil > 0;
         taskMask = tag.getInt("SpecialTasks") & 15;
+        activeTaskMask = tag.getInt("ActiveSpecialTasks") & 15 & ~taskMask;
         knifeHits = Math.clamp(tag.getInt("KnifeHits"), 0, 10);
         charges = Math.clamp(tag.getInt("HypnosisCharges"), 0, 2);
         completedRemainder = Math.clamp(tag.getInt("TaskRemainder"), 0, 1);
@@ -309,6 +316,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         if (lockUntil > 0) tag.putLong("ItemLockUntil", lockUntil);
         if (maniaUntil > 0) tag.putLong("ManiaUntil", maniaUntil);
         tag.putInt("SpecialTasks", taskMask);
+        tag.putInt("ActiveSpecialTasks", activeTaskMask);
         tag.putInt("KnifeHits", knifeHits);
         tag.putInt("HypnosisCharges", charges);
         tag.putInt("TaskRemainder", completedRemainder);

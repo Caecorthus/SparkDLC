@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.morphling;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphBodyDisguiseWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphMarkPlayerComponent;
@@ -288,7 +290,7 @@ public final class MorphlingService {
     }
 
     private static boolean isValidLivingTarget(ServerPlayerEntity morphling, ServerPlayerEntity target) {
-        return target != morphling
+        return target != morphling && DirectSkillTargeting.allows(morphling, target)
                 && GameFunctions.isPlayerPlayingAndAlive(target)
                 && GameFunctions.isPlayerAliveAndSurvival(target);
     }

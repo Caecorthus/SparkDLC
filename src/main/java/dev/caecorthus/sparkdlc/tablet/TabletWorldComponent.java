@@ -53,6 +53,7 @@ public final class TabletWorldComponent implements AutoSyncedComponent {
 
     private final World world;
     private final EnumMap<TabletChannel, ArrayDeque<ChatMessage>> chatHistories = new EnumMap<>(TabletChannel.class);
+    private final Map<UUID, ArrayDeque<PrivateNotice>> privateNotices = new HashMap<>();
     private final LinkedHashSet<UUID> suspects = new LinkedHashSet<>();
     private final LinkedHashMap<UUID, LinkedHashSet<UUID>> removalApprovals = new LinkedHashMap<>();
     private final LinkedHashMap<UUID, Integer> meetingCalls = new LinkedHashMap<>();
@@ -124,6 +125,21 @@ public final class TabletWorldComponent implements AutoSyncedComponent {
                 new ChatMessage(senderUuid, senderName, message, timeMillis)
         );
     }
+
+    List<PrivateNotice> privateNotices(UUID recipient, TabletChannel channel) {
+        var inbox = privateNotices.get(recipient);
+        return inbox == null ? List.of() : inbox.stream().filter(notice -> notice.channel() == channel).toList();
+    }
+
+    void addPrivateNotice(UUID recipient, PrivateNotice notice) {
+        var inbox = privateNotices.computeIfAbsent(recipient, ignored -> new ArrayDeque<>());
+        inbox.addLast(notice);
+        while (inbox.size() > TabletChannelRules.CHAT_HISTORY_LIMIT) {
+            inbox.removeFirst();
+        }
+    }
+
+    record PrivateNotice(TabletChannel channel, net.minecraft.text.Text message, long timeMillis) {}
 
     public List<PublicMessage> publicInbox(UUID receiverUuid) {
         ArrayDeque<PublicMessage> inbox = publicInboxes.get(receiverUuid);
@@ -460,6 +476,7 @@ public final class TabletWorldComponent implements AutoSyncedComponent {
 
     public void clearRoundState() {
         chatHistories.clear();
+        privateNotices.clear();
         suspects.clear();
         removalApprovals.clear();
         meetingCalls.clear();

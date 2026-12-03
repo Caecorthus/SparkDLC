@@ -6,7 +6,6 @@ import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.compat.wathe.WathePsychoArmourCompat;
 import dev.caecorthus.sparkdlc.role.FeigningVictims;
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendWinService;
 import dev.caecorthus.sparkdlc.role.special.wraith.runtime.WraithRoleAnnouncementService;
@@ -28,6 +27,9 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.packet.s2c.play.ClearTitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
@@ -71,12 +73,14 @@ public final class DualFacedService {
         SparkTraitsApi.registerTerminalDeathReason(ANGER_SPENT);
         FeigningVictims.registerFeignPiercingReason(OATH_DEATH);
         FeigningVictims.registerFeignPiercingReason(ANGER_SPENT);
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) ->
-                DualFacedRound.KEY.get(world).reset(game.getAllPlayers().size()));
+        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {
+            DualFacedRound.KEY.get(world).reset(game.getAllPlayers().size());
+            if (world instanceof ServerWorld) DualFacedRound.KEY.sync(world);
+        });
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
             DualFacedRound round = DualFacedRound.KEY.get(world);
-            if (world instanceof ServerWorld serverWorld) DualFacedMusic.stopAll(serverWorld, round);
             round.reset(0);
+            if (world instanceof ServerWorld) DualFacedRound.KEY.sync(world);
         });
         KillPlayer.AFTER.register(DualFacedService::afterDeath);
         CheckWinCondition.EVENT.addPhaseOrdering(WIN_PHASE, FiendWinService.PHASE);
@@ -125,15 +129,18 @@ public final class DualFacedService {
         DualFacedRound round = DualFacedRound.KEY.get(world);
         UUID victimId = victim.getUuid();
         round.pendingDeaths.remove(victimId);
-        if (round.dancers.remove(victimId) && round.dancers.isEmpty()) DualFacedMusic.stopDancer(world, round);
+        if (round.dancers.remove(victimId) && round.dancers.isEmpty()) {
+            round.entranceTime = -1;
+            DualFacedRound.KEY.sync(world);
+        }
         if (DancerFeignService.isExecuting(victim)) return;
         if (round.isBound(victimId)) {
-            DualFacedMusic.stopOath(world, round);
             // The partner's own synchronous AFTER sees this victim already dead and changes nothing; the pair is
             // cleared only after the linked death has been settled.
             // 搭档的同步 AFTER 会看到本受害者已死而不做任何事；连带死亡落定后才清除这对搭档。
             killLinked(world, game, round, victimId.equals(round.gun) ? round.blade : round.gun, OATH_DEATH);
             round.endOath();
+            DualFacedRound.KEY.sync(world);
             return;
         }
         UUID responsible = JudgeKillAttribution.committedResponsible(victim);
@@ -182,7 +189,7 @@ public final class DualFacedService {
             give(survivor, DualFacedWeapons.revengeKnife());
             ServerPlayerEntity target = world.getServer().getPlayerManager().getPlayer(responsible);
             if (target != null) survivor.sendMessage(
-                    Text.translatable("message.sparkdlc.dual_faced.revenge_target", target.getDisplayName()), false);
+                    Text.translatable("message.sparkdlc.dual_faced.revenge_target", target.getDisplayName()), true);
             if (targetGone(world, game, responsible)) {
                 round.avengers.remove(survivorId);
                 killLinked(world, game, round, survivorId, ANGER_SPENT);
@@ -231,7 +238,6 @@ public final class DualFacedService {
         if (owed != null && game.hasAnyRole(player.getUuid()) && !game.isPlayerDead(player.getUuid())) {
             DancerFeignService.forceDeath(player, null, owed);
         }
-        DualFacedMusic.resend(player, round);
     }
 
     static boolean hasRole(GameWorldComponent game, UUID player, Identifier id) {
@@ -254,8 +260,10 @@ public final class DualFacedService {
         give(player, WatheItems.CROWBAR.getDefaultStack());
         IronManPlayerComponent.KEY.get(player).applyBuff();
         WhiskeyShieldEffect.addShieldLayer(player, StatusEffectInstance.INFINITE);
+        player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, StatusEffectInstance.INFINITE, 1));
         DualFacedMusic.bell(world);
         DualFacedDancer.enter(player);
+        DualFacedRound.KEY.sync(world);
     }
 
     private static void changeRole(ServerPlayerEntity player, Identifier id) {
@@ -310,9 +318,15 @@ public final class DualFacedService {
             member.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED,
                     StatusEffectInstance.INFINITE, curtain ? 1 : 0));
         }
-        Text phaseName = Text.translatable(curtain ? "message.sparkdlc.dual_faced.curtain" : "message.sparkdlc.dual_faced.harvest");
-        for (ServerPlayerEntity player : world.getPlayers()) player.sendMessage(phaseName, true);
-        DualFacedMusic.play(world, curtain ? SparkDlcSounds.DUAL_FACED_CURTAIN : SparkDlcSounds.DUAL_FACED_HARVEST);
+        Text phaseName = Text.translatable(curtain ? "message.sparkdlc.dual_faced.curtain" : "message.sparkdlc.dual_faced.harvest")
+                .styled(style -> style.withColor(curtain ? 0xC489B9 : 0xD28B38).withBold(true));
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            if (player.networkHandler == null) continue;
+            player.networkHandler.sendPacket(new ClearTitleS2CPacket(false));
+            player.networkHandler.sendPacket(new TitleFadeS2CPacket(10, 100, 10));
+            player.networkHandler.sendPacket(new TitleS2CPacket(phaseName));
+        }
+        DualFacedRound.KEY.sync(world);
     }
 
     /** This role's own endgames. A dancer's finish stops the round itself, so it answers with a block that only keeps

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.judge;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.net.OpenJudgeSelectionS2CPacket;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
@@ -168,7 +170,7 @@ public final class JudgeRuntime {
             return;
         }
         List<ServerPlayerEntity> targets = world.getPlayers().stream()
-                .filter(target -> target != player && activeParticipant(target))
+                .filter(target -> target != player && activeParticipant(target) && DirectSkillTargeting.allows(player, target))
                 .sorted(Comparator.comparing((ServerPlayerEntity target) -> target.getName().getString(),
                                 String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(target -> target.getUuid().toString()))
@@ -212,7 +214,8 @@ public final class JudgeRuntime {
             return;
         }
         ServerPlayerEntity target = world.getServer().getPlayerManager().getPlayer(targetUuid);
-        if (target == null || target.getServerWorld() != world || !activeParticipant(target)) {
+        if (target == null || target.getServerWorld() != world || !activeParticipant(target)
+                || !DirectSkillTargeting.allows(player, target)) {
             message(player, "invalid_selection");
             return;
         }

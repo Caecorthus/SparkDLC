@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.ninja;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
@@ -12,9 +13,14 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.codec.PacketCodec;
+import net.minecraft.network.codec.PacketCodecs;
+import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.Vec3d;
@@ -41,16 +47,29 @@ public final class NinjaSecondSkill {
 
     private record State(long ready, long until, Vec3d position) {}
 
+    public record Status(long readyAt, long heldUntil) implements CustomPayload {
+        public static final Id<Status> ID = new Id<>(SparkDLC.id("ninja_focus_status"));
+        public static final PacketCodec<RegistryByteBuf, Status> CODEC = PacketCodec.tuple(
+                PacketCodecs.VAR_LONG, Status::readyAt, PacketCodecs.VAR_LONG, Status::heldUntil, Status::new);
+
+        @Override public Id<Status> getId() { return ID; }
+    }
+
     private NinjaSecondSkill() {}
 
     public static void register() {
         PayloadTypeRegistry.playC2S().register(UseNinjaSecondSkillC2SPacket.ID, UseNinjaSecondSkillC2SPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(Status.ID, Status.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(UseNinjaSecondSkillC2SPacket.ID,
                 (payload, context) -> use(context.player()));
     }
 
     static void registerLifecycle() {
         ResetPlayer.EVENT.register(player -> assign(player, false));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            State state = STATES.get(handler.player.getUuid());
+            if (state != null) sendStatus(handler.player, state);
+        });
         dev.doctor4t.wathe.api.event.GameEvents.ON_FINISH_FINALIZE.register((world, game) ->
                 world.getPlayers().forEach(player -> {
                     if (player instanceof ServerPlayerEntity serverPlayer) assign(serverPlayer, false);
@@ -74,8 +93,14 @@ public final class NinjaSecondSkill {
     static void assign(ServerPlayerEntity player, boolean ninja) {
         STATES.remove(player.getUuid());
         ControlExpertStatusComponent.KEY.get(player).setInputHold(false);
-        if (ninja) {
-            STATES.put(player.getUuid(), new State(player.getWorld().getTime() + 1200, 0, null));
+        State state = ninja ? new State(player.getWorld().getTime() + 1200, 0, null) : null;
+        if (state != null) STATES.put(player.getUuid(), state);
+        sendStatus(player, state);
+    }
+
+    private static void sendStatus(ServerPlayerEntity player, State state) {
+        if (player.networkHandler != null && ServerPlayNetworking.canSend(player, Status.ID)) {
+            ServerPlayNetworking.send(player, state == null ? new Status(0, 0) : new Status(state.ready(), state.until()));
         }
     }
 
@@ -96,8 +121,10 @@ public final class NinjaSecondSkill {
         NinjaGrappleService.discardHook(player);
         player.clearActiveItem();
         player.setVelocity(Vec3d.ZERO);
-        STATES.put(player.getUuid(), new State(now + 900, now + HOLD_TICKS, player.getPos()));
+        State holding = new State(now + 900, now + HOLD_TICKS, player.getPos());
+        STATES.put(player.getUuid(), holding);
         ControlExpertStatusComponent.KEY.get(player).setInputHold(true);
+        sendStatus(player, holding);
         player.sendMessage(Text.translatable("message.sparkdlc.ninja.focus"), true);
     }
 
@@ -120,8 +147,10 @@ public final class NinjaSecondSkill {
             player.setVelocity(Vec3d.ZERO);
             return;
         }
-        STATES.put(player.getUuid(), new State(state.ready(), 0, null));
+        State recovering = new State(state.ready(), 0, null);
+        STATES.put(player.getUuid(), recovering);
         ControlExpertStatusComponent.KEY.get(player).setInputHold(false);
+        sendStatus(player, recovering);
         WitchPlayerComponent witch = WitchPlayerComponent.KEY.get(player);
         witch.clearNinjaParryWindow();
         witch.setCooldownTicks(0);

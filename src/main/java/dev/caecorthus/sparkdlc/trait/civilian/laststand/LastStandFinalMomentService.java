@@ -664,7 +664,7 @@ public final class LastStandFinalMomentService {
     }
 
     private static void broadcastFinalMomentTitle(ServerWorld world) {
-        Text title = Text.literal("终局时刻")
+        Text title = Text.translatable("title.sparkdlc.final_moment")
                 .formatted(Formatting.DARK_RED, Formatting.BOLD);
         Text subtitle = Text.translatable("subtitle.sparkdlc.final_moment")
                 .formatted(Formatting.RED);

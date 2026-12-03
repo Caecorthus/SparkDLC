@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.phantom;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackTargetComponent;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackUserComponent;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
@@ -85,6 +86,7 @@ public final class PhantomBackpackService {
         return target != null
                 && target.getServerWorld() == user.getServerWorld()
                 && !target.getUuid().equals(user.getUuid())
+                && DirectSkillTargeting.allows(user, target)
                 && GameFunctions.isPlayerPlayingAndAlive(target)
                 && GameFunctions.isPlayerAliveAndSurvival(target)
                 && !SwallowedPlayerComponent.isPlayerSwallowed(target);

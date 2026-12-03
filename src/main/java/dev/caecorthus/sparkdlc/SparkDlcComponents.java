@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc;
 
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPair;
+import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayPlayerComponent;
 
 import dev.caecorthus.sparkdlc.collision.PlayerCollisionGraceWorldComponent;
 import dev.caecorthus.sparkdlc.component.PerfumerPlayerComponent;
@@ -564,6 +565,11 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, MedicalUseComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(MedicalUseComponent::new);
+        // Stowaway (PR #31): camouflage, whistle and heartbeat; appended after the medical use on this branch.
+        // 偷渡客（PR #31）：变色、吹哨与心跳；在本分支追加在医疗使用之后。
+        registry.beginRegistration(PlayerEntity.class, StowawayPlayerComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(StowawayPlayerComponent::new);
     }
 
     @Override
@@ -621,6 +627,11 @@ public final class SparkDlcComponents
                 AntiFastRoundComponent::new
         );
         registry.registerScoreboardComponent(LobbyMapResetComponent.KEY, LobbyMapResetComponent::new);
+        // The dual-select mode's opening pick (offers, picks, the countdown); not saved.
+        // 双选模式的开局抉择（选项、选择、倒计时）；不写入存档。
+        registry.registerScoreboardComponent(
+                dev.caecorthus.sparkdlc.gamemode.dualselect.DualRoleSelectionComponent.KEY,
+                dev.caecorthus.sparkdlc.gamemode.dualselect.DualRoleSelectionComponent::new);
         registry.registerScoreboardComponent(
                 ThirdFactionComponent.KEY,
                 ThirdFactionComponent::new

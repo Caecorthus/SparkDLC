@@ -131,6 +131,8 @@ import dev.caecorthus.sparkdlc.client.role.neutral.koko.KokoClient;
 import dev.caecorthus.sparkdlc.client.role.neutral.pathogen.PathogenClientHooks;
 import dev.caecorthus.sparkdlc.client.role.neutral.shadowjester.ShadowJesterShowdownMusicController;
 import dev.caecorthus.sparkdlc.client.role.neutral.stowaway.StowawaySensesClient;
+import dev.caecorthus.sparkdlc.client.role.neutral.stowaway.StowawaySkillsClient;
+import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayRules;
 import dev.caecorthus.sparkdlc.client.role.neutral.taotie.TaotieHeadClientHooks;
 import dev.caecorthus.sparkdlc.client.role.neutral.vulture.SkateboardClient;
 import dev.caecorthus.sparkdlc.client.role.neutral.vulture.VultureSuperCurseClientHooks;
@@ -141,6 +143,7 @@ import dev.caecorthus.sparkdlc.client.role.witch.grandwitch.GrandWitchClientModu
 import dev.caecorthus.sparkdlc.client.role.witch.potiongunner.PotionGunnerClient;
 import dev.caecorthus.sparkdlc.client.role.witch.potiongunner.PotionShellEntityRenderer;
 import dev.caecorthus.sparkdlc.client.role.witch.riftwalker.RiftwalkerClient;
+import dev.caecorthus.sparkdlc.client.round.RevivalOfferClient;
 import dev.caecorthus.sparkdlc.client.round.mapreset.MapResetHud;
 import dev.caecorthus.sparkdlc.client.hud.rolecard.RoleCardHud;
 import dev.caecorthus.sparkdlc.client.hud.rolecard.RoleCardState;
@@ -300,6 +303,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         registerBodyConditionClient();
         registerWeaponDamageTooltips();
         registerSpectatorHealthHud();
+        // The dual-select pick sheet (PR #7), appended last so every earlier client listener keeps its place.
+        // 双选模式的抉择页（PR #7），追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.gamemode.dualselect.DualSelectClient.register();
     }
 
     /**
@@ -369,6 +375,8 @@ public final class SparkDLCClient implements ClientModInitializer {
         MatchRecordClient.register();
         // Lobby map reset: progress line at the top of the HUD. 大厅地图重置：HUD 顶部的进度行。
         MapResetHud.register();
+        // Revival offers: the dead player's confirm screen. 复活邀请：死者的确认界面。
+        RevivalOfferClient.register();
 
         // Bridge through Wathe's event so other add-ons can still win by priority.
         // 通过 wathe 事件桥接，保留下游模组按优先级覆盖的空间。
@@ -591,6 +599,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         dev.caecorthus.sparkdlc.client.role.killer.dominator.DominatorClientModule.register();
         // 夏目安安: the hypnosis target-and-task menu receiver. / 夏目安安：催眠目标与任务选择器。
         dev.caecorthus.sparkdlc.client.role.killer.natsume.NatsumeClientModule.register();
+        dev.caecorthus.sparkdlc.client.role.killer.ninja.NinjaFocusHud.register();
         SaviorClient.register();
         ProphetClientModule.register();
         ControlExpertStunClient.register();
@@ -601,6 +610,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         FisherClient.register();
         dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendClient.init();
         StowawaySensesClient.register();
+        StowawaySkillsClient.register();
         BlindClient.register();
         dev.caecorthus.sparkdlc.client.role.civilian.saint.HolyFlashAudioClient.register();
         // The Saint's drop key on a held gun (owner 2026-11-28). / 圣徒对手持枪械的丢弃键（所有者 2026-11-28）。
@@ -660,6 +670,8 @@ public final class SparkDLCClient implements ClientModInitializer {
         // PR #21，追加在 M16A4 之后，所有更早的客户端监听器位置不变：双面怜人、侦探推理界面、忍者在“职业技能 2”键上的
         // 第二技能、指挥官与侠客。
         DualFacedClient.register();
+        dev.caecorthus.sparkdlc.client.role.killer.dream.DreamBowModels.register();
+        dev.caecorthus.sparkdlc.client.role.killer.dream.DreamMaskMusicClient.register();
         dev.caecorthus.sparkdlc.client.role.civilian.detective.DetectiveDeductionClient.register();
         dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityRegistry.register(
                 dev.caecorthus.sparkdlc.role.killer.ninja.NinjaRules.ROLE_ID,
@@ -793,6 +805,8 @@ public final class SparkDLCClient implements ClientModInitializer {
                     if (MagicianKeyRepeatGuard.accept() && ClientPlayNetworking.canSend(UseMagicianAbilityC2SPacket.ID)) {
                         ClientPlayNetworking.send(new UseMagicianAbilityC2SPacket(UseMagicianAbilityC2SPacket.ADVANCE));
                     }
+                } else if (StowawayRules.isStowaway(role)) {
+                    StowawaySkillsClient.press(client, false);
                 } else if (DualFacedClient.ownsKey(role)) {
                     DualFacedClient.press();
                 } else if (dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKe.isRole(role)) {

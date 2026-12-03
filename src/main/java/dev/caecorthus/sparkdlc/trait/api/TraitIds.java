@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.trait.api;
 
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits;
+import dev.caecorthus.sparkdlc.trait.global.pig.PigTrait;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceTrait;
 import net.minecraft.util.Identifier;
@@ -45,6 +46,9 @@ public final class TraitIds {
     public static final Identifier PARANOID = KillerTraits.PARANOID;
     /** Fast Reload (快速装填), a police gun trait. / 快速装填，警用枪械天赋。 */
     public static final Identifier FAST_RELOAD = PoliceTraits.FAST_RELOAD;
+
+    /** Pig (猪), incompatible with the Stowaway. / 猪，与偷渡客冲突。 */
+    public static final Identifier PIG = PigTrait.ID;
 
     private TraitIds() {
     }

@@ -59,7 +59,7 @@ public final class SpecterBuffGameTest implements FabricGameTest {
             var insideMood = PlayerMoodComponent.KEY.get(inside);
             insideMood.setMood(0.35F);
             test.assertTrue(SpecterRules.isLowSanity(inside), "35 counts as low sanity");
-            test.assertEquals(SpecterRules.LOW_SANITY_COLOR, SpecterRules.sanityHighlightColor(35), "35 uses the blue outline");
+            test.assertEquals(SpecterRules.LOW_SANITY_COLOR, SpecterRules.sanityHighlightColor(35), "35 uses the deep purple outline");
             insideMood.setMood(0.36F);
             test.assertFalse(SpecterRules.isLowSanity(inside), "36 does not count as low sanity");
             test.assertEquals(SpecterRules.MID_SANITY_COLOR, SpecterRules.sanityHighlightColor(36), "36 uses the teal outline");

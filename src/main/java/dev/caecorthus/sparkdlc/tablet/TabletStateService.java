@@ -88,6 +88,17 @@ public final class TabletStateService {
     private TabletStateService() {
     }
 
+    /** Delivers a system message to one live recipient's faction inbox. / 向单个存活接收者的阵营收件箱发送系统消息。 */
+    public static void sendPrivateNotice(ServerPlayerEntity recipient, TabletChannel channel, Text message) {
+        if (!channel.isFaction() || !TabletChannelResolver.identityChannels(recipient).contains(channel)) return;
+        TabletWorldComponent.KEY.get(recipient.getServerWorld()).addPrivateNotice(recipient.getUuid(),
+                new TabletWorldComponent.PrivateNotice(channel, message.copy(), Instant.now().toEpochMilli()));
+        if (recipient.networkHandler != null && TabletAccess.hasTabletInHotbar(recipient)) {
+            syncTo(recipient);
+            notifyMessage(recipient, channel);
+        }
+    }
+
     public static synchronized void register() {
         if (registered) {
             return;
@@ -714,7 +725,7 @@ public final class TabletStateService {
                 meetingFeatures ? TabletRules.deadlineTick(now, tablet.meetingCooldownTicks(now)) : 0,
                 meetingFeatures ? tablet.remainingMeetingCalls(viewerUuid) : 0,
                 connectionRows(world, roster, factionView, viewerUuid, links, tasksDone),
-                chatRows(GameWorldComponent.KEY.get(world), tablet, channel, viewerUuid, links, tasksDone),
+                chatRows(viewer, tablet, channel, links, tasksDone),
                 meetingFeatures ? meetingSnapshot(world, tablet, viewer, electorate) : TabletSnapshot.Meeting.inactive(),
                 meetingFeatures ? suspectRows(world, tablet, viewerUuid, electorate) : List.of(),
                 access.featureMask(),
@@ -762,16 +773,16 @@ public final class TabletStateService {
     }
 
     private static List<TabletSnapshot.ChatRow> chatRows(
-            GameWorldComponent game,
+            ServerPlayerEntity viewer,
             TabletWorldComponent tablet,
             @Nullable TabletChannel channel,
-            UUID viewerUuid,
             Set<UUID> links,
             int tasksDone
     ) {
         if (channel == null) {
             return List.of();
         }
+        UUID viewerUuid = viewer.getUuid();
         if (channel.isProximity()) {
             // The viewer's own inbox: each copy already carries its sender visibility and static.
             // 查看者自己的收件箱：每份副本已带有发送者可见性与噪声。
@@ -784,12 +795,21 @@ public final class TabletStateService {
         }
         // Stored history keeps real senders, so earlier messages reveal once a link forms or tasks unlock.
         // 存储的历史保留真实发送者，因此互认或任务解锁后之前的消息也会显示名字。
-        return tablet.chatHistory(channel).stream()
-                .map(message -> TabletIdentityRules.revealsIdentity(
-                        channel, viewerUuid, message.senderUuid(), links, tasksDone)
-                        ? new TabletSnapshot.ChatRow(message.senderUuid(), message.senderName(), message.message())
-                        : hiddenChatRow(game, channel, message.senderUuid(), message.message()))
-                .toList();
+        GameWorldComponent game = GameWorldComponent.KEY.get(viewer.getWorld());
+        record TimedRow(long timeMillis, TabletSnapshot.ChatRow row) {}
+        List<TimedRow> rows = new ArrayList<>();
+        for (var message : tablet.chatHistory(channel)) {
+            var row = TabletIdentityRules.revealsIdentity(channel, viewerUuid, message.senderUuid(), links, tasksDone)
+                    ? new TabletSnapshot.ChatRow(message.senderUuid(), message.senderName(), message.message())
+                    : hiddenChatRow(game, channel, message.senderUuid(), message.message());
+            rows.add(new TimedRow(message.timeMillis(), row));
+        }
+        for (var notice : tablet.privateNotices(viewerUuid, channel)) {
+            rows.add(new TimedRow(notice.timeMillis(),
+                    TabletSnapshot.ChatRow.systemNotice(notice.message(), viewer.getWorld().getRegistryManager())));
+        }
+        rows.sort(Comparator.comparingLong(TimedRow::timeMillis));
+        return rows.stream().map(TimedRow::row).toList();
     }
 
     /** A hidden sender reads as its tablet alias, if any, else as "???". / 被隐藏的发送者若有平板别名则显示别名，否则显示「???」。 */

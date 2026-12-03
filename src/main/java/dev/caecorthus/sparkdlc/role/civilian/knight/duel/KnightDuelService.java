@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.knight.duel;
 
-import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
@@ -150,7 +151,7 @@ public final class KnightDuelService {
         // Structural vetoes (Rift occupants, Wraiths, other registered protections) refuse before alignment is read, so
         // a refusal never tells the Knight whether the target is good.
         // 结构性否决（门内玩家、冤魂、其他已登记的保护）在读取阵营之前拒绝，因此拒绝不会向骑士透露目标是否为好人。
-        if (!SparkFactionApi.canAffectPlayer(knight, target, KnightDuelRules.DUEL_ACTION_ID, game)) {
+        if (!DirectSkillTargeting.canAffect(knight, target, KnightDuelRules.DUEL_ACTION_ID, game)) {
             return;
         }
         if (KnightRules.isGoodForKnight(target, game)) {

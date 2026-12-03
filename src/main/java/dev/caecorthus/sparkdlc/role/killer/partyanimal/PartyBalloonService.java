@@ -26,7 +26,7 @@ import org.agmas.noellesroles.taotie.SwallowedPlayerComponent;
  */
 public final class PartyBalloonService {
     /** {@code canAffectPlayer} action id for giving a balloon. / 塞气球的 {@code canAffectPlayer} 行为 id。 */
-    public static final Identifier BALLOON_ACTION_ID = SparkDLC.id("party_balloon");
+    public static final Identifier BALLOON_ACTION_ID = SparkFactionApi.directPlayerSkill(SparkDLC.id("party_balloon"));
 
     private static final float SQUEAK_VOLUME = 0.35F;
     private static final float SQUEAK_PITCH = 1.6F;

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.skill;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillDefinition;
@@ -35,7 +37,8 @@ public final class WitchSkillUseService {
         ServerPlayerEntity guardedTarget = targetUuid
                 .map(uuid -> player.getServer().getPlayerManager().getPlayer(uuid))
                 .orElse(null);
-        if (guardedTarget != null && !SparkFactionApi.allowsPlayerAction(player, guardedTarget, SKILL_ACTION)) {
+        if (guardedTarget != null && (!DirectSkillTargeting.allows(player, guardedTarget)
+                || !SparkFactionApi.allowsPlayerAction(player, guardedTarget, SKILL_ACTION))) {
             return false;
         }
         ServerWorld world = player.getServerWorld();

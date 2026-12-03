@@ -20,8 +20,14 @@ public final class XiaKePackets {
         PayloadTypeRegistry.playC2S().register(Request.ID, PacketCodec.unit(new Request()));
         PayloadTypeRegistry.playC2S().register(Submit.ID, Submit.CODEC);
         PayloadTypeRegistry.playS2C().register(Menu.ID, Menu.CODEC);
+        PayloadTypeRegistry.playS2C().register(GunFired.ID, PacketCodec.unit(new GunFired()));
         ServerPlayNetworking.registerGlobalReceiver(Request.ID, (packet, context) -> XiaKeInquest.request(context.player()));
         ServerPlayNetworking.registerGlobalReceiver(Submit.ID, (packet, context) -> XiaKeInquest.submit(context.player(), packet));
+    }
+
+    public record GunFired() implements CustomPayload {
+        public static final Id<GunFired> ID = new Id<>(SparkDLC.id("xia_ke_gun_fired"));
+        @Override public Id<GunFired> getId() { return ID; }
     }
 
     public record Request() implements CustomPayload {

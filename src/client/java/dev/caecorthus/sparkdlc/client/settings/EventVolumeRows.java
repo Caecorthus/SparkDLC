@@ -134,7 +134,7 @@ final class EventVolumeRows {
                     sample("sparkdlc:mini_wither.summon", SoundCategory.PLAYERS)),
             role(EventSoundGroup.DREAM_MASK_MUSIC, Section.ROLE_KILLER, OWN,
                     "announcement.role.dream", "Dream", 0x62C935,
-                    sample("sparkdlc:ambient.dream_mask_music", SoundCategory.MUSIC)),
+                    sample("sparkdlc:ambient.dream_mask_music", SoundCategory.MASTER)),
 
             role(EventSoundGroup.JESTER_MOMENT, Section.ROLE_NEUTRAL, "noellesroles",
                     "announcement.role.jester", "Jester", 0xF8C8DC,
@@ -150,7 +150,10 @@ final class EventVolumeRows {
                     sample("sparkdlc:entity.taotie_head.bonk", SoundCategory.PLAYERS)),
             role(EventSoundGroup.DUAL_FACED_MUSIC, Section.ROLE_NEUTRAL, OWN,
                     "announcement.role.dual_faced", "Two-Faced Players", 0xD68CB9,
-                    sample("sparkdlc:music.dual_faced_curtain", SoundCategory.MUSIC)),
+                    sample("sparkdlc:music.dual_faced_curtain", SoundCategory.MASTER)),
+            role(EventSoundGroup.STOWAWAY_WHISTLE, Section.ROLE_NEUTRAL, OWN,
+                    "announcement.role.stowaway", "Stowaway", 0x6E8B6E,
+                    sample("sparkdlc:player.stowaway_whistle", SoundCategory.PLAYERS)),
 
             role(EventSoundGroup.CORRUPT_COP_MOMENT, Section.ROLE_JIAHAO, "noellesroles",
                     "announcement.role.corrupt_cop", "Corrupt Cop", 0x193264,

@@ -1,4 +1,8 @@
 {
+  "player.stowaway_whistle": {
+    "subtitle": "subtitles.sparkdlc.player.stowaway_whistle",
+    "sounds": ["sparkdlc:player/stowaway_whistle"]
+  },
   "ambient.dream_mask_music": {"sounds": [{"name": "sparkdlc:ambient/dream_mask_music", "stream": true}]},
   "music.dual_faced_curtain": {"sounds": [{"name": "sparkdlc:ambient/shadow_jester", "stream": true}]},
   "music.dual_faced_harvest": {"sounds": [{"name": "sparkdlc:music/final_moment", "stream": true}]},

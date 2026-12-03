@@ -1,17 +1,21 @@
 package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtHelper;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
-import org.ladysnake.cca.api.v3.component.Component;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
+import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -20,11 +24,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Server-only round state. Forced roles can draw more than one pair: only one oath (and so one curtain or harvest)
- * runs at a time, while every avenger keeps its own target and every Lone Dancer is tracked.
- * 仅服务端保存的本局状态。强制分配可能产生多组搭档：同一时间只进行一组影誓（因而只有一个谢幕或收割），
- * 而每名复仇者各自记录复仇对象，所有独舞者都被追踪。 */
-public final class DualFacedRound implements Component {
+/** Round state. Clients get the public phase and their own stamina flag; pair and revenge data stay private.
+ * 本局状态。客户端仅接收公开的时刻和自己的体力标记，搭档与复仇数据仍保留在服务端。 */
+public final class DualFacedRound implements AutoSyncedComponent {
     public static final ComponentKey<DualFacedRound> KEY =
             ComponentRegistry.getOrCreate(SparkDLC.id("dual_faced_round"), DualFacedRound.class);
 
@@ -42,6 +44,8 @@ public final class DualFacedRound implements Component {
     final Map<UUID, Identifier> pendingDeaths = new HashMap<>();
     boolean gunShield, bladeShield;
     long entranceTime = -1;
+    private @Nullable UUID clientMomentRunner;
+    private boolean clientDancerMusic;
 
     public DualFacedRound(World world) {}
 
@@ -65,6 +69,41 @@ public final class DualFacedRound implements Component {
 
     boolean isBound(@Nullable UUID id) {
         return id != null && (id.equals(gun) || id.equals(blade));
+    }
+
+    boolean hasMomentStamina(UUID player, boolean client) {
+        return client ? player.equals(clientMomentRunner)
+                : (phase == Phase.CURTAIN || phase == Phase.HARVEST) && isBound(player);
+    }
+
+    public @Nullable SoundEvent oathMusic() {
+        return switch (phase) {
+            case CURTAIN -> SparkDlcSounds.DUAL_FACED_CURTAIN;
+            case HARVEST -> SparkDlcSounds.DUAL_FACED_HARVEST;
+            default -> null;
+        };
+    }
+
+    public boolean dancerMusic(boolean client) {
+        return client ? clientDancerMusic : !dancers.isEmpty() && entranceTime < 0;
+    }
+
+    @Override
+    public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
+        buf.writeVarInt(phase.ordinal());
+        boolean unlimited = hasMomentStamina(recipient.getUuid(), false);
+        buf.writeBoolean(unlimited);
+        if (unlimited) buf.writeUuid(recipient.getUuid());
+        buf.writeBoolean(dancerMusic(false));
+    }
+
+    @Override
+    public void applySyncPacket(RegistryByteBuf buf) {
+        int ordinal = buf.readVarInt();
+        var phases = Phase.values();
+        phase = ordinal >= 0 && ordinal < phases.length ? phases[ordinal] : Phase.UNBOUND;
+        clientMomentRunner = buf.readBoolean() ? buf.readUuid() : null;
+        clientDancerMusic = buf.isReadable() && buf.readBoolean();
     }
 
     static Phase nextPhase(int entrants, int kills, boolean civiliansAlive, boolean killersAlive) {

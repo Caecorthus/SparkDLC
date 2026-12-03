@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.controlexpert;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.util.hitscan.PlayerHitboxHistory;
@@ -63,11 +64,15 @@ public final class TaserItem extends Item {
         }
         double range = ControlExpertRules.taserRange(SparkTraitsApi.getMarksmanRangeMultiplier(ce));
         // Players the user may not affect are filtered out before the nearest pick, so they are transparent.
+        // The dart picks one player, so the single-target selection veto (a camouflaged Stowaway) applies here too;
+        // the area devices (Disruptor, shock device) do not ask it.
         // The shooter aimed at its delayed client view of others, so the server tests their rewound volumes.
-        // 使用者无法影响的玩家在选取最近者之前就被过滤，因此对射线透明。
+        // 使用者无法影响的玩家在选取最近者之前就被过滤，因此对射线透明。电击镖只选一名玩家，因此单体选择否决（已变色的
+        // 偷渡客）在此同样适用；范围装置（干扰器、电击装置）不询问它。
         // 射手瞄准的是客户端延迟画面中的其他玩家，因此服务端改为检测其回溯后的命中体积。
         ServerPlayerEntity target = ControlExpertTaserTargeting.findTarget(ce, range, serverWorld.getPlayers(),
-                candidate -> ControlExpertTargeting.canAffect(ce, candidate, ControlExpertRules.TASER_ACTION),
+                candidate -> ControlExpertTargeting.canAffect(ce, candidate, ControlExpertRules.TASER_ACTION)
+                        && DirectSkillTargeting.allows(ce, candidate),
                 candidate -> PlayerHitboxHistory.hitVolumes(ce, candidate, ControlExpertRules.TASER_BOX_EXPANSION));
         // Seeker seam: a nearer Seeker device absorbs the dart and breaks; nobody is stunned (replay hit:false).
         // 搜寻者接缝：更近的搜寻者设备吸收电击镖并被打坏；不眩晕任何人（回放 hit:false）。

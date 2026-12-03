@@ -14,8 +14,11 @@ import dev.caecorthus.sparkdlc.faction.api.PoliceRoles;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleFireService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import dev.caecorthus.sparkdlc.util.ChargedMeleeFeedback;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
+import dev.caecorthus.sparkdlc.util.ChargedMeleeKnockback;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -23,11 +26,15 @@ import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.index.WatheSounds;
 import dev.doctor4t.wathe.record.GameRecordManager;
+import dev.doctor4t.wathe.util.ShootMuzzleS2CPayload;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
@@ -132,10 +139,20 @@ public final class XiaKe {
             }
         });
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
-            if (!(player instanceof ServerPlayerEntity attacker) || !(entity instanceof ServerPlayerEntity target)
-                    || !player.getStackInHand(hand).isOf(SparkDlcItems.bladeOfJustice())
-                    || !GameWorldComponent.KEY.get(world).isRunning()) return ActionResult.PASS;
-            strike(attacker, target, player.getStackInHand(hand));
+            ItemStack sword = player.getMainHandStack();
+            GameWorldComponent game = GameWorldComponent.KEY.get(world);
+            if (hand != Hand.MAIN_HAND || !(entity instanceof PlayerEntity)
+                    || !sword.isOf(SparkDlcItems.bladeOfJustice()) || !game.isRunning()) return ActionResult.PASS;
+            // The swing itself reads no role (items are never role-bound); strike's canAct keeps the server rules.
+            // 挥击本身不读取职业（物品永不绑定职业）；服务端规则仍由 strike 的 canAct 判定。
+            if (GameFunctions.isPlayerPlayingAndAlive(player)
+                    && !player.getItemCooldownManager().isCoolingDown(sword.getItem())) {
+                boolean charged = player.getAttackCooldownProgress(0.5F) >= 1.0F;
+                player.resetLastAttackedTicks();
+                if (charged && player instanceof ServerPlayerEntity attacker && entity instanceof ServerPlayerEntity target) {
+                    strike(attacker, target, sword);
+                }
+            }
             return ActionResult.SUCCESS;
         });
     }
@@ -175,8 +192,10 @@ public final class XiaKe {
         long now = attacker.getWorld().getTime();
         Strike previous = STRIKES.remove(attacker.getUuid());
         if (SparkTraitsApi.shouldCancelMeleeAttack(attacker, target, sword)) return;
+        ChargedMeleeFeedback.play(attacker, target, true);
         GameRecordManager.recordItemUse(attacker, BLADE, target, null);
         ServerWorld world = target.getServerWorld();
+        ChargedMeleeKnockback.apply(attacker, target);
         if (previous == null || !previous.target().equals(target.getUuid()) || now > previous.until()) {
             STRIKES.put(attacker.getUuid(), new Strike(target.getUuid(), now + 100));
             target.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 0));
@@ -194,12 +213,21 @@ public final class XiaKe {
             });
             return;
         }
+        // Read before the strike: a blade kill of an effective civilian kills the XiaKe (PR #26, an Impostor excepted),
+        // judged in whenVictimDies so a pool death or a later bleed-out of this wound counts like a classic kill.
+        // 在出手前读取：剑杀死有效平民时侠客随之死亡（PR #26，内鬼除外）；在 whenVictimDies 中判定，因此血量池上的死亡或此伤口
+        // 之后的失血与原模式击杀同样计入。
+        boolean innocent = FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(target, game));
+        boolean impostor = SparkTraitsApi.hasActiveTrait(attacker, TraitIds.IMPOSTOR);
         Attacks.strike(BodyHit
                 .of(target, world.getDamageSources().playerAttack(attacker), attacker, BLADE)
                 .onLook(attacker, SECOND_HIT_DAMAGE)
                 .whenVictimDies(() -> {
                     if (!SparkTraitsApi.isLastStandDeathIntercepted(target)) {
                         ExactItemCooldowns.setPastModifiers(attacker, sword.getItem(), 600);
+                        if (innocent && !impostor && GameFunctions.isPlayerPlayingAndAlive(attacker)) {
+                            GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
+                        }
                     }
                 })
                 .build(), () -> GameFunctions.killPlayer(target, true, attacker, BLADE));
@@ -224,7 +252,7 @@ public final class XiaKe {
             ItemStack stack = user.getStackInHand(hand);
             if (hand != Hand.MAIN_HAND) return TypedActionResult.pass(stack);
             if (user instanceof ServerPlayerEntity player && !fire(player, stack)) return TypedActionResult.fail(stack);
-            return TypedActionResult.success(stack, world.isClient);
+            return TypedActionResult.consume(stack);
         }
     }
 
@@ -233,9 +261,22 @@ public final class XiaKe {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         if (!canAct(shooter, game) || shooter.getItemCooldownManager().isCoolingDown(stack.getItem())
                 || SparkTraitsApi.blocksWeaponAction(shooter, stack)) return false;
-        ExactItemCooldowns.setPastModifiers(shooter, stack.getItem(), 200);
+        int cooldown = SparkTraitsApi.hasActiveTrait(shooter, TraitIds.FAST_RELOAD) ? 140 : 200;
+        ExactItemCooldowns.setPastModifiers(shooter, stack.getItem(), cooldown);
         world.playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(), WatheSounds.ITEM_REVOLVER_SHOOT,
                 SoundCategory.PLAYERS, 5F, 1F);
+        var muzzle = new ShootMuzzleS2CPayload(shooter.getUuidAsString());
+        for (ServerPlayerEntity tracking : PlayerLookup.tracking(shooter)) {
+            if (ServerPlayNetworking.canSend(tracking, ShootMuzzleS2CPayload.ID)) {
+                ServerPlayNetworking.send(tracking, muzzle);
+            }
+        }
+        if (ServerPlayNetworking.canSend(shooter, ShootMuzzleS2CPayload.ID)) {
+            ServerPlayNetworking.send(shooter, muzzle);
+        }
+        if (ServerPlayNetworking.canSend(shooter, XiaKePackets.GunFired.ID)) {
+            ServerPlayNetworking.send(shooter, new XiaKePackets.GunFired());
+        }
         ServerPlayerEntity target = UsecRifleFireService.findPlayerAlongStraightShot(shooter, 30.0, 3);
         if (target != null && SparkFactionApi.canAffectPlayer(shooter, target, GUN, game)) {
             target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 100, 0));

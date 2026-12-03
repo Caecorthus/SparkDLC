@@ -8,7 +8,6 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
@@ -18,24 +17,24 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Stowaway client senses (owner request 2026-11-02):
  * <ul>
- *   <li>A living Stowaway feels every player within 10 blocks: the action bar shows "you feel a sudden unease", and
+ *   <li>A living Stowaway feels every player within 8 blocks: the action bar shows "you feel a sudden unease", and
  *       a soft low heartbeat plays locally. The line takes the action bar only while it is free or already shows the
  *       line, so other action-bar messages are never cut short; it is cleared only while it is still on screen.</li>
- *   <li>The beat rate rises linearly from 80 rpm at 10 blocks to 160 rpm at 0 blocks, using the nearest player.</li>
+ *   <li>The beat rate rises linearly from 80 rpm at 8 blocks to 160 rpm at 0 blocks, using the nearest player.</li>
  *   <li>Instinct ({@link StowawayClientVisibility}): a living viewer without line of sight to a living Stowaway gets
  *       the Survival Master's {@code skip()}.</li>
  * </ul>
  * 偷渡客客户端感知（所有者 2026-11-02 需求）：
  * <ul>
- *   <li>存活的偷渡客能感到 10 格内的每名玩家：动作栏显示「你感到一阵不安」，并在本地播放柔和低沉的心跳声。该提示只在
+ *   <li>存活的偷渡客能感到 8 格内的每名玩家：动作栏显示「你感到一阵不安」，并在本地播放柔和低沉的心跳声。该提示只在
  *       动作栏空闲或已显示该提示时占用动作栏，因此不会打断其他动作栏消息；也只在它仍显示时才被清除。</li>
- *   <li>心跳频率随最近玩家距离从 10 格的 80 rpm 线性升到 0 格的 160 rpm。</li>
+ *   <li>心跳频率随最近玩家距离从 8 格的 80 rpm 线性升到 0 格的 160 rpm。</li>
  *   <li>本能（{@link StowawayClientVisibility}）：存活的观察者对存活的偷渡客没有视线时，得到与生存大师相同的
  *       {@code skip()}。</li>
  * </ul>
  */
 public final class StowawaySensesClient {
-    private static final double SENSE_RANGE = 10.0;
+    private static final double SENSE_RANGE = StowawayRules.HEARTBEAT_RANGE;
     private static final double MIN_RPM = 80.0;
     private static final double MAX_RPM = 160.0;
     private static final float HEARTBEAT_VOLUME = 0.35F;
@@ -56,17 +55,7 @@ public final class StowawaySensesClient {
         }
         registered = true;
         ClientTickEvents.END_CLIENT_TICK.register(StowawaySensesClient::tick);
-        GetInstinctHighlight.EVENT.register(StowawaySensesClient::highlight);
-    }
-
-    /**
-     * The Survival Master's instinct rule: {@code skip()} (priority 100) for an unseen living Stowaway.
-     * 生存大师的本能规则：对没有视线的存活偷渡客返回 {@code skip()}（优先级 100）。
-     */
-    private static GetInstinctHighlight.HighlightResult highlight(Entity entity) {
-        return StowawayClientVisibility.shouldHideFromLocalViewer(entity)
-                ? GetInstinctHighlight.HighlightResult.skip()
-                : null;
+        GetInstinctHighlight.EVENT.register(entity -> StowawayClientVisibility.highlight(MinecraftClient.getInstance().player, entity));
     }
 
     private static void tick(MinecraftClient client) {
@@ -106,7 +95,7 @@ public final class StowawaySensesClient {
         }
 
         double distance = Math.min(SENSE_RANGE, Math.sqrt(nearestSquared));
-        // 160 rpm at 0 blocks -> 80 rpm at 10 blocks. / 0 格 160 rpm -> 10 格 80 rpm。
+        // 160 rpm at 0 blocks -> 80 rpm at 8 blocks. / 0 格 160 rpm -> 8 格 80 rpm。
         double rpm = MAX_RPM - (MAX_RPM - MIN_RPM) * (distance / SENSE_RANGE);
         double intervalTicks = 1200.0 / rpm;
         if (!inRange) {

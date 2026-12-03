@@ -1121,14 +1121,16 @@ public final class SparkDlcRoleRegistry {
                 .nativeWatheFaction(Faction.CIVILIAN)
                 .build());
         // 夏目安安 Natsume Anan (PR #194): killer hypnotist, registered with the author's fork parameters (KILLER,
-        // REAL mood, 8 s sprint cap, round clock). It follows the Accountant (as in the fork) and sits right before the
-        // Insider, since nothing may follow the Insider, so only the Insider's own index shifts.
-        // 夏目安安（PR #194）：杀手催眠师，沿用作者 fork 中的参数（杀手、真实理智、8 秒冲刺上限、可见回合时间）。fork 中
-        // 同样排在会计之后；此处紧挨内应之前（内应之后不得再注册），因此只有内应自身的下标改变。
+        // REAL mood, round clock) except stamina, unlimited since PR #30 (it was the fork's 8 s sprint cap). It follows
+        // the Accountant (as in the fork) and sits right before the Insider, since nothing may follow the Insider, so
+        // only the Insider's own index shifts.
+        // 夏目安安（PR #194）：杀手催眠师，沿用作者 fork 中的参数（杀手、真实理智、可见回合时间），体力除外：自 PR #30 起为
+        // 无限（此前为 fork 的 8 秒冲刺上限）。fork 中同样排在会计之后；此处紧挨内应之前（内应之后不得再注册），因此只有内应
+        // 自身的下标改变。
         natsumeAnan = SparkFactionApi.registerRole(FactionRoleDefinition.builder(NATSUME_ID, FactionIds.KILLER)
                 .color(dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules.COLOR)
                 .moodType(Role.MoodType.REAL)
-                .maxSprintTime(GameConstants.getInTicks(0, 8))
+                .maxSprintTime(-1)
                 .canSeeTime(true)
                 .nativeWatheFaction(Faction.KILLER)
                 .build());
@@ -1319,14 +1321,14 @@ public final class SparkDlcRoleRegistry {
         // 狮身豪 Sphinx Hao (2026-11-17): the second Team Jiahao member (native Wathe JIAHAO) with the Insider's profile
         // (FAKE mood with fake tasks, civilian stamina, round clock). Registered right before the Insider, which stays last
         // (InsiderRegistrationContractTest), so only the Insider's own index shifts. Never drawn by a Wathe pass: the
-        // Team Jiahao third-faction lineup deals the Insider or Sphinx Hao, 50/50, in the second seat
-        // (JiahaoThirdFactionLineup, owner Q1). Not in PoliceRoles (the public tablet channel only, no police
+        // Team Jiahao third-faction lineup draws its second seat from the enabled Insider, Sphinx Hao or Sniper
+        // (JiahaoThirdFactionLineup). Not in PoliceRoles (the public tablet channel only, no police
         // channel); never a Witch-skill role (kept out of isRegisteredSkillRole and the gui.sparkdlc.skills
         // panel). Skills, hao, shop and key live in roles/neutral/sphinxhao.
         // 狮身豪（2026-11-17）：嘉豪阵营第二名成员（原生 Wathe JIAHAO），参数与内应相同（伪装情绪带假任务、平民体力、可见回合
         // 时间）。注册在内应之前、紧挨内应（内应仍为最后一个，InsiderRegistrationContractTest），因此只有内应自身的下标改变。
-        // 从不由 Wathe 分配抽取：嘉豪阵营第三阵营阵容的第二个席位以各 50% 发放内应或狮身豪（JiahaoThirdFactionLineup，
-        // 所有者 Q1）。不加入 PoliceRoles（只有公共频道平板，没有警用频道）；不是魔女技能职业（不加入 isRegisteredSkillRole，
+        // 从不由 Wathe 分配抽取：嘉豪阵营先抽黑警，再从启用的内应、狮身豪、狙击手中等概率抽取同伴
+        // （JiahaoThirdFactionLineup）。不加入 PoliceRoles（只有公共频道平板，没有警用频道）；不是魔女技能职业（不加入 isRegisteredSkillRole，
         // 也不进入 gui.sparkdlc.skills 面板）。技能、豪度值、商店与钥匙位于 roles/neutral/sphinxhao。
         sphinxHao = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SPHINX_HAO_ID, SparkDlcFactions.JIAHAO)
                 .color(SphinxHaoRules.COLOR)
@@ -1337,12 +1339,11 @@ public final class SparkDlcRoleRegistry {
                 .build());
         // The Sniper (owner 2026-11-17) is another Team Jiahao member (native Wathe JIAHAO) with the Corrupt Cop's
         // profile, registered right after 狮身豪 and right before the Insider, so the Insider stays the last entry
-        // (InsiderRegistrationContractTest). It never appears in random rolling (owners will rework role drawing, so
-        // admins hand it out for now); a forced Sniper fills Team Jiahao's partner seat beside the Corrupt Cop
+        // (InsiderRegistrationContractTest). Team Jiahao's third-faction draw can fill the partner seat with a Sniper;
+        // a forced Sniper fills the same seat beside the Corrupt Cop
         // (JiahaoThirdFactionLineup). Never a Witch-skill role: kept out of isRegisteredSkillRole.
         // 狙击手（所有者 2026-11-17）是另一名嘉豪阵营成员（原生 Wathe JIAHAO），参数与黑警相同，注册在狮身豪之后、紧挨内应之前，
-        // 使内应仍是最后一项（InsiderRegistrationContractTest）。不进入随机抽取（所有者之后会重做刷新规则，目前由管理员发放）；
-        // 强制指定的狙击手占用黑警旁的嘉豪阵营同伴席位（JiahaoThirdFactionLineup）。不是魔女技能职业：不加入
+        // 使内应仍是最后一项（InsiderRegistrationContractTest）。嘉豪阵营可随机抽到狙击手；强制指定的狙击手也占用黑警旁的同伴席位（JiahaoThirdFactionLineup）。不是魔女技能职业：不加入
         // isRegisteredSkillRole。
         sniper = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SNIPER_ID, SparkDlcFactions.JIAHAO)
                 .color(SniperRules.COLOR)

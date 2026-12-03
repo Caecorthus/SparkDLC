@@ -1,0 +1,59 @@
+package dev.caecorthus.sparkdlc.skill.api;
+
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiPredicate;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
+
+/**
+ * Shared check for selecting an individual player with a role skill. Ordinary hits and area effects use their own
+ * actions. {@link #allows} asks only the selection vetoes registered here (today the camouflaged Stowaway), never the
+ * whole player-affect policy list: a caller that never asked those policies (the Guardian Angel, whose caster is an
+ * active Wraith that the Wraith isolation refuses everywhere; the Medium, the Magician, the Reporter) keeps its old
+ * answer for every other target. {@link #canAffect} is the caller's own {@code canAffectPlayer} check plus the same
+ * vetoes; it does not re-classify the action, so a kill or death reason that shares the id is left alone.
+ * 主动选择单个玩家为职业技能目标时使用的通用检查。普通攻击和范围效果沿用各自的行为 ID。{@link #allows} 只询问在此登记的
+ * 选择否决（目前为已变色的偷渡客），从不询问整张玩家影响策略表：原本不询问这些策略的调用方（守护天使，其施法者是激活的冤魂，
+ * 冤魂隔离会处处拒绝它；通灵者、魔术师、记者）对其他目标的答复保持不变。{@link #canAffect} 是调用方原有的
+ * {@code canAffectPlayer} 检查加上同样的否决；它不会重新归类行为 ID，因此共用该 ID 的击杀或死因不受影响。
+ */
+public final class DirectSkillTargeting {
+    private static final List<BiPredicate<PlayerEntity, PlayerEntity>> VETOES = new CopyOnWriteArrayList<>();
+
+    private DirectSkillTargeting() {}
+
+    /**
+     * Registers, at mod initialization, a rule {@code (caster, target) -> true} that keeps {@code target} out of every
+     * individual skill selection by another player. It runs on both sides (client HUDs and screens ask it too), so it
+     * may read only state synced to every client.
+     * 在模组初始化时登记一条规则 {@code (施法者, 目标) -> true}：其他玩家的任何单体技能都不能选中该目标。它在两端都会执行
+     * （客户端 HUD 与界面也会询问），因此只能读取同步给所有客户端的状态。
+     */
+    public static void registerSelectionVeto(BiPredicate<PlayerEntity, PlayerEntity> refuses) {
+        VETOES.add(Objects.requireNonNull(refuses, "refuses"));
+    }
+
+    public static boolean allows(PlayerEntity caster, PlayerEntity target) {
+        if (caster == null || target == null || caster == target) return true;
+        for (BiPredicate<PlayerEntity, PlayerEntity> veto : VETOES) {
+            if (veto.test(caster, target)) return false;
+        }
+        return true;
+    }
+
+    public static boolean allows(ServerPlayerEntity caster, UUID targetId) {
+        if (targetId == null) return true;
+        PlayerEntity target = caster.getWorld().getPlayerByUuid(targetId);
+        return target == null || allows(caster, target);
+    }
+
+    public static boolean canAffect(PlayerEntity caster, PlayerEntity target, Identifier action, GameWorldComponent game) {
+        return allows(caster, target) && SparkFactionApi.canAffectPlayer(caster, target, action, game);
+    }
+}

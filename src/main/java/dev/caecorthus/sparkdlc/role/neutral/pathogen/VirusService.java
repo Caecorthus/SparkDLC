@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.pathogen;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.VirusCarrierComponent;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
@@ -71,7 +73,7 @@ public final class VirusService {
                 VirusCarrierComponent.isCarrier(target),
                 PlayerHitVolumes.envelope(target).squaredMagnitude(user.getEyePos()),
                 user.canSee(target),
-                SparkFactionApi.canAffectPlayer(user, target, VIRUS_ACTION_ID)
+                DirectSkillTargeting.allows(user, target) && SparkFactionApi.canAffectPlayer(user, target, VIRUS_ACTION_ID)
         );
         switch (verdict) {
             case UNAVAILABLE -> {

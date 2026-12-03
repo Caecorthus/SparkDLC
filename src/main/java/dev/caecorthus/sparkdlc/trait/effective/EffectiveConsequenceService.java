@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.trait.effective;
 
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.death.EffectiveDeathConsequenceRules;
 import dev.caecorthus.sparkdlc.trait.effective.economy.EffectiveEconomyRules;
@@ -82,6 +83,20 @@ public final class EffectiveConsequenceService {
         return EffectiveEconomyRules.impostorKillReward(victimRole, victimTraits, canAccessShop);
     }
 
+    /** Applies weapon-specific payout rules to both real and intercepted kills: a Detective-bow arrow pays no Impostor
+     * reward (the shot already costs 50). Keyed on the weapon alone, never the killer's role (items are not role-bound).
+     * 对真实击杀和被拦截的击杀统一应用武器专属的金币规则：侦探弓的箭不发内鬼奖励（这一箭本身扣 50）。只看武器，
+     * 不读击杀者的职业（物品不绑定职业）。 */
+    public static int impostorKillReward(ServerPlayerEntity killer, Role victimRole,
+                                         Collection<Identifier> victimTraits, Identifier weapon) {
+        // weapon: the death cause's weapon (DeathCause), so a bleed-out of an arrow wound counts as the arrow.
+        // weapon：死因的武器（DeathCause），因此箭伤造成的失血也算这支箭。
+        if (DetectiveCombat.ARROW.equals(weapon)) {
+            return 0;
+        }
+        return impostorKillReward(victimRole, victimTraits, ShopUtils.canAccessShop(killer));
+    }
+
     /**
      * Keeps NoellesRoles Jester Moment tied to unflipped original innocents.
      * 让 NoellesRoles 的小丑时刻只由未被内鬼翻阵营的原始好人触发。
@@ -151,7 +166,7 @@ public final class EffectiveConsequenceService {
                 }
             }
         } else if (EffectiveTraitService.hasImpostor(killer)) {
-            int reward = impostorKillReward(victimRole, victimTraits, ShopUtils.canAccessShop(killer));
+            int reward = impostorKillReward(killer, victimRole, victimTraits, weapon);
             if (reward > 0) {
                 PlayerShopComponent.KEY.get(killer).addToBalance(reward);
             }

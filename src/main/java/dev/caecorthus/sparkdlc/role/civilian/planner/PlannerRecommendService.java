@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.planner;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
@@ -70,7 +72,7 @@ public final class PlannerRecommendService {
                 state.skillCooldownRemaining(now) <= 0,
                 GrandWitchFearService.isPlayerFeared(planner),
                 PlannerRules.validTarget(self, target != null,
-                        target != null && PlannerTargeting.isTargetable(planner, target),
+                        target != null && DirectSkillTargeting.allows(planner, target) && PlannerTargeting.isTargetable(planner, target),
                         target != null && PlannerTargeting.inReach(planner, target),
                         target != null && PlannerTargeting.inSight(planner, target)),
                 shop.getBalance() >= PlannerRules.SKILL_COST,

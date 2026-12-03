@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.role.killer.commander;
 
 import dev.caecorthus.sparkdlc.item.m67.M67ShopService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.index.WatheItems;
@@ -79,11 +78,9 @@ public final class CommanderShop {
                 && PlayerPsychoComponent.KEY.get(player).getPsychoTicks() <= 0;
     }
 
-    public static void capPsychoCooldowns(ServerPlayerEntity player) {
-        for (Item item : new Item[] {WatheItems.REVOLVER, WatheItems.KNIFE}) {
-            if (ExactItemCooldowns.remainingTicks(player, item) > PSYCHO_WEAPON_COOLDOWN) {
-                ExactItemCooldowns.setPastModifiers(player, item, PSYCHO_WEAPON_COOLDOWN);
-            }
-        }
+    public static void refreshPsychoCooldowns(ServerPlayerEntity player) {
+        player.getItemCooldownManager().remove(WatheItems.REVOLVER);
+        player.getItemCooldownManager().remove(WatheItems.KNIFE);
+        player.getItemCooldownManager().remove(WatheItems.GRENADE);
     }
 }

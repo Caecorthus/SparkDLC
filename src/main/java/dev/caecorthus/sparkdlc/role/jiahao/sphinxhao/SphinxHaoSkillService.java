@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.jiahao.sphinxhao;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
@@ -122,7 +124,7 @@ public final class SphinxHaoSkillService {
         ServerPlayerEntity target = cooling > 0 || roarRunning ? null
                 : SphinxHaoTargeting.findInfectTarget(caster) instanceof ServerPlayerEntity found ? found : null;
         boolean already = target != null && infections.isInfected(target.getUuid());
-        boolean allows = target != null && !already && SparkFactionApi.canAffectPlayer(caster, target,
+        boolean allows = target != null && !already && DirectSkillTargeting.allows(caster, target) && SparkFactionApi.canAffectPlayer(caster, target,
                 SphinxHaoRules.INFECT_SKILL_ID, GameWorldComponent.KEY.get(world));
         switch (SphinxHaoSkillRules.infectOutcome(cooling, roarRunning, target != null, already, allows)) {
             case COOLING -> feedback(caster, Text.translatable(SphinxHaoSkillRules.INFECT_COOLDOWN_KEY,

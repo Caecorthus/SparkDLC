@@ -37,8 +37,9 @@ final class RicochetMemo {
 
     /** Access order: the head is the least recently used entry. / 访问顺序：队首是最久未用的条目。 */
     private final LinkedHashMap<BearRicochetRules.ShotKey, Entry> outcomes = new LinkedHashMap<>(16, 0.75F, true) {
+        // 匿名子类继承了 Map.Entry，显式指定 RicochetMemo.Entry 作为缓存值类型。
         @Override
-        protected boolean removeEldestEntry(Map.Entry<BearRicochetRules.ShotKey, Entry> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<BearRicochetRules.ShotKey, RicochetMemo.Entry> eldest) {
             return size() > MAX_ENTRIES;
         }
     };

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.specter;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -140,7 +142,8 @@ public final class SpecterSkillService {
             return null;
         }
         ServerPlayerEntity target = caster.getServer().getPlayerManager().getPlayer(uuid);
-        return target != null && isValidMarkedTarget(caster, target, SpecterRules.SHRIEK_SKILL_ID) ? target : null;
+        return target != null && DirectSkillTargeting.allows(caster, target)
+                && isValidMarkedTarget(caster, target, SpecterRules.SHRIEK_SKILL_ID) ? target : null;
     }
 
     /**

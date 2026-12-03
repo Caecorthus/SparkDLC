@@ -1893,6 +1893,18 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "()I"
         ],
         [
+                // Sworn pair's moment stamina (PR #25): Role#getMaxSprintTime HEAD, inside the scoped movement tick.
+                // 影誓时刻体力（PR #25）：Role#getMaxSprintTime 的 HEAD，仅在划定的移动 tick 内生效。
+                configName: "role.neutral.dualfaced.DualFacedMomentSprintCapMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/neutral/dualfaced/DualFacedMomentSprintCapMixin.class",
+                handler: "sparkdlc\$allowUnlimitedMomentSprint",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "getMaxSprintTime()I",
+                providerEntry: "dev/doctor4t/wathe/api/Role.class",
+                providerMethod: "getMaxSprintTime",
+                providerDescriptor: "()I"
+        ],
+        [
                 // Attack core (2026-12-03): the outermost wrap of the five-argument killPlayer, priority 3000, outside the
                 // traits' 2000 (a higher priority wraps a lower one); it opens the classic attack of every kill call.
                 // 攻击核心（2026-12-03）：五参 killPlayer 最外层的包装，优先级 3000，位于词条的 2000 之外（较高优先级包住较低的）；
@@ -1932,11 +1944,11 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "(Ldev/doctor4t/wathe/api/event/PsychoType;)Z"
         ],
         [
-                // Commander: a started psycho caps the running revolver and knife cooldowns at 5 s.
-                // 指挥官：疯魔开始时把进行中的左轮与匕首冷却上限压到 5 秒。
+                // Commander: a started psycho clears the revolver, knife and grenade cooldowns (PR #26).
+                // 指挥官：疯魔开始时清除左轮、匕首与手雷的冷却（PR #26）。
                 configName: "role.killer.commander.CommanderPsychoMixin",
                 mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/killer/commander/CommanderPsychoMixin.class",
-                handler: "sparkdlc\$capCommanderCooldowns",
+                handler: "sparkdlc\$refreshCommanderCooldowns",
                 annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
                 selector: "startPsycho(Ldev/doctor4t/wathe/api/event/PsychoType;)Z",
                 providerEntry: "dev/doctor4t/wathe/cca/PlayerPsychoComponent.class",

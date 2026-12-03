@@ -10,8 +10,8 @@ import org.jetbrains.annotations.Nullable;
  * Pure rules of 狮身豪 Sphinx Hao ({@code sparkdlc:sphinx_hao}), a Team Jiahao member in colour {@code FF7F50}
  * (owner spec and answers 2026-11-17).
  * <ul>
- *   <li>Dealt by the Team Jiahao third-faction lineup: when the team has a second seat it is the Insider or Sphinx Hao,
- *   50/50 (owner Q1). Fake tasks, no coins: it pays and earns only 豪度值 ("hao").</li>
+ *   <li>Dealt by the Team Jiahao third-faction lineup: the second seat is drawn uniformly from
+ *   the enabled Insider, Sphinx Hao and Sniper. Fake tasks, no coins: it pays and earns only 豪度值 ("hao").</li>
  *   <li>Kit: one neutral master key and one EMPTY "手"枪 (spring-fist hand gun); 0 hao at the deal (owner Q3).</li>
  *   <li>Skill 1 嘉豪病毒 (shared ability key, {@code sparkdlc:use_sphinx_hao_infect}): infect the player in the
  *   crosshair within 3 blocks. 60 s at the deal, 10 s after each infection. The victim reads 「你感觉自己有点豪」
@@ -26,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
  * Never a Witch-skill role: nothing of it appears in the {@code gui.sparkdlc.skills} panel.
  * 狮身豪（{@code sparkdlc:sphinx_hao}）的纯规则：嘉豪阵营成员，身份色 {@code FF7F50}（所有者规格与答复 2026-11-17）。
  * <ul>
- *   <li>由嘉豪阵营第三阵营阵容发放：阵营有第二个席位时，该席位为内应或狮身豪各 50%（所有者 Q1）。假任务、无金币：只赚取与
+ *   <li>由嘉豪阵营第三阵营阵容发放：阵营有第二个席位时，从启用的内应、狮身豪和狙击手中等概率抽取。假任务、无金币：只赚取与
  *   支付豪度值。</li>
  *   <li>开局：一把中立万能钥匙与一把空的“手”枪（弹簧拳头枪）；豪度值为 0（所有者 Q3）。</li>
  *   <li>技能一 嘉豪病毒（共享技能键，{@code sparkdlc:use_sphinx_hao_infect}）：感染准星对准的 3 格内玩家。发牌后 60 秒，

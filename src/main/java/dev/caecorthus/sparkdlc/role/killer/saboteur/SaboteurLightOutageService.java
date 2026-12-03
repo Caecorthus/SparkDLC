@@ -97,6 +97,33 @@ public final class SaboteurLightOutageService {
         return turnedOff;
     }
 
+    /**
+     * Darkens the given lamps under local leases that run out at {@code expiryTick}, in the same per-lamp ledger as
+     * {@link #activate}, so an overlapping Wathe blackout, the lights sabotage's staggered repair and the Sabotage
+     * skill each restore every lamp to its state before the first of them, and a round boundary, unload or stop
+     * restores it too. The Charon's carriage outage uses it. Returns how many lamps it turned off.
+     * 以在 {@code expiryTick} 到期的局部租约熄灭给定灯具，与 {@link #activate} 共用同一份逐灯账本，因此与之重叠的 Wathe 停电、
+     * 灯光破坏的分批修复以及破坏技能都会把每盏灯恢复到其中最早一个开始之前的状态；回合边界、卸载与停服同样会恢复。
+     * 卡戎的车厢熄灯使用它。返回其熄灭的灯数。
+     */
+    public static int darken(ServerWorld world, Iterable<BlockPos> lamps, long expiryTick) {
+        int turnedOff = 0;
+        for (BlockPos lamp : lamps) {
+            BlockState state = world.getBlockState(lamp);
+            if (!isWatheEligible(state)) {
+                continue;
+            }
+            BlockPos pos = lamp.toImmutable();
+            WorldRuntime runtime = RUNTIMES.computeIfAbsent(world, ignored -> new WorldRuntime());
+            runtime.state.beginLocal(pos, expiryTick, state.get(Properties.LIT), state.get(WatheProperties.ACTIVE));
+            keepDark(world, pos);
+            if (emitsLight(state.get(Properties.LIT), state.get(WatheProperties.ACTIVE))) {
+                turnedOff++;
+            }
+        }
+        return turnedOff;
+    }
+
     /** Wathe's lamp light rule: lit and powered. / Wathe 灯具发光规则：点亮且通电。 */
     static boolean emitsLight(boolean lit, boolean active) {
         return lit && active;

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.witch.grandwitch;
 
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.UUID;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -37,7 +38,8 @@ public final class GrandWitchTargeting {
             // that Witch Factor and Emma must never pick, nor let it block the player behind its gate.
             // 旁观者既不是目标也不会挡住射线：裂隙门内的玩家是存活旁观者（隙行者 D3），魔女因子与艾玛都不能选中它，
             // 也不能让它挡住门后的玩家。
-            if (candidate == caster || candidate.isSpectator() || !GameFunctions.isPlayerPlayingAndAlive(candidate)) {
+            if (candidate == caster || candidate.isSpectator() || !GameFunctions.isPlayerPlayingAndAlive(candidate)
+                    || !DirectSkillTargeting.allows(caster, candidate)) {
                 continue;
             }
             // The candidate's box, or with health mode on its body-part boxes (PlayerHitVolumes); the Emma crosshair

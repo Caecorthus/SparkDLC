@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.trait;
 
+import dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectDraw;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
@@ -72,6 +73,11 @@ public abstract class TraitAssignmentAndWinMixin {
         // Every role is picked but none announced: Conscience compensation must convert its civilian here, before
         // RoleAssigned hands out kits and Wathe records role history.
         // 身份已全部选定但尚未公布：善良补偿必须在此转换好人，早于 RoleAssigned 发放道具与 Wathe 记录身份历史。
+        if (DualSelectDraw.isPreviewing()) {
+            // The dual-select preview only looks at the roles; traits are planned once, in the real draw (pending
+            // trait locks are consumed here). / 双选预览只看身份；词条只在真正抽取时规划一次（待生效的词条锁在此被消耗）。
+            return;
+        }
         LastStandService.clearRoundState(world);
         traitPlan.set(TraitAssignmentService.planBeforeRoleAssigned(
                 world,
@@ -90,6 +96,9 @@ public abstract class TraitAssignmentAndWinMixin {
             CallbackInfoReturnable<Integer> cir,
             @Share("traitPlan") LocalRef<TraitAssignmentService.RoundPlan> traitPlan
     ) {
+        if (DualSelectDraw.isPreviewing()) {
+            return;
+        }
         cir.setReturnValue(TraitAssignmentService.applyAfterRoleAssigned(world, gameComponent, players, traitPlan.get()));
     }
 

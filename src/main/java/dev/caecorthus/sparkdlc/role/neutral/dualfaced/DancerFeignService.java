@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.event.InteractionLockGuards;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.util.GroundAnchor;
@@ -140,6 +141,14 @@ public final class DancerFeignService {
         victim.changeGameMode(GameMode.SPECTATOR);
         victim.setCameraEntity(body);
         victim.setVelocity(Vec3d.ZERO);
+        // Only the Dancer blade's attack reaches here with the knife as its weapon (DualFacedWeapons.dancerAttack), so a
+        // feign it caused reloads one spent Dancer gun; the gun's own shot at a valid target already reloads it. Judged
+        // by the death cause's weapon, so the bleed-out of a blade wound (DancerDeathCommitMixin) reloads too.
+        // 只有独舞之刃的攻击会以小刀为武器到达这里（DualFacedWeapons.dancerAttack），因此由它造成的假死会为一把已打空的独舞手枪
+        // 补弹；手枪自身对有效目标开枪时已经补弹。按死因的武器判定，因此刀伤的流血致死（DancerDeathCommitMixin）同样补弹。
+        if (GameConstants.DeathReasons.KNIFE.equals(DeathCause.of(victim, cause).weapon())) {
+            DualFacedWeapons.reloadDancerGun(dancer);
+        }
         DualFacedDancer.tryFinish(dancer);
         return true;
     }

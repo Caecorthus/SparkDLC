@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.specter;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -30,13 +32,14 @@ public final class SpecterRules {
     public static final Identifier ROLE_ID = SparkDLC.id("specter");
     // Dried blood: dark red with reduced saturation. / 干涸血迹：低饱和暗红。
     public static final int COLOR = 0x6B2F2F;
-    // Owner-provided outline colours: 25.png is #485FAD, 50.png is #05AC99.
-    // 所有者提供的描边颜色：25.png 为 #485FAD，50.png 为 #05AC99。
+    // Sanity-band outline colours: low band deep purple #51217A (PR #30; it was the owner's 25.png blue #485FAD),
+    // mid band #05AC99 from the owner's 50.png.
+    // 理智区间描边颜色：低理智为深紫色 #51217A（PR #30；此前为所有者 25.png 的蓝色 #485FAD），中间区间 #05AC99 取自所有者的 50.png。
     public static final float LOW_SANITY_THRESHOLD = 35.0F;
     public static final float MID_SANITY_THRESHOLD = 50.0F;
     public static final float KILL_BOUNTY_SANITY_THRESHOLD = 50.0F;
     public static final int LOW_SANITY_KILL_BOUNTY = 75;
-    public static final int LOW_SANITY_COLOR = 0x485FAD;
+    public static final int LOW_SANITY_COLOR = 0x51217A;
     public static final int MID_SANITY_COLOR = 0x05AC99;
     public static final int OUTLINE_PRIORITY = 300;
     // Low-sanity players see the invisible Specter in the role colour; outrank generic faction outlines.
@@ -230,7 +233,7 @@ public final class SpecterRules {
         };
     }
 
-    /** Low sanity uses the blue outline and the next band uses teal. / 低理智使用蓝色描边，下一档使用青绿色。 */
+    /** Low sanity uses deep purple and the next band uses teal. / 低理智使用深紫色描边，下一档使用青绿色。 */
     public static @Nullable Integer sanityHighlightColor(float sanityPercent) {
         if (sanityPercent <= LOW_SANITY_THRESHOLD) {
             return LOW_SANITY_COLOR;
@@ -284,11 +287,14 @@ public final class SpecterRules {
      * sight. Side-neutral: the HUD names exactly this player, and the server marks exactly this player after its own
      * faction-core check (a refused target is not skipped for the one behind it, so the HUD never names someone the
      * server would not pick). The ray tests each player's hit volumes ({@link PlayerHitVolumes}: the vanilla box, or
-     * with health mode on the body-part boxes) on both sides alike.
+     * with health mode on the body-part boxes) on both sides alike. The one exception is the side-neutral selection
+     * veto ({@code DirectSkillTargeting}, a camouflaged Stowaway): both sides skip such a player like an unmarkable
+     * one, so the HUD never names it.
      * 准星射线 {@link #MARK_RANGE} 格内最近的 {@link #isMarkable} 玩家，并要求视线可见。两端通用：HUD 点名的正是该玩家，
      * 服务端在自身的阵营核心检查后标记的也正是该玩家（被拒绝的目标不会让射线改选其身后的玩家，因此 HUD 不会点名服务端
      * 不会选中的人）。射线在两端同样检测每名玩家的命中体积（{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为身体部位
-     * 箱体）。
+     * 箱体）。唯一的例外是两端通用的选择否决（{@code DirectSkillTargeting}，已变色的偷渡客）：两端都像跳过不可标记者一样
+     * 跳过该玩家，因此 HUD 从不点名它。
      */
     public static @Nullable PlayerEntity findMarkTarget(PlayerEntity caster) {
         Vec3d start = caster.getEyePos();
@@ -296,7 +302,7 @@ public final class SpecterRules {
         PlayerEntity nearest = null;
         double nearestSquared = MARK_RANGE * MARK_RANGE;
         for (PlayerEntity target : caster.getWorld().getPlayers()) {
-            if (!isMarkable(caster, target) || !caster.canSee(target)) {
+            if (!isMarkable(caster, target) || !caster.canSee(target) || !DirectSkillTargeting.allows(caster, target)) {
                 continue;
             }
             Optional<Vec3d> hit = PlayerHitVolumes.raycast(target, start, end, target.getTargetingMargin());

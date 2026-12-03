@@ -3,10 +3,21 @@ package dev.caecorthus.sparkdlc.client.role.civilian.xiake;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
+import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
+import dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKe;
 import dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKePackets;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.client.WatheClient;
+import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.item.RevolverItem;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
@@ -29,6 +40,35 @@ public final class XiaKeClient {
     public static void register() {
         ClientPlayNetworking.registerGlobalReceiver(XiaKePackets.Menu.ID, (menu, context) ->
                 context.client().execute(() -> context.client().setScreen(new InquestScreen(menu))));
+        ClientPlayNetworking.registerGlobalReceiver(XiaKePackets.GunFired.ID, (packet, context) -> {
+            var player = context.player();
+            if (player.getMainHandStack().isOf(SparkDlcItems.gunOfBenevolence())) {
+                player.setPitch(player.getPitch() - 4.0F);
+                RevolverItem.spawnHandParticle();
+            }
+        });
+        HudRenderCallback.EVENT.register((context, tick) -> renderHint(context));
+    }
+
+    private static void renderHint(DrawContext context) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        var player = client.player;
+        if (!SparkDlcServerConnection.isConfirmedServer() || client.options.hudHidden
+                || client.currentScreen != null || player == null || player.isSpectator()
+                || WatheClient.trainComponent == null || !WatheClient.trainComponent.hasHud()) return;
+        GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
+        var role = game.getRole(player);
+        if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE || !XiaKe.isRole(role)
+                || !GameFunctions.isPlayerPlayingAndAlive(player)) return;
+        Text hint = Text.translatable("hud.sparkdlc.xia_ke.inquest", SparkDLCClient.abilityKeyText());
+        var renderer = client.textRenderer;
+        // The shared bottom-right row (Fiend Dash layout): lifted above the hotbar when it would reach it.
+        // 共享的右下角行（魔人疾驰布局）：会伸入快捷栏时抬升到其上方。
+        int width = context.getScaledWindowWidth();
+        int textWidth = renderer.getWidth(hint);
+        context.drawTextWithShadow(renderer, hint, FiendDashHudRules.rowX(width, textWidth),
+                FiendDashHudRules.rowY(width, context.getScaledWindowHeight(), textWidth, renderer.fontHeight, false),
+                role.color());
     }
 
     public static void request() {

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.mixin.role.civilian.bodyguard;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardEconomyService;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardProtectionService;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.SacrificeSuppressionScope;
@@ -44,7 +46,8 @@ public abstract class TaotieSwallowBodyguardMixin {
 
     @WrapMethod(method = "swallowPlayer")
     private boolean sparkdlc$swallowWithoutBodyguardSacrifice(ServerPlayerEntity target, Operation<Boolean> original) {
-        return SacrificeSuppressionScope.call(true, () -> original.call(target));
+        return DirectSkillTargeting.allows(player, target)
+                && SacrificeSuppressionScope.call(true, () -> original.call(target));
     }
 
     @Inject(

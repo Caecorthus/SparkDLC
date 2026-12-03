@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.ferryman;
 
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
+import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
@@ -8,18 +9,22 @@ import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.doctor4t.wathe.api.event.GameEvents;
+import dev.doctor4t.wathe.api.event.ShopPurchase;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheDataComponentTypes;
 import dev.doctor4t.wathe.index.WatheItems;
+import dev.doctor4t.wathe.util.ShopEntry;
+import dev.doctor4t.wathe.util.ShopUtils;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.ItemStack;
-import net.minecraft.network.packet.s2c.play.ClearTitleS2CPacket;
-import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
-import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
+import dev.caecorthus.sparkdlc.util.MomentTitle;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -33,8 +38,11 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -63,7 +71,22 @@ public final class FerrymanMomentService {
      */
     public static final Identifier REVIVE_REPLAY_CAUSE = SparkDLC.id("ferryman_moment_revive");
 
+    private static final Map<ServerWorld, Invitation> INVITATIONS = new HashMap<>();
+    private static final Map<ServerPlayerEntity, StatusEffectInstance> GRANTED_VISION = new HashMap<>();
     private static boolean registered;
+
+    private static final class Invitation {
+        final ServerPlayerEntity owner;
+        final int wanted;
+        final Map<ServerPlayerEntity, UUID> waiting = new LinkedHashMap<>();
+        final Set<UUID> accepted = new LinkedHashSet<>();
+        boolean paying;
+
+        Invitation(ServerPlayerEntity owner, int wanted) {
+            this.owner = owner;
+            this.wanted = wanted;
+        }
+    }
 
     private FerrymanMomentService() {
     }
@@ -112,6 +135,73 @@ public final class FerrymanMomentService {
                 SparkTraitsApi.registerTerminalDeathReason(SparkDlcDeathReasons.FERRYMAN_MOMENT_LOST));
     }
 
+    static @Nullable ShopPurchase.PurchaseResult requestPurchase(ServerPlayerEntity owner, ShopEntry entry, int index) {
+        if (!FerrymanRules.MOMENT_SHOP_ENTRY_ID.equals(entry.id())) return null;
+        ServerWorld world = owner.getServerWorld();
+        Invitation current = INVITATIONS.get(world);
+        if (current != null) {
+            if (current.owner == owner && current.paying) return null;
+            return ShopPurchase.PurchaseResult.deny("message.sparkdlc.revive_offer.pending");
+        }
+        if (!FerrymanParticipation.isActiveFerryman(owner) || FerrymanMomentWorldComponent.get(world).isActive()) {
+            return ShopPurchase.PurchaseResult.deny(DENIED_KEY);
+        }
+        if (PlayerShopComponent.KEY.get(owner).getBalance() < entry.price()) {
+            return ShopPurchase.PurchaseResult.deny("shop.error.purchase_failed");
+        }
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        var candidates = eligibleSouls(world, game, FerrymanPlayerComponent.KEY.get(owner));
+        if (candidates.isEmpty()) return ShopPurchase.PurchaseResult.deny(DENIED_KEY);
+        Collections.shuffle(candidates);
+        var invite = new Invitation(owner, FerrymanMomentRules.soulTarget(game.getAllPlayers().size(), candidates.size()));
+        for (ServerPlayerEntity soul : candidates) {
+            UUID token = RevivalOffers.offer(soul, accepted -> onReply(world, invite, soul, accepted));
+            if (token != null) invite.waiting.put(soul, token);
+        }
+        if (invite.waiting.isEmpty()) return ShopPurchase.PurchaseResult.deny(DENIED_KEY);
+        INVITATIONS.put(world, invite);
+        return ShopPurchase.PurchaseResult.deny("message.sparkdlc.revive_offer.pending");
+    }
+
+    private static void onReply(ServerWorld world, Invitation invite, ServerPlayerEntity soul, boolean accepted) {
+        if (INVITATIONS.get(world) != invite || invite.paying) return;
+        invite.waiting.remove(soul);
+        if (accepted) invite.accepted.add(soul.getUuid());
+        if (invite.accepted.size() < invite.wanted && !invite.waiting.isEmpty()) return;
+
+        invite.paying = true;
+        try {
+            // The last pending offers are also withdrawn (answered false) when the round leaves ACTIVE; Wathe still
+            // counts STOPPING as playing, so without this gate the moment would be bought and souls raised on the
+            // end screen.
+            // 对局离开 ACTIVE 时，剩余的邀请也会被撤回（以 false 回调）；Wathe 仍把 STOPPING 视为进行中，没有这道门槛，
+            // 时刻会在结算画面上被购买、灵魂被复活。
+            if (GameWorldComponent.KEY.get(world).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
+                    || !FerrymanParticipation.isActiveFerryman(invite.owner)
+                    || player(world.getServer(), invite.owner.getUuid()) != invite.owner) return;
+            if (invite.accepted.isEmpty()) {
+                invite.owner.sendMessage(Text.translatable("message.sparkdlc.revive_offer.denied"), true);
+                return;
+            }
+            // Resume the normal purchase after consent, so Wathe rechecks stock, price and shop restrictions.
+            // 同意后重新走原商店流程，由 Wathe 再次核对库存、价格和购买限制。
+            var entries = ShopUtils.getShopEntriesForPlayer(invite.owner);
+            for (int i = 0; i < entries.size(); i++) {
+                if (FerrymanRules.MOMENT_SHOP_ENTRY_ID.equals(entries.get(i).id())) {
+                    PlayerShopComponent.KEY.get(invite.owner).tryBuy(i);
+                    break;
+                }
+            }
+        } finally {
+            cancelInvitations(world);
+        }
+    }
+
+    private static void cancelInvitations(ServerWorld world) {
+        Invitation invite = INVITATIONS.remove(world);
+        if (invite != null) invite.waiting.forEach(RevivalOffers::cancel);
+    }
+
     /** Shop predicate: true means the purchase went through. / 商店谓词：返回 true 表示购买完成。 */
     static boolean tryStart(net.minecraft.entity.player.PlayerEntity buyer) {
         if (!(buyer instanceof ServerPlayerEntity ferryman) || !FerrymanParticipation.isActiveFerryman(ferryman)) {
@@ -126,8 +216,10 @@ public final class FerrymanMomentService {
             ferryman.sendMessage(Text.translatable(DENIED_KEY), true);
             return false;
         }
-        Collections.shuffle(eligible);
-        int wanted = FerrymanMomentRules.soulTarget(game.getAllPlayers().size(), eligible.size());
+        Invitation invite = INVITATIONS.get(world);
+        if (invite == null || !invite.paying || invite.owner != ferryman) return false;
+        eligible.removeIf(soul -> !invite.accepted.contains(soul.getUuid()));
+        int wanted = invite.wanted;
         Set<UUID> revived = new LinkedHashSet<>();
         for (ServerPlayerEntity soul : eligible) {
             if (revived.size() >= wanted) {
@@ -146,7 +238,15 @@ public final class FerrymanMomentService {
             return false;
         }
         moment.start(ferryman.getUuid(), revived);
-        broadcast(world, Text.translatable(START_KEY, revived.size()));
+        grantNightVision(ferryman);
+        FerrymanCarriageLights.start(world, ferryman.getBlockPos());
+        Text message = Text.translatable(START_KEY, revived.size());
+        broadcast(world, message);
+        Text title = Text.translatable("title.sparkdlc.ferryman.moment").formatted(Formatting.DARK_AQUA, Formatting.BOLD);
+        Text order = Text.translatable(TITLE_KEY).formatted(Formatting.RED);
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            MomentTitle.show(player, title, revived.contains(player.getUuid()) ? order : message);
+        }
         return true;
     }
 
@@ -221,6 +321,7 @@ public final class FerrymanMomentService {
         soul.setCameraEntity(soul);
         soul.changeGameMode(GameMode.ADVENTURE);
         soul.clearStatusEffects();
+        grantNightVision(soul);
         soul.setHealth(soul.getMaxHealth());
         soul.setAir(soul.getMaxAir());
         soul.getHungerManager().setFoodLevel(20);
@@ -248,15 +349,6 @@ public final class FerrymanMomentService {
                     soul.getGameProfile().getName(), exception);
         }
         soul.sendMessage(Text.translatable(SOUL_KEY), false);
-        // Two layers of the same order: a big centred line at the moment of revival, then the kill order that the
-        // client keeps pinned beside the sanity bar for as long as the role lasts.
-        // 同一道命令的两层呈现：复活瞬间屏幕中央的大字，以及角色存续期间固定在理智条旁的那句杀令。
-        // Drop a title or subtitle another moment may still be showing, so no stale subtitle sits under the order.
-        // 先清除其他时刻可能仍在显示的标题与副标题，避免旧副标题留在这句命令下面。
-        soul.networkHandler.sendPacket(new ClearTitleS2CPacket(false));
-        soul.networkHandler.sendPacket(new TitleFadeS2CPacket(5, 60, 15));
-        soul.networkHandler.sendPacket(new TitleS2CPacket(
-                Text.translatable(TITLE_KEY).formatted(Formatting.RED, Formatting.BOLD)));
         return true;
     }
 
@@ -311,11 +403,13 @@ public final class FerrymanMomentService {
         long now = server.getOverworld().getTime();
         for (ServerWorld world : server.getWorlds()) {
             FerrymanMomentWorldComponent moment = FerrymanMomentWorldComponent.get(world);
-            if (!moment.isActive()) {
-                continue;
-            }
+            Invitation invite = INVITATIONS.get(world);
+            if (invite != null && (player(server, invite.owner.getUuid()) != invite.owner
+                    || !FerrymanParticipation.isActiveFerryman(invite.owner))) cancelInvitations(world);
+            if (!moment.isActive()) continue;
             ServerPlayerEntity owner = player(server, moment.owner());
             boolean ownerActive = owner != null && FerrymanParticipation.isActiveFerryman(owner);
+            if (ownerActive) grantNightVision(owner);
             int soulsAlive = ownerActive ? pruneFallenSouls(server, moment) : 0;
             switch (FerrymanMomentRules.tickAction(ownerActive, moment.soulsEverAlive(), soulsAlive)) {
                 case END_WITH_SOULS ->
@@ -332,7 +426,7 @@ public final class FerrymanMomentService {
                     // Every Lost Soul is down: the Charon follows them, forced so no protection can veto it.
                     // 迷失的灵魂全部倒下：摆渡人随之而去，强制执行，任何保护都无法否决。
                     broadcast(world, Text.translatable(LOST_KEY));
-                    moment.clear();
+                    clearMoment(world, moment);
                     GameFunctions.killPlayer(owner, false, null, SparkDlcDeathReasons.FERRYMAN_MOMENT_LOST, true);
                 }
                 case CONTINUE ->
@@ -351,9 +445,12 @@ public final class FerrymanMomentService {
     private static int pruneFallenSouls(MinecraftServer server, FerrymanMomentWorldComponent moment) {
         int alive = 0;
         for (UUID soulId : moment.souls()) {
-            if (FerrymanMomentRules.isSoulAlive(player(server, soulId))) {
+            ServerPlayerEntity soul = player(server, soulId);
+            if (FerrymanMomentRules.isSoulAlive(soul)) {
+                grantNightVision(soul);
                 alive++;
             } else {
+                revokeNightVision(server, soulId);
                 moment.removeSoul(soulId);
             }
         }
@@ -389,7 +486,8 @@ public final class FerrymanMomentService {
 
     /** Ends the moment without killing anyone (round boundary, server stop). / 结束时刻且不击杀任何人（回合边界、停服）。 */
     public static void end(ServerWorld world) {
-        FerrymanMomentWorldComponent.get(world).clear();
+        cancelInvitations(world);
+        clearMoment(world, FerrymanMomentWorldComponent.get(world));
     }
 
     /**
@@ -401,7 +499,7 @@ public final class FerrymanMomentService {
      */
     public static void endWithSouls(ServerWorld world, FerrymanMomentWorldComponent moment) {
         Set<UUID> souls = moment.souls();
-        moment.clear();
+        clearMoment(world, moment);
         MinecraftServer server = world.getServer();
         for (UUID soulId : souls) {
             ServerPlayerEntity soul = player(server, soulId);
@@ -409,6 +507,33 @@ public final class FerrymanMomentService {
                 GameFunctions.killPlayer(soul, false, null, SparkDlcDeathReasons.FERRYMAN_MOMENT_LOST, true);
             }
         }
+    }
+
+    private static void grantNightVision(ServerPlayerEntity player) {
+        StatusEffectInstance effect = player.getStatusEffect(StatusEffects.NIGHT_VISION);
+        if (effect == null || !effect.isInfinite()) {
+            int amplifier = effect == null ? 0 : effect.getAmplifier();
+            player.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION, -1, amplifier, false, false, false));
+            GRANTED_VISION.put(player, player.getStatusEffect(StatusEffects.NIGHT_VISION));
+        }
+    }
+
+    private static void clearMoment(ServerWorld world, FerrymanMomentWorldComponent moment) {
+        var server = world.getServer();
+        if (moment.owner() != null) revokeNightVision(server, moment.owner());
+        for (UUID soul : moment.souls()) revokeNightVision(server, soul);
+        moment.clear();
+    }
+
+    private static void revokeNightVision(MinecraftServer server, UUID id) {
+        GRANTED_VISION.entrySet().removeIf(entry -> {
+            ServerPlayerEntity player = entry.getKey();
+            if (player.getServer() != server || !player.getUuid().equals(id)) return false;
+            if (entry.getValue() != null && player.getStatusEffect(StatusEffects.NIGHT_VISION) == entry.getValue()) {
+                player.removeStatusEffect(StatusEffects.NIGHT_VISION);
+            }
+            return true;
+        });
     }
 
     private static void broadcast(ServerWorld world, Text message) {

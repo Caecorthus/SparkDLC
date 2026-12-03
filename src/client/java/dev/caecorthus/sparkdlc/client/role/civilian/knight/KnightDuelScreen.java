@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.knight;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
 import dev.caecorthus.sparkdlc.net.KnightDuelTargetC2SPayload;
@@ -78,7 +80,8 @@ public final class KnightDuelScreen extends Screen {
             return false;
         }
         PlayerEntity tracked = client.world.getPlayerByUuid(uuid);
-        return tracked == null || tracked.isAlive() && !WraithClientState.isRestricted(tracked);
+        return tracked == null || tracked.isAlive() && !WraithClientState.isRestricted(tracked)
+                && DirectSkillTargeting.allows(player, tracked);
     }
 
     @Override

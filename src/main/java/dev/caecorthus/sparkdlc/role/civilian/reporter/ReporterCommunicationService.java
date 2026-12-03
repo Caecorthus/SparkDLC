@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.reporter;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationComponent;
 import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationC2SPacket;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
@@ -49,6 +50,11 @@ public final class ReporterCommunicationService {
 
         ServerPlayerEntity first = reporter.getServer().getPlayerManager().getPlayer(payload.firstPlayer());
         ServerPlayerEntity second = reporter.getServer().getPlayerManager().getPlayer(payload.secondPlayer());
+
+        if ((first != null && !DirectSkillTargeting.allows(reporter, first))
+                || (second != null && !DirectSkillTargeting.allows(reporter, second))) {
+            return;
+        }
 
         if (payload.firstPlayer().equals(payload.secondPlayer())) {
             handleBroadcast(reporter, component, gameWorld, payload.firstPlayer(), first);

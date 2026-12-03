@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnComponent;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroVictimFeignService;
@@ -56,6 +57,10 @@ public final class DualFacedSettlementGameTest implements FabricGameTest {
 
             GameFunctions.killPlayer(killer, false, gun, GameConstants.DeathReasons.GUN, true);
             test.assertEquals(DualFacedRound.Phase.CURTAIN, round.phase, "fourth kill beats killer elimination");
+            test.assertEquals(SparkDlcSounds.DUAL_FACED_CURTAIN, round.oathMusic(), "curtain selects its own track");
+            test.assertTrue(round.hasMomentStamina(gun.getUuid(), false) && round.hasMomentStamina(blade.getUuid(), false),
+                    "both partners have unlimited sprint during the curtain");
+            test.assertFalse(round.hasMomentStamina(civilian.getUuid(), false), "a passenger keeps ordinary stamina");
             test.assertEquals(4, round.kills, "a committed kill counts exactly once");
             test.assertTrue(blade.getInventory().contains(s -> s.isOf(WatheItems.REVOLVER)), "curtain gives blade the gun");
             test.assertEquals(1, gun.getStatusEffect(StatusEffects.SPEED).getAmplifier(), "curtain gives Speed II");
@@ -106,6 +111,9 @@ public final class DualFacedSettlementGameTest implements FabricGameTest {
             test.assertEquals(killer.getUuid(), DualFacedService.revengeTarget(survivor), "actual killer remembered");
             GameFunctions.killPlayer(killer, false, survivor, GameConstants.DeathReasons.KNIFE, true);
             test.assertTrue(DualFacedRoles.is(game.getRole(survivor), DualFacedRoles.DANCER), "personal revenge promotes");
+            test.assertFalse(round.dancerMusic(false), "the music waits for the entrance bells");
+            test.assertEquals(-1, game.getRole(survivor).getMaxSprintTime(), "the dancer has unlimited sprint");
+            test.assertEquals(1, survivor.getStatusEffect(StatusEffects.SPEED).getAmplifier(), "the dancer has Speed II");
             test.assertTrue(IronManPlayerComponent.KEY.get(survivor).hasBuff(), "one iron-man shield");
             test.assertTrue(survivor.hasStatusEffect(ModEffects.WHISKEY_SHIELD), "one bartender shield");
         } finally {
@@ -217,6 +225,9 @@ public final class DualFacedSettlementGameTest implements FabricGameTest {
             }
             GameFunctions.killPlayer(killer, false, gun, GameConstants.DeathReasons.GUN, true);
             test.assertEquals(DualFacedRound.Phase.HARVEST, round.phase, "harvest starts before four kills");
+            test.assertEquals(SparkDlcSounds.DUAL_FACED_HARVEST, round.oathMusic(), "harvest selects its own track");
+            test.assertTrue(round.hasMomentStamina(gun.getUuid(), false) && round.hasMomentStamina(blade.getUuid(), false),
+                    "both partners have unlimited sprint during the harvest");
             for (FakePlayer member : List.of(gun, blade)) {
                 test.assertTrue(member.getInventory().getStack(8).isEmpty(), "old inventory is cleared");
                 test.assertTrue(member.playerScreenHandler.getCursorStack().isEmpty(), "cursor is cleared");

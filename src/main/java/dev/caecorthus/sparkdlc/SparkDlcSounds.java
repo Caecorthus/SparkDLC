@@ -336,6 +336,9 @@ public final class SparkDlcSounds {
     private static final Map<MiniWitherSoundSlot, SoundEvent> MINI_WITHER = new EnumMap<>(MiniWitherSoundSlot.class);
     private static boolean roleSoundsRegistered;
 
+    public static final Identifier STOWAWAY_WHISTLE_ID = SparkDLC.id("player.stowaway_whistle");
+    public static SoundEvent STOWAWAY_WHISTLE;
+
     public static synchronized void registerRoleSounds() {
         if (roleSoundsRegistered) {
             return;
@@ -438,6 +441,8 @@ public final class SparkDlcSounds {
             MINI_WITHER.put(slot, Registry.register(Registries.SOUND_EVENT, slot.eventId(),
                     SoundEvent.of(slot.eventId())));
         }
+        STOWAWAY_WHISTLE = Registry.register(Registries.SOUND_EVENT, STOWAWAY_WHISTLE_ID,
+                SoundEvent.of(STOWAWAY_WHISTLE_ID, dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayRules.WHISTLE_RANGE));
         SPHINX_HAO_FADE = Registry.register(Registries.SOUND_EVENT, SPHINX_HAO_FADE_ID,
                 SoundEvent.of(SPHINX_HAO_FADE_ID));
     }

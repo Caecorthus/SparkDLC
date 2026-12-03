@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeService;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeTasks;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -40,11 +41,8 @@ public abstract class PlayerMoodComponentBellEchoMixin {
     private PlayerEntity player;
 
     /**
-     * Server authority: no normal task is generated while an Echo task is active, nor for 夏目安安 herself or a
-     * player holding her purple task ({@link NatsumeTasks#suppressNormalTasks}); Wathe null-checks the result and
-     * simply re-rolls its next-task timer.
-     * 服务端权威：回响任务期间不生成常规任务，夏目安安本人与持有其紫色任务的玩家同样不生成
-     * （{@link NatsumeTasks#suppressNormalTasks}）；Wathe 会对结果判空并重新抽取下一次任务计时。
+     * Echo and purple tasks pause ordinary generation. Natsume gets one special task on the native timer.
+     * 回响和紫色任务期间暂停常规任务；夏目安安沿用原生计时，每次刷新发放一项特殊任务。
      */
     @WrapOperation(
             method = "serverTick",
@@ -59,7 +57,9 @@ public abstract class PlayerMoodComponentBellEchoMixin {
             PlayerMoodComponent instance,
             Operation<PlayerMoodComponent.TrainTask> original
     ) {
-        if (BellRingerEchoRuntime.holdsNormalTasks(player) || NatsumeTasks.suppressNormalTasks(player)) {
+        if (BellRingerEchoRuntime.holdsNormalTasks(player) || NatsumeTasks.hasPurpleTask(player)) return null;
+        if (player instanceof ServerPlayerEntity server && NatsumeService.isNatsume(server)) {
+            NatsumeTasks.generateSpecialTask(server);
             return null;
         }
         return original.call(instance);

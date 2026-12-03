@@ -121,7 +121,7 @@ public final class DualFacedPairing {
         } else {
             state.propose();
             player.sendMessage(Text.translatable("message.sparkdlc.dual_faced.proposed"), true);
-            partner.sendMessage(Text.translatable("message.sparkdlc.dual_faced.incoming"), false);
+            partner.sendMessage(Text.translatable("message.sparkdlc.dual_faced.incoming"), true);
         }
     }
 

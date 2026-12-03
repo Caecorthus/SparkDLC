@@ -86,6 +86,11 @@ public final class RoleTuningGameTest implements FabricGameTest {
             var target = round.add(WatheRoles.CIVILIAN, 26);
             var immune = round.add(WatheRoles.KILLER, 27);
             var state = NatsumeComponent.KEY.get(natsume);
+            test.assertEquals(0, state.activeTaskMask(), "no special tasks before the first scheduled refresh");
+            for (int i = 0; i < 4; i++) {
+                NatsumeTasks.generateSpecialTask(natsume);
+                test.assertEquals(i + 1, Integer.bitCount(state.activeTaskMask()), "one special task per refresh");
+            }
             for (int i = 0; i < 10; i++) invoke(NatsumeTasks.class, "knifeHit",
                     new Class<?>[]{ServerPlayerEntity.class}, null, natsume);
             NatsumeTasks.poisoned(natsume, net.minecraft.util.Identifier.of("wathe", "poison_vial"));

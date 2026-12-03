@@ -1,11 +1,15 @@
 package dev.caecorthus.sparkdlc.client.role.killer.commander;
 
+import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
 import dev.caecorthus.sparkdlc.client.role.killer.natsume.NatsumeTargetButton;
+import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.commander.CommanderPackets;
 import dev.caecorthus.sparkdlc.role.killer.commander.CommanderRole;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.client.MinecraftClient;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -27,9 +31,34 @@ public final class CommanderClient {
                 (packet, context) -> context.client().setScreen(new TargetScreen(packet)));
         ClientPlayNetworking.registerGlobalReceiver(CommanderPackets.Status.ID,
                 (packet, context) -> CommanderRole.setClientStatus(packet));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
-                CommanderRole.setClientStatus(CommanderPackets.Status.EMPTY));
+        ClientPlayNetworking.registerGlobalReceiver(CommanderPackets.Cooldown.ID,
+                (packet, context) -> CommanderRole.setClientCooldownSeconds(packet.seconds()));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            CommanderRole.setClientStatus(CommanderPackets.Status.EMPTY);
+            CommanderRole.setClientCooldownSeconds(0);
+        });
+    }
 
+    public static void renderHud(DrawContext context) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        var player = client.player;
+        if (!SparkDlcServerConnection.isConfirmedServer() || client.options.hudHidden || player == null
+                || player.isSpectator() || !GameFunctions.isPlayerPlayingAndAlive(player)) return;
+        GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
+        if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
+                || !CommanderRole.isCommander(game.getRole(player))) return;
+        int seconds = CommanderRole.clientCooldownSeconds();
+        Text key = SparkDLCClient.abilityKeyText();
+        Text line = seconds > 0 ? Text.translatable("hud.sparkdlc.commander.cooldown", key, seconds)
+                : Text.translatable("hud.sparkdlc.commander.ready", key);
+        // The shared bottom-right row (Fiend Dash layout): lifted above the hotbar when it would reach it.
+        // 共享的右下角行（魔人疾驰布局）：会伸入快捷栏时抬升到其上方。
+        int width = context.getScaledWindowWidth();
+        int textWidth = client.textRenderer.getWidth(line);
+        context.drawTextWithShadow(client.textRenderer, line, FiendDashHudRules.rowX(width, textWidth),
+                FiendDashHudRules.rowY(width, context.getScaledWindowHeight(), textWidth,
+                        client.textRenderer.fontHeight, false),
+                seconds > 0 ? 0xA0A0A0 : 0xFF9B36);
     }
 
     public static Integer instinctColor(PlayerEntity viewer, PlayerEntity target, GameWorldComponent game) {

@@ -19,7 +19,6 @@ import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheEntities;
 import dev.doctor4t.wathe.index.WatheItems;
-import dev.doctor4t.wathe.util.ShopUtils;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.Entity;
@@ -203,7 +202,7 @@ public final class DepressionTraitService {
                 killerRole,
                 JesterPlayerComponent.KEY.get(killer).inPsychoMode
         ));
-        rewardFakeDeathKill(victim, killer, game);
+        rewardFakeDeathKill(victim, killer, game, deathReason);
         DepressionFakeKillCooldowns.onFakeDeathStarted(killer, victim, deathReason);
         return KillPlayer.KillResult.cancel();
     }
@@ -212,7 +211,8 @@ public final class DepressionTraitService {
      * Pays half of what the same kill would have paid, once per started fake death; AFTER-only bonuses stay real-kill only.
      * 每次假死只按同一击杀正常收益的一半发一次钱；只在 AFTER 中发放的额外奖励仍只属于真实击杀。
      */
-    private static void rewardFakeDeathKill(ServerPlayerEntity victim, ServerPlayerEntity killer, GameWorldComponent game) {
+    private static void rewardFakeDeathKill(ServerPlayerEntity victim, ServerPlayerEntity killer,
+                                            GameWorldComponent game, Identifier deathReason) {
         // Mirrors TraitKillRulesMixin.sparkdlc$rewardOnlyRealKillers for Wathe's own killer reward.
         // 与 TraitKillRulesMixin.sparkdlc$rewardOnlyRealKillers 对 Wathe 杀手奖励的判定保持一致。
         boolean originalKiller = EffectiveEconomyRules.shouldReceiveOriginalKillerReward(
@@ -220,10 +220,11 @@ public final class DepressionTraitService {
                 EffectiveTraitService.hasConscience(killer)
         );
         int impostorReward = EffectiveTraitService.hasImpostor(killer)
-                ? EffectiveConsequenceService.impostorKillReward(
-                        game.getRole(victim),
+                // Judged by the death cause's weapon, as the real kill's reward is: a bleed-out of a Detective-bow
+                // wound is still that arrow. / 与真实击杀的奖励一样按死因的武器评判：侦探弓箭伤造成的失血仍算这支箭。
+                ? EffectiveConsequenceService.impostorKillReward(killer, game.getRole(victim),
                         TraitPlayerComponent.KEY.get(victim).getActiveTraitIds(),
-                        ShopUtils.canAccessShop(killer))
+                        DeathCause.of(victim, deathReason).weapon())
                 : 0;
         int reward = DepressionRules.fakeDeathReward(DepressionRules.normalDirectKillReward(
                 originalKiller,

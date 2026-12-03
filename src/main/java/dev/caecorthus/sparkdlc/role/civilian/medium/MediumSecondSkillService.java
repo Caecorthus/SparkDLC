@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.medium;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.record.GameRecordEvent;
@@ -65,6 +66,7 @@ public final class MediumSecondSkillService {
         if (target == null || target.getServerWorld() != caster.getServerWorld()) {
             return;
         }
+        if (!DirectSkillTargeting.allows(caster, target)) return;
         int price = MediumRules.hauntPrice();
         PlayerShopComponent shop = PlayerShopComponent.KEY.get(caster);
         if (shop.getBalance() < price || MediumSkillService.deniedByFear(caster)) {

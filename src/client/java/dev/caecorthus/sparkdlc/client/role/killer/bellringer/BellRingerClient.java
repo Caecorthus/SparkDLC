@@ -3,8 +3,16 @@ package dev.caecorthus.sparkdlc.client.role.killer.bellringer;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellEchoPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.TollBellGlint;
+import dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBell;
+import dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBellWorldComponent;
+import dev.doctor4t.wathe.client.WatheClient;
+import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.text.Text;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.client.network.ClientPlayerEntity;
 
 /**
@@ -44,8 +52,24 @@ public final class BellRingerClient {
         HudRenderCallback.EVENT.register((context, tickCounter) -> {
             if (SparkDlcServerConnection.isConfirmedServer()) {
                 BellEchoHintHud.render(context, tickCounter);
+                renderPlacedBellHint(context);
             }
         });
+    }
+
+    private static void renderPlacedBellHint(DrawContext context) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.world == null || client.player.isSpectator()
+                || client.options.hudHidden || client.currentScreen != null
+                || !GameFunctions.isPlayerPlayingAndAlive(client.player)
+                || WatheClient.trainComponent == null || !WatheClient.trainComponent.hasHud()
+                || !(client.crosshairTarget instanceof BlockHitResult hit)
+                || !PlacedBellWorldComponent.KEY.get(client.world).containsClientPosition(hit.getBlockPos())
+                || !client.world.getBlockState(hit.getBlockPos()).isOf(Blocks.BELL)) return;
+        Text message = Text.translatable("hud.sparkdlc.placed_bell.ring",
+                client.options.useKey.getBoundKeyLocalizedText(), PlacedBell.RING_COST);
+        context.drawCenteredTextWithShadow(client.textRenderer, message, context.getScaledWindowWidth() / 2,
+                context.getScaledWindowHeight() / 2 + 13, 0xFFFFFFFF);
     }
 
     private static boolean isLocalTollReady() {

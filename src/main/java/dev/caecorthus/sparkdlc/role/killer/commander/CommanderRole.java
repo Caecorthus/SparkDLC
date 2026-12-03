@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.commander;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
@@ -15,6 +17,7 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.tablet.TabletAnonymousAliases;
 import dev.caecorthus.sparkdlc.tablet.TabletChannel;
+import dev.caecorthus.sparkdlc.tablet.TabletStateService;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GameEvents;
@@ -66,6 +69,8 @@ public final class CommanderRole {
      *  本地玩家最近一次收到的状态，仅客户端使用（构建商店与本能颜色读取）。 */
     private static CommanderPackets.Status clientStatus = CommanderPackets.Status.EMPTY;
 
+    private static int clientCooldownSeconds;
+
     private CommanderRole() {}
 
     private static final class Round {
@@ -76,6 +81,7 @@ public final class CommanderRole {
     private static final class State {
         final LinkedHashSet<UUID> threats = new LinkedHashSet<>();
         long cooldownUntil;
+        int sentCooldownSeconds = -1;
         long openedAt = Long.MIN_VALUE;
         int selectionToken;
         boolean menuOpen;
@@ -111,9 +117,8 @@ public final class CommanderRole {
                 state.cooldownUntil = world.getTime() + OPENING_COOLDOWN;
                 for (ServerPlayerEntity candidate : server.getPlayers()) {
                     if (isTraitor(candidate, game)) {
-                        Role role = game.getRole(candidate);
-                        commander.sendMessage(Text.translatable("message.sparkdlc.commander.traitor_role",
-                                Text.translatable("announcement.role." + role.identifier().getPath())), false);
+                        sendNotice(commander, Text.translatable("message.sparkdlc.commander.traitor_role",
+                                Text.translatable("announcement.role." + game.getRole(candidate).identifier().getPath())));
                     }
                 }
             }
@@ -230,6 +235,14 @@ public final class CommanderRole {
         for (ServerPlayerEntity player : world.getPlayers()) {
             UUID id = player.getUuid();
             State state = round.commanders.get(id);
+            if (state != null && alive(player) && isCommander(game.getRole(player))) {
+                int seconds = (int) ((Math.max(0L, state.cooldownUntil - world.getTime()) + 19L) / 20L);
+                if (seconds != state.sentCooldownSeconds && player.networkHandler != null
+                        && ServerPlayNetworking.canSend(player, CommanderPackets.Cooldown.ID)) {
+                    ServerPlayNetworking.send(player, new CommanderPackets.Cooldown(seconds));
+                    state.sentCooldownSeconds = seconds;
+                }
+            }
             CommanderPackets.Status next = alive(player) && isEffectiveKiller(player, game)
                     ? new CommanderPackets.Status(state != null && state.lastKiller, List.copyOf(threats))
                     : CommanderPackets.Status.EMPTY;
@@ -257,6 +270,14 @@ public final class CommanderRole {
 
     public static void setClientStatus(CommanderPackets.Status status) {
         clientStatus = status;
+    }
+
+    public static int clientCooldownSeconds() {
+        return clientCooldownSeconds;
+    }
+
+    public static void setClientCooldownSeconds(int seconds) {
+        clientCooldownSeconds = seconds;
     }
 
     public static boolean isClientThreat(UUID player) {
@@ -313,7 +334,7 @@ public final class CommanderRole {
      */
     static boolean isMarkable(ServerPlayerEntity commander, ServerPlayerEntity target, GameWorldComponent game) {
         return target != commander && alive(target) && target.getWorld() == commander.getWorld()
-                && !isEffectiveKiller(target, game);
+                && !isEffectiveKiller(target, game) && DirectSkillTargeting.allows(commander, target);
     }
 
     static boolean mark(ServerPlayerEntity player, ServerPlayerEntity target) {
@@ -324,7 +345,8 @@ public final class CommanderRole {
         if (player.getWorld().getTime() < state.cooldownUntil || !state.threats.add(target.getUuid())) return false;
         if (state.threats.size() > 2) state.threats.removeFirst();
         List<ServerPlayerEntity> killers = livingKillers(world, game);
-        notifyKillers(killers, "message.sparkdlc.commander.marked", target, true);
+        Text message = Text.translatable("message.sparkdlc.commander.marked", target.getGameProfile().getName());
+        for (ServerPlayerEntity killer : killers) if (alive(killer)) killer.sendMessage(message, true);
         NbtCompound replay = new NbtCompound();
         replay.putString("action", "mark_threat");
         dev.doctor4t.wathe.record.GameRecordManager.recordSkillUse(player, ID, target, replay);
@@ -351,7 +373,7 @@ public final class CommanderRole {
             Text message = Text.translatable("message.sparkdlc.commander.died", victim.getGameProfile().getName());
             for (ServerPlayerEntity player : world.getPlayers()) {
                 if (alive(player) && (isEffectiveKiller(player, game)
-                        || UndercoverRoleRules.isUndercover(game.getRole(player)))) player.sendMessage(message, false);
+                        || UndercoverRoleRules.isUndercover(game.getRole(player)))) sendNotice(player, message);
             }
         }
         boolean marked = false;
@@ -364,23 +386,20 @@ public final class CommanderRole {
                 state.menuOpen = false;
             }
             if (traitor || undercover) {
-                commander.sendMessage(Text.translatable(undercover ? "message.sparkdlc.commander.undercover_dead"
-                        : "message.sparkdlc.commander.traitor_dead", victim.getGameProfile().getName()), false);
+                sendNotice(commander, Text.translatable(undercover ? "message.sparkdlc.commander.undercover_dead"
+                        : "message.sparkdlc.commander.traitor_dead", victim.getGameProfile().getName()));
             }
         }
         if (marked && actor != null && actor.getWorld() == world && isEffectiveKiller(actor, game)) {
             SparkTraitsApi.halveKillWeaponCooldown(actor, victim, reason, needle);
             KillerTeamEconomyService.creditBonus(world, (livingKillerCount(world, game) + 1) * 25);
-            notifyKillers(killers, "message.sparkdlc.commander.cleared", victim, false);
+            Text message = Text.translatable("message.sparkdlc.commander.cleared", victim.getGameProfile().getName());
+            for (ServerPlayerEntity killer : killers) if (alive(killer)) sendNotice(killer, message);
         }
         syncRound(world, game, round, killers);
     }
 
-    private static void notifyKillers(List<ServerPlayerEntity> killers, String key, ServerPlayerEntity target,
-                                      boolean actionBar) {
-        Text message = Text.translatable(key, target.getGameProfile().getName());
-        for (ServerPlayerEntity killer : killers) {
-            if (alive(killer)) killer.sendMessage(message, actionBar);
-        }
+    private static void sendNotice(ServerPlayerEntity recipient, Text message) {
+        TabletStateService.sendPrivateNotice(recipient, TabletChannel.KILLER, message);
     }
 }

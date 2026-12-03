@@ -1,29 +1,81 @@
 package dev.caecorthus.sparkdlc.client.role.neutral.dualfaced;
 
+import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.client.hooks.AbilityKeyBridge;
+import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedAbilityC2SPacket;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPair;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRoles;
+import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRound;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.GetInstinctHighlight;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.game.GameFunctions;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.client.sound.SoundInstance;
+import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvent;
 import net.minecraft.text.Text;
 import org.jetbrains.annotations.Nullable;
 
 public final class DualFacedClient {
+    private static @Nullable ClientWorld musicWorld;
+    private static final Track OATH = new Track();
+    private static final Track DANCER = new Track();
+
     private DualFacedClient() {}
 
     public static void register() {
         GetInstinctHighlight.EVENT.register(DualFacedClient::highlight);
         HudRenderCallback.EVENT.register((context, tick) -> draw(context));
+        ClientTickEvents.END_CLIENT_TICK.register(DualFacedClient::updateMusic);
+    }
+
+    private static void updateMusic(MinecraftClient client) {
+        ClientWorld world = client.world;
+        if (world != musicWorld) {
+            OATH.update(client, null);
+            DANCER.update(client, null);
+            musicWorld = world;
+        }
+        if (world != null && SparkDlcServerConnection.isConfirmedServer()
+                && GameWorldComponent.KEY.get(world).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE) {
+            var round = DualFacedRound.KEY.get(world);
+            OATH.update(client, round.oathMusic());
+            DANCER.update(client, round.dancerMusic(true) ? SparkDlcSounds.DUAL_FACED_DANCER : null);
+        } else {
+            OATH.update(client, null);
+            DANCER.update(client, null);
+        }
+    }
+
+    private static final class Track {
+        private @Nullable SoundEvent event;
+        private @Nullable SoundInstance sound;
+
+        void update(MinecraftClient client, @Nullable SoundEvent next) {
+            if (event == next) return;
+            if (sound != null) client.getSoundManager().stop(sound);
+            event = next;
+            sound = null;
+            if (next != null) {
+                // Like the Final Moment, play on master volume at the listener. / 同终局时刻，走主音量并以听众为中心播放。
+                sound = new PositionedSoundInstance(next.getId(), SoundCategory.MASTER, 1F, 1F, SoundInstance.createRandom(),
+                        false, 0, SoundInstance.AttenuationType.NONE, 0, 0, 0, true);
+                client.getSoundManager().play(sound);
+            }
+        }
     }
 
     public static boolean ownsKey(@Nullable Role role) {
@@ -52,6 +104,14 @@ public final class DualFacedClient {
         if (DualFacedRoles.seesPartner(role) && other.getUuid().equals(pair.partner())
                 || DualFacedRoles.is(role, DualFacedRoles.AVENGER) && pair.reveals(other.getUuid(), viewer.getWorld().getTime())) {
             return GetInstinctHighlight.HighlightResult.always(role.color(), GetInstinctHighlight.HighlightResult.PRIORITY_HIGH);
+        }
+        if ((DualFacedRoles.isOathRole(role) || DualFacedRoles.is(role, DualFacedRoles.DANCER))
+                && !GameFunctions.isPlayerSpectatingOrCreative(other) && !other.isInvisible()
+                && !other.isInvisibleTo(viewer) && !SparkTraitsApi.isInstinctHidden(viewer, other)) {
+            // A low-priority keyed outline keeps explicit reveals and instinct hides in control.
+            // 新增按键描边使用低优先级，已有的专属透视和本能屏蔽仍然优先。
+            return GetInstinctHighlight.HighlightResult.withKeybind(
+                    WatheRoles.CIVILIAN.color(), GetInstinctHighlight.HighlightResult.PRIORITY_LOW);
         }
         return null;
     }

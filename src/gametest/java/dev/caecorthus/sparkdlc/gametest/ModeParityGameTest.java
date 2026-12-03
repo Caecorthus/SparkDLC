@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.attack.api.AttackScope;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.attack.api.Protections;
 import dev.caecorthus.sparkdlc.gametest.parity.BellRingerLayerParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.StowawayShieldParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.CharonPardonParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.CurtainShieldParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.DemocracyShieldParityFixture;
@@ -118,6 +119,7 @@ public final class ModeParityGameTest implements FabricGameTest {
             IronManWhiskeyParityFixture::new,
             NinjaParryParityFixture::new,
             GuardianAngelShieldParityFixture::new,
+            StowawayShieldParityFixture::new,
             OtherworldShieldParityFixture::new,
             CurtainShieldParityFixture::new,
             BellRingerLayerParityFixture::new,

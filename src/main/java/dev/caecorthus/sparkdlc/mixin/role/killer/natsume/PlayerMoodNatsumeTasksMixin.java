@@ -1,5 +1,9 @@
 package dev.caecorthus.sparkdlc.mixin.role.killer.natsume;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeService;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeTasks;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.player.PlayerEntity;
@@ -10,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Wathe seam for 夏目安安's mania on {@code PlayerMoodComponent#setMood(float)}, both sides. HEAD: while the mania timer
@@ -24,6 +29,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = PlayerMoodComponent.class, remap = false)
 public abstract class PlayerMoodNatsumeTasksMixin {
     @Shadow @Final private PlayerEntity player;
+
+    @ModifyExpressionValue(method = "serverTick", at = @At(value = "INVOKE",
+            target = "Ljava/util/Map;size()I", ordinal = 1), require = 1, allow = 1)
+    private int sparkdlc$countSpecialTasksForNextRefresh(int ordinaryTasks) {
+        return NatsumeService.isNatsume(player)
+                ? ordinaryTasks + Integer.bitCount(NatsumeComponent.KEY.get(player).activeTaskMask()) : ordinaryTasks;
+    }
+
+    @Inject(method = {"isLowerThanMid", "isLowerThanDepressed"}, at = @At("HEAD"), cancellable = true)
+    private void sparkdlc$ignoreLowSanityEffects(CallbackInfoReturnable<Boolean> cir) {
+        if (!SparkDlcServerConnection.isUnconfirmedClientEntity(player) && NatsumeService.isNatsume(player)) {
+            cir.setReturnValue(false);
+        }
+    }
 
     @ModifyVariable(method = "setMood", at = @At("HEAD"), argsOnly = true)
     private float sparkdlc$keepManiaAboveBreakdown(float mood) {

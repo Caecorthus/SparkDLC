@@ -70,7 +70,10 @@ final class XiaKeInquest {
         Vec3d delta = end.subtract(start);
         var hit = ProjectileUtil.raycast(player, start, end, player.getBoundingBox().stretch(delta).expand(1),
                 entity -> entity instanceof PlayerBodyEntity && entity.isAlive(), delta.lengthSquared());
-        if (hit == null || !(hit.getEntity() instanceof PlayerBodyEntity body)) return;
+        if (hit == null || !(hit.getEntity() instanceof PlayerBodyEntity body)) {
+            player.sendMessage(Text.translatable("message.sparkdlc.xia_ke.aim_at_body"), true);
+            return;
+        }
         UUID token = open(player, body);
         if (token == null) {
             player.sendMessage(Text.translatable("message.sparkdlc.xia_ke.no_evidence"), true);
@@ -136,7 +139,7 @@ final class XiaKeInquest {
         }
         player.sendMessage(Text.translatable("message.sparkdlc.xia_ke.correct"), true);
         PENDING.computeIfAbsent(world, ignored -> new HashMap<>()).put(evidence.killer(), world.getTime() + 100);
-        killer.sendMessage(Text.translatable("message.sparkdlc.xia_ke.warning"), false);
+        killer.sendMessage(Text.translatable("message.sparkdlc.xia_ke.warning"), true);
         return true;
     }
 

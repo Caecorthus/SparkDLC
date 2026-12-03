@@ -34,14 +34,15 @@ public final class BellRingerEchoRuntime {
         boolean echo = component.hasEchoTask();
         boolean heard = component.heardUntilTick() != 0L;
         boolean tollReady = component.tollReady();
+        boolean shield = component.hasEarnedShield();
         long now = player.getServerWorld().getTime();
         boolean scan = now % BellRingerRules.TOLL_SCAN_INTERVAL_TICKS == 0L;
         // Hot path: idle players do nothing on 9 of every 10 ticks.
         // 热路径：无状态玩家每 10 tick 中有 9 tick 直接返回。
-        if (!echo && !heard && !tollReady && !scan) {
+        if (!echo && !heard && !tollReady && !shield && !scan) {
             return;
         }
-        if (echo || heard || tollReady) {
+        if (echo || heard || tollReady || shield) {
             UUID currentMatch = BellRingerMatch.currentId();
             if (!Objects.equals(component.matchId(), currentMatch)) {
                 // Cross-round leftovers are dropped silently and the component is rebound, so a live flag

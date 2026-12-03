@@ -46,6 +46,8 @@ public final class BellEchoPlayerComponent
     private long heardUntilTick;
     /** Bell holder's glint flag; recomputed by the server, never persisted. / 持钟者的发光标记，由服务端重算，不持久化。 */
     private boolean tollReady;
+    private int lowSanityKills;
+    private boolean earnedShield;
     private int clientEchoRemainingTicks;
     private int clientHeardRemainingTicks;
 
@@ -80,7 +82,7 @@ public final class BellEchoPlayerComponent
     /** True while any round-scoped state is held. / 持有任何本局状态时为 true。 */
     public boolean hasRoundState() {
         return matchId != null || echoTaskOrdinal != NO_TASK || echoDeadlineTick != 0L
-                || heardUntilTick != 0L || tollReady;
+                || heardUntilTick != 0L || tollReady || lowSanityKills != 0;
     }
 
     /** Server: marks the forced Echo task; callers skip players who already have one. / 服务端：标记强制回响任务；已有任务者由调用方跳过。 */
@@ -131,6 +133,24 @@ public final class BellEchoPlayerComponent
         return tollReady;
     }
 
+    public boolean hasEarnedShield() {
+        return earnedShield;
+    }
+
+    void recordLowSanityKill() {
+        if (lowSanityKills < 2 && ++lowSanityKills == 2) {
+            earnedShield = true;
+            syncOwner();
+        }
+    }
+
+    boolean consumeEarnedShield() {
+        if (!earnedShield) return false;
+        earnedShield = false;
+        syncOwner();
+        return true;
+    }
+
     public boolean bindMatch(@Nullable UUID match) {
         if (Objects.equals(matchId, match)) {
             return false;
@@ -146,6 +166,8 @@ public final class BellEchoPlayerComponent
         echoDeadlineTick = 0L;
         heardUntilTick = 0L;
         tollReady = false;
+        lowSanityKills = 0;
+        earnedShield = false;
         lowSanityTargets = java.util.Set.of();
         clientEchoRemainingTicks = 0;
         clientHeardRemainingTicks = 0;
@@ -231,6 +253,7 @@ public final class BellEchoPlayerComponent
         buf.writeBoolean(tollReady);
         buf.writeVarInt(lowSanityTargets.size());
         for (UUID target : lowSanityTargets) buf.writeUuid(target);
+        buf.writeBoolean(earnedShield);
     }
 
     @Override
@@ -248,6 +271,7 @@ public final class BellEchoPlayerComponent
         int count = buf.readVarInt();
         for (int index = 0; index < count; index++) targets.add(buf.readUuid());
         lowSanityTargets = targets;
+        earnedShield = buf.isReadable() && buf.readBoolean();
     }
 
     @Override
@@ -258,6 +282,8 @@ public final class BellEchoPlayerComponent
         tag.putInt("EchoTask", echoTaskOrdinal);
         tag.putLong("EchoDeadline", echoDeadlineTick);
         tag.putLong("HeardUntil", heardUntilTick);
+        tag.putInt("LowSanityKills", lowSanityKills);
+        tag.putBoolean("EarnedShield", earnedShield);
     }
 
     @Override
@@ -267,6 +293,8 @@ public final class BellEchoPlayerComponent
         echoTaskOrdinal = ordinal >= 0 && ordinal < TASKS.length ? ordinal : NO_TASK;
         echoDeadlineTick = echoTaskOrdinal == NO_TASK ? 0L : Math.max(0L, tag.getLong("EchoDeadline"));
         heardUntilTick = Math.max(0L, tag.getLong("HeardUntil"));
+        lowSanityKills = Math.clamp(tag.getInt("LowSanityKills"), 0, 2);
+        earnedShield = lowSanityKills == 2 && tag.getBoolean("EarnedShield");
         tollReady = false;
         clientEchoRemainingTicks = 0;
         clientHeardRemainingTicks = 0;

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.guardianangel;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -29,7 +31,8 @@ public final class GuardianAngelTargeting {
                 entity -> entity instanceof ServerPlayerEntity target
                         && target != caster
                         && !target.isSpectator()
-                        && GameFunctions.isPlayerPlayingAndAlive(target),
+                        && GameFunctions.isPlayerPlayingAndAlive(target)
+                        && DirectSkillTargeting.allows(caster, target),
                 GuardianAngelRules.TARGET_RANGE_SQUARED
         );
         if (result == null || !(result.getEntity() instanceof ServerPlayerEntity target)) {
@@ -46,7 +49,7 @@ public final class GuardianAngelTargeting {
     }
 
     public static boolean isValidDirectTarget(ServerPlayerEntity caster, ServerPlayerEntity target) {
-        return GuardianAngelRules.canTarget(
+        return DirectSkillTargeting.allows(caster, target) && GuardianAngelRules.canTarget(
                 target == caster,
                 GameFunctions.isPlayerPlayingAndAlive(target),
                 target.isSpectator(),

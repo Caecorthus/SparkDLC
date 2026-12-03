@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.tablet.screen;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerNameResolver;
 import dev.caecorthus.sparkdlc.tablet.net.TabletSnapshot;
 import dev.caecorthus.sparkdlc.tablet.TabletPublicRules;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.StringVisitable;
@@ -208,8 +209,10 @@ public final class TabletChatView {
             }
 
             int maxWidth = own ? ownMax : otherMax;
-            String message = row.message() == null ? "" : row.message();
-            List<OrderedText> lines = tr.wrapLines(withStatic(message, row.signal()), Math.max(1, maxWidth - 2 * PAD_X));
+            var world = MinecraftClient.getInstance().world;
+            StringVisitable message = row.isSystemNotice() && world != null
+                    ? row.systemNoticeText(world.getRegistryManager()) : withStatic(row.message(), row.signal());
+            List<OrderedText> lines = tr.wrapLines(message, Math.max(1, maxWidth - 2 * PAD_X));
             if (lines.isEmpty()) {
                 lines = List.of(OrderedText.EMPTY);
             }
@@ -236,7 +239,7 @@ public final class TabletChatView {
             int headerRoom = Math.max(0, otherMax - 3 - (signal > 0 ? SIGNAL_ICON + SIGNAL_GAP : 0));
             String name = "";
             String idLabel = "";
-            if (row.isAnonymousAlias() && header) {
+            if ((row.isAnonymousAlias() || row.isSystemNotice()) && header) {
                 name = TabletCanvas.trim(tr, Text.translatable(row.senderName()).getString(), headerRoom);
             } else if (!anonymous && header) {
                 String displayName = displayName(uuid, row.senderName());

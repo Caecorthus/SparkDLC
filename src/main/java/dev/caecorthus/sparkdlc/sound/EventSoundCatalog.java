@@ -533,6 +533,14 @@ final class EventSoundCatalog {
                                 "music.dual_faced_dancer"
                         ),
                         List.of()
+                ),
+                group(EventSoundGroup.STOWAWAY_WHISTLE,
+                        eventIds("sparkdlc",
+                                "player.stowaway_whistle"
+                        ),
+                        resourceIds("sparkdlc",
+                                "player/stowaway_whistle"
+                        )
                 )
         ));
     }

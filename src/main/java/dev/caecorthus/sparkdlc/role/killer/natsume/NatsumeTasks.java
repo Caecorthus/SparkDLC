@@ -4,8 +4,10 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.FeigningVictims;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.factor.WitchFactorService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.doctor4t.wathe.api.event.PsychoType;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
+import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -36,6 +38,8 @@ public final class NatsumeTasks {
     private static final int KNIFE = 2;
     private static final int ALONE = 4;
     private static final int POISON = 8;
+    private static final int ALL_TASKS = WATCH | KNIFE | ALONE | POISON;
+    private static final int MANIA_TICKS = 400;
 
     private NatsumeTasks() {}
 
@@ -44,14 +48,17 @@ public final class NatsumeTasks {
         return NatsumeComponent.KEY.get(player).isManic();
     }
 
-    /**
-     * Cross-feature seam for Wathe's task generation (called from the Bell Ringer's {@code generateTask} wrap): no
-     * normal task for 夏目安安 herself, nor for anyone holding a purple task.
-     * 跨功能接缝，供 Wathe 任务生成调用（由敲钟人的 {@code generateTask} 包装调用）：夏目安安本人与持有紫色任务的玩家
-     * 都不生成常规任务。
-     */
-    public static boolean suppressNormalTasks(PlayerEntity player) {
-        return NatsumeService.isNatsume(player) || hasPurpleTask(player);
+    /** Assigns one special task at Wathe's regular refresh. / 按 Wathe 的常规任务刷新时机发放一项特殊任务。 */
+    public static void generateSpecialTask(ServerPlayerEntity player) {
+        if (!NatsumeService.active(player) || !NatsumeService.isNatsume(player)
+                || manic(player) || hasPurpleTask(player)) return;
+        NatsumeComponent state = NatsumeComponent.KEY.get(player);
+        int available = ALL_TASKS & ~(state.taskMask | state.activeTaskMask);
+        if (available == 0) return;
+        int index = player.getRandom().nextInt(Integer.bitCount(available));
+        for (int i = 0; i < index; i++) available &= ~Integer.lowestOneBit(available);
+        state.activeTaskMask |= Integer.lowestOneBit(available);
+        state.sync();
     }
 
     /**
@@ -69,7 +76,10 @@ public final class NatsumeTasks {
     public static void onMoodChanged(PlayerEntity player, PlayerMoodComponent mood) {
         if (!(player instanceof ServerPlayerEntity server) || !NatsumeService.isNatsume(player)
                 || !NatsumeService.active(server) || mood.getMood() >= 0 || manic(player)) return;
-        NatsumeComponent.KEY.get(player).setMania(player.getWorld().getTime() + 400);
+        PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
+        if (psycho.getPsychoTicks() > 0) psycho.stopPsycho();
+        NatsumeComponent.KEY.get(player).setMania(player.getWorld().getTime() + MANIA_TICKS);
+        startPsychoPresentation(psycho, MANIA_TICKS);
         WitchFactorService.grantSelfMade(server);
         WitchFactorService.exposeRoleColor(server);
         player.getItemCooldownManager().remove(WatheItems.KNIFE);
@@ -79,21 +89,34 @@ public final class NatsumeTasks {
         if (mood.getMood() <= -1.0F) mood.setMood(-0.99F);
     }
 
+    private static void startPsychoPresentation(PlayerPsychoComponent psycho, int ticks) {
+        if (psycho.startPsycho(PsychoType.PUBLIC)) {
+            psycho.setPsychoTicks(ticks);
+            psycho.setArmour(0);
+        }
+    }
+
     static void tick(ServerPlayerEntity player, NatsumeComponent state, long now) {
         PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(player);
         if (state.maniaUntil > 0) {
             if (now >= state.maniaUntil) {
                 GameFunctions.killPlayer(player, true, null, MANIA_DEATH, true);
             } else {
+                PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
+                long remaining = state.maniaUntil - now;
+                if (psycho.getPsychoTicks() <= 0 && remaining > 1) {
+                    startPsychoPresentation(psycho, (int) Math.min(remaining, MANIA_TICKS));
+                }
                 player.getItemCooldownManager().remove(WatheItems.KNIFE);
             }
             return;
         }
-        int pending = 4 - Integer.bitCount(state.taskMask);
+        int pending = Integer.bitCount(state.activeTaskMask);
+        if (pending == 0) return;
         mood.setMood(mood.getMood() - pending * GameConstants.MOOD_DRAIN);
         if (manic(player)) return;
         watchCorpse(player, state);
-        if ((state.taskMask & ALONE) == 0) {
+        if ((state.activeTaskMask & ALONE) != 0) {
             boolean surrounded = player.getServerWorld().getPlayers().stream().anyMatch(other -> other != player
                     && GameFunctions.isPlayerPlayingAndAlive(other) && player.squaredDistanceTo(other) <= 100);
             state.aloneTicks = surrounded ? 0 : state.aloneTicks + 1;
@@ -102,7 +125,7 @@ public final class NatsumeTasks {
     }
 
     private static void watchCorpse(ServerPlayerEntity player, NatsumeComponent state) {
-        if ((state.taskMask & WATCH) != 0) return;
+        if ((state.activeTaskMask & WATCH) == 0) return;
         Vec3d eye = player.getEyePos();
         Vec3d ray = player.getRotationVec(1.0F).multiply(4.5);
         var hit = ProjectileUtil.raycast(player, eye, eye.add(ray),
@@ -126,7 +149,7 @@ public final class NatsumeTasks {
     static void knifeHit(ServerPlayerEntity player) {
         if (!NatsumeService.active(player) || !NatsumeService.isNatsume(player) || manic(player)) return;
         NatsumeComponent state = NatsumeComponent.KEY.get(player);
-        if ((state.taskMask & KNIFE) != 0) return;
+        if ((state.activeTaskMask & KNIFE) == 0) return;
         if (++state.knifeHits >= 10) complete(player, state, KNIFE);
         else state.sync();
     }
@@ -142,7 +165,7 @@ public final class NatsumeTasks {
     }
 
     private static void complete(ServerPlayerEntity player, NatsumeComponent state, int task) {
-        if ((state.taskMask & task) != 0) return;
+        if ((state.activeTaskMask & task) == 0) return;
         PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(player);
         mood.setMood(mood.getMood() + 0.5F);
         state.completeTask(task);

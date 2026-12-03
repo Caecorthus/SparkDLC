@@ -130,6 +130,7 @@ public final class SparkDlcPackets {
 
     /** Items and systems that belong to no single role. / 不属于任何单个职业的物品与系统。 */
     private static void registerItemsAndSystems() {
+        dev.caecorthus.sparkdlc.round.revive.RevivalOfferPackets.register();
         M67Packets.register();
         TabletPackets.register();
         SabotagePackets.register();
@@ -268,6 +269,7 @@ public final class SparkDlcPackets {
         MagicianPackets.register();
         NatsumePackets.register();
         dev.caecorthus.sparkdlc.role.killer.commander.CommanderPackets.register();
+        dev.caecorthus.sparkdlc.role.killer.dream.DreamMaskMusicS2CPacket.register();
         PartygoerPackets.register();
         SaboteurNetworking.register();
         SpecterPackets.register();
@@ -325,6 +327,7 @@ public final class SparkDlcPackets {
 
     /** Neutral roles. / 中立职业。 */
     private static void registerNeutralRoles() {
+        dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawaySkillC2SPacket.register();
         CriminalReasonerPackets.register();
         dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedAbilityC2SPacket.register();
         dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKePackets.register();

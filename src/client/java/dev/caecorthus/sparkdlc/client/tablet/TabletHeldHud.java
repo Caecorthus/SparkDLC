@@ -183,13 +183,16 @@ public final class TabletHeldHud {
             c.avatar(row.senderUuid(), row.senderName(), x, avatarY, AVATAR, 1.5f, CARD);
         }
         int textX = x + AVATAR + 4;
-        String label = row.isAnonymousAlias() ? Text.translatable(row.senderName()).getString()
+        String label = (row.isAnonymousAlias() || row.isSystemNotice()) ? Text.translatable(row.senderName()).getString()
                 : hidden ? anonymous : own ? you : row.senderName();
         String name = TabletCanvas.trim(tr, label, NAME_MAX_W);
         int nameColor = hidden ? TabletTheme.TEXT_3 : own ? TabletTheme.TEXT_2 : accent.pale();
         int nameW = c.text(tr, name, textX, y, fade(nameColor, alpha));
         int messageX = textX + nameW + 5;
-        String message = TabletCanvas.trim(tr, row.message(), Math.max(0, x + WIDTH - 2 * PAD - messageX));
+        var world = MinecraftClient.getInstance().world;
+        String body = row.isSystemNotice() && world != null
+                ? row.systemNoticeText(world.getRegistryManager()).getString() : row.message();
+        String message = TabletCanvas.trim(tr, body, Math.max(0, x + WIDTH - 2 * PAD - messageX));
         c.text(tr, message, messageX, y, fade(TabletTheme.TEXT, alpha));
     }
 

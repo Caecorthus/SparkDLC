@@ -103,7 +103,8 @@ public final class SpecterHudRenderer {
         if (component.isActive()) {
             return Text.translatable(
                     "hud.sparkdlc.specter.otherworld.active",
-                    TickTime.ceilSeconds(component.getActiveTicks())
+                    TickTime.ceilSeconds(component.getActiveTicks()),
+                    component.getShieldLayers()
             );
         }
         if (component.getUnlockTicks() > 0) {

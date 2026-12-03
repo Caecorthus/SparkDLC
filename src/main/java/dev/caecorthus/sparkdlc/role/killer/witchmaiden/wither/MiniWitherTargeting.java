@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDamageRules;
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastGeometry;
 import dev.caecorthus.sparkdlc.util.RoundParticipants;
@@ -47,7 +48,11 @@ public final class MiniWitherTargeting {
             double distance = origin.distanceTo(candidate.getBoundingBox().getCenter());
             if (distance > MiniWitherRules.TARGET_RANGE
                     || !MiniWitherRules.isTarget(mode, false, isKillerTeam(candidate, game))
-                    || !mayAffect(owner, candidate, game)) {
+                    || !mayAffect(owner, candidate, game)
+                    // The Wither picks one target, so the single-target selection veto (a camouflaged Stowaway)
+                    // applies to the pick only; a burst or a skull already flying still hits (mayAffect).
+                    // 小凋灵只选一个目标，因此单体选择否决（已变色的偷渡客）只作用于选取；爆炸与已飞出的头颅照常命中（mayAffect）。
+                    || !DirectSkillTargeting.allows(owner, candidate)) {
                 continue;
             }
             Vec3d aim = visiblePoint(world, origin, candidate);

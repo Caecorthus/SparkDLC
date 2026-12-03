@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.mixin.role.neutral.jester;
 import dev.caecorthus.sparkdlc.role.neutral.jester.JesterMomentService;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
 import org.agmas.noellesroles.jester.JesterPlayerComponent;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -10,6 +11,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -66,6 +68,13 @@ public abstract class JesterMomentTransitionMixin {
         if (jester.spectatorTicks > 0 && this.player instanceof ServerPlayerEntity serverJester) {
             JesterMomentService.onFakeDeathStarted(serverJester, jester.spectatorTicks);
         }
+    }
+
+    @ModifyArg(method = "startJesterPsychoMode", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/network/packet/s2c/play/TitleS2CPacket;<init>(Lnet/minecraft/text/Text;)V", remap = true),
+            index = 0, require = 1, allow = 1)
+    private Text sparkdlc$nameJesterMomentTitle(Text original) {
+        return Text.translatable("title.sparkdlc.jester.moment").setStyle(original.getStyle());
     }
 
     @Inject(method = "enterStasis", at = @At("HEAD"))

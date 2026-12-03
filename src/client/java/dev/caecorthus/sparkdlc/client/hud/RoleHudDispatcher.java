@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.client.health.BodyHealthHud;
 import dev.caecorthus.sparkdlc.client.health.spectator.SpectatorHealthHud;
 import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.BlackRavenHudRenderer;
+import dev.caecorthus.sparkdlc.client.role.killer.commander.CommanderClient;
 import dev.caecorthus.sparkdlc.client.role.witch.curser.CurserHudRenderer;
 import dev.caecorthus.sparkdlc.client.role.witch.curser.CurserHudRules;
 import dev.caecorthus.sparkdlc.client.role.civilian.guardianangel.GuardianAngelHudRenderer;
@@ -75,6 +76,7 @@ public final class RoleHudDispatcher {
         renderKidnapperControlled(context);
         renderNatsume(context);
         renderSaboteur(context);
+        CommanderClient.renderHud(context);
     }
 
     /**

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.dominator;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
@@ -95,7 +97,8 @@ public final class DominatorRules {
                 && !target.isInvisible()
                 && !target.isInvisibleTo(caster)
                 && !NoellesTaotieSeekerBridge.isSwallowed(target)
-                && !isInstinctHidden(caster, target);
+                && !isInstinctHidden(caster, target)
+                && DirectSkillTargeting.allows(caster, target);
     }
 
     /**

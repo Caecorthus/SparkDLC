@@ -79,7 +79,6 @@ public final class RoundBowItem extends BowItem {
     }
 
     private boolean coolingDown(PlayerEntity player) {
-        return player.getItemCooldownManager().isCoolingDown(this)
-                && (detective || !DreamRole.masked(player));
+        return player.getItemCooldownManager().isCoolingDown(this);
     }
 }

@@ -93,7 +93,7 @@ import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeatureService;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderEconomyService;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderEquipmentService;
 import dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperFeatureService;
-import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayKillRewardService;
+import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawaySkills;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayLoadoutService;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawaySettlement;
 import dev.caecorthus.sparkdlc.role.neutral.cat.SchrodingersCatService;
@@ -255,7 +255,7 @@ public final class RoleEvents {
         BewitchedFeatureService.register();
         ApprenticeFeatureService.register();
         StowawayLoadoutService.register();
-        StowawayKillRewardService.register();
+        StowawaySkills.register();
         StowawaySettlement.register();
         SchrodingersCatService.register();
         JunkerService.register();

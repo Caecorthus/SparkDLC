@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.timestealer;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
@@ -59,7 +61,7 @@ public final class TimeStealerTargeting {
                 () -> isParticipant(target, game),
                 () -> SparkTraitsApi.isLastEscapeActive(target),
                 () -> vendettaAllows(user, target),
-                () -> SparkFactionApi.canAffectPlayer(user, target, SparkDlcDeathReasons.TIME_STOLEN, game),
+                () -> DirectSkillTargeting.canAffect(user, target, SparkDlcDeathReasons.TIME_STOLEN, game),
                 () -> TimeTheftPlayerComponent.KEY.get(target).isStolen());
     }
 
@@ -91,7 +93,7 @@ public final class TimeStealerTargeting {
                 () -> isParticipant(target, game),
                 () -> SparkTraitsApi.isLastEscapeActive(target),
                 () -> vendettaAllows(user, target),
-                () -> SparkFactionApi.canAffectPlayer(user, target, TimeStealerRules.GIFT_ACTION_ID, game),
+                () -> DirectSkillTargeting.canAffect(user, target, TimeStealerRules.GIFT_ACTION_ID, game),
                 () -> TimeGiftPlayerComponent.KEY.get(target).isGifted());
     }
 

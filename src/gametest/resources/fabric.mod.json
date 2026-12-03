@@ -17,9 +17,11 @@
       "dev.caecorthus.sparkdlc.gametest.SparkDlcHandshakeGameTest",
       "dev.caecorthus.sparkdlc.gametest.SparkDlcSharedHelpersGameTest",
       "dev.caecorthus.sparkdlc.gametest.ShiningNeonPillarGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanCarriageGameTest",
       "dev.caecorthus.sparkdlc.gametest.RealityAnchorGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPairGameTest",
       "dev.caecorthus.sparkdlc.gametest.DualFacedWeaponsGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyHealthGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyHealthSpectatorsGameTest",
       "dev.caecorthus.sparkdlc.gametest.LoneDancerGameTest",
@@ -68,7 +70,8 @@
       "dev.caecorthus.sparkdlc.gametest.AnyHolderToolsGameTest",
       "dev.caecorthus.sparkdlc.gametest.BoundSetAnyHolderGameTest",
       "dev.caecorthus.sparkdlc.gametest.DeathCauseConsumersGameTest",
-      "dev.caecorthus.sparkdlc.achievement.DeathCauseAchievementGameTest"
+      "dev.caecorthus.sparkdlc.achievement.DeathCauseAchievementGameTest",
+      "dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

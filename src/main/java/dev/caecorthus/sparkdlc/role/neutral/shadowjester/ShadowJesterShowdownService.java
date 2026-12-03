@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.role.neutral.shadowjester.ShadowJesterShowdownWorldComponent;
 import dev.caecorthus.sparkdlc.role.neutral.shadowjester.SyncShadowJesterShowdownMusicS2CPacket;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
+import dev.caecorthus.sparkdlc.util.MomentTitle;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.api.event.GameEvents;
@@ -323,18 +324,10 @@ public final class ShadowJesterShowdownService {
             player.getItemCooldownManager().remove(WatheItems.REVOLVER);
         }
 
-        for (ServerPlayerEntity player : world.getPlayers()) {
-            player.networkHandler.sendPacket(new net.minecraft.network.packet.s2c.play.TitleS2CPacket(
-                    Text.translatable("title.sparkdlc.shadow_jester_showdown")
-                            .formatted(Formatting.DARK_PURPLE, Formatting.BOLD)
-            ));
-            player.networkHandler.sendPacket(new net.minecraft.network.packet.s2c.play.SubtitleS2CPacket(
-                    Text.translatable("subtitle.sparkdlc.shadow_jester_showdown")
-            ));
-            player.networkHandler.sendPacket(new net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket(
-                    10, 100, 10
-            ));
-        }
+        Text title = Text.translatable("title.sparkdlc.shadow_jester_showdown")
+                .formatted(Formatting.DARK_PURPLE, Formatting.BOLD);
+        Text subtitle = Text.translatable("subtitle.sparkdlc.shadow_jester_showdown");
+        for (ServerPlayerEntity player : world.getPlayers()) MomentTitle.show(player, title, subtitle);
 
         dev.doctor4t.wathe.record.GameRecordManager.recordGlobalEvent(
                 world,

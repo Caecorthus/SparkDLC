@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.neutral.ferryman;
 
 import dev.caecorthus.sparkdlc.trait.api.TraitShopEntries;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
+import dev.doctor4t.wathe.api.event.ShopPurchase;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.util.ShopEntry;
@@ -46,6 +47,7 @@ public final class FerrymanShopService {
         }
         registered = true;
         BuildShopEntries.EVENT.register(FerrymanShopService::buildEntries);
+        ShopPurchase.BEFORE.register(FerrymanMomentService::requestPurchase);
     }
 
     private static void buildEntries(PlayerEntity player, BuildShopEntries.ShopContext context) {

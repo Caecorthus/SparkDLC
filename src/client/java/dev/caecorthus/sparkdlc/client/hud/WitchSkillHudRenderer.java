@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hud;
 
+import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
+
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillDefinition;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
@@ -194,6 +196,9 @@ public final class WitchSkillHudRenderer {
                     "hud.sparkdlc.skill.prophecy.coin_cost",
                     ProphetRules.PROPHECY_COIN_COST
             );
+        }
+        if (DreamRole.BREW.equals(skillId) && balance < DreamRole.BREW_COST) {
+            return Text.translatable("hud.sparkdlc.dream.brew_shortfall", DreamRole.BREW_COST);
         }
         Text apprenticeReady = ApprenticeClientPresentation.readyLine(player, skillId);
         if (apprenticeReady != null) {

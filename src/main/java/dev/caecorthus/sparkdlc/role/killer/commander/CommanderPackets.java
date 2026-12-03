@@ -29,6 +29,7 @@ public final class CommanderPackets {
         PayloadTypeRegistry.playC2S().register(Select.ID, Select.CODEC);
         PayloadTypeRegistry.playS2C().register(Menu.ID, Menu.CODEC);
         PayloadTypeRegistry.playS2C().register(Status.ID, Status.CODEC);
+        PayloadTypeRegistry.playS2C().register(Cooldown.ID, Cooldown.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Request.ID,
                 (packet, context) -> context.server().execute(() -> CommanderRole.requestMenu(context.player())));
         ServerPlayNetworking.registerGlobalReceiver(Select.ID,
@@ -55,6 +56,13 @@ public final class CommanderPackets {
                 PacketCodecs.VAR_INT, Menu::token, Uuids.PACKET_CODEC.collect(PacketCodecs.toList()), Menu::targets,
                 PacketCodecs.STRING.collect(PacketCodecs.toList()), Menu::names, Menu::new);
         @Override public Id<Menu> getId() { return ID; }
+    }
+
+    public record Cooldown(int seconds) implements CustomPayload {
+        public static final Id<Cooldown> ID = new Id<>(SparkDLC.id("commander_cooldown"));
+        public static final PacketCodec<RegistryByteBuf, Cooldown> CODEC = PacketCodec.tuple(
+                PacketCodecs.VAR_INT, Cooldown::seconds, Cooldown::new);
+        @Override public Id<Cooldown> getId() { return ID; }
     }
 
     public record Status(boolean lastKiller, List<UUID> threats) implements CustomPayload {

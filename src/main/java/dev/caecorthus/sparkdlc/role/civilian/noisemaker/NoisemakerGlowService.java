@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.noisemaker;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowTargetComponent;
 import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowUserComponent;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
@@ -47,7 +49,8 @@ public final class NoisemakerGlowService {
         // 在消耗冷却前拦截噪音制造者选中的目标：受玩家影响策略保护的目标让请求在其他检查之前就此结束，不产生任何代价。
         ServerPlayerEntity guardedTarget =
                 targetUuid == null ? null : user.getServer().getPlayerManager().getPlayer(targetUuid);
-        if (guardedTarget != null && !SparkFactionApi.allowsPlayerAction(user, guardedTarget, GLOW_ACTION)) {
+        if (guardedTarget != null && (!DirectSkillTargeting.allows(user, guardedTarget)
+                || !SparkFactionApi.allowsPlayerAction(user, guardedTarget, GLOW_ACTION))) {
             return;
         }
         if (targetUuid == null) {

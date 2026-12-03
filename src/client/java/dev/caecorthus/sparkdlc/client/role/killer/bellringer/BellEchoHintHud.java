@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.role.killer.bellringer;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHud;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHudLayout;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellEchoPlayerComponent;
+import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.client.WatheClient;
@@ -37,16 +38,18 @@ public final class BellEchoHintHud {
         if (player == null || client.world == null || client.options.hudHidden) {
             return;
         }
-        if (!GameFunctions.isPlayerPlayingAndAlive(player)
-                || BellEchoPlayerComponent.KEY.get(player).heardRemainingTicks() <= 0) {
-            return;
-        }
+        if (!GameFunctions.isPlayerPlayingAndAlive(player)) return;
+        GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
+        BellEchoPlayerComponent bell = BellEchoPlayerComponent.KEY.get(player);
+        boolean heard = bell.heardRemainingTicks() > 0;
+        boolean shield = bell.hasEarnedShield() && BellRingerRules.isBellRinger(game.getRole(player));
+        if (!heard && !shield) return;
         // Follow Wathe's own HUD visibility so the hint never floats alone. / 跟随 Wathe 自身 HUD 的显示状态，避免提示单独悬浮。
         if (WatheClient.trainComponent == null || !WatheClient.trainComponent.hasHud()) {
             return;
         }
 
-        boolean moodBlockVisible = GameWorldComponent.KEY.get(client.world).getGameMode() instanceof MurderGameMode;
+        boolean moodBlockVisible = game.getGameMode() instanceof MurderGameMode;
         boolean psychoActive = PlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0;
         TextRenderer renderer = client.textRenderer;
         // Read after Wathe's renderMainHud updated this frame's statics and the rows' presence.
@@ -60,12 +63,13 @@ public final class BellEchoHintHud {
                 MoodRenderer.moodRender,
                 TopLeftHud.rowPresence()
         );
-        context.drawTextWithShadow(
-                renderer,
-                Text.translatable("hud.sparkdlc.bell_echo.heard"),
-                BellEchoHudRules.hintX(layout),
-                y,
-                HINT_COLOR
-        );
+        int x = BellEchoHudRules.hintX(layout);
+        if (heard) {
+            context.drawTextWithShadow(renderer, Text.translatable("hud.sparkdlc.bell_echo.heard"), x, y, HINT_COLOR);
+        }
+        if (shield) {
+            int shieldY = heard ? y + renderer.fontHeight + 2 : y;
+            context.drawTextWithShadow(renderer, Text.translatable("hud.sparkdlc.bell_ringer.shield"), x, shieldY, 0xFFFFBE60);
+        }
     }
 }

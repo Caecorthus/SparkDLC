@@ -5,6 +5,8 @@ import dev.caecorthus.sparkdlc.tablet.TabletAnonymousAliases;
 import dev.caecorthus.sparkdlc.tablet.TabletChannel;
 import dev.caecorthus.sparkdlc.tablet.TabletFeature;
 import net.minecraft.network.PacketByteBuf;
+import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.text.Text;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -365,8 +367,11 @@ public record TabletSnapshot(
      * senderUuid 为 null 表示匿名行；其名字为空（「???」）或已注册的别名键。signal 为公共频道的接收信号，阵营频道为 0。
      */
     public record ChatRow(@Nullable UUID senderUuid, String senderName, String message, int signal) {
+        private static final String SYSTEM_NAME = "tablet.sparkdlc.chat.system";
+
         public ChatRow {
-            if (senderName == null || (senderUuid == null && !TabletAnonymousAliases.isAliasKey(senderName))) {
+            if (senderName == null || (senderUuid == null && !SYSTEM_NAME.equals(senderName)
+                    && !TabletAnonymousAliases.isAliasKey(senderName))) {
                 senderName = "";
             }
             message = message == null ? "" : message;
@@ -383,6 +388,20 @@ public record TabletSnapshot(
 
         public static ChatRow hidden(String message, int signal) {
             return new ChatRow(null, "", message, signal);
+        }
+
+        /** Localized server notice carried by the existing chat row fields. / 使用现有聊天行字段传输可本地化的服务端消息。 */
+        public static ChatRow systemNotice(Text text, RegistryWrapper.WrapperLookup registry) {
+            return new ChatRow(null, SYSTEM_NAME, Text.Serialization.toJsonString(text, registry), 0);
+        }
+
+        public boolean isSystemNotice() {
+            return senderUuid == null && SYSTEM_NAME.equals(senderName);
+        }
+
+        public Text systemNoticeText(RegistryWrapper.WrapperLookup registry) {
+            Text text = Text.Serialization.fromJson(message, registry);
+            return text == null ? Text.empty() : text;
         }
 
         /** An anonymous row whose name is an alias translation key. / 名字为别名翻译键的匿名行。 */

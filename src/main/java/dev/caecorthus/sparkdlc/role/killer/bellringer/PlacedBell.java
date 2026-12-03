@@ -41,6 +41,7 @@ import java.util.UUID;
  * 或下次开局时移除（仅当该处方块仍是钟）。
  */
 public final class PlacedBell {
+    public static final int RING_COST = 75;
     private static final double RANGE = 15;
 
     private PlacedBell() {}
@@ -69,10 +70,12 @@ public final class PlacedBell {
             remove(server, actor.getUuid());
             bells(server).put(actor.getUuid(), new PlacedBellWorldComponent.Bell(pos.toImmutable(), world.getTime() + 200));
             stack.decrement(1);
+            PlacedBellWorldComponent.KEY.sync(server);
             return ActionResult.SUCCESS;
         });
         AttackBlockCallback.EVENT.register((player, world, hand, pos, side) -> {
             if (world.isClient && GameFunctions.isPlayerPlayingAndAlive(player)
+                    && PlacedBellWorldComponent.KEY.get(world).containsClientPosition(pos)
                     && world.getBlockState(pos).isOf(Blocks.BELL)) {
                 return ActionResult.SUCCESS;
             }
@@ -117,11 +120,13 @@ public final class PlacedBell {
         if (bells.isEmpty()) return;
         long now = world.getTime();
         Iterator<Map.Entry<UUID, PlacedBellWorldComponent.Bell>> it = bells.entrySet().iterator();
+        boolean removed = false;
         while (it.hasNext()) {
             var entry = it.next();
             PlacedBellWorldComponent.Bell bell = entry.getValue();
             if (!world.getBlockState(bell.pos()).isOf(Blocks.BELL)) {
                 it.remove();
+                removed = true;
                 continue;
             }
             if (now < bell.nextPulse()) continue;
@@ -129,13 +134,17 @@ public final class PlacedBell {
             ServerPlayerEntity owner = world.getPlayerByUuid(entry.getKey()) instanceof ServerPlayerEntity player ? player : null;
             BellRingerBuffs.drain(world, Vec3d.ofCenter(bell.pos()), RANGE, 0.10F, owner, true);
         }
+        if (removed) PlacedBellWorldComponent.KEY.sync(world);
     }
 
     private static void ring(ServerPlayerEntity actor, ServerWorld world, BlockPos pos) {
         if (!GameFunctions.isPlayerPlayingAndAlive(actor)) return;
         PlayerShopComponent wallet = PlayerShopComponent.KEY.get(actor);
-        if (wallet.getBalance() < 75) return;
-        wallet.addToBalance(-75);
+        if (wallet.getBalance() < RING_COST) {
+            actor.sendMessage(net.minecraft.text.Text.translatable("message.sparkdlc.placed_bell.poor", RING_COST), true);
+            return;
+        }
+        wallet.addToBalance(-RING_COST);
         if (world.getBlockEntity(pos) instanceof net.minecraft.block.entity.BellBlockEntity bell) {
             bell.activate(actor.getHorizontalFacing());
             world.playSound(null, pos, net.minecraft.sound.SoundEvents.BLOCK_BELL_USE,
@@ -145,7 +154,7 @@ public final class PlacedBell {
         for (ServerPlayerEntity player : world.getPlayers()) {
             if (GameFunctions.isPlayerPlayingAndAlive(player) && !BellRingerBuffs.killerFaction(player, game)
                     && player.getPos().squaredDistanceTo(Vec3d.ofCenter(pos)) <= RANGE * RANGE) {
-                player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 200, 1), actor);
+                player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 200, 1, false, false, true), actor);
             }
         }
     }
@@ -154,6 +163,7 @@ public final class PlacedBell {
         UUID owner = bellAt(world, pos);
         if (owner == null) return false;
         remove(world, owner);
+        PlacedBellWorldComponent.KEY.sync(world);
         return true;
     }
 
@@ -167,8 +177,10 @@ public final class PlacedBell {
     /** Removes every remembered bell; a position whose block is no longer a bell is only forgotten.
      * 移除所有记录的钟；方块已不是钟的位置只会被遗忘。 */
     private static void removeAll(ServerWorld world) {
+        if (bells(world).isEmpty()) return;
         for (UUID owner : List.copyOf(bells(world).keySet())) {
             remove(world, owner);
         }
+        PlacedBellWorldComponent.KEY.sync(world);
     }
 }

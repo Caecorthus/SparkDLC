@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.professor;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
+
 import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumTargetComponent;
 import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumUserComponent;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
@@ -86,7 +88,7 @@ public final class ProfessorSerumService {
             ItemStack stack,
             ProfessorSerumType type
     ) {
-        if (!SparkFactionApi.allowsPlayerAction(professor, target, SERUM_ACTION)) {
+        if (!DirectSkillTargeting.allows(professor, target) || !SparkFactionApi.allowsPlayerAction(professor, target, SERUM_ACTION)) {
             return false;
         }
         if (!canUseSerum(professor) || !isValidFeedTarget(target)) {

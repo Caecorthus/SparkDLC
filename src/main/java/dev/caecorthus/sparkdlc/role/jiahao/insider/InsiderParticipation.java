@@ -12,12 +12,12 @@ import org.jetbrains.annotations.Nullable;
  * Roles are exact-id gates, never inferred from faction or namespace. {@link #isPartnerRole} is an Insider or a Sphinx
  * Hao; the Sniper is its own kind ({@link #isSniperRole}). Any of the three turns the Team Jiahao co-win rules on
  * ({@link JiahaoTeamWinRules.Kind#partner}), and each fills the lineup's one partner seat beside the Corrupt Cop
- * ({@link JiahaoThirdFactionLineup}), though only the Insider and Sphinx Hao are ever drawn there. Insider-only
+ * ({@link JiahaoThirdFactionLineup}). Insider-only
  * features (kit, doors, shop, money, instinct) keep {@link #isInsiderRole} / {@link #isInsider}.
  * 冻结的内应与嘉豪阵营判断，客户端与服务端均可调用：只读取 Wathe 已同步的对局组件。职业按精确 id 判断，
  * 从不由阵营或命名空间推断。{@link #isPartnerRole} 即内应或狮身豪；狙击手是单独的类别（{@link #isSniperRole}）。三者中
  * 任意一个都会启用嘉豪阵营共同胜利规则（{@link JiahaoTeamWinRules.Kind#partner}），也都占用阵容中黑警旁唯一的同伴席位
- * （{@link JiahaoThirdFactionLineup}），但只有内应与狮身豪会被抽到该席位。内应专属功能（开局物品、门、商店、金钱、本能）
+ * （{@link JiahaoThirdFactionLineup}）。内应专属功能（开局物品、门、商店、金钱、本能）
  * 仍使用 {@link #isInsiderRole} / {@link #isInsider}。
  */
 public final class InsiderParticipation {

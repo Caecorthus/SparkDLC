@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.orthopedist;
 
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -32,6 +33,7 @@ public final class OrthopedistTargeting {
                 entity -> entity instanceof ServerPlayerEntity target
                         && target != caster
                         && !target.isSpectator()
+                        && DirectSkillTargeting.allows(caster, target)
                         && GameFunctions.isPlayerPlayingAndAlive(target),
                 OrthopedistRules.TARGET_RANGE_SQUARED
         );
@@ -46,6 +48,7 @@ public final class OrthopedistTargeting {
         return target != caster
                 && !target.isSpectator()
                 && GameFunctions.isPlayerPlayingAndAlive(target)
+                && DirectSkillTargeting.allows(caster, target)
                 && caster.canSee(target)
                 && caster.squaredDistanceTo(target) <= OrthopedistRules.TARGET_RANGE_SQUARED;
     }

@@ -4,6 +4,8 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.FactionRoleDefinition;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import net.minecraft.entity.player.PlayerEntity;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleAppearanceCondition;
@@ -20,6 +22,7 @@ public final class DualFacedRoles {
     public static final Identifier AVENGER = SparkDLC.id("dual_faced_avenger");
     public static final Identifier DANCER = SparkDLC.id("lone_dancer");
     private static final Map<Identifier, Role> ROLES = new HashMap<>();
+    private static final ThreadLocal<Role> MOMENT_SPRINT_ROLE = new ThreadLocal<>();
 
     private DualFacedRoles() {}
 
@@ -37,7 +40,7 @@ public final class DualFacedRoles {
         Role role = SparkFactionApi.registerRole(FactionRoleDefinition.builder(id, FactionIds.NEUTRAL)
                 .nativeWatheFaction(Faction.NEUTRAL)
                 .moodType(id.equals(INITIAL) ? Role.MoodType.FAKE : Role.MoodType.NONE)
-                .maxSprintTime(WatheRoles.CIVILIAN.getMaxSprintTime())
+                .maxSprintTime(id.equals(DANCER) ? -1 : WatheRoles.CIVILIAN.getMaxSprintTime())
                 .appearanceCondition(appearance)
                 .color(color)
                 .build());
@@ -57,7 +60,32 @@ public final class DualFacedRoles {
         return is(role, INITIAL) || isOathRole(role);
     }
 
-    static boolean isOathRole(@Nullable Role role) {
+    /** Wathe reads the role's stamina cap while ticking this player. / Wathe 在此玩家的移动 tick 中读取职业体力上限。 */
+    public static void tickWithMomentStamina(PlayerEntity player, Runnable tick) {
+        var world = player.getWorld();
+        var game = GameWorldComponent.KEY.get(world);
+        Role role = game.getRole(player);
+        if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE || !isOathRole(role)
+                || !DualFacedRound.KEY.get(world).hasMomentStamina(player.getUuid(), world.isClient)) {
+            tick.run();
+            return;
+        }
+        Role previous = MOMENT_SPRINT_ROLE.get();
+        MOMENT_SPRINT_ROLE.set(role);
+        try {
+            tick.run();
+        } finally {
+            if (previous == null) MOMENT_SPRINT_ROLE.remove();
+            else MOMENT_SPRINT_ROLE.set(previous);
+        }
+    }
+
+    /** True only for the role of the pair member whose movement tick is running now. / 仅对当前正在执行移动 tick 的搭档成员的职业为真。 */
+    public static boolean hasMomentSprintCap(Role role) {
+        return MOMENT_SPRINT_ROLE.get() == role;
+    }
+
+    public static boolean isOathRole(@Nullable Role role) {
         return is(role, GUN) || is(role, BLADE);
     }
 }

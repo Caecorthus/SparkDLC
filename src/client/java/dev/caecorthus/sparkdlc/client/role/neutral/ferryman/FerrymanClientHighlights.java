@@ -30,15 +30,8 @@ import java.util.UUID;
  * 便于找到仍可摆渡的遗体。该事件仅客户端且标记只同步给拥有者，因此其他人看不到这些颜色；{@code always} 让它们不依赖
  * 本能键。颜色从不表示遗体是否为假：该判定只在服务端，因此假死尸体看起来与其他新鲜遗体无异，直到服务端拒绝摆渡。
  *
- * <p>PR #232: the Charon also sees every living Lost Soul through walls in the souls' cyan, and a living Lost Soul sees
- * the whole lobby through walls at any distance, fellow souls in cyan, the Charon in grey and everyone else in red.
- * Both marks follow the 瞥视 liveness rule ({@link #isGazeVisible}) and the viewer gates
- * ({@link FerrymanClient#isActiveLocalLostSoul}, {@link FerrymanClient#isActiveLocalCharon}), so a dead viewer keeps
- * Wathe's spectator instinct and a dead, feigning, swallowed or creative target draws nothing.
- * PR #232：卡戎还能穿墙看见每一名存活的迷失灵魂（灵魂青色）；存活的迷失灵魂则不限距离穿墙看清全场：队友青色、卡戎灰色、
- * 其余所有人红色。两种描边都遵循「瞥视」的存活规则（{@link #isGazeVisible}）与观察者门槛
- * （{@link FerrymanClient#isActiveLocalLostSoul}、{@link FerrymanClient#isActiveLocalCharon}），因此死亡的观察者保留
- * Wathe 的旁观者本能，已死亡、假死中、被吞下或创造模式的目标不会被描边。</p>
+ * A living Lost Soul can still see the Charon and enemies. Lost Souls themselves have no instinct outline.
+ * 存活的迷失灵魂仍能看见卡戎与敌人，但迷失灵魂本身不会被本能描边。
  */
 public final class FerrymanClientHighlights {
     /** 瞥视：dark red, as the owner's spec writes it. / 瞥视：深红，按所有者设定。 */
@@ -92,14 +85,8 @@ public final class FerrymanClientHighlights {
         if (self == null || target == null || target == self) {
             return null;
         }
-        // A living Lost Soul reads the whole lobby through walls: its teammates in cyan, the Charon in grey, everyone
-        // else in red. Distance never matters and every mark is local to this client, so nobody else renders these
-        // colours. A fallen soul (Wathe keeps its role until the round is finalized) is not "active": it falls through
-        // to the Charon gate below, gets null and keeps Wathe's own spectator instinct. Targets follow the 瞥视 liveness
-        // rule, so a dead, feigning, swallowed or creative player is never outlined.
-        // 存活的迷失灵魂能穿墙看清全场：队友青色、卡戎灰色、其余所有人红色。距离不影响判定，且所有描边都只对本客户端生效，
-        // 其他人看到的画面不受影响。倒下的灵魂（Wathe 会把其职业保留到对局结算）不算“行动中”：落到下面的卡戎门槛、得到 null，
-        // 保留 Wathe 自带的旁观者本能。目标遵循「瞥视」的存活规则，因此已死亡、假死中、被吞下或创造模式的玩家不会被描边。
+        // Living souls see the Charon and enemies, even without the instinct key.
+        // 存活的灵魂即使没按本能键，也能看见卡戎和敌人。
         if (FerrymanClient.isActiveLocalLostSoul(self)) {
             if (!(target instanceof PlayerEntity other) || !isGazeVisible(other)) {
                 return null;
@@ -111,9 +98,7 @@ public final class FerrymanClientHighlights {
             if (FerrymanRules.ROLE_ID.equals(otherRole.identifier())) {
                 return GetInstinctHighlight.HighlightResult.always(CHARON_GREY, PRIORITY + 10);
             }
-            if (FerrymanRules.LOST_SOUL_ID.equals(otherRole.identifier())) {
-                return GetInstinctHighlight.HighlightResult.always(FerrymanRules.SOUL_TEAM_COLOR, PRIORITY + 5);
-            }
+            if (FerrymanRules.LOST_SOUL_ID.equals(otherRole.identifier())) return null;
             return GetInstinctHighlight.HighlightResult.always(SOUL_ENEMY_COLOR, PRIORITY);
         }
         // Exact role on a confirmed server, in an ACTIVE round, playing and alive: a dead or swallowed Charon gets no
@@ -123,12 +108,8 @@ public final class FerrymanClientHighlights {
         }
         FerrymanPlayerComponent component = FerrymanPlayerComponent.KEY.get(self);
         if (target instanceof PlayerEntity player) {
-            // The Charon always sees his living Lost Souls through walls, in their own cyan: during the moment they are
-            // his squad, so he must find them the same way they find each other.
-            // 卡戎永远能穿墙看见自己仍存活的迷失灵魂，用的是灵魂的青色：时刻里他们就是他的队伍，找人方式必须和灵魂之间一致。
-            if (isLostSoul(player) && isGazeVisible(player)) {
-                return GetInstinctHighlight.HighlightResult.always(FerrymanRules.SOUL_TEAM_COLOR, PRIORITY + 5);
-            }
+            Role role = GameWorldComponent.KEY.get(player.getWorld()).getRole(player);
+            if (role != null && FerrymanRules.LOST_SOUL_ID.equals(role.identifier())) return null;
             return component.hasGaze(player.getUuid()) && isGazeVisible(player)
                     ? GetInstinctHighlight.HighlightResult.always(GAZE_COLOR, PRIORITY)
                     : null;
@@ -146,12 +127,6 @@ public final class FerrymanClientHighlights {
                     : null;
         }
         return null;
-    }
-
-    /** Exact Lost Soul role, read from the same world component as every other mark. / 精确的迷失灵魂职业，与其他描边读同一个世界组件。 */
-    private static boolean isLostSoul(PlayerEntity player) {
-        Role role = GameWorldComponent.KEY.get(player.getWorld()).getRole(player);
-        return role != null && FerrymanRules.LOST_SOUL_ID.equals(role.identifier());
     }
 
     /**

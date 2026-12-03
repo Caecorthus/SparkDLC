@@ -362,7 +362,7 @@ def verifyScripts = [
         "payload-policy"    : ["verifyPayloadPolicy"],
         "black-raven"       : ["verifyBlackRavenSeams"],
         "entity-render"     : ["verifyEntityRenderProtocol"],
-        "assets"            : ["verifySoundAssets"]
+        "assets"            : ["verifySoundAssets", "verifyEventSoundCoverage"]
 ]
 verifyScripts.keySet().each { script ->
     apply from: file("gradle/verify/${script}.gradle")

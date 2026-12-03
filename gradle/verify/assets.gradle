@@ -60,3 +60,30 @@ tasks.register("verifySoundAssets") {
         logger.lifecycle("Sound assets verified: ${soundTree.files.size()} single-stream Vorbis files.")
     }
 }
+
+// Every sound event of the mod's own sounds.json has a volume group: the client settings' audio page can only scale
+// sounds that EventSoundCatalog lists, so a new event left out of it could not be turned down (owner, 2026-12-01).
+// The catalog spells each event path out as a string literal; this reads them from the source, so it needs no build.
+// 本模组 sounds.json 中的每个声音事件都有音量分组：客户端设置的音频页只能缩放 EventSoundCatalog 中列出的声音，漏掉的
+// 新事件就无法调低音量（所有者，2026-12-01）。目录把每个事件路径写成字符串字面量；这里直接读源码，因此无需构建。
+tasks.register("verifyEventSoundCoverage") {
+    group = "verification"
+    description = "Checks that every sound event in assets/sparkdlc/sounds.json has a volume group in EventSoundCatalog."
+    def soundsJson = file("src/main/resources/assets/sparkdlc/sounds.json")
+    def catalog = file("src/main/java/dev/caecorthus/sparkdlc/sound/EventSoundCatalog.java")
+    inputs.files(soundsJson, catalog)
+
+    doLast {
+        def events = new groovy.json.JsonSlurper().parse(soundsJson).keySet()
+        if (events.isEmpty()) {
+            throw new GradleException("${project.relativePath(soundsJson)} lists no sound event; the check would look at nothing")
+        }
+        def literals = (catalog.text =~ /"([a-z0-9_.\/-]+)"/).collect { it[1] } as Set
+        def missing = events.findAll { !literals.contains(it) }.sort()
+        if (!missing.isEmpty()) {
+            throw new GradleException("Sound events without a volume group (add them to EventSoundCatalog, a row in " +
+                    "EventVolumeRows and the option.sparkdlc.event_sound_volume.* lang keys):\n  " + missing.join("\n  "))
+        }
+        logger.lifecycle("Event sound coverage verified: ${events.size()} sound events have a volume group.")
+    }
+}

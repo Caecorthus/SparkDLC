@@ -120,9 +120,13 @@ public final class ClassicAttack implements Attack {
         State state = new State();
         // The attack's own pierce first, which the floors then raise. / 先是攻击自身的穿透，再由下限提升。
         state.pierce = declared == null ? 0 : Math.max(0, declared.pierce());
+        // A declared attack that is not offered to shields (one that ignores them, or a condition's kill: ruling 1) is
+        // not offered to them in classic either. / 未交给护盾的声明攻击（无视护盾的，或伤病状态的击杀：裁决 1）在原模式下
+        // 同样不交给护盾。
         ClassicAttack attack = new ClassicAttack(victim, killer, reason, source,
                 declared == null || declared.weapon(), declared == null ? null : declared.origin(),
-                declared != null && declared.ignoresShields(), force, declared, state);
+                declared != null && (declared.ignoresShields() || !declared.offeredToShields()), force, declared,
+                state);
         state.pierce = Math.max(0, Protections.pierceOf(attack));
         state.pierceLeft = state.pierce;
         if (answeredThrough != null) {

@@ -91,6 +91,27 @@ public final class AttackScope {
     }
 
     /**
+     * For a landing only: runs {@code kill}, the kill of {@code cause}, a condition's damage (bleeding out), which is
+     * no attack: no shield answers it while the immunities and every death-saver still do, as for any kill (owner
+     * ruling 1, 2026-12-03, verbatim "不能" to "can shields save a player from bleeding out?"; the immunities were not
+     * part of the question and keep answering such a kill as they did). The victim's next kill call is {@code cause}
+     * declared, and a declared attack that is not offered to shields is not offered in that call either; the native
+     * layers that stand down for an attack that ignores shields (Wathe's psycho armour, NoellesRoles' layers) do too.
+     * 仅供落点使用：执行 {@code kill}，即 {@code cause}（伤病状态的伤害：流血至死）的击杀。它不是攻击：任何护盾都不对它作答，而免疫
+     * 与每一项救死机制仍像对任何击杀一样作答（所有者裁决 1，2026-12-03，对“护盾能不能救流血至死的玩家？”的原话回答“不能”；免疫不在
+     * 问题之内，照旧对这类击杀作答）。受害者的下一次击杀调用即被声明的 {@code cause}，而未交给护盾的声明攻击在该调用中同样不交给护盾；
+     * 对无视护盾之攻击让位的原生护盾层（Wathe 的疯魔护甲、NoellesRoles 的护盾层）也一样。
+     */
+    public static void runWithoutShields(Attack cause, Runnable kill) {
+        AttackFrames.Pending pending = AttackFrames.declare(cause);
+        try {
+            kill.run();
+        } finally {
+            AttackFrames.withdraw(pending);
+        }
+    }
+
+    /**
      * For a landing only: opens the frame of {@link #runAnswered} for a kill somebody else makes later, until
      * {@link #close}. / 仅供落点使用：为他人稍后发起的击杀打开 {@link #runAnswered} 的帧，直到 {@link #close}。
      */

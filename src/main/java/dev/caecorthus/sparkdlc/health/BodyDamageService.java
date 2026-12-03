@@ -88,8 +88,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>Death: once a vital part is at zero the victim is killed by an ordinary, non-forced Wathe kill, so every
  * attribution rule and death-saver of a kill still answers; the protections, which have answered the hit already
- * (the immunities always, the shields when asked), can tell from {@link AttackScope}. A condition's kill runs with
- * both stages answered: it is no attack (owner ruling 1, 2026-12-03). A kill that was taken back (afterwards the victim is still playing
+ * (the immunities always, the shields when asked), can tell from {@link AttackScope}. A condition's kill is no
+ * attack: no shield answers it, the immunities and death-savers still do (owner ruling 1, 2026-12-03). A kill that was taken back (afterwards the victim is still playing
  * and alive and the pool still lethal) rolls the pool back to what it was before that hit: a blow that was
  * cancelled did not happen, so a later scratch does not kill. The armour wear of the hit stays. Whatever turns a
  * death into a return restores the pool itself ({@code BodyHealthComponent.restoreAll}) and is not rolled back.</p>
@@ -134,8 +134,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * （{@link Protections#registerImmunity}、{@link Protections#registerShield}），那里的书写顺序就是询问顺序。</p>
  *
  * <p>死亡：要害部位归零后，受害者以一次普通的、非强制的 Wathe 击杀死亡，因此击杀的所有归因规则与救死机制照常生效；
- * 已经就这一击作过答的各项保护（免疫总是，护盾在被询问过时）可以从 {@link AttackScope} 得知这一点。伤病状态的击杀在两个阶段都已
- * 作答的状态下执行：它不是攻击（所有者裁决 1，2026-12-03）。被取消的击杀（之后受害者仍在局中存活且血量池仍为致死状态）
+ * 已经就这一击作过答的各项保护（免疫总是，护盾在被询问过时）可以从 {@link AttackScope} 得知这一点。伤病状态的击杀不是攻击：
+ * 任何护盾都不对它作答，免疫与救死机制照旧作答（所有者裁决 1，2026-12-03）。被取消的击杀（之后受害者仍在局中存活且血量池仍为致死状态）
  * 会让血量池回滚到这一击之前的状态：被取消的一击等于没有发生，因此之后的轻微伤害不会致死。这一击造成的护甲损耗保留。凡是把
  * 死亡变为“归来”的机制都会自行恢复血量池（{@code BodyHealthComponent.restoreAll}），不会被回滚。</p>
  */
@@ -494,10 +494,10 @@ public final class BodyDamageService {
             return AttackOutcome.WOUNDED;
         }
         // A condition is not an attack (owner ruling 1, 2026-12-03: shields cannot save a player from bleeding out):
-        // its kill runs with both stages answered, so no protection answers it; death-savers still do.
-        // 伤病状态不是攻击（所有者裁决 1，2026-12-03：护盾不能救流血至死的玩家）：其击杀在两个阶段都已作答的状态下执行，
-        // 因此没有任何保护对它作答；救死机制照常作答。
-        AttackScope.runAnswered(hit, true, kill);
+        // no shield answers its kill; the immunities and the death-savers still do, as before.
+        // 伤病状态不是攻击（所有者裁决 1，2026-12-03：护盾不能救流血至死的玩家）：任何护盾都不对其击杀作答；免疫与救死机制
+        // 照旧作答。
+        AttackScope.runWithoutShields(hit, kill);
         return takeBack(victim, pool, before) ? AttackOutcome.KILL_TAKEN_BACK : AttackOutcome.LETHAL;
     }
 

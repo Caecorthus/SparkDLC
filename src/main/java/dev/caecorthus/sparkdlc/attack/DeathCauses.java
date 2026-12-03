@@ -34,6 +34,11 @@ public final class DeathCauses {
     /** See {@link DeathCause#of}. / 见 {@link DeathCause#of}。 */
     public static DeathCause resolve(ServerPlayerEntity victim, Identifier reason) {
         Attack attack = AttackScope.current(victim);
+        // A classic kill call made for a declared attack (a condition's kill included) is judged by what was declared.
+        // 为声明攻击发起的原模式击杀调用（包括伤病状态的击杀）按所声明的攻击评判。
+        if (attack instanceof ClassicAttack classic && classic.declared() != null) {
+            attack = classic.declared();
+        }
         for (DeathCause.Resolver resolver : RESOLVERS) {
             DeathCause cause = resolver.resolve(victim, reason, attack);
             if (cause != null) {

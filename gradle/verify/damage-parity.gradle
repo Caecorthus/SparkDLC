@@ -1,0 +1,170 @@
+// verifyDamageModeParity: both damage modes go through one protocol (owner 2026-12-03, "防止这种状况的发生").
+//
+// An attack is described once and answered once: a weapon hurts through `attack.api.Attacks.strike`, a protection is
+// one rule in `attack.api.Protections`, and its classic kill hook is a one-line `ClassicProtection` adapter. This task
+// checks that on the remapped jar, so a hook or a kill added later (an upstream merge included) cannot skip one mode:
+//   kill-hooks    Every mixin injector on Wathe's `GameFunctions.killPlayer` and every class that registers a
+//                 `KillPlayer.BEFORE` / `KillPlayer.AFTER` or `ShouldPiercePsychoArmour` listener is listed below.
+//                 A class listed as a protection hook must call `ClassicProtection.cancels` / `before` /
+//                 `pierceNativeLayer`; every other kind says why it is not an attack's protection.
+//   direct-kills  Every class outside the attack core and the health feature that calls `GameFunctions.killPlayer`
+//                 is listed with the reason its kill is not an attack (an attack goes through `Attacks.strike`).
+//   landing       Nothing outside the attack core and the health feature lands a pool hit or asks the old mode gates.
+// Every table is exact: an entry whose class no longer does what it is listed for fails the task, so the lists stay
+// true. A new entry is added deliberately, with its reason.
+//
+// verifyDamageModeParity：两种伤害模式走同一套协议（所有者 2026-12-03，「防止这种状况的发生」）。
+// 一次攻击只描述一次、只作答一次：武器经 `attack.api.Attacks.strike` 造成伤害，保护是 `attack.api.Protections` 中的一条规则，
+// 其原模式击杀钩子是一行 `ClassicProtection` 适配。本任务在重映射后的 jar 上检查这一点，使之后新增的钩子或击杀（包括上游合并
+// 进来的）无法漏掉其中一种模式：
+//   kill-hooks    Wathe `GameFunctions.killPlayer` 上的每个 mixin 注入，以及每个注册 `KillPlayer.BEFORE` / `KillPlayer.AFTER`
+//                 或 `ShouldPiercePsychoArmour` 监听器的类，都列在下方。列为保护钩子的类必须调用 `ClassicProtection.cancels` /
+//                 `before` / `pierceNativeLayer`；其余类别各自说明为何不是攻击的保护。
+//   direct-kills  攻击核心与血量功能之外、调用 `GameFunctions.killPlayer` 的每个类都列出其击杀不是攻击的理由（攻击走
+//                 `Attacks.strike`）。
+//   landing       攻击核心与血量功能之外，没有任何代码直接让受击落到血量池或询问旧的模式开关。
+// 每张表都必须精确：列出的类不再做其被列出的事情时任务失败，因此清单始终属实。新增条目须有意为之，并写明理由。
+
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath "org.ow2.asm:asm-tree:9.9"
+        classpath "org.ow2.asm:asm-analysis:9.9"
+    }
+}
+
+verifySupport.requireSharedAsm(org.objectweb.asm.tree.ClassNode)
+
+def parityJar = verifySupport.remappedModJar
+def parityRoot = verifySupport.rootPath
+def gameFunctions = "dev/doctor4t/wathe/game/GameFunctions"
+def killPlayerEvent = "dev/doctor4t/wathe/api/event/KillPlayer"
+def pierceEvent = "dev/doctor4t/wathe/api/event/ShouldPiercePsychoArmour"
+def classicProtection = "dev/caecorthus/sparkdlc/attack/api/ClassicProtection"
+def bodyDamageService = "dev/caecorthus/sparkdlc/health/BodyDamageService"
+// The attack core and the health feature are where landings and the mode decision live.
+// 攻击核心与血量功能是落点与模式判断所在之处。
+def parityHome = ["attack/", "mixin/attack/", "health/", "mixin/health/"]
+def kinds = ["protection", "death-saver", "bookkeeping", "not-an-attack", "native-layer"] as Set
+
+// Kill hooks: class (relative to the root package) -> [kind, reason]. / 击杀钩子：类（相对根包）-> [类别, 理由]。
+def killHooks = [:
+        // FILLED AFTER THE MERGE
+]
+
+// Direct kills outside the attack core and the health feature: class -> reason. / 攻击核心与血量功能之外的直接击杀。
+def directKills = [:
+        // FILLED AFTER THE MERGE
+]
+
+tasks.register("verifyDamageModeParity") {
+    group = "verification"
+    description = "Checks on the remapped jar that both damage modes go through one protocol: every kill hook is a listed protection adapter or says why it is none, every direct kill says why it is no attack, and only the attack core and the health feature land pool hits."
+    dependsOn parityJar
+    inputs.file(parityJar.flatMap { it.archiveFile })
+
+    doLast {
+        def jarFile = parityJar.get().archiveFile.get().asFile
+        def zip = new java.util.zip.ZipFile(jarFile)
+        def problems = []
+        try {
+            def classes = verifySupport.modClasses(zip).collect { it.substring(parityRoot.length()) }
+            def inHome = { String name -> parityHome.any { name.startsWith(it) } }
+            def hooks = new TreeMap<String, Set<String>>()      // class -> what makes it a kill hook
+            def kills = new TreeSet<String>()                      // classes calling killPlayer outside home
+            def landings = new TreeMap<String, Set<String>>()     // classes landing / gating outside home
+            def adapters = new TreeSet<String>()                   // classes calling ClassicProtection
+            classes.each { name ->
+                def node = verifySupport.readClassNode(zip, parityRoot + name + ".class")
+                def mixinTargets = [] as Set
+                verifySupport.annotationsOf(node).findAll { it.desc == "Lorg/spongepowered/asm/mixin/Mixin;" }.each { mixin ->
+                    def named = verifySupport.annotationValue(mixin, "targets")
+                    (named instanceof Collection ? named : [named]).findAll { it instanceof String }.each {
+                        mixinTargets.add(it.replace('.', '/'))
+                    }
+                    def types = verifySupport.annotationValue(mixin, "value")
+                    (types instanceof Collection ? types : [types]).findAll { it instanceof org.objectweb.asm.Type }.each {
+                        mixinTargets.add(it.internalName)
+                    }
+                }
+                if (mixinTargets.contains(gameFunctions)) {
+                    node.methods.each { method ->
+                        verifySupport.annotationsOf(method).each { injection ->
+                            if (verifySupport.selectorsOf(injection).any { it.startsWith("killPlayer") }) {
+                                hooks.computeIfAbsent(name) { new TreeSet<String>() }
+                                        .add("injector " + injection.desc.substring(injection.desc.lastIndexOf('/') + 1, injection.desc.length() - 1))
+                            }
+                        }
+                    }
+                }
+                node.methods.each { method ->
+                    def instructions = method.instructions.toArray()
+                    instructions.eachWithIndex { insn, index ->
+                        if (insn instanceof org.objectweb.asm.tree.FieldInsnNode && insn.opcode == org.objectweb.asm.Opcodes.GETSTATIC
+                                && (insn.owner == killPlayerEvent && (insn.name == "BEFORE" || insn.name == "AFTER")
+                                || insn.owner == pierceEvent && insn.name == "EVENT")) {
+                            def next = instructions.drop(index + 1).find { it instanceof org.objectweb.asm.tree.MethodInsnNode }
+                            if (next != null && next.name == "register") {
+                                hooks.computeIfAbsent(name) { new TreeSet<String>() }
+                                        .add("listener " + insn.owner.substring(insn.owner.lastIndexOf('/') + 1) + "." + insn.name)
+                            }
+                        }
+                        if (insn instanceof org.objectweb.asm.tree.MethodInsnNode) {
+                            if (insn.owner == classicProtection) {
+                                adapters.add(name)
+                            }
+                            if (!inHome(name) && insn.owner == gameFunctions && insn.name == "killPlayer") {
+                                kills.add(name)
+                            }
+                            if (!inHome(name) && insn.owner == bodyDamageService
+                                    && (insn.name.startsWith("land") || insn.name == "applies" || insn.name.startsWith("damage"))) {
+                                landings.computeIfAbsent(name) { new TreeSet<String>() }.add("BodyDamageService." + insn.name)
+                            }
+                        }
+                    }
+                }
+            }
+            if (hooks.size() < 10) {
+                problems.add("kill-hooks: the scan found almost no kill hook in ${jarFile.name} (${hooks.keySet()}); it no longer works".toString())
+            }
+            // A lambda or inner class registered by its outer class counts as the outer class. / 外部类注册的 lambda 或内部类算作外部类。
+            def top = { String n -> n.contains('$') ? n.substring(0, n.indexOf('$')) : n }
+            def hookTops = hooks.keySet().collect { top(it) } as Set
+            def adapterTops = adapters.collect { top(it) } as Set
+
+            killHooks.each { className, entry ->
+                if (!(entry instanceof List) || entry.size() != 2 || !kinds.contains(entry[0]) || !(entry[1] instanceof String) || entry[1].isBlank()) {
+                    problems.add("kill-hooks: ${className} must be [kind, reason] with kind one of ${kinds}".toString())
+                } else if (!hookTops.contains(className)) {
+                    problems.add("kill-hooks: ${className} is listed but hooks no kill any more; remove it".toString())
+                } else if (entry[0] in ["protection", "native-layer"] && !adapterTops.contains(className)) {
+                    problems.add("kill-hooks: ${className} is a ${entry[0]} hook but does not ask ClassicProtection; a protection is written once, as its registered rule".toString())
+                }
+            }
+            (hookTops - killHooks.keySet()).sort().each {
+                problems.add("kill-hooks: ${it} hooks Wathe's kill (${hooks.findAll { k, v -> top(k) == it }.values().flatten().unique().join(', ')}) but is not listed: make it a ClassicProtection adapter of a registered protection, or list it with its kind and reason".toString())
+            }
+            def killTops = kills.collect { top(it) } as Set
+            directKills.each { className, reason ->
+                if (!(reason instanceof String) || reason.isBlank()) {
+                    problems.add("direct-kills: ${className} needs a reason".toString())
+                } else if (!killTops.contains(className)) {
+                    problems.add("direct-kills: ${className} is listed but no longer calls killPlayer; remove it".toString())
+                }
+            }
+            (killTops - directKills.keySet()).sort().each {
+                problems.add("direct-kills: ${it} calls GameFunctions.killPlayer outside the attack core: an attack goes through Attacks.strike; a death that is no attack is listed with its reason".toString())
+            }
+            landings.each { className, calls ->
+                problems.add("landing: ${className} calls ${calls.join(', ')}; only the attack core and the health feature land pool hits or decide the mode (Attacks.strike / Attacks.landsOnPool)".toString())
+            }
+        } finally {
+            zip.close()
+        }
+        if (!problems.isEmpty()) {
+            throw new GradleException("verifyDamageModeParity failed (${problems.size()}):\n  " + problems.join("\n  "))
+        }
+    }
+}

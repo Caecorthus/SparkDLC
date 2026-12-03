@@ -77,7 +77,7 @@ public final class NoellesShieldLayersCompat {
      * The native step of these layers in a classic kill, around the one call of NoellesRoles' {@code KillPlayer.BEFORE}
      * listener ({@code NoellesUsecShieldPierceMixin}). The pinned listener spends at most one layer per call and then
      * cancels; while a call's cancel spent exactly one layer and the running classic attack has a pierce left
-     * ({@code ClassicProtection.pierceNativeLayer}: its own budget, then the transitional weapon scopes), that layer
+     * ({@code ClassicProtection.pierceNativeLayer}: the attack's one budget), that layer
      * was pierced and the listener is called again, for the next layer, as the pool's rule ({@link #answerHit}) is
      * asked again after each pierced layer. A cancel that spent a layer with no pierce left means the layers took the
      * attack whole: recorded ({@code ClassicProtection.nativeLayerHeld}), so the repeats (Second Strike) are asked as
@@ -86,7 +86,7 @@ public final class NoellesShieldLayersCompat {
      * extra call costs one pierce, so it ends.
      * 这些护盾层在原模式击杀中的原生步骤，包在 NoellesRoles {@code KillPlayer.BEFORE} 监听的那一次调用外
      * （{@code NoellesUsecShieldPierceMixin}）。固定版本的监听每次调用至多消耗一层后取消；只要某次调用的取消恰好消耗了一层、且正在
-     * 执行的原模式攻击还有穿透（{@code ClassicProtection.pierceNativeLayer}：先其自身额度，再过渡用的武器作用域），该层即被击穿，
+     * 执行的原模式攻击还有穿透（{@code ClassicProtection.pierceNativeLayer}：攻击唯一的额度），该层即被击穿，
      * 并就下一层再次调用监听，与血量池规则（{@link #answerHit}）在每被击穿一层后再被询问一次一致。消耗了一层却没有剩余穿透的取消，
      * 意味着护盾层整个接下了这次攻击：予以记录（{@code ClassicProtection.nativeLayerHeld}），从而与任何护盾之后一样询问重复规则
      * （二次打击）。未消耗任何层的取消（更早的非护盾分支：时刻、小丑禁锢或假死）或不是取消的结果原样返回；不在原模式攻击之中时

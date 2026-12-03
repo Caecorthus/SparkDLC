@@ -35,7 +35,6 @@ public final class Protections {
     private static final List<Identifier> SHIELD_IDS = new CopyOnWriteArrayList<>();
     private static final List<Named<AttackRepeat>> REPEATS = new CopyOnWriteArrayList<>();
     private static final List<Named<PierceFloor>> PIERCE_FLOORS = new CopyOnWriteArrayList<>();
-    private static final List<Named<ClassicPierceReserve>> CLASSIC_RESERVES = new CopyOnWriteArrayList<>();
 
     private Protections() {
     }
@@ -86,14 +85,6 @@ public final class Protections {
         PIERCE_FLOORS.add(new Named<>(unique(id), Objects.requireNonNull(rule, "rule")));
     }
 
-    /**
-     * Transitional: adds a pierce budget a weapon still keeps around its classic kill ({@link ClassicPierceReserve}).
-     * 过渡用：添加一份武器仍保存在其原模式击杀外围的穿透额度（{@link ClassicPierceReserve}）。
-     */
-    public static void registerClassicPierceReserve(Identifier id, ClassicPierceReserve reserve) {
-        CLASSIC_RESERVES.add(new Named<>(unique(id), Objects.requireNonNull(reserve, "reserve")));
-    }
-
     private static void add(Entry entry) {
         synchronized (BY_ID) {
             unique(entry.id());
@@ -104,7 +95,7 @@ public final class Protections {
     private static Identifier unique(Identifier id) {
         Objects.requireNonNull(id, "id");
         synchronized (BY_ID) {
-            if (BY_ID.containsKey(id) || named(REPEATS, id) || named(PIERCE_FLOORS, id) || named(CLASSIC_RESERVES, id)) {
+            if (BY_ID.containsKey(id) || named(REPEATS, id) || named(PIERCE_FLOORS, id)) {
                 throw new IllegalStateException("protection id registered twice: " + id);
             }
         }
@@ -176,19 +167,6 @@ public final class Protections {
     public static boolean repeats(Attack attack) {
         for (Named<AttackRepeat> repeat : REPEATS) {
             if (repeat.rule().repeats(attack)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Transitional: spends one pierce of a classic {@code attack} from the first reserve that has one.
-     * 过渡用：从第一份尚有额度的储备中为原模式 {@code attack} 花一次穿透。
-     */
-    public static boolean spendClassicReserve(Attack attack) {
-        for (Named<ClassicPierceReserve> reserve : CLASSIC_RESERVES) {
-            if (reserve.rule().trySpend(attack)) {
                 return true;
             }
         }

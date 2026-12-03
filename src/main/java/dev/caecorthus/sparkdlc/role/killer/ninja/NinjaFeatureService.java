@@ -6,7 +6,6 @@ import dev.caecorthus.sparkdlc.attack.api.Protections;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
-import dev.caecorthus.sparkdlc.item.rope.RopeShieldPolicy;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeBlade;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
@@ -98,16 +97,15 @@ public final class NinjaFeatureService {
      * player answers for, whatever its size (owner 2026-11-30), and is a barrier, so it answers {@code blocked} (no
      * pierce budget gets through a parry, the AXMC's round included) once {@link #parry} has ended the window;
      * otherwise {@code pass}. Two weapons get through it. The Ceremonial Sword: the parry is spent and the attack goes
-     * on, {@code spent}. The Savior's weapons ({@code SaviorRules.isTerminalKill}): one of the up to ten settlements of
-     * {@code SaviorRules.settleKill} finds it and the next one finds it gone, so it is a layer that a pierce gets
-     * through, {@code absorbed}. On the pool the landing asks it before the hit lands; in classic mode its
+     * on, {@code spent}. The Savior's weapons ({@code SaviorRules.isTerminalKill}): it is one of the layers their
+     * attack's pierce gets through ({@code SaviorRules.SHIELD_LAYERS_PIERCED}), {@code absorbed}. On the pool the landing asks it before the hit lands; in classic mode its
      * {@code KillPlayer.BEFORE} hook asks it through {@code ClassicProtection}, which stands down in the kill of an
      * attack already answered.
      * 格挡对一次攻击的答复，两种伤害模式相同：在窗口内，它接下任何一次由另一名玩家负责的攻击，无论大小（所有者 2026-11-30），且是
      * 一道屏障，因此在 {@link #parry} 结束窗口后答复 {@code blocked}（任何穿透额度都穿不过格挡，AXMC 子弹也不例外）；否则答复
      * {@code pass}。有两种武器能穿过它。仪礼剑：格挡被消耗、攻击继续，答复 {@code spent}。救世主的武器
-     * （{@code SaviorRules.isTerminalKill}）：{@code SaviorRules.settleKill} 至多十次结算中的一次遇到它，下一次结算时它已不在，因此它是
-     * 穿透可以穿过的一层，答复 {@code absorbed}。血量池在受击落下前询问它；原模式下其 {@code KillPlayer.BEFORE} 钩子经
+     * （{@code SaviorRules.isTerminalKill}）：它是其攻击的穿透（{@code SaviorRules.SHIELD_LAYERS_PIERCED}）可以穿过的一层，答复
+     * {@code absorbed}。血量池在受击落下前询问它；原模式下其 {@code KillPlayer.BEFORE} 钩子经
      * {@code ClassicProtection} 询问它，适配器会在已作答攻击的击杀中让位。
      */
     public static ProtectionAnswer answerHit(Attack attack) {
@@ -125,11 +123,12 @@ public final class NinjaFeatureService {
      * The parry itself, what the rule ({@link #answerHit}) spends: a Ninja inside the parry window, attacked by a real,
      * distinct player for a reason the parry answers ({@link NinjaRules#shouldParryPlayerKill}), ends the window, hears
      * the parry and sees the action-bar line; the achievement is recorded for a blow the parry really stops (not the
-     * Ceremonial Sword's). True when it parried. False, with nothing spent, during the Ninja's Last Escape window and
-     * for the rope ("不破盾").
+     * Ceremonial Sword's). True when it parried. False, with nothing spent, during the Ninja's Last Escape window. The
+     * rope ("不破盾") never reaches it: its attack ignores shields, so no shield is asked about it.
      * 格挡本身，即规则（{@link #answerHit}）所消耗的：处于格挡窗口内的忍者，被一名真实且非自身的玩家以格挡会应对的死因攻击时
      * （{@link NinjaRules#shouldParryPlayerKill}），结束窗口、听到格挡音效并看到动作栏提示；只有格挡确实挡下的一击（不是仪礼剑的）
-     * 才记录成就。格挡时返回 true。忍者处于绝境逃生窗口时以及对绳索（「不破盾」）返回 false，不消耗任何东西。
+     * 才记录成就。格挡时返回 true。忍者处于绝境逃生窗口时返回 false，不消耗任何东西。绳索（「不破盾」）到不了这里：其攻击无视护盾，
+     * 任何护盾都不会就它被询问。
      */
     private static boolean parry(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier deathReason) {
         if (SparkTraitsApi.isLastEscapeActive(victim)) {
@@ -138,10 +137,6 @@ public final class NinjaFeatureService {
         // Current forced/admin/scripted call sites pass no killer; only a real, distinct player killer may be parried.
         // 当前强制、管理和脚本死亡调用不传 killer；格挡只接受真实且非自身的玩家击杀者。
         if (killer == null || !GameFunctions.isPlayerPlayingAndAlive(victim)) {
-            return false;
-        }
-        // Rope seam ("不破盾"): the strangle passes the parry without ending its window. / 绳索接缝（「不破盾」）：勒杀穿过格挡且不结束格挡窗口。
-        if (RopeShieldPolicy.passesShields(deathReason)) {
             return false;
         }
         GameWorldComponent gameComponent = GameWorldComponent.KEY.get(victim.getServerWorld());

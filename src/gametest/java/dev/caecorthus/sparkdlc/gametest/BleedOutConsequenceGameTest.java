@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
@@ -76,18 +77,18 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * A bleed-out credited to an attacker costs that attacker what the kill would have cost (owner 2026-12-02): the
- * weapon whose hit started the bleeding hands its kill consequences over ({@code BodyConditions.oweOnBleedOut}) and
- * the bleed tick that really kills pays them, once, while the death stays {@code sparkdlc:bleed_out}. Each test fakes
- * a running round around fresh server players, lands the real hit through the weapon's own receiver (Wathe's gun and
- * knife packets), rolls the wounds of the tick with the service's own roller (the hits are heavy enough that the
+ * A bleed-out credited to an attacker costs that attacker what the kill would have cost (owner 2026-12-02): the hit
+ * that started the bleeding hands over the kill consequences its weapon declared ({@code BodyConditions.oweOnBleedOut})
+ * and the bleed tick that really kills pays them, once, while the death stays {@code sparkdlc:bleed_out}. Each test
+ * fakes a running round around fresh server players, lands the real hit through the weapon's own receiver (Wathe's gun
+ * and knife packets), rolls the wounds of the tick with the service's own roller (the hits are heavy enough that the
  * roll is positive whatever the random number), and then ticks the victim's conditions until the bleeding kills.
  * Wathe's revolver: an innocent who wounded an innocent is punished at the bleed-out exactly as for an instant kill
  * (the backfire, else the queued gun drop and {@code wathe:shot_innocent}); a good shooter whose victim was a killer
- * pays nothing. The knife: the kill cooldown is paid on the knife item, in hand or not; a Veteran's count is spent,
- * the Veteran's knife reward is paid and its 小脑 rule applies. Nothing is paid when the bleeding stopped (treatment,
- * time), when somebody else killed the victim first, or when another hit took the bleeding over. A saved bleeding
- * keeps its credit and its cause and owes nothing; a save older than the cause loads and bleeds out as before.
+ * pays nothing. The knife: the kill cooldown is paid on the knife item, in hand or not; a Veteran's count is spent, the
+ * Veteran's knife reward is paid and its 小脑 rule applies. Nothing is paid when the bleeding stopped (treatment, time),
+ * when somebody else killed the victim first, or when another hit took the bleeding over. A saved bleeding keeps its
+ * credit and its cause and owes nothing; a save older than the cause loads and bleeds out as before.
  *
  * 记在攻击者名下的流血致死，让该攻击者付出这次击杀本应付出的代价（所有者 2026-12-02）：引发出血的那一击所属的武器交出它的击杀
  * 后果（{@code BodyConditions.oweOnBleedOut}），真正致死的那次出血跳伤支付它们，仅一次，而死因仍是 {@code sparkdlc:bleed_out}。
@@ -113,7 +114,7 @@ public final class BleedOutConsequenceGameTest implements FabricGameTest {
 
     /**
      * One committed death: its killer, its reason, and the wound's reason as a kill listener reads it during the kill
-     * ({@code BodyConditions.woundReason}). / 一次落定的死亡：击杀者、死因，以及击杀监听器在击杀期间读到的伤口死因。
+     * ({@code DeathCause.of(victim, reason).weapon()}). / 一次落定的死亡：击杀者、死因，以及击杀监听器在击杀期间读到的伤口死因。
      */
     private record Death(@Nullable UUID killer, Identifier reason, Identifier woundReason) {
     }
@@ -730,7 +731,7 @@ public final class BleedOutConsequenceGameTest implements FabricGameTest {
         listening = true;
         KillPlayer.AFTER.register((victim, killer, reason) -> DEATHS.put(victim.getUuid(),
                 new Death(killer == null ? null : killer.getUuid(), reason,
-                        BodyConditions.woundReason(victim, reason))));
+                        DeathCause.of(victim, reason).weapon())));
     }
 
     /** See {@code ProjectileBodyHitGameTest#onlinePlayers}. / 见 {@code ProjectileBodyHitGameTest#onlinePlayers}。 */

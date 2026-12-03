@@ -93,14 +93,13 @@ final class UsecFirePunishment {
             round.punishment(() -> schedule(shooter, victim, game, punishment, eventResult));
         }
         BodyHit attack = round.build();
-        // The round's scope no longer holds a pierce budget (the attack carries it): it only names the round, which
-        // prices the Democracy Shield (SparkRoleApi.piercingShotAmmoId), and marks the AXMC for the Otherworld shield
-        // and the Two-Faced curtain, around the whole strike. A Saint's round stays off the pool there and keeps its
-        // kill call, which roots and makes the victim glow.
-        // 本发子弹的作用域不再持有穿透额度（由攻击携带）：它只标明弹种（为民主盾牌定价，SparkRoleApi.piercingShotAmmoId），并为
-        // 里世界护盾与双面怜人的谢幕标记 AXMC，包住整个出手过程。圣徒的一发在那里不进入血量池、保留其击杀调用，由它禁锢受害者并使
-        // 其发光。
-        UsecShieldPierce.run(shooter.getUuid(), victim.getUuid(), ammo, 0, () -> Attacks.strike(attack,
+        // The round's scope holds no pierce (the attack carries it): it only names the round, which prices the Democracy
+        // Shield (SparkRoleApi.piercingShotAmmoId), and marks the AXMC for the Otherworld shield and the Two-Faced
+        // curtain, around the whole strike. A Saint's round stays off the pool there and keeps its kill call, which roots
+        // and makes the victim glow.
+        // 本发子弹的作用域不持有穿透（由攻击携带）：它只标明弹种（为民主盾牌定价，SparkRoleApi.piercingShotAmmoId），并为里世界
+        // 护盾与双面怜人的谢幕标记 AXMC，包住整个出手过程。圣徒的一发在那里不进入血量池、保留其击杀调用，由它禁锢受害者并使其发光。
+        UsecShieldPierce.run(shooter.getUuid(), victim.getUuid(), ammo, () -> Attacks.strike(attack,
                 () -> GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN)));
     }
 

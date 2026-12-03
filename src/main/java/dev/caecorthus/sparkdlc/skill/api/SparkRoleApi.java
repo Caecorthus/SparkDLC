@@ -227,14 +227,14 @@ public final class SparkRoleApi {
      * Frozen public contract (2026-10-07), server thread only: a shield layer of another mod that is about to stop a
      * kill asks this first. True spends one pierce of the classic attack running on {@code victim}: the attack's one
      * budget, which every layer of this mod spends too ({@code attack.api.ClassicProtection.pierceNativeLayer}: the
-     * attack's own pierce raised by the pierce floors, then, transitionally, the AXMC's round, FMJ 2 layers, AP 5, +1
-     * with the Heavy Artillery trait); the caller then spends its layer as if it had blocked and lets the same kill go
+     * attack's own pierce, such as the AXMC's round, FMJ 2 layers, AP 5, +1 with the Heavy Artillery trait, raised by
+     * the pierce floors); the caller then spends its layer as if it had blocked and lets the same kill go
      * on. {@code killer} and {@code deathReason} are those of the kill being asked about and are no longer compared
      * (2026-12-03: one budget per attack). False, spending nothing, outside a classic attack, with the budget empty,
      * off the server thread and for nulls; the caller then blocks as usual. This mod's own layers no longer call it.
      * 冻结的公共契约（2026-10-07），仅服务端线程：其他模组即将挡下一次击杀的护盾层先询问这里。返回 true 即花费正在 {@code victim}
      * 身上执行的原模式攻击的一次穿透：即这次攻击唯一的额度，本模组的每一层也花费它（{@code attack.api.ClassicProtection.pierceNativeLayer}：
-     * 攻击自身的穿透经穿透下限提升，然后在过渡期内是 AXMC 的子弹，FMJ 2 层，AP 5 层，重炮手词条再 +1）；调用方随后如同挡下一样消耗
+     * 攻击自身的穿透，例如 AXMC 的子弹 FMJ 2 层、AP 5 层、重炮手词条再 +1，经穿透下限提升）；调用方随后如同挡下一样消耗
      * 该层，并放行同一次击杀。{@code killer} 与 {@code deathReason} 是被询问的那次击杀的参数，不再比较（2026-12-03：每次攻击一份额度）。
      * 不在原模式攻击之中、额度已空、不在服务端线程以及参数为 null 时返回 false 且不花费任何额度，调用方照常挡下。本模组自己的护盾层
      * 不再调用它。

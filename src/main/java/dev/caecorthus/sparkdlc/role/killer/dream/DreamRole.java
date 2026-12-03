@@ -194,14 +194,13 @@ public final class DreamRole {
      * player that is not a forced kill pierces at least one absorbing shield layer, in both damage modes: the floor
      * raises the attack's one pierce budget, which the protections spend by the same arithmetic in classic mode as on
      * the pool, so the Otherworld shield and the Two-Faced curtain give one layer to it there too. It used to be a
-     * one-layer {@code UsecShieldPierce} scope around each of his classic kills (the retired
-     * {@code GameFunctionsDreamStrengthMixin}). Transitional, until the AXMC declares its own pierce on its attack: an
-     * attack inside an AXMC pierce scope keeps that scope's budget, even a budget of none, as its kill always did.
+     * one-layer pierce scope around each of his classic kills, a wrap of the kill call retired on 2026-12-03. An AXMC
+     * round he fires is the round's attack ({@code UsecShieldPierce.isScoped}): it carries the round's own pierce,
+     * which is never below this floor, and the floor stays out of it.
      * 药水力量（所有者裁决 4，2026-12-03，「ok」）：持续期间，巨幕对其他玩家发起的每一次非强制击杀的攻击，在两种伤害模式下都至少
      * 击穿一层吸收型护盾：该下限提升攻击唯一的穿透额度，各项保护在原模式下与在血量池上以同样的算术花费它，因此里世界护盾与双面
-     * 谢幕在原模式下同样为它让出一层。它原先是包住他每次原模式击杀的一层 {@code UsecShieldPierce} 作用域（已退役的
-     * {@code GameFunctionsDreamStrengthMixin}）。过渡用，直到 AXMC 在其攻击上声明自己的穿透：处于 AXMC 穿透作用域内的攻击保留该作用域
-     * 的额度，哪怕额度为零，与其击杀一贯的做法一致。
+     * 谢幕在原模式下同样为它让出一层。它原先是包住他每次原模式击杀的一层穿透作用域，即击杀调用上的一个包装，已于 2026-12-03 退役。
+     * 他射出的 AXMC 子弹是该子弹的攻击（{@code UsecShieldPierce.isScoped}）：它带着子弹自身的穿透，从不低于本下限，下限不介入其中。
      */
     static int strengthPierce(Attack attack) {
         ServerPlayerEntity killer = attack.killer();

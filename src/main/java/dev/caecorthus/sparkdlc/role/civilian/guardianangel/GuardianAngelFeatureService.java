@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.role.civilian.guardianangel;
 
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
-import dev.caecorthus.sparkdlc.item.rope.RopeShieldPolicy;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
@@ -206,12 +205,12 @@ public final class GuardianAngelFeatureService {
     /**
      * The shield's answer to an attack, the same in both damage modes (owner 2026-11-30: a shield takes one whole
      * attack, whatever its size): {@code absorbed} once {@link #absorb} has spent it, otherwise {@code pass}. One
-     * layer, which a piercing attack gets through (the AXMC, the Dream's brewed strength, one of the Savior's
-     * settlements); the Ceremonial Sword spends it and goes on: {@code spent}. On the pool the landing asks it before
+     * layer, which a piercing attack gets through (the AXMC, the Dream's brewed strength, the Savior's weapons); the
+     * Ceremonial Sword spends it and goes on: {@code spent}. On the pool the landing asks it before
      * the hit lands; in classic mode its {@code KillPlayer.BEFORE} hook asks it through {@link ClassicProtection}, which
      * stands down in the kill of an attack already answered and does the piercing.
      * 护盾对一次攻击的答复，两种伤害模式相同（所有者 2026-11-30：护盾承受一整次攻击，无论大小）：{@link #absorb} 将其消耗后答复
-     * {@code absorbed}，否则答复 {@code pass}。它只有一层，带穿透的攻击可以穿过（AXMC、巨幕的药水力量、救世主的一次结算）；
+     * {@code absorbed}，否则答复 {@code pass}。它只有一层，带穿透的攻击可以穿过（AXMC、巨幕的药水力量、救世主的武器）；
      * 仪礼剑消耗它后继续：答复 {@code spent}。血量池在受击落下前询问它；原模式下其 {@code KillPlayer.BEFORE} 钩子经
      * {@link ClassicProtection} 询问它，适配器会在已作答攻击的击杀中让位，并负责穿透。
      */
@@ -227,17 +226,15 @@ public final class GuardianAngelFeatureService {
      * The shield's absorb, what its rule spends: when {@code victim} carries the shield and
      * {@code deathReason} is one it blocks ({@link GuardianAngelRules#shouldBlockDeath}), the effect is removed, the
      * owner's target entry cleared, the psycho-armour sound played to everyone near and the activation recorded;
-     * true. False, with nothing spent, during the victim's Last Escape window and for the rope ("不破盾").
+     * true. False, with nothing spent, during the victim's Last Escape window. The rope ("不破盾") never reaches it: its
+     * attack ignores shields, so no shield is asked about it.
      * 护盾的吸收逻辑，即其规则所消耗的：{@code victim} 带有护盾且 {@code deathReason} 是它能挡的死因
      * （{@link GuardianAngelRules#shouldBlockDeath}）时，移除效果、清除持有者的目标条目、向附近所有人播放疯魔护甲音效并记录触发；
-     * 返回 true。受害者处于绝境逃生窗口时以及对绳索（「不破盾」）返回 false，不消耗任何东西。
+     * 返回 true。受害者处于绝境逃生窗口时返回 false，不消耗任何东西。绳索（「不破盾」）到不了这里：其攻击无视护盾，任何护盾都不会
+     * 就它被询问。
      */
     private static boolean absorb(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier deathReason) {
         if (SparkTraitsApi.isLastEscapeActive(victim)) {
-            return false;
-        }
-        // Rope seam ("不破盾"): the strangle passes this shield without spending it. / 绳索接缝（「不破盾」）：勒杀穿过该护盾且不消耗它。
-        if (RopeShieldPolicy.passesShields(deathReason)) {
             return false;
         }
         if (!victim.hasStatusEffect(GuardianAngelEffects.guardianShield())

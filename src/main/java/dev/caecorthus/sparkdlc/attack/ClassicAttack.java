@@ -19,9 +19,8 @@ import java.util.Objects;
  * {@code GameFunctions.killPlayer} call ({@link ClassicKills}), from the attack a classic {@code Attacks.strike}
  * declared for that call or, without one, implicitly from the call's own arguments. Its protections answer it hook by
  * hook during the call ({@link #ask}), on ONE pierce budget for the whole call: its own pierce (the declared attack's,
- * else 0) raised by the pierce floors, set once when it opens, then, transitionally, the weapon scopes registered as
- * {@code ClassicPierceReserve}s. Every answer that stops it or spends a layer is recorded on it, and the outcome
- * ({@link #outcome()}) is read from those records once the call has returned.
+ * else 0) raised by the pierce floors, set once when it opens. Every answer that stops it or spends a layer is
+ * recorded on it, and the outcome ({@link #outcome()}) is read from those records once the call has returned.
  *
  * <p>An implicit attack shows what classic always meant: every classic kill names its reason, so it has a weapon
  * identity and is offered to shields (a protection that never answered some reasons still says so itself); its
@@ -31,8 +30,7 @@ import java.util.Objects;
  * 作为 {@link Attack} 的一次原模式击杀尝试：由核心最外层的包装在每次 {@code GameFunctions.killPlayer} 调用外围打开
  * （{@link ClassicKills}），来源是原模式 {@code Attacks.strike} 为该调用声明的攻击，没有时由调用自身的参数隐式构造。其各项保护
  * 在调用期间由钩子逐个作答（{@link #ask}），整次调用共用<b>一份</b>穿透额度：自身穿透（声明攻击的，否则为 0）经穿透下限提升，
- * 打开时设定一次；之后（过渡用）是登记为 {@code ClassicPierceReserve} 的武器作用域。每个挡下它或消耗一层的答复都记录在它身上，
- * 调用返回后从这些记录读出结局（{@link #outcome()}）。
+ * 打开时设定一次。每个挡下它或消耗一层的答复都记录在它身上，调用返回后从这些记录读出结局（{@link #outcome()}）。
  *
  * <p>隐式攻击体现原模式一贯的含义：原模式的每次击杀都命名了死因，因此它具有武器身份并交给护盾（从不应对某些死因的保护仍由它
  * 自己说明）；其来源是替代来源（凶手的攻击，否则为通用来源），没有来源位置，调用为强制时它也是强制的。</p>
@@ -184,15 +182,13 @@ public final class ClassicAttack implements Attack {
         return stop != ProtectionDispatch.Stop.NONE;
     }
 
-    /**
-     * Spends one pierce: the attack's own first, then the transitional reserves. / 花一次穿透：先花攻击自己的，再花过渡用的储备。
-     */
+    /** Spends one pierce of the attack's budget; true if one was left. / 花攻击额度中的一次穿透；有剩余时为 true。 */
     public boolean trySpendPierce() {
         if (state.pierceLeft > 0) {
             state.pierceLeft--;
             return true;
         }
-        return Protections.spendClassicReserve(this);
+        return false;
     }
 
     /**
@@ -239,7 +235,7 @@ public final class ClassicAttack implements Attack {
         return state.layersSpent;
     }
 
-    /** The pierce left of the attack's own budget (the reserves not counted). / 攻击自身额度的剩余穿透（不含储备）。 */
+    /** The pierce left of the attack's budget. / 攻击额度的剩余穿透。 */
     public int pierceLeft() {
         return state.pierceLeft;
     }
@@ -270,10 +266,10 @@ public final class ClassicAttack implements Attack {
      * What became of the attack, once its call has returned: the repeat's outcome when a repeat reached its kill, else
      * {@code ABSORBED} after a repeat; otherwise {@code LETHAL} when the victim died of the call, {@code VOIDED} or
      * {@code ABSORBED} when a recorded protection stopped it, and {@code LETHAL} (the kill ran) for anything else,
-     * including a kill an unconverted hook or a death-saver took back. Never {@code WOUNDED}.
+     * including a kill that a hook which is no registered protection or a death-saver took back. Never {@code WOUNDED}.
      * 调用返回后这次攻击的结局：重复走到了击杀时取重复的结局，重复之后否则为 {@code ABSORBED}；没有重复时，受害者因此次调用而死
-     * 为 {@code LETHAL}，被已记录的保护挡下为 {@code VOIDED} 或 {@code ABSORBED}，其余一切（包括被未转换的钩子或救死机制取消的
-     * 击杀）为 {@code LETHAL}（击杀已执行）。从不为 {@code WOUNDED}。
+     * 为 {@code LETHAL}，被已记录的保护挡下为 {@code VOIDED} 或 {@code ABSORBED}，其余一切（包括被并非已注册保护的钩子或救死
+     * 机制取消的击杀）为 {@code LETHAL}（击杀已执行）。从不为 {@code WOUNDED}。
      */
     public AttackOutcome outcome() {
         if (state.repeat != null) {

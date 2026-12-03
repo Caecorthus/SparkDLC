@@ -25,13 +25,13 @@ public final class ClassicProtection {
     /**
      * Whether the kill of {@code victim} by {@code killer} for {@code reason} that is running must be cancelled by the
      * protection registered under {@code id}. False (stand down) when {@link AttackScope} says the protection's stage
-     * has already answered this attack (the kill of a lethal pool hit; a condition's kill, for a shield: ruling 1). Otherwise it asks
+     * has already answered this attack (the kill of a lethal pool hit). Otherwise it asks
      * the rule about the current classic attack, as this hook sees it (its killer and reason), on the attack's one
      * budget: pass, spent and scaled let the kill go on (false); voided and blocked cancel it (true); absorbed spends a
      * pierce and asks again while the budget lasts, else cancels. The answer is recorded on the attack. A shield is
      * asked only if the attack is offered to shields. A hook run outside any kill call gets an attack of its own.
      * 正在执行的、{@code killer} 因 {@code reason} 对 {@code victim} 的击杀是否须由以 {@code id} 注册的保护取消。当
-     * {@link AttackScope} 表明该保护的阶段已就这次攻击作过答时（致死的血量池受击的击杀；伤病状态的击杀对护盾而言：裁决 1）为 false（让位）。
+     * {@link AttackScope} 表明该保护的阶段已就这次攻击作过答时（致死的血量池受击的击杀）为 false（让位）。
      * 否则就当前的原模式攻击（按本钩子看到的凶手与死因）在其唯一的额度上询问该规则：pass、spent、scaled 让击杀继续（false）；
      * voided、blocked 取消它（true）；absorbed 在额度尚存时花一次穿透并再问，否则取消。答复记录在攻击上。只有交给护盾的攻击才询问
      * 护盾。在任何击杀调用之外执行的钩子会得到一次单独的攻击。

@@ -158,10 +158,13 @@ public final class FerrymanPardonService {
                 || !FerrymanParticipation.isFerryman(victim)) {
             return false;
         }
-        // Savior weapon kills stay unpardonable as before (the Hiro return rule does the same): they stopped being
-        // trait-terminal so trait protections apply, and settleKill's retry would kill through an open window.
-        // 救世主武器击杀仍不可宽恕（与希罗回归规则一致）：它们不再是词条终结死因以便词条保护生效，而 settleKill 的
-        // 重试会直接穿过已开启的宽恕窗口。
+        // Savior weapon kills stay unpardonable (the Hiro return rule does the same): they are terminal for the role
+        // rules (SaviorRules.isTerminalKill) though not trait-terminal, so trait protections apply. The rule was made
+        // when a Savior hit was retried up to ten times and would have killed through an open window; since 2026-12-03
+        // a hit is one attack, and the rule is kept as it was.
+        // 救世主武器击杀仍不可宽恕（与希罗回归规则一致）：它们对职业规则而言是终结死因（SaviorRules.isTerminalKill），但不是词条
+        // 终结死因，因此词条保护照常生效。这条规则定于救世主一击会重试至多十次、可能直接穿过已开启的宽恕窗口之时；自 2026-12-03
+        // 起一击就是一次攻击，规则保持不变。
         boolean terminal = SparkTraitsApi.isTerminalDeathReason(deathReason)
                 || SaviorRules.isTerminalKill(deathReason);
         if (!FerrymanRules.mayHoldKill(replayingDeath, false, terminal, true, killer == victim, deathReason)) {

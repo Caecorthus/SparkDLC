@@ -17,6 +17,7 @@ import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearItems;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearRules;
+import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.BearRicochetService;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterCowardiceComponent;
@@ -580,18 +581,18 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
 
             check(BodyDamageService.applies(victim), "the pool covers the victim");
             random.setSeed(deflects);
-            check(!RangedOriginScope.call(origin, new Object(), () -> BearRicochetService.interceptKill(victim,
-                    attacker, GameConstants.DeathReasons.GRENADE, false)), "a covered victim's kill is not deflected");
+            check(!RangedOriginScope.call(origin, new Object(), () -> ClassicProtection.cancels(
+                    BearRicochetService.RICOCHET_PROTECTION, victim, attacker, GameConstants.DeathReasons.GRENADE)), "a covered victim's kill is not deflected");
             check(random.nextFloat() == firstDraw(random, deflects), "the hook rolls nothing for a covered victim");
 
             round.mode.setEnabled(false);
             check(!BodyDamageService.applies(victim), "with health mode off the pool covers nobody");
             random.setSeed(stays);
-            check(!RangedOriginScope.call(origin, new Object(), () -> BearRicochetService.interceptKill(victim,
-                    attacker, GameConstants.DeathReasons.GRENADE, false)), "a roll that fails deflects nothing");
+            check(!RangedOriginScope.call(origin, new Object(), () -> ClassicProtection.cancels(
+                    BearRicochetService.RICOCHET_PROTECTION, victim, attacker, GameConstants.DeathReasons.GRENADE)), "a roll that fails deflects nothing");
             random.setSeed(deflects);
-            check(RangedOriginScope.call(origin, new Object(), () -> BearRicochetService.interceptKill(victim,
-                    attacker, GameConstants.DeathReasons.GRENADE, false)), "a roll that succeeds deflects the kill");
+            check(RangedOriginScope.call(origin, new Object(), () -> ClassicProtection.cancels(
+                    BearRicochetService.RICOCHET_PROTECTION, victim, attacker, GameConstants.DeathReasons.GRENADE)), "a roll that succeeds deflects the kill");
         } finally {
             round.restore();
         }

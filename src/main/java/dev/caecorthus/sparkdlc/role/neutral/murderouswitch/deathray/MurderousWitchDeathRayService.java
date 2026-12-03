@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.murderouswitch.deathray;
 
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.net.FireDeathRayC2SPacket;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
@@ -149,7 +149,8 @@ public final class MurderousWitchDeathRayService {
     }
 
     /**
-     * The ray's blow on one player on its line. Where the body-health pool covers a player whose body the ray crossed,
+     * The ray's blow on one player on its line, one attack in both modes through {@code Attacks.strike} (2026-12-03,
+     * mode parity). Where the body-health pool covers a player whose body the ray crossed,
      * the part of that player the ray {@code start → end} strikes (lag-compensated for the caster, as the targeting
      * is) takes {@link MurderousWitchDeathRayRules#DAMAGE} through the armour over it, from the caster's eyes, and the
      * old kill runs only if that leaves the pool lethal; each player on the line is a hit of its own, so a shield
@@ -157,7 +158,8 @@ public final class MurderousWitchDeathRayService {
      * charge are paid at the press and the shot). Elsewhere (health mode off, a player outside the round) and for a
      * Raven Form crow's owner the ray reached only through the crow ({@code standIn}) the old kill runs as it always
      * did.
-     * 射线对其路径上一名玩家的一击。部位血量池覆盖身体被射线穿过的玩家时，射线 {@code start → end} 击中的该玩家部位（与瞄准
+     * 射线对其路径上一名玩家的一击，两种模式下都是经 {@code Attacks.strike} 的一次攻击（2026-12-03，模式互通）。部位血量池覆盖身体
+     * 被射线穿过的玩家时，射线 {@code start → end} 击中的该玩家部位（与瞄准
      * 一样按施法者做延迟补偿）经其上护甲承受 {@link MurderousWitchDeathRayRules#DAMAGE}，来源为施法者的眼睛，只有血量池因此
      * 致死才执行原有的击杀；路径上的每名玩家各是一次独立受击，因此接下某名玩家那一击的护盾不会替下一名玩家挡下任何东西。技能的
      * 任何东西都不依赖击杀（魔力与充能在按键与发射时已支付）。其余情况（血量模式关闭、玩家不在对局中）以及射线只是经由乌鸦才
@@ -166,18 +168,14 @@ public final class MurderousWitchDeathRayService {
     private static void strike(ServerPlayerEntity caster, ServerPlayerEntity target, Vec3d start, Vec3d end,
                                boolean standIn) {
         Runnable kill = () -> GameFunctions.killPlayer(target, true, caster, SparkDlcDeathReasons.PIERCED_BY_RAY);
-        if (standIn || !BodyDamageService.applies(target)) {
-            kill.run();
-            return;
-        }
         ServerWorld world = target.getServerWorld();
         // A source with the caster as attacker and no direct source: never read as the caster's own hand-held blow.
         // 以施法者为攻击者、没有直接来源的伤害来源：绝不会被当作施法者亲手的一击。
-        BodyDamageService.land(BodyHit
+        Attacks.strike(BodyHit
                 .of(target, world.getDamageSources().create(DamageTypes.PLAYER_ATTACK, null, caster), caster,
                         SparkDlcDeathReasons.PIERCED_BY_RAY)
                 .onRay(caster, start, end, MurderousWitchDeathRayRules.DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                .outright(standIn)
                 .build(), kill);
     }
 

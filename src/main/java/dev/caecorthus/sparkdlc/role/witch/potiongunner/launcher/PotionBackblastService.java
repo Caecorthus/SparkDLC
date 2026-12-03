@@ -3,7 +3,7 @@ package dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.BearRicochetRules;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
@@ -108,14 +108,16 @@ public final class PotionBackblastService {
     }
 
     /**
-     * The backblast's blow on {@code target}, inside the Judge scope the kill always ran in. Where the body-health pool
+     * The backblast's blow on {@code target}, inside the Judge scope the kill always ran in, one attack in both modes
+     * through {@code Attacks.strike} (2026-12-03, mode parity). Where the body-health pool
      * covers a target the lane itself reached, the part its axis {@code origin → end} strikes (the target's current
      * pose, as the lane measures current boxes; a target only the lane's width grazed takes it on the part nearest
      * the axis) takes {@link PotionGunnerRules#BACKBLAST_DAMAGE} through the armour over it, from the gunner's eyes,
      * and the old kill runs only if that leaves the pool lethal. Nothing of the launcher depends on the kill.
      * Elsewhere (health mode off, a target outside the round) and for a Raven Form crow's owner ({@code standIn}) the
      * old kill runs as it always did.
-     * 尾焰对 {@code target} 的一击，位于击杀一向所在的法官作用域内。部位血量池覆盖通道本身触及的目标时，通道轴线
+     * 尾焰对 {@code target} 的一击，位于击杀一向所在的法官作用域内，两种模式下都是经 {@code Attacks.strike} 的一次攻击（2026-12-03，
+     * 模式互通）。部位血量池覆盖通道本身触及的目标时，通道轴线
      * {@code origin → end} 击中的部位（目标的当前姿态，与通道量取当前碰撞箱一致；只被通道宽度擦到的目标由离轴线最近的部位
      * 承受）经其上护甲承受 {@link PotionGunnerRules#BACKBLAST_DAMAGE}，来源为药炮手的眼睛，只有血量池因此致死才执行原有的击杀。
      * 炮筒的任何东西都不依赖击杀。其余情况（血量模式关闭、目标不在对局中）以及化鸦乌鸦的主人（{@code standIn}）照旧执行原有的
@@ -124,15 +126,11 @@ public final class PotionBackblastService {
     private static void strike(ServerWorld world, ServerPlayerEntity gunner, ServerPlayerEntity target, Vec3d origin,
                                Vec3d end, boolean standIn) {
         Runnable kill = () -> GameFunctions.killPlayer(target, true, gunner, SparkDlcDeathReasons.POTION_BACKBLAST);
-        if (standIn || !BodyDamageService.applies(target)) {
-            kill.run();
-            return;
-        }
-        BodyDamageService.land(BodyHit
+        Attacks.strike(BodyHit
                 .of(target, world.getDamageSources().explosion(null, gunner), gunner,
                         SparkDlcDeathReasons.POTION_BACKBLAST)
                 .onRay(null, origin, end, PotionGunnerRules.BACKBLAST_DAMAGE)
-                .onLanding(() -> world.sendEntityDamage(target, world.getDamageSources().generic()))
+                .outright(standIn)
                 .build(), kill);
     }
 

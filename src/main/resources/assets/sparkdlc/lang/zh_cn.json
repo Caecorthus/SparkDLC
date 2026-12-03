@@ -5223,5 +5223,7 @@
   "tooltip.sparkdlc.damage.stab": "刺击伤害 %s",
   "tooltip.sparkdlc.damage.dash": "冲刺伤害 %s",
   "tooltip.sparkdlc.damage.choke": "勒颈伤害 %s ×%s（头部，无视护甲）",
-  "tooltip.sparkdlc.damage.with_round": "%s（%s）"
+  "tooltip.sparkdlc.damage.pierce": "穿甲层数 %s",
+  "tooltip.sparkdlc.damage.pierce_all": "穿甲层数 全部",
+  "tooltip.sparkdlc.damage.pierce_bonus": "穿甲层数 +%s"
 }

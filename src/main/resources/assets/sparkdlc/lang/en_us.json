@@ -5223,5 +5223,7 @@
   "tooltip.sparkdlc.damage.stab": "Stab damage %s",
   "tooltip.sparkdlc.damage.dash": "Dash damage %s",
   "tooltip.sparkdlc.damage.choke": "Choke damage %s ×%s (head, ignores armour)",
-  "tooltip.sparkdlc.damage.with_round": "%s (%s)"
+  "tooltip.sparkdlc.damage.pierce": "Shield layers pierced %s",
+  "tooltip.sparkdlc.damage.pierce_all": "Shield layers pierced: all",
+  "tooltip.sparkdlc.damage.pierce_bonus": "Shield layers pierced +%s"
 }

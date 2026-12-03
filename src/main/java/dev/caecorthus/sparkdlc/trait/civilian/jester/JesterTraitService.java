@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.civilian.jester;
 
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
@@ -60,8 +61,11 @@ public final class JesterTraitService {
     private static @Nullable KillPlayer.KillResult beforeKill(ServerPlayerEntity victim,
                                                               @Nullable ServerPlayerEntity killer,
                                                               Identifier deathReason) {
+        // Judged by the weapon of the death cause: a hidden Jester who bleeds out of a good player's gunshot wound is
+        // shot by that player (owner ruling 5, 2026-12-03). / 按死因的武器评判：因好人的枪伤流血而死的隐藏小丑算作被该玩家
+        // 枪击（所有者裁决 5，2026-12-03）。
         if (killer == null || killer == victim
-                || !GameConstants.DeathReasons.GUN.equals(deathReason)
+                || !GameConstants.DeathReasons.GUN.equals(DeathCause.of(victim, deathReason).weapon())
                 || !GameFunctions.isPlayerPlayingAndAlive(victim)) {
             return null;
         }

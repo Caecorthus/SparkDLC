@@ -179,6 +179,12 @@ public final class SaviorRules {
      * protections are not part of it (see {@link #PISTOL_DEATH_REASON}).
      * 救世主两把武器的死因。这里的“终结”仅限查询本方法的职业规则：圣徒、NoellesRoles 护盾、卡戎宽恕与希罗回归视其为不可阻挡。
      * 词条保护不在此列（见 {@link #PISTOL_DEATH_REASON}）。
+     *
+     * <p>It reads the attack's own reason, never a death cause ({@code attack.api.DeathCause}): every caller answers an
+     * attack before it lands, and the kill of a bleed-out is no attack (owner ruling 1, 2026-12-03), so no caller
+     * ever has to tell a Savior wound's bleed-out from another.
+     * 它读取攻击自身的死因，而非解析后的死因（{@code attack.api.DeathCause}）：每个调用方都在攻击落下之前作答，而流血致死的击杀
+     * 不是攻击（所有者裁决 1，2026-12-03），因此没有调用方需要把救世主伤口的流血致死与其他流血致死区分开。</p>
      */
     public static boolean isTerminalKill(@Nullable Identifier deathReason) {
         return PISTOL_DEATH_REASON.equals(deathReason) || LIGHTSABER_DEATH_REASON.equals(deathReason);

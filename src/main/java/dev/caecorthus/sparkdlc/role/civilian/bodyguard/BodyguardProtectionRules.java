@@ -12,6 +12,12 @@ import java.util.Set;
  * because their roles used to live in another jar) are value-compared here and never passed back to their owners.
  * 保镖防弹衣与民主盾牌能挡哪些击杀（所有者确认的表，2026-10-07）。按死因区分；这些 id（Wathe 的、NoellesRoles 的，以及本模组
  * 自己的——后者仍用字符串重建，部分是因为所属职业曾在另一个 jar 中）在这里只做值比较，从不回传给其所有者。
+ *
+ * <p>The table is asked about an attack's own reason, never a death cause ({@code attack.api.DeathCause}): the vest
+ * and the shield answer attacks, and the kill of a bleed-out is no attack (owner ruling 1, 2026-12-03: shields cannot
+ * save a player from bleeding out), so {@code sparkdlc:bleed_out} rightly finds nothing here.
+ * 这张表按攻击自身的死因查询，而非解析后的死因（{@code attack.api.DeathCause}）：防弹衣与盾回答的是攻击，而流血致死的击杀不是
+ * 攻击（所有者裁决 1，2026-12-03：护盾不能救流血至死的玩家），因此 {@code sparkdlc:bleed_out} 在这里理应查不到任何东西。</p>
  */
 public final class BodyguardProtectionRules {
     /** Where the shield measures the attack from. / 盾判定攻击方向时取的来源位置。 */

@@ -56,6 +56,10 @@ public final class NinjaFeatureService {
         // classic adapter. / 格挡在原模式下的击杀钩子，位于 BEFORE 监听中原来的位置：经原模式适配器询问下方的规则。
         KillPlayer.BEFORE.register(ClassicProtection.before(PARRY_PROTECTION));
         KillPlayer.AFTER.register(NinjaFeatureService::afterKill);
+        // Whether each pool wound was dealt by a Ninja in the dark, for a later bleed-out; a wound listener, which only
+        // records. / 每处血量池伤口是否由身处黑暗的忍者造成，供之后的流血致死使用；一个只做记录的伤口监听器。
+        darkWounds = dev.caecorthus.sparkdlc.health.condition.WoundFacts.register(
+                hit -> darkNinja(hit.killer()) ? Boolean.TRUE : null);
     }
 
     public static void assignForRole(ServerPlayerEntity player, Role role) {
@@ -174,13 +178,7 @@ public final class NinjaFeatureService {
             return;
         }
 
-        GameWorldComponent gameComponent = GameWorldComponent.KEY.get(killer.getServerWorld());
-        if (!NinjaRules.isNinja(gameComponent.getRole(killer))) {
-            return;
-        }
-        int rawBrightness = killer.getServerWorld().getBaseLightLevel(killer.getBlockPos(), 0);
-        boolean blackoutActive = WorldBlackoutComponent.KEY.get(killer.getServerWorld()).isBlackoutActive();
-        if (!NinjaRules.isDarkKillLocation(rawBrightness, blackoutActive)) {
+        if (!darkKill(victim, killer, deathReason)) {
             return;
         }
 
@@ -189,6 +187,39 @@ public final class NinjaFeatureService {
                 "message.sparkdlc.ninja.bounty",
                 NinjaRules.DARK_KILL_BOUNTY
         ), true);
+    }
+
+    /** Whether each pool wound was dealt by a Ninja in the dark ({@link #darkNinja}). / 每处血量池伤口是否由身处黑暗的忍者造成。 */
+    private static dev.caecorthus.sparkdlc.health.condition.WoundFacts<Boolean> darkWounds;
+
+    /**
+     * Whether a kill earns the dark-kill bounty, judged at its attack: for a death at once, the killer is a Ninja in
+     * the dark now; for a death that came later than its attack (a bleed-out), the killer was one when the wound was
+     * dealt.
+     * 一次击杀是否获得黑暗赏金，按其攻击时评判：当场死亡时，击杀者此刻是身处黑暗的忍者；晚于其攻击的死亡（流血致死）时，击杀者在
+     * 伤口落下时是。
+     */
+    private static boolean darkKill(ServerPlayerEntity victim, ServerPlayerEntity killer, Identifier deathReason) {
+        var cause = dev.caecorthus.sparkdlc.attack.api.DeathCause.of(victim, deathReason);
+        if (!cause.ofCondition()) {
+            return darkNinja(killer);
+        }
+        var wounds = darkWounds;
+        return wounds != null && Boolean.TRUE.equals(wounds.atAttack(victim, cause));
+    }
+
+    /** Whether {@code player} is a Ninja standing in the dark now. / {@code player} 此刻是否是身处黑暗的忍者。 */
+    private static boolean darkNinja(@Nullable ServerPlayerEntity player) {
+        if (player == null) {
+            return false;
+        }
+        GameWorldComponent gameComponent = GameWorldComponent.KEY.get(player.getServerWorld());
+        if (!NinjaRules.isNinja(gameComponent.getRole(player))) {
+            return false;
+        }
+        int rawBrightness = player.getServerWorld().getBaseLightLevel(player.getBlockPos(), 0);
+        boolean blackoutActive = WorldBlackoutComponent.KEY.get(player.getServerWorld()).isBlackoutActive();
+        return NinjaRules.isDarkKillLocation(rawBrightness, blackoutActive);
     }
 
     private static void removeNinjaWeapons(ServerPlayerEntity player) {

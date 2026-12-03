@@ -56,7 +56,13 @@ public final class BearRicochetRules {
      */
     public static final Identifier SPHINX_HAO_FIST = Identifier.of("sparkdlc", "sphinx_hao_fist");
 
-    /** Every death reason the Rys-T may deflect (D2). / Rys-T 可能弹开的所有死因（D2）。 */
+    /**
+     * Every death reason the Rys-T may deflect (D2). Asked about an attack's own reason, never a death cause
+     * ({@code attack.api.DeathCause}): the ricochet answers attacks, and the kill of a bleed-out is no attack (owner
+     * ruling 1, 2026-12-03), so {@code sparkdlc:bleed_out} is rightly absent.
+     * Rys-T 可能弹开的所有死因（D2）。按攻击自身的死因查询，而非解析后的死因（{@code attack.api.DeathCause}）：跳弹回答的是攻击，
+     * 而流血致死的击杀不是攻击（所有者裁决 1，2026-12-03），因此 {@code sparkdlc:bleed_out} 理应不在其中。
+     */
     public static final Set<Identifier> RANGED_REASONS = Set.of(GUN_SHOT, GRENADE, DEMON_HUNTER_SHOT, THROWING_AXE,
             BOMB, PIERCED_BY_RAY, NINJA_SHURIKEN_KILL, CRIMSON_WITHER_SKULL, POTION_SHELL, POTION_BACKBLAST,
             SAVIOR_PISTOL_KILL, SPHINX_HAO_FIST);

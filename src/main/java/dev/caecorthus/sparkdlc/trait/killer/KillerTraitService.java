@@ -79,6 +79,10 @@ public final class KillerTraitService {
     }
 
     public static void register() {
+        // The Showman's witnesses at each wound, for a later bleed-out; a wound listener, which only records.
+        // 作秀在每处伤口时的目击者，供之后的流血致死使用；一个只做记录的伤口监听器。
+        showmanWitnessFacts = dev.caecorthus.sparkdlc.health.condition.WoundFacts.register(
+                KillerTraitService::showmanWitnessesAtWound);
         // Role shops (e.g. the Witch Maiden's) clear and rebuild entries in the default phase,
         // so the discount must wrap the final list; the explicit ordering is required because unlinked phases sort by id.
         // 职业商店（如巫女）会在默认阶段清空并重建条目，魅力必须包装最终列表；
@@ -405,7 +409,7 @@ public final class KillerTraitService {
                 killerTraits.incrementBloodthirstyKillCount();
             }
             if (killerTraits.hasActiveTrait(KillerTraits.THE_SHOWMAN)) {
-                int witnesses = countNearbyAlivePlayers(victim, killer);
+                int witnesses = showmanWitnesses(victim, killer, deathReason);
                 int reward = showmanReward(witnesses);
                 if (reward > 0) {
                     PlayerShopComponent.KEY.get(killer).addToBalance(reward);
@@ -476,6 +480,36 @@ public final class KillerTraitService {
             return entry;
         }
         return new DiscountedShopEntry(entry);
+    }
+
+    /** The Showman's witnesses at each pool wound ({@link #showmanWitnessesAtWound}). / 作秀在血量池每处伤口时的目击者。 */
+    private static dev.caecorthus.sparkdlc.health.condition.WoundFacts<Integer> showmanWitnessFacts;
+
+    /**
+     * The Showman's witnesses of a kill, judged at its attack: counted now for a death at once, and for a death that
+     * came later than its attack (a bleed-out) those counted when the wound was dealt (0 when the killer was no
+     * Showman then).
+     * 作秀一次击杀的目击者，按其攻击时评判：当场死亡此刻计数；晚于其攻击的死亡（流血致死）取伤口落下时的计数（届时击杀者不是作秀
+     * 则为 0）。
+     */
+    private static int showmanWitnesses(ServerPlayerEntity victim, ServerPlayerEntity killer, Identifier deathReason) {
+        var cause = dev.caecorthus.sparkdlc.attack.api.DeathCause.of(victim, deathReason);
+        if (!cause.ofCondition()) {
+            return countNearbyAlivePlayers(victim, killer);
+        }
+        var facts = showmanWitnessFacts;
+        Integer atWound = facts == null ? null : facts.atAttack(victim, cause);
+        return atWound == null ? 0 : atWound;
+    }
+
+    /** The witnesses of a pool wound dealt by an eligible Showman, else null. / 合格的作秀造成的血量池伤口的目击者，否则为 null。 */
+    private static @Nullable Integer showmanWitnessesAtWound(dev.caecorthus.sparkdlc.health.BodyHit hit) {
+        ServerPlayerEntity killer = hit.killer();
+        if (killer == null || !hasEligibleKillerTraitOwner(killer)
+                || !TraitPlayerComponent.KEY.get(killer).hasActiveTrait(KillerTraits.THE_SHOWMAN)) {
+            return null;
+        }
+        return countNearbyAlivePlayers(hit.victim(), killer);
     }
 
     private static int countNearbyAlivePlayers(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer) {

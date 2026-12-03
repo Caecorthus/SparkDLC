@@ -1,11 +1,11 @@
 package dev.caecorthus.sparkdlc.trait.effective;
 
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.death.EffectiveDeathConsequenceRules;
 import dev.caecorthus.sparkdlc.trait.effective.economy.EffectiveEconomyRules;
 import dev.caecorthus.sparkdlc.trait.effective.gun.EffectiveGunRules;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceSerialKillerService;
-import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
 import dev.doctor4t.wathe.api.event.TaskComplete;
@@ -132,13 +132,14 @@ public final class EffectiveConsequenceService {
         Identifier poisonSource = EffectiveDeathConsequenceRules.consumePoisonSource(victim.getUuid());
         Collection<Identifier> killerTraits = TraitPlayerComponent.KEY.get(killer).getActiveTraitIds();
         boolean conscience = EffectiveTraitService.hasConscience(killerTraits);
+        // Both punishments are judged by the weapon of the death cause: a victim who bleeds out of the Veteran's knife
+        // wound is the knife's kill (owner 2026-12-02). / 两项惩罚都按死因的武器评判：因老兵的刀伤流血而死的受害者算作这把刀
+        // 的击杀（所有者 2026-12-02）。
+        Identifier weapon = DeathCause.of(victim, deathReason).weapon();
         boolean punish = (conscience && EffectiveDeathConsequenceRules.shouldPunishConscienceKill(
-                victimIsEffectiveCivilian, deathReason, poisonSource
+                victimIsEffectiveCivilian, weapon, poisonSource
         )) || EffectiveDeathConsequenceRules.shouldPunishVeteranKnifeKill(
-                // A victim who bleeds out of the Veteran's knife wound is the knife's kill (owner 2026-12-02).
-                // 因老兵的刀伤流血而死的受害者算作这把刀的击杀（所有者 2026-12-02）。
-                game.getRole(killer), killerTraits, victimRole, victimTraits,
-                BodyConditions.woundReason(victim, deathReason)
+                game.getRole(killer), killerTraits, victimRole, victimTraits, weapon
         );
         if (punish && GameFunctions.isPlayerPlayingAndAlive(killer)) {
             GameFunctions.killPlayer(killer, true, null, GameConstants.DeathReasons.SHOT_INNOCENT, true);

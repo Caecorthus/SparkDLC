@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.record;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -9,6 +10,7 @@ import dev.doctor4t.wathe.record.GameRecordManager;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -21,6 +23,17 @@ import org.jetbrains.annotations.Nullable;
  * 因此必须先读取。此处任何失败都不能破坏击杀：失败只记日志，击杀照常进行，只是缺少额外字段。
  */
 public final class DeathRecordEnricher {
+    /**
+     * The {@code death} record field naming the weapon of a death that came later than its attack (a bleed-out): the
+     * death reason of the hit that wounded ({@link DeathCause#weapon()}), written only when it differs from the
+     * record's {@code death_reason}, which stays the raw reason (the body, the replay, the Prophecy group). Absent for
+     * every death at once, so a classic round's record is unchanged. Read by string by the achievement rules.
+     * {@code death} 记录中为晚于其攻击的死亡（流血致死）指明武器的字段：造成伤口那一击的死因（{@link DeathCause#weapon()}），仅在
+     * 与记录的 {@code death_reason} 不同时写入，后者保持原始死因（尸体、回放、预言分组）。任何当场死亡都没有它，因此原模式对局的
+     * 记录不变。由成就规则按字符串读取。
+     */
+    public static final String KEY_WEAPON_REASON = "weapon_reason";
+    private static final String KEY_DEATH_REASON = "death_reason";
     private static final PlayerScopeStack.PerThread<DeathSnapshot> OPEN_KILLS = new PlayerScopeStack.PerThread<>();
 
     private DeathRecordEnricher() {
@@ -72,7 +85,29 @@ public final class DeathRecordEnricher {
         } catch (RuntimeException e) {
             SparkDLC.LOGGER.warn("Failed to add kill-start fields to the death record of {}", victim.getUuid(), e);
         }
+        try {
+            writeWeaponReason(victim, data);
+        } catch (RuntimeException e) {
+            SparkDLC.LOGGER.warn("Failed to add the weapon reason to the death record of {}", victim.getUuid(), e);
+        }
         return data;
+    }
+
+    /**
+     * Adds {@link #KEY_WEAPON_REASON} when the death being recorded came later than its attack and resolves to
+     * another weapon than its raw reason. {@code recordDeath} runs inside the kill, where the cause resolves.
+     * 当正在记录的死亡晚于其攻击、且解析出的武器不同于其原始死因时加入 {@link #KEY_WEAPON_REASON}。{@code recordDeath} 在击杀之内
+     * 执行，死因在那里可以解析。
+     */
+    private static void writeWeaponReason(ServerPlayerEntity victim, NbtCompound data) {
+        Identifier reason = Identifier.tryParse(data.getString(KEY_DEATH_REASON));
+        if (reason == null) {
+            return;
+        }
+        DeathCause cause = DeathCause.of(victim, reason);
+        if (cause.ofCondition() && !cause.weapon().equals(cause.rawReason())) {
+            data.putString(KEY_WEAPON_REASON, cause.weapon().toString());
+        }
     }
 
     private static DeathSnapshot capture(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer) {

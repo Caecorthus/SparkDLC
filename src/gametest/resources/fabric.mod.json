@@ -60,7 +60,9 @@
       "dev.caecorthus.sparkdlc.gametest.AnyHolderGearGameTest",
       "dev.caecorthus.sparkdlc.gametest.AnyHolderFiveItemsGameTest",
       "dev.caecorthus.sparkdlc.gametest.AnyHolderToolsGameTest",
-      "dev.caecorthus.sparkdlc.gametest.BoundSetAnyHolderGameTest"
+      "dev.caecorthus.sparkdlc.gametest.BoundSetAnyHolderGameTest",
+      "dev.caecorthus.sparkdlc.gametest.DeathCauseConsumersGameTest",
+      "dev.caecorthus.sparkdlc.achievement.DeathCauseAchievementGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

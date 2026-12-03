@@ -111,13 +111,13 @@ public final class VeteranKnifeService {
             return true;
         }
         // Body-health mode (item.knife.WatheKnife): the stab needs the stance like anybody's (the Veteran raises it
-        // at once with the use key), the knife in the hand that stance was raised in (main or off), off cooldown, and
-        // at most one stab per server tick.
+        // at once with the use key), the knife in the hand that stance was raised in (main or off), off cooldown, a
+        // stab of the stance's three left, and at most one stab per server tick.
         // Asked before the parry, so a dropped stab never spends the victim's counter. A crow stand-in keeps the old
         // outcome (its owner dies).
         // 部位血量模式（item.knife.WatheKnife）：这一刺与任何人的一样需要架势（老兵按下使用键即可立刻举起），并要求刀在举起架势的那只手
         // （主手或副手）中、
-        // 不在冷却中，且每个服务端刻至多一刺。先于格挡询问，因此被丢弃的刺击不会消耗受害者的反制。乌鸦替身保持原有结果
+        // 不在冷却中、架势的三刺尚未用完，且每个服务端刻至多一刺。先于格挡询问，因此被丢弃的刺击不会消耗受害者的反制。乌鸦替身保持原有结果
         // （其主人直接死亡）。
         boolean standIn = WatheKnife.isStandIn(player, payload.target(), target);
         if (WatheKnife.refusesStab(player, target, standIn)

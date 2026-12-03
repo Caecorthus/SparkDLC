@@ -577,6 +577,7 @@
     "health.LivingEntityBodyArmorWearMixin",
     "health.PlayerEntityVanillaHitAmountMixin",
     "item.blade.LivingEntityBladeStanceMixin",
+    "item.blade.ServerPlayNetworkHandlerBladeStanceMixin",
     "item.knife.KnifeStabPayloadBladeMixin",
     "item.knife.KnifeItemInstantSharpenMixin",
     "role.civilian.bodyguard.DemocracyShieldVanillaBlockMixin",

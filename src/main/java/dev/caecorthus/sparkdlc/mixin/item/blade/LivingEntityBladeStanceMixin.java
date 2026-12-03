@@ -21,6 +21,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * either is running. A release is also where a charge that the client counted full a tick or two ahead of the
  * server raises the stance ({@code BladeStance.released}). Server players only.
  *
+ * <p>A clear that cancels nothing, vanilla's hotbar packet for a player using no item, is let through too
+ * ({@code BladeStance.clearCancellingNothing}, from {@code ServerPlayNetworkHandlerBladeStanceMixin}).</p>
+ *
  * <p>The lock sites that clear a use only while one is running end the stance themselves ({@code BladeStance.end}
  * next to their {@code clearActiveItem()}): a stance outlives the use that raised it.</p>
  *
@@ -30,6 +33,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@code stopUsingItem}（松开使用键）与 {@code consumeItem}（使用时间走完）。这两种不影响架势——磨好的刀不需要按住使用键也保持
  * 举起——因此在它们执行期间本钩子忽略该调用。松手同时也是“客户端比服务端早一两刻数满蓄力”时举起架势的时机
  * （{@code BladeStance.released}）。仅作用于服务端玩家。
+ *
+ * <p>未取消任何东西的清除——原版快捷栏数据包对未在使用物品的玩家的清除——同样放行（{@code BladeStance.clearCancellingNothing}，由
+ * {@code ServerPlayNetworkHandlerBladeStanceMixin} 调用）。</p>
  *
  * <p>只在物品使用进行时才清除它的锁定点会自行结束架势（在其 {@code clearActiveItem()} 旁调用 {@code BladeStance.end}）：
  * 架势比举起它的那次使用活得更久。</p>
@@ -67,7 +73,10 @@ public abstract class LivingEntityBladeStanceMixin {
 
     @Inject(method = "clearActiveItem", at = @At("HEAD"))
     private void sparkdlc$cancelledUseEndsStance(CallbackInfo ci) {
-        if (sparkdlc$ordinaryUseEnds == 0 && (Object) this instanceof ServerPlayerEntity player) {
+        // A clear that cancels nothing (vanilla's hotbar packet with no use running) ends no stance either.
+        // 未取消任何东西的清除（未在使用物品时原版的快捷栏数据包）同样不结束架势。
+        if (sparkdlc$ordinaryUseEnds == 0 && !BladeStance.isClearCancellingNothing()
+                && (Object) this instanceof ServerPlayerEntity player) {
             BladeStance.end(player);
         }
     }

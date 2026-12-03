@@ -31,8 +31,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     knife and NoellesRoles' Shadow Jester limits) and the 900 ones (drones, Partygoers, the Otherworld Specter),
  *     before the traits' 2200 guard and the parry behind it. A stab at a player Wathe would accept (not a spectator,
  *     within 3 blocks) whom the pool covers is dropped unless the sender is in the stance, holds the
- *     knife in the hand that stance was raised in (main or off, {@code BladeStance.bladeHand}) off cooldown and has
- *     not stabbed in this server tick. A non-player id (a crow, a puppet, a device) is left alone.</li>
+ *     knife in the hand that stance was raised in (main or off, {@code BladeStance.bladeHand}) off cooldown, has a
+ *     stab of the stance's three left and has not stabbed in this server tick. A non-player id (a crow, a puppet, a device) is left alone.</li>
  *     <li>Wathe's {@code killPlayer} call becomes the blow: 7 damage on the body part the stab's ray strikes, and
  *     Wathe's kill only when that leaves the pool lethal. The original call runs unchanged where the pool does not
  *     apply, and for a Raven Form crow resolved to its owner (the payload's id is then not the victim's).</li>
@@ -54,7 +54,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     <li>HEAD，优先级 1500：位于默认 1000 的处理器（阵营否决、各接管、骑士决斗刀与 NoellesRoles 影子小丑的限制）以及 900 的
  *     处理器（无人机、派对客、里世界幽魂）之后，词条的 2200 守卫及其后的格挡之前。刺向 Wathe 会接受（非旁观者、3 格以内）且被
  *     血量池覆盖的玩家时，除非发包者处于架势、在举起架势的那只手（主手或副手，{@code BladeStance.bladeHand}）中持刀且不在冷却、
- *     并且本服务端刻内尚未刺过，否则丢弃。非玩家 id
+ *     架势的三刺尚未用完，并且本服务端刻内尚未刺过，否则丢弃。非玩家 id
  *     （乌鸦、皮套、装置）不作处理。</li>
  *     <li>Wathe 的 {@code killPlayer} 调用变为这一击：对刺击射线击中的部位造成 7 点伤害，只有当血量池因此致死时才执行 Wathe 的
  *     击杀。血量池不适用时，以及化鸦乌鸦被解析为其主人时（此时数据包的 id 不是受害者的 id），原调用原样执行。</li>

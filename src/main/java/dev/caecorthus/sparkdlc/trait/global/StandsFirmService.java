@@ -2,7 +2,7 @@ package dev.caecorthus.sparkdlc.trait.global;
 
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
@@ -33,18 +33,19 @@ public final class StandsFirmService {
     }
 
     public static void register() {
-        // Returning null defers to the next listener. KillResult.allow() would end the BEFORE chain here and skip
-        // every later protection (Last Stand, Depression, Jester, other mods' shields).
-        // 返回 null 才是“交给下一个监听器”；返回 KillResult.allow() 会直接终止 BEFORE 链，
-        // 让后面的保护（背水一战、抑郁、小丑、其他模组的护盾）全部失效。
-        KillPlayer.BEFORE.register((victim, killer, deathReason) ->
-                blocksKill(victim, killer, deathReason) ? KillPlayer.KillResult.cancel() : null);
+        // The immunity's classic kill hook, in its old place among the BEFORE listeners (the traits' step): the rule
+        // below, asked through the classic adapter, which answers cancel or null. Null defers to the next listener;
+        // KillResult.allow() would end the BEFORE chain here and skip every later protection (Last Stand, Depression,
+        // Jester, other mods' shields).
+        // 该免疫在原模式下的击杀钩子，位于 BEFORE 监听中原来的位置（词条步骤）：经原模式适配器询问下方的规则，答复取消或 null。
+        // 返回 null 才是“交给下一个监听器”；返回 KillResult.allow() 会直接终止 BEFORE 链，让后面的保护（背水一战、抑郁、小丑、
+        // 其他模组的护盾）全部失效。
+        KillPlayer.BEFORE.register(ClassicProtection.before(PROTECTION));
     }
 
     /**
-     * Whether a same-faction attempt on a Stands Firm holder is refused: the test of the kill listener above, and the
-     * immunity of the body-health pool ({@link #answerHit}).
-     * 对立场坚定持有者的同阵营尝试是否被拒绝：即上方击杀监听的判定，也是部位血量池的免疫（{@link #answerHit}）。
+     * Whether a same-faction attempt on a Stands Firm holder is refused: the test of the immunity ({@link #answer}).
+     * 对立场坚定持有者的同阵营尝试是否被拒绝：即该免疫的判定（{@link #answer}）。
      */
     public static boolean blocksKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
                                      Identifier deathReason) {
@@ -65,13 +66,15 @@ public final class StandsFirmService {
     }
 
     /**
-     * Stands Firm as an immunity of the body-health pool ({@code SparkDLC#registerProtections}): a same-faction hit
-     * on a holder does nothing ({@link #blocksKill}), as its kill is refused.
-     * 立场坚定作为部位血量池的一项免疫（{@code SparkDLC#registerProtections}）：落在持有者身上的同阵营受击不产生任何效果
-     * （{@link #blocksKill}），与其击杀被拒绝相同。
+     * Stands Firm as an immunity, the same in both damage modes ({@code SparkDLC#registerProtections}): a same-faction
+     * attack on a holder is voided ({@link #blocksKill}). On the pool the landing asks it before the hit lands; in
+     * classic mode its {@code KillPlayer.BEFORE} hook ({@link #register}) asks it through {@code ClassicProtection}.
+     * 立场坚定作为一项免疫，两种伤害模式相同（{@code SparkDLC#registerProtections}）：落在持有者身上的同阵营攻击判为无效
+     * （{@link #blocksKill}）。血量池在受击落下前询问它；原模式下其 {@code KillPlayer.BEFORE} 钩子（{@link #register}）经
+     * {@code ClassicProtection} 询问它。
      */
-    public static ProtectionAnswer answerHit(Attack hit) {
-        return blocksKill(hit.victim(), hit.killer(), hit.deathReason())
+    public static ProtectionAnswer answer(Attack attack) {
+        return blocksKill(attack.victim(), attack.killer(), attack.deathReason())
                 ? ProtectionAnswer.voided()
                 : ProtectionAnswer.pass();
     }

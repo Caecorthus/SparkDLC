@@ -131,15 +131,17 @@ public final class MedicalEffects {
      * no shield after the immunities is asked about it or spends a layer on it; otherwise it passes. The sources it
      * lets through are vanilla's: {@code BYPASSES_EFFECTS} (starvation), for which vanilla's
      * {@code modifyAppliedDamage} returns before any effect, and {@code BYPASSES_RESISTANCE} (the void, {@code /kill}).
-     * It spends nothing.
+     * It spends nothing. Pool-only by design: a classic attack is a whole kill with no damage to scale, so the rule has
+     * no classic hook and passes a classic attack.
      * 原版抗性提升作用于部位血量池，最后注册的一项免疫（{@code SparkDLC#registerProtections}）：受害者带有抗性提升时，原版抗性会
      * 减免其来源的受击在每个部位上按其等级的 {@link MedicalRules#resistanceFactor} 缩放；系数为 0（V 及以上）时在此直接判为无效，
      * 因此免疫之后的护盾不会就它被询问，也不会为它消耗一层；否则放行。放行的来源与原版一致：{@code BYPASSES_EFFECTS}（饥饿，原版
-     * {@code modifyAppliedDamage} 在计算任何效果之前就对它返回）与 {@code BYPASSES_RESISTANCE}（虚空、{@code /kill}）。不消耗任何东西。
+     * {@code modifyAppliedDamage} 在计算任何效果之前就对它返回）与 {@code BYPASSES_RESISTANCE}（虚空、{@code /kill}）。不消耗任何东西。按设计只作用于血量池：原模式的攻击是一次
+     * 完整的击杀，没有可缩放的伤害，因此该规则没有原模式钩子，对原模式攻击放行。
      */
     public static ProtectionAnswer answerResistanceHit(Attack hit) {
         StatusEffectInstance resistance = hit.victim().getStatusEffect(StatusEffects.RESISTANCE);
-        if (resistance == null || hit.source().isIn(DamageTypeTags.BYPASSES_EFFECTS)
+        if (hit.classic() || resistance == null || hit.source().isIn(DamageTypeTags.BYPASSES_EFFECTS)
                 || hit.source().isIn(DamageTypeTags.BYPASSES_RESISTANCE)) {
             return ProtectionAnswer.pass();
         }

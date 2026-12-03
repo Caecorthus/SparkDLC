@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.role.killer.hiro.returning;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
@@ -60,9 +63,10 @@ import java.util.UUID;
  *   opens a {@link HiroRules#RETURN_WINDOW_TICKS} window. Only she is told.</li>
  *   <li>While the window runs, every kill credited to her that really commits becomes a fake death
  *   ({@link HiroVictimFeignService}); each victim runs its own {@link HiroRules#VICTIM_FEIGN_TICKS} timer.</li>
- *   <li>A kill attempt on her by another player ({@link #onKillAttempt}, HEAD of Wathe's {@code killPlayer}) revives
- *   her fake-dead victims, also after the window ended and also when that attack kills her. Inside the window a
- *   cancellable attack is cancelled before any of her shields is touched and the Return fires, once per cast:
+ *   <li>An attack on her by another player ({@link #answer}, an immunity asked before any shield in both damage
+ *   modes: a kill attempt in classic mode, any hit on the pool) revives her fake-dead victims, also after the window
+ *   ended and also when that attack kills her. Inside the window a cancellable attack is stopped before any of her
+ *   shields is touched and the Return fires, once per cast:
  *   {@link HiroRules#RETURN_REWARD_COINS} coins (none from an effective killer-team attacker), back to the record point,
  *   {@link HiroRules#RETURN_GLOW_TICKS} Glowing, a {@link HiroRules#RETURN_ITEM_LOCK_TICKS} all-item cooldown, her
  *   Rope strangle interrupted, the window closed and the {@link HiroRules#RETURN_COOLDOWN_TICKS} cooldown started.</li>
@@ -74,9 +78,9 @@ import java.util.UUID;
  * 二阶堂希罗的「死亡回归」，服务端权威（所有者 2026-11-11 规则）。施放（{@link #use}，技能键 G）：ACTIVE 回合中存活的真实身份
  * 希罗通过施放者门槛、没有进行中的窗口与冷却、且付得起 {@link HiroRules#RETURN_MANA_COST} 魔力时，记录自身位置并开启
  * {@link HiroRules#RETURN_WINDOW_TICKS} 的窗口，只有她本人得到提示。窗口期间，记在她头上且真正落定的击杀变成假死
- * （{@link HiroVictimFeignService}），每名受害者各自计时 {@link HiroRules#VICTIM_FEIGN_TICKS}。其他玩家对她的击杀尝试
- * （{@link #onKillAttempt}，Wathe {@code killPlayer} 的 HEAD）会让她的假死受害者复活，窗口结束后以及这次攻击杀死她时同样
- * 如此。窗口内可撤销的攻击会在她的任何护盾被触及之前取消，并触发回归（每次施放一次）：获得
+ * （{@link HiroVictimFeignService}），每名受害者各自计时 {@link HiroRules#VICTIM_FEIGN_TICKS}。其他玩家对她的攻击
+ * （{@link #answer}，两种伤害模式下都先于任何护盾询问的免疫：原模式下是击杀尝试，血量池上是任何受击）会让她的假死受害者复活，
+ * 窗口结束后以及这次攻击杀死她时同样如此。窗口内可撤销的攻击会在她的任何护盾被触及之前被挡下，并触发回归（每次施放一次）：获得
  * {@link HiroRules#RETURN_REWARD_COINS} 金币（攻击者属于杀手阵营时没有）、回到记录点、发光
  * {@link HiroRules#RETURN_GLOW_TICKS}、全物品冷却 {@link HiroRules#RETURN_ITEM_LOCK_TICKS}、打断她的绳索勒杀、关闭窗口并
  * 进入 {@link HiroRules#RETURN_COOLDOWN_TICKS} 冷却。未遭攻击而结束的窗口自行关闭（{@link HiroReturnComponent#serverTick}），
@@ -85,6 +89,11 @@ import java.util.UUID;
  * 死亡，而该玩家遭到攻击时他们仍会起身。
  */
 public final class HiroReturnService {
+    /**
+     * The Return as a protection (an immunity that blocks; owner ruling 3 of 2026-12-03). Not saved, not on the wire.
+     * 死亡回归作为一项保护（挡下攻击的免疫；所有者 2026-12-03 裁决 3）。不保存，也不上线路。
+     */
+    public static final Identifier RETURN_PROTECTION = SparkDLC.id("hiro_return");
     static final String RECORDED_KEY = "message.sparkdlc.nikaido_hiro.return.recorded";
     static final String ACTIVE_KEY = "message.sparkdlc.nikaido_hiro.return.active";
     static final String COOLDOWN_KEY = "message.sparkdlc.nikaido_hiro.return.cooldown";
@@ -210,18 +219,36 @@ public final class HiroReturnService {
     // ---- Attacked / 遭到攻击 ----
 
     /**
-     * HEAD of Wathe's 5-arg {@code killPlayer} ({@code mixin/hiro/GameFunctionsHiroReturnMixin}), before every shield
-     * guard: returns true when the kill must be cancelled because the Return fired. Every victim that neither has a
-     * running window nor fake-dead victims returns false at once, so no other role reaches this path. Deliberately not
-     * gated on stun or control: a Hiro attacked while she strangles (the Rope holds both players as stunned) or while
-     * she is stunned, feared or hypnotised still returns; only the cast is refused in those states.
-     * Wathe 五参 {@code killPlayer} 的 HEAD（{@code mixin/hiro/GameFunctionsHiroReturnMixin}），早于所有护盾守卫：返回 true
-     * 表示回归已触发、必须取消这次击杀。既没有进行中的窗口、也没有假死受害者的受害者立即返回 false，其他职业不会进入此路径。
-     * 有意不以眩晕或受控为门槛：希罗在勒杀途中（绳索把双方都视为眩晕）或被眩晕、恐惧、催眠时遭到攻击仍会回归；这些状态下
-     * 只有施放被拒绝。
+     * The Return as an immunity, the same in both damage modes (owner ruling 3 of 2026-12-03, "这个也改"): any attack by
+     * another player during her window fires the Return before any shield is spent, and the attack is {@code blocked}
+     * (the attacker pays what a kill costs, as when a shield takes it); any other attack by a player on her only revives
+     * her fake-dead victims and passes. On the pool it is asked before the hit lands, so a wound fires it as a kill
+     * attempt does; in classic mode its hook, {@code GameFunctionsHiroReturnMixin} at HEAD {@code order = 900} (before
+     * every default-order HEAD hook, inside the Last Escape and Judge wraps), asks it through {@code ClassicProtection}.
+     * 死亡回归作为一项免疫，两种伤害模式相同（所有者 2026-12-03 裁决 3，「这个也改」）：窗口期内其他玩家的任何攻击都会在任何护盾被
+     * 消耗之前触发回归，这次攻击答复 {@code blocked}（攻击者付出一次击杀的代价，与被护盾接下时相同）；玩家对她的其他攻击只会复活
+     * 她的假死受害者并放行。血量池在受击落下前询问它，因此一次伤势与一次击杀尝试一样会触发回归；原模式下其钩子
+     * {@code GameFunctionsHiroReturnMixin}（HEAD，{@code order = 900}，先于所有默认 order 的 HEAD 钩子，位于脱险与法官的包装之内）经
+     * {@code ClassicProtection} 询问它。
      */
-    public static boolean onKillAttempt(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
-                                        @Nullable Identifier deathReason, boolean force) {
+    public static ProtectionAnswer answer(Attack attack) {
+        return onAttack(attack.victim(), attack.killer(), attack.deathReason(), attack.forced())
+                ? ProtectionAnswer.blocked()
+                : ProtectionAnswer.pass();
+    }
+
+    /**
+     * What an attack on {@code victim} does ({@link #answer}): returns true when the Return fired and the attack must be
+     * stopped. Every victim that neither has a running window nor fake-dead victims returns false at once, so no other
+     * role reaches this path. Deliberately not gated on stun or control: a Hiro attacked while she strangles (the Rope
+     * holds both players as stunned) or while she is stunned, feared or hypnotised still returns; only the cast is
+     * refused in those states.
+     * 一次针对 {@code victim} 的攻击所引发的事（{@link #answer}）：回归已触发、必须挡下这次攻击时返回 true。既没有进行中的窗口、
+     * 也没有假死受害者的受害者立即返回 false，其他职业不会进入此路径。有意不以眩晕或受控为门槛：希罗在勒杀途中（绳索把双方都视为
+     * 眩晕）或被眩晕、恐惧、催眠时遭到攻击仍会回归；这些状态下只有施放被拒绝。
+     */
+    static boolean onAttack(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
+                            @Nullable Identifier deathReason, boolean force) {
         if (victim == null) {
             return false;
         }

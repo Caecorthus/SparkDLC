@@ -51,6 +51,12 @@ public final class ClassicAttack implements Attack {
         @Nullable Answered stoppedBy;
         boolean died;
         @Nullable ClassicAttack repeat;
+        /**
+         * For the replay of a held attack: the index, in the immunity order, of the immunity that held it; that one and
+         * every one before it have answered already. -1 otherwise. / 被扣住攻击的重放：扣住它的那项免疫在免疫顺序中的
+         * 下标；它及其之前的每一项都已作答。否则为 -1。
+         */
+        int answeredThrough = -1;
     }
 
     private final ServerPlayerEntity victim;
@@ -88,6 +94,19 @@ public final class ClassicAttack implements Attack {
      */
     public static ClassicAttack open(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason,
                                      boolean force, @Nullable Attack declared) {
+        return open(victim, killer, reason, force, declared, null);
+    }
+
+    /**
+     * {@link #open(ServerPlayerEntity, ServerPlayerEntity, Identifier, boolean, Attack)} for the replay of a held
+     * attack ({@code AttackScope.replayHeld}): the immunity registered as {@code answeredThrough} and every immunity
+     * before it have answered the attack already and are not asked again ({@link #ask}); null opens an ordinary attack.
+     * 用于被扣住攻击的重放（{@code AttackScope.replayHeld}）的
+     * {@link #open(ServerPlayerEntity, ServerPlayerEntity, Identifier, boolean, Attack)}：以 {@code answeredThrough} 注册的免疫及其
+     * 之前的每项免疫都已就这次攻击作答，不再被询问（{@link #ask}）；为 null 时打开一次普通攻击。
+     */
+    public static ClassicAttack open(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason,
+                                     boolean force, @Nullable Attack declared, @Nullable Identifier answeredThrough) {
         Objects.requireNonNull(victim, "victim");
         Objects.requireNonNull(reason, "reason");
         DamageSource source;
@@ -106,6 +125,12 @@ public final class ClassicAttack implements Attack {
                 declared != null && declared.ignoresShields(), force, declared, state);
         state.pierce = Math.max(0, Protections.pierceOf(attack));
         state.pierceLeft = state.pierce;
+        if (answeredThrough != null) {
+            state.answeredThrough = Protections.ids(AttackScope.Stage.IMMUNITIES).indexOf(answeredThrough);
+            if (state.answeredThrough < 0) {
+                throw new IllegalStateException("no immunity is registered under " + answeredThrough);
+            }
+        }
         return attack;
     }
 
@@ -133,6 +158,13 @@ public final class ClassicAttack implements Attack {
      */
     public boolean ask(Protections.Entry protection) {
         if (protection.stage() == AttackScope.Stage.SHIELDS && !offeredToShields()) {
+            return false;
+        }
+        // The replay of a held attack: the immunities up to the one that held it answered the attack when it was
+        // first made, and stand down now (no protection is asked twice about one attack).
+        // 被扣住攻击的重放：直到扣住它的那项为止的免疫在攻击最初发起时已作答，此刻让位（一次攻击的任何保护都不会被问两次）。
+        if (protection.stage() == AttackScope.Stage.IMMUNITIES && state.answeredThrough >= 0
+                && Protections.ids(AttackScope.Stage.IMMUNITIES).indexOf(protection.id()) <= state.answeredThrough) {
             return false;
         }
         ProtectionDispatch.Tally tally = new ProtectionDispatch.Tally(this::trySpendPierce);

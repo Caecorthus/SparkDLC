@@ -502,6 +502,61 @@ public final class BodyDamageService {
     }
 
     /**
+     * Whether {@code hit} would leave its victim's pool lethal if it landed now as it is, unscaled and unshielded: the
+     * landing's own arithmetic (shares and overflow by the current maxima, the armour of each slot by its durability
+     * now, the protection enchantments; a condition contained) on a copy of the pool, writing, wearing and running
+     * nothing. For a protection that answers before the shields and holds only a hit that would kill (the Charon's
+     * pardon, owner ruling 3 of 2026-12-03). Read-only, not gated ({@link #applies}).
+     * {@code hit} 若此刻按原样（未缩放、无护盾）落下，是否会让受害者的血量池处于致死状态：在血量池的副本上执行落点自身的算术（按
+     * 当前上限分摊与溢出、各槽护甲按此刻的耐久、保护类附魔；伤病状态受限写入），不写入、不损耗、不执行任何东西。供在护盾之前作答、
+     * 且只扣住会致死的受击的保护使用（卡戎的宽恕，所有者裁决 3，2026-12-03）。只读，不做开关判断（{@link #applies}）。
+     */
+    public static boolean wouldBeLethal(BodyHit hit) {
+        ServerPlayerEntity victim = hit.victim();
+        BodyHealthComponent pool = BodyHealthComponent.KEY.get(victim);
+        int[] health = pool.snapshot();
+        int[] max = pool.maxSnapshot();
+        int[] conditionPoints = hit.conditionPoints();
+        if (conditionPoints != null) {
+            BodyDamageRules.applyContained(health, conditionPoints);
+            return BodyDamageRules.isLethal(health);
+        }
+        if (!hit.carriesDamage()) {
+            return BodyDamageRules.isLethal(health);
+        }
+        // As strikeShared and strikeEachPart: the enchantments shrink the body points, the armour sees the vanilla
+        // amount. / 与 strikeShared、strikeEachPart 相同：附魔缩小部位伤害点数，护甲看到的是原版数值。
+        float enchantments = hit.armored() ? enchantmentPassThrough(victim, hit.source()) : 1.0F;
+        Set<BodyPart> targets = hit.sharedTargets();
+        if (targets != null) {
+            int damage = hit.sharedPoints();
+            if (enchantments < 1.0F) {
+                damage = BodyDamageRules.fromVanilla(hit.amount() * enchantments, pool.totalMaxHealth());
+            }
+            float[] passThrough = hit.armored() && !hit.source().isIn(DamageTypeTags.BYPASSES_ARMOR)
+                    ? armorPassThrough(victim, hit.amount())
+                    : null;
+            BodyDamageRules.apply(health, max, targets, damage, passThrough == null ? UNARMORED : passThrough);
+            return BodyDamageRules.isLethal(health);
+        }
+        float[] amounts = hit.amountsScaledBy(null);
+        int[] damage = new int[PART_COUNT];
+        float amount = 0.0F;
+        int wholePool = pool.totalMaxHealth();
+        for (int part = 0; part < PART_COUNT; part++) {
+            if (BodyDamageRules.fromVanilla(amounts[part], wholePool) > 0) {
+                damage[part] = BodyDamageRules.fromVanilla(amounts[part] * enchantments, wholePool);
+                amount += amounts[part];
+            }
+        }
+        float[] passThrough = hit.armored() && !hit.source().isIn(DamageTypeTags.BYPASSES_ARMOR)
+                ? armorPassThrough(victim, amount)
+                : null;
+        BodyDamageRules.applyEach(health, max, damage, passThrough == null ? UNARMORED : passThrough);
+        return BodyDamageRules.isLethal(health);
+    }
+
+    /**
      * The damage of a condition on {@code victim}: {@code points} body points per part (indexed by
      * {@link BodyPart#ordinal()}), contained, asked of no rule ({@link BodyHit.Builder#asCondition}), with the
      * ordinary Wathe kill {@code GameFunctions.killPlayer(victim, true, killer, deathReason)} when the pool is lethal

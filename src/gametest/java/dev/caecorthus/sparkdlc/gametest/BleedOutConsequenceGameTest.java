@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
@@ -14,6 +15,7 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.item.blade.BladeStanceComponent;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeComponent;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranRules;
@@ -22,6 +24,7 @@ import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -197,6 +200,43 @@ public final class BleedOutConsequenceGameTest implements FabricGameTest {
             round.checkBledOut(round.attacker, GameConstants.DeathReasons.GUN);
             check(GameFunctions.isPlayerPlayingAndAlive(round.attacker) && round.holds(WatheItems.REVOLVER)
                     && queued.isEmpty(), "the killer's bleed-out costs the good shooter nothing: " + queued.size());
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Knight's wrong derringer shot (2026-12-03, mode parity: its sanity cost is declared on the shot's attack): a
+     * derringer shot at a good player behind leather wounds and costs the Knight no sanity then; when the victim bleeds
+     * out of it, credited to the Knight, the whole sanity bar is paid, as for an instant kill.
+     * 骑士的德林加误射（2026-12-03，模式互通：其理智代价声明在这一枪的攻击上）：德林加隔着皮革射向好人，造成伤势，当时骑士不损失
+     * 理智；受害者因它流血而死、记在骑士名下时，支付整条理智，与当场击杀相同。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theKnightsWrongDerringerShotCostsSanityAtTheBleedOut(TestContext context) {
+        Round round = new Round(context, "knight", WatheItems.DERRINGER);
+        try {
+            round.begin(SparkDlcRoles.knight(), WatheRoles.CIVILIAN);
+            PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(round.attacker);
+            mood.setMood(1.0F);
+            round.victim.equipStack(EquipmentSlot.CHEST, new ItemStack(Items.LEATHER_CHESTPLATE));
+            round.shoot();
+            int lost = CHEST - round.body.health(BodyPart.CHEST);
+            check(lost >= (int) BodyConditionRules.BLEED_POINTS_PER_TIER && round.body.health(BodyPart.CHEST) > 0
+                            && GameFunctions.isPlayerPlayingAndAlive(round.victim),
+                    "the derringer wounds the chest heavily behind leather: lost " + lost);
+            check(Math.abs(mood.getMood() - 1.0F) < 1.0e-4F, "a wound costs the Knight no sanity: " + mood.getMood());
+            round.roll();
+            check(round.condition.isBleeding(BodyPart.CHEST)
+                            && round.attacker.getUuid().equals(round.condition.credit(BodyPart.CHEST))
+                            && round.condition.owesOnBleedOut(BodyPart.CHEST),
+                    "the chest bleeds, credited to the Knight, owing the shot's sanity cost");
+
+            round.bleedOut(BodyPart.CHEST);
+            round.checkBledOut(round.attacker, GameConstants.DeathReasons.GUN);
+            check(Math.abs(mood.getMood() - (1.0F - KnightRules.WRONG_KILL_MOOD_COST)) < 1.0e-4F,
+                    "the bleed-out costs the Knight the sanity of a good kill: " + mood.getMood());
         } finally {
             round.restore();
         }

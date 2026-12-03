@@ -738,6 +738,96 @@ public final class GunBodyDamageGameTest implements FabricGameTest {
     // ---- Shots / 射击 ----
 
     /**
+     * Mode parity (2026-12-03): a gun is ONE attack through {@code Attacks.strike} in both modes, its pierce declared
+     * once and spent by the same arithmetic. With scripted layers that answer in both modes as a converted shield does
+     * ({@link ScriptedLayers}), the Savior's pistol pierces nine and the tenth takes it whole, so twelve layers keep two
+     * and nine let it kill; the Bandit's long barrel with a PS12B pierces two and the third takes it whole, so five keep
+     * two and two let it kill. Classic mode spends exactly the layers the pool spends, and the attack the layers see
+     * in classic mode is the gun's declared one (its pierce, its origin, its own death-reason object, its shooter), not
+     * an implicit kill call (no origin, no pierce).
+     * 模式互通（2026-12-03）：一把枪在两种模式下都是经 {@code Attacks.strike} 的<b>一次</b>攻击，穿透只声明一次，并以同一套算术
+     * 花费。使用在两种模式下都像已转换护盾那样作答的脚本层（{@link ScriptedLayers}）：救世主手枪击穿九层、第十层把它整个接下，因此
+     * 十二层剩两层，九层则让它致死；强盗的长枪管配 PS12B 击穿两层、第三层把它整个接下，因此五层剩两层，两层则让它致死。原模式花掉的层数
+     * 与血量池完全相同，且原模式下这些层看到的攻击就是枪声明的那次（其穿透、来源位置、自己的死因对象与射手），而非隐式的击杀调用
+     * （没有来源位置，也没有穿透）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theSaviorAndTheBanditSpendTheSameLayersInBothModes(TestContext context) {
+        Round round = new Round(context, "layer_parity");
+        ServerPlayerEntity victim = null;
+        try {
+            ServerPlayerEntity shooter = round.enlist("shooter", WatheRoles.CIVILIAN, ALOFT);
+            victim = round.enlist("victim", WatheRoles.KILLER, VICTIM_BLOCK);
+            round.feet = victim.getPos();
+            round.begin(false);
+            for (boolean healthMode : new boolean[] {false, true}) {
+                round.mode.setEnabled(healthMode);
+                String where = healthMode ? " on the pool" : " in classic mode";
+
+                shooter.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.saviorPistol()));
+                aim(shooter, round.feet, 3.0, CHEST_UP);
+                ScriptedLayers.give(victim, SaviorRules.KILL_SETTLEMENTS + 2);
+                saviorShot(shooter, victim);
+                check(ScriptedLayers.left(victim) == 2 && GameFunctions.isPlayerPlayingAndAlive(victim)
+                                && round.kills().isEmpty(),
+                        "the Savior's pistol pierced nine of twelve layers and the tenth took it" + where + ": left "
+                                + ScriptedLayers.left(victim));
+                checkSeen(victim, SaviorRules.KILL_SETTLEMENTS, healthMode, SaviorRules.SHIELD_LAYERS_PIERCED,
+                        SaviorRules.PISTOL_DEATH_REASON, shooter, "the Savior's pistol" + where);
+                ScriptedLayers.give(victim, SaviorRules.SHIELD_LAYERS_PIERCED);
+                saviorShot(shooter, victim);
+                check(ScriptedLayers.left(victim) == 0, "the Savior's pistol pierced all nine" + where);
+                round.checkKilled(victim, shooter, SaviorRules.PISTOL_DEATH_REASON);
+                round.revive(victim);
+
+                ItemStack gun = bandit(shooter, BanditAttachment.LONG_BARREL, BanditAmmo.PS12B);
+                int pierce = BanditRevolverRules.shieldLayersPierced(BanditAttachment.LONG_BARREL, BanditAmmo.PS12B);
+                check(pierce == 2, "a long barrel and a PS12B pierce two layers");
+                aim(shooter, round.feet, 3.0, CHEST_UP);
+                ScriptedLayers.give(victim, 5);
+                BanditRevolverShotService.handle(shooter, victim.getId());
+                check(ScriptedLayers.left(victim) == 2 && GameFunctions.isPlayerPlayingAndAlive(victim)
+                                && round.kills().isEmpty(),
+                        "the Bandit's shot pierced two of five layers and the third took it" + where + ": left "
+                                + ScriptedLayers.left(victim));
+                checkSeen(victim, pierce + 1, healthMode, pierce, GameConstants.DeathReasons.GUN, shooter,
+                        "the Bandit's revolver" + where);
+                shooter.getItemCooldownManager().remove(gun.getItem());
+                bandit(shooter, BanditAttachment.LONG_BARREL, BanditAmmo.PS12B);
+                ScriptedLayers.give(victim, pierce);
+                BanditRevolverShotService.handle(shooter, victim.getId());
+                check(ScriptedLayers.left(victim) == 0, "the Bandit's shot pierced both layers" + where);
+                round.checkKilled(victim, shooter, GameConstants.DeathReasons.GUN);
+                round.revive(victim);
+                shooter.getItemCooldownManager().remove(gun.getItem());
+            }
+        } finally {
+            if (victim != null) {
+                ScriptedLayers.clear(victim);
+            }
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The scripted layers of {@code victim} answered {@code count} attacks, each the gun's declared one in the mode
+     * under test: classic mode's kill call carries the declared pierce, origin, death-reason object and shooter.
+     * {@code victim} 的脚本层作答了 {@code count} 次攻击，每次都是枪在所测模式下声明的那次：原模式的击杀调用带有声明的穿透、来源位置、
+     * 死因对象与射手。
+     */
+    private static void checkSeen(ServerPlayerEntity victim, int count, boolean healthMode, int pierce,
+                                  Identifier reason, ServerPlayerEntity shooter, String what) {
+        List<ScriptedLayers.Seen> seen = ScriptedLayers.seen(victim);
+        check(seen.size() == count, what + ": the layers answered " + seen.size() + " asks, not " + count);
+        for (ScriptedLayers.Seen ask : seen) {
+            check(ask.classic() == !healthMode && ask.pierce() == pierce && ask.origin() != null
+                            && ask.reason() == reason && ask.killer() == shooter,
+                    what + " is the gun's declared attack: " + ask);
+        }
+    }
+
+    /**
      * Puts a Bandit's revolver in the shooter's main hand with {@code barrel} fitted and {@code rounds} chambered.
      * 把装有 {@code barrel}、已上膛 {@code rounds} 的强盗改装左轮放到射手主手。
      */

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.health.medical;
 
 import dev.caecorthus.sparkdlc.client.gui.style.ExpressUi;
+import dev.caecorthus.sparkdlc.client.health.BodyPortraitPainter;
 import dev.caecorthus.sparkdlc.client.inventory.EquipmentPanelPainter;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
 import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
@@ -125,7 +126,7 @@ public final class InventoryMedicalUse {
         if (panel == null || !HealthModeComponent.isEnabled(player.getWorld()) || inWell(panel, mouseX, mouseY)) {
             return null;
         }
-        return EquipmentPanelPainter.partAt(panel, EquipmentPanelPainter.Portrait.of(player, false).slim(), mouseX,
+        return EquipmentPanelPainter.partAt(panel, BodyPortraitPainter.Portrait.of(player, false).slim(), mouseX,
                 mouseY);
     }
 

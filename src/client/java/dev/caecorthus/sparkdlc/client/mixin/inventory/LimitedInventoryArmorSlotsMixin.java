@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.caecorthus.sparkdlc.client.gui.style.ExpressUi;
+import dev.caecorthus.sparkdlc.client.health.BodyPortraitPainter;
 import dev.caecorthus.sparkdlc.client.inventory.EquipmentPanelPainter;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
@@ -129,7 +130,7 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
         }
         if (focusedSlot == null && handler.getCursorStack().isEmpty() && client != null && client.player != null
                 && client.world != null && HealthModeComponent.isEnabled(client.world)) {
-            EquipmentPanelPainter.Portrait portrait = EquipmentPanelPainter.Portrait.of(client.player, true);
+            BodyPortraitPainter.Portrait portrait = BodyPortraitPainter.Portrait.of(client.player, true);
             BodyPart part = EquipmentPanelPainter.partAt(panel, portrait.slim(), mouseX, mouseY);
             InventoryScreenLayout.Result layout = sparkdlc$layout();
             if (part != null && portrait.health() != null && layout != null) {
@@ -351,7 +352,7 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
         Slot headset = LimitedInventoryArmorSlots.headsetSlot(handler);
         empty[LimitedInventoryArmorLayout.ARMOR_SLOT_COUNT] = sparkdlc$showsEmpty(headset, cursor);
         boolean healthMode = HealthModeComponent.isEnabled(client.world);
-        EquipmentPanelPainter.Portrait portrait = EquipmentPanelPainter.Portrait.of(client.player, healthMode);
+        BodyPortraitPainter.Portrait portrait = BodyPortraitPainter.Portrait.of(client.player, healthMode);
         Slot hoveredSlot = sparkdlc$equipmentSlotAt(panel, mouseX, mouseY);
         BodyPart hoveredPart = healthMode && hoveredSlot == null
                 ? EquipmentPanelPainter.partAt(panel, portrait.slim(), mouseX, mouseY) : null;

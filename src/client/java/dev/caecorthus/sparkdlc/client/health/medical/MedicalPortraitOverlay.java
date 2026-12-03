@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.health.medical;
 
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
+import dev.caecorthus.sparkdlc.client.health.BodyPortraitPainter;
 import dev.caecorthus.sparkdlc.client.health.BodyPortraitRules;
 import dev.caecorthus.sparkdlc.client.inventory.EquipmentPanelPainter;
 import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
@@ -50,7 +51,7 @@ public final class MedicalPortraitOverlay {
         if (panel == null) {
             return;
         }
-        boolean slim = EquipmentPanelPainter.Portrait.of(player, false).slim();
+        boolean slim = BodyPortraitPainter.Portrait.of(player, false).slim();
         InventoryMedicalUse.Progress progress = InventoryMedicalUse.progress(handler, tickDelta);
         if (progress != null) {
             paintProgress(context, EquipmentPanelPainter.partBounds(panel, slim, progress.part()), progress);

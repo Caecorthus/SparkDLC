@@ -162,32 +162,33 @@ public final class DreamRole {
     }
 
     /**
-     * Registers the brewed strength on the body-health pool ({@link #strengthPierce}). Called once, from
+     * Registers the brewed strength as a pierce floor of the attack core ({@link #strengthPierce}). Called once, from
      * {@code SparkDLC#registerProtections}.
-     * 把药水力量注册到部位血量池上（{@link #strengthPierce}）。只由 {@code SparkDLC#registerProtections} 调用一次。
+     * 把药水力量注册为攻击核心的一条穿透下限（{@link #strengthPierce}）。只由 {@code SparkDLC#registerProtections} 调用一次。
      */
     public static void registerHitPierce() {
         Protections.registerPierceFloor(STRENGTH_PIERCE, DreamRole::strengthPierce);
     }
 
     /**
-     * The brewed strength on the body-health pool: while it lasts, every hit the Dream lands on another player
-     * pierces at least one shield layer, as each kill he makes runs in a one-layer pierce scope at kill time
-     * ({@code GameFunctionsDreamStrengthMixin}; there shields answer a kill, here they answer each hit before it
-     * lands). A hit already inside a pierce scope (an AXMC shot) keeps that scope's budget, as its kill does.
-     * 部位血量池上的药水力量：持续期间，巨幕对其他玩家落下的每一击至少击穿一层护盾，与击杀时他的每次击杀都在一层的穿透作用域内
-     * 执行一致（{@code GameFunctionsDreamStrengthMixin}；那里护盾对击杀作答，这里护盾在每一击落下前作答）。已处于穿透作用域内的
-     * 受击（AXMC 射击）保留该作用域的额度，与其击杀一致。
+     * The brewed strength (owner ruling 4, 2026-12-03, "ok"): while it lasts, every attack the Dream makes on another
+     * player that is not a forced kill pierces at least one absorbing shield layer, in both damage modes: the floor
+     * raises the attack's one pierce budget, which the protections spend by the same arithmetic in classic mode as on
+     * the pool, so the Otherworld shield and the Two-Faced curtain give one layer to it there too. It used to be a
+     * one-layer {@code UsecShieldPierce} scope around each of his classic kills (the retired
+     * {@code GameFunctionsDreamStrengthMixin}). Transitional, until the AXMC declares its own pierce on its attack: an
+     * attack inside an AXMC pierce scope keeps that scope's budget, even a budget of none, as its kill always did.
+     * 药水力量（所有者裁决 4，2026-12-03，「ok」）：持续期间，巨幕对其他玩家发起的每一次非强制击杀的攻击，在两种伤害模式下都至少
+     * 击穿一层吸收型护盾：该下限提升攻击唯一的穿透额度，各项保护在原模式下与在血量池上以同样的算术花费它，因此里世界护盾与双面
+     * 谢幕在原模式下同样为它让出一层。它原先是包住他每次原模式击杀的一层 {@code UsecShieldPierce} 作用域（已退役的
+     * {@code GameFunctionsDreamStrengthMixin}）。过渡用，直到 AXMC 在其攻击上声明自己的穿透：处于 AXMC 穿透作用域内的攻击保留该作用域
+     * 的额度，哪怕额度为零，与其击杀一贯的做法一致。
      */
-    static int strengthPierce(Attack hit) {
-        ServerPlayerEntity killer = hit.killer();
-        ServerPlayerEntity victim = hit.victim();
-        // Transitional (2026-12-03): a classic kill still gets its layer from GameFunctionsDreamStrengthMixin's scope,
-        // which the classic attack spends as its pierce reserve; a floor here as well would pierce twice.
-        // 过渡用（2026-12-03）：原模式击杀仍从 GameFunctionsDreamStrengthMixin 的作用域得到这一层，原模式攻击把它当作穿透储备
-        // 花费；在此再给下限会穿透两次。
-        if (hit.classic() || killer == null || killer == victim || !strengthActive(killer)
-                || UsecShieldPierce.isScoped(victim, killer, hit.deathReason())) {
+    static int strengthPierce(Attack attack) {
+        ServerPlayerEntity killer = attack.killer();
+        ServerPlayerEntity victim = attack.victim();
+        if (attack.forced() || killer == null || killer == victim || !strengthActive(killer)
+                || UsecShieldPierce.isScoped(victim, killer, attack.deathReason())) {
             return 0;
         }
         return 1;

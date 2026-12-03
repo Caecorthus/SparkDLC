@@ -1893,18 +1893,6 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
         ],
         [
-                // Dream strength: wraps the whole five-argument killPlayer.
-                // 巨幕力量：包装整个五参数 killPlayer。
-                configName: "role.killer.dream.GameFunctionsDreamStrengthMixin",
-                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/killer/dream/GameFunctionsDreamStrengthMixin.class",
-                handler: "sparkdlc\$applyStrength",
-                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
-                selector: "killPlayer(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V",
-                providerEntry: "dev/doctor4t/wathe/game/GameFunctions.class",
-                providerMethod: "killPlayer",
-                providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
-        ],
-        [
                 // Commander (PR #21): only a bought public psycho of the last-killer Commander starts (HEAD gate).
                 // 指挥官（PR #21）：只有最后杀手指挥官购买的公开疯魔才能开始（HEAD 门控）。
                 configName: "role.killer.commander.CommanderPsychoMixin",

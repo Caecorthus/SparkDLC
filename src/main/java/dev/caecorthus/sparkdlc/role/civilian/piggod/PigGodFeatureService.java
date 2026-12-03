@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.piggod;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
@@ -51,7 +52,9 @@ public final class PigGodFeatureService {
         registered = true;
         SparkFactionApi.registerInstinctPolicy(PigGodFeatureService::instinctHighlight);
         DoorInteraction.EVENT.register(PigGodFeatureService::doorInteraction);
-        KillPlayer.BEFORE.register(PigGodFeatureService::beforeKill);
+        // The freeze's classic kill hook, in its old place among the BEFORE listeners: the rule below, asked through
+        // the classic adapter. / 定身在原模式下的击杀钩子，位于 BEFORE 监听中原来的位置：经原模式适配器询问下方的规则。
+        KillPlayer.BEFORE.register(ClassicProtection.before(CHASE_FREEZE_PROTECTION));
         KillPlayer.AFTER.register(PigGodFeatureService::afterKill);
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(PigGodFeatureService::allowDamage);
         ServerLivingEntityEvents.ALLOW_DEATH.register(PigGodFeatureService::allowDeath);
@@ -132,20 +135,12 @@ public final class PigGodFeatureService {
         return DoorInteraction.DoorInteractionResult.HANDLED;
     }
 
-    private static KillPlayer.KillResult beforeKill(
-            ServerPlayerEntity victim,
-            ServerPlayerEntity killer,
-            Identifier deathReason
-    ) {
-        return freezeHolds(victim, deathReason) ? CeremonialSwordProtectionPolicy.afterProtection(deathReason) : null;
-    }
-
     /**
      * Whether the chase freeze answers an attempt on {@code victim} at all: the freeze is on, the victim is not in a
      * Last Escape window, and the reason is not the rope's, which passes it. The Ceremonial Sword then passes it too
-     * ({@link CeremonialSwordProtectionPolicy#afterProtection}).
+     * ({@link #answer}).
      * 追杀定身是否对针对 {@code victim} 的尝试作答：定身生效、受害者不在脱险窗口内、死因不是能穿过它的绳索。之后仪礼剑同样会
-     * 穿过它（{@link CeremonialSwordProtectionPolicy#afterProtection}）。
+     * 穿过它（{@link #answer}）。
      */
     private static boolean freezeHolds(ServerPlayerEntity victim, Identifier deathReason) {
         if (SparkTraitsApi.isLastEscapeActive(victim)) {
@@ -156,15 +151,17 @@ public final class PigGodFeatureService {
     }
 
     /**
-     * The chase freeze as an immunity of the body-health pool ({@code SparkDLC#registerProtections}): a hit on a
-     * frozen player does nothing whenever the freeze would cancel its kill, i.e. not for the rope nor the Ceremonial
-     * Sword, which pass it. Nothing is spent: the freeze is a timer.
-     * 追杀定身作为部位血量池的一项免疫（{@code SparkDLC#registerProtections}）：凡定身会取消其击杀的受击，落在被定身者身上都不
-     * 产生效果，即能穿过定身的绳索与仪礼剑除外。不消耗任何东西：定身只是计时。
+     * The chase freeze as an immunity, the same in both damage modes ({@code SparkDLC#registerProtections}): an attack
+     * on a frozen player does nothing, except the rope and the Ceremonial Sword, which pass it. Nothing is spent: the
+     * freeze is a timer. On the pool the landing asks it before the hit lands; in classic mode its
+     * {@code KillPlayer.BEFORE} hook asks it through {@link ClassicProtection} (voided cancels the kill).
+     * 追杀定身作为一项免疫，两种伤害模式相同（{@code SparkDLC#registerProtections}）：落在被定身者身上的攻击不产生效果，能穿过
+     * 定身的绳索与仪礼剑除外。不消耗任何东西：定身只是计时。血量池在受击落下前询问它；原模式下其 {@code KillPlayer.BEFORE} 钩子经
+     * {@link ClassicProtection} 询问它（判为无效即取消击杀）。
      */
-    public static ProtectionAnswer answerHit(Attack hit) {
-        return freezeHolds(hit.victim(), hit.deathReason())
-                && !CeremonialSwordProtectionPolicy.pierces(hit.deathReason())
+    public static ProtectionAnswer answer(Attack attack) {
+        return freezeHolds(attack.victim(), attack.deathReason())
+                && !CeremonialSwordProtectionPolicy.pierces(attack.deathReason())
                 ? ProtectionAnswer.voided()
                 : ProtectionAnswer.pass();
     }

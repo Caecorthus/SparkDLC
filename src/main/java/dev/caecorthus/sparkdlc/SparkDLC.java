@@ -495,7 +495,7 @@ public final class SparkDLC implements ModInitializer {
         // 8. The Pig God's chase freeze (KillPlayer.BEFORE, the roles' step). / 皮革噶的的追杀定身（KillPlayer.BEFORE，职业步骤）。
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService.CHASE_FREEZE_PROTECTION,
-                dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService::answerHit);
+                dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService::answer);
 
         // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
         // The Democracy Shield first, as the owner fixed for kills ("Democracy shield → everything else"); then the
@@ -515,7 +515,7 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardProtectionService.registerHitShield();
         dev.caecorthus.sparkdlc.compat.noellesroles.NoellesShieldLayersCompat.registerHitShield();
         dev.caecorthus.sparkdlc.role.killer.ninja.NinjaFeatureService.registerHitShield();
-        dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelFeatureService.registerHitShield();
+        dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelFeatureService.registerShield();
         dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillService.registerHitShield();
         dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedService.registerHitShield();
         dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerBuffs.registerHitShield();

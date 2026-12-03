@@ -54,7 +54,13 @@ public enum EventSoundGroup {
     BEAR_LAUNCHER("bear_launcher", "option.sparkdlc.event_sound_volume.bear_launcher"),
     BEAR_GEAR("bear_gear", "option.sparkdlc.event_sound_volume.bear_gear"),
     BEAR_TINNITUS("bear_tinnitus", "option.sparkdlc.event_sound_volume.bear_tinnitus"),
-    KNIGHT_DUEL("knight_duel", "option.sparkdlc.event_sound_volume.knight_duel");
+    KNIGHT_DUEL("knight_duel", "option.sparkdlc.event_sound_volume.knight_duel"),
+    // 2026-12-02: the sounds main gained alongside the groups above (the M16A4 bonus rifle, the Dream's mask and the
+    // Two-Faced Players), grouped when the two lines met in one build.
+    // 2026-12-02：main 在上述分组之外新增的声音（M16A4 彩蛋步枪、巨幕的面具、双面怜人），在两条线合入同一构建时补上分组。
+    M16A4_RIFLE("m16a4_rifle", "option.sparkdlc.event_sound_volume.m16a4_rifle"),
+    DREAM_MASK_MUSIC("dream_mask_music", "option.sparkdlc.event_sound_volume.dream_mask_music"),
+    DUAL_FACED_MUSIC("dual_faced_music", "option.sparkdlc.event_sound_volume.dual_faced_music");
 
     private final String serializedName;
     private final String translationKey;

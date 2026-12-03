@@ -31,8 +31,9 @@ final class EventVolumeRows {
         ROLE_ANY("role_any"),
         /**
          * The mod's own sounds that belong to no one role: the M67 (sold in most killer shops) and sabotage (the whole
-         * killer tablet network), 2026-12-01.
-         * 本模组不属于单个角色的声音：M67（大多数杀手商店有售）与破坏（整个杀手平板网络），2026-12-01。
+         * killer tablet network), 2026-12-01; the M16A4 bonus rifle (no loadout or shop), 2026-12-02.
+         * 本模组不属于单个角色的声音：M67（大多数杀手商店有售）与破坏（整个杀手平板网络），2026-12-01；M16A4 彩蛋步枪
+         * （不在任何开局装备或商店中），2026-12-02。
          */
         GEAR("gear"),
         ROLE_KILLER("role_killer"),
@@ -107,6 +108,8 @@ final class EventVolumeRows {
                     sample("sparkdlc:item.m67.explode", SoundCategory.PLAYERS)),
             plain(EventSoundGroup.SABOTAGE, Section.GEAR, OWN,
                     sample("sparkdlc:block.circuit_breaker.trip", SoundCategory.BLOCKS)),
+            plain(EventSoundGroup.M16A4_RIFLE, Section.GEAR, OWN,
+                    sample("sparkdlc:item.m16a4.shoot", SoundCategory.PLAYERS)),
 
             role(EventSoundGroup.BELL_RINGER_TOLL, Section.ROLE_KILLER, OWN,
                     "announcement.role.bell_ringer", "Bell Ringer", 0x8C6D3F,
@@ -129,6 +132,9 @@ final class EventVolumeRows {
             role(EventSoundGroup.MINI_WITHER, Section.ROLE_KILLER, OWN,
                     "announcement.role.witch_maiden", "Witch Maiden", 0xB04A8B,
                     sample("sparkdlc:mini_wither.summon", SoundCategory.PLAYERS)),
+            role(EventSoundGroup.DREAM_MASK_MUSIC, Section.ROLE_KILLER, OWN,
+                    "announcement.role.dream", "Dream", 0x62C935,
+                    sample("sparkdlc:ambient.dream_mask_music", SoundCategory.MUSIC)),
 
             role(EventSoundGroup.JESTER_MOMENT, Section.ROLE_NEUTRAL, "noellesroles",
                     "announcement.role.jester", "Jester", 0xF8C8DC,
@@ -142,6 +148,9 @@ final class EventVolumeRows {
             role(EventSoundGroup.TAOTIE_HEAD, Section.ROLE_NEUTRAL, OWN,
                     "announcement.role.taotie", "Taotie", 0x8B4513,
                     sample("sparkdlc:entity.taotie_head.bonk", SoundCategory.PLAYERS)),
+            role(EventSoundGroup.DUAL_FACED_MUSIC, Section.ROLE_NEUTRAL, OWN,
+                    "announcement.role.dual_faced", "Two-Faced Players", 0xD68CB9,
+                    sample("sparkdlc:music.dual_faced_curtain", SoundCategory.MUSIC)),
 
             role(EventSoundGroup.CORRUPT_COP_MOMENT, Section.ROLE_JIAHAO, "noellesroles",
                     "announcement.role.corrupt_cop", "Corrupt Cop", 0x193264,

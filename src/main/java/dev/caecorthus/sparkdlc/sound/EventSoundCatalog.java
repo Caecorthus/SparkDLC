@@ -502,6 +502,37 @@ final class EventSoundCatalog {
                                 "duel/manba",
                                 "duel/sf"
                         )
+                ),
+                group(EventSoundGroup.M16A4_RIFLE,
+                        eventIds("sparkdlc",
+                                "item.m16a4.shoot",
+                                "item.m16a4.reload_tactical",
+                                "item.m16a4.reload_empty"
+                        ),
+                        resourceIds("sparkdlc",
+                                "item/m16a4_shoot",
+                                "item/m16a4_reload_tactical",
+                                "item/m16a4_reload_empty"
+                        )
+                ),
+                group(EventSoundGroup.DREAM_MASK_MUSIC,
+                        eventIds("sparkdlc",
+                                "ambient.dream_mask_music"
+                        ),
+                        resourceIds("sparkdlc",
+                                "ambient/dream_mask_music"
+                        )
+                ),
+                // The Two-Faced Players' tracks reuse the Shadow Jester, Sphinx Hao and Final Moment audio; only the
+                // events are cataloged, so those tracks keep their own sliders where they play for their own roles.
+                // 双面怜人的曲目沿用影子小丑、狮身豪与终局时刻的音频；只登记事件，这些曲目在各自角色处播放时仍由各自的滑块控制。
+                group(EventSoundGroup.DUAL_FACED_MUSIC,
+                        eventIds("sparkdlc",
+                                "music.dual_faced_curtain",
+                                "music.dual_faced_harvest",
+                                "music.dual_faced_dancer"
+                        ),
+                        List.of()
                 )
         ));
     }

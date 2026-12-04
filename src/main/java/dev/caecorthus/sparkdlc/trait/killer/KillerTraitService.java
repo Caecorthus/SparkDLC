@@ -123,8 +123,14 @@ public final class KillerTraitService {
         return hasThrustWeaponAccess && canSelectKillerTrait(role, selectedTraits);
     }
 
-    static boolean canUseThrust(boolean activeThrust, boolean eligibleKiller, boolean finalMomentLooseEnd) {
-        return activeThrust && (eligibleKiller || finalMomentLooseEnd);
+    /**
+     * The killer traits of the Final Moment Loose End's loadout (Thrust, Second Strike) work for an eligible killer
+     * holder, and for the Loose End, who is no killer (Wathe's Loose End cannot use killer items) but is handed them.
+     * 亡命徒词条组合中的杀手词条（突刺、二次打击）对合格的杀手持有者生效，也对亡命徒生效：亡命徒不是杀手（Wathe 的亡命徒
+     * 不能使用杀手物品），但被直接授予了这些词条。
+     */
+    static boolean canUseOutlawKillerTrait(boolean activeTrait, boolean eligibleKiller, boolean finalMomentLooseEnd) {
+        return activeTrait && (eligibleKiller || finalMomentLooseEnd);
     }
 
     public static boolean hasPsychoModeShopEntry(PlayerEntity player) {
@@ -327,7 +333,8 @@ public final class KillerTraitService {
      * {@code SparkTraitsApi.hasActiveTrait}; the owner's rule now holds in classic mode too, and both use this one
      * check. The eligible holder ({@link #hasEligibleTrait}: an original killer without Conscience or Impostor) is
      * the one every other killer trait asks: Second Strike is a killer trait, and Conscience excludes the killer
-     * traits.</p>
+     * traits. The Final Moment Loose End is the one other holder (owner 2026-12-04: its loadout carries Second
+     * Strike), as for Thrust ({@link #canUseOutlawKillerTrait}).</p>
      * 二次打击，注册为 {@code attack.api.AttackRepeat}，两种伤害模式相同：被护盾整个接下的攻击，在攻击者是该词条的合格持有者时再落
      * 一次（所有者 2026-11-30：每一种护盾都算，民主盾牌与防弹衣、忍者格挡、守护天使与幽魂的护盾、谢幕护盾、敲钟人护盾层以及各原生
      * 护盾层）。由核心询问，且从不就重复的那一次询问：血量池上由落点重复这一击，原模式下由最外层的击杀包装再执行一次击杀。强制击杀、
@@ -335,12 +342,16 @@ public final class KillerTraitService {
      *
      * <p>2026-12-03 之前，原模式的击杀在此通过击杀调用外围的快照重试，且只在疯魔护甲、铁人或威士忌被消耗之后；民主盾牌则按
      * {@code SparkTraitsApi.hasActiveTrait} 为自己的装备模拟重试；如今所有者的规则在原模式下同样成立，两者使用这同一个判断。合格持有者
-     * （{@link #hasEligibleTrait}：没有善良或内鬼词条的原始杀手）与其他所有杀手词条的判断相同：二次打击是杀手词条，而善良排斥杀手词条。</p>
+     * （{@link #hasEligibleTrait}：没有善良或内鬼词条的原始杀手）与其他所有杀手词条的判断相同：二次打击是杀手词条，而善良排斥杀手词条。
+     * 终局时刻的亡命徒是唯一的另一种持有者（所有者 2026-12-04：其词条组合带有二次打击），与突刺相同（{@link #canUseOutlawKillerTrait}）。</p>
      */
     public static boolean repeatsShieldedHit(Attack attack) {
         ServerPlayerEntity killer = attack.killer();
         return !attack.forced() && killer != null && killer != attack.victim()
-                && hasEligibleTrait(killer, KillerTraits.SECOND_STRIKE);
+                && canUseOutlawKillerTrait(
+                        TraitPlayerComponent.KEY.get(killer).hasActiveTrait(KillerTraits.SECOND_STRIKE),
+                        hasEligibleKillerTraitOwner(killer),
+                        LastStandFinalMomentService.isFinalMomentLooseEnd(killer));
     }
 
     /**
@@ -451,7 +462,7 @@ public final class KillerTraitService {
             }
             return;
         }
-        boolean active = canUseThrust(
+        boolean active = canUseOutlawKillerTrait(
                 traits.hasActiveTrait(KillerTraits.THRUST),
                 hasEligibleKillerTraitOwner(player),
                 LastStandFinalMomentService.isFinalMomentLooseEnd(player)

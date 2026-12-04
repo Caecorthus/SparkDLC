@@ -22,7 +22,9 @@ import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.api.TraitRemovalReason;
+import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraitService;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.doctor4t.wathe.api.Role;
@@ -77,8 +79,9 @@ import java.util.function.Predicate;
  * more, through every landing step again; a second shield takes the repeat whole again, and with none left it lands
  * on the body. The outcome is the repeat's if its kill ran, otherwise ABSORBED. Never repeated: the repeat itself, a
  * hit an immunity stopped (the dormant Fiend), a hit no shield took, a hit nobody answers for, a hit of a player who
- * is not an eligible Second Strike killer. With health mode off the same rule repeats the kill (2026-12-03: it used to
- * retry only after the psycho armour, Iron Man or whiskey).
+ * is not an eligible Second Strike killer. The Final Moment Loose End, who is no killer, is the one other holder
+ * (owner 2026-12-04: its loadout carries the trait). With health mode off the same rule repeats the kill (2026-12-03:
+ * it used to retry only after the psycho armour, Iron Man or whiskey).
  *
  * <p>Checked on real server players in a faked running round, through the real registered rules, the real trait
  * component and the real Wathe kill. The harness is that of {@code ShieldHitGameTest}.</p>
@@ -465,6 +468,101 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * The Final Moment Loose End holds Second Strike (owner 2026-12-04) although it is no killer: on the pool a hit
+     * Iron Man took whole is repeated for it and lands on the body, and a lethal one kills. The same Loose End holding
+     * the trait outside the Final Moment (not marked) is no holder: the shield takes the hit and nothing repeats it.
+     * Marked but without the trait, it is no holder either.
+     * 终局时刻的亡命徒虽不是杀手，也持有二次打击（所有者 2026-12-04）：在血量池上，被铁人整个接下的一击会为它再落一次并落到
+     * 身体上，致命的一击则会杀死目标。同一名亡命徒若持有该词条但不在终局时刻中（未被标记），就不是持有者：护盾接下这一击，
+     * 不会重复。已被标记但没有该词条时同样不是持有者。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theFinalMomentLooseEndRepeatsAShieldedHitOnThePool(TestContext context) {
+        Round round = new Round(context, "loose_end");
+        try {
+            ServerPlayerEntity victim = round.victim;
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(true, WatheRoles.LOOSE_END, WatheRoles.CIVILIAN);
+            round.secondStrike(attacker);
+            IronManPlayerComponent ironMan = IronManPlayerComponent.KEY.get(victim);
+
+            // Control: outside the Final Moment the Loose End is no eligible holder. / 对照：终局时刻之外亡命徒不是合格持有者。
+            check(!LastStandFinalMomentService.isFinalMomentLooseEnd(attacker)
+                            && !KillerTraitService.repeatsShieldedHit(lethal(victim, attacker)),
+                    "a Loose End holding Second Strike outside the Final Moment is no holder");
+            ironMan.applyBuff();
+            AttackOutcome outcome = click(victim, attacker);
+            check(outcome == AttackOutcome.ABSORBED && !ironMan.hasBuff(), "an unmarked Loose End: Iron Man takes the "
+                    + "hit: " + outcome);
+            checkPool(round.body, "an unmarked Loose End's hit a shield took is not repeated", WHOLE);
+
+            round.finalMomentLooseEnd(attacker);
+            check(KillerTraitService.repeatsShieldedHit(lethal(victim, attacker)),
+                    "the Final Moment Loose End is a Second Strike holder");
+            ironMan.applyBuff();
+            outcome = click(victim, attacker);
+            check(outcome == AttackOutcome.ABSORBED && !ironMan.hasBuff(), "the Final Moment Loose End: Iron Man takes "
+                    + "the first strike: " + outcome);
+            checkPool(round.body, "the Final Moment Loose End's repeat lands on the body once", ONE_CLICK);
+
+            round.body.restoreAll();
+            ironMan.applyBuff();
+            outcome = BodyDamageService.land(lethal(victim, attacker));
+            check(!ironMan.hasBuff(), "Iron Man took the Loose End's first strike");
+            check(outcome == AttackOutcome.LETHAL && round.game.isPlayerDead(victim.getUuid()),
+                    "the Loose End's lethal repeat kills the victim: " + outcome);
+
+            TraitPlayerComponent.KEY.get(attacker).clearActiveTraits(TraitRemovalReason.INTERNAL);
+            check(LastStandFinalMomentService.isFinalMomentLooseEnd(attacker)
+                            && !KillerTraitService.repeatsShieldedHit(lethal(victim, attacker)),
+                    "the Final Moment Loose End without Second Strike is no holder");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The same with health mode off: a classic kill any shield takes whole is run once more for the Final Moment Loose
+     * End and commits; for the unmarked Loose End the shield holds and nothing is repeated.
+     * 血量模式关闭时同理：被任何护盾整个接下的原模式击杀，对终局时刻的亡命徒会再执行一次并成立；对未被标记的亡命徒，护盾挡下，
+     * 什么都不重复。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theFinalMomentLooseEndRepeatsAShieldedKillWithHealthModeOff(TestContext context) {
+        Round round = new Round(context, "loose_end_off");
+        try {
+            ServerPlayerEntity victim = round.victim;
+            ServerPlayerEntity attacker = round.attacker;
+            round.begin(false, WatheRoles.LOOSE_END, WatheRoles.CIVILIAN);
+            round.secondStrike(attacker);
+            check(!BodyDamageService.applies(victim), "health mode is off");
+            for (Shield shield : layers(round)) {
+                shield.arm.accept(victim);
+                GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE);
+                check(!round.game.isPlayerDead(victim.getUuid()) && !shield.up.test(victim),
+                        "an unmarked Loose End: " + shield.name + " takes the kill and nothing repeats it");
+                shield.disarm.accept(victim);
+            }
+
+            round.finalMomentLooseEnd(attacker);
+            for (Shield shield : layers(round)) {
+                shield.arm.accept(victim);
+                GameFunctions.killPlayer(victim, true, attacker, GameConstants.DeathReasons.KNIFE);
+                check(!shield.up.test(victim), shield.name + " took the Loose End's first strike");
+                check(round.game.isPlayerDead(victim.getUuid()),
+                        "the Final Moment Loose End's repeat after " + shield.name + " commits the kill");
+                shield.disarm.accept(victim);
+                round.revive(victim);
+            }
+            checkPool(round.body, "with health mode off the pool is untouched", WHOLE);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
     // ---- Shields ----
 
     /** One consumable protection, armed with exactly one unit; {@code up} says whether that unit is still there. */
@@ -572,6 +670,8 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
         private final int timeBefore;
         private final int psychosBefore;
         private final boolean pvpBefore;
+        /** Whether {@link #finalMomentLooseEnd} wrote the world's trait state. / 是否写过世界词条状态。 */
+        private boolean finalMoment;
 
         Round(TestContext context, String name) {
             world = context.getWorld();
@@ -624,6 +724,25 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             check(traits.hasActiveTrait(KillerTraits.SECOND_STRIKE), "the attacker holds Second Strike");
         }
 
+        /**
+         * Makes {@code player}, who already plays the Loose End, the Final Moment Loose End as
+         * {@code LastStandFinalMomentService.isFinalMomentLooseEnd} reads it: the moment active in the world's trait
+         * state and the player marked as its Loose End. {@link #restore} then clears the world's trait round state,
+         * as the next round's start does for a world without a running round.
+         * 让已是亡命徒的 {@code player} 成为 {@code LastStandFinalMomentService.isFinalMomentLooseEnd} 所读取的终局时刻亡命徒：
+         * 世界词条状态中终局时刻进行中，且该玩家被标记为终局亡命徒。之后 {@link #restore} 会像下一局开始时对没有进行中对局的
+         * 世界所做的那样，清除世界的词条回合状态。
+         */
+        void finalMomentLooseEnd(ServerPlayerEntity player) {
+            TraitWorldComponent traits = TraitWorldComponent.KEY.get(world);
+            check(finalMoment || !traits.isFinalMomentActive(), "no Final Moment runs when the test starts");
+            check(game.getRole(player) == WatheRoles.LOOSE_END, "the player plays the Loose End");
+            finalMoment = true;
+            traits.setFinalMomentActive(true);
+            traits.markFinalMomentLooseEnd(player.getUuid());
+            check(LastStandFinalMomentService.isFinalMomentLooseEnd(player), "the player is the Final Moment Loose End");
+        }
+
         List<PlayerBodyEntity> bodiesOf(ServerPlayerEntity player) {
             UUID uuid = player.getUuid();
             return world.getEntitiesByClass(PlayerBodyEntity.class, new Box(feet, feet).expand(16.0),
@@ -646,6 +765,9 @@ public final class SecondStrikeHitGameTest implements FabricGameTest {
             }
             if (game.getPsychosActive() != psychosBefore) {
                 game.setPsychosActive(psychosBefore);
+            }
+            if (finalMoment) {
+                TraitWorldComponent.KEY.get(world).clearRoundState();
             }
             mode.setEnabled(modeBefore);
             if (clock.getTime() != timeBefore) {

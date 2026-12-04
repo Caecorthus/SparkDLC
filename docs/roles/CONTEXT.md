@@ -4681,7 +4681,8 @@ round's own pierce. The native layers of other mods spend the same classic budge
 `SparkRoleApi.tryPierceShieldLayer`. Repeats, the core's in both modes: the Second Strike trait lands an attack a
 shield took whole once more (`KillerTraitService.repeatsShieldedHit`, owner 2026-11-30: after ANY shield, native layers
 included, which classic's old kill-time retry did not know; never a forced kill, one nobody answers for or one on the
-holder himself), and Heavy Artillery a Wathe gun shot within 5 blocks a shield took whole
+holder himself; its holder is an eligible killer or, since 2026-12-04 (owner), the Final Moment Loose End, whose
+loadout carries it as it carries Thrust: `KillerTraitService.canUseOutlawKillerTrait`), and Heavy Artillery a Wathe gun shot within 5 blocks a shield took whole
 (`VigilanteVeteranTraitService.repeatsShieldedHit`, the old classic second kill call); a second shield takes the
 repeat whole again. Immunities answer before every shield. Owner ruling 3 (2026-12-03, "这个也改") put three of them
 there on the pool as in classic: Hiro's Return fires on any attack by a player during her window before any shield

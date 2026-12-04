@@ -11,7 +11,10 @@ import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.item.CocktailItem;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import net.minecraft.block.BedBlock;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ShapeContext;
@@ -48,6 +51,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * The server-side world slice of task navigation: one shared index of the task points inside the play area, plus the
@@ -70,6 +74,17 @@ import java.util.Map;
  * 楼梯。无论地图跳跃配置如何，路线中绝不出现跳跃（该许可仍计入上下文键，配置翻转会让会话失效）；跑酷、受伤性坠落
  * 与职业技能捷径也绝不出现。网格单元来自 TrainNavGrid，按玩家真实体型（缩放后的宽高、眼高与台阶属性）参数化；
  * 派对客原有网格语义不变。</p>
+ *
+ * <p>Navigation knows only what the player could know: their own tasks, items and door access, and fixed map facts.
+ * Live state of a task point — someone lying in a bed, what a plate holds now — counts only within
+ * {@link #OBSERVATION_RADIUS} of the player, where they would see it; farther away a point is judged by its kind and
+ * stock (a clean bed sleeps, a plate offers what it was stocked with), or by what this player last saw there. A
+ * player whose target bed was taken walks up, sees it, and is retargeted like anyone would be; nobody learns from
+ * across the train that a bed was just taken.
+ * 导航只知道玩家本可知道的东西：自己的任务、物品与门权限，以及固定的地图事实。任务点的实时状态——有人躺在床上、
+ * 餐盘此刻放着什么——只在玩家 OBSERVATION_RADIUS 以内（他看得见的地方）才计入；更远处的任务点按其类别与备货判断
+ * （干净的床能睡，餐盘提供它备好的东西），或按这名玩家上次在那里看到的情况判断。目标床被占的玩家走近、看到，然后像
+ * 任何人一样被重新指引；没有人能隔着整列火车得知某张床刚被占用。</p>
  */
 public final class NavigationWorld {
     /**
@@ -87,11 +102,34 @@ public final class NavigationWorld {
 
     /**
      * An indexed interactable task point. The footprint covers every block position whose loss should drop the
-     * record; the content signature is the public, usability-relevant part of its state (never poisoners, scorpions
-     * or other hidden data). / 索引中的可交互任务点。足迹覆盖其消失应当移除记录的所有方块位置；内容签名是其状态中
-     * 公开且影响可用性的部分（绝不包含投毒者、蝎子等隐藏数据）。
+     * record; the content signature is the public, usability-relevant part of its live state (never poisoners,
+     * scorpions or other hidden data), used only to notice a change nearby observers could see; the stock is the set
+     * of task bits ({@link #taskBit}) the point serves by fixed map facts, which is all a player farther than
+     * {@link #OBSERVATION_RADIUS} away is judged against. / 索引中的可交互任务点。足迹覆盖其消失应当移除记录的所有方块
+     * 位置；内容签名是其实时状态中公开且影响可用性的部分（绝不包含投毒者、蝎子等隐藏数据），只用于察觉附近观察者可见的
+     * 变化；备货是该点凭固定地图事实所服务任务的位集（taskBit），离得比 OBSERVATION_RADIUS 更远的玩家只按它判断。
      */
-    private record TaskPoint(PointKind kind, BlockPos pos, List<BlockPos> footprint, long contentSignature) {
+    private record TaskPoint(PointKind kind, BlockPos pos, List<BlockPos> footprint, long contentSignature, int stock) {
+    }
+
+    /**
+     * Live task-point state one player has seen with their own eyes: per task, the points they last saw unable to
+     * serve it, with the server tick of that sighting. Kept per player in the shared cache, never shared between
+     * players, and forgotten after {@link #SIGHTING_MEMORY_TICKS} or as soon as the player sees the point usable again.
+     * 一名玩家亲眼看到的任务点实时状态：按任务记录他上次看到无法提供该任务的点，以及那次目击的服务端 tick。按玩家保存在
+     * 共享缓存中，玩家之间绝不共享；超过 SIGHTING_MEMORY_TICKS 或玩家再次看到该点可用时即遗忘。
+     */
+    private static final class Sightings {
+        private final Long2LongOpenHashMap[] unusable = new Long2LongOpenHashMap[PlayerMoodComponent.Task.values().length];
+
+        private Long2LongOpenHashMap of(PlayerMoodComponent.Task task) {
+            Long2LongOpenHashMap seen = unusable[task.ordinal()];
+            if (seen == null) {
+                seen = new Long2LongOpenHashMap();
+                unusable[task.ordinal()] = seen;
+            }
+            return seen;
+        }
     }
 
     /** One player's walking body: the grid body plus the standing eye height used for interaction rays. / 一名玩家的行走体型：网格体型加上交互射线所用的站立眼高。 */
@@ -100,13 +138,43 @@ public final class NavigationWorld {
 
     /** Scan cost of one prepare() batch; small enough for the shared round-robin budget. / 一次 prepare() 批次的扫描量；足够小，适合共享轮转预算。 */
     private static final int SECTIONS_PER_BATCH = 6;
+    /** Local task-point rescans per prepare() batch. / 每个 prepare() 批次的局部任务点重扫数。 */
     private static final int BLOCK_UPDATES_PER_BATCH = 48;
     /** Interaction reach left after conservative slack, eye to target centre (vanilla block reach is 4.5). / 保留保守余量后的交互距离，眼睛到目标中心（原版方块触及距离为 4.5）。 */
     private static final double REACH = 4.0;
+    /**
+     * How close (eye to the nearest block of a task point) a player must be to see its live state: who lies in a bed,
+     * what a plate holds right now. Beyond it navigation uses only the point's kind and stock and the player's own
+     * sightings, so it never reveals remote state the player could not observe.
+     * 玩家要看到任务点实时状态（谁躺在床上、餐盘此刻放着什么）所需的距离（眼睛到任务点最近方块）。超出该距离，导航只
+     * 使用该点的类别与备货以及玩家自己的目击记录，因此绝不泄露玩家无法观察到的远处状态。
+     */
+    public static final double OBSERVATION_RADIUS = 8.0;
+    /**
+     * How long a player remembers seeing a task point unusable (a taken bed) once they walk away: long enough to cover
+     * the walk to another point, so the route does not swing back to the taken one as soon as it drops out of sight;
+     * short enough that a bed freed after a sleep (Wathe's sleep task lasts 8 s) is suggested again.
+     * 玩家走开后记得任务点不可用（床被占）的时长：足以覆盖走向另一个点的路程，使路线不会在被占的点一离开视野就折返；
+     * 又足够短，使睡完后空出的床（Wathe 的睡觉任务持续 8 秒）会再次被推荐。
+     */
+    private static final long SIGHTING_MEMORY_TICKS = 30L * 20L;
+    /** Distinct body grids kept at once; the least recently used is dropped first. / 同时保留的不同体型网格数；最久未用的先丢弃。 */
     private static final int MAX_BODIES = 8;
+    /** Nearest standable cells tried as the start, each with one straight sweep (see Query#findStart). / 作为起点尝试的最近可站立格数，每个只做一次直线扫掠（见 Query#findStart）。 */
+    private static final int START_CANDIDATES = 4;
+    /** Widest navigation body: the swept column must stay inside one block (see {@link #profile}). / 最宽的导航体型：扫掠柱体必须留在一格之内（见 profile）。 */
+    private static final double MAX_HALF_WIDTH = 0.499;
     /** Ground sampling step along a published segment, and the depth scanned below the walking line. / 已发布路线上的地面采样步长，以及行走线以下扫描的深度。 */
     private static final double SEGMENT_STEP = 0.25;
     private static final int GROUND_SCAN_DEPTH = 3;
+    /**
+     * How far beyond the area a block or chunk event can still matter: sideways one column of neighbour reads plus a
+     * bed foot sticking out; vertically the block under the lowest cell and the standard body's headroom over the
+     * highest. / 游玩区之外的方块或区块事件仍可能有影响的距离：横向为一列邻格读取再加伸出的床脚；纵向为最低格下方的
+     * 方块与最高格上方标准体型的净空。
+     */
+    private static final int XZ_EVENT_MARGIN = 2;
+    private static final int Y_EVENT_MARGIN = 3;
 
     private final ServerWorld world;
     private final Box area;
@@ -131,9 +199,27 @@ public final class NavigationWorld {
     /** Lazily built walking grids, one per distinct player body. / 按玩家体型懒构建的步行网格。 */
     private final LinkedHashMap<TrainNavGrid.Body, TrainNavGrid> grids = new LinkedHashMap<>(16, 0.75F, true);
 
+    /**
+     * Plate position → the task bits it served the first time this round's cache saw it. Wathe hands out a copy of a
+     * plate's item and never removes it, so what a plate was stocked with is a fixed map fact for the round; the stock
+     * survives rescans and chunk reloads so nothing that changes it later can leak to far players.
+     * 餐盘位置 → 本局缓存第一次见到它时它所服务任务的位集。Wathe 发出的是餐盘物品的副本且从不移除，因此餐盘的备货在
+     * 本局是固定的地图事实；备货在重扫与区块重载后保留，之后任何改变它的东西都不会泄露给远处的玩家。
+     */
+    private final Long2IntOpenHashMap plateStock = new Long2IntOpenHashMap();
+    /** Player → what they saw of live task-point state. / 玩家 → 他所看到的任务点实时状态。 */
+    private final Map<UUID, Sightings> sightings = new HashMap<>();
+
     private final ArrayDeque<Long> scanQueue = new ArrayDeque<>();
-    private final ArrayDeque<BlockPos> blockUpdates = new ArrayDeque<>();
-    private final ArrayDeque<ChunkPos> chunkUpdates = new ArrayDeque<>();
+    /**
+     * Pending local task-point rescans (packed block positions) and whole-chunk rescans (packed chunk positions), in
+     * arrival order. Sets, so a block flipping a thousand times while nobody navigates is still one entry, and only
+     * events near the area ever land here ({@link #affects}). / 待处理的局部任务点重扫（打包方块坐标）与整区块重扫
+     * （打包区块坐标），按到达顺序。用集合，即使无人导航时某个方块翻转上千次也只占一项；只有游玩区附近的事件才会进入
+     * （affects）。
+     */
+    private final LongLinkedOpenHashSet blockUpdates = new LongLinkedOpenHashSet();
+    private final LongLinkedOpenHashSet chunkUpdates = new LongLinkedOpenHashSet();
     private boolean initialScanDone;
     private int geometryRevision;
 
@@ -153,6 +239,7 @@ public final class NavigationWorld {
         }
     }
 
+    /** The play area this cache was built for; a different area needs a new cache. / 本缓存所针对的游玩区；游玩区变化需要新缓存。 */
     public Box area() {
         return area;
     }
@@ -194,12 +281,13 @@ public final class NavigationWorld {
         }
         int updates = BLOCK_UPDATES_PER_BATCH;
         while (updates > 0 && !blockUpdates.isEmpty()) {
-            rescanAround(blockUpdates.removeFirst());
+            rescanAround(BlockPos.fromLong(blockUpdates.removeFirstLong()));
             updates--;
         }
         while (!chunkUpdates.isEmpty() && sections > 0) {
-            ChunkPos pos = chunkUpdates.removeFirst();
-            Chunk chunk = world.getChunk(pos.x, pos.z, ChunkStatus.FULL, false);
+            long packed = chunkUpdates.removeFirstLong();
+            Chunk chunk = world.getChunk(ChunkPos.getPackedX(packed), ChunkPos.getPackedZ(packed),
+                    ChunkStatus.FULL, false);
             if (chunk != null) {
                 sections -= scanChunk(chunk);
             }
@@ -208,32 +296,82 @@ public final class NavigationWorld {
     }
 
     /**
+     * Whether a block change at {@code pos} can touch anything this cache holds: the area grown by
+     * {@link #XZ_EVENT_MARGIN} sideways (a cell's moves read the neighbouring columns; a bed's foot may stick out of
+     * the area) and by {@link #yEventMargin} vertically (a cell reads the block below it and the body's height above
+     * it). Events farther away — a spectator loading terrain outside the train, builders elsewhere in the world —
+     * must not bump the revision, mark the cache unready or restart anybody's search.
+     * pos 处的方块变化能否触及本缓存持有的任何东西：游玩区横向扩大 XZ_EVENT_MARGIN（一格的移动读取相邻列；床脚可能
+     * 伸出游玩区），纵向扩大 yEventMargin（一格读取其下方方块与其上方体型高度）。更远的事件——旁观者在列车外加载地形、
+     * 世界别处的建造——不得提升版本、让缓存变为未就绪或重启任何人的搜索。
+     */
+    public boolean affects(BlockPos pos) {
+        int margin = yEventMargin();
+        return pos.getX() >= minX - XZ_EVENT_MARGIN && pos.getX() <= maxX + XZ_EVENT_MARGIN
+                && pos.getZ() >= minZ - XZ_EVENT_MARGIN && pos.getZ() <= maxZ + XZ_EVENT_MARGIN
+                && pos.getY() >= minY - margin && pos.getY() <= maxY + margin;
+    }
+
+    /**
+     * Whether a chunk's columns overlap the area grown by {@link #XZ_EVENT_MARGIN}; chunks span every height, so only
+     * the horizontal extent matters. / 区块的各列是否与横向扩大 XZ_EVENT_MARGIN 的游玩区重叠；区块覆盖全部高度，因此只
+     * 比较水平范围。
+     */
+    public boolean affectsChunk(ChunkPos pos) {
+        return pos.getEndX() >= minX - XZ_EVENT_MARGIN && pos.getStartX() <= maxX + XZ_EVENT_MARGIN
+                && pos.getEndZ() >= minZ - XZ_EVENT_MARGIN && pos.getStartZ() <= maxZ + XZ_EVENT_MARGIN;
+    }
+
+    /**
+     * Rows above or below the area whose blocks a cell can read: three for the standard body, more when a taller
+     * (scaled) body's grid is live. / 一格可能读取的、位于游玩区上下方的行数：标准体型为三，若有更高（缩放）体型的网格
+     * 存活则更多。
+     */
+    private int yEventMargin() {
+        int margin = Y_EVENT_MARGIN;
+        for (TrainNavGrid.Body body : grids.keySet()) {
+            margin = Math.max(margin, (int) Math.ceil(body.height()) + 1);
+        }
+        return margin;
+    }
+
+    /**
      * Blocks around {@code pos} changed: drop the affected geometry and queue the local task-point rescan. Merged
-     * with chunk rescans when a whole chunk is pending; never rebuilds the whole map.
-     * pos 附近的方块已变化：丢弃受影响的几何并排队局部任务点重扫。整个区块已在排队时会合并；绝不全图重建。
+     * with chunk rescans when a whole chunk is pending; never rebuilds the whole map. Changes the cache cannot be
+     * touched by ({@link #affects}) are ignored outright.
+     * pos 附近的方块已变化：丢弃受影响的几何并排队局部任务点重扫。整个区块已在排队时会合并；绝不全图重建。本缓存不可能
+     * 受其影响的变化（affects）直接忽略。
      */
     public void invalidate(BlockPos pos) {
+        if (!affects(pos)) {
+            return;
+        }
         for (TrainNavGrid grid : grids.values()) {
             grid.invalidate(pos.getX(), pos.getY(), pos.getZ());
         }
-        if (!chunkUpdates.isEmpty() && chunkUpdates.contains(new ChunkPos(pos))) {
-            geometryRevision++;
+        geometryRevision++;
+        if (chunkUpdates.contains(ChunkPos.toLong(ChunkSectionPos.getSectionCoord(pos.getX()),
+                ChunkSectionPos.getSectionCoord(pos.getZ())))) {
             return;
         }
-        blockUpdates.addLast(pos.toImmutable());
-        geometryRevision++;
+        blockUpdates.add(pos.asLong());
     }
 
-    /** A chunk arrived or its content was replaced: forget cached moves reading it and queue a full rescan. / 区块到达或其内容被替换：忘掉读取它的缓存移动并排队整体重扫。 */
+    /**
+     * A chunk near the area arrived or its content was replaced: forget cached moves reading it and queue a full
+     * rescan. Chunks away from the area ({@link #affectsChunk}) are ignored outright.
+     * 游玩区附近的区块到达或其内容被替换：忘掉读取它的缓存移动并排队整体重扫。远离游玩区的区块（affectsChunk）直接忽略。
+     */
     public void invalidateChunk(ChunkPos pos) {
+        if (!affectsChunk(pos)) {
+            return;
+        }
         int x0 = pos.getStartX();
         int z0 = pos.getStartZ();
         for (TrainNavGrid grid : grids.values()) {
             grid.forgetMovesAround(x0, z0, x0 + 15, z0 + 15);
         }
-        if (!chunkUpdates.contains(pos)) {
-            chunkUpdates.addLast(pos);
-        }
+        chunkUpdates.add(pos.toLong());
         dropPointsInChunk(pos);
         geometryRevision++;
     }
@@ -241,9 +379,12 @@ public final class NavigationWorld {
     /**
      * Re-reads the public, usability-relevant content of the task point at {@code pos} (what the platter publicly
      * offers, whether the bed is occupied) and answers whether it changed. Hidden fields — the poisoner, a scorpion
-     * under a bed — never count, so poisoning a platter never re-picks anybody's target. No geometry is touched.
+     * under a bed — never count, so poisoning a platter never re-picks anybody's target. No geometry and no stock is
+     * touched: a change only matters to players within {@link #OBSERVATION_RADIUS}, which {@link #valid} and
+     * {@link #observes} decide per player.
      * 重新读取 pos 处任务点公开且影响可用性的内容（餐盘公开提供什么、床是否被占用），并回答它是否变化。隐藏字段——
-     * 投毒者、床下的蝎子——永远不算，因此给餐盘下毒从不会让任何人重选目标。不涉及几何。
+     * 投毒者、床下的蝎子——永远不算，因此给餐盘下毒从不会让任何人重选目标。不涉及几何，也不改备货：变化只对
+     * OBSERVATION_RADIUS 以内的玩家有意义，由 valid 与 observes 按玩家判定。
      */
     public boolean refreshContents(BlockPos pos) {
         Long key = footprintIndex.get(pos.asLong());
@@ -258,7 +399,7 @@ public final class NavigationWorld {
         if (signature == point.contentSignature()) {
             return false;
         }
-        points.put(key, new TaskPoint(point.kind(), point.pos(), point.footprint(), signature));
+        points.put(key, new TaskPoint(point.kind(), point.pos(), point.footprint(), signature, point.stock()));
         return true;
     }
 
@@ -307,7 +448,7 @@ public final class NavigationWorld {
             long key = head.asLong();
             if (!points.containsKey(key)) {
                 addPoint(new TaskPoint(PointKind.BED, head, List.of(head, foot),
-                        contentSignature(PointKind.BED, head)));
+                        contentSignature(PointKind.BED, head), stockOf(PointKind.BED, head)));
             }
             return;
         }
@@ -315,7 +456,7 @@ public final class NavigationWorld {
             long key = pos.asLong();
             if (!points.containsKey(key)) {
                 addPoint(new TaskPoint(PointKind.PLATTER, pos.toImmutable(), List.of(pos.toImmutable()),
-                        contentSignature(PointKind.PLATTER, pos)));
+                        contentSignature(PointKind.PLATTER, pos), stockOf(PointKind.PLATTER, pos)));
             }
         }
     }
@@ -336,6 +477,13 @@ public final class NavigationWorld {
     private void removePoint(long key) {
         TaskPoint point = points.remove(key);
         if (point != null) {
+            for (Sightings seen : sightings.values()) {
+                for (Long2LongOpenHashMap byTask : seen.unusable) {
+                    if (byTask != null) {
+                        byTask.remove(key);
+                    }
+                }
+            }
             for (BlockPos footprint : point.footprint()) {
                 footprintIndex.remove(footprint.asLong(), key);
             }
@@ -396,11 +544,11 @@ public final class NavigationWorld {
                         if (!found.containsKey(key)) {
                             BlockPos foot = state.get(BedBlock.PART) == BedPart.HEAD
                                     ? immutable.offset(facing.getOpposite()) : immutable;
-                            found.put(key, new TaskPoint(PointKind.BED, head, List.of(head, foot), 0L));
+                            found.put(key, new TaskPoint(PointKind.BED, head, List.of(head, foot), 0L, 0));
                         }
                     } else if (state.getBlock() instanceof FoodPlatterBlock) {
                         found.putIfAbsent(immutable.asLong(),
-                                new TaskPoint(PointKind.PLATTER, immutable, List.of(immutable), 0L));
+                                new TaskPoint(PointKind.PLATTER, immutable, List.of(immutable), 0L, 0));
                     }
                 }
             }
@@ -424,22 +572,23 @@ public final class NavigationWorld {
         }
         for (TaskPoint point : found.values()) {
             addPoint(new TaskPoint(point.kind(), point.pos(), point.footprint(),
-                    contentSignature(point.kind(), point.pos())));
+                    contentSignature(point.kind(), point.pos()), stockOf(point.kind(), point.pos())));
         }
     }
 
     /**
-     * The public usability signature of a task point: for a bed, only whether anyone may sleep in it (not occupied,
-     * not the grey stained variant); for a platter, which kinds of publicly visible content it offers. The poisoner,
-     * a hidden scorpion and counts beyond usability never appear here. / 任务点的公开可用性签名：床只看是否有人能睡
-     * （未被占用、不是灰色污渍变体）；餐盘看它公开提供哪类内容。投毒者、隐藏的蝎子以及超出可用性的数量从不出现在这里。
+     * The public usability signature of a task point's live state: for a bed, only whether anyone may sleep in it
+     * right now (not occupied, not the grey stained variant); for a platter, which kinds of publicly visible content
+     * it offers right now. The poisoner, a hidden scorpion and counts beyond usability never appear here. Live state:
+     * read only for players within {@link #OBSERVATION_RADIUS} and for change detection, never for far players.
+     * 任务点实时状态的公开可用性签名：床只看此刻是否有人能睡（未被占用、不是灰色污渍变体）；餐盘看它此刻公开提供
+     * 哪类内容。投毒者、隐藏的蝎子以及超出可用性的数量从不出现在这里。属于实时状态：只为 OBSERVATION_RADIUS 以内的
+     * 玩家与变化检测读取，绝不用于远处的玩家。
      */
     private long contentSignature(PointKind kind, BlockPos pos) {
         if (kind == PointKind.BED) {
             BlockState state = world.getBlockState(pos);
-            boolean excluded = !(state.getBlock() instanceof BedBlock)
-                    || state.getBlock() instanceof SparkBedBlock bed
-                    && bed.variant() == SparkBedBlock.Variant.GREY_DIRTY
+            boolean excluded = !bedServesSleep(state)
                     || state.contains(BedBlock.OCCUPIED) && state.get(BedBlock.OCCUPIED);
             return excluded ? 0L : 1L;
         }
@@ -462,6 +611,44 @@ public final class NavigationWorld {
             signature = types ^ (eatable ? 1L : 0L) ^ (drinkable ? 2L : 0L);
         }
         return signature;
+    }
+
+    /**
+     * The task bits a point serves by fixed map facts: a bed of a sleepable kind serves SLEEP whoever lies in it; a
+     * plate serves what it was stocked with the first time this round's cache saw it ({@link #plateStock}).
+     * 任务点凭固定地图事实所服务任务的位集：可睡类别的床无论谁躺着都服务睡觉任务；餐盘服务本局缓存第一次见到它时的
+     * 备货（plateStock）。
+     */
+    private int stockOf(PointKind kind, BlockPos pos) {
+        if (kind == PointKind.BED) {
+            return bedServesSleep(world.getBlockState(pos)) ? taskBit(PlayerMoodComponent.Task.SLEEP) : 0;
+        }
+        long key = pos.asLong();
+        if (plateStock.containsKey(key)) {
+            return plateStock.get(key);
+        }
+        int stock = 0;
+        if (world.getBlockEntity(pos) instanceof BeveragePlateBlockEntity plate) {
+            for (ItemStack stored : plate.getStoredItems()) {
+                if (stored.getItem() instanceof CocktailItem) {
+                    stock |= taskBit(PlayerMoodComponent.Task.DRINK);
+                } else if (completesEatTask(stored)) {
+                    stock |= taskBit(PlayerMoodComponent.Task.EAT);
+                }
+            }
+        }
+        plateStock.put(key, stock);
+        return stock;
+    }
+
+    /** A bed block of a kind anyone may sleep in: every bed but the grey stained one. / 任何人都能睡的床：除灰色污渍床外的所有床。 */
+    private static boolean bedServesSleep(BlockState state) {
+        return state.getBlock() instanceof BedBlock
+                && !(state.getBlock() instanceof SparkBedBlock bed && bed.variant() == SparkBedBlock.Variant.GREY_DIRTY);
+    }
+
+    private static int taskBit(PlayerMoodComponent.Task task) {
+        return 1 << task.ordinal();
     }
 
     /**
@@ -564,10 +751,18 @@ public final class NavigationWorld {
                 ^ (jumpAllowed() ? 0x9E3779B97F4A7C15L : 0L);
     }
 
-    /** The player's real walking body: scaled standing dimensions and the step-height attribute. / 玩家的真实行走体型：缩放后的站立尺寸与台阶高度属性。 */
+    /**
+     * The player's real walking body: scaled standing dimensions and the step-height attribute. The half-width is
+     * clamped to {@link #MAX_HALF_WIDTH}: {@link TrainNavGrid} forgets and loads exactly one column either side of a
+     * cell, which covers every move only while the swept column stays inside one block. Only a scale attribute makes a
+     * player wider than a block; such a body is routed as if it were just under one block wide.
+     * 玩家的真实行走体型：缩放后的站立尺寸与台阶高度属性。半宽被限制在 MAX_HALF_WIDTH 以内：TrainNavGrid 的缓存失效与
+     * 加载检查恰好覆盖一格左右各一列，只有扫掠柱体不超出一格时才能涵盖所有移动。只有缩放属性会让玩家宽于一格；这样的
+     * 体型按略窄于一格的宽度规划路线。
+     */
     private Profile profile(ServerPlayerEntity player) {
         EntityDimensions dimensions = player.getDimensions(EntityPose.STANDING);
-        double width = Math.max(0.2, dimensions.width());
+        double width = Math.min(Math.max(0.2, dimensions.width()), MAX_HALF_WIDTH * 2.0);
         double height = Math.max(0.2, dimensions.height());
         double step = 0.6;
         EntityAttributeInstance stepAttribute = player.getAttributeInstance(EntityAttributes.GENERIC_STEP_HEIGHT);
@@ -611,9 +806,13 @@ public final class NavigationWorld {
 
     /**
      * Whether the goal is still honestly usable by this player, with no interaction ever performed: the task is
-     * still open, the point still exists with usable public content, and the standing spot is still a standable cell
-     * of the player's body with a clear interaction ray. / 该目标对该玩家是否仍然诚实可用（绝不试调用交互）：任务仍
-     * 未完成、任务点仍存在且有可用的公开内容、站位仍是该玩家体型可站立且交互射线畅通的格子。
+     * still open, the point still exists and still serves the task as far as this player can know (live state within
+     * {@link #OBSERVATION_RADIUS}, stock and own sightings beyond it; see {@link #usableFor}), and the standing spot is
+     * still a standable cell of the player's body with a clear interaction ray. A far player's goal therefore stays
+     * valid when someone takes it, until they come close enough to see. / 该目标对该玩家是否仍然诚实可用（绝不试调用
+     * 交互）：任务仍未完成、任务点仍存在且就这名玩家所能知道的而言仍提供该任务（OBSERVATION_RADIUS 以内看实时状态，以外看
+     * 备货与自己的目击记录；见 usableFor）、站位仍是该玩家体型可站立且交互射线畅通的格子。因此远处玩家的目标被别人占用时
+     * 仍然有效，直到他走近到能看见为止。
      */
     public boolean valid(ServerPlayerEntity player, Goal goal) {
         if (goal == null || !tasks(player).contains(goal.task())) {
@@ -858,8 +1057,75 @@ public final class NavigationWorld {
         return false;
     }
 
-    /** A goal point still offers this task to this player (per-player platter rules included). / 任务点对这名玩家仍提供该任务（含按玩家判定的餐盘规则）。 */
+    /**
+     * Whether a player standing here would see the live state of a task point at {@code pos}: their eye lies within
+     * {@link #OBSERVATION_RADIUS} of the block. For callers that react to a live change, so only players who could
+     * see it react. / 站在此处的玩家能否看到 pos 处任务点的实时状态：其眼睛在该方块 OBSERVATION_RADIUS 以内。供对实时
+     * 变化作出反应的调用方使用，使只有看得见的玩家才会反应。
+     */
+    public static boolean observes(ServerPlayerEntity player, BlockPos pos) {
+        return player.getEyePos().squaredDistanceTo(Vec3d.ofCenter(pos)) <= OBSERVATION_RADIUS * OBSERVATION_RADIUS;
+    }
+
+    /** {@link #observes} against any block of the point's footprint. / 对任务点足迹中任一方块做 observes 判定。 */
+    private static boolean observes(ServerPlayerEntity player, TaskPoint point) {
+        for (BlockPos footprint : point.footprint()) {
+            if (observes(player, footprint)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a goal point offers this task to this player, judged only by what the player can know. Within
+     * {@link #OBSERVATION_RADIUS} the live state decides, and what the player saw is remembered; farther away the
+     * point's stock decides, unless the player saw it unusable within the last {@link #SIGHTING_MEMORY_TICKS}. Used by
+     * every choice and revalidation of a target ({@link #valid}, {@link #arrived}, the query's goal test), so no path
+     * reads a far bed's occupant or a far plate's current contents.
+     * 任务点是否向这名玩家提供该任务，只按玩家能知道的判断。在 OBSERVATION_RADIUS 以内由实时状态决定，并记住玩家看到的
+     * 情况；更远处由该点的备货决定，除非玩家在最近 SIGHTING_MEMORY_TICKS 内看到它不可用。目标的每次选择与重核（valid、
+     * arrived、查询的目标判定）都经过这里，因此没有任何路径会读取远处床上的人或远处餐盘的当前内容。
+     */
     private boolean usableFor(TaskPoint point, PlayerMoodComponent.Task task, ServerPlayerEntity player) {
+        long key = point.pos().asLong();
+        long now = world.getServer().getTicks();
+        Sightings seen = sightings.get(player.getUuid());
+        if (observes(player, point)) {
+            boolean usable = usableNow(point, task, player);
+            if (!usable) {
+                if (seen == null) {
+                    seen = new Sightings();
+                    sightings.put(player.getUuid(), seen);
+                }
+                seen.of(task).put(key, now);
+            } else if (seen != null) {
+                seen.of(task).remove(key);
+            }
+            return usable;
+        }
+        if ((point.stock() & taskBit(task)) == 0) {
+            return false;
+        }
+        if (seen != null) {
+            Long2LongOpenHashMap byTask = seen.of(task);
+            if (byTask.containsKey(key)) {
+                if (now - byTask.get(key) < SIGHTING_MEMORY_TICKS) {
+                    return false;
+                }
+                byTask.remove(key);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The live answer, for a player who can see the point: the bed is a sleepable kind and nobody lies in it; the
+     * plate holds something completing the task that the player does not already carry (Wathe refuses a second
+     * serving of a kind already carried). / 实时答案，供看得见该点的玩家使用：床是可睡类别且无人躺着；餐盘放着能完成
+     * 该任务、而玩家尚未携带的东西（Wathe 拒绝再给已携带的同类物品）。
+     */
+    private boolean usableNow(TaskPoint point, PlayerMoodComponent.Task task, ServerPlayerEntity player) {
         if (point.kind() == PointKind.BED) {
             return task == PlayerMoodComponent.Task.SLEEP && contentSignature(point.kind(), point.pos()) != 0L;
         }
@@ -973,6 +1239,11 @@ public final class NavigationWorld {
         private record DoorCost(int rooms, int trains) {
         }
 
+        /** Memo marker of a move a door blocks; never returned. / 被门阻挡的移动在记忆表中的标记；从不返回。 */
+        private static final DoorCost BLOCKED = new DoorCost(-1, -1);
+        /** Moves reach at most one block on each axis: 3 × 3 × 3 offsets. / 移动在每个轴上最多跨一格：3 × 3 × 3 种偏移。 */
+        private static final int MOVE_SLOTS = 27;
+
         private final ServerPlayerEntity player;
         private final Profile profile;
         private final TrainNavGrid grid;
@@ -1005,8 +1276,14 @@ public final class NavigationWorld {
                 new it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap();
         /** Cell → settled labels, for dominance pruning. / 格子 → 已定居标签，用于支配剪枝。 */
         private final Long2ObjectOpenHashMap<List<Label>> settledLabels = new Long2ObjectOpenHashMap<>();
-        /** Directed cell edge → its limited-opening cost (null for blocked edges), valid within one query's consistent world. / 有向格边 → 其受限开门花费（被阻挡的边为 null），在一个查询的一致世界内有效。 */
-        private final Long2ObjectOpenHashMap<DoorCost> edgeCosts = new Long2ObjectOpenHashMap<>();
+        /**
+         * Source cell → the limited-opening cost of each move out of it, indexed by {@link #moveSlot} (null: not yet
+         * computed; {@link #BLOCKED}: a door the player cannot pass), valid within one query's consistent world.
+         * Keyed exactly: a move is a source cell plus a one-block offset, so no two edges can ever share an entry.
+         * 源格 → 从它出发的每次移动的受限开门花费，按 moveSlot 索引（null：尚未计算；BLOCKED：玩家无法穿过的门），在一个
+         * 查询的一致世界内有效。键是精确的：一次移动就是源格加一格以内的偏移，任何两条边都不可能共用一项。
+         */
+        private final Long2ObjectOpenHashMap<DoorCost[]> edgeCosts = new Long2ObjectOpenHashMap<>();
         /** Directed node edge → canonical doorway representatives its body sweep overlaps. / 有向节点边 → 其身体扫掠重叠的规范门口代表位置。 */
         private final Long2ObjectOpenHashMap<List<BlockPos>> edgeDoorways = new Long2ObjectOpenHashMap<>();
         /** Directed node edge → exact leaf positions its body sweep overlaps. / 有向节点边 → 其身体扫掠重叠的真实门扇位置。 */
@@ -1050,11 +1327,18 @@ public final class NavigationWorld {
             // 预解析全图每个点，大量并发查询会瞬间击穿共享 tick 预算。
         }
 
-        /** The opaque id of a state, minting it on first sight. / 状态的不透明 id，首次见到时铸造。 */
+        /**
+         * The opaque id of a state, minting it on first sight. Ids are sequential from 1 and stay below 2^32, which
+         * makes {@link #nodeEdgeKey} exact. / 状态的不透明 id，首次见到时铸造。id 从 1 起顺序递增且保持在 2^32 以下，
+         * 这使 nodeEdgeKey 是精确的。
+         */
         private long nodeId(NodeState state) {
             Long existing = stateIds.get(state);
             if (existing != null) {
                 return existing;
+            }
+            if (nextNodeId > 0xFFFFFFFFL) {
+                throw new IllegalStateException("Navigation query minted too many states");
             }
             long id = nextNodeId++;
             stateIds.put(state, id);
@@ -1149,11 +1433,19 @@ public final class NavigationWorld {
          * Whether this exact cell is an honest interaction spot of the point for a wanted task: the point offers the
          * task to this player, and standing in this cell the interaction ray reaches the point. Only the cell the
          * search actually popped is ever tested — one ray per cell per point at most — so goal judgement can never
-         * blow the tick budget no matter how large the map is. / 本格是否为该点对某个被需要任务的诚实交互点：该点确实
-         * 向这名玩家提供此任务，且站在这格时交互射线能够到该点。只有搜索真正弹出的格子才会被测试——每格每点最多一条
-         * 射线——因此无论地图多大，目标判定绝不会击穿 tick 预算。
+         * blow the tick budget no matter how large the map is. The pure distance test runs first: most points the
+         * buckets gather are out of reach of this cell, and rejecting them must not cost a block-entity read and an
+         * inventory scan each. / 本格是否为该点对某个被需要任务的诚实交互点：该点确实向这名玩家提供此任务，且站在
+         * 这格时交互射线能够到该点。只有搜索真正弹出的格子才会被测试——每格每点最多一条射线——因此无论地图多大，目标
+         * 判定绝不会击穿 tick 预算。纯距离测试最先执行：空间桶聚集的大多数点都在本格触及范围之外，拒绝它们不应各自
+         * 付出一次方块实体读取与一次背包扫描。
          */
         private @Nullable Goal resolvePointGoal(TaskPoint point, long cell) {
+            Vec3d standing = positionOfCell(cell);
+            Vec3d eye = new Vec3d(standing.x, standing.y + profile.eyeHeight(), standing.z);
+            if (eye.squaredDistanceTo(Vec3d.ofCenter(point.pos())) > REACH * REACH) {
+                return null;
+            }
             PlayerMoodComponent.Task task;
             if (preferredPoint != null) {
                 task = preferredTask;
@@ -1165,8 +1457,6 @@ public final class NavigationWorld {
             if (task == null || !usableFor(point, task, player)) {
                 return null;
             }
-            Vec3d standing = positionOfCell(cell);
-            Vec3d eye = new Vec3d(standing.x, standing.y + profile.eyeHeight(), standing.z);
             if (!interactionClear(player, eye, point)) {
                 return null;
             }
@@ -1191,6 +1481,15 @@ public final class NavigationWorld {
          * connects there is no legal start, and the search simply never begins.
          * 起点格：玩家真实脚部位置无需穿过任何实心就能滑入的最近可站立格——绝不穿过 snap 恰好够到的薄墙。没有任何
          * 候选能连通时就没有合法起点，搜索也就不会开始。
+         *
+         * <p>This runs inside one scheduler work unit and again on every re-queue, so it is bounded: only the
+         * {@link #START_CANDIDATES} nearest standable cells are tried, each with one straight body sweep and no
+         * neighbour detour. The feet almost always stand in or right beside the nearest cell, where a straight slide
+         * is clear. With no clear slide the query reports no start, and the service tries again once the player has
+         * moved or the world changed.
+         * 它在一个调度工作单元内执行，且每次重新排队都会再执行，因此有界：只尝试最近的 START_CANDIDATES 个可站立格，
+         * 每个只做一次直线身体扫掠，不绕经邻格。脚几乎总是站在最近格之内或紧邻处，直线滑入畅通。没有畅通的滑入时查询
+         * 报告无起点，服务会在玩家移动或世界变化后再试。</p>
          */
         private long findStart(ServerPlayerEntity player) {
             Vec3d feet = player.getPos();
@@ -1219,8 +1518,10 @@ public final class NavigationWorld {
                 }
             }
             candidates.sort((a, b) -> Double.compare(distances.get(a), distances.get(b)));
-            for (long cell : candidates) {
-                if (connectsToCell(player, profile, grid, doorMemo, feet, cell)) {
+            for (int i = 0; i < Math.min(START_CANDIDATES, candidates.size()); i++) {
+                long cell = candidates.get(i);
+                Vec3d target = new Vec3d(TrainNavGrid.x(cell) + 0.5, grid.floor(cell), TrainNavGrid.z(cell) + 0.5);
+                if (sweepClear(player, profile, doorMemo, feet, target)) {
                     return cell;
                 }
             }
@@ -1336,7 +1637,7 @@ public final class NavigationWorld {
                 return true;
             }
             long cell = state.cell();
-            boolean complete = grid.allAroundLoaded(cell);
+            boolean complete = aroundLoadedInArea(cell);
 
             grid.neighbors(cell, (destination, cost) -> {
                 DoorCost doorCost = doorCost(cell, destination);
@@ -1363,6 +1664,28 @@ public final class NavigationWorld {
         }
 
         /**
+         * Whether every column this cell's moves can read is loaded, counting only columns inside the area: cells
+         * outside it are never standable and no move inside reads them, so an unloaded chunk just past the edge must
+         * not hold a goal back as "waiting for terrain" forever. The grid's own {@link TrainNavGrid#allAroundLoaded}
+         * also counts those outer columns and stays as it is, since it only decides what the grid may cache.
+         * 本格的移动可能读取的各列是否都已加载，只计游玩区内的列：区外的格子永远不可站立，区内的移动也从不读取它们，
+         * 因此紧贴边缘之外的未加载区块不得让目标永远停在"等待地形"。网格自身的 allAroundLoaded 也计入这些外侧列且保持
+         * 不变，因为它只决定网格可以缓存什么。
+         */
+        private boolean aroundLoadedInArea(long cell) {
+            int cx = TrainNavGrid.x(cell);
+            int cz = TrainNavGrid.z(cell);
+            for (int x = Math.max(minX, cx - 1); x <= Math.min(maxX, cx + 1); x++) {
+                for (int z = Math.max(minZ, cz - 1); z <= Math.min(maxZ, cz + 1); z++) {
+                    if (!isColumnLoaded(x, z)) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        /**
          * The limited-opening cost of one move, or null when a door the player cannot pass intersects the swept
          * body. The door positions are the exact blocks the move's sweep volume overlaps — the same volume the
          * grid's collision test uses — so a door merely adjacent to the corridor never blocks it. Entering a
@@ -1372,13 +1695,45 @@ public final class NavigationWorld {
          * 规范门口计费一次（双开门是一道门，无论路径跨过哪扇门扇）；在门口内移动或离开门口不计费。
          */
         private @Nullable DoorCost doorCost(long from, long to) {
-            long packed = from * 0x9E3779B97F4A7C15L + to * 0xC2B2AE3D27D4EB4FL + 0x165667B19E3779F9L;
-            if (edgeCosts.containsKey(packed)) {
-                return edgeCosts.get(packed);
+            int slot = moveSlot(from, to);
+            if (slot < 0) {
+                return computeDoorCost(from, to);
             }
-            DoorCost cost = computeDoorCost(from, to);
-            edgeCosts.put(packed, cost);
-            return cost;
+            DoorCost[] costs = edgeCosts.get(from);
+            if (costs == null) {
+                costs = new DoorCost[MOVE_SLOTS];
+                edgeCosts.put(from, costs);
+            }
+            DoorCost cost = costs[slot];
+            if (cost == null) {
+                DoorCost computed = computeDoorCost(from, to);
+                cost = computed == null ? BLOCKED : computed;
+                costs[slot] = cost;
+            }
+            return cost == BLOCKED ? null : cost;
+        }
+
+        /**
+         * The index of the offset from {@code from} to {@code to} among the 27 one-block moves, or -1 when the cells
+         * are farther apart (never produced by the grid; computed without a memo then). / from 到 to 的偏移在 27 种
+         * 一格移动中的序号；两格相距更远时为 -1（网格从不产生；此时不经记忆直接计算）。
+         */
+        private static int moveSlot(long from, long to) {
+            int dx = TrainNavGrid.x(to) - TrainNavGrid.x(from);
+            int dy = TrainNavGrid.y(to) - TrainNavGrid.y(from);
+            int dz = TrainNavGrid.z(to) - TrainNavGrid.z(from);
+            if (Math.abs(dx) > 1 || Math.abs(dy) > 1 || Math.abs(dz) > 1) {
+                return -1;
+            }
+            return (dx + 1) * 9 + (dy + 1) * 3 + dz + 1;
+        }
+
+        /**
+         * Exact key of a directed node edge: node ids are minted sequentially below 2^32 ({@link #nodeId}), so the
+         * two halves never overlap. / 有向节点边的精确键：节点 id 顺序铸造且小于 2^32（nodeId），两半永不重叠。
+         */
+        private static long nodeEdgeKey(long fromNode, long toNode) {
+            return fromNode << 32 | toNode & 0xFFFFFFFFL;
         }
 
         /** The directed-edge cost computation behind the memo. / 记忆化背后的有向边代价计算。 */
@@ -1489,7 +1844,7 @@ public final class NavigationWorld {
          * 已开门正是后续重核必须复查的通行权限。每条边有界且按查询记忆，因此分批构建路线证明绝不重扫世界。
          */
         public List<BlockPos> doorways(long fromNode, long toNode) {
-            long packed = fromNode * 0x9E3779B97F4A7C15L + toNode * 0xC2B2AE3D27D4EB4FL;
+            long packed = nodeEdgeKey(fromNode, toNode);
             if (edgeDoorways.containsKey(packed)) {
                 return edgeDoorways.get(packed);
             }
@@ -1521,7 +1876,7 @@ public final class NavigationWorld {
          * 的哪一扇，而只重核规范门扇的证明可能错误许可一条真实跨扇门扇关闭卡死的路线。与门口列表同样的记忆化与有界性。
          */
         public List<BlockPos> doorLeafPositions(long fromNode, long toNode) {
-            long packed = fromNode * 0x9E3779B97F4A7C15L + toNode * 0xC2B2AE3D27D4EB4FL;
+            long packed = nodeEdgeKey(fromNode, toNode);
             if (edgeLeaves.containsKey(packed)) {
                 return edgeLeaves.get(packed);
             }
@@ -1605,7 +1960,7 @@ public final class NavigationWorld {
          * 绝不会变成逐帧世界查询。
          */
         public List<Vec3d> segment(long fromNode, long toNode) {
-            long packed = fromNode * 0x9E3779B97F4A7C15L + toNode * 0xC2B2AE3D27D4EB4FL;
+            long packed = nodeEdgeKey(fromNode, toNode);
             List<Vec3d> memo = segmentMemo.get(packed);
             if (memo != null) {
                 return memo;

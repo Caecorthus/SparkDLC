@@ -6,18 +6,27 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.Arrays;
 
 /**
- * Walkable-cell grid of the train for the Partygoer, built lazily from collision boxes. Vanilla pathfinding cannot be
- * used: it only knows vanilla doors and treats every non-full block (windows, railings, wall panels) as walkable.
- * 派对客使用的列车可行走网格，按碰撞箱懒加载。不能用原版寻路：它只认识原版门，并把所有非整格方块（车窗、栏杆、墙板）当成可走。
+ * Walkable-cell grid of the train, built lazily from collision boxes. The Partygoer hunts on it with its own fixed
+ * body ({@link #PARTYGOER_BODY}); task navigation builds one instance per player body (scaled width, height and step).
+ * Each instance evaluates exactly one {@link Body}, and its caches are its own. Vanilla pathfinding cannot be used: it
+ * only knows vanilla doors and treats every non-full block (windows, railings, wall panels) as walkable.
+ * 列车的可行走网格，按碰撞箱懒加载。派对客用自己固定的体型（PARTYGOER_BODY）在上面追人；任务导航按每种玩家体型（缩放后
+ * 的宽度、高度与台阶）各建一个实例。每个实例只求值一个 Body，缓存归实例自有。不能用原版寻路：它只认识原版门，并把所有
+ * 非整格方块（车窗、栏杆、墙板）当成可走。
  *
- * <p>A cell is the block holding the feet. It is standable when the centre column (0.6 wide, like a player) has a floor
- * no higher than a slab inside the block, or a full-height top just below it, and 1.8 blocks of clear headroom above
- * that floor. A move between neighbouring cells sweeps the same 0.6-wide column from centre to centre, so thin panels on
- * a shared face and diagonal corner cuts are caught. Doors never collide, train doors included (the Partygoer opens them
- * all). Rises above a step (0.6) are only allowed on stairs.
- * 单元格是脚所在的方块。中心柱（与玩家同宽 0.6）在本格内有不高于台阶板的地面，或下方方块顶面接近整格，且地面以上 1.8 格无遮挡时可站立。
- * 相邻格之间的移动从中心到中心扫掠同样宽 0.6 的柱体，因此能识别公共面上的薄墙板与斜向切角。门不产生碰撞，列车外门也一样（派对客全都推得
- * 开）。超过一级台阶（0.6）的上升只允许在楼梯上。</p>
+ * <p>A cell is the block holding the feet. It is standable when the centre column (as wide as the body: 0.6 for the
+ * Partygoer, like a player) has a floor no higher than a slab inside the block, or a full-height top just below it, and
+ * the body's height of clear headroom above that floor (1.8 for the Partygoer). A move between neighbouring cells sweeps
+ * the same column from centre to centre, so thin panels on a shared face and diagonal corner cuts are caught. Doors never
+ * collide, train doors included: the Partygoer opens them all, and task navigation decides each door per player on top
+ * of the grid. Rises above the body's step (0.6 for the Partygoer) are only allowed on stairs. The one-column reach of
+ * {@link #invalidate(int, int, int)}, {@link #forgetMovesAround} and the loaded checks assumes the body's half-width is
+ * at most half a block; callers with wider bodies clamp them.
+ * 单元格是脚所在的方块。中心柱（与体型同宽：派对客为 0.6，与玩家相同）在本格内有不高于台阶板的地面，或下方方块顶面接近
+ * 整格，且地面以上有体型高度的净空（派对客为 1.8）时可站立。相邻格之间的移动从中心到中心扫掠同样的柱体，因此能识别公共面
+ * 上的薄墙板与斜向切角。门不产生碰撞，列车外门也一样：派对客全都推得开，任务导航则在网格之上按玩家逐扇判定。超过体型台阶
+ * 高度（派对客为 0.6）的上升只允许在楼梯上。invalidate、forgetMovesAround 与加载检查只覆盖左右各一列，前提是体型半宽不超过
+ * 半格；体型更宽的调用方自行限制。</p>
  *
  * <p>Ladders, the way a player uses them: a ladder block with headroom is a cell even in mid-air (feet on its bottom,
  * holding the rung), and so is the block just above the top rung (feet level with the top of the ladder). It climbs
@@ -37,8 +46,9 @@ public final class TrainNavGrid {
      */
     public static final Body PARTYGOER_BODY = new Body(HALF_WIDTH, HEIGHT, STEP);
     /**
-     * Path cost of one block climbed, about its hunting speed over the ladder speed, so a walk round is preferred.
-     * 每爬一格的路径代价，约为追人速度与爬梯速度之比，能绕着走就不爬。
+     * Path cost of one block climbed, about the Partygoer's hunting speed over the ladder speed, so a walk round is
+     * preferred; every body of the grid uses it. / 每爬一格的路径代价，约为派对客追人速度与爬梯速度之比，能绕着走就不爬；
+     * 网格的所有体型都使用它。
      */
     public static final double CLIMB_COST = 2.5;
     private static final double SLAB_MAX = 0.5625;
@@ -230,9 +240,9 @@ public final class TrainNavGrid {
     // ---- Moving / 移动 ----
 
     /**
-     * Whether the Partygoer can walk (or climb) from cell a to the neighbouring cell b (at most one block apart on each
-     * axis).
-     * 派对客能否从 a 走（或爬）到相邻的 b（每个轴最多相差一格）。
+     * Whether this grid's body can walk (or climb) from cell a to the neighbouring cell b (at most one block apart on
+     * each axis).
+     * 本网格的体型能否从 a 走（或爬）到相邻的 b（每个轴最多相差一格）。
      */
     public boolean canMove(int ax, int ay, int az, int bx, int by, int bz) {
         double fa = floor(ax, ay, az);
@@ -395,8 +405,13 @@ public final class TrainNavGrid {
 
     /**
      * Forget what depends on the block at (x, y, z), e.g. one half of a chopped-down door. A cell's floor reads its own
-     * column from one block below to two above; its moves read the columns next to it from two below to three above.
-     * 忘掉依赖 (x, y, z) 处方块的缓存，例如被拆门的一半。一格的地面读取本列下方一格到上方两格；其移动读取相邻各列下方两格到上方三格。
+     * column from one block below to ceil(body height) above; its moves read the columns next to it from two below to
+     * ceil(body height) + 1 above. So the floors of this column from ceil(height) rows below to one row above are
+     * forgotten, and the moves of the 3 × 3 columns around it from ceil(height) + 1 rows below to two rows above. For the
+     * Partygoer's 1.8-high body that is two below to one above, and three below to two above.
+     * 忘掉依赖 (x, y, z) 处方块的缓存，例如被拆门的一半。一格的地面读取本列下方一格到上方 ceil(体型高度) 格；其移动读取相邻
+     * 各列下方两格到上方 ceil(体型高度) + 1 格。因此忘掉本列从下方 ceil(高度) 行到上方一行的地面，以及周围 3 × 3 列从下方
+     * ceil(高度) + 1 行到上方两行的移动。对派对客 1.8 高的体型，即下方两行到上方一行，以及下方三行到上方两行。
      */
     public void invalidate(int x, int y, int z) {
         boxCache.remove(key(x, y, z));

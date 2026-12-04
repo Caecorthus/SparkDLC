@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.client.navigation;
 
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.occlusion.SmokeOutlineMask;
 import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
@@ -483,6 +485,15 @@ public final class TaskNavigationOutlines {
      * destroyProgress 边界、有条件的后处理链之后：剪影已绘制而实体描边未运行链时，按原版的方式补运行——模糊
      * 后处理、随后重新绑定主帧缓冲——并以烟雾 Mixin 包住原版调用的同一方式让烟雾遮罩包住这次调用。没有烟时
      * 遮罩钩子是空操作，因此无烟的帧不产生额外开销。
+     *
+     * <p>The chain's passes leave a viewport the size of the outline target (the window), and the re-bind does not
+     * set one. Vanilla's own invocation has the same effect, but it sits in {@code render}'s bytecode, where the
+     * scope's picture-in-picture pass puts its lens viewport back after every {@code beginWrite}; this call does not,
+     * so the viewport found here is saved and restored around it — the window's in the main pass, the lens's in the
+     * lens pass.
+     * 后处理链的各个通道会留下描边目标（窗口）大小的视口，而重新绑定并不设置视口。原版自己的调用效果相同，但它位于
+     * {@code render} 的字节码中，瞄准镜画中画渲染会在其中每次 {@code beginWrite} 之后恢复镜内视口；这里的调用不在其中，
+     * 因此在调用前后保存并恢复此处的视口——主渲染中是窗口视口，镜内渲染中是镜内视口。</p>
      */
     public static void finishOutlines(net.minecraft.client.gl.PostEffectProcessor postProcessor) {
         if (!drew || chainRan) {
@@ -495,10 +506,15 @@ public final class TaskNavigationOutlines {
         if (postProcessor == null || framebuffer == null || tickCounter == null || client.getFramebuffer() == null) {
             return;
         }
+        int viewportX = GlStateManager.Viewport.getX();
+        int viewportY = GlStateManager.Viewport.getY();
+        int viewportWidth = GlStateManager.Viewport.getWidth();
+        int viewportHeight = GlStateManager.Viewport.getHeight();
         SmokeOutlineMask.beforeOutlinePost(framebuffer);
         postProcessor.render(tickCounter.getLastFrameDuration());
         SmokeOutlineMask.afterOutlinePost(framebuffer);
         client.getFramebuffer().beginWrite(false);
+        RenderSystem.viewport(viewportX, viewportY, viewportWidth, viewportHeight);
     }
 
     /**

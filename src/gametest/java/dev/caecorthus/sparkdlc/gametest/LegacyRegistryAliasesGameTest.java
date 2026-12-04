@@ -73,12 +73,15 @@ public final class LegacyRegistryAliasesGameTest implements FabricGameTest {
      * counts are exact: a check below cannot pass by looking at nothing, and a registry kind added to the table has
      * to be added here, with its save and command lookups covered. An entry the mod removed loses its row:
      * {@code sparkstrength:item.m67.throw} went with the M67 throw sound (owner 2026-12-03: the M67 has no striker).
+     * An id the fused mod itself renames after publishing it gains a row: {@code sparkdlc:usec_rifle} became
+     * {@code sparkdlc:axmc} (owner 2026-12-04).
      * 对照表中的注册表种类及其行数。对照表是历史记录（五个模组曾用的 id），所以行数是精确的：下面的检查不会因为什么都没看而
      * 通过；表里新增注册表种类时必须在此登记，并覆盖它的存档查找与命令查找。模组删除的条目连同其行一起去掉：
      * {@code sparkstrength:item.m67.throw} 随 M67 投出声一起删除（所有者 2026-12-03：M67 没有撞针）。
+     * 融合后的模组自己改名已发布的 id 时增加一行：{@code sparkdlc:usec_rifle} 改为 {@code sparkdlc:axmc}（所有者 2026-12-04）。
      */
     private static final Map<String, Integer> REGISTRY_KIND_ROWS = Map.of(
-            "item", 131, "block", 5, "entity_type", 27, "sound_event", 101, "data_component_type", 10,
+            "item", 132, "block", 5, "entity_type", 27, "sound_event", 101, "data_component_type", 10,
             "mob_effect", 4, "particle_type", 4, "armor_material", 2, "creative_mode_tab", 2);
     /**
      * A value for each old data component type that no item carries by default, so the component can be saved under

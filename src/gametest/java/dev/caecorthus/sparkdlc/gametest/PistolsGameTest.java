@@ -35,7 +35,7 @@ public final class PistolsGameTest implements FabricGameTest {
             "sparkdlc:double_barrel_shotgun",
             "sparkdlc:m1903a4",
             "sparkdlc:m16a4",
-            "sparkdlc:usec_rifle",
+            "sparkdlc:axmc",
             "sparkdlc:m32a1",
             "sparkdlc:anti_tank_launcher",
             "sparkdlc:taser",

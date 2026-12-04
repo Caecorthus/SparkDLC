@@ -170,7 +170,7 @@ final class SparkCivilianScenes {
         for (String id : List.of("sparkdlc:fishing_rod", "sparkdlc:salmon", "sparkdlc:key_fish")) {
             item(id, scene("sparkdlc/civ_tray_cabin", SparkCivilianScenes::fisher));
         }
-        for (String id : List.of("sparkdlc:usec_rifle", "sparkdlc:usec_338_fmj", "sparkdlc:usec_338_ap")) {
+        for (String id : List.of("sparkdlc:axmc", "sparkdlc:usec_338_fmj", "sparkdlc:usec_338_ap")) {
             item(id, scene("sparkdlc/civ_sniper_wall", SparkCivilianScenes::usec));
         }
         for (String id : List.of("sparkdlc:taser", "sparkdlc:shock_device")) {
@@ -1474,7 +1474,7 @@ final class SparkCivilianScenes {
      * FMJ、AP、FMJ；装上的弹匣也会显示在手持模型上（UsecModelPredicates）。
      */
     private static ItemStack loadedRifle() {
-        ItemStack rifle = stack("sparkdlc:usec_rifle");
+        ItemStack rifle = stack("sparkdlc:axmc");
         // Bottom to top; the top round chambers after each shot (UsecMagazineContents). 自下而上；每次开火后顶部那发上膛。
         NbtList magazine = new NbtList();
         magazine.add(NbtString.of("fmj"));

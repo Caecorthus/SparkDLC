@@ -21,7 +21,15 @@ public final class UsecRules {
     public static final int COLOR = 0xC8A96A;
 
     // ---- Items ----
-    public static final Identifier RIFLE_ITEM_ID = SparkDLC.id("usec_rifle");
+    /**
+     * The AXMC: {@code sparkdlc:axmc} since 2026-12-04 (owner). Its earlier ids {@code sparkdlc:usec_rifle} and
+     * {@code sparkwitch:usec_rifle} are aliases from {@code legacy-ids.tsv}, so saved stacks still load; the classes
+     * keep the USEC names, and the rifle's sound, payload and replay ids keep {@code usec_rifle}.
+     * AXMC：自 2026-12-04 起为 {@code sparkdlc:axmc}（所有者）。此前的 {@code sparkdlc:usec_rifle} 与
+     * {@code sparkwitch:usec_rifle} 由 {@code legacy-ids.tsv} 设为别名，已保存的物品堆照常加载；类名沿用 USEC，
+     * 步枪的声音、网络包与回放 id 仍保留 {@code usec_rifle}。
+     */
+    public static final Identifier RIFLE_ITEM_ID = SparkDLC.id("axmc");
     public static final Identifier MAGAZINE_ITEM_ID = SparkDLC.id("usec_magazine");
     public static final Identifier FMJ_ITEM_ID = SparkDLC.id("usec_338_fmj");
     public static final Identifier AP_ITEM_ID = SparkDLC.id("usec_338_ap");

@@ -35,7 +35,7 @@ public final class MurderSenseAbility {
             SparkDLC.id("ceremonial_sword"),
             SparkDLC.id("fire_poker"),
             // USEC AXMC (outside wathe:guns, so it needs its own entry). / USEC 的 AXMC（不在 wathe:guns 中，需单独列出）。
-            SparkDLC.id("usec_rifle"),
+            SparkDLC.id("axmc"),
             // Sphinx Hao "手"枪 (outside wathe:guns, so it needs its own entry). / 狮身豪“手”枪（不在 wathe:guns 中，需单独列出）。
             SparkDLC.id("sphinx_hao_hand_gun"),
             // Sniper M1903A4 (outside wathe:guns, so it needs its own entry). / 狙击手 M1903A4（不在 wathe:guns 中，需单独列出）。

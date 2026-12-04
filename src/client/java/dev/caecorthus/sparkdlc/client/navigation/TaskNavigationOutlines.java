@@ -134,9 +134,13 @@ public final class TaskNavigationOutlines {
     /**
      * {@code WorldRenderer#render} HEAD: remembers what the silhouette pass needs (camera position and the tick
      * counter — both method parameters, never captured locals) and decides whether the goal is a block target in a
-     * drawable state this frame.
+     * drawable state this frame. Nothing is armed while the entity-outline framebuffer is missing: vanilla leaves
+     * both it and the {@code entity_outline} post chain null when that shader fails to load, and an outline layer
+     * drawn then would bind the missing framebuffer. Unarmed, the later steps of the pass do nothing.
      * {@code WorldRenderer#render} HEAD：记录剪影渲染所需的内容（相机位置与 tick 计数器——都是方法参数，绝非捕获的局部
-     * 变量），并判断本帧目标是否处于可绘制的方块目标状态。
+     * 变量），并判断本帧目标是否处于可绘制的方块目标状态。实体描边帧缓冲缺失时不进入就绪状态：{@code entity_outline}
+     * 着色器加载失败时，原版会把它与该后处理链都留为 null，此时绘制描边图层会绑定不存在的帧缓冲。未就绪时本次渲染的
+     * 后续步骤什么都不做。
      */
     public static void beginPass(Camera camera, RenderTickCounter tickCounter) {
         armed = false;
@@ -144,6 +148,9 @@ public final class TaskNavigationOutlines {
         chainRan = false;
         passTickCounter = tickCounter;
         MinecraftClient client = MinecraftClient.getInstance();
+        if (client.worldRenderer == null || client.worldRenderer.getEntityOutlinesFramebuffer() == null) {
+            return;
+        }
         if (!visible(client)) {
             return;
         }

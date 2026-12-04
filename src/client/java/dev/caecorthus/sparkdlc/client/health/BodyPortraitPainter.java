@@ -116,13 +116,13 @@ public final class BodyPortraitPainter {
      * what is under it, which outlines it on any skin; then the pictogram. The white-on-black sprites
      * ({@link BodyConditionMarks#whiteOnBlack}) are used as masks: the outline darkens by the sprite's colour
      * ({@code dst * (1 - src)}) and the pictogram is added ({@code dst + src}), so their black adds and takes away
-     * nothing. The fracture sprites (coloured) and vigor's (white) are drawn on transparent and go by their alpha. The
-     * textures themselves (and the HUD's effect icons) stay as drawn. Destination alpha is left alone.
+     * nothing (their black has zero alpha since 2026-12-04, which a mask does not read). The fracture sprites (coloured)
+     * and vigor's (white) are drawn on transparent and go by their alpha. Destination alpha is left alone.
      * 在所有部位的叠加色之后把伤病图标画到各自部位上，使部位不会盖住相邻部位的图标；使用各效果自己的状态效果精灵，缩放到各自的槽位，
      * 不画底色（所有者 2026-12-01：正面像上不需要黑底）：先把图形本身向四个方向各偏移 1 像素、压暗其下方，从而在任何皮肤上勾出轮廓；
      * 再画图形。黑底白图的精灵（{@link BodyConditionMarks#whiteOnBlack}）作为遮罩使用：轮廓按精灵颜色压暗（{@code dst * (1 - src)}），
-     * 图形以相加方式绘制（{@code dst + src}），因此其黑色既不增加也不减少任何东西。骨折精灵（彩色）与活力精灵（白色）为透明底，
-     * 按其 alpha 处理。贴图本身（以及 HUD 的效果图标）保持原样。目标 alpha 不变。
+     * 图形以相加方式绘制（{@code dst + src}），因此其黑色既不增加也不减少任何东西（自 2026-12-04 起其黑色 alpha 为 0，遮罩不读取
+     * alpha）。骨折精灵（彩色）与活力精灵（白色）为透明底，按其 alpha 处理。目标 alpha 不变。
      */
     private static void paintMarks(DrawContext context, int originX, int originY, int scale, Portrait portrait) {
         if (portrait.marks().isEmpty()) {

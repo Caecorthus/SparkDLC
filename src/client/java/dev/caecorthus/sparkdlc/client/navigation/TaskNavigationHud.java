@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
+import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.index.WatheBlocks;
 import dev.doctor4t.wathe.index.WatheItems;
 import net.minecraft.client.MinecraftClient;
@@ -43,12 +44,14 @@ import net.minecraft.util.math.MathHelper;
  * 平移到恰好避开该区块；只有连窄刻度带都放不下时才移到该区块下方。其上缘同样始终低于顶部正中的回合计时与抑郁倒计时。
  * 目标图标及其距离始终位于刻度带的横向范围内，因此刻度带的矩形就是整个罗盘的范围。</p>
  *
- * <p>Like every {@code HudRenderCallback} row in this mod it steps aside with F1 and with any open screen. The special
+ * <p>Like every {@code HudRenderCallback} row in this mod it steps aside with F1, with any open screen and while the
+ * map hides the HUD (Wathe's {@code hasHud()}, set by {@code /wathe:setVisual hud false}). The special
  * states (the true Blind role, a blindness effect, death, feigned death in spectator mode, a remote viewpoint camera)
  * hide it the same tick they appear, before the server's PAUSED answer can arrive. SEARCHING and NO_ROUTE change
  * nothing on screen: a background search never writes a status line over the strip, so the compass the player already
  * has simply keeps scrolling while the route is recomputed.
- * 与本模组所有 {@code HudRenderCallback} 行一样，它在 F1 与任何打开的界面下收起。特殊状态（真正的盲人职业、失明
+ * 与本模组所有 {@code HudRenderCallback} 行一样，它在 F1、任何打开的界面以及地图隐藏 HUD 时（Wathe 的 {@code hasHud()}，
+ * 由 {@code /wathe:setVisual hud false} 设置）收起。特殊状态（真正的盲人职业、失明
  * 效果、死亡、旁观模式下的假死、远程视点镜头）出现的同一刻就把它隐藏，早于服务端 PAUSED 应答到达。SEARCHING 与
  * NO_ROUTE 不改变任何画面：后台寻路不会在刻度带上写状态行，玩家已有的方位条在重新计算路线时只是照常滚动。</p>
  */
@@ -160,6 +163,7 @@ public final class TaskNavigationHud {
         MinecraftClient client = MinecraftClient.getInstance();
         ClientPlayerEntity player = client.player;
         if (player == null || client.world == null || client.options.hudHidden || client.currentScreen != null
+                || WatheClient.trainComponent == null || !WatheClient.trainComponent.hasHud()
                 || !visible(client, player)) return;
         TextRenderer renderer = client.textRenderer;
         refreshTexts(player, renderer);

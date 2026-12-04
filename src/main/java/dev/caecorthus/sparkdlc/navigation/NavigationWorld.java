@@ -806,9 +806,13 @@ public final class NavigationWorld {
 
     /**
      * Whether the goal is still honestly usable by this player, with no interaction ever performed: the task is
-     * still open, the point still exists with usable public content, and the standing spot is still a standable cell
-     * of the player's body with a clear interaction ray. / 该目标对该玩家是否仍然诚实可用（绝不试调用交互）：任务仍
-     * 未完成、任务点仍存在且有可用的公开内容、站位仍是该玩家体型可站立且交互射线畅通的格子。
+     * still open, the point still exists and still serves the task as far as this player can know (live state within
+     * {@link #OBSERVATION_RADIUS}, stock and own sightings beyond it; see {@link #usableFor}), and the standing spot is
+     * still a standable cell of the player's body with a clear interaction ray. A far player's goal therefore stays
+     * valid when someone takes it, until they come close enough to see. / 该目标对该玩家是否仍然诚实可用（绝不试调用
+     * 交互）：任务仍未完成、任务点仍存在且就这名玩家所能知道的而言仍提供该任务（OBSERVATION_RADIUS 以内看实时状态，以外看
+     * 备货与自己的目击记录；见 usableFor）、站位仍是该玩家体型可站立且交互射线畅通的格子。因此远处玩家的目标被别人占用时
+     * 仍然有效，直到他走近到能看见为止。
      */
     public boolean valid(ServerPlayerEntity player, Goal goal) {
         if (goal == null || !tasks(player).contains(goal.task())) {

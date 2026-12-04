@@ -1050,6 +1050,11 @@ public final class NavigationWorld {
         private record DoorCost(int rooms, int trains) {
         }
 
+        /** Memo marker of a move a door blocks; never returned. / 被门阻挡的移动在记忆表中的标记；从不返回。 */
+        private static final DoorCost BLOCKED = new DoorCost(-1, -1);
+        /** Moves reach at most one block on each axis: 3 × 3 × 3 offsets. / 移动在每个轴上最多跨一格：3 × 3 × 3 种偏移。 */
+        private static final int MOVE_SLOTS = 27;
+
         private final ServerPlayerEntity player;
         private final Profile profile;
         private final TrainNavGrid grid;
@@ -1082,8 +1087,14 @@ public final class NavigationWorld {
                 new it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap();
         /** Cell → settled labels, for dominance pruning. / 格子 → 已定居标签，用于支配剪枝。 */
         private final Long2ObjectOpenHashMap<List<Label>> settledLabels = new Long2ObjectOpenHashMap<>();
-        /** Directed cell edge → its limited-opening cost (null for blocked edges), valid within one query's consistent world. / 有向格边 → 其受限开门花费（被阻挡的边为 null），在一个查询的一致世界内有效。 */
-        private final Long2ObjectOpenHashMap<DoorCost> edgeCosts = new Long2ObjectOpenHashMap<>();
+        /**
+         * Source cell → the limited-opening cost of each move out of it, indexed by {@link #moveSlot} (null: not yet
+         * computed; {@link #BLOCKED}: a door the player cannot pass), valid within one query's consistent world.
+         * Keyed exactly: a move is a source cell plus a one-block offset, so no two edges can ever share an entry.
+         * 源格 → 从它出发的每次移动的受限开门花费，按 moveSlot 索引（null：尚未计算；BLOCKED：玩家无法穿过的门），在一个
+         * 查询的一致世界内有效。键是精确的：一次移动就是源格加一格以内的偏移，任何两条边都不可能共用一项。
+         */
+        private final Long2ObjectOpenHashMap<DoorCost[]> edgeCosts = new Long2ObjectOpenHashMap<>();
         /** Directed node edge → canonical doorway representatives its body sweep overlaps. / 有向节点边 → 其身体扫掠重叠的规范门口代表位置。 */
         private final Long2ObjectOpenHashMap<List<BlockPos>> edgeDoorways = new Long2ObjectOpenHashMap<>();
         /** Directed node edge → exact leaf positions its body sweep overlaps. / 有向节点边 → 其身体扫掠重叠的真实门扇位置。 */
@@ -1127,11 +1138,18 @@ public final class NavigationWorld {
             // 预解析全图每个点，大量并发查询会瞬间击穿共享 tick 预算。
         }
 
-        /** The opaque id of a state, minting it on first sight. / 状态的不透明 id，首次见到时铸造。 */
+        /**
+         * The opaque id of a state, minting it on first sight. Ids are sequential from 1 and stay below 2^32, which
+         * makes {@link #nodeEdgeKey} exact. / 状态的不透明 id，首次见到时铸造。id 从 1 起顺序递增且保持在 2^32 以下，
+         * 这使 nodeEdgeKey 是精确的。
+         */
         private long nodeId(NodeState state) {
             Long existing = stateIds.get(state);
             if (existing != null) {
                 return existing;
+            }
+            if (nextNodeId > 0xFFFFFFFFL) {
+                throw new IllegalStateException("Navigation query minted too many states");
             }
             long id = nextNodeId++;
             stateIds.put(state, id);
@@ -1471,13 +1489,45 @@ public final class NavigationWorld {
          * 规范门口计费一次（双开门是一道门，无论路径跨过哪扇门扇）；在门口内移动或离开门口不计费。
          */
         private @Nullable DoorCost doorCost(long from, long to) {
-            long packed = from * 0x9E3779B97F4A7C15L + to * 0xC2B2AE3D27D4EB4FL + 0x165667B19E3779F9L;
-            if (edgeCosts.containsKey(packed)) {
-                return edgeCosts.get(packed);
+            int slot = moveSlot(from, to);
+            if (slot < 0) {
+                return computeDoorCost(from, to);
             }
-            DoorCost cost = computeDoorCost(from, to);
-            edgeCosts.put(packed, cost);
-            return cost;
+            DoorCost[] costs = edgeCosts.get(from);
+            if (costs == null) {
+                costs = new DoorCost[MOVE_SLOTS];
+                edgeCosts.put(from, costs);
+            }
+            DoorCost cost = costs[slot];
+            if (cost == null) {
+                DoorCost computed = computeDoorCost(from, to);
+                cost = computed == null ? BLOCKED : computed;
+                costs[slot] = cost;
+            }
+            return cost == BLOCKED ? null : cost;
+        }
+
+        /**
+         * The index of the offset from {@code from} to {@code to} among the 27 one-block moves, or -1 when the cells
+         * are farther apart (never produced by the grid; computed without a memo then). / from 到 to 的偏移在 27 种
+         * 一格移动中的序号；两格相距更远时为 -1（网格从不产生；此时不经记忆直接计算）。
+         */
+        private static int moveSlot(long from, long to) {
+            int dx = TrainNavGrid.x(to) - TrainNavGrid.x(from);
+            int dy = TrainNavGrid.y(to) - TrainNavGrid.y(from);
+            int dz = TrainNavGrid.z(to) - TrainNavGrid.z(from);
+            if (Math.abs(dx) > 1 || Math.abs(dy) > 1 || Math.abs(dz) > 1) {
+                return -1;
+            }
+            return (dx + 1) * 9 + (dy + 1) * 3 + dz + 1;
+        }
+
+        /**
+         * Exact key of a directed node edge: node ids are minted sequentially below 2^32 ({@link #nodeId}), so the
+         * two halves never overlap. / 有向节点边的精确键：节点 id 顺序铸造且小于 2^32（nodeId），两半永不重叠。
+         */
+        private static long nodeEdgeKey(long fromNode, long toNode) {
+            return fromNode << 32 | toNode & 0xFFFFFFFFL;
         }
 
         /** The directed-edge cost computation behind the memo. / 记忆化背后的有向边代价计算。 */
@@ -1588,7 +1638,7 @@ public final class NavigationWorld {
          * 已开门正是后续重核必须复查的通行权限。每条边有界且按查询记忆，因此分批构建路线证明绝不重扫世界。
          */
         public List<BlockPos> doorways(long fromNode, long toNode) {
-            long packed = fromNode * 0x9E3779B97F4A7C15L + toNode * 0xC2B2AE3D27D4EB4FL;
+            long packed = nodeEdgeKey(fromNode, toNode);
             if (edgeDoorways.containsKey(packed)) {
                 return edgeDoorways.get(packed);
             }
@@ -1620,7 +1670,7 @@ public final class NavigationWorld {
          * 的哪一扇，而只重核规范门扇的证明可能错误许可一条真实跨扇门扇关闭卡死的路线。与门口列表同样的记忆化与有界性。
          */
         public List<BlockPos> doorLeafPositions(long fromNode, long toNode) {
-            long packed = fromNode * 0x9E3779B97F4A7C15L + toNode * 0xC2B2AE3D27D4EB4FL;
+            long packed = nodeEdgeKey(fromNode, toNode);
             if (edgeLeaves.containsKey(packed)) {
                 return edgeLeaves.get(packed);
             }
@@ -1704,7 +1754,7 @@ public final class NavigationWorld {
          * 绝不会变成逐帧世界查询。
          */
         public List<Vec3d> segment(long fromNode, long toNode) {
-            long packed = fromNode * 0x9E3779B97F4A7C15L + toNode * 0xC2B2AE3D27D4EB4FL;
+            long packed = nodeEdgeKey(fromNode, toNode);
             List<Vec3d> memo = segmentMemo.get(packed);
             if (memo != null) {
                 return memo;

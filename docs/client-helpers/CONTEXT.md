@@ -56,11 +56,11 @@ The unfinished task and corresponding task point currently tracked by task navig
 _Avoid_: task list, every task point
 
 **Navigation candidate**:
-A task point eligible to become the navigation target under the player's current tasks, supplies and access permissions.
+A task point eligible to become the navigation target under the player's current tasks, supplies and access permissions. Access counts a door by its lock and the player's own keys and role door abilities, never by whether the door is open, jammed or blasted; a bed's occupancy and a platter's contents count only within 8 blocks of the player.
 _Avoid_: assigned task location, current target
 
 **Navigation retargeting**:
-A low-priority check for a nearer point of the currently tracked task, triggered by player movement or relevant world changes. A valid route stays visible until an alternate saves at least three metres or twenty percent for ten ticks; an unusable target starts a new search immediately.
+A low-priority check for a nearer point of the currently tracked task, triggered by player movement or relevant world changes the player can see. A valid route stays visible until an alternate saves at least three metres or twenty percent for ten ticks; an unusable target starts a new search immediately.
 _Avoid_: resetting guidance on every door swing, closest straight-line point
 
 **Task navigation movement rules**:

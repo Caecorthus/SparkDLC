@@ -47,9 +47,8 @@ public final class CorruptCopFeatureService {
          */
         DoorInteraction.DoorInteractionResult result = CorruptCopRules.neutralMasterKeyDoorResult(
                 handItemId,
-                CorruptCopRules.isNeutralKeyRole(playerRole, SparkFactionApi::isNeutralAligned)
-                        || CoronerService.hasNeutralDisguise(player),
-                CorruptCopRules.isCorruptCop(playerRole) || CoronerService.hasCorruptCopDisguise(player),
+                neutralKeyUser(player, playerRole),
+                corruptCopKeyUser(player, playerRole),
                 context.getDoorType(),
                 context.isBlasted(),
                 context.isJammed(),
@@ -61,5 +60,24 @@ public final class CorruptCopFeatureService {
             player.getItemCooldownManager().set(item, CorruptCopRules.NEUTRAL_MASTER_KEY_COOLDOWN_TICKS);
         }
         return result;
+    }
+
+    /**
+     * Whose neutral master key the kit's any-neutral rule serves: a neutral-key role
+     * ({@link CorruptCopRules#isNeutralKeyRole}) or a Coroner wearing a corpse that lends the key. Shared with task
+     * navigation, which must answer the same doors as this listener. / 本强化的“任意中立”规则服务谁的中立万能钥匙：
+     * 中立钥匙身份，或穿着会借出该钥匙的尸体的验尸官。与任务导航共用，导航必须与本监听回答相同的门。
+     */
+    public static boolean neutralKeyUser(PlayerEntity player, Role playerRole) {
+        return CorruptCopRules.isNeutralKeyRole(playerRole, SparkFactionApi::isNeutralAligned)
+                || CoronerService.hasNeutralDisguise(player);
+    }
+
+    /**
+     * Who keeps the Corrupt Cop's key-locked small doors: the Corrupt Cop, or a Coroner wearing his corpse. Shared with
+     * task navigation. / 谁拥有黑警的上锁小门：黑警本人，或穿着其尸体的验尸官。与任务导航共用。
+     */
+    public static boolean corruptCopKeyUser(PlayerEntity player, Role playerRole) {
+        return CorruptCopRules.isCorruptCop(playerRole) || CoronerService.hasCorruptCopDisguise(player);
     }
 }

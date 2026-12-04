@@ -64,8 +64,14 @@ public final class FisherKeyFishDoors {
         return HANDLED;
     }
 
-    static boolean canUnlock(boolean open, boolean blasted, boolean jammed, boolean requiresKey,
-                             boolean train, boolean running) {
+    /**
+     * The Key Fish door gate: a closed, unblasted door with no jammed leaf that is a train door during a running round
+     * or a key-locked room door. Also read by task navigation, which passes the door's lock alone (never its live
+     * open / jammed / blasted state). / 钥匙鱼的开门判定：关闭、未被炸开、门扇均未被卡住，且为对局进行中的列车门或上锁的
+     * 房间门。任务导航也读取它，但只传入门的锁（从不传入门此刻开着、卡住或炸开的状态）。
+     */
+    public static boolean canUnlock(boolean open, boolean blasted, boolean jammed, boolean requiresKey,
+                                    boolean train, boolean running) {
         return !open && !blasted && !jammed && (train ? running : requiresKey);
     }
 }

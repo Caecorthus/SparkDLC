@@ -5108,11 +5108,5 @@
   "screen.sparkdlc.dual_role.switch_prefix": "[Switch to]",
   "screen.sparkdlc.dual_role.hold": "Your role: %s",
   "key.sparkdlc.task_navigation": "Task Navigation",
-  "hud.sparkdlc.navigation.distance": "%s m",
-  "hud.sparkdlc.navigation.searching": "Finding a route…",
-  "hud.sparkdlc.navigation.no_route": "No route available",
-  "hud.sparkdlc.navigation.task.sleep": "Sleep",
-  "hud.sparkdlc.navigation.task.outside": "Go outside",
-  "hud.sparkdlc.navigation.task.eat": "Eat",
-  "hud.sparkdlc.navigation.task.drink": "Drink"
+  "hud.sparkdlc.navigation.distance": "%s m"
 }

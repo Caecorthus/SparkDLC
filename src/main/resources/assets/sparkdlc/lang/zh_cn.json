@@ -5108,11 +5108,5 @@
   "screen.sparkdlc.dual_role.switch_prefix": "【换成】",
   "screen.sparkdlc.dual_role.hold": "你的身份是 %s",
   "key.sparkdlc.task_navigation": "任务导航",
-  "hud.sparkdlc.navigation.distance": "%s 米",
-  "hud.sparkdlc.navigation.searching": "寻路中…",
-  "hud.sparkdlc.navigation.no_route": "暂无路线",
-  "hud.sparkdlc.navigation.task.sleep": "睡觉",
-  "hud.sparkdlc.navigation.task.outside": "去室外",
-  "hud.sparkdlc.navigation.task.eat": "进食",
-  "hud.sparkdlc.navigation.task.drink": "喝饮料"
+  "hud.sparkdlc.navigation.distance": "%s 米"
 }

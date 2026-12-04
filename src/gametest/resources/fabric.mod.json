@@ -72,7 +72,8 @@
       "dev.caecorthus.sparkdlc.gametest.DeathCauseConsumersGameTest",
       "dev.caecorthus.sparkdlc.achievement.DeathCauseAchievementGameTest",
       "dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectGameTest",
-      "dev.caecorthus.sparkdlc.gametest.PistolsGameTest"
+      "dev.caecorthus.sparkdlc.gametest.PistolsGameTest",
+      "dev.caecorthus.sparkdlc.trait.global.StandsFirmSelectionGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

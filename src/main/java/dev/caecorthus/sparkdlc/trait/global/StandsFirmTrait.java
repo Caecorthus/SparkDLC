@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.trait.global;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitAudience;
+import dev.caecorthus.sparkdlc.trait.api.TraitSelectionContext;
+import dev.doctor4t.wathe.api.Faction;
 import net.minecraft.util.Identifier;
 
 /**
@@ -39,9 +41,26 @@ public final class StandsFirmTrait implements Trait {
         return true;
     }
 
-    /** Universal: any faction can roll it. 通用：任何阵营都能抽到。 */
+    /**
+     * Universal: its roll weight and the roles limited to universal traits treat it as one; {@link #canApply} keeps
+     * neutral roles out.
+     * 通用：抽取权重与“只拿通用词条”的身份都按通用词条对待；中立身份由 {@link #canApply} 排除。
+     */
     @Override
     public TraitAudience audience() {
         return TraitAudience.UNIVERSAL;
+    }
+
+    /**
+     * Never rolled by a role whose Wathe faction is NEUTRAL (owner 2026-12-04: "立场坚定现在不能给中立了"). The witch and
+     * Jiahao factions are their own native Wathe factions, not NEUTRAL, so they still roll it. Only who may hold it
+     * changes; the protection itself ({@link StandsFirmService}) does not.
+     * Wathe 阵营为 NEUTRAL 的身份抽不到（所有者 2026-12-04：“立场坚定现在不能给中立了”）。魔女与家豪是各自独立的原生
+     * Wathe 阵营而非 NEUTRAL，仍可抽到。只改变谁能持有；保护效果本身（{@link StandsFirmService}）不变。
+     */
+    @Override
+    public boolean canApply(TraitSelectionContext context) {
+        return Trait.super.canApply(context)
+                && (context.role() == null || context.role().getFaction() != Faction.NEUTRAL);
     }
 }

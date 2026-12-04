@@ -40,10 +40,10 @@ import java.util.UUID;
  * is paid, once (owner 2026-12-02, {@link #bleed}). Then pain (an impaired limb, a foot included, or a destroyed stomach, not sedated), the continuous
  * pain counter, tremor (200 ticks of it, or Fear, not sedated), and last the mirror effects are reconciled: one
  * bleeding effect per tier that some part has, amplifier = the number of parts at that tier - 1, added or changed
- * only when they differ from what the player has, never re-added every tick ({@code broken_leg}, {@code broken_arm}
- * and {@code broken_foot} count the limbs and feet that are fractured and not destroyed, and only one of the three
- * draws its HUD icon, see {@link BodyConditionEffects}), and the leg, foot and stomach penalties follow
- * ({@link BodyConditionPenalties}; for anyone the pool does not cover they are taken off with the mirror effects).
+ * only when they differ from what the player has, never re-added every tick (the one {@code broken_bone} counts the
+ * arms, legs and feet that are fractured and not destroyed, see {@link BodyConditionEffects}), and the leg, foot and
+ * stomach penalties follow ({@link BodyConditionPenalties}; for anyone the pool does not cover they are taken off with
+ * the mirror effects).
  * Sedated means the {@code sedation} or the {@code last_stand} effect. Time cures only minor (15 s) and moderate
  * (60 s) bleeding of a part (owner 2026-12-01); heavy and catastrophic bleeding and fractures stay until treated
  * through {@link BodyConditions}. Wathe's {@code ResetPlayer} and a committed death clear everything.</p>
@@ -61,9 +61,8 @@ import java.util.UUID;
  * {@link BleedOutDebt}，仅一次（所有者 2026-12-02，{@link #bleed}）。然后是疼痛（有受损的肢体，包括脚，或胃部损毁，且未镇静）、
  * 持续疼痛计数、战栗（持续疼痛 200 刻或恐惧，且未镇静），
  * 最后核对镜像效果：每个有部位处于的等级一个出血效果，效果等级 = 处于该等级的部位数 - 1；只在与玩家现有效果不同时才添加或修改，
- * 绝不每刻重新添加（{@code broken_leg}、{@code broken_arm} 与 {@code broken_foot} 统计已骨折且未损毁的肢体与脚，三者中只有一个
- * 绘制 HUD 图标，见 {@link BodyConditionEffects}），随后是腿部、脚部与胃部惩罚（{@link BodyConditionPenalties}；对血量池不覆盖
- * 的玩家，它们与镜像效果一起被移除）。
+ * 绝不每刻重新添加（唯一的 {@code broken_bone} 统计已骨折且未损毁的手臂、腿与脚，见 {@link BodyConditionEffects}），随后是
+ * 腿部、脚部与胃部惩罚（{@link BodyConditionPenalties}；对血量池不覆盖的玩家，它们与镜像效果一起被移除）。
  * 镇静指拥有 {@code sedation} 或 {@code last_stand} 效果。时间只会治愈部位的小流血（15 秒）与中等出血（60 秒）（所有者
  * 2026-12-01）；大出血、灾难性出血与骨折会一直保留，直到经由 {@link BodyConditions} 治疗。Wathe 的 {@code ResetPlayer} 与
  * 真正落定的死亡会清空一切。</p>
@@ -168,21 +167,18 @@ public final class BodyConditionService {
         }
         reconcile(player, BodyConditionEffects.pain(), pain ? 0 : -1);
         reconcile(player, BodyConditionEffects.tremor(), tremor ? 0 : -1);
-        // The fracture mirrors show fractures only: a destroyed limb or foot is shown by its part going dark, like
-        // the stomach, and still counts as impaired for everything above and below. The three effects share one
-        // icon, so only the first of leg, arm, foot that is on draws it on the HUD, and the next takes it over in the
-        // tick the one before it heals.
-        // 骨折镜像只显示骨折：损毁的肢体或脚由其部位变暗来显示（与胃部相同），在上下文的各项规则里仍算受损。三个效果共用同一个
-        // 图标，因此腿、臂、脚中只有最先存在的那个在 HUD 上绘制图标，前一个痊愈的那一刻由下一个接手。
-        int shownLegs = shownFracture(condition, body, BodyPart.LEFT_LEG)
-                + shownFracture(condition, body, BodyPart.RIGHT_LEG);
-        int shownArms = shownFracture(condition, body, BodyPart.LEFT_ARM)
-                + shownFracture(condition, body, BodyPart.RIGHT_ARM);
-        int shownFeet = shownFracture(condition, body, BodyPart.LEFT_FOOT)
-                + shownFracture(condition, body, BodyPart.RIGHT_FOOT);
-        reconcile(player, BodyConditionEffects.brokenLeg(), shownLegs - 1, true);
-        reconcile(player, BodyConditionEffects.brokenArm(), shownArms - 1, shownLegs == 0);
-        reconcile(player, BodyConditionEffects.brokenFoot(), shownFeet - 1, shownLegs == 0 && shownArms == 0);
+        // The fracture mirror shows fractures only: a destroyed limb or foot is shown by its part going dark, like
+        // the stomach, and still counts as impaired for everything above and below. One effect for every fractured
+        // arm, leg and foot (owner 2026-12-04).
+        // 骨折镜像只显示骨折：损毁的肢体或脚由其部位变暗来显示（与胃部相同），在上下文的各项规则里仍算受损。骨折的手臂、腿与脚
+        // 共用一个效果（所有者 2026-12-04）。
+        int shownFractures = 0;
+        for (BodyPart part : PARTS) {
+            if (BodyConditionRules.isLimb(part)) {
+                shownFractures += shownFracture(condition, body, part);
+            }
+        }
+        reconcile(player, BodyConditionEffects.brokenBone(), shownFractures - 1);
         BodyConditionPenalties.tick(player, condition, legs, feet, sedated);
     }
 
@@ -307,22 +303,16 @@ public final class BodyConditionService {
         removeMirrorEffects(player);
     }
 
-    /** {@link #reconcile(ServerPlayerEntity, RegistryEntry, int, boolean)} with its HUD icon. / 显示 HUD 图标的版本。 */
-    private static void reconcile(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, int amplifier) {
-        reconcile(player, effect, amplifier, true);
-    }
-
     /**
-     * Gives {@code player} the mirror {@code effect} at {@code amplifier} (infinite, no particles, its HUD icon drawn
-     * or not as {@code icon} says), or takes it off for a negative amplifier; touches nothing when the player already
-     * has exactly that. A change of the icon alone updates the instance the player has (vanilla's
-     * {@code StatusEffectInstance#upgrade}) and sends it to the client again, with no moment without the effect.
-     * 给予 {@code player} 等级为 {@code amplifier} 的镜像效果 {@code effect}（无限时长、无粒子，是否绘制 HUD 图标由 {@code icon}
-     * 决定），等级为负时移除；玩家已经恰好拥有它时不做任何事。只有图标开关变化时，就地更新玩家现有的实例（原版
-     * {@code StatusEffectInstance#upgrade}）并重新发送给客户端，期间效果不会消失。
+     * Gives {@code player} the mirror {@code effect} at {@code amplifier} (infinite, no particles, with its HUD icon),
+     * or takes it off for a negative amplifier; touches nothing when the player already has exactly that. An instance
+     * at the right level that lacks its icon gets it back in place (vanilla's {@code StatusEffectInstance#upgrade}),
+     * sent to the client again, with no moment without the effect.
+     * 给予 {@code player} 等级为 {@code amplifier} 的镜像效果 {@code effect}（无限时长、无粒子、显示 HUD 图标），等级为负时移除；
+     * 玩家已经恰好拥有它时不做任何事。等级正确但缺少图标的实例会就地取回图标（原版 {@code StatusEffectInstance#upgrade}）并重新
+     * 发送给客户端，期间效果不会消失。
      */
-    private static void reconcile(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, int amplifier,
-            boolean icon) {
+    private static void reconcile(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, int amplifier) {
         StatusEffectInstance current = player.getStatusEffect(effect);
         if (amplifier < 0) {
             if (current != null) {
@@ -331,7 +321,7 @@ public final class BodyConditionService {
             return;
         }
         boolean sameLevel = current != null && current.getAmplifier() == amplifier && current.isInfinite();
-        if (sameLevel && current.shouldShowIcon() == icon) {
+        if (sameLevel && current.shouldShowIcon()) {
             return;
         }
         if (current != null && !sameLevel) {
@@ -340,7 +330,7 @@ public final class BodyConditionService {
             player.removeStatusEffect(effect);
         }
         player.addStatusEffect(new StatusEffectInstance(effect, StatusEffectInstance.INFINITE, amplifier, false,
-                false, icon));
+                false, true));
     }
 
     private static void removeMirrorEffects(ServerPlayerEntity player) {
@@ -349,9 +339,7 @@ public final class BodyConditionService {
         }
         reconcile(player, BodyConditionEffects.pain(), -1);
         reconcile(player, BodyConditionEffects.tremor(), -1);
-        reconcile(player, BodyConditionEffects.brokenLeg(), -1);
-        reconcile(player, BodyConditionEffects.brokenArm(), -1);
-        reconcile(player, BodyConditionEffects.brokenFoot(), -1);
+        reconcile(player, BodyConditionEffects.brokenBone(), -1);
         BodyConditionPenalties.remove(player);
     }
 }

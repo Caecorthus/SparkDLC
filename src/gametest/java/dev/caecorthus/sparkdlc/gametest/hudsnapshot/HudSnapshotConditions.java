@@ -138,16 +138,12 @@ record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Se
         return !sedated() && (effects.contains(Effect.FEAR) || pain());
     }
 
-    boolean brokenArm() {
-        return fractures.stream().anyMatch(BodyConditionRules::isArm);
-    }
-
-    boolean brokenLeg() {
-        return fractures.stream().anyMatch(BodyConditionRules::isLeg);
-    }
-
-    boolean brokenFoot() {
-        return fractures.stream().anyMatch(HudSnapshotConditions::foot);
+    /**
+     * The one fracture effect follows any fracture: the case's health has no part at 0, so every fracture counts.
+     * 任何骨折都带来唯一的骨折效果：用例的血量没有为 0 的部位，因此每处骨折都计入。
+     */
+    boolean brokenBone() {
+        return !fractures.isEmpty();
     }
 
     private static boolean foot(BodyPart part) {

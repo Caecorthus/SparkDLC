@@ -36,11 +36,15 @@ import net.minecraft.util.math.MathHelper;
  * 也绝不做任何碰撞查询。
  *
  * <p>Placement: the strip is centred on the screen when it fits right of the top-left corner (the health figure,
- * the mood flag and the task column, {@link TopLeftHud#rightEdge}); otherwise it moves right just far enough to
+ * the mood flag and the task column: the wider of {@link TopLeftHud#rightEdge}, everything the corner can draw in
+ * Wathe's own words, and {@link TopLeftHud#rowRight()}, the rows actually drawn this frame, which catches a row
+ * another feature rewrote, such as a Master Planner recommendation); otherwise it moves right just far enough to
  * clear that corner, and only when not even a narrow strip fits beside the corner does it go under it. Its top
  * also stays below the round timer and the Depression countdown at the top centre. The goal icon and its distance
  * stay inside the strip's span, so the strip's rectangle is the whole compass.
- * 位置：刻度带放在左上角区块（健康示意图、心情旗帜与任务列，{@link TopLeftHud#rightEdge}）右侧放得下时居中；否则只向右
+ * 位置：刻度带放在左上角区块（健康示意图、心情旗帜与任务列：取 {@link TopLeftHud#rightEdge}——该角落以 Wathe 自身文本可能绘制的
+ * 全部内容——与 {@link TopLeftHud#rowRight()}——本帧实际绘制的任务行，能覆盖被其他功能改写的行，例如规划大师的推荐——两者中
+ * 较宽者）右侧放得下时居中；否则只向右
  * 平移到恰好避开该区块；只有连窄刻度带都放不下时才移到该区块下方。其上缘同样始终低于顶部正中的回合计时与抑郁倒计时。
  * 目标图标及其距离始终位于刻度带的横向范围内，因此刻度带的矩形就是整个罗盘的范围。</p>
  *
@@ -168,7 +172,10 @@ public final class TaskNavigationHud {
         TextRenderer renderer = client.textRenderer;
         refreshTexts(player, renderer);
         TopLeftHudLayout corner = TopLeftHud.layout();
-        int cornerRight = cornerRight(corner, renderer);
+        // HudRenderCallback fires at InGameHud#render TAIL, after the layered drawer ran renderMainHud, whose TAIL is
+        // where Wathe draws the task rows: rowRight() is this frame's. / HudRenderCallback 在 InGameHud#render 的 TAIL
+        // 触发，此时分层绘制器已运行过 renderMainHud，而 Wathe 正是在其 TAIL 绘制任务行，因此 rowRight() 是本帧的值。
+        int cornerRight = Math.max(cornerRight(corner, renderer), TopLeftHud.rowRight());
         int width = context.getScaledWindowWidth();
         boolean beside = Placement.besideCorner(width, cornerRight);
         int halfWidth = Placement.halfWidth(width, cornerRight, beside);

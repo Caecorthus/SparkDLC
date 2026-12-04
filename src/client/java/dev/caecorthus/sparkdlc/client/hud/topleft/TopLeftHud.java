@@ -18,18 +18,21 @@ import java.util.Locale;
  * frame, remembers how present the task rows are, and draws the two things Wathe does not draw itself, the task-list
  * header and the mood percentage. Wathe 1.5.6 {@code MoodRenderer} stays the driver; the mixin
  * {@code client.mixin.health.TopLeftHudMoodRendererMixin} calls in here from Wathe's own draw calls, and the features
- * that pin a line to that corner read {@link #layout()} and {@link #rowPresence()}.
- * <p>The only state is {@link #rowPresence}, rebuilt on every {@code renderHud}: reset at its HEAD, raised by every
- * row drawn (Wathe's rows and the Abyss pseudo row). A reader outside {@code renderHud} must run after Wathe's main
- * HUD in the same frame, like the readers of {@code MoodRenderer.moodOffset}.
+ * that pin a line to that corner read {@link #layout()} and {@link #rowPresence()}; a feature laid out beside the
+ * corner reads {@link #rightEdge} and {@link #rowRight()}.
+ * <p>The only state is {@link #rowPresence} and {@link #rowRight}, rebuilt on every {@code renderHud}: reset at its
+ * HEAD, raised by every row drawn ({@link #rowPresence} by Wathe's rows and the Abyss pseudo row, {@link #rowRight}
+ * by Wathe's rows, whatever text another feature left in them). A reader outside {@code renderHud} must run after
+ * Wathe's main HUD in the same frame, like the readers of {@code MoodRenderer.moodOffset}.
  * <p>Display only: nothing here changes game state, and on a server that is not a confirmed SparkDLC one
  * {@link #layout()} is {@link TopLeftHudLayout#WATHE} and nothing is drawn.
  * <p>左上角的轻量、有状态部分（纯函数部分为 {@link TopLeftHudLayout}）：决定本帧的布局，记录任务行的存在度，并绘制 Wathe
  * 自身不绘制的两样内容：任务清单标题与理智百分比。该角落仍由 Wathe 1.5.6 {@code MoodRenderer} 驱动；mixin
  * {@code client.mixin.health.TopLeftHudMoodRendererMixin} 从 Wathe 自身的绘制调用处调用本类，在该角落固定一行文本的功能
- * 读取 {@link #layout()} 与 {@link #rowPresence()}。
- * <p>唯一的状态是 {@link #rowPresence}，每次 {@code renderHud} 都会重建：在其 HEAD 处清零，每绘制一行（Wathe 的任务行与
- * 深渊临时任务行）即抬高。{@code renderHud} 之外的读取方必须在同一帧 Wathe 主 HUD 之后运行，与
+ * 读取 {@link #layout()} 与 {@link #rowPresence()}；排在该角落旁边的功能读取 {@link #rightEdge} 与 {@link #rowRight()}。
+ * <p>唯一的状态是 {@link #rowPresence} 与 {@link #rowRight}，每次 {@code renderHud} 都会重建：在其 HEAD 处清零，每绘制一行即抬高
+ * （{@link #rowPresence} 由 Wathe 的任务行与深渊临时任务行抬高，{@link #rowRight} 由 Wathe 的任务行抬高，无论其他功能在其中留下了
+ * 什么文本）。{@code renderHud} 之外的读取方必须在同一帧 Wathe 主 HUD 之后运行，与
  * {@code MoodRenderer.moodOffset} 的读取方相同。
  * <p>仅用于展示：此处不改变任何游戏状态；在未确认为 SparkDLC 的服务器上 {@link #layout()} 为
  * {@link TopLeftHudLayout#WATHE}，且不绘制任何内容。
@@ -45,6 +48,11 @@ public final class TopLeftHud {
 
     /** Largest alpha among the task rows drawn in the current {@code renderHud}. / 当前 {@code renderHud} 中已绘制任务行的最大透明度。 */
     private static float rowPresence;
+    /**
+     * Largest x a task row's text reached in the current {@code renderHud} (exclusive, shadow included), 0 without rows.
+     * 当前 {@code renderHud} 中任务行文本到达的最大 x（不含，含阴影），没有任务行时为 0。
+     */
+    private static int rowRight;
 
     private TopLeftHud() {
     }
@@ -65,6 +73,7 @@ public final class TopLeftHud {
     /** HEAD of Wathe's {@code renderHud}: no row is drawn yet. / Wathe {@code renderHud} 的 HEAD：尚未绘制任何任务行。 */
     public static void beginFrame() {
         rowPresence = 0.0F;
+        rowRight = 0;
     }
 
     /** A task row was drawn at this alpha (0..1). / 以该透明度（0..1）绘制了一行任务。 */
@@ -72,6 +81,28 @@ public final class TopLeftHud {
         if (alpha > rowPresence) {
             rowPresence = Math.min(1.0F, alpha);
         }
+    }
+
+    /**
+     * A task row's text was drawn ending at {@code right} (exclusive, shadow included, screen x): the value
+     * {@code DrawContext#drawTextWithShadow} returns. / 一行任务的文本绘制结束于 {@code right}（不含，含阴影，屏幕 x），即
+     * {@code DrawContext#drawTextWithShadow} 的返回值。
+     */
+    public static void rowDrawn(int right) {
+        if (right > rowRight) {
+            rowRight = right;
+        }
+    }
+
+    /**
+     * How far the task rows drawn in this frame reach: the largest x their text ended at (exclusive, shadow
+     * included), 0 without rows. Unlike {@link #rightEdge}, it sees rows whose text another feature replaced (a Master
+     * Planner recommendation, a Bell Echo). Same frame rule as {@link #rowPresence()}.
+     * 本帧已绘制任务行到达的位置：其文本结束处的最大 x（不含，含阴影），没有任务行时为 0。与 {@link #rightEdge} 不同，它能看到
+     * 文本被其他功能替换过的任务行（规划大师的推荐、敲钟回响）。帧内时序要求与 {@link #rowPresence()} 相同。
+     */
+    public static int rowRight() {
+        return rowRight;
     }
 
     /**
@@ -131,13 +162,14 @@ public final class TopLeftHud {
      * warning, the header and the widest percentage. It does not depend on the rows present this frame, so a feature
      * laid out beside the corner does not jump as tasks come and go. Wathe builds a row as {@code task.feel} or
      * {@code task.fake} followed by {@code task.<name>}, the name being the lower-case task type. Rows other features
-     * put in the column for a while (a Master Planner recommendation, a Bell Echo, the Abyss line) are not measured.
-     * Measures text on every call: a caller on the render thread caches the result per language and font.
+     * put in the column for a while are not measured here: {@link #rowRight()} reports the rows actually drawn (a
+     * Master Planner recommendation, a Bell Echo), and the Abyss line is narrower than Wathe's rows in both shipped
+     * languages. Measures text on every call: a caller on the render thread caches the result per language and font.
      * 本帧布局下该角落的右缘（不含，见 {@link TopLeftHudLayout#rightEdge}），按当前语言中它可能绘制的最宽一行计算：每种 Wathe
      * 任务行配两种前缀（真实或伪装）、崩溃警告、标题与最宽的百分比。它不取决于本帧实际有哪些任务行，因此排在该角落旁边的
      * 功能不会随任务出现与完成而跳动。Wathe 的任务行由 {@code task.feel} 或 {@code task.fake} 加上 {@code task.<name>} 组成，
-     * name 为小写的任务类型。其他功能临时放入该列的行（规划大师的推荐、钟声回响、深渊行）不在测量之列。每次调用都会测量
-     * 文本：渲染线程上的调用方应按语言与字体缓存结果。
+     * name 为小写的任务类型。其他功能临时放入该列的行不在此测量：{@link #rowRight()} 报告实际绘制的任务行（规划大师的推荐、
+     * 敲钟回响），而深渊行在两种随附语言中都比 Wathe 的任务行窄。每次调用都会测量文本：渲染线程上的调用方应按语言与字体缓存结果。
      */
     public static int rightEdge(TextRenderer textRenderer) {
         int widest = Math.max(textRenderer.getWidth(HEADER),

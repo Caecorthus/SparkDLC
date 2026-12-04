@@ -121,16 +121,27 @@ public final class TaskNavigationOutlines {
     private static final Identifier OUTLINE_FILL_TEXTURE = Identifier.of("sparkdlc", "textures/navigation/outline_fill.png");
     /** Memoised by vanilla per identifier; built once here, the construction touches neither GL nor the texture manager. / 原版按标识符记忆化。 */
     private static final RenderLayer FILL_OUTLINE_LAYER = RenderLayer.getOutline(OUTLINE_FILL_TEXTURE);
+    /**
+     * The fill view of the last platter drawn and the state it was built for, reused while the goal keeps that state
+     * and the block render manager still returns the same baked model for it: a resource reload bakes new models, so
+     * the identity test drops a view of the old ones. Render thread only.
+     * 最近绘制的托盘的填充视图及其对应的方块状态：目标保持该状态、且方块渲染管理器仍为其返回同一烘焙模型时复用；
+     * 资源重载会烘焙新模型，因此身份比较会丢弃旧模型的视图。仅在渲染线程使用。
+     */
+    private static @Nullable BlockState fillState;
+    private static @Nullable AxisAlignedQuadsModel fillModel;
 
     private TaskNavigationOutlines() {
     }
 
-    /** Drops every per-pass flag with the session; the pipeline itself is stateless. / 随会话丢弃逐帧状态。 */
+    /** Drops every per-pass flag and the fill view with the session; the pipeline itself is stateless. / 随会话丢弃逐帧状态与填充视图。 */
     public static void reset() {
         armed = false;
         drew = false;
         chainRan = false;
         passTickCounter = null;
+        fillState = null;
+        fillModel = null;
     }
 
     /**
@@ -350,9 +361,15 @@ public final class TaskNavigationOutlines {
     private static void renderAxisAlignedFill(MinecraftClient client, BlockState state,
                                               MatrixStack matrices, OutlineVertexConsumerProvider outlines) {
         net.minecraft.client.render.model.BakedModel model = client.getBlockRenderManager().getModel(state);
+        AxisAlignedQuadsModel fill = fillModel;
+        if (fill == null || fillState != state || fill.delegate != model) {
+            fill = new AxisAlignedQuadsModel(model);
+            fillModel = fill;
+            fillState = state;
+        }
         VertexConsumer fillConsumer = outlines.getBuffer(FILL_OUTLINE_LAYER);
         client.getBlockRenderManager().getModelRenderer().render(matrices.peek(), fillConsumer, state,
-                new AxisAlignedQuadsModel(model), 1.0F, 1.0F, 1.0F,
+                fill, 1.0F, 1.0F, 1.0F,
                 net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
                 net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
     }
@@ -367,13 +384,16 @@ public final class TaskNavigationOutlines {
      * the trimmed bed boxes are unrotated and pass with mathematically exact zero off-axis components. Degenerate
      * zero-area slivers (the thin planes' edge faces) cannot satisfy the test for all four edges and fall out on
      * the alpha side, where they rasterise nothing anyway. Vertex positions are float bits at ints 0/1/2 of each
-     * 8-int vertex of the quad's vertex data.
+     * 8-int vertex of the quad's vertex data. Each face's filtered list is built on first use and kept: the model
+     * renderer reseeds its random to 42 before every {@code getQuads}, so a list never differs between frames, and
+     * one view serves one block state (see {@link #fillState}).
      * 一个把每个四边形列表过滤为只剩四条边各自只沿一个坐标轴的四边形的烘焙模型视图。逐边测试而非面法线，因为绕竖直
      * 轴旋转的水平四边形保持轴对齐的法线，而它的边却混合两个坐标——正是绝不能被填充的轮廓边缘情形。pinned 模型的
      * 每个旋转元素都无法通过它：圆果盘的边缘面片绕 x 或 z 倾斜 22.5°，其宽度边混合两个轴；饮品托盘的把手同样绕 z
      * 旋转；而托盘的实心底座盒与围栏以及修剪床的盒体都未旋转，以数学上精确的零离轴分量通过。退化的零面积细条
      * （薄片的边缘面）无法满足全部四条边的测试而落在 alpha 一侧，反正它们也不产生任何片元。顶点位置是每个 8-int
-     * 顶点 int 0/1/2 处的浮点位。
+     * 顶点 int 0/1/2 处的浮点位。每个面的过滤列表在首次使用时构建并保留：模型渲染器在每次 {@code getQuads} 前都把随机数
+     * 重新设为种子 42，因此列表在各帧之间不会不同；一个视图只服务于一种方块状态（见 {@link #fillState}）。
      */
     private static final class AxisAlignedQuadsModel implements net.minecraft.client.render.model.BakedModel {
         /**
@@ -382,6 +402,10 @@ public final class TaskNavigationOutlines {
          * so this tolerance's exact value cannot matter. / 旋转边的离轴分量约 sin(22.5°) 倍边长，未旋转边精确为零。 */
         private static final float OFF_AXIS_TOLERANCE = 1.0E-4F;
         private final net.minecraft.client.render.model.BakedModel delegate;
+        /** Filtered quads per face, index {@code Direction#ordinal}, the unculled list last. / 每个面的过滤结果。 */
+        @SuppressWarnings("unchecked")
+        private final java.util.List<net.minecraft.client.render.model.BakedQuad>[] filtered =
+                new java.util.List[Direction.values().length + 1];
 
         private AxisAlignedQuadsModel(net.minecraft.client.render.model.BakedModel delegate) {
             this.delegate = delegate;
@@ -390,14 +414,21 @@ public final class TaskNavigationOutlines {
         @Override
         public java.util.List<net.minecraft.client.render.model.BakedQuad> getQuads(@Nullable BlockState state,
                 @Nullable Direction face, net.minecraft.util.math.random.Random random) {
+            int index = face == null ? filtered.length - 1 : face.ordinal();
+            java.util.List<net.minecraft.client.render.model.BakedQuad> cached = filtered[index];
+            if (cached != null) {
+                return cached;
+            }
             java.util.List<net.minecraft.client.render.model.BakedQuad> quads = delegate.getQuads(state, face, random);
-            java.util.List<net.minecraft.client.render.model.BakedQuad> filtered = new java.util.ArrayList<>(quads.size());
+            java.util.List<net.minecraft.client.render.model.BakedQuad> kept = new java.util.ArrayList<>(quads.size());
             for (net.minecraft.client.render.model.BakedQuad quad : quads) {
                 if (isAxisAligned(quad.getVertexData())) {
-                    filtered.add(quad);
+                    kept.add(quad);
                 }
             }
-            return filtered;
+            cached = java.util.List.copyOf(kept);
+            filtered[index] = cached;
+            return cached;
         }
 
         private static boolean isAxisAligned(int[] vertexData) {

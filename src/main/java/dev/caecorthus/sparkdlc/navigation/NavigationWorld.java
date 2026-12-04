@@ -1244,11 +1244,19 @@ public final class NavigationWorld {
          * Whether this exact cell is an honest interaction spot of the point for a wanted task: the point offers the
          * task to this player, and standing in this cell the interaction ray reaches the point. Only the cell the
          * search actually popped is ever tested — one ray per cell per point at most — so goal judgement can never
-         * blow the tick budget no matter how large the map is. / 本格是否为该点对某个被需要任务的诚实交互点：该点确实
-         * 向这名玩家提供此任务，且站在这格时交互射线能够到该点。只有搜索真正弹出的格子才会被测试——每格每点最多一条
-         * 射线——因此无论地图多大，目标判定绝不会击穿 tick 预算。
+         * blow the tick budget no matter how large the map is. The pure distance test runs first: most points the
+         * buckets gather are out of reach of this cell, and rejecting them must not cost a block-entity read and an
+         * inventory scan each. / 本格是否为该点对某个被需要任务的诚实交互点：该点确实向这名玩家提供此任务，且站在
+         * 这格时交互射线能够到该点。只有搜索真正弹出的格子才会被测试——每格每点最多一条射线——因此无论地图多大，目标
+         * 判定绝不会击穿 tick 预算。纯距离测试最先执行：空间桶聚集的大多数点都在本格触及范围之外，拒绝它们不应各自
+         * 付出一次方块实体读取与一次背包扫描。
          */
         private @Nullable Goal resolvePointGoal(TaskPoint point, long cell) {
+            Vec3d standing = positionOfCell(cell);
+            Vec3d eye = new Vec3d(standing.x, standing.y + profile.eyeHeight(), standing.z);
+            if (eye.squaredDistanceTo(Vec3d.ofCenter(point.pos())) > REACH * REACH) {
+                return null;
+            }
             PlayerMoodComponent.Task task;
             if (preferredPoint != null) {
                 task = preferredTask;
@@ -1260,8 +1268,6 @@ public final class NavigationWorld {
             if (task == null || !usableFor(point, task, player)) {
                 return null;
             }
-            Vec3d standing = positionOfCell(cell);
-            Vec3d eye = new Vec3d(standing.x, standing.y + profile.eyeHeight(), standing.z);
             if (!interactionClear(player, eye, point)) {
                 return null;
             }

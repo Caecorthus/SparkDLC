@@ -138,6 +138,7 @@ public final class NavigationWorld {
 
     /** Scan cost of one prepare() batch; small enough for the shared round-robin budget. / 一次 prepare() 批次的扫描量；足够小，适合共享轮转预算。 */
     private static final int SECTIONS_PER_BATCH = 6;
+    /** Local task-point rescans per prepare() batch. / 每个 prepare() 批次的局部任务点重扫数。 */
     private static final int BLOCK_UPDATES_PER_BATCH = 48;
     /** Interaction reach left after conservative slack, eye to target centre (vanilla block reach is 4.5). / 保留保守余量后的交互距离，眼睛到目标中心（原版方块触及距离为 4.5）。 */
     private static final double REACH = 4.0;
@@ -157,6 +158,7 @@ public final class NavigationWorld {
      * 又足够短，使睡完后空出的床（Wathe 的睡觉任务持续 8 秒）会再次被推荐。
      */
     private static final long SIGHTING_MEMORY_TICKS = 30L * 20L;
+    /** Distinct body grids kept at once; the least recently used is dropped first. / 同时保留的不同体型网格数；最久未用的先丢弃。 */
     private static final int MAX_BODIES = 8;
     /** Nearest standable cells tried as the start, each with one straight sweep (see Query#findStart). / 作为起点尝试的最近可站立格数，每个只做一次直线扫掠（见 Query#findStart）。 */
     private static final int START_CANDIDATES = 4;
@@ -237,6 +239,7 @@ public final class NavigationWorld {
         }
     }
 
+    /** The play area this cache was built for; a different area needs a new cache. / 本缓存所针对的游玩区；游玩区变化需要新缓存。 */
     public Box area() {
         return area;
     }

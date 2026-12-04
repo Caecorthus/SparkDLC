@@ -57,7 +57,7 @@ import java.util.UUID;
  * Per-part armour of the body-health pool: the pure arithmetic ({@link BodyDamageRules#armorReduction},
  * {@link BodyDamageRules#passThrough}, the armoured {@link BodyDamageRules#apply(int[], Set, int, float[])},
  * {@link BodyDamageRules#armorWear}), the vanilla armour attributes a piece is read by ({@link BodyArmor#of}) and
- * those of the three DLC pieces and the Undercover's leather, and {@link BodyDamageService#damageThroughArmor} on a
+ * those of the four DLC pieces and the Undercover's leather, and {@link BodyDamageService#damageThroughArmor} on a
  * real server player: the reduction, the wear, a piece breaking, a source that bypasses armour, and vanilla's own
  * armour wear staying off the DLC pieces. The expected numbers are
  * worked out by hand from the rule, not read from the code under test. The vanilla hook in a running round is
@@ -68,7 +68,7 @@ import java.util.UUID;
  *
  * 部位血量池的分部位护甲：纯算术（{@link BodyDamageRules#armorReduction}、{@link BodyDamageRules#passThrough}、带护甲的
  * {@link BodyDamageRules#apply(int[], Set, int, float[])}、{@link BodyDamageRules#armorWear}）、读取穿戴物所依据的
- * 原版护甲属性（{@link BodyArmor#of}）以及三件 DLC 护甲与卧底皮衣的这些属性，以及在真实服务端玩家身上的
+ * 原版护甲属性（{@link BodyArmor#of}）以及四件 DLC 护甲与卧底皮衣的这些属性，以及在真实服务端玩家身上的
  * {@link BodyDamageService#damageThroughArmor}：减免、损耗、穿戴物损坏、无视护甲的来源，以及原版自身的护甲损耗不作用于
  * DLC 护甲。期望数值依据规则手工算出，而非取自被测代码。
  * 进行中对局里的原版钩子由 {@link BodyDamageGameTest} 检验；什么都不穿时，那里的每个数值都与护甲出现之前相同。
@@ -194,30 +194,38 @@ public final class BodyArmorGameTest implements FabricGameTest {
     }
 
     /**
-     * The three items carry their base values as vanilla armour attributes in their own slot (owner 2026-12-01) and
-     * their durability by default, and are still one to a stack; the mask keeps its knockback resistance. A piece is
-     * read in its own slot only, any worn piece counts by the same rule (a diamond chestplate is 8 / 2), the
-     * multiplier operations fold as vanilla folds them, and a piece without armour or toughness protects nothing.
-     * 三件物品默认在各自槽位以原版护甲属性携带其基础值（负责人 2026-12-01）并带有耐久，仍然每组一个；面具保留其击退抗性。
-     * 穿戴物只在自己的槽位读取，任何穿戴物都按同一规则计算（钻石胸甲为 8 / 2），乘法运算按原版方式折算，没有护甲也没有韧性的
-     * 穿戴物不提供防护。
+     * The DLC pieces carry their base values as vanilla armour attributes in their own slot (owner 2026-12-01; the
+     * Exoskeleton's 3 / 0 on the legs with 100 durability, owner 2026-12-04) and their durability by default, and are
+     * still one to a stack; the mask keeps its knockback resistance. A piece is read in its own slot only, any worn
+     * piece counts by the same rule (a diamond chestplate is 8 / 2), the multiplier operations fold as vanilla folds
+     * them, and a piece without armour or toughness protects nothing.
+     * DLC 护甲默认在各自槽位以原版护甲属性携带其基础值（负责人 2026-12-01；外骨骼在腿部为 3 / 0、耐久 100，负责人
+     * 2026-12-04）并带有耐久，仍然每组一个；面具保留其击退抗性。穿戴物只在自己的槽位读取，任何穿戴物都按同一规则计算（钻石胸甲为
+     * 8 / 2），乘法运算按原版方式折算，没有护甲也没有韧性的穿戴物不提供防护。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theThreeItemsCarryVanillaArmourAndDurability(TestContext context) {
+    public void theDlcPiecesCarryVanillaArmourAndDurability(TestContext context) {
         checkItem(BearItems.RYS_T, EquipmentSlot.HEAD, "the Rys-T", 2.5F, 2.0F, 70);
         checkItem(SparkDlcItems.bodyguardVest(), EquipmentSlot.CHEST, "the vest", 8.0F, 3.0F, 110);
         checkItem(SparkDlcItems.cqcmMask(), EquipmentSlot.HEAD, "the mask", 1.0F, 0.0F, 45);
+        checkItem(SparkDlcItems.exoskeleton(), EquipmentSlot.LEGS, "the Exoskeleton", 3.0F, 0.0F, 100);
         near((float) attribute(new ItemStack(SparkDlcItems.cqcmMask()), EquipmentSlot.HEAD,
                 EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE), 0.1F, "the mask's knockback resistance");
         check(SparkDlcItems.bodyguardVest() instanceof WornOnlyByBodyDamage
                         && SparkDlcItems.cqcmMask() instanceof WornOnlyByBodyDamage
                         && BearItems.RYS_T instanceof WornOnlyByBodyDamage
+                        && SparkDlcItems.exoskeleton() instanceof WornOnlyByBodyDamage
                         && !(Items.IRON_HELMET instanceof WornOnlyByBodyDamage),
-                "only the three DLC pieces are worn by body damage alone");
+                "only the DLC pieces are worn by body damage alone");
 
         check(BodyArmor.of(new ItemStack(SparkDlcItems.bodyguardVest()), EquipmentSlot.HEAD).equals(BodyArmor.NONE)
                         && BodyArmor.of(new ItemStack(BearItems.RYS_T), EquipmentSlot.CHEST).equals(BodyArmor.NONE),
                 "a piece gives nothing outside its own slot");
+        for (EquipmentSlot elsewhere : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST,
+                EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
+            check(BodyArmor.of(new ItemStack(SparkDlcItems.exoskeleton()), elsewhere).equals(BodyArmor.NONE),
+                    "the Exoskeleton gives nothing in the " + elsewhere.getName() + " slot");
+        }
         check(BodyArmor.of(new ItemStack(Items.DIAMOND_CHESTPLATE), EquipmentSlot.CHEST)
                         .equals(new BodyArmor(8.0F, 2.0F)),
                 "a diamond chestplate is 8 / 2");

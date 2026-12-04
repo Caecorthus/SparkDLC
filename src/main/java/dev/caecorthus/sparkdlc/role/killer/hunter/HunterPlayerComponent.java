@@ -3,8 +3,8 @@ package dev.caecorthus.sparkdlc.role.killer.hunter;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonRules;
+import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonService;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistEffects;
-import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistPlayerComponent;
 import dev.doctor4t.wathe.cca.PlayerPoisonComponent;
 import dev.doctor4t.wathe.cca.PlayerStaminaComponent;
 import java.util.ArrayList;
@@ -220,11 +220,11 @@ public final class HunterPlayerComponent implements AutoSyncedComponent, ServerT
             return;
         }
         boolean rootWasActive = injury.rootTicks() > 0;
-        // An Exoskeleton wearer's fractures run down at double speed (owner 2026-11-28); the layer count is read every
-        // tick, so a fitting or a removal takes effect on the time that is left. The root is not shortened.
-        // 外骨骼穿戴者的骨折以两倍速度消退（所有者 2026-11-28）；层数每刻读取，因此装上或卸下都只影响剩余时间。禁锢不会缩短。
+        // An Exoskeleton wearer's fractures run down at double speed (owner 2026-11-28); whether it is worn is read
+        // every tick, so putting it on or taking it off takes effect on the time that is left. The root is not shortened.
+        // 外骨骼穿戴者的骨折以两倍速度消退（所有者 2026-11-28）；是否穿着每刻读取，因此穿上或卸下都只影响剩余时间。禁锢不会缩短。
         HunterInjuryState.TickResult tickResult = injury.tick(ExoskeletonRules.fractureTickStep(
-                OrthopedistPlayerComponent.KEY.get(player).getExoskeletonLayers()
+                ExoskeletonService.takesEffect(player)
         ));
         boolean injuryActive = rootWasActive || injury.fractureLayers() > 0;
 

@@ -397,14 +397,10 @@ public final class RoleEvents {
                 // 死亡的橘雪莉失去冷却、徽章持有者与揭示（同一背水一战先例）。
                 dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent.KEY.get(victim).clear();
             }
-            if (SparkTraitsApi.isLastStandDeathIntercepted(victim)) {
-                // A Last Stand survivor keeps the Exoskeleton layers (they last until death); the Orthopedist cooldown
-                // and Bone Setting are cleared as they always were.
-                // 背水一战存活者保留外骨骼层数（它们持续到死亡）；骨科大夫的冷却与正骨照旧清除。
-                OrthopedistSkillService.clearPlayerKeepingExoskeleton(victim);
-            } else {
-                OrthopedistSkillService.clearPlayer(victim);
-            }
+            // The Orthopedist cooldown and Bone Setting are cleared for a Last Stand survivor too, as they always were;
+            // the Exoskeleton is a worn item (since 2026-12-04), so the survivor simply keeps wearing it.
+            // 背水一战存活者的骨科大夫冷却与正骨也照旧清除；外骨骼是穿着的物品（自 2026-12-04 起），存活者继续穿着即可。
+            OrthopedistSkillService.clearPlayer(victim);
             if (!SparkTraitsApi.isLastStandDeathIntercepted(victim)) {
                 DominatorSkillService.clearPlayer(victim);
             }

@@ -33,8 +33,9 @@ import java.util.Map;
  * vanilla's two rows of icons at the top-right and is drawn in vanilla's own status-effect layer, so chat, the player
  * list and every {@code render}-TAIL HUD line are drawn over it, and it over the main HUD's lines; F1 hides it.
  * <ul>
- * <li>Each badge is the effect's vanilla icon in a frame ({@link MoodleRules}): round for harmful effects, a rounded
- * square for the others, its colour deepening with the tier (the level, or the bleeding's own tier).</li>
+ * <li>Each badge is the effect's icon in a frame ({@link MoodleRules}): round for harmful effects, a rounded square
+ * for the others, its colour deepening with the tier (the level, or the bleeding's own tier); the icon is cut to the
+ * fill inside the rim (owner 2026-12-04).</li>
  * <li>Harmful first, then neutral, then beneficial; a column that would run into the top-left block or the
  * bottom-left role lines wraps into a second one, and the column steps right of Simple Voice Chat's group heads.</li>
  * <li>A badge that appears or changes level shakes and shows its name right beside it for a few seconds, pushing the
@@ -47,8 +48,8 @@ import java.util.Map;
  * 之后）”，样式仿照 Casualties: Unknown 的 moodle）。它取代原版右上角的两行图标，并在原版自身的状态效果层中绘制，因此聊天、玩家列表
  * 与每个 {@code render} TAIL 的 HUD 行都画在它之上，它则画在主 HUD 各行之上；F1 时隐藏。
  * <ul>
- * <li>每个徽章是效果的原版图标加一个框（{@link MoodleRules}）：有害效果为圆形，其余为圆角方形，颜色随档位（等级，或出血自身的
- * 档位）加深。</li>
+ * <li>每个徽章是效果的图标加一个框（{@link MoodleRules}）：有害效果为圆形，其余为圆角方形，颜色随档位（等级，或出血自身的
+ * 档位）加深；图标裁切在描边以内的底色区域（所有者 2026-12-04）。</li>
  * <li>有害在前，其次中性，最后有益；效果列若会碰到左上角区块或左下角的职业行则换到第二列，并让到 Simple Voice Chat 群组头像的右侧。</li>
  * <li>新出现或等级变化的徽章会晃动，并在其右侧显示几秒名称，把右边的徽章顶到更右（所有者 2026-12-04）；效果结束的徽章先淡出，
  * 其余徽章再补位；即将结束的图标像原版一样闪烁。</li>
@@ -182,11 +183,15 @@ public final class MoodleHud {
         float iconAlpha = alpha * MoodleRules.expiringAlpha(track.infinite, track.duration);
         int iconX = x + MoodleRules.ICON_INSET;
         int iconY = y + MoodleRules.ICON_INSET;
-        context.drawSprite(iconX + 1, iconY + 1, 0, MoodleRules.ICON, MoodleRules.ICON, icon, 0.0F, 0.0F, 0.0F,
-                iconAlpha * ICON_SHADOW);
-        context.drawSprite(iconX, iconY, 0, MoodleRules.ICON, MoodleRules.ICON, icon, 1.0F, 1.0F, 1.0F, iconAlpha);
-        // The rim goes over the icon, so a round frame trims the icon's corners like a coin.
-        // 描边画在图标之上，圆形框像硬币一样裁去图标的四角。
+        // Only inside the rim: a scissor per run of rows of the fill. / 只画在描边以内：底色每段等宽行一个裁剪区。
+        for (int[] strip : MoodleRules.fillStrips(track.shape)) {
+            context.enableScissor(x + strip[0], y + strip[1], x + strip[2], y + strip[3]);
+            context.drawSprite(iconX + 1, iconY + 1, 0, MoodleRules.ICON, MoodleRules.ICON, icon, 0.0F, 0.0F, 0.0F,
+                    iconAlpha * ICON_SHADOW);
+            context.drawSprite(iconX, iconY, 0, MoodleRules.ICON, MoodleRules.ICON, icon, 1.0F, 1.0F, 1.0F,
+                    iconAlpha);
+            context.disableScissor();
+        }
         context.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
         context.drawGuiTexture(sprite(MoodleRules.rimSprite(track.shape)), x, y, MoodleRules.BADGE,
                 MoodleRules.BADGE);

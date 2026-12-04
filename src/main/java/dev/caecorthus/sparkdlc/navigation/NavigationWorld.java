@@ -11,6 +11,8 @@ import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.item.CocktailItem;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import net.minecraft.block.BedBlock;
@@ -49,6 +51,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * The server-side world slice of task navigation: one shared index of the task points inside the play area, plus the
@@ -71,6 +74,17 @@ import java.util.Map;
  * 楼梯。无论地图跳跃配置如何，路线中绝不出现跳跃（该许可仍计入上下文键，配置翻转会让会话失效）；跑酷、受伤性坠落
  * 与职业技能捷径也绝不出现。网格单元来自 TrainNavGrid，按玩家真实体型（缩放后的宽高、眼高与台阶属性）参数化；
  * 派对客原有网格语义不变。</p>
+ *
+ * <p>Navigation knows only what the player could know: their own tasks, items and door access, and fixed map facts.
+ * Live state of a task point — someone lying in a bed, what a plate holds now — counts only within
+ * {@link #OBSERVATION_RADIUS} of the player, where they would see it; farther away a point is judged by its kind and
+ * stock (a clean bed sleeps, a plate offers what it was stocked with), or by what this player last saw there. A
+ * player whose target bed was taken walks up, sees it, and is retargeted like anyone would be; nobody learns from
+ * across the train that a bed was just taken.
+ * 导航只知道玩家本可知道的东西：自己的任务、物品与门权限，以及固定的地图事实。任务点的实时状态——有人躺在床上、
+ * 餐盘此刻放着什么——只在玩家 OBSERVATION_RADIUS 以内（他看得见的地方）才计入；更远处的任务点按其类别与备货判断
+ * （干净的床能睡，餐盘提供它备好的东西），或按这名玩家上次在那里看到的情况判断。目标床被占的玩家走近、看到，然后像
+ * 任何人一样被重新指引；没有人能隔着整列火车得知某张床刚被占用。</p>
  */
 public final class NavigationWorld {
     /**
@@ -88,11 +102,34 @@ public final class NavigationWorld {
 
     /**
      * An indexed interactable task point. The footprint covers every block position whose loss should drop the
-     * record; the content signature is the public, usability-relevant part of its state (never poisoners, scorpions
-     * or other hidden data). / 索引中的可交互任务点。足迹覆盖其消失应当移除记录的所有方块位置；内容签名是其状态中
-     * 公开且影响可用性的部分（绝不包含投毒者、蝎子等隐藏数据）。
+     * record; the content signature is the public, usability-relevant part of its live state (never poisoners,
+     * scorpions or other hidden data), used only to notice a change nearby observers could see; the stock is the set
+     * of task bits ({@link #taskBit}) the point serves by fixed map facts, which is all a player farther than
+     * {@link #OBSERVATION_RADIUS} away is judged against. / 索引中的可交互任务点。足迹覆盖其消失应当移除记录的所有方块
+     * 位置；内容签名是其实时状态中公开且影响可用性的部分（绝不包含投毒者、蝎子等隐藏数据），只用于察觉附近观察者可见的
+     * 变化；备货是该点凭固定地图事实所服务任务的位集（taskBit），离得比 OBSERVATION_RADIUS 更远的玩家只按它判断。
      */
-    private record TaskPoint(PointKind kind, BlockPos pos, List<BlockPos> footprint, long contentSignature) {
+    private record TaskPoint(PointKind kind, BlockPos pos, List<BlockPos> footprint, long contentSignature, int stock) {
+    }
+
+    /**
+     * Live task-point state one player has seen with their own eyes: per task, the points they last saw unable to
+     * serve it, with the server tick of that sighting. Kept per player in the shared cache, never shared between
+     * players, and forgotten after {@link #SIGHTING_MEMORY_TICKS} or as soon as the player sees the point usable again.
+     * 一名玩家亲眼看到的任务点实时状态：按任务记录他上次看到无法提供该任务的点，以及那次目击的服务端 tick。按玩家保存在
+     * 共享缓存中，玩家之间绝不共享；超过 SIGHTING_MEMORY_TICKS 或玩家再次看到该点可用时即遗忘。
+     */
+    private static final class Sightings {
+        private final Long2LongOpenHashMap[] unusable = new Long2LongOpenHashMap[PlayerMoodComponent.Task.values().length];
+
+        private Long2LongOpenHashMap of(PlayerMoodComponent.Task task) {
+            Long2LongOpenHashMap seen = unusable[task.ordinal()];
+            if (seen == null) {
+                seen = new Long2LongOpenHashMap();
+                unusable[task.ordinal()] = seen;
+            }
+            return seen;
+        }
     }
 
     /** One player's walking body: the grid body plus the standing eye height used for interaction rays. / 一名玩家的行走体型：网格体型加上交互射线所用的站立眼高。 */
@@ -104,6 +141,22 @@ public final class NavigationWorld {
     private static final int BLOCK_UPDATES_PER_BATCH = 48;
     /** Interaction reach left after conservative slack, eye to target centre (vanilla block reach is 4.5). / 保留保守余量后的交互距离，眼睛到目标中心（原版方块触及距离为 4.5）。 */
     private static final double REACH = 4.0;
+    /**
+     * How close (eye to the nearest block of a task point) a player must be to see its live state: who lies in a bed,
+     * what a plate holds right now. Beyond it navigation uses only the point's kind and stock and the player's own
+     * sightings, so it never reveals remote state the player could not observe.
+     * 玩家要看到任务点实时状态（谁躺在床上、餐盘此刻放着什么）所需的距离（眼睛到任务点最近方块）。超出该距离，导航只
+     * 使用该点的类别与备货以及玩家自己的目击记录，因此绝不泄露玩家无法观察到的远处状态。
+     */
+    public static final double OBSERVATION_RADIUS = 8.0;
+    /**
+     * How long a player remembers seeing a task point unusable (a taken bed) once they walk away: long enough to cover
+     * the walk to another point, so the route does not swing back to the taken one as soon as it drops out of sight;
+     * short enough that a bed freed after a sleep (Wathe's sleep task lasts 8 s) is suggested again.
+     * 玩家走开后记得任务点不可用（床被占）的时长：足以覆盖走向另一个点的路程，使路线不会在被占的点一离开视野就折返；
+     * 又足够短，使睡完后空出的床（Wathe 的睡觉任务持续 8 秒）会再次被推荐。
+     */
+    private static final long SIGHTING_MEMORY_TICKS = 30L * 20L;
     private static final int MAX_BODIES = 8;
     /** Nearest standable cells tried as the start, each with one straight sweep (see Query#findStart). / 作为起点尝试的最近可站立格数，每个只做一次直线扫掠（见 Query#findStart）。 */
     private static final int START_CANDIDATES = 4;
@@ -143,6 +196,17 @@ public final class NavigationWorld {
 
     /** Lazily built walking grids, one per distinct player body. / 按玩家体型懒构建的步行网格。 */
     private final LinkedHashMap<TrainNavGrid.Body, TrainNavGrid> grids = new LinkedHashMap<>(16, 0.75F, true);
+
+    /**
+     * Plate position → the task bits it served the first time this round's cache saw it. Wathe hands out a copy of a
+     * plate's item and never removes it, so what a plate was stocked with is a fixed map fact for the round; the stock
+     * survives rescans and chunk reloads so nothing that changes it later can leak to far players.
+     * 餐盘位置 → 本局缓存第一次见到它时它所服务任务的位集。Wathe 发出的是餐盘物品的副本且从不移除，因此餐盘的备货在
+     * 本局是固定的地图事实；备货在重扫与区块重载后保留，之后任何改变它的东西都不会泄露给远处的玩家。
+     */
+    private final Long2IntOpenHashMap plateStock = new Long2IntOpenHashMap();
+    /** Player → what they saw of live task-point state. / 玩家 → 他所看到的任务点实时状态。 */
+    private final Map<UUID, Sightings> sightings = new HashMap<>();
 
     private final ArrayDeque<Long> scanQueue = new ArrayDeque<>();
     /**
@@ -312,9 +376,12 @@ public final class NavigationWorld {
     /**
      * Re-reads the public, usability-relevant content of the task point at {@code pos} (what the platter publicly
      * offers, whether the bed is occupied) and answers whether it changed. Hidden fields — the poisoner, a scorpion
-     * under a bed — never count, so poisoning a platter never re-picks anybody's target. No geometry is touched.
+     * under a bed — never count, so poisoning a platter never re-picks anybody's target. No geometry and no stock is
+     * touched: a change only matters to players within {@link #OBSERVATION_RADIUS}, which {@link #valid} and
+     * {@link #observes} decide per player.
      * 重新读取 pos 处任务点公开且影响可用性的内容（餐盘公开提供什么、床是否被占用），并回答它是否变化。隐藏字段——
-     * 投毒者、床下的蝎子——永远不算，因此给餐盘下毒从不会让任何人重选目标。不涉及几何。
+     * 投毒者、床下的蝎子——永远不算，因此给餐盘下毒从不会让任何人重选目标。不涉及几何，也不改备货：变化只对
+     * OBSERVATION_RADIUS 以内的玩家有意义，由 valid 与 observes 按玩家判定。
      */
     public boolean refreshContents(BlockPos pos) {
         Long key = footprintIndex.get(pos.asLong());
@@ -329,7 +396,7 @@ public final class NavigationWorld {
         if (signature == point.contentSignature()) {
             return false;
         }
-        points.put(key, new TaskPoint(point.kind(), point.pos(), point.footprint(), signature));
+        points.put(key, new TaskPoint(point.kind(), point.pos(), point.footprint(), signature, point.stock()));
         return true;
     }
 
@@ -378,7 +445,7 @@ public final class NavigationWorld {
             long key = head.asLong();
             if (!points.containsKey(key)) {
                 addPoint(new TaskPoint(PointKind.BED, head, List.of(head, foot),
-                        contentSignature(PointKind.BED, head)));
+                        contentSignature(PointKind.BED, head), stockOf(PointKind.BED, head)));
             }
             return;
         }
@@ -386,7 +453,7 @@ public final class NavigationWorld {
             long key = pos.asLong();
             if (!points.containsKey(key)) {
                 addPoint(new TaskPoint(PointKind.PLATTER, pos.toImmutable(), List.of(pos.toImmutable()),
-                        contentSignature(PointKind.PLATTER, pos)));
+                        contentSignature(PointKind.PLATTER, pos), stockOf(PointKind.PLATTER, pos)));
             }
         }
     }
@@ -407,6 +474,13 @@ public final class NavigationWorld {
     private void removePoint(long key) {
         TaskPoint point = points.remove(key);
         if (point != null) {
+            for (Sightings seen : sightings.values()) {
+                for (Long2LongOpenHashMap byTask : seen.unusable) {
+                    if (byTask != null) {
+                        byTask.remove(key);
+                    }
+                }
+            }
             for (BlockPos footprint : point.footprint()) {
                 footprintIndex.remove(footprint.asLong(), key);
             }
@@ -467,11 +541,11 @@ public final class NavigationWorld {
                         if (!found.containsKey(key)) {
                             BlockPos foot = state.get(BedBlock.PART) == BedPart.HEAD
                                     ? immutable.offset(facing.getOpposite()) : immutable;
-                            found.put(key, new TaskPoint(PointKind.BED, head, List.of(head, foot), 0L));
+                            found.put(key, new TaskPoint(PointKind.BED, head, List.of(head, foot), 0L, 0));
                         }
                     } else if (state.getBlock() instanceof FoodPlatterBlock) {
                         found.putIfAbsent(immutable.asLong(),
-                                new TaskPoint(PointKind.PLATTER, immutable, List.of(immutable), 0L));
+                                new TaskPoint(PointKind.PLATTER, immutable, List.of(immutable), 0L, 0));
                     }
                 }
             }
@@ -495,22 +569,23 @@ public final class NavigationWorld {
         }
         for (TaskPoint point : found.values()) {
             addPoint(new TaskPoint(point.kind(), point.pos(), point.footprint(),
-                    contentSignature(point.kind(), point.pos())));
+                    contentSignature(point.kind(), point.pos()), stockOf(point.kind(), point.pos())));
         }
     }
 
     /**
-     * The public usability signature of a task point: for a bed, only whether anyone may sleep in it (not occupied,
-     * not the grey stained variant); for a platter, which kinds of publicly visible content it offers. The poisoner,
-     * a hidden scorpion and counts beyond usability never appear here. / 任务点的公开可用性签名：床只看是否有人能睡
-     * （未被占用、不是灰色污渍变体）；餐盘看它公开提供哪类内容。投毒者、隐藏的蝎子以及超出可用性的数量从不出现在这里。
+     * The public usability signature of a task point's live state: for a bed, only whether anyone may sleep in it
+     * right now (not occupied, not the grey stained variant); for a platter, which kinds of publicly visible content
+     * it offers right now. The poisoner, a hidden scorpion and counts beyond usability never appear here. Live state:
+     * read only for players within {@link #OBSERVATION_RADIUS} and for change detection, never for far players.
+     * 任务点实时状态的公开可用性签名：床只看此刻是否有人能睡（未被占用、不是灰色污渍变体）；餐盘看它此刻公开提供
+     * 哪类内容。投毒者、隐藏的蝎子以及超出可用性的数量从不出现在这里。属于实时状态：只为 OBSERVATION_RADIUS 以内的
+     * 玩家与变化检测读取，绝不用于远处的玩家。
      */
     private long contentSignature(PointKind kind, BlockPos pos) {
         if (kind == PointKind.BED) {
             BlockState state = world.getBlockState(pos);
-            boolean excluded = !(state.getBlock() instanceof BedBlock)
-                    || state.getBlock() instanceof SparkBedBlock bed
-                    && bed.variant() == SparkBedBlock.Variant.GREY_DIRTY
+            boolean excluded = !bedServesSleep(state)
                     || state.contains(BedBlock.OCCUPIED) && state.get(BedBlock.OCCUPIED);
             return excluded ? 0L : 1L;
         }
@@ -533,6 +608,44 @@ public final class NavigationWorld {
             signature = types ^ (eatable ? 1L : 0L) ^ (drinkable ? 2L : 0L);
         }
         return signature;
+    }
+
+    /**
+     * The task bits a point serves by fixed map facts: a bed of a sleepable kind serves SLEEP whoever lies in it; a
+     * plate serves what it was stocked with the first time this round's cache saw it ({@link #plateStock}).
+     * 任务点凭固定地图事实所服务任务的位集：可睡类别的床无论谁躺着都服务睡觉任务；餐盘服务本局缓存第一次见到它时的
+     * 备货（plateStock）。
+     */
+    private int stockOf(PointKind kind, BlockPos pos) {
+        if (kind == PointKind.BED) {
+            return bedServesSleep(world.getBlockState(pos)) ? taskBit(PlayerMoodComponent.Task.SLEEP) : 0;
+        }
+        long key = pos.asLong();
+        if (plateStock.containsKey(key)) {
+            return plateStock.get(key);
+        }
+        int stock = 0;
+        if (world.getBlockEntity(pos) instanceof BeveragePlateBlockEntity plate) {
+            for (ItemStack stored : plate.getStoredItems()) {
+                if (stored.getItem() instanceof CocktailItem) {
+                    stock |= taskBit(PlayerMoodComponent.Task.DRINK);
+                } else if (completesEatTask(stored)) {
+                    stock |= taskBit(PlayerMoodComponent.Task.EAT);
+                }
+            }
+        }
+        plateStock.put(key, stock);
+        return stock;
+    }
+
+    /** A bed block of a kind anyone may sleep in: every bed but the grey stained one. / 任何人都能睡的床：除灰色污渍床外的所有床。 */
+    private static boolean bedServesSleep(BlockState state) {
+        return state.getBlock() instanceof BedBlock
+                && !(state.getBlock() instanceof SparkBedBlock bed && bed.variant() == SparkBedBlock.Variant.GREY_DIRTY);
+    }
+
+    private static int taskBit(PlayerMoodComponent.Task task) {
+        return 1 << task.ordinal();
     }
 
     /**
@@ -937,8 +1050,75 @@ public final class NavigationWorld {
         return false;
     }
 
-    /** A goal point still offers this task to this player (per-player platter rules included). / 任务点对这名玩家仍提供该任务（含按玩家判定的餐盘规则）。 */
+    /**
+     * Whether a player standing here would see the live state of a task point at {@code pos}: their eye lies within
+     * {@link #OBSERVATION_RADIUS} of the block. For callers that react to a live change, so only players who could
+     * see it react. / 站在此处的玩家能否看到 pos 处任务点的实时状态：其眼睛在该方块 OBSERVATION_RADIUS 以内。供对实时
+     * 变化作出反应的调用方使用，使只有看得见的玩家才会反应。
+     */
+    public static boolean observes(ServerPlayerEntity player, BlockPos pos) {
+        return player.getEyePos().squaredDistanceTo(Vec3d.ofCenter(pos)) <= OBSERVATION_RADIUS * OBSERVATION_RADIUS;
+    }
+
+    /** {@link #observes} against any block of the point's footprint. / 对任务点足迹中任一方块做 observes 判定。 */
+    private static boolean observes(ServerPlayerEntity player, TaskPoint point) {
+        for (BlockPos footprint : point.footprint()) {
+            if (observes(player, footprint)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a goal point offers this task to this player, judged only by what the player can know. Within
+     * {@link #OBSERVATION_RADIUS} the live state decides, and what the player saw is remembered; farther away the
+     * point's stock decides, unless the player saw it unusable within the last {@link #SIGHTING_MEMORY_TICKS}. Used by
+     * every choice and revalidation of a target ({@link #valid}, {@link #arrived}, the query's goal test), so no path
+     * reads a far bed's occupant or a far plate's current contents.
+     * 任务点是否向这名玩家提供该任务，只按玩家能知道的判断。在 OBSERVATION_RADIUS 以内由实时状态决定，并记住玩家看到的
+     * 情况；更远处由该点的备货决定，除非玩家在最近 SIGHTING_MEMORY_TICKS 内看到它不可用。目标的每次选择与重核（valid、
+     * arrived、查询的目标判定）都经过这里，因此没有任何路径会读取远处床上的人或远处餐盘的当前内容。
+     */
     private boolean usableFor(TaskPoint point, PlayerMoodComponent.Task task, ServerPlayerEntity player) {
+        long key = point.pos().asLong();
+        long now = world.getServer().getTicks();
+        Sightings seen = sightings.get(player.getUuid());
+        if (observes(player, point)) {
+            boolean usable = usableNow(point, task, player);
+            if (!usable) {
+                if (seen == null) {
+                    seen = new Sightings();
+                    sightings.put(player.getUuid(), seen);
+                }
+                seen.of(task).put(key, now);
+            } else if (seen != null) {
+                seen.of(task).remove(key);
+            }
+            return usable;
+        }
+        if ((point.stock() & taskBit(task)) == 0) {
+            return false;
+        }
+        if (seen != null) {
+            Long2LongOpenHashMap byTask = seen.of(task);
+            if (byTask.containsKey(key)) {
+                if (now - byTask.get(key) < SIGHTING_MEMORY_TICKS) {
+                    return false;
+                }
+                byTask.remove(key);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The live answer, for a player who can see the point: the bed is a sleepable kind and nobody lies in it; the
+     * plate holds something completing the task that the player does not already carry (Wathe refuses a second
+     * serving of a kind already carried). / 实时答案，供看得见该点的玩家使用：床是可睡类别且无人躺着；餐盘放着能完成
+     * 该任务、而玩家尚未携带的东西（Wathe 拒绝再给已携带的同类物品）。
+     */
+    private boolean usableNow(TaskPoint point, PlayerMoodComponent.Task task, ServerPlayerEntity player) {
         if (point.kind() == PointKind.BED) {
             return task == PlayerMoodComponent.Task.SLEEP && contentSignature(point.kind(), point.pos()) != 0L;
         }

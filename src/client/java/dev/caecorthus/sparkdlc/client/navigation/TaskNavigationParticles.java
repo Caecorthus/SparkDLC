@@ -60,7 +60,11 @@ public final class TaskNavigationParticles {
                 var random = world.random;
                 int count = PINCH_MIN + random.nextInt(PINCH_SPAN);
                 for (int i = 0; i < count; i++) {
-                    world.addParticle(GUIDE_DUST,
+                    // Always spawned: the plain overload drops every particle on Particles = Minimal and about a
+                    // third on Decreased, and the trail is the guide the player switched on.
+                    // 始终生成：普通重载在粒子设置为“最少”时全部丢弃、“减少”时约丢弃三分之一，而这条粒子引导正是玩家
+                    // 主动开启的指引。
+                    world.addParticle(GUIDE_DUST, true,
                             point.x + (random.nextDouble() - 0.5) * JITTER,
                             point.y + LIFT + random.nextDouble() * 0.08,
                             point.z + (random.nextDouble() - 0.5) * JITTER,

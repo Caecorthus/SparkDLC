@@ -105,6 +105,8 @@ public final class NavigationWorld {
     /** Interaction reach left after conservative slack, eye to target centre (vanilla block reach is 4.5). / 保留保守余量后的交互距离，眼睛到目标中心（原版方块触及距离为 4.5）。 */
     private static final double REACH = 4.0;
     private static final int MAX_BODIES = 8;
+    /** Widest navigation body: the swept column must stay inside one block (see {@link #profile}). / 最宽的导航体型：扫掠柱体必须留在一格之内（见 profile）。 */
+    private static final double MAX_HALF_WIDTH = 0.499;
     /** Ground sampling step along a published segment, and the depth scanned below the walking line. / 已发布路线上的地面采样步长，以及行走线以下扫描的深度。 */
     private static final double SEGMENT_STEP = 0.25;
     private static final int GROUND_SCAN_DEPTH = 3;
@@ -631,10 +633,18 @@ public final class NavigationWorld {
                 ^ (jumpAllowed() ? 0x9E3779B97F4A7C15L : 0L);
     }
 
-    /** The player's real walking body: scaled standing dimensions and the step-height attribute. / 玩家的真实行走体型：缩放后的站立尺寸与台阶高度属性。 */
+    /**
+     * The player's real walking body: scaled standing dimensions and the step-height attribute. The half-width is
+     * clamped to {@link #MAX_HALF_WIDTH}: {@link TrainNavGrid} forgets and loads exactly one column either side of a
+     * cell, which covers every move only while the swept column stays inside one block. Only a scale attribute makes a
+     * player wider than a block; such a body is routed as if it were just under one block wide.
+     * 玩家的真实行走体型：缩放后的站立尺寸与台阶高度属性。半宽被限制在 MAX_HALF_WIDTH 以内：TrainNavGrid 的缓存失效与
+     * 加载检查恰好覆盖一格左右各一列，只有扫掠柱体不超出一格时才能涵盖所有移动。只有缩放属性会让玩家宽于一格；这样的
+     * 体型按略窄于一格的宽度规划路线。
+     */
     private Profile profile(ServerPlayerEntity player) {
         EntityDimensions dimensions = player.getDimensions(EntityPose.STANDING);
-        double width = Math.max(0.2, dimensions.width());
+        double width = Math.min(Math.max(0.2, dimensions.width()), MAX_HALF_WIDTH * 2.0);
         double height = Math.max(0.2, dimensions.height());
         double step = 0.6;
         EntityAttributeInstance stepAttribute = player.getAttributeInstance(EntityAttributes.GENERIC_STEP_HEIGHT);

@@ -71,10 +71,10 @@ public final class TaskNavigationHud {
      */
     private static final double TOP_FRACTION = 0.11;
     /**
-     * Highest top edge of the strip. The top centre holds Wathe's round timer (y 6) and the Depression countdown
+     * Smallest y of the strip's top edge. The top centre holds Wathe's round timer (y 6) and the Depression countdown
      * under it (y 18), each one 9-pixel text line, so they end at y 27; the centre notch, one pixel above the top
      * edge, then leaves two blank rows under them.
-     * 刻度带上边缘的最高位置。顶部正中是 Wathe 的回合计时（y 6）与其下方的抑郁倒计时（y 18），各为一行 9 像素高的文字，
+     * 刻度带上边缘的最小 y。顶部正中是 Wathe 的回合计时（y 6）与其下方的抑郁倒计时（y 18），各为一行 9 像素高的文字，
      * 因此止于 y 27；位于上边缘上方一像素的中央刻线与它们之间留出两行空白。
      */
     private static final int MIN_TOP = 30;
@@ -221,8 +221,8 @@ public final class TaskNavigationHud {
         }
 
         /**
-         * Whether a strip at least {@link #MIN_HALF_WIDTH} wide fits between the corner's right edge and the right
-         * margin. / 左上角区块右缘与右侧留边之间是否放得下半宽至少 {@link #MIN_HALF_WIDTH} 的刻度带。
+         * Whether a strip with a half width of at least {@link #MIN_HALF_WIDTH} fits between the corner's right edge
+         * and the right margin. / 左上角区块右缘与右侧留边之间是否放得下半宽至少 {@link #MIN_HALF_WIDTH} 的刻度带。
          */
         static boolean besideCorner(int screenWidth, int cornerRight) {
             return Math.min(desiredHalfWidth(screenWidth), room(screenWidth, cornerRight) / 2) >= MIN_HALF_WIDTH;

@@ -130,12 +130,14 @@ public final class TopLeftHud {
      * line it can draw in the current language: each Wathe task row with either prefix (felt or faked), the breakdown
      * warning, the header and the widest percentage. It does not depend on the rows present this frame, so a feature
      * laid out beside the corner does not jump as tasks come and go. Wathe builds a row as {@code task.feel} or
-     * {@code task.fake} followed by {@code task.<name>}, the name being the lower-case task type. Measures text on
-     * every call: a caller on the render thread caches the result per language and font.
+     * {@code task.fake} followed by {@code task.<name>}, the name being the lower-case task type. Rows other features
+     * put in the column for a while (a Master Planner recommendation, a Bell Echo, the Abyss line) are not measured.
+     * Measures text on every call: a caller on the render thread caches the result per language and font.
      * 本帧布局下该角落的右缘（不含，见 {@link TopLeftHudLayout#rightEdge}），按当前语言中它可能绘制的最宽一行计算：每种 Wathe
      * 任务行配两种前缀（真实或伪装）、崩溃警告、标题与最宽的百分比。它不取决于本帧实际有哪些任务行，因此排在该角落旁边的
      * 功能不会随任务出现与完成而跳动。Wathe 的任务行由 {@code task.feel} 或 {@code task.fake} 加上 {@code task.<name>} 组成，
-     * name 为小写的任务类型。每次调用都会测量文本：渲染线程上的调用方应按语言与字体缓存结果。
+     * name 为小写的任务类型。其他功能临时放入该列的行（规划大师的推荐、钟声回响、深渊行）不在测量之列。每次调用都会测量
+     * 文本：渲染线程上的调用方应按语言与字体缓存结果。
      */
     public static int rightEdge(TextRenderer textRenderer) {
         int widest = Math.max(textRenderer.getWidth(HEADER),

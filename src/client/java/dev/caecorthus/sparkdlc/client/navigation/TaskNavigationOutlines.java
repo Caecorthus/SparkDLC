@@ -218,16 +218,20 @@ public final class TaskNavigationOutlines {
 
         OutlineVertexConsumerProvider outlines = client.getBufferBuilders().getOutlineVertexConsumers();
         outlines.setColor(GOLD_RED, GOLD_GREEN, GOLD_BLUE, 255);
-        OUTLINE_ONLY.parent = outlines;
-        VertexConsumer fillConsumer = outlines.getBuffer(FILL_OUTLINE_LAYER);
         MatrixStack matrices = new MatrixStack();
         boolean rendered;
-        if (task == PlayerMoodComponent.Task.SLEEP) {
-            rendered = renderBed(world, client, goal, matrices, OUTLINE_ONLY, fillConsumer);
-        } else {
-            rendered = renderPlatter(world, client, goal, matrices, OUTLINE_ONLY, fillConsumer);
+        OUTLINE_ONLY.parent = outlines;
+        try {
+            if (task == PlayerMoodComponent.Task.SLEEP) {
+                rendered = renderBed(world, client, goal, matrices, OUTLINE_ONLY);
+            } else {
+                rendered = renderPlatter(world, client, goal, matrices, OUTLINE_ONLY, outlines);
+            }
+        } finally {
+            // A renderer that throws must not leave the next frame writing into a stale provider.
+            // 渲染器抛出异常时，也不能让下一帧写入过期的 provider。
+            OUTLINE_ONLY.parent = null;
         }
-        OUTLINE_ONLY.parent = null;
         if (rendered) {
             outlines.draw();
             drew = true;
@@ -242,15 +246,15 @@ public final class TaskNavigationOutlines {
      * （损坏或未加载的床）直接跳过而不画错；另一半仍然显示。
      */
     private static boolean renderBed(ClientWorld world, MinecraftClient client, BlockPos goal,
-                                     MatrixStack matrices, VertexConsumerProvider provider, VertexConsumer fillConsumer) {
+                                     MatrixStack matrices, VertexConsumerProvider provider) {
         BlockState state = world.getBlockState(goal);
         boolean rendered = false;
         if (state.getBlock() instanceof BedBlock) {
             Direction facing = state.get(BedBlock.FACING);
             BlockPos foot = state.get(BedBlock.PART) == BedPart.HEAD ? goal.offset(facing.getOpposite()) : goal;
             BlockPos head = state.get(BedBlock.PART) == BedPart.HEAD ? goal : goal.offset(facing);
-            rendered = renderBedHalf(world, client, foot, matrices, provider, fillConsumer)
-                    | renderBedHalf(world, client, head, matrices, provider, fillConsumer);
+            rendered = renderBedHalf(world, client, foot, matrices, provider)
+                    | renderBedHalf(world, client, head, matrices, provider);
         }
         return rendered;
     }
@@ -266,7 +270,7 @@ public final class TaskNavigationOutlines {
      * 类型会让调度器调用静默空转，因此两条通道都无条件执行，每种床恰好覆盖自己一次。
      */
     private static boolean renderBedHalf(ClientWorld world, MinecraftClient client, BlockPos pos,
-                                         MatrixStack matrices, VertexConsumerProvider provider, VertexConsumer fillConsumer) {
+                                         MatrixStack matrices, VertexConsumerProvider provider) {
         BlockState state = world.getBlockState(pos);
         if (!(state.getBlock() instanceof BedBlock)) {
             return false;
@@ -291,12 +295,14 @@ public final class TaskNavigationOutlines {
 
     /**
      * The food platter or drink tray: its baked block model as an entity-style render plus its contents through the
-     * plate's own block entity renderer, so stored food and bottles silhouette with the tray.
+     * plate's own block entity renderer, so stored food and bottles silhouette with the tray. {@code outlines} is the
+     * shared provider itself, for the fill pass only (see {@link #renderAxisAlignedFill}).
      * 餐盘或饮料托盘：以实体方式渲染其烘焙方块模型，并经由托盘自己的方块实体渲染器绘制内容物，使存放的食物与瓶子
-     * 随托盘一起成剪影。
+     * 随托盘一起成剪影。{@code outlines} 是共享 provider 本身，仅供填充通道使用（见 {@link #renderAxisAlignedFill}）。
      */
     private static boolean renderPlatter(ClientWorld world, MinecraftClient client, BlockPos goal,
-                                         MatrixStack matrices, VertexConsumerProvider provider, VertexConsumer fillConsumer) {
+                                         MatrixStack matrices, VertexConsumerProvider provider,
+                                         OutlineVertexConsumerProvider outlines) {
         BlockEntity blockEntity = world.getBlockEntity(goal);
         if (!(blockEntity instanceof BeveragePlateBlockEntity)) {
             return false;
@@ -307,7 +313,7 @@ public final class TaskNavigationOutlines {
         client.getBlockRenderManager().renderBlockAsEntity(state, matrices, provider,
                 net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
                 net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
-        renderAxisAlignedFill(client, state, matrices, fillConsumer);
+        renderAxisAlignedFill(client, state, matrices, outlines);
         client.getBlockEntityRenderDispatcher().render(blockEntity, 0.0F, matrices, provider);
         matrices.pop();
         return true;
@@ -323,10 +329,19 @@ public final class TaskNavigationOutlines {
      * 烘焙方块模型的实心填充通道：同一模型经填充描边层再渲染一次，仅限其轴对齐四边形。上面的 alpha 保留通道仍然
      * 绘制全部四边形，因此剪影是两者的并集：倾斜轮廓面上的纹理 alpha 镂空原样保留，而实心围栏内部的残留填充
      * 空洞被覆盖。颜色与色调无关紧要——描边顶点消费者会用剪影色替换它们——因此色调保持白色，无需查询方块颜色。
+     *
+     * <p>The fill consumer is fetched here, right before the one model render that writes into it, and never held
+     * across another {@code getBuffer}: the outline provider's plain drawer is one {@code Immediate} over one shared
+     * allocator, so asking it for any other layer ends the builder of the layer asked for before, and a consumer kept
+     * from earlier would then write into an ended builder ("Not building!").
+     * 填充消费者在这里、紧挨着唯一写入它的那次模型渲染之前获取，绝不跨越另一次 {@code getBuffer} 持有：描边 provider
+     * 的普通绘制器是单一共享分配器上的一个 {@code Immediate}，向它请求任何其他图层都会结束此前所请求图层的构建器，
+     * 更早取得并保留的消费者随后就会写入已结束的构建器（"Not building!"）。</p>
      */
     private static void renderAxisAlignedFill(MinecraftClient client, BlockState state,
-                                              MatrixStack matrices, VertexConsumer fillConsumer) {
+                                              MatrixStack matrices, OutlineVertexConsumerProvider outlines) {
         net.minecraft.client.render.model.BakedModel model = client.getBlockRenderManager().getModel(state);
+        VertexConsumer fillConsumer = outlines.getBuffer(FILL_OUTLINE_LAYER);
         client.getBlockRenderManager().getModelRenderer().render(matrices.peek(), fillConsumer, state,
                 new AxisAlignedQuadsModel(model), 1.0F, 1.0F, 1.0F,
                 net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,

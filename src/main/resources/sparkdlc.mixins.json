@@ -128,7 +128,6 @@
     "role.killer.partyanimal.PartygoerCarriedInteractionMixin",
     "role.killer.partyanimal.PartygoerCarriedPayloadGuardMixin",
     "compat.noellesroles.TaotiePlayerComponentAccessor",
-    "compat.noellesroles.NoellesNeutralMasterKeyRolesAccessor",
     "role.killer.partyanimal.PartygoerNoellesItemsMixin",
     "role.killer.partyanimal.PartygoerPoisonGasMixin",
     "role.civilian.veteran.VeteranKnifeStabPayloadMixin",
@@ -589,7 +588,8 @@
     "gamemode.dualselect.GameFunctionsDualSelectHoldMixin",
     "gamemode.dualselect.MurderGameModeDualSelectMixin",
     "navigation.TaskNavigationBlockUpdatesMixin",
-    "navigation.TaskNavigationPoiUpdatesMixin"
+    "navigation.TaskNavigationPoiUpdatesMixin",
+    "compat.noellesroles.NoellesNeutralMasterKeyRolesAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

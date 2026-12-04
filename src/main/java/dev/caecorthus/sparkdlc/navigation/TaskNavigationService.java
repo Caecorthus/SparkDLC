@@ -67,18 +67,10 @@ public final class TaskNavigationService {
     /** Keep a locally walkable join instead of rebuilding after a couple of off-centre steps. */
     private static final double DEVIATION_SQUARED = 16.0;
     /**
-     * Block events this far outside the play area still reach the cache: body sweeps and interaction rays read a
-     * little beyond it. / 播放区域外这一距离内的方块事件仍会送达缓存：身体扫掠与交互射线会读到区域外一点点。
-     */
-    private static final double AREA_MARGIN_XZ = 2.0;
-    private static final double AREA_MARGIN_Y = 3.0;
-    /**
      * Changes remembered for one running search; beyond this many the finished route is simply searched again.
      * 一次进行中的搜索最多记住的变化数；超过时搜索完成的路线直接重新搜索。
      */
     private static final int MAX_SEARCH_CHANGES = 64;
-    /** Eight blocks: how far a player is taken to see live changes. / 八格：视为玩家能看见实时变化的距离。 */
-    private static final double OBSERVE_RANGE_SQUARED = 8.0 * 8.0;
     private static final Set<AbilityLocks.Lock> MOVEMENT_LOCKS = AbilityLocks.of(
             AbilityLocks.Lock.ENGINEER_STUN, AbilityLocks.Lock.CONTROL_EXPERT_STUN,
             AbilityLocks.Lock.TAOTIE_DAZE, AbilityLocks.Lock.SWALLOWED, AbilityLocks.Lock.LAST_STAND_PENDING);
@@ -929,33 +921,28 @@ public final class TaskNavigationService {
     }
 
     /**
-     * Whether a block position can matter to the navigation index: inside the play area grown by
-     * {@link #AREA_MARGIN_XZ} / {@link #AREA_MARGIN_Y} (a bed foot just outside it, the row under the lowest cell).
-     * 某个方块位置是否可能影响导航索引：位于按 AREA_MARGIN_XZ / AREA_MARGIN_Y 扩大的游玩区域之内（区域外紧邻的床尾、
-     * 最低格子下面的一行）。
+     * Whether a block change can matter to the world's navigation index; the index owns the area and its margins
+     * ({@link NavigationWorld#affects}). / 方块变化是否可能影响该世界的导航索引；区域及其外延由索引自己决定
+     * （NavigationWorld#affects）。
      */
     private static boolean affects(NavigationWorld cache, BlockPos pos) {
-        Box area = cache.area();
-        return pos.getX() + 1 > area.minX - AREA_MARGIN_XZ && pos.getX() < area.maxX + AREA_MARGIN_XZ
-                && pos.getY() + 1 > area.minY - AREA_MARGIN_Y && pos.getY() < area.maxY + AREA_MARGIN_Y
-                && pos.getZ() + 1 > area.minZ - AREA_MARGIN_XZ && pos.getZ() < area.maxZ + AREA_MARGIN_XZ;
+        return cache.affects(pos);
     }
 
-    /** Whether a chunk overlaps the grown play area of {@link #affects}. / 区块是否与 affects 的扩大游玩区域重叠。 */
+    /** Whether a chunk event can matter to the index ({@link NavigationWorld#affectsChunk}). / 区块事件是否可能影响索引。 */
     private static boolean affectsChunk(NavigationWorld cache, ChunkPos pos) {
-        Box area = cache.area();
-        return pos.getEndX() + 1 > area.minX - AREA_MARGIN_XZ && pos.getStartX() < area.maxX + AREA_MARGIN_XZ
-                && pos.getEndZ() + 1 > area.minZ - AREA_MARGIN_XZ && pos.getStartZ() < area.maxZ + AREA_MARGIN_XZ;
+        return cache.affectsChunk(pos);
     }
 
     /**
-     * Whether the player can see what happens at {@code pos}: their eyes are within eight blocks of it. Live changes
-     * farther away (someone lying down, a plate emptied, a door taken away) must not wake their navigation, or its
-     * status would reveal them. / 玩家能否看见 pos 处发生的事：其眼睛距它八格以内。更远处的实时变化（有人躺下、盘子被
-     * 拿空、门被拆走）不得唤醒其导航，否则导航状态会泄露这些变化。
+     * Whether the player can see what happens at {@code pos} ({@link NavigationWorld#observes}, the same radius the
+     * index uses for live bed and plate state). Live changes farther away (someone lying down, a plate emptied, a door
+     * taken away) must not wake their navigation, or its status would reveal them. / 玩家能否看见 pos 处发生的事
+     * （NavigationWorld#observes，与索引判断床和餐盘实时状态用的同一半径）。更远处的实时变化（有人躺下、盘子被拿空、
+     * 门被拆走）不得唤醒其导航，否则导航状态会泄露这些变化。
      */
     private static boolean observes(Session session, BlockPos pos) {
-        return session.player.getEyePos().squaredDistanceTo(Vec3d.ofCenter(pos)) <= OBSERVE_RANGE_SQUARED;
+        return NavigationWorld.observes(session.player, pos);
     }
 
     /**

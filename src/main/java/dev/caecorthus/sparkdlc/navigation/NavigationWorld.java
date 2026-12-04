@@ -999,7 +999,7 @@ public final class NavigationWorld {
                     }
                     cursor.set(bx, by, bz);
                     BlockState state = world.getBlockState(cursor);
-                    if (NavigationDoorAccess.isDoorBlock(state)) {
+                    if (NavigationDoorAccess.isDoorAt(world, cursor, state)) {
                         if (doorSolid(player, cursor, doorMemo)) {
                             return true;
                         }
@@ -1818,7 +1818,7 @@ public final class NavigationWorld {
                         }
                         cursor.set(x, y, z);
                         BlockState leafState = world.getBlockState(cursor);
-                        if (!NavigationDoorAccess.isDoorBlock(leafState)) {
+                        if (!NavigationDoorAccess.isDoorAt(world, cursor, leafState)) {
                             continue;
                         }
                         if (!sink.accept(cursor, leafState)) {
@@ -1941,7 +1941,7 @@ public final class NavigationWorld {
                     }
                     cursor.set(x, y, z);
                     BlockState state = world.getBlockState(cursor);
-                    if (NavigationDoorAccess.isDoorBlock(state)) {
+                    if (NavigationDoorAccess.isDoorAt(world, cursor, state)) {
                         inside = doorwayId(cursor, state);
                     }
                 }

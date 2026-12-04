@@ -105,6 +105,8 @@ public final class NavigationWorld {
     /** Interaction reach left after conservative slack, eye to target centre (vanilla block reach is 4.5). / 保留保守余量后的交互距离，眼睛到目标中心（原版方块触及距离为 4.5）。 */
     private static final double REACH = 4.0;
     private static final int MAX_BODIES = 8;
+    /** Nearest standable cells tried as the start, each with one straight sweep (see Query#findStart). / 作为起点尝试的最近可站立格数，每个只做一次直线扫掠（见 Query#findStart）。 */
+    private static final int START_CANDIDATES = 4;
     /** Widest navigation body: the swept column must stay inside one block (see {@link #profile}). / 最宽的导航体型：扫掠柱体必须留在一格之内（见 profile）。 */
     private static final double MAX_HALF_WIDTH = 0.499;
     /** Ground sampling step along a published segment, and the depth scanned below the walking line. / 已发布路线上的地面采样步长，以及行走线以下扫描的深度。 */
@@ -1292,6 +1294,15 @@ public final class NavigationWorld {
          * connects there is no legal start, and the search simply never begins.
          * 起点格：玩家真实脚部位置无需穿过任何实心就能滑入的最近可站立格——绝不穿过 snap 恰好够到的薄墙。没有任何
          * 候选能连通时就没有合法起点，搜索也就不会开始。
+         *
+         * <p>This runs inside one scheduler work unit and again on every re-queue, so it is bounded: only the
+         * {@link #START_CANDIDATES} nearest standable cells are tried, each with one straight body sweep and no
+         * neighbour detour. The feet almost always stand in or right beside the nearest cell, where a straight slide
+         * is clear. With no clear slide the query reports no start, and the service tries again once the player has
+         * moved or the world changed.
+         * 它在一个调度工作单元内执行，且每次重新排队都会再执行，因此有界：只尝试最近的 START_CANDIDATES 个可站立格，
+         * 每个只做一次直线身体扫掠，不绕经邻格。脚几乎总是站在最近格之内或紧邻处，直线滑入畅通。没有畅通的滑入时查询
+         * 报告无起点，服务会在玩家移动或世界变化后再试。</p>
          */
         private long findStart(ServerPlayerEntity player) {
             Vec3d feet = player.getPos();
@@ -1320,8 +1331,10 @@ public final class NavigationWorld {
                 }
             }
             candidates.sort((a, b) -> Double.compare(distances.get(a), distances.get(b)));
-            for (long cell : candidates) {
-                if (connectsToCell(player, profile, grid, doorMemo, feet, cell)) {
+            for (int i = 0; i < Math.min(START_CANDIDATES, candidates.size()); i++) {
+                long cell = candidates.get(i);
+                Vec3d target = new Vec3d(TrainNavGrid.x(cell) + 0.5, grid.floor(cell), TrainNavGrid.z(cell) + 0.5);
+                if (sweepClear(player, profile, doorMemo, feet, target)) {
                     return cell;
                 }
             }

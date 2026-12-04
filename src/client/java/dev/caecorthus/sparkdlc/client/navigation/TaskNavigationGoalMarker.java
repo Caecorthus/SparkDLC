@@ -64,7 +64,10 @@ public final class TaskNavigationGoalMarker {
         WorldRenderEvents.AFTER_TRANSLUCENT.register(TaskNavigationGoalMarker::render);
     }
 
-    /** Ground contact is cached per target and support states, not raycast every rendered frame. */
+    /**
+     * Ground contact is cached per target and support states, not raycast every rendered frame.
+     * 地面接触高度按目标及其下方支撑方块的状态缓存，而不是每个渲染帧都做射线检测。
+     */
     private static double groundHeight(ClientWorld world, BlockPos goal) {
         if (!world.isChunkLoaded(goal)) return Double.NaN;
         BlockState here = world.getBlockState(goal);
@@ -135,7 +138,7 @@ public final class TaskNavigationGoalMarker {
         builder.vertex(entry, 0, 0, -RADIUS).color(RED, GREEN, BLUE, alpha);
         builder.vertex(entry, RADIUS, 0, 0).color(RED, GREEN, BLUE, alpha);
         builder.vertex(entry, 0, 0, RADIUS).color(RED, GREEN, BLUE, alpha);
-        // The same plate flipped, so the marker reads from below as well (the player looks down at it). / 翻面重画。 */
+        // The same plate flipped, so the marker reads from below as well (the player looks down at it). / 翻面重画。
         builder.vertex(entry, 0, 0, RADIUS).color(RED, GREEN, BLUE, alpha);
         builder.vertex(entry, RADIUS, 0, 0).color(RED, GREEN, BLUE, alpha);
         builder.vertex(entry, 0, 0, -RADIUS).color(RED, GREEN, BLUE, alpha);

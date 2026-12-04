@@ -222,7 +222,7 @@ public final class TaskNavigationOutlines {
      * finished pass. The colour is set the way vanilla sets a team colour before its entity render.
      * 本次渲染的实体描边冲刷之后：把目标的真实模型经共享描边消费者渲染——正是原版为发光实体冲刷的同一个
      * provider——但先把每个被请求的图层翻译成其描边对应层，因此不会有任何东西落入早已结束的正常渲染批次的
-     普通缓冲。颜色的设置方式与原版在实体渲染前设置队伍颜色相同。
+     * 普通缓冲。颜色的设置方式与原版在实体渲染前设置队伍颜色相同。
      */
     public static void drawOutlines() {
         if (!armed) {

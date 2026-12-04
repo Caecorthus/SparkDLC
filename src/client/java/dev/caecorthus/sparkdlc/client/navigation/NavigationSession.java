@@ -67,7 +67,10 @@ final class NavigationSession {
     /** Per-tick projection cache, refreshed from the local position; invalid while {@link #projectionFresh} is false. / 每刻投影缓存。 */
     static boolean projectionFresh;
     private static Vec3d projectionPosition;
-    /** Changes only with the tracked target or navigation lifecycle, never with a route window. */
+    /**
+     * Changes only with the tracked target or navigation lifecycle, never with a route window.
+     * 只随被追踪的目标或导航生命周期变化，绝不随路线窗口变化。
+     */
     static long trailGeneration;
     static double projectionArc;
     static double remainingDistance;

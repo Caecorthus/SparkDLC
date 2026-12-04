@@ -522,14 +522,14 @@ public final class BodyDamageGameTest implements FabricGameTest {
      * Armour in a round counts once (owner 2026-12-01: armour is vanilla armour). Health mode off: Wathe keeps vanilla
      * health, the pool is untouched, and an anvil on an iron helmet wears it as vanilla does ({@code damageHelmet},
      * max(1, 2 / 4) = 1). Health mode on: vanilla takes its quarter off a helmeted head first (2 to 1.5), the pool
-     * reads the helmet's own attributes (2 armour, 13 on the head) and lets 0.51 of 15 points through, 8, and only
+     * reads the helmet's own attributes (2 armour, 15 on the head) and lets 0.43 of 15 points through, 6, and only
      * body damage wears it, round(1.5) = 2, vanilla's 1 being kept off; a DLC mask is worn by body damage alone
      * either way. An arrow at rest strikes the abdomen behind a diamond chestplate (8 / 2, 20 armour and 6 toughness
      * in the chest slot): 0.2229 of 20 points, 4, and a wear of 2; vanilla's own reduction and {@code damageArmor}
      * never run, since the hook cancels {@code applyDamage}. Vanilla health never moves.
      * 对局中护甲只计一次（负责人 2026-12-01：护甲即原版护甲）。血量模式关闭：Wathe 保持原版血量，血量池不变，铁砧砸在铁头盔上时
      * 按原版方式损耗它（{@code damageHelmet}，max(1, 2 / 4) = 1）。血量模式开启：原版先对戴着头部物品的头减去四分之一（2 变为
-     * 1.5），血量池读取头盔自身的属性（2 护甲，头部为 13），15 点中通过 0.51，即 8 点，且只有部位伤害会损耗它，round(1.5) = 2，
+     * 1.5），血量池读取头盔自身的属性（2 护甲，头部为 15），15 点中通过 0.43，即 6 点，且只有部位伤害会损耗它，round(1.5) = 2，
      * 原版的 1 点被挡下；DLC 面具无论如何都只由部位伤害损耗。静止的箭击中钻石胸甲（8 / 2，在胸部槽为 20 护甲、6 韧性）后的腹部：
      * 20 点通过 0.2229，即 4 点，损耗 2 点；原版自身的减免与 {@code damageArmor} 从不执行，因为钩子取消了 {@code applyDamage}。
      * 原版血量始终不变。
@@ -554,7 +554,7 @@ public final class BodyDamageGameTest implements FabricGameTest {
             round.mode.setEnabled(true);
             helmet.setDamage(0);
             hit(player, sources.fallingAnvil(anvil), 2.0F);
-            checkPool(round.body, "a 2-point anvil on an iron helmet", 27, 85, 70, 60, 60, 65, 65, 20, 20);
+            checkPool(round.body, "a 2-point anvil on an iron helmet", 29, 85, 70, 60, 60, 65, 65, 20, 20);
             check(helmet.getDamage() == 2, "the helmet lost " + helmet.getDamage() + ", expected body damage's 2 alone");
 
             ItemStack mask = new ItemStack(SparkDlcItems.cqcmMask());

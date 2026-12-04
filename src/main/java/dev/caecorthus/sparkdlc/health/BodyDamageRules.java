@@ -64,16 +64,21 @@ public final class BodyDamageRules {
     /**
      * Slot coefficients ({@link BodyArmorSlot}): a piece's base armour and toughness times these are what the armour
      * formula takes, so that one piece protects the parts it covers about as a full vanilla set protects a body. The
-     * head offset is added after the durability scaling, so a worn-out helmet still counts as 1 armour point.
+     * head offset is added after the durability scaling, so a worn-out helmet still counts as 1 armour point. The
+     * head (×7) and legs (×3.5) armour scales were raised by the owner on 2026-12-04 so that a diamond or netherite
+     * helmet (3 → 22) and leggings (6 → 21) reach the formula's 20-point cap as the chestplate (8 → 20) and boots
+     * (3 → 21) already did; before that they stopped at 19 and 18.
      * 槽位系数（{@link BodyArmorSlot}）：穿戴物的基础护甲与韧性乘以这些系数后代入护甲公式，使一件穿戴物对其覆盖部位的防护大致
-     * 相当于一整套原版护甲对全身的防护。头部的偏移量在耐久缩放之后才加上，因此快报废的头盔仍算 1 点护甲。
+     * 相当于一整套原版护甲对全身的防护。头部的偏移量在耐久缩放之后才加上，因此快报废的头盔仍算 1 点护甲。头部（×7）与腿部
+     * （×3.5）的护甲系数由所有者于 2026-12-04 调高，使钻石或下界合金头盔（3 → 22）与护腿（6 → 21）也能达到公式的 20 点上限，
+     * 与胸甲（8 → 20）和靴子（3 → 21）一致；此前二者只到 19 与 18。
      */
-    public static final float HEAD_ARMOR_SCALE = 6.0F;
+    public static final float HEAD_ARMOR_SCALE = 7.0F;
     public static final float HEAD_ARMOR_OFFSET = 1.0F;
     public static final float HEAD_TOUGHNESS_SCALE = 4.0F;
     public static final float CHEST_ARMOR_SCALE = 2.5F;
     public static final float CHEST_TOUGHNESS_SCALE = 3.0F;
-    public static final float LEGS_ARMOR_SCALE = 3.0F;
+    public static final float LEGS_ARMOR_SCALE = 3.5F;
     public static final float LEGS_TOUGHNESS_SCALE = 3.0F;
     /**
      * Boots are small next to a vanilla set (iron 2 of 15, diamond 3 of 20, leather 1 of 7), so their armour is

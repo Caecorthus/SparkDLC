@@ -104,15 +104,15 @@ public final class BodyArmorGameTest implements FabricGameTest {
         // Half worn: 10 armour, 4.5 toughness. / 耐久过半：10 护甲、4.5 韧性。
         near(BodyDamageRules.passThrough(BodyArmorSlot.CHEST, 8.0F, 3.0F, 0.5F, 2.0F), 0.6256F,
                 "a half-worn vest against 2");
-        // Rys-T 2.5 / 2 in the head slot: 16 armour, 8 toughness. / Rys-T 2.5 / 2 在头部槽：16 护甲、8 韧性。
-        near(BodyDamageRules.passThrough(BodyArmorSlot.HEAD, 2.5F, 2.0F, 1.0F, 2.0F), 0.38F, "the Rys-T against 2");
-        near(BodyDamageRules.passThrough(BodyArmorSlot.HEAD, 2.5F, 2.0F, 1.0F, 10.0F), 0.46F, "the Rys-T against 10");
+        // Rys-T 2.5 / 2 in the head slot: 18.5 armour, 8 toughness. / Rys-T 2.5 / 2 在头部槽：18.5 护甲、8 韧性。
+        near(BodyDamageRules.passThrough(BodyArmorSlot.HEAD, 2.5F, 2.0F, 1.0F, 2.0F), 0.28F, "the Rys-T against 2");
+        near(BodyDamageRules.passThrough(BodyArmorSlot.HEAD, 2.5F, 2.0F, 1.0F, 10.0F), 0.36F, "the Rys-T against 10");
         // Nothing left of it: the offset alone, 1 armour. / 耐久耗尽：只剩偏移量，1 点护甲。
         near(BodyDamageRules.passThrough(BodyArmorSlot.HEAD, 2.5F, 2.0F, 0.0F, 2.0F), 0.992F, "a spent Rys-T against 2");
-        // Mask 1 / 0 in the head slot: 7 armour. / 面具 1 / 0 在头部槽：7 护甲。
-        near(BodyDamageRules.passThrough(BodyArmorSlot.HEAD, 1.0F, 0.0F, 1.0F, 2.0F), 0.76F, "the mask against 2");
-        // 5 / 2 in the legs slot: 15 armour, 6 toughness. / 5 / 2 在腿部槽：15 护甲、6 韧性。
-        near(BodyDamageRules.passThrough(BodyArmorSlot.LEGS, 5.0F, 2.0F, 1.0F, 7.0F), 0.48F, "5 / 2 leggings against 7");
+        // Mask 1 / 0 in the head slot: 8 armour. / 面具 1 / 0 在头部槽：8 护甲。
+        near(BodyDamageRules.passThrough(BodyArmorSlot.HEAD, 1.0F, 0.0F, 1.0F, 2.0F), 0.72F, "the mask against 2");
+        // 5 / 2 in the legs slot: 17.5 armour, 6 toughness. / 5 / 2 在腿部槽：17.5 护甲、6 韧性。
+        near(BodyDamageRules.passThrough(BodyArmorSlot.LEGS, 5.0F, 2.0F, 1.0F, 7.0F), 0.38F, "5 / 2 leggings against 7");
 
         near(BodyDamageRules.durabilityRatio(110, 55), 0.5F, "half of 110");
         near(BodyDamageRules.durabilityRatio(70, 70), 0.0F, "all of 70 lost");
@@ -151,15 +151,15 @@ public final class BodyArmorGameTest implements FabricGameTest {
         checkPool(pool, "100 points behind a vest", 28, 80, 66, 56, 56, 51, 51, 16, 16);
         check(absorbed == 60, "the pool absorbed " + absorbed + " of 100 behind a vest");
 
-        // 100 points on a head with 5 left, behind a Rys-T (0.46): 46 pass, the head takes 5, and 41 overflow to the
-        // rest (8, 6, 6, 5, 6, 6, 2, 2) whatever those parts wear.
-        // 100 点落在只剩 5 点的头部，隔着 Rys-T（0.46）：通过 46 点，头部吸收 5 点，其余 41 点溢出到其他部位
-        // （8、6、6、5、6、6、2、2），与那些部位穿着什么无关。
+        // 100 points on a head with 5 left, behind a Rys-T (0.36): 36 pass, the head takes 5, and 31 overflow to the
+        // rest (6, 5, 4, 4, 5, 5, 1, 1) whatever those parts wear.
+        // 100 点落在只剩 5 点的头部，隔着 Rys-T（0.36）：通过 36 点，头部吸收 5 点，其余 31 点溢出到其他部位
+        // （6、5、4、4、5、5、1、1），与那些部位穿着什么无关。
         for (float chestFactor : new float[] {1.0F, vestAgainst10}) {
             pool = pool(5, 85, 70, 60, 60, 65, 65, 20, 20);
             absorbed = BodyDamageRules.apply(pool, HEAD, 100, factors(helmetAgainst10, chestFactor, 1.0F, 1.0F));
-            checkPool(pool, "overflow behind a chest factor of " + chestFactor, 0, 77, 64, 54, 55, 59, 59, 18, 18);
-            check(absorbed == 46, "46 points passed the helmet, the pool absorbed " + absorbed);
+            checkPool(pool, "overflow behind a chest factor of " + chestFactor, 0, 79, 65, 56, 56, 60, 60, 19, 19);
+            check(absorbed == 36, "36 points passed the helmet, the pool absorbed " + absorbed);
         }
 
         // A hit on an arm already at zero is overflow from the start: no armour, no share for the vest to wear on.
@@ -258,11 +258,11 @@ public final class BodyArmorGameTest implements FabricGameTest {
     /**
      * The Undercover's blackout leather (owner 2026-12-01) is plain vanilla leather armour: chestplate 3, leggings 2,
      * boots 1, no toughness, unbreakable, with a netherite piece's knockback resistance. A 10-point hit leaves 0.9
-     * of the chest's parts (7.5 armour) and 0.952 of the legs' (6 armour, the floor of a fifth), nothing covers the
+     * of the chest's parts (7.5 armour) and 0.92 of the legs' (7 armour, 2 of it effective), nothing covers the
      * head, and however hard the hits the pieces never wear. The pieces are made by the Undercover's own private
      * factory, by name.
      * 卧底的熄灯皮衣（负责人 2026-12-01）就是普通的原版皮革护甲：胸甲 3、护腿 2、靴子 1，无韧性，无法破坏，并带有一件下界合金
-     * 护甲的击退抗性。10 点的一击让胸部槽覆盖的部位剩 0.9（7.5 护甲），腿部剩 0.952（6 护甲，取五分之一的下限），头部无人覆盖；
+     * 护甲的击退抗性。10 点的一击让胸部槽覆盖的部位剩 0.9（7.5 护甲），腿部剩 0.92（7 护甲，有效 2 点），头部无人覆盖；
      * 无论受击多重，衣服都不损耗。
      * 衣服由卧底自己的私有工厂方法按名称调用制成。
      */
@@ -285,8 +285,8 @@ public final class BodyArmorGameTest implements FabricGameTest {
         for (BodyPart part : BodyArmorSlot.CHEST.parts()) {
             near(factors[part.ordinal()], 0.9F, "the " + part.id() + " behind the leather chestplate");
         }
-        near(factors[BodyPart.LEFT_LEG.ordinal()], 0.952F, "the left leg behind the leather leggings");
-        near(factors[BodyPart.RIGHT_LEG.ordinal()], 0.952F, "the right leg behind the leather leggings");
+        near(factors[BodyPart.LEFT_LEG.ordinal()], 0.92F, "the left leg behind the leather leggings");
+        near(factors[BodyPart.RIGHT_LEG.ordinal()], 0.92F, "the right leg behind the leather leggings");
 
         // Far more than any leather durability lands on chest and legs: nothing wears, nothing breaks.
         // 远超任何皮革耐久的伤害落在胸部与腿部：没有损耗，也不会损坏。
@@ -328,7 +328,7 @@ public final class BodyArmorGameTest implements FabricGameTest {
         player.equipStack(EquipmentSlot.HEAD, helmet);
         float[] factors = BodyDamageService.armorPassThrough(player, 10.0F);
         check(factors != null, "a vest and a Rys-T protect");
-        near(factors[BodyPart.HEAD.ordinal()], 0.46F, "the head behind the Rys-T");
+        near(factors[BodyPart.HEAD.ordinal()], 0.36F, "the head behind the Rys-T");
         for (BodyPart part : BodyArmorSlot.CHEST.parts()) {
             near(factors[part.ordinal()], 0.29412F, "the " + part.id() + " behind the vest");
         }
@@ -337,9 +337,9 @@ public final class BodyArmorGameTest implements FabricGameTest {
                         && factors[BodyPart.RIGHT_FOOT.ordinal()] == 1.0F,
                 "nothing covers the legs or the feet");
 
-        // Shares 7, 18, 15, 12, 12, 14, 14, 4, 4: the head takes 7 × 0.46 = 3, the vest's parts 5, 4, 4, 4. The helmet
+        // Shares 7, 18, 15, 12, 12, 14, 14, 4, 4: the head takes 7 × 0.36 = 3, the vest's parts 5, 4, 4, 4. The helmet
         // wears 10 × 7 / 100 = 1, the vest 10 × 57 / 100 = 6.
-        // 份额 7、18、15、12、12、14、14、4、4：头部承受 7 × 0.46 = 3，防弹衣覆盖的部位承受 5、4、4、4。头盔损耗
+        // 份额 7、18、15、12、12、14、14、4、4：头部承受 7 × 0.36 = 3，防弹衣覆盖的部位承受 5、4、4、4。头盔损耗
         // 10 × 7 / 100 = 1，防弹衣损耗 10 × 57 / 100 = 6。
         body.restoreAll();
         check(!hit(player, EVERY_PART, 10.0F, blast), "nothing vital is at zero");
@@ -350,12 +350,12 @@ public final class BodyArmorGameTest implements FabricGameTest {
         near(BodyDamageService.armorPassThrough(player, 10.0F)[BodyPart.CHEST.ordinal()], 0.34056F,
                 "the chest behind a vest that lost 6");
 
-        // The head alone: 20 points behind 0.389 (15.79 armour, 7.89 toughness at 69 of 70) are 8, and the helmet
+        // The head alone: 20 points behind 0.290 (18.25 armour, 7.89 toughness at 69 of 70) are 6, and the helmet
         // wears the whole 2.
-        // 只打头部：20 点隔着 0.389（剩 69 / 70 时为 15.79 护甲、7.89 韧性）为 8 点，头盔损耗全部 2 点。
+        // 只打头部：20 点隔着 0.290（剩 69 / 70 时为 18.25 护甲、7.89 韧性）为 6 点，头盔损耗全部 2 点。
         body.restoreAll();
         hit(player, HEAD, 2.0F, blast);
-        checkPool(body, "2 points on the head behind a Rys-T", 27, 85, 70, 60, 60, 65, 65, 20, 20);
+        checkPool(body, "2 points on the head behind a Rys-T", 29, 85, 70, 60, 60, 65, 65, 20, 20);
         check(helmet.getDamage() == 3 && vest.getDamage() == 6, "only the helmet wears: " + helmet.getDamage()
                 + " and " + vest.getDamage());
 
@@ -389,8 +389,8 @@ public final class BodyArmorGameTest implements FabricGameTest {
         BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
         DamageSource blast = context.getWorld().getDamageSources().explosion(null, null);
 
-        // 2 of 45 left on the mask: 0.27 armour plus the offset, a 1 % reduction; 30 points pass as 30 and wear 3.
-        // 面具剩 2 / 45：0.27 护甲加偏移量，减免约 1%；30 点通过后仍为 30 点，损耗 3 点。
+        // 2 of 45 left on the mask: 0.31 armour plus the offset, a 1 % reduction; 30 points pass as 30 and wear 3.
+        // 面具剩 2 / 45：0.31 护甲加偏移量，减免约 1%；30 点通过后仍为 30 点，损耗 3 点。
         ItemStack mask = new ItemStack(SparkDlcItems.cqcmMask());
         mask.setDamage(43);
         player.equipStack(EquipmentSlot.HEAD, mask);
@@ -398,13 +398,13 @@ public final class BodyArmorGameTest implements FabricGameTest {
         checkPool(body, "3 points on the head behind a mask about to break", 5, 85, 70, 60, 60, 65, 65, 20, 20);
         check(player.getEquippedStack(EquipmentSlot.HEAD).isEmpty(), "the mask broke and left the head slot");
 
-        // A whole mask: 7 armour against 2 is 0.76, so 20 points are 15, and it wears 2.
-        // 完好的面具：7 护甲对 2 点为 0.76，因此 20 点变为 15 点，损耗 2 点。
+        // A whole mask: 8 armour against 2 is 0.72, so 20 points are 14, and it wears 2.
+        // 完好的面具：8 护甲对 2 点为 0.72，因此 20 点变为 14 点，损耗 2 点。
         body.restoreAll();
         mask = new ItemStack(SparkDlcItems.cqcmMask());
         player.equipStack(EquipmentSlot.HEAD, mask);
         hit(player, HEAD, 2.0F, blast);
-        checkPool(body, "2 points on the head behind a mask", 20, 85, 70, 60, 60, 65, 65, 20, 20);
+        checkPool(body, "2 points on the head behind a mask", 21, 85, 70, 60, 60, 65, 65, 20, 20);
         check(mask.getDamage() == 2 && player.getEquippedStack(EquipmentSlot.HEAD) == mask, "the mask lost "
                 + mask.getDamage());
 

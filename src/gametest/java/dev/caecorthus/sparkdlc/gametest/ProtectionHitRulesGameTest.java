@@ -495,13 +495,13 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
 
     /**
      * A ranged hit on a Rys-T wearer's head: when the roll deflects it the head takes a tenth before the helmet's
-     * armour (6 points become 0.6: 6 body points, of which 1 − (16 − 4.6 / 4) / 25 = 0.406 pass, 2) and the chest its
+     * armour (6 points become 0.6: 6 body points, of which 1 − (18.5 − 4.6 / 4) / 25 = 0.306 pass, 2) and the chest its
      * 4 points whole (40), and the helmet wears by the reduced hit (1); when it does not, the head takes the hit
-     * through the helmet (1 − (16 − 10 / 4) / 25 = 0.46 of 60, 28), the helmet wears 6, and exactly one draw was
+     * through the helmet (1 − (18.5 − 10 / 4) / 25 = 0.36 of 60, 22), the helmet wears 6, and exactly one draw was
      * spent on the roll.
      * 落在 Rys-T 佩戴者头部的远程受击：掷骰弹开时，头部在计算头盔护甲之前只承受十分之一（6 点变为 0.6：6 点部位伤害，其中
-     * 1 − (16 − 4.6 / 4) / 25 = 0.406 穿过，即 2），胸部全额承受 4 点（40），头盔按削弱后的受击损耗（1）；未弹开时，头部隔着头盔
-     * 承受这一击（60 点的 1 − (16 − 10 / 4) / 25 = 0.46，即 28），头盔损耗 6，且掷骰恰好消耗了一次随机数。
+     * 1 − (18.5 − 4.6 / 4) / 25 = 0.306 穿过，即 2），胸部全额承受 4 点（40），头盔按削弱后的受击损耗（1）；未弹开时，头部隔着头盔
+     * 承受这一击（60 点的 1 − (18.5 − 10 / 4) / 25 = 0.36，即 22），头盔损耗 6，且掷骰恰好消耗了一次随机数。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theRysTScalesOnlyTheHeadOfARangedHit(TestContext context) {
@@ -526,7 +526,7 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             round.body.restoreAll();
             helmet = wearRysT(victim);
             head = throughArmour(victim, BodyPart.HEAD, 60, 10.0F);
-            check(head == 28, "the head's 6 points through the helmet: " + head);
+            check(head == 22, "the head's 6 points through the helmet: " + head);
             random.setSeed(stays);
             outcome = blastInFreshScope(round, 6.0F, 4.0F);
             check(outcome == AttackOutcome.WOUNDED, "the blast wounds: " + outcome);
@@ -541,10 +541,10 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
 
     /**
      * The roll is made only for a ranged hit that strikes the head: a knife on the head is taken whole through the
-     * helmet with a seed that would deflect (1 − (16 − 6 / 4) / 25 = 0.42 of 60, 25) and draws nothing, and a blast
+     * helmet with a seed that would deflect (1 − (18.5 − 6 / 4) / 25 = 0.32 of 60, 19) and draws nothing, and a blast
      * that misses the head draws nothing either.
-     * 只为击中头部的远程受击掷骰：在本会弹开的种子下，落在头部的小刀隔着头盔全额承受（60 点的 1 − (16 − 6 / 4) / 25 = 0.42，即
-     * 25），且不消耗随机数；未击中头部的爆炸同样不消耗随机数。
+     * 只为击中头部的远程受击掷骰：在本会弹开的种子下，落在头部的小刀隔着头盔全额承受（60 点的 1 − (18.5 − 6 / 4) / 25 = 0.32，即
+     * 19），且不消耗随机数；未击中头部的爆炸同样不消耗随机数。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theRysTRollsOnlyForARangedHitOnTheHead(TestContext context) {
@@ -558,7 +558,7 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
 
             wearRysT(victim);
             int head = throughArmour(victim, BodyPart.HEAD, 60, 6.0F);
-            check(head == 25, "the knife's 6 points through the helmet: " + head);
+            check(head == 19, "the knife's 6 points through the helmet: " + head);
             random.setSeed(deflects);
             BodyHit knife = BodyHit.of(victim, round.world.getDamageSources().playerAttack(attacker), attacker,
                     GameConstants.DeathReasons.KNIFE).on(HEAD, 6.0F).build();

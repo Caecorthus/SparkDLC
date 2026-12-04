@@ -350,10 +350,10 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
         checkPool(pool, "both legs emptied and 5 points over", 14, 54, 69, 59, 59, 0, 0, 20, 20);
         check(absorbed == 185, "the pool absorbed " + absorbed + " of 185");
 
-        // 100 on the head behind a Rys-T (0.46): 46 pass, the head takes 35, 11 overflow unreduced over 85 : 70 : 60 :
-        // 60 : 65 : 65 : 20 : 20 as 2, 2, 1, 1, 2, 2, 1, 0 whatever the chest wears.
-        // 100 点隔着 Rys-T（0.46）落在头部：通过 46 点，头部吸收 35 点，其余 11 点不再减免地按 85 : 70 : 60 : 60 : 65 : 65 :
-        // 20 : 20 溢出为 2、2、1、1、2、2、1、0，与胸部穿着什么无关。
+        // 100 on the head behind a Rys-T (0.36): 36 pass, the head takes 35, and the 1 left overflows unreduced to the
+        // chest, the largest share of 85 : 70 : 60 : 60 : 65 : 65 : 20 : 20, whatever the chest wears.
+        // 100 点隔着 Rys-T（0.36）落在头部：通过 36 点，头部吸收 35 点，余下 1 点不再减免地溢出到胸部（85 : 70 : 60 : 60 :
+        // 65 : 65 : 20 : 20 中份额最大者），与胸部穿着什么无关。
         float helmet = BodyDamageRules.passThrough(BodyArmorSlot.HEAD, 2.5F, 2.0F, 1.0F, 10.0F);
         float vest = BodyDamageRules.passThrough(BodyArmorSlot.CHEST, 8.0F, 3.0F, 1.0F, 10.0F);
         for (float chestFactor : new float[] {1.0F, vest}) {
@@ -361,15 +361,15 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             absorbed = BodyDamageRules.applyEach(pool, pool(100, 0, 0, 0, 0, 0, 0, 0, 0),
                     factors(helmet, chestFactor, 1.0F, 1.0F));
             checkPool(pool, "100 on the head behind a Rys-T, chest factor " + chestFactor,
-                    0, 83, 68, 59, 59, 63, 63, 19, 20);
-            check(absorbed == 46 && BodyDamageRules.isLethal(pool), "an emptied head is lethal; absorbed " + absorbed);
+                    0, 84, 70, 60, 60, 65, 65, 20, 20);
+            check(absorbed == 36 && BodyDamageRules.isLethal(pool), "an emptied head is lethal; absorbed " + absorbed);
         }
 
-        // Each struck part behind its own factor: 20 × 0.46 = 9 on the head, 40 × 0.294 = 12 on the chest, the leg bare.
-        // 每个被击中的部位隔着各自的系数：头部 20 × 0.46 = 9，胸部 40 × 0.294 = 12，腿部无护甲。
+        // Each struck part behind its own factor: 20 × 0.36 = 7 on the head, 40 × 0.294 = 12 on the chest, the leg bare.
+        // 每个被击中的部位隔着各自的系数：头部 20 × 0.36 = 7，胸部 40 × 0.294 = 12，腿部无护甲。
         pool = fullPool();
         BodyDamageRules.applyEach(pool, pool(20, 40, 0, 0, 0, 40, 0, 0, 0), factors(helmet, vest, 1.0F, 1.0F));
-        checkPool(pool, "head, chest and leg behind a Rys-T and a vest", 26, 73, 70, 60, 60, 25, 65, 20, 20);
+        checkPool(pool, "head, chest and leg behind a Rys-T and a vest", 28, 73, 70, 60, 60, 25, 65, 20, 20);
 
         // An amount on an arm at zero is the plain overflow of a hit on that arm, vest or not.
         // 落在已归零手臂上的数值，与打在该手臂上的普通溢出完全一致，无论是否穿防弹衣。
@@ -417,15 +417,15 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
         player.equipStack(EquipmentSlot.HEAD, helmet);
 
         // One ray on the head, two on the chest and two on the left leg at 2 points a ray: a 10-point hit. Against 10
-        // the Rys-T passes 0.46 and the vest 0.294: the head takes 20 × 0.46 = 9, the chest 40 × 0.294 = 12, the leg
+        // the Rys-T passes 0.36 and the vest 0.294: the head takes 20 × 0.36 = 7, the chest 40 × 0.294 = 12, the leg
         // 40. The helmet wears 10 × 20 / 100 = 2, the vest 10 × 40 / 100 = 4. Ray by ray (2-point hits) the Rys-T
-        // would pass 0.38 and the head would take 8.
-        // 头部一条、胸部两条、左腿两条射线，每条 2 点：共 10 点的一击。对 10 点，Rys-T 通过 0.46、防弹衣通过 0.294：头部承受
-        // 20 × 0.46 = 9，胸部承受 40 × 0.294 = 12，腿部承受 40。头盔损耗 10 × 20 / 100 = 2，防弹衣损耗 10 × 40 / 100 = 4。
-        // 若逐条射线结算（每次 2 点），Rys-T 只通过 0.38，头部将承受 8 点。
+        // would pass 0.28 and the head would take 6.
+        // 头部一条、胸部两条、左腿两条射线，每条 2 点：共 10 点的一击。对 10 点，Rys-T 通过 0.36、防弹衣通过 0.294：头部承受
+        // 20 × 0.36 = 7，胸部承受 40 × 0.294 = 12，腿部承受 40。头盔损耗 10 × 20 / 100 = 2，防弹衣损耗 10 × 40 / 100 = 4。
+        // 若逐条射线结算（每次 2 点），Rys-T 只通过 0.28，头部将承受 6 点。
         boolean lethal = BodyDamageService.damageEachPartThroughArmor(player, amounts(2, 4, 0, 0, 0, 4, 0, 0, 0), blast,
                 null, GameConstants.DeathReasons.GRENADE, kill).killRan();
-        checkPool(body, "a 10-point blast behind a Rys-T and a vest", 26, 73, 70, 60, 60, 25, 65, 20, 20);
+        checkPool(body, "a 10-point blast behind a Rys-T and a vest", 28, 73, 70, 60, 60, 25, 65, 20, 20);
         check(!lethal && kills[0] == 0, "a hit the player survives runs no kill");
         check(helmet.getDamage() == 2 && vest.getDamage() == 4,
                 "the helmet lost " + helmet.getDamage() + " and the vest " + vest.getDamage());

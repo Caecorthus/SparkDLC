@@ -80,6 +80,10 @@ public final class TopLeftHudLayout {
 
     private static final int WATHE_BAR_HEIGHT = 1;
     private static final int WATHE_WARNING_GAP = 3;
+    /** The one-pixel drop shadow of every text the corner draws. / 该角落所绘每行文字的 1 像素阴影。 */
+    private static final int TEXT_SHADOW = 1;
+    /** Right end of the clip of Wathe's scrolling Psycho banner. / Wathe 疯魔滚动横幅裁剪区的右端。 */
+    private static final int WATHE_PSYCHO_CLIP_RIGHT = 180;
 
     /** Wathe's own block, untouched. / Wathe 自身的区块，不做任何改动。 */
     public static final TopLeftHudLayout WATHE = new TopLeftHudLayout(
@@ -336,6 +340,22 @@ public final class TopLeftHudLayout {
     public int maxBottom() {
         int rowsBottom = (int) Math.ceil(belowRowsY(MAX_TASK_ROWS - 1, 1.0F) + FONT_HEIGHT + SHAKE_SCALE);
         return Math.max(rowsBottom, figureBottom);
+    }
+
+    /**
+     * Right edge (exclusive) of everything the corner draws, given the widest text its task column ({@link #taskX()})
+     * can hold (rows, header, breakdown warning) and the widest percentage: the figure, the flag, the percentage right
+     * of it (re-laid layouts) or Wathe's Psycho banner clip ({@link #WATHE}), and the task column, each text with its
+     * shadow. Wathe's breakdown shake is not included, so a feature laid out beside the corner, never over it (the
+     * navigation compass), keeps a gap of a few pixels right of this edge.
+     * 该角落所绘全部内容的右缘（不含），给定其任务列（{@link #taskX()}）可容纳的最宽文本（任务行、标题、崩溃警告）与最宽的
+     * 百分比：示意图、旗帜、旗帜右侧的百分比（重排布局）或 Wathe 疯魔横幅的裁剪区（{@link #WATHE}），以及任务列，每行文字都
+     * 算上阴影。不含 Wathe 的崩溃抖动，因此排在该角落旁边、绝不压在其上的功能（导航罗盘）在此边缘右侧再留出几像素间距。
+     */
+    public int rightEdge(int widestColumnText, int widestPercent) {
+        int right = Math.max(figureRight, flagX + FLAG_WIDTH);
+        right = Math.max(right, relaid ? percentX() + widestPercent + TEXT_SHADOW : WATHE_PSYCHO_CLIP_RIGHT);
+        return Math.max(right, taskX + widestColumnText + TEXT_SHADOW);
     }
 
     /**

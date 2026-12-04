@@ -4,11 +4,14 @@ import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.client.gui.MoodRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Text;
+
+import java.util.Locale;
 
 /**
  * The thin, stateful half of the top-left corner ({@link TopLeftHudLayout} is the pure half): picks the layout of the
@@ -33,6 +36,8 @@ import net.minecraft.text.Text;
  */
 public final class TopLeftHud {
     public static final String TASK_LIST_KEY = "hud.sparkdlc.task_list";
+    /** Wathe's breakdown warning under the rows. / Wathe 任务行下方的崩溃警告。 */
+    private static final String BREAKDOWN_WARNING_KEY = "hud.mood.breakdown_warning";
 
     private static final Text HEADER = Text.translatable(TASK_LIST_KEY);
     // Render-thread cache of "-100%".."100%", so a frame allocates none. / 渲染线程上 "-100%".."100%" 的缓存，使每帧不产生分配。
@@ -118,6 +123,29 @@ public final class TopLeftHud {
                 flagX + TopLeftHudLayout.percentDx(),
                 flagY + TopLeftHudLayout.percentDy(),
                 TopLeftHudLayout.moodPercentColor(fraction));
+    }
+
+    /**
+     * Right edge (exclusive) of the corner in this frame's layout ({@link TopLeftHudLayout#rightEdge}) for the widest
+     * line it can draw in the current language: each Wathe task row with either prefix (felt or faked), the breakdown
+     * warning, the header and the widest percentage. It does not depend on the rows present this frame, so a feature
+     * laid out beside the corner does not jump as tasks come and go. Wathe builds a row as {@code task.feel} or
+     * {@code task.fake} followed by {@code task.<name>}, the name being the lower-case task type. Measures text on
+     * every call: a caller on the render thread caches the result per language and font.
+     * 本帧布局下该角落的右缘（不含，见 {@link TopLeftHudLayout#rightEdge}），按当前语言中它可能绘制的最宽一行计算：每种 Wathe
+     * 任务行配两种前缀（真实或伪装）、崩溃警告、标题与最宽的百分比。它不取决于本帧实际有哪些任务行，因此排在该角落旁边的
+     * 功能不会随任务出现与完成而跳动。Wathe 的任务行由 {@code task.feel} 或 {@code task.fake} 加上 {@code task.<name>} 组成，
+     * name 为小写的任务类型。每次调用都会测量文本：渲染线程上的调用方应按语言与字体缓存结果。
+     */
+    public static int rightEdge(TextRenderer textRenderer) {
+        int widest = Math.max(textRenderer.getWidth(HEADER),
+                textRenderer.getWidth(Text.translatable(BREAKDOWN_WARNING_KEY)));
+        for (PlayerMoodComponent.Task task : PlayerMoodComponent.Task.values()) {
+            Text name = Text.translatable("task." + task.name().toLowerCase(Locale.ROOT));
+            widest = Math.max(widest, textRenderer.getWidth(Text.translatable("task.feel").append(name)));
+            widest = Math.max(widest, textRenderer.getWidth(Text.translatable("task.fake").append(name)));
+        }
+        return layout().rightEdge(widest, textRenderer.getWidth(percentText(-100)));
     }
 
     /** {@code percent} is -100..100. / {@code percent} 取值 -100..100。 */

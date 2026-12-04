@@ -79,18 +79,6 @@ public final class NavigationKeyBudget {
                 && SpareKeyRules.TRAIN_DOOR_COST * trainsOnKeys + roomsOnKeys <= points;
     }
 
-    public int points() {
-        return points;
-    }
-
-    public int trainCapable() {
-        return trainCapable;
-    }
-
-    public int fish() {
-        return fish;
-    }
-
     /**
      * Folds this budget into the navigation context fingerprint: every change of the carried keys or fish reroutes
      * the player. Per-key points are folded individually, because distribution decides train openings.

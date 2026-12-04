@@ -15,12 +15,14 @@ import java.util.Map;
 /**
  * The lightweight proof that one published route's remaining part is still passable: the exact doorways the walk
  * crosses, each passage keeping the arc interval its body overlaps the doorway and the exact leaf positions it
- * swept. Checking it after a door swing or an inventory change never re-plans and never scans the world route —
- * it walks the route's own doorway list, re-reads every swept leaf's honest {@link NavigationDoorAccess.Passage},
- * and counts the unpaid limited entries against the player's real {@link NavigationKeyBudget} exactly like the
- * query did. 一条已发布路线剩余部分仍可通行的轻量证明：步行真正穿过的门口集合，每次通过携带身体重叠该门口的弧长
- * 区间与真实扫掠到的门扇位置。门开关或背包变化后核对它既不重新规划也不扫描世界路线——只遍历路线自身的门口列表，
- * 重读每扇扫到门扇的诚实通行等级，并把尚未支付的受限进入按玩家真实的钥匙预算计费，与查询当时完全一致。
+ * swept. Checking it after an inventory or role change, or after a door's lock changed (a door placed, taken away or
+ * rekeyed), never re-plans and never scans the world route — it walks the route's own doorway list, re-reads every
+ * swept leaf's {@link NavigationDoorAccess.Passage} (the lock and the player's own capability, never the door's
+ * live state), and counts the unpaid limited entries against the player's real {@link NavigationKeyBudget} exactly
+ * like the query did. 一条已发布路线剩余部分仍可通行的轻量证明：步行真正穿过的门口集合，每次通过携带身体重叠该门口的
+ * 弧长区间与真实扫掠到的门扇位置。背包或身份变化后、或某扇门的锁变化后（门被放置、拆走或改了钥匙名）核对它既不重新规划
+ * 也不扫描世界路线——只遍历路线自身的门口列表，重读每扇扫到门扇的通行等级（只看锁与玩家自身能力，从不看门此刻的状态），
+ * 并把尚未支付的受限进入按玩家真实的钥匙预算计费，与查询当时完全一致。
  *
  * <p>The rules mirror the query word for word. Passability first: an impassable leaf the sweep actually crosses
  * kills the route even when the walker stands inside the doorway, exactly as {@code computeDoorCost} vetoes the
@@ -40,10 +42,9 @@ import java.util.Map;
  * 算新的一次，像真实开门一样重新付费。</p>
  *
  * <p>Optimistic about the unfinished world: a leaf in a chunk that has not loaded yet is skipped rather than
- * condemned, because loading never removes capability — the proof is revalidated when the chunk arrives. Everything
- * else is the real API's own answer, jammed, blasted and key-renamed doors included. / 对未完成的世界保持乐观：尚未加载
- * 区块中的门扇被跳过而不是被定罪，因为加载绝不会削减能力——区块到达时证明会被重新校验。其余一切沿用真实 API 自己的
- * 答案，卡住、炸开与改名换锁的门都在内。</p>
+ * condemned, because loading never removes capability — the proof is revalidated when the chunk arrives. Whether a
+ * door is open, jammed or blasted never enters the answer. / 对未完成的世界保持乐观：尚未加载区块中的门扇被跳过而不是被
+ * 定罪，因为加载绝不会削减能力——区块到达时证明会被重新校验。门开着、被卡住还是被炸开从不进入答案。</p>
  */
 public final class NavigationRouteAccess {
     /** Arc tolerance for interval boundaries: far above float error, far below one sample step. / 区间边界的弧长容差：远高于浮点误差，远低于一个采样步长。 */
@@ -73,15 +74,6 @@ public final class NavigationRouteAccess {
     public static final class Builder {
         private final Map<Long, List<Passage>> intervals = new LinkedHashMap<>();
         private final Map<Long, LinkedHashSet<BlockPos>> leafSets = new LinkedHashMap<>();
-
-        /**
-         * The original edge fold, for callers that only know the canonical doorways: the representatives double
-         * as the swept leaves, which is exact for single doors and conservative for paired ones.
-         * 面向只知道规范门口的调用方的原始折叠：代表位置兼任扫掠门扇——对单扇门精确，对配对双门保守。
-         */
-        public void include(List<BlockPos> doors, double startArc, double endArc) {
-            include(doors, doors, startArc, endArc);
-        }
 
         /**
          * Folds one edge's doorways into the proof. Must be called exactly once per edge, in route order, with
@@ -148,7 +140,7 @@ public final class NavigationRouteAccess {
      * Whether the door change at {@code changed} belongs to a doorway of this proof — upper and lower halves and
      * paired double-door leaves all match their shared doorway. The swept leaf positions are matched exactly first,
      * so even a leaf that was just broken away still hits its own passage; then the canonical doorway id of the
-     * block now standing there decides, which is how a partner leaf of a wathe double door matches while it stands.
+     * door standing (or taken away) there decides, which is how a partner leaf of a wathe double door matches.
      * A change in an unloaded chunk cannot be inspected and is conservatively not matched — the chunk's arrival
      * revalidates every proof anyway. / 变化位置的门是否属于本证明的某道门口——上下两半与配对双开门的门扇都归入同一道门口。
      * 先精确匹配扫掠到的门扇位置，因此即使一扇门扇刚被破坏消失，其位置仍命中自己的通过；再由当前方块的规范门口 id 判定，
@@ -177,7 +169,7 @@ public final class NavigationRouteAccess {
             return false;
         }
         BlockState state = world.getBlockState(changed);
-        if (!NavigationDoorAccess.isDoorBlock(state)) {
+        if (!NavigationDoorAccess.isDoorAt(world, changed, state)) {
             return false;
         }
         long doorway = NavigationDoorAccess.doorwayId(world, changed, state);
@@ -267,15 +259,10 @@ public final class NavigationRouteAccess {
         for (int y = feet.getY(); y <= feet.getY() + 1; y++) {
             cursor.set(feet.getX(), y, feet.getZ());
             BlockState state = world.getBlockState(cursor);
-            if (NavigationDoorAccess.isDoorBlock(state)) {
+            if (NavigationDoorAccess.isDoorAt(world, cursor, state)) {
                 return NavigationDoorAccess.doorwayId(world, cursor, state);
             }
         }
         return 0L;
-    }
-
-    /** The number of distinct doorway passages this proof tracks, for diagnostics. / 本证明跟踪的门口通过次数，供诊断。 */
-    public int passageCount() {
-        return passages.size();
     }
 }

@@ -47,6 +47,21 @@ public final class RemovedDoorsWorldComponent implements Component {
         return removed.isEmpty();
     }
 
+    /**
+     * The recorded half that stood at {@code pos}, or null; reads only. Task navigation uses it to keep judging a
+     * chopped door by the lock it had, so a removed door never opens a route a player could not see.
+     * 记录中原先位于 pos 的那一半，没有则为 null；只读。任务导航用它继续按被拆的门原有的锁来判断，
+     * 使被拆掉的门永远不会给玩家看不到的地方开出一条路线。
+     */
+    public @Nullable RemovedBlock at(BlockPos pos) {
+        for (RemovedBlock block : removed) {
+            if (block.pos().equals(pos)) {
+                return block;
+            }
+        }
+        return null;
+    }
+
     /** Hands over everything recorded and forgets it. / 交出全部记录并清空。 */
     public List<RemovedBlock> takeAll() {
         List<RemovedBlock> taken = List.copyOf(removed);

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.usec;
 
+import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
@@ -143,6 +144,9 @@ public final class UsecRifleFireService {
         double stop = trace.path().length();
         if (mode == OffMatchUse.Mode.MATCH) {
             stop = resolveMatchHit(player, rifle, cycle.fired(), trace);
+            // A placed reality anchor on the path up to where the bullet stopped breaks; it never stops the bullet
+            // (owner 2026-12-04). / 子弹停下之前路径上已放置的现实稳定锚被打掉；它从不挡住子弹（所有者 2026-12-04）。
+            RealityAnchorHits.destroyAlongPath(world, trace.path().pointsUpTo(stop));
         }
         RangedSmokeCarve.path(world, trace.path().pointsUpTo(stop)); // BEAR: bullet tunnel / 弹道通道
         List<UsecImpactRules.Impact> impacts = UsecImpactRules.impacts(eye, trace, stop);

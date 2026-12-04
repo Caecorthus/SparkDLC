@@ -1304,6 +1304,21 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "(Lorg/agmas/noellesroles/demonhunter/DemonHunterShootC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
         ],
         [
+                // Placed reality anchors on the NoellesRoles Demon Hunter pistol's line break (owner 2026-12-04), at
+                // the accepted-shot record anchor. / NoellesRoles 猎魔枪弹道上已放置的现实稳定锚被打掉（所有者
+                // 2026-12-04），挂在已接受射击的记录锚点。
+                configName: "entity.DemonHunterShotRealityAnchorMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/entity/DemonHunterShotRealityAnchorMixin.class",
+                handler: "sparkdlc\$destroyRealityAnchor",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "receive(Lorg/agmas/noellesroles/demonhunter/DemonHunterShootC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Ldev/doctor4t/wathe/record/GameRecordManager;recordItemUse(Lnet/minecraft/class_3222;Lnet/minecraft/class_2960;Lnet/minecraft/class_3222;Lnet/minecraft/class_2487;)V",
+                provider: "noellesroles",
+                providerEntry: "org/agmas/noellesroles/demonhunter/DemonHunterShootC2SPacket\$Receiver.class",
+                providerMethod: "receive",
+                providerDescriptor: "(Lorg/agmas/noellesroles/demonhunter/DemonHunterShootC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
                 // Demon Hunter pistol rework (2026-11-28), shot rules in NoellesRoles' receiver: "is anyone frenzied"
                 // is read at the accepted-shot record anchor, before the kill.
                 // 猎魔枪重做（2026-11-28），NoellesRoles 接收器内的射击规则：“是否有人疯魔”在已接受射击的记录锚点、击杀之前读取。

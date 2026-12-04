@@ -255,6 +255,9 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
             DroneCombatService.breakDronesInBlast(world, this, M67Rules.BLAST_RADIUS, owner);
             // Partygoers in the blast die like players (wathe:grenade). / 爆炸范围内的派对客与玩家一样死亡。
             PartygoerWeaponHits.onGrenadeBlast(world, this, M67Rules.BLAST_RADIUS, owner);
+            // Placed reality anchors it can see break, like for Wathe's grenade (owner 2026-12-04).
+            // 爆炸看得见的已放置现实稳定锚被炸掉，与 Wathe 手雷相同（所有者 2026-12-04）。
+            RealityAnchorHits.onBlast(world, getBoundingBox().getCenter(), M67Rules.BLAST_RADIUS, this);
         }
         discard();
     }

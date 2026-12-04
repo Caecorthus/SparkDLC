@@ -29,7 +29,8 @@ import java.util.Arrays;
  * effects, names {@code effect.sparkdlc.<id>}:</p>
  * <ul>
  *     <li>{@code sparkdlc:vigor} (活力 / Vigor), beneficial, with its own icon ({@code textures/mob_effect/vigor.png},
- *     white on transparent) and a mark on the portrait's head: amplifier {@code a} gives Wathe's max stamina
+ *     a lightning bolt in vanilla-style pixel art, {@code tools/hud/condition_icons.py}) and a mark on the portrait's
+ *     head: amplifier {@code a} gives Wathe's max stamina
  *     {@code +50 % × (a + 1)} and stamina regeneration {@code ×(1 + 0.5 × (a + 1))} ({@link MedicalStamina}). The
  *     stimulant gives Vigor I for 60 s, icon shown, no particles.</li>
  *     <li>{@code sparkdlc:regen_fatigue} (再生疲劳 / Regeneration Fatigue), harmful and hidden: no texture ships, the
@@ -63,7 +64,8 @@ import java.util.Arrays;
  * <p><b>本模组的效果</b>，由 {@code SparkDLC#registerBodyHealth} 在伤病状态效果之后注册一次，名称为
  * {@code effect.sparkdlc.<id>}：</p>
  * <ul>
- *     <li>{@code sparkdlc:vigor}（活力），有益，有自己的图标（{@code textures/mob_effect/vigor.png}，透明底白色），并在正面像头部
+ *     <li>{@code sparkdlc:vigor}（活力），有益，有自己的图标（{@code textures/mob_effect/vigor.png}，原版风格像素画的一道闪电，
+ *     {@code tools/hud/condition_icons.py}），并在正面像头部
  *     显示标记：等级 {@code a} 使 Wathe 体力上限 {@code +50% × (a + 1)}、体力恢复 {@code ×(1 + 0.5 × (a + 1))}
  *     （{@link MedicalStamina}）。耐力增强剂给予 60 秒活力 I，显示图标、无粒子。</li>
  *     <li>{@code sparkdlc:regen_fatigue}（再生疲劳），有害且隐藏：不附带贴图，强效剂以 {@code showIcon = false}、无粒子施加，

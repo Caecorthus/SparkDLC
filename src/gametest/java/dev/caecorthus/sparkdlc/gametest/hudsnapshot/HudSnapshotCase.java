@@ -281,10 +281,9 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                                 .fractured(BodyPart.LEFT_ARM)
                                 .with(HudSnapshotConditions.Effect.LAST_STAND, HudSnapshotConditions.Effect.SEDATION,
                                         HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST)),
-                // Vigor (the stimulant's effect, white on transparent) beside Sedation (white on black, drawn as a mask)
-                // on the head, and a fracture (coloured on transparent) on a leg: the three ways a mark's icon is drawn,
-                // side by side. 头部的活力（耐力增强剂的效果，透明底白色）与镇静（黑底白色，按遮罩绘制）并排，腿上一处骨折（透明底彩色）：
-                // 标记图标的三种绘制方式并列。
+                // Vigor (the stimulant's effect) beside Sedation on the head, and a fracture on a leg: marks of the
+                // medical items and of the conditions side by side. 头部的活力（耐力增强剂的效果）与镇静并排，腿上一处骨折：
+                // 医疗物品与伤病状态的标记并列。
                 inventory("inv_conditions_vigor", WatheRoles.CIVILIAN, civilian.inventory)
                         .withConditions(HudSnapshotConditions.heavyBleeding().fractured(BodyPart.LEFT_LEG)
                                 .with(HudSnapshotConditions.Effect.SEDATION, HudSnapshotConditions.Effect.VIGOR)),

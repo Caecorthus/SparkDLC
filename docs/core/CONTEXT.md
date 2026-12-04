@@ -563,9 +563,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   painted with its condition icons by `client/health/BodyPortraitPainter`, which the spectator health card shares; a
   hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point; over each part the icons of
   its body conditions from `client/health/condition/BodyConditionMarks`, the effects' own sprites placed by
-  `BodyPortraitRules.markSlots`, drawn without their black square and outlined by their own shape (blend modes only;
-  the black of the white-on-black icons has zero alpha since 2026-12-04, which the mask does not read): each bleeding part's own bleeding tier, `broken_arm` / `broken_leg` on a fractured
-  limb, and on the head the player's states, `last_stand`, `fear`, `bloodlust`, `sedation`, `pain`, `tremor` (owner
+  `BodyPortraitRules.markSlots`, drawn on transparent and outlined by their own shape (blend modes only; every icon is
+  vanilla-style pixel art drawn by its alpha since 2026-12-04): each bleeding part's own bleeding tier, `broken_bone` on each fractured
+  arm, leg or foot, and on the head the player's states, `last_stand`, `fear`, `bloodlust`, `sedation`, `pain`, `tremor` (owner
   2026-12-01), the same marks listed under the hovered part's HP; beside it a column of five
   equipment slots, head, chest, legs, feet and the headset, always all five for every player, drawn as the screen's own
   brass `ExpressUi.well`s, the same well as the 背包 and 商店 slots, with the slot's own empty icon in an empty well

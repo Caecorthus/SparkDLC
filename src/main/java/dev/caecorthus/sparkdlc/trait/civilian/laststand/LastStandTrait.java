@@ -25,6 +25,13 @@ import java.util.UUID;
  */
 public final class LastStandTrait implements Trait {
     public static final Identifier ID = SparkDLC.id("last_stand");
+    /**
+     * Threat players (the killer team plus the witches' threats below) a round needs at the start before Last Stand
+     * can be rolled: three since the owner's ruling of 2026-12-04, two before (the Jester still asks for two).
+     * 开局时至少需要的威胁玩家（杀手阵营及下列魔女威胁身份）数，满足才可能抽到背水一战：所有者 2026-12-04 起为三名，
+     * 此前为两名（小丑仍为两名）。
+     */
+    static final int MIN_THREAT_PLAYERS = 3;
     private static final Set<Identifier> ADDITIONAL_THREAT_ROLE_IDS = Set.of(
             Identifier.of("sparkdlc", "grand_witch"),
             Identifier.of("sparkdlc", "accomplice"),
@@ -64,31 +71,34 @@ public final class LastStandTrait implements Trait {
     @Override
     public boolean canApply(TraitSelectionContext context) {
         return Trait.super.canApply(context)
-                && canSelectHiddenCivilianTrait(context.role(), context.gameComponent());
+                && canSelectHiddenCivilianTrait(context.role(), context.gameComponent(), MIN_THREAT_PLAYERS);
     }
 
     /**
      * Shared eligibility of the hidden civilian comeback traits (Last Stand and Jester): an original civilian that is
-     * not the Survival Master or settlement-excluded, with at least two threat players.
-     * 隐藏平民翻盘词条（背水一战与小丑）共用的资格：原始平民、非生存大师、非结算排除身份，且至少两名威胁玩家。
+     * not the Survival Master or settlement-excluded, with at least {@code minThreatPlayers} threat players at the
+     * start (Last Stand {@link #MIN_THREAT_PLAYERS}, the Jester its own count).
+     * 隐藏平民翻盘词条（背水一战与小丑）共用的资格：原始平民、非生存大师、非结算排除身份，且开局时至少有
+     * {@code minThreatPlayers} 名威胁玩家（背水一战为 {@link #MIN_THREAT_PLAYERS}，小丑用它自己的人数）。
      */
-    public static boolean canSelectHiddenCivilianTrait(Role role, GameWorldComponent gameComponent) {
+    public static boolean canSelectHiddenCivilianTrait(Role role, GameWorldComponent gameComponent, int minThreatPlayers) {
         return gameComponent != null
-                && canSelectLastStand(
-                        role,
-                        countLastStandThreatPlayers(
-                                gameComponent.getAllKillerTeamPlayers(),
-                                gameComponent.getRoles()
-                        )
-                );
+                && isHiddenCivilianCandidate(role)
+                && countLastStandThreatPlayers(
+                        gameComponent.getAllKillerTeamPlayers(),
+                        gameComponent.getRoles()
+                ) >= minThreatPlayers;
     }
 
     static boolean canSelectLastStand(Role role, int killerTeamPlayerCount) {
+        return isHiddenCivilianCandidate(role) && killerTeamPlayerCount >= MIN_THREAT_PLAYERS;
+    }
+
+    private static boolean isHiddenCivilianCandidate(Role role) {
         return role != null
                 && role.getFaction() == Faction.CIVILIAN
                 && !role.identifier().equals(Noellesroles.SURVIVAL_MASTER_ID)
-                && !isSettlementExcludedRole(role)
-                && killerTeamPlayerCount >= 2;
+                && !isSettlementExcludedRole(role);
     }
 
     /**

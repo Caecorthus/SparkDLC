@@ -108,6 +108,29 @@ public final class NoellesShieldLayersCompat {
     }
 
     /**
+     * Gives {@code count} round-long whiskey layers, in NoellesRoles' own effect flags. The stack shares one duration
+     * and NoellesRoles' {@code WhiskeyShieldEffect.addShieldLayer} keeps the remaining time of the layers already there,
+     * so the stack is rebuilt with {@code count} more levels and an infinite duration, as the Medium's blessing and
+     * the Defense Vial do for one layer: layers already there become round-long too. Wathe clears status effects at
+     * both round edges. Nothing for {@code count <= 0}.
+     * 给予 {@code count} 层持续整局的威士忌护盾，沿用 NoellesRoles 自身的效果标志位。整叠护盾共用一个时长，而 NoellesRoles 的
+     * {@code WhiskeyShieldEffect.addShieldLayer} 会沿用已有层的剩余时间，因此与通灵师加护、防御药剂给一层时一样，以多
+     * {@code count} 级、无限时长重建整叠：已有的层也随之变为整局有效。Wathe 在回合两端都会清除状态效果。{@code count <= 0} 时不做任何事。
+     */
+    public static void addRoundLongWhiskeyLayers(ServerPlayerEntity player, int count) {
+        if (count <= 0) {
+            return;
+        }
+        StatusEffectInstance existing = player.getStatusEffect(ModEffects.WHISKEY_SHIELD);
+        int amplifier = existing == null ? count - 1 : existing.getAmplifier() + count;
+        if (existing != null) {
+            player.removeStatusEffect(ModEffects.WHISKEY_SHIELD);
+        }
+        player.addStatusEffect(new StatusEffectInstance(
+                ModEffects.WHISKEY_SHIELD, StatusEffectInstance.INFINITE, amplifier, false, false, true));
+    }
+
+    /**
      * Registers the Iron Man / whiskey shield as a protection ({@link #answerHit}), the pool's answer for these native
      * layers. Called once, from {@code SparkDLC#registerProtections}, which decides its place in the order.
      * 把铁人 / 威士忌护盾注册为一项保护（{@link #answerHit}），即血量池上这些原生护盾层的答复。只由

@@ -12,13 +12,20 @@ import java.util.Set;
 
 /**
  * Hidden civilian trait that turns one qualifying good-player gunshot into NoellesRoles' real Jester. It is invisible
- * to its owner at start, unique per game, incompatible with Last Stand and Impostor, and uses Last Stand's exact
- * eligibility gate and roll weight. Until triggered it keeps its original civilian alignment.
+ * to its owner at start, unique per game, incompatible with Last Stand and Impostor, and uses Last Stand's
+ * eligibility gate (with its own threat count, {@link #MIN_THREAT_PLAYERS}) and roll weight. Until triggered it keeps
+ * its original civilian alignment.
  * 隐藏平民天赋：被好人用枪击中时转化为 NoellesRoles 的真正小丑。开局对本人隐藏、每局唯一、与背水一战和内鬼互斥，
- * 并沿用背水一战的资格门槛与抽取权重。触发前保持原本的好人阵营。
+ * 并沿用背水一战的资格门槛（威胁人数用自己的 {@link #MIN_THREAT_PLAYERS}）与抽取权重。触发前保持原本的好人阵营。
  */
 public final class JesterTrait implements Trait {
     public static final Identifier ID = SparkDLC.id("jester");
+    /**
+     * Threat players a round needs at the start before the Jester trait can be rolled; still two after Last Stand
+     * went to three (owner 2026-12-04 named only Last Stand).
+     * 开局时至少需要的威胁玩家数，满足才可能抽到小丑词条；背水一战改为三名后这里仍为两名（所有者 2026-12-04 只改了背水一战）。
+     */
+    static final int MIN_THREAT_PLAYERS = 2;
     /** Same color as NoellesRoles' Jester role. / 与 NoellesRoles 小丑职业相同的颜色。 */
     private static final int COLOR = 0xF8C8DC;
 
@@ -55,6 +62,6 @@ public final class JesterTrait implements Trait {
     @Override
     public boolean canApply(TraitSelectionContext context) {
         return Trait.super.canApply(context)
-                && LastStandTrait.canSelectHiddenCivilianTrait(context.role(), context.gameComponent());
+                && LastStandTrait.canSelectHiddenCivilianTrait(context.role(), context.gameComponent(), MIN_THREAT_PLAYERS);
     }
 }

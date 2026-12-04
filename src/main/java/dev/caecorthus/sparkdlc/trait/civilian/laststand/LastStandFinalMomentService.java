@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.trait.civilian.laststand;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesShieldLayersCompat;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
@@ -64,6 +65,15 @@ public final class LastStandFinalMomentService {
     private static final int FINAL_MONEY_REWARD = 1000;
     private static final int FINAL_MANA_REWARD = 1000;
     private static final int SPEED_AMPLIFIER = 2;
+    /**
+     * The Loose End's shield (owner 2026-12-04, one fixed layer before): one layer when the moment starts with three
+     * living players or fewer, one more for every three living players beyond three, three at most.
+     * 亡命徒的护盾（所有者 2026-12-04；此前固定一层）：终局时刻开始时存活玩家不超过三名给一层，在三名的基础上每多三名
+     * 存活玩家多一层，最多三层。
+     */
+    static final int SHIELD_BASE_PLAYERS = 3;
+    static final int SHIELD_PLAYERS_PER_LAYER = 3;
+    static final int SHIELD_MAX_LAYERS = 3;
     private static final int TITLE_FADE_IN_TICKS = 10;
     private static final int TITLE_STAY_TICKS = 100;
     private static final int TITLE_FADE_OUT_TICKS = 10;
@@ -161,8 +171,36 @@ public final class LastStandFinalMomentService {
         }
 
         FinalMomentDecision decision = evaluate(players);
-        triggerFinalMoment(world, gameComponent, traitWorld, decision.finalPlayerUuids());
+        triggerFinalMoment(world, gameComponent, traitWorld, decision.finalPlayerUuids(),
+                finalMomentShieldLayers(countLivingPlayers(players)));
         return true;
+    }
+
+    /**
+     * Living round players when the moment starts, the Loose Ends included: settlement-excluded players are not in
+     * the round for any Final Moment count (the Black Raven); the Fiend is a living player here, though it never
+     * decides whether the moment starts.
+     * 终局时刻开始时存活的本局玩家，含亡命徒本人：结算排除的玩家（黑羽鸦）在终局时刻的任何计数中都不算在本局；魔人在这里
+     * 算存活玩家，尽管它从不决定终局时刻是否开始。
+     */
+    static int countLivingPlayers(Collection<PlayerState> players) {
+        int living = 0;
+        for (PlayerState player : players) {
+            if (player.alive() && !player.settlementExcluded()) {
+                living++;
+            }
+        }
+        return living;
+    }
+
+    /**
+     * Shield layers each Loose End gets for {@code livingPlayers} living round players: 1 up to 5, 2 from 6 to 8,
+     * 3 from 9 on.
+     * 存活本局玩家为 {@code livingPlayers} 时每名亡命徒获得的护盾层数：5 人及以下 1 层，6–8 人 2 层，9 人及以上 3 层。
+     */
+    static int finalMomentShieldLayers(int livingPlayers) {
+        int extra = Math.max(0, livingPlayers - SHIELD_BASE_PLAYERS) / SHIELD_PLAYERS_PER_LAYER;
+        return Math.min(SHIELD_MAX_LAYERS, 1 + extra);
     }
 
     static boolean canTriggerInactiveFinalMoment(
@@ -548,7 +586,8 @@ public final class LastStandFinalMomentService {
             ServerWorld world,
             GameWorldComponent gameComponent,
             TraitWorldComponent traitWorld,
-            List<UUID> finalPlayerUuids
+            List<UUID> finalPlayerUuids,
+            int shieldLayers
     ) {
         traitWorld.setFinalMomentActive(true);
         TraitReplayEvents.recordFinalMomentStarted(world, () -> LastStandOpponents.countAlive(world));
@@ -557,7 +596,7 @@ public final class LastStandFinalMomentService {
             if (world.getPlayerByUuid(uuid) instanceof ServerPlayerEntity player
                     && GameFunctions.isPlayerPlayingAndAlive(player)) {
                 traitWorld.markFinalMomentLooseEnd(uuid);
-                convertToLooseEnd(world, gameComponent, player);
+                convertToLooseEnd(world, gameComponent, player, shieldLayers);
             }
         }
         gameComponent.sync();
@@ -582,7 +621,8 @@ public final class LastStandFinalMomentService {
     private static void convertToLooseEnd(
             ServerWorld world,
             GameWorldComponent gameComponent,
-            ServerPlayerEntity player
+            ServerPlayerEntity player,
+            int shieldLayers
     ) {
         // Tag the role change so the role-change replay line carries the Final Moment cause.
         // 为身份变化打上原因标记，使身份转变回放行附带“终局时刻”原因。
@@ -611,7 +651,24 @@ public final class LastStandFinalMomentService {
         clearFinalMomentInitialCooldown(player, WatheItems.DERRINGER);
         clearFinalMomentInitialCooldown(player, WatheItems.CROWBAR);
         player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, FINAL_MOMENT_TICKS + 20, SPEED_AMPLIFIER, false, false, true));
-        IronManPlayerComponent.KEY.get(player).applyBuff();
+        grantShieldLayers(player, shieldLayers);
+    }
+
+    /**
+     * Adds {@code layers} shield layers on top of whatever the Loose End already carries: the Iron Man buff first (the
+     * one layer the moment always gave), whiskey layers for the rest, round-long. A Loose End who already has the
+     * Iron Man buff gets all of them as whiskey, so the moment's layers are never swallowed by one already there.
+     * 在亡命徒已有的护盾之上再加 {@code layers} 层：先给铁人增益（终局时刻一向给的那一层），其余给整局有效的威士忌层。已带铁人
+     * 增益的亡命徒全部以威士忌层获得，终局时刻给的层数不会被已有的那层吞掉。
+     */
+    private static void grantShieldLayers(ServerPlayerEntity player, int layers) {
+        int whiskeyLayers = layers;
+        IronManPlayerComponent ironMan = IronManPlayerComponent.KEY.get(player);
+        if (whiskeyLayers > 0 && !ironMan.hasBuff()) {
+            ironMan.applyBuff();
+            whiskeyLayers--;
+        }
+        NoellesShieldLayersCompat.addRoundLongWhiskeyLayers(player, whiskeyLayers);
     }
 
     private static void clearFinalMomentInitialCooldown(ServerPlayerEntity player, Item item) {

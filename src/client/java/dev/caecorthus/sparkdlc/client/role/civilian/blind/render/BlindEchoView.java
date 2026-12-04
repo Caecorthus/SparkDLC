@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlConst;
 import com.mojang.blaze3d.platform.GlDebugInfo;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomInvisibilityRules;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.compat.iris.IrisShaderPacks;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindPerceptionClientState;
@@ -475,7 +476,8 @@ public final class BlindEchoView {
         BlindPerceptionClientState state = BlindPerceptionClientState.get();
         for (AbstractClientPlayerEntity other : world.getPlayers()) {
             if (drawsBody(other != client.player, other.isSpectator(), other.isRemoved(),
-                    WraithClientState.isActive(other), state.isPerceived(other.getId(), now))) {
+                    WraithClientState.isActive(other) || PhantomInvisibilityRules.suppressesHighlight(other),
+                    state.isPerceived(other.getId(), now))) {
                 BODIES.add(other);
             }
         }
@@ -512,12 +514,14 @@ public final class BlindEchoView {
 
     /**
      * Pure rule: a perceived, present other player that is not a spectator (dead, swallowed, Last Stand pending) and
-     * not an active Wraith (never perceivable, D4) gets a silhouette and a ripple.
-     * 纯规则：被感知、仍存在、非旁观者（死亡、被吞、最后一搏待定）且非活跃冤魂（永远不可被感知，D4）的其他玩家才有轮廓与涟漪。
+     * not unperceivable gets a silhouette and a ripple. Unperceivable: an active Wraith (D4), or an invisible Phantom
+     * outside the Final Moment (no highlight of any kind, 2026-12-04).
+     * 纯规则：被感知、仍存在、非旁观者（死亡、被吞、最后一搏待定）且并非不可感知的其他玩家才有轮廓与涟漪。不可感知：活跃冤魂（D4），
+     * 或终局时刻以外隐身的幽灵（不被任何形式高亮，2026-12-04）。
      */
-    static boolean drawsBody(boolean otherPlayer, boolean spectator, boolean removed, boolean activeWraith,
+    static boolean drawsBody(boolean otherPlayer, boolean spectator, boolean removed, boolean unperceivable,
                              boolean perceived) {
-        return otherPlayer && !spectator && !removed && !activeWraith && perceived;
+        return otherPlayer && !spectator && !removed && !unperceivable && perceived;
     }
 
     private static boolean occluded(ClientWorld world, Vec3d camera, Vec3d point) {

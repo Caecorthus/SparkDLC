@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.undercover;
 
+import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomInvisibilityRules;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.compat.iris.IrisShaderPacks;
 import dev.caecorthus.sparkdlc.client.render.ClientFrame;
@@ -202,6 +203,11 @@ public final class UndercoverThermalRenderer {
                     continue;
                 }
                 if (!GameFunctions.isPlayerPlayingAndAlive(body) || body.squaredDistanceTo(camera) > range) {
+                    continue;
+                }
+                // An invisible Phantom gives off no heat outline either, outside the Final Moment (2026-12-04).
+                // 终局时刻以外，隐身的幽灵也没有热成像轮廓（2026-12-04）。
+                if (PhantomInvisibilityRules.suppressesHighlight(body)) {
                     continue;
                 }
                 emitBody(dispatcher, body, camera, frustum, tickDelta, provider);

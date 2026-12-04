@@ -73,6 +73,8 @@
     "wathe.InstinctLightGateMixin",
     "role.civilian.noisemaker.NoisemakerInventoryScreenMixin",
     "role.killer.phantom.PhantomBackpackInventoryScreenMixin",
+    "role.killer.phantom.PhantomInstinctVetoMixin",
+    "role.killer.phantom.PhantomOutlineVetoMixin",
     "role.civilian.professor.ProfessorInventoryScreenMixin",
     "role.civilian.professor.ProfessorSerumCrosshairMixin",
     "role.civilian.reporter.ReporterInventoryScreenMixin",

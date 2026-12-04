@@ -76,7 +76,8 @@
       "dev.caecorthus.sparkdlc.navigation.TaskNavigationGameTest",
       "dev.caecorthus.sparkdlc.trait.global.StandsFirmSelectionGameTest",
       "dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentShieldGameTest",
-      "dev.caecorthus.sparkdlc.gametest.ExoskeletonGameTest"
+      "dev.caecorthus.sparkdlc.gametest.ExoskeletonGameTest",
+      "dev.caecorthus.sparkdlc.role.killer.phantom.PhantomInvisibilityGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

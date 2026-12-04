@@ -567,6 +567,22 @@ Current build baseline:
     because SparkAssist's ponder scene draws it by id.
     `BlindClientGates.hidesEntity` hides a hook whose owner is hidden, like the fishing bobber, and otherwise draws it
     only where the Blind's echo reveals it, like every non-player entity.
+- `role/killer/phantom/`: the NoellesRoles Phantom (`noellesroles:phantom`, 幽灵). The backpack invisibility for
+  another living player (`PhantomBackpackService`, its own 90 s cooldown) and, since 2026-12-04 (owner), the invisible
+  Phantom buff in `PhantomInvisibilityRules`. "Invisible Phantom" is a playing, living Phantom with the vanilla
+  invisibility flag, whatever gave it (its own ability key or another Phantom's backpack); roles and the flag are
+  synced, so both sides ask `isInvisiblePhantom` alike.
+  - Speed III (`PhantomInvisibilitySpeedService`, END_WORLD_TICK, ACTIVE rounds): 40-tick grants without particles,
+    renewed at 20 left and never longer than the invisibility left, so the speed ends with it and is never removed
+    actively; a stronger or endless Speed is left alone, a weaker one returns as vanilla's hidden effect.
+  - No highlight of any kind outside the Final Moment (`suppressesHighlight`, `SparkTraitsApi.isFinalMomentActive`),
+    for every viewer, fellow killers and spectators included: `client/mixin/role/killer/phantom/PhantomOutlineVetoMixin`
+    (outermost `@WrapMethod` on `MinecraftClient.hasOutline`, priority 3000, above the Undercover veto) turns off every
+    outline (instinct colours, vanilla Glowing, the spectator highlight key), and `PhantomInstinctVetoMixin`
+    (outermost on `WatheClient.getInstinctHighlight`, priority 3100, above the Black Raven veto) keeps every other
+    reader of the instinct colour at -1. The two renderers that draw player silhouettes themselves skip it too: the
+    Undercover thermal view (`UndercoverThermalRenderer`) and the Blind echo (`BlindEchoView.drawsBody`, as
+    unperceivable like an active Wraith). Server-side Glowing is still applied; it simply never shows.
 - `role/killer/kidnapper/`: corpse targeting, dragging, positioning, and cleanup. `KidnapperFalseBodyPolicy` refuses
   SparkTraits fake bodies, camera-bound bodies, Magician decoys and Fiend feign-death corpses; a deliberate drag on a
   decoy tells the Kidnapper.

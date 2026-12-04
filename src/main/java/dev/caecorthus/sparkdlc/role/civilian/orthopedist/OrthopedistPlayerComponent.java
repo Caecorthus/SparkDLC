@@ -19,12 +19,12 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 /**
  * Independent Orthopedist state: owner-private cooldown plus viewer-safe Bone Setting visibility. Every player has
- * this component, so it also holds the player's Exoskeleton layers (the wearer can be anyone). The layers are
- * server-only: they are saved but never synced, and reach the client only as the tracked stamina modifier
- * ({@link ExoskeletonService#STAMINA_MODIFIER_ID}).
- * 骨科大夫的独立状态：本人私有冷却，以及可安全同步给骨科大夫观察者的正骨标记。每名玩家都有本组件，因此它也保存该玩家的
- * 外骨骼层数（穿戴者可以是任何人）。层数仅存在于服务端：会存档但从不同步，客户端只能通过被追踪的体力修饰符
- * （{@link ExoskeletonService#STAMINA_MODIFIER_ID}）间接得知。
+ * this component, so its server tick also keeps the Exoskeleton's stamina modifier in step with the worn item (the
+ * wearer can be anyone). Until 2026-12-04 it counted fitted Exoskeleton layers, saved as {@code ExoskeletonLayers};
+ * the item in the legs slot replaced them, and that key is no longer read or written.
+ * 骨科大夫的独立状态：本人私有冷却，以及可安全同步给骨科大夫观察者的正骨标记。每名玩家都有本组件，因此它的服务端每刻也让外骨骼
+ * 的体力修饰符与穿着的物品保持一致（穿戴者可以是任何人）。2026-12-04 之前它记录装上的外骨骼层数，存为
+ * {@code ExoskeletonLayers}；腿部槽里的物品取代了层数，该键不再读写。
  */
 public final class OrthopedistPlayerComponent
         implements AutoSyncedComponent, ServerTickingComponent, ClientTickingComponent {
@@ -36,37 +36,15 @@ public final class OrthopedistPlayerComponent
     private final PlayerEntity player;
     private int cooldownTicks;
     private boolean boneSettingActive;
-    private int exoskeletonLayers;
     /**
-     * Layer count the stamina modifier was last written for; -1 = not written yet (a new entity, or loaded data),
-     * so the next server tick writes it.
-     * 上一次写入体力修饰符时对应的层数；-1 表示尚未写入（新实体或刚读档），下一个服务端刻会写入。
+     * Whether the stamina modifier was last written as in effect; null = not written yet (a new entity, or loaded
+     * data), so the next server tick writes it.
+     * 上一次写入体力修饰符时是否生效；null 表示尚未写入（新实体或刚读档），下一个服务端刻会写入。
      */
-    private int appliedExoskeletonLayers = -1;
+    private Boolean appliedExoskeleton;
 
     public OrthopedistPlayerComponent(PlayerEntity player) {
         this.player = player;
-    }
-
-    /**
-     * Exoskeleton layers on this player. Server-authoritative; always 0 on a client.
-     * 该玩家身上的外骨骼层数。以服务端为准；客户端恒为 0。
-     */
-    public int getExoskeletonLayers() {
-        return exoskeletonLayers;
-    }
-
-    /**
-     * Server only: fits one more layer and updates the stamina modifier at once. False at the cap, nothing changed.
-     * 仅服务端：再装一层并立即更新体力修饰符。已达上限时返回 false，不做任何改动。
-     */
-    public boolean addExoskeletonLayer() {
-        if (player.getWorld().isClient || exoskeletonLayers >= ExoskeletonRules.MAX_LAYERS) {
-            return false;
-        }
-        exoskeletonLayers++;
-        writeExoskeletonModifier();
-        return true;
     }
 
     public int getCooldownTicks() {
@@ -91,31 +69,14 @@ public final class OrthopedistPlayerComponent
     }
 
     /**
-     * Death, reset and round end, for every player whatever the role: also takes the Exoskeleton layers off, which
-     * last exactly as long as this per-round state.
-     * 死亡、重置与对局结束时对每名玩家执行，与职业无关：同时卸下外骨骼层数，其持续时间与这份每局状态完全一致。
+     * Death, reset and round end, for every player whatever the role. The Exoskeleton is not touched: it is an item,
+     * and the server tick takes its modifier off once it no longer takes effect.
+     * 死亡、重置与对局结束时对每名玩家执行，与职业无关。不碰外骨骼：它是物品，不再生效后由服务端每刻卸下其修饰符。
      */
     public void clear() {
-        clear(false);
-    }
-
-    /**
-     * {@link #clear} for a death the Last Stand trait intercepted: the survivor is not dead, so the Exoskeleton layers
-     * stay on; the cooldown and Bone Setting are cleared as before.
-     * 被背水一战词条拦截的死亡所用的 {@link #clear}：存活者并未死亡，外骨骼层数保留；冷却与正骨照旧清除。
-     */
-    public void clearKeepingExoskeleton() {
-        clear(true);
-    }
-
-    private void clear(boolean keepExoskeleton) {
         cooldownTicks = 0;
         boneSettingActive = false;
         player.removeStatusEffect(OrthopedistEffects.boneSetting());
-        if (!keepExoskeleton && !player.getWorld().isClient) {
-            exoskeletonLayers = 0;
-            writeExoskeletonModifier();
-        }
         sync();
     }
 
@@ -149,22 +110,17 @@ public final class OrthopedistPlayerComponent
     }
 
     /**
-     * Drops layers that no longer belong to a running round, then rewrites the stamina modifier when it is out of
-     * step (after a load, where the temporary modifier is gone but the saved layers are back).
-     * 先丢弃已不属于进行中对局的层数，再在体力修饰符与层数不一致时重写（读档后临时修饰符已消失，而存档的层数已恢复）。
+     * Rewrites the stamina modifier when it is out of step with {@link ExoskeletonService#takesEffect}: put on, taken
+     * off, the wearer died or the round ended, and after a load (the temporary modifier is gone, the worn item is back).
+     * 体力修饰符与 {@link ExoskeletonService#takesEffect} 不一致时重写：穿上、卸下、穿戴者死亡或对局结束，以及读档之后（临时
+     * 修饰符已消失，穿着的物品已恢复）。
      */
     private void tickExoskeleton() {
-        if (exoskeletonLayers > 0 && !ExoskeletonService.keepsLayers(player)) {
-            exoskeletonLayers = 0;
+        boolean inEffect = ExoskeletonService.takesEffect(player);
+        if (appliedExoskeleton == null || appliedExoskeleton != inEffect) {
+            ExoskeletonService.writeStaminaModifier(player, inEffect);
+            appliedExoskeleton = inEffect;
         }
-        if (appliedExoskeletonLayers != exoskeletonLayers) {
-            writeExoskeletonModifier();
-        }
-    }
-
-    private void writeExoskeletonModifier() {
-        ExoskeletonService.writeStaminaModifier(player, exoskeletonLayers);
-        appliedExoskeletonLayers = exoskeletonLayers;
     }
 
     @Override
@@ -209,9 +165,6 @@ public final class OrthopedistPlayerComponent
         if (cooldownTicks > 0) {
             tag.putInt("CooldownTicks", cooldownTicks);
         }
-        if (exoskeletonLayers > 0) {
-            tag.putInt("ExoskeletonLayers", exoskeletonLayers);
-        }
     }
 
     @Override
@@ -220,11 +173,9 @@ public final class OrthopedistPlayerComponent
                 ? Math.max(0, tag.getInt("CooldownTicks"))
                 : 0;
         boneSettingActive = false;
-        // Absent in data saved before the Exoskeleton existed: no layers. / 外骨骼出现之前的存档没有此键：视为 0 层。
-        exoskeletonLayers = tag.contains("ExoskeletonLayers", NbtElement.NUMBER_TYPE)
-                ? ExoskeletonRules.clampLayers(tag.getInt("ExoskeletonLayers"))
-                : 0;
-        appliedExoskeletonLayers = -1;
+        // A former "ExoskeletonLayers" key (fitted layers, before 2026-12-04) is ignored: the worn item replaced it.
+        // 旧的 "ExoskeletonLayers" 键（2026-12-04 之前装上的层数）被忽略：穿着的物品取代了它。
+        appliedExoskeleton = null;
     }
 
     private void updateBoneSettingState(boolean active) {

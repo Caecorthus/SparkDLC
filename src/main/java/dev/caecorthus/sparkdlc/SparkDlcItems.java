@@ -84,6 +84,7 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordItem;
 import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordStabService;
 import dev.caecorthus.sparkdlc.role.civilian.noa.NoaRules;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonItem;
+import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonRules;
 import dev.caecorthus.sparkdlc.role.civilian.perfumer.CologneItem;
 import dev.caecorthus.sparkdlc.role.civilian.perfumer.PerfumeEssenceItem;
 import dev.caecorthus.sparkdlc.role.civilian.perfumer.PerfumerKitRules;
@@ -1114,11 +1115,16 @@ public final class SparkDlcItems {
                 COLOGNE_ID,
                 new CologneItem(new Item.Settings().maxCount(1))
         );
-        // The Orthopedist's Exoskeleton (owner 2026-11-28). / 骨科大夫的外骨骼（所有者 2026-11-28）。
+        // The Orthopedist's Exoskeleton (owner 2026-11-28), leg armour since 2026-12-04: like the Rys-T, its vanilla
+        // armour is the item's own attribute modifiers under its own id in the legs slot, and maxDamage makes it one
+        // to a stack. / 骨科大夫的外骨骼（所有者 2026-11-28），自 2026-12-04 起为腿部护甲：与 Rys-T 一样，其原版护甲
+        // 由物品自身以其 id 在腿部槽写入的属性修饰符提供，maxDamage 使它每组一个。
         exoskeleton = Registry.register(
                 Registries.ITEM,
                 EXOSKELETON_ID,
-                new ExoskeletonItem(new Item.Settings().maxCount(1))
+                new ExoskeletonItem(new Item.Settings().maxDamage(ExoskeletonRules.DURABILITY)
+                        .attributeModifiers(BodyArmor.withArmor(AttributeModifiersComponent.DEFAULT,
+                                EXOSKELETON_ID, EquipmentSlot.LEGS, ExoskeletonRules.ARMOR, 0.0F)))
         );
         tarotCard = Registry.register(
                 Registries.ITEM,

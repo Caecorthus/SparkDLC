@@ -417,27 +417,40 @@ Current build baseline:
     `orthopedist_exoskeleton`, the Exoskeleton (`sparkdlc:exoskeleton`, 外骨骼) for 75 coins, no stock limit, through
     the Charisma discount. The item is hidden in other players' hands (`NoellesHiddenEquipmentRegistry`), like the
     Cologne.
-  - Exoskeleton (`ExoskeletonItem`, `ExoskeletonService`, `ExoskeletonRules`): right-click a player within 3 blocks
-    and in sight to fit one layer on them, sneak and right-click to fit it on yourself (a plain right-click that hits
-    no player only shows a reminder, so a missed click never spends the item on the user). A Last Stand survivor keeps
-    the layers (`OrthopedistSkillService.clearPlayerKeepingExoskeleton`). Any
-    holder may use it; user and target must be playing, alive and not spectator or creative. A player holds at most 2
-    layers; a refusal (at the cap, out of range, no round) spends nothing and tells the user why.
-    - The layers are `OrthopedistPlayerComponent.getExoskeletonLayers()`: server-only, saved as `ExoskeletonLayers`,
-      never synced (the component's sync layout is unchanged). `clear()` takes them off, so they end with death
-      (a death the Last Stand trait intercepted included, like Bone Setting), `ResetPlayer` and round end, for every
-      player whatever the role; role assignment does not touch them. The component tick also drops layers once no
-      round runs or the wearer has no role in it (data saved for a wearer who was offline at round end).
+  - Exoskeleton (`ExoskeletonItem`, `ExoskeletonService`, `ExoskeletonRules`), leg equipment since 2026-12-04 (owner:
+    "外骨骼改为腿部装备。穿戴一次即可获得全部效果", then "耐久为 100，护甲为 3 点"; until then it fitted up to 2 invisible
+    layers). A legs-slot `Equipment`, not an `ArmorItem`, so nothing of it is drawn on the body. Right-click in hand wears
+    it (vanilla's equip swap, which also swaps out whatever the legs slot held), and the inventory's legs slot takes it
+    like any leggings. Right-clicking another player within 3 blocks and in sight puts it on that player's legs
+    (`ExoskeletonService.fit`): user and target must be playing, alive and not spectator or creative, and a target who
+    already wears one, or wears anything else on the legs, is refused (nothing is ever taken off them); every refusal
+    spends nothing and tells the user why. Any holder may use it.
+    - Armour: 3 vanilla leg armour, no toughness, durability 100 (`ExoskeletonRules.ARMOR` / `DURABILITY`, the item's
+      default attribute modifiers under its own id, set in `SparkDlcItems`), so for the body-health pool it is leg
+      armour for both legs; `WornOnlyByBodyDamage`, so only body damage wears it, and a worn-out one breaks.
+    - Effect: `ExoskeletonService.takesEffect` = an Exoskeleton in the legs slot of a playing, living player
+      (`GameFunctions.isPlayerPlayingAndAlive`; Wathe's kill leaves the inventory, so a dead spectator still wearing one
+      gets nothing). It reads the item and the round, never the role. A Last Stand survivor simply keeps wearing it.
     - Stamina: one temporary modifier `sparkdlc:exoskeleton_stamina` on Wathe's tracked `max_sprint_time`,
-      `ADD_MULTIPLIED_BASE`, amount = layers (1 layer = 2x, 2 layers = 3x the role's base maximum; the Excellent
-      Physique total multiplier applies on top). The component rewrites it when it is out of step with the layers
-      (after a load). A role with infinite stamina carries it without effect, as Wathe never reads the attribute then.
-    - Fracture: `HunterPlayerComponent.serverTick` passes `ExoskeletonRules.fractureTickStep(layers)` to
+      `ADD_MULTIPLIED_BASE` 2 (`ExoskeletonRules.STAMINA_BONUS`: three times the role's base maximum, what two layers
+      gave before; the Excellent Physique total multiplier applies on top). `OrthopedistPlayerComponent`'s server tick
+      rewrites it whenever `takesEffect` changes (put on, taken off, broken, death, round end, after a load); taking it
+      off also lowers a finite maximum and clamps the live stamina. A role with infinite stamina carries it without
+      effect, as Wathe never reads the attribute then. The component no longer holds any Exoskeleton state; the former
+      saved `ExoskeletonLayers` key is ignored.
+    - Fracture: `HunterPlayerComponent.serverTick` passes `ExoskeletonRules.fractureTickStep(takesEffect)` to
       `HunterInjuryState.tick(int)`, so a wearer's fracture layers lose 2 ticks per tick (a 60 s layer lasts 30 s, and
-      layers gained before the fitting run down at double speed from then on). The root is not shortened.
+      layers gained before it was put on run down at double speed from then on). The root is not shortened.
       With health mode on a trap adds no layer (it fractures a leg and the foot on its side, see Body conditions in
       `CONTEXT.md`) and limb fractures do not heal by time, so this is inert there; the skill then counts and heals
       limb fractures, feet included, legs first, then feet, then arms (`OrthopedistFractures`).
+    - The Undercover's blackout look (`UndercoverService.maintainBlackoutLook`) replaces the legs slot with its leather
+      while it lasts and gives the saved piece back afterwards, so a worn Exoskeleton pauses for that time (the cap
+      drops and stamina above it is lost, as when it is taken off). Effects that empty a whole inventory (the Final
+      Moment / Loose End conversion, `WraithConversion`, `DualFacedService`, `PathogenReviveService`) take it like any
+      other item.
+    - A right-click that hits no player (a miss, a corpse, a replay figure) falls through to `use` and puts it on the
+      user; that spends nothing, and it can be taken off in the inventory.
   - Black Raven disguise (`OrthopedistDisguiseAdapter`): money visible, shop whitelist `orthopedist_exoskeleton`
     (native entry only), task income `OWN_ROLE`.
 - `role/civilian/demonhunter/`: the NoellesRoles Demon Hunter (`noellesroles:demon_hunter`, 猎魔人). NoellesRoles

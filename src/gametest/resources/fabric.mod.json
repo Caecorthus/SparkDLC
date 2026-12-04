@@ -75,7 +75,8 @@
       "dev.caecorthus.sparkdlc.gametest.PistolsGameTest",
       "dev.caecorthus.sparkdlc.navigation.TaskNavigationGameTest",
       "dev.caecorthus.sparkdlc.trait.global.StandsFirmSelectionGameTest",
-      "dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentShieldGameTest"
+      "dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentShieldGameTest",
+      "dev.caecorthus.sparkdlc.gametest.ExoskeletonGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

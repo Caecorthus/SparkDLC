@@ -32,24 +32,25 @@ public final class NavigationPath {
     }
 
     /**
-     * The nearest projection of {@code position} on the polyline: the arc length of the closest point, the point
-     * itself and how far the position deviates from it horizontally. An empty or degenerate path projects onto its
-     * only vertex (or nowhere, {@link #at} of an empty path is never valid input).
-     * {@code position} 在折线上的最近投影：最近点的弧长、该点本身，以及位置偏离它的水平距离。空路线或退化路线投影到其
-     * 唯一顶点上。
+     * The nearest projection of {@code position} on the polyline: the arc length of the closest point and how far the
+     * position deviates from it horizontally. An empty path projects nowhere (arc 0, deviation 0), a single vertex
+     * onto itself. The segment loop allocates nothing: it runs every client tick over up to the whole sent window.
+     * {@code position} 在折线上的最近投影：最近点的弧长，以及位置偏离它的水平距离。空路线不投影（弧长 0、偏离 0），单个
+     * 顶点投影到其自身。逐段循环不产生任何分配：它在每个客户端刻遍历最多整段下发窗口。
      */
     public static Projection project(List<Vec3d> path, double[] cumulative, Vec3d position) {
         int count = path.size();
         if (count == 0) {
-            return new Projection(0.0, Vec3d.ZERO, 0.0);
+            return new Projection(0.0, 0.0);
         }
         if (count == 1) {
-            Vec3d only = path.get(0);
-            return new Projection(0.0, only, horizontalDeviation(only, position));
+            return new Projection(0.0, horizontalDeviation(path.get(0), position));
         }
         double bestDistanceSq = Double.MAX_VALUE;
         double bestArc = 0.0;
-        Vec3d bestPoint = path.get(0);
+        Vec3d first = path.get(0);
+        double bestX = first.x;
+        double bestZ = first.z;
         for (int segment = 0; segment < count - 1; segment++) {
             Vec3d a = path.get(segment);
             Vec3d b = path.get(segment + 1);
@@ -63,15 +64,23 @@ public final class NavigationPath {
             double t = ((position.x - a.x) * dx + (position.y - a.y) * dy + (position.z - a.z) * dz)
                     / (segmentLength * segmentLength);
             t = Math.max(0.0, Math.min(1.0, t));
-            Vec3d point = a.add(dx * t, dy * t, dz * t);
-            double distanceSq = position.squaredDistanceTo(point);
+            double px = a.x + dx * t;
+            double py = a.y + dy * t;
+            double pz = a.z + dz * t;
+            double ox = position.x - px;
+            double oy = position.y - py;
+            double oz = position.z - pz;
+            double distanceSq = ox * ox + oy * oy + oz * oz;
             if (distanceSq < bestDistanceSq) {
                 bestDistanceSq = distanceSq;
                 bestArc = cumulative[segment] + segmentLength * t;
-                bestPoint = point;
+                bestX = px;
+                bestZ = pz;
             }
         }
-        return new Projection(bestArc, bestPoint, horizontalDeviation(bestPoint, position));
+        double hx = bestX - position.x;
+        double hz = bestZ - position.z;
+        return new Projection(bestArc, Math.sqrt(hx * hx + hz * hz));
     }
 
     /** Horizontal (x/z) distance between two positions. / 两个位置之间的水平（x/z）距离。 */
@@ -113,61 +122,10 @@ public final class NavigationPath {
     }
 
     /**
-     * The arc length of the next horizontal turn strictly at or after {@code fromArc}, or {@code -1} when the rest of
-     * the path keeps one horizontal direction. A turn is the vertex where two consecutive segments' horizontal
-     * headings differ by more than a few degrees; purely vertical steps neither make nor break one, because stairs
-     * and ladders must not read as corners. Intended for the HUD arrow: a look-ahead that stops here can never point
-     * across a corner into a wall.
-     * 不早于 {@code fromArc} 的下一个水平转角处的弧长；余下路线保持同一水平方向时为 {@code -1}。转角是相邻两段的
-     * 水平朝向相差超过数度的顶点；纯垂直的台阶既不构成也不打断转角，因为楼梯与梯子不应被读作拐角。供 HUD 箭头
-     * 使用：止步于此的前瞻绝不会隔着拐角指向墙内。
-     */
-    public static double nextTurnArc(List<Vec3d> path, double[] cumulative, double fromArc) {
-        int count = path.size();
-        if (count < 2) {
-            return -1.0;
-        }
-        double total = cumulative[count - 1];
-        if (fromArc >= total) {
-            return -1.0;
-        }
-        int segment = 0;
-        while (segment < count - 2 && cumulative[segment + 1] < fromArc) {
-            segment++;
-        }
-        double referenceX = 0.0;
-        double referenceZ = 0.0;
-        boolean haveReference = false;
-        for (int s = segment; s < count - 1; s++) {
-            double length = horizontalLength(path.get(s), path.get(s + 1));
-            if (length < 1.0e-6) {
-                continue;
-            }
-            double hx = (path.get(s + 1).x - path.get(s).x) / length;
-            double hz = (path.get(s + 1).z - path.get(s).z) / length;
-            if (haveReference && hx * referenceX + hz * referenceZ < 0.999) {
-                // The heading changes at the vertex where segment s starts. / 朝向在第 s 段的起点顶点处改变。
-                return cumulative[s];
-            }
-            referenceX = hx;
-            referenceZ = hz;
-            haveReference = true;
-        }
-        return -1.0;
-    }
-
-    /** Horizontal (x/z) length of one segment. / 单段的水平（x/z）长度。 */
-    private static double horizontalLength(Vec3d a, Vec3d b) {
-        double dx = b.x - a.x;
-        double dz = b.z - a.z;
-        return Math.sqrt(dx * dx + dz * dz);
-    }
-
-    /**
      * A projection of a position on the path: {@code arcLength} is where the nearest point sits along the route,
-     * {@code point} the nearest point itself, {@code deviation} the horizontal distance to it.
-     * 位置在路线上的投影：{@code arcLength} 是最近点沿路线的弧长，{@code point} 是最近点本身，{@code deviation} 是到它的水平距离。
+     * {@code deviation} the horizontal distance to it.
+     * 位置在路线上的投影：{@code arcLength} 是最近点沿路线的弧长，{@code deviation} 是到它的水平距离。
      */
-    public record Projection(double arcLength, Vec3d point, double deviation) {
+    public record Projection(double arcLength, double deviation) {
     }
 }

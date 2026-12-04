@@ -70,12 +70,7 @@ final class NavigationSession {
     /** Changes only with the tracked target or navigation lifecycle, never with a route window. */
     static long trailGeneration;
     static double projectionArc;
-    static Vec3d projectionPoint = Vec3d.ZERO;
-    static double projectionDeviation;
     static double remainingDistance;
-
-    /** The arrow's per-tick look-ahead target, cached with the projection so the render frame never walks the path. / 箭头前瞻点缓存。 */
-    static Vec3d arrowTarget = Vec3d.ZERO;
 
     /**
      * The toggle the player last asked for with the key, or the server's last known answer once it arrives. Drives
@@ -116,10 +111,7 @@ final class NavigationSession {
         projectionPosition = null;
         trailGeneration++;
         projectionArc = 0.0;
-        projectionPoint = Vec3d.ZERO;
-        projectionDeviation = 0.0;
         remainingDistance = 0.0;
-        arrowTarget = Vec3d.ZERO;
     }
 
     /**
@@ -219,7 +211,6 @@ final class NavigationSession {
         projectionPosition = null;
         trailGeneration++;
         remainingDistance = 0.0;
-        arrowTarget = Vec3d.ZERO;
     }
 
     /**
@@ -227,30 +218,15 @@ final class NavigationSession {
      * the render frame then only reads these fields and never walks the path itself. The remaining length subtracts
      * the walked arc from the server's {@code distance}, which is the full remainder from the sent path's start to the
      * final goal — not merely the length of the sent window — so a windowed long route still counts down to the goal.
-     * The arrow's look-ahead target is refreshed here for the same reason.
      * 依据当前位置重算投影缓存。存在路线时每个客户端刻调用一次；渲染帧随后只读取这些字段，绝不自行遍历路线。剩余路程
      * 从服务端的 {@code distance}（从下发路径起点到最终目标的完整剩余路程，而非下发窗口本身的长度）减去已走弧长，
-     * 因此分窗口下发的长路线仍会朝着目标递减。箭头的前瞻目标点也在这里刷新。
+     * 因此分窗口下发的长路线仍会朝着目标递减。
      */
     static void refreshProjection(Vec3d position) {
         projectionPosition = position;
         NavigationPath.Projection projection = NavigationPath.project(snapshotPath, pathCumulative, position);
         projectionArc = projection.arcLength();
-        projectionPoint = projection.point();
-        projectionDeviation = projection.deviation();
         remainingDistance = Math.max(0.0, snapshotDistance - projectionArc) + projection.deviation();
-        arrowTarget = computeArrowTarget(position);
         projectionFresh = true;
-    }
-
-    /** The next point on the current leg, capped at the next unpassed corner and the legal route endpoint. */
-    private static Vec3d computeArrowTarget(Vec3d position) {
-        if (snapshotPath.isEmpty()) return Vec3d.ofCenter(snapshotGoal);
-        double total = pathCumulative[pathCumulative.length - 1];
-        double aheadArc = Math.min(total, projectionArc + 4.0);
-        double turnArc = NavigationPath.nextTurnArc(snapshotPath, pathCumulative, projectionArc);
-        if (turnArc >= 0.0) aheadArc = Math.min(aheadArc, turnArc);
-        Vec3d ahead = NavigationPath.at(snapshotPath, pathCumulative, aheadArc);
-        return ahead == null ? snapshotPath.getLast() : ahead;
     }
 }

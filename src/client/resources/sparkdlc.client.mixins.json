@@ -468,7 +468,8 @@
     "item.pistol.PistolInputMixin",
     "item.pistol.PistolMacControlClickMixin",
     "item.pistol.PistolRightClickMixin",
-    "navigation.NavigationOutlineWorldRendererMixin"
+    "navigation.NavigationOutlineWorldRendererMixin",
+    "block.vending.VendingMachinePickMixin"
   ],
   "injectors": {
     "defaultRequire": 1

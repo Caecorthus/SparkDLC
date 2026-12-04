@@ -4,6 +4,9 @@ import dev.caecorthus.sparkdlc.SparkDlcBlockEntities;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.NbtComponent;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
@@ -23,8 +26,17 @@ import java.util.List;
  * also sent to clients with the chunk and on every change, because the machine's window shows them. Buying never
  * changes them: a machine sells without limit.
  * <p>
+ * A creative-mode Ctrl + pick block copies the goods onto the machine item the vanilla way (the item's
+ * {@code minecraft:block_entity_data}; the server re-reads them from its own machine), and placing that item stocks
+ * the new machine with them, but only for a creative-mode operator, the one who may edit the goods; anyone else
+ * places an empty machine. Picking the upper half copies too (see the client's {@code VendingMachinePickMixin}).
+ * <p>
  * 售货机的商品，保存在它的下半部分。商品随区块保存，因此地图在重启后、以及在大厅地图重置复制出的副本里（它会复制方块实体
  * 数据）都保持原有货品。商品也随区块并在每次修改时发送给客户端，因为售货机的窗口会展示它们。购买从不改变它们：售货机不限量出售。
+ * <p>
+ * 创造模式下 Ctrl + 鼠标中键按原版方式把货品复制到售货机物品上（物品的 {@code minecraft:block_entity_data}；服务端会从自己
+ * 的售货机重新读取），放下该物品时新售货机带上同样的货品，但只限创造模式管理员，也就是有权编辑货品的人；其他人放下的是空售货机。
+ * 对着上半部分选取同样会复制（见客户端的 {@code VendingMachinePickMixin}）。
  */
 public class VendingMachineBlockEntity extends BlockEntity {
     private static final String OFFERS_KEY = "offers";
@@ -52,6 +64,30 @@ public class VendingMachineBlockEntity extends BlockEntity {
             BlockState state = getCachedState();
             world.updateListeners(pos, state, state, Block.NOTIFY_LISTENERS);
         }
+    }
+
+    /**
+     * Copied goods stock a placed machine only for a creative-mode operator, as with command blocks: the same people
+     * who may edit them ({@link VendingMachineService#mayEdit}). Vanilla's {@code BlockItem.writeNbtToBlockEntity}
+     * asks this.
+     * 与命令方块一样，复制来的货品只在创造模式管理员放下时写入售货机，也就是有权编辑货品的人
+     * （{@link VendingMachineService#mayEdit}）。原版的 {@code BlockItem.writeNbtToBlockEntity} 会询问这里。
+     */
+    @Override
+    public boolean copyItemDataRequiresOperator() {
+        return true;
+    }
+
+    /**
+     * How many filled slots a machine item carries in its copied block entity data (0 for a plain item), for its
+     * tooltip. / 售货机物品复制来的方块实体数据中有货的货位数量（普通物品为 0），供物品提示使用。
+     */
+    public static int stockedSlots(ItemStack stack) {
+        NbtComponent data = stack.getOrDefault(DataComponentTypes.BLOCK_ENTITY_DATA, NbtComponent.DEFAULT);
+        if (data.isEmpty() || !data.contains(OFFERS_KEY)) {
+            return 0;
+        }
+        return data.copyNbt().getList(OFFERS_KEY, NbtElement.COMPOUND_TYPE).size();
     }
 
     @Override

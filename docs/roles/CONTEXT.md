@@ -541,15 +541,15 @@ Current build baseline:
     SparkTraits Last Escape through `isKillerInteractionBlocked`, never the weapon gate) and discards it silently on
     death, ResetPlayer, role assignment and round finalize.
     `entity/NinjaGrapplingHookEntity` is a plain `Entity` (never a `ProjectileEntity`, so projectile hooks never see it;
-    not saved, not summonable): the server flies it 24 blocks on a block-only COLLIDER ray (it passes through every
+    not saved, not summonable): the server flies it 48 blocks (5 blocks per tick) on a block-only COLLIDER ray (it passes through every
     entity), latches on the first block (vanilla barriers and Wathe barrier panels / light barriers are a miss),
     auto-retracts after 5 s or when the latched block stops holding the hook point (a door opens, a block goes), and
-    breaks the chain when the owner is over 32 blocks away, stops holding it in either hand, no longer passes
+    breaks the chain when the owner is over 60 blocks away, stops holding it in either hand, no longer passes
     `mayGrapple`, or is held (`NinjaGrappleService.isHeld`: the Rift session's private list, deliberately copied —
     Taotie swallow, Last Stand, Last Escape, Kidnapper control, Control Expert stun, Seeker session, foreign camera —
     plus a Hunter root; a held player can neither throw nor pull). A second right-click on a latched hook starts the
     pull: the server syncs the feet target (`NinjaRules.grappleFeetTarget`, floor/wall/ceiling) as tracked data and the
-    owner's client (`client/role/killer/ninja/NinjaGrappleClientPull`, START_CLIENT_TICK) sets its own velocity toward it, so walls
+    owner's client (`client/role/killer/ninja/NinjaGrappleClientPull`, START_CLIENT_TICK) sets its own velocity toward it (2.8 blocks per tick), so walls
     and doors stop it through client physics and latency cannot overshoot; the server keeps fall distance at zero and
     ends the pull on arrival, stall or a 2 s timeout by zeroing the velocity. The item has no cooldown while a hook is
     out (holding right-click therefore throws and then reels in on its own); every cycle end writes the 10 s cooldown

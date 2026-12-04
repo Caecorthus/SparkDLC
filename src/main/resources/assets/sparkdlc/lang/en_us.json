@@ -324,7 +324,7 @@
   "item.sparkdlc.capture_device.tooltip.line3": "Disappears automatically if it is not triggered in time",
   "item.sparkdlc.reality_anchor": "Reality Stabilization Anchor",
   "item.sparkdlc.reality_anchor.tooltip.line1": "Right-click a block to place it; hit it once to clear it",
-  "item.sparkdlc.reality_anchor.tooltip.line2": "Lights its surroundings, gives night vision within 5 blocks and blocks instinct within 15 blocks; gunshots and grenades break it too",
+  "item.sparkdlc.reality_anchor.tooltip.line2": "Glows by itself, gives night vision within 5 blocks and blocks instinct within 15 blocks; gunshots, grenades and drone blasts break it too",
   "entity.sparkdlc.reality_anchor": "Reality Stabilization Anchor",
   "item.sparkdlc.power_restoration": "Sabotage Repair",
   "item.sparkdlc.power_restoration.tooltip": "Remotely repairs the current sabotage (lights or engine)",

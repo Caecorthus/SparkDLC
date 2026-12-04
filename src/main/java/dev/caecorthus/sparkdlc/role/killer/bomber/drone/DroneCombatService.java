@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.entity.DroneEntity;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
+import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.item.grenade.BlastVictims;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
@@ -279,6 +280,9 @@ public final class DroneCombatService {
                 // 爆炸范围内的派对客与玩家一样死亡（NoellesRoles 炸弹死因，直接传入该字段）。
                 PartygoerWeaponHits.onBlast(world, center, DroneRules.BOMB_BLAST_RADIUS, drone, owner,
                         Noellesroles.DEATH_REASON_BOMB);
+                // Placed reality anchors the blast can see break, like for a grenade (owner 2026-12-04).
+                // 爆炸看得见的已放置现实稳定锚被炸掉，与手雷相同（所有者 2026-12-04）。
+                RealityAnchorHits.onBlast(world, center, DroneRules.BOMB_BLAST_RADIUS, drone);
             }
             drone.discard();
         } finally {

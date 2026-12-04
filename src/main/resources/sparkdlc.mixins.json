@@ -570,6 +570,7 @@
     "role.neutral.dualfaced.DualFacedGunPickupMixin",
     "role.neutral.dualfaced.DualFacedFirstDealMixin",
     "entity.GunShootPayloadRealityAnchorMixin",
+    "entity.DemonHunterShotRealityAnchorMixin",
     "role.neutral.dualfaced.GameFunctionsCurtainShieldMixin",
     "role.civilian.xiake.XiaKeGunPickupMixin",
     "role.civilian.xiake.XiaKeExecutionMixin",

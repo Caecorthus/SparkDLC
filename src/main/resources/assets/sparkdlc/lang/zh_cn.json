@@ -324,7 +324,7 @@
   "item.sparkdlc.capture_device.tooltip.line3": "超过一定时间未触发则自动消失",
   "item.sparkdlc.reality_anchor": "现实稳定锚",
   "item.sparkdlc.reality_anchor.tooltip.line1": "右键方块放置，左键打一下即可清除",
-  "item.sparkdlc.reality_anchor.tooltip.line2": "照亮周围，5格内的玩家获得夜视，15格内无法使用本能；枪击和手雷也能摧毁它",
+  "item.sparkdlc.reality_anchor.tooltip.line2": "自身发光，5格内的玩家获得夜视，15格内无法使用本能；枪击、手雷和无人机爆炸也能摧毁它",
   "entity.sparkdlc.reality_anchor": "现实稳定锚",
   "item.sparkdlc.power_restoration": "破坏维修",
   "item.sparkdlc.power_restoration.tooltip": "远程修复当前的一次破坏（灯光或动力）",

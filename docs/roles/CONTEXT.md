@@ -5474,19 +5474,26 @@ Reality stabilization anchor (`sparkdlc:reality_anchor`, PR #14). A saved, stati
 break ends in `RealityAnchorEntity.destroy()` and comes from `entity/RealityAnchorHits`: a left-click
 (`AttackEntityCallback`, default phase, so the stun / hypnosis / session-lock phases refuse first; reach is vanilla's,
 line of sight is re-checked), the server ray of a gun (`gunShot` for the client-targeted ones: Wathe's receiver through
-`mixin/entity/GunShootPayloadRealityAnchorMixin` at the `recordItemUse` anchor, the Savior pistol, the Bandit revolver,
-the serial pistols; `destroyAlongRay` for the double barrel's pellets and the shared rifle path of the M1903A4 and the
-M16A4, `M1903A4Combat.fireRifle`), and the Wathe grenade blast
-(`onBlast`, called from the TAIL hook of `mixin/item/grenade/GrenadeBlastMixin`, sphere plus line of sight like the
-Seeker devices). A ray breaks only the nearest anchor in front of the first COLLIDER block and of the entity the shot
-hit or claimed; the anchor never stops a shot and no call site changes what the weapon does to players. Other weapons
-(Demon Hunter pistol, USEC rifle, launchers, the M67, drones, thrown items) do not break it.
-The light is a real `minecraft:light` block (level 15) at the anchor's block position, or one block up when it stands
-in a carpet or slab. It replaces air only, is set without neighbour or shape updates, is remembered in the entity's NBT
-(`LightPos`) and is removed only if it is still that exact block, whenever the anchor is removed for good; a chunk
-unload keeps both. An anchor placed while a Wathe match is active stores the match id (`Match`,
-`GameRecordManager`): `ON_FINISH_FINALIZE` discards the loaded ones silently and one that loads later removes itself on
-its first tick. An anchor placed outside a match stays until broken.
+`mixin/entity/GunShootPayloadRealityAnchorMixin` at the `recordItemUse` anchor, the NoellesRoles Demon Hunter pistol
+through `mixin/entity/DemonHunterShotRealityAnchorMixin` at its receiver's `recordItemUse` anchor (5-block pick range),
+the Savior pistol, the Bandit revolver, the serial pistols; `destroyAlongRay` for the double barrel's pellets and the
+shared rifle path of the M1903A4 and the M16A4, `M1903A4Combat.fireRifle`; `destroyAlongPath` for the AXMC's bullet
+polyline up to where it stopped, match shots only, `UsecRifleFireService`, with no block test since the tracer already
+decided which blocks the round pierced), and a blast (`onBlast`, sphere plus line of sight like the Seeker devices:
+the Wathe grenade from the TAIL hook of `mixin/item/grenade/GrenadeBlastMixin`, the M67 in `M67GrenadeEntity.explode`,
+which also covers the M67 a grenade drone drops, and the bomb drone in `DroneCombatService.detonate`, each after its
+kills and with its own radius). The Demon Hunter pistol, the AXMC, the M67 and the drones were added by the owner on
+2026-12-04. A ray breaks only the nearest anchor in front of the first COLLIDER block and of the entity the shot hit
+or claimed; the anchor never stops a shot and no call site changes what the weapon does to players. Other weapons
+(launchers, thrown items) do not break it.
+The anchor glows by itself (owner 2026-12-04, "改成这个方块本身发光"): `RealityAnchorEntityRenderer` draws it at full
+light (`LightmapTextureManager.MAX_LIGHT_COORDINATE`) and it lights nothing around it. Until then it lit its
+surroundings through a level-15 `minecraft:light` block of its own; an anchor saved with one still reads that block's
+position from its NBT (`LightPos`) and removes it on its first tick (or when it is removed for good before that),
+only if it is still that exact block and without neighbour or shape updates. No anchor writes a new one. An anchor
+placed while a Wathe match is active stores the match id (`Match`, `GameRecordManager`): `ON_FINISH_FINALIZE` discards
+the loaded ones silently and one that loads later removes itself on its first tick. An anchor placed outside a match
+stays until broken.
 Night vision (`RealityAnchorAuraService`): players within 5 blocks get 60 s, refreshed every 20 ticks, removed within
 20 ticks after leaving, on disconnect and at server stop. The service only ever removes an effect that still matches
 its own grant (ambient, no particles, no icon, amplifier 0, expected remaining ticks ± 5); a player who already has

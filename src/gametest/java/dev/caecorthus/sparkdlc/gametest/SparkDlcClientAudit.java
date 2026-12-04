@@ -78,7 +78,7 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
 
     /** The managed world post effects, in their stacking order. / 受管的世界后处理效果，按叠加顺序。 */
     private static final String[] WORLD_POST_EFFECTS = {
-            "sparkdlc:shaders/post/body_pain_sharpen.json",
+            "sparkdlc:shaders/post/body_pain_vision.json",
             "sparkdlc:shaders/post/jester_grayscale.json",
             "sparkdlc:shaders/post/perfumer_blur.json",
             "sparkdlc:shaders/post/undercover_thermal.json"

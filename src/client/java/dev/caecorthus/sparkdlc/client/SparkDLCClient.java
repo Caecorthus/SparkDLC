@@ -1019,11 +1019,11 @@ public final class SparkDLCClient implements ClientModInitializer {
     }
 
     /**
-     * The client half of the body conditions ({@code client.health.condition}): the Pain sharpening, the Tremor scope
-     * shake and the blood drips of bleeding players. Appended after the blade client: it adds one end-of-tick listener
-     * and its session resets, and every earlier registration keeps its place.
-     * 伤病状态的客户端部分（{@code client.health.condition}）：疼痛锐化、战栗开镜抖动与流血玩家的血滴。追加在刀刃客户端之后：它只新增
-     * 一个 tick 结束监听器及其会话重置，之前的每项注册都保持原位。
+     * The client half of the body conditions ({@code client.health.condition}): the Pain view (sharpened, edges
+     * blurred), the Tremor scope shake and the blood drips of bleeding players. Appended after the blade client: it adds
+     * one end-of-tick listener and its session resets, and every earlier registration keeps its place.
+     * 伤病状态的客户端部分（{@code client.health.condition}）：疼痛视野（锐化、边缘模糊）、战栗开镜抖动与流血玩家的血滴。追加在
+     * 刀刃客户端之后：它只新增一个 tick 结束监听器及其会话重置，之前的每项注册都保持原位。
      */
     private static void registerBodyConditionClient() {
         BodyConditionClient.register();

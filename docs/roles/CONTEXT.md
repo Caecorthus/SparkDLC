@@ -1566,8 +1566,14 @@ Current build baseline:
     ordered after the Fiend's `sparkdlc:fiend_moment_win` and before `Event.DEFAULT_PHASE`: it steps aside on `TIME`
     (owner 2026-11-09: when the train clock runs out the round settles normally; the moment only blocks faction wins),
     blocks every other win while an outsider is alive (counted through `FiendWinExclusion.countsAsAlive`, owner D1),
-    and otherwise wins neutral with the living souls as co-winners. At the start (PR #33) the lit Wathe lamps of the
-    Charon's carriage (`FerrymanCarriageLights`: a flood fill of the roofed interior from his feet that stops at
+    and otherwise wins neutral with the souls as co-winners. Two lists answer two different questions: the win gate
+    counts the souls still STANDING (`FerrymanWinService.standingSouls`), so a moment whose souls are all down blocks
+    its own tick instead of handing the Charon a win of his own, and the moment's tick then ends it the way the design
+    asks for (the Charon follows the souls); the winners are the whole roster still online and still holding the Lost
+    Soul role (`FerrymanWinService.coWinners`), the souls that fell in that fight included (owner 2026-12-05: a soul
+    that died winning the moment still wins with it; a soul re-roled by another system or gone from the server is not
+    named). At the start (PR #33) the lit Wathe lamps of the Charon's carriage (`FerrymanCarriageLights`: a flood fill
+    of the roofed interior from his feet that stops at
     train doors and passes other doors) go dark for 3 s under local leases of the shared lamp ledger
     (`SaboteurLightOutageService.darken`), which restores them after any overlapping Wathe blackout, lights sabotage
     or Sabotage skill and at the round boundary; nothing happens while a Wathe blackout is running. The Charon and

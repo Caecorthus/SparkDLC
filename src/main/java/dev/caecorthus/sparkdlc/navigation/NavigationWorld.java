@@ -1413,7 +1413,7 @@ public final class NavigationWorld {
                 return true;
             }
             long cell = state.cell();
-            boolean complete = grid.allAroundLoaded(cell);
+            boolean complete = aroundLoadedInArea(cell);
 
             grid.neighbors(cell, (destination, cost) -> {
                 DoorCost doorCost = doorCost(cell, destination);
@@ -1437,6 +1437,28 @@ public final class NavigationWorld {
                 sink.accept(nodeId(new NodeState(destination, rooms, trains)), cost);
             });
             return complete;
+        }
+
+        /**
+         * Whether every column this cell's moves can read is loaded, counting only columns inside the area: cells
+         * outside it are never standable and no move inside reads them, so an unloaded chunk just past the edge must
+         * not hold a goal back as "waiting for terrain" forever. The grid's own {@link TrainNavGrid#allAroundLoaded}
+         * also counts those outer columns and stays as it is, since it only decides what the grid may cache.
+         * 本格的移动可能读取的各列是否都已加载，只计游玩区内的列：区外的格子永远不可站立，区内的移动也从不读取它们，
+         * 因此紧贴边缘之外的未加载区块不得让目标永远停在"等待地形"。网格自身的 allAroundLoaded 也计入这些外侧列且保持
+         * 不变，因为它只决定网格可以缓存什么。
+         */
+        private boolean aroundLoadedInArea(long cell) {
+            int cx = TrainNavGrid.x(cell);
+            int cz = TrainNavGrid.z(cell);
+            for (int x = Math.max(minX, cx - 1); x <= Math.min(maxX, cx + 1); x++) {
+                for (int z = Math.max(minZ, cz - 1); z <= Math.min(maxZ, cz + 1); z++) {
+                    if (!isColumnLoaded(x, z)) {
+                        return false;
+                    }
+                }
+            }
+            return true;
         }
 
         /**

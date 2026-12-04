@@ -384,7 +384,8 @@ final class HudSnapshotRound {
             }
         }
         for (HudSnapshotConditions.Effect effect : conditions.effects()) {
-            player.addStatusEffect(new StatusEffectInstance(effect.entry(), StatusEffectInstance.INFINITE, 0, false,
+            player.addStatusEffect(new StatusEffectInstance(effect.entry(), StatusEffectInstance.INFINITE,
+                    effect.amplifier(), false,
                     false, true));
         }
     }

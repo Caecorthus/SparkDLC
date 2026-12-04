@@ -106,15 +106,37 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                     HudSnapshotSpectators.six(HudSnapshotSpectators.View.EYES)));
 
     /**
+     * The left-middle status-effect column (owner 2026-12-04): fourteen badges of every colour family and shape, from
+     * the body conditions (heavy bleeding on two parts, a broken arm with its pain and tremor, Fear, Bloodlust, Vigor)
+     * and vanilla effects of several levels. At GUI scale 3 (240 high) they wrap into several columns; at GUI scale 2
+     * (360 high) into fewer.
+     * 左侧中部状态效果列（所有者 2026-12-04）：十四个徽章，涵盖所有色系与形状，来自伤病状态（两个部位重度出血、手臂骨折及其疼痛与战栗、
+     * 恐惧、嗜血、活力）与多种等级的原版效果。GUI 缩放 3（高 240）下换成若干列；GUI 缩放 2（高 360）下列数更少。
+     */
+    static final List<HudSnapshotCase> EFFECTS = List.of(
+            civilian("hud_effects", 0.87f, Task.SLEEP, Task.EAT)
+                    .withHealth(35, 60, 70, 45, 50, 65, 65, 18, 15)
+                    .withConditions(HudSnapshotConditions.heavyBleeding(BodyPart.CHEST, BodyPart.LEFT_ARM)
+                            .fractured(BodyPart.RIGHT_ARM)
+                            .with(HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST,
+                                    HudSnapshotConditions.Effect.VIGOR, HudSnapshotConditions.Effect.SPEED_II,
+                                    HudSnapshotConditions.Effect.STRENGTH_IV,
+                                    HudSnapshotConditions.Effect.NIGHT_VISION, HudSnapshotConditions.Effect.SLOWNESS,
+                                    HudSnapshotConditions.Effect.WEAKNESS_III,
+                                    HudSnapshotConditions.Effect.MINING_FATIGUE_IV,
+                                    HudSnapshotConditions.Effect.BAD_OMEN_II)));
+
+    /**
      * Every case, in the order they are shot: the HUD cases, the inventory cases at GUI scale 3, then the same
      * inventory cases at GUI scale 2 ({@code <name>@2}, 640x360 scaled), then the spectator cases at the same two
-     * scales.
+     * scales, then the effect column cases at the same two scales.
      * 全部用例，按拍摄顺序：HUD 用例、GUI 缩放 3 下的背包用例，然后是 GUI 缩放 2 下的同一批背包用例（{@code <名字>@2}，缩放后
-     * 640x360），最后是两种缩放下的旁观者用例。
+     * 640x360），然后是两种缩放下的旁观者用例，最后是两种缩放下的效果列用例。
      */
     static final List<HudSnapshotCase> ALL = Stream.of(HUD.stream(), INVENTORY.stream(),
             INVENTORY.stream().map(snapshotCase -> snapshotCase.atGuiScale(2)), SPECTATOR.stream(),
-            SPECTATOR.stream().map(snapshotCase -> snapshotCase.atGuiScale(2))).flatMap(cases -> cases).toList();
+            SPECTATOR.stream().map(snapshotCase -> snapshotCase.atGuiScale(2)), EFFECTS.stream(),
+            EFFECTS.stream().map(snapshotCase -> snapshotCase.atGuiScale(2))).flatMap(cases -> cases).toList();
 
     private static List<HudSnapshotCase> inventoryCases() {
         HudSnapshotCase bear = inventory("inv_bear", SparkDlcRoles.bear(), HudSnapshotInventory.builder()
@@ -259,9 +281,10 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                                 .fractured(BodyPart.LEFT_ARM)
                                 .with(HudSnapshotConditions.Effect.LAST_STAND, HudSnapshotConditions.Effect.SEDATION,
                                         HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST)),
-                // Vigor (the stimulant's effect, white on transparent) beside Sedation (white on black) on the head, and
-                // a fracture (coloured on transparent) on a leg: the three ways a mark's icon is drawn, side by side.
-                // 头部的活力（耐力增强剂的效果，透明底白色）与镇静（黑底白色）并排，腿上一处骨折（透明底彩色）：标记图标的三种绘制方式并列。
+                // Vigor (the stimulant's effect, white on transparent) beside Sedation (white on black, drawn as a mask)
+                // on the head, and a fracture (coloured on transparent) on a leg: the three ways a mark's icon is drawn,
+                // side by side. 头部的活力（耐力增强剂的效果，透明底白色）与镇静（黑底白色，按遮罩绘制）并排，腿上一处骨折（透明底彩色）：
+                // 标记图标的三种绘制方式并列。
                 inventory("inv_conditions_vigor", WatheRoles.CIVILIAN, civilian.inventory)
                         .withConditions(HudSnapshotConditions.heavyBleeding().fractured(BodyPart.LEFT_LEG)
                                 .with(HudSnapshotConditions.Effect.SEDATION, HudSnapshotConditions.Effect.VIGOR)),

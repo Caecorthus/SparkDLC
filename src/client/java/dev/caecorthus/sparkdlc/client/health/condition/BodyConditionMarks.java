@@ -105,14 +105,18 @@ public final class BodyConditionMarks {
     }
 
     /**
-     * Whether the effect's icon is a white pictogram on an opaque black square (owner 2026-12-01: 简笔画，黑底白色图标),
-     * which the portrait draws as a mask without its black; false for the icons drawn on transparent, which go by
-     * their alpha: {@code broken_arm} / {@code broken_leg} / {@code broken_foot} (the earlier fracture icon,
-     * coloured) and {@code vigor} (white, owner revision 2026-12-01: drawn without the black background). Both ways
-     * the portrait shows a white pictogram outlined in dark, so vigor looks like the other marks.
-     * 该效果的图标是否为不透明黑底上的白色图形（所有者 2026-12-01：简笔画，黑底白色图标），正面像将其作为遮罩、不画黑底；透明底
-     * 绘制的图标为 false，按其 alpha 处理：{@code broken_arm} / {@code broken_leg} / {@code broken_foot}（沿用早先的彩色骨折
-     * 图标）与 {@code vigor}（白色，所有者修订 2026-12-01：去掉黑底绘制）。两种方式在正面像上都显示为带深色轮廓的白色图形，因此活力与其他标记外观一致。
+     * Whether the effect's icon is a white pictogram on black (owner 2026-12-01: 简笔画，黑底白色图标), which the
+     * portrait draws as a mask by its colour; false for the icons drawn on transparent, which go by their alpha:
+     * {@code broken_arm} / {@code broken_leg} / {@code broken_foot} (the earlier fracture icon, coloured) and
+     * {@code vigor} (white, owner revision 2026-12-01: drawn without the black background). Both ways the portrait
+     * shows a white pictogram outlined in dark, so vigor looks like the other marks. Since 2026-12-04 the black of
+     * these icons has zero alpha (owner: "大出血的黑色背景记得删了", for the left-middle effect column, where a badge is the
+     * background): their colour is unchanged, so the mask reads them as before.
+     * 该效果的图标是否为黑底上的白色图形（所有者 2026-12-01：简笔画，黑底白色图标），正面像按其颜色将其作为遮罩；透明底绘制的图标为
+     * false，按其 alpha 处理：{@code broken_arm} / {@code broken_leg} / {@code broken_foot}（沿用早先的彩色骨折图标）与
+     * {@code vigor}（白色，所有者修订 2026-12-01：去掉黑底绘制）。两种方式在正面像上都显示为带深色轮廓的白色图形，因此活力与其他标记
+     * 外观一致。自 2026-12-04 起这些图标的黑色 alpha 为 0（所有者：“大出血的黑色背景记得删了”，用于左侧中部效果列，徽章即是底色）：
+     * 颜色不变，因此遮罩读取结果与之前相同。
      */
     public static boolean whiteOnBlack(RegistryEntry<StatusEffect> effect) {
         return !effect.equals(BodyConditionEffects.brokenArm()) && !effect.equals(BodyConditionEffects.brokenLeg())

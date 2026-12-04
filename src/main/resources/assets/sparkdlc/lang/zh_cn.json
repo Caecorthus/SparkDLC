@@ -3683,6 +3683,7 @@
   "screen.sparkdlc.shining_neon_pillar.hint": "输入 %s-%s 秒，然后点完成",
   "screen.sparkdlc.shining_neon_pillar.random_hint": "随机模式忽略这两项：每段亮/灭持续 %s-%s 秒",
   "block.sparkdlc.vending_machine": "售货机",
+  "block.sparkdlc.vending_machine.stocked": "已存货品：%s 个货位",
   "gui.sparkdlc.vending_machine.currency.coin": "金币",
   "gui.sparkdlc.vending_machine.currency.mana": "魔力",
   "gui.sparkdlc.vending_machine.currency.time_stamp": "时光邮票",

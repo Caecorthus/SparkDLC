@@ -29,6 +29,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.component.DataComponentTypes;
+import net.minecraft.item.BlockItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemUsageContext;
 import net.minecraft.item.Items;
@@ -41,6 +42,7 @@ import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodecs;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.play.CreativeInventoryActionC2SPacket;
 import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.network.ConnectedClientData;
@@ -69,10 +71,12 @@ import java.util.UUID;
 
 /**
  * The vending machine on a real server: placing makes both halves and only the lower one keeps the goods, either
- * half takes the other along, the goods survive the saved chunk and are clamped on the way in, only a creative-mode
- * operator within reach edits them, and a purchase charges exactly the price only when the goods arrive in the hotbar.
+ * half takes the other along, the goods survive the saved chunk and are clamped on the way in, a machine item copied
+ * with Ctrl + pick block stocks a placed machine for a creative-mode operator only, only a creative-mode operator
+ * within reach edits them, and a purchase charges exactly the price only when the goods arrive in the hotbar.
  * 在真实服务器上检查售货机：放置时生成上下两半且只有下半部分保存货品；任一半被移除时另一半随之消失；货品随区块保存并在读入时
- * 被夹紧；只有在交互距离内的创造模式管理员能编辑货品；一次购买只有在物品进入快捷栏时才恰好扣除标价。
+ * 被夹紧；用 Ctrl + 鼠标中键复制的售货机物品只在创造模式管理员放下时带上货品；只有在交互距离内的创造模式管理员能编辑货品；
+ * 一次购买只有在物品进入快捷栏时才恰好扣除标价。
  */
 public final class VendingMachineGameTest implements FabricGameTest {
     /** Where the machine of the editing and buying tests stands. / 编辑与购买测试所用售货机的位置。 */
@@ -205,6 +209,69 @@ public final class VendingMachineGameTest implements FabricGameTest {
         check(reloaded.offers().size() == 101 && reloaded.offer(100).sameAs(stock.get(39))
                         && reloaded.offers().subList(40, 100).stream().allMatch(VendingOffer::isEmpty),
                 "an entry far past the last slot grows the machine with a gap: " + reloaded.offers().size());
+        context.complete();
+    }
+
+    /**
+     * Creative Ctrl + pick block, the vanilla way: the client puts the machine's block entity data, with the lower
+     * half's position, on the item ({@code MinecraftClient#addBlockEntityNbt}); the creative slot packet makes the
+     * server re-read its own machine from that position, so whatever the client wrote is replaced; the item's tooltip
+     * counts the filled slots; placing it stocks the new machine slot for slot, gaps, currencies and components
+     * included, for a creative-mode operator, and a creative player without operator rights places an empty machine
+     * (they may not edit the goods either). The copy is the machine's goods at copy time, not a link to it.
+     * 创造模式 Ctrl + 鼠标中键，按原版方式：客户端把售货机的方块实体数据连同下半部分的坐标放到物品上
+     * （{@code MinecraftClient#addBlockEntityNbt}）；创造模式物品栏数据包让服务端按该坐标从自己的售货机重新读取，客户端写的
+     * 内容因此被替换；物品提示计数有货的货位；创造模式管理员放下它时新售货机逐个货位带上同样的货品，空位、货币与组件都在；没有
+     * 管理员权限的创造模式玩家放下的是空售货机（他们也不能编辑货品）。复制的是复制那一刻的货品，而不是与原售货机的关联。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aPickedMachineIsPlacedWithTheSameGoodsByAnOperatorOnly(TestContext context) {
+        ServerWorld world = context.getWorld();
+        RegistryWrapper.WrapperLookup registries = world.getRegistryManager();
+        placeMachine(context);
+        List<VendingOffer> stock = slots(20);
+        stock.set(0, new VendingOffer(ticket(7), VendingCurrency.COIN, 5));
+        stock.set(3, new VendingOffer(new ItemStack(Items.APPLE, 2), VendingCurrency.MANA, 3));
+        stock.set(19, new VendingOffer(new ItemStack(Items.CLOCK), VendingCurrency.HAO, 0));
+        stock(context, stock);
+        VendingMachineBlockEntity original = machine(context);
+        check(VendingMachineBlockEntity.stockedSlots(new ItemStack(SparkDlcBlocks.vendingMachine())) == 0,
+                "a plain machine item carries no goods");
+
+        // What the client's pick block writes, with the first price forged: the server must not keep it.
+        // 客户端选取方块时写入的内容，但第一个价格被篡改：服务端不得保留它。
+        ItemStack picked = new ItemStack(SparkDlcBlocks.vendingMachine());
+        NbtCompound copied = original.createComponentlessNbtWithIdentifyingData(registries);
+        original.removeFromCopiedStackNbt(copied);
+        copied.getList("offers", NbtElement.COMPOUND_TYPE).getCompound(0).putInt("price", 0);
+        BlockItem.setBlockEntityData(picked, original.getType(), copied);
+
+        TestPlayer operator = TestPlayer.create(world, "vending-copier", 2, GameMode.CREATIVE);
+        operator.networkHandler.onCreativeInventoryAction(new CreativeInventoryActionC2SPacket(36, picked));
+        ItemStack held = operator.getInventory().getStack(0);
+        check(held.isOf(SparkDlcBlocks.vendingMachine().asItem()) && VendingMachineBlockEntity.stockedSlots(held) == 3,
+                "the creative slot holds the machine item with its three filled slots: " + held);
+
+        // The original changes afterwards; the copy keeps what it copied. / 原售货机之后改了货；复制品保留复制时的货品。
+        stock(context, List.of(new VendingOffer(new ItemStack(Items.CAKE), VendingCurrency.COIN, 1)));
+
+        BlockPos operatorCopy = new BlockPos(5, 1, 1);
+        BlockPos playerCopy = new BlockPos(7, 1, 1);
+        for (BlockPos pos : List.of(operatorCopy, playerCopy)) {
+            context.setBlockState(pos.down(), Blocks.STONE);
+        }
+        ActionResult placed = place(context, operator, operatorCopy, 90.0F, held.copy());
+        check(placed.isAccepted(), "the operator places the copy: " + placed);
+        requireOffers(machineAt(context, operatorCopy), stock, "the operator's copy");
+        check(world.getBlockEntity(context.getAbsolutePos(operatorCopy.up())) == null,
+                "the copy's upper half has no block entity either");
+
+        TestPlayer builder = TestPlayer.create(world, "vending-builder", 0, GameMode.CREATIVE);
+        check(!VendingMachineService.mayEdit(builder), "a creative player without operator rights may not edit");
+        ActionResult placedByBuilder = place(context, builder, playerCopy, 90.0F, held.copy());
+        check(placedByBuilder.isAccepted() && machineAt(context, playerCopy).offers().isEmpty(),
+                "a creative player without operator rights places an empty machine: " + placedByBuilder + ", "
+                        + machineAt(context, playerCopy).offers().size() + " slots");
         context.complete();
     }
 
@@ -793,10 +860,15 @@ public final class VendingMachineGameTest implements FabricGameTest {
     }
 
     private static ActionResult place(TestContext context, TestPlayer placer, BlockPos target, float yaw) {
+        return place(context, placer, target, yaw, new ItemStack(SparkDlcBlocks.vendingMachine(), 2));
+    }
+
+    /** Places {@code stack}, a machine item, on the floor below {@code target}. / 把售货机物品 {@code stack} 放在 {@code target} 下方的地面上。 */
+    private static ActionResult place(TestContext context, TestPlayer placer, BlockPos target, float yaw, ItemStack stack) {
         BlockPos floor = context.getAbsolutePos(target.down());
         Vec3d stand = context.getAbsolute(new Vec3d(target.getX() + 0.5, target.getY(), target.getZ() + 3.5));
         placer.refreshPositionAndAngles(stand.x, stand.y, stand.z, yaw, 30.0F);
-        placer.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcBlocks.vendingMachine(), 2));
+        placer.setStackInHand(Hand.MAIN_HAND, stack);
         BlockHitResult hit = new BlockHitResult(Vec3d.ofCenter(floor).add(0.0, 0.5, 0.0), Direction.UP, floor, false);
         return placer.getMainHandStack().useOnBlock(new ItemUsageContext(placer, Hand.MAIN_HAND, hit));
     }
@@ -855,10 +927,14 @@ public final class VendingMachineGameTest implements FabricGameTest {
     }
 
     private static VendingMachineBlockEntity machine(TestContext context) {
-        if (context.getBlockEntity(MACHINE) instanceof VendingMachineBlockEntity machine) {
+        return machineAt(context, MACHINE);
+    }
+
+    private static VendingMachineBlockEntity machineAt(TestContext context, BlockPos pos) {
+        if (context.getBlockEntity(pos) instanceof VendingMachineBlockEntity machine) {
             return machine;
         }
-        throw new GameTestException("no vending machine block entity at " + MACHINE);
+        throw new GameTestException("no vending machine block entity at " + pos);
     }
 
     private static void standAt(TestContext context, ServerPlayerEntity player, Vec3d relative) {

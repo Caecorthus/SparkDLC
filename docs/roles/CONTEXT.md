@@ -39,7 +39,9 @@ Wathe's neon pillar that a creative-mode operator can make blink: sneak-right-cl
 for the lit and dark durations (1-600 s) or a random mode (3-8 s per phase).
 The Vending Machine (`sparkdlc:vending_machine`, 售货机, owner 2026-12-01) is a two-block-tall map-maker machine with as
 many slots as its editor fills, in pages of 15: a creative-mode operator sneak-right-clicks it to set each slot's goods, currency (coins, mana, Time Stamps,
-traffic or hao) and price, and players right-click it to buy during a round; the goods show behind its glass.
+traffic or hao) and price, and players right-click it to buy during a round; the goods show behind its glass. As in
+vanilla, a creative-mode Ctrl + pick block on either half copies the goods onto the item, and an operator who places
+that item gets a machine with the same goods.
 城崎诺亚 Noa Jogasaki (`sparkdlc:noa`, contributed in PR #186 and reworked in review) is a civilian painter whose
 sanity never drains on its own and never returns from tasks, and whose shared ability key (G) paints a random reward
 from one of two tables chosen by her sanity, with a 60 s cooldown.
@@ -2921,6 +2923,14 @@ Current build baseline:
     page 1, the editor and the shop page through them. Saved under `offers` (only non-empty slots, each with its `slot`; the currency by its
     saved name, an unknown one reads as coins), copied by the lobby map reset and sent to clients with the chunk and on
     every save, because the window shows them. Buying never changes them: stock is unlimited.
+  - Copying (owner 2026-12-04, "像原版 MC 一样"): vanilla's creative Ctrl + pick block puts the block entity data on
+    the item (`minecraft:block_entity_data`, with the lower half's position, from which the server re-reads its own
+    machine when the creative slot packet arrives), and `BlockItem.writeNbtToBlockEntity` stocks the placed machine
+    with it. `copyItemDataRequiresOperator()` is true, so only a creative-mode level-2 operator (the editor's
+    `mayEdit`) places a stocked copy; anyone else places an empty machine. The client mixin
+    `client.mixin.block.vending.VendingMachinePickMixin` (last in the client config) points `doItemPick`'s one block
+    entity lookup at the lower half, so picking the upper half copies too. The item's tooltip
+    (`block.sparkdlc.vending_machine.stocked`) counts the filled slots it carries (`stockedSlots`).
   - Who: editing is `isCreativeLevelTwoOp()` with a sneak-right-click (empty hand), like the neon pillar; anyone else's
     right-click on either half opens the shop. Buying needs `GameFunctions.isPlayerPlayingAndAlive`, no spectator and
     no restricted wraith; a creative-mode player buys for free (testing outside a round).

@@ -9,17 +9,21 @@ import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemPlacementContext;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.tooltip.TooltipType;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.StateManager;
 import net.minecraft.state.property.DirectionProperty;
 import net.minecraft.state.property.EnumProperty;
 import net.minecraft.state.property.Properties;
+import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.BlockMirror;
 import net.minecraft.util.BlockRotation;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
@@ -29,6 +33,8 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldAccess;
 import net.minecraft.world.WorldView;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * A two-block-tall vending machine, a map-maker prop. Right-click either half to open its shop; a creative-mode
@@ -134,6 +140,20 @@ public class VendingMachineBlock extends Block implements BlockEntityProvider {
             }
         }
         return ActionResult.success(world.isClient);
+    }
+
+    /**
+     * A machine item that carries copied goods (Ctrl + pick block in creative) says how many filled slots it will
+     * stock a placed machine with, since it looks like a plain one otherwise.
+     * 带有复制货品的售货机物品（创造模式 Ctrl + 鼠标中键）会注明放下后带上多少个有货的货位，否则它看起来和普通物品一样。
+     */
+    @Override
+    public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip, TooltipType options) {
+        super.appendTooltip(stack, context, tooltip, options);
+        int stocked = VendingMachineBlockEntity.stockedSlots(stack);
+        if (stocked > 0) {
+            tooltip.add(Text.translatable("block.sparkdlc.vending_machine.stocked", stocked).formatted(Formatting.GRAY));
+        }
     }
 
     @Override

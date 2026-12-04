@@ -3683,6 +3683,7 @@
   "screen.sparkdlc.shining_neon_pillar.hint": "%s-%s seconds, then press Done",
   "screen.sparkdlc.shining_neon_pillar.random_hint": "Random mode ignores both: each phase lasts %s-%s seconds",
   "block.sparkdlc.vending_machine": "Vending Machine",
+  "block.sparkdlc.vending_machine.stocked": "Stocked: %s slots of goods",
   "gui.sparkdlc.vending_machine.currency.coin": "Coins",
   "gui.sparkdlc.vending_machine.currency.mana": "Mana",
   "gui.sparkdlc.vending_machine.currency.time_stamp": "Time Stamps",

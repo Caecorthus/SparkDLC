@@ -4,6 +4,11 @@ import net.minecraft.entity.effect.StatusEffectCategory;
 import net.minecraft.util.math.MathHelper;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
 /**
  * The pure rules of the status-effect column ({@link MoodleHud}): which badge an effect gets, the order and place of
  * the badges, and the timing of their animations. Nothing here reads the client, so all of it can be tested alone.
@@ -150,6 +155,68 @@ public final class MoodleRules {
 
     static int clampTier(int tier) {
         return MathHelper.clamp(tier, 1, MAX_TIER);
+    }
+
+    /** Width of the rim, which no icon may cover. / 描边宽度，图标不得覆盖。 */
+    static final int RIM = 2;
+    private static final Map<Shape, List<int[]>> FILL_STRIPS = new EnumMap<>(Shape.class);
+
+    /**
+     * Whether pixel ({@code x}, {@code y}) of a badge lies {@code inset} pixels or more inside its outline: the same
+     * shapes as {@code tools/hud/moodle_frames.py} (a disc, or a square with a corner radius of 4 at the outside).
+     * 徽章的像素（{@code x}, {@code y}）是否位于其轮廓内 {@code inset} 像素以上：与 {@code tools/hud/moodle_frames.py} 相同的
+     * 形状（圆，或外缘圆角半径 4 的方形）。
+     */
+    static boolean inside(Shape shape, int x, int y, int inset) {
+        double centre = (BADGE - 1) / 2.0;
+        double dx = x - centre;
+        double dy = y - centre;
+        double half = BADGE / 2.0 - inset;
+        if (shape == Shape.ROUND) {
+            return dx * dx + dy * dy <= half * half;
+        }
+        double radius = Math.max(4 - inset, 0.5);
+        double qx = Math.abs(dx) - (half - radius);
+        double qy = Math.abs(dy) - (half - radius);
+        double outside = Math.sqrt(Math.max(qx, 0) * Math.max(qx, 0) + Math.max(qy, 0) * Math.max(qy, 0));
+        return outside + Math.min(Math.max(qx, qy), 0) <= radius;
+    }
+
+    /**
+     * The badge's fill inside the rim as rectangles {@code {x0, y0, x1, y1}} (ends exclusive, badge-local), one per run
+     * of rows of the same width: the icon and its shadow are drawn through each in turn as a scissor, so whatever of
+     * a large icon reaches the rim or beyond is not drawn (owner 2026-12-04: "限制在这个框里面，太长的都不要").
+     * 描边以内的徽章底色区域，表示为矩形 {@code {x0, y0, x1, y1}}（终点不含，徽章内坐标），宽度相同的连续行合为一个：图标及其投影依次
+     * 以每个矩形为裁剪区绘制，因此大图标伸到描边或更外的部分不会画出（所有者 2026-12-04：“限制在这个框里面，太长的都不要”）。
+     */
+    public static List<int[]> fillStrips(Shape shape) {
+        return FILL_STRIPS.computeIfAbsent(shape, MoodleRules::computeFillStrips);
+    }
+
+    private static List<int[]> computeFillStrips(Shape shape) {
+        List<int[]> strips = new ArrayList<>();
+        for (int y = 0; y < BADGE; y++) {
+            int from = -1;
+            int to = -1;
+            for (int x = 0; x < BADGE; x++) {
+                if (inside(shape, x, y, RIM)) {
+                    if (from < 0) {
+                        from = x;
+                    }
+                    to = x + 1;
+                }
+            }
+            if (from < 0) {
+                continue;
+            }
+            int[] last = strips.isEmpty() ? null : strips.get(strips.size() - 1);
+            if (last != null && last[0] == from && last[2] == to && last[3] == y) {
+                last[3] = y + 1;
+            } else {
+                strips.add(new int[] {from, y, to, y + 1});
+            }
+        }
+        return List.copyOf(strips);
     }
 
     /** Sprite path of a badge fill, under the {@code sparkdlc} GUI atlas. / 徽章底色贴图在 {@code sparkdlc} GUI 图集中的路径。 */

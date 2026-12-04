@@ -1,0 +1,334 @@
+package dev.caecorthus.sparkdlc.client.hud.moodle;
+
+import net.minecraft.entity.effect.StatusEffectCategory;
+import net.minecraft.util.math.MathHelper;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The pure rules of the status-effect column ({@link MoodleHud}): which badge an effect gets, the order and place of
+ * the badges, and the timing of their animations. Nothing here reads the client, so all of it can be tested alone.
+ * 状态效果列（{@link MoodleHud}）的纯规则：效果使用哪种徽章、徽章的顺序与位置，以及动画的时间曲线。这里不读取客户端，因此可以单独测试。
+ */
+public final class MoodleRules {
+    /** Side of a badge, in GUI pixels (the sprites are drawn 1:1). / 徽章边长，单位为 GUI 像素（贴图按 1:1 绘制）。 */
+    public static final int BADGE = 24;
+    /** Side of the vanilla effect sprite inside a badge. / 徽章内原版效果图标的边长。 */
+    public static final int ICON = 18;
+    /** Inset of the icon inside the badge. / 图标在徽章内的缩进。 */
+    public static final int ICON_INSET = (BADGE - ICON) / 2;
+    /** Distance from one badge to the next, in both directions. / 相邻徽章的间距（两个方向相同）。 */
+    public static final int PITCH = BADGE + 2;
+    /** Gap between the left screen edge and the column. / 屏幕左边缘与效果列之间的空隙。 */
+    public static final int LEFT = 4;
+    /**
+     * Highest the column may reach: below the top-left block (Wathe's mood flag and tasks with the role lines under
+     * it, down to about y 110) and the spectator health card (down to y 111). A short column is centred on the screen's
+     * vertical middle; a longer one starts here and runs down.
+     * 效果列可到达的最高处：左上角区块（Wathe 的心情旗与任务及其下方的职业行，约到 y 110）与旁观者血量卡（到 y 111）之下。较短的
+     * 效果列以屏幕竖直中线为中心；更长的从这里开始向下延伸。
+     */
+    public static final int TOP_RESERVE = 112;
+    /**
+     * Space kept free at the bottom before the column wraps into a second one. Chat needs no room (it is drawn over the
+     * column, owner 2026-12-04); this keeps the lowest left-edge line, Preparefull's charge 40 above the bottom, clear.
+     * 效果列换到第二列之前在底部保留的空白。聊天无需留位（它画在效果列之上，所有者 2026-12-04）；这里让最低的左边缘行——距底部 40 的
+     * 养精蓄锐蓄力——保持空出。
+     */
+    public static final int BOTTOM_RESERVE = 40;
+    /**
+     * Fewest badges in a column, even on a screen too short for the reserves.
+     * 一列至少的徽章数，即使屏幕矮到放不下上下保留区。
+     */
+    static final int MIN_ROWS = 3;
+    /** Gap kept between the column and an obstacle it steps around. / 效果列与其避让的障碍之间的空隙。 */
+    static final int OBSTACLE_GAP = 4;
+    /** Highest tier; a tier is 1..{@value}. / 最高档位；档位为 1..{@value}。 */
+    public static final int MAX_TIER = 4;
+
+    /** How long a badge shakes after it appears or changes level. / 徽章出现或等级变化后晃动的时长。 */
+    public static final long WIGGLE_MS = 900L;
+    /** How far a shaking badge moves sideways at the start. / 晃动开始时徽章的横向摆幅。 */
+    static final float WIGGLE_AMPLITUDE = 3.0F;
+    /** Fade-in of a new badge. / 新徽章的淡入时长。 */
+    public static final long FADE_IN_MS = 150L;
+    /** Fade-out of a badge whose effect ended. / 效果结束后徽章的淡出时长。 */
+    public static final long FADE_OUT_MS = 250L;
+    /** How long the name label beside a new or changed badge stays. / 新出现或等级变化的徽章旁名称标签的停留时长。 */
+    public static final long LABEL_MS = 3000L;
+    /** Fade-out at the end of the label's time. / 标签停留结束前的淡出时长。 */
+    static final long LABEL_FADE_MS = 600L;
+    /** Time constant of the glide to a new place. / 滑向新位置的时间常数。 */
+    static final float GLIDE_MS = 70.0F;
+
+    private MoodleRules() {
+    }
+
+    /**
+     * The badge shape. Casualties: Unknown frames its negative moodles round and every other one square, except two
+     * positive states that come from harm (Adrenaline and Last Stand), which stay round.
+     * 徽章形状。Casualties: Unknown 把负面 moodle 画成圆形，其余画成方形；只有两个由伤害引起的正面状态（肾上腺素与背水一战）仍为圆形。
+     */
+    public enum Shape {
+        ROUND("round"),
+        SQUARE("square");
+
+        private final String id;
+
+        Shape(String id) {
+            this.id = id;
+        }
+
+        public String id() {
+            return id;
+        }
+    }
+
+    /**
+     * The fill colour family, one per Minecraft effect category. / 填充色系，每个原版效果类别一种。
+     */
+    public enum Family {
+        HARMFUL("harmful"),
+        BENEFICIAL("beneficial"),
+        NEUTRAL("neutral");
+
+        private final String id;
+
+        Family(String id) {
+            this.id = id;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        /** Sort rank: harmful first, then neutral, then beneficial. / 排序名次：有害在前，其次中性，最后有益。 */
+        int rank() {
+            return switch (this) {
+                case HARMFUL -> 0;
+                case NEUTRAL -> 1;
+                case BENEFICIAL -> 2;
+            };
+        }
+
+        /**
+         * Accent colour of the family at a tier, for the label bar: the badge fill of
+         * {@code tools/hud/moodle_frames.py}, lifted where it would vanish on the dark label plate (the black tier, the
+         * dark greens and blues). / 该色系在某档位的强调色，用于标签色条：即 {@code tools/hud/moodle_frames.py} 的徽章底色，
+         * 在深色标签底板上会看不见的（黑色档、深绿与深蓝）调亮。
+         */
+        public int accent(int tier) {
+            int index = clampTier(tier) - 1;
+            return 0xFF000000 | switch (this) {
+                case HARMFUL -> new int[] {0x8A8A8A, 0x8E3E3E, 0xC03030, 0xE02020}[index];
+                case BENEFICIAL -> new int[] {0x3E6E3E, 0x3E7F3E, 0x45B745, 0x15D39D}[index];
+                case NEUTRAL -> new int[] {0x3A5070, 0x2C4C73, 0x3570B0, 0x3D9BE0}[index];
+            };
+        }
+    }
+
+    /** The colour family of a category. / 某类别的色系。 */
+    public static Family family(StatusEffectCategory category) {
+        return switch (category) {
+            case HARMFUL -> Family.HARMFUL;
+            case BENEFICIAL -> Family.BENEFICIAL;
+            case NEUTRAL -> Family.NEUTRAL;
+        };
+    }
+
+    /** The default shape of a category: round only for harm. / 类别的默认形状：只有有害为圆形。 */
+    public static Shape shape(StatusEffectCategory category) {
+        return category == StatusEffectCategory.HARMFUL ? Shape.ROUND : Shape.SQUARE;
+    }
+
+    /**
+     * The default tier of an effect: its level, capped at {@link #MAX_TIER} (level I is tier 1).
+     * 效果的默认档位：其等级，上限为 {@link #MAX_TIER}（I 级为第 1 档）。
+     */
+    public static int tier(int amplifier) {
+        return clampTier(amplifier + 1);
+    }
+
+    static int clampTier(int tier) {
+        return MathHelper.clamp(tier, 1, MAX_TIER);
+    }
+
+    /** Sprite path of a badge fill, under the {@code sparkdlc} GUI atlas. / 徽章底色贴图在 {@code sparkdlc} GUI 图集中的路径。 */
+    public static String fillSprite(Shape shape, Family family, int tier) {
+        return "hud/moodle/" + shape.id() + "_" + family.id() + "_" + clampTier(tier);
+    }
+
+    /** Sprite path of a badge rim. / 徽章描边贴图路径。 */
+    public static String rimSprite(Shape shape) {
+        return "hud/moodle/" + shape.id() + "_rim";
+    }
+
+    /**
+     * Badge order: harmful first, then neutral, then beneficial; inside a family the worse tier first; ties by the
+     * registry order of the effect, so the column does not reshuffle when a duration is refreshed.
+     * 徽章顺序：有害在前，其次中性，最后有益；同一色系内档位高的在前；同档按效果的注册顺序，因此持续时间刷新时列不会重排。
+     */
+    public static int compare(Family leftFamily, int leftTier, int leftRawId, Family rightFamily, int rightTier,
+            int rightRawId) {
+        int byFamily = Integer.compare(leftFamily.rank(), rightFamily.rank());
+        if (byFamily != 0) {
+            return byFamily;
+        }
+        int byTier = Integer.compare(rightTier, leftTier);
+        return byTier != 0 ? byTier : Integer.compare(leftRawId, rightRawId);
+    }
+
+    /**
+     * How many badges one column holds on a screen of this scaled height, at least one.
+     * 在该缩放后高度的屏幕上，一列可容纳的徽章数，至少为一。
+     */
+    public static int rowsPerColumn(int screenHeight) {
+        return Math.max(MIN_ROWS, (screenHeight - TOP_RESERVE - BOTTOM_RESERVE + PITCH - BADGE) / PITCH);
+    }
+
+    /**
+     * Place of the badge at {@code index} among {@code count}: columns fill top to bottom from {@code left}, all
+     * starting at the first column's top ({@link #top}). Returns {@code {x, y}} of the badge's top-left corner.
+     * 第 {@code index} 个徽章（共 {@code count} 个）的位置：从 {@code left} 起逐列自上而下填充，各列都从第一列的顶端（{@link #top}）
+     * 开始。返回徽章左上角的 {@code {x, y}}。
+     */
+    public static int[] slot(int index, int count, int screenHeight, int left) {
+        int rows = Math.min(Math.max(count, 1), rowsPerColumn(screenHeight));
+        int top = top(rows, screenHeight);
+        int column = index / rows;
+        int row = index % rows;
+        return new int[] {left + column * PITCH, top + row * PITCH};
+    }
+
+    private static int columnHeight(int rows) {
+        return rows * PITCH - (PITCH - BADGE);
+    }
+
+    /**
+     * Top of a column of {@code rows} badges: centred on the screen's vertical middle, but never above
+     * {@link #TOP_RESERVE}. / {@code rows} 个徽章的一列的顶端：以屏幕竖直中线为中心，但不高于 {@link #TOP_RESERVE}。
+     */
+    static int top(int rows, int screenHeight) {
+        return Math.max(TOP_RESERVE, (screenHeight - columnHeight(rows)) / 2);
+    }
+
+    /**
+     * Left edge of the column: {@link #LEFT}, or just right of an obstacle (Simple Voice Chat's group heads) whose
+     * rectangle the badges of {@code count} would touch. A null obstacle is none.
+     * 效果列的左边缘：{@link #LEFT}；若 {@code count} 个徽章会碰到某个障碍（Simple Voice Chat 的群组头像）的矩形，则紧贴其右侧。
+     * 障碍为 null 表示没有。
+     */
+    public static int left(int count, int screenHeight, int @Nullable [] obstacle) {
+        if (obstacle == null || count <= 0) {
+            return LEFT;
+        }
+        int rows = Math.min(count, rowsPerColumn(screenHeight));
+        int top = top(rows, screenHeight);
+        int bottom = top + columnHeight(rows);
+        int right = LEFT + columns(count, screenHeight) * PITCH - (PITCH - BADGE);
+        boolean touches = obstacle[0] < right && obstacle[0] + obstacle[2] > LEFT
+                && obstacle[1] < bottom && obstacle[1] + obstacle[3] > top;
+        return touches ? Math.max(LEFT, obstacle[0] + obstacle[2] + OBSTACLE_GAP) : LEFT;
+    }
+
+    /** Number of columns {@code count} badges take. / {@code count} 个徽章所占的列数。 */
+    public static int columns(int count, int screenHeight) {
+        if (count <= 0) {
+            return 0;
+        }
+        int rows = rowsPerColumn(screenHeight);
+        return (count + rows - 1) / rows;
+    }
+
+    /**
+     * How far each badge moves right to make room for the labels in its row (owner 2026-12-04: the label shows right
+     * of its own badge, and a badge to its right is pushed further right). {@code extras[i]} is the room badge
+     * {@code i}'s label takes (0 without one); badges fill columns of {@code rows} top to bottom, so the badges of one
+     * row are those with the same {@code index % rows}, left to right by column.
+     * 每个徽章为其所在行的标签让出位置而右移的距离（所有者 2026-12-04：标签显示在自己徽章的右边，右边的徽章被顶到更右）。
+     * {@code extras[i]} 是第 i 个徽章的标签所占的空间（没有标签为 0）；徽章按每列 {@code rows} 个自上而下填充，因此同一行的徽章是
+     * {@code index % rows} 相同的那些，按列从左到右。
+     */
+    public static int[] rowShifts(int[] extras, int rows) {
+        int[] shifts = new int[extras.length];
+        int safeRows = Math.max(rows, 1);
+        for (int i = 0; i < extras.length; i++) {
+            int before = i - safeRows;
+            shifts[i] = before >= 0 ? shifts[before] + extras[before] : 0;
+        }
+        return shifts;
+    }
+
+    /**
+     * Sideways offset of a badge {@code sinceMs} after it appeared or changed level: a decaying shake, three swings,
+     * like a moodle that wants attention. 0 once {@link #WIGGLE_MS} has passed.
+     * 徽章出现或等级变化 {@code sinceMs} 毫秒后的横向偏移：逐渐衰减的晃动，摆动三次，像一个想引起注意的 moodle。超过 {@link #WIGGLE_MS}
+     * 后为 0。
+     */
+    public static float wiggle(long sinceMs) {
+        if (sinceMs < 0L || sinceMs >= WIGGLE_MS) {
+            return 0.0F;
+        }
+        float progress = sinceMs / (float) WIGGLE_MS;
+        return MathHelper.sin(progress * 6.0F * MathHelper.PI) * WIGGLE_AMPLITUDE * (1.0F - progress);
+    }
+
+    /**
+     * Opacity of a badge: fading in after it appeared, fading out after its effect ended ({@code endedMs} &lt; 0 while
+     * it is still on). 徽章的不透明度：出现后淡入，效果结束后淡出（效果仍在时 {@code endedMs} &lt; 0）。
+     */
+    public static float badgeAlpha(long sinceAppearMs, long endedMs) {
+        float in = MathHelper.clamp(sinceAppearMs / (float) FADE_IN_MS, 0.0F, 1.0F);
+        if (endedMs < 0L) {
+            return in;
+        }
+        return in * MathHelper.clamp(1.0F - endedMs / (float) FADE_OUT_MS, 0.0F, 1.0F);
+    }
+
+    /**
+     * Opacity of the icon of an effect about to run out, the same blink as vanilla's HUD (ten seconds before the end,
+     * faster near it). 1 for an infinite effect or one with more than ten seconds left.
+     * 即将结束的效果图标的不透明度，与原版 HUD 相同的闪烁（结束前十秒开始，越接近越快）。无限时长或剩余超过十秒时为 1。
+     */
+    public static float expiringAlpha(boolean infinite, int durationTicks) {
+        if (infinite || durationTicks > 200) {
+            return 1.0F;
+        }
+        int secondsGone = 10 - durationTicks / 20;
+        return MathHelper.clamp(durationTicks / 10.0F / 5.0F * 0.5F, 0.0F, 0.5F)
+                + MathHelper.cos(durationTicks * MathHelper.PI / 5.0F)
+                * MathHelper.clamp(secondsGone / 10.0F * 0.25F, 0.0F, 0.25F);
+    }
+
+    /**
+     * Opacity of the name label {@code sinceMs} after its badge appeared or changed level: slides in, stays, then fades.
+     * 0 once {@link #LABEL_MS} has passed. 徽章出现或等级变化 {@code sinceMs} 毫秒后名称标签的不透明度：滑入、停留、淡出；超过
+     * {@link #LABEL_MS} 后为 0。
+     */
+    public static float labelAlpha(long sinceMs) {
+        if (sinceMs < 0L || sinceMs >= LABEL_MS) {
+            return 0.0F;
+        }
+        float in = MathHelper.clamp(sinceMs / (float) FADE_IN_MS, 0.0F, 1.0F);
+        float out = MathHelper.clamp((LABEL_MS - sinceMs) / (float) LABEL_FADE_MS, 0.0F, 1.0F);
+        return Math.min(in, out);
+    }
+
+    /** Sideways offset of a label sliding in. / 标签滑入时的横向偏移。 */
+    public static float labelSlide(long sinceMs) {
+        float in = MathHelper.clamp(sinceMs / (float) FADE_IN_MS, 0.0F, 1.0F);
+        return (1.0F - in) * -6.0F;
+    }
+
+    /**
+     * One step of the glide of a badge towards its place, {@code frameMs} after the last frame.
+     * 徽章滑向目标位置的一步，距上一帧 {@code frameMs} 毫秒。
+     */
+    public static float glide(float current, float target, long frameMs) {
+        if (frameMs <= 0L) {
+            return current;
+        }
+        float keep = (float) Math.exp(-frameMs / GLIDE_MS);
+        float next = target + (current - target) * keep;
+        return Math.abs(next - target) < 0.05F ? target : next;
+    }
+}

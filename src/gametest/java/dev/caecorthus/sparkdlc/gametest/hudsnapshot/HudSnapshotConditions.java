@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
 import dev.caecorthus.sparkdlc.health.medical.MedicalEffects;
 import java.util.Set;
 import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.registry.entry.RegistryEntry;
 
 /**
@@ -33,11 +34,29 @@ record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Se
     static final int HEAVY_TIER = 3;
 
     /**
-     * The input effects a case can give; the mirror effects are the service's alone.
-     * 用例可以给予的输入效果；镜像效果只由服务给出。
+     * The input effects a case can give; the mirror effects are the service's alone. The vanilla ones fill the
+     * left-middle effect column of {@code hud_effects} with every colour family and several tiers; none of them hurts
+     * or changes what the camera sees.
+     * 用例可以给予的输入效果；镜像效果只由服务给出。原版效果用于让 {@code hud_effects} 的左侧中部效果列出现所有色系与多个档位；它们
+     * 都不造成伤害，也不改变镜头所见。
      */
     enum Effect {
-        SEDATION, LAST_STAND, FEAR, BLOODLUST, VIGOR;
+        SEDATION, LAST_STAND, FEAR, BLOODLUST, VIGOR,
+        SPEED_II(1), STRENGTH_IV(3), NIGHT_VISION, SLOWNESS, WEAKNESS_III(2), MINING_FATIGUE_IV(3), BAD_OMEN_II(1);
+
+        private final int amplifier;
+
+        Effect() {
+            this(0);
+        }
+
+        Effect(int amplifier) {
+            this.amplifier = amplifier;
+        }
+
+        int amplifier() {
+            return amplifier;
+        }
 
         /** Looked up when used: the effects are registered by the mod initializer. / 使用时才查找：效果由模组初始化器注册。 */
         RegistryEntry<StatusEffect> entry() {
@@ -47,6 +66,13 @@ record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Se
                 case FEAR -> BodyConditionEffects.fear();
                 case BLOODLUST -> BodyConditionEffects.bloodlust();
                 case VIGOR -> MedicalEffects.vigor();
+                case SPEED_II -> StatusEffects.SPEED;
+                case STRENGTH_IV -> StatusEffects.STRENGTH;
+                case NIGHT_VISION -> StatusEffects.NIGHT_VISION;
+                case SLOWNESS -> StatusEffects.SLOWNESS;
+                case WEAKNESS_III -> StatusEffects.WEAKNESS;
+                case MINING_FATIGUE_IV -> StatusEffects.MINING_FATIGUE;
+                case BAD_OMEN_II -> StatusEffects.BAD_OMEN;
             };
         }
     }

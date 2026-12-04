@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.block.JunctionBoxBlock;
+import dev.caecorthus.sparkdlc.economy.KillerActionRewardService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
@@ -462,6 +463,7 @@ public final class JunctionBoxService {
             sabotage.log(world.getTime(), SabotageWorldComponent.LogKind.BOX_BROKEN, player.getUuid(),
                     player.getGameProfile().getName(), type);
         }
+        KillerActionRewardService.onBoxPried(player);
     }
 
     /**
@@ -484,6 +486,7 @@ public final class JunctionBoxService {
             SabotageService.unlock(world, sabotage, type, player);
         }
         UndercoverService.onHackCompleted(player);
+        KillerActionRewardService.onBoxHacked(player);
     }
 
     private static void stop(ServerPlayerEntity player, int state) {

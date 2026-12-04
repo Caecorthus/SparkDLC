@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.block.CircuitBreakerBlock;
 import dev.caecorthus.sparkdlc.block.JunctionBoxBlock;
+import dev.caecorthus.sparkdlc.economy.KillerActionRewardService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
@@ -372,6 +373,7 @@ public final class SabotageService {
         }
         sabotage.log(now, SabotageWorldComponent.LogKind.TRIGGERED, player.getUuid(), player.getGameProfile().getName(),
                 type);
+        KillerActionRewardService.onSabotageTriggered(player);
         markStatusDirty(world);
         TabletStateService.syncToTabletHolders(world);
     }

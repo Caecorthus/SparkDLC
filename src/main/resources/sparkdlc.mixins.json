@@ -611,7 +611,10 @@
     "wathe.MurderGameModeAccessor",
     "gamemode.dualselect.GameFunctionsDualSelectHoldMixin",
     "gamemode.dualselect.MurderGameModeDualSelectMixin",
-    "role.neutral.stowaway.GameFunctionsStowawayRewardMixin"
+    "role.neutral.stowaway.GameFunctionsStowawayRewardMixin",
+    "navigation.TaskNavigationBlockUpdatesMixin",
+    "navigation.TaskNavigationPoiUpdatesMixin",
+    "compat.noellesroles.NoellesNeutralMasterKeyRolesAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -26,6 +26,13 @@ command names still run (they are only hidden from Tab completion). Client setti
 `config/sparkdlc.json`; older settings files are folded into it on first start and kept as backups. Resource packs
 and data packs written for the old namespaces are not translated and have to use `sparkdlc:`.
 
+## 任务指引 / Task navigation
+
+对局中按 **B** 开关任务指引，跟随贴合地形的金色粒子前往任务点；顶部指南条显示目标真实方位，任务点按实际模型描边。每局默认关闭，按键可在控制设置中重绑。
+
+Press **B** during a round to toggle task navigation. Follow the terrain-aware golden trail; the top compass shows
+the target's true bearing, and its actual model is outlined. Navigation starts disabled each round; rebind the key in Controls.
+
 ## 代码结构 / Code layout
 
 代码按功能组织，而不是按原来的五个 mod：职业在 `role.<类别>.<职业>`（类别为 civilian、killer、neutral、jiahao、witch、

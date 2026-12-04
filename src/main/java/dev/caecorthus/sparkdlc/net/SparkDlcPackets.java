@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.block.vending.VendingMachinePackets;
 import dev.caecorthus.sparkdlc.economy.SyncKillerTeamEconomyS2CPacket;
 import dev.caecorthus.sparkdlc.health.medical.MedicalTreatC2SPayload;
 import dev.caecorthus.sparkdlc.item.m67.M67Packets;
+import dev.caecorthus.sparkdlc.navigation.TaskNavigationPackets;
 import dev.caecorthus.sparkdlc.role.civilian.accountant.AccountantPassbookService;
 import dev.caecorthus.sparkdlc.role.civilian.bear.net.BearNetworking;
 import dev.caecorthus.sparkdlc.role.civilian.bear.smoke.net.SmokeNetworking;
@@ -147,6 +148,9 @@ public final class SparkDlcPackets {
         // Vending machine (a map-maker block): the shop / editor view, purchases and the editor's save.
         // 售货机（供地图作者使用的方块）：商店 / 编辑视图、购买与编辑保存。
         VendingMachinePackets.register();
+        // Task navigation: the owner's B toggle and the private route snapshot sent back only to that player.
+        // 任务导航：本人的 B 键开关，以及只发回给该玩家的私有路线快照。
+        TaskNavigationPackets.register();
     }
 
     /** Civilian roles. / 平民职业。 */

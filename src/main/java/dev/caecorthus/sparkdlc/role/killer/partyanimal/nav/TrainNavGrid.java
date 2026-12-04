@@ -6,18 +6,27 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.Arrays;
 
 /**
- * Walkable-cell grid of the train for the Partygoer, built lazily from collision boxes. Vanilla pathfinding cannot be
- * used: it only knows vanilla doors and treats every non-full block (windows, railings, wall panels) as walkable.
- * 派对客使用的列车可行走网格，按碰撞箱懒加载。不能用原版寻路：它只认识原版门，并把所有非整格方块（车窗、栏杆、墙板）当成可走。
+ * Walkable-cell grid of the train, built lazily from collision boxes. The Partygoer hunts on it with its own fixed
+ * body ({@link #PARTYGOER_BODY}); task navigation builds one instance per player body (scaled width, height and step).
+ * Each instance evaluates exactly one {@link Body}, and its caches are its own. Vanilla pathfinding cannot be used: it
+ * only knows vanilla doors and treats every non-full block (windows, railings, wall panels) as walkable.
+ * 列车的可行走网格，按碰撞箱懒加载。派对客用自己固定的体型（PARTYGOER_BODY）在上面追人；任务导航按每种玩家体型（缩放后
+ * 的宽度、高度与台阶）各建一个实例。每个实例只求值一个 Body，缓存归实例自有。不能用原版寻路：它只认识原版门，并把所有
+ * 非整格方块（车窗、栏杆、墙板）当成可走。
  *
- * <p>A cell is the block holding the feet. It is standable when the centre column (0.6 wide, like a player) has a floor
- * no higher than a slab inside the block, or a full-height top just below it, and 1.8 blocks of clear headroom above
- * that floor. A move between neighbouring cells sweeps the same 0.6-wide column from centre to centre, so thin panels on
- * a shared face and diagonal corner cuts are caught. Doors never collide, train doors included (the Partygoer opens them
- * all). Rises above a step (0.6) are only allowed on stairs.
- * 单元格是脚所在的方块。中心柱（与玩家同宽 0.6）在本格内有不高于台阶板的地面，或下方方块顶面接近整格，且地面以上 1.8 格无遮挡时可站立。
- * 相邻格之间的移动从中心到中心扫掠同样宽 0.6 的柱体，因此能识别公共面上的薄墙板与斜向切角。门不产生碰撞，列车外门也一样（派对客全都推得
- * 开）。超过一级台阶（0.6）的上升只允许在楼梯上。</p>
+ * <p>A cell is the block holding the feet. It is standable when the centre column (as wide as the body: 0.6 for the
+ * Partygoer, like a player) has a floor no higher than a slab inside the block, or a full-height top just below it, and
+ * the body's height of clear headroom above that floor (1.8 for the Partygoer). A move between neighbouring cells sweeps
+ * the same column from centre to centre, so thin panels on a shared face and diagonal corner cuts are caught. Doors never
+ * collide, train doors included: the Partygoer opens them all, and task navigation decides each door per player on top
+ * of the grid. Rises above the body's step (0.6 for the Partygoer) are only allowed on stairs. The one-column reach of
+ * {@link #invalidate(int, int, int)}, {@link #forgetMovesAround} and the loaded checks assumes the body's half-width is
+ * at most half a block; callers with wider bodies clamp them.
+ * 单元格是脚所在的方块。中心柱（与体型同宽：派对客为 0.6，与玩家相同）在本格内有不高于台阶板的地面，或下方方块顶面接近
+ * 整格，且地面以上有体型高度的净空（派对客为 1.8）时可站立。相邻格之间的移动从中心到中心扫掠同样的柱体，因此能识别公共面
+ * 上的薄墙板与斜向切角。门不产生碰撞，列车外门也一样：派对客全都推得开，任务导航则在网格之上按玩家逐扇判定。超过体型台阶
+ * 高度（派对客为 0.6）的上升只允许在楼梯上。invalidate、forgetMovesAround 与加载检查只覆盖左右各一列，前提是体型半宽不超过
+ * 半格；体型更宽的调用方自行限制。</p>
  *
  * <p>Ladders, the way a player uses them: a ladder block with headroom is a cell even in mid-air (feet on its bottom,
  * holding the rung), and so is the block just above the top rung (feet level with the top of the ladder). It climbs
@@ -32,8 +41,14 @@ public final class TrainNavGrid {
     public static final double MAX_RISE = 1.05;
     public static final double MAX_DROP = 1.05;
     /**
-     * Path cost of one block climbed, about its hunting speed over the ladder speed, so a walk round is preferred.
-     * 每爬一格的路径代价，约为追人速度与爬梯速度之比，能绕着走就不爬。
+     * The Partygoer's own body: the grid's original fixed dimensions and walking rules.
+     * 派对客自身的体型：网格原本固定的尺寸与行走规则。
+     */
+    public static final Body PARTYGOER_BODY = new Body(HALF_WIDTH, HEIGHT, STEP);
+    /**
+     * Path cost of one block climbed, about the Partygoer's hunting speed over the ladder speed, so a walk round is
+     * preferred; every body of the grid uses it. / 每爬一格的路径代价，约为派对客追人速度与爬梯速度之比，能绕着走就不爬；
+     * 网格的所有体型都使用它。
      */
     public static final double CLIMB_COST = 2.5;
     private static final double SLAB_MAX = 0.5625;
@@ -47,7 +62,29 @@ public final class TrainNavGrid {
     private static final double UNKNOWN_FLOOR = Double.NEGATIVE_INFINITY;
     private static final long[] NO_EDGES = new long[0];
 
+    /**
+     * The moving body's collision shape and walking ability: half the width of the column swept through moves, the
+     * clear height it needs above the floor, and its step height (rises and drops within it are free anywhere).
+     * Walking only, for every user of this grid: there are no jump edges at all, so no map setting can ever put a
+     * hop across a one-block wall into a route. The Partygoer navigates with {@link #PARTYGOER_BODY}.
+     * 移动体的碰撞形状与行走能力：扫掠柱体宽度的一半、地面以上需要的净空高度、台阶高度（此范围内的升降在任何地形都自由）。
+     * 本网格对所有使用者都只建模步行：完全不存在跳跃边，因此任何地图设置都不会把翻越单格墙的一跳写进路线。派对客使用
+     * PARTYGOER_BODY 导航。
+     */
+    public record Body(double halfWidth, double height, double step) {
+        public Body {
+            if (!(halfWidth > 0.0) || !(height > 0.0) || !(step >= 0.0)) {
+                throw new IllegalArgumentException("Invalid navigation body");
+            }
+        }
+    }
+
     private final NavBlocks blocks;
+    private final double halfWidth;
+    private final double height;
+    private final double step;
+    private final int scanBelow;
+    private final int scanAbove;
     private final int minX;
     private final int minY;
     private final int minZ;
@@ -64,6 +101,14 @@ public final class TrainNavGrid {
 
     /** Bounds are inclusive block coordinates (Wathe's play area). / 边界为闭区间方块坐标（Wathe 游玩区）。 */
     public TrainNavGrid(NavBlocks blocks, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        this(blocks, minX, minY, minZ, maxX, maxY, maxZ, PARTYGOER_BODY);
+    }
+
+    /**
+     * Same grid for a different body; every cache is per grid instance, so a body change never reads another body's
+     * answers. / 同一网格按其他体型构建；缓存都是网格实例自有的，更换体型绝不会读到另一种体型的结果。
+     */
+    public TrainNavGrid(NavBlocks blocks, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, Body body) {
         this.blocks = blocks;
         this.minX = minX;
         this.minY = minY;
@@ -71,7 +116,25 @@ public final class TrainNavGrid {
         this.maxX = maxX;
         this.maxY = maxY;
         this.maxZ = maxZ;
+        this.halfWidth = body.halfWidth();
+        this.height = body.height();
+        this.step = body.step();
+        // A cell's floor reads its own column from one block below to ceil(height) above, so a changed block affects
+        // the floors scanBelow rows below it; a move reads its two endpoints' floors plus the swept body, reaching
+        // scanBelow + 1 rows below. / 一格的地面读取本列下方一格到 ceil(height) 上方，因此变化的方块影响其下方 scanBelow
+        // 行的地面；一次移动读取两端格的地面以及扫掠体，向下再多一行。
+        this.scanBelow = (int) Math.ceil(height);
+        this.scanAbove = 2;
         floorCache.defaultReturnValue(UNKNOWN_FLOOR);
+    }
+
+    /** The body this grid evaluates. / 本网格求值所用的体型。 */
+    public double bodyHalfWidth() {
+        return halfWidth;
+    }
+
+    public double bodyHeight() {
+        return height;
     }
 
     // ---- Cell keys (same packing as BlockPos#asLong) / 单元格键（与 BlockPos#asLong 相同的打包方式） ----
@@ -151,8 +214,8 @@ public final class TrainNavGrid {
         }
         double cx = x + 0.5;
         double cz = z + 0.5;
-        if (anyCollision(cx - HALF_WIDTH, floor + CLEARANCE, cz - HALF_WIDTH,
-                cx + HALF_WIDTH, floor + HEIGHT, cz + HALF_WIDTH)) {
+        if (anyCollision(cx - halfWidth, floor + CLEARANCE, cz - halfWidth,
+                cx + halfWidth, floor + height, cz + halfWidth)) {
             return Double.NaN;
         }
         return floor;
@@ -164,8 +227,8 @@ public final class TrainNavGrid {
      */
     private double centreTop(int x, int y, int z) {
         double top = -1.0;
-        double lo = 0.5 - HALF_WIDTH;
-        double hi = 0.5 + HALF_WIDTH;
+        double lo = 0.5 - halfWidth;
+        double hi = 0.5 + halfWidth;
         for (double[] box : boxes(x, y, z)) {
             if (box[0] < hi - EPS && box[3] > lo + EPS && box[2] < hi - EPS && box[5] > lo + EPS) {
                 top = Math.max(top, box[4]);
@@ -177,9 +240,9 @@ public final class TrainNavGrid {
     // ---- Moving / 移动 ----
 
     /**
-     * Whether the Partygoer can walk (or climb) from cell a to the neighbouring cell b (at most one block apart on each
-     * axis).
-     * 派对客能否从 a 走（或爬）到相邻的 b（每个轴最多相差一格）。
+     * Whether this grid's body can walk (or climb) from cell a to the neighbouring cell b (at most one block apart on
+     * each axis).
+     * 本网格的体型能否从 a 走（或爬）到相邻的 b（每个轴最多相差一格）。
      */
     public boolean canMove(int ax, int ay, int az, int bx, int by, int bz) {
         double fa = floor(ax, ay, az);
@@ -196,12 +259,16 @@ public final class TrainNavGrid {
         if (rise > MAX_RISE || -rise > MAX_DROP) {
             return false;
         }
-        if (Math.abs(rise) > STEP && !onStairs(ax, az, fa) && !onStairs(bx, bz, fb)) {
+        // Rises and drops within the body's step are free anywhere; beyond it they need stairs at either end. No body
+        // ever jumps here: a route never crosses a one-block wall by hopping, whatever the map's jump setting says.
+        // 台阶高度内的升降在任何地形都自由，超出则需要任一端是楼梯。这里任何移动体都不跳跃：无论地图跳跃设置如何，
+        // 路线绝不会靠一跳翻越单格墙。
+        if (Math.abs(rise) > step && !onStairs(ax, az, fa) && !onStairs(bx, bz, fb)) {
             return false;
         }
         double bottom = Math.max(fa, fb) + CLEARANCE;
-        return !anyCollision(Math.min(ax, bx) + 0.5 - HALF_WIDTH, bottom, Math.min(az, bz) + 0.5 - HALF_WIDTH,
-                Math.max(ax, bx) + 0.5 + HALF_WIDTH, bottom + HEIGHT - CLEARANCE, Math.max(az, bz) + 0.5 + HALF_WIDTH);
+        return !anyCollision(Math.min(ax, bx) + 0.5 - halfWidth, bottom, Math.min(az, bz) + 0.5 - halfWidth,
+                Math.max(ax, bx) + 0.5 + halfWidth, bottom + height - CLEARANCE, Math.max(az, bz) + 0.5 + halfWidth);
     }
 
     private boolean onStairs(int x, int z, double floor) {
@@ -338,21 +405,40 @@ public final class TrainNavGrid {
 
     /**
      * Forget what depends on the block at (x, y, z), e.g. one half of a chopped-down door. A cell's floor reads its own
-     * column from one block below to two above; its moves read the columns next to it from two below to three above.
-     * 忘掉依赖 (x, y, z) 处方块的缓存，例如被拆门的一半。一格的地面读取本列下方一格到上方两格；其移动读取相邻各列下方两格到上方三格。
+     * column from one block below to ceil(body height) above; its moves read the columns next to it from two below to
+     * ceil(body height) + 1 above. So the floors of this column from ceil(height) rows below to one row above are
+     * forgotten, and the moves of the 3 × 3 columns around it from ceil(height) + 1 rows below to two rows above. For the
+     * Partygoer's 1.8-high body that is two below to one above, and three below to two above.
+     * 忘掉依赖 (x, y, z) 处方块的缓存，例如被拆门的一半。一格的地面读取本列下方一格到上方 ceil(体型高度) 格；其移动读取相邻
+     * 各列下方两格到上方 ceil(体型高度) + 1 格。因此忘掉本列从下方 ceil(高度) 行到上方一行的地面，以及周围 3 × 3 列从下方
+     * ceil(高度) + 1 行到上方两行的移动。对派对客 1.8 高的体型，即下方两行到上方一行，以及下方三行到上方两行。
      */
     public void invalidate(int x, int y, int z) {
         boxCache.remove(key(x, y, z));
-        for (int cy = y - 2; cy <= y + 1; cy++) {
+        for (int cy = y - scanBelow; cy <= y + scanAbove - 1; cy++) {
             floorCache.remove(key(x, cy, z));
         }
         for (int cx = x - 1; cx <= x + 1; cx++) {
             for (int cz = z - 1; cz <= z + 1; cz++) {
-                for (int cy = y - 3; cy <= y + 2; cy++) {
+                for (int cy = y - scanBelow - 1; cy <= y + scanAbove; cy++) {
                     edgeCache.remove(key(cx, cy, cz));
                 }
             }
         }
+    }
+
+    /**
+     * Whether every column a cell's moves can read is loaded. When it is, the cell's {@link #neighbors} answer is
+     * complete and cacheable; when it is not, some unwalkable-looking neighbor may only be unexplored terrain.
+     * 一格的移动能读取的各列是否都已加载。已加载时该格的 neighbors 结果完整且可缓存；未加载时，某些看似不可走的邻格
+     * 可能只是尚未探索的地形。
+     */
+    public boolean allAroundLoaded(int x, int z) {
+        return aroundLoaded(x, z);
+    }
+
+    public boolean allAroundLoaded(long cell) {
+        return aroundLoaded(x(cell), z(cell));
     }
 
     /**

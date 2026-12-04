@@ -40,6 +40,7 @@ public final class StowawayCamouflageTextures {
         }
     }
 
+    private static final Animation STATIC_TEXTURE = new Animation(List.of(new Frame(0, 1)), 1);
     private static final int TEXTURE_CACHE_SIZE = 256;
     private static final LinkedHashMap<SkinKey, Identifier> SKINS = new LinkedHashMap<>(16, 0.75F, true);
     private static final Map<SpriteContents, Animation> ANIMATIONS = new HashMap<>();
@@ -96,18 +97,30 @@ public final class StowawayCamouflageTextures {
     }
 
     private static Animation animation(SpriteContents sprite) {
-        var metadata = sprite.getMetadata().decode(AnimationResourceMetadata.READER)
-                .orElse(AnimationResourceMetadata.EMPTY);
+        NativeImage image = ((StowawaySpriteImageAccessor) sprite).sparkdlc$getImage();
+        int columns = image.getWidth() / sprite.getWidth();
+        int rows = image.getHeight() / sprite.getHeight();
+        int frameCount = columns * rows;
+        if (frameCount <= 1) return STATIC_TEXTURE;
+
+        var metadata = sprite.getMetadata().decode(AnimationResourceMetadata.READER);
+        if (metadata.isEmpty()) return STATIC_TEXTURE;
+
         var frames = new ArrayList<Frame>();
-        var indices = sprite.getDistinctFrameCount().boxed().collect(java.util.stream.Collectors.toSet());
-        metadata.forEachFrame((index, time) -> {
-            if (time > 0 && indices.contains(index)) frames.add(new Frame(index, time));
-        });
+        var animation = metadata.get();
+        animation.forEachFrame((index, time) -> frames.add(new Frame(index, time)));
         if (frames.isEmpty()) {
-            indices.stream().sorted().forEach(index -> frames.add(new Frame(index, metadata.getDefaultFrameTime())));
+            int duration = animation.getDefaultFrameTime();
+            for (int index = 0; index < frameCount; index++) {
+                frames.add(new Frame(index, duration));
+            }
         }
-        if (frames.isEmpty()) frames.add(new Frame(0, 1));
-        return new Animation(frames, frames.stream().mapToLong(Frame::duration).sum());
+        frames.removeIf(frame -> frame.index() < 0 || frame.index() >= frameCount || frame.duration() <= 0);
+
+        // With fewer than two valid frames, Minecraft uploads the tile at the image origin.
+        // 有效帧少于两帧时，Minecraft 使用图片左上角的第零帧。
+        if (frames.size() < 2) return STATIC_TEXTURE;
+        return new Animation(List.copyOf(frames), frames.stream().mapToLong(Frame::duration).sum());
     }
 
     private static Identifier createSkin(List<Layer> layers, boolean slim) {

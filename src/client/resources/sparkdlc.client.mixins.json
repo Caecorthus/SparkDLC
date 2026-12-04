@@ -467,7 +467,8 @@
     "health.medical.MedicalTreatmentArmPoseMixin",
     "item.pistol.PistolInputMixin",
     "item.pistol.PistolMacControlClickMixin",
-    "item.pistol.PistolRightClickMixin"
+    "item.pistol.PistolRightClickMixin",
+    "navigation.NavigationOutlineWorldRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

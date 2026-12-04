@@ -12,6 +12,7 @@ import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.item.CocktailItem;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import net.minecraft.block.BedBlock;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ShapeContext;
@@ -107,6 +108,14 @@ public final class NavigationWorld {
     /** Ground sampling step along a published segment, and the depth scanned below the walking line. / 已发布路线上的地面采样步长，以及行走线以下扫描的深度。 */
     private static final double SEGMENT_STEP = 0.25;
     private static final int GROUND_SCAN_DEPTH = 3;
+    /**
+     * How far beyond the area a block or chunk event can still matter: sideways one column of neighbour reads plus a
+     * bed foot sticking out; vertically the block under the lowest cell and the standard body's headroom over the
+     * highest. / 游玩区之外的方块或区块事件仍可能有影响的距离：横向为一列邻格读取再加伸出的床脚；纵向为最低格下方的
+     * 方块与最高格上方标准体型的净空。
+     */
+    private static final int XZ_EVENT_MARGIN = 2;
+    private static final int Y_EVENT_MARGIN = 3;
 
     private final ServerWorld world;
     private final Box area;
@@ -132,8 +141,15 @@ public final class NavigationWorld {
     private final LinkedHashMap<TrainNavGrid.Body, TrainNavGrid> grids = new LinkedHashMap<>(16, 0.75F, true);
 
     private final ArrayDeque<Long> scanQueue = new ArrayDeque<>();
-    private final ArrayDeque<BlockPos> blockUpdates = new ArrayDeque<>();
-    private final ArrayDeque<ChunkPos> chunkUpdates = new ArrayDeque<>();
+    /**
+     * Pending local task-point rescans (packed block positions) and whole-chunk rescans (packed chunk positions), in
+     * arrival order. Sets, so a block flipping a thousand times while nobody navigates is still one entry, and only
+     * events near the area ever land here ({@link #affects}). / 待处理的局部任务点重扫（打包方块坐标）与整区块重扫
+     * （打包区块坐标），按到达顺序。用集合，即使无人导航时某个方块翻转上千次也只占一项；只有游玩区附近的事件才会进入
+     * （affects）。
+     */
+    private final LongLinkedOpenHashSet blockUpdates = new LongLinkedOpenHashSet();
+    private final LongLinkedOpenHashSet chunkUpdates = new LongLinkedOpenHashSet();
     private boolean initialScanDone;
     private int geometryRevision;
 
@@ -194,12 +210,13 @@ public final class NavigationWorld {
         }
         int updates = BLOCK_UPDATES_PER_BATCH;
         while (updates > 0 && !blockUpdates.isEmpty()) {
-            rescanAround(blockUpdates.removeFirst());
+            rescanAround(BlockPos.fromLong(blockUpdates.removeFirstLong()));
             updates--;
         }
         while (!chunkUpdates.isEmpty() && sections > 0) {
-            ChunkPos pos = chunkUpdates.removeFirst();
-            Chunk chunk = world.getChunk(pos.x, pos.z, ChunkStatus.FULL, false);
+            long packed = chunkUpdates.removeFirstLong();
+            Chunk chunk = world.getChunk(ChunkPos.getPackedX(packed), ChunkPos.getPackedZ(packed),
+                    ChunkStatus.FULL, false);
             if (chunk != null) {
                 sections -= scanChunk(chunk);
             }
@@ -208,32 +225,82 @@ public final class NavigationWorld {
     }
 
     /**
+     * Whether a block change at {@code pos} can touch anything this cache holds: the area grown by
+     * {@link #XZ_EVENT_MARGIN} sideways (a cell's moves read the neighbouring columns; a bed's foot may stick out of
+     * the area) and by {@link #yEventMargin} vertically (a cell reads the block below it and the body's height above
+     * it). Events farther away — a spectator loading terrain outside the train, builders elsewhere in the world —
+     * must not bump the revision, mark the cache unready or restart anybody's search.
+     * pos 处的方块变化能否触及本缓存持有的任何东西：游玩区横向扩大 XZ_EVENT_MARGIN（一格的移动读取相邻列；床脚可能
+     * 伸出游玩区），纵向扩大 yEventMargin（一格读取其下方方块与其上方体型高度）。更远的事件——旁观者在列车外加载地形、
+     * 世界别处的建造——不得提升版本、让缓存变为未就绪或重启任何人的搜索。
+     */
+    public boolean affects(BlockPos pos) {
+        int margin = yEventMargin();
+        return pos.getX() >= minX - XZ_EVENT_MARGIN && pos.getX() <= maxX + XZ_EVENT_MARGIN
+                && pos.getZ() >= minZ - XZ_EVENT_MARGIN && pos.getZ() <= maxZ + XZ_EVENT_MARGIN
+                && pos.getY() >= minY - margin && pos.getY() <= maxY + margin;
+    }
+
+    /**
+     * Whether a chunk's columns overlap the area grown by {@link #XZ_EVENT_MARGIN}; chunks span every height, so only
+     * the horizontal extent matters. / 区块的各列是否与横向扩大 XZ_EVENT_MARGIN 的游玩区重叠；区块覆盖全部高度，因此只
+     * 比较水平范围。
+     */
+    public boolean affectsChunk(ChunkPos pos) {
+        return pos.getEndX() >= minX - XZ_EVENT_MARGIN && pos.getStartX() <= maxX + XZ_EVENT_MARGIN
+                && pos.getEndZ() >= minZ - XZ_EVENT_MARGIN && pos.getStartZ() <= maxZ + XZ_EVENT_MARGIN;
+    }
+
+    /**
+     * Rows above or below the area whose blocks a cell can read: three for the standard body, more when a taller
+     * (scaled) body's grid is live. / 一格可能读取的、位于游玩区上下方的行数：标准体型为三，若有更高（缩放）体型的网格
+     * 存活则更多。
+     */
+    private int yEventMargin() {
+        int margin = Y_EVENT_MARGIN;
+        for (TrainNavGrid.Body body : grids.keySet()) {
+            margin = Math.max(margin, (int) Math.ceil(body.height()) + 1);
+        }
+        return margin;
+    }
+
+    /**
      * Blocks around {@code pos} changed: drop the affected geometry and queue the local task-point rescan. Merged
-     * with chunk rescans when a whole chunk is pending; never rebuilds the whole map.
-     * pos 附近的方块已变化：丢弃受影响的几何并排队局部任务点重扫。整个区块已在排队时会合并；绝不全图重建。
+     * with chunk rescans when a whole chunk is pending; never rebuilds the whole map. Changes the cache cannot be
+     * touched by ({@link #affects}) are ignored outright.
+     * pos 附近的方块已变化：丢弃受影响的几何并排队局部任务点重扫。整个区块已在排队时会合并；绝不全图重建。本缓存不可能
+     * 受其影响的变化（affects）直接忽略。
      */
     public void invalidate(BlockPos pos) {
+        if (!affects(pos)) {
+            return;
+        }
         for (TrainNavGrid grid : grids.values()) {
             grid.invalidate(pos.getX(), pos.getY(), pos.getZ());
         }
-        if (!chunkUpdates.isEmpty() && chunkUpdates.contains(new ChunkPos(pos))) {
-            geometryRevision++;
+        geometryRevision++;
+        if (chunkUpdates.contains(ChunkPos.toLong(ChunkSectionPos.getSectionCoord(pos.getX()),
+                ChunkSectionPos.getSectionCoord(pos.getZ())))) {
             return;
         }
-        blockUpdates.addLast(pos.toImmutable());
-        geometryRevision++;
+        blockUpdates.add(pos.asLong());
     }
 
-    /** A chunk arrived or its content was replaced: forget cached moves reading it and queue a full rescan. / 区块到达或其内容被替换：忘掉读取它的缓存移动并排队整体重扫。 */
+    /**
+     * A chunk near the area arrived or its content was replaced: forget cached moves reading it and queue a full
+     * rescan. Chunks away from the area ({@link #affectsChunk}) are ignored outright.
+     * 游玩区附近的区块到达或其内容被替换：忘掉读取它的缓存移动并排队整体重扫。远离游玩区的区块（affectsChunk）直接忽略。
+     */
     public void invalidateChunk(ChunkPos pos) {
+        if (!affectsChunk(pos)) {
+            return;
+        }
         int x0 = pos.getStartX();
         int z0 = pos.getStartZ();
         for (TrainNavGrid grid : grids.values()) {
             grid.forgetMovesAround(x0, z0, x0 + 15, z0 + 15);
         }
-        if (!chunkUpdates.contains(pos)) {
-            chunkUpdates.addLast(pos);
-        }
+        chunkUpdates.add(pos.toLong());
         dropPointsInChunk(pos);
         geometryRevision++;
     }

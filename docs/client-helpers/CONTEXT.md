@@ -39,6 +39,15 @@ with F1 off; the `roleCard` setting (General, "Role card") turns it off. It read
 predicts nothing and sends nothing.
 _Avoid_: role popup, intro screen (it takes no input)
 
+**Round-start map briefing**:
+`mapintro` captures the server map's configured name and description, starting participant count and effective jump
+rule once on `ON_FINISH_INITIALIZE`, then sends one public `map_intro` snapshot. `client.hud.mapintro` waits for the
+opening blackout to clear, reveals the lower-left title and two-line description together, then reveals the synced
+game-mode name, starting count and jump rule one line at a time. All four stages fade out together after seven
+seconds (eight seconds total). A later role welcome never replays it. The opening
+count stays fixed; round end, world change and disconnect discard the display.
+_Avoid_: live player count, per-role welcome, client-side map lookup
+
 **Task navigation**:
 An opt-in aid through which a player manually follows guidance toward one of their unfinished tasks.
 _Avoid_: auto-walk, automatic task completion

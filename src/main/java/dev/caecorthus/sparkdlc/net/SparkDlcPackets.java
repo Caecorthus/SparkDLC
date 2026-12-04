@@ -141,6 +141,8 @@ public final class SparkDlcPackets {
         // Task navigation: the owner's B toggle and the private route snapshot sent back only to that player.
         // 任务导航：本人的 B 键开关，以及只发回给该玩家的私有路线快照。
         TaskNavigationPackets.register();
+        PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.mapintro.MapIntroPayload.ID,
+                dev.caecorthus.sparkdlc.mapintro.MapIntroPayload.CODEC);
     }
 
     /** Civilian roles. / 平民职业。 */

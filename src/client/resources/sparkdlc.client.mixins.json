@@ -452,7 +452,8 @@
     "item.ChargedWeaponCrosshairMixin",
     "health.BodyHitboxDebugMixin",
     "role.civilian.xiake.XiaKeGunArmPoseMixin",
-    "role.civilian.xiake.XiaKeGunEquipMixin"
+    "role.civilian.xiake.XiaKeGunEquipMixin",
+    "navigation.NavigationOutlineWorldRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

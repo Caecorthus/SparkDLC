@@ -5106,5 +5106,7 @@
   "screen.sparkdlc.dual_role.prompt": "Click the role you want. You can change it until the countdown ends; without a pick you keep your current role.",
   "screen.sparkdlc.dual_role.keep_prefix": "[Keep]",
   "screen.sparkdlc.dual_role.switch_prefix": "[Switch to]",
-  "screen.sparkdlc.dual_role.hold": "Your role: %s"
+  "screen.sparkdlc.dual_role.hold": "Your role: %s",
+  "key.sparkdlc.task_navigation": "Task Navigation",
+  "hud.sparkdlc.navigation.distance": "%s m"
 }

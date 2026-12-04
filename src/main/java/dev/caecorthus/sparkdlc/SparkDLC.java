@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.health.hitbox.BodyPoseHistory;
 import dev.caecorthus.sparkdlc.item.m16a4.M16A4Service;
 import dev.caecorthus.sparkdlc.legacy.LegacyFiles;
 import dev.caecorthus.sparkdlc.legacy.LegacyRegistryAliases;
+import dev.caecorthus.sparkdlc.navigation.TaskNavigationService;
 import dev.caecorthus.sparkdlc.net.SparkDlcPackets;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcVersionHandshake;
 import dev.caecorthus.sparkdlc.record.MatchRecordBroadcaster;
@@ -139,6 +140,11 @@ public final class SparkDLC implements ModInitializer {
         // Old registry ids of the five former mods, once every new id is registered and before the registries freeze.
         // 五个旧模组的旧注册表 id：在所有新 id 注册完成之后、注册表冻结之前设为别名。
         LegacyRegistryAliases.register();
+        // Task navigation (the owner-only route guide): its tick, round, player and block-update listeners, appended
+        // last so every earlier listener keeps its place; it hooks nothing that runs before it.
+        // 任务导航（仅本人可见的路线引导）：其 tick、对局、玩家与方块更新监听器，追加在最后，所有更早的监听器位置不变；
+        // 它不挂接任何先于它运行的东西。
+        TaskNavigationService.register();
     }
 
     /**

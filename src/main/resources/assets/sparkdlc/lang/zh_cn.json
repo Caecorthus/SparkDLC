@@ -5106,5 +5106,7 @@
   "screen.sparkdlc.dual_role.prompt": "点选要用的身份，倒计时结束前可以改选；不选则保留当前身份。",
   "screen.sparkdlc.dual_role.keep_prefix": "【保留】",
   "screen.sparkdlc.dual_role.switch_prefix": "【换成】",
-  "screen.sparkdlc.dual_role.hold": "你的身份是 %s"
+  "screen.sparkdlc.dual_role.hold": "你的身份是 %s",
+  "key.sparkdlc.task_navigation": "任务导航",
+  "hud.sparkdlc.navigation.distance": "%s 米"
 }

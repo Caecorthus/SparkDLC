@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.net;
 import dev.caecorthus.sparkdlc.block.ShiningNeonPillarPackets;
 import dev.caecorthus.sparkdlc.economy.SyncKillerTeamEconomyS2CPacket;
 import dev.caecorthus.sparkdlc.item.m67.M67Packets;
+import dev.caecorthus.sparkdlc.navigation.TaskNavigationPackets;
 import dev.caecorthus.sparkdlc.role.civilian.accountant.AccountantPassbookService;
 import dev.caecorthus.sparkdlc.role.civilian.bear.net.BearNetworking;
 import dev.caecorthus.sparkdlc.role.civilian.bear.smoke.net.SmokeNetworking;
@@ -137,6 +138,9 @@ public final class SparkDlcPackets {
         // Shining neon pillar (a map-maker block): the settings screen and the settings it sends back.
         // 闪烁霓虹灯柱（供地图作者使用的方块）：设置界面及其回传的设置。
         ShiningNeonPillarPackets.register();
+        // Task navigation: the owner's B toggle and the private route snapshot sent back only to that player.
+        // 任务导航：本人的 B 键开关，以及只发回给该玩家的私有路线快照。
+        TaskNavigationPackets.register();
     }
 
     /** Civilian roles. / 平民职业。 */

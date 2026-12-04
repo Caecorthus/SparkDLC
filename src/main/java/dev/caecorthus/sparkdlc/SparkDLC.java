@@ -139,6 +139,8 @@ public final class SparkDLC implements ModInitializer {
         // Old registry ids of the five former mods, once every new id is registered and before the registries freeze.
         // 五个旧模组的旧注册表 id：在所有新 id 注册完成之后、注册表冻结之前设为别名。
         LegacyRegistryAliases.register();
+        // Independent navigation is appended so every earlier event listener keeps its place.
+        dev.caecorthus.sparkdlc.navigation.TaskNavigationService.register();
     }
 
     /**

@@ -290,6 +290,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // The dual-select pick sheet (PR #7), appended last so every earlier client listener keeps its place.
         // 双选模式的抉择页（PR #7），追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.gamemode.dualselect.DualSelectClient.register();
+        // Task navigation (the owner-only route guide): key, snapshot receiver, tick, particles and HUD, appended
+        // last so every earlier client listener keeps its place. / 任务导航（仅本人的路线引导）：按键、快照接收器、tick、
+        // 粒子与 HUD，追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.navigation.TaskNavigationClient.register();
     }
 
     /**

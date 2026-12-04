@@ -137,6 +137,7 @@ public final class SparkDlcPackets {
         // Shining neon pillar (a map-maker block): the settings screen and the settings it sends back.
         // 闪烁霓虹灯柱（供地图作者使用的方块）：设置界面及其回传的设置。
         ShiningNeonPillarPackets.register();
+        dev.caecorthus.sparkdlc.navigation.TaskNavigationPackets.register();
     }
 
     /** Civilian roles. / 平民职业。 */

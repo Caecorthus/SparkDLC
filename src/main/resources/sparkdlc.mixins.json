@@ -586,7 +586,9 @@
     "wathe.GameFunctionsAccessor",
     "wathe.MurderGameModeAccessor",
     "gamemode.dualselect.GameFunctionsDualSelectHoldMixin",
-    "gamemode.dualselect.MurderGameModeDualSelectMixin"
+    "gamemode.dualselect.MurderGameModeDualSelectMixin",
+    "navigation.TaskNavigationBlockUpdatesMixin",
+    "navigation.TaskNavigationPoiUpdatesMixin"
   ],
   "injectors": {
     "defaultRequire": 1

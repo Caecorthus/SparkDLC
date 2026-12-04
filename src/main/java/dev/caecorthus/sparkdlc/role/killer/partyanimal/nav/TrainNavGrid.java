@@ -32,6 +32,11 @@ public final class TrainNavGrid {
     public static final double MAX_RISE = 1.05;
     public static final double MAX_DROP = 1.05;
     /**
+     * The Partygoer's own body: the grid's original fixed dimensions and walking rules.
+     * 派对客自身的体型：网格原本固定的尺寸与行走规则。
+     */
+    public static final Body PARTYGOER_BODY = new Body(HALF_WIDTH, HEIGHT, STEP);
+    /**
      * Path cost of one block climbed, about its hunting speed over the ladder speed, so a walk round is preferred.
      * 每爬一格的路径代价，约为追人速度与爬梯速度之比，能绕着走就不爬。
      */
@@ -47,7 +52,29 @@ public final class TrainNavGrid {
     private static final double UNKNOWN_FLOOR = Double.NEGATIVE_INFINITY;
     private static final long[] NO_EDGES = new long[0];
 
+    /**
+     * The moving body's collision shape and walking ability: half the width of the column swept through moves, the
+     * clear height it needs above the floor, and its step height (rises and drops within it are free anywhere).
+     * Walking only, for every user of this grid: there are no jump edges at all, so no map setting can ever put a
+     * hop across a one-block wall into a route. The Partygoer navigates with {@link #PARTYGOER_BODY}.
+     * 移动体的碰撞形状与行走能力：扫掠柱体宽度的一半、地面以上需要的净空高度、台阶高度（此范围内的升降在任何地形都自由）。
+     * 本网格对所有使用者都只建模步行：完全不存在跳跃边，因此任何地图设置都不会把翻越单格墙的一跳写进路线。派对客使用
+     * PARTYGOER_BODY 导航。
+     */
+    public record Body(double halfWidth, double height, double step) {
+        public Body {
+            if (!(halfWidth > 0.0) || !(height > 0.0) || !(step >= 0.0)) {
+                throw new IllegalArgumentException("Invalid navigation body");
+            }
+        }
+    }
+
     private final NavBlocks blocks;
+    private final double halfWidth;
+    private final double height;
+    private final double step;
+    private final int scanBelow;
+    private final int scanAbove;
     private final int minX;
     private final int minY;
     private final int minZ;
@@ -64,6 +91,14 @@ public final class TrainNavGrid {
 
     /** Bounds are inclusive block coordinates (Wathe's play area). / 边界为闭区间方块坐标（Wathe 游玩区）。 */
     public TrainNavGrid(NavBlocks blocks, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        this(blocks, minX, minY, minZ, maxX, maxY, maxZ, PARTYGOER_BODY);
+    }
+
+    /**
+     * Same grid for a different body; every cache is per grid instance, so a body change never reads another body's
+     * answers. / 同一网格按其他体型构建；缓存都是网格实例自有的，更换体型绝不会读到另一种体型的结果。
+     */
+    public TrainNavGrid(NavBlocks blocks, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, Body body) {
         this.blocks = blocks;
         this.minX = minX;
         this.minY = minY;
@@ -71,7 +106,25 @@ public final class TrainNavGrid {
         this.maxX = maxX;
         this.maxY = maxY;
         this.maxZ = maxZ;
+        this.halfWidth = body.halfWidth();
+        this.height = body.height();
+        this.step = body.step();
+        // A cell's floor reads its own column from one block below to ceil(height) above, so a changed block affects
+        // the floors scanBelow rows below it; a move reads its two endpoints' floors plus the swept body, reaching
+        // scanBelow + 1 rows below. / 一格的地面读取本列下方一格到 ceil(height) 上方，因此变化的方块影响其下方 scanBelow
+        // 行的地面；一次移动读取两端格的地面以及扫掠体，向下再多一行。
+        this.scanBelow = (int) Math.ceil(height);
+        this.scanAbove = 2;
         floorCache.defaultReturnValue(UNKNOWN_FLOOR);
+    }
+
+    /** The body this grid evaluates. / 本网格求值所用的体型。 */
+    public double bodyHalfWidth() {
+        return halfWidth;
+    }
+
+    public double bodyHeight() {
+        return height;
     }
 
     // ---- Cell keys (same packing as BlockPos#asLong) / 单元格键（与 BlockPos#asLong 相同的打包方式） ----
@@ -151,8 +204,8 @@ public final class TrainNavGrid {
         }
         double cx = x + 0.5;
         double cz = z + 0.5;
-        if (anyCollision(cx - HALF_WIDTH, floor + CLEARANCE, cz - HALF_WIDTH,
-                cx + HALF_WIDTH, floor + HEIGHT, cz + HALF_WIDTH)) {
+        if (anyCollision(cx - halfWidth, floor + CLEARANCE, cz - halfWidth,
+                cx + halfWidth, floor + height, cz + halfWidth)) {
             return Double.NaN;
         }
         return floor;
@@ -164,8 +217,8 @@ public final class TrainNavGrid {
      */
     private double centreTop(int x, int y, int z) {
         double top = -1.0;
-        double lo = 0.5 - HALF_WIDTH;
-        double hi = 0.5 + HALF_WIDTH;
+        double lo = 0.5 - halfWidth;
+        double hi = 0.5 + halfWidth;
         for (double[] box : boxes(x, y, z)) {
             if (box[0] < hi - EPS && box[3] > lo + EPS && box[2] < hi - EPS && box[5] > lo + EPS) {
                 top = Math.max(top, box[4]);
@@ -196,12 +249,16 @@ public final class TrainNavGrid {
         if (rise > MAX_RISE || -rise > MAX_DROP) {
             return false;
         }
-        if (Math.abs(rise) > STEP && !onStairs(ax, az, fa) && !onStairs(bx, bz, fb)) {
+        // Rises and drops within the body's step are free anywhere; beyond it they need stairs at either end. No body
+        // ever jumps here: a route never crosses a one-block wall by hopping, whatever the map's jump setting says.
+        // 台阶高度内的升降在任何地形都自由，超出则需要任一端是楼梯。这里任何移动体都不跳跃：无论地图跳跃设置如何，
+        // 路线绝不会靠一跳翻越单格墙。
+        if (Math.abs(rise) > step && !onStairs(ax, az, fa) && !onStairs(bx, bz, fb)) {
             return false;
         }
         double bottom = Math.max(fa, fb) + CLEARANCE;
-        return !anyCollision(Math.min(ax, bx) + 0.5 - HALF_WIDTH, bottom, Math.min(az, bz) + 0.5 - HALF_WIDTH,
-                Math.max(ax, bx) + 0.5 + HALF_WIDTH, bottom + HEIGHT - CLEARANCE, Math.max(az, bz) + 0.5 + HALF_WIDTH);
+        return !anyCollision(Math.min(ax, bx) + 0.5 - halfWidth, bottom, Math.min(az, bz) + 0.5 - halfWidth,
+                Math.max(ax, bx) + 0.5 + halfWidth, bottom + height - CLEARANCE, Math.max(az, bz) + 0.5 + halfWidth);
     }
 
     private boolean onStairs(int x, int z, double floor) {
@@ -343,16 +400,30 @@ public final class TrainNavGrid {
      */
     public void invalidate(int x, int y, int z) {
         boxCache.remove(key(x, y, z));
-        for (int cy = y - 2; cy <= y + 1; cy++) {
+        for (int cy = y - scanBelow; cy <= y + scanAbove - 1; cy++) {
             floorCache.remove(key(x, cy, z));
         }
         for (int cx = x - 1; cx <= x + 1; cx++) {
             for (int cz = z - 1; cz <= z + 1; cz++) {
-                for (int cy = y - 3; cy <= y + 2; cy++) {
+                for (int cy = y - scanBelow - 1; cy <= y + scanAbove; cy++) {
                     edgeCache.remove(key(cx, cy, cz));
                 }
             }
         }
+    }
+
+    /**
+     * Whether every column a cell's moves can read is loaded. When it is, the cell's {@link #neighbors} answer is
+     * complete and cacheable; when it is not, some unwalkable-looking neighbor may only be unexplored terrain.
+     * 一格的移动能读取的各列是否都已加载。已加载时该格的 neighbors 结果完整且可缓存；未加载时，某些看似不可走的邻格
+     * 可能只是尚未探索的地形。
+     */
+    public boolean allAroundLoaded(int x, int z) {
+        return aroundLoaded(x, z);
+    }
+
+    public boolean allAroundLoaded(long cell) {
+        return aroundLoaded(x(cell), z(cell));
     }
 
     /**

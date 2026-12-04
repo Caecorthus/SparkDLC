@@ -420,6 +420,7 @@
     "role.killer.natsume.NatsumeCameraShakeMixin",
     "hud.MoodFlagRendererMixin",
     "role.civilian.bear.SmokeOutlineWorldRendererMixin",
+    "navigation.NavigationOutlineWorldRendererMixin",
     "role.civilian.bear.SmokeOutlineDepthMixin",
     "role.civilian.bear.SmokeRoleNameRaycastMixin",
     "role.civilian.bear.SmokeCrosshairHintMixin",

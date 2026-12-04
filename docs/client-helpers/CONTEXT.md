@@ -39,6 +39,50 @@ with F1 off; the `roleCard` setting (General, "Role card") turns it off. It read
 predicts nothing and sends nothing.
 _Avoid_: role popup, intro screen (it takes no input)
 
+**Task navigation**:
+An opt-in aid through which a player manually follows guidance toward one of their unfinished tasks.
+_Avoid_: auto-walk, automatic task completion
+
+**Navigation intent**:
+Whether the player has enabled task navigation for the current round; a temporary pause preserves that intent.
+_Avoid_: route status, visible trail
+
+**Task point**:
+A world location that lets a player progress toward an unfinished task, either by performing it there or obtaining its required supplies.
+_Avoid_: quest, navigation target (the currently tracked task and point)
+
+**Navigation target**:
+The unfinished task and corresponding task point currently tracked by task navigation.
+_Avoid_: task list, every task point
+
+**Navigation candidate**:
+A task point eligible to become the navigation target under the player's current tasks, supplies and access permissions.
+_Avoid_: assigned task location, current target
+
+**Navigation retargeting**:
+A low-priority check for a nearer point of the currently tracked task, triggered by player movement or relevant world changes. A valid route stays visible until an alternate saves at least three metres or twenty percent for ten ticks; an unusable target starts a new search immediately.
+_Avoid_: resetting guidance on every door swing, closest straight-line point
+
+**Task navigation movement rules**:
+The permitted ways of traversing the current map for task navigation, combining the map's movement settings with the player's current movement capabilities.
+_Avoid_: map shape, navigation route
+
+**Navigation route**:
+The walkable path from the player's position toward the navigation target.
+_Avoid_: straight-line bearing, task marker
+
+**Navigation trail**:
+Short, brighter particle waves that repeatedly start near the player's current route position and progress a limited distance along the walkable route.
+_Avoid_: straight beam, task marker, one-way stream
+
+**Navigation compass**:
+The top-centred RPG direction strip whose task icon shows the current target's true bearing and whose distance follows the remaining route.
+_Avoid_: actionbar, next-turn arrow
+
+**Navigation target outline**:
+An owner-only glowing silhouette of the current task point's actual model, including both bed halves or the food/drink platter, visible through walls under the existing viewer rules.
+_Avoid_: block bounding box, globally glowing block
+
 **Settings store**:
 One config file that settings rows write into (`sparkdlc.json`, `wathe.json`); the
 **SparkDLC settings screen** saves each touched store once per flush, and "Undo" puts back the values it opened with.

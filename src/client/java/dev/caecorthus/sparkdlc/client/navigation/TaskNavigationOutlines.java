@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.client.navigation;
 
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.occlusion.SmokeOutlineMask;
 import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
@@ -119,24 +121,39 @@ public final class TaskNavigationOutlines {
     private static final Identifier OUTLINE_FILL_TEXTURE = Identifier.of("sparkdlc", "textures/navigation/outline_fill.png");
     /** Memoised by vanilla per identifier; built once here, the construction touches neither GL nor the texture manager. / 原版按标识符记忆化。 */
     private static final RenderLayer FILL_OUTLINE_LAYER = RenderLayer.getOutline(OUTLINE_FILL_TEXTURE);
+    /**
+     * The fill view of the last platter drawn and the state it was built for, reused while the goal keeps that state
+     * and the block render manager still returns the same baked model for it: a resource reload bakes new models, so
+     * the identity test drops a view of the old ones. Render thread only.
+     * 最近绘制的托盘的填充视图及其对应的方块状态：目标保持该状态、且方块渲染管理器仍为其返回同一烘焙模型时复用；
+     * 资源重载会烘焙新模型，因此身份比较会丢弃旧模型的视图。仅在渲染线程使用。
+     */
+    private static @Nullable BlockState fillState;
+    private static @Nullable AxisAlignedQuadsModel fillModel;
 
     private TaskNavigationOutlines() {
     }
 
-    /** Drops every per-pass flag with the session; the pipeline itself is stateless. / 随会话丢弃逐帧状态。 */
+    /** Drops every per-pass flag and the fill view with the session; the pipeline itself is stateless. / 随会话丢弃逐帧状态与填充视图。 */
     public static void reset() {
         armed = false;
         drew = false;
         chainRan = false;
         passTickCounter = null;
+        fillState = null;
+        fillModel = null;
     }
 
     /**
      * {@code WorldRenderer#render} HEAD: remembers what the silhouette pass needs (camera position and the tick
      * counter — both method parameters, never captured locals) and decides whether the goal is a block target in a
-     * drawable state this frame.
+     * drawable state this frame. Nothing is armed while the entity-outline framebuffer is missing: vanilla leaves
+     * both it and the {@code entity_outline} post chain null when that shader fails to load, and an outline layer
+     * drawn then would bind the missing framebuffer. Unarmed, the later steps of the pass do nothing.
      * {@code WorldRenderer#render} HEAD：记录剪影渲染所需的内容（相机位置与 tick 计数器——都是方法参数，绝非捕获的局部
-     * 变量），并判断本帧目标是否处于可绘制的方块目标状态。
+     * 变量），并判断本帧目标是否处于可绘制的方块目标状态。实体描边帧缓冲缺失时不进入就绪状态：{@code entity_outline}
+     * 着色器加载失败时，原版会把它与该后处理链都留为 null，此时绘制描边图层会绑定不存在的帧缓冲。未就绪时本次渲染的
+     * 后续步骤什么都不做。
      */
     public static void beginPass(Camera camera, RenderTickCounter tickCounter) {
         armed = false;
@@ -144,6 +161,9 @@ public final class TaskNavigationOutlines {
         chainRan = false;
         passTickCounter = tickCounter;
         MinecraftClient client = MinecraftClient.getInstance();
+        if (client.worldRenderer == null || client.worldRenderer.getEntityOutlinesFramebuffer() == null) {
+            return;
+        }
         if (!visible(client)) {
             return;
         }
@@ -202,7 +222,7 @@ public final class TaskNavigationOutlines {
      * finished pass. The colour is set the way vanilla sets a team colour before its entity render.
      * 本次渲染的实体描边冲刷之后：把目标的真实模型经共享描边消费者渲染——正是原版为发光实体冲刷的同一个
      * provider——但先把每个被请求的图层翻译成其描边对应层，因此不会有任何东西落入早已结束的正常渲染批次的
-     普通缓冲。颜色的设置方式与原版在实体渲染前设置队伍颜色相同。
+     * 普通缓冲。颜色的设置方式与原版在实体渲染前设置队伍颜色相同。
      */
     public static void drawOutlines() {
         if (!armed) {
@@ -218,16 +238,20 @@ public final class TaskNavigationOutlines {
 
         OutlineVertexConsumerProvider outlines = client.getBufferBuilders().getOutlineVertexConsumers();
         outlines.setColor(GOLD_RED, GOLD_GREEN, GOLD_BLUE, 255);
-        OUTLINE_ONLY.parent = outlines;
-        VertexConsumer fillConsumer = outlines.getBuffer(FILL_OUTLINE_LAYER);
         MatrixStack matrices = new MatrixStack();
         boolean rendered;
-        if (task == PlayerMoodComponent.Task.SLEEP) {
-            rendered = renderBed(world, client, goal, matrices, OUTLINE_ONLY, fillConsumer);
-        } else {
-            rendered = renderPlatter(world, client, goal, matrices, OUTLINE_ONLY, fillConsumer);
+        OUTLINE_ONLY.parent = outlines;
+        try {
+            if (task == PlayerMoodComponent.Task.SLEEP) {
+                rendered = renderBed(world, client, goal, matrices, OUTLINE_ONLY);
+            } else {
+                rendered = renderPlatter(world, client, goal, matrices, OUTLINE_ONLY, outlines);
+            }
+        } finally {
+            // A renderer that throws must not leave the next frame writing into a stale provider.
+            // 渲染器抛出异常时，也不能让下一帧写入过期的 provider。
+            OUTLINE_ONLY.parent = null;
         }
-        OUTLINE_ONLY.parent = null;
         if (rendered) {
             outlines.draw();
             drew = true;
@@ -242,15 +266,15 @@ public final class TaskNavigationOutlines {
      * （损坏或未加载的床）直接跳过而不画错；另一半仍然显示。
      */
     private static boolean renderBed(ClientWorld world, MinecraftClient client, BlockPos goal,
-                                     MatrixStack matrices, VertexConsumerProvider provider, VertexConsumer fillConsumer) {
+                                     MatrixStack matrices, VertexConsumerProvider provider) {
         BlockState state = world.getBlockState(goal);
         boolean rendered = false;
         if (state.getBlock() instanceof BedBlock) {
             Direction facing = state.get(BedBlock.FACING);
             BlockPos foot = state.get(BedBlock.PART) == BedPart.HEAD ? goal.offset(facing.getOpposite()) : goal;
             BlockPos head = state.get(BedBlock.PART) == BedPart.HEAD ? goal : goal.offset(facing);
-            rendered = renderBedHalf(world, client, foot, matrices, provider, fillConsumer)
-                    | renderBedHalf(world, client, head, matrices, provider, fillConsumer);
+            rendered = renderBedHalf(world, client, foot, matrices, provider)
+                    | renderBedHalf(world, client, head, matrices, provider);
         }
         return rendered;
     }
@@ -266,7 +290,7 @@ public final class TaskNavigationOutlines {
      * 类型会让调度器调用静默空转，因此两条通道都无条件执行，每种床恰好覆盖自己一次。
      */
     private static boolean renderBedHalf(ClientWorld world, MinecraftClient client, BlockPos pos,
-                                         MatrixStack matrices, VertexConsumerProvider provider, VertexConsumer fillConsumer) {
+                                         MatrixStack matrices, VertexConsumerProvider provider) {
         BlockState state = world.getBlockState(pos);
         if (!(state.getBlock() instanceof BedBlock)) {
             return false;
@@ -291,12 +315,14 @@ public final class TaskNavigationOutlines {
 
     /**
      * The food platter or drink tray: its baked block model as an entity-style render plus its contents through the
-     * plate's own block entity renderer, so stored food and bottles silhouette with the tray.
+     * plate's own block entity renderer, so stored food and bottles silhouette with the tray. {@code outlines} is the
+     * shared provider itself, for the fill pass only (see {@link #renderAxisAlignedFill}).
      * 餐盘或饮料托盘：以实体方式渲染其烘焙方块模型，并经由托盘自己的方块实体渲染器绘制内容物，使存放的食物与瓶子
-     * 随托盘一起成剪影。
+     * 随托盘一起成剪影。{@code outlines} 是共享 provider 本身，仅供填充通道使用（见 {@link #renderAxisAlignedFill}）。
      */
     private static boolean renderPlatter(ClientWorld world, MinecraftClient client, BlockPos goal,
-                                         MatrixStack matrices, VertexConsumerProvider provider, VertexConsumer fillConsumer) {
+                                         MatrixStack matrices, VertexConsumerProvider provider,
+                                         OutlineVertexConsumerProvider outlines) {
         BlockEntity blockEntity = world.getBlockEntity(goal);
         if (!(blockEntity instanceof BeveragePlateBlockEntity)) {
             return false;
@@ -307,7 +333,7 @@ public final class TaskNavigationOutlines {
         client.getBlockRenderManager().renderBlockAsEntity(state, matrices, provider,
                 net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
                 net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
-        renderAxisAlignedFill(client, state, matrices, fillConsumer);
+        renderAxisAlignedFill(client, state, matrices, outlines);
         client.getBlockEntityRenderDispatcher().render(blockEntity, 0.0F, matrices, provider);
         matrices.pop();
         return true;
@@ -323,12 +349,27 @@ public final class TaskNavigationOutlines {
      * 烘焙方块模型的实心填充通道：同一模型经填充描边层再渲染一次，仅限其轴对齐四边形。上面的 alpha 保留通道仍然
      * 绘制全部四边形，因此剪影是两者的并集：倾斜轮廓面上的纹理 alpha 镂空原样保留，而实心围栏内部的残留填充
      * 空洞被覆盖。颜色与色调无关紧要——描边顶点消费者会用剪影色替换它们——因此色调保持白色，无需查询方块颜色。
+     *
+     * <p>The fill consumer is fetched here, right before the one model render that writes into it, and never held
+     * across another {@code getBuffer}: the outline provider's plain drawer is one {@code Immediate} over one shared
+     * allocator, so asking it for any other layer ends the builder of the layer asked for before, and a consumer kept
+     * from earlier would then write into an ended builder ("Not building!").
+     * 填充消费者在这里、紧挨着唯一写入它的那次模型渲染之前获取，绝不跨越另一次 {@code getBuffer} 持有：描边 provider
+     * 的普通绘制器是单一共享分配器上的一个 {@code Immediate}，向它请求任何其他图层都会结束此前所请求图层的构建器，
+     * 更早取得并保留的消费者随后就会写入已结束的构建器（"Not building!"）。</p>
      */
     private static void renderAxisAlignedFill(MinecraftClient client, BlockState state,
-                                              MatrixStack matrices, VertexConsumer fillConsumer) {
+                                              MatrixStack matrices, OutlineVertexConsumerProvider outlines) {
         net.minecraft.client.render.model.BakedModel model = client.getBlockRenderManager().getModel(state);
+        AxisAlignedQuadsModel fill = fillModel;
+        if (fill == null || fillState != state || fill.delegate != model) {
+            fill = new AxisAlignedQuadsModel(model);
+            fillModel = fill;
+            fillState = state;
+        }
+        VertexConsumer fillConsumer = outlines.getBuffer(FILL_OUTLINE_LAYER);
         client.getBlockRenderManager().getModelRenderer().render(matrices.peek(), fillConsumer, state,
-                new AxisAlignedQuadsModel(model), 1.0F, 1.0F, 1.0F,
+                fill, 1.0F, 1.0F, 1.0F,
                 net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
                 net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
     }
@@ -343,13 +384,16 @@ public final class TaskNavigationOutlines {
      * the trimmed bed boxes are unrotated and pass with mathematically exact zero off-axis components. Degenerate
      * zero-area slivers (the thin planes' edge faces) cannot satisfy the test for all four edges and fall out on
      * the alpha side, where they rasterise nothing anyway. Vertex positions are float bits at ints 0/1/2 of each
-     * 8-int vertex of the quad's vertex data.
+     * 8-int vertex of the quad's vertex data. Each face's filtered list is built on first use and kept: the model
+     * renderer reseeds its random to 42 before every {@code getQuads}, so a list never differs between frames, and
+     * one view serves one block state (see {@link #fillState}).
      * 一个把每个四边形列表过滤为只剩四条边各自只沿一个坐标轴的四边形的烘焙模型视图。逐边测试而非面法线，因为绕竖直
      * 轴旋转的水平四边形保持轴对齐的法线，而它的边却混合两个坐标——正是绝不能被填充的轮廓边缘情形。pinned 模型的
      * 每个旋转元素都无法通过它：圆果盘的边缘面片绕 x 或 z 倾斜 22.5°，其宽度边混合两个轴；饮品托盘的把手同样绕 z
      * 旋转；而托盘的实心底座盒与围栏以及修剪床的盒体都未旋转，以数学上精确的零离轴分量通过。退化的零面积细条
      * （薄片的边缘面）无法满足全部四条边的测试而落在 alpha 一侧，反正它们也不产生任何片元。顶点位置是每个 8-int
-     * 顶点 int 0/1/2 处的浮点位。
+     * 顶点 int 0/1/2 处的浮点位。每个面的过滤列表在首次使用时构建并保留：模型渲染器在每次 {@code getQuads} 前都把随机数
+     * 重新设为种子 42，因此列表在各帧之间不会不同；一个视图只服务于一种方块状态（见 {@link #fillState}）。
      */
     private static final class AxisAlignedQuadsModel implements net.minecraft.client.render.model.BakedModel {
         /**
@@ -358,6 +402,10 @@ public final class TaskNavigationOutlines {
          * so this tolerance's exact value cannot matter. / 旋转边的离轴分量约 sin(22.5°) 倍边长，未旋转边精确为零。 */
         private static final float OFF_AXIS_TOLERANCE = 1.0E-4F;
         private final net.minecraft.client.render.model.BakedModel delegate;
+        /** Filtered quads per face, index {@code Direction#ordinal}, the unculled list last. / 每个面的过滤结果。 */
+        @SuppressWarnings("unchecked")
+        private final java.util.List<net.minecraft.client.render.model.BakedQuad>[] filtered =
+                new java.util.List[Direction.values().length + 1];
 
         private AxisAlignedQuadsModel(net.minecraft.client.render.model.BakedModel delegate) {
             this.delegate = delegate;
@@ -366,14 +414,21 @@ public final class TaskNavigationOutlines {
         @Override
         public java.util.List<net.minecraft.client.render.model.BakedQuad> getQuads(@Nullable BlockState state,
                 @Nullable Direction face, net.minecraft.util.math.random.Random random) {
+            int index = face == null ? filtered.length - 1 : face.ordinal();
+            java.util.List<net.minecraft.client.render.model.BakedQuad> cached = filtered[index];
+            if (cached != null) {
+                return cached;
+            }
             java.util.List<net.minecraft.client.render.model.BakedQuad> quads = delegate.getQuads(state, face, random);
-            java.util.List<net.minecraft.client.render.model.BakedQuad> filtered = new java.util.ArrayList<>(quads.size());
+            java.util.List<net.minecraft.client.render.model.BakedQuad> kept = new java.util.ArrayList<>(quads.size());
             for (net.minecraft.client.render.model.BakedQuad quad : quads) {
                 if (isAxisAligned(quad.getVertexData())) {
-                    filtered.add(quad);
+                    kept.add(quad);
                 }
             }
-            return filtered;
+            cached = java.util.List.copyOf(kept);
+            filtered[index] = cached;
+            return cached;
         }
 
         private static boolean isAxisAligned(int[] vertexData) {
@@ -461,6 +516,15 @@ public final class TaskNavigationOutlines {
      * destroyProgress 边界、有条件的后处理链之后：剪影已绘制而实体描边未运行链时，按原版的方式补运行——模糊
      * 后处理、随后重新绑定主帧缓冲——并以烟雾 Mixin 包住原版调用的同一方式让烟雾遮罩包住这次调用。没有烟时
      * 遮罩钩子是空操作，因此无烟的帧不产生额外开销。
+     *
+     * <p>The chain's passes leave a viewport the size of the outline target (the window), and the re-bind does not
+     * set one. Vanilla's own invocation has the same effect, but it sits in {@code render}'s bytecode, where the
+     * scope's picture-in-picture pass puts its lens viewport back after every {@code beginWrite}; this call does not,
+     * so the viewport found here is saved and restored around it — the window's in the main pass, the lens's in the
+     * lens pass.
+     * 后处理链的各个通道会留下描边目标（窗口）大小的视口，而重新绑定并不设置视口。原版自己的调用效果相同，但它位于
+     * {@code render} 的字节码中，瞄准镜画中画渲染会在其中每次 {@code beginWrite} 之后恢复镜内视口；这里的调用不在其中，
+     * 因此在调用前后保存并恢复此处的视口——主渲染中是窗口视口，镜内渲染中是镜内视口。</p>
      */
     public static void finishOutlines(net.minecraft.client.gl.PostEffectProcessor postProcessor) {
         if (!drew || chainRan) {
@@ -473,10 +537,15 @@ public final class TaskNavigationOutlines {
         if (postProcessor == null || framebuffer == null || tickCounter == null || client.getFramebuffer() == null) {
             return;
         }
+        int viewportX = GlStateManager.Viewport.getX();
+        int viewportY = GlStateManager.Viewport.getY();
+        int viewportWidth = GlStateManager.Viewport.getWidth();
+        int viewportHeight = GlStateManager.Viewport.getHeight();
         SmokeOutlineMask.beforeOutlinePost(framebuffer);
         postProcessor.render(tickCounter.getLastFrameDuration());
         SmokeOutlineMask.afterOutlinePost(framebuffer);
         client.getFramebuffer().beginWrite(false);
+        RenderSystem.viewport(viewportX, viewportY, viewportWidth, viewportHeight);
     }
 
     /**

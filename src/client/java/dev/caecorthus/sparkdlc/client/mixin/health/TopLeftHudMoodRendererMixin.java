@@ -27,8 +27,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * <ul>
  *     <li>{@code renderHud}: its only {@code drawTextWithShadow(TextRenderer, Text, III)} draws one task row at
  *     (22, 6) under the row's {@code translate(0, 10 * offset, 0)}; the wrap shifts the row, clips it under the
- *     header (a new row slides in from offset -1) and records its alpha. The row text is whatever the Planner and
- *     Bell Echo {@code TaskRenderer.tick} mixins left in the field. HEAD resets the rows' presence, TAIL (normal end
+ *     header (a new row slides in from offset -1) and records its alpha and the x its text ends at. The row text is
+ *     whatever the Planner and Bell Echo {@code TaskRenderer.tick} mixins left in the field. HEAD resets the rows'
+ *     presence and reach, TAIL (normal end
  *     only, as for the faction mood flags) draws the header. Its only
  *     {@code renderPsycho} call is wrapped in one translation (and, beside the figure, in a clip at the figure's
  *     right edge for the jittering flag trail), and {@code renderPsycho}'s only {@code enableScissor} is shifted
@@ -52,8 +53,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * <ul>
  *     <li>{@code renderHud}：其中唯一的 {@code drawTextWithShadow(TextRenderer, Text, III)} 在该行的
  *     {@code translate(0, 10 * offset, 0)} 下于 (22, 6) 绘制一行任务；包装负责平移该行、在标题下方裁剪（新任务行从偏移 -1
- *     处滑入）并记录其透明度。行文本即规划大师与
- *     敲钟回响的 {@code TaskRenderer.tick} mixin 留在字段中的内容。HEAD 清零任务行存在度，TAIL（仅正常结尾，与阵营心情旗帜
+ *     处滑入）并记录其透明度与文本结束处的 x。行文本即规划大师与
+ *     敲钟回响的 {@code TaskRenderer.tick} mixin 留在字段中的内容。HEAD 清零任务行存在度与右端位置，TAIL（仅正常结尾，与阵营心情旗帜
  *     相同）绘制标题。唯一的 {@code renderPsycho} 调用被包在一次平移内（位于示意图旁边时，还包在一个以示意图右缘为界的裁剪内，
  *     用于抖动的旗帜残影），{@code renderPsycho} 中唯一的
  *     {@code enableScissor} 随之平移（1.21.1 的裁剪区域不受矩阵影响）。</li>
@@ -81,7 +82,13 @@ public abstract class TopLeftHudMoodRendererMixin {
         TopLeftHud.beginFrame();
     }
 
-    /** One task row: shifted to the layout's row column, its alpha recorded. / 一行任务：平移到布局的任务列，并记录其透明度。 */
+    /**
+     * One task row: shifted to the layout's row column, its alpha and the x its text ends at recorded. The draw call
+     * returns that x (shadow included) in screen space, since the rows are only ever translated vertically, so the
+     * reach costs no measuring.
+     * 一行任务：平移到布局的任务列，并记录其透明度与文本结束处的 x。绘制调用本身就返回该 x（含阴影），且任务行只做纵向平移，
+     * 因此它即屏幕坐标，记录右端位置无需额外测量。
+     */
     @WrapOperation(
             method = "renderHud",
             at = @At(
@@ -103,14 +110,17 @@ public abstract class TopLeftHudMoodRendererMixin {
         TopLeftHudLayout layout = TopLeftHud.layout();
         TopLeftHud.rowShown(TopLeftHudLayout.rowAlpha(color));
         if (!layout.relaid()) {
-            return original.call(context, textRenderer, text, x, y, color);
+            int end = original.call(context, textRenderer, text, x, y, color);
+            TopLeftHud.rowDrawn(end);
+            return end;
         }
         // A new row slides in from the header's line: clip it right under the header.
         // 新任务行从标题所在行滑入：在标题正下方裁剪。
         context.enableScissor(0, layout.rowClipTop(), context.getScaledWindowWidth(), context.getScaledWindowHeight());
-        int width = original.call(context, textRenderer, text, x + layout.taskDx(), y + layout.taskDy(), color);
+        int end = original.call(context, textRenderer, text, x + layout.taskDx(), y + layout.taskDy(), color);
         context.disableScissor();
-        return width;
+        TopLeftHud.rowDrawn(end);
+        return end;
     }
 
     /** Psycho mode: the whole block moves with the flag (its banner and bar are hidden below). / 疯魔模式：整个区块随旗帜移动（其横幅与计时条在下方被隐藏）。 */

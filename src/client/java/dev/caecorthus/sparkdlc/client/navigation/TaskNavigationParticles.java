@@ -35,7 +35,7 @@ public final class TaskNavigationParticles {
     private TaskNavigationParticles() {
     }
 
-    /** Clears the current wave with the navigation session. */
+    /** Clears the current wave with the navigation session. / 随导航会话清除当前一波。 */
     public static void reset() {
         waveTick = 0;
         pauseTicks = 0;
@@ -44,7 +44,10 @@ public final class TaskNavigationParticles {
     }
 
 
-    /** Emits only soft golden dust; cycle time stays constant while the player moves. */
+    /**
+     * Emits only soft golden dust; cycle time stays constant while the player moves.
+     * 只生成柔和的金色粉尘；玩家移动时一波的周期保持不变。
+     */
     public static void tick(MinecraftClient client) {
         if (!shouldEmit(client)) {
             return;
@@ -60,7 +63,11 @@ public final class TaskNavigationParticles {
                 var random = world.random;
                 int count = PINCH_MIN + random.nextInt(PINCH_SPAN);
                 for (int i = 0; i < count; i++) {
-                    world.addParticle(GUIDE_DUST,
+                    // Always spawned: the plain overload drops every particle on Particles = Minimal and about a
+                    // third on Decreased, and the trail is the guide the player switched on.
+                    // 始终生成：普通重载在粒子设置为“最少”时全部丢弃、“减少”时约丢弃三分之一，而这条粒子引导正是玩家
+                    // 主动开启的指引。
+                    world.addParticle(GUIDE_DUST, true,
                             point.x + (random.nextDouble() - 0.5) * JITTER,
                             point.y + LIFT + random.nextDouble() * 0.08,
                             point.z + (random.nextDouble() - 0.5) * JITTER,
@@ -70,7 +77,11 @@ public final class TaskNavigationParticles {
         }
     }
 
-    /** Advances the same clock used by the emitter, independently of rendering. */
+    /**
+     * Advances the same clock used by the emitter, independently of rendering. Returns the arc of the wave's head,
+     * or NaN during the gap between waves and when the route is too short to show one.
+     * 推进生成器所用的同一时钟，与渲染无关。返回本波前端的弧长；两波之间的停顿期，或路线短到无法显示一波时返回 NaN。
+     */
     static double advanceWave(double projection, double total) {
         if (waveRouteGeneration != NavigationSession.trailGeneration) {
             waveRouteGeneration = NavigationSession.trailGeneration;

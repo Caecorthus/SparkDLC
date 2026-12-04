@@ -74,7 +74,8 @@ public abstract class NavigationOutlineWorldRendererMixin {
     }
 
     @Inject(method = "render", at = @At(value = "INVOKE",
-            target = "Lit/unimi/dsi/fastutil/longs/Long2ObjectMap;long2ObjectEntrySet()Lit/unimi/dsi/fastutil/objects/ObjectSet;"))
+            target = "Lit/unimi/dsi/fastutil/longs/Long2ObjectMap;long2ObjectEntrySet()Lit/unimi/dsi/fastutil/objects/ObjectSet;",
+            ordinal = 0))
     private void sparkdlc$finishNavigationOutlines(CallbackInfo ci) {
         if (entityOutlinePostProcessor != null && client.player != null) {
             TaskNavigationOutlines.finishOutlines(entityOutlinePostProcessor);

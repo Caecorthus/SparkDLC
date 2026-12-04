@@ -89,7 +89,7 @@ public final class AchievementCatalog {
             new Achievement("deadly_view", 2, "sparkdlc:bomb_drone", "致命视角",
                     "以炸弹客身份使用自爆无人机一次击杀 3 名玩家",
                     KillRules::bombDroneTriple),
-            new Achievement("point_blank", 2, "sparkdlc:usec_rifle", "危险零距离",
+            new Achievement("point_blank", 2, "sparkdlc:axmc", "危险零距离",
                     "以 USEC 身份在不开镜的情况下使用 AXMC 在 12 格及以内击杀一名玩家",
                     KillRules::unscopedCloseRifleKill),
             new Achievement("grenadier", 3, "sparkdlc:m67", "掷弹兵",

@@ -7,7 +7,7 @@ import org.joml.Vector3f;
 /**
  * Pure rules for the scope glint others see on a scoped USEC (S1, WP6 mockup {@code s1_glint_detail.png}). The flare
  * sits on the LPVO objective lens where the rifle model was actually drawn this pass: the lens face centre
- * {@code (8, 14, 10)} of every {@code usec_rifle*} model, taken through the item's render matrix
+ * {@code (8, 14, 10)} of every {@code axmc*} model, taken through the item's render matrix
  * ({@link #lensOffset}, recorded by {@code UsecScopeLensAnchors}). Its intensity is a smoothstep over the
  * cosine of the angle between the USEC's aim and the direction to the viewer: full inside
  * {@link #FULL_ANGLE_DEGREES}, gone beyond {@link #ZERO_ANGLE_DEGREES}. Its size is set in screen pixels at 1080p
@@ -16,7 +16,7 @@ import org.joml.Vector3f;
  * quad of 2.8 cores, and rays of 26..36 px half length, longest on a far, small target so it stays readable at 64
  * blocks while up close it stays on the optic. Presentation only.
  * 他人在开镜 USEC 身上看到的镜头反光（S1，WP6 样稿 {@code s1_glint_detail.png}）的纯规则。闪光位于本次渲染中步枪模型
- * 实际绘制出的低倍率瞄具物镜上：所有 {@code usec_rifle*} 模型的物镜镜面中心 {@code (8, 14, 10)} 经物品渲染矩阵变换
+ * 实际绘制出的低倍率瞄具物镜上：所有 {@code axmc*} 模型的物镜镜面中心 {@code (8, 14, 10)} 经物品渲染矩阵变换
  * （{@link #lensOffset}，由 {@code UsecScopeLensAnchors} 记录）。强度是 USEC 瞄准方向与指向观察者方向夹角余弦上的 smoothstep：{@link #FULL_ANGLE_DEGREES}
  * 以内为满，超过 {@link #ZERO_ANGLE_DEGREES} 消失。大小以 1080p 屏幕像素设定（随帧缓冲高度缩放），取自目标的投影比例
  * （{@link #pixelsPerBlock}），因此画中画镜内与全画面放大一致：核心与物镜玻璃一样大（0.04 格，钳制在 2.8..7 像素），闪光
@@ -26,9 +26,9 @@ public final class UsecGlintRules {
     public static final double FULL_ANGLE_DEGREES = 6.0;
     public static final double ZERO_ANGLE_DEGREES = 35.0;
     /**
-     * Objective lens face centre {@code (8, 14, 10)} of every {@code usec_rifle*} model, in the item renderer's unit
+     * Objective lens face centre {@code (8, 14, 10)} of every {@code axmc*} model, in the item renderer's unit
      * space after its -0.5 shift (model units / 16).
-     * 所有 {@code usec_rifle*} 模型的物镜镜面中心 {@code (8, 14, 10)}，位于物品渲染器 -0.5 平移之后的单位空间（模型单位 / 16）。
+     * 所有 {@code axmc*} 模型的物镜镜面中心 {@code (8, 14, 10)}，位于物品渲染器 -0.5 平移之后的单位空间（模型单位 / 16）。
      */
     public static final float LENS_MODEL_X = 8.0F / 16.0F;
     public static final float LENS_MODEL_Y = 14.0F / 16.0F;

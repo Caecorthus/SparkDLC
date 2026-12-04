@@ -2298,8 +2298,10 @@ Current build baseline:
   `role/civilian/controlexpert/ControlExpertStunCounter`, `compat/noellesroles/NoellesTaotieSeekerBridge`,
   `tablet/TabletItemLookup`, and `item/m67/M67MatchBlastHits`.
 - `role/civilian/usec/`: USEC (`sparkdlc:usec`), the fifth police variant. Its only weapon is the AXMC bolt-action
-  sniper rifle (`sparkdlc:usec_rifle`; the owner named it AXMC on 2026-10-07, while ids, classes and the role name
-  stay "USEC"). Qn/Dn/Sn are the owner decisions in `docs/plans/2026-10-07-usec.md` (all answered).
+  sniper rifle (`sparkdlc:axmc`; the owner named it AXMC on 2026-10-07 and changed the item id from
+  `sparkdlc:usec_rifle` on 2026-12-04, the old id being an alias in `tools/unify/legacy-ids.tsv`; the classes, the
+  role name and the rifle's sound, payload and replay ids stay "USEC" / `usec_rifle`). Qn/Dn/Sn are the owner
+  decisions in `docs/plans/2026-10-07-usec.md` (all answered).
   - Owner decisions: the round starts with one empty rifle (no magazine, empty chamber, no suppressor), 0 coins and a
     60 s rifle lock (Q1, D10). The shop sells a 5-round magazine for 25, one .338 FMJ round for 50 and one .338 AP round
     for 150 (all unlimited), and a suppressor for 50 (stock 1) (Q1, D11). Income is +50 per task plus +5 every 10 s with
@@ -2346,7 +2348,7 @@ Current build baseline:
     `mixin/role/civilian/usec/ServerPlayerInteractionManagerUsecScopeMixin` and `client/mixin/role/civilian/usec/UsecRifleUseCooldownMixin` wrap the
     one `isCoolingDown` call of server `interactItem` and of the client `interactItem` lambda `method_41929` so it reads
     "not cooling" for `UsecRifleItem` only, so `use` (which only scopes, and Shift jumps the zoom) runs during the lock
-    and the bolt; firing stays cooldown-gated in `UsecFireRules`. The `usec_rifle` nominal is the 40-tick bolt
+    and the bolt; firing stays cooldown-gated in `UsecFireRules`. The `axmc` nominal is the 40-tick bolt
     (the lock is not a nominal), and no `RoleItemCooldownReleases` case exists because only the vanilla cooldown
     gates the rifle. The rifle asks `SparkTraitsApi` directly (Marksman, Fast Reload); a missing player reads as no
     trait.
@@ -2467,7 +2469,7 @@ Current build baseline:
     by `compat/noellesroles/NoellesShieldLayersCompat`; its earlier non-shield branches such as the Jester stasis and
     fake death still run first), the Guardian Angel shield, the Bell Ringer's layer and Wathe psycho armour,
     Jester-moment armour included (`mixin/role/civilian/usec/GameFunctionsUsecPsychoArmourMixin` at Wathe's armour
-    read, each stripped layer recorded as `shield_blocked` with source `sparkdlc:usec_rifle`); the layer that finds
+    read, each stripped layer recorded as `shield_blocked` with source `sparkdlc:axmc`); the layer that finds
     the budget empty takes the round whole. Barriers no pierce gets through: the Ninja's parry, the Specter's
     Otherworld shield (one layer spent) and the Two-Faced curtain, which recognise the AXMC by its scope. The
     Bodyguard vest is one layer for a victim outside the pool (owner 2026-10-07) and armour only on the pool (owner
@@ -3580,7 +3582,7 @@ Current build baseline:
     so it rides the walk bob, sneaking and body yaw. `client/mixin/role/civilian/usec/UsecScopeLensPlayerRenderMixin` opens a holder
     at `PlayerEntityRenderer#render` HEAD/RETURN for a scoped player. `UsecScopeLensItemRenderMixin` reads that
     player's own main-hand rifle matrix in a third-person hand mode, right after `ItemRenderer#renderItem`'s single
-    −0.5 shift, and maps the lens face centre `UsecGlintRules.LENS_MODEL` (8, 14, 10) of every `usec_rifle*` model
+    −0.5 shift, and maps the lens face centre `UsecGlintRules.LENS_MODEL` (8, 14, 10) of every `axmc*` model
     back to the holder's render origin. Any outer pass transform cancels. `WorldRenderEvents.START` clears the map,
     so a rifle not drawn in this pass (culled, held items hidden, a substituted item) shows no glint. Move
     `LENS_MODEL` when the objective moves.
@@ -3617,10 +3619,10 @@ Current build baseline:
     `sparkdlc:usec_magazine` and `sparkdlc:usec_suppressor` predicates, and `sparkdlc:usec_loaded` on a loose
     magazine (owner, 2026-10-07): `models/item/usec_magazine.json` is the empty magazine and overrides to
     `item/usec_magazine_loaded` (brass round on top) once it holds a round. `UsecRifleModels` registers a
-    ModelLoadingPlugin (Vendetta knife precedent) that wraps the top-level `sparkdlc:usec_rifle#inventory` model and
-    the three override targets (`item/usec_rifle_no_mag`, `item/usec_rifle_suppressed`,
-    `item/usec_rifle_suppressed_no_mag`) in the shared `client/render/model/InventoryIconSwapModel`.
-    - GUI, ground and item frames draw the 2-D `item/usec_rifle_icon` / `item/usec_rifle_suppressed_icon`; every held
+    ModelLoadingPlugin (Vendetta knife precedent) that wraps the top-level `sparkdlc:axmc#inventory` model and
+    the three override targets (`item/axmc_no_mag`, `item/axmc_suppressed`,
+    `item/axmc_suppressed_no_mag`) in the shared `client/render/model/InventoryIconSwapModel`.
+    - GUI, ground and item frames draw the 2-D `item/axmc_icon` / `item/axmc_suppressed_icon`; every held
       context draws the 3-D AXMC element model.
     - The 3-D model (owner, 2026-10-08: "more faithful to the AXMC, and to a 1–6× scope") is the AXMC .338 LM with a
       1–6×24 LPVO after the EOTech Vudu, in the owner's tan colourway (tan chassis; black barrel, bolt, optic and
@@ -3638,9 +3640,9 @@ Current build baseline:
       The four variants, the 64×64 atlas and both icons are generated by the archived
       `usec-art-2026-10-07/art/rifle-axmc-lpvo/scripts/build_all.py`. Its `ui/rifle_art.py` and `ui/emit_java.py`
       write `UsecAttachmentRifleArt` on the U2 anchors.
-    - `models/item/usec_rifle.json` picks its variant from those two predicates. Its self-referencing override keeps the
+    - `models/item/axmc.json` picks its variant from those two predicates. Its self-referencing override keeps the
       base for "magazine in, no suppressor".
-    - The base resource `item/usec_rifle` is never wrapped, and no model may use a wrapped id as `parent`.
+    - The base resource `item/axmc` is never wrapped, and no model may use a wrapped id as `parent`.
     - A missing or non-`item/generated` icon falls back to the 3-D model.
   - Attachment screen (`UsecAttachmentScreen`): a plain `Screen` in the owner-picked U2 "field manual blueprint" style
     where magazines are changed (besides the cursor magazine swap above), with one button per `UsecAttachmentAction`

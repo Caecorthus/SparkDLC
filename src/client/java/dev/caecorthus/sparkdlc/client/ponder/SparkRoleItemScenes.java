@@ -859,7 +859,7 @@ final class SparkRoleItemScenes {
      * model shows (UsecModelPredicates). 演示用的 AXMC：膛内一发 FMJ，弹匣里再一发，装或不装消音器，手持模型会显示出来。
      */
     private static ItemStack rifle(boolean suppressor) {
-        ItemStack rifle = stack("sparkdlc:usec_rifle");
+        ItemStack rifle = stack("sparkdlc:axmc");
         NbtList magazine = new NbtList();
         magazine.add(NbtString.of("fmj"));
         NbtCompound state = new NbtCompound();

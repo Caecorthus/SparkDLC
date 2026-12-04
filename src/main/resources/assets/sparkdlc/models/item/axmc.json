@@ -2,7 +2,7 @@
   "credit": "USEC AXMC .338 rifle with 1-6x24 LPVO (generated, usec-art/rifle-axmc-lpvo/scripts/rifle_def.py); first made for SparkWitch",
   "texture_size": [64, 64],
   "gui_light": "side",
-  "textures": {"0": "sparkdlc:item/usec_rifle", "particle": "sparkdlc:item/usec_rifle"},
+  "textures": {"0": "sparkdlc:item/axmc", "particle": "sparkdlc:item/axmc"},
   "elements": [
     {
       "name": "barrel",
@@ -16,16 +16,16 @@
       }
     },
     {
-      "name": "suppressor",
+      "name": "muzzle_brake",
       "from": [6.5, 7.5, -16],
-      "to": [9.5, 10.5, -7],
+      "to": [9.5, 10.5, -12],
       "faces": {
-        "north": {"uv": [12.75, 8, 13.5, 8.75], "texture": "#0"},
-        "east": {"uv": [7.5, 7.25, 9.75, 8], "texture": "#0"},
-        "south": {"uv": [13.5, 8, 14.25, 8.75], "texture": "#0"},
-        "west": {"uv": [9.75, 7.25, 12, 8], "texture": "#0"},
-        "up": {"uv": [4.25, 0, 5, 2.25], "texture": "#0"},
-        "down": {"uv": [3.5, 0, 4.25, 2.25], "texture": "#0"}
+        "north": {"uv": [7.5, 8, 8.25, 8.75], "texture": "#0"},
+        "east": {"uv": [12, 7.25, 13, 8], "texture": "#0"},
+        "south": {"uv": [8.25, 8, 9, 8.75], "texture": "#0"},
+        "west": {"uv": [13, 7.25, 14, 8], "texture": "#0"},
+        "up": {"uv": [9.75, 6, 10.5, 7], "texture": "#0"},
+        "down": {"uv": [9, 6, 9.75, 7], "texture": "#0"}
       }
     },
     {
@@ -540,5 +540,11 @@
     "ground": {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.35, 0.35, 0.35]},
     "gui": {"rotation": [90, 45, -65], "translation": [0, 0, 0], "scale": [0.43, 0.43, 0.43]},
     "fixed": {"rotation": [90, -45, 115], "translation": [0, 0, 0], "scale": [0.65, 0.65, 0.65]}
-  }
+  },
+  "overrides": [
+    {"predicate": {"sparkdlc:usec_magazine": 0}, "model": "sparkdlc:item/axmc_no_mag"},
+    {"predicate": {"sparkdlc:usec_magazine": 1}, "model": "sparkdlc:item/axmc"},
+    {"predicate": {"sparkdlc:usec_magazine": 0, "sparkdlc:usec_suppressor": 1}, "model": "sparkdlc:item/axmc_suppressed_no_mag"},
+    {"predicate": {"sparkdlc:usec_magazine": 1, "sparkdlc:usec_suppressor": 1}, "model": "sparkdlc:item/axmc_suppressed"}
+  ]
 }

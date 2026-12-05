@@ -308,6 +308,10 @@ public final class SparkDLC implements ModInitializer {
         // Riftwalker: the Rift Gate stack is hidden in hand, like the Seeker devices.
         // 隙行者：裂隙门手持时对他人隐藏，与搜寻者设备相同。
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.riftGate());
+        // 泽渡可可: the lightstick and the Split Screen are hidden in hand, so neither her shop nor her audience shows.
+        // 泽渡可可：应援棒与小分屏手持时对他人隐藏，既不暴露她的商店，也不暴露她的观众。
+        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.kokoLightstick());
+        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.kokoSplitScreen());
     }
 
     /**

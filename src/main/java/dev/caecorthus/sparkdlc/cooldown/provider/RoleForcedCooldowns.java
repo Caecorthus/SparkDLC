@@ -373,18 +373,19 @@ public final class RoleForcedCooldowns {
     }
 
     /**
-     * 泽渡可可's shared stream cooldown (PR #223), kept as an absolute ready tick in the owner-synced
-     * {@code sparkdlc:koko_player} component. An ACTIVE round and the raw role (the {@code KokoStreamService} role
-     * and round gates). Remaining time counts to the ready tick, so it includes the 60 s opening cooldown and, while
-     * she is live, the rest of the stream (the cooldown starts when the stream ends). The nominal is the 45 s cooldown
-     * after a stream or a streamed corpse; writes only move the ready tick later through {@code setReadyTick}, so a
-     * running stream is never cut short. The skill has no item, so the admin {@code clearCooldown} (held
-     * item only) does not reach it; the lightstick's 30 s is an item cooldown in the item nominal table.
-     * 泽渡可可的直播共用冷却（PR #223），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:koko_player} 组件中。ACTIVE 回合
-     * 且为真实职业（与 KokoStreamService 的职业与回合门控一致）。剩余时间计到就绪刻，因此包含 60 秒开局冷却，以及直播期间
-     * 尚未走完的直播时间（冷却从直播结束起算）。标准冷却为直播或尸体直播之后的 45 秒；写入只经 {@code setReadyTick} 把就绪刻
-     * 推后，因此绝不打断进行中的直播。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）
-     * 触及不到它；应援棒的 30 秒属于物品冷却，由物品标准冷却表处理。
+     * 泽渡可可's stream cooldown (PR #223, reworked 2026-12-04), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:koko_player} component. An ACTIVE round and the raw role (the {@code KokoLiveService} role and
+     * round gates). Remaining time counts to the ready tick, so it includes the 60 s opening cooldown; while she is live
+     * it reads 0, because the cooldown starts when the stream ends. The nominal is the 30 s after every end of a stream;
+     * writes only move the ready tick later through {@code setReadyTick}, and the end of a stream keeps a later ready
+     * tick, so a running stream is never cut short. The corpse stream has its own cooldown, which is not a store. The
+     * skill has no item, so the admin {@code clearCooldown} (held item only) does not reach it; the lightstick has no
+     * cooldown any more (single use).
+     * 泽渡可可的直播冷却（PR #223，2026-12-04 重做），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:koko_player} 组件中。
+     * ACTIVE 回合且为真实职业（与 KokoLiveService 的职业与回合门控一致）。剩余时间计到就绪刻，因此包含 60 秒开局冷却；直播期间
+     * 读数为 0，因为冷却从直播结束起算。标准冷却为每次直播结束之后的 30 秒；写入只经 {@code setReadyTick} 把就绪刻推后，直播结束
+     * 时也会保留更晚的就绪刻，因此绝不打断进行中的直播。尸体直播有自己的冷却，不属于此存储。该技能没有物品，因此管理员
+     * {@code clearCooldown}（只清手持物品）触及不到它；应援棒已没有冷却（一次性）。
      */
     static SimpleRoleSkillCooldownStore kokoStream() {
         return SimpleRoleSkillCooldownStore.raisedReadyTick(

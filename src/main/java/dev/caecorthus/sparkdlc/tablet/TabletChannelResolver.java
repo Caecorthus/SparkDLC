@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerSharedCameras;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
+import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -136,6 +137,10 @@ public final class TabletChannelResolver {
      * 与内鬼），且其所在世界至少立着一台该玩家可以观看的摄像头（SeekerSharedCameras.hasAny：身处义警频道的拥有者的摄像头；
      * 频道之外的持有者放置的摄像头从不计入）。没有摄像头就没有该分区，因此没有搜寻者的
      * 对局不会出现空标签，标签数量（以及随之而定的布局模式）与此前相同。打开摄像头时由搜寻者的会话服务再次校验。</p>
+     *
+     * <p>Live: an ALIVE player whose REAL round role is 泽渡可可 Koko (a disguise never counts); the page only sends the
+     * stream request, which the server validates like her ability key's.
+     * 直播：真实局内身份为泽渡可可且仍存活（伪装不算）；该页只发送开播请求，服务端按与她的技能键相同的方式校验。</p>
      */
     public static EnumSet<TabletFeature> features(ServerPlayerEntity player) {
         EnumSet<TabletFeature> features = EnumSet.noneOf(TabletFeature.class);
@@ -153,6 +158,9 @@ public final class TabletChannelResolver {
         if (GameFunctions.isPlayerPlayingAndAlive(player) && isPoliceNetworkMember(player)
                 && SeekerSharedCameras.hasAny(player)) {
             features.add(TabletFeature.CAMERAS);
+        }
+        if (KokoRules.isKoko(realRole) && GameFunctions.isPlayerPlayingAndAlive(player)) {
+            features.add(TabletFeature.LIVE);
         }
         return features;
     }

@@ -2,10 +2,13 @@ package dev.caecorthus.sparkdlc.client.role.neutral.koko;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.hud.CachedHudText;
+import dev.caecorthus.sparkdlc.client.role.neutral.koko.live.KokoLiveClientState;
+import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoComponent;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
+import dev.caecorthus.sparkdlc.role.neutral.koko.live.KokoLiveGameKind;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -15,23 +18,33 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.text.Text;
 
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
 /**
- * Draws Koko's two owner-only rows ({@link KokoStreamHudRules}): her traffic and, under it, her stream line. Display
- * only: it reads the local player's real synced role, her owner-synced {@link KokoComponent} (traffic, and the stream
- * and ready ticks counted down against the client world clock) and her shared mana, and never predicts a stream; the
- * server alone decides one. Called by {@link KokoClient} only on a confirmed SparkDLC server. Role-owned
- * presentation: never the action bar and never the {@code gui.sparkdlc.skills} panel.
- * 绘制可可仅本人可见的两行（{@link KokoStreamHudRules}）：流量，以及其下方的直播行。仅用于展示：读取本地玩家同步的真实职业、
- * 只同步给本人的 {@link KokoComponent}（流量，以及依据客户端世界时钟倒数的直播刻与就绪刻）与共享魔力，从不预测直播；直播是否
- * 生效只由服务端决定。仅在已确认的 SparkDLC 服务器上由 {@link KokoClient} 调用。属于职业自有展示：绝不使用动作栏，也绝不
- * 进入 {@code gui.sparkdlc.skills} 面板。
+ * Draws Koko's owner-only corner rows ({@link KokoStreamHudRules}): traffic, stream, cheered mark, "see everyone",
+ * corpse stream, split-screen viewers and Speed III. Display only: it reads the local player's real synced role, her
+ * owner-synced {@link KokoComponent} (counted down against the client world clock), her shared mana and the game of her
+ * own open stream ({@link KokoLiveClientState}), and never predicts anything; the server alone decides. Called by
+ * {@link KokoClient} only on a confirmed SparkDLC server. Role-owned presentation: never the action bar and never the
+ * {@code gui.sparkdlc.skills} panel.
+ * 绘制可可仅本人可见的角落各行（{@link KokoStreamHudRules}）：流量、直播、应援标记、全员透视、尸体直播、分屏观众与速度 III。
+ * 仅用于展示：读取本地玩家同步的真实职业、只同步给本人的 {@link KokoComponent}（依据客户端世界时钟倒数）、共享魔力以及她自己
+ * 打开的直播的游戏（{@link KokoLiveClientState}），从不预测任何事；一切只由服务端决定。仅在已确认的 SparkDLC 服务器上由
+ * {@link KokoClient} 调用。属于职业自有展示：绝不使用动作栏，也绝不进入 {@code gui.sparkdlc.skills} 面板。
  */
 public final class KokoStreamHud {
-    // Render-thread caches, one per row (see CachedHudText). / 渲染线程缓存，每行一个（见 CachedHudText）。
-    private static final CachedHudText<KokoStreamHudRules.Line> STREAM = new CachedHudText<>(KokoStreamHud::text,
-            KokoStreamHudRules.Line::value, KokoStreamHudRules::measuredValue);
-    private static final CachedHudText<KokoStreamHudRules.Line> TRAFFIC = new CachedHudText<>(KokoStreamHud::text,
-            KokoStreamHudRules.Line::value, KokoStreamHudRules::measuredValue);
+    // Render-thread caches, one per row slot (see CachedHudText). / 渲染线程缓存，每个行位一个（见 CachedHudText）。
+    private static final Map<KokoStreamHudRules.Slot, CachedHudText<KokoStreamHudRules.Line>> CACHES =
+            new EnumMap<>(KokoStreamHudRules.Slot.class);
+
+    static {
+        for (KokoStreamHudRules.Slot slot : KokoStreamHudRules.Slot.values()) {
+            CACHES.put(slot, new CachedHudText<>(KokoStreamHud::text, KokoStreamHudRules.Line::value,
+                    KokoStreamHudRules::measuredValue));
+        }
+    }
 
     private KokoStreamHud() {
     }
@@ -60,32 +73,52 @@ public final class KokoStreamHud {
         KokoComponent state = KokoComponent.KEY.get(player);
         long now = client.world.getTime();
         WitchPlayerComponent witch = WitchPlayerComponent.KEY.get(player);
-        KokoStreamHudRules.Line stream = KokoStreamHudRules.streamLine(state.streamRemaining(now),
-                state.cooldownRemaining(now), witch.hasManaSystem(), witch.getMana());
-        // The round roster is synced, so this is the server's threshold. / 本局名单已同步，因此与服务端的阈值一致。
-        KokoStreamHudRules.Line traffic = KokoStreamHudRules.trafficLine(state.traffic(),
-                KokoRules.winTraffic(game.getAllPlayers().size()));
+        // The round roster is synced, so these are the server's thresholds. / 本局名单已同步，因此与服务端的阈值一致。
+        int players = game.getAllPlayers().size();
+        KokoLiveGameKind liveKind = state.isLive() ? KokoLiveClientState.ownKind() : null;
+        List<KokoStreamHudRules.Line> lines = KokoStreamHudRules.lines(new KokoStreamHudRules.State(
+                state.traffic(), KokoRules.winTraffic(players), KokoRules.speedTraffic(players), state.isLive(),
+                liveKind == null ? null : liveKind.translationKey(), state.cooldownRemaining(now),
+                witch.hasManaSystem(), witch.getMana(), state.cheered(), state.instinctAllRemaining(now),
+                state.corpseCooldownRemaining(now), state.splitScreenHolders().size(), state.speedUnlocked(),
+                state.speedOn()));
         // The corner row may be taken by the shared witch skill line (defensive: Koko has no witch skill id) or by the
         // Saint's Karma line, which any killer of the Saint can carry.
         // 右下角这一行可能被共享魔女技能行占用（防御性处理：可可没有魔女技能 id），或被圣徒业报行占用（任何击杀
         // 圣徒的人都可能带有）。
         boolean sharedLineOccupied = witch.getActiveSkillId() != null || witch.getSaintState().karmaCooldownTicks() > 0;
         TextRenderer renderer = client.textRenderer;
-        STREAM.update(stream, stream.keyHint() ? SparkDLCClient.abilityKeyText() : null, renderer);
-        TRAFFIC.update(traffic, null, renderer);
+        int measured = 0;
+        for (KokoStreamHudRules.Line line : lines) {
+            CachedHudText<KokoStreamHudRules.Line> cache = CACHES.get(line.slot());
+            cache.update(line, keyText(line.keyHint()), renderer);
+            measured = Math.max(measured, cache.measuredWidth());
+        }
         int width = context.getScaledWindowWidth();
-        int streamY = KokoStreamHudRules.streamRowY(width, context.getScaledWindowHeight(),
-                Math.max(STREAM.measuredWidth(), TRAFFIC.measuredWidth()), renderer.fontHeight, sharedLineOccupied);
-        context.drawTextWithShadow(renderer, TRAFFIC.text(), KokoStreamHudRules.rowX(width, TRAFFIC.width()),
-                KokoStreamHudRules.trafficRowY(streamY, renderer.fontHeight), traffic.color());
-        context.drawTextWithShadow(renderer, STREAM.text(), KokoStreamHudRules.rowX(width, STREAM.width()), streamY,
-                stream.color());
+        int bottomY = KokoStreamHudRules.bottomRowY(width, context.getScaledWindowHeight(), measured,
+                renderer.fontHeight, sharedLineOccupied);
+        for (int index = 0; index < lines.size(); index++) {
+            KokoStreamHudRules.Line line = lines.get(index);
+            CachedHudText<KokoStreamHudRules.Line> cache = CACHES.get(line.slot());
+            context.drawTextWithShadow(renderer, cache.text(), KokoStreamHudRules.rowX(width, cache.width()),
+                    KokoStreamHudRules.rowY(bottomY, lines.size() - 1 - index, renderer.fontHeight), line.color());
+        }
+    }
+
+    private static Text keyText(KokoStreamHudRules.KeyHint hint) {
+        return switch (hint) {
+            case ABILITY -> SparkDLCClient.abilityKeyText();
+            case ROLE_SKILL_2 -> SecondaryAbilityController.secondaryKeyText();
+            case NONE -> null;
+        };
     }
 
     private static Text text(KokoStreamHudRules.Line line, int value, Text keyText) {
         return switch (line.argument()) {
-            case KEY_HINT -> Text.translatable(line.key(), keyText);
+            case NONE -> Text.translatable(line.key());
+            case KEY -> Text.translatable(line.key(), keyText);
             case TRAFFIC -> Text.translatable(line.key(), value, line.goal());
+            case GAME -> Text.translatable(line.key(), Text.translatable(line.gameKey()));
             default -> Text.translatable(line.key(), value);
         };
     }

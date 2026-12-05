@@ -640,8 +640,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // Hanna float line (role-owned HUD); the float itself rides the shared ability key below.
         // 汉娜浮游行（职业自有 HUD）；浮游本身走下方的共享技能键。
         HannaClient.init();
-        // Koko traffic and stream rows plus her live instinct outline (role-owned); going live rides the shared
-        // ability key below. / 可可的流量行、直播行与直播期间的本能描边（职业自有）；开播走下方的共享技能键。
+        // Koko's corner rows, the live stream screen, receivers and viewer window, her keyed instinct outline and her
+        // Speed III toggle on the Role Skill 2 key (role-owned); going live rides the shared ability key below.
+        // 可可的右下角各行、直播界面、接收器与观看小窗、按键型本能描边，以及“职业技能 2”键上的速度 III 开关（职业自有）；
+        // 开播走下方的共享技能键。
         KokoClient.init();
         // 狮身豪 (Team Jiahao): HUD rows, its keyed infected outline, 《Fade》 for every client and its N key (role-owned);
         // 嘉豪病毒 rides the shared ability key below. / 狮身豪（嘉豪阵营）：HUD 行、按键型感染者描边、所有客户端的《Fade》与

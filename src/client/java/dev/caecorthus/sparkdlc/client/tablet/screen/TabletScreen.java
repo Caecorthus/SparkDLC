@@ -75,6 +75,10 @@ import static dev.caecorthus.sparkdlc.client.tablet.screen.TabletSectionPainter.
  * <p>The camera section works the same way for the Seekers' wall cameras ({@code TabletCamerasPage}): it only asks to
  * view one, and the Seeker's remote-view client owns the view.
  * 摄像头分区以同样的方式处理搜寻者的摄像头（TabletCamerasPage）：它只发出观看请求，画面由搜寻者的遥控视角客户端负责。</p>
+ *
+ * <p>The live section ({@code TabletLivePage}) is 泽渡可可's: it only sends her stream request, and the server's open
+ * packet replaces this screen with her live screen.
+ * 直播分区（TabletLivePage）属于泽渡可可：它只发送她的开播请求，服务端的打开包会用她的直播界面替换本界面。</p>
  */
 public final class TabletScreen extends Screen {
     private final TabletUiSession session = new TabletUiSession(TabletClientState.chatDraft());
@@ -136,6 +140,7 @@ public final class TabletScreen extends Screen {
         pages.put(Section.DRONE, new TabletDronePage(this));
         pages.put(Section.SABOTAGE, new TabletSabotagePage(this));
         pages.put(Section.CAMERAS, new TabletCamerasPage(this));
+        pages.put(Section.LIVE, new TabletLivePage(this));
         Section resume = TabletClientState.consumeResumeSection();
         if (resume != null) {
             // init() falls back to the first visible section if it is gone. 若该分区已不可见，init() 会回退到第一个可见分区。

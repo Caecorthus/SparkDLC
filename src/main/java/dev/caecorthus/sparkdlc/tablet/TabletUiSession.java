@@ -264,7 +264,9 @@ public final class TabletUiSession {
         DRONE("screen.sparkdlc.tablet.tab.drone", false, TabletFeature.DRONE),
         SABOTAGE("screen.sparkdlc.tablet.tab.sabotage", false, TabletFeature.SABOTAGE),
         // Last, so the sections that existed before it keep their rail slots. 放在最后，此前已有的分区保持原有的侧栏位置。
-        CAMERAS("screen.sparkdlc.tablet.tab.cameras", false, TabletFeature.CAMERAS);
+        CAMERAS("screen.sparkdlc.tablet.tab.cameras", false, TabletFeature.CAMERAS),
+        // Last, so the sections that existed before it keep their rail slots. 放在最后，此前已有的分区保持原有的侧栏位置。
+        LIVE("screen.sparkdlc.tablet.tab.live", false, TabletFeature.LIVE);
 
         private final String translationKey;
         private final boolean requiresMeetingFeatures;

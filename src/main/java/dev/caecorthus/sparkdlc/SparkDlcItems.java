@@ -145,6 +145,7 @@ import dev.caecorthus.sparkdlc.role.killer.witchmaiden.PoisonAppleItem;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherRules;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.WitherGoheiItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoLightstickItem;
+import dev.caecorthus.sparkdlc.role.neutral.koko.KokoSplitScreenItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.gun.ShriekGunItem;
@@ -930,6 +931,7 @@ public final class SparkDlcItems {
     public static final Identifier HANNA_HANDKERCHIEF_ID = HannaRules.HANDKERCHIEF_ID;
     public static final Identifier ROPE_ID = RopeRules.ITEM_ID;
     public static final Identifier KOKO_LIGHTSTICK_ID = KokoRules.LIGHTSTICK_ID;
+    public static final Identifier KOKO_SPLIT_SCREEN_ID = KokoRules.SPLIT_SCREEN_ID;
     public static final Identifier PLANNER_TASK_SLIP_ID = PlannerRules.TASK_SLIP_ID;
     public static final Identifier SPHINX_HAO_HAND_GUN_ID = SphinxHaoRules.HAND_GUN_ID;
     public static final Identifier SPHINX_HAO_FIST_AMMO_ID = SphinxHaoRules.FIST_AMMO_ID;
@@ -1098,6 +1100,7 @@ public final class SparkDlcItems {
     private static Item powerAscender;
     private static Item staticRopeDeployer;
     private static Item noose;
+    private static Item kokoSplitScreen;
 
     private static boolean roleItemsRegistered;
 
@@ -1680,6 +1683,15 @@ public final class SparkDlcItems {
                 NOOSE_ID,
                 new NooseItem(NooseItem.createSettings())
         );
+        // 泽渡可可's Split Screen (owner 2026-12-04), appended after every existing item so earlier raw ids keep their
+        // order. maxCount(1), any holder may slip it to another player.
+        // 泽渡可可的小分屏（所有者 2026-12-04），追加在所有既有物品之后，保持既有 id 顺序不变。maxCount(1)，任何持有者都能把它
+        // 塞给另一名玩家。
+        kokoSplitScreen = Registry.register(
+                Registries.ITEM,
+                KOKO_SPLIT_SCREEN_ID,
+                new KokoSplitScreenItem(KokoSplitScreenItem.createSettings())
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1781,6 +1793,13 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return kokoLightstick;
+    }
+
+    public static Item kokoSplitScreen() {
+        if (kokoSplitScreen == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return kokoSplitScreen;
     }
 
     public static Item defenseVial() {

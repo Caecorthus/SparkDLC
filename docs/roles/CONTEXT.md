@@ -118,12 +118,16 @@ for a win and joins the winning side if it is alive at round end.
 It also adds Schrödinger's Cat (`sparkdlc:schrodingers_cat`, 薛定谔之猫, contributed in PR #182), a neutral drawn at
 any player count that never wins or blocks a win; the first death that really commits on it (after every protection)
 turns it, 3 s later and where it fell, into its killer's side: Bewitched, Insider, plain killer or a random police role.
-It also adds 泽渡可可 Sawatari Koko (`sparkdlc:koko`, contributed in PR #223 and rebuilt in review), a neutral streamer
-drawn at any player count with fake tasks, a mana pool on the Murderous Witch's regeneration, and one neutral master
-key: her shared ability key (G) spends 60 mana on a 20 s stream (10 traffic per second, her held instinct key outlines
-every other player, everyone sees her through walls for the first 10 s, half sprint drain), a right-click on a corpse
-streams it once (the body glows for everyone for 50 s, +100 traffic), her shop sells one lightstick for 100 traffic,
-1000 traffic keeps Speed III on her, and she wins alone when she is live with 1500 traffic. She blocks nobody else's win.
+It also adds 泽渡可可 Sawatari Koko (`sparkdlc:koko`, contributed in PR #223, rebuilt in review and reworked on the
+owner spec of 2026-12-04), a neutral streamer drawn at any player count with fake tasks, a mana pool on the Murderous
+Witch's regeneration (+20 per task), 50 coins per task and one neutral master key: her tablet's LIVE section or her
+shared ability key (G) spends 60 mana on a stream, one random server-run minigame (snake, pong or crossing) that pays
+traffic per living Split Screen holder (100 each on success, 200 when the single-use lightstick made it hard, 50 on
+failure; success also lets her held instinct key show everyone for 15 s); a right-click on a corpse streams it once
+(the body glows for everyone for 50 s, +100 traffic, +20 mana); her shop sells the Split Screen (25 coins; holders
+watch her streams in a small window and her instinct key outlines them) and the lightstick (200 traffic); half the
+win threshold unlocks a Speed III she switches with Role Skill 2, and she wins alone, live or not, while alive with
+players / 4 × 100 + 500 traffic. She blocks nobody else's win.
 It also adds the Magician (`sparkdlc:magician`, 魔术师, merged from main), a killer whose recorded puppet replays
 its actions disguised as a chosen player.
 It also adds the Dominator (`sparkdlc:dominator`, 支配者, contributed in PR #192), a killer whose shared ability key
@@ -1821,8 +1825,11 @@ Current build baseline:
   side and the transform gate), the spectre and transformation (`SchrodingersCatService`) and the settlement exclusion
   (`SchrodingersCatSettlement`). Its mixins live in `mixin/role/neutral/cat/`; the trait swap asks
   `SparkTraitsApi.replaceTraitsIneligibleForCurrentRole` directly. No client code.
-- `role/neutral/koko/`: 泽渡可可 Sawatari Koko (`sparkdlc:koko`, color `0xB5AFE2`), contributed in PR #223 and
-  rebuilt in review on the Hanna model (owner spec and decisions 2026-11-13); every number lives in `KokoRules`.
+- `role/neutral/koko/`: 泽渡可可 Sawatari Koko (`sparkdlc:koko`, color `0xB5AFE2`), contributed in PR #223, rebuilt
+  in review on the Hanna model (owner spec and decisions 2026-11-13) and reworked on the owner spec of 2026-12-04 (the
+  stream became a server-run minigame paid per Split Screen holder, the win no longer needs a stream, Speed III became
+  a switch, coins and the Split Screen were added, the lightstick became single use); every number lives in
+  `KokoRules`, the minigames' in `live/KokoLiveRules`.
   - Registration: a SparkFactionAPI neutral (Wathe-native NEUTRAL, FAKE mood so she has fake tasks, 10 s
     `maxSprintTime`, no round clock, no appearance condition) registered after 二阶堂希罗, before 规划大师 and the
     Insider (which stays last), and guessed in the neutral block after the Lost Soul. Drawn by Wathe's neutral pass;
@@ -1830,70 +1837,243 @@ Current build baseline:
     and `koko()`. She is a Witch Trial girl (`OtherWitchRoles`), so the Grand Witch's held instinct shows her in the
     other-witch colour.
   - Mana without witch skills: a mana role in `WitchManaRules` (`isManaRole`) on the Murderous Witch's natural
-    regeneration (owner 2026-11-13): 0 at the deal, 1 per 40 ticks, natural cap 150, `taskReward` 0, `killReward` 0.
-    She is not in `isRegisteredSkillRole`, never gets an active witch skill and never appears in the
+    regeneration (owner 2026-11-13): 0 at the deal, 1 per 40 ticks, natural cap 150, `killReward` 0; since 2026-12-04
+    `taskReward` is `KokoRules.TASK_MANA` (20 per completed fake task, like Hanna; like every task reward it may pass
+    the natural cap). She is not in `isRegisteredSkillRole`, never gets an active witch skill and never appears in the
     `gui.sparkdlc.skills` panel; the shared mana HUD row shows her pool because it reads only `hasManaSystem()`.
-  - Go live (`KokoFeatureService` registers the empty C2S `sparkdlc:use_koko_stream`, the replay formatter, shop,
-    key, win, the corpse interaction, the world tick and lifecycle): `KokoStreamService.tryGoLive` gates through the
-    pure `KokoRules.streamVerdict` (real role, ACTIVE round, alive and not spectating, not swallowed, stunned or
-    role-skill blocked, not already live, ready; then Fear, which sends Grand Witch's "skill blocked" line; then 60
-    mana, else `message.sparkdlc.koko.no_mana`), spends the mana, starts the 20 s stream, pays the first second of
-    traffic and puts vanilla Glowing on her for 10 s (how everyone sees her through walls; the Nikaido Hiro
-    precedent). The world tick pays 10 traffic at 1 s to 19 s (`KokoRules.pulseDue`, never on the end tick: 20
-    payments, 200 per stream), so every payment lands at least 1 s before the stream ends: Wathe's win check and this
-    world tick run in no fixed order, and the check sees the traffic in the same tick or the next, live either way.
-    A swallowed Koko or one inside a Rift Gate earns nothing and cannot win. Death, a role change or the round's end stops the stream. The 45 s cooldown
-    starts when the stream ends (the Hanna float rule).
+  - Coins (`KokoEconomyService`, 2026-12-04): Wathe's `TaskComplete` fires for her fake tasks and pays
+    `KokoRules.TASK_COINS` (50) through `PlayerShopComponent.addToBalance` (so the income record and the Snowball trait
+    see ordinary income), only to a living Koko of an ACTIVE round in survival who is not a restricted Wraith and not
+    an Impostor (the Impostor trait pays its holder's task income itself; #189: no double pay). It is her only coin
+    income: she is not a `RoleEconomyRules` money role and, as a Wathe-native neutral, gets neither the killer passive
+    income nor the custom-faction compensation. `CanSeeMoney` (`KokoShopService.moneyVisibility`) answers ALLOW for a
+    living Koko and DENY for any other Koko (dead, or outside a running round), so Wathe's fallback never shows coins
+    through her shop (the Saint, Noa and Hanna precedent); everyone else gets no answer.
+  - Hub (`KokoFeatureService`, from `RoleEvents`): registers the four C2S payloads (`use_koko_stream`,
+    `koko_live_input`, `koko_live_close`, `koko_speed_toggle`; receivers act on the server thread) and the three S2C
+    types (`koko_live_open`, `koko_live_frame`, `koko_live_end`; the client registers their receivers), then, in order,
+    the replay formatter, shop, economy, key, win, live sessions and the corpse / world-tick service. `RoleAssigned`
+    runs `KokoStreamService.clear` (abort her session, clear the component, take back her Speed III) and starts the
+    60 s opening stream cooldown (`INITIAL_COOLDOWN_TICKS`) for a drawn Koko; Wathe's `ResetPlayer` runs the same clear
+    without the cooldown.
+  - Live stream (`KokoLiveService`; sessions in memory, one per streamer UUID with a wrapping int session id, dropped
+    at `SERVER_STOPPING`): the tablet's LIVE section and her shared ability key (G) both send the empty
+    `use_koko_stream`. `tryGoLive` gates through the pure `KokoRules.streamVerdict` (real role, ACTIVE round, alive and
+    not spectating, not swallowed, stunned or role-skill blocked (`KokoStreamService.isControlled`), not live (component
+    flag or a session), stream cooldown ready, all silent; then Fear, which sends Grand Witch's "skill blocked" line;
+    then 60 mana, else `message.sparkdlc.koko.no_mana`). A client that cannot receive `koko_live_open` is refused
+    before anything is spent; `spendMana` re-checks the balance. Start: hard = her cheered mark, consumed by
+    `KokoComponent.startLive`; a uniformly random `KokoLiveGameKind` from her RNG; `KokoLiveGame.create(kind, hard,
+    seed)`; `koko_live_open` (session id, first frame) to her only; a beacon cue only she hears (going live no longer
+    exposes her); replay `stream_start`. Input (`koko_live_input`) counts only from the session's own streamer with the
+    matching id: both masks cut to `KokoLiveInput.ALL`, the latest held mask kept, pressed edges ORed until the next
+    tick applies them once. `END_SERVER_TICK`, per session: ABORTED when the round is not ACTIVE, she is dead, no
+    longer a Koko, swallowed, an alive spectator (pulled into a Rift Gate), or her component names another session
+    (`mayContinue`); else apply the input, `serverTick()`, and send `koko_live_frame` to her and every viewer (each
+    send gated by `canSend`). A game still RUNNING after `KokoRules.STREAM_MAX_TICKS` (120 s; coordinator
+    2026-12-04, so she cannot hold a Crossing stream open on the sidewalk) counts as a FAILURE. An outcome other than
+    RUNNING settles: `KokoRules.trafficFor(outcome, n, hard)` with n = split-screen holders alive at
+    settlement pays n × 100 on SUCCESS (n × 200 when hard, `HARD_SUCCESS_MULTIPLIER`) and n × 50 on FAILURE (hard does
+    not change it), so a stream with no holder pays nothing; SUCCESS also opens the 15 s "see everyone" window
+    (`startInstinctAll`, `INSTINCT_ALL_TICKS`); a level-up or bass cue for her; the Speed III unlock check.
+    `koko_live_close` from her matching session ends it as CLOSED; a disconnect (`ServerPlayConnectionEvents.DISCONNECT`,
+    run on the server thread) ends it as ABORTED for the viewers only; a streamer missing from the player list is the
+    ABORTED backstop. `finish` is the one end path: drop the session, `endLive` (the 30 s `COOLDOWN_TICKS` from that
+    tick, a later forced ready tick kept), an action-bar line to her
+    (`message.sparkdlc.koko.live.success|failure|closed|aborted`), `koko_live_end` (result byte `RESULT_SUCCESS` 0,
+    `RESULT_FAILURE` 1, `RESULT_CLOSED` 2, `RESULT_ABORTED` 3, and the traffic paid) to her and that tick's viewers,
+    replay `stream_end`. One chance per stream: the first failure ends it. CLOSED and ABORTED pay nothing; all four
+    ends start the cooldown. While live she cannot corpse-stream or use a lightstick.
+  - Viewers (`KokoLiveService.viewers`, recomputed every tick from the streamer's world): every living split-screen
+    holder (`KokoSplitScreenService.isHolder`) and every spectator that is not a living participant
+    (`isSpectator() && !isPlayerPlayingAndAlive`: a dead participant or a spectator-mode player), never the streamer
+    herself (she has the full screen). A holder who loses the item stops receiving frames on the next tick. Viewers get
+    only the frame and end packets, never her component.
+  - Minigames (`live/`, common, pure Java with no world access; `KokoLiveGame` draws every random choice from a
+    `SplittableRandom` seed, so a seed replays the same game): 20 sim ticks per second; normal advances 1 sim tick
+    per server tick, HARD 3 every 2 (an accumulator: `NORMAL_ACCUMULATION` 2, `HARD_ACCUMULATION` 3, 2 per sim tick),
+    so everything, the move cooldown included, runs 1.5x; a 30-sim-tick warm-up before the snake moves or the first
+    serve. `KokoSnakeGame`: 8x8 grid, length 4 heading right, one step per 6 sim ticks, a 2-turn buffer (a reversal
+    is ignored), one bean on a random free cell, +1 length and progress per bean, goal 12 (hard 18); wall or self =
+    FAILURE, a full grid = SUCCESS. `KokoPongGame`: a 64 x 80 field, her paddle at the bottom (held LEFT / RIGHT), a
+    slower top opponent that reacts late and aims with a random error; the serve leaves the centre downwards at 18-38
+    degrees from vertical (past a paddle left in the middle), the hit position sets the bounce (up to 55 degrees), each
+    hit speeds the ball 5% up to 2.4; past the top = +1 and a new serve after 20 sim ticks, past the bottom = FAILURE;
+    goal 3 (hard 5). `KokoCrossingGame`: 7 lanes between the start sidewalk (row 8) and the far one (row 0), each a
+    ring of 24 cells over a 15-cell road with its own random direction, speed (0.05-0.12 cells per sim tick) and 1-3
+    cars, every gap long enough to keep her column free for 24 sim ticks (no lane is ever closed); UP / DOWN moves one
+    row, then 10 sim ticks (0.5 s, normal) before the next move, presses in between dropped; the far sidewalk = +1
+    and back to the start; a car over her column in her lane = FAILURE; goal 2 (hard 3). Contract types:
+    `KokoLiveGameKind` (SNAKE 0, PONG 1, CROSSING 2, explicit wire ids, never `ordinal()`; `translationKey()` =
+    `hud.sparkdlc.koko.live.game.<name>`), `KokoLiveInput` (UP 1, DOWN 2, LEFT 4, RIGHT 8, ALL 15),
+    `KokoLiveOutcome` (RUNNING, SUCCESS, FAILURE), and the sealed `KokoLiveFrame` (one record per kind; wire: kind
+    byte, hard, progress byte, goal byte, then the kind's fields, velocities included for client extrapolation;
+    `read` throws a `DecoderException` on an unknown kind or an out-of-range field, which drops the connection).
+  - Split Screen (`KokoSplitScreenItem`, `sparkdlc:koko_split_screen`, `maxCount(1)`; registered in `SparkDlcItems`
+    after every existing item so earlier raw ids keep their order, accessor `kokoSplitScreen()`, listed after the
+    lightstick in the creative tab, model and texture `item/koko_split_screen`; `SparkDLC` puts both Koko items in
+    NoellesRoles' hidden equipment registry, so neither shows in hand). `KokoSplitScreenService`: a holder is a living
+    participant (`SparkPlayers.isLivingParticipant`) other than a Koko with the item anywhere in the inventory (main,
+    armour, off hand); holders multiply her stream's payout, watch it and are outlined by her instinct key.
+    `useOnEntity` on a player: the client answers CONSUME (no swing, no prediction); the server runs `give`:
+    `KokoRules.giveVerdict` (the giver a living, unswallowed participant of an ACTIVE round, any holder, Koko or not,
+    else a silent refusal; the target a different living, unswallowed participant, not a Koko, not already holding
+    one, with a free slot among the first 9). Every target refusal shows the giver the same
+    `message.sparkdlc.koko.split_screen.refused`, so it never says which. On GIVE one copy goes to a free hotbar slot
+    (`ShopEntry.insertStackInFreeSlot`), the giver's stack shrinks, the giver alone hears a soft pickup cue and reads
+    `split_screen.given` with the target's name, the target reads only the anonymous `split_screen.received`, replay
+    `split_screen`; the server answers CONSUME too, so nobody sees an arm swing.
+  - Holders and the keyed instinct: the world tick (`KokoStreamService.tick`, `END_WORLD_TICK` every
+    `SPLIT_SCREEN_REFRESH_TICKS` = 10) counts the holders once per world and only when a living Koko is in it, stores
+    them on each living Koko's component (synced only on change) and empties them for anyone else; for a living Koko
+    it also checks the Speed III unlock and re-applies Speed III while it is on; it drops a live flag no session backs
+    any more (a server restart, a lost session). `idle()` lets it skip everyone without Koko state. The client
+    `KokoInstinctHooks` answers `withKeybind(OUTLINE_COLOR, OUTLINE_PRIORITY)` (90), never `always`, for every target in
+    `splitScreenHolders()` while she is a living, unswallowed Koko, and for every other living player while
+    `isInstinctAll` (15 s after a success); target gates: alive, not spectating or creative, not invisible (to her), not
+    swallowed, not trait-hidden (`SparkTraitsApi.isInstinctHidden`). It is an ordinary keyed instinct, so Fear, the
+    Control Expert Disruptor, the instinct toggle and every `skip()` or higher answer still hide it; nobody sees her
+    through walls because of her stream.
+  - Lightstick (`KokoLightstickItem`, `sparkdlc:koko_lightstick`, `maxCount(1)`, hidden equipment, single use since
+    2026-12-04): a right-click by a living Koko of an ACTIVE round who is not live and not yet cheered
+    (`KokoRules.lightstickUseDenial`, applied on both sides to synced state so her client never swings for a refused
+    use; refusals `message.sparkdlc.koko.lightstick.unavailable|live|already_cheered`) consumes it
+    (`decrementUnlessCreative`) and sets the cheered mark (`KokoComponent.cheer`), with a pling only she hears,
+    `lightstick.cheered` and replay `lightstick`. The mark makes her next stream hard (doubled success traffic, the
+    1.5x clock and the higher goals) and is consumed when that stream starts. Nobody else can use it. Tooltips
+    `item.sparkdlc.koko_lightstick.tooltip.usage` and `.single_use`.
   - Corpse stream (`KokoStreamService`, `UseEntityCallback` in phase `sparkdlc:koko_corpse_stream` after the default
-    phase, so every lock guard has already refused a locked player; main hand, a Wathe `PlayerBodyEntity`): no mana,
-    vanilla Glowing for 50 s (everyone sees it) on the clicked body and on up to 2 more within 5 blocks of it
-    (`corpseCluster`, PR #9: hittable, targetable, not yet streamed, one per dead player, the clicked body first), +100
-    traffic each and the 45 s shared cooldown, once per dead player per Koko (`corpseKey`: the body's player UUID, kept in her component, so a repeated feigned death pays
-    once). `KokoRules.corpseVerdict`: role, round, control and aim gates (`canHit`, which NoellesRoles turns off for a
-    Scavenger-hidden body, `CanTargetBody` and line of sight; vanilla checked the range) pass the click on; Fear, a running stream, the
-    cooldown and a cluster with nothing left to stream each refuse with their own action-bar line. A fake body is streamed like a real one,
-    so the stream never reveals a feigned death. Her own client answers SUCCESS for a body so the same click never
-    also uses the held item; it predicts nothing else.
-  - Speed and win (PR #9): both thresholds come from the synced round roster (`GameWorldComponent.getAllPlayers`), so
-    the server and her HUD agree: `KokoRules.winTraffic` = players / 4 (integer division) × 100 + 500 (PR #10; 700 with 8 players, 800 with 12),
-    `speedTraffic` = half of it. Reaching
-    `speedTraffic` gives her an infinite ambient Speed III, kept when traffic is spent; `KokoStreamService.clear` (role
-    assignment, `ResetPlayer`) removes exactly that effect, and Wathe's reset clears every effect at the round's end. `KokoWinService` runs in phase `sparkdlc:koko_stream_win`, ordered after the
-    Fiend's and the Charon's phases and before `Event.DEFAULT_PHASE` (a default-phase `block()` from the Murderous
-    Witch or the witch faction would otherwise hide it): alive, not swallowed or spectating, live and `winTraffic`
-    (`KokoRules.wins`) is `neutralWin(koko)`; anything else is `null`, so she never blocks another side.
-  - Stamina (`KokoStaminaService`, `mixin/role/neutral/koko/KokoSprintDrainMixin`): the Discoverer's capture/rewrite pair around
-    Wathe's stamina tick with multiplier 0.5, gated to her exact role while live; server authority, and her own client
-    predicts from the owner-synced component.
-  - Shop (`KokoShopService`): exactly one entry, the lightstick, a 0-coin `TOOL` row with stock 1 whose `onBuy`
-    charges 100 traffic on the server (the Riftwalker Rift Gate pattern; refunded when the hotbar insert fails), a
-    deny-only `ShopPurchase.BEFORE` for the readable refusal, SparkTraits entries preserved across the rebuild, and
-    `CanSeeMoney` DENY for her (she earns and holds no coins). `client/text/ShopCurrencyTexts` labels the price.
-    `KokoLightstickItem` (`sparkdlc:koko_lightstick`, `maxCount(1)`, never consumed, any holder): Speed II for 10 s,
-    doubled stream traffic for those 10 s for a living Koko, then a 30 s vanilla item cooldown
-    (`RoleItemCooldownNominals`). No knife and no lockpick (owner 2026-11-13); kills pay nothing.
+    phase, so every lock guard has already refused a locked player; main hand, a Wathe `PlayerBodyEntity`): no mana
+    spent; only the clicked body gets vanilla Glowing for 50 s (everyone sees it); she gains +20 mana
+    (`KokoRules.corpseManaGain`: never past her natural cap `WitchManaRules.naturalCap`, nothing at or above it) and
+    +100 traffic, and the corpse stream's own 30 s cooldown starts (`CORPSE_COOLDOWN_TICKS` on `corpseReadyTick`,
+    independent of the stream cooldown and of the forced-cooldown store; ready at the deal). Once per dead player per
+    Koko (`corpseKey`: the body's player UUID, kept in her component, so a repeated feigned death pays once).
+    `KokoRules.corpseVerdict`: role, round, control and aim gates (`canHit`, which NoellesRoles turns off for a
+    Scavenger-hidden body, `CanTargetBody` and line of sight; vanilla checked the range) pass the click on; Fear, a
+    running stream (`message.sparkdlc.koko.corpse.live`), the corpse cooldown (`corpse.cooldown`) and an already
+    streamed corpse (`corpse.already`) each refuse with their own action-bar line, and a refusal still consumes the
+    click. A fake body is streamed like a real one, so the stream never reveals a feigned death. On success the players
+    around her hear a cue, she reads `corpse.streamed` (traffic and mana gained), replay `corpse_stream`, and the Speed
+    III unlock is checked. Her own client answers SUCCESS for a body so the same click never also uses the held item;
+    it predicts nothing else.
+  - Speed and win: both thresholds come from the synced round roster (`GameWorldComponent.getAllPlayers`, PR #9), so
+    the server and her HUD agree: `KokoRules.winTraffic` = players / 4 (integer division) × 100 + 500 (PR #10; 700
+    with 8 players, 800 with 12), `speedTraffic` = half of it. Holding `speedTraffic` unlocks Speed III for the rest
+    of the round (`KokoComponent.unlockSpeed`, `message.sparkdlc.koko.speed.unlocked`; spending traffic never locks it
+    again), checked by the world tick, after every stream settlement and corpse stream, and before a toggle. It starts
+    off: her Role Skill 2 key (N, `SecondaryAbilityRegistry` in `KokoClient`) sends the empty `koko_speed_toggle`,
+    which `KokoSpeedService.toggle` gates through `KokoRules.speedToggleVerdict` (a living, uncontrolled real Koko in
+    an ACTIVE round, silent; then Fear; then the unlock, else `speed.locked` with the threshold) and flips: on = an
+    infinite ambient Speed III (amplifier 2, no particles, icon shown; skipped when she already has an infinite Speed of
+    at least that level), off = `removePermanentSpeed`, which removes only that exact effect (infinite, amplifier 2,
+    ambient), so a Speed from anything else is left alone: vanilla keeps a weaker-but-longer Speed as a hidden layer and
+    `removeStatusEffect` drops the whole stack, so it reads the stack back through the effect's NBT (`hidden_effect`),
+    takes her layer out wherever it sits and re-adds the others weakest first; `speed.on` / `speed.off` on the action bar.
+    `KokoStreamService.clear` (role assignment, `ResetPlayer`) removes it too, and Wathe's reset clears every effect
+    at the round's end. `KokoWinService` runs in phase `sparkdlc:koko_stream_win`, ordered after the Fiend's and the
+    Charon's phases and before `Event.DEFAULT_PHASE` (a default-phase `block()` from the Murderous Witch or the witch
+    faction would otherwise hide it): alive, not swallowed or spectating (a Rift Gate occupant) and `winTraffic`
+    (`KokoRules.wins`; live or not since 2026-12-04) is `neutralWin(koko)`; anything else is `null`, so she never
+    blocks another side.
+  - Removed on 2026-12-04, with nothing left behind: the 10 s vanilla Glowing on going live, the 20 s stream with its
+    10 traffic per second (`KokoRules.pulseDue`), the instinct showing everyone for the whole stream, the half sprint
+    drain while live (`KokoStaminaService` and `mixin/role/neutral/koko/KokoSprintDrainMixin`, whose
+    `sparkdlc.mixins.json` entry went with it), the corpse cluster (`corpseCluster`, up to 3 bodies within 5 blocks),
+    the cooldown shared by both streams (45 s), and the reusable lightstick (Speed II and doubled traffic for 10 s, a
+    30 s item cooldown that had a `RoleItemCooldownNominals` entry). Her 10 s `maxSprintTime` stays.
+  - Shop (`KokoShopService`): rebuilt on both sides from the exact synced role (`KokoParticipation.isKoko`), SparkTraits
+    entries captured first and restored after (`TraitShopEntries`). Two entries: the Split Screen, a normal Wathe coin
+    `TOOL` row for `SPLIT_SCREEN_PRICE` (25) through the Charisma discount (`SparkTraitsApi.discountShopEntryForCharisma`),
+    no stock limit, Wathe's default purchase into a free hotbar slot; and the lightstick, a 0-coin `TOOL` row whose
+    `onBuy` (`buyLightstick`) charges `LIGHTSTICK_PRICE` (200) traffic on the server (the Riftwalker Rift Gate pattern;
+    refunded when the hotbar insert fails), with a deny-only `ShopPurchase.BEFORE` for the readable refusal
+    (`KokoRules.lightstickDenial`, in order: not a living participant, already cheered, already holding a lightstick,
+    full hotbar, not enough traffic; `shop.error.sparkdlc.koko.*`). `client/text/ShopCurrencyTexts` labels the
+    lightstick's price (`gui.sparkdlc.shop.traffic_price`); Wathe labels the Split Screen. No knife and no lockpick
+    (owner 2026-11-13); kills pay nothing.
   - Key (`KokoKeyService`): one `noellesroles:neutral_master_key` per living final Koko at `ON_FINISH_INITIALIZE`, and
     a SparkWitch-owned `DoorInteraction` listener on both sides (train doors and key-locked room doors, 10 s key
     cooldown) that reuses `InsiderDoorRules.masterKeyDoorResult`, so her doors do not depend on SparkStrength.
-  - State: `KokoComponent` (`sparkdlc:koko_player`, `NEVER_COPY`, appended last in the CCA list) keeps her traffic,
-    three absolute world ticks (stream end, ready, lightstick doubling end) and the streamed body UUIDs in NBT. Sync is
-    owner-only (traffic, stream end, ready), counted down against the client world clock. `RoleAssigned` clears it and
-    starts the 60 s opening cooldown for a drawn Koko; Wathe's `ResetPlayer` clears it. The forced-cooldown store
-    `sparkdlc:koko_stream` (store 30) only moves the ready tick later.
-  - Deny lists: `use_koko_stream` has its row in SparkFactionAPI's payload policy table with Tono Hanna's cells (denied
-    under the stun, a Seeker session, a Rift Gate, Fear, the Knight duel, SparkStrength's Taotie daze and the opening
-    safe time).
-  - Tablet: none of hers. SparkStrength gives every round role its free tablet and resolves channels from identity on
-    the server, so she reaches only the public proximity channel (owner 2026-11-13: no channel she has no right to).
-  - Replay (`KokoReplay`, skill events under the role id): `stream_start`, `stream_end`, `corpse_stream` (the dead
-    player's UUID is stored in the event data; `corpse_stream_unknown` without one) and `lightstick` (whoever used it).
-  - Client (`client/role/neutral/koko/`, presentation only): the two role-owned HUD rows (traffic against `winTraffic`, and the stream line:
-    live, cooling, needs mana, ready), the keyed instinct outline of the other living players while she is live
-    (`KokoInstinctHooks`, `withKeybind`, priority 90, never `always`), and the mood flag `hud/mood_flag/koko.png`; the
-    ability key sends the empty payload with no prediction.
-  - Lang: `role`/`announcement`/`game.win` keys for `koko` and `sparkdlc.koko`, `tip.letter.koko.tooltip1`-`6`,
-    `hud.sparkdlc.koko.*`, `message.sparkdlc.koko.*`, `gui.sparkdlc.shop.traffic_price`,
-    `shop.error.sparkdlc.koko.*`, the lightstick name and tooltips, and the five `replay.skill.sparkdlc.koko.*` keys.
+  - State: `KokoComponent` (`sparkdlc:koko_player`, `NEVER_COPY`, in the CCA list after 二阶堂希罗's two and before
+    the Criminal Reasoner's). Server state: traffic; the live flag and session id (`KokoLiveService` owns the session
+    itself); three absolute world ticks (stream ready, corpse-stream ready, end of the "see everyone" window); the
+    cheered mark; the Speed III unlock and its switch; the holder set last counted; the streamed corpses (server only).
+    Sync is owner-only (`shouldSyncWith` = her) and carries everything but the streamed corpses (traffic, live, session
+    id, the three ticks, cheered, unlocked, on, the holder UUIDs, at most 256; `applySyncPacket` rejects a larger
+    count); her HUD, tablet LIVE page and instinct outline read the getters and count the ticks down against the
+    client world clock (the Noa precedent). NBT keeps traffic, the three ticks, cheered, unlocked, on and the streamed
+    corpses; not the live flag or session id (a disconnect aborts the session) nor the holders (recounted within half
+    a second). The forced-cooldown store `sparkdlc:koko_stream` (store 30) only moves the stream ready tick later.
+  - Payloads and policy (records in `role/neutral/koko/net/`; rows in `config/payload-policy/actions.tsv`, generated
+    into `net/policy/GeneratedPayloadPolicy`): `use_koko_stream` keeps Tono Hanna's cells (denied under the opening safe
+    time, the stun, a Seeker session, a Rift Gate, Fear, the Knight duel's primary and the Taotie daze);
+    `koko_speed_toggle` (owner 2026-12-04) has the same cells except DUEL_PRIMARY, which allows skill key 2 (N) by that
+    column's rule; `koko_live_input` (`sessionId`, `held`, `pressed` bytes) and `koko_live_close` (`sessionId`) are
+    allowed in every profile (closing must always work; input only reaches her own running session, which ends on
+    death, a role change, the round's end or a swallow). The S2C `koko_live_open` (session id, first frame; streamer
+    only), `koko_live_frame` (session id, frame; every server tick) and `koko_live_end` (session id, result byte,
+    traffic) are not in the C2S table. Neither names the streamer: a living Split Screen holder must not learn from the
+    wire who Koko is; her own client recognises its session id from `koko_live_open`
+    (`KokoLiveClientState.isOwnSession`). The corpse stream and the Split Screen hand-over have
+    no payload: they are vanilla right-clicks.
+  - Tablet LIVE section (owner spec 2026-12-04): `TabletFeature.LIVE` (`"live"`, wire 5, after CAMERAS' 4), granted by
+    `TabletChannelResolver.features` to an alive player whose real round role is Koko (a disguise never counts), and
+    `TabletUiSession.Section.LIVE` (`screen.sparkdlc.tablet.tab.live`, no meeting features) appended last so the older
+    sections keep their rail slots. The bit rides the existing feature mask, so the `TabletSnapshot` wire format did
+    not change. She still gets SparkStrength's free tablet like every round role, and channels still come from identity
+    on the server, so she reaches only the public proximity channel (owner 2026-11-13: no channel she has no right
+    to). Client: `client/tablet/screen/TabletLivePage` (registered in `TabletScreen`) and the stateless
+    `TabletLivePainter`: a status card (mana against 60, the stream's state, the cheered mark, the split-screen viewer
+    count) read from her owner-synced component and shared mana every tick and frame (nothing from the snapshot but the
+    bit), the three games with their normal and hard goals (`KokoLiveGame.create(...).goal()`), the payout rule, and a
+    start button that sends `UseKokoStreamC2SPayload`, the ability key's request; it looks disabled while she is live,
+    cooling or short of mana, shows "going live" for 1 s after a press, and the server re-checks everything. On
+    success `koko_live_open` replaces the tablet screen with her live screen. Rail glyph `TabletIcons.broadcast`, accent
+    `TabletTheme.LIVE` (her lavender over a deeper violet).
+  - Replay (`KokoReplay`, skill events under her role id with plain data only, so each viewer reads their own
+    language): `stream_start` (game wire id and hard: `stream_start` / `stream_start_hard`, `stream_start_unknown`
+    without a known game), `stream_end` (result byte and traffic: `stream_success` / `stream_failure` /
+    `stream_closed` / `stream_aborted`; an event without a result, recorded before the rework, reads as the plain
+    `stream_end`), `corpse_stream` (the dead player's UUID in the data; `corpse_stream_unknown` without one),
+    `lightstick`, and `split_screen` (whoever gave it as the actor, the receiver as Wathe's target;
+    `split_screen_unknown` without one; under her role id because it is her item).
+  - Client (`client/role/neutral/koko/`, presentation only; `KokoClient.init` from `SparkDLCClient`): one
+    confirmed-server `HudRenderCallback` draws `KokoStreamHud` (pure `KokoStreamHudRules`: owner-only bottom-right
+    rows in the Fiend Dash corner layout, top to bottom: traffic against `winTraffic`; the stream (live · game,
+    cooling, needs 60 mana, ready with the G key); cheered; the "see everyone" countdown; the corpse stream (cooling,
+    ready); split-screen viewers; Speed III (locked until N traffic, off / on with the N key)) and
+    `live/KokoLiveViewerHud` (a 120 x 96 game window on the right edge, vertically centred, under
+    `hud.sparkdlc.koko.live.viewer.title` with a blinking red dot; hidden with F1 and never for her own stream; moved
+    left of the held tablet card through `TabletHeldHud.visible` / `occupiedWidth`, public for it). The three S2C
+    receivers go through `live/KokoLiveClientState` (her own session's game for the HUD row; the latest frame of the
+    one watched stream, dropped on its end packet or after `VIEWER_TIMEOUT_TICKS` (20) client ticks without a frame;
+    reset on disconnect; the client tick counter used for extrapolation): `koko_live_open` opens `live/KokoLiveScreen`
+    (replacing whatever is open, the tablet included), `koko_live_frame` feeds her screen or the viewer window,
+    `koko_live_end` closes her screen without a close request back (`endByServer`) or the window. `KokoLiveScreen`:
+    the game (up to 300 x 210) with LIVE / HARD tags, the game's one-line description, the controls and the close hint,
+    and an End stream button; arrow keys, WASD and her movement bindings become `KokoLiveInput` bits
+    (`live/KokoLiveHeldKeys`: two keys may share a bit, key repeat is not a new press), sent as `koko_live_input` on
+    every press or held-mask change; leaving it any way but the end packet (Esc, the button, another screen, a
+    disconnect) sends one `koko_live_close`; focus loss releases held keys; the game never pauses.
+    `live/KokoLiveRenderer` paints a frame with plain fills inside a rect, for her screen and the viewer window alike:
+    border, "progress / goal", the field fitted with its aspect kept, a slight red tint when hard, moving things
+    extrapolated from the frame's velocities. Plus `KokoInstinctHooks` (above), the ability key (`onAbilityKey`, from
+    `SparkDLCClient`'s ability chain) sending `use_koko_stream` with no prediction, the N key handler, and the mood flag
+    `hud/mood_flag/koko.png`.
+  - Lang: `role`/`announcement`/`game.win` keys for `koko` and `sparkdlc.koko`, `role.desc.koko`,
+    `tip.letter.koko.tooltip1`-`6`, `hud.sparkdlc.koko.*` (corner rows, `live.viewer.title`, `live.progress`,
+    `live.game.snake|pong|crossing`), `screen.sparkdlc.koko.live.*` (her live screen),
+    `screen.sparkdlc.tablet.tab.live[.short]` and `screen.sparkdlc.tablet.live.*` (the tablet page),
+    `message.sparkdlc.koko.*` (no mana, corpse, live results, lightstick, split screen, speed),
+    `gui.sparkdlc.shop.traffic_price`, `shop.error.sparkdlc.koko.*`, the lightstick and Split Screen names and
+    tooltips, and the thirteen `replay.skill.sparkdlc.koko.*` keys. The guidebook page is
+    `guidebook/roles/sparkdlc/koko.json` (Chinese).
+  - Game tests: `KokoRulesGameTest` (pure rules: the payout per holder, the win without a stream, the Speed III
+    unlock, the go-live, corpse, speed-toggle and give verdicts, the lightstick denials) and `KokoLiveGamesGameTest`
+    (fixed seeds: the frame wire round trip, goals per mode, the snake's wall, self and beans up to a win, Pong's idle
+    loss and a tracking win, Crossing's safe sidewalk, move cooldown and the 1.5x hard clock), both listed in the
+    gametest `fabric.mod.json`.
 - `role/neutral/criminalreasoner/`: 犯罪推理学家 Criminal Reasoner (`sparkdlc:criminal_reasoner`, color `0x704B4B`),
   contributed in PR #228 (ported from the Parox NoellesRoles build) and fixed in review; every number lives in
   `CriminalReasonerRules`.
@@ -2019,7 +2199,7 @@ Current build baseline:
     N; allowed for silent Fear, the duel weapon, hypnosis, carry and Vendetta targeting).
   - Gun items (`gun/`): `SphinxHaoHandGunItem` (`sparkdlc:sphinx_hao_hand_gun`, 「“手”枪」, `maxCount(1)`) and
     `SphinxHaoFistAmmoItem` (`sparkdlc:sphinx_hao_fist_ammo`, 「拳头子弹」, stacks of 16), registered last in
-    `SparkDlcItems` (after 规划大师's task slip) and listed after the Koko lightstick in the creative tab. The loaded
+    `SparkDlcItems` (after 规划大师's task slip) and listed after the Koko lightstick and Split Screen in the creative tab. The loaded
     flag is the stable data component `sparkdlc:sphinx_hao_loaded` (`SparkDlcDataComponents.SPHINX_HAO_LOADED`,
     Boolean, persistent and synced, absent = empty, written only by the server's use);
     `allowComponentsUpdateAnimation` is false. Outside `wathe:guns`: no Wathe gun packet, pickup, drop, mood cost or
@@ -2080,7 +2260,8 @@ Current build baseline:
     `SphinxHaoGunArmPoseMixin` (Wathe straight-arm hold, Savior copy) and `SphinxHaoGunEquipMixin` (no re-equip swing
     on use), appended at the end of `sparkdlc.client.mixins.json`.
   - Forced crawl (陆泳): `SphinxHaoCrawlPose` and the common `mixin/role/jiahao/sphinxhao/PlayerEntitySphinxHaoCrawlMixin` (listed
-    right after `role.neutral.koko.KokoSprintDrainMixin`): `PlayerEntity#updatePose` HEAD sets SWIMMING and cancels while
+    right after `role.civilian.discoverer.DiscovererSprintDrainMixin`, since 泽渡可可's sprint-drain mixin that stood
+    between them was removed on 2026-12-04): `PlayerEntity#updatePose` HEAD sets SWIMMING and cancels while
     `SphinxHaoWorldComponent.isCrawling(uuid, world time)`, on the server and the crawler's own client (observers see
     the server-synced pose: vanilla `OtherClientPlayerEntity#updatePose` is an empty override), so pose and hitbox
     agree with no packet; vanilla crawling slows input to sneak speed so no sprint starts, a running
@@ -6541,7 +6722,8 @@ Bewitched. These never include variants merely for being variants, nor the Bewit
 `WitchManaRules.isManaRole` also holds roles outside the witch faction, each by exact role: the Witch Maiden
 (crimson skull mana), the civilian Tono Hanna (PR #212), who starts at `initialMana` 40, gains 20 per task and is
 the only mana role with `canRegenerateNaturally` false, and the neutral 泽渡可可 (PR #223), who shares the Murderous
-Witch's natural cap (150) and default 40-tick interval with no task or kill reward; none is in
+Witch's natural cap (150) and default 40-tick interval, gains 20 per task (owner 2026-12-04) and has no kill reward;
+none is in
 `isRegisteredSkillRole` for it, and the other mana roles' numbers are unchanged.
 
 Witch task money (owner request 2026-10-04, lowered from 50 to 25 on 2026-10-07): `WitchEconomyService.onTaskComplete`
@@ -6801,11 +6983,12 @@ deliberate and kept:
    never touches a running vote window. Like 通灵 it has no item, so SparkFactionAPI's admin `clearCooldown` (held
    item only) does not reach it.
 30. `sparkdlc:koko_stream` (`RoleForcedCooldowns#kokoStream`, PR #223, appended after the Medium's 幽灵的加护):
-   泽渡可可's shared stream cooldown, for the raw role in an ACTIVE round (`KokoStreamService`'s role and round
-   gates). Remaining time counts to the absolute ready tick in `KokoComponent`, so it includes the 60 s opening
-   cooldown and, while she is live, the rest of the stream; the nominal is `KokoRules.COOLDOWN_TICKS` (900). Every
-   write only moves the ready tick later through the syncing `setReadyTick`, so it never shortens and never ends a
-   running stream.
+   泽渡可可's stream cooldown (reworked 2026-12-04), for the raw role in an ACTIVE round (`KokoLiveService`'s role
+   and round gates). Remaining time counts to the absolute ready tick in `KokoComponent`, so it includes the 60 s
+   opening cooldown; while she is live it reads 0, because the cooldown starts when the stream ends. The nominal is
+   `KokoRules.COOLDOWN_TICKS` (600, the 30 s after every end). Every write only moves the ready tick later through the
+   syncing `setReadyTick`, and the end of a stream keeps a later ready tick, so a forced write never shortens and
+   never ends a running stream. The corpse stream's own 30 s cooldown is not a store.
 31. `sparkdlc:criminal_reasoner_reasoning` (`RoleForcedCooldowns#criminalReasonerReasoning`, PR #228, appended
    after 泽渡可可's streams): the Criminal Reasoner's reasoning cooldown, for the raw role in an ACTIVE round. Remaining
    time is the server-tick deadline `CriminalReasonerRuntime` keeps per player, so it includes the 45 s opening

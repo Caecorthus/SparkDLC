@@ -22,6 +22,7 @@
       "dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPairGameTest",
       "dev.caecorthus.sparkdlc.gametest.DualFacedWeaponsGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.koko.KokoLiveGamesGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyHealthGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyHealthSpectatorsGameTest",
       "dev.caecorthus.sparkdlc.gametest.LoneDancerGameTest",
@@ -79,7 +80,8 @@
       "dev.caecorthus.sparkdlc.gametest.ExoskeletonGameTest",
       "dev.caecorthus.sparkdlc.role.killer.phantom.PhantomInvisibilityGameTest",
       "dev.caecorthus.sparkdlc.item.staticrope.StaticRopeGameTest",
-      "dev.caecorthus.sparkdlc.item.noose.NooseGameTest"
+      "dev.caecorthus.sparkdlc.item.noose.NooseGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.koko.KokoRulesGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

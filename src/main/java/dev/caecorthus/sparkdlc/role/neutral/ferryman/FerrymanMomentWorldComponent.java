@@ -31,6 +31,13 @@ public final class FerrymanMomentWorldComponent implements Component {
     private @Nullable UUID owner;
     private final Set<UUID> souls = new LinkedHashSet<>();
     /**
+     * Every soul the moment raised, kept when the tick prunes a fallen one from {@link #souls}: the win names the whole
+     * roster, fallen souls included (owner 2026-12-05). Transient like the rest, so no saved data changes.
+     * 时刻复活过的每一名灵魂；tick 把倒下的灵魂从 {@link #souls} 中剔除时仍保留：胜利按整份名册计，阵亡的也算
+     * （所有者 2026-12-05）。与其余状态一样为瞬时状态，不改变任何存档数据。
+     */
+    private final Set<UUID> raised = new LinkedHashSet<>();
+    /**
      * True once at least one soul was verified alive in Wathe when the moment started; a moment without one is a
      * revival failure and ends without killing the Charon.
      * 时刻开始时至少有一名灵魂被 Wathe 确认存活后为 true；没有任何灵魂的时刻属于复活失败，结束时不处死摆渡人。
@@ -60,6 +67,11 @@ public final class FerrymanMomentWorldComponent implements Component {
         return Set.copyOf(souls);
     }
 
+    /** Every soul the moment raised, standing or fallen. / 时刻复活过的全部灵魂，无论站立或倒下。 */
+    public Set<UUID> raisedSouls() {
+        return Set.copyOf(raised);
+    }
+
     public int soulCount() {
         return souls.size();
     }
@@ -81,6 +93,8 @@ public final class FerrymanMomentWorldComponent implements Component {
         owner = ownerId;
         souls.clear();
         souls.addAll(revived);
+        raised.clear();
+        raised.addAll(revived);
         soulsEverAlive = !souls.isEmpty();
     }
 
@@ -92,6 +106,7 @@ public final class FerrymanMomentWorldComponent implements Component {
         active = false;
         owner = null;
         souls.clear();
+        raised.clear();
         soulsEverAlive = false;
     }
 

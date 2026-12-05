@@ -1,11 +1,14 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.blind.gate;
 
 /**
- * Pure presentation gates for the local Blind (D2, D4, C5, C6). Only OTHER players are gated: the local player is never
- * hidden, and non-player entities (corpses, items, Seeker devices) are environment (C6) and render normally. A
- * perceived player renders even when invisible (D4); an unperceived one never renders at all.
- * 本地盲人的纯展示闸门（D2、D4、C5、C6）。只对其他玩家生效：本地玩家永不隐藏，非玩家实体（尸体、掉落物、搜寻者装置）
- * 属于环境（C6），照常渲染。被感知的玩家即使隐身也会渲染（D4）；未被感知的玩家完全不渲染。
+ * Pure presentation gates for the local Blind (D2, D4, C5, C6). Other players follow perception: a perceived player
+ * renders even when invisible (D4), an unperceived one never renders at all; the local player is never hidden. Since
+ * the owner's decision of 2026-12-02 the Blind sees every block of the map, so a non-player entity (corpse, item, Seeker
+ * device, Partygoer) renders only where the echo reveals it, as its line art did before; static map decoration
+ * (paintings, item frames, display entities) is drawn like the blocks.
+ * 本地盲人的纯展示闸门（D2、D4、C5、C6）。其他玩家遵循感知：被感知的玩家即使隐身也会渲染（D4），未被感知的完全不渲染；
+ * 本地玩家永不隐藏。自所有者 2026-12-02 的决定起盲人能看到地图上的所有方块，因此非玩家实体（尸体、掉落物、搜寻者装置、
+ * 派对客）只在回声显出的地方渲染，与之前其线稿的范围一致；静态地图装饰（画、物品展示框、展示实体）与方块一样始终绘制。
  */
 public final class BlindGateRules {
     private BlindGateRules() {
@@ -19,6 +22,17 @@ public final class BlindGateRules {
      */
     public static boolean hidesEntity(boolean viewActive, boolean otherPlayer, boolean perceived, boolean spectator) {
         return viewActive && otherPlayer && (!perceived || spectator);
+    }
+
+    /**
+     * A non-player entity is kept out of the Blind's frame unless the echo reveals it (a live pulse or a perceived body
+     * reaches its box) or it is static map decoration, drawn like the blocks it hangs on (owner 2026-12-02: the map's
+     * line art is always shown, people and things only through sound).
+     * 非玩家实体不进入盲人画面，除非回声显出了它（有效脉冲或被感知身体触及其碰撞箱），或它是静态地图装饰，与其所依附的方块
+     * 一样绘制（所有者 2026-12-02：地图线稿始终显示，人和物只能靠声音显出）。
+     */
+    public static boolean hidesUnrevealedEntity(boolean viewActive, boolean mapDecoration, boolean revealed) {
+        return viewActive && !mapDecoration && !revealed;
     }
 
     /**

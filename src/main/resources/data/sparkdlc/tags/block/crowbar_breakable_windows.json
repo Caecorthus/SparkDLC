@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "#c:glass_blocks",
+    "#c:glass_panes",
+    "wathe:hull_glass",
+    "wathe:rhombus_hull_glass",
+    "wathe:rhombus_glass",
+    "wathe:golden_glass_panel",
+    "wathe:privacy_glass_panel",
+    "wathe:culling_glass"
+  ]
+}

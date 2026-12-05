@@ -72,6 +72,18 @@ public final class TabletTheme {
      * 杀手破坏：带电的黄色，与杀手红、无人机橙区分，使破坏页无论处于哪个频道都呈现为「列车电力」。
      */
     public static final Accent SABOTAGE = new Accent(0xFFF2C14E, 0xFFFCE7B0, 0xFFC4922A);
+    /**
+     * 泽渡可可's live page: her lavender ({@code B5AFE2}) as the pale tone over a deeper violet base, so a white label on
+     * the start button stays readable.
+     * 泽渡可可的直播页：以她的淡紫色（B5AFE2）为浅色调、更深的紫罗兰为底色，使开播按钮上的白字仍清晰可读。
+     */
+    public static final Accent LIVE = new Accent(0xFF8C7FE0, 0xFFB5AFE2, 0xFF6656C2);
+    /**
+     * The medical shop: clinical mint, bluer than the public channel's open-air green and greener than the door monitor's
+     * cyan, deep enough that the white "Buy" label stays readable.
+     * 医疗商城：诊所薄荷绿，比公共频道的户外绿偏蓝、比房门监控的青色偏绿，底色足够深，使白色“购买”字样清晰可读。
+     */
+    public static final Accent MEDICAL = new Accent(0xFF3FB58A, 0xFFB6EBD3, 0xFF2A8A66);
 
     private TabletTheme() {
     }
@@ -97,6 +109,8 @@ public final class TabletTheme {
             // Granted only with the police network, so the holder is never feature-only; the network's own blue.
             // 只随义警网络授予，持有者不会是“仅功能”；使用该网络自身的蓝色。
             case CAMERAS -> POLICE;
+            case LIVE -> LIVE;
+            case MEDICAL -> MEDICAL;
         };
     }
 

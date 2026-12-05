@@ -49,6 +49,17 @@ public final class LimitedInventoryRows {
         return -1;
     }
 
+    /**
+     * Whether a shop purchase is refused: the buyer is in the limited inventory and holds a stack on the cursor. That
+     * stack has no slot of its own while it is held; a purchase that fills the last shown slot would send it to the
+     * hidden slots 9-26 when the screen closes ({@link LimitedInventoryShopGuard}).
+     * 是否拒绝一次商店购买：买家处于受限物品栏中，且光标上拿着物品堆。被拿着的物品堆没有属于自己的栏位；若购买占满最后一个显示
+     * 栏位，关闭界面时它就会被送进隐藏的 9-26（{@link LimitedInventoryShopGuard}）。
+     */
+    public static boolean refusesPurchase(boolean limitedInventory, boolean cursorHoldsStack) {
+        return limitedInventory && cursorHoldsStack;
+    }
+
     /** First empty second-row slot, or {@code -1}. / 第二行第一个空槽位；没有则返回 {@code -1}。 */
     public static int firstEmptySecondRowSlot(IntPredicate isEmpty) {
         for (int index = SECOND_ROW_START; index < SECOND_ROW_START + ROW_SIZE; index++) {

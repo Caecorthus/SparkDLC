@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.undercover;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
@@ -59,7 +60,7 @@ public final class UndercoverShopService {
                 || buyer.getEquippedStack(EquipmentSlot.HEAD).isOf(mask)) {
             return false;
         }
-        if (!ShopEntry.insertStackInFreeSlot(buyer, mask.getDefaultStack())) {
+        if (!LimitedInventoryDelivery.insertInShownSlot(buyer, mask.getDefaultStack())) {
             return false;
         }
         state.markMaskBought();

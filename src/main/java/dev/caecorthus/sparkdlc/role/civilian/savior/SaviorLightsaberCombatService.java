@@ -2,6 +2,9 @@ package dev.caecorthus.sparkdlc.role.civilian.savior;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.net.SaviorLightsaberIgniteC2SPayload;
@@ -34,6 +37,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -44,6 +48,7 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Server half of the lightsaber: the kill (a full-charge main-hand strike from {@code AttackEntityCallback}, behind
@@ -149,14 +154,15 @@ public final class SaviorLightsaberCombatService {
      * in a living holder's hand ({@link SaviorRules#mayUseWeapons}). Gates in order, like the Swordfish and the
      * Ceremonial Sword: the trait weapon gate, cooldown and charge, an ordinary living survival target, the
      * {@code SparkFactionApi.canAffectPlayer} veto, then the trait melee parry (Close Quarters / forced melee lock),
-     * and only then the innocent-kill punishment and the terminal kill. The 30 s cooldown follows only a real kill. A
+     * and only then the innocent-kill punishment and the terminal kill. The 30 s cooldown follows a strike that costs a
+     * kill (it killed, or a shield took it whole; owner 2026-11-30, in both modes since 2026-12-03). A
      * Black Raven crow in reach stands in for its owner; a Magician puppet or a Partygoer takes the strike as a kill
      * (decoy rule D3: same 30 s cost). Every refused strike answers FAIL, so it never falls through to vanilla damage.
      * Creative mode ignores both the cooldown gate and the post-kill cooldown.
      * 光剑击杀：只有蓄满且武器不在物品冷却时的一击才会击杀；对局进行中还必须握在存活的持有者手里
      * （{@link SaviorRules#mayUseWeapons}）。门槛顺序与剑鱼、仪礼剑一致：词条武器门槛、冷却与蓄力、普通存活的生存
      * 模式目标、{@code SparkFactionApi.canAffectPlayer} 否决，然后是词条近战格挡（近身格斗 / 强制近战锁），最后才是误杀惩罚与
-     * 终结击杀。30 秒冷却只在真正击杀后生效。近战距离内的黑羽鸦乌鸦以其主人代入；魔术师皮套或派对客按一次击杀承受这一击
+     * 终结击杀。30 秒冷却跟随付出击杀代价的一击（致死，或被护盾整个接下；所有者 2026-11-30，自 2026-12-03 起两种模式皆然）。近战距离内的黑羽鸦乌鸦以其主人代入；魔术师皮套或派对客按一次击杀承受这一击
      * （诱饵规则 D3：同样 30 秒代价）。所有被拒绝的攻击都返回 FAIL，绝不回退为原版伤害。创造模式同时忽略冷却门槛与击杀后冷却。
      */
     private static ActionResult onSwordAttack(PlayerEntity player, World world, Hand hand, Entity target,
@@ -179,14 +185,19 @@ public final class SaviorLightsaberCombatService {
         // 因此取被击中实体的身体中心。
         Vec3d hitPos = new Vec3d(target.getX(), target.getBodyY(0.5), target.getZ());
         try {
-            return strike(attacker, world, stack, resolved, hitPos);
+            return strike(attacker, world, stack, resolved, resolved != target, hitPos);
         } finally {
             BlackRavenCrowTargets.forget(resolved);
         }
     }
 
+    /**
+     * @param standIn whether {@code resolved} is the owner of a Raven Form crow that was struck in its place; that owner
+     *                is killed outright, off the body-health pool / {@code resolved} 是否为代替其被击中的化鸦乌鸦的主人；该主人
+     *                不经部位血量池、被直接击杀
+     */
     private static ActionResult strike(ServerPlayerEntity attacker, World world, ItemStack stack, Entity resolved,
-                                       Vec3d hitPos) {
+                                       boolean standIn, Vec3d hitPos) {
         boolean puppet = MagicianPuppetHits.isHittablePuppet(attacker, resolved);
         boolean partygoer = PartygoerWeaponTarget.isPartygoer(resolved);
         if (!(resolved instanceof ServerPlayerEntity) && !puppet && !partygoer) {
@@ -229,14 +240,37 @@ public final class SaviorLightsaberCombatService {
         }
         // Decide the innocent-kill punishment while the victim is still alive, like the pistol does.
         // 与手枪一致，在受害者仍存活时判定误杀惩罚。
-        punishInnocentSwordKill(attacker, victim);
+        Runnable punishment = innocentSwordKillPunishment(attacker, victim);
         GameRecordManager.recordItemUse(attacker, SaviorRules.LIGHTSABER_ID, victim, null);
         spawnImpactFlash(attacker.getServerWorld(), hitPos);
-        SaviorRules.settleKill(victim, attacker, SaviorRules.LIGHTSABER_DEATH_REASON);
-        // "击杀 30s": only a strike that actually killed costs the cooldown. / 「击杀 30 秒」：只有真正击杀才进入冷却。
-        if (!creative && !GameFunctions.isPlayerPlayingAndAlive(victim)) {
-            SaviorCooldowns.writeCooldown(attacker, stack.getItem(), SaviorRules.LIGHTSABER_KILL_COOLDOWN_TICKS);
+        // One attack in both modes (2026-12-03, mode parity): a hit of the blade's attack damage (read from the stack,
+        // MeleeAttackDamage) on the part the look strikes, through its armour, piercing nine layers in place of the
+        // ten settlements of old, with one ordinary kill; a Raven Form crow's owner (standIn) is killed outright. The
+        // punishment decided above is the attack's: classic pays it with the strike, the pool only for a real death,
+        // a later bleed-out included (owner 2026-11-30 and 2026-12-02); it still does nothing for a holder who no longer
+        // carries the lightsaber. The 30 s cooldown on the lightsaber item follows a strike that costs what a kill
+        // costs (it killed, or a shield took it whole; owner 2026-11-30, now in both modes), a wound at its bleed-out.
+        // 两种模式下都是一次攻击（2026-12-03，模式互通）：以光剑攻击伤害（从物品堆读取，MeleeAttackDamage）落在视线所击部位、经过
+        // 其护甲的一击，以击穿九层代替以往的十次结算，击杀为一次普通击杀；化鸦乌鸦的主人（standIn）被直接击杀。上面判定的惩罚属于
+        // 这次攻击：原模式随这一击支付，血量池只在真正死亡时支付，包括之后的流血致死（所有者 2026-11-30 与 2026-12-02）；对已不再
+        // 携带光剑的持有者它仍然什么都不做。记在光剑这件物品上的 30 秒冷却跟随付出击杀代价的一击（致死，或被护盾整个接下；所有者
+        // 2026-11-30，如今两种模式皆然），伤势则在其流血致死时。
+        BodyHit.Builder strike = BodyHit
+                .of(victim, attacker.getServerWorld().getDamageSources().playerAttack(attacker), attacker,
+                        SaviorRules.LIGHTSABER_DEATH_REASON)
+                .onLook(attacker, MeleeAttackDamage.of(stack))
+                .piercing(SaviorRules.SHIELD_LAYERS_PIERCED)
+                .outright(standIn);
+        if (punishment != null) {
+            strike.punishment(() -> schedulePunishment(punishment));
         }
+        if (!creative) {
+            Item saber = stack.getItem();
+            strike.whenKillIsPaid(() -> SaviorCooldowns.writeCooldown(attacker, saber,
+                    SaviorRules.LIGHTSABER_KILL_COOLDOWN_TICKS));
+        }
+        Attacks.strike(strike.build(),
+                () -> GameFunctions.killPlayer(victim, true, attacker, SaviorRules.LIGHTSABER_DEATH_REASON));
         return ActionResult.SUCCESS;
     }
 
@@ -306,26 +340,40 @@ public final class SaviorLightsaberCombatService {
     }
 
     /**
-     * Sword innocent-kill punishment: mirrors the pistol's Shot Innocent policy, four ticks later and only on a holder
-     * still alive in the round. The lightsaber is taken and, for a Savior, its own hidden revolver is swapped into the
+     * Sword innocent-kill punishment, decided while the victim is still alive and scheduled by the caller (null: none;
+     * on the body-health pool only after a real death, owner 2026-11-30): mirrors the pistol's Shot Innocent policy,
+     * four ticks later and only on a holder still alive in the round. The lightsaber is taken and, for a Savior, its own hidden revolver is swapped into the
      * hand (no ground drop); mood is cleared (a Savior's is pinned full again), gun pickup is blocked and KILL_SHOOTER
      * still kills the shooter. The pistol's random gun-backfire is not applied to a melee hit.
-     * 光剑误杀惩罚：沿用与手枪相同的 Shot Innocent 策略，四刻后执行且只作用于仍在对局中存活的持有者。收走光剑；若是救世主，
+     * 光剑误杀惩罚，在受害者仍存活时判定、由调用方安排执行（null：无惩罚；部位血量池上只在真正死亡之后，所有者 2026-11-30）：
+     * 沿用与手枪相同的 Shot Innocent 策略，四刻后执行且只作用于仍在对局中存活的持有者。收走光剑；若是救世主，
      * 再把它自己的预置左轮换到手上（不掉到地上）；理智清零（救世主随后又被钉回满值）、禁止拾枪；KILL_SHOOTER 仍会击杀射手。
      * 手枪的随机炸膛不适用于近战。
      */
-    private static void punishInnocentSwordKill(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
+    private static @Nullable Runnable innocentSwordKillPunishment(ServerPlayerEntity attacker,
+                                                                  ServerPlayerEntity victim) {
         GameWorldComponent game = GameWorldComponent.KEY.get(attacker.getWorld());
         if (attacker.isCreative() || !SaviorRules.isGoodPlayer(victim, game)) {
-            return;
+            return null;
         }
         ShouldPunishGunShooter.PunishResult punishment =
                 ShouldPunishGunShooter.EVENT.invoker().shouldPunish(attacker, victim);
         if (punishment != null && punishment.hasCustomPunishment()) {
-            Scheduler.schedule(punishment::executeCustomPunishment, SaviorRules.PUNISH_DELAY_TICKS);
+            return punishment::executeCustomPunishment;
         } else if (punishment == null || punishment.shouldPunish()) {
             ShootInnocentPunishment policy = game.getShootInnocentPunishment();
-            Scheduler.schedule(() -> punishSword(attacker, game, policy), SaviorRules.PUNISH_DELAY_TICKS);
+            return () -> punishSword(attacker, game, policy);
+        }
+        return null;
+    }
+
+    /**
+     * Schedules a punishment {@link #innocentSwordKillPunishment} decided, {@link SaviorRules#PUNISH_DELAY_TICKS} later.
+     * 在 {@link SaviorRules#PUNISH_DELAY_TICKS} 刻之后执行 {@link #innocentSwordKillPunishment} 判定的惩罚。
+     */
+    private static void schedulePunishment(@Nullable Runnable punishment) {
+        if (punishment != null) {
+            Scheduler.schedule(punishment, SaviorRules.PUNISH_DELAY_TICKS);
         }
     }
 

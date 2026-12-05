@@ -1,11 +1,11 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.emma;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaRules;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
 import org.jetbrains.annotations.Nullable;
@@ -32,8 +32,11 @@ public final class EmmaClientTargeting {
             if (candidate == viewer || candidate.isSpectator() || !GameFunctions.isPlayerPlayingAndAlive(candidate)) {
                 continue;
             }
-            Box box = candidate.getBoundingBox();
-            Vec3d hit = box.contains(start) ? start : box.raycast(start, end).orElse(null);
+            // The candidate's box, or with health mode on its body-part boxes, as the server pick tests it.
+            // 候选者的碰撞箱；健康模式开启时为其身体部位箱体，与服务端选取的检测一致。
+            Vec3d hit = PlayerHitVolumes.contains(candidate, start, 0.0D)
+                    ? start
+                    : PlayerHitVolumes.raycast(candidate, start, end, 0.0D).orElse(null);
             if (hit == null) {
                 continue;
             }

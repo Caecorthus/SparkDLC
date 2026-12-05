@@ -102,6 +102,21 @@ public final class ProphetPlayerState {
     }
 
     /**
+     * Stops the passive Death Sense and drops its corpse highlights, keeping the match binding, the necrology and the
+     * Prophecy records: the pages of the book a player keeps when he stops being the Prophet. Returns whether anything
+     * changed.
+     * 停止被动死亡感知并丢弃其尸体高亮，保留对局绑定、名录与预言记录：即玩家不再是先知时所保留书本的书页。返回是否有变化。
+     */
+    public boolean endSense() {
+        boolean changed = senseArmed || senseRunning || senseRemainingTicks != 0 || !senseBodies.isEmpty();
+        senseArmed = false;
+        senseRunning = false;
+        senseRemainingTicks = 0;
+        senseBodies.clear();
+        return changed;
+    }
+
+    /**
      * True when the state is bound to a match that is no longer current (a new match, or no match at all).
      * 当状态绑定的对局已不是当前对局（新对局或已无对局）时为真。
      */

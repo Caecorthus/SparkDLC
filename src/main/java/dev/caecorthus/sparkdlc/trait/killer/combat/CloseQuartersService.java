@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.trait.killer.combat;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -132,9 +133,16 @@ public final class CloseQuartersService {
         }
     }
 
-    /** Vanilla sends RELEASE_USE_ITEM before its custom stab payload; accept that one short-lived release only. */
+    /**
+     * Vanilla sends RELEASE_USE_ITEM before its custom stab payload; accept that one short-lived release only. A stab
+     * made from the blade stance (body-health mode) is not preceded by a release at all: the stance is the proof
+     * that the knife was raised for its windup, so it counts and the release ledger is left alone.
+     * 原版先发送 RELEASE_USE_ITEM，再发送自定义刺击数据包；只接受那一次短暂有效的松手。从举刀架势（部位血量模式）刺出的一刺
+     * 之前根本没有松手：架势本身即证明这把刀已举满前摇，因此直接算数，不动松手记录。
+     */
     public static boolean consumeKnifeRelease(ServerPlayerEntity player) {
         if (!hasRaisedKnifeTrait(player)) return true; // Instant and ordinary untraited roles are unchanged.
+        if (BladeStance.isActive(player)) return true;
         Release release = RELEASES.remove(player.getUuid());
         if (release == null || release.expires < now(player)
                 || player.getStackInHand(release.hand) != release.stack) return false;

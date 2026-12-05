@@ -43,7 +43,6 @@ public final class SparkDlcSounds {
     public static final SoundEvent DUAL_FACED_DANCER = ROLE_KIT_REGISTRAR.create("music.dual_faced_dancer");
     public static final SoundEvent M67_EQUIP = ROLE_KIT_REGISTRAR.create("item.m67.equip");
     public static final SoundEvent M67_PULL = ROLE_KIT_REGISTRAR.create("item.m67.pull");
-    public static final SoundEvent M67_THROW = ROLE_KIT_REGISTRAR.create("item.m67.throw");
     public static final SoundEvent M67_LAND = ROLE_KIT_REGISTRAR.create("item.m67.land");
     public static final SoundEvent M67_EXPLODE = ROLE_KIT_REGISTRAR.create("item.m67.explode");
     /** Looping rotor noise; each drone kind sounds different. / 循环旋翼噪音，两种无人机音色不同。 */

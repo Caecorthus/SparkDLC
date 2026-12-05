@@ -1,12 +1,21 @@
 package dev.caecorthus.sparkdlc.role.civilian.seeker;
 
 /**
- * The two Seeker devices; the lowercase name is written to replay NBT.
- * 搜寻者的两种设备；小写名称写入回放 NBT。
+ * The two Seeker devices, plus the one foreign device that borrows their break pipeline ({@link #NOOSE}); the
+ * lowercase name is written to replay NBT. Every Seeker switch answers "not mine" for {@link #NOOSE}.
+ * 搜寻者的两种设备，外加一种借用其损坏管线的外部设备（{@link #NOOSE}）；小写名称写入回放 NBT。搜寻者的每个分支对
+ * {@link #NOOSE} 都按「不属于搜寻者」处理。
  */
 public enum SeekerDeviceKind {
     CAR("car"),
-    CAMERA("camera");
+    CAMERA("camera"),
+    /**
+     * Not a Seeker device: 二阶堂希罗's Noose ({@code item.noose.NooseEntity}) borrows the break pipeline (owner spec
+     * 2026-12-04, "breaks like the Seeker's car"). Seeker code hands it to the noose at once and never tracks it.
+     * 不是搜寻者设备：二阶堂希罗的套绳借用损坏管线（所有者规格 2026-12-04，“与搜寻者小车的破坏机制相同”）。搜寻者代码立即把它交给
+     * 套绳处理，从不追踪它。
+     */
+    NOOSE("noose");
 
     private final String id;
 

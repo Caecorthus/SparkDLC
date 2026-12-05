@@ -16,11 +16,13 @@ import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenMatch;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.disguise.BlackRavenDisguiseComponent;
 import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeHypnosisGuards;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeService;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeTasks;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaSecondSkill;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.factor.WitchFactorWorldComponent;
+import dev.caecorthus.sparkdlc.skill.mana.WitchManaRules;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.Role;
@@ -47,6 +49,7 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -74,64 +77,110 @@ public final class RoleTuningGameTest implements FabricGameTest {
      * 记录 Wathe 上报的每名玩家最近一次死亡原因，便于测试区分是哪条规则致死。每个 JVM 只注册一次；读取的测试负责移除条目。
      */
     private static final Map<UUID, Identifier> DEATH_REASONS = new ConcurrentHashMap<>();
+    /** Last killer Wathe reported per victim, kept like {@link #DEATH_REASONS}. / 与上表相同方式记录的最近一次击杀者。 */
+    private static final Map<UUID, UUID> KILLERS = new ConcurrentHashMap<>();
 
     static {
-        KillPlayer.AFTER.register((victim, killer, reason) -> DEATH_REASONS.put(victim.getUuid(), reason));
+        KillPlayer.AFTER.register((victim, killer, reason) -> {
+            DEATH_REASONS.put(victim.getUuid(), reason);
+            if (killer != null) KILLERS.put(victim.getUuid(), killer.getUuid());
+        });
     }
 
+    /**
+     * 夏目安安 (2026-12-04 rework): role assignment sets both opening cooldowns; special tasks earn a charge every two
+     * completions; the hypnosis needs a charge and a ready cooldown, reaches a far target with no range limit, blinds and
+     * locks it, drains its real sanity once per shown second and credits a breakdown to her; she is a mana role on the
+     * Witch Maiden's numbers, her task refresh runs at half Wathe's interval, and mania still starts below 0 sanity.
+     * 夏目安安（2026-12-04 重做）：分配职业设定两个开局冷却；特殊任务每完成两项获得一次催眠次数；催眠需要一次次数且冷却就绪，
+     * 无距离限制地命中远处目标，使其失明并被封锁，按显示秒数每秒扣一次真实理智，崩溃死亡记在她名下；她是数值与巫女相同的魔力
+     * 角色，任务刷新间隔为 Wathe 的一半，理智低于 0 时仍进入疯魔。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void natsumeChargesDeadlineAndMania(TestContext test) throws ReflectiveOperationException {
+    public void natsumeHypnosisChargesAndMania(TestContext test) throws ReflectiveOperationException {
         try (Round round = new Round(test)) {
-            var natsume = round.add(WatheRoles.getRole(NatsumeRules.ROLE_ID), 0);
-            var target = round.add(WatheRoles.CIVILIAN, 26);
-            var immune = round.add(WatheRoles.KILLER, 27);
+            Role natsumeRole = WatheRoles.getRole(NatsumeRules.ROLE_ID);
+            var natsume = round.add(natsumeRole, 0);
+            var target = round.add(WatheRoles.CIVILIAN, 40);
+            var other = round.add(WatheRoles.CIVILIAN, 2);
             var state = NatsumeComponent.KEY.get(natsume);
-            test.assertEquals(0, state.activeTaskMask(), "no special tasks before the first scheduled refresh");
-            for (int i = 0; i < 4; i++) {
-                NatsumeTasks.generateSpecialTask(natsume);
-                test.assertEquals(i + 1, Integer.bitCount(state.activeTaskMask()), "one special task per refresh");
-            }
-            for (int i = 0; i < 10; i++) invoke(NatsumeTasks.class, "knifeHit",
-                    new Class<?>[]{ServerPlayerEntity.class}, null, natsume);
-            NatsumeTasks.poisoned(natsume, net.minecraft.util.Identifier.of("wathe", "poison_vial"));
-            test.assertEquals(1, state.charges(), "two different tasks grant one charge");
-            int food = PlayerMoodComponent.Task.EAT.ordinal();
-            NatsumeService.cast(natsume, immune.getUuid(), food);
-            test.assertEquals(1, state.charges(), "fake sanity does not cost a charge");
-            test.assertEquals(5, state.getCooldownSeconds(), "immune target sets five seconds");
-            round.advance(100);
-
-            PlayerMoodComponent targetMood = PlayerMoodComponent.KEY.get(target);
-            targetMood.setMood(0.25F);
-            targetMood.tasks.put(PlayerMoodComponent.Task.DRINK, new PlayerMoodComponent.DrinkTask());
-            int balance = PlayerShopComponent.KEY.get(target).getBalance();
-            NatsumeService.cast(natsume, target.getUuid(), food);
             var victimState = NatsumeComponent.KEY.get(target);
-            test.assertEquals(0, state.charges(), "distant valid target costs one charge");
-            test.assertEquals(30, state.getCooldownSeconds(), "valid target sets normal cooldown");
-            test.assertEquals(0.75F, targetMood.getMood(), "unfinished task restores sanity");
-            test.assertEquals(balance, PlayerShopComponent.KEY.get(target).getBalance(), "automatic completion does not pay");
-            test.assertEquals(PlayerMoodComponent.Task.EAT, victimState.purpleType(), "selected purple task is present");
-            round.advance(400);
-            tickNatsume(target);
-            test.assertTrue(victimState.isLocked(), "purple task times out into an item lock");
-            target.setStackInHand(Hand.MAIN_HAND, Items.STICK.getDefaultStack());
-            tickNatsume(target);
-            test.assertTrue(target.getItemCooldownManager().isCoolingDown(Items.STICK), "newly held item is also cooled down");
-            round.advance(300);
-            tickNatsume(target);
-            test.assertFalse(victimState.isLocked(), "item lock expires after fifteen seconds");
+            try {
+                test.assertTrue(WitchManaRules.isManaRole(natsumeRole), "she is a mana role");
+                test.assertEquals(250, WitchManaRules.naturalCap(natsumeRole), "the Witch Maiden's natural cap");
+                test.assertEquals(20, WitchManaRules.regenerationIntervalTicks(natsumeRole),
+                        "the Witch Maiden's regeneration interval");
+                test.assertEquals(GameConstants.MIN_TASK_COOLDOWN / 2, NatsumeRules.taskInterval(GameConstants.MIN_TASK_COOLDOWN),
+                        "her task interval is half of Wathe's");
 
-            PlayerMoodComponent.KEY.get(natsume).setMood(-0.01F);
-            test.assertTrue(state.isManic(), "negative sanity starts mania immediately");
-            test.assertTrue(WitchFactorWorldComponent.KEY.get(round.world).isRoleColored(natsume.getUuid()),
-                    "factor view exposes the role color");
-            natsume.getItemCooldownManager().set(dev.doctor4t.wathe.index.WatheItems.KNIFE, 300);
-            test.assertFalse(natsume.getItemCooldownManager().isCoolingDown(dev.doctor4t.wathe.index.WatheItems.KNIFE),
-                    "mania suppresses knife cooldown");
-            round.advance(400);
-            tickNatsume(natsume);
-            test.assertTrue(round.dead(natsume), "mania expiry kills the player");
+                // Her own role-assignment listener only, so no other feature's deal-time hook runs on the fake player.
+                // 只调用她自己的身份分配监听，使其他功能的发牌钩子不在假玩家上运行。
+                invoke(NatsumeService.class, "onRoleAssigned",
+                        new Class<?>[]{net.minecraft.entity.player.PlayerEntity.class, Role.class}, null, natsume, natsumeRole);
+                test.assertEquals(60, state.getCooldownSeconds(), "hypnosis opens with a 60 s cooldown");
+                test.assertEquals(90, state.getFangsCooldownSeconds(), "Book Fangs opens with a 90 s cooldown");
+                test.assertFalse(NatsumeService.mayUseFangs(natsume), "Book Fangs waits for its opening cooldown");
+
+                test.assertEquals(0, state.activeTaskMask(), "no special tasks before the first scheduled refresh");
+                for (int i = 0; i < 4; i++) {
+                    NatsumeTasks.generateSpecialTask(natsume);
+                    test.assertEquals(i + 1, Integer.bitCount(state.activeTaskMask()), "one special task per refresh");
+                }
+                for (int i = 0; i < 10; i++) invoke(NatsumeTasks.class, "knifeHit",
+                        new Class<?>[]{ServerPlayerEntity.class}, null, natsume);
+                NatsumeTasks.poisoned(natsume, Identifier.of("wathe", "poison_vial"));
+                test.assertEquals(1, state.charges(), "two different tasks grant one charge");
+
+                NatsumeService.cast(natsume, target.getUuid());
+                test.assertFalse(victimState.isHypnotised(), "the opening cooldown refuses the cast");
+                test.assertEquals(1, state.charges(), "a refused cast spends no charge");
+
+                round.advance(NatsumeRules.INITIAL_COOLDOWN_TICKS);
+                PlayerMoodComponent targetMood = PlayerMoodComponent.KEY.get(target);
+                targetMood.setMood(0.5F);
+                NatsumeService.cast(natsume, target.getUuid());
+                test.assertTrue(victimState.isHypnotised(), "a target 40 blocks away is hypnotised (no range)");
+                test.assertTrue(NatsumeHypnosisGuards.isLocked(target), "the hypnotised target is locked");
+                test.assertEquals(12, victimState.getHypnosisSeconds(), "a non-police civilian is hypnotised for 12 s");
+                test.assertTrue(target.hasStatusEffect(StatusEffects.BLINDNESS), "the hypnotised target is blinded");
+                test.assertEquals(0, state.charges(), "the cast spends the charge");
+                test.assertEquals(90, state.getCooldownSeconds(), "the cast sets the 90 s cooldown");
+
+                round.advance(20);
+                tickNatsume(target);
+                test.assertTrue(Math.abs(targetMood.getMood() - (0.5F - NatsumeRules.SANITY_PER_SECOND)) < 1.0E-4F,
+                        "one shown second drains 4% real sanity");
+                test.assertTrue(victimState.isHypnotised(), "the window is still running");
+
+                targetMood.setMood(-0.97F);
+                round.advance(20);
+                tickNatsume(target);
+                test.assertTrue(round.dead(target), "a breakdown inside the window kills the victim");
+                test.assertEquals(GameConstants.DeathReasons.MENTAL_BREAKDOWN, DEATH_REASONS.get(target.getUuid()),
+                        "the victim dies of Wathe's mental breakdown");
+                test.assertEquals(natsume.getUuid(), KILLERS.get(target.getUuid()), "the breakdown is credited to her");
+
+                round.advance(NatsumeRules.COOLDOWN_TICKS);
+                NatsumeService.cast(natsume, other.getUuid());
+                test.assertFalse(NatsumeComponent.KEY.get(other).isHypnotised(), "no charge, no hypnosis");
+                test.assertTrue(NatsumeService.mayUseFangs(natsume), "Book Fangs is ready once its cooldown ran out");
+
+                PlayerMoodComponent.KEY.get(natsume).setMood(-0.01F);
+                test.assertTrue(state.isManic(), "negative sanity starts mania immediately");
+                test.assertTrue(WitchFactorWorldComponent.KEY.get(round.world).isRoleColored(natsume.getUuid()),
+                        "factor view exposes the role color");
+                natsume.getItemCooldownManager().set(dev.doctor4t.wathe.index.WatheItems.KNIFE, 300);
+                test.assertFalse(natsume.getItemCooldownManager().isCoolingDown(dev.doctor4t.wathe.index.WatheItems.KNIFE),
+                        "mania suppresses knife cooldown");
+                round.advance(400);
+                tickNatsume(natsume);
+                test.assertTrue(round.dead(natsume), "mania expiry kills the player");
+            } finally {
+                DEATH_REASONS.remove(target.getUuid());
+                KILLERS.remove(target.getUuid());
+                DEATH_REASONS.remove(natsume.getUuid());
+                KILLERS.remove(natsume.getUuid());
+            }
         }
         test.complete();
     }
@@ -301,17 +350,17 @@ public final class RoleTuningGameTest implements FabricGameTest {
             int ordinaryKillMoney = wallet.getBalance();
             test.assertTrue(round.dead(control), "reference kill pays the same normal and trait rewards");
             wallet.setBalance(49);
-            DetectiveCombat.hit(detective, target);
+            DetectiveCombat.hit(detective, target, arrow(detective));
             test.assertFalse(round.dead(target), "unaffordable shot does not kill");
             test.assertFalse(round.dead(detective), "impostor never suffers shame");
             test.assertEquals(49, wallet.getBalance(), "unaffordable shot does not charge");
             wallet.setBalance(50);
             shield(target, 1);
-            DetectiveCombat.hit(detective, target);
+            DetectiveCombat.hit(detective, target, arrow(detective));
             test.assertEquals(50, wallet.getBalance(), "shielded shot does not charge");
             test.assertFalse(detective.getItemCooldownManager().isCoolingDown(SparkDlcItems.detectiveBow()),
                     "shielded impostor shot does not cool down");
-            DetectiveCombat.hit(detective, target);
+            DetectiveCombat.hit(detective, target, arrow(detective));
             test.assertTrue(round.dead(target), "paid shot can kill an unmarked civilian");
             test.assertEquals(ordinaryKillMoney, wallet.getBalance(), "successful shot deducts fifty from the starting balance");
             test.assertTrue(detective.getItemCooldownManager().isCoolingDown(SparkDlcItems.detectiveBow()),
@@ -455,8 +504,9 @@ public final class RoleTuningGameTest implements FabricGameTest {
         }
     }
 
+    /** One NatsumeService server tick (every world, every player); {@code player} only names the server. / 一次服务端刻。 */
     private static void tickNatsume(ServerPlayerEntity player) throws ReflectiveOperationException {
-        invoke(NatsumeService.class, "tick", new Class<?>[]{ServerPlayerEntity.class}, null, player);
+        invoke(NatsumeService.class, "tick", new Class<?>[]{MinecraftServer.class}, null, player.getServer());
     }
 
     private static void shield(ServerPlayerEntity player, int layers) {
@@ -527,5 +577,13 @@ public final class RoleTuningGameTest implements FabricGameTest {
             WitchFactorWorldComponent.KEY.get(world).readFromNbt(savedFactors, world.getRegistryManager());
             game.readFromNbt(savedGame, world.getRegistryManager());
         }
+    }
+
+    /** A poison arrow of the detective bow, as {@code shooter} looses it. / {@code shooter} 射出的一支侦探之弓毒箭。 */
+    private static net.minecraft.entity.projectile.PersistentProjectileEntity arrow(
+            net.minecraft.server.network.ServerPlayerEntity shooter) {
+        return new net.minecraft.entity.projectile.ArrowEntity(shooter.getWorld(), shooter,
+                new net.minecraft.item.ItemStack(dev.caecorthus.sparkdlc.SparkDlcItems.poisonArrow()),
+                new net.minecraft.item.ItemStack(dev.caecorthus.sparkdlc.SparkDlcItems.detectiveBow()));
     }
 }

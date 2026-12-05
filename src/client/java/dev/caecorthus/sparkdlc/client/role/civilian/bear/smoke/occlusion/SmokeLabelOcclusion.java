@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.occlusion;
 
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeClientState;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeOcclusion;
+import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeSpectatorSight;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeVolumes;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import net.minecraft.client.MinecraftClient;
@@ -37,7 +38,9 @@ public final class SmokeLabelOcclusion {
      * 包装一个 {@code RoleNameRenderer} 准星判定；不存在烟时原样返回。
      */
     public static Predicate<Entity> filterLabelTarget(Entity viewer, Predicate<Entity> predicate, double range) {
-        if (SmokeClientState.isEmpty()) {
+        // Labels follow the outlines: none hidden for a viewer who sees spectator information (SmokeSpectatorSight).
+        // 标签与描边一致：可查看旁观信息的观察者的标签不受烟遮挡（SmokeSpectatorSight）。
+        if (SmokeClientState.isEmpty() || SmokeSpectatorSight.seesThroughSmoke()) {
             return predicate;
         }
         ClientWorld world = MinecraftClient.getInstance().world;

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.civilian.depression;
 
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.faction.economy.FactionEconomyRules;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.economy.EffectiveEconomyRules;
@@ -219,8 +220,11 @@ public final class DepressionTraitService {
                 EffectiveTraitService.hasConscience(killer)
         );
         int impostorReward = EffectiveTraitService.hasImpostor(killer)
+                // Judged by the death cause's weapon, as the real kill's reward is: a bleed-out of a Detective-bow
+                // wound is still that arrow. / 与真实击杀的奖励一样按死因的武器评判：侦探弓箭伤造成的失血仍算这支箭。
                 ? EffectiveConsequenceService.impostorKillReward(killer, game.getRole(victim),
-                        TraitPlayerComponent.KEY.get(victim).getActiveTraitIds(), deathReason)
+                        TraitPlayerComponent.KEY.get(victim).getActiveTraitIds(),
+                        DeathCause.of(victim, deathReason).weapon())
                 : 0;
         int reward = DepressionRules.fakeDeathReward(DepressionRules.normalDirectKillReward(
                 originalKiller,
@@ -259,7 +263,10 @@ public final class DepressionTraitService {
                 GameWorldComponent game = GameWorldComponent.KEY.get(victim.getWorld());
                 Role victimRole = game == null ? null : game.getRole(victim);
                 Collection<Identifier> victimTraits = TraitPlayerComponent.KEY.get(victim).getActiveTraitIds();
-                if (DepressionRules.shouldPunishDepressionPsychoBatKill(true, deathReason, victimRole, victimTraits)
+                // Judged by the weapon of the death cause: a civilian who bleeds out of the psycho bat's wound is its
+                // kill. / 按死因的武器评判：因疯魔球棒的伤口流血而死的好人算作它的击杀。
+                Identifier weapon = DeathCause.of(victim, deathReason).weapon();
+                if (DepressionRules.shouldPunishDepressionPsychoBatKill(true, weapon, victimRole, victimTraits)
                         && GameFunctions.isPlayerPlayingAndAlive(killer)) {
                     GameFunctions.killPlayer(killer, true, null, GameConstants.DeathReasons.SHOT_INNOCENT, true);
                 }
@@ -459,6 +466,11 @@ public final class DepressionTraitService {
         for (ActiveState state : Set.copyOf(activePlayers.values())) {
             if (!(world.getPlayerByUuid(state.playerUuid()) instanceof ServerPlayerEntity player)) {
                 activePlayers.remove(state.playerUuid());
+                // The hunted killer's Fear ends with the rage even when the depressed player is gone.
+                // 即使抑郁玩家已不在，被追杀的杀手的恐惧也随暴怒一起结束。
+                DepressionRageEffects.release(null,
+                        world.getServer().getPlayerManager().getPlayer(state.attackerUuid()),
+                        isHuntedByActiveRage(state.attackerUuid()));
                 continue;
             }
             ServerPlayerEntity attacker = world.getServer().getPlayerManager().getPlayer(state.attackerUuid());
@@ -606,6 +618,7 @@ public final class DepressionTraitService {
         DepressionPsychoLoadout.applyPsychoSpeed(player);
         DepressionPsychoLoadout.enforceBatOnly(player);
         DepressionPsychoLoadout.holdInfiniteStamina(PlayerStaminaComponent.KEY.get(player));
+        DepressionRageEffects.hold(player, attacker);
         // An action bar message stays up for 60 ticks, so a refresh every few ticks keeps it on screen.
         // 动作栏消息会停留 60 tick，每隔几 tick 刷新一次即可保持显示。
         if (refreshActionbar || player.getServerWorld().getTime() % PSYCHO_ACTIONBAR_REFRESH_TICKS == 0) {
@@ -689,6 +702,7 @@ public final class DepressionTraitService {
             if (player == null) {
                 activePlayers.remove(state.playerUuid());
                 TraitPlayerComponent.KEY.get(victim).setDepressionCounterTarget(null);
+                DepressionRageEffects.release(null, victim, isHuntedByActiveRage(victim.getUuid()));
                 continue;
             }
             if (activePlayers.containsKey(player.getUuid())) {
@@ -705,6 +719,17 @@ public final class DepressionTraitService {
         if (attacker != null) {
             TraitPlayerComponent.KEY.get(attacker).setDepressionCounterTarget(null);
         }
+        DepressionRageEffects.release(player, attacker, isHuntedByActiveRage(state.attackerUuid()));
+    }
+
+    /** Whether a running rage still hunts {@code attackerUuid}. / 是否仍有进行中的暴怒在追杀 {@code attackerUuid}。 */
+    private static boolean isHuntedByActiveRage(UUID attackerUuid) {
+        for (ActiveState state : activePlayers.values()) {
+            if (state.attackerUuid().equals(attackerUuid)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void clearPending(ServerPlayerEntity player, boolean restoreEffects) {

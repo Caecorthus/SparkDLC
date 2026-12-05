@@ -26,6 +26,14 @@ final class HudSnapshotImages {
     private HudSnapshotImages() {
     }
 
+    /** Saves {@code <name>.png}, the full window only. / 只保存整个窗口 {@code <name>.png}。 */
+    static void saveWindow(MinecraftClient client, Path directory, String name) throws IOException {
+        Files.createDirectories(directory);
+        try (NativeImage full = ScreenshotRecorder.takeScreenshot(client.getFramebuffer())) {
+            full.writeTo(directory.resolve(name + ".png"));
+        }
+    }
+
     /**
      * Saves {@code <name>.png} (full window) and {@code <name>-topleft.png} into {@code directory}. The main
      * framebuffer still holds the frame of the previous render pass, HUD included, when a client tick runs.
@@ -33,10 +41,23 @@ final class HudSnapshotImages {
      * 上一次渲染的画面（包含 HUD）。
      */
     static void save(MinecraftClient client, Path directory, String name) throws IOException {
+        save(client, directory, name, true);
+    }
+
+    /**
+     * As {@link #save(MinecraftClient, Path, String)}; without {@code withCorner} only the whole window is saved (an
+     * inventory picture is about the screen in the middle, not the top-left HUD).
+     * 同 {@link #save(MinecraftClient, Path, String)}；{@code withCorner} 为假时只保存整个窗口（背包图片关注的是中间的界面，而不是左上角
+     * HUD）。
+     */
+    static void save(MinecraftClient client, Path directory, String name, boolean withCorner) throws IOException {
         Files.createDirectories(directory);
         int scale = (int) Math.round(client.getWindow().getScaleFactor());
         try (NativeImage full = ScreenshotRecorder.takeScreenshot(client.getFramebuffer())) {
             full.writeTo(directory.resolve(name + ".png"));
+            if (!withCorner) {
+                return;
+            }
             int width = Math.min(full.getWidth(), CORNER_GUI_WIDTH * scale);
             int height = Math.min(full.getHeight(), CORNER_GUI_HEIGHT * scale);
             try (NativeImage corner = new NativeImage(width * CORNER_ZOOM, height * CORNER_ZOOM, false)) {

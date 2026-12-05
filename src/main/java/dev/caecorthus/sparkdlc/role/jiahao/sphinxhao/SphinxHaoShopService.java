@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.jiahao.sphinxhao;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.trait.api.TraitShopEntries;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.api.event.CanSeeMoney;
@@ -20,21 +21,21 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Sphinx Hao's shop and coin counter. Wathe's shop only knows coins, so this follows 泽渡可可's lightstick (Riftwalker
  * Rift Gate pattern): one 0-coin entry, 拳头子弹, whose {@code onBuy} charges {@link SphinxHaoRules#FIST_AMMO_PRICE}
- * hao on the server atomically with the hotbar insert (refunded if the insert fails), with unlimited stock, and a
+ * hao on the server atomically with the insert into a shown slot (the hotbar, or the limited inventory's second
+ * row; refunded if the insert fails), with unlimited stock, and a
  * deny-only {@code ShopPurchase.BEFORE} that explains a refusal and never allows. The list is rebuilt on both sides
  * from the exact synced role only, keeping trait shop entries. The ammo item is
  * {@code SparkDlcItems.sphinxHaoFistAmmo()}. The client labels the price in hao through {@code ShopCurrencyTexts}.
  * <p>Sphinx Hao earns and holds no coins (owner spec), so {@code CanSeeMoney} answers DENY for it: the coin counter
  * stays hidden and its hao is drawn by its own HUD.
  * 狮身豪的商店与金币计数。Wathe 商店只认金币，因此沿用泽渡可可应援棒（隙行者裂隙门模式）：唯一的 0 金币条目“拳头子弹”，在
- * 服务端的 {@code onBuy} 中扣除 {@link SphinxHaoRules#FIST_AMMO_PRICE} 豪度值，并与放入快捷栏原子执行（放入失败则退还），
+ * 服务端的 {@code onBuy} 中扣除 {@link SphinxHaoRules#FIST_AMMO_PRICE} 豪度值，并与放入显示栏位（快捷栏，或受限物品栏的第二行）原子执行（放入失败则退还），
  * 库存不限；{@code ShopPurchase.BEFORE} 只负责说明拒绝原因、从不允许。列表在两端只按已同步的精确职业重建，并保留词条商店
  * 条目。子弹物品即 {@code SparkDlcItems.sphinxHaoFistAmmo()}。客户端通过 {@code ShopCurrencyTexts} 以豪度值显示价格。
  * <p>狮身豪不赚也不持有金币（所有者规格），因此 {@code CanSeeMoney} 对它返回 DENY：金币计数保持隐藏，豪度值由它自己的 HUD
  * 绘制。
  */
 public final class SphinxHaoShopService {
-    private static final int HOTBAR_SLOTS = 9;
     private static final int DESCRIPTION_COLOR = 0x808080;
     private static boolean registered;
 
@@ -99,9 +100,11 @@ public final class SphinxHaoShopService {
     }
 
     /**
-     * Server purchase on the server thread: role and liveness, a free hotbar slot, then the hao; the hao is refunded if
-     * the insert fails after all.
-     * 服务端线程上的购买：职业与存活、空快捷栏位、然后扣豪度值；放入最终失败时退还豪度值。
+     * Server purchase on the server thread: role and liveness, a free shown slot
+     * ({@link LimitedInventoryDelivery#hasFreeShownSlot}), then the hao; the hao is refunded if the insert fails after
+     * all.
+     * 服务端线程上的购买：职业与存活、空的显示栏位（{@link LimitedInventoryDelivery#hasFreeShownSlot}）、然后扣豪度值；放入
+     * 最终失败时退还豪度值。
      */
     static boolean buyFistAmmo(ServerPlayerEntity buyer) {
         if (!SphinxHaoParticipation.isSphinxHao(buyer)) {
@@ -116,7 +119,7 @@ public final class SphinxHaoShopService {
         if (!state.spendHao(SphinxHaoRules.FIST_AMMO_PRICE)) {
             return false;
         }
-        if (!ShopEntry.insertStackInFreeSlot(buyer, new ItemStack(SparkDlcItems.sphinxHaoFistAmmo()))) {
+        if (!LimitedInventoryDelivery.insertInShownSlot(buyer, new ItemStack(SparkDlcItems.sphinxHaoFistAmmo()))) {
             state.addHao(SphinxHaoRules.FIST_AMMO_PRICE);
             return false;
         }
@@ -128,11 +131,6 @@ public final class SphinxHaoShopService {
     }
 
     private static boolean hasRoom(PlayerEntity player) {
-        for (int slot = 0; slot < HOTBAR_SLOTS; slot++) {
-            if (player.getInventory().getStack(slot).isEmpty()) {
-                return true;
-            }
-        }
-        return false;
+        return LimitedInventoryDelivery.hasFreeShownSlot(player);
     }
 }

@@ -32,14 +32,6 @@
     ],
     "subtitle": "subtitle.sparkdlc.item.m67.land"
   },
-  "item.m67.throw": {
-    "sounds": [
-      {
-        "name": "sparkdlc:item/m67_throw"
-      }
-    ],
-    "subtitle": "subtitle.sparkdlc.item.m67.throw"
-  },
   "item.m67.explode": {
     "sounds": [
       {

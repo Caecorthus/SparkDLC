@@ -98,18 +98,21 @@ public final class PathogenRules {
     }
 
     /**
-     * Virus use on a player. The user must be a living Pathogen in an active round and not swallowed; the target a
-     * living participant. Pathogens and existing carriers are refused (Q9: not consumed). An infected non-carrier is
+     * Virus use on a player. The user must be a living participant of an active round and not swallowed, whatever the
+     * role (owner 2026-11-30: use never reads the role; whoever holds the Virus can use it); the target a living
+     * participant. Pathogens and existing carriers are refused (Q9: not consumed). An infected non-carrier is
      * upgraded (Q9). Range is eye-to-hitbox with line of sight.
-     * 对玩家使用病毒。使用者须为对局中存活且未被吞下的病原体；目标须为存活参与者。病原体与已带毒者被拒绝（Q9：不消耗）。
-     * 已感染但未带毒的玩家可被升级（Q9）。距离按眼睛到碰撞箱计算，并需要视线。
+     * 对玩家使用病毒。使用者须为对局中存活且未被吞下的参与者，不论身份（所有者 2026-11-30：使用从不读取身份，谁持有病毒
+     * 谁能用）；目标须为存活参与者。病原体与已带毒者被拒绝（Q9：不消耗）。已感染但未带毒的玩家可被升级（Q9）。距离按眼睛
+     * 到碰撞箱计算，并需要视线。
      */
-    public static VirusVerdict virusVerdict(boolean userIsLivingPathogen, boolean userSwallowed,
+    public static VirusVerdict virusVerdict(boolean userIsLivingParticipant, boolean userSwallowed,
                                             boolean targetIsLivingParticipant, boolean targetSwallowed,
                                             boolean targetIsPathogen, boolean targetIsCarrier,
                                             double eyeToHitboxSquared, boolean lineOfSight,
                                             boolean factionAllows) {
-        if (!userIsLivingPathogen || userSwallowed || !targetIsLivingParticipant || targetSwallowed || !factionAllows) {
+        if (!userIsLivingParticipant || userSwallowed || !targetIsLivingParticipant || targetSwallowed
+                || !factionAllows) {
             return VirusVerdict.UNAVAILABLE;
         }
         if (targetIsPathogen) {
@@ -166,17 +169,19 @@ public final class PathogenRules {
     }
 
     /**
-     * T-Virus on a corpse (Q5). The user must be a living Pathogen in an active round. The body must be a real, visible,
-     * newest corpse of an online player who is in this round, dead, spectating (an active Wraith is dead but not
-     * spectating) and not the user, and no Last Stand may own the death.
-     * 对尸体使用 T病毒（Q5）。使用者须为对局中存活的病原体。尸体须为本局在线玩家的真实、可见、最新的尸体；该玩家已死亡、
-     * 处于旁观（活跃冤魂虽已死亡但不在旁观）、不是使用者本人，且其死亡未被背水一战接管。
+     * T-Virus on a corpse (Q5). The user must be a living participant of an active round and not swallowed, whatever
+     * the role (owner 2026-12-01: use never reads the role; whoever holds the T-Virus can use it). The body must be a
+     * real, visible, newest corpse of an online player who is in this round, dead, spectating (an active Wraith is dead
+     * but not spectating) and not the user, and no Last Stand may own the death.
+     * 对尸体使用 T病毒（Q5）。使用者须为对局中存活且未被吞下的参与者，不论身份（所有者 2026-12-01：使用从不读取身份，谁持有
+     * T病毒谁能用）。尸体须为本局在线玩家的真实、可见、最新的尸体；该玩家已死亡、处于旁观（活跃冤魂虽已死亡但不在旁观）、
+     * 不是使用者本人，且其死亡未被背水一战接管。
      */
-    public static ReviveVerdict reviveVerdict(boolean userIsLivingPathogen, boolean userSwallowed,
+    public static ReviveVerdict reviveVerdict(boolean userIsLivingParticipant, boolean userSwallowed,
                                               boolean ownerOnline, boolean ownerInRound, boolean ownerDead,
                                               boolean ownerSpectating, boolean ownerIsUser, boolean newestBody,
                                               boolean fakeBody, boolean hiddenBody, boolean lastStandOwnsDeath) {
-        if (!userIsLivingPathogen || userSwallowed) {
+        if (!userIsLivingParticipant || userSwallowed) {
             return ReviveVerdict.UNAVAILABLE;
         }
         if (!ownerOnline || !ownerInRound || !ownerDead || !ownerSpectating || ownerIsUser || !newestBody

@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.VirusCarrierComponent;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.util.SparkPlayers;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -48,21 +49,29 @@ public final class VirusService {
 
     /**
      * Server only: tries the Virus on {@code target}; true when it took effect (the caller consumes the item).
+     * Owner 2026-11-30: use never reads the role. Any living holder in an active round may use it (a Ragpicker's loot,
+     * a kept inventory after a role change, an admin's gift); the target rules, the faction gate and the carrier's
+     * spread are the same for every holder, and the infection still counts for the Pathogen.
      * 仅服务端：尝试对 {@code target} 使用病毒；生效时返回 true（由调用方消耗物品）。
+     * 所有者 2026-11-30：使用从不读取身份。对局中任何存活的持有者都可以使用（拾荒者的战利品、身份变更后保留的物品、
+     * 管理员给予）；目标规则、阵营判定与带毒者的传播对所有持有者相同，造成的感染仍计入病原体。
      */
     public static boolean useVirus(ServerPlayerEntity user, ServerPlayerEntity target) {
         GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
-        boolean userIsLivingPathogen = game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                && SparkPlayers.isLivingParticipant(user)
-                && PathogenVisibility.isPathogen(user);
+        // The range is measured to the target's box, or with health mode on to the box around its drawn body: the
+        // crosshair picks a player by its body-part boxes, so an arm or a lying body past the vanilla box is in reach.
+        // 距离量到目标的碰撞箱；健康模式开启时量到包住其绘制身体的箱体：准星按身体部位箱体选取玩家，因此伸出原版碰撞箱的
+        // 手臂或躺倒的身体也在距离内。
+        boolean userIsLivingParticipant = game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                && SparkPlayers.isLivingParticipant(user);
         PathogenRules.VirusVerdict verdict = PathogenRules.virusVerdict(
-                userIsLivingPathogen,
+                userIsLivingParticipant,
                 SwallowedPlayerComponent.isPlayerSwallowed(user),
                 SparkPlayers.isLivingParticipant(target),
                 SwallowedPlayerComponent.isPlayerSwallowed(target),
                 PathogenVisibility.isPathogen(target),
                 VirusCarrierComponent.isCarrier(target),
-                target.getBoundingBox().squaredMagnitude(user.getEyePos()),
+                PlayerHitVolumes.envelope(target).squaredMagnitude(user.getEyePos()),
                 user.canSee(target),
                 DirectSkillTargeting.allows(user, target) && SparkFactionApi.canAffectPlayer(user, target, VIRUS_ACTION_ID)
         );
@@ -71,12 +80,22 @@ public final class VirusService {
                 user.sendMessage(Text.translatable("message.sparkdlc.pathogen.virus_unavailable"), true);
                 return false;
             }
+            // The two named refusals tell the user what the target is, so only a user who may know it reads them: a
+            // Pathogen for a fellow Pathogen, and whoever sees carriers (Pathogen, Toxicologist) for a carrier. Any
+            // other holder gets the plain "unavailable" line, or a looted Virus would be a free role and carrier test.
+            // 这两条具名拒绝会透露目标的身份或状态，因此只有本就可以知道的使用者才能看到：对病原体目标须使用者是病原体，
+            // 对带毒者须使用者能看到带毒者（病原体、毒理学家）。其他持有者只得到普通的“无法使用”提示，否则捡来的病毒就成了
+            // 免费的身份与带毒检测器。
             case PATHOGEN_TARGET -> {
-                user.sendMessage(Text.translatable("message.sparkdlc.pathogen.virus_pathogen_target"), true);
+                user.sendMessage(Text.translatable(PathogenVisibility.isPathogen(user)
+                        ? "message.sparkdlc.pathogen.virus_pathogen_target"
+                        : "message.sparkdlc.pathogen.virus_unavailable"), true);
                 return false;
             }
             case ALREADY_CARRIER -> {
-                user.sendMessage(Text.translatable("message.sparkdlc.pathogen.virus_already_carrier"), true);
+                user.sendMessage(Text.translatable(PathogenVisibility.seesCarriers(user)
+                        ? "message.sparkdlc.pathogen.virus_already_carrier"
+                        : "message.sparkdlc.pathogen.virus_unavailable"), true);
                 return false;
             }
             case OUT_OF_RANGE -> {

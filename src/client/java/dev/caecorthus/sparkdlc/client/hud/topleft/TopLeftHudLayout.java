@@ -343,6 +343,21 @@ public final class TopLeftHudLayout {
     }
 
     /**
+     * Deepest pixel the corner reaches with its last row at {@code lastRowOffset} (Wathe's smoothed
+     * {@code moodOffset}, which counts the lines appended under Wathe's rows too: the Abyss Listener's pseudo task and
+     * 夏目安安's special tasks), never above {@link #maxBottom()}: the same as {@link #maxBottom()} up to four rows, and
+     * one row pitch deeper per row past the fourth, gliding with the rows.
+     * 最后一行位于 {@code lastRowOffset}（Wathe 平滑后的 {@code moodOffset}，也计入追加在 Wathe 任务行下方的行：深渊聆听者的
+     * 临时任务与夏目安安的特殊任务）时该角落到达的最低像素，且不高于 {@link #maxBottom()}：四行以内与 {@link #maxBottom()}
+     * 相同，第四行之后每多一行深一个行距，并随任务行平滑移动。
+     */
+    public int reachBottom(float lastRowOffset) {
+        float offset = Float.isFinite(lastRowOffset) ? Math.max(0.0F, lastRowOffset) : 0.0F;
+        int rowsBottom = (int) Math.ceil(belowRowsY(offset, 1.0F) + FONT_HEIGHT + SHAKE_SCALE);
+        return Math.max(maxBottom(), rowsBottom);
+    }
+
+    /**
      * Right edge (exclusive) of everything the corner draws, given the widest text its task column ({@link #taskX()})
      * can hold (rows, header, breakdown warning) and the widest percentage: the figure, the flag, the percentage right
      * of it (re-laid layouts) or Wathe's Psycho banner clip ({@link #WATHE}), and the task column, each text with its

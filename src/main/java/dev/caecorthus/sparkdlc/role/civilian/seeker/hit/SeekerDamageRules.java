@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.seeker.hit;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastRules;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStunCounter;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -67,7 +68,7 @@ public final class SeekerDamageRules {
     public static final double KNIFE_REACH = 3.0;
     public static final double KNIFE_REACH_TOLERANCE = 0.5;
     /** Wathe grenade blast (sphere; Wathe's own cube is not reused). / Wathe 手雷爆炸半径（球形，不沿用 Wathe 的立方体）。 */
-    public static final double GRENADE_RADIUS = 3.0;
+    public static final double GRENADE_RADIUS = GrenadeBlastRules.WATHE_BLAST_RADIUS;
     /**
      * M67 grenade blast radius against a device: the M67's own kill radius {@link M67Rules#BLAST_RADIUS} (5 blocks).
      * Owner 2026-11-20, "M67 是 5 格": the earlier copy said 3.5 and disagreed with the M67 itself.

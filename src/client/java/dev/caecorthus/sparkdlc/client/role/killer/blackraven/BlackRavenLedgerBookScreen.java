@@ -101,7 +101,7 @@ public final class BlackRavenLedgerBookScreen extends Screen {
     public static void open(MinecraftClient client, Tab tab, int session) {
         if (client.player == null
                 || !SparkDlcServerConnection.isConfirmedServer()
-                || !BlackRavenClientState.isEligible(client.player)) {
+                || !BlackRavenClientState.canReadLedger(client.player)) {
             return;
         }
         client.setScreen(new BlackRavenLedgerBookScreen(tab, Math.max(0, session)));
@@ -120,9 +120,9 @@ public final class BlackRavenLedgerBookScreen extends Screen {
         if (client == null) {
             return;
         }
-        // Auto-close once the local player is no longer a living Black Raven in a running round.
-        // 本地玩家不再是本局存活的黑羽鸦时自动关闭。
-        if (client.player == null || !BlackRavenClientState.isEligible(client.player)) {
+        // Auto-close once the local player is no longer a living participant of a running round (no role is read).
+        // 本地玩家不再是进行中对局的存活参与者时自动关闭（不读取职业）。
+        if (client.player == null || !BlackRavenClientState.canReadLedger(client.player)) {
             close();
             return;
         }

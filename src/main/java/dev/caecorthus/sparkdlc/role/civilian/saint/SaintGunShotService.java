@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.saint;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotScope;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -26,6 +27,12 @@ import org.jetbrains.annotations.Nullable;
  * （{@code SaintGunShotReceiverMixin}）。唯一的例外是支配者强迫开出的那一枪：那是支配者的击杀，仍然致命。
  */
 public final class SaintGunShotService {
+    /**
+     * The Saint's shot as a pool exclusion ({@code attack.api.PoolExclusion}): it keeps its outright kill call. Not saved, not on the wire.
+     * 圣徒的一枪作为血量池排除规则（{@code attack.api.PoolExclusion}）：保留其直接击杀调用。不保存，也不上线路。
+     */
+    public static final Identifier NON_LETHAL_SHOT_POOL_EXCLUSION = SparkDLC.id("saint_gun_shot");
+
     private SaintGunShotService() {
     }
 

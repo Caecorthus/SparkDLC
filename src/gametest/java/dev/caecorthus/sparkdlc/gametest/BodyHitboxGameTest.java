@@ -7,8 +7,12 @@ import dev.caecorthus.sparkdlc.health.hitbox.BodyPartHit;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyPose;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyStance;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyYawRules;
+import dev.caecorthus.sparkdlc.trait.global.GlobalTraitService;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.EntityPose;
+import net.minecraft.entity.attribute.EntityAttributeInstance;
+import net.minecraft.entity.attribute.EntityAttributeModifier;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
@@ -22,11 +26,11 @@ import net.minecraft.world.GameMode;
 import java.util.List;
 
 /**
- * The body-part hitboxes: the seven boxes of every stance, the part a ray names on a standing, turned and lying
+ * The body-part hitboxes: the nine boxes of every stance (each foot the far tenth of its leg), the part a ray names on a standing, turned and lying
  * body, the body yaw recomputed from movement, and the same answers read from a real player entity. The expected
  * numbers come from the vanilla player model (32 px drawn 1.875 blocks tall) and the Minecraft yaw convention
  * (yaw 0 faces +Z, yaw 90 faces -X, a player facing +Z has its left hand towards +X), not from the code under test.
- * 部位命中箱：每种姿势的七个箱体，射线在站立、转身与躺卧的身体上给出的部位，依据位移重新推算的身体偏航角，以及从真实玩家
+ * 部位命中箱：每种姿势的九个箱体（每只脚是所在腿末端的十分之一），射线在站立、转身与躺卧的身体上给出的部位，依据位移重新推算的身体偏航角，以及从真实玩家
  * 实体读出的相同结果。期望数值来自原版玩家模型（32 像素绘制为 1.875 格高）与 Minecraft 的偏航角约定（偏航角 0 朝 +Z，
  * 90 朝 -X，面朝 +Z 的玩家左手在 +X 一侧），而非被测代码。
  */
@@ -62,15 +66,19 @@ public final class BodyHitboxGameTest implements FabricGameTest {
             new Aim("left arm", 6 * PX, 18 * PX, BodyPart.LEFT_ARM),
             new Aim("right arm", -6 * PX, 18 * PX, BodyPart.RIGHT_ARM),
             new Aim("left leg", 2 * PX, 6 * PX, BodyPart.LEFT_LEG),
-            new Aim("right leg", -2 * PX, 6 * PX, BodyPart.RIGHT_LEG));
+            new Aim("right leg", -2 * PX, 6 * PX, BodyPart.RIGHT_LEG),
+            new Aim("left foot", 2 * PX, 0.5 * PX, BodyPart.LEFT_FOOT),
+            new Aim("right foot", -2 * PX, 0.5 * PX, BodyPart.RIGHT_FOOT));
+    /** A standing adult's ankle: a tenth of the 12 px leg. / 站立成人的脚踝：12 像素腿长的十分之一。 */
+    private static final double ANKLE = 1.2 * PX;
 
     /**
-     * Every stance has seven non-empty boxes in {@link BodyPart} order with the left parts on positive x, mirrored by
+     * Every stance has nine non-empty boxes in {@link BodyPart} order with the left parts on positive x, mirrored by
      * the right ones. Standing at scale 1 they are the player model: crown 1.875, neck 1.40625, hip 0.703125, soles
-     * 0, the abdomen the lower four tenths (4.8 px) of the torso, arms out to 0.46875. Scale 0.5 halves every coordinate (the animal
+     * 0, the ankle a tenth of the leg (1.2 px) up, the abdomen the lower four tenths (4.8 px) of the torso, arms out to 0.46875. Scale 0.5 halves every coordinate (the animal
      * body ignores scale), and a child keeps the total height with a head one third of it.
-     * 每种姿势都有七个非空箱体，按 {@link BodyPart} 顺序排列，左侧部位位于 x 正向，并与右侧部位镜像对称。1 倍缩放站立时即为
-     * 玩家模型：头顶 1.875，颈部 1.40625，髋部 0.703125，脚底 0，腹部为躯干下方的十分之四（4.8 像素），手臂外沿到 0.46875。0.5 倍缩放使
+     * 每种姿势都有九个非空箱体，按 {@link BodyPart} 顺序排列，左侧部位位于 x 正向，并与右侧部位镜像对称。1 倍缩放站立时即为
+     * 玩家模型：头顶 1.875，颈部 1.40625，髋部 0.703125，脚底 0，脚踝在腿长十分之一（1.2 像素）处，腹部为躯干下方的十分之四（4.8 像素），手臂外沿到 0.46875。0.5 倍缩放使
      * 所有坐标减半（动物身体忽略缩放）；幼体总高度不变，头占其三分之一。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -86,6 +94,7 @@ public final class BodyHitboxGameTest implements FabricGameTest {
             }
             checkMirrored(stance, box(boxes, BodyPart.LEFT_ARM), box(boxes, BodyPart.RIGHT_ARM));
             checkMirrored(stance, box(boxes, BodyPart.LEFT_LEG), box(boxes, BodyPart.RIGHT_LEG));
+            checkMirrored(stance, box(boxes, BodyPart.LEFT_FOOT), box(boxes, BodyPart.RIGHT_FOOT));
         }
 
         List<BodyHitboxRules.PartBox> standing = BodyHitboxRules.boxes(BodyStance.STANDING, false, 1.0);
@@ -117,11 +126,19 @@ public final class BodyHitboxGameTest implements FabricGameTest {
         checkNear(rightArm.minX, -0.46875, "standing right arm outer side");
         checkNear(leftArm.maxY, 1.40625, "standing shoulder");
         checkNear(leftArm.minY, 0.703125, "standing hand");
-        checkNear(leftLeg.minY, 0.0, "standing left sole");
-        checkNear(rightLeg.minY, 0.0, "standing right sole");
+        checkNear(leftLeg.minY, ANKLE, "standing left leg bottom (ankle)");
+        checkNear(rightLeg.minY, ANKLE, "standing right leg bottom (ankle)");
         checkNear(leftLeg.maxY, 0.703125, "standing left leg top (hip)");
         checkNear(leftLeg.minX, 0.0, "standing left leg inner side");
         checkNear(leftLeg.maxX, 4 * PX, "standing left leg outer side");
+        for (BodyPart foot : List.of(BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT)) {
+            Box box = box(standing, foot);
+            checkNear(box.minY, 0.0, "standing " + foot.id() + " sole");
+            checkNear(box.maxY, ANKLE, "standing " + foot.id() + " top (ankle)");
+            checkNear(box.getLengthX(), 4 * PX, "standing " + foot.id() + " width");
+            checkNear(box.getLengthZ(), 4 * PX, "standing " + foot.id() + " depth");
+        }
+        checkNear(box(standing, BodyPart.LEFT_FOOT).minX, 0.0, "standing left foot inner side");
 
         for (BodyStance stance : BodyStance.values()) {
             List<BodyHitboxRules.PartBox> full = BodyHitboxRules.boxes(stance, false, 1.0);
@@ -137,21 +154,26 @@ public final class BodyHitboxGameTest implements FabricGameTest {
         Box childHead = box(child, BodyPart.HEAD);
         checkNear(childHead.maxY, 1.875, "child crown");
         checkNear(childHead.getLengthY(), 1.875 / 3.0, "child head height");
-        checkNear(box(child, BodyPart.LEFT_LEG).minY, 0.0, "child sole");
+        checkNear(box(child, BodyPart.LEFT_FOOT).minY, 0.0, "child sole");
+        checkNear(box(child, BodyPart.LEFT_FOOT).maxY, ANKLE * 8.0 / 9.0, "child ankle (a tenth of its 8/9 leg)");
+        checkNear(box(child, BodyPart.LEFT_LEG).minY, ANKLE * 8.0 / 9.0, "child leg bottom");
         checkNear(box(child, BodyPart.CHEST).maxY, childHead.minY, "child neck");
         context.complete();
     }
 
     /**
      * Crouching: the whole body sinks 2/16 block and the head a further 4.2 px, so the crown lands on the 1.5-block
-     * sneaking box and the hip at 0.578125; the head keeps its 8 px, the legs still start at 0, and legs and abdomen
-     * sit 4 px, the chest 1.5 px, behind the shoulders. Seated: the trunk is the standing one, the legs reach 12 px
-     * forward, from 4 px below to 2 px above the hip; in that overlap a shot from behind is the abdomen's, one from
-     * the front a leg's. All fours: head in front, chest ahead of the abdomen, hind legs behind the front legs.
+     * sneaking box and the hip at 0.578125; the head keeps its 8 px, the feet still start at 0 and end a tenth of the
+     * 0.578125 leg up, and legs, feet and abdomen sit 4 px, the chest 1.5 px, behind the shoulders. Seated: the trunk
+     * is the standing one, the legs reach 12 px forward, from 4 px below to 2 px above the hip, the foot the front
+     * 1.2 px of that reach; in that overlap a shot from behind is the abdomen's, one from the front a foot's (the
+     * soles face it). All fours: head in front, chest ahead of the abdomen, hind legs behind the front legs, the feet
+     * the bottom tenth (0.6 px) of the hind legs.
      * 下蹲：整个身体下沉 2/16 格，头部再下移 4.2 像素，因此头顶落在 1.5 格高的潜行碰撞箱上，髋部位于 0.578125；头保持 8
-     * 像素，腿仍从 0 起，腿与腹部位于肩部后方 4 像素，胸部在后方 1.5 像素。坐姿：躯干与站立时相同，双腿向前伸出 12 像素，
-     * 上下范围为髋部以下 4 像素到以上 2 像素；在该重叠高度，从背后射来的属于腹部，从正面射来的属于腿。四足：头在前，胸在
-     * 腹之前，后腿在前腿之后。
+     * 像素，脚仍从 0 起、止于 0.578125 腿长的十分之一处，腿、脚与腹部位于肩部后方 4 像素，胸部在后方 1.5 像素。坐姿：躯干与
+     * 站立时相同，双腿向前伸出 12 像素，上下范围为髋部以下 4 像素到以上 2 像素，脚是前伸长度最前端的 1.2 像素；在该重叠高度，
+     * 从背后射来的属于腹部，从正面射来的属于脚（脚底朝向射线）。四足：头在前，胸在腹之前，后腿在前腿之后，双脚是后腿底部的
+     * 十分之一（0.6 像素）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void crouchingSeatedAndAllFoursRearrangeTheBoxes(TestContext context) {
@@ -172,10 +194,16 @@ public final class BodyHitboxGameTest implements FabricGameTest {
         checkNear(box(crouching, BodyPart.ABDOMEN).getCenter().z, -4 * PX, "crouching abdomen centre z");
         for (BodyPart leg : List.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG)) {
             Box box = box(crouching, leg);
-            checkNear(box.minY, 0.0, "crouching " + leg.id() + " sole");
+            checkNear(box.minY, 0.0578125, "crouching " + leg.id() + " bottom (ankle)");
             checkNear(box.maxY, 0.578125, "crouching " + leg.id() + " top (hip)");
             checkNear(box.getCenter().z, -4 * PX, "crouching " + leg.id() + " centre z");
             check(box.getCenter().z < head.getCenter().z, "crouching " + leg.id() + " sits behind the shoulders");
+        }
+        for (BodyPart foot : List.of(BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT)) {
+            Box box = box(crouching, foot);
+            checkNear(box.minY, 0.0, "crouching " + foot.id() + " sole");
+            checkNear(box.maxY, 0.0578125, "crouching " + foot.id() + " top (ankle)");
+            checkNear(box.getCenter().z, -4 * PX, "crouching " + foot.id() + " centre z (set back with the leg)");
         }
 
         List<BodyHitboxRules.PartBox> seated = BodyHitboxRules.boxes(BodyStance.SEATED, false, 1.0);
@@ -187,16 +215,24 @@ public final class BodyHitboxGameTest implements FabricGameTest {
         checkNear(hip, 12 * PX, "seated hip");
         for (BodyPart leg : List.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG)) {
             Box box = box(seated, leg);
-            checkNear(box.maxZ, 12 * PX, "seated " + leg.id() + " reach");
+            checkNear(box.maxZ, 10.8 * PX, "seated " + leg.id() + " reach (up to the ankle)");
             check(box.maxZ > box(seated, BodyPart.CHEST).maxZ && box.maxZ > box(seated, BodyPart.ABDOMEN).maxZ,
                     "seated " + leg.id() + " reaches forward of the trunk: " + box);
             checkNear(box.maxY, hip + 2 * PX, "seated " + leg.id() + " top");
             checkNear(box.minY, hip - 4 * PX, "seated " + leg.id() + " bottom");
         }
+        for (BodyPart foot : List.of(BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT)) {
+            Box box = box(seated, foot);
+            checkNear(box.minZ, 10.8 * PX, "seated " + foot.id() + " back (the ankle)");
+            checkNear(box.maxZ, 12 * PX, "seated " + foot.id() + " front (the reach)");
+            checkNear(box.maxY, hip + 2 * PX, "seated " + foot.id() + " top");
+            checkNear(box.minY, hip - 4 * PX, "seated " + foot.id() + " bottom");
+            checkNear(box.getLengthX(), 8 * PX, "seated " + foot.id() + " width (splayed like its leg)");
+        }
         Vec3d feet = new Vec3d(4.5, 80.0, 9.25);
         BodyPose seatedPose = new BodyPose(BodyStance.SEATED, false, feet, 0.0F, 0.0F, 1.0);
-        for (Aim aim : List.of(new Aim("left thigh", 2 * PX, 13 * PX, BodyPart.LEFT_LEG),
-                new Aim("right thigh", -2 * PX, 13 * PX, BodyPart.RIGHT_LEG))) {
+        for (Aim aim : List.of(new Aim("left thigh", 2 * PX, 13 * PX, BodyPart.LEFT_FOOT),
+                new Aim("right thigh", -2 * PX, 13 * PX, BodyPart.RIGHT_FOOT))) {
             Ray front = frontRay(feet, 0, aim.left(), aim.up());
             BodyHitboxRules.Hit fromFront = resolve(seatedPose, front);
             checkDirect(fromFront, aim.part(), "seated, from the front at the " + aim.name());
@@ -214,11 +250,220 @@ public final class BodyHitboxGameTest implements FabricGameTest {
         check(box(allFours, BodyPart.LEFT_LEG).maxZ <= box(allFours, BodyPart.LEFT_ARM).minZ + EPS
                         && box(allFours, BodyPart.RIGHT_LEG).maxZ <= box(allFours, BodyPart.RIGHT_ARM).minZ + EPS,
                 "on all fours the hind legs (the legs) are behind the front legs (the arms)");
+        for (BodyPart side : List.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG)) {
+            BodyPart foot = side == BodyPart.LEFT_LEG ? BodyPart.LEFT_FOOT : BodyPart.RIGHT_FOOT;
+            checkNear(box(allFours, side).minY, 0.6 / 16.0, "all fours " + side.id() + " bottom (ankle)");
+            checkNear(box(allFours, side).maxY, 6.0 / 16.0, "all fours " + side.id() + " top");
+            checkNear(box(allFours, foot).minY, 0.0, "all fours " + foot.id() + " sole");
+            checkNear(box(allFours, foot).maxY, 0.6 / 16.0, "all fours " + foot.id() + " top");
+            checkNear(box(allFours, foot).minZ, box(allFours, side).minZ, "all fours " + foot.id() + " under its leg");
+            checkNear(box(allFours, foot).maxX, box(allFours, side).maxX, "all fours " + foot.id() + " under its leg");
+        }
+        check(box(allFours, BodyPart.LEFT_ARM).minY == 0.0, "the front legs stay whole arms down to the ground");
         for (BodyPart part : BodyPart.values()) {
             checkSameBox(box(BodyHitboxRules.boxes(BodyStance.ALL_FOURS, true, 1.0), part), box(allFours, part),
                     "all fours " + part.id() + " as a child");
         }
         context.complete();
+    }
+
+    /**
+     * A sneaking Childish player at its real scale 0.75 is the vanilla baby biped (head parts scaled 0.75 and moved
+     * 16 px down inside that scale, body parts scaled 0.5 and moved 24 px down) filled by 32/18 to the adult height,
+     * drawn 2/16 × 0.75 block lower as a whole. Vanilla's sneaking {@code head.pivotY} 4.2 is applied inside the head
+     * transform, so the head drops 4.2 × 4/3 px, while the torso and arms keep the adult's shoulder line (the head
+     * pivot) in the body transform, 4.2 × 8/9 px lower: the head sinks into the shoulders. Every body part is the
+     * adult layout at 8/9; the head no longer pokes 0.082 block above the drawn one, and its crown stays under the
+     * 1.125-block sneaking box. A ray in that band hits what is drawn there.
+     * 潜行的幼稚玩家在其真实缩放 0.75 下即原版幼体双足模型（头部部件缩放 0.75 并在该缩放内下移 16 像素，身体部件缩放 0.5
+     * 并下移 24 像素），再按 32/18 填充到成人高度，整体下移 2/16 × 0.75 格。原版潜行的 {@code head.pivotY} 4.2 作用于头部
+     * 变换内，因此头下移 4.2 × 4/3 像素，而躯干与手臂在身体变换内保持成人的肩线（头部支点），下移 4.2 × 8/9 像素：头陷入
+     * 肩部。每个身体部位都是成人布局乘以 8/9；头不再比绘制的高出 0.082 格，头顶仍低于 1.125 格的潜行碰撞箱。该区间内的
+     * 射线命中画面上画在那里的部位。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aSneakingChildMatchesTheBabyModel(TestContext context) {
+        double scale = 0.75;
+        double sink = 2.0 / 16.0 * scale;
+        double fill = 32.0 / (8.0 * 0.75 + 24.0 * 0.5);
+        double headPx = PX * scale * 0.75 * fill;
+        double bodyPx = PX * scale * 0.5 * fill;
+        List<BodyHitboxRules.PartBox> boxes = BodyHitboxRules.boxes(BodyStance.CROUCHING, true, scale);
+        Box head = box(boxes, BodyPart.HEAD);
+        Box chest = box(boxes, BodyPart.CHEST);
+        Box abdomen = box(boxes, BodyPart.ABDOMEN);
+
+        checkNear(head.minY, babyHeight(0.75, 16.0, 4.2, scale) - sink, "sneaking child head bottom");
+        checkNear(head.maxY, babyHeight(0.75, 16.0, 4.2 - 8.0, scale) - sink, "sneaking child crown");
+        checkNear(head.minY, 0.59765625, "sneaking child head bottom in blocks");
+        checkNear(head.maxY, 1.06640625, "sneaking child crown in blocks");
+        check(head.maxY < 1.5 * scale, "the sneaking child's crown stays inside its sneaking box: " + head.maxY);
+        checkNear(head.getLengthX(), 8 * headPx, "sneaking child head width");
+        checkNear(head.getLengthZ(), 8 * headPx, "sneaking child head depth");
+        checkNear(head.getCenter().z, 0.0, "sneaking child head centre z");
+
+        double shoulder = babyHeight(0.5, 24.0, 4.2, scale) - sink;
+        double hip = babyHeight(0.5, 24.0, 12.0, scale) - sink;
+        check(head.minY < shoulder, "the sneaking child's head sinks into its shoulders: " + head.minY);
+        checkNear(chest.maxY, shoulder, "sneaking child chest top (shoulder line)");
+        checkNear(chest.maxY, 0.6796875, "sneaking child shoulder line in blocks");
+        checkNear(abdomen.minY, hip, "sneaking child hip");
+        checkNear(chest.minY, hip + (shoulder - hip) * 0.4, "sneaking child waist");
+        checkNear(chest.getCenter().z, -1.5 * bodyPx, "sneaking child chest centre z");
+        checkNear(abdomen.getCenter().z, -4 * bodyPx, "sneaking child abdomen centre z");
+        for (BodyPart arm : List.of(BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM)) {
+            Box box = box(boxes, arm);
+            checkNear(box.maxY, shoulder, "sneaking child " + arm.id() + " top");
+            checkNear(box.minY, hip, "sneaking child " + arm.id() + " bottom");
+            checkNear(box.getLengthX(), 4 * bodyPx, "sneaking child " + arm.id() + " width");
+        }
+        for (BodyPart leg : List.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG)) {
+            Box box = box(boxes, leg);
+            checkNear(box.minY, hip * 0.1, "sneaking child " + leg.id() + " bottom (ankle)");
+            checkNear(box.maxY, hip, "sneaking child " + leg.id() + " top (hip)");
+            checkNear(box.getCenter().z, -4 * bodyPx, "sneaking child " + leg.id() + " centre z");
+        }
+        for (BodyPart foot : List.of(BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT)) {
+            Box box = box(boxes, foot);
+            checkNear(box.minY, 0.0, "sneaking child " + foot.id() + " sole");
+            checkNear(box.maxY, hip * 0.1, "sneaking child " + foot.id() + " top (a tenth of the drawn leg)");
+            checkNear(box.getCenter().z, -4 * bodyPx, "sneaking child " + foot.id() + " centre z");
+        }
+        // Every body part is the adult crouching one, lifted by the sink, at 8/9, lowered again.
+        // 每个身体部位都是成人下蹲部位抬起下沉量、乘以 8/9、再降回。
+        List<BodyHitboxRules.PartBox> adult = BodyHitboxRules.boxes(BodyStance.CROUCHING, false, scale);
+        for (BodyPart part : BodyPart.values()) {
+            if (part == BodyPart.HEAD) {
+                continue;
+            }
+            Box expected = scaled(box(adult, part).offset(0.0, sink, 0.0), 8.0 / 9.0).offset(0.0, -sink, 0.0);
+            Box actual = box(boxes, part);
+            if (part == BodyPart.LEFT_LEG || part == BodyPart.RIGHT_LEG) {
+                // The legs are cut at the soles, which do not sink, and lose their bottom tenth to the feet.
+                // 腿在脚底处截断（脚底不下沉），底部的十分之一归脚。
+                expected = new Box(expected.minX, hip * 0.1, expected.minZ, expected.maxX, expected.maxY,
+                        expected.maxZ);
+            } else if (part == BodyPart.LEFT_FOOT || part == BodyPart.RIGHT_FOOT) {
+                expected = new Box(expected.minX, 0.0, expected.minZ, expected.maxX, hip * 0.1, expected.maxZ);
+            }
+            checkSameBox(actual, expected, "sneaking child " + part.id() + " is the adult one at 8/9");
+        }
+
+        Vec3d feet = new Vec3d(-2.5, 70.0, 6.5);
+        BodyPose pose = new BodyPose(BodyStance.CROUCHING, true, feet, 0.0F, 0.0F, scale);
+        double band = (head.minY + chest.maxY) / 2.0;
+        BodyHitboxRules.Hit low = resolve(pose, frontRay(feet, 0, 0.0, band));
+        checkDirect(low, BodyPart.HEAD, "a sneaking child's chin, from the front");
+        checkNear(low.distanceSquared(), square(REACH - 4 * headPx), NEAR, "entry into the sneaking child's face");
+        // Halfway up the 0.082 block the head used to poke above the drawn crown. / 头部曾高出绘制头顶的 0.082 格的中点。
+        double aboveCrown = head.maxY + 0.041;
+        checkNearMiss(resolve(pose, frontRay(feet, 0, 0.0, aboveCrown)), BodyPart.HEAD, aboveCrown - head.maxY,
+                "above the sneaking child's drawn crown");
+        context.complete();
+    }
+
+    /**
+     * Each foot is the far tenth of its leg (owner 2026-12-01) in every stance, worked out from the model: standing,
+     * lying and gliding the leg is 12 px from the soles, the foot its bottom 1.2 px; sneaking the drawn leg is the
+     * 0.578125 left above the soles, the foot its bottom 0.0578125, set back 4 px with the leg; seated the leg
+     * reaches 12 px forward and the foot is its front 1.2 px; a child's leg is 12 × 8/9 px; on all fours the hind
+     * legs are 6 animal px and the feet their bottom 0.6 px, while the front legs (the arms) keep no foot. In each,
+     * a ray from the side at the middle of the foot (ankle height) enters the foot and one at the middle of the rest of
+     * the leg (the shin) enters the leg, on either side, also in a turned or pitched frame.
+     * 任何姿势下每只脚都是所在腿末端的十分之一（所有者 2026-12-01），依据模型算出：站立、躺卧与滑翔时腿自脚底起 12 像素，
+     * 脚是其底部的 1.2 像素；潜行时绘制的腿是脚底以上剩下的 0.578125，脚是其底部的 0.0578125，并随腿后移 4 像素；坐姿时腿向前
+     * 伸出 12 像素，脚是其前端的 1.2 像素；幼体的腿为 12 × 8/9 像素；四足时后腿高 6 个动物像素，双脚是其底部的 0.6 像素，
+     * 前腿（手臂）没有脚。每种情况下，从侧面射向脚中部（脚踝高度）的射线进入脚，射向腿其余部分中部（小腿）的射线进入腿，
+     * 左右两侧皆然，在转身或俯仰的坐标系中亦然。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void eachFootIsTheFarTenthOfItsLeg(TestContext context) {
+        double animal = 1.0 / 16.0;
+        // {stance, child, leg length along the leg (blocks), set-back z of the leg centre (blocks)}
+        // {姿势、是否幼体、沿腿方向的腿长（格）、腿中心的后移 z（格）}
+        Object[][] upright = {
+                {BodyStance.STANDING, false, 12 * PX, 0.0},
+                {BodyStance.PRONE, false, 12 * PX, 0.0},
+                {BodyStance.GLIDING, false, 12 * PX, 0.0},
+                {BodyStance.SUPINE, false, 12 * PX, 0.0},
+                {BodyStance.CROUCHING, false, 12 * PX - 0.125, -4 * PX},
+                {BodyStance.STANDING, true, 12 * PX * 8.0 / 9.0, 0.0},
+        };
+        Vec3d feet = new Vec3d(3.5, 66.0, -11.25);
+        for (Object[] row : upright) {
+            BodyStance stance = (BodyStance) row[0];
+            boolean child = (boolean) row[1];
+            double leg = (double) row[2];
+            double back = (double) row[3];
+            List<BodyHitboxRules.PartBox> boxes = BodyHitboxRules.boxes(stance, child, 1.0);
+            String what = stance + (child ? " child" : "");
+            for (BodyPart side : List.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG)) {
+                BodyPart foot = side == BodyPart.LEFT_LEG ? BodyPart.LEFT_FOOT : BodyPart.RIGHT_FOOT;
+                Box legBox = box(boxes, side);
+                Box footBox = box(boxes, foot);
+                checkNear(footBox.minY, 0.0, what + " " + foot.id() + " sole");
+                checkNear(footBox.maxY, leg * 0.1, what + " " + foot.id() + " top (ankle)");
+                checkNear(legBox.minY, leg * 0.1, what + " " + side.id() + " bottom (ankle)");
+                checkNear(legBox.maxY, leg, what + " " + side.id() + " top (hip)");
+                checkNear(footBox.getCenter().z, back, what + " " + foot.id() + " centre z");
+                checkSameBox(new Box(footBox.minX, 0.0, footBox.minZ, footBox.maxX, 0.0, footBox.maxZ),
+                        new Box(legBox.minX, 0.0, legBox.minZ, legBox.maxX, 0.0, legBox.maxZ),
+                        what + " " + foot.id() + " is under its leg");
+            }
+            for (float pitch : new float[] {0.0F, 30.0F}) {
+                BodyPose pose = new BodyPose(stance, child, feet, 270.0F, pitch, 1.0);
+                checkSideRays(pose, leg * 0.05, (leg * 0.1 + leg) / 2.0, back, "y", what + " pitch " + pitch);
+            }
+        }
+
+        List<BodyHitboxRules.PartBox> seated = BodyHitboxRules.boxes(BodyStance.SEATED, false, 1.0);
+        for (BodyPart side : List.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG)) {
+            BodyPart foot = side == BodyPart.LEFT_LEG ? BodyPart.LEFT_FOOT : BodyPart.RIGHT_FOOT;
+            checkNear(box(seated, foot).maxZ, 12 * PX, "seated " + foot.id() + " toe (the reach)");
+            checkNear(box(seated, foot).minZ, 10.8 * PX, "seated " + foot.id() + " ankle");
+            checkNear(box(seated, side).maxZ, 10.8 * PX, "seated " + side.id() + " front (the ankle)");
+            checkNear(box(seated, side).minZ, -2 * PX, "seated " + side.id() + " back");
+        }
+        BodyPose seatedPose = new BodyPose(BodyStance.SEATED, false, feet, 270.0F, 0.0F, 1.0);
+        double seatedHeight = 12 * PX - 1 * PX;
+        checkSideRays(seatedPose, 11.4 * PX, 4.4 * PX, seatedHeight, "z", "seated");
+
+        List<BodyHitboxRules.PartBox> allFours = BodyHitboxRules.boxes(BodyStance.ALL_FOURS, false, 1.0);
+        for (BodyPart side : List.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG)) {
+            BodyPart foot = side == BodyPart.LEFT_LEG ? BodyPart.LEFT_FOOT : BodyPart.RIGHT_FOOT;
+            checkNear(box(allFours, foot).maxY, 0.6 * animal, "all fours " + foot.id() + " top");
+            checkNear(box(allFours, side).minY, 0.6 * animal, "all fours " + side.id() + " bottom");
+        }
+        BodyPose pig = new BodyPose(BodyStance.ALL_FOURS, false, feet, 270.0F, 0.0F, 1.0);
+        checkSideRays(pig, 0.3 * animal, 3.3 * animal, -7 * animal, "y", "all fours");
+        context.complete();
+    }
+
+    /**
+     * Rays across the body along its own x (from the far left for the left side, the far right for the right) at
+     * {@code footAt} and {@code legAt} along {@code along} ("y" up the leg, "z" forward), the other of the two at
+     * {@code other}: the first enters the foot, the second the leg. / 沿身体自身 x 方向横穿身体的射线（左侧从最左方、右侧从
+     * 最右方射入），在 {@code along}（"y" 沿腿向上，"z" 向前）方向上位于 {@code footAt} 与 {@code legAt}，另一方向位于
+     * {@code other}：前者进入脚，后者进入腿。
+     */
+    private static void checkSideRays(BodyPose pose, double footAt, double legAt, double other, String along,
+                                      String what) {
+        BodyHitboxRules.Frame frame = BodyHitboxRules.frame(pose);
+        for (int sign : new int[] {1, -1}) {
+            double x = sign * 2 * PX;
+            BodyPart foot = sign > 0 ? BodyPart.LEFT_FOOT : BodyPart.RIGHT_FOOT;
+            BodyPart leg = sign > 0 ? BodyPart.LEFT_LEG : BodyPart.RIGHT_LEG;
+            for (boolean atFoot : new boolean[] {true, false}) {
+                double at = atFoot ? footAt : legAt;
+                double y = along.equals("y") ? at : other;
+                double z = along.equals("y") ? other : at;
+                Vec3d start = frame.toWorld(x + sign * REACH, y, z);
+                Vec3d end = frame.toWorld(x - sign * REACH, y, z);
+                checkDirect(BodyHitboxRules.resolve(pose, start, end), atFoot ? foot : leg,
+                        what + ", from the side at the " + (atFoot ? "ankle of the " : "shin of the ")
+                                + (atFoot ? foot : leg).id());
+            }
+        }
     }
 
     /**
@@ -283,9 +528,11 @@ public final class BodyHitboxGameTest implements FabricGameTest {
     /**
      * A ray that enters no box is never a miss: it is not {@code direct}, names the part it passes closest to,
      * reports the squared gap and a point on the ray. Four centimetres above the crown that is the head, five beside
-     * an arm that arm; a zero-length ray (a point attack) in front of a foot names that leg.
+     * an arm that arm; a zero-length ray (a point attack) in front of a foot at ankle height names that foot, and
+     * one inside the shin that leg.
      * 未进入任何箱体的射线也不会落空：它不是 {@code direct}，给出离它最近的部位，并报告间隙的平方以及射线上的一个点。头顶上方
-     * 4 厘米处是头部，手臂外侧 5 厘米处是该手臂；位于某只脚前方的零长度射线（点状攻击）给出那条腿。
+     * 4 厘米处是头部，手臂外侧 5 厘米处是该手臂；位于某只脚前方、脚踝高度的零长度射线（点状攻击）给出那只脚，小腿内的则给出
+     * 那条腿。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aRayBesideEveryBoxNamesTheNearestPart(TestContext context) {
@@ -311,8 +558,8 @@ public final class BodyHitboxGameTest implements FabricGameTest {
                     "a ray from behind 0.05 beside the " + aim.name());
         }
 
-        for (Aim aim : List.of(new Aim("left foot", 2 * PX, 0.05, BodyPart.LEFT_LEG),
-                new Aim("right foot", -2 * PX, 0.05, BodyPart.RIGHT_LEG))) {
+        for (Aim aim : List.of(new Aim("left foot", 2 * PX, 0.05, BodyPart.LEFT_FOOT),
+                new Aim("right foot", -2 * PX, 0.05, BodyPart.RIGHT_FOOT))) {
             Vec3d point = around(feet, yaw, aim.left(), aim.up(), 0.3);
             BodyHitboxRules.Hit hit = BodyHitboxRules.resolve(pose, point, point);
             checkNearMiss(hit, aim.part(), 0.3 - 2 * PX, "a point 0.3 in front of the " + aim.name());
@@ -341,10 +588,13 @@ public final class BodyHitboxGameTest implements FabricGameTest {
         BodyPose prone = new BodyPose(BodyStance.PRONE, false, feet, 0.0F, 0.0F, 1.0);
         Box proneHead = worldBox(prone, BodyPart.HEAD);
         check(proneHead.minZ > feet.z, "a prone head at yaw 0 is ahead (+Z) of the position: " + proneHead);
-        for (BodyPart leg : List.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG)) {
+        for (BodyPart leg : List.of(BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG, BodyPart.LEFT_FOOT,
+                BodyPart.RIGHT_FOOT)) {
             Box box = worldBox(prone, leg);
             check(box.maxZ < feet.z, "a prone " + leg.id() + " at yaw 0 is behind (-Z) the position: " + box);
         }
+        check(worldBox(prone, BodyPart.LEFT_FOOT).maxZ <= worldBox(prone, BodyPart.LEFT_LEG).minZ + EPS,
+                "a prone foot is the far end of its leg");
         for (BodyPart part : BodyPart.values()) {
             Box box = worldBox(prone, part);
             check(box.minY >= feet.y - EPS && box.maxY <= feet.y + 0.6 + EPS,
@@ -362,13 +612,17 @@ public final class BodyHitboxGameTest implements FabricGameTest {
         BodyPose supine = new BodyPose(BodyStance.SUPINE, false, feet, 90.0F, 0.0F, 1.0);
         Box head = worldBox(supine, BodyPart.HEAD);
         Box leftLeg = worldBox(supine, BodyPart.LEFT_LEG);
+        Box leftFoot = worldBox(supine, BodyPart.LEFT_FOOT);
         double chestX = worldBox(supine, BodyPart.CHEST).getCenter().x;
         double abdomenX = worldBox(supine, BodyPart.ABDOMEN).getCenter().x;
-        check(head.getCenter().x < chestX && chestX < abdomenX && abdomenX < leftLeg.getCenter().x,
-                "a supine body at yaw 90 runs head, chest, abdomen, legs from -X to +X");
-        checkNear(leftLeg.maxX - head.minX, 1.875, "length of a supine body along its yaw");
-        checkNear(leftLeg.maxX, feet.x + 1.52, "supine soles");
-        checkNear(worldBox(supine, BodyPart.RIGHT_LEG).maxX, feet.x + 1.52, "supine right sole");
+        check(head.getCenter().x < chestX && chestX < abdomenX && abdomenX < leftLeg.getCenter().x
+                        && leftLeg.getCenter().x < leftFoot.getCenter().x,
+                "a supine body at yaw 90 runs head, chest, abdomen, legs, feet from -X to +X");
+        checkNear(leftFoot.maxX - head.minX, 1.875, "length of a supine body along its yaw");
+        checkNear(leftFoot.maxX, feet.x + 1.52, "supine soles");
+        checkNear(leftFoot.minX, leftLeg.maxX, "supine ankle");
+        checkNear(leftFoot.getLengthX(), ANKLE, "supine foot length");
+        checkNear(worldBox(supine, BodyPart.RIGHT_FOOT).maxX, feet.x + 1.52, "supine right sole");
         double lowest = Double.MAX_VALUE;
         double highest = -Double.MAX_VALUE;
         for (BodyPart part : BodyPart.values()) {
@@ -396,9 +650,9 @@ public final class BodyHitboxGameTest implements FabricGameTest {
         }
 
         BodyPose smallSupine = new BodyPose(BodyStance.SUPINE, false, feet, 90.0F, 0.0F, 0.5);
-        checkNear(worldBox(smallSupine, BodyPart.LEFT_LEG).maxX, feet.x + (1.62 * 0.5 - 0.1),
+        checkNear(worldBox(smallSupine, BodyPart.LEFT_FOOT).maxX, feet.x + (1.62 * 0.5 - 0.1),
                 "supine soles at scale 0.5");
-        checkNear(worldBox(smallSupine, BodyPart.LEFT_LEG).maxX - worldBox(smallSupine, BodyPart.HEAD).minX,
+        checkNear(worldBox(smallSupine, BodyPart.LEFT_FOOT).maxX - worldBox(smallSupine, BodyPart.HEAD).minX,
                 1.875 * 0.5, "length of a supine body at scale 0.5");
         context.complete();
     }
@@ -500,6 +754,54 @@ public final class BodyHitboxGameTest implements FabricGameTest {
     }
 
     /**
+     * A real player carrying the Childish trait's synced scale modifier ({@code sparkdlc:childish_scale}, -0.25 of
+     * the total) is read as a child at scale 0.75, and its sneaking head is hit where the baby model draws it: a ray
+     * at its chin, below the shoulder line, enters the face. Without the modifier it is an adult at scale 1 again.
+     * 带有幼稚词条同步体型修饰符（{@code sparkdlc:childish_scale}，总值 -0.25）的真实玩家被读取为缩放 0.75 的幼体，其潜行的
+     * 头在幼体模型绘制之处被命中：射向下巴（低于肩线）的射线进入脸部。去掉修饰符后又是缩放为 1 的成人。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aChildishPlayerIsReadAsAChildAtItsScale(TestContext context) {
+        PlayerEntity player = context.createMockPlayer(GameMode.SURVIVAL);
+        Vec3d feet = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(1, 2, 1)));
+        int yaw = 180;
+        player.setPosition(feet);
+        player.setYaw(yaw);
+        player.bodyYaw = yaw;
+        EntityAttributeInstance scale = player.getAttributeInstance(EntityAttributes.GENERIC_SCALE);
+        check(scale != null, "a mock player has a scale attribute");
+        scale.addTemporaryModifier(new EntityAttributeModifier(GlobalTraitService.CHILDISH_SCALE_MODIFIER_ID,
+                GlobalTraitService.CHILDISH_SCALE_MODIFIER_VALUE, EntityAttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        check(GlobalTraitService.CHILDISH_SCALE_MODIFIER_ID.toString().equals("sparkdlc:childish_scale"),
+                "the Childish modifier id is " + GlobalTraitService.CHILDISH_SCALE_MODIFIER_ID);
+        player.calculateDimensions();
+
+        BodyPose standing = BodyHitboxes.poseOf(player, player.bodyYaw);
+        check(standing.child(), "a player with the Childish modifier is read as a child");
+        checkNear(standing.scale(), 0.75, "a Childish player's scale");
+        check(standing.stance() == BodyStance.STANDING, "a standing Childish player is " + standing.stance());
+
+        player.setPose(EntityPose.CROUCHING);
+        BodyPose crouching = BodyHitboxes.poseOf(player, player.bodyYaw);
+        check(crouching.child() && crouching.stance() == BodyStance.CROUCHING && crouching.scale() == 0.75,
+                "a sneaking Childish player is " + crouching);
+        double chin = babyHeight(0.75, 16.0, 4.2 - 0.5, 0.75) - 2.0 / 16.0 * 0.75;
+        check(chin < babyHeight(0.5, 24.0, 4.2, 0.75) - 2.0 / 16.0 * 0.75, "the chin is below the shoulder line");
+        Ray ray = frontRay(feet, yaw, 0.0, chin);
+        BodyPartHit hit = BodyHitboxes.resolve(null, player, ray.start(), ray.end());
+        check(hit.part() == BodyPart.HEAD && hit.direct(), "a ray at the sneaking Childish player's chin: " + hit);
+        checkSamePoint(hit.point(), around(feet, yaw, 0.0, chin, 0.234375), EPS,
+                "the entry into the sneaking Childish player's face");
+        player.setPose(EntityPose.STANDING);
+
+        scale.removeModifier(GlobalTraitService.CHILDISH_SCALE_MODIFIER_ID);
+        player.calculateDimensions();
+        BodyPose adult = BodyHitboxes.poseOf(player, player.bodyYaw);
+        check(!adult.child() && adult.scale() == 1.0, "without the modifier the player is an adult again: " + adult);
+        context.complete();
+    }
+
+    /**
      * The horizontal direction a Minecraft yaw faces, for the four cardinal yaws: 0 south (+Z), 90 west (-X),
      * 180 north (-Z), 270 east (+X). / Minecraft 偏航角在四个正方向上的水平朝向：0 南（+Z），90 西（-X），180 北（-Z），
      * 270 东（+X）。
@@ -550,6 +852,8 @@ public final class BodyHitboxGameTest implements FabricGameTest {
             case RIGHT_ARM -> BodyPart.LEFT_ARM;
             case LEFT_LEG -> BodyPart.RIGHT_LEG;
             case RIGHT_LEG -> BodyPart.LEFT_LEG;
+            case LEFT_FOOT -> BodyPart.RIGHT_FOOT;
+            case RIGHT_FOOT -> BodyPart.LEFT_FOOT;
             default -> part;
         };
     }
@@ -573,6 +877,20 @@ public final class BodyHitboxGameTest implements FabricGameTest {
         Box local = box(BodyHitboxRules.boxes(pose), part);
         return new Box(frame.toWorld(local.minX, local.minY, local.minZ),
                 frame.toWorld(local.maxX, local.maxY, local.maxZ));
+    }
+
+    /**
+     * Height above the soles, in blocks at entity scale {@code scale} before any sneaking sink, of the model y
+     * {@code modelY} (px, y down, soles at 24) of a part drawn by vanilla's baby biped: {@code partScale} and
+     * {@code partOffset} are AnimalModel's child scale and y offset for that part (head 0.75 and 16, body 0.5 and 24),
+     * and the Childish renderer fills the 18 px baby to the 32 px adult height.
+     * 原版幼体双足模型所绘部件中模型 y 值 {@code modelY}（像素，向下为正，脚底为 24）在实体缩放 {@code scale} 下、未计潜行
+     * 下沉时距脚底的高度（格）：{@code partScale} 与 {@code partOffset} 为 AnimalModel 对该部件的幼体缩放与 y 偏移（头 0.75 与
+     * 16，身体 0.5 与 24），幼稚渲染再把 18 像素的幼体填充到 32 像素的成人高度。
+     */
+    private static double babyHeight(double partScale, double partOffset, double modelY, double scale) {
+        double fill = 32.0 / (8.0 * 0.75 + 24.0 * 0.5);
+        return PX * scale * fill * (24.0 - partScale * (modelY + partOffset));
     }
 
     private static Box scaled(Box box, double factor) {

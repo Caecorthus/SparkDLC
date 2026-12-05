@@ -10,10 +10,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /**
- * Adds the kill-start fields to the data of the same {@code death} event, right before {@code recordDeath} hands it
- * to {@code addEvent} (which copies it into the match record). No extra event is written.
- * 在 {@code recordDeath} 把数据交给 {@code addEvent}（会复制进对局记录）之前，把击杀开始时的字段加到同一个
- * {@code death} 事件的数据中。不另写事件。
+ * Adds the kill-start fields, and the weapon of a death that came later than its attack
+ * ({@code DeathRecordEnricher.KEY_WEAPON_REASON}), to the data of the same {@code death} event, right before
+ * {@code recordDeath} hands it to {@code addEvent} (which copies it into the match record). No extra event is written.
+ * 在 {@code recordDeath} 把数据交给 {@code addEvent}（会复制进对局记录）之前，把击杀开始时的字段以及晚于其攻击的死亡的武器
+ * （{@code DeathRecordEnricher.KEY_WEAPON_REASON}）加到同一个 {@code death} 事件的数据中。不另写事件。
  */
 @Mixin(value = GameRecordManager.class, remap = false)
 public abstract class GameRecordManagerDeathMixin {

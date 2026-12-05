@@ -1,13 +1,12 @@
 package dev.caecorthus.sparkdlc.role.witch.grandwitch;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
-
 import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.UUID;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
 import org.jetbrains.annotations.Nullable;
@@ -43,8 +42,12 @@ public final class GrandWitchTargeting {
                     || !DirectSkillTargeting.allows(caster, candidate)) {
                 continue;
             }
-            Box box = candidate.getBoundingBox();
-            Vec3d hit = box.contains(start) ? start : box.raycast(start, end).orElse(null);
+            // The candidate's box, or with health mode on its body-part boxes (PlayerHitVolumes); the Emma crosshair
+            // (EmmaClientTargeting) tests the same. / 候选者的碰撞箱，健康模式开启时为其身体部位箱体（PlayerHitVolumes）；
+            // 艾玛准星（EmmaClientTargeting）检测的与此相同。
+            Vec3d hit = PlayerHitVolumes.contains(candidate, start, 0.0D)
+                    ? start
+                    : PlayerHitVolumes.raycast(candidate, start, end, 0.0D).orElse(null);
             if (hit == null) {
                 continue;
             }

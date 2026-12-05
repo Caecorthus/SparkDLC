@@ -23,21 +23,18 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Set;
 
 /**
- * Item lock after a timed-out purple task (15 s, any faction): the locked player uses no item, while role skills,
- * walking and empty-hand interactions (opening doors) stay allowed. The lock is {@link NatsumeComponent#isLocked()},
- * read on both sides for the acting player; {@code NatsumeService} also keeps every inventory item's cooldown raised to
- * the lock's end. The five Fabric player callbacks sit in a dedicated phase ordered before {@link Event#DEFAULT_PHASE}
- * (Control Expert stun precedent) and run on both sides, failing any of them with something in the acting hand: on the
- * client FAIL means nothing is predicted and no packet is sent, on the server it is the authority. Unlocked players and
- * empty hands always get PASS, so the relative order of every other listener is unchanged. Item-action payloads are
- * refused by {@code mixin/role/killer/natsume/NatsumeHypnosisPayloadGuardMixin}: {@link #blocksPayloadWhileLocked} picks
- * the candidates on the Netty thread and {@link #refusesPayload} drops only the item actions among them.
- * 紫色任务超时后的物品锁（15 秒，无论阵营）：被锁定的玩家不能使用物品，职业技能、行走与空手交互（开门）保持允许。锁状态为
- * {@link NatsumeComponent#isLocked()}，两端都对行动玩家读取；{@code NatsumeService} 还会把背包内每件物品的冷却保持到锁结束。
- * 五个 Fabric 玩家回调位于排在 {@link Event#DEFAULT_PHASE} 之前的专用阶段（控场专家眩晕先例），并在两端运行，行动手持有物品时
- * 一律失败：客户端 FAIL 表示不做预测、不发送数据包，服务端则是权威判定。未被锁定的玩家与空手始终得到 PASS，其他监听器的相对
- * 顺序不变。物品动作数据包由 {@code mixin/role/killer/natsume/NatsumeHypnosisPayloadGuardMixin} 拒绝：
- * {@link #blocksPayloadWhileLocked} 在 Netty 线程上挑出候选，{@link #refusesPayload} 只丢弃其中的物品动作。
+ * Hypnosis lock (owner decision, final): every hypnotised player, whatever their faction, uses no item and no role
+ * skill; walking and opening doors with an empty hand stay allowed. The lock is {@link NatsumeComponent#isLocked()},
+ * read on both sides for the acting player. The five Fabric player callbacks sit in a dedicated phase ordered before
+ * {@link Event#DEFAULT_PHASE} (Control Expert stun precedent) and run on both sides: on the client FAIL means nothing
+ * is predicted and no packet is sent, on the server it is the authority. Unlocked players always get PASS, so the
+ * relative order of every other listener is unchanged. Item and skill payloads are refused by
+ * {@code mixin/role/killer/natsume/NatsumeHypnosisPayloadGuardMixin} with {@link #blocksPayloadWhileLocked}.
+ * 催眠锁（所有者最终决定）：任何被催眠的玩家，无论阵营，都不能使用道具与职业技能；行走与空手开门保持允许。锁状态为
+ * {@link NatsumeComponent#isLocked()}，两端都对行动玩家读取。五个 Fabric 玩家回调位于排在 {@link Event#DEFAULT_PHASE} 之前的专用阶段
+ * （控场专家眩晕先例），并在两端运行：客户端 FAIL 表示不做预测、不发送数据包，服务端则是权威判定。未被锁定的玩家始终得到 PASS，
+ * 其他监听器的相对顺序不变。道具与技能数据包由 {@code mixin/role/killer/natsume/NatsumeHypnosisPayloadGuardMixin} 按
+ * {@link #blocksPayloadWhileLocked} 拒绝。
  */
 public final class NatsumeHypnosisGuards {
     public static final Identifier HYPNOSIS_PHASE = SparkDLC.id("natsume_hypnosis");
@@ -50,12 +47,12 @@ public final class NatsumeHypnosisGuards {
      * Stable payload contract: payloads refused for a locked sender on top of the Control Expert stun deny-list
      * ({@link ControlExpertStunRules#BLOCKED_PAYLOADS}: Wathe knife, gun and shop, and every classified role skill).
      * The cross sword and Swordfish stabs are item releases whose handlers reject only stunned senders themselves, and
-     * Natsume's own menu request and cast are her role skill. Plain ids, so no other feature's class is loaded. Since
+     * Natsume's own hypnosis cast and Book Fangs are her role skills. Plain ids, so no other feature's class is loaded. Since
      * 2026-11-13 both stabs are on the stun list too (classified like {@code wathe:knifestab}); their entries here are
      * redundant and kept on purpose.
      * 稳定数据包契约：在控场专家眩晕拦截名单（{@link ControlExpertStunRules#BLOCKED_PAYLOADS}：Wathe 刀、枪与商店，以及所有已归类的职业
-     * 技能）之外，对被锁定发送者额外拒绝的数据包。十字剑与剑鱼刺击是道具松手动作，其处理器只自行拒绝被眩晕者；夏目安安自己的菜单请求与
-     * 施放是她的职业技能。以纯 id 保存，不加载其他功能的类。自 2026-11-13 起两种刺击也在眩晕名单中（与 {@code wathe:knifestab}
+     * 技能）之外，对被锁定发送者额外拒绝的数据包。十字剑与剑鱼刺击是道具松手动作，其处理器只自行拒绝被眩晕者；夏目安安自己的催眠施放与
+     * 书页尖牙是她的职业技能。以纯 id 保存，不加载其他功能的类。自 2026-11-13 起两种刺击也在眩晕名单中（与 {@code wathe:knifestab}
      * 同样归类）；此处的条目因此重复，有意保留。
      */
     // Generated HYPNOSIS_EXTRA column of config/payload-policy/actions.tsv: edit that table and
@@ -127,11 +124,9 @@ public final class NatsumeHypnosisGuards {
     /**
      * The hand rule: item use always fails, and so does an entity attack (a bare-hand strike can be a role skill, e.g.
      * the Apprentice's Mighty Force); block use, entity use and block attack fail only with something in the acting
-     * hand, so an empty hand still opens doors. The lock's callbacks pass an empty hand before asking, and ask with
-     * {@code handEmpty} false, so for them every interaction with something in hand fails and an empty hand never does.
+     * hand, so an empty hand still opens doors.
      * 手部规则：物品使用总是失败，攻击实体同样失败（空手一击也可能是职业技能，例如预备魔女的巨力）；使用方块、使用实体与攻击方块
-     * 只在行动手持有物品时失败，因此空手仍可开门。锁的回调在询问之前已放行空手，并以 {@code handEmpty} 为 false 询问，因此对它们而言，
-     * 手持物品时的任何交互都会失败，空手则从不失败。
+     * 只在行动手持有物品时失败，因此空手仍可开门。
      */
     public static boolean blocks(boolean locked, Interaction interaction, boolean handEmpty) {
         if (!locked) {
@@ -153,15 +148,11 @@ public final class NatsumeHypnosisGuards {
     }
 
     /**
-     * Server thread, inside the scheduled Runnable: true drops the payload of a locked sender when it is an item action
-     * (the Knight duel weapons, {@code wathe:gunshoot}, {@code wathe:knifestab}, {@code sparkdlc:accountant_withdraw}),
-     * with a throttled notice unless silent; role-skill payloads pass.
-     * 服务端主线程、被调度的 Runnable 内调用：被锁定发送者的数据包为物品动作（骑士决斗武器、{@code wathe:gunshoot}、
-     * {@code wathe:knifestab}、{@code sparkdlc:accountant_withdraw}）时返回 true 并丢弃（非静默时附带节流提示）；职业技能数据包放行。
+     * Server thread, inside the scheduled Runnable: true drops the payload (with a throttled notice unless silent).
+     * 服务端主线程、被调度的 Runnable 内调用：返回 true 时丢弃该数据包（非静默时附带节流提示）。
      */
     public static boolean refusesPayload(@Nullable ServerPlayerEntity sender, @Nullable Identifier payloadId) {
-        if (!isLocked(sender) || sender == null || payloadId == null
-                || !isItemAction(payloadId)) {
+        if (!isLocked(sender)) {
             return false;
         }
         if (payloadId == null || !SILENT_PAYLOADS.contains(payloadId)) {
@@ -170,20 +161,13 @@ public final class NatsumeHypnosisGuards {
         return true;
     }
 
-    private static boolean isItemAction(Identifier id) {
-        return GeneratedPayloadPolicy.DUEL_WEAPON.contains(id)
-                || Identifier.of("sparkdlc", "accountant_withdraw").equals(id)
-                || Identifier.of("wathe", "gunshoot").equals(id) || Identifier.of("wathe", "knifestab").equals(id);
-    }
-
     /** Throttle; a negative {@code last} means never and a clock that went back never blocks. / 节流判定。 */
     static boolean noticeDue(long now, long last) {
         return last < 0 || now < last || now - last >= NOTICE_INTERVAL_TICKS;
     }
 
     private static ActionResult verdict(PlayerEntity player, Hand hand, Interaction interaction) {
-        if (player.getStackInHand(hand).isEmpty()
-                || !blocks(isLocked(player), interaction, false)) {
+        if (!blocks(isLocked(player), interaction, player.getStackInHand(hand).isEmpty())) {
             return ActionResult.PASS;
         }
         notifyBlocked(player);

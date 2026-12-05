@@ -75,6 +75,15 @@ import static dev.caecorthus.sparkdlc.client.tablet.screen.TabletSectionPainter.
  * <p>The camera section works the same way for the Seekers' wall cameras ({@code TabletCamerasPage}): it only asks to
  * view one, and the Seeker's remote-view client owns the view.
  * 摄像头分区以同样的方式处理搜寻者的摄像头（TabletCamerasPage）：它只发出观看请求，画面由搜寻者的遥控视角客户端负责。</p>
+ *
+ * <p>The live section ({@code TabletLivePage}) is 泽渡可可's: it only sends her stream request, and the server's open
+ * packet replaces this screen with her live screen.
+ * 直播分区（TabletLivePage）属于泽渡可可：它只发送她的开播请求，服务端的打开包会用她的直播界面替换本界面。</p>
+ *
+ * <p>The medical section ({@code TabletMedicalShopPage}) is open to every living round player while health mode is on:
+ * it only sends the Buy request of one item; the server decides whether the shop is open, charges and delivers.
+ * 医疗分区（TabletMedicalShopPage）在血量模式开启时面向每名存活的局内玩家：它只发送某件物品的购买请求；商城是否开放、扣款与
+ * 发货都由服务端决定。</p>
  */
 public final class TabletScreen extends Screen {
     private final TabletUiSession session = new TabletUiSession(TabletClientState.chatDraft());
@@ -136,6 +145,8 @@ public final class TabletScreen extends Screen {
         pages.put(Section.DRONE, new TabletDronePage(this));
         pages.put(Section.SABOTAGE, new TabletSabotagePage(this));
         pages.put(Section.CAMERAS, new TabletCamerasPage(this));
+        pages.put(Section.LIVE, new TabletLivePage(this));
+        pages.put(Section.MEDICAL, new TabletMedicalShopPage(this));
         Section resume = TabletClientState.consumeResumeSection();
         if (resume != null) {
             // init() falls back to the first visible section if it is gone. 若该分区已不可见，init() 会回退到第一个可见分区。
@@ -219,8 +230,8 @@ public final class TabletScreen extends Screen {
     public void handleSnapshotUpdate() {
         TabletSnapshot snapshot = TabletClientState.snapshot();
         if (!snapshot.localHasTablet()) {
-            // The server revokes with an empty snapshot (tablet left the hotbar, round reset); nothing left to show.
-            // 服务端以空快照撤销访问（平板离开快捷栏、回合重置），界面已无内容可显示。
+            // The server revokes with an empty snapshot (tablet left the hotbar and second row, round reset); nothing left to show.
+            // 服务端以空快照撤销访问（平板离开快捷栏与第二行、回合重置），界面已无内容可显示。
             close();
             return;
         }

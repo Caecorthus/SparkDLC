@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.entity;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDamageRules;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.block.ShapeContext;
@@ -23,16 +24,17 @@ import java.util.List;
 /**
  * Destruction seam for placed reality stabilization anchors: every break ends in {@link RealityAnchorEntity#destroy()}.
  * A left-click breaks one ({@link #onMelee}). Every firearm that fires a server-side ray (Wathe's revolver family, the
- * Bandit revolver, the serial killer's psycho pistols, the Savior pistol, the double barrel, the M1903A4 and the
- * M16A4) offers its line to {@link #gunShot} or {@link #destroyAlongRay}; Wathe grenades call {@link #onBlast}. The
- * anchor never
- * blocks the shot itself and nothing here touches a player: the weapon's own resolution runs unchanged. An anchor is
- * hit only when it is the first thing on the line, in front of the first colliding block and of what the weapon hit.
+ * NoellesRoles Demon Hunter pistol, the Bandit revolver, the serial killer's psycho pistols, the Savior pistol, the
+ * double barrel, the M1903A4 and the M16A4) offers its line to {@link #gunShot} or {@link #destroyAlongRay}; the AXMC
+ * offers its bullet's polyline to {@link #destroyAlongPath}; Wathe grenades, the M67 and the bomb drone call
+ * {@link #onBlast} (the AXMC, M67 and drones since owner 2026-12-04). The anchor never blocks the shot itself and
+ * nothing here touches a player: the weapon's own resolution runs unchanged. An anchor is hit only when it is the
+ * first thing on the line, in front of the first colliding block and of what the weapon hit.
  * 现实稳定锚被摧毁的接缝：每次摧毁都汇入 {@link RealityAnchorEntity#destroy()}。左键可打掉它（{@link #onMelee}）。所有服务端
- * 射线的枪械（Wathe 左轮系、强盗左轮、连环杀手疯魔双枪、救世主手枪、双管猎枪、M1903A4 与 M16A4）都把弹道交给
- * {@link #gunShot} 或
- * {@link #destroyAlongRay}；Wathe 手雷调用 {@link #onBlast}。锚不会拦截子弹，这里也不触碰任何玩家：武器自身的判定照常执行。
- * 只有当锚是弹道上的第一个东西（位于第一个阻挡方块以及武器命中的目标之前）时才会被击中。
+ * 射线的枪械（Wathe 左轮系、NoellesRoles 猎魔枪、强盗左轮、连环杀手疯魔双枪、救世主手枪、双管猎枪、M1903A4 与 M16A4）都把
+ * 弹道交给 {@link #gunShot} 或 {@link #destroyAlongRay}；AXMC 把子弹的折线交给 {@link #destroyAlongPath}；Wathe 手雷、M67 与
+ * 炸弹无人机调用 {@link #onBlast}（AXMC、M67 与无人机自所有者 2026-12-04 起）。锚不会拦截子弹，这里也不触碰任何玩家：武器
+ * 自身的判定照常执行。只有当锚是弹道上的第一个东西（位于第一个阻挡方块以及武器命中的目标之前）时才会被击中。
  */
 public final class RealityAnchorHits {
     /** Extra margin around the anchor's own box, so a shot that grazes the machine still counts. / 锚包围盒的额外余量。 */
@@ -45,6 +47,11 @@ public final class RealityAnchorHits {
     public static final double GUN_TARGET_CAP = 65.0D;
     /** Client pick range of Wathe's {@code RevolverItem.getGunTarget}. / Wathe {@code RevolverItem.getGunTarget} 的客户端选靶距离。 */
     public static final double WATHE_REVOLVER_RANGE = 30.0D;
+    /**
+     * Client pick range of NoellesRoles' {@code DemonHunterPistolItem.getGunTarget}.
+     * NoellesRoles {@code DemonHunterPistolItem.getGunTarget} 的客户端选靶距离。
+     */
+    public static final double DEMON_HUNTER_RANGE = 5.0D;
     private static boolean registered;
 
     private RealityAnchorHits() {
@@ -124,12 +131,21 @@ public final class RealityAnchorHits {
         double hitDistance = Double.POSITIVE_INFINITY;
         if (hit != null && hit != shooter && !hit.isSpectator() && !(hit instanceof RealityAnchorEntity)) {
             // Where the server's look ray enters the target; when it misses the server-side box (the client aimed at
-            // its own, slightly older picture), the nearest point of that box.
-            // 服务端视线进入目标的位置；视线没有碰到服务端包围盒时（客户端瞄的是自己稍旧的画面），取该包围盒上最近的点。
-            Box box = hit.getBoundingBox();
-            double nearest = Math.sqrt(SeekerDamageRules.squaredDistanceToBox(eye, box));
+            // its own, slightly older picture), the nearest point of that box. A player's box is its hit volumes:
+            // the vanilla box, or with health mode on its body-part boxes (PlayerHitVolumes), what the shot hit.
+            // 服务端视线进入目标的位置；视线没有碰到服务端包围盒时（客户端瞄的是自己稍旧的画面），取该包围盒上最近的点。玩家的
+            // 包围盒为其命中体积：原版碰撞箱，健康模式开启时为身体部位箱体（PlayerHitVolumes），即这一枪所命中的体积。
+            List<Box> boxes = hit instanceof PlayerEntity player ? PlayerHitVolumes.current(player)
+                    : List.of(hit.getBoundingBox());
+            double nearestSquared = Double.POSITIVE_INFINITY;
+            for (Box box : boxes) {
+                nearestSquared = Math.min(nearestSquared, SeekerDamageRules.squaredDistanceToBox(eye, box));
+            }
+            double nearest = Math.sqrt(nearestSquared);
+            Vec3d end = eye.add(look.multiply(gunReach(range, targetCap, Double.POSITIVE_INFINITY)));
             hitDistance = nearest <= 0.0D ? 0.0D
-                    : box.raycast(eye, eye.add(look.multiply(gunReach(range, targetCap, Double.POSITIVE_INFINITY))))
+                    : (hit instanceof PlayerEntity player ? PlayerHitVolumes.raycast(player, eye, end, 0.0D)
+                    : hit.getBoundingBox().raycast(eye, end))
                     .map(eye::distanceTo).orElse(nearest);
         }
         double reach = gunReach(range, targetCap, hitDistance);
@@ -168,6 +184,41 @@ public final class RealityAnchorHits {
                 shooter));
         Vec3d end = block.getType() == HitResult.Type.MISS ? to : block.getPos();
 
+        RealityAnchorEntity nearest = nearestOnSegment(world, from, end);
+        if (nearest != null) return nearest.destroy();
+        if (block.getType() == HitResult.Type.BLOCK) {
+            dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBell.gunHit(world, block.getBlockPos());
+        }
+        return false;
+    }
+
+    /**
+     * Removes the nearest anchor along a bullet's polyline {@code path} (from the eye, in flight order, ending where
+     * the bullet stopped), the AXMC's (owner 2026-12-04). The weapon has already worked out where its bullet goes,
+     * blocks it pierces included, so no block test is made here: the first anchor the path enters breaks.
+     * 移除子弹折线 {@code path}（自眼睛起、按飞行顺序、止于子弹停下处）上最近的锚，即 AXMC 的子弹（所有者 2026-12-04）。武器
+     * 已经算好子弹的去向（包括它穿透的方块），因此这里不再做方块判定：路径最先进入的锚被打掉。
+     */
+    public static boolean destroyAlongPath(ServerWorld world, List<Vec3d> path) {
+        if (world == null || path == null) {
+            return false;
+        }
+        for (int i = 0; i + 1 < path.size(); i++) {
+            Vec3d from = path.get(i);
+            Vec3d to = path.get(i + 1);
+            if (!(from.squaredDistanceTo(to) > 1.0E-8D)) {
+                continue;
+            }
+            RealityAnchorEntity nearest = nearestOnSegment(world, from, to);
+            if (nearest != null) {
+                return nearest.destroy();
+            }
+        }
+        return false;
+    }
+
+    /** The live anchor whose grown box the segment enters first, or null. / 线段最先进入其放大包围盒的存活锚，没有则为 null。 */
+    private static @Nullable RealityAnchorEntity nearestOnSegment(ServerWorld world, Vec3d from, Vec3d end) {
         RealityAnchorEntity nearest = null;
         double nearestDistance = from.squaredDistanceTo(end);
         Box bounds = new Box(from, end).expand(1.0D);
@@ -181,11 +232,7 @@ public final class RealityAnchorHits {
                 nearest = anchor;
             }
         }
-        if (nearest != null) return nearest.destroy();
-        if (block.getType() == HitResult.Type.BLOCK) {
-            dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBell.gunHit(world, block.getBlockPos());
-        }
-        return false;
+        return nearest;
     }
 
     /**

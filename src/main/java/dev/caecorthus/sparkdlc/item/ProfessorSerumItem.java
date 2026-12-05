@@ -19,8 +19,11 @@ import java.util.List;
 /**
  * 教授试剂物品。
  *
- * <p>物品本身只保存“这是哪一种试剂”，真正的职业、存活、目标和效果校验全部交给
+ * <p>物品本身只保存“这是哪一种试剂”，真正的存活、目标和效果校验全部交给
  * {@link ProfessorSerumService}。这样右键投喂和背包远程投喂能共用同一套服务端逻辑。</p>
+ *
+ * <p>Owner 2026-11-30: use never reads the role; whoever holds a serum can feed it by hand.
+ * owner 2026-11-30：使用从不读取身份；谁持有试剂谁就能手持投喂。</p>
  */
 public final class ProfessorSerumItem extends Item {
     private final ProfessorSerumType type;

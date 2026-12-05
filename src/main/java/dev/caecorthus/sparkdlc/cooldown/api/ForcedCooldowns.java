@@ -14,13 +14,14 @@ import java.util.function.Predicate;
  * Every write is monotonic (never shortens), runs on the server thread, and is exact: item cooldowns written here
  * bypass cooldown modifiers such as the Fast Hands trait, so a penalty keeps its stated length. Registration
  * happens during mod initialization; registration order is observable (it is the {@link #slots} order).
- * Affect vetoes are the caller's job: call {@code SparkFactionApi.canAffectPlayer} first. The one shortening entry
- * point, {@link #clearItemKeepingForced}, clears an item's natural cooldown and keeps what was forced.
+ * Affect vetoes are the caller's job: call {@code SparkFactionApi.canAffectPlayer} first. The two shortening entry
+ * points, {@link #clearItemKeepingForced} and {@link #shortenItemKeepingForced}, clear or cut an item's natural
+ * cooldown and keep what was forced.
  * 职业技能与携带物品的统一、单调强制冷却契约。对他人"强制冷却"的功能（惩罚、光环、减益）都走这里，而不是分别写各所有者的
  * 计数。每次写入都单调（绝不缩短）、在服务端线程执行且精确：经此写入的物品冷却会越过快手词条等冷却倍率，
  * 惩罚保持其标称时长。注册在模组初始化时进行，注册顺序可观察（即 {@link #slots} 的顺序）。影响否决由调用方负责：
- * 请先调用 {@code SparkFactionApi.canAffectPlayer}。唯一会缩短冷却的入口 {@link #clearItemKeepingForced} 清除物品的
- * 自然冷却并保留强制部分。
+ * 请先调用 {@code SparkFactionApi.canAffectPlayer}。仅有的两个会缩短冷却的入口 {@link #clearItemKeepingForced} 与
+ * {@link #shortenItemKeepingForced} 清除或削减物品的自然冷却并保留强制部分。
  */
 public final class ForcedCooldowns {
     private ForcedCooldowns() {
@@ -123,5 +124,21 @@ public final class ForcedCooldowns {
      */
     public static int clearItemKeepingForced(ServerPlayerEntity player, Item item) {
         return ForcedCooldownRegistry.clearItemKeepingForced(player, item);
+    }
+
+    /**
+     * Partial form of {@link #clearItemKeepingForced}, for a role mechanic that refunds only part of a cooldown:
+     * afterwards at most {@code ticks} remain, except that a forced cooldown still pending on the item is kept whole,
+     * so the result is never below it. Never lengthens: an item with {@code ticks} or less left is untouched. The item
+     * stays on cooldown, so its entry is rewritten in place with an exact length (cooldown modifiers do not apply) and
+     * no remove hook runs; a result of 0 is {@link #clearItemKeepingForced}. Role-skill stores are never read or
+     * written; no affect veto is consulted. Returns the ticks now remaining. Server thread only.
+     * {@link #clearItemKeepingForced} 的部分形式，供只返还部分冷却的职业机制使用：之后至多剩余 {@code ticks}，但物品上尚未
+     * 结束的强制冷却完整保留，结果绝不低于它。绝不延长：剩余不超过 {@code ticks} 的物品不受影响。物品仍在冷却中，因此
+     * 原地以精确时长改写其条目（冷却倍率不生效），不触发 remove 钩子；结果为 0 时即 clearItemKeepingForced。职业技能存储
+     * 既不读取也不写入；不做影响否决。返回当前剩余 tick。仅限服务端线程。
+     */
+    public static int shortenItemKeepingForced(ServerPlayerEntity player, Item item, int ticks) {
+        return ForcedCooldownRegistry.shortenItemKeepingForced(player, item, ticks);
     }
 }

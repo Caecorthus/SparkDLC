@@ -1,9 +1,10 @@
 package dev.caecorthus.sparkdlc.role.killer.hunter;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonRules;
+import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonService;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistEffects;
-import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistPlayerComponent;
 import dev.doctor4t.wathe.cca.PlayerPoisonComponent;
 import dev.doctor4t.wathe.cca.PlayerStaminaComponent;
 import java.util.ArrayList;
@@ -53,11 +54,31 @@ public final class HunterPlayerComponent implements AutoSyncedComponent, ServerT
         this.player = player;
     }
 
+    /**
+     * The injury of a trap catch: the root, then the fracture, which an active Bone Setting absorbs (and is spent on).
+     * With health mode off (or for a player the body pool does not cover) the fracture is one more layer, as it always
+     * was. With health mode on (owner 2026-12-01) no layer is added, so neither the layer slow nor the layer sprint
+     * lock applies; instead {@link HunterTrapLegInjury} fractures one leg and the foot on its side and deals them
+     * {@link HunterRules#TRAP_LEG_DAMAGE_POINTS} and {@link HunterRules#TRAP_FOOT_DAMAGE_POINTS}; Bone Setting then
+     * absorbs both fractures (one catch, one decision), the damage still lands.
+     * 被捕兽夹夹住的伤害：先禁锢，再骨折，生效中的正骨会吸收骨折（并被消耗）。血量模式关闭时（或部位血量池不覆盖该玩家时），
+     * 骨折照旧是再加一层。血量模式开启时（所有者 2026-12-01）不加骨折层，因此骨折层的减速与禁止疾跑都不生效；改由
+     * {@link HunterTrapLegInjury} 让一条腿及其同侧的脚骨折，并分别造成 {@link HunterRules#TRAP_LEG_DAMAGE_POINTS} 与
+     * {@link HunterRules#TRAP_FOOT_DAMAGE_POINTS} 点伤害；此时正骨吸收这两处骨折（一次夹住，一次判定），伤害照常落下。
+     */
     public HunterInjuryState.FractureApplication applyTrapInjury() {
         injury.rootFor(HunterRules.TRAP_ROOT_TICKS);
-        HunterInjuryState.FractureApplication application;
-        if (player.hasStatusEffect(OrthopedistEffects.boneSetting())) {
+        boolean boneSetting = player.hasStatusEffect(OrthopedistEffects.boneSetting());
+        if (boneSetting) {
             player.removeStatusEffect(OrthopedistEffects.boneSetting());
+        }
+        HunterInjuryState.FractureApplication application;
+        if (player instanceof ServerPlayerEntity serverPlayer && Attacks.landsOnPool(serverPlayer)) {
+            HunterTrapLegInjury.apply(serverPlayer, !boneSetting, player.getRandom().nextBoolean());
+            application = boneSetting
+                    ? HunterInjuryState.FractureApplication.CONSUMED_BONE_SETTING
+                    : HunterInjuryState.FractureApplication.ADDED;
+        } else if (boneSetting) {
             application = injury.addFractureLayerWithBoneSetting(HunterRules.FRACTURE_LAYER_TICKS);
         } else {
             application = injury.addFractureLayer(HunterRules.FRACTURE_LAYER_TICKS);
@@ -199,11 +220,11 @@ public final class HunterPlayerComponent implements AutoSyncedComponent, ServerT
             return;
         }
         boolean rootWasActive = injury.rootTicks() > 0;
-        // An Exoskeleton wearer's fractures run down at double speed (owner 2026-11-28); the layer count is read every
-        // tick, so a fitting or a removal takes effect on the time that is left. The root is not shortened.
-        // 外骨骼穿戴者的骨折以两倍速度消退（所有者 2026-11-28）；层数每刻读取，因此装上或卸下都只影响剩余时间。禁锢不会缩短。
+        // An Exoskeleton wearer's fractures run down at double speed (owner 2026-11-28); whether it is worn is read
+        // every tick, so putting it on or taking it off takes effect on the time that is left. The root is not shortened.
+        // 外骨骼穿戴者的骨折以两倍速度消退（所有者 2026-11-28）；是否穿着每刻读取，因此穿上或卸下都只影响剩余时间。禁锢不会缩短。
         HunterInjuryState.TickResult tickResult = injury.tick(ExoskeletonRules.fractureTickStep(
-                OrthopedistPlayerComponent.KEY.get(player).getExoskeletonLayers()
+                ExoskeletonService.takesEffect(player)
         ));
         boolean injuryActive = rootWasActive || injury.fractureLayers() > 0;
 

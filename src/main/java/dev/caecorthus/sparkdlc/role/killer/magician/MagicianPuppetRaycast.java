@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.magician;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDamageRules;
@@ -7,6 +8,7 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceRaycast;
 import dev.caecorthus.sparkdlc.util.hitscan.HitscanLagRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.hit.HitResult;
@@ -21,14 +23,15 @@ import java.util.function.Function;
 
 /**
  * Nearest-wins geometry for Magician puppets, the puppet counterpart of the Seeker's {@code SeekerDeviceRaycast}. A
- * puppet is measured exactly like the player it copies (the box growth the weapon gives players), rays stop at the
- * first COLLIDER block, and only a STRICTLY nearer puppet takes a hit (a tie goes to the real player or device). The
- * server helpers also see Seeker devices the attacker may break, so a puppet never steals a hit a nearer device would
- * absorb and never ends behind one; the caller then skips the Seeker hook whenever a puppet took the hit.
- * 魔术师皮套的“最近者命中”几何，对应搜寻者的 {@code SeekerDeviceRaycast}。皮套与其复制的玩家按完全相同的方式量取（武器给
- * 玩家的箱体扩大量），射线止于第一个 COLLIDER 方块，只有严格更近的皮套才承受命中（距离相同时归真实玩家或设备）。服务端
- * 辅助方法同时考虑攻击者可打坏的搜寻者设备，因此皮套既不会抢走更近设备本应吸收的命中，也不会在设备之后被结束；皮套承受
- * 命中时由调用方跳过搜寻者钩子。
+ * puppet is measured like the player it copies (the box growth the weapon gives players; the puppet on its own box,
+ * a player with health mode on on its body-part boxes), rays stop at the first COLLIDER block, and only a STRICTLY
+ * nearer puppet takes a hit (a tie goes to the real player or device). The server helpers also see Seeker devices the
+ * attacker may break, so a puppet never steals a hit a nearer device would absorb and never ends behind one; the
+ * caller then skips the Seeker hook whenever a puppet took the hit.
+ * 魔术师皮套的“最近者命中”几何，对应搜寻者的 {@code SeekerDeviceRaycast}。皮套与其复制的玩家按相同的方式量取（武器给
+ * 玩家的箱体扩大量；皮套按其自身碰撞箱，健康模式开启时玩家按其身体部位箱体），射线止于第一个 COLLIDER 方块，只有严格
+ * 更近的皮套才承受命中（距离相同时归真实玩家或设备）。服务端辅助方法同时考虑攻击者可打坏的搜寻者设备，因此皮套既不会
+ * 抢走更近设备本应吸收的命中，也不会在设备之后被结束；皮套承受命中时由调用方跳过搜寻者钩子。
  */
 final class MagicianPuppetRaycast {
     /** Search-box padding around a segment. / 线段搜索箱的外扩量。 */
@@ -131,18 +134,21 @@ final class MagicianPuppetRaycast {
     }
 
     /**
-     * Squared distance to a player target on the ray: where it enters the target's box grown by {@code growth}, else
-     * its closest point (a lag-compensated pick may miss the current box); positive infinity without a target.
-     * 射线上到玩家目标的平方距离：进入其按 {@code growth} 扩大的箱体处，否则取最近点（延迟补偿的选择可能不与当前箱体相交）；
-     * 没有目标时为正无穷。
+     * Squared distance to a player target on the ray: where it enters the target's current hit volumes grown by
+     * {@code growth} ({@link PlayerHitVolumes}: the vanilla box, or with health mode on the body-part boxes the
+     * weapon's own player pick tests), else their closest point (a lag-compensated pick may miss the current
+     * volumes); positive infinity without a target. A puppet keeps its own box: it is an entity, not a player.
+     * 射线上到玩家目标的平方距离：进入其按 {@code growth} 扩大的当前命中体积处（{@link PlayerHitVolumes}：原版碰撞箱；健康模式
+     * 开启时为武器自身玩家选取所检测的身体部位箱体），否则取其最近点（延迟补偿的选择可能不与当前体积相交）；没有目标时为
+     * 正无穷。皮套仍按其自身碰撞箱：它是实体，不是玩家。
      */
-    static double playerDistanceSquared(Vec3d start, Vec3d end, @Nullable Entity target, double growth) {
+    static double playerDistanceSquared(Vec3d start, Vec3d end, @Nullable PlayerEntity target, double growth) {
         if (target == null) {
             return Double.POSITIVE_INFINITY;
         }
-        Box box = target.getBoundingBox().expand(Math.max(0.0, growth));
-        double entry = entrySquared(start, end, box);
-        return entry >= 0.0 ? entry : SeekerDamageRules.squaredDistanceToBox(start, box);
+        double grow = Math.max(0.0, growth);
+        double entry = PlayerHitVolumes.entrySquared(target, start, end, grow);
+        return entry >= 0.0 ? entry : PlayerHitVolumes.squaredDistanceTo(target, start, grow);
     }
 
     /** Pure nearest-wins comparison: a puppet must be strictly nearer. / 纯“最近者命中”比较：皮套必须严格更近。 */

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.veteran;
 
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -52,13 +53,13 @@ public final class VeteranShopService {
 
     private static boolean buyKnife(PlayerEntity buyer) {
         ItemStack stack = WatheItems.KNIFE.getDefaultStack();
-        boolean inserted = ShopEntry.insertStackInFreeSlot(buyer, stack);
+        boolean inserted = LimitedInventoryDelivery.insertInShownSlot(buyer, stack);
         if (!inserted) {
             return false;
         }
 
         if (buyer instanceof ServerPlayerEntity serverPlayer) {
-            // 只有真正把匕首放进背包后才加次数，避免快捷栏满时金币扣了但刀次数凭空增加。
+            // 只有真正把匕首放进背包后才加次数，避免背包放不下时金币扣了但刀次数凭空增加。
             VeteranKnifeService.addPurchasedKnife(serverPlayer);
         }
         return true;

@@ -1574,11 +1574,13 @@ final class NoellesKillerScenes {
      * particles and starts a 90 s cooldown at once (30 s opening cooldown by default). Others no longer see the body,
      * nor the name under the crosshair, but held items still render, sprinting still kicks up the floor's particles and
      * the hitbox stays, so the Phantom can be bumped into, stabbed and shot. The knife still needs its charge, with the
-     * raise sound nearby players hear; nothing ends the invisibility early. Fellow killers holding the instinct key
-     * usually still see the Phantom outlined.
+     * raise sound nearby players hear; nothing ends the invisibility early. While invisible the Phantom has Speed III
+     * and no highlight of any kind reaches it, fellow killers' instinct included, until the Final Moment
+     * (PhantomInvisibilityRules, 2026-12-04).
      * 幽灵：技能键给自己 30 秒原版隐身（无粒子），90 秒冷却同时开始计算（开局默认冷却 30 秒）。别人看不见他的身体，准星
      * 对着也不显示名字，但手持物品照常显示，疾跑仍会踢起地面粒子，碰撞箱也还在，所以会被撞到、刺中和枪击。用刀仍要蓄力，
-     * 附近的人听得到举刀声；隐身不会提前结束。杀手同伴按住本能键一般仍能看到他的轮廓。
+     * 附近的人听得到举刀声；隐身不会提前结束。隐身期间有速度 III，且在终局时刻之前任何高亮都照不到他，
+     * 杀手同伴的本能也不例外（PhantomInvisibilityRules，2026-12-04）。
      */
     private static void phantom(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_phantom", "幽灵：隐身摸到人身后");
@@ -1622,10 +1624,9 @@ final class NoellesKillerScenes {
         scene.idle(58);
         SceneCaptions.caption(scene, 80, "身体还在：照样会被人撞到、被刀刺中、被枪打中");
         scene.idle(90);
-        // A killer holding the instinct key sees fellow killers in hsvToRgb(0, 1, 0.6) (WatheClient).
-        // 杀手按住本能键时，杀手同伴显示为 hsvToRgb(0, 1, 0.6) 的颜色。
-        Actors.highlight(scene, phantom, 0x990000, 80);
-        SceneCaptions.caption(scene, 80, "杀手同伴按住本能键一般仍看得到你（方框为示意）");
+        // PhantomInvisibilityRules: no highlight reaches an invisible Phantom, fellow killers' instinct included.
+        // PhantomInvisibilityRules：任何高亮都照不到隐身的幽灵，杀手同伴的本能也不例外。
+        SceneCaptions.caption(scene, 80, "隐身时有速度III，任何高亮都照不出你（终局时刻除外）");
         scene.idle(90);
         Actors.invisible(scene, phantom, false);
         SceneCaptions.keyframeCaption(scene, 80, "30 秒后现形（演示缩短了）；冷却 90 秒从隐身时算起");
@@ -1719,7 +1720,7 @@ final class NoellesKillerScenes {
         scene.idle(10);
         Actors.walk(scene, passenger, new Vec3d(0.8, 0, -0.8), 20);
         scene.idle(25);
-        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).rightClick().withItem(revolver);
+        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).leftClick().withItem(revolver);
         scene.idle(15);
         WatheItemScenes.shoot(scene, cop, new Vec3d(5.2, 2.05, 1.8), new Vec3d(2.0, 1.9, 5.0));
         Actors.fall(scene, passenger);

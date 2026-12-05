@@ -45,11 +45,16 @@ import java.util.function.Supplier;
  * and folder edits.
  * 侦探放大镜与文件夹的服务端权威逻辑：开局道具、案发现场快照、调查与文件夹编辑。
  *
- * <p>Every entry point re-checks the holder's role at use time (Wraith transitions change roles without
- * RoleAssigned). The magnifier cooldown is only ever set here, as a server-side vanilla item cooldown, so
- * the Fast Hands trait shortens it without this class referencing it.
- * 每个入口都在使用时重新校验身份（怨灵转换不会触发 RoleAssigned）。放大镜冷却只在这里以服务端原版物品冷却设置，
- * 快手特质会自动缩短它，本类无需引用其内部实现。</p>
+ * <p>The kit works for whoever holds it (owner 2026-12-01: a standalone item is never bound to a role). Every entry
+ * point re-checks {@link #canUseKit} at use time: playing, alive and no spectator, never the holder's role (a Wraith
+ * is dead, so it is refused). Each player files into their own {@link DetectiveCasePlayerComponent}, which every
+ * player has and which syncs to its owner only. The starter kit, the mid-round grant and the Detective's economy stay
+ * with the role. The magnifier cooldown is only ever set here, as a server-side vanilla item cooldown, so the Fast
+ * Hands trait shortens it without this class referencing it.
+ * 这套道具谁持有谁能用（所有者 2026-12-01：单独作为物品的东西永远不绑定角色）。每个入口都在使用时重新校验
+ * {@link #canUseKit}：在局、存活、非旁观，从不读取持有者的身份（怨灵已死亡，因此被拒绝）。每名玩家都记入自己的
+ * {@link DetectiveCasePlayerComponent}：该组件人人都有，且只同步给本人。开局道具、局中补发与侦探的经济仍属于该身份。
+ * 放大镜冷却只在这里以服务端原版物品冷却设置，快手特质会自动缩短它，本类无需引用其内部实现。</p>
  */
 public final class DetectiveCaseService {
     // PlayerBodyEntity.getPlayerUuid() returns this Wathe sentinel while the owner is unset.
@@ -74,16 +79,22 @@ public final class DetectiveCaseService {
     }
 
     /**
-     * RoleAssigned hook. A non-detective loses the kit and the case folder contents; a detective assigned mid-round
-     * (status ACTIVE) gets the kit. Round-start detectives are handled by {@link #grantStarterKits} because the
-     * Conscience trait's compensation can still rewrite roles after RoleAssigned during initialization.
-     * RoleAssigned 钩子：非侦探收回道具并清空文件夹；局中（ACTIVE）成为侦探时发放道具。开局侦探由 grantStarterKits
-     * 发放，因为初始化期间良心特质的补偿仍可能在 RoleAssigned 之后改写身份。
+     * RoleAssigned hook. A detective assigned mid-round (status ACTIVE) gets the kit. Nobody loses it for the role
+     * they are given (owner 2026-12-01, the USEC rule): a non-detective who still carries a magnifier or a case folder
+     * keeps both and the cases filed so far; one who carries neither starts with an empty folder, as before. Round
+     * boundaries clear every folder in {@code PlayerRoundReset}. Round-start detectives are handled by
+     * {@link #grantStarterKits} because the Conscience trait's compensation can still rewrite roles after RoleAssigned
+     * during initialization.
+     * RoleAssigned 钩子：局中（ACTIVE）成为侦探时发放道具。没有人会因为被分配的身份而失去道具（所有者 2026-12-01，沿用
+     * USEC 规则）：仍带着放大镜或文件夹的非侦探两样都保留，已记录的命案也保留；两样都没有的非侦探与以往一样从空文件夹
+     * 开始。回合边界由 {@code PlayerRoundReset} 清空所有文件夹。开局侦探由 grantStarterKits 发放，因为初始化期间良心特质的
+     * 补偿仍可能在 RoleAssigned 之后改写身份。
      */
     public static void assignForRole(ServerPlayerEntity player, Role role) {
         if (!DetectiveRules.isDetective(role)) {
-            removeKit(player);
-            DetectiveCasePlayerComponent.KEY.get(player).clearAll();
+            if (!carriesKit(player)) {
+                DetectiveCasePlayerComponent.KEY.get(player).clearAll();
+            }
             return;
         }
         if (GameWorldComponent.KEY.get(player.getWorld()).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE) {
@@ -117,7 +128,7 @@ public final class DetectiveCaseService {
      * 冷却。活人改为在名单中远程审问（handleInterrogate）；右键活人会落到 use()。
      */
     public static void useMagnifier(ServerPlayerEntity user, ItemStack stack, LivingEntity target, Hand hand) {
-        if (user == null || target == null || !canUseDetectiveItems(user)) {
+        if (user == null || target == null || !canUseKit(user)) {
             return;
         }
         if (target instanceof PlayerBodyEntity body) {
@@ -167,7 +178,7 @@ public final class DetectiveCaseService {
      * 这里只是保险，因此做节流：大量使用包无法每次都强制完整同步。打开包始终发送。
      */
     private static void open(ServerPlayerEntity player, DetectiveCaseRules.DetectiveScreen screen) {
-        if (player == null || !canUseDetectiveItems(player)) {
+        if (player == null || !canUseKit(player)) {
             return;
         }
         DetectiveCasePlayerComponent folder = DetectiveCasePlayerComponent.KEY.get(player);
@@ -266,7 +277,7 @@ public final class DetectiveCaseService {
             // A deferred open goes out right after the flush, and only if the player may still use the folder.
             // 延迟的打开请求紧随合并同步发送，且仅在玩家仍可使用文件夹时发送。
             DetectiveCaseRules.DetectiveScreen deferred = folder.consumeOpenAfterFlush();
-            if (deferred != null && canUseDetectiveItems(player)) {
+            if (deferred != null && canUseKit(player)) {
                 sendOpen(player, deferred);
             }
         }
@@ -439,7 +450,7 @@ public final class DetectiveCaseService {
      * 一样消耗冷却，因此名单无法被免费试探。文件夹按命案保存该回应，再次询问时免费重复。
      */
     public static void handleInterrogate(ServerPlayerEntity user, UUID targetUuid) {
-        if (user == null || targetUuid == null || !canUseDetectiveItems(user) || !isHoldingMagnifier(user)) {
+        if (user == null || targetUuid == null || !canUseKit(user) || !isHoldingMagnifier(user)) {
             return;
         }
         ServerWorld world = user.getServerWorld();
@@ -551,15 +562,22 @@ public final class DetectiveCaseService {
     }
 
     private static @Nullable DetectiveCasePlayerComponent editableFolder(ServerPlayerEntity player, UUID caseId) {
-        if (player == null || caseId == null || !canUseDetectiveItems(player)) {
+        if (player == null || caseId == null || !canUseKit(player)) {
             return null;
         }
         DetectiveCasePlayerComponent folder = DetectiveCasePlayerComponent.KEY.get(player);
         return folder.findCase(caseId) == null ? null : folder;
     }
 
-    private static boolean canUseDetectiveItems(ServerPlayerEntity player) {
-        return DetectiveRules.isDetective(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
+    /**
+     * Both sides: who may use the magnifier and the case folder. A playing, living, non-spectating holder, whatever the
+     * role (owner 2026-12-01). The client's corpse-click answer, the magnifier HUD line and the two screens ask this
+     * same test, so prediction and server never disagree.
+     * 双端：谁可以使用放大镜与文件夹。在局、存活、非旁观的持有者，不论身份（所有者 2026-12-01）。客户端的尸体点击结果、
+     * 放大镜 HUD 行与两个界面都询问同一判定，因此预测与服务端不会不一致。
+     */
+    public static boolean canUseKit(@Nullable PlayerEntity player) {
+        return player != null
                 && GameFunctions.isPlayerPlayingAndAlive(player)
                 && !player.isSpectator();
     }
@@ -600,18 +618,19 @@ public final class DetectiveCaseService {
         player.giveItemStack(new ItemStack(item));
     }
 
-    private static void removeKit(ServerPlayerEntity player) {
+    /**
+     * A magnifier or a case folder anywhere on the player: any inventory slot, or the cursor stack, which Wathe puts
+     * back into the inventory when the screen closes.
+     * 玩家身上任意位置的放大镜或文件夹：任意背包格，或光标上的物品（Wathe 会在关闭界面时把它放回背包）。
+     */
+    private static boolean carriesKit(ServerPlayerEntity player) {
         for (int slot = 0; slot < player.getInventory().size(); slot++) {
             if (isDetectiveKit(player.getInventory().getStack(slot))) {
-                player.getInventory().setStack(slot, ItemStack.EMPTY);
+                return true;
             }
         }
-        // Wathe returns a held cursor stack to the inventory on close, so clear it too.
-        // Wathe 会在关闭界面时把光标上的物品放回背包，因此一并清除。
         ScreenHandler handler = player.currentScreenHandler;
-        if (handler != null && isDetectiveKit(handler.getCursorStack())) {
-            handler.setCursorStack(ItemStack.EMPTY);
-        }
+        return handler != null && isDetectiveKit(handler.getCursorStack());
     }
 
     private static @Nullable ServerPlayerEntity onlineIn(ServerWorld world, UUID uuid) {

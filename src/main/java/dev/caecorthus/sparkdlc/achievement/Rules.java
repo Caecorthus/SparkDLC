@@ -14,6 +14,13 @@ import java.util.function.Predicate;
  */
 final class Rules {
     static final String DEATH_REASON = "death_reason";
+    /**
+     * The weapon of a death that came later than its attack (a bleed-out), written by the server only when it differs
+     * from {@link #DEATH_REASON} ({@code record.DeathRecordEnricher.KEY_WEAPON_REASON}).
+     * 晚于其攻击的死亡（流血致死）的武器，服务端仅在它与 {@link #DEATH_REASON} 不同时写入
+     * （{@code record.DeathRecordEnricher.KEY_WEAPON_REASON}）。
+     */
+    static final String WEAPON_REASON = "weapon_reason";
 
     private Rules() {
     }
@@ -51,9 +58,25 @@ final class Rules {
         return context.kills().stream().filter(test).toList();
     }
 
-    /** Whether this death has {@code reason}. 这次死亡的死因是否为 {@code reason}。 */
+    /**
+     * Whether this death was by {@code reason}: the weapon of the death ({@link #weapon}), so a victim who bled out of
+     * a knife wound died by the knife (owner ruling 5, 2026-12-03).
+     * 这次死亡是否死于 {@code reason}：按这次死亡的武器（{@link #weapon}）判断，因此因刀伤流血而死的受害者算死于刀（所有者裁决 5，
+     * 2026-12-03）。
+     */
     static boolean reason(MatchEvent death, String reason) {
-        return reason.equals(death.value(DEATH_REASON));
+        return reason.equals(weapon(death));
+    }
+
+    /**
+     * The weapon of this death: the wounding hit's reason for a death that came later than its attack, else the
+     * death reason itself; null when the record has neither. Only "how did I die" readers (the lifetime death ways)
+     * read the raw {@link #DEATH_REASON}, where a bleed-out is a way of its own.
+     * 这次死亡的武器：晚于其攻击的死亡取造成伤口那一击的死因，否则取死因本身；两者都没有时为 null。只有“我是怎么死的”这类读取方
+     * （终身死法统计）读取原始的 {@link #DEATH_REASON}，在那里流血致死是一种独立的死法。
+     */
+    static String weapon(MatchEvent death) {
+        return death.value(WEAPON_REASON, death.value(DEATH_REASON, null));
     }
 
     /** Whether I killed as {@code roleId}. 我击杀时是否为该身份。 */

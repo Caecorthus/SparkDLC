@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerRules.SettleActor;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -47,17 +48,20 @@ public final class TimeStealerKillService {
             return;
         }
         ServerPlayerEntity stealer = server.getPlayerManager().getPlayer(stealerUuid);
-        boolean still = stealer != null && TimeStealerRules.isTimeStealer(game.getRole(stealer));
-        boolean allowed = still && SparkFactionApi.canAffectPlayer(stealer, victim, SparkDlcDeathReasons.TIME_STOLEN, game);
-        SettleActor actor = TimeStealerRules.settleActor(stealer != null, still, allowed);
+        boolean present = stealer != null && !WraithStateService.isActive(stealer);
+        boolean allowed = present
+                && SparkFactionApi.canAffectPlayer(stealer, victim, SparkDlcDeathReasons.TIME_STOLEN, game);
+        SettleActor actor = TimeStealerRules.settleActor(present, allowed);
         if (actor == SettleActor.VETOED) {
             // The faction core's structural veto is honoured as for the toll: the curse is spent, never turned into an
             // unattributed kill. / 与丧钟一样遵循阵营核心的结构性否决：诅咒作废，绝不改成无归属击杀。
             return;
         }
-        // Offline or no longer the Time Stealer: the curse still kills with no killer (owner decision Q7); a dead but
-        // online, still exact Time Stealer stays the killer. / 离线或已不是窃时者：诅咒照样以无击杀者致死（所有者决定 Q7）；
-        // 已死亡但在线且仍为精确窃时者时仍记为击杀者。
+        // Offline, or dead and turned into a Wraith: the curse still kills with no killer (owner decision Q7). Any
+        // other online caster, dead or alive and whatever his role is now, stays the killer (owner 2026-12-01: the
+        // Clock's effect follows its user, not a role).
+        // 离线，或死后成为冤魂：诅咒照样以无击杀者致死（所有者决定 Q7）。其他在线的施放者无论生死、无论现在是什么职业
+        // 都记为击杀者（所有者 2026-12-01：时钟的效果跟随使用者，而不是职业）。
         ServerPlayerEntity killer = actor == SettleActor.ATTRIBUTED ? stealer : null;
         // runWith keeps the Judge ledger and sentence on the Time Stealer's UUID even when killer is null; force plus the
         // terminal reason is the owner-approved piercing path, with no protection-specific opt-outs here.

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.blind.kit;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.trait.api.TraitShopEntries;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindComponent;
@@ -90,8 +91,11 @@ public final class BlindShopService {
 
     /**
      * Server-side buy handler ({@code PlayerShopComponent.tryBuy}); false charges nothing. Both landings are plain
-     * writes (headset component or inventory slot), so no sound is played.
+     * writes (headset component or inventory slot), so no sound is played. With a full hotbar the ComTac goes to the
+     * limited inventory's shown second row like any other purchase
+     * ({@link LimitedInventoryDelivery#insertInSecondRow}).
      * 服务端购买处理（{@code PlayerShopComponent.tryBuy}）；返回 false 不扣费。两种落点都是普通写入（耳机组件或背包栏位），因此不播放音效。
+     * 快捷栏已满时，ComTac 与其他购买一样放进受限物品栏显示的第二行（{@link LimitedInventoryDelivery#insertInSecondRow}）。
      */
     private static boolean buyComTac(PlayerEntity player) {
         // Normally already denied with a message by denyDuplicate; this is the authoritative backstop.
@@ -103,13 +107,12 @@ public final class BlindShopService {
         PlayerInventory inventory = buyer.getInventory();
         int slot = BlindKitRules.comTacLanding(HeadsetSlots.get(buyer).isEmpty(),
                 hotbar -> inventory.getStack(hotbar).isEmpty());
-        if (slot == BlindKitRules.NO_SLOT) {
-            return false;
-        }
         if (slot == BlindKitRules.HEADSET_SLOT) {
             HeadsetSlots.set(buyer, new ItemStack(SparkDlcItems.comTac()));
-        } else {
+        } else if (slot != BlindKitRules.NO_SLOT) {
             inventory.setStack(slot, new ItemStack(SparkDlcItems.comTac()));
+        } else if (!LimitedInventoryDelivery.insertInSecondRow(buyer, new ItemStack(SparkDlcItems.comTac()))) {
+            return false;
         }
         BlindComponent.KEY.get(buyer).markComTacBought(BlindParticipants.currentMatchId());
         inventory.markDirty();

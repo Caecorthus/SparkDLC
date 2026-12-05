@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.pathogen;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenStrainComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ShopStacks;
@@ -75,7 +76,7 @@ public final class PathogenShopService {
         if (!PathogenRules.canBuyTVirus(strain.isConverted(), strain.getTVirusPurchases())) {
             return false;
         }
-        if (!ShopEntry.insertStackInFreeSlot(player, SparkDlcItems.tVirus().getDefaultStack())) {
+        if (!LimitedInventoryDelivery.insertInShownSlot(player, SparkDlcItems.tVirus().getDefaultStack())) {
             return false;
         }
         strain.recordTVirusPurchase();

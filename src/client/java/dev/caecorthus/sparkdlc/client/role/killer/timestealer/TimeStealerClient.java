@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.client.role.killer.timestealer;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStampInventory;
-import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -39,9 +38,10 @@ public final class TimeStealerClient {
     }
 
     /**
-     * Owner-only bottom-right {@code "⌛ N"} row. N is computed on this client from the owner's own synced inventory
+     * Owner-only bottom-right {@code "⌛ N"} row, shown to any living participant who holds stamps, whatever the role
+     * (the row is the item's own state). N is computed on this client from the owner's own synced inventory
      * (hotbar, hidden main slots, offhand, cursor), so no stamp counter is synced and no other viewer can see it.
-     * 仅拥有者可见的右下角 {@code "⌛ N"} 行。N 由本客户端根据拥有者自身已同步的背包（快捷栏、隐藏主背包、副手、
+     * 仅拥有者可见的右下角 {@code "⌛ N"} 行，显示给任何持有邮票的存活参与者，不论职业（该行是物品自身的状态）。N 由本客户端根据拥有者自身已同步的背包（快捷栏、隐藏主背包、副手、
      * 光标）计算，因此不同步任何邮票计数，其他观察者也无法看到。
      */
     private static void renderHud(DrawContext context, RenderTickCounter tickCounter) {
@@ -60,18 +60,18 @@ public final class TimeStealerClient {
         GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
         boolean gameActive = game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE;
         boolean playingAndAlive = GameFunctions.isPlayerPlayingAndAlive(player);
-        boolean exactTimeStealer = gameActive && playingAndAlive
-                && TimeStealerRules.isTimeStealer(game.getRole(player));
-        int balance = exactTimeStealer ? TimeStampInventory.balance(player) : 0;
+        boolean livingHolder = gameActive && playingAndAlive;
+        int balance = livingHolder ? TimeStampInventory.balance(player) : 0;
         if (!TimeStealerHudRules.showsStampRow(client.options.hudHidden, gameActive, playingAndAlive, trainHudActive,
-                exactTimeStealer, balance)) {
+                livingHolder, balance)) {
             return;
         }
 
         TextRenderer renderer = client.textRenderer;
         Text line = Text.translatable(TimeStealerHudRules.STAMPS_KEY, balance);
-        // Defensive: the shared bottom-right line only draws for an active skill id, which a Time Stealer lacks.
-        // 防御性处理：共享右下角技能行只在存在主动技能 id 时绘制，而窃时者没有。
+        // The shared bottom-right line draws for an active skill id: a Time Stealer has none, but a holder of another
+        // role may, and the row then moves up one line.
+        // 共享右下角技能行在存在主动技能 id 时绘制：窃时者没有，但其他职业的持有者可能有，此时该行上移一行。
         boolean sharedLineOccupied = WitchPlayerComponent.KEY.get(player).getActiveSkillId() != null;
         int x = TimeStealerHudRules.rowX(context.getScaledWindowWidth(), renderer.getWidth(line));
         int y = TimeStealerHudRules.rowY(context.getScaledWindowHeight(), renderer.fontHeight, sharedLineOccupied);

@@ -14,12 +14,12 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.IntConsumer;
 
 /**
- * Frozen contract: the single "max + exact" writer of the {@code usec_rifle} item cooldown (round-start lock and bolt
+ * Frozen contract: the single "max + exact" writer of the {@code axmc} item cooldown (round-start lock and bolt
  * cycle). A longer running cooldown (round start, Saint Karma, Fiend aura) is never shortened; the exact write
  * ({@code SparkTraitsApi.setExactItemCooldownRemaining}) bypasses Fast Hands and performs the vanilla set itself.
  * No other USEC code writes the rifle cooldown; locks from outside USEC ({@code ForcedCooldowns} forced locks such as the Shriek Gun and
  * the AC shell, Saint Karma, the Fiend aura) still can, which is why {@link Status} needs evidence for a bolt.
- * 冻结契约：{@code usec_rifle} 物品冷却（开局锁定与拉栓）“取大 + 精确”的唯一写入方。绝不缩短正在运行的更长冷却
+ * 冻结契约：{@code axmc} 物品冷却（开局锁定与拉栓）“取大 + 精确”的唯一写入方。绝不缩短正在运行的更长冷却
  * （开局、圣徒业报、魔人光环）；精确写入（{@code SparkTraitsApi.setExactItemCooldownRemaining}）可绕过快手并自行完成
  * 原版写入。USEC 的其他代码不写狙击枪冷却；
  * USEC 之外的锁定（{@code ForcedCooldowns} 强制锁定如尖啸枪与 AC 炮弹、圣徒业报、魔人光环）仍可能写入，因此

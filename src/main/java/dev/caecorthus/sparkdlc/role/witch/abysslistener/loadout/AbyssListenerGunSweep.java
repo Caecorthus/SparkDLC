@@ -9,10 +9,10 @@ import java.util.function.Predicate;
 import net.minecraft.entity.player.PlayerInventory;
 
 /**
- * Pure decisions of the Shriek Gun reconcile: who is swept, which copy (if any) survives, whether a fresh gun is
- * placed, the sweep cadence, and where a gun goes when the hotbar is full. The server executor lives in
- * {@link AbyssListenerLoadout}.
- * 啸音铳校正的纯判定：校正谁、保留哪一份（如有）、是否放入新枪、清理节奏，以及快捷栏已满时枪放在哪里。
+ * Pure decisions of the Shriek Gun reconcile: who is swept, what the sweep does to them, which copy (if any)
+ * survives, whether a fresh gun is placed, the sweep cadence, and where a gun goes when the hotbar is full. The server
+ * executor lives in {@link AbyssListenerLoadout}.
+ * 啸音铳校正的纯判定：校正谁、清扫对其做什么、保留哪一份（如有）、是否放入新枪、清理节奏，以及快捷栏已满时枪放在哪里。
  * 服务端执行位于 {@link AbyssListenerLoadout}。
  */
 final class AbyssListenerGunSweep {
@@ -40,6 +40,36 @@ final class AbyssListenerGunSweep {
     }
 
     /**
+     * What one sweep does to a match participant. RECONCILE keeps exactly one gun ({@link #decide}); LEAVE touches
+     * nothing (no strip, no grant, no dedupe); STRIP removes every copy.
+     * 一次清扫对一名对局参与者的处理。RECONCILE 保持恰好一把枪（{@link #decide}）；LEAVE 完全不动（不收走、不补发、不去重）；
+     * STRIP 移除每一份。
+     */
+    enum Action {
+        RECONCILE,
+        LEAVE,
+        STRIP
+    }
+
+    /**
+     * The sweep's action for a match participant (owner 2026-11-30: the gun is bound to its holder's life, never to
+     * the role, as for the USEC items). A participant who is not playing and alive (dead, a Wraith) is stripped,
+     * whatever the role. The living Abyss Listener ({@code entitled}, {@link AbyssListenerInventoryRules#isEntitled})
+     * is reconciled to its one gun. Any other living participant who holds a gun (a role change away from the Abyss
+     * Listener, a looted or given copy) is left alone: no sweep takes the gun because of the holder's role.
+     * 清扫对一名对局参与者的处理（所有者 2026-11-30：枪只绑定持有者的生命，从不绑定职业，与 USEC 物品相同）。不在局或已死亡的
+     * 参与者（死者、冤魂）无论职业都会被收走。存活的聆渊者（{@code entitled}，
+     * {@link AbyssListenerInventoryRules#isEntitled}）被校正为恰好一把枪。其他持枪的存活参与者（从聆渊者换成别的职业、
+     * 捡到或被给予的枪）完全不动：清扫不会因为持有者的职业而收走枪。
+     */
+    static Action action(boolean playingAndAlive, boolean entitled) {
+        if (!playingAndAlive) {
+            return Action.STRIP;
+        }
+        return entitled ? Action.RECONCILE : Action.LEAVE;
+    }
+
+    /**
      * @param keep  index into the copy list of the one copy that survives, or {@link #NO_COPY}; every other copy is removed
      * @param grant a fresh gun is placed into the hotbar (the item cooldown is per Item, so it is untouched)
      */
@@ -48,9 +78,10 @@ final class AbyssListenerGunSweep {
 
     /**
      * An entitled holder keeps exactly one gun: the first hotbar copy, else the cursor copy, else a fresh gun is
-     * placed into the hotbar. Duplicates and strays are removed. A non-entitled player keeps nothing.
+     * placed into the hotbar. Duplicates and strays are removed. With {@code entitled} false nothing is kept: this is
+     * the removal of {@link Action#STRIP}, terminal death, reset and round end, never a role test of its own.
      * 有资格的持有者恰好保留一把枪：优先第一个快捷栏副本，其次光标副本，否则在快捷栏放入新枪。重复与错放副本被移除。
-     * 无资格的玩家什么也不保留。
+     * {@code entitled} 为 false 时什么也不保留：这是 {@link Action#STRIP}、终结死亡、重置与局末的移除，本身从不判断职业。
      *
      * @param copies found copies, hotbar slots in ascending order
      */
@@ -73,9 +104,9 @@ final class AbyssListenerGunSweep {
     /**
      * Whether this tick reconciles the player: its staggered sweep tick, and only a match participant
      * ({@link OffMatchUse#isMatchParticipant}, read only on that tick). A free holder is skipped entirely: no strip, no
-     * grant, no dedupe (owner rule 2026-10-04).
+     * grant, no dedupe (owner rule 2026-10-04). What a swept participant gets is {@link #action}.
      * 本刻是否校正该玩家：仅在其错峰清理刻，且只校正对局参与者（{@link OffMatchUse#isMatchParticipant}，只在该刻读取）。
-     * 自由持有者完全跳过：不收走、不补发、不去重（所有者 2026-10-04 规则）。
+     * 自由持有者完全跳过：不收走、不补发、不去重（所有者 2026-10-04 规则）。被清扫的参与者如何处理见 {@link #action}。
      * The test takes the player as an argument, so a static method reference is passed and nothing is allocated per
      * player per tick. / 判定以参数接收玩家，因此可传入静态方法引用，每 tick 每名玩家都不产生分配。
      */

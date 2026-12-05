@@ -101,7 +101,13 @@ public final class BanditRevolverClient {
         return BanditRevolverItem.state(stack);
     }
 
-    /** Right-click with the revolver in the main hand (vanilla skips this while the item cools down). / 主手持枪右键。 */
+    /**
+     * The revolver's use from the main hand, made by the pistol left click ({@code client.item.pistol.PistolLeftClick};
+     * vanilla's {@code interactItem} skips it while the item cools down). The long barrel's held trigger is the left
+     * button held from here on ({@link #tick}).
+     * 主手左轮的使用，由手枪左键做出（{@code client.item.pistol.PistolLeftClick}；物品冷却时原版 {@code interactItem} 会跳过它）。
+     * 长枪管的扣住扳机即从此刻起按住左键（{@link #tick}）。
+     */
     private static void use(PlayerEntity user, ItemStack stack) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (user != client.player) {
@@ -154,7 +160,9 @@ public final class BanditRevolverClient {
         BanditRevolverState state = holdingGun ? state(held) : BanditRevolverState.EMPTY;
 
         if (holding) {
-            if (!holdingGun || client.currentScreen != null || !client.options.useKey.isPressed()
+            // The trigger is the attack key since pistols fire with the left button (2026-12-03); any key lock that
+            // reads it as released lets go of the trigger. / 手枪改为左键开火后（2026-12-03）扳机即攻击键；任何让它读作未按下的按键锁都会松开扳机。
+            if (!holdingGun || client.currentScreen != null || !client.options.attackKey.isPressed()
                     || state.rounds().isEmpty() || BanditRevolverRules.holdTicks(state.barrelPart()) <= 0
                     || player.getItemCooldownManager().isCoolingDown(held.getItem())) {
                 holding = false;

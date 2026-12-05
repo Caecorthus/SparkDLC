@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven.crow;
 
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenRules;
@@ -125,6 +126,9 @@ public final class BlackRavenCrowSessions {
             // Clear, never release: releasing a Wathe knife would stab. / 只清除、绝不释放：释放 Wathe 小刀会触发刺击。
             player.clearActiveItem();
         }
+        // A blade stance outlives the use that raised it, so it is ended whether or not a use is running.
+        // 举刀架势比举起它的那次使用活得更久，因此无论是否正在使用物品都要结束它。
+        BladeStance.end(player);
         BlackRavenCrowNetworking.sendCorrection(player, correctionOf(crow));
         BlackRavenCrowStreaming.onSessionStarted(player, crow);
         player.playSoundToPlayer(SoundEvents.ENTITY_PARROT_FLY, SoundCategory.PLAYERS, START_CUE_VOLUME, 0.8F);

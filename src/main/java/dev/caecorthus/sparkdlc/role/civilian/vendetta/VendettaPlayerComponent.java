@@ -91,6 +91,16 @@ public final class VendettaPlayerComponent
         return true;
     }
 
+    /**
+     * Body-health mode: spends the once-per-round knife for a blow on the body pool that cost a kill without a
+     * confirmed death (a shield absorbed it, the kill was taken back; owner 2026-11-30). False when it was already
+     * spent. / 部位血量模式：为血量池上一次付出击杀代价、却没有确认死亡的一击（被护盾吸收、击杀被取消；所有者 2026-11-30）
+     * 用掉每局一次的刀。已经用掉时返回 false。
+     */
+    public boolean consumeKnifeForCostlyBlow() {
+        return consumeKnifeAfterConfirmedDeath();
+    }
+
     public void clear() {
         UUID killerUuid = state.boundKillerUuid();
         if (!state.clear()) {

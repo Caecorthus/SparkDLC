@@ -20,12 +20,23 @@ public final class M1903A4CrosshairRules {
     }
 
     /**
-     * Whether the hint may light at all: the rifle sits in the main hand, the player is charging it with that hand (the
-     * rifle fires from the main hand only), and no cooldown would stop the release from firing.
-     * 提示是否可以点亮：步枪在主手、玩家正用主手蓄力（步枪只能主手开火），且没有会让松手无法开火的冷却。
+     * Whether the hint may light at all: a left click would fire now (owner 2026-12-05: left click fires, raised or
+     * from the hip). That is the rifle in the main hand (it fires from the main hand only) of a player who is no
+     * spectator, at least one round loaded, and no item cooldown running. Until 2026-12-05 the rifle fired when a
+     * charge was released, and the hint lit only during the charge, which the item refused to start without a round
+     * or during a cooldown; those two facts are asked here now. Raising the rifle is not asked: while the scope is
+     * actually up it draws on the crosshair layer instead of the crosshair, so {@code scoped} keeps the hint dark, and
+     * the hint shows from the hip and in views where the raised rifle is not scoped (third person).
+     * 提示是否可以点亮：此刻左键会开火（所有者 2026-12-05：左键开火，举镜或腰射皆可）。即步枪在非旁观玩家的主手（只能主手
+     * 开火）、至少装有一发子弹，且没有物品冷却在运行。2026-12-05 之前步枪在松开蓄力时开火，提示只在蓄力期间点亮，而没有子弹
+     * 或冷却中时物品拒绝开始蓄力；这两项事实现在在此处询问。不询问是否举枪：真正开镜时瞄准镜在准星层代替准星绘制，因此
+     * {@code scoped} 让提示保持熄灭；提示出现在腰射时，以及举枪但未开镜的视角（第三人称）。
+     *
+     * @param scoped the shared scope module is drawing this rifle's scope this frame / 本帧共享开镜模块正在绘制这把步枪的瞄准镜
      */
-    public static boolean charging(boolean rifleInMainHand, boolean usingMainHand, boolean coolingDown) {
-        return rifleInMainHand && usingMainHand && !coolingDown;
+    public static boolean readyToFire(boolean rifleInMainHand, boolean spectator, boolean loaded, boolean coolingDown,
+                                      boolean scoped) {
+        return rifleInMainHand && !spectator && loaded && !coolingDown && !scoped;
     }
 
     /**
@@ -48,16 +59,18 @@ public final class M1903A4CrosshairRules {
     }
 
     /**
-     * The candidate whose box the ray {@code eye..end} (already cut at the first block) enters first; a box holding the
-     * eye counts as distance 0. {@code null} when the ray enters none.
-     * 射线 {@code eye..end}（已在第一个方块处截断）最先进入其箱体的候选者；包含眼睛的箱体距离记为 0。射线未进入任何箱体时为
-     * {@code null}。
+     * The candidate whose volumes the ray {@code eye..end} (already cut at the first block) enters first; a volume
+     * holding the eye counts as distance 0. {@code null} when the ray enters none. A player's volumes are its vanilla
+     * box, or with health mode on its body-part boxes ({@code PlayerHitVolumes.current}), as the server pick's are.
+     * 射线 {@code eye..end}（已在第一个方块处截断）最先进入其体积的候选者；包含眼睛的体积距离记为 0。射线未进入任何体积时为
+     * {@code null}。玩家的体积是其原版碰撞箱，健康模式开启时是其身体部位箱体（{@code PlayerHitVolumes.current}），与服务端
+     * 选取一致。
      */
-    public static <T> @Nullable T nearest(Vec3d eye, Vec3d end, List<T> candidates, Function<T, Box> box) {
+    public static <T> @Nullable T nearest(Vec3d eye, Vec3d end, List<T> candidates, Function<T, List<Box>> volumes) {
         T nearest = null;
         double nearestDistance = Double.POSITIVE_INFINITY;
         for (T candidate : candidates) {
-            double distance = HitscanLagRules.entryDistanceSquared(eye, end, List.of(box.apply(candidate)));
+            double distance = HitscanLagRules.entryDistanceSquared(eye, end, volumes.apply(candidate));
             if (distance >= 0.0 && distance < nearestDistance) {
                 nearest = candidate;
                 nearestDistance = distance;

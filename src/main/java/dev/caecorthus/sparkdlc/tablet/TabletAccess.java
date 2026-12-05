@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc.tablet;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 
@@ -21,13 +21,27 @@ public final class TabletAccess {
     private TabletAccess() {
     }
 
-    public static boolean hasTabletInHotbar(PlayerEntity player) {
+    /**
+     * Whether {@code player} carries a tablet in a shown row: the hotbar (0-8) or the limited inventory's second row
+     * (27-35, {@link LimitedInventoryRows}). Both rows are on screen during a round, so moving the tablet up a row must
+     * not take its holder off the channels (owner 2026-12-05: a tablet in the second row used to vanish from the police
+     * channel). The hidden main rows 9-26 still do not count: role features park items there. Every tablet roster,
+     * push, chat, meeting and page action asks this.
+     * 玩家是否在显示的行中携带平板：快捷栏（0-8）或受限物品栏的第二行（27-35，{@link LimitedInventoryRows}）。对局中两行都在屏幕上，
+     * 因此把平板挪到上一行不应让持有者离开各频道（所有者 2026-12-05：平板放到第二行曾会从警察频道消失）。隐藏的主背包 9-26 仍不计入：
+     * 各职业功能会把物品藏在那里。平板的名单、推送、聊天、会议与各页面操作都以此判断。
+     */
+    public static boolean carriesTablet(PlayerEntity player) {
         if (player == null) {
             return false;
         }
         for (int slot = TabletRules.HOTBAR_START_SLOT; slot <= TabletRules.HOTBAR_END_SLOT; slot++) {
-            ItemStack stack = player.getInventory().getStack(slot);
-            if (stack.isOf(SparkDlcItems.tablet())) {
+            if (player.getInventory().getStack(slot).isOf(SparkDlcItems.tablet())) {
+                return true;
+            }
+        }
+        for (int slot = LimitedInventoryRows.SECOND_ROW_START; slot < LimitedInventoryRows.SECOND_ROW_END; slot++) {
+            if (player.getInventory().getStack(slot).isOf(SparkDlcItems.tablet())) {
                 return true;
             }
         }
@@ -36,7 +50,7 @@ public final class TabletAccess {
 
     public static List<ServerPlayerEntity> tabletHolders(ServerWorld world) {
         return world.getPlayers().stream()
-                .filter(TabletAccess::hasTabletInHotbar)
+                .filter(TabletAccess::carriesTablet)
                 .toList();
     }
 

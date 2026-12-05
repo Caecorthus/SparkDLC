@@ -57,13 +57,19 @@ public final class DetectiveDeductionClient {
         }
         Text hint = Text.translatable("hud.sparkdlc.detective.deduction", client.options.useKey.getBoundKeyLocalizedText());
         var renderer = client.textRenderer;
-        // The shared bottom-right row (Fiend Dash layout): lifted above the hotbar when it would reach it.
-        // 共享的右下角行（魔人疾驰布局）：会伸入快捷栏时抬升到其上方。
+        // NoellesRoles' DetectiveHudMixin always draws the detective's own line (cooldown / target tip) flush in the
+        // bottom-right corner (x = w - textWidth, y = h - fontHeight), so the hint takes the row right above it, on
+        // the same right edge; lifted above the hotbar (Fiend Dash layout) when it would reach it.
+        // NoellesRoles 的 DetectiveHudMixin 总在右下角贴边绘制侦探自己的那行（冷却 / 目标提示，x = 宽 - 文字宽，
+        // y = 高 - 字高），因此本提示占用其正上方一行，与之右缘对齐；会伸入快捷栏时（魔人疾驰布局）抬升到其上方。
         int width = context.getScaledWindowWidth();
+        int height = context.getScaledWindowHeight();
         int textWidth = renderer.getWidth(hint);
-        context.drawTextWithShadow(renderer, hint, FiendDashHudRules.rowX(width, textWidth),
-                FiendDashHudRules.rowY(width, context.getScaledWindowHeight(), textWidth, renderer.fontHeight, false),
-                0xFFE45B86);
+        int x = Math.max(0, width - textWidth);
+        int y = FiendDashHudRules.overlapsHotbar(width, x)
+                ? height - FiendDashHudRules.LIFTED_BOTTOM_OFFSET - renderer.fontHeight
+                : height - renderer.fontHeight - FiendDashHudRules.ROW_GAP - renderer.fontHeight;
+        context.drawTextWithShadow(renderer, hint, x, y, 0xFFE45B86);
     }
 
     private static final class DeductionScreen extends Screen {

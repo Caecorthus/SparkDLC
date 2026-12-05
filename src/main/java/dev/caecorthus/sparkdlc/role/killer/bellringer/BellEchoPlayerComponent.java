@@ -19,12 +19,12 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 /**
  * Per-player, owner-private Bell Ringer state kept outside the shared {@code sparkdlc:player} schema:
- * the forced Echo task marker and its deadline, the red "heard the bell" hint window, and (for the
- * ringer only) whether the bell currently has a valid target. The server is authoritative; the owner's
+ * the forced Echo task marker and its deadline, the red "heard the bell" hint window, and (for a living
+ * holder of a bell, whatever the role) whether the bell currently has a valid target. The server is authoritative; the owner's
  * client receives the Echo task type, the toll flag and remaining-tick counters (never absolute server
  * ticks), and decrements the counters locally until the next sync.
  * 每名玩家独立、仅拥有者可见的敲钟人状态，不进入共享的 {@code sparkdlc:player} 结构：
- * 强制回响任务标记及其截止时间、红色“听到钟声”提示窗口，以及（仅敲钟人）钟当前是否存在有效目标。
+ * 强制回响任务标记及其截止时间、红色“听到钟声”提示窗口，以及（仅限持有钟的存活玩家，不论职业）钟当前是否存在有效目标。
  * 服务端为权威；拥有者客户端接收回响任务类型、敲钟标记与剩余 tick 计数（从不接收服务端绝对 tick），
  * 并在下次同步前本地递减计数。
  */
@@ -44,7 +44,7 @@ public final class BellEchoPlayerComponent
     private long echoDeadlineTick;
     /** Server world time at which the red hint expires. / 红色提示过期的服务端世界时间。 */
     private long heardUntilTick;
-    /** Ringer-only glint flag; recomputed by the server, never persisted. / 仅敲钟人的发光标记，由服务端重算，不持久化。 */
+    /** Bell holder's glint flag; recomputed by the server, never persisted. / 持钟者的发光标记，由服务端重算，不持久化。 */
     private boolean tollReady;
     private int lowSanityKills;
     private boolean earnedShield;

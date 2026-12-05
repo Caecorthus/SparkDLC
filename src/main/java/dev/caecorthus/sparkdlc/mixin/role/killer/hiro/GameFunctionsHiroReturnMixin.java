@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.mixin.role.killer.hiro;
 
 import dev.caecorthus.sparkdlc.role.FeigningVictims;
+import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnService;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroVictimFeignService;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -21,8 +22,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     HEAD hook can spend something on it (forced kills too; they ignore a {@code KillPlayer.BEFORE} cancel). Only
  *     the feign service's own replay of the real death and a forced terminal penalty
  *     registered with {@code FeigningVictims.registerFeignPiercingReason} pass.</li>
- *     <li>HEAD, {@code order = 900}: a kill attempt on Hiro. It runs before every default-order HEAD guard whatever
- *     its mixin priority (the faction core's affect veto, Saint, Knight duel, Voodoo, Ceremonial Sword at 1000,
+ *     <li>HEAD, {@code order = 900}: a kill attempt on Hiro, the Return's classic hook, asking its rule
+ *     ({@code HiroReturnService.answer}, an immunity that blocks) through the classic adapter. It runs before every
+ *     default-order HEAD guard whatever its mixin priority (the faction core's affect veto, Saint, Knight duel, Voodoo, Ceremonial Sword at 1000,
  *     Specter 1040, BEAR ricochet 1050, Fiend 1090, the Bodyguard vest 1100, Charon 1200), every BEFORE listener, psycho
  *     armour and Tofana, so a cancelled attack consumes none of her shields (owner rule 6). It only observes unless
  *     the Return fires. The Rope's non-cancelling strangle-interrupt observer (default order, priority 1030) runs
@@ -41,7 +43,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 接缝，顺序即契约（注入器先按 {@code order}、再按 mixin 优先级应用，同一指令处的回调按此顺序执行）。HEAD
  * （{@code order = 0}）：假死的受害者无法被触及，在其他 HEAD 钩子为其消耗任何东西之前就拒绝第二次击杀（强制击杀同样拒绝，
  * 它们无视 {@code KillPlayer.BEFORE} 的取消）；只有假死服务自身对真正死亡的重放与在 {@code FeigningVictims.registerFeignPiercingReason} 登记的强制惩罚放行。HEAD（{@code order = 900}）：针对希罗
- * 的击杀尝试，先于所有默认 order 的 HEAD 守卫（不论其 mixin 优先级：默认 1000 的阵营核心影响否决、圣徒、骑士决斗、
+ * 的击杀尝试，即死亡回归在原模式下的钩子，经原模式适配器询问其规则（{@code HiroReturnService.answer}，挡下攻击的免疫），先于所有默认
+ * order 的 HEAD 守卫（不论其 mixin 优先级：默认 1000 的阵营核心影响否决、圣徒、骑士决斗、
  * 巫毒、仪礼剑，幽魂 1040，BEAR 跳弹 1050，魔人 1090，保镖防弹衣 1100，卡戎 1200）、所有 BEFORE 监听器、疯魔护甲与
  * 托法娜，因此被取消的攻击不会消耗她的任何护盾（所有者规则 6）；除非触发回归，否则只做观察。绳索不取消击杀的勒杀打断观察器
  * （默认 order、优先级 1030）排在它之后，回归取消击杀时则完全不会执行：此时由 {@code HiroReturnService} 自行打断她的勒杀。
@@ -95,7 +98,7 @@ public abstract class GameFunctionsHiroReturnMixin {
             boolean force,
             CallbackInfo ci
     ) {
-        if (HiroReturnService.onKillAttempt(victim, killer, deathReason, force)) {
+        if (ClassicProtection.cancels(HiroReturnService.RETURN_PROTECTION, victim, killer, deathReason)) {
             ci.cancel();
         }
     }

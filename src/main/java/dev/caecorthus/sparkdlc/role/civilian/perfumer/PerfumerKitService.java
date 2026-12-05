@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.perfumer;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import net.minecraft.entity.player.PlayerEntity;
@@ -12,10 +12,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.TypedActionResult;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -28,11 +25,10 @@ import java.util.UUID;
 
 /**
  * Shared server plumbing for the Perfumer kit: the use gate, the instant throw, round binding and the
- * impact point of a shattering vial.
- * 调香师道具的共用服务端逻辑：使用资格、即时投掷、回合绑定以及药瓶碎裂点。
+ * impact point of a shattering vial. The gate is about the holder, never about the role (owner 2026-11-30).
+ * 调香师道具的共用服务端逻辑：使用资格、即时投掷、回合绑定以及药瓶碎裂点。使用资格只看持有者，不看身份（owner 2026-11-30）。
  */
 public final class PerfumerKitService {
-    private static final String NOT_PERFUMER_KEY = "message.sparkdlc.perfumer.not_perfumer";
     /** Same tolerance ProjectileUtil.getCollision(Entity, Predicate) uses for entity hits. / 与原版投掷物实体判定容差一致。 */
     private static final double ENTITY_HIT_MARGIN = 0.3D;
     private static final double IMPACT_PULL_BACK = 0.2D;
@@ -42,22 +38,17 @@ public final class PerfumerKitService {
     }
 
     /**
-     * Living, in-game, survival player whose REAL role is Perfumer. Every input is synced to clients, so
-     * the client may run the same check for its swing prediction; the server result is authoritative.
-     * 真实身份为调香师、仍在局内存活且处于生存模式的玩家。所有输入都会同步到客户端，
-     * 客户端可用同一判定预测挥手动画；以服务端结果为准。
+     * Living, in-game, survival player holding the vial. Owner 2026-11-30: use never reads the role, so whoever
+     * holds a Cooling Oil, an Aroma Orb or a Zephyr Perfume can use it (a Ragpicker's loot, a kept inventory after a
+     * role change, an admin's gift). Every input is synced to clients, so the client runs the same check for its
+     * swing prediction; the server result is authoritative.
+     * 持有药瓶、仍在局内存活且处于生存模式的玩家。owner 2026-11-30：使用从不读取身份，谁持有风油精、香薰或晨风香水谁就能用
+     * （拾荒者的战利品、换身份后保留的背包、管理员给予）。所有输入都会同步到客户端，客户端用同一判定预测挥手动画；
+     * 以服务端结果为准。
      */
     public static boolean canUse(PlayerEntity user) {
-        return PerfumerKitRules.isPerfumer(GameWorldComponent.KEY.get(user.getWorld()).getRole(user))
-                && GameFunctions.isPlayerPlayingAndAlive(user)
+        return GameFunctions.isPlayerPlayingAndAlive(user)
                 && GameFunctions.isPlayerAliveAndSurvival(user);
-    }
-
-    public static TypedActionResult<ItemStack> deny(World world, PlayerEntity user, ItemStack stack) {
-        if (!world.isClient()) {
-            user.sendMessage(Text.translatable(NOT_PERFUMER_KEY).formatted(Formatting.GRAY), true);
-        }
-        return TypedActionResult.fail(stack);
     }
 
     /** Null when no Wathe round is live (e.g. STOPPING); throws are refused then. / 无进行中的回合时为 null，此时拒绝投掷。 */
@@ -101,17 +92,23 @@ public final class PerfumerKitService {
      * full throw-speed short of the surface, so step to the real impact and then back along the ray that
      * was just proven clear: the burst origin then never sits inside or on the struck block, which would
      * make the shared blast cover check reject every victim (inside or on a hard block) or charge every ray for it
-     * (inside a soft one).
+     * (inside a soft one). A struck player is entered where the hit found it: its box, or with health mode on its
+     * body-part boxes ({@link PlayerHitVolumes}), which vanilla's entity pick now tests.
      * 药瓶真正碎裂的位置。原版投掷物在移动前就报告命中，可能离表面还差一整格速度；
      * 因此先取真实撞击点，再沿刚判定为无阻挡的射线后退一点，保证爆点不在被撞方块内部或表面，
      * 否则共用爆炸遮挡判定会排除所有目标（位于硬方块内或表面）或让每条射线都为它付出消耗（位于软方块内）。
+     * 被击中的玩家按命中判定找到它的位置进入：其碰撞箱；健康模式开启时为其身体部位箱体（{@link PlayerHitVolumes}），
+     * 原版实体选取现在检测的正是它们。
      */
     public static Vec3d impactPoint(ProjectileEntity vial, HitResult hit) {
         Vec3d start = vial.getPos();
         Vec3d impact;
         if (hit instanceof EntityHitResult entityHit) {
             Vec3d end = start.add(vial.getVelocity());
-            impact = entityHit.getEntity().getBoundingBox().expand(ENTITY_HIT_MARGIN).raycast(start, end).orElse(start);
+            impact = (entityHit.getEntity() instanceof PlayerEntity player
+                    ? PlayerHitVolumes.raycast(player, start, end, ENTITY_HIT_MARGIN)
+                    : entityHit.getEntity().getBoundingBox().expand(ENTITY_HIT_MARGIN).raycast(start, end))
+                    .orElse(start);
         } else {
             impact = hit.getPos();
         }

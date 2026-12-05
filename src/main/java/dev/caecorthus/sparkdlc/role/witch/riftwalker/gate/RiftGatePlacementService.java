@@ -39,19 +39,24 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 
 /**
- * Server placement transaction behind {@link RiftGateItem#use} (plan §5.1): validate (round, alive Riftwalker, not
- * inside a gate, not stunned or Kidnapper-controlled, trait interaction lock, floor, fall line, room in
+ * Server placement transaction behind {@link RiftGateItem#use} (plan §5.1): validate (round, alive holder of any role,
+ * not inside a gate, not stunned or Kidnapper-controlled, trait interaction lock, floor, fall line, room in
  * front, spacing, neighbours), allocate the gate number, spawn and register the entity, consume one item,
  * start the short placement cooldown, play the cue and record the replay item use. Never charges anything on failure.
  * Owned by P1.
- * {@link RiftGateItem#use} 背后的服务端放置事务（plan §5.1）：校验（对局、存活的隙行者、不在门内、未眩晕且未被绑架者控制、
+ * {@link RiftGateItem#use} 背后的服务端放置事务（plan §5.1）：校验（对局、存活的持有者（不论身份）、不在门内、未眩晕且未被绑架者控制、
  * 词条交互封锁、地面、坠落线、正前方空间、间距、邻居），分配门编号，生成并登记实体，消耗一个物品，开始短暂的放置冷却，
  * 播放提示并记录回放。失败时不扣任何东西。归属 P1。
  *
  * <p>Server authority: the client only sends vanilla's use-item packet (it predicts nothing but CONSUME); every check
- * below reads server state. The user is classified by the RAW Wathe role, never the Black Raven acting role.
+ * below reads server state. Owner 2026-11-30: use never reads the role. Whoever holds a Rift Gate may place it (a
+ * Ragpicker's loot, a kept inventory after a role change, an admin's gift); the gate joins the same world registry
+ * with the placer's UUID, like every other gate. Who may travel through gates ({@code RiftGateUsers}) and the tablet
+ * console stay with the witch roles: they are not part of placing.
  * 服务端权威：客户端只发送原版使用物品数据包（除 CONSUME 外不做任何预测）；以下每项检查都读取服务端状态。
- * 使用者按 Wathe 原始职业判定，从不使用黑羽鸦伪装职业。
+ * 所有者 2026-11-30：使用从不读取身份。谁持有裂隙门谁就能放置（拾荒者的战利品、身份变更后保留的物品、管理员给予）；
+ * 门与其他门一样带着放置者的 UUID 进入同一张世界登记表。谁能穿行（{@code RiftGateUsers}）以及平板控制台仍属于魔女
+ * 职业，不属于放置。
  */
 public final class RiftGatePlacementService {
     /** Placement cue: a quiet charge, audible nearby (counterplay). / 放置提示音：较轻的充能声，附近可闻（反制线索）。 */
@@ -121,13 +126,14 @@ public final class RiftGatePlacementService {
     }
 
     /**
-     * Who may place: an ACTIVE round; a living, playing, survival participant who is not an active Wraith; RAW role
-     * Riftwalker; not inside a gate; not Control-Expert-stunned; not Kidnapper-controlled (M-7, C16: the client input
-     * lock is not authority, and entry and console close refuse a dragged player too); not under the trait
-     * killer-interaction lock (Hunter trap precedent).
-     * 谁可以放置：对局处于 ACTIVE；存活、参与中、生存模式且不是激活冤魂的参与者；原始职业为隙行者；不在门内；未被控制专
-     * 家眩晕；未被绑架者控制（M-7、C16：客户端输入锁不是权威，进门与控制台关门同样拒绝被拖行的玩家）；未处于词条杀手交
-     * 互封锁（与猎人陷阱相同）。
+     * Who may place: an ACTIVE round; a living, playing, survival participant who is not an active Wraith; any role
+     * (owner 2026-11-30: use never reads the role, whoever holds the item can place it); not inside a gate; not
+     * Control-Expert-stunned; not Kidnapper-controlled (M-7, C16: the client input lock is not authority, and entry
+     * and console close refuse a dragged player too); not under the trait killer-interaction lock (Hunter trap
+     * precedent).
+     * 谁可以放置：对局处于 ACTIVE；存活、参与中、生存模式且不是激活冤魂的参与者；不论身份（所有者 2026-11-30：使用从不
+     * 读取身份，谁持有谁能放）；不在门内；未被控制专家眩晕；未被绑架者控制（M-7、C16：客户端输入锁不是权威，进门与控制台
+     * 关门同样拒绝被拖行的玩家）；未处于词条杀手交互封锁（与猎人陷阱相同）。
      */
     @Nullable
     private static RiftGatePlacementFailure userFailure(ServerWorld world, ServerPlayerEntity player) {
@@ -141,7 +147,6 @@ public final class RiftGatePlacementService {
                 || !GameFunctions.isPlayerPlayingAndAlive(player)
                 || !GameFunctions.isPlayerAliveAndSurvival(player)
                 || WraithStateService.isActive(player)
-                || !RiftwalkerRules.isRiftwalker(game.getRole(player))
                 || ControlExpertStun.isStunned(player)
                 || isKidnapperControlled(player)
                 || SparkTraitsApi.isKillerInteractionBlocked(player)) {

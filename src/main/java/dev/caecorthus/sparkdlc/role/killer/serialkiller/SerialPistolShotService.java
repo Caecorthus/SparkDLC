@@ -2,13 +2,15 @@ package dev.caecorthus.sparkdlc.role.killer.serialkiller;
 
 import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
+import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.item.SerialPistolItem;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheSounds;
@@ -31,23 +33,33 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
-import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Server authority for {@code sparkdlc:serial_pistol_shoot}. Mirrors Wathe's {@code GunShootPayload.Receiver}
  * (click, record, ShouldPunishGunShooter custom punishment, killPlayer with DeathReasons.GUN, shoot sound, muzzle,
- * cooldown) and adds what that receiver trusts the client for: the shooter must be a living Serial Killer in psycho
- * mode holding the matching pistol in the claimed hand, and the target must be alive, in survival, in range, in clear
- * line of sight and affectable under the faction core. A shot refused by a shooter gate, the Last Escape trait or the
- * faction core leaves no trace (no sound, record or cooldown), like the revolver; a target that fails the liveness or
- * sight check turns the shot into a recorded miss, as Wathe does for a missing target.
+ * cooldown) and adds what that receiver trusts the client for: the shooter must be alive in the round and hold a
+ * serial pistol in the claimed hand (whatever their role; owner 2026-11-30: use never reads the role, only the
+ * Serial Killer is also held to psycho mode, its own lifecycle), and the target must be alive, in survival, in range,
+ * in clear line of sight and affectable under the faction core. A shot refused by a shooter gate, the Last Escape
+ * trait or the faction core leaves no trace (no sound, record or cooldown), like the revolver; a target that fails the
+ * liveness or sight check turns the shot into a recorded miss, as Wathe does for a missing target.
  * 连环手枪开火包的服务端权威处理。复刻 Wathe 左轮接收器（咔哒声、回放记录、ShouldPunishGunShooter 自定义惩罚、
- * 以 GUN 死因击杀、枪声、枪口火光、冷却），并补上原接收器信任客户端的部分：射手须为疯魔中的存活连环杀手且所声明的手
- * 持有对应手枪；目标须存活、生存模式、在射程内、视线无遮挡且阵营核心允许影响。被射手门槛、脱险词条或
+ * 以 GUN 死因击杀、枪声、枪口火光、冷却），并补上原接收器信任客户端的部分：射手须在对局中存活且所声明的手持有连环手枪
+ * （不看身份；负责人 2026-11-30：使用从不读取身份，只有连环杀手还须处于疯魔，那是它自己的生命周期）；
+ * 目标须存活、生存模式、在射程内、视线无遮挡且阵营核心允许影响。被射手门槛、脱险词条或
  * 阵营核心拒绝的射击与左轮一样不留痕迹（无声音、记录、冷却）；目标未通过存活或视线检查时按空枪记录，与 Wathe 对无目标的处理一致。
+ *
+ * <p>A shot at a player is one attack in both modes (2026-12-03): with health mode on (owner 2026-11-30) a player the
+ * body-health pool covers takes one hit of {@link SerialKillerConstants#PISTOL_SHOT_DAMAGE} instead of the kill, which
+ * runs only if the hit leaves the pool lethal, and the custom punishment then follows only a real death. Everywhere
+ * else the shot is what it was.</p>
+ * <p>射向玩家的一枪在两种模式下都是一次攻击（2026-12-03）：血量模式开启时（所有者 2026-11-30），部位血量池覆盖的玩家承受
+ * {@link SerialKillerConstants#PISTOL_SHOT_DAMAGE} 的一击而非直接击杀，击杀只在这一击使血量池致死时执行，自定义惩罚随之只跟随
+ * 真正的死亡。其他情况下这一枪保持原样。</p>
  */
 public final class SerialPistolShotService {
     /**
@@ -119,12 +131,26 @@ public final class SerialPistolShotService {
             // 与 Wathe 左轮相同的钩子，其他模组的自定义惩罚照常生效；仅限左轮的误杀惩罚（掉枪/走火）与其他非左轮枪一样不适用。
             ShouldPunishGunShooter.PunishResult punishResult =
                     ShouldPunishGunShooter.EVENT.invoker().shouldPunish(shooter, target);
+            // One attack in both modes (2026-12-03, mode parity), landed by the one entry point: on the body-health
+            // pool (owner 2026-11-30) one hit of PISTOL_SHOT_DAMAGE on the part the shooter's look strikes, through the
+            // armour over it, from the shooter's eyes, whose kill below runs only if it leaves the pool lethal;
+            // elsewhere (and for a Saint's shot, as for every gun with Wathe's gun reason) that kill. killPlayer fires
+            // KillPlayer.BEFORE/AFTER, psycho armour and the attribution every gun kill gets. The custom punishment is
+            // the attack's: classic pays it with the shot, the pool only if the target really died of it, a later
+            // bleed-out included (owner 2026-11-30 and 2026-12-02).
+            // 两种模式下都是一次攻击（2026-12-03，模式互通），由唯一的入口让它落下：在部位血量池上（所有者 2026-11-30）是对射手
+            // 视线击中的部位造成 PISTOL_SHOT_DAMAGE 的一击，经过该部位的护甲，来自射手的眼睛，下方的击杀只在血量池因此致死时执行；
+            // 其他情况（以及圣徒的一枪，与所有使用 Wathe 枪击死因的枪相同）就是该击杀。killPlayer 会触发 KillPlayer.BEFORE/AFTER、
+            // 疯魔护甲判定以及所有枪杀共用的击杀归属。自定义惩罚属于这次攻击：原模式随这一枪支付，血量池只在目标确实因它而死时
+            // 支付，包括之后的流血致死（所有者 2026-11-30 与 2026-12-02）。
+            BodyHit.Builder shot = GunBodyShot.onLook(shooter, target, GameConstants.DeathReasons.GUN,
+                    SerialKillerConstants.PISTOL_SHOT_DAMAGE, true);
             if (punishResult != null && punishResult.hasCustomPunishment()) {
-                Scheduler.schedule(punishResult::executeCustomPunishment, CUSTOM_PUNISHMENT_DELAY_TICKS);
+                shot.punishment(() -> Scheduler.schedule(punishResult::executeCustomPunishment,
+                        CUSTOM_PUNISHMENT_DELAY_TICKS));
             }
-            // killPlayer fires KillPlayer.BEFORE/AFTER, psycho armour and the attribution every gun kill gets.
-            // killPlayer 会触发 KillPlayer.BEFORE/AFTER、疯魔护甲判定以及所有枪杀共用的击杀归属。
-            GameFunctions.killPlayer(target, true, shooter, GameConstants.DeathReasons.GUN);
+            Attacks.strike(shot.build(),
+                    () -> GameFunctions.killPlayer(target, true, shooter, GameConstants.DeathReasons.GUN));
         }
 
         world.playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(), WatheSounds.ITEM_REVOLVER_SHOOT,
@@ -145,12 +171,19 @@ public final class SerialPistolShotService {
                 || !GameFunctions.isPlayerAliveAndSurvival(shooter)) {
             return null;
         }
-        if (!GameWorldComponent.KEY.get(shooter.getWorld()).isRole(shooter, Noellesroles.SERIAL_KILLER)
-                || PlayerPsychoComponent.KEY.get(shooter).getPsychoTicks() <= 0) {
+        // The same rule that lets a holder keep the pistol: neither a role nor psycho is required (owner 2026-12-02:
+        // the Serial Killer outside psycho fires a pistol it holds like everyone else), so the shot and the sweep
+        // never disagree.
+        // 与允许持有者保留手枪的规则相同：不要求身份，也不要求疯魔（负责人 2026-12-02：不在疯魔中的连环杀手与其他人一样能用手里的
+        // 手枪开火），开火与清扫因此永不矛盾。
+        if (!SerialPistolGuardService.mayHold(shooter)) {
             return null;
         }
+        // Either pistol fires from the hand that holds it (SerialPistolItem#isSerialPistol): the client names the hand
+        // its use ran for, and each pistol keeps its own cooldown.
+        // 任一把手枪都从持有它的那只手开火（SerialPistolItem#isSerialPistol）：客户端上报其使用所在的手，两把手枪各有各的冷却。
         ItemStack stack = shooter.getStackInHand(hand);
-        if (!SerialPistolItem.isPistolForHand(stack, hand)
+        if (!SerialPistolItem.isSerialPistol(stack)
                 || shooter.getItemCooldownManager().isCoolingDown(stack.getItem())) {
             return null;
         }
@@ -212,7 +245,10 @@ public final class SerialPistolShotService {
     /**
      * Wathe re-raycasts nothing server-side; this re-checks that no collider block stands between the shooter's eye
      * and the target (eye, centre, upper and lower body), with the same COLLIDER/no-fluid rules as the client ray.
+     * With health mode on the client picks on the body-part boxes, so the centre of each part counts too: a target
+     * seen only by an arm past a corner or by a lying body is in sight.
      * Wathe 服务端不重做射线；这里复查射手眼睛到目标（眼睛、中心、上身、下身）之间没有碰撞方块，规则与客户端射线一致。
+     * 健康模式开启时客户端按身体部位箱体选靶，因此每个部位的中心也算数：只露出拐角外一条手臂或躺倒身体的目标也在视线内。
      */
     public static boolean hasLineOfSight(ServerPlayerEntity shooter, ServerPlayerEntity target) {
         Vec3d eye = shooter.getEyePos();
@@ -230,10 +266,18 @@ public final class SerialPistolShotService {
         Box box = target.getBoundingBox();
         Vec3d centre = box.getCenter();
         double inset = Math.min(LINE_OF_SIGHT_INSET, box.getLengthY() / 4.0D);
-        return List.of(
+        List<Vec3d> points = List.of(
                 target.getEyePos(),
                 centre,
                 new Vec3d(centre.x, box.maxY - inset, centre.z),
                 new Vec3d(centre.x, box.minY + inset, centre.z));
+        if (!PlayerHitVolumes.usesBodyParts(target.getWorld())) {
+            return points;
+        }
+        List<Vec3d> withParts = new ArrayList<>(points);
+        for (Box part : PlayerHitVolumes.current(target)) {
+            withParts.add(part.getCenter());
+        }
+        return withParts;
     }
 }

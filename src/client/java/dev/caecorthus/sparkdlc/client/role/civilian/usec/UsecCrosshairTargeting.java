@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.civilian.usec;
 
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeTargetOcclusion;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAmmoType;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleState;
@@ -72,7 +73,11 @@ public final class UsecCrosshairTargeting {
             if (UsecCrosshairRules.playerCandidate(candidate == player, candidate.isAlive(),
                     GameFunctions.isPlayerAliveAndSurvival(candidate), candidate.isInvisible(),
                     WraithClientState.isActive(candidate)) && shown.test(candidate)) {
-                volumes.add(UsecCrosshairRules.hitVolume(candidate.getBoundingBox()));
+                // The volumes the server pick sweeps (PlayerHitVolumes: the body-part boxes with health mode on).
+                // 服务端选取所扫掠的体积（PlayerHitVolumes：健康模式开启时为身体部位箱体）。
+                for (Box current : PlayerHitVolumes.current(candidate)) {
+                    volumes.add(UsecCrosshairRules.hitVolume(current));
+                }
             }
         }
         for (MagicianPlaybackEntity puppet : player.getWorld().getEntitiesByClass(MagicianPlaybackEntity.class,

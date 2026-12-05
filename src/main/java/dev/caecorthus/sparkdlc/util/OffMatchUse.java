@@ -12,12 +12,15 @@ import org.jetbrains.annotations.Nullable;
  * one: this covers no running match, the STARTING/STOPPING transitions, and a lobby player while a match is ACTIVE. A
  * dead participant of an ACTIVE match, including a Wraith, is refused, so nothing from inside a live match leaks. The
  * bound-item rules (never dropped, stripped from non-owners) bind only match participants; everyone else is a free
- * holder whose copy no sweep touches.
+ * holder whose copy no sweep touches. Owner rule 2026-11-30: the Shriek Gun and the launcher with its shells are bound
+ * to the holder's life, never to the role, so their sweeps strip only a participant who is not alive and leave a living
+ * participant of another role alone.
  * 所有者规则（2026-10-04），适用于任何持有者都能使用的重武器：反坦克炮筒（含炮弹）、啸音铳与
  * M67。使用从不检查职业。ACTIVE 对局中存活的参与者打出完整的对局射击。非参与者打出仅表现的射击：播放声音与粒子，但不命中
  * 任何人；这包括没有对局、STARTING/STOPPING 过渡阶段，以及对局 ACTIVE 时身在大厅的玩家。ACTIVE 对局中已死亡的参与者
  * （含冤魂）被拒绝，因此进行中的对局里不会漏出任何表现。绑定物品规则（永不掉落、从非持有职业者身上收走）只约束对局参与者；
- * 其他人都是自由持有者，任何清扫都不触碰其物品。
+ * 其他人都是自由持有者，任何清扫都不触碰其物品。所有者规则 2026-11-30：啸音铳以及炮筒与其炮弹只绑定持有者的生命，从不绑定
+ * 职业，因此它们的清扫只收走未存活的参与者，不动其他职业的存活参与者。
  */
 public final class OffMatchUse {
     private OffMatchUse() {

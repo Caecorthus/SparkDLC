@@ -15,18 +15,20 @@ import net.minecraft.entity.player.PlayerEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Client seam: Koko's single Wathe {@link GetInstinctHighlight} listener. While she is live, holding the instinct key
- * outlines every other living player in her colour through walls (owner 2026-11-13: the instinct key is required, so
- * the answer is a keybind result, never {@code always}). Only her own client answers, from the owner-synced
- * {@link KokoComponent}. It is an ordinary keyed instinct: the keyed-instinct blockers (Fear, the Control Expert
- * Disruptor, the instinct toggle) and every {@code skip()} (100) or higher answer (a floating
- * Hanna, a hidden Survival Master, Last Stand) still hide it. How others see HER is not here: that is the vanilla
- * Glowing effect the server puts on her.
- * 客户端接缝：可可唯一的 Wathe {@link GetInstinctHighlight} 监听器。直播期间按住本能键，其他所有存活玩家会以她的身份色隔墙
- * 描边（所有者 2026-11-13：必须按本能键，因此返回的是按键型结果，从不是 {@code always}）。只有她自己的客户端作答，数据来自
- * 只同步给本人的 {@link KokoComponent}。它是普通的按键本能：按键本能的屏蔽（恐惧、控场专家干扰器、本能切换
- * 设置）以及任何 {@code skip()}（100）及更高优先级的答复（浮游中的汉娜、被遮挡的生存大师、背水一战）仍会隐藏它。别人如何
- * 看到她不在这里：那是服务端给她挂上的原版发光效果。
+ * Client seam: Koko's single Wathe {@link GetInstinctHighlight} listener. While she is a living Koko, holding the
+ * instinct key outlines every living split-screen holder ({@code KokoComponent.splitScreenHolders()}, refreshed by the
+ * server) in her colour through walls, and for 15 s after a successful stream ({@code isInstinctAll}) every other
+ * living player (owner 2026-11-13 and 2026-12-04: the instinct key is required, so the answer is a keybind result,
+ * never {@code always}). Only her own client answers, from the owner-synced {@link KokoComponent}. It is an ordinary
+ * keyed instinct: the keyed-instinct blockers (Fear, the Control Expert Disruptor, Natsume's hypnosis, the instinct
+ * toggle) and every {@code skip()} (100) or higher answer (a floating Hanna, a hidden Survival Master, Last Stand)
+ * still hide it. Nobody sees her through walls because of her stream.
+ * 客户端接缝：可可唯一的 Wathe {@link GetInstinctHighlight} 监听器。只要她是存活的可可，按住本能键就会以她的身份色隔墙描边
+ * 所有存活的分屏持有者（{@code KokoComponent.splitScreenHolders()}，由服务端刷新）；直播成功后的 15 秒内
+ * （{@code isInstinctAll}）则描边其他所有存活玩家（所有者 2026-11-13 与 2026-12-04：必须按本能键，因此返回的是按键型结果，从不
+ * 是 {@code always}）。只有她自己的客户端作答，数据来自只同步给本人的 {@link KokoComponent}。它是普通的按键本能：按键本能的
+ * 屏蔽（恐惧、控场专家干扰器、夏目的催眠、本能切换设置）以及任何 {@code skip()}（100）及更高优先级的答复（浮游中的汉娜、被遮挡的生存
+ * 大师、背水一战）仍会隐藏它。没有人会因为她的直播而隔墙看到她。
  */
 public final class KokoInstinctHooks {
     private static boolean registered;
@@ -43,17 +45,23 @@ public final class KokoInstinctHooks {
     }
 
     /**
-     * Wathe listener; {@code null} means "no opinion". The component read comes first: it holds no stream on every
-     * client but a live Koko's, so this per-entity, per-frame path leaves at once for everyone else.
-     * Wathe 监听器；{@code null} 表示不作答。先读组件：除了正在直播的可可，所有客户端的组件里都没有直播，这条逐实体、逐帧的
-     * 路径对其他人立即返回。
+     * Wathe listener; {@code null} means "no opinion". The component read comes first: it holds no holder and no "see
+     * everyone" window on every client but a Koko's, so this per-entity, per-frame path leaves at once for everyone
+     * else.
+     * Wathe 监听器；{@code null} 表示不作答。先读组件：除了可可，所有客户端的组件里都没有分屏持有者，也没有“全员透视”时段，
+     * 这条逐实体、逐帧的路径对其他人立即返回。
      */
     private static @Nullable GetInstinctHighlight.HighlightResult highlight(Entity target) {
         if (!(target instanceof PlayerEntity targetPlayer)) {
             return null;
         }
         ClientPlayerEntity viewer = MinecraftClient.getInstance().player;
-        if (viewer == null || targetPlayer == viewer || !KokoComponent.KEY.get(viewer).isLive()) {
+        if (viewer == null || targetPlayer == viewer) {
+            return null;
+        }
+        KokoComponent state = KokoComponent.KEY.get(viewer);
+        boolean everyone = state.isInstinctAll(viewer.getWorld().getTime());
+        if (!everyone && !state.splitScreenHolders().contains(targetPlayer.getUuid())) {
             return null;
         }
         if (!SparkDlcServerConnection.isConfirmedServer() || !isLivingKoko(viewer)

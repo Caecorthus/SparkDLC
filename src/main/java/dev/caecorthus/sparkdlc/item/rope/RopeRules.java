@@ -27,6 +27,14 @@ public final class RopeRules {
     public static final int HIT_INTERVAL_TICKS = 20;
     public static final int INTERRUPT_COOLDOWN_TICKS = 200;
     /**
+     * One choke on the body-health pool, vanilla points (owner's damage sheet, 2026-11-30: {@code rope.hit = 1.5},
+     * head; owner 2026-11-30: at each of the three hit ticks, 45 body points in all, unarmoured and past every shield),
+     * so a whole head (35) dies on the third. / 部位血量池上的一次勒颈，原版点数（所有者伤害表，2026-11-30：
+     * {@code rope.hit = 1.5}，头部；所有者 2026-11-30：三个受击刻各一次，共 45 部位点，不经护甲、越过所有护盾），因此完好的头部
+     * （35）在第三次时归零。
+     */
+    public static final float CHOKE_HEAD_DAMAGE = 1.5F;
+    /**
      * Item cooldown after a successful grab: {@link #INITIAL_COOLDOWN_TICKS} on the first grab of the round and
      * {@link #USE_COOLDOWN_TICKS} on every later one, so a Hiro cannot chain two stranglings back to back.
      * 抓取成功后的物品冷却：本局第一次 {@link #INITIAL_COOLDOWN_TICKS}，之后每次 {@link #USE_COOLDOWN_TICKS}，避免连续两次勒杀。

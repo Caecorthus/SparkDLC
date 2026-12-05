@@ -17,7 +17,7 @@ import java.util.List;
  * Stateless painters shared by every tablet section (empty state, scroll thumb, pulse dot, text helpers) and every
  * {@link TabletPressable} button look; each section's own cards live in its painter (TabletConnectionsPainter,
  * TabletMeetingPainter, TabletSuspectsPainter, TabletDoorLogPainter, TabletDronePainter, TabletSabotagePainter,
- * TabletCamerasPainter).
+ * TabletCamerasPainter, TabletLivePainter, TabletMedicalShopPainter).
  * Pure presentation of the server-redacted snapshot: nothing here decides what a player may see or do; the pages pass
  * in already-derived flags (clickable, active, state).
  * 平板各分区共用的无状态绘制器（空状态、滚动条、脉冲圆点、文字工具）与所有 TabletPressable 按钮外观；各分区自己的卡片在
@@ -58,7 +58,7 @@ final class TabletSectionPainter {
     private TabletSectionPainter() {
     }
 
-    enum EmptyIcon { MEMBERS, CHAT, SHIELD, DOOR, DRONE, CAMERA }
+    enum EmptyIcon { MEMBERS, CHAT, SHIELD, DOOR, DRONE, CAMERA, MEDICAL }
 
     /**
      * DANGER_SOFT: danger tint + danger ink that an inactive button keeps, so an alarm reason (a drone out of control)
@@ -135,6 +135,7 @@ final class TabletSectionPainter {
                 case DOOR -> TabletIcons.door(c, cx - half, cy - half, EMPTY_ICON, TabletTheme.TEXT_3);
                 case DRONE -> TabletIcons.drone(c, cx - half, cy - half, EMPTY_ICON, TabletTheme.TEXT_3);
                 case CAMERA -> TabletIcons.eye(c, cx - half, cy - half, EMPTY_ICON, TabletTheme.TEXT_3);
+                case MEDICAL -> TabletIcons.medical(c, cx - half, cy - half, EMPTY_ICON, TabletTheme.TEXT_3);
             }
             top += EMPTY_DISC + EMPTY_GAP;
         }

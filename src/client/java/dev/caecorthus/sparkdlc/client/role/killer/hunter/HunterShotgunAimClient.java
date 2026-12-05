@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.hunter;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.killer.hunter.DoubleBarrelShotgunItem;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterShotgunAim;
 import dev.caecorthus.sparkdlc.role.killer.hunter.net.DoubleBarrelAimC2SPacket;
@@ -10,6 +11,7 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Hand;
+import net.minecraft.util.math.Box;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +43,11 @@ public final class HunterShotgunAimClient {
         List<HunterShotgunAim.Candidate> candidates = new ArrayList<>();
         for (AbstractClientPlayerEntity other : player.clientWorld.getPlayers()) {
             if (other != player) {
-                candidates.add(new HunterShotgunAim.Candidate(other.getId(), other.getBoundingBox()));
+                // Health mode: one candidate per part box, as the server confirms on part volumes.
+                // 健康模式：每个部位箱体一个候选，与服务端按部位体积确认一致。
+                for (Box volume : PlayerHitVolumes.current(other)) {
+                    candidates.add(new HunterShotgunAim.Candidate(other.getId(), volume));
+                }
             }
         }
         List<List<Integer>> claims = new ArrayList<>(HunterShotgunAim.RAY_COUNT);

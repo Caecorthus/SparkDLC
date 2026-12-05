@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.saint.flash;
 
+import dev.caecorthus.sparkdlc.sabotage.BlackoutLineSightVetoes;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -39,6 +40,9 @@ public final class HolyFlashFeatureService {
             HolyFlashComponent.KEY.get(victim).clear();
         });
         ResetPlayer.EVENT.register(player -> HolyFlashComponent.KEY.get(player).clear());
+        // The flash blacks the screen out without Blindness: no blackout line vision while it lasts.
+        // 闪光不借助失明就让屏幕变黑：闪光持续期间不给熄灯线条视野。
+        BlackoutLineSightVetoes.register(player -> HolyFlashComponent.KEY.get(player).isActive());
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
             if (world instanceof ServerWorld serverWorld) {
                 for (ServerPlayerEntity player : serverWorld.getPlayers()) {

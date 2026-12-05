@@ -1,11 +1,17 @@
 package dev.caecorthus.sparkdlc.role.killer.ninja;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
+import dev.caecorthus.sparkdlc.attack.api.Protections;
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordProtectionPolicy;
-import dev.caecorthus.sparkdlc.item.rope.RopeShieldPolicy;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeBlade;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -26,6 +32,9 @@ import org.jetbrains.annotations.Nullable;
  * 通过 Wathe 公共挂钩桥接忍者格挡、黑暗赏金与死亡清理（物品与任何活动钩爪）。
  */
 public final class NinjaFeatureService {
+    /** The Ninja's parry as a protection (a shield). Not saved, not on the wire. / 忍者格挡作为一项保护（护盾）。不保存，也不上线路。 */
+    public static final Identifier PARRY_PROTECTION = SparkDLC.id("ninja_parry");
+
     private static boolean registered;
 
     private NinjaFeatureService() {
@@ -39,8 +48,17 @@ public final class NinjaFeatureService {
         NinjaShopService.register();
         NinjaSecondSkill.registerLifecycle();
         NinjaGrappleService.register();
-        KillPlayer.BEFORE.register(NinjaFeatureService::beforeKill);
+        // The Kunai's blade profile (body-health mode); a list entry, no event listener, so nothing moves.
+        // 苦无的刀刃配置（部位血量模式）；只是登记一项，不注册事件监听器，因此没有任何东西改变位置。
+        NinjaKnifeBlade.register();
+        // The parry's classic kill hook, in its old place among the BEFORE listeners: the rule below, asked through the
+        // classic adapter. / 格挡在原模式下的击杀钩子，位于 BEFORE 监听中原来的位置：经原模式适配器询问下方的规则。
+        KillPlayer.BEFORE.register(ClassicProtection.before(PARRY_PROTECTION));
         KillPlayer.AFTER.register(NinjaFeatureService::afterKill);
+        // Whether each pool wound was dealt by a Ninja in the dark, for a later bleed-out; a wound listener, which only
+        // records. / 每处血量池伤口是否由身处黑暗的忍者造成，供之后的流血致死使用；一个只做记录的伤口监听器。
+        darkWounds = dev.caecorthus.sparkdlc.health.condition.WoundFacts.register(
+                hit -> darkNinja(hit.killer()) ? Boolean.TRUE : null);
     }
 
     public static void assignForRole(ServerPlayerEntity player, Role role) {
@@ -64,22 +82,62 @@ public final class NinjaFeatureService {
         );
     }
 
-    private static @Nullable KillPlayer.KillResult beforeKill(
-            ServerPlayerEntity victim,
-            @Nullable ServerPlayerEntity killer,
-            Identifier deathReason
-    ) {
+    /**
+     * Registers the Ninja's parry as a protection ({@link #answerHit}). Called once, from
+     * {@code SparkDLC#registerProtections}, which decides its place in the order.
+     * 把忍者的格挡注册为一项保护（{@link #answerHit}）。只由 {@code SparkDLC#registerProtections} 调用一次，由它决定其在
+     * 顺序中的位置。
+     */
+    public static void registerHitShield() {
+        Protections.registerShield(PARRY_PROTECTION, NinjaFeatureService::answerHit);
+    }
+
+    /**
+     * The parry's answer to an attack, the same in both damage modes: inside its window it takes any attack a distinct
+     * player answers for, whatever its size (owner 2026-11-30), and is a barrier, so it answers {@code blocked} (no
+     * pierce budget gets through a parry, the AXMC's round included) once {@link #parry} has ended the window;
+     * otherwise {@code pass}. Two weapons get through it. The Ceremonial Sword: the parry is spent and the attack goes
+     * on, {@code spent}. The Savior's weapons ({@code SaviorRules.isTerminalKill}): it is one of the layers their
+     * attack's pierce gets through ({@code SaviorRules.SHIELD_LAYERS_PIERCED}), {@code absorbed}. On the pool the landing asks it before the hit lands; in classic mode its
+     * {@code KillPlayer.BEFORE} hook asks it through {@code ClassicProtection}, which stands down in the kill of an
+     * attack already answered.
+     * 格挡对一次攻击的答复，两种伤害模式相同：在窗口内，它接下任何一次由另一名玩家负责的攻击，无论大小（所有者 2026-11-30），且是
+     * 一道屏障，因此在 {@link #parry} 结束窗口后答复 {@code blocked}（任何穿透额度都穿不过格挡，AXMC 子弹也不例外）；否则答复
+     * {@code pass}。有两种武器能穿过它。仪礼剑：格挡被消耗、攻击继续，答复 {@code spent}。救世主的武器
+     * （{@code SaviorRules.isTerminalKill}）：它是其攻击的穿透（{@code SaviorRules.SHIELD_LAYERS_PIERCED}）可以穿过的一层，答复
+     * {@code absorbed}。血量池在受击落下前询问它；原模式下其 {@code KillPlayer.BEFORE} 钩子经
+     * {@code ClassicProtection} 询问它，适配器会在已作答攻击的击杀中让位。
+     */
+    public static ProtectionAnswer answerHit(Attack attack) {
+        Identifier deathReason = attack.deathReason();
+        if (!parry(attack.victim(), attack.killer(), deathReason)) {
+            return ProtectionAnswer.pass();
+        }
+        if (CeremonialSwordProtectionPolicy.pierces(deathReason)) {
+            return ProtectionAnswer.spent();
+        }
+        return SaviorRules.isTerminalKill(deathReason) ? ProtectionAnswer.absorbed() : ProtectionAnswer.blocked();
+    }
+
+    /**
+     * The parry itself, what the rule ({@link #answerHit}) spends: a Ninja inside the parry window, attacked by a real,
+     * distinct player for a reason the parry answers ({@link NinjaRules#shouldParryPlayerKill}), ends the window, hears
+     * the parry and sees the action-bar line; the achievement is recorded for a blow the parry really stops (not the
+     * Ceremonial Sword's). True when it parried. False, with nothing spent, during the Ninja's Last Escape window. The
+     * rope ("不破盾") never reaches it: its attack ignores shields, so no shield is asked about it.
+     * 格挡本身，即规则（{@link #answerHit}）所消耗的：处于格挡窗口内的忍者，被一名真实且非自身的玩家以格挡会应对的死因攻击时
+     * （{@link NinjaRules#shouldParryPlayerKill}），结束窗口、听到格挡音效并看到动作栏提示；只有格挡确实挡下的一击（不是仪礼剑的）
+     * 才记录成就。格挡时返回 true。忍者处于绝境逃生窗口时返回 false，不消耗任何东西。绳索（「不破盾」）到不了这里：其攻击无视护盾，
+     * 任何护盾都不会就它被询问。
+     */
+    private static boolean parry(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier deathReason) {
         if (SparkTraitsApi.isLastEscapeActive(victim)) {
-            return null;
+            return false;
         }
         // Current forced/admin/scripted call sites pass no killer; only a real, distinct player killer may be parried.
         // 当前强制、管理和脚本死亡调用不传 killer；格挡只接受真实且非自身的玩家击杀者。
         if (killer == null || !GameFunctions.isPlayerPlayingAndAlive(victim)) {
-            return null;
-        }
-        // Rope seam ("不破盾"): the strangle passes the parry without ending its window. / 绳索接缝（「不破盾」）：勒杀穿过格挡且不结束格挡窗口。
-        if (RopeShieldPolicy.passesShields(deathReason)) {
-            return null;
+            return false;
         }
         GameWorldComponent gameComponent = GameWorldComponent.KEY.get(victim.getServerWorld());
         WitchPlayerComponent component = WitchPlayerComponent.KEY.get(victim);
@@ -90,7 +148,7 @@ public final class NinjaFeatureService {
                 selfKill,
                 deathReason
         )) {
-            return null;
+            return false;
         }
 
         component.finishNinjaParryWindow();
@@ -101,7 +159,7 @@ public final class NinjaFeatureService {
         if (!CeremonialSwordProtectionPolicy.pierces(deathReason)) {
             AchievementRecords.ninjaParry(victim, killer, deathReason);
         }
-        return CeremonialSwordProtectionPolicy.afterProtection(deathReason);
+        return true;
     }
 
     private static void afterKill(
@@ -115,13 +173,7 @@ public final class NinjaFeatureService {
             return;
         }
 
-        GameWorldComponent gameComponent = GameWorldComponent.KEY.get(killer.getServerWorld());
-        if (!NinjaRules.isNinja(gameComponent.getRole(killer))) {
-            return;
-        }
-        int rawBrightness = killer.getServerWorld().getBaseLightLevel(killer.getBlockPos(), 0);
-        boolean blackoutActive = WorldBlackoutComponent.KEY.get(killer.getServerWorld()).isBlackoutActive();
-        if (!NinjaRules.isDarkKillLocation(rawBrightness, blackoutActive)) {
+        if (!darkKill(victim, killer, deathReason)) {
             return;
         }
 
@@ -130,6 +182,39 @@ public final class NinjaFeatureService {
                 "message.sparkdlc.ninja.bounty",
                 NinjaRules.DARK_KILL_BOUNTY
         ), true);
+    }
+
+    /** Whether each pool wound was dealt by a Ninja in the dark ({@link #darkNinja}). / 每处血量池伤口是否由身处黑暗的忍者造成。 */
+    private static dev.caecorthus.sparkdlc.health.condition.WoundFacts<Boolean> darkWounds;
+
+    /**
+     * Whether a kill earns the dark-kill bounty, judged at its attack: for a death at once, the killer is a Ninja in
+     * the dark now; for a death that came later than its attack (a bleed-out), the killer was one when the wound was
+     * dealt.
+     * 一次击杀是否获得黑暗赏金，按其攻击时评判：当场死亡时，击杀者此刻是身处黑暗的忍者；晚于其攻击的死亡（流血致死）时，击杀者在
+     * 伤口落下时是。
+     */
+    private static boolean darkKill(ServerPlayerEntity victim, ServerPlayerEntity killer, Identifier deathReason) {
+        var cause = dev.caecorthus.sparkdlc.attack.api.DeathCause.of(victim, deathReason);
+        if (!cause.ofCondition()) {
+            return darkNinja(killer);
+        }
+        var wounds = darkWounds;
+        return wounds != null && Boolean.TRUE.equals(wounds.atAttack(victim, cause));
+    }
+
+    /** Whether {@code player} is a Ninja standing in the dark now. / {@code player} 此刻是否是身处黑暗的忍者。 */
+    private static boolean darkNinja(@Nullable ServerPlayerEntity player) {
+        if (player == null) {
+            return false;
+        }
+        GameWorldComponent gameComponent = GameWorldComponent.KEY.get(player.getServerWorld());
+        if (!NinjaRules.isNinja(gameComponent.getRole(player))) {
+            return false;
+        }
+        int rawBrightness = player.getServerWorld().getBaseLightLevel(player.getBlockPos(), 0);
+        boolean blackoutActive = WorldBlackoutComponent.KEY.get(player.getServerWorld()).isBlackoutActive();
+        return NinjaRules.isDarkKillLocation(rawBrightness, blackoutActive);
     }
 
     private static void removeNinjaWeapons(ServerPlayerEntity player) {

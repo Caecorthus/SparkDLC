@@ -18,9 +18,9 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 /**
  * Per-player state for the Perfumer kit: Cooling Oil / Aroma debuff timers on victims and the Zephyr buff
- * on the buyer. The server owns every timer; the owner's client receives a copy (owner-only sync) and only
+ * on the user. The server owns every timer; the owner's client receives a copy (owner-only sync) and only
  * counts down locally to drive blur, overlays, instinct blocking, aim disruption and mood-drain prediction.
- * 调香师道具的玩家状态：受害者身上的风油精/香薰计时，以及购买者的晨风香水增益。所有计时由服务端持有；
+ * 调香师道具的玩家状态：受害者身上的风油精/香薰计时，以及使用者的晨风香水增益。所有计时由服务端持有；
  * 只同步给本人，客户端仅本地倒数，用来驱动模糊、覆盖层、本能屏蔽、准心干扰和理智下降预测。
  */
 public final class PerfumerScentComponent implements AutoSyncedComponent, ServerTickingComponent, ClientTickingComponent {

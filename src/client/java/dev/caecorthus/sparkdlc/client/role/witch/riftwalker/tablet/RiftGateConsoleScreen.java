@@ -188,7 +188,7 @@ public class RiftGateConsoleScreen extends Screen {
         long now = RiftGateConsoleOpener.clientTicks();
         if (RiftGateConsoleClientRules.shouldAutoClose(RiftGateConsoleOpener.isServerReady(),
                 RiftGateConsoleOpener.isLiveRiftwalker(player), RiftSessionService.isInside(player),
-                RiftGateConsoleDevices.hasTabletInHotbar(player), now - lastSnapshotTick)) {
+                RiftGateConsoleDevices.carriesTablet(player), now - lastSnapshotTick)) {
             close();
             return;
         }

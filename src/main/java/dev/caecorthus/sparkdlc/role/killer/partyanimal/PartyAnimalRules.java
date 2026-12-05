@@ -41,6 +41,15 @@ public final class PartyAnimalRules {
     public static final double CLIMB_BLOCKS_PER_TICK = 2.35 / 20.0;
 
     public static final int EAT_TICKS_PER_LAYER = 5 * 20;
+    /**
+     * Vanilla damage points one bite that is not the last deals to the whole body (shared by each part's maximum),
+     * through armour, where the body-health pool covers the prey; a shield still takes a whole bite, one layer per
+     * bite, and the last bite is still a forced kill (owner's damage sheet, 2026-11-30: {@code partygoer} hit 1,
+     * whole body, ×10 body points).
+     * 部位血量池覆盖猎物时，非最后一口的每一口经护甲对全身造成的原版伤害点数（按各部位上限分担）；护盾仍整口吸收、每口一层，
+     * 最后一口仍为强制击杀（所有者伤害表，2026-11-30：{@code partygoer} 命中 1，全身，部位伤害为其 10 倍）。
+     */
+    public static final float BITE_DAMAGE = 1.0F;
     /** Eating sound and particles every this many ticks, like a player eating. / 进食声与粒子间隔，与玩家进食相同。 */
     public static final int EAT_SOUND_INTERVAL = 4;
     public static final int HUNT_TIMEOUT_TICKS = 60 * 20;

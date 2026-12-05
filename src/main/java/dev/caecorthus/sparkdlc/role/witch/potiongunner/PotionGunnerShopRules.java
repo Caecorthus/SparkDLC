@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.witch.potiongunner;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.role.witch.accomplice.shop.AccompliceShopRules;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.minecraft.entity.player.PlayerEntity;
@@ -38,23 +39,25 @@ public final class PotionGunnerShopRules {
     }
 
     /**
-     * Shells stack up to {@link PotionGunnerRules#SHELL_MAX_STACK}: a purchase tops up an existing same-type hotbar
-     * stack first, then takes an empty hotbar slot. Loading needs both the shell and the launcher in the hotbar,
-     * because Wathe's inventory screen only exposes hotbar slots.
-     * 炮弹最多叠 {@link PotionGunnerRules#SHELL_MAX_STACK} 发：购买先补到快捷栏里同类未满的一堆，再占一个空快捷栏格。
-     * 装填要求炮弹和炮筒都在快捷栏，因为 Wathe 背包界面只显示快捷栏。
+     * Shells stack up to {@link PotionGunnerRules#SHELL_MAX_STACK}: a purchase tops up an existing same-type stack in a
+     * shown slot first, then takes an empty shown slot; the shown slots are the hotbar, then the limited inventory's
+     * second row ({@link LimitedInventoryDelivery#shownSlots}). Loading works from any shown slot, so a shell in the
+     * second row is as usable as one in the hotbar.
+     * 炮弹最多叠 {@link PotionGunnerRules#SHELL_MAX_STACK} 发：购买先补到显示栏位里同类未满的一堆，再占一个空的显示栏位；
+     * 显示栏位即快捷栏，然后是受限物品栏的第二行（{@link LimitedInventoryDelivery#shownSlots}）。在任何显示栏位都能装填，
+     * 因此第二行的炮弹与快捷栏里的一样可用。
      */
     public static boolean giveShell(PlayerEntity player, PotionShellType type) {
         PlayerInventory inventory = player.getInventory();
-        int hotbar = PlayerInventory.getHotbarSize();
-        for (int slot = 0; slot < hotbar; slot++) {
+        int[] shown = LimitedInventoryDelivery.shownSlots(player);
+        for (int slot : shown) {
             ItemStack stack = inventory.getStack(slot);
             if (stack.isOf(SparkDlcItems.potionShell(type)) && stack.getCount() < stack.getMaxCount()) {
                 stack.increment(1);
                 return true;
             }
         }
-        for (int slot = 0; slot < hotbar; slot++) {
+        for (int slot : shown) {
             if (inventory.getStack(slot).isEmpty()) {
                 inventory.setStack(slot, new ItemStack(SparkDlcItems.potionShell(type)));
                 return true;

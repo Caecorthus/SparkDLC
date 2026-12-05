@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit;
 
+import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastRules;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Box;
@@ -43,12 +44,13 @@ public final class BlackRavenCrowHitRules {
     /** Vanilla left-click reach 3 plus its 1-block attack allowance. / 原版左键距离 3 加 1 格攻击余量。 */
     public static final double MELEE_REACH = 4.0;
     /**
-     * Wathe grenade crow pass: the 3-block sphere around the grenade box centre with the shared blast cover from it,
-     * the Magician puppet / Seeker device measure ({@code SeekerDamageRules.GRENADE_RADIUS}), never Wathe's own cube.
-     * Wathe 手雷的乌鸦扫描：以手雷箱体中心为球心、半径 3 格并经共用爆炸遮挡判定，与魔术师皮套 / 搜寻者设备的量法相同，不沿用
-     * Wathe 的立方体。
+     * Wathe grenade crow pass: the {@link GrenadeBlastRules#WATHE_BLAST_RADIUS} sphere around the grenade box centre
+     * with the shared blast cover from it, the Magician puppet / Seeker device measure
+     * ({@code SeekerDamageRules.GRENADE_RADIUS}), never Wathe's own cube.
+     * Wathe 手雷的乌鸦扫描：以手雷箱体中心为球心、半径 {@link GrenadeBlastRules#WATHE_BLAST_RADIUS} 并经共用爆炸遮挡判定，与
+     * 魔术师皮套 / 搜寻者设备的量法相同，不沿用 Wathe 的立方体。
      */
-    public static final double GRENADE_RADIUS = 3.0;
+    public static final double GRENADE_RADIUS = GrenadeBlastRules.WATHE_BLAST_RADIUS;
     /**
      * The faction core's action for a player-owned projectile reaching a player (its {@code getOtherEntities}
      * collision filter; also the Wind Spirit exemption in {@code WraithParticipation}).

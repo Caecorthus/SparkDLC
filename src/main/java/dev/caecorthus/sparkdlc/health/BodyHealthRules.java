@@ -2,30 +2,104 @@ package dev.caecorthus.sparkdlc.health;
 
 /**
  * Pure arithmetic of the body-health pool: no Minecraft state, usable from both sides and from plain unit tests.
+ *
+ * <p>Two maxima exist. {@link BodyPart#maxHealth()} is a part's BASE maximum, the same for everybody; each player
+ * also has a current maximum per part, {@code 1..base}, kept by {@link BodyHealthComponent#maxHealth(BodyPart)}
+ * (lowered by a field surgery, restored on reset). Whatever means "this player's maximum" takes the current one as
+ * a value or an array (indexed by {@link BodyPart#ordinal()}); the helpers named after the base say so.</p>
+ *
  * 部位血量池的纯算术：不涉及 Minecraft 状态，两端与普通单元测试均可使用。
+ *
+ * <p>上限有两种。{@link BodyPart#maxHealth()} 是部位的基础上限，对所有人相同；每名玩家另有每个部位的当前上限
+ * {@code 1..基础上限}，由 {@link BodyHealthComponent#maxHealth(BodyPart)} 保存（临时手术会降低它，重置时恢复）。凡是表示
+ * “该玩家的上限”之处都以数值或数组（以 {@link BodyPart#ordinal()} 为下标）接收当前上限；按基础上限计算的辅助方法会注明。</p>
  */
 public final class BodyHealthRules {
-    /** Sum of every part's maximum (440). / 所有部位上限之和（440）。 */
+    /** Sum of every part's BASE maximum (480). / 所有部位基础上限之和（480）。 */
     public static final int TOTAL_MAX = totalMax();
 
     private BodyHealthRules() {
     }
 
-    /** {@code value} limited to {@code 0..part.maxHealth()}. / 把 {@code value} 限制在 {@code 0..part.maxHealth()}。 */
+    /** {@code value} limited to {@code 0..part.maxHealth()}, the BASE maximum. / 把 {@code value} 限制在基础上限 {@code 0..part.maxHealth()}。 */
     public static int clamp(BodyPart part, int value) {
-        return Math.clamp(value, 0, part.maxHealth());
+        return clampTo(part.maxHealth(), value);
     }
 
-    /** Whether {@code value} is a health this part can hold as it is. / {@code value} 是否无需限幅即为该部位的合法血量。 */
+    /**
+     * {@code value} limited to {@code 0..max}, e.g. a player's current maximum. The bound comes first, as in
+     * {@link #clamp(BodyPart, int)}; the name differs from it so that two plain ints cannot be read in the wrong order
+     * by analogy.
+     * 把 {@code value} 限制在 {@code 0..max}（例如玩家的当前上限）。与 {@link #clamp(BodyPart, int)} 一样上限在前；名字与之不同，
+     * 以免两个普通 int 参数被类推成错误的顺序。
+     */
+    public static int clampTo(int max, int value) {
+        return Math.clamp(value, 0, Math.max(0, max));
+    }
+
+    /**
+     * Whether {@code value} is a health this part can hold as it is against its BASE maximum.
+     * {@code value} 按基础上限是否无需限幅即为该部位的合法血量。
+     */
     public static boolean isInRange(BodyPart part, int value) {
-        return value >= 0 && value <= part.maxHealth();
+        return isWithin(part.maxHealth(), value);
+    }
+
+    /**
+     * Whether {@code value} is in {@code 0..max}; the bound first, as in {@link #isInRange(BodyPart, int)} and
+     * {@link #clampTo}.
+     * {@code value} 是否在 {@code 0..max} 之内；与 {@link #isInRange(BodyPart, int)} 及 {@link #clampTo} 一样上限在前。
+     */
+    public static boolean isWithin(int max, int value) {
+        return value >= 0 && value <= max;
+    }
+
+    /**
+     * A current maximum for {@code part} limited to {@code 1..part.maxHealth()}: never above the base, never 0 (a part
+     * at 0 health is destroyed, a part that cannot be healed at all would be destroyed for good).
+     * 把 {@code part} 的当前上限限制在 {@code 1..part.maxHealth()}：不超过基础上限，也不为 0（血量为 0 的部位即被打废，
+     * 上限为 0 的部位将永远无法治疗）。
+     */
+    public static int clampMax(BodyPart part, int max) {
+        return Math.clamp(max, 1, part.maxHealth());
+    }
+
+    /**
+     * Every part's BASE maximum, indexed by {@link BodyPart#ordinal()}; a new array each call.
+     * 每个部位的基础上限，以 {@link BodyPart#ordinal()} 为下标；每次返回新数组。
+     */
+    public static int[] baseMax() {
+        BodyPart[] parts = BodyPart.values();
+        int[] max = new int[parts.length];
+        for (BodyPart part : parts) {
+            max[part.ordinal()] = part.maxHealth();
+        }
+        return max;
+    }
+
+    /** Sum of {@code values}. / {@code values} 之和。 */
+    public static int total(int[] values) {
+        int total = 0;
+        for (int value : values) {
+            total += value;
+        }
+        return total;
+    }
+
+    /**
+     * The points a heal of {@code points} adds to a part at {@code health} under {@code max}: {@code 0..points}, never
+     * past {@code max}, 0 for a non-positive heal or a part already at or above its maximum.
+     * 对血量为 {@code health}、上限为 {@code max} 的部位治疗 {@code points} 点时实际增加的点数：{@code 0..points}，不超过
+     * {@code max}；治疗量非正或部位已达上限时为 0。
+     */
+    public static int healed(int health, int max, int points) {
+        if (points <= 0 || health >= max) {
+            return 0;
+        }
+        return Math.min(points, max - Math.max(0, health));
     }
 
     private static int totalMax() {
-        int total = 0;
-        for (BodyPart part : BodyPart.values()) {
-            total += part.maxHealth();
-        }
-        return total;
+        return total(baseMax());
     }
 }

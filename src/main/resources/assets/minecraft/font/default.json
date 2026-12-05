@@ -3,7 +3,7 @@
     {
       "type": "bitmap",
       "file": "sparkdlc:font/caecorthus_team.png",
-      "ascent": 8,
+      "ascent": 7,
       "height": 8,
       "chars": [
         "\ue784"

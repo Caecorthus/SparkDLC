@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.orthopedist;
 
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
-import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -53,11 +52,6 @@ public final class OrthopedistSkillService {
         OrthopedistPlayerComponent.KEY.get(player).clear();
     }
 
-    /** {@link #clearPlayer} for a Last Stand survivor: Exoskeleton layers stay. / 背水一战存活者所用的 {@link #clearPlayer}：保留外骨骼层数。 */
-    public static void clearPlayerKeepingExoskeleton(ServerPlayerEntity player) {
-        OrthopedistPlayerComponent.KEY.get(player).clearKeepingExoskeleton();
-    }
-
     public static void use(ServerPlayerEntity caster) {
         GameWorldComponent game = GameWorldComponent.KEY.get(caster.getWorld());
         OrthopedistPlayerComponent component = OrthopedistPlayerComponent.KEY.get(caster);
@@ -86,9 +80,8 @@ public final class OrthopedistSkillService {
             return;
         }
 
-        HunterPlayerComponent injury = HunterPlayerComponent.KEY.get(target);
         OrthopedistRules.TargetAction action = OrthopedistRules.targetAction(
-                injury.getFractureLayers(),
+                OrthopedistFractures.count(target),
                 target.hasStatusEffect(OrthopedistEffects.boneSetting())
         );
         if (action == OrthopedistRules.TargetAction.REJECT_ALREADY_ACTIVE) {
@@ -100,7 +93,7 @@ public final class OrthopedistSkillService {
         }
 
         String replayAction;
-        if (action == OrthopedistRules.TargetAction.HEAL_FRACTURE && injury.healOneFractureLayer()) {
+        if (action == OrthopedistRules.TargetAction.HEAL_FRACTURE && OrthopedistFractures.healOne(target)) {
             replayAction = ACTION_HEAL_FRACTURE;
         } else {
             target.addStatusEffect(new StatusEffectInstance(

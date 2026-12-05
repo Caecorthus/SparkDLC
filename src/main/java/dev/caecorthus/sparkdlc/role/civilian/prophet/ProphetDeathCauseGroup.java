@@ -21,6 +21,8 @@ public enum ProphetDeathCauseGroup {
     BLUNT,
     EXPLOSION,
     POISON,
+    /** Bled out (body-health mode, owner 2026-12-01). / 失血而死（部位血量模式，所有者 2026-12-01）。 */
+    BLEED_OUT,
     ACCIDENT,
     MENTAL,
     SUPERNATURAL,
@@ -38,6 +40,9 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:swordfish_stab", BLADE),
             // Savior (PR #200): the lightsaber is a blade, the pistol a gunshot. / 救世主（PR #200）：光剑为利刃，手枪为枪击。
             entry("sparkdlc:lightsaber_kill", BLADE),
+            // 夏目安安's Mischief pencil (2026-12-04): a pencil stab, grouped with the blades.
+            // 夏目安安的捣蛋鬼（2026-12-04）：铅笔的一刺，与利刃同组。
+            entry("sparkdlc:mischief_pencil", BLADE),
             entry("wathe:gun_shot", GUNSHOT),
             entry("wathe:gun_shot_backfire", GUNSHOT),
             entry("sparkdlc:savior_pistol_kill", GUNSHOT),
@@ -70,6 +75,9 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:bell_toll", SUPERNATURAL),
             entry("sparkdlc:time_stolen", SUPERNATURAL),
             entry("sparkdlc:factor_backlash", SUPERNATURAL),
+            // 夏目安安's Book Fangs (2026-12-04): conjured books bite the legs, a health-mode kill credited to her.
+            // 夏目安安的书页尖牙（2026-12-04）：召唤的书本咬伤腿脚，血量模式下的击杀记在她名下。
+            entry("sparkdlc:natsume_book_fangs", SUPERNATURAL),
             // Swapper crushed by a Rift Gate: forced, terminal and killer-less, so a correct guess reveals no killer.
             // 交换者被裂隙门夹死：强制、终结且无凶手，猜中时揭示「无人行凶」。
             entry("sparkdlc:portal_crushed", SUPERNATURAL),
@@ -104,7 +112,10 @@ public enum ProphetDeathCauseGroup {
             // The Knight dying because a good player killed his duel target: a duel-rule death too.
             // 好人杀死骑士的决斗目标导致骑士死亡：同样属于决斗规则死亡。
             entry("sparkdlc:duel_target_stolen", PENALTY),
-            entry("sparkdlc:cerebellum", PENALTY)
+            entry("sparkdlc:cerebellum", PENALTY),
+            // Bled out in body-health mode: its own group, 失血而死 (owner 2026-12-01).
+            // 部位血量模式下失血而死：自成一组「失血而死」（所有者 2026-12-01）。
+            entry("sparkdlc:bleed_out", BLEED_OUT)
     );
 
     private final String id = name().toLowerCase(Locale.ROOT);

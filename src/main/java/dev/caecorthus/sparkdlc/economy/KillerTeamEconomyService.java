@@ -137,6 +137,7 @@ public final class KillerTeamEconomyService {
         if (KillerTeamEconomyRules.formsTeam(openingKillers)) {
             purse.initializeRound(openingMembers);
         }
+        purse.setOpeningKillerFaction(openingMembers);
         syncWorld(world);
     }
 
@@ -197,6 +198,22 @@ public final class KillerTeamEconomyService {
                 && game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                 && game.hasAnyRole(player) && !game.isPlayerDead(player.getUuid())
                 && player.isAlive() && !player.isSpectator()
+                && isGenuineMember(player, game);
+    }
+
+    /**
+     * Server: a living genuine killer-team member (killer role or Impostor, never Conscience) in a running round,
+     * whether or not a purse formed. Undercovers, the witch faction and neutrals are outside.
+     * 服务端：进行中对局里存活的真实杀手阵营成员（杀手职业或内鬼，善良杀手除外），与团队资金是否成立无关。卧底、魔女阵营与中立
+     * 都不在其中。
+     */
+    public static boolean isLivingMember(ServerPlayerEntity player) {
+        if (player == null || !player.isAlive() || player.isSpectator()) {
+            return false;
+        }
+        GameWorldComponent game = GameWorldComponent.KEY.get(player.getServerWorld());
+        return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                && game.hasAnyRole(player) && !game.isPlayerDead(player.getUuid())
                 && isGenuineMember(player, game);
     }
 

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.recruit;
 
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -129,7 +130,9 @@ public final class RecruitRuntime {
         if (SparkTraitsApi.hasActiveTrait(killer, TraitIds.IMPOSTOR)) {
             return;
         }
-        boolean knifeKill = GameConstants.DeathReasons.KNIFE.equals(deathReason);
+        // Judged by the weapon of the death cause: a victim who bleeds out of the Recruit's knife wound is the knife's
+        // kill (owner 2026-12-02). / 按死因的武器评判：因新兵的刀伤流血而死的受害者算作这把刀的击杀（所有者 2026-12-02）。
+        boolean knifeKill = GameConstants.DeathReasons.KNIFE.equals(DeathCause.of(victim, deathReason).weapon());
         if (knifeKill) {
             PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(killer);
             // Wathe clamps mood to -1..1 itself; 0.35 is 35 sanity points. / Wathe 自行限制 -1..1；0.35 即 35 理智点。

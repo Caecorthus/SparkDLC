@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc.item.m1903a4;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.doctor4t.wathe.index.WatheParticles;
 import dev.doctor4t.wathe.record.GameRecordManager;
+import net.minecraft.block.BlockState;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.NbtComponent;
 import net.minecraft.entity.LivingEntity;
@@ -19,23 +19,31 @@ import net.minecraft.util.ClickType;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
 import java.util.List;
 
 /**
- * The M1903A4 keeps the bow pose while charged, and loads .30-06 rounds into a five-slot stack the way the Hunter's
- * double barrel loads shells: each right-click with the ammunition (or an inventory right-click on the rifle) pushes
- * one round, the last loaded is fired first. Loading and firing are server-authoritative; any-length charge fires on
- * release, from the main hand only, through the {@link M1903A4Combat#decide} gate asked at charge start and again at
- * release (a refused release spends nothing).
+ * The Sniper's M1903A4. Holding use only raises the rifle to its scope (owner 2026-12-05; until then it was a bow
+ * whose release fired): nothing is spent, no gate is asked, and it works with an empty rifle and during every
+ * cooldown, like the AXMC. Firing is the {@code sparkdlc:fire_m1903a4} C2S intent the client sends on the attack key,
+ * from the hip or raised, validated and resolved by {@link M1903A4FireService} through the {@link M1903A4Combat#decide}
+ * gate (a refused shot spends nothing). The item stays a {@code BowItem}, so other players see the two-armed aiming
+ * pose while it is raised and its model keeps the {@code item/bow} parent. It loads .30-06 rounds into a five-slot
+ * stack the way the Hunter's double barrel loads shells: each right-click with the ammunition (or an inventory
+ * right-click on the rifle) pushes one round, the last loaded is fired first. Loading and firing are
+ * server-authoritative, from the main hand only.
  * <p>
  * Cooldown contract: every write goes through {@link M1903A4Cooldowns} ("max + exact" on the holder's cooldown
  * manager, never shortening a longer lock): 60 s at round start, 10 s after a shot, and a 2 s floor after a load.
- * M1903A4 保留蓄力时的拉弓姿势，并按猎人双管猎枪的方式把 .30-06 子弹压进五格弹栈：用弹药右键一次（或在背包中右键步枪）
- * 装入一发，后装先打。装填与开火均为服务端权威；任意时长的蓄力在松开时开火，只限主手，并经 {@link M1903A4Combat#decide}
- * 门槛在开始蓄力与松开时各判定一次（被拒绝的松手不消耗任何东西）。
+ * 狙击手的 M1903A4。按住使用键只会把步枪举到瞄准镜前（所有者 2026-12-05；此前它是一把松手即开火的弓）：不消耗任何东西、
+ * 不询问任何门槛，空枪与所有冷却期间都能举起，与 AXMC 相同。开火是客户端按下攻击键时发送的 {@code sparkdlc:fire_m1903a4}
+ * C2S 意图，腰射或举镜均可，由 {@link M1903A4FireService} 经 {@link M1903A4Combat#decide} 门槛校验并结算（被拒绝的射击
+ * 不消耗任何东西）。物品仍是 {@code BowItem}，因此举镜时其他玩家看到双臂瞄准姿势，模型也保留 {@code item/bow} 父模型。
+ * 它按猎人双管猎枪的方式把 .30-06 子弹压进五格弹栈：用弹药右键一次（或在背包中右键步枪）装入一发，后装先打。装填与开火
+ * 均为服务端权威，只限主手。
  * <p>
  * 冷却契约：所有写入都经过 {@link M1903A4Cooldowns}（在持有者的冷却管理器上“取大 + 精确”，绝不缩短更长的锁定）：开局 60 秒、
  * 开火后 10 秒、装填后 2 秒下限。
@@ -57,11 +65,14 @@ public class M1903A4Item extends BowItem {
     }
 
     /**
-     * Charge start. Main hand only: an off-hand rifle passes, so a failed main-hand ammo load never falls through into
-     * charging the off-hand rifle. BowItem.use refuses without arrows in the inventory; the rifle charges on its own
-     * loaded rounds instead.
-     * 开始蓄力。只限主手：副手步枪返回 PASS，因此主手弹药装填失败时不会转而让副手步枪蓄力。原版 BowItem.use 会因为背包里没有箭而
-     * 拒绝；步枪按自身弹栈判定蓄力。
+     * Holding use only raises the rifle to its scope; nothing else happens on either side, and no fire gate is asked:
+     * an empty rifle and a rifle on any of its cooldowns raise as well (the server reaches this method during a
+     * cooldown through {@code ServerPlayerInteractionManagerUsecScopeMixin}). Main hand only: an off-hand rifle passes,
+     * so a failed main-hand ammo load never falls through into raising the off-hand rifle, and only the main hand
+     * fires. BowItem.use refuses without arrows in the inventory; the rifle needs none.
+     * 按住使用键只会把步枪举到瞄准镜前；两端都不做其他事，也不询问开火门槛：空枪与处于任何冷却中的步枪同样可以举起（冷却期间
+     * 服务端经 {@code ServerPlayerInteractionManagerUsecScopeMixin} 到达本方法）。只限主手：副手步枪返回 PASS，因此主手
+     * 弹药装填失败时不会转而举起副手步枪，而且只有主手能开火。原版 BowItem.use 会因为背包里没有箭而拒绝；步枪不需要箭。
      */
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
@@ -69,36 +80,28 @@ public class M1903A4Item extends BowItem {
         if (hand != Hand.MAIN_HAND) {
             return TypedActionResult.pass(stack);
         }
-        if (M1903A4Combat.decide(user, stack, hand) != M1903A4Rules.Decision.FIRE) {
-            return TypedActionResult.fail(stack);
-        }
         user.setCurrentHand(hand);
         return TypedActionResult.consume(stack);
     }
 
     /**
-     * Any release fires, no matter how long the charge was, but only when the server gate passes again now: a forced
-     * release (Kidnapper control, stun), a sealed or cooling rifle, or a shooter who died mid-charge (Wathe keeps the
-     * rifle and its active use) spends nothing. An accepted shot spends the round and writes the cooldown first, so
-     * nothing later (a kill, a retaliation) can undo or repeat it. Switching the held item cancels the shot like a bow,
-     * because that path clears the active stack without calling this method.
-     * 无论蓄力多久，松开都会开火，但只有此刻服务端门槛再次通过时才开火：被强制松手（绑匪操控、眩晕）、被封印或冷却中的步枪、
-     * 蓄力中死亡的射手（Wathe 会保留步枪及其使用状态）都不消耗任何东西。被接受的射击先耗弹并写入冷却，之后的任何事（击杀、反噬）
-     * 都无法撤销或重复它。切换物品会像弓一样取消射击，因为那条路径只清除使用状态、不会调用本方法。
+     * Lowering the scope does nothing at all: no round, no cooldown, no sound (owner 2026-12-05; until then any release
+     * fired). It deliberately does not call {@code super}: {@code BowItem} would loose an arrow for a creative holder.
+     * The shot is {@link M1903A4FireService#fire}.
+     * 放下瞄准镜什么也不做：不耗弹、不进入冷却、不出声（所有者 2026-12-05；此前任何松手都会开火）。刻意不调用 {@code super}：
+     * {@code BowItem} 会让创造模式的持有者射出一支箭。射击见 {@link M1903A4FireService#fire}。
      */
     @Override
     public void onStoppedUsing(ItemStack stack, World world, LivingEntity user, int remainingUseTicks) {
-        if (world.isClient || !(user instanceof ServerPlayerEntity shooter)
-                || M1903A4Combat.decide(shooter, stack, shooter.getActiveHand()) != M1903A4Rules.Decision.FIRE) {
-            return;
-        }
-        popRound(stack);
-        M1903A4Cooldowns.shot(shooter);
-        Vec3d muzzle = muzzle(shooter);
-        shooter.getServerWorld().spawnParticles(
-                WatheParticles.GUNSHOT, muzzle.x, muzzle.y, muzzle.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-        M1903A4Gunplay.onFired(shooter);
-        M1903A4Combat.fire(shooter, stack);
+    }
+
+    /**
+     * Left-click fires, so the held rifle never breaks blocks (owner 2026-12-05), like the AXMC and the M32A1.
+     * 左键用于开火，因此手持步枪永不破坏方块（所有者 2026-12-05），与 AXMC、M32A1 相同。
+     */
+    @Override
+    public boolean canMine(BlockState state, World world, BlockPos pos, PlayerEntity miner) {
+        return false;
     }
 
     /**
@@ -122,8 +125,11 @@ public class M1903A4Item extends BowItem {
         );
     }
 
-    /** One round leaves the top of the stack. / 弹栈弹出栈顶一发。 */
-    private static void popRound(ItemStack stack) {
+    /**
+     * One round leaves the top of the stack. Package-private for {@link M1903A4FireService}, the only caller.
+     * 弹栈弹出栈顶一发。包内可见，唯一调用方是 {@link M1903A4FireService}。
+     */
+    static void popRound(ItemStack stack) {
         NbtCompound nbt = customData(stack);
         nbt.putInt(LOADED_ROUNDS_KEY, Math.max(0, getLoadedRounds(stack) - 1));
         stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(nbt));
@@ -193,6 +199,8 @@ public class M1903A4Item extends BowItem {
         tooltip.add(Text.translatable("item.sparkdlc.m1903a4.tooltip.line1", loaded, MAX_ROUNDS)
                 .formatted(Formatting.GRAY));
         tooltip.add(Text.translatable("item.sparkdlc.m1903a4.tooltip.line2").formatted(Formatting.GRAY));
+        // The controls (owner 2026-12-05): hold right-click to scope, left-click to fire. / 操作方式（所有者 2026-12-05）：按住右键开镜，左键开火。
+        tooltip.add(Text.translatable("item.sparkdlc.m1903a4.tooltip.line3").formatted(Formatting.GRAY));
         // One line per slot, top of the stack first (fires next), empty slots named as such.
         // 每个弹位一行，栈顶在前（下一发），空位显示为空。
         for (int slot = 0; slot < MAX_ROUNDS; slot++) {

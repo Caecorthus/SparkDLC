@@ -14,9 +14,10 @@ import net.minecraft.world.World;
 import java.util.List;
 
 /**
- * Detective case folder. Opening is server-driven: the server validates the holder, syncs the folder and then sends
- * the open packet, so the client never opens the screen on its own.
- * 侦探文件夹。打开由服务端驱动：服务端校验持有者、同步文件夹后再发送打开包，客户端不会自行打开界面。
+ * Detective case folder. Opening is server-driven: the server validates the holder (playing and alive, never the
+ * role), syncs the holder's own folder and then sends the open packet, so the client never opens the screen on its own.
+ * 侦探文件夹。打开由服务端驱动：服务端校验持有者（在局且存活，从不读取身份）、同步持有者自己的文件夹后再发送打开包，
+ * 客户端不会自行打开界面。
  */
 public final class CaseFolderItem extends Item {
     public CaseFolderItem(Settings settings) {

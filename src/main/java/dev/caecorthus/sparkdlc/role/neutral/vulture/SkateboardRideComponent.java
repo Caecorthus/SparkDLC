@@ -20,9 +20,10 @@ import org.ladysnake.cca.api.v3.component.sync.PlayerSyncPredicate;
  * （脚下滑板、固定腿部、滚轮声、HUD）。速度本身来自临时移速修饰符，由原版自行同步。
  *
  * <p>It also carries the board's current lock (round-start lock, or ride + cooldown) as a world-time window, sent to
- * the owner only. The owner's HUD line and slot sweep are drawn from that window, so they follow the server's clock;
+ * the owner only (whoever holds a board or rides one, of any role, since 2026-11-30). The owner's HUD line and slot sweep are drawn from that window, so they follow the server's clock;
  * a vanilla item cooldown alone counts down on the client's own clock and drifts whenever the server runs slow.
- * 它还以世界时间区间携带滑板当前的锁（开局锁，或滑行 + 冷却），仅发送给本人。本人的 HUD 行与栏位冷却条都按该区间绘制，
+ * 它还以世界时间区间携带滑板当前的锁（开局锁，或滑行 + 冷却），仅发送给本人（2026-11-30 起为任何持有滑板或正在滑行的
+ * 玩家，不论身份）。本人的 HUD 行与栏位冷却条都按该区间绘制，
  * 因此跟随服务端时钟；单靠原版物品冷却只会按客户端自己的时钟倒数，服务端一变慢就会跑偏。</p>
  */
 public final class SkateboardRideComponent implements AutoSyncedComponent {

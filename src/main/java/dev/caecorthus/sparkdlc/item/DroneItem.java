@@ -80,11 +80,13 @@ public class DroneItem extends Item implements AdventureUsable {
     }
 
     /**
-     * Place on the top face of a block. Server-authoritative: only an active real Bomber, after the opening lock (unless
-     * an admin cooldown clear released this kind for them), off cooldown, not stunned, not piloting a drone; a bomb
-     * drone also needs no other live bomb drone of theirs.
-     * 放在方块顶面。由服务器判定：仅限开局锁结束（管理员清除冷却解除该型号者除外）、物品未冷却、未被定身、未在驾驶无人机的
-     * 在场真实炸弹客；炸弹无人机还要求其场上没有其他未引爆的炸弹无人机。
+     * Place on the top face of a block. Server-authoritative: whoever holds it and is alive and playing in survival
+     * ({@code DroneService.mayOperateDrones}, no role read), after the opening lock (unless an admin cooldown clear
+     * released this kind for them), off cooldown, not stunned, not piloting a drone; a bomb drone also needs no other
+     * live bomb drone of theirs.
+     * 放在方块顶面。由服务器判定：持有者只要在对局中存活且处于生存模式即可（DroneService.mayOperateDrones，不读取职业），并且
+     * 开局锁已结束（管理员清除冷却解除该型号者除外）、物品未冷却、未被定身、未在驾驶无人机；炸弹无人机还要求其场上没有其他未引爆的
+     * 炸弹无人机。
      */
     @Override
     public ActionResult useOnBlock(ItemUsageContext context) {
@@ -93,16 +95,16 @@ public class DroneItem extends Item implements AdventureUsable {
             return ActionResult.PASS;
         }
         if (context.getWorld().isClient()) {
-            // The client cannot see roles or round state; the server answers. / 客户端无法得知身份与回合状态，由服务器判定。
+            // The client cannot see the round state; the server answers. / 客户端无法得知回合状态，由服务器判定。
             return ActionResult.SUCCESS;
         }
         if (!(player instanceof ServerPlayerEntity serverPlayer) || !(context.getWorld() instanceof ServerWorld world)) {
             return ActionResult.PASS;
         }
-        if (!DroneService.isActiveBomber(serverPlayer) || serverPlayer.getItemCooldownManager().isCoolingDown(this)
+        if (!DroneService.mayOperateDrones(serverPlayer) || serverPlayer.getItemCooldownManager().isCoolingDown(this)
                 || EngineerStunnedPlayerComponent.KEY.get(serverPlayer).isStunned()
                 || SparkTraitsApi.isKillerInteractionBlocked(serverPlayer)
-                // Deploying is a role skill, gated like piloting. / 部署属于职业技能，与驾驶同样受限。
+                // Deploying is silenced like piloting. / 部署与驾驶一样会被技能封锁拦下。
                 || SparkTraitsApi.isRoleSkillBlocked(serverPlayer)
                 || DronePilotService.isPiloting(serverPlayer)) {
             return ActionResult.FAIL;

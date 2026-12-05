@@ -50,17 +50,21 @@ public final class MorphlingClientHooks {
             return null;
         }
 
-        // Role first: nearly every viewer is no Morphling. / 先判身份：几乎所有观察者都不是变形怪。
-        GameWorldComponent game = GameWorldComponent.KEY.get(localPlayer.getWorld());
-        Role localRole = game.getRole(localPlayer);
-        if (!MorphlingRules.isMorphling(localRole)
-                || !GameFunctions.isPlayerPlayingAndAlive(localPlayer)
-                || !GameFunctions.isPlayerAliveAndSurvival(localPlayer)) {
+        // Mark first: nearly no player carries one this viewer placed, and a pending mark syncs to its marker only.
+        // The viewer's role is not asked (owner 2026-11-30: use never reads the role): whoever placed the mark with
+        // a Morph Reagent sees it, in that player's own role colour.
+        // 先判标记：几乎没有玩家带着本观察者放下的标记，且未触发的标记只同步给标记者。不询问观察者的身份
+        // （所有者 2026-11-30：使用不再读取身份）：谁用变形试剂放下标记，谁就能看到它，颜色为该玩家自己的身份颜色。
+        MorphMarkPlayerComponent component = MorphMarkPlayerComponent.KEY.get(target);
+        if (!component.hasMark() || !component.isMarkedBy(localPlayer.getUuid())) {
             return null;
         }
 
-        MorphMarkPlayerComponent component = MorphMarkPlayerComponent.KEY.get(target);
-        if (!component.hasMark() || !component.isMarkedBy(localPlayer.getUuid())) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(localPlayer.getWorld());
+        Role localRole = game.getRole(localPlayer);
+        if (localRole == null
+                || !GameFunctions.isPlayerPlayingAndAlive(localPlayer)
+                || !GameFunctions.isPlayerAliveAndSurvival(localPlayer)) {
             return null;
         }
 

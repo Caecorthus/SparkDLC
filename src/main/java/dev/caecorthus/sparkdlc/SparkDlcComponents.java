@@ -16,7 +16,10 @@ import dev.caecorthus.sparkdlc.component.WraithRoundComponent;
 import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyWorldComponent;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.medical.MedicalUseComponent;
+import dev.caecorthus.sparkdlc.item.blade.BladeStanceComponent;
 import dev.caecorthus.sparkdlc.item.rope.RopeHoldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.ApprenticePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.athlete.AthleteComponent;
@@ -419,9 +422,10 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, DominatorForcedShotComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.ALWAYS_COPY)
                 .end(DominatorForcedShotComponent::new);
-        // 夏目安安 (PR #194, reworked in PR #21): purple task and item lock on any player, her special tasks, charges,
-        // mania and cooldown (server, saved), synced to the owner only; appended last. / 夏目安安（PR #194，PR #21 重做）：
-        // 任何玩家身上的紫色任务与物品锁，以及她的特殊任务、催眠次数、疯魔与冷却（服务端，随存档保存），只同步给本人；追加在最后。
+        // 夏目安安 (PR #194, reworked in PR #21 and 2026-12-04): hypnosis and purple tasks on any player, her special
+        // tasks, charges, mania and both cooldowns (server; all but the hypnosis saved), synced to the owner only;
+        // appended last. / 夏目安安（PR #194，PR #21 与 2026-12-04 重做）：任何玩家身上的催眠与紫色任务，以及她的特殊任务、
+        // 催眠次数、疯魔与两个冷却（服务端；除催眠外随存档保存），只同步给本人；追加在最后。
         registry.beginRegistration(PlayerEntity.class,
                         dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
@@ -539,6 +543,31 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, DualFacedPair.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(DualFacedPair::new);
+        // Blade stance (2026-11-30): the raised stance of a sharpened blade in body-health mode, never saved, synced
+        // to its owner and to the players tracking them; not a role component, appended last, after body health and the Dual-Faced pair.
+        // 举刀架势（2026-11-30）：部位血量模式下磨好的刀的举刀架势，从不存盘，同步给本人及追踪该玩家的玩家；不属于任何职业，
+        // 追加在最后，位于部位血量与双面怜人配对之后。
+        registry.beginRegistration(PlayerEntity.class, BladeStanceComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(BladeStanceComponent::new);
+        // Body condition (2026-12-01): bleeding, fractures and the pain counter in body-health mode, saved, the full
+        // state synced to its owner and every part's bleeding tier to everyone; not a role component, appended last,
+        // after the blade stance.
+        // 伤病状态（2026-12-01）：部位血量模式下的出血、骨折与疼痛计数，随存档保存，完整状态同步给本人、各部位的出血等级同步给所有人；
+        // 不属于任何职业，追加在最后，位于举刀架势之后。
+        registry.beginRegistration(PlayerEntity.class, BodyConditionComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(BodyConditionComponent::new);
+        // Medical use (2026-12-01): the kind of the medical use a player runs from the inventory, never saved, synced
+        // to its owner and to the players tracking them (the treating pose, the surgery root); not a role component,
+        // appended last, after the body condition.
+        // 医疗使用（2026-12-01）：玩家在背包中进行的医疗使用的种类，从不存盘，同步给本人及追踪该玩家的玩家（治疗姿势、手术禁锢）；
+        // 不属于任何职业，追加在最后，位于伤病状态之后。
+        registry.beginRegistration(PlayerEntity.class, MedicalUseComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(MedicalUseComponent::new);
+        // Stowaway (PR #31): camouflage, whistle and heartbeat; appended after the medical use on this branch.
+        // 偷渡客（PR #31）：变色、吹哨与心跳；在本分支追加在医疗使用之后。
         registry.beginRegistration(PlayerEntity.class, StowawayPlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(StowawayPlayerComponent::new);

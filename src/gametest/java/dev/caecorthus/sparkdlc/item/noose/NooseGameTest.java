@@ -31,6 +31,8 @@ import net.fabricmc.fabric.impl.event.interaction.FakePlayerNetworkHandler;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.SlabBlock;
+import net.minecraft.block.enums.SlabType;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.item.ItemStack;
@@ -84,9 +86,9 @@ public final class NooseGameTest implements FabricGameTest {
 
     /**
      * Placement through {@code NooseItem.useOnBlock}: valid under a stone ceiling with three blocks of air; refused on a
-     * side face, over two blocks of clearance, within 1.5 of another noose, for a third noose of the same placer and
+     * side face, over one block of clearance ({@code no_room}), within 1.5 of another noose, for a third noose of the same placer and
      * outside an ACTIVE round. Each refused spot is then shown to be valid for the reason under test alone.
-     * 经由 {@code NooseItem.useOnBlock} 放置：石头天花板下有三格空气时可放；在侧面、净空只有两格、距另一套绳不足 1.5、同一放置者的
+     * 经由 {@code NooseItem.useOnBlock} 放置：石头天花板下有三格空气时可放；在侧面、净空只有一格（{@code no_room}）、距另一套绳不足 1.5、同一放置者的
      * 第三个套绳以及不在 ACTIVE 回合时均被拒绝。随后证明每个被拒绝的位置只因所测原因而被拒绝。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "noose_placement")
@@ -101,7 +103,7 @@ public final class NooseGameTest implements FabricGameTest {
             second.getInventory().setStack(0, new ItemStack(SparkDlcItems.noose(), 16));
             killer.getInventory().selectedSlot = 0;
             second.getInventory().selectedSlot = 0;
-            test.getWorld().setBlockState(round.abs(4, 2, 4), Blocks.STONE.getDefaultState());
+            test.getWorld().setBlockState(round.abs(4, 3, 4), Blocks.STONE.getDefaultState());
 
             check(round.place(killer, 1, 1, Direction.DOWN) == ActionResult.CONSUME, "a valid spot takes the noose");
             NooseEntity first = round.nooseAt(1, 1);
@@ -112,7 +114,10 @@ public final class NooseGameTest implements FabricGameTest {
             check(killer.getMainHandStack().getCount() == 15, "one noose is consumed");
 
             check(round.place(killer, 4, 1, Direction.NORTH) == ActionResult.FAIL, "a side face is refused");
-            check(round.place(killer, 4, 4, Direction.DOWN) == ActionResult.FAIL, "two blocks of clearance are refused");
+            check(round.place(killer, 4, 4, Direction.DOWN) == ActionResult.FAIL, "one block of clearance is refused");
+            BlockPos low = round.abs(4, CEILING_Y, 4);
+            check(NoosePlacement.NO_ROOM_KEY.equals(NoosePlacement.hangSpotProblem(test.getWorld(), low,
+                    NoosePlacement.hangPosition(low))), "and the refusal names the missing room");
             check(round.place(killer, 2, 1, Direction.DOWN) == ActionResult.FAIL, "a spot 1 block from a noose is refused");
             check(round.nooseAt(4, 1) == null && round.nooseAt(4, 4) == null && round.nooseAt(2, 1) == null,
                     "refused spots hang nothing");
@@ -128,12 +133,63 @@ public final class NooseGameTest implements FabricGameTest {
             check(stopping == ActionResult.FAIL && round.nooseAt(6, 6) == null, "a stopping round refuses placement");
             check(round.place(second, 6, 6, Direction.DOWN) == ActionResult.CONSUME,
                     "the capped spot was valid: another placer hangs one there");
-            test.getWorld().setBlockState(round.abs(4, 2, 4), Blocks.AIR.getDefaultState());
+            test.getWorld().setBlockState(round.abs(4, 3, 4), Blocks.AIR.getDefaultState());
             check(round.place(second, 4, 4, Direction.DOWN) == ActionResult.CONSUME,
                     "with the clearance restored the spot is accepted");
         });
         round.finish(5, () -> check(round.nooseAt(1, 1) != null && round.nooseAt(6, 6) != null,
                 "placed nooses survive their self-check"));
+    }
+
+    /**
+     * Train ceilings (owner fix 2026-12-04, on a real map every ceiling was refused): a right-click hangs a noose under a
+     * stone ceiling with only two blocks of air below and under a fence (anything a lantern hangs from), both stay up
+     * past the support upkeep, and a civilian walking into the two-block room is caught and held where the room allows,
+     * never pushed into the floor. A top slab's underside (off the block's bottom) names {@code no_support}.
+     * 列车天花板（所有者修正 2026-12-04，正式地图上每处天花板都被拒绝）：右键可以把套绳挂在下方只有两格空气的石头天花板下，也可以挂在
+     * 栅栏下（凡能挂灯笼之处）；两者在支撑检查之后仍然挂着；走进两格高空间的平民会被套住，并在空间允许的高度被吊住，绝不会被压进
+     * 地面。上半砖的底面（不在方块底边上）给出 {@code no_support}。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "noose_train_ceilings", tickLimit = 80)
+    public void trainCeilingsHoldANoose(TestContext test) {
+        Round round = new Round(test);
+        Holder<ServerPlayerEntity> killer = new Holder<>();
+        Holder<ServerPlayerEntity> victim = new Holder<>();
+        round.guard(() -> {
+            killer.value = round.add(WatheRoles.KILLER, 7.5, 7.5);
+            victim.value = round.add(WatheRoles.CIVILIAN, 6.5, 6.5);
+            round.startMatch();
+            round.arm(killer.value);
+            // A two-block room under (1, 1): a raised floor block. / (1, 1) 下方两格高的空间：垫高一格的地面。
+            test.getWorld().setBlockState(round.abs(1, 2, 1), Blocks.STONE.getDefaultState());
+            test.getWorld().setBlockState(round.abs(4, CEILING_Y, 1), Blocks.OAK_FENCE.getDefaultState());
+            check(round.place(killer.value, 1, 1, Direction.DOWN) == ActionResult.CONSUME,
+                    "a stone ceiling two blocks above the floor takes the noose");
+            check(round.place(killer.value, 4, 1, Direction.DOWN) == ActionResult.CONSUME, "a fence takes the noose");
+            check(round.nooseAt(1, 1) != null && round.nooseAt(4, 1) != null, "both hang");
+
+            BlockPos slab = round.abs(6, CEILING_Y, 3);
+            test.getWorld().setBlockState(slab, Blocks.SMOOTH_STONE_SLAB.getDefaultState()
+                    .with(SlabBlock.TYPE, SlabType.TOP));
+            check(NoosePlacement.NO_SUPPORT_KEY.equals(NoosePlacement.hangSpotProblem(test.getWorld(), slab,
+                    NoosePlacement.hangPosition(slab))), "a top slab's underside names the missing support");
+
+            BlockPos floor = round.abs(1, 2, 1);
+            victim.value.refreshPositionAndAngles(floor.getX() + 0.5D, floor.getY() + 1.0D, floor.getZ() + 0.5D,
+                    0.0F, 0.0F);
+        });
+        round.finish(30, () -> {
+            NooseEntity low = round.nooseAt(1, 1);
+            check(low != null && !low.isRemoved() && round.nooseAt(4, 1) != null && !round.nooseAt(4, 1).isRemoved(),
+                    "both nooses survive the support upkeep");
+            ServerPlayerEntity caught = victim.value;
+            check(caught.getVehicle() == low && NooseService.isHanged(caught), "the civilian in the low room is caught");
+            double standing = round.abs(1, 3, 1).getY();
+            double expected = NooseRules.hangFeetY(standing, low.ropeTopY());
+            check(expected >= standing && Math.abs(caught.getY() - expected) < 1.0E-3,
+                    "held at " + expected + " (at " + caught.getY() + "), never below the floor at " + standing);
+            check(caught.getBoundingBox().maxY <= low.ropeTopY() + 1.0E-6, "the head stays under the ceiling");
+        });
     }
 
     /**
@@ -555,9 +611,9 @@ public final class NooseGameTest implements FabricGameTest {
     }
 
     /**
-     * A throw that strikes the underside of a low block (no room for a hanged player above the floor) drops the noose;
-     * with the floor block gone the same throw hangs there, so the clearance alone refused it.
-     * 撞到低矮方块底面（地面以上没有吊起一人的空间）的投掷会掉落；移走地面方块后同样的投掷就能挂上，证明只因净空不足而被拒绝。
+     * A throw that strikes the underside of a block with less than a standing player's room under it drops the noose;
+     * with the block in the way gone the same throw hangs there, so the clearance alone refused it.
+     * 撞到下方容不下一名站立玩家的方块底面的投掷会掉落；移走挡路的方块后同样的投掷就能挂上，证明只因净空不足而被拒绝。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "noose_throw_clearance", tickLimit = 80)
     public void throwWithoutClearanceDropsTheNoose(TestContext test) {
@@ -569,14 +625,16 @@ public final class NooseGameTest implements FabricGameTest {
             round.startMatch();
             round.arm(thrower.value);
             test.getWorld().setBlockState(round.abs(3, 3, 3), Blocks.STONE.getDefaultState());
-            test.getWorld().setBlockState(round.abs(3, 0, 3), Blocks.STONE.getDefaultState());
+            // Under the throw's path (it leaves at eye height), inside the 1.8 under the low block.
+            // 位于投掷路径下方（投掷物从眼睛高度出发），在低矮方块下方 1.8 格之内。
+            test.getWorld().setBlockState(round.abs(3, 1, 3), Blocks.STONE.getDefaultState());
             check(round.toss(thrower.value, 0.0F, -90.0F) == ActionResult.CONSUME, "the throw leaves the hand");
         });
         round.at(15, () -> {
             check(round.nooses().isEmpty() && round.projectiles().isEmpty(), "a spot without clearance hangs nothing");
             check(round.droppedNear(3.5, 3.5).size() == 1, "the noose drops instead");
             round.droppedNear(3.5, 3.5).forEach(Entity::discard);
-            test.getWorld().setBlockState(round.abs(3, 0, 3), Blocks.AIR.getDefaultState());
+            test.getWorld().setBlockState(round.abs(3, 1, 3), Blocks.AIR.getDefaultState());
             thrower.value.getItemCooldownManager().remove(SparkDlcItems.noose());
             check(round.toss(thrower.value, 0.0F, -90.0F) == ActionResult.CONSUME, "the second throw leaves the hand");
         });

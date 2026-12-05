@@ -51,8 +51,14 @@ public final class NooseRules {
 
     // ---- Placement / 放置 ----
     public static final double PLACE_REACH = 4.5D;
-    /** Free height under the block needed to hang a player. / 吊起一名玩家所需的方块下方净空高度。 */
-    public static final double MIN_CLEARANCE = 2.5D;
+    /**
+     * Free height under the block: room for a standing player (owner fix 2026-12-04: train cars are about two blocks
+     * high, and anyone who can walk under a noose can be hanged by it; {@link #hangFeetY} lifts as far as the room
+     * allows).
+     * 方块下方的净空高度：容得下一名站立的玩家（所有者修正 2026-12-04：列车车厢约两格高，能从套绳下走过的人就能被它吊起；
+     * {@link #hangFeetY} 在空间允许的范围内提起）。
+     */
+    public static final double MIN_CLEARANCE = 1.8D;
     /** Closest another noose may hang (centre to centre). / 与另一套绳的最小间距（中心到中心）。 */
     public static final double MIN_SPACING = 1.5D;
 
@@ -154,11 +160,13 @@ public final class NooseRules {
 
     /**
      * Feet height of a hanged victim: lifted by {@link #LIFT_HEIGHT} from where it stood, but never so high that the
-     * head enters the block the noose hangs from.
-     * 被吊受害者的脚底高度：从原站立高度提起 {@link #LIFT_HEIGHT}，但不会高到让头部进入套绳所挂的方块。
+     * head enters the block the noose hangs from, and never below where it stood (under a ceiling barely a player
+     * high the victim is held where it stands).
+     * 被吊受害者的脚底高度：从原站立高度提起 {@link #LIFT_HEIGHT}，但不会高到让头部进入套绳所挂的方块，也不会低于原站立高度
+     * （天花板仅一人高时，受害者在原地被吊住）。
      */
     public static double hangFeetY(double startFeetY, double ropeTopY) {
-        return Math.min(startFeetY + LIFT_HEIGHT, ropeTopY - HEAD_CLEARANCE);
+        return Math.max(startFeetY, Math.min(startFeetY + LIFT_HEIGHT, ropeTopY - HEAD_CLEARANCE));
     }
 
     /** Eased lift progress in [0, 1] after {@code liftTicks} (fractional) ticks. / 提起进度（缓出），取值 [0, 1]。 */

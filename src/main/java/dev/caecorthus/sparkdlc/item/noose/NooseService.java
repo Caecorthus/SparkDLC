@@ -19,7 +19,6 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
-import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.player.PlayerEntity;
@@ -41,7 +40,6 @@ import net.minecraft.util.TypeFilter;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
@@ -571,10 +569,10 @@ public final class NooseService {
         }
     }
 
-    // The block the noose hangs from must still offer a full bottom face. / 套绳所挂方块必须仍有完整的底面。
+    // The block the noose hangs from must still hold it, by the rule it was hung by. / 套绳所挂方块必须仍能按挂上时的规则挂住它。
     private static boolean hasSupport(ServerWorld world, NooseEntity noose) {
         BlockPos support = BlockPos.ofFloored(noose.getX(), noose.ropeTopY() + 0.5D, noose.getZ());
-        return Block.isFaceFullSquare(world.getBlockState(support).getCollisionShape(world, support), Direction.DOWN);
+        return NoosePlacement.holdsNoose(world, support);
     }
 
     private static void playBreak(ServerWorld world, NooseEntity noose) {

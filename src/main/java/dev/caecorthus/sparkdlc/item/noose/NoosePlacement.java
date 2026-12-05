@@ -24,20 +24,21 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
+import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
 /**
  * Server-authoritative Noose placement, validated like the Seeker camera ({@code SeekerDeviceService.placeCamera}):
- * the client only reports the clicked face. A noose hangs only from the underside (DOWN face) of a block whose bottom
- * is a full square, clicked within {@link NooseRules#PLACE_REACH} from below, with the server's OUTLINE ray from the eye
+ * the client only reports the clicked face. A noose hangs only from the underside (DOWN face) of a block a lantern
+ * could hang from, clicked within {@link NooseRules#PLACE_REACH} from below, with the server's OUTLINE ray from the eye
  * meeting that very face first, inside the Wathe play area, in an empty box, over {@link NooseRules#MIN_CLEARANCE} of
  * collision-free room for a hanged player, no closer than {@link NooseRules#MIN_SPACING} to another noose, by a free,
  * living round participant of an ACTIVE round who has fewer than {@link NooseRules#MAX_ACTIVE_PER_OWNER} nooses
  * hanging. A refusal costs nothing and says why on the action bar.
  * 服务端权威的套绳放置，校验方式与搜寻者摄像头相同（{@code SeekerDeviceService.placeCamera}）：客户端只上报点击的面。套绳只能挂在
- * 底面为完整方形的方块的底面（DOWN 面）下，须在 {@link NooseRules#PLACE_REACH} 内从下方点击，服务端从眼睛发出的 OUTLINE 射线必须首先
+ * 能挂灯笼的方块的底面（DOWN 面）下，须在 {@link NooseRules#PLACE_REACH} 内从下方点击，服务端从眼睛发出的 OUTLINE 射线必须首先
  * 命中该面；须位于 Wathe 游戏区域内、实体箱体无遮挡、下方有 {@link NooseRules#MIN_CLEARANCE} 的无碰撞空间可吊起一名玩家、与其他套绳的
  * 距离不小于 {@link NooseRules#MIN_SPACING}；放置者须是 ACTIVE 回合中可自由行动的存活参与者，且挂在场上的套绳少于
  * {@link NooseRules#MAX_ACTIVE_PER_OWNER} 个。被拒绝没有代价，并在动作栏说明原因。
@@ -46,6 +47,8 @@ final class NoosePlacement {
     static final String PLACED_KEY = "message.sparkdlc.noose.placed";
     static final String BLOCKED_KEY = "message.sparkdlc.noose.blocked";
     static final String INVALID_SPOT_KEY = "message.sparkdlc.noose.invalid_spot";
+    static final String NO_SUPPORT_KEY = "message.sparkdlc.noose.no_support";
+    static final String NO_ROOM_KEY = "message.sparkdlc.noose.no_room";
     static final String LIMIT_KEY = "message.sparkdlc.noose.limit";
 
     /** Half-width of the column that must stay free under the block (a player's 0.6 width). / 方块下方须保持空旷的柱体半宽。 */
@@ -67,8 +70,10 @@ final class NoosePlacement {
         BlockPos support = context.getBlockPos();
         Direction face = context.getSide();
         Vec3d position = hangPosition(support);
-        if (face != Direction.DOWN || !isValidSpot(world, placer, context.getHitPos(), support, position)) {
-            actionBar(placer, INVALID_SPOT_KEY);
+        String problem = face != Direction.DOWN ? INVALID_SPOT_KEY
+                : spotProblem(world, placer, context.getHitPos(), support, position);
+        if (problem != null) {
+            actionBar(placer, problem);
             return ActionResult.FAIL;
         }
         if (activeCount(world.getServer(), placer.getUuid()) >= NooseRules.MAX_ACTIVE_PER_OWNER) {
@@ -115,31 +120,52 @@ final class NoosePlacement {
     }
 
     /**
-     * Every geometric rule of a directly placed spot: the placer's reach and sight of the face, then
-     * {@link #isValidHangSpot}; the face is already known to be DOWN.
-     * 直接放置位置的全部几何规则：放置者的距离与对该面的视线，再加 {@link #isValidHangSpot}；已确认点击面为 DOWN。
+     * Every geometric rule of a directly placed spot, the face already known to be DOWN: the placer's reach and sight
+     * of the face, then {@link #hangSpotProblem}. The refusal line naming the first rule broken, or null.
+     * 直接放置位置的全部几何规则（已确认点击面为 DOWN）：放置者的距离与对该面的视线，再加 {@link #hangSpotProblem}。返回指出
+     * 第一条未满足规则的拒绝提示键，全部满足时为 null。
      */
-    private static boolean isValidSpot(ServerWorld world, ServerPlayerEntity placer, Vec3d hit, BlockPos support,
-                                       Vec3d position) {
+    @Nullable
+    private static String spotProblem(ServerWorld world, ServerPlayerEntity placer, Vec3d hit, BlockPos support,
+                                      Vec3d position) {
         Vec3d eye = placer.getEyePos();
-        return SeekerPlacementRules.withinReach(eye, hit, NooseRules.PLACE_REACH)
-                && SeekerPlacementRules.isOutwardOf(eye, support, Direction.DOWN)
-                && seesFace(world, placer, eye, hit, support)
-                && isValidHangSpot(world, support, position);
+        if (!SeekerPlacementRules.withinReach(eye, hit, NooseRules.PLACE_REACH)
+                || !SeekerPlacementRules.isOutwardOf(eye, support, Direction.DOWN)
+                || !seesFace(world, placer, eye, hit, support)) {
+            return INVALID_SPOT_KEY;
+        }
+        return hangSpotProblem(world, support, position);
+    }
+
+    /** Whether {@link #hangSpotProblem} finds nothing. / {@link #hangSpotProblem} 是否没有发现问题。 */
+    static boolean isValidHangSpot(ServerWorld world, BlockPos support, Vec3d position) {
+        return hangSpotProblem(world, support, position) == null;
     }
 
     /**
-     * The spot rules that hold for any noose, placed or thrown: a full-square bottom face on {@code support}, the box
-     * inside the play area and empty (no block, no other Seeker device), {@link NooseRules#MIN_CLEARANCE} of
-     * collision-free room under the block and no other noose within {@link NooseRules#MIN_SPACING}. The placer's own
-     * reach and sight are a direct placement's business only.
-     * 任何套绳（放置或投掷）都要满足的位置规则：{@code support} 的底面是完整方形；箱体位于游戏区域内且空旷（无方块、无其他搜寻者设备）；
-     * 方块下方有 {@link NooseRules#MIN_CLEARANCE} 的无碰撞空间；{@link NooseRules#MIN_SPACING} 内没有其他套绳。放置者的距离与视线
-     * 只属于直接放置的规则。
+     * The spot rules that hold for any noose, placed or thrown, as the refusal line of the first one broken (null when
+     * none is): {@code support}'s underside holds a lantern (vanilla's hanging-lantern rule: its bottom face covers a
+     * small square at the centre; owner fix 2026-12-04, train ceilings are rarely full blocks), else
+     * {@link #NO_SUPPORT_KEY}; {@link NooseRules#MIN_CLEARANCE} of collision-free room under the block, else
+     * {@link #NO_ROOM_KEY}; the box inside the play area and empty (no block, no other Seeker device) and no other
+     * noose within {@link NooseRules#MIN_SPACING}, else {@link #INVALID_SPOT_KEY}. The placer's own reach and sight are
+     * a direct placement's business only.
+     * 任何套绳（放置或投掷）都要满足的位置规则，返回第一条未满足规则的拒绝提示键（全部满足时为 null）：{@code support} 的底面能挂灯笼
+     * （原版悬挂灯笼的规则：其底面覆盖中心的一小块方形；所有者修正 2026-12-04，列车天花板很少是完整方块），否则为
+     * {@link #NO_SUPPORT_KEY}；方块下方有 {@link NooseRules#MIN_CLEARANCE} 的无碰撞空间，否则为 {@link #NO_ROOM_KEY}；箱体位于游戏区域内
+     * 且空旷（无方块、无其他搜寻者设备），{@link NooseRules#MIN_SPACING} 内没有其他套绳，否则为 {@link #INVALID_SPOT_KEY}。放置者的
+     * 距离与视线只属于直接放置的规则。
      */
-    static boolean isValidHangSpot(ServerWorld world, BlockPos support, Vec3d position) {
-        if (!Block.isFaceFullSquare(world.getBlockState(support).getCollisionShape(world, support), Direction.DOWN)) {
-            return false;
+    @Nullable
+    static String hangSpotProblem(ServerWorld world, BlockPos support, Vec3d position) {
+        if (!holdsNoose(world, support)) {
+            return NO_SUPPORT_KEY;
+        }
+        Box clearance = new Box(position.x - CLEARANCE_HALF_WIDTH, support.getY() - NooseRules.MIN_CLEARANCE,
+                position.z - CLEARANCE_HALF_WIDTH, position.x + CLEARANCE_HALF_WIDTH, support.getY(),
+                position.z + CLEARANCE_HALF_WIDTH);
+        if (!world.isSpaceEmpty(clearance.contract(SeekerPlacementRules.CONTACT_EPSILON))) {
+            return NO_ROOM_KEY;
         }
         double half = NooseRules.BOX_SIZE / 2.0D;
         Box box = new Box(position.x - half, position.y, position.z - half,
@@ -148,17 +174,23 @@ final class NoosePlacement {
         if (!SeekerPlacementRules.withinPlayArea(playArea, box.getCenter())
                 || !world.isSpaceEmpty(box.contract(SeekerPlacementRules.CONTACT_EPSILON))
                 || !world.getEntitiesByClass(SeekerDeviceEntity.class, box, Entity::isAlive).isEmpty()) {
-            return false;
-        }
-        Box clearance = new Box(position.x - CLEARANCE_HALF_WIDTH, support.getY() - NooseRules.MIN_CLEARANCE,
-                position.z - CLEARANCE_HALF_WIDTH, position.x + CLEARANCE_HALF_WIDTH, support.getY(),
-                position.z + CLEARANCE_HALF_WIDTH);
-        if (!world.isSpaceEmpty(clearance.contract(SeekerPlacementRules.CONTACT_EPSILON))) {
-            return false;
+            return INVALID_SPOT_KEY;
         }
         double spacing = NooseRules.MIN_SPACING;
-        return world.getEntitiesByClass(NooseEntity.class, box.expand(spacing),
+        boolean crowded = !world.getEntitiesByClass(NooseEntity.class, box.expand(spacing),
                 other -> other.isAlive() && other.getPos().squaredDistanceTo(position) < spacing * spacing).isEmpty();
+        return crowded ? INVALID_SPOT_KEY : null;
+    }
+
+    /**
+     * Whether a noose can hang from {@code support}'s underside: vanilla's hanging-lantern rule. Asked when it is hung
+     * and every {@link NooseRules#SUPPORT_CHECK_INTERVAL_TICKS} after ({@code NooseService}), so a noose stays up exactly
+     * where it could be hung.
+     * 套绳能否挂在 {@code support} 的底面下：原版悬挂灯笼的规则。挂上时以及之后每 {@link NooseRules#SUPPORT_CHECK_INTERVAL_TICKS}
+     * （{@code NooseService}）都会询问，因此套绳恰好能在可以挂上的地方保持悬挂。
+     */
+    static boolean holdsNoose(World world, BlockPos support) {
+        return Block.sideCoversSmallSquare(world, support, Direction.DOWN);
     }
 
     /**

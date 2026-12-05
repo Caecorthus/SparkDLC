@@ -1623,7 +1623,7 @@ Current build baseline:
       immunities and Jester stasis.
   - `item/noose/` (套绳, 2026-12-04; no role gate, anyone holding it may hang or throw it, sold only in her shop):
     numbers and pure rules in `NooseRules` (price 25, at most `MAX_ACTIVE_PER_OWNER` 2 per placer, 0.3 box, reach 4.5,
-    clearance 2.5, spacing 1.5, trigger column 0.35 half-wide and 3.5 deep, strangle 15 s, head damage 3/s from 5 s,
+    clearance 1.8, spacing 1.5, trigger column 0.35 half-wide and 3.5 deep, strangle 15 s, head damage 3/s from 5 s,
     rescue 7 s, press timeout 12 ticks, throw speed 1.2 / divergence 1.0 / cooldown 10 ticks / 100-tick flight,
     `isSpared`). `NooseItem` (stack of 16, `AdventureUsable`, four tooltip lines; on a block the client returns
     CONSUME, in the air it swings and predicts nothing), registered last in `SparkDlcItems`, in the creative tab after
@@ -1640,12 +1640,17 @@ Current build baseline:
       `mixin/item/noose/PlayerEntityNooseDismountMixin` (last entry of `sparkdlc.mixins.json`) stops sneaking from
       dismounting it.
     - Placement (`NoosePlacement`, server only): DOWN face only, the Seeker camera's checks (reach, eye on the outward
-      side, server OUTLINE ray meets that face, full-square bottom, play area, empty box) plus the clearance column,
-      the spacing, an ACTIVE round with a free living participant, and the per-placer cap; refusals are action-bar
-      lines `message.sparkdlc.noose.{blocked,invalid_spot,limit}`. A placement records `recordItemUse` (line
-      `replay.item_use.sparkdlc.noose`). The spot rules shared with a throw are `NoosePlacement.isValidHangSpot`
-      (full-square bottom, play area, empty box, clearance, spacing) and the spawn is `NoosePlacement.hang` (owner,
-      current match id, replay item use, knot sound).
+      side, server OUTLINE ray meets that face, play area, empty box) plus the support, the clearance column, the
+      spacing, an ACTIVE round with a free living participant, and the per-placer cap. The support is vanilla's
+      hanging-lantern rule (`NoosePlacement.holdsNoose`, `Block.sideCoversSmallSquare` on the DOWN face), also asked
+      every 10 ticks by the upkeep, and the clearance is 1.8 (a standing player; owner fix 2026-12-04: on a real map
+      the former full-square bottom and 2.5 clearance refused every train ceiling). Refusals are action-bar lines
+      `message.sparkdlc.noose.{blocked,no_support,no_room,invalid_spot,limit}` (`no_support` and `no_room` name the
+      rule; `invalid_spot` is reach, sight, play area, an occupied box or the spacing). A placement records
+      `recordItemUse` (line `replay.item_use.sparkdlc.noose`). The spot rules shared with a throw are
+      `NoosePlacement.hangSpotProblem` / `isValidHangSpot` (support, clearance, play area, empty box, spacing) and the
+      spawn is `NoosePlacement.hang` (owner, current match id, replay item use, knot sound). Under a ceiling barely a
+      player high the victim is held where it stands (`NooseRules.hangFeetY` never goes below the catch height).
     - Throw (`NooseThrow`, owner 2026-12-04, server only; no payload, vanilla item use): `NooseItem.use` runs only for
       a right-click no block took, so aiming at a block still places (or refuses) and never throws. Same gate as a
       placement (`mayPlace`, else `blocked`), the cap counts hanging nooses plus the thrower's in-flight throws (else

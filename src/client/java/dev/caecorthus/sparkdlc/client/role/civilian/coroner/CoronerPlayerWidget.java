@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.client.gui.widget.PlayerHeadTextureHelper;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerNameResolver;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerMorphC2SPacket;
+import dev.doctor4t.wathe.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -25,6 +26,10 @@ import java.util.UUID;
  * 这样客户端不需要保存第二套命令语义，也防止改包绕过服务端校验。</p>
  */
 public final class CoronerPlayerWidget extends ButtonWidget {
+    private static final int SLOT_HIGHLIGHT = 0x90FFBF49;
+    private static final int SELF_BORDER = 0xC0C7C7C7;
+    private static final int CURRENT_BORDER = 0xD03AB6FF;
+
     private final UUID targetUuid;
     private final boolean self;
     private final @Nullable PlayerListEntry targetPlayerEntry;
@@ -50,11 +55,15 @@ public final class CoronerPlayerWidget extends ButtonWidget {
         UUID activeDisguise = localPlayer == null
                 ? null
                 : CoronerPlayerComponent.KEY.get(localPlayer).activeDisguiseUuid();
-        // The current identity is the active pick: the disguise, or the own head while undisguised.
-        // 当前身份即当前选择：变形对象；未变形时为自己的头像。
-        boolean selected = activeDisguise == null ? self : targetUuid.equals(activeDisguise);
+        boolean selected = activeDisguise != null && targetUuid.equals(activeDisguise);
 
-        InventoryWidgetPaint.well(context, getX(), getY());
+        context.drawGuiTexture(
+                self ? ShopEntry.Type.TOOL.getTexture() : ShopEntry.Type.POISON.getTexture(),
+                getX() - 7,
+                getY() - 7,
+                30,
+                30
+        );
         PlayerSkinDrawer.draw(
                 context,
                 PlayerHeadTextureHelper.resolveStableSkinTextures(targetUuid, targetPlayerEntry).texture(),
@@ -62,10 +71,34 @@ public final class CoronerPlayerWidget extends ButtonWidget {
                 getY(),
                 16
         );
-        InventoryWidgetPaint.states(context, getX(), getY(), isHovered(), selected, false, 0);
+
         if (isHovered()) {
-            InventoryWidgetPaint.tooltip(Text.literal(PlayerNameResolver.playerName(targetUuid)));
+            InventoryWidgetPaint.highlight(context, getX(), getY(), SLOT_HIGHLIGHT);
+            Text name = Text.literal(PlayerNameResolver.playerName(targetUuid));
+            TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
+            context.drawTooltip(
+                    textRenderer,
+                    name,
+                    getX() - 4 - textRenderer.getWidth(name) / 2,
+                    getY() - 9
+            );
         }
+
+        if (self) {
+            drawBorder(context, SELF_BORDER);
+        }
+        if (selected) {
+            drawBorder(context, CURRENT_BORDER);
+        }
+    }
+
+    private void drawBorder(DrawContext context, int color) {
+        int x = getX();
+        int y = getY();
+        context.fill(x - 2, y - 2, x + 18, y, color);
+        context.fill(x - 2, y + 16, x + 18, y + 18, color);
+        context.fill(x - 2, y - 2, x, y + 18, color);
+        context.fill(x + 16, y - 2, x + 18, y + 18, color);
     }
 
     @Override

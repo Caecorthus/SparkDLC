@@ -1,16 +1,17 @@
 package dev.caecorthus.sparkdlc.client.gui.widget;
 
+import dev.doctor4t.wathe.util.ShopEntry;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 
 /**
- * 背包“技能”面板中带物品图标的独立按钮（目前是教授选择试剂时的“返回玩家列表”）。
+ * 玩家头像分页按钮。
  *
- * <p>它是独立控件，不继承玩家头像按钮，点击时只执行自己的动作，不会误触发头像的请求。翻页改由面板标题尾部的箭头负责。</p>
- * An item-icon button of the inventory's 技能 panel (today the Professor's "back to players"), drawn like every other
- * panel button ({@link InventoryWidgetPaint}). Paging is the panel's header arrows now.
+ * <p>翻页按钮是独立控件，不继承玩家头像按钮，点击时只会翻页，
+ * 不会误触发大嗓门点亮请求。</p>
  */
 public class PlayerPageSwitchWidget extends ButtonWidget {
     private final ItemStack iconStack;
@@ -24,11 +25,12 @@ public class PlayerPageSwitchWidget extends ButtonWidget {
 
     @Override
     protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
-        InventoryWidgetPaint.well(context, getX(), getY());
+        context.drawGuiTexture(ShopEntry.Type.TOOL.getTexture(), getX() - 7, getY() - 7, 30, 30);
         context.drawItem(iconStack, getX(), getY());
-        InventoryWidgetPaint.states(context, getX(), getY(), isHovered(), false, false, 0);
+
         if (isHovered()) {
-            InventoryWidgetPaint.tooltip(tooltipText);
+            InventoryWidgetPaint.highlight(context, getX(), getY(), 0x90FFBF49);
+            context.drawTooltip(MinecraftClient.getInstance().textRenderer, tooltipText, mouseX, mouseY);
         }
     }
 }

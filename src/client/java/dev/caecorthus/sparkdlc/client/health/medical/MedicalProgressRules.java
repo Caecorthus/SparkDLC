@@ -6,11 +6,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Pure geometry and timing of the progress drawn on a portrait part while an inventory medical use runs
+ * Pure geometry and timing of the progress drawn on a body figure part while an inventory medical use runs
  * ({@link InventoryMedicalUse}): a 1 px ring around the part, in the place of the hover outline, that fills clockwise
  * from the top-left corner as a timed use goes on, and a pulse for a medkit, which has no end. No Minecraft type, no
  * state.
- * 背包医疗使用进行中（{@link InventoryMedicalUse}）时正面像部位上进度绘制的纯几何与计时：部位外一圈 1 像素的环（位于悬停轮廓
+ * 背包医疗使用进行中（{@link InventoryMedicalUse}）时身体示意图部位上进度绘制的纯几何与计时：部位外一圈 1 像素的环（位于悬停轮廓
  * 的位置），计时使用进行时从左上角顺时针填满；急救包没有终点，改为脉动。不含 Minecraft 类型、无状态。
  */
 public final class MedicalProgressRules {

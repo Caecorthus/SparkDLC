@@ -1,32 +1,49 @@
 package dev.caecorthus.sparkdlc.client.role.killer.witchmaiden;
 
-/**
- * Player-avatar pagination owned by Witch Maiden: ten heads to a page (fewer when the 技能 panel has less room). Where
- * the heads go is the inventory's 技能 panel's ({@code InventoryScreenLayout}).
- * 巫女自有的玩家头像分页：每页十个头像（技能面板空间不足时更少）。头像的位置由背包“技能”面板（{@code InventoryScreenLayout}）决定。
- */
+/** Player-avatar pagination owned by Witch Maiden. / 巫女自有的玩家头像分页布局。 */
 public final class FocusedFootstepsPageLayout {
     public static final int PLAYERS_PER_PAGE = 10;
+    public static final int SLOT_SPACING = 36;
+    public static final int BUTTON_SIZE = 16;
+    private static final int CONTROL_ROW_OFFSET = 28;
 
     private FocusedFootstepsPageLayout() {
     }
 
-    public static PageWindow window(int candidateCount, int requestedPage) {
-        return window(candidateCount, requestedPage, PLAYERS_PER_PAGE);
+    public static int rowY(int screenHeight) {
+        return (screenHeight - 32) / 2 + 80;
     }
 
-    /**
-     * The window at {@code perPage} heads a page (1..{@link #PLAYERS_PER_PAGE}): fewer than ten when the inventory's
-     * 技能 panel has no room for two rows on a short screen.
-     * 每页 {@code perPage} 个头像（1..{@link #PLAYERS_PER_PAGE}）时的页窗口：矮屏幕上背包“技能”面板放不下两行时少于十个。
-     */
-    public static PageWindow window(int candidateCount, int requestedPage, int perPage) {
-        int size = Math.clamp(perPage, 1, PLAYERS_PER_PAGE);
+    public static int controlRowY(int screenHeight) {
+        return rowY(screenHeight) - CONTROL_ROW_OFFSET;
+    }
+
+    public static int playerStartX(int screenWidth, int visiblePlayers) {
+        return centeredStartX(screenWidth, visiblePlayers);
+    }
+
+    public static int playerX(int screenWidth, int visibleIndex, int visiblePlayers) {
+        return playerStartX(screenWidth, visiblePlayers) + Math.max(0, visibleIndex) * SLOT_SPACING;
+    }
+
+    public static int controlStartX(int screenWidth, int visibleControls) {
+        return centeredStartX(screenWidth, visibleControls);
+    }
+
+    private static int centeredStartX(int screenWidth, int visibleCount) {
+        if (visibleCount <= 0) {
+            return Math.max(0, (screenWidth - BUTTON_SIZE) / 2);
+        }
+        int width = BUTTON_SIZE + (visibleCount - 1) * SLOT_SPACING;
+        return Math.max(0, (screenWidth - width) / 2);
+    }
+
+    public static PageWindow window(int candidateCount, int requestedPage) {
         int normalizedCount = Math.max(0, candidateCount);
-        int pages = Math.max(1, Math.ceilDiv(normalizedCount, size));
+        int pages = Math.max(1, (normalizedCount + PLAYERS_PER_PAGE - 1) / PLAYERS_PER_PAGE);
         int page = Math.clamp(requestedPage, 0, pages - 1);
-        int start = Math.min(normalizedCount, page * size);
-        int end = Math.min(normalizedCount, start + size);
+        int start = Math.min(normalizedCount, page * PLAYERS_PER_PAGE);
+        int end = Math.min(normalizedCount, start + PLAYERS_PER_PAGE);
         return new PageWindow(page, pages, start, end, page > 0, page < pages - 1);
     }
 

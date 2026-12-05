@@ -1229,12 +1229,16 @@ Current build baseline:
       `PlayerHitVolumes`; candidates are not her, not spectators, playing and alive, not invisible to her), or shows
       `hud.sparkdlc.natsume.no_target`. A 10-tick guard sends a double press or click once.
     - Inventory target list (背包技能, owner 2026-12-04): `NatsumeInventoryUi`, attached by
-      `NatsumeInventoryScreenMixin` at every return of Wathe's `LimitedInventoryScreen#init` (the Witch Maiden's seam)
-      and placed in the inventory's 技能 panel like the Witch Maiden's Focused Footsteps head row (the two never show
-      together): herself first, then every other online player with a role in the round who is not dead
-      (`FocusedFootstepsInventoryRules.candidates`), paged by the panel's header arrows. A `NatsumeTargetWidget` head
-      casts on a click with no range or sight limit; it is veiled (with the cooldown seconds) and inert while her
-      synced copy refuses skill 1, and its tooltip names the player and, veiled, the reason.
+      `NatsumeInventoryScreenMixin` at every return of Wathe's `LimitedInventoryScreen#init` (the Witch Maiden's seam;
+      its `render` HEAD refreshes the roster, since a hidden widget's own render is skipped) and drawn the NoellesRoles
+      way, like the Witch Maiden's Focused Footsteps head row (the two never show together on that shared row): one
+      centred row of heads under the hotbar at `PlayerPageLayout.getPlayerRowY` (`(H-32)/2 + 80`), 36 px apart, ten a
+      page, with its own `PlayerPageSwitchWidget` previous / next buttons at the row's ends (the page is remembered
+      across reopening). Candidates: herself first, then every other online player with a role in the round who is not
+      dead (`FocusedFootstepsInventoryRules.candidates`). A `NatsumeTargetWidget` head (the Witch Maiden's look: Wathe's
+      shop slot under the head, the purple hover highlight, `InventoryWidgetPaint`) casts on a click with no range or
+      sight limit; it is greyed (with the cooldown seconds) and inert while her synced copy refuses skill 1 or a request
+      is pending, and its tooltip names the player and, while refused, the reason.
     - Skill 2 key: a `SecondaryAbilityRegistry` handler for her role sends the empty Book Fangs request only when her
       synced Book Fangs cooldown is 0, she is not hypnotised and her synced mana covers the 60. When only the mana is
       short it sends nothing and shows the server's own `message.sparkdlc.natsume.book_fangs.no_mana` line on the
@@ -3557,8 +3561,9 @@ Current build baseline:
   full inventory costs nothing; creative
   buys for free. The outcome is an action-bar line (`message.sparkdlc.tablet.medical.*`). No Wathe `ShopPurchase`
   event fires, as for the vending machine. Client: `client/tablet/screen/TabletMedicalShopPage` and
-  `TabletMedicalShopPainter` (one row per item: icon, name, effect line, price, Buy, scrolling), the balance read
-  like the inventory shop's (`ShopEntryPainter`), rail glyph `TabletIcons.medical`, accent `TabletTheme.MEDICAL`.
+  `TabletMedicalShopPainter` (one row per item: icon, name, effect line, price, Buy, scrolling), the spendable
+  balance only when Wathe's `CanSeeMoney` allows it, the personal balance plus the shown killer team purse
+  (`KillerTeamEconomyClientHooks.shownTeamBalance`), rail glyph `TabletIcons.medical`, accent `TabletTheme.MEDICAL`.
 - `tablet/TabletAccess.carriesTablet` (owner 2026-12-05, "平板放到第二行就能在警频道里消失"): a player holds the tablet for
   every tablet roster, push, chat, meeting and page action when it is in either shown row of the limited inventory, the
   hotbar (0-8) or the second row (27-35, `LimitedInventoryRows`). It used to be the hotbar alone (`hasTabletInHotbar`),
@@ -4084,7 +4089,7 @@ Current build baseline:
     the earplugs play `bear.earplugs.insert` to the wearer only, the ComTac stays silent. Screens: vanilla survival
     (77,44) and creative tab (127,20, `client/mixin/role/civilian/bear/HeadsetCreativeScreenMixin` moves the slot's
     `CreativeSlot`) draw a vanilla `container/slot` frame (`client/headset/HeadsetScreenFrames`); Wathe's limited
-    inventory shows it, for every player, as a brass well showing that empty sprite at the bottom of
+    inventory shows it, for every player, as a dark slot square in a grey outline showing that empty sprite at the bottom of
     the 装备 panel's slot column (`client/inventory/armor`). Round reset
     (`HeadsetLifecycle`), Wathe's join-time inventory wipe (`mixin/role/civilian/bear/HeadsetWatheInventoryWipeMixin`, right after
     the `PlayerInventory.clear()` in `GameFunctions.teleportPlayer`'s server-thread lambda; a living survival rejoin
@@ -4316,8 +4321,7 @@ Current build baseline:
     where magazines are changed (besides the cursor magazine swap above), with one button per `UsecAttachmentAction`
     (geometry `UsecAttachmentLayout`,
     400×260, scaled down only on small GUIs; paint `UsecAttachmentPaint`; rifle line art `UsecAttachmentRifleArt`;
-    button predictions `UsecAttachmentModel`). It draws its parent inventory behind it (and, as an `InventoryScreenZones.Backdrop`, keeps the top-left HUD body
-    figure hidden while that inventory's 装备 block shows behind it), returns to that inventory on Esc
+    button predictions `UsecAttachmentModel`). It draws its parent inventory behind it, returns to that inventory on Esc
     or the inventory key, closes fully during a Wathe fade or on death, and names the rifle by its item display name
     (AXMC). `UsecAttachmentClient.tryOpen` opens it on an empty-cursor right press (PICKUP, button 1) on a rifle in the
     player's own inventory, resolved to the inventory index (0-35, 40) by `UsecAttachmentModel.ownInventoryIndex`: a
@@ -4690,21 +4694,23 @@ Current build baseline:
       whose entity UUID is in the local active Medium's synced set, on a confirmed server and independent of the
       instinct key; a NoellesRoles-hidden body stays hidden.
     - 招魂 drawer: `MediumHauntInventoryScreenMixin` on Wathe's `LimitedInventoryScreen` (`init` RETURN attaches the
-      drawer, every return, so a Medium without shop entries gets it too; pinned in `watheClientMixinContracts`) adds
-      one `MediumHauntDrawer` widget when the local raw synced role is the Medium; it is the inventory's action-zone
-      drawer (`InventoryActionPanel.drawer`), refreshed and placed by the 技能 panel at `render` HEAD. It is shown and active only for an active Medium
+      drawer, every return, so a Medium without shop entries gets it too; `render` HEAD calls `refresh()`; both pinned
+      in `watheClientMixinContracts`) adds one `MediumHauntDrawer` widget when the local raw synced role is the Medium.
+      It is shown and active only for an active Medium
       (`isActiveMedium`) in a running round, re-decided every frame. Candidates are the tab-list entries that pass
       `mayHaunt`, sorted by name and then UUID, never filtered, ordered or tinted by death (leak guard); bound faces
       stay listed, dimmed with the wisp badge, and inert. A click on a face only selects; the confirm button sends
       `submit_medium_haunt_target` once and stays disabled until the binding syncs back or 2 s pass, so a double click
       never pays twice. Every click inside the frame is consumed (only the left button acts) and the wheel turns pages.
-      Geometry and hit tests live in the pure `MediumHauntLayout`. The frame is the 技能 zone (`MediumHauntLayout.in`):
-      left edge `sx`, 8 px under the inventory panel, 176 px wide (7 columns of 20 px face tiles on a 22 px pitch, 8 px
-      inset), `70 + 22 * rows` px tall with 1 to 4 rows (as many as fit above a 6 px bottom gap, fewer preferred), paged
-      when the candidates do not fit. The footer row holds only the pager and the confirm button; a two-line message
-      band above it carries the shortage, the paid question or the (wrapped) hint, then the "they won't notice" note on
-      the next free line. The drawer is one visible, active `ClickableWidget` (frame plus 1 px shadow); the info card
-      routes around it as a visible widget child.
+      Geometry and hit tests live in the pure `MediumHauntLayout`. The frame is docked 6 px under the hotbar strip (top
+      at `Y+38`) and centred, in the head-row band the NoellesRoles, Magician and Witch Maiden head rows use (the Medium
+      owns no head row and no shop row): at least 236 px wide, wider when its columns need it (20 px face tiles on a
+      22 px pitch, 8 px inset), never past an 8 px screen margin; `48 + 22 * rows` px tall with 1 to 4 rows (as many as
+      fit above a 6 px bottom gap, fewer preferred), paged when the candidates do not fit. The footer holds the pager,
+      the message and the confirm button. While the inventory's 装备 panel shows (it hangs left of the inventory block
+      down into this band), the frame starts at least 4 px right of it (`MediumHauntDrawer.minLeft`). The drawer is one
+      visible, active `ClickableWidget` (frame plus 1 px shadow); the info card routes around it as a visible widget
+      child.
   - Lang: `role`/`announcement` keys for `medium` and `sparkdlc.medium`, `hud.sparkdlc.medium.*`,
     `screen.sparkdlc.medium.*` (`vote`, `blessing`, `seance`, `haunt`), the four `blessing.sparkdlc.medium.*` names
     the replay line uses, and the four replay keys (`replay.skill.sparkdlc.medium_seance_skill`,
@@ -5002,25 +5008,26 @@ Current build baseline:
   `BlindTerrainFogMixin`, `BlindDepthCaptureMixin` (the late depth copy), `BlindDoorDepthMixin` (the Wathe door
   depth seam), `BlindAttuneSoundSystemMixin`, and `BlindComTacHeadRenderMixin`.
 - `client/inventory/armor/`: the four vanilla armor slots (`PlayerScreenHandler` 5..8) on Wathe's
-  `LimitedInventoryScreen` for every player (D10), client presentation only, shown in the 装备 panel
-  (`client/inventory/EquipmentPanelPainter`, positions from `InventoryScreenLayout`, see `docs/core/CONTEXT.md`).
-  `LimitedInventoryArmorLayout` (pure slot ids, the shift-click plan and the full-hotbar rule) and
-  `LimitedInventoryArmorSlots` (gate, slots, shift-click and pick-up adapters); BEAR WP4 adds the
-  headset well (rules below). Its one
+  `LimitedInventoryScreen` for every player (D10), client presentation only, shown in the 装备 panel left of the
+  inventory block (see `docs/core/CONTEXT.md` for the panel and its neighbours).
+  `LimitedInventoryArmorLayout` (pure panel geometry, slot ids, the shift-click plan and the full-hotbar rule),
+  `LimitedInventoryArmorSlots` (gate, `panelOf`, slots, shift-click and pick-up
+  adapters) and `LimitedInventoryArmorPanel` (the panel as a visible, inactive `ClickableWidget`, and its look); BEAR
+  WP4 adds the headset slot (rules below). Its one
   mixin, `client/mixin/inventory/LimitedInventoryArmorSlotsMixin`, has seven seams on Wathe's
-  `LimitedHandledScreen`, each pinned in `watheClientMixinContracts`: `init` TAIL adds the 装备 panel's drawable,
-  `render` TAIL hands an unset `focusedSlot` to a hovered armor slot (or, with an empty cursor, shows a hovered
-  portrait part's tooltip), `getSlotAt` RETURN answers
+  `LimitedHandledScreen`, each pinned in `watheClientMixinContracts`: `init` TAIL adds the panel widget (and one over
+  the top-left HUD body figure, which repaints it above Wathe's background and keeps the overlays off it),
+  `render` TAIL hands an unset `focusedSlot` to a hovered armor slot (and, while the top-left HUD body figure shows, outlines the part of it under
+  the mouse and, with an empty cursor, shows that part's tooltip), `getSlotAt` RETURN answers
   armor slots where no hotbar slot hit, `isClickOutsideBounds` RETURN keeps a Touchscreen tap on the
   装备 panel inside, a `@WrapOperation` on the `onMouseClick` call in `mouseClicked` turns an eligible
   shift + left press into one vanilla `SWAP`, and `close` HEAD plus the `tick` INVOKE before
   `closeHandledScreen` (Wathe's forced close during a fade or after death) run the close-time
-  return below before the close packet. A hovered armour or headset slot gets the kit's `ExpressUi.hover`, like every
-  other well of the screen (see `docs/core/CONTEXT.md` for the inventory layout and kit). Rules:
+  return below before the close packet. A hovered armour or headset slot gets vanilla's white slot highlight. Rules:
   - **Gate.** The panel is added at `init` only for `LimitedInventoryScreen` on a
-    `PlayerScreenHandler` and a confirmed SparkDLC server; that gate is cached at `init` and is also what the
-    layout reads (`LimitedInventoryArmorSlots.Gate`), and every other seam acts only while the
-    screen's layout has a 装备 panel. Elsewhere Wathe's hotbar-only screen is untouched.
+    `PlayerScreenHandler` and a confirmed SparkDLC server; that gate is cached at `init`
+    (`LimitedInventoryArmorSlots.Gate`), every other seam acts only while it is open, and the panel they all read is
+    recomputed from it on each call (`sparkdlc$equipmentPanel`). Elsewhere Wathe's hotbar-only screen is untouched.
   - **Server.** Unchanged. Every move is a vanilla click (PICKUP, QUICK_CRAFT drag, PICKUP_ALL,
     number-key or shift `SWAP`) that the server checks with `ArmorSlot.canInsert` /
     `canTakeItems`. No packet, NBT or server mixin.
@@ -5042,18 +5049,18 @@ Current build baseline:
     still exchange it. Touchscreen release pick-ups are not guarded. In either mode, while every
     shown slot is taken a close first clicks a cursor armor piece back into its own empty armor slot
     (one vanilla PICKUP); with a free shown slot vanilla's close offer already lands there.
-  - **Layout.** The 装备 panel of `InventoryScreenLayout` (right edge `X-4`, spanning the right column at `X`: 商店 top
-    to the lowest panel; the top-left HUD body figure is not drawn while it is, the portrait replaces it): the player's
-    front portrait, then the slot column head, chest, legs, feet on an 18 px pitch and the headset slot at the bottom
-    of the column, all five always, drawn as the kit's brass wells (`ExpressUi.well`, the same as the 背包 wells) with
-    the kit's hover. A hovered portrait part's tooltip goes to the merged tooltip spot under the column, like item tooltips.
-    Drawing and hit-testing read the same wells (`InventoryScreenZones.layoutOf`); a well is the item cell plus
-    Wathe's 1 px slot slack. An empty well (no item, no drag preview) shows the slot's own empty icon
-    (`Slot.getBackgroundSprite`: vanilla's empty-armour sprites, the headset's `empty_slot_headset`); items, durability
-    bars and cooldown sweeps are Wathe's `drawSlot`, translated into the well.
-  - **Neighbours.** The info card and the guidebook route around the 装备 zone widget `InventoryScreenZones`
-    publishes; being inactive, it never consumes a click.
-  - **Headset well** (BEAR WP4, E1). The real handler slot 46, which `HeadsetPlayerScreenHandlerMixin` appends to
+  - **Layout.** The 装备 panel (`LimitedInventoryArmorLayout.panel`, owner 2026-12-05; it replaced the 2026-11-30
+    brass 装备 block, which had replaced the Wathe-bitmap 2x2 armour block and the separate headset cell): right edge
+    `X-4`, centred on the 176x54 two-row block and kept between the second row's top and `Y+72` (clear of Wathe's
+    shop row and the role head rows), below the top HUD band and the top-left HUD's flag row. The slot column head,
+    chest, legs, feet on an 18 px pitch with the headset slot at the bottom sits 2 px inside the 22x94 panel, all five
+    always; the panel draws no body figure (the top-left HUD body figure stays drawn under the inventory). Drawing and hit-testing read the same squares; a square is the item cell plus Wathe's 1 px slot slack.
+    Each is a dark square in a 1 px grey outline; an empty one (no item, no drag preview) shows the slot's own empty
+    icon (`Slot.getBackgroundSprite`: vanilla's empty-armour sprites, the headset's `empty_slot_headset`); items,
+    durability bars and cooldown sweeps are Wathe's `drawSlot`, translated into the square.
+  - **Neighbours.** The info card and the guidebook route around the panel because it is a visible
+    `ClickableWidget` child; being inactive, it never consumes a click.
+  - **Headset slot** (BEAR WP4, E1). The real handler slot 46, which `HeadsetPlayerScreenHandlerMixin` appends to
     every `PlayerScreenHandler` on both sides, shown for every player whenever the 装备 panel is (owner decision
     2026-11-30: five slots always; it was shown only to players with an accepted item to wear or buy). The same seven
     seams hit-test, focus, shift-click (one `SWAP` between the hotbar and slot 46), guard the empty-cursor pick-up and
@@ -7854,7 +7861,8 @@ client renders and sends requests. Its `gui.sparkdlc.skills` panel shows only `s
   the Potion Gunner, before the Wind Spirit; the assassin-guess order is the same), never drawn; exact-role
   gates `isRegisteredSkillRole`, `WitchManaRules.isManaRole` and `usesGrandWitchManaEconomy` (the Grand Witch
   economy, starting at 0, D7). `RiftwalkerShopService` appends `sparkdlc_rift_gate` (50 mana, charged in `onBuy`;
-  cost and label in `ShopCurrencyTexts`, drawn by the 商店 panel as a purple number) to the plain Accomplice entries.
+  label in `ShopCurrencyTexts`, a light purple mana price on Wathe's tag through `ShopCurrencyPriceMixin`) to the
+  plain Accomplice entries.
 - **State and packets.** `sparkdlc:rift_session` (player, `NEVER_COPY`, owner-only sync, never persisted) and
   `sparkdlc:rift_gates` (world, server-only). C2S `rift_hop`, `rift_exit`, `rift_gate_close`,
   `rift_gate_console_request` and S2C `rift_gate_console` are registered by `net/RiftwalkerNetworking`; the Control

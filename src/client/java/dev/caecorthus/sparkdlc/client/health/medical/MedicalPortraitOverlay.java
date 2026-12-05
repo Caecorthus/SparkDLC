@@ -1,11 +1,9 @@
 package dev.caecorthus.sparkdlc.client.health.medical;
 
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
-import dev.caecorthus.sparkdlc.client.health.BodyPortraitPainter;
+import dev.caecorthus.sparkdlc.client.health.BodyHealthHud;
+import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.health.BodyPortraitRules;
-import dev.caecorthus.sparkdlc.client.inventory.EquipmentPanelPainter;
-import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
-import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.medical.MedicalCheck;
 import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
@@ -19,22 +17,30 @@ import net.minecraft.screen.ScreenHandler;
 import net.minecraft.text.Text;
 
 /**
- * Draws the inventory medical use over the 装备 portrait, on top of what {@link EquipmentPanelPainter} painted (the
- * portrait's own look is unchanged): the progress of a running use ({@link InventoryMedicalUse#progress}) as a 1 px
- * ring in the place of the hover outline, {@code POLISHED} brass filling clockwise over a dark track for a timed use,
- * a pulsing {@code READY_TEXT} ring for a medkit, and a faint wash of the same colour rising over the part; with a
- * medical stack on the cursor, the hovered part's outline turns {@code ALERT_TEXT} where the use would be refused, and
- * a one-line tooltip at the merged tooltip spot says what a click does there or why not ({@link #hoverLine}).
- * 在“装备”正面像上、{@link EquipmentPanelPainter} 绘制的内容之上绘制背包医疗使用（正面像本身的外观不变）：进行中使用的进度
- * （{@link InventoryMedicalUse#progress}）画成悬停轮廓位置上的 1 像素环——计时使用为暗色底环上顺时针填充的 {@code POLISHED}
- * 黄铜色，急救包为脉动的 {@code READY_TEXT} 环——并在部位上叠加同色、自下而上升起的淡色；光标上是医疗物品时，悬停部位在使用会被
- * 拒绝时轮廓改为 {@code ALERT_TEXT}，并在合并提示位置显示一行提示，说明点击此处会做什么或为何不行（{@link #hoverLine}）。
+ * Draws the inventory medical use over the top-left HUD body figure, which stays on screen under the in-round
+ * inventory, on top of what {@link BodyHealthHud} painted (the figure's own look is unchanged): the progress of a
+ * running use ({@link InventoryMedicalUse#progress}) as a 1 px ring in the one-pixel gap round the part's cell
+ * ({@link BodyHealthHudRules#box}), {@link #PROGRESS} filling clockwise over a dark track for a timed use, a pulsing
+ * {@code READY_TEXT} ring for a medkit, and a faint wash of the same colour rising over the part; with a medical stack
+ * on the cursor, a 1 px {@code ALERT_TEXT} frame round the hovered part where the use would be refused, and a one-line
+ * tooltip right of the figure (where the part tooltip goes, {@link BodyHealthHudRules#tooltipMouseX}) says what a
+ * click does there or why not ({@link #hoverLine}).
+ * 在背包下方仍显示的左上角 HUD 身体示意图上、{@link BodyHealthHud} 绘制的内容之上绘制背包医疗使用（示意图本身的外观不变）：进行中使用的
+ * 进度（{@link InventoryMedicalUse#progress}）画成部位格子（{@link BodyHealthHudRules#box}）四周 1 像素空隙中的 1 像素环——计时使用为
+ * 暗色底环上顺时针填充的 {@link #PROGRESS}，急救包为脉动的 {@code READY_TEXT} 环——并在部位上叠加同色、自下而上升起的淡色；光标上是
+ * 医疗物品时，使用会被拒绝的悬停部位外加 1 像素 {@code ALERT_TEXT} 边框，并在示意图右侧（部位提示所在处，
+ * {@link BodyHealthHudRules#tooltipMouseX}）显示一行提示，说明点击此处会做什么或为何不行（{@link #hoverLine}）。
  */
 public final class MedicalPortraitOverlay {
     private static final String KEY = "gui.sparkdlc.medical.";
     private static final String PART_KEY = "screen.sparkdlc.inventory.body_part.";
     /** Dark track under the ring. / 环下的暗色底。 */
     private static final int TRACK = 0xC0000000;
+    /**
+     * Ring of a timed use: a light blue that stands apart from the figure's white outlines and red insides (it was the
+     * inventory's brass before 2026-12-05). / 计时使用的环：浅蓝色，与示意图的白色轮廓和红色内部区分开（2026-12-05 之前为背包的黄铜色）。
+     */
+    private static final int PROGRESS = 0xFF8FD3FF;
     /** Peak alpha of the wash over a part in progress. / 进行中部位叠加色的最高不透明度。 */
     private static final int WASH_ALPHA = 0x48;
 
@@ -42,38 +48,37 @@ public final class MedicalPortraitOverlay {
     }
 
     /**
-     * Draws the overlay of {@code screen} (nothing without a 装备 panel or with the health mode off).
-     * 绘制 {@code screen} 的叠加层（没有“装备”面板或血量模式关闭时什么也不画）。
+     * Draws the overlay of {@code screen} (nothing unless {@link InventoryMedicalUse#onFigure}: the HUD figure shows).
+     * 绘制 {@code screen} 的叠加层（不满足 {@link InventoryMedicalUse#onFigure}，即 HUD 示意图未显示时什么也不画）。
      */
     public static void render(DrawContext context, TextRenderer font, Screen screen, ScreenHandler handler,
                               PlayerEntity player, int mouseX, int mouseY, float tickDelta) {
-        InventoryScreenLayout.EquipmentPanel panel = InventoryMedicalUse.equipmentOf(screen);
-        if (panel == null) {
+        if (!InventoryMedicalUse.onFigure(screen)) {
             return;
         }
-        boolean slim = BodyPortraitPainter.Portrait.of(player, false).slim();
         InventoryMedicalUse.Progress progress = InventoryMedicalUse.progress(handler, tickDelta);
         if (progress != null) {
-            paintProgress(context, EquipmentPanelPainter.partBounds(panel, slim, progress.part()), progress);
+            paintProgress(context, area(progress.part()), progress);
         }
         ItemStack cursor = handler.getCursorStack();
         MedicalKind kind = InventoryMedicalUse.cursorKind(handler);
-        BodyPart hovered = kind == null ? null : InventoryMedicalUse.portraitPartAt(screen, player, mouseX, mouseY);
+        BodyPart hovered = kind == null ? null : InventoryMedicalUse.portraitPartAt(screen, mouseX, mouseY);
         if (hovered == null) {
             return;
         }
         MedicalCheck check = InventoryMedicalUse.predict(player, cursor, kind, hovered);
         if (!check.ok() && (progress == null || progress.part() != hovered)) {
-            InventoryScreenLayout.Rect box = EquipmentPanelPainter.partBounds(panel, slim, hovered);
+            BodyPortraitRules.Area box = area(hovered);
             InventoryCardPaint.batch(context, () -> context.drawBorder(box.x() - 1, box.y() - 1, box.width() + 2,
                     box.height() + 2, InventoryCardPaint.ALERT_TEXT));
         }
-        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(screen);
-        if (layout != null) {
-            Text line = hoverLine(kind, hovered, check);
-            InventoryScreenLayout.Point anchor = layout.tooltipMouse(font.getWidth(line));
-            context.drawTooltip(font, line, anchor.x(), anchor.y());
-        }
+        context.drawTooltip(font, hoverLine(kind, hovered, check), BodyHealthHudRules.tooltipMouseX(), mouseY);
+    }
+
+    /** The part's drawn cell on screen. / 部位在屏幕上绘制的格子。 */
+    private static BodyPortraitRules.Area area(BodyPart part) {
+        BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part);
+        return new BodyPortraitRules.Area(box.x(), box.y(), box.width(), box.height());
     }
 
     /**
@@ -110,17 +115,17 @@ public final class MedicalPortraitOverlay {
         return ticks % 20 == 0 ? Integer.toString(ticks / 20) : Float.toString(ticks / 20.0F);
     }
 
-    private static void paintProgress(DrawContext context, InventoryScreenLayout.Rect box,
+    private static void paintProgress(DrawContext context, BodyPortraitRules.Area box,
                                       InventoryMedicalUse.Progress progress) {
         boolean medkit = progress.kind().continuous();
         int alpha = medkit ? MedicalProgressRules.pulseAlpha(progress.elapsedTicks()) : 0xFF;
-        int rgb = (medkit ? InventoryCardPaint.READY_TEXT : InventoryCardPaint.POLISHED) & 0xFFFFFF;
+        int rgb = (medkit ? InventoryCardPaint.READY_TEXT : PROGRESS) & 0xFFFFFF;
         float fraction = progress.fraction();
         int washHeight = medkit ? box.height() : Math.round(box.height() * fraction);
         int washAlpha = medkit ? WASH_ALPHA * alpha / 0xFF : WASH_ALPHA;
         InventoryCardPaint.batch(context, () -> {
             if (washHeight > 0) {
-                context.fill(box.x(), box.y() + box.height() - washHeight, box.right(), box.y() + box.height(),
+                context.fill(box.x(), box.y() + box.height() - washHeight, box.x() + box.width(), box.y() + box.height(),
                         (washAlpha << 24) | rgb);
             }
             for (BodyPortraitRules.Area piece : MedicalProgressRules.ring(box.x(), box.y(), box.width(),

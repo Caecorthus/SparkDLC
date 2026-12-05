@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.client.gui.widget.InventoryWidgetPaint;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerHeadTextureHelper;
 import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowUserComponent;
 import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowC2SPacket;
+import dev.doctor4t.wathe.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -46,17 +47,32 @@ public class NoisemakerGlowPlayerWidget extends ButtonWidget {
         int cooldownTicks = localPlayer != null
                 ? NoisemakerGlowUserComponent.KEY.get(localPlayer).getCooldownTicks()
                 : 0;
+        boolean onCooldown = cooldownTicks > 0;
 
-        InventoryWidgetPaint.well(context, this.getX(), this.getY());
+        context.drawGuiTexture(ShopEntry.Type.TOOL.getTexture(), this.getX() - 7, this.getY() - 7, 30, 30);
+        if (onCooldown) {
+            context.setShaderColor(0.35f, 0.35f, 0.35f, 0.75f);
+        }
         PlayerSkinDrawer.draw(context,
                 PlayerHeadTextureHelper.resolveOnlineOrDefaultSkinTextures(targetUuid, targetPlayerEntry).texture(),
                 this.getX(), this.getY(), 16);
-        InventoryWidgetPaint.states(context, this.getX(), this.getY(), this.isHovered(), false, false, cooldownTicks);
+        context.setShaderColor(1f, 1f, 1f, 1f);
+
+        if (onCooldown) {
+            InventoryWidgetPaint.cooldownSeconds(context, this.getX(), this.getY(), cooldownTicks);
+        }
 
         if (this.isHovered()) {
-            InventoryWidgetPaint.tooltip(targetPlayerEntry != null
+            InventoryWidgetPaint.highlight(context, this.getX(), this.getY(), 0x90FFBF49);
+            Text name = targetPlayerEntry != null
                     ? Text.literal(targetPlayerEntry.getProfile().getName())
-                    : Text.translatable("ui.sparkdlc.noisemaker.unknown_player"));
+                    : Text.translatable("ui.sparkdlc.noisemaker.unknown_player");
+            context.drawTooltip(
+                    MinecraftClient.getInstance().textRenderer,
+                    name,
+                    this.getX() - 4 - MinecraftClient.getInstance().textRenderer.getWidth(name) / 2,
+                    this.getY() - 9
+            );
         }
     }
 

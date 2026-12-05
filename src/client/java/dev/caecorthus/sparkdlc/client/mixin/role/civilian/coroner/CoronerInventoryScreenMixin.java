@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.client.mixin.role.civilian.coroner;
 
-import dev.caecorthus.sparkdlc.client.gui.widget.PlayerPageWindow;
-import dev.caecorthus.sparkdlc.client.inventory.action.InventoryActionPanel;
+import dev.caecorthus.sparkdlc.client.gui.widget.PlayerPageLayout;
+import dev.caecorthus.sparkdlc.client.gui.widget.PlayerPageSwitchWidget;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerSelectionPageState;
 import dev.caecorthus.sparkdlc.client.role.civilian.coroner.CoronerPlayerWidget;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerPlayerComponent;
@@ -13,6 +13,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.Items;
 import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Final;
@@ -25,7 +26,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -37,6 +37,11 @@ import java.util.UUID;
 @Mixin(LimitedInventoryScreen.class)
 public abstract class CoronerInventoryScreenMixin extends LimitedHandledScreen<PlayerScreenHandler> {
     @Shadow @Final public ClientPlayerEntity player;
+
+    @Unique private final List<CoronerPlayerWidget> sparkdlc$coronerPlayerWidgets = new ArrayList<>();
+    @Unique private PlayerPageSwitchWidget sparkdlc$coronerPreviousPageWidget;
+    @Unique private PlayerPageSwitchWidget sparkdlc$coronerNextPageWidget;
+    @Unique private int sparkdlc$coronerCurrentPage;
 
     public CoronerInventoryScreenMixin(PlayerScreenHandler handler, PlayerInventory inventory, Text title) {
         super(handler, inventory, title);
@@ -63,26 +68,46 @@ public abstract class CoronerInventoryScreenMixin extends LimitedHandledScreen<P
             return;
         }
 
-        List<CoronerPlayerWidget> widgets = new ArrayList<>();
-        for (UUID targetUuid : sparkdlc$coronerCollectTargets(player)) {
+        List<UUID> targetUuids = sparkdlc$coronerCollectTargets(player);
+        int y = PlayerPageLayout.getPlayerRowY(this.height);
+        sparkdlc$coronerPlayerWidgets.clear();
+        sparkdlc$coronerCurrentPage = PlayerSelectionPageState.getCoronerPage();
+
+        for (UUID targetUuid : targetUuids) {
             PlayerListEntry playerListEntry = client.player.networkHandler.getPlayerListEntry(targetUuid);
-            widgets.add(addDrawableChild(new CoronerPlayerWidget(
+            CoronerPlayerWidget child = new CoronerPlayerWidget(
                     0,
-                    0,
+                    y,
                     targetUuid,
                     targetUuid.equals(player.getUuid()),
                     playerListEntry
-            )));
+            );
+            sparkdlc$coronerPlayerWidgets.add(child);
+            addDrawableChild(child);
         }
 
-        // 页码记忆与以前相同；位置与翻页箭头由背包“技能”面板负责。
-        // Page memory as before; positions and the page arrows belong to the inventory's 技能 panel.
-        PlayerPageWindow window = new PlayerPageWindow(widgets, PlayerSelectionPageState::getCoronerPage,
-                PlayerSelectionPageState::setCoronerPage);
-        window.apply();
-        Objects.requireNonNull(InventoryActionPanel.of(this), "inventory action panel").row()
-                .buttons(widgets)
-                .pager(window);
+        sparkdlc$coronerPreviousPageWidget = addDrawableChild(new PlayerPageSwitchWidget(
+                0,
+                y,
+                Items.PURPLE_DYE.getDefaultStack(),
+                Text.translatable("ui.sparkdlc.pagination.previous"),
+                button -> {
+                    sparkdlc$coronerCurrentPage--;
+                    sparkdlc$coronerRefreshPage();
+                }
+        ));
+        sparkdlc$coronerNextPageWidget = addDrawableChild(new PlayerPageSwitchWidget(
+                0,
+                y,
+                Items.LIME_DYE.getDefaultStack(),
+                Text.translatable("ui.sparkdlc.pagination.next"),
+                button -> {
+                    sparkdlc$coronerCurrentPage++;
+                    sparkdlc$coronerRefreshPage();
+                }
+        ));
+
+        sparkdlc$coronerRefreshPage();
     }
 
     @Unique
@@ -91,5 +116,51 @@ public abstract class CoronerInventoryScreenMixin extends LimitedHandledScreen<P
         targetUuids.add(player.getUuid());
         targetUuids.addAll(CoronerPlayerComponent.KEY.get(player).unlockedBodyUuids());
         return targetUuids;
+    }
+
+    @Unique
+    private void sparkdlc$coronerRefreshPage() {
+        int totalPages = PlayerPageLayout.getTotalPageCount(sparkdlc$coronerPlayerWidgets.size());
+        if (sparkdlc$coronerCurrentPage < 0) {
+            sparkdlc$coronerCurrentPage = 0;
+        }
+        if (sparkdlc$coronerCurrentPage >= totalPages) {
+            sparkdlc$coronerCurrentPage = totalPages - 1;
+        }
+        PlayerSelectionPageState.setCoronerPage(sparkdlc$coronerCurrentPage);
+
+        int startIndex = sparkdlc$coronerCurrentPage * PlayerPageLayout.PLAYERS_PER_PAGE;
+        int endIndex = Math.min(startIndex + PlayerPageLayout.PLAYERS_PER_PAGE, sparkdlc$coronerPlayerWidgets.size());
+        int visibleCount = endIndex - startIndex;
+        int y = PlayerPageLayout.getPlayerRowY(this.height);
+        boolean showPrevious = sparkdlc$coronerCurrentPage > 0;
+        boolean showNext = sparkdlc$coronerCurrentPage < totalPages - 1;
+        int groupStartX = PlayerPageLayout.getCenteredGroupStartX(this.width, visibleCount, showPrevious, showNext);
+        int playerStartX = groupStartX + (showPrevious ? PlayerPageLayout.SLOT_APART : 0);
+
+        for (int i = 0; i < sparkdlc$coronerPlayerWidgets.size(); i++) {
+            CoronerPlayerWidget widget = sparkdlc$coronerPlayerWidgets.get(i);
+            boolean visible = i >= startIndex && i < endIndex;
+            widget.visible = visible;
+            widget.active = visible;
+            if (visible) {
+                int visibleIndex = i - startIndex;
+                widget.setX(playerStartX + visibleIndex * PlayerPageLayout.SLOT_APART);
+                widget.setY(y);
+            }
+        }
+
+        if (sparkdlc$coronerPreviousPageWidget != null) {
+            sparkdlc$coronerPreviousPageWidget.visible = showPrevious;
+            sparkdlc$coronerPreviousPageWidget.active = showPrevious;
+            sparkdlc$coronerPreviousPageWidget.setX(groupStartX);
+            sparkdlc$coronerPreviousPageWidget.setY(y);
+        }
+        if (sparkdlc$coronerNextPageWidget != null) {
+            sparkdlc$coronerNextPageWidget.visible = showNext;
+            sparkdlc$coronerNextPageWidget.active = showNext;
+            sparkdlc$coronerNextPageWidget.setX(playerStartX + visibleCount * PlayerPageLayout.SLOT_APART);
+            sparkdlc$coronerNextPageWidget.setY(y);
+        }
     }
 }

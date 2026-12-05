@@ -161,10 +161,10 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 .slot(1, () -> WatheItems.LOCKPICK)
                 .balance(250)
                 .build());
-        // Paging: a killer shop with 30 stand-in entries more than its own overflows the 商店 rows at both sizes, and a
-        // Magician with a 20-player roster needs two pages of heads under its four actions; the _p2 cases click the
-        // panel's ▶ arrow once. 分页：杀手商店在自身商品之外再加 30 个替身商品，两种尺寸下都超出“商店”的行数；魔术师有 20 人名单，
-        // 其四个动作之下的头像需要两页；_p2 用例点击一次面板的 ▶ 箭头。
+        // Overflow: a killer shop with 30 stand-in entries more than its own, and a Magician with a 20-player roster, more
+        // heads than one page under its four actions. (The cases that clicked a 2026-11-30 panel's ▶ arrow went with
+        // that layout.) 溢出：杀手商店在自身商品之外再加 30 个替身商品；魔术师有 20 人名单，其四个动作之下的头像超过一页。（点击
+        // 2026-11-30 面板 ▶ 箭头的用例随该布局一并移除。）
         HudSnapshotCase shopPaged = inventory("inv_shop_paged", WatheRoles.KILLER, HudSnapshotInventory.builder()
                 .slot(0, () -> WatheItems.KNIFE)
                 .balance(250)
@@ -176,18 +176,18 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                         .balance(100)
                         .roster(20)
                         .build());
-        // Body conditions on the 装备 portrait: heavy bleeding on the chest, left arm and left leg, fractures on the right
-        // arm and left leg, Fear and Bloodlust; pain (the fractures) and tremor (Fear) follow from the server tick, so
-        // the head shows pain, tremor, fear and bloodlust. 装备正面像上的伤病状态：胸部、左臂与左腿重度出血，右臂与左腿骨折，
+        // Body conditions (shown in the HUD body figure's part tooltips): heavy bleeding on the chest, left arm and left leg,
+        // fractures on the right arm and left leg, Fear and Bloodlust; pain (the fractures) and tremor (Fear) follow from the server tick, so
+        // the head shows pain, tremor, fear and bloodlust. 伤病状态（显示在 HUD 身体示意图的部位提示框中）：胸部、左臂与左腿重度出血，右臂与左腿骨折，
         // 恐惧与嗜血；疼痛（骨折）与战栗（恐惧）由服务端 tick 跟进，因此头部显示疼痛、战栗、恐惧与嗜血。
         HudSnapshotCase conditions = inventory("inv_conditions", WatheRoles.CIVILIAN, civilian.inventory)
                 .withHealth(30, 60, 70, 45, 50, 40, 65, 20, 20)
                 .withConditions(HudSnapshotConditions.heavyBleeding(BodyPart.CHEST, BodyPart.LEFT_ARM, BodyPart.LEFT_LEG)
                         .fractured(BodyPart.RIGHT_ARM, BodyPart.LEFT_LEG)
                         .with(HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST));
-        // The feet on the 装备 portrait: the left foot fractured, the right one bleeding heavily, both damaged; the cursor
-        // on the fractured foot lists its statuses. (The destroyed foot is inv_civilian's left one.)
-        // 装备正面像上的双脚：左脚骨折、右脚重度出血，两只都受损；光标停在骨折的脚上，列出其状态。（损毁的脚见 inv_civilian 的左脚。）
+        // The feet on the HUD body figure: the left foot fractured, the right one bleeding heavily, both
+        // damaged; the cursor on the fractured foot lists its statuses. (The destroyed foot is inv_civilian's left one.)
+        // HUD 身体示意图上的双脚：左脚骨折、右脚重度出血，两只都受损；光标停在骨折的脚上，列出其状态。（损毁的脚见 inv_civilian 的左脚。）
         HudSnapshotCase feet = inventory("inv_feet", WatheRoles.CIVILIAN,
                 civilian.inventory.withHover(HudSnapshotInventory.Hover.LEFT_FOOT))
                 .withHealth(35, 85, 70, 60, 60, 65, 65, 12, 6)
@@ -234,15 +234,15 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 new HudSnapshotCase("inv_hover_slot", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
                         bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.BACKPACK), bear.guiScale,
                         HudSnapshotConditions.NONE),
-                // The 装备 portrait: a hovered part (the chest) gets its outline and HP tooltip; with the health mode off
-                // the portrait is untinted even over the civilian's damaged health. 装备正面像：悬停的部位（胸部）显示轮廓与
-                // HP 提示框；健康模式关闭时，即使带着平民的受损血量，正面像也不染色。
+                // The HUD body figure under the inventory: a hovered part (the chest) gets its bright outline and HP
+                // tooltip; with the health mode off there is no figure (inv_health_off). 背包下方的 HUD 身体示意图：悬停的部位
+                // （胸部）显示高亮轮廓与 HP 提示框；健康模式关闭时没有示意图（inv_health_off）。
                 new HudSnapshotCase("inv_hover_body", civilian.role, civilian.mood, civilian.tasks, civilian.healthMode,
                         civilian.health, civilian.psycho, civilian.inventory.withHover(HudSnapshotInventory.Hover.BODY),
                         civilian.guiScale, HudSnapshotConditions.NONE),
                 conditions,
-                // The same state with the cursor on the portrait's left leg (bleeding and fractured): its tooltip lists
-                // the part's statuses. 同一状态，光标停在正面像的左腿上（出血且骨折）：其提示框列出该部位的状态。
+                // The same state with the cursor on the figure's left leg (bleeding and fractured): its tooltip lists
+                // the part's statuses. 同一状态，光标停在示意图的左腿上（出血且骨折）：其提示框列出该部位的状态。
                 inventory("inv_conditions_hover", conditions.role,
                         conditions.inventory.withHover(HudSnapshotInventory.Hover.LEFT_LEG))
                         .withHealth(conditions.health).withConditions(conditions.conditions),
@@ -297,11 +297,7 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 new HudSnapshotCase("inv_health_off", killer.role, killer.mood, killer.tasks, false, civilian.health,
                         killer.psycho, killer.inventory, killer.guiScale, HudSnapshotConditions.NONE),
                 shopPaged,
-                inventory("inv_shop_paged_p2", shopPaged.role,
-                        shopPaged.inventory.withPageTurn(HudSnapshotInventory.PageTurn.SHOP)),
-                skillsPaged,
-                inventory("inv_skills_paged_p2", skillsPaged.role,
-                        skillsPaged.inventory.withPageTurn(HudSnapshotInventory.PageTurn.ACTION)));
+                skillsPaged);
     }
 
     private static HudSnapshotCase civilian(String name, float mood, Task... tasks) {

@@ -5,6 +5,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.tooltip.HoveredTooltipPositioner;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.OrderedText;
@@ -132,9 +133,9 @@ public final class InventoryInfoCard {
     }
 
     /**
-     * {@code tooltipBlockers}: the shop entries' price labels, which the tooltip avoids when there is room (it draws
-     * above them when there is not). {@code storeFrames}: the shop entries' wells; a tooltip top never cuts through one.
-     * 商品价格标签：有空间时提示框避开它们（空间不足时盖在其上）；storeFrames 为商品凹槽，提示框顶边不会横切凹槽。
+     * {@code tooltipBlockers}: the price tags, which the tooltip avoids when there is room (it draws above them when there
+     * is not). {@code storeFrames}: the 30x30 shop-slot frames under them; a tooltip top never cuts through one.
+     * 价签：有空间时提示框避开它们（空间不足时盖在其上）；storeFrames 为价签下方的 30x30 商店槽边框，提示框顶边不会横切边框。
      */
     public record Snapshot(List<Section> sections, InventoryCardLayout.Layout layout, List<InventoryCardLayout.Rect> tooltipBlockers,
                            List<InventoryCardLayout.Rect> storeFrames) {
@@ -341,40 +342,46 @@ public final class InventoryInfoCard {
         List<InventoryCardLayout.Rect> controls = new ArrayList<>();
         List<InventoryCardLayout.Rect> priceTags = new ArrayList<>();
         List<InventoryCardLayout.Rect> storeFrames = new ArrayList<>();
+        int manaPriceWidth = -1;
         for (var child : screen.children()) {
             if (child instanceof ClickableWidget widget && widget.visible) {
                 if (widget instanceof LimitedInventoryScreen.StoreItemWidget store) {
-                    // Shop entries are drawn in the 商店 panel (client.inventory.shop.ShopEntryPainter; this package
-                    // imports no other SparkDLC class, so its geometry is mirrored here): an 18x18 well 1 px up-left of
-                    // the item, and under it a 9 px price label centred on X + 8, at most 22 px wide. The panel's SHOP
-                    // zone widget (seen by this scan) already keeps the card off the panel, so an entry adds no control of
-                    // its own; its label and well only steer the tooltip.
-                    // 商品绘制在“商店”面板中（client.inventory.shop.ShopEntryPainter；本包不 import 其他 SparkDLC 类，因此在此
-                    // 镜像其几何）：物品左上 1 像素处的 18x18 凹槽，其下方是以 X + 8 居中、最宽 22 像素的 9 像素价格标签。面板的
-                    // SHOP 区域控件（本扫描可见）已让卡片避开面板，因此商品本身不再加入障碍；其标签与凹槽只用于引导提示框。
-                    priceTags.add(new InventoryCardLayout.Rect(store.getX() - 4, store.getY() + 18, 24, 9));
-                    storeFrames.add(new InventoryCardLayout.Rect(store.getX() - 1, store.getY() - 1, 18, 18));
+                    // Wathe draws "price+coin"; mana-priced shops relabel entries "N ✦", so reserve "888 ✦" too. Keep the
+                    // escapes: raw private-use glyphs are invisible in editors, and deleting one would shrink the reserve.
+                    // Wathe 价签为“价格+金币”；魔力定价的商店会改写为“N ✦”，因此同时预留“888 ✦”的宽度。保留转义：私用区字符不可见，误删会缩小预留宽度。
+                    if (manaPriceWidth < 0) manaPriceWidth = font.getWidth("888 \uE782");
+                    int priceWidth = Math.max(font.getWidth(Text.literal(store.entry.price() + "\uE781")), manaPriceWidth);
+                    var price = HoveredTooltipPositioner.INSTANCE.getPosition(screen.width, screen.height,
+                            widget.getX() - 4 - priceWidth / 2, widget.getY() - 9, priceWidth, 8);
+                    int left = Math.min(widget.getX() - 7, price.x() - 4) - 2;
+                    int top = Math.min(widget.getY() - 7, price.y() - 4) - 2;
+                    int right = Math.max(widget.getX() + 23, price.x() + priceWidth + 4) + 2;
+                    int bottom = Math.max(widget.getY() + 23, price.y() + 12) + 2;
+                    controls.add(new InventoryCardLayout.Rect(left, top, right - left, bottom - top));
+                    priceTags.add(new InventoryCardLayout.Rect(price.x() - 4, price.y() - 4, priceWidth + 8, 16));
+                    // Wathe's shop_slot sprite: 30x30 at (X - 7, Y - 7). 商店槽边框：30x30，位于 (X - 7, Y - 7)。
+                    storeFrames.add(new InventoryCardLayout.Rect(widget.getX() - 7, widget.getY() - 7, 30, 30));
                 } else if (widget.getWidth() == 16 && widget.getHeight() == 16) {
-                    // 16x16 target heads draw a 20x20 wide well (2 px of air around the face), then 2 px of padding.
-                    // 16x16 目标头像绘制 20x20 的宽凹槽（头像四周留 2 像素），再留 2 像素。
-                    controls.add(new InventoryCardLayout.Rect(widget.getX() - 4, widget.getY() - 4, 24, 24));
+                    // 16x16 target heads draw a 30x30 shop-slot frame (+7 halo), then 2 px of padding.
+                    // 16x16 目标头像会绘制 30x30 边框（外扩 7），再留 2 像素。
+                    controls.add(new InventoryCardLayout.Rect(widget.getX() - 9, widget.getY() - 9, 34, 34));
                 } else {
                     controls.add(new InventoryCardLayout.Rect(widget.getX() - 2, widget.getY() - 2,
                             widget.getWidth() + 4, widget.getHeight() + 4));
                 }
             }
         }
-        // Mirrors Wathe 1.5.6: the HUD band (see hudBandBottom) and LimitedHandledScreen's 176x32 hotbar strip, grown
-        // upwards by this instance's second-row height (0 keeps the 176x32 strip exactly). On the in-round inventory the
-        // strip lies inside the 背包 panel, which the screen also publishes as a zone widget (seen by the scan above).
-        // Wathe's logo is no longer drawn on that screen, so it is not reserved any more.
-        // 对应 Wathe 1.5.6：HUD 顶带（见 hudBandBottom）与 LimitedHandledScreen 的 176x32 热栏框，热栏框按本实例的第二行高度
-        // 向上扩展（为 0 时就是原来的 176x32）。局内背包上热栏框位于“背包”面板之内，该面板也作为区域控件发布（上面的扫描可见）。
-        // 该界面不再绘制 Wathe 标志，因此不再为其预留。
+        // Mirrors Wathe 1.5.6: the HUD band (see hudBandBottom), LimitedHandledScreen's 176x32 hotbar strip, and
+        // LimitedInventoryScreen.drawBackground's logo transform (0.28 scale). The strip grows upwards by this
+        // instance's second-row height (0 keeps the 176x32 strip exactly).
+        // 对应 Wathe 1.5.6：HUD 顶带（见 hudBandBottom）、LimitedHandledScreen 的 176x32 热栏框、drawBackground 的标志变换。
+        // 热栏框按本实例的第二行高度向上扩展（为 0 时就是原来的 176x32）。
         controls.add(new InventoryCardLayout.Rect(0, 0, screen.width, hudBottom));
         int secondRow = secondRowHeight.getAsInt();
         controls.add(new InventoryCardLayout.Rect((screen.width - 176) / 2, (screen.height - 32) / 2 - secondRow, 176,
                 32 + secondRow));
+        controls.add(new InventoryCardLayout.Rect((int) Math.floor(screen.width / 2.0 - 69.4),
+                (int) Math.floor(screen.height - 99.96), 140, 72));
         List<Section> nonempty = sections.stream().filter(s -> !s.entries().isEmpty()).toList();
         var metrics = new InventoryCardLayout.CardMetrics(contentWidth(font::getWidth, nonempty),
                 screen.width - 8 - ((screen.width + 176) / 2 + 4), fillSlot);
@@ -783,13 +790,12 @@ public final class InventoryInfoCard {
     private record TipCache(Snapshot snapshot, TextRenderer font, InventoryCardLayout.Row row, int width, int height, @Nullable Tip tip) {}
 
     /**
-     * Brass tooltip left of the card at z=450: above the item tooltips (z=400), the shop's price labels and its stock
-     * and veil text (z=300), below the guidebook's z=500 modal (which also hides inventory hover while open). Never
-     * scaled. Content-top candidates: the hovered label's row, above the first price label it would hit, below the
-     * price band; when none fits (tall tooltips on 320x240) it overlaps the price labels. The wrapped layout is cached
-     * per hovered row.
-     * 黄铜提示框位于卡片左侧 z=450：高于物品提示（400）与商店的价格标签、库存与遮罩文字（300），低于指南模态层（500，打开时也
-     * 屏蔽背包悬停），绝不缩放；依次尝试三个候选位置，都放不下时（如 320x240 的长提示）盖在价格标签之上；排版按悬停行缓存。
+     * Brass tooltip left of the card at z=450: above Wathe's z=400 price tags and item tooltips, below the guidebook's
+     * z=500 modal (which also hides inventory hover while open). Never scaled. Content-top candidates: the hovered
+     * label's row, above the first price tag it would hit, below the price band; when none fits (tall tooltips on
+     * 320x240) it overlaps the price tags instead of being covered by them. The wrapped layout is cached per hovered row.
+     * 黄铜提示框位于卡片左侧 z=450：高于 Wathe 价签与物品提示（400），低于指南模态层（500，打开时也屏蔽背包悬停），
+     * 绝不缩放；依次尝试三个候选位置，都放不下时（如 320x240 的长提示）盖在价签之上而不是被遮住；排版按悬停行缓存。
      */
     private void drawTooltip(DrawContext context, TextRenderer font, Snapshot snapshot, InventoryCardLayout.Row row,
                                     int width, int height) {
@@ -807,7 +813,7 @@ public final class InventoryInfoCard {
         context.getMatrices().push();
         try {
             // Vanilla drawTooltip internally adds 400; drawing ourselves pins background and glyphs to 450, between
-            // the item tooltips (400) and the guide's modal layer (500). 自行绘制以固定在物品提示（400）与指南模态层（500）之间。
+            // the price tags (400) and the guide's modal layer (500). 自行绘制以固定在价签（400）与指南模态层（500）之间。
             context.getMatrices().translate(x, y, 450);
             InventoryCardPaint.brassTooltip(context, 0, 0, tip.width(), tip.height());
             int lineY = 0;
@@ -843,8 +849,8 @@ public final class InventoryInfoCard {
         int room = tooltipRoom(height, snapshot.tooltipBlockers());
         Map<Cell, Integer> advances = new HashMap<>();
         // Widen a tall tooltip in 20 px steps (up to the room left of the card, at most 320) until it fits below the
-        // price band, so long texts leave the shop's price labels readable. fitWrap IS the search (its tests cover
-        // this path); each width is wrapped once and the chosen layout is reused. 过高的提示逐步加宽直到能放在价格带下方；
+        // price band, so long texts never end up under Wathe's z=400 price tags. fitWrap IS the search (its tests cover
+        // this path); each width is wrapped once and the chosen layout is reused. 过高的提示逐步加宽直到能放在价签带下方；
         // 搜索即 fitWrap（测试覆盖此路径），每个宽度只换行一次，选中的排版直接复用。
         Map<Integer, Wrapped> byWidth = new HashMap<>();
         List<TipBlock> tipBlocks = blocks;
@@ -884,8 +890,8 @@ public final class InventoryInfoCard {
     }
 
     /**
-     * Height a tooltip can use without covering a price label: below the price band (or the whole screen without
-     * labels), keeping the 6 px screen margin. 不遮挡价格标签时提示可用的高度：价格带下方（无标签时为整屏），保留 6 像素边距。
+     * Height a tooltip can use without covering a price tag: below the price band (or the whole screen without tags),
+     * keeping the 6 px screen margin. 不遮挡价签时提示可用的高度：价签带下方（无价签时为整屏），保留 6 像素边距。
      */
     static int tooltipRoom(int screenHeight, List<InventoryCardLayout.Rect> blockers) {
         int top = 6;
@@ -1149,9 +1155,9 @@ public final class InventoryInfoCard {
     }
 
     /**
-     * Content top (spec-final §6.7): the first candidate clear of every price label — (a) the hovered row, (b) above
-     * the first label it would hit, (c) below the price band — clamped to the screen, then {@link #clearFrameTops}.
-     * 内容顶端：依次取不与价格标签相交的候选位置（悬停行、所碰标签上方、价格带下方），夹在屏幕内，再避免横切商店凹槽。
+     * Content top (spec-final §6.7): the first candidate clear of every price tag — (a) the hovered row, (b) above the
+     * first tag it would hit, (c) below the price band — clamped to the screen, then {@link #clearFrameTops}.
+     * 内容顶端：依次取不与价签相交的候选位置（悬停行、所碰价签上方、价签带下方），夹在屏幕内，再避免横切商店槽边框。
      */
     static int tooltipTop(int x, int preferred, int tipWidth, int tipHeight, List<InventoryCardLayout.Rect> blockers,
                           List<InventoryCardLayout.Rect> frames, int height) {
@@ -1174,12 +1180,12 @@ public final class InventoryInfoCard {
     }
 
     /**
-     * A box whose outer top cuts through a shop well (typically after the bottom clamp pushed it up into a shop row)
-     * leaves a band of well tops showing above the box. Raise it so the outer top meets the highest cut well's top,
-     * which also covers that band (the price label of the row above ends 2 px above the well, so it stays clear). Only
-     * ever a move up, and only when the raised box still clears every label and the 6 px margin.
-     * 提示框外框顶边横切商店凹槽时（通常是底部夹取把它推入某一商店行），提示框上方会露出一条凹槽碎条：把外框顶边上移到被切凹槽的顶边，
-     * 将碎条完全遮住（上一行的价格标签底边比凹槽高 2 像素，不受影响）。只会上移，且上移后仍须避开所有价格标签并保留 6 像素边距。
+     * A box whose outer top cuts through a shop-slot frame (typically after the bottom clamp pushed it up into the shop
+     * row) leaves a band of frame tops showing between the price tags and the box. Raise it so the outer top meets the
+     * highest cut frame's top, which also covers that band (Wathe's tag ends 2 px above its frame, so the tag stays
+     * clear). Only ever a move up, and only when the raised box still clears every tag and the 6 px margin.
+     * 提示框外框顶边横切商店槽边框时（通常是底部夹取把它推入商店行），价签与提示框之间会露出一条边框碎条：把外框顶边上移到被切边框的顶边，
+     * 将碎条完全遮住（Wathe 价签底边比边框高 2 像素，价签不受影响）。只会上移，且上移后仍须避开所有价签并保留 6 像素边距。
      */
     static int clearFrameTops(int x, int y, int tipWidth, int tipHeight, List<InventoryCardLayout.Rect> blockers,
                               List<InventoryCardLayout.Rect> frames) {

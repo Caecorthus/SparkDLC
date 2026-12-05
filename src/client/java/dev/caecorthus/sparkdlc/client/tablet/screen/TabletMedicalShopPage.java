@@ -39,11 +39,16 @@ import static dev.caecorthus.sparkdlc.client.tablet.screen.TabletSectionPainter.
  * 中每件物品一张带金币价格与“购买”按钮的卡片，血量模式开启时面向每名存活的局内玩家（服务端授予 MEDICAL 功能）。按钮只发送带
  * 物品已发布 id 的 BuyTabletMedicalC2SPacket；商城是否开放、价格、扣款与发货全部由服务端决定，结果显示在动作栏。
  *
- * <p>The spendable coins follow Wathe's inventory shop exactly ({@code ShopEntryPainter}): only when Wathe's
- * {@link CanSeeMoney} allows it, the personal balance plus the shown killer team purse. A player who does not see money
- * gets no balance chip and never a "need coins" button: every Buy button stays usable and the server decides. The
- * balance can change while the page is open, so the buttons read it every tick instead of rebuilding on a snapshot.
- * 可用金币与 Wathe 背包商店（ShopEntryPainter）完全一致：仅当 Wathe 的 CanSeeMoney 允许时，为个人余额加显示中的杀手团队钱包。
+ * <p>The spendable coins: only when Wathe's {@link CanSeeMoney} allows it, the personal balance plus the shown killer
+ * team purse ({@link KillerTeamEconomyClientHooks#shownTeamBalance}; a purchase may draw its shortfall from it). Wathe's
+ * own inventory shop marks no price short: it draws plain price tags, which {@code ShopCurrencyPriceMixin} relabels for
+ * the non-coin currencies and {@code EngineShopPriceTintMixin} turns green under the engine discount. A player who does
+ * not see money gets no balance chip and never a "need coins" button: every Buy button stays usable and the server
+ * decides. The balance can change while the page is open, so the buttons read it every tick instead of rebuilding on a
+ * snapshot.
+ * 可用金币：仅当 Wathe 的 CanSeeMoney 允许时，为个人余额加显示中的杀手团队钱包（KillerTeamEconomyClientHooks#shownTeamBalance；
+ * 购买可从中补足差额）。Wathe 自己的背包商店不标记付不起的价格：它只画普通价签，由 ShopCurrencyPriceMixin 为非金币货币改写标签、
+ * 由 EngineShopPriceTintMixin 在动力折扣时染成绿色。
  * 看不到金币的玩家没有余额胶囊，也不会看到“金币不足”按钮：每个“购买”按钮都可用，由服务端判定。页面打开期间余额可能变化，
  * 因此按钮每个 tick 读取余额，而不是随快照重建。</p>
  */
@@ -204,9 +209,8 @@ final class TabletMedicalShopPage implements TabletPage {
     }
 
     /**
-     * Wathe's inventory shop rule, mirrored: the personal balance plus the shown team purse, only when the player sees
-     * money.
-     * 照搬 Wathe 背包商店的规则：仅当玩家可见金币时，为个人余额加显示中的团队钱包。
+     * The spendable coins: the personal balance plus the shown team purse, only when the player sees money.
+     * 可用金币：仅当玩家可见金币时，为个人余额加显示中的团队钱包。
      */
     private static Funds funds() {
         ClientPlayerEntity player = MinecraftClient.getInstance().player;

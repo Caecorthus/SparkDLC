@@ -10,12 +10,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Extension point for the per-part status lines (debuffs such as bleeding or a fracture) under the HP line of the
- * portrait tooltip in the inventory's 装备 panel. The body conditions register the first provider
+ * part tooltip shown over the top-left HUD body figure on the in-round inventory ({@link BodyHealthHud#partTooltip}).
+ * The body conditions register the first provider
  * ({@code BodyConditionMarks}: bleeding, fractures, and the states on the head); another status registers its own
  * {@link Provider} from the client initializer. Providers
  * are asked in registration order, every frame the tooltip shows, so they must be cheap and read synced state only.
  * Display only.
- * 背包“装备”面板正面像提示框中 HP 行下方各部位状态行（如流血、骨折等减益）的扩展点。伤病状态注册了第一个提供者
+ * 局内背包上左上角 HUD 身体示意图部位提示框（{@link BodyHealthHud#partTooltip}）中 HP 行下方各部位状态行（如流血、骨折等减益）的扩展点。伤病状态注册了第一个提供者
  * （{@code BodyConditionMarks}：出血、骨折，以及头部的各状态）；其他状态在客户端初始化时注册自己的 {@link Provider}。提示框显示期间每帧按注册顺序询问各提供者，因此它们必须
  * 开销很小且只读同步状态。仅用于展示。
  */

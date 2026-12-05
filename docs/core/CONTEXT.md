@@ -558,100 +558,64 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   `client/guidebook/ui/decor/GuidebookCardDecor`; instances are never shared between mods.
   The guidebook decoration is a compiled call (`GuidebookCardDecor` implements the card's
   `Decor` hook and calls `GuidebookDecorApi`; the card package imports no guidebook class).
-- The in-round inventory screen (Wathe's `LimitedInventoryScreen`) has one look and one layout.
-  `client/gui/style/ExpressUi` is the drawing kit (panel, 18 px and 20 px slot wells, hover, selected, veil,
-  category tab, label, rule, page arrow), pure fills in the `InventoryCardPaint` tokens;
-  its sizes alias `InventoryScreenLayout`'s constants. Hover and veil draw through the GUI overlay layer, over items.
-  `client/inventory/layout/InventoryScreenLayout` is the pure owner of every rectangle (背包 inventory panel,
-  装备 equipment, 商店 shop, 技能 action zone or Medium drawer, merged tooltip anchor) from W, H, Wathe's anchor
-  (`sx = (W-176)/2`, `sy = (H-32)/2`, unchanged slot positions) and the variable blocks (`Contents`). The composition
-  is the owner's sketch (spec §2b): one right column of 176 px panels with their left edges at `sx` (商店 on top, 4 px
-  above the 背包 panel; 技能 8 px under it) and the 装备 block left of the column.
-  `InventoryScreenZones` computes it for the open screen and publishes the zones as inactive
-  `InventoryZoneWidget`s, the obstacles the info card and the docked guidebook already route around;
-  `InventoryScreenZones.layoutOf(screen)` is valid from the first `render` (init RETURN / TAIL handlers of other
-  features run after the attach). The 装备 gate is the one `LimitedInventoryArmorSlotsMixin` caches at `init`
-  (`LimitedInventoryArmorSlots.Gate`), so layout, drawing and hit-tests never disagree.
-  `client/inventory/InventoryPanelPainter` paints the 背包 panel,
-  `client/inventory/EquipmentPanelPainter` the 装备 block (the player's own skin as a flat front portrait at an integer
-  scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`,
-  painted with its condition icons by `client/health/BodyPortraitPainter`, which the spectator health card shares; a
-  hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point; over each part the icons of
-  its body conditions from `client/health/condition/BodyConditionMarks`, the effects' own sprites placed by
-  `BodyPortraitRules.markSlots`, drawn on transparent and outlined by their own shape (blend modes only; every icon is
-  on transparent, drawn by its alpha since 2026-12-04): each bleeding part's own bleeding tier, `broken_bone` on each fractured
-  arm, leg or foot, and on the head the player's states, `last_stand`, `fear`, `bloodlust`, `sedation`, `pain`, `tremor` (owner
-  2026-12-01), the same marks listed under the hovered part's HP; beside it a column of five
-  equipment slots, head, chest, legs, feet and the headset, always all five for every player, drawn as the screen's own
-  brass `ExpressUi.well`s, the same well as the 背包 and 商店 slots, with the slot's own empty icon in an empty well
-  as vanilla draws it (`Slot.getBackgroundSprite`: vanilla's empty helmet, chestplate, leggings and boots sprites and
-  the headset slot's `sparkdlc:item/empty_slot_headset`) and the kit's `ExpressUi.hover` (owner decisions: brass wells
-  and hover, not vanilla's slot texture or white highlight; vanilla's icons, none drawn by the mod). The block is lean (2 px of
-  padding, 2 px between portrait and slots: width `5 + 16s + 2 + 18 + 5`). Its right edge is `sx − 4` and it spans the
-  column (shop top, else inventory top, down to the lowest panel), at least as tall as its portrait scale needs
-  (scale 3 and up: content 96) and as its five slot rows (90); never above the top-left HUD's flag row
-  (`EQUIPMENT_MIN_TOP`). While the screen draws the block
-  (`InventoryScreenZones.drawsEquipment`, also through a `Backdrop` sheet drawn over the screen, the Usec attachment
-  sheet) the top-left HUD body figure is not drawn (`client/hud/RoleHudDispatcher.renderBodyHealth` skips the layer):
-  the portrait replaces it, showing the same per-part health, and its place stays reserved so the flag row and tasks
-  do not move; the block may therefore cover that corner. The block spans the column exactly at the
-  largest portrait scale (2..5) that fits; only when none does (a 背包-only column) it takes scale 3, else 2, and is
-  centred on the column (§2b), kept below the HUD's flag row and on screen; the merged tooltip then moves right of the
-  block's lower corner (or under the block when too wide). The guidebook is not changed by the inventory: it docks its
-  directory in the left column (`GuidebookLayout.compute`) and cuts it at every visible widget there, so the layout
-  makes that choice first among blocks whose left edge keeps `CLEARANCE` + the 2 px widget padding right of that column
-  (`InventoryScreenLayout.guideClearLeft`; from 640 px wide, at scale 2 at 640, and the directory then sits where it sat
-  before the redesign, top-left from y 20), and only when no block can (427 x 240 and narrower) among blocks at x >= 2,
-  which may push the directory down or fold it as the former 2x2 armour block did.
-  The 商店 panel (`client/inventory/shop`; 176 wide at `sx`, 18 px wells on a 24 px pitch, 7 to a row from `sx + 7`,
-  rows growing upward from 4 px above the 背包 panel, never into Wathe's top HUD band (`SHOP_MIN_TOP`, y 16, so the
-  round timer stays visible); rows that do not fit go to display pages):
-  `InventoryShopPanel.place` (called from `InventoryScreenZones.refresh`) moves Wathe's `StoreItemWidget`s onto the
-  layout's shop wells and hides the rest, `ShopEntryPainter` draws each
-  entry (well, category tab, stock, veil, hover, price label; the currency is told by colour alone, owner 2026-12-01:
-  coin number in `COIN` gold, mana number in `MANA` purple, each in a darker shade when the personal plus shown team
-  balance or the player's mana is short, an engine-discounted coin price gold like the rest; Time Stamps,
-  traffic and hao keep their glyph labels from `client/text/ShopCurrencyTexts`, which also says which currency an
-  entry uses), the header tail is the legend (`ShopEntryPainter.balanceTail`: coin and mana balances in those colours
-  with their glyphs), and two `ShopPageArrowWidget`s in the header step the display pages (entries
-  that do not fit the rows above the 背包 panel, 7 a page at 427x240 and 21 at 640x360; a client-only index reset when
-  the count changes, kept on the same entries when a resize changes the page size) and the Bandit's
-  semantic pages (`client/gui/shop/ShopPages`, remembered across reopening; a split shop keeps its panel and arrows
-  on an empty page). Purchase indexes are Wathe's. The info card and the docked guidebook leave the entries to the
-  SHOP zone widget; the card's tooltip steers by their wells and labels (geometry mirrored in `InventoryInfoCard.prepare`).
-  Mixins: `client/mixin/inventory/LimitedInventoryScreenPanelMixin` (`init` RETURN attaches the zones, `render`
-  HEAD refreshes them, Wathe's strip texture becomes the panel, the logo is no longer drawn),
-  `LimitedHandledScreenHoverMixin` (Wathe's `drawSlotHighlight` becomes `ExpressUi.hover` on that screen only),
-  `LimitedInventoryScreenShopPanelMixin` (`init` RETURN adds the shop page arrows, `drawBackground` TAIL paints the
-  商店 panel) and `StoreItemWidgetExpressMixin` (`renderWidget` HEAD draws the entry through `ShopEntryPainter`).
-  The 技能 action panel (`client/inventory/action/InventoryActionPanel`, spec §2b: 176 wide at `sx`, 8 px under the
-  inventory panel, 20 px wells at pitch 22, at most 7 to a row, every row left-aligned at `sx + 7` like the first
-  商店 and 背包 well; page arrows in the header tail, prompt lines centred) holds every role action row: a role's `init` handler
-  fills `InventoryActionPanel.of(screen).row()` (its buttons, lead rows, `Pager`, prompt line, per-frame hook) and
-  keeps its candidates, gates, cooldown checks, packets and page memory; the paged head rows share
-  `gui/widget/PlayerPageWindow` / `PlayerPageLayout` (ten heads a page), the buttons share
-  `gui/widget/InventoryWidgetPaint`. A page never needs more rows than fit between the 背包 panel and the bottom HUD
-  band (`InventoryScreenLayout.BOTTOM_HUD_BAND`: the hotbar and a role hint line lifted above it; 2 rows at 427x240,
-  4 at 640x360, fewer with prompt lines): before every layout the panel tells the row's `Pager` its capacity
-  (`Pager.fit`, `actionPageCapacity`: 7 per row that fits, after the lead rows), and a pager pages by at most that
-  many (a ten-head page splits instead of running off screen or over the hint line: at 427x240 the Magician, whose
-  four action buttons take a row, or a row with a prompt shows 7 heads a page; at 640x360 the ten stay). A pager's
-  first `fit` (the first frame) sets the page size before the remembered page is clamped, so a page that only exists
-  at the smaller size survives reopening. Every pager must implement
-  `fit` (Witch Maiden's `FocusedFootstepsPageLayout` and the Professor's wrapper do too); a role
-  drawer (`ActionDrawer`, the Medium's) takes the zone instead. `InventoryScreenZones.contentsOf` asks the panel for
-  the zone (`contribute`) and hands the computed zone back (`place`): visible buttons go onto the wells, the page
-  arrows (`ActionPageArrow`) into the header tail. NoellesRoles' `PlayerSelectWidget` grids (Morphling, Swapper,
-  Voodoo) are found among the screen's children (`NoellesActionRow`), paged for display when they do not fit, drawn
-  in the same look (`mixin/inventory/NoellesPlayerSelectWidgetMixin`), and their render-HEAD prompts are dropped
-  (`NoellesInventoryPromptMixin`, by lang key while the screen is open) and drawn as the panel's prompt line (a
-  Swapper or Voodoo with an empty grid gets a prompt-only row, so the prompt never disappears).
-  Mixin: `LimitedInventoryScreenActionPanelMixin` (`init` HEAD with injector `order = 900` creates the panel before
-  the role rows' default-order HEAD handlers register, whatever the config order; `drawBackground` TAIL paints it
-  under the buttons). Item, armour and body-part tooltips all go to one spot under the column
-  (`InventoryScreenLayout.Result.tooltipMouse`); with the Touchscreen option a tap on any panel of the layout is
-  inside the screen.
-  Display only: slot ids, clicks, packets and shop indexes are unchanged.
+- The in-round inventory screen (Wathe's `LimitedInventoryScreen`) keeps the stock Wathe and NoellesRoles look (owner
+  2026-12-05: "背包改为原版 Wathe 和 NoellesRoles 的样子；血量部位仿照 Casualties: Unknown 黑底白框，装备栏就在旁边"; the
+  2026-11-30 redesign into one brass layout of 商店 / 背包 / 技能 panels beside a skin-portrait 装备 block was taken back
+  out). Wathe draws its strip, logo, shop row and `StoreItemWidget`s, NoellesRoles its `PlayerSelectWidget` grids, each
+  with its own code. What the mod adds is display only (slot ids, clicks, packets and purchase indexes stay Wathe's):
+  - The second row (slots 27-35) directly above the hotbar: `client/mixin/inventory/LimitedHandledScreenSecondRowMixin`
+    lets Wathe draw, hit-test and click it, and `LimitedInventoryScreenSecondRowMixin` builds the two-row frame from
+    slices of Wathe's strip texture, the second row in a blue recolour (`client/inventory/SecondRowTexture`, generated
+    in memory by `SecondRowPalette` from whatever strip the resource packs provide; the divider and the hotbar keep
+    Wathe's gold). Geometry: `client/inventory/LimitedInventorySecondRow`.
+  - Wathe's shop row: `client/mixin/wathe/ShopPageMixin` (priority 900) puts the second-page entries of a split shop
+    (the Bandit's, `client/gui/shop/ShopPages`, the page kept across reopening) behind a `ShopPageSwitchWidget`; then
+    `ShopRowOverflowMixin` wraps a row wider than the screen into further rows stacking upward (it only moves the
+    existing buttons, skips the hidden entries and lays the switch out as one more entry). `ShopCurrencyPriceMixin`
+    labels the non-coin prices (mana, Time Stamps, traffic, hao; `client/text/ShopCurrencyTexts`) on a confirmed
+    SparkDLC server, and `client/mixin/sabotage/EngineShopPriceTintMixin` turns an engine-discounted price tag green
+    (`EngineShopDisplay.tintPrice` → `EngineEconomy.shownDiscounted`, which reads Wathe's listed price through the
+    common accessor `mixin/wathe/ShopEntryAccessor`).
+  - Every role's own head rows and buttons, added by that role's own mixin on `init` (at HEAD for the Coroner,
+    Noisemaker, Professor, Reporter and Phantom; at RETURN, not TAIL, for the Magician, Witch Maiden and 夏目安安, and
+    the Medium's 招魂 drawer, since Wathe's `init` returns early with an empty shop) and laid out the NoellesRoles way: a centred row at `(H-32)/2 + 80` under the
+    hotbar, 36 px apart, ten heads a page with `PlayerPageSwitchWidget` arrows at its ends
+    (`client/inventory/InventoryButtonLayout`, `client/gui/widget/PlayerPageLayout`), painted with
+    `gui/widget/InventoryWidgetPaint`; the roles are in `docs/roles/CONTEXT.md`. The info card (`InventoryInfoCard`)
+    keeps its geometry of before the redesign. `client/gui/style/ExpressUi`, the redesign's drawing kit, is now used
+    only by the spectator health HUD (`client/health/spectator/SpectatorHealthHud`).
+  - The 装备 panel (`client/inventory/armor`, D10 / BEAR WP4; it replaced the redesign's brass 装备 block, which had
+    replaced the Wathe-bitmap 2x2 armour block and the separate headset cell): left of the inventory block, its right
+    edge 4 px left of `sx` (`LimitedInventoryArmorLayout.panel`), centred on the 176x54 block of strip and second row,
+    then kept between the second row's top (clear of Wathe's shop row) and `sy + 72` (1 px above the frames of the role
+    head rows), below Wathe's top HUD band and the top-left HUD's flag row (`MIN_TOP`), and on screen. Inside, 2 px in:
+    the column of the five slots at the right edge (head, chest, legs, feet, headset: the real `PlayerScreenHandler`
+    slots 5..8 and 46), always all five for every player (22x94). Look (`LimitedInventoryArmorPanel`, no brass): a
+    borderless translucent dark backdrop with its corners cut, each slot a dark square in a 1 px grey outline with the
+    slot's own vanilla empty icon, the item drawn through Wathe's own `drawSlot`, vanilla's white slot highlight; a
+    hovered slot becomes Wathe's `focusedSlot`, so the item tooltip and number-key swaps work on it. The panel draws no
+    body figure: the body health stays in the top-left HUD figure (`client/health/BodyHealthHud`, root `CONTEXT.md`
+    Body health), which is drawn under the inventory screen as on the bare HUD; the mixin also adds the figure's
+    32x64 rectangle as a second inactive `LimitedInventoryArmorPanel`, shown while `BodyHealthHudRules.visible` holds
+    (re-read every frame), which repaints the figure above Wathe's dimming background and is an obstacle the info card
+    and the guidebook's collapsed button route around.
+    Seams: `client/mixin/inventory/LimitedInventoryArmorSlotsMixin` on `LimitedHandledScreen` caches the gate at
+    `init` TAIL (`LimitedInventoryArmorSlots.applies`: Wathe's player inventory on a confirmed SparkDLC server; every
+    equipment seam reads it through `LimitedInventoryArmorSlots.Gate`, and `panelOf` recomputes the panel on each call)
+    and adds the panel as a visible but inactive `ClickableWidget`, the obstacle the info card and the docked guidebook
+    route around. It lets Wathe's `getSlotAt` find the five slots, counts a Touchscreen tap on the panel as
+    inside, turns an eligible shift-click into one vanilla `SWAP` (or `PICKUP` clicks to and from the second row),
+    refuses taking a worn piece onto an empty cursor while no shown slot is free, and puts a cursor piece back into its
+    empty slot before a close would send it to the hidden main inventory; the server validates every click with the
+    vanilla armour-slot rules and `HeadsetSlot.canInsert`. With the gate open and the HUD figure shown
+    (`BodyHealthHudRules.visible`), the same `render` TAIL lets the HUD figure answer the mouse
+    (`BodyHealthHudRules.partAt`, screen pixels): the part under it is outlined pale yellow
+    (`BodyHealthHud.paintHovered`) and, with an empty cursor, shows its name, `HP current / max` and the
+    `client/health/BodyPartStatusLines` right of the figure, following the mouse up and down
+    (`BodyHealthHud.partTooltip`, `BodyHealthHudRules.tooltipMouseX`). With a medical stack on the cursor a left press on
+    a figure part is a medical use (`client/health/medical/InventoryMedicalUse`, `MedicalPortraitOverlay`: a light blue
+    progress ring in the one-pixel gap round the part; Medical items row of the root `CONTEXT.md`).
+    The Medium's 招魂 drawer starts 4 px right of the panel (`MediumHauntDrawer.minLeft`).
 - `round/settlement/SettlementExclusions`: SparkWitch registers
   `sparkdlc:black_raven`, `sparkdlc:stowaway` and
   `sparkdlc:schrodingers_cat` unconditionally and `sparkdlc:charon` as a

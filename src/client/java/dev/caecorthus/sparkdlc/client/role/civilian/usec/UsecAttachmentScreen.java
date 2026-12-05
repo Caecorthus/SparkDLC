@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.usec;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.client.role.civilian.usec.UsecAttachmentLayout.Column;
 import dev.caecorthus.sparkdlc.client.role.civilian.usec.UsecAttachmentLayout.Hit;
 import dev.caecorthus.sparkdlc.client.role.civilian.usec.UsecAttachmentLayout.Rect;
@@ -77,7 +76,7 @@ import static dev.caecorthus.sparkdlc.client.role.civilian.usec.UsecAttachmentLa
  * 期间或死亡时直接关闭；步枪离开所在栏位时返回父界面。步枪名称始终取自物品显示名。几何见 {@link UsecAttachmentLayout}，
  * 颜色与形状见 {@link UsecAttachmentPaint}；所有文字使用 {@code gui.sparkdlc.usec_attachment.*}。
  */
-public final class UsecAttachmentScreen extends Screen implements InventoryScreenZones.Backdrop {
+public final class UsecAttachmentScreen extends Screen {
     static final String KEY = "gui.sparkdlc.usec_attachment.";
     /** Ticks the buttons wait for the server's answer before re-enabling. 按钮等待服务端回应的刻数，超时后重新启用。 */
     static final int PENDING_TICKS = 10;
@@ -116,17 +115,6 @@ public final class UsecAttachmentScreen extends Screen implements InventoryScree
 
     public int rifleSlot() {
         return rifleSlot;
-    }
-
-    /**
-     * The parent inventory, painted behind the sheet ({@link #renderBackground}) with its 装备 block, so the top-left
-     * HUD keeps its body health figure hidden as it does on that inventory ({@code InventoryScreenZones.drawsEquipment}).
-     * 父背包在图纸后方连同其“装备”块一起绘制（{@link #renderBackground}），因此左上角 HUD 与在该背包上时一样不绘制身体健康
-     * 示意图（{@code InventoryScreenZones.drawsEquipment}）。
-     */
-    @Override
-    public @Nullable Screen backdrop() {
-        return parent;
     }
 
     @Override

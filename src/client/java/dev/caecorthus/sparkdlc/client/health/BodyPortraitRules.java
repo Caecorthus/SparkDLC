@@ -7,7 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Pure rules of the player front portrait in the inventory's 装备 panel: the player's own skin drawn flat from the
+ * Pure rules of the player front portrait on the spectator health card (the inventory's 装备 panel drew it too until
+ * 2026-12-05): the player's own skin drawn flat from the
  * front (head 8x8, body 8x12, arms 4x12 or 3x12 for slim skins, legs 4x12, each with its overlay layer), 16x32 skin
  * pixels in all, one piece per {@link BodyPart}, and each piece's health wash. Seen from the FRONT like the HUD figure
  * ({@link BodyHealthHudRules}): the player's RIGHT arm and leg are on the LEFT of the portrait. The body's front is split
@@ -15,7 +16,7 @@ import java.util.List;
  * leg's front is split into the leg (skin rows 0..9) and its foot (the bottom rows 10..11, {@link #FOOT_ROWS}), the
  * HUD cells' 20:4 ratio: one row would be a 2..5 GUI px strip, too thin to point at or to read its wash. Pure: no
  * Minecraft type, no state. Display only.
- * 背包“装备”面板中玩家正面像的纯规则：把玩家自己的皮肤从正面平铺绘制（头 8x8、躯干 8x12、手臂 4x12（纤细皮肤为 3x12）、腿 4x12，
+ * 旁观者血量卡上玩家正面像的纯规则（背包“装备”面板在 2026-12-05 之前也绘制它）：把玩家自己的皮肤从正面平铺绘制（头 8x8、躯干 8x12、手臂 4x12（纤细皮肤为 3x12）、腿 4x12，
  * 各带外层），共 16x32 皮肤像素，每个 {@link BodyPart} 一块，以及每块的血量叠加色。与 HUD 示意图（{@link BodyHealthHudRules}）一样为
  * 正视：玩家的右臂与右腿位于正面像左侧。躯干正面分为胸部（皮肤第 0..5 行）与腹部（第 6..11 行），即 HUD 格子 11:13 的比例取整到
  * 皮肤行。每条腿的正面分为腿（皮肤第 0..9 行）与脚（最下方第 10..11 行，{@link #FOOT_ROWS}），即 HUD 格子 20:4 的比例：只取一行

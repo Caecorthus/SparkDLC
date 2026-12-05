@@ -19,14 +19,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Inventory use of a medical item on Wathe's in-round screen ({@link InventoryMedicalUse}, owner 2026-12-01). A left
- * press with a medical stack on the cursor on a part of the 装备 portrait is taken at the HEAD of {@code mouseClicked}:
- * the payload is sent, the press reports handled, and Wathe's private {@code cancelNextRelease} is set, so its
+ * press with a medical stack on the cursor on a part of the top-left HUD body figure, which stays on screen under the
+ * inventory, is taken at the HEAD of
+ * {@code mouseClicked}: the payload is sent, the press reports handled, and Wathe's private {@code cancelNextRelease} is set, so its
  * {@code mouseReleased} returns before the cursor-stack PICKUP it would otherwise send for a press outside every slot.
  * Wathe's {@code onMouseClick(Slot, …)}, the one path of every slot click it predicts and sends, is bracketed so a
  * click that changed the cursor stack ends the predicted use; {@code tick} advances it, {@code removed} ends it and
  * the TAIL of {@code render} draws it with the hover tooltip ({@link MedicalPortraitOverlay}). Every other press,
  * release and slot click is untouched.
- * Wathe 局内界面上医疗物品的背包使用（{@link InventoryMedicalUse}，所有者 2026-12-01）。光标上是医疗物品时在“装备”正面像部位上
+ * Wathe 局内界面上医疗物品的背包使用（{@link InventoryMedicalUse}，所有者 2026-12-01）。光标上是医疗物品时在背包下方仍显示的左上角 HUD 身体示意图部位上
  * 按下左键，于 {@code mouseClicked} 的 HEAD 处接管：发送数据包、报告已处理，并设置 Wathe 的私有字段 {@code cancelNextRelease}，
  * 使其 {@code mouseReleased} 在本会为点到槽位之外的按下发送的光标 PICKUP 之前返回。Wathe 的 {@code onMouseClick(Slot, …)} 是它
  * 预测并发送每次槽位点击的唯一路径，在其前后检查，使改变了光标物品堆的点击结束预测中的使用；{@code tick} 推进它，

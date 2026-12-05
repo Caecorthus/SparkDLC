@@ -27,8 +27,6 @@ import org.jetbrains.annotations.Nullable;
  * @param roster     stand-in round roster of a Magician case (the Magician first, then fake passengers), to overflow
  *                   the 技能 panel; 0 leaves it empty, as the fake round does / 魔术师用例的替身本局名单（魔术师本人在前，
  *                   其后为虚构乘客），用于让“技能”面板溢出；0 表示保持为空（与伪造对局一致）
- * @param pageTurn   which panel's ▶ arrow is clicked once, through the screen's own mouse handling, before the picture
- *                   / 拍摄前通过界面自身的鼠标处理点击一次哪个面板的 ▶ 箭头
  * @param cursor     the item put on the client's cursor once the screen is open (the server's cursor stays empty), or
  *                   null / 界面打开后放到客户端光标上的物品（服务端光标保持为空）；没有则为 null
  * @param press      whether the screen's own mouse handling gets one left click at the hover spot before the picture,
@@ -36,19 +34,16 @@ import org.jetbrains.annotations.Nullable;
  *                   等待一个稳定时间才拍摄
  */
 record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int balance, @Nullable Identifier witchSkill,
-        Hover hover, int extraShop, int roster, PageTurn pageTurn, @Nullable Supplier<Item> cursor, boolean press) {
+        Hover hover, int extraShop, int roster, @Nullable Supplier<Item> cursor, boolean press) {
 
     /**
      * Where the cursor is put; NONE parks it at the top edge, away from every widget; HELMET is the worn helmet's armour
-     * slot, BACKPACK the first backpack slot (27), BODY the chest of the 装备 panel's portrait, LEFT_LEG that portrait's
-     * left leg, LEFT_FOOT and RIGHT_FOOT its feet.
-     * 光标位置；NONE 停在顶边，远离所有控件；HELMET 为所戴头盔的护甲槽，BACKPACK 为第一个背包格（27），BODY 为“装备”面板正面像的
-     * 胸部，LEFT_LEG 为该正面像的左腿，LEFT_FOOT 与 RIGHT_FOOT 为其双脚。
+     * slot, BACKPACK the first backpack slot (27), BODY the chest of the top-left HUD body figure, LEFT_LEG that
+     * figure's left leg, LEFT_FOOT and RIGHT_FOOT its feet.
+     * 光标位置；NONE 停在顶边，远离所有控件；HELMET 为所戴头盔的护甲槽，BACKPACK 为第一个背包格（27），BODY 为左上角 HUD 身体示意图的
+     * 胸部，LEFT_LEG 为该示意图的左腿，LEFT_FOOT 与 RIGHT_FOOT 为其双脚。
      */
     enum Hover { NONE, HELMET, BACKPACK, BODY, LEFT_LEG, LEFT_FOOT, RIGHT_FOOT }
-
-    /** No click, or the next-page arrow of the 商店 / 技能 panel. / 不点击，或“商店”/“技能”面板的下一页箭头。 */
-    enum PageTurn { NONE, SHOP, ACTION }
 
     /**
      * One stack. The item is looked up when the case is applied: SparkDLC's role-kit items are registered by the mod
@@ -82,25 +77,17 @@ record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int bala
     }
 
     HudSnapshotInventory withHover(Hover where) {
-        return new HudSnapshotInventory(slots, headset, balance, witchSkill, where, extraShop, roster, pageTurn, cursor,
-                press);
-    }
-
-    HudSnapshotInventory withPageTurn(PageTurn which) {
-        return new HudSnapshotInventory(slots, headset, balance, witchSkill, hover, extraShop, roster, which, cursor,
-                press);
+        return new HudSnapshotInventory(slots, headset, balance, witchSkill, where, extraShop, roster, cursor, press);
     }
 
     /** The same inventory with {@code item} on the cursor. / 光标上放着 {@code item} 的同一背包。 */
     HudSnapshotInventory withCursor(Supplier<Item> item) {
-        return new HudSnapshotInventory(slots, headset, balance, witchSkill, hover, extraShop, roster, pageTurn, item,
-                press);
+        return new HudSnapshotInventory(slots, headset, balance, witchSkill, hover, extraShop, roster, item, press);
     }
 
     /** The same inventory, clicked once at the hover spot. / 在悬停位置点击一次的同一背包。 */
     HudSnapshotInventory withPress() {
-        return new HudSnapshotInventory(slots, headset, balance, witchSkill, hover, extraShop, roster, pageTurn, cursor,
-                true);
+        return new HudSnapshotInventory(slots, headset, balance, witchSkill, hover, extraShop, roster, cursor, true);
     }
 
     static final class Builder {
@@ -147,7 +134,7 @@ record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int bala
 
         HudSnapshotInventory build() {
             return new HudSnapshotInventory(List.copyOf(slots), headset, balance, witchSkill, Hover.NONE, extraShop,
-                    roster, PageTurn.NONE, null, false);
+                    roster, null, false);
         }
     }
 }

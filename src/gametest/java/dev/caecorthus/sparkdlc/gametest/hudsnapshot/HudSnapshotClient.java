@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
-import dev.caecorthus.sparkdlc.client.inventory.EquipmentPanelPainter;
-import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
-import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
+import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
+import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
+import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
 import dev.caecorthus.sparkdlc.client.role.civilian.medium.MediumHauntDrawer;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
@@ -283,8 +283,7 @@ public final class HudSnapshotClient implements ClientModInitializer {
      * 用例开始时本客户端已有的其他玩家实体 id：旁观者用例的替身必须是新的实体，因此上一个用例的状态绝不会被当作本用例的状态。
      */
     private Set<Integer> staleStandIns = Set.of();
-    /** The case's page arrow has been clicked on the open screen. / 当前界面上已点击过用例的翻页箭头。 */
-    private boolean pageTurned;
+    /** The case's click has been made on the open screen. / 当前界面上已完成用例的点击。 */
     private boolean pressed;
     /** The Medium drawer the harness attached itself, or null. / 本工具自行挂上的通灵师抽屉；没有则为 null。 */
     private MediumHauntDrawer standInDrawer;
@@ -690,7 +689,6 @@ public final class HudSnapshotClient implements ClientModInitializer {
         LimitedInventoryScreen screen = new LimitedInventoryScreen(Objects.requireNonNull(client.player));
         client.setScreen(screen);
         standInMediumDrawer(screen);
-        pageTurned = false;
         inventoryOpenedAt = System.nanoTime();
         inventoryOpenedFrame = frames;
         pressed = false;
@@ -725,7 +723,7 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
         String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven, true, staleStandIns);
         if (missing != null && serverFailure == null && ++inventoryMismatches < 2) {
-            // Nothing is saved or turned on this tick; the next one decides. / 本刻不保存也不翻页；由下一刻决定。
+            // Nothing is saved or clicked on this tick; the next one decides. / 本刻不保存也不点击；由下一刻决定。
             return;
         }
         if (missing == null) {
@@ -745,11 +743,6 @@ public final class HudSnapshotClient implements ClientModInitializer {
         heldCursor = cursorTarget(client, screen, snapshotCase.inventory().hover());
         applyHeldCursor(client, false);
         long drawn = frames - inventoryOpenedFrame;
-        if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES
-                && snapshotCase.inventory().pageTurn() != HudSnapshotInventory.PageTurn.NONE && !pageTurned) {
-            turnPage(screen, snapshotCase);
-            return;
-        }
         if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES
                 && snapshotCase.inventory().press() && !pressed) {
             press(screen, snapshotCase);
@@ -796,39 +789,6 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
         LOGGER.info(TAG + "the Medium's shop is empty, so Wathe's init skipped the drawer mixin; attached it from the "
                 + "harness");
-    }
-
-    /**
-     * Clicks the case's ▶ page arrow (the 商店 or the 技能 panel's, from the screen's layout) through the screen's own
-     * mouse handling, as a player's click would arrive, then lets the screen settle again before the picture. A case
-     * whose panel shows no arrows fails.
-     * 通过界面自身的鼠标处理点击用例的 ▶ 翻页箭头（取自界面布局的“商店”或“技能”面板），与玩家点击到达的方式相同，然后在拍摄前让
-     * 界面重新稳定。面板没有翻页箭头的用例判为失败。
-     */
-    private void turnPage(LimitedInventoryScreen screen, HudSnapshotCase snapshotCase) {
-        pageTurned = true;
-        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(screen);
-        InventoryScreenLayout.Pages pages = layout == null ? null
-                : snapshotCase.inventory().pageTurn() == HudSnapshotInventory.PageTurn.SHOP
-                ? (layout.shop() == null ? null : layout.shop().pages())
-                : (layout.action() == null ? null : layout.action().pages());
-        if (pages == null) {
-            failures.add("case '" + snapshotCase.name() + "': the " + snapshotCase.inventory().pageTurn()
-                    + " panel shows no page arrows to click");
-            return;
-        }
-        double x = pages.next().x() + pages.next().width() / 2.0;
-        double y = pages.next().y() + pages.next().height() / 2.0;
-        boolean handled = screen.mouseClicked(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
-        screen.mouseReleased(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
-        if (!handled) {
-            failures.add("case '" + snapshotCase.name() + "': the click on the " + snapshotCase.inventory().pageTurn()
-                    + " panel's next arrow at " + x + "," + y + " was not handled");
-        }
-        LOGGER.info(TAG + "case '{}': clicked the {} panel's next-page arrow at {},{}", snapshotCase.name(),
-                snapshotCase.inventory().pageTurn(), x, y);
-        inventoryOpenedAt = System.nanoTime();
-        inventoryOpenedFrame = frames;
     }
 
     /**
@@ -888,51 +848,43 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
     }
 
-    /** The screen's 装备 panel (the layout is refreshed every frame). / 界面的“装备”面板（布局每帧刷新）。 */
-    private static InventoryScreenLayout.EquipmentPanel equipmentOf(LimitedInventoryScreen screen) {
-        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(screen);
-        if (layout == null || layout.equipment() == null) {
-            throw new IllegalStateException("no 装备 panel on the inventory screen");
+    /** The screen's equipment panel (computed from the screen on each call). / 界面的装备面板（每次调用时由界面算出）。 */
+    private static LimitedInventoryArmorLayout.Panel equipmentOf(LimitedInventoryScreen screen) {
+        LimitedInventoryArmorLayout.Panel panel = LimitedInventoryArmorSlots.panelOf(screen);
+        if (panel == null) {
+            throw new IllegalStateException("no equipment panel on the inventory screen");
         }
-        return layout.equipment();
+        return panel;
     }
 
     /**
-     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, of backpack slot 27, or the top
-     * edge of the screen's middle, where nothing of the inventory reacts to it.
-     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心、背包 27 格中心，或界面顶边正中——背包里没有任何东西会对那里作出反应。
+     * The middle of {@code part}'s cell on the top-left HUD body figure, in GUI pixels.
+     * 左上角 HUD 身体示意图上 {@code part} 格子的中心（GUI 像素）。
+     */
+    private static double[] figurePart(BodyPart part) {
+        BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part);
+        return new double[] {box.x() + box.width() / 2.0, box.y() + box.height() / 2.0};
+    }
+
+    /**
+     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, of a part of the HUD body figure, of
+     * backpack slot 27, or the top edge of the screen's middle, where nothing of the inventory reacts to it.
+     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心、HUD 身体示意图某部位的中心、背包 27 格中心，或界面顶边正中——背包里没有任何东西会对
+     * 那里作出反应。
      */
     private static double[] cursorTarget(MinecraftClient client, LimitedInventoryScreen screen,
             HudSnapshotInventory.Hover hover) {
         return switch (hover) {
             case NONE -> new double[] {screen.width / 2.0, 1.0};
             case HELMET -> {
-                InventoryScreenLayout.Point head = equipmentOf(screen).armourWells().getFirst();
+                LimitedInventoryArmorLayout.Rect head = equipmentOf(screen).armourSlots().getFirst();
                 yield new double[] {head.x() + 9.5, head.y() + 9.5};
             }
-            // The chest part of the portrait: skin rows 8..13 of the 16x32 portrait, centred. 正面像胸部：16x32 正面像的皮肤第
-            // 8..13 行，取中心。
-            case BODY -> {
-                InventoryScreenLayout.EquipmentPanel panel = equipmentOf(screen);
-                InventoryScreenLayout.Rect portrait = panel.portrait();
-                yield new double[] {portrait.x() + 8.0 * panel.portraitScale() + 0.5,
-                        portrait.y() + 11.0 * panel.portraitScale() + 0.5};
-            }
-            // The left leg: skin area (8, 20, 4, 12) of the portrait (BodyPortraitRules; the player's left is the
-            // viewer's right), centred. 左腿：正面像的皮肤区域 (8, 20, 4, 12)（BodyPortraitRules；玩家的左侧在观者右侧），取中心。
-            case LEFT_LEG -> {
-                InventoryScreenLayout.EquipmentPanel panel = equipmentOf(screen);
-                InventoryScreenLayout.Rect portrait = panel.portrait();
-                yield new double[] {portrait.x() + 10.0 * panel.portraitScale() + 0.5,
-                        portrait.y() + 26.0 * panel.portraitScale() + 0.5};
-            }
-            // A foot: the middle of its piece of the portrait (BodyPortraitRules, the bottom two rows of the leg).
-            // 一只脚：其在正面像上那一块的中心（BodyPortraitRules，腿的最下方两行）。
-            case LEFT_FOOT, RIGHT_FOOT -> {
-                InventoryScreenLayout.Rect foot = EquipmentPanelPainter.partBounds(equipmentOf(screen), false,
-                        hover == HudSnapshotInventory.Hover.LEFT_FOOT ? BodyPart.LEFT_FOOT : BodyPart.RIGHT_FOOT);
-                yield new double[] {foot.x() + foot.width() / 2.0 + 0.5, foot.y() + foot.height() / 2.0 + 0.5};
-            }
+            case BODY -> figurePart(BodyPart.CHEST);
+            // The player's left leg is on the viewer's right (BodyHealthHudRules). 玩家的左腿在观者右侧（BodyHealthHudRules）。
+            case LEFT_LEG -> figurePart(BodyPart.LEFT_LEG);
+            case LEFT_FOOT -> figurePart(BodyPart.LEFT_FOOT);
+            case RIGHT_FOOT -> figurePart(BodyPart.RIGHT_FOOT);
             // Backpack slot 27's item sits at (stripX + 8, stripY - 14). 背包 27 格的物品位于 (stripX + 8, stripY - 14)。
             case BACKPACK -> {
                 try {

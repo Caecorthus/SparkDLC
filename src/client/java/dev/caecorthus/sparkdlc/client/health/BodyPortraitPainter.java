@@ -25,15 +25,15 @@ import java.util.Map;
 /**
  * Paints a player's front portrait ({@link BodyPortraitRules}): the skin drawn flat, each body part washed towards red
  * by its damage while the health mode is on, a destroyed part grey, and over each part the icons of its body
- * conditions ({@link BodyConditionMarks}). Shared by the inventory's 装备 panel (the local player, with a hovered
- * outline the panel draws itself) and the spectator health card ({@code client.health.spectator}, a living player
- * watched by a spectator; only what that spectator is synced shows, so a head state of another player, a status
- * effect, never does). Moved here unchanged from the inventory's {@code EquipmentPanelPainter} (2026-12-03). Display
+ * conditions ({@link BodyConditionMarks}). Drawn by the spectator health card ({@code client.health.spectator}, a
+ * living player watched by a spectator; only what that spectator is synced shows, so a head state of another player, a
+ * status effect, never does). Moved here unchanged from the inventory's {@code EquipmentPanelPainter} (2026-12-03);
+ * the inventory's 装备 panel drew it too until 2026-12-05, when the inventory went back to Wathe's own look. Display
  * only.
  * 绘制玩家正面像（{@link BodyPortraitRules}）：皮肤平铺，健康模式开启时各部位按受损程度叠加趋向红色的颜色，归零部位为灰色，并在各部位上
- * 画其伤病状态的图标（{@link BodyConditionMarks}）。由背包“装备”面板（本地玩家，悬停轮廓由面板自行绘制）与旁观者血量卡
- * （{@code client.health.spectator}，旁观者观看的存活玩家；只显示该旁观者被同步到的内容，因此其他玩家的头部状态即状态效果从不显示）
- * 共用。2026-12-03 从背包的 {@code EquipmentPanelPainter} 原样移至此处。仅用于展示。
+ * 画其伤病状态的图标（{@link BodyConditionMarks}）。由旁观者血量卡绘制（{@code client.health.spectator}，旁观者观看的存活玩家；
+ * 只显示该旁观者被同步到的内容，因此其他玩家的头部状态即状态效果从不显示）。2026-12-03 从背包的 {@code EquipmentPanelPainter}
+ * 原样移至此处；背包“装备”面板在 2026-12-05 背包恢复 Wathe 原样之前也绘制它。仅用于展示。
  */
 public final class BodyPortraitPainter {
     /** Where the outline copies of an icon go, in GUI pixels. / 图标轮廓副本的偏移（GUI 像素）。 */

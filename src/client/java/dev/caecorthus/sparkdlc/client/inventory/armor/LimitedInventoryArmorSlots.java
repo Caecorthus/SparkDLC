@@ -21,14 +21,16 @@ import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArm
 import static dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout.SECOND_ROW_START;
 
 /**
- * Client rules for the armor and headset slots of the 装备 panel on Wathe's in-round inventory for every player (D10):
- * the gate, the slots and the shift-click / pick-up / close-return adapters. All five slots are shown whenever the
- * gate is open (the headset slot exists in every {@code PlayerScreenHandler}, see {@code HeadsetSlot}). Every move is
- * an ordinary vanilla slot click that the server validates with the vanilla armor-slot rules, so the client never
- * decides what may be worn. Where the slots are drawn and hit-tested is {@code InventoryScreenLayout}'s 装备 panel.
- * Wathe 局内背包“装备”面板上护甲槽与耳机槽面向所有玩家（D10）的客户端规则：开关、槽位，以及 Shift 点击 / 拾取 / 关闭放回的
- * 适配。开关打开时五个槽位全部显示（耳机槽存在于每个 {@code PlayerScreenHandler} 中，见 {@code HeadsetSlot}）。每次移动都是普通的原版槽位点击，由服务器按原版护甲槽规则校验，客户端从不决定能穿什么。槽位的绘制与命中位置
- * 属于 {@code InventoryScreenLayout} 的“装备”面板。
+ * Client rules for the armor and headset slots of the equipment panel on Wathe's in-round inventory for every player
+ * (D10): the gate, the panel the screen shows ({@link #panelOf}), the slots and the shift-click / pick-up /
+ * close-return adapters. All five slots are shown whenever the gate is open (the headset slot exists in every
+ * {@code PlayerScreenHandler}, see {@code HeadsetSlot}). Every move is an ordinary vanilla slot click that the server
+ * validates with the vanilla armor-slot rules, so the client never decides what may be worn. Where the slots are drawn
+ * and hit-tested is {@link LimitedInventoryArmorLayout#panel}.
+ * Wathe 局内背包装备面板上护甲槽与耳机槽面向所有玩家（D10）的客户端规则：开关、界面显示的面板（{@link #panelOf}）、槽位，以及
+ * Shift 点击 / 拾取 / 关闭放回的适配。开关打开时五个槽位全部显示（耳机槽存在于每个 {@code PlayerScreenHandler} 中，见
+ * {@code HeadsetSlot}）。每次移动都是普通的原版槽位点击，由服务器按原版护甲槽规则校验，客户端从不决定能穿什么。槽位的绘制与命中位置
+ * 由 {@link LimitedInventoryArmorLayout#panel} 决定。
  */
 public final class LimitedInventoryArmorSlots {
     private LimitedInventoryArmorSlots() {
@@ -47,18 +49,35 @@ public final class LimitedInventoryArmorSlots {
 
     /**
      * Implemented by Wathe's {@code LimitedHandledScreen} through {@code LimitedInventoryArmorSlotsMixin}: the
-     * {@link #applies} result it cached at the last {@code init}, which every 装备 seam (drawing, hit-tests,
-     * shift-click, close-return) and the screen layout read, so they never disagree.
+     * {@link #applies} result it cached at the last {@code init}, which every equipment seam (drawing, hit-tests,
+     * shift-click, close-return, the inventory medical use) reads, so they never disagree; and the panel the screen
+     * shows now.
      * 由 {@code LimitedInventoryArmorSlotsMixin} 为 Wathe 的 {@code LimitedHandledScreen} 实现：上次 {@code init} 时缓存的
-     * {@link #applies} 结果；所有“装备”接缝（绘制、命中检测、Shift 点击、关闭放回）与界面布局都读取它，因此彼此不会不一致。
+     * {@link #applies} 结果，所有装备接缝（绘制、命中检测、Shift 点击、关闭放回、背包医疗使用）都读取它，因此彼此不会不一致；以及界面
+     * 当前显示的面板。
      */
     public interface Gate {
         boolean sparkdlc$equipmentGate();
+
+        /**
+         * The equipment panel for the screen's current size and strip anchor, or null while the gate is closed.
+         * Computed on each call, so it is valid from {@code init} on.
+         * 按界面当前尺寸与热栏锚点得到的装备面板；开关关闭时为 null。每次调用都重新计算，因此自 {@code init} 起有效。
+         */
+        LimitedInventoryArmorLayout.@Nullable Panel sparkdlc$equipmentPanel();
     }
 
     /** The cached gate of {@code screen} ({@link Gate}); false on any other screen. / 缓存的门槛；其他界面为 false。 */
     public static boolean gateOf(Screen screen) {
         return screen instanceof Gate gate && gate.sparkdlc$equipmentGate();
+    }
+
+    /**
+     * The equipment panel {@code screen} shows ({@link Gate#sparkdlc$equipmentPanel}), or null: another screen, or the
+     * gate closed. / {@code screen} 显示的装备面板；其他界面或开关关闭时为 null。
+     */
+    public static LimitedInventoryArmorLayout.@Nullable Panel panelOf(@Nullable Screen screen) {
+        return screen instanceof Gate gate ? gate.sparkdlc$equipmentPanel() : null;
     }
 
     /** The handler slot shown at armor index {@code index} (0 = head .. 3 = feet). / 护甲序号对应的槽位。 */
@@ -124,8 +143,8 @@ public final class LimitedInventoryArmorSlots {
         if (armor >= 0) {
             return armor;
         }
-        // BEAR WP4: an accepted cursor item goes back into the empty headset slot (always shown with the 装备 panel).
-        // BEAR WP4：光标上的可接受物品放回空的耳机栏位（耳机格随“装备”面板始终显示）。
+        // BEAR WP4: an accepted cursor item goes back into the empty headset slot (always shown with the equipment panel).
+        // BEAR WP4：光标上的可接受物品放回空的耳机栏位（耳机格随装备面板始终显示）。
         return LimitedInventoryArmorLayout.cursorReturnHeadsetSlotId(HeadsetSlots.accepts(cursor),
                 !headsetSlot(handler).hasStack(), shownSlotFree(handler));
     }
@@ -149,14 +168,14 @@ public final class LimitedInventoryArmorSlots {
                 shownSlotFree(handler));
     }
 
-    // ---- Headset well (BEAR WP4, E1): the real handler slot 46, at the bottom of the 装备 panel's slot column, shown
-    // for every player. 耳机格：“装备”面板槽位列底部的真实 46 号栏位，对所有玩家显示。
+    // ---- Headset slot (BEAR WP4, E1): the real handler slot 46, at the bottom of the equipment panel's slot column,
+    // shown for every player. 耳机格：装备面板槽位列底部的真实 46 号栏位，对所有玩家显示。
 
     /**
      * The handler's headset slot. Every {@code PlayerScreenHandler} has it at index 46 on both sides
      * ({@code HeadsetPlayerScreenHandlerMixin} appends it in the constructor), and the 装备 gate requires that handler.
      * 界面中的耳机栏位。每个 {@code PlayerScreenHandler} 在两端都在下标 46 处拥有它（{@code HeadsetPlayerScreenHandlerMixin}
-     * 在构造器中追加），而“装备”开关要求的正是这种界面。
+     * 在构造器中追加），而装备开关要求的正是这种界面。
      */
     public static HeadsetSlot headsetSlot(ScreenHandler handler) {
         return (HeadsetSlot) handler.getSlot(HEADSET_SLOT_ID);

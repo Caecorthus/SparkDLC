@@ -1,13 +1,8 @@
 package dev.caecorthus.sparkdlc.client.health.medical;
 
-import dev.caecorthus.sparkdlc.client.gui.style.ExpressUi;
-import dev.caecorthus.sparkdlc.client.health.BodyPortraitPainter;
-import dev.caecorthus.sparkdlc.client.inventory.EquipmentPanelPainter;
+import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
-import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
-import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.health.BodyPart;
-import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.medical.MedicalBodyState;
 import dev.caecorthus.sparkdlc.health.medical.MedicalCheck;
 import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
@@ -16,6 +11,7 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalTreatC2SPayload;
 import dev.caecorthus.sparkdlc.health.medical.MedicalTreatments;
 import dev.caecorthus.sparkdlc.health.medical.MedicalUse;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
@@ -26,7 +22,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The client half of using a medical item on a body part from the in-round inventory (owner 2026-12-01; spec "Use
  * flow", "Client inventory"). With a medical stack ({@code MedicalItem}) on the cursor and the health mode on, a left
- * press on a part of the 装备 portrait (not on an armour or headset well) sends {@link MedicalTreatC2SPayload} instead
+ * press on a part of the top-left HUD body figure ({@link BodyHealthHudRules}), which stays on screen under the
+ * inventory, sends {@link MedicalTreatC2SPayload} instead
  * of a slot click; the screen mixin then swallows the matching release, so the cursor stack neither moves nor drops.
  * The server reads the cursor itself and decides; nothing here applies anything.
  *
@@ -54,7 +51,8 @@ import org.jetbrains.annotations.Nullable;
  * cancel.</p>
  *
  * 在局内背包中把医疗物品用在身体部位上的客户端部分（所有者 2026-12-01；规范“Use flow”“Client inventory”）。光标上是医疗物品
- * （{@code MedicalItem}）且血量模式开启时，在“装备”正面像的部位上（不是护甲或耳机凹槽）按下左键会发送 {@link MedicalTreatC2SPayload}
+ * （{@code MedicalItem}）且血量模式开启时，在背包下方仍显示的左上角 HUD 身体示意图的部位上（{@link BodyHealthHudRules}）按下左键会发送
+ * {@link MedicalTreatC2SPayload}
  * 而不是槽位点击；界面 mixin 随后吞掉对应的松开，因此光标物品既不移动也不掉落。服务端自己读取光标并作出判定；这里不应用任何东西。
  *
  * <p><b>进度跟随服务端的会话。</b>点击没有回应的数据包，但服务端进行中会话的种类是同步的（{@link MedicalUse#sessionKind}，
@@ -117,26 +115,23 @@ public final class InventoryMedicalUse {
     }
 
     /**
-     * The 装备 portrait part of {@code screen} under the mouse, or null: no 装备 panel, health mode off, outside the
-     * portrait, or over an armour or headset well.
-     * {@code screen} 的“装备”正面像上鼠标下的部位；没有“装备”面板、血量模式关闭、不在正面像上或位于护甲或耳机凹槽上时为 null。
+     * Whether {@code screen} takes medical uses on the HUD body figure: the in-round inventory with its equipment gate
+     * open ({@link LimitedInventoryArmorSlots#gateOf}) while the figure shows ({@link BodyHealthHudRules#visible},
+     * health mode on).
+     * {@code screen} 是否接受在 HUD 身体示意图上的医疗使用：装备开关打开的局内背包（{@link LimitedInventoryArmorSlots#gateOf}），且
+     * 示意图正在显示（{@link BodyHealthHudRules#visible}，血量模式开启）。
      */
-    public static @Nullable BodyPart portraitPartAt(Screen screen, PlayerEntity player, double mouseX, double mouseY) {
-        InventoryScreenLayout.EquipmentPanel panel = equipmentOf(screen);
-        if (panel == null || !HealthModeComponent.isEnabled(player.getWorld()) || inWell(panel, mouseX, mouseY)) {
-            return null;
-        }
-        return EquipmentPanelPainter.partAt(panel, BodyPortraitPainter.Portrait.of(player, false).slim(), mouseX,
-                mouseY);
+    public static boolean onFigure(Screen screen) {
+        return LimitedInventoryArmorSlots.gateOf(screen) && BodyHealthHudRules.visible(MinecraftClient.getInstance());
     }
 
-    /** The 装备 panel {@code screen} shows, or null. / {@code screen} 显示的“装备”面板；没有则为 null。 */
-    public static InventoryScreenLayout.@Nullable EquipmentPanel equipmentOf(Screen screen) {
-        if (!LimitedInventoryArmorSlots.gateOf(screen)) {
-            return null;
-        }
-        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(screen);
-        return layout == null ? null : layout.equipment();
+    /**
+     * The HUD body figure part under the mouse on {@code screen}, or null: not {@link #onFigure}, or outside the
+     * figure.
+     * {@code screen} 上鼠标下的 HUD 身体示意图部位；不满足 {@link #onFigure} 或不在示意图上时为 null。
+     */
+    public static @Nullable BodyPart portraitPartAt(Screen screen, double mouseX, double mouseY) {
+        return onFigure(screen) ? BodyHealthHudRules.partAt(mouseX, mouseY) : null;
     }
 
     /**
@@ -169,7 +164,7 @@ public final class InventoryMedicalUse {
         if (kind == null) {
             return false;
         }
-        BodyPart part = portraitPartAt(screen, player, mouseX, mouseY);
+        BodyPart part = portraitPartAt(screen, mouseX, mouseY);
         if (part == null) {
             return false;
         }
@@ -237,21 +232,6 @@ public final class InventoryMedicalUse {
             return null;
         }
         return new Progress(use.part, use.kind, use.ticks + tickDelta);
-    }
-
-    /** Whether ({@code x}, {@code y}) is in an armour or the headset well. / 该点是否在护甲凹槽或耳机凹槽内。 */
-    private static boolean inWell(InventoryScreenLayout.EquipmentPanel panel, double x, double y) {
-        for (InventoryScreenLayout.Point well : panel.armourWells()) {
-            if (inWell(well, x, y)) {
-                return true;
-            }
-        }
-        return inWell(panel.headsetWell(), x, y);
-    }
-
-    private static boolean inWell(InventoryScreenLayout.Point well, double x, double y) {
-        return x >= well.x() && x < well.x() + ExpressUi.WELL_SIZE && y >= well.y()
-                && y < well.y() + ExpressUi.WELL_SIZE;
     }
 
     private static final class Running {

@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.client.gui.widget.PlayerHeadTextureHelper;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerNameResolver;
 import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationComponent;
 import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationC2SPacket;
+import dev.doctor4t.wathe.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -26,6 +27,8 @@ import java.util.UUID;
  * 真正的角色、冷却、死亡、饕餮吞噬豁免全部交给服务端重判。</p>
  */
 public class ReporterCommunicationPlayerWidget extends ButtonWidget {
+    private static final int HIGHLIGHT_COLOR = 0x90D2B464;
+
     public static UUID firstChoice = null;
 
     private final UUID targetUuid;
@@ -61,8 +64,12 @@ public class ReporterCommunicationPlayerWidget extends ButtonWidget {
         int cooldownTicks = localPlayer == null
                 ? 0
                 : ReporterCommunicationComponent.KEY.get(localPlayer).getCooldownTicks();
+        boolean onCooldown = cooldownTicks > 0;
 
-        InventoryWidgetPaint.well(context, getX(), getY());
+        context.drawGuiTexture(ShopEntry.Type.TOOL.getTexture(), getX() - 7, getY() - 7, 30, 30);
+        if (onCooldown) {
+            context.setShaderColor(0.35f, 0.35f, 0.35f, 0.75f);
+        }
         PlayerSkinDrawer.draw(
                 context,
                 PlayerHeadTextureHelper.resolveStableSkinTextures(targetUuid, targetPlayerEntry).texture(),
@@ -70,15 +77,28 @@ public class ReporterCommunicationPlayerWidget extends ButtonWidget {
                 getY(),
                 16
         );
-        // 第一次选择的玩家保持选中样式，方便记者确认第二次点击要接线还是广播。
-        // The first pick stays selected so the second click reads as connect or broadcast.
-        InventoryWidgetPaint.states(context, getX(), getY(), isHovered(), targetUuid.equals(firstChoice), false,
-                cooldownTicks);
+        context.setShaderColor(1f, 1f, 1f, 1f);
+
+        if (onCooldown) {
+            InventoryWidgetPaint.cooldownSeconds(context, getX(), getY(), cooldownTicks);
+        }
+
+        // 第一次选择的玩家保持高亮，方便记者确认第二次点击要接线还是广播。
+        if (targetUuid.equals(firstChoice) || isHovered()) {
+            InventoryWidgetPaint.highlight(context, getX(), getY(), HIGHLIGHT_COLOR);
+        }
 
         if (isHovered()) {
-            InventoryWidgetPaint.tooltip(targetPlayerEntry != null
+            Text name = targetPlayerEntry != null
                     ? Text.literal(targetPlayerEntry.getProfile().getName())
-                    : Text.literal(PlayerNameResolver.playerName(targetUuid)));
+                    : Text.literal(PlayerNameResolver.playerName(targetUuid));
+            TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
+            context.drawTooltip(
+                    textRenderer,
+                    name,
+                    getX() - 4 - textRenderer.getWidth(name) / 2,
+                    getY() - 9
+            );
         }
     }
 

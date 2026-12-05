@@ -148,6 +148,7 @@
     "role.neutral.pathogen.PathogenTeamWinMixin",
     "wathe.PlayerPoisonComponentAccessor",
     "role.neutral.shadowjester.ShadowJesterRevolverCooldownMixin",
+    "wathe.ShopEntryAccessor",
     "role.killer.commander.CommanderPsychoMixin",
     "role.killer.commander.CommanderPsychoGrenadeMixin",
     "role.killer.serialkiller.SerialKillerPsychoMixin",

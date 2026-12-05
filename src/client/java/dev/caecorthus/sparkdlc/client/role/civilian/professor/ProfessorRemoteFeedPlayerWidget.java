@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.civilian.professor;
 
 import dev.caecorthus.sparkdlc.client.gui.widget.InventoryWidgetPaint;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerHeadTextureHelper;
+import dev.doctor4t.wathe.util.ShopEntry;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -38,16 +39,23 @@ public class ProfessorRemoteFeedPlayerWidget extends ButtonWidget {
 
     @Override
     protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
-        InventoryWidgetPaint.well(context, getX(), getY());
+        context.drawGuiTexture(ShopEntry.Type.TOOL.getTexture(), getX() - 7, getY() - 7, 30, 30);
         PlayerSkinDrawer.draw(context,
                 PlayerHeadTextureHelper.resolveOnlineOrDefaultSkinTextures(targetUuid, targetPlayerEntry).texture(),
                 getX(), getY(), 16);
-        InventoryWidgetPaint.states(context, getX(), getY(), isHovered(), false, false, 0);
 
         if (isHovered()) {
-            InventoryWidgetPaint.tooltip(targetPlayerEntry != null
+            InventoryWidgetPaint.highlight(context, getX(), getY(), 0x907FD8FF);
+            Text name = targetPlayerEntry != null
                     ? Text.literal(targetPlayerEntry.getProfile().getName())
-                    : Text.translatable("ui.sparkdlc.professor.unknown_player"));
+                    : Text.translatable("ui.sparkdlc.professor.unknown_player");
+            TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
+            context.drawTooltip(
+                    textRenderer,
+                    name,
+                    getX() - 4 - textRenderer.getWidth(name) / 2,
+                    getY() - 9
+            );
         }
     }
 

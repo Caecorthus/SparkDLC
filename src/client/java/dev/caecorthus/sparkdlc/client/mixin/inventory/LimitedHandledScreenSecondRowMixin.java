@@ -2,11 +2,8 @@ package dev.caecorthus.sparkdlc.client.mixin.inventory;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.caecorthus.sparkdlc.client.inventory.LimitedInventorySecondRow;
-import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
-import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
-import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.entity.player.PlayerInventory;
@@ -54,43 +51,22 @@ public abstract class LimitedHandledScreenSecondRowMixin extends Screen {
     }
 
     // Keep Yarn: init overrides Screen.init; remapJar rewrites the selector to its intermediary name. init re-runs after
-    // clearChildren() on resize, so the bounds widget is rebuilt with the strip. The in-round inventory needs none: its
-    // 背包 zone widget (InventoryScreenZones) already covers the row.
+    // clearChildren() on resize, so the bounds widget is rebuilt with the strip.
     // 保持 Yarn：init 覆写 Screen.init，remapJar 会把选择器改写为 intermediary 名称。缩放时会在 clearChildren() 后重新
-    // 执行 init，占位控件随条一起重建。局内背包不需要它：其“背包”区域控件（InventoryScreenZones）已覆盖这一行。
+    // 执行 init，占位控件随条一起重建。
     @Inject(method = "init()V", at = @At("TAIL"))
     private void sparkdlc$reserveSecondRow(CallbackInfo ci) {
-        if ((Object) this instanceof LimitedInventoryScreen) {
-            return;
-        }
         this.addDrawableChild(new LimitedInventorySecondRow.Bounds(this.x, this.y, this.backgroundWidth));
     }
 
     /**
      * With the Touchscreen option, Wathe closes the screen on a tap outside its 176x32 strip; the second row is inside.
-     * On the in-round inventory every panel of the layout is inside (背包, 装备, 商店, 技能 or the Medium drawer, headers,
-     * gaps between wells and disabled page arrows included), so only a tap on the bare background closes it. Wathe reads
-     * this flag for nothing else (an empty slot click is slot -1 either way).
-     * 开启触屏选项时，Wathe 会在点到 176x32 条外时关闭界面；第二行属于界面内部。局内背包上布局的每块面板（背包、装备、商店、
-     * 技能或通灵师抽屉，含标题行、凹槽间隙与禁用的翻页箭头）都属于界面内部，只有点到空白背景才会关闭。Wathe 不把此标志用于其他
-     * 用途（点到空处时槽位都是 -1）。
+     * 开启触屏选项时，Wathe 会在点到 176x32 条外时关闭界面；第二行属于界面内部。
      */
     @ModifyReturnValue(method = "isClickOutsideBounds", at = @At("RETURN"))
     private boolean sparkdlc$secondRowIsInside(boolean outside, double mouseX, double mouseY, int left, int top,
                                                      int button) {
-        if (!outside) {
-            return false;
-        }
-        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(this);
-        if (layout != null) {
-            for (InventoryScreenLayout.Rect zone : layout.zones()) {
-                if (zone.contains(mouseX, mouseY)) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        return !LimitedInventorySecondRow.contains(mouseX, mouseY, left, top, this.backgroundWidth);
+        return outside && !LimitedInventorySecondRow.contains(mouseX, mouseY, left, top, this.backgroundWidth);
     }
 
     /**
@@ -110,18 +86,8 @@ public abstract class LimitedHandledScreenSecondRowMixin extends Screen {
         for (Text line : lines) {
             width = Math.max(width, this.textRenderer.getWidth(line));
         }
-        // On the in-round inventory the layout owns the anchor: centred on the inventory panel, its frame 4 px under
-        // the lowest centre panel (Result.tooltipMouse undoes the positioner's (+12, -12) and the frame).
-        // 局内背包上由布局决定锚点：以背包面板为中心，外框位于最低的中间面板下方 4 像素（Result.tooltipMouse 抵消定位器的 (+12, -12)
-        // 与外框）。
-        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(this);
-        if (layout != null) {
-            InventoryScreenLayout.Point anchor = layout.tooltipMouse(width);
-            context.drawTooltip(this.textRenderer, lines, stack.getTooltipData(), anchor.x(), anchor.y());
-            return;
-        }
-        int anchorX = this.x + LimitedInventorySecondRow.TOOLTIP_CENTER_X_OFFSET;
-        int anchorY = this.y + LimitedInventorySecondRow.TOOLTIP_Y_OFFSET;
-        context.drawTooltip(this.textRenderer, lines, stack.getTooltipData(), anchorX - width / 2, anchorY);
+        context.drawTooltip(this.textRenderer, lines, stack.getTooltipData(),
+                this.x + LimitedInventorySecondRow.TOOLTIP_CENTER_X_OFFSET - width / 2,
+                this.y + LimitedInventorySecondRow.TOOLTIP_Y_OFFSET);
     }
 }

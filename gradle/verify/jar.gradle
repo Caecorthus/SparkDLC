@@ -337,8 +337,10 @@ def requiredRuntimeClasses = ([
         "dev/caecorthus/sparkdlc/mixin/inventory/ScreenHandlerPsychoSecondRowMixin.class",
         "dev/caecorthus/sparkdlc/client/inventory/LimitedInventorySecondRow.class",
         "dev/caecorthus/sparkdlc/client/inventory/LimitedInventorySecondRow\$Bounds.class",
+        "dev/caecorthus/sparkdlc/client/inventory/SecondRowPalette.class",
+        "dev/caecorthus/sparkdlc/client/inventory/SecondRowTexture.class",
         "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedHandledScreenSecondRowMixin.class",
-        "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenPanelMixin.class",
+        "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenSecondRowMixin.class",
         "dev/caecorthus/sparkdlc/round/antifastround/AntiFastRound.class",
         "dev/caecorthus/sparkdlc/round/antifastround/AntiFastRoundRules.class",
         "dev/caecorthus/sparkdlc/round/antifastround/AntiFastRoundGuards.class",
@@ -451,12 +453,7 @@ def retiredClasses = [
         "dev/caecorthus/sparkdlc/faction/FactionRoundEndTextRules.class",
         "dev/caecorthus/sparkdlc/faction/GameSettingsCommandRules.class",
         "dev/caecorthus/sparkdlc/command/SparkFactionAdminCommands.class",
-        "dev/caecorthus/sparkdlc/util/SparkFactionPermissions.class",
-        // The blue second-row recolour of Wathe's strip and the mixin that drew it, replaced by the 背包 panel of the
-        // inventory screen (ExpressUi, InventoryPanelPainter). / 蓝色第二行重着色及绘制它的 mixin，已由背包面板取代。
-        "dev/caecorthus/sparkdlc/client/inventory/SecondRowPalette.class",
-        "dev/caecorthus/sparkdlc/client/inventory/SecondRowTexture.class",
-        "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenSecondRowMixin.class"
+        "dev/caecorthus/sparkdlc/util/SparkFactionPermissions.class"
 ]
 
 // What the start-up must still do. SparkDLC / SparkDLCClient are the whole start-up, split into private steps (stage 3,
@@ -615,8 +612,7 @@ def requiredMixins = [
                 "compat.noellesroles.NoellesScavengerBodyHideNeutralPerkMixin",
                 "compat.noellesroles.NoellesScavengerBodyTargetNeutralPerkMixin",
                 "inventory.LimitedHandledScreenSecondRowMixin",
-                "inventory.LimitedInventoryScreenPanelMixin",
-                "inventory.LimitedHandledScreenHoverMixin",
+                "inventory.LimitedInventoryScreenSecondRowMixin",
                 "team.NoellesPuppetNameTeamTagMixin",
                 "team.PlayerListHudTeamTagMixin",
                 "team.RoleNameRendererTeamTagMixin"

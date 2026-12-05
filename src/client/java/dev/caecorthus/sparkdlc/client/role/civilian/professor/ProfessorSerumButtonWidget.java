@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.client.gui.widget.InventoryWidgetPaint;
 import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumUserComponent;
 import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorRemoteFeedC2SPacket;
 import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumType;
+import dev.doctor4t.wathe.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -48,14 +49,48 @@ public class ProfessorSerumButtonWidget extends ButtonWidget {
         int cooldownTicks = localPlayer != null
                 ? ProfessorSerumUserComponent.KEY.get(localPlayer).getCooldownTicks()
                 : 0;
+        boolean onCooldown = cooldownTicks > 0;
 
-        InventoryWidgetPaint.well(context, getX(), getY());
+        context.drawGuiTexture(ShopEntry.Type.TOOL.getTexture(), getX() - 7, getY() - 7, 30, 30);
+        if (onCooldown) {
+            context.setShaderColor(0.35F, 0.35F, 0.35F, 0.75F);
+        }
         context.drawItem(iconStack, getX(), getY());
-        InventoryWidgetPaint.states(context, getX(), getY(), isHovered(), false, false, cooldownTicks);
+        context.setShaderColor(1F, 1F, 1F, 1F);
+
+        if (onCooldown) {
+            int remainingSeconds = Math.max(1, (int) Math.ceil(cooldownTicks / 20.0));
+            String timeText = remainingSeconds + "s";
+            TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
+            int textWidth = textRenderer.getWidth(timeText);
+            int textX = getX() + 8 - textWidth / 2;
+            int textY = getY() - 12;
+
+            // 冷却文字放到试剂图标上方，避开 16x16 的物品纹理区域。
+            // 底色只包住文字本身，让倒计时在背包背景和商店槽边框上都能看清。
+            context.fill(textX - 2, textY - 1, textX + textWidth + 2, textY + 9, 0xAA000000);
+            context.drawText(textRenderer, timeText, textX, textY, 0xFF5555, true);
+        }
 
         if (isHovered()) {
-            InventoryWidgetPaint.tooltip(Text.translatable("ui.sparkdlc.professor.feed_serum", getMessage()));
+            drawHighlight(context);
+            context.drawTooltip(
+                    MinecraftClient.getInstance().textRenderer,
+                    Text.translatable("ui.sparkdlc.professor.feed_serum", getMessage()),
+                    mouseX,
+                    mouseY
+            );
         }
+    }
+
+    private void drawHighlight(DrawContext context) {
+        int color = switch (serumType) {
+            case INVISIBILITY -> 0x907FD8FF;
+            case DOORPASSING -> 0x904B0082;
+            case SEDATIVE -> 0x90FFD84A;
+            case TRUTH -> 0x90FFFFFF;
+        };
+        InventoryWidgetPaint.highlight(context, getX(), getY(), color);
     }
 
     @Override

@@ -5,22 +5,33 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.text.Text;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Draws the body health figure ({@link BodyHealthHudRules}): nine hollow cells, one per {@link BodyPart}, no textures
- * and no numbers, each a frame coloured by the health its part has left. Called only by the {@code RoleHudDispatcher.renderBodyHealth} layer of
- * the main-HUD TAIL seam, which also skips it while the in-round inventory screen draws its 装备 block (the block's
- * body portrait replaces the figure; its place stays reserved, so the flag row and tasks beside it do not move); every
- * gate of its own is {@link BodyHealthHudRules#visible}. Display only: it reads the local player's synced
+ * Draws the body health figure ({@link BodyHealthHudRules}): nine cells, one per {@link BodyPart}, no textures and no
+ * numbers, each a black block in a one-pixel white outline with its corners cut, the inside reddening as its part
+ * loses health and a destroyed part grey, after "Casualties: Unknown" (owner 2026-12-05). Called only by the
+ * {@code RoleHudDispatcher.renderBodyHealth} layer of the main-HUD TAIL seam; every gate of its own is
+ * {@link BodyHealthHudRules#visible}. The in-round inventory screen, drawn over the HUD, outlines the part under the
+ * mouse ({@link #paintHovered}) and shows its {@link #partTooltip}. Display only: it reads the local player's synced
  * {@link BodyHealthComponent} and predicts nothing.
- * 绘制身体健康示意图（{@link BodyHealthHudRules}）：九个（每个 {@link BodyPart} 一个）不使用贴图、不带数字的空心格子，边框各自按其部位的剩余血量着色。
- * 只由主 HUD TAIL 接缝的 {@code RoleHudDispatcher.renderBodyHealth} 层调用；局内背包界面绘制其“装备”块时该层不调用本类（块中的
- * 身体正面像取代示意图；其位置仍保留，旁边的旗帜行与任务不移动）；本类自身的全部门槛在 {@link BodyHealthHudRules#visible} 中。
- * 仅用于展示：读取本地玩家同步的 {@link BodyHealthComponent}，不做任何预测。
+ * 绘制身体健康示意图（{@link BodyHealthHudRules}）：九个（每个 {@link BodyPart} 一个）不使用贴图、不带数字的格子，仿照
+ * 《Casualties: Unknown》（所有者 2026-12-05）：每格为切去四角的 1 像素白色轮廓内的黑色方块，内部随部位失去血量变红，归零部位为
+ * 灰色。只由主 HUD TAIL 接缝的 {@code RoleHudDispatcher.renderBodyHealth} 层调用；本类自身的全部门槛在
+ * {@link BodyHealthHudRules#visible} 中。盖在 HUD 之上的局内背包界面为鼠标下的部位描出轮廓（{@link #paintHovered}）并显示其
+ * {@link #partTooltip}。仅用于展示：读取本地玩家同步的 {@link BodyHealthComponent}，不做任何预测。
  */
 public final class BodyHealthHud {
     // values() clones its array on every call; the part order is fixed. / values() 每次调用都会复制数组；部位顺序固定。
     private static final BodyPart[] PARTS = BodyPart.values();
+    private static final String PART_KEY = "screen.sparkdlc.inventory.body_part.";
+    private static final String HP_KEY = "screen.sparkdlc.inventory.body_part.hp";
+    /** HP line of a destroyed part (the black health colour would vanish on a tooltip). / 归零部位的 HP 行颜色。 */
+    private static final int DESTROYED_HP_RGB = 0x8A8A8A;
 
     private BodyHealthHud() {
     }
@@ -36,14 +47,51 @@ public final class BodyHealthHud {
         }
         BodyHealthComponent health = BodyHealthComponent.KEY.get(player);
         for (BodyPart part : PARTS) {
-            BodyHealthHudRules.Cell cell = BodyHealthHudRules.cell(part);
-            int x = BodyHealthHudRules.FIGURE_X + cell.x();
-            int y = BodyHealthHudRules.FIGURE_Y + cell.y();
-            int color = BodyHealthHudRules.frameColor(health.health(part), health.maxHealth(part));
-            // Frame only: the inside of a cell is never filled. / 只画边框：格子内部从不填充。
-            for (int inset = 0; inset < BodyHealthHudRules.FRAME_THICKNESS; inset++) {
-                context.drawBorder(x + inset, y + inset, cell.width() - 2 * inset, cell.height() - 2 * inset, color);
-            }
+            int current = health.health(part);
+            int max = health.maxHealth(part);
+            BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part);
+            outline(context, box, BodyHealthHudRules.outlineColor(current));
+            context.fill(box.x() + 1, box.y() + 1, box.x() + box.width() - 1, box.y() + box.height() - 1,
+                    BodyHealthHudRules.fillColor(current, max));
         }
+    }
+
+    /**
+     * Outlines {@code part} as the one under the mouse ({@link BodyHealthHudRules#HOVERED_OUTLINE}), over what
+     * {@link #render} drew. / 把 {@code part} 作为鼠标下的部位描出轮廓（{@link BodyHealthHudRules#HOVERED_OUTLINE}），画在
+     * {@link #render} 所画内容之上。
+     */
+    public static void paintHovered(DrawContext context, BodyPart part) {
+        outline(context, BodyHealthHudRules.box(part), BodyHealthHudRules.HOVERED_OUTLINE);
+    }
+
+    /**
+     * A one-pixel outline whose four corner pixels are left out, the rounded look of "Casualties: Unknown".
+     * 省去四角像素的 1 像素轮廓，即《Casualties: Unknown》的圆角观感。
+     */
+    private static void outline(DrawContext context, BodyHealthHudRules.Cell box, int color) {
+        int left = box.x(), top = box.y(), right = box.x() + box.width(), bottom = box.y() + box.height();
+        context.fill(left + 1, top, right - 1, top + 1, color);
+        context.fill(left + 1, bottom - 1, right - 1, bottom, color);
+        context.fill(left, top + 1, left + 1, bottom - 1, color);
+        context.fill(right - 1, top + 1, right, bottom - 1, color);
+    }
+
+    /**
+     * Tooltip of a figure part: its name, {@code HP current / max} in the part's health colour
+     * ({@link BodyHealthHudRules#frameColor}; a destroyed part in grey, since that colour's black would vanish on the
+     * tooltip), then the {@link BodyPartStatusLines}.
+     * 示意图部位的提示框：部位名、按部位健康色（{@link BodyHealthHudRules#frameColor}）着色的 {@code HP 当前 / 上限}（归零部位用灰色，
+     * 因为该颜色的黑色在提示框上看不见），然后是 {@link BodyPartStatusLines}。
+     */
+    public static List<Text> partTooltip(PlayerEntity player, BodyHealthComponent health, BodyPart part) {
+        int current = health.health(part);
+        int max = health.maxHealth(part);
+        int rgb = current <= 0 ? DESTROYED_HP_RGB : BodyHealthHudRules.frameColor(current, max) & 0xFFFFFF;
+        List<Text> lines = new ArrayList<>();
+        lines.add(Text.translatable(PART_KEY + part.id()));
+        lines.add(Text.translatable(HP_KEY, current, max).withColor(rgb));
+        lines.addAll(BodyPartStatusLines.lines(player, part));
+        return lines;
     }
 }

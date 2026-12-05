@@ -26,6 +26,14 @@ final class HudSnapshotImages {
     private HudSnapshotImages() {
     }
 
+    /** Saves {@code <name>.png}, the full window only. / 只保存整个窗口 {@code <name>.png}。 */
+    static void saveWindow(MinecraftClient client, Path directory, String name) throws IOException {
+        Files.createDirectories(directory);
+        try (NativeImage full = ScreenshotRecorder.takeScreenshot(client.getFramebuffer())) {
+            full.writeTo(directory.resolve(name + ".png"));
+        }
+    }
+
     /**
      * Saves {@code <name>.png} (full window) and {@code <name>-topleft.png} into {@code directory}. The main
      * framebuffer still holds the frame of the previous render pass, HUD included, when a client tick runs.

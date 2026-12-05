@@ -473,7 +473,10 @@
     "navigation.NavigationOutlineWorldRendererMixin",
     "hud.StatusEffectMoodleMixin",
     "block.vending.VendingMachinePickMixin",
-    "item.staticrope.PowerAscenderCooldownNumberMixin"
+    "item.staticrope.PowerAscenderCooldownNumberMixin",
+    "item.noose.NooseHangedPoseMixin",
+    "item.noose.NooseMountMessageMixin",
+    "item.noose.NooseStrangleHudFallbackMixin"
   ],
   "injectors": {
     "defaultRequire": 1

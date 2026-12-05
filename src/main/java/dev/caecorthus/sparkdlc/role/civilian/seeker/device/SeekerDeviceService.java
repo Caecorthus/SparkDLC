@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.role.civilian.seeker.device;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
+import dev.caecorthus.sparkdlc.item.noose.NooseEntity;
+import dev.caecorthus.sparkdlc.item.noose.NooseService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerCarState;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerDeviceKind;
@@ -370,6 +372,13 @@ public final class SeekerDeviceService {
                 || !(device.getWorld() instanceof ServerWorld world)) {
             return;
         }
+        // 二阶堂希罗's Noose only borrows the hit entries and this sink: it goes to its own service before any Seeker
+        // state, mark, cooldown, tablet notice or owner message. / 二阶堂希罗的套绳只借用命中入口与这一收口：在任何搜寻者状态、
+        // 标记、冷却、平板通知或拥有者消息之前交给它自己的服务。
+        if (device instanceof NooseEntity noose) {
+            NooseService.breakNoose(world, noose, source, breaker);
+            return;
+        }
         SeekerDeviceKind kind = device.kind();
         ServerPlayerEntity owner = findOwner(device);
         SeekerStatusComponent status = owner == null ? null : SeekerStatusComponent.KEY.get(owner);
@@ -579,6 +588,8 @@ public final class SeekerDeviceService {
         return switch (device.kind()) {
             case CAR -> status.carState() == SeekerCarState.DEPLOYED && status.carEntityId() == device.getId();
             case CAMERA -> status.hasCamera(device.getId());
+            // A noose is never a Seeker's device. / 套绳从不是搜寻者的设备。
+            case NOOSE -> false;
         };
     }
 
@@ -659,6 +670,7 @@ public final class SeekerDeviceService {
         return switch (kind) {
             case CAR -> mode == SeekerSessionMode.CAR;
             case CAMERA -> mode == SeekerSessionMode.CAMERA && deviceId >= 0 && focusEntityId == deviceId;
+            case NOOSE -> false;
         };
     }
 

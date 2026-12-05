@@ -69,10 +69,16 @@ public final class SeekerInstinctRules {
     }
 
     /**
-     * Outline decision for one Seeker device. Ownership wins over instinct so the owner never needs the key.
-     * 单个搜寻者设备的描边判定。拥有者优先于本能，因此拥有者无需按键。
+     * Outline decision for one Seeker device. Ownership wins over instinct so the owner never needs the key. The Noose
+     * only borrows the Seeker break pipeline: it is not the Seeker's to outline ({@code NONE}), and its own listener
+     * ({@code client.item.noose.NooseInstinctClientHooks}) decides.
+     * 单个搜寻者设备的描边判定。拥有者优先于本能，因此拥有者无需按键。套绳只是借用搜寻者的损坏管线：不由搜寻者描边
+     * （{@code NONE}），由它自己的监听器（{@code client.item.noose.NooseInstinctClientHooks}）决定。
      */
     public static DeviceOutline deviceOutline(SeekerDeviceKind kind, boolean ownDevice, boolean hasInstinct) {
+        if (kind == SeekerDeviceKind.NOOSE) {
+            return DeviceOutline.NONE;
+        }
         if (kind != SeekerDeviceKind.CAR) {
             return DeviceOutline.HIDDEN;
         }

@@ -58,6 +58,8 @@ import dev.caecorthus.sparkdlc.item.m16a4.M16A4Item;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaGrapplingHookItem;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeItem;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaShurikenItem;
+import dev.caecorthus.sparkdlc.item.noose.NooseItem;
+import dev.caecorthus.sparkdlc.item.noose.NooseRules;
 import dev.caecorthus.sparkdlc.item.rope.RopeItem;
 import dev.caecorthus.sparkdlc.item.rope.RopeRules;
 import dev.caecorthus.sparkdlc.item.sparekey.SpareKeyItem;
@@ -979,6 +981,11 @@ public final class SparkDlcItems {
     public static final Identifier POWER_ASCENDER_ID = SparkDLC.id("power_ascender");
     /** 包芯静力绳放置器: the killer shop's static rope. / 杀手商店出售的包芯静力绳。 */
     public static final Identifier STATIC_ROPE_DEPLOYER_ID = SparkDLC.id("static_rope_deployer");
+    /**
+     * 二阶堂希罗's Noose (owner 2026-12-04), appended last so every earlier raw id keeps its place.
+     * 二阶堂希罗的套绳（所有者 2026-12-04），追加在最后以保持既有 id。
+     */
+    public static final Identifier NOOSE_ID = NooseRules.ITEM_ID;
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1090,6 +1097,7 @@ public final class SparkDlcItems {
     private static Item proSurgeryKit;
     private static Item powerAscender;
     private static Item staticRopeDeployer;
+    private static Item noose;
 
     private static boolean roleItemsRegistered;
 
@@ -1664,6 +1672,13 @@ public final class SparkDlcItems {
                 Registries.ITEM,
                 STATIC_ROPE_DEPLOYER_ID,
                 new StaticRopeDeployerItem(new Item.Settings().maxCount(16))
+        );
+        // 二阶堂希罗's Noose (owner 2026-12-04), appended last, after the static rope gear, so earlier registration
+        // order stays unchanged. / 二阶堂希罗的套绳（所有者 2026-12-04），追加在最后（静力绳装备之后），以保持既有注册顺序不变。
+        noose = Registry.register(
+                Registries.ITEM,
+                NOOSE_ID,
+                new NooseItem(NooseItem.createSettings())
         );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
@@ -2479,5 +2494,12 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return staticRopeDeployer;
+    }
+
+    public static Item noose() {
+        if (noose == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return noose;
     }
 }

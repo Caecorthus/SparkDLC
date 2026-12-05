@@ -697,6 +697,11 @@ public final class SparkDLCClient implements ClientModInitializer {
                 });
         dev.caecorthus.sparkdlc.client.role.killer.commander.CommanderClient.register();
         dev.caecorthus.sparkdlc.client.role.civilian.xiake.XiaKeClient.register();
+        // 二阶堂希罗's Noose (2026-12-04): renderer, state tick, instinct outline, HUD lines and the victim's screen
+        // effect. Appended last in this step, so every earlier client listener keeps its place.
+        // 二阶堂希罗的套绳（2026-12-04）：渲染器、状态 tick、本能描边、HUD 行与受害者画面效果。追加在本步骤最后，所有更早的
+        // 客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.item.noose.NooseClientModule.register();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

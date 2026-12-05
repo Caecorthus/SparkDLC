@@ -842,8 +842,13 @@ public final class SeekerDeviceHits {
         return device -> !SeekerDeviceRaycast.isOwnDevice(attacker, device) && mayBreak(attacker, device);
     }
 
+    /**
+     * {@code canHit()} is true for every live Seeker device; only an occupied Noose answers false, so a shot at its
+     * hanged victim never strikes the knot.
+     * 所有存活的搜寻者设备的 {@code canHit()} 都为真；只有吊着人的套绳返回假，因此射向被吊者的攻击不会打中绳结。
+     */
     private static boolean mayBreak(ServerPlayerEntity attacker, SeekerDeviceEntity device) {
-        return SeekerDamageRules.mayBreak(attacker, SeekerDeviceService.findOwner(device),
+        return device.canHit() && SeekerDamageRules.mayBreak(attacker, SeekerDeviceService.findOwner(device),
                 GameWorldComponent.KEY.get(attacker.getWorld()));
     }
 

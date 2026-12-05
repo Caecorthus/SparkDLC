@@ -99,8 +99,10 @@ public abstract class SeekerDeviceEntity extends Entity {
      * 服务端自检：对局进行中、拥有者在线且仍为记录中的拥有者、对局绑定一致、拥有者组件仍引用本实体
      * （已部署的小车，或拥有者任意一台摄像头；否则为孤儿）。
      * 静默执行：丢失小车的状态处理属于 WP-02 的设备存在性步骤。
+     * A foreign device that borrows the Seeker break pipeline (the Noose) overrides this with its own rule.
+     * 借用搜寻者损坏管线的外部设备（套绳）以自己的规则覆盖此判定。
      */
-    private boolean passesServerSelfCheck(ServerWorld world) {
+    protected boolean passesServerSelfCheck(ServerWorld world) {
         if (ownerUuid == null || !GameWorldComponent.KEY.get(world).isRunning()) {
             return false;
         }

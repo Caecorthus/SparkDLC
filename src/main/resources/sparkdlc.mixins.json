@@ -616,7 +616,8 @@
     "navigation.TaskNavigationBlockUpdatesMixin",
     "navigation.TaskNavigationPoiUpdatesMixin",
     "compat.noellesroles.NoellesNeutralMasterKeyRolesAccessor",
-    "item.staticrope.ServerPlayNetworkHandlerStaticRopeMixin"
+    "item.staticrope.ServerPlayNetworkHandlerStaticRopeMixin",
+    "item.noose.PlayerEntityNooseDismountMixin"
   ],
   "injectors": {
     "defaultRequire": 1

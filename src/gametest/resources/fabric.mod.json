@@ -78,7 +78,8 @@
       "dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentShieldGameTest",
       "dev.caecorthus.sparkdlc.gametest.ExoskeletonGameTest",
       "dev.caecorthus.sparkdlc.role.killer.phantom.PhantomInvisibilityGameTest",
-      "dev.caecorthus.sparkdlc.item.staticrope.StaticRopeGameTest"
+      "dev.caecorthus.sparkdlc.item.staticrope.StaticRopeGameTest",
+      "dev.caecorthus.sparkdlc.item.noose.NooseGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

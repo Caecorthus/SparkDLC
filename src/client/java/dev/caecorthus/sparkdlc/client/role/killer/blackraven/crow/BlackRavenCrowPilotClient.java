@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.blackraven.crow;
 
+import dev.caecorthus.sparkdlc.client.input.combo.KeyCombos;
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.remote.SeekerRemoteKeyDrain;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowEntity;
@@ -664,12 +665,15 @@ public final class BlackRavenCrowPilotClient {
 
     /**
      * Physical state of a binding's key from GLFW, bypassing the lock and Wathe's in-round jump suppression (jump is
-     * the crow's "up"). An unbound or scancode-only key reads as up.
-     * 从 GLFW 读取按键绑定的物理状态，绕过锁定与 Wathe 对局内的跳跃屏蔽（跳跃是乌鸦的"上升"）。未绑定或仅有扫描码的按键视为松开。
+     * the crow's "up"). An unbound or scancode-only key reads as up, and so does a key combination whose modifiers are
+     * not held.
+     * 从 GLFW 读取按键绑定的物理状态，绕过锁定与 Wathe 对局内的跳跃屏蔽（跳跃是乌鸦的"上升"）。未绑定或仅有扫描码的按键视为松开，
+     * 修饰键没有按住的组合键也视为松开。
      */
     private static boolean physicallyHeld(MinecraftClient client, KeyBinding binding) {
         InputUtil.Key key = KeyBindingHelper.getBoundKeyOf(binding);
-        if (key == null || key.equals(InputUtil.UNKNOWN_KEY) || key.getCode() < 0 || client.getWindow() == null) {
+        if (key == null || key.equals(InputUtil.UNKNOWN_KEY) || key.getCode() < 0 || client.getWindow() == null
+                || !KeyCombos.heldFor(binding)) {
             return false;
         }
         long window = client.getWindow().getHandle();

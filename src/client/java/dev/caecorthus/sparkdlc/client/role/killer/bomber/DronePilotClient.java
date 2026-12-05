@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.bomber;
 
+import dev.caecorthus.sparkdlc.client.input.combo.KeyCombos;
 import dev.caecorthus.sparkdlc.client.mixin.item.m67.M67KeyBindingAccessor;
 import dev.caecorthus.sparkdlc.client.tablet.screen.TabletClientState;
 import dev.caecorthus.sparkdlc.client.viewpoint.BodySettleHold;
@@ -605,10 +606,14 @@ public final class DronePilotClient {
 
     /**
      * Physical key state of a binding, bypassing {@code isPressed()} return-value filters (Wathe suppresses jump in a
-     * round, which is the drone's "up").
-     * 按键绑定的物理按下状态，绕过 isPressed() 返回值过滤（Wathe 在对局中屏蔽跳跃键，而它是无人机的“上升”）。
+     * round, which is the drone's "up"). A binding with a key combination also needs its modifiers held.
+     * 按键绑定的物理按下状态，绕过 isPressed() 返回值过滤（Wathe 在对局中屏蔽跳跃键，而它是无人机的“上升”）。设了组合键的绑定
+     * 还需要按住它的修饰键。
      */
     static boolean rawDown(MinecraftClient client, KeyBinding binding) {
+        if (!KeyCombos.heldFor(binding)) {
+            return false;
+        }
         InputUtil.Key key = ((M67KeyBindingAccessor) binding).sparkdlc$m67BoundKey();
         long handle = client.getWindow().getHandle();
         return switch (key.getCategory()) {

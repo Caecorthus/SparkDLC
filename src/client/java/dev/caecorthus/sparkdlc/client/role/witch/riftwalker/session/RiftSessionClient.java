@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.witch.riftwalker.session;
 
+import dev.caecorthus.sparkdlc.client.input.combo.KeyCombos;
 import dev.caecorthus.sparkdlc.client.hooks.AbilityKeyBridge;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.net.RiftExitC2SPacket;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.net.RiftHopC2SPacket;
@@ -193,13 +194,15 @@ public final class RiftSessionClient {
 
     /**
      * The physical state of a binding's key from GLFW (keyboard key or mouse button), independent of the binding's
-     * held flag that sticky-key untoggling clears. An unbound or scancode-only key reads as up, so the flag decides.
+     * held flag that sticky-key untoggling clears. An unbound or scancode-only key reads as up, so the flag decides;
+     * a key combination whose modifiers are not held reads as up too.
      * 从 GLFW 读取按键绑定对应物理按键（键盘键或鼠标键）的状态，不受取消切换式按键时被清除的按住标记影响。未绑定或仅有扫描码的
-     * 按键视为松开，由标记决定。
+     * 按键视为松开，由标记决定；修饰键没有按住的组合键同样视为松开。
      */
     private static boolean physicallyHeld(MinecraftClient client, KeyBinding binding) {
         InputUtil.Key key = KeyBindingHelper.getBoundKeyOf(binding);
-        if (key == null || key.equals(InputUtil.UNKNOWN_KEY) || key.getCode() < 0 || client.getWindow() == null) {
+        if (key == null || key.equals(InputUtil.UNKNOWN_KEY) || key.getCode() < 0 || client.getWindow() == null
+                || !KeyCombos.heldFor(binding)) {
             return false;
         }
         long window = client.getWindow().getHandle();

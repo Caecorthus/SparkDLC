@@ -22,11 +22,13 @@ import org.slf4j.LoggerFactory;
 /**
  * The one client settings file, {@code config/sparkdlc.json}. It holds the keys of {@link SparkDlcClientConfig} and,
  * beside them, the keys other client features keep in the same file ({@link #otherKeys()}): the scope settings
- * ({@code ScopeSettingsStore}), the Mini Wither skin choice ({@code MiniWitherSkinSettings}), whatever the carry-over
+ * ({@code ScopeSettingsStore}), the Mini Wither skin choice ({@code MiniWitherSkinSettings}), the chosen key
+ * combinations ({@code KeyComboStore}), whatever the carry-over
  * of the second file of earlier builds brought in ({@code client.legacy.LegacyClientSettingsFold}) and the keys of a
  * newer version. Every save writes all of them, so no feature's key is lost when another one saves.
  * 唯一的客户端设置文件 {@code config/sparkdlc.json}。它保存 {@link SparkDlcClientConfig} 的键，以及其他客户端功能放在同一文件中的
- * 键（{@link #otherKeys()}）：开镜设置（{@code ScopeSettingsStore}）、小凋灵皮肤选择（{@code MiniWitherSkinSettings}）、把早期构建的
+ * 键（{@link #otherKeys()}）：开镜设置（{@code ScopeSettingsStore}）、小凋灵皮肤选择（{@code MiniWitherSkinSettings}）、所选的
+ * 组合键（{@code KeyComboStore}）、把早期构建的
  * 第二个设置文件带过来时（{@code client.legacy.LegacyClientSettingsFold}）合并进来的键，以及更新版本写下的键。每次保存都写入全部
  * 这些键，因此某个功能保存时不会丢失其他功能的键。
  */

@@ -48,6 +48,8 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
             // 启动前以旧名字布置的文件与按键绑定（LegacyClientNamesFixture）。
             LegacyClientNamesCheck.run(client);
             compileWorldPostEffects(client);
+            // Key combinations ("Alt + key") on two vanilla bindings. / 在两个原版绑定上检查组合键（“Alt + 按键”）。
+            KeyComboCheck.run(client);
             // Only with TACZ Refabricated on the runtime. / 仅当运行环境里有 TACZ Refabricated 时。
             TaczCompatCheck.run(client);
             // Only when the run asked for it (-PstartupOrderDump=<directory>). / 仅在运行要求时（-PstartupOrderDump=<目录>）。

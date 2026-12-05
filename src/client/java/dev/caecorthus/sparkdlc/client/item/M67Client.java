@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.item;
 
+import dev.caecorthus.sparkdlc.client.input.combo.KeyCombos;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.mixin.item.m67.M67KeyBindingAccessor;
@@ -283,8 +284,9 @@ public final class M67Client {
         }
     }
 
+    /** The raw input is the binding's key, with the modifiers of its key combination held. / 原始输入就是该绑定的按键，且其组合键的修饰键已按住。 */
     private static boolean matches(KeyBinding binding, InputUtil.Key input) {
-        return ((M67KeyBindingAccessor) binding).sparkdlc$m67BoundKey().equals(input);
+        return ((M67KeyBindingAccessor) binding).sparkdlc$m67BoundKey().equals(input) && KeyCombos.heldFor(binding);
     }
 
     private static void tick(MinecraftClient client) {

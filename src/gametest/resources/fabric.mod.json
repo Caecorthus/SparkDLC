@@ -87,7 +87,8 @@
       "dev.caecorthus.sparkdlc.role.neutral.koko.KokoRulesGameTest"
     ],
     "main": [
-      "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox"
+      "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",
+      "dev.caecorthus.sparkdlc.gametest.HealthModeTestBaseline"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

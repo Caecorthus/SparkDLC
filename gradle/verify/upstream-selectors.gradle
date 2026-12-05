@@ -1495,6 +1495,20 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "()V"
         ],
         [
+                // The Wathe grenade's candidate box (javac lambda $0 of onCollision): its Box.expand grows by our
+                // blast radius instead of Wathe's 3.
+                // Wathe 手雷的候选箱体（onCollision 的 javac lambda $0）：其 Box.expand 改为外扩我们的爆炸半径，而非 Wathe 的 3。
+                configName: "item.grenade.GrenadeBlastMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/item/grenade/GrenadeBlastMixin.class",
+                handler: "sparkdlc\$widenBlastCandidates",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/ModifyArg;",
+                selector: "lambda\$onCollision\$0(Lnet/minecraft/class_3222;)Z",
+                atTarget: "Lnet/minecraft/class_238;method_1014(D)Lnet/minecraft/class_238;",
+                providerEntry: "dev/doctor4t/wathe/entity/GrenadeEntity.class",
+                providerMethod: "lambda\$onCollision\$0",
+                providerDescriptor: "(Lnet/minecraft/class_3222;)Z"
+        ],
+        [
                 // BEAR: the Wathe grenade's whole onCollision runs in its origin scope, then carves smoke.
                 // BEAR：Wathe 手雷整个 onCollision 在其来源作用域内执行，随后在烟雾中开洞。
                 configName: "role.civilian.bear.GrenadeEntityOriginSmokeCarveMixin",

@@ -17,6 +17,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.hit.HitResult;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -24,6 +25,23 @@ import java.util.List;
 
 @Mixin(GrenadeEntity.class)
 public abstract class GrenadeBlastMixin {
+    // Wathe picks its blast candidates as the players whose feet are in the grenade box grown by 3; grow it by our
+    // blast radius instead (owner 2026-12-05: 5 blocks), so the sphere filter below sees every player it can reach.
+    // The only Box.expand in Wathe's getPlayers predicate (javac lambda $0 of onCollision, pinned jar).
+    // Wathe 以手雷箱体外扩 3 格、脚部位于其中的玩家作为爆炸候选；改为外扩我们的爆炸半径（所有者 2026-12-05：5 格），
+    // 使下方的球形筛选能看到其可及的每名玩家。即 Wathe getPlayers 谓词（固定 jar 中 onCollision 的 javac lambda $0）中唯一
+    // 的 Box.expand。
+    @ModifyArg(
+            method = "lambda$onCollision$0(Lnet/minecraft/server/network/ServerPlayerEntity;)Z",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/util/math/Box;expand(D)Lnet/minecraft/util/math/Box;"),
+            require = 1,
+            allow = 1
+    )
+    private double sparkdlc$widenBlastCandidates(double value) {
+        return GrenadeBlastRules.WATHE_BLAST_RADIUS;
+    }
+
     // Filter before Wathe's original kill call; preserve the Bomb Maniac trait's redirect.
     // 在 Wathe 原始击杀调用前筛选候选，保留 BombManiac 天赋的重定向。
     // Health mode: a player the body-health pool covers is not filtered but struck by the blast's rays, right here,

@@ -535,15 +535,16 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
             check(BodyDamageService.applies(victim), "the pool covers the victim");
 
-            // 2.8 blocks in front of the victim. / 受害者正前方 2.8 格。
-            GrenadeEntity far = grenade(round.world, thrower, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 2.8));
+            // One block inside the blast's edge, in front of the victim. / 受害者正前方、爆炸边缘以内一格。
+            GrenadeEntity far = grenade(round.world, thrower, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT,
+                    GrenadeBlastRules.WATHE_BLAST_RADIUS - 1.0));
             int[] expected = expectedPool(far, victim, GrenadeBlastRules.WATHE_BLAST_RADIUS,
                     BlastRayGeometry.Metric.SPHERE, GrenadeBlastRules.WATHE_RAY_DAMAGE);
             check(total(expected) < BodyHealthRules.TOTAL_MAX && !BodyDamageRules.isLethal(expected),
                     "the test needs a wounding blast, the rule gives " + Arrays.toString(expected));
             explode(far);
             check(far.isRemoved(), "the grenade exploded");
-            checkPool(body, "a Wathe grenade 2.8 blocks away", expected);
+            checkPool(body, "a Wathe grenade near its edge", expected);
             check(GameFunctions.isPlayerPlayingAndAlive(victim) && !victim.isSpectator() && round.kills().isEmpty()
                     && round.bodiesOf(victim).isEmpty(), "a wounded victim was killed: " + round.kills());
 
@@ -590,7 +591,8 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
                     GrenadeBlastRules.WATHE_BLAST_RADIUS)) && victims.all().equals(candidates)
                     && !victims.rays().covers(victim) && victims.rays() == BlastBodyRays.NONE,
                     "with health mode off the victims are not the sample filter's");
-            GrenadeEntity beyond = grenade(round.world, thrower, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 3.2));
+            GrenadeEntity beyond = grenade(round.world, thrower, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT,
+                    GrenadeBlastRules.WATHE_BLAST_RADIUS + 0.2));
             check(GrenadeBlastService.victims(round.world, beyond, candidates, GrenadeBlastRules.WATHE_BLAST_RADIUS)
                     .all().isEmpty(), "a player whose feet are outside the radius is a victim");
 

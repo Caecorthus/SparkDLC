@@ -8411,7 +8411,7 @@ Seeker car.
     - Wathe grenade (NoellesRoles Bomber and SparkTraits Bomb Maniac grenades too): `BlackRavenCrowGrenadeMixin`
       (`@WrapMethod` on `onCollision`) runs its own crow pass after a live grenade exploded (discarded by Wathe's
       server branch), never through Wathe's player list (SparkStrength refilters that by each player's own box):
-      `onGrenadeBlast`, the 3-block sphere on the grenade box centre with the shared blast cover, inside the thrower's
+      `onGrenadeBlast`, the 5-block sphere on the grenade box centre with the shared blast cover, inside the thrower's
       Judge attribution, skipping owners the loop already tried to kill (`recordBlastAttempts` through the kill link)
       and dead ones; `killOwnerVia`, `wathe:grenade`, thrower credited; none.
     - Hunter shotgun: crow step first on every pellet ray in `DoubleBarrelShotgunItem#fire` (read-only, volumes +0.5 vs

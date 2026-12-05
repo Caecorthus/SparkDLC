@@ -30,7 +30,6 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.stat.Stats;
 import net.minecraft.text.Text;
-import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
@@ -51,8 +50,8 @@ import java.util.function.Predicate;
  * <ul>
  *   <li>the power ascender (动力爬绳器): a free round-start kit item of every effective killer, that is every killer
  *   without Conscience and every Impostor ({@link SparkTraitsApi#isEffectiveKiller}); {@link #toggle} clips the holder
- *   onto the nearest rope or lets go, and the server tick lets go of a clipped player whose rope, item or state no
- *   longer allows it;</li>
+ *   onto the nearest rope or lets go, and the server tick lets go of a clipped player whose rope or state no longer
+ *   allows it or who no longer carries an ascender (in any slot: it need not stay in a hand);</li>
  *   <li>the static rope deployer (包芯静力绳放置器): a 25-coin TOOL row appended to the final shop list of every killer
  *   by original role, Conscience killers excepted ({@link #appendToFinalEntries}); {@link #throwRope} and
  *   {@link #plant} make the rope entity.</li>
@@ -63,7 +62,7 @@ import java.util.function.Predicate;
  * disconnect and server stop. The owner's client drives the climb itself on the S2C {@link StaticRopeAscenderS2CPayload}.
  * 静力绳装备的服务端（所有者 2026-12-04）：动力爬绳器是每名有效杀手（即不带善良的杀手与所有内鬼，
  * {@link SparkTraitsApi#isEffectiveKiller}）的免费开局套件物品；{@link #toggle} 把持有者扣上最近的绳索或松开，服务端每刻检查，
- * 绳索、物品或状态不再允许时松开扣绳玩家。包芯静力绳放置器是追加在每名原始职业为杀手的玩家（带善良的杀手除外）最终商店列表末尾的
+ * 绳索或状态不再允许、或身上（任意格子，不必在手上）不再带有爬绳器时松开扣绳玩家。包芯静力绳放置器是追加在每名原始职业为杀手的玩家（带善良的杀手除外）最终商店列表末尾的
  * 25 金币工具条目（{@link #appendToFinalEntries}）；{@link #throwRope} 与 {@link #plant} 生成绳索实体。两件物品的使用资格沿用
  * 钩爪的规则（{@link NinjaGrappleService#mayGrapple} 与 {@link NinjaGrappleService#isHeld}），因此被眩晕、吞下或控制的身体同样
  * 不会被绳索移动。扣绳集合是按玩家记录的服务端线程状态，在职业重置、开局与结束、断线和停服时清空。本人客户端依据 S2C
@@ -241,15 +240,9 @@ public final class StaticRopeService {
                 && !rope.isRemoved()
                 && rope.isDeployed()
                 && mayUse(player)
-                && holdsAscender(player)
+                && hasAscender(player)
                 && !StaticRopeRules.hasDriftedOff(player.getPos(), player.getHeight(), rope.getRopeTop(),
                 rope.getRopeLength());
-    }
-
-    /** The ascender must stay in either hand; the off hand keeps the main hand free. / 爬绳器必须留在任一只手上；放在副手可空出主手。 */
-    private static boolean holdsAscender(ServerPlayerEntity player) {
-        return player.getStackInHand(Hand.MAIN_HAND).isOf(SparkDlcItems.powerAscender())
-                || player.getStackInHand(Hand.OFF_HAND).isOf(SparkDlcItems.powerAscender());
     }
 
     /**
@@ -268,6 +261,13 @@ public final class StaticRopeService {
         }
     }
 
+    /**
+     * Whether the player carries an ascender anywhere in its inventory (hands included). A clipped player stays on the
+     * rope with the ascender in any slot (owner 2026-12-05), so it may hold and use other items while hanging; dropping,
+     * storing or losing the last one lets go.
+     * 玩家背包任意位置（含双手）是否带有爬绳器。扣绳玩家的爬绳器放在任意格子都能继续挂在绳上（所有者 2026-12-05），因此悬挂时可以
+     * 拿着并使用其他物品；丢掉、存放或失去最后一个爬绳器即松开。
+     */
     private static boolean hasAscender(ServerPlayerEntity player) {
         for (int slot = 0; slot < player.getInventory().size(); slot++) {
             if (player.getInventory().getStack(slot).isOf(SparkDlcItems.powerAscender())) {

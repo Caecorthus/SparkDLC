@@ -3532,6 +3532,19 @@ Current build baseline:
     `defense_vial.png` (`THIRD_PARTY_NOTICES.md`).
   - Knight duelists cannot drink it (not on `KnightDuelSeal`'s whitelist), nor can restricted Wraiths
     (`WraithParticipation` lets them use only food and cocktails).
+- `item/crowbar/` (`CrowbarRules`) and `mixin/item/crowbar/`: Wathe's crowbar as this mod plays it (owner 2026-12-05).
+  - Cooldown: 30 s after every successful use instead of Wathe's 10 s: a door pry and a vent hatch through the two
+    `mixin/trait` redirects (`CrowbarItemMixin`, `VentHatchBlockMixin`, which also apply Conscience's two minutes), a
+    window below; its nominal in `cooldown/provider/RoleItemCooldownNominals`. The Fiend Moment's exact 5 s still lands
+    last on doors and vents. A client on a server without the mod keeps Wathe's values.
+  - Windows (`data/sparkdlc/tags/block/crowbar_breakable_windows.json`: `#c:glass_blocks`, `#c:glass_panes` and
+    Wathe's hull, rhombus, rhombus hull, golden panel, privacy panel and culling glass) are mined with the crowbar in
+    the main hand while it is off cooldown: `PlayerEntityCrowbarWindowMixin` lifts the adventure-mode refusal,
+    `AbstractBlockCrowbarWindowMixin` sets the progress to vanilla glass under an iron pickaxe (the player's breaking
+    speed / glass hardness / 30; an iron pickaxe gets no bonus on glass), whatever the window's own hardness, and
+    `ServerPlayerInteractionManagerCrowbarWindowMixin` breaks it without drops and writes the cooldown (none in
+    creative). Right-click on a window is Wathe's (nothing). Wathe's train reset
+    (`GameFunctions.tryResetTrain`, a copy of the map's reset template area) puts broken windows back.
 - `item/staticrope/` and `entity/StaticRopeEntity`: static rope gear for every killer and Impostor (owner 2026-12-04).
   Numbers and pure geometry in `StaticRopeRules`, the server in `StaticRopeService`, the client in
   `client/item/staticrope/` (`PowerAscenderClient`, `StaticRopeEntityRenderer`).
@@ -3539,7 +3552,9 @@ Current build baseline:
     (`SparkTraitsApi.isEffectiveKiller`: killers without Conscience, and Impostors), from `ON_FINISH_INITIALIZE` like
     the Impostor pry tool; never sold. Held near a deployed rope (within 1.5 blocks of its axis), right-click clips the
     holder on; right-click again lets go (10-tick exact debounce cooldown). The server keeps the clipped set and lets go
-    when the rope is gone, the ascender leaves both hands, the holder drifts over 3 blocks off the axis, or the
+    when the rope is gone, the ascender leaves the inventory (owner 2026-12-05: once clipped it need not stay in a
+    hand, so the holder may switch to and use other items while hanging), the holder drifts over 3 blocks off the axis,
+    or the
     grappling hook's gates fail (`NinjaGrappleService.mayGrapple` / `isHeld`); it also keeps fall distance at zero and,
     through `mixin/item/staticrope/ServerPlayNetworkHandlerStaticRopeMixin`, holds vanilla's floating-kick counter at
     zero. The S2C `sparkdlc:static_rope_ascender` (rope entity id, -1 on release) goes to the holder only; its client

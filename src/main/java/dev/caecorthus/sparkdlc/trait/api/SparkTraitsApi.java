@@ -19,6 +19,7 @@ import dev.caecorthus.sparkdlc.trait.killer.KillerTraitService;
 import dev.caecorthus.sparkdlc.trait.killer.combat.CloseQuartersService;
 import dev.caecorthus.sparkdlc.trait.killer.combat.ForcedMeleeCooldownService;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.BluePoisonInteropService;
+import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceCrowbarService;
 import dev.caecorthus.sparkdlc.trait.killer.escape.LastEscapeService;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.item.ItemStack;
@@ -382,6 +383,16 @@ public final class SparkTraitsApi {
      */
     public static boolean isLastEscapeActive(PlayerEntity player) {
         return player != null && LastEscapeService.isActive(player);
+    }
+
+    /**
+     * The crowbar cooldown {@code player} takes after a successful use whose base is {@code baseTicks}: two minutes
+     * for a killer by original role with Conscience, {@code baseTicks} for everyone else. Both sides.
+     * {@code player} 成功使用撬棍后的冷却，基础值为 {@code baseTicks}：原始职业为杀手且带善良的玩家为两分钟，其他人为
+     * {@code baseTicks}。两端均可调用。
+     */
+    public static int crowbarCooldownTicks(PlayerEntity player, int baseTicks) {
+        return ConscienceCrowbarService.crowbarCooldownTicks(player, baseTicks);
     }
 
     public static boolean isKillerInteractionBlocked(PlayerEntity player) {

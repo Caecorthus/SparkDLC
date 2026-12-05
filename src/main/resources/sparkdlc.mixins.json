@@ -616,7 +616,10 @@
     "navigation.TaskNavigationPoiUpdatesMixin",
     "compat.noellesroles.NoellesNeutralMasterKeyRolesAccessor",
     "item.staticrope.ServerPlayNetworkHandlerStaticRopeMixin",
-    "item.noose.PlayerEntityNooseDismountMixin"
+    "item.noose.PlayerEntityNooseDismountMixin",
+    "item.crowbar.PlayerEntityCrowbarWindowMixin",
+    "item.crowbar.AbstractBlockCrowbarWindowMixin",
+    "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin"
   ],
   "injectors": {
     "defaultRequire": 1

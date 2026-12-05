@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.block.ScheduleBlock;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordItem;
+import dev.caecorthus.sparkdlc.item.crowbar.CrowbarRules;
 import dev.caecorthus.sparkdlc.item.defense.DefenseVialRules;
 import dev.caecorthus.sparkdlc.item.firepoker.FirePokerRules;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Rules;
@@ -50,10 +51,11 @@ import java.util.OptionalInt;
  * Nominal (full post-use) cooldowns of the items whose cooldown the mod's own roles write, plus the public NoellesRoles
  * item constants, keyed by registry id so the provider works before and after item registration. Initial round-start
  * cooldowns are not nominals. Items without a cooldown (traps, shells, stamps, Swordfish) are absent, the
- * Seeker car is exempt instead, and Wathe items fall through to Wathe's own table.
+ * Seeker car is exempt instead, and Wathe items fall through to Wathe's own table unless the mod rewrites their
+ * cooldown (the crowbar).
  * 本模组职业写入其冷却的物品与 NoellesRoles 公开物品常量的标准（使用后完整）冷却，按注册 id 索引，物品注册前后均可用。
  * 开局冷却不算标准冷却。没有冷却的物品（陷阱、弹壳、邮票、剑鱼）不在表内，搜寻者小车改为豁免，Wathe 物品回落到
- * Wathe 自身的表。
+ * Wathe 自身的表，除非本模组改写了其冷却（撬棍）。
  */
 final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
     @Override
@@ -160,6 +162,11 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             // Timetable pocket watch: the 25 s between two readings, shared with the timetable block.
             // 时刻表怀表：两次读数之间的 25 秒，与时刻表方块共用。
             entries.put(SparkDlcBlocks.SCHEDULE_WATCH_ID, ScheduleBlock.READ_COOLDOWN_TICKS);
+            // Wathe's crowbar (owner 2026-12-05): the mod writes 30 s after a door, vent or window in place of Wathe's
+            // 10 s, so its nominal is this one, not Wathe's table.
+            // Wathe 撬棍（所有者 2026-12-05）：本模组在撬门、撬通风口或砸窗后写入 30 秒以取代 Wathe 的 10 秒，因此标准冷却
+            // 取此值，而非 Wathe 的表。
+            entries.put(Identifier.of("wathe", "crowbar"), CrowbarRules.COOLDOWN_TICKS);
             // NoellesRoles items: public constants of the pinned 1.7.6 jar, plus the master key, which both
             // NoellesRoles (literal) and the Insider door path write as 200 ticks. The timed bomb stays exempt in
             // the cooldown core itself (ItemCooldownCatalog; Bomber pass gate).

@@ -1,4 +1,10 @@
 {
+  "hud.sparkdlc.map_intro.unknown_map": "Unnamed map",
+  "hud.sparkdlc.map_intro.description_unknown": "No description has been provided for this map.",
+  "hud.sparkdlc.map_intro.mode": "Current mode: %s",
+  "hud.sparkdlc.map_intro.players": "Starting players: %s",
+  "hud.sparkdlc.map_intro.jump_allowed": "Jumping allowed",
+  "hud.sparkdlc.map_intro.jump_disabled": "Jumping disabled",
   "hud.sparkdlc.stowaway.shield_layers": "Psycho shield: %s",
   "hud.sparkdlc.stowaway.camouflaged": "Camouflaged · %s",
   "hud.sparkdlc.stowaway.manual_unavailable": "Camouflage unavailable",

@@ -117,6 +117,8 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         registerRoleKitVoiceRules(registration);
         registerTraitVoiceRules(registration);
         registerOwnRoleVoiceRules(registration);
+        // Speaking-player HUD, appended last: lowest-priority observers that never cancel, so no earlier handler moves.
+        // 说话玩家列表，追加在最后：最低优先级且从不取消的观察者，因此更早的处理器位置都不变。
         dev.caecorthus.sparkdlc.voice.hud.SpeakerVoiceObserver.register(registration);
         ClientVoiceReceivers.registerSpeakerHudOnClient(registration);
         VoicechatPlugin.super.registerEvents(registration);

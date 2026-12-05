@@ -11,7 +11,12 @@ import de.maxhenkel.voicechat.api.packets.SoundPacket;
 import java.util.UUID;
 import net.minecraft.util.math.Vec3d;
 
-/** Observes final per-recipient routing without cancelling, duplicating or changing any audio. Loaded only with SVC. */
+/**
+ * Observes final per-recipient routing at the lowest priority, after every rule that may cancel a packet, without
+ * cancelling, duplicating or changing any audio. Loaded only with Simple Voice Chat.
+ * 以最低优先级观察最终的逐接收者路由（在所有可能取消语音包的规则之后），不取消、不复制、不改变任何音频。仅在安装
+ * Simple Voice Chat 时加载。
+ */
 public final class SpeakerVoiceObserver {
     private SpeakerVoiceObserver() { }
 

@@ -145,6 +145,8 @@ public final class SparkDLC implements ModInitializer {
         // 任务导航（仅本人可见的路线引导）：其 tick、对局、玩家与方块更新监听器，追加在最后，所有更早的监听器位置不变；
         // 它不挂接任何先于它运行的东西。
         TaskNavigationService.register();
+        // Speaking-player HUD (who the listener hears): its tick and stop listeners, appended after task navigation.
+        // 说话玩家列表（听者正在听见谁）：其 tick 与停服监听器，追加在任务导航之后。
         dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityService.register();
     }
 

@@ -7,7 +7,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Joins authorised channel identities with recent decoded audio; a roster alone never makes a HUD row. */
+/**
+ * Joins authorised channel identities with recent decoded audio; a roster alone never makes a HUD row.
+ * 把服务端授权的频道身份与最近实际解码的音频对应起来；仅有名单绝不会生成列表行。
+ */
 public final class SpeakerActivityTracker {
     private static final long AUDIO_LIFETIME_MS = 300;
     private static final long ROSTER_LIFETIME_MS = 1500;

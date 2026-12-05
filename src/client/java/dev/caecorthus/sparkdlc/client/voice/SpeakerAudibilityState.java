@@ -4,7 +4,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Immutable OpenAL observations, consumed on the render thread without accessing the sound context there. */
+/**
+ * Immutable OpenAL observations, consumed on the render thread without accessing the sound context there.
+ * 不可变的 OpenAL 观察结果，在渲染线程上读取，且不在那里访问声音上下文。
+ */
 public final class SpeakerAudibilityState {
     // Speech itself expires after 300ms in the tracker; keep its acoustic permission through the 220ms exit fade.
     private static final long PLAYBACK_MS = 650;

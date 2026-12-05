@@ -13,7 +13,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.lwjgl.openal.AL10;
 
-/** Observes decoded incoming audio after existing effects. Never changes PCM, playback, volume or routing. */
+/**
+ * Observes decoded incoming audio after the existing effects. Never changes PCM, playback, volume or routing.
+ * 在现有效果之后观察解码后的传入音频。从不改变 PCM、播放、音量或路由。
+ */
 public final class SpeakerVoiceReceiver {
     private static final Map<UUID, SpeakerActivityTracker.Audio> PENDING = new ConcurrentHashMap<>();
 

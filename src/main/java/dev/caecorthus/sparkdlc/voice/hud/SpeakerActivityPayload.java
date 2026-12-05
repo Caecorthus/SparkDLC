@@ -10,7 +10,13 @@ import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.util.Identifier;
 
-/** Per-listener identities for audio channels that actually passed the existing voice routing filters. */
+/**
+ * S2C, sent to one listener: the apparent identities of the voice channels that actually passed the existing voice
+ * routing filters for that listener. {@code speaker} is the entity Simple Voice Chat already names in its own packets;
+ * {@code appearance} is the identity to show (a disguise when one is active). At most {@link #MAX_ENTRIES} rows.
+ * 服务端发往单个听者：对该听者真正通过现有语音路由过滤的语音频道及其表面身份。{@code speaker} 是 Simple Voice Chat
+ * 自己的包里本就带有的实体；{@code appearance} 是要显示的身份（伪装生效时为伪装对象）。最多 {@link #MAX_ENTRIES} 行。
+ */
 public record SpeakerActivityPayload(Identifier world, List<Entry> entries) implements CustomPayload {
     public static final byte PROXIMITY = 0, RADIO = 1, GROUP = 2;
     public static final int MAX_ENTRIES = 64;

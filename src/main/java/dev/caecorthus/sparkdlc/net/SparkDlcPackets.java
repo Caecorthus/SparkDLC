@@ -141,6 +141,8 @@ public final class SparkDlcPackets {
         // Task navigation: the owner's B toggle and the private route snapshot sent back only to that player.
         // 任务导航：本人的 B 键开关，以及只发回给该玩家的私有路线快照。
         TaskNavigationPackets.register();
+        // Speaking-player HUD: the per-listener list of audible, identifiable speakers (S2C only).
+        // 说话玩家列表：逐听者发送的可听见且可识别的说话者列表（仅服务端到客户端）。
         PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityPayload.ID,
                 dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityPayload.CODEC);
     }

@@ -52,6 +52,7 @@ public final class SparkDlcClientConfig {
     private boolean suppressScavengerBlood = true;
     /** The round-start role card (client.hud.rolecard). / 开局身份卡（client.hud.rolecard）。 */
     private boolean roleCard = true;
+    /** The speaking-player list (client.hud.voice); absent in older files, so on. / 说话玩家列表（client.hud.voice）；旧文件中没有该项，即开启。 */
     private boolean voiceSpeakerHud = true;
     /** How the BEAR smoke is drawn (client.role.civilian.bear.smoke). / BEAR 烟雾的绘制方式（client.role.civilian.bear.smoke）。 */
     private SmokeRendering smokeRendering = SmokeRendering.AUTO;

@@ -5,7 +5,10 @@ import net.fabricmc.loader.api.FabricLoader;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.openal.EXTThreadLocalContext;
 
-/** Read-only bridge from the sound thread's final OpenAL settings to the speaking HUD. */
+/**
+ * Read-only bridge from the sound thread's final OpenAL settings to the speaking HUD.
+ * 把声音线程上最终的 OpenAL 设置只读地交给说话玩家列表。
+ */
 public final class SpeakerAudibility {
     private static final boolean PHYSICS_PRESENT = FabricLoader.getInstance().isModLoaded("sound_physics_remastered");
     private static final SpeakerAudibilityState STATE = new SpeakerAudibilityState();

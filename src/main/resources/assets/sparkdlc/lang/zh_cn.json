@@ -1,4 +1,10 @@
 {
+  "hud.sparkdlc.map_intro.unknown_map": "未命名地图",
+  "hud.sparkdlc.map_intro.description_unknown": "这张地图暂未提供介绍。",
+  "hud.sparkdlc.map_intro.mode": "当前模式：%s",
+  "hud.sparkdlc.map_intro.players": "本局参赛人数：%s 人",
+  "hud.sparkdlc.map_intro.jump_allowed": "本局允许跳跃",
+  "hud.sparkdlc.map_intro.jump_disabled": "本局禁止跳跃",
   "hud.sparkdlc.stowaway.shield_layers": "疯魔护盾 %s 层",
   "hud.sparkdlc.stowaway.camouflaged": "已变色 · %s",
   "hud.sparkdlc.stowaway.manual_unavailable": "暂时无法变色",

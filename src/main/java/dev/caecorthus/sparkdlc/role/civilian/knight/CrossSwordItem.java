@@ -49,9 +49,11 @@ public final class CrossSwordItem extends Item {
     }
 
     /**
-     * Gray {@code .tooltip.lineN} lines after the name (the item style of the mod's own roles); the hold wording
-     * follows Wathe's knife tooltip.
-     * 名称后的灰色 {@code .tooltip.lineN} 说明（本模组自有职业的物品样式）；蓄力措辞沿用 Wathe 小刀提示。
+     * Gray {@code .tooltip.lineN} lines after the name (the item style of the mod's own roles). The hold time in the
+     * text is the real {@link #MIN_HOLD_TICKS} (about half a second), not the "one second" of Wathe's knife tooltip,
+     * which states the same 11-tick threshold loosely.
+     * 名称后的灰色 {@code .tooltip.lineN} 说明（本模组自有职业的物品样式）。文中的蓄力时长按实际的
+     * {@link #MIN_HOLD_TICKS}（约半秒）写，而不是 Wathe 小刀提示里的“一秒”：后者对同一个 11 tick 门槛的说法并不精确。
      */
     @Override
     public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {

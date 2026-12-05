@@ -1465,7 +1465,7 @@
   "hud.sparkdlc.magician.idle": "当前选择玩家：%s；按 %s 键以进行录制",
   "item.sparkdlc.ceremonial_sword": "仪礼剑",
   "item.sparkdlc.cross_sword": "十字剑",
-  "item.sparkdlc.cross_sword.tooltip.line1": "右键蓄力一秒，松手刺杀目标",
+  "item.sparkdlc.cross_sword.tooltip.line1": "右键蓄力约半秒，松手刺杀目标",
   "item.sparkdlc.cross_sword.tooltip.line2": "无冷却，攻击可击退玩家",
   "item.sparkdlc.cross_sword.tooltip.line3": "附言：仅允许在决斗中使用右键击杀对手",
   "item.sparkdlc.fire_poker": "烧火棍",

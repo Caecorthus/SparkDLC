@@ -33,6 +33,7 @@
     "round.mapreset.CommandManagerMapResetMixin",
     "round.mapreset.GameFunctionsMapResetMixin",
     "round.mapreset.MapVotingComponentMapResetMixin",
+    "round.mapcontrol.MapVotingComponentMapControlMixin",
     "faction.FactionRoleAssignmentMixin",
     "faction.nativefaction.FactionEnumAccessor",
     "faction.nativefaction.FactionEnumExtensionMixin",

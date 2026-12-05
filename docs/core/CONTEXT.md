@@ -108,6 +108,11 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   order and block flags of Wathe's `GameFunctions.tryResetTrain`, but spends at
   most 8 ms of server time per tick. One reset runs at a time; other starts are
   refused while it runs.
+- **Closed map**: a map of Wathe's map registry that an administrator turned
+  off with `/sparkdlc:mapControl <map> off` (node `sparkdlc.command.admin`,
+  op level 2 by default). It never enters a map vote, so it can be neither
+  voted for, drawn by the roulette, nor picked as the only eligible map.
+  `/sparkdlc:mapControl` alone lists every map with its state.
 - **Prepared map**: a world whose lobby map reset finished and whose reset
   template area and paste offset still equal the ones that reset copied. A
   start on a prepared world goes straight to Wathe, whose start-of-round copy
@@ -464,6 +469,17 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   is done) or `100` (complete, held about 3 s, then `-1`). A failed or aborted
   reset goes straight to `-1`. Clients draw it as a lobby HUD line at the top
   of the screen, never during a round.
+- Map control component id: `sparkdlc:map_control` (scoreboard, saved, never
+  synced): the set of closed map ids, kept even when a datapack stops
+  registering one (`on` still clears it). An `@Inject` before the second
+  `List.size` of `MapVotingComponent.startVoting` (the vote-count array; the
+  first counts players) moves closed maps from `availableMaps` to
+  `unavailableMaps` with the reason `sparkdlc.map_closed`, so Wathe's empty-list
+  cancel and single-map finalize see the filtered list. The reason has no `:`,
+  which Wathe's vote screen would parse as a player-count reason; a client
+  mixin on `MapVotingScreen.parseUnavailableReason` shows
+  `gui.sparkdlc.map_voting.unavailable.closed`, and a client without it shows
+  Wathe's generic "unavailable". A change applies from the next vote.
 - The lobby map reset is triggered at `GameFunctions.startGame` HEAD, before
   Wathe stores the mode, effect or time. Wathe calls it only from the
   auto-start countdown reaching zero, `/wathe:start` and the train horn. A

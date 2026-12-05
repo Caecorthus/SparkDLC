@@ -87,7 +87,8 @@
       "dev.caecorthus.sparkdlc.role.killer.phantom.PhantomInvisibilityGameTest",
       "dev.caecorthus.sparkdlc.item.staticrope.StaticRopeGameTest",
       "dev.caecorthus.sparkdlc.item.noose.NooseGameTest",
-      "dev.caecorthus.sparkdlc.role.neutral.koko.KokoRulesGameTest"
+      "dev.caecorthus.sparkdlc.role.neutral.koko.KokoRulesGameTest",
+      "dev.caecorthus.sparkdlc.gametest.MapControlGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

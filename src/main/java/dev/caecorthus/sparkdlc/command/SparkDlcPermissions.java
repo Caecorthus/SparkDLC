@@ -17,8 +17,9 @@ import java.util.function.Predicate;
 public final class SparkDlcPermissions {
     public static final int DEFAULT_COMMAND_LEVEL = 2;
     /**
-     * The administrator tools: {@code /sparkdlc:clearCooldown}, the task and sanity commands, anti-fast-round.
-     * 管理工具：{@code /sparkdlc:clearCooldown}、任务与理智命令、防速通。
+     * The administrator tools: {@code /sparkdlc:clearCooldown}, the task and sanity commands, anti-fast-round,
+     * {@code /sparkdlc:mapControl}.
+     * 管理工具：{@code /sparkdlc:clearCooldown}、任务与理智命令、防速通、{@code /sparkdlc:mapControl}。
      */
     public static final String COMMAND_ADMIN = "sparkdlc.command.admin";
     public static final String COMMAND_SET_MANA = "sparkdlc.command.setmana";

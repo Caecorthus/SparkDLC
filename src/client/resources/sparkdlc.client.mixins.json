@@ -481,7 +481,8 @@
     "item.noose.NooseMountMessageMixin",
     "item.noose.NooseStrangleHudFallbackMixin",
     "item.noose.NooseHangedBodyPoseMixin",
-    "voice.SpeakerSoundPhysicsMixin"
+    "voice.SpeakerSoundPhysicsMixin",
+    "round.mapcontrol.MapVotingScreenMapControlMixin"
   ],
   "injectors": {
     "defaultRequire": 1

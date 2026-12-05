@@ -28,6 +28,7 @@ public final class SparkDlcClientConfig {
     private static final String ROLE_CARD = "roleCard";
     private static final String VOICE_SPEAKER_HUD = "voiceSpeakerHud";
     private static final String SMOKE_RENDERING = "smokeRendering";
+    private static final String GUN_FIRE_BUTTON = "gunFireButton";
     /**
      * Every key of the settings file this model reads or writes, the retired single {@code eventSoundVolume}
      * included (read, never written back). The file's other keys belong to other client features
@@ -38,7 +39,7 @@ public final class SparkDlcClientConfig {
     public static final Set<String> KEYS = Set.of(INSTINCT_KEY_MODE, EVENT_SOUND_VOLUME, EVENT_SOUND_VOLUMES,
             GUIDEBOOK_DECOR, GUIDEBOOK_FOLIAGE, EVENT_SOUND_MASTER_VOLUME, COLLAPSED_SETTINGS_GROUPS,
             CHARGE_INDICATOR_STYLE, NOELLES_CREATIVE_ENTRIES, BLOOD_APPEARANCE, SUPPRESS_SCAVENGER_BLOOD, ROLE_CARD,
-            SMOKE_RENDERING, VOICE_SPEAKER_HUD);
+            SMOKE_RENDERING, VOICE_SPEAKER_HUD, GUN_FIRE_BUTTON);
 
     private InstinctKeyMode instinctKeyMode = InstinctKeyMode.HOLD;
     private GuidebookDecor guidebookDecor = GuidebookDecor.MEDIUM;
@@ -56,6 +57,11 @@ public final class SparkDlcClientConfig {
     private boolean voiceSpeakerHud = true;
     /** How the BEAR smoke is drawn (client.role.civilian.bear.smoke). / BEAR 烟雾的绘制方式（client.role.civilian.bear.smoke）。 */
     private SmokeRendering smokeRendering = SmokeRendering.AUTO;
+    /**
+     * Which mouse button fires the guns of {@code sparkdlc:fire_button_guns} (client.item.pistol.PistolLeftClick).
+     * {@code sparkdlc:fire_button_guns} 中的枪用哪个鼠标键开火（client.item.pistol.PistolLeftClick）。
+     */
+    private GunFireButton gunFireButton = GunFireButton.RIGHT;
 
     private SparkDlcClientConfig() {
         setAllEventSoundVolumes(1.0D);
@@ -108,6 +114,9 @@ public final class SparkDlcClientConfig {
         if (json.has(SMOKE_RENDERING) && json.get(SMOKE_RENDERING).isJsonPrimitive()) {
             config.setSmokeRendering(SmokeRendering.fromSerialized(json.get(SMOKE_RENDERING).getAsString()));
         }
+        if (json.has(GUN_FIRE_BUTTON) && json.get(GUN_FIRE_BUTTON).isJsonPrimitive()) {
+            config.setGunFireButton(GunFireButton.fromSerialized(json.get(GUN_FIRE_BUTTON).getAsString()));
+        }
         if (json.has(GUIDEBOOK_FOLIAGE) && json.get(GUIDEBOOK_FOLIAGE).isJsonPrimitive()
                 && json.get(GUIDEBOOK_FOLIAGE).getAsJsonPrimitive().isBoolean()) {
             config.setGuidebookFoliage(json.get(GUIDEBOOK_FOLIAGE).getAsBoolean());
@@ -154,6 +163,7 @@ public final class SparkDlcClientConfig {
         json.addProperty(ROLE_CARD, roleCard);
         json.addProperty(VOICE_SPEAKER_HUD, voiceSpeakerHud);
         json.addProperty(SMOKE_RENDERING, smokeRendering.serializedName());
+        json.addProperty(GUN_FIRE_BUTTON, gunFireButton.serializedName());
         JsonArray collapsed = new JsonArray();
         collapsedSettingsGroups.forEach(collapsed::add);
         json.add(COLLAPSED_SETTINGS_GROUPS, collapsed);
@@ -198,6 +208,14 @@ public final class SparkDlcClientConfig {
 
     public void setSmokeRendering(SmokeRendering smokeRendering) {
         this.smokeRendering = smokeRendering == null ? SmokeRendering.AUTO : smokeRendering;
+    }
+
+    public GunFireButton gunFireButton() {
+        return gunFireButton;
+    }
+
+    public void setGunFireButton(GunFireButton gunFireButton) {
+        this.gunFireButton = gunFireButton == null ? GunFireButton.RIGHT : gunFireButton;
     }
 
     public InstinctKeyMode instinctKeyMode() {
@@ -342,6 +360,51 @@ public final class SparkDlcClientConfig {
                 }
             }
             return AUTO;
+        }
+
+        public String serializedName() {
+            return serializedName;
+        }
+
+        @Override
+        public int getId() {
+            return id;
+        }
+
+        @Override
+        public String getTranslationKey() {
+            return translationKey;
+        }
+    }
+
+    /**
+     * The mouse button that fires the guns of {@code sparkdlc:fire_button_guns}: {@link #RIGHT}, the use key as in
+     * Wathe (the default; owner 2026-12-05), or {@link #LEFT}, the attack key. A client-side choice of input only: the
+     * shot is the same item use either way, so the server neither knows nor cares.
+     * {@code sparkdlc:fire_button_guns} 中的枪用哪个鼠标键开火：{@link #RIGHT} 即与 Wathe 相同的使用键（默认；所有者
+     * 2026-12-05），{@link #LEFT} 即攻击键。仅是客户端的输入选择：两种方式下开枪都是同一次物品使用，服务端既不知道也不关心。
+     */
+    public enum GunFireButton implements TranslatableOption {
+        RIGHT(0, "right", "option.sparkdlc.gun_fire_button.right"),
+        LEFT(1, "left", "option.sparkdlc.gun_fire_button.left");
+
+        private final int id;
+        private final String serializedName;
+        private final String translationKey;
+
+        GunFireButton(int id, String serializedName, String translationKey) {
+            this.id = id;
+            this.serializedName = serializedName;
+            this.translationKey = translationKey;
+        }
+
+        public static GunFireButton fromSerialized(String serializedName) {
+            for (GunFireButton value : values()) {
+                if (value.serializedName.equals(serializedName)) {
+                    return value;
+                }
+            }
+            return RIGHT;
         }
 
         public String serializedName() {

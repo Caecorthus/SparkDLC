@@ -14,10 +14,11 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
- * Which items fire with the left button (owner 2026-12-03, {@code sparkdlc:pistols}): exactly the handguns, and none of
- * the long guns, launchers or the two stun-dart guns, which keep their own input.
- * 哪些物品用左键开火（所有者 2026-12-03，{@code sparkdlc:pistols}）：恰好是各把手枪；长枪、发射器与两把飞镖枪都不在其中，
- * 它们保持各自的输入。
+ * Which items take the player's chosen gun fire button (owner 2026-12-05, {@code sparkdlc:fire_button_guns}): exactly
+ * the handguns ({@code sparkdlc:pistols}) and the double-barrel shotgun, and none of the scoped rifles, the M16A4, the
+ * launchers or the two stun-dart guns, which keep their own input.
+ * 哪些物品采用玩家所选的开枪键（所有者 2026-12-05，{@code sparkdlc:fire_button_guns}）：恰好是各把手枪
+ * （{@code sparkdlc:pistols}）与双管猎枪；开镜步枪、M16A4、发射器与两把飞镖枪都不在其中，它们保持各自的输入。
  */
 public final class PistolsGameTest implements FabricGameTest {
     private static final Set<String> PISTOLS = Set.of(
@@ -30,6 +31,8 @@ public final class PistolsGameTest implements FabricGameTest {
             "sparkdlc:savior_pistol",
             "sparkdlc:sphinx_hao_hand_gun",
             "sparkdlc:gun_of_benevolence");
+
+    private static final String SHOTGUN = "sparkdlc:double_barrel_shotgun";
 
     private static final List<String> NOT_PISTOLS = List.of(
             "sparkdlc:double_barrel_shotgun",
@@ -56,6 +59,25 @@ public final class PistolsGameTest implements FabricGameTest {
             test.assertFalse(Pistols.isPistol(new ItemStack(Registries.ITEM.get(identifier))), id + " is no pistol");
         }
         test.assertFalse(Pistols.isPistol(ItemStack.EMPTY), "an empty hand holds no pistol");
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theFireButtonTagHoldsThePistolsAndTheShotgun(TestContext test) {
+        Set<String> expected = new TreeSet<>(PISTOLS);
+        expected.add(SHOTGUN);
+        Set<String> tagged = Registries.ITEM.stream()
+                .filter(item -> Pistols.takesFireButton(new ItemStack(item)))
+                .map(item -> Registries.ITEM.getId(item).toString())
+                .collect(Collectors.toCollection(TreeSet::new));
+        test.assertTrue(tagged.equals(expected), "sparkdlc:fire_button_guns is " + tagged);
+        for (String id : NOT_PISTOLS) {
+            if (!id.equals(SHOTGUN)) {
+                test.assertFalse(Pistols.takesFireButton(new ItemStack(Registries.ITEM.get(Identifier.of(id)))),
+                        id + " keeps its own input");
+            }
+        }
+        test.assertFalse(Pistols.takesFireButton(ItemStack.EMPTY), "an empty hand takes no fire button");
         test.complete();
     }
 }

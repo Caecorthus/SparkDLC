@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
  *   <li>Base gun: 15 s between shots, the revolver's 30-block reach, 6 chambers, 3 s to load each round.
  *   / 基础：开火冷却 15 秒，射程与左轮相同（30 格），6 发弹巢，每发装填 3 秒。</li>
  *   <li>Long barrel (100): +50% reach and one extra attack, but the trigger must be held 0.2 s.
- *   / 长枪管（100）：射程 +50%，额外造成一次攻击，但须按住左键 0.2 秒才开火。</li>
+ *   / 长枪管（100）：射程 +50%，额外造成一次攻击，但须按住右键 0.2 秒才开火。</li>
  *   <li>Short barrel (100): +15% movement speed in hand, -25% shot cooldown, -70% reach.
  *   / 短枪管（100）：手持移速 +15%，开火冷却 -25%，射程 -70%。</li>
  *   <li>Speed grip (50): +25% movement speed in hand. Reload grip (75): -30% shot cooldown (owner: the shot cooldown,

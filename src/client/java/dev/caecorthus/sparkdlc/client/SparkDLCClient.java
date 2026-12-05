@@ -1081,9 +1081,10 @@ public final class SparkDLCClient implements ClientModInitializer {
     }
 
     /**
-     * The pistol left click's latch tick and its resets ({@code client.item.pistol}, 2026-12-03). Appended last: it adds
+     * The gun left click's latch tick and its resets ({@code client.item.pistol}, 2026-12-03; since 2026-12-05 only for
+     * a player who chose the left fire button). Appended last: it adds
      * one end-of-tick listener and a disconnect and a join listener, and every earlier registration keeps its place.
-     * 手枪左键的闸门刻处理及其重置（{@code client.item.pistol}，2026-12-03）。追加在最后：它只新增一个 tick 结束监听器、一个断开
+     * 枪械左键的闸门刻处理及其重置（{@code client.item.pistol}，2026-12-03；自 2026-12-05 起只对选择左键开火的玩家生效）。追加在最后：它只新增一个 tick 结束监听器、一个断开
      * 连接监听器与一个加入监听器，之前的每项注册都保持原位。
      */
     private static void registerPistolLeftClick() {

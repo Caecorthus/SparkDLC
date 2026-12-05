@@ -5789,8 +5789,9 @@ owns the attack exactly as `DeathRayClientHooks.tryFire` decides (`ownsAttack`: 
 handler, active ray); releases keep vanilla's remap (`client/mixin/role/neutral/murderouswitch/DeathRayMacControlClickMixin`, `client/input`).
 The ray's server never checks the held item, so it needs no slot flush.
 So on macOS, while the ray is active, a Ctrl + click (sprinting or not) fires the ray instead of using the held item
-(knife); a real right-click still uses it. Pistols fire on the left click since 2026-12-03 (`client.item.pistol`), so
-with one in the main hand a click fires both the ray and the pistol, as with the AXMC and the launcher.
+(knife, revolver); a real right-click still uses it. A player who set the gun fire button to the left
+(`client.item.pistol`) fires a pistol or the shotgun in the main hand on the left click, so for them a click fires both
+the ray and the gun, as with the AXMC and the launcher.
 Perfumer state uses the separate owner-only `sparkdlc:perfumer_player`
 component so its target lists are never added to the shared player packet.
 Prophet state lives in the separate owner-only `sparkdlc:prophet_player`

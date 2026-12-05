@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.client.scope.ScopeSettingsEditor;
 import dev.caecorthus.sparkdlc.config.BloodAppearance;
 import dev.caecorthus.sparkdlc.config.ChargeIndicatorStyle;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GuidebookDecor;
+import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GunFireButton;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.InstinctKeyMode;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.SmokeRendering;
 import dev.caecorthus.sparkdlc.sound.EventSoundGroup;
@@ -67,6 +68,18 @@ public final class SparkDlcSettingsPages {
                 SparkDlcClientSettings::setInstinctKeyMode,
                 InstinctKeyMode.HOLD,
                 mode -> Text.translatable(mode.getTranslationKey()));
+        ChoiceOption<GunFireButton> fireButton = new ChoiceOption<GunFireButton>(
+                "gun_fire_button",
+                Text.translatable("option.sparkdlc.gun_fire_button"),
+                Text.translatable("option.sparkdlc.gun_fire_button.description"),
+                OWN,
+                SparkDlcClientSettings.STORE,
+                List.of(GunFireButton.values()),
+                SparkDlcClientSettings::gunFireButton,
+                SparkDlcClientSettings::setGunFireButton,
+                GunFireButton.RIGHT,
+                button -> Text.translatable(button.getTranslationKey()))
+                .describeValues(button -> Text.translatable(button.getTranslationKey() + ".description"));
         ChoiceOption<GuidebookDecor> decor = new ChoiceOption<>(
                 "guidebook_decor",
                 Text.translatable("option.sparkdlc.guidebook_decor"),
@@ -109,7 +122,7 @@ public final class SparkDlcSettingsPages {
                 true);
         return new SettingsPage(GENERAL, Text.translatable("screen.sparkdlc.settings.page.general"), List.of(
                 new SettingsPage.Group("controls", Text.translatable("screen.sparkdlc.settings.group.controls"),
-                        List.of(instinct)),
+                        List.of(instinct, fireButton)),
                 new SettingsPage.Group("role_card", Text.translatable("screen.sparkdlc.settings.group.role_card"),
                         List.of(roleCard)),
                 new SettingsPage.Group("voice", Text.translatable("screen.sparkdlc.settings.group.voice"),

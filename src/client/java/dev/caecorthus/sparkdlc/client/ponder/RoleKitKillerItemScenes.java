@@ -584,13 +584,13 @@ final class RoleKitKillerItemScenes {
      * SerialPistolInventoryRules and the slot/drop guards; Wathe PlayerPsychoComponent): when a NoellesRoles Serial
      * Killer starts psycho mode (bought in the killer shop), there is no bat: the serial pistol goes into a free hotbar
      * slot and the left pistol into the off hand (refused if the off hand is full or no hotbar slot is free); the
-     * psycho skin, scrambled name and shield are Wathe's as usual. A left-click shoots the player in the crosshair up
+     * psycho skin, scrambled name and shield are Wathe's as usual. A right-click shoots the player in the crosshair up
      * to 30 blocks, line of sight required, killing with the revolver's sound and flash; each pistol cools down 2 s on
-     * its own, and while the main one cools a left-click fires the left one, so two shots every 2 s. The pistols are
+     * its own, and while the main one cools a right-click fires the left one, so two shots every 2 s. The pistols are
      * locked in their slots and taken away when psycho ends. Both are visible in hand, both arms levelled.
      * 连环杀手的疯魔手枪：NoellesRoles 连环杀手开启疯魔模式（在杀手商店购买）时不再拿球棒：连环手枪放进快捷栏空位，左持手枪放进
-     * 副手（副手有东西或快捷栏没空位时开不了）；疯魔皮肤、乱码名字和护盾照旧由 Wathe 提供。左键射击准星里 30 格内的玩家，需要
-     * 视线，命中即死，有左轮的枪声和枪口火光；两把枪各自冷却 2 秒，主手枪冷却时左键改由左手枪开火，所以每 2 秒能开两枪。两把枪
+     * 副手（副手有东西或快捷栏没空位时开不了）；疯魔皮肤、乱码名字和护盾照旧由 Wathe 提供。右键射击准星里 30 格内的玩家，需要
+     * 视线，命中即死，有左轮的枪声和枪口火光；两把枪各自冷却 2 秒，主手枪冷却时右键改由左手枪开火，所以每 2 秒能开两枪。两把枪
      * 锁在槽位里，疯魔结束时被收走。两把枪拿在手里都看得见，两只手臂都端平。
      */
     static void serialPistols(SceneBuilder scene, SceneBuildingUtil util) {
@@ -621,21 +621,21 @@ final class RoleKitKillerItemScenes {
                 Text.literal("urscrewed").formatted(Formatting.OBFUSCATED, Formatting.DARK_RED));
         SceneCaptions.keyframeCaption(scene, 90, "主手【连环手枪】、副手【连环左持手枪】；疯魔皮肤、乱码名字和护盾照旧");
         scene.idle(100);
-        scene.overlay().showControls(spot.add(0, 2.6, 0), Pointing.DOWN, 20).leftClick().withItem(pistol);
+        scene.overlay().showControls(spot.add(0, 2.6, 0), Pointing.DOWN, 20).rightClick().withItem(pistol);
         scene.idle(5);
         WatheItemScenes.shoot(scene, killer, muzzle(spot, SCREEN_RIGHT, -0.12), firstSpot.add(0, 0.9, 0));
         Actors.fall(scene, first);
-        SceneCaptions.keyframeCaption(scene, 73, "左键开枪，射程 30 格，打中一般当场死亡；隔墙打不到人");
+        SceneCaptions.keyframeCaption(scene, 73, "右键开枪，射程 30 格，打中一般当场死亡；隔墙打不到人");
         scene.idle(10);
         float towardSecond = facing(spot, secondSpot);
         Actors.turn(scene, killer, towardSecond);
         scene.idle(5);
-        scene.overlay().showControls(spot.add(0, 2.6, 0), Pointing.DOWN, 20).leftClick().withItem(leftPistol);
+        scene.overlay().showControls(spot.add(0, 2.6, 0), Pointing.DOWN, 20).rightClick().withItem(leftPistol);
         scene.idle(5);
         WatheItemScenes.shoot(scene, killer, muzzle(spot, towardSecond, 0.12), secondSpot.add(0, 0.9, 0));
         Actors.fall(scene, second);
         scene.idle(60);
-        SceneCaptions.keyframeCaption(scene, 90, "主手枪冷却时再按左键，自动改用副手枪开火；两把枪各自冷却，一般 2 秒");
+        SceneCaptions.keyframeCaption(scene, 90, "主手枪冷却时再按右键，自动改用副手枪开火；两把枪各自冷却，一般 2 秒");
         scene.idle(100);
         SceneCaptions.caption(scene, 90, "疯魔期间两把枪锁在槽位里：丢不掉、移不走，也切换不了别的物品");
         scene.idle(100);

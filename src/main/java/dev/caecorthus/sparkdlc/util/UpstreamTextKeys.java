@@ -27,17 +27,9 @@ public final class UpstreamTextKeys {
     /** NoellesRoles roles whose welcome goal line the mod rewrites. / 开局目标句由本模组改写的 NoellesRoles 身份。 */
     private static final Set<String> RETUNED_GOAL_ROLES =
             Set.of("assassin", "bodyguard", "demon_hunter", "pathogen", "undercover");
-    /**
-     * Upstream key to the mod's key: the reworked Bodyguard's letter line, and Wathe's revolver and derringer tooltips,
-     * which say right-click although the pistols fire on left click since 2026-12-03 (client
-     * {@code mixin.wathe.WatheGunTooltipKeyMixin}).
-     * 上游键到本模组的键：重做后保镖的信件附言，以及 Wathe 左轮与德林加的物品提示（它们写着右键，而手枪自 2026-12-03 起改为左键
-     * 开枪；见客户端 {@code mixin.wathe.WatheGunTooltipKeyMixin}）。
-     */
+    /** Upstream key to the mod's key: the reworked Bodyguard's letter line. / 上游键到本模组的键：重做后保镖的信件附言。 */
     private static final Map<String, String> RETUNED_KEYS = Map.of(
-            "tip.letter.bodyguard.tooltip2", "tip.letter.sparkdlc.bodyguard.tooltip2",
-            "item.wathe.revolver.tooltip", "tip.sparkdlc.wathe_revolver.tooltip",
-            "item.wathe.derringer.tooltip", "tip.sparkdlc.wathe_derringer.tooltip"
+            "tip.letter.bodyguard.tooltip2", "tip.letter.sparkdlc.bodyguard.tooltip2"
     );
 
     private UpstreamTextKeys() {

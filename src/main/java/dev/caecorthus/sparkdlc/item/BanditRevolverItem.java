@@ -64,7 +64,10 @@ public final class BanditRevolverItem extends RevolverItem {
      * 客户端部分，由客户端初始化器安装；专用服务端上为 null。
      */
     public interface ClientBridge {
-        /** The revolver's use from the main hand, made by the pistol left click. / 主手左轮的使用，由手枪左键做出。 */
+        /**
+         * The revolver's use from the main hand, made by the chosen gun fire button (right click by default).
+         * 主手左轮的使用，由所选开枪键做出（默认右键）。
+         */
         void use(PlayerEntity user, ItemStack stack);
 
         /** Empty-cursor right-click on the revolver in the inventory. / 在背包中空手右键左轮。 */

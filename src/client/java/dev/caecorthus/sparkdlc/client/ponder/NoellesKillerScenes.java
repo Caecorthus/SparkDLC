@@ -1720,7 +1720,7 @@ final class NoellesKillerScenes {
         scene.idle(10);
         Actors.walk(scene, passenger, new Vec3d(0.8, 0, -0.8), 20);
         scene.idle(25);
-        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).leftClick().withItem(revolver);
+        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).rightClick().withItem(revolver);
         scene.idle(15);
         WatheItemScenes.shoot(scene, cop, new Vec3d(5.2, 2.05, 1.8), new Vec3d(2.0, 1.9, 5.0));
         Actors.fall(scene, passenger);

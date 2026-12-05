@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.killer.bandit;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.client.item.pistol.PistolLeftClick;
 import dev.caecorthus.sparkdlc.client.role.killer.bandit.BanditWorkbenchScreen;
 import dev.caecorthus.sparkdlc.item.BanditRevolverItem;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverActionC2SPayload;
@@ -102,11 +103,11 @@ public final class BanditRevolverClient {
     }
 
     /**
-     * The revolver's use from the main hand, made by the pistol left click ({@code client.item.pistol.PistolLeftClick};
-     * vanilla's {@code interactItem} skips it while the item cools down). The long barrel's held trigger is the left
-     * button held from here on ({@link #tick}).
-     * 主手左轮的使用，由手枪左键做出（{@code client.item.pistol.PistolLeftClick}；物品冷却时原版 {@code interactItem} 会跳过它）。
-     * 长枪管的扣住扳机即从此刻起按住左键（{@link #tick}）。
+     * The revolver's use from the main hand, made by the chosen fire button: a right click, or the left click of
+     * {@code client.item.pistol.PistolLeftClick} (vanilla's {@code interactItem} skips it while the item cools down).
+     * The long barrel's held trigger is that button held from here on ({@link #tick}).
+     * 主手左轮的使用，由所选开火键做出：右键，或 {@code client.item.pistol.PistolLeftClick} 的左键（物品冷却时原版
+     * {@code interactItem} 会跳过它）。长枪管的扣住扳机即从此刻起按住该键（{@link #tick}）。
      */
     private static void use(PlayerEntity user, ItemStack stack) {
         MinecraftClient client = MinecraftClient.getInstance();
@@ -160,9 +161,9 @@ public final class BanditRevolverClient {
         BanditRevolverState state = holdingGun ? state(held) : BanditRevolverState.EMPTY;
 
         if (holding) {
-            // The trigger is the attack key since pistols fire with the left button (2026-12-03); any key lock that
-            // reads it as released lets go of the trigger. / 手枪改为左键开火后（2026-12-03）扳机即攻击键；任何让它读作未按下的按键锁都会松开扳机。
-            if (!holdingGun || client.currentScreen != null || !client.options.attackKey.isPressed()
+            // The trigger is the chosen fire button's key (PistolLeftClick.triggerKey); any key lock that reads it as
+            // released lets go of the trigger. / 扳机即所选开火键（PistolLeftClick.triggerKey）；任何让它读作未按下的按键锁都会松开扳机。
+            if (!holdingGun || client.currentScreen != null || !PistolLeftClick.triggerKey(client).isPressed()
                     || state.rounds().isEmpty() || BanditRevolverRules.holdTicks(state.barrelPart()) <= 0
                     || player.getItemCooldownManager().isCoolingDown(held.getItem())) {
                 holding = false;

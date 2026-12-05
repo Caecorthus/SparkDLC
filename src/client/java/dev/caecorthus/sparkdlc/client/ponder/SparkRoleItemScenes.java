@@ -205,7 +205,7 @@ final class SparkRoleItemScenes {
         scene.idle(20);
         SceneCaptions.keyframeCaption(scene, 45, "有人要杀她，比如义警开枪……");
         scene.idle(20);
-        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).leftClick().withItem(revolver);
+        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).rightClick().withItem(revolver);
         scene.idle(10);
         Effects.gunshotFlash(scene, REVOLVER_MUZZLE);
         WatheItemScenes.shoot(scene, vigilante, REVOLVER_MUZZLE, new Vec3d(2.2, 1.9, 4.8));

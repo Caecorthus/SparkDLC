@@ -1285,21 +1285,6 @@ def watheClientMixinContracts = [
                 providerDescriptor: "(Lnet/minecraft/class_1657;)Lnet/minecraft/class_239;"
         ],
         [
-                // Retuned Wathe tooltips (the revolver's and the derringer's, left click since 2026-12-03): the one
-                // ratatouille getTooltipForItem call in addTooltipForItem is drawn from the mod's own key.
-                // 改写的 Wathe 物品提示（左轮与德林加，2026-12-03 起左键开枪）：addTooltipForItem 中唯一的 ratatouille
-                // getTooltipForItem 调用改从本模组自己的键绘制。
-                configName: "wathe.WatheGunTooltipKeyMixin",
-                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/wathe/WatheGunTooltipKeyMixin.class",
-                handler: "sparkdlc\$retunedTooltipKey",
-                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
-                selector: "addTooltipForItem(Lnet/minecraft/class_1792;Lnet/minecraft/class_1799;Ljava/util/List;)V",
-                atTarget: "Ldev/doctor4t/ratatouille/util/TextUtils;getTooltipForItem(Lnet/minecraft/class_1792;Lnet/minecraft/class_2583;)Ljava/util/List;",
-                providerEntry: "dev/doctor4t/wathe/client/util/WatheItemTooltips.class",
-                providerMethod: "addTooltipForItem",
-                providerDescriptor: "(Lnet/minecraft/class_1792;Lnet/minecraft/class_1799;Ljava/util/List;)V"
-        ],
-        [
                 // Blade stance (body-health mode): the client half of Wathe's knife release (KnifeItem#onStoppedUsing,
                 // a vanilla override, remapped in the shipped jar) sends no stab where the release only sharpens.
                 // 举刀架势（部位血量模式）：Wathe 小刀松手的客户端部分（KnifeItem#onStoppedUsing，原版方法的重写，发布包中已重映射）

@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.config.BloodAppearance;
 import dev.caecorthus.sparkdlc.config.ChargeIndicatorStyle;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GuidebookDecor;
+import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GunFireButton;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.InstinctKeyMode;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.SmokeRendering;
 import dev.caecorthus.sparkdlc.sound.EventSoundGroup;
@@ -71,6 +72,15 @@ public final class SparkDlcClientSettings {
     public static void setInstinctKeyMode(InstinctKeyMode mode) {
         config().setInstinctKeyMode(mode);
         InstinctKeyController.reset();
+    }
+
+    /** The mouse button that fires the guns ({@code client.item.pistol}). / 开枪用的鼠标键（{@code client.item.pistol}）。 */
+    public static GunFireButton gunFireButton() {
+        return config().gunFireButton();
+    }
+
+    public static void setGunFireButton(GunFireButton button) {
+        config().setGunFireButton(button);
     }
 
     public static double eventSoundVolume(EventSoundGroup group) {

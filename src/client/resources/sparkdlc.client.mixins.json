@@ -125,7 +125,6 @@
     "role.neutral.vulture.SkateboardPresenceFootstepsMixin",
     "role.neutral.vulture.SkateboardReplacedBodyMixin",
     "wathe.RoleAnnouncementGoalTextMixin",
-    "wathe.WatheGunTooltipKeyMixin",
     "hud.rolecard.RoundTextRendererRoleCardMixin",
     "inventory.LimitedInventoryScreenShopPanelMixin",
     "inventory.StoreItemWidgetExpressMixin",

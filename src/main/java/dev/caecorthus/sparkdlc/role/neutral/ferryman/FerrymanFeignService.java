@@ -246,8 +246,8 @@ public final class FerrymanFeignService {
 
     /**
      * Cuts the heartbeat the moment the feign ends, so the last beat never rings over the player getting up. A player
-     * without a connection (a test fixture) is skipped: there is nobody to stop.
-     * 假死结束的那一刻掐掉心跳，最后一下不会盖过起身。没有连接的玩家（测试夹具）直接跳过：没有人需要被掐。
+     * without a connection is skipped: there is nobody to stop.
+     * 假死结束的那一刻掐掉心跳，最后一下不会盖过起身。没有连接的玩家直接跳过：没有人需要被掐。
      */
     private static void stopHeartbeat(ServerPlayerEntity player) {
         if (player.networkHandler == null) {
@@ -288,7 +288,11 @@ public final class FerrymanFeignService {
                 continue;
             }
             hold(player);
-            if (player.getServerWorld().getTime() % FerrymanRules.FEIGN_HEARTBEAT_INTERVAL_TICKS == 0L) {
+            // Counted from the feign's own start (start() played beat 0), not from the world clock, so the second beat
+            // is a full interval after the first whatever tick the feign began on.
+            // 从假死自身的开始计数（start() 已播第 0 拍），而不是按世界时钟取模，因此无论假死从哪一刻开始，第二拍都与第一拍相隔
+            // 完整的间隔。
+            if (FerrymanRules.isFeignHeartbeatTick(player.getServerWorld().getTime(), component.untilTick())) {
                 playHeartbeat(player);
             }
         }

@@ -36,6 +36,17 @@ final class ForcedCooldownRules {
         return OptionalInt.of(saturatingAdd(Math.max(0, currentRemaining), ticks));
     }
 
+    /**
+     * Partial refund: the new remaining value, at most {@code ticks} but never below the {@code keptTicks} still
+     * forced, or empty when that would not shorten the current one (a refund never lengthens).
+     * 部分返还：新的剩余值至多为 {@code ticks}，但不低于仍在生效的强制部分 {@code keptTicks}；若不会缩短当前值则返回空
+     * （返还绝不延长）。
+     */
+    static OptionalInt shortenTarget(int currentRemaining, int ticks, int keptTicks) {
+        int target = Math.max(Math.max(0, ticks), Math.max(0, keptTicks));
+        return target < currentRemaining ? OptionalInt.of(target) : OptionalInt.empty();
+    }
+
     static int saturatingAdd(int base, int ticks) {
         long sum = (long) base + ticks;
         return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, sum));

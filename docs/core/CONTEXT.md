@@ -333,6 +333,14 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   Natural, and cleared: the item's own use cooldown and owner timers mirrored
   onto it (SparkWitch Clock, Gift Watch, Ceremonial Sword, White Cane, fish).
   Role-skill stores are never read or written by it.
+- `ForcedCooldowns.shortenItemKeepingForced(player, item, ticks)` (2026-12-05) is
+  its partial form, for a mechanic that refunds part of a cooldown (the Serial
+  Killer's target kill halves the knife and revolver): afterwards at most
+  `ticks` remain, never below the forced part still pending, and it never
+  lengthens. The item stays on cooldown, so the live entry is rewritten in place
+  with an exact length (its forced record stays valid, cooldown modifiers do not
+  apply, no `remove` hook runs); a result of 0 goes through
+  `clearItemKeepingForced`. Returns the ticks now remaining.
 
 - Replay event type: `sparkdlc:role_changed` with NBT keys `player`
   (UUID), `from`, `to` (role ids), optional `cause` (id) and `source` (UUID).

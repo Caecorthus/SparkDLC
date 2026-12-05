@@ -210,7 +210,7 @@ def killHooks = [
         "role/killer/natsume/NatsumeService"                                   : ["bookkeeping", "clears the dead's hypnosis, purple tasks, mania and exposed colour"],
         "role/killer/partyanimal/PartygoerService"                             : ["bookkeeping", "Partygoer brains react to their prey's or rage target's death"],
         "role/killer/partyanimal/PartygoerTaotieService"                       : ["bookkeeping", "lets a swallowed Partygoer out when its Taotie dies of anything else"],
-        "role/killer/serialkiller/SerialKillerCooldownService"                 : ["bookkeeping", "BEFORE notes the Serial Killer's target (never cancels); AFTER resets cooldowns"],
+        "role/killer/serialkiller/SerialKillerCooldownService"                 : ["bookkeeping", "BEFORE notes the Serial Killer's target (never cancels); AFTER refunds half the cooldowns"],
         "role/killer/timestealer/TimeStealerFeatureService"                    : ["bookkeeping", "drops the dead's Clock curse, gift watch and bound loadout"],
         "role/killer/witchmaiden/FocusedFootstepsRuntime"                      : ["bookkeeping", "removes Focused Footsteps from the dead"],
         "role/killer/witchmaiden/wither/MiniWitherFeatureService"              : ["bookkeeping", "clears the dead's mini-wither state and the Wither Gohei loadout"],

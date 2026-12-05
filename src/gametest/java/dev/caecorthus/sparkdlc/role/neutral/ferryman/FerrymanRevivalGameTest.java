@@ -1,10 +1,12 @@
 package dev.caecorthus.sparkdlc.role.neutral.ferryman;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -12,12 +14,15 @@ import dev.doctor4t.wathe.index.WatheEntities;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -77,11 +82,73 @@ public final class FerrymanRevivalGameTest implements FabricGameTest {
                     body.discard();
                 }
             }
-            FerrymanPlayerComponent.KEY.get(players.get(0)).removeFerried(players.get(1).getUuid());
-            for (FakePlayer player : players) {
-                world.removePlayer(player, Entity.RemovalReason.DISCARDED);
-            }
+            removePlayers(world, players);
             game.readFromNbt(oldGame, world.getRegistryManager());
+        }
+        test.complete();
+    }
+
+    /**
+     * The coroner's bag destroys a ferried body like Wathe's own bag: the mark goes with the corpse, the Charon is paid
+     * the second share and the bagger is marked with 瞥视.
+     * 验尸官采尸袋与 Wathe 原生裹尸袋一样会毁掉已摆渡的遗体：标记随尸体而去，卡戎拿到第二份报酬，收尸者被挂上「瞥视」。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCoronerBagDestroysAFerriedBody(TestContext test) {
+        ServerWorld world = test.getWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        NbtCompound oldGame = new NbtCompound();
+        game.writeToNbt(oldGame, world.getRegistryManager());
+        List<FakePlayer> players = new ArrayList<>();
+        List<Entity> bodies = new ArrayList<>();
+        try {
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            FakePlayer charon = add(world, players, "BagCharon", SparkDlcRoles.ferryman());
+            FakePlayer bagger = add(world, players, "Bagger", WatheRoles.CIVILIAN);
+            FakePlayer soul = add(world, players, "BaggedByCoroner", WatheRoles.CIVILIAN);
+            GameFunctions.killPlayer(soul, false, null, GameConstants.DeathReasons.KNIFE, true);
+            PlayerBodyEntity body = spawnBody(world, soul.getUuid());
+            bodies.add(body);
+            FerrymanPlayerComponent component = FerrymanPlayerComponent.KEY.get(charon);
+            test.assertTrue(component.addFerried(soul.getUuid(), body.getUuid()), "the ferry is recorded");
+            int balance = PlayerShopComponent.KEY.get(charon).getBalance();
+
+            ItemStack bag = new ItemStack(SparkDlcItems.coronerBodyBag());
+            ActionResult result = bag.getItem().useOnEntity(bag, bagger, body, Hand.MAIN_HAND);
+
+            test.assertTrue(result.isAccepted(), "the coroner bag takes the ferried body");
+            test.assertTrue(body.isRemoved(), "the body is gone");
+            test.assertFalse(component.hasFerried(soul.getUuid()), "the mark goes with the body");
+            test.assertEquals(balance + FerrymanRules.MERCY_BREAK_GOLD, PlayerShopComponent.KEY.get(charon).getBalance(),
+                    "the Charon is paid the second share");
+            test.assertTrue(component.hasGaze(bagger.getUuid()), "the bagger is marked");
+        } finally {
+            for (Entity body : bodies) {
+                if (!body.isRemoved()) {
+                    body.discard();
+                }
+            }
+            removePlayers(world, players);
+            game.readFromNbt(oldGame, world.getRegistryManager());
+        }
+        test.complete();
+    }
+
+    /**
+     * The feign heartbeat beats on its own clock: never again on the start tick (the start played that beat), then
+     * every full interval after it, whatever the world time.
+     * 假死心跳按自己的时钟跳动：开始那一刻不重复（开始时已播），之后每满一个间隔跳一次，与世界时间无关。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theFeignHeartbeatCountsFromItsStart(TestContext test) {
+        int interval = FerrymanRules.FEIGN_HEARTBEAT_INTERVAL_TICKS;
+        for (long start : new long[]{0L, 7L, 12_345L}) {
+            long until = start + FerrymanRules.FEIGN_TICKS;
+            test.assertFalse(FerrymanRules.isFeignHeartbeatTick(start, until), "no second beat on the start tick");
+            test.assertFalse(FerrymanRules.isFeignHeartbeatTick(start + 1, until), "no beat right after the start");
+            test.assertTrue(FerrymanRules.isFeignHeartbeatTick(start + interval, until), "one interval in");
+            test.assertFalse(FerrymanRules.isFeignHeartbeatTick(start + interval + 1, until), "between beats");
+            test.assertTrue(FerrymanRules.isFeignHeartbeatTick(start + 2L * interval, until), "two intervals in");
         }
         test.complete();
     }
@@ -113,6 +180,17 @@ public final class FerrymanRevivalGameTest implements FabricGameTest {
         test.complete();
     }
 
+    /** Takes the test players out of the world and out of the online index again. / 把测试玩家移出世界与在线索引。 */
+    private static void removePlayers(ServerWorld world, List<FakePlayer> players) {
+        Map<UUID, ServerPlayerEntity> online = online(world);
+        List<ServerPlayerEntity> list = playerList(world);
+        for (FakePlayer player : players) {
+            online.remove(player.getUuid(), player);
+            list.remove(player);
+            world.removePlayer(player, Entity.RemovalReason.DISCARDED);
+        }
+    }
+
     private static PlayerBodyEntity spawnBody(ServerWorld world, UUID owner) {
         PlayerBodyEntity body = WatheEntities.PLAYER_BODY.create(world);
         body.setPlayerUuid(owner);
@@ -127,8 +205,22 @@ public final class FerrymanRevivalGameTest implements FabricGameTest {
         world.onPlayerConnected(player);
         players.add(player);
         online(world).put(player.getUuid(), player);
+        // FerrymanMercyService walks the online list, not the index. / FerrymanMercyService 遍历的是在线列表而不是索引。
+        playerList(world).add(player);
         GameWorldComponent.KEY.get(world).addRole(player, role);
         return player;
+    }
+
+    /** The server's online list, which getPlayerList() returns live. / 服务端在线列表，getPlayerList() 直接返回它。 */
+    @SuppressWarnings("unchecked")
+    private static List<ServerPlayerEntity> playerList(ServerWorld world) {
+        try {
+            Field field = PlayerManager.class.getDeclaredField("players");
+            field.setAccessible(true);
+            return (List<ServerPlayerEntity>) field.get(world.getServer().getPlayerManager());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("PlayerManager#players is not reachable", e);
+        }
     }
 
     /** The server's online index, so the connectionless test players answer the lookup production uses. */

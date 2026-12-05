@@ -284,10 +284,16 @@ public final class BladeAttackGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theFourDamageWeaponsWorkForAnyHolder(TestContext context) {
         Round round = new Round(context, "ruling2");
+        // The hurt feedback of the axe and the blade must deal no vanilla damage (PR #44), so vanilla damage between
+        // these players has to be possible at all: PvP on, the join protection over.
+        // 斧与刃的受击反馈不得造成原版伤害（PR #44），因此这些玩家之间必须确实能造成原版伤害：开启 PvP，结束进服保护。
+        boolean pvpBefore = round.world.getServer().isPvpEnabled();
         try {
+            round.world.getServer().setPvpEnabled(true);
             ServerPlayerEntity holder = round.attacker;
             ServerPlayerEntity victim = round.victim;
             round.begin(true, WatheRoles.CIVILIAN);
+            endJoinProtection(victim);
 
             // The Detective bow draws for a Civilian, and its arrow lands for the bow's damage.
             // 平民能拉开侦探之弓，其箭按弓的伤害落下。
@@ -309,8 +315,12 @@ public final class BladeAttackGameTest implements FabricGameTest {
             round.body.restoreAll();
             holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.dreamAxe()));
             round.aim(LEG_UP);
+            victim.timeUntilRegen = 0;
             check(round.swing() == ActionResult.SUCCESS && round.body.totalHealth() == WHOLE && JUDGED.isEmpty(),
                     "the axe's first hit only marks: " + round.body.totalHealth());
+            // Its hurt feedback (PR #44) calls no vanilla damage: no invulnerability frames, nothing on the pool.
+            // 它的受击反馈（PR #44）不调用原版伤害：没有无敌帧，也不落到血量池上。
+            check(victim.timeUntilRegen == 0, "the axe's mark leaves no invulnerability frames");
             round.swing();
             checkHit(round, 90, DreamRole.AXE_DEATH, holder, "the Dream axe's second hit");
 
@@ -329,8 +339,11 @@ public final class BladeAttackGameTest implements FabricGameTest {
             ServerPlayerEntity axed = round.extra(1);
             round.place(axed);
             holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.dreamAxe()));
+            endJoinProtection(axed);
+            axed.timeUntilRegen = 0;
             round.swingAt(axed);
             check(!round.dead(axed), "in classic mode the axe's first hit only marks");
+            check(axed.timeUntilRegen == 0, "in classic mode the axe's mark calls no vanilla damage");
             round.swingAt(axed);
             check(round.dead(axed), "in classic mode the axe's second hit kills");
             checkDeclared(lastKill(), DreamRole.AXE_DEATH, holder, "the axe's classic kill");
@@ -338,14 +351,20 @@ public final class BladeAttackGameTest implements FabricGameTest {
             ServerPlayerEntity bladed = round.extra(2);
             round.place(bladed);
             holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.bladeOfJustice()));
+            endJoinProtection(bladed);
+            bladed.timeUntilRegen = 0;
+            float health = bladed.getHealth();
             round.swingAt(bladed);
             check(!round.dead(bladed), "in classic mode the blade's first hit never kills");
+            check(bladed.timeUntilRegen == 0 && bladed.getHealth() == health,
+                    "in classic mode the blade's first hit calls no vanilla damage");
             round.swingAt(bladed);
             check(round.dead(bladed), "in classic mode the blade's second hit kills");
             checkDeclared(lastKill(), XiaKe.BLADE, holder, "the blade's classic kill");
             check(ExactItemCooldowns.remainingTicks(holder, SparkDlcItems.bladeOfJustice()) == 600,
                     "the kill starts the 30 s blade cooldown");
         } finally {
+            round.world.getServer().setPvpEnabled(pvpBefore);
             round.restore();
         }
         context.complete();
@@ -614,6 +633,17 @@ public final class BladeAttackGameTest implements FabricGameTest {
 
         @Override
         public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+        }
+    }
+
+    /** See {@code BladeWeaponsGameTest#endJoinProtection}. / 见 {@code BladeWeaponsGameTest#endJoinProtection}。 */
+    private static void endJoinProtection(ServerPlayerEntity player) {
+        try {
+            Field ticks = ServerPlayerEntity.class.getDeclaredField("joinInvulnerabilityTicks");
+            ticks.setAccessible(true);
+            ticks.setInt(player, 0);
+        } catch (ReflectiveOperationException failure) {
+            throw new GameTestException("cannot end the join protection of the test player: " + failure);
         }
     }
 

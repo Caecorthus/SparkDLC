@@ -5534,8 +5534,12 @@ swinger's look strikes (`onLook`), as the tactical tomahawk; its three-kills coo
 declared on the attack (it used to be read from the role's confirmed-kill hook). The Blade of Justice keeps "two hits
 on the same player within 5 s": the first a plain `XiaKe.FIRST_HIT_DAMAGE` 0.5 (it kills only a body it leaves lethal,
 so never in classic mode), the second within the window a `XiaKe.SECOND_HIT_DAMAGE` 7.0 stab (`onLook`); the slow and
-the item lock stay in both modes, and its 30 s cooldown follows a real death, a bleed-out included. In health mode the
-arrow carries the shot line, the blade a stab line and the axe a chop line (`WeaponDamageTooltips`). What stays with
+the item lock stay in both modes, and its 30 s cooldown follows a real death, a bleed-out included. Every hit the
+blade or the axe accepts, a mark, a protected victim and a kill included, shows vanilla's hurt in both modes (PR #44,
+`util.NonlethalMeleeHit`: `health.BodyHurt.showSwing`, then the unchanged `ChargedMeleeKnockback`); it deals no damage
+and never calls `LivingEntity.damage`, so it sets no invulnerability frames, lands nothing on the pool and asks no
+protection, and an axe swing never disables a raised shield (the Democracy Shield included) ahead of its own kill. In
+health mode the arrow carries the shot line, the blade a stab line and the axe a chop line (`WeaponDamageTooltips`). What stays with
 the roles: the Detective's marks, arrow replenish and deduction (a non-Detective's shot creates no Detective state),
 and the Dream's mask, brew, strength (a pierce floor of his attacks, see Protections) and mask kills.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its

@@ -8,6 +8,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.random.Random;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -35,7 +36,7 @@ import java.util.WeakHashMap;
  * hurts is shown for a victim in one server tick, the first (vanilla's own hurt cooldown is longer, 10 ticks, and
  * would show no second either): hits that land together (bleed ticks of several parts, the strain of a leg and a
  * foot) are seen and heard once. A hurt vanilla's own {@code damage} shows in the
- * same tick is not known here.
+ * same tick is not known here. {@link #showSwing} shows the same hurt for an accepted melee swing, in either mode.
  *
  * 不经过 {@code LivingEntity.damage} 而落到部位血量池上的受击的原版受击表现（每一击的默认表现，
  * {@link BodyHit.Builder#withoutHurtShown}），按
@@ -55,9 +56,10 @@ import java.util.WeakHashMap;
  * 数据包与音效使用通用伤害来源，与本类出现之前各武器的受击数据包相同，因此受害者的客户端表现与以前一致；这一击自身的来源只决定方向。
  * 服务端什么都不改变：没有受击冷却、没有无敌帧、没有击退、不记录攻击者。同一服务器刻内对同一受害者至多表现一次这样的受击，即第一次
  * （原版自身的受击冷却更长，10 刻，同样不会表现第二次）：一起落下的受击（多个部位的出血跳伤、一条腿与一只脚的劳损）只看到、听到
- * 一次。同一刻内由原版自身的 {@code damage} 表现的受击在这里无从得知。
+ * 一次。同一刻内由原版自身的 {@code damage} 表现的受击在这里无从得知。{@link #showSwing} 为一次被受理的近战挥击表现同样的受击，
+ * 两种模式皆然。
  */
-final class BodyHurt {
+public final class BodyHurt {
     /** The server tick each victim last showed a hurt in; server thread only. / 每名受害者上次表现受击的服务器刻；仅限服务端线程。 */
     private static final Map<ServerPlayerEntity, Integer> LAST_SHOWN = new WeakHashMap<>();
 
@@ -65,7 +67,27 @@ final class BodyHurt {
     }
 
     static void show(BodyHit hit) {
-        ServerPlayerEntity victim = hit.victim();
+        show(hit.victim(), hit.source(), hit.origin(), hit.hurtSound());
+    }
+
+    /**
+     * The same vanilla hurt for a melee swing a weapon's own rules accepted ({@code util.NonlethalMeleeHit}: the Blade
+     * of Justice, the Dream axe, PR #44), in both damage modes, whatever then becomes of the swing: a mark that writes
+     * nothing, a classic swing whose kill a protection answers, a hit on the pool. Shown towards {@code attacker}'s
+     * eyes with a player-attack source; the hit's own landing in the same tick then shows no second hurt. As above,
+     * nothing on the server changes: no damage, no hurt cooldown or invulnerability frames, no shield block (so no
+     * shield is disabled or charged), no protection asked.
+     * 武器自身规则已受理的一次近战挥击（{@code util.NonlethalMeleeHit}：正义之刃、巨幕之斧，PR #44）表现同样的原版受击，两种伤害
+     * 模式下都是，无论这次挥击之后结局如何：不写入任何东西的标记、其击杀被某项保护作答的原模式挥击、落在血量池上的受击。以玩家攻击
+     * 来源、朝向 {@code attacker} 的眼睛表现；同一刻内这一击自身的落点不再表现第二次受击。与上文相同，服务端什么都不改变：没有伤害、
+     * 没有受击冷却或无敌帧、没有盾牌格挡（因此不会禁用或消耗任何盾牌）、不询问任何保护。
+     */
+    public static void showSwing(ServerPlayerEntity victim, ServerPlayerEntity attacker) {
+        show(victim, victim.getDamageSources().playerAttack(attacker), attacker.getEyePos(), true);
+    }
+
+    private static void show(ServerPlayerEntity victim, DamageSource source, @Nullable Vec3d origin,
+                             boolean hurtSound) {
         ServerWorld world = victim.getServerWorld();
         int tick = world.getServer().getTicks();
         Integer last = LAST_SHOWN.put(victim, tick);
@@ -74,11 +96,11 @@ final class BodyHurt {
         }
         DamageSource shown = world.getDamageSources().generic();
         world.sendEntityDamage(victim, shown);
-        if (!hit.source().isIn(DamageTypeTags.NO_KNOCKBACK)) {
-            Vec3d from = hit.origin() != null ? hit.origin() : hit.source().getPosition();
+        if (!source.isIn(DamageTypeTags.NO_KNOCKBACK)) {
+            Vec3d from = origin != null ? origin : source.getPosition();
             victim.tiltScreen(from == null ? 0.0 : from.x - victim.getX(), from == null ? 0.0 : from.z - victim.getZ());
         }
-        if (hit.hurtSound()) {
+        if (hurtSound) {
             LivingEntityHurtSoundInvoker voice = (LivingEntityHurtSoundInvoker) victim;
             SoundEvent sound = voice.sparkdlc$getHurtSound(shown);
             if (sound != null) {

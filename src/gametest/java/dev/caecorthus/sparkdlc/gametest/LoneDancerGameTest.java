@@ -1,9 +1,12 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DancerFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedDancer;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRoles;
+import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendMomentWorldComponent;
+import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -86,6 +89,66 @@ public final class LoneDancerGameTest implements FabricGameTest {
             check(results.didWin(dancer.getUuid()) && !results.didWin(target.getUuid()) && !results.didWin(other.getUuid()),
                     "only the dancer wins");
         } finally {
+            game.clearRoleMap();
+            game.readFromNbt(previousGame, world.getRegistryManager());
+            results.readFromNbt(previousResults, world.getRegistryManager());
+            for (ServerPlayerEntity actor : actors) {
+                online.remove(actor.getUuid());
+                manager.getPlayerList().remove(actor);
+                world.removePlayer(actor, Entity.RemovalReason.DISCARDED);
+            }
+        }
+        context.complete();
+    }
+
+    /**
+     * A living Fiend, dormant (unkillable, so it could never be feigned) or the owner of a running Fiend Moment, does
+     * not hold up the curtain call: feigning the last other participant finishes it, and the Fiend is left alive.
+     * 存活的魔人，无论休眠（无法击杀，因此永远无法被假死）还是正处于魔人时刻，都不会阻止谢幕：假死最后一名其他参与者即完成谢幕，
+     * 魔人保持存活。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void fiendNeverHoldsUpTheSoloFinish(TestContext context) throws ReflectiveOperationException {
+        ServerWorld world = context.getWorld();
+        PlayerManager manager = world.getServer().getPlayerManager();
+        var field = PlayerManager.class.getDeclaredField("playerMap");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        Map<UUID, ServerPlayerEntity> online = (Map<UUID, ServerPlayerEntity>) field.get(manager);
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        GameRoundEndComponent results = GameRoundEndComponent.KEY.get(world.getScoreboard());
+        FiendMomentWorldComponent moment = FiendMomentWorldComponent.KEY.get(world);
+        NbtCompound previousGame = new NbtCompound();
+        NbtCompound previousResults = new NbtCompound();
+        game.writeToNbt(previousGame, world.getRegistryManager());
+        results.writeToNbt(previousResults, world.getRegistryManager());
+        List<ServerPlayerEntity> actors = new ArrayList<>();
+        try {
+            for (boolean inMoment : new boolean[]{false, true}) {
+                String state = inMoment ? "moment Fiend" : "dormant Fiend";
+                results.readFromNbt(previousResults, world.getRegistryManager());
+                game.clearRoleMap();
+                ServerPlayerEntity dancer = participant(context, actors, online);
+                ServerPlayerEntity target = participant(context, actors, online);
+                ServerPlayerEntity fiend = participant(context, actors, online);
+                game.addRole(dancer, DualFacedRoles.resolve(DualFacedRoles.DANCER));
+                game.addRole(target, WatheRoles.CIVILIAN);
+                game.addRole(fiend, SparkDlcRoles.fiend());
+                game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+                if (inMoment) moment.start(fiend.getUuid(), 2400, null);
+                check(inMoment ? FiendParticipation.isMomentFiend(fiend) : FiendParticipation.isDormantFiend(fiend),
+                        "the Fiend is a " + state);
+                check(DancerFeignService.tryFeign(dancer, target, GameConstants.DeathReasons.GUN),
+                        "the last other participant is feigned beside a " + state);
+                check(game.getGameStatus() == GameWorldComponent.GameStatus.STOPPING
+                        && game.isPlayerDead(target.getUuid()) && game.isPlayerDead(dancer.getUuid())
+                        && !game.isPlayerDead(fiend.getUuid()), "a " + state + " does not hold up the curtain call");
+                check(results.didWin(dancer.getUuid()) && !results.didWin(fiend.getUuid()),
+                        "only the dancer wins beside a " + state);
+                moment.clear();
+            }
+        } finally {
+            moment.clear();
             game.clearRoleMap();
             game.readFromNbt(previousGame, world.getRegistryManager());
             results.readFromNbt(previousResults, world.getRegistryManager());

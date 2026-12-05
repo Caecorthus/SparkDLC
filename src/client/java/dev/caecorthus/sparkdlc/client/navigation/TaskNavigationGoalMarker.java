@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc.client.navigation;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
 import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
+import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
 import dev.caecorthus.sparkdlc.navigation.TaskNavigationPackets;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -116,7 +116,12 @@ public final class TaskNavigationGoalMarker {
                 * Math.PI / 20.0);
         float alpha = ALPHA * pulse;
 
-        // The outside goal follows the same through-terrain rule as the other task targets. Restore depth state afterwards.
+        // The outside goal follows the same through-terrain rule as the other task targets, so the depth test is
+        // switched off here rather than inherited (the particle pass usually leaves it on, the scope's lens pass
+        // skips particles), and a translucent plate never writes depth. Whatever was set before is put back
+        // afterwards.
+        // 室外目标与其他任务目标一样穿过地形显示，因此在此显式关闭深度测试而非继承（粒子渲染通常会留下开启的深度
+        // 测试，瞄准镜镜内渲染会跳过粒子）；半透明的菱形板也绝不写入深度。之前的设置在绘制后恢复。
         boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
         RenderSystem.disableDepthTest();
@@ -149,12 +154,19 @@ public final class TaskNavigationGoalMarker {
         else RenderSystem.disableDepthTest();
     }
 
+    /**
+     * The outside target of the snapshot, if any. The server sends none while outside navigation is paused
+     * ({@code NavigationWorld.tasks}), so the marker stays dormant until that pause is lifted.
+     * 快照中的室外目标（如有）。室外导航暂停期间（{@code NavigationWorld.tasks}）服务端不会下发它，因此该标记在暂停
+     * 解除前一直休眠。
+     */
     private static TaskNavigationPackets.Target outsideTarget() {
-        for (var target : NavigationSession.snapshotTargets) {
+        for (TaskNavigationPackets.Target target : NavigationSession.snapshotTargets) {
             if (target.task() == PlayerMoodComponent.Task.OUTSIDE.ordinal()) return target;
         }
         return null;
     }
+
     /** The outside-goal half of the shared visibility gate. / 共用可见性门槛的室外目标部分。 */
     private static boolean visible(MinecraftClient client, ClientPlayerEntity player, ClientWorld world) {
         if (!NavigationSession.hasSnapshot || BlackoutSightClient.isBlackoutActive()

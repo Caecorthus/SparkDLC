@@ -9,10 +9,10 @@ import java.util.Objects;
 import java.util.function.LongSupplier;
 
 /**
- * One round-robin work and time budget shared by all navigation owners (player sessions, map preparation), on the
- * server thread. Each owner holds at most one job; every {@link #run} gives ready owners one bounded unit each in turn
+ * One round-robin work and time budget shared by all navigation owners (player sessions, their secondary target
+ * jobs, map preparation), on the server thread. Each owner holds at most one job; every {@link #run} gives ready owners one bounded unit each in turn
  * until the unit count or the deadline is spent, so one heavy owner cannot starve the others or the tick.
- * 所有导航所有者（玩家会话、地图准备）在服务端线程共享的一份轮转工作与时间预算。每个所有者至多持有一个任务；每次 run
+ * 所有导航所有者（玩家会话、其次要目标任务、地图准备）在服务端线程共享的一份轮转工作与时间预算。每个所有者至多持有一个任务；每次 run
  * 轮流给就绪的所有者各一个有界单元，直到单元数或截止时间用尽，因此单个繁重的所有者不会饿死其他所有者或拖垮 tick。
  */
 public final class NavigationScheduler<K> {

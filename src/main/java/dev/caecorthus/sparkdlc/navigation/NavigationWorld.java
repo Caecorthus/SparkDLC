@@ -1066,7 +1066,7 @@ public final class NavigationWorld {
         long now = world.getServer().getTicks();
         Sightings seen = sightings.get(player.getUuid());
         if (observes(player, point)) {
-            boolean usable = usableNow(point, task, player);
+            boolean usable = usableNow(point, task);
             if (!usable) {
                 if (seen == null) {
                     seen = new Sightings();
@@ -1099,7 +1099,7 @@ public final class NavigationWorld {
      * 实时答案，供看得见该点的玩家使用：床是可睡类别且无人躺着；餐盘放着可完成未完成任务的物品，
      * 包括玩家已经携带的同类物品。
      */
-    private boolean usableNow(TaskPoint point, PlayerMoodComponent.Task task, ServerPlayerEntity player) {
+    private boolean usableNow(TaskPoint point, PlayerMoodComponent.Task task) {
         if (point.kind() == PointKind.BED) {
             return task == PlayerMoodComponent.Task.SLEEP && contentSignature(point.kind(), point.pos()) != 0L;
         }

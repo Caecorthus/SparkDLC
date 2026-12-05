@@ -3,12 +3,20 @@ package dev.caecorthus.sparkdlc.client.navigation;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.occlusion.SmokeOutlineMask;
-import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
 import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
+import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
+import dev.caecorthus.sparkdlc.navigation.TaskNavigationPackets;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.doctor4t.wathe.block_entity.BeveragePlateBlockEntity;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.minecraft.block.BedBlock;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
@@ -84,6 +92,11 @@ import org.jetbrains.annotations.Nullable;
 public final class TaskNavigationOutlines {
     /** Wathe's lobby gold for the silhouette, matching the compass strip and the dust trail. / 剪影用 Wathe 大厅金色。 */
     private static final int GOLD_RED = 0xC5, GOLD_GREEN = 0xA2, GOLD_BLUE = 0x44;
+    /**
+     * Silhouette colours of the food and drink trays, so several targets on screen tell their tasks apart; the bed
+     * keeps the gold. / 进食与饮用托盘的剪影颜色，使同屏的多个目标能按任务区分；床保留金色。
+     */
+    private static final int EAT_COLOR = 0xA9DF90, DRINK_COLOR = 0x8FCFF0;
 
     /** Whether this pass carries a block silhouette at all, decided at HEAD. / 本次渲染是否存在方块剪影。 */
     private static boolean armed;
@@ -123,14 +136,17 @@ public final class TaskNavigationOutlines {
     /** Memoised by vanilla per identifier; built once here, the construction touches neither GL nor the texture manager. / 原版按标识符记忆化。 */
     private static final RenderLayer FILL_OUTLINE_LAYER = RenderLayer.getOutline(OUTLINE_FILL_TEXTURE);
     /**
-     * The fill view of the last platter drawn and the state it was built for, reused while the goal keeps that state
-     * and the block render manager still returns the same baked model for it: a resource reload bakes new models, so
+     * The fill views of the platters drawn, one per block state: the food and the drink target are different blocks
+     * and both draw every frame, so a single slot would rebuild both views each frame. A view is reused while the
+     * block render manager still returns the same baked model for its state: a resource reload bakes new models, so
      * the identity test drops a view of the old ones. Render thread only.
-     * 最近绘制的托盘的填充视图及其对应的方块状态：目标保持该状态、且方块渲染管理器仍为其返回同一烘焙模型时复用；
-     * 资源重载会烘焙新模型，因此身份比较会丢弃旧模型的视图。仅在渲染线程使用。
+     * 已绘制托盘的填充视图，每种方块状态一份：进食与饮用目标是不同的方块且每帧都绘制，单槽位会让两份视图每帧各重建
+     * 一次。方块渲染管理器仍为该状态返回同一烘焙模型时复用视图；资源重载会烘焙新模型，因此身份比较会丢弃旧模型的
+     * 视图。仅在渲染线程使用。
      */
-    private static @Nullable BlockState fillState;
-    private static @Nullable AxisAlignedQuadsModel fillModel;
+    private static final Map<BlockState, AxisAlignedQuadsModel> FILL_MODELS = new IdentityHashMap<>();
+    /** More states than this (a tray cycling through many states) drops the views. / 状态数超过此值时丢弃全部视图。 */
+    private static final int MAX_FILL_MODELS = 16;
 
     private TaskNavigationOutlines() {
     }
@@ -141,8 +157,7 @@ public final class TaskNavigationOutlines {
         drew = false;
         chainRan = false;
         passTickCounter = null;
-        fillState = null;
-        fillModel = null;
+        FILL_MODELS.clear();
     }
 
     /**
@@ -175,10 +190,12 @@ public final class TaskNavigationOutlines {
     }
 
     /**
-     * The same gate the particles obey, minus the path requirement: a FOLLOWING or ARRIVED snapshot in this
-     * dimension with a bed or tray goal, a fresh projection and a local player in no special state.
-     * 与粒子相同的门槛，但不要求路线存在：FOLLOWING 或 ARRIVED 的快照属于当前维度、目标是床或托盘、投影新鲜，
-     * 且本地玩家不在任何特殊状态。
+     * The same gate the compass obeys, since a confirmed target keeps its silhouette while the trail's route is
+     * rebuilt: an enabled snapshot in this dimension, in any status but OFF and PAUSED, with at least one bed or
+     * tray target, no blackout and a local player in no special state. Neither a route nor a fresh projection is
+     * required.
+     * 与方位条相同的门槛，因为已确认目标在粒子路线重建期间保留剪影：快照已开启、属于当前维度、状态不是 OFF 或
+     * PAUSED、至少有一个床或托盘目标、没有停电，且本地玩家不在任何特殊状态。不要求路线存在，也不要求投影新鲜。
      */
     private static boolean visible(MinecraftClient client) {
         ClientPlayerEntity player = client.player;
@@ -216,6 +233,17 @@ public final class TaskNavigationOutlines {
         return types[taskOrdinal] != PlayerMoodComponent.Task.OUTSIDE;
     }
 
+    /**
+     * After the entity outlines of this pass are flushed: renders the real models of every confirmed target through
+     * the shared outline consumers — the same provider vanilla flushes for glowing entities — with every requested
+     * layer translated to its outline counterpart first, so nothing lands in the plain world buffers of an already
+     * finished pass. The colour is set per target the way vanilla sets a team colour before its entity render; it is
+     * baked into the vertices, so targets of different colours share the one flush.
+     * 本次渲染的实体描边冲刷之后：把每个已确认目标的真实模型经共享描边消费者渲染——正是原版为发光实体冲刷的同一个
+     * provider——但先把每个被请求的图层翻译成其描边对应层，因此不会有任何东西落入早已结束的正常渲染批次的
+     * 普通缓冲。颜色按目标设置，方式与原版在实体渲染前设置队伍颜色相同；颜色写入顶点，因此不同颜色的目标共用
+     * 同一次冲刷。
+     */
     public static void drawOutlines() {
         if (!armed) return;
         MinecraftClient client = MinecraftClient.getInstance();
@@ -224,18 +252,19 @@ public final class TaskNavigationOutlines {
         OutlineVertexConsumerProvider outlines = client.getBufferBuilders().getOutlineVertexConsumers();
         MatrixStack matrices = new MatrixStack();
         boolean rendered = false;
-        java.util.Set<BlockPos> drawn = new java.util.HashSet<>();
+        Set<BlockPos> drawn = new HashSet<>();
         OUTLINE_ONLY.parent = outlines;
         try {
-            var targets = new java.util.ArrayList<>(NavigationSession.snapshotTargets);
-            // A shared food/drink tray takes the colour of the task currently followed by the trail.
-            targets.sort(java.util.Comparator.comparing(target -> target.task() != NavigationSession.snapshotTask));
-            for (var target : targets) {
+            List<TaskNavigationPackets.Target> targets = new ArrayList<>(NavigationSession.snapshotTargets);
+            // One tray can serve both food and drink; it is drawn once, in the colour of the task the trail follows.
+            // 同一个托盘可能同时是进食与饮用目标；它只画一次，颜色取粒子路线当前跟随的任务。
+            targets.sort(Comparator.comparing(target -> target.task() != NavigationSession.snapshotTask));
+            for (TaskNavigationPackets.Target target : targets) {
                 if (!isBlockGoal(target.task()) || !world.isChunkLoaded(target.goal()) || !drawn.add(target.goal())) continue;
                 PlayerMoodComponent.Task task = PlayerMoodComponent.Task.values()[target.task()];
                 int color = switch (task) {
-                    case EAT -> 0xA9DF90;
-                    case DRINK -> 0x8FCFF0;
+                    case EAT -> EAT_COLOR;
+                    case DRINK -> DRINK_COLOR;
                     default -> GOLD_RED << 16 | GOLD_GREEN << 8 | GOLD_BLUE;
                 };
                 outlines.setColor(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF, 255);
@@ -246,6 +275,8 @@ public final class TaskNavigationOutlines {
                 }
             }
         } finally {
+            // A renderer that throws must not leave the next frame writing into a stale provider.
+            // 渲染器抛出异常时，也不能让下一帧写入过期的 provider。
             OUTLINE_ONLY.parent = null;
         }
         if (rendered) {
@@ -357,11 +388,11 @@ public final class TaskNavigationOutlines {
     private static void renderAxisAlignedFill(MinecraftClient client, BlockState state,
                                               MatrixStack matrices, OutlineVertexConsumerProvider outlines) {
         net.minecraft.client.render.model.BakedModel model = client.getBlockRenderManager().getModel(state);
-        AxisAlignedQuadsModel fill = fillModel;
-        if (fill == null || fillState != state || fill.delegate != model) {
+        AxisAlignedQuadsModel fill = FILL_MODELS.get(state);
+        if (fill == null || fill.delegate != model) {
+            if (FILL_MODELS.size() >= MAX_FILL_MODELS) FILL_MODELS.clear();
             fill = new AxisAlignedQuadsModel(model);
-            fillModel = fill;
-            fillState = state;
+            FILL_MODELS.put(state, fill);
         }
         VertexConsumer fillConsumer = outlines.getBuffer(FILL_OUTLINE_LAYER);
         client.getBlockRenderManager().getModelRenderer().render(matrices.peek(), fillConsumer, state,
@@ -382,14 +413,14 @@ public final class TaskNavigationOutlines {
      * the alpha side, where they rasterise nothing anyway. Vertex positions are float bits at ints 0/1/2 of each
      * 8-int vertex of the quad's vertex data. Each face's filtered list is built on first use and kept: the model
      * renderer reseeds its random to 42 before every {@code getQuads}, so a list never differs between frames, and
-     * one view serves one block state (see {@link #fillState}).
+     * one view serves one block state (see {@link #FILL_MODELS}).
      * 一个把每个四边形列表过滤为只剩四条边各自只沿一个坐标轴的四边形的烘焙模型视图。逐边测试而非面法线，因为绕竖直
      * 轴旋转的水平四边形保持轴对齐的法线，而它的边却混合两个坐标——正是绝不能被填充的轮廓边缘情形。pinned 模型的
      * 每个旋转元素都无法通过它：圆果盘的边缘面片绕 x 或 z 倾斜 22.5°，其宽度边混合两个轴；饮品托盘的把手同样绕 z
      * 旋转；而托盘的实心底座盒与围栏以及修剪床的盒体都未旋转，以数学上精确的零离轴分量通过。退化的零面积细条
      * （薄片的边缘面）无法满足全部四条边的测试而落在 alpha 一侧，反正它们也不产生任何片元。顶点位置是每个 8-int
      * 顶点 int 0/1/2 处的浮点位。每个面的过滤列表在首次使用时构建并保留：模型渲染器在每次 {@code getQuads} 前都把随机数
-     * 重新设为种子 42，因此列表在各帧之间不会不同；一个视图只服务于一种方块状态（见 {@link #fillState}）。
+     * 重新设为种子 42，因此列表在各帧之间不会不同；一个视图只服务于一种方块状态（见 {@link #FILL_MODELS}）。
      */
     private static final class AxisAlignedQuadsModel implements net.minecraft.client.render.model.BakedModel {
         /**

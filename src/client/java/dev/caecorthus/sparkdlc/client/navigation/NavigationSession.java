@@ -60,6 +60,11 @@ final class NavigationSession {
     static BlockPos snapshotGoal = BlockPos.ORIGIN;
     static float snapshotDistance;
     static List<Vec3d> snapshotPath = List.of();
+
+    /**
+     * Every confirmed target of the snapshot, one per unfinished task, the trail's own included; empty while off or
+     * paused. / 快照中所有已确认目标，每个未完成任务一个，含粒子路线自身的目标；关闭或暂停时为空。
+     */
     static List<TaskNavigationPackets.Target> snapshotTargets = List.of();
 
     /** Derived per-snapshot cache; rebuilt when a snapshot is accepted, dropped with the session. / 由快照派生的缓存。 */
@@ -155,8 +160,13 @@ final class NavigationSession {
         boolean sameTarget = hasSnapshot && snapshotEnabled && packet.enabled()
                 && snapshotWorld.equals(packet.world()) && snapshotTask == packet.task()
                 && snapshotGoal.equals(packet.goal());
-        boolean retainRoute = sameTarget && packet.status() == NavigationStatus.SEARCHING
-                && packet.path().isEmpty() && !snapshotPath.isEmpty();
+        // Two snapshots keep the path this session holds: a SEARCHING one without a route (the old route stays
+        // visible while its replacement is searched) and one the server marked pathKept (only the targets or the
+        // status changed, the route window was not repeated).
+        // 两类快照保留本会话手中的路线：不带路线的 SEARCHING（搜索替代路线期间旧路线保持可见），以及服务端标记为
+        // pathKept 的快照（只有目标或状态变化，路线窗口未重复下发）。
+        boolean retainRoute = sameTarget && packet.path().isEmpty() && !snapshotPath.isEmpty()
+                && (packet.status() == NavigationStatus.SEARCHING || packet.pathKept());
         boolean hadProjection = projectionFresh;
         Vec3d position = projectionPosition;
         if (!sameTarget) trailGeneration++;

@@ -23,10 +23,7 @@ public final class NavigationTargetChoice<T> {
      * 忘掉候选，换成另一个候选则重新计时。
      */
     public boolean observe(T target, double currentDistance, double candidateDistance, long tick) {
-        double saving = currentDistance - candidateDistance;
-        if (target == null || !Double.isFinite(currentDistance) || !Double.isFinite(candidateDistance)
-                || candidateDistance < 0 || saving <= 1.0e-6
-                || saving + 1.0e-6 < 3.0 && candidateDistance > currentDistance * 0.8 + 1.0e-6) {
+        if (target == null || !meaningful(currentDistance, candidateDistance)) {
             clear();
             return false;
         }
@@ -35,6 +32,19 @@ public final class NavigationTargetChoice<T> {
             since = tick;
         }
         return tick - since >= STABLE_TICKS;
+    }
+
+    /**
+     * The saving rule alone, without the clock: the candidate is at least 3 blocks shorter, or at most 80 % of the
+     * current distance. Also asked before a candidate route is built at all, so a saving that could never be
+     * accepted costs no route. / 仅节省规则本身，不含计时：候选至少短 3 格，或不超过当前距离的 80%。在构建候选路线之前
+     * 也会先问它，使永远不会被接受的节省不必付出构建路线的代价。
+     */
+    public static boolean meaningful(double currentDistance, double candidateDistance) {
+        double saving = currentDistance - candidateDistance;
+        return Double.isFinite(currentDistance) && Double.isFinite(candidateDistance) && candidateDistance >= 0
+                && saving > 1.0e-6
+                && (saving + 1.0e-6 >= 3.0 || candidateDistance <= currentDistance * 0.8 + 1.0e-6);
     }
 
     /** Whether a candidate is being timed. / 是否有候选正在计时。 */

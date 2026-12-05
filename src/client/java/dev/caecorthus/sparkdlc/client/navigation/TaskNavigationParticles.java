@@ -1,14 +1,14 @@
 package dev.caecorthus.sparkdlc.client.navigation;
 
-import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
 import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
-import net.minecraft.client.particle.Particle;
-import java.util.ArrayList;
-import java.util.List;
+import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.particle.Particle;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.particle.DustParticleEffect;
@@ -35,6 +35,10 @@ public final class TaskNavigationParticles {
     private static int pauseTicks;
     private static long waveRouteGeneration = Long.MIN_VALUE;
     private static int emitCountdown;
+    /**
+     * The trail's own dust still alive, so a blackout or a session reset can remove exactly these and nothing else.
+     * 仍存活的导航粉尘，使停电或会话重置能恰好移除它们而不波及其他粒子。
+     */
     private static final List<Particle> LIVE_PARTICLES = new ArrayList<>();
 
     private TaskNavigationParticles() {
@@ -50,7 +54,7 @@ public final class TaskNavigationParticles {
     }
 
     /** Clears navigation particles, preserving other effects. / 清除导航自身的粒子，其他世界效果保留。 */
-    public static void clearParticles() {
+    private static void clearParticles() {
         for (Particle particle : LIVE_PARTICLES) particle.markDead();
         LIVE_PARTICLES.clear();
     }
@@ -62,7 +66,11 @@ public final class TaskNavigationParticles {
     public static void tick(MinecraftClient client) {
         LIVE_PARTICLES.removeIf(particle -> !particle.isAlive());
         if (!shouldEmit(client)) {
-            clearParticles();
+            // Only a blackout removes dust already in the air (within this tick of its sync packet); a re-search, an
+            // arrival or a special state just stops the emitter and lets the last dust fade as it always did.
+            // 只有停电会移除已在空中的粉尘（在其同步包到达的当刻内）；重新寻路、到达或特殊状态只停止生成，让最后的
+            // 粉尘照常淡出。
+            if (BlackoutSightClient.isBlackoutActive()) clearParticles();
             return;
         }
         ClientWorld world = client.world;
@@ -76,10 +84,11 @@ public final class TaskNavigationParticles {
                 var random = world.random;
                 int count = PINCH_MIN + random.nextInt(PINCH_SPAN);
                 for (int i = 0; i < count; i++) {
-                    // Always spawned: the plain overload drops every particle on Particles = Minimal and about a
+                    // Always spawned, straight through the particle manager (which also hands back the particle
+                    // to track): the world's plain overload drops every particle on Particles = Minimal and about a
                     // third on Decreased, and the trail is the guide the player switched on.
-                    // 始终生成：普通重载在粒子设置为“最少”时全部丢弃、“减少”时约丢弃三分之一，而这条粒子引导正是玩家
-                    // 主动开启的指引。
+                    // 直接经粒子管理器始终生成（同时取回粒子以便追踪）：世界的普通重载在粒子设置为“最少”时全部丢弃、
+                    // “减少”时约丢弃三分之一，而这条粒子引导正是玩家主动开启的指引。
                     Particle particle = client.particleManager.addParticle(GUIDE_DUST,
                             point.x + (random.nextDouble() - 0.5) * JITTER,
                             point.y + LIFT + random.nextDouble() * 0.08,
@@ -118,11 +127,11 @@ public final class TaskNavigationParticles {
     }
 
     /**
-     * The emission gate: the server must be following with a route in this dimension, the projection cache fresh, and
-     * the local player out of every special state (the true Blind role, a blindness effect, death, feigned death in
+     * The emission gate: the server must be following with a route in this dimension, the projection cache fresh, no
+     * blackout over this world, and the local player out of every special state (the true Blind role, a blindness effect, death, feigned death in
      * spectator mode, a remote viewpoint camera). Screens and F1 do not matter here: the trail is world content, not
      * HUD.
-     * 生成门槛：服务端必须处于带路线的 FOLLOWING 且路线属于当前维度，投影缓存新鲜，本地玩家不在任何特殊状态（真正的
+     * 生成门槛：服务端必须处于带路线的 FOLLOWING 且路线属于当前维度，投影缓存新鲜，本世界没有停电，本地玩家不在任何特殊状态（真正的
      * 盲人职业、失明效果、死亡、旁观模式下的假死、远程视点镜头）中。打开界面与 F1 与此无关：粒子流是世界内容，
      * 而不是 HUD。
      */

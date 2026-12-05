@@ -55,14 +55,14 @@ import java.util.List;
  * Wathe's own words, and {@link TopLeftHud#rowRight()}, the rows actually drawn this frame, which catches a row
  * another feature rewrote, such as a Master Planner recommendation); otherwise it moves right just far enough to
  * clear that corner, and only when not even a narrow strip fits beside the corner does it go under it. Its top
-     * also stays below the round timer and the Depression countdown at the top centre. The goal icons and their
-     * distances stay inside the strip's span and share its single row, so the strip's rectangle plus that one
-     * row of markers is the whole compass.
-     * 位置：刻度带放在左上角区块（健康示意图、心情旗帜与任务列：取 {@link TopLeftHud#rightEdge}——该角落以 Wathe 自身文本可能绘制的
-     * 全部内容——与 {@link TopLeftHud#rowRight()}——本帧实际绘制的任务行，能覆盖被其他功能改写的行，例如规划大师的推荐——两者中
-     * 较宽者）右侧放得下时居中；否则只向右平移到恰好避开该区块；只有连窄刻度带都放不下时才移到该区块下方。其上缘同样始终
-     * 低于顶部正中的回合计时与抑郁倒计时。目标图标及其距离始终位于刻度带的横向范围内且共用同一排，因此刻度带的矩形加上
-     * 这一排标记就是整个罗盘。</p>
+ * also stays below the round timer and the Depression countdown at the top centre. The goal icons and their
+ * distances stay inside the strip's span and share its single row, so the strip's rectangle plus that one
+ * row of markers is the whole compass.
+ * 位置：刻度带放在左上角区块（健康示意图、心情旗帜与任务列：取 {@link TopLeftHud#rightEdge}——该角落以 Wathe 自身文本可能绘制的
+ * 全部内容——与 {@link TopLeftHud#rowRight()}——本帧实际绘制的任务行，能覆盖被其他功能改写的行，例如规划大师的推荐——两者中
+ * 较宽者）右侧放得下时居中；否则只向右平移到恰好避开该区块；只有连窄刻度带都放不下时才移到该区块下方。其上缘同样始终
+ * 低于顶部正中的回合计时与抑郁倒计时。目标图标及其距离始终位于刻度带的横向范围内且共用同一排，因此刻度带的矩形加上
+ * 这一排标记就是整个罗盘。</p>
  *
  * <p>Entrance and exit: switching navigation on fades the strip in over a fixed real-time span measured with the
  * wall clock — never stepped in ticks — sliding up a few pixels while the frame lines unfold from the centre
@@ -279,6 +279,12 @@ public final class TaskNavigationHud {
             // 缓存随之销毁。
             openness = 0.0F;
             exitTargets = List.of();
+        } else if (!on && openness <= 0.0F) {
+            // A finished exit drops its cache too: the strip can turn on and off again entirely behind a screen or
+            // F1, where nothing refreshes the cache, and must not then fold away over targets of an earlier period.
+            // 退场播完后同样丢弃缓存：刻度条可能完全在界面或 F1 遮挡下再次开启又关闭，期间缓存不会刷新，届时不能在
+            // 更早一段时间的目标上收起。
+            exitTargets = List.of();
         }
         // The exit needs nothing but the cache: the last content actually drawn is refreshed in the drawing section
         // below on every frame the strip is up, so a manual off — whose clearRouteView empties the session before
@@ -370,7 +376,6 @@ public final class TaskNavigationHud {
         return NavigationSession.projectionFresh ? (int) Math.ceil(NavigationSession.remainingDistance) : -1;
     }
 
-
     /**
      * The states that hide the strip the very frame they appear, before any server answer could arrive — and with
      * no exit animation, because none of them is a deliberate dismissal: the true Blind role, a blindness effect,
@@ -427,7 +432,7 @@ public final class TaskNavigationHud {
 
     /**
      * Where the compass goes, as pure arithmetic over the scaled window and the top-left corner's bounds. The
-     * compass occupies exactly its strip's span, {@code centreX ± halfWidth}, and — while nothing collides — the
+     * compass occupies exactly its strip's span, {@code centreX ± halfWidth}, and the
      * rows from {@code top - 1} (the centre notch) to the bottom of the marker row's distance line.
      * 罗盘的位置，是对缩放后窗口与左上角区块边界的纯算术。罗盘恰好占据其刻度带的横向范围 {@code centreX ± halfWidth}，
      * 纵向从 {@code top - 1}（中央刻线）到标记排距离行的底部。
@@ -749,12 +754,17 @@ public final class TaskNavigationHud {
         int slot = task >= 0 && task < cachedDistance.length ? task : 0;
         Language language = Language.getInstance();
         int fontOptions = HudFontOptions.current();
-        if (cachedMetres[slot] != metres || cachedLanguage != language || cachedRenderer != renderer
-                || cachedFontOptions != fontOptions) {
-            cachedMetres[slot] = metres;
+        if (cachedLanguage != language || cachedRenderer != renderer || cachedFontOptions != fontOptions) {
+            // The language and the font are shared by all slots: a change must rebuild every slot's text and width,
+            // not only the first one drawn afterwards. / 语言与字体由所有槽位共用：变化时必须重建每个槽位的文字与
+            // 宽度，而不只是之后最先绘制的那一个。
             cachedLanguage = language;
             cachedRenderer = renderer;
             cachedFontOptions = fontOptions;
+            Arrays.fill(cachedMetres, -1);
+        }
+        if (cachedMetres[slot] != metres) {
+            cachedMetres[slot] = metres;
             cachedDistance[slot] = Text.translatable("hud.sparkdlc.navigation.distance", metres);
             cachedDistanceWidth[slot] = renderer.getWidth(cachedDistance[slot]);
         }

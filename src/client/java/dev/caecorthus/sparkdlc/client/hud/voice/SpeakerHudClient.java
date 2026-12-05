@@ -5,6 +5,8 @@ import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerHeadTextureHelper;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
+import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.occlusion.SmokeLabelOcclusion;
+import dev.caecorthus.sparkdlc.client.role.civilian.blind.gate.BlindClientGates;
 import dev.caecorthus.sparkdlc.client.role.civilian.vendetta.VendettaClientPresentation;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.BlackRavenClientState;
 import dev.caecorthus.sparkdlc.client.role.killer.morphling.MorphlingAppearanceClientHelper;
@@ -45,7 +47,13 @@ import net.minecraft.util.math.Vec3d;
 import org.agmas.noellesroles.client.jester.JesterMomentClient;
 import org.agmas.noellesroles.morphling.MorphlingPlayerComponent;
 
-/** Vanilla-only client module: SVC's optional adapter only hands it immutable decoded-audio observations. */
+/**
+ * Client half of the speaking-player HUD. It names no Simple Voice Chat type: the optional voice adapter only hands it
+ * immutable decoded-audio observations. State is cleared on join, disconnect, world change and whenever the viewer
+ * stops being a living player of an active round.
+ * 说话玩家列表的客户端部分。它不引用任何 Simple Voice Chat 类型：可选的语音适配器只交给它不可变的解码音频观察结果。
+ * 加入、断线、切换世界，以及观察者不再是进行中对局的存活玩家时，状态都会清空。
+ */
 public final class SpeakerHudClient {
     private static final SpeakerActivityTracker TRACKER = new SpeakerActivityTracker();
     private static final Map<UUID, Row> ROWS = new LinkedHashMap<>();
@@ -138,15 +146,19 @@ public final class SpeakerHudClient {
         var audio = match.audio();
         if (entry.speaker().equals(client.player.getUuid()) || !SpeakerAudibility.canIdentify(entry.channel())) return null;
         var actor = client.world.getPlayerByUuid(entry.speaker());
-        if (actor != null && (actor.isInvisibleTo(client.player)
+        if (actor != null && (actor.isInvisibleTo(client.player) || SpeakerHudRules.identityMasked(actor)
                 || VendettaClientPresentation.isBoundKillerViewingVendetta(client.player, actor))) return null;
         if (entry.kind() == SpeakerActivityPayload.PROXIMITY) {
             if (actor == null || !SpeakerHudRules.withinIdentificationRange(client.player.squaredDistanceTo(actor),
                     Math.min(entry.distance(), audio.distance()))) return null;
-            if (!client.player.canSee(actor) && !KNOWN_CONTACTS.contains(entry.appearance())) return null;
         } else if (entry.kind() == SpeakerActivityPayload.RADIO
                 && !SpeakerHudRules.withinIdentificationRange(client.player.getPos().squaredDistanceTo(new Vec3d(audio.x(), audio.y(), audio.z())),
                 Math.min(entry.distance(), audio.distance()))) return null;
+        // Same rule as the server (SpeakerActivityService): proximity and locational relays name only a speaker seen in
+        // the light and outside BEAR smoke, or a known tablet contact. / 与服务端相同：近距离与定位转发只显示在光亮中、
+        // 不被 BEAR 烟雾遮挡而看得见的说话者，或已知的平板联系人。
+        if (entry.kind() != SpeakerActivityPayload.GROUP && !(actor != null && recognisableBySight(client, actor))
+                && !KNOWN_CONTACTS.contains(entry.appearance())) return null;
         if (actor == null && PathogenVisibility.isLivingConvertedPathogen(client.player)) return null;
         if (actor != null) {
             if (!entry.appearance().equals(dev.caecorthus.sparkdlc.voice.hud.SpeakerAppearance.identityOf(actor))) return null;
@@ -198,10 +210,23 @@ public final class SpeakerHudClient {
                 && current.name().getString().equals(row.name().getString());
     }
 
+    /**
+     * Seen as Wathe would let the viewer read a name tag: line of sight, not in Wathe's name-tag darkness, not hidden by
+     * BEAR smoke (the same optical-depth test as {@code SmokeRoleNameRaycastMixin}; range 0 aims at the box centre).
+     * 按 Wathe 允许读取名牌的条件判断“看得见”：有视线、不处于 Wathe 名牌的黑暗条件、未被 BEAR 烟雾遮挡
+     * （与 {@code SmokeRoleNameRaycastMixin} 相同的光学厚度判定；距离 0 时取碰撞箱中心）。
+     */
+    private static boolean recognisableBySight(MinecraftClient client, PlayerEntity actor) {
+        return client.player.canSee(actor)
+                && !SpeakerHudRules.tooDarkToRecognise(client.world, client.player.getEyePos())
+                && SmokeLabelOcclusion.filterLabelTarget(client.player, entity -> true, 0.0).test(actor);
+    }
+
     private static boolean identitiesObscured(MinecraftClient client) {
+        // The Blind view hides Wathe's name tags too (BlindGateRoleNameRendererMixin). / 盲人视图同样隐藏 Wathe 名牌。
         return client.getCameraEntity() != client.player || WraithClientState.isActive(client.player)
                 || BlackRavenClientState.isPerceptionActive(client.player) || CurserClientHooks.isLocallyConfused()
-                || JesterMomentClient.isActive();
+                || JesterMomentClient.isActive() || BlindClientGates.viewActive();
     }
 
     private static void worldEdge(MinecraftClient client) {

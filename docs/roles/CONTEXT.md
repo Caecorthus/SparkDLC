@@ -6521,7 +6521,9 @@ copies that target). A dormant Fiend counts as not alive in every last-one-stand
 and Murderous Witch `checkWin` skip it directly, and NoellesRoles'
 Jester-moment and Corrupt Cop loops (`lambda$registerEvents$14` alive-check ordinals 6 and 9),
 `countAliveAndNotSwallowed` and Taotie `hasSwallowedEveryone` reach `FiendWinExclusion` through additive
-`@WrapOperation`s pinned to b58fa5f. The Fiend Moment is a 200-gold, stock-1 shop entry whose all-or-nothing
+`@WrapOperation`s pinned to b58fa5f. The Lone Dancer's curtain call (`DualFacedDancer.tryFinish`, PR #45) goes further:
+it never waits for a Fiend at all, by the raw role, dormant, in its Moment or spent, so feigning everyone else finishes
+it and the Fiend is left alive (`LoneDancerGameTest.fiendNeverHoldsUpTheSoloFinish`). The Fiend Moment is a 200-gold, stock-1 shop entry whose all-or-nothing
 `onBuy` starts it (crowbar and Speed II for 2400 ticks, no shield; owner tuning 2026-10-04); the crowbar carries the
 `sparkdlc:fiend_moment_crowbar` custom-data marker and every marked stack is taken back when the moment ends
 without a win, and a disconnect (`wathe:escaped`) ends it as "ended", not "slain". `FiendWinService` runs in

@@ -41,9 +41,11 @@ public final class DualFacedDancer {
     /** A feigning victim is still a living round participant, including neutral roles. Players the settlement never
      * counts as alive (Stowaway, Black Raven, Schrödinger's Cat, a Ferryman without a Soul Moment: the same
      * {@link SettlementExclusions} the pair's own win uses) need not be feigned.
-     * A Fiend, dormant or in a Moment, also cannot hold up the Dancer's finish.
+     * Nor need a Fiend, judged by its raw role whatever its state (dormant, which no hit can feign, in its Fiend
+     * Moment, or spent): it never holds up the Dancer's finish, and one the Dancer has not feigned is left alive.
      * 假死者和其他中立职业均计入存活参赛者。结算从不计为存活的玩家（偷渡客、黑羽鸦、薛定谔之猫、没有亡魂时刻的卡戎，即与
-     * 影誓搭档胜利相同的 {@link SettlementExclusions}）无需假死。魔人无论休眠还是处于时刻中，都不会阻止独舞者谢幕。 */
+     * 影誓搭档胜利相同的 {@link SettlementExclusions}）无需假死。魔人同样无需假死：按原始职业判断，
+     * 无论处于何种状态（休眠，任何攻击都无法使其假死；魔人时刻中；或已耗尽），都不会阻止独舞者谢幕；未被独舞者假死的魔人在谢幕后仍存活。 */
     static boolean tryFinish(ServerPlayerEntity dancer) {
         ServerWorld world = dancer.getServerWorld();
         GameWorldComponent game = GameWorldComponent.KEY.get(world);

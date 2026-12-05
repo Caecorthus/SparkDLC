@@ -32,7 +32,9 @@ public final class BodyHealthService {
             return;
         }
         registered = true;
-        ResetPlayer.EVENT.register(player -> BodyHealthComponent.KEY.get(player).restoreAll());
+        // ResetPlayer also ends a game mode's round base maxima; a death keeps them (the dead stay out of the pool).
+        // ResetPlayer 同时结束游戏模式的对局基础上限；死亡则保留（死者本就不在血量池内）。
+        ResetPlayer.EVENT.register(player -> BodyHealthComponent.KEY.get(player).clearBaseMaxHealth());
         KillPlayer.AFTER.register((victim, killer, deathReason) -> BodyHealthComponent.KEY.get(victim).restoreAll());
     }
 }

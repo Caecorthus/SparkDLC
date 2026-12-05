@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.tablet;
 
+import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRoundComponent;
 import dev.caecorthus.sparkdlc.item.noose.NooseService;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.net.OpenTabletScreenS2CPacket;
@@ -56,6 +57,14 @@ import java.util.concurrent.ThreadLocalRandom;
  * 身份还会经 TabletIdentityRules 按观看者逐人裁剪：匿名频道（杀手）按互认状态，任务解锁频道（义警）按查看者本局已完成的
  * 任务数。被隐藏发送者的聊天行不含 UUID 与名字，被隐藏成员不会进入成员列表（平板不描边成员，见 TabletClientHighlights）。
  * 成员资格与推送范围仍由身份决定。</p>
+ *
+ * <p>The team channel ({@link TabletChannel#isTeamScoped()}) is one channel value for every team fight team, so this
+ * class splits it per team wherever a message is stored, read or delivered: {@code sendTeamChat} writes the sender's
+ * team's own log and pushes and notifies that team's holders only, {@code chatRows} reads the viewer's team's log, and
+ * {@code connectionRows} lists the viewer's team. A holder without a team reads and receives nothing there.
+ * 团队频道对所有团队战队伍只有一个频道取值，因此本类在消息存储、读取与送达的每一处都按队伍拆分：sendTeamChat 写入发送者队伍
+ * 自己的记录，并且只向该队伍的持有者推送与提示；chatRows 读取查看者队伍的记录；connectionRows 只列出查看者的队伍。
+ * 没有队伍的持有者在该频道读不到也收不到任何内容。</p>
  *
  * <p>Role-granted features ({@link TabletFeature}) ride the same snapshot: the door log is filled only for viewers
  * holding {@link TabletFeature#DOOR_LOG} and is delivered by the periodic sync and on tablet open.
@@ -272,6 +281,10 @@ public final class TabletStateService {
             sendPublicChat(sender, world, message);
             return;
         }
+        if (channel.isTeamScoped()) {
+            sendTeamChat(sender, world, message);
+            return;
+        }
         // Recorded before the sync so the sender's snapshot already carries its next allowed send.
         // 在同步之前记录，使发送者的快照已带上其下一次可发送的时间。
         tablet.recordChatSent(sender.getUuid(), world.getTime());
@@ -336,6 +349,66 @@ public final class TabletStateService {
                 notifyMessage(receiver, TabletChannel.PUBLIC);
             }
         }
+    }
+
+    /**
+     * Team channel chat (owner 2026-12-05): a plain faction-channel message, except that it belongs to the sender's team
+     * fight team only. It is stored in that team's own log, and only holders of that team (alive or dead, like any
+     * faction channel's members) get the snapshot push and the unread mark; no other team is told anything.
+     * 团队频道聊天（所有者 2026-12-05）：与普通阵营频道消息相同，只是它仅属于发送者所在的团队战队伍。消息存入该队伍自己的记录，
+     * 只有该队伍的持有者（无论存活与否，与任何阵营频道的成员一样）会收到快照推送与未读标记；其他队伍不会得到任何信息。
+     */
+    private static void sendTeamChat(ServerPlayerEntity sender, ServerWorld world, String message) {
+        int team = TeamFightRoundComponent.KEY.get(world).teamOf(sender);
+        if (team == 0) {
+            // A living member always has a team (membership is the team number); fail closed if the round just ended.
+            // 存活成员必有队伍（成员资格即队伍编号）；若对局恰好结束则安全拒绝。
+            sender.sendMessage(Text.translatable("message.sparkdlc.tablet.no_channel"), true);
+            return;
+        }
+        TabletWorldComponent tablet = TabletWorldComponent.KEY.get(world);
+        // Recorded before the sync so the sender's snapshot already carries its next allowed send.
+        // 在同步之前记录，使发送者的快照已带上其下一次可发送的时间。
+        tablet.recordChatSent(sender.getUuid(), world.getTime());
+        tablet.addTeamChatMessage(
+                team,
+                sender.getUuid(),
+                sender.getName().getString(),
+                message,
+                Instant.now().toEpochMilli()
+        );
+        SyncPass pass = prepare(world);
+        for (ServerPlayerEntity member : teamChannelMembers(pass, team)) {
+            pushSnapshot(member, buildSnapshot(member, pass.roster()));
+            if (member != sender) {
+                notifyMessage(member, TabletChannel.TEAM);
+            }
+        }
+    }
+
+    /**
+     * Holders on the team channel whose team fight team is {@code team}: the fan-out of one team's messages.
+     * 团队频道中属于该团队战队伍的持有者：某支队伍消息的推送范围。
+     */
+    private static List<ServerPlayerEntity> teamChannelMembers(SyncPass pass, int team) {
+        TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(pass.world());
+        return TabletAccess.channelMembers(pass.holders(), pass.roster(), TabletChannel.TEAM).stream()
+                .filter(member -> round.teamOf(member) == team)
+                .toList();
+    }
+
+    /**
+     * Whether {@code member} is on the viewer's side of {@code channel}: always on a shared channel, only the viewer's
+     * own team fight team on the team channel (never for a viewer without a team).
+     * member 是否与查看者处于该频道的同一侧：共享频道恒为真，团队频道只限查看者自己的团队战队伍（没有队伍的查看者恒为假）。
+     */
+    private static boolean sharesChannelGroup(ServerWorld world, TabletChannel channel, UUID viewer, UUID member) {
+        if (!channel.isTeamScoped()) {
+            return true;
+        }
+        TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(world);
+        int team = round.teamOf(viewer);
+        return team != 0 && team == round.teamOf(member);
     }
 
     /** Unread mark for one receiver; old clients without the payload are skipped. / 单个接收者的本地未读提示。 */
@@ -802,7 +875,13 @@ public final class TabletStateService {
         GameWorldComponent game = GameWorldComponent.KEY.get(viewer.getWorld());
         record TimedRow(long timeMillis, TabletSnapshot.ChatRow row) {}
         List<TimedRow> rows = new ArrayList<>();
-        for (var message : tablet.chatHistory(channel)) {
+        // The team channel reads the log of the viewer's own team only (empty without a team); every other channel
+        // reads its one shared log.
+        // 团队频道只读取查看者自己队伍的记录（没有队伍时为空）；其他频道读取各自唯一的共享记录。
+        List<TabletWorldComponent.ChatMessage> history = channel.isTeamScoped()
+                ? tablet.teamChatHistory(TeamFightRoundComponent.KEY.get(viewer.getWorld()).teamOf(viewer))
+                : tablet.chatHistory(channel);
+        for (var message : history) {
             var row = TabletIdentityRules.revealsIdentity(channel, viewerUuid, message.senderUuid(), links, tasksDone)
                     ? new TabletSnapshot.ChatRow(message.senderUuid(), message.senderName(), message.message())
                     : hiddenChatRow(game, channel, message.senderUuid(), message.message());
@@ -845,6 +924,8 @@ public final class TabletStateService {
                 : byName;
         List<TabletSnapshot.PlayerRow> visible = roster.entrySet().stream()
                 .filter(entry -> entry.getValue().isMember(channel))
+                // The team channel lists the viewer's own team only. / 团队频道只列出查看者自己的队伍。
+                .filter(entry -> sharesChannelGroup(world, channel, viewerUuid, entry.getKey()))
                 // Hidden members (unlinked, or police before the task unlock) are dropped before any player lookup,
                 // so their UUID/name never reach the row; a locked police viewer is left with only their own row.
                 // 被隐藏的成员（未互认，或任务解锁前的义警）在查找玩家之前就被剔除，其 UUID/名字不会进入行数据；

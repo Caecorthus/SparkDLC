@@ -331,6 +331,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // TACZ's unload and config keys default to Alt+R / Alt+T as upstream (key combinations); registers no listener.
         // TACZ 的卸弹键与配置键默认是与上游相同的 Alt+R / Alt+T（组合键）；不注册任何监听器。
         dev.caecorthus.sparkdlc.client.compat.tacz.TaczSharedKeys.registerDefaultCombos();
+        // Team fight mode (owner 2026-12-05): the receivers that open the loadout screen and the armor set editor,
+        // appended last so every earlier client listener keeps its place. / 团队战模式（所有者 2026-12-05）：打开配装界面与
+        // 护甲套编辑界面的接收器，追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.gamemode.teamfight.TeamFightClient.register();
     }
 
     /**

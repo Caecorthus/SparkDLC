@@ -68,6 +68,7 @@ import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRules;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayRules;
+import dev.caecorthus.sparkdlc.role.special.operator.OperatorRole;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithRole;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRole;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
@@ -110,6 +111,7 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier MAGICIAN_ID = SparkDLC.id("magician");
     public static final Identifier TAROT_READER_ID = SparkDLC.id("tarot_reader");
     public static final Identifier WRAITH_ID = SparkDLC.id("wraith");
+    public static final Identifier OPERATOR_ID = SparkDLC.id("operator");
     public static final Identifier WIND_SPIRIT_ID = WindSpiritRole.ID;
     public static final Identifier GUARDIAN_ANGEL_ID = GuardianAngelRole.ID;
     public static final Identifier VENDETTA_ID = VendettaRole.ID;
@@ -175,6 +177,7 @@ public final class SparkDlcRoleRegistry {
     private static Role magician;
     private static Role tarotReader;
     private static Role wraith;
+    private static Role operator;
     private static Role windSpirit;
     private static Role guardianAngel;
     private static Role vendetta;
@@ -285,6 +288,12 @@ public final class SparkDlcRoleRegistry {
         registerCharonConditionalSettlementExclusion();
         WatheRoles.SPECIAL_ROLES.add(WraithRole.ROLE);
         wraith = WatheRoles.registerRole(WraithRole.ROLE);
+        // The Operator, the team fight mode's one role (2026-12-05): a special role like the Wraith, never drawn, handed
+        // out only by the mode. Registered right after the Wraith, so every earlier role keeps its place.
+        // 干员，团队战模式的唯一身份（2026-12-05）：与冤魂一样属于特殊身份，不参与任何抽取，只由该模式发放。紧接冤魂之后注册，
+        // 更早的身份位置都不变。
+        WatheRoles.SPECIAL_ROLES.add(OperatorRole.ROLE);
+        operator = WatheRoles.registerRole(OperatorRole.ROLE);
 
         AssassinGuessOrder.appendToTail(assassinGuessRolesInOrder());
     }
@@ -392,6 +401,11 @@ public final class SparkDlcRoleRegistry {
     public static Role wraith() {
         ensureRegistered();
         return wraith;
+    }
+
+    public static Role operator() {
+        ensureRegistered();
+        return operator;
     }
 
     public static Role windSpirit() {

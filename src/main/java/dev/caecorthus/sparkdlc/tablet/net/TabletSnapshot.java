@@ -29,6 +29,13 @@ import java.util.UUID;
  * 别名翻译键作为名字（仍无 UUID），connections 中加入一行 UUID 为全零、名字为该键的合成 {@link PlayerRow}。字节布局不变，
  * 只是多了这些取值。</p>
  *
+ * <p>The team channel ({@link TabletChannel#TEAM}, wire 5) is likewise only a new value: {@code channelWire} may be 5
+ * and the two channel masks may carry bit {@code 1 << 5}, sent to members of a team fight team alone. On that channel
+ * {@code chat} and {@code connections} hold the viewer's own team only; the split is the server's, nothing on the wire
+ * names a team.
+ * 团队频道（{@link TabletChannel#TEAM}，wire 5）同样只是新增取值：channelWire 可以为 5，两个频道掩码可以带有 {@code 1 << 5} 位，
+ * 且只发给团队战队伍的成员。在该频道上 chat 与 connections 只含查看者自己的队伍；拆分由服务端完成，线上数据不携带队伍信息。</p>
+ *
  * <p>Wire layout (v13, in order; changing it requires a new sync payload id):
  * 线上布局（v13，按顺序；修改它必须更换同步包 id）：
  * <ol>

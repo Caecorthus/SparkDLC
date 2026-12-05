@@ -571,6 +571,12 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, StowawayPlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(StowawayPlayerComponent::new);
+        // Team fight (owner 2026-12-05): the loadout a player composed, saved and kept across deaths; appended last.
+        // 团队战（所有者 2026-12-05）：玩家编排的配装，写入存档并在死亡后保留；追加在最后。
+        registry.beginRegistration(PlayerEntity.class,
+                        dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightLoadoutComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.ALWAYS_COPY)
+                .end(dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightLoadoutComponent::new);
     }
 
     @Override
@@ -616,6 +622,14 @@ public final class SparkDlcComponents
         // 敲钟人放置的钟（每位放置者一口，保存以便崩溃后清理），追加在最后，位于狮身豪之后。
         registry.register(dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBellWorldComponent.KEY,
                 dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBellWorldComponent::new);
+        // Team fight (owner 2026-12-05), appended last: the running round of a map (teams, truce, clock and kills; synced,
+        // saved like Wathe's game) and the map's set-up (team spawn points, team limit, zone centre; saved, never synced).
+        // 团队战（所有者 2026-12-05），追加在最后：地图上进行中的对局（队伍、非交战状态、时钟与击杀数；同步，与 Wathe 的游戏一样存档）以及地图的设置
+        // （团队出生点、队伍上限、缩圈圆心；存档、不同步）。
+        registry.register(dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRoundComponent.KEY,
+                dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRoundComponent::new);
+        registry.register(dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent.KEY,
+                dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent::new);
     }
 
     @Override
@@ -640,5 +654,11 @@ public final class SparkDlcComponents
         // Body-health mode: the server-wide switch of the body-health system, synced to every client; appended last.
         // 部位血量模式：部位血量系统的全服开关，同步给所有客户端；追加在最后。
         registry.registerScoreboardComponent(HealthModeComponent.KEY, HealthModeComponent::new);
+        // Team fight (owner 2026-12-05): the Operator's part maxima and the administrators' armor sets, saved, never
+        // synced; appended last. / 团队战（所有者 2026-12-05）：干员的部位上限与管理员设定的护甲套，写入存档、不同步；
+        // 追加在最后。
+        registry.registerScoreboardComponent(
+                dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightSettingsComponent.KEY,
+                dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightSettingsComponent::new);
     }
 }

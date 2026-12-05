@@ -150,6 +150,11 @@ public final class SparkDlcRoles {
         return SparkDlcRoleRegistry.wraith();
     }
 
+    /** The team fight mode's one role. / 团队战模式的唯一身份。 */
+    public static Role operator() {
+        return SparkDlcRoleRegistry.operator();
+    }
+
     public static Role windSpirit() {
         return SparkDlcRoleRegistry.windSpirit();
     }

@@ -18,6 +18,17 @@ public enum TabletChannel {
     KILLER("killer", 2),
     WITCH("witch", 3),
     /**
+     * Team fight channel (owner 2026-12-05): every player with a team number in a running team fight round
+     * ({@code TeamFightRoundComponent}) joins it. The one value stands for every team: chat log, member list, pushes
+     * and unread marks are split per team on the server ({@link #isTeamScoped()}), so a team never reads another
+     * team's messages. Wire id 5 is the next free one (4 is the public channel); declared before {@link #PUBLIC} so it
+     * is an Operator's default selection.
+     * 团队战频道（所有者 2026-12-05）：在进行中的团队战对局里拥有队伍编号的玩家都会加入（见 TeamFightRoundComponent）。
+     * 这一个取值代表所有队伍：聊天记录、成员列表、推送与未读标记都在服务端按队伍拆分（见 isTeamScoped），任何队伍都读不到
+     * 其他队伍的消息。wire id 5 是下一个空闲编号（4 为公共频道）；声明在 PUBLIC 之前，使其成为干员的默认选择。
+     */
+    TEAM("team", 5),
+    /**
      * Proximity channel every tablet holder joins: no shared history, each message reaches only holders in range of
      * the sender ({@link TabletPublicRules}). Declared last so a faction network stays the default selection.
      * 每名平板持有者都会加入的近距离频道：没有共享记录，每条消息只送达发送者附近的持有者（见 TabletPublicRules）。
@@ -75,12 +86,25 @@ public enum TabletChannel {
     }
 
     /**
-     * Faction networks (police, killer, witch) as opposed to the public proximity channel. Only switches between two
-     * different faction networks cost the switch cooldown ({@link TabletChannelRules#canSwitch}).
-     * 阵营网络（义警、杀手、魔女），区别于公共近距离频道。只有在两个不同阵营网络之间切换才计入切换冷却。
+     * Faction networks (police, killer, witch, and the team channel, which is a plain faction network limited to one
+     * team) as opposed to the public proximity channel. Only switches between two different faction networks cost the
+     * switch cooldown ({@link TabletChannelRules#canSwitch}).
+     * 阵营网络（义警、杀手、魔女，以及仅限本队的普通阵营网络团队频道），区别于公共近距离频道。只有在两个不同阵营网络之间切换才计入切换冷却。
      */
     public boolean isFaction() {
         return this != PUBLIC;
+    }
+
+    /**
+     * One channel value shared by several separate groups: everything a member reads or receives on it (chat log,
+     * member list, snapshot pushes, unread marks) is limited to the member's own team fight team by the server
+     * ({@code TabletStateService}, {@code TabletWorldComponent#teamChatHistory}). A code capability only, never a wire
+     * field.
+     * 一个频道取值由多个互相独立的群体共用：成员在其上读到或收到的一切（聊天记录、成员列表、快照推送、未读标记）都由服务端
+     * 限定在该成员自己的团队战队伍之内。仅为代码能力，不上线传输。
+     */
+    public boolean isTeamScoped() {
+        return this == TEAM;
     }
 
     /**

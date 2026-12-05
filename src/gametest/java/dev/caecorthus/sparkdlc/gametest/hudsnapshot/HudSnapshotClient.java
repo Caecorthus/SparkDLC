@@ -109,6 +109,11 @@ import org.slf4j.LoggerFactory;
  * {@link NooseSnapshotStage}) instead of the HUD cases, with the same trip: same world, same fake round, one full-window
  * picture per scene. {@code -PhudSnapshotCases} then names scenes.</p>
  *
+ * <p>{@code -PhudSnapshotMode=teamfight} shoots the two team fight screens ({@link TeamFightSnapshotScene}: the loadout
+ * screen and the armor-set editor, built from made-up server data) instead, again with the same trip. Each scene opens
+ * a fresh screen, drives it through its own input handling, and saves the whole window; the HUD is hidden (as F1 does)
+ * so that nothing of the faked murder round shows through the screen's scrim.</p>
+ *
  * {@code ./gradlew runHudSnapshot} 的客户端部分：仅供开发使用，用来在真实游戏里查看对局左上角的 HUD（身体健康示意图、Wathe 的心情
  * 旗帜与任务清单）。该 HUD 只在 SparkDLC 服务器的谋杀对局中、对参与且存活的玩家绘制，而开发环境没有带 Wathe 地图的存档，因此这个
  * 入口在无人操作的情况下走完全程：等待标题界面，创建一次性虚空世界，由 {@link HudSnapshotRound} 在内置服务器上伪造对局，然后对每个
@@ -128,11 +133,15 @@ import org.slf4j.LoggerFactory;
  *
  * <p>{@code -PhudSnapshotMode=noose} 改为拍摄套绳场景（{@link NooseSnapshotScene}，由 {@link NooseSnapshotStage} 布置），流程相同：
  * 同样的世界、同样的伪造对局，每个场景一张整窗图片。此时 {@code -PhudSnapshotCases} 指定的是场景名。</p>
+ *
+ * <p>{@code -PhudSnapshotMode=teamfight} 改为拍摄两个团队战界面（{@link TeamFightSnapshotScene}：配装界面与护甲套编辑界面，用编造的
+ * 服务端数据构建），流程仍然相同。每个场景打开一个新界面，通过界面自身的输入处理驱动它，然后保存整个窗口；HUD 被隐藏（与 F1 相同），
+ * 以免伪造的谋杀对局透过界面的遮罩显露出来。</p>
  */
 public final class HudSnapshotClient implements ClientModInitializer {
     /** {@code -PhudSnapshotCases=a,b}: a subset of {@link HudSnapshotCase#ALL}. / {@link HudSnapshotCase#ALL} 的子集。 */
     static final String CASES_PROPERTY = "sparkdlc.hudSnapshot.cases";
-    /** {@code -PhudSnapshotMode=hud|noose}, {@code hud} by default. / 默认为 {@code hud}。 */
+    /** {@code -PhudSnapshotMode=hud|noose|teamfight}, {@code hud} by default. / 默认为 {@code hud}。 */
     static final String MODE_PROPERTY = "sparkdlc.hudSnapshot.mode";
 
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
@@ -215,6 +224,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
     private static final long SCENE_SETTLE_MS = 2_000;
     private static final int SCENE_SETTLE_FRAMES = 120;
     /**
+     * A team fight screen is shot once it has been drawn this long after its input: nothing on it eases, so this only
+     * has to cover the first frames in the new GUI scale or language.
+     * 团队战界面在输入完成后被绘制这么久之后才截图：界面上没有缓动，因此只需覆盖新 GUI 缩放或新语言下的最初几帧。
+     */
+    private static final long SCREEN_SETTLE_MS = 750;
+    private static final int SCREEN_SETTLE_FRAMES = 30;
+    /**
      * A hung client is killed; it must never stay on the owner's screen. Every case at once (HUD and both inventory
      * scales) takes about two minutes.
      * 卡死的客户端会被杀掉；它绝不能留在屏幕上。一次跑完全部用例（HUD 与两种缩放的背包用例）约需两分钟。
@@ -241,6 +257,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
     private List<HudSnapshotCase> cases = List.of();
     /** The noose scenes, one per entry of {@link #cases}; null in the HUD mode. / 套绳场景，与 {@link #cases} 一一对应；HUD 模式下为 null。 */
     private List<NooseSnapshotScene> nooseScenes;
+    /**
+     * The team fight scenes, one per entry of {@link #cases}; null in the other modes.
+     * 团队战场景，与 {@link #cases} 一一对应；其他模式下为 null。
+     */
+    private List<TeamFightSnapshotScene> teamFightScenes;
+    /** The running team fight scene's open screen, or null before it is opened. / 当前团队战场景已打开的界面；尚未打开时为 null。 */
+    private Screen teamFightScreen;
     private HudSnapshotBackdrop backdrop = HudSnapshotBackdrop.MID;
     /** The noose scenes' camera; the HUD cases keep their fixed one. / 套绳场景的镜头；HUD 用例保持其固定镜头。 */
     private float cameraYaw = CAMERA_YAW, cameraPitch = CAMERA_PITCH;
@@ -312,11 +335,15 @@ public final class HudSnapshotClient implements ClientModInitializer {
                     backdrop = HudSnapshotBackdrop.MID;
                 }
                 ServerTickEvents.END_SERVER_TICK.register(NooseSnapshotStage::pin);
+            } else if (mode.equals("teamfight")) {
+                teamFightScenes = TeamFightSnapshotScene.select(System.getProperty(CASES_PROPERTY));
+                cases = teamFightScenes.stream().map(TeamFightSnapshotScene::hudCase).toList();
+                backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
             } else if (mode.isEmpty() || mode.equals("hud")) {
                 cases = HudSnapshotCase.select(System.getProperty(CASES_PROPERTY));
                 backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
             } else {
-                throw new IllegalArgumentException("unknown mode '" + mode + "'; known modes: hud, noose");
+                throw new IllegalArgumentException("unknown mode '" + mode + "'; known modes: hud, noose, teamfight");
             }
         } catch (IllegalArgumentException exception) {
             failures.add(exception.getMessage());
@@ -432,6 +459,8 @@ public final class HudSnapshotClient implements ClientModInitializer {
             case CASES -> {
                 if (nooseScenes != null) {
                     sceneTick(client);
+                } else if (teamFightScenes != null) {
+                    teamFightTick(client);
                 } else {
                     caseTick(client);
                 }
@@ -605,6 +634,106 @@ public final class HudSnapshotClient implements ClientModInitializer {
         } else if (millisSince(caseStartedAt) > CASE_TIMEOUT_MS) {
             failures.add("scene '" + scene.fileName() + "': the client never showed the state (" + missing + ")");
             nextCase(client);
+        }
+    }
+
+    /**
+     * One client tick of a team fight scene. Once the scene's GUI scale and language are in effect, its screen is
+     * opened the way the server's payload opens it ({@code TeamFightClient}), the cursor is parked in the window's
+     * corner, off the sheet, so nothing is hovered, and the scene's input is played on the screen. After
+     * {@link #SCREEN_SETTLE_MS} and {@link #SCREEN_SETTLE_FRAMES} the screen's state is checked and the whole window is
+     * saved; a screen that is not in the scene's state is a failure and gets no picture.
+     * 团队战场景的一个客户端 tick。场景的 GUI 缩放与语言生效后，按服务端数据包打开界面的方式（{@code TeamFightClient}）打开其界面，
+     * 把光标停在窗口角落、图纸之外，使任何元素都不处于悬停状态，然后在界面上执行场景的输入。经过 {@link #SCREEN_SETTLE_MS} 与
+     * {@link #SCREEN_SETTLE_FRAMES} 之后检查界面状态并保存整个窗口；界面未处于场景状态则记为失败，且不保存图片。
+     */
+    private void teamFightTick(MinecraftClient client) throws Exception {
+        TeamFightSnapshotScene scene = teamFightScenes.get(caseIndex);
+        holdCamera(client, CAMERA_YAW, CAMERA_PITCH);
+        // The pictures are about the screen: no HUD of the faked round under its scrim (a screen is drawn all the same).
+        // 图片只关注界面：遮罩之下不留伪造对局的 HUD（界面照常绘制）。
+        client.options.hudHidden = true;
+        if (teamFightScreen == null) {
+            if (client.currentScreen != null) {
+                if (!closedAScreen) {
+                    LOGGER.warn(TAG + "closing unexpected screen {}", screenName(client));
+                    closedAScreen = true;
+                }
+                client.setScreen(null);
+            }
+            String missing = serverFailure != null ? serverFailure : scene.notReady(client);
+            if (missing == null) {
+                Screen screen;
+                try {
+                    screen = scene.screen();
+                    client.setScreen(screen);
+                    if (client.currentScreen != screen) {
+                        throw new IllegalStateException("its screen was not opened (screen " + screenName(client)
+                                + ")");
+                    }
+                    heldCursor = new double[] {1.0, 1.0};
+                    applyHeldCursor(client, true);
+                    scene.drive(screen);
+                } catch (RuntimeException exception) {
+                    // One scene that cannot be staged does not cost the others. / 一个场景无法布置时不影响其余场景。
+                    LOGGER.error(TAG + "scene '{}' could not be staged", scene.fileName(), exception);
+                    failures.add("scene '" + scene.fileName() + "' could not be staged: " + exception);
+                    closeTeamFightScreen(client);
+                    nextCase(client);
+                    return;
+                }
+                teamFightScreen = screen;
+                readySince = System.nanoTime();
+                readySinceFrame = frames;
+                LOGGER.info(TAG + "scene '{}': {} open ({}x{} scaled)", scene.fileName(),
+                        screen.getClass().getSimpleName(), screen.width, screen.height);
+            } else if (serverFailure != null) {
+                failures.add("scene '" + scene.fileName() + "' and every later one: " + missing);
+                finish(client);
+            } else if (millisSince(caseStartedAt) > CASE_TIMEOUT_MS) {
+                failures.add("scene '" + scene.fileName() + "': the client never became ready (" + missing + ")");
+                nextCase(client);
+            }
+            return;
+        }
+        Screen screen = teamFightScreen;
+        if (client.currentScreen != screen) {
+            failures.add("scene '" + scene.fileName() + "': its screen did not stay open (screen " + screenName(client)
+                    + ")");
+            closeTeamFightScreen(client);
+            nextCase(client);
+            return;
+        }
+        long drawn = frames - readySinceFrame;
+        if (millisSince(readySince) < SCREEN_SETTLE_MS || drawn < SCREEN_SETTLE_FRAMES) {
+            if (millisSince(readySince) > CASE_TIMEOUT_MS) {
+                failures.add("scene '" + scene.fileName() + "': only " + drawn + " frames drawn in "
+                        + millisSince(readySince) + " ms with the screen open");
+                closeTeamFightScreen(client);
+                nextCase(client);
+            }
+            return;
+        }
+        String wrong = scene.notStaged(screen);
+        if (wrong != null) {
+            failures.add("scene '" + scene.fileName() + "': the screen is not in the scene's state (" + wrong + ")");
+        } else {
+            Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
+            HudSnapshotImages.saveWindow(client, directory, scene.fileName());
+            saved.add(scene.fileName());
+            LOGGER.info(TAG + "saved {} ({} frames in {} ms after the screen opened)",
+                    directory.resolve(scene.fileName() + ".png").toAbsolutePath(), drawn, millisSince(readySince));
+        }
+        closeTeamFightScreen(client);
+        nextCase(client);
+    }
+
+    /** Closes the scene's screen without sending anything. / 关闭场景的界面，不发送任何内容。 */
+    private void closeTeamFightScreen(MinecraftClient client) {
+        heldCursor = null;
+        teamFightScreen = null;
+        if (client.currentScreen != null) {
+            client.setScreen(null);
         }
     }
 

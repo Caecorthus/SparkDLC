@@ -30,6 +30,7 @@ public final class TabletShopRules {
     public static final String ATTENDANT_GRANTED_KEY = "message.sparkdlc.tablet.attendant_granted";
     public static final String BOMBER_GRANTED_KEY = "message.sparkdlc.tablet.bomber_granted";
     public static final String PUBLIC_GRANTED_KEY = "message.sparkdlc.tablet.public_granted";
+    public static final String TEAM_GRANTED_KEY = "message.sparkdlc.tablet.team_granted";
     /** Police-network suspect highlight; tablets never outline channel members. / 义警网络嫌疑人高亮色；平板从不描边频道成员。 */
     public static final int SUSPECT_HIGHLIGHT_COLOR = 0xFF8C00;
 
@@ -88,10 +89,10 @@ public final class TabletShopRules {
 
     /**
      * Private chat lines sent with a granted tablet: the public-channel line, one for the faction networks (Undercover
-     * keeps its own killer line), then the Attendant's door-monitor line, then the Bomber's drone line. Empty for an
-     * ineligible player.
-     * 发放平板时发送的私聊提示：先发公共频道提示，再发阵营频道提示（卧底保留其专属的杀手频道提示），然后是乘务员房门监控提示，
-     * 最后是炸弹客无人机提示；无资格者为空。
+     * keeps its own killer line), the team-channel line for a member of a team fight team, then the Attendant's
+     * door-monitor line, then the Bomber's drone line. Empty for an ineligible player.
+     * 发放平板时发送的私聊提示：先发公共频道提示，再发阵营频道提示（卧底保留其专属的杀手频道提示），团队战队伍成员再发团队频道提示，
+     * 然后是乘务员房门监控提示，最后是炸弹客无人机提示；无资格者为空。
      */
     public static List<String> grantMessageKeys(
             @Nullable Set<TabletChannel> channels,
@@ -106,6 +107,9 @@ public final class TabletShopRules {
         String channelKey = channelGrantMessageKey(channels, undercover);
         if (channelKey != null) {
             keys.add(channelKey);
+        }
+        if (channels != null && channels.contains(TabletChannel.TEAM)) {
+            keys.add(TEAM_GRANTED_KEY);
         }
         if (realAttendant) {
             keys.add(ATTENDANT_GRANTED_KEY);

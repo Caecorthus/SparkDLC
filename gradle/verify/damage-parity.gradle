@@ -139,6 +139,7 @@ def killHooks = [
         // 记账：在击杀之后（或外围），从不决定击杀是否发生。
         "event/RoleEvents"                                                     : ["bookkeeping", "on a death: Wraith snapshot, Witch mana and economy, Dominator uses, role state cleared"],
         "event/RoleKitEvents"                                                  : ["bookkeeping", "on a death: Noisemaker glow, Coroner / Morphling records, role gear removed"],
+        "gamemode/teamfight/TeamFightService"                                  : ["bookkeeping", "team fight: 100 coins and a team kill for a killer of another team"],
         "health/BodyHealthService"                                             : ["bookkeeping", "restores the dead's body-health pool"],
         "health/condition/BodyConditionService"                                : ["bookkeeping", "clears the dead's body conditions"],
         "item/ceremonialsword/CeremonialSwordCombatService"                    : ["bookkeeping", "the Ceremonial Sword's cooldown after its kill or its wound's bleed-out"],

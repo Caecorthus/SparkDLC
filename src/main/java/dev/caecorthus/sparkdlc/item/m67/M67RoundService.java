@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.item.m67;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
+import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRules;
+import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightService;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -87,7 +89,7 @@ public final class M67RoundService {
         Round round = ROUNDS.get(world);
         GameWorldComponent.GameStatus status = GameWorldComponent.KEY.get(world).getGameStatus();
         if (round == null && status != GameWorldComponent.GameStatus.ACTIVE) {
-            round = new Round(new M67RoundClock(world.getTime()), status);
+            round = new Round(new M67RoundClock(world.getTime(), M67Rules.OPENING_TICKS), status);
             ROUNDS.put(world, round);
         }
         return round != null && round.phase == status ? round.clock.id() : null;
@@ -151,11 +153,23 @@ public final class M67RoundService {
     private static void startRound(ServerWorld world) {
         endRound(world);
         // This callback still sees STARTING; capture the origin before ACTIVE is set. / 此回调仍为 STARTING，必须先记录起点。
-        Round round = new Round(new M67RoundClock(world.getTime()), GameWorldComponent.GameStatus.ACTIVE);
+        Round round = new Round(new M67RoundClock(world.getTime(), openingTicks(world)),
+                GameWorldComponent.GameStatus.ACTIVE);
         ROUNDS.put(world, round);
         for (ServerPlayerEntity player : world.getPlayers()) {
-            lockOpening(world, round, player, M67Rules.OPENING_TICKS);
+            lockOpening(world, round, player, round.clock.openingTicks());
         }
+    }
+
+    /**
+     * How long this match keeps the M67 locked: {@link M67Rules#OPENING_TICKS}, except in a team fight round, whose own
+     * opening is its truce, so the grenade an Operator chose for the loadout is usable when the fighting starts.
+     * 本局锁定 M67 的时长：{@link M67Rules#OPENING_TICKS}；团队战对局除外，它自己的开局阶段就是非交战时间，干员配装里选的手雷在
+     * 交战开始时即可使用。
+     */
+    private static int openingTicks(ServerWorld world) {
+        return TeamFightService.isTeamFight(GameWorldComponent.KEY.get(world))
+                ? TeamFightRules.TRUCE_TICKS : M67Rules.OPENING_TICKS;
     }
 
     /**

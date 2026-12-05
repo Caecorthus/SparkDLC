@@ -205,7 +205,7 @@ public final class TabletHeldHud {
         c.text(tr, message, messageX, y, fade(TabletTheme.TEXT, alpha));
     }
 
-    /** Other networks with messages not seen yet, in wire order (police, killer, witch, public). 其他有未读消息的网络。 */
+    /** Other networks with messages not seen yet, in declaration order (police, killer, witch, team, public). 其他有未读消息的网络。 */
     private static List<Hint> hints(TabletSnapshot snapshot, TabletChannel viewed) {
         List<Hint> hints = new ArrayList<>(3);
         for (TabletChannel channel : TabletChannel.values()) {

@@ -31,9 +31,16 @@ import java.util.Set;
  * what deals damage and kills is {@link BodyDamageService}, and which part a hit lands on is answered by
  * {@code health.hitbox}. The values are kept whether or not {@link HealthModeComponent} is on.
  *
+ * <p>Round base (2026-12-05, the team fight mode's {@code healthSet}): "the base" above is this player's base maximum
+ * of the part, which is the part's own ({@link BodyPart#maxHealth()}) unless a game mode set another for the round
+ * ({@link #setBaseMaxHealth}, {@code 1..}{@link BodyHealthRules#MAX_BASE}, above or below the part's own). A committed
+ * death restores to it; {@code ResetPlayer} takes it back to the part's own first ({@link #clearBaseMaxHealth}). It is
+ * saved under one {@code Base}-prefixed key per part, written only when it differs from the part's own, and it is not
+ * sent: a client keeps whatever maximum it is told.</p>
+ *
  * <p>Sync packet: one VarInt health per part, in {@link BodyPart} declaration order, then one VarInt current maximum
  * per part in the same order (the maxima were appended after the original seven healths; the two feet added later
- * made it nine of each, so a client and a server of different versions cannot read each other's packet). The client reads each maximum clamped to {@code 1..base} and each health clamped to {@code 0..} that maximum.</p>
+ * made it nine of each, so a client and a server of different versions cannot read each other's packet). The client reads each maximum as it is sent (at least 1: the round base is not on the wire) and each health clamped to {@code 0..} that maximum.</p>
  *
  * 稳定 CCA 契约 {@code sparkdlc:body_health}（NEVER_COPY）：拥有者每个 {@link BodyPart} 的血量，范围
  * {@code 0..maxHealth(part)}，默认全部满血；以及拥有者每个部位的当前上限，范围 {@code 1..part.maxHealth()}（基础上限），默认
@@ -47,8 +54,14 @@ import java.util.Set;
  * {@link BodyDamageRules}，造成伤害与击杀的是 {@link BodyDamageService}，命中落在哪个部位由 {@code health.hitbox} 回答。无论
  * {@link HealthModeComponent} 是否开启都保留数值。
  *
+ * <p>对局基础上限（2026-12-05，团队战模式的 {@code healthSet}）：上文的“基础上限”指该玩家该部位的基础上限，即部位自身的数值
+ * （{@link BodyPart#maxHealth()}），除非某个游戏模式为本局另行设定（{@link #setBaseMaxHealth}，
+ * {@code 1..}{@link BodyHealthRules#MAX_BASE}，可高于或低于部位自身的数值）。已生效的死亡恢复到它；{@code ResetPlayer} 会先把它
+ * 还原为部位自身的数值（{@link #clearBaseMaxHealth}）。它以每个部位一个带 {@code Base} 前缀的键保存，仅在不同于部位自身数值时写出；
+ * 它不上线路：客户端按收到的上限为准。</p>
+ *
  * <p>同步包：按 {@link BodyPart} 的声明顺序，每个部位一个 VarInt 血量，随后按同一顺序每个部位一个 VarInt 当前上限（上限追加在
- * 原有的七个血量之后；后来加入的双脚使两者各为九个，因此不同版本的客户端与服务端无法读取对方的数据包）。客户端把每个上限限制在 {@code 1..基础上限}，把每个血量限制在 {@code 0..}该上限。</p>
+ * 原有的七个血量之后；后来加入的双脚使两者各为九个，因此不同版本的客户端与服务端无法读取对方的数据包）。客户端按收到的值读取每个上限（至少为 1：对局基础上限不上线路），把每个血量限制在 {@code 0..}该上限。</p>
  */
 public final class BodyHealthComponent implements AutoSyncedComponent {
     public static final ComponentKey<BodyHealthComponent> KEY = ComponentRegistry.getOrCreate(
@@ -67,6 +80,7 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      * 部位当前上限存档键的前缀（{@code MaxHead}、{@code MaxLeftArm} 等）；属于存档数据。
      */
     static final String MAX_KEY_PREFIX = "Max";
+    static final String BASE_KEY_PREFIX = "Base";
 
     private static final BodyPart[] PARTS = BodyPart.values();
     /** No armour anywhere; never written. / 全身无护甲；从不写入。 */
@@ -80,6 +94,13 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      * 该玩家每个部位的当前上限，{@code 1..part.maxHealth()}；以 {@link BodyPart#ordinal()} 为下标。
      */
     private final int[] max = BodyHealthRules.baseMax();
+    /**
+     * This player's base maximum of each part: the part's own unless a game mode set another for the round
+     * ({@link #setBaseMaxHealth}); indexed by {@link BodyPart#ordinal()}. Server-side knowledge, not synced.
+     * 该玩家每个部位的基础上限：除非某个游戏模式为本局另行设定（{@link #setBaseMaxHealth}），否则即部位自身的数值；以
+     * {@link BodyPart#ordinal()} 为下标。仅服务端掌握，不同步。
+     */
+    private final int[] base = BodyHealthRules.baseMax();
 
     public BodyHealthComponent(PlayerEntity player) {
         this.player = player;
@@ -97,6 +118,47 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      */
     public int maxHealth(BodyPart part) {
         return max[part.ordinal()];
+    }
+
+    /**
+     * This player's base maximum of {@code part}: what {@link #restoreAll} and {@link #restoreMaxHealth} restore to
+     * and the ceiling of {@link #setMaxHealth}. Server only (a client always answers the part's own).
+     * 该玩家 {@code part} 的基础上限：{@link #restoreAll} 与 {@link #restoreMaxHealth} 恢复到的数值，也是
+     * {@link #setMaxHealth} 的上界。仅服务端有效（客户端始终回答部位自身的数值）。
+     */
+    public int baseMaxHealth(BodyPart part) {
+        return base[part.ordinal()];
+    }
+
+    /**
+     * Server only: sets this player's base maximum of every part for the round ({@code values} indexed by
+     * {@link BodyPart#ordinal()}, each clamped by {@link BodyHealthRules#clampBase}) and makes every part whole at it.
+     * For a game mode, called after {@code ResetPlayer} at round start; {@link #clearBaseMaxHealth} undoes it.
+     * 仅服务端：设定该玩家本局每个部位的基础上限（{@code values} 以 {@link BodyPart#ordinal()} 为下标，各自经
+     * {@link BodyHealthRules#clampBase} 限幅），并让每个部位按它回满。供游戏模式在开局的 {@code ResetPlayer} 之后调用；
+     * {@link #clearBaseMaxHealth} 将其撤销。
+     */
+    public void setBaseMaxHealth(int[] values) {
+        if (values.length != PARTS.length) {
+            throw new IllegalArgumentException("one base maximum per body part: " + values.length);
+        }
+        for (BodyPart part : PARTS) {
+            base[part.ordinal()] = BodyHealthRules.clampBase(values[part.ordinal()]);
+        }
+        restoreAll();
+    }
+
+    /**
+     * Server only: every base maximum back to the part's own, then {@link #restoreAll}. What {@code ResetPlayer} does
+     * ({@link BodyHealthService}).
+     * 仅服务端：所有基础上限还原为部位自身的数值，然后 {@link #restoreAll}。即 {@code ResetPlayer} 所做的
+     * （{@link BodyHealthService}）。
+     */
+    public void clearBaseMaxHealth() {
+        for (BodyPart part : PARTS) {
+            base[part.ordinal()] = part.maxHealth();
+        }
+        restoreAll();
     }
 
     /**
@@ -175,15 +237,14 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
-     * Server only: sets this player's maximum of {@code part} to {@code max} clamped to {@code 1..part.maxHealth()}
-     * ({@link BodyHealthRules#clampMax}); the part's health is clamped down to it (never raised). One sync if anything
-     * changed.
-     * 仅服务端：把该玩家 {@code part} 的上限设为限制在 {@code 1..part.maxHealth()} 内的 {@code max}
-     * （{@link BodyHealthRules#clampMax}）；该部位血量随之向下限幅（从不提高）。有变化时只同步一次。
+     * Server only: sets this player's maximum of {@code part} to {@code max} clamped to {@code 1..}its base maximum
+     * ({@link #baseMaxHealth}); the part's health is clamped down to it (never raised). One sync if anything changed.
+     * 仅服务端：把该玩家 {@code part} 的上限设为限制在 {@code 1..}其基础上限（{@link #baseMaxHealth}）内的 {@code max}；
+     * 该部位血量随之向下限幅（从不提高）。有变化时只同步一次。
      */
     public void setMaxHealth(BodyPart part, int max) {
         int index = part.ordinal();
-        int next = BodyHealthRules.clampMax(part, max);
+        int next = Math.clamp(max, 1, base[index]);
         boolean changed = next != this.max[index];
         this.max[index] = next;
         if (health[index] > next) {
@@ -202,8 +263,8 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     public void restoreMaxHealth() {
         boolean changed = false;
         for (BodyPart part : PARTS) {
-            if (max[part.ordinal()] != part.maxHealth()) {
-                max[part.ordinal()] = part.maxHealth();
+            if (max[part.ordinal()] != base[part.ordinal()]) {
+                max[part.ordinal()] = base[part.ordinal()];
                 changed = true;
             }
         }
@@ -222,9 +283,9 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
         boolean changed = false;
         for (BodyPart part : PARTS) {
             int index = part.ordinal();
-            if (max[index] != part.maxHealth() || health[index] != part.maxHealth()) {
-                max[index] = part.maxHealth();
-                health[index] = part.maxHealth();
+            if (max[index] != base[index] || health[index] != base[index]) {
+                max[index] = base[index];
+                health[index] = base[index];
                 changed = true;
             }
         }
@@ -379,7 +440,9 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
         }
         for (BodyPart part : PARTS) {
             int index = part.ordinal();
-            max[index] = BodyHealthRules.clampMax(part, buf.readVarInt());
+            // Not clamped to the part's own maximum: a game mode's round base may be above it, and only the server
+            // knows it. / 不按部位自身的上限限幅：游戏模式的对局基础上限可以更高，且只有服务端知道。
+            max[index] = Math.max(1, buf.readVarInt());
             health[index] = BodyHealthRules.clampTo(max[index], received[index]);
         }
     }
@@ -388,10 +451,15 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     public void readFromNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
         for (BodyPart part : PARTS) {
             int index = part.ordinal();
-            String maxKey = nbtMaxKey(part);
-            max[index] = tag.contains(maxKey, NbtElement.NUMBER_TYPE)
-                    ? BodyHealthRules.clampMax(part, tag.getInt(maxKey))
+            // A missing base key is the part's own maximum, as in every save from before the round base existed.
+            // 缺失的基础上限键表示部位自身的上限，与引入对局基础上限之前的所有存档一致。
+            String baseKey = nbtBaseKey(part);
+            base[index] = tag.contains(baseKey, NbtElement.NUMBER_TYPE)
+                    ? BodyHealthRules.clampBase(tag.getInt(baseKey))
                     : part.maxHealth();
+            String maxKey = nbtMaxKey(part);
+            max[index] = Math.clamp(tag.contains(maxKey, NbtElement.NUMBER_TYPE) ? tag.getInt(maxKey)
+                    : part.maxHealth(), 1, base[index]);
             // A missing health key is the BASE maximum (see writeToNbt), clamped like any saved health.
             // 缺失的血量键表示基础上限（见 writeToNbt），与其他存档血量一样限幅。
             String key = nbtKey(part);
@@ -412,6 +480,9 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
             }
             if (max[index] != part.maxHealth()) {
                 tag.putInt(nbtMaxKey(part), max[index]);
+            }
+            if (base[index] != part.maxHealth()) {
+                tag.putInt(nbtBaseKey(part), base[index]);
             }
         }
     }
@@ -437,5 +508,10 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      */
     static String nbtMaxKey(BodyPart part) {
         return MAX_KEY_PREFIX + nbtKey(part);
+    }
+
+    /** The saved key of a part's round base maximum. / 部位对局基础上限的存档键。 */
+    static String nbtBaseKey(BodyPart part) {
+        return BASE_KEY_PREFIX + nbtKey(part);
     }
 }

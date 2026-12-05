@@ -143,7 +143,10 @@ public final class SpectatorHealthHud {
         int valueWidth = 0;
         for (BodyPart part : BodyPart.values()) {
             labelWidth = Math.max(labelWidth, font.getWidth(Text.translatable(SpectatorHealthRules.gridLabelKey(part))));
-            valueWidth = Math.max(valueWidth, font.getWidth(String.valueOf(part.maxHealth())));
+            // A round may raise a part above its base (team fight: chest 180), so the column also fits what is shown.
+            // 对局可能把部位上限提高到基础值之上（团队战：胸部 180），因此列宽也要容纳实际显示的数值。
+            valueWidth = Math.max(valueWidth, font.getWidth(String.valueOf(
+                    Math.max(part.maxHealth(), health.maxHealth(part)))));
         }
         int inset = ExpressUi.INSET;
         int portraitWidth = BodyPortraitRules.WIDTH * SpectatorHealthRules.PORTRAIT_SCALE;

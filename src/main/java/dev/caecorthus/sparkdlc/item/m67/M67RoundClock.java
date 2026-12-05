@@ -6,9 +6,16 @@ import java.util.UUID;
 final class M67RoundClock {
     private final UUID id = UUID.randomUUID();
     private final long startTick;
+    private final int openingTicks;
 
-    M67RoundClock(long startTick) {
+    M67RoundClock(long startTick, int openingTicks) {
         this.startTick = startTick;
+        this.openingTicks = openingTicks;
+    }
+
+    /** The length of this round's opening lock. / 本回合开局锁的时长。 */
+    int openingTicks() {
+        return openingTicks;
     }
 
     UUID id() {
@@ -17,6 +24,6 @@ final class M67RoundClock {
 
     int openingRemaining(long now) {
         long elapsed = Math.max(0L, now - startTick);
-        return (int) Math.max(0L, M67Rules.OPENING_TICKS - elapsed);
+        return (int) Math.max(0L, openingTicks - elapsed);
     }
 }

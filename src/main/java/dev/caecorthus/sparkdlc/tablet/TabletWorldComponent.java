@@ -44,6 +44,10 @@ import java.util.UUID;
  * <p>NBT: {@code ChatHistory} keeps its legacy entry shape and holds police chat only, so pre-channel saves load as
  * police chat and older builds never read killer/witch chat. {@code ChannelChatHistory} holds the other channels.
  * NBT：ChatHistory 保持旧条目结构且只存义警聊天，旧存档按义警读取，旧版本也读不到杀手/魔女聊天；其余频道存于 ChannelChatHistory。</p>
+ *
+ * <p>The team channel ({@link TabletChannel#isTeamScoped()}) has no shared log: it keeps one log per team fight team
+ * ({@link #teamChatHistory}), in memory only, so nothing of it is ever written to or read from NBT.
+ * 团队频道没有共享记录：它按团队战队伍各存一份记录（见 teamChatHistory），仅在内存中，因此不会写入或读出任何 NBT。</p>
  */
 public final class TabletWorldComponent implements AutoSyncedComponent {
     public static final ComponentKey<TabletWorldComponent> KEY = ComponentRegistry.getOrCreate(
@@ -53,6 +57,11 @@ public final class TabletWorldComponent implements AutoSyncedComponent {
 
     private final World world;
     private final EnumMap<TabletChannel, ArrayDeque<ChatMessage>> chatHistories = new EnumMap<>(TabletChannel.class);
+    // Team channel: one chat log per team fight team, keyed by the team number (from 1), so a team never reads another
+    // team's messages. Round-scoped and in-memory only (never NBT), like the team fight round itself.
+    // 团队频道：按团队战队伍编号（从 1 起）各存一份聊天记录，任何队伍都读不到其他队伍的消息。仅本局内存状态（绝不写入 NBT），
+    // 与团队战对局本身一样。
+    private final HashMap<Integer, ArrayDeque<ChatMessage>> teamChatHistories = new HashMap<>();
     private final Map<UUID, ArrayDeque<PrivateNotice>> privateNotices = new HashMap<>();
     private final LinkedHashSet<UUID> suspects = new LinkedHashSet<>();
     private final LinkedHashMap<UUID, LinkedHashSet<UUID>> removalApprovals = new LinkedHashMap<>();
@@ -120,8 +129,34 @@ public final class TabletWorldComponent implements AutoSyncedComponent {
     }
 
     public void addChatMessage(TabletChannel channel, UUID senderUuid, String senderName, String message, long timeMillis) {
+        if (channel.isTeamScoped()) {
+            // No shared log for the team channel: a message there belongs to one team (addTeamChatMessage).
+            // 团队频道没有共享记录：其消息只属于某一支队伍（见 addTeamChatMessage）。
+            return;
+        }
         appendCapped(
                 chatHistories.computeIfAbsent(channel, ignored -> new ArrayDeque<>()),
+                new ChatMessage(senderUuid, senderName, message, timeMillis)
+        );
+    }
+
+    /**
+     * The team channel's log of one team fight team; empty for team 0 (no team), so a holder without a team reads
+     * nothing.
+     * 团队频道中某支团队战队伍的记录；队伍 0（无队伍）为空，因此没有队伍的持有者读不到任何内容。
+     */
+    public List<ChatMessage> teamChatHistory(int team) {
+        ArrayDeque<ChatMessage> history = team <= 0 ? null : teamChatHistories.get(team);
+        return history == null ? List.of() : List.copyOf(history);
+    }
+
+    /** Appends to the log of {@code team} only; ignored for team 0. / 只追加到该队伍的记录；队伍 0 时忽略。 */
+    public void addTeamChatMessage(int team, UUID senderUuid, String senderName, String message, long timeMillis) {
+        if (team <= 0) {
+            return;
+        }
+        appendCapped(
+                teamChatHistories.computeIfAbsent(team, ignored -> new ArrayDeque<>()),
                 new ChatMessage(senderUuid, senderName, message, timeMillis)
         );
     }
@@ -476,6 +511,7 @@ public final class TabletWorldComponent implements AutoSyncedComponent {
 
     public void clearRoundState() {
         chatHistories.clear();
+        teamChatHistories.clear();
         privateNotices.clear();
         suspects.clear();
         removalApprovals.clear();
@@ -593,9 +629,10 @@ public final class TabletWorldComponent implements AutoSyncedComponent {
         for (int i = 0; i < channelChats.size(); i++) {
             NbtCompound channelTag = channelChats.getCompound(i);
             TabletChannel channel = TabletChannel.fromId(channelTag.getString("Channel"));
-            // Police chat only ever comes from ChatHistory; unknown or missing channels are dropped.
-            // 义警聊天只从 ChatHistory 读取；未知或缺失的频道直接丢弃。
-            if (channel == null || channel == TabletChannel.POLICE) {
+            // Police chat only ever comes from ChatHistory; unknown or missing channels are dropped. The team channel is
+            // never saved, so an entry naming it is dropped too.
+            // 义警聊天只从 ChatHistory 读取；未知或缺失的频道直接丢弃。团队频道从不存盘，因此指向它的条目同样丢弃。
+            if (channel == null || channel == TabletChannel.POLICE || channel.isTeamScoped()) {
                 continue;
             }
             readChatMessages(channelTag.getList("Messages", NbtElement.COMPOUND_TYPE), channel);

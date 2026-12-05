@@ -17,6 +17,11 @@ package dev.caecorthus.sparkdlc.health;
 public final class BodyHealthRules {
     /** Sum of every part's BASE maximum (480). / 所有部位基础上限之和（480）。 */
     public static final int TOTAL_MAX = totalMax();
+    /**
+     * The highest base maximum a game mode may give a part for a round ({@code BodyHealthComponent#setBaseMaxHealth}).
+     * 游戏模式在一局中可以给予某个部位的最高基础上限（{@code BodyHealthComponent#setBaseMaxHealth}）。
+     */
+    public static final int MAX_BASE = 1000;
 
     private BodyHealthRules() {
     }
@@ -68,6 +73,11 @@ public final class BodyHealthRules {
      * Every part's BASE maximum, indexed by {@link BodyPart#ordinal()}; a new array each call.
      * 每个部位的基础上限，以 {@link BodyPart#ordinal()} 为下标；每次返回新数组。
      */
+    /** A round base maximum limited to {@code 1..}{@link #MAX_BASE}. / 把对局基础上限限制在 {@code 1..}{@link #MAX_BASE}。 */
+    public static int clampBase(int base) {
+        return Math.clamp(base, 1, MAX_BASE);
+    }
+
     public static int[] baseMax() {
         BodyPart[] parts = BodyPart.values();
         int[] max = new int[parts.length];

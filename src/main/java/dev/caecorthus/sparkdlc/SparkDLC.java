@@ -179,6 +179,13 @@ public final class SparkDLC implements ModInitializer {
         // static rope and the map briefing. / 说话玩家列表（听者正在听见谁）：其 tick 与停服监听器，追加在任务导航、静力绳和
         // 地图简报之后。
         dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityService.register();
+        // Team fight mode (owner 2026-12-05): the mode, its payloads, its truce and instinct rules, the kill reward,
+        // the kit hand-out and the Operator shop, appended last: its ON_FINISH_INITIALIZE listener must run after the
+        // tablet grant and its BuildShopEntries listener after every other one, and it hooks nothing that runs
+        // before it. / 团队战模式（所有者 2026-12-05）：模式本身、数据包、非交战与本能规则、击杀奖励、装备发放与干员商店，
+        // 追加在最后：它的 ON_FINISH_INITIALIZE 监听器必须在发放平板之后运行，BuildShopEntries 监听器必须在其他所有监听器
+        // 之后运行；它不挂接任何先于它运行的东西。
+        dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightService.register();
     }
 
     /**

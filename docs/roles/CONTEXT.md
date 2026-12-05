@@ -3570,6 +3570,15 @@ Current build baseline:
   so moving the tablet up a row took its holder off every channel, the police channel's member list included. The
   hidden main rows 9-26 still do not count. The console features (Seeker, Rift Gate) keep their own any-slot lookup
   (`TabletItemLookup`).
+- `tablet/TabletChannel.TEAM` (owner 2026-12-05, "平板再给 Operator 们开一个频道：团队频道"): the team fight mode's
+  team channel (id `team`, wire 5, declared before `PUBLIC`, so it is an Operator's default). Members are the players
+  with a team in a running `TeamFightRoundComponent` (`TabletChannelRules.Facts#teamFight`), so an Operator holds
+  `{TEAM, PUBLIC}` and nobody else's channel set changes. One enum value serves every team
+  (`TabletChannel#isTeamScoped`): `TabletWorldComponent.teamChatHistory(team)` keeps one in-memory log per team (never
+  NBT, cleared with the round state), `TabletStateService.sendTeamChat` pushes the snapshot and sends
+  `TabletChatNotifyS2CPacket` only to that team's tablet holders, and `chatRows` / `connectionRows` read the viewer's
+  team alone. No wire layout changed. Client: the switcher shows the TEAM row to members only; accent
+  `TabletTheme.TEAM`. Operators get one more grant line at round start (`TabletShopRules.TEAM_GRANTED_KEY`).
 - `SparkDlcBlocks.registerDampCarpets()` (PR #3, reworked in review): two map-maker props, pure decoration. The Damp
   Carpet (`sparkdlc:damp_carpet`, 潮湿的地毯) is vanilla's `CarpetBlock` and the Damp Carpet (Full Block)
   (`sparkdlc:damp_carpet_block`, 潮湿的地毯（完整方块）) a plain `Block`, with brown carpet / wool settings (map colour,

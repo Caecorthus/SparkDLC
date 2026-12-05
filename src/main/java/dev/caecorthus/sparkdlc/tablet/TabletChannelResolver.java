@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.tablet;
 
 import dev.caecorthus.sparkdlc.faction.witch.WitchFactionRoles;
+import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRoundComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -29,8 +30,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Gathers identity facts for tablet channels from role flags, owner-synced traits and the role-only base faction.
- * 从身份标记、同步给本人的天赋与仅由身份决定的基础阵营收集平板频道事实。
+ * Gathers identity facts for tablet channels from role flags, owner-synced traits, the role-only base faction and the
+ * world's team fight round (whether the player has a team there).
+ * 从身份标记、同步给本人的天赋、仅由身份决定的基础阵营以及所在世界的团队战对局（玩家在其中是否有队伍）收集平板频道事实。
  *
  * <p>{@link #identityChannels(PlayerEntity)} is side-agnostic (only owner-synced data); the tablet grant
  * ({@code TabletShopService}), links and the server-only live/frozen access all build on it.
@@ -42,10 +44,13 @@ public final class TabletChannelResolver {
 
     public static TabletChannelRules.Facts facts(PlayerEntity player) {
         if (player == null) {
-            return new TabletChannelRules.Facts(false, false, false, false, false, false, false);
+            return new TabletChannelRules.Facts(false, false, false, false, false, false, false, false);
         }
         Role role = GameWorldComponent.KEY.get(player.getWorld()).getRole(player);
         boolean hasRole = role != null && role != WatheRoles.NO_ROLE;
+        // The team fight round is synced to every client of the world, so this stays side-agnostic like the rest.
+        // 团队战对局会同步给该世界的所有客户端，因此这里与其余事实一样与端无关。
+        TeamFightRoundComponent teamFight = TeamFightRoundComponent.KEY.get(player.getWorld());
         return new TabletChannelRules.Facts(
                 hasRole,
                 hasRole && TabletShopRules.isPoliceNetworkRole(role),
@@ -55,7 +60,10 @@ public final class TabletChannelResolver {
                 hasRole && WitchFactionRoles.isWitchFactionRole(role),
                 // Real round role only: a disguise (e.g. a Coroner shown as Undercover) never joins the network.
                 // 仅看真实局内身份：伪装（如显示为卧底的验尸官）不会加入该网络。
-                hasRole && UndercoverRoleRules.isUndercover(role)
+                hasRole && UndercoverRoleRules.isUndercover(role),
+                // A team number in a running team fight round; the round is cleared when it is over.
+                // 在进行中的团队战对局里拥有队伍编号；对局结束时会被清空。
+                hasRole && teamFight.active() && teamFight.teamOf(player) != 0
         );
     }
 

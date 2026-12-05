@@ -176,7 +176,11 @@
       "sparkdlc:blade_stance",
       "sparkdlc:body_condition",
       "sparkdlc:medical_use",
-      "sparkdlc:dual_role_selection"
+      "sparkdlc:dual_role_selection",
+      "sparkdlc:team_fight_round",
+      "sparkdlc:team_fight_map",
+      "sparkdlc:team_fight_settings",
+      "sparkdlc:team_fight_loadout"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

@@ -153,8 +153,15 @@ final class TabletChannelSwitcher {
         ArrayList<TabletChannel> channels = new ArrayList<>();
         // Everyone's public channel first, then the faction networks. 所有人共有的公共频道在前，其后为阵营网络。
         channels.add(TabletChannel.PUBLIC);
+        // The team channel exists only in a team fight: its row is shown to its members alone (right under the public
+        // one, above the locked faction rows), so outside that mode the switcher lists exactly the rows it always did.
+        // 团队频道只存在于团队战：它的行只显示给其成员（紧随公共频道，位于锁定的阵营行之上），因此在该模式之外切换浮层列出的
+        // 行与以往完全相同。
+        if (snapshot.allowedChannels().contains(TabletChannel.TEAM)) {
+            channels.add(TabletChannel.TEAM);
+        }
         for (TabletChannel channel : TabletChannel.values()) {
-            if (channel == TabletChannel.PUBLIC) {
+            if (channel == TabletChannel.PUBLIC || channel.isTeamScoped()) {
                 continue;
             }
             channels.add(channel);

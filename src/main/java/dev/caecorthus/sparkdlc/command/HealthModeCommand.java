@@ -126,7 +126,12 @@ public final class HealthModeCommand {
         // 先校验部位与数值（按基础上限）再解析选择器，这样即使选择器没有选中任何人，写错的部位或超过基础上限的数值也会如实报错。
         BodyPart part = part(context);
         int value = IntegerArgumentType.getInteger(context, "value");
-        if (!BodyHealthRules.isInRange(part, value)) {
+        // A round may have raised its players' maximum above the base (BodyHealthComponent#baseMaxHealth, team fight):
+        // a value above the base passes when every target's own maximum allows it. With nobody selected the base is
+        // the bound, as before.
+        // 对局可能把其玩家的上限提高到基础上限之上（BodyHealthComponent#baseMaxHealth，团队战）：只要每个目标自己的上限允许，
+        // 超过基础上限的数值就可以通过。没有选中任何人时仍以基础上限为界，与之前相同。
+        if (!BodyHealthRules.isInRange(part, value) && !withinEveryTargetMaximum(context, part, value)) {
             throw OUT_OF_RANGE.create(part.id(), part.maxHealth(), value);
         }
         if (part.vital() && value == 0) {
@@ -136,7 +141,7 @@ public final class HealthModeCommand {
         // Each target's own maximum may be lower than the base (BodyHealthComponent#maxHealth): every target is checked
         // before anyone is changed, and the lowest maximum is the one named. 每个目标自己的上限可能低于基础上限：先校验全部
         // 目标再修改，报错时给出最低的那个上限。
-        int lowestMax = part.maxHealth();
+        int lowestMax = Integer.MAX_VALUE;
         for (ServerPlayerEntity target : targets) {
             lowestMax = Math.min(lowestMax, BodyHealthComponent.KEY.get(target).maxHealth(part));
         }
@@ -188,6 +193,23 @@ public final class HealthModeCommand {
 
     private static HealthModeComponent mode(ServerCommandSource source) {
         return HealthModeComponent.KEY.get(source.getServer().getScoreboard());
+    }
+
+    private static boolean withinEveryTargetMaximum(CommandContext<ServerCommandSource> context, BodyPart part,
+                                                    int value) {
+        if (value < 0) {
+            return false;
+        }
+        try {
+            for (ServerPlayerEntity target : EntityArgumentType.getPlayers(context, "targets")) {
+                if (value > BodyHealthComponent.KEY.get(target).maxHealth(part)) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (CommandSyntaxException nobody) {
+            return false;
+        }
     }
 
     private static BodyPart part(CommandContext<ServerCommandSource> context) throws CommandSyntaxException {

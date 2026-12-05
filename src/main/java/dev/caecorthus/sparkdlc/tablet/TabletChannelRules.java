@@ -36,6 +36,10 @@ public final class TabletChannelRules {
      * @param conscience   active Conscience trait / 善良天赋
      * @param witchFaction faction-core base faction {@code sparkdlc:witch} / 魔女阵营基础阵营
      * @param undercover   real NoellesRoles Undercover role {@code UndercoverRoleRules#isUndercover} / 真实身份为 NoellesRoles 卧底
+     * @param teamFight    has a team number in a running team fight round ({@code TeamFightRoundComponent}); which
+     *                     team it is never enters these facts, the per-team split is the server's
+     *                     ({@link TabletChannel#isTeamScoped()}) / 在进行中的团队战对局里拥有队伍编号；具体是哪一队不进入这些事实，
+     *                     按队伍拆分由服务端完成
      */
     public record Facts(
             boolean hasRole,
@@ -44,20 +48,38 @@ public final class TabletChannelRules {
             boolean impostor,
             boolean conscience,
             boolean witchFaction,
-            boolean undercover
+            boolean undercover,
+            boolean teamFight
     ) {
+        /** Shape before the team channel: not in a team fight. / 团队频道出现之前的形状：不在团队战中。 */
+        public Facts(
+                boolean hasRole,
+                boolean policeRole,
+                boolean killerRole,
+                boolean impostor,
+                boolean conscience,
+                boolean witchFaction,
+                boolean undercover
+        ) {
+            this(hasRole, policeRole, killerRole, impostor, conscience, witchFaction, undercover, false);
+        }
     }
 
     /**
      * Every holder with a round role joins the public proximity channel, plus the faction networks of
-     * {@link #factionNetworks}.
-     * 每名拥有局内身份的持有者都会加入公共近距离频道，再加上 factionNetworks 给出的阵营网络。
+     * {@link #factionNetworks}, plus the team channel while it is in a team fight team. Outside a team fight the result
+     * is exactly what it was before the team channel existed.
+     * 每名拥有局内身份的持有者都会加入公共近距离频道，再加上 factionNetworks 给出的阵营网络；身处团队战队伍时再加上团队频道。
+     * 团队战之外的结果与团队频道出现之前完全相同。
      */
     public static EnumSet<TabletChannel> allowed(Facts facts) {
         if (facts == null || !facts.hasRole()) {
             return EnumSet.noneOf(TabletChannel.class);
         }
         EnumSet<TabletChannel> channels = factionNetworks(facts);
+        if (facts.teamFight()) {
+            channels.add(TabletChannel.TEAM);
+        }
         channels.add(TabletChannel.PUBLIC);
         return channels;
     }

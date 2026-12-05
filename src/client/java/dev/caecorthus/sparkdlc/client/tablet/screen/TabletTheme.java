@@ -52,6 +52,14 @@ public final class TabletTheme {
      * 公共近距离频道：户外绿，比 SUCCESS 略冷略深，使状态勾选仍可区分。
      */
     public static final Accent PUBLIC = new Accent(0xFF2FBF71, 0xFFAEEBC8, 0xFF1C8A4F);
+    /**
+     * Team fight channel: teammate green, after the green ({@code 55FF55}) the mode outlines teammates in, pulled
+     * towards lime so it stays apart from the public channel's emerald and the medical shop's mint (an Operator sees all
+     * three), and deep enough that white labels stay readable.
+     * 团队战频道：队友绿，取自该模式勾勒队友的绿色（55FF55），并偏向黄绿，以便与公共频道的翠绿、医疗商城的薄荷绿区分
+     * （干员会同时看到这三者），底色足够深，使白色文字清晰可读。
+     */
+    public static final Accent TEAM = new Accent(0xFF62C63A, 0xFFC6F0B0, 0xFF3F9420);
     public static final Accent NONE = new Accent(0xFF7A8394, 0xFFBCC3CF, 0xFF4F5766);
     /**
      * Door monitor (Attendant door log): surveillance cyan, kept apart from the channel hues and from the
@@ -96,6 +104,7 @@ public final class TabletTheme {
             case POLICE -> POLICE;
             case KILLER -> KILLER;
             case WITCH -> WITCH;
+            case TEAM -> TEAM;
             case PUBLIC -> PUBLIC;
         };
     }

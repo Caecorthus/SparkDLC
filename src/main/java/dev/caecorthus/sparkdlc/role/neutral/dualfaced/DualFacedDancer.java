@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.api.event.GameEvents;
@@ -40,8 +41,9 @@ public final class DualFacedDancer {
     /** A feigning victim is still a living round participant, including neutral roles. Players the settlement never
      * counts as alive (Stowaway, Black Raven, Schrödinger's Cat, a Ferryman without a Soul Moment: the same
      * {@link SettlementExclusions} the pair's own win uses) need not be feigned.
+     * A Fiend, dormant or in a Moment, also cannot hold up the Dancer's finish.
      * 假死者和其他中立职业均计入存活参赛者。结算从不计为存活的玩家（偷渡客、黑羽鸦、薛定谔之猫、没有亡魂时刻的卡戎，即与
-     * 影誓搭档胜利相同的 {@link SettlementExclusions}）无需假死。 */
+     * 影誓搭档胜利相同的 {@link SettlementExclusions}）无需假死。魔人无论休眠还是处于时刻中，都不会阻止独舞者谢幕。 */
     static boolean tryFinish(ServerPlayerEntity dancer) {
         ServerWorld world = dancer.getServerWorld();
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
@@ -54,6 +56,7 @@ public final class DualFacedDancer {
             if (!id.equals(dancer.getUuid()) && game.hasAnyRole(id) && !game.isPlayerDead(id)
                     && world.getServer().getPlayerManager().getPlayer(id) != null
                     && !SettlementExclusions.isExcluded(game, id)
+                    && !FiendParticipation.isFiendRole(game.getRole(id))
                     && !DancerFeignService.heldBy(id, dancer.getUuid())) {
                 return false;
             }

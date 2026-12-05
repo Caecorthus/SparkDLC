@@ -28,10 +28,11 @@ and data packs written for the old namespaces are not translated and have to use
 
 ## 任务指引 / Task navigation
 
-对局中按 **B** 开关任务指引，跟随贴合地形的金色粒子前往任务点；顶部指南条显示目标真实方位，任务点按实际模型描边。每局默认关闭，按键可在控制设置中重绑。
+对局中按 **B** 开关任务指引，跟随贴合地形的金色粒子前往任务点；顶部指南条显示目标真实方位，任务点按实际模型描边。每局默认关闭，按键可在控制设置中重绑。在控制设置里改键时会弹出一个小窗口，它也接受带 Ctrl / Alt / Shift 的组合键（例如 Alt + V）。
 
 Press **B** during a round to toggle task navigation. Follow the terrain-aware golden trail; the top compass shows
 the target's true bearing, and its actual model is outlined. Navigation starts disabled each round; rebind the key in Controls.
+In Controls, a key is changed in a small window that also accepts combinations with Ctrl / Alt / Shift (e.g. Alt + V).
 
 ## 代码结构 / Code layout
 

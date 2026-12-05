@@ -101,6 +101,32 @@ _Avoid_: config manager, save target
 A client interpretation of Wathe's `key.wathe.instinct` as hold or rising-edge toggle behavior.
 _Avoid_: instinct ability, highlight rule
 
+**Key combination**:
+A key binding that needs Ctrl, Alt and / or Shift held with its key ("Alt + V"). Any binding of vanilla's Controls
+screen can be one, the mod's or not; a binding without modifiers is a plain binding and behaves exactly as in vanilla.
+While all its modifiers are held, a press of the key goes to the combination alone and the plain bindings on that key
+get nothing (of several combinations, the one with the most modifiers); otherwise the plain bindings get the press,
+whatever modifier is held, so Shift + W still walks. Letting go of the key or of a modifier releases it. Whoever got
+the first press of a key, the combination or the plain bindings, keeps that key until it comes up, so letting go of
+Alt before R does not start a reload and pressing Alt while R is held does not unload. Two bindings conflict only when
+key and modifiers are both the same; Wathe's key suppression and the Kidnapper lock reach the other bindings on a
+locked key by the same test, so Alt + T is neither a conflict with chat on T nor locked with it. The modifiers belong
+to the key they were chosen with: on its default key a binding has its default modifiers (none, except Alt for TACZ's
+unload and config keys, "Alt + R" and "Alt + T"), on another key none until the player chooses some, so vanilla's
+Reset brings a default combination back.
+Kept under `keyCombos` in `sparkdlc.json` together with the key they were chosen for, and applied only while the
+binding is still on that key; `options.txt` holds the key alone, as in vanilla.
+_Avoid_: hotkey, shortcut, chord, modifier key (one part of a combination), shared key (plain bindings on one key)
+
+**Key capture window**:
+The small window vanilla's Controls screen opens over itself when a row's key button is clicked, in place of vanilla's
+"press a key while the row is highlighted", which takes the first key and so could never take a **Key combination**.
+It binds the next key or mouse button together with the Ctrl / Alt / Shift held at that moment; a modifier key pressed
+and let go by itself is bound as a plain key, so sneak can still be Left Shift. Esc cancels and changes nothing; the
+Unbind button clears the binding (in vanilla Esc does that). A click of any mouse button on one of the window's own
+buttons is never taken as a mouse binding.
+_Avoid_: rebind popup, key dialog, settings page (it is no part of the **SparkDLC settings screen**)
+
 **Event sound volume**:
 A user-facing `0.0..1.0` multiplier applied only to cataloged event sounds after vanilla sound category volume.
 _Avoid_: master volume, music volume, global sound volume
@@ -280,6 +306,8 @@ _Avoid_: broad audio suppression, role rebalance, talent patch
   one **Event sound volume** per **Event sound group**.
 - The **SparkDLC settings screen** is the only UI for **SparkAssist client settings** and for the scope settings; it
   owns no values itself (each page edits its feature's store).
+- A player chooses a **Key combination** only in the **Key capture window** of vanilla's Controls screen; the
+  **SparkDLC settings screen** has no row for it, although its modifiers are kept in `sparkdlc.json`.
 - Each **Event sound group** owns one or more identifiers in the
   **Event sound catalog**.
 - The **Client sound runtime** consults the **Event sound catalog** before
@@ -307,3 +335,5 @@ _Avoid_: broad audio suppression, role rebalance, talent patch
 - "Instinct" can mean Wathe highlight behavior or SparkAssist's
   **Wathe instinct toggle**; this context uses it only for the local key mode
   assist.
+- "Modifier" means Ctrl, Alt or Shift held with another key as part of a **Key combination**; Left Shift bound by
+  itself (vanilla's sneak) is a plain binding's key, not a modifier.

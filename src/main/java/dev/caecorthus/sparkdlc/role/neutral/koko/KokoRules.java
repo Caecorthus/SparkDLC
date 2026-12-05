@@ -12,8 +12,8 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  *   <li>Live stream (the tablet's LIVE button or the shared ability key, {@code sparkdlc:use_koko_stream}): 60 mana,
  *   then one random minigame (snake, pong, crossing) played on her screen against the server's simulation. Success
- *   pays 100 traffic per split-screen holder (200 when cheered) and lets her held instinct key show every living
- *   player for 15 s; failure pays 50 per holder; closing it or an abort pays nothing. Every end starts the 30 s
+ *   pays 50 traffic per split-screen holder (100 when cheered) and lets her held instinct key show every living
+ *   player for 15 s; failure pays 25 per holder (both halved, owner 2026-12-05); closing it or an abort pays nothing. Every end starts the 30 s
  *   stream cooldown; 60 s at the deal.</li>
  *   <li>Corpse stream (right-click a corpse): the clicked body glows for everyone for 50 s, +20 mana (never past her
  *   natural cap) and +100 traffic, once per dead player, its own 30 s cooldown, refused while live.</li>
@@ -78,10 +78,14 @@ public final class KokoRules {
      * 她可以一直站在人行道上，让直播（以及观众的小窗）一直开着，并自选清点持有者的时机。调好的每个游戏都远在此之前结束。
      */
     public static final int STREAM_MAX_TICKS = 120 * 20;
-    public static final int SUCCESS_TRAFFIC_PER_HOLDER = 100;
+    /**
+     * Halved from 100 (and failure from 50) by the owner on 2026-12-05: a stream paid too much traffic.
+     * 所有者于 2026-12-05 从 100 减半（失败从 50 减半）：直播给的流量太多。
+     */
+    public static final int SUCCESS_TRAFFIC_PER_HOLDER = 50;
     /** A cheered (hard) stream doubles the success payout only. / 应援（困难）直播只让成功奖励翻倍。 */
     public static final int HARD_SUCCESS_MULTIPLIER = 2;
-    public static final int FAILURE_TRAFFIC_PER_HOLDER = 50;
+    public static final int FAILURE_TRAFFIC_PER_HOLDER = 25;
 
     public static final int CORPSE_GLOW_TICKS = 50 * 20;
     public static final int CORPSE_TRAFFIC = 100;
@@ -210,10 +214,10 @@ public final class KokoRules {
     }
 
     /**
-     * Traffic a finished stream pays with {@code holders} split-screen holders alive at settlement: success 100 each
-     * (200 when hard), failure 50 each (hard does not change it), anything else (still running) nothing. CLOSED and
+     * Traffic a finished stream pays with {@code holders} split-screen holders alive at settlement: success 50 each
+     * (100 when hard), failure 25 each (hard does not change it), anything else (still running) nothing. CLOSED and
      * ABORTED never reach this: they pay nothing.
-     * 结算时有 {@code holders} 名存活的小分屏持有者时，一场结束的直播给予的流量：成功每人 100（困难 200），失败每人 50（困难
+     * 结算时有 {@code holders} 名存活的小分屏持有者时，一场结束的直播给予的流量：成功每人 50（困难 100），失败每人 25（困难
      * 不影响），其他情况（仍在进行）为 0。CLOSED 与 ABORTED 不会走到这里：它们没有流量。
      */
     public static int trafficFor(KokoLiveOutcome outcome, int holders, boolean hard) {

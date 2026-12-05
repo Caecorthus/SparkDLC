@@ -28,15 +28,15 @@ import java.util.UUID;
  * ({@link #toss}): the thrower passes the placement gate ({@link NooseTargeting#mayPlace}) and has fewer than
  * {@link NooseRules#MAX_ACTIVE_PER_OWNER} nooses hanging or flying; one is consumed, the item cools down for
  * {@link NooseRules#THROW_COOLDOWN_TICKS}. The projectile ({@link NooseProjectileEntity}) passes through entities. On its
- * first block ({@link #land}) it hangs a noose exactly like a direct placement ({@link NoosePlacement#hang}) when it
- * struck a DOWN face, the spot passes {@link NoosePlacement#isValidHangSpot} (the placer's reach and sight do not apply
- * to a landing), the thrower is still an online living participant of an ACTIVE round and has fewer than the cap
+ * first block ({@link #land}) it hangs a noose exactly like a direct placement ({@link NoosePlacement#hang}), tied at the
+ * point it struck, when it struck a DOWN face, the spot passes {@link NoosePlacement#isValidHangSpot} (the placer's
+ * reach and sight do not apply to a landing), the thrower is still an online living participant of an ACTIVE round and has fewer than the cap
  * hanging; otherwise it drops as one noose item just outside the struck face. In-flight throws vanish without a drop at
  * the round's finish and on the thrower's reset ({@link NooseService}).
  * 投掷套绳的服务端权威逻辑（所有者 2026-12-04）。没有对准方块的右键会把套绳扔出（{@link #toss}）：投掷者须通过放置门槛
  * （{@link NooseTargeting#mayPlace}），且挂着与飞行中的套绳合计少于 {@link NooseRules#MAX_ACTIVE_PER_OWNER}；消耗一个，物品冷却
  * {@link NooseRules#THROW_COOLDOWN_TICKS}。投掷物（{@link NooseProjectileEntity}）穿过实体。撞到第一个方块时（{@link #land}），若撞到的是
- * DOWN 面、位置满足 {@link NoosePlacement#isValidHangSpot}（落地不检查放置者的距离与视线）、投掷者仍是 ACTIVE 回合中在线存活的参与者
+ * DOWN 面（套绳系在撞击点上）、位置满足 {@link NoosePlacement#isValidHangSpot}（落地不检查放置者的距离与视线）、投掷者仍是 ACTIVE 回合中在线存活的参与者
  * 且挂着的套绳少于上限，就与直接放置完全相同地挂上套绳（{@link NoosePlacement#hang}）；否则在被撞面外侧掉落一个套绳物品。对局结束
  * 与投掷者重置时，飞行中的套绳直接消失、不掉落（{@link NooseService}）。
  */
@@ -80,8 +80,11 @@ final class NooseThrow {
     static void land(ServerWorld world, NooseProjectileEntity projectile, BlockHitResult hit) {
         Direction side = hit.getSide();
         ServerPlayerEntity thrower = onlineThrower(world, projectile);
-        if (side == Direction.DOWN && thrower != null && mayHang(world, thrower, hit.getBlockPos())) {
-            if (NoosePlacement.hang(world, thrower, NoosePlacement.hangPosition(hit.getBlockPos())) != null) {
+        BlockPos support = hit.getBlockPos();
+        // Tied where it struck, like the static rope's thrown core. / 系在撞击点上，与包芯静力绳投出的钢芯相同。
+        Vec3d position = NoosePlacement.hangPosition(hit.getPos());
+        if (side == Direction.DOWN && thrower != null && mayHang(world, thrower, support, position)) {
+            if (NoosePlacement.hang(world, thrower, support, position) != null) {
                 projectile.discard();
                 actionBar(thrower, NoosePlacement.PLACED_KEY);
                 return;
@@ -121,10 +124,10 @@ final class NooseThrow {
      * landing time does not matter, the throw already left the hand), a valid spot and room under the cap.
      * 落地门槛：回合处于 ACTIVE，投掷者仍是在线存活的参与者（落地时是否被眩晕或定身无关，套绳早已出手），位置有效且未达上限。
      */
-    private static boolean mayHang(ServerWorld world, ServerPlayerEntity thrower, BlockPos support) {
+    private static boolean mayHang(ServerWorld world, ServerPlayerEntity thrower, BlockPos support, Vec3d position) {
         return NooseTargeting.isActiveRound(GameWorldComponent.KEY.get(world))
                 && RopeTargeting.isParticipant(thrower)
-                && NoosePlacement.isValidHangSpot(world, support, NoosePlacement.hangPosition(support))
+                && NoosePlacement.isValidHangSpot(world, support, position)
                 && NoosePlacement.activeCount(world.getServer(), thrower.getUuid()) < NooseRules.MAX_ACTIVE_PER_OWNER;
     }
 

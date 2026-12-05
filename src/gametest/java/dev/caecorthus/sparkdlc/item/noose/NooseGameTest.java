@@ -117,7 +117,7 @@ public final class NooseGameTest implements FabricGameTest {
             check(round.place(killer, 4, 4, Direction.DOWN) == ActionResult.FAIL, "one block of clearance is refused");
             BlockPos low = round.abs(4, CEILING_Y, 4);
             check(NoosePlacement.NO_ROOM_KEY.equals(NoosePlacement.hangSpotProblem(test.getWorld(), low,
-                    NoosePlacement.hangPosition(low))), "and the refusal names the missing room");
+                    NoosePlacement.hangPosition(round.face(4, 4, 0.0D)))), "and the refusal names the missing room");
             check(round.place(killer, 2, 1, Direction.DOWN) == ActionResult.FAIL, "a spot 1 block from a noose is refused");
             check(round.nooseAt(4, 1) == null && round.nooseAt(4, 4) == null && round.nooseAt(2, 1) == null,
                     "refused spots hang nothing");
@@ -142,24 +142,30 @@ public final class NooseGameTest implements FabricGameTest {
     }
 
     /**
-     * Train ceilings (owner fix 2026-12-04, on a real map every ceiling was refused): a right-click hangs a noose under a
-     * stone ceiling with only two blocks of air below and under a fence (anything a lantern hangs from), both stay up
-     * past the support upkeep, and a civilian walking into the two-block room is caught and held where the room allows,
-     * never pushed into the floor. A top slab's underside (off the block's bottom) names {@code no_support}.
-     * 列车天花板（所有者修正 2026-12-04，正式地图上每处天花板都被拒绝）：右键可以把套绳挂在下方只有两格空气的石头天花板下，也可以挂在
-     * 栅栏下（凡能挂灯笼之处）；两者在支撑检查之后仍然挂着；走进两格高空间的平民会被套住，并在空间允许的高度被吊住，绝不会被压进
-     * 地面。上半砖的底面（不在方块底边上）给出 {@code no_support}。
+     * Train ceilings (owner fixes 2026-12-04 and 2026-12-05: on a real map every ceiling was refused, then Wathe's
+     * ceilings still were under the lantern rule): a right-click hangs a noose under a stone ceiling with only two
+     * blocks of air below, under a fence and under a top slab's underside (off the block's bottom; tied at the struck
+     * point, like the static rope), all three stay up past the support upkeep, and a civilian walking into the
+     * two-block room is caught and held where the room allows, never pushed into the floor. Only an invisible map wall
+     * (a barrier) names {@code no_support}.
+     * 列车天花板（所有者修正 2026-12-04 与 2026-12-05：正式地图上每处天花板都被拒绝，之后在灯笼规则下 Wathe 的天花板仍被拒绝）：右键
+     * 可以把套绳挂在下方只有两格空气的石头天花板下、栅栏下以及上半砖的底面（不在方块底边上；与包芯静力绳一样系在撞击点上）；三者在
+     * 支撑检查之后仍然挂着；走进两格高空间的平民会被套住，并在空间允许的高度被吊住，绝不会被压进地面。只有地图隐形墙（屏障）给出
+     * {@code no_support}。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "noose_train_ceilings", tickLimit = 80)
     public void trainCeilingsHoldANoose(TestContext test) {
         Round round = new Round(test);
         Holder<ServerPlayerEntity> killer = new Holder<>();
         Holder<ServerPlayerEntity> victim = new Holder<>();
+        Holder<NooseEntity> underSlab = new Holder<>();
         round.guard(() -> {
             killer.value = round.add(WatheRoles.KILLER, 7.5, 7.5);
+            ServerPlayerEntity second = round.add(WatheRoles.KILLER, 0.5, 7.5);
             victim.value = round.add(WatheRoles.CIVILIAN, 6.5, 6.5);
             round.startMatch();
             round.arm(killer.value);
+            round.arm(second);
             // A two-block room under (1, 1): a raised floor block. / (1, 1) 下方两格高的空间：垫高一格的地面。
             test.getWorld().setBlockState(round.abs(1, 2, 1), Blocks.STONE.getDefaultState());
             test.getWorld().setBlockState(round.abs(4, CEILING_Y, 1), Blocks.OAK_FENCE.getDefaultState());
@@ -171,8 +177,19 @@ public final class NooseGameTest implements FabricGameTest {
             BlockPos slab = round.abs(6, CEILING_Y, 3);
             test.getWorld().setBlockState(slab, Blocks.SMOOTH_STONE_SLAB.getDefaultState()
                     .with(SlabBlock.TYPE, SlabType.TOP));
-            check(NoosePlacement.NO_SUPPORT_KEY.equals(NoosePlacement.hangSpotProblem(test.getWorld(), slab,
-                    NoosePlacement.hangPosition(slab))), "a top slab's underside names the missing support");
+            check(round.place(second, 6, 3, Direction.DOWN, 0.5D) == ActionResult.CONSUME,
+                    "a top slab's underside takes the noose");
+            List<NooseEntity> slabNooses = round.nooses().stream()
+                    .filter(noose -> noose.isOwnedBy(second.getUuid())).toList();
+            check(slabNooses.size() == 1 && round.hangsUnder(slabNooses.getFirst(), slab, 0.5D),
+                    "tied where the ray struck the slab, half a block above the block's bottom");
+            underSlab.value = slabNooses.getFirst();
+
+            BlockPos barrier = round.abs(3, CEILING_Y, 6);
+            test.getWorld().setBlockState(barrier, Blocks.BARRIER.getDefaultState());
+            check(NoosePlacement.NO_SUPPORT_KEY.equals(NoosePlacement.hangSpotProblem(test.getWorld(), barrier,
+                    NoosePlacement.hangPosition(round.face(3, 6, 0.0D)))),
+                    "an invisible map wall names the missing support");
 
             BlockPos floor = round.abs(1, 2, 1);
             victim.value.refreshPositionAndAngles(floor.getX() + 0.5D, floor.getY() + 1.0D, floor.getZ() + 0.5D,
@@ -180,8 +197,8 @@ public final class NooseGameTest implements FabricGameTest {
         });
         round.finish(30, () -> {
             NooseEntity low = round.nooseAt(1, 1);
-            check(low != null && !low.isRemoved() && round.nooseAt(4, 1) != null && !round.nooseAt(4, 1).isRemoved(),
-                    "both nooses survive the support upkeep");
+            check(low != null && !low.isRemoved() && round.nooseAt(4, 1) != null && !round.nooseAt(4, 1).isRemoved()
+                    && !underSlab.value.isRemoved(), "all three nooses survive the support upkeep");
             ServerPlayerEntity caught = victim.value;
             check(caught.getVehicle() == low && NooseService.isHanged(caught), "the civilian in the low room is caught");
             double standing = round.abs(1, 3, 1).getY();
@@ -258,9 +275,10 @@ public final class NooseGameTest implements FabricGameTest {
 
     /**
      * Strangle with the health mode on: the head takes 3 every second from 5 s (10 hits, 30 in all), then at 15 s the
-     * victim dies of {@code sparkdlc:strangled} credited to the placer, let down, and the noose is gone.
+     * victim dies of {@code sparkdlc:strangled} credited to the placer and its corpse is left hanging in the noose
+     * (owner 2026-12-05), which no longer counts toward the cap; one hit breaks that noose and the corpse falls.
      * 开启血量模式的勒杀：从 5 秒起头部每秒受到 3 点伤害（共 10 次、30 点），15 秒时受害者以 {@code sparkdlc:strangled} 死亡并记在
-     * 放置者名下，被放下，套绳消失。
+     * 放置者名下，其尸体留在套绳上吊着（所有者 2026-12-05），该套绳不再计入上限；一次攻击即可打坏它，尸体随之掉落。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "noose_strangle_health", tickLimit = 400)
     public void strangleKillsAfterFifteenSecondsAndHurtsTheHeadInHealthMode(TestContext test) {
@@ -281,13 +299,14 @@ public final class NooseGameTest implements FabricGameTest {
         Round round = new Round(test);
         Holder<ServerPlayerEntity> killer = new Holder<>();
         Holder<ServerPlayerEntity> victim = new Holder<>();
+        Holder<ServerPlayerEntity> witness = new Holder<>();
         Holder<NooseEntity> noose = new Holder<>();
         int[] lastHead = {-1};
         int[] hits = {0};
         round.guard(() -> {
             killer.value = round.add(WatheRoles.KILLER, 7.5, 0.5);
             victim.value = round.add(WatheRoles.CIVILIAN, 1.5, 1.5);
-            round.add(WatheRoles.CIVILIAN, 4.5, 6.5);
+            witness.value = round.add(WatheRoles.CIVILIAN, 4.5, 6.5);
             round.startMatch();
             round.healthMode(healthMode);
             BodyHealthComponent.KEY.get(victim.value).restoreAll();
@@ -319,8 +338,22 @@ public final class NooseGameTest implements FabricGameTest {
             Kill kill = KILLS.get(dead.getUuid());
             check(kill != null && SparkDlcDeathReasons.STRANGLED.equals(kill.reason())
                     && killer.value.getUuid().equals(kill.killer()), "strangled, credited to the placer: " + kill);
-            check(noose.value.isRemoved() && !dead.hasVehicle() && !NooseService.isHanged(dead),
-                    "the noose is gone and the victim is let down");
+            check(!dead.hasVehicle() && !NooseService.isHanged(dead), "the dead player is let down");
+            NooseEntity spent = noose.value;
+            PlayerBodyEntity corpse = spent.corpse();
+            check(!spent.isRemoved() && corpse != null && dead.getUuid().equals(corpse.getPlayerUuid())
+                    && corpse.getVehicle() == spent && !corpse.isRemoved(), "the corpse hangs in the noose");
+            check(Math.abs(corpse.getY() - spent.victimFeetY(1.0F)) < 1.0E-3
+                            && Math.abs(corpse.getX() - spent.getX()) < 1.0E-6
+                            && Math.abs(corpse.getZ() - spent.getZ()) < 1.0E-6,
+                    "where the victim hung: " + corpse.getPos());
+            check(NoosePlacement.activeCount(test.getWorld().getServer(), killer.value.getUuid()) == 0,
+                    "a noose holding a corpse is spent");
+            check(spent.canHit(), "a corpse noose can be hit");
+            round.moveTo(witness.value, 2.5, 1.5);
+            check(SeekerDeviceHits.onMelee(witness.value, spent) == ActionResult.SUCCESS && spent.isRemoved(),
+                    "one hit breaks it");
+            check(!corpse.hasVehicle() && !corpse.isRemoved(), "the corpse falls and stays");
             int lost = BodyPart.HEAD.maxHealth() - lastHead[0];
             if (healthMode) {
                 check(lost == NooseRules.HEALTH_DAMAGE_POINTS * 10 && hits[0] == 10,
@@ -535,10 +568,10 @@ public final class NooseGameTest implements FabricGameTest {
 
     /**
      * A throw straight up under the stone ceiling, through vanilla's item interaction: one noose consumed, the item
-     * cooling down, the projectile in flight; a few ticks later a noose hangs under the struck block, owned by the
-     * thrower, bound to the match, exactly where a direct placement would put it.
-     * 经由原版物品交互在石头天花板下垂直向上投掷：消耗一个套绳、物品进入冷却、投掷物在飞行中；几刻后被撞方块下方挂上套绳，归属投掷者、
-     * 绑定当前对局，位置与直接放置完全相同。
+     * cooling down, the projectile in flight; a few ticks later a noose hangs under the struck block, tied at the point
+     * it struck (anywhere under the block, the throw diverges a little), owned by the thrower, bound to the match.
+     * 经由原版物品交互在石头天花板下垂直向上投掷：消耗一个套绳、物品进入冷却、投掷物在飞行中；几刻后被撞方块下方挂上套绳，系在撞击点上
+     * （投掷略有偏差，可在该方块底面任意处），归属投掷者、绑定当前对局。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "noose_throw_hang", tickLimit = 60)
     public void throwUpHangsUnderTheCeiling(TestContext test) {
@@ -561,8 +594,7 @@ public final class NooseGameTest implements FabricGameTest {
         round.finish(15, () -> {
             NooseEntity noose = round.nooseAt(1, 1);
             check(noose != null && noose.isOwnedBy(thrower.value.getUuid())
-                            && noose.getPos().squaredDistanceTo(NoosePlacement.hangPosition(round.abs(1, CEILING_Y, 1)))
-                            < 1.0E-6
+                            && round.hangsUnder(noose, round.abs(1, CEILING_Y, 1), 0.0D)
                             && noose.matchId() != null
                             && noose.matchId().equals(SeekerTargeting.currentMatchId(test.getWorld())),
                     "the thrown noose hangs under the struck block, owned by the thrower and bound to the match");
@@ -641,8 +673,7 @@ public final class NooseGameTest implements FabricGameTest {
         round.finish(30, () -> {
             List<NooseEntity> hung = round.nooses();
             check(hung.size() == 1 && hung.getFirst().isOwnedBy(thrower.value.getUuid())
-                            && hung.getFirst().getPos().squaredDistanceTo(
-                            NoosePlacement.hangPosition(round.abs(3, 3, 3))) < 1.0E-6,
+                            && round.hangsUnder(hung.getFirst(), round.abs(3, 3, 3), 0.0D),
                     "with the clearance restored the same throw hangs under the low block");
             check(round.droppedNear(3.5, 3.5).isEmpty(), "and drops nothing");
         });
@@ -908,11 +939,39 @@ public final class NooseGameTest implements FabricGameTest {
          * 从目标东侧一格经由原版方块交互放置，与右键数据包的路径相同（冒险模式玩家，因此也覆盖 {@code AdventureUsable}）。
          */
         ActionResult place(ServerPlayerEntity placer, int x, int z, Direction side) {
+            return place(placer, x, z, side, 0.0D);
+        }
+
+        /**
+         * {@link #place(ServerPlayerEntity, int, int, Direction)} reporting the hit {@code rise} above the block's
+         * bottom, where a shape's underside is (a top slab: 0.5).
+         * 同 {@link #place(ServerPlayerEntity, int, int, Direction)}，但上报的命中点高出方块底边 {@code rise}，即形状底面所在处（上半砖为 0.5）。
+         */
+        ActionResult place(ServerPlayerEntity placer, int x, int z, Direction side, double rise) {
             BlockPos support = abs(x, CEILING_Y, z);
             placer.refreshPositionAndAngles(support.getX() + 1.5D, feetY(), support.getZ() + 0.5D, 0.0F, 0.0F);
-            Vec3d hit = new Vec3d(support.getX() + 0.5D, support.getY(), support.getZ() + 0.5D);
             return placer.interactionManager.interactBlock(placer, world, placer.getMainHandStack(), Hand.MAIN_HAND,
-                    new BlockHitResult(hit, side, support, false));
+                    new BlockHitResult(face(x, z, rise), side, support, false));
+        }
+
+        /**
+         * Centre of the ceiling block's underside at (x, z), {@code rise} above its bottom.
+         * (x, z) 处天花板方块底面的中心，高出其底边 {@code rise}。
+         */
+        Vec3d face(int x, int z, double rise) {
+            BlockPos support = abs(x, CEILING_Y, z);
+            return new Vec3d(support.getX() + 0.5D, support.getY() + rise, support.getZ() + 0.5D);
+        }
+
+        /**
+         * Whether {@code noose} is tied somewhere on the underside of {@code support} lying {@code rise} above its
+         * bottom: the knot's top on that face, inside the block's footprint.
+         * {@code noose} 是否系在 {@code support} 高出底边 {@code rise} 的底面某处：绳结顶面贴着该面，且位于方块占地范围内。
+         */
+        boolean hangsUnder(NooseEntity noose, BlockPos support, double rise) {
+            return Math.abs(noose.getY() - (NooseRules.entityY(support.getY()) + rise)) < 1.0E-6
+                    && noose.getX() >= support.getX() && noose.getX() <= support.getX() + 1.0D
+                    && noose.getZ() >= support.getZ() && noose.getZ() <= support.getZ() + 1.0D;
         }
 
         /** Fills slot 0 with 16 nooses and selects it. / 在 0 号槽放入 16 个套绳并选中。 */

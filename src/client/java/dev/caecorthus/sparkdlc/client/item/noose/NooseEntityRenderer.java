@@ -11,7 +11,7 @@ import net.minecraft.client.render.WorldRenderer;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
@@ -26,7 +26,9 @@ import net.minecraft.world.World;
  * {@link NooseRules#LOOP_RADIUS} below it, swaying a little. Occupied: the rope runs from the knot to a hangman's knot
  * behind the victim's head and the loop is drawn tight under the head, tilted with its fixed droop and turned with the
  * victim's body ({@link NooseEntity#victimFeetY}, interpolated); it hugs the outside of the player model's head (half
- * width 0.234), so the rope never disappears inside it. The rope texture wraps once around the
+ * width 0.234), so the rope never disappears inside it. A strangled victim's corpse left hanging (owner 2026-12-05) is
+ * drawn the same way, with the corpse's deeper droop and slow twist ({@link NooseClientRules#corpseTwist}), which
+ * {@code NooseHangedBodyPoseMixin} gives the corpse model too. The rope texture wraps once around the
  * four faces and repeats every {@link #TILE_LENGTH} along the rope, so the twist reads as a helix; light is sampled
  * every {@link #LIGHT_STEP} along the rope. The matrices are relative to the entity, whose box top touches the block's
  * underside. Frustum culling uses the entity's own visibility box, which covers the rope and loop.
@@ -34,7 +36,8 @@ import net.minecraft.world.World;
  * 方柱）及其绳圈（{@link #LOOP_SEGMENTS} 段短方柱组成的环）。空闲：绳子下垂 {@link NooseRules#IDLE_ROPE_LENGTH}，下方挂着
  * 半径 {@link NooseRules#LOOP_RADIUS} 的竖直绳圈，轻微摆动。被占用：绳子从绳结连到受害者颈后的绞刑结（{@link NooseEntity#victimFeetY}，
  * 插值），绳圈紧贴在头部下方，随头部的固定前倾倾斜、随受害者身体转向；它贴在玩家模型头部（半宽 0.234）外侧，
- * 绳子不会没入头部。绳索贴图绕四个面一周、沿绳长每 {@link #TILE_LENGTH} 重复一次，扭纹呈螺旋状；沿绳每 {@link #LIGHT_STEP}
+ * 绳子不会没入头部。被勒死后仍挂着的尸体（所有者 2026-12-05）以同样方式绘制，只是换成尸体更深的前倾与缓慢扭转
+ * （{@link NooseClientRules#corpseTwist}），{@code NooseHangedBodyPoseMixin} 也让尸体模型摆出同样姿态。绳索贴图绕四个面一周、沿绳长每 {@link #TILE_LENGTH} 重复一次，扭纹呈螺旋状；沿绳每 {@link #LIGHT_STEP}
  * 取样一次光照。矩阵以实体为原点，实体碰撞箱顶面贴住方块底面。视锥剔除使用实体自身覆盖绳子与绳圈的可见范围箱。
  */
 public final class NooseEntityRenderer extends EntityRenderer<NooseEntity> {
@@ -143,18 +146,25 @@ public final class NooseEntityRenderer extends EntityRenderer<NooseEntity> {
      * loop is drawn in the head's frame ({@link #HEAD_PIVOT_HEIGHT}, the body's yaw, the fixed
      * {@link NooseClientRules#HANGED_HEAD_PITCH} droop that {@code NooseHangedPoseMixin} gives the model), just under
      * the head: tilted with the drooping head, its front runs under the jaw and its back rises behind the head to the
-     * knot. A level loop at one height cut across the mouth, because the drooping chin drops below it.
+     * knot. A level loop at one height cut across the mouth, because the drooping chin drops below it. A hanging
+     * corpse uses {@link NooseClientRules#CORPSE_HEAD_PITCH} and its twist instead, matching
+     * {@code NooseHangedBodyPoseMixin}.
      * 被占用：绳结、向后的短斜段、头后垂下的绳子、绞刑结与颈部绳圈。绳圈按头部坐标系绘制（{@link #HEAD_PIVOT_HEIGHT}、身体偏航、
      * {@code NooseHangedPoseMixin} 给模型的固定前倾 {@link NooseClientRules#HANGED_HEAD_PITCH}），紧贴头部下方：随低垂的头倾斜，
-     * 前端兜在下颌下，后端在头后升到绞刑结。水平且固定高度的绳圈会横穿嘴部，因为低垂的下巴会落到它下面。
+     * 前端兜在下颌下，后端在头后升到绞刑结。水平且固定高度的绳圈会横穿嘴部，因为低垂的下巴会落到它下面。吊着的尸体改用
+     * {@link NooseClientRules#CORPSE_HEAD_PITCH} 及其扭转，与 {@code NooseHangedBodyPoseMixin} 一致。
      */
     private static void renderHanging(NooseEntity noose, float tickDelta, Vec3d origin, MatrixStack.Entry entry,
                                       VertexConsumer consumer, float knotBottom, int knotLight) {
         World world = noose.getWorld();
-        PlayerEntity victim = noose.victim();
+        LivingEntity victim = noose.hanged();
+        boolean corpse = noose.holdsCorpse();
         float scale = victim == null ? 1.0F : victim.getScale();
         float bodyYaw = victim == null ? noose.getYaw()
                 : MathHelper.lerpAngleDegrees(tickDelta, victim.prevBodyYaw, victim.bodyYaw);
+        if (corpse) {
+            bodyYaw += NooseClientRules.corpseTwist(noose.age + tickDelta, noose.getId());
+        }
         float yawRadians = bodyYaw * MathHelper.RADIANS_PER_DEGREE;
         // Minecraft yaw: facing is (-sin, cos); "back" is its opposite, "side" is at right angles to both.
         // Minecraft 偏航：朝向为 (-sin, cos)；“后”与之相反，“侧”与二者垂直。
@@ -162,7 +172,7 @@ public final class NooseEntityRenderer extends EntityRenderer<NooseEntity> {
         float backZ = -MathHelper.cos(yawRadians);
         float sideX = MathHelper.cos(yawRadians);
         float sideZ = MathHelper.sin(yawRadians);
-        float pitchRadians = NooseClientRules.HANGED_HEAD_PITCH * MathHelper.RADIANS_PER_DEGREE;
+        float pitchRadians = NooseClientRules.headPitch(corpse) * MathHelper.RADIANS_PER_DEGREE;
         float cosPitch = MathHelper.cos(pitchRadians);
         float sinPitch = MathHelper.sin(pitchRadians);
 

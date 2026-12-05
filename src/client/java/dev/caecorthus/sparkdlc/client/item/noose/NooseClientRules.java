@@ -36,6 +36,16 @@ public final class NooseClientRules {
      * 被吊者的头部绘制为前倾这么多度（角度），朝向与身体一致，与受害者实际看向何处无关：绳圈按头部坐标系绘制，因此必须知道头在哪里。
      */
     public static final float HANGED_HEAD_PITCH = 20.0F;
+    /**
+     * A strangled corpse left hanging (owner 2026-12-05: "看得出来已经死了") lolls further forward than a living
+     * victim, and the loop follows it the same way.
+     * 被勒死后仍挂着的尸体（所有者 2026-12-05：「看得出来已经死了」）头部比活着的受害者垂得更低，绳圈同样随之倾斜。
+     */
+    public static final float CORPSE_HEAD_PITCH = 38.0F;
+    /** Largest slow twist of a hanging corpse around the rope (degrees). / 吊着的尸体绕绳缓慢转动的最大角度（度）。 */
+    public static final float CORPSE_TWIST_DEGREES = 12.0F;
+    /** Phase speed of that twist, radians per tick (about 9 s a swing). / 该转动的相位速度，弧度每 tick（一个来回约 9 秒）。 */
+    public static final float CORPSE_TWIST_RATE = 0.035F;
     public static final int RESCUE_SEGMENTS = 10;
 
     private NooseClientRules() {
@@ -49,6 +59,22 @@ public final class NooseClientRules {
     public static boolean instinctSeesNoose(boolean spectatorInformation, boolean playingAndAlive,
                                             boolean effectiveKiller) {
         return spectatorInformation || (playingAndAlive && effectiveKiller);
+    }
+
+    /** Head droop of whoever hangs: a corpse lolls further. / 被吊者的头部前倾角：尸体垂得更低。 */
+    public static float headPitch(boolean corpse) {
+        return corpse ? CORPSE_HEAD_PITCH : HANGED_HEAD_PITCH;
+    }
+
+    /**
+     * Yaw added to a hanging corpse's body at {@code ticks} (the noose's age plus the partial tick): a slow twist on the
+     * rope, phased by {@code seed} (the noose's id) so neighbouring corpses do not turn in step. The corpse's renderer
+     * and the noose's loop both add it, so the loop stays on the neck.
+     * 在 {@code ticks}（套绳年龄加上不足一刻的部分）时给吊着的尸体身体增加的偏航：在绳上缓慢扭转，相位由 {@code seed}（套绳 id）
+     * 错开，使相邻的尸体不会同步转动。尸体的渲染器与套绳的绳圈都加上它，因此绳圈始终套在脖子上。
+     */
+    public static float corpseTwist(double ticks, int seed) {
+        return CORPSE_TWIST_DEGREES * (float) Math.sin(ticks * CORPSE_TWIST_RATE + seed);
     }
 
     /** Unsharp amount for a progress in [0, 1]. / 进度 [0, 1] 对应的反锐化强度。 */

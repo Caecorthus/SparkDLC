@@ -9,9 +9,12 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.input.Input;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.Locale;
@@ -24,12 +27,14 @@ import java.util.Locale;
  * way but the server's end packet (Esc, the close button, another screen replacing it, a disconnect) sends one
  * {@link KokoLiveCloseC2SPayload}: the server ends the stream as CLOSED (no traffic, the 30 s cooldown). Held keys are
  * released when the window loses focus, so the game never sees a key stuck down. Does not pause the game: the world
- * goes on around her while she streams.
+ * goes on around her while she streams, but she stands still: while the screen is open her body runs on a
+ * {@link FrozenInput}, so a mod that passes movement keys through open screens (InvMove) cannot walk her with WASD.
  * 可可的直播界面：她直播的小游戏，由服务端针对某个会话的 {@code koko_live_open} 打开，并由其 {@code koko_live_frame} 持续
  * 喂入画面。只负责展示与输入：方向键与 WASD（以及她的移动键位）转换为 {@link KokoLiveInput} 位，每当有键按下（该键的位作为
  * 边沿）或按住掩码变化时以 {@link KokoLiveInputC2SPayload} 发送；游戏由服务端模拟并判定结果。除服务端结束包外以任何方式离开
  * 本界面（Esc、关闭按钮、被其他界面替换、断开连接）都会发送一次 {@link KokoLiveCloseC2SPayload}：服务端以 CLOSED 结束直播
- * （没有流量，进入 30 秒冷却）。窗口失去焦点时松开所有按住的键，游戏不会看到卡住的按键。不暂停游戏：她直播时世界照常运转。
+ * （没有流量，进入 30 秒冷却）。窗口失去焦点时松开所有按住的键，游戏不会看到卡住的按键。不暂停游戏：她直播时世界照常运转，
+ * 但她站着不动：界面打开期间她的本体使用 {@link FrozenInput}，让在界面中透传移动键的模组（InvMove）无法用 WASD 让她走动。
  */
 public final class KokoLiveScreen extends Screen {
     private static final String KEY = "screen.sparkdlc.koko.live.";
@@ -61,6 +66,8 @@ public final class KokoLiveScreen extends Screen {
     // Set once the close request went out or the server ended the session; guards "exactly once".
     // 关闭请求已发出或服务端已结束会话时置位；保证“只发送一次”。
     private boolean closed;
+    // Her own input while the screen froze her body; null when not frozen. 界面冻结本体时她原本的输入；未冻结时为 null。
+    private @Nullable Input savedInput;
 
     private int panelX;
     private int panelY;
@@ -134,6 +141,29 @@ public final class KokoLiveScreen extends Screen {
         return false;
     }
 
+    /**
+     * Freezes her body once the screen is shown ({@code onDisplayed} runs once, unlike {@code init}, which a resize repeats).
+     * 界面显示后冻结她的本体（{@code onDisplayed} 只运行一次，不像 {@code init} 会因窗口缩放重复运行）。
+     */
+    @Override
+    public void onDisplayed() {
+        super.onDisplayed();
+        ClientPlayerEntity player = client == null ? null : client.player;
+        if (player != null && savedInput == null && !(player.input instanceof FrozenInput)) {
+            savedInput = player.input;
+            player.input = new FrozenInput();
+        }
+    }
+
+    /** Gives her own input back, if ours is still installed. / 若仍是本界面装上的输入，则还给她原本的输入。 */
+    private void unfreeze() {
+        ClientPlayerEntity player = client == null ? null : client.player;
+        if (player != null && savedInput != null && player.input instanceof FrozenInput) {
+            player.input = savedInput;
+        }
+        savedInput = null;
+    }
+
     // ============================================================================================ lifecycle
 
     @Override
@@ -153,6 +183,7 @@ public final class KokoLiveScreen extends Screen {
     @Override
     public void removed() {
         keys.releaseAll();
+        unfreeze();
         if (!closed) {
             closed = true;
             if (ClientPlayNetworking.canSend(KokoLiveCloseC2SPayload.ID)) {
@@ -284,5 +315,33 @@ public final class KokoLiveScreen extends Screen {
     private void drawCentered(DrawContext context, Text text, int centerX, int y, int maxWidth, int color) {
         String line = textRenderer.trimToWidth(text.getString(), maxWidth);
         context.drawTextWithShadow(textRenderer, line, centerX - textRenderer.getWidth(line) / 2, y, color);
+    }
+
+    /**
+     * Zero-movement input for her body while she streams: no walking, jumping or sneaking. Plain {@link Input}, not
+     * {@code KeyboardInput}, so the hooks on {@code KeyboardInput#tick} never see it.
+     * 直播期间她本体的零移动输入：不走动、不跳跃、不潜行。继承普通 {@link Input} 而非 {@code KeyboardInput}，因此
+     * {@code KeyboardInput#tick} 上的钩子不会作用于它。
+     */
+    private static final class FrozenInput extends Input {
+        private FrozenInput() {
+            clear();
+        }
+
+        @Override
+        public void tick(boolean slowDown, float slowDownFactor) {
+            clear();
+        }
+
+        private void clear() {
+            movementForward = 0.0F;
+            movementSideways = 0.0F;
+            pressingForward = false;
+            pressingBack = false;
+            pressingLeft = false;
+            pressingRight = false;
+            jumping = false;
+            sneaking = false;
+        }
     }
 }

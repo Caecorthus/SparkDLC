@@ -15,6 +15,7 @@ import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -38,7 +39,6 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.util.TypeFilter;
 import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
@@ -70,8 +70,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *       second from 5 s on is one such hit of {@link NooseRules#HEALTH_DAMAGE_POINTS} on the unarmoured head, and a
  *       hit that leaves the pool lethal kills at once. At {@link NooseRules#STRANGLE_TICKS} the same attack, made
  *       outright (the kill in both modes, never a pool hit), is the death: the victim is let down where it was
- *       caught, the noose is gone, and a normal (non-forced) {@code killPlayer} runs; a protected victim simply
- *       lives.</li>
+ *       caught, a normal (non-forced) {@code killPlayer} runs, and the corpse Wathe leaves takes the victim's seat
+ *       in the noose ({@link #hangCorpse}, owner 2026-12-05: the hanged stay hanging, visibly dead); a protected
+ *       victim simply lives and the noose is gone.</li>
  *   <li><b>Rescue</b>: any free living participant (killers included) holding right-click on the victim (or on the
  *       knot) channels the rescue: one rescuer at a time, vanilla's repeated entity use every 4 ticks keeps it alive,
  *       {@link NooseRules#RESCUE_PRESS_TIMEOUT_TICKS} without a press, a rescuer out of reach or no longer free ends it
@@ -82,7 +83,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li><b>Lifecycle</b>: a noose catches once. It is discarded by its self-check ({@link #passesSelfCheck}: round
  *       running, same match, placer online and alive), by a lost support block, by round end, reset, the death or
  *       departure of its victim or placer, and server stop. Every removal lets a victim down first
- *       ({@link #onRemoved}).</li>
+ *       ({@link #onRemoved}). A noose holding a corpse is spent: it no longer needs its placer (the placer's death or
+ *       departure leaves it up), counts toward no cap, can be broken again, and goes when its support, the round, a
+ *       break or the corpse itself goes (a body bag, a Vulture's meal); the corpse then falls from where it
+ *       hangs.</li>
  * </ul>
  * Server thread only, except {@link #isHanged}, which voice chat reads from its own thread (hence the concurrent map).
  * 二阶堂希罗套绳的服务端权威逻辑（所有者规格 2026-12-04；数值与纯判定见 {@link NooseRules}）。放置：{@link NoosePlacement}。投掷：{@link NooseThrow}，撞到方块底面就像放置一样挂上，其他情况作为物品掉落。
@@ -94,13 +98,16 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code sparkdlc:strangled}、记在放置者名下（离线则为 null）、无视护盾，因此所有护盾让开且不被消耗（「不破盾」），词条与免疫照常作答。
  * 攻击落在部位血量池上时（{@code Attacks.landsOnPool}），从 5 秒起每秒一次这样的受击，对不计护甲的头部造成
  * {@link NooseRules#HEALTH_DAMAGE_POINTS} 点伤害，让血量池致死的那一击立即击杀。到 {@link NooseRules#STRANGLE_TICKS} 时，同一攻击以
- * 直接击杀的方式（两种模式下都是击杀，从不是血量池受击）造成死亡：先把受害者放回被套住的位置、移除套绳，再发起普通（非强制）
- * {@code killPlayer}；受保护的受害者直接活下来。解救：任何可自由行动的存活参与者（包括杀手）对受害者
+ * 直接击杀的方式（两种模式下都是击杀，从不是血量池受击）造成死亡：先把受害者放回被套住的位置，再发起普通（非强制）
+ * {@code killPlayer}，Wathe 留下的尸体随即接替受害者挂在套绳上（{@link #hangCorpse}，所有者 2026-12-05：被吊死的人一直挂着，
+ * 看得出已经死了）；受保护的受害者直接活下来，套绳消失。解救：任何可自由行动的存活参与者（包括杀手）对受害者
  * （或绳结）持续右键即可引导解救：同一时间只有一名解救者，原版每 4 刻重复的实体使用维持引导，{@link NooseRules#RESCUE_PRESS_TIMEOUT_TICKS}
  * 内没有按压、解救者离开距离或不再自由都会结束引导，勒杀计时随即继续；满 {@link NooseRules#RESCUE_TICKS} 时受害者被活着放下，套绳消失。
  * 破坏（{@link #breakNoose}）：搜寻者损坏管线在任何搜寻者逻辑之前把每次有效命中交到这里；受害者被活着放下，放置者收到私密提示（从不
  * 说出破坏者）。生命周期：套绳只触发一次；自检（{@link #passesSelfCheck}：对局进行中、同一对局、放置者在线且存活）失败、所挂方块消失、
- * 对局结束、重置、受害者或放置者死亡或离开、服务器停止时都会移除；每次移除都先放下受害者（{@link #onRemoved}）。除语音线程读取的
+ * 对局结束、重置、受害者或放置者死亡或离开、服务器停止时都会移除；每次移除都先放下受害者（{@link #onRemoved}）。吊着尸体的套绳已用尽：
+ * 不再需要放置者（放置者死亡或离开时它仍挂着），不计入任何上限，可以再次被打坏；所挂方块、对局、一次破坏或尸体本身（裹尸袋、秃鹫进食）
+ * 消失时它随之消失，尸体从挂着的地方掉下去。除语音线程读取的
  * {@link #isHanged}（因此使用并发映射）外，仅在服务端线程运行。
  */
 public final class NooseService {
@@ -122,6 +129,11 @@ public final class NooseService {
     private static final float CHOKE_PITCH = 0.75F;
     private static final float BREAK_VOLUME = 0.9F;
     private static final float BREAK_PITCH = 1.0F;
+    /**
+     * How far from the knot's column the victim's fresh corpse is looked for: Wathe leaves it a block in front of the
+     * victim. / 在距绳结所在柱多远的范围内寻找受害者的新尸体：Wathe 把它留在受害者前方一格处。
+     */
+    private static final double CORPSE_SEARCH_RADIUS = 2.5D;
     /**
      * Fixed-range copies of vanilla sounds (the Rope's choke precedent): sent only within
      * {@link NooseRules#SOUND_RANGE} blocks and faded out there. No new asset or registry entry.
@@ -196,7 +208,9 @@ public final class NooseService {
     /**
      * Replaces the Seeker owner-of-record self-check: a running round with the match the noose was placed in, and a
      * placer who is online and alive in Wathe. Otherwise the base class discards the noose, which lets a victim down.
+     * A noose holding a corpse asks only the round and the match: the dead stay hanging whatever becomes of the placer.
      * 替代搜寻者的记录拥有者自检：对局进行中且仍是放置时的对局，放置者在线且在 Wathe 中存活。否则基类会移除套绳，并放下受害者。
+     * 吊着尸体的套绳只询问对局与对局 id：无论放置者之后怎样，死者都一直挂着。
      */
     public static boolean passesSelfCheck(ServerWorld world, NooseEntity noose) {
         UUID owner = noose.ownerUuid();
@@ -206,6 +220,9 @@ public final class NooseService {
         String currentMatch = SeekerTargeting.currentMatchId(world);
         if (currentMatch == null || !currentMatch.equals(noose.matchId())) {
             return false;
+        }
+        if (noose.holdsCorpse()) {
+            return true;
         }
         ServerPlayerEntity placer = world.getServer().getPlayerManager().getPlayer(owner);
         return placer != null && !placer.isDisconnected() && GameFunctions.isPlayerPlayingAndAlive(placer);
@@ -220,6 +237,11 @@ public final class NooseService {
         }
         if (!noose.isOccupied()) {
             tryCatch(world, noose);
+            return;
+        }
+        // Spent: the corpse just hangs; once it is gone (bagged, eaten, carried off) so is the noose.
+        // 已用尽：尸体只是挂着；尸体一旦消失（被装袋、被吃掉、被带走），套绳也随之消失。
+        if (noose.holdsCorpse()) {
             return;
         }
         // A victim that left the ride (a teleport, a spectator switch, a feign) or the round ends the noose: it caught once.
@@ -252,14 +274,21 @@ public final class NooseService {
     }
 
     /**
-     * Every way a noose leaves the world (discard, break, kill, sweep): let the victim down while the noose is still
-     * alive, so vanilla puts it where {@link NooseEntity#updatePassengerForDismount} says. Idempotent.
-     * 套绳离开世界的每种方式（移除、损坏、击杀、清扫）：在套绳仍存活时放下受害者，使原版按 {@link NooseEntity#updatePassengerForDismount}
-     * 放置它。幂等。
+     * Every way a noose leaves the world (discard, break, kill, sweep): let the victim (or the corpse) down while the
+     * noose is still alive, so vanilla puts it where {@link NooseEntity#updatePassengerForDismount} says (a corpse falls
+     * from where it hangs). Idempotent.
+     * 套绳离开世界的每种方式（移除、损坏、击杀、清扫）：在套绳仍存活时放下受害者（或尸体），使原版按
+     * {@link NooseEntity#updatePassengerForDismount} 放置它（尸体从挂着的地方掉下去）。幂等。
      */
     public static void onRemoved(ServerWorld world, NooseEntity noose) {
         if (noose.victim() instanceof ServerPlayerEntity victim) {
             release(noose, victim);
+        }
+        PlayerBodyEntity corpse = noose.corpse();
+        if (corpse != null) {
+            corpse.stopRiding();
+            corpse.setVelocity(Vec3d.ZERO);
+            corpse.fallDistance = 0.0F;
         }
         HANGED.values().removeIf(holder -> holder == noose);
     }
@@ -267,15 +296,17 @@ public final class NooseService {
     /**
      * The break sink: the Seeker pipeline ({@code SeekerDeviceService.breakDevice}) hands every accepted hit on a noose
      * here before any Seeker logic, so no Seeker mark, cooldown, tablet suspect or owner message ever happens. The
-     * victim is let down alive; the placer learns privately that a noose broke, never who broke it.
+     * victim is let down alive; the placer learns privately that a noose broke, never who broke it. A noose holding a
+     * corpse breaks too (owner 2026-12-05), and the corpse falls.
      * 损坏收口：搜寻者管线（{@code SeekerDeviceService.breakDevice}）在任何搜寻者逻辑之前把对套绳的每次有效命中交到这里，因此不会产生
-     * 搜寻者标记、冷却、平板嫌疑人或拥有者消息。受害者被活着放下；放置者私下得知有一个套绳被破坏，但从不得知是谁。
+     * 搜寻者标记、冷却、平板嫌疑人或拥有者消息。受害者被活着放下；放置者私下得知有一个套绳被破坏，但从不得知是谁。吊着尸体的套绳
+     * 同样可被打坏（所有者 2026-12-05），尸体随之掉落。
      */
     public static void breakNoose(ServerWorld world, NooseEntity noose, SeekerBreakSource source,
                                   @Nullable ServerPlayerEntity breaker) {
-        // An occupied knot cannot be hit (NooseEntity.canHit); an ownerless blast that still reaches it leaves it be.
-        // 吊着人的绳结不可被命中（NooseEntity.canHit）；仍波及到它的无主爆炸也不会打坏它。
-        if (noose.isRemoved() || noose.isOccupied()) {
+        // A knot holding a living victim cannot be hit (NooseEntity.canHit); an ownerless blast that still reaches it
+        // leaves it be. / 吊着活人的绳结不可被命中（NooseEntity.canHit）；仍波及到它的无主爆炸也不会打坏它。
+        if (noose.isRemoved() || (noose.isOccupied() && !noose.holdsCorpse())) {
             return;
         }
         UUID owner = noose.ownerUuid();
@@ -368,13 +399,13 @@ public final class NooseService {
      * unspent, immunities still answer). {@code death} is the 15 s death, made outright: the kill in both damage modes,
      * never a pool hit. Otherwise it is one pool hit of {@link NooseRules#HEALTH_DAMAGE_POINTS} on the unarmoured head,
      * the vanilla hurt shown only when it lands, and the kill runs only when it leaves the pool lethal. Whenever the kill
-     * runs, the victim is let down and the noose is gone first; a death that leaves the victim alive (a protection) still
-     * ends the noose.
+     * runs, the victim is let down first; a death leaves its corpse hanging in the noose ({@link #hangCorpse}), anything
+     * else (a protection, no corpse) ends the noose.
      * 套绳唯一的攻击（{@code Attacks.strike}，与绳索同一形态）：放置者（离线则为 null）从绳结处以 {@code sparkdlc:strangled} 勒杀
      * {@code victim}，无视护盾（「不破盾」：所有护盾让开且不被消耗，免疫照常作答）。{@code death} 即 15 秒时的死亡，以直接击杀的方式
      * 发起：两种伤害模式下都是击杀，从不是血量池受击。否则它是一次血量池受击，对不计护甲的头部造成
      * {@link NooseRules#HEALTH_DAMAGE_POINTS} 点伤害，只有落下时才表现原版受击，且只有让血量池致死时才执行击杀。只要执行击杀，都先放下
-     * 受害者并移除套绳；死亡未能杀死受害者时（某项保护），套绳同样结束。
+     * 受害者；受害者死亡时其尸体挂在套绳上（{@link #hangCorpse}），其他情况（某项保护、没有尸体）套绳同样结束。
      */
     private static void strike(ServerWorld world, NooseEntity noose, ServerPlayerEntity victim, boolean death) {
         ServerPlayerEntity placer = placer(world, noose);
@@ -395,15 +426,72 @@ public final class NooseService {
             // Let down first: the kill and everything it triggers (a corpse, a feign, a revive) must see a free player
             // standing where it was caught. / 先放下：击杀及其触发的一切（尸体、假死、复活）看到的必须是站在被套住位置的自由玩家。
             release(noose, victim);
-            noose.discard();
             // Normal, non-forced kill (the Rope's): BEFORE listeners, traits and role immunities all run.
             // 普通的非强制击杀（与绳索相同）：BEFORE 监听、词条与职业免疫全部照常执行。
             GameFunctions.killPlayer(victim, true, placer, SparkDlcDeathReasons.STRANGLED);
+            if (!hangCorpse(world, noose, victim) && !noose.isRemoved()) {
+                noose.discard();
+            }
         });
         if (death && !outcome.killRan() && !noose.isRemoved()) {
             // The 15 s are up whatever answered: the noose caught once. / 无论谁作答，15 秒已到：套绳只触发一次。
             noose.discard();
         }
+    }
+
+    /**
+     * The hanged stay hanging (owner 2026-12-05): after the noose's own kill, the corpse Wathe just left for
+     * {@code victim} ({@code GameFunctions.killPlayer} spawns it about a block in front of where the victim stood) takes
+     * the victim's seat, at the same height under the knot, and rides the noose from then on; vanilla syncs the ride and
+     * the client draws it hanging limp ({@code NooseHangedBodyPoseMixin}). Nothing about the kill or the corpse itself
+     * changes, so every body feature (the Coroner, a body bag, the Vulture, Koko, the Medium...) finds it as usual. False,
+     * and the caller ends the noose, when the victim is not dead in Wathe (a protection, a feign, a held kill replayed
+     * later), the noose is already gone or no fresh corpse of the victim lies near it.
+     * 被吊死的人一直挂着（所有者 2026-12-05）：套绳自己的击杀之后，Wathe 刚为 {@code victim} 留下的尸体（{@code GameFunctions.killPlayer}
+     * 把它生成在受害者站立处前方约一格）接替受害者的位置，在绳结下方同样的高度，从此骑乘在套绳上；原版同步这一骑乘关系，客户端把它画成
+     * 软垂的吊挂姿势（{@code NooseHangedBodyPoseMixin}）。击杀与尸体本身没有任何改变，因此所有与尸体有关的功能（验尸官、裹尸袋、秃鹫、
+     * Koko、灵媒……）照常找到它。受害者在 Wathe 中并未死亡（某项保护、假死、之后重放的被扣下的击杀）、套绳已经消失或附近没有该受害者的
+     * 新尸体时返回 false，由调用方结束套绳。
+     */
+    private static boolean hangCorpse(ServerWorld world, NooseEntity noose, ServerPlayerEntity victim) {
+        if (noose.isRemoved() || noose.hasPassengers()
+                || !GameWorldComponent.KEY.get(world).isPlayerDead(victim.getUuid())) {
+            return false;
+        }
+        PlayerBodyEntity corpse = freshCorpse(world, noose, victim.getUuid());
+        if (corpse == null) {
+            return false;
+        }
+        noose.clearRescue();
+        // Moved first, so its first riding tick is no walk the body's yaw would follow. / 先移过去，使它骑乘的第一刻不像一次
+        // 行走而让身体朝向跟着转。
+        corpse.refreshPositionAndAngles(noose.getX(), noose.victimFeetY(1.0F), noose.getZ(), corpse.getYaw(),
+                corpse.getPitch());
+        if (!corpse.startRiding(noose, true)) {
+            return false;
+        }
+        corpse.setVelocity(Vec3d.ZERO);
+        corpse.fallDistance = 0.0F;
+        return true;
+    }
+
+    /**
+     * The youngest free corpse of {@code dead} near the knot's column: the one the kill just spawned.
+     * 绳结所在柱附近 {@code dead} 最新的、未被占用的尸体：即这次击杀刚生成的那一具。
+     */
+    @Nullable
+    private static PlayerBodyEntity freshCorpse(ServerWorld world, NooseEntity noose, UUID dead) {
+        double reach = CORPSE_SEARCH_RADIUS;
+        Box around = new Box(noose.getX() - reach, noose.liftFromY() - reach, noose.getZ() - reach,
+                noose.getX() + reach, noose.ropeTopY(), noose.getZ() + reach);
+        PlayerBodyEntity youngest = null;
+        for (PlayerBodyEntity body : world.getEntitiesByClass(PlayerBodyEntity.class, around,
+                body -> !body.isRemoved() && !body.hasVehicle() && dead.equals(body.getPlayerUuid()))) {
+            if (youngest == null || body.age < youngest.age) {
+                youngest = body;
+            }
+        }
+        return youngest;
     }
 
     // ---- Rescue ----
@@ -525,13 +613,15 @@ public final class NooseService {
         }
     }
 
+    // A noose holding a corpse stays: the dead hang on whatever becomes of the placer. / 吊着尸体的套绳保留：无论放置者
+    // 怎样，死者都一直挂着。
     private static void discardOwnedBy(@Nullable MinecraftServer server, UUID owner) {
         if (server == null) {
             return;
         }
         for (ServerWorld world : server.getWorlds()) {
             List<? extends NooseEntity> nooses = world.getEntitiesByType(TypeFilter.instanceOf(NooseEntity.class),
-                    noose -> !noose.isRemoved() && noose.isOwnedBy(owner));
+                    noose -> !noose.isRemoved() && noose.isOwnedBy(owner) && !noose.holdsCorpse());
             for (NooseEntity noose : nooses) {
                 noose.discard();
             }
@@ -571,8 +661,7 @@ public final class NooseService {
 
     // The block the noose hangs from must still hold it, by the rule it was hung by. / 套绳所挂方块必须仍能按挂上时的规则挂住它。
     private static boolean hasSupport(ServerWorld world, NooseEntity noose) {
-        BlockPos support = BlockPos.ofFloored(noose.getX(), noose.ropeTopY() + 0.5D, noose.getZ());
-        return NoosePlacement.holdsNoose(world, support);
+        return NoosePlacement.holdsNoose(world, noose.supportPos(), noose.knotTop());
     }
 
     private static void playBreak(ServerWorld world, NooseEntity noose) {

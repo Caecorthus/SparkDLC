@@ -172,13 +172,16 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
      * Wathe's press always sends PICKUP. A shift + left press that vanilla would quick-move between the hotbar and an
      * armor slot becomes one {@code SWAP} with that hotbar index instead; one that starts or ends in the second row
      * (an item lying there into its empty 装备 slot, a worn piece into that row when the hotbar is full) becomes
-     * {@code PICKUP} clicks on the source and the destination ({@link #sparkdlc$moveByPickUp}). Taking a worn piece onto an empty cursor
+     * {@code PICKUP} clicks on the source and the destination ({@link #sparkdlc$moveByPickUp}). Any other second-row
+     * item goes into the first empty hotbar slot by one {@code SWAP} (vanilla's quick-move into the hotbar; the same
+     * packet as that slot's number key). Taking a worn piece onto an empty cursor
      * needs a free shown slot (the hotbar plus the second row): otherwise closing the screen
      * would return it into the main inventory Wathe hides (number-key swaps still exchange it). Any other press is
      * untouched.
      * Wathe 的按下总是发送 PICKUP。原版会在快捷栏与护甲槽之间快速移动的 Shift + 左键改为一次带快捷栏序号的
      * {@code SWAP}；起点或终点在第二行的（放在那里的物品进入其空着的“装备”槽，快捷栏已满时已穿戴的物品进入该行）改为对来源
-     * 与目标的 {@code PICKUP} 点击（{@link #sparkdlc$moveByPickUp}）。用空光标取下已穿的护甲需要有空的显示栏位（快捷栏与第二行），
+     * 与目标的 {@code PICKUP} 点击（{@link #sparkdlc$moveByPickUp}）。其他第二行物品以一次 {@code SWAP} 移到第一个空快捷栏格
+     * （原版移入快捷栏的快速移动；与该格数字键发送的数据包相同）。用空光标取下已穿的护甲需要有空的显示栏位（快捷栏与第二行），
      * 否则关闭界面时它会被放回 Wathe 隐藏的主背包（数字键交换仍可调换）。其他按下保持不变。
      */
     @WrapOperation(
@@ -204,6 +207,12 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
                 LimitedInventoryArmorLayout.Move move = LimitedInventoryArmorSlots.planShiftMove(client.player, handler, slot);
                 if (move != null) {
                     sparkdlc$moveByPickUp(screen, move, original);
+                    return;
+                }
+                LimitedInventoryArmorLayout.Swap toHotbar = LimitedInventoryArmorSlots.planSecondRowToHotbar(handler, slot);
+                if (toHotbar != null) {
+                    original.call(screen, handler.getSlot(toHotbar.slotId()), toHotbar.slotId(), toHotbar.button(),
+                            SlotActionType.SWAP);
                     return;
                 }
             }

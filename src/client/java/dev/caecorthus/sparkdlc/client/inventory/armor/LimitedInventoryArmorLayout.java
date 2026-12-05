@@ -134,6 +134,34 @@ public final class LimitedInventoryArmorLayout {
     }
 
     /**
+     * Plans the shift-click of a second-row item that no 装备 plan took ({@link #planShiftMove} returned null) as one
+     * vanilla {@code SWAP} with the first empty hotbar slot: vanilla's quick-move from the main inventory into the
+     * hotbar, which Wathe's screen never sends (its press is always {@code PICKUP}). It is the very packet the number
+     * key of that hotbar slot already sends on the hovered second-row slot, so every server slot guard (bound items,
+     * the Psycho freeze of the second row) answers it unchanged. Unlike vanilla it does not top up a partial hotbar
+     * stack. With no empty hotbar slot, a stack on the cursor or any other slot it returns null and stays Wathe's plain
+     * pick-up click.
+     * 把没有被“装备”规划接手（{@link #planShiftMove} 返回 null）的第二行物品的 Shift 点击，规划为与第一个空快捷栏格的一次原版
+     * {@code SWAP}：即原版从主背包快速移动到快捷栏，而 Wathe 的界面从不发送它（其按下总是 {@code PICKUP}）。这与在悬停的第二行
+     * 栏位上按该快捷栏格数字键发送的数据包完全相同，因此服务器的所有栏位限制（绑定物品、狂暴模式冻结第二行）照常作答。与原版
+     * 不同，它不会补满快捷栏中未满的同类堆叠。没有空快捷栏格、光标上有物品堆或点击其他栏位时返回 null，保持 Wathe 的普通拾取点击。
+     *
+     * @param clickedSlotId          handler slot id that was shift-clicked
+     * @param clickedHasStack        that slot holds an item
+     * @param cursorEmpty            nothing is on the cursor
+     * @param firstEmptyHotbarButton first empty hotbar index (0..8), or -1
+     */
+    public static @Nullable Swap planSecondRowToHotbar(int clickedSlotId, boolean clickedHasStack, boolean cursorEmpty,
+                                                       int firstEmptyHotbarButton) {
+        if (!clickedHasStack || !cursorEmpty || !isSecondRowSlotId(clickedSlotId)) {
+            return null;
+        }
+        return firstEmptyHotbarButton >= 0 && firstEmptyHotbarButton < HOTBAR_END - HOTBAR_START
+                ? new Swap(clickedSlotId, firstEmptyHotbarButton)
+                : null;
+    }
+
+    /**
      * False only for picking a worn piece onto an empty cursor while no shown slot is free: on close the server returns
      * a cursor stack to the first free inventory slot, which would then be in the main inventory Wathe hides. Shown
      * slots are the hotbar plus the second row; this mod's {@code PlayerInventory#getEmptySlot} fills that row

@@ -99,6 +99,18 @@ public final class LimitedInventoryArmorSlots {
     }
 
     /**
+     * Shift-click plan from the second row into the first empty hotbar slot
+     * ({@link LimitedInventoryArmorLayout#planSecondRowToHotbar}), or null; tried after {@link #planShiftMove}, so an item
+     * that belongs in an empty 装备 slot still goes there first, as with vanilla's quick-move.
+     * 从第二行移到第一个空快捷栏格的 Shift 点击规划，没有则为 null；在 {@link #planShiftMove} 之后尝试，因此属于某个空“装备”
+     * 槽位的物品仍先进入该槽位，与原版快速移动相同。
+     */
+    public static LimitedInventoryArmorLayout.@Nullable Swap planSecondRowToHotbar(ScreenHandler handler, Slot slot) {
+        return LimitedInventoryArmorLayout.planSecondRowToHotbar(slot.id, slot.hasStack(),
+                handler.getCursorStack().isEmpty(), firstEmptyHotbarButton(handler));
+    }
+
+    /**
      * The armor slot the cursor piece is put back into before the screen closes (see
      * {@link LimitedInventoryArmorLayout#cursorReturnArmorSlotId}), or -1.
      * 关闭界面前光标上的护甲应放回的护甲槽，没有则为 -1。

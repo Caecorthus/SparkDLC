@@ -122,8 +122,8 @@ It also adds 泽渡可可 Sawatari Koko (`sparkdlc:koko`, contributed in PR #223
 owner spec of 2026-12-04), a neutral streamer drawn at any player count with fake tasks, a mana pool on the Murderous
 Witch's regeneration (+20 per task), 50 coins per task and one neutral master key: her tablet's LIVE section or her
 shared ability key (G) spends 60 mana on a stream, one random server-run minigame (snake, pong or crossing) that pays
-traffic per living Split Screen holder (100 each on success, 200 when the single-use lightstick made it hard, 50 on
-failure; success also lets her held instinct key show everyone for 15 s); a right-click on a corpse streams it once
+traffic per living Split Screen holder (50 each on success, 100 when the single-use lightstick made it hard, 25 on
+failure, halved by the owner on 2026-12-05; success also lets her held instinct key show everyone for 15 s); a right-click on a corpse streams it once
 (the body glows for everyone for 50 s, +100 traffic, +20 mana); her shop sells the Split Screen (25 coins; holders
 watch her streams in a small window and her instinct key outlines them) and the lightstick (200 traffic); half the
 win threshold unlocks a Speed III she switches with Role Skill 2, and she wins alone, live or not, while alive with
@@ -1644,15 +1644,24 @@ Current build baseline:
       `NooseService.passesSelfCheck` (round running, same match id, placer online and alive in Wathe). The victim
       RIDES the noose (`updatePassengerForDismount` puts a released victim back at its catch height under the knot);
       `mixin/item/noose/PlayerEntityNooseDismountMixin` (last entry of `sparkdlc.mixins.json`) stops sneaking from
-      dismounting it.
-    - Placement (`NoosePlacement`, server only): DOWN face only, the Seeker camera's checks (reach, eye on the outward
-      side, server OUTLINE ray meets that face, play area, empty box) plus the support, the clearance column, the
-      spacing, an ACTIVE round with a free living participant, and the per-placer cap. The support is vanilla's
-      hanging-lantern rule (`NoosePlacement.holdsNoose`, `Block.sideCoversSmallSquare` on the DOWN face), also asked
-      every 10 ticks by the upkeep, and the clearance is 1.8 (a standing player; owner fix 2026-12-04: on a real map
-      the former full-square bottom and 2.5 clearance refused every train ceiling). Refusals are action-bar lines
-      `message.sparkdlc.noose.{blocked,no_support,no_room,invalid_spot,limit}` (`no_support` and `no_room` name the
-      rule; `invalid_spot` is reach, sight, play area, an occupied box or the spacing). A placement records
+      dismounting it. After a strangle death the victim's Wathe `PlayerBodyEntity` rides it in the same seat
+      (`canAddPassenger` takes a player or a body; `corpse()` / `holdsCorpse()` / `hanged()`; owner 2026-12-05), synced
+      by vanilla's passenger packets, no payload of ours; a corpse is let go where it hangs and falls.
+    - Placement (`NoosePlacement`, server only): DOWN face only, the Seeker camera's checks (reach 4.5, server
+      OUTLINE ray from the eye through the reported hit meets that block's DOWN face first, play area, empty box)
+      plus the support, the clearance column, the spacing, an ACTIVE round with a free living participant, and the
+      per-placer cap. The noose is tied where that ray struck (`hangPosition(faceHit)`: the knot's top on the struck
+      point, like the static rope's anchor), so a slab's or trim's underside off the block's bottom works. The support
+      is the static rope's rule (owner 2026-12-05; the former hanging-lantern rule, `sideCoversSmallSquare`, still
+      refused Wathe's train ceilings): `NoosePlacement.holdsNoose` takes any block but air and an invisible map wall
+      (`StaticRopeEntity.isMapWall`: barrier, Wathe barrier panel, light barrier) whose outline or collision shape
+      still reaches the knot's top (within `NooseRules.SUPPORT_PROBE` 0.02); the block is stored on the entity
+      (`setSupport`, server only, not saved) and the upkeep asks the same test every 10 ticks, so a noose falls with
+      its block or an opened trapdoor. The clearance is 1.8 under the knot's top (a standing player; owner fix
+      2026-12-04: on a real map the former full-square bottom and 2.5 clearance refused every train ceiling).
+      Refusals are action-bar lines `message.sparkdlc.noose.{blocked,no_support,no_room,invalid_spot,limit}`
+      (`no_support` now only names a map wall; `no_room` names the clearance; `invalid_spot` is reach, sight, play
+      area, an occupied box or the spacing). A placement records
       `recordItemUse` (line `replay.item_use.sparkdlc.noose`). The spot rules shared with a throw are
       `NoosePlacement.hangSpotProblem` / `isValidHangSpot` (support, clearance, play area, empty box, spacing) and the
       spawn is `NoosePlacement.hang` (owner, current match id, replay item use, knot sound). Under a ceiling barely a
@@ -1663,7 +1672,8 @@ Current build baseline:
       `limit`); one consumed (not in creative), `ENTITY_FISHING_BOBBER_THROW`, item cooldown 10 ticks, launched like a
       snowball (`setVelocity(user, pitch, yaw, 0, 1.2, 1.0)`). `NooseProjectileEntity` (`ThrownItemEntity`, the
       thrower's uuid server-only) never hits an entity (`canHit` false: it flies through players). Its first block
-      decides: a DOWN face with a valid hang spot, a thrower still online and a living participant of an ACTIVE round
+      decides: a DOWN face with a valid hang spot (tied at the struck point, the static rope's thrown core's way), a
+      thrower still online and a living participant of an ACTIVE round
       and fewer than the cap hanging spawns the noose through `NoosePlacement.hang` (action bar `placed`); anything
       else (another face, a bad spot, a gone thrower, the cap reached in flight, a failed spawn) and a flight over 100
       ticks drop one noose `ItemEntity` 0.15 outside the struck face, no random toss, normal pickup delay. Reach and
@@ -1685,8 +1695,11 @@ Current build baseline:
       knot, `ignoringShields`, so every shield steps aside unspent and immunities still answer). Where the attack
       lands on the pool (`Attacks.landsOnPool`), each second from 5 s is one unarmoured HEAD hit of 3, the kill
       running at once if it leaves the pool lethal; at 15 s the same attack made `outright` (the kill in both modes)
-      lets the victim down, discards the noose and runs a non-forced `killPlayer(victim, true, placer or null,
-      sparkdlc:strangled)`; a protected victim lives and the noose is gone anyway.
+      lets the victim down and runs a non-forced `killPlayer(victim, true, placer or null, sparkdlc:strangled)`. If
+      the victim is then dead, `NooseService.hangCorpse` takes the youngest unmounted body of that uuid within 2.5 of
+      the knot (the one Wathe just spawned), moves it to the hang height under the knot and mounts it (owner
+      2026-12-05: "希罗吊死的人就挂在套绳上吧（但看得出来已经死了）"); a protected victim lives, or no body was left,
+      and the noose is gone. Other kills make their bodies as before.
     - Rescue: a `UseEntityCallback` in its own phase `sparkdlc:noose_rescue` (before DEFAULT) answers SUCCESS on both
       sides for any living non-spectator but the victim who right-clicks the victim or the occupied knot (a client
       PASS would use the held item; Hunter dismantle precedent). The server keeps one rescuer (`RESCUER_ID`), each
@@ -1698,6 +1711,14 @@ Current build baseline:
       `ON_FINISH_FINALIZE` and server stop; every removal lets a victim down first. An occupied knot cannot be hit
       (`NooseEntity.canHit`, also asked by `SeekerDeviceHits`' break gate, and `breakNoose` refuses it): the victim's
       head hangs right under it, so a shot at the victim must never strike the knot and free it.
+    - A noose holding a corpse is spent: it never catches again, no longer counts toward the cap
+      (`NoosePlacement.activeCount`), skips the self-check (`passesSelfCheck`) and survives its placer's death,
+      departure or reset (`discardOwnedBy` spares it), so the corpse hangs for the rest of the round. It goes on a hit
+      (it can be hit again, `canHit`; one hit as for an empty noose), a lost support, `ON_FINISH_FINALIZE` / server
+      stop, or when the corpse leaves it (body bag, Vulture eat or anything else that removes the body: `tick`
+      discards an occupied noose with no passenger); `onRemoved` dismounts the corpse first, which falls where it
+      hung. Coroner, Koko and other readers of bodies see an ordinary body; the Kidnapper cannot drag it while it
+      hangs (`KidnapperDragService` refuses a body with a vehicle). Its hit box (1 x 0.25) is at the hanging feet.
     - Client (`client/item/noose/`, presentation only, one `NooseClientModule.register()` appended last in
       `registerOwnRoleClient`): `NooseEntityRenderer` draws the knot, rope and loop procedurally
       (`textures/entity/noose_rope.png`), idle or tight around the victim's neck: the occupied loop is drawn in the
@@ -1712,7 +1733,12 @@ Current build baseline:
       victim its seconds left and the rescuer a Hunter-style bar (`hud.sparkdlc.noose.*`). Client mixins in
       `client/mixin/item/noose/`: `NooseHangedPoseMixin` (the victim drawn standing instead of seated, the head at the fixed
       `HANGED_HEAD_PITCH` and zero yaw relative to the body, whatever the victim looks at),
-      `NooseMountMessageMixin` (no "press Shift to dismount" line). `./gradlew runHudSnapshot -PhudSnapshotMode=noose`
+      `NooseMountMessageMixin` (no "press Shift to dismount" line), and `NooseHangedBodyPoseMixin` (last entry of
+      `sparkdlc.client.mixins.json`; on Wathe's `PlayerBodyEntityRenderer`, only for a body whose vehicle is a noose):
+      the corpse is drawn upright (its `setupTransforms` replaced by the body yaw plus `NooseClientRules.corpseTwist`,
+      a slow 12-degree twist phased by the noose's id), legs straight (the skin model's `riding` write, chained with
+      `KidnapperBodyPoseMixin`'s), the head lolling at `CORPSE_HEAD_PITCH` 38, and without Wathe's decomposition sink
+      (it turns to the skeleton when decomposition ends); the renderer draws the loop with the same twist and droop. `./gradlew runHudSnapshot -PhudSnapshotMode=noose`
       (dev only, gametest `hudsnapshot/NooseSnapshot*` plus `item/noose/NooseSnapshotAccess` for the package-private
       mutators) shoots real screenshots of an idle noose, a hanged stand-in player (front and side), the victim's view
       early and late, the rescuer's bar and the instinct outline.
@@ -2040,7 +2066,7 @@ Current build baseline:
     send gated by `canSend`). A game still RUNNING after `KokoRules.STREAM_MAX_TICKS` (120 s; coordinator
     2026-12-04, so she cannot hold a Crossing stream open on the sidewalk) counts as a FAILURE. An outcome other than
     RUNNING settles: `KokoRules.trafficFor(outcome, n, hard)` with n = split-screen holders alive at
-    settlement pays n × 100 on SUCCESS (n × 200 when hard, `HARD_SUCCESS_MULTIPLIER`) and n × 50 on FAILURE (hard does
+    settlement pays n × 50 on SUCCESS (n × 100 when hard, `HARD_SUCCESS_MULTIPLIER`) and n × 25 on FAILURE (hard does
     not change it), so a stream with no holder pays nothing; SUCCESS also opens the 15 s "see everyone" window
     (`startInstinctAll`, `INSTINCT_ALL_TICKS`); a level-up or bass cue for her; the Speed III unlock check.
     `koko_live_close` from her matching session ends it as CLOSED; a disconnect (`ServerPlayConnectionEvents.DISCONNECT`,
@@ -4875,7 +4901,11 @@ Current build baseline:
     move is PICKUP clicks on the source, then the destination (`planShiftMove`): a second-row item →
     its empty armor slot, else the empty headset slot that accepts it; a worn piece → first empty
     second-row slot when the hotbar is full. A destination that does not take all of it gets the rest
-    clicked back into the source. Anything else stays Wathe's PICKUP.
+    clicked back into the source. Any other second-row item → first empty hotbar slot by one `SWAP`
+    (`planSecondRowToHotbar`: vanilla's quick-move into the hotbar, which Wathe's screen never sends;
+    the same packet as that hotbar slot's number key, so bound-item rules and the Psycho second-row
+    freeze answer it unchanged; no top-up of a partial stack). Anything else, a second-row item with a
+    full hotbar included, stays Wathe's PICKUP.
   - **No shown room** (mouse mode). Shown slots are the hotbar, plus the second row (inventory
     27-35) with SparkFactionAPI 0.1.5.13+, whose `getEmptySlot` fills that row before hidden 9-26.
     A worn piece cannot be picked onto an empty cursor while every shown slot is taken (a vanilla

@@ -480,7 +480,8 @@
     "item.staticrope.PowerAscenderCooldownNumberMixin",
     "item.noose.NooseHangedPoseMixin",
     "item.noose.NooseMountMessageMixin",
-    "item.noose.NooseStrangleHudFallbackMixin"
+    "item.noose.NooseStrangleHudFallbackMixin",
+    "item.noose.NooseHangedBodyPoseMixin"
   ],
   "injectors": {
     "defaultRequire": 1

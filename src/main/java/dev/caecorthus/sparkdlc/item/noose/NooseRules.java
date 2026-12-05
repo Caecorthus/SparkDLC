@@ -13,15 +13,16 @@ import org.jetbrains.annotations.Nullable;
  * shields like the Rope. With the body-health mode on, the head loses {@link #HEALTH_DAMAGE_POINTS} every
  * {@link #HEALTH_DAMAGE_INTERVAL_TICKS} from {@link #HEALTH_DAMAGE_START_TICKS} on. Any living player who holds
  * right-click on the victim for {@link #RESCUE_TICKS} frees it; the strangle clock (and the head damage) stands still
- * while the rescue runs. A noose catches once and is then gone; it breaks like the Seeker's car (one accepted hit of
- * any weapon) while nobody hangs from it. No Minecraft state is read here, so every rule is unit-testable.
+ * while the rescue runs. A noose catches once; a victim it strangled stays hanging in it as a corpse (owner 2026-12-05),
+ * otherwise it is gone. It breaks like the Seeker's car (one accepted hit of any weapon) while no living player hangs
+ * from it. No Minecraft state is read here, so every rule is unit-testable.
  * 套绳（{@code sparkdlc:noose}，二阶堂希罗的商店道具，所有者规格 2026-12-04）的全部数值与纯判定。它挂在方块底面（DOWN 面）。
  * 除杀手阵营与卧底外，从它下方经过的玩家会被套住：绳子落下，把受害者吊到半空并固定，期间无法说话、无法行动，
  * {@link #STRANGLE_TICKS} 后以 {@code sparkdlc:strangled} 死亡，击杀记在放置者名下，与绳索一样无视护盾。开启血量系统时，从
  * {@link #HEALTH_DAMAGE_START_TICKS} 起每 {@link #HEALTH_DAMAGE_INTERVAL_TICKS} 对头部造成 {@link #HEALTH_DAMAGE_POINTS} 点伤害。
- * 任何存活玩家对受害者持续右键 {@link #RESCUE_TICKS} 即可将其救下；解救进行期间勒杀计时（及头部伤害）暂停。套绳只触发一次，
- * 之后消失；没有人被吊着时，它与搜寻者小车一样可被打坏（任何武器的一次有效命中）。本类不读取任何 Minecraft 状态，
- * 因此每条规则都可单元测试。
+ * 任何存活玩家对受害者持续右键 {@link #RESCUE_TICKS} 即可将其救下；解救进行期间勒杀计时（及头部伤害）暂停。套绳只触发一次；
+ * 被它勒死的受害者以尸体的形式继续挂在绳上（所有者 2026-12-05），其他情况下套绳消失。没有活人被吊着时，它与搜寻者小车一样可被
+ * 打坏（任何武器的一次有效命中）。本类不读取任何 Minecraft 状态，因此每条规则都可单元测试。
  */
 public final class NooseRules {
     public static final Identifier ITEM_ID = SparkDLC.id("noose");
@@ -121,6 +122,13 @@ public final class NooseRules {
     public static final float SOUND_RANGE = 8.0F;
     /** How often a hanging noose checks the block it hangs from. / 套绳检查所挂方块的间隔。 */
     public static final int SUPPORT_CHECK_INTERVAL_TICKS = 10;
+    /**
+     * Half size of the probe at the top of the knot that the block it hangs from must still reach (owner 2026-12-05,
+     * the static rope's rule: whatever block was struck holds it, as long as that block is still there).
+     * 绳结顶部探测盒的半边长，所挂方块必须仍然触及该探测盒（所有者 2026-12-05，沿用包芯静力绳的规则：被撞到的任何方块都能挂住，
+     * 只要该方块还在）。
+     */
+    public static final double SUPPORT_PROBE = 0.02D;
 
     /** Render distance of the noose and its outline, squared (the Seeker devices' 64). / 渲染距离平方（64 格）。 */
     public static final double RENDER_DISTANCE_SQUARED = 64.0D * 64.0D;

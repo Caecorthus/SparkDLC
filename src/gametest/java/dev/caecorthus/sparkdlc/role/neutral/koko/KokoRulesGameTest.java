@@ -16,10 +16,10 @@ import net.minecraft.test.TestContext;
 public final class KokoRulesGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void payoutScalesWithHolders(TestContext context) {
-        check(KokoRules.trafficFor(KokoLiveOutcome.SUCCESS, 3, false) == 300, "success pays 100 per holder");
-        check(KokoRules.trafficFor(KokoLiveOutcome.SUCCESS, 3, true) == 600, "a hard success pays 200 per holder");
-        check(KokoRules.trafficFor(KokoLiveOutcome.FAILURE, 3, false) == 150, "failure pays 50 per holder");
-        check(KokoRules.trafficFor(KokoLiveOutcome.FAILURE, 3, true) == 150, "hard does not change failure");
+        check(KokoRules.trafficFor(KokoLiveOutcome.SUCCESS, 3, false) == 150, "success pays 50 per holder");
+        check(KokoRules.trafficFor(KokoLiveOutcome.SUCCESS, 3, true) == 300, "a hard success pays 100 per holder");
+        check(KokoRules.trafficFor(KokoLiveOutcome.FAILURE, 3, false) == 75, "failure pays 25 per holder");
+        check(KokoRules.trafficFor(KokoLiveOutcome.FAILURE, 3, true) == 75, "hard does not change failure");
         check(KokoRules.trafficFor(KokoLiveOutcome.SUCCESS, 0, true) == 0, "no holders, no traffic");
         check(KokoRules.trafficFor(KokoLiveOutcome.SUCCESS, -2, false) == 0, "a negative count pays nothing");
         check(KokoRules.trafficFor(KokoLiveOutcome.RUNNING, 5, true) == 0, "a running stream pays nothing");

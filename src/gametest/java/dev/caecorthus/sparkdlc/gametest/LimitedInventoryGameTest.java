@@ -52,10 +52,11 @@ public final class LimitedInventoryGameTest implements FabricGameTest {
      * Shift-click plans. Between the hotbar and the 装备 panel it is one {@code SWAP}, as before. To and from the second
      * row (27-35) it is a move by pick-up clicks: an item lying there goes into the empty slot it belongs in, a worn
      * piece goes to the first empty second-row slot only when the hotbar has no room, and nothing is planned with a
-     * stack on the cursor or for any other slot.
+     * stack on the cursor or for any other slot. Any other second-row item goes into the first empty hotbar slot by one
+     * {@code SWAP}.
      * Shift 点击规划。快捷栏与“装备”面板之间仍是一次 {@code SWAP}。进出第二行（27-35）则是以拾取点击完成的移动：放在那里的
      * 物品进入属于它的空槽；已穿戴的物品只有在快捷栏没有空位时才移到第二行第一个空格；光标上有物品堆时，或对其他任何栏位，
-     * 都不作规划。
+     * 都不作规划。其他第二行物品以一次 {@code SWAP} 移到第一个空快捷栏格。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void shiftClickPlansReachTheSecondRow(TestContext context) {
@@ -76,7 +77,7 @@ public final class LimitedInventoryGameTest implements FabricGameTest {
                         .equals(LimitedInventoryArmorLayout.planShiftMove(27, true, true, HEADSET, 3, 28)),
                 "a headset item in the second row is moved into the empty headset slot");
         check(LimitedInventoryArmorLayout.planShiftMove(30, true, true, -1, 0, 31) == null,
-                "a second-row item with no empty slot of its own stays a plain pick-up");
+                "a second-row item with no empty 装备 slot of its own is left to planSecondRowToHotbar");
         check(new LimitedInventoryArmorLayout.Move(HEAD, 29)
                         .equals(LimitedInventoryArmorLayout.planShiftMove(HEAD, true, true, -1, -1, 29)),
                 "a worn helmet goes to the second row when the hotbar is full");
@@ -94,6 +95,18 @@ public final class LimitedInventoryGameTest implements FabricGameTest {
                         && LimitedInventoryArmorLayout.planShiftMove(12, true, true, CHEST, -1, 29) == null
                         && LimitedInventoryArmorLayout.planShiftMove(30, true, true, 36, -1, 29) == null,
                 "a hotbar slot, a hidden slot and a destination outside the 装备 panel are left alone");
+
+        check(new LimitedInventoryArmorLayout.Swap(30, 0)
+                        .equals(LimitedInventoryArmorLayout.planSecondRowToHotbar(30, true, true, 0)),
+                "any other second-row item goes into the first empty hotbar slot by one SWAP");
+        check(LimitedInventoryArmorLayout.planSecondRowToHotbar(30, true, true, -1) == null
+                        && LimitedInventoryArmorLayout.planSecondRowToHotbar(30, false, true, 0) == null
+                        && LimitedInventoryArmorLayout.planSecondRowToHotbar(30, true, false, 0) == null,
+                "a full hotbar, an empty slot or a stack on the cursor stays a plain pick-up");
+        check(LimitedInventoryArmorLayout.planSecondRowToHotbar(38, true, true, 0) == null
+                        && LimitedInventoryArmorLayout.planSecondRowToHotbar(12, true, true, 0) == null
+                        && LimitedInventoryArmorLayout.planSecondRowToHotbar(CHEST, true, true, 0) == null,
+                "a hotbar, hidden or armor slot is not moved to the hotbar by this plan");
 
         check(LimitedInventoryRows.refusesPurchase(true, true) && !LimitedInventoryRows.refusesPurchase(true, false)
                         && !LimitedInventoryRows.refusesPurchase(false, true),

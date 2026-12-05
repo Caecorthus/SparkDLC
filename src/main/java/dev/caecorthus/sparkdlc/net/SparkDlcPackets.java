@@ -154,6 +154,10 @@ public final class SparkDlcPackets {
         // Static rope gear: the clip state sent only to the clipped player, and the release its client sends at either
         // end of the climb. / 静力绳装备：只发给扣绳玩家本人的扣绳状态，以及其客户端在攀爬两端发出的松开包。
         dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService.registerPayloads();
+        // Speaking-player HUD: the per-listener list of audible, identifiable speakers (S2C only).
+        // 说话玩家列表：逐听者发送的可听见且可识别的说话者列表（仅服务端到客户端）。
+        PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityPayload.ID,
+                dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityPayload.CODEC);
     }
 
     /** Civilian roles. / 平民职业。 */

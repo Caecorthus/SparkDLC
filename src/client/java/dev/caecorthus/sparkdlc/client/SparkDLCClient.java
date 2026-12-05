@@ -317,6 +317,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // the jump-key exemption, appended last so every earlier client listener keeps its place. / 动力爬绳器（本人沿
         // 静力绳攀爬）：扣绳接收器、连接节点、驱动 tick 与跳跃键豁免，追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.item.staticrope.PowerAscenderClient.register();
+        // Speaking-player HUD: receiver, tick, connection cleanup and HUD, appended after task navigation and static rope.
+        // 说话玩家列表：接收器、tick、连接清理与 HUD，追加在任务导航和静力绳之后。
+        dev.caecorthus.sparkdlc.client.hud.voice.SpeakerHudClient.register();
     }
 
     /**

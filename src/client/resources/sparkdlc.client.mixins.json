@@ -483,7 +483,8 @@
     "item.noose.NooseHangedPoseMixin",
     "item.noose.NooseMountMessageMixin",
     "item.noose.NooseStrangleHudFallbackMixin",
-    "item.noose.NooseHangedBodyPoseMixin"
+    "item.noose.NooseHangedBodyPoseMixin",
+    "voice.SpeakerSoundPhysicsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

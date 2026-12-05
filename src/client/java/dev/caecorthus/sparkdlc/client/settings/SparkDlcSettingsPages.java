@@ -98,11 +98,22 @@ public final class SparkDlcSettingsPages {
                 SparkDlcClientSettings::roleCard,
                 SparkDlcClientSettings::setRoleCard,
                 true);
+        ToggleOption voiceSpeakers = new ToggleOption(
+                "voice_speaker_hud",
+                Text.translatable("option.sparkdlc.voice_speaker_hud"),
+                Text.translatable("option.sparkdlc.voice_speaker_hud.description"),
+                OWN,
+                SparkDlcClientSettings.STORE,
+                SparkDlcClientSettings::voiceSpeakerHud,
+                SparkDlcClientSettings::setVoiceSpeakerHud,
+                true);
         return new SettingsPage(GENERAL, Text.translatable("screen.sparkdlc.settings.page.general"), List.of(
                 new SettingsPage.Group("controls", Text.translatable("screen.sparkdlc.settings.group.controls"),
                         List.of(instinct)),
                 new SettingsPage.Group("role_card", Text.translatable("screen.sparkdlc.settings.group.role_card"),
                         List.of(roleCard)),
+                new SettingsPage.Group("voice", Text.translatable("screen.sparkdlc.settings.group.voice"),
+                        List.of(voiceSpeakers)),
                 new SettingsPage.Group("guidebook", Text.translatable("screen.sparkdlc.settings.group.guidebook"),
                         List.of(decor, foliage))));
     }

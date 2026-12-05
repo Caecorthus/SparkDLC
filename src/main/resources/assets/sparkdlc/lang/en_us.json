@@ -1,4 +1,7 @@
 {
+  "screen.sparkdlc.settings.group.voice": "Voice indicators",
+  "option.sparkdlc.voice_speaker_hud": "Speaking players",
+  "option.sparkdlc.voice_speaker_hud.description": "Show identifiable speakers centred on the left during normal play, hiding rows beyond the available height. Uses static speaker icons and respects hearing range, voice routing, occlusion, disguises and identity permissions.",
   "hud.sparkdlc.stowaway.shield_layers": "Psycho shield: %s",
   "hud.sparkdlc.stowaway.camouflaged": "Camouflaged · %s",
   "hud.sparkdlc.stowaway.manual_unavailable": "Camouflage unavailable",

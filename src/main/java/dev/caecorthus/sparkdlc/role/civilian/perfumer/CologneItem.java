@@ -51,8 +51,9 @@ public final class CologneItem extends Item {
 
     private static boolean apply(ServerPlayerEntity user, ServerPlayerEntity target, ItemStack stack) {
         boolean samePlayer = user.getUuid().equals(target.getUuid());
+        // The user's role is not an input: whoever holds the Cologne can use it (owner 2026-11-30).
+        // 使用者的身份不是输入：谁持有古龙水谁就能用（owner 2026-11-30）。
         boolean allowed = PerfumerRules.canApplyCologne(
-                PerfumerRuntime.isActivePerfumer(user),
                 PerfumerRuntime.isActivePlayer(user),
                 PerfumerRuntime.isActivePlayer(target),
                 samePlayer,

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.fruitvendor;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -112,14 +113,16 @@ public final class FruitVendorService {
 
     /**
      * Server purchase handler (PlayerShopComponent.tryBuy): rolls one of the four fruits and puts it in a free hotbar
-     * slot, as Wathe's default purchase would. True charges the price and starts the entry's cooldown; false (no free
-     * hotbar slot) charges nothing and starts no cooldown.
-     * 服务端购买处理（PlayerShopComponent.tryBuy）：从四种水果中抽取一种，与 Wathe 的默认购买一样放入空的快捷栏槽位。
-     * 返回 true 扣费并开始该条目的冷却；返回 false（快捷栏没有空位）不扣费，也不开始冷却。
+     * slot, else the limited inventory's shown second row, as Wathe's default purchase would
+     * ({@link LimitedInventoryDelivery#insertInShownSlot}). True charges the price and starts the entry's cooldown;
+     * false (no free shown slot) charges nothing and starts no cooldown.
+     * 服务端购买处理（PlayerShopComponent.tryBuy）：从四种水果中抽取一种，与 Wathe 的默认购买一样放入空的快捷栏槽位，否则
+     * 放入受限物品栏显示的第二行（{@link LimitedInventoryDelivery#insertInShownSlot}）。返回 true 扣费并开始该条目的冷却；
+     * 返回 false（显示栏位没有空位）不扣费，也不开始冷却。
      */
     private static boolean buyRandomFruit(PlayerEntity buyer) {
         Item fruit = CRATE_FRUITS.get(buyer.getRandom().nextInt(CRATE_FRUITS.size()));
-        return ShopEntry.insertStackInFreeSlot(buyer, fruit.getDefaultStack());
+        return LimitedInventoryDelivery.insertInShownSlot(buyer, fruit.getDefaultStack());
     }
 
     // ---- Coins ----

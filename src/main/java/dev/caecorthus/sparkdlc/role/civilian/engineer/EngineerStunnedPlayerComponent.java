@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.engineer;
 
+import dev.caecorthus.sparkdlc.health.medical.MedicalSessions;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -67,14 +69,24 @@ public final class EngineerStunnedPlayerComponent implements AutoSyncedComponent
         this.lockedY = pos.y;
         this.lockedZ = pos.z;
         // The stunned client releases every key (ClientKeyGate.releasesEveryKey), so it sends RELEASE_USE_ITEM and a
-        // charged bow-class weapon would fire in onStoppedUsing (the M1903A4). Cancel the use without a
+        // charged bow-class weapon would fire in onStoppedUsing (as the M1903A4 did until 2026-12-05, when its
+        // release stopped firing; its raised scope is simply lowered here now). Cancel the use without a
         // release, as the Control Expert stun does; the cleared using flag syncs, so the client stops too.
         // Covers both the capture stun and the Jester Moment freeze, which share this lock.
         // 被定身的客户端会松开所有按键（ClientKeyGate.releasesEveryKey），从而发送 RELEASE_USE_ITEM，使蓄力中的弓类武器在
-        // onStoppedUsing 中开火（M1903A4）。因此像控场专家眩晕一样取消使用而不触发松手；清除后的
+        // onStoppedUsing 中开火（M1903A4 在 2026-12-05 松手不再开火之前即如此；如今这里只是放下它举起的瞄准镜）。
+        // 因此像控场专家眩晕一样取消使用而不触发松手；清除后的
         // 使用标志会同步，客户端也随之停止。捕捉定身与小丑时刻全员定身共用此锁，两者都被覆盖。
         if (player.isUsingItem()) {
             player.clearActiveItem();
+        }
+        // A blade stance outlives the use that raised it, so it is ended whether or not a use is running.
+        // 举刀架势比举起它的那次使用活得更久，因此无论是否正在使用物品都要结束它。
+        BladeStance.end(player);
+        // A medical use from the inventory runs with no item use, so it is interrupted here as well (owner: a stun
+        // interrupts a use). / 背包中的医疗使用并不是物品使用，因此同样在这里打断（所有者：眩晕会打断使用）。
+        if (player instanceof ServerPlayerEntity serverPlayer) {
+            MedicalSessions.interrupt(serverPlayer);
         }
         sync();
     }

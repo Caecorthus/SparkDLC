@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.magician;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.hit.EntityHitResult;
@@ -103,11 +104,20 @@ public final class MagicianPuppetAim {
 
     /**
      * Distance to the original target: where the ray enters an entity's box (Wathe's {@code EntityHitResult} carries
-     * the feet position), else the block or miss position; {@code range} when neither is usable.
+     * the feet position), else the block or miss position; {@code range} when neither is usable. A player is measured
+     * on its hit volumes ({@link PlayerHitVolumes}: the vanilla box, or with health mode on the body-part boxes Wathe's
+     * own pick went through), so a puppet behind an arm or a lying body the pick hit never takes the shot.
      * 原目标的距离：实体取射线进入其箱体处（Wathe 的 {@code EntityHitResult} 位置为脚下），否则取方块或未命中位置；
-     * 两者都不可用时取 {@code range}。
+     * 两者都不可用时取 {@code range}。玩家按其命中体积量取（{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为 Wathe
+     * 自身选取所经由的身体部位箱体），因此选取命中的手臂或躺倒身体之后的皮套绝不会抢走这一枪。
      */
     static double referenceDistance(Vec3d start, Vec3d look, HitResult original, double range) {
+        if (original instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof PlayerEntity player) {
+            Box envelope = PlayerHitVolumes.envelope(player);
+            double reach = Math.max(range, Math.sqrt(squaredDistanceToBox(start, envelope)) + 2.0);
+            Optional<Vec3d> entry = PlayerHitVolumes.raycast(player, start, start.add(look.multiply(reach)), 0.0);
+            return entry.map(start::distanceTo).orElseGet(() -> Math.sqrt(squaredDistanceToBox(start, envelope)));
+        }
         if (original instanceof EntityHitResult entityHit) {
             Box box = entityHit.getEntity().getBoundingBox();
             double reach = Math.max(range, Math.sqrt(squaredDistanceToBox(start, box)) + 2.0);

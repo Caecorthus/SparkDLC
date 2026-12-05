@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.toxicologist;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.minecraft.component.DataComponentTypes;
@@ -44,7 +45,7 @@ public final class ToxicologistBlueShop {
     }
 
     private static boolean buyBlueVitriol(PlayerEntity buyer) {
-        return giveToHotbar(buyer, SparkDlcItems.blueVitriol().getDefaultStack());
+        return giveToShownSlot(buyer, SparkDlcItems.blueVitriol().getDefaultStack());
     }
 
     /** The fruit is stamped with the buyer's blue marker, so whoever eats it is credited to the buyer.
@@ -58,17 +59,19 @@ public final class ToxicologistBlueShop {
         if (!buyer.getUuid().equals(SparkTraitsApi.getStackBluePoisoner(fruit))) {
             return false;
         }
-        return giveToHotbar(buyer, fruit);
+        return giveToShownSlot(buyer, fruit);
     }
 
     /**
-     * Hotbar-only delivery like Wathe's default, but stacks onto an equal stack first; false means not charged.
-     * 与 Wathe 默认一样只放入快捷栏，但优先叠加到相同物品上；返回 false 表示不扣费。
+     * Delivery into the shown slots like Wathe's default (the hotbar, then the limited inventory's second row;
+     * {@link LimitedInventoryDelivery#shownSlots}), but stacks onto an equal stack first; false means not charged.
+     * 与 Wathe 默认一样放入显示栏位（快捷栏，然后是受限物品栏的第二行；{@link LimitedInventoryDelivery#shownSlots}），但优先
+     * 叠加到相同物品上；返回 false 表示不扣费。
      */
-    static boolean giveToHotbar(PlayerEntity buyer, ItemStack bought) {
+    static boolean giveToShownSlot(PlayerEntity buyer, ItemStack bought) {
         PlayerInventory inventory = buyer.getInventory();
-        int slot = ToxicologistBlueItemRules.hotbarSlot(
-                ToxicologistBlueItemRules.HOTBAR_SIZE,
+        int slot = ToxicologistBlueItemRules.deliverySlot(
+                LimitedInventoryDelivery.shownSlots(buyer),
                 index -> canMerge(inventory.getStack(index), bought),
                 index -> inventory.getStack(index).isEmpty()
         );

@@ -2,7 +2,12 @@ package dev.caecorthus.sparkdlc.role.neutral.ferryman;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.AttackScope;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -16,27 +21,43 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * The Ferryman's first skill on the shared ability key: a lethal hit opens a 1.5 s window instead of killing, and a
  * press inside it cancels the death, restarts a 5 s cooldown and lands 瞥视 on the attacker 1.5 s later. A press with
- * nothing to refuse is a whiff and costs 15 s. An expired window replays the exact kill it held (same killer, same
- * death reason, same {@code spawnBody}, not forced), so nothing about the original hit is rewritten. Server only.
+ * nothing to refuse is a whiff and costs 15 s. An expired window replays the exact attack it held (same killer, same
+ * death reason, same {@code spawnBody}, not forced, its pierce and shield flags), so nothing about the original hit is
+ * rewritten, and no protection that already answered it is asked again ({@code AttackScope.replayHeld}). Server
+ * only.
  * 摆渡人在共享技能键上的第一技能：致命一击改为开启 1.5 秒窗口，窗口内按键即取消死亡、进入 5 秒冷却，并在 1.5 秒后给
- * 攻击者挂上「瞥视」。没有可拒绝的致命伤时按键算空放，冷却 15 秒。窗口过期则原样重放它所保存的那次击杀（同凶手、同死亡
- * 原因、同 {@code spawnBody}、非强制），原命中的任何信息都不被改写。仅服务端。
+ * 攻击者挂上「瞥视」。没有可拒绝的致命伤时按键算空放，冷却 15 秒。窗口过期则原样重放它所保存的那次攻击（同凶手、同死亡
+ * 原因、同 {@code spawnBody}、非强制，同样的穿透与护盾标记），原命中的任何信息都不被改写，已就它作过答的保护也不会再被询问
+ * （{@code AttackScope.replayHeld}）。仅服务端。
  *
- * <p>The decision is made by {@link #interceptKill} from {@code mixin/ferryman/GameFunctionsFerrymanPardonMixin}, a
- * HEAD guard on Wathe's 5-arg {@code killPlayer} that sees {@code force}; it is deliberately not a
- * {@code KillPlayer.BEFORE} listener: Wathe's BEFORE invoker stops at the first non-null result, so a listener here
- * could switch off every protection registered after it, and it could not tell a forced kill (which ignores a cancel)
- * from an ordinary one.
- * 该判定由 {@code mixin/ferryman/GameFunctionsFerrymanPardonMixin}（Wathe 五参 {@code killPlayer} 的 HEAD 守卫，可见
- * {@code force}）调用 {@link #interceptKill} 完成；刻意不做成 {@code KillPlayer.BEFORE} 监听器：Wathe 的 BEFORE 调用器
- * 在第一个非 null 结果处停止，此处的监听器可能关掉其后注册的所有保护，而且分不清强制击杀（无视取消）与普通击杀。</p>
+ * <p>The decision is one protection ({@link #answer}, owner ruling 3 of 2026-12-03, "这个也改"), an immunity asked
+ * before any shield in both damage modes: on the pool before the hit lands, and only for a hit that would kill
+ * ({@code BodyDamageService.wouldBeLethal}), as every classic attack would; in classic mode by
+ * {@code mixin/role/neutral/ferryman/GameFunctionsFerrymanPardonMixin}, a HEAD guard on Wathe's 5-arg
+ * {@code killPlayer} that sees {@code force} and {@code spawnBody}, through {@code ClassicProtection}. It is
+ * deliberately not a {@code KillPlayer.BEFORE} listener: Wathe's BEFORE invoker stops at the first non-null result, so
+ * a listener here could switch off every protection registered after it, and it could not tell a forced kill (which
+ * ignores a cancel) from an ordinary one.
+ * 该判定是一项保护（{@link #answer}，所有者 2026-12-03 裁决 3，「这个也改」），两种伤害模式下都是先于任何护盾询问的免疫：血量池在
+ * 受击落下前询问它，且只针对会致死的受击（{@code BodyDamageService.wouldBeLethal}），与原模式的每次攻击一致；原模式下由
+ * {@code mixin/role/neutral/ferryman/GameFunctionsFerrymanPardonMixin}（Wathe 五参 {@code killPlayer} 的 HEAD 守卫，可见
+ * {@code force} 与 {@code spawnBody}）经 {@code ClassicProtection} 询问。刻意不做成 {@code KillPlayer.BEFORE} 监听器：Wathe 的
+ * BEFORE 调用器在第一个非 null 结果处停止，此处的监听器可能关掉其后注册的所有保护，而且分不清强制击杀（无视取消）与普通击杀。</p>
  */
 public final class FerrymanPardonService {
+    /**
+     * The pardon as a protection (an immunity that blocks; owner ruling 3 of 2026-12-03). Not saved, not on the wire.
+     * 宽恕作为一项保护（挡下攻击的免疫；所有者 2026-12-03 裁决 3）。不保存，也不上线路。
+     */
+    public static final Identifier PARDON_PROTECTION = SparkDLC.id("charon_pardon");
     private static final String PROMPT_KEY = "message.sparkdlc.ferryman.pardon.prompt";
     private static final String SAVED_KEY = "message.sparkdlc.ferryman.pardon.saved";
     private static final String WHIFF_KEY = "message.sparkdlc.ferryman.pardon.whiff";
@@ -49,6 +70,20 @@ public final class FerrymanPardonService {
      * 重入保护：重放必须能进入 Wathe 自己的击杀流程，而不能被本 HEAD 守卫再次扣住。仅服务端线程。
      */
     private static boolean replayingDeath;
+    /**
+     * The {@code spawnBody} of the classic kill call whose hook asks the rule right now ({@link #heldWith}); true
+     * (Wathe's default, a pool hit's kill) otherwise. Server thread only.
+     * 其钩子此刻正在询问规则的原模式击杀调用的 {@code spawnBody}（{@link #heldWith}）；否则为 true（Wathe 的默认值，即血量池受击的
+     * 击杀）。仅服务端线程。
+     */
+    private static boolean askingSpawnBody = true;
+    /**
+     * The attack each open window holds, by the Charon's UUID, for its replay ({@code AttackScope.replayHeld}). In
+     * memory only, like the window itself; dropped with it. Server thread only.
+     * 每个打开的窗口所扣住的攻击，按摆渡人的 UUID 存放，供其重放（{@code AttackScope.replayHeld}）。与窗口本身一样只在内存中；随窗口
+     * 一起丢弃。仅服务端线程。
+     */
+    private static final Map<UUID, Attack> HELD = new HashMap<>();
     private static boolean registered;
 
     private FerrymanPardonService() {
@@ -64,37 +99,85 @@ public final class FerrymanPardonService {
         ResetPlayer.EVENT.register(FerrymanPardonService::onReset);
         // A restart drops every window; the death it held is not owed after a server stop.
         // 重启丢弃所有窗口：服务器停止后不再追讨它扣住的那次死亡。
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> replayingDeath = false);
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            replayingDeath = false;
+            HELD.clear();
+        });
     }
 
     /**
-     * HEAD of Wathe's 5-arg {@code killPlayer}: returns true when the kill must be cancelled. Every victim that is not
-     * the Charon returns false at once, so no other role, weapon or reason reaches the pardon path. A forced,
-     * trait-terminal or Savior-weapon kill, a kill without an attacker, an unheld Wathe reason (train fall,
-     * disconnect…) and the window's own replay pass untouched: no window, no feign, no gaze spent.
-     * Wathe 五参 {@code killPlayer} 的 HEAD：返回 true 表示必须取消这次击杀。凡不是摆渡人的受害者立即返回 false，
-     * 因此其他职业、武器与死因都不会进入宽恕路径。强制、词条终结或救世主武器击杀、没有攻击者的击杀、不扣住的 Wathe 死因
-     * （坠车、断线……）以及窗口自身的重放一律放行：不开窗口、不假死、不消耗瞥视。
+     * The pardon as an immunity, the same in both damage modes ({@code SparkDLC#registerProtections}, at the place of
+     * its classic hook: HEAD 1200, after the dormant Fiend and before the {@code KillPlayer.BEFORE} immunities; owner
+     * ruling 3 of 2026-12-03: asked before the shields): a lethal attack on the Charon that it may hold is
+     * {@code blocked} (the attacker pays what a kill costs, as when a shield takes it) and held for the window, or
+     * answered with the gaze feign of a marked attacker; anything else passes. On the pool a hit counts as lethal when it
+     * would leave the pool lethal as it is ({@code BodyDamageService.wouldBeLethal}): a wound is no kill to pardon. Its
+     * classic hook, {@code GameFunctionsFerrymanPardonMixin}, asks it through {@code ClassicProtection}
+     * ({@link #heldWith} hands it the kill call's {@code spawnBody}).
+     * 宽恕作为一项免疫，两种伤害模式相同（{@code SparkDLC#registerProtections}，位于其原模式钩子的位置：HEAD 1200，休眠魔人之后、
+     * {@code KillPlayer.BEFORE} 中的各项免疫之前；所有者 2026-12-03 裁决 3：先于护盾询问）：针对摆渡人、可被扣住的致命攻击答复
+     * {@code blocked}（攻击者付出一次击杀的代价，与被护盾接下时相同）并在窗口期内扣住，或以被标记攻击者的「瞥视」假死作答；其余一律
+     * 放行。在血量池上，受击按原样落下会让血量池致死时才算致命（{@code BodyDamageService.wouldBeLethal}）：一次伤势不是可宽恕的击杀。
+     * 其原模式钩子 {@code GameFunctionsFerrymanPardonMixin} 经 {@code ClassicProtection} 询问它（{@link #heldWith} 把击杀调用的
+     * {@code spawnBody} 交给它）。
      */
-    public static boolean interceptKill(ServerPlayerEntity victim, boolean spawnBody,
-                                        @Nullable ServerPlayerEntity killer, @Nullable Identifier deathReason,
-                                        boolean force) {
-        if (victim == null || replayingDeath || force || killer == null
+    public static ProtectionAnswer answer(Attack attack) {
+        return hold(attack, askingSpawnBody) ? ProtectionAnswer.blocked() : ProtectionAnswer.pass();
+    }
+
+    /**
+     * For the classic hook only: asks {@code ask} (its {@code ClassicProtection.cancels}) with the kill call's
+     * {@code spawnBody} handed to {@link #answer}, which a window keeps for its replay.
+     * 仅供原模式钩子使用：在把击杀调用的 {@code spawnBody} 交给 {@link #answer}（窗口会为重放保存它）的情况下执行 {@code ask}
+     * （即其 {@code ClassicProtection.cancels}）。
+     */
+    public static boolean heldWith(boolean spawnBody, BooleanSupplier ask) {
+        boolean previous = askingSpawnBody;
+        askingSpawnBody = spawnBody;
+        try {
+            return ask.getAsBoolean();
+        } finally {
+            askingSpawnBody = previous;
+        }
+    }
+
+    /**
+     * Whether {@code attack} is held: true when it must be stopped. Every victim that is not the Charon returns false at
+     * once, so no other role, weapon or reason reaches the pardon path. A forced, trait-terminal or Savior-weapon kill,
+     * a kill without an attacker, an unheld Wathe reason (train fall, disconnect…), a pool hit that would not kill and
+     * the window's own replay pass untouched: no window, no feign, no gaze spent.
+     * {@code attack} 是否被扣住：必须挡下时返回 true。凡不是摆渡人的受害者立即返回 false，因此其他职业、武器与死因都不会进入宽恕
+     * 路径。强制、词条终结或救世主武器击杀、没有攻击者的击杀、不扣住的 Wathe 死因（坠车、断线……）、不会致死的血量池受击以及窗口
+     * 自身的重放一律放行：不开窗口、不假死、不消耗瞥视。
+     */
+    private static boolean hold(Attack attack, boolean spawnBody) {
+        ServerPlayerEntity victim = attack.victim();
+        ServerPlayerEntity killer = attack.killer();
+        Identifier deathReason = attack.deathReason();
+        if (victim == null || replayingDeath || attack.forced() || killer == null
                 || !FerrymanParticipation.isFerryman(victim)) {
             return false;
         }
-        // Savior weapon kills stay unpardonable as before (the Hiro return rule does the same): they stopped being
-        // trait-terminal so trait protections apply, and settleKill's retry would kill through an open window.
-        // 救世主武器击杀仍不可宽恕（与希罗回归规则一致）：它们不再是词条终结死因以便词条保护生效，而 settleKill 的
-        // 重试会直接穿过已开启的宽恕窗口。
+        // Savior weapon kills stay unpardonable (the Hiro return rule does the same): they are terminal for the role
+        // rules (SaviorRules.isTerminalKill) though not trait-terminal, so trait protections apply. The rule was made
+        // when a Savior hit was retried up to ten times and would have killed through an open window; since 2026-12-03
+        // a hit is one attack, and the rule is kept as it was.
+        // 救世主武器击杀仍不可宽恕（与希罗回归规则一致）：它们对职业规则而言是终结死因（SaviorRules.isTerminalKill），但不是词条
+        // 终结死因，因此词条保护照常生效。这条规则定于救世主一击会重试至多十次、可能直接穿过已开启的宽恕窗口之时；自 2026-12-03
+        // 起一击就是一次攻击，规则保持不变。
         boolean terminal = SparkTraitsApi.isTerminalDeathReason(deathReason)
                 || SaviorRules.isTerminalKill(deathReason);
-        if (!FerrymanRules.mayHoldKill(replayingDeath, force, terminal, true, killer == victim, deathReason)) {
+        if (!FerrymanRules.mayHoldKill(replayingDeath, false, terminal, true, killer == victim, deathReason)) {
             return false;
         }
         // A Charon already out of the round, or held in a Taotie's stomach, has no pardon to give.
         // 已离开对局或被饕餮吞在胃里的摆渡人无从宽恕。
         if (!FerrymanParticipation.isActiveFerryman(victim) || NoellesTaotieSeekerBridge.isSwallowed(victim)) {
+            return false;
+        }
+        // On the pool only a hit that would kill is a kill to pardon or answer (every classic attack is one).
+        // 在血量池上，只有会致死的受击才是可宽恕或可回应的击杀（原模式的每次攻击都是）。
+        if (attack instanceof BodyHit hit && !BodyDamageService.wouldBeLethal(hit)) {
             return false;
         }
         FerrymanPlayerComponent component = FerrymanPlayerComponent.KEY.get(victim);
@@ -115,6 +198,7 @@ public final class FerrymanPardonService {
         }
         long now = victim.getServerWorld().getTime();
         component.openPardon(killer.getUuid(), deathReason, spawnBody, now + FerrymanRules.PARDON_WINDOW_TICKS);
+        HELD.put(victim.getUuid(), attack);
         victim.sendMessage(Text.translatable(PROMPT_KEY), true);
         return true;
     }
@@ -170,6 +254,7 @@ public final class FerrymanPardonService {
         UUID killerId = component.pendingKiller();
         Identifier reason = component.pendingDeathReason();
         boolean spawnBody = component.pendingSpawnBody();
+        Attack held = HELD.remove(victim.getUuid());
         component.closePardon();
         if (!GameFunctions.isPlayerPlayingAndAlive(victim)) {
             return;
@@ -178,12 +263,21 @@ public final class FerrymanPardonService {
         ServerPlayerEntity killer = killerId == null || server == null
                 ? null
                 : server.getPlayerManager().getPlayer(killerId);
+        Identifier replayReason = reason == null ? SparkDlcDeathReasons.PARDON_EXPIRED : reason;
+        // The original kill was never forced (forced kills are not held), so neither is its replay.
+        // 原击杀从不是强制的（强制击杀不会被扣住），重放因此也不强制。
+        Runnable kill = () -> GameFunctions.killPlayer(victim, spawnBody, killer, replayReason, false);
         replayingDeath = true;
         try {
-            // The original kill was never forced (forced kills are not held), so neither is its replay.
-            // 原击杀从不是强制的（强制击杀不会被扣住），重放因此也不强制。
-            GameFunctions.killPlayer(victim, spawnBody, killer,
-                    reason == null ? SparkDlcDeathReasons.PARDON_EXPIRED : reason, false);
+            // The held attack again, in either damage mode an ordinary kill call: the immunities up to the pardon
+            // answered it when it was made and stand down; the later immunities and every shield answer it now
+            // (owner ruling 3 of 2026-12-03). / 再次进行被扣住的攻击，两种伤害模式下都是一次普通击杀调用：直到宽恕为止的
+            // 免疫在攻击发起时已作答，此刻让位；之后的免疫与所有护盾此刻作答（所有者 2026-12-03 裁决 3）。
+            if (held != null && held.victim() == victim) {
+                AttackScope.replayHeld(held, PARDON_PROTECTION, kill);
+            } else {
+                kill.run();
+            }
         } finally {
             replayingDeath = false;
         }
@@ -205,6 +299,7 @@ public final class FerrymanPardonService {
         if (component.isPardoning()) {
             component.closePardon();
         }
+        HELD.remove(victim.getUuid());
         component.clearPendingMark();
     }
 
@@ -220,10 +315,10 @@ public final class FerrymanPardonService {
         }
         FerrymanPlayerComponent component = FerrymanPlayerComponent.KEY.get(player);
         if (!component.isPardoning()) {
-            // A Charon held in a Taotie's stomach can never get a window (interceptKill refuses him), and one that is
+            // A Charon held in a Taotie's stomach can never get a window (the pardon refuses him), and one that is
             // spectating while Wathe still holds him alive is out of the world and cannot be hit there: with no window
             // open, such a press is not a whiff and costs nothing.
-            // 被饕餮吞在胃里的摆渡人不可能得到窗口（interceptKill 会拒绝），而 Wathe 仍视其存活但处于旁观状态的摆渡人不在世界中、
+            // 被饕餮吞在胃里的摆渡人不可能得到窗口（宽恕会拒绝），而 Wathe 仍视其存活但处于旁观状态的摆渡人不在世界中、
             // 在那里挨不到打：没有窗口开启时，这样的按键不算空放，也不付任何代价。
             if (NoellesTaotieSeekerBridge.isSwallowed(player) || player.isSpectator()) {
                 return false;
@@ -246,6 +341,7 @@ public final class FerrymanPardonService {
         }
         UUID killerId = component.pendingKiller();
         component.closePardon();
+        HELD.remove(player.getUuid());
         component.setCooldown(FerrymanRules.PARDON_COOLDOWN_TICKS);
         if (killerId != null) {
             // The glance lands 1.5 s later, not now: the attacker keeps a short window to answer the Charon first.
@@ -297,6 +393,7 @@ public final class FerrymanPardonService {
     }
 
     private static void onReset(ServerPlayerEntity player) {
+        HELD.remove(player.getUuid());
         FerrymanPlayerComponent component = FerrymanPlayerComponent.KEY.get(player);
         if (!FerrymanParticipation.isFerryman(player)) {
             // A window can only be open on a Charon, but a reset must never carry one into the next round.

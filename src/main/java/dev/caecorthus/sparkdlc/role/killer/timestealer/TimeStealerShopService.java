@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.timestealer;
 
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerShopRules.CopiedFields;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerShopRules.Insert;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerShopRules.NativeEntry;
@@ -130,9 +131,10 @@ public final class TimeStealerShopService {
             case ADD_TIME -> new ShopEntry.Builder(kind.id(), addTimeDisplay(), 0, ShopEntry.Type.TOOL);
         };
         Predicate<PlayerEntity> effect = switch (kind) {
-            // The native grenade onBuy inserts a GRENADE into a free hotbar slot. / 原生手雷 onBuy 将手雷放入空快捷栏格。
+            // The native grenade onBuy inserts a GRENADE into a free hotbar slot, else the shown second row; the
+            // fallback does the same. / 原生手雷 onBuy 将手雷放入空快捷栏格，否则放入显示的第二行；后备做法相同。
             case GRENADE -> nativeEntry != null ? nativeEntry::onBuy
-                    : buyer -> ShopEntry.insertStackInFreeSlot(buyer, WatheItems.GRENADE.getDefaultStack());
+                    : buyer -> LimitedInventoryDelivery.insertInShownSlot(buyer, WatheItems.GRENADE.getDefaultStack());
             case PSYCHO -> TimeStealerShopService::startPsycho;
             case ADD_TIME -> TimeStealerShopService::addTime;
         };

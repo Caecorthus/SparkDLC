@@ -1,30 +1,35 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.medium;
 
 /**
- * Pure geometry of the 招魂 drawer in Wathe's inventory screen (owner pick 2026-11-13: face tiles): docked below the
- * hotbar block, centred, in the band the NoellesRoles / Magician / Witch Maiden head rows use (the Medium owns none of
- * them and has no shop row). The drawer is as wide as the candidate count needs (1..4 rows of 20 px tiles on a 22 px
- * pitch, capped by the screen width) and pages when they do not all fit. Every rect and hit test lives here, so what
- * is clicked is exactly what is painted; it holds no client types and the drawer passes measured label widths in. GUI
- * px; right and bottom edges are exclusive, like {@code DrawContext.fill}.
- * Wathe 背包界面中招魂抽屉的纯几何（所有者 2026-11-13 选定：头像格）：停靠在热栏块下方并居中，位于 NoellesRoles / 魔术师 /
- * 巫女头像行所用的区域（通灵师没有这些行，也没有商店行）。抽屉宽度由候选人数决定（20 像素头像格、22 像素间距，1..4 行，受屏幕
- * 宽度限制），放不下时分页。所有矩形与命中判定都在此处，保证点击区域与绘制位置一致；不含客户端类型，标签宽度由抽屉测量后传入。
- * 单位为 GUI 像素，右缘与下缘为开区间（与 fill 一致）。
+ * Pure geometry of the 招魂 drawer in Wathe's inventory screen (owner pick 2026-11-13: face tiles). The drawer takes
+ * the inventory's 技能 action zone ({@link #in}: the zone's position and its fixed width): rows of 20 px tiles on a
+ * 22 px pitch (at most {@link #MAX_ROWS}, as many columns as the width holds), paged when they do not all fit, then a
+ * two-line message band (the hint, the paid question or the shortage, and the "they won't notice" note) above the
+ * footer (pager and confirm button). Every rect and hit test lives here, so what is clicked is exactly what is
+ * painted; it holds no client types and the drawer passes measured label widths in. GUI px; right and bottom edges are
+ * exclusive, like {@code DrawContext.fill}.
+ * Wathe 背包界面中招魂抽屉的纯几何（所有者 2026-11-13 选定：头像格）。抽屉占据背包的“技能”区域（{@link #in}：区域的位置与
+ * 固定宽度）：20 像素头像格、22 像素间距排成若干行（至多 {@link #MAX_ROWS} 行，列数为宽度能容纳的列数），放不下时分页；其下为
+ * 两行消息带（提示、付费问句或金币不足，以及「对方不会察觉」），再下为页脚（翻页与确认按钮）。所有矩形与命中判定都在此处，
+ * 保证点击区域与绘制位置一致；不含客户端类型，标签宽度由抽屉测量后传入。单位为 GUI 像素，右缘与下缘为开区间（与 fill 一致）。
  */
 public final class MediumHauntLayout {
-    /** Wathe's hotbar strip height; its top is {@code (height - 32) / 2}. / Wathe 热栏条高度，其顶边为 {@code (height - 32) / 2}。 */
-    public static final int STRIP_HEIGHT = 32;
-    public static final int TOP_GAP = 6;
     public static final int BOTTOM_GAP = 6;
-    public static final int SCREEN_MARGIN = 8;
     public static final int TILE = 20;
     public static final int PITCH = 22;
     public static final int LIST_INSET = 8;
     public static final int VIEW_TOP = 25;
     public static final int VIEW_PAD = 3;
+    /**
+     * The message band between the grid and the footer rule: {@link #MESSAGE_LINES} lines on a {@link #LINE_H} pitch,
+     * {@link #MESSAGE_TOP} below the band's top. / 网格与页脚刻线之间的消息带：{@link #MESSAGE_LINES} 行，行距
+     * {@link #LINE_H}，首行距带顶 {@link #MESSAGE_TOP}。
+     */
+    public static final int MESSAGE_H = 22;
+    public static final int MESSAGE_LINES = 2;
+    public static final int LINE_H = 10;
+    public static final int MESSAGE_TOP = 2;
     public static final int FOOTER_H = 22;
-    public static final int MIN_WIDTH = 236;
     public static final int MAX_ROWS = 4;
     // Footer, counted up from the drawer bottom (the Tarot ledger's footer grammar). / 页脚，自抽屉底边向上计（塔罗台账页脚语法）。
     public static final int FOOTER_RULE_Y = 21;
@@ -39,9 +44,6 @@ public final class MediumHauntLayout {
     /** Play icon + label padding of the confirm tag button. / 确认价签按钮的图标与文字留白。 */
     public static final int BUTTON_LABEL_X = 12;
     public static final int BUTTON_PAD_R = 6;
-    /** The message ends this far left of the button; after the pager it starts this far right of it. / 消息与按钮、翻页之间的间隔。 */
-    public static final int MESSAGE_GAP = 6;
-    public static final int PAGER_MESSAGE_GAP = 8;
     // Title band. / 标题带。
     public static final int TITLE_ICON_X = 7;
     public static final int TITLE_Y = 7;
@@ -54,30 +56,22 @@ public final class MediumHauntLayout {
     }
 
     /**
-     * The drawer for {@code count} candidates. {@code minLeft} is the left edge floor: {@link #SCREEN_MARGIN}, or the
-     * BEAR headset cell's right edge plus a gap when that cell is shown (the cell reaches into this band).
-     * 容纳 {@code count} 名候选人的抽屉。{@code minLeft} 为左缘下限：{@link #SCREEN_MARGIN}，或 BEAR 耳机格显示时取其右缘再加
-     * 间隔（耳机格会伸入此区域）。
+     * The drawer in the inventory's action zone: left edge {@code x}, top {@code y}, exactly {@code width} wide (the
+     * zone's), as many rows as fit above {@link #BOTTOM_GAP} of a {@code screenHeight} tall screen (at least 1, at most
+     * {@link #MAX_ROWS}), as many columns as the width holds; the rest goes to pages.
+     * 位于背包技能区域中的抽屉：左边缘 {@code x}、顶边 {@code y}、宽度正好为 {@code width}（区域宽度），行数为高
+     * {@code screenHeight} 的屏幕在 {@link #BOTTOM_GAP} 之上能放下的行数（至少 1，至多 {@link #MAX_ROWS}），列数为宽度能容纳的
+     * 列数；其余分页。
      */
-    public static Layout layout(int screenWidth, int screenHeight, int count, int minLeft) {
-        int stripBottom = (screenHeight - STRIP_HEIGHT) / 2 + STRIP_HEIGHT;
-        int y = stripBottom + TOP_GAP;
+    public static Layout in(int x, int y, int width, int screenHeight, int count) {
         int avail = screenHeight - BOTTOM_GAP - y;
-        int left = Math.max(SCREEN_MARGIN, minLeft);
-        int maxWidth = Math.max(0, Math.min(screenWidth - 2 * SCREEN_MARGIN, screenWidth - SCREEN_MARGIN - left));
         int rowsFit = Math.max(1, Math.min(MAX_ROWS,
-                (avail - VIEW_TOP - VIEW_PAD - FOOTER_H + (PITCH - TILE)) / PITCH));
-        int maxCols = Math.max(1, (maxWidth - 2 * LIST_INSET + (PITCH - TILE)) / PITCH);
+                (avail - VIEW_TOP - VIEW_PAD - MESSAGE_H - FOOTER_H + (PITCH - TILE)) / PITCH));
+        int maxCols = Math.max(1, (width - 2 * LIST_INSET + (PITCH - TILE)) / PITCH);
         int n = Math.max(0, count);
-        // Prefer few rows: the drawer stays a flat strip under the hotbar. / 优先少行：抽屉保持为热栏下方的扁平条。
         int rows = Math.min(rowsFit, Math.max(1, ceilDiv(n, maxCols)));
         int cols = Math.min(maxCols, Math.max(1, ceilDiv(n, rows)));
-        int width = Math.min(maxWidth, Math.max(MIN_WIDTH, 2 * LIST_INSET + cols * PITCH - (PITCH - TILE)));
-        int height = VIEW_TOP + rows * PITCH - (PITCH - TILE) + VIEW_PAD + FOOTER_H;
-        int x = Math.max(left, (screenWidth - width) / 2);
-        if (x + width > screenWidth - SCREEN_MARGIN) {
-            x = Math.max(left, screenWidth - SCREEN_MARGIN - width);
-        }
+        int height = VIEW_TOP + rows * PITCH - (PITCH - TILE) + VIEW_PAD + MESSAGE_H + FOOTER_H;
         int gridWidth = cols * PITCH - (PITCH - TILE);
         int perPage = rows * cols;
         return new Layout(new Rect(x, y, width, height), rows, cols, perPage, Math.max(1, ceilDiv(n, perPage)),
@@ -164,11 +158,21 @@ public final class MediumHauntLayout {
         }
 
         /**
-         * Left edge of the footer message: after the pager when there is one, else at the footer inset.
-         * 页脚消息的左缘：有翻页时在翻页之后，否则在页脚内边距处。
+         * Top of message line {@code line} (0-based) in the band between the grid and the footer rule.
+         * 网格与页脚刻线之间消息带中第 {@code line} 行（从 0 开始）的顶边。
          */
-        public int messageLeft(int pageTextWidth) {
-            return pages > 1 ? nextArrow(pageTextWidth).right() + PAGER_MESSAGE_GAP : frame.x() + FOOTER_INSET;
+        public int messageY(int line) {
+            return frame.bottom() - FOOTER_H - MESSAGE_H + MESSAGE_TOP + line * LINE_H;
+        }
+
+        /** Left edge of the message band, at the footer inset. / 消息带左缘，位于页脚内边距处。 */
+        public int messageX() {
+            return frame.x() + FOOTER_INSET;
+        }
+
+        /** Width of the message band, inset like the footer. / 消息带宽度，内边距与页脚相同。 */
+        public int messageWidth() {
+            return frame.width() - 2 * FOOTER_INSET;
         }
     }
 }

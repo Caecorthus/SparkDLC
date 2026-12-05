@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.perfumer;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitShopEntries;
 import dev.caecorthus.sparkdlc.util.ShopStacks;
@@ -130,7 +131,7 @@ public final class PerfumerShopService {
         if (player.currentScreenHandler != null && player.currentScreenHandler.getCursorStack().isOf(zephyrPerfume)) {
             return false;
         }
-        return ShopEntry.insertStackInFreeSlot(player, zephyrPerfume.getDefaultStack());
+        return LimitedInventoryDelivery.insertInShownSlot(player, zephyrPerfume.getDefaultStack());
     }
 
     private static boolean contains(List<ShopEntry> entries, String entryId, Item item) {

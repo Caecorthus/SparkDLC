@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.fisher.swordfish;
 
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.item.FisherItemTooltips;
@@ -31,8 +33,13 @@ public final class SwordfishItem extends Item {
         super(settings);
     }
 
+    /**
+     * One per stack; the plain click (owner's damage sheet, 2026-11-30) is its main-hand attack damage.
+     * 每堆一个；普通左键的伤害（所有者伤害表，2026-11-30）即其主手攻击伤害。
+     */
     public static Item.Settings createSettings() {
-        return new Item.Settings().maxCount(1);
+        return new Item.Settings().maxCount(1)
+                .attributeModifiers(MeleeAttackDamage.attackDamage(BladeRules.SWORDFISH_PLAIN_DAMAGE));
     }
 
     @Override
@@ -41,7 +48,11 @@ public final class SwordfishItem extends Item {
         if (user instanceof ServerPlayerEntity player) {
             SwordfishStabService.clearPlayer(player);
         }
-        if (hand != Hand.MAIN_HAND || user.isSpectator()
+        // The main hand only, as always; in body-health mode the hand the blade mechanic reads, which is the off hand
+        // when only it holds a blade (owner 2026-12-01; SwordfishStabService.weaponStack).
+        // 一如既往只允许主手；部位血量模式下改为刀刃机制读取的那只手，只有副手持刀时即副手（所有者 2026-12-01；
+        // SwordfishStabService.weaponStack）。
+        if (stack != SwordfishStabService.weaponStack(user) || user.isSpectator()
                 || user.getItemCooldownManager().isCoolingDown(this)
                 || SparkTraitsApi.blocksWeaponAction(user, stack)
                 || (user instanceof ServerPlayerEntity player && !SwordfishStabService.canUse(player, stack))) {
@@ -77,6 +88,11 @@ public final class SwordfishItem extends Item {
     @Override
     public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
         super.appendTooltip(stack, context, tooltip, type);
+        int first = tooltip.size();
         FisherItemTooltips.append(tooltip, FisherRules.SWORDFISH_ID, TOOLTIP_LINES);
+        // Line 1 says how to stab: in body-health mode a release only sharpens (BladeTooltips).
+        // 第 1 行说明如何刺出：部位血量模式下松手只是磨刃（BladeTooltips）。
+        tooltip.set(first, Text.translatable(dev.caecorthus.sparkdlc.item.blade.BladeTooltips
+                .stabLineKey("item.sparkdlc.swordfish.tooltip.line1")).formatted(net.minecraft.util.Formatting.GRAY));
     }
 }

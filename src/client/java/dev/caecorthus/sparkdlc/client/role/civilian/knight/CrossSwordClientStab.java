@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.knight;
 
+import dev.caecorthus.sparkdlc.client.item.blade.BladeClientStabs;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
+import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordStabService;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.net.CrossSwordStabC2SPayload;
 import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordItem;
@@ -18,34 +21,64 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 /**
- * Client target pick for the cross sword. {@link #aimedDuelTarget} is the one selector: the release sender uses it, and
- * the Wathe crosshair gates on it, so the knife reticle appears whenever the duel target is within knife reach (the
- * release additionally requires the 11-tick hold). The duel state is read only from the auto-synced
+ * Client target pick for the cross sword, which works only between the two duelists of a duel, whoever of them holds
+ * it (owner 2026-12-02; the duel is read, no role and no seat of it). {@link #aimedDuelOpponent} is the one selector:
+ * the release sender and the stance stab use it, and the Wathe crosshair gates on it, so the knife reticle appears
+ * whenever the other duelist is within knife reach (the release additionally requires the 11-tick hold) and never
+ * for a holder outside the duel or at a third player. The duel state is read only from the auto-synced
  * {@link KnightDuelWorldComponent}; the server revalidates every stab.
- * 十字剑的客户端选靶。{@link #aimedDuelTarget} 是唯一的选靶方法：松手发送使用它，Wathe 准星也以它为准，因此决斗目标
- * 进入刀距时刀准星就会出现（松手还须举满 11 tick）。决斗状态只读取自动同步的 {@link KnightDuelWorldComponent}；服务端
- * 会重新校验每次刺击。
+ * 十字剑的客户端选靶。十字剑只在决斗双方之间有效，两人中谁持有都一样（所有者 2026-12-02；读取的是决斗，不读取职业，也不读取
+ * 决斗中的席位）。{@link #aimedDuelOpponent} 是唯一的选靶方法：松手发送与架势刺击使用它，Wathe 准星也以它为准，因此另一名决斗者
+ * 进入刀距时刀准星就会出现（松手还须举满 11 tick），而决斗之外的持有者、或瞄向第三人时永远不会出现。决斗状态只读取自动同步的
+ * {@link KnightDuelWorldComponent}；服务端会重新校验每次刺击。
  */
 public final class CrossSwordClientStab {
+    private static boolean registered;
+
     private CrossSwordClientStab() {
     }
 
     /**
-     * The duel target this Knight's cross sword would hit from the client's own view: a
-     * {@link CrossSwordItem#STAB_RANGE}-block ray that only considers the duel target (blocks still stop it). Other
-     * players never shield the target, since duelists pass through everyone (owner, 2026-10-30).
-     * 骑士十字剑按客户端自身视角会刺中的决斗目标：{@link CrossSwordItem#STAB_RANGE} 格射线只考虑决斗目标
-     * （方块仍会阻挡）。决斗者与所有人互相穿透（所有者，2026-10-30），因此其他玩家无法替目标挡剑。
+     * Registered once from {@code SparkDLCClient}: in body-health mode the raised sword stabs with the attack key
+     * ({@code BladeClientStabs}), at the same target and with the same packet as the release does with health mode
+     * off. A holder outside the duel may raise the sword too, but its press finds no target: the pure miss of a blade
+     * with nobody in reach. / 由 {@code SparkDLCClient} 注册一次：部位血量模式下举起的十字剑用攻击键刺出
+     * （{@code BladeClientStabs}），目标与数据包都与血量模式关闭时的松手相同。决斗之外的持有者同样可以举剑，但这次按下找不到目标：
+     * 即刀刃在距离内没有人时的纯粹挥空。
      */
-    public static @Nullable PlayerEntity aimedDuelTarget(PlayerEntity knight) {
-        KnightDuelWorldComponent duel = KnightDuelWorldComponent.KEY.get(knight.getWorld());
-        if (!duel.isKnight(knight.getUuid())) {
+    public static synchronized void registerBlade() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        BladeClientStabs.register(CrossSwordStabService.PROFILE, (holder, stack) -> {
+            PlayerEntity target = aimedDuelOpponent(holder);
+            if (target == null) {
+                return false;
+            }
+            ClientPlayNetworking.send(new CrossSwordStabC2SPayload(target.getId()));
+            return true;
+        });
+    }
+
+    /**
+     * The one player {@code holder}'s cross sword would hit from the client's own view: the other duelist of the
+     * active duel the holder is in, on a {@link CrossSwordItem#STAB_RANGE}-block ray that only considers that player
+     * (blocks still stop it). Other players never shield a duelist, since duelists pass through everyone (owner,
+     * 2026-10-30). Null for a holder who is no duelist, and so always outside a duel.
+     * {@code holder} 的十字剑按客户端自身视角唯一会刺中的玩家：持有者所在的当前决斗中的另一名决斗者，
+     * {@link CrossSwordItem#STAB_RANGE} 格射线只考虑该玩家（方块仍会阻挡）。决斗者与所有人互相穿透（所有者，2026-10-30），因此
+     * 其他玩家无法替决斗者挡剑。持有者不是决斗者时为 null，决斗之外因而始终为 null。
+     */
+    public static @Nullable PlayerEntity aimedDuelOpponent(PlayerEntity holder) {
+        KnightDuelWorldComponent duel = KnightDuelWorldComponent.KEY.get(holder.getWorld());
+        if (!duel.isDuelist(holder.getUuid())) {
             return null;
         }
-        UUID targetId = duel.target();
-        HitResult hit = ProjectileUtil.getCollision(knight,
-                entity -> entity instanceof PlayerEntity candidate && candidate != knight
-                        && candidate.getUuid().equals(targetId) && GameFunctions.isPlayerAliveAndSurvival(candidate),
+        UUID opponentId = duel.isKnight(holder.getUuid()) ? duel.target() : duel.knight();
+        HitResult hit = ProjectileUtil.getCollision(holder,
+                entity -> entity instanceof PlayerEntity candidate && candidate != holder
+                        && candidate.getUuid().equals(opponentId) && GameFunctions.isPlayerAliveAndSurvival(candidate),
                 CrossSwordItem.STAB_RANGE);
         return hit instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof PlayerEntity target
                 ? target : null;
@@ -63,7 +96,13 @@ public final class CrossSwordClientStab {
                 || !CrossSwordItem.qualifiedHold(heldTicks)) {
             return;
         }
-        PlayerEntity target = aimedDuelTarget(player);
+        // Body-health mode: where the holder may raise a stance, the release only sharpens the sword and sends
+        // nothing; the stance stabs with the attack key (registerBlade). / 部位血量模式：持有者能举起架势时，松手只是磨剑，
+        // 不发送任何东西；由架势中的攻击键刺出（registerBlade）。
+        if (BladeStance.maySharpen(player, CrossSwordStabService.PROFILE)) {
+            return;
+        }
+        PlayerEntity target = aimedDuelOpponent(player);
         if (target != null) {
             ClientPlayNetworking.send(new CrossSwordStabC2SPayload(target.getId()));
         }

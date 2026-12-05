@@ -31,6 +31,13 @@ public final class UndercoverRules {
     public static final double TOMAHAWK_RANGE = 3.0;
     public static final int TOMAHAWK_KILL_COOLDOWN_TICKS = 20 * 20;
     /**
+     * A fully charged tomahawk hit on the body-health pool, vanilla points (owner's damage sheet, 2026-11-30:
+     * {@code tactical_tomahawk.hit = 9}, 90 body points): the tomahawk's attack-damage attribute, read from the stack
+     * ({@code health.MeleeAttackDamage}). / 部位血量池上满蓄力战术斧的一击，原版点数（所有者伤害表，2026-11-30：
+     * {@code tactical_tomahawk.hit = 9}，即 90 部位点）：即战术斧的攻击伤害属性，从物品堆读取（{@code health.MeleeAttackDamage}）。
+     */
+    public static final float TOMAHAWK_HIT_DAMAGE = 9.0F;
+    /**
      * In a blackout a kill cools down 3 s, and a longer kill cooldown still running when the lights go out is cut to
      * this (owner 2026-10-20). Door breach cooldowns are not affected.
      * 熄灯时击杀只冷却 3 秒；灯灭时仍在跑的更长击杀冷却也会缩到这么长（负责人 2026-10-20）。拆门冷却不受影响。
@@ -44,6 +51,14 @@ public final class UndercoverRules {
      * 面具与每件熄灯皮衣的击退抗性：与下界合金每件 0.1 相同，面具加整套皮衣共 40%，等同整套下界合金（负责人 2026-10-20）。
      */
     public static final float KNOCKBACK_RESISTANCE_PER_PIECE = 0.1F;
+    /**
+     * The mask's vanilla head armour and toughness (its attribute modifiers, owner 2026-12-01; the body-health pool
+     * reads them as the head's base values) and its durability (owner 2026-11-30).
+     * 面具的原版头部护甲与韧性（其属性修饰符，负责人 2026-12-01；部位血量池把它们读作头部的基础值）及其耐久（负责人 2026-11-30）。
+     */
+    public static final float MASK_ARMOR = 1.0F;
+    public static final float MASK_TOUGHNESS = 0.0F;
+    public static final int MASK_DURABILITY = 45;
 
     private UndercoverRules() {
     }
@@ -63,12 +78,16 @@ public final class UndercoverRules {
     }
 
     /**
-     * Speed I needs all three: a living stage-2 Undercover, a blackout, and the mask on the head. Unlike the rest of
-     * stage 2 it does not stay when the mask comes off (owner 2026-10-20).
-     * 速度 I 三者缺一不可：存活的二阶段卧底、熄灯、面具戴在头上。与第二阶段其他效果不同，摘下面具就没有（负责人 2026-10-20）。
+     * Speed I needs all three: a wearer alive in a running round, a blackout, and the mask on the head. It is the
+     * mask's own effect, so the wearer's role and stage are not read (owner 2026-12-02; until then an Undercover needed
+     * stage 2, which a living Undercover enters by wearing the mask anyway). Unlike stage 2 it does not stay when the
+     * mask comes off (owner 2026-10-20).
+     * 速度 I 三者缺一不可：在进行中的对局里存活的佩戴者、熄灯、面具戴在头上。这是面具自身的效果，因此不读取佩戴者的身份与阶段
+     * （负责人 2026-12-02；此前卧底须处于第二阶段，而存活的卧底戴上面具本来就会进入第二阶段）。与第二阶段不同，摘下面具就没有
+     * （负责人 2026-10-20）。
      */
-    public static boolean blackoutSpeed(boolean livingStage2, boolean blackout, boolean maskWorn) {
-        return livingStage2 && blackout && maskWorn;
+    public static boolean blackoutSpeed(boolean livingInRound, boolean blackout, boolean maskWorn) {
+        return livingInRound && blackout && maskWorn;
     }
 
     /** Door materials the tomahawk can chop down. / 战术斧能拆的门的材质。 */
@@ -97,8 +116,12 @@ public final class UndercoverRules {
         }
     }
 
-    /** Stage 1 may pry and hack junction boxes; stage 2 has its own track and no longer touches boxes. / 第一阶段可撬可入侵；第二阶段走独立轨道，不再碰接线箱。 */
-    public static boolean mayPryOrHack(boolean undercover, boolean stage2) {
+    /**
+     * Stage 1 may hack junction boxes; stage 2 has its own track and no longer hacks them. Prying is the pry tool's
+     * use and asks nothing of the Undercover in either stage (owner 2026-12-02).
+     * 第一阶段可以入侵接线箱；第二阶段走独立轨道，不再入侵。撬箱是撬锁工具的使用，两个阶段都不问卧底任何事（负责人 2026-12-02）。
+     */
+    public static boolean mayHack(boolean undercover, boolean stage2) {
         return !undercover || !stage2;
     }
 

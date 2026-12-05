@@ -189,6 +189,29 @@ public final class ForcedCooldownRegistry {
         return kept;
     }
 
+    /**
+     * Rewrites the live entry in place, so the forced record keyed on it stays valid (the target is never below the
+     * forced part); a target of 0 is a plain {@link #clearItemKeepingForced}.
+     * 原地改写实时条目，以其为键的强制记录仍然有效（目标绝不低于强制部分）；目标为 0 时即普通的 clearItemKeepingForced。
+     */
+    public static int shortenItemKeepingForced(ServerPlayerEntity player, Item item, int ticks) {
+        requireServerThread(player);
+        Objects.requireNonNull(item, "item");
+        ItemCooldownManager manager = player.getItemCooldownManager();
+        int current = ExactItemCooldowns.remainingTicks(manager, item);
+        ItemCooldownEntryAccessor entry = ExactItemCooldowns.liveEntry(manager, item);
+        int kept = entry == null ? 0 : FORCED_ITEMS.keptTicks(
+                entry, entry.sparkdlc$getEndTick(), ExactItemCooldowns.tick(manager));
+        OptionalInt target = ForcedCooldownRules.shortenTarget(current, ticks, kept);
+        if (target.isEmpty()) {
+            return current;
+        }
+        if (target.getAsInt() <= 0) {
+            return clearItemKeepingForced(player, item);
+        }
+        return ExactItemCooldowns.overwriteInPlace(player, item, target.getAsInt()) ? target.getAsInt() : current;
+    }
+
     private static List<Item> carriedItems(ServerPlayerEntity player) {
         return ForcedCooldownRules.distinctCarriedItems(sections(player.getInventory()), ItemStack::isEmpty,
                 ItemStack::getItem, ITEMS::isExempt);

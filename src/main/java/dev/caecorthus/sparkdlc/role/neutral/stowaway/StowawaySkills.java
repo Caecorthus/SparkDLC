@@ -46,7 +46,6 @@ public final class StowawaySkills {
 
     public static void register() {
         SparkTraitsApi.registerRoleExcludedTraits(StowawayRules::isStowaway, Set.of(TraitIds.PIG));
-        SparkTraitsApi.registerSecondStrikeShield(player -> StowawayPlayerComponent.KEY.get(player).shieldLayers());
         // Camouflage keeps the Stowaway out of individual skill selection: the selection veto answers the callers of
         // DirectSkillTargeting, the policy answers actions classified as direct skills (SparkFactionApi.directPlayerSkill).
         // 变色使偷渡客无法被单体技能选中：选择否决回答 DirectSkillTargeting 的调用方，策略回答被归类为单体技能的行为

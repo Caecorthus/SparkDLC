@@ -1,58 +1,44 @@
 package dev.caecorthus.sparkdlc.client.mixin.trait;
 
-import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.caecorthus.sparkdlc.client.trait.render.DepressionPsychoTextures;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
-import net.minecraft.client.util.SkinTextures;
 import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Replaces Depression psycho players with the Depression trait's grayscale skin after other texture hooks.
- * 在其他贴图 hook 判定后，再把抑郁疯魔玩家替换为抑郁词条的灰度疯魔皮肤。
+ * Gives Depression psycho players the Depression trait's grayscale skin in place of Wathe's psycho skin.
+ * 抑郁疯魔玩家显示抑郁词条的灰度疯魔皮肤，取代 Wathe 的疯魔皮肤。
+ *
+ * <p>Wathe sets its psycho skin with a cancelling HEAD inject on getTexture, and that early return skips every
+ * RETURN hook (Mixin finds every injection point before any injector writes code). So this is a cancelling HEAD
+ * inject too, with a priority below Wathe's 1000: HEAD callbacks run in ascending priority, so it answers first.
+ * The first-person arm is {@link DepressionPsychoArmSkinMixin}, which must instead run after Wathe's arm hook.
+ * <p>Wathe 用 getTexture 上可取消的 HEAD 注入设置疯魔皮肤，这次提前返回会跳过所有 RETURN 钩子（Mixin 在任何注入器写入
+ * 代码之前就找好了全部注入点）。因此这里同样是可取消的 HEAD 注入，优先级低于 Wathe 的 1000：HEAD 回调按优先级从低到高
+ * 执行，所以由它先作答。第一人称手臂见 {@link DepressionPsychoArmSkinMixin}，它反而必须在 Wathe 的手臂钩子之后执行。
  */
 @Mixin(value = PlayerEntityRenderer.class, priority = 500)
 public abstract class DepressionPsychoSkinMixin {
-    @ModifyReturnValue(
+    @Inject(
             method = "getTexture(Lnet/minecraft/client/network/AbstractClientPlayerEntity;)Lnet/minecraft/util/Identifier;",
-            at = @At("RETURN")
+            at = @At("HEAD"),
+            cancellable = true
     )
-    private Identifier sparkdlc$depressionPsychoTexture(
-            Identifier originalTexture,
-            AbstractClientPlayerEntity player
-    ) {
-        Identifier texture = depressionPsychoTexture(player);
-        return texture == null ? originalTexture : texture;
-    }
-
-    @WrapOperation(
-            method = "renderArm",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/network/AbstractClientPlayerEntity;getSkinTextures()Lnet/minecraft/client/util/SkinTextures;")
-    )
-    private SkinTextures sparkdlc$depressionPsychoArmTexture(
+    private void sparkdlc$depressionPsychoTexture(
             AbstractClientPlayerEntity player,
-            Operation<SkinTextures> original
+            CallbackInfoReturnable<Identifier> cir
     ) {
         Identifier texture = depressionPsychoTexture(player);
-        if (texture == null) {
-            return original.call(player);
+        if (texture != null) {
+            cir.setReturnValue(texture);
         }
-        SkinTextures originalTextures = original.call(player);
-        return new SkinTextures(
-                texture,
-                originalTextures.textureUrl(),
-                originalTextures.capeTexture(),
-                originalTextures.elytraTexture(),
-                originalTextures.model(),
-                originalTextures.secure()
-        );
     }
 
     /*

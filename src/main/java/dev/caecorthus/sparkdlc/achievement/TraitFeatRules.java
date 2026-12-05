@@ -9,12 +9,18 @@ import java.util.UUID;
 /**
  * Feats with one trait, and the trait collections kept in {@link LifetimeStats}. A trait "held" at an
  * event is checked against my owner-visible trait timeline within {@link RoundFacts#RECORD_TICK_TOLERANCE} of the
- * event's record tick. A shield, as the Second Strike trait counts them, is psycho armour or any other
- * {@code shield_blocked} protection, an Iron Man Vial buff or a whiskey shield layer; Noelle's Roles writes the last two
- * as {@code death_blocked}.
+ * event's record tick. A shield here is one whose block the match record shows ({@link #isShieldBlock}): a
+ * {@code shield_blocked} record (psycho armour, the Democracy Shield and the vest, the Otherworld shield, the Two-Faced
+ * curtain) or an Iron Man Vial buff or a whiskey shield layer, which Noelle's Roles writes as {@code death_blocked}. The
+ * Second Strike trait repeats an attack after any shield in both modes (owner 2026-11-30), but the Ninja's parry, the
+ * Guardian Angel's shield and the Bell Ringer's layer write no {@code shield_blocked} record, so a feat read from the
+ * record does not see a block by one of them.
  * 与单个词条相关的成就，以及 {@link LifetimeStats} 中的词条收集。某事件发生时“持有”的词条，按该事件记录 tick 前后
- * {@link RoundFacts#RECORD_TICK_TOLERANCE} 以内对照我自身可见的词条时间线判断。护盾按二次打击词条的口径：疯魔护甲或其他
- * 写成 {@code shield_blocked} 的保护、铁人药剂增益或一层威士忌护盾；后两者由 Noelle's Roles 写成 {@code death_blocked}。
+ * {@link RoundFacts#RECORD_TICK_TOLERANCE} 以内对照我自身可见的词条时间线判断。这里的护盾指对局记录中显示其格挡的护盾
+ * （{@link #isShieldBlock}）：{@code shield_blocked} 记录（疯魔护甲、民主盾牌与防弹衣、里世界护盾、双面怜人的谢幕），或铁人药剂
+ * 增益、一层威士忌护盾——后两者由 Noelle's Roles 写成 {@code death_blocked}。二次打击词条在两种模式下都会在任何护盾之后重复攻击
+ * （所有者 2026-11-30），但忍者格挡、守护天使护盾与敲钟人护盾层不写 {@code shield_blocked} 记录，因此从记录读取的成就看不到它们的
+ * 格挡。
  */
 final class TraitFeatRules {
     static final String CONSCIENCE = "sparkdlc:conscience";

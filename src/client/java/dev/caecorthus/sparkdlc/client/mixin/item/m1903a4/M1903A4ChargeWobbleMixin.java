@@ -15,10 +15,14 @@ import org.spongepowered.asm.mixin.injection.Slice;
 
 /**
  * Vanilla's bow sway keeps sampling {@code sin((useTicks - 0.1) * 1.3)} while the bow stays drawn, and since
- * {@code useTicks} keeps growing past the 20-tick full charge, the first-person bow trembles the whole time. The
- * M1903A4 is a bow-class weapon, so that tremble is dropped here for this item once the charge is full.
+ * {@code useTicks} keeps growing past the 20-tick full pull, the first-person bow trembles the whole time. The
+ * M1903A4 keeps the bow use action for its raised pose (owner 2026-12-05: holding use raises the rifle and opens its
+ * scope; nothing is charged any more, and the class keeps its name from when the hold was a charge), so that tremble
+ * is dropped here for this item once the rifle is fully up. Seen only where a raised rifle's hand is still drawn; the
+ * scope view hides it.
  * 原版弓的第一人称摆动在拉满后仍按 {@code sin((useTicks - 0.1) * 1.3)} 持续采样，而 {@code useTicks} 拉满后还在增长，
- * 于是弓会一直轻微抖动。M1903A4 是弓类物品，这里在蓄力拉满后取消这件物品的这段抖动。
+ * 于是弓会一直轻微抖动。M1903A4 的举枪姿势沿用弓的使用动作（所有者 2026-12-05：按住使用键是举枪并开镜，不再蓄力；本类的
+ * 名字来自按住还是蓄力的时候），这里在步枪完全举起后取消这件物品的这段抖动。只有举枪而手仍被绘制时才看得到；开镜视角会隐藏手。
  */
 @Mixin(HeldItemRenderer.class)
 public abstract class M1903A4ChargeWobbleMixin {
@@ -43,10 +47,10 @@ public abstract class M1903A4ChargeWobbleMixin {
                     ordinal = 0
             )
     )
-    private void sparkdlc$holdFullChargeSteady(MatrixStack matrices, float x, float y, float z,
-                                                 Operation<Void> original, AbstractClientPlayerEntity player,
-                                                 float tickDelta, float pitch, Hand hand, float swingProgress,
-                                                 ItemStack item) {
+    private void sparkdlc$holdRaisedRifleSteady(MatrixStack matrices, float x, float y, float z,
+                                                  Operation<Void> original, AbstractClientPlayerEntity player,
+                                                  float tickDelta, float pitch, Hand hand, float swingProgress,
+                                                  ItemStack item) {
         if (M1903A4FirstPersonRules.holdsSteady(item.isOf(SparkDlcItems.m1903a4()), player.isUsingItem(),
                 player.getActiveHand() == hand, player.getItemUseTime())) {
             return;

@@ -333,6 +333,14 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   Natural, and cleared: the item's own use cooldown and owner timers mirrored
   onto it (SparkWitch Clock, Gift Watch, Ceremonial Sword, White Cane, fish).
   Role-skill stores are never read or written by it.
+- `ForcedCooldowns.shortenItemKeepingForced(player, item, ticks)` (2026-12-05) is
+  its partial form, for a mechanic that refunds part of a cooldown (the Serial
+  Killer's target kill halves the knife and revolver): afterwards at most
+  `ticks` remain, never below the forced part still pending, and it never
+  lengthens. The item stays on cooldown, so the live entry is rewritten in place
+  with an exact length (its forced record stays valid, cooldown modifiers do not
+  apply, no `remove` hook runs); a result of 0 goes through
+  `clearItemKeepingForced`. Returns the ticks now remaining.
 
 - Replay event type: `sparkdlc:role_changed` with NBT keys `player`
   (UUID), `from`, `to` (role ids), optional `cause` (id) and `source` (UUID).
@@ -369,8 +377,17 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   `victim_psycho` (bool); with a killer, `killer_role` (string, same omission),
   `killer_faction` (string), `killer_psycho` (bool), `killer_item` (string,
   `minecraft:air` when empty) and, in the same world only, `distance` (double,
-  blocks). Effective faction is `SparkFactionApi.resolveEffectiveFaction`;
-  psycho is `getPsychoTicks() > 0`. Snapshots live in a per-thread stack keyed
+  blocks). Optional `weapon_reason` (string, owner ruling 5, 2026-12-03): for a
+  death that came later than its attack (a bleed-out on the body-health pool),
+  the death reason of the hit that wounded (`attack.api.DeathCause.weapon()`,
+  `record.DeathRecordEnricher.KEY_WEAPON_REASON`), written only when it differs
+  from `death_reason`, which stays the raw reason (the body, the replay, the
+  Prophecy group); absent for every death at once, so a classic round's record
+  is unchanged. The achievement rules judge a death by it (`Rules.reason`, the
+  非好人 kill counts, 一斧双雕 counting an axe hit whose wound later bled its
+  target out); the lifetime death ways keep the raw reason, bleeding out being a
+  way to die of its own. Effective faction is
+  `SparkFactionApi.resolveEffectiveFaction`; psycho is `getPsychoTicks() > 0`. Snapshots live in a per-thread stack keyed
   by victim and popped in `finally`, so a kill cancelled at HEAD, in
   `KillPlayer.BEFORE` or by the psycho shield records nothing and leaves
   nothing behind, and a kill nested in another kill uses its own snapshot.
@@ -418,8 +435,20 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   then second row 27-35, then hidden 9-26; capacity and stack merging stay
   vanilla. A default Wathe shop purchase (no custom buy handler) whose hotbar is
   full is placed with `setStack` in the first empty second-row slot. The static
-  `ShopEntry.insertStackInFreeSlot` stays hotbar-only. While psycho ticks are
-  positive, slot clicks on second-row slots are ignored.
+  `ShopEntry.insertStackInFreeSlot` stays hotbar-only (the psycho bat needs the
+  hotbar). SparkDLC's own purchase deliveries (custom buy handlers, the vending
+  machine, the tablet's medical shop, the Dream brew) go through
+  `inventory/LimitedInventoryDelivery`: `insertInShownSlot` is that static
+  first, then the same second-row fallback (`insertInSecondRow`, which the
+  `onBuy` mixin also calls); stack top-ups and pre-checks of room read
+  `shownSlots` (hotbar, then 27-35 while the limited inventory applies). While
+  psycho ticks are positive, slot clicks on second-row slots are ignored. A shop
+  purchase is
+  refused (`shop.error.sparkdlc.held_stack`) while the buyer holds a stack on
+  the cursor: `inventory/LimitedInventoryShopGuard`, a `ShopPurchase.BEFORE`
+  listener in its own phase ahead of the default one. The purchase could take
+  the slot that stack left, and a close would then return it to hidden 9-26
+  (Wathe forbids dropping it).
 - Anti-fast-round component id: `sparkdlc:anti_fast_round` (scoreboard).
   Persisted keys `Enabled` (default false) and `Seconds` (default 10, clamped to
   1-600). The safe-time window is runtime-only: synced to clients so they can
@@ -529,6 +558,100 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   `client/guidebook/ui/decor/GuidebookCardDecor`; instances are never shared between mods.
   The guidebook decoration is a compiled call (`GuidebookCardDecor` implements the card's
   `Decor` hook and calls `GuidebookDecorApi`; the card package imports no guidebook class).
+- The in-round inventory screen (Wathe's `LimitedInventoryScreen`) has one look and one layout.
+  `client/gui/style/ExpressUi` is the drawing kit (panel, 18 px and 20 px slot wells, hover, selected, veil,
+  category tab, label, rule, page arrow), pure fills in the `InventoryCardPaint` tokens;
+  its sizes alias `InventoryScreenLayout`'s constants. Hover and veil draw through the GUI overlay layer, over items.
+  `client/inventory/layout/InventoryScreenLayout` is the pure owner of every rectangle (背包 inventory panel,
+  装备 equipment, 商店 shop, 技能 action zone or Medium drawer, merged tooltip anchor) from W, H, Wathe's anchor
+  (`sx = (W-176)/2`, `sy = (H-32)/2`, unchanged slot positions) and the variable blocks (`Contents`). The composition
+  is the owner's sketch (spec §2b): one right column of 176 px panels with their left edges at `sx` (商店 on top, 4 px
+  above the 背包 panel; 技能 8 px under it) and the 装备 block left of the column.
+  `InventoryScreenZones` computes it for the open screen and publishes the zones as inactive
+  `InventoryZoneWidget`s, the obstacles the info card and the docked guidebook already route around;
+  `InventoryScreenZones.layoutOf(screen)` is valid from the first `render` (init RETURN / TAIL handlers of other
+  features run after the attach). The 装备 gate is the one `LimitedInventoryArmorSlotsMixin` caches at `init`
+  (`LimitedInventoryArmorSlots.Gate`), so layout, drawing and hit-tests never disagree.
+  `client/inventory/InventoryPanelPainter` paints the 背包 panel,
+  `client/inventory/EquipmentPanelPainter` the 装备 block (the player's own skin as a flat front portrait at an integer
+  scale 1..5, each damaged part washed towards red, a destroyed one grey, from `client/health/BodyPortraitRules`,
+  painted with its condition icons by `client/health/BodyPortraitPainter`, which the spectator health card shares; a
+  hovered part shows name, HP and the `client/health/BodyPartStatusLines` extension point; over each part the icons of
+  its body conditions from `client/health/condition/BodyConditionMarks`, the effects' own sprites placed by
+  `BodyPortraitRules.markSlots`, drawn on transparent and outlined by their own shape (blend modes only; every icon is
+  on transparent, drawn by its alpha since 2026-12-04): each bleeding part's own bleeding tier, `broken_bone` on each fractured
+  arm, leg or foot, and on the head the player's states, `last_stand`, `fear`, `bloodlust`, `sedation`, `pain`, `tremor` (owner
+  2026-12-01), the same marks listed under the hovered part's HP; beside it a column of five
+  equipment slots, head, chest, legs, feet and the headset, always all five for every player, drawn as the screen's own
+  brass `ExpressUi.well`s, the same well as the 背包 and 商店 slots, with the slot's own empty icon in an empty well
+  as vanilla draws it (`Slot.getBackgroundSprite`: vanilla's empty helmet, chestplate, leggings and boots sprites and
+  the headset slot's `sparkdlc:item/empty_slot_headset`) and the kit's `ExpressUi.hover` (owner decisions: brass wells
+  and hover, not vanilla's slot texture or white highlight; vanilla's icons, none drawn by the mod). The block is lean (2 px of
+  padding, 2 px between portrait and slots: width `5 + 16s + 2 + 18 + 5`). Its right edge is `sx − 4` and it spans the
+  column (shop top, else inventory top, down to the lowest panel), at least as tall as its portrait scale needs
+  (scale 3 and up: content 96) and as its five slot rows (90); never above the top-left HUD's flag row
+  (`EQUIPMENT_MIN_TOP`). While the screen draws the block
+  (`InventoryScreenZones.drawsEquipment`, also through a `Backdrop` sheet drawn over the screen, the Usec attachment
+  sheet) the top-left HUD body figure is not drawn (`client/hud/RoleHudDispatcher.renderBodyHealth` skips the layer):
+  the portrait replaces it, showing the same per-part health, and its place stays reserved so the flag row and tasks
+  do not move; the block may therefore cover that corner. The block spans the column exactly at the
+  largest portrait scale (2..5) that fits; only when none does (a 背包-only column) it takes scale 3, else 2, and is
+  centred on the column (§2b), kept below the HUD's flag row and on screen; the merged tooltip then moves right of the
+  block's lower corner (or under the block when too wide). The guidebook is not changed by the inventory: it docks its
+  directory in the left column (`GuidebookLayout.compute`) and cuts it at every visible widget there, so the layout
+  makes that choice first among blocks whose left edge keeps `CLEARANCE` + the 2 px widget padding right of that column
+  (`InventoryScreenLayout.guideClearLeft`; from 640 px wide, at scale 2 at 640, and the directory then sits where it sat
+  before the redesign, top-left from y 20), and only when no block can (427 x 240 and narrower) among blocks at x >= 2,
+  which may push the directory down or fold it as the former 2x2 armour block did.
+  The 商店 panel (`client/inventory/shop`; 176 wide at `sx`, 18 px wells on a 24 px pitch, 7 to a row from `sx + 7`,
+  rows growing upward from 4 px above the 背包 panel, never into Wathe's top HUD band (`SHOP_MIN_TOP`, y 16, so the
+  round timer stays visible); rows that do not fit go to display pages):
+  `InventoryShopPanel.place` (called from `InventoryScreenZones.refresh`) moves Wathe's `StoreItemWidget`s onto the
+  layout's shop wells and hides the rest, `ShopEntryPainter` draws each
+  entry (well, category tab, stock, veil, hover, price label; the currency is told by colour alone, owner 2026-12-01:
+  coin number in `COIN` gold, mana number in `MANA` purple, each in a darker shade when the personal plus shown team
+  balance or the player's mana is short, an engine-discounted coin price gold like the rest; Time Stamps,
+  traffic and hao keep their glyph labels from `client/text/ShopCurrencyTexts`, which also says which currency an
+  entry uses), the header tail is the legend (`ShopEntryPainter.balanceTail`: coin and mana balances in those colours
+  with their glyphs), and two `ShopPageArrowWidget`s in the header step the display pages (entries
+  that do not fit the rows above the 背包 panel, 7 a page at 427x240 and 21 at 640x360; a client-only index reset when
+  the count changes, kept on the same entries when a resize changes the page size) and the Bandit's
+  semantic pages (`client/gui/shop/ShopPages`, remembered across reopening; a split shop keeps its panel and arrows
+  on an empty page). Purchase indexes are Wathe's. The info card and the docked guidebook leave the entries to the
+  SHOP zone widget; the card's tooltip steers by their wells and labels (geometry mirrored in `InventoryInfoCard.prepare`).
+  Mixins: `client/mixin/inventory/LimitedInventoryScreenPanelMixin` (`init` RETURN attaches the zones, `render`
+  HEAD refreshes them, Wathe's strip texture becomes the panel, the logo is no longer drawn),
+  `LimitedHandledScreenHoverMixin` (Wathe's `drawSlotHighlight` becomes `ExpressUi.hover` on that screen only),
+  `LimitedInventoryScreenShopPanelMixin` (`init` RETURN adds the shop page arrows, `drawBackground` TAIL paints the
+  商店 panel) and `StoreItemWidgetExpressMixin` (`renderWidget` HEAD draws the entry through `ShopEntryPainter`).
+  The 技能 action panel (`client/inventory/action/InventoryActionPanel`, spec §2b: 176 wide at `sx`, 8 px under the
+  inventory panel, 20 px wells at pitch 22, at most 7 to a row, every row left-aligned at `sx + 7` like the first
+  商店 and 背包 well; page arrows in the header tail, prompt lines centred) holds every role action row: a role's `init` handler
+  fills `InventoryActionPanel.of(screen).row()` (its buttons, lead rows, `Pager`, prompt line, per-frame hook) and
+  keeps its candidates, gates, cooldown checks, packets and page memory; the paged head rows share
+  `gui/widget/PlayerPageWindow` / `PlayerPageLayout` (ten heads a page), the buttons share
+  `gui/widget/InventoryWidgetPaint`. A page never needs more rows than fit between the 背包 panel and the bottom HUD
+  band (`InventoryScreenLayout.BOTTOM_HUD_BAND`: the hotbar and a role hint line lifted above it; 2 rows at 427x240,
+  4 at 640x360, fewer with prompt lines): before every layout the panel tells the row's `Pager` its capacity
+  (`Pager.fit`, `actionPageCapacity`: 7 per row that fits, after the lead rows), and a pager pages by at most that
+  many (a ten-head page splits instead of running off screen or over the hint line: at 427x240 the Magician, whose
+  four action buttons take a row, or a row with a prompt shows 7 heads a page; at 640x360 the ten stay). A pager's
+  first `fit` (the first frame) sets the page size before the remembered page is clamped, so a page that only exists
+  at the smaller size survives reopening. Every pager must implement
+  `fit` (Witch Maiden's `FocusedFootstepsPageLayout` and the Professor's wrapper do too); a role
+  drawer (`ActionDrawer`, the Medium's) takes the zone instead. `InventoryScreenZones.contentsOf` asks the panel for
+  the zone (`contribute`) and hands the computed zone back (`place`): visible buttons go onto the wells, the page
+  arrows (`ActionPageArrow`) into the header tail. NoellesRoles' `PlayerSelectWidget` grids (Morphling, Swapper,
+  Voodoo) are found among the screen's children (`NoellesActionRow`), paged for display when they do not fit, drawn
+  in the same look (`mixin/inventory/NoellesPlayerSelectWidgetMixin`), and their render-HEAD prompts are dropped
+  (`NoellesInventoryPromptMixin`, by lang key while the screen is open) and drawn as the panel's prompt line (a
+  Swapper or Voodoo with an empty grid gets a prompt-only row, so the prompt never disappears).
+  Mixin: `LimitedInventoryScreenActionPanelMixin` (`init` HEAD with injector `order = 900` creates the panel before
+  the role rows' default-order HEAD handlers register, whatever the config order; `drawBackground` TAIL paints it
+  under the buttons). Item, armour and body-part tooltips all go to one spot under the column
+  (`InventoryScreenLayout.Result.tooltipMouse`); with the Touchscreen option a tap on any panel of the layout is
+  inside the screen.
+  Display only: slot ids, clicks, packets and shop indexes are unchanged.
 - `round/settlement/SettlementExclusions`: SparkWitch registers
   `sparkdlc:black_raven`, `sparkdlc:stowaway` and
   `sparkdlc:schrodingers_cat` unconditionally and `sparkdlc:charon` as a

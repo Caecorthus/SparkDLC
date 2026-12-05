@@ -1,12 +1,10 @@
 package dev.caecorthus.sparkdlc.client.role.witch.abysslistener;
 
+import dev.caecorthus.sparkdlc.client.hud.topleft.TaskListTail;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHud;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHudLayout;
-import dev.caecorthus.sparkdlc.client.mixin.role.witch.abysslistener.MoodRendererTaskRowAbyssAccessor;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.zone.DeepDarkZoneStandingDrain;
-import dev.doctor4t.wathe.client.gui.MoodRenderer;
-import java.util.Collection;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.player.PlayerEntity;
@@ -81,38 +79,27 @@ public final class AbyssZoneExposureTaskLine {
 
     /**
      * Runs right after Wathe settled this frame's {@code moodOffset} and {@code moodTextWidth} and before it draws the
-     * mood icon and bar: fades the line, draws it below the last Wathe row, then re-targets those two public layout
-     * fields at the line (see {@link AbyssZoneExposureTaskLineRules#moodOffsetCorrection}).
-     * 在 Wathe 确定本帧 {@code moodOffset} 与 {@code moodTextWidth} 之后、绘制理智图标与理智条之前运行：更新淡入淡出，
-     * 在最后一个 Wathe 行下方绘制本行，再把这两个公开布局字段的目标改为本行（见
-     * {@link AbyssZoneExposureTaskLineRules#moodOffsetCorrection}）。
+     * mood icon and bar ({@code MoodRendererTaskTailMixin}): fades the line and draws it under {@code tail}, the bottom
+     * of Wathe's rows. Returns the new bottom; the mixin re-targets the mood bar once every appended line is drawn
+     * ({@link TaskListTail#retargetMood}).
+     * 在 Wathe 确定本帧 {@code moodOffset} 与 {@code moodTextWidth} 之后、绘制理智图标与理智条之前运行
+     * （{@code MoodRendererTaskTailMixin}）：更新淡入淡出，并在 {@code tail}（Wathe 各行的底部）下方绘制本行。返回新的底部；
+     * 所有追加行画完后由该 mixin 让理智条改以其为准（{@link TaskListTail#retargetMood}）。
      */
-    public static void renderAfterLayout(
+    public static TaskListTail renderAfterLayout(
             PlayerEntity player,
             TextRenderer textRenderer,
             DrawContext context,
             float delta,
-            Collection<?> watheRows
+            TaskListTail tail
     ) {
         laidOut = true;
         alpha = AbyssZoneExposureTaskLineRules.nextAlpha(alpha, delta, isVisible(player));
         if (!AbyssZoneExposureTaskLineRules.inLayout(alpha)) {
-            return;
-        }
-        boolean hasWatheRow = false;
-        float maxOffset = 0.0F;
-        Text lastText = null;
-        for (Object row : watheRows) {
-            MoodRendererTaskRowAbyssAccessor access = (MoodRendererTaskRowAbyssAccessor) row;
-            float offset = access.sparkdlc$getAbyssRowOffset();
-            if (!hasWatheRow || offset > maxOffset) {
-                hasWatheRow = true;
-                maxOffset = offset;
-                lastText = access.sparkdlc$getAbyssRowText();
-            }
+            return tail;
         }
         Text line = Text.translatable(TRANSLATION_KEY);
-        float lineOffset = AbyssZoneExposureTaskLineRules.lineOffset(hasWatheRow, maxOffset);
+        float lineOffset = tail.nextOffset();
         // The row column of this frame's corner layout (Wathe's (22, 6), or the re-laid task column), and the line
         // counts as a shown row for the task-list header and the lines pinned under the rows.
         // 本帧角落布局的任务列（Wathe 的 (22, 6)，或重排后的任务列）；本行同样计为已显示的任务行，供任务清单标题与固定在
@@ -128,10 +115,6 @@ public final class AbyssZoneExposureTaskLine {
                 AbyssZoneExposureTaskLineRules.argb(AbyssZoneExposureTaskLineRules.color(player.age), alpha));
         context.getMatrices().pop();
         TopLeftHud.rowShown(alpha);
-
-        MoodRenderer.moodOffset += AbyssZoneExposureTaskLineRules.moodOffsetCorrection(delta, hasWatheRow, maxOffset);
-        float lastWidth = lastText == null ? 0.0F : textRenderer.getWidth(lastText);
-        MoodRenderer.moodTextWidth += AbyssZoneExposureTaskLineRules.moodTextWidthCorrection(
-                delta, hasWatheRow, lastWidth, textRenderer.getWidth(line));
+        return tail.then(lineOffset, line);
     }
 }

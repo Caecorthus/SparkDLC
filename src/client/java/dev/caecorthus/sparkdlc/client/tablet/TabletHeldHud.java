@@ -65,8 +65,17 @@ public final class TabletHeldHud {
         HudRenderCallback.EVENT.register(TabletHeldHud::render);
     }
 
-    /** Whether the card is up this frame; package-visible for the dev harness. / 本帧卡片是否显示。 */
-    static boolean visible(MinecraftClient client) {
+    /** Width the card takes from the right edge of the screen, margin included. / 卡片从屏幕右缘占用的宽度（含边距）。 */
+    public static int occupiedWidth() {
+        return WIDTH + MARGIN_RIGHT;
+    }
+
+    /**
+     * Whether the card is up this frame; read by the dev harness and by Koko's stream viewer window, which moves left
+     * of the card ({@link #occupiedWidth}) so the two right-side panels never overlap.
+     * 本帧卡片是否显示；开发测试工具与可可的直播观看小窗会读取它，小窗据此移到卡片左侧（occupiedWidth），两块右侧面板从不重叠。
+     */
+    public static boolean visible(MinecraftClient client) {
         ClientPlayerEntity player = client.player;
         if (player == null || client.world == null || client.options.hudHidden || client.currentScreen != null
                 || player.isSpectator() || DronePilotClient.isViewingDrone()) {

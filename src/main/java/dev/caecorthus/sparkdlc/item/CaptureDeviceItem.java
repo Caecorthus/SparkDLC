@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.item;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.entity.CaptureDeviceEntity;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
-import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.record.GameRecordManager;
@@ -46,13 +45,6 @@ public final class CaptureDeviceItem extends Item implements AdventureUsable {
 
         PlayerEntity player = context.getPlayer();
         if (player == null) {
-            return ActionResult.PASS;
-        }
-        if (!CoronerService.canUseEngineerDisguiseItem(player)) {
-            /*
-             * 验尸官从工程师伪装商店购买的捕捉装置不跨伪装生效；
-             * 物品保留在背包，但离开工程师伪装后不能继续放置。
-             */
             return ActionResult.PASS;
         }
 

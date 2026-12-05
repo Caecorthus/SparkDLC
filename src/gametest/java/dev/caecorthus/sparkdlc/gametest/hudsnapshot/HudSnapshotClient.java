@@ -1,29 +1,67 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
+import dev.caecorthus.sparkdlc.client.inventory.EquipmentPanelPainter;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenLayout;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
+import dev.caecorthus.sparkdlc.client.role.civilian.medium.MediumHauntDrawer;
+import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
+import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlayerComponent;
+import dev.doctor4t.wathe.api.event.BuildShopEntries;
+import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthSpectators;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
+import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
+import dev.caecorthus.sparkdlc.health.medical.MedicalTreatments;
+import dev.caecorthus.sparkdlc.health.medical.MedicalUseComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.client.gui.MoodRenderer;
+import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
+import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.game.gamemode.MurderGameMode;
+import io.netty.buffer.Unpooled;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Mouse;
+import net.minecraft.client.gui.Element;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.util.Window;
 import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.resource.DataConfiguration;
@@ -39,6 +77,7 @@ import net.minecraft.world.gen.WorldPresets;
 import net.minecraft.world.gen.chunk.FlatChunkGenerator;
 import net.minecraft.world.gen.chunk.FlatChunkGeneratorConfig;
 import net.minecraft.world.level.LevelInfo;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,6 +95,20 @@ import org.slf4j.LoggerFactory;
  * <p>The readiness check reads Wathe's and the health feature's public state only, never the HUD classes: those are
  * what the pictures are for, and they may be redrawn without this file noticing.</p>
  *
+ * <p>An inventory case ({@code inv_}, {@link HudSnapshotCase#opensInventory}) goes one step further: once the same
+ * readiness holds and its inventory, shop and skill have arrived, it opens a fresh Wathe
+ * {@code LimitedInventoryScreen} (its {@code init} builds the shop and every panel once, so each case opens its own),
+ * holds the cursor where the case says, lets it draw for a few seconds, saves the whole window and closes it again.</p>
+ *
+ * <p>A spectator case ({@code spec_}, {@link HudSnapshotCase#spectators}) waits for the server to have killed this player
+ * into a spectator and for every stand-in passenger of its scene to have arrived here as it should: tab entry, a fresh
+ * player entity (not one of the case before), playing and alive, and its body health, bleeding and fractures as staged,
+ * synced to this spectator by the feature under test. Then it is shot like a HUD case.</p>
+ *
+ * <p>{@code -PhudSnapshotMode=noose} shoots the Noose scenes ({@link NooseSnapshotScene}, staged by
+ * {@link NooseSnapshotStage}) instead of the HUD cases, with the same trip: same world, same fake round, one full-window
+ * picture per scene. {@code -PhudSnapshotCases} then names scenes.</p>
+ *
  * {@code ./gradlew runHudSnapshot} 的客户端部分：仅供开发使用，用来在真实游戏里查看对局左上角的 HUD（身体健康示意图、Wathe 的心情
  * 旗帜与任务清单）。该 HUD 只在 SparkDLC 服务器的谋杀对局中、对参与且存活的玩家绘制，而开发环境没有带 Wathe 地图的存档，因此这个
  * 入口在无人操作的情况下走完全程：等待标题界面，创建一次性虚空世界，由 {@link HudSnapshotRound} 在内置服务器上伪造对局，然后对每个
@@ -64,10 +117,23 @@ import org.slf4j.LoggerFactory;
  * {@code SparkDlcClientAudit} 一样是普通的客户端入口，也同样静默：只有运行配置设置了 {@code -Dsparkdlc.hudSnapshot=true} 时才会动作。
  *
  * <p>就绪检查只读取 Wathe 与健康功能的公开状态，从不读取 HUD 类：图片正是用来看它们的，它们重画时本文件不应受影响。</p>
+ *
+ * <p>背包用例（{@code inv_}，{@link HudSnapshotCase#opensInventory}）再多走一步：同样的就绪条件成立且其背包、商店与技能都已到达后，
+ * 打开一个新的 Wathe {@code LimitedInventoryScreen}（其 {@code init} 只构建一次商店与各面板，因此每个用例各开一个），把光标固定在
+ * 用例指定的位置，让它绘制几秒，保存整个窗口后再关闭。</p>
+ *
+ * <p>旁观者用例（{@code spec_}，{@link HudSnapshotCase#spectators}）等到服务端已把本玩家杀死成为旁观者，且其场景中的每名替身乘客都已
+ * 按预期到达本客户端：玩家列表条目、新的玩家实体（不是上一个用例的）、参与且存活，以及按布置的部位血量、出血与骨折——由被测功能
+ * 同步给本旁观者。之后像 HUD 用例一样拍摄。</p>
+ *
+ * <p>{@code -PhudSnapshotMode=noose} 改为拍摄套绳场景（{@link NooseSnapshotScene}，由 {@link NooseSnapshotStage} 布置），流程相同：
+ * 同样的世界、同样的伪造对局，每个场景一张整窗图片。此时 {@code -PhudSnapshotCases} 指定的是场景名。</p>
  */
 public final class HudSnapshotClient implements ClientModInitializer {
     /** {@code -PhudSnapshotCases=a,b}: a subset of {@link HudSnapshotCase#ALL}. / {@link HudSnapshotCase#ALL} 的子集。 */
     static final String CASES_PROPERTY = "sparkdlc.hudSnapshot.cases";
+    /** {@code -PhudSnapshotMode=hud|noose}, {@code hud} by default. / 默认为 {@code hud}。 */
+    static final String MODE_PROPERTY = "sparkdlc.hudSnapshot.mode";
 
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
     private static final String TAG = "[SparkDLC HUD snapshot] ";
@@ -130,15 +196,54 @@ public final class HudSnapshotClient implements ClientModInitializer {
      */
     private static final float MOOD_SYNC_TOLERANCE = 0.003f;
     private static final float MOOD_EASING_TOLERANCE = 0.001f;
-    /** A hung client is killed; it must never stay on the owner's screen. / 卡死的客户端会被杀掉；它绝不能留在屏幕上。 */
-    private static final long WATCHDOG_SECONDS = 300;
+    /**
+     * How long, and for at least how many frames, an inventory screen is drawn before its picture. The longest wait
+     * is Wathe's balance odometer in the top-right corner: it is only drawn (and so only rolls toward the balance)
+     * while the screen is open, and after one second it still showed half-rolled digits.
+     * 背包界面在截图前至少绘制多久、至少多少帧。最长的等待是右上角 Wathe 的余额滚轮：它只在界面打开时绘制（因此也只在那时滚向
+     * 余额），一秒后仍显示滚到一半的数字。
+     */
+    private static final long INVENTORY_SETTLE_MS = 3_000;
+    private static final int INVENTORY_SETTLE_FRAMES = 120;
+    private static final long INVENTORY_TIMEOUT_MS = 15_000;
+    private static final int INVENTORY_REOPENS = 3;
+    /**
+     * A noose scene is shot once its state has been drawn this long: the lift takes half a second, the strangle view
+     * eases in over about one, Wathe's instinct light a little longer.
+     * 套绳场景的状态被绘制这么久之后才截图：提起需要半秒，勒杀画面约一秒内渐入，Wathe 的本能光照稍久一些。
+     */
+    private static final long SCENE_SETTLE_MS = 2_000;
+    private static final int SCENE_SETTLE_FRAMES = 120;
+    /**
+     * A hung client is killed; it must never stay on the owner's screen. Every case at once (HUD and both inventory
+     * scales) takes about two minutes.
+     * 卡死的客户端会被杀掉；它绝不能留在屏幕上。一次跑完全部用例（HUD 与两种缩放的背包用例）约需两分钟。
+     */
+    private static final long WATCHDOG_SECONDS = 600;
+    /**
+     * Vanilla's cursor position in window coordinates. On macOS, {@code glfwSetCursorPos} moves the system cursor
+     * without a cursor callback, so the game would not see the move; the fields are written as well, like vanilla's
+     * own {@code Mouse.unlockCursor} does when a screen opens.
+     * 原版以窗口坐标记录的光标位置。在 macOS 上 {@code glfwSetCursorPos} 移动系统光标但不触发光标回调，游戏看不到这次移动；
+     * 因此同时写入这两个字段，与原版在打开界面时由 {@code Mouse.unlockCursor} 所做的一样。
+     */
+    private static final Field MOUSE_X = field(Mouse.class, "x"), MOUSE_Y = field(Mouse.class, "y");
+    /** Left and top of Wathe's strip, which every inventory layout is anchored to. / Wathe 热栏的左边与顶边，所有背包布局的锚点。 */
+    private static final Field STRIP_X = field(LimitedHandledScreen.class, "x"),
+            STRIP_Y = field(LimitedHandledScreen.class, "y");
+    /** {@code Screen.addDrawableChild}, protected; see {@link #standInMediumDrawer}. / 受保护的方法，见 {@link #standInMediumDrawer}。 */
+    private static final Method ADD_DRAWABLE_CHILD = method(Screen.class, "addDrawableChild", Element.class);
 
     private enum Phase { TITLE, JOINING, STAGE, WARMUP, CASES, DONE }
 
     private volatile Phase phase = Phase.TITLE;
     private long phaseStartedAt = System.nanoTime();
     private List<HudSnapshotCase> cases = List.of();
+    /** The noose scenes, one per entry of {@link #cases}; null in the HUD mode. / 套绳场景，与 {@link #cases} 一一对应；HUD 模式下为 null。 */
+    private List<NooseSnapshotScene> nooseScenes;
     private HudSnapshotBackdrop backdrop = HudSnapshotBackdrop.MID;
+    /** The noose scenes' camera; the HUD cases keep their fixed one. / 套绳场景的镜头；HUD 用例保持其固定镜头。 */
+    private float cameraYaw = CAMERA_YAW, cameraPitch = CAMERA_PITCH;
     private int caseIndex;
     private long caseStartedAt;
     /**
@@ -153,6 +258,36 @@ public final class HudSnapshotClient implements ClientModInitializer {
     /** How many of the case's tasks the server has been asked to add. / 已请求服务端添加的用例任务数量。 */
     private int tasksGiven;
     private boolean closedAScreen;
+    /** When the case's inventory screen was opened, or -1. / 用例的背包界面何时打开；未打开则为 -1。 */
+    private long inventoryOpenedAt = -1;
+    /** How often the running case's screen was opened again. / 当前用例的界面被重新打开的次数。 */
+    private int inventoryReopens;
+    /**
+     * Client ticks in a row on which the open inventory did not match the case. One is forgiven: a bleed tick syncs the
+     * lowered health before {@code HudSnapshotRound.pin} puts it back in the same server tick, and the client may run
+     * a tick between the two packets. / 背包打开期间连续不符合用例的客户端刻数。容忍一刻：出血跳伤先同步降低后的血量，
+     * {@code HudSnapshotRound.pin} 才在同一服务端刻内改回，客户端可能在两个数据包之间运行一刻。
+     */
+    private int inventoryMismatches;
+    /** {@link #frames} at {@link #inventoryOpenedAt}. / {@link #inventoryOpenedAt} 时刻的 {@link #frames}。 */
+    private long inventoryOpenedFrame;
+    /**
+     * Where the cursor is held while an inventory screen is open, in GUI pixels, or null. Re-applied every tick and
+     * every frame, so a mouse moved over the window cannot change a picture.
+     * 背包界面打开期间光标被固定的位置（GUI 像素）；未固定则为 null。每个 tick 与每帧都重新应用，因此鼠标划过窗口也不会改变图片。
+     */
+    private volatile double[] heldCursor;
+    /**
+     * Entity ids of the other players this client had when the case started: a spectator case's stand-ins must be new
+     * entities, so the state of the case before can never pass for the case's own.
+     * 用例开始时本客户端已有的其他玩家实体 id：旁观者用例的替身必须是新的实体，因此上一个用例的状态绝不会被当作本用例的状态。
+     */
+    private Set<Integer> staleStandIns = Set.of();
+    /** The case's page arrow has been clicked on the open screen. / 当前界面上已点击过用例的翻页箭头。 */
+    private boolean pageTurned;
+    private boolean pressed;
+    /** The Medium drawer the harness attached itself, or null. / 本工具自行挂上的通灵师抽屉；没有则为 null。 */
+    private MediumHauntDrawer standInDrawer;
     private final List<String> saved = new ArrayList<>();
     private final List<String> failures = new ArrayList<>();
     /** Set on the server thread when a server-side step threw. / 服务端步骤抛出异常时由服务器线程写入。 */
@@ -166,8 +301,24 @@ public final class HudSnapshotClient implements ClientModInitializer {
             return;
         }
         try {
-            cases = HudSnapshotCase.select(System.getProperty(CASES_PROPERTY));
-            backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
+            String mode = System.getProperty(MODE_PROPERTY, "hud").trim();
+            if (mode.equals("noose")) {
+                nooseScenes = NooseSnapshotScene.select(System.getProperty(CASES_PROPERTY));
+                cases = nooseScenes.stream().map(NooseSnapshotScene::hudCase).toList();
+                cameraPitch = nooseScenes.get(0).pitch();
+                // The scenes need the wall (the instinct scene hides a noose behind it). / 场景需要墙（本能场景把套绳藏在墙后）。
+                backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
+                if (backdrop.wall() == null) {
+                    LOGGER.warn(TAG + "the noose scenes need a wall; using the mid backdrop instead of {}", backdrop.id());
+                    backdrop = HudSnapshotBackdrop.MID;
+                }
+                ServerTickEvents.END_SERVER_TICK.register(NooseSnapshotStage::pin);
+            } else if (mode.isEmpty() || mode.equals("hud")) {
+                cases = HudSnapshotCase.select(System.getProperty(CASES_PROPERTY));
+                backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
+            } else {
+                throw new IllegalArgumentException("unknown mode '" + mode + "'; known modes: hud, noose");
+            }
         } catch (IllegalArgumentException exception) {
             failures.add(exception.getMessage());
         }
@@ -189,7 +340,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
         // The integrated server runs in this JVM, so its tick event is registered from here as well.
         // 内置服务器运行在同一个 JVM 里，因此它的 tick 事件也从这里注册。
         ServerTickEvents.END_SERVER_TICK.register(HudSnapshotRound::pin);
-        WorldRenderEvents.END.register(context -> frames++);
+        // Stand-in shop entries of a paging case; no case asks for any, no entry is added (both sides share this JVM).
+        // 分页用例的替身商品；用例不需要时不追加任何商品（两端共用本 JVM）。
+        BuildShopEntries.EVENT.register(HudSnapshotRound::appendStandInShop);
+        WorldRenderEvents.END.register(context -> {
+            frames++;
+            applyHeldCursor(MinecraftClient.getInstance(), false);
+        });
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
 
@@ -229,7 +386,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 if (missing == null) {
                     reportWindow(client);
                     enter(Phase.STAGE);
-                    onServer(client, player -> HudSnapshotRound.buildStage(player.getServerWorld(), backdrop));
+                    boolean noose = nooseScenes != null;
+                    onServer(client, player -> {
+                        HudSnapshotRound.buildStage(player.getServerWorld(), backdrop);
+                        if (noose) {
+                            NooseSnapshotStage.build(player.getServerWorld());
+                        }
+                    });
                 } else if (phaseMillis() > JOIN_TIMEOUT_MS) {
                     failures.add("the throwaway world was not joined: " + missing);
                     finish(client);
@@ -242,16 +405,22 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 } else if (phaseMillis() >= STAGE_LIGHTING_MS) {
                     enter(Phase.WARMUP);
                     HudSnapshotCase first = cases.get(0);
-                    onServer(client, player -> LOGGER.info(TAG + "{}",
-                            HudSnapshotRound.begin(player, backdrop, first, CAMERA_YAW, CAMERA_PITCH)));
+                    boolean noose = nooseScenes != null;
+                    float yaw = cameraYaw, pitch = cameraPitch;
+                    onServer(client, player -> {
+                        LOGGER.info(TAG + "{}", HudSnapshotRound.begin(player, backdrop, first, yaw, pitch));
+                        if (noose) {
+                            NooseSnapshotStage.begin(player);
+                        }
+                    });
                 }
             }
             case WARMUP -> {
-                holdCamera(client);
+                holdCamera(client, cameraYaw, cameraPitch);
                 if (serverFailure != null) {
                     failures.add(serverFailure);
                     finish(client);
-                } else if (phaseMillis() >= WARMUP_MS && onStage(client)) {
+                } else if (phaseMillis() >= WARMUP_MS && onStage(client, cases.get(0))) {
                     enter(Phase.CASES);
                     caseIndex = 0;
                     startCase(client);
@@ -261,7 +430,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
                     finish(client);
                 }
             }
-            case CASES -> caseTick(client);
+            case CASES -> {
+                if (nooseScenes != null) {
+                    sceneTick(client);
+                } else {
+                    caseTick(client);
+                }
+            }
             case DONE -> {
             }
         }
@@ -331,10 +506,16 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
     }
 
-    private static boolean onStage(MinecraftClient client) {
+    /**
+     * The player is on the stage, or, when the first case is a spectator case (whose server steps already run during
+     * the warm-up), possibly already at the spectator's viewpoint.
+     * 玩家位于台子上；若第一个用例是旁观者用例（其服务端步骤在预热期间就已开始），也可能已在旁观者的观看位置。
+     */
+    private static boolean onStage(MinecraftClient client, HudSnapshotCase first) {
         ClientPlayerEntity player = client.player;
         return player != null && client.currentScreen == null && client.getOverlay() == null
-                && player.getBlockPos().isWithinDistance(HudSnapshotRound.STAGE, 1.5);
+                && (player.getBlockPos().isWithinDistance(HudSnapshotRound.STAGE, 1.5) || first.watchesAsSpectator()
+                && player.getPos().isInRange(HudSnapshotSpectators.VIEWER, 1.5));
     }
 
     private void startCase(MinecraftClient client) {
@@ -342,23 +523,114 @@ public final class HudSnapshotClient implements ClientModInitializer {
         caseStartedAt = System.nanoTime();
         readySince = -1;
         tasksGiven = 0;
+        inventoryOpenedAt = -1;
+        inventoryReopens = 0;
+        inventoryMismatches = 0;
+        heldCursor = null;
+        int guiScale = guiScale(client, snapshotCase);
+        if (client.options.getGuiScale().getValue() != guiScale) {
+            // The window stays 1280x720; only the scaled size changes (scale 2: 640x360). The readiness check waits
+            // for the new factor. / 窗口保持 1280x720，只改变缩放后的尺寸（缩放 2：640x360）。就绪检查会等待新的缩放系数。
+            client.options.getGuiScale().setValue(guiScale);
+            client.onResolutionChanged();
+        }
+        if (!client.getLanguageManager().getLanguage().equals(snapshotCase.language())) {
+            // Only the translations are reloaded, as a language change needs; the readiness check waits for it.
+            // 只重新加载译文，语言切换只需这一步；就绪检查会等待它。
+            client.getLanguageManager().setLanguage(snapshotCase.language());
+            client.getLanguageManager().reload(client.getResourceManager());
+            LOGGER.info(TAG + "language switched to {}", client.getLanguageManager().getLanguage());
+        }
+        Set<Integer> stale = new HashSet<>();
+        if (client.world != null) {
+            for (AbstractClientPlayerEntity other : client.world.getPlayers()) {
+                if (other != client.player) {
+                    stale.add(other.getId());
+                }
+            }
+        }
+        staleStandIns = stale;
         LOGGER.info(TAG + "case '{}' ({}/{})", snapshotCase.name(), caseIndex + 1, cases.size());
-        onServer(client, player -> HudSnapshotRound.apply(player, snapshotCase));
+        if (nooseScenes == null) {
+            onServer(client, player -> HudSnapshotRound.apply(player, snapshotCase));
+            return;
+        }
+        NooseSnapshotScene scene = nooseScenes.get(caseIndex);
+        cameraYaw = NooseSnapshotScene.CAMERA_YAW;
+        cameraPitch = scene.pitch();
+        onServer(client, player -> {
+            HudSnapshotRound.apply(player, snapshotCase);
+            NooseSnapshotStage.stage(player, scene);
+        });
     }
 
-    private void caseTick(MinecraftClient client) throws Exception {
-        HudSnapshotCase snapshotCase = cases.get(caseIndex);
-        holdCamera(client);
+    /**
+     * One client tick of a noose scene: once the client has shown the staged state for {@link #SCENE_SETTLE_MS} and
+     * {@link #SCENE_SETTLE_FRAMES}, the whole window is saved. A noose scene opens no screen; whatever did is closed.
+     * 套绳场景的一个客户端 tick：客户端呈现已布置的状态满 {@link #SCENE_SETTLE_MS} 与 {@link #SCENE_SETTLE_FRAMES} 之后，保存整个窗口。
+     * 套绳场景不会打开界面；无论是什么打开的都关掉。
+     */
+    private void sceneTick(MinecraftClient client) throws Exception {
+        NooseSnapshotScene scene = nooseScenes.get(caseIndex);
+        holdCamera(client, cameraYaw, cameraPitch);
         if (client.currentScreen != null) {
-            // Nothing in this run opens one; whatever did (a key press on the window, another mod) is closed again.
-            // 本次运行不会打开任何界面；无论是什么打开的（对窗口的按键、其他模组），都把它关掉。
             if (!closedAScreen) {
                 LOGGER.warn(TAG + "closing unexpected screen {}", screenName(client));
                 closedAScreen = true;
             }
             client.setScreen(null);
         }
-        String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven);
+        scene.holdKeys();
+        String missing = serverFailure != null ? serverFailure : scene.notInState(client);
+        if (missing == null) {
+            if (readySince < 0) {
+                readySince = System.nanoTime();
+                readySinceFrame = frames;
+            }
+            long drawn = frames - readySinceFrame;
+            if (millisSince(readySince) >= SCENE_SETTLE_MS && drawn >= SCENE_SETTLE_FRAMES) {
+                Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
+                HudSnapshotImages.saveWindow(client, directory, scene.fileName());
+                saved.add(scene.fileName());
+                LOGGER.info(TAG + "saved {} ({} frames in {} ms after the state arrived)",
+                        directory.resolve(scene.fileName() + ".png").toAbsolutePath(), drawn, millisSince(readySince));
+                nextCase(client);
+            }
+            return;
+        }
+        readySince = -1;
+        String trouble = HudSnapshotRound.trouble();
+        if (serverFailure != null || trouble != null) {
+            failures.add("scene '" + scene.fileName() + "' and every later one: " + (trouble != null ? trouble : missing));
+            finish(client);
+        } else if (millisSince(caseStartedAt) > CASE_TIMEOUT_MS) {
+            failures.add("scene '" + scene.fileName() + "': the client never showed the state (" + missing + ")");
+            nextCase(client);
+        }
+    }
+
+    private void caseTick(MinecraftClient client) throws Exception {
+        HudSnapshotCase snapshotCase = cases.get(caseIndex);
+        if (snapshotCase.watchesAsSpectator()) {
+            holdCamera(client, HudSnapshotSpectators.VIEWER_YAW, HudSnapshotSpectators.VIEWER_PITCH);
+        } else {
+            holdCamera(client, CAMERA_YAW, CAMERA_PITCH);
+        }
+        if (inventoryOpenedAt >= 0) {
+            inventoryTick(client, snapshotCase);
+            return;
+        }
+        if (client.currentScreen != null) {
+            // Only an inventory case opens one, and only below; whatever else did (a key press on the window, another
+            // mod) is closed again.
+            // 只有背包用例会打开界面，且只在下方打开；其他任何东西打开的（对窗口的按键、其他模组），都把它关掉。
+            if (!closedAScreen) {
+                LOGGER.warn(TAG + "closing unexpected screen {}", screenName(client));
+                closedAScreen = true;
+            }
+            client.setScreen(null);
+        }
+        String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven, false, staleStandIns);
         if (missing == null) {
             if (readySince < 0) {
                 readySince = System.nanoTime();
@@ -383,6 +655,10 @@ public final class HudSnapshotClient implements ClientModInitializer {
                     LOGGER.warn(TAG + "case '{}': Wathe's eased mood value is still {}; shooting anyway",
                             snapshotCase.name(), MoodRenderer.moodRender);
                 }
+                if (snapshotCase.opensInventory()) {
+                    openInventory(client, snapshotCase);
+                    return;
+                }
                 Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
                 HudSnapshotImages.save(client, directory, snapshotCase.name());
                 saved.add(snapshotCase.name());
@@ -405,6 +681,329 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
     }
 
+    /**
+     * Opens a fresh inventory screen for the case, the way Wathe's inventory key does for a player in a round, and
+     * puts the cursor where the case wants it.
+     * 为用例打开一个新的背包界面（与 Wathe 的背包键为对局中玩家所做的一样），并把光标放到用例指定的位置。
+     */
+    private void openInventory(MinecraftClient client, HudSnapshotCase snapshotCase) throws Exception {
+        LimitedInventoryScreen screen = new LimitedInventoryScreen(Objects.requireNonNull(client.player));
+        client.setScreen(screen);
+        standInMediumDrawer(screen);
+        pageTurned = false;
+        inventoryOpenedAt = System.nanoTime();
+        inventoryOpenedFrame = frames;
+        pressed = false;
+        if (snapshotCase.inventory().cursor() != null) {
+            // Client side only: the server's cursor stays empty, so a click reaches no real treatment.
+            // 仅客户端：服务端光标保持为空，因此点击不会触发真正的治疗。
+            screen.getScreenHandler().setCursorStack(new ItemStack(snapshotCase.inventory().cursor().get()));
+        }
+        heldCursor = cursorTarget(client, screen, snapshotCase.inventory().hover());
+        applyHeldCursor(client, true);
+        LOGGER.info(TAG + "case '{}': inventory screen open ({}x{} scaled), cursor held at {},{}", snapshotCase.name(),
+                screen.width, screen.height, heldCursor[0], heldCursor[1]);
+    }
+
+    private void inventoryTick(MinecraftClient client, HudSnapshotCase snapshotCase) throws Exception {
+        if (!(client.currentScreen instanceof LimitedInventoryScreen screen)) {
+            // Seen once in a few dozen runs, cause unknown (a key press on the focused window would do it): the screen
+            // is opened afresh, a few times at most. / 几十次运行中见过一次，原因不明（对获得焦点的窗口按键就会这样）：
+            // 重新打开界面，至多几次。
+            if (inventoryReopens < INVENTORY_REOPENS && client.currentScreen == null) {
+                inventoryReopens++;
+                LOGGER.warn(TAG + "case '{}': the inventory screen closed after {} ms; opening it again",
+                        snapshotCase.name(), millisSince(inventoryOpenedAt));
+                openInventory(client, snapshotCase);
+                return;
+            }
+            failures.add("case '" + snapshotCase.name() + "': the inventory screen did not stay open (screen "
+                    + screenName(client) + ")");
+            closeInventory(client);
+            nextCase(client);
+            return;
+        }
+        String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven, true, staleStandIns);
+        if (missing != null && serverFailure == null && ++inventoryMismatches < 2) {
+            // Nothing is saved or turned on this tick; the next one decides. / 本刻不保存也不翻页；由下一刻决定。
+            return;
+        }
+        if (missing == null) {
+            inventoryMismatches = 0;
+        }
+        if (missing != null) {
+            failures.add("case '" + snapshotCase.name() + "': the state changed while the inventory was open (" + missing
+                    + ")");
+            closeInventory(client);
+            nextCase(client);
+            return;
+        }
+        if (standInDrawer != null) {
+            standInDrawer.refresh();
+        }
+        // The strip may move on a resize; the target follows it. / 缩放时热栏可能移动；目标随之移动。
+        heldCursor = cursorTarget(client, screen, snapshotCase.inventory().hover());
+        applyHeldCursor(client, false);
+        long drawn = frames - inventoryOpenedFrame;
+        if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES
+                && snapshotCase.inventory().pageTurn() != HudSnapshotInventory.PageTurn.NONE && !pageTurned) {
+            turnPage(screen, snapshotCase);
+            return;
+        }
+        if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES
+                && snapshotCase.inventory().press() && !pressed) {
+            press(screen, snapshotCase);
+            return;
+        }
+        if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES) {
+            Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
+            HudSnapshotImages.save(client, directory, snapshotCase.name(), false);
+            saved.add(snapshotCase.name());
+            LOGGER.info(TAG + "saved {} ({} frames in {} ms after the inventory opened)",
+                    directory.resolve(snapshotCase.name() + ".png").toAbsolutePath(), drawn,
+                    millisSince(inventoryOpenedAt));
+            closeInventory(client);
+            nextCase(client);
+        } else if (millisSince(inventoryOpenedAt) > INVENTORY_TIMEOUT_MS) {
+            failures.add("case '" + snapshotCase.name() + "': only " + drawn + " frames drawn in "
+                    + millisSince(inventoryOpenedAt) + " ms with the inventory open");
+            closeInventory(client);
+            nextCase(client);
+        }
+    }
+
+    /**
+     * Wathe's {@code LimitedInventoryScreen.init} returns early when the player's shop is empty, and a mixin
+     * {@code @At("TAIL")} sits before the last return only, so {@code MediumHauntInventoryScreenMixin} never attaches
+     * the 招魂 drawer for a Medium without shop entries (every Medium of this fake round, which has no trait or other
+     * source of entries). The harness then attaches it itself through the drawer's own {@code attach}, so the picture
+     * shows the drawer as the mixin would place it; with any shop entry the mixin's own drawer is used.
+     * Wathe 的 {@code LimitedInventoryScreen.init} 在玩家商店为空时提前返回，而 mixin 的 {@code @At("TAIL")} 只位于最后一个
+     * return 之前，因此对没有商店条目的通灵师（本伪造对局中的每个通灵师都没有词条或其他条目来源），
+     * {@code MediumHauntInventoryScreenMixin} 从不挂上招魂抽屉。此时由本工具通过抽屉自己的 {@code attach} 挂上，使图片显示
+     * mixin 本会放置的抽屉；只要有任何商店条目，就使用 mixin 自己的抽屉。
+     */
+    private void standInMediumDrawer(LimitedInventoryScreen screen) throws ReflectiveOperationException {
+        standInDrawer = null;
+        if (!MediumRules.isMedium(screen.player)
+                || screen.children().stream().anyMatch(child -> child instanceof MediumHauntDrawer)) {
+            return;
+        }
+        List<Element> added = new ArrayList<>();
+        standInDrawer = MediumHauntDrawer.attach(screen, widget -> added.add(widget));
+        for (Element widget : added) {
+            ADD_DRAWABLE_CHILD.invoke(screen, widget);
+        }
+        LOGGER.info(TAG + "the Medium's shop is empty, so Wathe's init skipped the drawer mixin; attached it from the "
+                + "harness");
+    }
+
+    /**
+     * Clicks the case's ▶ page arrow (the 商店 or the 技能 panel's, from the screen's layout) through the screen's own
+     * mouse handling, as a player's click would arrive, then lets the screen settle again before the picture. A case
+     * whose panel shows no arrows fails.
+     * 通过界面自身的鼠标处理点击用例的 ▶ 翻页箭头（取自界面布局的“商店”或“技能”面板），与玩家点击到达的方式相同，然后在拍摄前让
+     * 界面重新稳定。面板没有翻页箭头的用例判为失败。
+     */
+    private void turnPage(LimitedInventoryScreen screen, HudSnapshotCase snapshotCase) {
+        pageTurned = true;
+        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(screen);
+        InventoryScreenLayout.Pages pages = layout == null ? null
+                : snapshotCase.inventory().pageTurn() == HudSnapshotInventory.PageTurn.SHOP
+                ? (layout.shop() == null ? null : layout.shop().pages())
+                : (layout.action() == null ? null : layout.action().pages());
+        if (pages == null) {
+            failures.add("case '" + snapshotCase.name() + "': the " + snapshotCase.inventory().pageTurn()
+                    + " panel shows no page arrows to click");
+            return;
+        }
+        double x = pages.next().x() + pages.next().width() / 2.0;
+        double y = pages.next().y() + pages.next().height() / 2.0;
+        boolean handled = screen.mouseClicked(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        screen.mouseReleased(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        if (!handled) {
+            failures.add("case '" + snapshotCase.name() + "': the click on the " + snapshotCase.inventory().pageTurn()
+                    + " panel's next arrow at " + x + "," + y + " was not handled");
+        }
+        LOGGER.info(TAG + "case '{}': clicked the {} panel's next-page arrow at {},{}", snapshotCase.name(),
+                snapshotCase.inventory().pageTurn(), x, y);
+        inventoryOpenedAt = System.nanoTime();
+        inventoryOpenedFrame = frames;
+    }
+
+    /**
+     * One left click at the held cursor through the screen's own mouse handling (press and release), as a player's
+     * click would arrive; the picture is shot one settle time later. The cursor item exists on this client only, so
+     * the server starts no session for a medical click; the progress the screen shows follows the server's synced
+     * session ({@code InventoryMedicalUse}), so the harness stands in for that sync with the kind a real click would
+     * have started ({@link #standInMedicalSession}).
+     * 通过界面自身的鼠标处理在保持的光标处左键点击一次（按下与松开），与玩家点击到达的方式相同；再过一个稳定时间后拍摄。光标物品只
+     * 存在于本客户端，因此服务端不会为医疗点击开始会话；而界面显示的进度跟随服务端同步的会话（{@code InventoryMedicalUse}），
+     * 所以本工具以真实点击本会开始的种类代替这次同步（{@link #standInMedicalSession}）。
+     */
+    private void press(LimitedInventoryScreen screen, HudSnapshotCase snapshotCase) {
+        pressed = true;
+        double x = heldCursor[0];
+        double y = heldCursor[1];
+        boolean handled = screen.mouseClicked(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        screen.mouseReleased(x, y, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        MedicalKind kind = MedicalTreatments.kindOf(screen.getScreenHandler().getCursorStack());
+        standInMedicalSession(MinecraftClient.getInstance(), kind != null && !kind.instant() ? kind : null);
+        if (!handled) {
+            failures.add("case '" + snapshotCase.name() + "': the click at " + x + "," + y + " was not handled");
+        }
+        LOGGER.info(TAG + "case '{}': clicked at {},{}", snapshotCase.name(), x, y);
+        inventoryOpenedAt = System.nanoTime();
+        inventoryOpenedFrame = frames;
+    }
+
+    /**
+     * Writes what the server's {@code sparkdlc:medical_use} sync would carry for a running session of {@code kind}
+     * (null: none) into this client's own component, in the sync's own format.
+     * 以同步自身的格式，把服务端 {@code sparkdlc:medical_use} 同步在 {@code kind} 的会话进行时会携带的内容（null：没有）写入本客户端
+     * 自己的组件。
+     */
+    private static void standInMedicalSession(MinecraftClient client, MedicalKind kind) {
+        if (client.player == null) {
+            return;
+        }
+        RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), client.player.getRegistryManager());
+        buf.writeVarInt(kind == null ? 0 : kind.ordinal() + 1);
+        MedicalUseComponent.KEY.get(client.player).applySyncPacket(buf);
+        buf.release();
+    }
+
+    /** Closes the screen as Esc would (the close packet included). / 与按 Esc 一样关闭界面（包括关闭数据包）。 */
+    private void closeInventory(MinecraftClient client) {
+        standInMedicalSession(client, null);
+        if (client.player != null) {
+            // A case's client-only cursor item must not reach the next case. / 用例仅在客户端的光标物品不能带到下一个用例。
+            client.player.playerScreenHandler.setCursorStack(ItemStack.EMPTY);
+        }
+        heldCursor = null;
+        standInDrawer = null;
+        inventoryOpenedAt = -1;
+        if (client.currentScreen != null) {
+            client.currentScreen.close();
+        }
+    }
+
+    /** The screen's 装备 panel (the layout is refreshed every frame). / 界面的“装备”面板（布局每帧刷新）。 */
+    private static InventoryScreenLayout.EquipmentPanel equipmentOf(LimitedInventoryScreen screen) {
+        InventoryScreenLayout.Result layout = InventoryScreenZones.layoutOf(screen);
+        if (layout == null || layout.equipment() == null) {
+            throw new IllegalStateException("no 装备 panel on the inventory screen");
+        }
+        return layout.equipment();
+    }
+
+    /**
+     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, of backpack slot 27, or the top
+     * edge of the screen's middle, where nothing of the inventory reacts to it.
+     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心、背包 27 格中心，或界面顶边正中——背包里没有任何东西会对那里作出反应。
+     */
+    private static double[] cursorTarget(MinecraftClient client, LimitedInventoryScreen screen,
+            HudSnapshotInventory.Hover hover) {
+        return switch (hover) {
+            case NONE -> new double[] {screen.width / 2.0, 1.0};
+            case HELMET -> {
+                InventoryScreenLayout.Point head = equipmentOf(screen).armourWells().getFirst();
+                yield new double[] {head.x() + 9.5, head.y() + 9.5};
+            }
+            // The chest part of the portrait: skin rows 8..13 of the 16x32 portrait, centred. 正面像胸部：16x32 正面像的皮肤第
+            // 8..13 行，取中心。
+            case BODY -> {
+                InventoryScreenLayout.EquipmentPanel panel = equipmentOf(screen);
+                InventoryScreenLayout.Rect portrait = panel.portrait();
+                yield new double[] {portrait.x() + 8.0 * panel.portraitScale() + 0.5,
+                        portrait.y() + 11.0 * panel.portraitScale() + 0.5};
+            }
+            // The left leg: skin area (8, 20, 4, 12) of the portrait (BodyPortraitRules; the player's left is the
+            // viewer's right), centred. 左腿：正面像的皮肤区域 (8, 20, 4, 12)（BodyPortraitRules；玩家的左侧在观者右侧），取中心。
+            case LEFT_LEG -> {
+                InventoryScreenLayout.EquipmentPanel panel = equipmentOf(screen);
+                InventoryScreenLayout.Rect portrait = panel.portrait();
+                yield new double[] {portrait.x() + 10.0 * panel.portraitScale() + 0.5,
+                        portrait.y() + 26.0 * panel.portraitScale() + 0.5};
+            }
+            // A foot: the middle of its piece of the portrait (BodyPortraitRules, the bottom two rows of the leg).
+            // 一只脚：其在正面像上那一块的中心（BodyPortraitRules，腿的最下方两行）。
+            case LEFT_FOOT, RIGHT_FOOT -> {
+                InventoryScreenLayout.Rect foot = EquipmentPanelPainter.partBounds(equipmentOf(screen), false,
+                        hover == HudSnapshotInventory.Hover.LEFT_FOOT ? BodyPart.LEFT_FOOT : BodyPart.RIGHT_FOOT);
+                yield new double[] {foot.x() + foot.width() / 2.0 + 0.5, foot.y() + foot.height() / 2.0 + 0.5};
+            }
+            // Backpack slot 27's item sits at (stripX + 8, stripY - 14). 背包 27 格的物品位于 (stripX + 8, stripY - 14)。
+            case BACKPACK -> {
+                try {
+                    yield new double[] {STRIP_X.getInt(screen) + 8 + 8.5, STRIP_Y.getInt(screen) - 14 + 8.5};
+                } catch (IllegalAccessException exception) {
+                    throw new IllegalStateException(exception);
+                }
+            }
+        };
+    }
+
+    /**
+     * Puts vanilla's cursor on {@link #heldCursor}; {@code warp} also moves the system cursor there, once, as vanilla
+     * itself does when a screen opens.
+     * 把原版光标放到 {@link #heldCursor}；{@code warp} 时还把系统光标移过去一次，与原版打开界面时自己所做的一样。
+     */
+    private void applyHeldCursor(MinecraftClient client, boolean warp) {
+        double[] target = heldCursor;
+        if (target == null || client == null) {
+            return;
+        }
+        Window window = client.getWindow();
+        double x = target[0] * window.getWidth() / window.getScaledWidth();
+        double y = target[1] * window.getHeight() / window.getScaledHeight();
+        try {
+            MOUSE_X.setDouble(client.mouse, x);
+            MOUSE_Y.setDouble(client.mouse, y);
+        } catch (IllegalAccessException exception) {
+            throw new IllegalStateException(exception);
+        }
+        if (warp) {
+            GLFW.glfwSetCursorPos(window.getHandle(), x, y);
+        }
+    }
+
+    /**
+     * The GUI scale option for the case. An inventory or spectator case means the scaled size of a 1280x720
+     * framebuffer (427x240 at 3, 640x360 at 2); on a high-density display the 1280x720 window has a larger framebuffer
+     * (2560x1440 on a Retina Mac), so its scale is multiplied by the density to show the same layout. A HUD case keeps
+     * its plain scale, as it always has.
+     * 用例的 GUI 缩放选项。背包用例与旁观者用例指的是 1280x720 帧缓冲的缩放尺寸（3 时为 427x240，2 时为 640x360）；在高密度显示器上，
+     * 1280x720 的窗口有更大的帧缓冲（Retina Mac 上为 2560x1440），因此缩放乘以密度，以显示相同的布局。HUD 用例保持原来的普通缩放。
+     */
+    private static int guiScale(MinecraftClient client, HudSnapshotCase snapshotCase) {
+        if (!snapshotCase.scaledSize()) {
+            return snapshotCase.guiScale();
+        }
+        int density = Math.max(1, Math.round(client.getWindow().getFramebufferWidth() / (float) WINDOW_WIDTH));
+        return snapshotCase.guiScale() * density;
+    }
+
+    private static Field field(Class<?> owner, String name) {
+        try {
+            Field field = owner.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException(owner.getName() + " has no field '" + name + "'", exception);
+        }
+    }
+
+    private static Method method(Class<?> owner, String name, Class<?>... parameters) {
+        try {
+            Method method = owner.getDeclaredMethod(name, parameters);
+            method.setAccessible(true);
+            return method;
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException(owner.getName() + " has no method '" + name + "'", exception);
+        }
+    }
+
     private void nextCase(MinecraftClient client) {
         caseIndex++;
         if (caseIndex >= cases.size()) {
@@ -417,35 +1016,84 @@ public final class HudSnapshotClient implements ClientModInitializer {
     /**
      * What this client has not yet received of the case, or null when everything the top-left HUD draws from is in
      * place: the gates of the HUD (confirmed server, round running for this player, murder game mode, train HUD) and
-     * the case's values (role, health switch and parts, mood, psycho, and the last {@code tasksGiven} tasks).
+     * the case's values (role, health switch and parts, mood, psycho, and the last {@code tasksGiven} tasks). A
+     * spectator case instead wants this player a dead spectator of the running round and its stand-ins in place
+     * ({@link #standInsMissing}); every other case wants nothing of a spectator case left (camera, other players).
      * 本客户端尚未收到该用例的哪些内容；左上角 HUD 绘制所依据的一切都已到位时返回 null：HUD 的门槛（已确认的服务器、对局对该玩家
-     * 处于进行中、谋杀模式、列车 HUD）以及用例的数值（身份、健康开关与各部位、心情、狂暴，以及后 {@code tasksGiven} 个任务）。
+     * 处于进行中、谋杀模式、列车 HUD）以及用例的数值（身份、健康开关与各部位、心情、狂暴，以及后 {@code tasksGiven} 个任务）。旁观者
+     * 用例则要求本玩家是进行中对局里已死亡的旁观者，且其替身都已到位（{@link #standInsMissing}）；其余用例要求不留下旁观者用例的任何
+     * 东西（镜头、其他玩家）。
      */
-    private static String notInState(MinecraftClient client, HudSnapshotCase snapshotCase, int tasksGiven) {
+    private static String notInState(MinecraftClient client, HudSnapshotCase snapshotCase, int tasksGiven,
+            boolean inventoryOpen, Set<Integer> staleStandIns) {
         ClientPlayerEntity player = client.player;
         if (player == null || client.world == null || client.interactionManager == null) {
             return "no player";
         }
         List<String> missing = new ArrayList<>();
-        if (client.getOverlay() != null || client.currentScreen != null) {
+        if (client.getOverlay() != null || (client.currentScreen != null && !inventoryOpen)) {
             missing.add("screen " + screenName(client) + " is up");
+        }
+        if (client.getWindow().getScaleFactor() != guiScale(client, snapshotCase)) {
+            missing.add("GUI scale is " + client.getWindow().getScaleFactor());
+        }
+        HudSnapshotInventory inventory = snapshotCase.inventory();
+        if (inventory != null) {
+            for (HudSnapshotInventory.Stack stack : inventory.slots()) {
+                if (!stack.matches(player.getInventory().getStack(stack.index()))) {
+                    missing.add("slot " + stack.describe() + " holds " + player.getInventory().getStack(stack.index()));
+                }
+            }
+            if (inventory.headset() != null && !inventory.headset().matches(HeadsetSlots.get(player))) {
+                missing.add("headset holds " + HeadsetSlots.get(player));
+            }
+            int balance = PlayerShopComponent.KEY.get(player).getBalance();
+            if (balance != inventory.balance()) {
+                missing.add("balance is " + balance);
+            }
+            if (inventory.roster() > 0
+                    && MagicianPlayerComponent.KEY.get(player).roster().size() != inventory.roster()) {
+                missing.add("magician roster has " + MagicianPlayerComponent.KEY.get(player).roster().size());
+            }
+            if (!Objects.equals(WitchPlayerComponent.KEY.get(player).getActiveSkillId(), inventory.witchSkill())) {
+                missing.add("witch skill is " + WitchPlayerComponent.KEY.get(player).getActiveSkillId());
+            }
         }
         if (client.options.hudHidden) {
             missing.add("the HUD is hidden (F1)");
         }
+        if (!client.getLanguageManager().getLanguage().equals(snapshotCase.language())) {
+            missing.add("language is " + client.getLanguageManager().getLanguage());
+        }
         if (!SparkDlcServerConnection.isConfirmedServer()) {
             missing.add("server not confirmed as SparkDLC");
         }
-        if (client.interactionManager.getCurrentGameMode() != GameMode.ADVENTURE) {
+        boolean spectator = snapshotCase.watchesAsSpectator();
+        if (client.interactionManager.getCurrentGameMode() != (spectator ? GameMode.SPECTATOR : GameMode.ADVENTURE)) {
             missing.add("player game mode is " + client.interactionManager.getCurrentGameMode());
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
         if (!(game.getGameMode() instanceof MurderGameMode)) {
             missing.add("game mode is " + (game.getGameMode() == null ? null : game.getGameMode().identifier));
         }
-        if (!GameFunctions.isPlayerPlayingAndAlive(player)) {
-            missing.add("not playing and alive (status " + game.getGameStatus() + ", has role " + game.hasAnyRole(player)
-                    + ", dead " + game.isPlayerDead(player.getUuid()) + ")");
+        if (spectator) {
+            if (!game.isRunning() || GameFunctions.isPlayerPlayingAndAlive(player)) {
+                missing.add("not a spectator of a running round (status " + game.getGameStatus() + ", dead "
+                        + game.isPlayerDead(player.getUuid()) + ")");
+            }
+            standInsMissing(client, snapshotCase.spectators(), staleStandIns, missing);
+        } else {
+            if (!GameFunctions.isPlayerPlayingAndAlive(player)) {
+                missing.add("not playing and alive (status " + game.getGameStatus() + ", has role "
+                        + game.hasAnyRole(player) + ", dead " + game.isPlayerDead(player.getUuid()) + ")");
+            }
+            // Nothing of a spectator case may be left. / 不得留下旁观者用例的任何东西。
+            if (client.getCameraEntity() != player) {
+                missing.add("the camera is on " + client.getCameraEntity());
+            }
+            if (client.world.getPlayers().size() != 1) {
+                missing.add(client.world.getPlayers().size() - 1 + " other player entities are left");
+            }
         }
         Role role = game.getRole(player);
         if (role != snapshotCase.role()) {
@@ -476,29 +1124,154 @@ public final class HudSnapshotClient implements ClientModInitializer {
         if (PlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0 != snapshotCase.psycho()) {
             missing.add("psycho is " + !snapshotCase.psycho());
         }
+        conditionsMissing(player, snapshotCase.conditions(), missing);
         return missing.isEmpty() ? null : String.join("; ", missing);
     }
 
     /**
+     * The body conditions of the case, as this client knows them (its own per-part bleeding tiers, fractures and effects are
+     * synced to it). Every case waits until no bleeding, fracture or input effect of a case before is left; a case
+     * with conditions also waits for its tier, each part's bleeding tier, each fracture and the effects the server tick
+     * derives (the tier's bleeding effect, broken bone, pain and tremor), present or absent as expected. A case
+     * without conditions does not check pain, tremor or broken bone: a destroyed part of its health brings pain and
+     * tremor on its own, as it always has (and no broken-bone effect, which only a fracture shows).
+     * 本客户端所知的用例伤病状态（自己各部位的出血等级、骨折与效果都会同步给它）。每个用例都等到上一个用例留下的出血、骨折或输入效果
+     * 全部消失；带伤病的用例还要等其出血等级、每个部位的出血等级、每处骨折，以及服务端 tick 推导出的效果（该等级的出血效果、骨折、
+     * 疼痛与战栗）按预期出现或不出现。不带伤病的用例不检查疼痛、战栗与骨折：其血量中损毁的部位一向会自行带来疼痛与战栗
+     * （不带来骨折效果，那只由骨折显示）。
+     */
+    private static void conditionsMissing(ClientPlayerEntity player, HudSnapshotConditions conditions,
+            List<String> missing) {
+        if (BodyConditions.bleedingTier(player) != conditions.tier()) {
+            missing.add("bleeding tier is " + BodyConditions.bleedingTier(player));
+        }
+        for (BodyPart part : BodyPart.values()) {
+            if (BodyConditions.bleedingTier(player, part) != conditions.tier(part)) {
+                missing.add(part.id() + " bleeding tier is " + BodyConditions.bleedingTier(player, part));
+            }
+            if (BodyConditions.isFractured(player, part) != conditions.fractures().contains(part)) {
+                missing.add(part.id() + " fractured is " + BodyConditions.isFractured(player, part));
+            }
+        }
+        for (HudSnapshotConditions.Effect effect : HudSnapshotConditions.Effect.values()) {
+            expectEffect(player, effect.entry(), conditions.effects().contains(effect), missing);
+        }
+        for (int tier = 1; tier <= BodyConditionRules.MAX_BLEEDING_TIER; tier++) {
+            expectEffect(player, BodyConditionEffects.bleeding(tier), tier == conditions.tier(), missing);
+        }
+        if (conditions.none()) {
+            return;
+        }
+        expectEffect(player, BodyConditionEffects.pain(), conditions.pain(), missing);
+        expectEffect(player, BodyConditionEffects.tremor(), conditions.tremor(), missing);
+        expectEffect(player, BodyConditionEffects.brokenBone(), conditions.brokenBone(), missing);
+    }
+
+    private static void expectEffect(ClientPlayerEntity player, RegistryEntry<StatusEffect> effect, boolean expected,
+            List<String> missing) {
+        if (player.hasStatusEffect(effect) != expected) {
+            missing.add("effect " + effect.getIdAsString() + (expected ? " is missing" : " is present"));
+        }
+    }
+
+    /**
+     * Whether the stand-ins of a spectator case are on this client as staged, and this player watches them
+     * ({@code BodyHealthSpectators.watches}, the gate of the spectator health HUD). The camera is this player, or for
+     * {@code EYES} the target's entity. Body health, bleeding tiers and fractures are compared part by part: they reach
+     * this client only through the sync paths under test, so a path that does not deliver shows up here by name.
+     * 旁观者用例的替身是否按布置出现在本客户端上，且本玩家正在观看它们（{@code BodyHealthSpectators.watches}，旁观者血量 HUD 的门槛）。
+     * 镜头是本玩家，{@code EYES} 时为目标的实体。部位血量、出血等级与骨折逐个部位比较：它们只能经由被测的同步路径到达本客户端，因此
+     * 未送达的路径会在这里按名字显示出来。
+     */
+    private static void standInsMissing(MinecraftClient client, HudSnapshotSpectators scene, Set<Integer> staleStandIns,
+            List<String> missing) {
+        ClientPlayerEntity player = client.player;
+        ClientPlayNetworkHandler network = client.getNetworkHandler();
+        GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
+        if (!game.isPlayerDead(player.getUuid())) {
+            missing.add("this player is not marked dead");
+        }
+        if (!BodyHealthSpectators.watches(player)) {
+            missing.add("this player does not watch (spectator " + player.isSpectator() + ")");
+        }
+        Set<UUID> expected = new HashSet<>();
+        expected.add(player.getUuid());
+        for (HudSnapshotSpectators.StandIn standIn : scene.standIns()) {
+            expected.add(standIn.uuid());
+        }
+        for (PlayerListEntry entry : network.getPlayerList()) {
+            if (!expected.contains(entry.getProfile().getId())) {
+                missing.add("tab entry " + entry.getProfile().getName() + " is left");
+            }
+        }
+        for (AbstractClientPlayerEntity other : client.world.getPlayers()) {
+            if (!expected.contains(other.getUuid())) {
+                missing.add("player entity " + other.getGameProfile().getName() + " is left");
+            }
+        }
+        List<UUID> alive = game.getAllAlivePlayers();
+        for (int i = 0; i < scene.standIns().size(); i++) {
+            HudSnapshotSpectators.StandIn standIn = scene.standIns().get(i);
+            String name = standIn.name();
+            if (network.getPlayerListEntry(standIn.uuid()) == null) {
+                missing.add(name + " has no tab entry");
+                continue;
+            }
+            if (!alive.contains(standIn.uuid())) {
+                missing.add(name + " is not in Wathe's alive list");
+            }
+            PlayerEntity entity = client.world.getPlayerByUuid(standIn.uuid());
+            if (entity == null || staleStandIns.contains(entity.getId())) {
+                missing.add(name + (entity == null ? " has no entity" : " is still the entity of the case before"));
+                continue;
+            }
+            if (entity.isSpectator() || !GameFunctions.isPlayerPlayingAndAlive(entity)) {
+                missing.add(name + " is not a living participant here");
+            }
+            if (entity.getPos().squaredDistanceTo(scene.position(i)) > 0.01) {
+                missing.add(name + " is at " + entity.getPos());
+            }
+            BodyHealthComponent body = BodyHealthComponent.KEY.get(entity);
+            for (BodyPart part : BodyPart.values()) {
+                if (body.health(part) != standIn.health(part)) {
+                    missing.add(name + " " + part.id() + " is " + body.health(part));
+                }
+                if (BodyConditions.bleedingTier(entity, part) != standIn.conditions().tier(part)) {
+                    missing.add(name + " " + part.id() + " bleeding tier is " + BodyConditions.bleedingTier(entity, part));
+                }
+                if (BodyConditions.isFractured(entity, part) != standIn.conditions().fractures().contains(part)) {
+                    missing.add(name + " " + part.id() + " fractured is " + BodyConditions.isFractured(entity, part));
+                }
+            }
+        }
+        Entity camera = client.getCameraEntity();
+        HudSnapshotSpectators.StandIn target = scene.targetStandIn();
+        boolean onTarget = target != null && camera != null && camera.getUuid().equals(target.uuid());
+        if (scene.view() == HudSnapshotSpectators.View.EYES ? !onTarget : camera != player) {
+            missing.add("the camera is on " + (camera == null ? null : camera.getName().getString()));
+        }
+    }
+
+    /**
      * Whether Wathe's per-frame eased copy of the mood has arrived. Psycho mode draws no mood, so there is nothing to
-     * wait for.
-     * Wathe 逐帧缓动的心情副本是否已经到位。狂暴模式不绘制心情，因此无需等待。
+     * wait for; nor is there for a spectator, whose mood is not drawn.
+     * Wathe 逐帧缓动的心情副本是否已经到位。狂暴模式不绘制心情，因此无需等待；旁观者的心情也不绘制，同样无需等待。
      */
     private static boolean moodEased(MinecraftClient client, HudSnapshotCase snapshotCase) {
-        return snapshotCase.psycho() || client.player == null || Math.abs(MoodRenderer.moodRender
+        return snapshotCase.psycho() || snapshotCase.watchesAsSpectator() || client.player == null || Math.abs(MoodRenderer.moodRender
                 - PlayerMoodComponent.KEY.get(client.player).getMood()) <= MOOD_EASING_TOLERANCE;
     }
 
-    private static void holdCamera(MinecraftClient client) {
+    private static void holdCamera(MinecraftClient client, float yaw, float pitch) {
         ClientPlayerEntity player = client.player;
         if (player == null) {
             return;
         }
-        player.setYaw(CAMERA_YAW);
-        player.setPitch(CAMERA_PITCH);
-        player.prevYaw = CAMERA_YAW;
-        player.prevPitch = CAMERA_PITCH;
-        player.setHeadYaw(CAMERA_YAW);
+        player.setYaw(yaw);
+        player.setPitch(pitch);
+        player.prevYaw = yaw;
+        player.prevPitch = pitch;
+        player.setHeadYaw(yaw);
     }
 
     /** Runs a step on the server thread; a failure there is reported by the client. / 在服务器线程上执行一步；其失败由客户端报告。 */
@@ -537,6 +1310,9 @@ public final class HudSnapshotClient implements ClientModInitializer {
      */
     private void finish(MinecraftClient client) {
         phase = Phase.DONE;
+        if (nooseScenes != null && WatheClient.instinctKeybind != null) {
+            WatheClient.instinctKeybind.setPressed(false);
+        }
         Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY).toAbsolutePath();
         if (failures.isEmpty() && !cases.isEmpty() && saved.size() == cases.size()) {
             LOGGER.info(TAG + "OK: saved {} case(s) {} to {}", saved.size(), saved, directory);

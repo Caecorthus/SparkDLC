@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.seeker.remote;
 
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStunCounter;
@@ -45,10 +46,10 @@ import java.util.WeakHashMap;
  * server camera writers (Taotie, Last Stand, Depression) keep working and the body is never dragged along.
  * Authority: the client never predicts entry; every exit except the owner's own Shift is detected here and reaches
  * the owner through the owner-only component sync.
- * <p>"Owner" in this class is the player whose session it is. For a CAR session that is the Seeker who owns the car.
- * A CAMERA session may be anybody's on the tablet's police channel (owner spec 2026-11-28,
- * {@code SeekerTargeting.cameraViewDenyReason}) and may show any camera of the round
- * ({@code SeekerSharedCameras}); several players may view one camera at once. The session of such a viewer lives in the
+ * <p>"Owner" in this class is the player whose session it is. For a CAR session that is the player who deployed the
+ * car, whatever the role. A CAMERA session shows one of the player's own cameras or, for anybody on the tablet's
+ * police channel (owner spec 2026-11-28, {@code SeekerTargeting.cameraViewDenyReason}), any camera that channel
+ * shares ({@code SeekerSharedCameras}); several players may view one camera at once. The session of such a viewer lives in the
  * viewer's own {@code sparkdlc:seeker_status} (its session fields and this service's {@code SeekerSessionState}), so
  * the lock, the payload guard, the streaming and the client view are the same code for everyone. A viewer whose
  * camera goes away is not ended by the device service (that ends only the camera owner's own session): the viewer's
@@ -56,8 +57,9 @@ import java.util.WeakHashMap;
  * 冻结契约：服务端持有的遥控视角会话（打开校验、逐刻退出检查、清除疾跑、结束）。
  * 相机只在拥有者客户端切换；本服务从不切换服务端相机实体，因此服务端相机写入方（饕餮、最后一搏、抑郁）照常工作，本体也不会被拖动。
  * 权威划分：客户端从不预测进入；除拥有者自己按 Shift 外，所有退出都在此检测，并经仅拥有者可见的组件同步下发。
- * 本类中的“拥有者”指会话所属的玩家。小车会话即拥有小车的搜寻者。摄像头会话可以属于平板义警频道中的任何人（所有者规格
- * 2026-11-28，{@code SeekerTargeting.cameraViewDenyReason}），并可显示本局的任意摄像头（{@code SeekerSharedCameras}）；
+ * 本类中的“拥有者”指会话所属的玩家。小车会话即部署该小车的玩家，与职业无关。摄像头会话显示该玩家自己的摄像头，或对平板
+ * 义警频道中的任何人（所有者规格 2026-11-28，{@code SeekerTargeting.cameraViewDenyReason}）显示该频道共享的任意摄像头
+ * （{@code SeekerSharedCameras}）；
  * 多名玩家可以同时观看同一台摄像头。这类观看者的会话保存在其自己的 {@code sparkdlc:seeker_status} 中（会话字段与本服务的
  * {@code SeekerSessionState}），因此锁定、数据包拦截、流式加载与客户端视角对所有人都是同一套代码。观看者所看的摄像头消失时，
  * 设备服务不会结束其会话（它只结束摄像头拥有者自己的会话）：观看者的下一刻找不到焦点，以 FOCUS_LOST 结束。
@@ -93,13 +95,13 @@ public final class SeekerRemoteSessionService {
      * camera. A CAMERA request without a target views {@link #defaultCamera}; an explicit target must be a live camera
      * of the round (never trusted beyond that: the camera's reference by its owner of record, liveness, world and play
      * area are re-checked; there is no distance limit from the body, owner decision 2026-10-04). The gate depends on
-     * the requested mode ({@code SeekerTargeting.sessionDenyReason}): the car is the Seeker's alone, a camera is open
-     * to the police channel.
+     * the requested mode ({@code SeekerTargeting.sessionDenyReason}): the car is its holder's alone, a camera is open
+     * to its owner and, when the owner is on the police channel, to that channel.
      * 按计划 §3.6 的顺序校验 {@code seeker_remote_open}；成功时打开新会话（新 sessionId、锚点为本体位置、挂接截止为当前 + 40 刻），
      * 或原子地切换模式或摄像头。未指定目标的摄像头请求观看 {@link #defaultCamera}；指定的目标必须是本局的存活摄像头
      * （除此之外不信任客户端：记录中的拥有者对该摄像头的引用、存活、世界与游戏区域都会重新校验；与本体之间没有距离限制，
-     * 所有者决定 2026-10-04）。门槛取决于所请求的模式（{@code SeekerTargeting.sessionDenyReason}）：小车只属于搜寻者，
-     * 摄像头对义警频道开放。
+     * 所有者决定 2026-10-04）。门槛取决于所请求的模式（{@code SeekerTargeting.sessionDenyReason}）：小车只属于其持有者，
+     * 摄像头对其拥有者开放，拥有者在义警频道时也对该频道开放。
      */
     public static void handleOpen(ServerPlayerEntity player, SeekerRemoteOpenC2SPacket packet) {
         if (player == null || packet == null) {
@@ -253,6 +255,9 @@ public final class SeekerRemoteSessionService {
             // Clear, never release: releasing a Wathe knife would stab. / 只清除、绝不释放：释放 Wathe 小刀会触发刺击。
             player.clearActiveItem();
         }
+        // A blade stance outlives the use that raised it, so it is ended whether or not a use is running.
+        // 举刀架势比举起它的那次使用活得更久，因此无论是否正在使用物品都要结束它。
+        BladeStance.end(player);
         if (mode == SeekerSessionMode.CAR && device instanceof SeekerCarEntity car) {
             SeekerNetworking.sendCorrection(player, new SeekerCarCorrectS2CPacket(status.sessionId(),
                     car.getX(), car.getY(), car.getZ(), car.getYaw()));
@@ -272,12 +277,12 @@ public final class SeekerRemoteSessionService {
         if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
             return SeekerExitReason.ROUND_END;
         }
-        // The car is the Seeker's; a camera is watched by police-channel membership, which a role change, a lost
-        // Impostor trait or a new faction can end mid-session.
-        // 小车属于搜寻者；摄像头凭义警频道成员资格观看，职业变更、失去内鬼天赋或阵营变化都可能在会话中途结束它。
-        if (session.mode == SeekerSessionMode.CAMERA
-                ? !SeekerTargeting.canWatchCameras(player)
-                : !SeekerRules.isSeeker(game.getRole(player))) {
+        // The car is its holder's whatever the role. Somebody else's camera is watched by police-channel membership,
+        // which a role change, a lost Impostor trait or a new faction can end mid-session; one's own camera needs
+        // none (the focus check below ends a view of a camera that stopped being viewable).
+        // 小车属于其持有者，与职业无关。别人的摄像头凭义警频道成员资格观看，职业变更、失去内鬼天赋或阵营变化都可能在会话中途
+        // 结束它；自己的摄像头不需要该资格（下面的焦点检查会结束对不再可看的摄像头的观看）。
+        if (session.mode == SeekerSessionMode.CAMERA && !SeekerTargeting.mayViewCameras(player)) {
             return SeekerExitReason.ROLE_CHANGED;
         }
         if (NoellesTaotieSeekerBridge.isSwallowed(player)) {

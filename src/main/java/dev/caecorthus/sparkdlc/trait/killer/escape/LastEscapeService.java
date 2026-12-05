@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.killer.escape;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.mixin.minecraft.PlayerManagerAccessor;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -8,6 +9,8 @@ import dev.caecorthus.sparkdlc.trait.killer.KillerTraitService;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
@@ -31,6 +34,12 @@ import java.util.UUID;
 
 /** Owns the finite escape phase separately from the round's consumed/visual memory. */
 public final class LastEscapeService {
+    /**
+     * The Last Escape window as a protection (an immunity, both sides). Not saved, not on the wire.
+     * 脱险窗口作为一项保护（免疫，双方）。不保存，也不上线路。
+     */
+    public static final Identifier WINDOW_PROTECTION = SparkDLC.id("last_escape_window");
+
     private static final Identifier SPEED = SparkDLC.id("last_escape_speed");
     private static final Map<UUID, ServerPlayerEntity> offline = new HashMap<>();
     private static boolean registered;
@@ -92,6 +101,26 @@ public final class LastEscapeService {
     public static boolean blocksDeath(PlayerEntity player, Identifier reason) {
         return isActive(player) && !isTrainDeath(reason)
                 && dev.caecorthus.sparkdlc.trait.lifecycle.TerminalDeathRules.allowsLastEscape(reason);
+    }
+
+    /**
+     * The window as an immunity, the same in both damage modes ({@code SparkDLC#registerProtections}): an attack on a
+     * holder in the window is voided where {@link #blocksDeath} refuses its reason, the first immunity classic meets
+     * (its hook, the traits' wrap in {@code TraitKillRulesMixin}, asks it through {@code ClassicProtection}). Victim side
+     * only, as classic always was (2026-12-03, mode parity: the pool used to void a hit the holder answered for too; the
+     * window's own attacks are refused where they start, by the Last Escape attack, gun and interaction guards, in both
+     * modes). A blast still leaves a holder out of its rays altogether ({@code GrenadeBlastService.victims}): a rule voids
+     * an attack, it cannot make a body let rays through.
+     * 脱险窗口作为一项免疫，两种伤害模式相同（{@code SparkDLC#registerProtections}）：凡 {@link #blocksDeath} 拒绝其死因的、落在
+     * 窗口内持有者身上的攻击判为无效；这是原模式遇到的第一项免疫（其钩子即 {@code TraitKillRulesMixin} 中的词条包装，经
+     * {@code ClassicProtection} 询问它）。只作用于受害方，与原模式一贯相同（2026-12-03，模式互通：血量池曾经也把由持有者负责的
+     * 受击判为无效；窗口内持有者自己的攻击在两种模式下都由脱险的攻击、枪械与交互守卫在发起处拒绝）。爆炸仍让持有者完全不参与其
+     * 射线（{@code GrenadeBlastService.victims}）：规则只能把攻击判为无效，无法让身体放行射线。
+     */
+    public static ProtectionAnswer answer(Attack attack) {
+        return blocksDeath(attack.victim(), attack.deathReason())
+                ? ProtectionAnswer.voided()
+                : ProtectionAnswer.pass();
     }
 
     public static boolean tryActivate(ServerPlayerEntity player) {

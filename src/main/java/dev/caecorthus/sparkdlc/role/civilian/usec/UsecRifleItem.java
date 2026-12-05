@@ -32,12 +32,12 @@ import java.util.List;
 public class UsecRifleItem extends Item {
     /** Scope hold length: effectively endless, use ends on release. / 开镜持续时间：近乎无限，松开即结束。 */
     public static final int MAX_USE_TICKS = 72_000;
-    static final String CHAMBER_TOOLTIP_KEY = "item.sparkdlc.usec_rifle.tooltip.chamber";
-    static final String MAGAZINE_TOOLTIP_KEY = "item.sparkdlc.usec_rifle.tooltip.magazine";
-    static final String NO_MAGAZINE_TOOLTIP_KEY = "item.sparkdlc.usec_rifle.tooltip.no_magazine";
-    static final String SUPPRESSOR_ON_TOOLTIP_KEY = "item.sparkdlc.usec_rifle.tooltip.suppressor_on";
-    static final String SUPPRESSOR_OFF_TOOLTIP_KEY = "item.sparkdlc.usec_rifle.tooltip.suppressor_off";
-    static final String HINT_TOOLTIP_KEY = "item.sparkdlc.usec_rifle.tooltip.hint";
+    static final String CHAMBER_TOOLTIP_KEY = "item.sparkdlc.axmc.tooltip.chamber";
+    static final String MAGAZINE_TOOLTIP_KEY = "item.sparkdlc.axmc.tooltip.magazine";
+    static final String NO_MAGAZINE_TOOLTIP_KEY = "item.sparkdlc.axmc.tooltip.no_magazine";
+    static final String SUPPRESSOR_ON_TOOLTIP_KEY = "item.sparkdlc.axmc.tooltip.suppressor_on";
+    static final String SUPPRESSOR_OFF_TOOLTIP_KEY = "item.sparkdlc.axmc.tooltip.suppressor_off";
+    static final String HINT_TOOLTIP_KEY = "item.sparkdlc.axmc.tooltip.hint";
     static final String EMPTY_KEY = "item.sparkdlc.usec.empty";
 
     public UsecRifleItem(Settings settings) {

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.seeker.hit;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerStatusComponent;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import net.minecraft.entity.Entity;
@@ -23,11 +24,13 @@ import java.util.function.Predicate;
  * Device boxes grow only by their small targeting margin ({@link SeekerDeviceEntity#targetingMargin()}, car ~0.15,
  * camera ~0.05); rays stop at the first COLLIDER block. Side-neutral: the client wrappers use it to pick a device
  * target (the server then validates that id), the server hooks use it to decide nearest-wins themselves. A shooter's
- * own devices are always transparent to them (server: owner UUID; client: the owner-synced device ids).
+ * own devices are always transparent to them (server: owner UUID; client: the owner-synced device ids, or a guest
+ * device's synced placer).
  * 冻结契约：“最近者命中”的设备射线辅助方法（所有者决定 Q4）。射线上最近的物体命中：比玩家目标更近的设备吸收这次命中
  * 并挡住玩家；更近的玩家则与原来完全一样被命中。设备箱体只按很小的瞄准余量扩大（小车约 0.15、摄像头约 0.05）；
  * 射线在第一个 COLLIDER 方块处停止。两端通用：客户端包装用它选出设备目标（随后由服务端校验该 id），服务端钩子自行用它
- * 判定最近者。射手自己的设备对其始终透明（服务端看拥有者 UUID；客户端看仅同步给拥有者的设备 id）。
+ * 判定最近者。射手自己的设备对其始终透明（服务端看拥有者 UUID；客户端看仅同步给拥有者的设备 id，访客设备则看其同步的
+ * 放置者）。
  */
 public final class SeekerDeviceRaycast {
     /** Search-box padding around a ray segment. / 射线段搜索箱的外扩量。 */
@@ -100,7 +103,7 @@ public final class SeekerDeviceRaycast {
         Vec3d clipped = clipToBlocks(shooter.getWorld(), start, end, shooter);
         double targetDistance = playerTarget == null
                 ? Double.POSITIVE_INFINITY
-                : targetDistanceSquared(start, clipped, playerTarget.getBoundingBox());
+                : targetDistanceSquared(start, clipped, playerTarget);
         return nearestDevice(shooter.getWorld(), start, clipped, targetDistance, eligible);
     }
 
@@ -176,6 +179,22 @@ public final class SeekerDeviceRaycast {
         return entry >= 0.0 ? entry : SeekerDamageRules.squaredDistanceToBox(start, targetBox);
     }
 
+    /**
+     * {@link #targetDistanceSquared(Vec3d, Vec3d, Box)} on what {@code target} is hit through: a player's hit volumes
+     * ({@link PlayerHitVolumes}: its vanilla box, or with health mode on its body-part boxes, owner 2026-12-03), so a
+     * device is weighed against the part the shot really meets; any other entity's own box.
+     * 对 {@code target} 被命中所依据的体积调用 {@link #targetDistanceSquared(Vec3d, Vec3d, Box)}：玩家为其命中体积
+     * （{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为其身体部位箱体，所有者 2026-12-03），因此设备与射击真正碰到的
+     * 部位相比较；其他实体为其自身箱体。
+     */
+    static double targetDistanceSquared(Vec3d start, Vec3d end, Entity target) {
+        if (!(target instanceof PlayerEntity player)) {
+            return targetDistanceSquared(start, end, target.getBoundingBox());
+        }
+        double entry = PlayerHitVolumes.entrySquared(player, start, end, 0.0);
+        return entry >= 0.0 ? entry : PlayerHitVolumes.squaredDistanceTo(player, start, 0.0);
+    }
+
     /** The device box grown by its own small targeting margin. / 按设备自身小余量扩大的箱体。 */
     static Box targetBox(SeekerDeviceEntity device) {
         return device.getBoundingBox().expand(Math.max(0.0, device.targetingMargin()));
@@ -190,8 +209,10 @@ public final class SeekerDeviceRaycast {
 
     /**
      * Side-neutral ownership: the server knows the owner UUID; the owner's client knows its own device ids from the
-     * owner-only {@code sparkdlc:seeker_status} sync (other clients never learn ownership).
+     * owner-only {@code sparkdlc:seeker_status} sync (other clients never learn ownership). A guest device's client
+     * copy carries its placer instead ({@link SeekerDeviceEntity#guestPlacerUuid()}).
      * 两端通用的归属判断：服务端知道拥有者 UUID；拥有者客户端通过仅同步给本人的组件得知自己的设备 id（其他客户端无从得知）。
+     * 访客设备的客户端副本则携带其放置者（{@link SeekerDeviceEntity#guestPlacerUuid()}）。
      */
     public static boolean isOwnDevice(@Nullable Entity shooter, @Nullable SeekerDeviceEntity device) {
         if (shooter == null || device == null) {
@@ -200,6 +221,9 @@ public final class SeekerDeviceRaycast {
         UUID owner = device.ownerUuid();
         if (owner != null) {
             return owner.equals(shooter.getUuid());
+        }
+        if (device.isGuestDevice()) {
+            return shooter.getUuid().equals(device.guestPlacerUuid());
         }
         if (!(shooter instanceof PlayerEntity player)) {
             return false;
@@ -211,11 +235,22 @@ public final class SeekerDeviceRaycast {
 
     /**
      * Reference distance of the original target: the player box entry for an entity hit (Wathe's EntityHitResult
-     * carries the feet position), otherwise the hit/miss position; {@code range} when neither is usable.
+     * carries the feet position), otherwise the hit/miss position; {@code range} when neither is usable. A player's
+     * box is its hit volumes ({@link PlayerHitVolumes}: with health mode on its body-part boxes, which Wathe's pick
+     * found it by), any other entity's its own box.
      * 原目标的参考距离：命中实体时取其箱体入射点（Wathe 的 EntityHitResult 位置为脚下），否则取命中/未命中位置；
-     * 两者都不可用时取 {@code range}。
+     * 两者都不可用时取 {@code range}。玩家的箱体为其命中体积（{@link PlayerHitVolumes}：健康模式开启时为其身体部位箱体，
+     * Wathe 的选取正是据此找到它），其他实体为其自身箱体。
      */
     private static double referenceDistance(Vec3d start, Vec3d look, HitResult original, double range) {
+        if (original instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof PlayerEntity player) {
+            double reach = Math.max(range, Math.sqrt(PlayerHitVolumes.squaredDistanceTo(player, start, 0.0)) + 2.0);
+            double entry = PlayerHitVolumes.entrySquared(player, start, start.add(look.multiply(reach)), 0.0);
+            if (entry >= 0.0) {
+                return Math.sqrt(entry);
+            }
+            return Math.sqrt(PlayerHitVolumes.squaredDistanceTo(player, start, 0.0));
+        }
         if (original instanceof EntityHitResult entityHit) {
             Box box = entityHit.getEntity().getBoundingBox();
             double reach = Math.max(range, Math.sqrt(SeekerDamageRules.squaredDistanceToBox(start, box)) + 2.0);

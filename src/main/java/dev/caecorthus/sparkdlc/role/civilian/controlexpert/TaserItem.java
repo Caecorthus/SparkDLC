@@ -63,11 +63,11 @@ public final class TaserItem extends Item {
             return TypedActionResult.fail(stack);
         }
         double range = ControlExpertRules.taserRange(SparkTraitsApi.getMarksmanRangeMultiplier(ce));
-        // Players the Control Expert may not affect are filtered out before the nearest pick, so they are transparent.
+        // Players the user may not affect are filtered out before the nearest pick, so they are transparent.
         // The dart picks one player, so the single-target selection veto (a camouflaged Stowaway) applies here too;
         // the area devices (Disruptor, shock device) do not ask it.
         // The shooter aimed at its delayed client view of others, so the server tests their rewound volumes.
-        // 控场专家无法影响的玩家在选取最近者之前就被过滤，因此对射线透明。电击镖只选一名玩家，因此单体选择否决（已变色的
+        // 使用者无法影响的玩家在选取最近者之前就被过滤，因此对射线透明。电击镖只选一名玩家，因此单体选择否决（已变色的
         // 偷渡客）在此同样适用；范围装置（干扰器、电击装置）不询问它。
         // 射手瞄准的是客户端延迟画面中的其他玩家，因此服务端改为检测其回溯后的命中体积。
         ServerPlayerEntity target = ControlExpertTaserTargeting.findTarget(ce, range, serverWorld.getPlayers(),

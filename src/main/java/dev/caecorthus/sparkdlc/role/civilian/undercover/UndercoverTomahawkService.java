@@ -8,6 +8,10 @@ import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponent;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
+import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
+import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.InnocentKnifeKillRules;
 import dev.caecorthus.sparkdlc.sabotage.SabotageActionLocks;
@@ -47,6 +51,12 @@ import org.jetbrains.annotations.Nullable;
  * 熄灯时 3 秒（被背心或盾挡下也一样）。杀死有效好人时卧底自己「小脑」（wathe:shot_innocent），规则同老兵匕首。
  * 其余任何挥砍都不会生效，绝不会退回到原版拳击。
  *
+ * <p>Whoever holds the tomahawk swings it (owner 2026-11-30: use never reads the role): the holder gate is
+ * {@link UndercoverRoles#mayUseGear}, alive in a running round, and since 2026-12-02 that is all for an Undercover in
+ * stage 1 too. Every other gate and the 小脑 rule apply to any holder alike.
+ * 谁持有战术斧谁就能挥砍（负责人 2026-11-30：使用从不读取身份）：持有者门槛为 {@link UndercoverRoles#mayUseGear}，
+ * 即在进行中的对局里存活；2026-12-02 起对一阶段卧底也只有这一条。其余门槛与小脑规则对任何持有者一视同仁。</p>
+ *
  * <p>{@link AttackEntityCallback} runs at the head of the attack on both sides: the client returns SUCCESS to send the
  * attack packet, the server re-checks everything. Both reset the swing charge themselves, because a non-PASS result
  * skips vanilla's reset at the end of the attack.
@@ -54,9 +64,20 @@ import org.jetbrains.annotations.Nullable;
  * 双端都自行重置蓄力，因为非 PASS 结果会跳过原版在攻击末尾的重置。</p>
  *
  * <p>A Partygoer is killed by the same swing (owner rule 2026-10-21: anything that kills a player kills it): the same
- * charge, stage-2 and cooldown gates, the same kill cooldown afterwards, but never 小脑 (it is no innocent).
- * 派对客会被同样的挥砍击杀（主人规则 2026-10-21：能杀死玩家的东西都能杀死它）：蓄力、第二阶段与冷却门槛相同，之后的击杀冷却也相同，
+ * charge, holder and cooldown gates, the same kill cooldown afterwards, but never 小脑 (it is no innocent).
+ * 派对客会被同样的挥砍击杀（主人规则 2026-10-21：能杀死玩家的东西都能杀死它）：蓄力、持有者与冷却门槛相同，之后的击杀冷却也相同，
  * 但永远不会小脑（它不是好人）。</p>
+ *
+ * <p>On the body-health pool (health mode on, a victim in the round; owner 2026-11-30) the swing at a player is one
+ * hit of the tomahawk's attack damage ({@link UndercoverRules#TOMAHAWK_HIT_DAMAGE}, read from the swung stack,
+ * {@code health.MeleeAttackDamage}) on the part the attacker's look strikes, through its armour, with
+ * the same kill call for a lethal pool. The kill cooldown follows a swing that costs what a kill costs (lethal, or
+ * absorbed whole by a shield), not a wound, and 小脑 only a real death. A Raven Form crow still kills its owner
+ * outright, a Partygoer is still killed by one swing.
+ * 部位血量池上（血量模式开启、受害者在对局中；所有者 2026-11-30），挥向玩家的一击是一次战术斧攻击伤害
+ * （{@link UndercoverRules#TOMAHAWK_HIT_DAMAGE}，从挥出的物品堆读取，{@code health.MeleeAttackDamage}）
+ * 的受击，落在攻击者视线击中的部位并经过其护甲，血量池致死时以同一个击杀调用击杀。击杀冷却跟随付出击杀代价的一次挥砍（致死，或被
+ * 护盾整个吸收），伤势不进冷却；小脑只跟随真正的死亡。化鸦乌鸦仍让其主人被直接击杀，派对客仍被一挥击杀。</p>
  */
 public final class UndercoverTomahawkService {
     /** Pass this constant to killPlayer; other code compares death reasons by reference. / 传给 killPlayer 的常量；其他代码按引用比较死因。 */
@@ -89,7 +110,7 @@ public final class UndercoverTomahawkService {
         boolean charged = player.getAttackCooldownProgress(FULL_CHARGE_BASE) >= 1.0F;
         player.resetLastAttackedTicks();
         if (entity instanceof PartygoerEntity partygoer) {
-            if (!UndercoverRoles.isLivingStage2(player) || !charged
+            if (!UndercoverRoles.mayUseGear(player) || !charged
                     || player.getItemCooldownManager().isCoolingDown(tomahawk)) {
                 return ActionResult.FAIL;
             }
@@ -102,7 +123,7 @@ public final class UndercoverTomahawkService {
         // resolves it to the Black Raven. / 化鸦乌鸦同样是目标（所有者 2026-10-21）：客户端发送挥砍，服务端将其
         // 解析为黑羽鸦。
         boolean crow = !(entity instanceof PlayerEntity) && SparkRoleApi.isBlackRavenCrow(entity);
-        if (!(entity instanceof PlayerEntity) && !crow || !UndercoverRoles.isLivingStage2(player) || !charged
+        if (!(entity instanceof PlayerEntity) && !crow || !UndercoverRoles.mayUseGear(player) || !charged
                 || player.getItemCooldownManager().isCoolingDown(tomahawk)) {
             return ActionResult.FAIL;
         }
@@ -152,18 +173,43 @@ public final class UndercoverTomahawkService {
         Vec3d hitAt = crowPos != null ? crowPos : victim.getPos();
         attacker.getWorld().playSound(null, hitAt.x, hitAt.y, hitAt.z,
                 SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, SoundCategory.PLAYERS, 1.0F, 0.8F);
-        GameFunctions.killPlayer(victim, true, attacker, DEATH_REASON);
         ServerWorld world = attacker.getServerWorld();
-        int cooldown = UndercoverRules.killCooldownTicks(WorldBlackoutComponent.KEY.get(world).isBlackoutActive());
-        attacker.getItemCooldownManager().set(tomahawk, cooldown);
-        // Recorded so a blackout can cut it later; UndercoverService owns it from here.
-        // 记录下来以便之后熄灯时缩短；之后由 UndercoverService 管理。
-        UndercoverPlayerComponent.KEY.get(attacker).setKillCooldownEndTick(world.getTime() + cooldown);
-        // 小脑 only after a death that really happened, and never twice. / 只有确实死亡才小脑，且不会重复处死。
-        if (InnocentKnifeKillRules.shouldPunish(preKill, game.isPlayerDead(victim.getUuid()),
-                GameFunctions.isPlayerPlayingAndAlive(attacker))) {
-            GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
-        }
+        // The kill cooldown follows every swing that costs what a kill costs: the kill ran (whatever became of the
+        // death, also when a vest or shield hook stopped it in classic mode), or a shield took the swing whole on the
+        // pool ("被挡也进冷却"); never a wound, nor a swing an immunity voided (the knife's rule, in both modes since
+        // 2026-12-03).
+        // 击杀冷却跟随每一次付出击杀代价的挥砍：击杀已执行（无论死亡结局如何，原模式下被背心或盾的钩子挡下也一样），或护盾在
+        // 血量池上整个接下了这一挥（「被挡也进冷却」）；未致死的伤势与被免疫判为无效的挥砍不进冷却（小刀的规则，自 2026-12-03 起
+        // 两种模式一致）。
+        Runnable killCooldown = () -> {
+            int cooldown = UndercoverRules.killCooldownTicks(WorldBlackoutComponent.KEY.get(world).isBlackoutActive());
+            attacker.getItemCooldownManager().set(tomahawk, cooldown);
+            // Recorded so a blackout can cut it later; UndercoverService owns it from here.
+            // 记录下来以便之后熄灯时缩短；之后由 UndercoverService 管理。
+            UndercoverPlayerComponent.KEY.get(attacker).setKillCooldownEndTick(world.getTime() + cooldown);
+        };
+        // 小脑 only after a death that really happened, and never twice; never for a wound or a hit a shield took
+        // (owner 2026-11-30). / 只有确实死亡才小脑，且不会重复处死；伤势或被护盾接下的受击绝不小脑（所有者 2026-11-30）。
+        Runnable innocentKill = () -> {
+            if (InnocentKnifeKillRules.shouldPunish(preKill, game.isPlayerDead(victim.getUuid()),
+                    GameFunctions.isPlayerPlayingAndAlive(attacker))) {
+                GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
+            }
+        };
+        // One attack in both modes (2026-12-03): on the body-health pool (owner 2026-11-30) a direct hit is a body hit on
+        // the part the look strikes, this kill for a lethal pool, and a swing the victim survived owes both
+        // consequences for the day the victim dies of the bleeding it caused (owner 2026-12-02): the kill cooldown from
+        // that moment, on the tomahawk wherever it is, then the 小脑 rule with what was read before the swing. A Raven
+        // Form crow's owner is still killed outright, as by the knife.
+        // 两种模式下同一次攻击（2026-12-03）：部位血量池上（所有者 2026-11-30）直接命中是落在视线所击部位的部位受击，血量池致死时
+        // 以此击杀，受害者承受住的一次挥砍把两项后果欠到受害者因它引发的出血而死的那一天（所有者 2026-12-02）：击杀冷却从那一刻
+        // 起算，记在战术斧上（无论它在哪里），然后是使用挥砍之前读取的事实的小脑规则。化鸦乌鸦的主人仍被直接击杀，与小刀一致。
+        BladeStrike.strike(BodyHit
+                .of(victim, world.getDamageSources().playerAttack(attacker), attacker, DEATH_REASON)
+                .onLook(attacker, MeleeAttackDamage.of(held))
+                .whenKillIsPaid(killCooldown)
+                .whenVictimDies(innocentKill)
+                .build(), crowPos != null, () -> GameFunctions.killPlayer(victim, true, attacker, DEATH_REASON));
     }
 
     /**
@@ -191,19 +237,27 @@ public final class UndercoverTomahawkService {
 
     /**
      * Server truth for a forged or laggy attack packet: the victim's box is within the knife's 3 blocks of the eyes and
-     * nothing solid stands between (eyes to the victim's eyes or body centre).
+     * nothing solid stands between (eyes to the victim's eyes or body centre). The box is the one the swing was aimed
+     * at: the vanilla box, or with health mode on the box around the whole drawn body
+     * ({@link PlayerHitVolumes#envelope}, owner 2026-12-03), as the server's own attack reach check measures it, so a
+     * swing at an arm or a lying body the crosshair found is not refused; the sight line still ends at the vanilla
+     * box's centre.
      * 对伪造或延迟的攻击包以服务端为准：目标碰撞箱距眼睛不超过刀的 3 格，且之间没有实心方块（眼睛到目标眼睛或身体中心）。
+     * 碰撞箱即挥砍所瞄准的箱体：原版碰撞箱；健康模式开启时为包住整个绘制身体的箱体（{@link PlayerHitVolumes#envelope}，所有者
+     * 2026-12-03），与服务端自身的攻击距离检查量法一致，因此准星找到的手臂或躺倒身体上的挥砍不会被拒绝；视线仍终止于原版碰撞箱
+     * 的中心。
      */
     private static boolean inReach(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
         Vec3d eye = attacker.getEyePos();
-        Box box = victim.getBoundingBox();
+        Box box = PlayerHitVolumes.envelope(victim);
         Vec3d closest = new Vec3d(MathHelper.clamp(eye.x, box.minX, box.maxX),
                 MathHelper.clamp(eye.y, box.minY, box.maxY), MathHelper.clamp(eye.z, box.minZ, box.maxZ));
         double reach = UndercoverRules.TOMAHAWK_RANGE + REACH_TOLERANCE;
         if (eye.squaredDistanceTo(closest) > reach * reach) {
             return false;
         }
-        return clearLine(attacker, eye, victim.getEyePos()) || clearLine(attacker, eye, box.getCenter());
+        return clearLine(attacker, eye, victim.getEyePos())
+                || clearLine(attacker, eye, victim.getBoundingBox().getCenter());
     }
 
     private static boolean clearLine(ServerPlayerEntity attacker, Vec3d from, Vec3d to) {

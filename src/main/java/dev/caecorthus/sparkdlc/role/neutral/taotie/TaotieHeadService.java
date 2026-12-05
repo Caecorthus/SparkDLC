@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.neutral.taotie;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadPlayerComponent;
@@ -25,7 +26,6 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
@@ -192,9 +192,11 @@ public final class TaotieHeadService {
         Vec3d end = centre.add(velocity);
 
         // Swept collision: the centre segment against COLLIDER shapes (closed doors stop it), and against each valid
-        // player's box grown by the head's half size (the 0.5 box sweep), so 1 block/tick never tunnels.
+        // player's box grown by the head's half size (the 0.5 box sweep), so 1 block/tick never tunnels. With health
+        // mode on the player's body-part boxes (PlayerHitVolumes) take the place of its box, grown the same way.
         // 扫掠碰撞：中心线段对 COLLIDER 形状（关闭的门会挡住），以及对每名合法玩家按头颅半边长扩大的碰撞箱（即 0.5 方块扫掠），
-        // 因此每 tick 1 格的速度也不会穿透。
+        // 因此每 tick 1 格的速度也不会穿透。健康模式开启时以玩家的身体部位箱体（PlayerHitVolumes）代替其碰撞箱，
+        // 同样扩大。
         BlockHitResult blockHit = world.raycast(new RaycastContext(start, end, RaycastContext.ShapeType.COLLIDER,
                 RaycastContext.FluidHandling.NONE, head));
         double blockDistance = blockHit.getType() == HitResult.Type.MISS
@@ -203,12 +205,11 @@ public final class TaotieHeadService {
         ServerPlayerEntity victim = null;
         double victimDistance = Double.POSITIVE_INFINITY;
         for (ServerPlayerEntity candidate : candidates) {
-            Box swept = candidate.getBoundingBox().expand(TaotieHeadRules.HEAD_HALF_SIZE);
             double distance;
-            if (swept.contains(start)) {
+            if (PlayerHitVolumes.contains(candidate, start, TaotieHeadRules.HEAD_HALF_SIZE)) {
                 distance = 0.0D;
             } else {
-                Optional<Vec3d> entry = swept.raycast(start, end);
+                Optional<Vec3d> entry = PlayerHitVolumes.raycast(candidate, start, end, TaotieHeadRules.HEAD_HALF_SIZE);
                 if (entry.isEmpty()) {
                     continue;
                 }

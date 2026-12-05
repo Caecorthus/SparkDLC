@@ -29,7 +29,7 @@ def pinnedProperties = [
 ]
 // The baseline is confirmed per release; the release is SparkDLC's own version.
 // 基线按发布版本确认；发布版本即 SparkDLC 自身的版本。
-def auditedRelease = "2.0.0"
+def auditedRelease = "2.0.1"
 def upstreamBaselines = [
         // The runtime Wathe build that the released 1.5.6 pack ships; the whole mod builds against this one jar. The
         // historical Windows build of the same commit (sha256 95d7c06…) numbers javac lambdas differently.

@@ -144,8 +144,9 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.riftGate(),
                 // Neutral / 中立
                 SparkDlcItems.firePoker(),
-                // 泽渡可可's lightstick (neutral) / 泽渡可可的应援棒（中立）
+                // 泽渡可可's lightstick and Split Screen (neutral) / 泽渡可可的应援棒与小分屏（中立）
                 SparkDlcItems.kokoLightstick(),
+                SparkDlcItems.kokoSplitScreen(),
                 // 狮身豪's hand gun and fist ammo (Team Jiahao) / 狮身豪的手枪与拳头子弹（嘉豪阵营）
                 SparkDlcItems.sphinxHaoHandGun(),
                 SparkDlcItems.sphinxHaoFistAmmo(),
@@ -209,6 +210,22 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.enlightenmentBerry(),
                 // Defense Vial (any holder, PR #240) / 防御药剂（任何持有者，PR #240）
                 SparkDlcItems.defenseVial(),
+                // Medical items of health mode (any holder, owner 2026-12-01) / 血量模式的医疗物品（任何持有者，所有者 2026-12-01）
+                SparkDlcItems.bandAid(),
+                SparkDlcItems.bandage(),
+                SparkDlcItems.tourniquet(),
+                SparkDlcItems.hemostatic(),
+                SparkDlcItems.splint(),
+                SparkDlcItems.concentratedSedative(),
+                SparkDlcItems.tranquilizer(),
+                SparkDlcItems.stimulant(),
+                SparkDlcItems.experimentalHemostatic(),
+                SparkDlcItems.regenInjector(),
+                SparkDlcItems.r03Serum(),
+                SparkDlcItems.afak(),
+                SparkDlcItems.proMedkit(),
+                SparkDlcItems.fieldSurgeryKit(),
+                SparkDlcItems.proSurgeryKit(),
                 // Savior (civilian police) / 救世主（平民警察）
                 SparkDlcItems.saviorPistol(),
                 SparkDlcItems.saviorLightsaber(),
@@ -220,6 +237,9 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.ninjaKnife(),
                 SparkDlcItems.ninjaShuriken(),
                 SparkDlcItems.ninjaGrapplingHook(),
+                // Static rope gear (every killer; the ascender also the Impostor) / 静力绳装备（所有杀手；爬绳器也给内鬼）
+                SparkDlcItems.powerAscender(),
+                SparkDlcItems.staticRopeDeployer(),
                 SparkDlcItems.poisonApple(),
                 SparkDlcItems.tofanaElixir(),
                 SparkDlcItems.witherGohei(),
@@ -236,7 +256,8 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.ghostTrigger(),
                 SparkDlcItems.peachwoodSword(),
                 // 二阶堂希罗 (killer) / 二阶堂希罗（杀手）
-                SparkDlcItems.rope()
+                SparkDlcItems.rope(),
+                SparkDlcItems.noose()
         );
         factionOrder.forEach(entries::add);
         // Any other item of the mod (ours, and not a role kit item) follows in registration order,

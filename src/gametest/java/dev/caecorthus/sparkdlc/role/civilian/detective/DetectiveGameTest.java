@@ -44,12 +44,12 @@ public final class DetectiveGameTest implements FabricGameTest {
             FakePlayer detective = round.add(detective(), 0, 0);
             FakePlayer target = round.add(WatheRoles.CIVILIAN, 0, 2);
             PROTECTED.add(target.getUuid());
-            DetectiveCombat.hit(detective, target);
+            DetectiveCombat.hit(detective, target, arrow(detective));
             test.assertFalse(round.state.isPlayerDead(detective.getUuid()),
                     "an arrow the target is protected from is a no-op, not a shame death");
             test.assertFalse(round.state.isPlayerDead(target.getUuid()), "the protected target lives");
             PROTECTED.remove(target.getUuid());
-            DetectiveCombat.hit(detective, target);
+            DetectiveCombat.hit(detective, target, arrow(detective));
             test.assertTrue(round.state.isPlayerDead(detective.getUuid()), "the same unprotected shot is still shame");
         } finally {
             PROTECTED.clear();
@@ -157,5 +157,13 @@ public final class DetectiveGameTest implements FabricGameTest {
             for (FakePlayer player : players) world.removePlayer(player, Entity.RemovalReason.DISCARDED);
             state.readFromNbt(previous, world.getRegistryManager());
         }
+    }
+
+    /** A poison arrow of the detective bow, as {@code shooter} looses it. / {@code shooter} 射出的一支侦探之弓毒箭。 */
+    private static net.minecraft.entity.projectile.PersistentProjectileEntity arrow(
+            net.minecraft.server.network.ServerPlayerEntity shooter) {
+        return new net.minecraft.entity.projectile.ArrowEntity(shooter.getWorld(), shooter,
+                new net.minecraft.item.ItemStack(dev.caecorthus.sparkdlc.SparkDlcItems.poisonArrow()),
+                new net.minecraft.item.ItemStack(dev.caecorthus.sparkdlc.SparkDlcItems.detectiveBow()));
     }
 }

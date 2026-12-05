@@ -11,10 +11,10 @@ import org.jetbrains.annotations.Nullable;
  * Rift Gate console): whether a stack is one, and whether a player carries one anywhere. A stack is matched against the
  * registered item ({@code SparkDlcItems.tablet()}). Those features never sell or grant the tablet: it is issued free at
  * round start (and to players who become eligible mid-round). Possession for the tablet's own channels is the
- * hotbar-only rule in {@link TabletAccess}.
+ * shown-rows rule in {@link TabletAccess} (hotbar and second row).
  * 把平板物品（{@code sparkdlc:tablet}）当作控制台使用的功能（搜寻者控制台、裂隙门控制台）所看到的平板：某个物品堆是否是平板、
  * 玩家是否在任意位置携带平板。物品堆与已注册的物品（{@code SparkDlcItems.tablet()}）比对。这些功能从不出售或发放平板：平板
- * 在开局（以及对局中途获得资格时）免费发放。平板自身频道的持有判定是 {@link TabletAccess} 中的仅快捷栏规则。
+ * 在开局（以及对局中途获得资格时）免费发放。平板自身频道的持有判定是 {@link TabletAccess} 中的显示行规则（快捷栏与第二行）。
  *
  * <p>There is no "does the tablet item exist" question any more: this mod registers the tablet itself, unconditionally,
  * during start-up, so the answer was always yes (the lazy registry lookup and its cache are removed with the Seeker's
@@ -32,9 +32,9 @@ public final class TabletItemLookup {
 
     /**
      * The spec's "current inventory": main inventory, hotbar, offhand and the cursor stack. Deliberately not the
-     * tablet's own hotbar-only access rule ({@link TabletAccess#hasTabletInHotbar}).
-     * 规格中的“当前背包”：主背包、快捷栏、副手与光标上的物品。刻意不采用平板自身的仅快捷栏规则
-     * （{@link TabletAccess#hasTabletInHotbar}）。
+     * tablet's own shown-rows access rule ({@link TabletAccess#carriesTablet}).
+     * 规格中的“当前背包”：主背包、快捷栏、副手与光标上的物品。刻意不采用平板自身的显示行规则
+     * （{@link TabletAccess#carriesTablet}）。
      */
     public static boolean hasTabletAnywhere(@Nullable PlayerEntity player) {
         if (player == null) {

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.dominator;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceRaycast;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
@@ -148,12 +149,22 @@ public final class DominatorForcedShotAim {
         return nearest == null ? original : new EntityHitResult(nearest);
     }
 
-    /** Same reference distance as the client selectors. / 与客户端选靶相同的参考距离。 */
+    /**
+     * Same reference distance as the client selectors. A player picked by the ray is measured on the volumes that
+     * picked it ({@link PlayerHitVolumes}: its vanilla box, or with health mode on its body-part boxes, entered with
+     * {@code getCollision}'s zero margin), so a puppet, crow or device is "strictly nearer" than the part the ray hit.
+     * 与客户端选靶相同的参考距离。射线选中的玩家按选中它的体积测量（{@link PlayerHitVolumes}：其原版碰撞箱，健康模式开启时为
+     * 其身体部位箱体，按 {@code getCollision} 的零余量进入），因此皮套、乌鸦或设备是否“严格更近”以射线击中的部位为准。
+     */
     private static double referenceDistance(Vec3d start, Vec3d look, HitResult original, double range) {
         if (original instanceof EntityHitResult entityHit) {
-            Box box = entityHit.getEntity().getBoundingBox();
+            Entity entity = entityHit.getEntity();
+            Box box = entity instanceof PlayerEntity player ? PlayerHitVolumes.envelope(player) : entity.getBoundingBox();
             double reach = Math.max(range, Math.sqrt(squaredDistanceToBox(start, box)) + 2.0);
-            Optional<Vec3d> entry = box.raycast(start, start.add(look.multiply(reach)));
+            Vec3d reachEnd = start.add(look.multiply(reach));
+            Optional<Vec3d> entry = entity instanceof PlayerEntity player
+                    ? PlayerHitVolumes.raycast(player, start, reachEnd, 0.0)
+                    : box.raycast(start, reachEnd);
             return entry.map(start::distanceTo).orElseGet(() -> Math.sqrt(squaredDistanceToBox(start, box)));
         }
         Vec3d position = original == null ? null : original.getPos();

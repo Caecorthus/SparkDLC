@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.killer;
 
+import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -22,14 +23,11 @@ import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.entity.attribute.EntityAttributeInstance;
 import net.minecraft.entity.attribute.EntityAttributeModifier;
 import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
-import org.agmas.noellesroles.ModEffects;
-import org.agmas.noellesroles.professor.IronManPlayerComponent;
 import org.agmas.noellesroles.taotie.SwallowedPlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
@@ -39,13 +37,15 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
 import java.util.function.BooleanSupplier;
-import java.util.function.ToIntFunction;
 
 /**
  * Shared runtime rules for killer-only traits.
  * 杀手专用天赋的运行时规则集中入口，避免污染阵营翻转服务。
  */
 public final class KillerTraitService {
+    /** Second Strike as a repeat of the protections. Not saved, not on the wire. / 二次打击作为保护登记表中的一条重复规则。不保存，也不上线路。 */
+    public static final Identifier SECOND_STRIKE_REPEAT = SparkDLC.id("second_strike");
+
     public static final int SHOWMAN_RANGE = 8;
     public static final int SHOWMAN_MAX_PLAYERS = 10;
     public static final int SHOWMAN_MONEY_PER_PLAYER = 8;
@@ -63,9 +63,7 @@ public final class KillerTraitService {
     public static final double MANIC_ATTACK_SPEED_BONUS = 0.25;
     public static final Identifier MANIC_ATTACK_SPEED_MODIFIER_ID = SparkDLC.id("manic_attack_speed");
 
-    private static final List<ToIntFunction<ServerPlayerEntity>> EXTRA_SHIELDS = new ArrayList<>();
     private static final ThreadLocal<Deque<KillAttempt>> KILL_ATTEMPTS = ThreadLocal.withInitial(ArrayDeque::new);
-    private static final ThreadLocal<Boolean> SECOND_STRIKE_REPLAYING = ThreadLocal.withInitial(() -> false);
     private static final ThreadLocal<Boolean> MASTER_SABOTEUR_BLACKOUT = ThreadLocal.withInitial(() -> false);
     private static final EntityAttributeModifier THRUST_KNOCKBACK_MODIFIER = new EntityAttributeModifier(
             THRUST_KNOCKBACK_MODIFIER_ID,
@@ -82,6 +80,10 @@ public final class KillerTraitService {
     }
 
     public static void register() {
+        // The Showman's witnesses at each wound, for a later bleed-out; a wound listener, which only records.
+        // 作秀在每处伤口时的目击者，供之后的流血致死使用；一个只做记录的伤口监听器。
+        showmanWitnessFacts = dev.caecorthus.sparkdlc.health.condition.WoundFacts.register(
+                KillerTraitService::showmanWitnessesAtWound);
         // Role shops (e.g. the Witch Maiden's) clear and rebuild entries in the default phase,
         // so the discount must wrap the final list; the explicit ordering is required because unlinked phases sort by id.
         // 职业商店（如巫女）会在默认阶段清空并重建条目，魅力必须包装最终列表；
@@ -121,8 +123,14 @@ public final class KillerTraitService {
         return hasThrustWeaponAccess && canSelectKillerTrait(role, selectedTraits);
     }
 
-    static boolean canUseThrust(boolean activeThrust, boolean eligibleKiller, boolean finalMomentLooseEnd) {
-        return activeThrust && (eligibleKiller || finalMomentLooseEnd);
+    /**
+     * The killer traits of the Final Moment Loose End's loadout (Thrust, Second Strike) work for an eligible killer
+     * holder, and for the Loose End, who is no killer (Wathe's Loose End cannot use killer items) but is handed them.
+     * 亡命徒词条组合中的杀手词条（突刺、二次打击）对合格的杀手持有者生效，也对亡命徒生效：亡命徒不是杀手（Wathe 的亡命徒
+     * 不能使用杀手物品），但被直接授予了这些词条。
+     */
+    static boolean canUseOutlawKillerTrait(boolean activeTrait, boolean eligibleKiller, boolean finalMomentLooseEnd) {
+        return activeTrait && (eligibleKiller || finalMomentLooseEnd);
     }
 
     public static boolean hasPsychoModeShopEntry(PlayerEntity player) {
@@ -312,28 +320,47 @@ public final class KillerTraitService {
         return oppressiveAdjustedMood(currentMood, proposedMood, hasActiveOppressiveInWorld(affectedPlayer));
     }
 
-    public static void registerSecondStrikeShield(ToIntFunction<ServerPlayerEntity> layers) {
-        EXTRA_SHIELDS.add(layers);
+    /**
+     * Second Strike, registered as an {@code attack.api.AttackRepeat}, the same in both damage modes: an attack a
+     * shield took whole lands once more when its attacker is an eligible holder of the trait (owner 2026-11-30: every
+     * shield counts, the Democracy Shield and the vest, the Ninja's parry, the Guardian Angel's and the Specter's
+     * shields, the curtain, the Bell Ringer's layer and the native layers included). The core asks it, never about the
+     * repeat itself: on the pool the landing repeats the hit, in classic mode the outer kill wrap runs the kill once
+     * more. Not for a forced kill, an attack nobody answers for, nor one the holder makes on himself.
+     *
+     * <p>Until 2026-12-03 the classic kill was retried here, by a snapshot around the kill call, only after the psycho
+     * armour, Iron Man or whiskey had been consumed, and the Democracy Shield mirrored the retry for its own gear by
+     * {@code SparkTraitsApi.hasActiveTrait}; the owner's rule now holds in classic mode too, and both use this one
+     * check. The eligible holder ({@link #hasEligibleTrait}: an original killer without Conscience or Impostor) is
+     * the one every other killer trait asks: Second Strike is a killer trait, and Conscience excludes the killer
+     * traits. The Final Moment Loose End is the one other holder (owner 2026-12-04: its loadout carries Second
+     * Strike), as for Thrust ({@link #canUseOutlawKillerTrait}).</p>
+     * 二次打击，注册为 {@code attack.api.AttackRepeat}，两种伤害模式相同：被护盾整个接下的攻击，在攻击者是该词条的合格持有者时再落
+     * 一次（所有者 2026-11-30：每一种护盾都算，民主盾牌与防弹衣、忍者格挡、守护天使与幽魂的护盾、谢幕护盾、敲钟人护盾层以及各原生
+     * 护盾层）。由核心询问，且从不就重复的那一次询问：血量池上由落点重复这一击，原模式下由最外层的击杀包装再执行一次击杀。强制击杀、
+     * 无人负责的攻击以及持有者对自己的攻击都不重复。
+     *
+     * <p>2026-12-03 之前，原模式的击杀在此通过击杀调用外围的快照重试，且只在疯魔护甲、铁人或威士忌被消耗之后；民主盾牌则按
+     * {@code SparkTraitsApi.hasActiveTrait} 为自己的装备模拟重试；如今所有者的规则在原模式下同样成立，两者使用这同一个判断。合格持有者
+     * （{@link #hasEligibleTrait}：没有善良或内鬼词条的原始杀手）与其他所有杀手词条的判断相同：二次打击是杀手词条，而善良排斥杀手词条。
+     * 终局时刻的亡命徒是唯一的另一种持有者（所有者 2026-12-04：其词条组合带有二次打击），与突刺相同（{@link #canUseOutlawKillerTrait}）。</p>
+     */
+    public static boolean repeatsShieldedHit(Attack attack) {
+        ServerPlayerEntity killer = attack.killer();
+        return !attack.forced() && killer != null && killer != attack.victim()
+                && canUseOutlawKillerTrait(
+                        TraitPlayerComponent.KEY.get(killer).hasActiveTrait(KillerTraits.SECOND_STRIKE),
+                        hasEligibleKillerTraitOwner(killer),
+                        LastStandFinalMomentService.isFinalMomentLooseEnd(killer));
     }
 
-    public static boolean shouldRetrySecondStrike(
-            boolean eligible,
-            boolean force,
-            boolean selfKill,
-            boolean replaying,
-            boolean victimStillAlive,
-            boolean shieldConsumed
-    ) {
-        return eligible && !force && !selfKill && !replaying && victimStillAlive && shieldConsumed;
-    }
-
+    /**
+     * Opens the kill attempt of one {@code killPlayer} call ({@code TraitKillRulesMixin}, the traits' wrap), which
+     * keeps its force flag for {@link #isCurrentKillAttemptForced}. / 打开一次 {@code killPlayer} 调用的击杀尝试
+     * （{@code TraitKillRulesMixin}，词条的包装），保存其强制标记供 {@link #isCurrentKillAttemptForced} 使用。
+     */
     public static void beginKillAttempt(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, boolean force) {
-        boolean eligible = killer != null
-                && victim != killer
-                && !force
-                && !SECOND_STRIKE_REPLAYING.get()
-                && hasEligibleTrait(killer, KillerTraits.SECOND_STRIKE);
-        KILL_ATTEMPTS.get().push(new KillAttempt(eligible ? ShieldState.capture(victim) : null, force));
+        KILL_ATTEMPTS.get().push(new KillAttempt(force));
     }
 
     /**
@@ -352,10 +379,17 @@ public final class KillerTraitService {
         return attempt.forced;
     }
 
+    /**
+     * Last Escape's activation inside a kill. It used to keep the kill-time Second Strike retry from reading the psycho
+     * armour its activation clears as a spent shield; since Second Strike is the attack core's repeat (2026-12-03),
+     * which only a shield's own answer triggers, nothing needs it, and it only leaves the attempt as it is.
+     * 击杀中脱险的触发。它过去用于防止击杀时的二次打击重试把触发时清除的疯魔护甲当作被消耗的护盾；自二次打击改为攻击核心的重复规则
+     * （2026-12-03，只由护盾自己的答复触发）以来不再需要它，它只让尝试保持原样。
+     */
     public static void terminateKillAttempt() {
-        KillAttempt attempt = KILL_ATTEMPTS.get().peek();
-        if (attempt != null) attempt.terminated = true;
-        else KILL_ATTEMPTS.remove();
+        if (KILL_ATTEMPTS.get().isEmpty()) {
+            KILL_ATTEMPTS.remove();
+        }
     }
 
     public static void abortKillAttempt() {
@@ -364,6 +398,12 @@ public final class KillerTraitService {
         if (attempts.isEmpty()) KILL_ATTEMPTS.remove();
     }
 
+    /**
+     * Closes the kill attempt of a {@code killPlayer} call that returned. Second Strike no longer retries here: the
+     * attack core repeats an attack a shield took whole ({@link #repeatsShieldedHit}).
+     * 关闭一次已返回的 {@code killPlayer} 调用的击杀尝试。二次打击不再在此重试：由攻击核心重复被护盾整个接下的攻击
+     * （{@link #repeatsShieldedHit}）。
+     */
     public static void finishKillAttempt(
             ServerPlayerEntity victim,
             boolean spawnBody,
@@ -371,34 +411,7 @@ public final class KillerTraitService {
             Identifier deathReason,
             boolean force
     ) {
-        Deque<KillAttempt> attempts = KILL_ATTEMPTS.get();
-        KillAttempt attempt = attempts.isEmpty() ? KillAttempt.EMPTY : attempts.pop();
-        if (attempts.isEmpty()) {
-            KILL_ATTEMPTS.remove();
-        }
-        if (attempt.before == null || attempt.terminated || killer == null) {
-            return;
-        }
-
-        ShieldState after = ShieldState.capture(victim);
-        boolean retry = shouldRetrySecondStrike(
-                true,
-                force,
-                victim == killer,
-                SECOND_STRIKE_REPLAYING.get(),
-                GameFunctions.isPlayerPlayingAndAlive(victim),
-                attempt.before.wasConsumedBy(after)
-        );
-        if (!retry) {
-            return;
-        }
-
-        SECOND_STRIKE_REPLAYING.set(true);
-        try {
-            GameFunctions.killPlayer(victim, spawnBody, killer, deathReason, false);
-        } finally {
-            SECOND_STRIKE_REPLAYING.set(false);
-        }
+        abortKillAttempt();
     }
 
     public static void handleAfterRealKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier deathReason) {
@@ -408,7 +421,7 @@ public final class KillerTraitService {
                 killerTraits.incrementBloodthirstyKillCount();
             }
             if (killerTraits.hasActiveTrait(KillerTraits.THE_SHOWMAN)) {
-                int witnesses = countNearbyAlivePlayers(victim, killer);
+                int witnesses = showmanWitnesses(victim, killer, deathReason);
                 int reward = showmanReward(witnesses);
                 if (reward > 0) {
                     PlayerShopComponent.KEY.get(killer).addToBalance(reward);
@@ -449,7 +462,7 @@ public final class KillerTraitService {
             }
             return;
         }
-        boolean active = canUseThrust(
+        boolean active = canUseOutlawKillerTrait(
                 traits.hasActiveTrait(KillerTraits.THRUST),
                 hasEligibleKillerTraitOwner(player),
                 LastStandFinalMomentService.isFinalMomentLooseEnd(player)
@@ -479,6 +492,36 @@ public final class KillerTraitService {
             return entry;
         }
         return new DiscountedShopEntry(entry);
+    }
+
+    /** The Showman's witnesses at each pool wound ({@link #showmanWitnessesAtWound}). / 作秀在血量池每处伤口时的目击者。 */
+    private static dev.caecorthus.sparkdlc.health.condition.WoundFacts<Integer> showmanWitnessFacts;
+
+    /**
+     * The Showman's witnesses of a kill, judged at its attack: counted now for a death at once, and for a death that
+     * came later than its attack (a bleed-out) those counted when the wound was dealt (0 when the killer was no
+     * Showman then).
+     * 作秀一次击杀的目击者，按其攻击时评判：当场死亡此刻计数；晚于其攻击的死亡（流血致死）取伤口落下时的计数（届时击杀者不是作秀
+     * 则为 0）。
+     */
+    private static int showmanWitnesses(ServerPlayerEntity victim, ServerPlayerEntity killer, Identifier deathReason) {
+        var cause = dev.caecorthus.sparkdlc.attack.api.DeathCause.of(victim, deathReason);
+        if (!cause.ofCondition()) {
+            return countNearbyAlivePlayers(victim, killer);
+        }
+        var facts = showmanWitnessFacts;
+        Integer atWound = facts == null ? null : facts.atAttack(victim, cause);
+        return atWound == null ? 0 : atWound;
+    }
+
+    /** The witnesses of a pool wound dealt by an eligible Showman, else null. / 合格的作秀造成的血量池伤口的目击者，否则为 null。 */
+    private static @Nullable Integer showmanWitnessesAtWound(dev.caecorthus.sparkdlc.health.BodyHit hit) {
+        ServerPlayerEntity killer = hit.killer();
+        if (killer == null || !hasEligibleKillerTraitOwner(killer)
+                || !TraitPlayerComponent.KEY.get(killer).hasActiveTrait(KillerTraits.THE_SHOWMAN)) {
+            return null;
+        }
+        return countNearbyAlivePlayers(hit.victim(), killer);
     }
 
     private static int countNearbyAlivePlayers(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer) {
@@ -590,34 +633,9 @@ public final class KillerTraitService {
         return canSelectKillerTrait(game.getRole(player), TraitPlayerComponent.KEY.get(player).getActiveTraitIds());
     }
 
-    private static final class KillAttempt {
-        private static final KillAttempt EMPTY = new KillAttempt(null, false);
-        private final ShieldState before;
-        // Wathe's force flag for this attempt, as passed on to the wrapped killPlayer. 本次尝试传给 killPlayer 的强制标记。
-        private final boolean forced;
-        private boolean terminated;
-        private KillAttempt(@Nullable ShieldState before, boolean forced) { this.before = before; this.forced = forced; }
-    }
-
-    private record ShieldState(int psychoArmour, boolean psychoActive, boolean ironManBuff, int whiskeyLayers,
-                               int extraShieldLayers) {
-        private static ShieldState capture(ServerPlayerEntity player) {
-            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
-            int armour = psycho.getPsychoTicks() > 0 ? psycho.getArmour() : 0;
-            boolean ironMan = IronManPlayerComponent.KEY.get(player).hasBuff();
-            StatusEffectInstance whiskey = player.getStatusEffect(ModEffects.WHISKEY_SHIELD);
-            int whiskeyLayers = whiskey == null ? 0 : whiskey.getAmplifier() + 1;
-            int extraLayers = EXTRA_SHIELDS.stream().mapToInt(layers -> layers.applyAsInt(player)).sum();
-            return new ShieldState(armour, psycho.getPsychoTicks() > 0, ironMan, whiskeyLayers, extraLayers);
-        }
-
-        private boolean wasConsumedBy(ShieldState after) {
-            // stopPsycho clears armour too; only an active psycho losing armour absorbed a hit.
-            return (after.psychoActive && after.psychoArmour < psychoArmour)
-                    || (ironManBuff && !after.ironManBuff)
-                    || after.whiskeyLayers < whiskeyLayers
-                    || after.extraShieldLayers < extraShieldLayers;
-        }
+    /** One {@code killPlayer} call on this thread. / 本线程上的一次 {@code killPlayer} 调用。 */
+    private record KillAttempt(boolean forced) {
+        // forced: Wathe's force flag for this attempt, as passed on to the wrapped killPlayer. / 本次尝试传给 killPlayer 的强制标记。
     }
 
     private static final class DiscountedShopEntry extends ShopEntry {

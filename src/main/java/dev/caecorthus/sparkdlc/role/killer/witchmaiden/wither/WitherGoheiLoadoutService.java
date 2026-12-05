@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
+import dev.caecorthus.sparkdlc.item.BoundItemRules;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.WitchMaidenRules;
 import dev.caecorthus.sparkdlc.util.GiveCommandDropScope;
 import dev.caecorthus.sparkdlc.util.OffMatchUse;
@@ -18,9 +19,13 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.IntPredicate;
 
 /**
- * Keeps exactly one Wither Gohei on a living Witch Maiden who has unlocked the Mini Wither, and none on anyone else in
- * the match. A full inventory at unlock is retried by the periodic sweep.
- * 让已解锁小凋灵的存活巫女身上恰好有一把凋灵御币，对局中其他人一把都没有。解锁时背包已满的情况由定期清扫重试。
+ * Keeps exactly one Wither Gohei on a living Witch Maiden who has unlocked the Mini Wither. A full inventory at unlock
+ * is retried by the periodic sweep. Owner 2026-12-01 ("凡是单独作为物品永远不绑定角色"): the Gohei is bound to its holder's
+ * life, never to the role, so a living participant of another role who holds one keeps it; the sweep strips only a
+ * match participant who is not playing and alive ({@link #sweepAction}).
+ * 让已解锁小凋灵的存活巫女身上恰好有一把凋灵御币。解锁时背包已满的情况由定期清扫重试。所有者 2026-12-01
+ * （“凡是单独作为物品永远不绑定角色”）：御币只绑定持有者的生命，从不绑定职业，因此持有御币的其他职业存活参与者继续持有；
+ * 清扫只收走不在局或已死亡的对局参与者（{@link #sweepAction}）。
  */
 public final class WitherGoheiLoadoutService {
     static final int NO_SLOT = -1;
@@ -28,7 +33,46 @@ public final class WitherGoheiLoadoutService {
     private WitherGoheiLoadoutService() {
     }
 
-    /** A living, playing Witch Maiden with the Wither unlocked. / 已解锁小凋灵、存活且在局的巫女。 */
+    /**
+     * What one sweep does to a match participant: RECONCILE keeps exactly one Gohei, LEAVE touches nothing, STRIP
+     * removes every copy.
+     * 一次清扫对一名对局参与者的处理：RECONCILE 保持恰好一把御币，LEAVE 完全不动，STRIP 移除每一份。
+     */
+    enum SweepAction {
+        RECONCILE,
+        LEAVE,
+        STRIP
+    }
+
+    /**
+     * Pure: a participant who is not playing and alive is stripped whatever the role; the living Witch Maiden with the
+     * Wither unlocked ({@code entitled}, {@link #mayHold}) is reconciled to her one Gohei; any other living holder is
+     * left alone.
+     * 纯函数：不在局或已死亡的参与者无论职业都被收走；已解锁小凋灵的存活巫女（{@code entitled}，{@link #mayHold}）被校正为
+     * 恰好一把御币；其他存活持有者完全不动。
+     */
+    static SweepAction sweepAction(boolean playingAndAlive, boolean entitled) {
+        if (!playingAndAlive) {
+            return SweepAction.STRIP;
+        }
+        return entitled ? SweepAction.RECONCILE : SweepAction.LEAVE;
+    }
+
+    /** Runs {@link #sweepAction} for a match participant. / 对一名对局参与者执行 {@link #sweepAction}。 */
+    public static void sweep(ServerPlayerEntity player) {
+        switch (sweepAction(GameFunctions.isPlayerPlayingAndAlive(player), mayHold(player))) {
+            case RECONCILE -> ensureGohei(player);
+            case STRIP -> stripAll(player);
+            case LEAVE -> {
+            }
+        }
+    }
+
+    /**
+     * Whose Gohei the role reconciles (granted, kept at one): a living, playing Witch Maiden with the Wither unlocked.
+     * It no longer decides who may keep or fire one.
+     * 职业为谁校正御币（发放、保持一把）：已解锁小凋灵、存活且在局的巫女。它不再决定谁能保留或使用御币。
+     */
     public static boolean mayHold(@Nullable PlayerEntity player) {
         return player != null
                 && WitchMaidenRules.isWitchMaiden(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
@@ -113,9 +157,11 @@ public final class WitherGoheiLoadoutService {
     }
 
     /**
-     * Player drop HEAD on both sides; true cancels the drop. On the server the stack goes back into the inventory for a
-     * holder or a free holder (not a match participant), and is destroyed for anyone else.
-     * 双端玩家丢弃方法 HEAD；返回 true 即取消丢弃。服务端为持有者或自由持有者（非对局参与者）放回背包，其他人直接销毁。
+     * Player drop HEAD on both sides; true cancels the drop. On the server the stack goes back into the inventory of a
+     * living free holder (not a match participant) or a playing, living participant of any role
+     * ({@link BoundItemRules#keepsRefusedDrop}), and is destroyed for a participant who is not playing and alive.
+     * 双端玩家丢弃方法 HEAD；返回 true 即取消丢弃。服务端为存活的自由持有者（非对局参与者）或任何职业的在局存活参与者放回背包
+     * （{@link BoundItemRules#keepsRefusedDrop}），不在局或已死亡的参与者的副本直接销毁。
      */
     public static boolean interceptDrop(PlayerEntity player, ItemStack stack) {
         if (!WitherGoheiInventoryRules.isGohei(stack)) {
@@ -127,8 +173,8 @@ public final class WitherGoheiLoadoutService {
             }
             ItemStack copy = stack.copy();
             stack.setCount(0);
-            if (serverPlayer.isAlive()
-                    && (mayHold(serverPlayer) || !OffMatchUse.isMatchParticipant(serverPlayer))) {
+            if (BoundItemRules.keepsRefusedDrop(serverPlayer.isAlive(), OffMatchUse.isMatchParticipant(serverPlayer),
+                    GameFunctions.isPlayerPlayingAndAlive(serverPlayer))) {
                 PlayerInventory inventory = serverPlayer.getInventory();
                 int slot = placementSlot(index -> inventory.getStack(index).isEmpty());
                 if (slot != NO_SLOT) {

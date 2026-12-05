@@ -155,18 +155,28 @@ public final class SherryDeductionService {
     }
 
     /**
-     * Shared caster gate of 推演, 巨力魔法 and the badge hand-over (the Medium/Specter {@code mayUse} set): an ACTIVE
-     * round, the raw role, playing and alive, never an alive spectator (Taotie-swallowed, Rift occupant) or creative,
-     * not held by a Ninja grapple, not silenced and not role-skill blocked by a trait. Refusals are silent; Grand
-     * Witch Fear is checked last by each entry because it tells the player why.
-     * 推演、巨力魔法与赠送徽章共用的施放者门槛（通灵师/幽魂 {@code mayUse} 的同一组条件）：对局 ACTIVE、真实职业、参与且存活、
-     * 不是存活旁观者（被饕餮吞下、裂隙门内）或创造模式、未被忍者钩爪拉住、未被沉默、未被词条禁用职业技能。拒绝时不提示；
-     * 大魔女恐惧由各入口最后检查，因为它会提示原因。
+     * Caster gate of her two key skills, 推演 and 巨力魔法 (the Medium/Specter {@code mayUse} set): the raw role plus
+     * {@link #mayAct}. Refusals are silent; Grand Witch Fear is checked last by each entry because it tells the player
+     * why.
+     * 她两个按键技能（推演与巨力魔法）的施放者门槛（通灵师/幽魂 {@code mayUse} 的同一组条件）：真实职业加上 {@link #mayAct}。
+     * 拒绝时不提示；大魔女恐惧由各入口最后检查，因为它会提示原因。
      */
     static boolean mayUse(ServerPlayerEntity player) {
+        return SherryRules.isSherry(GameWorldComponent.KEY.get(player.getWorld()).getRole(player)) && mayAct(player);
+    }
+
+    /**
+     * Everything of the caster gate but the role: an ACTIVE round, playing and alive, never an alive spectator
+     * (Taotie-swallowed, Rift occupant) or creative, not held by a Ninja grapple, not silenced and not role-skill
+     * blocked by a trait. It is the whole gate of the badge hand-over, which never reads the holder's role (owner
+     * 2026-12-01: a standalone item is never bound to a role).
+     * 施放者门槛中除职业以外的全部条件：对局 ACTIVE、参与且存活、不是存活旁观者（被饕餮吞下、裂隙门内）或创造模式、
+     * 未被忍者钩爪拉住、未被沉默、未被词条禁用职业技能。它就是赠送徽章的全部门槛：赠送从不读取持有者的职业
+     * （所有者 2026-12-01：单独作为物品的东西永远不绑定角色）。
+     */
+    static boolean mayAct(ServerPlayerEntity player) {
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
         return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                && SherryRules.isSherry(game.getRole(player))
                 && GameFunctions.isPlayerPlayingAndAlive(player)
                 && !player.isSpectator()
                 && !GameFunctions.isPlayerSpectatingOrCreative(player)

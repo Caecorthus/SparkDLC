@@ -47,11 +47,17 @@ public final class BlackRavenInstinctClientHooks {
                 return vendettaHighlight;
             }
         }
-        if (viewer == null || !BlackRavenClientState.isEligible(viewer)) {
+        if (viewer == null) {
             return originalColor;
         }
-
         boolean marked = isMarkedForLocalRaven(target);
+        if (!BlackRavenClientState.isEligible(viewer)) {
+            // A Feather mark shows to whoever placed it (owner 2026-12-01, the mark is the blade's own state): the
+            // server tells only the marker, so no role is asked here. / 羽刃标记向放置者显示（所有者 2026-12-01，标记是羽刃
+            // 自身的状态）：服务端只告知标记者，因此此处不询问职业。
+            return marked && BlackRavenClientState.seesOwnMarks(viewer) ? BlackRavenRules.COLOR : originalColor;
+        }
+
         if (BlackRavenClientState.isPerceptionActive(viewer)) {
             return marked ? BlackRavenRules.COLOR : -1;
         }
@@ -124,7 +130,7 @@ public final class BlackRavenInstinctClientHooks {
     private static @Nullable GetInstinctHighlight.HighlightResult featherHighlight(Entity target) {
         ClientPlayerEntity viewer = MinecraftClient.getInstance().player;
         if (viewer == null
-                || !BlackRavenClientState.isEligible(viewer)
+                || !BlackRavenClientState.seesOwnMarks(viewer)
                 || !isMarkedForLocalRaven(target)) {
             return null;
         }

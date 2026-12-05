@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.planner;
 
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerEchoRuntime;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumePurpleTasks;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import net.minecraft.entity.player.PlayerEntity;
@@ -34,12 +35,13 @@ final class PlannerTasks {
     }
 
     /**
-     * A Bell Ringer Echo holds the player's task map (its task must stay the only one), so neither a recommendation nor
-     * a task slip may touch it.
-     * 敲钟人回响占用玩家的任务表（其任务必须是唯一任务），因此推荐与任务单都不得改动它。
+     * A Bell Ringer Echo or 夏目安安's purple tasks hold the player's task map (the Echo task must stay the only one;
+     * the purple tasks replace every task until done), so neither a recommendation nor a task slip may touch it.
+     * 敲钟人回响或夏目安安的紫色任务占用玩家的任务表（回响任务必须是唯一任务；紫色任务在完成前取代全部任务），因此推荐与
+     * 任务单都不得改动它。
      */
     static boolean isLocked(PlayerEntity player) {
-        return BellRingerEchoRuntime.holdsNormalTasks(player);
+        return BellRingerEchoRuntime.holdsNormalTasks(player) || NatsumePurpleTasks.hasPurple(player);
     }
 
     /**

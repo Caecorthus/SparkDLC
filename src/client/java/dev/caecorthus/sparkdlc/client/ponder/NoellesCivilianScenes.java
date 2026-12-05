@@ -168,14 +168,14 @@ final class NoellesCivilianScenes {
      * DemonHunterShootC2SPacket; client highlight in NoellesrolesClient; reworked 2026-11-28 in
      * role/civilian/demonhunter DemonHunterPistolRules): the Demon Hunter carries the pistol for the whole round, empty
      * at first. Whenever anyone starts psycho mode, each living Demon Hunter's pistol gains 2 bullets. It is held
-     * levelled (Wathe's gun tag) and not hidden. Right-click hits the first player within 5 blocks; every pull spends
+     * levelled (Wathe's gun tag) and not hidden. Left-click hits the first player within 5 blocks; every pull spends
      * a bullet. While anyone is in psycho mode there is no cooldown; with nobody in psycho mode (leftover bullets) a
      * shot cools down 10 s. A psycho target loses one armour, then killPlayer runs, so the default single armour does
      * not save them (extra armour, shields or a bodyguard can), and the bullet comes back; a Jester (outside stasis)
      * dies and returns a bullet; other players are unharmed (SparkDLC lets it break drones, devices and puppets). The
      * hunter sees psychos through walls in the hunter's colour, except the Silencer and invisible players.
      * 猎魔人（2026-11-28 重做，规则见 role/civilian/demonhunter 的 DemonHunterPistolRules）：猎魔人整局都带着猎魔枪，开局时是
-     * 空枪。每当有人开启疯魔，每个活着的猎魔人的枪都会加 2 发子弹。它按 Wathe 的枪标签端平，且不会被隐藏。右键命中 5 格内的
+     * 空枪。每当有人开启疯魔，每个活着的猎魔人的枪都会加 2 发子弹。它按 Wathe 的枪标签端平，且不会被隐藏。左键命中 5 格内的
      * 第一个玩家；每扣一次扳机消耗 1 发。有人疯魔期间没有冷却；没人疯魔时（用剩余子弹）每枪冷却 10 秒。命中疯魔者会先打掉
      * 1 层护盾再执行击杀，所以默认的 1 层护盾救不了对方（额外护甲、护盾或保镖可以），并返还这发子弹；命中小丑（非静止状态）
      * 直接击杀并返还 1 发；打其他玩家没有效果（SparkDLC 让它能打坏无人机、装置和傀儡）。猎魔人能隔墙看到疯魔者（猎魔人颜色），
@@ -210,7 +210,7 @@ final class NoellesCivilianScenes {
         Actors.highlight(scene, killer, hunterColor, 80);
         SceneCaptions.caption(scene, 80, "你还能隔墙看到疯魔中的人（方框示意；静语者和隐身者除外）");
         scene.idle(90);
-        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).rightClick()
+        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).leftClick()
                 .withItem(stack("noellesroles:demon_hunter_pistol"));
         scene.idle(10);
         // The line stops where the pistol's 5-block reach ends. 弹道线停在猎魔枪 5 格射程的尽头。
@@ -224,7 +224,7 @@ final class NoellesCivilianScenes {
         Actors.walk(scene, killer, new Vec3d(1.4, 0, -1.4), 40);
         SceneCaptions.caption(scene, 70, "疯魔期间开枪没有冷却，但子弹有限；等疯魔者走进 5 格再开枪");
         scene.idle(80);
-        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).rightClick()
+        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).leftClick()
                 .withItem(stack("noellesroles:demon_hunter_pistol"));
         scene.idle(30);
         WatheItemScenes.shoot(scene, hunter, PISTOL_MUZZLE, new Vec3d(2.9, 1.9, 4.1));
@@ -853,12 +853,12 @@ final class NoellesCivilianScenes {
 
     /**
      * Bodyguard's Democracy Shield (SparkDLC DemocracyShieldItem, BodyguardShieldService, BodyguardRules,
-     * BodyguardProtectionService and ProtectionRules; vanilla BLOCK pose): 100 coins, raised only by a Bodyguard,
+     * BodyguardProtectionService and ProtectionRules; vanilla BLOCK pose): 100 coins, raised by whoever holds it,
      * main-hand hold right-click for up to 10 s at 30% walking speed. After 5 ticks it stops kills from the front half
      * circle (vanilla's shield arc on the head yaw; a knife only from within 5 blocks) with the shield-block sound and
      * no particles, costing stamina; when the stamina cannot pay, the block still lands and the shield breaks for 30 s.
      * Attacks from behind or the side are not blocked. Lowering it costs 3 ticks of cooldown per raised tick (1-30 s).
-     * 保镖的民主盾牌：100 金币，只有保镖能举，主手按住右键最多举 10 秒，举着时移速降到 30%。举起 5 tick 后挡下来自前方
+     * 保镖的民主盾牌：100 金币，谁拿到都能举，主手按住右键最多举 10 秒，举着时移速降到 30%。举起 5 tick 后挡下来自前方
      * 半圆的击杀（按头部朝向判定的原版盾牌范围；刀需在 5 格内），只有格挡声、没有粒子，并消耗体力；体力不够时这一下照样
      * 挡住，但盾被打破、冷却 30 秒。背后和侧面的攻击挡不住。放下后每举 1 tick 冷却 3 tick（1～30 秒）。
      */
@@ -872,7 +872,7 @@ final class NoellesCivilianScenes {
                 guardSpot, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, guard, shield);
         scene.idle(15);
-        SceneCaptions.keyframeCaption(scene, 75, "保镖还能花 100 金币买【民主盾牌】，只有保镖举得起来");
+        SceneCaptions.keyframeCaption(scene, 75, "保镖还能花 100 金币买【民主盾牌】，谁拿到都能举");
         scene.idle(30);
         Vec3d frontStart = new Vec3d(1.0, 1, 6.0);
         Vec3d frontSpot = new Vec3d(1.6, 1, 5.4);

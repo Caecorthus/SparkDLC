@@ -21,12 +21,14 @@ import net.minecraft.util.Language;
 import java.util.List;
 
 /**
- * Role-owned presentation: the Seeker's bottom-right status line (car state, cooldown and reason, battery, camera, mark
- * countdown). It reads only the local player's own owner-synced {@code sparkdlc:seeker_status} and the synced
- * vanilla item cooldown; the server stays authoritative and other clients never receive these values. The line never
+ * The device holder's bottom-right status line (car state, cooldown and reason, battery, camera, mark countdown),
+ * shown to whoever holds device state (a Seeker from the loadout on, anybody else once a car or camera of theirs is
+ * out; no role is read). It reads only the local player's own owner-synced {@code sparkdlc:seeker_status} and the
+ * synced vanilla item cooldown; the server stays authoritative and other clients never receive these values. The line never
  * names a player, hides under F1 or without Wathe's HUD, and yields to the CCTV/possession overlay. It is never part of
  * the witch skill inventory panel.
- * 职业自有展示：搜寻者右下角状态行（小车状态、冷却及原因、电量、摄像头、标记倒计时）。只读取本地玩家自己的、
+ * 设备持有者右下角状态行（小车状态、冷却及原因、电量、摄像头、标记倒计时），对任何持有设备状态的人显示（搜寻者自获得开局
+ * 装备起，其他人则在自己的小车或摄像头投入使用之后；不读取职业）。只读取本地玩家自己的、
  * 仅同步给拥有者的 {@code sparkdlc:seeker_status} 与已同步的原版物品冷却；服务端保持权威，其他客户端永远收不到这些值。
  * 该行从不显示玩家名字，F1 或 Wathe HUD 隐藏时不显示，并让位于 CCTV/附身叠加层。它从不属于魔女技能背包面板。
  */
@@ -67,7 +69,7 @@ public final class SeekerStatusHud {
         boolean watheHud = WatheClient.trainComponent != null && WatheClient.trainComponent.hasHud();
         boolean remoteOverlay = SeekerRemoteViewClient.isActive() || SeekerClientState.isInSession();
         if (!SeekerHudRules.visible(SparkDlcServerConnection.isConfirmedServer(), client.options.hudHidden,
-                watheHud, SeekerClientState.isSeeker(), GameFunctions.isPlayerPlayingAndAlive(player),
+                watheHud, SeekerClientState.holdsDeviceState(), GameFunctions.isPlayerPlayingAndAlive(player),
                 remoteOverlay)) {
             return;
         }

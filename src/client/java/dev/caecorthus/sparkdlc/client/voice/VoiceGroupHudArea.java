@@ -1,0 +1,131 @@
+package dev.caecorthus.sparkdlc.client.voice;
+
+import net.fabricmc.loader.api.FabricLoader;
+import org.jetbrains.annotations.Nullable;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Where Simple Voice Chat draws its group HUD (the column of the group members' heads), so that a panel of ours can
+ * keep out of it. Wathe puts every dead player into the spectators' voice group, so a spectator with Simple Voice Chat
+ * always has that column, by default at (4, 4) going down, one 10-unit icon per member on an 11-unit pitch at the
+ * icon scale (2.0 by default); its corner, orientation and scale are the player's own voice chat settings. Simple Voice
+ * Chat is a real optional mod and its client settings have no API, so they are read by reflection
+ * ({@code VoicechatClient.CLIENT_CONFIG}, {@code GroupChatManager.getGroupMembers}); without the mod there is no area,
+ * and if the read fails the default column is assumed, the whole screen tall. Client render thread only.
+ * Simple Voice Chat 绘制其群组 HUD（群组成员头像的一列）的位置，使本模组的面板能避开它。Wathe 把每名死亡玩家放入旁观者语音群组，
+ * 因此装有 Simple Voice Chat 的旁观者总有这一列，默认从 (4, 4) 向下排列，每名成员一个 10 单位的图标、间距 11 单位，再乘以图标
+ * 缩放（默认 2.0）；其角落、方向与缩放是玩家自己的语音设置。Simple Voice Chat 是真正的可选模组，其客户端设置没有 API，因此通过
+ * 反射读取（{@code VoicechatClient.CLIENT_CONFIG}、{@code GroupChatManager.getGroupMembers}）；未安装该模组时没有区域；读取失败时
+ * 假定为默认的那一列，高度为整个屏幕。仅限客户端渲染线程。
+ */
+public final class VoiceGroupHudArea {
+    private static final String MOD_ID = "voicechat";
+    /** Icon side and pitch, in icon units (scaled by the icon scale). / 图标边长与间距（图标单位，乘以图标缩放）。 */
+    private static final int ICON = 10, PITCH = 11;
+    private static final int DEFAULT_POS = 4;
+    private static final double DEFAULT_SCALE = 2.0;
+
+    private static boolean resolved;
+    private static @Nullable Field configField;
+    private static @Nullable Method entryGet;
+    private static @Nullable Method members;
+    /** The setting fields of the config class, by name. / 设置类的各设置字段，按名字。 */
+    private static final Map<String, Field> SETTINGS = new HashMap<>();
+
+    private VoiceGroupHudArea() {
+    }
+
+    /** A screen rectangle in GUI pixels. / GUI 像素中的屏幕矩形。 */
+    public record Area(int x, int y, int width, int height) {
+        /** A column (taller than wide) rather than a row. / 是一列（高大于宽）而不是一行。 */
+        public boolean upright() {
+            return height >= width;
+        }
+    }
+
+    /**
+     * The group HUD's rectangle on a screen of {@code screenWidth} x {@code screenHeight}, or null when Simple Voice
+     * Chat is absent, its group HUD is off, or it draws no member.
+     * 在 {@code screenWidth} x {@code screenHeight} 的屏幕上群组 HUD 的矩形；未安装 Simple Voice Chat、其群组 HUD 关闭或没有绘制
+     * 任何成员时为 null。
+     */
+    public static @Nullable Area area(int screenWidth, int screenHeight) {
+        if (!FabricLoader.getInstance().isModLoaded(MOD_ID)) {
+            return null;
+        }
+        try {
+            resolve();
+            // Read each time: Simple Voice Chat fills it in its own client initializer. / 每次读取：由其客户端初始化填入。
+            Object config = configField == null ? null : configField.get(null);
+            if (config == null || entryGet == null || members == null) {
+                return fallback(screenHeight);
+            }
+            if ((Boolean) setting(config, "hideIcons") || !(Boolean) setting(config, "showGroupHud")) {
+                return null;
+            }
+            boolean own = (Boolean) setting(config, "showOwnGroupIcon");
+            int count = ((List<?>) members.invoke(null, own)).size();
+            if (count == 0) {
+                return null;
+            }
+            int posX = ((Number) setting(config, "groupPlayerIconPosX")).intValue();
+            int posY = ((Number) setting(config, "groupPlayerIconPosY")).intValue();
+            double scale = ((Number) setting(config, "groupHudIconScale")).doubleValue();
+            boolean vertical = "VERTICAL".equals(((Enum<?>) setting(config, "groupPlayerIconOrientation")).name());
+            return area(screenWidth, screenHeight, posX, posY, scale, vertical, count);
+        } catch (Throwable failure) {
+            return fallback(screenHeight);
+        }
+    }
+
+    /**
+     * Pure form: the rectangle Simple Voice Chat 2.6 draws {@code count} icons in, anchored at the left / top edge for a
+     * non-negative position and at the right / bottom edge for a negative one, growing away from that edge.
+     * 纯函数形式：Simple Voice Chat 2.6 绘制 {@code count} 个图标所占的矩形；位置非负时锚定在左/上边缘，为负时锚定在右/下边缘，并向
+     * 远离该边缘的方向延伸。
+     */
+    public static Area area(int screenWidth, int screenHeight, int posX, int posY, double scale, boolean vertical,
+                            int count) {
+        int icon = (int) Math.ceil(ICON * scale);
+        int run = (int) Math.ceil((PITCH * count - 1) * scale);
+        int width = vertical ? icon : run;
+        int height = vertical ? run : icon;
+        int x = posX >= 0 ? posX : screenWidth + posX - width;
+        int y = posY >= 0 ? posY : screenHeight + posY - height;
+        return new Area(x, y, width, height);
+    }
+
+    /** The default column, the whole screen tall. / 默认的那一列，高度为整个屏幕。 */
+    private static Area fallback(int screenHeight) {
+        return new Area(DEFAULT_POS, DEFAULT_POS, (int) Math.ceil(ICON * DEFAULT_SCALE), screenHeight);
+    }
+
+    private static Object setting(Object config, String name) throws ReflectiveOperationException {
+        Field field = SETTINGS.get(name);
+        if (field == null) {
+            field = config.getClass().getField(name);
+            SETTINGS.put(name, field);
+        }
+        return entryGet.invoke(field.get(config));
+    }
+
+    private static void resolve() {
+        if (resolved) {
+            return;
+        }
+        resolved = true;
+        try {
+            configField = Class.forName("de.maxhenkel.voicechat.VoicechatClient").getField("CLIENT_CONFIG");
+            entryGet = Class.forName("de.maxhenkel.voicechat.configbuilder.entry.ConfigEntry").getMethod("get");
+            members = Class.forName("de.maxhenkel.voicechat.voice.client.GroupChatManager")
+                    .getMethod("getGroupMembers", boolean.class);
+        } catch (Throwable failure) {
+            configField = null;
+        }
+    }
+}

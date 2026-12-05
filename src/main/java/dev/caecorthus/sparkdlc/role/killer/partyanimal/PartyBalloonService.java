@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.partyanimal;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonMarkComponent;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.caecorthus.sparkdlc.util.SparkPlayers;
@@ -18,9 +19,10 @@ import org.agmas.noellesroles.taotie.SwallowedPlayerComponent;
 
 /**
  * Server side of the Party Balloon (派对气球). Rules live in {@link PartyBalloonRules}; this class reads the world,
- * applies the mark and tells only the Party Animal. The recipient gets no message, sound or item.
- * 派对气球的服务端逻辑。规则位于 {@link PartyBalloonRules}；这里读取世界状态、写入标记并只通知派对狂。
- * 被塞气球的人不会收到任何消息、声音或物品。
+ * applies the mark and tells only the giver. The recipient gets no message, sound or item. The giver's role is never
+ * read (owner 2026-11-30): whoever holds a balloon can give it.
+ * 派对气球的服务端逻辑。规则位于 {@link PartyBalloonRules}；这里读取世界状态、写入标记并只通知塞气球的人。
+ * 被塞气球的人不会收到任何消息、声音或物品。从不读取塞气球者的身份（所有者 2026-11-30）：谁持有气球谁就能塞。
  */
 public final class PartyBalloonService {
     /** {@code canAffectPlayer} action id for giving a balloon. / 塞气球的 {@code canAffectPlayer} 行为 id。 */
@@ -38,17 +40,20 @@ public final class PartyBalloonService {
      */
     public static boolean giveBalloon(ServerPlayerEntity user, ServerPlayerEntity target) {
         GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
-        boolean userIsLivingPartyAnimal = game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                && SparkPlayers.isLivingParticipant(user)
-                && PartyAnimalRules.isPartyAnimal(game.getRole(user));
+        boolean userIsLivingParticipant = game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                && SparkPlayers.isLivingParticipant(user);
         PartyBalloonRules.Verdict verdict = PartyBalloonRules.verdict(
-                userIsLivingPartyAnimal,
+                userIsLivingParticipant,
                 SwallowedPlayerComponent.isPlayerSwallowed(user),
                 target != user && SparkPlayers.isLivingParticipant(target),
                 SwallowedPlayerComponent.isPlayerSwallowed(target),
                 SparkFactionApi.canAffectPlayer(user, target, BALLOON_ACTION_ID),
                 PartyBalloonMarkComponent.isMarked(target),
-                target.getBoundingBox().squaredMagnitude(user.getEyePos()),
+                // Reach to the box the click was aimed at: the vanilla box, or with health mode on the whole drawn body
+                // (PlayerHitVolumes#envelope), as the server's own interaction reach check measures it.
+                // 量到点击所瞄准的箱体：原版碰撞箱，健康模式开启时为整个绘制身体（PlayerHitVolumes#envelope），与服务端自身
+                // 的交互距离检查一致。
+                PlayerHitVolumes.envelope(target).squaredMagnitude(user.getEyePos()),
                 user.canSee(target)
         );
         switch (verdict) {

@@ -52,6 +52,13 @@ public final class BlackRavenDisguiseState {
     private List<BlackRavenDisguiseRules.PoolEntry> pool = List.of();
     private final Set<Identifier> visited = new LinkedHashSet<>();
     private final Map<Identifier, BlackRavenIdentityStash> identities = new LinkedHashMap<>();
+    /**
+     * Transient, never saved or synced: this state belongs to a holder of the ledger or mask who is not the Black
+     * Raven and only reads the Absent Good Roles list ({@link #bindReader}). It never holds an acting role or a stash.
+     * 临时标记，从不保存或同步：该状态属于持有感知册或假面、但不是黑羽鸦的玩家，他只阅读“未登场的善良职业”名单
+     * （{@link #bindReader}）。它从不包含扮演职业或存档。
+     */
+    private boolean reader;
 
     public @Nullable UUID matchId() {
         return matchId;
@@ -67,6 +74,21 @@ public final class BlackRavenDisguiseState {
         this.matchId = Objects.requireNonNull(matchId, "matchId");
         this.roundStartAt = roundStartAt;
         this.unlockAt = BlackRavenDisguiseRules.unlockAt(roundStartAt);
+    }
+
+    /**
+     * Clears round state, then binds the match for a reader: no round clock, so nothing is locked or cooling down,
+     * and the list is whatever the caller sets next.
+     * 清除本局状态后为阅读者绑定对局：没有本局时钟，因此没有解锁或冷却倒计时，名单由调用方随后写入。
+     */
+    public void bindReader(UUID matchId) {
+        clear();
+        this.matchId = Objects.requireNonNull(matchId, "matchId");
+        this.reader = true;
+    }
+
+    public boolean isReader() {
+        return reader;
     }
 
     public @Nullable Identifier acting() {
@@ -172,6 +194,7 @@ public final class BlackRavenDisguiseState {
         pool = List.of();
         visited.clear();
         identities.clear();
+        reader = false;
     }
 
     /**

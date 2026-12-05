@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.knight;
 
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -92,24 +93,42 @@ public final class KnightKillService {
     }
 
     /**
-     * After the target kill of a wrong derringer shot. A derringer the shot spent stays spent even if something inside
-     * the kill call refilled it (the traits' fake-death replenish for Depression / Last Stand victims), so a fake
-     * death keeps no bullet and looks like a real good kill. The sanity cost applies only when the victim really died.
-     * 德林加误射的目标击杀之后执行。本次射击已用掉的德林加保持已使用，即使击杀调用内部将其补充（词条对抑郁/背水一战
-     * 受害者的假死补弹），使假死不返还子弹、与真实误杀无异。理智代价仅在受害者确实死亡时扣除。
+     * Declares on a Wathe gun shot ({@code mixin.trait.GunShootPayloadMixin}) the sanity cost of a wrong derringer shot
+     * ({@link #isWrongDerringerShot}, asked before the kill while the victim is alive): the whole sanity bar, paid only
+     * when the victim really died of the shot, at once or, on the pool, at the later bleed-out of the wound it left
+     * (2026-12-03, mode parity: the attack carries it there by itself, owner ruling 5). A Knight no longer playing and
+     * alive by then has no sanity left to lose.
+     * 在 Wathe 枪击（{@code mixin.trait.GunShootPayloadMixin}）上声明德林加误射（{@link #isWrongDerringerShot}，在击杀之前、受害者仍
+     * 存活时询问）的理智代价：整条理智，只在受害者确实因这一枪而死时支付，当场或在血量池上于其留下的伤口之后的流血致死时
+     * （2026-12-03，模式互通：攻击会自行把它带过去，所有者裁决 5）。届时已不在局中存活的骑士没有理智可失。
      */
-    public static void afterWrongDerringerShot(ServerPlayerEntity shooter, ServerPlayerEntity victim,
-                                               ItemStack derringer, boolean spentBeforeKill) {
+    public static void declareWrongDerringerShot(BodyHit.Builder shot, ServerPlayerEntity shooter,
+                                                 ServerPlayerEntity victim, ItemStack weapon) {
+        if (!isWrongDerringerShot(shooter, victim, weapon)) {
+            return;
+        }
+        shot.whenVictimDies(() -> {
+            if (!GameFunctions.isPlayerPlayingAndAlive(shooter)) {
+                return;
+            }
+            PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(shooter);
+            // Wathe clamps mood to -1..1 itself; never floor at 0, or a low-sanity Knight would gain sanity.
+            // Wathe 自行把理智限制在 -1..1；不得以 0 为下限，否则低理智骑士反而会回理智。
+            mood.setMood(mood.getMood() - KnightRules.WRONG_KILL_MOOD_COST);
+        });
+    }
+
+    /**
+     * After the target kill of a wrong derringer shot: a derringer the shot spent stays spent even if something inside
+     * the kill call refilled it (the traits' fake-death replenish for Depression / Last Stand victims), so a fake death
+     * keeps no bullet and looks like a real good kill. The sanity cost is the shot's attack's
+     * ({@link #declareWrongDerringerShot}).
+     * 德林加误射的目标击杀之后执行：本次射击已用掉的德林加保持已使用，即使击杀调用内部将其补充（词条对抑郁/背水一战受害者的假死
+     * 补弹），使假死不返还子弹、与真实误杀无异。理智代价属于这一枪的攻击（{@link #declareWrongDerringerShot}）。
+     */
+    public static void keepDerringerSpent(ItemStack derringer, boolean spentBeforeKill) {
         if (spentBeforeKill && !Boolean.TRUE.equals(derringer.get(WatheDataComponentTypes.USED))) {
             derringer.set(WatheDataComponentTypes.USED, true);
         }
-        GameWorldComponent game = GameWorldComponent.KEY.get(shooter.getWorld());
-        if (!game.isPlayerDead(victim.getUuid())) {
-            return;
-        }
-        PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(shooter);
-        // Wathe clamps mood to -1..1 itself; never floor at 0, or a low-sanity Knight would gain sanity.
-        // Wathe 自行把理智限制在 -1..1；不得以 0 为下限，否则低理智骑士反而会回理智。
-        mood.setMood(mood.getMood() - KnightRules.WRONG_KILL_MOOD_COST);
     }
 }

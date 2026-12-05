@@ -100,6 +100,15 @@ def modMetadataProblems = { metadata, String expectedVersion, Map<String, String
     if (metadata.depends?.containsKey("ponder") || metadata.suggests?.get("ponder") != "*") {
         problems.add("Ponder must stay an optional suggestion, never a hard dependency")
     }
+    // Blood - Wathe is required on the client but is a client-only mod: a "depends" entry would stop every dedicated
+    // server without its jar, so it is a suggestion here and the client entrypoint checks it
+    // (client.health.condition.WatheBloodRequirement).
+    // Blood - Wathe 在客户端为必需，但它是仅客户端模组：写成 "depends" 会让所有没装其 jar 的专用服务器无法启动，因此这里只是
+    // suggests，由客户端入口检查（client.health.condition.WatheBloodRequirement）。
+    if (["depends", "recommends"].any { metadata.get(it)?.containsKey("wathe_blood") } ||
+            metadata.suggests?.get("wathe_blood") != ">=1.1.5") {
+        problems.add("wathe_blood must be suggested as >=1.1.5 and never a depends or recommends entry")
+    }
 
     def provides = (metadata.provides ?: []).collect { it.toString() }
     providedLegacyIds.each { modId ->
@@ -322,15 +331,14 @@ def requiredRuntimeClasses = ([
         "dev/caecorthus/sparkdlc/client/replay/ReplayScreen.class",
         "dev/caecorthus/sparkdlc/inventory/LimitedInventoryRows.class",
         "dev/caecorthus/sparkdlc/inventory/LimitedInventoryScope.class",
+        "dev/caecorthus/sparkdlc/inventory/LimitedInventoryDelivery.class",
         "dev/caecorthus/sparkdlc/mixin/inventory/PlayerInventoryRowOrderMixin.class",
         "dev/caecorthus/sparkdlc/mixin/inventory/ShopEntrySecondRowMixin.class",
         "dev/caecorthus/sparkdlc/mixin/inventory/ScreenHandlerPsychoSecondRowMixin.class",
         "dev/caecorthus/sparkdlc/client/inventory/LimitedInventorySecondRow.class",
         "dev/caecorthus/sparkdlc/client/inventory/LimitedInventorySecondRow\$Bounds.class",
-        "dev/caecorthus/sparkdlc/client/inventory/SecondRowPalette.class",
-        "dev/caecorthus/sparkdlc/client/inventory/SecondRowTexture.class",
         "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedHandledScreenSecondRowMixin.class",
-        "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenSecondRowMixin.class",
+        "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenPanelMixin.class",
         "dev/caecorthus/sparkdlc/round/antifastround/AntiFastRound.class",
         "dev/caecorthus/sparkdlc/round/antifastround/AntiFastRoundRules.class",
         "dev/caecorthus/sparkdlc/round/antifastround/AntiFastRoundGuards.class",
@@ -443,7 +451,12 @@ def retiredClasses = [
         "dev/caecorthus/sparkdlc/faction/FactionRoundEndTextRules.class",
         "dev/caecorthus/sparkdlc/faction/GameSettingsCommandRules.class",
         "dev/caecorthus/sparkdlc/command/SparkFactionAdminCommands.class",
-        "dev/caecorthus/sparkdlc/util/SparkFactionPermissions.class"
+        "dev/caecorthus/sparkdlc/util/SparkFactionPermissions.class",
+        // The blue second-row recolour of Wathe's strip and the mixin that drew it, replaced by the 背包 panel of the
+        // inventory screen (ExpressUi, InventoryPanelPainter). / 蓝色第二行重着色及绘制它的 mixin，已由背包面板取代。
+        "dev/caecorthus/sparkdlc/client/inventory/SecondRowPalette.class",
+        "dev/caecorthus/sparkdlc/client/inventory/SecondRowTexture.class",
+        "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenSecondRowMixin.class"
 ]
 
 // What the start-up must still do. SparkDLC / SparkDLCClient are the whole start-up, split into private steps (stage 3,
@@ -602,7 +615,8 @@ def requiredMixins = [
                 "compat.noellesroles.NoellesScavengerBodyHideNeutralPerkMixin",
                 "compat.noellesroles.NoellesScavengerBodyTargetNeutralPerkMixin",
                 "inventory.LimitedHandledScreenSecondRowMixin",
-                "inventory.LimitedInventoryScreenSecondRowMixin",
+                "inventory.LimitedInventoryScreenPanelMixin",
+                "inventory.LimitedHandledScreenHoverMixin",
                 "team.NoellesPuppetNameTeamTagMixin",
                 "team.PlayerListHudTeamTagMixin",
                 "team.RoleNameRendererTeamTagMixin"

@@ -5,7 +5,6 @@ import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher.PotionLauncherLoad;
 import dev.caecorthus.sparkdlc.util.GiveCommandDropScope;
 import dev.caecorthus.sparkdlc.util.OffMatchUse;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
@@ -21,11 +20,13 @@ import java.util.function.IntPredicate;
 
 /**
  * Grants the bound launcher. Idempotent: called on role assignment (forced roles and Bewitched promotion) and again
- * from the accomplice pool's post-promotion hook; the lifecycle sweep also calls it for every living gunner.
+ * from the accomplice pool's post-promotion hook; the lifecycle sweep also calls it for every living gunner, and for
+ * nobody else (owner 2026-11-30: a living holder of another role keeps its copies untouched).
  * Server-authoritative; it never creates item entities and never routes the launcher through vanilla give/offer paths,
  * so every placement is an explicit slot write.
  * 发放绑定的炮筒。幂等：在职业分配时（强制指定职业与魔化使晋升）调用，并在共犯池的晋升完成钩子里再调用一次；
- * 生命周期清扫也会对每名存活药炮手调用。由服务端裁定；从不生成物品实体，也从不经由原版给予/放入路径放置炮筒，
+ * 生命周期清扫也会对每名存活药炮手调用，且不对其他任何人调用（所有者 2026-11-30：其他职业的存活持有者，其物品完全不动）。
+ * 由服务端裁定；从不生成物品实体，也从不经由原版给予/放入路径放置炮筒，
  * 每次放置都是显式的栏位写入。
  */
 public final class PotionGunnerLoadoutService {
@@ -34,20 +35,6 @@ public final class PotionGunnerLoadoutService {
     static final int CURSOR = -2;
 
     private PotionGunnerLoadoutService() {
-    }
-
-    /**
-     * Side-agnostic holder test: a living, playing, exact Potion Gunner. Spectator mode does not count against it, so
-     * a gunner swallowed by the NoellesRoles Taotie keeps the launcher and shells (Time Stealer rule). It scopes the
-     * in-match bound-item rules only; use never checks it ({@link #mayLoad}, {@code PotionLauncherFireService}).
-     * 两端通用的持有者判定：存活、在对局中且职业恰为药炮手。旁观模式不影响判定，因此被 NoellesRoles 饕餮吞下的
-     * 药炮手保留炮筒与炮弹（与窃时者规则一致）。它只界定对局内的绑定物品规则；使用从不检查它（{@link #mayLoad}、
-     * {@code PotionLauncherFireService}）。
-     */
-    public static boolean mayHold(@Nullable PlayerEntity player) {
-        return player != null
-                && PotionGunnerRules.isPotionGunner(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
-                && GameFunctions.isPlayerPlayingAndAlive(player);
     }
 
     /**
@@ -68,14 +55,17 @@ public final class PotionGunnerLoadoutService {
     }
 
     /**
-     * Whether a living player's refused drop goes back into their inventory: a holder ({@link #mayHold}), or a free
-     * holder whom the bound-item rules do not bind (owner rule 2026-10-04, {@link OffMatchUse#isMatchParticipant}).
-     * Any other participant's copy is destroyed; the sweep strips them anyway.
-     * 存活玩家被拒绝的丢弃是否放回其背包：持有者（{@link #mayHold}），或不受绑定物品规则约束的自由持有者（所有者规则
-     * 2026-10-04，{@link OffMatchUse#isMatchParticipant}）。其他参与者的副本直接销毁；清扫本来也会收走。
+     * Whether a living player's refused drop goes back into their inventory: a free holder whom the bound-item rules
+     * do not bind (owner rule 2026-10-04, {@link OffMatchUse#isMatchParticipant}), or a playing, living participant of
+     * any role (owner 2026-11-30: the items are bound to the holder's life, never to the role). Only the copy of a
+     * participant who is not playing and alive is destroyed; the sweep strips that one anyway
+     * ({@code PotionGunnerLifecycle.sweepAction}).
+     * 存活玩家被拒绝的丢弃是否放回其背包：不受绑定物品规则约束的自由持有者（所有者规则 2026-10-04，
+     * {@link OffMatchUse#isMatchParticipant}），或任何职业的在局存活参与者（所有者 2026-11-30：物品只绑定持有者的生命，从不
+     * 绑定职业）。只有不在局或已死亡的参与者的副本会被销毁；清扫本来也会收走（{@code PotionGunnerLifecycle.sweepAction}）。
      */
-    static boolean keepsRefusedDrop(boolean matchParticipant, boolean holder) {
-        return holder || !matchParticipant;
+    static boolean keepsRefusedDrop(boolean matchParticipant, boolean playingAndAlive) {
+        return !matchParticipant || playingAndAlive;
     }
 
     /**
@@ -168,9 +158,10 @@ public final class PotionGunnerLoadoutService {
 
     /**
      * Removes every launcher and shell from inventory 0..40, the cursor, and every open handler slot (crafting grid or
-     * foreign container included). Used for anyone who may not hold them, and on death, reset, and finalize.
-     * 从背包 0..40、光标及已打开界面的所有栏位（含合成格与外部容器）移除所有炮筒与炮弹。用于不可持有者，以及死亡、
-     * 重置与局末。
+     * foreign container included). Used on death, reset and finalize, and by the sweep for a participant who is not
+     * alive; never because of the holder's role (owner 2026-11-30).
+     * 从背包 0..40、光标及已打开界面的所有栏位（含合成格与外部容器）移除所有炮筒与炮弹。用于死亡、重置与局末，以及清扫中
+     * 未存活的参与者；从不因持有者的职业而收走（所有者 2026-11-30）。
      */
     public static void stripAll(ServerPlayerEntity player) {
         boolean changed = false;
@@ -198,13 +189,14 @@ public final class PotionGunnerLoadoutService {
     /**
      * Called at the HEAD of the player drop method on both sides; true cancels the drop, so a bound item never becomes
      * an item entity. Move semantics on the server: the passed stack is emptied first (some callers already removed it
-     * from its slot, others still reference it), then a copy is re-inserted for a living holder or a living free holder
-     * ({@link #keepsRefusedDrop}) — a launcher keeps its loaded shell — and destroyed for anyone else, who is stripped
-     * anyway. On the client only the prediction is cancelled; the server decides.
+     * from its slot, others still reference it), then a copy is re-inserted for a living free holder or a living
+     * participant of any role ({@link #keepsRefusedDrop}) — a launcher keeps its loaded shell — and destroyed for a
+     * participant who is not alive, who is stripped anyway. On the client only the prediction is cancelled; the server
+     * decides.
      * 在双端的玩家丢弃方法 HEAD 处调用；返回 true 即取消丢弃，因此绑定物品永不成为物品实体。服务端采用移动语义：先清空
-     * 传入的物品堆（有些调用方已把它移出栏位，另一些仍在栏位中引用它），再为存活的持有者或存活的自由持有者重新放回一份副本
-     * （{@link #keepsRefusedDrop}；炮筒保留已装填的炮弹），其他人则直接销毁（他们本来就会被收走）。客户端只取消预测，
-     * 由服务端裁定。
+     * 传入的物品堆（有些调用方已把它移出栏位，另一些仍在栏位中引用它），再为存活的自由持有者或任何职业的存活参与者重新放回
+     * 一份副本（{@link #keepsRefusedDrop}；炮筒保留已装填的炮弹），未存活的参与者则直接销毁（他们本来就会被收走）。
+     * 客户端只取消预测，由服务端裁定。
      * Exception: vanilla {@code /give}'s cosmetic count-1 copy ({@link GiveCommandDropScope}) is only cancelled, never
      * restored or emptied, so a give yields exactly the requested count and its success message keeps the item name.
      * 例外：原版 {@code /give} 的装饰性数量为 1 的副本（{@link GiveCommandDropScope}）只取消丢弃，既不放回也不清空，
@@ -221,7 +213,8 @@ public final class PotionGunnerLoadoutService {
             ItemStack copy = stack.copy();
             stack.setCount(0);
             if (serverPlayer.isAlive()
-                    && keepsRefusedDrop(OffMatchUse.isMatchParticipant(serverPlayer), mayHold(serverPlayer))) {
+                    && keepsRefusedDrop(OffMatchUse.isMatchParticipant(serverPlayer),
+                    GameFunctions.isPlayerPlayingAndAlive(serverPlayer))) {
                 // Hotbar first, then hidden main slots; whatever still does not fit goes back into the passed stack, so
                 // a caller that still holds it in a slot keeps it there instead of losing it.
                 // 先快捷栏，后隐藏主背包；仍放不下的部分放回传入的物品堆，仍在栏位中引用它的调用方因此原样保留，而不会丢失。

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.commander;
 
 import dev.caecorthus.sparkdlc.item.m67.M67ShopService;
+import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
@@ -31,6 +32,9 @@ public final class CommanderShop {
         // The M67 is appended after every shop listener, so the Commander opts out through its hook; he keeps only
         // Wathe's grenade. / M67 在所有商店监听器之后追加，指挥官因此通过其钩子退出；他只保留 Wathe 的手雷。
         M67ShopService.registerExclusion(CommanderRole::isCommander);
+        // The static rope deployer (every killer) sits before the last-killer rows, so every index stays put when they
+        // appear. / 包芯静力绳放置器（所有杀手）排在最后杀手条目之前，它们出现时所有下标保持不变。
+        StaticRopeService.registerLateRows(CommanderRole::isCommander, LAST_KILLER_ENTRIES);
         // Last-killer revolver cut and psycho cap, on ordinary cooldown writes only (exact writes keep their length).
         // 最后杀手的左轮缩短与疯魔上限，只作用于普通冷却写入（精确写入保持原时长）。
         SparkTraitsApi.registerItemCooldownModifier(CommanderShop::weaponCooldown);

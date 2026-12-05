@@ -37,7 +37,13 @@ import java.util.UUID;
  * 教授试剂的服务端中心逻辑。
  *
  * <p>所有入口都必须走这里：右键、背包远程投喂和未来可能的命令/调试入口。
- * 这样“只有存活教授能用”“目标必须存活”“回放事件怎么写”等规则只维护一份。</p>
+ * 这样“只有存活的持有者能用”“目标必须存活”“回放事件怎么写”等规则只维护一份。</p>
+ *
+ * <p>Owner 2026-11-30: use never reads the role. Whoever holds a serum can feed it by hand ({@link #useHeldSerum},
+ * {@link #useHeldSerumOnTarget}). The backpack remote feed ({@link #tryRemoteFeed}) is not a use of the held item but
+ * the Professor's own skill, with its own cooldown, shop refresh and backpack row, and stays with the role.
+ * owner 2026-11-30：使用从不读取身份。谁持有试剂谁就能手持投喂（{@link #useHeldSerum}、{@link #useHeldSerumOnTarget}）。
+ * 背包远程投喂（{@link #tryRemoteFeed}）不是对手持物品的使用，而是教授自己的技能，有独立的冷却、商店刷新与背包栏，仍只属于该身份。</p>
  */
 public final class ProfessorSerumService {
     /**
@@ -115,7 +121,7 @@ public final class ProfessorSerumService {
         if (targetUuid == null || type == null) {
             return;
         }
-        if (!canUseSerum(professor)) {
+        if (!canRemoteFeed(professor)) {
             return;
         }
 
@@ -146,12 +152,30 @@ public final class ProfessorSerumService {
         );
     }
 
+    /**
+     * Hand-use gate of a held serum: a living, in-round, survival holder who is not swallowed. Owner 2026-11-30: use
+     * never reads the role (nor the Coroner's disguise), so a serum works for whoever holds it.
+     * 手持试剂的使用判定：存活、在局内、处于生存模式且未被吞噬的持有者。owner 2026-11-30：使用从不读取身份（也不读取验尸官的伪装），
+     * 谁持有试剂谁就能用。
+     */
     public static boolean canUseSerum(ServerPlayerEntity player) {
-        GameWorldComponent gameWorld = GameWorldComponent.KEY.get(player.getWorld());
-        return (ProfessorSerumRules.isProfessor(gameWorld.getRole(player)) || CoronerService.hasProfessorDisguise(player))
-                && GameFunctions.isPlayerPlayingAndAlive(player)
+        return GameFunctions.isPlayerPlayingAndAlive(player)
                 && GameFunctions.isPlayerAliveAndSurvival(player)
                 && !SwallowedPlayerComponent.isPlayerSwallowed(player);
+    }
+
+    /**
+     * Gate of the backpack remote feed. That entry is the Professor's skill rather than the item's own use: its row is
+     * drawn only in a Professor's backpack (it shares the place of every other role's backpack row), its cooldown is
+     * the Professor's and the Professor's shop sells its refresh. So it keeps the role test it always had (the
+     * Professor, or a Coroner disguised as one) on top of the holder gate.
+     * 背包远程投喂的判定。该入口是教授的技能，而非物品自身的使用：其按钮栏只画在教授的背包里（与其他身份的背包栏共用同一位置），
+     * 冷却属于教授，刷新由教授商店出售。因此它在持有者判定之上保留一直以来的身份判定（教授，或伪装成教授的验尸官）。
+     */
+    private static boolean canRemoteFeed(ServerPlayerEntity player) {
+        GameWorldComponent gameWorld = GameWorldComponent.KEY.get(player.getWorld());
+        return (ProfessorSerumRules.isProfessor(gameWorld.getRole(player)) || CoronerService.hasProfessorDisguise(player))
+                && canUseSerum(player);
     }
 
     public static boolean isValidFeedTarget(@Nullable ServerPlayerEntity target) {

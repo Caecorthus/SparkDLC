@@ -1,0 +1,542 @@
+// verifyDamageModeParity: both damage modes go through one protocol (owner 2026-12-03, "防止这种状况的发生").
+//
+// An attack is described once and answered once: a weapon hurts through `attack.api.Attacks.strike`, a protection is
+// one rule in `attack.api.Protections`, and its classic kill hook is a one-line `ClassicProtection` adapter. This task
+// checks that on the remapped jar, so a hook or a kill added later (an upstream merge included) cannot skip one mode:
+//   kill-hooks    Every mixin injector on Wathe's `GameFunctions.killPlayer`, every mixin injector on a listener that
+//                 NoellesRoles registers on `KillPlayer.BEFORE` / `KillPlayer.AFTER` / `ShouldPiercePsychoArmour` (read
+//                 from the pinned NoellesRoles jar), and every class that registers such a listener itself is listed
+//                 below. A class listed as a protection or native-layer hook must ask `ClassicProtection` (`cancels` /
+//                 `before` / `pierceNativeLayer` / `nativeLayerHeld`), itself or through one method of the mod outside
+//                 the attack core that does (a native layer's compat class); every other kind says why it is not an
+//                 attack's protection.
+//   direct-kills  Every class outside the attack core and the health feature that calls `GameFunctions.killPlayer`
+//                 is listed with the reason its kill is not an attack (an attack goes through `Attacks.strike`; the kill
+//                 Runnable handed to it is listed as such).
+//   landing       Nothing outside the attack core and the health feature lands a pool hit or asks the old mode gates,
+//                 except the calls listed in `landingExceptions`, each with its reason.
+// Every table is exact: an entry whose class no longer does what it is listed for fails the task, so the lists stay
+// true. A new entry is added deliberately, with its reason.
+//
+// verifyDamageModeParity：两种伤害模式走同一套协议（所有者 2026-12-03，「防止这种状况的发生」）。
+// 一次攻击只描述一次、只作答一次：武器经 `attack.api.Attacks.strike` 造成伤害，保护是 `attack.api.Protections` 中的一条规则，
+// 其原模式击杀钩子是一行 `ClassicProtection` 适配。本任务在重映射后的 jar 上检查这一点，使之后新增的钩子或击杀（包括上游合并
+// 进来的）无法漏掉其中一种模式：
+//   kill-hooks    Wathe `GameFunctions.killPlayer` 上的每个 mixin 注入、NoellesRoles 注册在 `KillPlayer.BEFORE` / `KillPlayer.AFTER` /
+//                 `ShouldPiercePsychoArmour` 上的监听（从固定版本的 NoellesRoles jar 读出）上的每个 mixin 注入，以及自己注册这类
+//                 监听的每个类，都列在下方。列为 protection 或 native-layer 钩子的类必须询问 `ClassicProtection`（`cancels` /
+//                 `before` / `pierceNativeLayer` / `nativeLayerHeld`），可以直接询问，也可以经由攻击核心之外、本身询问它的一个
+//                 本模组方法（原生护盾层的兼容类）；其余类别各自说明为何不是攻击的保护。
+//   direct-kills  攻击核心与血量功能之外、调用 `GameFunctions.killPlayer` 的每个类都列出其击杀不是攻击的理由（攻击走
+//                 `Attacks.strike`；交给它的击杀 Runnable 照此列出）。
+//   landing       攻击核心与血量功能之外，没有任何代码直接让受击落到血量池或询问旧的模式开关；`landingExceptions` 中列出的
+//                 调用除外，各附理由。
+// 每张表都必须精确：列出的类不再做其被列出的事情时任务失败，因此清单始终属实。新增条目须有意为之，并写明理由。
+
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath "org.ow2.asm:asm-tree:9.9"
+        classpath "org.ow2.asm:asm-analysis:9.9"
+    }
+}
+
+verifySupport.requireSharedAsm(org.objectweb.asm.tree.ClassNode)
+
+def parityJar = verifySupport.remappedModJar
+def parityRoot = verifySupport.rootPath
+def gameFunctions = "dev/doctor4t/wathe/game/GameFunctions"
+def killPlayerEvent = "dev/doctor4t/wathe/api/event/KillPlayer"
+def pierceEvent = "dev/doctor4t/wathe/api/event/ShouldPiercePsychoArmour"
+def fabricEvent = "net/fabricmc/fabric/api/event/Event"
+def noellesMain = "org/agmas/noellesroles/Noellesroles"
+def classicProtection = "dev/caecorthus/sparkdlc/attack/api/ClassicProtection"
+def bodyDamageService = "dev/caecorthus/sparkdlc/health/BodyDamageService"
+// The attack core and the health feature are where landings and the mode decision live.
+// 攻击核心与血量功能是落点与模式判断所在之处。
+def parityHome = ["attack/", "mixin/attack/", "health/", "mixin/health/"]
+// The kinds of a kill hook. "protection" and "native-layer" are checked to ask ClassicProtection; the others are
+// reasons for people to read:
+//   protection     the classic hook of a protection registered in `Protections`.
+//   native-layer   our seam around a layer Wathe or NoellesRoles owns, which spends the attack's pierce budget or
+//                  stands down in the kill of a pool hit.
+//   weapon-pierce  the attacker's side of a native layer: a weapon (or an attack that ignores shields) passes Wathe's
+//                  psycho-armour step or NoellesRoles' layers, decided by the same policy the pool's rule reads
+//                  (`ShouldPiercePsychoArmour`, `CeremonialSwordProtectionPolicy`), so both modes agree; part of the
+//                  attack, not a protection of the victim.
+//   death-saver    answers a death, whatever caused it.
+//   bookkeeping    records, cooldowns, attribution, rewards and punishments after a kill, cleanup of the dead's state,
+//                  and the attack core's own wrap.
+//   not-an-attack  guards or settles a death no attack carries (a linked, forced or terminal role death).
+// 击杀钩子的类别。"protection" 与 "native-layer" 会被检查是否询问 ClassicProtection；其余是写给人看的理由：
+//   protection     在 `Protections` 中登记的保护的原模式钩子。
+//   native-layer   本模组围绕 Wathe 或 NoellesRoles 所拥有的护盾层的接缝，花费这次攻击的穿透额度，或在血量池受击的击杀中让位。
+//   weapon-pierce  原生护盾层的攻击方一侧：某武器（或无视护盾的攻击）通过 Wathe 的疯魔护甲结算点或 NoellesRoles 的护盾层，
+//                  由血量池规则读取的同一策略决定（`ShouldPiercePsychoArmour`、`CeremonialSwordProtectionPolicy`），因此两种模式
+//                  一致；它属于攻击本身，不是受害者的保护。
+//   death-saver    回应一次死亡，无论死因。
+//   bookkeeping    击杀之后的记录、冷却、归属、奖励与惩罚，清理死者状态，以及攻击核心自身的包装。
+//   not-an-attack  拦下或结算任何攻击都不会带有的死亡（连带、强制或终结的职业死亡）。
+def kinds = ["protection", "native-layer", "weapon-pierce", "death-saver", "bookkeeping", "not-an-attack"] as Set
+def adapterKinds = ["protection", "native-layer"] as Set
+
+// Kill hooks: class (relative to the root package) -> [kind, reason]. / 击杀钩子：类（相对根包）-> [类别, 理由]。
+def killHooks = [
+        // Protections: the classic hook of a registered protection, asking it through ClassicProtection.
+        // 保护：已登记保护的原模式钩子，经 ClassicProtection 询问。
+        "mixin/faction/GameFunctionsPlayerAffectMixin"                         : ["protection", "the faction veto (PlayerAffectGuard: rift door, Wraith isolation, ...)"],
+        "mixin/item/rope/GameFunctionsRopeStrangleInterruptMixin"              : ["protection", "the Rope's interrupt of a strangler under attack, an immunity that never voids"],
+        "mixin/role/civilian/bear/RicochetKillPlayerMixin"                     : ["protection", "the Rys-T ricochet, the last shield"],
+        "mixin/role/civilian/bodyguard/BodyguardGearKillGuardMixin"            : ["protection", "the Democracy Shield, the first shield"],
+        "mixin/role/civilian/judge/JudgeKillCompletionMixin"                   : ["protection", "the Judge's sentence; also records the committed kill attempt"],
+        "mixin/role/civilian/knight/GameFunctionsKnightDuelInterferenceMixin"  : ["protection", "the Knight duel's interference; also a bleed-out's interferer and the TAIL follow-up"],
+        "mixin/role/killer/bellringer/GameFunctionsBellRingerShieldMixin"      : ["protection", "the Bell Ringer's earned layer at the psycho-armour step"],
+        "mixin/role/neutral/stowaway/GameFunctionsStowawayShieldMixin"         : ["protection", "the Stowaway bounty's earned shield at the psycho-armour step"],
+        "mixin/role/killer/blackraven/BlackRavenCrowKillLinkMixin"             : ["protection", "the Raven Form kill link: ends a crow-substituted Raven's session, records blast victims; never voids"],
+        "mixin/role/killer/hiro/GameFunctionsHiroReturnMixin"                  : ["protection", "Hiro's Return; also guards her fake-dead victims and commits a victim's feign"],
+        "mixin/role/killer/specter/GameFunctionsSpecterOtherworldTargetMixin"  : ["protection", "the Otherworld target void"],
+        "mixin/role/killer/specter/GameFunctionsSpecterShieldMixin"            : ["protection", "the Otherworld shield at the psycho-armour step"],
+        "mixin/role/neutral/dualfaced/GameFunctionsCurtainShieldMixin"         : ["protection", "the Two-Faced curtain shield at the psycho-armour step"],
+        "mixin/role/neutral/ferryman/GameFunctionsFerrymanPardonMixin"         : ["protection", "the Charon's pardon: holds a lethal attack for its replay"],
+        "mixin/role/neutral/fiend/GameFunctionsFiendImmunityMixin"             : ["protection", "the dormant Fiend's barrier"],
+        "mixin/role/neutral/jester/JesterFakeDeathImmunityMixin"               : ["protection", "the Jester's fake corpse"],
+        "mixin/trait/TraitKillRulesMixin"                                      : ["protection", "Last Escape's window; also the kill-attempt scope and the Conscience reward cut"],
+        "role/civilian/guardianangel/GuardianAngelFeatureService"              : ["protection", "the Guardian Angel's shield (a KillPlayer.BEFORE listener)"],
+        "role/civilian/hanna/HannaFloatService"                                : ["protection", "Hanna's float interrupt (a KillPlayer.BEFORE listener in its own early phase); never voids"],
+        "role/civilian/piggod/PigGodFeatureService"                            : ["protection", "the Pig God's chase freeze; AFTER: a chasing Pig God who kills a civilian dies"],
+        "role/killer/ninja/NinjaFeatureService"                                : ["protection", "the Ninja's parry; AFTER: strips the dead's Ninja gear, pays the dark-kill bounty"],
+        "trait/global/StandsFirmService"                                       : ["protection", "Stands Firm: voids an attack by the victim's own faction"],
+
+        // Native layers: Wathe's psycho armour and NoellesRoles' Iron Man / whiskey spend the attack's one pierce budget.
+        // 原生护盾层：Wathe 的疯魔护甲与 NoellesRoles 的铁人 / 威士忌花费这次攻击唯一的穿透额度。
+        "compat/wathe/WathePsychoArmourCompat"                                 : ["native-layer", "Wathe's psycho armour: its ShouldPiercePsychoArmour answer stands down in a pool kill"],
+        "mixin/role/civilian/usec/GameFunctionsUsecPsychoArmourMixin"          : ["native-layer", "Wathe's psycho armour: the attack's pierce budget strips layers at its armour read"],
+        "mixin/role/civilian/usec/NoellesUsecShieldPierceMixin"                : ["native-layer", "NoellesRoles' Iron Man / whiskey: the attack's pierce budget gets through, a stop is recorded"],
+
+        // Weapon pierce: the attacker's side of a native layer, read the same way by the pool's rule.
+        // 武器穿透：原生护盾层的攻击方一侧，血量池规则以同样方式读取。
+        "item/rope/RopeStrangleService"                                        : ["weapon-pierce", "a strangle ignores shields, so it passes the psycho step; AFTER drops the dead's ropes"],
+        "mixin/item/ceremonialsword/GameFunctionsCeremonialSwordProtectionMixin": ["weapon-pierce", "the Ceremonial Sword spends one psycho layer and passes; swallowed victims leave no body"],
+        "mixin/item/ceremonialsword/NoellesCeremonialSwordProtectionMixin"     : ["weapon-pierce", "the Ceremonial Sword and the Savior's terminal kills spend and skip NoellesRoles' layers"],
+        "mixin/item/rope/NoellesRopeShieldPassMixin"                           : ["weapon-pierce", "a strangle ignores shields, so it passes NoellesRoles' Iron Man and whiskey unspent"],
+        "role/civilian/savior/SaviorLightsaberCombatService"                   : ["weapon-pierce", "the Savior pistol's and lightsaber's reasons pass the psycho step; AFTER: kill sound"],
+
+        // Death-savers: answer a death whatever caused it, in both modes at the kill.
+        // 死亡拯救：回应一次死亡，无论死因，两种模式下都在击杀时。
+        "mixin/item/tofana/GameFunctionsTofanaProtectionMixin"                 : ["death-saver", "Tofana's elixir cancels a committed death by a living killer and queues retaliation"],
+        "mixin/role/civilian/bodyguard/BodyguardKillGuardMixin"                : ["death-saver", "suppresses NoellesRoles' Bodyguard sacrifice during every BEFORE dispatch"],
+        "mixin/role/neutral/cat/GameFunctionsSchrodingersCatMixin"             : ["death-saver", "Schrödinger's Cat takes over any committed death as its spectre"],
+        "mixin/role/neutral/dualfaced/DancerDeathCommitMixin"                  : ["death-saver", "the Dancer's commit: her weapon's kill or its wound's bleed-out becomes a feign"],
+        "mixin/trait/LastEscapeTerminalMixin"                                  : ["death-saver", "Last Escape activates on any non-terminal death"],
+        "mixin/trait/NoellesRolesBodyguardMixin"                               : ["death-saver", "an Impostor Bodyguard takes no NoellesRoles sacrifice for his target"],
+        "mixin/trait/NoellesRolesJesterMomentMixin"                            : ["death-saver", "an Impostor's kill of a Jester starts no NoellesRoles Jester moment (fake death)"],
+        "trait/civilian/jester/JesterTraitService"                             : ["death-saver", "the hidden Jester trait: an innocent's gun kill (or its bleed-out) becomes a fake death"],
+        "trait/lifecycle/TraitGameHooks"                                       : ["death-saver", "Last Stand and Depression answer the death; AFTER: trait records and rewards"],
+
+        // Bookkeeping: after (or around) a kill, never deciding whether it happens.
+        // 记账：在击杀之后（或外围），从不决定击杀是否发生。
+        "event/RoleEvents"                                                     : ["bookkeeping", "on a death: Wraith snapshot, Witch mana and economy, Dominator uses, role state cleared"],
+        "event/RoleKitEvents"                                                  : ["bookkeeping", "on a death: Noisemaker glow, Coroner / Morphling records, role gear removed"],
+        "health/BodyHealthService"                                             : ["bookkeeping", "restores the dead's body-health pool"],
+        "health/condition/BodyConditionService"                                : ["bookkeeping", "clears the dead's body conditions"],
+        "item/ceremonialsword/CeremonialSwordCombatService"                    : ["bookkeeping", "the Ceremonial Sword's cooldown after its kill or its wound's bleed-out"],
+        "item/m16a4/M16A4Service"                                              : ["bookkeeping", "clears the M16A4's pending reload of the dead"],
+        "item/m1903a4/M1903A4Gunplay"                                          : ["bookkeeping", "clears the M1903A4's reload and bolt state of the dead"],
+        "item/noose/NooseService"                                              : ["bookkeeping", "lets the dead's noose victim down, ends the dead placer's nooses"],
+        "mixin/attack/GameFunctionsAttackMixin"                                : ["bookkeeping", "the attack core's outer wrap: opens and closes the classic attack, runs its repeats"],
+        "mixin/faction/FactionLetterAndKillRewardMixin"                        : ["bookkeeping", "pays the faction economy's custom kill reward"],
+        "mixin/record/GameFunctionsKillSnapshotMixin"                          : ["bookkeeping", "snapshots victim and killer for the death record around each kill call"],
+        "mixin/role/GameFunctionsConfirmedRoleKillMixin"                       : ["bookkeeping", "pays confirmed-kill bounties (Specter, Bell Ringer, Commander, Dream, ...)"],
+        "mixin/role/neutral/stowaway/GameFunctionsStowawayRewardMixin"         : ["bookkeeping", "notes a camouflaged Stowaway at the kill and pays the bounty after a confirmed death"],
+        "mixin/role/civilian/coroner/CoronerBodySnapshotMixin"                 : ["bookkeeping", "writes the Coroner's body snapshot and Noisemaker body effects at body spawn"],
+        "mixin/role/civilian/judge/JudgeVoodooQueueMixin"                      : ["bookkeeping", "binds NoellesRoles' pending Voodoo death to the dead Voodoo for the Judge"],
+        "mixin/role/civilian/knight/KnightDerringerReloadMixin"                : ["bookkeeping", "stops Wathe's derringer refill when a Knight kills a good player"],
+        "mixin/role/civilian/savior/GameFunctionsSaviorObservationMixin"       : ["bookkeeping", "samples the Savior's observers once per kill attempt"],
+        "mixin/role/killer/blackraven/GameFunctionsBlackRavenTimeBonusMixin"   : ["bookkeeping", "a dying Black Raven adds no civilian-death round time"],
+        "mixin/role/killer/blackraven/GameFunctionsBlackRavenWalletMixin"      : ["bookkeeping", "routes a disguised Black Raven's kill rewards into its stashed wallet"],
+        "mixin/role/killer/dominator/GameFunctionsForcedShotDeathMixin"        : ["bookkeeping", "settles a running Dominator forced shot (stack back) before death drops"],
+        "mixin/role/killer/magician/MagicianRecordBatKillMixin"                : ["bookkeeping", "records a recording Magician's bat kill for playback"],
+        "mixin/role/killer/timestealer/GameFunctionsTimeStolenClockMixin"      : ["bookkeeping", "the Clock curse's death (time_stolen) adds no civilian-death round time"],
+        "mixin/role/special/wraith/WraithDeathCaptureMixin"                    : ["bookkeeping", "snapshots a dying player's role, faction and traits for a Wraith conversion"],
+        "mixin/trait/NoellesRolesSerialKillerRewardMixin"                      : ["bookkeeping", "a Conscience Serial Killer gets no NoellesRoles target-kill bonus"],
+        "role/civilian/bear/BearLifecycleService"                              : ["bookkeeping", "deletes a dead holder's BEAR items"],
+        "role/civilian/blind/kit/BlindKitWiring"                               : ["bookkeeping", "strips the Blind kit from the dead"],
+        "role/civilian/blind/perception/BlindPerceptionWiring"                 : ["bookkeeping", "marks the Blind's perception targets dirty after a death"],
+        "role/civilian/bodyguard/BodyguardEconomyService"                      : ["bookkeeping", "fines every Bodyguard whose guarded target died"],
+        "role/civilian/controlexpert/ControlExpertFeatureService"              : ["bookkeeping", "releases the Control Expert's stun lock and its effects on the dead"],
+        "role/civilian/detective/DetectiveCombat"                              : ["bookkeeping", "clears a dead Detective's marks and state and takes his bow"],
+        "role/civilian/emma/EmmaLifecycle"                                     : ["bookkeeping", "records Emma's terminal death and clears her state and Speed"],
+        "role/civilian/fisher/FisherLifecycleService"                          : ["bookkeeping", "forgets the dead's tracked pufferfish"],
+        "role/civilian/fisher/spirit/FisherSpiritService"                      : ["bookkeeping", "ends the dead's Glimmerfish window"],
+        "role/civilian/fisher/swordfish/SwordfishStabService"                  : ["bookkeeping", "forgets the dead's qualified Swordfish release"],
+        "role/civilian/fruitvendor/FruitVendorService"                         : ["bookkeeping", "pays the Fruit Vendor for each kill credited to her"],
+        "role/civilian/junker/JunkerService"                                   : ["bookkeeping", "queues the victim's inventory snapshot for the Junker's corpse search"],
+        "role/civilian/knight/KnightKillService"                               : ["bookkeeping", "the Knight dies (小脑) when a good player he pushed off the train falls"],
+        "role/civilian/knight/duel/KnightDuelService"                          : ["bookkeeping", "ends the Knight duel when a duelist dies"],
+        "role/civilian/noa/NoaFeatureService"                                  : ["bookkeeping", "Noa's 小脑 for knifing a good player; the dog portrait slows a killer"],
+        "role/civilian/perfumer/PerfumerRuntime"                               : ["bookkeeping", "promotes the killer's Perfume Essence mark, drops the victim from scent lists"],
+        "role/civilian/prophet/ProphetDeathLedger"                             : ["bookkeeping", "records each death's reason and responsible player for the Prophecy"],
+        "role/civilian/prophet/ProphetNecrologyLoadoutService"                 : ["bookkeeping", "deletes every Necrology a dead player carries"],
+        "role/civilian/recruit/RecruitRuntime"                                 : ["bookkeeping", "the Recruit's knife-kill sanity cost; 小脑 for knifing or pushing off a good player"],
+        "role/civilian/saint/SaintFeatureService"                              : ["bookkeeping", "captures a dead Saint's coins and burns her killer with Hellfire for them"],
+        "role/civilian/saint/flash/HolyFlashFeatureService"                    : ["bookkeeping", "strips a dead holder's Holy Flashes and clears their flash state"],
+        "role/civilian/savior/SaviorDomainService"                             : ["bookkeeping", "clears a dead Savior's domain state"],
+        "role/civilian/savior/SaviorLoadoutService"                            : ["bookkeeping", "strips the dead's Savior pistols and lightsabers, forgets grant and cooldowns"],
+        "role/civilian/savior/SaviorObservationService"                        : ["bookkeeping", "cuts the cooldowns of Saviors who saw another player's kill"],
+        "role/civilian/seeker/SeekerLifecycleService"                          : ["bookkeeping", "ends a dead Seeker's remote session and cleans up his devices"],
+        "role/civilian/seeker/taotie/SeekerTaotieService"                      : ["bookkeeping", "returns the Seeker cars a dead Taotie had swallowed"],
+        "role/civilian/sherry/SherryBadgeService"                              : ["bookkeeping", "givers of a dead holder's badge get the note and track the killer"],
+        "role/civilian/tarotreader/TarotReaderFeatureService"                  : ["bookkeeping", "clears the dead's tarot selection session"],
+        "role/civilian/timekeeper/TimekeeperWatchService"                      : ["bookkeeping", "pays living Timekeepers coins for each death"],
+        "role/civilian/usec/UsecLifecycleService"                              : ["bookkeeping", "strips USEC gear from the dead, drops one revolver per USEC death"],
+        "role/civilian/vendetta/VendettaTerminalService"                       : ["bookkeeping", "ends a Vendetta's revenge when her bound killer dies"],
+        "role/civilian/veteran/VeteranEconomyService"                          : ["bookkeeping", "BEFORE notes a Veteran knife victim's side (never cancels); AFTER pays the reward"],
+        "role/civilian/windspirit/WindSpiritFallRecords"                       : ["bookkeeping", "records a train fall after a Wind Spirit charge hit (achievement)"],
+        "role/civilian/xiake/XiaKe"                                            : ["bookkeeping", "drops a dead XiaKe's revolver, clears the dead's Blade of Justice window"],
+        "role/jiahao/sphinxhao/SphinxHaoFeatureService"                        : ["bookkeeping", "drops the dead from Sphinx Hao's infection map and roar window"],
+        "role/jiahao/sphinxhao/gun/SphinxHaoGunFeatureService"                 : ["bookkeeping", "deletes the dead's copies of the Sphinx Hao gun kit"],
+        "role/killer/bellringer/BellRingerFeatureService"                      : ["bookkeeping", "clears the dead's Bell Echo state and removes their toll bells"],
+        "role/killer/blackraven/BlackRavenFeatureService"                      : ["bookkeeping", "ends the dead's Raven disguise, mark, Feather Blades, ledger and mask"],
+        "role/killer/blackraven/crow/BlackRavenCrowFeatureService"             : ["bookkeeping", "ends the dead's Raven Form session"],
+        "role/killer/blackraven/disguise/BlackRavenStashedDeathDrops"          : ["bookkeeping", "drops the death-drop items in a dead Black Raven's disguise stashes"],
+        "role/killer/hiro/returning/HiroReturnService"                         : ["bookkeeping", "closes Hiro's Return window and starts its cooldown when she really dies"],
+        "role/killer/hiro/returning/HiroVictimFeignService"                    : ["bookkeeping", "drops the camera and corpse of a feign whose victim died anyway"],
+        "role/killer/hiro/witchification/HiroWitchificationService"            : ["bookkeeping", "counts Hiro's kills toward Witchification; ends a dead Hiro's Speed"],
+        "role/killer/hunter/HunterFeatureService"                              : ["bookkeeping", "removes the dead's Hunter loadout, pays the trap placer's reward"],
+        "role/killer/kidnapper/KidnapperDragLifecycle"                         : ["bookkeeping", "releases the corpse the dead player was dragging"],
+        "role/killer/kidnapper/KidnapperKnockoutService"                       : ["bookkeeping", "pays the Kidnapper's controlled-kill reward, resets the victim's control"],
+        "role/killer/natsume/NatsumeService"                                   : ["bookkeeping", "clears the dead's hypnosis, purple tasks, mania and exposed colour"],
+        "role/killer/partyanimal/PartygoerService"                             : ["bookkeeping", "Partygoer brains react to their prey's or rage target's death"],
+        "role/killer/partyanimal/PartygoerTaotieService"                       : ["bookkeeping", "lets a swallowed Partygoer out when its Taotie dies of anything else"],
+        "role/killer/serialkiller/SerialKillerCooldownService"                 : ["bookkeeping", "BEFORE notes the Serial Killer's target (never cancels); AFTER refunds half the cooldowns"],
+        "role/killer/timestealer/TimeStealerFeatureService"                    : ["bookkeeping", "drops the dead's Clock curse, gift watch and bound loadout"],
+        "role/killer/witchmaiden/FocusedFootstepsRuntime"                      : ["bookkeeping", "removes Focused Footsteps from the dead"],
+        "role/killer/witchmaiden/wither/MiniWitherFeatureService"              : ["bookkeeping", "clears the dead's mini-wither state and the Wither Gohei loadout"],
+        "role/neutral/criminalreasoner/CriminalReasonerRuntime"                : ["bookkeeping", "records each death's killer for every Criminal Reasoner"],
+        "role/neutral/dualfaced/DancerFeignService"                            : ["bookkeeping", "a dead Dancer's feigned victims get up; a feigned victim's fake corpse is cleared"],
+        "role/neutral/dualfaced/DualFacedService"                              : ["bookkeeping", "the Two-Faced pair after a death: kill count, avenger turn, oath and anger deaths"],
+        "role/neutral/ferryman/FerrymanFeignService"                           : ["bookkeeping", "a dying gaze-feigner gets the camera back; the fake corpse is discarded"],
+        "role/neutral/ferryman/FerrymanPardonService"                          : ["bookkeeping", "a dead Charon loses his open pardon window and the attack it held"],
+        "role/neutral/fiend/FiendFeignService"                                 : ["bookkeeping", "a dying feigning Fiend: feign state, camera and fake corpse cleared"],
+        "role/neutral/fiend/FiendLifecycleService"                             : ["bookkeeping", "ends the Fiend Moment when the moment Fiend finally dies"],
+        "role/neutral/pathogen/PathogenFeatureService"                         : ["bookkeeping", "ends the dead's Pathogen virus carrying"],
+        "role/neutral/shadowjester/ShadowJesterShowdownService"                : ["bookkeeping", "starts or clears the Shadow Jester showdown as killers and jesters die"],
+        "role/neutral/taotie/TaotieHeadFeatureService"                         : ["bookkeeping", "clears the dead's Taotie head daze"],
+        "role/neutral/vulture/VultureSkateboardService"                        : ["bookkeeping", "ends a dead rider's skateboard ride"],
+        "role/neutral/vulture/VultureSuperCurseService"                        : ["bookkeeping", "cuts a dying Vulture's Super Curse sound and plays its death scream"],
+        "role/witch/abysslistener/loadout/AbyssListenerLoadout"                : ["bookkeeping", "removes the Abyss Listener gun from a dead holder"],
+        "role/witch/abysslistener/zone/DeepDarkZoneStandingService"            : ["bookkeeping", "ends the dead's Deep Dark zone exposure"],
+        "role/witch/grandwitch/GrandWitchFeatureService"                       : ["bookkeeping", "the Witch Factor passes from a dead holder to a valid killer"],
+        "role/witch/potiongunner/PotionGunnerLifecycle"                        : ["bookkeeping", "strips the Potion Launcher and shells from a dead holder"],
+        "role/witch/potiongunner/shell/effect/PotionShellBurn"                 : ["bookkeeping", "closes the dead's TR-shell burn window and puts the fire out"],
+        "role/witch/riftwalker/session/RiftSessionLifecycle"                   : ["bookkeeping", "force-exits a dying player's Rift Gate session"],
+
+        // Not an attack: a death no attack carries (NoellesRoles' Voodoo linked death and assassination, forced role
+        // deaths, terminals). / 不是攻击：任何攻击都不会带有的死亡（NoellesRoles 的巫毒连带死亡与刺杀、强制的职业死亡、终结死亡）。
+        "mixin/role/civilian/emma/EmmaBacklashDeathMixin"                      : ["not-an-attack", "Emma's killer-less forced backlash death skips every KillPlayer.BEFORE listener"],
+        "mixin/role/civilian/saint/GameFunctionsSaintGunShotMixin"             : ["not-an-attack", "the Saint's shot never kills: its kill call roots and lights the victim (kept off the pool)"],
+        "mixin/role/civilian/saint/GameFunctionsSaintProtectionMixin"          : ["not-an-attack", "the Saint refuses NoellesRoles' Voodoo linked death"],
+        "mixin/role/civilian/undercover/UndercoverAssassinKillGuardMixin"      : ["not-an-attack", "a stage-2 Undercover survives NoellesRoles' assassination, its own outright kill call in both modes"],
+        "mixin/role/civilian/vendetta/VendettaTerminalKillMixin"               : ["not-an-attack", "a Wathe-dead Vendetta's terminal settlement; pauses an offline bound killer's ESCAPED"],
+        "mixin/role/civilian/xiake/XiaKeExecutionMixin"                        : ["not-an-attack", "XiaKe's killer-less forced execution skips every KillPlayer.BEFORE listener"],
+        "mixin/role/killer/dominator/GameFunctionsForcedShotProtectionMixin"   : ["not-an-attack", "spares the shooter Wathe's shot_innocent punishment during a Dominator forced shot"],
+        "mixin/role/killer/witchmaiden/GameFunctionsWitchMaidenVoodooMixin"    : ["not-an-attack", "the Witch Maiden refuses NoellesRoles' Voodoo linked death"],
+        "mixin/role/witch/grandwitch/GameFunctionsGrandWitchVoodooMixin"       : ["not-an-attack", "the Grand Witch refuses NoellesRoles' Voodoo linked death"],
+        "role/witch/WitchFactionProtectionPolicy"                              : ["not-an-attack", "the Grand Witch refuses NoellesRoles' Voodoo linked death (its BEFORE twin)"],
+]
+
+// Direct kills outside the attack core and the health feature: class -> reason. / 攻击核心与血量功能之外的直接击杀。
+def directKills = [
+        // A strike's own kill: the Runnable handed to Attacks.strike (or to a helper that hands it on) is the attack's
+        // classic landing. / 一次出手自身的击杀：交给 Attacks.strike（或转交给它的辅助方法）的 Runnable 是这次攻击的原模式落点。
+        "entity/M67GrenadeEntity"                                              : "the M67 blast's kill passed into Attacks.strike (BlastVictims.settle)",
+        "entity/NinjaShurikenEntity"                                           : "the shuriken's kill passed into Attacks.strike",
+        "item/ceremonialsword/CeremonialSwordCombatService"                    : "the Ceremonial Sword's kill passed into Attacks.strike (BladeStrike.strike)",
+        "item/m1903a4/M1903A4Combat"                                           : "the M1903A4 round's kill passed into Attacks.strike",
+        "item/ninja/NinjaKnifeItem"                                            : "the kunai stab's kill passed into Attacks.strike (BladeStrike.Stab)",
+        "item/noose/NooseService"                                              : "the Noose's kill passed into Attacks.strike (NooseService.strike)",
+        "item/rope/RopeStrangleService"                                        : "the strangle's kill passed into Attacks.strike (RopeStrangleService.strike)",
+        "mixin/item/bat/PlayerEntityBatBodyHitMixin"                           : "the charged Wathe bat's kill passed into Attacks.strike (WatheBat.strike)",
+        "mixin/role/killer/silencer/SilencerBatAttackMixin"                    : "the Silencer's quiet bat kill passed into Attacks.strike (WatheBat.strike)",
+        "role/civilian/knight/CrossSwordStabService"                           : "the Cross Sword stab's kill passed into Attacks.strike (BladeStrike.stab)",
+        "role/civilian/vendetta/VendettaKnifeService"                          : "the Vendetta knife's kill passed into Attacks.strike (BladeStrike.stab)",
+        "role/killer/natsume/NatsumeFangsService"                              : "Natsume's Book Fangs kill passed into Attacks.strike",
+        "role/killer/natsume/NatsumeMischiefPencilEntity"                      : "the Mischief pencil's kill passed into Attacks.strike",
+        "role/civilian/xiake/XiaKe"                                            : "both Blade of Justice kills passed into Attacks.strike",
+        "role/jiahao/sphinxhao/gun/SphinxHaoGunService"                        : "the Sphinx Hao gun's kill passed into Attacks.strike",
+        "role/killer/bandit/BanditRevolverShotService"                         : "the Bandit revolver's kill passed into Attacks.strike",
+        "role/killer/blackraven/BlackRavenMarkRuntime"                         : "the Feather Blade mark's kill passed into Attacks.strike (outright in both modes until the owner gives it pool damage)",
+        "role/killer/bomber/drone/DroneCombatService"                          : "the drone blast's kill passed into Attacks.strike (BlastVictims.settle)",
+        "role/killer/dream/DreamRole"                                          : "the Dream bow's and axe's kills passed into Attacks.strike",
+        "role/killer/hunter/DoubleBarrelShotgunItem"                           : "the double-barrel shotgun's kill passed into Attacks.strike",
+        "role/killer/magician/MagicianPlaybackActionExecutor"                  : "replayed knife and bat kills passed into Attacks.strike (BladeStrike)",
+        "role/killer/serialkiller/SerialPistolShotService"                     : "the Serial Killer pistol's kill passed into Attacks.strike",
+        "role/killer/silencer/SilencerKnifeService"                            : "the Silencer's quiet stab kill passed into Attacks.strike (WatheKnife.stab)",
+        "role/killer/specter/SpecterPeachwoodService"                          : "each Peachwood Sword cut's kill passed into Attacks.strike",
+        "role/killer/witchmaiden/wither/MiniWitherSkullEntity"                 : "the wither skull's kill passed into Attacks.strike",
+        "role/neutral/murderouswitch/deathray/MurderousWitchDeathRayService"   : "the death ray's kill passed into Attacks.strike",
+        "role/witch/potiongunner/launcher/PotionBackblastService"              : "the Potion Launcher backblast's kill passed into Attacks.strike",
+        "role/witch/potiongunner/shell/effect/TrShellEffect"                   : "the TR shell blast's kill passed into Attacks.strike (BlastBodyRays.strike)",
+
+        // A strike's kill plus the punishment of the attacker. / 一次出手的击杀，加上对攻击者的惩罚。
+        "role/civilian/apprentice/abilities/mightyforce/MightyForceCombatService": "the kill passed into Attacks.strike (BladeStrike.strike); a misfire kills its user",
+        "role/civilian/detective/DetectiveCombat"                              : "the bow's kill passed into Attacks.strike; the shame rule kills the shooter",
+        "role/civilian/fisher/swordfish/SwordfishStabService"                  : "the stab's kill passed into Attacks.strike (BladeStrike.stab); friendly fire kills its user",
+        "role/civilian/savior/SaviorLightsaberCombatService"                   : "the lightsaber's kill passed into Attacks.strike; punishSword kills an innocent's wielder",
+        "role/civilian/savior/SaviorPistolService"                             : "the pistol's kill passed into Attacks.strike; backfire and punish kill the shooter",
+        "role/civilian/undercover/UndercoverTomahawkService"                   : "the tomahawk's kill passed into Attacks.strike (BladeStrike.strike); its 小脑 kills the swinger",
+        "role/civilian/usec/UsecFirePunishment"                                : "the AXMC round's kill passed into Attacks.strike; KILL_SHOOTER kills the shooter",
+        "role/civilian/veteran/VeteranKnifeService"                            : "Veteran and Coroner knife kills passed into Attacks.strike (WatheKnife.stab); the Veteran's 小脑",
+        "role/killer/partyanimal/PartygoerBite"                                : "a bite's kill passed into Attacks.strike; the meal's last bite is a forced rule death",
+        "trait/civilian/police/VigilanteVeteranTraitService"                   : "the Wathe gun's kill passed into Attacks.strike; backfire and Niko's repeat shot kill the shooter",
+
+        // Punishing the attacker: the one who attacked dies for it. / 惩罚攻击者：发起攻击的人为此而死。
+        "faction/gun/FactionGunPunishmentAdapter"                              : "punishing the shooter: a custom faction's KILL_SHOOTER for shooting an innocent",
+        "item/gun/WatheGunPunishments"                                         : "punishing the shooter: the held backfire for shooting an innocent",
+        "item/tofana/TofanaProtectionService"                                  : "punishing the attacker: Tofana's retaliation on whoever killed the holder",
+        "role/civilian/knight/KnightKillService"                               : "punishing the attacker: the Knight dies when a good player he pushed off falls",
+        "role/civilian/knight/duel/KnightDuelInterference"                     : "punishing the attacker: a duel interferer dies; a stolen duel kills the Knight",
+        "role/civilian/noa/NoaKillWatch"                                       : "punishing the attacker: Noa's knife kill of a good player kills Noa (小脑)",
+        "role/civilian/piggod/PigGodFeatureService"                            : "punishing the attacker: a chasing Pig God who kills a civilian dies (小脑)",
+        "role/civilian/recruit/RecruitRuntime"                                 : "punishing the attacker: a Recruit who knifes or pushes off a good player dies (小脑)",
+        "role/killer/blackraven/BlackRavenMarkPunishment"                      : "punishing the attacker: a mark that killed a civilian kills its marker",
+        "role/witch/riftwalker/swapper/RiftSwapperCrushService"                : "punishing the attacker: a Swapper who swaps a Rift occupant is crushed",
+        "trait/effective/EffectiveConsequenceService"                          : "punishing the attacker: a Conscience or Veteran-knife kill of a civilian (小脑)",
+
+        // A role rule forcing a death. / 职业规则强制的死亡。
+        "role/civilian/emma/EmmaTerminalService"                               : "a role rule: Emma's backlash curse kills Emma",
+        "role/civilian/knight/duel/KnightDuelService"                          : "role rules: challenging a good player kills the Knight; the duel timeout kills both",
+        "role/civilian/xiake/XiaKeInquest"                                     : "a role rule: the Inquest executes a correctly named killer (forced, no killer)",
+        "role/killer/bellringer/BellTollService"                               : "a role rule: the bell's toll kills every sub-zero-sanity target (forced, terminal)",
+        "role/killer/natsume/NatsumeService"                                   : "a role rule: a hypnotised victim's mental breakdown, credited to Natsume (forced)",
+        "role/killer/natsume/NatsumeTasks"                                     : "a role rule: Natsume's mania runs out (forced)",
+        "role/killer/partyanimal/PartygoerTaotieService"                       : "a role rule: a Taotie that swallowed a Partygoer is kicked to death (forced)",
+        "role/killer/timestealer/TimeStealerKillService"                       : "a role rule: the Clock curse settles (forced, terminal)",
+        "role/neutral/dualfaced/DancerFeignService"                            : "role rules: Lone Dancer's execution, the oath's linked death, spent anger (forced)",
+        "role/neutral/ferryman/FerrymanFeignService"                           : "a role rule: a Vulture eating a gaze-feigner's fake corpse kills the feigner",
+        "role/neutral/ferryman/FerrymanMomentService"                          : "role rules: the Soul Moment, the Charon and his souls follow each other (forced)",
+        "role/neutral/fiend/FiendFeignService"                                 : "a role rule: a Vulture eating a feigning Fiend's fake corpse kills the Fiend",
+        "trait/civilian/depression/DepressionTraitService"                     : "Depression's breakdown kills its holder; a psycho-bat kill of a civilian kills its user",
+        "trait/civilian/laststand/LastStandFinalMomentService"                 : "a role rule: Last Stand's final moment times out",
+        "trait/effective/EffectiveWinService"                                  : "a role rule: self-realization, Impostors drop dead once no killer is left",
+
+        // Environment, Wathe's own loops, replays of a held kill and stand-ins.
+        // 环境、Wathe 自身的循环、被扣住的击杀的重放与替身。
+        "item/firepoker/FirePokerFallAttributionService"                       : "environment: Wathe's fall-out-of-train kill, credited to the last pusher",
+        "mixin/trait/GrenadeEntityMixin"                                       : "Wathe's own grenade loop (pool bodies were struck ahead by BlastVictims.settleAhead)",
+        "mixin/trait/PlayerMoodComponentMixin"                                 : "Wathe's mental breakdown",
+        "role/civilian/vendetta/VendettaDisconnectService"                     : "a replay of Wathe's held ESCAPED death of a disconnected bound killer",
+        "role/killer/blackraven/crow/BlackRavenCrowSessions"                   : "a stand-in: a lethal hit on a Raven Form crow kills its owner",
+        "role/killer/hiro/returning/HiroVictimFeignService"                    : "a replay of a Hiro victim's held kill when its feign ends",
+        "role/neutral/ferryman/FerrymanPardonService"                          : "a replay of the attack an expired pardon window held",
+        "trait/component/TraitPlayerComponent"                                 : "environment: the Conscience poison runs out",
+        "trait/killer/escape/LastEscapeService"                                : "a replay of Wathe's held disconnect death (escaped) after Last Escape's window",
+]
+
+// Calls outside the attack core and the health feature that land a pool hit or ask the mode gates of BodyDamageService:
+// "class.method" -> reason. / 攻击核心与血量功能之外让受击落到血量池或询问 BodyDamageService 模式开关的调用："类.方法" -> 理由。
+def landingExceptions = [
+        // Vanilla's own raised Democracy Shield stops a vanilla hit before any attack exists; on the pool that block is a
+        // hit the shield took whole (owner 2026-11-30), so a repeat (Second Strike) lands it once more. Health only.
+        // 原版自己举起的民主盾牌在任何攻击存在之前挡下原版受击；在血量池上这次格挡就是盾整个接下的一击（所有者 2026-11-30），
+        // 因此重复规则（二次打击）让它再落一次。仅血量模式。
+        "role/civilian/bodyguard/BodyguardProtectionService.landAfterVanillaBlock": "the Democracy Shield's vanilla block on the pool, repeated by Second Strike",
+]
+
+tasks.register("verifyDamageModeParity") {
+    group = "verification"
+    description = "Checks on the remapped jar that both damage modes go through one protocol: every kill hook is a listed protection adapter or says why it is none, every direct kill says why it is no attack, and only the attack core and the health feature land pool hits."
+    dependsOn parityJar
+    inputs.file(parityJar.flatMap { it.archiveFile })
+    inputs.file(verifySupport.noellesRolesJar)
+
+    doLast {
+        def jarFile = parityJar.get().archiveFile.get().asFile
+        def zip = new java.util.zip.ZipFile(jarFile)
+        def noellesZip = new java.util.zip.ZipFile(verifySupport.noellesRolesJar)
+        def problems = []
+        try {
+            def classes = verifySupport.modClasses(zip).collect { it.substring(parityRoot.length()) }
+            def inHome = { String name -> parityHome.any { name.startsWith(it) } }
+            def hooks = new TreeMap<String, Set<String>>()      // class -> what makes it a kill hook
+            def kills = new TreeSet<String>()                      // classes calling killPlayer outside home
+            def landings = new TreeMap<String, Set<String>>()     // class -> BodyDamageService landings / gates outside home
+            def adapters = new TreeSet<String>()                   // classes asking ClassicProtection
+            def adapterMethods = new HashSet<String>()             // the mod's methods outside home that ask it themselves
+            def modCalls = new TreeMap<String, Set<String>>()     // class -> the mod's methods it calls
+            // The kill listener a GETSTATIC of KillPlayer.BEFORE / AFTER or ShouldPiercePsychoArmour.EVENT may register.
+            // 读取 KillPlayer.BEFORE / AFTER 或 ShouldPiercePsychoArmour.EVENT 的 GETSTATIC 可能注册的击杀监听。
+            def listenerEvent = { insn ->
+                insn instanceof org.objectweb.asm.tree.FieldInsnNode && insn.opcode == org.objectweb.asm.Opcodes.GETSTATIC
+                        && (insn.owner == killPlayerEvent && (insn.name == "BEFORE" || insn.name == "AFTER")
+                        || insn.owner == pierceEvent && insn.name == "EVENT")
+                        ? insn.owner.substring(insn.owner.lastIndexOf('/') + 1) + "." + insn.name : null
+            }
+            // The registration is the first call on the event object after the field is read (`register`, not
+            // `invoker` or `addPhaseOrdering`); a listener built by a call, such as `ClassicProtection.before(id)`,
+            // comes in between. / 注册是读取该字段之后对事件对象的第一次调用（是 `register`，而不是 `invoker` 或
+            // `addPhaseOrdering`）；由调用构造的监听（例如 `ClassicProtection.before(id)`）夹在两者之间。
+            def registration = { List rest ->
+                def call = rest.find { it instanceof org.objectweb.asm.tree.MethodInsnNode && it.owner == fabricEvent }
+                call != null && call.name == "register" ? call : null
+            }
+            // The kill listeners NoellesRoles registers in one of its classes: lambda name -> event. A mixin of ours on
+            // such a lambda is a kill hook as much as one on Wathe's killPlayer.
+            // NoellesRoles 在其某个类中注册的击杀监听：lambda 名称 -> 事件。本模组挂在这类 lambda 上的 mixin 与挂在 Wathe
+            // killPlayer 上的一样是击杀钩子。
+            def upstreamListeners = [:]
+            def listenersOf = { String owner ->
+                upstreamListeners.computeIfAbsent(owner) {
+                    def found = new TreeMap<String, String>()
+                    if (noellesZip.getEntry(owner + ".class") != null) {
+                        verifySupport.readClassNode(noellesZip, owner + ".class").methods.each { method ->
+                            def instructions = method.instructions.toArray() as List
+                            instructions.eachWithIndex { insn, index ->
+                                def event = listenerEvent(insn)
+                                def rest = event == null ? null : instructions.drop(index + 1)
+                                def call = rest == null ? null : registration(rest)
+                                if (call != null) {
+                                    rest.take(rest.indexOf(call)).findAll { it instanceof org.objectweb.asm.tree.InvokeDynamicInsnNode }
+                                            .collectMany { (it.bsmArgs as List) }
+                                            .findAll { it instanceof org.objectweb.asm.Handle && it.owner == owner }
+                                            .each { found[it.name] = event }
+                                }
+                            }
+                        }
+                    }
+                    found
+                }
+            }
+            if (listenersOf(noellesMain).isEmpty()) {
+                problems.add("kill-hooks: found no kill listener NoellesRoles registers in ${noellesMain}; the scan of its listeners no longer works".toString())
+            }
+            def injectorName = { injection -> injection.desc.substring(injection.desc.lastIndexOf('/') + 1, injection.desc.length() - 1) }
+            classes.each { name ->
+                def node = verifySupport.readClassNode(zip, parityRoot + name + ".class")
+                def mixinTargets = [] as Set
+                verifySupport.annotationsOf(node).findAll { it.desc == "Lorg/spongepowered/asm/mixin/Mixin;" }.each { mixin ->
+                    def named = verifySupport.annotationValue(mixin, "targets")
+                    (named instanceof Collection ? named : [named]).findAll { it instanceof String }.each {
+                        mixinTargets.add(it.replace('.', '/'))
+                    }
+                    def types = verifySupport.annotationValue(mixin, "value")
+                    (types instanceof Collection ? types : [types]).findAll { it instanceof org.objectweb.asm.Type }.each {
+                        mixinTargets.add(it.internalName)
+                    }
+                }
+                if (mixinTargets.contains(gameFunctions)) {
+                    node.methods.each { method ->
+                        verifySupport.annotationsOf(method).each { injection ->
+                            if (verifySupport.selectorsOf(injection).any { it.startsWith("killPlayer") }) {
+                                hooks.computeIfAbsent(name) { new TreeSet<String>() }.add("injector " + injectorName(injection))
+                            }
+                        }
+                    }
+                }
+                mixinTargets.findAll { it != gameFunctions }.each { target ->
+                    def listeners = listenersOf(target)
+                    if (!listeners.isEmpty()) {
+                        node.methods.each { method ->
+                            verifySupport.annotationsOf(method).each { injection ->
+                                def wrapped = verifySupport.selectorsOf(injection).collect { selector ->
+                                    listeners.find { lambda, event -> selector == lambda || selector.startsWith(lambda + "(") }
+                                }.find { it != null }
+                                if (wrapped != null) {
+                                    hooks.computeIfAbsent(name) { new TreeSet<String>() }.add("injector " + injectorName(injection)
+                                            + " on " + target.substring(target.lastIndexOf('/') + 1) + "'s " + wrapped.value + " listener")
+                                }
+                            }
+                        }
+                    }
+                }
+                node.methods.each { method ->
+                    def instructions = method.instructions.toArray() as List
+                    instructions.eachWithIndex { insn, index ->
+                        def event = listenerEvent(insn)
+                        if (event != null && registration(instructions.drop(index + 1)) != null) {
+                            hooks.computeIfAbsent(name) { new TreeSet<String>() }.add("listener " + event)
+                        }
+                        if (insn instanceof org.objectweb.asm.tree.MethodInsnNode) {
+                            if (insn.owner == classicProtection) {
+                                adapters.add(name)
+                                if (!inHome(name)) {
+                                    adapterMethods.add(parityRoot + name + "." + method.name + method.desc)
+                                }
+                            }
+                            if (insn.owner.startsWith(parityRoot)) {
+                                modCalls.computeIfAbsent(name) { new HashSet<String>() }.add(insn.owner + "." + insn.name + insn.desc)
+                            }
+                            if (!inHome(name) && insn.owner == gameFunctions && insn.name == "killPlayer") {
+                                kills.add(name)
+                            }
+                            if (!inHome(name) && insn.owner == bodyDamageService
+                                    && (insn.name.startsWith("land") || insn.name == "applies" || insn.name.startsWith("damage"))) {
+                                landings.computeIfAbsent(name) { new TreeSet<String>() }.add(insn.name)
+                            }
+                        }
+                    }
+                }
+            }
+            if (hooks.size() < 10) {
+                problems.add("kill-hooks: the scan found almost no kill hook in ${jarFile.name} (${hooks.keySet()}); it no longer works".toString())
+            }
+            // A hook may ask through ONE method of the mod (outside the attack core) that asks ClassicProtection itself:
+            // the compat class of a native layer holds the loop over the layers. / 钩子可以经由本模组（攻击核心之外）
+            // 一个自身询问 ClassicProtection 的方法来询问：原生护盾层的兼容类持有逐层的循环。
+            modCalls.each { className, called ->
+                if (called.any { adapterMethods.contains(it) }) {
+                    adapters.add(className)
+                }
+            }
+            // A lambda or inner class registered by its outer class counts as the outer class. / 外部类注册的 lambda 或内部类算作外部类。
+            def top = { String n -> n.contains('$') ? n.substring(0, n.indexOf('$')) : n }
+            def hookTops = hooks.keySet().collect { top(it) } as Set
+            def adapterTops = adapters.collect { top(it) } as Set
+
+            killHooks.each { className, entry ->
+                if (!(entry instanceof List) || entry.size() != 2 || !kinds.contains(entry[0]) || !(entry[1] instanceof String) || entry[1].isBlank()) {
+                    problems.add("kill-hooks: ${className} must be [kind, reason] with kind one of ${kinds}".toString())
+                } else if (!hookTops.contains(className)) {
+                    problems.add("kill-hooks: ${className} is listed but hooks no kill any more; remove it".toString())
+                } else if (entry[0] in adapterKinds && !adapterTops.contains(className)) {
+                    problems.add("kill-hooks: ${className} is a ${entry[0]} hook but does not ask ClassicProtection; a protection is written once, as its registered rule".toString())
+                }
+            }
+            (hookTops - killHooks.keySet()).sort().each {
+                problems.add("kill-hooks: ${it} hooks Wathe's kill (${hooks.findAll { k, v -> top(k) == it }.values().flatten().unique().join(', ')}) but is not listed: make it a ClassicProtection adapter of a registered protection, or list it with its kind and reason".toString())
+            }
+            def killTops = kills.collect { top(it) } as Set
+            directKills.each { className, reason ->
+                if (!(reason instanceof String) || reason.isBlank()) {
+                    problems.add("direct-kills: ${className} needs a reason".toString())
+                } else if (!killTops.contains(className)) {
+                    problems.add("direct-kills: ${className} is listed but no longer calls killPlayer; remove it".toString())
+                }
+            }
+            (killTops - directKills.keySet()).sort().each {
+                problems.add("direct-kills: ${it} calls GameFunctions.killPlayer outside the attack core: an attack goes through Attacks.strike; a death that is no attack is listed with its reason".toString())
+            }
+            def landingCalls = new TreeSet<String>()
+            landings.each { className, calls -> calls.each { landingCalls.add(top(className) + "." + it) } }
+            landingExceptions.each { call, reason ->
+                if (!(reason instanceof String) || reason.isBlank()) {
+                    problems.add("landing: ${call} needs a reason".toString())
+                } else if (!landingCalls.contains(call)) {
+                    problems.add("landing: ${call} is listed but no longer called there; remove it".toString())
+                }
+            }
+            (landingCalls - landingExceptions.keySet()).each { call ->
+                def dot = call.lastIndexOf('.')
+                problems.add("landing: ${call.substring(0, dot)} calls BodyDamageService.${call.substring(dot + 1)}; only the attack core and the health feature land pool hits or decide the mode (Attacks.strike / Attacks.landsOnPool)".toString())
+            }
+        } finally {
+            noellesZip.close()
+            zip.close()
+        }
+        if (!problems.isEmpty()) {
+            throw new GradleException("verifyDamageModeParity failed (${problems.size()}):\n  " + problems.join("\n  "))
+        }
+    }
+}

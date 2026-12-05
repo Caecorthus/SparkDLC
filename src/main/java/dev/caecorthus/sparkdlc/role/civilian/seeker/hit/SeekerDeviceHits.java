@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.seeker.hit;
 
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
@@ -522,12 +523,12 @@ public final class SeekerDeviceHits {
     }
 
     /**
-     * Sniper M1903A4 server targeting on bow release, mirroring the Sphinx Hao fist: a nearer breakable device absorbs
+     * Sniper M1903A4 server targeting when it fires, mirroring the Sphinx Hao fist: a nearer breakable device absorbs
      * the round and breaks, so nobody is hit; like the Taser a miss still breaks the nearest device in reach, because
      * every shot spends a round and the rifle's cooldown. A lethal straight hitscan with the fist's parity (the ray
      * stops at the first block): a nearer Partygoer dies, else a nearer drone breaks, and either way null is returned
      * and nobody else is hit; so the rifle calls this entry exactly once per shot with the full 50-block range.
-     * 狙击手 M1903A4 松开蓄力时的服务端目标选择，与狮身豪拳头一致：更近且可打坏的设备吸收子弹并被打坏，不命中任何人；与电击枪
+     * 狙击手 M1903A4 开火时的服务端目标选择，与狮身豪拳头一致：更近且可打坏的设备吸收子弹并被打坏，不命中任何人；与电击枪
      * 相同，未命中时仍会打坏射程内最近的设备，因为每一发都要消耗子弹与步枪冷却。与铁拳同等对待的致命直线即时射线（射线止于
      * 第一个方块）：更近的派对客死亡，否则更近的无人机被击毁，两种情况都返回 null、不再命中任何人；因此步枪每发只以完整的 50 格
      * 射程调用本入口一次。
@@ -826,8 +827,10 @@ public final class SeekerDeviceHits {
                 candidate -> !SeekerDamageRules.isSamePlayer(candidate, thrower)
                         && GameFunctions.isPlayerAliveAndSurvival(candidate)
                         && candidate.canBeHitByProjectile())) {
-            Box box = player.getBoundingBox().expand(player.getTargetingMargin());
-            double distance = SeekerDeviceRaycast.entryDistanceSquared(from, end, box);
+            // Where the projectile meets the player: its vanilla box, or with health mode on its body-part boxes
+            // (PlayerHitVolumes), grown by its targeting margin as vanilla projectiles grow it.
+            // 投射物与玩家相遇处：原版碰撞箱，健康模式开启时为身体部位箱体（PlayerHitVolumes），按其瞄准余量扩大，与原版投射物一致。
+            double distance = PlayerHitVolumes.entrySquared(player, from, end, player.getTargetingMargin());
             if (distance >= 0.0 && distance < nearest) {
                 nearest = distance;
             }
@@ -839,8 +842,13 @@ public final class SeekerDeviceHits {
         return device -> !SeekerDeviceRaycast.isOwnDevice(attacker, device) && mayBreak(attacker, device);
     }
 
+    /**
+     * {@code canHit()} is true for every live Seeker device; only an occupied Noose answers false, so a shot at its
+     * hanged victim never strikes the knot.
+     * 所有存活的搜寻者设备的 {@code canHit()} 都为真；只有吊着人的套绳返回假，因此射向被吊者的攻击不会打中绳结。
+     */
     private static boolean mayBreak(ServerPlayerEntity attacker, SeekerDeviceEntity device) {
-        return SeekerDamageRules.mayBreak(attacker, SeekerDeviceService.findOwner(device),
+        return device.canHit() && SeekerDamageRules.mayBreak(attacker, SeekerDeviceService.findOwner(device),
                 GameWorldComponent.KEY.get(attacker.getWorld()));
     }
 

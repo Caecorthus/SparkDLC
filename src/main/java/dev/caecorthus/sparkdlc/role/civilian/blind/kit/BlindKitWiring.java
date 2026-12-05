@@ -28,12 +28,13 @@ import org.jetbrains.annotations.Nullable;
  * Server wiring of the Blind's kit, economy, shop, blackout exemption and lifecycle. Round start grants in an own
  * {@code ON_FINISH_INITIALIZE} phase after Wathe's default phase, where the Conscience trait's compensation has settled
  * final roles and Wathe has started the match record (the id bound here). The kit and the {@code sparkdlc:blind}
- * state are stripped on role loss, terminal death (not a Last Stand-intercepted one), reset, finalize and disconnect,
- * and by a staggered sweep for anyone who is not a living, playing, exact Blind.
+ * state are stripped on terminal death (not a Last Stand-intercepted one), reset, finalize and disconnect, and by a
+ * staggered sweep for a match participant who is not playing and alive. Owner 2026-12-01: a role change strips
+ * nothing, and a living participant of another role keeps and taps the cane he holds.
  * 盲人道具、经济、商店、停电豁免与生命周期的服务端接线。开局发放位于 Wathe 默认阶段之后的自有 {@code ON_FINISH_INITIALIZE}
- * 阶段：此时良知词条的补偿已确定最终身份，Wathe 也已开始对局记录（此处绑定其 id）。失去职业、终结死亡
- * （非背水一战词条拦截的死亡）、重置、局末与断线时清除道具与 {@code sparkdlc:blind} 状态，并对所有不是存活、
- * 在局的精确盲人的玩家错峰清理。
+ * 阶段：此时良知词条的补偿已确定最终身份，Wathe 也已开始对局记录（此处绑定其 id）。终结死亡（非背水一战词条拦截的死亡）、
+ * 重置、局末与断线时清除道具与 {@code sparkdlc:blind} 状态，并对不在局或已死亡的对局参与者错峰清理。所有者 2026-12-01：
+ * 换职业不收走任何东西，其他职业的存活参与者保留并可敲击手中的盲杖。
  */
 public final class BlindKitWiring {
     static final Identifier FINISH_INITIALIZE_PHASE = SparkDLC.id("blind_finish_initialize");
@@ -56,8 +57,9 @@ public final class BlindKitWiring {
                 BlindLoadoutService.grantRoundStart(serverWorld, game);
             }
         });
-        // Any role change away from the Blind strips the kit at once (BlindLoadoutService.onRoleAssigned).
-        // 任何从盲人转出的职业变化都会立即收回道具（BlindLoadoutService.onRoleAssigned）。
+        // A new Blind is granted at once; a role change away from the Blind strips nothing
+        // (BlindLoadoutService.onRoleAssigned).
+        // 新盲人立即获得发放；从盲人转出的职业变化不收走任何东西（BlindLoadoutService.onRoleAssigned）。
         RoleAssigned.EVENT.register((player, role) -> {
             if (player instanceof ServerPlayerEntity serverPlayer) {
                 BlindLoadoutService.onRoleAssigned(serverPlayer, role);
@@ -107,19 +109,27 @@ public final class BlindKitWiring {
     }
 
     /**
-     * Every server tick: an active Blind gets its upkeep (grant self-heal, one cane in the hotbar, cane re-scan); anyone
-     * else is swept on a staggered 20-tick cadence unless they are a real Blind inside a death intercepted by the Last
-     * Stand trait. Cheap when idle: one role check per player.
-     * 每个服务端 tick：激活的盲人执行维护（发放自愈、快捷栏一根盲杖、盲杖补扫）；其他人按错开的 20 刻节奏清理，
-     * 处于背水一战词条拦截的死亡中的真实盲人除外。空闲时开销很低：每名玩家一次职业判断。
+     * Every server tick: an active Blind gets the role's upkeep (grant self-heal, one cane in the hotbar, cane
+     * re-scan). Anyone else who tapped a cane gets only the re-scan of his running window while he is a living
+     * participant, and is swept on a staggered 20-tick cadence, which strips only a match participant who is not
+     * playing and alive ({@link BlindLoadoutService#stripsStray}). Cheap when idle: one role check and one map lookup
+     * per player.
+     * 每个服务端 tick：激活的盲人执行职业的维护（发放自愈、快捷栏一根盲杖、盲杖补扫）。其他敲击过盲杖的人只要仍是存活参与者，
+     * 就只执行其进行中窗口的补扫，并按错开的 20 刻节奏清扫；清扫只收走不在局或已死亡的对局参与者
+     * （{@link BlindLoadoutService#stripsStray}）。空闲时开销很低：每名玩家一次职业判断与一次映射查询。
      */
     private static void tick(MinecraftServer server) {
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             if (BlindParticipants.isActiveBlind(player)) {
                 BlindLoadoutService.tickHolder(player);
                 BlindCaneService.tickHolder(player);
-            } else if (BlindKitRules.straySweepDue(player.getServerWorld().getTime(), player.getId())
-                    && !BlindLoadoutService.keepsKit(player)) {
+                continue;
+            }
+            if (BlindCaneService.hasWindow(player.getUuid()) && BlindParticipants.isLivingParticipant(player)) {
+                BlindCaneService.tickHolder(player);
+            }
+            if (BlindKitRules.straySweepDue(player.getServerWorld().getTime(), player.getId())
+                    && BlindLoadoutService.stripsStray(player)) {
                 BlindLoadoutService.strip(player);
             }
         }

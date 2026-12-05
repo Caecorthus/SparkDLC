@@ -36,6 +36,14 @@ public final class MiniWitherRules {
     public static final int CRIMSON_LIFETIME_TICKS = (int) Math.ceil(CRIMSON_RANGE / CRIMSON_SPEED);
     public static final int CRIMSON_COOLDOWN_TICKS = GameConstants.getInTicks(0, 15);
     public static final int CRIMSON_MANA_COST = 75;
+    /**
+     * Vanilla damage points a crimson skull deals to the body part it strikes, through the armour over it, where the
+     * body-health pool covers the victim (owner's damage sheet, 2026-11-30: {@code crimson_wither_skull} hit 15, ×10
+     * body points).
+     * 部位血量池覆盖受害者时，赤首经其上护甲对所击中部位造成的原版伤害点数（所有者伤害表，2026-11-30：
+     * {@code crimson_wither_skull} 命中 15，部位伤害为其 10 倍）。
+     */
+    public static final float CRIMSON_SKULL_DAMAGE = 15.0F;
     /** Growth of the rewound volumes the crosshair is tested against (hitscan parity). / 准星检测所用回溯体积的扩大量。 */
     public static final double CRIMSON_AIM_MARGIN = 0.1;
     /** Half the burst cube's edge: the 2x2x2 burst reaches 1 block from its centre. / 2x2x2 爆炸立方体的半边长。 */

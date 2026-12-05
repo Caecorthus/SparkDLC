@@ -9,10 +9,10 @@ import net.minecraft.client.item.ModelPredicateProviderRegistry;
 import net.minecraft.util.Identifier;
 
 /**
- * Stable client contract: the {@code usec_rifle} model predicates the art package's model overrides read.
+ * Stable client contract: the {@code axmc} model predicates the art package's model overrides read.
  * {@code sparkdlc:usec_magazine} is 1 with a magazine attached (empty or not), {@code sparkdlc:usec_suppressor} is
  * 1 with a suppressor fitted; both 0 otherwise. They read only the stack's synced {@link UsecRifleState}.
- * 稳定客户端契约：美术包的模型覆盖读取的 {@code usec_rifle} 模型谓词。装有弹匣（无论是否为空）时
+ * 稳定客户端契约：美术包的模型覆盖读取的 {@code axmc} 模型谓词。装有弹匣（无论是否为空）时
  * {@code sparkdlc:usec_magazine} 为 1，装有消音器时 {@code sparkdlc:usec_suppressor} 为 1，否则均为 0。只读取物品
  * 已同步的 {@link UsecRifleState}。
  * <p>

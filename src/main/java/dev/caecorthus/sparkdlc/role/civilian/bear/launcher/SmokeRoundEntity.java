@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.bear.launcher;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearItems;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearRules;
 import dev.caecorthus.sparkdlc.role.civilian.bear.smoke.SmokeCloudService;
@@ -235,8 +236,9 @@ public class SmokeRoundEntity extends ThrownItemEntity {
         Vec3d impact;
         Vec3d normal;
         if (hitResult instanceof EntityHitResult entityHit) {
-            Box box = entityHit.getEntity().getBoundingBox().expand(PLAYER_HIT_MARGIN);
-            impact = box.raycast(from, from.add(velocity)).orElse(box.contains(from) ? from : box.getCenter());
+            Vec3d end = from.add(velocity);
+            Box box = struckBox(entityHit.getEntity(), from, end);
+            impact = box.raycast(from, end).orElse(box.contains(from) ? from : box.getCenter());
             normal = SmokeRoundFlight.faceNormal(box, impact);
         } else if (hitResult instanceof BlockHitResult blockHit) {
             impact = blockHit.getPos();
@@ -259,6 +261,33 @@ public class SmokeRoundEntity extends ThrownItemEntity {
         bounceNormal = normal;
         bounceVelocity = SmokeRoundFlight.bounce(velocity, normal);
         bouncePoint = impact.add(normal.multiply(SmokeRoundFlight.SURFACE_OFFSET));
+    }
+
+    /**
+     * The box the round struck on {@code entity}, grown by {@link #PLAYER_HIT_MARGIN}: its own box; for a player the
+     * first of its {@link PlayerHitVolumes#current} volumes the path {@code from → end} enters (the vanilla box, or with
+     * health mode on the body-part box vanilla's pick went through, so the round bursts at or bounces off that part
+     * instead of jumping into the vanilla box), else its whole body ({@link PlayerHitVolumes#envelope}).
+     * 榴弹在 {@code entity} 上撞到的箱体，按 {@link #PLAYER_HIT_MARGIN} 扩大：其自身碰撞箱；玩家则取路径 {@code from → end}
+     * 最先进入的 {@link PlayerHitVolumes#current} 体积（原版碰撞箱；健康模式开启时为原版选取所穿过的身体部位箱体，使榴弹在该部位
+     * 爆开或从该部位反弹，而不是跳进原版碰撞箱），否则取其整个身体（{@link PlayerHitVolumes#envelope}）。
+     */
+    private static Box struckBox(Entity entity, Vec3d from, Vec3d end) {
+        if (!(entity instanceof PlayerEntity player)) {
+            return entity.getBoundingBox().expand(PLAYER_HIT_MARGIN);
+        }
+        Box struck = PlayerHitVolumes.envelope(player).expand(PLAYER_HIT_MARGIN);
+        double nearest = Double.POSITIVE_INFINITY;
+        for (Box volume : PlayerHitVolumes.current(player)) {
+            Box grown = volume.expand(PLAYER_HIT_MARGIN);
+            double distance = grown.contains(from) ? 0.0
+                    : grown.raycast(from, end).map(from::squaredDistanceTo).orElse(-1.0);
+            if (distance >= 0.0 && distance < nearest) {
+                nearest = distance;
+                struck = grown;
+            }
+        }
+        return struck;
     }
 
     /**

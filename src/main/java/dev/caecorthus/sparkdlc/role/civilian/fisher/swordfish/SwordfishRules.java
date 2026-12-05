@@ -8,6 +8,7 @@ import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
 
 /** Pure charge, acceptance and effective-faction consequences. / 纯蓄力、命中接纳与有效阵营后果规则。 */
 public final class SwordfishRules {
@@ -50,10 +51,20 @@ public final class SwordfishRules {
     /** Earlier candidates retain exact ties; callers list players before devices.
      * 完全等距时保留先列出的候选；调用方将玩家放在设备之前。 */
     static <T> @Nullable T nearestOnRay(Vec3d start, Vec3d end, Iterable<T> candidates, Function<T, Box> boxOf) {
+        return nearestOnRay(candidates, candidate -> entryDistanceSquared(start, end, boxOf.apply(candidate)));
+    }
+
+    /**
+     * The candidate with the smallest non-negative entry ({@code entryOf}: squared distance, 0 inside, -1 on a miss),
+     * for a caller that measures some candidates on more than one box (a player's body-part boxes in health mode).
+     * Earlier candidates retain exact ties. / 进入距离（{@code entryOf}：平方距离，起点在内为 0，未命中为 -1）最小且非负的
+     * 候选，供对部分候选按多个箱体度量的调用方使用（健康模式下玩家的身体部位箱体）。完全等距时保留先列出的候选。
+     */
+    static <T> @Nullable T nearestOnRay(Iterable<T> candidates, ToDoubleFunction<T> entryOf) {
         T nearest = null;
         double distance = Double.POSITIVE_INFINITY;
         for (T candidate : candidates) {
-            double entry = entryDistanceSquared(start, end, boxOf.apply(candidate));
+            double entry = entryOf.applyAsDouble(candidate);
             if (entry >= 0.0 && entry < distance) {
                 nearest = candidate;
                 distance = entry;

@@ -21,7 +21,8 @@ import java.util.function.IntSupplier;
  *   asked again the next time. The Blind echo view (its fairness rule C13), BEAR smoke and the Specter otherworld
  *   effects: a pack switched at run time is seen at once.</li>
  *   <li>{@link #inUseOrUnknownThisFrame()}: the same answer, asked once per {@link ClientFrame#epoch()} (client tick
- *   and world render start). Undercover thermal, whose outline fallback asks for every player.</li>
+ *   and world render start). Undercover thermal, whose outline fallback asks for every player, and the blackout line
+ *   vision, which then draws nothing (fail open to the dark frame).</li>
  *   <li>{@link #failOpen(String)}: a failure counts as "not in use", with one warning when the API is unavailable.
  *   The Attendant flashlight, which stays on.</li>
  *   <li>{@link #failClosedForGood(String)}: fail closed, and the first failure is final for that feature: one
@@ -37,7 +38,7 @@ import java.util.function.IntSupplier;
  *   <li>{@link #inUseOrUnknown()}：每次调用都立即询问；失败视为“正在使用”（失败即关闭），下次再问。盲人回声视图（公平性规则
  *   C13）、BEAR 烟雾与幽灵异界效果：运行时切换光影包会立即生效。</li>
  *   <li>{@link #inUseOrUnknownThisFrame()}：同样的答案，但每个 {@link ClientFrame#epoch()}（客户端 tick 与世界渲染开始）
- *   只询问一次。卧底热成像的描边回退会对每个玩家询问。</li>
+ *   只询问一次。卧底热成像的描边回退会对每个玩家询问；熄灯线条视野在有光影包时不画任何东西（退回黑暗画面）。</li>
  *   <li>{@link #failOpen(String)}：失败视为“未使用”，API 不可用时警告一次。乘务员手电筒保持开启。</li>
  *   <li>{@link #failClosedForGood(String)}：失败即关闭，且该功能的第一次失败即为定论：警告一次，此后不再询问并一直视为
  *   “正在使用”。开镜镜片与裂隙行者灰色视图（HUD 回退）。</li>

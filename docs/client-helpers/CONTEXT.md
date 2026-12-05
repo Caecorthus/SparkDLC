@@ -116,7 +116,8 @@ _Avoid_: master volume (vanilla's), global volume
 
 **Audio page section**:
 How the **SparkDLC settings screen** lays out **Event sound group** rows: train and round sounds, then role moments by
-faction (any role, killers, neutrals, Team Jiahao, civilians, witch faction), then traits by category. A role row reads "role ·
+faction (any role, then the mod's gear and sabotage that belong to no one role, killers, neutrals, Team Jiahao,
+civilians, witch faction), then traits by category. A role row reads "role ·
 sound" with the role's guide colour; it is shown only while the mod that plays those sounds is installed and the sound
 manager knows its sample. Sections fold, and the folded state is remembered in `sparkdlc.json`. Each row can play a
 **Sound preview**: one representative sound on its in-game category, through the normal sound system so every volume
@@ -125,6 +126,9 @@ _Avoid_: sound category, channel, tab
 
 **Event sound catalog**:
 The explicit whitelist of sound-event identifiers and selected resource identifiers that SparkAssist may scale.
+Every event of the mod's own `assets/sparkdlc/sounds.json` is in it (`verifyEventSoundCoverage` fails the build
+otherwise); Wathe and NoellesRoles sounds are in it only where listed. An event whose sounds.json entry points at vanilla
+or Wathe audio is listed by event id only, so that audio keeps its volume wherever else it plays.
 _Avoid_: all mod sounds, auto-discovered sounds
 
 **Client sound runtime**:

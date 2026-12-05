@@ -113,10 +113,11 @@ final class SparkRoleRecordRules {
      * 闻香识凶手: as the Perfumer, mark a 非好人 with Perfume Essence ({@code sparkdlc:perfume_mark}; the faction by
      * {@link RoleKitRecordRules#factionAround}), and they later kill someone while still marked, which turns the mark
      * into the blood scent: their first kill after the mark, with no death of theirs in between (a death clears the
-     * mark) and me still the Perfumer at that kill (only a Perfumer's marks turn bloody, dead or alive).
+     * mark) and me still the Perfumer at that kill (the achievement is the Perfumer's; since 2026-11-30 the mark of any holder
+     * of the essence turns bloody, dead or alive).
      * 以调香师身份用香精标记一名非好人（{@code sparkdlc:perfume_mark}；阵营按 {@link RoleKitRecordRules#factionAround} 判断），
      * 对方之后在仍被标记时行凶，标记随之变为血腥气味：取标记之后其第一次击杀，期间对方没有死亡（死亡会清除标记），且该次击杀时我仍是
-     * 调香师（无论生死，只有调香师的标记会染上血腥气味）。
+     * 调香师（成就属于调香师；自 2026-11-30 起任何香精持有者的标记都会染上血腥气味，无论生死）。
      */
     static boolean markedKillerSmellsOfBlood(AchievementContext context) {
         UUID self = context.self();

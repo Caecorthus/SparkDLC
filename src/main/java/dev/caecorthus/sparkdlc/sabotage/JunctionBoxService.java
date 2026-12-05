@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.block.JunctionBoxBlock;
+import dev.caecorthus.sparkdlc.economy.KillerActionRewardService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
@@ -40,10 +41,20 @@ import java.util.UUID;
 
 /**
  * Junction box interactions: prying with a lockpick (continuous, the damage stays), hacking with the tablet (restarts
- * when interrupted), hits from role weapons, the Engineer's repair, healing and the vanilla crack overlay. Server
+ * when interrupted), hits from role weapons, the repair tool's repair, healing and the vanilla crack overlay. Server
  * thread only.
- * 接线箱交互：用开锁器撬（可连续，伤害保留）、用平板入侵（中断后重来）、职业武器的命中、工程师修复、自然恢复与原版裂纹显示。
+ * 接线箱交互：用开锁器撬（可连续，伤害保留）、用平板入侵（中断后重来）、职业武器的命中、维修工具的修复、自然恢复与原版裂纹显示。
  * 仅限服务端线程。
+ *
+ * <p>The pry tools and the repair tool work for whoever holds them (owner 2026-12-01): prying asks
+ * {@code SabotageAccess.mayPry}, the repair asks {@code SabotageAccess.mayRepairBox}, and neither reads the holder's
+ * role. Hacking is not an item's use, because every player carries a tablet: it asks
+ * {@code SabotageAccess.canHack}, the holders of the sabotage page (owner 2026-12-02, who took it back after one day
+ * of "whoever holds the tablet"). A weapon hit ({@link #damageByWeapon}) is no tool of the box either and keeps the
+ * same identity.
+ * 撬锁工具与维修工具谁拿着谁能用（所有者 2026-12-01）：撬问 SabotageAccess.mayPry，修复问 SabotageAccess.mayRepairBox，
+ * 都不读取持有者的职业。入侵不是物品的使用，因为人人都带着平板：它问 SabotageAccess.canHack，即拥有破坏页的人（所有者
+ * 2026-12-02，在「谁拿着平板谁能入侵」实行一天后收回）。武器命中（damageByWeapon）同样不是接线箱的工具，仍只属于同一身份。</p>
  *
  * <p>Holding right-click re-sends the block interaction every 4 ticks; each one refreshes the channel's heartbeat, and
  * the client sends {@code CancelChannelC2SPacket} the moment the button is released or the aim leaves the box.
@@ -89,7 +100,7 @@ public final class JunctionBoxService {
     }
 
     public static void onPry(ServerPlayerEntity player, BlockPos pos, BlockState state) {
-        if (!SabotageAccess.canPryOrHack(player)) {
+        if (!SabotageAccess.mayPry(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.sabotage.cannot_pry"), true);
             return;
         }
@@ -104,7 +115,7 @@ public final class JunctionBoxService {
         JunctionBoxState look = state.get(JunctionBoxBlock.STATE);
         if (look != JunctionBoxState.CLOSED) {
             player.sendMessage(Text.translatable(look == JunctionBoxState.BROKEN
-                    ? "message.sparkdlc.sabotage.box_already_open"
+                    ? hackHint(player, "message.sparkdlc.sabotage.box_already_open")
                     : "message.sparkdlc.sabotage.box_already_hacked"), true);
             return;
         }
@@ -141,7 +152,7 @@ public final class JunctionBoxService {
     }
 
     public static void onHack(ServerPlayerEntity player, BlockPos pos, BlockState state) {
-        if (!SabotageAccess.canPryOrHack(player)) {
+        if (!SabotageAccess.canHack(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.sabotage.cannot_hack"), true);
             return;
         }
@@ -178,7 +189,7 @@ public final class JunctionBoxService {
     }
 
     public static void onRepair(ServerPlayerEntity player, BlockPos pos, BlockState state) {
-        if (!SabotageAccess.isEngineer(player)) {
+        if (!SabotageAccess.mayRepairBox(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.sabotage.engineer_only"), true);
             return;
         }
@@ -217,12 +228,14 @@ public final class JunctionBoxService {
      * box its shot landed on. Server thread only.
      * 武器命中未打开的接线箱：猎人的猎枪（{@code DoubleBarrelShotgunItem}）对其落点处的箱子调用本方法。仅限服务端线程。
      *
-     * <p>Same gates as {@link #onPry}, but silent (a shot is not an interaction) and fail-closed: a null argument,
+     * <p>The box gates of {@link #onPry} behind the sabotage identity ({@code SabotageAccess.canHack}; the pry
+     * tool itself asks no identity), silent (a shot is not an interaction) and fail-closed: a null argument,
      * {@code damage <= 0}, a client world or any refused gate returns false and changes nothing. The caller owns
      * {@code damage}, in durability units ({@link SabotageRules#DURABILITY_MAX} = 100%); Master Saboteur adds nothing.
      * A hit delays healing like a pry tick; the crack overlay and anyone prying the same box catch up in {@link #tick};
      * a hit that empties the box opens it exactly like a pry, credited to {@code attacker}.
-     * 门槛与 onPry 相同，但静默（开枪不是交互）且失败即关闭：参数为 null、damage <= 0、客户端世界或任一门槛不通过时返回
+     * 箱子方面的门槛与 onPry 相同，另需破坏身份（SabotageAccess.canHack；撬锁工具本身不问身份），静默（开枪不是交互）且
+     * 失败即关闭：参数为 null、damage <= 0、客户端世界或任一门槛不通过时返回
      * false 且不做任何改动。damage 由调用方决定，单位为耐久（DURABILITY_MAX = 100%）；破坏大师不加成。命中像撬一样推迟恢复；
      * 裂纹与正在撬同一箱子的人在 tick 中跟上；打空耐久的一击与撬开完全相同地打开箱子，记在 attacker 名下。</p>
      *
@@ -232,7 +245,7 @@ public final class JunctionBoxService {
         if (attacker == null || pos == null || damage <= 0 || attacker.getWorld().isClient()) {
             return false;
         }
-        if (!SabotageAccess.canPryOrHack(attacker) || SabotageActionLocks.isLocked(attacker)) {
+        if (!SabotageAccess.canHack(attacker) || SabotageActionLocks.isLocked(attacker)) {
             return false;
         }
         ServerWorld world = attacker.getServerWorld();
@@ -362,7 +375,11 @@ public final class JunctionBoxService {
 
     private static boolean isStillValid(ServerPlayerEntity player, Channel channel, BlockState state,
                                         SabotageWorldComponent sabotage, long now) {
-        if (!SabotageAccess.canPryOrHack(player) || player.isSneaking() || SabotageActionLocks.isLocked(player)
+        // Each channel keeps asking its own start gate: the pry tool's holder rule, or the page's hack.
+        // 每种读条持续询问自己的起始门槛：撬锁工具的持有者规则，或破坏页的入侵。
+        boolean allowed = channel.kind == ChannelProgressS2CPacket.KIND_PRY
+                ? SabotageAccess.mayPry(player) : SabotageAccess.canHack(player);
+        if (!allowed || player.isSneaking() || SabotageActionLocks.isLocked(player)
                 || now - channel.lastHeartbeatTick > SabotageRules.HEARTBEAT_TIMEOUT_TICKS) {
             return false;
         }
@@ -440,12 +457,22 @@ public final class JunctionBoxService {
         world.spawnParticles(ParticleTypes.ELECTRIC_SPARK, front.x, front.y, front.z, 40, 0.2, 0.2, 0.2, 0.6);
         world.spawnParticles(ParticleTypes.LARGE_SMOKE, front.x, front.y, front.z, 6, 0.15, 0.15, 0.15, 0.01);
         world.playSound(null, pos, SparkDlcSounds.JUNCTION_BOX_BREAK, SoundCategory.BLOCKS, 1.0F, 1.0F);
-        player.sendMessage(Text.translatable("message.sparkdlc.sabotage.box_pried"), true);
+        player.sendMessage(Text.translatable(hackHint(player, "message.sparkdlc.sabotage.box_pried")), true);
         SabotageType type = JunctionBoxBlock.typeOf(state);
         if (type != null) {
             sabotage.log(world.getTime(), SabotageWorldComponent.LogKind.BOX_BROKEN, player.getUuid(),
                     player.getGameProfile().getName(), type);
         }
+        KillerActionRewardService.onBoxPried(player);
+    }
+
+    /**
+     * The two messages that end in "aim your tablet at it to hack it" say so only to a player who may hack; anybody
+     * else who pried (the pry tool works for every holder) gets the plain line.
+     * 结尾是「用平板对准它入侵」的两条消息只对可以入侵的玩家这么说；其他撬箱的人（撬锁工具谁拿着谁能用）看到的是不带这句的版本。
+     */
+    private static String hackHint(ServerPlayerEntity player, String key) {
+        return SabotageAccess.canHack(player) ? key : key + ".no_hack";
     }
 
     private static void hack(ServerWorld world, SabotageWorldComponent sabotage, BlockPos pos, BlockState state,
@@ -459,6 +486,7 @@ public final class JunctionBoxService {
             SabotageService.unlock(world, sabotage, type, player);
         }
         UndercoverService.onHackCompleted(player);
+        KillerActionRewardService.onBoxHacked(player);
     }
 
     private static void stop(ServerPlayerEntity player, int state) {

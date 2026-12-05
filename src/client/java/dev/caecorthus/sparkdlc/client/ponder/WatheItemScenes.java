@@ -99,10 +99,10 @@ final class WatheItemScenes {
     }
 
     /**
-     * Revolver (RevolverItem / GunShootPayload): one right-click fires, no charge; guns are held levelled (Wathe's
+     * Revolver (RevolverItem / GunShootPayload): one left-click fires, no charge; guns are held levelled (Wathe's
      * BipedEntityModelMixin). Killing a killer is free. An innocent who kills an innocent drops the gun, may not pick
      * one up again this round, and by default (shootInnocentPunishment = killShooter) dies too.
-     * 左轮手枪：右键一下即开枪，无需蓄力；持枪时手臂端平（Wathe 的 BipedEntityModelMixin）。打死杀手没有惩罚。
+     * 左轮手枪：左键一下即开枪，无需蓄力；持枪时手臂端平（Wathe 的 BipedEntityModelMixin）。打死杀手没有惩罚。
      * 好人打死好人会掉枪、本局不能再捡枪，默认（shootInnocentPunishment = killShooter）自己也会死。
      */
     private static void revolver(SceneBuilder scene, SceneBuildingUtil util) {
@@ -120,9 +120,9 @@ final class WatheItemScenes {
         scene.idle(10);
         Actors.walk(scene, killer, new Vec3d(0.8, 0, -0.8), 20);
         scene.idle(25);
-        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).rightClick()
+        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).leftClick()
                 .withItem(stack("wathe:revolver"));
-        SceneCaptions.keyframeCaption(scene, 33, "点一下右键就开枪，不用蓄力");
+        SceneCaptions.keyframeCaption(scene, 33, "点一下左键就开枪，不用蓄力");
         scene.idle(15);
         shoot(scene, shooter, REVOLVER_MUZZLE, new Vec3d(2.0, 1.9, 5.0));
         Actors.fall(scene, killer);
@@ -305,9 +305,9 @@ final class WatheItemScenes {
         scene.idle(15);
         SceneCaptions.keyframeCaption(scene, 80, "生还模式里人人都是亡命徒：每人一把德林加、一把刀和一根撬棍，最后活下来的人获胜");
         scene.idle(90);
-        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).rightClick()
+        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).leftClick()
                 .withItem(stack("wathe:derringer"));
-        SceneCaptions.keyframeCaption(scene, 50, "右键开枪，但一般只能打中 7 格以内的人");
+        SceneCaptions.keyframeCaption(scene, 50, "左键开枪，但一般只能打中 7 格以内的人");
         scene.idle(15);
         shoot(scene, shooter, REVOLVER_MUZZLE, new Vec3d(2.2, 1.9, 4.8));
         Actors.fall(scene, first);
@@ -318,7 +318,7 @@ final class WatheItemScenes {
                 new Vec3d(1.6, 1, 5.4), SCREEN_LEFT, Direction.DOWN);
         Actors.hold(scene, second, stack("wathe:knife"));
         scene.idle(20);
-        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).rightClick()
+        scene.overlay().showControls(new Vec3d(5.8, 3.6, 1.2), Pointing.DOWN, 30).leftClick()
                 .withItem(stack("wathe:derringer"));
         scene.overlay().showText(70)
                 .colored(PonderPalette.RED)

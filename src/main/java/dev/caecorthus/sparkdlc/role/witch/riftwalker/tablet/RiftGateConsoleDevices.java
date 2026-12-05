@@ -17,7 +17,7 @@ public final class RiftGateConsoleDevices {
     }
 
     /** A tablet in hotbar slots 0–8. / 快捷栏 0–8 格中有平板。 */
-    public static boolean hasTabletInHotbar(@Nullable PlayerEntity player) {
+    public static boolean carriesTablet(@Nullable PlayerEntity player) {
         if (player == null) {
             return false;
         }

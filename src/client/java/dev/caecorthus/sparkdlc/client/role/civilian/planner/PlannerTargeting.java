@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.planner;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerRules;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -22,7 +23,8 @@ import java.util.function.Predicate;
  * would go to (except a player hidden by BEAR smoke, whom the hint never names). The look ray from the eyes is
  * {@link PlannerRules#REACH} long and is clipped at the first block it hits (collider shapes, no fluids, like
  * {@code LivingEntity.canSee}), so a player behind a wall is never picked; PR #219's entity-only raycast went through
- * walls. The nearest visible living participant the clipped ray enters is the target; with none, the request names
+ * walls. The nearest visible living participant the clipped ray enters (its box grown by its targeting margin, or with
+ * health mode on its body-part boxes, {@link PlayerHitVolumes}) is the target; with none, the request names
  * the planner herself. Candidates are public-state only: not the viewer, not a spectator (Rift occupants, swallowed
  * players), playing and alive in Wathe, and visible to the viewer as a living player (not invisible, not a
  * NoellesRoles Morphling in corpse mode). BEAR smoke is deliberately not asked here: this selector builds a packet,
@@ -32,7 +34,7 @@ import java.util.function.Predicate;
  * 规划大师的客户端瞄准，由技能键与 HUD 预览共用，使 HUD 写出的就是按下后的对象（被 BEAR 烟雾挡住的玩家除外，提示从不写出
  * 其名字）。视线射线从眼睛出发、长 {@link PlannerRules#REACH} 格，并在命中的第一个方块处截断（碰撞形状、不含流体，与
  * {@code LivingEntity.canSee} 相同），因此墙后的玩家永远不会被选中；PR #219 只做实体射线，会穿墙。截断后的射线最先进入的
- * 可见、存活参与者即为目标；没有目标时请求指向规划大师自己。候选者只按公开状态过滤：不是观察者本人、不是旁观者（裂隙门内或
+ * 可见、存活参与者（其碰撞箱加瞄准余量；健康模式开启时为其身体部位箱体，{@link PlayerHitVolumes}）即为目标；没有目标时请求指向规划大师自己。候选者只按公开状态过滤：不是观察者本人、不是旁观者（裂隙门内或
  * 被吞下的玩家）、在 Wathe 中参与且存活，并且在观察者眼中是可见的活人（未隐身、不是装死中的 NoellesRoles 变形者）。这里刻意
  * 不询问 BEAR 烟雾：本选择器用于构造数据包，而 BEAR 烟雾契约只用于 HUD 提示，因此只由 {@link PlannerHud} 在其预览中使用。
  * 客户端/服务端权威：UUID 只是提示；服务端会重新校验职业、回合、受控状态、冷却、金币、距离与视线，并可能拒绝。仅限客户端线程。
@@ -53,10 +55,15 @@ public final class PlannerTargeting {
                 RaycastContext.FluidHandling.NONE, viewer));
         Vec3d end = segmentEnd(start, look, PlannerRules.REACH,
                 block.getType() == HitResult.Type.MISS ? null : block.getPos());
-        return nearestOnSegment(start, end, viewer.getWorld().getPlayers(),
+        // With health mode on a player is entered through its body-part boxes, as the server's re-check and every
+        // vanilla pick see it; with it off, through its box grown by its targeting margin, as before.
+        // 健康模式开启时按身体部位箱体进入玩家，与服务端复核及一切原版选取一致；关闭时与以前一样按碰撞箱加瞄准余量进入。
+        return nearestEntered(start, end, viewer.getWorld().getPlayers(),
                 candidate -> isCandidate(candidate == viewer, candidate.isSpectator(),
                         GameFunctions.isPlayerPlayingAndAlive(candidate), isHiddenFrom(viewer, candidate)),
-                candidate -> candidate.getBoundingBox().expand(candidate.getTargetingMargin()));
+                candidate -> PlayerHitVolumes.contains(candidate, start, candidate.getTargetingMargin())
+                        ? Optional.of(start)
+                        : PlayerHitVolumes.raycast(candidate, start, end, candidate.getTargetingMargin()));
     }
 
     /**
@@ -85,14 +92,28 @@ public final class PlannerTargeting {
     @Nullable
     public static <T> T nearestOnSegment(Vec3d start, Vec3d end, Iterable<? extends T> candidates,
                                          Predicate<? super T> keep, Function<? super T, Box> boxOf) {
+        return nearestEntered(start, end, candidates, keep, candidate -> {
+            Box box = boxOf.apply(candidate);
+            return box.contains(start) ? Optional.of(start) : box.raycast(start, end);
+        });
+    }
+
+    /**
+     * {@link #nearestOnSegment} over any volume: {@code entryOf} gives where the segment enters a candidate
+     * ({@code start} when it starts inside), or empty.
+     * 任意体积上的 {@link #nearestOnSegment}：{@code entryOf} 给出线段进入候选者的位置（起点在内时为 {@code start}），
+     * 没有则为空。
+     */
+    @Nullable
+    private static <T> T nearestEntered(Vec3d start, Vec3d end, Iterable<? extends T> candidates,
+                                        Predicate<? super T> keep, Function<? super T, Optional<Vec3d>> entryOf) {
         T nearest = null;
         double nearestSquared = Double.POSITIVE_INFINITY;
         for (T candidate : candidates) {
             if (!keep.test(candidate)) {
                 continue;
             }
-            Box box = boxOf.apply(candidate);
-            Optional<Vec3d> hit = box.contains(start) ? Optional.of(start) : box.raycast(start, end);
+            Optional<Vec3d> hit = entryOf.apply(candidate);
             if (hit.isEmpty()) {
                 continue;
             }

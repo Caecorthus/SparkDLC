@@ -3,9 +3,9 @@ package dev.caecorthus.sparkdlc.client.role.civilian.controlexpert;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeTargetOcclusion;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertRules;
+import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertTaserTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.TaserItem;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -25,12 +25,18 @@ public final class TaserClientTargeting {
     private TaserClientTargeting() {
     }
 
-    /** Ready Taser in the main hand of the local Control Expert with a visible player on the ray. / 本地控场专家主手持有就绪的电击枪且射线上有可见玩家。 */
+    /**
+     * Ready Taser in the main hand of the local participant with a visible player on the ray. Owner 2026-11-30: use
+     * never reads the role, so the hint follows the server's holder gate ({@link ControlExpertTargeting#isParticipant})
+     * for whoever holds the Taser, a Control Expert or not.
+     * 本地参与者主手持有就绪的电击枪且射线上有可见玩家。所有者 2026-11-30：使用从不读取职业，因此提示对任何持有电击枪
+     * 的人都按服务端的持有者门槛（{@link ControlExpertTargeting#isParticipant}）显示，不论是否为控场专家。
+     */
     public static boolean showsTargetCrosshair(ClientPlayerEntity player) {
         ItemStack stack = player.getMainHandStack();
         if (!(stack.getItem() instanceof TaserItem taser)
                 || player.getItemCooldownManager().isCoolingDown(taser)
-                || !ControlExpertRules.isControlExpert(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))) {
+                || !ControlExpertTargeting.isParticipant(player)) {
             return false;
         }
         double range = ControlExpertRules.taserRange(SparkTraitsApi.getMarksmanRangeMultiplier(player));

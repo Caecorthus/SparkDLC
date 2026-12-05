@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.killer.partyanimal;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonMarkComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
+import dev.caecorthus.sparkdlc.item.noose.NooseHold;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.nav.TrainNavGrid;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.nav.TrainPathfinder;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoles;
@@ -39,7 +40,9 @@ public final class PartygoerTargeting {
                 UndercoverRoles.isStage2(player),
                 HeliumBuzzPlayerComponent.KEY.get(player).isActive(),
                 PartyBalloonMarkComponent.isMarked(player),
-                player.getVehicle() instanceof PartygoerEntity
+                // A player hanged in 二阶堂希罗's Noose is held like a carried one: grabbing it would steal the noose's
+                // victim. / 被二阶堂希罗的套绳吊住的玩家与被扛着的人一样已被持有：抓走它会抢走套绳的受害者。
+                player.getVehicle() instanceof PartygoerEntity || NooseHold.isHeld(player)
         );
     }
 

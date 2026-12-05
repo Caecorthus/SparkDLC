@@ -16,14 +16,18 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
- * The cameras of the round as every police-channel viewer sees them (owner spec 2026-11-28: every player who can
- * connect to the police channel can use the monitors). Server only, read-only: a camera still belongs to the Seeker who
- * placed it, lives in that Seeker's {@code sparkdlc:seeker_status} and disappears with its owner; this class only
- * answers "which cameras exist right now" for somebody else. Who may watch is {@code SeekerTargeting.canWatchCameras};
- * nothing here checks the viewer.
- * 义警频道的每名观看者所看到的本局摄像头（所有者规格 2026-11-28：能连接义警频道的每名玩家都可以使用监控）。仅服务端、只读：
- * 摄像头仍属于放置它的搜寻者，登记在该搜寻者的 {@code sparkdlc:seeker_status} 中，并随其拥有者一起消失；本类只为其他人回答
- * “此刻有哪些摄像头”。谁可以观看由 {@code SeekerTargeting.canWatchCameras} 决定；这里不检查观看者。
+ * The cameras of the round as one viewer sees them (owner spec 2026-11-28: every player who can connect to the
+ * police channel can use the monitors). Server only, read-only: a camera still belongs to the player who placed it,
+ * lives in that owner's {@code sparkdlc:seeker_status} and disappears with its owner; this class only answers "which
+ * cameras exist right now" for one viewer. Every list and lookup applies {@code SeekerTargeting.mayViewCameraOf}: a
+ * viewer always sees their own cameras, and somebody else's only when both are on the police channel. So a camera
+ * placed by a holder outside the channel (owner 2026-12-01, the item works for whoever holds it) stays private to
+ * that holder, and such a holder sees nobody else's.
+ * 某名观看者所看到的本局摄像头（所有者规格 2026-11-28：能连接义警频道的每名玩家都可以使用监控）。仅服务端、只读：
+ * 摄像头仍属于放置它的玩家，登记在该拥有者的 {@code sparkdlc:seeker_status} 中，并随其拥有者一起消失；本类只为某名观看者回答
+ * “此刻有哪些摄像头”。每次列表与查找都应用 {@code SeekerTargeting.mayViewCameraOf}：观看者始终能看到自己的摄像头，别人的
+ * 只有双方都在义警频道时才能看到。因此义警频道之外的持有者放置的摄像头（所有者 2026-12-01，该物品谁持有谁能用）只属于该持有者，
+ * 这样的持有者也看不到别人的摄像头。
  */
 public final class SeekerSharedCameras {
     private SeekerSharedCameras() {
@@ -35,11 +39,12 @@ public final class SeekerSharedCameras {
      *
      * @param entityId    the camera entity / 摄像头实体 id
      * @param label       its owner's per-match label ("CAM 01") / 其拥有者的本局编号
-     * @param owner       the Seeker who placed it / 放置它的搜寻者
-     * @param ownerNumber 1-based number of that Seeker among the Seekers who own a camera, by UUID, the same for every
-     *                    viewer; it tells two Seekers' cameras apart when the name may not be shown /
-     *                    该搜寻者在拥有摄像头的搜寻者中按 UUID 排序的序号（从 1 开始），对所有观看者相同；
-     *                    名字不可显示时用它区分两名搜寻者的摄像头
+     * @param owner       the player who placed it / 放置它的玩家
+     * @param ownerNumber 1-based number of that owner among the owners whose cameras this viewer sees, by UUID, the
+     *                    same for every police-channel viewer; it tells two owners' cameras apart when the name may
+     *                    not be shown /
+     *                    该拥有者在此观看者可见的摄像头拥有者中按 UUID 排序的序号（从 1 开始），对义警频道的所有观看者相同；
+     *                    名字不可显示时用它区分两名拥有者的摄像头
      */
     public record Entry(int entityId, int label, ServerPlayerEntity owner, int ownerNumber) {
     }
@@ -61,6 +66,7 @@ public final class SeekerSharedCameras {
         }
         ServerPlayerEntity owner = SeekerDeviceService.findOwner(camera);
         return owner != null && SeekerTargeting.isOwnerOfRecord(owner)
+                && SeekerTargeting.mayViewCameraOf(viewer, owner)
                 && SeekerStatusComponent.KEY.get(owner).hasCamera(entityId) ? camera : null;
     }
 
@@ -76,7 +82,8 @@ public final class SeekerSharedCameras {
         }
         for (ServerPlayerEntity owner : server.getPlayerManager().getPlayerList()) {
             SeekerStatusComponent status = SeekerStatusComponent.KEY.get(owner);
-            if (status.cameraCount() == 0 || !SeekerTargeting.isOwnerOfRecord(owner)) {
+            if (status.cameraCount() == 0 || !SeekerTargeting.isOwnerOfRecord(owner)
+                    || !SeekerTargeting.mayViewCameraOf(viewer, owner)) {
                 continue;
             }
             for (SeekerState.Camera camera : status.cameras()) {
@@ -91,9 +98,9 @@ public final class SeekerSharedCameras {
 
     /**
      * Every camera {@code viewer} could watch now, in viewing order: the viewer's own cameras first, then the other
-     * Seekers' by owner UUID, each owner's cameras by label. The untargeted open, the A/D cycle and the tablet's list
+     * owners' by owner UUID, each owner's cameras by label. The untargeted open, the A/D cycle and the tablet's list
      * all use this one order.
-     * {@code viewer} 此刻可以观看的全部摄像头，按观看顺序排列：先是观看者自己的摄像头，再按拥有者 UUID 排列其他搜寻者的，
+     * {@code viewer} 此刻可以观看的全部摄像头，按观看顺序排列：先是观看者自己的摄像头，再按拥有者 UUID 排列其他拥有者的，
      * 每名拥有者的摄像头按编号排列。未指定目标的打开、A/D 切换与平板列表都使用这一个顺序。
      */
     public static List<Entry> list(@Nullable ServerPlayerEntity viewer) {
@@ -103,7 +110,8 @@ public final class SeekerSharedCameras {
         }
         List<ServerPlayerEntity> owners = new ArrayList<>();
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            if (SeekerStatusComponent.KEY.get(player).cameraCount() > 0 && SeekerTargeting.isOwnerOfRecord(player)) {
+            if (SeekerStatusComponent.KEY.get(player).cameraCount() > 0 && SeekerTargeting.isOwnerOfRecord(player)
+                    && SeekerTargeting.mayViewCameraOf(viewer, player)) {
                 owners.add(player);
             }
         }

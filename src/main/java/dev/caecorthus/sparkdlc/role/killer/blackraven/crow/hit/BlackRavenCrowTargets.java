@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.attack.api.Attack;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceService;
@@ -46,28 +49,36 @@ import java.util.UUID;
  * owner ({@link #substitute}) instead of a separate kill, so every rule that weapon applies to a player victim runs
  * unchanged on the Black Raven: Wathe's innocent-shot punishment (小脑), backfire and mood loss, the USEC, Swordfish
  * and Mighty Force misfire rules, faction vetoes, Vendetta isolation, Judge attribution, rewards and records. The
- * substitution only remembers the crow for this server tick; when that weapon then calls
- * {@code GameFunctions.killPlayer} on the owner, {@code mixin/blackraven/BlackRavenCrowKillLinkMixin} (HEAD of the
- * 5-argument {@code killPlayer}) first ends the session with {@code CROW_KILLED}, exactly the first half of
- * {@link BlackRavenCrowSessions#killOwnerVia}; the kill itself is the weapon's, and the corpse lies at the body. A
- * substitution that never reaches {@code killPlayer} (a backfire, a refused target) expires at the end of the tick.
+ * substitution only remembers the crow for this server tick; when that weapon then attacks the owner, the kill link
+ * ({@link #answer}, an immunity that never voids; its classic hook is {@code mixin/role/killer/blackraven/
+ * BlackRavenCrowKillLinkMixin} at the HEAD of the 5-argument {@code killPlayer}) first ends the session with
+ * {@code CROW_KILLED}, exactly the first half of {@link BlackRavenCrowSessions#killOwnerVia}; the attack itself is the
+ * weapon's (struck outright: a crow dies of one blow), and the corpse lies at the body. A substitution no attack
+ * reaches (a backfire, a refused target) expires at the end of the tick.
  * Weapons without a reusable player path (the bat, sphere blasts, API-routed guns) call {@code killOwnerVia} directly.
  * 主人替身（稳定契约）：武器在选取受害者时找到乌鸦，就把乌鸦的主人交给其玩家代码（{@link #substitute}），而不另行击杀，
  * 因此该武器对玩家受害者施加的每条规则都原样作用于黑羽鸦：Wathe 误杀惩罚（小脑）、走火与理智损失，USEC、剑鱼与巨力的误杀规则，
- * 阵营否决、复仇者隔离、审判官归因、奖励与记录。替身只在本服务端刻内记住乌鸦；随后该武器对主人调用
- * {@code GameFunctions.killPlayer} 时，{@code mixin/blackraven/BlackRavenCrowKillLinkMixin}（5 参数 {@code killPlayer} 的 HEAD）
- * 先以 {@code CROW_KILLED} 结束会话，正是 {@link BlackRavenCrowSessions#killOwnerVia} 的前半段；击杀本身属于武器，尸体位于本体处。
- * 没有走到 {@code killPlayer} 的替身（走火、目标被拒）在本刻结束时失效。没有可复用玩家路径的武器（球棒、球形爆炸、经 API 转入的枪械）
+ * 阵营否决、复仇者隔离、审判官归因、奖励与记录。替身只在本服务端刻内记住乌鸦；随后该武器攻击主人时，击杀链接（{@link #answer}，
+ * 从不判无效的免疫；其原模式钩子是 5 参数 {@code killPlayer} HEAD 处的 {@code mixin/role/killer/blackraven/BlackRavenCrowKillLinkMixin}）
+ * 先以 {@code CROW_KILLED} 结束会话，正是 {@link BlackRavenCrowSessions#killOwnerVia} 的前半段；攻击本身属于武器（直接击杀：乌鸦
+ * 一击即死），尸体位于本体处。没有任何攻击到达的替身（走火、目标被拒）在本刻结束时失效。没有可复用玩家路径的武器（球棒、球形爆炸、经 API 转入的枪械）
  * 直接调用 {@code killOwnerVia}。</p>
  */
 public final class BlackRavenCrowTargets {
+    /**
+     * The kill link as a protection (an immunity that never voids, {@link #answer}). Not saved, not on the wire.
+     * 击杀链接作为一项保护（从不判无效的免疫，{@link #answer}）。不保存，也不上线路。
+     */
+    public static final Identifier KILL_LINK_PROTECTION = SparkDLC.id("raven_crow_kill_link");
+
     /** Search padding around a segment, covering every crow box it can touch. / 线段搜索外扩量。 */
     private static final double SEARCH_PADDING = 1.0;
     /** Pending kill links: owner UUID → the substituted crow, valid for one server tick. / 待生效的击杀链接，仅本刻有效。 */
     private static final Map<UUID, Substitution> SUBSTITUTIONS = new HashMap<>();
     /**
-     * Victims of every {@code killPlayer} attempt inside an open blast scope (the Wathe grenade's own loop), or null.
-     * 处于打开的爆炸作用域（Wathe 手雷自身的循环）内时，所有 {@code killPlayer} 尝试的受害者；否则为 null。
+     * Victims of every attack inside an open blast scope (the Wathe grenade's own loop, and on the body-health pool the
+     * rays it landed ahead), or null. / 处于打开的爆炸作用域（Wathe 手雷自身的循环，以及在部位血量池上提前落下的射线）内时，
+     * 所有攻击的受害者；否则为 null。
      */
     private static @Nullable Set<UUID> blastAttempts;
     private static boolean registered;
@@ -237,19 +248,39 @@ public final class BlackRavenCrowTargets {
     }
 
     /**
-     * Kill link, from {@code BlackRavenCrowKillLinkMixin} at the HEAD of every {@code killPlayer}: a victim substituted
-     * this tick loses its session first ({@code CROW_KILLED}, no Homing Feather), as {@code killOwnerVia} does, unless
-     * the kill cannot land ({@link #killCanLand}: the faction core refuses {@code killer} on it for
-     * {@code deathReason}, or the Specter's Otherworld rule voids it): that kill is cancelled by the refusing HEAD
-     * veto, so the crow and its session stay. Also records the victim of an open blast scope
-     * ({@link #recordBlastAttempts}).
-     * 击杀链接，由 {@code BlackRavenCrowKillLinkMixin} 在每次 {@code killPlayer} 的 HEAD 调用：本刻被替身的受害者先结束会话
-     * （{@code CROW_KILLED}，不使用归羽），与 {@code killOwnerVia} 一致；但该击杀无法生效时（{@link #killCanLand}：阵营核心以
-     * {@code deathReason} 拒绝 {@code killer} 影响它，或被幽魂里世界规则作废），它会被相应的 HEAD 否决取消，乌鸦与会话保持不变。
-     * 同时记录打开的爆炸作用域中的受害者（{@link #recordBlastAttempts}）。
+     * The kill link as an immunity that never voids, the same in both damage modes ({@code SparkDLC#registerProtections},
+     * at the place of its classic hook, {@code BlackRavenCrowKillLinkMixin} at the HEAD of {@code killPlayer}, which asks
+     * it through {@code ClassicProtection}). It reacts to the ATTACK, not to a death: a victim substituted for its crow
+     * this tick loses its session before anything can stop the attack, so the owner is back in the body whether a later
+     * immunity or a shield then stops it, and a victim struck inside an open blast scope is recorded whatever becomes
+     * of the hit (2026-12-03, mode parity: on the body-health pool a hit that only wounds or is absorbed never reaches
+     * {@code killPlayer}, so as a kill hook alone the link missed it there; a Wathe grenade's pool rays on a Raven Form
+     * owner's body then left him to the crow pass as well). An attack an earlier immunity voided does not reach it, as
+     * for the kill. Always {@code pass}.
+     * 击杀链接作为一项从不判无效的免疫，两种伤害模式相同（{@code SparkDLC#registerProtections}，位于其原模式钩子的位置，即
+     * {@code killPlayer} HEAD 处的 {@code BlackRavenCrowKillLinkMixin}，该钩子经 {@code ClassicProtection} 询问它）。它回应的是
+     * <b>攻击</b>而非死亡：本刻被替身为乌鸦的受害者在任何东西能挡下攻击之前就结束会话，因此无论其后的免疫或护盾是否挡下攻击，主人都已
+     * 回到本体；在打开的爆炸作用域中受击的受害者无论受击结果如何都会被记录（2026-12-03，模式互通：在部位血量池上，只造成伤势或被吸收
+     * 的受击从不走到 {@code killPlayer}，因此仅作为击杀钩子时链接在那里漏掉了它；Wathe 手雷落在化鸦主人本体上的血量池射线随后还会让
+     * 乌鸦扫描再处死他一次）。被更早的免疫判为无效的攻击到不了这里，与击杀相同。总是答复 {@code pass}。
      */
-    public static void beforeKillPlayer(@Nullable ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
-                                        @Nullable Identifier deathReason) {
+    public static ProtectionAnswer answer(Attack attack) {
+        beforeKillPlayer(attack.victim(), attack.killer(), attack.deathReason());
+        return ProtectionAnswer.pass();
+    }
+
+    /**
+     * Kill link ({@link #answer}): a victim substituted this tick loses its session first ({@code CROW_KILLED}, no
+     * Homing Feather), as {@code killOwnerVia} does, unless the attack cannot land ({@link #killCanLand}: the faction
+     * core refuses {@code killer} on it for {@code deathReason}, or the Specter's Otherworld rule voids it): that attack
+     * is voided by the refusing immunity, so the crow and its session stay. Also records the victim of an open blast
+     * scope ({@link #recordBlastAttempts}).
+     * 击杀链接（{@link #answer}）：本刻被替身的受害者先结束会话（{@code CROW_KILLED}，不使用归羽），与 {@code killOwnerVia} 一致；
+     * 但该攻击无法生效时（{@link #killCanLand}：阵营核心以 {@code deathReason} 拒绝 {@code killer} 影响它，或被幽魂里世界规则作废），
+     * 它会被相应的免疫判为无效，乌鸦与会话保持不变。同时记录打开的爆炸作用域中的受害者（{@link #recordBlastAttempts}）。
+     */
+    private static void beforeKillPlayer(@Nullable ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
+                                         @Nullable Identifier deathReason) {
         if (victim == null) {
             return;
         }
@@ -271,11 +302,12 @@ public final class BlackRavenCrowTargets {
     }
 
     /**
-     * Runs {@code blast} (a weapon's own kill loop) and returns the UUID of every victim it tried to kill, through the
-     * kill link, so a crow pass after it never hits a Black Raven twice for one blast. Server thread; not reentrant
-     * (an inner scope only adds to the outer one); the end-of-tick sweep closes a scope an exception left open.
-     * 执行 {@code blast}（武器自身的击杀循环），并经击杀链接返回其尝试击杀的每个受害者的 UUID，使其后的乌鸦扫描不会因同一次
-     * 爆炸两次命中同一黑羽鸦。服务端线程；不可重入（内层作用域只并入外层）；异常遗留的作用域由刻末清扫关闭。
+     * Runs {@code blast} (a weapon's own kill loop) and returns the UUID of every victim it attacked, in either damage
+     * mode, through the kill link, so a crow pass after it never hits a Black Raven twice for one blast. Server thread;
+     * not reentrant (an inner scope only adds to the outer one); the end-of-tick sweep closes a scope an exception left
+     * open.
+     * 执行 {@code blast}（武器自身的击杀循环），并经击杀链接返回其在任一伤害模式下攻击过的每个受害者的 UUID，使其后的乌鸦扫描
+     * 不会因同一次爆炸两次命中同一黑羽鸦。服务端线程；不可重入（内层作用域只并入外层）；异常遗留的作用域由刻末清扫关闭。
      */
     public static Set<UUID> recordBlastAttempts(Runnable blast) {
         if (blastAttempts != null) {

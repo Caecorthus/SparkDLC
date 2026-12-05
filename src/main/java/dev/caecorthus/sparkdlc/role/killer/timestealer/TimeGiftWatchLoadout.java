@@ -12,12 +12,13 @@ import net.minecraft.server.network.ServerPlayerEntity;
  * Gift Watch loadout (owner decision 2026-10-05), driven by {@link TimeStealerLoadoutService}. The Conscience trait
  * settles after Wathe's RoleAssigned, so the watch is granted lazily from the living holder's tick, not at role
  * assignment: a Conscience Time Stealer keeps exactly one Gift Watch in the hotbar next to the Clock, and its first
- * grant of the round writes the 45 s round-start cooldown; anyone else loses every copy. Like the Clock it never
+ * grant of the round writes the 45 s round-start cooldown. Nobody loses a copy for his role or faction (owner
+ * 2026-12-01): a Time Stealer without Conscience who holds one is simply not reconciled. Like the Clock it never
  * creates item entities, and every placement is an explicit slot write.
  * 赠时怀表装备（所有者决定 2026-10-05），由 {@link TimeStealerLoadoutService} 驱动。善良词条在 Wathe 的
  * RoleAssigned 之后才确定，因此赠时怀表由存活持有者的 tick 延迟发放，而不是在职业分配时发放：善良窃时者在快捷栏里于时钟之外
- * 恰好保留一块赠时怀表，本局首次发放时写入 45 秒开局冷却；其他人失去所有副本。与时钟一样从不生成物品实体，每次放置都是
- * 显式的栏位写入。
+ * 恰好保留一块赠时怀表，本局首次发放时写入 45 秒开局冷却。没有人会因职业或阵营失去副本（所有者 2026-12-01）：持有怀表
+ * 但没有善良词条的窃时者只是不被校正。与时钟一样从不生成物品实体，每次放置都是显式的栏位写入。
  */
 final class TimeGiftWatchLoadout {
     private static final int NO_SLOT = -1;
@@ -30,7 +31,11 @@ final class TimeGiftWatchLoadout {
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
         if (!TimeStealerRules.holdsGiftWatch(TimeStealerRules.isTimeStealer(game.getRole(player)),
                 SparkFactionApi.resolveEffectiveFaction(player, game))) {
-            removeGiftWatches(player);
+            // Not granted one, but a copy he holds stays his: only its cooldown display is kept honest.
+            // 不发放，但他手中的副本仍归他：只维护其冷却显示。
+            if (TimeStealerPlayerComponent.KEY.get(player).giftReadyAt() > player.getServerWorld().getTime()) {
+                TimeGiftWatchService.keepDisplayedCooldown(player);
+            }
             return;
         }
         ensureGiftWatchInHotbar(player);

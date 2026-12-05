@@ -173,6 +173,9 @@
       "sparkdlc:body_health",
       "sparkdlc:health_mode",
       "sparkdlc:placed_bells",
+      "sparkdlc:blade_stance",
+      "sparkdlc:body_condition",
+      "sparkdlc:medical_use",
       "sparkdlc:dual_role_selection"
     ],
     "sparkdlc:native_wathe_factions": {
@@ -202,6 +205,7 @@
     "cardinal-components-scoreboard": ">=${cca_version}"
   },
   "suggests": {
+    "wathe_blood": ">=1.1.5",
     "ponder": "*",
     "lambdynlights": ">=3.0.0"
   }

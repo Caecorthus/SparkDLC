@@ -98,6 +98,19 @@ public final class GrenadeBlastGeometry {
                 && within(rayReach(origin, target, space), reach);
     }
 
+    /**
+     * {@link #rayReaches(Point, Point, Space, double)} for a blast that measures its own length: the ray has used
+     * {@code measuredLength} of the reach to get to {@code target} (a sphere blast passes the segment length, a cube
+     * blast the distance as its cube measures it), and the blocks on the straight segment add theirs on top.
+     * 供自行量取长度的爆炸使用的 {@link #rayReaches(Point, Point, Space, double)}：射线到达 {@code target} 已用去射程
+     * {@code measuredLength}（球形爆炸传入线段长度，立方体爆炸传入按其立方体量法计的距离），直线段上的方块再在其上追加消耗。
+     */
+    public static boolean rayReaches(Point origin, Point target, double measuredLength, Space space, double reach) {
+        return valid(origin) && valid(target) && validBudget(reach) && measuredLength >= 0.0
+                && within(measuredLength, reach)
+                && within(measuredLength + space.extraReach(origin, target), reach);
+    }
+
     public static BitSet reachable(Point origin, List<Point> samples, Space space, double reach) {
         BitSet reached = new BitSet(samples.size());
         // A centre inside a stopping block reaches nothing. / 中心位于挡住射线的方块内时不命中任何点。

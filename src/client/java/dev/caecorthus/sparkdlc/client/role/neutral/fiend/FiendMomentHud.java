@@ -41,7 +41,7 @@ public final class FiendMomentHud {
         TextRenderer renderer = client.textRenderer;
         Text text = Text.translatable(FiendMomentHudRules.KEY, FiendMomentHudRules.clock(moment.remainingTicks()));
         int x = FiendMomentHudRules.lineX(context.getScaledWindowWidth(), renderer.getWidth(text));
-        int y = FiendMomentHudRules.lineY(TopLeftHud.layout());
+        int y = FiendMomentHudRules.lineY(TopLeftHud.reachBottom());
         context.drawTextWithShadow(renderer, text, x, y, FiendMomentHudRules.TEXT_COLOR);
     }
 }

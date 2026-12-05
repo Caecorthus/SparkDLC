@@ -116,6 +116,20 @@ public final class TopLeftHud {
     }
 
     /**
+     * Deepest pixel the corner reaches in this frame ({@link TopLeftHudLayout#reachBottom}): {@link
+     * TopLeftHudLayout#maxBottom()} while at most four rows are drawn (or none), deeper while more rows are, so a line
+     * pinned under the corner clears 夏目安安's special tasks and the Abyss Listener's pseudo task. Same frame rule as
+     * {@link #rowPresence()}.
+     * 该角落在本帧到达的最低像素（{@link TopLeftHudLayout#reachBottom}）：绘制不超过四行任务（或没有任务行）时为
+     * {@link TopLeftHudLayout#maxBottom()}，行数更多时更深，使固定在角落下方的行避开夏目安安的特殊任务与深渊聆听者的临时任务。
+     * 帧内时序要求与 {@link #rowPresence()} 相同。
+     */
+    public static int reachBottom() {
+        TopLeftHudLayout layout = layout();
+        return rowPresence > 0.0F ? layout.reachBottom(MoodRenderer.moodOffset) : layout.maxBottom();
+    }
+
+    /**
      * The header line 「任务清单」 above the rows, only in a re-laid layout and only while at least one row is drawn; it
      * fades with the rows.
      * 任务行上方的标题行「任务清单」，仅在重排布局中、且至少绘制了一行任务时显示，并随任务行淡入淡出。

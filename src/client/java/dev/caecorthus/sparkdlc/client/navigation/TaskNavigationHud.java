@@ -180,7 +180,7 @@ public final class TaskNavigationHud {
         boolean beside = Placement.besideCorner(width, cornerRight);
         int halfWidth = Placement.halfWidth(width, cornerRight, beside);
         int centreX = Placement.centreX(width, cornerRight, halfWidth, beside);
-        int top = Placement.top(context.getScaledWindowHeight(), corner.maxBottom(), beside);
+        int top = Placement.top(context.getScaledWindowHeight(), TopLeftHud.reachBottom(), beside);
         NavigationStatus status = NavigationSession.snapshotStatus;
         // The compass itself is the visible enabled indicator, including an idle round without tasks and any
         // background search: neither SEARCHING nor NO_ROUTE ever writes a status line over it. / 刻度带本身就是

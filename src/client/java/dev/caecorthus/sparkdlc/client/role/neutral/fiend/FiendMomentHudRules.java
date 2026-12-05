@@ -15,7 +15,9 @@ import dev.caecorthus.sparkdlc.util.TickTime;
  * four rows at 36 .. 75 and the warning under them reaches 88 with its shake, at the left margin or, beside the
  * standing body health figure, 21 px further right than Wathe's rows; the figure itself reaches {@code y = 70}. The
  * line therefore sits below the corner's deepest reach ({@link TopLeftHudLayout#maxBottom()}: the deeper of rows and
- * figure, 88 in both re-laid layouts, so the line is at 90), and it never jumps with the task count. On the right, the Tarot table
+ * figure, 88 in both re-laid layouts, so the line is at 90), and it never jumps with the task count up to four rows; past
+ * four (夏目安安's special tasks, the Abyss Listener's pseudo task) it glides down with them
+ * ({@link TopLeftHudLayout#reachBottom}). On the right, the Tarot table
  * ({@code x >= W - 104}, {@code y <= 78}) stays clear on scaled widths above about 310 px; the bottom HUDs, the action
  * bar and the title band ({@code H / 2 - 40}) are untouched. Re-check these rows when a pinned Wathe or NoellesRoles
  * HUD or a trait HUD moves.
@@ -26,7 +28,8 @@ import dev.caecorthus.sparkdlc.util.TickTime;
  * 及其下方 3 像素、最多抖动 3 像素的崩溃警告，英文行最远约到 {@code x = 212}；重排后的角落中标题位于 {@code y = 26}，四行
  * 任务位于 36 .. 75，其下的警告连同抖动最低到 88，位置在左边距，或在站立的身体健康示意图旁边、比 Wathe 的任务行再靠右
  * 21 像素；示意图自身最低到 {@code y = 70}。因此本行位于该角落可能到达的最低处（{@link TopLeftHudLayout#maxBottom()}：
- * 任务行与示意图中较深者，两种重排布局下均为 88，故本行位于 90）之下，不会随任务数量跳动。
+ * 任务行与示意图中较深者，两种重排布局下均为 88，故本行位于 90）之下，四行以内不会随任务数量跳动；超过四行时
+ * （夏目安安的特殊任务、深渊聆听者的临时任务）随任务行平滑下移（{@link TopLeftHudLayout#reachBottom}）。
  * 右侧塔罗表格（{@code x >= W - 104}，{@code y <= 78}）在缩放宽度约 310 像素以上时不受影响；底部 HUD、动作栏与标题区
  * （{@code H / 2 - 40}）均不触及。锁定版本的 Wathe、NoellesRoles HUD 或特质 HUD 位置变化时需重新核对。
  */
@@ -44,13 +47,16 @@ public final class FiendMomentHudRules {
     }
 
     /**
-     * Top y of the countdown line: under the deepest pixel of the top-left corner in this frame's layout (4 tasks,
-     * breakdown warning and shake, or the health figure if it is deeper; 64 in Wathe's own layout, 90 re-laid).
-     * 倒计时行的顶部 y：位于本帧布局下左上角最低像素（4 行任务、崩溃警告与抖动，或更深的健康示意图）之下；Wathe 自身布局下
-     * 为 64，重排后为 90。
+     * Top y of the countdown line under the corner's deepest pixel in this frame, {@code cornerBottom}
+     * ({@code TopLeftHud.reachBottom()}): 4 tasks, breakdown warning and shake, or the health figure if it is deeper
+     * (64 in Wathe's own layout, 90 re-laid), and lower only while more than four rows are drawn (夏目安安's special
+     * tasks, the Abyss Listener's pseudo task), so the line never sits on a row.
+     * 倒计时行的顶部 y，位于本帧角落最低像素 {@code cornerBottom}（{@code TopLeftHud.reachBottom()}）之下：4 行任务、崩溃警告
+     * 与抖动，或更深的健康示意图（Wathe 自身布局下为 64，重排后为 90）；只有绘制超过四行任务时（夏目安安的特殊任务、深渊聆听者
+     * 的临时任务）才更低，因此本行永远不会压在任务行上。
      */
-    public static int lineY(TopLeftHudLayout layout) {
-        return layout.maxBottom() + LINE_GAP;
+    public static int lineY(int cornerBottom) {
+        return cornerBottom + LINE_GAP;
     }
 
     /** Whole seconds, rounded up, never negative. / 向上取整的整秒数，不为负。 */

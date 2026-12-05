@@ -36,6 +36,17 @@ public final class BlindParticipants {
     }
 
     /**
+     * Online server player who is alive and playing in a running round, whatever the role: who may tap a White Cane
+     * and keep the kit (owner 2026-12-01).
+     * 在线的服务端玩家，在进行中的对局里存活参与，不论职业：可以敲击盲杖并保留道具的人（所有者 2026-12-01）。
+     */
+    public static boolean isLivingParticipant(@Nullable ServerPlayerEntity player) {
+        return player != null && !player.isDisconnected()
+                && GameWorldComponent.KEY.get(player.getWorld()).isRunning()
+                && GameFunctions.isPlayerPlayingAndAlive(player);
+    }
+
+    /**
      * Wathe psycho mode, which the Depression trait's psycho also starts: the player holds only the bat and hears no
      * voice (the trait mutes a Depression-psycho listener), so the cane and VOICE pulses pause. Server read.
      * Wathe 疯魔模式（抑郁词条的发疯也会开启）：玩家只持有球棒且听不到语音（该词条会屏蔽抑郁发疯者收听），

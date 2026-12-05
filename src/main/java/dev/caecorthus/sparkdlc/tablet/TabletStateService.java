@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.tablet;
 
+import dev.caecorthus.sparkdlc.item.noose.NooseService;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.net.OpenTabletScreenS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.net.SyncTabletSnapshotS2CPacket;
@@ -65,10 +66,12 @@ import java.util.concurrent.ThreadLocalRandom;
  * 无人机行只为拥有无人机功能的观看者填充，且只列出查看者自己的无人机；除周期同步外，DronePilotService 在驾驶会话开始或结束时推送快照。</p>
  *
  * <p>Camera rows are filled only for viewers holding {@link TabletFeature#CAMERAS} (living police-network members while
- * a Seeker camera stands) and list every Seeker's wall cameras; an owner's name is sent only under the police
+ * a camera of the channel stands) and list the wall cameras of every owner on the police channel; an owner's name is
+ * sent only under the police
  * channel's own identity rule. Besides the periodic sync, the Seeker's device service calls
  * {@link #syncPoliceMembers} when a camera is placed or destroyed.
- * 摄像头行只为拥有摄像头功能的观看者填充（有搜寻者摄像头存在时的存活义警网络成员），并列出每名搜寻者的摄像头；拥有者的名字只按
+ * 摄像头行只为拥有摄像头功能的观看者填充（有该频道的摄像头存在时的存活义警网络成员），并列出身处义警频道的每名拥有者的摄像头；
+ * 拥有者的名字只按
  * 义警频道自身的身份规则下发。除周期同步外，搜寻者的设备服务在摄像头被放置或损坏时调用 syncPoliceMembers。</p>
  *
  * <p>The server remembers the last snapshot each client holds: periodic and fan-out syncs skip a viewer whose
@@ -91,7 +94,7 @@ public final class TabletStateService {
         if (!channel.isFaction() || !TabletChannelResolver.identityChannels(recipient).contains(channel)) return;
         TabletWorldComponent.KEY.get(recipient.getServerWorld()).addPrivateNotice(recipient.getUuid(),
                 new TabletWorldComponent.PrivateNotice(channel, message.copy(), Instant.now().toEpochMilli()));
-        if (recipient.networkHandler != null && TabletAccess.hasTabletInHotbar(recipient)) {
+        if (recipient.networkHandler != null && TabletAccess.carriesTablet(recipient)) {
             syncTo(recipient);
             notifyMessage(recipient, channel);
         }
@@ -138,13 +141,13 @@ public final class TabletStateService {
                 "message.sparkdlc.tablet.police_identities_unlocked",
                 TabletIdentityRules.POLICE_REVEAL_TASKS
         ), false);
-        if (TabletAccess.hasTabletInHotbar(player)) {
+        if (TabletAccess.carriesTablet(player)) {
             syncTo(player);
         }
     }
 
     public static void openTablet(ServerPlayerEntity player) {
-        if (!TabletAccess.hasTabletInHotbar(player)) {
+        if (!TabletAccess.carriesTablet(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.tablet.no_tablet"), true);
             return;
         }
@@ -162,7 +165,7 @@ public final class TabletStateService {
         if (player == null) {
             return;
         }
-        if (!TabletAccess.hasTabletInHotbar(player)) {
+        if (!TabletAccess.carriesTablet(player)) {
             revoke(player);
             return;
         }
@@ -186,7 +189,7 @@ public final class TabletStateService {
         }
         SyncPass pass = prepare(a.getServerWorld());
         for (ServerPlayerEntity player : List.of(a, b)) {
-            if (TabletAccess.hasTabletInHotbar(player)) {
+            if (TabletAccess.carriesTablet(player)) {
                 sendSnapshot(player, buildSnapshot(player, pass.roster()));
             } else {
                 revoke(player);
@@ -218,7 +221,7 @@ public final class TabletStateService {
     }
 
     public static void sendChat(ServerPlayerEntity sender, int expectedChannelWire, String rawMessage) {
-        if (!TabletAccess.hasTabletInHotbar(sender)) {
+        if (!TabletAccess.carriesTablet(sender)) {
             sender.sendMessage(Text.translatable("message.sparkdlc.tablet.no_tablet"), true);
             return;
         }
@@ -289,14 +292,17 @@ public final class TabletStateService {
     }
 
     /**
-     * Public proximity chat: speaking out loud, so voice mutes apply (a T-Virus Pathogen, a Jester in its moment). Each
-     * holder in range of the sender ({@link TabletPublicRules}) gets its own copy in its own inbox, with the sender
-     * and the static decided by its distance right now; holders out of range never get it, not even later.
-     * 公共近距离聊天：等同于开口说话，因此语音禁言同样适用（T病毒病原体、小丑时刻中的小丑）。发送者范围内的每名持有者
+     * Public proximity chat: speaking out loud, so voice mutes apply (a T-Virus Pathogen, a Jester in its moment, a
+     * player hanged by the Noose). Each holder in range of the sender ({@link TabletPublicRules}) gets its own copy in
+     * its own inbox, with the sender and the static decided by its distance right now; holders out of range never get
+     * it, not even later.
+     * 公共近距离聊天：等同于开口说话，因此语音禁言同样适用（T病毒病原体、小丑时刻中的小丑、被套绳吊住的玩家）。发送者范围内的每名持有者
      * 各自收到一份副本存入自己的收件箱，发送者是否可见与噪声都由此刻的距离决定；范围外的持有者永远收不到。
      */
     private static void sendPublicChat(ServerPlayerEntity sender, ServerWorld world, String message) {
-        if (PathogenVisibility.isMuted(sender) || JesterMomentService.isVoiceBlocked(sender)) {
+        // A player hanged by the Noose cannot speak either (owner 2026-12-04). / 被套绳吊住的玩家同样无法说话（所有者 2026-12-04）。
+        if (PathogenVisibility.isMuted(sender) || JesterMomentService.isVoiceBlocked(sender)
+                || NooseService.isHanged(sender)) {
             sender.sendMessage(Text.translatable("message.sparkdlc.tablet.public_muted"), true);
             return;
         }
@@ -340,7 +346,7 @@ public final class TabletStateService {
     }
 
     public static void selectChannel(ServerPlayerEntity player, int channelWire) {
-        if (!TabletAccess.hasTabletInHotbar(player)) {
+        if (!TabletAccess.carriesTablet(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.tablet.no_tablet"), true);
             return;
         }
@@ -978,7 +984,7 @@ public final class TabletStateService {
      * 所有会议/嫌疑人操作的共同闸门：先校验平板，再校验义警视图，之后才读取任何会议状态。
      */
     private static @Nullable TabletChannelResolver.Access meetingFeatureAccess(ServerPlayerEntity player) {
-        if (!TabletAccess.hasTabletInHotbar(player)) {
+        if (!TabletAccess.carriesTablet(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.tablet.meeting_denied"), true);
             return null;
         }
@@ -1060,7 +1066,7 @@ public final class TabletStateService {
             tablet.forgetSyncedViewer(uuid);
             ServerPlayerEntity player = pass.world().getServer().getPlayerManager().getPlayer(uuid);
             // A holder in another world is synced by that world's pass. / 在其他世界持有平板的玩家由该世界的轮次同步。
-            if (player != null && !TabletAccess.hasTabletInHotbar(player)) {
+            if (player != null && !TabletAccess.carriesTablet(player)) {
                 sendPacket(player, TabletSnapshot.empty());
             }
         }

@@ -409,8 +409,10 @@ flag defaults to on, so this includes the lobby):
   before hidden storage. Nothing is lost or dropped that vanilla would have
   kept; merging into existing stacks is unchanged.
 - A default `ShopEntry#onBuy` (no custom handler) whose hotbar is full now
-  succeeds into the second row. Custom buy handlers and direct callers of the
-  static `ShopEntry.insertStackInFreeSlot` remain hotbar-only.
+  succeeds into the second row. The static `ShopEntry.insertStackInFreeSlot`
+  stays hotbar-only; SparkDLC's own purchase deliveries (custom buy handlers,
+  the vending machine, the tablet medical shop) go through
+  `LimitedInventoryDelivery`, which adds the same second-row fallback.
 - The item tooltip in that screen is one box (name, then description) at
   Wathe's description anchor below the strip; the name no longer floats above
   the strip, where the second row now sits.

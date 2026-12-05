@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.mixin.wathe;
 
 import dev.caecorthus.sparkdlc.item.m67.M67ShopService;
+import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService;
 import dev.caecorthus.sparkdlc.role.civilian.bartender.BartenderShopService;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneShopService;
 import dev.caecorthus.sparkdlc.role.civilian.perfumer.PerfumerShopService;
@@ -32,8 +33,10 @@ public abstract class FinalShopEntriesMixin {
             List<ShopEntry> original, @Local(argsOnly = true) PlayerEntity player
     ) {
         // The blackout entry goes first: lights sabotage now lives in the tablet. / 先移除停电条目：灯光破坏已移到平板。
-        return DroneShopService.appendToFinalEntries(player,
+        // The static rope deployer goes last (every killer but a Conscience one), so no earlier index moves.
+        // 包芯静力绳放置器排在最后（除带善良者外的所有杀手），此前的下标都不变。
+        return StaticRopeService.appendToFinalEntries(player, DroneShopService.appendToFinalEntries(player,
                 M67ShopService.appendToFinalEntries(player, PerfumerShopService.appendToFinalEntries(player,
-                        BartenderShopService.applyToFinalEntries(SabotageShopFilter.withoutBlackout(original)))));
+                        BartenderShopService.applyToFinalEntries(SabotageShopFilter.withoutBlackout(original))))));
     }
 }

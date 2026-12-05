@@ -1,15 +1,23 @@
 package dev.caecorthus.sparkdlc.role.civilian.vendetta;
 
+import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.util.StaggeredSweep;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 
-/** Grants, restores, deduplicates, and terminally removes the bound revenge knife. */
+/**
+ * Grants, restores, deduplicates, and terminally removes the bound revenge knife. The stray sweep takes a knife only
+ * from a holder who is neither the entitled Vendetta nor playing and alive (owner 2026-12-01,
+ * {@link VendettaKnifeRules#keepsKnife}): a living participant's looted, kept or given knife is never touched.
+ * 发放、恢复、去重并在终结时移除绑定的复仇刀。残留清理只从既不是有权持刀的仇杀客、也不在局中存活的持有者身上收走刀（所有者
+ * 2026-12-01，{@link VendettaKnifeRules#keepsKnife}）：存活参与者捡到、保留或被给予的刀从不被触碰。
+ */
 public final class VendettaKnifeLoadoutService {
     /**
      * Cadence of the world-tick stray sweep for players not entitled to the knife (owner-approved 2026-10-22: a stray
@@ -29,6 +37,9 @@ public final class VendettaKnifeLoadoutService {
             return;
         }
         registered = true;
+        // The knife's blade profile (body-health mode); a list entry, no event listener, so nothing moves.
+        // 复仇刀的刀刃配置（部位血量模式）；只是登记一项，不注册事件监听器，因此没有任何东西改变位置。
+        BladeProfiles.register(VendettaKnifeService.PROFILE);
         ServerDisconnectCleanup.register((player, server) -> VendettaKnifeService.clearPlayer(player));
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> VendettaKnifeService.clearAll());
         ServerTickEvents.END_WORLD_TICK.register(world -> {
@@ -61,7 +72,9 @@ public final class VendettaKnifeLoadoutService {
                 && component.isKnifeAvailable()
                 && !player.isSpectator()
                 && game.isRole(player, SparkDlcRoles.vendetta());
-        if (!entitled && (!sweepStrays || !containsKnife(player))) {
+        if (!entitled && (!sweepStrays || !containsKnife(player)
+                || VendettaKnifeRules.keepsKnife(false, GameFunctions.isPlayerPlayingAndAlive(player)
+                && !player.isSpectator()))) {
             return;
         }
 

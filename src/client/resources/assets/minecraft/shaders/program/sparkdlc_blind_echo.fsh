@@ -1,13 +1,19 @@
 #version 150
 
-// The Blind, final pass: black everywhere except white depth-edge line art inside the sound spheres and around
-// perceived bodies, plus identity-free ripples and distance-blurred silhouettes for perceived bodies behind walls.
-// Colour input is never read, so sky, fog, particles, outlines and every earlier filter are consumed.
-// 盲人最终步骤：除声波球内与被感知身体周围的白色深度边缘线稿外全黑；墙后的被感知身体另画无身份的涟漪与随距离
-// 模糊的人形轮廓。从不读取颜色，因此天空、雾、粒子、描边以及之前的所有滤镜都会被吞掉。
+// The Blind, final pass: black with two kinds of white depth-edge line art. The map lines come from the map depth
+// (terrain and block entities, captured before any entity), dim everywhere and lifted inside echoes, so no entity ever
+// adds a map line. The echo lines come from the full world depth only where a sound sphere or a perceived body reveals
+// it, fading with the reveal as they always did. Plus identity-free ripples and distance-blurred silhouettes for
+// perceived bodies behind walls. Colour input is never read, so sky, fog, particles, outlines and every earlier filter
+// are consumed.
+// 盲人最终步骤：黑底上画出两种白色深度边缘线稿。地图线条来自地图深度（地形与方块实体，在任何实体之前捕获），各处为暗线、
+// 回声内提亮，因此任何实体都不会产生地图线条。回声线条只在声波球或被感知身体显出的地方取自完整世界深度，并像以往一样随显出
+// 程度淡出。墙后的被感知身体另画无身份的涟漪与随距离模糊的人形轮廓。从不读取颜色，因此天空、雾、粒子、描边以及之前的所有
+// 滤镜都会被吞掉。
 
 uniform sampler2D DiffuseSampler;    // blind_mask: r = hidden body coverage, g = distance / 64 / 被遮挡身体遮罩
 uniform sampler2D WorldDepthSampler; // world depth copied before particles, glass included / 粒子之前拷贝的世界深度（含玻璃）
+uniform sampler2D MapDepthSampler;   // blind_map depth: solid and cutout terrain plus block entities / 地形与方块实体
 uniform sampler2D SilBlurSampler;    // blind_blur_b: distance-blurred hidden bodies / 随距离模糊后的遮挡身体
 uniform sampler2D SilDepthSampler;   // blind_sil depth: perceived bodies only, own depth test / 仅被感知身体的深度
 
@@ -37,6 +43,14 @@ const float RIPPLE_PERIOD = 0.9;
 const float WAVE_BRIGHTNESS = 0.12;
 const float WAVE_SHARPNESS = 12.0;
 const float RIPPLE_BRIGHTNESS = 0.4;
+// Owner 2026-12-02: the map's line art shows everywhere at this level so new players learn the map; an echo lifts its
+// area towards full white, so sounds still read on top of it.
+// 所有者 2026-12-02：地图线稿在各处以此亮度显示，方便新玩家认路；回声把其范围提亮到接近全白，声音仍清晰可辨。
+const float MAP_BRIGHTNESS = 0.5;
+// How much nearer than the map the world depth must be before something (a revealed entity, a perceived body,
+// translucent terrain) counts as standing in front of it. / 世界深度比地图近多少才算有东西（被显出的实体、被感知身体、
+// 半透明地形）挡在地图前方。
+const float COVER_SLACK = 0.05;
 
 vec3 viewPos(vec2 uv, float depth) {
     vec4 p = InvViewProj * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -68,7 +82,13 @@ float bend(vec3 a, vec3 c, vec3 b) {
     return 1.0 - dot(t0 / l0, t1 / l1);
 }
 
-float edges(vec2 uv, vec3 p, float range) {
+// One edge tap: the map depth, or the full scene depth (world plus perceived bodies).
+// 一次边缘采样：地图深度，或完整场景深度（世界加被感知身体）。
+float tapDepth(vec2 uv, bool map) {
+    return map ? texture(MapDepthSampler, uv).r : sceneDepth(uv);
+}
+
+float edges(vec2 uv, vec3 p, float range, bool map) {
     vec2 texel = 1.0 / InSize;
     // Clamp like the sampler does, so a border neighbour is the centre pixel itself (no fake edge on the frame).
     // 与采样器一样夹取坐标，使边框处的邻居就是中心像素本身（画面边缘不会出现假线）。
@@ -78,10 +98,10 @@ float edges(vec2 uv, vec3 p, float range) {
     vec2 ur = clamp(uv + vec2(texel.x, 0.0), lo, hi);
     vec2 uu = clamp(uv + vec2(0.0, texel.y), lo, hi);
     vec2 ub = clamp(uv - vec2(0.0, texel.y), lo, hi);
-    float dl = sceneDepth(ul);
-    float dr = sceneDepth(ur);
-    float du = sceneDepth(uu);
-    float db = sceneDepth(ub);
+    float dl = tapDepth(ul, map);
+    float dr = tapDepth(ur, map);
+    float du = tapDepth(uu, map);
+    float db = tapDepth(ub, map);
     if (max(max(dl, dr), max(du, db)) >= 1.0) {
         return 1.0; // outline against the void / 与虚空交界的轮廓
     }
@@ -212,16 +232,38 @@ float silhouettes(vec2 uv) {
     return body * mix(1.0, 0.25, smoothstep(4.0, 40.0, range));
 }
 
+// Distance fade shared by both kinds of line. / 两种线条共用的距离淡出。
+float farFade(float range) {
+    return mix(1.0, 0.6, smoothstep(30.0, 150.0, range));
+}
+
 void main() {
     float depth = sceneDepth(texCoord);
-    float line = 0.0;
+    float reveal = 0.0;
+    float wave = 0.0;
+    vec3 p = vec3(0.0);
+    float range = 0.0;
     if (depth < 1.0) {
-        vec3 p = viewPos(texCoord, depth);
-        float range = length(p);
-        float wave;
-        float reveal = max(pulseReveal(p, wave), playerReveal(p));
+        p = viewPos(texCoord, depth);
+        range = length(p);
+        reveal = max(pulseReveal(p, wave), playerReveal(p));
+    }
+    float line = 0.0;
+    float mapDepth = texture(MapDepthSampler, texCoord).r;
+    if (mapDepth < 1.0) {
+        vec3 mp = viewPos(texCoord, mapDepth);
+        float mapRange = length(mp);
+        // Something not in the map stands in front (it can only be in the world depth if revealed, a perceived body or
+        // translucent terrain): the map behind it fades out as it is revealed, so a lit corpse hides the floor under it.
+        // 有不在地图中的东西挡在前方（只有被显出的实体、被感知身体或半透明地形才会在世界深度中）：随其被显出，后方的地图
+        // 淡出，因此被照亮的尸体会挡住其下方的地面。
+        float cover = depth < 1.0 && range < mapRange - COVER_SLACK ? smoothstep(0.0, 0.5, reveal) : 0.0;
+        line = edges(texCoord, mp, mapRange, true) * mix(MAP_BRIGHTNESS, 1.0, reveal) * (1.0 - cover)
+                * farFade(mapRange);
+    }
+    if (depth < 1.0) {
         if (reveal > 0.003) {
-            line = edges(texCoord, p, range) * reveal * mix(1.0, 0.6, smoothstep(30.0, 150.0, range));
+            line = max(line, edges(texCoord, p, range, false) * reveal * farFade(range));
         }
         line = max(line, wave * WAVE_BRIGHTNESS);
     }

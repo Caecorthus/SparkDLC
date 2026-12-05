@@ -25,10 +25,11 @@ public final class NoaRules {
     public static final Identifier PAINT_SKILL_ID = SparkDLC.id("noa_paint");
 
     /**
-     * Stable item contract: the big dog portrait a high-sanity painting can produce. Carried by a living Noa (any
-     * inventory slot or the off hand), it punishes anyone else who kills within {@link #DOG_RADIUS} of her.
-     * 稳定物品契约：高理智作画可能画出的大狗画像。存活的诺亚携带它（任意背包格或副手）时，在她 {@link #DOG_RADIUS}
-     * 格内杀人的其他人会受到惩罚。
+     * Stable item contract: the big dog portrait a high-sanity painting can produce. Carried by any living participant
+     * (any inventory slot or the off hand; the carrier's role is never read), it punishes anyone else but a Noa who
+     * kills within {@link #DOG_RADIUS} of the carrier.
+     * 稳定物品契约：高理智作画可能画出的大狗画像。任何存活的参与者携带它（任意背包格或副手；从不读取携带者的职业）时，
+     * 在其 {@link #DOG_RADIUS} 格内杀人的其他人（诺亚除外）会受到惩罚。
      */
     public static final Identifier DOG_PORTRAIT_ITEM_ID = SparkDLC.id("big_dog_portrait");
 

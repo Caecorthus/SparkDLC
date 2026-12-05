@@ -36,8 +36,10 @@ public final class BellTollService {
         // 被饕餮吞下的玩家处于旁观模式；大魔女恐惧按设计不阻止敲钟。
         // Exactly ACTIVE (owner 2026-11): a toll is a forced, terminal kill and must not land in a decided round.
         // 必须恰为 ACTIVE（所有者 2026-11）：敲钟是强制的终结击杀，不得落在胜负已定的对局中。
-        if (!BellRingerRules.isBellRinger(game.getRole(ringer))
-                || game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
+        // The holder's role is never read (owner 2026-12-01: a standalone item is never bound to a role): whoever
+        // holds the bell tolls it, and every other gate below is unchanged.
+        // 从不读取持有者的职业（所有者 2026-12-01：单独作为物品的东西永远不绑定角色）：谁持有钟谁就能敲，其余条件不变。
+        if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
                 || !GameFunctions.isPlayerPlayingAndAlive(ringer)
                 || ringer.isSpectator()
                 || ringer.getItemCooldownManager().isCoolingDown(bell)

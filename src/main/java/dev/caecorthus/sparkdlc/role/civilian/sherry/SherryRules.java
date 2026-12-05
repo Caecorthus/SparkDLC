@@ -80,7 +80,7 @@ public final class SherryRules {
     // ---- 侦探徽章 ----
     public static final int BADGE_PRICE = 50;
     public static final int BADGE_STOCK = 2;
-    /** Gold outline of a living badge holder, for Sherry only. / 存活徽章持有者的金色高亮，仅雪莉可见。 */
+    /** Gold outline of a living badge holder, for the badge's giver only. / 存活徽章持有者的金色高亮，仅赠送者可见。 */
     public static final int BADGE_GLOW = 0xFFD700;
 
     /** Roster bound of the deduction panel. / 推演面板候选上限。 */
@@ -91,6 +91,17 @@ public final class SherryRules {
 
     public static boolean isSherry(@Nullable Role role) {
         return role != null && ROLE_ID.equals(role.identifier());
+    }
+
+    /**
+     * Whether a reveal on this interval belongs to the badge alone. The badge is an item and its ledger (holders, the
+     * killers of dead holders) is its giver's, whatever the role; a reveal a 推演 bought or sped up runs faster than
+     * {@link #BADGE_REVEAL_INTERVAL_TICKS} and is her skill's, so it leaves with the role.
+     * 该周期的揭示是否只属于徽章。徽章是物品，其记录（持有者、杀死持有者的凶手）属于赠送者，不论职业；由推演买来或加快的
+     * 揭示周期短于 {@link #BADGE_REVEAL_INTERVAL_TICKS}，属于她的技能，因此随职业离开。
+     */
+    public static boolean isBadgeReveal(int intervalTicks) {
+        return intervalTicks >= BADGE_REVEAL_INTERVAL_TICKS;
     }
 
     /**

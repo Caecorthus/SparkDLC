@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.assignment.TraitRoleChangeRevalidation;
 import dev.caecorthus.sparkdlc.trait.presentation.OwnerInventoryPresentation;
+import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveInstinctService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.RoundEndTraitResolver;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
@@ -18,6 +19,7 @@ import dev.caecorthus.sparkdlc.trait.killer.KillerTraitService;
 import dev.caecorthus.sparkdlc.trait.killer.combat.CloseQuartersService;
 import dev.caecorthus.sparkdlc.trait.killer.combat.ForcedMeleeCooldownService;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.BluePoisonInteropService;
+import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceCrowbarService;
 import dev.caecorthus.sparkdlc.trait.killer.escape.LastEscapeService;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.item.ItemStack;
@@ -47,7 +49,6 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import java.util.function.ToIntFunction;
 
 /**
  * Stable, null-safe trait queries: the mod's public contract toward its other features and third-party add-ons.
@@ -174,6 +175,17 @@ public final class SparkTraitsApi {
                         .knifeReleaseThreshold(player, knife, baseTicks - 1) + 1;
     }
 
+    /** Whether raising {@code knife} is a guard of its own for {@code player}: the raised knife of an active Close
+     * Quarters, which parries while it is held up. The blade stance asks this so that such a holder may raise the
+     * knife again while the stance runs; the stance itself is neither restarted nor extended by that raise. False for
+     * every other holder and item. Null-safe, both sides.
+     * 对 {@code player} 而言举起 {@code knife} 本身是否就是一种防御：即生效的狭路相逢的举刀，举着时可以格挡。举刀架势据此允许
+     * 这类持有者在架势进行期间再次举刀；架势本身不会因这次举刀重新开始或延长。其他持有者与物品均为 false。支持空值，两端均可调用。 */
+    public static boolean raisesKnifeAsGuard(PlayerEntity player, ItemStack knife) {
+        return player != null && player.getWorld() != null && knife != null
+                && CloseQuartersService.isRaisedKnife(knife) && CloseQuartersService.hasRaisedKnifeTrait(player);
+    }
+
     /** Makes a death reason terminal: kills with it skip the trait revive/counter hooks (an unprotectable penalty).
      * Read live at kill time, so registering at server start is early enough; idempotent; {@code reason} must not
      * be null.
@@ -267,12 +279,6 @@ public final class SparkTraitsApi {
                 || dev.caecorthus.sparkdlc.trait.compat.noellesroles.SilencedKillerRestrictionService.isRestricted(player));
     }
 
-    /** Includes an extra shield in Second Strike's before-and-after snapshot.
-     * 把额外的护盾加入「二次打击」的攻击前后快照。 */
-    public static void registerSecondStrikeShield(ToIntFunction<ServerPlayerEntity> layers) {
-        KillerTraitService.registerSecondStrikeShield(layers);
-    }
-
     private SparkTraitsApi() {
     }
 
@@ -356,11 +362,37 @@ public final class SparkTraitsApi {
     }
 
     /**
+     * Whether a kill of NoellesRoles' Jester by {@code killer}, whose role is {@code killerRole}, starts her moment
+     * (her fake death), by this mod's rule rather than NoellesRoles' raw {@code Role.isInnocent()}: an original
+     * innocent without the Impostor trait. The same rule the kill-time redirect inside NoellesRoles' listener applies
+     * ({@code NoellesRolesJesterMomentMixin}), for code outside the trait feature that replays that listener (the pool's
+     * Iron Man / whiskey rule). A null killer counts as holding no trait.
+     * NoellesRoles 小丑被身份为 {@code killerRole} 的 {@code killer} 击杀时是否开启她的时刻（假死），按本模组的规则而非 NoellesRoles
+     * 原始的 {@code Role.isInnocent()}：没有内鬼词条的原始好人。与 NoellesRoles 监听内击杀时的重定向
+     * （{@code NoellesRolesJesterMomentMixin}）使用同一规则，供特质功能之外复现该监听的代码使用（血量池上的铁人 / 威士忌规则）。
+     * 击杀者为空时视为没有任何词条。
+     */
+    public static boolean triggersJesterMoment(Role killerRole, @Nullable PlayerEntity killer) {
+        return EffectiveConsequenceService.shouldTriggerJesterMoment(killerRole,
+                killer == null ? Set.of() : TraitPlayerComponent.KEY.get(killer).getActiveTraitIds());
+    }
+
+    /**
      * Active escape is a timed state, not a query for ownership of the hidden trait.
      * 脱险是已触发的限时状态，不暴露隐藏词条的持有情况。
      */
     public static boolean isLastEscapeActive(PlayerEntity player) {
         return player != null && LastEscapeService.isActive(player);
+    }
+
+    /**
+     * The crowbar cooldown {@code player} takes after a successful use whose base is {@code baseTicks}: two minutes
+     * for a killer by original role with Conscience, {@code baseTicks} for everyone else. Both sides.
+     * {@code player} 成功使用撬棍后的冷却，基础值为 {@code baseTicks}：原始职业为杀手且带善良的玩家为两分钟，其他人为
+     * {@code baseTicks}。两端均可调用。
+     */
+    public static int crowbarCooldownTicks(PlayerEntity player, int baseTicks) {
+        return ConscienceCrowbarService.crowbarCooldownTicks(player, baseTicks);
     }
 
     public static boolean isKillerInteractionBlocked(PlayerEntity player) {

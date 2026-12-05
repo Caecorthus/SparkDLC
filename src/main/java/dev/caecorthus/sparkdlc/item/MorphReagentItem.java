@@ -19,8 +19,11 @@ import java.util.List;
 /**
  * 变形试剂。
  *
- * <p>试剂自身只负责保存“是否已经采样”的物品数据；所有职业校验、目标解析、标记消耗和回放
+ * <p>试剂自身只负责保存“是否已经采样”的物品数据；所有使用条件校验、目标解析、标记消耗和回放
  * 都交给 {@link MorphlingService}，这样准星右键和直接右键实体不会出现两套不同规则。</p>
+ *
+ * <p>Any living holder may use it, whatever the role (owner 2026-11-30); the gate is in {@link MorphlingService}.
+ * 任何存活的持有者都能使用，不论身份（所有者 2026-11-30）；门槛位于 {@link MorphlingService}。</p>
  */
 public final class MorphReagentItem extends Item {
     public MorphReagentItem(Settings settings) {

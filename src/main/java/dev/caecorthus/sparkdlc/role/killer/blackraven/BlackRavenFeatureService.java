@@ -49,11 +49,13 @@ public final class BlackRavenFeatureService {
                 // Role loss ends any disguise first: stashes vanish, the live set stays with the new role.
                 // 失去职业时先结束伪装：存档消失，当前物品留给新职业。
                 BlackRavenDisguiseService.endForRoleLoss(serverPlayer);
+                // Owner 2026-12-01: the ledger, the mask and the Feather Blade are never taken for a role, so no role
+                // change strips them and the pages already written (the perceived players) stay with the holder.
+                // Only the running Perception window, the role's skill, ends.
+                // 所有者 2026-12-01：感知册、假面与羽刃从不因职业被收走，因此换职业不收走它们，已写下的册页（已感知的玩家）
+                // 也留给持有者。只结束进行中的感知窗口（职业的技能）。
                 if (perception.hasRoundState()) {
-                    BlackRavenPerceptionService.clearForRoleLossOrDeath(serverPlayer);
-                    BlackRavenLoadoutService.removeOwnedItems(serverPlayer);
-                } else {
-                    BlackRavenLoadoutService.removeLedger(serverPlayer);
+                    BlackRavenPerceptionService.endForRoleLoss(serverPlayer);
                 }
                 return;
             }
@@ -101,6 +103,7 @@ public final class BlackRavenFeatureService {
                 }
                 BlackRavenMarkPlayerComponent.KEY.get(player).clear();
                 BlackRavenLoadoutService.removeOwnedItems(player);
+                BlackRavenLoadoutService.removeFeatherBlades(player);
             }
         });
         ServerDisconnectCleanup.register((player, server) -> {
@@ -126,6 +129,9 @@ public final class BlackRavenFeatureService {
             BlackRavenPerceptionService.clearForRoleLossOrDeath(player);
         }
         BlackRavenMarkPlayerComponent.KEY.get(player).clear();
+        // The Feather Blade ends with its holder's life and with the round, whatever the holder's role.
+        // 羽刃随持有者的生命与对局一同终结，与持有者的职业无关。
+        BlackRavenLoadoutService.removeFeatherBlades(player);
         if (BlackRavenRules.isBlackRaven(GameWorldComponent.KEY.get(player.getServerWorld()).getRole(player))) {
             BlackRavenLoadoutService.removeOwnedItems(player);
         } else {

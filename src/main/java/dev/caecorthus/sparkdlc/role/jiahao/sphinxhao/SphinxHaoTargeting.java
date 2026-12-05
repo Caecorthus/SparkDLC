@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.jiahao.sphinxhao;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import java.util.Optional;
 import net.minecraft.entity.player.PlayerEntity;
@@ -33,7 +34,9 @@ public final class SphinxHaoTargeting {
             if (!SpecterRules.isMarkable(caster, target) || !caster.canSee(target)) {
                 continue;
             }
-            Optional<Vec3d> hit = target.getBoundingBox().expand(target.getTargetingMargin()).raycast(start, end);
+            // The crosshair's volumes: the vanilla box, or with health mode on the body-part boxes (PlayerHitVolumes).
+            // 准星所用的体积：原版碰撞箱，健康模式开启时为身体部位箱体（PlayerHitVolumes）。
+            Optional<Vec3d> hit = PlayerHitVolumes.raycast(target, start, end, target.getTargetingMargin());
             if (hit.isEmpty()) {
                 continue;
             }

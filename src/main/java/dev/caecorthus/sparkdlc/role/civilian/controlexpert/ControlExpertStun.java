@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.controlexpert;
 
+import dev.caecorthus.sparkdlc.item.noose.NooseHold;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleHold;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowLandingHold;
 import net.minecraft.entity.effect.StatusEffect;
@@ -38,6 +39,11 @@ public final class ControlExpertStun {
      * 接缝：绳索勒杀（{@code item/rope}，2026-11-11）以同样的方式定身勒杀者与被勒者 3 秒（{@link RopeStrangleHold}），不附带电击枪的
      * 失明与缓慢。</p>
      *
+     * <p>Seam: a player hanged by 二阶堂希罗's Noose ({@code item/noose}, 2026-12-04) is held the same way for as long
+     * as it hangs ({@link NooseHold}: it rides the noose), without Blindness or Slowness.
+     * 接缝：被二阶堂希罗的套绳（{@code item/noose}，2026-12-04）吊住的玩家在被吊期间以同样的方式被定身（{@link NooseHold}：
+     * 它骑乘在套绳上），不附带失明与缓慢。</p>
+     *
      * <p>Seam: the Ninja's 10 s Focus self-hold ({@code NinjaSecondSkill}, PR #21) sets
      * {@link ControlExpertStatusComponent#hasInputHold()}, which this method also answers true for. Every consumer of
      * this read (some 45 classes: interaction guards, the stun payload deny-list, role-skill refusals, the client key
@@ -56,6 +62,9 @@ public final class ControlExpertStun {
             return true;
         }
         if (RopeStrangleHold.isHeld(player)) {
+            return true;
+        }
+        if (NooseHold.isHeld(player)) {
             return true;
         }
         ControlExpertStatusComponent status = ControlExpertStatusComponent.KEY.get(player);

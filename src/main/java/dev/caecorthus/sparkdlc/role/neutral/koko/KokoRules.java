@@ -1,52 +1,58 @@
 package dev.caecorthus.sparkdlc.role.neutral.koko;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.neutral.koko.live.KokoLiveOutcome;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Pure rules of 泽渡可可 Sawatari Koko ({@code sparkdlc:koko}, contributed in PR #223 and rebuilt in review), a
- * neutral streamer in colour {@code B5AFE2} (owner spec 2026-11-13).
+ * Pure rules of 泽渡可可 Sawatari Koko ({@code sparkdlc:koko}, contributed in PR #223, rebuilt in review and reworked
+ * on the owner spec of 2026-12-04), a neutral streamer in colour {@code B5AFE2}.
  * <ul>
- *   <li>Go live (shared ability key, {@code sparkdlc:use_koko_stream}): 60 mana, 20 s. While live she earns 10
- *   traffic per second, her held instinct key outlines every other living player, and sprinting drains half the
- *   stamina. Everyone sees her through walls for the first 10 s.</li>
- *   <li>Corpse stream (right-click a corpse): no mana; the clicked body and up to 2 more within 5 blocks of it glow for
- *   everyone for 50 s, +100 traffic each, once per dead player. Both share one cooldown: 60 s at the deal, 45 s after a
- *   stream ends or a corpse is streamed.</li>
- *   <li>Win threshold: round players / 4 * 100 + 500 traffic. Half of it gives her a permanent Speed III; live at the
- *   full threshold she wins alone.</li>
- *   <li>Shop: one lightstick for 100 traffic (Speed II for 10 s, traffic gain doubled for those 10 s, 30 s between
- *   uses). No coins, no knife, no lockpick; she starts with one neutral master key.</li>
- *   <li>Mana follows the Murderous Witch's natural regeneration ({@code WitchManaRules}): 1 per 2 s up to 150, nothing
- *   at the deal, no task or kill reward.</li>
+ *   <li>Live stream (the tablet's LIVE button or the shared ability key, {@code sparkdlc:use_koko_stream}): 60 mana,
+ *   then one random minigame (snake, pong, crossing) played on her screen against the server's simulation. Success
+ *   pays 50 traffic per split-screen holder (100 when cheered) and lets her held instinct key show every living
+ *   player for 15 s; failure pays 25 per holder (both halved, owner 2026-12-05); closing it or an abort pays nothing. Every end starts the 30 s
+ *   stream cooldown; 60 s at the deal.</li>
+ *   <li>Corpse stream (right-click a corpse): the clicked body glows for everyone for 50 s, +20 mana (never past her
+ *   natural cap) and +100 traffic, once per dead player, its own 30 s cooldown, refused while live.</li>
+ *   <li>Win threshold: round players / 4 * 100 + 500 traffic; holding it alive she wins alone at once. Half of it
+ *   unlocks a Speed III she toggles with her Role Skill 2 key, kept for the round.</li>
+ *   <li>Shop: the Split Screen for 25 coins and the lightstick for 200 traffic (single use: the next stream is hard).
+ *   +50 coins and +20 mana per task; she sees her coins. She starts with one neutral master key.</li>
+ *   <li>Mana follows the Murderous Witch's natural regeneration ({@code WitchManaRules}): 1 per 2 s up to 150,
+ *   nothing at the deal.</li>
  * </ul>
  * She is a mana role, never a Witch-skill role: nothing of hers is drawn in the {@code gui.sparkdlc.skills} panel.
- * 泽渡可可（{@code sparkdlc:koko}，由 PR #223 贡献、审核时重建）的纯规则：中立直播主，身份色 {@code B5AFE2}（所有者规格
- * 2026-11-13）。
+ * 泽渡可可（{@code sparkdlc:koko}，由 PR #223 贡献、审核时重建，并按所有者 2026-12-04 的规格重做）的纯规则：中立直播主，
+ * 身份色 {@code B5AFE2}。
  * <ul>
- *   <li>开播（共享技能键，{@code sparkdlc:use_koko_stream}）：60 魔力，持续 20 秒。直播期间每秒 +10 流量，按住本能键可透视
- *   其他所有存活玩家，疾跑体力消耗减半；前 10 秒所有人都能隔墙看到她。</li>
- *   <li>尸体直播（右键对准尸体）：不耗魔力，被点中的尸体及其 5 格内至多另外 2 具对所有人高亮 50 秒，每具 +100 流量，每名死者
- *   只能一次。两者共用冷却：发牌后 60 秒，直播结束或尸体直播之后 45 秒。</li>
- *   <li>获胜阈值：本局人数 / 4 × 100 + 500 流量。达到一半时获得永久速度 III；直播中流量达到阈值时独自获胜。</li>
- *   <li>商店：应援棒 100 流量，限购一根（10 秒速度 II，这 10 秒内流量获取翻倍，每 30 秒可用一次）。没有金币、刀和撬锁器；
- *   开局持有一把中立万能钥匙。</li>
- *   <li>魔力恢复与杀意魔女相同（见 {@code WitchManaRules}）：每 2 秒 1 点、上限 150，开局为 0，没有任务或击杀奖励。</li>
+ *   <li>直播（平板 LIVE 按钮或共享技能键，{@code sparkdlc:use_koko_stream}）：60 魔力，随后在她的屏幕上进行一局随机小游戏
+ *   （贪吃蛇、弹球板、过马路），由服务端模拟判定。成功时每名小分屏持有者 +100 流量（应援后 200），并在 15 秒内按住本能键可
+ *   看到所有存活玩家；失败时每名持有者 +50；主动关闭或被中断没有流量。每次结束都开始 30 秒直播冷却；发牌后为 60 秒。</li>
+ *   <li>尸体直播（右键尸体）：被点中的尸体对所有人发光 50 秒，+20 魔力（不超过自然上限）与 +100 流量，每名死者一次，独立的
+ *   30 秒冷却，直播中不可用。</li>
+ *   <li>获胜阈值：本局人数 / 4 × 100 + 500 流量；存活时达到即独自获胜。达到一半时解锁速度 III，用职业技能 2 键开关，本局保留。</li>
+ *   <li>商店：小分屏 25 金币，应援棒 200 流量（一次性：下一场直播为困难）。每个任务 +50 金币、+20 魔力；她能看到金币。开局
+ *   持有一把中立万能钥匙。</li>
+ *   <li>魔力恢复与杀意魔女相同（见 {@code WitchManaRules}）：每 2 秒 1 点、上限 150，开局为 0。</li>
  * </ul>
  * 她是魔力职业，但从来不是魔女技能职业：她的任何内容都不会出现在 {@code gui.sparkdlc.skills} 面板里。
  */
 public final class KokoRules {
     public static final Identifier ROLE_ID = SparkDLC.id("koko");
     public static final Identifier LIGHTSTICK_ID = SparkDLC.id("koko_lightstick");
-    /** Forced-cooldown store id for the shared stream cooldown. / 直播共用冷却的强制冷却存储 id。 */
+    public static final Identifier SPLIT_SCREEN_ID = SparkDLC.id("koko_split_screen");
+    /** Forced-cooldown store id for the stream cooldown. / 直播冷却的强制冷却存储 id。 */
     public static final Identifier STREAM_SKILL_ID = SparkDLC.id("koko_stream");
     /** Shop entry id of the lightstick; unique to her shop. / 应援棒的商店条目 id，只出现在她的商店。 */
     public static final String LIGHTSTICK_SHOP_ENTRY_ID = "sparkdlc:koko_lightstick";
+    /** Shop entry id of the Split Screen; unique to her shop. / 小分屏的商店条目 id，只出现在她的商店。 */
+    public static final String SPLIT_SCREEN_SHOP_ENTRY_ID = "sparkdlc:koko_split_screen";
 
     public static final int COLOR = 0xB5AFE2;
-    /** Opaque outline colour of the players she sees while live. / 直播期间她看到的玩家描边颜色（不透明）。 */
+    /** Opaque outline colour of the players her instinct key shows. / 她的本能键显示的玩家描边颜色（不透明）。 */
     public static final int OUTLINE_COLOR = 0xFF000000 | COLOR;
     /**
      * Below Wathe's {@code skip()} (100), like the witch instinct: Last Stand, a hidden Survival Master, a floating
@@ -59,31 +65,48 @@ public final class KokoRules {
     public static final int MAX_SPRINT_TICKS = 10 * 20;
 
     public static final int STREAM_MANA = 60;
-    public static final int STREAM_TICKS = 20 * 20;
-    /** How long everyone sees her through walls after she goes live. / 开播后所有人能隔墙看到她的时长。 */
-    public static final int EXPOSED_TICKS = 10 * 20;
-    public static final int STREAM_TRAFFIC_PER_SECOND = 10;
     public static final int INITIAL_COOLDOWN_TICKS = 60 * 20;
-    public static final int COOLDOWN_TICKS = 45 * 20;
-    /** Sprint drain while live: half of Wathe's. / 直播期间的疾跑消耗：Wathe 的一半。 */
-    public static final float LIVE_SPRINT_DRAIN_MULTIPLIER = 0.5F;
-    /** Wathe drains one sprinting tick per sprinting tick. / Wathe 每个疾跑刻消耗 1 点体力。 */
-    public static final float WATHE_SPRINT_DRAIN_PER_TICK = 1.0F;
-    /** "This side does not track that player's stamina". / 表示本端不跟踪该玩家的体力。 */
-    public static final float NOT_CAPTURED = Float.NaN;
+    /** After every end of a stream (success, failure, closed, aborted). / 每场直播结束之后（成功、失败、关闭、中断）。 */
+    public static final int COOLDOWN_TICKS = 30 * 20;
+    /** How long a successful stream lets her instinct key show everyone. / 直播成功后本能键可看到所有人的时长。 */
+    public static final int INSTINCT_ALL_TICKS = 15 * 20;
+    /**
+     * Longest stream, in server ticks: past it the game counts as a FAILURE (coordinator 2026-12-04, not in the owner
+     * spec). Snake and Pong end on their own, but she could wait on the Crossing sidewalk forever, keeping the stream
+     * (and the viewers' windows) open and picking when the holders are counted. Every tuned game ends well inside it.
+     * 直播最长时长（服务端刻）：超过即按失败结算（协调者 2026-12-04，不在所有者规格中）。贪吃蛇与弹球板会自行结束，但过马路
+     * 她可以一直站在人行道上，让直播（以及观众的小窗）一直开着，并自选清点持有者的时机。调好的每个游戏都远在此之前结束。
+     */
+    public static final int STREAM_MAX_TICKS = 120 * 20;
+    /**
+     * Halved from 100 (and failure from 50) by the owner on 2026-12-05: a stream paid too much traffic.
+     * 所有者于 2026-12-05 从 100 减半（失败从 50 减半）：直播给的流量太多。
+     */
+    public static final int SUCCESS_TRAFFIC_PER_HOLDER = 50;
+    /** A cheered (hard) stream doubles the success payout only. / 应援（困难）直播只让成功奖励翻倍。 */
+    public static final int HARD_SUCCESS_MULTIPLIER = 2;
+    public static final int FAILURE_TRAFFIC_PER_HOLDER = 25;
 
     public static final int CORPSE_GLOW_TICKS = 50 * 20;
     public static final int CORPSE_TRAFFIC = 100;
+    public static final int CORPSE_MANA = 20;
+    /** The corpse stream's own cooldown, independent of the stream's. / 尸体直播自己的冷却，与直播冷却互不相干。 */
+    public static final int CORPSE_COOLDOWN_TICKS = 30 * 20;
+
+    /** Mana per completed task ({@code WitchManaRules.taskReward}). / 每完成一个任务获得的魔力。 */
+    public static final int TASK_MANA = 20;
+    /** Coins per completed task ({@code KokoEconomyService}). / 每完成一个任务获得的金币。 */
+    public static final int TASK_COINS = 50;
 
     /**
      * Her two thresholds are derived from the round's player count, Wathe's synced round roster
      * ({@code GameWorldComponent.getAllPlayers}, so server and her HUD agree; PR #9, 2026-11-23): win at
      * {@code roundPlayers / WIN_TRAFFIC_PER_PLAYER * WIN_TRAFFIC_PER_GROUP + WIN_TRAFFIC_BASE} traffic (integer
-     * division: 600 with 4 players, 700 with 8, 1000 with 20), permanent Speed III at half of that.
+     * division: 600 with 4 players, 700 with 8, 1000 with 20), the Speed III unlock at half of that.
      * 她的两个阈值由本局人数决定，取 Wathe 已同步的本局名单（{@code GameWorldComponent.getAllPlayers}，服务端与她的 HUD
      * 因此一致；PR #9，2026-11-23）：流量达到「本局人数 / {@link #WIN_TRAFFIC_PER_PLAYER} ×
      * {@link #WIN_TRAFFIC_PER_GROUP} + {@link #WIN_TRAFFIC_BASE}」（整数除法：4 人 600，8 人 700，20 人 1000）即可获胜，
-     * 达到该值的一半获得永久速度 III。
+     * 达到该值的一半解锁速度 III。
      */
     public static final int WIN_TRAFFIC_BASE = 500;
     /** Players per group: every full group of this many raises the win threshold. / 每组人数：每满这么多人，获胜阈值升一档。 */
@@ -96,19 +119,13 @@ public final class KokoRules {
     public static final int WIN_TRAFFIC_PER_GROUP = 100;
     /** Speed III. / 速度 III。 */
     public static final int SPEED_AMPLIFIER = 2;
-    /** Radius of the corpse-stream cluster, in blocks. / 尸体直播的作用半径（格）。 */
-    public static final double CORPSE_CLUSTER_RADIUS = 5.0D;
-    /** At most this many bodies light up from one click. / 一次点击最多点亮这么多具尸体。 */
-    public static final int CORPSE_CLUSTER_MAX = 3;
 
-    /** Lightstick: 100 traffic, one per round (owner 2026-11-13). / 应援棒：100 流量，每局限购一根（所有者 2026-11-13）。 */
-    public static final int LIGHTSTICK_PRICE = 100;
-    public static final int LIGHTSTICK_STOCK = 1;
-    public static final int LIGHTSTICK_BUFF_TICKS = 10 * 20;
-    /** Speed II. / 速度 II。 */
-    public static final int LIGHTSTICK_SPEED_AMPLIFIER = 1;
-    public static final int LIGHTSTICK_COOLDOWN_TICKS = 30 * 20;
-    public static final int LIGHTSTICK_TRAFFIC_MULTIPLIER = 2;
+    /** Split Screen: 25 coins, a normal Wathe coin entry. / 小分屏：25 金币，Wathe 普通金币条目。 */
+    public static final int SPLIT_SCREEN_PRICE = 25;
+    /** Lightstick: 200 traffic (owner 2026-12-04). / 应援棒：200 流量（所有者 2026-12-04）。 */
+    public static final int LIGHTSTICK_PRICE = 200;
+    /** How often the server recomputes her split-screen holders. / 服务端重新统计小分屏持有者的间隔。 */
+    public static final int SPLIT_SCREEN_REFRESH_TICKS = 10;
 
     private KokoRules() {
     }
@@ -157,7 +174,7 @@ public final class KokoRules {
         FEARED,
         /** Refuse: she is live. / 拒绝：正在直播。 */
         LIVE,
-        /** Refuse: the shared cooldown is running. / 拒绝：共用冷却中。 */
+        /** Refuse: the corpse-stream cooldown is running. / 拒绝：尸体直播冷却中。 */
         COOLING,
         /** Refuse: she already streamed this player's corpse. / 拒绝：这名死者的尸体已经直播过。 */
         ALREADY_STREAMED
@@ -165,10 +182,10 @@ public final class KokoRules {
 
     /**
      * Pure gate for the corpse stream. Role, round, control and aim gates pass the click on untouched; then Fear, the
-     * running stream, the shared cooldown and the once-per-body rule each refuse with their own line. It costs no mana
-     * (owner 2026-11-13).
-     * 尸体直播的纯判定。职业、回合、受控与瞄准门槛把点击原样放行；其后恐惧、直播中、共用冷却与“每具尸体一次”各自给出拒绝提示。
-     * 不消耗魔力（所有者 2026-11-13）。
+     * running stream, the corpse stream's own cooldown ({@link #CORPSE_COOLDOWN_TICKS}) and the once-per-body rule
+     * each refuse with their own line. It costs no mana; it pays some ({@link #CORPSE_MANA}).
+     * 尸体直播的纯判定。职业、回合、受控与瞄准门槛把点击原样放行；其后恐惧、直播中、尸体直播自己的冷却
+     * （{@link #CORPSE_COOLDOWN_TICKS}）与“每具尸体一次”各自给出拒绝提示。不消耗魔力，反而给予魔力（{@link #CORPSE_MANA}）。
      */
     public static CorpseVerdict corpseVerdict(boolean koko, boolean roundActive, boolean aliveParticipant,
                                               boolean controlled, boolean bodyInReach, boolean feared, boolean live,
@@ -189,27 +206,27 @@ public final class KokoRules {
     }
 
     /**
-     * Whether a live second's traffic is due at world time {@code now}: true 1 s, 2 s, ... 19 s after the stream
-     * started and never on the tick it ends. The first second is paid when she goes live, so a 20 s stream pays 20
-     * times and every payment lands at least 1 s before the stream ends. Wathe's win check and this payment both run
-     * at the end of the world tick in an order that is not fixed, so the check sees the new traffic either in the same
-     * tick or in the next one; in both cases she is still live. {@code endTick <= 0} means no stream.
-     * 世界时间 {@code now} 是否该结算一秒直播流量：开播后第 1、2……19 秒各一次，结束的那一刻从不结算。第一秒在开播时即结算，
-     * 因此 20 秒直播共结算 20 次，且每次结算都至少早于直播结束 1 秒。Wathe 的胜负判定与本结算都在世界刻末尾运行、先后顺序
-     * 不固定，因此判定会在同一刻或下一刻看到新流量；两种情况下她都仍在直播。
-     * {@code endTick <= 0} 表示没有直播。
+     * Mana a corpse stream adds: {@link #CORPSE_MANA}, but never past her natural cap ({@code cap}); 0 at or above it.
+     * 一次尸体直播增加的魔力：{@link #CORPSE_MANA}，但不超过她的自然上限（{@code cap}）；已达到或超过上限时为 0。
      */
-    public static boolean pulseDue(long now, long endTick, int windowTicks) {
-        if (endTick <= 0L) {
-            return false;
-        }
-        long remaining = endTick - now;
-        return remaining > 0L && remaining < windowTicks && remaining % 20L == 0L;
+    public static int corpseManaGain(int mana, int cap) {
+        return Math.clamp((long) cap - Math.max(0, mana), 0, CORPSE_MANA);
     }
 
-    /** Traffic of one live second; doubled inside a lightstick window. / 直播一秒的流量；应援棒生效期间翻倍。 */
-    public static int trafficPerSecond(boolean cheering) {
-        return cheering ? STREAM_TRAFFIC_PER_SECOND * LIGHTSTICK_TRAFFIC_MULTIPLIER : STREAM_TRAFFIC_PER_SECOND;
+    /**
+     * Traffic a finished stream pays with {@code holders} split-screen holders alive at settlement: success 50 each
+     * (100 when hard), failure 25 each (hard does not change it), anything else (still running) nothing. CLOSED and
+     * ABORTED never reach this: they pay nothing.
+     * 结算时有 {@code holders} 名存活的小分屏持有者时，一场结束的直播给予的流量：成功每人 50（困难 100），失败每人 25（困难
+     * 不影响），其他情况（仍在进行）为 0。CLOSED 与 ABORTED 不会走到这里：它们没有流量。
+     */
+    public static int trafficFor(KokoLiveOutcome outcome, int holders, boolean hard) {
+        int count = Math.max(0, holders);
+        return switch (outcome) {
+            case SUCCESS -> count * SUCCESS_TRAFFIC_PER_HOLDER * (hard ? HARD_SUCCESS_MULTIPLIER : 1);
+            case FAILURE -> count * FAILURE_TRAFFIC_PER_HOLDER;
+            case RUNNING -> 0;
+        };
     }
 
     /** Traffic needed to win this round. / 本局获胜所需的流量。 */
@@ -217,56 +234,56 @@ public final class KokoRules {
         return Math.max(1, roundPlayers) / WIN_TRAFFIC_PER_PLAYER * WIN_TRAFFIC_PER_GROUP + WIN_TRAFFIC_BASE;
     }
 
-    /** Traffic needed for the permanent Speed III, half of the win threshold. / 永久速度 III 所需的流量，为获胜阈值的一半。 */
+    /** Traffic that unlocks Speed III, half of the win threshold. / 解锁速度 III 所需的流量，为获胜阈值的一半。 */
     public static int speedTraffic(int roundPlayers) {
         return winTraffic(roundPlayers) / 2;
     }
 
-    public static boolean hasSpeed(int traffic, int roundPlayers) {
-        return traffic >= speedTraffic(roundPlayers);
+    /**
+     * Whether Speed III unlocks now: not yet unlocked and holding {@link #speedTraffic}. Once unlocked it stays for
+     * the round, whatever she spends.
+     * 速度 III 是否在此刻解锁：尚未解锁且流量达到 {@link #speedTraffic}。解锁后本局保留，花掉流量也不会失去。
+     */
+    public static boolean unlocksSpeed(boolean unlocked, int traffic, int roundPlayers) {
+        return !unlocked && traffic >= speedTraffic(roundPlayers);
+    }
+
+    /** What the server does with a Speed toggle request. / 服务端如何处理一次速度开关请求。 */
+    public enum SpeedToggleVerdict {
+        /** Flip it. / 切换。 */
+        TOGGLE,
+        /** Refuse and tell her it is still locked. / 拒绝并提示尚未解锁。 */
+        LOCKED,
+        /** Refuse with the Fear feedback. / 拒绝并给出恐惧反馈。 */
+        FEARED,
+        /** Refuse silently. / 静默拒绝。 */
+        REFUSE
     }
 
     /**
-     * Her only win: alive, not swallowed by a Taotie, live and holding {@link #winTraffic} traffic.
-     * 她唯一的胜利条件：存活、未被饕餮吞下、正在直播且流量达到 {@link #winTraffic}。
+     * Pure gate for {@code sparkdlc:koko_speed_toggle}: a living, uncontrolled real Koko in an ACTIVE round, then
+     * Fear, then the unlock.
+     * {@code sparkdlc:koko_speed_toggle} 的纯判定：ACTIVE 回合中存活、未受控的真实可可，其后依次是恐惧与解锁。
      */
-    public static boolean wins(boolean koko, boolean playingAndAlive, boolean swallowed, boolean live, int traffic,
+    public static SpeedToggleVerdict speedToggleVerdict(boolean koko, boolean roundActive, boolean aliveParticipant,
+                                                        boolean controlled, boolean feared, boolean unlocked) {
+        if (!koko || !roundActive || !aliveParticipant || controlled) {
+            return SpeedToggleVerdict.REFUSE;
+        }
+        if (feared) {
+            return SpeedToggleVerdict.FEARED;
+        }
+        return unlocked ? SpeedToggleVerdict.TOGGLE : SpeedToggleVerdict.LOCKED;
+    }
+
+    /**
+     * Her only win: alive, not swallowed by a Taotie (nor inside a Rift Gate) and holding {@link #winTraffic} traffic.
+     * She no longer has to be live (owner 2026-12-04).
+     * 她唯一的胜利条件：存活、未被饕餮吞下（也不在裂隙门内）且流量达到 {@link #winTraffic}。不再要求正在直播（所有者 2026-12-04）。
+     */
+    public static boolean wins(boolean koko, boolean playingAndAlive, boolean swallowed, int traffic,
                                int roundPlayers) {
-        return koko && playingAndAlive && !swallowed && live && traffic >= winTraffic(roundPlayers);
-    }
-
-    /**
-     * Whether the half sprint drain applies this tick: a running round, alive in survival, her exact role, live.
-     * 本刻是否适用疾跑消耗减半：对局进行中、以生存模式存活、精确职业为她、且正在直播。
-     */
-    public static boolean halvesSprintDrain(boolean running, boolean aliveAndSurvival, @Nullable Role role,
-                                            boolean live) {
-        return running && aliveAndSurvival && isKoko(role) && live;
-    }
-
-    /** Stamina is tracked for every server player and, on a client, only for the local one. / 服务端跟踪所有玩家，客户端只跟踪本地玩家。 */
-    public static boolean tracksStaminaOnThisSide(boolean serverPlayer, boolean mainPlayer) {
-        return serverPlayer || mainPlayer;
-    }
-
-    /**
-     * Stamina after a sprinting tick with Wathe's drain halved (the Discoverer's rewrite with her multiplier): the
-     * drain is read from Wathe's own result, so another source that already scaled it stacks multiplicatively; at
-     * Wathe's zero floor the nominal drain is used. Never below {@code current}, so it only ever refunds.
-     * 疾跑刻之后、把 Wathe 的消耗减半后的体力（探索者改写方式，换成她的倍率）：消耗量取自 Wathe 自身的结果，因此已被其他来源
-     * 缩放过的消耗按乘法叠加；在 Wathe 的零下限处改用标称消耗。结果绝不低于 {@code current}，因此只会返还体力。
-     */
-    public static float halvedSprintStamina(float previous, int previousMax, int maxSprintTime, float current) {
-        if (!Float.isFinite(previous) || previous <= 0.0F || maxSprintTime <= 0 || !Float.isFinite(current)) {
-            return current;
-        }
-        float start = previousMax > 0 && maxSprintTime < previousMax ? Math.min(previous, maxSprintTime) : previous;
-        if (current >= start) {
-            return current;
-        }
-        float drain = current > 0.0F ? start - current : WATHE_SPRINT_DRAIN_PER_TICK;
-        float halved = Math.max(start - drain * LIVE_SPRINT_DRAIN_MULTIPLIER, 0.0F);
-        return Math.max(current, halved);
+        return koko && playingAndAlive && !swallowed && traffic >= winTraffic(roundPlayers);
     }
 
     /** One key per living final Koko. / 每名存活的最终可可只发一把钥匙。 */
@@ -275,15 +292,77 @@ public final class KokoRules {
         return hasRole && !dead && isKoko(finalRole) && !alreadyHoldsKey;
     }
 
+    /** What the server does when a Split Screen holder right-clicks a player. / 小分屏持有者右键玩家时服务端的处理。 */
+    public enum GiveVerdict {
+        /** Move the stack to the target. / 把物品转给对方。 */
+        GIVE,
+        /** The giver may not give now: refuse silently. / 赠送者此刻不能赠送：静默拒绝。 */
+        REFUSE,
+        /** The target is not a living participant. / 对方不是存活的参与者。 */
+        INVALID_TARGET,
+        /** The target is a Koko. / 对方是可可。 */
+        KOKO,
+        /** The target already holds one. / 对方已经持有一个。 */
+        ALREADY_HOLDS,
+        /** The target's hotbar is full. / 对方快捷栏已满。 */
+        NO_ROOM
+    }
+
     /**
-     * Refusal of a lightstick purchase, in order: not a living participant, no free hotbar slot, not enough traffic;
-     * null = no refusal. Every key takes no argument (Wathe shows deny reasons as plain translations).
-     * 购买应援棒的拒绝原因，按顺序：不是存活的参与者、快捷栏没有空位、流量不足；null 表示不拒绝。所有键都不带参数
-     * （Wathe 以纯翻译显示拒绝原因）。
+     * Pure gate for giving a Split Screen: the giver is a living participant of an ACTIVE round (any holder, Koko or
+     * not), the target a different living participant, not a Koko, not already holding one, with a free hotbar slot.
+     * Every target refusal shows the same line to the giver, so a refusal never says which of them it was.
+     * 赠送小分屏的纯判定：赠送者是 ACTIVE 回合中存活的参与者（任何持有者，无论是否为可可），对方是另一名存活的参与者、不是
+     * 可可、尚未持有、快捷栏有空位。所有针对对方的拒绝都向赠送者显示同一句话，因此拒绝不会透露具体是哪一种。
      */
-    public static @Nullable String lightstickDenial(boolean mayBuy, boolean hasRoom, int traffic) {
+    public static GiveVerdict giveVerdict(boolean giverLiving, boolean targetLiving, boolean targetKoko,
+                                          boolean targetHolds, boolean targetHasRoom) {
+        if (!giverLiving) {
+            return GiveVerdict.REFUSE;
+        }
+        if (!targetLiving) {
+            return GiveVerdict.INVALID_TARGET;
+        }
+        if (targetKoko) {
+            return GiveVerdict.KOKO;
+        }
+        if (targetHolds) {
+            return GiveVerdict.ALREADY_HOLDS;
+        }
+        return targetHasRoom ? GiveVerdict.GIVE : GiveVerdict.NO_ROOM;
+    }
+
+    /**
+     * Refusal of a lightstick use, in order: not a living Koko in an ACTIVE round, live, already cheered; null = use.
+     * 使用应援棒的拒绝原因，按顺序：不是 ACTIVE 回合中存活的可可、正在直播、已经应援过；null 表示可以使用。
+     */
+    public static @Nullable String lightstickUseDenial(boolean livingKoko, boolean live, boolean cheered) {
+        if (!livingKoko) {
+            return "message.sparkdlc.koko.lightstick.unavailable";
+        }
+        if (live) {
+            return "message.sparkdlc.koko.lightstick.live";
+        }
+        return cheered ? "message.sparkdlc.koko.lightstick.already_cheered" : null;
+    }
+
+    /**
+     * Refusal of a lightstick purchase, in order: not a living participant, already cheered, already holding a
+     * lightstick, no free shown slot (the hotbar, or the limited inventory's second row), not enough traffic; null = no
+     * refusal. Every key takes no argument (Wathe shows deny reasons as plain translations).
+     * 购买应援棒的拒绝原因，按顺序：不是存活的参与者、已经应援过、已持有应援棒、显示栏位（快捷栏，或受限物品栏的第二行）
+     * 没有空位、流量不足；null 表示不拒绝。所有键都不带参数（Wathe 以纯翻译显示拒绝原因）。
+     */
+    public static @Nullable String lightstickDenial(boolean mayBuy, boolean cheered, boolean holdsLightstick,
+                                                    boolean hasRoom, int traffic) {
         if (!mayBuy) {
             return "shop.error.sparkdlc.koko.unavailable";
+        }
+        if (cheered) {
+            return "shop.error.sparkdlc.koko.already_cheered";
+        }
+        if (holdsLightstick) {
+            return "shop.error.sparkdlc.koko.already_holds_lightstick";
         }
         if (!hasRoom) {
             return "shop.error.sparkdlc.koko.hotbar_full";

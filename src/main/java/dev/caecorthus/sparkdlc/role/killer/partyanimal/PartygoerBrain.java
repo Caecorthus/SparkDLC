@@ -236,13 +236,15 @@ public final class PartygoerBrain {
         // 啃盾的一口不记击杀者：若记给召唤者，二次打击词条会立刻重试，跳过这层盾的 5 秒。只有最后强制的一口才算召唤者击杀。
         // A bite with no shield left in front of it (a timed layer such as whiskey or psycho armour ran out mid-meal) is
         // the lethal one before its schedule: credited to the summoner as well (owner 2026-11), but still unforced.
+        // Where the body-health pool covers the prey, a bite before the last one is body damage (PartygoerBite): with no
+        // shield left it wounds, and it kills, with this credit, only once the pool is lethal.
         // 面前已没有盾的一口（威士忌、疯魔护甲等限时盾在进食中途耗尽）在计划之前就是致命的一口：同样记给召唤者（主人 2026-11），
-        // 但仍不强制。
+        // 但仍不强制。部位血量池覆盖猎物时，最后一口之前的每一口是部位伤害（PartygoerBite）：没有盾时造成伤势，只有血量池致死时
+        // 才以这一归属击杀。
         boolean credited = finalBite || PartygoerShieldLayers.count(prey) == 0;
         biting = true;
         try {
-            GameFunctions.killPlayer(prey, false, credited ? PartygoerService.killCredit(this, prey) : null,
-                    PartyAnimalRules.DEATH_REASON_EATEN, finalBite);
+            PartygoerBite.bite(body, prey, credited ? PartygoerService.killCredit(this, prey) : null, finalBite);
         } finally {
             biting = false;
         }

@@ -47,6 +47,12 @@ import java.util.UUID;
  * Round lifecycle and ownership registry for Bomber drones. Everything is transient and per {@link ServerWorld}.
  * 炸弹客无人机的回合生命周期与归属登记。全部为临时状态，按 {@link ServerWorld} 区分。
  *
+ * <p>The drones are items, so they work for whoever holds them (owner 2026-12-01): placing, piloting, firing, picking
+ * up and the return of a lost grenade drone ask {@link #mayOperateDrones} / {@link #keepsDrones}, which read no role.
+ * The Bomber keeps the starter drone, the shop and the role's own tablet page.
+ * 无人机是物品，谁持有谁能用（所有者 2026-12-01）：放置、驾驶、开火、收回以及损毁投弹无人机的归还都问 mayOperateDrones /
+ * keepsDrones，二者不读取职业。炸弹客保留开局无人机、商店与职业自带的平板页面。</p>
+ *
  * <ul>
  *   <li>Round identity reuses {@code M67RoundService.currentRoundId}, but only while the match is ACTIVE (no lobby
  *   drones); drones of a stale round are discarded.
@@ -116,31 +122,74 @@ public final class DroneService {
         });
     }
 
-    /** Real round role is the NoellesRoles Bomber (Coroner disguises never count). / 真实局内身份为炸弹客（验尸官伪装不算）。 */
+    /**
+     * Real round role is the NoellesRoles Bomber (Coroner disguises never count). Only what stays with the role asks
+     * it: the starter drone, the drone shop and the tablet page a Bomber has before holding any drone. Using a drone
+     * never does (owner 2026-12-01: a standalone item is never bound to a role).
+     * 真实局内身份为炸弹客（验尸官伪装不算）。只有留给职业的部分才问它：开局无人机、无人机商店，以及炸弹客在还没有任何无人机时
+     * 就有的平板页面。使用无人机从不问它（所有者 2026-12-01：单独作为物品的东西永远不绑定角色）。
+     */
     public static boolean isRealBomber(@Nullable PlayerEntity player) {
         return player != null && CoronerRules.isBomber(SparkPlayers.roleOf(player));
     }
 
     /**
-     * Real Bomber who is online, alive and playing in survival: the only player who may place, pilot or pick up drones
-     * and receive a returned grenade drone into the hotbar right now.
-     * 在线、存活、参与对局且处于生存状态的真实炸弹客：唯一可以此刻放置、驾驶、回收无人机并把归还的投弹无人机放入快捷栏的玩家。
+     * Online, alive and playing in survival, whatever the role: who may place, pilot or pick up drones and receive a
+     * returned grenade drone into the hotbar right now. Whoever holds a drone uses it; the drone itself answers only to
+     * its owner (the player who placed it).
+     * 在线、存活、参与对局且处于生存状态，不问职业：此刻可以放置、驾驶、回收无人机并把归还的投弹无人机放入快捷栏的玩家。
+     * 谁持有无人机谁就能用；无人机本身只听主人（放置它的玩家）的。
      */
-    public static boolean isActiveBomber(@Nullable PlayerEntity player) {
+    public static boolean mayOperateDrones(@Nullable PlayerEntity player) {
         return keepsDrones(player) && GameFunctions.isPlayerAliveAndSurvival(player);
     }
 
     /**
-     * Real Bomber still alive in the round per Wathe, even while temporarily out of survival (NoellesRoles' Taotie
-     * swallow switches the victim to SPECTATOR without killing it): keeps control of placed drones and keeps queued
-     * grenade drone returns. Only death, disconnect or losing the Bomber role makes drones lose control.
-     * 按 Wathe 判定仍在对局中存活的真实炸弹客，即使暂时不在生存模式（NoellesRoles 饕餮吞噬会把对象切成旁观且不杀死）：
-     * 保留已放置无人机的控制权与排队中的投弹无人机归还。只有死亡、断线或失去炸弹客身份才会使无人机失控。
+     * Still alive in the round per Wathe, whatever the role, even while temporarily out of survival (NoellesRoles'
+     * Taotie swallow switches the victim to SPECTATOR without killing it): keeps control of placed drones and keeps
+     * queued grenade drone returns. Only death or a disconnect makes drones lose control; a role change does not.
+     * 按 Wathe 判定仍在对局中存活（不问职业），即使暂时不在生存模式（NoellesRoles 饕餮吞噬会把对象切成旁观且不杀死）：
+     * 保留已放置无人机的控制权与排队中的投弹无人机归还。只有死亡或断线才会使无人机失控；职业变更不会。
      */
     public static boolean keepsDrones(@Nullable PlayerEntity player) {
         return player != null && !player.isRemoved() && player.isAlive()
-                && GameFunctions.isPlayerPlayingAndAlive(player)
-                && isRealBomber(player);
+                && GameFunctions.isPlayerPlayingAndAlive(player);
+    }
+
+    /**
+     * Whether this player has a drone of their own right now: a drone item anywhere in the inventory (cursor
+     * included), a placed drone of the current round, or a grenade drone queued to come back. The tablet shows its
+     * drone page to such a holder ({@code TabletChannelResolver.features}), so a drone can be piloted by whoever placed
+     * it.
+     * 该玩家此刻是否有自己的无人机：物品栏任意位置（含光标）的无人机物品、本回合已放置的无人机，或排队等待归还的投弹无人机。
+     * 平板据此向这样的持有者显示无人机页面（TabletChannelResolver.features），因此谁放置了无人机谁就能驾驶它。
+     */
+    public static boolean holdsDrones(@Nullable ServerPlayerEntity player) {
+        if (player == null) {
+            return false;
+        }
+        PlayerInventory inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            if (inventory.getStack(slot).getItem() instanceof DroneItem) {
+                return true;
+            }
+        }
+        if (player.currentScreenHandler != null
+                && player.currentScreenHandler.getCursorStack().getItem() instanceof DroneItem) {
+            return true;
+        }
+        Round round = ROUNDS.get(player.getServerWorld());
+        if (round == null) {
+            return false;
+        }
+        UUID uuid = player.getUuid();
+        for (DroneEntity drone : round.drones) {
+            if (!drone.isRemoved() && uuid.equals(drone.ownerUuid())) {
+                return true;
+            }
+        }
+        List<PendingReturn> queue = round.returns.get(uuid);
+        return queue != null && !queue.isEmpty();
     }
 
     /**
@@ -261,7 +310,7 @@ public final class DroneService {
         Round round = activeRound(world);
         if (round == null || drone.isRemoved() || drone.getWorld() != world || drone.kind() != DroneKind.GRENADE
                 || drone.state() == DroneState.FALLING || !owner.getUuid().equals(drone.ownerUuid())
-                || !round.id.equals(drone.roundId()) || !isActiveBomber(owner)
+                || !round.id.equals(drone.roundId()) || !mayOperateDrones(owner)
                 || AbilityLocks.isLocked(owner, RECOVER_LOCKS)) {
             return false;
         }
@@ -285,10 +334,10 @@ public final class DroneService {
 
     /**
      * Give the grenade drone back to its owner with this charge and cooldown (cooldown 0 for a plain recovery). No-op
-     * when the owner is offline, dead or no longer the real Bomber ({@link #keepsDrones}); queued until the owner is
+     * when the owner is offline or dead ({@link #keepsDrones}); queued until the owner is
      * back in survival with a free hotbar slot otherwise. Payload never comes back (the bound M67 was dropped by the
      * caller).
-     * 把投弹无人机以指定电量与冷却归还给主人（正常回收时冷却为 0）。主人离线、死亡或已不是真实炸弹客时不做任何事；否则排队，
+     * 把投弹无人机以指定电量与冷却归还给主人（正常回收时冷却为 0）。主人离线或死亡时不做任何事；否则排队，
      * 直到主人回到生存模式且快捷栏有空位。挂载不随之归还（绑定的 M67 已由调用方掉落）。
      */
     public static void returnGrenadeDrone(ServerWorld world, UUID ownerUuid, int charge, int cooldownTicks) {
@@ -309,7 +358,7 @@ public final class DroneService {
             preserveCooldown(owner, SparkDlcItems.grenadeDrone(), cooldown);
         }
         List<PendingReturn> queue = round.returns.get(ownerUuid);
-        boolean active = isActiveBomber(owner);
+        boolean active = mayOperateDrones(owner);
         if ((queue == null || queue.isEmpty()) && active && deliver(world, owner, pending)) {
             return;
         }
@@ -464,11 +513,11 @@ public final class DroneService {
             Map.Entry<UUID, List<PendingReturn>> entry = entries.next();
             ServerPlayerEntity owner = world.getServer().getPlayerManager().getPlayer(entry.getKey());
             if (!keepsDrones(owner) || owner.getServerWorld() != world) {
-                // The drone dies with its owner or the owner's Bomber role. / 无人机随主人死亡或失去炸弹客身份而作废。
+                // The drone dies with its owner. / 无人机随主人死亡而作废。
                 entries.remove();
                 continue;
             }
-            if (!isActiveBomber(owner)) {
+            if (!mayOperateDrones(owner)) {
                 // Out of survival for now (e.g. swallowed): keep it queued. / 暂时不在生存模式（如被吞噬）：继续排队。
                 continue;
             }
@@ -491,7 +540,8 @@ public final class DroneService {
      */
     private static void reconcileStarters(ServerWorld world, Round round) {
         for (ServerPlayerEntity player : world.getPlayers()) {
-            if (isActiveBomber(player)) {
+            // The starter drone is the Bomber's own grant. / 开局无人机是炸弹客自己的发放。
+            if (isRealBomber(player) && mayOperateDrones(player)) {
                 settleStarter(round, player);
             }
         }

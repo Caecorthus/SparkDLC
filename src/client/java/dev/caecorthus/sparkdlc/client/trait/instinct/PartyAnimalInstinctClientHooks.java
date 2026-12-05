@@ -18,17 +18,20 @@ public final class PartyAnimalInstinctClientHooks {
     /**
      * The helium or balloon outline Wathe's event would draw on {@code target} for a Party Animal viewer, or
      * {@code null} when there is none or something outranks it. The event is only asked when the target carries one,
-     * and its verdict keeps every listener filter and higher-priority skip in force.
+     * and its verdict keeps every listener filter and higher-priority skip in force. The balloon half also answers
+     * for a viewer who is no Party Animal but gave that balloon (owner 2026-11-30: whoever holds a balloon can use
+     * it): the mark only reaches the clients that may see it. The helium half stays the Party Animal's own.
      * 对派对狂观察者，返回 Wathe 事件会在目标上画出的氦气或气球描边；没有该描边、或被更高优先级结果压过时返回 null。
-     * 仅在目标带有其中之一时才询问事件，事件裁决保留所有监听器过滤与更高优先级的 skip。
+     * 仅在目标带有其中之一时才询问事件，事件裁决保留所有监听器过滤与更高优先级的 skip。气球部分同样适用于不是派对狂、
+     * 但塞出了这个气球的观察者（所有者 2026-11-30：谁持有气球谁就能用）：标记只会到达可以看到它的客户端。氦气部分仍只属于派对狂。
      */
     public static @Nullable Integer ownKeylessHighlight(InstinctViewerContext context, PlayerEntity target) {
-        if (!context.isPartyAnimal()) {
-            return null;
-        }
         Integer balloonColor = PartyBalloonClientHooks.highlightColor(target);
-        HeliumBuzzPlayerComponent buzz = HeliumBuzzPlayerComponent.KEY.get(target);
-        Integer heliumColor = buzz.isActive() ? PartyAnimalInstinctRules.heliumColor(buzz.getAmplifier()) : null;
+        Integer heliumColor = null;
+        if (context.isPartyAnimal()) {
+            HeliumBuzzPlayerComponent buzz = HeliumBuzzPlayerComponent.KEY.get(target);
+            heliumColor = buzz.isActive() ? PartyAnimalInstinctRules.heliumColor(buzz.getAmplifier()) : null;
+        }
         if (balloonColor == null && heliumColor == null) {
             return null;
         }

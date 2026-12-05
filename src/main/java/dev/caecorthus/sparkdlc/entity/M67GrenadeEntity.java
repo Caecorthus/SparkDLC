@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
+import dev.caecorthus.sparkdlc.item.grenade.BlastVictims;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.item.m67.M67Physics;
 import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
@@ -49,9 +50,6 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
             M67GrenadeEntity.class, TrackedDataHandlerRegistry.OPTIONAL_UUID);
     private static final TrackedData<Optional<UUID>> THROWER_UUID = DataTracker.registerData(
             M67GrenadeEntity.class, TrackedDataHandlerRegistry.OPTIONAL_UUID);
-    // m67_throw.ogg's striker clicks end within 0.25s of release; landing clatter must not mask them.
-    // m67_throw.ogg 的撞针声在投出后 0.25 秒内结束，落地声不得将其掩盖。
-    private static final int THROW_STRIKER_TICKS = 5;
 
     // Server-only thrower of a drone-dropped M67; never tracked or in the spawn packet. / 无人机投下的 M67 的投掷者，仅存服务器，不进追踪数据与生成包。
     private @Nullable UUID concealedThrowerUuid;
@@ -59,7 +57,6 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
     // 仅存服务器，投掷时确定：非参赛者的手雷照常完整爆炸表现，但不影响任何人。
     private boolean presentation;
     private boolean hasLanded;
-    private boolean landSoundPending;
     private int interpolationTicks;
     private double trackedX;
     private double trackedY;
@@ -193,11 +190,6 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
         M67Physics.Vector velocity = motion.velocity();
         setVelocity(velocity.x(), velocity.y(), velocity.z());
         if (motion.firstLanding()) {
-            landSoundPending = true;
-        }
-        // Spawned on release, so age counts server ticks since the throw. / 投出时生成，age 即投出后的服务端刻数。
-        if (landSoundPending && age >= THROW_STRIKER_TICKS) {
-            landSoundPending = false;
             world.playSound(null, getX(), getY(), getZ(), SparkDlcSounds.M67_LAND,
                     SoundCategory.PLAYERS, 1.0F, 1.0F);
         }
@@ -239,15 +231,23 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
         SparkRoleApi.carveSmoke(world, getPos(), M67Rules.BLAST_RADIUS);
 
         List<ServerPlayerEntity> candidates = List.copyOf(world.getPlayers(GameFunctions::isPlayerAliveAndSurvival));
-        for (ServerPlayerEntity victim : GrenadeBlastService.filterVictims(world, this, candidates, M67Rules.BLAST_RADIUS)) {
+        // The rays of the blast are cast here, once, before anyone is hurt. / 爆炸的射线在此一次性投出，早于任何人受伤。
+        BlastVictims victims = GrenadeBlastService.victims(world, this, candidates, M67Rules.BLAST_RADIUS);
+        for (ServerPlayerEntity victim : victims.all()) {
             if (isRemoved() || !validRound(world)) {
                 break;
             }
             // Exactly one ordinary kill attempt; protection/rewards belong to Wathe. The blast scope lets a Bodyguard's
             // shield face the blast itself. / 仅调用一次普通击杀流程，保护与奖励交给 Wathe。爆炸作用域让保镖的盾按爆炸点判定方向。
+            // A victim the body-health pool covers takes the rays as body damage first and reaches this same kill
+            // call only if that leaves the pool lethal (BlastVictims.settle); anyone else is killed as before. The
+            // body damage lands inside the blast scope too, so whatever judges the hit knows where it came from.
+            // 部位血量池覆盖的受害者先以部位伤害承受射线，只有血量池因此进入致死状态才走到这同一个击杀调用
+            // （BlastVictims.settle）；其余受害者照旧被击杀。部位伤害同样在爆炸作用域内落下，因此评判这一击的逻辑知道它来自何处。
             if (GameFunctions.isPlayerAliveAndSurvival(victim)) {
-                AttackOriginScope.runBlast(getPos(), () ->
-                        GameFunctions.killPlayer(victim, true, owner, GameConstants.DeathReasons.GRENADE));
+                AttackOriginScope.runBlast(getPos(), () -> victims.settle(victim, M67Rules.BLAST_RAY_DAMAGE, owner,
+                        GameConstants.DeathReasons.GRENADE,
+                        () -> GameFunctions.killPlayer(victim, true, owner, GameConstants.DeathReasons.GRENADE)));
             }
         }
         if (!isRemoved() && validRound(world)) {
@@ -255,6 +255,9 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
             DroneCombatService.breakDronesInBlast(world, this, M67Rules.BLAST_RADIUS, owner);
             // Partygoers in the blast die like players (wathe:grenade). / 爆炸范围内的派对客与玩家一样死亡。
             PartygoerWeaponHits.onGrenadeBlast(world, this, M67Rules.BLAST_RADIUS, owner);
+            // Placed reality anchors it can see break, like for Wathe's grenade (owner 2026-12-04).
+            // 爆炸看得见的已放置现实稳定锚被炸掉，与 Wathe 手雷相同（所有者 2026-12-04）。
+            RealityAnchorHits.onBlast(world, getBoundingBox().getCenter(), M67Rules.BLAST_RADIUS, this);
         }
         discard();
     }

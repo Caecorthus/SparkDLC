@@ -327,11 +327,11 @@ public final class MagicianPuppetHits {
     }
 
     /**
-     * Sniper M1903A4 single rewound eye ray (server, read-only, on bow release), after the Raven Form step and before
+     * Sniper M1903A4 single rewound eye ray (server, read-only, when it fires), after the Raven Form step and before
      * the Seeker step: the live foreign puppet whose box (grown by {@link #M1903A4_BOX_EXPANSION}, the rifle's player
      * margin) the block-clipped ray {@code start -> end} enters strictly nearer than {@code target} and every breakable
      * device, else null. Nothing is ended here; {@link #endM1903A4Puppet} writes. Same nearest-wins as the fist.
-     * 狙击手 M1903A4 的单条回溯眼睛射线（服务端，只读，松开蓄力时），在化鸦步骤之后、搜寻者步骤之前：按方块截断的射线
+     * 狙击手 M1903A4 的单条回溯眼睛射线（服务端，只读，开火时），在化鸦步骤之后、搜寻者步骤之前：按方块截断的射线
      * {@code start -> end} 严格早于 {@code target} 与所有可打坏设备进入其箱体（按 {@link #M1903A4_BOX_EXPANSION}，即步枪的玩家
      * 余量扩大）的他人活皮套，否则为 null。这里不结束任何东西，由 {@link #endM1903A4Puppet} 写入。与拳头同样的最近者命中。
      */

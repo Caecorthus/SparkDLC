@@ -25,17 +25,30 @@ public final class NinjaRules {
     public static final int DARKNESS_MAX_RAW_BRIGHTNESS = 5;
     public static final int NINJA_KNIFE_PRICE = 100;
     public static final int NINJA_SHURIKEN_PRICE = 275;
+    /**
+     * Vanilla damage points a shuriken deals to the body part it strikes, through the armour over it, where the
+     * body-health pool covers the victim (owner's damage sheet, 2026-11-30: {@code ninja_shuriken} hit 8.5, ×10 body
+     * points).
+     * 部位血量池覆盖受害者时，手里剑经其上护甲对所击中部位造成的原版伤害点数（所有者伤害表，2026-11-30：
+     * {@code ninja_shuriken} 命中 8.5，部位伤害为其 10 倍）。
+     */
+    public static final float NINJA_SHURIKEN_DAMAGE = 8.5F;
     public static final int LOCKPICK_PRICE = 50;
     // Grappling Hook (owner 2026-10-07): role-agnostic tool; the item cooldown only starts once a hook cycle ends.
     // 钩爪（所有者 2026-10-07）：不限职业的工具；物品冷却只在一次钩爪循环结束后开始。
     public static final int GRAPPLING_HOOK_PRICE = 100;
     public static final int GRAPPLING_HOOK_INITIAL_COOLDOWN_TICKS = 90 * 20;
     public static final int GRAPPLING_HOOK_COOLDOWN_TICKS = 10 * 20;
-    public static final double GRAPPLING_HOOK_RANGE = 24.0;
-    public static final double GRAPPLING_HOOK_FLIGHT_SPEED = 2.5;
+    // Buff (owner 2026-12-04): range 24 -> 48, flight 2.5 -> 5.0 and pull 1.4 -> 2.8 blocks per tick. The break
+    // distance stays above the range but under the hook's 64-block tracking range (maxTrackingRange 4 chunks), so the
+    // owner's client still sees the hook it is pulled along.
+    // 加强（所有者 2026-12-04）：射程 24 -> 48，飞行 2.5 -> 5.0、拉拽 1.4 -> 2.8 格/刻。断链距离大于射程，但小于钩爪
+    // 64 格的追踪范围（maxTrackingRange 4 区块），使持有者客户端始终能看到拉动自己的钩爪。
+    public static final double GRAPPLING_HOOK_RANGE = 48.0;
+    public static final double GRAPPLING_HOOK_FLIGHT_SPEED = 5.0;
     public static final int GRAPPLING_HOOK_LATCH_TICKS = 5 * 20;
-    public static final double GRAPPLING_HOOK_BREAK_DISTANCE = 32.0;
-    public static final double GRAPPLING_HOOK_PULL_SPEED = 1.4;
+    public static final double GRAPPLING_HOOK_BREAK_DISTANCE = 60.0;
+    public static final double GRAPPLING_HOOK_PULL_SPEED = 2.8;
     public static final double GRAPPLING_HOOK_ARRIVE_DISTANCE = 0.9;
     public static final int GRAPPLING_HOOK_PULL_MAX_TICKS = 40;
     /** A pull with no progress for this many ticks has stalled. / 连续这么多刻没有进展即视为卡住。 */

@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.mixin.trait;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.caecorthus.sparkdlc.mixin.wathe.PlayerMoodComponentAccessor;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumePurpleTasks;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionRules;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
@@ -210,6 +211,12 @@ public abstract class PlayerMoodComponentMixin {
             return;
         }
         if (!TraitPlayerComponent.KEY.get(serverPlayer).hasActiveTrait(MinimalismTrait.ID)) {
+            return;
+        }
+        // 夏目安安's purple tasks own the task map, so nothing is refreshed while one is pending (this calls
+        // generateTask itself, past her generation hold). A Bell Ringer Echo holder is refreshed as before.
+        // 夏目安安的紫色任务占用任务表，未完成时不补刷任务（这里直接调用 generateTask，会绕过她的生成暂停）。敲钟人回响持有者照旧补刷。
+        if (NatsumePurpleTasks.hasPurple(serverPlayer)) {
             return;
         }
         long now = serverPlayer.getWorld().getTime();

@@ -47,24 +47,36 @@ public final class NonPlayerTargetWeapons {
     }
 
     /**
-     * The knife cooldown of a real stab; none in creative or Loose Ends, for the Veteran, or for an instant-knife
-     * Coroner disguise (whose stabs never set one). / 真实刺杀的刀冷却；创造模式、Loose Ends、老兵与验尸官瞬刀伪装没有冷却
-     * （它们的刺杀本就不设冷却）。
+     * The knife cooldown of a real stab, in ticks: Wathe's formula (one minute, 5 s less per excess player, never
+     * below 10 s); 0 in creative or Loose Ends, for the Veteran, or for an instant-knife Coroner disguise (whose stabs
+     * never set one). It also prices the end of a knife stance ({@code item.blade.BladeRules.stanceCooldownTicks}).
+     * 真实刺杀的刀冷却刻数：Wathe 的公式（一分钟，每多一名多余玩家减 5 秒，最低 10 秒）；创造模式、Loose Ends、老兵与验尸官
+     * 瞬刀伪装为 0（它们的刺杀本就不设冷却）。小刀架势结束时也据此计价（{@code item.blade.BladeRules.stanceCooldownTicks}）。
      */
-    public static void applyKnifeStabCooldown(ServerPlayerEntity attacker, ItemStack knife) {
+    public static int knifeStabCooldownTicks(ServerPlayerEntity attacker) {
         GameWorldComponent game = GameWorldComponent.KEY.get(attacker.getWorld());
         if (attacker.isCreative() || game.getGameMode() == WatheGameModes.LOOSE_ENDS
                 || VeteranRules.isVeteran(game.getRole(attacker))
                 || CoronerService.hasInstantSilentKnifeDisguise(attacker)) {
-            return;
+            return 0;
         }
-        int cooldown = DroneWeaponRules.knifeCooldownTicks(
+        return DroneWeaponRules.knifeCooldownTicks(
                 GameConstants.ITEM_COOLDOWNS.getOrDefault(WatheItems.KNIFE, GameConstants.getInTicks(1, 0)),
                 attacker.getServerWorld().getPlayers().size(),
                 game.getAllKillerTeamPlayers().size(),
                 game.getKillerDividend(),
                 GameConstants.getInTicks(0, 10),
                 GameConstants.getInTicks(0, 5));
-        attacker.getItemCooldownManager().set(knife.getItem(), cooldown);
+    }
+
+    /**
+     * Puts {@code knife}'s item on the cooldown of a real stab ({@link #knifeStabCooldownTicks}); nothing where that
+     * is 0. / 让 {@code knife} 的物品进入真实刺杀的冷却（{@link #knifeStabCooldownTicks}）；为 0 时不做任何事。
+     */
+    public static void applyKnifeStabCooldown(ServerPlayerEntity attacker, ItemStack knife) {
+        int cooldown = knifeStabCooldownTicks(attacker);
+        if (cooldown > 0) {
+            attacker.getItemCooldownManager().set(knife.getItem(), cooldown);
+        }
     }
 }

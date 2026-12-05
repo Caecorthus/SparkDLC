@@ -12,10 +12,9 @@ import dev.caecorthus.sparkdlc.role.civilian.detective.InterrogateDetectiveSuspe
 import dev.caecorthus.sparkdlc.role.civilian.detective.SelectDetectiveCaseC2SPacket;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseRules;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseRules.InvestigationOutcome;
-import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveRules;
+import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseService;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -734,12 +733,13 @@ public final class DetectiveInterrogationScreen extends Screen {
     private static boolean canKeepOpen(ClientPlayerEntity player) {
         // Wathe's alive check ignores spectator mode (e.g. Taotie-swallowed); the server rejects spectators' requests.
         // Wathe 的存活判断不排除旁观模式（如被饕餮吞下）；服务端会拒绝旁观者的请求。
-        if (!GameFunctions.isPlayerPlayingAndAlive(player) || player.isSpectator()) {
+        // The holder's role is never read: the roster stays open for whoever holds the magnifier (owner 2026-12-01).
+        // 从不读取持有者的身份：谁拿着放大镜，名单就为谁保持打开（所有者 2026-12-01）。
+        if (!DetectiveCaseService.canUseKit(player)) {
             return false;
         }
         Item magnifier = SparkDlcItems.magnifier();
-        return DetectiveRules.isDetective(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
-                && (player.getMainHandStack().isOf(magnifier) || player.getOffHandStack().isOf(magnifier));
+        return player.getMainHandStack().isOf(magnifier) || player.getOffHandStack().isOf(magnifier);
     }
 
     /** Sends only when the server registered the channel, so an older server never disconnects us. / 服务端注册了通道才发送。 */

@@ -11,7 +11,12 @@ import net.minecraft.network.packet.s2c.play.EntityEquipmentUpdateS2CPacket;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.Nullable;
 
-/** Sends the knife only to its owner and exact bound killer, never to spectators or ordinary observers. */
+/**
+ * Sends an active Vendetta's knife only to its owner and exact bound killer, never to spectators or ordinary
+ * observers. A knife in any other holder's hand (owner 2026-12-01) is ordinary equipment and is not filtered.
+ * 激活的仇杀客的刀只发送给持有者本人与其绑定的凶手，从不发送给旁观者或普通观察者。其他持有者手中的刀（所有者 2026-12-01）是
+ * 普通装备，不做过滤。
+ */
 public final class VendettaKnifeEquipmentFilter {
     private VendettaKnifeEquipmentFilter() {
     }
@@ -25,6 +30,9 @@ public final class VendettaKnifeEquipmentFilter {
             return null;
         }
         VendettaPlayerComponent component = VendettaPlayerComponent.KEY.get(owner);
+        if (!component.isActive()) {
+            return null;
+        }
         UUID killerUuid = component.getBoundKillerUuid();
         boolean boundKillerView = component.isActive()
                 && killerUuid != null

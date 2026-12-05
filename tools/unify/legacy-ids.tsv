@@ -523,11 +523,12 @@ item	sparkwitch:tr_shell	sparkdlc:tr_shell
 item	sparkwitch:usec_338_ap	sparkdlc:usec_338_ap	
 item	sparkwitch:usec_338_fmj	sparkdlc:usec_338_fmj	
 item	sparkwitch:usec_magazine	sparkdlc:usec_magazine	
-item	sparkwitch:usec_rifle	sparkdlc:usec_rifle	
+item	sparkwitch:usec_rifle	sparkdlc:axmc	sparkdlc:usec_rifle until 2026-12-04
 item	sparkwitch:usec_suppressor	sparkdlc:usec_suppressor	
 item	sparkwitch:vendetta_knife	sparkdlc:vendetta_knife	
 item	sparkwitch:white_cane	sparkdlc:white_cane	
 item	sparkwitch:wither_gohei	sparkdlc:wither_gohei	
+item	sparkdlc:usec_rifle	sparkdlc:axmc	renamed after the fusion (owner 2026-12-04): the AXMC
 key_binding	key.sparkfactionapi.open_replay	key.sparkdlc.open_replay	options.txt entry key_<id>
 key_binding	key.sparkstrength.secondary_skill	key.sparkdlc.secondary_skill	fallback binding, never registered in the fused mod
 key_binding	key.sparkwitch.secondary_skill	key.sparkdlc.role_skill_2	collision with the strength binding: becomes role_skill_2
@@ -1140,7 +1141,6 @@ sound_event	sparkstrength:item.m67.equip	sparkdlc:item.m67.equip
 sound_event	sparkstrength:item.m67.explode	sparkdlc:item.m67.explode	
 sound_event	sparkstrength:item.m67.land	sparkdlc:item.m67.land	
 sound_event	sparkstrength:item.m67.pull	sparkdlc:item.m67.pull	
-sound_event	sparkstrength:item.m67.throw	sparkdlc:item.m67.throw	
 sound_event	sparkstrength:music.takediskrush	sparkdlc:music.takediskrush	
 sound_event	sparkstrength:ui.sabotage.ready	sparkdlc:ui.sabotage.ready	
 sound_event	sparkstrength:vulture.death_scream	sparkdlc:vulture.death_scream	

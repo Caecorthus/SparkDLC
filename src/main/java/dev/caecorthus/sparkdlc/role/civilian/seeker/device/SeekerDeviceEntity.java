@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.seeker.device;
 
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerDeviceKind;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerStatusComponent;
@@ -36,6 +37,25 @@ import java.util.UUID;
  * 属于谁）。设备从不承受原版伤害：所有损坏都经显式接缝进入
  * {@code SeekerDeviceService.breakDevice}。它们可被射线选中（余量很小），但投射物会直接穿过，不阻挡也不推动玩家，
  * 且从不存盘。当对局、记录中的拥有者、对局绑定或拥有者对它的引用消失时，服务端会自行移除设备。
+ *
+ * <p>Guest devices (2026-12-04). A placed device of another feature may extend this class only to be broken exactly as
+ * the Seeker's remote car is (owner: "破坏是同搜查者小车的破坏机制"): every {@code SeekerDeviceHits} entry, the
+ * client nearest-wins wrappers ({@code SeekerDeviceRaycast}) and every other weapon that weighs Seeker devices on its
+ * line (the Hunter shotgun, the Black Raven crow, the Magician puppets, the Swordfish, the M1903A4 and so on) then
+ * reach it with the same gate ({@code SeekerDamageRules.mayBreak}, its {@link #ownerUuid()} as the proxy target) and
+ * the same geometry. Such a device answers {@link #isGuestDevice()} true, replaces the Seeker self-check
+ * ({@link #passesServerSelfCheck}) and is broken through {@link #breakAsGuest}: {@code SeekerDeviceService.breakDevice}
+ * hands it over before any Seeker bookkeeping (session, state, replay, mark, chat, break sound). Its {@link #kind()} is
+ * never read for that bookkeeping; the Seeker's instinct outline skips guests. The first guest is 夏目安安's Mischief
+ * pencil ({@code role.killer.natsume.NatsumeMischiefPencilEntity}).
+ * <p>访客设备（2026-12-04）。其他功能的放置类装置可以继承本类，只为了与搜寻者遥控小车被打坏的方式完全相同（所有者：
+ * 「破坏是同搜查者小车的破坏机制」）：所有 {@code SeekerDeviceHits} 入口、客户端“最近者命中”包装（{@code SeekerDeviceRaycast}）
+ * 以及其他在弹道上考虑搜寻者设备的武器（猎人双管猎枪、黑鸦乌鸦、魔术师皮套、剑鱼、M1903A4 等）都会以相同门槛
+ * （{@code SeekerDamageRules.mayBreak}，以其 {@link #ownerUuid()} 为代理目标）与相同几何触及它。这类设备的
+ * {@link #isGuestDevice()} 为真，用自己的自检替换搜寻者自检（{@link #passesServerSelfCheck}），并经 {@link #breakAsGuest} 被打坏：
+ * {@code SeekerDeviceService.breakDevice} 在任何搜寻者记账（会话、状态、回放、标记、聊天、损坏音效）之前把它交出去。
+ * 记账从不读取其 {@link #kind()}；搜寻者本能描边跳过访客设备。第一个访客设备是夏目安安的捣蛋鬼
+ * （{@code role.killer.natsume.NatsumeMischiefPencilEntity}）。</p>
  */
 public abstract class SeekerDeviceEntity extends Entity {
     @Nullable
@@ -70,6 +90,36 @@ public abstract class SeekerDeviceEntity extends Entity {
         this.matchId = matchId;
     }
 
+    /**
+     * Whether this is a guest device of another feature (class comment); the Seeker's car and cameras are not.
+     * 是否为其他功能的访客设备（见类注释）；搜寻者的小车与摄像头不是。
+     */
+    public boolean isGuestDevice() {
+        return false;
+    }
+
+    /**
+     * Guest devices only, both sides: the placer as synced to clients, so the placer's own client never picks its own
+     * guest device on a weapon line ({@code SeekerDeviceRaycast.isOwnDevice}). Seeker devices answer null: their
+     * ownership stays server-only and owner-only.
+     * 仅访客设备、两端可用：同步给客户端的放置者，使放置者自己的客户端在武器线上从不选中自己的访客设备
+     * （{@code SeekerDeviceRaycast.isOwnDevice}）。搜寻者设备返回 null：其归属仍只在服务端、只同步给拥有者本人。
+     */
+    @Nullable
+    public UUID guestPlacerUuid() {
+        return null;
+    }
+
+    /**
+     * Guest devices only, server only: the break itself, called by {@code SeekerDeviceService.breakDevice} for every
+     * accepted hit instead of the Seeker bookkeeping. The default just removes the entity.
+     * 仅访客设备、仅服务端：打坏本身，由 {@code SeekerDeviceService.breakDevice} 对每次被接受的命中调用，取代搜寻者记账。
+     * 默认只移除实体。
+     */
+    public void breakAsGuest(SeekerBreakSource source, @Nullable ServerPlayerEntity breaker) {
+        discard();
+    }
+
     /** Server only: whether this device belongs to {@code player}. / 仅服务端：该设备是否属于该玩家。 */
     public boolean isOwnedBy(@Nullable UUID player) {
         return player != null && player.equals(ownerUuid);
@@ -99,8 +149,11 @@ public abstract class SeekerDeviceEntity extends Entity {
      * 服务端自检：对局进行中、拥有者在线且仍为记录中的拥有者、对局绑定一致、拥有者组件仍引用本实体
      * （已部署的小车，或拥有者任意一台摄像头；否则为孤儿）。
      * 静默执行：丢失小车的状态处理属于 WP-02 的设备存在性步骤。
+     * A device of another feature overrides this with its own rule: a guest device (class comment), and the Noose,
+     * which borrows the Seeker break pipeline.
+     * 其他功能的设备以自己的规则覆盖此判定：访客设备（见类注释），以及借用搜寻者损坏管线的套绳。
      */
-    private boolean passesServerSelfCheck(ServerWorld world) {
+    protected boolean passesServerSelfCheck(ServerWorld world) {
         if (ownerUuid == null || !GameWorldComponent.KEY.get(world).isRunning()) {
             return false;
         }

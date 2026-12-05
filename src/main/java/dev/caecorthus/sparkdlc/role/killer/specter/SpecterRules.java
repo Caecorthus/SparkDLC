@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaGrappleService;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
@@ -91,6 +92,15 @@ public final class SpecterRules {
     // Opening shields: 3 layers per alive low-sanity player. Shields clear with the window.
     // 开启护盾：每个存活的低理智玩家提供 3 层，窗口结束时清空。
     public static final int SECOND_SKILL_SHIELD_PER_LOW_SANITY = 3;
+    /**
+     * One of the Peachwood Sword's four cuts on the body-health pool, vanilla points (owner's damage sheet,
+     * 2026-11-30: {@code peachwood_sword.hit = 5}, 50 body points; owner 2026-11-30: four cuts per full-charge hit,
+     * each its own hit, each first taken by an Otherworld layer if one is left): the sword's attack-damage attribute,
+     * read from the stack ({@code health.MeleeAttackDamage}). / 部位血量池上桃木剑四刀中的一刀，原版点数
+     * （所有者伤害表，2026-11-30：{@code peachwood_sword.hit = 5}，即 50 部位点；所有者 2026-11-30：每次满蓄力攻击四刀，每刀是
+     * 单独的一次受击，若还有里世界护盾层则先被一层接下）：即桃木剑的攻击伤害属性，从物品堆读取（{@code health.MeleeAttackDamage}）。
+     */
+    public static final float PEACHWOOD_CUT_DAMAGE = 5.0F;
     // The HUD colour blends 1:1 with 0x2F2F2F to COLOR: (0xA72F2F + 0x2F2F2F) / 2 = 0x6B2F2F.
     // HUD 颜色与 0x2F2F2F 按 1:1 平均正好是职业色 0x6B2F2F。
     public static final int PRIMARY_HUD_COLOR = 0xA72F2F;
@@ -103,13 +113,29 @@ public final class SpecterRules {
     }
 
     /**
-     * Server caster gate shared by skill one, the Otherworld and the ghost trigger (Dominator {@code mayCast}
-     * pattern): an ACTIVE round, the raw Specter role, alive and playing, not spectating/creative, not swallowed, not
+     * Whether a held Peachwood Sword is kept and may strike (owner 2026-12-01, an item is never bound to a role):
+     * the Otherworld window is open and the holder is a living participant. Nothing about who the holder is (role,
+     * faction, cowardice, sanity) is asked; those decide only who the window hands a sword to
+     * ({@code SpecterPeachwoodService.earnsSword}). The sword's target rule is unchanged: only the Specter.
+     * 手中的桃木剑是否得以保留并可以出击（所有者 2026-12-01，物品永远不绑定角色）：里世界窗口开启，且持有者是存活的参与者。
+     * 不询问持有者是谁（职业、阵营、怯懦、理智）；这些只决定窗口把剑发给谁（{@code SpecterPeachwoodService.earnsSword}）。
+     * 桃木剑的目标规则不变：只能命中幽魂。
+     */
+    public static boolean peachwoodSwordWorks(boolean otherworldOpen, boolean livingHolder) {
+        return otherworldOpen && livingHolder;
+    }
+
+    /**
+     * Server caster gate shared by skill one and the Otherworld (Dominator {@code mayCast} pattern): an ACTIVE round,
+     * the raw Specter role, alive and playing, not spectating/creative, not swallowed, not
      * held (Ninja hook, Kidnapper, stun, Last Escape/Stand, Hunter root, Seeker session), not silenced, and not
-     * role-skill-blocked by a trait. Callers then apply the Grand Witch Fear re-check themselves.
-     * 技能一、里世界与鬼魂触发器共用的服务端施放门槛（支配者 {@code mayCast} 模式）：回合处于 ACTIVE、真实身份为幽魂、
+     * role-skill-blocked by a trait. Callers then apply the Grand Witch Fear re-check themselves. The ghost trigger
+     * item has the same gate without the role ({@link #mayPlaceGhostTrigger}); a trigger's skill-one mark still asks
+     * this one of its placer.
+     * 技能一与里世界共用的服务端施放门槛（支配者 {@code mayCast} 模式）：回合处于 ACTIVE、真实身份为幽魂、
      * 存活且参与对局、非旁观/创造、未被吞下、未被控制（忍者钩爪、绑匪、眩晕、脱险/背水、猎人定身、搜寻者会话）、未被沉默，
-     * 且未被词条封锁职业技能。调用方随后自行再检查大魔女恐惧。
+     * 且未被词条封锁职业技能。调用方随后自行再检查大魔女恐惧。鬼魂触发器物品使用同一门槛但不含身份
+     * （见 {@link #mayPlaceGhostTrigger}）；触发器的技能一标记仍向放置者询问本门槛。
      */
     public static boolean mayCast(ServerPlayerEntity caster) {
         GameWorldComponent game = GameWorldComponent.KEY.get(caster.getWorld());
@@ -122,6 +148,25 @@ public final class SpecterRules {
                 && !NinjaGrappleService.isHeld(caster)
                 && !NoellesSilenceBridge.isSilenced(caster)
                 && !SparkTraitsApi.isRoleSkillBlocked(caster);
+    }
+
+    /**
+     * Server gate of the ghost trigger item: every condition of {@link #mayCast} except the role (owner 2026-11-30:
+     * use never reads the role, whoever holds the trigger can place it). The caller then applies the Grand Witch Fear
+     * re-check, as before.
+     * 鬼魂触发器物品的服务端门槛：{@link #mayCast} 中除身份以外的全部条件（所有者 2026-11-30：使用不再读取身份，
+     * 谁持有触发器谁就能放置）。调用方随后照旧再检查大魔女恐惧。
+     */
+    public static boolean mayPlaceGhostTrigger(ServerPlayerEntity user) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
+        return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                && GameFunctions.isPlayerPlayingAndAlive(user)
+                && !user.isSpectator()
+                && !GameFunctions.isPlayerSpectatingOrCreative(user)
+                && !NoellesTaotieSeekerBridge.isSwallowed(user)
+                && !NinjaGrappleService.isHeld(user)
+                && !NoellesSilenceBridge.isSilenced(user)
+                && !SparkTraitsApi.isRoleSkillBlocked(user);
     }
 
     /**
@@ -241,12 +286,15 @@ public final class SpecterRules {
      * Nearest {@link #isMarkable} player hit by the crosshair ray within {@link #MARK_RANGE} blocks, requiring line of
      * sight. Side-neutral: the HUD names exactly this player, and the server marks exactly this player after its own
      * faction-core check (a refused target is not skipped for the one behind it, so the HUD never names someone the
-     * server would not pick). The one exception is the side-neutral selection veto ({@code DirectSkillTargeting}, a
-     * camouflaged Stowaway): both sides skip such a player like an unmarkable one, so the HUD never names it.
+     * server would not pick). The ray tests each player's hit volumes ({@link PlayerHitVolumes}: the vanilla box, or
+     * with health mode on the body-part boxes) on both sides alike. The one exception is the side-neutral selection
+     * veto ({@code DirectSkillTargeting}, a camouflaged Stowaway): both sides skip such a player like an unmarkable
+     * one, so the HUD never names it.
      * 准星射线 {@link #MARK_RANGE} 格内最近的 {@link #isMarkable} 玩家，并要求视线可见。两端通用：HUD 点名的正是该玩家，
      * 服务端在自身的阵营核心检查后标记的也正是该玩家（被拒绝的目标不会让射线改选其身后的玩家，因此 HUD 不会点名服务端
-     * 不会选中的人）。唯一的例外是两端通用的选择否决（{@code DirectSkillTargeting}，已变色的偷渡客）：两端都像跳过不可
-     * 标记者一样跳过该玩家，因此 HUD 从不点名它。
+     * 不会选中的人）。射线在两端同样检测每名玩家的命中体积（{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为身体部位
+     * 箱体）。唯一的例外是两端通用的选择否决（{@code DirectSkillTargeting}，已变色的偷渡客）：两端都像跳过不可标记者一样
+     * 跳过该玩家，因此 HUD 从不点名它。
      */
     public static @Nullable PlayerEntity findMarkTarget(PlayerEntity caster) {
         Vec3d start = caster.getEyePos();
@@ -257,9 +305,7 @@ public final class SpecterRules {
             if (!isMarkable(caster, target) || !caster.canSee(target) || !DirectSkillTargeting.allows(caster, target)) {
                 continue;
             }
-            Optional<Vec3d> hit = target.getBoundingBox()
-                    .expand(target.getTargetingMargin())
-                    .raycast(start, end);
+            Optional<Vec3d> hit = PlayerHitVolumes.raycast(target, start, end, target.getTargetingMargin());
             if (hit.isEmpty()) {
                 continue;
             }

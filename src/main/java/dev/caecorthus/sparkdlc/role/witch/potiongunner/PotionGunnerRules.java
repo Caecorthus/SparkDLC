@@ -61,6 +61,13 @@ public final class PotionGunnerRules {
     public static final int MR_MAX_DEDUCTION = 150;
     /** TR fallback (Blindness, Slowness II, harmless burning) for a survivor. / TR 幸存者的失明、缓慢 II 与无伤燃烧时长。 */
     public static final int TR_FALLBACK_TICKS = 60;
+    /**
+     * Vanilla damage points one ray of a TR blast deals to the body part it strikes, where the body-health pool
+     * covers the target ({@code GrenadeBlastRules.BODY_RAY_COUNT} rays inside the TR cube, ×10 body points).
+     * 部位血量池覆盖目标时，TR 爆炸的一条射线对其击中部位造成的原版伤害点数（TR 立方体内共
+     * {@code GrenadeBlastRules.BODY_RAY_COUNT} 条射线，部位伤害为其 10 倍）。
+     */
+    public static final float TR_RAY_DAMAGE = 5.0F;
 
     /**
      * Backblast: on every shot, the nearest player within this many blocks straight behind the launcher (line of sight,
@@ -71,6 +78,14 @@ public final class PotionGunnerRules {
     public static final double BACKBLAST_LENGTH = 4.0;
     /** Half-width of the backblast lane around its axis. / 尾焰判定通道相对轴线的半宽。 */
     public static final double BACKBLAST_HALF_WIDTH = 0.5;
+    /**
+     * Vanilla damage points the backblast deals to the body part its lane's axis strikes, through the armour over
+     * it, where the body-health pool covers the victim (owner's damage sheet, 2026-11-30: {@code backblast} hit 20,
+     * ×10 body points).
+     * 部位血量池覆盖受害者时，尾焰经其上护甲对通道轴线所击中部位造成的原版伤害点数（所有者伤害表，2026-11-30：
+     * {@code backblast} 命中 20，部位伤害为其 10 倍）。
+     */
+    public static final float BACKBLAST_DAMAGE = 20.0F;
 
     private PotionGunnerRules() {
     }

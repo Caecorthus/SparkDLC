@@ -53,8 +53,15 @@ public final class PathogenReviveService {
     private PathogenReviveService() {
     }
 
-    /** Sends the offer; only the confirmed revival spends the held dose.
-     * 先询问死者；确认复活后才消耗病毒。 */
+    /**
+     * Server only: sends the dead player the revival offer and answers whether it was sent; only the confirmed revival
+     * spends the held dose. The user's role is never read (owner 2026-12-01: a standalone item is never bound to a
+     * role): any living, unswallowed participant of an ACTIVE round raises the corpse, and the dead still stands up as
+     * a converted Pathogen, whoever held the vial. Neither refusal line names anything about the corpse's owner.
+     * 仅服务端：向死者发出复活邀请并返回是否已发出；确认复活后才消耗手中的病毒。从不读取使用者的身份（所有者 2026-12-01：单独
+     * 作为物品的东西永远不绑定角色）：ACTIVE 对局中任何存活且未被吞下的参与者都能让尸体站起，死者仍成为转化病原体，与谁拿着
+     * 药剂无关。两条拒绝提示都不透露尸体主人的任何信息。
+     */
     public static boolean useTVirus(ServerPlayerEntity user, PlayerBodyEntity body, ItemStack dose) {
         return handleTVirus(user, body, dose, false);
     }
@@ -72,8 +79,7 @@ public final class PathogenReviveService {
                 : world.getServer().getPlayerManager().getPlayer(ownerId);
         PathogenRules.ReviveVerdict verdict = PathogenRules.reviveVerdict(
                 game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                        && SparkPlayers.isLivingParticipant(user)
-                        && PathogenVisibility.isPathogen(user),
+                        && SparkPlayers.isLivingParticipant(user),
                 SwallowedPlayerComponent.isPlayerSwallowed(user),
                 owner != null && owner.getServerWorld() == world,
                 ownerId != null && game.hasAnyRole(ownerId),

@@ -5,7 +5,6 @@ import dev.caecorthus.sparkdlc.mixin.wathe.PlayerPoisonComponentAccessor;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenRules;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.VirusService;
 import dev.caecorthus.sparkdlc.role.civilian.toxicologist.ToxicologistAntidoteService;
-import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -17,9 +16,6 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.World;
 import org.agmas.noellesroles.item.AntidoteItem;
 import org.objectweb.asm.Opcodes;
@@ -52,31 +48,6 @@ public abstract class ToxicologistAntidoteItemMixin {
     @Unique
     private static final ThreadLocal<UUID> sparkdlc$CURE_TARGET =
             new ThreadLocal<>();
-
-    @Inject(method = "use", at = @At("HEAD"), cancellable = true)
-    private void sparkdlc$coronerOnlyUsesAntidoteWhileToxicologist(
-            World world,
-            net.minecraft.entity.player.PlayerEntity user,
-            Hand hand,
-            CallbackInfoReturnable<TypedActionResult<ItemStack>> cir
-    ) {
-        if (!CoronerService.canUseToxicologistDisguiseItem(user)) {
-            cir.setReturnValue(TypedActionResult.pass(user.getStackInHand(hand)));
-        }
-    }
-
-    @Inject(method = "useOnEntity", at = @At("HEAD"), cancellable = true)
-    private void sparkdlc$coronerOnlyUsesAntidoteOnEntityWhileToxicologist(
-            ItemStack stack,
-            net.minecraft.entity.player.PlayerEntity user,
-            LivingEntity entity,
-            Hand hand,
-            CallbackInfoReturnable<ActionResult> cir
-    ) {
-        if (!CoronerService.canUseToxicologistDisguiseItem(user)) {
-            cir.setReturnValue(ActionResult.PASS);
-        }
-    }
 
     @Inject(method = "finishUsing", at = @At("HEAD"))
     private void sparkdlc$capturePoisonedTargetBeforeCure(

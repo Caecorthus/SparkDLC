@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.role.killer.blackraven;
 
+import dev.caecorthus.sparkdlc.item.throwingaxe.ThrowingAxeBlow;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.projectile.PersistentProjectileEntity;
@@ -44,7 +45,9 @@ public abstract class BlackRavenCrowThrowingAxeMixin extends PersistentProjectil
         Vec3d from = getPos();
         Vec3d to = from.add(getVelocity());
         for (ServerPlayerEntity owner : BlackRavenCrowHits.onThrowingAxeSweep(this, getOwner(), from, to)) {
-            onEntityHit(new EntityHitResult(owner));
+            // The axe struck the crow, not the owner's body: on the body-health pool too the owner dies outright.
+            // 飞斧击中的是乌鸦而非主人的身体：在部位血量池上主人同样直接死亡。
+            ThrowingAxeBlow.asStandIn(() -> onEntityHit(new EntityHitResult(owner)));
         }
     }
 }

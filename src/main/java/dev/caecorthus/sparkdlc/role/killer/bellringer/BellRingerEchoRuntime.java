@@ -170,10 +170,15 @@ public final class BellRingerEchoRuntime {
         player.sendMessage(Text.translatable("message.sparkdlc.bell_echo.failed"), true);
     }
 
-    /** Ringer-only glint flag, recomputed on the scan cadence; everyone else holds false. / 仅敲钟人的发光标记，按扫描周期重算；其他玩家恒为 false。 */
+    /**
+     * The bell's glint flag, recomputed on the scan cadence for a living participant who holds a bell, whatever the
+     * role (the glint is the item's own state); everyone else holds false. The inventory scan comes first so a player
+     * without a bell pays nothing more.
+     * 钟的发光标记：按扫描周期为持有钟的存活参与者重算，不论职业（光效是物品自身的状态）；其他玩家恒为 false。
+     * 先扫描背包，因此没有钟的玩家不再付出更多开销。
+     */
     private static void refreshTollReady(ServerPlayerEntity player, BellEchoPlayerComponent component) {
-        GameWorldComponent game = GameWorldComponent.KEY.get(player.getServerWorld());
-        boolean ready = BellRingerRules.isBellRinger(game.getRole(player))
+        boolean ready = BellRingerLoadoutService.holdsBell(player)
                 && BellRingerEchoTargeting.isParticipant(player)
                 && BellTollService.hasAnyTarget(player);
         component.setTollReady(ready);

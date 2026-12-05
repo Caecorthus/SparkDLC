@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.kidnapper;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.sabotage.BlackoutLineSightVetoes;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
@@ -45,6 +46,9 @@ public final class KidnapperKnockoutService {
         BuildShopEntries.EVENT.register(KidnapperKnockoutService::buildShopEntries);
         RoleAssigned.EVENT.register(KidnapperKnockoutService::assignForRole);
         ResetPlayer.EVENT.register(player -> KidnapperControlComponent.KEY.get(player).resetAll());
+        // A controlled player's screen is drawn opaque black without Blindness: no blackout line vision meanwhile.
+        // 受控玩家的屏幕不借助失明就绘制为全黑：期间不给熄灯线条视野。
+        BlackoutLineSightVetoes.register(KidnapperControlGuards::isLocked);
         KillPlayer.AFTER.register(KidnapperKnockoutService::afterKill);
         ServerDisconnectCleanup.register((player, server) -> KidnapperControlComponent.KEY.get(player).reset());
         GameEvents.ON_WIN_DETERMINED.register((world, component, status, neutralWinner) -> clearWorld(world));
@@ -54,7 +58,14 @@ public final class KidnapperKnockoutService {
         registerReplayFormatters();
     }
 
-    public static boolean canUseKnockoutDrug(PlayerEntity player) {
+    /**
+     * Who is paid the bounty for killing their own captive: the Kidnapper, or a Coroner disguised as one. This is the
+     * role's economy, not the item's use: since the owner's decision of 2026-11-30 anyone holding the Knockout Drug
+     * may use it ({@link KnockoutDrugItem} asks no role), and only this reward still reads the role.
+     * 谁能领取“击杀自己劫持目标”的赏金：绑架者，或伪装成绑架者的验尸官。这是身份的经济，而不是物品的使用条件：
+     * 自所有者 2026-11-30 的决定起，任何持有迷药的人都能使用（{@link KnockoutDrugItem} 不检查身份），只有这笔奖励仍读取身份。
+     */
+    private static boolean earnsControlledKillReward(PlayerEntity player) {
         if (player == null) {
             return false;
         }
@@ -143,7 +154,7 @@ public final class KidnapperKnockoutService {
         if (killer != null
                 && !killer.getUuid().equals(victim.getUuid())
                 && victimControl.isControlledBy(killer)
-                && canUseKnockoutDrug(killer)) {
+                && earnsControlledKillReward(killer)) {
             PlayerShopComponent.KEY.get(killer).addToBalance(KidnapperRules.CONTROLLED_KILL_REWARD);
             killer.sendMessage(Text.translatable(
                     "message.sparkdlc.kidnapper.controlled_kill_reward",

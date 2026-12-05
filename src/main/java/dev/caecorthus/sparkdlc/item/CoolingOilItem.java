@@ -26,8 +26,10 @@ public final class CoolingOilItem extends Item {
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
         ItemStack stack = user.getStackInHand(hand);
+        // Holder gate only: alive, in the round, survival. The role is never read (owner 2026-11-30).
+        // 只判断持有者：存活、在局内、生存模式。从不读取身份（owner 2026-11-30）。
         if (!PerfumerKitService.canUse(user)) {
-            return PerfumerKitService.deny(world, user, stack);
+            return TypedActionResult.fail(stack);
         }
         if (world.isClient()) {
             return TypedActionResult.success(stack, true);

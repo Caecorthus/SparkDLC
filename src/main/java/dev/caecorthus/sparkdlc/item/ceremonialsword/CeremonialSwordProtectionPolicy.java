@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.item.ceremonialsword;
 
-import dev.doctor4t.wathe.api.event.KillPlayer;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,12 +15,6 @@ public final class CeremonialSwordProtectionPolicy {
 
     public static boolean pierces(@Nullable Identifier deathReason) {
         return DEATH_REASON.equals(deathReason);
-    }
-
-    /** Invoke AFTER consumption/retaliation. Null continues BEFORE listeners; allow() would stop them.
-     * 消耗与反击执行后调用。null 继续 BEFORE 监听；allow() 会使后续监听短路。 */
-    public static @Nullable KillPlayer.KillResult afterProtection(@Nullable Identifier deathReason) {
-        return pierces(deathReason) ? null : KillPlayer.KillResult.cancel();
     }
 
     public static boolean cancelsDeath(boolean protectionTriggered, @Nullable Identifier deathReason) {

@@ -37,6 +37,29 @@ public final class SaviorRules {
     public static final int LIGHTSABER_START_COOLDOWN_TICKS = 45 * 20;
     /** Lightsaber kill cooldown: 30 s. The pistol always returns to its 10 s cooldown, kill or miss. / 光剑击杀冷却 30 秒；手枪命中与否都只回 10 秒。 */
     public static final int LIGHTSABER_KILL_COOLDOWN_TICKS = 30 * 20;
+    /**
+     * A fully charged lightsaber hit on the body-health pool, vanilla points (owner's damage sheet, 2026-11-30:
+     * {@code savior_lightsaber.hit = 100}, 1000 body points, more than the whole pool): the lightsaber's attack-damage
+     * attribute, read from the stack ({@code health.MeleeAttackDamage}). / 部位血量池上满蓄力光剑的一击，原版点数（所有者
+     * 伤害表，2026-11-30：{@code savior_lightsaber.hit = 100}，即 1000 部位点，超过整个血量池）：即光剑的攻击伤害属性，从物品堆
+     * 读取（{@code health.MeleeAttackDamage}）。
+     */
+    public static final float LIGHTSABER_HIT_DAMAGE = 100.0F;
+    /**
+     * The settlements a hit of either weapon used to have: its kill was settled up to ten times in a row, each
+     * settlement able to spend one shield layer (SparkWitch PR #200). Kept only as the number the pierce below is
+     * derived from. / 两把武器的一击以往的结算次数：其击杀连续结算至多十次，每次结算可消耗一层护盾（SparkWitch PR #200）。仅作为
+     * 下方穿透数值的来源保留。
+     */
+    public static final int KILL_SETTLEMENTS = 10;
+    /**
+     * The shield layers a hit of either weapon (the pistol, the lightsaber) pierces, in both modes: the settlements
+     * after the first, so the tenth layer takes the hit whole (owner 2026-11-30: extra settlements become extra layers
+     * pierced, not extra damage; 2026-12-03, mode parity: one attack with this pierce instead of ten classic kill calls).
+     * 两把武器（手枪、光剑）的一击在两种模式下击穿的护盾层数：首次之后的那些结算，因此第十层把这一击整个接下（所有者 2026-11-30：
+     * 多出的结算变为多击穿的护盾层，而不是多出的伤害；2026-12-03 模式互通：以带此穿透的一次攻击代替十次原模式击杀调用）。
+     */
+    public static final int SHIELD_LAYERS_PIERCED = KILL_SETTLEMENTS - 1;
 
     /** Wathe revolver cooldown: 0 min 10 s. / Wathe 左轮冷却：0 分 10 秒。 */
     public static final int PISTOL_COOLDOWN_TICKS = 200;
@@ -48,6 +71,13 @@ public final class SaviorRules {
     public static final float PISTOL_RECOIL_PITCH = 4.0F;
     /** Wathe's innocent-shooting punishment is scheduled four ticks later. / Wathe 误杀惩罚延迟四刻执行。 */
     public static final int PUNISH_DELAY_TICKS = 4;
+    /**
+     * Health mode (owner's damage sheet, 2026-11-30, {@code savior_pistol.shot}): a pistol shot is 100 vanilla points
+     * (1000 body points, more than the whole pool) on the part it strikes, through the armour over it.
+     * 血量模式（所有者伤害表，2026-11-30，{@code savior_pistol.shot}）：手枪一枪对其击中的部位造成 100 点原版伤害（1000 点部位
+     * 伤害，超过整个血量池），经过该部位的护甲。
+     */
+    public static final float PISTOL_SHOT_DAMAGE = 100.0F;
     /**
      * Player-inventory indices of the two main rows Wathe's LimitedInventoryScreen locks (only client-side; this mod's
      * LimitedInventoryRows reopens 27–35). The hidden revolver lives at 9 ({@code SaviorLoadoutService}).
@@ -150,6 +180,12 @@ public final class SaviorRules {
      * protections are not part of it (see {@link #PISTOL_DEATH_REASON}).
      * 救世主两把武器的死因。这里的“终结”仅限查询本方法的职业规则：圣徒、NoellesRoles 护盾、卡戎宽恕与希罗回归视其为不可阻挡。
      * 词条保护不在此列（见 {@link #PISTOL_DEATH_REASON}）。
+     *
+     * <p>It reads the attack's own reason, never a death cause ({@code attack.api.DeathCause}): every caller answers an
+     * attack before it lands, and the kill of a bleed-out is no attack (owner ruling 1, 2026-12-03), so no caller
+     * ever has to tell a Savior wound's bleed-out from another.
+     * 它读取攻击自身的死因，而非解析后的死因（{@code attack.api.DeathCause}）：每个调用方都在攻击落下之前作答，而流血致死的击杀
+     * 不是攻击（所有者裁决 1，2026-12-03），因此没有调用方需要把救世主伤口的流血致死与其他流血致死区分开。</p>
      */
     public static boolean isTerminalKill(@Nullable Identifier deathReason) {
         return PISTOL_DEATH_REASON.equals(deathReason) || LIGHTSABER_DEATH_REASON.equals(deathReason);
@@ -236,20 +272,5 @@ public final class SaviorRules {
         return IntStream.concat(
                 IntStream.range(0, PlayerInventory.getHotbarSize()).filter(index -> index != selected),
                 IntStream.range(LOCKED_MAIN_LAST_SLOT + 1, PlayerInventory.MAIN_SIZE)).toArray();
-    }
-
-    /**
-     * Settles the hit up to ten times, stopping as soon as the victim is no longer playing and alive. Each settlement
-     * can spend one shield layer, so stacked protections are not missed by a single kill attempt.
-     * 最多结算 10 次，目标一旦不再存活立即停止。每次结算可消耗一层护盾，避免单次尝试漏掉多层保护。
-     */
-    public static void settleKill(
-            ServerPlayerEntity victim,
-            @Nullable ServerPlayerEntity killer,
-            Identifier deathReason
-    ) {
-        for (int attempt = 0; attempt < 10 && GameFunctions.isPlayerPlayingAndAlive(victim); attempt++) {
-            GameFunctions.killPlayer(victim, true, killer, deathReason);
-        }
     }
 }

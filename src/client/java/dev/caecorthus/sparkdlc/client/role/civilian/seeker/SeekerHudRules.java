@@ -77,13 +77,14 @@ public final class SeekerHudRules {
     }
 
     /**
-     * HUD gates: a confirmed SparkDLC server, HUD not hidden (F1), Wathe's own HUD showing, a living Seeker, and no
-     * remote view or its overlay on screen.
-     * HUD 门槛：已确认的 SparkDLC 服务端、HUD 未隐藏（F1）、Wathe 自身 HUD 正在显示、存活的搜寻者，且没有遥控视角或其叠加层。
+     * HUD gates: a confirmed SparkDLC server, HUD not hidden (F1), Wathe's own HUD showing, a living holder of device
+     * state ({@code SeekerClientState.holdsDeviceState}, whatever the role), and no remote view or its overlay on screen.
+     * HUD 门槛：已确认的 SparkDLC 服务端、HUD 未隐藏（F1）、Wathe 自身 HUD 正在显示、存活且持有设备状态的玩家
+     * （{@code SeekerClientState.holdsDeviceState}，不问职业），且没有遥控视角或其叠加层。
      */
-    public static boolean visible(boolean confirmedServer, boolean hudHidden, boolean watheHud, boolean seeker,
+    public static boolean visible(boolean confirmedServer, boolean hudHidden, boolean watheHud, boolean deviceHolder,
                                   boolean playingAndAlive, boolean remoteOverlayActive) {
-        return confirmedServer && !hudHidden && watheHud && seeker && playingAndAlive && !remoteOverlayActive;
+        return confirmedServer && !hudHidden && watheHud && deviceHolder && playingAndAlive && !remoteOverlayActive;
     }
 
     /** Battery segment colour: critical, warning or normal. / 电量片段颜色：危急、警告或正常。 */

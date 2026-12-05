@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.witch.abysslistener.gun;
 
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
 import dev.caecorthus.sparkdlc.util.hitscan.HitscanLagRules;
 import net.minecraft.entity.player.PlayerEntity;
@@ -18,13 +19,13 @@ import java.util.function.Predicate;
  * Side-neutral Shriek Gun beam geometry (a role-owned duplicate of the Taser's), shared by the authoritative server
  * hit and the client crosshair so both agree on range, block occlusion and the box margin. Who counts as a candidate is
  * the caller's predicate (server: full eligibility; client: public state only), and where a candidate can be hit is
- * the caller's volume provider (server: lag-compensated; client: current boxes), so this class reads no role, faction
- * or trait data. Closed doors stay solid through the shared {@code RaycastShapeScope} wrapper on every
- * {@link RaycastContext} block query.
+ * the caller's volume provider (server: lag-compensated; client: current volumes; both the body-part boxes with health
+ * mode on), so this class reads no role, faction or trait data. Closed doors stay solid through the shared
+ * {@code RaycastShapeScope} wrapper on every {@link RaycastContext} block query.
  * 两端通用的啸音铳射线几何（电击枪几何的职业自有副本），由服务端权威命中与客户端准星共用，使双方在射程、方块遮挡与
  * 箱体余量上一致。候选资格由调用方的判定决定（服务端：完整资格；客户端：仅公开状态），候选者可被命中的位置由调用方的
- * 体积提供者决定（服务端：延迟补偿；客户端：当前箱体），因此本类不读取任何职业、阵营或词条数据。关闭的门通过共享的
- * {@code RaycastShapeScope} 包装（作用于每次 {@link RaycastContext} 方块查询）保持实心。
+ * 体积提供者决定（服务端：延迟补偿；客户端：当前体积；健康模式开启时两者都是身体部位箱体），因此本类不读取任何职业、阵营或
+ * 词条数据。关闭的门通过共享的 {@code RaycastShapeScope} 包装（作用于每次 {@link RaycastContext} 方块查询）保持实心。
  */
 public final class ShriekGunTargeting {
     /** Same player-box margin as the Taser and the Death Ray. / 与电击枪、死光相同的玩家箱体余量。 */
@@ -52,8 +53,9 @@ public final class ShriekGunTargeting {
     }
 
     /**
-     * Client crosshair form: the first eligible player on the block-cut beam against current boxes.
-     * 客户端准星形式：按当前箱体判定，在被方块截断的射线上的第一个合格玩家。
+     * Client crosshair form: the first eligible player on the block-cut beam against current volumes
+     * ({@link #currentVolumes}).
+     * 客户端准星形式：按当前体积（{@link #currentVolumes}）判定，在被方块截断的射线上的第一个合格玩家。
      */
     public static <T extends PlayerEntity> @Nullable T findTarget(PlayerEntity user, Iterable<? extends T> candidates,
                                                                   Predicate<? super T> eligible) {
@@ -76,9 +78,16 @@ public final class ShriekGunTargeting {
         return nearest(start, end, candidates, candidate -> candidate != user && eligible.test(candidate), volumesOf);
     }
 
-    /** The current box grown by the gun margin. / 当前箱体加枪械余量。 */
+    /**
+     * The current volumes grown by the gun margin: the vanilla box, or with health mode on the body-part boxes
+     * ({@link PlayerHitVolumes#current}), the volumes the server's rewound pick sweeps.
+     * 当前体积加枪械余量：原版碰撞箱，健康模式开启时为身体部位箱体（{@link PlayerHitVolumes#current}），即服务端回溯选取所扫掠
+     * 的体积。
+     */
     public static List<Box> currentVolumes(PlayerEntity candidate) {
-        return List.of(candidate.getBoundingBox().expand(BOX_EXPANSION));
+        return PlayerHitVolumes.current(candidate).stream()
+                .map(volume -> volume.expand(BOX_EXPANSION))
+                .toList();
     }
 
     /**

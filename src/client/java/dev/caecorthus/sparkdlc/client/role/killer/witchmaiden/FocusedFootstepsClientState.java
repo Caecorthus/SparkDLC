@@ -26,7 +26,12 @@ public final class FocusedFootstepsClientState {
     }
 
     public int clampPage(int candidateCount) {
-        page = FocusedFootstepsPageLayout.window(candidateCount, page).page();
+        return clampPage(candidateCount, FocusedFootstepsPageLayout.PLAYERS_PER_PAGE);
+    }
+
+    /** Clamps the page for {@code perPage} heads a page. / 按每页 {@code perPage} 个头像夹紧页码。 */
+    public int clampPage(int candidateCount, int perPage) {
+        page = FocusedFootstepsPageLayout.window(candidateCount, page, perPage).page();
         return page;
     }
 

@@ -17,6 +17,12 @@ public final class MightyForceAbility {
     public static final int WINDOW_TICKS = GameConstants.getInTicks(0, 10);
     public static final int COOLDOWN_TICKS = GameConstants.getInTicks(0, 45);
     public static final double KNOCKBACK_STRENGTH = 10.0;
+    /**
+     * A Mighty Force strike on the body-health pool, vanilla points (owner's damage sheet, 2026-11-30:
+     * {@code mighty_force.hit = 30}, 300 body points, on the part the look strikes). / 部位血量池上的一次巨力出拳，原版点数
+     * （所有者伤害表，2026-11-30：{@code mighty_force.hit = 30}，即 300 部位点，落在视线所击部位）。
+     */
+    public static final float HIT_DAMAGE = 30.0F;
 
     private MightyForceAbility() {
     }

@@ -1,8 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.natsume;
 
 import dev.caecorthus.sparkdlc.net.ConfirmNatsumeTargetC2SPacket;
-import dev.caecorthus.sparkdlc.net.OpenNatsumeMenuS2CPacket;
-import dev.caecorthus.sparkdlc.net.RequestNatsumeMenuC2SPacket;
+import dev.caecorthus.sparkdlc.net.UseNatsumeBookFangsC2SPacket;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
@@ -17,18 +16,15 @@ public final class NatsumePackets {
     }
 
     public static void register() {
-        // 夏目安安 (PR #194): the target-menu request, the menu itself, and the confirmed pick.
-        // 夏目安安（PR #194）：目标菜单请求、菜单本身与确认选择。
-        PayloadTypeRegistry.playC2S().register(RequestNatsumeMenuC2SPacket.ID, RequestNatsumeMenuC2SPacket.CODEC);
+        // 夏目安安 (PR #194, reworked 2026-12): the hypnosis cast (target UUID) and Book Fangs (empty).
+        // 夏目安安（PR #194，2026-12 重做）：催眠施放（目标 UUID）与书页尖牙（空负载）。
         PayloadTypeRegistry.playC2S().register(ConfirmNatsumeTargetC2SPacket.ID, ConfirmNatsumeTargetC2SPacket.CODEC);
-        PayloadTypeRegistry.playS2C().register(OpenNatsumeMenuS2CPacket.ID, OpenNatsumeMenuS2CPacket.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(RequestNatsumeMenuC2SPacket.ID,
-                (payload, context) -> context.server().execute(() ->
-                        NatsumeService
-                                .requestMenu(context.player())));
+        PayloadTypeRegistry.playC2S().register(UseNatsumeBookFangsC2SPacket.ID, UseNatsumeBookFangsC2SPacket.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(ConfirmNatsumeTargetC2SPacket.ID,
                 (payload, context) -> context.server().execute(() ->
-                        NatsumeService
-                                .cast(context.player(), payload.target(), payload.task())));
+                        NatsumeService.cast(context.player(), payload.target())));
+        ServerPlayNetworking.registerGlobalReceiver(UseNatsumeBookFangsC2SPacket.ID,
+                (payload, context) -> context.server().execute(() ->
+                        NatsumeFangsService.cast(context.player())));
     }
 }

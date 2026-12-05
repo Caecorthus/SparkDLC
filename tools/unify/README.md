@@ -304,6 +304,10 @@ The registry, tag, payload, component, role, faction, trait, skill, replay-forma
 dump of a running headless server taken before the rename; the same dump taken after the rename equals the old one
 mapped through this table (16,229 rows, no difference).
 
+Since then the table is kept by hand: an id the fused mod renames after publishing it gets a row from its old
+`sparkdlc:` name, and the rows that led to it point at the new name. The first is the AXMC, `sparkdlc:usec_rifle` →
+`sparkdlc:axmc` (owner 2026-12-04; `sparkwitch:usec_rifle` now leads to `sparkdlc:axmc` too).
+
 改名前存在的每个 id 一行：`kind`、`old_id`、`new_id`、`note`。注册表种类以原版注册表命名，标签为 `tag/<注册表>`。名字没有变化的行
 （`retired_trait`）也在表中；`private_data_name` 是私有数据名（NBT 键、物品自定义数据键、记录字段、实体标签与计分板队伍，
 2026-11-20 改名，见“统一名字”）；`command_alias` 是职业套件命令的三个拼写别名（自第三阶段起为当前根节点的别名），
@@ -311,6 +315,9 @@ mapped through this table (16,229 rows, no difference).
 同一组件更早的第二个旧名字（冤魂系的 `sparktraits:` id 与组件键），读取时排在对应的 `role` / `component` 行之后。资源路径和仅替换命名空间段的约 4100 个语言键
 不逐条列出；文件见 `resource-moves.tsv`。注册表、标签、数据包、组件、职业、阵营、天赋、技能、回放格式化器和命令的行来自改名前
 无界面服务器的运行时导出；改名后的同一导出与经本表映射的旧导出完全一致（16,229 行，无差异）。
+
+此后对照表由手工维护：融合后的模组改名一个已发布的 id 时，为其旧的 `sparkdlc:` 名称加一行，原先指向它的行改指新名称。
+第一例是 AXMC：`sparkdlc:usec_rifle` → `sparkdlc:axmc`（所有者 2026-12-04；`sparkwitch:usec_rifle` 也改为指向 `sparkdlc:axmc`）。
 
 # Stage 3: one mod inside / 第三阶段：内部也是一个模组
 

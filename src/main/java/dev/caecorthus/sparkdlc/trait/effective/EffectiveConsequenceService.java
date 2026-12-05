@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.effective;
 
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.death.EffectiveDeathConsequenceRules;
@@ -87,8 +88,10 @@ public final class EffectiveConsequenceService {
      * 对真实击杀和被拦截的击杀统一应用武器专属的金币规则：侦探弓的箭不发内鬼奖励（这一箭本身扣 50）。只看武器，
      * 不读击杀者的职业（物品不绑定职业）。 */
     public static int impostorKillReward(ServerPlayerEntity killer, Role victimRole,
-                                         Collection<Identifier> victimTraits, Identifier deathReason) {
-        if (DetectiveCombat.ARROW.equals(deathReason)) {
+                                         Collection<Identifier> victimTraits, Identifier weapon) {
+        // weapon: the death cause's weapon (DeathCause), so a bleed-out of an arrow wound counts as the arrow.
+        // weapon：死因的武器（DeathCause），因此箭伤造成的失血也算这支箭。
+        if (DetectiveCombat.ARROW.equals(weapon)) {
             return 0;
         }
         return impostorKillReward(victimRole, victimTraits, ShopUtils.canAccessShop(killer));
@@ -144,10 +147,14 @@ public final class EffectiveConsequenceService {
         Identifier poisonSource = EffectiveDeathConsequenceRules.consumePoisonSource(victim.getUuid());
         Collection<Identifier> killerTraits = TraitPlayerComponent.KEY.get(killer).getActiveTraitIds();
         boolean conscience = EffectiveTraitService.hasConscience(killerTraits);
+        // Both punishments are judged by the weapon of the death cause: a victim who bleeds out of the Veteran's knife
+        // wound is the knife's kill (owner 2026-12-02). / 两项惩罚都按死因的武器评判：因老兵的刀伤流血而死的受害者算作这把刀
+        // 的击杀（所有者 2026-12-02）。
+        Identifier weapon = DeathCause.of(victim, deathReason).weapon();
         boolean punish = (conscience && EffectiveDeathConsequenceRules.shouldPunishConscienceKill(
-                victimIsEffectiveCivilian, deathReason, poisonSource
+                victimIsEffectiveCivilian, weapon, poisonSource
         )) || EffectiveDeathConsequenceRules.shouldPunishVeteranKnifeKill(
-                game.getRole(killer), killerTraits, victimRole, victimTraits, deathReason
+                game.getRole(killer), killerTraits, victimRole, victimTraits, weapon
         );
         if (punish && GameFunctions.isPlayerPlayingAndAlive(killer)) {
             GameFunctions.killPlayer(killer, true, null, GameConstants.DeathReasons.SHOT_INNOCENT, true);
@@ -159,7 +166,7 @@ public final class EffectiveConsequenceService {
                 }
             }
         } else if (EffectiveTraitService.hasImpostor(killer)) {
-            int reward = impostorKillReward(killer, victimRole, victimTraits, deathReason);
+            int reward = impostorKillReward(killer, victimRole, victimTraits, weapon);
             if (reward > 0) {
                 PlayerShopComponent.KEY.get(killer).addToBalance(reward);
             }

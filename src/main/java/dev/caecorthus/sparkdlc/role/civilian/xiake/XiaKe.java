@@ -3,6 +3,9 @@ package dev.caecorthus.sparkdlc.role.civilian.xiake;
 import dev.caecorthus.sparkdlc.role.FeigningVictims;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
@@ -51,7 +54,39 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * 侠客 XiaKe, a civilian police seat (PR #21): the Blade of Justice (正义之刃), the Gun of Benevolence (仁之枪) and the
+ * Inquest ({@link XiaKeInquest}).
+ *
+ * <p>The Blade of Justice is an item, never bound to the role (AGENTS.md): any holder playing and alive in an active
+ * round strikes with it. Two hits on the same player within 5 s: the first marks (3 s of slowness, every item of the
+ * victim locked for 2 s) and the second kills, after which the blade cools down for 30 s if the death holds. Each hit is
+ * one attack of the attack core (owner ruling 2, 2026-12-03, "给一个伤害吧"): on the body-health pool the first is a plain
+ * {@link #FIRST_HIT_DAMAGE} and the second a {@link #SECOND_HIT_DAMAGE} stab, on the part the striker's look strikes,
+ * through armour, each killing only a lethal pool; in classic mode the first never kills (it writes nothing to the
+ * body) and the second is the kill. The marks stay in both modes; the cooldown follows a real death, at once or at a
+ * bleed-out of the second hit's wound (owner ruling 5).</p>
+ *
+ * 侠客，平民警位（PR #21）：正义之刃、仁之枪与审讯（{@link XiaKeInquest}）。
+ *
+ * <p>正义之刃是物品，永不绑定职业（AGENTS.md）：进行中对局里任何在局存活的持有者都可用它出手。5 秒内对同一玩家两次命中：第一击做
+ * 标记（3 秒缓慢，受害者的每件物品锁定 2 秒），第二击击杀，死亡成立后刃进入 30 秒冷却。每一击都是攻击核心的一次攻击（所有者裁决 2，
+ * 2026-12-03，「给一个伤害吧」）：部位血量池上第一击是一次普通的 {@link #FIRST_HIT_DAMAGE}，第二击是一次 {@link #SECOND_HIT_DAMAGE}
+ * 的刺击，落在出手者视线击中的部位并经过护甲，都只在血量池致死时击杀；原模式下第一击从不致死（它不向身体写入任何东西），第二击即
+ * 击杀。标记在两种模式下都保留；冷却跟随真实的死亡，立即或在第二击的伤口流血致死时支付（所有者裁决 5）。</p>
+ */
 public final class XiaKe {
+    /**
+     * The Blade of Justice's first hit on the body-health pool, vanilla points (owner ruling 2, 2026-12-03: a plain 0.5).
+     * 正义之刃第一击在部位血量池上的伤害，原版点数（所有者裁决 2，2026-12-03：普通的 0.5）。
+     */
+    public static final float FIRST_HIT_DAMAGE = 0.5F;
+    /**
+     * The Blade of Justice's second hit within the window on the body-health pool, vanilla points (owner ruling 2,
+     * 2026-12-03: a 7.0 stab, as the knife). / 正义之刃在窗口内的第二击在部位血量池上的伤害，原版点数（所有者裁决 2，
+     * 2026-12-03：一次 7.0 的刺击，与小刀相同）。
+     */
+    public static final float SECOND_HIT_DAMAGE = 7.0F;
     public static final Identifier ID = SparkDLC.id("xia_ke");
     public static final Identifier BLADE = SparkDLC.id("blade_of_justice");
     public static final Identifier GUN = SparkDLC.id("gun_of_benevolence");
@@ -134,9 +169,20 @@ public final class XiaKe {
                 && !SparkTraitsApi.isLastStandPending(player);
     }
 
+    /**
+     * Whether {@code holder} may strike with the Blade of Justice now: any holder playing and alive, in survival, in an
+     * active round, not waiting on Last Stand; no role is read (AGENTS.md). / {@code holder} 此刻能否用正义之刃出手：进行中
+     * 对局里任何在局存活、处于生存模式、未在等待最后一搏的持有者；不读取职业（AGENTS.md）。
+     */
+    static boolean canStrike(ServerPlayerEntity holder, GameWorldComponent game) {
+        return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                && GameFunctions.isPlayerPlayingAndAlive(holder) && GameFunctions.isPlayerAliveAndSurvival(holder)
+                && !SparkTraitsApi.isLastStandPending(holder);
+    }
+
     static void strike(ServerPlayerEntity attacker, ServerPlayerEntity target, ItemStack sword) {
         GameWorldComponent game = GameWorldComponent.KEY.get(attacker.getWorld());
-        if (!canAct(attacker, game) || attacker == target || !GameFunctions.isPlayerPlayingAndAlive(target)
+        if (!canStrike(attacker, game) || attacker == target || !GameFunctions.isPlayerPlayingAndAlive(target)
                 || !GameFunctions.isPlayerAliveAndSurvival(target)
                 || !attacker.canInteractWithEntityIn(target.getBoundingBox(), 0)
                 || !attacker.canSee(target)
@@ -148,22 +194,43 @@ public final class XiaKe {
         if (SparkTraitsApi.shouldCancelMeleeAttack(attacker, target, sword)) return;
         ChargedMeleeFeedback.play(attacker, target, true);
         GameRecordManager.recordItemUse(attacker, BLADE, target, null);
+        ServerWorld world = target.getServerWorld();
         ChargedMeleeKnockback.apply(attacker, target);
         if (previous == null || !previous.target().equals(target.getUuid()) || now > previous.until()) {
             STRIKES.put(attacker.getUuid(), new Strike(target.getUuid(), now + 100));
             target.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 0));
             ForcedCooldowns.raiseAll(target, CooldownKind.ITEM, 40);
+            // The first hit kills only a body it leaves lethal: a classic strike writes nothing to the body, so there it
+            // never kills, as it never did. / 第一击只会杀死被它打到致死的身体：原模式出手不向身体写入任何东西，因此在原模式下
+            // 它从不致死，与以往一致。
+            Attacks.strike(BodyHit
+                    .of(target, world.getDamageSources().playerAttack(attacker), attacker, BLADE)
+                    .onLook(attacker, FIRST_HIT_DAMAGE)
+                    .build(), () -> {
+                if (BodyHealthComponent.KEY.get(target).isLethal()) {
+                    GameFunctions.killPlayer(target, true, attacker, BLADE);
+                }
+            });
             return;
         }
+        // Read before the strike: a blade kill of an effective civilian kills the XiaKe (PR #26, an Impostor excepted),
+        // judged in whenVictimDies so a pool death or a later bleed-out of this wound counts like a classic kill.
+        // 在出手前读取：剑杀死有效平民时侠客随之死亡（PR #26，内鬼除外）；在 whenVictimDies 中判定，因此血量池上的死亡或此伤口
+        // 之后的失血与原模式击杀同样计入。
         boolean innocent = FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(target, game));
         boolean impostor = SparkTraitsApi.hasActiveTrait(attacker, TraitIds.IMPOSTOR);
-        GameFunctions.killPlayer(target, true, attacker, BLADE);
-        if (game.isPlayerDead(target.getUuid()) && !SparkTraitsApi.isLastStandDeathIntercepted(target)) {
-            ExactItemCooldowns.setPastModifiers(attacker, sword.getItem(), 600);
-            if (innocent && !impostor && GameFunctions.isPlayerPlayingAndAlive(attacker)) {
-                GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
-            }
-        }
+        Attacks.strike(BodyHit
+                .of(target, world.getDamageSources().playerAttack(attacker), attacker, BLADE)
+                .onLook(attacker, SECOND_HIT_DAMAGE)
+                .whenVictimDies(() -> {
+                    if (!SparkTraitsApi.isLastStandDeathIntercepted(target)) {
+                        ExactItemCooldowns.setPastModifiers(attacker, sword.getItem(), 600);
+                        if (innocent && !impostor && GameFunctions.isPlayerPlayingAndAlive(attacker)) {
+                            GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
+                        }
+                    }
+                })
+                .build(), () -> GameFunctions.killPlayer(target, true, attacker, BLADE));
     }
 
     /**

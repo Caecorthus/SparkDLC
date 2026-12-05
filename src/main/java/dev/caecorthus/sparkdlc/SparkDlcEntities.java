@@ -12,9 +12,16 @@ import dev.caecorthus.sparkdlc.entity.NinjaShurikenEntity;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.entity.RealityAnchorEntity;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
+import dev.caecorthus.sparkdlc.entity.StaticRopeEntity;
 import dev.caecorthus.sparkdlc.entity.TaotieHeadEntity;
+import dev.caecorthus.sparkdlc.item.noose.NooseEntity;
+import dev.caecorthus.sparkdlc.item.noose.NooseProjectileEntity;
+import dev.caecorthus.sparkdlc.item.noose.NooseRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeBookFangEntity;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeMischiefPencilEntity;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeShopRules;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnGroup;
@@ -263,12 +270,22 @@ public final class SparkDlcEntities {
     public static final Identifier NINJA_GRAPPLING_HOOK_ID = SparkDLC.id("ninja_grappling_hook");
     public static final Identifier SPHINX_HAO_FIST_ID = SphinxHaoRules.FIST_ENTITY_ID;
     public static final Identifier BANANA_PEEL_ID = SparkDLC.id("banana_peel");
+    public static final Identifier STATIC_ROPE_ID = SparkDLC.id("static_rope");
+    public static final Identifier NOOSE_ID = NooseRules.ENTITY_ID;
+    public static final Identifier NOOSE_PROJECTILE_ID = NooseRules.PROJECTILE_ENTITY_ID;
+    public static final Identifier NATSUME_BOOK_FANG_ID = SparkDLC.id("natsume_book_fang");
+    public static final Identifier NATSUME_MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
 
     private static EntityType<NinjaShurikenEntity> ninjaShuriken;
     private static EntityType<MagicianPlaybackEntity> magicianPlayback;
     private static EntityType<NinjaGrapplingHookEntity> ninjaGrapplingHook;
     private static EntityType<SphinxHaoFistEntity> sphinxHaoFist;
     private static EntityType<BananaPeelEntity> bananaPeel;
+    private static EntityType<StaticRopeEntity> staticRope;
+    private static EntityType<NooseEntity> noose;
+    private static EntityType<NooseProjectileEntity> nooseProjectile;
+    private static EntityType<NatsumeBookFangEntity> natsumeBookFang;
+    private static EntityType<NatsumeMischiefPencilEntity> natsumeMischiefPencil;
     private static boolean roleEntitiesRegistered;
 
     public static synchronized void registerRoleEntities() {
@@ -354,6 +371,86 @@ public final class SparkDlcEntities {
                         .disableSaving()
                         .build(BANANA_PEEL_ID.toString())
         );
+        // The thrown or planted static rope (owner 2026-12-04), appended last so every earlier raw id keeps its place.
+        // A plain Entity like the grappling hook: it lives 30 s at most, so it is never saved; the long tracking range
+        // keeps a 30-block rope visible from the far end.
+        // 投出或插下的包芯静力绳（所有者 2026-12-04），追加在最后以保持既有 id。与钩爪一样是普通 Entity：最多存在 30 秒，
+        // 因此从不存盘；较大的追踪距离让 30 格长的绳子从另一端也看得见。
+        staticRope = Registry.register(
+                Registries.ENTITY_TYPE,
+                STATIC_ROPE_ID,
+                EntityType.Builder.<StaticRopeEntity>create(StaticRopeEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.25F, 0.25F)
+                        .maxTrackingRange(8)
+                        .trackingTickInterval(1)
+                        .disableSaving()
+                        // Only a used deployer owns a rope. / 只有使用过的放置器才产生绳索。
+                        .disableSummon()
+                        .makeFireImmune()
+                        .build(STATIC_ROPE_ID.toString())
+        );
+        // 二阶堂希罗's Noose (owner 2026-12-04), appended last so every earlier raw id keeps its place. A Seeker device
+        // subclass (it borrows the Seeker break pipeline), registered like the Seeker devices: never saved, never
+        // summoned, swept at round end; tracked often enough that a hanged victim's lift looks smooth.
+        // 二阶堂希罗的套绳（所有者 2026-12-04），追加在最后以保持既有 id。它是搜寻者设备的子类（借用搜寻者损坏管线），注册方式与
+        // 搜寻者设备相同：从不存盘、不可召唤、回合结束时清扫；追踪频率足以让被吊者的提起过程平滑。
+        noose = Registry.register(
+                Registries.ENTITY_TYPE,
+                NOOSE_ID,
+                EntityType.Builder.<NooseEntity>create(NooseEntity::new, SpawnGroup.MISC)
+                        .dimensions(NooseRules.BOX_SIZE, NooseRules.BOX_SIZE)
+                        .maxTrackingRange(8)
+                        .trackingTickInterval(2)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(NOOSE_ID.toString())
+        );
+        // The thrown Noose in flight (owner 2026-12-04), appended last. A snowball-sized item projectile tracked like
+        // the other small throws; it lives one flight, so it is never saved or summoned.
+        // 飞行中的投掷套绳（所有者 2026-12-04），追加在最后。与其他小型投掷物一样大小与追踪方式的物品投掷物；只存在一次飞行，
+        // 因此从不存盘、不可召唤。
+        nooseProjectile = Registry.register(
+                Registries.ENTITY_TYPE,
+                NOOSE_PROJECTILE_ID,
+                EntityType.Builder.<NooseProjectileEntity>create(NooseProjectileEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.25F, 0.25F)
+                        .maxTrackingRange(4)
+                        .trackingTickInterval(10)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(NOOSE_PROJECTILE_ID.toString())
+        );
+        // 夏目安安's book fang (owner 2026-12-04), appended last. Presentation only like the vanilla evoker fang it
+        // copies (same box and tracking): the Book Fangs service decides the hits, so it lives about a second, is never
+        // saved and cannot be summoned.
+        // 夏目安安的书页尖牙（所有者 2026-12-04），追加在最后。与其仿照的原版唤魔者尖牙一样仅用于表现（相同的碰撞箱与追踪参数）：
+        // 命中由书页尖牙服务判定，因此只存在约一秒，从不存盘，也不可召唤。
+        natsumeBookFang = Registry.register(
+                Registries.ENTITY_TYPE,
+                NATSUME_BOOK_FANG_ID,
+                EntityType.Builder.<NatsumeBookFangEntity>create(NatsumeBookFangEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.5F, 0.8F)
+                        .maxTrackingRange(6)
+                        .trackingTickInterval(2)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(NATSUME_BOOK_FANG_ID.toString())
+        );
+        // 夏目安安's placed Mischief pencil (owner 2026-12-04), appended last. A Seeker-style guest device (same small
+        // box and tracking as the Seeker camera): it belongs to its round, so it is never saved and cannot be summoned.
+        // 夏目安安放置的捣蛋鬼铅笔（所有者 2026-12-04），追加在最后。搜查者式的客体装置（与搜查者摄像头相同的小碰撞箱与追踪参数）：
+        // 只属于其所在的对局，因此从不存盘，也不可召唤。
+        natsumeMischiefPencil = Registry.register(
+                Registries.ENTITY_TYPE,
+                NATSUME_MISCHIEF_PENCIL_ID,
+                EntityType.Builder.<NatsumeMischiefPencilEntity>create(NatsumeMischiefPencilEntity::new, SpawnGroup.MISC)
+                        .dimensions(NatsumeMischiefPencilEntity.SIZE, NatsumeMischiefPencilEntity.SIZE)
+                        .maxTrackingRange(8)
+                        .trackingTickInterval(20)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(NATSUME_MISCHIEF_PENCIL_ID.toString())
+        );
         roleEntitiesRegistered = true;
     }
 
@@ -388,5 +485,40 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return bananaPeel;
+    }
+
+    public static EntityType<StaticRopeEntity> staticRope() {
+        if (staticRope == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return staticRope;
+    }
+
+    public static EntityType<NooseEntity> noose() {
+        if (noose == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return noose;
+    }
+
+    public static EntityType<NooseProjectileEntity> nooseProjectile() {
+        if (nooseProjectile == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return nooseProjectile;
+    }
+
+    public static EntityType<NatsumeBookFangEntity> natsumeBookFang() {
+        if (natsumeBookFang == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return natsumeBookFang;
+    }
+
+    public static EntityType<NatsumeMischiefPencilEntity> natsumeMischiefPencil() {
+        if (natsumeMischiefPencil == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return natsumeMischiefPencil;
     }
 }

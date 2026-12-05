@@ -2,6 +2,12 @@ package dev.caecorthus.sparkdlc;
 
 import com.mojang.serialization.Codec;
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
+import dev.caecorthus.sparkdlc.health.BodyArmor;
+import dev.caecorthus.sparkdlc.health.medical.InstantMedicalItem;
+import dev.caecorthus.sparkdlc.health.medical.MedicalItem;
+import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
+import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
+import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.item.AromaOrbItem;
 import dev.caecorthus.sparkdlc.item.BanditAmmoItem;
 import dev.caecorthus.sparkdlc.item.BanditAttachmentItem;
@@ -23,6 +29,8 @@ import dev.caecorthus.sparkdlc.item.EmberSugarItem;
 import dev.caecorthus.sparkdlc.item.FlashlightItem;
 import dev.caecorthus.sparkdlc.item.GhostflameBittersItem;
 import dev.caecorthus.sparkdlc.item.ImpostorLockpickItem;
+import dev.caecorthus.sparkdlc.item.staticrope.PowerAscenderItem;
+import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeDeployerItem;
 import dev.caecorthus.sparkdlc.item.M67Item;
 import dev.caecorthus.sparkdlc.item.MagnifierItem;
 import dev.caecorthus.sparkdlc.item.MorphDeviceItem;
@@ -50,6 +58,8 @@ import dev.caecorthus.sparkdlc.item.m16a4.M16A4Item;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaGrapplingHookItem;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeItem;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaShurikenItem;
+import dev.caecorthus.sparkdlc.item.noose.NooseItem;
+import dev.caecorthus.sparkdlc.item.noose.NooseRules;
 import dev.caecorthus.sparkdlc.item.rope.RopeItem;
 import dev.caecorthus.sparkdlc.item.rope.RopeRules;
 import dev.caecorthus.sparkdlc.item.sparekey.SpareKeyItem;
@@ -59,6 +69,7 @@ import dev.caecorthus.sparkdlc.role.civilian.accountant.AccountantRules;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.caecorthus.sparkdlc.role.civilian.blind.item.ComTacItem;
 import dev.caecorthus.sparkdlc.role.civilian.blind.item.WhiteCaneItem;
+import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardRules;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertRules;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.DisruptorItem;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ShockDeviceItem;
@@ -74,8 +85,10 @@ import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaHandkerchiefItem;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaUmbrellaItem;
 import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordItem;
+import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordStabService;
 import dev.caecorthus.sparkdlc.role.civilian.noa.NoaRules;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonItem;
+import dev.caecorthus.sparkdlc.role.civilian.orthopedist.ExoskeletonRules;
 import dev.caecorthus.sparkdlc.role.civilian.perfumer.CologneItem;
 import dev.caecorthus.sparkdlc.role.civilian.perfumer.PerfumeEssenceItem;
 import dev.caecorthus.sparkdlc.role.civilian.perfumer.PerfumerKitRules;
@@ -100,9 +113,9 @@ import dev.caecorthus.sparkdlc.role.civilian.usec.UsecMagazineItem;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleItem;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRules;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecSuppressorItem;
-import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeItem;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeLoadoutService;
+import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeService;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.gun.SphinxHaoFistAmmoItem;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.gun.SphinxHaoHandGunItem;
@@ -121,6 +134,8 @@ import dev.caecorthus.sparkdlc.role.killer.hunter.DoubleBarrelShotgunItem;
 import dev.caecorthus.sparkdlc.role.killer.hunter.DoubleBarrelSlugItem;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterTrapItem;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KnockoutDrugItem;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeMischiefPencilItem;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeShopRules;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.GhostTriggerItem;
 import dev.caecorthus.sparkdlc.role.killer.specter.PeachwoodSwordItem;
@@ -132,6 +147,7 @@ import dev.caecorthus.sparkdlc.role.killer.witchmaiden.PoisonAppleItem;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherRules;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.WitherGoheiItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoLightstickItem;
+import dev.caecorthus.sparkdlc.role.neutral.koko.KokoSplitScreenItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.gun.ShriekGunItem;
@@ -147,8 +163,13 @@ import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.item.CocktailItem;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.component.ComponentType;
+import net.minecraft.component.type.AttributeModifierSlot;
+import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.component.type.FoodComponent;
 import net.minecraft.component.type.FoodComponents;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.attribute.EntityAttributeModifier;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.item.ArmorItem;
 import net.minecraft.item.ArmorMaterial;
 import net.minecraft.item.Item;
@@ -433,8 +454,14 @@ public final class SparkDlcItems {
                 DEMOCRACY_SHIELD_ID,
                 new DemocracyShieldItem(new Item.Settings().maxCount(1))
         );
-        // Zero defence: the vest only matters to Wathe kills (BodyguardVestService), and no vanilla armour bar shows.
-        // 护甲值为 0：防弹衣只对 Wathe 击杀生效（BodyguardVestService），也不会显示原版护甲条。
+        // The vest stops a Wathe kill (BodyguardVestService). Its armour is real vanilla armour (owner 2026-12-01: the
+        // armour bar shows, and outside health mode it also softens vanilla damage), carried by the item's own
+        // attribute modifiers under its own id, which replace the material's defaults, so the material's defence
+        // stays 0. The body-health pool reads those attributes (health.BodyArmor), and only body damage wears its
+        // durability (health.WornOnlyByBodyDamage); for a victim the pool covers it is armour only.
+        // 防弹衣挡下 Wathe 击杀（BodyguardVestService）。它的护甲是真正的原版护甲（所有者 2026-12-01：会显示护甲条，血量模式之外
+        // 也会减免原版伤害），由物品自身以其 id 写入的属性修饰符提供，这些修饰符取代材质的默认值，因此材质的护甲值仍为 0。部位血量池
+        // 读取这些属性（health.BodyArmor），其耐久只由部位伤害损耗（health.WornOnlyByBodyDamage）；对血量池覆盖的受害者它只是护甲。
         RegistryEntry<ArmorMaterial> vestMaterial = Registry.registerReference(
                 Registries.ARMOR_MATERIAL,
                 BODYGUARD_VEST_ID,
@@ -451,10 +478,16 @@ public final class SparkDlcItems {
         bodyguardVest = Registry.register(
                 Registries.ITEM,
                 BODYGUARD_VEST_ID,
-                new BodyguardVestItem(vestMaterial, new Item.Settings().maxCount(1))
+                new BodyguardVestItem(vestMaterial, new Item.Settings().maxDamage(BodyguardRules.VEST_DURABILITY)
+                        .attributeModifiers(BodyArmor.withArmor(AttributeModifiersComponent.DEFAULT,
+                                BODYGUARD_VEST_ID, EquipmentSlot.CHEST,
+                                BodyguardRules.VEST_ARMOR, BodyguardRules.VEST_TOUGHNESS)))
         );
-        // Same idea as the vest: zero defence, the vanilla armour layer draws the mask on the face. It does resist
-        // knockback like a netherite helmet. / 与防弹衣同理：护甲值为 0，由原版盔甲层把面具画在脸上；击退抗性同下界合金头盔。
+        // Same idea as the vest: the vanilla armour layer draws the mask on the face, and its vanilla head armour and
+        // its knockback resistance (a netherite helmet's) are the item's own attribute modifiers under its own id,
+        // replacing the material's defaults, so the material gives neither. / 与防弹衣同理：由原版盔甲层把面具画在
+        // 脸上，其原版头部护甲与击退抗性（同下界合金头盔）由物品自身以其 id 写入的属性修饰符提供，取代材质的默认值，因此材质两者都
+        // 不提供。
         RegistryEntry<ArmorMaterial> maskMaterial = Registry.registerReference(
                 Registries.ARMOR_MATERIAL,
                 CQCM_MASK_ID,
@@ -465,13 +498,21 @@ public final class SparkDlcItems {
                         () -> Ingredient.EMPTY,
                         List.of(new ArmorMaterial.Layer(CQCM_MASK_ID)),
                         0.0F,
-                        UndercoverRules.KNOCKBACK_RESISTANCE_PER_PIECE
+                        0.0F
                 )
         );
         cqcmMask = Registry.register(
                 Registries.ITEM,
                 CQCM_MASK_ID,
-                new CqcmMaskItem(maskMaterial, new Item.Settings().maxCount(1))
+                new CqcmMaskItem(maskMaterial, new Item.Settings().maxDamage(UndercoverRules.MASK_DURABILITY)
+                        .attributeModifiers(BodyArmor.withArmor(AttributeModifiersComponent.builder()
+                                        .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, new EntityAttributeModifier(
+                                                        CQCM_MASK_ID, UndercoverRules.KNOCKBACK_RESISTANCE_PER_PIECE,
+                                                        EntityAttributeModifier.Operation.ADD_VALUE),
+                                                AttributeModifierSlot.HEAD)
+                                        .build(),
+                                CQCM_MASK_ID, EquipmentSlot.HEAD,
+                                UndercoverRules.MASK_ARMOR, UndercoverRules.MASK_TOUGHNESS)))
         );
         tacticalTomahawk = Registry.register(
                 Registries.ITEM,
@@ -892,6 +933,7 @@ public final class SparkDlcItems {
     public static final Identifier HANNA_HANDKERCHIEF_ID = HannaRules.HANDKERCHIEF_ID;
     public static final Identifier ROPE_ID = RopeRules.ITEM_ID;
     public static final Identifier KOKO_LIGHTSTICK_ID = KokoRules.LIGHTSTICK_ID;
+    public static final Identifier KOKO_SPLIT_SCREEN_ID = KokoRules.SPLIT_SCREEN_ID;
     public static final Identifier PLANNER_TASK_SLIP_ID = PlannerRules.TASK_SLIP_ID;
     public static final Identifier SPHINX_HAO_HAND_GUN_ID = SphinxHaoRules.HAND_GUN_ID;
     public static final Identifier SPHINX_HAO_FIST_AMMO_ID = SphinxHaoRules.FIST_AMMO_ID;
@@ -918,6 +960,38 @@ public final class SparkDlcItems {
     public static final Identifier BANANA_PEEL_ID = SparkDLC.id("banana_peel");
     public static final Identifier ORANGE_ID = SparkDLC.id("orange");
     public static final Identifier ENLIGHTENMENT_BERRY_ID = SparkDLC.id("enlightenment_berry");
+    /**
+     * The fifteen medical items of health mode (owner 2026-12-01), in {@link MedicalKind} order, appended last so every
+     * earlier raw id keeps its place. Each id path is its kind's {@link MedicalKind#id()}.
+     * 血量模式的十五种医疗物品（所有者 2026-12-01），按 {@link MedicalKind} 顺序，追加在最后以保持既有 id。每个 id 路径即其种类的
+     * {@link MedicalKind#id()}。
+     */
+    public static final Identifier BAND_AID_ID = SparkDLC.id(MedicalKind.BAND_AID.id());
+    public static final Identifier BANDAGE_ID = SparkDLC.id(MedicalKind.BANDAGE.id());
+    public static final Identifier TOURNIQUET_ID = SparkDLC.id(MedicalKind.TOURNIQUET.id());
+    public static final Identifier HEMOSTATIC_ID = SparkDLC.id(MedicalKind.HEMOSTATIC.id());
+    public static final Identifier SPLINT_ID = SparkDLC.id(MedicalKind.SPLINT.id());
+    public static final Identifier CONCENTRATED_SEDATIVE_ID = SparkDLC.id(MedicalKind.CONCENTRATED_SEDATIVE.id());
+    public static final Identifier TRANQUILIZER_ID = SparkDLC.id(MedicalKind.TRANQUILIZER.id());
+    public static final Identifier STIMULANT_ID = SparkDLC.id(MedicalKind.STIMULANT.id());
+    public static final Identifier EXPERIMENTAL_HEMOSTATIC_ID = SparkDLC.id(MedicalKind.EXPERIMENTAL_HEMOSTATIC.id());
+    public static final Identifier REGEN_INJECTOR_ID = SparkDLC.id(MedicalKind.REGEN_INJECTOR.id());
+    public static final Identifier R03_SERUM_ID = SparkDLC.id(MedicalKind.R03_SERUM.id());
+    public static final Identifier AFAK_ID = SparkDLC.id(MedicalKind.AFAK.id());
+    public static final Identifier PRO_MEDKIT_ID = SparkDLC.id(MedicalKind.PRO_MEDKIT.id());
+    public static final Identifier FIELD_SURGERY_KIT_ID = SparkDLC.id(MedicalKind.FIELD_SURGERY_KIT.id());
+    public static final Identifier PRO_SURGERY_KIT_ID = SparkDLC.id(MedicalKind.PRO_SURGERY_KIT.id());
+    /** 动力爬绳器: the killer and Impostor round-start kit item that clips onto a static rope. / 杀手与内鬼开局套件中扣在静力绳上的物品。 */
+    public static final Identifier POWER_ASCENDER_ID = SparkDLC.id("power_ascender");
+    /** 包芯静力绳放置器: the killer shop's static rope. / 杀手商店出售的包芯静力绳。 */
+    public static final Identifier STATIC_ROPE_DEPLOYER_ID = SparkDLC.id("static_rope_deployer");
+    /**
+     * 二阶堂希罗's Noose (owner 2026-12-04), appended last so every earlier raw id keeps its place.
+     * 二阶堂希罗的套绳（所有者 2026-12-04），追加在最后以保持既有 id。
+     */
+    public static final Identifier NOOSE_ID = NooseRules.ITEM_ID;
+    /** 夏目安安's Mischief pencil (捣蛋鬼). / 夏目安安的捣蛋鬼。 */
+    public static final Identifier MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1012,6 +1086,26 @@ public final class SparkDlcItems {
     private static Item bananaPeel;
     private static Item orange;
     private static Item enlightenmentBerry;
+    private static Item bandAid;
+    private static Item bandage;
+    private static Item tourniquet;
+    private static Item hemostatic;
+    private static Item splint;
+    private static Item concentratedSedative;
+    private static Item tranquilizer;
+    private static Item stimulant;
+    private static Item experimentalHemostatic;
+    private static Item regenInjector;
+    private static Item r03Serum;
+    private static Item afak;
+    private static Item proMedkit;
+    private static Item fieldSurgeryKit;
+    private static Item proSurgeryKit;
+    private static Item powerAscender;
+    private static Item staticRopeDeployer;
+    private static Item noose;
+    private static Item kokoSplitScreen;
+    private static Item mischiefPencil;
 
     private static boolean roleItemsRegistered;
 
@@ -1045,11 +1139,16 @@ public final class SparkDlcItems {
                 COLOGNE_ID,
                 new CologneItem(new Item.Settings().maxCount(1))
         );
-        // The Orthopedist's Exoskeleton (owner 2026-11-28). / 骨科大夫的外骨骼（所有者 2026-11-28）。
+        // The Orthopedist's Exoskeleton (owner 2026-11-28), leg armour since 2026-12-04: like the Rys-T, its vanilla
+        // armour is the item's own attribute modifiers under its own id in the legs slot, and maxDamage makes it one
+        // to a stack. / 骨科大夫的外骨骼（所有者 2026-11-28），自 2026-12-04 起为腿部护甲：与 Rys-T 一样，其原版护甲
+        // 由物品自身以其 id 在腿部槽写入的属性修饰符提供，maxDamage 使它每组一个。
         exoskeleton = Registry.register(
                 Registries.ITEM,
                 EXOSKELETON_ID,
-                new ExoskeletonItem(new Item.Settings().maxCount(1))
+                new ExoskeletonItem(new Item.Settings().maxDamage(ExoskeletonRules.DURABILITY)
+                        .attributeModifiers(BodyArmor.withArmor(AttributeModifiersComponent.DEFAULT,
+                                EXOSKELETON_ID, EquipmentSlot.LEGS, ExoskeletonRules.ARMOR, 0.0F)))
         );
         tarotCard = Registry.register(
                 Registries.ITEM,
@@ -1344,9 +1443,10 @@ public final class SparkDlcItems {
                 CROSS_SWORD_ID,
                 new CrossSwordItem(new Item.Settings().maxCount(1))
         );
-        // Noa's Big Dog Portrait: a plain carried token with no use action. NoaKillWatch finds it by registry id
-        // (NoaRules.DOG_PORTRAIT_ITEM_ID); appended last.
-        // 诺亚的大狗画像：无使用动作的普通携带物品。NoaKillWatch 按注册 ID（NoaRules.DOG_PORTRAIT_ITEM_ID）识别；追加在最后。
+        // Noa's Big Dog Portrait: a plain carried token with no use action, working for whoever carries it. NoaKillWatch
+        // finds it by registry id (NoaRules.DOG_PORTRAIT_ITEM_ID); appended last.
+        // 诺亚的大狗画像：无使用动作的普通携带物品，谁携带谁生效。NoaKillWatch 按注册 ID（NoaRules.DOG_PORTRAIT_ITEM_ID）
+        // 识别；追加在最后。
         bigDogPortrait = Registry.register(
                 Registries.ITEM,
                 BIG_DOG_PORTRAIT_ID,
@@ -1545,9 +1645,81 @@ public final class SparkDlcItems {
                         .nutrition(2).saturationModifier(0.2F).alwaysEdible().build()),
                         EffectFruitItem.Kind.ENLIGHTENMENT_BERRY)
         );
+        // The fifteen medical items of health mode (owner 2026-12-01), appended after every existing item and block so
+        // earlier raw ids keep their order. Any holder may use them (no role check); uses are vanilla durability, one
+        // per stack. Creative tab and /give only, no shop. One class per behaviour family, parameterised by the kind.
+        // 血量模式的十五种医疗物品（所有者 2026-12-01），追加在所有既有物品与方块之后，保持既有 id 顺序不变。谁拿到都能用
+        // （不检查职业）；次数即原版耐久，每组一个。只能从创造模式物品栏或 /give 获得，没有商店。每类行为一个类，按种类参数化。
+        bandAid = registerMedical(BAND_AID_ID, new InstantMedicalItem(MedicalKind.BAND_AID));
+        bandage = registerMedical(BANDAGE_ID, new InstantMedicalItem(MedicalKind.BANDAGE));
+        tourniquet = registerMedical(TOURNIQUET_ID, new InstantMedicalItem(MedicalKind.TOURNIQUET));
+        hemostatic = registerMedical(HEMOSTATIC_ID, new InstantMedicalItem(MedicalKind.HEMOSTATIC));
+        splint = registerMedical(SPLINT_ID, new InstantMedicalItem(MedicalKind.SPLINT));
+        concentratedSedative = registerMedical(CONCENTRATED_SEDATIVE_ID, new TimedMedicalItem(MedicalKind.CONCENTRATED_SEDATIVE));
+        tranquilizer = registerMedical(TRANQUILIZER_ID, new TimedMedicalItem(MedicalKind.TRANQUILIZER));
+        stimulant = registerMedical(STIMULANT_ID, new TimedMedicalItem(MedicalKind.STIMULANT));
+        experimentalHemostatic = registerMedical(EXPERIMENTAL_HEMOSTATIC_ID, new TimedMedicalItem(MedicalKind.EXPERIMENTAL_HEMOSTATIC));
+        regenInjector = registerMedical(REGEN_INJECTOR_ID, new TimedMedicalItem(MedicalKind.REGEN_INJECTOR));
+        r03Serum = registerMedical(R03_SERUM_ID, new TimedMedicalItem(MedicalKind.R03_SERUM));
+        afak = registerMedical(AFAK_ID, new MedkitItem(MedicalKind.AFAK));
+        proMedkit = registerMedical(PRO_MEDKIT_ID, new MedkitItem(MedicalKind.PRO_MEDKIT));
+        fieldSurgeryKit = registerMedical(FIELD_SURGERY_KIT_ID, new TimedMedicalItem(MedicalKind.FIELD_SURGERY_KIT));
+        proSurgeryKit = registerMedical(PRO_SURGERY_KIT_ID, new TimedMedicalItem(MedicalKind.PRO_SURGERY_KIT));
+        // The vending machine (owner 2026-12-01, a map-maker block with its block entity type), appended after every
+        // existing item and block so earlier raw ids keep their order.
+        // 售货机（所有者 2026-12-01，供地图作者使用的方块及其方块实体类型），追加在所有既有物品与方块之后，保持既有 id 顺序不变。
+        SparkDlcBlocks.registerVendingMachine();
+        // Static rope gear (owner 2026-12-04), appended last so every earlier raw id keeps its place.
+        // 静力绳装备（所有者 2026-12-04），追加在最后，既有物品的原始 id 不变。
+        powerAscender = Registry.register(
+                Registries.ITEM,
+                POWER_ASCENDER_ID,
+                new PowerAscenderItem(new Item.Settings().maxCount(1))
+        );
+        staticRopeDeployer = Registry.register(
+                Registries.ITEM,
+                STATIC_ROPE_DEPLOYER_ID,
+                new StaticRopeDeployerItem(new Item.Settings().maxCount(16))
+        );
+        // 二阶堂希罗's Noose (owner 2026-12-04), appended last, after the static rope gear, so earlier registration
+        // order stays unchanged. / 二阶堂希罗的套绳（所有者 2026-12-04），追加在最后（静力绳装备之后），以保持既有注册顺序不变。
+        noose = Registry.register(
+                Registries.ITEM,
+                NOOSE_ID,
+                new NooseItem(NooseItem.createSettings())
+        );
+        // 泽渡可可's Split Screen (owner 2026-12-04), appended after every existing item so earlier raw ids keep their
+        // order. maxCount(1), any holder may slip it to another player.
+        // 泽渡可可的小分屏（所有者 2026-12-04），追加在所有既有物品之后，保持既有 id 顺序不变。maxCount(1)，任何持有者都能把它
+        // 塞给另一名玩家。
+        kokoSplitScreen = Registry.register(
+                Registries.ITEM,
+                KOKO_SPLIT_SCREEN_ID,
+                new KokoSplitScreenItem(KokoSplitScreenItem.createSettings())
+        );
+        // 夏目安安's Mischief pencil (owner 2026-12-04), appended after every existing item and block so earlier raw ids
+        // keep their order. Sold only in her shop; it places a NatsumeMischiefPencilEntity on any block face.
+        // 夏目安安的捣蛋鬼（所有者 2026-12-04），追加在所有既有物品与方块之后，保持既有 id 顺序不变。只在她的商店出售；
+        // 使用时在任意方块表面放下一个 NatsumeMischiefPencilEntity。
+        mischiefPencil = Registry.register(
+                Registries.ITEM,
+                MISCHIEF_PENCIL_ID,
+                new NatsumeMischiefPencilItem(NatsumeMischiefPencilItem.createSettings())
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
+    }
+
+    /**
+     * Registers one medical item under {@code id}, which must be its kind's id ({@link MedicalKind#id()}).
+     * 在 {@code id} 下注册一种医疗物品；{@code id} 必须是其种类的 id（{@link MedicalKind#id()}）。
+     */
+    private static Item registerMedical(Identifier id, Item item) {
+        if (!(item instanceof MedicalItem medical) || !id.getPath().equals(medical.medicalKind().id())) {
+            throw new IllegalArgumentException("medical item id and kind disagree: " + id + " " + item);
+        }
+        return Registry.register(Registries.ITEM, id, item);
     }
 
     /**
@@ -1565,6 +1737,13 @@ public final class SparkDlcItems {
                 id,
                 new CocktailItem(new Item.Settings().maxCount(1).food(FoodComponents.HONEY_BOTTLE))
         );
+    }
+
+    public static Item mischiefPencil() {
+        if (mischiefPencil == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return mischiefPencil;
     }
 
     public static Item ceremonialSword() {
@@ -1635,6 +1814,13 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return kokoLightstick;
+    }
+
+    public static Item kokoSplitScreen() {
+        if (kokoSplitScreen == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return kokoSplitScreen;
     }
 
     public static Item defenseVial() {
@@ -1888,15 +2074,19 @@ public final class SparkDlcItems {
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
                 attacker.getMainHandStack().isOf(ninjaKnife)
         );
-        // Cross Sword keeps the knife's left-click punching contract. / 十字剑沿用与小刀一致的主手攻击规则。
+        // Cross Sword keeps the knife's left-click punching contract for every holder; where the body pool covers the
+        // victim the click is a blow, so it lands only where the stab may, between the two duelists of a duel
+        // (owner 2026-12-02; CrossSwordStabService.mayPunch, which reads the duel and no role).
+        // 十字剑对每名持有者都沿用与小刀一致的主手攻击规则；部位血量池覆盖受害者时左键是一次伤害，因此只落在刺击可落之处，
+        // 即决斗双方之间（所有者 2026-12-02；CrossSwordStabService.mayPunch，读取决斗而不读取职业）。
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
-                attacker.getMainHandStack().isOf(crossSword)
+                attacker.getMainHandStack().isOf(crossSword) && CrossSwordStabService.mayPunch(attacker, victim)
         );
+        // The Vendetta knife: the Vendetta's own rule for her, the knife's contract for any other holder
+        // (VendettaKnifeService.mayPunch). / 复仇刀：仇杀客沿用她自己的规则，其他持有者沿用小刀的规则
+        // （VendettaKnifeService.mayPunch）。
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
-                attacker.getMainHandStack().isOf(vendettaKnife)
-                        && (attacker == victim
-                        ? VendettaInteractionService.isActiveVendetta(attacker)
-                        : VendettaInteractionService.isExactPair(attacker, victim))
+                attacker.getMainHandStack().isOf(vendettaKnife) && VendettaKnifeService.mayPunch(attacker, victim)
         );
         // Shuriken kills through its explicit server path and must never fall back to vanilla melee damage.
         // 手里剑只通过明确的服务端路径击杀，不能回退为原版近战伤害。
@@ -2202,5 +2392,154 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return enlightenmentBerry;
+    }
+
+    public static Item bandAid() {
+        if (bandAid == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return bandAid;
+    }
+
+    public static Item bandage() {
+        if (bandage == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return bandage;
+    }
+
+    public static Item tourniquet() {
+        if (tourniquet == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return tourniquet;
+    }
+
+    public static Item hemostatic() {
+        if (hemostatic == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return hemostatic;
+    }
+
+    public static Item splint() {
+        if (splint == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return splint;
+    }
+
+    public static Item concentratedSedative() {
+        if (concentratedSedative == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return concentratedSedative;
+    }
+
+    public static Item tranquilizer() {
+        if (tranquilizer == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return tranquilizer;
+    }
+
+    public static Item stimulant() {
+        if (stimulant == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return stimulant;
+    }
+
+    public static Item experimentalHemostatic() {
+        if (experimentalHemostatic == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return experimentalHemostatic;
+    }
+
+    public static Item regenInjector() {
+        if (regenInjector == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return regenInjector;
+    }
+
+    public static Item r03Serum() {
+        if (r03Serum == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return r03Serum;
+    }
+
+    public static Item afak() {
+        if (afak == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return afak;
+    }
+
+    public static Item proMedkit() {
+        if (proMedkit == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return proMedkit;
+    }
+
+    public static Item fieldSurgeryKit() {
+        if (fieldSurgeryKit == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return fieldSurgeryKit;
+    }
+
+    public static Item proSurgeryKit() {
+        if (proSurgeryKit == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return proSurgeryKit;
+    }
+
+    /**
+     * The registered item of medical {@code kind}. / 医疗种类 {@code kind} 对应的已注册物品。
+     */
+    public static Item medicalItem(MedicalKind kind) {
+        return switch (kind) {
+            case BAND_AID -> bandAid();
+            case BANDAGE -> bandage();
+            case TOURNIQUET -> tourniquet();
+            case HEMOSTATIC -> hemostatic();
+            case SPLINT -> splint();
+            case CONCENTRATED_SEDATIVE -> concentratedSedative();
+            case TRANQUILIZER -> tranquilizer();
+            case STIMULANT -> stimulant();
+            case EXPERIMENTAL_HEMOSTATIC -> experimentalHemostatic();
+            case REGEN_INJECTOR -> regenInjector();
+            case R03_SERUM -> r03Serum();
+            case AFAK -> afak();
+            case PRO_MEDKIT -> proMedkit();
+            case FIELD_SURGERY_KIT -> fieldSurgeryKit();
+            case PRO_SURGERY_KIT -> proSurgeryKit();
+        };
+    }
+
+    public static Item powerAscender() {
+        if (powerAscender == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return powerAscender;
+    }
+
+    public static Item staticRopeDeployer() {
+        if (staticRopeDeployer == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return staticRopeDeployer;
+    }
+
+    public static Item noose() {
+        if (noose == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return noose;
     }
 }

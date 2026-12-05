@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.sabotage.net.SyncBlackoutSightS2CPacket;
 import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopRules;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerVisibilityRules;
+import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
 import dev.caecorthus.sparkdlc.sabotage.BlackoutSightRules;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -40,6 +41,7 @@ import java.util.function.IntSupplier;
  */
 public final class BlackoutSightClient {
     private static boolean blackout;
+    private static boolean lineSight;
     private static Set<UUID> linkedPartners = Set.of();
     /** Key-less evaluations in progress (Magician stand-ins nest). / 正在进行的“松开按键”计算层数（魔术师替身会嵌套）。 */
     private static int keyReleasedDepth;
@@ -55,15 +57,22 @@ public final class BlackoutSightClient {
 
     public static void apply(SyncBlackoutSightS2CPacket packet) {
         blackout = packet.active();
+        lineSight = packet.lineSight();
         linkedPartners = Set.copyOf(packet.linkedPartners());
     }
 
     public static void reset() {
         blackout = false;
+        lineSight = false;
         linkedPartners = Set.of();
         keyReleasedDepth = 0;
         cachedWorld = null;
         cachedViewer = null;
+    }
+
+    /** Whether the server granted blackout line vision to this client. / 服务端是否给予本客户端熄灯线条视野。 */
+    public static boolean lineSightGranted() {
+        return lineSight;
     }
 
     /** Whether {@code key} must read as released right now. / 此刻 key 是否必须视为未按下。 */
@@ -141,8 +150,11 @@ public final class BlackoutSightClient {
         cachedWorld = world;
         cachedTick = tick;
         cachedViewer = viewer.getUuid();
+        // A Rift Gate occupant is a living spectator who keeps instinct, so it stays bound by the blackout like
+        // everyone outside a gate; otherwise a witch in a gate saw every player through walls in the dark.
+        // 裂隙门内玩家是保留本能的存活旁观者，因此与门外一样受熄灯限制；否则门内的魔女在黑暗中能隔墙看到所有玩家。
         cachedExempt = !GameFunctions.isPlayerPlayingAndAlive(viewer)
-                || GameFunctions.isPlayerSpectatingOrCreative(viewer)
+                || GameFunctions.isPlayerSpectatingOrCreative(viewer) && !RiftSessionService.isInside(viewer)
                 || SparkRoleApi.isWraithActive(viewer);
         Role role = game.getRole(viewer);
         cachedTeam = BlackoutSightRules.team(

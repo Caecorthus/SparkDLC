@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "wathe:revolver",
+    "wathe:derringer",
+    "noellesroles:demon_hunter_pistol",
+    "sparkdlc:serial_pistol",
+    "sparkdlc:serial_left_pistol",
+    "sparkdlc:bandit_revolver",
+    "sparkdlc:savior_pistol",
+    "sparkdlc:sphinx_hao_hand_gun",
+    "sparkdlc:gun_of_benevolence"
+  ]
+}

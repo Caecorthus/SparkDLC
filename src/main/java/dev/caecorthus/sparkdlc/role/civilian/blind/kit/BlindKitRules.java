@@ -82,26 +82,29 @@ public final class BlindKitRules {
     }
 
     /**
-     * Whether a player who is not an active Blind keeps the kit through the sweep: the round is running, the real role
-     * is still the Blind, and the player is either playing and alive or inside a death the Last Stand trait
-     * intercepts, which may still revive them. Everyone else is stripped.
-     * 非激活盲人的玩家在清理中是否保留道具：对局运行中、真实职业仍为盲人，且玩家仍在局存活，或处于背水一战词条拦截的
-     * 死亡中，之后仍可能复活。其他人一律清除。
+     * Whether the sweep strips the cane and ComTac from a player (owner 2026-12-01, "凡是单独作为物品永远不绑定角色": the
+     * kit is bound to its holder's life, never to the role). Only a participant (alive or dead) of a running match who
+     * is not playing and alive loses it, and not while the Last Stand trait intercepts that death, which may still
+     * revive the player. A living participant of any role and a free holder outside the match are left alone.
+     * 清扫是否收走玩家的盲杖与 ComTac（所有者 2026-12-01，“凡是单独作为物品永远不绑定角色”：道具只绑定持有者的生命，
+     * 从不绑定职业）。只有进行中对局里不在局或已死亡的参与者会失去它，且背水一战词条拦截该死亡期间不收走（之后仍可能
+     * 复活）。任何职业的存活参与者以及对局外的自由持有者都不受影响。
      */
-    public static boolean keepsKit(boolean running, boolean realBlind, boolean playingAndAlive,
-                                   boolean deathIntercepted) {
-        return running && realBlind && (playingAndAlive || deathIntercepted);
+    public static boolean stripsStray(boolean matchParticipant, boolean playingAndAlive, boolean deathIntercepted) {
+        return matchParticipant && !playingAndAlive && !deathIntercepted;
     }
 
     /**
-     * Gate of a cane tap; the vanilla item cooldown is checked by vanilla before {@code use}. A swallowed Blind
-     * perceives nothing (C7) and a Blind in psycho mode holds only the bat, so both are refused for free.
-     * 敲击盲杖的门槛；原版物品冷却在 {@code use} 之前由原版检查。被吞下的盲人什么也感知不到（C7），疯魔模式中的盲人只持有
-     * 球棒，因此二者都被免费拒绝。
+     * Gate of a cane tap; the vanilla item cooldown is checked by vanilla before {@code use}. The holder's role is
+     * never read: any living participant of an ACTIVE round taps the cane he holds, on his own cane cooldown. A
+     * swallowed player perceives nothing (C7) and a player in psycho mode holds only the bat, so both are refused for
+     * free.
+     * 敲击盲杖的门槛；原版物品冷却在 {@code use} 之前由原版检查。从不读取持有者的职业：ACTIVE 回合中任何存活参与者都能敲击
+     * 自己手中的盲杖，使用自己的盲杖冷却。被吞下的玩家什么也感知不到（C7），疯魔模式中的玩家只持有球棒，因此二者都被免费拒绝。
      */
-    public static boolean canUseCane(boolean activeBlind, boolean roundActive, boolean granted, boolean swallowed,
+    public static boolean canUseCane(boolean livingParticipant, boolean roundActive, boolean swallowed,
                                      boolean psycho, boolean stunned, boolean caneReady) {
-        return activeBlind && roundActive && granted && !swallowed && !psycho && !stunned && caneReady;
+        return livingParticipant && roundActive && !swallowed && !psycho && !stunned && caneReady;
     }
 
     /** Outcome of an Attune request. / 凝神请求的结果。 */
@@ -229,9 +232,10 @@ public final class BlindKitRules {
 
     /**
      * Where a bought ComTac lands (C14, E1): {@link #HEADSET_SLOT} when the headset slot is empty, else the leftmost
-     * empty hotbar slot (Wathe's default purchase rule), else nowhere (the purchase fails and charges nothing).
+     * empty hotbar slot (Wathe's default purchase rule), else {@link #NO_SLOT}: the shop then tries the limited
+     * inventory's shown second row, and only without room there does the purchase fail and charge nothing.
      * 购得的 ComTac 落点（C14、E1）：耳机槽为空则为 {@link #HEADSET_SLOT}（直接戴上），否则放入最左侧空快捷栏位（Wathe 默认购买
-     * 规则），否则无处可放（购买失败且不扣费）。
+     * 规则），否则为 {@link #NO_SLOT}：商店随后尝试受限物品栏显示的第二行，那里也没有空位时购买才失败且不扣费。
      */
     public static int comTacLanding(boolean headsetEmpty, IntPredicate emptyHotbarSlot) {
         return headsetEmpty ? HEADSET_SLOT : firstEmptyHotbarSlot(emptyHotbarSlot);

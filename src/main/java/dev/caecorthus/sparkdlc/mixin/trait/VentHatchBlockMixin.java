@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.trait;
 
+import dev.caecorthus.sparkdlc.item.crowbar.CrowbarRules;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceCrowbarService;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.block.VentHatchBlock;
@@ -15,8 +16,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * Applies the same Conscience crowbar cooldown when prying vent hatches.
- * 善良杀手撬开通风口时同样使用两分钟撬棍冷却。
+ * Prying a vent hatch takes the same crowbar cooldown as a door: 30 s ({@link CrowbarRules#COOLDOWN_TICKS}), two
+ * minutes for Conscience killers.
+ * 撬开通风口与撬门使用相同的撬棍冷却：30 秒（{@link CrowbarRules#COOLDOWN_TICKS}），善良杀手为两分钟。
  */
 @Mixin(value = VentHatchBlock.class, remap = false)
 public abstract class VentHatchBlockMixin {
@@ -40,7 +42,7 @@ public abstract class VentHatchBlockMixin {
     ) {
         int effectiveCooldownTicks = SparkDlcServerConnection.isUnconfirmedClientEntity(player)
                 ? cooldownTicks
-                : ConscienceCrowbarService.crowbarCooldownTicks(player, cooldownTicks);
+                : ConscienceCrowbarService.crowbarCooldownTicks(player, CrowbarRules.COOLDOWN_TICKS);
         cooldownManager.set(item, effectiveCooldownTicks);
     }
 }

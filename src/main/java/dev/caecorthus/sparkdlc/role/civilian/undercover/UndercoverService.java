@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponent;
+import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialPistolInventoryRules;
 import dev.caecorthus.sparkdlc.sabotage.SabotageRules;
 import dev.caecorthus.sparkdlc.sabotage.SabotageType;
 import dev.caecorthus.sparkdlc.tablet.TabletStateService;
@@ -14,10 +15,10 @@ import dev.doctor4t.wathe.index.tag.WatheItemTags;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.AttributeModifierSlot;
-import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.component.type.DyedColorComponent;
 import net.minecraft.component.type.ItemEnchantmentsComponent;
 import net.minecraft.component.type.NbtComponent;
+import net.minecraft.component.type.UnbreakableComponent;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.Enchantments;
 import net.minecraft.entity.EquipmentSlot;
@@ -48,6 +49,15 @@ import net.minecraft.util.Identifier;
  * the kill cooldown cut when the lights go out. Server thread only.
  * 重做后卧底的服务端：第一次戴上面具时进入第二阶段、禁枪、入侵奖励、摘面具、熄灯形态（身体隐身、黑色皮衣）、
  * 熄灯时戴面具的速度 I，以及灯灭时缩短击杀冷却。仅限服务端线程。
+ *
+ * <p>Owner 2026-11-30: the mask and the tomahawk are no longer taken out of another role's inventory, and whoever
+ * holds them uses them ({@link UndercoverRoles#mayUseGear}; since 2026-12-02 a stage-1 Undercover too). What the items
+ * themselves do works for any living holder: wearing the mask and taking it off, its Speed I in a blackout, the
+ * tomahawk's kill, door breach and blackout cooldown cut. Stage 2 and what it brings (the tomahawk grant, thermal, the
+ * own sabotage track, the gun ban, the blackout look, the immunities) stay the Undercover's.</p>
+ * <p>负责人 2026-11-30：面具与战术斧不再从其他身份的背包里收走，谁持有谁能用（{@link UndercoverRoles#mayUseGear}；
+ * 2026-12-02 起一阶段卧底也一样）。物品本身的效果对任何存活的持有者生效：戴上与摘下面具、熄灯时的速度 I、战术斧的击杀、
+ * 拆门与熄灯缩短冷却。第二阶段及其带来的一切（发放战术斧、热成像、独立破坏轨道、禁枪、熄灯形态、免疫）仍只属于卧底。</p>
  */
 public final class UndercoverService {
     /**
@@ -72,14 +82,12 @@ public final class UndercoverService {
         for (ServerPlayerEntity player : world.getPlayers()) {
             UndercoverPlayerComponent state = UndercoverPlayerComponent.KEY.get(player);
             boolean undercover = UndercoverRoles.isUndercover(player);
-            // Only the Undercover's outfit is ever put on below, so anyone else whose outfit is off loses stray pieces
-            // in the same pass as the bound gear.
-            // 下面只会给卧底穿上黑衣，因此黑衣未穿的其他人在收绑定装备的同一遍里收走残留黑衣。
-            boolean outfitSwept = !undercover && !state.isOutfitOn();
-            if (!undercover) {
-                stripBoundGear(player, outfitSwept);
-            }
-            boolean livingUndercover = undercover && GameFunctions.isPlayerPlayingAndAlive(player);
+            boolean living = GameFunctions.isPlayerPlayingAndAlive(player);
+            // Nobody loses the mask or the tomahawk for not being the Undercover (owner 2026-11-30). Entering stage 2
+            // is still the role's: another role wearing the mask gets what the mask itself does, nothing of stage 2.
+            // 不会因为不是卧底而被收走面具或战术斧（负责人 2026-11-30）。进入第二阶段仍只属于该职业：其他身份戴上面具只得到
+            // 面具本身的效果，得不到第二阶段的任何东西。
+            boolean livingUndercover = undercover && living;
             if (livingUndercover && !state.isStage2() && player.getEquippedStack(EquipmentSlot.HEAD)
                     .isOf(SparkDlcItems.cqcmMask())) {
                 enterStage2(world, player, state);
@@ -97,10 +105,16 @@ public final class UndercoverService {
                 dropGuns(player);
             }
             maintainBlackoutLook(player, state, stage2 && blackout);
-            maintainBlackoutSpeed(player, state, UndercoverRules.blackoutSpeed(stage2, blackout,
+            // The mask's Speed I and the tomahawk's blackout cooldown cut are the items' own effects: they follow any
+            // living holder, whatever the role or the Undercover's stage (UndercoverRoles#mayUseGear).
+            // 面具的速度 I 与战术斧的熄灯缩短冷却是物品自身的效果：跟随任何存活的持有者，不论身份与卧底的阶段
+            // （UndercoverRoles#mayUseGear）。
+            maintainBlackoutSpeed(player, state, UndercoverRules.blackoutSpeed(living, blackout,
                     player.getEquippedStack(EquipmentSlot.HEAD).isOf(SparkDlcItems.cqcmMask())));
-            trackKillCooldown(player, state, stage2 && blackout, now);
-            if (!outfitSwept && !state.isOutfitOn()) {
+            trackKillCooldown(player, state, living && blackout, now);
+            // Only the Undercover's outfit is ever put on above, so pieces on anyone whose outfit is off are strays.
+            // 上面只会给卧底穿上黑衣，因此黑衣未穿的人身上的黑衣都是残留。
+            if (!state.isOutfitOn()) {
                 stripStrayOutfit(player);
             }
         }
@@ -140,21 +154,31 @@ public final class UndercoverService {
         }
     }
 
-    /** Stage 2 never holds a gun: any it has falls at its feet for others to take. / 第二阶段不持枪：身上的枪掉在脚下，别人可以捡。 */
+    /**
+     * Stage 2 never holds a gun: any it has falls at its feet for others to take. A gun that can never become an item
+     * entity (the serial pistols, whose drop guard would swallow the stack) is not dropped but left with its holder
+     * (owner 2026-12-02: nothing deletes an item of a living holder because of the holder's role).
+     * 第二阶段不持枪：身上的枪掉在脚下，别人可以捡。永远不能变成掉落物的枪（连环手枪，其丢弃防护会把物品堆吞掉）不丢，留在持有者
+     * 身上（负责人 2026-12-02：不会因为持有者的身份而删除存活持有者的物品）。
+     */
     private static void dropGuns(ServerPlayerEntity player) {
         PlayerInventory inventory = player.getInventory();
         for (int slot = 0; slot < inventory.size(); slot++) {
             ItemStack stack = inventory.getStack(slot);
-            if (!stack.isEmpty() && stack.isIn(WatheItemTags.GUNS)) {
+            if (dropsAsGun(stack)) {
                 inventory.setStack(slot, ItemStack.EMPTY);
                 player.dropItem(stack, false, false);
             }
         }
         ItemStack cursor = player.currentScreenHandler.getCursorStack();
-        if (!cursor.isEmpty() && cursor.isIn(WatheItemTags.GUNS)) {
+        if (dropsAsGun(cursor)) {
             player.currentScreenHandler.setCursorStack(ItemStack.EMPTY);
             player.dropItem(cursor, false, false);
         }
+    }
+
+    private static boolean dropsAsGun(ItemStack stack) {
+        return !stack.isEmpty() && stack.isIn(WatheItemTags.GUNS) && !SerialPistolInventoryRules.blocksDrop(stack);
     }
 
     /** Stage-2 guns never enter the inventory, from the ground or anywhere else. / 第二阶段的枪不会进背包，无论来自地上还是别处。 */
@@ -186,7 +210,11 @@ public final class UndercoverService {
         player.playSoundToPlayer(SoundEvents.ITEM_ARMOR_EQUIP_LEATHER.value(), SoundCategory.PLAYERS, 0.8F, 1.2F);
     }
 
-    /** The mask, the tomahawk and the blackout outfit never leave their owner. / 面具、战术斧与熄灯黑衣永不离开主人。 */
+    /**
+     * The mask, the tomahawk and the blackout outfit never leave their holder: no drop, no death drop. Read from the
+     * item alone, so it holds for whoever carries them.
+     * 面具、战术斧与熄灯黑衣永不离开持有者：不能丢弃，死亡也不掉落。只看物品本身，因此对任何携带者都成立。
+     */
     public static boolean isBound(ItemStack stack) {
         if (stack.isEmpty()) {
             return false;
@@ -225,10 +253,26 @@ public final class UndercoverService {
             }
             return;
         }
-        takeBlackoutLookOff(player, state);
+        takeOutfitAndInvisibilityOff(player, state);
     }
 
+    /**
+     * Role change, reset and death: the outfit, our invisibility and our Speed I all come off.
+     * 身份变更、重置与死亡：收回黑衣、我们给的隐身与速度 I。
+     */
     public static void takeBlackoutLookOff(ServerPlayerEntity player, UndercoverPlayerComponent state) {
+        takeOutfitAndInvisibilityOff(player, state);
+        releaseBlackoutSpeed(player, state);
+    }
+
+    /**
+     * The look alone. The tick uses this one: Speed I is decided by {@link #maintainBlackoutSpeed} right after, and a
+     * masked holder of another role keeps the Speed without ever wearing the look, so releasing it here would remove
+     * and re-add the effect every tick.
+     * 仅外观。每 tick 走这里：速度 I 由紧随其后的 {@link #maintainBlackoutSpeed} 决定，而其他身份的面具佩戴者有速度却从不
+     * 穿上外观，在这里释放速度会让效果每 tick 被移除又重新添加。
+     */
+    private static void takeOutfitAndInvisibilityOff(ServerPlayerEntity player, UndercoverPlayerComponent state) {
         if (state.isOutfitOn()) {
             ItemStack[] saved = state.takeOutfitOff();
             restore(player, EquipmentSlot.CHEST, saved[0]);
@@ -244,13 +288,12 @@ public final class UndercoverService {
                 player.removeStatusEffect(StatusEffects.INVISIBILITY);
             }
         }
-        releaseBlackoutSpeed(player, state);
     }
 
     /**
      * Speed I while the mask is on in a blackout (owner 2026-10-20), owned like the invisibility: short and refreshed,
-     * no particles (the body is invisible), and a stronger or longer Speed from anyone else is left alone.
-     * 熄灯时戴着面具获得速度 I（负责人 2026-10-20），归属方式与隐身相同：短时长续期、无粒子（身体是隐身的），
+     * no particles (a stage-2 body is invisible), and a stronger or longer Speed from anyone else is left alone.
+     * 熄灯时戴着面具获得速度 I（负责人 2026-10-20），归属方式与隐身相同：短时长续期、无粒子（二阶段的身体是隐身的），
      * 别人给的更强或更长的速度不去碰。
      */
     private static void maintainBlackoutSpeed(ServerPlayerEntity player, UndercoverPlayerComponent state,
@@ -314,30 +357,9 @@ public final class UndercoverService {
     }
 
     /**
-     * The mask and the tomahawk only ever belong to the real Undercover: anyone else who ends up with one (a container
-     * swap, an armour-slot trick) loses it at once.
-     * 面具与战术斧只属于真卧底：其他人无论通过什么途径（容器交换、盔甲槽操作）拿到，都会立刻失去。
-     * {@code strayOutfit}: also take left-over outfit pieces, as {@link #stripStrayOutfit} would.
-     * {@code strayOutfit}：同时收走残留黑衣，与 stripStrayOutfit 相同。
-     */
-    private static void stripBoundGear(ServerPlayerEntity player, boolean strayOutfit) {
-        PlayerInventory inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.size(); slot++) {
-            ItemStack stack = inventory.getStack(slot);
-            if (stack.isOf(SparkDlcItems.cqcmMask()) || stack.isOf(SparkDlcItems.tacticalTomahawk())
-                    || strayOutfit && isOutfit(stack)) {
-                inventory.setStack(slot, ItemStack.EMPTY);
-            }
-        }
-        ItemStack cursor = player.currentScreenHandler.getCursorStack();
-        if (cursor.isOf(SparkDlcItems.cqcmMask()) || cursor.isOf(SparkDlcItems.tacticalTomahawk())) {
-            player.currentScreenHandler.setCursorStack(ItemStack.EMPTY);
-        }
-    }
-
-    /**
      * Outfit pieces outside an active blackout look (a crash mid-blackout, a reload) are left-overs: take them off.
-     * 不在熄灯形态中的黑衣（熄灯中崩溃、重载）都是残留：直接收走。
+     * The mask and the tomahawk are never swept (owner 2026-11-30): they stay with whoever holds them.
+     * 不在熄灯形态中的黑衣（熄灯中崩溃、重载）都是残留：直接收走。面具与战术斧从不清扫（负责人 2026-11-30）：谁持有就留在谁身上。
      */
     private static void stripStrayOutfit(ServerPlayerEntity player) {
         PlayerInventory inventory = player.getInventory();
@@ -371,16 +393,19 @@ public final class UndercoverService {
         ArmorItem piece = (ArmorItem) item;
         ItemStack stack = piece.getDefaultStack();
         stack.set(DataComponentTypes.DYED_COLOR, new DyedColorComponent(OUTFIT_COLOR, false));
-        // Netherite's knockback resistance and no armour points (kills never go through damage). The list must not be
-        // empty: an empty one falls back to the leather defaults.
-        // 下界合金的击退抗性、没有护甲值（击杀不走伤害）。列表不能为空：空列表会退回皮革的默认属性。
-        stack.set(DataComponentTypes.ATTRIBUTE_MODIFIERS, AttributeModifiersComponent.builder()
-                .add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, new EntityAttributeModifier(
-                                Identifier.ofVanilla("armor." + piece.getType().getName()),
-                                UndercoverRules.KNOCKBACK_RESISTANCE_PER_PIECE,
-                                EntityAttributeModifier.Operation.ADD_VALUE),
-                        AttributeModifierSlot.forEquipmentSlot(piece.getSlotType()))
-                .build());
+        // Plain leather armour (owner 2026-12-01: chest 3, legs 2, boots 1, no toughness), the vanilla defaults of the
+        // leather item, plus netherite's knockback resistance under the same vanilla per-slot id. A stack's own list
+        // replaces the item's defaults whole (an empty one falls back to them), so the leather defaults are copied in.
+        // The body-health pool reads the same attributes (health.BodyArmor). Unbreakable: a piece without durability
+        // always protects at full value and is never worn, by body damage or by vanilla.
+        // 普通皮革护甲（负责人 2026-12-01：胸甲 3、护腿 2、靴子 1，无韧性），即皮革物品的原版默认值，再以同一个原版槽位 id 加上
+        // 下界合金的击退抗性。物品堆自身的列表会整体取代物品的默认值（空列表则退回默认值），因此把皮革的默认值复制进来。部位血量池
+        // 读取同样的属性（health.BodyArmor）。无法破坏：没有耐久的穿戴物始终按满值防护，部位伤害与原版都不会损耗它。
+        stack.set(DataComponentTypes.ATTRIBUTE_MODIFIERS, piece.getAttributeModifiers().with(
+                EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE,
+                new EntityAttributeModifier(Identifier.ofVanilla("armor." + piece.getType().getName()),
+                        UndercoverRules.KNOCKBACK_RESISTANCE_PER_PIECE, EntityAttributeModifier.Operation.ADD_VALUE),
+                AttributeModifierSlot.forEquipmentSlot(piece.getSlotType())));
         // Curse of Binding keeps it on through the limited inventory's armour slots; the glint stays hidden.
         // 绑定诅咒让它在受限物品栏的盔甲栏里也脱不下；附魔光效隐藏。
         RegistryEntry<Enchantment> binding = player.getRegistryManager().get(RegistryKeys.ENCHANTMENT)
@@ -392,6 +417,7 @@ public final class UndercoverService {
             stack.set(DataComponentTypes.ENCHANTMENTS, enchantments.build().withShowInTooltip(false));
         }
         stack.set(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, false);
+        stack.set(DataComponentTypes.UNBREAKABLE, new UnbreakableComponent(false));
         NbtCompound marker = new NbtCompound();
         marker.putBoolean(OUTFIT_MARKER, true);
         stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(marker));

@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.mixin.trait;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.trait.killer.escape.LastEscapeService;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
@@ -34,8 +35,11 @@ public abstract class TraitKillRulesMixin {
             ServerPlayerEntity victim, boolean spawnBody, ServerPlayerEntity killer,
             Identifier deathReason, boolean force, Operation<Void> original
     ) {
-        // WrapMethod encloses injected cancellation returns, unlike HEAD/RETURN pairing.
-        if (LastEscapeService.blocksDeath(victim, deathReason)) return;
+        // WrapMethod encloses injected cancellation returns, unlike HEAD/RETURN pairing. Last Escape's window is the
+        // first immunity classic meets (this wrap, 2000, is outside the Judge's 500), asked through the classic adapter
+        // (LastEscapeService.answer). / WrapMethod 能包住注入的取消返回，HEAD/RETURN 配对做不到。脱险窗口是原模式遇到的第一项
+        // 免疫（本包装 2000 位于法官的 500 之外），经原模式适配器询问（LastEscapeService.answer）。
+        if (ClassicProtection.cancels(LastEscapeService.WINDOW_PROTECTION, victim, killer, deathReason)) return;
         boolean trainEscape = LastEscapeService.isActive(victim) && LastEscapeService.isTrainDeath(deathReason);
         KillerTraitService.beginKillAttempt(victim, killer, force || trainEscape);
         // An approval that already exists belongs to an enclosing attempt on the same victim; that attempt owns it.

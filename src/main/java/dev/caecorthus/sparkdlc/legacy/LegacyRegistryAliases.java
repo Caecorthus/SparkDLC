@@ -14,6 +14,8 @@ import net.minecraft.util.Identifier;
  * saved before the fusion still loads: item stacks, block states, entities, status effects, data component types
  * inside item NBT, particles and sound events stored under {@code sparkstrength:} / {@code sparktraits:} /
  * {@code sparkwitch:} resolve to the {@code sparkdlc:} entry, and are written back under the new id on the next save.
+ * An id the fused mod itself renamed after publishing it is aliased the same way ({@code sparkdlc:usec_rifle} to
+ * {@code sparkdlc:axmc}).
  *
  * <p>The rows come from {@link LegacyIds}: a kind of the table that is named after a vanilla registry
  * ({@code item}, {@code block}, {@code entity_type}, {@code sound_event}, {@code data_component_type},
@@ -32,7 +34,8 @@ import net.minecraft.util.Identifier;
  *
  * 把五个旧模组在原版注册表里注册过的每个 id 设为其现有 id 的别名，使融合前保存的世界仍能加载：以 {@code sparkstrength:} /
  * {@code sparktraits:} / {@code sparkwitch:} 保存的物品堆、方块状态、实体、状态效果、物品 NBT 中的数据组件类型、粒子和声音事件
- * 都会解析为 {@code sparkdlc:} 的条目，并在下次保存时以新 id 写回。
+ * 都会解析为 {@code sparkdlc:} 的条目，并在下次保存时以新 id 写回。融合后的模组在发布之后自己改名的 id 也同样设为别名
+ * （{@code sparkdlc:usec_rifle} 指向 {@code sparkdlc:axmc}）。
  *
  * <p>数据行来自 {@link LegacyIds}：对照表中以原版注册表命名的种类（{@code item}、{@code block}、{@code entity_type}、
  * {@code sound_event}、{@code data_component_type}、{@code mob_effect}、{@code particle_type}、{@code armor_material}、

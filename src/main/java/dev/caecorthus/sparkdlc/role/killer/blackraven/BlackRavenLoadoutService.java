@@ -14,8 +14,12 @@ import net.minecraft.server.network.ServerPlayerEntity;
 
 /**
  * Owns assignment, cleanup, and one-copy restoration of Black Raven's starting items (blade, ledger, Raven Mask), plus
- * the police revolver it grants on assignment.
- * 负责黑羽鸦开局物品（羽刃、账本、鸦羽假面）的发放、清理与单份补回，以及分配时发放的警察左轮。
+ * the police revolver it grants on assignment. Owner 2026-12-01: the ledger and the mask are bound to the holder's
+ * life, never to the role; a role change takes neither, nor the Feather Blade, and only the holder's death, the reset
+ * and the round end strip them ({@link #removeOwnedItems}, {@link #removeFeatherBlades}).
+ * 负责黑羽鸦开局物品（羽刃、账本、鸦羽假面）的发放、清理与单份补回，以及分配时发放的警察左轮。所有者 2026-12-01：
+ * 感知册与假面只绑定持有者的生命，从不绑定职业；换职业既不收走它们，也不收走羽刃，只有持有者死亡、重置与局末才清除
+ * （{@link #removeOwnedItems}、{@link #removeFeatherBlades}）。
  */
 public final class BlackRavenLoadoutService {
     private BlackRavenLoadoutService() {
@@ -26,6 +30,8 @@ public final class BlackRavenLoadoutService {
             return;
         }
         removeOwnedItems(player);
+        // The role's own copy: a re-assigned Raven starts from one blade. / 职业自己的那一份：被重新指定的黑羽鸦从一把羽刃开始。
+        removeFeatherBlades(player);
         // Police kit (plan v2 §3.1): a Wathe revolver only when none is held anywhere (a forced re-assign has already
         // returned the stashed one). At round start this runs from RoleAssigned inside initializeGame, before Wathe
         // writes its per-Item 60 s revolver cooldown, so the grant shares it like every other police revolver. The
@@ -69,11 +75,39 @@ public final class BlackRavenLoadoutService {
         }
     }
 
+    /**
+     * Removes every Feather Blade the player carries. Called where the blade itself ends, whatever its holder's role:
+     * the holder's death, the round reset and finalize, and the re-grant of a Black Raven's own copy. Never called
+     * for a role change (owner 2026-12-01: nothing takes an item from a living holder because of the holder's role),
+     * which is why {@link #removeOwnedItems} leaves the blade alone.
+     * 移除玩家携带的所有羽刃。只在羽刃本身终结之处调用，与持有者的职业无关：持有者死亡、对局重置与结束，以及重新发放黑羽鸦
+     * 自己的那一把时。职业变更时从不调用（所有者 2026-12-01：不会因持有者的职业而从存活的持有者手中收走物品），因此
+     * {@link #removeOwnedItems} 不动羽刃。
+     */
+    public static void removeFeatherBlades(ServerPlayerEntity player) {
+        boolean changed = false;
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            if (player.getInventory().getStack(slot).isOf(SparkDlcItems.featherBlade())) {
+                player.getInventory().setStack(slot, ItemStack.EMPTY);
+                changed = true;
+            }
+        }
+        if (player.currentScreenHandler.getCursorStack().isOf(SparkDlcItems.featherBlade())) {
+            player.currentScreenHandler.setCursorStack(ItemStack.EMPTY);
+            changed = true;
+        }
+        if (changed) {
+            player.getInventory().markDirty();
+            player.currentScreenHandler.sendContentUpdates();
+        }
+    }
+
+    /** The bound items (ledger and Raven Mask), everywhere; not the Feather Blade. / 各处的绑定物品（账本与鸦羽假面）；不含羽刃。 */
     public static void removeOwnedItems(ServerPlayerEntity player) {
         boolean changed = false;
         for (int slot = 0; slot < player.getInventory().size(); slot++) {
             ItemStack stack = player.getInventory().getStack(slot);
-            if (stack.isOf(SparkDlcItems.featherBlade()) || BlackRavenInventoryRules.isBound(stack)) {
+            if (BlackRavenInventoryRules.isBound(stack)) {
                 player.getInventory().setStack(slot, ItemStack.EMPTY);
                 changed = true;
             }
@@ -95,7 +129,10 @@ public final class BlackRavenLoadoutService {
         }
     }
 
-    /** Name kept: removes both bound items (ledger and Raven Mask) from a non-Raven. / 保留原名：移除非黑羽鸦身上的两件绑定物品。 */
+    /**
+     * Name kept: removes both bound items (ledger and Raven Mask) on the death or reset of a holder who is not the
+     * Black Raven. / 保留原名：在不是黑羽鸦的持有者死亡或重置时移除两件绑定物品。
+     */
     public static void removeLedger(ServerPlayerEntity player) {
         boolean changed = false;
         for (int slot = 0; slot < player.getInventory().size(); slot++) {

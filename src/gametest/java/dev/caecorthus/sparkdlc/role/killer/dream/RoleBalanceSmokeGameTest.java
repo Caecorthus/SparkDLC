@@ -51,7 +51,7 @@ public final class RoleBalanceSmokeGameTest implements FabricGameTest {
             DreamRole.axeHit(dream, axeTarget);
             test.assertTrue(game.isPlayerDead(axeTarget.getUuid()), "the next axe strike commits the kill");
 
-            DreamRole.arrowHit(dream, arrowTarget);
+            DreamRole.arrowHit(dream, arrowTarget, arrow(dream, SparkDlcItems.dreamBow()));
             test.assertFalse(game.isPlayerDead(arrowTarget.getUuid()), "the poison arrow respects the shield");
             test.assertTrue(dream.getItemCooldownManager().isCoolingDown(SparkDlcItems.dreamBow()),
                     "the bow cools down even when the hit is blocked");
@@ -60,10 +60,10 @@ public final class RoleBalanceSmokeGameTest implements FabricGameTest {
             var recentKiller = add(world, game, players, WatheRoles.KILLER, anchor.west());
             var victim = add(world, game, players, WatheRoles.CIVILIAN, anchor.west(2));
             GameFunctions.killPlayer(victim, false, recentKiller, GameConstants.DeathReasons.KNIFE);
-            DetectiveCombat.hit(detective, recentKiller);
+            DetectiveCombat.hit(detective, recentKiller, arrow(detective, SparkDlcItems.detectiveBow()));
             test.assertTrue(game.isPlayerDead(recentKiller.getUuid()), "a confirmed recent killer is an eligible target");
             test.assertFalse(game.isPlayerDead(detective.getUuid()), "a valid shot does not punish the detective");
-            DetectiveCombat.hit(detective, arrowTarget);
+            DetectiveCombat.hit(detective, arrowTarget, arrow(detective, SparkDlcItems.detectiveBow()));
             test.assertTrue(game.isPlayerDead(detective.getUuid()), "an invalid shot causes the detective's shame death");
             test.assertFalse(game.isPlayerDead(arrowTarget.getUuid()), "the invalid target is not killed");
         } finally {
@@ -90,5 +90,13 @@ public final class RoleBalanceSmokeGameTest implements FabricGameTest {
         var shield = PlayerPsychoComponent.KEY.get(player);
         shield.setPsychoTicks(100);
         shield.setArmour(1);
+    }
+
+    /** A poison arrow of {@code bow}, as {@code shooter} looses it. / {@code shooter} 用 {@code bow} 射出的一支毒箭。 */
+    private static net.minecraft.entity.projectile.PersistentProjectileEntity arrow(
+            net.minecraft.server.network.ServerPlayerEntity shooter, net.minecraft.item.Item bow) {
+        return new net.minecraft.entity.projectile.ArrowEntity(shooter.getWorld(), shooter,
+                new net.minecraft.item.ItemStack(dev.caecorthus.sparkdlc.SparkDlcItems.poisonArrow()),
+                new net.minecraft.item.ItemStack(bow));
     }
 }

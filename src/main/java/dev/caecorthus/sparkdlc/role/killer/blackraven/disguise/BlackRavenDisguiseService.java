@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.killer.blackraven.disguise;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenInventoryRules;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenMatch;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenPerceptionPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenRules;
@@ -148,7 +149,7 @@ public final class BlackRavenDisguiseService {
             return;
         }
         BlackRavenDisguiseSessions.isOpen(player.getUuid(), player.getServerWorld().getTime());
-        if (!isLiveRaven(player, state)) {
+        if (!isLiveHolder(player, state)) {
             endSilently(player);
             return;
         }
@@ -165,6 +166,40 @@ public final class BlackRavenDisguiseService {
 
     public static boolean isBoundToCurrentMatch(ServerPlayerEntity player) {
         return player != null && BlackRavenDisguiseComponent.KEY.get(player).state().isBoundTo(BlackRavenMatch.currentId());
+    }
+
+    /**
+     * Owner 2026-12-01 ("凡是单独作为物品永远不绑定角色"): the ledger and the mask open for whoever holds them. A living
+     * holder who is not a bound Black Raven gets a reader binding here, so the book's Absent Good Roles tab has the
+     * list as it stands now (a Raven's list is the round-start snapshot). A reader state holds no acting role and no
+     * stash; the transformation itself still asks for the raw Black Raven ({@link #isEligible}), because the acting
+     * overlay, the identity stashes and the wallets are built around one home identity. No-op for a Black Raven, for
+     * a holder already bound to this match, and without a running match.
+     * 所有者 2026-12-01（“凡是单独作为物品永远不绑定角色”）：感知册与假面为任何持有者打开。不是已绑定黑羽鸦的存活持有者
+     * 在此获得阅读者绑定，使册中“未登场的善良职业”页拥有此刻的名单（黑羽鸦的名单是开局快照）。阅读者状态不含扮演职业与
+     * 存档；变身本身仍要求真实职业为黑羽鸦（{@link #isEligible}），因为扮演覆盖层、身份存档与钱包都围绕单一原身份构建。
+     * 对黑羽鸦、已绑定本局的持有者以及没有进行中对局的情况无操作。
+     */
+    public static void bindReader(ServerPlayerEntity player) {
+        UUID matchId = BlackRavenMatch.currentId();
+        ServerWorld world = player.getServerWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        BlackRavenDisguiseComponent component = BlackRavenDisguiseComponent.KEY.get(player);
+        BlackRavenDisguiseState state = component.state();
+        if (matchId == null || state.isBoundTo(matchId) || !GameFunctions.isPlayerPlayingAndAlive(player)
+                || BlackRavenRules.isBlackRaven(game.getRole(player))) {
+            return;
+        }
+        exit(state.acting(), player, DisguiseExitReason.STALE);
+        forget(player);
+        state.bindReader(matchId);
+        try {
+            state.setPool(BlackRavenDisguisePool.snapshot(world, game));
+        } catch (RuntimeException exception) {
+            // An empty list fails closed, as for a Raven. / 空名单失败关闭，与黑羽鸦相同。
+            LOGGER.error("Black Raven ledger list snapshot failed for reader {}", player.getUuid(), exception);
+        }
+        component.sync();
     }
 
     // Lifecycle, called by BlackRavenFeatureService (stage 2). / 生命周期，由 BlackRavenFeatureService 调用（第二阶段）。
@@ -195,9 +230,45 @@ public final class BlackRavenDisguiseService {
         end(player, DisguiseExitReason.DEATH, true);
     }
 
-    /** Raw role changed away: stashes vanish; the live inventory is left to the new role. / 失去职业：存档消失，当前背包交给新职业。 */
+    /**
+     * Raw role changed away: stashes vanish; the live inventory is left to the new role. The ledger and the mask are
+     * never taken for a role (owner 2026-12-01), so a copy waiting in the Raven stash of a disguised Raven is handed
+     * back to the live inventory first.
+     * 失去职业：存档消失，当前背包交给新职业。感知册与假面从不因职业被收走（所有者 2026-12-01），因此伪装中的黑羽鸦
+     * 存放在黑羽鸦存档里的副本会先放回当前背包。
+     */
     public static void endForRoleLoss(ServerPlayerEntity player) {
+        returnStashedBoundItems(player, BlackRavenDisguiseComponent.KEY.get(player).state().stash(RAVEN));
         end(player, DisguiseExitReason.ROLE_LOSS, false);
+    }
+
+    /**
+     * Moves the ledger and mask of a stash into the live inventory, one of each at most and only where the live
+     * inventory has none (the mask usually stays live through a disguise); what finds no slot is lost with the stash.
+     * 把存档中的感知册与假面移入当前背包，每种至多一件，且仅当当前背包没有时（伪装期间假面通常留在当前背包）；
+     * 放不下的随存档消失。
+     */
+    private static void returnStashedBoundItems(ServerPlayerEntity player, @Nullable BlackRavenIdentityStash stash) {
+        if (stash == null) {
+            return;
+        }
+        boolean changed = false;
+        for (BlackRavenIdentityStash.SlotStack slot : stash.slots()) {
+            changed |= returnBound(player, slot.stack());
+        }
+        for (ItemStack stack : stash.overflow()) {
+            changed |= returnBound(player, stack);
+        }
+        if (changed) {
+            player.getInventory().markDirty();
+            player.currentScreenHandler.sendContentUpdates();
+        }
+    }
+
+    private static boolean returnBound(ServerPlayerEntity player, ItemStack stack) {
+        return BlackRavenInventoryRules.isBound(stack)
+                && !player.getInventory().contains(held -> held.isOf(stack.getItem()))
+                && player.getInventory().insertStack(stack.copy());
     }
 
     /**
@@ -213,6 +284,13 @@ public final class BlackRavenDisguiseService {
     public static void revertForRoleReassign(ServerPlayerEntity player) {
         BlackRavenDisguiseComponent component = BlackRavenDisguiseComponent.KEY.get(player);
         BlackRavenDisguiseState state = component.state();
+        if (state.isReader()) {
+            // A reader who becomes the Black Raven starts from what a new Raven always had: no binding until the
+            // round start or beginLateRound hands one out, so the 60 s unlock is never skipped.
+            // 成为黑羽鸦的阅读者回到新黑羽鸦一贯的起点：在开局或 beginLateRound 发放绑定之前没有绑定，因此不会跳过 60 秒解锁。
+            endSilently(player);
+            return;
+        }
         if (state.acting() == null) {
             return;
         }
@@ -239,7 +317,7 @@ public final class BlackRavenDisguiseService {
         if (!state.hasRoundState()) {
             return;
         }
-        if (!isLiveRaven(player, state)) {
+        if (!isLiveHolder(player, state)) {
             endSilently(player);
             return;
         }
@@ -589,6 +667,23 @@ public final class BlackRavenDisguiseService {
         return state.isBoundTo(BlackRavenMatch.currentId())
                 && BlackRavenRules.isBlackRaven(GameWorldComponent.KEY.get(player.getServerWorld()).getRole(player))
                 && GameFunctions.isPlayerPlayingAndAlive(player);
+    }
+
+    /**
+     * Whose state the fallback tick and the join keep: a live Raven, or a living reader (never acting, see
+     * {@link #bindReader}) bound to the live match. The reader flag is transient, so a reader's state loaded from disk
+     * ends here and is bound again by the next use.
+     * 兜底 tick 与加入时保留谁的状态：存活的黑羽鸦，或绑定当前对局的存活阅读者（从不扮演，见 {@link #bindReader}）。
+     * 阅读者标记是临时的，因此从磁盘读回的阅读者状态会在此结束，并在下次使用时重新绑定。
+     */
+    private static boolean isLiveHolder(ServerPlayerEntity player, BlackRavenDisguiseState state) {
+        if (isLiveRaven(player, state)) {
+            return true;
+        }
+        return state.isReader() && state.acting() == null && state.isBoundTo(BlackRavenMatch.currentId())
+                && GameFunctions.isPlayerPlayingAndAlive(player)
+                && !BlackRavenRules.isBlackRaven(
+                        GameWorldComponent.KEY.get(player.getServerWorld()).getRole(player));
     }
 
     private static boolean isTargetSelectable(BlackRavenDisguiseState state, Identifier target) {

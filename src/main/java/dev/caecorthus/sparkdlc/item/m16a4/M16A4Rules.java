@@ -23,6 +23,13 @@ public final class M16A4Rules {
     /** Gun range, set to 40 blocks (owner 2026-11-27). / 射程 40 格（所有者 2026-11-27）。 */
     public static final double RANGE = 40.0D;
     /**
+     * Health mode: what one round deals to the body part it strikes, in vanilla points (100 body points, through the
+     * armour over that part); each round of a burst is a hit of its own. The owner's damage sheet, 2026-11-30.
+     * 血量模式：一发子弹对其击中的身体部位造成的伤害，单位为原版点数（100 部位点，经该部位上的护甲）；点射中的每一发都是独立的
+     * 一击。所有者的伤害表，2026-11-30。
+     */
+    public static final float ROUND_DAMAGE = 10.0F;
+    /**
      * Slack of the deadline comparisons: three intervals of 20/15 do not add up to exactly 4.0 in floating point.
      * 截止时刻比较的容差：三个 20/15 的间隔在浮点数中加起来并不恰好是 4.0。
      */

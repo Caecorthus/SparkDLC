@@ -15,8 +15,6 @@ import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
 public final class AbyssZoneExposureTaskLineRules {
     /** Wathe's line spacing. / Wathe 的行距。 */
     public static final int LINE_HEIGHT = TopLeftHudLayout.ROW_PITCH;
-    /** Wathe's default bar width when no task line exists. / 没有任务行时 Wathe 的默认理智条宽度。 */
-    public static final float NO_TASK_TEXT_WIDTH = 100.0F;
     /** Wathe drops a task row below this alpha. / Wathe 在此透明度以下移除任务行。 */
     public static final float ALPHA_CUTOFF = 0.075F;
 
@@ -52,35 +50,6 @@ public final class AbyssZoneExposureTaskLineRules {
     /** ARGB with Wathe's alpha encoding. / 使用 Wathe 透明度编码的 ARGB。 */
     public static int argb(int rgb, float alpha) {
         return (rgb & 0xFFFFFF) | ((int) (alpha * 255.0F) << 24);
-    }
-
-    /** Row offset of the pseudo line: below the last Wathe row, else the first row. / 临时任务行的行偏移。 */
-    public static float lineOffset(boolean hasWatheRow, float maxWatheOffset) {
-        return hasWatheRow ? maxWatheOffset + 1.0F : 0.0F;
-    }
-
-    /**
-     * Correction to Wathe's freshly lerped {@code moodOffset} so it converges on the pseudo line instead:
-     * {@code lerp(t, x, b) = lerp(t, x, a) + t·(b − a)} with {@code t = delta / 8}. Wathe's own target is the last
-     * row's offset, or 0 without rows (where the pseudo line also sits, so no correction).
-     * 对 Wathe 本帧刚插值的 {@code moodOffset} 的修正，使其改为收敛到临时任务行：
-     * {@code lerp(t, x, b) = lerp(t, x, a) + t·(b − a)}，{@code t = delta / 8}。Wathe 自身目标为最后一行的偏移，
-     * 无行时为 0（临时任务行也位于 0，因此无需修正）。
-     */
-    public static float moodOffsetCorrection(float delta, boolean hasWatheRow, float maxWatheOffset) {
-        float watheTarget = hasWatheRow ? maxWatheOffset : 0.0F;
-        return delta / 8.0F * (lineOffset(hasWatheRow, maxWatheOffset) - watheTarget);
-    }
-
-    /**
-     * Same correction for {@code moodTextWidth} ({@code t = delta / 32}): the bar follows the pseudo line's width
-     * instead of the last Wathe row's width (or Wathe's 100 px default without rows).
-     * 对 {@code moodTextWidth} 的同类修正（{@code t = delta / 32}）：理智条宽度改为跟随临时任务行，而非最后一个 Wathe 行
-     * （无行时为 Wathe 默认的 100 像素）。
-     */
-    public static float moodTextWidthCorrection(float delta, boolean hasWatheRow, float lastWatheWidth, float lineWidth) {
-        float watheTarget = hasWatheRow ? lastWatheWidth : NO_TASK_TEXT_WIDTH;
-        return delta / 32.0F * (lineWidth - watheTarget);
     }
 
     private static float lerp(float t, float from, float to) {

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.mixin.role;
 
 import com.llamalad7.mixinextras.sugar.Share;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import dev.caecorthus.sparkdlc.role.killer.commander.CommanderRole;
@@ -87,7 +88,9 @@ public abstract class GameFunctionsConfirmedRoleKillMixin {
         ServerPlayerEntity actor = actorSnapshot.get();
         if (actor != null) {
             DetectiveCombat.recordKill(actor, victim);
-            DreamRole.confirmedKill(actor, reason);
+            // By the weapon of the death cause (still inside the kill): an axe wound that bleeds out is an axe kill.
+            // 按死因的武器（仍在击杀之内）：斧伤流血致死算作斧头击杀。
+            DreamRole.confirmedKill(actor, DeathCause.of(victim, reason).weapon());
         }
         if (commanderDeathCaptured.get()) {
             CommanderRole.confirmedDeath(victim, actor, reason, traitor.get(), needle.get());

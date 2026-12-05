@@ -12,8 +12,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Role poison arrows are resolved once by the Wathe kill pipeline, before vanilla damage.
- * 职业毒箭在原版伤害前交给 Wathe 击杀流程，只结算一次。 */
+/**
+ * A poison arrow from a round bow is resolved once, by its bow, before vanilla damage: one attack of the attack core
+ * (owner ruling 2, 2026-12-03: the kill in classic mode, a hit of {@code RoundBowItem.ARROW_DAMAGE} on the part the
+ * arrow's flight enters on the pool), handed the arrow so the hit is placed by its position and motion at impact.
+ * 圆弓射出的毒箭在原版伤害之前由其弓结算一次：攻击核心的一次攻击（所有者裁决 2，2026-12-03：原模式下为击杀，血量池上为落在箭的
+ * 飞行轨迹进入的部位、伤害为 {@code RoundBowItem.ARROW_DAMAGE} 的受击），把箭交给它，按箭命中时的位置与速度确定受击部位。
+ */
 @Mixin(PersistentProjectileEntity.class)
 public abstract class PersistentProjectilePoisonArrowMixin {
     @Inject(method = "onEntityHit", at = @At("HEAD"), cancellable = true)
@@ -23,8 +28,8 @@ public abstract class PersistentProjectilePoisonArrowMixin {
         ItemStack bow = arrow.getWeaponStack();
         if (arrow.getOwner() instanceof ServerPlayerEntity shooter
                 && hit.getEntity() instanceof ServerPlayerEntity victim && bow != null) {
-            if (bow.isOf(SparkDlcItems.detectiveBow())) DetectiveCombat.hit(shooter, victim);
-            if (bow.isOf(SparkDlcItems.dreamBow())) DreamRole.arrowHit(shooter, victim);
+            if (bow.isOf(SparkDlcItems.detectiveBow())) DetectiveCombat.hit(shooter, victim, arrow);
+            if (bow.isOf(SparkDlcItems.dreamBow())) DreamRole.arrowHit(shooter, victim, arrow);
         }
         arrow.discard();
         ci.cancel();

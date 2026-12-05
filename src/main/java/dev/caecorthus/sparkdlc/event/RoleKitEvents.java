@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverService;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditShopService;
 import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowService;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackService;
+import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomInvisibilitySpeedService;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.AttendantFlashlightService;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.DoorLogService;
 import dev.caecorthus.sparkdlc.role.civilian.bartender.BartenderVodkaStaminaService;
@@ -176,8 +177,8 @@ public final class RoleKitEvents {
         BodyguardShopService.register();
         BodyguardEconomyService.register();
         BodyguardProtectionService.register();
-        // Serial pistols exist only during their Serial Killer's psycho: sweep + world-use guard.
-        // 连环手枪只在其连环杀手疯魔期间存在：清扫与世界交互防护。
+        // Serial pistols: the sweep of a holder who is not playing and alive, and the world-use guard.
+        // 连环手枪：对不在对局中或已死亡的持有者的清扫，以及世界交互防护。
         SerialPistolGuardService.register();
         // Bandit moddable revolver: shop (late phase, after NoellesRoles' Bandit handler) and round seating/reconcile.
         // 强盗改装左轮：商店（晚于 NoellesRoles 强盗处理器的阶段）与子弹到位/对账。
@@ -208,6 +209,9 @@ public final class RoleKitEvents {
         // Vodka's stamina cap must not outlive its Stimulation effect (T-0058); see BartenderVodkaStaminaService.
         // 伏特加的体力上限不能比亢奋效果活得更久（T-0058）；见 BartenderVodkaStaminaService。
         ServerTickEvents.END_WORLD_TICK.register(BartenderVodkaStaminaService::tick);
+        // An invisible Phantom runs with Speed III (owner, 2026-12-04).
+        // 隐身的幽灵获得速度 III（所有者，2026-12-04）。
+        PhantomInvisibilitySpeedService.register();
 
         RoleAssigned.EVENT.register((player, role) -> {
             if (player instanceof ServerPlayerEntity serverPlayer) {
@@ -245,12 +249,16 @@ public final class RoleKitEvents {
             CoronerService.afterKill(victim);
             MorphlingService.afterKill(victim, killer, deathReason);
             ToxicologistBluePassiveService.clearPlayer(victim);
-            // The vest and shield die with the Bodyguard: nothing to loot or keep. / 防弹衣与盾随保镖死亡消失，无从拾取或保留。
+            // The vest and shield die with whoever holds them: nothing to loot or keep. / 防弹衣与盾随持有者死亡消失，无从拾取或保留。
             BodyguardShieldService.clearGear(victim, true);
             UndercoverService.afterDeath(victim);
             PartyBalloonService.clearPlayer(victim);
-            // A dead Bandit leaves a plain revolver behind. / 强盗死亡时留下一把普通左轮。
+            // A dead holder loses the Bandit gear; a dead Bandit also leaves a plain revolver behind. / 死亡的持有者失去强盗装备；强盗死亡时另留下一把普通左轮。
             BanditRevolverService.afterKill(victim);
+            // The pistols go at the death itself, not only in the end-of-tick sweep of online players: a holder who
+            // dies by disconnecting has left that list before the sweep, and the Ragpicker would loot a pistol.
+            // 手枪在死亡当下移除，而不只靠 tick 末对在线玩家的清扫：因断线而死的持有者在清扫前已离开该列表，拾荒者就能搜到手枪。
+            SerialPistolGuardService.removeAll(victim);
         });
 
         GameEvents.ON_FINISH_FINALIZE.register((world, gameComponent) -> {

@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.sabotage;
 
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
-import dev.caecorthus.sparkdlc.mixin.wathe.ShopEntryAccessor;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.util.ShopEntry;
@@ -38,21 +37,11 @@ public final class EngineEconomy {
     private static volatile @Nullable Thread clientThread;
     /** The local player's bonus from the last status packet. / 最近一次状态包里本地玩家的加成。 */
     private static volatile boolean clientBonus;
-    /** Wrappers of wrappers are followed this deep at most. / 包装的包装最多追这么多层。 */
-    private static final int MAX_WRAPPING_DEPTH = 4;
     /** Per entry class, the field holding the entry it wraps (see EngineRules#wrappedEntryField). / 每个条目类里存放被包装条目的字段。 */
     private static final ClassValue<Optional<Field>> WRAPPED_ENTRY = new ClassValue<>() {
         @Override
         protected Optional<Field> computeValue(Class<?> type) {
-            Field field = EngineRules.wrappedEntryField(type, ShopEntry.class);
-            if (field != null) {
-                try {
-                    field.setAccessible(true);
-                } catch (RuntimeException ignored) {
-                    // Still a wrapper; only the display tint cannot look inside. / 仍是包装条目，只是显示染色无法看到内部。
-                }
-            }
-            return Optional.ofNullable(field);
+            return Optional.ofNullable(EngineRules.wrappedEntryField(type, ShopEntry.class));
         }
     };
 
@@ -125,35 +114,6 @@ public final class EngineEconomy {
             return listed;
         }
         return EngineRules.discountedPrice(listed);
-    }
-
-    /**
-     * Client display: the price shown for {@code entry} is discounted, i.e. the discount changes the listed price of the
-     * entry it ultimately wraps. False for prices it leaves alone (0 for stamps and mana, under 5).
-     * 客户端显示：entry 显示的价格打了折，即折扣改变了它最终包装的那个条目的上架价格。折扣不改变的价格（邮票和魔力的 0、低于 5）
-     * 返回 false。
-     */
-    public static boolean shownDiscounted(ShopEntry entry) {
-        if (!discountApplies()) {
-            return false;
-        }
-        ShopEntry listed = entry;
-        for (int depth = 0; wrapsAnotherEntry(listed); depth++) {
-            Optional<Field> field = WRAPPED_ENTRY.get(listed.getClass());
-            if (depth >= MAX_WRAPPING_DEPTH || field.isEmpty()) {
-                return false;
-            }
-            try {
-                if (!(field.get().get(listed) instanceof ShopEntry inner)) {
-                    return false;
-                }
-                listed = inner;
-            } catch (ReflectiveOperationException | RuntimeException unreadable) {
-                return false;
-            }
-        }
-        int price = ((ShopEntryAccessor) listed).sparkdlc$listedPrice();
-        return EngineRules.discountedPrice(price) != price;
     }
 
     private static boolean wrapsAnotherEntry(ShopEntry entry) {

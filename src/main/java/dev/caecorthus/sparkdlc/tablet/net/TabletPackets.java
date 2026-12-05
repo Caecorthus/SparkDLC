@@ -1,13 +1,15 @@
 package dev.caecorthus.sparkdlc.tablet.net;
 
+import dev.caecorthus.sparkdlc.tablet.TabletMedicalShopService;
 import dev.caecorthus.sparkdlc.tablet.TabletStateService;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 /**
- * Payload types and server receivers of the tablet: snapshot, chat, channels, meetings and votes. Registered once, from
- * {@link dev.caecorthus.sparkdlc.net.SparkDlcPackets}; ids and codecs are those of the payload classes.
- * 平板电脑（快照、聊天、频道、会议与投票）的数据包类型与服务端接收器。由 {@link dev.caecorthus.sparkdlc.net.SparkDlcPackets} 注册一次；
+ * Payload types and server receivers of the tablet: snapshot, chat, channels, meetings, votes and the medical shop.
+ * Registered once, from {@link dev.caecorthus.sparkdlc.net.SparkDlcPackets}; ids and codecs are those of the payload
+ * classes.
+ * 平板电脑（快照、聊天、频道、会议、投票与医疗商城）的数据包类型与服务端接收器。由 {@link dev.caecorthus.sparkdlc.net.SparkDlcPackets} 注册一次；
  * id 与编解码器取自各数据包类。
  */
 public final class TabletPackets {
@@ -23,6 +25,7 @@ public final class TabletPackets {
         PayloadTypeRegistry.playC2S().register(ApproveSuspectRemovalC2SPacket.ID, ApproveSuspectRemovalC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(TrackSuspectC2SPacket.ID, TrackSuspectC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(SelectTabletChannelC2SPacket.ID, SelectTabletChannelC2SPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(BuyTabletMedicalC2SPacket.ID, BuyTabletMedicalC2SPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(OpenTabletScreenS2CPacket.ID, OpenTabletScreenS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(TabletChatNotifyS2CPacket.ID, TabletChatNotifyS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(SyncTabletSnapshotS2CPacket.ID, SyncTabletSnapshotS2CPacket.CODEC);
@@ -50,5 +53,7 @@ public final class TabletPackets {
                 ));
         ServerPlayNetworking.registerGlobalReceiver(TrackSuspectC2SPacket.ID,
                 (payload, context) -> TabletStateService.trackSuspect(context.player(), payload.suspectUuid()));
+        ServerPlayNetworking.registerGlobalReceiver(BuyTabletMedicalC2SPacket.ID,
+                (payload, context) -> TabletMedicalShopService.buy(context.player(), payload.kindId()));
     }
 }

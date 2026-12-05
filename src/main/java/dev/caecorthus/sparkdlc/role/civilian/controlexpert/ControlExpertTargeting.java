@@ -75,9 +75,11 @@ public final class ControlExpertTargeting {
     }
 
     /**
-     * Server only. The user must be a Control Expert participant in a running game, not stunned, and not under a
-     * trait role-skill block.
-     * 仅服务端。使用者必须是进行中对局里的控场专家参与者，未被眩晕，且未被词条封锁职业技能。
+     * Server only. The holder must be a participant in a running game, not stunned, and not under a trait role-skill
+     * block. Owner 2026-11-30: use never reads the role, so the Disruptor, Taser and Shock Device work for whoever
+     * holds them ({@code ce} is the user, a Control Expert or not).
+     * 仅服务端。持有者必须是进行中对局里的参与者，未被眩晕，且未被词条封锁职业技能。所有者 2026-11-30：使用从不读取
+     * 职业，干扰器、电击枪与电击装置谁持有谁能用（{@code ce} 即使用者，不论是否为控场专家）。
      */
     public static boolean canUse(@Nullable ServerPlayerEntity ce) {
         if (ce == null) {
@@ -86,7 +88,6 @@ public final class ControlExpertTargeting {
         GameWorldComponent game = GameWorldComponent.KEY.get(ce.getWorld());
         return usable(
                 game.isRunning(),
-                ControlExpertRules.isControlExpert(game.getRole(ce)),
                 () -> isParticipant(ce),
                 () -> ControlExpertStun.isStunned(ce),
                 () -> SparkTraitsApi.isRoleSkillBlocked(ce));
@@ -102,10 +103,10 @@ public final class ControlExpertTargeting {
                 && vendettaAllows.getAsBoolean();
     }
 
-    static boolean usable(boolean running, boolean controlExpert, BooleanSupplier participant,
+    /** Pure use gate; it has no role input (owner 2026-11-30). / 纯使用判定；不含职业输入（所有者 2026-11-30）。 */
+    static boolean usable(boolean running, BooleanSupplier participant,
                           BooleanSupplier stunned, BooleanSupplier roleSkillBlocked) {
         return running
-                && controlExpert
                 && participant.getAsBoolean()
                 && !stunned.getAsBoolean()
                 && !roleSkillBlocked.getAsBoolean();

@@ -33,6 +33,8 @@ public final class HudSnapshotRunDirectory implements PreLaunchEntrypoint {
     /** Where the pictures go, under the run directory. / 图片的输出位置（运行目录下）。 */
     static final String SNAPSHOT_DIRECTORY = "snapshots";
     static final int GUI_SCALE = 3;
+    /** The client language of every case that does not ask for another. / 未另行要求的每个用例的客户端语言。 */
+    static final String LANGUAGE = "zh_cn";
 
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
     /**
@@ -44,7 +46,7 @@ public final class HudSnapshotRunDirectory implements PreLaunchEntrypoint {
      */
     private static final List<String> OPTIONS = List.of(
             "version:3955",
-            "lang:zh_cn",
+            "lang:" + LANGUAGE,
             "guiScale:" + GUI_SCALE,
             "fullscreen:false",
             "pauseOnLostFocus:false",

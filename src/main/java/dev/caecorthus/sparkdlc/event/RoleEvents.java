@@ -48,6 +48,7 @@ import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotLifecycl
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotService;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorPsychoGazeService;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorSkillService;
+import dev.caecorthus.sparkdlc.item.noose.NooseService;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleService;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnService;
 import dev.caecorthus.sparkdlc.role.killer.hiro.shop.HiroShopService;
@@ -232,6 +233,9 @@ public final class RoleEvents {
         HiroReturnService.register();
         HiroWitchificationService.register();
         RopeStrangleService.register();
+        // Her Noose (owner 2026-12-04), appended after the Rope: placement, catch, strangle, rescue, break, replay lines
+        // and its lifecycle listeners. / 她的套绳（所有者 2026-12-04），追加在绳索之后：放置、套住、勒杀、解救、破坏、回放文本及其生命周期监听。
+        NooseService.register();
         // 夏目安安 (PR #194): runtime listeners, then its replay formatter (the fork kept it in a shared
         // SparkWitchReplayFormatters class that main does not have). 夏目安安（PR #194）：运行期监听器，然后是回放格式化器
         // （fork 中位于 main 没有的共享 SparkWitchReplayFormatters 类）。
@@ -397,14 +401,10 @@ public final class RoleEvents {
                 // 死亡的橘雪莉失去冷却、徽章持有者与揭示（同一背水一战先例）。
                 dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent.KEY.get(victim).clear();
             }
-            if (SparkTraitsApi.isLastStandDeathIntercepted(victim)) {
-                // A Last Stand survivor keeps the Exoskeleton layers (they last until death); the Orthopedist cooldown
-                // and Bone Setting are cleared as they always were.
-                // 背水一战存活者保留外骨骼层数（它们持续到死亡）；骨科大夫的冷却与正骨照旧清除。
-                OrthopedistSkillService.clearPlayerKeepingExoskeleton(victim);
-            } else {
-                OrthopedistSkillService.clearPlayer(victim);
-            }
+            // The Orthopedist cooldown and Bone Setting are cleared for a Last Stand survivor too, as they always were;
+            // the Exoskeleton is a worn item (since 2026-12-04), so the survivor simply keeps wearing it.
+            // 背水一战存活者的骨科大夫冷却与正骨也照旧清除；外骨骼是穿着的物品（自 2026-12-04 起），存活者继续穿着即可。
+            OrthopedistSkillService.clearPlayer(victim);
             if (!SparkTraitsApi.isLastStandDeathIntercepted(victim)) {
                 DominatorSkillService.clearPlayer(victim);
             }

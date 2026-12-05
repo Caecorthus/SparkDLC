@@ -1,10 +1,12 @@
 package dev.caecorthus.sparkdlc.role.killer.bomber.drone;
 
 import dev.caecorthus.sparkdlc.entity.DroneEntity;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastRules;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
@@ -68,6 +70,22 @@ public final class DroneHitGeometry {
     public static double targetDistanceSquared(Vec3d start, Vec3d end, Box targetBox) {
         double entry = entryDistanceSquared(start, end, targetBox);
         return entry >= 0.0 ? entry : squaredDistanceToBox(start, targetBox);
+    }
+
+    /**
+     * {@link #targetDistanceSquared(Vec3d, Vec3d, Box)} on what {@code target} is hit through: a player's hit volumes
+     * ({@link PlayerHitVolumes}: its vanilla box, or with health mode on its body-part boxes, owner 2026-12-03), so a
+     * drone is weighed against the part the shot really meets; any other entity's own box.
+     * 对 {@code target} 被命中所依据的体积调用 {@link #targetDistanceSquared(Vec3d, Vec3d, Box)}：玩家为其命中体积
+     * （{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为其身体部位箱体，所有者 2026-12-03），因此无人机与射击真正碰到
+     * 的部位相比较；其他实体为其自身箱体。
+     */
+    public static double targetDistanceSquared(Vec3d start, Vec3d end, Entity target) {
+        if (!(target instanceof PlayerEntity player)) {
+            return targetDistanceSquared(start, end, target.getBoundingBox());
+        }
+        double entry = PlayerHitVolumes.entrySquared(player, start, end, 0.0);
+        return entry >= 0.0 ? entry : PlayerHitVolumes.squaredDistanceTo(player, start, 0.0);
     }
 
     /** Cuts {@code end} at the first COLLIDER block. / 在第一个 COLLIDER 方块处截断终点。 */
@@ -194,10 +212,17 @@ public final class DroneHitGeometry {
 
     /**
      * Wathe's EntityHitResult carries the target's feet position, so measure where the look ray enters its box.
-     * Shared with {@code PartygoerHitGeometry}.
-     * Wathe 的 EntityHitResult 位置为目标脚下，因此改量视线进入其箱体处的距离。与 PartygoerHitGeometry 共用。
+     * Shared with {@code PartygoerHitGeometry}. A player's box is its hit volumes ({@link PlayerHitVolumes}: with
+     * health mode on its body-part boxes, which Wathe's pick found it by), any other entity's its own box.
+     * Wathe 的 EntityHitResult 位置为目标脚下，因此改量视线进入其箱体处的距离。与 PartygoerHitGeometry 共用。玩家的箱体为其
+     * 命中体积（{@link PlayerHitVolumes}：健康模式开启时为其身体部位箱体，Wathe 的选取正是据此找到它），其他实体为其自身箱体。
      */
     public static double referenceDistance(Vec3d start, Vec3d look, HitResult original, double range) {
+        if (original instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof PlayerEntity player) {
+            double reach = Math.max(range, Math.sqrt(PlayerHitVolumes.squaredDistanceTo(player, start, 0.0)) + 2.0);
+            double entry = PlayerHitVolumes.entrySquared(player, start, start.add(look.multiply(reach)), 0.0);
+            return Math.sqrt(entry >= 0.0 ? entry : PlayerHitVolumes.squaredDistanceTo(player, start, 0.0));
+        }
         if (original instanceof EntityHitResult entityHit) {
             Box box = entityHit.getEntity().getBoundingBox();
             double reach = Math.max(range, Math.sqrt(squaredDistanceToBox(start, box)) + 2.0);

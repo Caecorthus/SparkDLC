@@ -13,8 +13,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Camouflage is captured before death cleanup; the reward waits for the confirmed death.
- * 在死亡清理前读取变色状态，确认死亡后才发奖励。 */
+/** Camouflage is captured before death cleanup; the reward waits for the confirmed death. Bookkeeping only: the earned
+ * shield's kill hook is {@code GameFunctionsStowawayShieldMixin}.
+ * 在死亡清理前读取变色状态，确认死亡后才发奖励。只做记账：奖励护盾的击杀钩子是 {@code GameFunctionsStowawayShieldMixin}。 */
 @Mixin(value = GameFunctions.class, remap = false)
 public abstract class GameFunctionsStowawayRewardMixin {
     @Inject(method = "killPlayer(Lnet/minecraft/server/network/ServerPlayerEntity;ZLnet/minecraft/server/network/ServerPlayerEntity;Lnet/minecraft/util/Identifier;Z)V",
@@ -31,15 +32,5 @@ public abstract class GameFunctionsStowawayRewardMixin {
             @Nullable ServerPlayerEntity killer, Identifier reason, boolean force, CallbackInfo ci,
             @Share("stowawayCamouflage") LocalBooleanRef camouflage) {
         StowawayKillRewardService.afterConfirmedDeath(victim, killer, camouflage.get());
-    }
-
-    // Wathe reaches this armour check after its force and shield-piercing gates.
-    // Wathe 通过强制击杀及穿盾判定后，才进入这个护甲检查。
-    @Inject(method = "killPlayer(Lnet/minecraft/server/network/ServerPlayerEntity;ZLnet/minecraft/server/network/ServerPlayerEntity;Lnet/minecraft/util/Identifier;Z)V",
-            at = @At(value = "INVOKE", target = "Ldev/doctor4t/wathe/cca/PlayerPsychoComponent;getPsychoTicks()I",
-                    ordinal = 0), cancellable = true)
-    private static void sparkdlc$absorbWithEarnedShield(ServerPlayerEntity victim, boolean spawnBody,
-            @Nullable ServerPlayerEntity killer, Identifier reason, boolean force, CallbackInfo ci) {
-        if (StowawayKillRewardService.absorbShield(victim, killer, reason)) ci.cancel();
     }
 }

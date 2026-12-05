@@ -17,14 +17,24 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Binding rules for the two serial pistols, used by the guard mixins in {@code mixin/serialkiller/} and by
- * {@link SerialPistolGuardService}. The pistols exist only while their Serial Killer is in psycho mode: they never
- * become item entities, never drop on death, never move out of the slot psycho put them in, are never handed to a
- * world container (item frame, armor stand, allay, decorated pot), and are stripped from anyone else. Identified by
- * class, so the checks stay safe before registry lookups. Mirrors, never shares, other roles' bound-item guards.
+ * {@link SerialPistolGuardService}. The Serial Killer's psycho hands out a pair at its start and takes that pair back
+ * at its end. They never become item entities, never drop on death, never move out of the slot they are in, and
+ * are never handed to a world container (item frame, armor stand, allay, decorated pot). Identified by class, so the
+ * checks stay safe before registry lookups. Mirrors, never shares, other roles' bound-item guards.
  * 两把连环手枪的绑定规则，供 {@code mixin/serialkiller/} 中的防护 mixin 与 {@link SerialPistolGuardService} 使用。
- * 手枪只在其连环杀手疯魔期间存在：永不变成掉落物、死亡不掉落、不能离开疯魔放入的栏位、不能交给世界容器
- * （物品展示框、盔甲架、悦灵、饰纹陶罐），且会从其他任何人身上收走。按物品类识别，不依赖注册表。
+ * 连环杀手的疯魔在开始时发放一对手枪，结束时收回这一对。手枪永不变成掉落物、死亡不掉落、不能离开所在栏位、
+ * 不能交给世界容器（物品展示框、盔甲架、悦灵、饰纹陶罐）。按物品类识别，不依赖注册表。
  * 仿照（但不共享）其他职业的绑定物品防护。
+ *
+ * <p>Owner 2026-11-30 (the USEC rule): nobody loses a pistol for not being the Serial Killer, and whoever holds one
+ * fires it. A pistol in another role's inventory (a role change during psycho, an admin's {@code /give}) is bound to
+ * that holder's life only; the guards above read the item, never the role. Since 2026-12-02 the same holds for the
+ * Serial Killer: outside psycho it keeps and fires any pistol it holds (one bought, looted or given), and the end of
+ * its psycho takes back only the pair that psycho seated ({@link #psychoPairSlots}).</p>
+ * <p>负责人 2026-11-30（同 USEC 规则）：不会因为不是连环杀手而被收走手枪，谁持有谁能开火。其他身份背包里的手枪
+ * （疯魔期间转职、管理员 {@code /give}）只与该持有者的生命绑定；上述防护只看物品，从不看身份。2026-12-02 起连环杀手也一样：
+ * 不在疯魔中时，它保留并可以使用手里的任何手枪（买来的、搜到的或别人给的），疯魔结束时只收回这次疯魔发放并就位的那一对
+ * （{@link #psychoPairSlots}）。</p>
  */
 public final class SerialPistolInventoryRules {
     private SerialPistolInventoryRules() {
@@ -45,20 +55,36 @@ public final class SerialPistolInventoryRules {
     }
 
     /**
-     * Holder entitlement: playing (round running, has a role), alive, exactly the Serial Killer and in psycho mode.
-     * 持有资格：正在对局（回合进行、有身份）、存活、恰好是连环杀手且处于疯魔。
+     * Sweep scope: creative players are left alone (they can clone any item anyway); everyone else who is not playing
+     * and alive loses every pistol copy. Never a living holder, whatever the role and whether or not in psycho (owner
+     * 2026-12-02; until then a Serial Killer outside psycho was swept too).
+     * 清扫范围：创造模式玩家不处理（本就可复制任意物品）；其余不在对局中或已死亡的持有者会失去所有手枪副本。存活的持有者永远不会
+     * 被清扫，不论身份、不论是否处于疯魔（负责人 2026-12-02；此前不在疯魔中的连环杀手也会被清扫）。
      */
-    public static boolean isEntitled(boolean playingAndAlive, boolean serialKiller, int psychoTicks) {
-        return playingAndAlive && serialKiller && psychoTicks > 0;
+    public static boolean sweeps(boolean creative, boolean playingAndAlive) {
+        return !creative && !playingAndAlive;
     }
 
     /**
-     * Sweep scope: creative players are left alone (they can clone any item anyway); everyone else who is not
-     * entitled loses every pistol copy.
-     * 清扫范围：创造模式玩家不处理（本就可复制任意物品）；其余无资格者会失去所有手枪副本。
+     * The slots of the pair a Serial Killer's psycho seated, for its end to take back: the off hand when it holds the
+     * left pistol, and the hotbar slot the psycho lock holds the main pistol in ({@code lockedHotbarSlot}, -1 for
+     * none). The off-hand left pistol is what tells that a pair is out: psycho only starts with an empty off hand, the
+     * grant puts the left pistol there, and the slot guards never let a pistol change slots, so no other copy (one
+     * bought, looted or given) can lie there. Without it nothing is taken. Any other copy stays with its holder.
+     * 连环杀手的疯魔发放并就位的那一对手枪所在的栏位，供疯魔结束时收回：副手持有左持枪时即副手栏，以及疯魔选槽锁让主手枪所在的
+     * 快捷栏位（{@code lockedHotbarSlot}，没有则为 -1）。副手里的左持枪就是「这一对已发放」的标志：疯魔只在副手为空时才能开始，
+     * 发放时把左持枪放进副手，而栏位防护不允许手枪换栏位，所以其他副本（买来的、搜到的或别人给的）不可能躺在那里。副手没有左持枪
+     * 时什么也不收。其余副本留在持有者身上。
+     *
+     * @return the slots to empty, none when no pair is out / 需要清空的栏位；没有已发放的一对时为空
      */
-    public static boolean sweeps(boolean creative, boolean entitled) {
-        return !creative && !entitled;
+    public static int[] psychoPairSlots(boolean leftPistolInOffHand, int lockedHotbarSlot) {
+        if (!leftPistolInOffHand) {
+            return new int[0];
+        }
+        return lockedHotbarSlot >= 0
+                ? new int[] {PlayerInventory.OFF_HAND_SLOT, lockedHotbarSlot}
+                : new int[] {PlayerInventory.OFF_HAND_SLOT};
     }
 
     /**
@@ -107,10 +133,10 @@ public final class SerialPistolInventoryRules {
     }
 
     /**
-     * Pure decision: the pistols are fixed in place for the whole psycho, so any click that would pick up, place,
+     * Pure decision: the pistols are fixed in place for as long as they exist, so any click that would pick up, place,
      * swap, throw, shift-move, drag or clone a pistol is refused. The hotbar lock and the off-hand fire path both rely
      * on the main pistol staying in its hotbar slot and the left pistol in the off hand.
-     * 纯函数判定：疯魔期间手枪固定不动，任何会拿起、放下、交换、抛出、Shift 移动、拖拽或复制手枪的点击一律拒绝。
+     * 纯函数判定：手枪存在期间固定不动，任何会拿起、放下、交换、抛出、Shift 移动、拖拽或复制手枪的点击一律拒绝。
      * 快捷栏锁定与副手开火都依赖主手枪留在快捷栏、左持枪留在副手。
      */
     static boolean blocksSlotClick(boolean cursorPistol, boolean slotPistol, boolean swapSourcePistol) {

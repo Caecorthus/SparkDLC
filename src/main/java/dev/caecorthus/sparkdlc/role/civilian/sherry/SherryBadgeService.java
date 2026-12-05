@@ -4,7 +4,6 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.KillPlayer;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordEvent;
 import dev.doctor4t.wathe.record.GameRecordManager;
@@ -30,13 +29,18 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 /**
- * 侦探徽章: 橘雪莉 hands a badge to another living player by using it on them. The holder is outlined in gold for her
- * alone (client side, from her owner-synced component). When a holder dies she gets a note naming the dead holder and,
- * if somebody killed them, that killer lights up for her every {@link SherryRules#BADGE_REVEAL_INTERVAL_TICKS} (owner
- * rule 2026-11-11: the killer's name and role are no longer told). The holder is never told about the badge.
- * 侦探徽章：橘雪莉手持徽章对另一名存活玩家使用即可赠出。持有者只对她显示金色高亮（客户端，依据只同步给她的组件）。持有者死亡时
- * 她获得一张写着死者名字的纸条；若死者是被人杀死的，凶手每 {@link SherryRules#BADGE_REVEAL_INTERVAL_TICKS} 刻对她高亮一次
- * （所有者规则 2026-11-11：不再告知凶手的名字与职业）。持有者不会收到任何关于徽章的提示。
+ * 侦探徽章: whoever holds a badge hands it to another living player by using it on them (owner 2026-12-01: a
+ * standalone item is never bound to a role; 橘雪莉's shop sells it, and the hand-over never reads the giver's role).
+ * The holder is outlined in gold for the giver alone (client side, from the giver's owner-synced
+ * {@link SherryComponent}, which every player has). When a holder dies the giver gets a note naming the dead holder
+ * and, if somebody killed them, that killer lights up for the giver every
+ * {@link SherryRules#BADGE_REVEAL_INTERVAL_TICKS} (owner rule 2026-11-11: the killer's name and role are no longer
+ * told). The holder is never told about the badge.
+ * 侦探徽章：谁持有徽章，谁就能手持它对另一名存活玩家使用而赠出（所有者 2026-12-01：单独作为物品的东西永远不绑定角色；
+ * 它由橘雪莉的商店出售，赠送从不读取赠送者的职业）。持有者只对赠送者显示金色高亮（客户端，依据只同步给赠送者本人的
+ * {@link SherryComponent}，该组件人人都有）。持有者死亡时赠送者获得一张写着死者名字的纸条；若死者是被人杀死的，凶手每
+ * {@link SherryRules#BADGE_REVEAL_INTERVAL_TICKS} 刻对赠送者高亮一次（所有者规则 2026-11-11：不再告知凶手的名字与职业）。
+ * 持有者不会收到任何关于徽章的提示。
  */
 public final class SherryBadgeService {
     private static final String ACTION_KEY = "action";
@@ -59,9 +63,11 @@ public final class SherryBadgeService {
     }
 
     /**
-     * Server authority: PASS for anything that is not Sherry using her badge on a player, so every other interaction
-     * reaches the next listener untouched. A refused hand-over keeps the badge.
-     * 服务端权威：只要不是雪莉手持徽章对玩家使用，一律 PASS，其他交互原样交给后续监听器。被拒绝的赠送不消耗徽章。
+     * Server authority: PASS for anything that is not a badge used on a player by a giver who passes
+     * {@link SherryDeductionService#mayAct} (every gate of her skills but the role), so every other interaction reaches
+     * the next listener untouched. A refused hand-over keeps the badge.
+     * 服务端权威：只要不是通过 {@link SherryDeductionService#mayAct}（她技能门槛中除职业以外的全部条件）的赠送者手持徽章
+     * 对玩家使用，一律 PASS，其他交互原样交给后续监听器。被拒绝的赠送不消耗徽章。
      */
     private static ActionResult onUseEntity(PlayerEntity player, World world, Hand hand, Entity entity,
                                             @Nullable net.minecraft.util.hit.EntityHitResult hit) {
@@ -70,7 +76,7 @@ public final class SherryBadgeService {
             return ActionResult.PASS;
         }
         ItemStack held = sherry.getStackInHand(hand);
-        if (!held.isOf(SparkDlcItems.sherryBadge()) || !SherryDeductionService.mayUse(sherry)) {
+        if (!held.isOf(SparkDlcItems.sherryBadge()) || !SherryDeductionService.mayAct(sherry)) {
             return ActionResult.PASS;
         }
         if (!GameFunctions.isPlayerPlayingAndAlive(target) || target.isSpectator()
@@ -96,21 +102,20 @@ public final class SherryBadgeService {
     }
 
     /**
-     * A badge holder really died (a Last Stand trait interception is not a death): every living Sherry who gave
-     * them a badge gets the note and starts tracking the killer. No killer (a fall, a breakdown) or a killer who is
-     * already dead means the note only; her own kill of her own holder tracks nobody.
-     * 徽章持有者确实死亡（背水一战词条拦截不算死亡）：每个给过其徽章的存活雪莉获得纸条并开始追踪凶手。没有凶手
-     * （坠落、精神崩溃）或凶手已死时只发纸条；她自己杀死自己的持有者则不追踪任何人。
+     * A badge holder really died (a Last Stand trait interception is not a death): every living giver of a badge
+     * they held, whatever the giver's role, gets the note and starts tracking the killer. No killer (a fall, a
+     * breakdown) or a killer who is already dead means the note only; a giver's own kill of their own holder tracks
+     * nobody.
+     * 徽章持有者确实死亡（背水一战词条拦截不算死亡）：每个给过其徽章的存活赠送者（不论职业）获得纸条并开始追踪凶手。
+     * 没有凶手（坠落、精神崩溃）或凶手已死时只发纸条；赠送者自己杀死自己的持有者则不追踪任何人。
      */
     private static void afterKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
                                   Identifier deathReason) {
         if (!(victim.getWorld() instanceof ServerWorld world) || SparkTraitsApi.isLastStandDeathIntercepted(victim)) {
             return;
         }
-        GameWorldComponent game = GameWorldComponent.KEY.get(world);
         for (ServerPlayerEntity sherry : world.getPlayers()) {
-            if (sherry == victim || !SherryRules.isSherry(game.getRole(sherry))
-                    || !GameFunctions.isPlayerPlayingAndAlive(sherry)) {
+            if (sherry == victim || !GameFunctions.isPlayerPlayingAndAlive(sherry)) {
                 continue;
             }
             SherryComponent component = SherryComponent.KEY.get(sherry);

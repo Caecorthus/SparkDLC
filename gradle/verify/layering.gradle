@@ -60,14 +60,15 @@ def rootPath = verifySupport.rootPath
 // 包集合以相对 dev/caecorthus/sparkdlc/ 的前缀列表给出，分隔符为 "/"："faction/" 表示包 `faction` 及其全部子包，不带结尾斜杠的
 // 名称表示一个顶层类及其嵌套类。`except` 再把子包排除出去。
 
-// The shared core: factions, rounds, cooldowns and the admin commands, with their mixins and client halves. The
+// The shared core: factions, rounds, cooldowns, the admin commands and attacks (the protections, the one entry point of
+// an attack and the death cause, 2026-12-03), with their mixins and client halves. The
 // Witch faction (`faction.witch`) and the per-role cooldown providers (`cooldown.provider`) are role features that
 // plug INTO the core and are not part of it.
-// 共享核心：阵营、对局、冷却与管理命令，以及它们的 mixin 与客户端部分。魔女阵营（`faction.witch`）与各职业的冷却提供方
+// 共享核心：阵营、对局、冷却、管理命令与攻击（各项保护、攻击唯一的入口与死因，2026-12-03），以及它们的 mixin 与客户端部分。魔女阵营（`faction.witch`）与各职业的冷却提供方
 // （`cooldown.provider`）是接入核心的职业功能，不属于核心。
 def sharedCore = [
-        include: ["faction/", "round/", "cooldown/", "command/admin/",
-                  "mixin/faction/", "mixin/round/", "mixin/cooldown/",
+        include: ["faction/", "round/", "cooldown/", "command/admin/", "attack/",
+                  "mixin/faction/", "mixin/round/", "mixin/cooldown/", "mixin/attack/",
                   "client/round/", "client/mixin/faction/"],
         except : ["faction/witch/", "cooldown/provider/", "mixin/faction/witch/", "mixin/cooldown/provider/",
                   "client/mixin/faction/witch/"]
@@ -104,16 +105,16 @@ def roleFeatures = [
         },
         except : []
 ]
-// The core's contract: what a role feature may name of the core. `faction.api` and `cooldown.api` are the contract
-// packages; SettlementExclusions is the settlement rule list roles and traits register into; RoundEndRows is the Wathe
-// round-end row builder the traits' effective-win writer shares with the core's custom-win writer; the cooldown
-// accessors are the mod-wide accessor interfaces on ItemCooldownManager; RevivalOffers asks a dead player for one
-// revival decision (the T-Virus and the Charon's Soul Moment call it and revive in its callback).
-// 核心的契约：职业功能可以引用的核心内容。`faction.api` 与 `cooldown.api` 是契约包；SettlementExclusions 是职业与词条向其注册的
-// 结算规则列表；RoundEndRows 是词条有效胜利写入方与核心自定义胜利写入方共用的 Wathe 结算行构造器；冷却访问器是全模组共用的
+// The core's contract: what a role feature may name of the core. `faction.api`, `cooldown.api` and `attack.api` are the
+// contract packages; SettlementExclusions is the settlement rule list roles and traits register into; RoundEndRows is
+// the Wathe round-end row builder the traits' effective-win writer shares with the core's custom-win writer; the
+// cooldown accessors are the mod-wide accessor interfaces on ItemCooldownManager; RevivalOffers asks a dead player for
+// one revival decision (the T-Virus and the Charon's Soul Moment call it and revive in its callback).
+// 核心的契约：职业功能可以引用的核心内容。`faction.api`、`cooldown.api` 与 `attack.api` 是契约包；SettlementExclusions
+// 是职业与词条向其注册的结算规则列表；RoundEndRows 是词条有效胜利写入方与核心自定义胜利写入方共用的 Wathe 结算行构造器；冷却访问器是全模组共用的
 // ItemCooldownManager 访问器接口；RevivalOffers 向死者询问一次是否复活（T病毒与卡戎的亡魂时刻调用它，并在其回调中复活）。
-def sharedCoreContract = ["faction/api/", "cooldown/api/", "round/settlement/SettlementExclusions", "round/end/RoundEndRows",
-                          "round/revive/RevivalOffers", "mixin/cooldown/"]
+def sharedCoreContract = ["faction/api/", "cooldown/api/", "attack/api/", "round/settlement/SettlementExclusions",
+                          "round/end/RoundEndRows", "round/revive/RevivalOffers", "mixin/cooldown/"]
 // Role-feature classes that name a core class outside the contract, each with the classes it may name and why.
 // 引用了契约之外核心类的职业功能类，各自列出允许引用的类及原因。
 def sharedCoreContractExceptions = [

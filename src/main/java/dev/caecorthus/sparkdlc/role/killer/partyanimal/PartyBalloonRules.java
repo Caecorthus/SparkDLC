@@ -16,6 +16,10 @@ import java.util.List;
  *   （主人 2026-10-25）；被塞气球的人一律是派对客的猎物（见 PartyAnimalRules#isValidPrey）。</li>
  *   <li>A refusal keeps the balloon. / 被拒绝时不消耗气球。</li>
  *   <li>The Party Animal sees marked players in an always-on yellow outline. / 派对狂常驻看到被标记玩家的黄色描边。</li>
+ *   <li>Owner 2026-11-30: use never reads the role. Whoever holds a balloon can give it, and sees the yellow outline
+ *   on the players that holder marked; the shop entry and the view of every balloon stay with the Party Animal.
+ *   / 所有者 2026-11-30：使用不再读取身份。谁持有气球谁就能塞，并能看到自己塞过气球的玩家的黄色描边；商店条目与
+ *   “看到所有气球”仍归派对狂。</li>
  * </ul>
  */
 public final class PartyBalloonRules {
@@ -48,16 +52,16 @@ public final class PartyBalloonRules {
     }
 
     /**
-     * Giving a balloon. The user must be the living Party Animal in an active round, not swallowed; the target a living
-     * participant, not swallowed, allowed by the faction core. Then: already marked, reach and sight. The target's
-     * faction never matters.
-     * 塞气球。使用者须为进行中对局里存活且未被吞下的派对狂；目标须为存活参与者、未被吞下且阵营核心允许。
-     * 之后依次检查：已被标记、距离与视线。目标阵营不影响结果。
+     * Giving a balloon. The user must be a living participant of an active round, not swallowed, whatever the role
+     * (owner 2026-11-30: use never reads the role); the target a living participant, not swallowed, allowed by the
+     * faction core. Then: already marked, reach and sight. The target's faction never matters.
+     * 塞气球。使用者须为进行中对局里存活且未被吞下的参与者，不论身份（所有者 2026-11-30：使用不再读取身份）；目标须为
+     * 存活参与者、未被吞下且阵营核心允许。之后依次检查：已被标记、距离与视线。目标阵营不影响结果。
      */
-    public static Verdict verdict(boolean userIsLivingPartyAnimal, boolean userSwallowed,
+    public static Verdict verdict(boolean userIsLivingParticipant, boolean userSwallowed,
                                   boolean targetIsLivingParticipant, boolean targetSwallowed, boolean factionAllows,
                                   boolean targetMarked, double eyeToHitboxSquared, boolean lineOfSight) {
-        if (!userIsLivingPartyAnimal || userSwallowed || !targetIsLivingParticipant || targetSwallowed
+        if (!userIsLivingParticipant || userSwallowed || !targetIsLivingParticipant || targetSwallowed
                 || !factionAllows) {
             return Verdict.UNAVAILABLE;
         }
@@ -80,13 +84,25 @@ public final class PartyBalloonRules {
     }
 
     /**
-     * The yellow outline on the Party Animal's client: a living Party Animal, a living marked target, and not a Survival
-     * Master hidden behind an obstacle (NoellesRoles' {@code hiddenSurvivalMaster}, also honoured by its helium pink).
-     * 派对狂客户端上的黄色描边：存活的派对狂、存活且被标记的目标，且目标不是被障碍物遮挡的生存大师（NoellesRoles 的
-     * {@code hiddenSurvivalMaster}，其氦气粉色同样遵守）。
+     * The yellow outline on a viewer's client: a living viewer, a living target whose mark this client was sent, and
+     * not a Survival Master hidden behind an obstacle (NoellesRoles' {@code hiddenSurvivalMaster}, also honoured by
+     * its helium pink). The viewer's role is not an input: the server sends the mark only to the viewers who may see
+     * it ({@link #markShownTo}).
+     * 观察者客户端上的黄色描边：存活的观察者、存活且其标记已发给本客户端的目标，且目标不是被障碍物遮挡的生存大师
+     * （NoellesRoles 的 {@code hiddenSurvivalMaster}，其氦气粉色同样遵守）。观察者的身份不是输入：服务端只把标记发给
+     * 可以看到它的观察者（见 {@link #markShownTo}）。
      */
-    public static boolean showsHighlight(boolean viewerIsLivingPartyAnimal, boolean targetAlive, boolean targetMarked,
+    public static boolean showsHighlight(boolean viewerIsLiving, boolean targetAlive, boolean targetMarked,
                                          boolean hiddenSurvivalMaster) {
-        return viewerIsLivingPartyAnimal && targetAlive && targetMarked && !hiddenSurvivalMaster;
+        return viewerIsLiving && targetAlive && targetMarked && !hiddenSurvivalMaster;
+    }
+
+    /**
+     * Who is sent a player's mark: every Party Animal (the role's view of all balloons, unchanged) and whoever gave
+     * that balloon, whatever that player's role (owner 2026-11-30).
+     * 一名玩家的标记发给谁：所有派对狂（该身份可见全部气球，不变），以及塞出这个气球的人，不论其身份（所有者 2026-11-30）。
+     */
+    public static boolean markShownTo(boolean viewerIsPartyAnimal, boolean viewerGaveTheBalloon) {
+        return viewerIsPartyAnimal || viewerGaveTheBalloon;
     }
 }

@@ -8,8 +8,10 @@ import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DronePilotCorrectionS2CP
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DronePilotMoveC2SPacket;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DronePilotStateS2CPacket;
 import dev.caecorthus.sparkdlc.role.AbilityLocks;
+import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowSessions;
 import dev.caecorthus.sparkdlc.role.AbilityLocks.Lock;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
+import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
 import dev.caecorthus.sparkdlc.tablet.TabletStateService;
 import dev.caecorthus.sparkdlc.viewpoint.RemoteViewSessions;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -290,7 +292,10 @@ public final class DronePilotService {
         }
         // The body sends no movement packets while piloting, so it must not be left floating (anti-fly kick), and
         // nothing else may hold its camera. / 驾驶期间身体不发送移动包，因此不能悬空（防飞行踢出），镜头也不能被别处占用。
-        if (!DroneService.isRealBomber(player) || !player.isOnGround() || player.getCameraEntity() != player) {
+        if (!player.isOnGround() || player.getCameraEntity() != player) {
+            return DronePilotEndReason.UNAVAILABLE;
+        }
+        if (holdsAnotherRemoteBody(player)) {
             return DronePilotEndReason.UNAVAILABLE;
         }
         if (!holdsTablet(player)) {
@@ -346,8 +351,11 @@ public final class DronePilotService {
         if (PartygoerCarry.isCarried(pilot)) {
             return DronePilotEndReason.PILOT_DOWN;
         }
-        if (pilot.getServerWorld() != session.world() || pilot.getCameraEntity() != pilot || !DroneService.isRealBomber(pilot)
+        if (pilot.getServerWorld() != session.world() || pilot.getCameraEntity() != pilot
                 || !pilot.getUuid().equals(drone.ownerUuid()) || !pilot.getUuid().equals(drone.pilotUuid())) {
+            return DronePilotEndReason.UNAVAILABLE;
+        }
+        if (holdsAnotherRemoteBody(pilot)) {
             return DronePilotEndReason.UNAVAILABLE;
         }
         if (!holdsTablet(pilot)) {
@@ -367,6 +375,19 @@ public final class DronePilotService {
             return DronePilotEndReason.DEPLETED;
         }
         return null;
+    }
+
+    /**
+     * Whoever holds a drone may pilot it (owner 2026-12-01), so the pilot can now be a Black Raven or a Riftwalker.
+     * Raven Form and a rift are remote bodies like the piloted drone, and two of them must not share one client
+     * camera: a session is not started beside one and ends when one begins. (A Seeker session drops the start payload
+     * and refuses to open beside a piloted drone; a possessing Wraith is not alive.)
+     * 谁持有无人机谁就能驾驶（所有者 2026-12-01），因此驾驶者如今可能是黑羽鸦或裂隙行者。化鸦与裂隙同被驾驶的无人机一样是远程
+     * 身体，两者不能共用一个客户端相机：已有其一时不开始驾驶会话，其一开始时驾驶会话结束。（搜寻者会话会丢弃开始数据包，并拒绝
+     * 在驾驶无人机时打开；附身中的冤魂不算存活。）
+     */
+    private static boolean holdsAnotherRemoteBody(ServerPlayerEntity player) {
+        return BlackRavenCrowSessions.isActive(player) || RiftSessionService.isInside(player);
     }
 
     private static boolean pilotAlive(ServerPlayerEntity player) {

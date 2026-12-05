@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.item.noose.NooseHold;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStatusComponent;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertTaserTargeting;
@@ -37,8 +38,13 @@ import org.jetbrains.annotations.Nullable;
  * no role gate (anyone holding it may use it), so every predicate reads public round and control state only.
  * 绳索的服务端判定：谁可以勒杀、谁可以被勒杀，以及电击枪式的目标选取。绳索没有职业门槛（任何持有者都可使用），因此所有判定只读取公开的
  * 对局与受控状态。
+ * The Noose ({@code item.noose}) reuses {@link #isParticipant}, {@link #isControlled} and {@link #staysVictim} for its
+ * own victim and rescuer gates, hence public; a hanged player ({@code NooseHold.isHeld}) can neither strangle nor be
+ * strangled.
+ * 套绳（{@code item.noose}）的受害者与解救者判定复用 {@link #isParticipant}、{@link #isControlled} 与 {@link #staysVictim}，因此
+ * 它们是公开的；被套绳吊住的玩家（{@code NooseHold.isHeld}）既不能勒杀，也不能被勒杀。
  */
-final class RopeTargeting {
+public final class RopeTargeting {
     private RopeTargeting() {
     }
 
@@ -47,7 +53,7 @@ final class RopeTargeting {
      * ({@link RoundParticipants#ROLE_HOLDER}) who is still connected.
      * 进行中对局里存活、非旁观、非创造、非冤魂且拥有职业的在线玩家（{@link RoundParticipants#ROLE_HOLDER}）。
      */
-    static boolean isParticipant(@Nullable ServerPlayerEntity player) {
+    public static boolean isParticipant(@Nullable ServerPlayerEntity player) {
         return player != null && !player.isDisconnected() && !player.isRemoved()
                 && RoundParticipants.ROLE_HOLDER.test(player);
     }
@@ -65,7 +71,7 @@ final class RopeTargeting {
 
     /**
      * Whether something other than the strangle itself holds, hides or controls {@code user}; checked at the start and
-     * again every tick of a running strangle, where it is the "stunned / feared / item-locked by Natsume / controlled"
+     * again every tick of a running strangle, where it is the "stunned / feared / hypnotised by Natsume / controlled"
      * interrupt. It reads the Taser stun and the Raven landing hold directly rather than
      * {@code ControlExpertStun.isStunned}, which also answers true for the Rope's own hold. The
      * {@code sparkdlc:engineer_stunned} lock
@@ -73,13 +79,13 @@ final class RopeTargeting {
      * probe {@code RiftwalkerStatusProbes.isCaptureStunned}. The Taotie head daze ({@link TaotieHeadDaze#isDazed}) is
      * asked too since owner 2026-11-20 ("检查一下吧"): it had no seam the Rope could reach while the two lived in
      * different jars, so a strangler hit by a Taotie head now lets go like a Taser-stunned one.
-     * 是否有勒杀之外的机制持有、隐藏或控制着 {@code user}；开始时检查一次，勒杀进行中的每一刻再次检查，即「被眩晕 / 恐惧 / 夏目物品锁 / 控制」
+     * 是否有勒杀之外的机制持有、隐藏或控制着 {@code user}；开始时检查一次，勒杀进行中的每一刻再次检查，即「被眩晕 / 恐惧 / 被夏目催眠 / 控制」
      * 的打断条件。这里直接读取电击眩晕与黑羽鸦落地定身，而不读 {@code ControlExpertStun.isStunned}，后者对绳索自身的定身同样返回
      * true。{@code sparkdlc:engineer_stunned} 锁定（工程师捕捉装置与小丑时刻的全员定身共用该组件）通过已有的
      * 探针 {@code RiftwalkerStatusProbes.isCaptureStunned} 读取。自所有者 2026-11-20（「检查一下吧」）起也询问饕餮头颅眩晕
      * （{@link TaotieHeadDaze#isDazed}）：两者分属不同 jar 时绳索够不到它的接缝；如今被饕餮头颅击中的勒杀者会像被电击眩晕一样松手。
      */
-    static boolean isControlled(ServerPlayerEntity user) {
+    public static boolean isControlled(ServerPlayerEntity user) {
         ControlExpertStatusComponent stun = ControlExpertStatusComponent.KEY.get(user);
         KidnapperControlComponent kidnap = KidnapperControlComponent.KEY.get(user);
         return stun.isStunned()
@@ -97,7 +103,8 @@ final class RopeTargeting {
                 || SeekerInventoryRules.isInSession(user)
                 || user.getCameraEntity() != user
                 || isOutOfBody(user)
-                || isDuelist(user);
+                || isDuelist(user)
+                || NooseHold.isHeld(user);
     }
 
     /**
@@ -124,14 +131,15 @@ final class RopeTargeting {
      * What a strangled player must stay to remain in the grip; losing it mid-channel releases them.
      * 被勒者要保持被控制所必须满足的状态；引导中途不再满足即被放开。
      */
-    static boolean staysVictim(ServerPlayerEntity target) {
+    public static boolean staysVictim(ServerPlayerEntity target) {
         KidnapperControlComponent kidnap = KidnapperControlComponent.KEY.get(target);
         return isParticipant(target)
                 && !SparkTraitsApi.isLastEscapeActive(target)
                 && !SparkTraitsApi.isLastStandPending(target)
                 && !NoellesTaotieSeekerBridge.isSwallowed(target)
                 && !kidnap.isControlled()
-                && !isOutOfBody(target);
+                && !isOutOfBody(target)
+                && !NooseHold.isHeld(target);
     }
 
     /**

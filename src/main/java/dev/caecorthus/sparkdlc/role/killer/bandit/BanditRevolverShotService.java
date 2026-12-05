@@ -2,6 +2,9 @@ package dev.caecorthus.sparkdlc.role.killer.bandit;
 
 import dev.caecorthus.sparkdlc.entity.RealityAnchorHits;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.item.BanditRevolverItem;
@@ -31,13 +34,21 @@ import org.jetbrains.annotations.Nullable;
  * Server authority for {@code sparkdlc:bandit_revolver_shoot}. Same flow as the Serial Killer pistols
  * ({@link SerialPistolShotService}, itself a mirror of Wathe's {@code GunShootPayload.Receiver}): click, record,
  * ShouldPunishGunShooter custom punishment, killPlayer with DeathReasons.GUN, shot sound, muzzle flash, cooldown. On
- * top of it: the shooter must be a living Bandit holding the revolver in the main hand with a chambered round, the
- * reach and cooldown follow the fitted parts, the shot spends the first chambered round, and the long barrel and a
- * PS12B round each add one more kill attempt on a target the previous attempt left alive.
+ * top of it: the shooter must be alive in the round and hold the revolver in the main hand with a chambered round
+ * (whatever their role; owner 2026-11-30: use never reads the role), the reach and cooldown follow the fitted parts,
+ * the shot spends the first chambered round, and the long barrel and a PS12B round each let the shot break through one
+ * more shield layer (2026-12-03, mode parity: one attack with that pierce in both modes, no longer one kill attempt
+ * per extra hit).
  * 强盗改装左轮开火包的服务端权威处理。流程与连环杀手手枪相同（其本身复刻 Wathe 左轮接收器）：咔哒声、回放记录、
- * ShouldPunishGunShooter 自定义惩罚、以 GUN 死因击杀、枪声、枪口火光、冷却。在此之上：射手须为主手持改装左轮且已有上膛子弹的
- * 存活强盗；射程与冷却取决于所装配件；每枪消耗第一发上膛子弹；长枪管与 PS12B 各自在上一次判定未击杀目标时追加一次击杀判定。
+ * ShouldPunishGunShooter 自定义惩罚、以 GUN 死因击杀、枪声、枪口火光、冷却。在此之上：射手须在对局中存活、主手持改装左轮且
+ * 已有上膛子弹（不看身份；负责人 2026-11-30：使用从不读取身份）；射程与冷却取决于所装配件；每枪消耗第一发上膛子弹；
+ * 长枪管与 PS12B 各自让这一枪多击穿一层护盾（2026-12-03，模式互通：两种模式下都是带此穿透的一次攻击，不再是每次额外攻击一次击杀判定）。
  *
+ * <p>A shot at a player is one attack ({@link #shootAt}), which the one entry point lands: on the body-health pool
+ * (owner 2026-11-30) a body hit, elsewhere (health mode off, a bound Vendetta outside the round's living players) the
+ * kill.</p>
+ * <p>射向玩家的一枪是一次攻击（{@link #shootAt}），由唯一的入口让它落下：在部位血量池上（所有者 2026-11-30）是一次部位受击，
+ * 其他情况（血量模式关闭、不在对局存活玩家之列的被绑定复仇者）是击杀。</p>
  * <p>A shot refused by a shooter gate, the Last Escape trait or the faction core leaves no trace and keeps its round;
  * a target that fails the liveness or sight check turns the shot into a recorded miss that still spends the round.</p>
  * <p>被射手门槛、脱险词条或阵营核心拒绝的射击不留痕迹，也不消耗子弹；目标未通过存活或视线检查时按空枪
@@ -104,22 +115,7 @@ public final class BanditRevolverShotService {
         extra.putInt("hits", hits);
         GameRecordManager.recordItemUse(shooter, BanditRevolverService.itemId(), target, extra);
         if (target != null) {
-            ShouldPunishGunShooter.PunishResult punishResult =
-                    ShouldPunishGunShooter.EVENT.invoker().shouldPunish(shooter, target);
-            if (punishResult != null && punishResult.hasCustomPunishment()) {
-                Scheduler.schedule(punishResult::executeCustomPunishment,
-                        SerialPistolShotService.CUSTOM_PUNISHMENT_DELAY_TICKS);
-            }
-            for (int hit = 0; hit < hits; hit++) {
-                // An extra attack only lands on a target the previous one left alive (a spent vest, shield block or
-                // psycho armour); a dead target is never killed twice.
-                // 追加的攻击只打在上一次判定后仍存活的目标上（消耗掉的防弹衣、盾牌格挡或疯魔护甲）；已死亡的目标不会被击杀两次。
-                if (hit > 0 && !(GameFunctions.isPlayerPlayingAndAlive(target)
-                        && GameFunctions.isPlayerAliveAndSurvival(target))) {
-                    break;
-                }
-                GameFunctions.killPlayer(target, true, shooter, GameConstants.DeathReasons.GUN);
-            }
+            shootAt(shooter, target, state.barrelPart(), ammo);
         }
 
         world.playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(), WatheSounds.ITEM_REVOLVER_SHOOT,
@@ -134,13 +130,45 @@ public final class BanditRevolverShotService {
         }
     }
 
+    /**
+     * The shot at {@code target}, one attack in both modes (2026-12-03, mode parity): a hit of
+     * {@link BanditRevolverRules#shotDamage} on the part the shooter's look strikes, through the armour over it, from
+     * the shooter's eyes, breaking through one shield layer per extra attack of the shot
+     * ({@link BanditRevolverRules#shieldLayersPierced}: the long barrel and a PS12B round, {@link BanditRevolverRules#hits}
+     * less the first) instead of a second or third kill call, struck through {@code Attacks.strike} with the one kill
+     * call of the gun (a Saint's shot, which a creative holder may fire, stays off the pool there, as for every gun with
+     * Wathe's gun reason). The custom gun punishment is asked at the same point as before and declared as the attack's
+     * punishment: classic pays it with the shot, the pool only when the target really died of it, a later bleed-out
+     * included (owner 2026-11-30 and 2026-12-02).
+     * 射向 {@code target} 的一枪，两种模式下都是一次攻击（2026-12-03，模式互通）：对射手视线击中的部位造成
+     * {@link BanditRevolverRules#shotDamage} 的一击，经过该部位的护甲，来自射手的眼睛；这一枪的每次额外攻击不再是第二、第三次
+     * 击杀调用，而是让这一击多击穿一层护盾（{@link BanditRevolverRules#shieldLayersPierced}：长枪管与 PS12B 子弹，即
+     * {@link BanditRevolverRules#hits} 减去第一次），经 {@code Attacks.strike} 以枪唯一的击杀调用出手（创造模式持有者也能开出的
+     * 圣徒一枪在那里不进入血量池，与所有使用 Wathe 枪击死因的枪相同）。自定义枪击惩罚仍在原处询问，并声明为这次攻击的惩罚：
+     * 原模式随这一枪支付，血量池只在目标确实死于这一枪时支付，包括之后的流血致死（所有者 2026-11-30 与 2026-12-02）。
+     */
+    private static void shootAt(ServerPlayerEntity shooter, ServerPlayerEntity target,
+                                @Nullable BanditAttachment barrel, @Nullable BanditAmmo ammo) {
+        ShouldPunishGunShooter.PunishResult punishResult =
+                ShouldPunishGunShooter.EVENT.invoker().shouldPunish(shooter, target);
+        BodyHit.Builder shot = GunBodyShot.onLook(shooter, target, GameConstants.DeathReasons.GUN,
+                        BanditRevolverRules.shotDamage(ammo), true)
+                .piercing(BanditRevolverRules.shieldLayersPierced(barrel, ammo));
+        if (punishResult != null && punishResult.hasCustomPunishment()) {
+            shot.punishment(() -> Scheduler.schedule(punishResult::executeCustomPunishment,
+                    SerialPistolShotService.CUSTOM_PUNISHMENT_DELAY_TICKS));
+        }
+        Attacks.strike(shot.build(),
+                () -> GameFunctions.killPlayer(target, true, shooter, GameConstants.DeathReasons.GUN));
+    }
+
     /** The main-hand revolver when the shooter may fire it now, else null. / 射手此刻可开火时返回主手的改装左轮，否则 null。 */
     private static @Nullable ItemStack authorizedRevolver(ServerPlayerEntity shooter) {
         if (shooter.isSpectator()) {
             return null;
         }
-        if (!shooter.isCreative() && !(GameFunctions.isPlayerPlayingAndAlive(shooter)
-                && BanditRevolverService.isBandit(shooter))) {
+        // No role test: whoever holds the revolver fires it (owner 2026-11-30). / 不判断身份：谁持有谁能开火（负责人 2026-11-30）。
+        if (!shooter.isCreative() && !GameFunctions.isPlayerPlayingAndAlive(shooter)) {
             return null;
         }
         ItemStack stack = shooter.getMainHandStack();

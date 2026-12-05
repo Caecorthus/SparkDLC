@@ -30,15 +30,21 @@ import net.minecraft.world.World;
  * Places a ghost trigger on the targeted support surface. The placed trigger is invisible and spends itself when an
  * eligible player walks into it; nothing is returned. The item icon is used by the shop and the held stack only.
  * <ul>
- *   <li>Server authority: the shared Specter caster gate ({@link SpecterRules#mayCast}: exactly ACTIVE round, raw
- *       Specter, alive and playing, not swallowed/held/silenced/role-skill blocked), then the Grand Witch Fear check.
+ *   <li>Server authority: the item's own gate ({@link SpecterRules#mayPlaceGhostTrigger}: exactly ACTIVE round,
+ *       alive and playing, not swallowed/held/silenced/role-skill blocked), then the Grand Witch Fear check.
  *       A refused use consumes nothing; outside an ACTIVE round the stack is never spent.</li>
+ *   <li>Owner 2026-11-30: use never reads the role. Whoever holds a trigger can place it, and the placed trigger
+ *       drains sanity, grants cowardice and shows the visage for any placer. Only the skill-one mark on the victim
+ *       stays with a placer who is a Specter ({@code SpecterSkillService.markFromTrigger}), because the mark and its
+ *       shriek are the Specter's skill.</li>
  *   <li>Placement: a free support surface within 2 blocks below the hit point whose box is empty, and never a block
  *       that already holds a ghost trigger (no stacking). The client applies the same geometry to decide its swing.</li>
  * </ul>
  * 在瞄准的支撑面放置鬼魂触发器。放置后的触发器隐形，符合条件的玩家走进判定框即消耗，不返还物品；物品贴图只用于商店与手持物品堆。
- * 服务端权威：先过幽魂共用施放者门槛（{@link SpecterRules#mayCast}：对局恰为 ACTIVE、真实职业为幽魂、存活且参与对局、
+ * 服务端权威：先过物品自己的门槛（{@link SpecterRules#mayPlaceGhostTrigger}：对局恰为 ACTIVE、存活且参与对局、
  * 未被吞下/控制/沉默/封锁职业技能），再检查大魔女恐惧；被拒绝的使用不消耗任何东西，非 ACTIVE 回合绝不消耗物品。
+ * 所有者 2026-11-30：使用不再读取身份。谁持有触发器谁就能放置，放置后的触发器对任何放置者都会扣理智、给予怯懦并显示幻影。
+ * 只有对踩中者的技能一标记仍限于身为幽魂的放置者（{@code SpecterSkillService.markFromTrigger}），因为标记与尖啸是幽魂的技能。
  * 放置：命中点下方 2 格内判定框为空的支撑面，且该方块上不能已有鬼魂触发器（不可叠放）；客户端用相同的几何判定决定是否挥手。
  */
 public final class GhostTriggerItem extends Item {
@@ -73,7 +79,7 @@ public final class GhostTriggerItem extends Item {
                     ? TypedActionResult.success(stack, true)
                     : TypedActionResult.pass(stack);
         }
-        if (!(user instanceof ServerPlayerEntity caster) || !SpecterRules.mayCast(caster)) {
+        if (!(user instanceof ServerPlayerEntity caster) || !SpecterRules.mayPlaceGhostTrigger(caster)) {
             return TypedActionResult.fail(stack);
         }
         if (GrandWitchFearService.denyRoleSkillIfFeared(caster)) {
@@ -102,15 +108,15 @@ public final class GhostTriggerItem extends Item {
     }
 
     /**
-     * Side-neutral subset of {@link SpecterRules#mayCast} the client can read (ACTIVE round, raw Specter, alive and
-     * playing, not spectating or swallowed), so a doomed use does not swing.
-     * 客户端可读取的 {@link SpecterRules#mayCast} 两端通用子集（ACTIVE 回合、真实职业为幽魂、存活且参与对局、非旁观且未被吞下），
-     * 使注定失败的使用不挥手。
+     * Side-neutral subset of {@link SpecterRules#mayPlaceGhostTrigger} the client can read (ACTIVE round, alive and
+     * playing, not spectating or swallowed), so a doomed use does not swing. Like the server gate it does not ask the
+     * role (owner 2026-11-30).
+     * 客户端可读取的 {@link SpecterRules#mayPlaceGhostTrigger} 两端通用子集（ACTIVE 回合、存活且参与对局、非旁观且未被吞下），
+     * 使注定失败的使用不挥手。与服务端门槛一样不询问身份（所有者 2026-11-30）。
      */
     private static boolean mayPlausiblyPlace(World world, PlayerEntity user) {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                && SpecterRules.isSpecter(game.getRole(user))
                 && GameFunctions.isPlayerPlayingAndAlive(user)
                 && !GameFunctions.isPlayerSpectatingOrCreative(user)
                 && !NoellesTaotieSeekerBridge.isSwallowed(user);

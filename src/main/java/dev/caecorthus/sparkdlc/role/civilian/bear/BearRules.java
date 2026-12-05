@@ -51,6 +51,16 @@ public final class BearRules {
     public static final int PRICE_EARPLUGS = 50;
     public static final int PRICE_SMOKE_ROUND = 75;
     public static final int RYS_T_STOCK = 1;
+    /**
+     * The Rys-T's vanilla head armour and toughness (its attribute modifiers, owner 2026-12-01; the body-health pool
+     * reads them as the head's base values) and its durability (owner 2026-11-30). The ricochet does not depend on
+     * either.
+     * Rys-T 的原版头部护甲与韧性（其属性修饰符，所有者 2026-12-01；部位血量池把它们读作头部的基础值）及其耐久
+     * （所有者 2026-11-30）。跳弹与两者均无关。
+     */
+    public static final float RYS_T_ARMOR = 2.5F;
+    public static final float RYS_T_TOUGHNESS = 2.0F;
+    public static final int RYS_T_DURABILITY = 70;
     public static final int EARPLUGS_STOCK = 1;
 
     // ---- M32A1 launcher (G3, G4, D8) ----
@@ -66,6 +76,12 @@ public final class BearRules {
     // ---- Rys-T helmet (H1-H8, D4) ----
     public static final float RICOCHET_CHANCE = 0.25F;
     public static final int MAX_VISOR_CRACKS = 8;
+    /**
+     * Health mode (owner, 2026-11-30): the share of a hit's head damage that lands when the helmet deflects it, before
+     * armour (the helmet's own armour then applies as usual). / 血量模式（所有者，2026-11-30）：头盔弹开时，一次受击的头部伤害
+     * 在计算护甲之前落下的比例（之后照常计算头盔自身的护甲）。
+     */
+    public static final float RICOCHET_HEAD_SHARE = 0.1F;
 
     // ---- Hearing (H7, E2: additive volume factors, never range) ----
     public static final float HEARING_HELMET = -0.75F;

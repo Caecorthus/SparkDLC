@@ -46,6 +46,14 @@ import java.util.UUID;
  *
  * <p>物品右键、商店、开局发放、死亡奖励、枪惩罚豁免和语音插件都只调用这里的公共方法。
  * 这样所有职业校验和“只奖励一份”的边界条件集中维护，避免后续改某个入口时漏掉另一条入口。</p>
+ *
+ * <p>Owner 2026-11-30: use never reads the role. Whoever holds the Morph Reagent can sample and mark, and whoever
+ * holds the Morph Remote triggers the marks that player placed; a mark is keyed by its marker's UUID and lives on the
+ * marked player, so the disguise starts, runs and ends the same for any holder. The shop entry, the starting remote
+ * and the 30 / 60 coin bounty for killing while self-morphed stay with the Morphling.
+ * 所有者 2026-11-30：使用不再读取身份。谁持有变形试剂谁就能采样与标记，谁持有变形遥控谁就能触发自己放下的标记；标记按
+ * 标记者 UUID 记在被标记玩家身上，因此伪装的开始、持续与结束对任何持有者都一样。商店条目、开局遥控器以及自我变形期间击杀的
+ * 30 / 60 金币赏金仍归变形怪。</p>
  */
 public final class MorphlingService {
     /**
@@ -91,7 +99,7 @@ public final class MorphlingService {
             ItemStack stack,
             @Nullable Entity explicitTarget
     ) {
-        if (!canUseMorphlingItem(morphling)) {
+        if (!canUseMorphItem(morphling)) {
             return TypedActionResult.fail(stack);
         }
 
@@ -145,7 +153,7 @@ public final class MorphlingService {
     }
 
     public static TypedActionResult<ItemStack> useDevice(ServerPlayerEntity morphling, ItemStack stack) {
-        if (!canUseMorphlingItem(morphling)) {
+        if (!canUseMorphItem(morphling)) {
             return TypedActionResult.fail(stack);
         }
 
@@ -223,10 +231,13 @@ public final class MorphlingService {
         return getSample(stack).map(SampleData::name).orElse("");
     }
 
-    private static boolean canUseMorphlingItem(ServerPlayerEntity player) {
-        GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
-        return MorphlingRules.isMorphling(game.getRole(player))
-                && GameFunctions.isPlayerPlayingAndAlive(player)
+    /**
+     * The one gate of the Morph Reagent and the Morph Remote: a living player in the round, whatever the role
+     * (owner 2026-11-30: use never reads the role).
+     * 变形试剂与变形遥控共用的唯一门槛：对局中存活的玩家，不论身份（所有者 2026-11-30：使用不再读取身份）。
+     */
+    private static boolean canUseMorphItem(ServerPlayerEntity player) {
+        return GameFunctions.isPlayerPlayingAndAlive(player)
                 && GameFunctions.isPlayerAliveAndSurvival(player);
     }
 
@@ -334,7 +345,12 @@ public final class MorphlingService {
         }
 
         ServerPlayerEntity marker = activePlayer.getServer().getPlayerManager().getPlayer(markerUuid);
-        if (marker != null && GameFunctions.isPlayerPlayingAndAlive(marker)) {
+        // The bounty is the Morphling's economy, like the self-morph bounty: another role that marks with a looted
+        // reagent gets the morph, not the coins (owner 2026-11-30: the item works for any holder, the role keeps its pay).
+        // 这笔奖励属于变形者的经济，与自我变形击杀奖励相同：其他身份用捡来的试剂标记只得到变形效果，得不到金币
+        // （所有者 2026-11-30：物品谁持有谁能用，报酬仍归该身份）。
+        if (marker != null && GameFunctions.isPlayerPlayingAndAlive(marker)
+                && MorphlingRules.isMorphling(GameWorldComponent.KEY.get(marker.getWorld()).getRole(marker))) {
             PlayerShopComponent.KEY.get(marker).addToBalance(MorphlingRules.OTHER_MARK_EVENT_REWARD);
         }
     }

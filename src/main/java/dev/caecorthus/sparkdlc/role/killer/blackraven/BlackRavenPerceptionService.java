@@ -42,10 +42,13 @@ public final class BlackRavenPerceptionService {
         UUID currentMatch = BlackRavenMatch.currentId();
         Role role = GameWorldComponent.KEY.get(player.getServerWorld()).getRole(player);
         if (!component.isActive()) {
+            // State left over from another match is dropped with the kit; inside its own match the record stays
+            // whatever the role is now (owner 2026-12-01: the ledger's pages follow the holder, not the role).
+            // 其他对局遗留的状态连同装备一并清除；在原对局内，无论现在是什么职业都保留记录（所有者 2026-12-01：
+            // 感知册的册页跟随持有者，而不是职业）。
             if (component.hasRoundState() && !BlackRavenRules.shouldPreservePerceptionRoundState(
                     component.matchId(),
-                    currentMatch,
-                    BlackRavenRules.isBlackRaven(role)
+                    currentMatch
             )) {
                 clearForRoleLossOrDeath(player);
                 BlackRavenLoadoutService.removeOwnedItems(player);
@@ -55,9 +58,13 @@ public final class BlackRavenPerceptionService {
             return;
         }
         if (currentMatch == null || !currentMatch.equals(component.matchId())
-                || !BlackRavenRules.isBlackRaven(role)
                 || !GameFunctions.isPlayerPlayingAndAlive(player)) {
             forceEnd(player, component, true);
+            return;
+        }
+        if (!BlackRavenRules.isBlackRaven(role)) {
+            // The window is the role's skill; what it already recorded stays. / 感知窗口是职业的技能；已记录的内容保留。
+            forceEnd(player, component, false);
             return;
         }
 
@@ -114,6 +121,15 @@ public final class BlackRavenPerceptionService {
         WitchPlayerComponent witch = WitchPlayerComponent.KEY.get(player);
         witch.clearDeferredCooldownState();
         witch.sync();
+    }
+
+    /**
+     * Role loss inside the match: the running window ends and its blindness and deferred cooldown go, but the
+     * completed snapshots stay as the pages of the ledger the player keeps.
+     * 对局内失去职业：结束进行中的窗口并移除其失明与延迟冷却，但已完成的快照保留，作为玩家所保留感知册的册页。
+     */
+    public static void endForRoleLoss(ServerPlayerEntity player) {
+        forceEnd(player, BlackRavenPerceptionPlayerComponent.KEY.get(player), false);
     }
 
     public static void cancelForDisconnect(ServerPlayerEntity player) {

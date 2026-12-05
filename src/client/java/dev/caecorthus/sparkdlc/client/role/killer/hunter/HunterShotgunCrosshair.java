@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.killer.hunter;
 
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeTargetOcclusion;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.mixin.cooldown.ItemCooldownEntryAccessor;
 import dev.caecorthus.sparkdlc.mixin.cooldown.ItemCooldownManagerAccessor;
 import dev.caecorthus.sparkdlc.role.killer.hunter.DoubleBarrelShotgunItem;
@@ -107,11 +108,11 @@ public final class HunterShotgunCrosshair {
     }
 
     /**
-     * Next-shot rays ({@link DoubleBarrelShotgunItem#shotAims}, block-clipped) that enter a visible player or a live
-     * Magician puppet, both boxes grown like the shotgun pick. Puppets are tested on every ray, as the server does
-     * ({@code MagicianPuppetHits}).
-     * 下一发射线（{@link DoubleBarrelShotgunItem#shotAims}，按方块截断）中进入可见玩家或存活魔术师皮套的条数，两者箱体都与
-     * 猎枪选取同样扩大。与服务端（{@code MagicianPuppetHits}）一样，每条射线都检查皮套。
+     * Next-shot rays ({@link DoubleBarrelShotgunItem#shotAims}, block-clipped) that enter a visible player (its
+     * {@link PlayerHitVolumes#current} volumes) or a live Magician puppet, both grown like the shotgun pick. Puppets are
+     * tested on every ray, as the server does ({@code MagicianPuppetHits}).
+     * 下一发射线（{@link DoubleBarrelShotgunItem#shotAims}，按方块截断）中进入可见玩家（其 {@link PlayerHitVolumes#current}
+     * 体积）或存活魔术师皮套的条数，两者都与猎枪选取同样扩大。与服务端（{@code MagicianPuppetHits}）一样，每条射线都检查皮套。
      */
     private static int raysOnTarget(ClientPlayerEntity player, ItemStack stack) {
         List<DoubleBarrelShotgunItem.Aim> aims = DoubleBarrelShotgunItem.shotAims(player, stack);
@@ -121,7 +122,11 @@ public final class HunterShotgunCrosshair {
         Predicate<Entity> shown = SmokeTargetOcclusion.shownTo(player);
         for (AbstractClientPlayerEntity candidate : player.clientWorld.getPlayers()) {
             if (candidate != player && isVisibleCandidate(candidate) && shown.test(candidate)) {
-                targets.add(candidate.getBoundingBox().expand(PLAYER_BOX_EXPANSION));
+                // The volumes the server pick sweeps (PlayerHitVolumes: the body-part boxes with health mode on).
+                // 服务端选取所扫掠的体积（PlayerHitVolumes：健康模式开启时为身体部位箱体）。
+                for (Box volume : PlayerHitVolumes.current(candidate)) {
+                    targets.add(volume.expand(PLAYER_BOX_EXPANSION));
+                }
             }
         }
         Box reach = new Box(player.getEyePos(), player.getEyePos());

@@ -11,9 +11,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * A serial pistol never becomes an item entity, whatever the drop path (vanilla death drops, screen-close cursor
- * returns, server code). A refused copy is simply gone: the pistols exist only during psycho and are never re-granted.
+ * returns, server code). A refused copy is simply gone: the pistols are handed out only at the start of psycho and are never re-granted.
  * 连环手枪无论经由何种丢弃路径（原版死亡掉落、关闭界面退回光标物品、服务端代码）都不会变成掉落物。
- * 被拒绝的副本直接消失：手枪只在疯魔期间存在，也不会补发。
+ * 被拒绝的副本直接消失：手枪只在疯魔开始时发放，也不会补发。
  */
 @Mixin(PlayerEntity.class)
 public abstract class SerialPistolDropGuardMixin {

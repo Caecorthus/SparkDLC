@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit;
 
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
@@ -282,9 +283,11 @@ public final class BlackRavenCrowHits {
     /**
      * Server look-ray picks that see players only (the Ninja Knife, a Magician puppet's replayed revolver or
      * knife): a crow strictly nearer on the attacker's block-clipped look ray of {@code range} than the player pick
-     * {@code current} becomes the victim (its substituted owner, lag-compensated volumes), else null.
+     * {@code current} (measured on its hit volumes, {@link #pickDistanceSquared}) becomes the victim (its substituted
+     * owner, lag-compensated volumes), else null.
      * 只识别玩家的服务端视线选取（忍者刀、魔术师皮套回放的左轮或刀）：在攻击者按方块截断、长 {@code range} 的视线上
-     * 严格近于玩家选取 {@code current} 的乌鸦成为受害者（返回被替身的主人，延迟补偿体积），否则为 null。
+     * 严格近于玩家选取 {@code current}（按其命中体积量取，{@link #pickDistanceSquared}）的乌鸦成为受害者（返回被替身的主人，
+     * 延迟补偿体积），否则为 null。
      */
     public static @Nullable ServerPlayerEntity nearerOnLook(ServerPlayerEntity attacker, @Nullable Entity current,
                                                             double range) {
@@ -295,7 +298,7 @@ public final class BlackRavenCrowHits {
         Vec3d end = BlackRavenCrowTargets.clipToBlocks(attacker.getWorld(), start,
                 start.add(attacker.getRotationVec(1.0F).multiply(range)), attacker);
         double beat = current == null ? Double.POSITIVE_INFINITY
-                : boxDistanceSquared(start, end, current.getBoundingBox());
+                : pickDistanceSquared(start, end, current);
         BlackRavenCrowTargets.RayHit hit = BlackRavenCrowTargets.nearestOnRay(attacker, start, end, 0.0, beat);
         return hit == null ? null : BlackRavenCrowTargets.substitute(hit.target());
     }
@@ -346,12 +349,12 @@ public final class BlackRavenCrowHits {
     }
 
     /**
-     * Sniper M1903A4 single rewound eye ray (server, on bow release), before the puppet and device steps: exactly the
+     * Sniper M1903A4 single rewound eye ray (server, when it fires), before the puppet and device steps: exactly the
      * shotgun's centre-ray query ({@link #onShotgunFired}) for the round's block-clipped ray, with the rifle's player
      * margin as {@code growth}. A crow nearer than {@code aimed}, every puppet and every breakable device takes the
      * round; its owner is substituted and the caller kills it through its own player path, so the outcome is the
      * owner's real kill. Null when no crow is first.
-     * 狙击手 M1903A4 的单条回溯眼睛射线（服务端，松开蓄力时），在皮套与设备步骤之前：对子弹按方块截断的射线执行与猎枪中心
+     * 狙击手 M1903A4 的单条回溯眼睛射线（服务端，开火时），在皮套与设备步骤之前：对子弹按方块截断的射线执行与猎枪中心
      * 射线完全相同的查询（{@link #onShotgunFired}），{@code growth} 取步枪的玩家余量。比 {@code aimed}、所有皮套与所有可打坏
      * 设备都更近的乌鸦承受子弹；其主人被替身，调用方经自身玩家路径击杀，因此结果就是对主人的真实击杀。没有乌鸦在最前时为 null。
      */
@@ -616,14 +619,14 @@ public final class BlackRavenCrowHits {
     /**
      * Wathe grenade, after its collision exploded ({@code BlackRavenCrowGrenadeMixin}): the crow pass of the blast,
      * separate from Wathe's player loop (which {@code GrenadeBlastMixin} refilters by each player's own box, so a
-     * crow's owner whose body is elsewhere could never die there). {@link #onBlast} with the grenade's 3-block sphere
+     * crow's owner whose body is elsewhere could never die there). {@link #onBlast} with the grenade's 5-block sphere
      * around its box centre and the shared blast cover from it, {@code wathe:grenade}, the online thrower credited and
      * the whole pass inside the thrower's Judge attribution ({@code responsible}, the projectile's owner UUID, even
      * offline).
      * Owners in {@code attempted} (the loop already tried to kill their body) are skipped, so one grenade never hits a
      * Black Raven twice; dead owners have no live crow. Returns how many crows were hit.
      * Wathe 手雷在碰撞爆炸之后（{@code BlackRavenCrowGrenadeMixin}）：独立于 Wathe 玩家循环的乌鸦扫描（{@code GrenadeBlastMixin} 会按每名玩家
-     * 自身箱体重新筛选该循环，本体在别处的乌鸦主人在那里永远死不了）。以手雷箱体中心 3 格球体与共用爆炸遮挡判定调用 {@link #onBlast}，
+     * 自身箱体重新筛选该循环，本体在别处的乌鸦主人在那里永远死不了）。以手雷箱体中心 5 格球体与共用爆炸遮挡判定调用 {@link #onBlast}，
      * {@code wathe:grenade}，记在在线投掷者名下，整个扫描在投掷者的审判官归因内执行（{@code responsible}，投射物主人 UUID，离线亦可）。
      * 跳过 {@code attempted} 中的主人（循环已尝试击杀其本体），因此一颗手雷永远不会两次命中同一黑羽鸦；已死亡的主人没有存活乌鸦。
      * 返回被命中的乌鸦数量。
@@ -735,6 +738,23 @@ public final class BlackRavenCrowHits {
     }
 
     // ---- Internal / 内部 ----
+
+    /**
+     * Ray entry into the pick {@code current}, or its plain distance when the ray starts inside or skims it. A player
+     * is measured on its hit volumes ({@link PlayerHitVolumes}: the vanilla box, or with health mode on the body-part
+     * boxes, which the look pick itself went through), so an arm or a lying body the pick hit outside the vanilla box
+     * is not measured as farther than it is and never loses its hit to a crow behind it; any other entity on its box.
+     * 射线进入选取结果 {@code current} 的平方距离；射线起点在内或只擦过时取其直线距离。玩家按其命中体积量取
+     * （{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为身体部位箱体，视线选取本身也经由它们），因此选取命中的、伸出原版
+     * 碰撞箱的手臂或躺倒身体不会被量得更远，其命中也绝不会被身后的乌鸦抢走；其他实体按其碰撞箱量取。
+     */
+    private static double pickDistanceSquared(Vec3d start, Vec3d end, Entity current) {
+        if (!(current instanceof PlayerEntity player)) {
+            return boxDistanceSquared(start, end, current.getBoundingBox());
+        }
+        double entry = PlayerHitVolumes.entrySquared(player, start, end, 0.0);
+        return entry >= 0.0 ? entry : PlayerHitVolumes.squaredDistanceTo(player, start, 0.0);
+    }
 
     /** Ray entry into a box, or its plain distance when the ray starts inside or skims it. / 射线进入箱体的平方距离。 */
     private static double boxDistanceSquared(Vec3d start, Vec3d end, Box box) {

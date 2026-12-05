@@ -1,7 +1,10 @@
 package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 
 import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.cooldown.api.AdminCooldownClear;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.condition.WoundFacts;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -82,6 +85,12 @@ public final class DualFacedWeapons {
     }
 
     private static final ThreadLocal<Attack> CURRENT = new ThreadLocal<>();
+    /**
+     * The pool wounds the Dancer's gun or blade dealt, judged at the hit ({@link #dancerAttack}), so that their later
+     * bleed-out is the same non-lethal attack ({@link #dancerWoundBledOut}). / 独舞者的枪或刀在血量池上造成的伤口，在命中时
+     * 判定（{@link #dancerAttack}），使其之后的流血致死仍是同一次非致死攻击（{@link #dancerWoundBledOut}）。
+     */
+    private static @Nullable WoundFacts<Boolean> dancerWounds;
 
     private DualFacedWeapons() {}
 
@@ -118,6 +127,17 @@ public final class DualFacedWeapons {
                 && DualFacedRoles.is(GameWorldComponent.KEY.get(user.getWorld()).getRole(user), DualFacedRoles.DANCER));
     }
 
+    /**
+     * Whether a kill with {@code stack} skips the native item cooldown ({@link #skipsNativeCooldown}): the Oath
+     * weapons, which keep their own timer, and the Dancer blade. Reads the stack only; the knife's stance is priced
+     * from it ({@code item.knife.WatheKnife}).
+     * 用 {@code stack} 击杀时是否跳过原生物品冷却（{@link #skipsNativeCooldown}）：影誓武器（使用自己的计时）与舞者之刃。只读取
+     * 物品堆；小刀的架势据此计价（{@code item.knife.WatheKnife}）。
+     */
+    public static boolean killSkipsNativeCooldown(ItemStack stack) {
+        return Weapon.DANCER_BLADE.matches(stack) || Weapon.OATH_BLADE.matches(stack) || Weapon.OATH_GUN.matches(stack);
+    }
+
     public static boolean skipsNativeCooldown(ItemCooldownManager manager, Item item) {
         Attack attack = CURRENT.get();
         return attack != null && attack.weapon.item == item && attack.actor.getItemCooldownManager() == manager
@@ -137,6 +157,10 @@ public final class DualFacedWeapons {
     }
 
     public static void register() {
+        // A wound listener only records; its place among the wound listeners does not matter.
+        // 伤口监听器只做记录；它在伤口监听器中的位置无关紧要。
+        dancerWounds = WoundFacts.register(hit -> dancerAttack(hit.killer(), hit.victim(), hit.deathReason())
+                ? Boolean.TRUE : null);
         AdminCooldownClear.registerBeforeRemove((player, item) -> {
             if ((item == WatheItems.REVOLVER || item == WatheItems.KNIFE)
                     && DualFacedRoles.isOathRole(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))) {
@@ -259,5 +283,22 @@ public final class DualFacedWeapons {
         return attack != null && attack.actor == actor && actor != victim && attack.targetId == victim.getId()
                 && ((attack.weapon == Weapon.DANCER_GUN && GameConstants.DeathReasons.GUN.equals(reason))
                 || (attack.weapon == Weapon.DANCER_BLADE && GameConstants.DeathReasons.KNIFE.equals(reason)));
+    }
+
+    /**
+     * Inside a kill of {@code victim} by {@code reason}: whether it is the later death (a bleed-out) of a wound
+     * {@code actor}'s Dancer gun or blade dealt on the pool, which the death cause credits to {@code actor} (owner
+     * ruling 5, 2026-12-03: a bleed-out is the attack of the weapon that wounded, so the Dancer's non-lethal weapon
+     * stays non-lethal when its wound bleeds out).
+     * 在以 {@code reason} 击杀 {@code victim} 的过程中：这是否是 {@code actor} 的独舞者之枪或之刃在血量池上造成的伤口之后的死亡
+     * （流血致死），且死因记在 {@code actor} 名下（所有者裁决 5，2026-12-03：流血致死是造成伤口的武器的攻击，因此独舞者的非致死
+     * 武器在其伤口流血致死时仍不致死）。
+     */
+    public static boolean dancerWoundBledOut(@Nullable ServerPlayerEntity actor, ServerPlayerEntity victim,
+                                             Identifier reason) {
+        WoundFacts<Boolean> wounds = dancerWounds;
+        if (actor == null || actor == victim || wounds == null) return false;
+        DeathCause cause = DeathCause.of(victim, reason);
+        return cause.attacker() == actor && Boolean.TRUE.equals(wounds.atAttack(victim, cause));
     }
 }

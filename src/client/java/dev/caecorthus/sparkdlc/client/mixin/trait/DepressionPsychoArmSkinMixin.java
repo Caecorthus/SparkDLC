@@ -15,8 +15,13 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 /**
  * Re-applies the Depression arm texture after Wathe's default psycho arm override.
  * 在 wathe 默认疯魔手臂覆盖之后，再把抑郁手臂贴图切回抑郁词条自己的贴图。
+ *
+ * <p>Wathe's arm override is a ModifyVariable on the same STORE in renderArm (priority 1000). Several ModifyVariables
+ * on one STORE run in ascending priority, so this one needs a priority above 1000 to have the last word.
+ * <p>Wathe 的手臂覆盖是 renderArm 中同一 STORE 上的 ModifyVariable（优先级 1000）。同一 STORE 上的多个 ModifyVariable
+ * 按优先级从低到高执行，因此这里的优先级必须高于 1000 才能最后生效。
  */
-@Mixin(value = PlayerEntityRenderer.class, priority = 500)
+@Mixin(value = PlayerEntityRenderer.class, priority = 1500)
 public abstract class DepressionPsychoArmSkinMixin {
     @ModifyVariable(method = "renderArm", at = @At("STORE"), ordinal = 0)
     private Identifier sparkdlc$depressionPsychoArmTextureAfterWathe(Identifier skinTexture) {

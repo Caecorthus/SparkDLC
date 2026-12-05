@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.block.CircuitBreakerBlock;
 import dev.caecorthus.sparkdlc.block.JunctionBoxBlock;
+import dev.caecorthus.sparkdlc.economy.KillerActionRewardService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
@@ -327,7 +328,7 @@ public final class SabotageService {
      */
     public static void handleTrigger(ServerPlayerEntity player, int typeWire) {
         SabotageType type = SabotageType.byWire(typeWire);
-        if (type == null || !SabotageAccess.canUse(player) || !TabletAccess.hasTabletInHotbar(player)) {
+        if (type == null || !SabotageAccess.canUse(player) || !TabletAccess.carriesTablet(player)) {
             return;
         }
         if (!SabotageAccess.canTrigger(player)) {
@@ -372,6 +373,7 @@ public final class SabotageService {
         }
         sabotage.log(now, SabotageWorldComponent.LogKind.TRIGGERED, player.getUuid(), player.getGameProfile().getName(),
                 type);
+        KillerActionRewardService.onSabotageTriggered(player);
         markStatusDirty(world);
         TabletStateService.syncToTabletHolders(world);
     }
@@ -448,7 +450,7 @@ public final class SabotageService {
         boolean resyncTimer = false;
         for (ServerPlayerEntity player : world.getPlayers()) {
             SabotageStatusS2CPacket status = new SabotageStatusS2CPacket(lightsOut, lightsOut ? outage.id() : 0,
-                    lightsOut ? outage.mode().wire() : 0, sabotage.isMapReady() && SabotageAccess.canPryOrHack(player),
+                    lightsOut ? outage.mode().wire() : 0, sabotage.isMapReady() && SabotageAccess.canHack(player),
                     EnginePhase.wireOf(enginePhase), engineTriggeredAt, engineUnits,
                     economyBoosted && EngineEconomy.isEligible(player));
             SabotageStatusS2CPacket previous = SENT_STATUS.get(player.getUuid());

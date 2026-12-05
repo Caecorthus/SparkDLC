@@ -3,6 +3,9 @@ package dev.caecorthus.sparkdlc.trait.civilian.depression;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.condition.WoundFacts;
 import dev.caecorthus.sparkdlc.trait.effective.death.EffectiveDeathConsequenceRules;
 import dev.caecorthus.sparkdlc.mixin.cooldown.ItemCooldownEntryAccessor;
 import dev.caecorthus.sparkdlc.mixin.cooldown.ItemCooldownManagerAccessor;
@@ -40,10 +43,12 @@ public final class DepressionFakeKillCooldowns {
     public static final int COOLDOWN_PERCENT = 20;
     private static final Identifier FLUSH_PHASE = SparkDLC.id("depression_fake_kill_cooldowns");
     /**
-     * Weapons whose cooldown started before a tick-time kill (thrown, marked, pushed or injected earlier), by death reason.
+     * Weapons whose cooldown started before a tick-time kill (thrown, marked, pushed or injected earlier), by death reason
+     * (the death cause's weapon: for a bleed-out, the reason of the hit that wounded, when the wound's item is unknown).
      * Wathe grenades, Niko repeat shots and fire-poker falls name their weapon through {@link #withWeaponHint};
      * a fall alone names nothing, since Wathe credits any last attacker.
-     * tick 中发生的击杀所对应、冷却更早就已开始的武器（投掷、标记、推击或注射），按死亡原因查找；
+     * tick 中发生的击杀所对应、冷却更早就已开始的武器（投掷、标记、推击或注射），按死亡原因查找（死因的武器：流血致死在伤口的物品
+     * 未知时，取造成伤口那一击的死因）；
      * Wathe 手雷、Niko 连射和烧火棍坠车通过 {@link #withWeaponHint} 直接指明武器；
      * 单纯坠车不指明武器，因为 Wathe 会把任意最后攻击者记为凶手。
      * The weapons are the mod's own items, read through their getters when a kill is handled (this map is built at
@@ -74,6 +79,13 @@ public final class DepressionFakeKillCooldowns {
     private static long phase;
     private static int taskDepth;
     private static boolean registered;
+    /**
+     * The weapon item of each wound on the pool, judged when it was dealt ({@link #weaponAtWound}), for a kill that
+     * comes later than its attack (a bleed-out): the hand that wounded is long empty or busy by then.
+     * 血量池上每处伤口的武器物品，在伤口落下时判定（{@link #weaponAtWound}），供晚于其攻击的击杀（流血致死）使用：届时造成伤口
+     * 的那只手早已空了或在做别的事。
+     */
+    private static @Nullable WoundFacts<Item> woundWeapons;
 
     private DepressionFakeKillCooldowns() {
     }
@@ -83,6 +95,9 @@ public final class DepressionFakeKillCooldowns {
             return;
         }
         registered = true;
+        // A wound listener only records; its place among the wound listeners does not matter.
+        // 伤口监听器只做记录；它在伤口监听器中的位置无关紧要。
+        woundWeapons = WoundFacts.register(DepressionFakeKillCooldowns::weaponAtWound);
         ServerTickEvents.START_SERVER_TICK.register(server -> phase++);
         // After every default-phase listener, so END-tick kills (e.g. role dashes) are applied in the same tick.
         // 排在所有默认阶段监听之后，使 END tick 中的击杀（如职业冲刺）在同一 tick 内生效。
@@ -171,29 +186,80 @@ public final class DepressionFakeKillCooldowns {
         }
     }
 
+    /**
+     * Called inside the kill ({@code KillPlayer.BEFORE}). The death is judged by its cause ({@link DeathCause}): a
+     * bleed-out is the kill of the weapon that wounded, whose item is the one the wound was dealt with.
+     * 在击杀之内调用（{@code KillPlayer.BEFORE}）。按死因评判这次死亡（{@link DeathCause}）：流血致死是造成伤口的武器的击杀，其物品
+     * 就是落下那处伤口时所用的物品。
+     */
     public static void onFakeDeathStarted(ServerPlayerEntity attacker, ServerPlayerEntity victim, Identifier deathReason) {
-        boolean poisonedByNeedle = GameConstants.DeathReasons.POISON.equals(deathReason)
+        DeathCause cause = DeathCause.of(victim, deathReason);
+        Identifier weapon = cause.weapon();
+        boolean poisonedByNeedle = GameConstants.DeathReasons.POISON.equals(weapon)
                 && Noellesroles.POISON_SOURCE_NEEDLE.equals(EffectiveDeathConsequenceRules.peekPoisonSource(victim.getUuid()));
-        queueKill(attacker, deathReason, poisonedByNeedle, false, WEAPON_HINT.get());
+        Item hint = WEAPON_HINT.get();
+        if (hint == null) {
+            hint = woundWeapon(victim, cause);
+        }
+        queueKill(attacker, weapon, poisonedByNeedle, false, hint, cause.ofCondition());
     }
 
-    /** Track the actual weapon through the same attack scope, then halve its remaining cooldown.
-     *  在同一攻击作用域追踪实际使用的武器，随后将其剩余冷却减半。 */
+    /** Track the actual weapon through the same attack scope, then halve its remaining cooldown. Called inside the
+     *  kill (its TAIL); a bleed-out is judged as the kill of the weapon that wounded ({@link DeathCause}).
+     *  在同一攻击作用域追踪实际使用的武器，随后将其剩余冷却减半。在击杀之内（其 TAIL）调用；流血致死按造成伤口的武器的击杀
+     *  评判（{@link DeathCause}）。 */
     public static void onThreatKilled(ServerPlayerEntity attacker, ServerPlayerEntity victim, Identifier deathReason,
                                       boolean poisonedByNeedle) {
+        DeathCause cause = DeathCause.of(victim, deathReason);
+        Identifier reason = cause.weapon();
         Item hint = WEAPON_HINT.get();
         ThreatWeapon weapon = THREAT_WEAPON_HINT.get();
         if (hint == null && weapon != null && weapon.actor() == attacker && weapon.victim() == victim) {
             hint = weapon.item();
         }
-        if (hint == null && GameConstants.DeathReasons.GUN.equals(deathReason)) {
+        if (hint == null) {
+            hint = woundWeapon(victim, cause);
+        }
+        if (hint == null && GameConstants.DeathReasons.GUN.equals(reason)) {
             hint = dev.caecorthus.sparkdlc.trait.civilian.police.GunShotCycles.currentWeapon(attacker);
         }
-        queueKill(attacker, deathReason, poisonedByNeedle, true, hint);
+        queueKill(attacker, reason, poisonedByNeedle, true, hint, cause.ofCondition());
+    }
+
+    /**
+     * The item a wound on the pool was dealt with, as the kill sites name it (a named weapon, a threat weapon of this
+     * attacker and victim, the gun of the shot cycle running), else the attacker's main hand when the attacker struck
+     * with it himself (the damage source is the attacker, not a projectile); null when none is known.
+     * 血量池上一处伤口所用的物品，按击杀处指明武器的方式确定（指明的武器、该攻击者对该受害者的威胁武器、正在进行的射击循环的枪），
+     * 否则在攻击者亲手出击时（伤害来源就是攻击者本人，而非投射物）取其主手物品；都不知道时为 null。
+     */
+    private static @Nullable Item weaponAtWound(BodyHit hit) {
+        ServerPlayerEntity attacker = hit.killer();
+        if (attacker == null) {
+            return null;
+        }
+        Item hint = WEAPON_HINT.get();
+        ThreatWeapon threat = THREAT_WEAPON_HINT.get();
+        if (hint == null && threat != null && threat.actor() == attacker && threat.victim() == hit.victim()) {
+            hint = threat.item();
+        }
+        if (hint == null) {
+            hint = dev.caecorthus.sparkdlc.trait.civilian.police.GunShotCycles.currentWeapon(attacker);
+        }
+        if (hint == null && hit.source().getSource() == attacker && !attacker.getMainHandStack().isEmpty()) {
+            hint = attacker.getMainHandStack().getItem();
+        }
+        return hint;
+    }
+
+    /** The weapon item of the wound behind a later death, else null. / 晚于攻击的死亡背后那处伤口的武器物品，否则为 null。 */
+    private static @Nullable Item woundWeapon(ServerPlayerEntity victim, DeathCause cause) {
+        WoundFacts<Item> facts = woundWeapons;
+        return facts == null ? null : facts.atAttack(victim, cause);
     }
 
     private static void queueKill(ServerPlayerEntity attacker, Identifier deathReason, boolean poisonedByNeedle,
-                                  boolean threat, @Nullable Item hint) {
+                                  boolean threat, @Nullable Item hint, boolean afterItsAttack) {
         FakeKills fakeKills = pendingFakeKills.get(attacker.getUuid());
         if (fakeKills != null && fakeKills.phase != phase) {
             pendingFakeKills.remove(attacker.getUuid());
@@ -204,8 +270,11 @@ public final class DepressionFakeKillCooldowns {
             fakeKills = new FakeKills(phase);
             pendingFakeKills.put(attacker.getUuid(), fakeKills);
         }
-        fakeKills.kills.add(new FakeKill(
-                deathReason, hint, heldItems(attacker), poisonedByNeedle, taskDepth > 0, managerTick(attacker), threat));
+        // A kill later than its attack (a bleed-out) is never the attacker's own action of this phase: its weapon is
+        // the wound's, or the one its reason names. / 晚于其攻击的击杀（流血致死）绝不是攻击者本阶段的操作：其武器是伤口的
+        // 武器，或由其死因指明的武器。
+        fakeKills.kills.add(new FakeKill(deathReason, hint, heldItems(attacker), poisonedByNeedle,
+                taskDepth > 0 && !afterItsAttack, managerTick(attacker), threat));
     }
 
     /**

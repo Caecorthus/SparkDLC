@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.client.hud;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHud;
+import dev.caecorthus.sparkdlc.client.health.spectator.SpectatorHealthHud;
+import dev.caecorthus.sparkdlc.client.inventory.layout.InventoryScreenZones;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.BlackRavenHudRenderer;
 import dev.caecorthus.sparkdlc.client.role.killer.commander.CommanderClient;
 import dev.caecorthus.sparkdlc.client.role.witch.curser.CurserHudRenderer;
@@ -79,8 +81,9 @@ public final class RoleHudDispatcher {
 
     /**
      * Layers at {@code InGameHud.renderMainHud} TAIL (hidden with F1), in the former JSON order; the body health
-     * figure is a newer layer appended after them.
-     * {@code InGameHud.renderMainHud} TAIL 处的各层（F1 时隐藏），按原 JSON 顺序；身体健康示意图是之后追加在末尾的新层。
+     * figure and then the spectator health HUD are newer layers appended after them.
+     * {@code InGameHud.renderMainHud} TAIL 处的各层（F1 时隐藏），按原 JSON 顺序；身体健康示意图与其后的旁观者血量 HUD 是之后
+     * 追加在末尾的新层。
      */
     public static void renderMainHudTail(DrawContext context) {
         renderWitchMana(context);
@@ -88,6 +91,7 @@ public final class RoleHudDispatcher {
         renderMagician(context);
         renderBlackRaven(context);
         renderBodyHealth(context);
+        renderSpectatorHealth(context);
     }
 
     /**
@@ -364,15 +368,36 @@ public final class RoleHudDispatcher {
     }
 
     /**
-     * Body health figure (health mode; new layer, appended last): the local player's seven-part paper-doll in the
+     * Body health figure (health mode; new layer, appended last): the local player's per-part paper-doll in the
      * top-left corner. Not a role panel; it is a layer here because this is the mod's one main-HUD TAIL seam, so it is
      * hidden with F1 like the rest of the main HUD. Every gate (confirmed server, health mode, round, liveness, train
-     * HUD) is {@code BodyHealthHudRules.visible}, which the renderer checks.
-     * 身体健康示意图（健康模式；新增层，追加在最后）：左上角显示本地玩家七个部位的纸娃娃。它不是职业面板；之所以作为此处的
+     * HUD) is {@code BodyHealthHudRules.visible}, which the renderer checks, plus one checked here: the layer is
+     * skipped while the in-round inventory screen draws its 装备 block ({@link InventoryScreenZones#drawsEquipment}, also
+     * through a sheet drawn over that screen), whose body portrait replaces the figure. The check sits here, not in
+     * {@code client.health}, so the health feature keeps no edge back into the inventory screen.
+     * 身体健康示意图（健康模式；新增层，追加在最后）：左上角显示本地玩家各部位的纸娃娃。它不是职业面板；之所以作为此处的
      * 一层，是因为这是本模组唯一的主 HUD TAIL 接缝，因此与主 HUD 其余部分一样在 F1 时隐藏。全部门槛（已确认服务器、健康
-     * 模式、回合、存活、列车 HUD）都在 {@code BodyHealthHudRules.visible} 中，由渲染器检查。
+     * 模式、回合、存活、列车 HUD）都在 {@code BodyHealthHudRules.visible} 中，由渲染器检查；另有一条在此检查：局内背包界面
+     * 绘制其“装备”块时（{@link InventoryScreenZones#drawsEquipment}，盖在该界面上的图纸也算）跳过本层，由块中的身体正面像取代
+     * 示意图。该检查放在这里而不在 {@code client.health} 中，使健康功能不反向依赖背包界面。
      */
     private static void renderBodyHealth(DrawContext context) {
+        if (InventoryScreenZones.drawsEquipment(MinecraftClient.getInstance().currentScreen)) {
+            return;
+        }
         BodyHealthHud.render(context);
+    }
+
+    /**
+     * Spectator health HUD (health mode; new layer, appended after the body health figure): the focus card and the
+     * roster of the living for a spectator of a running round. Not a role panel; a layer here for the same reason as
+     * the figure (the one main-HUD TAIL seam, hidden with F1). The figure is drawn for living players only and this
+     * HUD for spectators only, so the two never show together. Every gate is {@code SpectatorHealthHud.active}.
+     * 旁观者血量 HUD（健康模式；新增层，追加在身体健康示意图之后）：为进行中对局的旁观者绘制焦点卡与存活名单。它不是职业面板；
+     * 作为此处的一层，原因与示意图相同（唯一的主 HUD TAIL 接缝，F1 时隐藏）。示意图只为存活玩家绘制，本 HUD 只为旁观者绘制，因此
+     * 两者从不同时出现。全部门槛在 {@code SpectatorHealthHud.active} 中。
+     */
+    private static void renderSpectatorHealth(DrawContext context) {
+        SpectatorHealthHud.render(context);
     }
 }

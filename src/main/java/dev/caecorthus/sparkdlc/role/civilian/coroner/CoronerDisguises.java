@@ -138,22 +138,6 @@ public final class CoronerDisguises {
         return CoronerRules.isCoroner(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
     }
 
-    public static boolean canUseToxicologistDisguiseItem(PlayerEntity player) {
-        return !isActualCoroner(player) || hasToxicologistDisguise(player);
-    }
-
-    public static boolean canUseProfessorDisguiseItem(PlayerEntity player) {
-        return !isActualCoroner(player) || hasProfessorDisguise(player);
-    }
-
-    public static boolean canUseBartenderDisguiseItem(PlayerEntity player) {
-        return !isActualCoroner(player) || hasBartenderDisguise(player);
-    }
-
-    public static boolean canUseEngineerDisguiseItem(PlayerEntity player) {
-        return !isActualCoroner(player) || hasEngineerDisguise(player);
-    }
-
     /**
      * Wearing a corpse that lends the neutral master key, by the same rule as the loan, so a lent key always opens
      * train doors (neutral-aligned roles, native witch faction and Team Jiahao included).

@@ -15,10 +15,14 @@ import static dev.caecorthus.sparkdlc.client.role.witch.grandwitch.GrandWitchSwo
 /**
  * Draws the Ceremonial Sword's cooldowns (owner pick A2 + B2, 2026-10-05). The crosshair marks need the sword in the
  * main hand; the slot badge follows the sword to any hotbar slot or the off-hand (owner, 2026-10-05). The mixins own
- * the confirmed-server and Grand Witch gates; this class only reads the same timers as the inventory card and paints
+ * the confirmed-server and living-participant gates and ask no role: the HUD is the item's, for whoever holds the
+ * sword (owner 2026-12-01). This class only reads the holder's own timers (the kill cooldown of
+ * {@code GrandWitchRuntimeComponent}, synced to every player for themselves, and the sword's item cooldown) and paints
  * them. Presentation only.
  * 绘制仪礼剑冷却（所有者 2026-10-05 选定 A2 + B2）。准星标记需要主手持剑；剑槽标记跟随剑所在的任意物品栏格或副手格
- * （所有者 2026-10-05）。已确认服务端与大魔女的资格由混入判断；本类只读取与背包卡片相同的计时并绘制。仅用于展示。
+ * （所有者 2026-10-05）。已确认服务端与“存活参与者”的资格由混入判断，且不读取职业：这套 HUD 属于物品，谁持剑谁可见
+ * （所有者 2026-12-01）。本类只读取持有者自己的计时（{@code GrandWitchRuntimeComponent} 的击杀冷却，每名玩家都会同步给
+ * 自己；以及仪礼剑的物品冷却）并绘制。仅用于展示。
  */
 public final class GrandWitchSwordHud {
     private static final ReadyFlash KILL_FLASH = new ReadyFlash();

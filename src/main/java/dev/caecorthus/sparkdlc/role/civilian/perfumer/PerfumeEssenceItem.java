@@ -12,8 +12,11 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 
 /**
- * Marks another living player in the owning Perfumer's private state.
- * 将另一名存活玩家写入调香师自己的私有标记状态。
+ * Marks another living player in the user's own private state. The user's role is never read (owner 2026-11-30:
+ * whoever holds the essence can use it); the mark, its promotion on the target's kill and both outlines follow the
+ * player who applied it ({@link PerfumerRuntime}, {@link PerfumerFeatureService}).
+ * 将另一名存活玩家写入使用者自己的私有标记状态。从不读取使用者的身份（owner 2026-11-30：谁持有香精谁就能用）；标记、目标击杀后的
+ * 晋升以及两种轮廓都跟随施加标记的玩家（{@link PerfumerRuntime}、{@link PerfumerFeatureService}）。
  */
 public final class PerfumeEssenceItem extends Item {
     public PerfumeEssenceItem(Settings settings) {
@@ -34,7 +37,6 @@ public final class PerfumeEssenceItem extends Item {
         }
 
         boolean allowed = PerfumerRules.canApplyPerfumeEssence(
-                PerfumerRuntime.isActivePerfumer(serverUser),
                 PerfumerRuntime.isActivePlayer(serverUser),
                 PerfumerRuntime.isActivePlayer(serverTarget),
                 serverUser.getUuid().equals(serverTarget.getUuid())

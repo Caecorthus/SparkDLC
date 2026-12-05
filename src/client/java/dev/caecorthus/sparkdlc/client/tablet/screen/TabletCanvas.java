@@ -1,10 +1,14 @@
 package dev.caecorthus.sparkdlc.client.tablet.screen;
 
+import com.mojang.blaze3d.platform.GlConst;
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.item.ItemStack;
 import net.minecraft.text.OrderedText;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -445,6 +449,31 @@ public final class TabletCanvas {
         cornerMask(x, y, size, r, surfaceColor);
     }
 
+    /**
+     * An item icon {@code size} logical units square at (x, y), under the screen's logical scale like every other
+     * shape. It is a texture draw, so the queued shapes flush first. {@code DrawContext.drawItem} lifts the model to
+     * z 150 and leaves it in the depth buffer, where it would hide a later shape drawn at z 0 over it (the NARROW tab
+     * tooltip); the depth buffer is cleared right after, which is safe because the GUI starts each frame with an empty
+     * one and the tablet stacks by call order alone.
+     * 在 (x, y) 处绘制边长 size 逻辑单位的物品图标，与其它形状一样处于界面的逻辑缩放之下。它是贴图绘制，因此先提交排队中的形状。
+     * DrawContext.drawItem 会把模型抬到 z 150 并留在深度缓冲中，之后在其上方以 z 0 绘制的形状（窄模式的标签提示）会被它遮住；
+     * 因此绘制后立即清除深度缓冲。这是安全的：GUI 每帧开始时深度缓冲为空，而平板只按调用顺序叠放。
+     */
+    public void item(ItemStack stack, int x, int y, int size) {
+        if (size <= 0 || stack.isEmpty()) {
+            return;
+        }
+        flush();
+        MatrixStack matrices = context.getMatrices();
+        matrices.push();
+        matrices.translate(x, y, 0f);
+        float scale = size / 16f;
+        matrices.scale(scale, scale, 1f);
+        context.drawItem(stack, 0, 0);
+        matrices.pop();
+        RenderSystem.clear(GlConst.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+    }
+
     // ------------------------------------------------------------------------------------------------ text
 
     public int text(TextRenderer tr, String s, int x, int y, int color) {
@@ -546,14 +575,14 @@ public final class TabletCanvas {
      * Built on {@link DrawContext#draw(Runnable)}, so vanilla fill/text calls join it and vanilla scissor or
      * shader-colour changes still flush first. The immediate buffer flushes by itself whenever the render layer
      * changes (shapes to text and back), the GUI layer never sorts its quads and text sorts stably by depth, so
-     * stacking stays call order. {@link #pushClip}, {@link #popClip}, {@link #avatar} and {@link #flush} still flush
-     * inside a batch. Texture draws ({@code drawTexture}, {@code drawGuiTexture}, skins) bypass the queue and would
-     * land under the queued shapes: {@link #flush} right before one. A nested batch on the same context joins the open
-     * one; do not call {@code DrawContext.draw(Runnable)} inside a batch (vanilla's flag is not reentrant).
+     * stacking stays call order. {@link #pushClip}, {@link #popClip}, {@link #avatar}, {@link #item} and
+     * {@link #flush} still flush inside a batch. Texture draws ({@code drawTexture}, {@code drawGuiTexture}, skins)
+     * bypass the queue and would land under the queued shapes: {@link #flush} right before one. A nested batch on the
+     * same context joins the open one; do not call {@code DrawContext.draw(Runnable)} inside a batch (vanilla's flag is not reentrant).
      * 把 body 作为一个批次执行：形状、填充与文字先排队，最后一起绘制，而不是每个各占一次绘制调用。基于
      * DrawContext.draw(Runnable)，因此原版填充/文字会并入批次，原版裁剪或着色器颜色变化仍会先提交。渲染层切换时
      * （形状与文字之间）立即缓冲会自行提交，GUI 层从不排序四边形、文字按深度稳定排序，因此叠放顺序仍是调用顺序。批次内
-     * pushClip、popClip、avatar 与 flush 仍会提交。贴图绘制（drawTexture、drawGuiTexture、皮肤）绕过队列，会被排队中的形状盖住：
+     * pushClip、popClip、avatar、item 与 flush 仍会提交。贴图绘制（drawTexture、drawGuiTexture、皮肤）绕过队列，会被排队中的形状盖住：
      * 在其前调用 flush。同一上下文上的嵌套批次并入已打开的批次；批次内不要调用 DrawContext.draw(Runnable)
      * （原版标记不可重入）。
      */

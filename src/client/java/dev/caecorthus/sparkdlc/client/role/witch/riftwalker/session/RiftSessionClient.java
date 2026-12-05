@@ -326,8 +326,8 @@ public final class RiftSessionClient {
         // Presses queued while input was locked must not replay. / 锁定期间积压的按键不得重放。
         drainQueuedPresses(client);
         // Right-click is the in-gate hop button: a forced exit while it is held must not use the held item next tick
-        // (a Wathe revolver fires on the client at once); the player clicks again. Attack likewise.
-        // 右键是门内的跳门键：按住右键时被强制出门，下一刻不得使用手中物品（Wathe 左轮会在客户端立即开火）；需重新点击。攻击键同理。
+        // (a use that acts on the client at once would); the player clicks again. Attack likewise.
+        // 右键是门内的跳门键：按住右键时被强制出门，下一刻不得使用手中物品（会在客户端立即生效的使用就会这样）；需重新点击。攻击键同理。
         if (client.options != null) {
             client.options.useKey.setPressed(false);
             client.options.attackKey.setPressed(false);

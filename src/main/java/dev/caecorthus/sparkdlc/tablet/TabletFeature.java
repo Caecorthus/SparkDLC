@@ -10,9 +10,11 @@ import java.util.EnumSet;
  * <p>Features are independent of the viewed {@link TabletChannel}: a holder with no channel ("no signal") still sees
  * its features, and features never affect channel membership, links or the police electorate. {@link #CAMERAS} is
  * granted by police-network membership (identity, not the viewed channel), so an Impostor viewing the killer channel
- * keeps it.
+ * keeps it. {@link #LIVE} is a role page like {@link #DRONE}: it only sends the stream request, which the server
+ * validates like the ability key's.
  * 功能与当前查看的频道相互独立：没有频道（无信号）的持有者仍能看到其功能；功能不影响频道成员资格、互认或义警选民。
- * {@link #CAMERAS} 按义警网络成员资格授予（按身份而非当前查看的频道），因此正在查看杀手频道的内鬼仍保留它。</p>
+ * {@link #CAMERAS} 按义警网络成员资格授予（按身份而非当前查看的频道），因此正在查看杀手频道的内鬼仍保留它。
+ * {@link #LIVE} 与 {@link #DRONE} 一样是职业页面：它只发送开播请求，服务端按与技能键相同的方式校验。</p>
  */
 public enum TabletFeature {
     /** Attendant room-door monitor. / 乘务员房门监控。 */
@@ -26,7 +28,20 @@ public enum TabletFeature {
      * 2026-11-28).
      * 搜寻者的摄像头监控，在有摄像头存在时面向义警网络的每名存活成员（所有者规格 2026-11-28）。
      */
-    CAMERAS("cameras", 4);
+    CAMERAS("cameras", 4),
+    /**
+     * 泽渡可可's live stream page (start a stream, her stream state, the minigames), for a living real Koko (owner spec
+     * 2026-12-04).
+     * 泽渡可可的直播页（开播、直播状态、小游戏说明），面向存活的真实可可（所有者规格 2026-12-04）。
+     */
+    LIVE("live", 5),
+    /**
+     * The medical shop: every SparkDLC medical item for coins, for every living round player while health mode is on
+     * (owner 2026-12-05; see {@link TabletMedicalShopRules}).
+     * 医疗商城：用金币购买 SparkDLC 的全部医疗物品，血量模式开启时面向每名存活的局内玩家（所有者 2026-12-05；见
+     * {@link TabletMedicalShopRules}）。
+     */
+    MEDICAL("medical", 6);
 
     private final String id;
     private final int wire;

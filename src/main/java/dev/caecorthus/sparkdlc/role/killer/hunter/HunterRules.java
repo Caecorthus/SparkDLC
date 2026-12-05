@@ -31,6 +31,20 @@ public final class HunterRules {
     // Angular offset of each spread ray from the centre: up/down, left/right and the four diagonals (2026-11-01).
     // 散射射线相对中心射线的偏角：上下、左右与四角（2026-11-01）。
     public static final double SHOTGUN_SPREAD_DEGREES = 3.0D;
+    /**
+     * Health mode (owner's damage sheet, 2026-11-30, {@code double_barrel_shell.pellet}): each buckshot pellet ray is 2
+     * vanilla points (20 body points) on the part it strikes of every covered player it passes through; all pellets of
+     * one shot on one player are one hit.
+     * 血量模式（所有者伤害表，2026-11-30，{@code double_barrel_shell.pellet}）：每条霰弹弹丸射线对其穿过的每名被覆盖玩家的
+     * 击中部位造成 2 点原版伤害（20 点部位伤害）；一枪落在同一名玩家身上的所有弹丸算作一击。
+     */
+    public static final float BUCKSHOT_PELLET_DAMAGE = 2.0F;
+    /**
+     * Health mode (owner's damage sheet, 2026-11-30, {@code double_barrel_slug.shot}): a slug is 9 vanilla points on the
+     * part of its first victim it strikes. / 血量模式（所有者伤害表，2026-11-30，{@code double_barrel_slug.shot}）：独头弹对其
+     * 第一名受害者的击中部位造成 9 点原版伤害。
+     */
+    public static final float SLUG_SHOT_DAMAGE = 9.0F;
     // Shell types on the shotgun's shell stack, stored as the digit chars '0' / '1' (2026-10-29); NONE = empty gun.
     // 猎枪弹药栈中的弹药类型，以数字字符 '0' / '1' 存储（2026-10-29）；NONE 表示空枪。
     public static final int SHELL_NONE = -1;
@@ -64,6 +78,17 @@ public final class HunterRules {
     public static final int MAX_FRACTURE_LAYERS = 5;
     public static final double SLOW_PER_FRACTURE_LAYER = 0.20D;
     public static final int TRAP_POISON_TICKS = 20 * 40;
+    /**
+     * Health mode (owner 2026-12-01): the body points a trap deals the leg it fractures, on that leg alone and through no
+     * armour. / 血量模式（所有者 2026-12-01）：捕兽夹对其折断的那条腿造成的部位伤害点数，只作用于这条腿且不计护甲。
+     */
+    public static final int TRAP_LEG_DAMAGE_POINTS = 40;
+    /**
+     * Health mode (owner 2026-12-01, with the feet): the body points a trap deals the foot on the side of the leg it
+     * breaks, which it fractures too; on that foot alone and through no armour.
+     * 血量模式（所有者 2026-12-01，随双脚加入）：捕兽夹对所折断的腿同侧的脚造成的部位伤害点数，这只脚同样骨折；只作用于这只脚且不计护甲。
+     */
+    public static final int TRAP_FOOT_DAMAGE_POINTS = 10;
     // Class 1 dismantling is a channel: five seconds of held right-clicks in range, and a gap longer than the press
     // timeout restarts it (owner 2026-11-11). Every accepted press but the one that finishes the channel floors the
     // dismantler's carried items at the press timeout plus one tick, so they stay locked for exactly as long as the

@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindComponent;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindParticipants;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
+import dev.caecorthus.sparkdlc.util.OffMatchUse;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -22,11 +23,14 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The Blind's loadout: the round-start and mid-round grant (one White Cane plus the initial cane and Attune cooldowns,
  * bound to the match), the per-tick upkeep that keeps exactly one cane in a living Blind's hotbar, and the strip that
- * removes the cane and ComTac from anyone else. Server-authoritative; it never creates item entities and every cane
- * placement is an explicit slot write (Time Stealer Clock pattern, duplicated rather than shared).
+ * removes the cane and ComTac on death, reset and round end. Server-authoritative; it never creates item entities and
+ * every cane placement is an explicit slot write (Time Stealer Clock pattern, duplicated rather than shared). Owner
+ * 2026-12-01 ("凡是单独作为物品永远不绑定角色"): the cane and the ComTac are bound to the holder's life, never to the role;
+ * no role change and no sweep takes them from a living participant of another role ({@link #stripsStray}).
  * 盲人装备：开局与中途发放（一根盲杖，加上盲杖与凝神的初始冷却，并绑定对局），每 tick 保证存活盲人的快捷栏恰好有一根
  * 盲杖，以及从其他所有人身上清除盲杖与 ComTac。由服务端裁定；从不生成物品实体，每次放置盲杖都是显式栏位写入
- * （窃时者时钟模式，复制而非共享）。
+ * （窃时者时钟模式，复制而非共享）。所有者 2026-12-01（“凡是单独作为物品永远不绑定角色”）：盲杖与 ComTac 只绑定持有者的
+ * 生命，从不绑定职业；换职业与清扫都不会从其他职业的存活参与者身上收走它们（{@link #stripsStray}）。
  */
 public final class BlindLoadoutService {
     private BlindLoadoutService() {
@@ -53,16 +57,16 @@ public final class BlindLoadoutService {
     }
 
     /**
-     * Every RoleAssigned. Losing the role strips the kit and clears the state at once; a playing, alive player who
-     * becomes the Blind while the round is ACTIVE (forced role, C11) is granted immediately, keeping cooldowns on a
-     * same-match re-assignment (a dead or spectating player gets nothing). Round-start assignments (STARTING) wait for
-     * the final-role phase.
-     * 每次 RoleAssigned。失去该职业立即清除道具与状态；在 ACTIVE 回合中成为盲人（强制职业，C11）的在局存活玩家立即获得
-     * 发放，同局重复分配保留冷却（死亡或旁观的玩家不获得任何东西）。开局分配（STARTING）等待最终身份阶段。
+     * Every RoleAssigned. Another role keeps the cane and ComTac it holds, with the cane cooldown of its own component
+     * (no role-change strip); a playing, alive player who becomes the Blind while the round is ACTIVE (forced role,
+     * C11) is granted immediately, keeping cooldowns on a same-match re-assignment (a dead or spectating player gets
+     * nothing). Round-start assignments (STARTING) wait for the final-role phase.
+     * 每次 RoleAssigned。其他职业保留手中的盲杖与 ComTac 以及其自身组件中的盲杖冷却（换职业不收走）；在 ACTIVE 回合中成为
+     * 盲人（强制职业，C11）的在局存活玩家立即获得发放，同局重复分配保留冷却（死亡或旁观的玩家不获得任何东西）。
+     * 开局分配（STARTING）等待最终身份阶段。
      */
     public static void onRoleAssigned(ServerPlayerEntity player, @Nullable Role role) {
         if (!BlindRules.isBlind(role)) {
-            strip(player);
             return;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
@@ -73,18 +77,16 @@ public final class BlindLoadoutService {
     }
 
     /**
-     * Sweep test for a player who is not an active Blind ({@link BlindKitRules#keepsKit}): a real Blind in a running
-     * round keeps the kit while alive or inside a death the Last Stand trait intercepts; the intercept query runs
-     * only for such a dead Blind.
-     * 对非激活盲人的玩家的清理判定（{@link BlindKitRules#keepsKit}）：运行中对局里的真实盲人在存活或处于背水一战词条
-     * 拦截的死亡期间保留道具；仅对这样的已死盲人查询拦截状态。
+     * Sweep test for a player who is not an active Blind ({@link BlindKitRules#stripsStray}): only a match participant
+     * who is not playing and alive is stripped, and not inside a death the Last Stand trait intercepts; the intercept
+     * query runs only for such a dead participant. The role is never read.
+     * 对非激活盲人的玩家的清理判定（{@link BlindKitRules#stripsStray}）：只收走不在局或已死亡的对局参与者，且处于背水一战
+     * 词条拦截的死亡期间不收走；仅对这样的已死参与者查询拦截状态。从不读取职业。
      */
-    public static boolean keepsKit(ServerPlayerEntity player) {
-        GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
-        boolean running = game.isRunning();
-        boolean realBlind = BlindRules.isBlind(game.getRole(player));
+    public static boolean stripsStray(ServerPlayerEntity player) {
+        boolean participant = OffMatchUse.isMatchParticipant(player);
         boolean playingAndAlive = GameFunctions.isPlayerPlayingAndAlive(player);
-        return BlindKitRules.keepsKit(running, realBlind, playingAndAlive, running && realBlind && !playingAndAlive
+        return BlindKitRules.stripsStray(participant, playingAndAlive, participant && !playingAndAlive
                 && SparkTraitsApi.isLastStandDeathIntercepted(player));
     }
 
@@ -111,9 +113,10 @@ public final class BlindLoadoutService {
 
     /**
      * Removes every cane and ComTac (inventory 0..40, the headset slot, cursor, open handler slots), clears the
-     * component and forgets the cane window. Used for role loss, death, reset, finalize, disconnect and the sweep.
-     * 移除所有盲杖与 ComTac（背包 0..40、耳机槽、光标、已打开界面栏位），清空组件并忘记盲杖窗口。用于失去职业、死亡、
-     * 重置、局末、断线与定期清理。
+     * component and forgets the cane window. Used for death, reset, finalize, disconnect and the sweep of a participant
+     * who is not alive; never for a role change.
+     * 移除所有盲杖与 ComTac（背包 0..40、耳机槽、光标、已打开界面栏位），清空组件并忘记盲杖窗口。用于死亡、重置、局末、
+     * 断线以及对未存活参与者的定期清理；从不用于换职业。
      */
     public static void strip(ServerPlayerEntity player) {
         removeAll(player, BlindInventoryRules::isBound);

@@ -9,7 +9,6 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerStatusComponent;
 import dev.caecorthus.sparkdlc.client.tablet.screen.TabletClientState;
 import dev.caecorthus.sparkdlc.tablet.TabletFeature;
 import dev.caecorthus.sparkdlc.tablet.net.TabletSnapshot;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import org.jetbrains.annotations.Nullable;
@@ -20,12 +19,12 @@ import java.util.UUID;
 
 /**
  * Read helpers over the local player's own {@code sparkdlc:seeker_status}. Only the owner receives this component,
- * so every value here is about the local player; nothing is predicted. The session fields are also what a
- * police-channel member who is no Seeker holds while watching a Seeker's camera; the cameras such a viewer may watch
- * come from the tablet snapshot ({@link #viewableCameras}).
+ * so every value here is about the local player; nothing is predicted, and nothing here reads the local player's role.
+ * The session fields are also what a police-channel member who owns no device holds while watching a camera of the
+ * channel; the cameras such a viewer may watch come from the tablet snapshot ({@link #viewableCameras}).
  * 读取本地玩家自己的 {@code sparkdlc:seeker_status} 的辅助方法。该组件只同步给拥有者，
- * 因此这里的每个值都属于本地玩家；不做任何预测。非搜寻者的义警频道成员观看搜寻者的摄像头时，持有的也是这些会话字段；
- * 这类观看者可以观看的摄像头来自平板快照（{@link #viewableCameras}）。
+ * 因此这里的每个值都属于本地玩家；不做任何预测，也不读取本地玩家的职业。没有任何设备的义警频道成员观看该频道的摄像头时，
+ * 持有的也是这些会话字段；这类观看者可以观看的摄像头来自平板快照（{@link #viewableCameras}）。
  */
 public final class SeekerClientState {
     private SeekerClientState() {
@@ -42,10 +41,17 @@ public final class SeekerClientState {
         return player == null ? null : SeekerStatusComponent.KEY.get(player);
     }
 
-    /** The local player's current Wathe role is exactly the Seeker. / 本地玩家当前的 Wathe 职业恰为搜寻者。 */
-    public static boolean isSeeker() {
-        ClientPlayerEntity player = player();
-        return player != null && SeekerRules.isSeeker(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
+    /**
+     * The local player holds device state of their own: a car (ready, deployed or swallowed), a placed camera or a
+     * breaker mark. The console and the status line key on this, never on the role (owner 2026-12-01: the car and the
+     * camera work for whoever holds them); a Seeker has it from the loadout on.
+     * 本地玩家持有自己的设备状态：小车（就绪、已部署或被吞）、已放置的摄像头或损坏者标记。控制台与状态行以此为准，从不看职业
+     * （所有者 2026-12-01：小车与摄像头谁持有谁能用）；搜寻者自获得开局装备起就满足。
+     */
+    public static boolean holdsDeviceState() {
+        SeekerStatusComponent status = own();
+        return status != null && (status.carState() != SeekerCarState.NONE || status.cameraCount() > 0
+                || status.markRemainingTicks() > 0);
     }
 
     public static SeekerCarState carState() {

@@ -30,9 +30,12 @@ import java.util.UUID;
 
 /**
  * Blue Vitriol: converts native Wathe poison on plates, beds, held food/drink and filled capsules into the traits'
- * blue poison owned by the Toxicologist. Every conversion is server-authoritative and silent to other players.
- * 蓝矾：把餐盘、床、食物/饮品与已装填胶囊上的 Wathe 原生毒转化为归属毒理学家的词条蓝毒。
+ * blue poison owned by the player who used it. Every conversion is server-authoritative and silent to other players.
+ * Owner 2026-11-30: use never reads the role; whoever holds the vitriol can use it (alive, in the round, not
+ * spectating), on both sides.
+ * 蓝矾：把餐盘、床、食物/饮品与已装填胶囊上的 Wathe 原生毒转化为归属使用者的词条蓝毒。
  * 所有转化都由服务端权威结算，且不会被其他玩家听到。
+ * owner 2026-11-30：使用从不读取身份；谁持有蓝矾谁就能用（存活、在局内、非旁观），双端一致。
  */
 public final class ToxicologistBlueVitriolService {
     public static final String ACTION_PLATE = "plate";
@@ -83,7 +86,6 @@ public final class ToxicologistBlueVitriolService {
                 true,
                 target,
                 blacklisted,
-                ToxicologistBlueRules.isToxicologistLike(player),
                 GameFunctions.isPlayerPlayingAndAlive(player),
                 player.isSpectator()
         )) {
@@ -174,9 +176,9 @@ public final class ToxicologistBlueVitriolService {
         );
     }
 
+    /** Holder gate of the inventory use; the role is never read. / 背包内使用的持有者判定；从不读取身份。 */
     private static boolean canUseVitriol(PlayerEntity player) {
-        return ToxicologistBlueRules.isToxicologistLike(player)
-                && GameFunctions.isPlayerPlayingAndAlive(player)
+        return GameFunctions.isPlayerPlayingAndAlive(player)
                 && !player.isSpectator();
     }
 

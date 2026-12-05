@@ -77,7 +77,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link BodyConditionWounds} each test builds with a {@link Random} of its own, so the numbers are fixed), the bleed
  * ticks per tier on the parts that are not destroyed, per-part bleeding (each bleeding part its own source, timer, age
  * and credit; a destroyed part stops), escalation, one roll per (part, kind) per tick whatever the number of hits,
- * fractures and the mirror effects (a destroyed limb or foot not counted, one broken_bone whatever is fractured), pain
+ * fractures and the mirror effects (only fractures counted, a destroyed limb's too; one broken_bone whatever is
+ * fractured), pain
  * and tremor, sedation, the contained strain, bleeding out, the bleeding API
  * that lowers and stops, the sync formats, the saved data (and the former one-tier keys), and health mode off. Real server players that never join, in a faked running round, as in
  * {@code BodyHitGameTest}; the per-player step and the end-of-tick roll of {@link BodyConditionService} are called by
@@ -583,11 +584,11 @@ public final class BodyConditionGameTest implements FabricGameTest {
     }
 
     /**
-     * A destroyed limb is impaired (pain, the API) but adds nothing to broken_bone: its going dark on the body HUD
-     * shows it, as for the stomach. A limb both fractured and destroyed is not counted until it is restored, then its
-     * fracture counts again.
-     * 损毁的肢体算受损（疼痛、接口），但不计入 broken_bone：与胃部一样，由部位血量 HUD 上该部位变暗来显示。既骨折又损毁的肢体在
-     * 恢复之前不计入，恢复后其骨折重新计入。
+     * A destroyed limb that is not fractured is impaired (pain, the API) but adds nothing to broken_bone: its going
+     * dark on the body HUD shows it, as for the stomach. A fractured limb keeps showing its fracture when it is
+     * destroyed and after it is restored (owner 2026-12-05).
+     * 未骨折的损毁肢体算受损（疼痛、接口），但不计入 broken_bone：与胃部一样，由部位血量 HUD 上该部位变暗来显示。骨折的肢体在
+     * 损毁时与恢复后都继续显示其骨折（所有者 2026-12-05）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aDestroyedLimbRaisesNoFractureEffect(TestContext context) {
@@ -608,14 +609,15 @@ public final class BodyConditionGameTest implements FabricGameTest {
 
             round.body.setHealth(BodyPart.RIGHT_LEG, 0);
             BodyConditionService.tick(victim);
-            check(!victim.hasStatusEffect(BodyConditionEffects.brokenBone()), "fractured and destroyed: nothing shown");
+            check(amplifier(victim, BodyConditionEffects.brokenBone()) == 0
+                    && drawsIcon(victim, BodyConditionEffects.brokenBone()), "fractured and destroyed: still shown");
             check(round.condition.isFractured(BodyPart.RIGHT_LEG) && BodyConditions.impairedLegCount(victim) == 2,
                     "the fracture is kept and both legs are impaired");
 
             round.body.setHealth(BodyPart.RIGHT_LEG, 5);
             BodyConditionService.tick(victim);
             check(amplifier(victim, BodyConditionEffects.brokenBone()) == 0
-                    && drawsIcon(victim, BodyConditionEffects.brokenBone()), "restored: its fracture shows again");
+                    && drawsIcon(victim, BodyConditionEffects.brokenBone()), "restored: its fracture still shows");
         } finally {
             round.restore();
         }
@@ -624,12 +626,12 @@ public final class BodyConditionGameTest implements FabricGameTest {
 
     /**
      * Whatever is fractured, arms, legs and feet, it is one effect, broken_bone (owner 2026-12-04): its amplifier
-     * counts every fractured limb and foot that is not destroyed, and it always draws its HUD icon; a fractured limb
-     * that is destroyed drops out of the count until it is restored; a tick that changes nothing sends nothing;
+     * counts every fractured limb and foot, destroyed or not (owner 2026-12-05), and it always draws its HUD icon; a
+     * tick that changes nothing sends nothing;
      * whatever else removes the effect or takes its icon away is undone at the next tick, the icon in place (updated
      * and sent again, never removed).
-     * 无论哪里骨折（手臂、腿或脚），都只有一个效果 broken_bone（所有者 2026-12-04）：其等级统计所有已骨折且未损毁的肢体与脚，
-     * 并始终绘制 HUD 图标；既骨折又损毁的肢体在恢复之前不计入；没有变化的刻不发送任何东西；被别的东西移除、或图标被别的东西去掉时，
+     * 无论哪里骨折（手臂、腿或脚），都只有一个效果 broken_bone（所有者 2026-12-04）：其等级统计所有已骨折的肢体与脚（无论是否
+     * 损毁，所有者 2026-12-05），并始终绘制 HUD 图标；没有变化的刻不发送任何东西；被别的东西移除、或图标被别的东西去掉时，
      * 下一刻即被纠正，图标就地恢复（更新并重新发送，绝不移除）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -667,12 +669,12 @@ public final class BodyConditionGameTest implements FabricGameTest {
             round.body.setHealth(BodyPart.LEFT_LEG, 0);
             round.body.setHealth(BodyPart.RIGHT_ARM, 0);
             BodyConditionService.tick(victim);
-            check(amplifier(victim, bone) == 3 && drawsIcon(victim, bone),
-                    "two of them destroyed: not counted, broken_bone 3");
+            check(amplifier(victim, bone) == 5 && drawsIcon(victim, bone),
+                    "two of them destroyed: still counted, broken_bone 5");
             round.body.setHealth(BodyPart.LEFT_LEG, 5);
             round.body.setHealth(BodyPart.RIGHT_ARM, 5);
             BodyConditionService.tick(victim);
-            check(amplifier(victim, bone) == 5, "restored: counted again");
+            check(amplifier(victim, bone) == 5, "restored: still counted");
 
             victim.removeStatusEffect(bone);
             BodyConditionService.tick(victim);
@@ -704,11 +706,11 @@ public final class BodyConditionGameTest implements FabricGameTest {
 
     /**
      * A foot (2026-12-01) is a limb: a wound on it rolls a fracture; a fractured or destroyed foot hurts and is
-     * impaired for the API; a fractured foot that is not destroyed counts in broken_bone like any limb (amplifier =
-     * those feet - 1 here, nothing else being fractured), a destroyed one adds nothing, its own fracture included
-     * until it is restored; sedation takes the pain; a reset and health mode off take the mirror off.
-     * 脚（2026-12-01）是肢体：脚上的伤口会掷骨折骰；骨折或损毁的脚带来疼痛，在接口里算受损；已骨折且未损毁的脚与其他肢体一样计入
-     * broken_bone（此处没有别的骨折，等级 = 这样的脚数 - 1）；损毁的脚不计入，其自身的骨折在恢复之前也不计入；镇静消除疼痛；重置与
+     * impaired for the API; a fractured foot counts in broken_bone like any limb, destroyed or not (owner 2026-12-05;
+     * amplifier = those feet - 1 here, nothing else being fractured), a destroyed one that is not fractured adds
+     * nothing; sedation takes the pain; a reset and health mode off take the mirror off.
+     * 脚（2026-12-01）是肢体：脚上的伤口会掷骨折骰；骨折或损毁的脚带来疼痛，在接口里算受损；已骨折的脚与其他肢体一样计入
+     * broken_bone，无论是否损毁（所有者 2026-12-05；此处没有别的骨折，等级 = 这样的脚数 - 1）；未骨折的损毁脚不计入；镇静消除疼痛；重置与
      * 关闭血量模式移除镜像效果。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -754,17 +756,17 @@ public final class BodyConditionGameTest implements FabricGameTest {
                     "the API counts the feet apart, the destroyed one as impaired");
             check(victim.hasStatusEffect(BodyConditionEffects.pain()), "both hurt");
 
-            // Fractured and destroyed: nothing shown until the foot is restored. / 既骨折又损毁：脚恢复之前什么都不显示。
+            // Fractured and destroyed: still shown (owner 2026-12-05). / 既骨折又损毁：仍然显示（所有者 2026-12-05）。
             int leftFoot = round.body.health(BodyPart.LEFT_FOOT);
             round.body.setHealth(BodyPart.LEFT_FOOT, 0);
             BodyConditionService.tick(victim);
-            check(!victim.hasStatusEffect(BodyConditionEffects.brokenBone())
+            check(amplifier(victim, BodyConditionEffects.brokenBone()) == 0
                     && round.condition.isFractured(BodyPart.LEFT_FOOT) && BodyConditions.impairedFootCount(victim) == 2
                     && victim.hasStatusEffect(BodyConditionEffects.pain()),
-                    "two destroyed feet: no broken_bone, the fracture is kept and they still hurt");
+                    "two destroyed feet: the fractured one still shows, and they still hurt");
             round.body.setHealth(BodyPart.LEFT_FOOT, leftFoot);
             BodyConditionService.tick(victim);
-            check(amplifier(victim, BodyConditionEffects.brokenBone()) == 0, "restored: its fracture shows again");
+            check(amplifier(victim, BodyConditionEffects.brokenBone()) == 0, "restored: its fracture still shows");
 
             victim.addStatusEffect(new StatusEffectInstance(BodyConditionEffects.sedation(), 100));
             BodyConditionService.tick(victim);

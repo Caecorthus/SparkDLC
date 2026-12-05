@@ -123,7 +123,7 @@ public final class BodyConditionConsumersGameTest implements FabricGameTest {
         context.complete();
     }
 
-    /** Sedated, 60 ticks of sprinting cost each fractured leg 2 points; a destroyed leg and a sound one take nothing. */
+    /** Sedated, 60 ticks of sprinting cost each fractured leg 2 points; a sound leg takes nothing. */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void sedatedSprintingStrainsTheFracturedLegs(TestContext context) {
         Round round = new Round(context, "sprint");
@@ -154,6 +154,47 @@ public final class BodyConditionConsumersGameTest implements FabricGameTest {
             round.restore();
         }
         context.complete();
+    }
+
+    /**
+     * Sedated, 60 ticks of sprinting on a destroyed (not fractured) leg cost the body the same 2 points as a fractured
+     * leg: the leg stays at 0 and the points overflow to the parts that still have health (owner 2026-12-05); not
+     * sedated, a destroyed leg cannot sprint at all.
+     * 镇静时以损毁（未骨折）的腿疾跑 60 刻，身体与骨折的腿一样失去 2 点：腿保持为 0，点数溢出到仍有血量的部位（所有者
+     * 2026-12-05）；未镇静时损毁的腿根本不能疾跑。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void sedatedSprintingOnADestroyedLegOverflows(TestContext context) {
+        Round round = new Round(context, "sprint_destroyed");
+        try {
+            round.begin(true);
+            ServerPlayerEntity victim = round.victim;
+            victim.addStatusEffect(new StatusEffectInstance(BodyConditionEffects.sedation(), StatusEffectInstance.INFINITE));
+            round.body.setHealth(BodyPart.LEFT_LEG, 0);
+            check(!BodyConditionComponent.KEY.get(victim).isFractured(BodyPart.LEFT_LEG), "the leg is not fractured");
+            int before = total(round.body);
+            victim.setSprinting(true);
+            for (int tick = 1; tick < BodyConditionRules.SEDATED_SPRINT_LEG_STRAIN_INTERVAL_TICKS; tick++) {
+                BodyConditionService.tick(victim);
+            }
+            check(total(round.body) == before, "nothing before 60 sprint ticks: " + total(round.body));
+            BodyConditionService.tick(victim);
+            check(round.body.health(BodyPart.LEFT_LEG) == 0, "the destroyed leg stays at 0");
+            check(total(round.body) == before - BodyConditionRules.SEDATED_SPRINT_LEG_STRAIN_POINTS,
+                    "the 60th sprint tick overflows the strain: " + (before - total(round.body)));
+            check(GameFunctions.isPlayerPlayingAndAlive(victim), "two points do not kill");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    private static int total(BodyHealthComponent body) {
+        int sum = 0;
+        for (BodyPart part : BodyPart.values()) {
+            sum += body.health(part);
+        }
+        return sum;
     }
 
     /**

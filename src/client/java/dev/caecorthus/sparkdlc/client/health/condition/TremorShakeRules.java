@@ -4,35 +4,48 @@ package dev.caecorthus.sparkdlc.client.health.condition;
  * Pure rules of the Tremor scope shake (owner 2026-12-01: 战栗 → 开镜时会小幅不规则抖动): while the local player has the
  * {@code sparkdlc:tremor} effect and looks through a scope, the view shakes a little and irregularly. Each axis is a
  * sum of three sines with incommensurate frequencies (so the pattern never visibly repeats) and weights that add up
- * to 1, so an axis never exceeds its amplitude. The angles are world degrees added to the view before the scope's FOV
- * zoom, so the magnification enlarges yaw and pitch like real optics (0.45° is about 4 % of the view height at 6×);
- * the roll reads the same at every zoom and is kept smaller. Visual only, like the USEC bolt sway: the player's
- * rotation, the crosshair ray and every server check are untouched.
+ * to 1, so an axis never exceeds its amplitude: a slow drift, a wobble and a fast jitter of several hertz, the jitter
+ * weighted enough to read as a shake rather than a drift.
+ * <p>
+ * The yaw and pitch amplitudes are apparent: degrees of the view as it looks through the scope, the same share of the
+ * picture at every magnification. The angle added to the view is that times the scope's FOV multiplier
+ * ({@link #shake(double, float)}), because the rotation is applied before the scope's zoom, which enlarges it again.
+ * Fixed world angles (the first version, 0.45°) were invisible (owner 2026-12-05: 开镜完全没有抖动): under 1 % of the
+ * picture at the M32's 1.25x, and a jitter of about 0.5 % of the lens at the USEC's 4x. The roll reads the same at every
+ * zoom and is not scaled. Vanilla's Distortion Effects slider does not reduce it (owner 2026-12-05). Visual only,
+ * like the USEC bolt sway: the player's rotation, the crosshair ray and every server check are untouched.
  * 战栗开镜抖动的纯规则（所有者 2026-12-01：战栗 → 开镜时会小幅不规则抖动）：本地玩家带有 {@code sparkdlc:tremor} 效果并通过
  * 瞄准镜观察时，视角会小幅、不规则地抖动。每个轴是三个频率互不可公度的正弦之和（图案不会明显重复），权重之和为 1，因此任何轴都
- * 不会超过其幅度。角度为世界角度（度），在瞄准镜的 FOV 放大之前加到视角上，因此放大倍率会像真实光学一样放大偏航与俯仰（6 倍时
- * 0.45° 约为视野高度的 4%）；滚转在任何倍率下观感相同，因此取得更小。仅为视觉效果，与 USEC 拉栓晃动相同：玩家朝向、准星射线
- * 与所有服务端检查都不受影响。
+ * 不会超过其幅度：慢漂移、中速晃动与每秒数次的快速抖动，快速抖动的权重足够大，看起来是抖而不是飘。
+ * <p>
+ * 偏航与俯仰幅度是表观幅度：透过瞄准镜看到的画面中的角度，在任何倍率下占画面的比例相同。加到视角上的角度为它乘以瞄准镜的
+ * FOV 乘数（{@link #shake(double, float)}），因为旋转在瞄准镜放大之前施加，放大会把它再次放大。固定的世界角度（第一版 0.45°）
+ * 看不出来（所有者 2026-12-05：开镜完全没有抖动）：M32 的 1.25 倍下不到画面的 1%，USEC 的 4 倍下快速抖动约为镜片的 0.5%。
+ * 滚转在任何倍率下观感相同，不做缩放。原版“视觉扭曲效果”滑块不会减弱它（所有者 2026-12-05）。仅为视觉效果，与 USEC
+ * 拉栓晃动相同：玩家朝向、准星射线与所有服务端检查都不受影响。
  */
 public final class TremorShakeRules {
     public static final double TICKS_PER_SECOND = 20.0;
-    /** Peak yaw, degrees (&gt; 0 turns the view right). / 偏航峰值（度，&gt; 0 视角右转）。 */
-    public static final double YAW_AMPLITUDE_DEGREES = 0.45;
-    /** Peak pitch, degrees (&gt; 0 tilts the view up). / 俯仰峰值（度，&gt; 0 视角上抬）。 */
-    public static final double PITCH_AMPLITUDE_DEGREES = 0.40;
+    /**
+     * Peak apparent yaw, degrees as seen through the scope (&gt; 0 turns the view right): about 6 % of a 70° picture.
+     * 表观偏航峰值（透过瞄准镜看到的角度，&gt; 0 视角右转）：约为 70° 画面的 6%。
+     */
+    public static final double YAW_AMPLITUDE_DEGREES = 4.5;
+    /** Peak apparent pitch, degrees (&gt; 0 tilts the view up). / 表观俯仰峰值（度，&gt; 0 视角上抬）。 */
+    public static final double PITCH_AMPLITUDE_DEGREES = 4.0;
     /** Peak roll, degrees (&gt; 0 rolls the camera clockwise). / 滚转峰值（度，&gt; 0 镜头顺时针滚转）。 */
-    public static final double ROLL_AMPLITUDE_DEGREES = 0.20;
+    public static final double ROLL_AMPLITUDE_DEGREES = 0.6;
     /** Envelope rise when scoping in with Tremor, ticks. / 带战栗开镜时包络的上升时间（tick）。 */
     public static final int FADE_IN_TICKS = 4;
     /** Envelope fall when the scope or Tremor ends, ticks. / 开镜或战栗结束时包络的下降时间（tick）。 */
     public static final int FADE_OUT_TICKS = 6;
 
     /** Weights of the slow drift, the middle wobble and the fast jitter; they add up to 1. / 慢漂移、中速晃动与快速抖动的权重，总和为 1。 */
-    static final double[] WEIGHTS = {0.50, 0.32, 0.18};
+    static final double[] WEIGHTS = {0.35, 0.35, 0.30};
     // Frequencies in Hz, pairwise incommensurate within and across axes. / 频率（Hz），轴内与轴间两两不可公度。
-    static final double[] YAW_HZ = {0.47, 1.31, 2.93};
-    static final double[] PITCH_HZ = {0.59, 1.73, 3.37};
-    static final double[] ROLL_HZ = {0.37, 1.09, 2.51};
+    static final double[] YAW_HZ = {0.53, 2.17, 5.71};
+    static final double[] PITCH_HZ = {0.67, 2.63, 6.29};
+    static final double[] ROLL_HZ = {0.41, 1.87, 4.93};
     // Phases in radians, so the three axes do not start together. / 相位（弧度），使三个轴不同时起步。
     static final double[] YAW_PHASE = {0.0, 2.1, 4.4};
     static final double[] PITCH_PHASE = {1.3, 5.2, 0.7};
@@ -42,14 +55,18 @@ public final class TremorShakeRules {
     }
 
     /**
-     * The full-strength shake at {@code ticks} (a continuous client-tick clock: the tick count plus the frame's
-     * tickDelta). / 时刻 {@code ticks}（连续的客户端 tick 时钟：tick 数加上本帧的 tickDelta）的满强度抖动。
+     * The full-strength view rotation at {@code ticks} (a continuous client-tick clock: the tick count plus the frame's
+     * tickDelta) through a scope of FOV multiplier {@code fovMultiplier} ({@code ScopeRules#zoomFactor}, 0.25 = 4x):
+     * yaw and pitch are the apparent amplitudes times it, the roll is not scaled.
+     * 时刻 {@code ticks}（连续的客户端 tick 时钟：tick 数加上本帧的 tickDelta）、透过 FOV 乘数为 {@code fovMultiplier}
+     * （{@code ScopeRules#zoomFactor}，0.25 = 4 倍）的瞄准镜时的满强度视角旋转：偏航与俯仰为表观幅度乘以它，滚转不缩放。
      */
-    public static Angles shake(double ticks) {
+    public static Angles shake(double ticks, float fovMultiplier) {
         double seconds = ticks / TICKS_PER_SECOND;
+        double zoom = Math.max(0.0, Math.min(1.0, fovMultiplier));
         return new Angles(
-                (float) (YAW_AMPLITUDE_DEGREES * axis(seconds, YAW_HZ, YAW_PHASE)),
-                (float) (PITCH_AMPLITUDE_DEGREES * axis(seconds, PITCH_HZ, PITCH_PHASE)),
+                (float) (YAW_AMPLITUDE_DEGREES * zoom * axis(seconds, YAW_HZ, YAW_PHASE)),
+                (float) (PITCH_AMPLITUDE_DEGREES * zoom * axis(seconds, PITCH_HZ, PITCH_PHASE)),
                 (float) (ROLL_AMPLITUDE_DEGREES * axis(seconds, ROLL_HZ, ROLL_PHASE)));
     }
 
@@ -70,14 +87,6 @@ public final class TremorShakeRules {
     public static float stepEnvelope(float envelope, boolean active) {
         float next = active ? envelope + 1.0F / FADE_IN_TICKS : envelope - 1.0F / FADE_OUT_TICKS;
         return Math.max(0.0F, Math.min(1.0F, next));
-    }
-
-    /**
-     * Accessibility: the shake follows vanilla's Distortion Effects slider (Screen Effect Scale), 0 turns it off.
-     * 无障碍：抖动跟随原版“视觉扭曲效果”滑块（屏幕效果缩放），为 0 时关闭。
-     */
-    public static float accessibilityScale(double distortionEffectScale) {
-        return (float) Math.max(0.0, Math.min(1.0, distortionEffectScale));
     }
 
     /**

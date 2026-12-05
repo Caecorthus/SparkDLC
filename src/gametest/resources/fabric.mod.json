@@ -85,9 +85,13 @@
       "dev.caecorthus.sparkdlc.item.noose.NooseGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.koko.KokoRulesGameTest"
     ],
+    "main": [
+      "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox"
+    ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",
-      "dev.caecorthus.sparkdlc.gametest.hudsnapshot.HudSnapshotClient"
+      "dev.caecorthus.sparkdlc.gametest.hudsnapshot.HudSnapshotClient",
+      "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandboxClient"
     ],
     "preLaunch": [
       "dev.caecorthus.sparkdlc.gametest.LegacyClientNamesFixture",

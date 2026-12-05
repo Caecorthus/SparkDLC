@@ -42,7 +42,7 @@ import java.util.UUID;
  * pain counter, tremor (200 ticks of it, or Fear, not sedated), and last the mirror effects are reconciled: one
  * bleeding effect per tier that some part has, amplifier = the number of parts at that tier - 1, added or changed
  * only when they differ from what the player has, never re-added every tick (the one {@code broken_bone} counts the
- * arms, legs and feet that are fractured and not destroyed, see {@link BodyConditionEffects}), and the leg, foot and
+ * arms, legs and feet that are fractured, destroyed or not, see {@link BodyConditionEffects}), and the leg, foot and
  * stomach penalties follow ({@link BodyConditionPenalties}; for anyone the pool does not cover they are taken off with
  * the mirror effects).
  * Sedated means the {@code sedation} or the {@code last_stand} effect; before pain is judged, a player whose effective
@@ -64,7 +64,7 @@ import java.util.UUID;
  * {@link BleedOutDebt}，仅一次（所有者 2026-12-02，{@link #bleed}）。然后是疼痛（有受损的肢体，包括脚，或胃部损毁，或尚欠定时疼痛，{@link BodyConditions#causePain}；且未镇静）、
  * 持续疼痛计数、战栗（持续疼痛 200 刻或恐惧，且未镇静），
  * 最后核对镜像效果：每个有部位处于的等级一个出血效果，效果等级 = 处于该等级的部位数 - 1；只在与玩家现有效果不同时才添加或修改，
- * 绝不每刻重新添加（唯一的 {@code broken_bone} 统计已骨折且未损毁的手臂、腿与脚，见 {@link BodyConditionEffects}），随后是
+ * 绝不每刻重新添加（唯一的 {@code broken_bone} 统计已骨折的手臂、腿与脚（无论是否损毁），见 {@link BodyConditionEffects}），随后是
  * 腿部、脚部与胃部惩罚（{@link BodyConditionPenalties}；对血量池不覆盖的玩家，它们与镜像效果一起被移除）。
  * 镇静指拥有 {@code sedation} 或 {@code last_stand} 效果；在判断疼痛之前，有效阵营为杀手或身份为卧底的玩家会获得无限时长的
  * {@code sedation}（所有者 2026-12-04，{@link BodyConditions#isSedatedBySide}），条件不再成立时再移除。时间只会治愈部位的小流血（15 秒）与中等出血（60 秒）（所有者
@@ -177,15 +177,16 @@ public final class BodyConditionService {
         }
         reconcile(player, BodyConditionEffects.pain(), pain ? 0 : -1);
         reconcile(player, BodyConditionEffects.tremor(), tremor ? 0 : -1);
-        // The fracture mirror shows fractures only: a destroyed limb or foot is shown by its part going dark, like
-        // the stomach, and still counts as impaired for everything above and below. One effect for every fractured
-        // arm, leg and foot (owner 2026-12-04).
-        // 骨折镜像只显示骨折：损毁的肢体或脚由其部位变暗来显示（与胃部相同），在上下文的各项规则里仍算受损。骨折的手臂、腿与脚
-        // 共用一个效果（所有者 2026-12-04）。
+        // The fracture mirror shows fractures only, destroyed or not (owner 2026-12-05: the fracture moodle must not
+        // vanish when its limb is destroyed); a destroyed limb or foot that is not fractured is shown by its part going
+        // dark, like the stomach, and still counts as impaired for everything above and below. One effect for every
+        // fractured arm, leg and foot (owner 2026-12-04).
+        // 骨折镜像只显示骨折，无论是否损毁（所有者 2026-12-05：肢体损毁后骨折 moodle 不能消失）；未骨折的损毁肢体或脚由其部位
+        // 变暗来显示（与胃部相同），在上下文的各项规则里仍算受损。骨折的手臂、腿与脚共用一个效果（所有者 2026-12-04）。
         int shownFractures = 0;
         for (BodyPart part : PARTS) {
             if (BodyConditionRules.isLimb(part)) {
-                shownFractures += shownFracture(condition, body, part);
+                shownFractures += shownFracture(condition, part);
             }
         }
         reconcile(player, BodyConditionEffects.brokenBone(), shownFractures - 1);
@@ -295,12 +296,12 @@ public final class BodyConditionService {
     }
 
     /**
-     * 1 when the limb's fracture is shown by its mirror effect: fractured and not destroyed, else 0. A limb that is
-     * both shows again once it is restored, if it is still fractured.
-     * 肢体的骨折由镜像效果显示时为 1：已骨折且未损毁，否则为 0。既骨折又损毁的肢体在恢复后若仍骨折，会重新显示。
+     * 1 when the limb's fracture is shown by its mirror effect: fractured, whether destroyed or not (owner
+     * 2026-12-05; until then a destroyed limb hid its fracture until restored), else 0.
+     * 肢体的骨折由镜像效果显示时为 1：已骨折，无论是否损毁（所有者 2026-12-05；此前损毁的肢体在恢复之前隐藏其骨折），否则为 0。
      */
-    static int shownFracture(BodyConditionComponent condition, BodyHealthComponent body, BodyPart limb) {
-        return condition.isFractured(limb) && body.health(limb) > 0 ? 1 : 0;
+    static int shownFracture(BodyConditionComponent condition, BodyPart limb) {
+        return condition.isFractured(limb) ? 1 : 0;
     }
 
     /**

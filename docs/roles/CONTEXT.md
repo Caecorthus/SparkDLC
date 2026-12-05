@@ -2458,8 +2458,9 @@ Current build baseline:
     announcement, letter and `role.desc` keys, the four items, the entity, the shop row and
     `message.sparkdlc.fruit_vendor.slipped`.
   - Open (owner calls, left as contributed): the fruit is not in the hidden-equipment list, so fruit in hand shows; a
-    peel is not removed when its support block goes; neither the peel nor the slip writes a replay line; no guidebook
-    page. The contributed `FruitPlatterService` (fruit onto Wathe platters) was never registered and is removed: a
+    peel is not removed when its support block goes; neither the peel nor the slip writes a replay line.
+  - Guidebook: `guidebook/roles/sparkdlc/fruit_vendor.json` (2026-11-28), filed under the civilian group in
+    `GuidebookNavigation` and listed on the civilian faction page; no hand-made plate yet. The contributed `FruitPlatterService` (fruit onto Wathe platters) was never registered and is removed: a
     platter hands out copies for ever, so one banana would have become an endless supply.
 - `role/witch/`: rules shared by Grand Witch and Accomplice.
   - Other-witch roles (owner 2026-11-13): `OtherWitchRoles` is the one list of roles the Grand Witch's instinct

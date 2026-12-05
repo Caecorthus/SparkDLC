@@ -29,12 +29,12 @@ public final class LostSoulOrderHud {
     /**
      * A Lost Soul has a FAKE mood, so Wathe's {@code MoodRenderer} fills the corner itself: the flag, the task rows
      * and, in Wathe's own layout, the bar under them. The line therefore sits under the deepest pixel that corner can
-     * reach in this frame's layout ({@link TopLeftHudLayout#maxBottom()}: rows, warning and shake, or the health
-     * figure if it is deeper), aligned with the corner's left edge ({@link TopLeftHudLayout#leftX()}: the flag at
+     * reach in this frame ({@link TopLeftHud#reachBottom()}: rows, warning and shake, or the health figure if it is
+     * deeper), aligned with the corner's left edge ({@link TopLeftHudLayout#leftX()}: the flag at
      * x = 5 in Wathe's layout, the left margin or the figure at x = 6 in the re-laid corner, so it is under the figure
      * when the task list is beside it); the Fiend Moment countdown on that row is centred on the screen.
      * 迷失的灵魂是 FAKE 情绪，Wathe 的 {@code MoodRenderer} 自己占用了这个角落：旗帜、任务行，以及 Wathe 自身布局下位于其下
-     * 的情绪条。因此本行位于本帧布局下该角落可能到达的最低像素（{@link TopLeftHudLayout#maxBottom()}：任务行、警告与抖动，
+     * 的情绪条。因此本行位于本帧布局下该角落可能到达的最低像素（{@link TopLeftHud#reachBottom()}：任务行、警告与抖动，
      * 或更深的健康示意图）之下，并与角落左缘对齐（{@link TopLeftHudLayout#leftX()}：Wathe 布局下为 x = 5 的旗帜，重排后
      * 为 x = 6 的左边距或示意图，因此任务清单位于示意图旁边时本行在示意图下方）；同一行上的魔人时刻倒计时位于屏幕水平中央。
      */
@@ -42,8 +42,8 @@ public final class LostSoulOrderHud {
         return layout.leftX();
     }
 
-    static int lineY(TopLeftHudLayout layout) {
-        return FiendMomentHudRules.lineY(layout);
+    static int lineY() {
+        return FiendMomentHudRules.lineY(TopLeftHud.reachBottom());
     }
 
     private LostSoulOrderHud() {
@@ -65,7 +65,7 @@ public final class LostSoulOrderHud {
             return;
         }
         TopLeftHudLayout layout = TopLeftHud.layout();
-        context.drawTextWithShadow(client.textRenderer, Text.translatable(ORDER_KEY), lineX(layout), lineY(layout),
+        context.drawTextWithShadow(client.textRenderer, Text.translatable(ORDER_KEY), lineX(layout), lineY(),
                 ORDER_COLOR);
     }
 }

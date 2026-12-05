@@ -95,11 +95,12 @@ public final class FerrymanWinService {
 
     /**
      * The listener itself; package-private so the game tests can drive the decision without the rest of the win chain.
-     * Players are looked up in the round's own world ({@code World#getPlayerByUuid}, as {@code RoundEndRows} does): the
-     * round, its Charon and its souls all live there, and the component that runs this check is that world's.
-     * 监听器本体；包级可见，便于游戏测试绕开其余胜负链直接驱动这个判定。玩家在本局自己的世界里查找
-     * （{@code World#getPlayerByUuid}，与 {@code RoundEndRows} 一致）：本局、卡戎与灵魂都在那个世界，运行本判定的
-     * 组件也属于那个世界。
+     * Players are looked up among the server's online players, exactly as {@link FerrymanMomentService}'s tick does, so
+     * the gate and the tick's prune never disagree about who stands (a disagreement would block every tick while the
+     * tick keeps the moment running).
+     * 监听器本体；包级可见，便于游戏测试绕开其余胜负链直接驱动这个判定。玩家在服务器在线玩家中查找，与
+     * {@link FerrymanMomentService} 的 tick 完全一致，因此胜负门与 tick 的剔除对“谁还站着”永远看法相同（若两者不一致，
+     * 时刻会在 tick 维持运行的同时每个 tick 都阻断）。
      */
     static CheckWinCondition.WinResult checkWin(ServerWorld world, GameWorldComponent game,
                                                 GameFunctions.WinStatus currentStatus) {
@@ -108,7 +109,7 @@ public final class FerrymanWinService {
             return null;
         }
         UUID ownerId = moment.owner();
-        ServerPlayerEntity owner = playerInWorld(world, ownerId);
+        ServerPlayerEntity owner = onlinePlayer(world, ownerId);
         boolean ownerActive = owner != null && FerrymanParticipation.isActiveFerryman(owner);
         // One liveness snapshot decides the gate; the winners are the moment's whole roster. Reading the member set in
         // one place and liveness in the other is what let the Charon win alone.
@@ -143,8 +144,12 @@ public final class FerrymanWinService {
     static List<ServerPlayerEntity> coWinners(ServerWorld world, GameWorldComponent game,
                                               FerrymanMomentWorldComponent moment) {
         List<ServerPlayerEntity> coWinners = new ArrayList<>();
-        for (UUID soulId : moment.souls()) {
-            ServerPlayerEntity soul = playerInWorld(world, soulId);
+        // The raised roster, not the member set: the tick prunes a fallen soul from the members at the end of the tick
+        // it fell on, so the members alone would only remember souls that fell on the winning tick itself.
+        // 用复活名册而不是成员集合：tick 会在灵魂倒下的那个 tick 末尾把它从成员中剔除，只看成员就只会记得恰好在获胜那个
+        // tick 倒下的灵魂。
+        for (UUID soulId : moment.raisedSouls()) {
+            ServerPlayerEntity soul = onlinePlayer(world, soulId);
             if (soul != null && FerrymanRules.isLostSoul(game.getRole(soul))) {
                 coWinners.add(soul);
             }
@@ -161,7 +166,7 @@ public final class FerrymanWinService {
     static List<ServerPlayerEntity> standingSouls(ServerWorld world, FerrymanMomentWorldComponent moment) {
         List<ServerPlayerEntity> standingSouls = new ArrayList<>();
         for (UUID soulId : moment.souls()) {
-            ServerPlayerEntity soul = playerInWorld(world, soulId);
+            ServerPlayerEntity soul = onlinePlayer(world, soulId);
             if (FerrymanMomentRules.isSoulAlive(soul)) {
                 standingSouls.add(soul);
             }
@@ -170,12 +175,10 @@ public final class FerrymanWinService {
     }
 
     /**
-     * The player with this id in the round's own world, or null. {@code World#getPlayerByUuid} is typed as
-     * {@code PlayerEntity}; a round only ever holds {@code ServerPlayerEntity}, so the cast is the answer, not a guess.
-     * 本局自己世界里该 id 的玩家，没有则为 null。{@code World#getPlayerByUuid} 的静态类型是 {@code PlayerEntity}；
-     * 一局里只会有 {@code ServerPlayerEntity}，因此这个强转就是答案，不是猜测。
+     * The online player with this id, or null: the same lookup as the moment's tick.
+     * 该 id 的在线玩家，没有则为 null：与时刻 tick 相同的查找。
      */
-    private static @Nullable ServerPlayerEntity playerInWorld(ServerWorld world, @Nullable UUID id) {
-        return id != null && world.getPlayerByUuid(id) instanceof ServerPlayerEntity player ? player : null;
+    private static @Nullable ServerPlayerEntity onlinePlayer(ServerWorld world, @Nullable UUID id) {
+        return id == null ? null : world.getServer().getPlayerManager().getPlayer(id);
     }
 }

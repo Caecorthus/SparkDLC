@@ -69,11 +69,13 @@ public final class EngineerStunnedPlayerComponent implements AutoSyncedComponent
         this.lockedY = pos.y;
         this.lockedZ = pos.z;
         // The stunned client releases every key (ClientKeyGate.releasesEveryKey), so it sends RELEASE_USE_ITEM and a
-        // charged bow-class weapon would fire in onStoppedUsing (the M1903A4). Cancel the use without a
+        // charged bow-class weapon would fire in onStoppedUsing (as the M1903A4 did until 2026-12-05, when its
+        // release stopped firing; its raised scope is simply lowered here now). Cancel the use without a
         // release, as the Control Expert stun does; the cleared using flag syncs, so the client stops too.
         // Covers both the capture stun and the Jester Moment freeze, which share this lock.
         // 被定身的客户端会松开所有按键（ClientKeyGate.releasesEveryKey），从而发送 RELEASE_USE_ITEM，使蓄力中的弓类武器在
-        // onStoppedUsing 中开火（M1903A4）。因此像控场专家眩晕一样取消使用而不触发松手；清除后的
+        // onStoppedUsing 中开火（M1903A4 在 2026-12-05 松手不再开火之前即如此；如今这里只是放下它举起的瞄准镜）。
+        // 因此像控场专家眩晕一样取消使用而不触发松手；清除后的
         // 使用标志会同步，客户端也随之停止。捕捉定身与小丑时刻全员定身共用此锁，两者都被覆盖。
         if (player.isUsingItem()) {
             player.clearActiveItem();

@@ -15,9 +15,12 @@ import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxRules;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.item.m16a4.M16A4Item;
 import dev.caecorthus.sparkdlc.item.m16a4.M16A4Rules;
+import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Cooldowns;
+import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4FireService;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Item;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Rules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.net.M1903A4FireC2SPayload;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardRules;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelEffects;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAmmoType;
@@ -68,6 +71,7 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
 import net.minecraft.text.TranslatableTextContent;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
@@ -94,8 +98,8 @@ import java.util.UUID;
  * The server-ray guns on the body-health pool (health mode): the M1903A4 ({@code ammo_3006}, 15), the M16A4 (10 a
  * round, each round of a burst its own hit), the AXMC (.338 FMJ 20 piercing two layers, AP 25 piercing five, landed
  * inside its {@code UsecShieldPierce} scope) and the Sphinx Hao hand gun (8.5). Each is fired through its real entry
- * (the item's release, use and burst tick, the AXMC's fire receiver, the hand gun's use), at a real victim in the
- * world, in a faked running round: the part the ray strikes takes the gun's damage through the armour over it, a
+ * (the M1903A4's fire receiver, the M16A4's use and burst tick, the AXMC's fire receiver, the hand gun's use), at a
+ * real victim in the world, in a faked running round: the part the ray strikes takes the gun's damage through the armour over it, a
  * lethal hit kills through the gun's own kill call with the same killer and the very death-reason object, a shield
  * takes a whole round, the AXMC pierces exactly its budget (FMJ two layers, AP five, one more on a Heavy Artillery
  * shot, the damage unchanged) and is stopped by the Democracy Shield (priced as an FMJ round) and the Otherworld
@@ -111,7 +115,8 @@ import java.util.UUID;
  *
  * 部位血量池上的服务端射线枪械（血量模式）：M1903A4（{@code ammo_3006}，15）、M16A4（每发 10，点射中每一发都是独立的一击）、
  * AXMC（.338 FMJ 20 击穿两层，AP 25 击穿五层，在其 {@code UsecShieldPierce} 作用域内落下）以及狮身豪“手”枪（8.5）。每一把都
- * 经由其真实入口开火（物品的松手、使用与点射刻、AXMC 的开火接收器、手枪的使用），在伪造的进行中对局里射向世界中的真实受害者：
+ * 经由其真实入口开火（M1903A4 的开火接收器、M16A4 的使用与点射刻、AXMC 的开火接收器、手枪的使用），在伪造的进行中对局里射向世界中的
+ * 真实受害者：
  * 射线击中的部位经其上的护甲承受该枪的伤害；致死的一击经由该枪自己的击杀调用击杀，凶手相同、死因就是那个对象本身；护盾整个接下
  * 一发；AXMC 恰好击穿其预算（FMJ 两层，AP 五层，重炮手射击再多一层，伤害不变），并被民主盾牌（按 FMJ 子弹定价）与里世界护盾
  * 挡下；造成伤势既不触发 AXMC 的误伤惩罚，也不触发狮身豪的击杀效果或其“打空”提示；血量模式关闭时每把枪都像以往一样直接击杀。
@@ -130,6 +135,9 @@ public final class RifleBodyDamageGameTest implements FabricGameTest {
     private static final float VICTIM_YAW = 90.0F;
     /** The shooter looks east (+X), level. / 射手水平朝东（+X）看。 */
     private static final float SHOOTER_YAW = -90.0F;
+    /** A shooter looking away from the victim: west (-X) and downwards. / 背离受害者的射手朝向：朝西（-X）并朝下。 */
+    private static final float AWAY_YAW = 90.0F;
+    private static final float AWAY_PITCH = 30.0F;
     /** Heights above the victim's soles and sideways offsets at which a level shot meets a part. / 水平射击命中各部位时距受害者脚底的高度与侧向偏移。 */
     private static final double HEAD_UP = 28 * PX;
     private static final double CHEST_UP = 20 * PX;
@@ -186,6 +194,165 @@ public final class RifleBodyDamageGameTest implements FabricGameTest {
             round.body.restoreAll();
             check(round.aimAt(HEAD) == BodyPart.HEAD, "a shot at eye height strikes the head");
             fireM1903A4(shooter, rifle);
+            round.checkKilled(victim, shooter, GameConstants.DeathReasons.GUN);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The M1903A4's two buttons (owner 2026-12-05): holding use only raises the rifle to its scope, through vanilla's
+     * real item-use path, with an empty rifle and while its cooldown runs, and raising and lowering spend no round and
+     * write no cooldown; the fire payload is the only thing that fires. It needs the rifle in the main hand (not the
+     * off hand, not merely carried), a round and no running cooldown, from the hip as well; an accepted payload spends
+     * exactly one round and writes the shot cooldown, and a second one during that cooldown spends nothing.
+     * M1903A4 的两个按键（所有者 2026-12-05）：按住使用键只会把步枪举到瞄准镜前，走原版真实的物品使用路径，空枪与冷却期间同样
+     * 可以举起，举起与放下既不耗弹也不写入冷却；只有开火数据包才会开火。它要求步枪在主手（不是副手，也不是仅仅带在身上）、
+     * 已装弹且没有冷却在运行，腰射同样可以；被接受的数据包恰好消耗一发并写入开火冷却，冷却期间的第二个数据包不消耗任何东西。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theM1903A4RaisesForFreeAndOnlyItsFirePayloadFires(TestContext context) {
+        Round round = new Round(context, "m1903a4_raise");
+        try {
+            round.begin(false, WatheRoles.CIVILIAN, WatheRoles.CIVILIAN);
+            ServerPlayerEntity shooter = round.shooter;
+            ServerPlayerEntity victim = round.victim;
+            round.aimAt(LEG);
+
+            // An empty rifle raises, and a fire payload for it does nothing at all.
+            // 空枪可以举起，针对它的开火数据包什么也不做。
+            ItemStack empty = new ItemStack(SparkDlcItems.m1903a4());
+            hold(shooter, empty);
+            raiseM1903A4(shooter, empty, "an empty M1903A4");
+            sendM1903A4Fire(shooter);
+            check(!shooter.getItemCooldownManager().isCoolingDown(empty.getItem()) && round.kills().isEmpty()
+                    && GameFunctions.isPlayerPlayingAndAlive(victim), "an empty rifle fires nothing and stays cool");
+            check(shooter.isUsingItem(), "a refused shot leaves the scope raised");
+            shooter.stopUsingItem();
+            check(!shooter.isUsingItem() && !shooter.getItemCooldownManager().isCoolingDown(empty.getItem()),
+                    "lowering an empty rifle writes no cooldown");
+
+            // A loaded rifle on its reload cooldown raises too; a fire payload during the cooldown spends nothing.
+            // 处于装填冷却中的已装弹步枪同样可以举起；冷却期间的开火数据包不消耗任何东西。
+            ItemStack rifle = holdM1903A4(shooter);
+            check(shooter.getItemCooldownManager().isCoolingDown(rifle.getItem()),
+                    "loading wrote the reload cooldown");
+            raiseM1903A4(shooter, rifle, "an M1903A4 on its cooldown");
+            sendM1903A4Fire(shooter);
+            shooter.stopUsingItem();
+            check(M1903A4Item.getLoadedRounds(rifle) == M1903A4Item.MAX_ROUNDS && round.kills().isEmpty()
+                    && GameFunctions.isPlayerPlayingAndAlive(victim), "a payload during the cooldown spends nothing");
+
+            // Raising and lowering a ready rifle spends no round and writes no cooldown.
+            // 举起再放下一把可以开火的步枪，既不耗弹也不写入冷却。
+            shooter.getItemCooldownManager().remove(rifle.getItem());
+            raiseM1903A4(shooter, rifle, "a ready M1903A4");
+            shooter.stopUsingItem();
+            check(!shooter.isUsingItem() && M1903A4Item.getLoadedRounds(rifle) == M1903A4Item.MAX_ROUNDS
+                    && !shooter.getItemCooldownManager().isCoolingDown(rifle.getItem()) && round.kills().isEmpty()
+                    && GameFunctions.isPlayerPlayingAndAlive(victim),
+                    "raising and lowering spends no round and writes no cooldown");
+
+            // In the off hand the rifle neither raises nor fires. / 在副手时步枪既不能举起也不能开火。
+            shooter.getInventory().setStack(0, ItemStack.EMPTY);
+            shooter.setStackInHand(Hand.OFF_HAND, rifle);
+            shooter.interactionManager.interactItem(shooter, shooter.getServerWorld(), rifle, Hand.OFF_HAND);
+            check(!shooter.isUsingItem(), "an off-hand M1903A4 does not raise");
+            sendM1903A4Fire(shooter);
+            check(M1903A4Item.getLoadedRounds(rifle) == M1903A4Item.MAX_ROUNDS
+                    && !shooter.getItemCooldownManager().isCoolingDown(rifle.getItem()) && round.kills().isEmpty(),
+                    "a payload with the rifle in the off hand spends nothing");
+
+            // Merely carried (another hotbar slot), it does not fire either.
+            // 仅仅带在身上（另一个快捷栏格）同样不能开火。
+            shooter.setStackInHand(Hand.OFF_HAND, ItemStack.EMPTY);
+            shooter.getInventory().setStack(5, rifle);
+            sendM1903A4Fire(shooter);
+            check(M1903A4Item.getLoadedRounds(rifle) == M1903A4Item.MAX_ROUNDS
+                    && !shooter.getItemCooldownManager().isCoolingDown(rifle.getItem()) && round.kills().isEmpty(),
+                    "a payload with the rifle not held spends nothing");
+            shooter.getInventory().setStack(5, ItemStack.EMPTY);
+
+            // From the hip, in the main hand: exactly one round, the shot cooldown, the hit.
+            // 主手腰射：恰好一发、开火冷却、命中。
+            hold(shooter, rifle);
+            check(!shooter.isUsingItem(), "the rifle is not raised");
+            sendM1903A4Fire(shooter);
+            check(M1903A4Item.getLoadedRounds(rifle) == M1903A4Item.MAX_ROUNDS - 1, "one round is spent");
+            check(M1903A4Cooldowns.remainingTicks(shooter) > M1903A4Rules.RELOAD_COOLDOWN_TICKS
+                    && shooter.getItemCooldownManager().isCoolingDown(rifle.getItem()),
+                    "the shot wrote its cooldown: " + M1903A4Cooldowns.remainingTicks(shooter));
+            round.checkKilled(victim, shooter, GameConstants.DeathReasons.GUN);
+            round.revive(victim);
+
+            // A second payload during the shot cooldown spends nothing.
+            // 开火冷却期间的第二个数据包不消耗任何东西。
+            sendM1903A4Fire(shooter);
+            check(M1903A4Item.getLoadedRounds(rifle) == M1903A4Item.MAX_ROUNDS - 1 && round.kills().isEmpty()
+                    && GameFunctions.isPlayerPlayingAndAlive(victim),
+                    "a second payload during the cooldown spends nothing");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The shot's direction: a fire payload's aim is applied to the shooter's server rotation first (yaw wrapped, head
+     * yaw too), so a shooter the server still sees looking away hits what its crosshair was on; a payload without
+     * aim (NaN) fires along the server rotation as it is; and a refused payload does not turn the shooter.
+     * 射击方向：开火数据包的朝向会先应用到射手的服务端朝向（偏航取模，头部偏航同样设置），因此服务端仍看到其望向别处的射手会命中
+     * 准星所指之处；不带朝向（NaN）的数据包沿服务端当前朝向开火；被拒绝的数据包不会转动射手。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theM1903A4FiresAlongItsPayloadsAimAndElseAlongTheServerRotation(TestContext context) {
+        Round round = new Round(context, "m1903a4_aim");
+        try {
+            round.begin(false, WatheRoles.CIVILIAN, WatheRoles.CIVILIAN);
+            ServerPlayerEntity shooter = round.shooter;
+            ServerPlayerEntity victim = round.victim;
+            ItemStack rifle = holdM1903A4(shooter);
+            M1903A4FireC2SPayload noAim = new M1903A4FireC2SPayload(Float.NaN, Float.NaN);
+            check(!noAim.hasAim(), "a NaN payload carries no aim");
+            round.aimAt(CHEST);
+
+            // Looking away, a payload aimed at the victim during the cooldown is refused and turns nobody.
+            // 望向别处时，冷却期间瞄准受害者的数据包被拒绝，也不会转动任何人。
+            lookAway(shooter);
+            M1903A4FireService.fire(shooter, new M1903A4FireC2SPayload(SHOOTER_YAW, 0.0F));
+            near(shooter.getYaw(), AWAY_YAW, "a refused payload leaves the yaw");
+            near(shooter.getPitch(), AWAY_PITCH, "a refused payload leaves the pitch");
+            check(M1903A4Item.getLoadedRounds(rifle) == M1903A4Item.MAX_ROUNDS, "the refused payload spent nothing");
+
+            // Without aim the round leaves along the server rotation: away from the victim, a miss that is still spent.
+            // 不带朝向时子弹沿服务端朝向射出：背离受害者，未命中，但仍然消耗。
+            shooter.getItemCooldownManager().remove(rifle.getItem());
+            M1903A4FireService.fire(shooter, noAim);
+            check(M1903A4Item.getLoadedRounds(rifle) == M1903A4Item.MAX_ROUNDS - 1,
+                    "the round without aim is spent");
+            near(shooter.getYaw(), AWAY_YAW, "a payload without aim leaves the yaw");
+            near(shooter.getPitch(), AWAY_PITCH, "a payload without aim leaves the pitch");
+            check(round.kills().isEmpty() && GameFunctions.isPlayerPlayingAndAlive(victim),
+                    "a round fired away from the victim hits nobody");
+
+            // With aim, the same shooter hits the victim; the yaw arrives unwrapped and is wrapped.
+            // 带朝向时，同一名射手命中受害者；偏航未取模地到达并被取模。
+            shooter.getItemCooldownManager().remove(rifle.getItem());
+            M1903A4FireService.fire(shooter, new M1903A4FireC2SPayload(SHOOTER_YAW + 720.0F, 0.0F));
+            check(M1903A4Item.getLoadedRounds(rifle) == M1903A4Item.MAX_ROUNDS - 2, "the aimed round is spent");
+            near(shooter.getYaw(), SHOOTER_YAW, "the payload's yaw is the shooter's yaw");
+            near(shooter.getHeadYaw(), SHOOTER_YAW, "the payload's yaw is the shooter's head yaw");
+            near(shooter.getPitch(), 0.0F, "the payload's pitch is the shooter's pitch");
+            round.checkKilled(victim, shooter, GameConstants.DeathReasons.GUN);
+            round.revive(victim);
+
+            // Without aim and looking at the victim, the server rotation is the shot.
+            // 不带朝向且望向受害者时，服务端朝向就是射击方向。
+            round.aimAt(CHEST);
+            shooter.getItemCooldownManager().remove(rifle.getItem());
+            M1903A4FireService.fire(shooter, noAim);
+            check(M1903A4Item.getLoadedRounds(rifle) == M1903A4Item.MAX_ROUNDS - 3, "the third round is spent");
             round.checkKilled(victim, shooter, GameConstants.DeathReasons.GUN);
         } finally {
             round.restore();
@@ -581,12 +748,41 @@ public final class RifleBodyDamageGameTest implements FabricGameTest {
         return rifle;
     }
 
-    /** Releases the charged M1903A4 once the reload or shot cooldown is cleared. / 清除装填或开火冷却后松开蓄力的 M1903A4。 */
+    /**
+     * Fires the M1903A4 through its fire receiver, with the shooter's own aim, once the reload or shot cooldown is
+     * cleared. / 清除装填或开火冷却后，以射手自己的朝向经由开火接收器让 M1903A4 开火。
+     */
     private static void fireM1903A4(ServerPlayerEntity shooter, ItemStack rifle) {
         shooter.getItemCooldownManager().remove(rifle.getItem());
         int loaded = M1903A4Item.getLoadedRounds(rifle);
-        rifle.getItem().onStoppedUsing(rifle, shooter.getServerWorld(), shooter, 0);
+        sendM1903A4Fire(shooter);
         check(M1903A4Item.getLoadedRounds(rifle) == loaded - 1, "the M1903A4 fired");
+    }
+
+    /**
+     * One M1903A4 fire payload with the shooter's own aim, as its client sends on the attack key; whether it fires is
+     * the receiver's decision. / 一个带射手自身朝向的 M1903A4 开火数据包，即其客户端在攻击键上发送的内容；是否开火由接收器决定。
+     */
+    private static void sendM1903A4Fire(ServerPlayerEntity shooter) {
+        M1903A4FireService.fire(shooter, new M1903A4FireC2SPayload(shooter.getYaw(), shooter.getPitch()));
+    }
+
+    /**
+     * Raises the main-hand M1903A4 through vanilla's item-use path (where the cooldown check the rifle is exempt from
+     * lives) and checks that it is up. / 经由原版物品使用路径（步枪被豁免的冷却检查就在其中）举起主手的 M1903A4，并检查它已举起。
+     */
+    private static void raiseM1903A4(ServerPlayerEntity shooter, ItemStack rifle, String what) {
+        ActionResult result = shooter.interactionManager.interactItem(shooter, shooter.getServerWorld(), rifle,
+                Hand.MAIN_HAND);
+        check(result.isAccepted() && shooter.isUsingItem() && shooter.getActiveItem() == rifle,
+                what + " raises to its scope: " + result);
+    }
+
+    /** Turns the shooter west and downwards, away from the victim. / 让射手转向西并朝下，背离受害者。 */
+    private static void lookAway(ServerPlayerEntity shooter) {
+        shooter.setYaw(AWAY_YAW);
+        shooter.setHeadYaw(AWAY_YAW);
+        shooter.setPitch(AWAY_PITCH);
     }
 
     /** The M16A4 in the shooter's main hand, with a full magazine. / 射手主手中弹匣满的 M16A4。 */

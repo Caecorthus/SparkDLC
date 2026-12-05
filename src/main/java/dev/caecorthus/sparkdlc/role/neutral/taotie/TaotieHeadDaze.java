@@ -22,9 +22,11 @@ public final class TaotieHeadDaze {
     public static void apply(ServerPlayerEntity player, int ticks) {
         TaotieHeadDazeComponent.KEY.get(player).apply(ticks);
         // The daze blocks starting an item, but a bow-class charge already running would still fire in onStoppedUsing
-        // once the use key is let go (the M1903A4). Cancel the use without a release, as the Control Expert stun does;
+        // once the use key is let go (as the M1903A4 did until 2026-12-05, when its release stopped firing; its raised
+        // scope is simply lowered here now). Cancel the use without a release, as the Control Expert stun does;
         // the cleared using flag syncs, so the client stops too.
-        // 眩晕阻止开始使用物品，但已在蓄力的弓类武器在松开使用键时仍会于 onStoppedUsing 中开火（M1903A4）。因此像控场专
+        // 眩晕阻止开始使用物品，但已在蓄力的弓类武器在松开使用键时仍会于 onStoppedUsing 中开火（M1903A4 在 2026-12-05
+        // 松手不再开火之前即如此；如今这里只是放下它举起的瞄准镜）。因此像控场专
         // 家眩晕一样取消使用而不触发松手；清除后的使用标志会同步，客户端也随之停止。
         if (player.isUsingItem()) {
             player.clearActiveItem();

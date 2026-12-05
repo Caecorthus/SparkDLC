@@ -43,6 +43,7 @@ import dev.caecorthus.sparkdlc.client.item.FlashlightModelClient;
 import dev.caecorthus.sparkdlc.client.item.M67Client;
 import dev.caecorthus.sparkdlc.client.item.PerfumerItemsClient;
 import dev.caecorthus.sparkdlc.client.item.m16a4.M16A4Client;
+import dev.caecorthus.sparkdlc.client.item.m1903a4.M1903A4Client;
 import dev.caecorthus.sparkdlc.client.legacy.LegacyClientNames;
 import dev.caecorthus.sparkdlc.client.net.SparkDlcClientPackets;
 import dev.caecorthus.sparkdlc.client.net.version.SparkDlcClientVersionHandshake;
@@ -679,6 +680,14 @@ public final class SparkDLCClient implements ClientModInitializer {
         // M16A4（不属于任何职业的物品）：每发被接受子弹的后坐，以及为换弹输入重新上闸的每刻回调。与公共端一样追加在最后
         // （位于 PR #12 的探索者夜视行之后），既有客户端监听器的位置都不变。
         M16A4Client.register();
+        // M1903A4 controls (owner 2026-12-05: right click raises a 1x-4x scope, left click fires): its scope profile
+        // provider and the tick that re-arms the fire input and keeps the magnification. Next to its sibling the
+        // M16A4; its listeners touch only its own state and its profile answers only for the M1903A4 in use, so no
+        // other listener or scope provider sees a difference from where it stands.
+        // M1903A4 操作（所有者 2026-12-05：右键举起 1-4 倍瞄准镜，左键开火）：开镜配置提供者，以及为开火输入重新上闸并维护
+        // 倍率的每刻回调。与同族的 M16A4 相邻；其监听器只改动自己的状态，其配置只对正在使用的 M1903A4 作答，因此它排在哪里
+        // 对其他监听器与开镜提供者都没有区别。
+        M1903A4Client.register();
         // PR #21, appended after the M16A4 so every earlier client listener keeps its place: 双面怜人, the Detective's
         // deduction screen, the Ninja's second skill on the Role Skill 2 key, the Commander and 侠客.
         // PR #21，追加在 M16A4 之后，所有更早的客户端监听器位置不变：双面怜人、侦探推理界面、忍者在“职业技能 2”键上的

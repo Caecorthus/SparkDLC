@@ -64,9 +64,9 @@ public enum SeekerBreakSource {
      */
     SPHINX_HAO_FIST(Kind.RAY),
     /**
-     * Sniper M1903A4 round: a server hitscan on bow release, like the Sphinx Hao fist, through
+     * Sniper M1903A4 round: a server hitscan when the rifle fires, like the Sphinx Hao fist, through
      * {@code SeekerDeviceHits.onM1903A4Fired}. Appended last so every earlier replay id keeps its value.
-     * 狙击手 M1903A4 子弹：松开蓄力时的服务端即时射线，与狮身豪拳头相同，经 {@code SeekerDeviceHits.onM1903A4Fired}。
+     * 狙击手 M1903A4 子弹：开火时的服务端即时射线，与狮身豪拳头相同，经 {@code SeekerDeviceHits.onM1903A4Fired}。
      * 追加在最后，既有回放 id 不变。
      */
     M1903A4(Kind.RAY);

@@ -523,12 +523,12 @@ public final class SeekerDeviceHits {
     }
 
     /**
-     * Sniper M1903A4 server targeting on bow release, mirroring the Sphinx Hao fist: a nearer breakable device absorbs
+     * Sniper M1903A4 server targeting when it fires, mirroring the Sphinx Hao fist: a nearer breakable device absorbs
      * the round and breaks, so nobody is hit; like the Taser a miss still breaks the nearest device in reach, because
      * every shot spends a round and the rifle's cooldown. A lethal straight hitscan with the fist's parity (the ray
      * stops at the first block): a nearer Partygoer dies, else a nearer drone breaks, and either way null is returned
      * and nobody else is hit; so the rifle calls this entry exactly once per shot with the full 50-block range.
-     * 狙击手 M1903A4 松开蓄力时的服务端目标选择，与狮身豪拳头一致：更近且可打坏的设备吸收子弹并被打坏，不命中任何人；与电击枪
+     * 狙击手 M1903A4 开火时的服务端目标选择，与狮身豪拳头一致：更近且可打坏的设备吸收子弹并被打坏，不命中任何人；与电击枪
      * 相同，未命中时仍会打坏射程内最近的设备，因为每一发都要消耗子弹与步枪冷却。与铁拳同等对待的致命直线即时射线（射线止于
      * 第一个方块）：更近的派对客死亡，否则更近的无人机被击毁，两种情况都返回 null、不再命中任何人；因此步枪每发只以完整的 50 格
      * 射程调用本入口一次。

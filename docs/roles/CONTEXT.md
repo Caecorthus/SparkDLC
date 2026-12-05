@@ -103,8 +103,9 @@ It also adds the Sniper (`sparkdlc:sniper`, 狙击手, contributed in PR #245 an
 Jiahao member that wins, co-wins and blocks wins as the Insider does. A drawn or forced Sniper occupies the team's
 partner seat beside the Corrupt Cop. It starts with 0 coins, earns 50
 per task, sells .30-06 rounds (25, unlimited) and a crowbar (25, one per round), gets SparkStrength's police tablet,
-and carries the M1903A4: a five-round bolt-action rifle (60 s opening cooldown, 10 s after a shot) whose release fires
-one server-authoritative 50-block hitscan with Wathe's gunshot death reason.
+and carries the M1903A4: a five-round bolt-action rifle (60 s opening cooldown, 10 s after a shot) that raises a 1×–4×
+scope while right-click is held and fires on left-click (owner 2026-12-05; until then it was a bow whose release
+fired): one server-authoritative 50-block hitscan with Wathe's gunshot death reason.
 Since 2026-11-04 the witch faction (`sparkdlc:witch`) and Team Jiahao (`sparkdlc:jiahao`) are real Wathe
 `Faction` constants (WITCH, JIAHAO), declared in `fabric.mod.json` under
 `custom."sparkdlc:native_wathe_factions"` and appended by SparkFactionAPI `0.1.6.0`; they are no longer
@@ -1768,12 +1769,14 @@ Current build baseline:
   `MacControlClickRules.keepsLeftPress` is vanilla's macOS Ctrl-click remap rule (a left press with Ctrl becomes a
   counted right press; sprint is Left Ctrl), shared by all three left-click weapons: the AXMC
   (`UsecFireInput.keepsMacLeftPress`), the launcher (`PotionFireInput.keepsMacLeftPress`) and the Death Ray
-  (`DeathRayClientHooks.keepsMacLeftPress`). Each weapon owns its own `@ModifyExpressionValue` on the single
-  `IS_SYSTEM_MAC` read in `Mouse.onMouseButton` and answers only for itself, so the hooks chain.
+  (`DeathRayClientHooks.keepsMacLeftPress`). Left-click weapons added later ask the same rule, the Sniper's M1903A4
+  among them since owner 2026-12-05 (`M1903A4FireInput.keepsMacLeftPress`, `M1903A4MacControlClickMixin`). Each weapon
+  owns its own `@ModifyExpressionValue` on the single `IS_SYSTEM_MAC` read in `Mouse.onMouseButton` and answers only
+  for itself, so the hooks chain.
   `client/mixin/input/SelectedSlotFlushInvoker` (`sparkdlc$flushSelectedSlot`) is the only invoker of
-  `ClientPlayerInteractionManager.syncSelectedSlot` (two invokers adding one name to one class clash); the AXMC and the
-  launcher flush through it right before their fire packet, and the Death Ray needs none (its server never reads the
-  held item). The AXMC's former copies (`UsecInputRules.skipsMacControlClickRemap`, `UsecSelectedSlotSyncInvoker`) were
+  `ClientPlayerInteractionManager.syncSelectedSlot` (two invokers adding one name to one class clash); the AXMC, the
+  launcher and the M1903A4 flush through it right before their fire packet, and the Death Ray needs none (its server
+  never reads the held item). The AXMC's former copies (`UsecInputRules.skipsMacControlClickRemap`, `UsecSelectedSlotSyncInvoker`) were
   folded into these seams on 2026-10-11 (owner-approved, no behaviour change).
 - `client/hud/moodflag/` (2026-11-05, owner art "Extra faction icons"): faction mood flags, recolours of Wathe's top-left
   mood flag. `MoodFlags` holds the rules and the sprites (`sparkdlc:hud/mood_flag/*`, GUI atlas, 14x17, no
@@ -2520,8 +2523,8 @@ Current build baseline:
     so SparkTraits police traits never apply). Never a Witch-skill role.
   - Hub: `SniperFeatureService` is the only Sniper line in `RoleEvents` (after 狮身豪's hub, before USEC, which
     stays last) and registers, in order, `SniperLoadoutService`, `SniperEconomyService` (with `SniperShopService`),
-    `M1903A4Gunplay`, `M1903A4Replay`, and a `ShouldPunishGunShooter` cancel (Insider D5 parity for a picked-up
-    revolver).
+    `M1903A4Gunplay`, `M1903A4Replay`, `M1903A4FireService` (the fire payload's type and receiver, no listener; owner
+    2026-12-05), and a `ShouldPunishGunShooter` cancel (Insider D5 parity for a picked-up revolver).
   - Kit, economy, shop: `ON_FINISH_INITIALIZE` gives each living Sniper one M1903A4 (offer or drop) and writes the 60 s
     opening lock on the holder; no master key. `RoleAssigned` sets 0 coins, `TaskComplete` pays 50, `CanSeeMoney`
     ALLOW while alive. The shop (SparkTraits entries preserved) sells `sparkdlc:ammo_3006` (25, weapon frame,
@@ -2530,14 +2533,32 @@ Current build baseline:
   - Rifle (`M1903A4Item`, a `BowItem`): five rounds in CUSTOM_DATA `LoadedRounds`, `maxCount(1)`,
     `allowComponentsUpdateAnimation` false. Loading (`tryReload`, server-authoritative): right-click the rifle with
     rounds in the inventory, or use rounds in the main hand with the rifle in the off hand; each load records an
-    item_use (`action=reload`). Only the main hand charges (an off-hand rifle passes, so a failed load never falls
-    through into a shot). `M1903A4Combat.decide` is asked at charge start AND at release; a refused release spends
-    nothing: not a MATCH (`OffMatchUse`), not main hand, spectator, held (Control Expert stun, Engineer capture stun
-    with the Jester Moment freeze, Taotie head daze (those two since owner 2026-11-20), Seeker remote lock, Kidnapper
-    control, active Wraith, Dominator forced-shot sequence), SparkTraits `blocksWeaponAction`, cooling down (covers the
-    Knight seal and every forced cooldown), or empty. The Engineer stun and the Taotie daze also clear the active item
-    when they start, so their forced key release cannot fire it.
-  - Shot (`M1903A4Combat.fire`, the 狮身豪 fist structure): spend the round, write the 10 s cooldown, then one eye ray of
+    item_use (`action=reload`). Since owner 2026-12-05 holding right-click only raises the rifle to its scope and
+    left-click fires (until then it was a bow: hold to charge, any release fired). `use` asks no gate and only starts
+    the use state, main hand only (an off-hand rifle passes, so a failed load never falls through into raising it), so
+    an empty rifle raises too; it also raises during every cooldown, because `M1903A4Item` joined the AXMC and the
+    M32A1 in the `interactItem` cooldown exemption on both sides (see the USEC rifle:
+    `ServerPlayerInteractionManagerUsecScopeMixin`, client `UsecRifleUseCooldownMixin`). `onStoppedUsing` does nothing
+    and never calls `super` (`BowItem` would loose an arrow for a creative holder): lowering the scope fires nothing
+    and spends nothing. The item stays a `BowItem` for the two-armed third-person pose while raised and its `item/bow`
+    model parent. The Engineer stun and the Taotie daze still clear the active item when they start, which now only
+    lowers the scope.
+  - Fire intent (`M1903A4FireService`, owner 2026-12-05): C2S `sparkdlc:fire_m1903a4` (`net.M1903A4FireC2SPayload`:
+    `yaw, pitch` at press time, because the attack key is handled before that tick's rotation packet; decoding is
+    tolerant like the AXMC's, a payload without aim reads NaN). `M1903A4FireService.register()` registers the type and
+    the receiver, and its row in `config/payload-policy/actions.tsv` has the cells of `sparkdlc:fire_usec_rifle`
+    (SAFE_TIME, STUN, SEEKER, RIFT, DAZE and DUEL_WEAPON deny, the rest allow: the states that refused the old item
+    use, with Fear blocking neither). Raising the scope is still the item use and has no payload. The rifle need not
+    be raised: a shot from the hip is a shot. The rifle must be the main-hand stack and
+    `M1903A4Combat.decide`, the rifle's one gate, must say FIRE; a refusal is silent and spends nothing: not a MATCH
+    (`OffMatchUse`), spectator, held (Control Expert stun, Engineer capture stun with the Jester Moment freeze, Taotie
+    head daze (those two since owner 2026-11-20), Seeker remote lock, Kidnapper control, active Wraith, Dominator
+    forced-shot sequence), SparkTraits `blocksWeaponAction`, cooling down (covers the Knight seal and every forced
+    cooldown), or empty. An accepted shot first turns the shooter's server rotation to the payload's aim (yaw wrapped,
+    head yaw too, pitch clamped to ±90°; the aim is trusted for direction only, and a payload without one fires along
+    the server's own rotation), then spends the round, writes the 10 s cooldown, spawns Wathe's gunshot particle at the
+    muzzle and calls `M1903A4Gunplay.onFired` and `M1903A4Combat.fire`, the order the bow release ran.
+  - Shot (`M1903A4Combat.fire`, the 狮身豪 fist structure), after the round and the 10 s cooldown: one eye ray of
     50 blocks cut at the first collider block, the nearest eligible player (`RoundParticipants.ROLE_HOLDER`, SFA
     `canAffectPlayer(…, wathe:gun_shot)`, not Last Escape, Vendetta isolation) on lag-compensated volumes
     (`PlayerHitboxHistory`, margin 0.1), then nearest wins against a Raven Form crow
@@ -2546,8 +2567,9 @@ Current build baseline:
     `SeekerDeviceHits.onM1903A4Fired(shooter, picked, 50.0)` (which first asks Partygoers and Bomber
     drones; `m1903a4Absorber` is the read-only preview). `RangedSmokeCarve.ray` cuts a BEAR smoke tunnel and white
     smoke marks the path. One non-forced `killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN)`, so BEAR
-    ricochet, the Bodyguard vest, Knight duel rules and every killPlayer veto apply. No aim payload: the shot uses the
-    server's current rotation, which can trail the client's release by about a tick. No sleeper fallback. Inherited from
+    ricochet, the Bodyguard vest, Knight duel rules and every killPlayer veto apply. The ray, the muzzle and every seam
+    read the shooter's rotation, which the fire service has just set from the payload, so no direction is threaded
+    through them and nothing is sent back. No sleeper fallback. Inherited from
     the fist's seams, not resolved here: the player is picked on rewound volumes while the puppet and device steps
     measure current boxes, a crow is taken before the owner's eligibility is asked, and SparkStrength's HEAD hook on
     `onM1903A4Fired` (Partygoer, drone) runs before SparkWitch's own nearer device, ending the smoke at the ray's end.
@@ -2563,11 +2585,48 @@ Current build baseline:
   - Other lists: the rifle is on `MurderSenseAbility.DANGEROUS_ITEM_IDS` and is a foreign gun for
     `SaviorGunPickupRules` (any holder can fire it, like the AXMC). It is not bound: it stays in a dead Sniper's
     inventory and a Ragpicker can loot it with its rounds.
-  - Client: `M1903A4CrosshairMixin` (`@ModifyExpressionValue` on Wathe's `CROSSHAIR` read, like the sibling hints)
-    asks `client/item/m1903a4/M1903A4CrosshairTargeting` (main-hand charge off cooldown, block-clipped 50-block ray, nearest
-    visible living non-Wraith player or live puppet, boxes grown by the shot's margin, then `SmokeTargetOcclusion`).
-    `M1903A4ChargeWobbleMixin` wraps only the bow-sway translate (slice from the bow case's `20.0F`) and
-    `M1903A4AimPoseMixin` shifts the main-hand rifle while it is the active hand.
+  - Client (`M1903A4Client`, called from `SparkDLCClient` right after the M16A4's registrar; presentation and intent
+    only): it registers the scope provider, then one end-of-tick hook (re-arm the fire input, watch for a new round,
+    settle the zoom while not scoped) and a reset on disconnect, join and off a confirmed server.
+    - Scope (owner 2026-12-05): `M1903A4ScopeProfile` is a provider of the shared `client/scope` module, offered while
+      the local player holds use with the rifle in the main hand (`isRaised`); the module's view gate decides whether
+      the frame is scoped. Lens drawn and hand hidden (the defaults); zoom, look sensitivity and the Full-Screen Zoom
+      periphery blur (`ScopeRules.peripheryBlurFor`) follow the shown magnification of `M1903A4ZoomState`, a
+      `ScopeVariableZoom` of 1×–4× (`M1903A4Rules.ZOOM_MIN/MAX_MAGNIFICATION`; `ZOOM_NOTCHES_END_TO_END` = 8, so a
+      notch is 4^(1/8) ≈ 1.19, about the AXMC's share). While scoped the profile consumes every wheel event, so the
+      hotbar never changes. The scope reopens at the last magnification (releases, death and respawn keep it) and
+      goes back to `ZOOM_ROUND_START_MAGNIFICATION` (2.5×) when the client sees a Wathe round begin
+      (`M1903A4InputRules.beginsRound`, the AXMC's rule on the rifle's own state, so a mid-round join starts there
+      too) and when the connection changes; there is no Shift jump. Nothing about the scope is sent: no scoped flag,
+      no glint, and the server never learns the magnification. Scope View, Lens Resolution and Scoped Sensitivity are
+      the module's shared settings.
+    - Reticle (`M1903A4ReticleGeometry`, `M1903A4ReticleRenderer`): code-drawn in framebuffer pixels, a copy of the
+      real rifle's M73B1 (Weaver 330C) telescope: a plain fine crosshair, two wires from rim to rim with no dot, posts
+      or range marks, `round(H / 1080)` device pixels thick (at least 1) at every magnification and GUI scale, each
+      flanked by the AXMC reticle's faint halo. The real scope was a fixed 2.5×, hence the round-start value; the
+      1×–4× range is the owner's choice.
+    - Fire input (`M1903A4FireInput`, pure rules in `M1903A4InputRules`; `M1903A4InputMixin` is the M16A4's and the
+      AXMC's seam gated on this rifle): while the main hand holds the rifle (no spectator), `doAttack` and
+      `handleBlockBreaking` are swallowed, so a left click never punches, mines or swings, and each fresh attack press
+      taken from vanilla's own `wasPressed` reads in `handleInputEvents` (the item-in-use drain while raised, the
+      `doAttack` loop from the hip: one path) sends one `sparkdlc:fire_m1903a4` with the press-time yaw and pitch,
+      after flushing a same-tick hotbar slot through `SelectedSlotFlushInvoker`. A press with a screen open, a foreign
+      camera, a running item cooldown or an empty rifle is swallowed without a packet (`sendsFire`; the server would
+      refuse it anyway). A held key never repeats (the keyboard auto-repeat latch re-arms at a tick end that sees the
+      key up). `M1903A4MacControlClickMixin` keeps Ctrl + left-click a left press on macOS
+      (`MacControlClickRules.keepsLeftPress`), so it fires instead of raising the scope.
+    - Target crosshair: `M1903A4CrosshairMixin` (`@ModifyExpressionValue` on Wathe's `CROSSHAIR` read, like the
+      sibling hints) asks `M1903A4CrosshairTargeting`. Since owner 2026-12-05 it lights whenever a left click would
+      fire (`M1903A4CrosshairRules.readyToFire`: rifle in the main hand, no spectator, a round loaded, no item
+      cooldown; until then only during the charge), on the block-clipped 50-block ray, for the nearest visible living
+      non-Wraith player or live puppet, boxes grown by the shot's margin, then `SmokeTargetOcclusion`. While the frame
+      is scoped the reticle draws in the crosshair's place, so the hint shows from the hip and where a raised rifle is
+      not scoped (third person).
+    - First-person pose: `M1903A4ChargeWobbleMixin` wraps only the bow-sway translate (slice from the bow case's
+      `20.0F`, dropped once the rifle is fully up, `M1903A4FirstPersonRules.RAISE_TICKS` = 20) and
+      `M1903A4AimPoseMixin` shifts the main-hand rifle while it is the active hand. Both date from the bow and key on
+      the rifle being the item in use, which is now the raised rifle; the scope hides the first-person hand on every
+      scoped frame, so they are seen only where a raised rifle's hand is still drawn (a screen open).
 - `item/m16a4/`: the M16A4 burst rifle (`sparkdlc:m16a4`, PR #15), an easter egg of no role: only the creative tab
   or a command gives it (no shop, loot table, loadout or Ragpicker / Junker pool names it). Numbers and the timing rules
   in `M16A4Rules`. Client in `client/item/m16a4/` and `client/mixin/item/m16a4/`.
@@ -2602,7 +2661,7 @@ Current build baseline:
   - Client: `M16A4InputMixin` + `M16A4ReloadInput` are the launcher's left-click layer with a reload for a shot
     (`doAttack` and `handleBlockBreaking` swallowed, the press edge taken from vanilla's own `wasPressed` reads, a
     keyboard auto-repeat latch); `M16A4MacControlClickMixin` keeps Ctrl + left-click a left press on macOS;
-    `M16A4AimPoseMixin` holds the main-hand rifle in the M1903A4's charged first-person frame at all times;
+    `M16A4AimPoseMixin` holds the main-hand rifle in the M1903A4's raised first-person frame at all times;
     `M16A4ArmPoseMixin` (priority 1600, the M32A1's wrapper) answers `BOW_AND_ARROW` for the shown main-hand rifle;
     `M16A4EquipMixin` skips the equip animation on a pull, as Wathe does for its guns.
 - The five house drinks (`sparkdlc:abyss_champagne`, `crimson_martini`, `sunset_whiskey`, `polar_mint`,
@@ -2849,9 +2908,11 @@ Current build baseline:
     `remainingTicks`. The cooldown never stops the scope:
     `mixin/role/civilian/usec/ServerPlayerInteractionManagerUsecScopeMixin` and `client/mixin/role/civilian/usec/UsecRifleUseCooldownMixin` wrap the
     one `isCoolingDown` call of server `interactItem` and of the client `interactItem` lambda `method_41929` so it reads
-    "not cooling" for `UsecRifleItem` only, so `use` (which only scopes, and Shift jumps the zoom) runs during the lock
-    and the bolt; firing stays cooldown-gated in `UsecFireRules`. The `axmc` nominal is the 40-tick bolt
-    (the lock is not a nominal), and no `RoleItemCooldownReleases` case exists because only the vanilla cooldown
+    "not cooling" for `UsecRifleItem`, so `use` (which only scopes, and Shift jumps the zoom) runs during the lock
+    and the bolt; firing stays cooldown-gated in `UsecFireRules`. The same two wraps exempt the two other items whose
+    `use` only aims: the M32A1 and, since owner 2026-12-05, the Sniper's `M1903A4Item` (its fire payload stays
+    cooldown-gated in `M1903A4Combat.decide`); every other item keeps vanilla's check. The `axmc` nominal is the
+    40-tick bolt (the lock is not a nominal), and no `RoleItemCooldownReleases` case exists because only the vanilla cooldown
     gates the rifle. The rifle asks `SparkTraitsApi` directly (Marksman, Fast Reload); a missing player reads as no
     trait.
   - Economy (`UsecEconomyService`): its own `ON_FINISH_INITIALIZE` phase `sparkdlc:usec_economy_finish_initialize`
@@ -4317,14 +4378,16 @@ Current build baseline:
     authority.
 - `client/scope/`: the reusable client scope module, built for USEC and also carrying the Potion Gunner launcher
   (`client/role/witch/potiongunner/PotionScopeProfile`; the launcher's own `PotionScope*` mixins and mask texture were removed on
-  2026-10-08). Presentation only; nothing here syncs.
+  2026-10-08), the M32A1's M2A1 sight (`M32ScopeProfile`) and, since owner 2026-12-05, the Sniper's M1903A4
+  (`client/item/m1903a4/M1903A4ScopeProfile`, a 1×–4× variable scope). Presentation only; nothing here syncs.
   - Registration: `ScopeClient.register()` loads the settings and wires the lens resets. It is idempotent and every
     consumer calls it right before registering its provider (`PotionGunnerClient.init()`, then
-    `UsecClientModule.register()` in `SparkDLCClient` order), so the module registers exactly once whichever weapon
-    initialises first. A weapon calls `ScopeClient.registerProvider(Supplier<@Nullable ScopeProfile>)` once at client
-    init; the first non-null profile wins. The two providers answer for different active items (the launcher via
-    `PotionScopeClient.isUsingLauncher`, the rifle via `UsecRifleClient.isUsingRifleInMainHand`), so at most one is
-    ever non-null and their order changes nothing. Providers are asked only after the generic gate passes: local
+    `UsecClientModule.register()` in `SparkDLCClient` order; `M1903A4Client.register()` since 2026-12-05), so the
+    module registers exactly once whichever weapon initialises first. A weapon calls
+    `ScopeClient.registerProvider(Supplier<@Nullable ScopeProfile>)` once at client init; the first non-null profile
+    wins. Every provider answers only for its own item in use (the launcher via `PotionScopeClient.isUsingLauncher`,
+    the AXMC via `UsecRifleClient.isUsingRifleInMainHand`, the M1903A4 via `M1903A4ScopeProfile.isRaised`), so at most
+    one is ever non-null and their order changes nothing. Providers are asked only after the generic gate passes: local
     player, first person, the camera is the player, no screen open, not a spectator.
   - While a profile is active: `ScopeFovMixin` (`@ModifyExpressionValue` on the single `getFovMultiplier()` read in
     `GameRenderer#updateFovMultiplier`, before vanilla eases it and clamps it to [0.1, 1.5]) multiplies it by
@@ -4339,7 +4402,8 @@ Current build baseline:
     cancels only while the active profile's `ScopeProfile.hidesHeldItem()` (default true; 2026-11-06) holds
     (`ScopeRuntime.hidesHand`); only the M32A1's M2A1 answers false, to draw its own aimed launcher in the hand pass.
     A lensless profile (`drawsLens() == false`) zooms the main view in both modes (`ScopeRuntime.fovMultiplier`; PiP
-    has no lens for it), while lens-drawing profiles (USEC, the anti-tank launcher) keep PiP at 1× as before.
+    has no lens for it), while lens-drawing profiles (USEC, the anti-tank launcher, the M1903A4) keep PiP at 1× as
+    before.
     `ScopeInGameHudMixin`, a priority-1100 `@WrapMethod` on `renderCrosshair` outside Wathe's, draws, in order, the
     fallback ring when needed (Full-Screen Zoom only), the lens rim, then `drawReticle(ctx, ScopeFrame)` with the real
     projection FOV from `ScopeGameRendererInvoker` (PiP: the FOV Full-Screen Zoom would need to show the lens at its
@@ -4361,9 +4425,10 @@ Current build baseline:
     (`ScopeRules.wheelNotches`: Discrete Scrolling's sign, × Mouse Wheel Sensitivity), and cancels only when the
     profile consumes it, so neither vanilla's accumulator, the spectator branch nor `scrollInHotbar` (and the
     SparkStrength M67/drone/Serial Killer and Wathe bat wrappers on it) see a consumed wheel. A vanilla target, so
-    `verifyUpstreamMixinSelectors` needs no pin; `ScopeClientMixinTargetsTest` pins it against the named jar. Only USEC
-    uses it: the launcher's `PotionScopeProfile` keeps its fixed true 2.7× and never takes the wheel, so the wheel
-    changes the hotbar as usual while the launcher is scoped. At 1× nothing degenerates: Full-Screen Zoom multiplies
+    `verifyUpstreamMixinSelectors` needs no pin; `ScopeClientMixinTargetsTest` pins it against the named jar. USEC
+    (1×–6×, 10 notches) and, since owner 2026-12-05, the Sniper's M1903A4 (`M1903A4ZoomState`: 1×–4×, 8 notches, 2.5×
+    at the first raise of a round, no Shift jump) use it: the launcher's `PotionScopeProfile` keeps its fixed true 2.7×
+    and never takes the wheel, so the wheel changes the hotbar as usual while the launcher is scoped. At 1× nothing degenerates: Full-Screen Zoom multiplies
     the FOV by 1, the PiP narrowing in `ScopeRules.lensClipScale` is exactly 1 (the lens pass only crops) and the
     `setupTerrain` projection swap still shows Sodium the main projection.
   - Settings: Scope View (Full-Screen Zoom, the default, or Picture-in-Picture), Lens Resolution beside it, and Scoped

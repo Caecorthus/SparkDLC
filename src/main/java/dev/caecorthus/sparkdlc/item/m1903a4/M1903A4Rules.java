@@ -31,6 +31,26 @@ public final class M1903A4Rules {
      */
     public static final float SHOT_DAMAGE = 15.0F;
 
+    /**
+     * Scope magnification range, continuous on the mouse wheel while the rifle is raised: 1x to 4x (owner 2026-12-05).
+     * Client presentation only; the server never learns how far a player zooms.
+     * 瞄准镜倍率范围，举枪时用滚轮连续调节：1 倍到 4 倍（所有者 2026-12-05）。仅为客户端表现；服务端从不知道玩家放大多少。
+     */
+    public static final double ZOOM_MIN_MAGNIFICATION = 1.0;
+    public static final double ZOOM_MAX_MAGNIFICATION = 4.0;
+    /**
+     * Magnification of the first raise of every round: 2.5x, the power of the M73B1 (Weaver 330C) telescope the real
+     * M1903A4 was issued with.
+     * 每局第一次举枪的倍率：2.5 倍，即现实中 M1903A4 配发的 M73B1（Weaver 330C）瞄准镜的倍率。
+     */
+    public static final double ZOOM_ROUND_START_MAGNIFICATION = 2.5;
+    /**
+     * Whole wheel notches from 1x to 4x: 8, so one notch changes the view by about the same share as one of the
+     * AXMC's ten notches over 1x-6x.
+     * 从 1 倍到 4 倍的滚轮格数：8 格，每格改变的视野比例与 AXMC 在 1-6 倍上十格中的一格大致相同。
+     */
+    public static final int ZOOM_NOTCHES_END_TO_END = 8;
+
     /** Replay record keys. / 回放记录键。 */
     static final String RECORD_ACTION = "action";
     static final String ACTION_RELOAD = "reload";
@@ -42,17 +62,17 @@ public final class M1903A4Rules {
     }
 
     /**
-     * Outcome of a charge start or a release, in check order (the first failing check wins). Every refusal is silent
-     * and spends nothing: no round, no cooldown, no sound.
-     * 开始蓄力或松开时的结果，按检查顺序排列（第一个不满足的检查即为结果）。所有拒绝都静默且不消耗任何东西：不耗弹、
-     * 不进入冷却、不出声。
+     * Outcome of one fire intent (the left click since 2026-12-05; until then a charge start or a release), in check
+     * order (the first failing check wins). Every refusal is silent and spends nothing: no round, no cooldown, no sound.
+     * 一次开火意图的结果（自 2026-12-05 起为左键；此前为开始蓄力或松开），按检查顺序排列（第一个不满足的检查即为结果）。
+     * 所有拒绝都静默且不消耗任何东西：不耗弹、不进入冷却、不出声。
      */
     public enum Decision {
         /**
-         * Not {@link OffMatchUse.Mode#MATCH}: no ACTIVE round, a non-participant, or a dead participant (a Sniper
-         * killed mid-charge keeps the active use, so its spectator release lands here).
-         * 不是 {@link OffMatchUse.Mode#MATCH}：没有 ACTIVE 对局、非参与者，或已死亡的参与者（蓄力中被杀的狙击手仍保留使用状态，
-         * 其旁观松手落在这里）。
+         * Not {@link OffMatchUse.Mode#MATCH}: no ACTIVE round, a non-participant, or a dead participant (Wathe leaves
+         * the rifle with a killed Sniper, so a fire intent its spectator client still sends lands here).
+         * 不是 {@link OffMatchUse.Mode#MATCH}：没有 ACTIVE 对局、非参与者，或已死亡的参与者（Wathe 会让被杀的狙击手保留步枪，
+         * 其旁观客户端仍然发出的开火意图落在这里）。
          */
         NOT_IN_MATCH,
         /** The rifle is not the main-hand stack. / 步枪不是主手物品。 */
@@ -78,9 +98,9 @@ public final class M1903A4Rules {
     }
 
     /**
-     * Side-effect-free facts about one charge start or release. The client predicts with only what it can see
+     * Side-effect-free facts about one fire intent. The client predicts with only what it can see
      * ({@code mode} MATCH, {@code held} and {@code weaponBlocked} false); the server decides with all of them.
-     * 单次开始蓄力或松开的无副作用事实。客户端只用自己可见的事实预测（{@code mode} 视为 MATCH，{@code held} 与
+     * 单次开火意图的无副作用事实。客户端只用自己可见的事实预测（{@code mode} 视为 MATCH，{@code held} 与
      * {@code weaponBlocked} 视为 false）；服务端用全部事实裁决。
      *
      * @param mode          {@link OffMatchUse#mode}; only MATCH fires

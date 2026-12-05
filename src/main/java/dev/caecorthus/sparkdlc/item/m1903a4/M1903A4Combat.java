@@ -52,17 +52,20 @@ import java.util.List;
 
 /**
  * M1903A4 fire gate and server hitscan, following the Sphinx Hao "手"枪. The shot is server-authoritative along the
- * shooter's current server rotation (no aim payload: vanilla has applied the latest movement packet's rotation, which
- * can trail the client's release by about a tick): the eye ray of {@link #RANGE} cut at the first collider block,
- * nearest eligible player against lag-compensated volumes, then nearest wins against Raven Form crows, Magician
- * puppets and the Seeker / Partygoer / drone seam ({@link #resolve}). A player hit (a crow's owner included) is ONE
+ * shooter's server rotation, which {@link M1903A4FireService} first turns to the press-time aim the fire payload
+ * carries (owner 2026-12-05; a payload without aim leaves the rotation vanilla applied from the latest movement
+ * packet, which can trail the client's press by about a tick): the eye ray of {@link #RANGE} cut at the first
+ * collider block, nearest eligible player against lag-compensated volumes, then nearest wins against Raven Form
+ * crows, Magician puppets and the Seeker / Partygoer / drone seam ({@link #resolve}). A player hit (a crow's owner
+ * included) is ONE
  * non-forced {@code killPlayer} with Wathe's {@code GUN} reason, so every shield, veto, BEAR ricochet, Bodyguard vest,
  * Knight duel rule and trait interception applies; only a real terminal death plays the kill confirmation, to
  * the shooter alone. Where the body-health pool covers the victim (health mode) the round is instead a hit of the
  * gun's damage on the body part the eye ray strikes, and that same kill runs only if it leaves the pool lethal
  * ({@link #strike}); the vest is then armour only, and the shields and the Rys-T answer the hit before it lands.
- * M1903A4 的开火门槛与服务端即时射线，沿用狮身豪“手”枪。射击沿射手当前的服务端朝向进行，为服务端权威（没有瞄准数据包：
- * 原版已应用最近一个移动数据包的朝向，可能比客户端松手晚约一刻）：长 {@link #RANGE}、在第一个碰撞方块处截断的眼睛射线，
+ * M1903A4 的开火门槛与服务端即时射线，沿用狮身豪“手”枪。射击沿射手的服务端朝向进行，为服务端权威；
+ * {@link M1903A4FireService} 会先把该朝向转到开火数据包携带的按下瞬间朝向（所有者 2026-12-05；不带朝向的数据包保留原版
+ * 从最近一个移动数据包应用的朝向，可能比客户端按键晚约一刻）：长 {@link #RANGE}、在第一个碰撞方块处截断的眼睛射线，
  * 对延迟补偿后的体积选取最近的合格玩家，然后与化鸦乌鸦、魔术师皮套及搜寻者 / 派对客 / 无人机接缝比较最近者
  * （{@link #resolve}）。命中玩家（含乌鸦的主人）即一次以 Wathe {@code GUN} 死因进行的非强制 {@code killPlayer}，因此所有
  * 护盾、否决、BEAR 跳弹、保镖防弹衣、骑士决斗规则与词条拦截都生效；只有真正的最终死亡才会播放击杀确认音效，且只给
@@ -78,11 +81,13 @@ public final class M1903A4Combat {
     }
 
     /**
-     * The fire gate, asked at charge start ({@code use}) and again at release ({@code onStoppedUsing}). The server
-     * decides with every fact; the client only predicts with what it sees (main hand, spectator, cooldown, rounds), so
-     * a client that charges a refused rifle simply never fires.
-     * 开火门槛，在开始蓄力（{@code use}）与松开（{@code onStoppedUsing}）时各询问一次。服务端用全部事实裁决；客户端只用自己
-     * 可见的事实预测（主手、旁观、冷却、弹数），因此客户端对被拒绝的步枪蓄力也永远不会开火。
+     * The fire gate, asked once per fire intent ({@link M1903A4FireService#fire}; until 2026-12-05 it was asked at the
+     * bow's charge start and again at its release). Raising the scope ({@code use}) never asks it. The server decides
+     * with every fact; the client only predicts with what it sees (main hand, spectator, cooldown, rounds), so a client
+     * that sends the intent for a refused rifle simply never fires.
+     * 开火门槛，每次开火意图询问一次（{@link M1903A4FireService#fire}；2026-12-05 之前在拉弓开始蓄力与松开时各询问一次）。
+     * 举镜（{@code use}）从不询问它。服务端用全部事实裁决；客户端只用自己可见的事实预测（主手、旁观、冷却、弹数），因此
+     * 客户端为被拒绝的步枪发出开火意图也永远不会开火。
      */
     public static M1903A4Rules.Decision decide(PlayerEntity user, ItemStack rifle, Hand hand) {
         boolean mainHand = hand == Hand.MAIN_HAND && user.getMainHandStack() == rifle
@@ -131,11 +136,13 @@ public final class M1903A4Combat {
      * The Savior pistol's refusal set minus the trait gate (asked separately): Control Expert stun, Seeker remote
      * view, Kidnapper control, an active Wraith, a running Dominator forced-shot sequence; since owner 2026-11-20
      * ("检查一下吧") also the Engineer capture stun (with the Jester Moment freeze, which shares its component) and the
-     * Taotie head daze, which had no query this class could reach while they lived in another jar. Both states already
-     * clear a running charge when they start; asking them here makes the gate refuse on its own as well.
+     * Taotie head daze, which had no query this class could reach while they lived in another jar. Both states cancel
+     * a running item use when they start, which for this rifle only lowers the scope since 2026-12-05 (until then it
+     * cleared a running charge); asking them here is what makes the gate refuse the shot.
      * 救世主手枪的拒绝集合（词条门槛另行询问）：控场专家眩晕、搜寻者远程视角、绑匪操控、激活的冤魂、进行中的支配者强制
      * 开枪序列；自所有者 2026-11-20（「检查一下吧」）起还包括工程师捕捉定身（连同共用其组件的小丑时刻定身）与饕餮头颅眩晕，
-     * 它们曾在另一个 jar 中，本类够不到其查询。两种状态开始时本就会清除进行中的蓄力；在此询问使门槛自身也会拒绝。
+     * 它们曾在另一个 jar 中，本类够不到其查询。两种状态开始时会取消进行中的物品使用，自 2026-12-05 起这对本步枪只是放下
+     * 瞄准镜（此前是清除进行中的蓄力）；在此询问才使门槛拒绝射击。
      */
     private static boolean isHeld(ServerPlayerEntity shooter) {
         return ControlExpertStun.isStunned(shooter)

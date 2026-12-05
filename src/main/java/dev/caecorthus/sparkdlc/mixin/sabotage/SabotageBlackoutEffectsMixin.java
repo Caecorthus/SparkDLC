@@ -26,10 +26,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * BlackoutEffect.BEFORE，所以发放夜视的监听器（内鬼、风灵、验尸官伪装的老兵……）照常执行，杀手与老兵也照常获得夜视。
  * 动作栏显示维修提示，代替 Wathe 的倒计时。
  *
- * <p>Outside an outage the same wrapper marks the Blindness Wathe applies as the blackout's own, for blackout line
- * vision ({@link BlackoutBlindnessLedger}); an outage blinds nobody, so it grants no lines either.
- * 非破坏熄灯时，同一个包装把 Wathe 施加的失明标记为熄灯自身的失明，供熄灯线条视野使用（见 BlackoutBlindnessLedger）；
- * 破坏熄灯不致盲任何人，因此也不给线条。</p>
+ * <p>The same wrapper feeds blackout line vision ({@link BlackoutBlindnessLedger}): outside an outage it marks the
+ * Blindness Wathe applies as the blackout's own; in an outage, which blinds nobody, it marks the player whose
+ * Blindness it skips as darkened by the outage, so the same players get the lines either way.
+ * 同一个包装为熄灯线条视野提供依据（见 BlackoutBlindnessLedger）：非破坏熄灯时，把 Wathe 施加的失明标记为熄灯自身的失明；
+ * 破坏熄灯不致盲任何人，此时把被跳过失明的玩家标记为被破坏熄灯笼罩，因此两种情况下得到线条的是同一批玩家。</p>
  *
  * <p>The Undercover takes Wathe's killer branch in every blackout, sabotage or not (see {@link BlackoutNightVision}).
  * 卧底在任何熄灯中都走 Wathe 的杀手分支，不论是否由破坏引起（见 BlackoutNightVision）。</p>
@@ -46,6 +47,9 @@ public abstract class SabotageBlackoutEffectsMixin {
             return original.call(player, effect);
         }
         if (LightsSabotageService.suppressesBlindness(world)) {
+            // Skipped, and remembered: this player is in the outage's dark (blackout line vision).
+            // 跳过并记下：该玩家处在破坏熄灯的黑暗中（熄灯线条视野）。
+            BlackoutBlindnessLedger.outageDarkened(player);
             return false;
         }
         // Whatever lands during this call is the blackout's own Blindness (blackout line vision).

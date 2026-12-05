@@ -33,12 +33,23 @@ import java.util.function.BooleanSupplier;
  * 一刻标记即失效。其他任何失明都记录其结束刻，并在失明离开玩家时（到期、被移除、熄灯结束时的移除）立即忘记，
  * 已并入熄灯更长失明的来源无法提前移除它，此时记录会保留到该来源原定的结束刻。每刻刷新失明的来源（催眠、黑鸦感知、受限冤魂）会不断延长记录。</p>
  *
+ * <p>A lights sabotage outage blinds nobody: the same wrapper skips Wathe's Blindness and marks the player as darkened
+ * by the outage instead ({@link #outageDarkened}), at the same point and so for the same players, tick by tick. A
+ * player so marked has no Blindness of the blackout's, which is why any Blindness on them withholds the lines.
+ * 灯光破坏的熄灯不致盲任何人：同一个包装跳过 Wathe 的失明，改为把玩家标记为被破坏熄灯笼罩（见 outageDarkened），位置相同，
+ * 因此逐刻作用于同一批玩家。这样标记的玩家身上没有熄灯的失明，所以他们身上的任何失明都会让线条不再给予。</p>
+ *
  * <p>Server thread only. Ticks are server ticks, the same in every world.
  * 仅限服务端线程。刻数为服务端刻，各世界相同。</p>
  */
 public final class BlackoutBlindnessLedger {
     /** Server tick of each player's latest blackout Blindness. / 每名玩家最近一次熄灯失明的服务端刻。 */
     private static final Map<UUID, Long> BLACKOUT_MARKS = new HashMap<>();
+    /**
+     * Server tick of the latest blackout Blindness a lights outage skipped for each player.
+     * 每名玩家最近一次被灯光破坏熄灯跳过的熄灯失明的服务端刻。
+     */
+    private static final Map<UUID, Long> OUTAGE_MARKS = new HashMap<>();
     /** Server tick each player's other-source Blindness runs out. / 每名玩家其他来源失明的结束服务端刻。 */
     private static final Map<UUID, Long> OTHER_UNTIL = new HashMap<>();
     /** Depth of Wathe's blackout Blindness calls in progress. / 正在进行的 Wathe 熄灯失明调用层数。 */
@@ -58,6 +69,14 @@ public final class BlackoutBlindnessLedger {
         } finally {
             blackoutCallDepth--;
         }
+    }
+
+    /**
+     * Wathe was about to blind {@code player} and a lights sabotage outage skipped it: darkened by the outage.
+     * Wathe 正要致盲该玩家，而灯光破坏的熄灯跳过了这一步：该玩家被破坏熄灯笼罩。
+     */
+    public static void outageDarkened(ServerPlayerEntity player) {
+        OUTAGE_MARKS.put(player.getUuid(), (long) player.server.getTicks());
     }
 
     /** A status effect reached {@code entity}. / 某个状态效果已作用到 entity。 */
@@ -92,19 +111,25 @@ public final class BlackoutBlindnessLedger {
         }
         long now = player.server.getTicks();
         UUID id = player.getUuid();
-        Long mark = BLACKOUT_MARKS.get(id);
-        Long until = OTHER_UNTIL.get(id);
-        boolean blackoutBlinded = mark != null && BlackoutLineSightRules.blackoutMarkFresh(mark, now);
-        if (!blackoutBlinded) {
+        boolean blackoutBlinded = fresh(BLACKOUT_MARKS.get(id), now);
+        boolean outageDarkened = fresh(OUTAGE_MARKS.get(id), now);
+        if (!blackoutBlinded && !outageDarkened) {
             return false;
         }
-        return BlackoutLineSightRules.granted(true,
-                GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(),
-                true,
-                player.hasStatusEffect(StatusEffects.BLINDNESS),
-                player.hasStatusEffect(StatusEffects.NIGHT_VISION),
-                (until != null && BlackoutLineSightRules.otherBlindnessLasts(until, now))
-                        || BlackoutLineSightVetoes.vetoed(player));
+        Long until = OTHER_UNTIL.get(id);
+        boolean playingAndAlive = GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator();
+        boolean blind = player.hasStatusEffect(StatusEffects.BLINDNESS);
+        boolean nightVision = player.hasStatusEffect(StatusEffects.NIGHT_VISION);
+        boolean otherBlindness = (until != null && BlackoutLineSightRules.otherBlindnessLasts(until, now))
+                || BlackoutLineSightVetoes.vetoed(player);
+        return BlackoutLineSightRules.granted(true, playingAndAlive, blackoutBlinded, blind, nightVision,
+                otherBlindness)
+                || BlackoutLineSightRules.grantedInOutage(true, playingAndAlive, outageDarkened, blind, nightVision,
+                otherBlindness);
+    }
+
+    private static boolean fresh(Long mark, long now) {
+        return mark != null && BlackoutLineSightRules.blackoutMarkFresh(mark, now);
     }
 
     /**
@@ -117,17 +142,20 @@ public final class BlackoutBlindnessLedger {
     static void blackoutEnded(Iterable<? extends ServerPlayerEntity> players, long nowTick) {
         for (ServerPlayerEntity player : players) {
             BLACKOUT_MARKS.remove(player.getUuid());
+            OUTAGE_MARKS.remove(player.getUuid());
         }
         OTHER_UNTIL.values().removeIf(until -> !BlackoutLineSightRules.otherBlindnessLasts(until, nowTick));
     }
 
     static void forget(UUID player) {
         BLACKOUT_MARKS.remove(player);
+        OUTAGE_MARKS.remove(player);
         OTHER_UNTIL.remove(player);
     }
 
     static void clear() {
         BLACKOUT_MARKS.clear();
+        OUTAGE_MARKS.clear();
         OTHER_UNTIL.clear();
         blackoutCallDepth = 0;
     }

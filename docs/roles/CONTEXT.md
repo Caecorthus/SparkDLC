@@ -6861,7 +6861,7 @@ renders outside rounds, and the HEAD slot still syncs. Since 2026-11-05 (E1) the
 command can put it on a head and this hide is effectively dead code, kept until the owner approves removing it.
 
 Blackout line vision is client-only presentation (owner 2026-12-02). During a Wathe blackout a player the server grants
-it (the blackout's Blindness; who is granted is server-side sabotage code, read on the client only through
+it (the blackout's Blindness, or the dark of a lights-sabotage outage; who is granted is server-side sabotage code, read on the client only through
 `client/sabotage/BlackoutSightClient.lineSightGranted()`) sees white edge lines of the BLOCKS within 8 blocks of the
 camera, blended over the normal dark frame, which is never replaced. Blocks only: walls, doors, furniture blocks and
 other block entities; other players, corpses, dropped items and every other entity never enter the line art, so an
@@ -8655,22 +8655,28 @@ Blackout sight (sabotage feature, `sabotage/BlackoutSight*`, `sabotage/BlackoutL
 (`SyncBlackoutSightS2CPacket`: `active`, `lineSight`, then the receiver's own tablet links), carries both halves:
 - **Instinct.** `BlackoutSightRules.keyMayReveal`: in the dark the instinct key reveals only teammates who already
   know each other (killer tablet links, the witch faction, the Corrupt Cop with Team Jiahao); the client releases the
-  key per target (`BlackoutSightClient.highlight`).
-- **Line vision** (owner 2026-12-02). A player blinded by the blackout itself gets an 8-block line view of blocks,
-  drawn on the client when `BlackoutSightClient.lineSightGranted()`. The server decides
-  (`BlackoutLineSightRules.granted`): a Wathe blackout is on, the player is Wathe-playing-and-alive and not a
-  spectator, Wathe applied its blackout Blindness to the player this tick or the last, the player has Blindness, has
-  no Night Vision, and no other source blinds them. So killers, the Veteran, the Undercover, the Savior and anyone on
-  gin (Night Vision) get nothing; the Blind, crow form, gin immunity, witch-faction immunity and every other
-  `BlackoutEffect.BEFORE` cancel get nothing (never marked); a lights-sabotage outage blinds nobody and grants
-  nothing; and a player also blinded by anything else stays fully blind while that lasts.
+  key per target (`BlackoutSightClient.highlight`). Dead viewers, spectators and Wraiths are exempt; a Rift Gate
+  occupant, a living spectator who keeps instinct, is not (`RiftSessionService.isInside`).
+- **Line vision** (owner 2026-12-02). A player the blackout itself leaves in the dark gets an 8-block line view of
+  blocks, drawn on the client when `BlackoutSightClient.lineSightGranted()`. The server decides, in one of two ways.
+  A plain Wathe blackout (`BlackoutLineSightRules.granted`): a Wathe blackout is on, the player is
+  Wathe-playing-and-alive and not a spectator, Wathe applied its blackout Blindness to the player this tick or the
+  last, the player has Blindness, has no Night Vision, and no other source blinds them. A lights-sabotage outage
+  (`grantedInOutage`, since 2026-12-05: the outage blinds nobody, and with Wathe's shop entry gone it is the only
+  blackout a round can start, so before this no round ever showed the lines): the same, except that the mark is the
+  blackout Blindness the outage skipped for the player this tick or the last, and the player must have no Blindness
+  at all, since any they have comes from something else. Either way killers, the Veteran, the Undercover, the Savior
+  and anyone on gin (Night Vision) get nothing; the Blind, crow form, gin immunity, witch-faction immunity and every
+  other `BlackoutEffect.BEFORE` cancel get nothing (never marked); and a player also blinded by anything else stays
+  fully blind while that lasts.
 - **Which Blindness is the blackout's** (`BlackoutBlindnessLedger`). `SabotageBlackoutEffectsMixin` runs Wathe's own
   Blindness call inside `applyingBlackoutBlindness`; `mixin/sabotage/BlackoutBlindnessObserverMixin` observes, without
   cancelling, the `onApplied` step of `LivingEntity#addStatusEffect` (reached when the effect was added, lengthened or
   absorbed; not when refused or cancelled, e.g. by the Wraith isolation) and `onStatusEffectRemoved`. Blindness that
   lands during Wathe's call marks the player with the server tick; Wathe repeats it every tick of a blackout after
   `BlackoutEffect.BEFORE`, so a cancel that starts mid-blackout (crow form) ends the grant within a tick whatever the
-  listener order. Any other Blindness, from this mod, NoellesRoles (a base spirit drunk without ice) or anything
+  listener order. In a lights-sabotage outage the same wrapper skips Wathe's call and marks the player with the tick
+  instead (`outageDarkened`), so the mark follows the same players at the same pace. Any other Blindness, from this mod, NoellesRoles (a base spirit drunk without ice) or anything
   else, is recorded with the tick it runs out (vanilla infinite = forever) and forgotten the moment Blindness leaves
   the player. That covers, with no registration: the Grand Witch Blindness spell, the Shriek Gun, Potion Gunner
   shells, Noa's dog punishment, the Control Expert Taser and Shock Device, Sherry's wrong deduction, the restricted

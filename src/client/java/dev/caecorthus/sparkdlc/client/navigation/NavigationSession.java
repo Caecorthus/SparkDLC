@@ -60,6 +60,7 @@ final class NavigationSession {
     static BlockPos snapshotGoal = BlockPos.ORIGIN;
     static float snapshotDistance;
     static List<Vec3d> snapshotPath = List.of();
+    static List<TaskNavigationPackets.Target> snapshotTargets = List.of();
 
     /** Derived per-snapshot cache; rebuilt when a snapshot is accepted, dropped with the session. / 由快照派生的缓存。 */
     static double[] pathCumulative = new double[0];
@@ -109,6 +110,7 @@ final class NavigationSession {
         snapshotGoal = BlockPos.ORIGIN;
         snapshotDistance = 0.0F;
         snapshotPath = List.of();
+        snapshotTargets = List.of();
         pathCumulative = new double[0];
         projectionFresh = false;
         projectionPosition = null;
@@ -163,6 +165,8 @@ final class NavigationSession {
         snapshotWorld = packet.world();
         snapshotEnabled = packet.enabled();
         snapshotStatus = packet.status();
+        snapshotTargets = packet.enabled() && packet.status() != NavigationStatus.PAUSED
+                && packet.status() != NavigationStatus.OFF ? packet.targets() : List.of();
         snapshotTask = packet.task();
         snapshotGoal = packet.goal() == null ? BlockPos.ORIGIN : packet.goal().toImmutable();
         if (!retainRoute) {
@@ -208,6 +212,7 @@ final class NavigationSession {
         snapshotStatus = NavigationStatus.IDLE;
         snapshotTask = -1;
         snapshotPath = List.of();
+        snapshotTargets = List.of();
         pathCumulative = new double[0];
         snapshotDistance = 0.0F;
         projectionFresh = false;

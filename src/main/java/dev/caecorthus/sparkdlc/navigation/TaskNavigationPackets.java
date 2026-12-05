@@ -17,6 +17,7 @@ import net.minecraft.util.math.Vec3d;
 /** Explicit owner toggle and bounded private routes. Clients supply no destination or player identity. */
 public final class TaskNavigationPackets {
     public static final int MAX_PATH_POINTS = 4096;
+    public static final int MAX_TARGETS = 4;
     private static boolean registered;
 
     private TaskNavigationPackets() {}
@@ -39,9 +40,19 @@ public final class TaskNavigationPackets {
         public Id<Toggle> getId() { return ID; }
     }
 
+    /** One nearest reachable point per unfinished task; only the primary point carries a particle route. */
+    public record Target(int task, BlockPos goal, float distance) {
+        public Target {
+            goal = Objects.requireNonNull(goal, "goal").toImmutable();
+            if (task < 0 || task >= MAX_TARGETS || !Float.isFinite(distance) || distance < 0) {
+                throw new IllegalArgumentException("Invalid navigation target");
+            }
+        }
+    }
+
     public record Snapshot(Identifier world, long round, int request, int sequence, boolean enabled, NavigationStatus status,
-                           int task, BlockPos goal, float distance, List<Vec3d> path) implements CustomPayload {
-        public static final Id<Snapshot> ID = new Id<>(SparkDLC.id("task_navigation"));
+                           int task, BlockPos goal, float distance, List<Vec3d> path, List<Target> targets) implements CustomPayload {
+        public static final Id<Snapshot> ID = new Id<>(SparkDLC.id("task_navigation_v2"));
         public static final PacketCodec<RegistryByteBuf, Snapshot> CODEC = PacketCodec.of(Snapshot::write, Snapshot::read);
 
         public Snapshot {
@@ -49,6 +60,14 @@ public final class TaskNavigationPackets {
             Objects.requireNonNull(status, "status");
             goal = Objects.requireNonNull(goal, "goal").toImmutable();
             path = List.copyOf(path);
+            targets = List.copyOf(targets);
+            if (targets.size() > MAX_TARGETS) throw new IllegalArgumentException("Too many navigation targets");
+            int seen = 0;
+            for (Target target : targets) {
+                int bit = 1 << target.task();
+                if ((seen & bit) != 0) throw new IllegalArgumentException("Duplicate navigation task");
+                seen |= bit;
+            }
             if (round < 1 || task < -1 || task > 3 || path.size() > MAX_PATH_POINTS || !Float.isFinite(distance) || distance < 0) {
                 throw new IllegalArgumentException("Invalid navigation snapshot");
             }
@@ -57,6 +76,13 @@ public final class TaskNavigationPackets {
                     throw new IllegalArgumentException("Invalid navigation point");
                 }
             }
+        }
+
+        public Snapshot(Identifier world, long round, int request, int sequence, boolean enabled, NavigationStatus status,
+                        int task, BlockPos goal, float distance, List<Vec3d> path) {
+            this(world, round, request, sequence, enabled, status, task, goal, distance, path,
+                    enabled && task >= 0 && status != NavigationStatus.OFF && status != NavigationStatus.PAUSED
+                            ? List.of(new Target(task, goal, distance)) : List.of());
         }
 
         private void write(PacketByteBuf buf) {
@@ -75,6 +101,12 @@ public final class TaskNavigationPackets {
                 buf.writeDouble(point.y);
                 buf.writeDouble(point.z);
             }
+            buf.writeVarInt(targets.size());
+            for (Target target : targets) {
+                buf.writeByte(target.task());
+                buf.writeBlockPos(target.goal());
+                buf.writeFloat(target.distance());
+            }
         }
 
         private static Snapshot read(PacketByteBuf buf) {
@@ -92,7 +124,11 @@ public final class TaskNavigationPackets {
             if (count < 0 || count > MAX_PATH_POINTS) throw new IllegalArgumentException("Navigation path is too large");
             List<Vec3d> path = new ArrayList<>(count);
             for (int i = 0; i < count; i++) path.add(new Vec3d(buf.readDouble(), buf.readDouble(), buf.readDouble()));
-            return new Snapshot(world, round, request, sequence, enabled, NavigationStatus.values()[state], task, goal, distance, path);
+            int targetCount = buf.readVarInt();
+            if (targetCount < 0 || targetCount > MAX_TARGETS) throw new IllegalArgumentException("Too many navigation targets");
+            List<Target> targets = new ArrayList<>(targetCount);
+            for (int i = 0; i < targetCount; i++) targets.add(new Target(buf.readByte(), buf.readBlockPos(), buf.readFloat()));
+            return new Snapshot(world, round, request, sequence, enabled, NavigationStatus.values()[state], task, goal, distance, path, targets);
         }
 
         @Override

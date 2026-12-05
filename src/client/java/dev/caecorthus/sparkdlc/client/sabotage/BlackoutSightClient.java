@@ -58,7 +58,12 @@ public final class BlackoutSightClient {
     public static void apply(SyncBlackoutSightS2CPacket packet) {
         blackout = packet.active();
         lineSight = packet.lineSight();
+        if (blackout) dev.caecorthus.sparkdlc.client.navigation.TaskNavigationParticles.clearParticles();
         linkedPartners = Set.copyOf(packet.linkedPartners());
+    }
+
+    public static boolean isBlackoutActive() {
+        return blackout;
     }
 
     public static void reset() {

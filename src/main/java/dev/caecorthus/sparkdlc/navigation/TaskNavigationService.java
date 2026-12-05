@@ -16,10 +16,12 @@ import dev.doctor4t.wathe.api.event.TaskComplete;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
+import dev.doctor4t.wathe.cca.WorldBlackoutComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -64,6 +66,8 @@ public final class TaskNavigationService {
     private static final int MAX_LIVE_QUERIES = 8;
     private static final int MAX_BACKGROUND_QUERIES = 2;
     private static final int TARGET_CHECK_INTERVAL = 40;
+    /** Moving players refresh choices at most four times a second. / 移动时每秒至多刷新四次任务候选。 */
+    private static final int MOVING_TARGET_CHECK_INTERVAL = 5;
     /** Keep a locally walkable join instead of rebuilding after a couple of off-centre steps. */
     private static final double DEVIATION_SQUARED = 16.0;
     /**
@@ -86,10 +90,12 @@ public final class TaskNavigationService {
 
     private record ToggleRequest(ServerPlayerEntity player, boolean enabled, long round, int request) {}
     private enum Stage { FIXED, SAME_TASK, ANY }
-    private record Progress(double squaredDistance, Vec3d point, int segment, double arc) {}
+    private record Progress(double squaredDistance, double horizontalSquaredDistance, Vec3d point, int segment,
+                            double arc) {}
     private record TargetIdentity(PlayerMoodComponent.Task task, BlockPos point) {}
     private record ProposedRoute(NavigationWorld.Goal goal, Object taskInstance, List<Vec3d> points,
                                  double[] cumulative, NavigationRouteAccess access, long geometry, int revision) {}
+    private record TaskTarget(NavigationWorld.Goal goal, Object taskInstance, float distance) {}
 
     private static final class Session {
         ServerPlayerEntity player;
@@ -148,6 +154,14 @@ public final class TaskNavigationService {
         int sentWindow = -1;
         long sentRound = Long.MIN_VALUE;
         int sentRequest;
+        final Map<PlayerMoodComponent.Task, TaskTarget> targets = new EnumMap<>(PlayerMoodComponent.Task.class);
+        TargetsJob targetsJob;
+        long nextTargetsTick;
+        long nextMovingTargetsTick;
+        Vec3d lastTargetsOrigin = Vec3d.ZERO;
+        int targetsRevision = -1;
+        long targetsConditions;
+        List<TaskNavigationPackets.Target> sentTargets = List.of();
 
         Session(ServerPlayerEntity player) {
             this.player = player;
@@ -166,8 +180,13 @@ public final class TaskNavigationService {
             Session session = SESSIONS.get(player.getUuid());
             if (session == null) return;
             try {
-                if (session.control.enabled() && session.goal != null && session.goal.task() == task) {
-                    invalidate(session, false);
+                if (session.control.enabled()) {
+                    session.targets.remove(task);
+                    session.refresh = true;
+                    session.nextTargetsTick = 0;
+                    if (session.targetsJob != null) session.targetsJob.cancel();
+                    if (session.goal != null && session.goal.task() == task) invalidate(session, false);
+                    else publish(session);
                 }
             } catch (RuntimeException failure) {
                 fail(session, "task completion", failure);
@@ -396,7 +415,8 @@ public final class TaskNavigationService {
 
     private static boolean canProbe(Session session) {
         long tick = session.world.getServer().getTicks();
-        return session.goal != null && session.proposal == null && !session.scheduled && session.query == null
+        return session.goal != null && session.goal.task() != PlayerMoodComponent.Task.OUTSIDE
+                && session.proposal == null && !session.scheduled && session.query == null
                 && tick >= session.nextProbeTick
                 && (session.probeWanted || session.player.squaredDistanceTo(session.lastProbe) >= 9.0);
     }
@@ -430,8 +450,12 @@ public final class TaskNavigationService {
             session.nextProbeTick = Math.min(session.nextProbeTick, session.world.getServer().getTicks() + 5L);
             return false;
         }
-        double oldDistance = Math.max(0, session.cumulative[session.cumulative.length - 1] - oldProgress.arc());
-        double newDistance = Math.max(0, proposal.cumulative()[proposal.cumulative().length - 1] - candidateProgress.arc());
+        // The player may stand beside the retained route, even beyond its last point. Include the walk back to
+        // the projection; otherwise an old route projected onto its end looks like zero metres and can never lose.
+        double oldDistance = Math.sqrt(oldProgress.squaredDistance())
+                + Math.max(0, session.cumulative[session.cumulative.length - 1] - oldProgress.arc());
+        double newDistance = Math.sqrt(candidateProgress.squaredDistance())
+                + Math.max(0, proposal.cumulative()[proposal.cumulative().length - 1] - candidateProgress.arc());
         boolean ready = session.targetChoice.observe(new TargetIdentity(proposal.goal().task(), proposal.goal().point()),
                 oldDistance, newDistance, session.world.getServer().getTicks());
         if (!session.targetChoice.pending()) session.proposal = null;
@@ -443,6 +467,10 @@ public final class TaskNavigationService {
     private static void commitRoute(Session session, ProposedRoute proposal, Progress current) {
         session.goal = proposal.goal();
         session.goalTaskInstance = proposal.taskInstance();
+        // A confirmed marker belongs to its task and survives a rebuild of the particle route.
+        // 已确认标记属于任务本身，粒子路线重建期间继续保留。
+        session.targets.put(proposal.goal().task(), new TaskTarget(proposal.goal(), proposal.taskInstance(),
+                (float) proposal.cumulative()[proposal.cumulative().length - 1]));
         session.route = proposal.points();
         session.cumulative = proposal.cumulative();
         session.routeAccess = proposal.access();
@@ -490,11 +518,16 @@ public final class TaskNavigationService {
             WORLDS.put(session.world, cache);
         }
         if (session.cache != cache) {
+            session.targets.clear();
             invalidate(session, false);
             session.cache = cache;
         }
         boolean changedTasks = !tasks.equals(session.tasks);
         session.tasks = tasks;
+        if (changedTasks) {
+            session.probeWanted = true;
+            session.nextProbeTick = 0;
+        }
         if (session.goal != null && (!tasks.contains(session.goal.task())
                 || session.goalTaskInstance != taskInstance(player, session.goal.task()))) {
             invalidate(session, false);
@@ -504,8 +537,8 @@ public final class TaskNavigationService {
         if (session.geometryConditions != 0 && geometry != session.geometryConditions) {
             invalidate(session, true);
         } else if (conditions != session.conditions) {
-            // The player's own keys, role or supplies changed: what they may open is re-checked at once.
-            // 玩家自己的钥匙、身份或食饮变了：其能打开的门立即重新核对。
+            // The player's own keys or role changed: what they may open is re-checked at once.
+            // 玩家自己的钥匙或身份变化时，立即重新核对可开的门。
             cancelPendingSearch(session);
             session.accessDirty = true;
             session.probeWanted = true;
@@ -520,10 +553,16 @@ public final class TaskNavigationService {
             cancelPendingSearch(session);
             session.refresh = true;
         }
+        refreshTargets(session, changedTasks);
         if (!session.route.isEmpty()) {
             Progress current = progress(player.getPos(), session.route);
-            boolean connected = current.squaredDistance() <= DEVIATION_SQUARED
-                    && (!(player.isOnGround() || player.isClimbing()) || cache.connects(player, current.point()));
+            // Keep the route snapshot through a jump when the player's horizontal position still tracks it; the
+            // grounded check below will decide whether to reconnect or search from the landing. / 跳跃时若玩家水平位置仍贴近路线，
+            // 暂时保留路线快照；落地后再判定能否连回路线，或从落点重新寻路。
+            boolean airborne = !player.isOnGround() && !player.isClimbing();
+            boolean nearRoute = current.squaredDistance() <= DEVIATION_SQUARED
+                    || airborne && current.horizontalSquaredDistance() <= DEVIATION_SQUARED;
+            boolean connected = nearRoute && (airborne || cache.connects(player, current.point()));
             boolean permitted = !session.accessDirty || session.routeAccess == null
                     || session.routeAccess.permits(player, session.world, current.arc());
             if (!connected || !permitted) {
@@ -562,6 +601,194 @@ public final class TaskNavigationService {
         session.refresh = false;
     }
 
+    /** Keep one reachable marker per unfinished task without competing with the primary route's work budget. */
+    private static void refreshTargets(Session session, boolean changedTasks) {
+        boolean changed = session.targets.entrySet().removeIf(entry -> !session.tasks.contains(entry.getKey())
+                || entry.getValue().taskInstance() != taskInstance(session.player, entry.getKey())
+                || !session.cache.valid(session.player, entry.getValue().goal()));
+        long conditions = session.cache.contextKey(session.player);
+        // Access changes trigger a new reachability proof while the existing task markers stay visible.
+        // 通行条件变化时重新验证可达性，期间继续显示已确认的任务标记。
+        if (session.targetsConditions != conditions) changed = true;
+        if (changedTasks || session.targetsConditions != conditions) {
+            if (session.targetsJob != null) session.targetsJob.cancel();
+            session.nextTargetsTick = 0;
+        }
+        long tick = session.world.getServer().getTicks();
+        boolean moved = tick >= session.nextMovingTargetsTick
+                && session.player.squaredDistanceTo(session.lastTargetsOrigin) >= 1.0;
+        boolean geometryChanged = session.targetsRevision != session.cache.revision();
+        if (session.targetsJob == null && session.cache.ready()
+                && (changed || geometryChanged || moved || tick >= session.nextTargetsTick)) {
+            session.targetsConditions = conditions;
+            session.targetsRevision = session.cache.revision();
+            session.lastTargetsOrigin = session.player.getPos();
+            session.nextTargetsTick = tick + TARGET_CHECK_INTERVAL;
+            session.nextMovingTargetsTick = tick + MOVING_TARGET_CHECK_INTERVAL;
+            TargetsJob job = new TargetsJob(session);
+            session.targetsJob = job;
+            WORK.submit(job, job::advance, true);
+        }
+    }
+
+    /** Separate small background jobs discover other task kinds; all queries share the same eight/two slot limits. */
+    private static final class TargetsJob {
+        final Session session;
+        final NavigationWorld cache;
+        final long generation;
+        final EnumSet<PlayerMoodComponent.Task> pending;
+        NavigationWorld.Query query;
+        NavigationSearch search;
+        PlayerMoodComponent.Task task;
+        Object instance;
+        long conditions;
+        int revision;
+        boolean slot;
+
+        TargetsJob(Session session) {
+            this.session = session;
+            cache = session.cache;
+            generation = session.control.generation();
+            pending = session.tasks.clone();
+        }
+
+        boolean advance() {
+            if (session.targetsJob != this || !session.control.enabled() || !canGuide(session.player)
+                    || session.control.generation() != generation || session.cache != cache || WORLDS.get(session.world) != cache) {
+                cancel();
+                return true;
+            }
+            try {
+                if (query == null) {
+                    while (!pending.isEmpty() && session.goal != null && !session.route.isEmpty()
+                            && pending.iterator().next() == session.goal.task()) pending.remove(session.goal.task());
+                    if (pending.isEmpty()) {
+                        cancel();
+                        return true;
+                    }
+                    if (!cache.ready() || liveQueries >= MAX_LIVE_QUERIES || backgroundQueries >= MAX_BACKGROUND_QUERIES) return false;
+                    task = pending.iterator().next();
+                    pending.remove(task);
+                    if (!session.tasks.contains(task)) return false;
+                    TaskTarget existingTarget = session.targets.get(task);
+                    NavigationWorld.Goal preferred = task == PlayerMoodComponent.Task.OUTSIDE && existingTarget != null
+                            ? existingTarget.goal() : null;
+                    query = cache.query(session.player, EnumSet.of(task), preferred);
+                    instance = taskInstance(session.player, task);
+                    conditions = cache.contextKey(session.player);
+                    revision = cache.revision();
+                    slot = true;
+                    liveQueries++;
+                    backgroundQueries++;
+                    if (query.start() == Long.MIN_VALUE) {
+                        release();
+                        return false;
+                    }
+                    search = new NavigationSearch(query, query.start());
+                }
+                NavigationSearch.State state = search.advance(1);
+                if (state == NavigationSearch.State.SEARCHING) return false;
+                if (revision == cache.revision() && conditions == cache.contextKey(session.player)
+                        && instance == taskInstance(session.player, task) && NavigationWorld.tasks(session.player).contains(task)) {
+                    NavigationWorld.Goal goal = query.goal();
+                    if (state == NavigationSearch.State.FOUND && goal != null && cache.valid(session.player, goal)) {
+                        session.targets.put(task, new TaskTarget(goal, instance, (float) search.distance()));
+                        offerRoute(goal);
+                    } else if (state == NavigationSearch.State.UNREACHABLE) {
+                        session.targets.remove(task);
+                    }
+                    publish(session);
+                }
+                release();
+                return false;
+            } catch (RuntimeException failure) {
+                SparkDLC.LOGGER.warn("Task navigation secondary target query failed for {}", session.player.getUuid(), failure);
+                cancel();
+                return true;
+            }
+        }
+
+        /**
+         * Reuse the completed query and its slot instead of searching for the nearer task a second time.
+         * 复用已完成的查询和查询名额，直接构建更近任务的候选轨迹。
+         */
+        private void offerRoute(NavigationWorld.Goal goal) {
+            if (session.goal == null || task == session.goal.task() || session.route.isEmpty()
+                    || session.scheduled && !session.probe) return;
+            Progress current = progress(session.player.getPos(), session.route);
+            double remaining = Math.sqrt(current.squaredDistance()) + Math.max(0,
+                    session.cumulative[session.cumulative.length - 1] - current.arc());
+            if (search.distance() >= remaining) return;
+            if (session.proposal != null) {
+                ProposedRoute pendingRoute = session.proposal;
+                if (pendingRoute.goal().task() == task && pendingRoute.goal().point().equals(goal.point())) return;
+                Progress pendingProgress = progress(session.player.getPos(), pendingRoute.points());
+                double pendingDistance = Math.sqrt(pendingProgress.squaredDistance()) + Math.max(0,
+                        pendingRoute.cumulative()[pendingRoute.cumulative().length - 1] - pendingProgress.arc());
+                if (search.distance() >= pendingDistance) return;
+                session.proposal = null;
+                session.targetChoice.clear();
+            }
+            if (session.query != null && session.query.goal() != null
+                    && session.query.goal().task() == task && session.query.goal().point().equals(goal.point())) return;
+
+            cancelPendingSearch(session);
+            session.probe = true;
+            session.probeWanted = false;
+            session.request = session.control.generation();
+            session.stage = Stage.ANY;
+            session.query = query;
+            session.search = search;
+            session.queryRevision = revision;
+            session.queryConditions = conditions;
+            session.taskInstances[goal.task().ordinal()] = instance;
+            session.cells = search.path();
+            session.buildEdge = 0;
+            session.buildArc = 0;
+            session.buildingAccess = new NavigationRouteAccess.Builder();
+            session.building = new ArrayList<>();
+            appendPoint(session.building, query.position(session.cells.getFirst()));
+            // Transfer the live/background query slot; release() below no longer owns it.
+            // 转交已有的活动/后台查询名额，下面的 release() 继续处理其余任务。
+            session.slot = slot;
+            session.backgroundSlot = slot;
+            slot = false;
+            query = null;
+            search = null;
+            schedule(session);
+        }
+
+        void release() {
+            if (slot) {
+                liveQueries--;
+                backgroundQueries--;
+                slot = false;
+            }
+            query = null;
+            search = null;
+        }
+
+        void cancel() {
+            WORK.cancel(this);
+            release();
+            if (session.targetsJob == this) session.targetsJob = null;
+        }
+    }
+
+    private static List<TaskNavigationPackets.Target> snapshotTargets(Session session) {
+        if (!session.control.enabled() || session.control.status() == NavigationStatus.PAUSED) return List.of();
+        List<TaskNavigationPackets.Target> targets = new ArrayList<>(TaskNavigationPackets.MAX_TARGETS);
+        for (PlayerMoodComponent.Task task : session.tasks) {
+            if (session.goal != null && !session.route.isEmpty() && session.goal.task() == task) {
+                float distance = session.cumulative.length == 0 ? 0 : (float) session.cumulative[session.cumulative.length - 1];
+                targets.add(new TaskNavigationPackets.Target(task.ordinal(), session.goal.point(), distance));
+            } else {
+                TaskTarget target = session.targets.get(task);
+                if (target != null) targets.add(new TaskNavigationPackets.Target(task.ordinal(), target.goal().point(), target.distance()));
+            }
+        }
+        return List.copyOf(targets);
+    }
     private static void enqueue(Session session) {
         enqueue(session, false);
     }
@@ -569,9 +796,13 @@ public final class TaskNavigationService {
     private static void enqueue(Session session, boolean background) {
         cancelPendingSearch(session);
         session.probe = background;
-        if (!background) session.control.invalidate();
+        if (!background) {
+            session.control.invalidate();
+            if (session.targetsJob != null) session.targetsJob.cancel();
+            session.nextTargetsTick = 0;
+        }
         session.request = session.control.generation();
-        session.stage = background ? Stage.SAME_TASK : session.goal == null ? Stage.ANY : Stage.FIXED;
+        session.stage = background || session.goal == null ? Stage.ANY : Stage.FIXED;
         session.lastAttempt = session.player.getPos();
         if (background) {
             session.probeWanted = false;
@@ -579,15 +810,19 @@ public final class TaskNavigationService {
             session.nextProbeTick = session.world.getServer().getTicks() + TARGET_CHECK_INTERVAL;
         }
         session.waitingRevision = session.cache.revision();
+        if (!background) publish(session);
+        schedule(session);
+    }
+
+    private static void schedule(Session session) {
         session.scheduled = true;
         long token = ++session.workToken;
-        if (!background) publish(session);
         WORK.submit(session.player.getUuid(), () -> {
             if (session.workToken != token) return true;
             boolean done = advance(session);
             if (done && session.workToken == token) session.scheduled = false;
             return done;
-        }, background);
+        }, session.probe);
     }
 
     private static boolean advance(Session session) {
@@ -607,7 +842,8 @@ public final class TaskNavigationService {
                 if (liveQueries >= MAX_LIVE_QUERIES || session.probe && backgroundQueries >= MAX_BACKGROUND_QUERIES) return false;
                 EnumSet<PlayerMoodComponent.Task> tasks = session.stage == Stage.ANY || session.goal == null
                         ? session.tasks.clone() : EnumSet.of(session.goal.task());
-                session.query = session.cache.query(session.player, tasks, session.stage == Stage.FIXED ? session.goal : null);
+                NavigationWorld.Goal preferred = session.stage == Stage.FIXED ? session.goal : null;
+                session.query = session.cache.query(session.player, tasks, preferred);
                 session.queryRevision = session.cache.revision();
                 session.queryConditions = session.cache.contextKey(session.player);
                 session.searchChanges.clear();
@@ -796,7 +1032,8 @@ public final class TaskNavigationService {
     }
 
     private static boolean canGuide(ServerPlayerEntity player) {
-        return active(player.getServerWorld()) && GameFunctions.isPlayerPlayingAndAlive(player)
+        return active(player.getServerWorld()) && !WorldBlackoutComponent.KEY.get(player.getWorld()).isBlackoutActive()
+                && GameFunctions.isPlayerPlayingAndAlive(player)
                 && !player.isSpectator() && !player.isCreative() && !player.isSleeping() && !player.hasVehicle()
                 && player.getCameraEntity() == player && RemoteViewpoint.anchorOf(player) == null
                 && !BlindRules.isBlind(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
@@ -808,7 +1045,10 @@ public final class TaskNavigationService {
     }
 
     private static void invalidate(Session session, boolean keepGoal) {
-        dropWork(session);
+        dropWork(session, false);
+        session.targets.entrySet().removeIf(entry -> !session.tasks.contains(entry.getKey())
+                || entry.getValue().taskInstance() != taskInstance(session.player, entry.getKey())
+                || !session.cache.valid(session.player, entry.getValue().goal()));
         if (!keepGoal) { session.goal = null; session.goalTaskInstance = null; }
         session.control.invalidate();
         session.refresh = true;
@@ -816,7 +1056,15 @@ public final class TaskNavigationService {
     }
 
     private static void dropWork(Session session) {
+        dropWork(session, true);
+    }
+
+    private static void dropWork(Session session, boolean clearTargets) {
         cancelPendingSearch(session);
+        if (session.targetsJob != null) session.targetsJob.cancel();
+        if (clearTargets) session.targets.clear();
+        session.nextTargetsTick = 0;
+        session.targetsRevision = -1;
         session.route = List.of();
         session.cumulative = new double[0];
         session.routeAccess = null;
@@ -853,9 +1101,11 @@ public final class TaskNavigationService {
 
     private static void publish(Session session, boolean force) {
         NavigationStatus status = session.control.status();
+        List<TaskNavigationPackets.Target> targets = snapshotTargets(session);
         if (!force && session.sentStatus == status && session.sentEnabled == session.control.enabled()
                 && session.sentRoute == session.route && session.sentGoal == session.goal && session.sentWindow == session.windowStart
-                && session.sentRound == session.control.round() && session.sentRequest == session.control.requestId()) return;
+                && session.sentRound == session.control.round() && session.sentRequest == session.control.requestId()
+                && session.sentTargets.equals(targets)) return;
         if (!ServerPlayNetworking.canSend(session.player, TaskNavigationPackets.Snapshot.ID)) return;
         session.sentStatus = status;
         session.sentEnabled = session.control.enabled();
@@ -864,6 +1114,7 @@ public final class TaskNavigationService {
         session.sentWindow = session.windowStart;
         session.sentRound = session.control.round();
         session.sentRequest = session.control.requestId();
+        session.sentTargets = targets;
         int from = Math.min(session.windowStart, session.route.size());
         int to = Math.min(session.route.size(), from + TaskNavigationPackets.MAX_PATH_POINTS);
         List<Vec3d> path = session.route.subList(from, to);
@@ -873,37 +1124,48 @@ public final class TaskNavigationService {
                 session.world.getRegistryKey().getValue(), session.control.round(), session.control.requestId(),
                 ++session.sequence, session.control.enabled(), status,
                 session.goal == null ? -1 : session.goal.task().ordinal(), session.goal == null ? BlockPos.ORIGIN : session.goal.point(),
-                distance, path));
+                distance, path, targets));
     }
 
     private static Progress progress(Vec3d position, List<Vec3d> path) {
-        if (path.isEmpty()) return new Progress(Double.POSITIVE_INFINITY, position, 0, 0);
-        if (path.size() == 1) return new Progress(position.squaredDistanceTo(path.getFirst()), path.getFirst(), 0, 0);
-        double nearest = Double.POSITIVE_INFINITY;
-        double px = path.getFirst().x, py = path.getFirst().y, pz = path.getFirst().z;
-        int segment = 0;
-        double traversed = 0, arc = 0;
-        for (int i = 0; i + 1 < path.size(); i++) {
-            Vec3d a = path.get(i);
-            Vec3d b = path.get(i + 1);
-            double dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-            double squaredLength = dx * dx + dy * dy + dz * dz;
-            double length = Math.sqrt(squaredLength);
-            double t = squaredLength == 0 ? 0 : Math.clamp(((position.x - a.x) * dx + (position.y - a.y) * dy
-                    + (position.z - a.z) * dz) / squaredLength, 0.0, 1.0);
-            double x = a.x + t * dx, y = a.y + t * dy, z = a.z + t * dz;
-            double ex = position.x - x, ey = position.y - y, ez = position.z - z;
-            double squared = ex * ex + ey * ey + ez * ez;
-            if (squared < nearest) {
-                nearest = squared;
-                px = x; py = y; pz = z;
-                segment = i;
-                arc = traversed + length * t;
+            if (path.isEmpty()) return new Progress(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, position, 0, 0);
+            if (path.size() == 1) {
+                Vec3d only = path.getFirst();
+                double dx = position.x - only.x, dz = position.z - only.z;
+                return new Progress(position.squaredDistanceTo(only), dx * dx + dz * dz, only, 0, 0);
             }
-            traversed += length;
+            double nearest = Double.POSITIVE_INFINITY;
+            double nearestHorizontal = Double.POSITIVE_INFINITY;
+            double px = path.getFirst().x, py = path.getFirst().y, pz = path.getFirst().z;
+            int segment = 0;
+            double traversed = 0, arc = 0;
+            for (int i = 0; i + 1 < path.size(); i++) {
+                Vec3d a = path.get(i);
+                Vec3d b = path.get(i + 1);
+                double dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+                double squaredLength = dx * dx + dy * dy + dz * dz;
+                double length = Math.sqrt(squaredLength);
+                double t = squaredLength == 0 ? 0 : Math.clamp(((position.x - a.x) * dx + (position.y - a.y) * dy
+                        + (position.z - a.z) * dz) / squaredLength, 0.0, 1.0);
+                double x = a.x + t * dx, y = a.y + t * dy, z = a.z + t * dz;
+                double ex = position.x - x, ey = position.y - y, ez = position.z - z;
+                double squared = ex * ex + ey * ey + ez * ez;
+                if (squared < nearest) {
+                    nearest = squared;
+                    px = x; py = y; pz = z;
+                    segment = i;
+                    arc = traversed + length * t;
+                }
+                double horizontalLength = dx * dx + dz * dz;
+                double horizontalT = horizontalLength == 0 ? 0 : Math.clamp(
+                        ((position.x - a.x) * dx + (position.z - a.z) * dz) / horizontalLength, 0.0, 1.0);
+                double horizontalX = a.x + horizontalT * dx, horizontalZ = a.z + horizontalT * dz;
+                double horizontalDx = position.x - horizontalX, horizontalDz = position.z - horizontalZ;
+                nearestHorizontal = Math.min(nearestHorizontal, horizontalDx * horizontalDx + horizontalDz * horizontalDz);
+                traversed += length;
+            }
+            return new Progress(nearest, nearestHorizontal, new Vec3d(px, py, pz), segment, arc);
         }
-        return new Progress(nearest, new Vec3d(px, py, pz), segment, arc);
-    }
 
     /** Only the remaining route can be invalidated by a change behind a walking player. */
     private static Box remainingBounds(Session session, Progress progress) {

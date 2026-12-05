@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.occlusion.SmokeOutlineMask;
 import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
+import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.doctor4t.wathe.block_entity.BeveragePlateBlockEntity;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -182,17 +183,17 @@ public final class TaskNavigationOutlines {
     private static boolean visible(MinecraftClient client) {
         ClientPlayerEntity player = client.player;
         ClientWorld world = client.world;
-        if (player == null || world == null || !NavigationSession.hasSnapshot || !NavigationSession.projectionFresh) {
+        if (player == null || world == null || !NavigationSession.hasSnapshot || BlackoutSightClient.isBlackoutActive()) {
             return false;
         }
         if (!NavigationSession.snapshotEnabled) {
             return false;
         }
         NavigationStatus status = NavigationSession.snapshotStatus;
-        if (status != NavigationStatus.FOLLOWING && status != NavigationStatus.ARRIVED) {
+        if (status == NavigationStatus.OFF || status == NavigationStatus.PAUSED) {
             return false;
         }
-        if (!isBlockGoal(NavigationSession.snapshotTask)) {
+        if (NavigationSession.snapshotTargets.stream().noneMatch(target -> isBlockGoal(target.task()))) {
             return false;
         }
         if (NavigationSession.snapshotWorld == null
@@ -215,41 +216,36 @@ public final class TaskNavigationOutlines {
         return types[taskOrdinal] != PlayerMoodComponent.Task.OUTSIDE;
     }
 
-    /**
-     * After the entity outlines of this pass are flushed: renders the goal's real models through the shared
-     * outline consumers — the same provider vanilla flushes for glowing entities — with every requested layer
-     * translated to its outline counterpart first, so nothing lands in the plain world buffers of an already
-     * finished pass. The colour is set the way vanilla sets a team colour before its entity render.
-     * 本次渲染的实体描边冲刷之后：把目标的真实模型经共享描边消费者渲染——正是原版为发光实体冲刷的同一个
-     * provider——但先把每个被请求的图层翻译成其描边对应层，因此不会有任何东西落入早已结束的正常渲染批次的
-     * 普通缓冲。颜色的设置方式与原版在实体渲染前设置队伍颜色相同。
-     */
     public static void drawOutlines() {
-        if (!armed) {
-            return;
-        }
+        if (!armed) return;
         MinecraftClient client = MinecraftClient.getInstance();
         ClientWorld world = client.world;
-        if (world == null) {
-            return;
-        }
-        PlayerMoodComponent.Task task = PlayerMoodComponent.Task.values()[NavigationSession.snapshotTask];
-        BlockPos goal = NavigationSession.snapshotGoal;
-
+        if (world == null || BlackoutSightClient.isBlackoutActive()) return;
         OutlineVertexConsumerProvider outlines = client.getBufferBuilders().getOutlineVertexConsumers();
-        outlines.setColor(GOLD_RED, GOLD_GREEN, GOLD_BLUE, 255);
         MatrixStack matrices = new MatrixStack();
-        boolean rendered;
+        boolean rendered = false;
+        java.util.Set<BlockPos> drawn = new java.util.HashSet<>();
         OUTLINE_ONLY.parent = outlines;
         try {
-            if (task == PlayerMoodComponent.Task.SLEEP) {
-                rendered = renderBed(world, client, goal, matrices, OUTLINE_ONLY);
-            } else {
-                rendered = renderPlatter(world, client, goal, matrices, OUTLINE_ONLY, outlines);
+            var targets = new java.util.ArrayList<>(NavigationSession.snapshotTargets);
+            // A shared food/drink tray takes the colour of the task currently followed by the trail.
+            targets.sort(java.util.Comparator.comparing(target -> target.task() != NavigationSession.snapshotTask));
+            for (var target : targets) {
+                if (!isBlockGoal(target.task()) || !world.isChunkLoaded(target.goal()) || !drawn.add(target.goal())) continue;
+                PlayerMoodComponent.Task task = PlayerMoodComponent.Task.values()[target.task()];
+                int color = switch (task) {
+                    case EAT -> 0xA9DF90;
+                    case DRINK -> 0x8FCFF0;
+                    default -> GOLD_RED << 16 | GOLD_GREEN << 8 | GOLD_BLUE;
+                };
+                outlines.setColor(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF, 255);
+                if (task == PlayerMoodComponent.Task.SLEEP) {
+                    rendered |= renderBed(world, client, target.goal(), matrices, OUTLINE_ONLY);
+                } else {
+                    rendered |= renderPlatter(world, client, target.goal(), matrices, OUTLINE_ONLY, outlines);
+                }
             }
         } finally {
-            // A renderer that throws must not leave the next frame writing into a stale provider.
-            // 渲染器抛出异常时，也不能让下一帧写入过期的 provider。
             OUTLINE_ONLY.parent = null;
         }
         if (rendered) {

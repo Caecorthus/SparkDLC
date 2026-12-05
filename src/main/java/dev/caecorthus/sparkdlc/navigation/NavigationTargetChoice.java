@@ -3,10 +3,10 @@ package dev.caecorthus.sparkdlc.navigation;
 import java.util.Objects;
 
 /**
- * Hysteresis for switching to a nearer point of the same task: a candidate replaces a still-valid target only when its
+ * Hysteresis for switching to a nearer unfinished task or point: a candidate replaces a still-valid target only when its
  * remaining route is meaningfully shorter — at least 3 blocks, or at most 80 % of the current one — and the same
  * candidate keeps offering that saving for {@link #STABLE_TICKS} ticks, so two near-equal points never make the route
- * flicker between them. / 切换到同一任务更近点的滞后判定：候选只有在剩余路线明显更短——至少短 3 格，或不超过当前路线的
+ * flicker between them. / 切换到更近未完成任务或任务点的滞后判定：候选只有在剩余路线明显更短——至少短 3 格，或不超过当前路线的
  * 80%——且同一候选在 STABLE_TICKS 个 tick 内持续提供该节省时，才会替换仍有效的目标，因此两个几乎等距的点绝不会让路线
  * 来回闪烁。
  */

@@ -19,7 +19,10 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Language;
 import net.minecraft.util.Identifier;
 
-/** A quiet lower-left opening slate: title, two description lines, current mode, starting count and map jump rule. */
+/**
+ * A quiet lower-left opening slate: title, two description lines, current mode, starting count and map jump rule.
+ * 左下角安静的开局字幕：标题、两行介绍、当前模式、开局人数与地图跳跃规则。
+ */
 public final class MapIntroHud {
     private static final int TITLE_COLOR = 0xF4F1E9;
     private static final int BODY_COLOR = 0xDDD9D0;
@@ -107,7 +110,10 @@ public final class MapIntroHud {
         return result;
     }
 
-    /** Reuse each registered mode's native translation, including add-on modes such as Dual Select. */
+    /**
+     * Reuse each registered mode's native translation, including add-on modes such as Dual Select.
+     * 复用每个已注册模式自身的翻译，包括双选等附加模式。
+     */
     static Text modeText(Identifier modeId) {
         return Text.translatable("hud.sparkdlc.map_intro.mode",
                 Text.translatableWithFallback(modeId.toTranslationKey("gamemode"), modeId.toString()));
@@ -147,7 +153,10 @@ public final class MapIntroHud {
         context.getMatrices().pop();
     }
 
-    /** Vanilla turns near-zero text alpha opaque; skip those frames instead. */
+    /**
+     * Vanilla turns near-zero text alpha opaque; skip those frames instead.
+     * 原版会把接近零的文字透明度当作不透明；改为跳过这些帧。
+     */
     static int textColor(int rgb, float alpha) {
         int opacity = Math.round(Math.max(0, Math.min(1, alpha)) * 255);
         return opacity < 4 ? 0 : (opacity << 24) | (rgb & 0xFFFFFF);

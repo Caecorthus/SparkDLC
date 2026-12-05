@@ -9,7 +9,11 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
 
-/** Client-thread lifecycle of the map briefing. Data comes only from the round-start server payload. */
+/**
+ * Client-thread lifecycle of the map briefing. Data comes only from the round-start server payload; round end, world
+ * change and disconnect discard it.
+ * 地图简报的客户端线程生命周期。数据只来自开局时服务端发送的数据包；对局结束、切换世界与断开连接时丢弃。
+ */
 public final class MapIntroState {
     private static final Playback PLAYBACK = new Playback();
     private static MapIntroPayload content;
@@ -70,7 +74,10 @@ public final class MapIntroState {
         return content;
     }
 
-    /** The actual playback clock, kept independent of Minecraft so lifecycle edges can be tested directly. */
+    /**
+     * The actual playback clock, kept independent of Minecraft so lifecycle edges can be tested directly.
+     * 实际的播放时钟，与 Minecraft 无关，以便直接测试生命周期的边界情况。
+     */
     static final class Playback {
         private long round = -1;
         private int age = -1;

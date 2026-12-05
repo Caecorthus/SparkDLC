@@ -154,6 +154,8 @@ public final class SparkDlcPackets {
         // Static rope gear: the clip state sent only to the clipped player, and the release its client sends at either
         // end of the climb. / 静力绳装备：只发给扣绳玩家本人的扣绳状态，以及其客户端在攀爬两端发出的松开包。
         dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService.registerPayloads();
+        // Round-start map briefing: one public snapshot per round, server to client only.
+        // 开局地图简报：每局一份公开快照，只从服务端发往客户端。
         PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.mapintro.MapIntroPayload.ID,
                 dev.caecorthus.sparkdlc.mapintro.MapIntroPayload.CODEC);
     }

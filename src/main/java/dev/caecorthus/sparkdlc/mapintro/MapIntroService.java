@@ -9,7 +9,11 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 
-/** Sends one authoritative briefing per initialized round; ordinary welcome messages never replay it. */
+/**
+ * Sends one authoritative briefing per initialized round, to the players then in the round's world; ordinary welcome
+ * messages never replay it and late joiners never receive it.
+ * 每个完成初始化的对局发送一份权威简报，发给当时位于该对局世界的玩家；普通欢迎词不会重放它，中途加入的玩家也收不到。
+ */
 public final class MapIntroService {
     private static boolean registered;
     private static long nextRound;
@@ -32,7 +36,11 @@ public final class MapIntroService {
         });
     }
 
-    /** Map ids need not equal their dimension ids; use the configured dimension as the lookup key. */
+    /**
+     * Map ids need not equal their dimension ids; use the configured dimension as the lookup key, as Wathe's own map
+     * enhancements configuration does.
+     * 地图 id 不一定等于其维度 id；与 Wathe 自身的地图增强配置相同，以配置的维度作为查找键。
+     */
     static MapIntroPayload snapshot(ServerWorld world, GameWorldComponent game, long round) {
         Identifier dimension = world.getRegistryKey().getValue();
         MapRegistryEntry entry = MapRegistry.getInstance().getAllMaps().stream()

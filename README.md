@@ -28,10 +28,14 @@ and data packs written for the old namespaces are not translated and have to use
 
 ## 任务指引 / Task navigation
 
-对局中按 **B** 开关任务指引，跟随贴合地形的金色粒子前往任务点；顶部指南条显示目标真实方位，任务点按实际模型描边。每局默认关闭，按键可在控制设置中重绑。
+对局中按 **B** 开关任务指引：顶部指南条同时显示未完成的睡觉、进食和饮用任务，任务点按实际模型描边，金色粒子轨迹会切换到明显更近的可达任务。携带食物或饮品时，对应任务的指引仍保留；重算和跳跃期间标记持续显示。指南条整体放大，标记拥挤时仍保持水平单排。停电期间指引暂时隐藏，结束后按开关状态恢复。暂时停用室外呼吸任务的导航，原生呼吸任务照常完成。每局默认关闭，按键可在控制设置中重绑。
 
-Press **B** during a round to toggle task navigation. Follow the terrain-aware golden trail; the top compass shows
-the target's true bearing, and its actual model is outlined. Navigation starts disabled each round; rebind the key in Controls.
+Press **B** during a round to toggle task navigation. The enlarged compass and model outlines show unfinished sleep,
+food and drink targets together, while one terrain-aware golden trail switches to a meaningfully nearer reachable task.
+Carried supplies keep their unfinished task guidance; markers stay visible through route rebuilds and jumps, and crowded
+icons share one horizontal row. Guidance hides during a blackout and returns afterwards if it was on. Outside breathing
+navigation is temporarily paused; the breathing task still works normally.
+Navigation starts disabled each round; rebind the key in Controls.
 
 ## 代码结构 / Code layout
 

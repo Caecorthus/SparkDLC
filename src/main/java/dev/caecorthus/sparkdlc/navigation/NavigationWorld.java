@@ -673,9 +673,9 @@ public final class NavigationWorld {
     // ------------------------------------------------------------------ players and tasks
 
     /**
-     * The player's current unfinished mood tasks, silently dropping EAT/DRINK when the inventory already holds
-     * something that completes them: there is nothing left to navigate to. / 玩家当前未完成的原生任务；背包已有可完成
-     * 进食/饮用任务的物品时静默过滤，因为没有需要导航前往的目标。
+     * The player's current unfinished navigation tasks. Food and drink stay visible until their tasks finish,
+     * including while the player carries supplies. / 玩家当前未完成的导航任务；进食与饮用任务在完成前持续显示，
+     * 包括玩家已携带对应物品的情况。
      */
     public static EnumSet<PlayerMoodComponent.Task> tasks(ServerPlayerEntity player) {
         EnumSet<PlayerMoodComponent.Task> result = EnumSet.noneOf(PlayerMoodComponent.Task.class);
@@ -684,63 +684,37 @@ public final class NavigationWorld {
             return result;
         }
         for (Map.Entry<PlayerMoodComponent.Task, PlayerMoodComponent.TrainTask> entry : mood.tasks.entrySet()) {
+            // Breathing navigation is paused; Wathe still owns and completes the actual task.
+            // 暂停室外呼吸导航，原生任务的计时与完成仍由 Wathe 处理。
+            if (entry.getKey() == PlayerMoodComponent.Task.OUTSIDE) continue;
             PlayerMoodComponent.TrainTask task = entry.getValue();
             if (task != null && !task.isFulfilled(player)) {
                 result.add(entry.getKey());
             }
         }
-        if (result.contains(PlayerMoodComponent.Task.EAT) && carriesEat(player)) {
-            result.remove(PlayerMoodComponent.Task.EAT);
-        }
-        if (result.contains(PlayerMoodComponent.Task.DRINK) && carriesDrink(player)) {
-            result.remove(PlayerMoodComponent.Task.DRINK);
-        }
         return result;
-    }
-
-    /** Any carried item whose consumption completes EAT. / 背包中是否有吃下去能完成进食任务的物品。 */
-    private static boolean carriesEat(ServerPlayerEntity player) {
-        for (int slot = 0; slot < player.getInventory().size(); slot++) {
-            if (completesEatTask(player.getInventory().getStack(slot))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Any carried cocktail: finishing one completes DRINK and nothing else does. / 是否携带鸡尾酒：喝完一杯完成饮用任务，别的都不行。 */
-    private static boolean carriesDrink(ServerPlayerEntity player) {
-        for (int slot = 0; slot < player.getInventory().size(); slot++) {
-            if (player.getInventory().getStack(slot).getItem() instanceof CocktailItem) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
      * Everything about the player that can change routes or targets: body shape and step height, the map's jump
-     * permission, door access, and carried food or drink. Hidden states (poisoners, scorpions) never participate.
+     * permission and door access. Hidden states (poisoners, scorpions) never participate.
      * The jump permission is read so a config flip invalidates every session even though it currently changes no
      * route: player navigation never generates jump edges on any map, and the no-jump rule holds trivially.
-     * 玩家身上一切可能改变路线或目标的因素：体型与台阶高度、地图跳跃许可、门权限、携带的食饮。隐藏状态（投毒者、
+     * 玩家身上一切可能改变路线或目标的因素：体型与台阶高度、地图跳跃许可与门权限。隐藏状态（投毒者、
      * 蝎子）从不参与。读取跳跃许可是为了让配置翻转时所有会话失效——尽管它目前不改变任何路线：玩家导航在任何地图上
      * 都不生成跳跃边，禁跳硬约束因此恒成立。
      */
     public long contextKey(ServerPlayerEntity player) {
         long bits = geometryContextKey(player);
         bits ^= NavigationDoorAccess.accessFingerprint(player, world);
-        bits ^= (carriesEat(player) ? 1L << 61 : 0L) ^ (carriesDrink(player) ? 1L << 62 : 0L);
         return bits;
     }
 
     /**
      * Only the walking-geometry part of {@link #contextKey}: body shape, step height, eye height and the map's
-     * jump permission. Door access and carried food or drink are deliberately absent — spending a key or picking
-     * up a snack changes what the player may open or need, never the shared collision geometry, so a flip of these
-     * bits means the grids themselves route differently and nothing less. / contextKey 中仅步行几何的部分：体型、
-     * 台阶高度、眼高与地图跳跃许可。门权限与携带食饮刻意缺席——花掉钥匙或捡起零食改变的是玩家能开什么、需要什么，
-     * 绝不是共享碰撞几何，因此这些位翻转意味着网格本身的连边方式变了，别无其他。
+     * jump permission. Door access is checked separately: spending a key changes which doors the player may open
+     * while the shared collision geometry stays the same. / contextKey 中仅步行几何的部分：体型、台阶高度、眼高
+     * 与地图跳跃许可。门权限单独核对；花掉钥匙会改变可开的门，共享碰撞几何保持原样。
      */
     public long geometryContextKey(ServerPlayerEntity player) {
         Profile profile = profile(player);
@@ -1092,7 +1066,7 @@ public final class NavigationWorld {
         long now = world.getServer().getTicks();
         Sightings seen = sightings.get(player.getUuid());
         if (observes(player, point)) {
-            boolean usable = usableNow(point, task, player);
+            boolean usable = usableNow(point, task);
             if (!usable) {
                 if (seen == null) {
                     seen = new Sightings();
@@ -1121,11 +1095,11 @@ public final class NavigationWorld {
 
     /**
      * The live answer, for a player who can see the point: the bed is a sleepable kind and nobody lies in it; the
-     * plate holds something completing the task that the player does not already carry (Wathe refuses a second
-     * serving of a kind already carried). / 实时答案，供看得见该点的玩家使用：床是可睡类别且无人躺着；餐盘放着能完成
-     * 该任务、而玩家尚未携带的东西（Wathe 拒绝再给已携带的同类物品）。
+     * plate holds something completing the unfinished task, including a kind the player already carries.
+     * 实时答案，供看得见该点的玩家使用：床是可睡类别且无人躺着；餐盘放着可完成未完成任务的物品，
+     * 包括玩家已经携带的同类物品。
      */
-    private boolean usableNow(TaskPoint point, PlayerMoodComponent.Task task, ServerPlayerEntity player) {
+    private boolean usableNow(TaskPoint point, PlayerMoodComponent.Task task) {
         if (point.kind() == PointKind.BED) {
             return task == PlayerMoodComponent.Task.SLEEP && contentSignature(point.kind(), point.pos()) != 0L;
         }
@@ -1134,24 +1108,12 @@ public final class NavigationWorld {
                 if (stored.isEmpty()) {
                     continue;
                 }
-                if (task == PlayerMoodComponent.Task.DRINK && stored.getItem() instanceof CocktailItem
-                        && !carriesItem(player, stored)) {
+                if (task == PlayerMoodComponent.Task.DRINK && stored.getItem() instanceof CocktailItem) {
                     return true;
                 }
-                if (task == PlayerMoodComponent.Task.EAT && completesEatTask(stored) && !carriesItem(player, stored)) {
+                if (task == PlayerMoodComponent.Task.EAT && completesEatTask(stored)) {
                     return true;
                 }
-            }
-        }
-        return false;
-    }
-
-    /** The platter refuses a second serving of a kind the player already carries anywhere. / 玩家背包已有同类物品时餐盘拒绝再取。 */
-    private static boolean carriesItem(ServerPlayerEntity player, ItemStack stack) {
-        for (int slot = 0; slot < player.getInventory().size(); slot++) {
-            ItemStack held = player.getInventory().getStack(slot);
-            if (!held.isEmpty() && held.getItem() == stack.getItem()) {
-                return true;
             }
         }
         return false;
@@ -1305,7 +1267,8 @@ public final class NavigationWorld {
             this.preferredPoint = preferred == null || preferred.task() == PlayerMoodComponent.Task.OUTSIDE
                     ? null : preferred.point();
             this.preferredTask = preferred == null ? null : preferred.task();
-            this.outsideWanted = this.wanted.contains(PlayerMoodComponent.Task.OUTSIDE);
+            this.outsideWanted = this.wanted.contains(PlayerMoodComponent.Task.OUTSIDE)
+                    && (preferred == null || preferred.task() != PlayerMoodComponent.Task.OUTSIDE);
             long startCell = findStart(player);
             this.start = startCell == Long.MIN_VALUE ? Long.MIN_VALUE
                     : nodeId(new NodeState(startCell, 0, 0));

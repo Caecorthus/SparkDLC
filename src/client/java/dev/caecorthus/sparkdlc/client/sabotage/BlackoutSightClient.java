@@ -61,6 +61,17 @@ public final class BlackoutSightClient {
         linkedPartners = Set.copyOf(packet.linkedPartners());
     }
 
+    /**
+     * Whether the server last reported a blackout over this world (a Wathe blackout, which the lights sabotage also
+     * is). Task navigation reads it to hide its compass, silhouettes and trail the frame the blackout starts, before
+     * the server's PAUSED snapshot arrives.
+     * 服务端最近一次同步是否报告本世界处于停电（Wathe 停电，灯光破坏也属于它）。任务导航读取它，在停电开始的同一帧、
+     * 早于服务端 PAUSED 快照到达时隐藏方位条、剪影与粒子路线。
+     */
+    public static boolean isBlackoutActive() {
+        return blackout;
+    }
+
     public static void reset() {
         blackout = false;
         lineSight = false;

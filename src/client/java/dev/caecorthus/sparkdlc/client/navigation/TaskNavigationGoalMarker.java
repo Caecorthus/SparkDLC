@@ -1,7 +1,9 @@
 package dev.caecorthus.sparkdlc.client.navigation;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
 import dev.caecorthus.sparkdlc.navigation.NavigationStatus;
+import dev.caecorthus.sparkdlc.navigation.TaskNavigationPackets;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -28,12 +30,10 @@ import org.lwjgl.opengl.GL11;
 /**
  * The ground marker of the outside goal: a flat gold diamond on the ground where the task is fulfilled, the one
  * goal that has no model to silhouette — the goal is a patch of open sky, so its standable ground gets the mark
- * instead. Drawn once per frame after the translucent pass with ordinary depth testing (and no depth writes, being
- * translucent), because it is a place to stand on, not a thing behind walls: terrain hides it exactly as it hides
- * the ground itself.
- * 室外目标的地面标记：在任务达成位置的地面上放平一枚金色菱形——这是唯一没有模型可描边的目标，目标本身是一片露天，
- * 因此改为标记它可站立的地面。每帧在半透明渲染之后以普通深度测试（半透明，因此不写入深度）绘制一次，因为它是一个
- * 站立点而不是墙后的物体：地形遮挡它，与遮挡地面本身完全一致。
+ * instead. Like the block targets it stays visible through terrain while guidance is available. It is drawn
+ * after the translucent pass without depth testing or depth writes, then restores the pass's previous state.
+ * 室外目标的地面标记：在任务达成位置的地面上放平一枚金色菱形。露天目标没有可描边的模型，因此标记它可站立的地面，
+ * 并与其他任务目标一样在引导开启时穿过地形显示；绘制后恢复原有深度状态。
  */
 public final class TaskNavigationGoalMarker {
     /** Wathe's lobby gold, translucent, matching the compass and the dust. / Wathe 大厅金色，半透明。 */
@@ -101,7 +101,9 @@ public final class TaskNavigationGoalMarker {
         if (player == null || world == null || !visible(client, player, world)) {
             return;
         }
-        BlockPos goal = NavigationSession.snapshotGoal;
+        TaskNavigationPackets.Target outside = outsideTarget();
+        if (outside == null) return;
+        BlockPos goal = outside.goal();
         double surface = groundHeight(world, goal);
         if (!Double.isFinite(surface)) return;
         var camera = context.camera().getPos();
@@ -114,14 +116,15 @@ public final class TaskNavigationGoalMarker {
                 * Math.PI / 20.0);
         float alpha = ALPHA * pulse;
 
-        // Depth state is set here rather than inherited: the particle pass usually leaves the test on, but the
-        // scope's lens pass skips particles, and a translucent plate must test depth without writing it. Whatever
-        // was set before is put back afterwards.
-        // 深度状态在此显式设置而非继承：粒子渲染通常会留下开启的深度测试，但瞄准镜镜内渲染会跳过粒子；半透明的菱形板
-        // 必须做深度测试却不写入深度。之前的设置在绘制后恢复。
+        // The outside goal follows the same through-terrain rule as the other task targets, so the depth test is
+        // switched off here rather than inherited (the particle pass usually leaves it on, the scope's lens pass
+        // skips particles), and a translucent plate never writes depth. Whatever was set before is put back
+        // afterwards.
+        // 室外目标与其他任务目标一样穿过地形显示，因此在此显式关闭深度测试而非继承（粒子渲染通常会留下开启的深度
+        // 测试，瞄准镜镜内渲染会跳过粒子）；半透明的菱形板也绝不写入深度。之前的设置在绘制后恢复。
         boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-        RenderSystem.enableDepthTest();
+        RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -147,24 +150,34 @@ public final class TaskNavigationGoalMarker {
         matrices.pop();
         RenderSystem.disableBlend();
         RenderSystem.depthMask(depthMask);
-        if (!depthTest) {
-            RenderSystem.disableDepthTest();
+        if (depthTest) RenderSystem.enableDepthTest();
+        else RenderSystem.disableDepthTest();
+    }
+
+    /**
+     * The outside target of the snapshot, if any. The server sends none while outside navigation is paused
+     * ({@code NavigationWorld.tasks}), so the marker stays dormant until that pause is lifted.
+     * 快照中的室外目标（如有）。室外导航暂停期间（{@code NavigationWorld.tasks}）服务端不会下发它，因此该标记在暂停
+     * 解除前一直休眠。
+     */
+    private static TaskNavigationPackets.Target outsideTarget() {
+        for (TaskNavigationPackets.Target target : NavigationSession.snapshotTargets) {
+            if (target.task() == PlayerMoodComponent.Task.OUTSIDE.ordinal()) return target;
         }
+        return null;
     }
 
     /** The outside-goal half of the shared visibility gate. / 共用可见性门槛的室外目标部分。 */
     private static boolean visible(MinecraftClient client, ClientPlayerEntity player, ClientWorld world) {
-        if (!NavigationSession.hasSnapshot || !NavigationSession.projectionFresh
+        if (!NavigationSession.hasSnapshot || BlackoutSightClient.isBlackoutActive()
                 || !NavigationSession.snapshotEnabled) {
             return false;
         }
         NavigationStatus status = NavigationSession.snapshotStatus;
-        if (status != NavigationStatus.FOLLOWING && status != NavigationStatus.ARRIVED) {
+        if (status == NavigationStatus.OFF || status == NavigationStatus.PAUSED) {
             return false;
         }
-        PlayerMoodComponent.Task[] types = PlayerMoodComponent.Task.values();
-        if (NavigationSession.snapshotTask < 0 || NavigationSession.snapshotTask >= types.length
-                || types[NavigationSession.snapshotTask] != PlayerMoodComponent.Task.OUTSIDE) {
+        if (outsideTarget() == null) {
             return false;
         }
         if (NavigationSession.snapshotWorld == null

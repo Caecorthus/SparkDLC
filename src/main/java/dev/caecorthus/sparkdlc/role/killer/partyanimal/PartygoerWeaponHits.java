@@ -700,11 +700,11 @@ public final class PartygoerWeaponHits {
     /**
      * Potion Gunner shell blast ({@code MagicianPuppetHits.onPotionShellBlast}, after the Seeker blast and before the
      * shell's own targets). Only the TR shell kills (its item names the type): every Partygoer the player rule would
-     * catch dies — feet in the shell's cube (9×9×9), and the blast reaching its feet, body centre or eyes along the
+     * catch dies — feet in the shell's cube (10×10×10), and the blast reaching its feet, body centre or eyes along the
      * grenades' hardness rays ({@code PotionBlastCover}; {@code sparkdlc:potion_shell}). In flight the shell already
      * stops at a Partygoer (any non-player living entity stops it), so a direct hit bursts on it.
      * 药炮手炮弹爆炸（在搜寻者爆炸之后、炮弹自身目标之前）。只有 TR 炮弹致死（由其物品判断类型）：玩家规则会波及的每只派对客都死亡——
-     * 脚下位于炮弹的立方体（9×9×9）内，且爆炸沿手雷的硬度射线能到达其脚部、身体中心或眼睛（{@code PotionBlastCover}；
+     * 脚下位于炮弹的立方体（10×10×10）内，且爆炸沿手雷的硬度射线能到达其脚部、身体中心或眼睛（{@code PotionBlastCover}；
      * sparkdlc:potion_shell）。飞行中的炮弹本就会停在
      * 派对客身上（任何非玩家生物都会挡下它），因此直接命中时在其身上爆炸。
      */

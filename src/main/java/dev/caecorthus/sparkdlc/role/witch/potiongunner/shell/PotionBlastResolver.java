@@ -93,7 +93,7 @@ public final class PotionBlastResolver {
      * covering them: candidates the gunner's rules let it affect ({@link #keeps}); they alone stop and receive
      * rays. The cube is kept as the measure ({@code Metric.CUBE}): the reach is half the edge and a point has used
      * up its largest offset from the centre on one axis, which is {@link PotionBlastRings#cubeDistance} of a point
-     * and the measure {@link PotionBlastCover} gives a box, so in open air a ray ends where it leaves the 9×9×9
+     * and the measure {@link PotionBlastCover} gives a box, so in open air a ray ends where it leaves the 10×10×10
      * cube, and blocks cost what they cost the cover. No shape context, as for the cover. The three other shells
      * deal no damage and never cast rays; neither does a TR blast with no such body, which then resolves exactly as
      * before.
@@ -101,7 +101,7 @@ public final class PotionBlastResolver {
      * 而是向部位箱体投出手雷的射线，对每条射线最先击中的部位造成伤害。身体即本次爆炸原本就可能命中、且由血量池覆盖的玩家：
      * 药炮手的规则允许其影响的候选者（{@link #keeps}）；只有他们会挡住并承受射线。量法仍是立方体（{@code Metric.CUBE}）：
      * 射程为边长的一半，一个点已用去的射程是它相对爆心在单轴上的最大偏移，也就是 {@link PotionBlastRings#cubeDistance}
-     * 对一个点的取值、以及 {@link PotionBlastCover} 对碰撞箱的量法，因此空旷处射线在离开 9×9×9 立方体的位置终止，方块的消耗
+     * 对一个点的取值、以及 {@link PotionBlastCover} 对碰撞箱的量法，因此空旷处射线在离开 10×10×10 立方体的位置终止，方块的消耗
      * 与遮挡判定中相同。与遮挡判定一样不带形状上下文。其余三种炮弹不造成伤害，从不投射线；没有此类身体的 TR 爆炸也不投，
      * 其判定与以往完全相同。
      */

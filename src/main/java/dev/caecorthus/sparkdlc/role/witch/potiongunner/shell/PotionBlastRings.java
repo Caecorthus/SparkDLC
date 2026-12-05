@@ -4,11 +4,11 @@ package dev.caecorthus.sparkdlc.role.witch.potiongunner.shell;
  * Pure blast-cube geometry: membership in the N×N×N cube and the ring falloff (owner default D5). Membership takes the
  * offsets of the target's bounding-box faces from the blast centre; rings take the offset of its feet
  * ({@code dx}, {@code dz}). Rings use the horizontal Chebyshev distance, so a 5×5 cube has rings 0/1/2 with
- * factors 1, 2/3, 1/3; 7×7 gives 1, 3/4, 1/2, 1/4; 3×3 gives 1, 1/2; 9×9 (TR, which ignores falloff) has rings 0–4
- * with 1, 4/5, 3/5, 2/5, 1/5.
+ * factors 1, 2/3, 1/3; 7×7 gives 1, 3/4, 1/2, 1/4; 3×3 gives 1, 1/2; 10×10 (TR, which ignores falloff) has rings 0–4
+ * with 1, 9/11, 7/11, 5/11, 3/11.
  * 纯爆炸立方体几何：N×N×N 立方体判定与环形衰减（所有者默认 D5）。立方体判定使用目标碰撞箱各面相对爆心的偏移；
  * 分环使用其脚下的偏移（{@code dx}、{@code dz}）。分环使用水平切比雪夫距离：5×5 为 0/1/2 环，系数 1、2/3、1/3；
- * 7×7 为 1、3/4、1/2、1/4；3×3 为 1、1/2；9×9（TR，不读取衰减）为 0–4 环，系数 1、4/5、3/5、2/5、1/5。
+ * 7×7 为 1、3/4、1/2、1/4；3×3 为 1、1/2；10×10（TR，不读取衰减）为 0–4 环，系数 1、9/11、7/11、5/11、3/11。
  */
 public final class PotionBlastRings {
     private PotionBlastRings() {

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.bodyguard;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardGearComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ShopStacks;
@@ -60,14 +61,14 @@ public final class BodyguardShopService {
      * 未缓存库存的玩家同样有效。
      */
     private static boolean buyVest(PlayerEntity buyer) {
-        // A real chest piece: it lands in the hotbar and only protects once right-clicked on (owner rule 2026-10-08).
-        // 真正的胸甲：放进快捷栏，右键穿上后才生效（所有者规则 2026-10-08）。
+        // A real chest piece: it lands in the hotbar (else the shown second row) and only protects once put on (owner
+        // rule 2026-10-08). 真正的胸甲：放进快捷栏（否则放进显示的第二行），穿上后才生效（所有者规则 2026-10-08）。
         BodyguardGearComponent gear = BodyguardGearComponent.KEY.get(buyer);
         Item vest = SparkDlcItems.bodyguardVest();
         if (gear.isVestBought() || buyer.getInventory().contains(stack -> stack.isOf(vest))) {
             return false;
         }
-        if (!ShopEntry.insertStackInFreeSlot(buyer, vest.getDefaultStack())) {
+        if (!LimitedInventoryDelivery.insertInShownSlot(buyer, vest.getDefaultStack())) {
             return false;
         }
         gear.markVestBought();
@@ -80,7 +81,7 @@ public final class BodyguardShopService {
         if (gear.isShieldBought() || buyer.getInventory().contains(stack -> stack.isOf(shield))) {
             return false;
         }
-        if (!ShopEntry.insertStackInFreeSlot(buyer, shield.getDefaultStack())) {
+        if (!LimitedInventoryDelivery.insertInShownSlot(buyer, shield.getDefaultStack())) {
             return false;
         }
         gear.markShieldBought();

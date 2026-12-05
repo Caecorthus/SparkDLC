@@ -1,13 +1,13 @@
 package dev.caecorthus.sparkdlc.block.vending;
 
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.net.BuyFromVendingMachineC2SPacket;
 import dev.caecorthus.sparkdlc.net.SaveVendingMachineC2SPacket;
 import dev.caecorthus.sparkdlc.net.VendingMachineViewS2CPacket;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheSounds;
-import dev.doctor4t.wathe.util.ShopEntry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.enums.DoubleBlockHalf;
@@ -34,15 +34,17 @@ import java.util.function.BooleanSupplier;
  *   <li>Buying: a player who is playing and alive in a running round, not a restricted wraith. A creative-mode player
  *   may also buy, for free, so a map maker can try a machine outside a round.</li>
  *   <li>A purchase checks reach, the slot and that the offer is still the one the buyer saw, charges the currency
- *   ({@link VendingPayment}) and puts a copy of the stack into a free hotbar slot exactly as Wathe's shop does
- *   ({@link ShopEntry#insertStackInFreeSlot}); without room nothing is charged. Stock is unlimited.</li>
+ *   ({@link VendingPayment}) and puts a copy of the stack into a free hotbar slot as Wathe's shop does, or, in the
+ *   limited inventory, into the shown second row ({@link LimitedInventoryDelivery#insertInShownSlot}); without room
+ *   nothing is charged. Stock is unlimited.</li>
  * </ul>
  * 服务端的售货机：谁能编辑与购买、界面往返以及购买本身。
  * <ul>
  *   <li>编辑：只有创造模式管理员（权限等级 2，与命令方块及闪烁霓虹灯柱的规则相同）空手潜行右键。编辑界面逐页保存。</li>
  *   <li>购买：正在进行的对局中参与且存活、且不是受限亡魂的玩家。创造模式玩家也可以免费购买，便于地图作者在对局外试用。</li>
  *   <li>一次购买会校验距离、货位以及商品仍是买家看到的那件，扣除货币（{@link VendingPayment}），并按 Wathe 商店的方式把物品堆
- *   副本放进空快捷栏位（{@link ShopEntry#insertStackInFreeSlot}）；没有空位时不扣费。库存不限。</li>
+ *   副本放进空快捷栏位，受限物品栏中也可放进显示的第二行（{@link LimitedInventoryDelivery#insertInShownSlot}）；没有空位
+ *   时不扣费。库存不限。</li>
  * </ul>
  */
 public final class VendingMachineService {
@@ -153,7 +155,7 @@ public final class VendingMachineService {
         boolean[] delivered = {false};
         BooleanSupplier delivery = () -> {
             attempted[0] = true;
-            return delivered[0] = ShopEntry.insertStackInFreeSlot(player, goods);
+            return delivered[0] = LimitedInventoryDelivery.insertInShownSlot(player, goods);
         };
         boolean free = buysForFree(player);
         if (!free) {

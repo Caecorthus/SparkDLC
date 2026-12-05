@@ -65,7 +65,7 @@ public final class TabletLinkService {
         }
         // Silent on failure: the client already showed "sent", identical for every target.
         // 失败时保持沉默：客户端已显示“已发出”，对所有目标都一致。
-        if (!isEligibleActor(actor) || !TabletAccess.hasTabletInHotbar(actor) || !isLinkableTarget(target)) {
+        if (!isEligibleActor(actor) || !TabletAccess.carriesTablet(actor) || !isLinkableTarget(target)) {
             return;
         }
         ServerWorld world = actor.getServerWorld();
@@ -77,7 +77,7 @@ public final class TabletLinkService {
         // 按住使用键每 4 tick 重复触发；这些重复不能覆盖“已互认”的确认提示。
         boolean heldRepeat = tablet.recordLinkGesture(actorUuid, targetUuid, now);
         boolean targetEligible = GameFunctions.isPlayerPlayingAndAlive(target)
-                && TabletAccess.hasTabletInHotbar(target)
+                && TabletAccess.carriesTablet(target)
                 && TabletLinkRules.canLink(
                 TabletChannelResolver.identityChannels(actor),
                 TabletChannelResolver.identityChannels(target)
@@ -159,7 +159,7 @@ public final class TabletLinkService {
             if (due
                     && world.getPlayerByUuid(entry.getKey()) instanceof ServerPlayerEntity target
                     && GameFunctions.isPlayerPlayingAndAlive(target)
-                    && TabletAccess.hasTabletInHotbar(target)) {
+                    && TabletAccess.carriesTablet(target)) {
                 // Action-bar overlays fade after 60 ticks; resending each second keeps the countdown live.
                 // 动作栏提示 60 tick 后淡出；每秒重发以保持倒计时实时显示。
                 promptTarget(target, requests, now);

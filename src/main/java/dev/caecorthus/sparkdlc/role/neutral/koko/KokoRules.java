@@ -348,10 +348,10 @@ public final class KokoRules {
 
     /**
      * Refusal of a lightstick purchase, in order: not a living participant, already cheered, already holding a
-     * lightstick, no free hotbar slot, not enough traffic; null = no refusal. Every key takes no argument (Wathe shows
-     * deny reasons as plain translations).
-     * 购买应援棒的拒绝原因，按顺序：不是存活的参与者、已经应援过、已持有应援棒、快捷栏没有空位、流量不足；null 表示不拒绝。
-     * 所有键都不带参数（Wathe 以纯翻译显示拒绝原因）。
+     * lightstick, no free shown slot (the hotbar, or the limited inventory's second row), not enough traffic; null = no
+     * refusal. Every key takes no argument (Wathe shows deny reasons as plain translations).
+     * 购买应援棒的拒绝原因，按顺序：不是存活的参与者、已经应援过、已持有应援棒、显示栏位（快捷栏，或受限物品栏的第二行）
+     * 没有空位、流量不足；null 表示不拒绝。所有键都不带参数（Wathe 以纯翻译显示拒绝原因）。
      */
     public static @Nullable String lightstickDenial(boolean mayBuy, boolean cheered, boolean holdsLightstick,
                                                     boolean hasRoom, int traffic) {

@@ -94,7 +94,7 @@ public final class TabletStateService {
         if (!channel.isFaction() || !TabletChannelResolver.identityChannels(recipient).contains(channel)) return;
         TabletWorldComponent.KEY.get(recipient.getServerWorld()).addPrivateNotice(recipient.getUuid(),
                 new TabletWorldComponent.PrivateNotice(channel, message.copy(), Instant.now().toEpochMilli()));
-        if (recipient.networkHandler != null && TabletAccess.hasTabletInHotbar(recipient)) {
+        if (recipient.networkHandler != null && TabletAccess.carriesTablet(recipient)) {
             syncTo(recipient);
             notifyMessage(recipient, channel);
         }
@@ -141,13 +141,13 @@ public final class TabletStateService {
                 "message.sparkdlc.tablet.police_identities_unlocked",
                 TabletIdentityRules.POLICE_REVEAL_TASKS
         ), false);
-        if (TabletAccess.hasTabletInHotbar(player)) {
+        if (TabletAccess.carriesTablet(player)) {
             syncTo(player);
         }
     }
 
     public static void openTablet(ServerPlayerEntity player) {
-        if (!TabletAccess.hasTabletInHotbar(player)) {
+        if (!TabletAccess.carriesTablet(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.tablet.no_tablet"), true);
             return;
         }
@@ -165,7 +165,7 @@ public final class TabletStateService {
         if (player == null) {
             return;
         }
-        if (!TabletAccess.hasTabletInHotbar(player)) {
+        if (!TabletAccess.carriesTablet(player)) {
             revoke(player);
             return;
         }
@@ -189,7 +189,7 @@ public final class TabletStateService {
         }
         SyncPass pass = prepare(a.getServerWorld());
         for (ServerPlayerEntity player : List.of(a, b)) {
-            if (TabletAccess.hasTabletInHotbar(player)) {
+            if (TabletAccess.carriesTablet(player)) {
                 sendSnapshot(player, buildSnapshot(player, pass.roster()));
             } else {
                 revoke(player);
@@ -221,7 +221,7 @@ public final class TabletStateService {
     }
 
     public static void sendChat(ServerPlayerEntity sender, int expectedChannelWire, String rawMessage) {
-        if (!TabletAccess.hasTabletInHotbar(sender)) {
+        if (!TabletAccess.carriesTablet(sender)) {
             sender.sendMessage(Text.translatable("message.sparkdlc.tablet.no_tablet"), true);
             return;
         }
@@ -346,7 +346,7 @@ public final class TabletStateService {
     }
 
     public static void selectChannel(ServerPlayerEntity player, int channelWire) {
-        if (!TabletAccess.hasTabletInHotbar(player)) {
+        if (!TabletAccess.carriesTablet(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.tablet.no_tablet"), true);
             return;
         }
@@ -984,7 +984,7 @@ public final class TabletStateService {
      * 所有会议/嫌疑人操作的共同闸门：先校验平板，再校验义警视图，之后才读取任何会议状态。
      */
     private static @Nullable TabletChannelResolver.Access meetingFeatureAccess(ServerPlayerEntity player) {
-        if (!TabletAccess.hasTabletInHotbar(player)) {
+        if (!TabletAccess.carriesTablet(player)) {
             player.sendMessage(Text.translatable("message.sparkdlc.tablet.meeting_denied"), true);
             return null;
         }
@@ -1066,7 +1066,7 @@ public final class TabletStateService {
             tablet.forgetSyncedViewer(uuid);
             ServerPlayerEntity player = pass.world().getServer().getPlayerManager().getPlayer(uuid);
             // A holder in another world is synced by that world's pass. / 在其他世界持有平板的玩家由该世界的轮次同步。
-            if (player != null && !TabletAccess.hasTabletInHotbar(player)) {
+            if (player != null && !TabletAccess.carriesTablet(player)) {
                 sendPacket(player, TabletSnapshot.empty());
             }
         }

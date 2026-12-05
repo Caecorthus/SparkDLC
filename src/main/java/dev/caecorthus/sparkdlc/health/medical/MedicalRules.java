@@ -15,7 +15,8 @@ import java.util.List;
  *
  * <p><b>What each kind treats.</b> Band-Aid: minor bleeding (tier 1) of a part. Bandage: tier 1..3 of a part, costing
  * the tier in uses. Tourniquet: tier 3..4 of an arm or a leg; that limb then takes 10 (contained) and the mood drops
- * 0.10. Hemostatic: tier 3..4 of a part. Splint: the fracture of a limb that is not destroyed. A limb is an arm, a leg
+ * 0.10. Hemostatic: tier 3..4 of a part. Splint: the fracture of a limb, destroyed or not (owner 2026-12-05: a destroyed limb keeps its fracture, and the
+ * splint sets it; the limb stays destroyed). A limb is an arm, a leg
  * or a foot (the feet came 2026-12-01; {@code BodyConditionRules#isLimb}), so the tourniquet, the splint and the
  * surgery kits treat a foot as they treat a leg. Concentrated sedative:
  * 90 s of sedation, refused while 90 s or more are left (Last Stand's infinite sedation included). Tranquilizer: 120 s
@@ -31,8 +32,8 @@ import java.util.List;
  *
  * <p><b>Target choice without a part</b> (a right-click in hand): bleeding items the highest tier they can treat and
  * pay for, ties in {@link BodyPart} order (head, chest, abdomen, left arm, right arm, left leg, right leg, left foot,
- * right foot); the tourniquet the limb with the highest tier ≥ 3; the splint the first fractured, not destroyed limb in
- * the Orthopedist's order (legs, then feet, then arms, left before right); surgery kits the first destroyed part among
+ * right foot); the tourniquet the limb with the highest tier ≥ 3; the splint the first fractured limb that is not destroyed in
+ * the Orthopedist's order (legs, then feet, then arms, left before right), else the first fractured destroyed one; surgery kits the first destroyed part among
  * abdomen, left arm, right arm, left leg, right leg, left foot, right foot (head and chest at 0 mean death). Whole-body
  * kinds take no part.</p>
  *
@@ -40,7 +41,7 @@ import java.util.List;
  * 之前显示同样的答复。这里不读写任何 Minecraft 状态，只看一个 {@link MedicalBodyState}。
  *
  * <p><b>各种类治疗什么。</b>创口贴：一个部位的小流血（1 级）。绷带：一个部位的 1..3 级出血，消耗与等级相同的次数。止血带：手臂或
- * 腿的 3..4 级出血；之后该肢体受到 10 点（受限）伤害，理智降低 0.10。止血剂：一个部位的 3..4 级出血。夹板：未损毁肢体的骨折。
+ * 腿的 3..4 级出血；之后该肢体受到 10 点（受限）伤害，理智降低 0.10。止血剂：一个部位的 3..4 级出血。夹板：肢体的骨折，无论是否损毁（所有者 2026-12-05：损毁的肢体保留骨折，夹板可以接好它；肢体仍然损毁）。
  * 肢体指手臂、腿或脚（双脚于 2026-12-01 加入；{@code BodyConditionRules#isLimb}），因此止血带、夹板与手术包对脚的处理与对腿相同。
  * 浓缩镇静药品：90 秒镇静，剩余镇静已达 90 秒或以上时拒绝（包括背水一战的无限镇静）。镇静剂：120 秒镇静并提升 0.20 理智。
  * 耐力增强剂（活力 I，60 秒）、R-03 试验剂（原版抗性提升 II，60 秒）与再生强效剂（原版生命恢复 III 与隐藏的再生疲劳，15 秒）从不
@@ -51,7 +52,7 @@ import java.util.List;
  *
  * <p><b>未指定部位时的目标选择</b>（手持右键）：止血类物品选它能治疗且付得起的最高等级，同级按 {@link BodyPart} 顺序（头、胸、腹、
  * 左臂、右臂、左腿、右腿、左脚、右脚）；止血带选出血等级 ≥ 3 中最高的肢体；夹板按骨科大夫的顺序（先腿、再脚、后臂，先左后右）选
- * 第一个骨折且未损毁的肢体；手术包在腹部、左臂、右臂、左腿、右腿、左脚、右脚中选第一个损毁的部位（头部与胸部归零即死亡）。作用于
+ * 第一个骨折且未损毁的肢体，没有时选第一个骨折的损毁肢体；手术包在腹部、左臂、右臂、左腿、右腿、左脚、右脚中选第一个损毁的部位（头部与胸部归零即死亡）。作用于
  * 全身的种类不取部位。</p>
  */
 public final class MedicalRules {
@@ -157,7 +158,12 @@ public final class MedicalRules {
     public static @Nullable BodyPart pickTarget(MedicalKind kind, MedicalBodyState state, int usesLeft) {
         return switch (kind) {
             case BAND_AID, BANDAGE, HEMOSTATIC, TOURNIQUET -> worstBleeding(kind, state, usesLeft);
-            case SPLINT -> first(FRACTURE_ORDER, part -> state.fractured(part) && !state.destroyed(part));
+            // A working limb first, so a right-click helps where it counts; then a destroyed one (owner 2026-12-05).
+            // 先选未损毁的肢体，使右键用在最有用处；其次才是损毁的肢体（所有者 2026-12-05）。
+            case SPLINT -> {
+                BodyPart working = first(FRACTURE_ORDER, part -> state.fractured(part) && !state.destroyed(part));
+                yield working != null ? working : first(FRACTURE_ORDER, state::fractured);
+            }
             case FIELD_SURGERY_KIT, PRO_SURGERY_KIT -> first(SURGERY_ORDER, state::destroyed);
             default -> null;
         };
@@ -261,8 +267,7 @@ public final class MedicalRules {
                     : tier == 0 ? MedicalCheck.NOTHING_TO_TREAT
                     : tier < 3 ? MedicalCheck.BLEEDING_TOO_LIGHT : MedicalCheck.OK;
             case SPLINT -> !BodyConditionRules.isLimb(target) ? MedicalCheck.LIMB_ONLY
-                    : !state.fractured(target) ? MedicalCheck.NOTHING_TO_TREAT
-                    : state.destroyed(target) ? MedicalCheck.PART_DESTROYED : MedicalCheck.OK;
+                    : !state.fractured(target) ? MedicalCheck.NOTHING_TO_TREAT : MedicalCheck.OK;
             case FIELD_SURGERY_KIT, PRO_SURGERY_KIT -> target.vital() ? MedicalCheck.ABDOMEN_OR_LIMB_ONLY
                     : !state.destroyed(target) ? MedicalCheck.NOT_DESTROYED : MedicalCheck.OK;
             default -> throw new IllegalStateException("not a one-part kind: " + kind);

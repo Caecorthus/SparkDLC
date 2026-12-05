@@ -232,9 +232,10 @@ public final class BlindKitRules {
 
     /**
      * Where a bought ComTac lands (C14, E1): {@link #HEADSET_SLOT} when the headset slot is empty, else the leftmost
-     * empty hotbar slot (Wathe's default purchase rule), else nowhere (the purchase fails and charges nothing).
+     * empty hotbar slot (Wathe's default purchase rule), else {@link #NO_SLOT}: the shop then tries the limited
+     * inventory's shown second row, and only without room there does the purchase fail and charge nothing.
      * 购得的 ComTac 落点（C14、E1）：耳机槽为空则为 {@link #HEADSET_SLOT}（直接戴上），否则放入最左侧空快捷栏位（Wathe 默认购买
-     * 规则），否则无处可放（购买失败且不扣费）。
+     * 规则），否则为 {@link #NO_SLOT}：商店随后尝试受限物品栏显示的第二行，那里也没有空位时购买才失败且不扣费。
      */
     public static int comTacLanding(boolean headsetEmpty, IntPredicate emptyHotbarSlot) {
         return headsetEmpty ? HEADSET_SLOT : firstEmptyHotbarSlot(emptyHotbarSlot);

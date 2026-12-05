@@ -203,7 +203,7 @@ public final class RiftGateConsoleService {
                 () -> RiftSessionService.isInside(player),
                 () -> GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator() && !player.isCreative()
                         && !WraithStateService.isActive(player),
-                () -> RiftGateConsoleDevices.hasTabletInHotbar(player));
+                () -> RiftGateConsoleDevices.carriesTablet(player));
     }
 
     private static void sendSnapshot(ServerPlayerEntity player, int consoleSessionId) {

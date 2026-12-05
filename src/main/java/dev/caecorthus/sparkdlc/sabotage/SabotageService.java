@@ -328,7 +328,7 @@ public final class SabotageService {
      */
     public static void handleTrigger(ServerPlayerEntity player, int typeWire) {
         SabotageType type = SabotageType.byWire(typeWire);
-        if (type == null || !SabotageAccess.canUse(player) || !TabletAccess.hasTabletInHotbar(player)) {
+        if (type == null || !SabotageAccess.canUse(player) || !TabletAccess.carriesTablet(player)) {
             return;
         }
         if (!SabotageAccess.canTrigger(player)) {

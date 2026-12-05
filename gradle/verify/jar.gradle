@@ -331,6 +331,7 @@ def requiredRuntimeClasses = ([
         "dev/caecorthus/sparkdlc/client/replay/ReplayScreen.class",
         "dev/caecorthus/sparkdlc/inventory/LimitedInventoryRows.class",
         "dev/caecorthus/sparkdlc/inventory/LimitedInventoryScope.class",
+        "dev/caecorthus/sparkdlc/inventory/LimitedInventoryDelivery.class",
         "dev/caecorthus/sparkdlc/mixin/inventory/PlayerInventoryRowOrderMixin.class",
         "dev/caecorthus/sparkdlc/mixin/inventory/ShopEntrySecondRowMixin.class",
         "dev/caecorthus/sparkdlc/mixin/inventory/ScreenHandlerPsychoSecondRowMixin.class",

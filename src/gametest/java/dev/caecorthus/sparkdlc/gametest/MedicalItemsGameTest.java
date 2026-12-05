@@ -125,12 +125,15 @@ public final class MedicalItemsGameTest implements FabricGameTest {
         expect(MedicalRules.check(MedicalKind.HEMOSTATIC, state, BodyPart.ABDOMEN, 3),
                 MedicalCheck.BLEEDING_TOO_LIGHT, "hemostatic on moderate");
 
-        // Splint: legs before arms, not destroyed. / 夹板：先腿后臂，未损毁。
+        // Splint: legs before arms, a working limb before a destroyed one, and a destroyed limb's fracture is set too
+        // (owner 2026-12-05). / 夹板：先腿后臂，先未损毁的肢体再损毁的肢体，损毁肢体的骨折也能接好（所有者 2026-12-05）。
         state = healthy.withFractured(BodyPart.RIGHT_ARM, true).withFractured(BodyPart.LEFT_LEG, true)
                 .withHealth(BodyPart.LEFT_LEG, 0);
-        check(MedicalRules.pickTarget(MedicalKind.SPLINT, state) == BodyPart.RIGHT_ARM, "splint skips the destroyed");
-        expect(MedicalRules.check(MedicalKind.SPLINT, state, BodyPart.LEFT_LEG, 1), MedicalCheck.PART_DESTROYED,
+        check(MedicalRules.pickTarget(MedicalKind.SPLINT, state) == BodyPart.RIGHT_ARM, "splint prefers a working limb");
+        expect(MedicalRules.check(MedicalKind.SPLINT, state, BodyPart.LEFT_LEG, 1), MedicalCheck.OK,
                 "splint on a destroyed limb");
+        check(MedicalRules.pickTarget(MedicalKind.SPLINT, state.withFractured(BodyPart.RIGHT_ARM, false))
+                == BodyPart.LEFT_LEG, "splint falls back to the destroyed limb");
         expect(MedicalRules.check(MedicalKind.SPLINT, state, BodyPart.HEAD, 1), MedicalCheck.LIMB_ONLY, "splint head");
         expect(MedicalRules.check(MedicalKind.SPLINT, state, BodyPart.LEFT_ARM, 1), MedicalCheck.NOTHING_TO_TREAT,
                 "splint on a sound arm");
@@ -327,6 +330,17 @@ public final class MedicalItemsGameTest implements FabricGameTest {
                     MedicalCheck.NOTHING_TO_TREAT, "no fracture there");
             expect(MedicalTreatments.apply(round.player, splint, MedicalKind.SPLINT, null), MedicalCheck.OK, "splint");
             check(!round.condition.isFractured(BodyPart.RIGHT_ARM) && splint.isEmpty(), "the arm is set");
+
+            // A destroyed limb keeps its fracture, and a splint sets it; the limb stays destroyed (owner 2026-12-05).
+            // 损毁的肢体保留骨折，夹板可以接好它；肢体仍然损毁（所有者 2026-12-05）。
+            BodyConditions.fracture(round.player, BodyPart.LEFT_LEG);
+            round.body.setHealth(BodyPart.LEFT_LEG, 0);
+            check(round.condition.isFractured(BodyPart.LEFT_LEG), "the destroyed leg is still fractured");
+            ItemStack destroyedSplint = stack(MedicalKind.SPLINT);
+            expect(MedicalTreatments.apply(round.player, destroyedSplint, MedicalKind.SPLINT, BodyPart.LEFT_LEG),
+                    MedicalCheck.OK, "splint on the destroyed leg");
+            check(!round.condition.isFractured(BodyPart.LEFT_LEG) && destroyedSplint.isEmpty()
+                    && round.body.health(BodyPart.LEFT_LEG) == 0, "the destroyed leg is set and stays destroyed");
         } finally {
             round.restore();
         }

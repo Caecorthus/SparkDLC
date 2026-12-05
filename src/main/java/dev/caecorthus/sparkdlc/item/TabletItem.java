@@ -62,12 +62,12 @@ public final class TabletItem extends Item {
             return ActionResult.PASS;
         }
         // PASS falls through to use(): an unlinkable target or ineligible actor opens the tablet like clicking air. The
-        // hotbar check is the actor's own state and mirrors the server gate, so an offhand-only tablet never shows "sent".
-        // PASS 会继续触发 use()：不可互认的目标或不合格的发起者会像对空气右键一样打开平板。快捷栏检查只看发起者自身状态，
+        // carried-tablet check (hotbar or second row) is the actor's own state and mirrors the server gate, so an offhand-only tablet never shows "sent".
+        // PASS 会继续触发 use()：不可互认的目标或不合格的发起者会像对空气右键一样打开平板。携带检查（快捷栏或第二行）只看发起者自身状态，
         // 与服务端闸门一致，仅副手持有平板时不会显示“已发出”。
         if (!TabletLinkService.isLinkableTarget(target)
                 || !TabletLinkService.isEligibleActor(user)
-                || !TabletAccess.hasTabletInHotbar(user)) {
+                || !TabletAccess.carriesTablet(user)) {
             return ActionResult.PASS;
         }
         if (user.getWorld().isClient()) {

@@ -427,8 +427,15 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   then second row 27-35, then hidden 9-26; capacity and stack merging stay
   vanilla. A default Wathe shop purchase (no custom buy handler) whose hotbar is
   full is placed with `setStack` in the first empty second-row slot. The static
-  `ShopEntry.insertStackInFreeSlot` stays hotbar-only. While psycho ticks are
-  positive, slot clicks on second-row slots are ignored. A shop purchase is
+  `ShopEntry.insertStackInFreeSlot` stays hotbar-only (the psycho bat needs the
+  hotbar). SparkDLC's own purchase deliveries (custom buy handlers, the vending
+  machine, the tablet's medical shop, the Dream brew) go through
+  `inventory/LimitedInventoryDelivery`: `insertInShownSlot` is that static
+  first, then the same second-row fallback (`insertInSecondRow`, which the
+  `onBuy` mixin also calls); stack top-ups and pre-checks of room read
+  `shownSlots` (hotbar, then 27-35 while the limited inventory applies). While
+  psycho ticks are positive, slot clicks on second-row slots are ignored. A shop
+  purchase is
   refused (`shop.error.sparkdlc.held_stack`) while the buyer holds a stack on
   the cursor: `inventory/LimitedInventoryShopGuard`, a `ShopPurchase.BEFORE`
   listener in its own phase ahead of the default one. The purchase could take

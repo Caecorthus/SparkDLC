@@ -85,7 +85,7 @@ public final class TabletClientHighlights {
         if (suspect == null) {
             return null;
         }
-        if (!GameFunctions.isPlayerPlayingAndAlive(viewer) || !TabletAccess.hasTabletInHotbar(viewer)) {
+        if (!GameFunctions.isPlayerPlayingAndAlive(viewer) || !TabletAccess.carriesTablet(viewer)) {
             return null;
         }
         if (!GameFunctions.isPlayerPlayingAndAlive(targetPlayer)) {

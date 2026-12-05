@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.bandit;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.item.BanditAmmoItem;
 import dev.caecorthus.sparkdlc.item.BanditAttachmentItem;
 import dev.caecorthus.sparkdlc.item.BanditRevolverItem;
@@ -280,8 +281,10 @@ public final class BanditRevolverService {
     }
 
     /**
-     * One round into the hotbar: onto a stack with room first, else a free slot. Also the shop's buy handler.
-     * 向快捷栏放入一发子弹：先叠到未满的同类堆上，否则放入空位。同时也是商店的购买处理。
+     * One round into the inventory: onto a stack with room first, else a free shown slot (the hotbar, or the limited
+     * inventory's second row; {@link LimitedInventoryDelivery#insertInShownSlot}). Also the shop's buy handler.
+     * 向背包放入一发子弹：先叠到未满的同类堆上，否则放入空的显示栏位（快捷栏，或受限物品栏的第二行；
+     * {@link LimitedInventoryDelivery#insertInShownSlot}）。同时也是商店的购买处理。
      */
     public static boolean giveAmmo(PlayerEntity player, BanditAmmo ammo) {
         Item item = SparkDlcItems.banditAmmo(ammo);
@@ -293,7 +296,7 @@ public final class BanditRevolverService {
                 return true;
             }
         }
-        return ShopEntry.insertStackInFreeSlot(player, new ItemStack(item));
+        return LimitedInventoryDelivery.insertInShownSlot(player, new ItemStack(item));
     }
 
     /**

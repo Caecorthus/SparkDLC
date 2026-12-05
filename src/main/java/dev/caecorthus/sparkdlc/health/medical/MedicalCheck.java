@@ -35,8 +35,6 @@ public enum MedicalCheck {
     ABDOMEN_OR_LIMB_ONLY,
     /** Surgery: the part is not destroyed. / 手术：该部位没有损毁。 */
     NOT_DESTROYED,
-    /** A splint on a destroyed limb: surgery first. / 夹板用于已损毁的肢体：需要先做手术。 */
-    PART_DESTROYED,
     /** What is left of the item does not pay for the use. / 物品剩余次数不足以支付这次使用。 */
     NOT_ENOUGH_USES;
 

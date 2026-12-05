@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryScope;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryShopGuard;
@@ -13,6 +14,7 @@ import dev.doctor4t.wathe.cca.TrainWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
@@ -34,12 +36,13 @@ import java.util.UUID;
 
 /**
  * The two-row limited inventory ({@code inventory}, {@code client.inventory.armor}): the pure shift-click plans of the
- * 装备 panel, the second row included, and the purchase that is refused while the buyer holds a stack on the cursor.
+ * 装备 panel, the second row included, the purchase that is refused while the buyer holds a stack on the cursor, and
+ * the delivery of SparkDLC's own purchases into the second row when the hotbar is full.
  * The refusal is asked through Wathe's own {@code ShopPurchase.BEFORE} event, as {@code PlayerShopComponent.tryBuy}
  * asks it, with every listener of the mod on it. The harness is that of {@code KnifeBladeGameTest}: a real server
  * player that never joins, a faked running round, and a {@code finally} that puts every global back.
- * 两行受限物品栏（{@code inventory}、{@code client.inventory.armor}）：“装备”面板的纯 Shift 点击规划（含第二行），以及买家光标
- * 上拿着物品堆时被拒绝的购买。拒绝经由 Wathe 自身的 {@code ShopPurchase.BEFORE} 事件询问——与
+ * 两行受限物品栏（{@code inventory}、{@code client.inventory.armor}）：“装备”面板的纯 Shift 点击规划（含第二行）、买家光标
+ * 上拿着物品堆时被拒绝的购买，以及快捷栏已满时 SparkDLC 自己的购买交付进第二行。拒绝经由 Wathe 自身的 {@code ShopPurchase.BEFORE} 事件询问——与
  * {@code PlayerShopComponent.tryBuy} 的询问方式相同——并带上本模组挂在其上的全部监听器。测试支架沿用
  * {@code KnifeBladeGameTest}：从未加入的真实服务端玩家、伪造的进行中对局，并在 {@code finally} 中把所有全局状态恢复原状。
  */
@@ -162,6 +165,72 @@ public final class LimitedInventoryGameTest implements FabricGameTest {
                     "outside the limited inventory the guard says nothing");
         } finally {
             buyer.currentScreenHandler.setCursorStack(ItemStack.EMPTY);
+            if (train.hasHud() != hudBefore) {
+                train.setHud(hudBefore);
+            }
+            if (game.getGameStatus() != statusBefore) {
+                game.setGameStatus(statusBefore);
+            }
+            game.getRoles().remove(buyer.getUuid());
+            game.getGameProfiles().remove(buyer.getUuid());
+            ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(buyer.getUuid());
+        }
+        context.complete();
+    }
+
+    /**
+     * The delivery of SparkDLC's own shop purchases ({@code LimitedInventoryDelivery}). In the limited inventory a full
+     * hotbar sends the bought stack to the first empty second-row slot, 27, and the hidden slots 9-26 stay empty. With
+     * the train HUD off the limited inventory does not apply: the shown slots are the hotbar alone, and the same
+     * delivery fails, as Wathe's hotbar-only {@code ShopEntry.insertStackInFreeSlot} does.
+     * SparkDLC 自己商店购买的交付（{@code LimitedInventoryDelivery}）。受限物品栏中快捷栏已满时，买到的物品堆进入第二行第一个
+     * 空栏位 27，隐藏的 9-26 保持为空。列车 HUD 关闭时受限物品栏不生效：显示栏位只有快捷栏，同样的交付会失败，与 Wathe 只用
+     * 快捷栏的 {@code ShopEntry.insertStackInFreeSlot} 相同。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFullHotbarDeliversToTheSecondRow(TestContext context) {
+        ServerWorld world = context.getWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        TrainWorldComponent train = TrainWorldComponent.KEY.get(world);
+        GameWorldComponent.GameStatus statusBefore = game.getGameStatus();
+        boolean hudBefore = train.hasHud();
+        ServerPlayerEntity buyer = newPlayer(context, "delivery");
+        PlayerInventory inventory = buyer.getInventory();
+        try {
+            // See aPurchaseWithAStackOnTheCursorIsRefused. / 见 aPurchaseWithAStackOnTheCursorIsRefused。
+            if (statusBefore == GameWorldComponent.GameStatus.STOPPING && game.getRoles().isEmpty()) {
+                game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+            }
+            check(!game.isRunning(), "no round runs when a test starts: " + statusBefore);
+            game.addRole(buyer, WatheRoles.CIVILIAN);
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            train.setHud(true);
+            check(LimitedInventoryScope.appliesTo(buyer), "the buyer uses the limited inventory");
+            for (int slot = 0; slot < PlayerInventory.getHotbarSize(); slot++) {
+                inventory.setStack(slot, new ItemStack(Items.STICK));
+            }
+            check(!ShopEntry.insertStackInFreeSlot(buyer, new ItemStack(Items.APPLE)),
+                    "Wathe's static stays hotbar-only");
+            check(LimitedInventoryDelivery.shownSlots(buyer).length == 18
+                            && LimitedInventoryDelivery.hasFreeShownSlot(buyer),
+                    "the shown slots are the hotbar and the second row, and the second row has room");
+            check(LimitedInventoryDelivery.insertInShownSlot(buyer, new ItemStack(Items.PAPER))
+                            && inventory.getStack(LimitedInventoryRows.SECOND_ROW_START).isOf(Items.PAPER),
+                    "a full hotbar delivers into slot 27");
+            for (int slot = PlayerInventory.getHotbarSize(); slot < LimitedInventoryRows.SECOND_ROW_START; slot++) {
+                check(inventory.getStack(slot).isEmpty(), "hidden slot " + slot + " stays empty");
+            }
+
+            train.setHud(false);
+            check(!LimitedInventoryScope.appliesTo(buyer) && LimitedInventoryDelivery.shownSlots(buyer).length == 9
+                            && !LimitedInventoryDelivery.hasFreeShownSlot(buyer),
+                    "outside the limited inventory only the full hotbar is shown");
+            check(!LimitedInventoryDelivery.insertInShownSlot(buyer, new ItemStack(Items.APPLE))
+                            && inventory.getStack(LimitedInventoryRows.SECOND_ROW_START + 1).isEmpty()
+                            && !inventory.contains(stack -> stack.isOf(Items.APPLE)),
+                    "outside the limited inventory a full hotbar refuses the delivery");
+        } finally {
+            inventory.clear();
             if (train.hasHud() != hudBefore) {
                 train.setHud(hudBefore);
             }

@@ -230,8 +230,8 @@ public final class TabletScreen extends Screen {
     public void handleSnapshotUpdate() {
         TabletSnapshot snapshot = TabletClientState.snapshot();
         if (!snapshot.localHasTablet()) {
-            // The server revokes with an empty snapshot (tablet left the hotbar, round reset); nothing left to show.
-            // 服务端以空快照撤销访问（平板离开快捷栏、回合重置），界面已无内容可显示。
+            // The server revokes with an empty snapshot (tablet left the hotbar and second row, round reset); nothing left to show.
+            // 服务端以空快照撤销访问（平板离开快捷栏与第二行、回合重置），界面已无内容可显示。
             close();
             return;
         }

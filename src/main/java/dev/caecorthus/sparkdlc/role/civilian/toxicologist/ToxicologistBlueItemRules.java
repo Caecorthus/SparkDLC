@@ -8,7 +8,6 @@ import java.util.function.IntPredicate;
  * 蓝矾目标与蓝毒道具发放的纯判定。不依赖 Minecraft 类型；客户端（预测）与服务端（权威）用同步数据得出相同结论。
  */
 public final class ToxicologistBlueItemRules {
-    public static final int HOTBAR_SIZE = 9;
     public static final int NO_SLOT = -1;
 
     public enum BlockTarget {
@@ -72,19 +71,20 @@ public final class ToxicologistBlueItemRules {
     }
 
     /**
-     * Hotbar slot for a bought stack: first merge into an equal, non-full stack anywhere in the hotbar, else the first
-     * empty slot, else {@link #NO_SLOT}. Wathe's default delivery only uses empty slots, which would waste a slot per
-     * purchase of a stackable item.
-     * 购买物品放入的快捷栏格：优先合并到快捷栏中相同且未满的堆叠，否则放入第一个空格，都没有则返回 NO_SLOT。
-     * Wathe 默认只放空格，可堆叠物品每买一次就会多占一格。
+     * Slot for a bought stack among {@code slots}, the shown slots in delivery order (the hotbar, then the limited
+     * inventory's second row while it applies): first merge into an equal, non-full stack in any of them, else the
+     * first empty one, else {@link #NO_SLOT}. Wathe's default delivery only uses empty slots, which would waste a slot
+     * per purchase of a stackable item.
+     * 购买物品在 {@code slots}（按交付顺序排列的显示栏位：快捷栏，受限物品栏生效时再加第二行）中放入的格子：优先合并到其中
+     * 相同且未满的堆叠，否则放入第一个空格，都没有则返回 NO_SLOT。Wathe 默认只放空格，可堆叠物品每买一次就会多占一格。
      */
-    public static int hotbarSlot(int hotbarSize, IntPredicate canMergeInto, IntPredicate isEmpty) {
-        for (int slot = 0; slot < hotbarSize; slot++) {
+    public static int deliverySlot(int[] slots, IntPredicate canMergeInto, IntPredicate isEmpty) {
+        for (int slot : slots) {
             if (canMergeInto.test(slot)) {
                 return slot;
             }
         }
-        for (int slot = 0; slot < hotbarSize; slot++) {
+        for (int slot : slots) {
             if (isEmpty.test(slot)) {
                 return slot;
             }

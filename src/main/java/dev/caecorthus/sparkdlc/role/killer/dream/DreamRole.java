@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.killer.dream;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.attack.api.Protections;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.item.roundbow.RoundBowItem;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
 import dev.caecorthus.sparkdlc.health.BodyHit;
@@ -460,7 +461,8 @@ public final class DreamRole {
         if (shop.getBalance() < BREW_COST) return false;
         Item[] potions = { SparkDlcItems.dreamSpeedPotion(), SparkDlcItems.dreamStrengthPotion(),
                 SparkDlcItems.dreamInvisibilityPotion(), SparkDlcItems.dreamHastePotion() };
-        if (!ShopEntry.insertStackInFreeSlot(player, potions[player.getRandom().nextInt(potions.length)].getDefaultStack())) {
+        if (!LimitedInventoryDelivery.insertInShownSlot(player,
+                potions[player.getRandom().nextInt(potions.length)].getDefaultStack())) {
             return false;
         }
         shop.addToBalance(-BREW_COST);

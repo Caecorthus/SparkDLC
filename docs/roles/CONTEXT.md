@@ -1323,7 +1323,7 @@ Current build baseline:
     per-recipient notices (channel, text, time; at most `TabletChannelRules.CHAT_HISTORY_LIMIT` per recipient,
     cleared with `clearRoundState`). `sendPrivateNotice` stores one only for a faction channel the recipient holds by
     identity (`TabletChannelResolver.identityChannels`) and pushes the snapshot and the chat notification only while
-    the tablet is in the hotbar. `TabletStateService.chatRows` merges the viewer's notices into that faction channel's
+    the tablet is carried (`TabletAccess.carriesTablet`). `TabletStateService.chatRows` merges the viewer's notices into that faction channel's
     rows by time as `TabletSnapshot.ChatRow.systemNotice` rows (null sender, sender name `tablet.sparkdlc.chat.system`,
     the text as JSON in `message`), which `TabletChatView` and `TabletHeldHud` render localised.
   - Lang: `hud.sparkdlc.commander.*`, `tip.letter.commander.tooltip1`, `announcement.title.sparkdlc.commander` and
@@ -2181,9 +2181,9 @@ Current build baseline:
   - Shop (`KokoShopService`): rebuilt on both sides from the exact synced role (`KokoParticipation.isKoko`), SparkTraits
     entries captured first and restored after (`TraitShopEntries`). Two entries: the Split Screen, a normal Wathe coin
     `TOOL` row for `SPLIT_SCREEN_PRICE` (25) through the Charisma discount (`SparkTraitsApi.discountShopEntryForCharisma`),
-    no stock limit, Wathe's default purchase into a free hotbar slot; and the lightstick, a 0-coin `TOOL` row whose
+    no stock limit, Wathe's default purchase into a free hotbar slot, else the second row; and the lightstick, a 0-coin `TOOL` row whose
     `onBuy` (`buyLightstick`) charges `LIGHTSTICK_PRICE` (200) traffic on the server (the Riftwalker Rift Gate pattern;
-    refunded when the hotbar insert fails), with a deny-only `ShopPurchase.BEFORE` for the readable refusal
+    refunded when the insert into a shown slot fails, `LimitedInventoryDelivery`), with a deny-only `ShopPurchase.BEFORE` for the readable refusal
     (`KokoRules.lightstickDenial`, in order: not a living participant, already cheered, already holding a lightstick,
     full hotbar, not enough traffic; `shop.error.sparkdlc.koko.*`). `client/text/ShopCurrencyTexts` labels the
     lightstick's price (`gui.sparkdlc.shop.traffic_price`); Wathe labels the Split Screen. No knife and no lockpick
@@ -2351,8 +2351,8 @@ Current build baseline:
   - Economy and shop (`SphinxHaoShopService`, pure `SphinxHaoShopRules`): `CanSeeMoney` DENY always (it earns and holds
     no coins; Koko model). The shop is rebuilt on both sides from the exact synced role, `sparkdlc:*` entries
     preserved: one 0-coin `WEAPON` entry `sparkdlc:sphinx_hao_fist_ammo` (name `shop.sparkdlc.sphinx_hao_fist_ammo`,
-    one grey lore line `.description`), unlimited stock; its `onBuy` checks a living participant, then a free hotbar
-    slot, then 10 hao, spends and inserts (refund when the insert fails); a deny-only `ShopPurchase.BEFORE` explains a
+    one grey lore line `.description`), unlimited stock; its `onBuy` checks a living participant, then a free shown
+    slot (hotbar or second row), then 10 hao, spends and inserts (refund when the insert fails); a deny-only `ShopPurchase.BEFORE` explains a
     refusal (`shop.error.sparkdlc.sphinx_hao.*`). `client/text/ShopCurrencyTexts` labels the price
     (`gui.sparkdlc.shop.hao_price`). Hao is paid only by 豪气冲天 and the gun's no-kill branch, always through
     `SphinxHaoPlayerComponent.addHao`.
@@ -3502,8 +3502,8 @@ Current build baseline:
     the wallet rules apply); mana through `WitchPlayerComponent`; Time Stamps through
     `TimeStealerStampService.purchase` (entry id `sparkdlc:vending_machine`, so the stamp purchase record names it);
     traffic through the Koko component and hao through the Sphinx Hao component, each only for its own role (anyone
-    else holds none and cannot buy those offers). Every charge is atomic with the delivery, Wathe's
-    `ShopEntry.insertStackInFreeSlot`: no free hotbar slot, nothing charged (notice `no_room`); a payment that
+    else holds none and cannot buy those offers). Every charge is atomic with the delivery,
+    `LimitedInventoryDelivery.insertInShownSlot` (hotbar, then the second row): no free shown slot, nothing charged (notice `no_room`); a payment that
     refuses before the delivery is tried (stamps bound to another match) says `failed`, not `no_room`.
   - Payloads: `vending_machine_view` (S2C: open shop, refresh the open shop after a purchase with balances and the
     result line, or open the editor), `vending_machine_buy` and `vending_machine_save` (C2S; one packet per page, `start` / `total` / up to 15 offers,
@@ -3529,11 +3529,18 @@ Current build baseline:
   `sparkdlc:tablet_medical_buy` (`BuyTabletMedicalC2SPacket`, the kind's published id, never an ordinal; policy row
   like `vending_machine_buy`), and `TabletMedicalShopService.buy` re-checks the tablet, the feature and the Wraith
   restriction, then charges through `VendingPayment` (COIN: personal coins, then the killer team purse, exactly as
-  Wathe's shop) with `ShopEntry.insertStackInFreeSlot` as the delivery, so a full inventory costs nothing; creative
+  Wathe's shop) with `LimitedInventoryDelivery.insertInShownSlot` (hotbar, then the second row) as the delivery, so a
+  full inventory costs nothing; creative
   buys for free. The outcome is an action-bar line (`message.sparkdlc.tablet.medical.*`). No Wathe `ShopPurchase`
   event fires, as for the vending machine. Client: `client/tablet/screen/TabletMedicalShopPage` and
   `TabletMedicalShopPainter` (one row per item: icon, name, effect line, price, Buy, scrolling), the balance read
   like the inventory shop's (`ShopEntryPainter`), rail glyph `TabletIcons.medical`, accent `TabletTheme.MEDICAL`.
+- `tablet/TabletAccess.carriesTablet` (owner 2026-12-05, "平板放到第二行就能在警频道里消失"): a player holds the tablet for
+  every tablet roster, push, chat, meeting and page action when it is in either shown row of the limited inventory, the
+  hotbar (0-8) or the second row (27-35, `LimitedInventoryRows`). It used to be the hotbar alone (`hasTabletInHotbar`),
+  so moving the tablet up a row took its holder off every channel, the police channel's member list included. The
+  hidden main rows 9-26 still do not count. The console features (Seeker, Rift Gate) keep their own any-slot lookup
+  (`TabletItemLookup`).
 - `SparkDlcBlocks.registerDampCarpets()` (PR #3, reworked in review): two map-maker props, pure decoration. The Damp
   Carpet (`sparkdlc:damp_carpet`, 潮湿的地毯) is vanilla's `CarpetBlock` and the Damp Carpet (Full Block)
   (`sparkdlc:damp_carpet_block`, 潮湿的地毯（完整方块）) a plain `Block`, with brown carpet / wool settings (map colour,
@@ -6940,7 +6947,7 @@ role, `sparkdlc:*` entries preserved) and sells one ComTac VIII for 100 coins, s
 the `shop.sparkdlc.comtac_viii` name and its "one per round" description (Fiend shop precedent),
 refused with `shop.error.sparkdlc.comtac_owned` when the buyer already owns one or already bought
 one in this match (also after a strip or for a role gained mid-round); it lands in the headset slot when
-that is empty, else in the first empty hotbar slot, and with no room the purchase fails
+that is empty, else in the first empty hotbar slot, else the second row, and with no room the purchase fails
 without charging. Money follows the Angler: visible to a living Blind, 0 on assignment, +50 per
 task, no Impostor check. A role change away from the Blind strips nothing since 2026-12-01
 (`BlindLoadoutService.onRoleAssigned`; see "Any-holder items").
@@ -7827,7 +7834,7 @@ client renders and sends requests. Its `gui.sparkdlc.skills` panel shows only `s
   other gates, clear of Seeker devices and `RiftGateNeighbourRules`. Of the Wathe play area only its fall line
   counts, base ≥ `playArea.minY` (`RiftGatePlacementRules.aboveFallLine`; owner 2026-10-05: server play areas
   refused every Harpy Express spot), and there is no height cap (owner 2026-10-06: the old y 148 cull cap refused
-  every 星穹列车 spot). A refusal is free; a placement starts a 1 s item cooldown (N-2). Bought gates merge into the first hotbar gate stack (F-5).
+  every 星穹列车 spot). A refusal is free; a placement starts a 1 s item cooldown (N-2). Bought gates merge into the first gate stack of a shown slot, hotbar then second row (F-5).
   `RiftGateEntity` is an unsaved, indestructible, facing-rotated 1×2×0.25 slab; gates are unlimited (D4).
   Owner 2026-11-30: whoever holds a Rift Gate can place it (Ragpicker loot, kept inventory, `/give`); the gate joins
   the same world registry under the placer's UUID. Travelling through gates (`RiftGateUsers`) and the tablet console

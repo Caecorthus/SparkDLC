@@ -6,6 +6,8 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.block.JunctionBoxBlock;
 import dev.caecorthus.sparkdlc.entity.CaptureDeviceEntity;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerCarState;
@@ -24,6 +26,7 @@ import dev.caecorthus.sparkdlc.sabotage.JunctionBoxService;
 import dev.caecorthus.sparkdlc.sabotage.JunctionBoxState;
 import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
 import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
+import dev.caecorthus.sparkdlc.tablet.TabletAccess;
 import dev.caecorthus.sparkdlc.tablet.TabletChannelResolver;
 import dev.caecorthus.sparkdlc.tablet.TabletFeature;
 import dev.doctor4t.wathe.api.Role;
@@ -411,6 +414,46 @@ public final class AnyHolderToolsGameTest implements FabricGameTest {
             holder.changeGameMode(GameMode.SPECTATOR);
             check(!DroneService.mayOperateDrones(holder), "a holder out of survival operates no drone");
             holder.changeGameMode(GameMode.SURVIVAL);
+        });
+        context.complete();
+    }
+
+    /**
+     * A tablet is carried in either shown row: the hotbar or the second row (27-35); the hidden rows 9-26 do not count
+     * (owner 2026-12-05: a tablet moved to the second row used to drop its holder from the police channel). The medical
+     * shop page follows health mode for every living participant.
+     * 平板放在任一显示行中都算携带：快捷栏或第二行（27-35）；隐藏的 9-26 不算（所有者 2026-12-05：平板挪到第二行曾会让持有者从
+     * 警察频道消失）。医疗商城页面对每名存活参与者随血量模式出现。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aTabletInTheSecondRowIsStillCarried(TestContext context) {
+        ServerWorld world = context.getWorld();
+        TestPlayer officer = TestPlayer.create(world, "tools-officer");
+        check(!TabletAccess.carriesTablet(officer), "no tablet, not carried");
+        officer.getInventory().setStack(LimitedInventoryRows.SECOND_ROW_START + 4, new ItemStack(SparkDlcItems.tablet()));
+        check(TabletAccess.carriesTablet(officer), "a tablet in the second row is carried");
+        officer.getInventory().setStack(LimitedInventoryRows.SECOND_ROW_START + 4, ItemStack.EMPTY);
+        officer.getInventory().setStack(12, new ItemStack(SparkDlcItems.tablet()));
+        check(!TabletAccess.carriesTablet(officer), "a tablet in a hidden row is not carried");
+        officer.getInventory().setStack(12, ItemStack.EMPTY);
+        officer.getInventory().setStack(0, new ItemStack(SparkDlcItems.tablet()));
+        check(TabletAccess.carriesTablet(officer), "a tablet in the hotbar is carried");
+
+        HealthModeComponent healthMode = HealthModeComponent.KEY.get(world.getScoreboard());
+        boolean healthModeBefore = healthMode.isEnabled();
+        Map<ServerPlayerEntity, Role> roles = new LinkedHashMap<>();
+        roles.put(officer, WatheRoles.VIGILANTE);
+        inRound(world, roles, () -> {
+            try {
+                healthMode.setEnabled(false);
+                check(!TabletChannelResolver.features(officer).contains(TabletFeature.MEDICAL),
+                        "no medical shop without health mode");
+                healthMode.setEnabled(true);
+                check(TabletChannelResolver.features(officer).contains(TabletFeature.MEDICAL),
+                        "a living participant gets the medical shop in health mode");
+            } finally {
+                healthMode.setEnabled(healthModeBefore);
+            }
         });
         context.complete();
     }

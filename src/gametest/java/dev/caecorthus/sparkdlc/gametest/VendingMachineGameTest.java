@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.block.vending.VendingMachineService;
 import dev.caecorthus.sparkdlc.block.vending.VendingOffer;
 import dev.caecorthus.sparkdlc.block.vending.VendingPayment;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
 import dev.caecorthus.sparkdlc.net.BuyFromVendingMachineC2SPacket;
 import dev.caecorthus.sparkdlc.net.SaveVendingMachineC2SPacket;
 import dev.caecorthus.sparkdlc.net.VendingMachineViewS2CPacket;
@@ -517,11 +518,11 @@ public final class VendingMachineGameTest implements FabricGameTest {
 
     /**
      * In a running round (a civilian with a role, playing and alive): a coin purchase charges exactly the price and
-     * puts the stack into the first free hotbar slot; without enough coins, or with a full hotbar, nothing changes; a
-     * mana offer is refused to a player without mana, and charges a player with mana, who gets it back when the hotbar
-     * is full. The round is switched on and off again inside one server task, so no other test sees it.
-     * 在进行中的对局里（有身份、参与且存活的平民）：金币购买恰好扣除标价并把物品堆放进第一个空快捷栏位；金币不足或快捷栏已满时
-     * 什么都不变；没有魔力的玩家买不了魔力商品，有魔力的玩家被扣除魔力，快捷栏满时魔力退回。对局在同一个服务器任务内开启又关闭，
+     * puts the stack into the first free hotbar slot; without enough coins, or with the hotbar and the second row full,
+     * nothing changes; a mana offer is refused to a player without mana, and charges a player with mana, who gets it back
+     * when both shown rows are full. The round is switched on and off again inside one server task, so no other test sees it.
+     * 在进行中的对局里（有身份、参与且存活的平民）：金币购买恰好扣除标价并把物品堆放进第一个空快捷栏位；金币不足或快捷栏与第二行都满时
+     * 什么都不变；没有魔力的玩家买不了魔力商品，有魔力的玩家被扣除魔力，两行都满时魔力退回。对局在同一个服务器任务内开启又关闭，
      * 因此其他测试看不到它。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -566,13 +567,12 @@ public final class VendingMachineGameTest implements FabricGameTest {
             check(ItemStack.areEqual(buyer.getInventory().getStack(1), mana.stack()) && witch.getMana() == 7,
                     "a mana purchase delivers and charges the price: mana " + witch.getMana());
 
-            for (int slot = 2; slot < 9; slot++) {
-                buyer.getInventory().setStack(slot, new ItemStack(Items.STONE));
-            }
+            fillShownSlots(buyer, 2);
             VendingMachineService.buy(buyer, new BuyFromVendingMachineC2SPacket(lower, 0, coins));
-            check(shop.getBalance() == 7, "a purchase without a free hotbar slot charged coins: " + shop.getBalance());
+            check(shop.getBalance() == 7, "a purchase without a free shown slot charged coins: " + shop.getBalance());
             VendingMachineService.buy(buyer, new BuyFromVendingMachineC2SPacket(lower, 2, mana));
-            check(witch.getMana() == 7, "a purchase without a free hotbar slot kept the mana: " + witch.getMana());
+            check(witch.getMana() == 7, "a purchase without a free shown slot kept the mana: " + witch.getMana());
+            clearSecondRow(buyer);
 
             buyer.getInventory().setStack(8, ItemStack.EMPTY);
             VendingMachineService.buy(buyer, new BuyFromVendingMachineC2SPacket(lower, 17, pageThree));
@@ -687,12 +687,10 @@ public final class VendingMachineGameTest implements FabricGameTest {
                     "the largest price was not charged in full: mana " + witch.getMana());
 
             witch.setMana(VendingOffer.MAX_PRICE);
-            for (int slot = 2; slot < 9; slot++) {
-                buyer.getInventory().setStack(slot, new ItemStack(Items.STONE));
-            }
+            fillShownSlots(buyer, 2);
             VendingMachineService.buy(buyer, buyDearest);
             check(witch.getMana() == VendingOffer.MAX_PRICE,
-                    "the largest price did not come back in full without a free hotbar slot: mana " + witch.getMana());
+                    "the largest price did not come back in full without a free shown slot: mana " + witch.getMana());
         });
         witch.clearMana();
         context.complete();
@@ -759,14 +757,16 @@ public final class VendingMachineGameTest implements FabricGameTest {
                 check(buyer.getInventory().getStack(0).isEmpty() && TimeStampInventory.balance(buyer) == 5,
                         "nothing was delivered and nothing was charged");
 
-                // The current match, a full hotbar: the delivery was tried. / 当前对局、快捷栏已满：交付确实尝试过。
+                // The current match, a full hotbar and second row: the delivery was tried.
+                // 当前对局、快捷栏与第二行已满：交付确实尝试过。
                 stealer.bindMatch(null);
                 for (int slot = 0; slot < 8; slot++) {
                     buyer.getInventory().setStack(slot, new ItemStack(Items.STONE));
                 }
+                fillSecondRow(buyer);
                 VendingMachineService.buy(buyer, new BuyFromVendingMachineC2SPacket(lower, 0, stamped));
                 check("gui.sparkdlc.vending_machine.notice.no_room".equals(notices.lastKey()),
-                        "a full hotbar still says no room: " + notices.lastKey());
+                        "full shown slots still say no room: " + notices.lastKey());
                 check(TimeStampInventory.balance(buyer) == 5, "the stamps came back: "
                         + TimeStampInventory.balance(buyer));
             } finally {
@@ -947,6 +947,31 @@ public final class VendingMachineGameTest implements FabricGameTest {
         ItemStack stack = new ItemStack(Items.PAPER, count);
         stack.set(DataComponentTypes.CUSTOM_NAME, Text.literal("Dining car ticket"));
         return stack;
+    }
+
+    /**
+     * Fills the hotbar from {@code from} and the limited inventory's second row (27-35) with stone: a purchase lands in
+     * either shown row (owner 2026-12-05), so "no room" needs both full.
+     * 用石头填满从 {@code from} 起的快捷栏与受限物品栏的第二行（27-35）：购买会落在任一显示行（所有者 2026-12-05），因此“没有空位”
+     * 需要两行都满。
+     */
+    private static void fillShownSlots(ServerPlayerEntity player, int from) {
+        for (int slot = from; slot < LimitedInventoryRows.ROW_SIZE; slot++) {
+            player.getInventory().setStack(slot, new ItemStack(Items.STONE));
+        }
+        fillSecondRow(player);
+    }
+
+    private static void fillSecondRow(ServerPlayerEntity player) {
+        for (int slot = LimitedInventoryRows.SECOND_ROW_START; slot < LimitedInventoryRows.SECOND_ROW_END; slot++) {
+            player.getInventory().setStack(slot, new ItemStack(Items.STONE));
+        }
+    }
+
+    private static void clearSecondRow(ServerPlayerEntity player) {
+        for (int slot = LimitedInventoryRows.SECOND_ROW_START; slot < LimitedInventoryRows.SECOND_ROW_END; slot++) {
+            player.getInventory().setStack(slot, ItemStack.EMPTY);
+        }
     }
 
     private static boolean hotbarIsEmpty(ServerPlayerEntity player) {

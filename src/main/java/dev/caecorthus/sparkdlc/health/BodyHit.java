@@ -529,6 +529,33 @@ public final class BodyHit implements Attack {
             return shared(targets, landing, landing / (float) BodyDamageRules.VANILLA_DAMAGE_SCALE, false);
         }
 
+        /**
+         * A hit that lands its own {@code points} body points on each part ({@code points} indexed by
+         * {@link BodyPart#ordinal()}, 0 for a part it does not strike) and meets no armour, no protection enchantment
+         * and wears nothing: the per-part form of {@link #unarmored} (2026-12-04, 夏目安安's Book Fangs: 20 points on
+         * each leg and foot as one hit). Unlike {@link #asCondition} it is a hit like any other: the rules and shields
+         * are asked, overflow goes on as for {@link #onEachPart}, and it is reported as a wound.
+         * 在每个部位各落下自己的 {@code points} 点部位伤害（{@code points} 以 {@link BodyPart#ordinal()} 为下标，未击中的部位为
+         * 0）、不经过护甲与保护类附魔也不造成损耗的一击：{@link #unarmored} 的逐部位形式（2026-12-04，夏目安安的书页尖牙：
+         * 双腿与双脚各 20 点，作为一击）。与 {@link #asCondition} 不同，它与其他受击一样：询问规则与护盾，溢出与
+         * {@link #onEachPart} 相同，并作为伤口报告。
+         */
+        public Builder unarmoredOnEachPart(int[] points) {
+            if (points.length != PARTS.length) {
+                throw new IllegalArgumentException("one amount per body part: " + points.length);
+            }
+            float[] each = new float[PARTS.length];
+            for (int part = 0; part < each.length; part++) {
+                each[part] = Math.max(0, points[part]) / (float) BodyDamageRules.VANILLA_DAMAGE_SCALE;
+            }
+            this.eachAmounts = each;
+            this.sharedTargets = null;
+            this.conditionPoints = null;
+            this.armored = false;
+            this.shaped = true;
+            return this;
+        }
+
         private Builder shared(Set<BodyPart> targets, int points, float amount, boolean armored) {
             this.sharedTargets = Objects.requireNonNull(targets, "targets");
             this.sharedPoints = points;

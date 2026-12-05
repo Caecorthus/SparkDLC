@@ -134,6 +134,8 @@ import dev.caecorthus.sparkdlc.role.killer.hunter.DoubleBarrelShotgunItem;
 import dev.caecorthus.sparkdlc.role.killer.hunter.DoubleBarrelSlugItem;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterTrapItem;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KnockoutDrugItem;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeMischiefPencilItem;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeShopRules;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.GhostTriggerItem;
 import dev.caecorthus.sparkdlc.role.killer.specter.PeachwoodSwordItem;
@@ -988,6 +990,8 @@ public final class SparkDlcItems {
      * 二阶堂希罗的套绳（所有者 2026-12-04），追加在最后以保持既有 id。
      */
     public static final Identifier NOOSE_ID = NooseRules.ITEM_ID;
+    /** 夏目安安's Mischief pencil (捣蛋鬼). / 夏目安安的捣蛋鬼。 */
+    public static final Identifier MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1101,6 +1105,7 @@ public final class SparkDlcItems {
     private static Item staticRopeDeployer;
     private static Item noose;
     private static Item kokoSplitScreen;
+    private static Item mischiefPencil;
 
     private static boolean roleItemsRegistered;
 
@@ -1692,6 +1697,15 @@ public final class SparkDlcItems {
                 KOKO_SPLIT_SCREEN_ID,
                 new KokoSplitScreenItem(KokoSplitScreenItem.createSettings())
         );
+        // 夏目安安's Mischief pencil (owner 2026-12-04), appended after every existing item and block so earlier raw ids
+        // keep their order. Sold only in her shop; it places a NatsumeMischiefPencilEntity on any block face.
+        // 夏目安安的捣蛋鬼（所有者 2026-12-04），追加在所有既有物品与方块之后，保持既有 id 顺序不变。只在她的商店出售；
+        // 使用时在任意方块表面放下一个 NatsumeMischiefPencilEntity。
+        mischiefPencil = Registry.register(
+                Registries.ITEM,
+                MISCHIEF_PENCIL_ID,
+                new NatsumeMischiefPencilItem(NatsumeMischiefPencilItem.createSettings())
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1723,6 +1737,13 @@ public final class SparkDlcItems {
                 id,
                 new CocktailItem(new Item.Settings().maxCount(1).food(FoodComponents.HONEY_BOTTLE))
         );
+    }
+
+    public static Item mischiefPencil() {
+        if (mischiefPencil == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return mischiefPencil;
     }
 
     public static Item ceremonialSword() {

@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
 import dev.caecorthus.sparkdlc.role.civilian.sherry.SherryRules;
 import dev.caecorthus.sparkdlc.role.killer.hiro.HiroRules;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.WitchMaidenRules;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
@@ -17,17 +18,19 @@ import dev.doctor4t.wathe.api.Role;
  * Riftwalker (which use the Grand Witch's economy, Abyss Listener D11 and Riftwalker D7), the Witch Maiden (crimson
  * skull mana, 2026-10-20), Tono Hanna (PR #212, owner 2026-11-11), 橘雪莉 (PR #206: 1 mana per 5 s up to the
  * default cap, +10 per task, for her own Mighty Force), 二阶堂希罗 (死亡回归 mana on the Witch Maiden's exact
- * numbers, owner 2026-11-11), and 泽渡可可 (PR #223: the Murderous Witch's natural regeneration, 1 mana per 2 s up
- * to 150, owner 2026-11-13; +20 per task and no kill reward, owner 2026-12-04).
+ * numbers, owner 2026-11-11), 夏目安安 (Book Fangs mana on the same Witch Maiden numbers, owner 2026-12-04), and
+ * 泽渡可可 (PR #223: the Murderous Witch's natural regeneration, 1 mana per 2 s up to 150, owner 2026-11-13; +20 per
+ * task and no kill reward, owner 2026-12-04).
  * <p>Hanna only borrows the pool for her float: {@link #initialMana} gives her 40 at deal time, {@link #taskReward}
  * 20 per task, and she has no natural regeneration and no kill reward. Being a mana role grants no witch skill and no
- * place in the witch skill panel; neither she, 橘雪莉, 二阶堂希罗 nor 泽渡可可 is ever a Witch-skill role.
+ * place in the witch skill panel; neither she, 橘雪莉, 二阶堂希罗, 夏目安安 nor 泽渡可可 is ever a Witch-skill role.
  * 魔力角色的纯规则集中在这里（三位魔女、艾玛，沿用大魔女魔力机制的聆渊者与隙行者，聆渊者 D11、隙行者 D7，赤首魔力的巫女，
  * 远野汉娜（PR #212、所有者 2026-11-11），橘雪莉（PR #206：每 5 秒 1 点、不超过默认上限，每任务 +10，用于她自己的巨力），
- * 二阶堂希罗（死亡回归，数值与巫女完全相同，所有者 2026-11-11），以及泽渡可可（PR #223：自然恢复与杀意魔女相同，每 2 秒
- * 1 点、上限 150，所有者 2026-11-13；每任务 +20、没有击杀奖励，所有者 2026-12-04）），避免事件、组件和 HUD 各写一份判断。
+ * 二阶堂希罗（死亡回归，数值与巫女完全相同，所有者 2026-11-11），夏目安安（书页尖牙，数值同样与巫女相同，所有者 2026-12-04），
+ * 以及泽渡可可（PR #223：自然恢复与杀意魔女相同，每 2 秒 1 点、上限 150，所有者 2026-11-13；每任务 +20、没有击杀奖励，
+ * 所有者 2026-12-04）），避免事件、组件和 HUD 各写一份判断。
  * <p>汉娜只是借用魔力池来浮游：{@link #initialMana} 在发牌时给她 40，{@link #taskReward} 每个任务 20，没有自然回复，也没有
- * 击杀奖励。成为魔力角色不代表获得魔女技能，也不进入魔女技能面板；她、橘雪莉、二阶堂希罗与泽渡可可都从来不是魔女技能职业。
+ * 击杀奖励。成为魔力角色不代表获得魔女技能，也不进入魔女技能面板；她、橘雪莉、二阶堂希罗、夏目安安与泽渡可可都从来不是魔女技能职业。
  */
 public final class WitchManaRules {
     public static final int INITIAL_MANA = 0;
@@ -48,6 +51,9 @@ public final class WitchManaRules {
     // kill or task rewards; her mana pays for 死亡回归 (and the Fire Poker's debuff branch, like any mana holder).
     // 二阶堂希罗（所有者 2026-11-11）沿用完全相同的数值：开局即有、每秒 1 点、自然上限 250、无击杀或任务奖励；魔力用于死亡回归
     // （以及与任何魔力持有者相同的烧火棍减益分支）。
+    // 夏目安安 (owner 2026-12-04) shares them too: 0 at role assignment, 1 per second, natural cap 250, no kill or task
+    // rewards; her mana pays for Book Fangs.
+    // 夏目安安（所有者 2026-12-04）同样沿用：分配职业时为 0、每秒 1 点、自然上限 250、无击杀或任务奖励；魔力用于书页尖牙。
     private static final int WITCH_MAIDEN_NATURAL_CAP = 250;
     private static final int APPRENTICE_TASK_REWARD = 20;
     private static final int GENERIC_KILL_REWARD = 25;
@@ -64,7 +70,8 @@ public final class WitchManaRules {
                 || WitchMaidenRules.isWitchMaiden(role)
                 || HannaRules.isHanna(role)
                 || SherryRules.isSherry(role)
-                || HiroRules.isHiro(role);
+                || HiroRules.isHiro(role)
+                || NatsumeRules.isNatsume(role);
     }
 
     /**
@@ -116,7 +123,7 @@ public final class WitchManaRules {
         if (role == SparkDlcRoles.murderousWitch() || KokoRules.isKoko(role)) {
             return MURDEROUS_WITCH_NATURAL_CAP;
         }
-        if (WitchMaidenRules.isWitchMaiden(role) || HiroRules.isHiro(role)) {
+        if (WitchMaidenRules.isWitchMaiden(role) || HiroRules.isHiro(role) || NatsumeRules.isNatsume(role)) {
             return WITCH_MAIDEN_NATURAL_CAP;
         }
         return isManaRole(role) ? DEFAULT_NATURAL_CAP : 0;
@@ -143,7 +150,7 @@ public final class WitchManaRules {
             return 0;
         }
         if (usesGrandWitchManaEconomy(role) || EmmaRules.isEmma(role) || WitchMaidenRules.isWitchMaiden(role)
-                || HiroRules.isHiro(role)) {
+                || HiroRules.isHiro(role) || NatsumeRules.isNatsume(role)) {
             return GRAND_WITCH_REGENERATION_INTERVAL_TICKS;
         }
         if (role == SparkDlcRoles.apprenticeWitch()) {

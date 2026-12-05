@@ -36,6 +36,8 @@
       "dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedOwnerRulesGameTest",
       "dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveGameTest",
       "dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeSavedDataGameTest",
+      "dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeBookFangsGameTest",
+      "dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeMischiefGameTest",
       "dev.caecorthus.sparkdlc.trait.assignment.RoleRequiredTraitsGameTest",
       "dev.caecorthus.sparkdlc.gametest.MagicianPuppetBodyGameTest",
       "dev.caecorthus.sparkdlc.gametest.LimitedInventoryGameTest",

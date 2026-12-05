@@ -26,7 +26,8 @@ import java.util.UUID;
  * last bleeding wound), its own credit (the player credited with a death by that part's bleeding), its own cause (the
  * death reason of the hit the credit comes from, so a death by that bleeding can still be told a knife's from a
  * gun's) and what that hit still owes if the victim dies of it ({@link BleedOutDebt}, owner 2026-12-02). Besides
- * those: the fractured limbs and the ticks of continuous pain. Server-authoritative; changed only by
+ * those: the fractured limbs, the ticks of continuous pain and the ticks of timed pain still owed
+ * ({@value #TIMED_PAIN_KEY}, 2026-12-04). Server-authoritative; changed only by
  * {@link BodyConditionService} and {@link BodyConditions}. NBT keeps it across a relog (each key written only when
  * not at its default; the bleeding parts under {@value #BLEEDING_PARTS_KEY}, a compound keyed by
  * {@link BodyPart#id()}, the cause under {@value #PART_CAUSE_KEY}, absent in a save older than it and then read as
@@ -52,7 +53,7 @@ import java.util.UUID;
  * 2026-12-01）：每个 {@link BodyPart} 有自己的等级（{@code 0..4}）、自己的出血计时（距该部位上次出血跳伤的刻数）、自己的时长
  * （距该部位最近一次出血伤口的刻数）、自己的归属（该部位出血致死时记在谁名下）、自己的起因（归属所来自的那一击的死因，因此
  * 因该出血而死时仍能分辨是刀伤还是枪伤），以及那一击在受害者因它而死时仍欠下的后果（{@link BleedOutDebt}，所有者
- * 2026-12-02）。此外还有骨折的肢体与持续疼痛的刻数。服务端
+ * 2026-12-02）。此外还有骨折的肢体、持续疼痛的刻数与尚欠的定时疼痛刻数（{@value #TIMED_PAIN_KEY}，2026-12-04）。服务端
  * 权威；只由 {@link BodyConditionService} 与 {@link BodyConditions} 修改。NBT 使其在重新登录后保留（每个键只在非默认值时写出；
  * 出血部位写在 {@value #BLEEDING_PARTS_KEY} 下，是以 {@link BodyPart#id()} 为键的复合标签，起因写在 {@value #PART_CAUSE_KEY}
  * 下，早于它的存档里没有该键，读作“无”；旧的单一等级键 {@code BleedTier}、
@@ -99,6 +100,11 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
     static final String PART_CAUSE_KEY = "Cause";
     static final String FRACTURES_KEY = "Fractures";
     static final String PAIN_KEY = "PainTicks";
+    /**
+     * Ticks of timed pain still owed ({@link BodyConditions#causePain}), absent in a save older than it and then read as
+     * none. / 尚欠的定时疼痛刻数（{@link BodyConditions#causePain}）；早于它的存档里没有该键，读作“无”。
+     */
+    static final String TIMED_PAIN_KEY = "TimedPainTicks";
     /** Former one-tier keys, read only. / 旧的单一等级键，只读。 */
     static final String LEGACY_TIER_KEY = "BleedTier";
     static final String LEGACY_BLEEDING_KEY = "BleedingParts";
@@ -143,6 +149,14 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
     /** Bit {@link BodyPart#ordinal()} set for a fractured limb. / 骨折肢体对应的 {@link BodyPart#ordinal()} 位被置位。 */
     private int fractures;
     private int painTicks;
+    /**
+     * Server only, saved like {@link #painTicks} and never synced (the client sees pain through its mirror effect):
+     * ticks of timed pain still owed by a hit that hurts without impairing a limb ({@link BodyConditions#causePain},
+     * 夏目安安's Mischief pencil). Counted down by the per-player tick while the pool covers the player.
+     * 仅服务端，与 {@link #painTicks} 一样保存、从不同步（客户端通过镜像效果看到疼痛）：由未使肢体受损的受击所欠下的定时疼痛
+     * 刻数（{@link BodyConditions#causePain}，夏目安安的捣蛋鬼）。血量池覆盖该玩家时由逐玩家刻倒数。
+     */
+    private int timedPainTicks;
     /**
      * Server only, neither saved nor synced: ticks sprinted while sedated with a fractured leg since the last leg
      * strain ({@link BodyConditionPenalties}); kept across sprint bursts, cleared with the rest.
@@ -242,6 +256,11 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         return painTicks;
     }
 
+    /** Server only: ticks of timed pain still owed. / 仅服务端：尚欠的定时疼痛刻数。 */
+    public int timedPainTicks() {
+        return timedPainTicks;
+    }
+
     /**
      * Server only: who is credited with a death by {@code part}'s bleeding, or null. / 仅服务端：{@code part} 出血致死时记在
      * 谁名下；没有则为 null。
@@ -279,7 +298,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
                 return false;
             }
         }
-        return fractures == 0 && painTicks == 0;
+        return fractures == 0 && painTicks == 0 && timedPainTicks == 0;
     }
 
     // ---- Server-side writers, for this package / 服务端写入，供本包使用 ----
@@ -416,6 +435,26 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         painTicks = ticks;
     }
 
+    /**
+     * Owes at least {@code ticks} of timed pain from now: start or extend, never shorten. / 从此刻起至少欠下
+     * {@code ticks} 刻定时疼痛：开始或延长，绝不缩短。
+     */
+    void extendTimedPain(int ticks) {
+        timedPainTicks = Math.max(timedPainTicks, Math.max(0, ticks));
+    }
+
+    /**
+     * Spends one tick of timed pain; returns whether there was one, i.e. whether timed pain counts this tick.
+     * 消耗一刻定时疼痛；返回是否有可消耗的一刻，即本刻定时疼痛是否成立。
+     */
+    boolean spendTimedPainTick() {
+        if (timedPainTicks <= 0) {
+            return false;
+        }
+        timedPainTicks--;
+        return true;
+    }
+
     /** One more sedated sprint tick; returns the new count. / 再记一刻镇静疾跑；返回新的计数。 */
     int advanceSedatedSprintTicks() {
         return ++sedatedSprintTicks;
@@ -468,6 +507,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         }
         fractures = 0;
         painTicks = 0;
+        timedPainTicks = 0;
         sedatedSprintTicks = 0;
         sedatedFootSprintTicks = 0;
         lastArmStrainRollTick = -1L;
@@ -622,6 +662,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         }
         fractures = tag.getInt(FRACTURES_KEY) & LIMBS;
         painTicks = Math.clamp(tag.getInt(PAIN_KEY), 0, BodyConditionRules.PAIN_TICKS_FOR_TREMOR);
+        timedPainTicks = Math.max(0, tag.getInt(TIMED_PAIN_KEY));
     }
 
     @Override
@@ -649,6 +690,7 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
         }
         putIfSet(tag, FRACTURES_KEY, fractures);
         putIfSet(tag, PAIN_KEY, painTicks);
+        putIfSet(tag, TIMED_PAIN_KEY, timedPainTicks);
     }
 
     private static void putIfSet(NbtCompound tag, String key, int value) {

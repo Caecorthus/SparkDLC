@@ -15,7 +15,7 @@ import java.util.Set;
  */
 public final class GeneratedPayloadPolicy {
     /** SHA-256 of the canonical table this file was generated from. / 生成本文件所用规范表的 SHA-256。 */
-    public static final String CONTRACT_SHA256 = "c960b91323c5dac8c362400aa1892478bb062aea692a8a957875d16f53176d55";
+    public static final String CONTRACT_SHA256 = "21f756417ce5d8814e4c75ddff301a9885aa5d87bda7b05f8aa91fb0fe27aa19";
 
     /** Column SAFE_TIME: 116 ids. / SAFE_TIME 列：116 个 id。 */
     public static final Set<Identifier> SAFE_TIME = Set.of(
@@ -83,7 +83,6 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "reporter_communication"),
             Identifier.of("sparkdlc", "request_commander_menu"),
             Identifier.of("sparkdlc", "request_criminal_reasoner"),
-            Identifier.of("sparkdlc", "request_natsume_menu"),
             Identifier.of("sparkdlc", "request_prophecy"),
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "rift_gate_close"),
@@ -116,6 +115,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_koko_stream"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
+            Identifier.of("sparkdlc", "use_natsume_book_fangs"),
             Identifier.of("sparkdlc", "use_ninja_second_skill"),
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
@@ -203,7 +203,6 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "reporter_communication"),
             Identifier.of("sparkdlc", "request_commander_menu"),
             Identifier.of("sparkdlc", "request_criminal_reasoner"),
-            Identifier.of("sparkdlc", "request_natsume_menu"),
             Identifier.of("sparkdlc", "request_prophecy"),
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "rift_gate_close"),
@@ -236,6 +235,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_koko_stream"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
+            Identifier.of("sparkdlc", "use_natsume_book_fangs"),
             Identifier.of("sparkdlc", "use_ninja_second_skill"),
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
@@ -326,7 +326,6 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "reporter_communication"),
             Identifier.of("sparkdlc", "request_commander_menu"),
             Identifier.of("sparkdlc", "request_criminal_reasoner"),
-            Identifier.of("sparkdlc", "request_natsume_menu"),
             Identifier.of("sparkdlc", "request_prophecy"),
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "rift_gate_close"),
@@ -357,6 +356,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_koko_stream"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
+            Identifier.of("sparkdlc", "use_natsume_book_fangs"),
             Identifier.of("sparkdlc", "use_ninja_second_skill"),
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
@@ -449,7 +449,6 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "reporter_communication"),
             Identifier.of("sparkdlc", "request_commander_menu"),
             Identifier.of("sparkdlc", "request_criminal_reasoner"),
-            Identifier.of("sparkdlc", "request_natsume_menu"),
             Identifier.of("sparkdlc", "request_prophecy"),
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "rift_gate_close"),
@@ -479,6 +478,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_koko_stream"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
+            Identifier.of("sparkdlc", "use_natsume_book_fangs"),
             Identifier.of("sparkdlc", "use_ninja_second_skill"),
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
@@ -555,7 +555,6 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "reporter_communication"),
             Identifier.of("sparkdlc", "request_commander_menu"),
             Identifier.of("sparkdlc", "request_criminal_reasoner"),
-            Identifier.of("sparkdlc", "request_natsume_menu"),
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "seeker_car_recall"),
             Identifier.of("sparkdlc", "seeker_car_swallow"),
@@ -581,6 +580,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_koko_stream"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
+            Identifier.of("sparkdlc", "use_natsume_book_fangs"),
             Identifier.of("sparkdlc", "use_ninja_second_skill"),
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
@@ -635,7 +635,6 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "ragpicker_search"),
             Identifier.of("sparkdlc", "request_commander_menu"),
             Identifier.of("sparkdlc", "request_criminal_reasoner"),
-            Identifier.of("sparkdlc", "request_natsume_menu"),
             Identifier.of("sparkdlc", "request_prophecy"),
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "seeker_car_swallow"),
@@ -651,6 +650,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_hiro_skill"),
             Identifier.of("sparkdlc", "use_koko_stream"),
             Identifier.of("sparkdlc", "use_medium_skill"),
+            Identifier.of("sparkdlc", "use_natsume_book_fangs"),
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
             Identifier.of("sparkdlc", "use_planner_recommend"),
@@ -684,9 +684,9 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "cross_sword_stab"),
             Identifier.of("sparkdlc", "detective_deduction_submit"),
             Identifier.of("sparkdlc", "request_commander_menu"),
-            Identifier.of("sparkdlc", "request_natsume_menu"),
             Identifier.of("sparkdlc", "select_commander_threat"),
-            Identifier.of("sparkdlc", "swordfish_stab"));
+            Identifier.of("sparkdlc", "swordfish_stab"),
+            Identifier.of("sparkdlc", "use_natsume_book_fangs"));
 
     /** Column HYPNOSIS_SILENT: 1 ids. / HYPNOSIS_SILENT 列：1 个 id。 */
     public static final Set<Identifier> HYPNOSIS_SILENT = Set.of(
@@ -764,7 +764,6 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "reporter_communication"),
             Identifier.of("sparkdlc", "request_commander_menu"),
             Identifier.of("sparkdlc", "request_criminal_reasoner"),
-            Identifier.of("sparkdlc", "request_natsume_menu"),
             Identifier.of("sparkdlc", "request_prophecy"),
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "rift_gate_close"),
@@ -797,6 +796,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_koko_stream"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
+            Identifier.of("sparkdlc", "use_natsume_book_fangs"),
             Identifier.of("sparkdlc", "use_ninja_second_skill"),
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),

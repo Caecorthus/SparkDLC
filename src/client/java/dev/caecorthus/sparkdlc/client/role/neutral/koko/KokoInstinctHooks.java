@@ -20,14 +20,14 @@ import org.jetbrains.annotations.Nullable;
  * server) in her colour through walls, and for 15 s after a successful stream ({@code isInstinctAll}) every other
  * living player (owner 2026-11-13 and 2026-12-04: the instinct key is required, so the answer is a keybind result,
  * never {@code always}). Only her own client answers, from the owner-synced {@link KokoComponent}. It is an ordinary
- * keyed instinct: the keyed-instinct blockers (Fear, the Control Expert Disruptor, the instinct toggle) and every
- * {@code skip()} (100) or higher answer (a floating Hanna, a hidden Survival Master, Last Stand) still hide it. Nobody
- * sees her through walls because of her stream.
+ * keyed instinct: the keyed-instinct blockers (Fear, the Control Expert Disruptor, Natsume's hypnosis, the instinct
+ * toggle) and every {@code skip()} (100) or higher answer (a floating Hanna, a hidden Survival Master, Last Stand)
+ * still hide it. Nobody sees her through walls because of her stream.
  * 客户端接缝：可可唯一的 Wathe {@link GetInstinctHighlight} 监听器。只要她是存活的可可，按住本能键就会以她的身份色隔墙描边
  * 所有存活的分屏持有者（{@code KokoComponent.splitScreenHolders()}，由服务端刷新）；直播成功后的 15 秒内
  * （{@code isInstinctAll}）则描边其他所有存活玩家（所有者 2026-11-13 与 2026-12-04：必须按本能键，因此返回的是按键型结果，从不
  * 是 {@code always}）。只有她自己的客户端作答，数据来自只同步给本人的 {@link KokoComponent}。它是普通的按键本能：按键本能的
- * 屏蔽（恐惧、控场专家干扰器、本能切换设置）以及任何 {@code skip()}（100）及更高优先级的答复（浮游中的汉娜、被遮挡的生存
+ * 屏蔽（恐惧、控场专家干扰器、夏目的催眠、本能切换设置）以及任何 {@code skip()}（100）及更高优先级的答复（浮游中的汉娜、被遮挡的生存
  * 大师、背水一战）仍会隐藏它。没有人会因为她的直播而隔墙看到她。
  */
 public final class KokoInstinctHooks {

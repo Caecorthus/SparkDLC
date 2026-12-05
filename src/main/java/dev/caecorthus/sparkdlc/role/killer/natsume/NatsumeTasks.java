@@ -23,13 +23,15 @@ import net.minecraft.util.math.Vec3d;
 /**
  * 夏目安安's own task loop and the purple-task seams other code calls. She never gets Wathe's normal tasks; instead she
  * has four special tasks (watch a real corpse 5 s, hit players with the knife 10 times, stay 10 blocks from every living
- * player 5 s, poison once with Wathe's poison vial). Each completion gives +0.5 sanity, every two grant a hypnosis
- * charge (at most 2), and all four done resets them; each unfinished one drains sanity at Wathe's task rate. When her
+ * player 5 s, poison once with Wathe's poison vial), handed out at Wathe's refresh, which runs twice as fast for her
+ * ({@link NatsumeRules#taskInterval}). Each completion gives +0.5 sanity, every two grant a hypnosis charge (at most 2,
+ * spent by her hypnosis), and all four done resets them; each unfinished one drains sanity at Wathe's task rate. When her
  * sanity drops below 0 she turns manic: a self-made witch factor, her role colour exposed in the factor view, 20 s with
  * no knife cooldown, then death ({@link #MANIA_DEATH}); sanity is held above Wathe's -1 breakdown meanwhile.
  * 夏目安安自己的任务循环，以及其他代码调用的紫色任务接缝。她从不获得 Wathe 常规任务，而是有四项特殊任务（观察一具真实尸体
- * 5 秒、持刀击打玩家 10 次、远离所有存活玩家 10 格 5 秒、用 Wathe 毒药瓶下毒一次）。每完成一项 +0.5 理智，每两项获得一次
- * 催眠次数（最多 2 次），四项全部完成后重置；每项未完成的任务按 Wathe 任务速率消耗理智。理智低于 0 时进入疯魔：获得自生
+ * 5 秒、持刀击打玩家 10 次、远离所有存活玩家 10 格 5 秒、用 Wathe 毒药瓶下毒一次），按 Wathe 的刷新时机发放，对她而言刷新速度
+ * 加倍（{@link NatsumeRules#taskInterval}）。每完成一项 +0.5 理智，每两项获得一次催眠次数（最多 2 次，由她的催眠消耗），四项全部
+ * 完成后重置；每项未完成的任务按 Wathe 任务速率消耗理智。理智低于 0 时进入疯魔：获得自生
  * 魔女因子、在因子视图中暴露身份色，20 秒内刀无冷却，到时死亡（{@link #MANIA_DEATH}）；期间理智被保持在 Wathe 的 -1 崩溃线之上。
  */
 public final class NatsumeTasks {
@@ -62,11 +64,11 @@ public final class NatsumeTasks {
     }
 
     /**
-     * Whether this player holds a purple task right now; the Bell Ringer's Echo skips such a player.
-     * 该玩家此刻是否持有紫色任务；敲钟人的回响会跳过这样的玩家。
+     * Whether this player holds a purple task right now: a thin alias of {@link NatsumePurpleTasks#hasPurple}.
+     * 该玩家此刻是否持有紫色任务：{@link NatsumePurpleTasks#hasPurple} 的薄别名。
      */
     public static boolean hasPurpleTask(PlayerEntity player) {
-        return NatsumeComponent.KEY.get(player).purpleType() != null;
+        return NatsumePurpleTasks.hasPurple(player);
     }
 
     /**

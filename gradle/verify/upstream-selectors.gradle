@@ -223,6 +223,18 @@ def watheClientMixinContracts = [
                 providerDescriptor: "()V"
         ],
         [
+                // 夏目安安 hypnosis target list: attached at every return of init, the Witch Maiden's seam.
+                // 夏目安安催眠目标名单：在 init 的每处返回挂载，与巫女相同的接缝。
+                configName: "role.killer.natsume.NatsumeInventoryScreenMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/natsume/NatsumeInventoryScreenMixin.class",
+                handler: "sparkdlc\$attachNatsumeUi",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "method_25426()V",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/ingame/LimitedInventoryScreen.class",
+                providerMethod: "method_25426",
+                providerDescriptor: "()V"
+        ],
+        [
                 // Medium 招魂 drawer (owner, 2026-11-13): attached at every return of init (Wathe returns early with no
                 // shop); the inventory's 技能 panel re-checks its gate and places it at render head.
                 // 通灵师招魂抽屉（所有者 2026-11-13）：在 init 的每处返回挂载（无商店时 Wathe 提前返回）；背包“技能”面板在
@@ -996,6 +1008,38 @@ def watheClientMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/client/gui/MoodRenderer\$TaskRenderer.class",
                 providerMethod: "tick",
                 providerDescriptor: "(Ldev/doctor4t/wathe/cca/PlayerMoodComponent\$TrainTask;FZ)Z"
+        ],
+        [
+                // 夏目安安 hypnosis: no instinct at all for the hypnotised viewer (outermost veto + both keyed gates).
+                // 夏目安安催眠：被催眠的观察者完全没有本能（最外层否决 + 两个按键入口）。
+                configName: "role.killer.natsume.NatsumeInstinctGateMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/natsume/NatsumeInstinctGateMixin.class",
+                handler: "sparkdlc\$vetoHypnotisedInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "getInstinctHighlight(Lnet/minecraft/class_1297;)I",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "getInstinctHighlight",
+                providerDescriptor: "(Lnet/minecraft/class_1297;)I"
+        ],
+        [
+                configName: "role.killer.natsume.NatsumeInstinctGateMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/natsume/NatsumeInstinctGateMixin.class",
+                handler: "sparkdlc\$gateHypnotisedInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabled()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabled",
+                providerDescriptor: "()Z"
+        ],
+        [
+                configName: "role.killer.natsume.NatsumeInstinctGateMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/natsume/NatsumeInstinctGateMixin.class",
+                handler: "sparkdlc\$gateHypnotisedKillerInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabledAndIsKiller()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabledAndIsKiller",
+                providerDescriptor: "()Z"
         ],
         [
                 // Hunter shotgun: confirms the predicted first-person flash against Wathe's muzzle packet.
@@ -1852,6 +1896,19 @@ def watheCommonMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/cca/PlayerMoodComponent.class",
                 providerMethod: "setMood",
                 providerDescriptor: "(F)V"
+        ],
+        [
+                // Natsume's faster task refresh: the next-task interval, the first argument of serverTick's only Math.max.
+                // 夏目安安更快的任务刷新：下一个任务的间隔，即 serverTick 中唯一一次 Math.max 的第一个参数。
+                configName: "role.killer.natsume.PlayerMoodNatsumeTasksMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/killer/natsume/PlayerMoodNatsumeTasksMixin.class",
+                handler: "sparkdlc\$halveNatsumeTaskInterval",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/ModifyArg;",
+                selector: "serverTick()V",
+                atTarget: "Ljava/lang/Math;max(II)I",
+                providerEntry: "dev/doctor4t/wathe/cca/PlayerMoodComponent.class",
+                providerMethod: "serverTick",
+                providerDescriptor: "()V"
         ],
         [
                 // Confirmed-role bounty: captured at killPlayer's PlayerMoodComponent#reset (before Wathe clears sanity), paid at TAIL.

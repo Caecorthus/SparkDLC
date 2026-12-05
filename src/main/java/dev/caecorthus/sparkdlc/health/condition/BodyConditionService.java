@@ -37,7 +37,8 @@ import java.util.UUID;
  * ({@link BodyDamageService#damageByCondition}), killing with {@link SparkDlcDeathReasons#BLEED_OUT} credited to that
  * part's stored player if online; while that kill runs its death cause ({@code DeathCause}, {@link #resolveDeath})
  * resolves to the part's cause as its weapon, and when the victim really died of it the part's {@link BleedOutDebt}
- * is paid, once (owner 2026-12-02, {@link #bleed}). Then pain (an impaired limb, a foot included, or a destroyed stomach, not sedated), the continuous
+ * is paid, once (owner 2026-12-02, {@link #bleed}). Then pain (an impaired limb, a foot included, a destroyed stomach,
+ * or a timed pain still owed, {@link BodyConditions#causePain}; not sedated), the continuous
  * pain counter, tremor (200 ticks of it, or Fear, not sedated), and last the mirror effects are reconciled: one
  * bleeding effect per tier that some part has, amplifier = the number of parts at that tier - 1, added or changed
  * only when they differ from what the player has, never re-added every tick (the one {@code broken_bone} counts the
@@ -60,7 +61,7 @@ import java.util.UUID;
  * 的计时，在其等级的间隔到时进行出血跳伤：每个未损毁的部位失去该部位等级的点数，受限写入且不询问任何规则
  * （{@link BodyDamageService#damageByCondition}），致死时以 {@link SparkDlcDeathReasons#BLEED_OUT} 击杀，记在该部位保存的
  * 玩家名下（若其在线）；该击杀执行期间其死因（{@code DeathCause}，{@link #resolveDeath}）以该部位的起因为武器，受害者真的因它而死时支付该部位的
- * {@link BleedOutDebt}，仅一次（所有者 2026-12-02，{@link #bleed}）。然后是疼痛（有受损的肢体，包括脚，或胃部损毁，且未镇静）、
+ * {@link BleedOutDebt}，仅一次（所有者 2026-12-02，{@link #bleed}）。然后是疼痛（有受损的肢体，包括脚，或胃部损毁，或尚欠定时疼痛，{@link BodyConditions#causePain}；且未镇静）、
  * 持续疼痛计数、战栗（持续疼痛 200 刻或恐惧，且未镇静），
  * 最后核对镜像效果：每个有部位处于的等级一个出血效果，效果等级 = 处于该等级的部位数 - 1；只在与玩家现有效果不同时才添加或修改，
  * 绝不每刻重新添加（唯一的 {@code broken_bone} 统计已骨折且未损毁的手臂、腿与脚，见 {@link BodyConditionEffects}），随后是
@@ -156,7 +157,12 @@ public final class BodyConditionService {
         int legs = impaired(condition, body, BodyPart.LEFT_LEG) + impaired(condition, body, BodyPart.RIGHT_LEG);
         int arms = impaired(condition, body, BodyPart.LEFT_ARM) + impaired(condition, body, BodyPart.RIGHT_ARM);
         int feet = impaired(condition, body, BodyPart.LEFT_FOOT) + impaired(condition, body, BodyPart.RIGHT_FOOT);
-        boolean pain = BodyConditionRules.inPain(legs + arms + feet, body.health(BodyPart.ABDOMEN) <= 0, sedated);
+        // A timed pain (BodyConditions.causePain) counts down whether or not the player is sedated, so sedation only
+        // hides it for its remaining ticks, as it hides the pain of a broken limb.
+        // 定时疼痛（BodyConditions.causePain）无论是否镇静都会倒数，因此镇静只是在其剩余刻数内掩盖它，与掩盖骨折肢体的疼痛一样。
+        boolean timedPain = condition.spendTimedPainTick();
+        boolean pain = BodyConditionRules.inPain(legs + arms + feet, body.health(BodyPart.ABDOMEN) <= 0, timedPain,
+                sedated);
         int painTicks = BodyConditionRules.painTicksAfter(condition.painTicks(), pain);
         condition.setPainTicks(painTicks);
         boolean tremor = BodyConditionRules.trembles(painTicks,

@@ -607,7 +607,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         KnightSwordClient.register();
         KnightDuelClient.register();
         dev.caecorthus.sparkdlc.client.role.killer.dominator.DominatorClientModule.register();
-        // 夏目安安: the hypnosis target-and-task menu receiver. / 夏目安安：催眠目标与任务选择器。
+        // 夏目安安: the Book Fangs Role Skill 2 handler (hypnosis instinct loss and HUD garble are NatsumeInstinctGateMixin,
+        // NatsumeGarbleMixin and NatsumeHudGarbleScopeMixin). / 夏目安安：书页尖牙的职业技能 2 处理器（被催眠时失去本能与
+        // HUD 乱码由 NatsumeInstinctGateMixin、NatsumeGarbleMixin 与 NatsumeHudGarbleScopeMixin 实现）。
         dev.caecorthus.sparkdlc.client.role.killer.natsume.NatsumeClientModule.register();
         dev.caecorthus.sparkdlc.client.role.killer.ninja.NinjaFocusHud.register();
         SaviorClient.register();
@@ -934,8 +936,8 @@ public final class SparkDLCClient implements ClientModInitializer {
                 } else if (role != null
                         && dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules.ROLE_ID
                                 .equals(role.identifier())) {
-                    // 夏目安安 (PR #194, fork order: right before Noa): the key asks the server for the target menu.
-                    // 夏目安安（PR #194，fork 中的顺序：紧挨诺亚之前）：按键向服务端请求目标菜单。
+                    // 夏目安安 (PR #194, fork order: right before Noa): hypnosis on the player under her crosshair.
+                    // 夏目安安（PR #194，fork 中的顺序：紧挨诺亚之前）：对准星下的玩家施放催眠。
                     dev.caecorthus.sparkdlc.client.role.killer.natsume.NatsumeClientModule.onAbilityKey(client);
                 } else if (dev.caecorthus.sparkdlc.role.killer.commander.CommanderRole.isCommander(role)) {
                     dev.caecorthus.sparkdlc.client.role.killer.commander.CommanderClient.requestMenu();
@@ -1224,6 +1226,12 @@ public final class SparkDLCClient implements ClientModInitializer {
         // The Fruit Vendor's banana peel is drawn as its item lying flat on the floor.
         // 水果贩的香蕉皮按物品平放在地上绘制。
         EntityRendererRegistry.register(SparkDlcEntities.bananaPeel(), BananaPeelRenderer::new);
+        // 夏目安安's book fang: the enchanting-table book rising from the floor and snapping shut.
+        // 夏目安安的书页尖牙：从地面升起并猛然合上的附魔台之书。
+        EntityRendererRegistry.register(SparkDlcEntities.natsumeBookFang(),
+                dev.caecorthus.sparkdlc.client.role.killer.natsume.NatsumeBookFangRenderer::new);
+        // 夏目安安's Mischief pencil: its 3D model and its killer-instinct outline. / 夏目安安的捣蛋鬼：3D 模型与杀手本能描边。
+        dev.caecorthus.sparkdlc.client.role.killer.natsume.NatsumeMischiefClient.register();
         // The thrown Shock Device renders its synced item stack like vanilla thrown items.
         // 投出的电击装置与原版投掷物一样渲染其同步的物品。
         EntityRendererRegistry.register(ControlExpertEntities.shockDevice(), FlyingItemEntityRenderer::new);

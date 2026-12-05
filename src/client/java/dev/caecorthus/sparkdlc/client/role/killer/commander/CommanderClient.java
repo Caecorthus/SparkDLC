@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.client.role.killer.commander;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
-import dev.caecorthus.sparkdlc.client.role.killer.natsume.NatsumeTargetButton;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.commander.CommanderPackets;
 import dev.caecorthus.sparkdlc.role.killer.commander.CommanderRole;
@@ -99,7 +98,7 @@ public final class CommanderClient {
                 var name = menu.names().get(i);
                 int x = left + (i - first) % columns * CELL;
                 int y = 30 + (i - first) / columns * CELL;
-                addDrawableChild(new NatsumeTargetButton(x, y, target, name, button -> {
+                addDrawableChild(new CommanderTargetButton(x, y, target, name, button -> {
                     ClientPlayNetworking.send(new CommanderPackets.Select(target, menu.token()));
                     close();
                 }));

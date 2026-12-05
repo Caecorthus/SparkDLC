@@ -44,7 +44,10 @@ public final class SeekerInstinctClientHooks {
 
     @Nullable
     private static GetInstinctHighlight.HighlightResult sparkdlc$deviceHighlight(Entity target) {
-        if (!(target instanceof SeekerDeviceEntity device) || !SparkDlcServerConnection.isConfirmedServer()) {
+        // A guest device of another feature is outlined by that feature, never as a Seeker device.
+        // 其他功能的访客设备由该功能自己描边，从不按搜寻者设备处理。
+        if (!(target instanceof SeekerDeviceEntity device) || device.isGuestDevice()
+                || !SparkDlcServerConnection.isConfirmedServer()) {
             return null;
         }
         // The Noose borrows the Seeker device base only to break like the car; its outline is not the Seeker's.

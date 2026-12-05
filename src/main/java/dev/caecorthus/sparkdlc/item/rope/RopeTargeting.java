@@ -71,7 +71,7 @@ public final class RopeTargeting {
 
     /**
      * Whether something other than the strangle itself holds, hides or controls {@code user}; checked at the start and
-     * again every tick of a running strangle, where it is the "stunned / feared / item-locked by Natsume / controlled"
+     * again every tick of a running strangle, where it is the "stunned / feared / hypnotised by Natsume / controlled"
      * interrupt. It reads the Taser stun and the Raven landing hold directly rather than
      * {@code ControlExpertStun.isStunned}, which also answers true for the Rope's own hold. The
      * {@code sparkdlc:engineer_stunned} lock
@@ -79,7 +79,7 @@ public final class RopeTargeting {
      * probe {@code RiftwalkerStatusProbes.isCaptureStunned}. The Taotie head daze ({@link TaotieHeadDaze#isDazed}) is
      * asked too since owner 2026-11-20 ("检查一下吧"): it had no seam the Rope could reach while the two lived in
      * different jars, so a strangler hit by a Taotie head now lets go like a Taser-stunned one.
-     * 是否有勒杀之外的机制持有、隐藏或控制着 {@code user}；开始时检查一次，勒杀进行中的每一刻再次检查，即「被眩晕 / 恐惧 / 夏目物品锁 / 控制」
+     * 是否有勒杀之外的机制持有、隐藏或控制着 {@code user}；开始时检查一次，勒杀进行中的每一刻再次检查，即「被眩晕 / 恐惧 / 被夏目催眠 / 控制」
      * 的打断条件。这里直接读取电击眩晕与黑羽鸦落地定身，而不读 {@code ControlExpertStun.isStunned}，后者对绳索自身的定身同样返回
      * true。{@code sparkdlc:engineer_stunned} 锁定（工程师捕捉装置与小丑时刻的全员定身共用该组件）通过已有的
      * 探针 {@code RiftwalkerStatusProbes.isCaptureStunned} 读取。自所有者 2026-11-20（「检查一下吧」）起也询问饕餮头颅眩晕

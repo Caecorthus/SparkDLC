@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.Mixin;
  * <p>Ordering: among {@code @WrapMethod}s the later-applied (higher-priority) mixin wraps outermost. Priority 2900 puts
  * this wrap outside every wrapper that runs the original under changed conditions or can answer by itself (USEC cloak,
  * the sabotage Blackout, Morphling corpse and Corrupt Cop at 1000, Perfumer 500, the Undercover arbiter 400, whose
- * thermal fallback colours players) and outside the other role veto (Fear 1500), and leaves the
+ * thermal fallback colours players) and outside the other role vetoes (Natsume 1000, Fear 1500), and leaves the
  * Black Raven veto (3000) outermost. This wrap only vetoes, so its order against the other veto-only wrappers never
  * changes the answer. Wathe's {@code hasOutline} and outline colour both ask this method, so no {@code hasOutline} veto
  * is added: what remains is vanilla GLOWING and other non-instinct outlines, which are not hers to hide.
@@ -33,7 +33,7 @@ import org.spongepowered.asm.mixin.Mixin;
  * 因此不调用 {@code original.call()} 直接返回 -1 会丢弃上述全部结果、所有事件结果以及 Wathe 自身的杀手与旁观默认逻辑。
  * <p>顺序：多个 {@code @WrapMethod} 之间，后应用（优先级更高）的 mixin 位于最外层。优先级 2900 使本包装位于所有“在改变的条件下
  * 运行原逻辑”或可自行作答的包装之外（USEC 隐蔽、破坏的熄灯、变形者尸体与黑警均为 1000、调香师 500、卧底裁决 400——其
- * 热成像兜底会给玩家上色），也位于其他职业否决（恐惧 1500）之外，并让黑羽鸦否决（3000）保持最外层。本包装
+ * 热成像兜底会给玩家上色），也位于其他职业否决（夏目 1000、恐惧 1500）之外，并让黑羽鸦否决（3000）保持最外层。本包装
  * 只会否决，因此与其他纯否决包装的先后不影响结果。Wathe 的 {@code hasOutline} 与描边颜色都调用本方法，所以不另加
  * {@code hasOutline} 否决：剩下的只有原版发光与其他非本能描边，那些不归她隐藏。{@code remap = false}：Wathe 不是原版类。
  */

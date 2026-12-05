@@ -19,6 +19,9 @@ import dev.caecorthus.sparkdlc.item.noose.NooseProjectileEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeBookFangEntity;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeMischiefPencilEntity;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeShopRules;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnGroup;
@@ -270,6 +273,8 @@ public final class SparkDlcEntities {
     public static final Identifier STATIC_ROPE_ID = SparkDLC.id("static_rope");
     public static final Identifier NOOSE_ID = NooseRules.ENTITY_ID;
     public static final Identifier NOOSE_PROJECTILE_ID = NooseRules.PROJECTILE_ENTITY_ID;
+    public static final Identifier NATSUME_BOOK_FANG_ID = SparkDLC.id("natsume_book_fang");
+    public static final Identifier NATSUME_MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
 
     private static EntityType<NinjaShurikenEntity> ninjaShuriken;
     private static EntityType<MagicianPlaybackEntity> magicianPlayback;
@@ -279,6 +284,8 @@ public final class SparkDlcEntities {
     private static EntityType<StaticRopeEntity> staticRope;
     private static EntityType<NooseEntity> noose;
     private static EntityType<NooseProjectileEntity> nooseProjectile;
+    private static EntityType<NatsumeBookFangEntity> natsumeBookFang;
+    private static EntityType<NatsumeMischiefPencilEntity> natsumeMischiefPencil;
     private static boolean roleEntitiesRegistered;
 
     public static synchronized void registerRoleEntities() {
@@ -413,6 +420,37 @@ public final class SparkDlcEntities {
                         .disableSummon()
                         .build(NOOSE_PROJECTILE_ID.toString())
         );
+        // 夏目安安's book fang (owner 2026-12-04), appended last. Presentation only like the vanilla evoker fang it
+        // copies (same box and tracking): the Book Fangs service decides the hits, so it lives about a second, is never
+        // saved and cannot be summoned.
+        // 夏目安安的书页尖牙（所有者 2026-12-04），追加在最后。与其仿照的原版唤魔者尖牙一样仅用于表现（相同的碰撞箱与追踪参数）：
+        // 命中由书页尖牙服务判定，因此只存在约一秒，从不存盘，也不可召唤。
+        natsumeBookFang = Registry.register(
+                Registries.ENTITY_TYPE,
+                NATSUME_BOOK_FANG_ID,
+                EntityType.Builder.<NatsumeBookFangEntity>create(NatsumeBookFangEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.5F, 0.8F)
+                        .maxTrackingRange(6)
+                        .trackingTickInterval(2)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(NATSUME_BOOK_FANG_ID.toString())
+        );
+        // 夏目安安's placed Mischief pencil (owner 2026-12-04), appended last. A Seeker-style guest device (same small
+        // box and tracking as the Seeker camera): it belongs to its round, so it is never saved and cannot be summoned.
+        // 夏目安安放置的捣蛋鬼铅笔（所有者 2026-12-04），追加在最后。搜查者式的客体装置（与搜查者摄像头相同的小碰撞箱与追踪参数）：
+        // 只属于其所在的对局，因此从不存盘，也不可召唤。
+        natsumeMischiefPencil = Registry.register(
+                Registries.ENTITY_TYPE,
+                NATSUME_MISCHIEF_PENCIL_ID,
+                EntityType.Builder.<NatsumeMischiefPencilEntity>create(NatsumeMischiefPencilEntity::new, SpawnGroup.MISC)
+                        .dimensions(NatsumeMischiefPencilEntity.SIZE, NatsumeMischiefPencilEntity.SIZE)
+                        .maxTrackingRange(8)
+                        .trackingTickInterval(20)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(NATSUME_MISCHIEF_PENCIL_ID.toString())
+        );
         roleEntitiesRegistered = true;
     }
 
@@ -468,5 +506,19 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return nooseProjectile;
+    }
+
+    public static EntityType<NatsumeBookFangEntity> natsumeBookFang() {
+        if (natsumeBookFang == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return natsumeBookFang;
+    }
+
+    public static EntityType<NatsumeMischiefPencilEntity> natsumeMischiefPencil() {
+        if (natsumeMischiefPencil == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return natsumeMischiefPencil;
     }
 }

@@ -1,0 +1,80 @@
+{
+  "credit": "Natsume Anan's Mischief pencil (generated); ProjectileModels contract: tip -Z, pivot (8, 8, 8)",
+  "textures": {"0": "sparkdlc:item/projectile/mischief_pencil", "particle": "sparkdlc:item/projectile/mischief_pencil"},
+  "elements": [
+    {
+      "name": "lead_tip",
+      "from": [7.5, 7.5, 0],
+      "to": [8.5, 8.5, 1.5],
+      "faces": {
+        "north": {"uv": [9, 0, 10, 1], "texture": "#0"},
+        "east": {"uv": [9, 0, 10, 8], "texture": "#0"},
+        "west": {"uv": [10, 0, 11, 8], "texture": "#0"},
+        "up": {"uv": [8, 0, 9, 8], "texture": "#0"},
+        "down": {"uv": [11, 0, 12, 8], "texture": "#0"}
+      }
+    },
+    {
+      "name": "cone_inner",
+      "from": [7, 7, 1.5],
+      "to": [9, 9, 3],
+      "faces": {
+        "north": {"uv": [5, 0, 6, 1], "texture": "#0"},
+        "east": {"uv": [5, 0, 6, 8], "texture": "#0"},
+        "west": {"uv": [6, 0, 7, 8], "texture": "#0"},
+        "up": {"uv": [4, 0, 5, 8], "texture": "#0"},
+        "down": {"uv": [7, 0, 8, 8], "texture": "#0"}
+      }
+    },
+    {
+      "name": "cone_outer",
+      "from": [6.5, 6.5, 3],
+      "to": [9.5, 9.5, 4.5],
+      "faces": {
+        "north": {"uv": [5, 0, 6, 1], "texture": "#0"},
+        "east": {"uv": [5, 0, 6, 8], "texture": "#0"},
+        "west": {"uv": [6, 0, 7, 8], "texture": "#0"},
+        "up": {"uv": [4, 0, 5, 8], "texture": "#0"},
+        "down": {"uv": [7, 0, 8, 8], "texture": "#0"}
+      }
+    },
+    {
+      "name": "shaft",
+      "from": [6, 6, 4.5],
+      "to": [10, 10, 13],
+      "faces": {
+        "north": {"uv": [5, 0, 6, 1], "texture": "#0"},
+        "east": {"uv": [1, 0, 2, 8], "texture": "#0"},
+        "west": {"uv": [2, 0, 3, 8], "texture": "#0"},
+        "up": {"uv": [0, 0, 1, 8], "texture": "#0"},
+        "down": {"uv": [3, 0, 4, 8], "texture": "#0"}
+      }
+    },
+    {
+      "name": "ferrule",
+      "from": [5.75, 5.75, 13],
+      "to": [10.25, 10.25, 14.5],
+      "faces": {
+        "north": {"uv": [13, 0, 14, 1], "texture": "#0"},
+        "east": {"uv": [13, 0, 14, 8], "texture": "#0"},
+        "south": {"uv": [14, 0, 15, 1], "texture": "#0"},
+        "west": {"uv": [14, 0, 15, 8], "texture": "#0"},
+        "up": {"uv": [12, 0, 13, 8], "texture": "#0"},
+        "down": {"uv": [15, 0, 16, 8], "texture": "#0"}
+      }
+    },
+    {
+      "name": "eraser",
+      "from": [6, 6, 14.5],
+      "to": [10, 10, 16],
+      "faces": {
+        "north": {"uv": [1, 8, 2, 9], "texture": "#0"},
+        "east": {"uv": [1, 8, 2, 16], "texture": "#0"},
+        "south": {"uv": [2, 8, 3, 9], "texture": "#0"},
+        "west": {"uv": [2, 8, 3, 16], "texture": "#0"},
+        "up": {"uv": [0, 8, 1, 16], "texture": "#0"},
+        "down": {"uv": [3, 8, 4, 16], "texture": "#0"}
+      }
+    }
+  ]
+}

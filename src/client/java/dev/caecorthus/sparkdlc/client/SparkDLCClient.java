@@ -312,6 +312,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // last so every earlier client listener keeps its place. / 任务导航（仅本人的路线引导）：按键、快照接收器、tick、
         // 粒子与 HUD，追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.navigation.TaskNavigationClient.register();
+        // Power ascender (the owner's own climbing on a static rope): clip receiver, connection edges, steering tick and
+        // the jump-key exemption, appended last so every earlier client listener keeps its place. / 动力爬绳器（本人沿
+        // 静力绳攀爬）：扣绳接收器、连接节点、驱动 tick 与跳跃键豁免，追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.item.staticrope.PowerAscenderClient.register();
     }
 
     /**
@@ -1233,6 +1237,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 现实稳定锚：由物品放置的静态 Blockbench 元素模型。
         EntityRendererRegistry.register(SparkDlcEntities.realityAnchor(),
                 dev.caecorthus.sparkdlc.client.render.entity.RealityAnchorEntityRenderer::new);
+        // Static rope: the thrown deployer in flight; once deployed, the planted device, the steel core and the rope.
+        // 包芯静力绳：飞行中的投出放置器；放置后为插下的装置、钢芯与绳索。
+        EntityRendererRegistry.register(SparkDlcEntities.staticRope(),
+                dev.caecorthus.sparkdlc.client.item.staticrope.StaticRopeEntityRenderer::new);
     }
 
     private static void registerGrandWitchCeremonialSwordBgm() {

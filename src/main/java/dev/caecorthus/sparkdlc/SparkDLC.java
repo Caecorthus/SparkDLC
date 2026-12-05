@@ -73,6 +73,7 @@ import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentServ
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.TraitGameHooks;
 import dev.caecorthus.sparkdlc.trait.registry.BuiltInTraits;
+import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService;
 import dev.caecorthus.sparkdlc.trait.replay.TraitReplayEvents;
 import dev.caecorthus.sparkdlc.trait.replay.TraitReplayTooltips;
 import dev.caecorthus.sparkdlc.util.hitscan.PlayerHitboxHistory;
@@ -164,6 +165,11 @@ public final class SparkDLC implements ModInitializer {
         // 任务导航（仅本人可见的路线引导）：其 tick、对局、玩家与方块更新监听器，追加在最后，所有更早的监听器位置不变；
         // 它不挂接任何先于它运行的东西。
         TaskNavigationService.register();
+        // Static rope gear (the killer and Impostor power ascender, the killer shop's rope deployer): its tick, round,
+        // reset and disconnect listeners, appended last for the same reason; it hooks nothing that runs before it.
+        // 静力绳装备（杀手与内鬼的动力爬绳器、杀手商店的包芯静力绳放置器）：其 tick、对局、重置与断线监听器，出于同样的原因
+        // 追加在最后；它不挂接任何先于它运行的东西。
+        StaticRopeService.register();
     }
 
     /**

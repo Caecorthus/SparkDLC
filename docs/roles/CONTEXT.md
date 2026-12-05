@@ -3043,6 +3043,39 @@ Current build baseline:
     `defense_vial.png` (`THIRD_PARTY_NOTICES.md`).
   - Knight duelists cannot drink it (not on `KnightDuelSeal`'s whitelist), nor can restricted Wraiths
     (`WraithParticipation` lets them use only food and cocktails).
+- `item/staticrope/` and `entity/StaticRopeEntity`: static rope gear for every killer and Impostor (owner 2026-12-04).
+  Numbers and pure geometry in `StaticRopeRules`, the server in `StaticRopeService`, the client in
+  `client/item/staticrope/` (`PowerAscenderClient`, `StaticRopeEntityRenderer`).
+  - Power Ascender (`sparkdlc:power_ascender`, 动力爬绳器): one free per round to every effective killer
+    (`SparkTraitsApi.isEffectiveKiller`: killers without Conscience, and Impostors), from `ON_FINISH_INITIALIZE` like
+    the Impostor pry tool; never sold. Held near a deployed rope (within 1.5 blocks of its axis), right-click clips the
+    holder on; right-click again lets go (10-tick exact debounce cooldown). The server keeps the clipped set and lets go
+    when the rope is gone, the ascender leaves both hands, the holder drifts over 3 blocks off the axis, or the
+    grappling hook's gates fail (`NinjaGrappleService.mayGrapple` / `isHeld`); it also keeps fall distance at zero and,
+    through `mixin/item/staticrope/ServerPlayNetworkHandlerStaticRopeMixin`, holds vanilla's floating-kick counter at
+    zero. The S2C `sparkdlc:static_rope_ascender` (rope entity id, -1 on release) goes to the holder only; its client
+    steers itself like the grappling hook pull (jump climbs 0.45, sneak descends 0.55 blocks per tick, otherwise it
+    hangs 0.45 blocks beside the axis; the feet stop 1 block under the rope top; letting go with jump held gives a hop
+    toward the core's anchor, not the look, onto the ledge). The client also lets go by itself and tells the server with
+    the C2S `sparkdlc:static_rope_release` (allowed in every locked state, like a cancel packet): jump still held at the
+    top pushes the player up (0.55) and toward the anchor, sneak still held on the ground or at the rope's end just lets
+    go. While clipped, the client writes a client-only cooldown on the ascender every tick so the hotbar overlay stays
+    full (a server cooldown would refuse the right-click that lets go).
+  - Static Rope Deployer (`sparkdlc:static_rope_deployer`, 包芯静力绳放置器): a 25-coin TOOL row (Charisma applies) appended
+    last to the final shop list (`FinalShopEntriesMixin`) of every killer by original role
+    (`FactionShopAccessRules.canUseKillerShop`, asked through `SparkFactionApi`) without Conscience and with an open
+    shop; Impostors do not get it. A shop that adds rows mid-round registers them with
+    `StaticRopeService.registerLateRows` and the row goes before them, so no index moves under an open shop screen
+    (Wathe buys by index): the Commander's grenade and psycho mode (`CommanderShop`). Right-click throws it (block-only
+    flight in a straight line, 3 blocks per tick, breaks after 1 s); where it lands a 1-block steel core grows out of
+    the face (a wall or ceiling: along the normal; a floor: back toward where it came from) and the rope hangs straight
+    down from the core's end to the first block in the way, at most 30 blocks. Sneak + right-click on a block plants the
+    core there and grows it one block forward along the user's horizontal facing (refused, deployer kept, on map walls
+    or when under 1 block of rope would hang). Planting is the item's own right click with its own ray to the block
+    under the crosshair, not `useOnBlock`, because vanilla refuses `useOnBlock` in adventure mode (Wathe rounds) for an
+    item without a "can place on" list. Invisible map walls take no core. A deployed rope lasts 30 s, then breaks with
+    the deployer's item particles along its length and the item-break sound; every rope is discarded at round start and
+    end. The entity is a plain, unsaved, unsummonable `Entity` placed at the rope top.
 - `role/civilian/noa/`: 城崎诺亚 Noa Jogasaki (`sparkdlc:noa`, color `0x9CC8FC`), contributed in PR #186 and
   reworked in review (owner answers 2026-11-04); every number lives in `NoaRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no

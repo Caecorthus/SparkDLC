@@ -615,7 +615,8 @@
     "role.neutral.stowaway.GameFunctionsStowawayRewardMixin",
     "navigation.TaskNavigationBlockUpdatesMixin",
     "navigation.TaskNavigationPoiUpdatesMixin",
-    "compat.noellesroles.NoellesNeutralMasterKeyRolesAccessor"
+    "compat.noellesroles.NoellesNeutralMasterKeyRolesAccessor",
+    "item.staticrope.ServerPlayNetworkHandlerStaticRopeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

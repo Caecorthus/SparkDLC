@@ -13,6 +13,7 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.item.m67.M67ShopService;
+import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeRules;
 import dev.caecorthus.sparkdlc.tablet.TabletAnonymousAliases;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
 import dev.caecorthus.sparkdlc.tablet.TabletChannel;
@@ -102,7 +103,9 @@ public final class CommanderGameTest implements FabricGameTest {
             var sixth = add(world, game, online, players, WatheRoles.CIVILIAN, anchor);
 
             var opening = ShopUtils.getShopEntriesForPlayer(commander);
-            test.assertEquals(4, opening.size(), "Commander has four opening shop entries");
+            // Four Commander rows and the static rope deployer every killer gets. / 四个指挥官条目与所有杀手都有的包芯静力绳放置器。
+            test.assertEquals(5, opening.size(), "Commander has five opening shop entries");
+            test.assertEquals(StaticRopeRules.SHOP_ENTRY_ID, opening.get(4).id(), "the rope deployer is the fifth row");
             test.assertEquals(200, find(opening, "revolver").price(), "opening revolver price");
             test.assertEquals(50, find(opening, "body_bag").price(), "opening body bag price");
             test.assertFalse(CommanderRole.mark(commander, first), "marks are locked at round start");
@@ -177,7 +180,7 @@ public final class CommanderGameTest implements FabricGameTest {
             var unlocked = ShopUtils.getShopEntriesForPlayer(commander);
             test.assertEquals(opening.stream().map(ShopEntry::id).toList(),
                     unlocked.subList(0, opening.size()).stream().map(ShopEntry::id).toList(), "normal shop indices stay stable");
-            test.assertEquals(6, unlocked.size(), "only grenade and psycho unlock");
+            test.assertEquals(7, unlocked.size(), "only grenade and psycho unlock");
             // The M67 exclusion hook keeps the M67 out although the grenade row is sellable.
             // M67 排除钩子使 M67 不出现，尽管手雷条目可购买。
             test.assertTrue(unlocked.stream().noneMatch(entry -> M67ShopService.ENTRY_ID.equals(entry.id())),

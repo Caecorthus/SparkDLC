@@ -29,6 +29,8 @@ import dev.caecorthus.sparkdlc.item.EmberSugarItem;
 import dev.caecorthus.sparkdlc.item.FlashlightItem;
 import dev.caecorthus.sparkdlc.item.GhostflameBittersItem;
 import dev.caecorthus.sparkdlc.item.ImpostorLockpickItem;
+import dev.caecorthus.sparkdlc.item.staticrope.PowerAscenderItem;
+import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeDeployerItem;
 import dev.caecorthus.sparkdlc.item.M67Item;
 import dev.caecorthus.sparkdlc.item.MagnifierItem;
 import dev.caecorthus.sparkdlc.item.MorphDeviceItem;
@@ -973,6 +975,10 @@ public final class SparkDlcItems {
     public static final Identifier PRO_MEDKIT_ID = SparkDLC.id(MedicalKind.PRO_MEDKIT.id());
     public static final Identifier FIELD_SURGERY_KIT_ID = SparkDLC.id(MedicalKind.FIELD_SURGERY_KIT.id());
     public static final Identifier PRO_SURGERY_KIT_ID = SparkDLC.id(MedicalKind.PRO_SURGERY_KIT.id());
+    /** 动力爬绳器: the killer and Impostor round-start kit item that clips onto a static rope. / 杀手与内鬼开局套件中扣在静力绳上的物品。 */
+    public static final Identifier POWER_ASCENDER_ID = SparkDLC.id("power_ascender");
+    /** 包芯静力绳放置器: the killer shop's static rope. / 杀手商店出售的包芯静力绳。 */
+    public static final Identifier STATIC_ROPE_DEPLOYER_ID = SparkDLC.id("static_rope_deployer");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1082,6 +1088,8 @@ public final class SparkDlcItems {
     private static Item proMedkit;
     private static Item fieldSurgeryKit;
     private static Item proSurgeryKit;
+    private static Item powerAscender;
+    private static Item staticRopeDeployer;
 
     private static boolean roleItemsRegistered;
 
@@ -1645,6 +1653,18 @@ public final class SparkDlcItems {
         // existing item and block so earlier raw ids keep their order.
         // 售货机（所有者 2026-12-01，供地图作者使用的方块及其方块实体类型），追加在所有既有物品与方块之后，保持既有 id 顺序不变。
         SparkDlcBlocks.registerVendingMachine();
+        // Static rope gear (owner 2026-12-04), appended last so every earlier raw id keeps its place.
+        // 静力绳装备（所有者 2026-12-04），追加在最后，既有物品的原始 id 不变。
+        powerAscender = Registry.register(
+                Registries.ITEM,
+                POWER_ASCENDER_ID,
+                new PowerAscenderItem(new Item.Settings().maxCount(1))
+        );
+        staticRopeDeployer = Registry.register(
+                Registries.ITEM,
+                STATIC_ROPE_DEPLOYER_ID,
+                new StaticRopeDeployerItem(new Item.Settings().maxCount(16))
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -2445,5 +2465,19 @@ public final class SparkDlcItems {
             case FIELD_SURGERY_KIT -> fieldSurgeryKit();
             case PRO_SURGERY_KIT -> proSurgeryKit();
         };
+    }
+
+    public static Item powerAscender() {
+        if (powerAscender == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return powerAscender;
+    }
+
+    public static Item staticRopeDeployer() {
+        if (staticRopeDeployer == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return staticRopeDeployer;
     }
 }

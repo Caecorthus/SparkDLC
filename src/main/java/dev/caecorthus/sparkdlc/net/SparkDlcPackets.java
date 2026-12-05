@@ -151,6 +151,9 @@ public final class SparkDlcPackets {
         // Task navigation: the owner's B toggle and the private route snapshot sent back only to that player.
         // 任务导航：本人的 B 键开关，以及只发回给该玩家的私有路线快照。
         TaskNavigationPackets.register();
+        // Static rope gear: the clip state sent only to the clipped player, and the release its client sends at either
+        // end of the climb. / 静力绳装备：只发给扣绳玩家本人的扣绳状态，以及其客户端在攀爬两端发出的松开包。
+        dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService.registerPayloads();
     }
 
     /** Civilian roles. / 平民职业。 */

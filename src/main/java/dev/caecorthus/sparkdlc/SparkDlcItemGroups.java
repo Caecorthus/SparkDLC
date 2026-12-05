@@ -236,6 +236,9 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.ninjaKnife(),
                 SparkDlcItems.ninjaShuriken(),
                 SparkDlcItems.ninjaGrapplingHook(),
+                // Static rope gear (every killer; the ascender also the Impostor) / 静力绳装备（所有杀手；爬绳器也给内鬼）
+                SparkDlcItems.powerAscender(),
+                SparkDlcItems.staticRopeDeployer(),
                 SparkDlcItems.poisonApple(),
                 SparkDlcItems.tofanaElixir(),
                 SparkDlcItems.witherGohei(),

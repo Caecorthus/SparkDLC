@@ -472,7 +472,8 @@
     "item.pistol.PistolRightClickMixin",
     "navigation.NavigationOutlineWorldRendererMixin",
     "hud.StatusEffectMoodleMixin",
-    "block.vending.VendingMachinePickMixin"
+    "block.vending.VendingMachinePickMixin",
+    "item.staticrope.PowerAscenderCooldownNumberMixin"
   ],
   "injectors": {
     "defaultRequire": 1

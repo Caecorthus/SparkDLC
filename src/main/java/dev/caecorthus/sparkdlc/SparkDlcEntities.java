@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.entity.NinjaShurikenEntity;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.entity.RealityAnchorEntity;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
+import dev.caecorthus.sparkdlc.entity.StaticRopeEntity;
 import dev.caecorthus.sparkdlc.entity.TaotieHeadEntity;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
@@ -263,12 +264,14 @@ public final class SparkDlcEntities {
     public static final Identifier NINJA_GRAPPLING_HOOK_ID = SparkDLC.id("ninja_grappling_hook");
     public static final Identifier SPHINX_HAO_FIST_ID = SphinxHaoRules.FIST_ENTITY_ID;
     public static final Identifier BANANA_PEEL_ID = SparkDLC.id("banana_peel");
+    public static final Identifier STATIC_ROPE_ID = SparkDLC.id("static_rope");
 
     private static EntityType<NinjaShurikenEntity> ninjaShuriken;
     private static EntityType<MagicianPlaybackEntity> magicianPlayback;
     private static EntityType<NinjaGrapplingHookEntity> ninjaGrapplingHook;
     private static EntityType<SphinxHaoFistEntity> sphinxHaoFist;
     private static EntityType<BananaPeelEntity> bananaPeel;
+    private static EntityType<StaticRopeEntity> staticRope;
     private static boolean roleEntitiesRegistered;
 
     public static synchronized void registerRoleEntities() {
@@ -354,6 +357,24 @@ public final class SparkDlcEntities {
                         .disableSaving()
                         .build(BANANA_PEEL_ID.toString())
         );
+        // The thrown or planted static rope (owner 2026-12-04), appended last so every earlier raw id keeps its place.
+        // A plain Entity like the grappling hook: it lives 30 s at most, so it is never saved; the long tracking range
+        // keeps a 30-block rope visible from the far end.
+        // 投出或插下的包芯静力绳（所有者 2026-12-04），追加在最后以保持既有 id。与钩爪一样是普通 Entity：最多存在 30 秒，
+        // 因此从不存盘；较大的追踪距离让 30 格长的绳子从另一端也看得见。
+        staticRope = Registry.register(
+                Registries.ENTITY_TYPE,
+                STATIC_ROPE_ID,
+                EntityType.Builder.<StaticRopeEntity>create(StaticRopeEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.25F, 0.25F)
+                        .maxTrackingRange(8)
+                        .trackingTickInterval(1)
+                        .disableSaving()
+                        // Only a used deployer owns a rope. / 只有使用过的放置器才产生绳索。
+                        .disableSummon()
+                        .makeFireImmune()
+                        .build(STATIC_ROPE_ID.toString())
+        );
         roleEntitiesRegistered = true;
     }
 
@@ -388,5 +409,12 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return bananaPeel;
+    }
+
+    public static EntityType<StaticRopeEntity> staticRope() {
+        if (staticRope == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return staticRope;
     }
 }

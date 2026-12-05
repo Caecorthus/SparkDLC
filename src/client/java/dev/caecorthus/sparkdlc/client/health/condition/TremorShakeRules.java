@@ -2,7 +2,8 @@ package dev.caecorthus.sparkdlc.client.health.condition;
 
 /**
  * Pure rules of the Tremor scope shake (owner 2026-12-01: 战栗 → 开镜时会小幅不规则抖动): while the local player has the
- * {@code sparkdlc:tremor} effect and looks through a scope, the view shakes a little and irregularly. Each axis is a
+ * {@code sparkdlc:tremor} effect and looks through a scope, or aims down the sights of a TACZ gun (owner 2026-12-05:
+ * 颤栗会导致使用 TACZ 枪械瞄准时抖动; {@link #magnificationFovMultiplier}), the view shakes a little and irregularly. Each axis is a
  * sum of three sines with incommensurate frequencies (so the pattern never visibly repeats) and weights that add up
  * to 1, so an axis never exceeds its amplitude: a slow drift, a wobble and a fast jitter of several hertz, the jitter
  * weighted enough to read as a shake rather than a drift.
@@ -15,7 +16,8 @@ package dev.caecorthus.sparkdlc.client.health.condition;
  * zoom and is not scaled. Vanilla's Distortion Effects slider does not reduce it (owner 2026-12-05). Visual only,
  * like the USEC bolt sway: the player's rotation, the crosshair ray and every server check are untouched.
  * 战栗开镜抖动的纯规则（所有者 2026-12-01：战栗 → 开镜时会小幅不规则抖动）：本地玩家带有 {@code sparkdlc:tremor} 效果并通过
- * 瞄准镜观察时，视角会小幅、不规则地抖动。每个轴是三个频率互不可公度的正弦之和（图案不会明显重复），权重之和为 1，因此任何轴都
+ * 瞄准镜观察，或用 TACZ 枪械举枪瞄准（所有者 2026-12-05：颤栗会导致使用 TACZ 枪械瞄准时抖动；{@link #magnificationFovMultiplier}）
+ * 时，视角会小幅、不规则地抖动。每个轴是三个频率互不可公度的正弦之和（图案不会明显重复），权重之和为 1，因此任何轴都
  * 不会超过其幅度：慢漂移、中速晃动与每秒数次的快速抖动，快速抖动的权重足够大，看起来是抖而不是飘。
  * <p>
  * 偏航与俯仰幅度是表观幅度：透过瞄准镜看到的画面中的角度，在任何倍率下占画面的比例相同。加到视角上的角度为它乘以瞄准镜的
@@ -35,9 +37,9 @@ public final class TremorShakeRules {
     public static final double PITCH_AMPLITUDE_DEGREES = 4.0;
     /** Peak roll, degrees (&gt; 0 rolls the camera clockwise). / 滚转峰值（度，&gt; 0 镜头顺时针滚转）。 */
     public static final double ROLL_AMPLITUDE_DEGREES = 0.6;
-    /** Envelope rise when scoping in with Tremor, ticks. / 带战栗开镜时包络的上升时间（tick）。 */
+    /** Envelope rise when scoping in or aiming with Tremor, ticks. / 带战栗开镜或瞄准时包络的上升时间（tick）。 */
     public static final int FADE_IN_TICKS = 4;
-    /** Envelope fall when the scope or Tremor ends, ticks. / 开镜或战栗结束时包络的下降时间（tick）。 */
+    /** Envelope fall when the scope, the aim or Tremor ends, ticks. / 开镜、瞄准或战栗结束时包络的下降时间（tick）。 */
     public static final int FADE_OUT_TICKS = 6;
 
     /** Weights of the slow drift, the middle wobble and the fast jitter; they add up to 1. / 慢漂移、中速晃动与快速抖动的权重，总和为 1。 */
@@ -68,6 +70,20 @@ public final class TremorShakeRules {
                 (float) (YAW_AMPLITUDE_DEGREES * zoom * axis(seconds, YAW_HZ, YAW_PHASE)),
                 (float) (PITCH_AMPLITUDE_DEGREES * zoom * axis(seconds, PITCH_HZ, PITCH_PHASE)),
                 (float) (ROLL_AMPLITUDE_DEGREES * axis(seconds, ROLL_HZ, ROLL_PHASE)));
+    }
+
+    /**
+     * The FOV multiplier that stands for a sight of the given magnification (TACZ's aiming zoom: 1 = iron sights
+     * without zoom, 4 = a 4x scope), for {@link #shake(double, float)}: {@code 1 / magnification}, since a view
+     * rotation looks that many times larger through the sight. A magnification below 1 or not a number counts as 1.
+     * 与给定倍率的瞄具（TACZ 的瞄准倍率：1 = 不放大的机瞄，4 = 4 倍镜）相当的 FOV 乘数，供 {@link #shake(double, float)}
+     * 使用：{@code 1 / 倍率}，因为视角旋转透过瞄具看起来会被放大这么多倍。倍率小于 1 或不是数值时按 1 计。
+     */
+    public static float magnificationFovMultiplier(float magnification) {
+        if (!Float.isFinite(magnification) || magnification <= 1.0F) {
+            return 1.0F;
+        }
+        return 1.0F / magnification;
     }
 
     /** One axis in [-1, 1]. / 单个轴，取值 [-1, 1]。 */

@@ -3939,7 +3939,7 @@ Current build baseline:
     `bear.rys_t.visor_hit` at the helmet (volume 1.5 ≈ 24 blocks) with crit sparks (+ glass shards); S2C
     `sparkdlc:bear_rys_t_ricochet` (`RysTRicochetS2CPayload`: unit direction toward the origin or zero, glass flag)
     to the wearer only, which runs `RysTDazeClient`: a camera-only jolt away from the shot
-    (`client/mixin/role/civilian/bear/RicochetDazeCameraMixin`, `tiltViewWhenHurt` RETURN) and a fading double-vision ghost of the
+    (`client/mixin/role/civilian/bear/RicochetDazeCameraMixin`, a `@WrapOperation` of vanilla's two `tiltViewWhenHurt` calls, appended after each: TACZ cancels that method at HEAD for 0.5 s after a bullet hit, which skips RETURN injectors) and a fading double-vision ghost of the
     world frame only (`RicochetDazeHudMixin`, `InGameHud.render` HEAD priority 900, before the default-1000
     `RysTVisorHudMixin`, so the visor frame and cracks stay crisp over it, all under the HUD and the TAIL Holy Flash;
     `RysTDazeGhostRenderer`, disables itself on any GL error), both scaled by vanilla Distortion Effects, no flash; listener-relative tinnitus
@@ -4196,7 +4196,7 @@ Current build baseline:
   - Fire input (`UsecFireInput`, `UsecFireLatch`; `client/mixin/role/civilian/usec/UsecRifleInputMixin` copies the launcher seam): a
     fresh attack press with the rifle in the main hand sends `sparkdlc:fire_usec_rifle` with the press-time aim,
     scoped or from the hip. Attacking and mining are swallowed, and held keys never fire. The recoil kick is camera-only
-    (`UsecRecoil`, `UsecRecoilCameraMixin` at every return of `GameRenderer.tiltViewWhenHurt`).
+    (`UsecRecoil`, `UsecRecoilCameraMixin` right after each of vanilla's two `GameRenderer.tiltViewWhenHurt` calls, in `renderWorld` and `renderHand`, a `@WrapOperation` so that a HEAD cancel of that method by TACZ does not skip it).
     Hip-fire gaps (2026-10-09): on macOS `UsecMacControlClickMixin` keeps a Ctrl + left press with the rifle (no
     screen) a left press, uncounted (releases stay vanilla's), and `requestFire` first flushes a same-tick hotbar slot,
     as `interactItem` does for Wathe's revolver. Both run on the neutral seams shared with the launcher and the Death Ray
@@ -4385,8 +4385,8 @@ Current build baseline:
     Blind echolocation (its `hasOutline` veto already hides every outline), Seeker cameras, and name tags.
   - Bolt sway (owner, 2026-10-08; pure `UsecBoltSway`, wiring `UsecBoltSwayClient`): while scoped with the AXMC, the
     bolt cycle after a shot shakes the view in step with `item.usec_rifle.bolt`. Visual only, like the recoil kick:
-    `client/mixin/role/civilian/usec/UsecBoltSwayCameraMixin` appends yaw/pitch/roll at every return of
-    `GameRenderer.tiltViewWhenHurt`, on top of the hurt tilt, the recoil kick, bobbing and FOV changes; the PiP lens
+    `client/mixin/role/civilian/usec/UsecBoltSwayCameraMixin` appends yaw/pitch/roll right after each of vanilla's two
+    `GameRenderer.tiltViewWhenHurt` calls (a `@WrapOperation`, like the recoil kick), on top of the hurt tilt, the recoil kick, bobbing and FOV changes; the PiP lens
     pass reuses that main projection, so the lens shows the same rotation magnified. Trigger: `UsecFireInput` reports
     each sent request (`UsecBoltSwayClient.onShotSent`), which arms a 20-tick pending window only when the synced state
     chambers a new round (`UsecBoltSway.chambersRound`, i.e. `UsecFireRules.cycle(...).chambered()`, the server's

@@ -145,6 +145,10 @@ public final class SparkDLC implements ModInitializer {
         // 任务导航（仅本人可见的路线引导）：其 tick、对局、玩家与方块更新监听器，追加在最后，所有更早的监听器位置不变；
         // 它不挂接任何先于它运行的东西。
         TaskNavigationService.register();
+        // Round-start map briefing: one ON_FINISH_INITIALIZE listener, appended after task navigation so every earlier
+        // listener keeps its place; it reads the round once and changes nothing.
+        // 开局地图简报：一个 ON_FINISH_INITIALIZE 监听器，追加在任务导航之后，所有更早的监听器位置不变；
+        // 它只读取一次对局，不做任何改动。
         dev.caecorthus.sparkdlc.mapintro.MapIntroService.register();
     }
 

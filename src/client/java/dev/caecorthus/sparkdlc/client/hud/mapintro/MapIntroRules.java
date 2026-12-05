@@ -5,7 +5,10 @@ public final class MapIntroRules {
     public static final int BLOCK_COUNT = 4;
     public static final int BLOCK_STAGGER_TICKS = 8;
     public static final int BLOCK_FADE_TICKS = 10;
-    /** Seven seconds before the common fade-out; clears before the existing role card rises. */
+    /**
+     * Seven seconds before the common fade-out; clears before the existing role card rises.
+     * 共同淡出前停留七秒；在现有身份卡升起之前消失。
+     */
     public static final int HOLD_TICKS = 140;
     public static final int EXIT_FADE_TICKS = 20;
     public static final int END_TICKS = HOLD_TICKS + EXIT_FADE_TICKS;

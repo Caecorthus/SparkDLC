@@ -81,10 +81,10 @@ marked attacker's next lethal hit spends the mark and drops them into 10 s of fe
 shows a civilian and an ordinary death. Its secondary key ferries a real corpse that died within 60 s, within 4 blocks
 and in sight, for 50 gold and a 怜悯 mark (pale blue); a ferried body that is later bagged or eaten pays a second share
 and marks whoever took it. A controlled Charon (stun, Fear, daze, Rift Gate) uses neither key, and a Knight duel blocks
-the pardon. Its shop sells a 25 gold crowbar and, for 250 gold, the Soul Moment: the ferried dead are first asked
-whether they want to come back, and of those who accept, up to one per 6 players comes back beside the Charon as a
-Lost Soul (`sparkdlc:lost_soul`, 迷失的灵魂, never drawn) in soul-fire particles, with an empty derringer (reloads on
-a kill), a crowbar and a knife; nothing is charged if nobody accepts. The lights of the Charon's carriage go out for
+the pardon. Its shop sells a 25 gold crowbar and, for 250 gold, the Soul Moment: the ferried dead whose ferried body is
+still on the field are first asked whether they want to come back, and of those who accept, up to one per 6 players
+comes back beside the Charon as a Lost Soul (`sparkdlc:lost_soul`, 迷失的灵魂, never drawn) in soul-fire particles,
+with an empty derringer (reloads on a kill), a crowbar and a knife; nothing is charged if nobody accepts. The lights of the Charon's carriage go out for
 3 s, the Charon and the souls see in the dark for the whole moment, and no instinct outlines a Lost Soul. The moment blocks every faction win until no player outside
 it is alive, the Charon and the souls die together, and a round whose train clock runs out settles normally.
 It also adds the Insider, a Team Jiahao member dealt beside the NoellesRoles Corrupt Cop when Team Jiahao is the
@@ -1859,8 +1859,9 @@ Current build baseline:
   never drawn; only the Soul Moment assigns it). Both register right before the Insider; in the assassin-guess order the
   Lost Soul follows the Charon. Rules and the side-safe predicate (`FerrymanRules`, `FerrymanParticipation`); the
   owner-only `sparkdlc:ferryman` player component (`FerrymanPlayerComponent`: pardon and ferry cooldowns, which the
-  owner's client counts down locally, the server-only pending window and pending 瞥视 mark, and the 瞥视 and 怜悯 id
-  sets; `RoleAssigned` and
+  owner's client counts down locally, the server-only pending window and pending 瞥视 mark, the 瞥视 id set and the 怜悯
+  marks, which map each dead player to the body entity that was ferried, the body id staying on the server (the owner's
+  client receives only the dead players, so the sync format is unchanged); `RoleAssigned` and
   `ResetPlayer` give a Charon the 60 s round-start pardon cooldown) and the server-only `sparkdlc:ferryman_feign`
   component (`FerrymanFeignComponent`).
   - Pardon (`FerrymanPardonService.answer`, the immunity `sparkdlc:charon_pardon` of the attack core, tenth in
@@ -1886,6 +1887,16 @@ Current build baseline:
     only while the Charon is still playing and alive, in either mode as an ordinary kill call through
     `AttackScope.replayHeld`, which asks only the protections after the pardon (no protection answers one attack
     twice); any committed death of the Charon (`KillPlayer.AFTER`) closes the window.
+    Three cues carry the pardon to the Charon's ears (owner 2026-12-06): `sparkdlc:entity.warden.heartbeat` when
+    the window opens, `sparkdlc:item.shield.block` when a press refuses the held death, and
+    `sparkdlc:role.ferryman.pardon_failed` (vanilla redstone-torch burnout) for a whiff and for a lapsed window (duller);
+    each is played to him alone through `ServerPlayerEntity#playSoundToPlayer` plus a quieter copy to everyone nearby, and
+    all three are vanilla-event aliases in `assets/sparkdlc/sounds.json`, so re-voicing them is a resource change. They
+    and the feign heartbeat below form the `ferryman_pardon` event volume group (`EventSoundGroup.FERRYMAN_PARDON`, one
+    row under the neutral roles of the audio page).
+  - A destroyed ferried body is reported by Wathe's own body bag (`BodyBagItemFerrymanFeignMixin`), the Vulture
+    (`FerrymanFeignService#onBodyDevoured`) and the coroner's bag (`CoronerBodyBagItem`, owner 2026-12-06, which pays the
+    second share and marks the bagger exactly as the vanilla bag does).
   - Feign (`FerrymanFeignService`, 10 s; `FerrymanRules.canFeign` copies the Fiend's start gate: ACTIVE round,
     attacker playing and alive in the world, not already feigning, not swallowed, not in a Rift session, Kidnapper
     control, Raven Form or Seeker session): the attacker becomes a living spectator pinned to a fake corpse at its feet
@@ -1902,7 +1913,9 @@ Current build baseline:
     that eats the fake corpse (`NoellesVultureFerrymanFakeBodyMixin`, after the eat receiver's `recordSkillUse`) kills
     the feigner with `sparkdlc:ferryman_feign` (forced, no body, registered SparkTraits-terminal at server start); the
     fake corpse itself never shows that reason. A real death, round reset or disconnect mid-feign drops the corpse (a
-    disconnect gets the player up first).
+    disconnect gets the player up first). For the whole feign the feigning player hears `sparkdlc:entity.warden.heartbeat`
+    every `FerrymanRules.FEIGN_HEARTBEAT_INTERVAL_TICKS` (30 ticks, owner 2026-12-06), played to them alone and cut with a
+    `StopSoundS2CPacket` the moment the feign ends; it belongs to the `ferryman_pardon` volume group.
   - Ferry (`FerrymanFerryService`, secondary key, `net/FerrymanFerryC2SPayload` carrying the body's entity id): an
     active, non-spectator, unswallowed Charon off its 5 s ferry cooldown, and a real corpse whose owner Wathe holds dead
     (a Charon feign, Fiend, Magician decoy or SparkTraits fake body is refused like an untargetable one), passing
@@ -1914,8 +1927,12 @@ Current build baseline:
     `ShopPurchase.BEFORE`, see the consent step below; its description is two LORE lines, `shop.sparkdlc.ferryman.moment.description` and
     `.description.line2`, because vanilla tooltips never wrap and one line overflowed 1080p at the default GUI scale).
   - Soul Moment (`FerrymanMomentWorldComponent` + `FerrymanMomentRules` + `FerrymanMomentService` +
-    `FerrymanWinService`): eligible souls are online ferried participants Wathe holds dead that are not a Charon, whose
-    death no pending SparkTraits Last Stand holds, and that are not an active Wraith. Consent step (PR #33): the
+    `FerrymanWinService`): eligible souls are online ferried participants Wathe holds dead whose ferried body is still
+    on the field (`FerrymanBodies.isFerriedBodyOnField`, owner 2026-12-06, "设定上应该是存在于场上且被摆渡的尸体才能复活":
+    the 怜悯 mark records that corpse by entity id and owner, a bagged, eaten, revived-away or discarded body drops the
+    mark and its soul with it, and both the offer and the raising ask again, so a body destroyed between the answer and
+    the purchase refuses the purchase), that are not a Charon, whose death no pending SparkTraits Last Stand holds, and
+    that are not an active Wraith. Consent step (PR #33): the
     Charon's click, checked for an active Charon, no running moment and enough gold, sends every eligible soul a
     revival offer (`round.revive.RevivalOffers`, 15 s; one per world at a time) and is denied with
     `message.sparkdlc.revive_offer.pending`, so no gold or stock is spent. Once as many as the soul target have

@@ -878,5 +878,31 @@
         "attenuation_distance": 8
       }
     ]
+  },
+  "entity.warden.heartbeat": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.warden.heartbeat",
+        "type": "event"
+      }
+    ]
+  },
+  "item.shield.block": {
+    "sounds": [
+      {
+        "name": "minecraft:item.shield.block",
+        "type": "event"
+      }
+    ]
+  },
+  "role.ferryman.pardon_failed": {
+    "sounds": [
+      {
+        "name": "minecraft:block.redstone_torch.burnout",
+        "type": "event",
+        "volume": 0.5,
+        "pitch": 1.4
+      }
+    ]
   }
 }

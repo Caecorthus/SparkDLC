@@ -539,6 +539,14 @@ final class EventSoundCatalog {
                         resourceIds("sparkdlc",
                                 "player/stowaway_whistle"
                         )
+                ),
+                group(EventSoundGroup.FERRYMAN_PARDON,
+                        eventIds("sparkdlc",
+                                "entity.warden.heartbeat",
+                                "item.shield.block",
+                                "role.ferryman.pardon_failed"
+                        ),
+                        resourceIds("sparkdlc")
                 )
         ));
     }

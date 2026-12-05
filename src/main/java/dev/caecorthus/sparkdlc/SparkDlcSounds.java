@@ -85,6 +85,23 @@ public final class SparkDlcSounds {
     public static final SoundEvent CIRCUIT_BREAKER_RESTORE = ROLE_KIT_REGISTRAR.create("block.circuit_breaker.restore");
     public static final SoundEvent SABOTAGE_READY = ROLE_KIT_REGISTRAR.create("ui.sabotage.ready");
 
+    // ---------------------------------------------------------------------------------------------------------------
+    // Charon pardon cues (owner 2026-12-06) / 卡戎宽恕提示音（所有者 2026-12-06）
+    // ---------------------------------------------------------------------------------------------------------------
+    /*
+     * Three cues the Charon hears for the pardon: a heartbeat when the window opens, the shield taking the hit when the
+     * key refuses the held death, and a redstone-torch burnout when there was nothing to refuse (a whiff) or the window
+     * ran out. The heartbeat also beats for a player feigning death before the Charon. All three ids are aliases of
+     * vanilla events in sounds.json, so re-voicing them later is a resource change.
+     * 卡戎在宽恕上听到的三条提示：窗口开启时的心跳、按键拒绝被扣住的死亡时的盾牌格挡、没有可拒绝之物（空放）或窗口
+     * 过期时的红石火把熄灭声。心跳也给在卡戎面前假死的玩家播放。三个 id 都是 sounds.json 里指向原版事件的别名，日后换
+     * 音色属于资源改动。
+     */
+    public static final SoundEvent FERRYMAN_PARDON_OPEN = ROLE_KIT_REGISTRAR.create("entity.warden.heartbeat");
+    public static final SoundEvent FERRYMAN_PARDON_BLOCKED = ROLE_KIT_REGISTRAR.create("item.shield.block");
+    /** The failure cue: a press with nothing to refuse, or a window that ran out. / 失败提示：空放，或窗口过期。 */
+    public static final SoundEvent FERRYMAN_PARDON_FAILED = ROLE_KIT_REGISTRAR.create("role.ferryman.pardon_failed");
+
     /**
      * Party Animal's Partygoer, clips picked by the owner (2026-10-21): spawn, grab, killed, gave up (vanish) and rage.
      * The ids double as StopSound targets so a new clip cuts the previous one.

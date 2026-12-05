@@ -14,7 +14,10 @@ import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -38,7 +41,13 @@ public final class FerrymanPlayerComponent implements AutoSyncedComponent, Clien
 
     private final PlayerEntity player;
     private final Set<UUID> gazeTargets = new LinkedHashSet<>();
-    private final Set<UUID> ferriedBodies = new LinkedHashSet<>();
+    /**
+     * The bodies already ferried (怜悯), keyed by the dead player and holding the body entity the Charon actually
+     * ferried. Only the server reads the value; the client receives the keys and renders the marks from them.
+     * 已摆渡的遗体（怜悯），以死者为键、存下卡戎真正摆渡过的那具尸体实体。只有服务端读取值；客户端收到的是键，并据此渲染
+     * 标记。
+     */
+    private final Map<UUID, UUID> ferriedBodies = new LinkedHashMap<>();
 
     private int cooldownTicks;
     /** Owner's local copy of the remaining ticks, decremented every client tick for the HUD. / 拥有者本地倒计时，供 HUD 使用。 */
@@ -221,11 +230,16 @@ public final class FerrymanPlayerComponent implements AutoSyncedComponent, Clien
     }
 
     public boolean hasFerried(UUID bodyOwner) {
-        return ferriedBodies.contains(bodyOwner);
+        return ferriedBodies.containsKey(bodyOwner);
     }
 
-    public boolean addFerried(UUID bodyOwner) {
-        if (!ferriedBodies.add(bodyOwner)) {
+    /**
+     * Server: records the body the Charon just ferried. A body already ferried keeps its first record, so one payment
+     * never rewrites which corpse the mark stands for.
+     * 服务端：记下卡戎刚刚摆渡的那具遗体。已记录过的遗体保留第一次的记录，一次付款不会改写标记所指的尸体。
+     */
+    public boolean addFerried(UUID bodyOwner, UUID bodyEntity) {
+        if (ferriedBodies.putIfAbsent(bodyOwner, bodyEntity) != null) {
             return false;
         }
         syncOwner();
@@ -234,15 +248,21 @@ public final class FerrymanPlayerComponent implements AutoSyncedComponent, Clien
 
     /** Server: drops one 怜悯 mark once its body is gone (paid or not). / 服务端：遗体消失后移除对应「怜悯」标记。 */
     public boolean removeFerried(UUID bodyOwner) {
-        if (!ferriedBodies.remove(bodyOwner)) {
+        if (ferriedBodies.remove(bodyOwner) == null) {
             return false;
         }
         syncOwner();
         return true;
     }
 
-    public Set<UUID> ferriedBodies() {
-        return Set.copyOf(ferriedBodies);
+    /** Server: the corpse this mark stands for; null when there is no such mark. / 服务端：该标记所指的那具遗体；没有标记时为 null。 */
+    public @Nullable UUID ferriedBody(UUID bodyOwner) {
+        return ferriedBodies.get(bodyOwner);
+    }
+
+    /** Every dead player holding a 怜悯 mark, as a copy. / 持有「怜悯」标记的全部死者（副本）。 */
+    public List<UUID> ferriedOwners() {
+        return List.copyOf(ferriedBodies.keySet());
     }
 
     /**
@@ -267,9 +287,15 @@ public final class FerrymanPlayerComponent implements AutoSyncedComponent, Clien
     // ---- Sync / 同步 ----
 
     public void syncOwner() {
-        if (!player.getWorld().isClient) {
-            KEY.sync(player);
+        if (player.getWorld().isClient) {
+            return;
         }
+        // A player without a connection has nobody to receive the packet.
+        // 没有连接的玩家没人能接收这个数据包。
+        if (player instanceof ServerPlayerEntity server && server.networkHandler == null) {
+            return;
+        }
+        KEY.sync(player);
     }
 
     @Override
@@ -286,7 +312,7 @@ public final class FerrymanPlayerComponent implements AutoSyncedComponent, Clien
             buf.writeUuid(target);
         }
         buf.writeVarInt(ferriedBodies.size());
-        for (UUID body : ferriedBodies) {
+        for (UUID body : ferriedBodies.keySet()) {
             buf.writeUuid(body);
         }
     }
@@ -305,7 +331,11 @@ public final class FerrymanPlayerComponent implements AutoSyncedComponent, Clien
         int bodyCount = buf.readVarInt();
         ferriedBodies.clear();
         for (int i = 0; i < bodyCount; i++) {
-            ferriedBodies.add(buf.readUuid());
+            // The wire carries dead players only: the corpse id never leaves the server, so the client stores the owner
+            // as the value and never reads it.
+            // 线路只传死者：尸体 id 不出服务端，因此客户端把死者自己当作值存下、且从不读取它。
+            UUID owner = buf.readUuid();
+            ferriedBodies.put(owner, owner);
         }
     }
 

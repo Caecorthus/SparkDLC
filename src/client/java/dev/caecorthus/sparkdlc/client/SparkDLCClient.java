@@ -328,6 +328,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // loaded and appended last so every earlier client listener keeps its place. / TACZ Refabricated（可选）：
         // 从它的趴下姿态起身的两条出路，仅在加载了它时注册，追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.compat.tacz.TaczCrawl.register();
+        // TACZ's unload and config keys default to Alt+R / Alt+T as upstream (key combinations); registers no listener.
+        // TACZ 的卸弹键与配置键默认是与上游相同的 Alt+R / Alt+T（组合键）；不注册任何监听器。
+        dev.caecorthus.sparkdlc.client.compat.tacz.TaczSharedKeys.registerDefaultCombos();
     }
 
     /**

@@ -27,6 +27,7 @@ import java.util.List;
  *
  * <p>Cases: the left button fires one round and also holds the vanilla attack key; the right button aims and also
  * holds the vanilla use key; a plain R reloads from the magazine in the inventory (it used to unload the gun);
+ * Alt+R, the unload key's default key combination, empties the gun into the inventory, and a plain R loads it again;
  * releasing the crawl key stands the player up; with toggle crawl the jump key stands the player up without a jump;
  * a plain T opens no screen. TACZ only listens while the window has focus and holds the mouse, so the window must
  * stay in front for the run. The game closes itself; the exit code is non-zero when a case failed.</p>
@@ -37,8 +38,9 @@ import java.util.List;
  * 沙盒对局是一局进行中的 Wathe 对局，地图没有跳跃规则，因此禁止跳跃——正是下面各用例所针对的对局。
  *
  * <p>用例：左键射出一发子弹，同时原版攻击键也被按住；右键瞄准，同时原版使用键也被按住；单按 R 用背包里的弹药换弹（以前会变成
- * 卸弹）；松开趴下键玩家起身；切换式趴下时跳跃键让玩家起身但不会跳起；单按 T 不打开任何界面。TACZ 只在窗口拥有焦点并捕获鼠标时
- * 响应，所以运行期间窗口必须保持在最前。游戏会自行关闭；有用例失败时退出码非零。</p>
+ * 卸弹）；Alt+R（卸弹键的默认组合键）把枪里的弹药退回背包，再单按 R 重新装上；松开趴下键玩家起身；切换式趴下时跳跃键让玩家起身
+ * 但不会跳起；单按 T 不打开任何界面。TACZ 只在窗口拥有焦点并捕获鼠标时响应，所以运行期间窗口必须保持在最前。游戏会自行关闭；
+ * 有用例失败时退出码非零。</p>
  */
 final class TaczSandboxCheck {
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
@@ -59,6 +61,7 @@ final class TaczSandboxCheck {
     private int wait;
     private int gunAmmoBefore;
     private int spareAmmoBefore;
+    private int spareAmmoLoaded;
     private double standingY;
     /** What a person did to the run, or {@code null}. / 有人对本次运行做了什么；没有则为 {@code null}。 */
     private String touchedBy;
@@ -149,6 +152,31 @@ final class TaczSandboxCheck {
                     + " spare rounds, expected " + (spareAmmoBefore - 1));
         });
 
+        // Alt+R: the unload key's key combination empties the gun into the inventory. The modifier is followed from
+        // the key events, so the fed Alt counts. / Alt+R：卸弹键的组合键把枪里的弹药退回背包。修饰键状态取自按键事件，
+        // 因此送入的 Alt 有效。
+        step(5, () -> {
+            spareAmmoLoaded = spareAmmo();
+            key(GLFW.GLFW_KEY_LEFT_ALT, true);
+            key(GLFW.GLFW_KEY_R, true);
+        });
+        step(2, () -> {
+            key(GLFW.GLFW_KEY_R, false);
+            key(GLFW.GLFW_KEY_LEFT_ALT, false);
+        });
+        step(30, () -> {
+            expect(gunAmmo() == 0, "after Alt+R the gun still holds " + gunAmmo() + " rounds, expected 0");
+            expect(spareAmmo() > spareAmmoLoaded, "after Alt+R the inventory holds " + spareAmmo()
+                    + " spare rounds, expected more than " + spareAmmoLoaded);
+        });
+        // A plain R loads it again; the closing check counts from here. / 再单按 R 重新装弹；收尾检查从这里算起。
+        step(5, () -> key(GLFW.GLFW_KEY_R, true));
+        step(2, () -> key(GLFW.GLFW_KEY_R, false));
+        step(100, () -> {
+            expect(gunAmmo() >= gunAmmoBefore - 1, "after unloading, a plain R loaded " + gunAmmo() + " rounds");
+            gunAmmoBefore = gunAmmo();
+        });
+
         // The premise of the prone cases: this round forbids jumping. / 趴下用例的前提：本局禁止跳跃。
         step(5, () -> {
             standingY = client.player.getY();
@@ -183,7 +211,7 @@ final class TaczSandboxCheck {
             holdToCrawl(true);
         });
 
-        // A plain T: TACZ's config screen takes Alt. / 单按 T：TACZ 的配置界面需要 Alt。
+        // A plain T: TACZ's config screen is Alt+T. / 单按 T：TACZ 的配置界面是 Alt+T。
         step(5, () -> key(GLFW.GLFW_KEY_T, true));
         step(2, () -> key(GLFW.GLFW_KEY_T, false));
         step(5, () -> {

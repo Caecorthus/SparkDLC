@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import dev.caecorthus.sparkdlc.client.compat.tacz.TaczSharedKeys;
+import dev.caecorthus.sparkdlc.client.input.combo.KeyCombos;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
@@ -15,13 +16,15 @@ import java.lang.reflect.Method;
  * The TACZ Refabricated part of the client audit. It only runs when TACZ is on the audit's runtime (a yarn-named copy
  * on {@code localRuntime}; Loom cannot remap its jar); without it the audit says so and goes on. With TACZ's default
  * keys it presses the keys TACZ shares the way the mouse and keyboard handlers do and checks that every binding on
- * them is held and clicked once, that a plain R is refused to the unload key and given to the reload key, and that
- * the hooks into TACZ's press dispatch and into its local crawl (no prone position on a static rope) were merged into
- * their classes.
+ * them is held and clicked once, that the unload and config keys are the key combinations Alt+R and Alt+T and are
+ * shown as such, that a plain R is refused to the unload key and given to the reload key and Alt+R the other way
+ * round, and that the hooks into TACZ's press dispatch and into its local crawl (no prone position on a static rope)
+ * were merged into their classes.
  * 客户端审计中关于 TACZ Refabricated 的部分。只有审计的运行环境里有 TACZ 时才执行（{@code localRuntime} 上放一份 yarn 命名的
  * 副本；Loom 无法重映射它的 jar）；没有时审计会说明并继续。在 TACZ 默认按键下，它按鼠标与键盘处理器
- * 的方式按下 TACZ 共用的按键，检查这些按键上的每个绑定都被按住且只被点击一次，单按 R 不给卸弹键而给换弹键，以及注入 TACZ
- * 按下分发的钩子和注入其本地趴下逻辑的钩子（静力绳上不能趴下）都已合并进各自的类。
+ * 的方式按下 TACZ 共用的按键，检查这些按键上的每个绑定都被按住且只被点击一次，卸弹键和配置键是组合键 Alt+R 与 Alt+T 并且
+ * 就这样显示，单按 R 不给卸弹键而给换弹键、Alt+R 则反过来，以及注入 TACZ 按下分发的钩子和注入其本地趴下逻辑的钩子（静力绳上
+ * 不能趴下）都已合并进各自的类。
  */
 final class TaczCompatCheck {
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
@@ -47,9 +50,17 @@ final class TaczCompatCheck {
                 client.options.useKey, aim);
 
         InputUtil.Key r = InputUtil.Type.KEYSYM.createFromCode(GLFW.GLFW_KEY_R);
-        expect(TaczSharedKeys.needsModifier(unload), "the unload key shares R and must take Alt");
-        expect(TaczSharedKeys.needsModifier(config), "the config key shares T and must take Alt");
-        expect(!TaczSharedKeys.needsModifier(reload), "the reload key never takes Alt");
+        expect(KeyCombos.modifiersOf(unload) == KeyCombos.ALT, "the unload key must default to Alt+R");
+        expect(KeyCombos.modifiersOf(config) == KeyCombos.ALT, "the config key must default to Alt+T");
+        expect(KeyCombos.modifiersOf(reload) == 0, "the reload key never takes Alt");
+        expect(unload.isDefault() && config.isDefault(), "Alt+R and Alt+T are the defaults, nothing to reset");
+        // The key's own name depends on the keyboard layout. / 按键自身的名称取决于键盘布局。
+        expect(("Alt + " + r.getLocalizedText().getString()).equals(unload.getBoundKeyLocalizedText().getString()),
+                "the unload key is shown as " + unload.getBoundKeyLocalizedText().getString());
+        InputUtil.Key t = InputUtil.Type.KEYSYM.createFromCode(GLFW.GLFW_KEY_T);
+        expect(("Alt + " + t.getLocalizedText().getString()).equals(config.getBoundKeyLocalizedText().getString()),
+                "the config key is shown as " + config.getBoundKeyLocalizedText().getString());
+        expect(!reload.equals(unload), "reload on R and unload on Alt+R must not be marked as a conflict");
         expect(!TaczSharedKeys.allowsPress(reload), "a reload key that is not held must not act");
         KeyBinding.setKeyPressed(r, true);
         try {
@@ -58,13 +69,23 @@ final class TaczCompatCheck {
         } finally {
             KeyBinding.setKeyPressed(r, false);
         }
+        KeyCombos.onRawKey(GLFW.GLFW_KEY_LEFT_ALT, GLFW.GLFW_PRESS);
+        KeyBinding.setKeyPressed(r, true);
+        try {
+            expect(TaczSharedKeys.allowsPress(unload), "Alt+R must reach the unload key");
+            expect(!TaczSharedKeys.allowsPress(reload), "Alt+R must not reach the reload key");
+        } finally {
+            KeyBinding.setKeyPressed(r, false);
+            KeyCombos.onRawKey(GLFW.GLFW_KEY_LEFT_ALT, GLFW.GLFW_RELEASE);
+        }
+        expect(!unload.isPressed() && !reload.isPressed(), "R released must release reload and unload");
 
         expect(merged("com.tacz.guns.client.input.GunInputHandler", "sparkdlc$gatePressAction"),
                 "the press gate was not merged into TACZ's GunInputHandler");
         expect(merged("com.tacz.guns.client.gameplay.LocalPlayerCrawl", "sparkdlc$noCrawlOnStaticRope"),
                 "the static rope's crawl refusal was not merged into TACZ's LocalPlayerCrawl");
         LOGGER.info("[SparkDLC client audit] TACZ Refabricated: shared keys press every binding, a plain R reloads, "
-                + "the crawl refusal on a static rope is in place");
+                + "Alt+R unloads, the crawl refusal on a static rope is in place");
     }
 
     /** Whether a handler of one of the mod's mixins is in the TACZ class. / 本模组某个 mixin 的处理方法是否已在该 TACZ 类中。 */

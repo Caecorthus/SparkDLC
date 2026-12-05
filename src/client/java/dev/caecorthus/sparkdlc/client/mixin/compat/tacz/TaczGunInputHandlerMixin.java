@@ -11,18 +11,19 @@ import org.spongepowered.asm.mixin.injection.At;
 
 /**
  * TACZ Refabricated's press dispatch ({@code GunInputHandler.onPress}) walks its key bindings and runs the action of
- * each one bound to the pressed key. It reads the bound key and nothing else, so no key lock reached it and its
+ * each one bound to the pressed key. It reads the bound key and nothing else, so no key lock reached it, and its
  * unload key, asked first and on the same R as reload, always won. Here a binding that
- * {@link TaczSharedKeys#allowsPress(KeyBinding)} refuses reports no key for that one comparison, and the walk goes on
- * to the next binding: a plain R reloads, Alt+R unloads.
+ * {@link TaczSharedKeys#allowsPress(KeyBinding)} refuses (one that does not read as held) reports no key for that one
+ * comparison, and the walk goes on to the next binding. With unload on its default key combination Alt+R, a plain R
+ * holds only the reload key and reloads; Alt+R holds only the unload key and unloads.
  *
  * <p>Not a public API of TACZ: {@code @Pseudo}, {@code remap = false}, {@code require = 0}. Without TACZ, or with a
  * renamed seam, nothing is applied.</p>
  *
  * TACZ Refabricated 的按下分发（{@code GunInputHandler.onPress}）遍历它的按键绑定，执行每个绑定在所按按键上的绑定的动作。
  * 它只读取绑定的按键，因此任何按键锁都管不到它；而排在最前、又与换弹同在 R 上的卸弹键总是先被执行。这里让
- * {@link TaczSharedKeys#allowsPress(KeyBinding)} 拒绝的绑定在这一次比较中报告“无按键”，遍历继续到下一个绑定：单按 R 换弹，
- * Alt+R 卸弹。
+ * {@link TaczSharedKeys#allowsPress(KeyBinding)} 拒绝的绑定（没有读作“按住”的绑定）在这一次比较中报告“无按键”，遍历继续到
+ * 下一个绑定。卸弹键处于默认组合键 Alt+R 时：单按 R 只按住换弹键，于是换弹；Alt+R 只按住卸弹键，于是卸弹。
  *
  * <p>并非 TACZ 的公开 API：{@code @Pseudo}、{@code remap = false}、{@code require = 0}。没有 TACZ 或接缝改名时什么都不应用。</p>
  */

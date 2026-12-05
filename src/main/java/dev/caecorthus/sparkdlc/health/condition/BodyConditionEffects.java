@@ -19,7 +19,8 @@ import net.minecraft.registry.entry.RegistryEntry;
  * tier - 1; bleeding is per part, so several can show at once), {@code pain}, {@code tremor} and {@code broken_bone}
  * (one effect for every fracture, whatever the part, owner 2026-12-04: amplifier = the arms, legs and feet that are
  * fractured and not destroyed - 1). Input effects are given by whoever grants them, with the duration they choose
- * ({@code /effect} works too), and only read here: {@code sedation} and
+ * ({@code /effect} works too), and only read here (except the infinite {@code sedation} the killers and the Undercover
+ * are kept in, owner 2026-12-04, which {@link BodyConditionService} gives): {@code sedation} and
  * {@code last_stand} sedate, {@code fear} brings Tremor, {@code bloodlust} is an indicator with no effect yet. A
  * destroyed part has no effect of its own (owner 2026-12-01: the part going dark on the body HUD shows it): not the
  * stomach, and not a limb, which is still impaired for every rule but does not count towards {@code broken_bone}, its
@@ -33,7 +34,7 @@ import net.minecraft.registry.entry.RegistryEntry;
  * {@code catastrophic_bleeding}（每个有部位处于的出血等级一个，等级 = 处于该等级的部位数 - 1；出血按部位计，因此可同时显示
  * 多个）、{@code pain}、{@code tremor} 与 {@code broken_bone}（无论哪个部位骨折都只有这一个效果，所有者 2026-12-04：等级 =
  * 已骨折且未损毁的手臂、腿与脚的数量 - 1）。输入效果由授予者给出，持续时间由其决定（{@code /effect}
- * 同样可用），这里只读取：{@code sedation} 与 {@code last_stand} 带来镇静，{@code fear} 带来战栗，{@code bloodlust} 只是标记，
+ * 同样可用），这里只读取（杀手与卧底始终拥有的无限 {@code sedation} 除外，所有者 2026-12-04，由 {@link BodyConditionService} 给予）：{@code sedation} 与 {@code last_stand} 带来镇静，{@code fear} 带来战栗，{@code bloodlust} 只是标记，
  * 暂无效果。损毁的部位没有自己的效果（所有者 2026-12-01：由部位血量 HUD 上该部位变暗来显示）：胃部如此，肢体与脚也如此——损毁的
  * 肢体在各项规则里仍算受损，但不计入 {@code broken_bone}，其自身的骨折在肢体恢复之前也不计入。</p>
  */

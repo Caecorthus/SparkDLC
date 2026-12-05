@@ -14,12 +14,14 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistEffects;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistFractures;
+import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterInjuryState;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterTrapLegInjury;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionRageEffects;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -547,7 +549,67 @@ public final class BodyConditionConsumersGameTest implements FabricGameTest {
         context.complete();
     }
 
-    /** During the rage the depressed player has Bloodlust and the hunted killer Fear (and so Tremor); both end with it. */
+    /**
+     * The killers' side and the Undercover are always sedated while the pool covers them (owner 2026-12-04): an
+     * infinite sedation that lifts the leg penalties and that a shorter one cannot replace; it goes when the side does,
+     * when health mode is off and at a reset, while a civilian's own sedation is never taken.
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void killersAndTheUndercoverAreAlwaysSedated(TestContext context) {
+        Round round = new Round(context, "sidesedation");
+        try {
+            round.begin(true);
+            ServerPlayerEntity killer = round.attacker;
+            ServerPlayerEntity civilian = round.victim;
+            BodyConditionService.tick(killer);
+            BodyConditionService.tick(civilian);
+            StatusEffectInstance sedation = killer.getStatusEffect(BodyConditionEffects.sedation());
+            check(sedation != null && sedation.isInfinite() && sedation.shouldShowIcon()
+                    && !sedation.shouldShowParticles(), "a killer is sedated for good, icon and no particles");
+            check(!BodyConditions.isSedated(civilian), "a civilian is not");
+
+            BodyConditions.fracture(killer, BodyPart.LEFT_LEG);
+            BodyConditionService.tick(killer);
+            check(modifier(killer, EntityAttributes.GENERIC_MOVEMENT_SPEED, BodyConditionPenalties.LEG_SPEED_MODIFIER_ID)
+                    == null && !killer.hasStatusEffect(BodyConditionEffects.pain()),
+                    "a killer's fractured leg neither slows nor hurts");
+
+            killer.removeStatusEffect(BodyConditionEffects.sedation());
+            killer.addStatusEffect(new StatusEffectInstance(BodyConditionEffects.sedation(), 100));
+            BodyConditionService.tick(killer);
+            sedation = killer.getStatusEffect(BodyConditionEffects.sedation());
+            check(sedation != null && sedation.isInfinite(), "a shorter sedation is made infinite again");
+
+            round.game.addRole(killer, WatheRoles.CIVILIAN);
+            BodyConditionService.tick(killer);
+            check(!BodyConditions.isSedated(killer), "no longer a killer: the side sedation goes");
+
+            civilian.addStatusEffect(new StatusEffectInstance(BodyConditionEffects.sedation(),
+                    StatusEffectInstance.INFINITE));
+            BodyConditionService.tick(civilian);
+            check(BodyConditions.isSedated(civilian), "a civilian's own infinite sedation stays");
+            civilian.removeStatusEffect(BodyConditionEffects.sedation());
+
+            round.game.addRole(civilian, undercover());
+            BodyConditionService.tick(civilian);
+            check(BodyConditions.isSedated(civilian), "the Undercover is sedated for good");
+            round.mode.setEnabled(false);
+            BodyConditionService.tick(civilian);
+            check(!BodyConditions.isSedated(civilian), "health mode off takes it off");
+            round.mode.setEnabled(true);
+            BodyConditionService.tick(civilian);
+            BodyConditionService.reset(civilian);
+            check(!BodyConditions.isSedated(civilian), "a reset takes it off");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * During the rage the depressed player has Bloodlust and the hunted killer Fear; both end with it. A killer's side
+     * sedation beats Fear (owner 2026-12-04), so Fear brings Tremor only once the hunted player is no killer.
+     */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void depressionRageGivesBloodlustAndFear(TestContext context) {
         Round round = new Round(context, "depression");
@@ -559,7 +621,12 @@ public final class BodyConditionConsumersGameTest implements FabricGameTest {
             check(depressed.hasStatusEffect(BodyConditionEffects.bloodlust()), "the depressed player has Bloodlust");
             check(killer.hasStatusEffect(BodyConditionEffects.fear()), "the hunted killer has Fear");
             BodyConditionService.tick(killer);
-            check(killer.hasStatusEffect(BodyConditionEffects.tremor()), "Fear brings Tremor");
+            check(BodyConditions.isSedated(killer) && !killer.hasStatusEffect(BodyConditionEffects.tremor()),
+                    "a killer's side sedation beats Fear");
+            round.game.addRole(killer, WatheRoles.CIVILIAN);
+            BodyConditionService.tick(killer);
+            check(!BodyConditions.isSedated(killer) && killer.hasStatusEffect(BodyConditionEffects.tremor()),
+                    "no longer a killer: Fear brings Tremor");
 
             DepressionRageEffects.release(depressed, killer, true);
             check(!depressed.hasStatusEffect(BodyConditionEffects.bloodlust())
@@ -580,6 +647,11 @@ public final class BodyConditionConsumersGameTest implements FabricGameTest {
             round.restore();
         }
         context.complete();
+    }
+
+    private static Role undercover() {
+        return WatheRoles.ROLES.stream().filter(role -> UndercoverRoleRules.UNDERCOVER_ID.equals(role.identifier()))
+                .findFirst().orElseThrow(() -> new GameTestException("the Undercover role is registered"));
     }
 
     private static @Nullable EntityAttributeModifier modifier(ServerPlayerEntity player,

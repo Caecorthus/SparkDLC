@@ -44,7 +44,9 @@ import java.util.UUID;
  * arms, legs and feet that are fractured and not destroyed, see {@link BodyConditionEffects}), and the leg, foot and
  * stomach penalties follow ({@link BodyConditionPenalties}; for anyone the pool does not cover they are taken off with
  * the mirror effects).
- * Sedated means the {@code sedation} or the {@code last_stand} effect. Time cures only minor (15 s) and moderate
+ * Sedated means the {@code sedation} or the {@code last_stand} effect; before pain is judged, a player whose effective
+ * faction is the killers' or whose role is the Undercover is given an infinite {@code sedation} (owner 2026-12-04,
+ * {@link BodyConditions#isSedatedBySide}), taken off again when that stops. Time cures only minor (15 s) and moderate
  * (60 s) bleeding of a part (owner 2026-12-01); heavy and catastrophic bleeding and fractures stay until treated
  * through {@link BodyConditions}. Wathe's {@code ResetPlayer} and a committed death clear everything.</p>
  *
@@ -63,7 +65,8 @@ import java.util.UUID;
  * 最后核对镜像效果：每个有部位处于的等级一个出血效果，效果等级 = 处于该等级的部位数 - 1；只在与玩家现有效果不同时才添加或修改，
  * 绝不每刻重新添加（唯一的 {@code broken_bone} 统计已骨折且未损毁的手臂、腿与脚，见 {@link BodyConditionEffects}），随后是
  * 腿部、脚部与胃部惩罚（{@link BodyConditionPenalties}；对血量池不覆盖的玩家，它们与镜像效果一起被移除）。
- * 镇静指拥有 {@code sedation} 或 {@code last_stand} 效果。时间只会治愈部位的小流血（15 秒）与中等出血（60 秒）（所有者
+ * 镇静指拥有 {@code sedation} 或 {@code last_stand} 效果；在判断疼痛之前，有效阵营为杀手或身份为卧底的玩家会获得无限时长的
+ * {@code sedation}（所有者 2026-12-04，{@link BodyConditions#isSedatedBySide}），条件不再成立时再移除。时间只会治愈部位的小流血（15 秒）与中等出血（60 秒）（所有者
  * 2026-12-01）；大出血、灾难性出血与骨折会一直保留，直到经由 {@link BodyConditions} 治疗。Wathe 的 {@code ResetPlayer} 与
  * 真正落定的死亡会清空一切。</p>
  */
@@ -148,6 +151,7 @@ public final class BodyConditionService {
                 }
             }
         }
+        reconcileSideSedation(player, condition, BodyConditions.isSedatedBySide(player));
         boolean sedated = BodyConditions.isSedated(player);
         int legs = impaired(condition, body, BodyPart.LEFT_LEG) + impaired(condition, body, BodyPart.RIGHT_LEG);
         int arms = impaired(condition, body, BodyPart.LEFT_ARM) + impaired(condition, body, BodyPart.RIGHT_ARM);
@@ -333,7 +337,33 @@ public final class BodyConditionService {
                 false, true));
     }
 
+    /**
+     * Keeps the infinite {@code sedation} of a player whose side is always sedated (owner 2026-12-04,
+     * {@link BodyConditions#isSedatedBySide}), given with no particles and its icon like a mirror effect; a shorter
+     * sedation already there is replaced by it. When the side no longer grants it, only the sedation this gave is taken
+     * off, and only while it is still infinite, so an item's or {@code /effect}'s sedation stays.
+     * 保持始终镇静的一方的玩家身上无限时长的 {@code sedation}（所有者 2026-12-04，{@link BodyConditions#isSedatedBySide}），
+     * 与镜像效果一样无粒子并显示图标；已有的较短镇静会被它取代。该方不再给予时，只移除由这里给予且仍为无限时长的镇静，因此来自
+     * 物品或 {@code /effect} 的镇静会保留。
+     */
+    private static void reconcileSideSedation(ServerPlayerEntity player, BodyConditionComponent condition,
+                                              boolean side) {
+        if (side) {
+            reconcile(player, BodyConditionEffects.sedation(), 0);
+            condition.setSideSedation(true);
+            return;
+        }
+        if (condition.sideSedation()) {
+            condition.setSideSedation(false);
+            StatusEffectInstance current = player.getStatusEffect(BodyConditionEffects.sedation());
+            if (current != null && current.isInfinite()) {
+                player.removeStatusEffect(BodyConditionEffects.sedation());
+            }
+        }
+    }
+
     private static void removeMirrorEffects(ServerPlayerEntity player) {
+        reconcileSideSedation(player, BodyConditionComponent.KEY.get(player), false);
         for (int tier = 1; tier <= BodyConditionRules.MAX_BLEEDING_TIER; tier++) {
             reconcile(player, BodyConditionEffects.bleeding(tier), -1);
         }

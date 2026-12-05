@@ -164,6 +164,16 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
      */
     private long lastArmStrainRollTick = -1L;
     /**
+     * Server only, neither saved nor synced: whether the {@code sedation} this player has is the infinite one its side
+     * is given ({@link BodyConditions#isSedatedBySide}), so it is taken off when the side stops granting it or the pool
+     * stops covering the player, and a sedation from anything else (an item, {@code /effect}) never is. Not cleared by
+     * {@link #clear()}: {@link BodyConditionService} takes the effect off with the mirror effects.
+     * 仅服务端，不保存也不同步：该玩家身上的 {@code sedation} 是否为其所属一方给予的无限镇静（{@link BodyConditions#isSedatedBySide}），
+     * 以便在该方不再给予或血量池不再覆盖该玩家时移除它，而来自其他来源（物品、{@code /effect}）的镇静永远不会被移除。
+     * {@link #clear()} 不清除它：{@link BodyConditionService} 会连同镜像效果一起移除该效果。
+     */
+    private boolean sideSedation;
+    /**
      * Server only, neither saved nor synced: the sync owed since the last {@link #flushSync()}, {@link #SYNC_NONE},
      * {@link #SYNC_OWNER} or {@link #SYNC_ALL}. / 仅服务端，不保存也不同步：自上次 {@link #flushSync()} 以来欠下的同步。
      */
@@ -426,6 +436,14 @@ public final class BodyConditionComponent implements AutoSyncedComponent {
 
     void resetSedatedFootSprintTicks() {
         sedatedFootSprintTicks = 0;
+    }
+
+    boolean sideSedation() {
+        return sideSedation;
+    }
+
+    void setSideSedation(boolean given) {
+        sideSedation = given;
     }
 
     /**

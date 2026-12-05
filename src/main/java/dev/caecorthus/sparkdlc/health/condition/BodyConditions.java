@@ -6,6 +6,10 @@ import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.faction.api.FactionIds;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoles;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -63,6 +67,21 @@ public final class BodyConditions {
     public static boolean isSedated(LivingEntity player) {
         return player.hasStatusEffect(BodyConditionEffects.sedation())
                 || player.hasStatusEffect(BodyConditionEffects.lastStand());
+    }
+
+    /**
+     * Server only: whether {@code player}'s side keeps it sedated for as long as the body pool covers it (owner
+     * 2026-12-04): its effective faction is the killers' (the Impostor trait included, a killer turned by Conscience
+     * not) or its real role is the Undercover. {@link BodyConditionService} turns this into an infinite
+     * {@code sedation} effect, so {@link #isSedated} and every other reader see it without asking this.
+     * 仅服务端：{@code player} 所属的一方是否使其在部位血量池覆盖期间始终镇静（所有者 2026-12-04）：有效阵营为杀手（含内鬼词条，
+     * 被善良翻为好人的杀手不算），或真实身份为卧底。{@link BodyConditionService} 把它转为无限时长的 {@code sedation} 效果，
+     * 因此 {@link #isSedated} 与其他读取方无需询问这里即可看到。
+     */
+    public static boolean isSedatedBySide(ServerPlayerEntity player) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
+        return FactionIds.KILLER.equals(SparkFactionApi.resolveEffectiveFaction(player, game))
+                || UndercoverRoles.isUndercover(game.getRole(player));
     }
 
     /** The impaired legs (fractured or destroyed) of {@code player}; a new set. / {@code player} 受损（骨折或损毁）的腿；新集合。 */

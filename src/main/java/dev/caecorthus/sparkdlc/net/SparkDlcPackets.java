@@ -158,6 +158,10 @@ public final class SparkDlcPackets {
         // 开局地图简报：每局一份公开快照，只从服务端发往客户端。
         PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.mapintro.MapIntroPayload.ID,
                 dev.caecorthus.sparkdlc.mapintro.MapIntroPayload.CODEC);
+        // Speaking-player HUD: the per-listener list of audible, identifiable speakers (S2C only).
+        // 说话玩家列表：逐听者发送的可听见且可识别的说话者列表（仅服务端到客户端）。
+        PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityPayload.ID,
+                dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityPayload.CODEC);
     }
 
     /** Civilian roles. / 平民职业。 */

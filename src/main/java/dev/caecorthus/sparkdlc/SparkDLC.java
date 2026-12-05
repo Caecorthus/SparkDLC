@@ -175,6 +175,10 @@ public final class SparkDLC implements ModInitializer {
         // 开局地图简报：一个 ON_FINISH_INITIALIZE 监听器，追加在任务导航与静力绳之后，所有更早的监听器位置不变；
         // 它只读取一次对局，不做任何改动。
         dev.caecorthus.sparkdlc.mapintro.MapIntroService.register();
+        // Speaking-player HUD (who the listener hears): its tick and stop listeners, appended after task navigation,
+        // static rope and the map briefing. / 说话玩家列表（听者正在听见谁）：其 tick 与停服监听器，追加在任务导航、静力绳和
+        // 地图简报之后。
+        dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityService.register();
     }
 
     /**

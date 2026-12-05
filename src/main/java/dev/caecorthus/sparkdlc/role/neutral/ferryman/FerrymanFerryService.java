@@ -119,12 +119,16 @@ public final class FerrymanFerryService {
             case ALREADY -> ferryman.sendMessage(Text.translatable(ALREADY_KEY), true);
             case STALE -> ferryman.sendMessage(Text.translatable(STALE_KEY), true);
             case TOO_FAR -> ferryman.sendMessage(Text.translatable(FAR_KEY), true);
-            case OK -> pay(ferryman, component, bodyOwner);
+            case OK -> pay(ferryman, component, bodyOwner, body.getUuid());
         }
     }
 
-    private static void pay(ServerPlayerEntity ferryman, FerrymanPlayerComponent component, UUID bodyOwner) {
-        component.addFerried(bodyOwner);
+    private static void pay(ServerPlayerEntity ferryman, FerrymanPlayerComponent component, UUID bodyOwner,
+                            UUID bodyEntity) {
+        // The mark stands for this corpse, not just for the dead player: the Soul Moment only raises a soul whose
+        // ferried body is still on the field (owner 2026-12-06).
+        // 标记代表的是这具遗体，而不只是死者：亡魂时刻只复活「被摆渡的遗体仍在场上」的灵魂（所有者 2026-12-06）。
+        component.addFerried(bodyOwner, bodyEntity);
         component.setFerryCooldown(FerrymanRules.FERRY_COOLDOWN_TICKS);
         PlayerShopComponent.KEY.get(ferryman).addToBalance(FerrymanRules.FERRY_GOLD);
         ferryman.getServerWorld().playSound(null, ferryman.getX(), ferryman.getY(), ferryman.getZ(),

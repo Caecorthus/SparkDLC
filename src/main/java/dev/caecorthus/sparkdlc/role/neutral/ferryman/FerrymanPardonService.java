@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.neutral.ferryman;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.AttackScope;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
@@ -17,6 +18,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvent;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -199,6 +202,9 @@ public final class FerrymanPardonService {
         long now = victim.getServerWorld().getTime();
         component.openPardon(killer.getUuid(), deathReason, spawnBody, now + FerrymanRules.PARDON_WINDOW_TICKS);
         HELD.put(victim.getUuid(), attack);
+        // The window opening is the cue the Charon listens for: a heartbeat, his alone, over a quieter one nearby.
+        // 窗口开启是卡戎要靠耳朵抓的那一刻：心跳只给他一人，附近再叠一层更轻的。
+        playCue(victim, SparkDlcSounds.FERRYMAN_PARDON_OPEN, 1.0F, 1.0F, 0.35F, 1.0F);
         victim.sendMessage(Text.translatable(PROMPT_KEY), true);
         return true;
     }
@@ -259,6 +265,10 @@ public final class FerrymanPardonService {
         if (!GameFunctions.isPlayerPlayingAndAlive(victim)) {
             return;
         }
+        // The window ran out: the held death is owed again. The same failure cue as a whiff, duller and quieter
+        // (owner 2026-12-06); the death sound that follows is the real report.
+        // 窗口过期：被扣住的死亡重新欠下。与空放同一条失败提示，但更闷更轻（所有者 2026-12-06）；真正报信的是随后的死亡音。
+        playCue(victim, SparkDlcSounds.FERRYMAN_PARDON_FAILED, 0.8F, 0.8F, 0.15F, 0.8F);
         MinecraftServer server = victim.getServer();
         ServerPlayerEntity killer = killerId == null || server == null
                 ? null
@@ -336,6 +346,9 @@ public final class FerrymanPardonService {
             // 没有致命伤可拒绝：这次按键就是空放，代价是更长的冷却，因此技能键不能当作"是不是有人要杀我"的免费探针，必须留到真正的
             // 一击上。
             component.setCooldown(FerrymanRules.PARDON_WHIFF_COOLDOWN_TICKS);
+            // Nothing was there to refuse: the spark is the failure cue (owner 2026-12-06).
+            // 没有可拒绝之物：电火花就是失败提示（所有者 2026-12-06）。
+            playCue(player, SparkDlcSounds.FERRYMAN_PARDON_FAILED, 1.0F, 1.0F, 0.2F, 1.0F);
             player.sendMessage(Text.translatable(WHIFF_KEY), true);
             return false;
         }
@@ -353,6 +366,9 @@ public final class FerrymanPardonService {
             landPendingMark(player, component);
             component.scheduleGazeMark(killerId, player.getServerWorld().getTime() + FerrymanRules.GAZE_MARK_DELAY_TICKS);
         }
+        // The key refused the held death: the shield that took it is the success cue (owner 2026-12-06).
+        // 按键拒绝了被扣住的死亡：替它接下的盾牌就是成功提示（所有者 2026-12-06）。
+        playCue(player, SparkDlcSounds.FERRYMAN_PARDON_BLOCKED, 0.9F, 1.0F, 0.5F, 1.0F);
         player.sendMessage(Text.translatable(SAVED_KEY), true);
         return true;
     }
@@ -392,6 +408,19 @@ public final class FerrymanPardonService {
         }
     }
 
+    /**
+     * Plays a pardon cue for the Charon and a quieter copy for everyone else nearby. The Charon always hears his own cue
+     * through {@code playSoundToPlayer} (distance and other sources swallowed in a fight cannot hide it), while the
+     * world call takes {@code except} = him, so he never hears it twice.
+     * 给卡戎播一条宽恕提示，并给附近其他人播一条更轻的。卡戎自己那条经 {@code playSoundToPlayer} 播放（战斗中的距离与
+     * 其它音源无法把它盖掉），世界那一条把 {@code except} 设为他本人，因此他不会听到两遍。
+     */
+    private static void playCue(ServerPlayerEntity charon, SoundEvent sound, float selfVolume, float selfPitch,
+                                float nearVolume, float nearPitch) {
+        charon.playSoundToPlayer(sound, SoundCategory.PLAYERS, selfVolume, selfPitch);
+        charon.getServerWorld().playSound(charon, charon.getX(), charon.getY(), charon.getZ(), sound,
+                SoundCategory.PLAYERS, nearVolume, nearPitch);
+    }
     private static void onReset(ServerPlayerEntity player) {
         HELD.remove(player.getUuid());
         FerrymanPlayerComponent component = FerrymanPlayerComponent.KEY.get(player);

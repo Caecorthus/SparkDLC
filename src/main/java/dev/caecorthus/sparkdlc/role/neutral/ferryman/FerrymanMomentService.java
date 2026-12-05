@@ -251,23 +251,35 @@ public final class FerrymanMomentService {
     }
 
     /**
-     * Online players that {@link FerrymanMomentRules#isEligibleSoul} accepts: ferried by this Charon, a round
-     * participant Wathe holds dead, not a Charon, no Last Stand trait holding the death, not an active Wraith.
-     * {@link FerrymanMomentRules#isEligibleSoul} 接受的在线玩家：被本摆渡人摆渡、Wathe 记为死亡的本局参与者、不是摆渡人、
-     * 死亡未被背水一战词条持有、不是活跃冤魂。
+     * Online players that {@link FerrymanMomentRules#isEligibleSoul} accepts: ferried by this Charon while the body it
+     * ferried is still on the field, a round participant Wathe holds dead, not a Charon, no Last Stand trait holding the
+     * death, not an active Wraith. A ferried body that is gone drops its 怜悯 mark here, so neither the HUD nor the
+     * client highlight outlives the corpse; who rises among the survivors is still decided by the invitation shuffle.
+     * {@link FerrymanMomentRules#isEligibleSoul} 接受的在线玩家：被本摆渡人摆渡、且它摆渡的那具遗体仍在场上，Wathe 记为
+     * 死亡的本局参与者、不是摆渡人、死亡未被背水一战词条持有、不是活跃冤魂。已消失的遗体在这里顺手去掉「怜悯」标记，HUD 与
+     * 客户端高亮因此不会比尸体活得更久；在活着的人里谁起身仍由邀约的洗牌决定。
      */
-    private static List<ServerPlayerEntity> eligibleSouls(ServerWorld world, GameWorldComponent game,
-                                                          FerrymanPlayerComponent component) {
+    static List<ServerPlayerEntity> eligibleSouls(ServerWorld world, GameWorldComponent game,
+                                                  FerrymanPlayerComponent component) {
         List<ServerPlayerEntity> eligible = new ArrayList<>();
-        for (ServerPlayerEntity player : world.getPlayers()) {
-            UUID id = player.getUuid();
-            if (!component.hasFerried(id)) {
+        for (UUID owner : component.ferriedOwners()) {
+            if (!FerrymanBodies.isFerriedBodyOnField(world, component.ferriedBody(owner), owner)) {
+                // The corpse is gone (bagged, eaten, revived away, discarded): the soul goes with it, and older marks
+                // that never carried a corpse id are dropped here too.
+                // 遗体没了（装袋、被吃、被别的复活消耗、被丢弃）：灵魂随遗体一起没了；从未记录过尸体 id 的旧标记也在
+                // 这里一并清掉。
+                component.removeFerried(owner);
+                continue;
+            }
+            ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(owner);
+            if (player == null) {
                 continue;
             }
             if (FerrymanMomentRules.isEligibleSoul(
                     true,
-                    game.hasAnyRole(id),
-                    game.isPlayerDead(id),
+                    true,
+                    game.hasAnyRole(owner),
+                    game.isPlayerDead(owner),
                     FerrymanParticipation.isFerryman(player),
                     SparkTraitsApi.isLastStandDeathIntercepted(player),
                     WraithStateService.isActive(player))) {
@@ -287,6 +299,13 @@ public final class FerrymanMomentService {
                                         FerrymanPlayerComponent component) {
         ServerWorld world = soul.getServerWorld();
         UUID soulId = soul.getUuid();
+        // The invitation was answered a moment ago and the purchase was replayed since: the corpse this soul was raised
+        // from must still be there. A body destroyed in that gap leaves the soul dead and refuses the purchase.
+        // 邀约是刚才答的，之后又重放了一次购买：这名灵魂所在的那具遗体必须还在。间隙里被毁掉的遗体让它保持死亡，并让这次
+        // 购买被拒绝。
+        if (!FerrymanBodies.isFerriedBodyOnField(world, component.ferriedBody(soulId), soulId)) {
+            return false;
+        }
         // Wathe's killPlayer both switches the player to spectator and records the uuid in the world component's dead
         // set, and that set has no public removal. While it holds the uuid, Wathe treats the player as dead and its own
         // tick puts them back into spectator, so it must be cleared first; once it is gone (and the role is set) Wathe

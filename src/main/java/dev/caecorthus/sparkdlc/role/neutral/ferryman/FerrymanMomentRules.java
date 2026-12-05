@@ -34,9 +34,16 @@ public final class FerrymanMomentRules {
     }
 
     /**
-     * Who may rise: a ferried participant that Wathe holds dead, that is not a Charon, whose death the Last Stand trait
-     * has not taken over, and that is not an active Wraith.
-     * 谁能复活：已被摆渡、Wathe 记为死亡、不是摆渡人、死亡未被背水一战词条接管，且不是活跃冤魂的参与者。
+     * Who may rise: a ferried participant whose ferried body is still on the field, that Wathe holds dead, that is not
+     * a Charon, whose death the Last Stand trait has not taken over, and that is not an active Wraith.
+     * 谁能复活：已被摆渡、且被摆渡的那具遗体仍在场上的参与者，Wathe 记为死亡、不是摆渡人、死亡未被背水一战词条接管，
+     * 且不是活跃冤魂。
+     *
+     * <p>{@code bodyOnField} is the owner rule of 2026-12-06 ("设定上应该是存在于场上且被摆渡的尸体才能复活"): the mark
+     * alone is not a body. A corpse bagged, eaten, revived away or otherwise discarded takes its soul with it, even
+     * while Wathe still holds the player dead.
+     * {@code bodyOnField} 即所有者 2026-12-06 的规则（「设定上应该是存在于场上且被摆渡的尸体才能复活」）：只有标记不算
+     * 遗体。遗体被装袋、被吃掉、被别的复活消耗掉或以其他方式消失后，即便 Wathe 仍记该玩家死亡，灵魂也随遗体一起没了。</p>
      *
      * <p>Wraith default (owner answer pending): a ferried civilian that became a Wraith stays in Wathe's dead set but
      * is already back in play with Wraith state (muted, harmless, promotable), so reviving it would leave a Lost Soul
@@ -46,9 +53,10 @@ public final class FerrymanMomentRules {
      * 回到场上；若复活它，迷失的灵魂将无法战斗，职业还可能被冤魂晋升覆盖。因此失败关闭、直接跳过；日后改为“清除冤魂
      * 状态再复活”只需修改下方的 {@code activeWraith} 一项。</p>
      */
-    public static boolean isEligibleSoul(boolean ferried, boolean participant, boolean deadInWathe, boolean ferryman,
-                                         boolean lastStandHeld, boolean activeWraith) {
-        return ferried && participant && deadInWathe && !ferryman && !lastStandHeld && !activeWraith;
+    public static boolean isEligibleSoul(boolean ferried, boolean bodyOnField, boolean participant,
+                                         boolean deadInWathe, boolean ferryman, boolean lastStandHeld,
+                                         boolean activeWraith) {
+        return ferried && bodyOnField && participant && deadInWathe && !ferryman && !lastStandHeld && !activeWraith;
     }
 
     /**

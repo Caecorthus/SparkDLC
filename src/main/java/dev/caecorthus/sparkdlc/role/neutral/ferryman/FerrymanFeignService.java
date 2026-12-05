@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.ferryman;
 
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -27,9 +28,11 @@ import net.minecraft.network.listener.ClientPlayPacketListener;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.s2c.play.BundleS2CPacket;
 import net.minecraft.network.packet.s2c.play.CooldownUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.StopSoundS2CPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.EntityTrackerEntry;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.sound.SoundCategory;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
@@ -224,7 +227,34 @@ public final class FerrymanFeignService {
         player.velocityModified = true;
         player.fallDistance = 0.0F;
         hold(player);
+        // The victim hears their own heart from the first moment of the feign (owner 2026-12-06).
+        // 受害者的心跳从假死的第一刻就响（所有者 2026-12-06）。
+        playHeartbeat(player);
         return true;
+    }
+
+    /**
+     * One heartbeat for the feigning player alone: the sound is soft and carries the feign's whole length, so the
+     * cadence reads as a pulse rather than a cue. Volume and pitch follow the Charon's pardon group, so the client
+     * settings' slider governs it too.
+     * 只让假死中的玩家听到的一次心跳：声音很轻，贯穿整段假死，因此节奏读起来像脉搏而不是提示音。音量与音高归卡戎的宽恕分组管，
+     * 客户端设置里的滑块同样能调它。
+     */
+    private static void playHeartbeat(ServerPlayerEntity player) {
+        player.playSoundToPlayer(SparkDlcSounds.FERRYMAN_PARDON_OPEN, SoundCategory.PLAYERS, 0.55F, 0.9F);
+    }
+
+    /**
+     * Cuts the heartbeat the moment the feign ends, so the last beat never rings over the player getting up. A player
+     * without a connection (a test fixture) is skipped: there is nobody to stop.
+     * 假死结束的那一刻掐掉心跳，最后一下不会盖过起身。没有连接的玩家（测试夹具）直接跳过：没有人需要被掐。
+     */
+    private static void stopHeartbeat(ServerPlayerEntity player) {
+        if (player.networkHandler == null) {
+            return;
+        }
+        player.networkHandler.sendPacket(new StopSoundS2CPacket(
+                SparkDlcSounds.FERRYMAN_PARDON_OPEN.getId(), SoundCategory.PLAYERS));
     }
 
     private static void hold(ServerPlayerEntity player) {
@@ -258,10 +288,14 @@ public final class FerrymanFeignService {
                 continue;
             }
             hold(player);
+            if (player.getServerWorld().getTime() % FerrymanRules.FEIGN_HEARTBEAT_INTERVAL_TICKS == 0L) {
+                playHeartbeat(player);
+            }
         }
     }
 
     private static void revive(ServerPlayerEntity player, FerrymanFeignComponent component) {
+        stopHeartbeat(player);
         player.setCameraEntity(player);
         player.changeGameMode(component.previousMode());
         player.setInvulnerable(component.wasInvulnerable());
@@ -294,6 +328,7 @@ public final class FerrymanFeignService {
         if (!component.isFeigning()) {
             return;
         }
+        stopHeartbeat(victim);
         victim.setCameraEntity(victim);
         victim.setInvulnerable(component.wasInvulnerable());
         discardBody(victim.getServer(), component.bodyId());
@@ -311,6 +346,7 @@ public final class FerrymanFeignService {
         if (!component.isFeigning()) {
             return;
         }
+        stopHeartbeat(player);
         player.setCameraEntity(player);
         player.setInvulnerable(component.wasInvulnerable());
         discardBody(player.getServer(), component.bodyId());

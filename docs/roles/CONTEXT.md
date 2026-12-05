@@ -1886,6 +1886,14 @@ Current build baseline:
     only while the Charon is still playing and alive, in either mode as an ordinary kill call through
     `AttackScope.replayHeld`, which asks only the protections after the pardon (no protection answers one attack
     twice); any committed death of the Charon (`KillPlayer.AFTER`) closes the window.
+    Three cues carry the pardon to the Charon's ears (owner 2026-12-06): `sparkdlc:entity.warden.heartbeat` when
+    the window opens, `sparkdlc:item.shield.block` when a press refuses the held death, and
+    `sparkdlc:block.junction_box.spark` for a whiff and for a lapsed window (duller); each is played to him alone through
+    `ServerPlayerEntity#playSoundToPlayer` plus a quieter copy to everyone nearby, and all three are vanilla-event aliases
+    in `assets/sparkdlc/sounds.json`, so re-voicing them is a resource change.
+  - A destroyed ferried body is reported by Wathe's own body bag (`BodyBagItemFerrymanFeignMixin`), the Vulture
+    (`FerrymanFeignService#onBodyDevoured`) and the coroner's bag (`CoronerBodyBagItem`, owner 2026-12-06, which pays the
+    second share and marks the bagger exactly as the vanilla bag does).
   - Feign (`FerrymanFeignService`, 10 s; `FerrymanRules.canFeign` copies the Fiend's start gate: ACTIVE round,
     attacker playing and alive in the world, not already feigning, not swallowed, not in a Rift session, Kidnapper
     control, Raven Form or Seeker session): the attacker becomes a living spectator pinned to a fake corpse at its feet
@@ -1902,7 +1910,9 @@ Current build baseline:
     that eats the fake corpse (`NoellesVultureFerrymanFakeBodyMixin`, after the eat receiver's `recordSkillUse`) kills
     the feigner with `sparkdlc:ferryman_feign` (forced, no body, registered SparkTraits-terminal at server start); the
     fake corpse itself never shows that reason. A real death, round reset or disconnect mid-feign drops the corpse (a
-    disconnect gets the player up first).
+    disconnect gets the player up first). For the whole feign the feigning player hears `sparkdlc:entity.warden.heartbeat`
+    every `FerrymanRules.FEIGN_HEARTBEAT_INTERVAL_TICKS` (30 ticks, owner 2026-12-06), played to them alone and cut with a
+    `StopSoundS2CPacket` the moment the feign ends; it belongs to the `ferryman_pardon` volume group.
   - Ferry (`FerrymanFerryService`, secondary key, `net/FerrymanFerryC2SPayload` carrying the body's entity id): an
     active, non-spectator, unswallowed Charon off its 5 s ferry cooldown, and a real corpse whose owner Wathe holds dead
     (a Charon feign, Fiend, Magician decoy or SparkTraits fake body is refused like an untargetable one), passing
@@ -1914,8 +1924,12 @@ Current build baseline:
     `ShopPurchase.BEFORE`, see the consent step below; its description is two LORE lines, `shop.sparkdlc.ferryman.moment.description` and
     `.description.line2`, because vanilla tooltips never wrap and one line overflowed 1080p at the default GUI scale).
   - Soul Moment (`FerrymanMomentWorldComponent` + `FerrymanMomentRules` + `FerrymanMomentService` +
-    `FerrymanWinService`): eligible souls are online ferried participants Wathe holds dead that are not a Charon, whose
-    death no pending SparkTraits Last Stand holds, and that are not an active Wraith. Consent step (PR #33): the
+    `FerrymanWinService`): eligible souls are online ferried participants Wathe holds dead whose ferried body is still
+    on the field (`FerrymanBodies.isFerriedBodyOnField`, owner 2026-12-06, "设定上应该是存在于场上且被摆渡的尸体才能复活":
+    the 怜悯 mark records that corpse by entity id and owner, a bagged, eaten, revived-away or discarded body drops the
+    mark and its soul with it, and both the offer and the raising ask again, so a body destroyed between the answer and
+    the purchase refuses the purchase), that are not a Charon, whose death no pending SparkTraits Last Stand holds, and
+    that are not an active Wraith. Consent step (PR #33): the
     Charon's click, checked for an active Charon, no running moment and enough gold, sends every eligible soul a
     revival offer (`round.revive.RevivalOffers`, 15 s; one per world at a time) and is denied with
     `message.sparkdlc.revive_offer.pending`, so no gold or stock is spent. Once as many as the soul target have

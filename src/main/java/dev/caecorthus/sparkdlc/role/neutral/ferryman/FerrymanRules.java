@@ -68,6 +68,10 @@ public final class FerrymanRules {
     /** Every successful ferry starts a 5 s cooldown on the secondary key. / 每次成功摆渡都会让第二技能键进入 5 秒冷却。 */
     public static final int FERRY_COOLDOWN_TICKS = 5 * 20;
 
+    /** A feigning player hears a heartbeat every this many ticks until the feign ends (owner 2026-12-06). */
+    /** 假死中的玩家每隔这么多刻听到一次心跳，直到假死结束（所有者 2026-12-06）。 */
+    public static final int FEIGN_HEARTBEAT_INTERVAL_TICKS = 30;
+
     /** Second hit on a marked attacker: 10 s of feign death, invisible to instinct for 5 s after it ends. */
     /** 被标记者再次攻击摆渡人：10 秒假死，结束后 5 秒内本能透视不到。 */
     public static final int FEIGN_TICKS = 10 * 20;

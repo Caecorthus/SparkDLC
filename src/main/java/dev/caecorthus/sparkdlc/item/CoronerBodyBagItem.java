@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.item;
 
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanMercyService;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -49,6 +50,11 @@ public final class CoronerBodyBagItem extends Item {
             return ActionResult.PASS;
         }
 
+        // Collecting a ferried body destroys it: the Charon is paid the second share and the bagger is marked (owner
+        // spec), exactly as Wathe's own body bag does through its Ferryman seam.
+        // 收走已摆渡的遗体等于毁掉它：卡戎拿到第二份报酬、收尸者被挂上「瞥视」（所有者设定），与 Wathe 原生裹尸袋经其
+        // 摆渡人接缝所作的一致。
+        FerrymanMercyService.onBodyDestroyed(body, serverPlayer);
         CoronerService.playBodyBagSound(serverWorld, body);
         body.discard();
         if (!serverPlayer.isCreative()) {

@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.item.staticrope;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.compat.tacz.TaczLocalCrawl;
 import dev.caecorthus.sparkdlc.entity.StaticRopeEntity;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeAscenderS2CPayload;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeReleaseC2SPayload;
@@ -133,6 +134,11 @@ public final class PowerAscenderClient {
         if (!isClipped() || player == null || client.world == null || !isSteerable(player)) {
             return;
         }
+        // No TACZ prone position on the rope (owner 2026-12-05): a crawl that was on when the player clipped on ends
+        // here; a new one is refused at the key (TaczLocalPlayerCrawlMixin). Before the rope lookup, so it holds even
+        // while the rope entity has not arrived. / 绳上不能使用 TACZ 的趴下（所有者 2026-12-05）：扣绳时已有的趴下在此结束，
+        // 新的趴下在按键处被拒绝（TaczLocalPlayerCrawlMixin）。放在查找绳索之前，绳索实体尚未到达时同样生效。
+        TaczLocalCrawl.stop(player);
         if (!(client.world.getEntityById(clippedRopeId) instanceof StaticRopeEntity rope) || !rope.isDeployed()) {
             return;
         }

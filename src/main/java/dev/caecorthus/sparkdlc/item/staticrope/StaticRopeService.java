@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.item.staticrope;
 
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.compat.tacz.TaczCrawlControl;
 import dev.caecorthus.sparkdlc.entity.StaticRopeEntity;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaGrappleService;
@@ -60,13 +61,15 @@ import java.util.function.Predicate;
  * {@link NinjaGrappleService#isHeld}), so a stunned, swallowed or controlled body is never moved by a rope either.
  * The clipped set is server-thread state keyed by player; it is cleared on role reset, round start and end,
  * disconnect and server stop. The owner's client drives the climb itself on the S2C {@link StaticRopeAscenderS2CPayload}.
+ * A clipped player cannot use TACZ Refabricated's prone position ({@link TaczCrawlControl}, owner 2026-12-05).
  * 静力绳装备的服务端（所有者 2026-12-04）：动力爬绳器是每名有效杀手（即不带善良的杀手与所有内鬼，
  * {@link SparkTraitsApi#isEffectiveKiller}）的免费开局套件物品；{@link #toggle} 把持有者扣上最近的绳索或松开，服务端每刻检查，
  * 绳索或状态不再允许、或身上（任意格子，不必在手上）不再带有爬绳器时松开扣绳玩家。包芯静力绳放置器是追加在每名原始职业为杀手的玩家（带善良的杀手除外）最终商店列表末尾的
  * 25 金币工具条目（{@link #appendToFinalEntries}）；{@link #throwRope} 与 {@link #plant} 生成绳索实体。两件物品的使用资格沿用
  * 钩爪的规则（{@link NinjaGrappleService#mayGrapple} 与 {@link NinjaGrappleService#isHeld}），因此被眩晕、吞下或控制的身体同样
  * 不会被绳索移动。扣绳集合是按玩家记录的服务端线程状态，在职业重置、开局与结束、断线和停服时清空。本人客户端依据 S2C
- * {@link StaticRopeAscenderS2CPayload} 自行驱动攀爬。
+ * {@link StaticRopeAscenderS2CPayload} 自行驱动攀爬。扣绳玩家不能使用 TACZ Refabricated 的趴下（{@link TaczCrawlControl}，
+ * 所有者 2026-12-05）。
  */
 public final class StaticRopeService {
     private static final Map<UUID, Integer> CLIPPED = new ConcurrentHashMap<>();
@@ -87,6 +90,7 @@ public final class StaticRopeService {
 
     /** Listeners: clip upkeep, kit grant, round and player cleanup. / 监听器：扣绳维护、套件发放、对局与玩家清理。 */
     public static void register() {
+        ServerTickEvents.START_SERVER_TICK.register(StaticRopeService::standClippedUp);
         ServerTickEvents.END_SERVER_TICK.register(StaticRopeService::tickClipped);
         // The client lets go at the top or the bottom of the climb; the boost up is the client's own movement.
         // 客户端在攀爬顶端或底部自行松开；向上的助推是客户端自身的移动。
@@ -229,9 +233,37 @@ public final class StaticRopeService {
             }
             // A hanging or sliding player never collects fall distance. / 挂在绳上或滑动的玩家不累计摔落距离。
             player.fallDistance = 0.0F;
+            // A crawl request handled in the middle of this tick; see standClippedUp. / 本刻中途处理的趴下请求；见 standClippedUp。
+            TaczCrawlControl.stop(player);
         }
         for (ServerPlayerEntity player : toRelease) {
             release(player, false);
+        }
+    }
+
+    /**
+     * No TACZ prone position on the rope (owner 2026-12-05, no message on purpose): every clipped player's TACZ crawl
+     * is ended at the start of the server tick. A client's packets (the right click that clips on, TACZ's crawl
+     * request) are handled between ticks, so a crawl that was on when the player clipped on, or that is asked for
+     * while clipped, is gone before the player's own tick could put it in the swimming pose; {@link #tickClipped}
+     * repeats it at the end of the tick for a request handled mid-tick. The owner's client refuses the key itself
+     * ({@code TaczLocalPlayerCrawlMixin}); this is the server's own rule. TACZ already refuses a crawl off the ground,
+     * which is where the rope keeps a steered player, so this matters for the ticks the client is not steering yet.
+     * 绳上不能使用 TACZ 的趴下（所有者 2026-12-05，有意不给提示）：每个服务端刻开始时结束所有扣绳玩家的 TACZ 趴下。客户端的数据包
+     * （扣绳的右键、TACZ 的趴下请求）在两刻之间处理，因此扣绳时已有的趴下或扣绳期间请求的趴下，会在玩家自身的 tick 把它变成游泳姿态
+     * 之前被取消；{@link #tickClipped} 在刻末再执行一次，处理在刻中途到达的请求。玩家本人的客户端会自行拒绝按键
+     * （{@code TaczLocalPlayerCrawlMixin}）；这里是服务端自己的规则。TACZ 本就拒绝离地趴下，而绳索让被驱动的玩家始终离地，
+     * 所以这条规则作用于客户端尚未开始驱动的那几刻。
+     */
+    private static void standClippedUp(MinecraftServer server) {
+        if (CLIPPED.isEmpty()) {
+            return;
+        }
+        for (UUID uuid : CLIPPED.keySet()) {
+            ServerPlayerEntity player = server.getPlayerManager().getPlayer(uuid);
+            if (player != null) {
+                TaczCrawlControl.stop(player);
+            }
         }
     }
 

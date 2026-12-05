@@ -483,7 +483,8 @@
     "item.noose.NooseHangedBodyPoseMixin",
     "voice.SpeakerSoundPhysicsMixin",
     "compat.tacz.TaczSharedKeyBindingMixin",
-    "compat.tacz.TaczGunInputHandlerMixin"
+    "compat.tacz.TaczGunInputHandlerMixin",
+    "compat.tacz.TaczLocalPlayerCrawlMixin"
   ],
   "injectors": {
     "defaultRequire": 1

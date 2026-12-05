@@ -3662,6 +3662,16 @@ Current build baseline:
     top pushes the player up (0.55) and toward the anchor, sneak still held on the ground or at the rope's end just lets
     go. While clipped, the client writes a client-only cooldown on the ascender every tick so the hotbar overlay stays
     full (a server cooldown would refuse the right-click that lets go).
+    A clipped player cannot use TACZ Refabricated's prone position (its crawl; owner 2026-12-05, no message): the
+    client refuses the way in (`client/mixin/compat/tacz/TaczLocalPlayerCrawlMixin`, `LocalPlayerCrawl.crawl(true)`
+    does nothing while clipped) and ends a crawl that was already on (`client.compat.tacz.TaczLocalCrawl`), and the
+    server ends one at the start and the end of every tick a player is clipped (`compat.tacz.TaczCrawlControl`, from
+    `standClippedUp` and `tickClipped`; the start is before the player's own tick, so a request handled between
+    ticks never reaches the pose). Both go through TACZ's public operator `crawl(false)` by reflection, fail-open
+    without TACZ. TACZ itself already refuses a crawl off the ground, and a steered clipped player is never on the
+    ground (its vertical speed is not negative), so the rule matters for the ticks without steering: the first tick
+    after clipping on, a rope entity the client has not received yet, and landing at the end of a descent. TACZ
+    0.7.0 can refuse the client's `crawl(false)` for up to its 10-tick crawl cooldown.
   - Static Rope Deployer (`sparkdlc:static_rope_deployer`, 包芯静力绳放置器): a 25-coin TOOL row (Charisma applies) appended
     last to the final shop list (`FinalShopEntriesMixin`) of every killer by original role
     (`FactionShopAccessRules.canUseKillerShop`, asked through `SparkFactionApi`) without Conscience and with an open

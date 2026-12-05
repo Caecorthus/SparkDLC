@@ -1,12 +1,17 @@
 package dev.caecorthus.sparkdlc.role.killer.natsume;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtString;
 import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.world.World;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
@@ -17,19 +22,26 @@ import java.util.UUID;
 
 /**
  * Stable CCA contract {@code sparkdlc:natsume_anan_player} (NEVER_COPY, appended last), on every player. Server
- * authoritative; every deadline is an absolute world tick. On any hypnotised player: the purple task type and its 20 s
- * deadline, then the 15 s item-lock end once it timed out. On 夏目安安 herself: the special-task bit mask, knife-hit
- * count, task remainder towards the next charge, hypnosis charges (0 to 2), the 20 s mania end and the cooldown ready
- * tick. Synced to the owner only: the shown cooldown and purple-task seconds, the purple task, charges, task mask, knife
- * hits and the lock and mania flags; the client never predicts them. Role assignment, Wathe's {@code ResetPlayer},
- * death (unless Last Stand intercepts it) and round end clear everything. The forced-cooldown store
- * {@code sparkdlc:natsume_hypnosis} only ever raises the ready tick.
- * 稳定 CCA 契约 {@code sparkdlc:natsume_anan_player}（NEVER_COPY，追加在最后），每名玩家都有。服务端权威，所有期限都是
- * 绝对世界刻。任何被催眠者身上：紫色任务类型及其 20 秒期限，超时后为 15 秒物品锁的结束刻。夏目安安自己身上：特殊任务位掩码、
- * 持刀击打次数、距下一次催眠次数的任务余数、催眠次数（0 到 2）、20 秒疯魔结束刻与冷却就绪刻。只同步给本人：显示的冷却与
- * 紫色任务秒数、紫色任务、催眠次数、任务掩码、击打次数以及锁与疯魔标志；客户端从不预测。身份分配、Wathe 的
- * {@code ResetPlayer}、死亡（背水一战拦截时除外）与回合结束都会清空全部状态。强制冷却存储
- * {@code sparkdlc:natsume_hypnosis} 只会把就绪刻推后。
+ * authoritative; every deadline is an absolute world tick. On any hypnotised player (any role): the hypnosis end tick,
+ * its caster and world, whether the window keeps the blindness for its whole length (skill 1) or not (Book Fangs), and
+ * whether her purple tasks follow when it runs out; on any player: the purple-task mask (bit {@code 1 << ordinal} of
+ * Wathe's {@code PlayerMoodComponent.Task}). On 夏目安安 herself: the special-task bit mask, knife-hit count, task
+ * remainder towards the next charge, hypnosis charges (0 to {@link NatsumeRules#MAX_CHARGES}), the 20 s mania end and
+ * the two cooldown ready ticks (hypnosis and Book Fangs). Synced to the owner only: the shown seconds of both cooldowns
+ * and of the hypnosis, the purple mask, charges, special-task masks, knife hits and the mania flag; the client never
+ * predicts them. {@link #isHypnotised()} and {@link #isLocked()} read the shown hypnosis second on both sides, so the
+ * item and skill locks and the HUD agree with the server. Role assignment, Wathe's {@code ResetPlayer}, death (unless
+ * Last Stand intercepts it) and round end clear everything. The forced-cooldown stores {@code sparkdlc:natsume_hypnosis}
+ * and {@code sparkdlc:natsume_book_fangs} only ever raise their ready tick.
+ * 稳定 CCA 契约 {@code sparkdlc:natsume_anan_player}（NEVER_COPY，追加在最后），每名玩家都有。服务端权威，所有期限都是绝对
+ * 世界刻。任何被催眠者身上（任何职业）：催眠结束刻、施放者与所在世界、窗口是否在整个时长内保持失明（技能一）或否（书页尖牙），
+ * 以及窗口结束时是否接着获得她的紫色任务；任何玩家身上：紫色任务掩码（Wathe {@code PlayerMoodComponent.Task} 的
+ * {@code 1 << ordinal} 位）。夏目安安自己身上：特殊任务位掩码、持刀击打次数、距下一次催眠次数的任务余数、催眠次数（0 到
+ * {@link NatsumeRules#MAX_CHARGES}）、20 秒疯魔结束刻，以及两个冷却就绪刻（催眠与书页尖牙）。只同步给本人：两个冷却与催眠的
+ * 显示秒数、紫色掩码、催眠次数、特殊任务掩码、击打次数以及疯魔标志；客户端从不预测。{@link #isHypnotised()} 与
+ * {@link #isLocked()} 在两端都读取显示的催眠秒数，因此道具与技能锁、HUD 与服务端一致。身份分配、Wathe 的 {@code ResetPlayer}、
+ * 死亡（背水一战拦截时除外）与回合结束都会清空全部状态。强制冷却存储 {@code sparkdlc:natsume_hypnosis} 与
+ * {@code sparkdlc:natsume_book_fangs} 只会把各自的就绪刻推后。
  */
 public final class NatsumeComponent implements AutoSyncedComponent {
     public static final ComponentKey<NatsumeComponent> KEY = ComponentRegistry.getOrCreate(
@@ -37,43 +49,51 @@ public final class NatsumeComponent implements AutoSyncedComponent {
             NatsumeComponent.class
     );
     static final String COOLDOWN_READY_TICK = "CooldownReadyTick";
+    static final String FANGS_COOLDOWN_READY_TICK = "FangsCooldownReadyTick";
     /**
-     * NBT key of the purple task: Wathe's {@code PlayerMoodComponent.Task} constant name; an int ordinal written by
-     * earlier builds of this rework is still read.
-     * 紫色任务的 NBT 键：保存 Wathe {@code PlayerMoodComponent.Task} 的常量名；本次重做早期版本写入的整数序号仍可读取。
+     * NBT key of the purple tasks: a list of Wathe {@code PlayerMoodComponent.Task} constant names.
+     * 紫色任务的 NBT 键：Wathe {@code PlayerMoodComponent.Task} 常量名的列表。
      */
-    static final String PURPLE_TASK = "PurpleTask";
+    static final String PURPLE_TASKS = "PurpleTasks";
+    /**
+     * Migration: the single purple task of the PR #21 rework (a constant name, or an int ordinal of its earliest
+     * builds); read as a one-bit mask when {@link #PURPLE_TASKS} is absent, never written.
+     * 迁移：PR #21 重做的单个紫色任务（常量名，或其最早版本写入的整数序号）；没有 {@link #PURPLE_TASKS} 时读作只有一位的掩码，
+     * 不再写入。
+     */
+    static final String LEGACY_PURPLE_TASK = "PurpleTask";
+    private static final int ALL_PURPLE = (1 << PlayerMoodComponent.Task.values().length) - 1;
 
     private final PlayerEntity player;
-    /** Server only. / 仅服务端。 */
-    long purpleUntil;
-    long lockUntil;
+    /** Server only: hypnosis window. / 仅服务端：催眠窗口。 */
+    private long hypnosisEndTick;
+    private @Nullable UUID hypnosisCaster;
+    private @Nullable RegistryKey<World> hypnosisWorld;
+    private boolean blindWholeWindow;
+    private boolean purpleOnEnd;
+    /** Server only: 夏目安安's special tasks and mania. / 仅服务端：夏目安安的特殊任务与疯魔。 */
     long maniaUntil;
     long corpseTicks;
     long aloneTicks;
     @Nullable UUID watchedCorpse;
-    @Nullable dev.doctor4t.wathe.cca.PlayerMoodComponent.Task purpleType;
     int taskMask;
     int activeTaskMask;
     int knifeHits;
     int completedRemainder;
     private int charges;
-    private boolean locked;
     private boolean manic;
     private long cooldownReadyTick;
+    private long fangsCooldownReadyTick;
+    private int purpleMask;
     /** Shown seconds, synced to the owner. / 显示秒数，同步给本人。 */
     private int hypnosisSeconds;
     private int cooldownSeconds;
+    private int fangsCooldownSeconds;
     /**
      * World tick of the last "blocked" action-bar notice on this side; transient (never synced or saved).
      * 本端上一次"被封锁"动作栏提示的世界刻；仅为临时值（不同步、不存档）。
      */
     private long lastBlockedNoticeTick = -1L;
-    /**
-     * Server: world tick of the last answered menu request; transient (never synced or saved).
-     * 服务端：上一次已应答的菜单请求所在的世界刻；仅为临时值（不同步、不存档）。
-     */
-    private long lastMenuRequestTick = -1L;
 
     public NatsumeComponent(PlayerEntity player) {
         this.player = player;
@@ -87,46 +107,142 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         lastBlockedNoticeTick = tick;
     }
 
-    long lastMenuRequestTick() {
-        return lastMenuRequestTick;
-    }
+    // ---- Hypnosis / 催眠 ----
 
-    void markMenuRequest(long tick) {
-        lastMenuRequestTick = tick;
+    /**
+     * Stable: whether this player is hypnotised right now (both sides; the client sees only its own).
+     * 稳定接口：该玩家此刻是否被催眠（两端可用；客户端只能看到自己的）。
+     */
+    public boolean isHypnotised() {
+        return hypnosisSeconds > 0;
     }
 
     /**
-     * Stable: whether a timed-out purple task is locking this player's items (both sides; the client sees only its own).
-     * 稳定接口：紫色任务超时后是否正锁住该玩家的物品（两端可用；客户端只能看到自己的）。
+     * Stable: whether items, attacks and role skills are locked out. Owner decision: every hypnotised player is
+     * locked, whatever their faction, so this equals {@link #isHypnotised()}.
+     * 稳定接口：道具、攻击与职业技能是否被封锁。所有者决定：无论阵营，被催眠者一律被封锁，因此与 {@link #isHypnotised()} 相同。
      */
     public boolean isLocked() {
-        return locked;
+        return isHypnotised();
     }
 
-    /**
-     * Stable: whole seconds left on the purple task's deadline, 0 without one.
-     * 稳定接口：紫色任务期限剩余的整秒，没有紫色任务时为 0。
-     */
+    /** Stable: whole hypnosis seconds left, 0 when not hypnotised. / 稳定接口：剩余催眠整秒，未被催眠为 0。 */
     public int getHypnosisSeconds() {
         return hypnosisSeconds;
     }
 
-    /** Stable: whole cooldown seconds left for 夏目安安's HUD, 0 when ready. / 稳定接口：夏目安安 HUD 的剩余冷却整秒，就绪为 0。 */
-    public int getCooldownSeconds() {
-        return cooldownSeconds;
+    /** Server only: whether a hypnosis window is stored. / 仅服务端：是否存有催眠窗口。 */
+    boolean hasHypnosis() {
+        return hypnosisEndTick > 0L;
     }
 
-    public @Nullable dev.doctor4t.wathe.cca.PlayerMoodComponent.Task purpleType() { return purpleType; }
+    long hypnosisEndTick() {
+        return hypnosisEndTick;
+    }
+
+    @Nullable UUID hypnosisCaster() {
+        return hypnosisCaster;
+    }
+
+    @Nullable RegistryKey<World> hypnosisWorld() {
+        return hypnosisWorld;
+    }
+
+    /** Server only: whether the window refreshes blindness for its whole length. / 仅服务端：窗口是否全程刷新失明。 */
+    boolean blindWholeWindow() {
+        return blindWholeWindow;
+    }
+
+    /**
+     * Server only: whether her purple tasks are assigned when this window runs out naturally.
+     * 仅服务端：此窗口自然结束时是否发放她的紫色任务。
+     */
+    boolean purpleOnEnd() {
+        return purpleOnEnd;
+    }
+
+    /** Server only; the Bell Ringer's Echo clears it. / 仅服务端；敲钟人的回响会清除它。 */
+    void setPurpleOnEnd(boolean value) {
+        purpleOnEnd = value;
+    }
+
+    /**
+     * Server only: starts (or extends, never shortens) the hypnosis window ending at {@code endTick} and syncs the
+     * shown second at once, so the locks hold from the cast onwards. Both flags are sticky: once true, they stay true
+     * until this window ends. The caster is the latest one ({@code null} for none).
+     * 仅服务端：开始（或延长，绝不缩短）在 {@code endTick} 结束的催眠窗口，并立即同步显示秒数，使封锁从施放起即生效。两个标志
+     * 都是粘性的：一旦为 true，直到本窗口结束都保持 true。施放者为最近一次的施放者（没有时为 {@code null}）。
+     */
+    void startHypnosis(@Nullable UUID caster, RegistryKey<World> world, long endTick, long now,
+                       boolean blindWhole, boolean purple) {
+        hypnosisEndTick = Math.max(hypnosisEndTick, endTick);
+        hypnosisCaster = caster;
+        hypnosisWorld = world;
+        blindWholeWindow |= blindWhole;
+        purpleOnEnd |= purple;
+        refreshHypnosisSeconds(now);
+    }
+
+    /**
+     * Server only: recomputes the shown hypnosis second at world time {@code now}; true (and synced) when it changed.
+     * 仅服务端：按世界时间 {@code now} 重新计算显示的催眠秒数；有变化时返回 true 并同步。
+     */
+    boolean refreshHypnosisSeconds(long now) {
+        int next = hasHypnosis() ? NatsumeRules.secondsLeft(hypnosisEndTick, now) : 0;
+        if (next == hypnosisSeconds) {
+            return false;
+        }
+        hypnosisSeconds = next;
+        sync();
+        return true;
+    }
+
+    /** Server only: drops the hypnosis window and its flags, and syncs. / 仅服务端：清除催眠窗口及其标志并同步。 */
+    void endHypnosis() {
+        hypnosisEndTick = 0L;
+        hypnosisCaster = null;
+        hypnosisWorld = null;
+        blindWholeWindow = false;
+        purpleOnEnd = false;
+        if (hypnosisSeconds != 0) {
+            hypnosisSeconds = 0;
+            sync();
+        }
+    }
+
+    // ---- Purple tasks / 紫色任务 ----
+
+    /** Stable: purple-task mask, bit {@code 1 << Task.ordinal()}. / 稳定接口：紫色任务掩码，位为 {@code 1 << Task.ordinal()}。 */
+    public int purpleMask() {
+        return purpleMask;
+    }
+
+    /** Stable: whether {@code task} is one of this player's purple tasks. / 稳定接口：{@code task} 是否为该玩家的紫色任务。 */
+    public boolean hasPurple(@Nullable PlayerMoodComponent.Task task) {
+        return task != null && (purpleMask & (1 << task.ordinal())) != 0;
+    }
+
+    /** Stable: whether any purple task is pending. / 稳定接口：是否有未完成的紫色任务。 */
+    public boolean hasAnyPurple() {
+        return purpleMask != 0;
+    }
+
+    /** Server only: sets the purple mask (unknown bits dropped) and syncs a change. / 仅服务端：设置紫色掩码（丢弃未知位），有变化时同步。 */
+    void setPurpleMask(int mask) {
+        int next = mask & ALL_PURPLE;
+        if (next != purpleMask) {
+            purpleMask = next;
+            sync();
+        }
+    }
+
+    // ---- Special tasks, charges and mania / 特殊任务、催眠次数与疯魔 ----
+
     public int charges() { return charges; }
     public int activeTaskMask() { return activeTaskMask; }
+    public int taskMask() { return taskMask; }
     public int knifeHits() { return knifeHits; }
     public boolean isManic() { return manic; }
-
-    void setLock(long until) {
-        lockUntil = until;
-        locked = until != 0;
-        sync();
-    }
 
     void setMania(long until) {
         maniaUntil = until;
@@ -135,7 +251,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
     }
 
     void spendCharge() {
-        charges--;
+        charges = Math.max(0, charges - 1);
         sync();
     }
 
@@ -145,7 +261,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         taskMask |= bit;
         completedRemainder++;
         if (completedRemainder == 2) {
-            charges = Math.min(2, charges + 1);
+            charges = Math.min(NatsumeRules.MAX_CHARGES, charges + 1);
             completedRemainder = 0;
         }
         if (taskMask == 15) resetSpecialTasks();
@@ -163,12 +279,16 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         return unfinished;
     }
 
-    void refreshHypnosisSeconds(long now) {
-        int next = NatsumeRules.secondsLeft(purpleUntil, now);
-        if (next != hypnosisSeconds) {
-            hypnosisSeconds = next;
-            sync();
-        }
+    // ---- Cooldowns / 冷却 ----
+
+    /** Stable: whole hypnosis cooldown seconds left for 夏目安安's HUD, 0 when ready. / 稳定接口：催眠剩余冷却整秒，就绪为 0。 */
+    public int getCooldownSeconds() {
+        return cooldownSeconds;
+    }
+
+    /** Stable: whole Book Fangs cooldown seconds left, 0 when ready. / 稳定接口：书页尖牙剩余冷却整秒，就绪为 0。 */
+    public int getFangsCooldownSeconds() {
+        return fangsCooldownSeconds;
     }
 
     /** The absolute world tick at which hypnosis is ready again. / 催眠再次就绪的绝对世界刻。 */
@@ -176,41 +296,71 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         return cooldownReadyTick;
     }
 
-    /** Ticks until hypnosis is ready at world time {@code now}; 0 when ready. / 在世界时间 now 时距就绪的刻数，就绪为 0。 */
+    /** Ticks until hypnosis is ready at world time {@code now}; 0 when ready. / 在世界时间 now 时距催眠就绪的刻数，就绪为 0。 */
     public int cooldownRemainingTicks(long now) {
         return (int) Math.clamp(cooldownReadyTick - now, 0L, Integer.MAX_VALUE);
     }
 
     /**
-     * Server only: moves the ready tick (also the forced-cooldown store's writer) and syncs the shown second when it
-     * changes. / 仅服务端：设置就绪刻（也是强制冷却存储的写入口），显示秒数变化时同步。
+     * Server only: moves the hypnosis ready tick (also the forced-cooldown store's writer) and syncs the shown second
+     * when it changes. / 仅服务端：设置催眠就绪刻（也是强制冷却存储的写入口），显示秒数变化时同步。
      */
     public void setCooldownReadyTick(long tick) {
         cooldownReadyTick = Math.max(0L, tick);
         refreshCooldownSeconds(player.getWorld().getTime());
     }
 
-    /** Server only: recomputes the shown cooldown second, syncing a change. / 仅服务端：重新计算显示的冷却秒数，有变化时同步。 */
+    /** The absolute world tick at which Book Fangs is ready again. / 书页尖牙再次就绪的绝对世界刻。 */
+    public long fangsCooldownReadyTick() {
+        return fangsCooldownReadyTick;
+    }
+
+    /** Ticks until Book Fangs is ready at world time {@code now}; 0 when ready. / 距书页尖牙就绪的刻数，就绪为 0。 */
+    public int fangsCooldownRemainingTicks(long now) {
+        return (int) Math.clamp(fangsCooldownReadyTick - now, 0L, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Server only: moves the Book Fangs ready tick (also its forced-cooldown store's writer), syncing a shown change.
+     * 仅服务端：设置书页尖牙就绪刻（也是其强制冷却存储的写入口），显示秒数变化时同步。
+     */
+    public void setFangsCooldownReadyTick(long tick) {
+        fangsCooldownReadyTick = Math.max(0L, tick);
+        refreshCooldownSeconds(player.getWorld().getTime());
+    }
+
+    /**
+     * Server only: recomputes both shown cooldown seconds, syncing once on any change.
+     * 仅服务端：重新计算两个显示的冷却秒数，有变化时同步一次。
+     */
     void refreshCooldownSeconds(long now) {
         int next = NatsumeRules.secondsLeft(cooldownReadyTick, now);
-        if (next != cooldownSeconds) {
+        int nextFangs = NatsumeRules.secondsLeft(fangsCooldownReadyTick, now);
+        if (next != cooldownSeconds || nextFangs != fangsCooldownSeconds) {
             cooldownSeconds = next;
+            fangsCooldownSeconds = nextFangs;
             sync();
         }
     }
 
     /**
-     * Server only: clears every field (purple task, item lock, mania, special tasks, charges and cooldown) and syncs.
-     * 仅服务端：清除全部字段（紫色任务、物品锁、疯魔、特殊任务、催眠次数与冷却）并同步。
+     * Server only: clears every field (hypnosis, purple mask, mania, special tasks, charges and both cooldowns) and
+     * syncs. Wathe's own task map is not touched here: {@code NatsumePurpleTasks.clear} removes the purple tasks first.
+     * 仅服务端：清除全部字段（催眠、紫色掩码、疯魔、特殊任务、催眠次数与两个冷却）并同步。这里不改动 Wathe 自己的任务表：
+     * 紫色任务先由 {@code NatsumePurpleTasks.clear} 移除。
      */
     void clear() {
-        cooldownReadyTick = 0;
-        cooldownSeconds = 0;
+        hypnosisEndTick = 0L;
+        hypnosisCaster = null;
+        hypnosisWorld = null;
+        blindWholeWindow = false;
+        purpleOnEnd = false;
         hypnosisSeconds = 0;
-        purpleUntil = 0;
-        purpleType = null;
-        lockUntil = 0;
-        locked = false;
+        cooldownReadyTick = 0L;
+        cooldownSeconds = 0;
+        fangsCooldownReadyTick = 0L;
+        fangsCooldownSeconds = 0;
+        purpleMask = 0;
         maniaUntil = 0;
         manic = false;
         activeTaskMask = 0;
@@ -225,7 +375,9 @@ public final class NatsumeComponent implements AutoSyncedComponent {
     }
 
     void sync() {
-        if (player instanceof ServerPlayerEntity) KEY.sync(player);
+        if (player instanceof ServerPlayerEntity) {
+            KEY.sync(player);
+        }
     }
 
     @Override
@@ -236,84 +388,118 @@ public final class NatsumeComponent implements AutoSyncedComponent {
     @Override
     public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
         buf.writeVarInt(cooldownSeconds);
+        buf.writeVarInt(fangsCooldownSeconds);
         buf.writeVarInt(hypnosisSeconds);
-        // Ordinal + 1 (0 = none) is fine on the wire, where server and client share one Wathe build; NBT saves the
-        // name instead (readPurpleTask). / 序号 + 1（0 表示没有）只用于网络同步，两端使用同一 Wathe 版本；NBT 改存常量名。
-        buf.writeVarInt(purpleType == null ? 0 : purpleType.ordinal() + 1);
+        // Bit mask over Task ordinals: fine on the wire, where server and client share one Wathe build; NBT saves the
+        // names instead. / 以 Task 序号为位的掩码只用于网络同步，两端使用同一 Wathe 版本；NBT 改存常量名。
+        buf.writeVarInt(purpleMask);
         buf.writeVarInt(charges);
         buf.writeVarInt(taskMask);
-        buf.writeVarInt(knifeHits);
-        buf.writeBoolean(locked);
-        buf.writeBoolean(manic);
         buf.writeVarInt(activeTaskMask);
+        buf.writeVarInt(knifeHits);
+        buf.writeBoolean(manic);
     }
 
     @Override
     public void applySyncPacket(RegistryByteBuf buf) {
         cooldownSeconds = Math.max(0, buf.readVarInt());
+        fangsCooldownSeconds = Math.max(0, buf.readVarInt());
         hypnosisSeconds = Math.max(0, buf.readVarInt());
-        int type = buf.readVarInt() - 1;
-        var types = dev.doctor4t.wathe.cca.PlayerMoodComponent.Task.values();
-        purpleType = type >= 0 && type < types.length ? types[type] : null;
+        purpleMask = buf.readVarInt() & ALL_PURPLE;
         charges = buf.readVarInt();
-        taskMask = buf.readVarInt();
+        taskMask = buf.readVarInt() & 15;
+        activeTaskMask = buf.readVarInt() & 15;
         knifeHits = buf.readVarInt();
-        locked = buf.readBoolean();
         manic = buf.readBoolean();
-        activeTaskMask = buf.isReadable() ? buf.readVarInt() & 15 : 15 & ~taskMask;
     }
 
     @Override
     public void readFromNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup lookup) {
-        // A relog restores every saved deadline as it was (purple task, item lock, mania, cooldown), plus the special
-        // task mask, knife hits, remainder and charges; the corpse and alone timers restart from 0. The shown seconds
-        // start at 0 and the next server tick recomputes and syncs them; if the player is no longer an active
-        // participant by then, that tick drops the purple task and the item lock.
-        // 重新登录会按原样恢复所有已保存的期限（紫色任务、物品锁、疯魔、冷却），以及特殊任务掩码、击打次数、余数与催眠次数；
-        // 观察尸体与远离他人的计时从 0 重新开始。显示秒数从 0 开始，由下一次服务端 tick 重新计算并同步；若届时该玩家已不是
-        // 活跃参与者，该 tick 会清除紫色任务与物品锁。
-        purpleUntil = tag.getLong("PurpleUntil");
-        purpleType = readPurpleTask(tag);
-        lockUntil = tag.getLong("ItemLockUntil");
-        locked = lockUntil > 0;
+        // A relog never resumes a hypnosis (old rule; the disconnect already ended it), so purpleOnEnd is not saved
+        // either: without a window there is nothing for it to wait on. Restored as saved: both cooldown ready ticks, the
+        // purple mask, mania, the special-task masks, knife hits, remainder and charges; the corpse and alone timers
+        // restart from 0. The shown seconds start at 0 and the next server tick recomputes and syncs them. Keys of the
+        // PR #21 item lock and purple deadline ("ItemLockUntil", "PurpleUntil") are ignored.
+        // 重新登录绝不恢复催眠（旧规则；断线时已结束），因此 purpleOnEnd 也不保存：没有窗口，它就没有可等待的对象。按原样恢复：
+        // 两个冷却就绪刻、紫色掩码、疯魔、特殊任务掩码、击打次数、余数与催眠次数；观察尸体与远离他人的计时从 0 重新开始。显示秒数
+        // 从 0 开始，由下一次服务端 tick 重新计算并同步。PR #21 的物品锁与紫色期限键（"ItemLockUntil"、"PurpleUntil"）被忽略。
+        hypnosisEndTick = 0L;
+        hypnosisCaster = null;
+        hypnosisWorld = null;
+        blindWholeWindow = false;
+        purpleOnEnd = false;
+        hypnosisSeconds = 0;
+        purpleMask = readPurpleMask(tag);
         maniaUntil = tag.getLong("ManiaUntil");
         manic = maniaUntil > 0;
         taskMask = tag.getInt("SpecialTasks") & 15;
         activeTaskMask = tag.getInt("ActiveSpecialTasks") & 15 & ~taskMask;
         knifeHits = Math.clamp(tag.getInt("KnifeHits"), 0, 10);
-        charges = Math.clamp(tag.getInt("HypnosisCharges"), 0, 2);
+        charges = Math.clamp(tag.getInt("HypnosisCharges"), 0, NatsumeRules.MAX_CHARGES);
         completedRemainder = Math.clamp(tag.getInt("TaskRemainder"), 0, 1);
-        hypnosisSeconds = 0;
         cooldownReadyTick = Math.max(0L, tag.getLong(COOLDOWN_READY_TICK));
         cooldownSeconds = 0;
+        fangsCooldownReadyTick = Math.max(0L, tag.getLong(FANGS_COOLDOWN_READY_TICK));
+        fangsCooldownSeconds = 0;
     }
 
     /**
-     * Reads the saved purple task: a constant name, or a legacy int ordinal; a missing, unknown or out-of-range value
-     * reads as none.
-     * 读取保存的紫色任务：常量名，或旧的整数序号；缺失、未知或越界的值视为没有。
+     * Reads the saved purple mask: the {@link #PURPLE_TASKS} name list (unknown names skipped), or else the legacy
+     * single {@link #LEGACY_PURPLE_TASK} as a one-bit mask; nothing readable gives 0.
+     * 读取保存的紫色掩码：{@link #PURPLE_TASKS} 常量名列表（跳过未知名称），否则把旧的单个 {@link #LEGACY_PURPLE_TASK} 读作只有
+     * 一位的掩码；都不可读时为 0。
      */
-    static @Nullable dev.doctor4t.wathe.cca.PlayerMoodComponent.Task readPurpleTask(NbtCompound tag) {
-        if (tag.contains(PURPLE_TASK, NbtElement.STRING_TYPE)) {
-            try {
-                return dev.doctor4t.wathe.cca.PlayerMoodComponent.Task.valueOf(tag.getString(PURPLE_TASK));
-            } catch (IllegalArgumentException unknown) {
-                return null;
+    static int readPurpleMask(NbtCompound tag) {
+        if (tag.contains(PURPLE_TASKS, NbtElement.LIST_TYPE)) {
+            int mask = 0;
+            NbtList names = tag.getList(PURPLE_TASKS, NbtElement.STRING_TYPE);
+            for (int index = 0; index < names.size(); index++) {
+                PlayerMoodComponent.Task task = taskByName(names.getString(index));
+                if (task != null) {
+                    mask |= 1 << task.ordinal();
+                }
             }
+            return mask;
         }
-        if (tag.contains(PURPLE_TASK, NbtElement.NUMBER_TYPE)) {
-            int ordinal = tag.getInt(PURPLE_TASK);
-            var types = dev.doctor4t.wathe.cca.PlayerMoodComponent.Task.values();
+        PlayerMoodComponent.Task legacy = readLegacyPurpleTask(tag);
+        return legacy == null ? 0 : 1 << legacy.ordinal();
+    }
+
+    /**
+     * The PR #21 single purple task: a constant name, or an int ordinal; missing, unknown or out of range reads as none.
+     * PR #21 的单个紫色任务：常量名或整数序号；缺失、未知或越界视为没有。
+     */
+    static @Nullable PlayerMoodComponent.Task readLegacyPurpleTask(NbtCompound tag) {
+        if (tag.contains(LEGACY_PURPLE_TASK, NbtElement.STRING_TYPE)) {
+            return taskByName(tag.getString(LEGACY_PURPLE_TASK));
+        }
+        if (tag.contains(LEGACY_PURPLE_TASK, NbtElement.NUMBER_TYPE)) {
+            int ordinal = tag.getInt(LEGACY_PURPLE_TASK);
+            var types = PlayerMoodComponent.Task.values();
             return ordinal >= 0 && ordinal < types.length ? types[ordinal] : null;
         }
         return null;
     }
 
+    private static @Nullable PlayerMoodComponent.Task taskByName(String name) {
+        try {
+            return PlayerMoodComponent.Task.valueOf(name);
+        } catch (IllegalArgumentException unknown) {
+            return null;
+        }
+    }
+
     @Override
     public void writeToNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup lookup) {
-        if (purpleType != null) tag.putString(PURPLE_TASK, purpleType.name());
-        if (purpleUntil > 0) tag.putLong("PurpleUntil", purpleUntil);
-        if (lockUntil > 0) tag.putLong("ItemLockUntil", lockUntil);
+        if (purpleMask != 0) {
+            NbtList names = new NbtList();
+            for (PlayerMoodComponent.Task task : PlayerMoodComponent.Task.values()) {
+                if (hasPurple(task)) {
+                    names.add(NbtString.of(task.name()));
+                }
+            }
+            tag.put(PURPLE_TASKS, names);
+        }
         if (maniaUntil > 0) tag.putLong("ManiaUntil", maniaUntil);
         tag.putInt("SpecialTasks", taskMask);
         tag.putInt("ActiveSpecialTasks", activeTaskMask);
@@ -322,6 +508,9 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         tag.putInt("TaskRemainder", completedRemainder);
         if (cooldownReadyTick > 0L) {
             tag.putLong(COOLDOWN_READY_TICK, cooldownReadyTick);
+        }
+        if (fangsCooldownReadyTick > 0L) {
+            tag.putLong(FANGS_COOLDOWN_READY_TICK, fangsCooldownReadyTick);
         }
     }
 }

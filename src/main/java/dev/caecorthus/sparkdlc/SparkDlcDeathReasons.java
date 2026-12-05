@@ -118,6 +118,14 @@ public final class SparkDlcDeathReasons {
      * 击杀，记在最后一次引发或加重出血的那一击的玩家名下（该玩家在线时），否则不记在任何人名下。
      */
     public static final Identifier BLEED_OUT = SparkDLC.id("bleed_out");
+    /**
+     * 夏目安安's Mischief pencil (捣蛋鬼, 2026-12-04) stabbed a player whose body-health pool it left lethal. One
+     * non-forced kill credited to the placer while online; it only exists in health mode (in classic mode the pencil
+     * never kills). Issued by {@code role/killer/natsume/NatsumeMischiefPencilEntity}.
+     * 夏目安安的捣蛋鬼（2026-12-04）刺中一名玩家并使其部位血量池致死。一次非强制击杀，放置者在线时记在其名下；只存在于血量模式
+     * （原模式下铅笔从不击杀）。由 {@code role/killer/natsume/NatsumeMischiefPencilEntity} 发出。
+     */
+    public static final Identifier MISCHIEF_PENCIL = SparkDLC.id("mischief_pencil");
 
     private SparkDlcDeathReasons() {
     }

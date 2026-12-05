@@ -19,12 +19,12 @@ import org.jetbrains.annotations.Nullable;
  * outlines every other living player in her colour through walls (owner 2026-11-13: the instinct key is required, so
  * the answer is a keybind result, never {@code always}). Only her own client answers, from the owner-synced
  * {@link KokoComponent}. It is an ordinary keyed instinct: the keyed-instinct blockers (Fear, the Control Expert
- * Disruptor, the instinct toggle) and every {@code skip()} (100) or higher answer (a floating
+ * Disruptor, Natsume's hypnosis, the instinct toggle) and every {@code skip()} (100) or higher answer (a floating
  * Hanna, a hidden Survival Master, Last Stand) still hide it. How others see HER is not here: that is the vanilla
  * Glowing effect the server puts on her.
  * 客户端接缝：可可唯一的 Wathe {@link GetInstinctHighlight} 监听器。直播期间按住本能键，其他所有存活玩家会以她的身份色隔墙
  * 描边（所有者 2026-11-13：必须按本能键，因此返回的是按键型结果，从不是 {@code always}）。只有她自己的客户端作答，数据来自
- * 只同步给本人的 {@link KokoComponent}。它是普通的按键本能：按键本能的屏蔽（恐惧、控场专家干扰器、本能切换
+ * 只同步给本人的 {@link KokoComponent}。它是普通的按键本能：按键本能的屏蔽（恐惧、控场专家干扰器、夏目的催眠、本能切换
  * 设置）以及任何 {@code skip()}（100）及更高优先级的答复（浮游中的汉娜、被遮挡的生存大师、背水一战）仍会隐藏它。别人如何
  * 看到她不在这里：那是服务端给她挂上的原版发光效果。
  */

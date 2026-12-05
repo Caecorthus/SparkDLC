@@ -123,6 +123,7 @@ public final class RoleForcedCooldowns {
     static final Identifier SPHINX_HAO_INFECT_ID = SphinxHaoRules.INFECT_SKILL_ID;
     static final Identifier SPHINX_HAO_ROAR_ID = SphinxHaoRules.ROAR_SKILL_ID;
     static final Identifier DISCOVERER_NIGHT_VISION_ID = DiscovererRules.NIGHT_VISION_SKILL_ID;
+    static final Identifier NATSUME_BOOK_FANGS_ID = NatsumeRules.FANGS_SKILL_ID;
 
     private static final Set<Identifier> NOELLES_ASSASSIN_ROLES = Set.of(NOELLES_ASSASSIN_ROLE_ID);
 
@@ -244,7 +245,10 @@ public final class RoleForcedCooldowns {
                         whileActive((game, player) -> DualFacedRoles.is(game.getRole(player), DualFacedRoles.AVENGER)),
                         player -> (int) Math.clamp(DualFacedPair.KEY.get(player).revealReady() - player.getWorld().getTime(), 0L, Integer.MAX_VALUE),
                         () -> DualFacedPair.REVEAL_COOLDOWN, DualFacedPair.KEY::get,
-                        DualFacedPair::revealReady, DualFacedPair::setRevealReady)
+                        DualFacedPair::revealReady, DualFacedPair::setRevealReady),
+                // 夏目安安 Book Fangs (Role Skill 2, 2026-12-04), store 37, appended after the Dual-Faced Avenger reveal.
+                // 夏目安安书页尖牙（职业技能 2，2026-12-04），第 37 个存储，追加在双面人复仇者揭示之后。
+                natsumeBookFangs()
         );
     }
 
@@ -753,16 +757,16 @@ public final class RoleForcedCooldowns {
     }
 
     /**
-     * 夏目安安's hypnosis cooldown (PR #194), kept as an absolute ready tick in the owner-synced
+     * 夏目安安's hypnosis cooldown (PR #194, reworked 2026-12-04), kept as an absolute ready tick in the owner-synced
      * {@code sparkdlc:natsume_anan_player} component. {@code NatsumeService}'s role and round gates: an ACTIVE round
-     * and the raw role (she is never a Black Raven disguise target). Remaining time counts to the ready tick; there is
-     * no opening cooldown (role assignment clears it), and the nominal is the 30 s cooldown after each landed hypnosis
-     * (a refused target without real sanity or a Savior sets 5 s). Every write only moves the ready tick later through
+     * and the raw role (she is never a Black Raven disguise target). Remaining time counts to the ready tick and
+     * includes the 60 s opening cooldown set at role assignment; the nominal is the 90 s cooldown after each cast (the
+     * cast also needs a hypnosis charge, which a forced cooldown does not touch). Every write only moves the ready tick later through
      * {@code setCooldownReadyTick}, which syncs the shown second to the owner. The skill has no item, so the admin
      * {@code clearCooldown} (held item only) does not reach it.
      * 夏目安安催眠冷却（PR #194），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:natsume_anan_player} 组件中。与
-     * NatsumeService 的职业与回合门控一致：ACTIVE 回合且为真实职业（她不可能是黑羽鸦的伪装目标）。剩余时间计到就绪刻；没有开局
-     * 冷却（分配职业时清零），标准冷却为每次催眠成功后的 30 秒（目标没有真实理智或为救世主而被拒绝时为 5 秒）。每次写入都只经
+     * NatsumeService 的职业与回合门控一致：ACTIVE 回合且为真实职业（她不可能是黑羽鸦的伪装目标）。剩余时间计到就绪刻，包含分配
+     * 职业时设定的 60 秒开局冷却；标准冷却为每次施放后的 90 秒（施放还需要一次催眠次数，强制冷却不改动它）。每次写入都只经
      * {@code setCooldownReadyTick} 把就绪刻推后（并把显示秒数同步给本人）。该技能没有物品，因此管理员 {@code clearCooldown}
      * （只清手持物品）触及不到它。
      */
@@ -775,6 +779,30 @@ public final class RoleForcedCooldowns {
                 player -> NatsumeComponent.KEY.get(player),
                 NatsumeComponent::cooldownReadyTick,
                 NatsumeComponent::setCooldownReadyTick
+        );
+    }
+
+    /**
+     * 夏目安安's Book Fangs cooldown (2026-12-04), an absolute ready tick next to her hypnosis one in the owner-synced
+     * {@code sparkdlc:natsume_anan_player} component, with the same gates (ACTIVE round, raw role). Remaining time
+     * includes the 90 s opening cooldown set at role assignment; the nominal is the 30 s cooldown after each cast. Writes
+     * only move the ready tick later through {@code setFangsCooldownReadyTick}, which syncs the shown second. No item, so
+     * the admin {@code clearCooldown} (held item only) does not reach it.
+     * 夏目安安书页尖牙的冷却（2026-12-04），与催眠冷却一样以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:natsume_anan_player}
+     * 组件中，门控相同（ACTIVE 回合、真实职业）。剩余时间包含分配职业时设定的 90 秒开局冷却；标准冷却为每次施放后的 30 秒。写入
+     * 只经 {@code setFangsCooldownReadyTick} 把就绪刻推后（并同步显示秒数）。没有物品，因此管理员 {@code clearCooldown}
+     * （只清手持物品）触及不到它。
+     */
+    static SimpleRoleSkillCooldownStore natsumeBookFangs() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                NATSUME_BOOK_FANGS_ID,
+                whileActive((game, player) -> NatsumeRules.isNatsume(game.getRole(player))),
+                player -> NatsumeComponent.KEY.get(player)
+                        .fangsCooldownRemainingTicks(player.getServerWorld().getTime()),
+                () -> NatsumeRules.FANGS_COOLDOWN_TICKS,
+                player -> NatsumeComponent.KEY.get(player),
+                NatsumeComponent::fangsCooldownReadyTick,
+                NatsumeComponent::setFangsCooldownReadyTick
         );
     }
 

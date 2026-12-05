@@ -47,6 +47,8 @@ public final class BodyWoundKinds {
     static final Identifier SAVIOR_PISTOL = SparkDLC.id("savior_pistol_kill");
     /** A Partygoer's bite ({@code PartyAnimalRules.DEATH_REASON_EATEN}). / 派对客的啃咬。 */
     static final Identifier PARTYGOER_BITE = SparkDLC.id("partygoer_eaten");
+    /** 夏目安安's Book Fangs ({@code NatsumeRules.FANGS_SKILL_ID}). / 夏目安安的书页尖牙。 */
+    static final Identifier NATSUME_BOOK_FANGS = SparkDLC.id("natsume_book_fangs");
 
     private static final Map<Identifier, BodyWoundKind> BY_REASON = Map.ofEntries(
             // Blades, thrown blades and bites. / 刀刃、投掷利刃与咬伤。
@@ -59,6 +61,9 @@ public final class BodyWoundKinds {
             Map.entry(TOMAHAWK, BodyWoundKind.SHARP),
             Map.entry(LIGHTSABER, BodyWoundKind.SHARP),
             Map.entry(PARTYGOER_BITE, BodyWoundKind.SHARP),
+            Map.entry(NATSUME_BOOK_FANGS, BodyWoundKind.SHARP),
+            // 夏目安安's Mischief pencil: a stab of its graphite tip. / 夏目安安的捣蛋鬼：笔尖的一刺。
+            Map.entry(SparkDlcDeathReasons.MISCHIEF_PENCIL, BodyWoundKind.SHARP),
             // Guns, projectiles and piercing rays. / 枪械、投射物与穿透射线。
             Map.entry(GameConstants.DeathReasons.GUN, BodyWoundKind.BALLISTIC),
             Map.entry(Noellesroles.DEATH_REASON_DEMON_HUNTER, BodyWoundKind.BALLISTIC),

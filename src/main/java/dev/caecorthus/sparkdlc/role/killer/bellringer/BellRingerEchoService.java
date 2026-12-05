@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.bellringer;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
-import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeTasks;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumePurpleTasks;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillUseContext;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillUseResult;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -65,11 +65,13 @@ public final class BellRingerEchoService {
             BellEchoPlayerComponent component = BellEchoPlayerComponent.KEY.get(player);
             switch (BellRingerEchoTargeting.audience(caster, player, game)) {
                 // Already-affected players are skipped: no stacking and no deadline refresh (owner decision 12).
-                // So is a player holding 夏目安安's purple task, which keeps its own task slot until it resolves.
-                // 已受影响的玩家直接跳过：不叠加、不刷新期限（所有者决定 12）。持有夏目安安紫色任务的玩家同样跳过，
-                // 其任务栏在紫色任务结束前归紫色任务所有。
+                // The Echo wins over 夏目安安's purple tasks (owner 2026-12-04): they, and a pending "purple tasks when
+                // the hypnosis ends", are dropped silently before the Echo replaces the task map.
+                // 已受影响的玩家直接跳过：不叠加、不刷新期限（所有者决定 12）。回响优先于夏目安安的紫色任务（所有者
+                // 2026-12-04）：在回响替换任务表之前，静默清除紫色任务以及待生效的“催眠结束时发放紫色任务”。
                 case AFFECTED -> {
-                    if (!component.hasEchoTask() && !NatsumeTasks.hasPurpleTask(player)) {
+                    if (!component.hasEchoTask()) {
+                        NatsumePurpleTasks.dropForEcho(player);
                         assignEchoTask(player, component, now, match);
                     }
                 }

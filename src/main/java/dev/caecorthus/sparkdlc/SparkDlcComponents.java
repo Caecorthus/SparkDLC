@@ -422,9 +422,10 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, DominatorForcedShotComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.ALWAYS_COPY)
                 .end(DominatorForcedShotComponent::new);
-        // 夏目安安 (PR #194, reworked in PR #21): purple task and item lock on any player, her special tasks, charges,
-        // mania and cooldown (server, saved), synced to the owner only; appended last. / 夏目安安（PR #194，PR #21 重做）：
-        // 任何玩家身上的紫色任务与物品锁，以及她的特殊任务、催眠次数、疯魔与冷却（服务端，随存档保存），只同步给本人；追加在最后。
+        // 夏目安安 (PR #194, reworked in PR #21 and 2026-12-04): hypnosis and purple tasks on any player, her special
+        // tasks, charges, mania and both cooldowns (server; all but the hypnosis saved), synced to the owner only;
+        // appended last. / 夏目安安（PR #194，PR #21 与 2026-12-04 重做）：任何玩家身上的催眠与紫色任务，以及她的特殊任务、
+        // 催眠次数、疯魔与两个冷却（服务端；除催眠外随存档保存），只同步给本人；追加在最后。
         registry.beginRegistration(PlayerEntity.class,
                         dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)

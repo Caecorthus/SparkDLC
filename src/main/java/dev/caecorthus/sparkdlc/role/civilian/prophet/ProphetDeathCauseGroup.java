@@ -40,6 +40,9 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:swordfish_stab", BLADE),
             // Savior (PR #200): the lightsaber is a blade, the pistol a gunshot. / 救世主（PR #200）：光剑为利刃，手枪为枪击。
             entry("sparkdlc:lightsaber_kill", BLADE),
+            // 夏目安安's Mischief pencil (2026-12-04): a pencil stab, grouped with the blades.
+            // 夏目安安的捣蛋鬼（2026-12-04）：铅笔的一刺，与利刃同组。
+            entry("sparkdlc:mischief_pencil", BLADE),
             entry("wathe:gun_shot", GUNSHOT),
             entry("wathe:gun_shot_backfire", GUNSHOT),
             entry("sparkdlc:savior_pistol_kill", GUNSHOT),
@@ -72,6 +75,9 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:bell_toll", SUPERNATURAL),
             entry("sparkdlc:time_stolen", SUPERNATURAL),
             entry("sparkdlc:factor_backlash", SUPERNATURAL),
+            // 夏目安安's Book Fangs (2026-12-04): conjured books bite the legs, a health-mode kill credited to her.
+            // 夏目安安的书页尖牙（2026-12-04）：召唤的书本咬伤腿脚，血量模式下的击杀记在她名下。
+            entry("sparkdlc:natsume_book_fangs", SUPERNATURAL),
             // Swapper crushed by a Rift Gate: forced, terminal and killer-less, so a correct guess reveals no killer.
             // 交换者被裂隙门夹死：强制、终结且无凶手，猜中时揭示「无人行凶」。
             entry("sparkdlc:portal_crushed", SUPERNATURAL),

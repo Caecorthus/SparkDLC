@@ -10,10 +10,12 @@ import dev.doctor4t.wathe.game.GameConstants;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * The public face of the body conditions, for the features that apply their penalties and for the features that
@@ -170,6 +172,59 @@ public final class BodyConditions {
         boolean changed = condition.lowerBleedingTier(part, tier);
         condition.flushSync();
         return changed;
+    }
+
+    /**
+     * Server only: RAISES the bleeding of {@code part} to at least {@code minTier} (clamped to {@code 1..4}), as a
+     * positive bleed roll would (2026-12-04, 夏目安安's Mischief pencil: a guaranteed minor bleeding where it struck).
+     * A part already bleeding at {@code minTier} or worse is left exactly as it is (tier, timer, age, credit, cause and
+     * debt). Otherwise it is raised by the missing tiers through the same writer as the end-of-tick roll
+     * ({@link BodyConditionComponent#applyBleedRoll}): its age restarts, and its credit ({@code credit}, the player
+     * credited with a death by that bleeding, null for nobody) and cause ({@code cause}, the death reason of the hit)
+     * move to this call, with no debt. A part at 0 (destroyed) has nothing to bleed. Synced to everyone at once; the
+     * mirror effects follow at the next end of a server tick. Returns whether it changed: nothing for a player the
+     * pool does not cover. The wound roll of the same hit still runs at the end of the tick and may raise it further.
+     * 仅服务端：把 {@code part} 的出血<b>提高</b>到至少 {@code minTier}（限制在 {@code 1..4}），与一次为正的出血骰相同
+     * （2026-12-04，夏目安安的捣蛋鬼：在其击中处必定造成小流血）。已在 {@code minTier} 或更重等级出血的部位完全保持原样
+     * （等级、计时、时长、归属、起因与欠下的后果）。否则经与刻末掷骰相同的写入方法（{@link BodyConditionComponent#applyBleedRoll}）
+     * 补足所差的等级：时长重新计，归属（{@code credit}，该出血致死时记在谁名下，null 为无人）与起因（{@code cause}，这一击的死因）
+     * 改为本次调用，不欠任何后果。为 0（已损毁）的部位无血可流。立即同步给所有人；镜像效果在下一个服务端刻结束时跟进。返回是否有
+     * 变化：血量池不覆盖的玩家不做任何事。同一击的伤口掷骰仍在刻末进行，可能使其进一步加重。
+     */
+    public static boolean ensureBleeding(ServerPlayerEntity player, BodyPart part, int minTier, @Nullable UUID credit,
+                                         @Nullable Identifier cause) {
+        if (!BodyDamageService.applies(player) || BodyHealthComponent.KEY.get(player).health(part) <= 0) {
+            return false;
+        }
+        int floor = Math.max(1, BodyConditionRules.clampTier(minTier));
+        BodyConditionComponent condition = BodyConditionComponent.KEY.get(player);
+        int tier = condition.bleedingTier(part);
+        if (tier >= floor) {
+            return false;
+        }
+        boolean changed = condition.applyBleedRoll(part, floor - tier, credit, cause, null);
+        condition.flushSync();
+        return changed;
+    }
+
+    /**
+     * Server only: a timed source of Pain (2026-12-04, 夏目安安's Mischief pencil): {@code player} is in pain for at
+     * least the next {@code ticks} ticks, as an impaired limb would put them, also with no limb impaired. Start or
+     * extend, never shorten; sedation hides it like any pain while the ticks keep running out; it feeds the continuous
+     * pain counter (Tremor) like any pain. Saved, never synced (the Pain mirror effect shows it, from the next end of a
+     * server tick). Cleared with every other condition by {@code ResetPlayer} and a committed death. Returns false and
+     * does nothing for a player the pool does not cover or {@code ticks <= 0}.
+     * 仅服务端：疼痛的定时来源（2026-12-04，夏目安安的捣蛋鬼）：{@code player} 在接下来至少 {@code ticks} 刻内处于疼痛，
+     * 与肢体受损时相同，即使没有肢体受损。开始或延长，绝不缩短；镇静与对任何疼痛一样掩盖它，刻数照样流逝；它与任何疼痛一样
+     * 计入持续疼痛计数（战栗）。保存、从不同步（疼痛镜像效果从下一个服务端刻结束起显示它）。与其他伤病状态一起由
+     * {@code ResetPlayer} 与真正落定的死亡清空。血量池不覆盖的玩家或 {@code ticks <= 0} 时返回 false 且不做任何事。
+     */
+    public static boolean causePain(ServerPlayerEntity player, int ticks) {
+        if (ticks <= 0 || !BodyDamageService.applies(player)) {
+            return false;
+        }
+        BodyConditionComponent.KEY.get(player).extendTimedPain(ticks);
+        return true;
     }
 
     /**

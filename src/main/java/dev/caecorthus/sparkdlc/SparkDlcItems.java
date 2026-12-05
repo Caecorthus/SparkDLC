@@ -130,6 +130,8 @@ import dev.caecorthus.sparkdlc.role.killer.hunter.DoubleBarrelShotgunItem;
 import dev.caecorthus.sparkdlc.role.killer.hunter.DoubleBarrelSlugItem;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterTrapItem;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KnockoutDrugItem;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeMischiefPencilItem;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeShopRules;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.GhostTriggerItem;
 import dev.caecorthus.sparkdlc.role.killer.specter.PeachwoodSwordItem;
@@ -973,6 +975,8 @@ public final class SparkDlcItems {
     public static final Identifier PRO_MEDKIT_ID = SparkDLC.id(MedicalKind.PRO_MEDKIT.id());
     public static final Identifier FIELD_SURGERY_KIT_ID = SparkDLC.id(MedicalKind.FIELD_SURGERY_KIT.id());
     public static final Identifier PRO_SURGERY_KIT_ID = SparkDLC.id(MedicalKind.PRO_SURGERY_KIT.id());
+    /** 夏目安安's Mischief pencil (捣蛋鬼). / 夏目安安的捣蛋鬼。 */
+    public static final Identifier MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1082,6 +1086,7 @@ public final class SparkDlcItems {
     private static Item proMedkit;
     private static Item fieldSurgeryKit;
     private static Item proSurgeryKit;
+    private static Item mischiefPencil;
 
     private static boolean roleItemsRegistered;
 
@@ -1645,6 +1650,15 @@ public final class SparkDlcItems {
         // existing item and block so earlier raw ids keep their order.
         // 售货机（所有者 2026-12-01，供地图作者使用的方块及其方块实体类型），追加在所有既有物品与方块之后，保持既有 id 顺序不变。
         SparkDlcBlocks.registerVendingMachine();
+        // 夏目安安's Mischief pencil (owner 2026-12-04), appended after every existing item and block so earlier raw ids
+        // keep their order. Sold only in her shop; it places a NatsumeMischiefPencilEntity on any block face.
+        // 夏目安安的捣蛋鬼（所有者 2026-12-04），追加在所有既有物品与方块之后，保持既有 id 顺序不变。只在她的商店出售；
+        // 使用时在任意方块表面放下一个 NatsumeMischiefPencilEntity。
+        mischiefPencil = Registry.register(
+                Registries.ITEM,
+                MISCHIEF_PENCIL_ID,
+                new NatsumeMischiefPencilItem(NatsumeMischiefPencilItem.createSettings())
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1676,6 +1690,13 @@ public final class SparkDlcItems {
                 id,
                 new CocktailItem(new Item.Settings().maxCount(1).food(FoodComponents.HONEY_BOTTLE))
         );
+    }
+
+    public static Item mischiefPencil() {
+        if (mischiefPencil == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return mischiefPencil;
     }
 
     public static Item ceremonialSword() {

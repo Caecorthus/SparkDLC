@@ -24,11 +24,13 @@ import java.util.function.Predicate;
  * Device boxes grow only by their small targeting margin ({@link SeekerDeviceEntity#targetingMargin()}, car ~0.15,
  * camera ~0.05); rays stop at the first COLLIDER block. Side-neutral: the client wrappers use it to pick a device
  * target (the server then validates that id), the server hooks use it to decide nearest-wins themselves. A shooter's
- * own devices are always transparent to them (server: owner UUID; client: the owner-synced device ids).
+ * own devices are always transparent to them (server: owner UUID; client: the owner-synced device ids, or a guest
+ * device's synced placer).
  * 冻结契约：“最近者命中”的设备射线辅助方法（所有者决定 Q4）。射线上最近的物体命中：比玩家目标更近的设备吸收这次命中
  * 并挡住玩家；更近的玩家则与原来完全一样被命中。设备箱体只按很小的瞄准余量扩大（小车约 0.15、摄像头约 0.05）；
  * 射线在第一个 COLLIDER 方块处停止。两端通用：客户端包装用它选出设备目标（随后由服务端校验该 id），服务端钩子自行用它
- * 判定最近者。射手自己的设备对其始终透明（服务端看拥有者 UUID；客户端看仅同步给拥有者的设备 id）。
+ * 判定最近者。射手自己的设备对其始终透明（服务端看拥有者 UUID；客户端看仅同步给拥有者的设备 id，访客设备则看其同步的
+ * 放置者）。
  */
 public final class SeekerDeviceRaycast {
     /** Search-box padding around a ray segment. / 射线段搜索箱的外扩量。 */
@@ -207,8 +209,10 @@ public final class SeekerDeviceRaycast {
 
     /**
      * Side-neutral ownership: the server knows the owner UUID; the owner's client knows its own device ids from the
-     * owner-only {@code sparkdlc:seeker_status} sync (other clients never learn ownership).
+     * owner-only {@code sparkdlc:seeker_status} sync (other clients never learn ownership). A guest device's client
+     * copy carries its placer instead ({@link SeekerDeviceEntity#guestPlacerUuid()}).
      * 两端通用的归属判断：服务端知道拥有者 UUID；拥有者客户端通过仅同步给本人的组件得知自己的设备 id（其他客户端无从得知）。
+     * 访客设备的客户端副本则携带其放置者（{@link SeekerDeviceEntity#guestPlacerUuid()}）。
      */
     public static boolean isOwnDevice(@Nullable Entity shooter, @Nullable SeekerDeviceEntity device) {
         if (shooter == null || device == null) {
@@ -217,6 +221,9 @@ public final class SeekerDeviceRaycast {
         UUID owner = device.ownerUuid();
         if (owner != null) {
             return owner.equals(shooter.getUuid());
+        }
+        if (device.isGuestDevice()) {
+            return shooter.getUuid().equals(device.guestPlacerUuid());
         }
         if (!(shooter instanceof PlayerEntity player)) {
             return false;

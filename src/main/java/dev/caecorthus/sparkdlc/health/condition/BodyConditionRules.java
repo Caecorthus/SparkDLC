@@ -255,6 +255,16 @@ public final class BodyConditionRules {
         return !sedated && (impairedLimbs > 0 || stomachDestroyed);
     }
 
+    /**
+     * Pain with a timed source as well: {@link #inPain(int, boolean, boolean)}, or a timed pain still owed
+     * ({@code BodyConditions.causePain}, 2026-12-04); never while sedated.
+     * 同时计入定时来源的疼痛：{@link #inPain(int, boolean, boolean)}，或尚欠的定时疼痛（{@code BodyConditions.causePain}，
+     * 2026-12-04）；镇静时绝不出现。
+     */
+    public static boolean inPain(int impairedLimbs, boolean stomachDestroyed, boolean timedPain, boolean sedated) {
+        return !sedated && (impairedLimbs > 0 || stomachDestroyed || timedPain);
+    }
+
     /** The continuous pain counter after one more tick. / 再过一刻之后的持续疼痛计数。 */
     public static int painTicksAfter(int painTicks, boolean inPain) {
         return inPain ? Math.min(painTicks + 1, PAIN_TICKS_FOR_TREMOR) : 0;

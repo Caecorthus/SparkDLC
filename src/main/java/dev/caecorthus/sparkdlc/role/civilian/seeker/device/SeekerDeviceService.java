@@ -370,6 +370,12 @@ public final class SeekerDeviceService {
                 || !(device.getWorld() instanceof ServerWorld world)) {
             return;
         }
+        // A guest device of another feature reuses only the breaking: it breaks itself, with no Seeker bookkeeping.
+        // 其他功能的访客设备只复用“打坏”：由它自己完成，不做任何搜寻者记账。
+        if (device.isGuestDevice()) {
+            device.breakAsGuest(source, breaker);
+            return;
+        }
         SeekerDeviceKind kind = device.kind();
         ServerPlayerEntity owner = findOwner(device);
         SeekerStatusComponent status = owner == null ? null : SeekerStatusComponent.KEY.get(owner);

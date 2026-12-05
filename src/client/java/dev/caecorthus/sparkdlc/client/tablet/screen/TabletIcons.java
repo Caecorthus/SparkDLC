@@ -328,6 +328,33 @@ public final class TabletIcons {
         canvas.arc(cx, cy, 7.4f * u, stroke, 230f, 80f, color);
     }
 
+    // ------------------------------------------------------------------------------------------------ medical shop
+
+    /**
+     * Medical glyph (the medical shop): rounded-square outline 1.6..14.4 r3.6, plus a cross inside it with arms 2.6
+     * thick reaching 4.4..11.6; the horizontal arm is split around the vertical one so nothing overlaps.
+     * 医疗图标（医疗商城）：圆角方框 1.6..14.4、r3.6，内有粗 2.6、伸展到 4.4..11.6 的十字；横臂在竖臂两侧分开，形状互不重叠。
+     */
+    public static void medical(TabletCanvas canvas, float x, float y, float size, int color) {
+        float u = size / GRID;
+        float stroke = stroke(canvas, size);
+        canvas.roundRectOutline(x + 1.6f * u, y + 1.6f * u, 12.8f * u, 12.8f * u, 3.6f * u, stroke, color);
+        canvas.rect(x + 6.7f * u, y + 4.4f * u, 2.6f * u, 7.2f * u, color);
+        canvas.rect(x + 4.4f * u, y + 6.7f * u, 2.3f * u, 2.6f * u, color);
+        canvas.rect(x + 9.3f * u, y + 6.7f * u, 2.3f * u, 2.6f * u, color);
+    }
+
+    /**
+     * Coin glyph (prices and balances): ring centred (8,8) outer r6.6, centre disc r2.6.
+     * 金币图标（价格与余额）：以 (8,8) 为中心、外半径 6.6 的圆环，中心圆点 r2.6。
+     */
+    public static void coin(TabletCanvas canvas, float x, float y, float size, int color) {
+        float u = size / GRID;
+        float stroke = stroke(canvas, size);
+        canvas.ring(x + 8f * u, y + 8f * u, 6.6f * u, stroke, color);
+        canvas.circle(x + 8f * u, y + 8f * u, 2.6f * u, color);
+    }
+
     // ------------------------------------------------------------------------------------------------ drones
 
     /**

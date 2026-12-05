@@ -341,6 +341,8 @@ final class TabletChromePainter {
                 TabletIcons.bolt(c, glyphX, glyphY, glyph, TabletTheme.WHITE);
             } else if (feature == Section.LIVE) {
                 TabletIcons.broadcast(c, glyphX, glyphY, glyph, TabletTheme.WHITE);
+            } else if (feature == Section.MEDICAL) {
+                TabletIcons.medical(c, glyphX, glyphY, glyph, TabletTheme.WHITE);
             } else {
                 TabletIcons.eye(c, glyphX, glyphY, glyph, TabletTheme.WHITE);
             }
@@ -399,6 +401,7 @@ final class TabletChromePainter {
             case SABOTAGE -> TabletIcons.bolt(c, box.x(), box.y(), box.width(), color);
             case CAMERAS -> TabletIcons.eye(c, box.x(), box.y(), box.width(), color);
             case LIVE -> TabletIcons.broadcast(c, box.x(), box.y(), box.width(), color);
+            case MEDICAL -> TabletIcons.medical(c, box.x(), box.y(), box.width(), color);
         }
     }
 

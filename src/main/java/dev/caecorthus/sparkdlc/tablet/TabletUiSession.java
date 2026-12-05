@@ -266,7 +266,9 @@ public final class TabletUiSession {
         // Last, so the sections that existed before it keep their rail slots. 放在最后，此前已有的分区保持原有的侧栏位置。
         CAMERAS("screen.sparkdlc.tablet.tab.cameras", false, TabletFeature.CAMERAS),
         // Last, so the sections that existed before it keep their rail slots. 放在最后，此前已有的分区保持原有的侧栏位置。
-        LIVE("screen.sparkdlc.tablet.tab.live", false, TabletFeature.LIVE);
+        LIVE("screen.sparkdlc.tablet.tab.live", false, TabletFeature.LIVE),
+        // Last, so the sections that existed before it keep their rail slots. 放在最后，此前已有的分区保持原有的侧栏位置。
+        MEDICAL("screen.sparkdlc.tablet.tab.medical", false, TabletFeature.MEDICAL);
 
         private final String translationKey;
         private final boolean requiresMeetingFeatures;

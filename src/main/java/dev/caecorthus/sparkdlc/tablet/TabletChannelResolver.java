@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.tablet;
 
 import dev.caecorthus.sparkdlc.faction.witch.WitchFactionRoles;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
@@ -141,6 +142,13 @@ public final class TabletChannelResolver {
      * <p>Live: an ALIVE player whose REAL round role is 泽渡可可 Koko (a disguise never counts); the page only sends the
      * stream request, which the server validates like her ability key's.
      * 直播：真实局内身份为泽渡可可且仍存活（伪装不算）；该页只发送开播请求，服务端按与她的技能键相同的方式校验。</p>
+     *
+     * <p>Medical: any player playing and alive in the round while health mode is on, whatever their role, faction or
+     * disguise ({@link TabletMedicalShopRules#isOpen}); a purchase is validated again by
+     * {@code TabletMedicalShopService.buy}. Health mode off, or the player dead or a spectator (a swallowed player is alive
+     * but cannot buy), and the section is gone.
+     * 医疗：血量模式开启时局内存活的任何玩家，与职业、阵营或伪装无关（TabletMedicalShopRules.isOpen）；每次购买由
+     * TabletMedicalShopService.buy 再次校验。血量模式关闭、玩家死亡或处于旁观（被吞下的玩家仍存活但不能购买）时，该分区随之消失。</p>
      */
     public static EnumSet<TabletFeature> features(ServerPlayerEntity player) {
         EnumSet<TabletFeature> features = EnumSet.noneOf(TabletFeature.class);
@@ -161,6 +169,10 @@ public final class TabletChannelResolver {
         }
         if (KokoRules.isKoko(realRole) && GameFunctions.isPlayerPlayingAndAlive(player)) {
             features.add(TabletFeature.LIVE);
+        }
+        if (TabletMedicalShopRules.isOpen(HealthModeComponent.isEnabled(player.getWorld()),
+                GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator())) {
+            features.add(TabletFeature.MEDICAL);
         }
         return features;
     }

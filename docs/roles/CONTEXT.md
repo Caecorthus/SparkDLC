@@ -3455,6 +3455,24 @@ Current build baseline:
     opens `VendingShopScreen` / `VendingEditorScreen` (the shop closes itself when the machine is gone or out of
     reach, or the player is dead or a spectator, `isUsable`), registers the translucent render layer (glass) and
     `VendingMachineBlockEntityRenderer`, which stands the goods on the five shelves behind the glass.
+- `tablet/TabletMedicalShop*` (owner 2026-12-05, "平板给所有人开一个医疗商城（仅血量模式）"): the tablet's medical shop,
+  where every living round player buys any of the fifteen medical items (`health.medical`) for coins while health mode
+  is on, whatever their role or faction. `TabletMedicalShopRules` (pure, both sides) holds the catalogue
+  (`MedicalKind` order), the prices (25 band-aid; 40 tourniquet; 50 bandage, hemostatic, splint, tranquilizer; 60
+  concentrated sedative; 75 stimulant, experimental hemostatic, field surgery kit; 100 AFAK; 125 R-03, professional
+  surgery kit; 150 regeneration injector, professional medkit; the owner's range is 25 to 150) and `isOpen` (health
+  mode on, playing and alive). `TabletFeature.MEDICAL` (`"medical"`, wire 6, after LIVE's 5) is granted by
+  `TabletChannelResolver.features` on that rule, and `TabletUiSession.Section.MEDICAL`
+  (`screen.sparkdlc.tablet.tab.medical`) is appended last so every older section keeps its rail slot; the bit rides
+  the existing feature mask, so the snapshot wire format did not change. The page's Buy button sends C2S
+  `sparkdlc:tablet_medical_buy` (`BuyTabletMedicalC2SPacket`, the kind's published id, never an ordinal; policy row
+  like `vending_machine_buy`), and `TabletMedicalShopService.buy` re-checks the tablet, the feature and the Wraith
+  restriction, then charges through `VendingPayment` (COIN: personal coins, then the killer team purse, exactly as
+  Wathe's shop) with `ShopEntry.insertStackInFreeSlot` as the delivery, so a full inventory costs nothing; creative
+  buys for free. The outcome is an action-bar line (`message.sparkdlc.tablet.medical.*`). No Wathe `ShopPurchase`
+  event fires, as for the vending machine. Client: `client/tablet/screen/TabletMedicalShopPage` and
+  `TabletMedicalShopPainter` (one row per item: icon, name, effect line, price, Buy, scrolling), the balance read
+  like the inventory shop's (`ShopEntryPainter`), rail glyph `TabletIcons.medical`, accent `TabletTheme.MEDICAL`.
 - `SparkDlcBlocks.registerDampCarpets()` (PR #3, reworked in review): two map-maker props, pure decoration. The Damp
   Carpet (`sparkdlc:damp_carpet`, 潮湿的地毯) is vanilla's `CarpetBlock` and the Damp Carpet (Full Block)
   (`sparkdlc:damp_carpet_block`, 潮湿的地毯（完整方块）) a plain `Block`, with brown carpet / wool settings (map colour,

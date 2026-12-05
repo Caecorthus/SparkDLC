@@ -34,7 +34,14 @@ public enum TabletFeature {
      * 2026-12-04).
      * 泽渡可可的直播页（开播、直播状态、小游戏说明），面向存活的真实可可（所有者规格 2026-12-04）。
      */
-    LIVE("live", 5);
+    LIVE("live", 5),
+    /**
+     * The medical shop: every SparkDLC medical item for coins, for every living round player while health mode is on
+     * (owner 2026-12-05; see {@link TabletMedicalShopRules}).
+     * 医疗商城：用金币购买 SparkDLC 的全部医疗物品，血量模式开启时面向每名存活的局内玩家（所有者 2026-12-05；见
+     * {@link TabletMedicalShopRules}）。
+     */
+    MEDICAL("medical", 6);
 
     private final String id;
     private final int wire;

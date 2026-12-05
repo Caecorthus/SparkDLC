@@ -22,4 +22,9 @@ public final class IncomingVoiceEffects implements ClientVoiceReceivers {
     public void registerBearHearing(EventRegistration registration) {
         BearHearingVoiceReceiver.register(registration);
     }
+
+    @Override
+    public void registerSpeakerHud(EventRegistration registration) {
+        SpeakerVoiceReceiver.register(registration);
+    }
 }

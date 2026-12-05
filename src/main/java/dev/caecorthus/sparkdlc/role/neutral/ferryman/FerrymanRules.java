@@ -132,6 +132,16 @@ public final class FerrymanRules {
         return role != null && ROLE_ID.equals(role.identifier());
     }
 
+    /**
+     * Exact-role gate for the Lost Soul, the role the Soul Moment writes on the players it raises. A player re-roled
+     * by another system is not a Lost Soul any more, so the moment does not credit it by name.
+     * 迷失的灵魂的精确职业判定，即亡魂时刻为它复活的玩家写入的职业。被其他系统改写职业的玩家不再是迷失的灵魂，时刻不会按
+     * 名字把它计为胜者。
+     */
+    public static boolean isLostSoul(@Nullable Role role) {
+        return role != null && LOST_SOUL_ID.equals(role.identifier());
+    }
+
     public static boolean canPardon(int cooldownTicks) {
         return cooldownTicks <= 0;
     }

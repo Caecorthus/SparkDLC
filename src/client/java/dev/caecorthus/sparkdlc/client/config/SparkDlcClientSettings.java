@@ -116,6 +116,14 @@ public final class SparkDlcClientSettings {
         config().setRoleCard(roleCard);
     }
 
+    public static boolean voiceSpeakerHud() {
+        return config().voiceSpeakerHud();
+    }
+
+    public static void setVoiceSpeakerHud(boolean enabled) {
+        config().setVoiceSpeakerHud(enabled);
+    }
+
     public static SmokeRendering smokeRendering() {
         return config().smokeRendering();
     }

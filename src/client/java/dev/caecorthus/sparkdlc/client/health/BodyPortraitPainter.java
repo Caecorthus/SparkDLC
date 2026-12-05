@@ -114,12 +114,13 @@ public final class BodyPortraitPainter {
      * each effect's own status-effect sprite scaled to its slot, drawn without a background (owner 2026-12-01: the
      * black square is not needed on the portrait): first the sprite's own shape shifted 1 px four ways, darkening what
      * is under it by the sprite's alpha, which outlines it on any skin; then the sprite itself. Every condition icon is
-     * vanilla-style pixel art on transparent (owner 2026-12-04, {@code tools/hud/condition_icons.py}), so all go by
-     * their alpha. Destination alpha is left alone.
+     * drawn on transparent (owner 2026-12-04: the earlier hand-drawn icons, white pictograms whose black background
+     * became zero alpha, and the coloured fracture icon for {@code broken_bone}), so all go by their alpha.
+     * Destination alpha is left alone.
      * 在所有部位的叠加色之后把伤病图标画到各自部位上，使部位不会盖住相邻部位的图标；使用各效果自己的状态效果精灵，缩放到各自的槽位，
      * 不画底色（所有者 2026-12-01：正面像上不需要黑底）：先把精灵本身的形状向四个方向各偏移 1 像素、按精灵的 alpha 压暗其下方，
-     * 从而在任何皮肤上勾出轮廓；再画精灵本身。所有伤病图标都是透明底的原版风格像素画（所有者 2026-12-04，
-     * {@code tools/hud/condition_icons.py}），因此都按其 alpha 处理。目标 alpha 不变。
+     * 从而在任何皮肤上勾出轮廓；再画精灵本身。所有伤病图标都是透明底（所有者 2026-12-04：沿用早先手绘的
+     * 图标，白色图形的黑底已改为 alpha 0，{@code broken_bone} 用彩色骨折图标），因此都按其 alpha 处理。目标 alpha 不变。
      */
     private static void paintMarks(DrawContext context, int originX, int originY, int scale, Portrait portrait) {
         if (portrait.marks().isEmpty()) {

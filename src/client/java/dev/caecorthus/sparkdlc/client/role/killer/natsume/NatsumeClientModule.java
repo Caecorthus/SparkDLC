@@ -8,7 +8,9 @@ import dev.caecorthus.sparkdlc.net.UseNatsumeBookFangsC2SPacket;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -49,6 +51,12 @@ public final class NatsumeClientModule {
             return;
         }
         registered = true;
+        // The special-task rows' fades are static: settled every HUD frame, dropped on every disconnect and join.
+        // 特殊任务行的淡入淡出是静态状态：每个 HUD 帧结算一次，每次断开或加入连接时丢弃。
+        HudRenderCallback.EVENT.register((context, tickCounter) ->
+                NatsumeTaskRows.settleFrame(MinecraftClient.getInstance().player));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> NatsumeTaskRows.reset());
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> NatsumeTaskRows.reset());
         SecondaryAbilityRegistry.register(NatsumeRules.ROLE_ID, new SecondaryAbilityHandler() {
             @Override
             public void onPressed(MinecraftClient client) {

@@ -21,8 +21,9 @@ import java.util.Locale;
  * that pin a line to that corner read {@link #layout()} and {@link #rowPresence()}; a feature laid out beside the
  * corner reads {@link #rightEdge} and {@link #rowRight()}.
  * <p>The only state is {@link #rowPresence} and {@link #rowRight}, rebuilt on every {@code renderHud}: reset at its
- * HEAD, raised by every row drawn ({@link #rowPresence} by Wathe's rows and the Abyss pseudo row, {@link #rowRight}
- * by Wathe's rows, whatever text another feature left in them). A reader outside {@code renderHud} must run after
+ * HEAD, raised by every row drawn ({@link #rowPresence} by Wathe's rows, the Abyss pseudo row and 夏目安安's
+ * special-task rows, {@link #rowRight} by Wathe's rows, whatever text another feature left in them, and by those
+ * special-task rows). A reader outside {@code renderHud} must run after
  * Wathe's main HUD in the same frame, like the readers of {@code MoodRenderer.moodOffset}.
  * <p>Display only: nothing here changes game state, and on a server that is not a confirmed SparkDLC one
  * {@link #layout()} is {@link TopLeftHudLayout#WATHE} and nothing is drawn.
@@ -31,8 +32,8 @@ import java.util.Locale;
  * {@code client.mixin.health.TopLeftHudMoodRendererMixin} 从 Wathe 自身的绘制调用处调用本类，在该角落固定一行文本的功能
  * 读取 {@link #layout()} 与 {@link #rowPresence()}；排在该角落旁边的功能读取 {@link #rightEdge} 与 {@link #rowRight()}。
  * <p>唯一的状态是 {@link #rowPresence} 与 {@link #rowRight}，每次 {@code renderHud} 都会重建：在其 HEAD 处清零，每绘制一行即抬高
- * （{@link #rowPresence} 由 Wathe 的任务行与深渊临时任务行抬高，{@link #rowRight} 由 Wathe 的任务行抬高，无论其他功能在其中留下了
- * 什么文本）。{@code renderHud} 之外的读取方必须在同一帧 Wathe 主 HUD 之后运行，与
+ * （{@link #rowPresence} 由 Wathe 的任务行、深渊临时任务行与夏目安安的特殊任务行抬高，{@link #rowRight} 由 Wathe 的任务行
+ * 抬高，无论其他功能在其中留下了什么文本，也由这些特殊任务行抬高）。{@code renderHud} 之外的读取方必须在同一帧 Wathe 主 HUD 之后运行，与
  * {@code MoodRenderer.moodOffset} 的读取方相同。
  * <p>仅用于展示：此处不改变任何游戏状态；在未确认为 SparkDLC 的服务器上 {@link #layout()} 为
  * {@link TopLeftHudLayout#WATHE}，且不绘制任何内容。

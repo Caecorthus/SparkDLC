@@ -1240,13 +1240,19 @@ Current build baseline:
       action bar locally (`NatsumeClientModule.onlyManaShort`).
     - Purple task rows: `MoodRendererTaskRendererBellEchoMixin` restyles an Echo row first and otherwise calls the
       Natsume-owned `NatsumePurpleTaskLine`, which draws a purple task's name in her role colour with no seconds.
+    - Special-task rows (owner 2026-12-05: in the top-left task list like Wathe's): `NatsumeTaskRows` draws her active
+      special tasks (light purple, the knife count, `hud.sparkdlc.natsume.task.*`) as rows under Wathe's rows and the
+      Abyss Listener's pseudo line through `client/mixin/hud/MoodRendererTaskTailMixin` (`TaskListTail` carries the
+      list's bottom from line to line and re-targets the mood bar, breakdown warning and pinned lines at it). Each row
+      fades like a Wathe row; `NatsumeClientModule` settles the fades every HUD frame and drops them on disconnect and
+      join. Display only: never in Wathe's task map.
     - Mood icon: `NatsumeMoodRendererMixin` (`@WrapOperation` on `MoodRenderer.renderCivilian`'s only icon draw, the
       call Noa's mixin wraps too) swaps Wathe's three icons for the `sparkdlc:hud/natsume_mood_*` sketchbook sprites
       for the local living Natsume on a confirmed server.
     - HUD layer: `RoleHudDispatcher.renderNatsume` (a `renderTail` layer right before the Saboteur's; confirmed
-      server, living local player) draws `NatsumeHudRenderer`: on the left her active special tasks (light purple, the
-      knife count); in the bottom-right corner two right-aligned rows in the Fiend Dash layout that lift together above
-      the hotbar (`SaintHudLayoutRules.ownsTwoCornerRows` reserves both): hypnosis below (hypnotised seconds, cooldown
+      server, living local player) draws `NatsumeHudRenderer`: in the bottom-right corner two right-aligned rows in the
+      Fiend Dash layout that lift together above the hotbar (`SaintHudLayoutRules.ownsTwoCornerRows` reserves both):
+      hypnosis below (hypnotised seconds, cooldown
       seconds, `hud.sparkdlc.natsume.no_charges`, or the ready hint with the ability key; then `charges n/2`) and Book
       Fangs above (cooldown seconds, `fangs.no_mana` with mana and cost, or the ready hint with the Role Skill 2 key and
       the cost), in her colour when ready, else the Fiend Dash cooldown colour. Hidden with F1 or a screen open; every
@@ -2702,8 +2708,8 @@ Current build baseline:
     (`DeepDarkZoneService`); standing effects, exposure, and drain operands (`DeepDarkZoneStandingRules`,
     `DeepDarkZoneStandingService`, `DeepDarkZoneStandingDrain`); and the owner-only `AbyssZoneExposureComponent`.
   - Its mixins live in `mixin/role/witch/abysslistener/` (the five Shriek Gun guards and the zone mood drain) and
-    `client/mixin/role/witch/abysslistener/` (`ShriekGunCrosshairMixin`, `MoodRendererAbyssZoneExposureMixin`, and the read-only
-    row accessor `MoodRendererTaskRowAbyssAccessor`).
+    `client/mixin/role/witch/abysslistener/` (`ShriekGunCrosshairMixin`); the pseudo task line is drawn through the shared
+    `client/mixin/hud/MoodRendererTaskTailMixin` and its read-only row accessor `MoodRendererTaskRowAccessor`.
   - Its client presentation lives in `client/role/witch/abysslistener/`, registered once by `AbyssListenerClient.init()`: the
     crosshair hint `ShriekGunClientTargeting` and the pseudo task line `AbyssZoneExposureTaskLine` (with its
     `AbyssZoneExposureTaskLineRules`).
@@ -7448,8 +7454,8 @@ The Abyss Listener (`sparkdlc:abyss_listener`) is a special accomplice. Its own 
   `setMood` pinning still exempt non-REAL players, and the Wraith HEAD cancel still skips the loop.
 - **Pseudo task line.** The exposure task (`task.sparkdlc.abyss_zone_exposure`, 「快离开这里！！！」) is display-only:
   while the local player's synced exposure is set on a confirmed SparkWitch server,
-  `client/mixin/role/witch/abysslistener/MoodRendererAbyssZoneExposureMixin` draws it as the last row of Wathe's top-left task
-  list, blinking between `PSEUDO_TASK_COLOR` and `PSEUDO_TASK_DIM_COLOR` every 10 ticks, and re-targets Wathe's public
+  `client/mixin/hud/MoodRendererTaskTailMixin` draws it as the first line under Wathe's top-left task rows (above
+  夏目安安's special-task rows, see `TaskListTail`), blinking between `PSEUDO_TASK_COLOR` and `PSEUDO_TASK_DIM_COLOR` every 10 ticks, and re-targets Wathe's public
   `moodOffset` / `moodTextWidth` so the mood bar sits under it (also with zero real tasks; its `renderers.isEmpty()` bar
   gate counts the line). It is never in Wathe's task map, so it cannot be completed, fires no `TaskComplete`, pays
   nothing, and never affects the Bell Ringer task hold. It is pinned to Wathe 1.5.6 `renderHud`: one `Map.isEmpty()`

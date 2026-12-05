@@ -65,8 +65,9 @@ public enum EventSoundGroup {
     // 2026-12-03：main 随 PR #31 新增的偷渡客哨声，在 main 再次合入本分支时补上分组。
     STOWAWAY_WHISTLE("stowaway_whistle", "option.sparkdlc.event_sound_volume.stowaway_whistle"),
     // 2026-12-06: the Charon's three pardon cues (a heartbeat when the window opens, the shield block when the key
-    // refuses the held death, the spark for a whiff or a lapsed window).
-    // 2026-12-06：卡戎的三条宽恕提示音（窗口开启的心跳、按键拒绝死亡时的盾牌格挡、空放或窗口过期时的电火花）。
+    // refuses the held death, the redstone-torch burnout for a whiff or a lapsed window), plus the feign heartbeat.
+    // 2026-12-06：卡戎的三条宽恕提示音（窗口开启的心跳、按键拒绝死亡时的盾牌格挡、空放或窗口过期时的红石火把熄灭声），
+    // 以及假死心跳。
     FERRYMAN_PARDON("ferryman_pardon", "option.sparkdlc.event_sound_volume.ferryman_pardon");
 
     private final String serializedName;

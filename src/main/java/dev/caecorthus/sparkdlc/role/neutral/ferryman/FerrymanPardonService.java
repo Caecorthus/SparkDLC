@@ -346,8 +346,8 @@ public final class FerrymanPardonService {
             // 没有致命伤可拒绝：这次按键就是空放，代价是更长的冷却，因此技能键不能当作"是不是有人要杀我"的免费探针，必须留到真正的
             // 一击上。
             component.setCooldown(FerrymanRules.PARDON_WHIFF_COOLDOWN_TICKS);
-            // Nothing was there to refuse: the spark is the failure cue (owner 2026-12-06).
-            // 没有可拒绝之物：电火花就是失败提示（所有者 2026-12-06）。
+            // Nothing was there to refuse: the failure cue (owner 2026-12-06).
+            // 没有可拒绝之物：播放失败提示（所有者 2026-12-06）。
             playCue(player, SparkDlcSounds.FERRYMAN_PARDON_FAILED, 1.0F, 1.0F, 0.2F, 1.0F);
             player.sendMessage(Text.translatable(WHIFF_KEY), true);
             return false;
@@ -421,6 +421,7 @@ public final class FerrymanPardonService {
         charon.getServerWorld().playSound(charon, charon.getX(), charon.getY(), charon.getZ(), sound,
                 SoundCategory.PLAYERS, nearVolume, nearPitch);
     }
+
     private static void onReset(ServerPlayerEntity player) {
         HELD.remove(player.getUuid());
         FerrymanPlayerComponent component = FerrymanPlayerComponent.KEY.get(player);

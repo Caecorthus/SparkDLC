@@ -3999,7 +3999,7 @@
   "option.sparkdlc.event_sound_volume.stowaway_whistle": "偷渡客哨声",
   "option.sparkdlc.event_sound_volume.stowaway_whistle.description": "偷渡客手动吹响、或心跳达到 10 时自动吹响的哨声，附近的玩家都能听到。",
   "option.sparkdlc.event_sound_volume.ferryman_pardon": "卡戎的宽恕",
-  "option.sparkdlc.event_sound_volume.ferryman_pardon.description": "卡戎在宽恕上听到的三条提示：被致命一击扣住（1.5 秒窗口）时的心跳、技能键拒绝那次死亡时的盾牌格挡，以及空放或窗口过期时的一声闷电火花。卡戎自己那条必定能听到，附近玩家听到的是更轻的一份。",
+  "option.sparkdlc.event_sound_volume.ferryman_pardon.description": "卡戎在宽恕上听到的三条提示：被致命一击扣住（1.5 秒窗口）时的心跳、技能键拒绝那次死亡时的盾牌格挡，以及空放或窗口过期时的一声闷响熄火声。卡戎自己那条必定能听到，附近玩家听到的是更轻的一份。在卡戎面前假死的玩家也会独自听到同样的心跳，直到起身。",
   "option.sparkdlc.event_sound_volume.train_inside.description": "不在露天处时听到的车厢循环环境音，只在对局中、列车行驶时播放。",
   "option.sparkdlc.event_sound_volume.train_outside.description": "在露天处听到的车外循环环境音，只在列车行驶时播放；船图使用船的版本。",
   "option.sparkdlc.event_sound_volume.train_horn.description": "有人拉响汽笛时的声音，整张地图都听得到。被破坏的引擎修好时也会响一次。",

@@ -3999,7 +3999,7 @@
   "option.sparkdlc.event_sound_volume.stowaway_whistle": "Stowaway Whistle",
   "option.sparkdlc.event_sound_volume.stowaway_whistle.description": "The whistle a Stowaway blows by hand or that goes off by itself once the heartbeat reaches 10; heard by players nearby.",
   "option.sparkdlc.event_sound_volume.ferryman_pardon": "Charon's Pardon",
-  "option.sparkdlc.event_sound_volume.ferryman_pardon.description": "The three cues the Charon hears for the pardon: a heartbeat when a lethal hit is held (a 1.5 s window), the shield clank when the ability key refuses that death, and a dull spark when the key is pressed with nothing to refuse or the window runs out. The Charon always hears his own copy; players nearby hear a quieter one.",
+  "option.sparkdlc.event_sound_volume.ferryman_pardon.description": "The three cues the Charon hears for the pardon: a heartbeat when a lethal hit is held (a 1.5 s window), the shield clank when the ability key refuses that death, and a dull fizz when the key is pressed with nothing to refuse or the window runs out. The Charon always hears his own copy; players nearby hear a quieter one. A player feigning death before the Charon hears the same heartbeat, alone, until they get up.",
   "option.sparkdlc.event_sound_volume.train_inside.description": "The carriage loop you hear when you aren't under open sky. It plays during a round while the train is moving.",
   "option.sparkdlc.event_sound_volume.train_outside.description": "The loop you hear under open sky while the train is moving; maps set up as a ship use the ship's version.",
   "option.sparkdlc.event_sound_volume.train_horn.description": "The horn when someone sounds it, loud enough for the whole map. It also sounds once when a sabotaged engine is repaired.",

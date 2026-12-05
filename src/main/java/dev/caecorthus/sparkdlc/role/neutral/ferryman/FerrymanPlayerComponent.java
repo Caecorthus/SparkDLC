@@ -290,8 +290,8 @@ public final class FerrymanPlayerComponent implements AutoSyncedComponent, Clien
         if (player.getWorld().isClient) {
             return;
         }
-        // A player without a connection (a game-test fixture, or one already leaving) has nobody to receive the packet.
-        // 没有连接的玩家（游戏测试夹具，或正在离开的玩家）没人能接收这个数据包。
+        // A player without a connection has nobody to receive the packet.
+        // 没有连接的玩家没人能接收这个数据包。
         if (player instanceof ServerPlayerEntity server && server.networkHandler == null) {
             return;
         }

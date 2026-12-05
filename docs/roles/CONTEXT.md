@@ -81,10 +81,10 @@ marked attacker's next lethal hit spends the mark and drops them into 10 s of fe
 shows a civilian and an ordinary death. Its secondary key ferries a real corpse that died within 60 s, within 4 blocks
 and in sight, for 50 gold and a 怜悯 mark (pale blue); a ferried body that is later bagged or eaten pays a second share
 and marks whoever took it. A controlled Charon (stun, Fear, daze, Rift Gate) uses neither key, and a Knight duel blocks
-the pardon. Its shop sells a 25 gold crowbar and, for 250 gold, the Soul Moment: the ferried dead are first asked
-whether they want to come back, and of those who accept, up to one per 6 players comes back beside the Charon as a
-Lost Soul (`sparkdlc:lost_soul`, 迷失的灵魂, never drawn) in soul-fire particles, with an empty derringer (reloads on
-a kill), a crowbar and a knife; nothing is charged if nobody accepts. The lights of the Charon's carriage go out for
+the pardon. Its shop sells a 25 gold crowbar and, for 250 gold, the Soul Moment: the ferried dead whose ferried body is
+still on the field are first asked whether they want to come back, and of those who accept, up to one per 6 players
+comes back beside the Charon as a Lost Soul (`sparkdlc:lost_soul`, 迷失的灵魂, never drawn) in soul-fire particles,
+with an empty derringer (reloads on a kill), a crowbar and a knife; nothing is charged if nobody accepts. The lights of the Charon's carriage go out for
 3 s, the Charon and the souls see in the dark for the whole moment, and no instinct outlines a Lost Soul. The moment blocks every faction win until no player outside
 it is alive, the Charon and the souls die together, and a round whose train clock runs out settles normally.
 It also adds the Insider, a Team Jiahao member dealt beside the NoellesRoles Corrupt Cop when Team Jiahao is the
@@ -1859,8 +1859,9 @@ Current build baseline:
   never drawn; only the Soul Moment assigns it). Both register right before the Insider; in the assassin-guess order the
   Lost Soul follows the Charon. Rules and the side-safe predicate (`FerrymanRules`, `FerrymanParticipation`); the
   owner-only `sparkdlc:ferryman` player component (`FerrymanPlayerComponent`: pardon and ferry cooldowns, which the
-  owner's client counts down locally, the server-only pending window and pending 瞥视 mark, and the 瞥视 and 怜悯 id
-  sets; `RoleAssigned` and
+  owner's client counts down locally, the server-only pending window and pending 瞥视 mark, the 瞥视 id set and the 怜悯
+  marks, which map each dead player to the body entity that was ferried, the body id staying on the server (the owner's
+  client receives only the dead players, so the sync format is unchanged); `RoleAssigned` and
   `ResetPlayer` give a Charon the 60 s round-start pardon cooldown) and the server-only `sparkdlc:ferryman_feign`
   component (`FerrymanFeignComponent`).
   - Pardon (`FerrymanPardonService.answer`, the immunity `sparkdlc:charon_pardon` of the attack core, tenth in
@@ -1888,9 +1889,11 @@ Current build baseline:
     twice); any committed death of the Charon (`KillPlayer.AFTER`) closes the window.
     Three cues carry the pardon to the Charon's ears (owner 2026-12-06): `sparkdlc:entity.warden.heartbeat` when
     the window opens, `sparkdlc:item.shield.block` when a press refuses the held death, and
-    `sparkdlc:block.junction_box.spark` for a whiff and for a lapsed window (duller); each is played to him alone through
-    `ServerPlayerEntity#playSoundToPlayer` plus a quieter copy to everyone nearby, and all three are vanilla-event aliases
-    in `assets/sparkdlc/sounds.json`, so re-voicing them is a resource change.
+    `sparkdlc:role.ferryman.pardon_failed` (vanilla redstone-torch burnout) for a whiff and for a lapsed window (duller);
+    each is played to him alone through `ServerPlayerEntity#playSoundToPlayer` plus a quieter copy to everyone nearby, and
+    all three are vanilla-event aliases in `assets/sparkdlc/sounds.json`, so re-voicing them is a resource change. They
+    and the feign heartbeat below form the `ferryman_pardon` event volume group (`EventSoundGroup.FERRYMAN_PARDON`, one
+    row under the neutral roles of the audio page).
   - A destroyed ferried body is reported by Wathe's own body bag (`BodyBagItemFerrymanFeignMixin`), the Vulture
     (`FerrymanFeignService#onBodyDevoured`) and the coroner's bag (`CoronerBodyBagItem`, owner 2026-12-06, which pays the
     second share and marks the bagger exactly as the vanilla bag does).

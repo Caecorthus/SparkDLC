@@ -12,7 +12,7 @@ import com.mojang.authlib.properties.PropertyMap;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
-import dev.caecorthus.sparkdlc.util.ChargedMeleeKnockback;
+import dev.caecorthus.sparkdlc.util.NonlethalMeleeHit;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.api.event.GameEvents;
@@ -400,7 +400,7 @@ public final class DreamRole {
                 || !canDamage(shooter, victim, AXE_DEATH)) return false;
         State state = STATES.computeIfAbsent(shooter.getUuid(), ignored -> new State());
         if (shooter.getItemCooldownManager().isCoolingDown(SparkDlcItems.dreamAxe())) return false;
-        ChargedMeleeKnockback.apply(shooter, victim);
+        NonlethalMeleeHit.apply(shooter, victim);
         long now = shooter.getWorld().getTime();
         Long first = state.axeHits.remove(victim.getUuid());
         if (!masked(shooter) && (first == null || now - first > 600)) {

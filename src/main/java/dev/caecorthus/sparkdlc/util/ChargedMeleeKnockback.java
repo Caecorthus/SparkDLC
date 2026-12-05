@@ -16,6 +16,14 @@ public final class ChargedMeleeKnockback {
         var previousVelocity = target.getVelocity();
         target.takeKnockback(0.4F, attacker.getX() - target.getX(), attacker.getZ() - target.getZ());
 
+        applyAdditional(attacker, target);
+        if (!target.getVelocity().equals(previousVelocity)) target.velocityModified = true;
+    }
+
+    /** Vanilla's attacker-driven sprint and enchantment impulse after the victim's damage knockback.
+     * 受害者伤害击退后，补上原版攻击方的冲刺与附魔击退。 */
+    public static void applyAdditional(ServerPlayerEntity attacker, ServerPlayerEntity target) {
+        var previousVelocity = target.getVelocity();
         float extra = EnchantmentHelper.modifyKnockback(attacker.getServerWorld(), attacker.getMainHandStack(), target,
                 attacker.getDamageSources().playerAttack(attacker),
                 (float) attacker.getAttributeValue(EntityAttributes.GENERIC_ATTACK_KNOCKBACK));

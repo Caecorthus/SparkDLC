@@ -453,7 +453,8 @@
     "health.BodyHitboxDebugMixin",
     "role.civilian.xiake.XiaKeGunArmPoseMixin",
     "role.civilian.xiake.XiaKeGunEquipMixin",
-    "navigation.NavigationOutlineWorldRendererMixin"
+    "navigation.NavigationOutlineWorldRendererMixin",
+    "SpeakerSoundPhysicsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

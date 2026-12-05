@@ -294,6 +294,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         // last so every earlier client listener keeps its place. / 任务导航（仅本人的路线引导）：按键、快照接收器、tick、
         // 粒子与 HUD，追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.navigation.TaskNavigationClient.register();
+        dev.caecorthus.sparkdlc.client.hud.voice.SpeakerHudClient.register();
     }
 
     /**

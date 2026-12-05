@@ -117,6 +117,8 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         registerRoleKitVoiceRules(registration);
         registerTraitVoiceRules(registration);
         registerOwnRoleVoiceRules(registration);
+        dev.caecorthus.sparkdlc.voice.hud.SpeakerVoiceObserver.register(registration);
+        ClientVoiceReceivers.registerSpeakerHudOnClient(registration);
         VoicechatPlugin.super.registerEvents(registration);
     }
 

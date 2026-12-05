@@ -26,6 +26,7 @@ public final class SparkDlcClientConfig {
     private static final String BLOOD_APPEARANCE = "bloodAppearance";
     private static final String SUPPRESS_SCAVENGER_BLOOD = "suppressScavengerBlood";
     private static final String ROLE_CARD = "roleCard";
+    private static final String VOICE_SPEAKER_HUD = "voiceSpeakerHud";
     private static final String SMOKE_RENDERING = "smokeRendering";
     /**
      * Every key of the settings file this model reads or writes, the retired single {@code eventSoundVolume}
@@ -37,7 +38,7 @@ public final class SparkDlcClientConfig {
     public static final Set<String> KEYS = Set.of(INSTINCT_KEY_MODE, EVENT_SOUND_VOLUME, EVENT_SOUND_VOLUMES,
             GUIDEBOOK_DECOR, GUIDEBOOK_FOLIAGE, EVENT_SOUND_MASTER_VOLUME, COLLAPSED_SETTINGS_GROUPS,
             CHARGE_INDICATOR_STYLE, NOELLES_CREATIVE_ENTRIES, BLOOD_APPEARANCE, SUPPRESS_SCAVENGER_BLOOD, ROLE_CARD,
-            SMOKE_RENDERING);
+            SMOKE_RENDERING, VOICE_SPEAKER_HUD);
 
     private InstinctKeyMode instinctKeyMode = InstinctKeyMode.HOLD;
     private GuidebookDecor guidebookDecor = GuidebookDecor.MEDIUM;
@@ -51,6 +52,7 @@ public final class SparkDlcClientConfig {
     private boolean suppressScavengerBlood = true;
     /** The round-start role card (client.hud.rolecard). / 开局身份卡（client.hud.rolecard）。 */
     private boolean roleCard = true;
+    private boolean voiceSpeakerHud = true;
     /** How the BEAR smoke is drawn (client.role.civilian.bear.smoke). / BEAR 烟雾的绘制方式（client.role.civilian.bear.smoke）。 */
     private SmokeRendering smokeRendering = SmokeRendering.AUTO;
 
@@ -97,6 +99,10 @@ public final class SparkDlcClientConfig {
         if (json.has(ROLE_CARD) && json.get(ROLE_CARD).isJsonPrimitive()
                 && json.get(ROLE_CARD).getAsJsonPrimitive().isBoolean()) {
             config.setRoleCard(json.get(ROLE_CARD).getAsBoolean());
+        }
+        if (json.has(VOICE_SPEAKER_HUD) && json.get(VOICE_SPEAKER_HUD).isJsonPrimitive()
+                && json.get(VOICE_SPEAKER_HUD).getAsJsonPrimitive().isBoolean()) {
+            config.setVoiceSpeakerHud(json.get(VOICE_SPEAKER_HUD).getAsBoolean());
         }
         if (json.has(SMOKE_RENDERING) && json.get(SMOKE_RENDERING).isJsonPrimitive()) {
             config.setSmokeRendering(SmokeRendering.fromSerialized(json.get(SMOKE_RENDERING).getAsString()));
@@ -145,6 +151,7 @@ public final class SparkDlcClientConfig {
         json.addProperty(BLOOD_APPEARANCE, bloodAppearance.id());
         json.addProperty(SUPPRESS_SCAVENGER_BLOOD, suppressScavengerBlood);
         json.addProperty(ROLE_CARD, roleCard);
+        json.addProperty(VOICE_SPEAKER_HUD, voiceSpeakerHud);
         json.addProperty(SMOKE_RENDERING, smokeRendering.serializedName());
         JsonArray collapsed = new JsonArray();
         collapsedSettingsGroups.forEach(collapsed::add);
@@ -174,6 +181,14 @@ public final class SparkDlcClientConfig {
 
     public void setRoleCard(boolean roleCard) {
         this.roleCard = roleCard;
+    }
+
+    public boolean voiceSpeakerHud() {
+        return voiceSpeakerHud;
+    }
+
+    public void setVoiceSpeakerHud(boolean enabled) {
+        voiceSpeakerHud = enabled;
     }
 
     public SmokeRendering smokeRendering() {

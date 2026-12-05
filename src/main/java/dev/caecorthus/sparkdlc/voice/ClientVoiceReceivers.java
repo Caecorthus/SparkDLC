@@ -31,6 +31,9 @@ public interface ClientVoiceReceivers {
     /** Scales incoming voice by the wearer's BEAR hearing factor (H7). / 按佩戴者的 BEAR 听力倍数缩放传入语音（H7）。 */
     void registerBearHearing(EventRegistration registration);
 
+    /** Passive HUD observation after incoming voice effects; never changes the audio. */
+    void registerSpeakerHud(EventRegistration registration);
+
     /** Physical client only; a no-op on dedicated servers. / 仅物理客户端；专用服务器上不做任何事。 */
     static void registerHolyFlashOnClient(EventRegistration registration) {
         onClient("Holy Flash voice muffle", receivers -> receivers.registerHolyFlash(registration));
@@ -43,6 +46,10 @@ public interface ClientVoiceReceivers {
      */
     static void registerBearHearingOnClient(EventRegistration registration) {
         onClient("BEAR hearing voice scaling", receivers -> receivers.registerBearHearing(registration));
+    }
+
+    static void registerSpeakerHudOnClient(EventRegistration registration) {
+        onClient("Speaking-player HUD", receivers -> receivers.registerSpeakerHud(registration));
     }
 
     private static void onClient(String effect, Consumer<ClientVoiceReceivers> register) {

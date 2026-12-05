@@ -1,4 +1,7 @@
 {
+  "screen.sparkdlc.settings.group.voice": "语音提示",
+  "option.sparkdlc.voice_speaker_hud": "语音说话列表",
+  "option.sparkdlc.voice_speaker_hud.description": "在正常对局中于左侧居中显示可识别的说话者，超出高度时隐藏。采用静态喇叭与保守识别距离，遵循频道、隔音、伪装和互认权限。",
   "hud.sparkdlc.stowaway.shield_layers": "疯魔护盾 %s 层",
   "hud.sparkdlc.stowaway.camouflaged": "已变色 · %s",
   "hud.sparkdlc.stowaway.manual_unavailable": "暂时无法变色",

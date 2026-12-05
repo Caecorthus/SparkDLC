@@ -9,11 +9,12 @@ package dev.caecorthus.sparkdlc.sabotage;
  * with on the tablet, the witch faction (Grand Witch and Accomplices) sees itself, and the Corrupt Cop and
  * the Team Jiahao members (Insider, Sphinx Hao, Sniper) see each other. Civilians and lone neutrals see
  * nobody, so "who is not outlined" never names a killer. Only the key is affected: outlines that show without it
- * (targets, marks, Moments, Final Moment) stay. Dead viewers, spectators and Wraiths are exempt.
+ * (targets, marks, Moments, Final Moment) stay. Dead viewers, spectators and Wraiths are exempt; a Rift Gate occupant,
+ * a living spectator who keeps instinct, is not.
  * 黑暗中只有彼此已经认识的队友仍然可见：杀手只能看到在平板上互认过的玩家，魔女阵营（大魔女与共犯）彼此可见，
  * 黑警与嘉豪成员（内应、狮身豪、狙击手）彼此可见。好人与单独行动的中立谁都看不到，
  * 因此无法靠「谁没被描边」反推出杀手。只影响本能键：不用按键就显示的描边（目标、标记、各类时刻、终局时刻）照常。
- * 死亡观察者、旁观者与冤魂不受影响。</p>
+ * 死亡观察者、旁观者与冤魂不受影响；裂隙门内玩家虽是存活旁观者且保留本能，仍受限制。</p>
  */
 public final class BlackoutSightRules {
     public enum Team {
@@ -54,7 +55,7 @@ public final class BlackoutSightRules {
      * 另一名玩家的按键描边是否仍可显示。
      *
      * @param blackout     a blackout is on / 正在熄灯
-     * @param viewerExempt dead, spectating or an active Wraith / 已死亡、旁观中或为激活中的冤魂
+     * @param viewerExempt dead, spectating outside a Rift Gate or an active Wraith / 已死亡、在裂隙门外旁观或为激活中的冤魂
      * @param linked       viewer and target linked identities on the tablet / 双方已在平板上互认
      */
     public static boolean keyMayReveal(boolean blackout, boolean viewerExempt, Team viewer, Team target,

@@ -8,7 +8,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Fixed-size rows grow around the left-side centre in one column, bounded by the available height. */
+/**
+ * Fixed-size rows grow around the left-side centre in one column, bounded by the available height.
+ * 固定大小的行在左侧中央单列展开，受可用高度限制。
+ */
 public final class SpeakerHudLayout {
     public static final int HEAD_SIZE = 8;
     public static final int ROW_HEIGHT = 14;

@@ -170,6 +170,8 @@ public final class SparkDLC implements ModInitializer {
         // 静力绳装备（杀手与内鬼的动力爬绳器、杀手商店的包芯静力绳放置器）：其 tick、对局、重置与断线监听器，出于同样的原因
         // 追加在最后；它不挂接任何先于它运行的东西。
         StaticRopeService.register();
+        // Speaking-player HUD (who the listener hears): its tick and stop listeners, appended after task navigation and
+        // static rope. / 说话玩家列表（听者正在听见谁）：其 tick 与停服监听器，追加在任务导航和静力绳之后。
         dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityService.register();
     }
 

@@ -6,7 +6,11 @@ import java.util.UUID;
 import net.minecraft.entity.player.PlayerEntity;
 import org.agmas.noellesroles.morphling.MorphlingPlayerComponent;
 
-/** Shared apparent identity ordering, matching the existing player appearance helpers. */
+/**
+ * The identity a player currently shows (NoellesRoles Morphling, the Morphling mark, the Coroner disguise), in the
+ * order the existing appearance helpers use.
+ * 玩家当前显示的身份（NoellesRoles 变形者、变形标记、验尸官伪装），顺序与现有外观辅助类一致。
+ */
 public final class SpeakerAppearance {
     private SpeakerAppearance() { }
 

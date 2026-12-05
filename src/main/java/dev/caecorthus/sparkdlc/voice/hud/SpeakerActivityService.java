@@ -19,7 +19,13 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 
-/** Voice threads only enqueue immutable facts; world reads and per-listener packets run on the server thread. */
+/**
+ * Server half of the speaking-player HUD. Voice threads only enqueue immutable facts; world reads and per-listener
+ * packets run on the server thread, every second tick, and a listener gets a packet only when its list changed or
+ * every 500 ms while it is non-empty (one empty packet clears it).
+ * 说话玩家列表的服务端部分。语音线程只登记不可变的事实；读取世界与逐听者发包都在服务端线程上每两 tick 进行一次，
+ * 听者只在列表变化时、或列表非空期间每 500 ms 收到一个包（一个空包清空列表）。
+ */
 public final class SpeakerActivityService {
     private static final int MAX_OBSERVATIONS = 8192;
     private static final long OBSERVATION_MS = 350;
@@ -81,7 +87,8 @@ public final class SpeakerActivityService {
             ServerPlayerEntity viewer = server.getPlayerManager().getPlayer(item.getKey().receiver());
             ServerPlayerEntity speaker = server.getPlayerManager().getPlayer(observation.speaker());
             if (viewer == null || speaker == null || viewer.getWorld() != speaker.getWorld()
-                    || speaker.isInvisibleTo(viewer) || !ServerPlayNetworking.canSend(viewer, SpeakerActivityPayload.ID)) continue;
+                    || speaker.isInvisibleTo(viewer) || SpeakerHudRules.identityMasked(speaker)
+                    || !ServerPlayNetworking.canSend(viewer, SpeakerActivityPayload.ID)) continue;
             if (!SpeakerHudRules.activePlayer(GameWorldComponent.KEY.get(viewer.getWorld()).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
                     GameFunctions.isPlayerPlayingAndAlive(viewer), viewer.isSpectator(), viewer.isCreative())) continue;
             if (observation.kind() != SpeakerActivityPayload.GROUP) {
@@ -90,7 +97,15 @@ public final class SpeakerActivityService {
             }
             UUID appearance = SpeakerAppearance.identityOf(speaker);
             if (appearance == null || appearance.equals(new UUID(0, 0))) continue;
-            if (observation.kind() == SpeakerActivityPayload.PROXIMITY && !viewer.canSee(speaker)
+            // Proximity and relayed locational voice (Wathe walkie-talkies, the NoellesRoles Noisemaker broadcast) name
+            // only a speaker the viewer sees in the light, or a tablet-linked contact: a voice alone never names an
+            // unseen player, which would expose who holds a walkie-talkie or which player is the Noisemaker. Group and
+            // static relays (Reporter, Simple Voice Chat groups) already show the speaker's name to their listeners.
+            // 近距离语音与转发的定位语音（Wathe 对讲机、NoellesRoles 喧哗者广播）只显示观察者在光亮中看得见的说话者，
+            // 或平板互认的对象：单凭声音绝不显示看不见的玩家，否则会暴露谁持有对讲机、谁是喧哗者。
+            // 分组与静态转发（记者、Simple Voice Chat 分组）本就向听者显示说话者名字。
+            if (observation.kind() != SpeakerActivityPayload.GROUP
+                    && !(viewer.canSee(speaker) && !SpeakerHudRules.tooDarkToRecognise(viewer.getWorld(), viewer.getEyePos()))
                     && !TabletWorldComponent.KEY.get(viewer.getServerWorld()).isLinked(viewer.getUuid(), appearance)) continue;
             perViewer.computeIfAbsent(viewer.getUuid(), ignored -> new ArrayList<>()).add(new SpeakerActivityPayload.Entry(
                     item.getKey().channel(), speaker.getUuid(), appearance, observation.kind(), observation.distance()));

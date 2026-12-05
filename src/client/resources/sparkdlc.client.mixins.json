@@ -484,7 +484,7 @@
     "item.noose.NooseMountMessageMixin",
     "item.noose.NooseStrangleHudFallbackMixin",
     "item.noose.NooseHangedBodyPoseMixin",
-    "SpeakerSoundPhysicsMixin"
+    "voice.SpeakerSoundPhysicsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

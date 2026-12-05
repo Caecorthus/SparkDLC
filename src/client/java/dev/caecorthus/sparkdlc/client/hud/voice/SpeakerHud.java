@@ -18,7 +18,10 @@ import net.minecraft.client.gui.PlayerSkinDrawer;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.text.Text;
 
-/** Left-centred speaking rows with Tab-sized faces, short names and a static speaker icon. */
+/**
+ * Left-centred speaking rows with Tab-sized faces, short names and a static speaker icon.
+ * 屏幕左侧居中的说话行：Tab 列表大小的头像、截短的名字与静态喇叭图标。
+ */
 public final class SpeakerHud {
     private static final SpeakerHudLayout.Animation ANIMATION = new SpeakerHudLayout.Animation();
     private static final Map<UUID, SpeakerHudClient.Row> PRESENTED = new LinkedHashMap<>();

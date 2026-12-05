@@ -589,7 +589,8 @@
     "gamemode.dualselect.MurderGameModeDualSelectMixin",
     "navigation.TaskNavigationBlockUpdatesMixin",
     "navigation.TaskNavigationPoiUpdatesMixin",
-    "compat.noellesroles.NoellesNeutralMasterKeyRolesAccessor"
+    "compat.noellesroles.NoellesNeutralMasterKeyRolesAccessor",
+    "item.noose.PlayerEntityNooseDismountMixin"
   ],
   "injectors": {
     "defaultRequire": 1

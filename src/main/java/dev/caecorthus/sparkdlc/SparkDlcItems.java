@@ -50,6 +50,8 @@ import dev.caecorthus.sparkdlc.item.m16a4.M16A4Item;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaGrapplingHookItem;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeItem;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaShurikenItem;
+import dev.caecorthus.sparkdlc.item.noose.NooseItem;
+import dev.caecorthus.sparkdlc.item.noose.NooseRules;
 import dev.caecorthus.sparkdlc.item.rope.RopeItem;
 import dev.caecorthus.sparkdlc.item.rope.RopeRules;
 import dev.caecorthus.sparkdlc.item.sparekey.SpareKeyItem;
@@ -918,6 +920,11 @@ public final class SparkDlcItems {
     public static final Identifier BANANA_PEEL_ID = SparkDLC.id("banana_peel");
     public static final Identifier ORANGE_ID = SparkDLC.id("orange");
     public static final Identifier ENLIGHTENMENT_BERRY_ID = SparkDLC.id("enlightenment_berry");
+    /**
+     * 二阶堂希罗's Noose (owner 2026-12-04), appended last so every earlier raw id keeps its place.
+     * 二阶堂希罗的套绳（所有者 2026-12-04），追加在最后以保持既有 id。
+     */
+    public static final Identifier NOOSE_ID = NooseRules.ITEM_ID;
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1012,6 +1019,7 @@ public final class SparkDlcItems {
     private static Item bananaPeel;
     private static Item orange;
     private static Item enlightenmentBerry;
+    private static Item noose;
 
     private static boolean roleItemsRegistered;
 
@@ -1544,6 +1552,13 @@ public final class SparkDlcItems {
                 new EffectFruitItem(new Item.Settings().food(new FoodComponent.Builder()
                         .nutrition(2).saturationModifier(0.2F).alwaysEdible().build()),
                         EffectFruitItem.Kind.ENLIGHTENMENT_BERRY)
+        );
+        // 二阶堂希罗's Noose (owner 2026-12-04), appended last, after the Fruit Vendor's fruit, so earlier registration
+        // order stays unchanged. / 二阶堂希罗的套绳（所有者 2026-12-04），追加在最后（水果贩的水果之后），以保持既有注册顺序不变。
+        noose = Registry.register(
+                Registries.ITEM,
+                NOOSE_ID,
+                new NooseItem(NooseItem.createSettings())
         );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
@@ -2202,5 +2217,12 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return enlightenmentBerry;
+    }
+
+    public static Item noose() {
+        if (noose == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return noose;
     }
 }

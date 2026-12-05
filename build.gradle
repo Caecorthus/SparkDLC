@@ -83,12 +83,16 @@ loom {
         // fakes a running murder round on the integrated server, saves one PNG (plus a 2x crop of the top-left
         // corner) per case to build/run/hudSnapshot/snapshots and closes the game; the exit code is non-zero when a
         // case was not saved. `-PhudSnapshotCases=a,b` runs a subset, `-PhudSnapshotBackdrop=mid|sky|dark` picks
-        // what is behind the HUD (a mid-tone wall by default). Not a check: nothing here is named `verify*`.
+        // what is behind the HUD (a mid-tone wall by default). `-PhudSnapshotMode=noose` shoots the Noose scenes
+        // (`NooseSnapshotScene`: the item in the world, a hanged player, the victim's view and HUD, the rescuer's bar,
+        // the instinct outline) instead; `-PhudSnapshotCases` then names scenes. Not a check: nothing here is named
+        // `verify*`.
         // 仅供开发使用的对局左上角 HUD 截图（gametest 的 `hudsnapshot` 包）：`./gradlew runHudSnapshot` 在独立运行目录中
         // 启动真实的 1280x720 客户端，创建一次性虚空世界，在内置服务器上伪造一局进行中的谋杀对局，为每个用例保存一张 PNG
         // （外加左上角的 2 倍裁剪图）到 build/run/hudSnapshot/snapshots，然后自行关闭；有用例未保存时退出码非零。
         // `-PhudSnapshotCases=a,b` 只运行部分用例，`-PhudSnapshotBackdrop=mid|sky|dark` 选择 HUD 背后的内容（默认是中间调
-        // 的墙）。它不是校验：这里没有任何以 `verify` 命名的东西。
+        // 的墙）。`-PhudSnapshotMode=noose` 改为拍摄套绳场景（`NooseSnapshotScene`：世界中的道具、被吊的玩家、受害者的画面与
+        // HUD、解救者的进度条、本能描边），此时 `-PhudSnapshotCases` 指定场景名。它不是校验：这里没有任何以 `verify` 命名的东西。
         hudSnapshot {
             client()
             configName = "HUD Snapshot"
@@ -99,6 +103,9 @@ loom {
             }
             if (project.hasProperty("hudSnapshotBackdrop")) {
                 vmArg "-Dsparkdlc.hudSnapshot.backdrop=${project.property("hudSnapshotBackdrop")}"
+            }
+            if (project.hasProperty("hudSnapshotMode")) {
+                vmArg "-Dsparkdlc.hudSnapshot.mode=${project.property("hudSnapshotMode")}"
             }
             // Same DEBUG_INJECTORS reason as clientAudit above. / 与上方 clientAudit 相同的 DEBUG_INJECTORS 原因。
             vmArg "-Dmixin.debug=false"

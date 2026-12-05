@@ -453,7 +453,10 @@
     "health.BodyHitboxDebugMixin",
     "role.civilian.xiake.XiaKeGunArmPoseMixin",
     "role.civilian.xiake.XiaKeGunEquipMixin",
-    "navigation.NavigationOutlineWorldRendererMixin"
+    "navigation.NavigationOutlineWorldRendererMixin",
+    "item.noose.NooseHangedPoseMixin",
+    "item.noose.NooseMountMessageMixin",
+    "item.noose.NooseStrangleHudFallbackMixin"
   ],
   "injectors": {
     "defaultRequire": 1

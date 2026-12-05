@@ -137,7 +137,8 @@ dies for real, unless another player attacks her first, which revives them; an a
 and returns her to the record point with 75 coins (none from a fellow killer), 5 s Glowing and a 10 s all-item
 cooldown; whose passive
 魔女化 (Witchification) grants a witch factor, Speed II and a derringer after enough kills; and whose shop replaces
-the killer shop with a knife, lockpick, crowbar, Fire Poker and the Rope (`sparkdlc:rope`, a strangle from behind).
+the killer shop with a knife, lockpick, crowbar, Fire Poker, the Rope (`sparkdlc:rope`, a strangle from behind) and
+the Noose (`sparkdlc:noose`, 2026-12-04, a trap hung under a block that lifts and strangles whoever walks under it).
 She is a mana role on the Witch Maiden's numbers, never a Witch-skill role.
 It also adds the Blind (`sparkdlc:blind`), a civilian whose screen stays black and who perceives
 the world through sounds, helped by a White Cane, the Attune skill and a ComTac VIII headset.
@@ -1318,9 +1319,9 @@ Current build baseline:
     (`END_WORLD_TICK`, ACTIVE rounds) re-asserts Speed and the role colour for a living witchified Hiro; both end at
     her real death (`KillPlayer.AFTER`, not a Last Stand one), a role change, `ResetPlayer` and `ON_FINISH_FINALIZE`,
     and resume if she is ever revived as Hiro. The factor is never removed by this role.
-  - `shop/` (complete): `HiroShopService` clears the killer shop for the raw role and adds the five
+  - `shop/` (complete): `HiroShopService` clears the killer shop for the raw role and adds the six
     `HiroShopRules` rows: knife 100 (stock 1), lockpick 50 (stock 1), crowbar 25 (stock 1), Fire Poker 50 (stock 1),
-    Rope 50 (unlimited), with the Murderous Witch shop's entry ids and frames.
+    Rope 50 (unlimited), Noose 25 (TOOL, unlimited, 2026-12-04), with the Murderous Witch shop's entry ids and frames.
   - `item/rope/` (绳索, complete 2026-11-11; no role gate, anyone holding the rope may use it): `RopeItem` (stack of
     1, three tooltip lines; `use` is only the request, the client returns `consume` and predicts nothing), registered last
     in `SparkDlcItems`, in the killer block of the creative tab after the Specter's items, with a 200-tick nominal in
@@ -1384,6 +1385,87 @@ Current build baseline:
       armour and the Specter's Otherworld shield (a `ShouldPiercePsychoArmour` listener); SparkStrength's shield/vest
       table and the Rys-T ricochet never list the reason. Still stopping it: SparkTraits traits, the Fiend, the
       Charon's pardon, SparkFactionAPI vetoes, Tofana, the Cat, NoellesRoles moment immunities and Jester stasis.
+  - `item/noose/` (套绳, 2026-12-04; no role gate, anyone holding it may hang or throw it, sold only in her shop):
+    numbers and pure rules in `NooseRules` (price 25, at most `MAX_ACTIVE_PER_OWNER` 2 per placer, 0.3 box, reach 4.5,
+    clearance 2.5, spacing 1.5, trigger column 0.35 half-wide and 3.5 deep, strangle 15 s, head damage 3/s from 5 s,
+    rescue 7 s, press timeout 12 ticks, throw speed 1.2 / divergence 1.0 / cooldown 10 ticks / 100-tick flight,
+    `isSpared`). `NooseItem` (stack of 16, `AdventureUsable`, four tooltip lines; on a block the client returns
+    CONSUME, in the air it swings and predicts nothing), registered last in `SparkDlcItems`, in the creative tab after
+    the Rope; entities `sparkdlc:noose` then `sparkdlc:noose_projectile` registered last in
+    `SparkDlcEntities.registerRoleEntities` (never saved or summoned); 2D icon `models/item/noose.json` /
+    `textures/item/noose.png`.
+    - Entity: `NooseEntity` extends `SeekerDeviceEntity` (kind `SeekerDeviceKind.NOOSE`) only to borrow the Seeker
+      break pipeline: every Seeker hit entry (bare-hand melee included) gates it with `SeekerDamageRules.mayBreak`
+      (the placer as proxy target, so she cannot break her own) and `SeekerDeviceService.breakDevice` hands it to
+      `NooseService.breakNoose` before any Seeker state, mark, cooldown, tablet suspect or owner message
+      (`isReferenced` and `sessionShows` answer false for it). It overrides the Seeker self-check with
+      `NooseService.passesSelfCheck` (round running, same match id, placer online and alive in Wathe). The victim
+      RIDES the noose (`updatePassengerForDismount` puts a released victim back at its catch height under the knot);
+      `mixin/item/noose/PlayerEntityNooseDismountMixin` (last entry of `sparkdlc.mixins.json`) stops sneaking from
+      dismounting it.
+    - Placement (`NoosePlacement`, server only): DOWN face only, the Seeker camera's checks (reach, eye on the outward
+      side, server OUTLINE ray meets that face, full-square bottom, play area, empty box) plus the clearance column,
+      the spacing, an ACTIVE round with a free living participant, and the per-placer cap; refusals are action-bar
+      lines `message.sparkdlc.noose.{blocked,invalid_spot,limit}`. A placement records `recordItemUse` (line
+      `replay.item_use.sparkdlc.noose`). The spot rules shared with a throw are `NoosePlacement.isValidHangSpot`
+      (full-square bottom, play area, empty box, clearance, spacing) and the spawn is `NoosePlacement.hang` (owner,
+      current match id, replay item use, knot sound).
+    - Throw (`NooseThrow`, owner 2026-12-04, server only; no payload, vanilla item use): `NooseItem.use` runs only for
+      a right-click no block took, so aiming at a block still places (or refuses) and never throws. Same gate as a
+      placement (`mayPlace`, else `blocked`), the cap counts hanging nooses plus the thrower's in-flight throws (else
+      `limit`); one consumed (not in creative), `ENTITY_FISHING_BOBBER_THROW`, item cooldown 10 ticks, launched like a
+      snowball (`setVelocity(user, pitch, yaw, 0, 1.2, 1.0)`). `NooseProjectileEntity` (`ThrownItemEntity`, the
+      thrower's uuid server-only) never hits an entity (`canHit` false: it flies through players). Its first block
+      decides: a DOWN face with a valid hang spot, a thrower still online and a living participant of an ACTIVE round
+      and fewer than the cap hanging spawns the noose through `NoosePlacement.hang` (action bar `placed`); anything
+      else (another face, a bad spot, a gone thrower, the cap reached in flight, a failed spawn) and a flight over 100
+      ticks drop one noose `ItemEntity` 0.15 outside the struck face, no random toss, normal pickup delay. Reach and
+      sight do not apply to a landing; a stun at landing time does not matter. In-flight throws are discarded without a
+      drop on the thrower's `ResetPlayer` and on `ON_FINISH_FINALIZE`.
+    - Catch (`NooseService.tick`): the nearest player in the trigger column whom the knot sees (COLLIDER ray) and
+      `NooseTargeting.mayCatch` lets through: a connected living role holder other than the placer, not spared (the
+      effective killer faction incl. the Impostor, the real Undercover; an unknown faction is spared), standing free
+      (no vehicle, not sleeping), `RopeTargeting.staysVictim` (no Last Escape / Stand, swallow, Kidnapper control,
+      feign incl. 死亡回归's victims, Cat spectre, Rift, Raven Form, active Vendetta), no Rope strangle, no Seeker
+      session or foreign camera, no Knight duel, and `SparkFactionApi.canAffectPlayer(placer, victim,
+      sparkdlc:noose_catch)`. A catch clears (never releases) a raised item and records `sparkdlc:noose_caught`.
+    - Hold: `NooseHold.isHeld` (the vehicle, both sides) is read by `ControlExpertStun.isStunned`,
+      `RopeTargeting.isControlled` / `staysVictim` (a hanged player neither ropes nor is roped) and the Partygoer's
+      prey gate; `NooseService.isHanged` (a concurrent set) mutes voice (`blockWraithSpeaker`) and the tablet public
+      chat.
+    - Strangle: one tick per server tick while no rescue runs; with `HealthModeComponent` on, HEAD loses 3 every
+      second from 5 s (written directly until a body damage pipeline exists); at 15 s the victim is let down, the
+      noose discarded and a non-forced `killPlayer(victim, true, placer or null, sparkdlc:strangled)` runs (shields
+      step aside through `RopeShieldPolicy`; a protected victim lives).
+    - Rescue: a `UseEntityCallback` in its own phase `sparkdlc:noose_rescue` (before DEFAULT) answers SUCCESS on both
+      sides for any living non-spectator but the victim who right-clicks the victim or the occupied knot (a client
+      PASS would use the held item; Hunter dismantle precedent). The server keeps one rescuer (`RESCUER_ID`), each
+      press floors the rescuer's carried items for 13 ticks (`ForcedCooldowns.raiseAll`), and the channel ends after
+      12 ticks without a press, out of 4.5 blocks or when the rescuer is no longer free; the strangle clock stands
+      still while it runs. At 7 s the victim is let down alive (`sparkdlc:noose_rescued`).
+    - A noose catches once. It goes on a break (`sparkdlc:noose_broken`, the placer told privately without the
+      breaker), a lost support block, its self-check, the death or departure of its victim or placer, `ResetPlayer`,
+      `ON_FINISH_FINALIZE` and server stop; every removal lets a victim down first. An occupied knot cannot be hit
+      (`NooseEntity.canHit`, also asked by `SeekerDeviceHits`' break gate, and `breakNoose` refuses it): the victim's
+      head hangs right under it, so a shot at the victim must never strike the knot and free it.
+    - Client (`client/item/noose/`, presentation only, one `NooseClientModule.register()` appended last in
+      `registerOwnRoleClient`): `NooseEntityRenderer` draws the knot, rope and loop procedurally
+      (`textures/entity/noose_rope.png`), idle or tight around the victim's neck: the occupied loop is drawn in the
+      drooping head's frame (pivot 24 px x 15/16 above the feet, the body's yaw, the fixed
+      `NooseClientRules.HANGED_HEAD_PITCH` droop), just under the jaw, so it tilts with the head and never crosses the
+      mouth; a thrown noose in flight is the vanilla `FlyingItemEntityRenderer` of its item; `NooseInstinctClientHooks` outlines
+      nooses with the instinct key for effective killers (`SparkTraitsApi.isEffectiveKiller`) and spectator viewers in
+      Hiro's colour (the Seeker instinct hook answers null for `NOOSE`); `NooseStrangleView` fades in the post effect
+      `post/noose_strangle.json` (program `sparkdlc_noose_strangle`: luminance unsharp mask, then desaturation) with
+      the strangle progress, called from `WorldPostEffectsMixin` between the Jester grayscale and the Cooling Oil
+      blur, with a grey HUD fallback (`NooseStrangleHudFallbackMixin`) under an Iris shader pack; `NooseHud` shows the
+      victim its seconds left and the rescuer a Hunter-style bar (`hud.sparkdlc.noose.*`). Client mixins in
+      `client/mixin/item/noose/`: `NooseHangedPoseMixin` (the victim drawn standing instead of seated, the head at the fixed
+      `HANGED_HEAD_PITCH` and zero yaw relative to the body, whatever the victim looks at),
+      `NooseMountMessageMixin` (no "press Shift to dismount" line). `./gradlew runHudSnapshot -PhudSnapshotMode=noose`
+      (dev only, gametest `hudsnapshot/NooseSnapshot*` plus `item/noose/NooseSnapshotAccess` for the package-private
+      mutators) shoots real screenshots of an idle noose, a hanged stand-in player (front and side), the victim's view
+      early and late, the rescuer's bar and the instinct outline.
   - Client (presentation only): `client/role/killer/hiro/HiroClientModule` registers `client/hud/HiroHudRenderer`, two
     right-aligned corner rows like the Specter's (pure layout and state in `client/hud/HiroHudRules`;
     `SaintHudLayoutRules.ownsTwoCornerRows` reserves both): 死亡回归 below (key hint, `魔力不足` under
@@ -2217,8 +2299,8 @@ Current build baseline:
   `client/render/entity/RealityAnchorEntityRenderer` and `BlockbenchRotatedModel`.
   `ControlExpertStun.isStunned` (both sides) is the one "controlled" read for some 45 calling classes (interaction
   guards, the stun payload deny-list and its derived guards, role-skill refusals, the client key lock with free mouse
-  look). Besides a real Taser stun it answers true for the Raven landing hold, the rope strangle hold and, since
-  PR #21, the Ninja's Focus self-hold: `ControlExpertStatusComponent.inputHold` (owner-synced, never saved) is set by
+  look). Besides a real Taser stun it answers true for the Raven landing hold, the rope strangle hold, the Noose hold
+  (`NooseHold`, a player riding a `NooseEntity`, 2026-12-04) and, since PR #21, the Ninja's Focus self-hold: `ControlExpertStatusComponent.inputHold` (owner-synced, never saved) is set by
   `NinjaSecondSkill` and read only through `isStunned`, so every consumer treats the self-hold as a Control Expert
   stun (owner design). It brings no Taser Blindness or Slowness, and readers of the component's own
   `isStunned()` (the status HUD) do not see it.

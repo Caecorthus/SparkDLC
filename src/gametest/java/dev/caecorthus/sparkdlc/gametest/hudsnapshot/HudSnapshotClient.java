@@ -56,6 +56,10 @@ import org.slf4j.LoggerFactory;
  * <p>The readiness check reads Wathe's and the health feature's public state only, never the HUD classes: those are
  * what the pictures are for, and they may be redrawn without this file noticing.</p>
  *
+ * <p>{@code -PhudSnapshotMode=noose} shoots the Noose scenes ({@link NooseSnapshotScene}, staged by
+ * {@link NooseSnapshotStage}) instead of the HUD cases, with the same trip: same world, same fake round, one full-window
+ * picture per scene. {@code -PhudSnapshotCases} then names scenes.</p>
+ *
  * {@code ./gradlew runHudSnapshot} 的客户端部分：仅供开发使用，用来在真实游戏里查看对局左上角的 HUD（身体健康示意图、Wathe 的心情
  * 旗帜与任务清单）。该 HUD 只在 SparkDLC 服务器的谋杀对局中、对参与且存活的玩家绘制，而开发环境没有带 Wathe 地图的存档，因此这个
  * 入口在无人操作的情况下走完全程：等待标题界面，创建一次性虚空世界，由 {@link HudSnapshotRound} 在内置服务器上伪造对局，然后对每个
@@ -64,10 +68,15 @@ import org.slf4j.LoggerFactory;
  * {@code SparkDlcClientAudit} 一样是普通的客户端入口，也同样静默：只有运行配置设置了 {@code -Dsparkdlc.hudSnapshot=true} 时才会动作。
  *
  * <p>就绪检查只读取 Wathe 与健康功能的公开状态，从不读取 HUD 类：图片正是用来看它们的，它们重画时本文件不应受影响。</p>
+ *
+ * <p>{@code -PhudSnapshotMode=noose} 改为拍摄套绳场景（{@link NooseSnapshotScene}，由 {@link NooseSnapshotStage} 布置），流程相同：
+ * 同样的世界、同样的伪造对局，每个场景一张整窗图片。此时 {@code -PhudSnapshotCases} 指定的是场景名。</p>
  */
 public final class HudSnapshotClient implements ClientModInitializer {
     /** {@code -PhudSnapshotCases=a,b}: a subset of {@link HudSnapshotCase#ALL}. / {@link HudSnapshotCase#ALL} 的子集。 */
     static final String CASES_PROPERTY = "sparkdlc.hudSnapshot.cases";
+    /** {@code -PhudSnapshotMode=hud|noose}, {@code hud} by default. / 默认为 {@code hud}。 */
+    static final String MODE_PROPERTY = "sparkdlc.hudSnapshot.mode";
 
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
     private static final String TAG = "[SparkDLC HUD snapshot] ";
@@ -130,6 +139,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
      */
     private static final float MOOD_SYNC_TOLERANCE = 0.003f;
     private static final float MOOD_EASING_TOLERANCE = 0.001f;
+    /**
+     * A noose scene is shot once its state has been drawn this long: the lift takes half a second, the strangle view
+     * eases in over about one, Wathe's instinct light a little longer.
+     * 套绳场景的状态被绘制这么久之后才截图：提起需要半秒，勒杀画面约一秒内渐入，Wathe 的本能光照稍久一些。
+     */
+    private static final long SCENE_SETTLE_MS = 2_000;
+    private static final int SCENE_SETTLE_FRAMES = 120;
     /** A hung client is killed; it must never stay on the owner's screen. / 卡死的客户端会被杀掉；它绝不能留在屏幕上。 */
     private static final long WATCHDOG_SECONDS = 300;
 
@@ -138,7 +154,10 @@ public final class HudSnapshotClient implements ClientModInitializer {
     private volatile Phase phase = Phase.TITLE;
     private long phaseStartedAt = System.nanoTime();
     private List<HudSnapshotCase> cases = List.of();
+    /** The noose scenes, one per entry of {@link #cases}; null in the HUD mode. / 套绳场景，与 {@link #cases} 一一对应；HUD 模式下为 null。 */
+    private List<NooseSnapshotScene> nooseScenes;
     private HudSnapshotBackdrop backdrop = HudSnapshotBackdrop.MID;
+    private float cameraYaw = CAMERA_YAW, cameraPitch = CAMERA_PITCH;
     private int caseIndex;
     private long caseStartedAt;
     /**
@@ -166,8 +185,24 @@ public final class HudSnapshotClient implements ClientModInitializer {
             return;
         }
         try {
-            cases = HudSnapshotCase.select(System.getProperty(CASES_PROPERTY));
-            backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
+            String mode = System.getProperty(MODE_PROPERTY, "hud").trim();
+            if (mode.equals("noose")) {
+                nooseScenes = NooseSnapshotScene.select(System.getProperty(CASES_PROPERTY));
+                cases = nooseScenes.stream().map(NooseSnapshotScene::hudCase).toList();
+                cameraPitch = nooseScenes.get(0).pitch();
+                // The scenes need the wall (the instinct scene hides a noose behind it). / 场景需要墙（本能场景把套绳藏在墙后）。
+                backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
+                if (backdrop.wall() == null) {
+                    LOGGER.warn(TAG + "the noose scenes need a wall; using the mid backdrop instead of {}", backdrop.id());
+                    backdrop = HudSnapshotBackdrop.MID;
+                }
+                ServerTickEvents.END_SERVER_TICK.register(NooseSnapshotStage::pin);
+            } else if (mode.isEmpty() || mode.equals("hud")) {
+                cases = HudSnapshotCase.select(System.getProperty(CASES_PROPERTY));
+                backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
+            } else {
+                throw new IllegalArgumentException("unknown mode '" + mode + "'; known modes: hud, noose");
+            }
         } catch (IllegalArgumentException exception) {
             failures.add(exception.getMessage());
         }
@@ -229,7 +264,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 if (missing == null) {
                     reportWindow(client);
                     enter(Phase.STAGE);
-                    onServer(client, player -> HudSnapshotRound.buildStage(player.getServerWorld(), backdrop));
+                    boolean noose = nooseScenes != null;
+                    onServer(client, player -> {
+                        HudSnapshotRound.buildStage(player.getServerWorld(), backdrop);
+                        if (noose) {
+                            NooseSnapshotStage.build(player.getServerWorld());
+                        }
+                    });
                 } else if (phaseMillis() > JOIN_TIMEOUT_MS) {
                     failures.add("the throwaway world was not joined: " + missing);
                     finish(client);
@@ -242,8 +283,14 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 } else if (phaseMillis() >= STAGE_LIGHTING_MS) {
                     enter(Phase.WARMUP);
                     HudSnapshotCase first = cases.get(0);
-                    onServer(client, player -> LOGGER.info(TAG + "{}",
-                            HudSnapshotRound.begin(player, backdrop, first, CAMERA_YAW, CAMERA_PITCH)));
+                    boolean noose = nooseScenes != null;
+                    float yaw = cameraYaw, pitch = cameraPitch;
+                    onServer(client, player -> {
+                        LOGGER.info(TAG + "{}", HudSnapshotRound.begin(player, backdrop, first, yaw, pitch));
+                        if (noose) {
+                            NooseSnapshotStage.begin(player);
+                        }
+                    });
                 }
             }
             case WARMUP -> {
@@ -261,7 +308,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
                     finish(client);
                 }
             }
-            case CASES -> caseTick(client);
+            case CASES -> {
+                if (nooseScenes != null) {
+                    sceneTick(client);
+                } else {
+                    caseTick(client);
+                }
+            }
             case DONE -> {
             }
         }
@@ -343,21 +396,73 @@ public final class HudSnapshotClient implements ClientModInitializer {
         readySince = -1;
         tasksGiven = 0;
         LOGGER.info(TAG + "case '{}' ({}/{})", snapshotCase.name(), caseIndex + 1, cases.size());
-        onServer(client, player -> HudSnapshotRound.apply(player, snapshotCase));
+        if (nooseScenes == null) {
+            onServer(client, player -> HudSnapshotRound.apply(player, snapshotCase));
+            return;
+        }
+        NooseSnapshotScene scene = nooseScenes.get(caseIndex);
+        cameraYaw = NooseSnapshotScene.CAMERA_YAW;
+        cameraPitch = scene.pitch();
+        onServer(client, player -> {
+            HudSnapshotRound.apply(player, snapshotCase);
+            NooseSnapshotStage.stage(player, scene);
+        });
     }
 
-    private void caseTick(MinecraftClient client) throws Exception {
-        HudSnapshotCase snapshotCase = cases.get(caseIndex);
-        holdCamera(client);
+    /** Nothing in this run opens a screen; whatever did is closed again. / 本次运行不会打开界面；无论是什么打开的都关掉。 */
+    private void closeStrayScreen(MinecraftClient client) {
         if (client.currentScreen != null) {
-            // Nothing in this run opens one; whatever did (a key press on the window, another mod) is closed again.
-            // 本次运行不会打开任何界面；无论是什么打开的（对窗口的按键、其他模组），都把它关掉。
+            // A key press on the window, another mod. / 对窗口的按键、其他模组。
             if (!closedAScreen) {
                 LOGGER.warn(TAG + "closing unexpected screen {}", screenName(client));
                 closedAScreen = true;
             }
             client.setScreen(null);
         }
+    }
+
+    /**
+     * One client tick of a noose scene: once the client has shown the staged state for {@link #SCENE_SETTLE_MS} and
+     * {@link #SCENE_SETTLE_FRAMES}, the whole window is saved.
+     * 套绳场景的一个客户端 tick：客户端呈现已布置的状态满 {@link #SCENE_SETTLE_MS} 与 {@link #SCENE_SETTLE_FRAMES} 之后，保存整个窗口。
+     */
+    private void sceneTick(MinecraftClient client) throws Exception {
+        NooseSnapshotScene scene = nooseScenes.get(caseIndex);
+        holdCamera(client);
+        closeStrayScreen(client);
+        scene.holdKeys();
+        String missing = serverFailure != null ? serverFailure : scene.notInState(client);
+        if (missing == null) {
+            if (readySince < 0) {
+                readySince = System.nanoTime();
+                readySinceFrame = frames;
+            }
+            long drawn = frames - readySinceFrame;
+            if (millisSince(readySince) >= SCENE_SETTLE_MS && drawn >= SCENE_SETTLE_FRAMES) {
+                Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
+                HudSnapshotImages.saveWindow(client, directory, scene.fileName());
+                saved.add(scene.fileName());
+                LOGGER.info(TAG + "saved {} ({} frames in {} ms after the state arrived)",
+                        directory.resolve(scene.fileName() + ".png").toAbsolutePath(), drawn, millisSince(readySince));
+                nextCase(client);
+            }
+            return;
+        }
+        readySince = -1;
+        String trouble = HudSnapshotRound.trouble();
+        if (serverFailure != null || trouble != null) {
+            failures.add("scene '" + scene.fileName() + "' and every later one: " + (trouble != null ? trouble : missing));
+            finish(client);
+        } else if (millisSince(caseStartedAt) > CASE_TIMEOUT_MS) {
+            failures.add("scene '" + scene.fileName() + "': the client never showed the state (" + missing + ")");
+            nextCase(client);
+        }
+    }
+
+    private void caseTick(MinecraftClient client) throws Exception {
+        HudSnapshotCase snapshotCase = cases.get(caseIndex);
+        holdCamera(client);
+        closeStrayScreen(client);
         String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, tasksGiven);
         if (missing == null) {
             if (readySince < 0) {
@@ -489,16 +594,16 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 - PlayerMoodComponent.KEY.get(client.player).getMood()) <= MOOD_EASING_TOLERANCE;
     }
 
-    private static void holdCamera(MinecraftClient client) {
+    private void holdCamera(MinecraftClient client) {
         ClientPlayerEntity player = client.player;
         if (player == null) {
             return;
         }
-        player.setYaw(CAMERA_YAW);
-        player.setPitch(CAMERA_PITCH);
-        player.prevYaw = CAMERA_YAW;
-        player.prevPitch = CAMERA_PITCH;
-        player.setHeadYaw(CAMERA_YAW);
+        player.setYaw(cameraYaw);
+        player.setPitch(cameraPitch);
+        player.prevYaw = cameraYaw;
+        player.prevPitch = cameraPitch;
+        player.setHeadYaw(cameraYaw);
     }
 
     /** Runs a step on the server thread; a failure there is reported by the client. / 在服务器线程上执行一步；其失败由客户端报告。 */
@@ -537,6 +642,9 @@ public final class HudSnapshotClient implements ClientModInitializer {
      */
     private void finish(MinecraftClient client) {
         phase = Phase.DONE;
+        if (nooseScenes != null && WatheClient.instinctKeybind != null) {
+            WatheClient.instinctKeybind.setPressed(false);
+        }
         Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY).toAbsolutePath();
         if (failures.isEmpty() && !cases.isEmpty() && saved.size() == cases.size()) {
             LOGGER.info(TAG + "OK: saved {} case(s) {} to {}", saved.size(), saved, directory);

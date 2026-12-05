@@ -36,7 +36,8 @@
       "dev.caecorthus.sparkdlc.trait.assignment.RoleRequiredTraitsGameTest",
       "dev.caecorthus.sparkdlc.gametest.MagicianPuppetBodyGameTest",
       "dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectGameTest",
-      "dev.caecorthus.sparkdlc.navigation.TaskNavigationGameTest"
+      "dev.caecorthus.sparkdlc.navigation.TaskNavigationGameTest",
+      "dev.caecorthus.sparkdlc.item.noose.NooseGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

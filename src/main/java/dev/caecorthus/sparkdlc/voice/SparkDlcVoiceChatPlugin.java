@@ -16,6 +16,7 @@ import de.maxhenkel.voicechat.api.packets.Packet;
 import de.maxhenkel.voicechat.api.packets.SoundPacket;
 import de.maxhenkel.voicechat.api.packets.StaticSoundPacket;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.item.noose.NooseService;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelRules;
 import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationComponent;
 import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationManager;
@@ -549,6 +550,13 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
             // Rift Gate occupants are muted but still hear (plan §6.6): no voice may leak from a gate, and the NR
             // Paranoid would otherwise hear them as non-swallowed spectators.
             // 裂隙门内的玩家被静音但仍能听见（plan §6.6）：门口不得传出人声，否则 NR 偏执杀手会把他们当作未被吞的旁观者听到。
+            event.cancel();
+            return;
+        }
+        if (NooseService.isHanged(speaker)) {
+            // A player hanged by 二阶堂希罗's Noose is choking: muted but still hears (owner 2026-12-04). The set is
+            // concurrent, so this voice thread may read it. / 被二阶堂希罗的套绳吊住的玩家正在窒息：被静音但仍能听见（所有者
+            // 2026-12-04）。该集合是并发的，语音线程可以安全读取。
             event.cancel();
             return;
         }

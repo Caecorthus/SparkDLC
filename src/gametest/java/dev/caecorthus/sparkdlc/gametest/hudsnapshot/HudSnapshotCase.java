@@ -55,6 +55,15 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
         return new HudSnapshotCase(name, WatheRoles.KILLER, 1.0f, List.of(tasks), true, fullHealth(), false);
     }
 
+    /**
+     * Not in {@link #ALL}: the local player of a noose scene ({@link NooseSnapshotScene}), a role, full health, no
+     * tasks. / 不在 {@link #ALL} 中：套绳场景（{@link NooseSnapshotScene}）的本地玩家，只有身份，满血，没有任务。
+     */
+    static HudSnapshotCase plain(String name, Role role) {
+        float mood = role.getMoodType() == Role.MoodType.REAL ? 0.8f : 1.0f;
+        return new HudSnapshotCase(name, role, mood, List.of(), true, fullHealth(), false);
+    }
+
     private HudSnapshotCase withHealth(int... values) {
         if (values.length != BodyPart.values().length) {
             throw new IllegalArgumentException(name + ": one health value per body part, got " + values.length);

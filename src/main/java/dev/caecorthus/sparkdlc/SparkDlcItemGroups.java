@@ -236,7 +236,8 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.ghostTrigger(),
                 SparkDlcItems.peachwoodSword(),
                 // 二阶堂希罗 (killer) / 二阶堂希罗（杀手）
-                SparkDlcItems.rope()
+                SparkDlcItems.rope(),
+                SparkDlcItems.noose()
         );
         factionOrder.forEach(entries::add);
         // Any other item of the mod (ours, and not a role kit item) follows in registration order,

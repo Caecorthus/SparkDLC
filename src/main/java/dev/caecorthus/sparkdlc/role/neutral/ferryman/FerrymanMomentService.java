@@ -271,8 +271,11 @@ public final class FerrymanMomentService {
                 component.removeFerried(owner);
                 continue;
             }
+            // Online and in the Charon's world: the body is checked in this world, and reviveAsSoul checks it again in
+            // the soul's own world, so the two must be the same one.
+            // 在线且与卡戎同一世界：遗体在这个世界里校验，reviveAsSoul 又在灵魂自己的世界里再校验一次，两者必须是同一个世界。
             ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(owner);
-            if (player == null) {
+            if (player == null || player.getServerWorld() != world) {
                 continue;
             }
             if (FerrymanMomentRules.isEligibleSoul(

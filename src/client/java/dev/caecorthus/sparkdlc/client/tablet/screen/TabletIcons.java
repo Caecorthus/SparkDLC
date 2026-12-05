@@ -309,6 +309,25 @@ public final class TabletIcons {
         canvas.circle(x + 8f * u, y + 8f * u, 2.3f * u, color);
     }
 
+    // ------------------------------------------------------------------------------------------------ live stream
+
+    /**
+     * On-air glyph (泽渡可可's live page): centre dot (8,8) r1.9, two wave arcs on each side, outer radii 4.6 and 7.4,
+     * 80 degrees each around 3 and 9 o'clock.
+     * 直播图标（泽渡可可的直播页）：中心圆点 (8,8) r1.9，两侧各两道波纹弧，外半径 4.6 与 7.4，各自以 3 点与 9 点方向为中心、跨 80 度。
+     */
+    public static void broadcast(TabletCanvas canvas, float x, float y, float size, int color) {
+        float u = size / GRID;
+        float stroke = stroke(canvas, size);
+        float cx = x + 8f * u;
+        float cy = y + 8f * u;
+        canvas.circle(cx, cy, 1.9f * u, color);
+        canvas.arc(cx, cy, 4.6f * u, stroke, 50f, 80f, color);
+        canvas.arc(cx, cy, 4.6f * u, stroke, 230f, 80f, color);
+        canvas.arc(cx, cy, 7.4f * u, stroke, 50f, 80f, color);
+        canvas.arc(cx, cy, 7.4f * u, stroke, 230f, 80f, color);
+    }
+
     // ------------------------------------------------------------------------------------------------ drones
 
     /**

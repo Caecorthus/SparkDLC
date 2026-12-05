@@ -32,8 +32,10 @@ public final class ShopCurrencyTexts {
             return Text.translatable("gui.sparkdlc.shop.mana_price", RiftwalkerRules.GATE_MANA_COST)
                     .formatted(Formatting.LIGHT_PURPLE);
         }
-        // 泽渡可可's lightstick: a 0-coin entry charged 100 traffic in its onBuy; its id is unique to her shop.
-        // 泽渡可可的应援棒：0 金币商品，在 onBuy 中扣除 100 流量；该 id 只出现在她的商店。
+        // 泽渡可可's lightstick: a 0-coin entry charged its traffic price (200) in its onBuy; its id is unique to her
+        // shop. Her Split Screen is an ordinary coin entry (25 coins) under another id, so Wathe labels it itself.
+        // 泽渡可可的应援棒：0 金币商品，在 onBuy 中扣除其流量价格（200）；该 id 只出现在她的商店。她的小分屏是普通的金币
+        // 商品（25 金币），id 不同，由 Wathe 自行显示价格。
         if (KokoRules.LIGHTSTICK_SHOP_ENTRY_ID.equals(entry.id())) {
             return Text.translatable("gui.sparkdlc.shop.traffic_price", KokoRules.LIGHTSTICK_PRICE)
                     .withColor(KokoRules.COLOR);

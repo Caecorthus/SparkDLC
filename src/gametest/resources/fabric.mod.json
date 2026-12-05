@@ -22,6 +22,7 @@
       "dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPairGameTest",
       "dev.caecorthus.sparkdlc.gametest.DualFacedWeaponsGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.koko.KokoLiveGamesGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyHealthGameTest",
       "dev.caecorthus.sparkdlc.gametest.LoneDancerGameTest",
       "dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKeGameTest",
@@ -36,7 +37,8 @@
       "dev.caecorthus.sparkdlc.trait.assignment.RoleRequiredTraitsGameTest",
       "dev.caecorthus.sparkdlc.gametest.MagicianPuppetBodyGameTest",
       "dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectGameTest",
-      "dev.caecorthus.sparkdlc.navigation.TaskNavigationGameTest"
+      "dev.caecorthus.sparkdlc.navigation.TaskNavigationGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.koko.KokoRulesGameTest"
     ],
     "client": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcClientAudit",

@@ -144,8 +144,9 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.riftGate(),
                 // Neutral / 中立
                 SparkDlcItems.firePoker(),
-                // 泽渡可可's lightstick (neutral) / 泽渡可可的应援棒（中立）
+                // 泽渡可可's lightstick and Split Screen (neutral) / 泽渡可可的应援棒与小分屏（中立）
                 SparkDlcItems.kokoLightstick(),
+                SparkDlcItems.kokoSplitScreen(),
                 // 狮身豪's hand gun and fist ammo (Team Jiahao) / 狮身豪的手枪与拳头子弹（嘉豪阵营）
                 SparkDlcItems.sphinxHaoHandGun(),
                 SparkDlcItems.sphinxHaoFistAmmo(),

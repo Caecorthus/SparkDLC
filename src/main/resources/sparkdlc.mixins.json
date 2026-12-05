@@ -515,7 +515,6 @@
     "role.civilian.usec.NoellesUsecShieldPierceMixin",
     "role.civilian.usec.GameFunctionsUsecPsychoArmourMixin",
     "role.civilian.discoverer.DiscovererSprintDrainMixin",
-    "role.neutral.koko.KokoSprintDrainMixin",
     "role.jiahao.sphinxhao.PlayerEntitySphinxHaoCrawlMixin",
     "role.civilian.hanna.ServerWorldHannaSilenceMixin",
     "role.civilian.hanna.ServerPlayerInteractionManagerHannaSoundScopeMixin",

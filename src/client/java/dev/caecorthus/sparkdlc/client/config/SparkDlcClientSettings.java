@@ -48,6 +48,15 @@ public final class SparkDlcClientSettings {
         config().setNoellesCreativeEntries(enabled);
     }
 
+    /** Left button fires the guns; off restores the right button. / 左键开枪；关掉恢复右键。 */
+    public static boolean leftClickGunFire() {
+        return config().leftClickGunFire();
+    }
+
+    public static void setLeftClickGunFire(boolean enabled) {
+        config().setLeftClickGunFire(enabled);
+    }
+
     public static BloodAppearance bloodAppearance() {
         return config().bloodAppearance();
     }

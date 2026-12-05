@@ -5127,6 +5127,8 @@
   "screen.sparkdlc.settings.group.role_card": "身份卡",
   "option.sparkdlc.role_card": "开局身份卡",
   "option.sparkdlc.role_card.description": "开局欢迎词进行到目标时，在快捷栏上方显示一张写有职业、阵营与一句话简介的身份卡，约 10 秒后收起。",
+  "option.sparkdlc.left_click_gun_fire": "左键开枪",
+  "option.sparkdlc.left_click_gun_fire.description": "打开时左轮、德林加、猎人霰弹枪与猎魔枪用左键开枪，右键留给门、按钮与容器；关掉则恢复右键开枪，此时开枪排在开门之后：对着门右键仍然开门。",
   "hud.sparkdlc.role_card.caption": "你的身份",
   "role.desc.abyss_listener": "由魔化使晋升而来，自带啸音铳，12 格内推开敌人并致盲减速；按技能耗 75 魔力放 8 格监守之啸扣 40 理智，75 金币的孢瓶还能铺出 15 秒深暗领域。",
   "role.desc.accountant": "每完成一个任务得 50 金币，每 10 秒自动进账 5 金币；花 75 金币买本存折把全部身家存进去，谁捡到都能一次取空。",

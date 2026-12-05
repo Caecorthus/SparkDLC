@@ -27,6 +27,8 @@ public final class SparkDlcClientConfig {
     private static final String SUPPRESS_SCAVENGER_BLOOD = "suppressScavengerBlood";
     private static final String ROLE_CARD = "roleCard";
     private static final String SMOKE_RENDERING = "smokeRendering";
+    /** Whether the guns fire on the left mouse button; off moves them back to the right button. / 枪械是否用左键开枪；关掉则回到右键。 */
+    private static final String LEFT_CLICK_GUN_FIRE = "leftClickGunFire";
     /**
      * Every key of the settings file this model reads or writes, the retired single {@code eventSoundVolume}
      * included (read, never written back). The file's other keys belong to other client features
@@ -37,7 +39,7 @@ public final class SparkDlcClientConfig {
     public static final Set<String> KEYS = Set.of(INSTINCT_KEY_MODE, EVENT_SOUND_VOLUME, EVENT_SOUND_VOLUMES,
             GUIDEBOOK_DECOR, GUIDEBOOK_FOLIAGE, EVENT_SOUND_MASTER_VOLUME, COLLAPSED_SETTINGS_GROUPS,
             CHARGE_INDICATOR_STYLE, NOELLES_CREATIVE_ENTRIES, BLOOD_APPEARANCE, SUPPRESS_SCAVENGER_BLOOD, ROLE_CARD,
-            SMOKE_RENDERING);
+            SMOKE_RENDERING, LEFT_CLICK_GUN_FIRE);
 
     private InstinctKeyMode instinctKeyMode = InstinctKeyMode.HOLD;
     private GuidebookDecor guidebookDecor = GuidebookDecor.MEDIUM;
@@ -53,6 +55,9 @@ public final class SparkDlcClientConfig {
     private boolean roleCard = true;
     /** How the BEAR smoke is drawn (client.role.civilian.bear.smoke). / BEAR 烟雾的绘制方式（client.role.civilian.bear.smoke）。 */
     private SmokeRendering smokeRendering = SmokeRendering.AUTO;
+    /** Left button fires the guns; off keeps the right button and lets doors win (client.input.gun). */
+    /** 左键开枪；关掉则保留右键，并让开门优先（client.input.gun）。 */
+    private boolean leftClickGunFire = true;
 
     private SparkDlcClientConfig() {
         setAllEventSoundVolumes(1.0D);
@@ -101,6 +106,10 @@ public final class SparkDlcClientConfig {
         if (json.has(SMOKE_RENDERING) && json.get(SMOKE_RENDERING).isJsonPrimitive()) {
             config.setSmokeRendering(SmokeRendering.fromSerialized(json.get(SMOKE_RENDERING).getAsString()));
         }
+        if (json.has(LEFT_CLICK_GUN_FIRE) && json.get(LEFT_CLICK_GUN_FIRE).isJsonPrimitive()
+                && json.get(LEFT_CLICK_GUN_FIRE).getAsJsonPrimitive().isBoolean()) {
+            config.setLeftClickGunFire(json.get(LEFT_CLICK_GUN_FIRE).getAsBoolean());
+        }
         if (json.has(GUIDEBOOK_FOLIAGE) && json.get(GUIDEBOOK_FOLIAGE).isJsonPrimitive()
                 && json.get(GUIDEBOOK_FOLIAGE).getAsJsonPrimitive().isBoolean()) {
             config.setGuidebookFoliage(json.get(GUIDEBOOK_FOLIAGE).getAsBoolean());
@@ -146,6 +155,7 @@ public final class SparkDlcClientConfig {
         json.addProperty(SUPPRESS_SCAVENGER_BLOOD, suppressScavengerBlood);
         json.addProperty(ROLE_CARD, roleCard);
         json.addProperty(SMOKE_RENDERING, smokeRendering.serializedName());
+        json.addProperty(LEFT_CLICK_GUN_FIRE, leftClickGunFire);
         JsonArray collapsed = new JsonArray();
         collapsedSettingsGroups.forEach(collapsed::add);
         json.add(COLLAPSED_SETTINGS_GROUPS, collapsed);
@@ -174,6 +184,16 @@ public final class SparkDlcClientConfig {
 
     public void setRoleCard(boolean roleCard) {
         this.roleCard = roleCard;
+    }
+
+    /** Left button fires the guns (owner 2026-12-05); off restores the right button and lets doors win. */
+    /** 左键开枪（所有者 2026-12-05）；关掉则恢复右键，并让开门优先。 */
+    public boolean leftClickGunFire() {
+        return leftClickGunFire;
+    }
+
+    public void setLeftClickGunFire(boolean enabled) {
+        this.leftClickGunFire = enabled;
     }
 
     public SmokeRendering smokeRendering() {

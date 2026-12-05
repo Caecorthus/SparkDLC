@@ -5127,6 +5127,8 @@
   "screen.sparkdlc.settings.group.role_card": "Role card",
   "option.sparkdlc.role_card": "Round-start role card",
   "option.sparkdlc.role_card.description": "When the round-start welcome reaches your goal, a card with your role, faction and a one-line description rises above the hotbar and leaves after about 10 seconds.",
+  "option.sparkdlc.left_click_gun_fire": "Left-click shooting",
+  "option.sparkdlc.left_click_gun_fire.description": "On, the revolver, the derringer, the Hunter's double-barrel shotgun and the Demon Hunter's pistol fire with the left button, and the right button stays for doors, buttons and containers. Off, they fire with the right button again, which vanilla only reaches after a failed block or entity interaction, so a right click on a door still opens it.",
   "hud.sparkdlc.role_card.caption": "Your role",
   "role.desc.abyss_listener": "Promoted from the Bewitched, you carry a Shriek Gun that pushes enemies away within 12 blocks and blinds and slows them; press the ability key to spend 75 mana on an 8-block Warden's Shriek that takes 40 sanity, and a 75-coin Deep Dark Spore Flask spreads a Deep Dark Zone for 15 s.",
   "role.desc.accountant": "Each completed task grants 50 coins and you earn 5 coins every 10 s; spend 75 coins on a Passbook to deposit everything you own, and whoever picks it up can withdraw it all at once.",

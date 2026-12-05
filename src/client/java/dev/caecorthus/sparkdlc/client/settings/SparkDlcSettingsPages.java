@@ -98,9 +98,18 @@ public final class SparkDlcSettingsPages {
                 SparkDlcClientSettings::roleCard,
                 SparkDlcClientSettings::setRoleCard,
                 true);
+        ToggleOption leftClickGun = new ToggleOption(
+                "left_click_gun_fire",
+                Text.translatable("option.sparkdlc.left_click_gun_fire"),
+                Text.translatable("option.sparkdlc.left_click_gun_fire.description"),
+                OWN,
+                SparkDlcClientSettings.STORE,
+                SparkDlcClientSettings::leftClickGunFire,
+                SparkDlcClientSettings::setLeftClickGunFire,
+                true);
         return new SettingsPage(GENERAL, Text.translatable("screen.sparkdlc.settings.page.general"), List.of(
                 new SettingsPage.Group("controls", Text.translatable("screen.sparkdlc.settings.group.controls"),
-                        List.of(instinct)),
+                        List.of(instinct, leftClickGun)),
                 new SettingsPage.Group("role_card", Text.translatable("screen.sparkdlc.settings.group.role_card"),
                         List.of(roleCard)),
                 new SettingsPage.Group("guidebook", Text.translatable("screen.sparkdlc.settings.group.guidebook"),

@@ -408,7 +408,7 @@ def providedLegacyIds = ["sparkfactionapi", "sparkstrength", "sparktraits", "spa
 // Classes that hold a dotted name of one of the mod's classes as a whole string constant.
 // 以整个字符串常量保存本模组某个类的点分名的类。
 def dottedOwnNameHolders = [
-        "client/SparkDlcClientMixinPlugin": "the client mixin plugin compares mixinClassName with the four mixins it switches; it loads nothing by name"
+        "client/SparkDlcClientMixinPlugin": "the client mixin plugin compares mixinClassName with the five mixins it switches; it loads nothing by name"
 ]
 
 tasks.register("verifyNoLookupByName") {

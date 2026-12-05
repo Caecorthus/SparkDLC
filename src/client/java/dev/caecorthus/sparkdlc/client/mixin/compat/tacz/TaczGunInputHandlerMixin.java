@@ -1,0 +1,45 @@
+package dev.caecorthus.sparkdlc.client.mixin.compat.tacz;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.caecorthus.sparkdlc.client.compat.tacz.TaczSharedKeys;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.injection.At;
+
+/**
+ * TACZ Refabricated's press dispatch ({@code GunInputHandler.onPress}) walks its key bindings and runs the action of
+ * each one bound to the pressed key. It reads the bound key and nothing else, so no key lock reached it and its
+ * unload key, asked first and on the same R as reload, always won. Here a binding that
+ * {@link TaczSharedKeys#allowsPress(KeyBinding)} refuses reports no key for that one comparison, and the walk goes on
+ * to the next binding: a plain R reloads, Alt+R unloads.
+ *
+ * <p>Not a public API of TACZ: {@code @Pseudo}, {@code remap = false}, {@code require = 0}. Without TACZ, or with a
+ * renamed seam, nothing is applied.</p>
+ *
+ * TACZ Refabricated 的按下分发（{@code GunInputHandler.onPress}）遍历它的按键绑定，执行每个绑定在所按按键上的绑定的动作。
+ * 它只读取绑定的按键，因此任何按键锁都管不到它；而排在最前、又与换弹同在 R 上的卸弹键总是先被执行。这里让
+ * {@link TaczSharedKeys#allowsPress(KeyBinding)} 拒绝的绑定在这一次比较中报告“无按键”，遍历继续到下一个绑定：单按 R 换弹，
+ * Alt+R 卸弹。
+ *
+ * <p>并非 TACZ 的公开 API：{@code @Pseudo}、{@code remap = false}、{@code require = 0}。没有 TACZ 或接缝改名时什么都不应用。</p>
+ */
+@Pseudo
+@Mixin(targets = "com.tacz.guns.client.input.GunInputHandler", remap = false)
+public abstract class TaczGunInputHandlerMixin {
+    @WrapOperation(
+            method = "onPress",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/fabricmc/fabric/api/client/keybinding/v1/KeyBindingHelper;getBoundKeyOf",
+                    remap = false
+            ),
+            require = 0,
+            remap = false
+    )
+    private static InputUtil.Key sparkdlc$gatePressAction(KeyBinding binding, Operation<InputUtil.Key> original) {
+        return TaczSharedKeys.allowsPress(binding) ? original.call(binding) : InputUtil.UNKNOWN_KEY;
+    }
+}

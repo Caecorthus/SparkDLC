@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The one plugin of {@code sparkdlc.client.mixins.json}. Every client mixin applies as configured, with two
+ * The one plugin of {@code sparkdlc.client.mixins.json}. Every client mixin applies as configured, with three
  * exceptions:
  *
  * <ul>
@@ -27,13 +27,17 @@ import java.util.Set;
  * "skipped without NoellesRoles" query is gone), and after all mixins were applied to that
  * class its {@code postApply} rewrites NoellesRoles' merged Scavenger body-hide handler
  * ({@link NoellesScavengerBodyHideRewrite}).</li>
+ * <li><b>TACZ Refabricated.</b> {@link #TACZ_SHARED_KEY_MIXIN} changes how vanilla {@code KeyBinding} delivers a key
+ * that TACZ (mod id {@code tacz}, optional) shares with another binding; it is not applied without TACZ, so vanilla
+ * key handling is then untouched. The mixins into TACZ's own classes need no entry here: they are {@code @Pseudo}
+ * and their targets do not exist without it.</li>
  * </ul>
  *
  * <p>Mixin classes are named by string here because loading one directly is illegal; this class lives outside the
  * mixin package for the same reason (Mixin refuses to load an ordinary class from a config's package). It replaces
  * three plugins that each named mixins of one former config; the decisions are the same for the same mixins.</p>
  *
- * {@code sparkdlc.client.mixins.json} 唯一的插件。所有客户端 mixin 照常应用，只有两处例外：
+ * {@code sparkdlc.client.mixins.json} 唯一的插件。所有客户端 mixin 照常应用，只有三处例外：
  *
  * <ul>
  * <li><b>Sodium。</b>Sodium（模组 id {@code sodium}，整合包自带）以 {@code @Overwrite} 替换
@@ -43,6 +47,9 @@ import java.util.Set;
  * <li><b>清道夫锚点。</b>{@code NoellesScavengerBodyHideNeutralPerkMixin} 是 Wathe {@code PlayerBodyEntityRenderer} 上的空锚点：
  * 它始终应用（NoellesRoles 是硬依赖，原先“未安装 NoellesRoles 时跳过”的查询已移除）；在该类应用完所有 mixin 之后，于其 {@code postApply} 改写 NoellesRoles 合并后的清道夫尸体隐藏处理器
  * （{@link NoellesScavengerBodyHideRewrite}）。</li>
+ * <li><b>TACZ Refabricated。</b>{@link #TACZ_SHARED_KEY_MIXIN} 改变原版 {@code KeyBinding} 对“TACZ（模组 id {@code tacz}，
+ * 可选）与其他绑定共用的按键”的分发方式；没有 TACZ 时不应用，原版按键处理保持原样。注入 TACZ 自身类的 mixin 不需要在这里
+ * 登记：它们是 {@code @Pseudo}，没有 TACZ 时目标类根本不存在。</li>
  * </ul>
  *
  * <p>这里以字符串指代 mixin 类，因为直接加载 mixin 类是非法的；出于同样原因本类位于 mixin 包之外（Mixin 拒绝从配置的包里加载
@@ -64,14 +71,20 @@ public final class SparkDlcClientMixinPlugin implements IMixinConfigPlugin {
     /** {@code WorldRenderer.setupTerrain} injectors (camera-centred render grid). / setupTerrain 注入（以镜头为中心的渲染网格）。 */
     static final Set<String> SODIUM_SKIPPED_MIXINS = Set.of(
             REMOTE_VIEWPOINT_TERRAIN_GRID_MIXIN, TERRAIN_GRID_MIXIN, CROW_TERRAIN_GRID_MIXIN);
+    static final String TACZ_MOD_ID = "tacz";
+    /** Shared-key delivery on vanilla {@code KeyBinding}, only with TACZ. / 原版 KeyBinding 上的共用按键分发，仅在有 TACZ 时应用。 */
+    static final String TACZ_SHARED_KEY_MIXIN =
+            "dev.caecorthus.sparkdlc.client.mixin.compat.tacz.TaczSharedKeyBindingMixin";
     /** Logger name kept from before the fusion so existing log filters still match. / 保留融合前的日志名，已有的日志过滤规则仍然有效。 */
     private static final Logger LOGGER = LoggerFactory.getLogger("SparkDLC/ClientMixinPlugin");
 
     private boolean sodiumLoaded;
+    private boolean taczLoaded;
 
     @Override
     public void onLoad(String mixinPackage) {
         sodiumLoaded = FabricLoader.getInstance().isModLoaded(SODIUM_MOD_ID);
+        taczLoaded = FabricLoader.getInstance().isModLoaded(TACZ_MOD_ID);
     }
 
     /** The config uses no refmap. / 该配置不使用 refmap。 */
@@ -82,7 +95,15 @@ public final class SparkDlcClientMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        return applies(mixinClassName, sodiumLoaded);
+        return applies(mixinClassName, sodiumLoaded) && appliesWithTacz(mixinClassName, taczLoaded);
+    }
+
+    /**
+     * Pure decision for the one mixin that needs TACZ Refabricated.
+     * 针对唯一需要 TACZ Refabricated 的 mixin 的纯判定。
+     */
+    static boolean appliesWithTacz(String mixinClassName, boolean taczLoaded) {
+        return taczLoaded || !TACZ_SHARED_KEY_MIXIN.equals(mixinClassName);
     }
 
     /**

@@ -481,7 +481,9 @@
     "item.noose.NooseMountMessageMixin",
     "item.noose.NooseStrangleHudFallbackMixin",
     "item.noose.NooseHangedBodyPoseMixin",
-    "voice.SpeakerSoundPhysicsMixin"
+    "voice.SpeakerSoundPhysicsMixin",
+    "compat.tacz.TaczSharedKeyBindingMixin",
+    "compat.tacz.TaczGunInputHandlerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

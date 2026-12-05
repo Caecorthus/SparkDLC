@@ -51,6 +51,8 @@ public final class DevSandboxClient implements ClientModInitializer {
     private enum Phase { TITLE, JOINING, DONE }
 
     private Phase phase = Phase.TITLE;
+    /** Only with {@code -PsandboxTaczCheck}. / 仅在 {@code -PsandboxTaczCheck} 时存在。 */
+    private TaczSandboxCheck taczCheck;
 
     @Override
     public void onInitializeClient() {
@@ -78,8 +80,12 @@ public final class DevSandboxClient implements ClientModInitializer {
                 }
                 phase = Phase.DONE;
                 server.execute(() -> setUp(server.getPlayerManager().getPlayerList().get(0)));
+                taczCheck = TaczSandboxCheck.createIfRequested(client);
             }
             case DONE -> {
+                if (taczCheck != null) {
+                    taczCheck.tick();
+                }
             }
         }
     }

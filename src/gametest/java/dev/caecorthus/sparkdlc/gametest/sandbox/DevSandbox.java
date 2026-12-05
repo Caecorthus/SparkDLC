@@ -16,7 +16,12 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.NbtComponent;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
@@ -34,11 +39,14 @@ import java.util.List;
  * server for the caller alone, as the HUD snapshot harness does: Wathe's murder mode needs several players and a map,
  * so a stand-in mode with the same id and an empty loop runs instead (no win check, no time-out). Health mode is
  * switched on, so the body conditions tick. The default role is USEC, with its rifle and magazines.
- * {@code /sandbox stop} ends it.
+ * {@code /sandbox stop} ends it. With TACZ Refabricated on the runtime every round also hands out one of its pistols and
+ * ammunition, to try {@code client.compat.tacz} in a round; {@code -PsandboxTaczCheck} then plays it by itself
+ * ({@link TaczSandboxCheck}).
  * 仅供开发的交互式沙盒，只由 {@code ./gradlew runSandbox}（{@code -Dsparkdlc.sandbox=true}）加载；游戏测试与启动检查从不注册它。
  * {@code /sandbox round [role]} 像 HUD 截图工具那样，在内置服务器上只为执行者伪造一局进行中的谋杀对局：Wathe 的谋杀模式需要多名
  * 玩家与地图，因此改用 id 相同、循环为空的替身模式（不判胜负、不超时）。会开启血量模式，使伤病状态生效。默认身份为 USEC，附带
- * 步枪与弹匣。{@code /sandbox stop} 结束对局。
+ * 步枪与弹匣。{@code /sandbox stop} 结束对局。运行环境里有 TACZ Refabricated 时，每局还会发一把它的手枪和弹药，用来在对局中试
+ * {@code client.compat.tacz}；此时 {@code -PsandboxTaczCheck} 会自动试玩一遍（{@link TaczSandboxCheck}）。
  */
 public final class DevSandbox implements ModInitializer {
     private static final DynamicCommandExceptionType UNKNOWN_ROLE = new DynamicCommandExceptionType(
@@ -111,6 +119,36 @@ public final class DevSandbox implements ModInitializer {
             player.giveItemStack(new ItemStack(Registries.ITEM.get(SparkDlcItems.USEC_RIFLE_ID)));
             player.giveItemStack(new ItemStack(Registries.ITEM.get(SparkDlcItems.USEC_MAGAZINE_ID), 4));
         }
+        giveTaczPistol(player);
+    }
+
+    /**
+     * A loaded TACZ Glock 17 and 9 mm rounds, only when TACZ Refabricated is on the runtime. TACZ is no dependency of
+     * any source set, so its items are found by id and their data written as TACZ stores it.
+     * 一把装好弹的 TACZ Glock 17 与 9 毫米子弹，仅当运行环境里有 TACZ Refabricated 时发放。TACZ 不是任何源码集的依赖，因此按 id
+     * 查找它的物品，并按 TACZ 的存储方式写入数据。
+     */
+    private static void giveTaczPistol(ServerPlayerEntity player) {
+        if (!FabricLoader.getInstance().isModLoaded("tacz")) {
+            return;
+        }
+        NbtCompound gun = new NbtCompound();
+        gun.putString("GunId", "tacz:glock_17");
+        gun.putString("GunFireMode", "SEMI");
+        gun.putInt("GunCurrentAmmoCount", 17);
+        // A closed bolt fires the chambered round. / 闭膛待击的枪打的是膛内那一发。
+        gun.putBoolean("HasBulletInBarrel", true);
+        player.giveItemStack(taczStack("modern_kinetic_gun", gun, 1));
+        NbtCompound ammo = new NbtCompound();
+        ammo.putString("AmmoId", "tacz:9mm");
+        player.giveItemStack(taczStack("ammo", ammo, 60));
+    }
+
+    private static ItemStack taczStack(String path, NbtCompound data, int count) {
+        Item item = Registries.ITEM.get(Identifier.of("tacz", path));
+        ItemStack stack = new ItemStack(item, count);
+        stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(data));
+        return stack;
     }
 
     private static int stop(ServerCommandSource source) {

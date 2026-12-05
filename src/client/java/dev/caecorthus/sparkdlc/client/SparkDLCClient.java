@@ -324,6 +324,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // Speaking-player HUD: receiver, tick, connection cleanup and HUD, appended after task navigation, static rope and
         // the map briefing. / 说话玩家列表：接收器、tick、连接清理与 HUD，追加在任务导航、静力绳和地图简报之后。
         dev.caecorthus.sparkdlc.client.hud.voice.SpeakerHudClient.register();
+        // TACZ Refabricated (optional): the two ways to stand up from its prone position, registered only when it is
+        // loaded and appended last so every earlier client listener keeps its place. / TACZ Refabricated（可选）：
+        // 从它的趴下姿态起身的两条出路，仅在加载了它时注册，追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.compat.tacz.TaczCrawl.register();
     }
 
     /**

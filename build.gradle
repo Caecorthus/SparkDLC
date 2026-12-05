@@ -117,6 +117,11 @@ loom {
             vmArg "-Dsparkdlc.sandbox=true"
             // Same DEBUG_INJECTORS reason as clientAudit above. / 与上方 clientAudit 相同的 DEBUG_INJECTORS 原因。
             vmArg "-Dmixin.debug=false"
+            // `-PsandboxTaczCheck`: with TACZ Refabricated on the runtime, play its keys in the round and close
+            // (`TaczSandboxCheck`). / 运行环境里有 TACZ Refabricated 时，在对局中自动试一遍它的按键后关闭。
+            if (project.hasProperty("sandboxTaczCheck")) {
+                vmArg "-Dsparkdlc.sandbox.taczCheck=true"
+            }
             runDir "build/run/sandbox"
         }
         hudSnapshot {

@@ -45,7 +45,7 @@ public abstract class LimitedInventoryScreenMixin extends LimitedHandledScreen<P
             return !sparkdlc$guideInput.releaseMouse(button, false);
         });
         ScreenMouseEvents.allowMouseScroll(screen).register((current, x, y, horizontal, vertical) -> {
-            boolean captured = sparkdlc$panels.capturesMouse(x, y);
+            boolean captured = sparkdlc$panels.capturesScroll(x, y);
             if (captured) sparkdlc$panels.mouseScrolled(x, y, vertical);
             return !captured;
         });

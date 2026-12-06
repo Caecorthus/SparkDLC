@@ -506,8 +506,12 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
         return true;
     }
 
+    public boolean capturesScroll(double x, double y) {
+        return enabled(parent) && !FOLDS.roleFolded() && contentBounds.contains(x, y);
+    }
+
     public void mouseScrolled(double x, double y, double vertical) {
-        if (!roleBounds.contains(x, y) || FOLDS.roleFolded()) return;
+        if (!capturesScroll(x, y)) return;
         if (FOLDS.traitsSelected()) traitReader.scroll(vertical);
         else roleScroll = Math.max(0, roleScroll - (int) (vertical * 24));
     }

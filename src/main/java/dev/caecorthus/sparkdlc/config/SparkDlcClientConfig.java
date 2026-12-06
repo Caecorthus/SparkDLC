@@ -277,11 +277,17 @@ public final class SparkDlcClientConfig {
         }
     }
 
+    /**
+     * Volumes run 0 to 2: sliders go to 200 %, so a quiet sound can be pushed up as well as down. The master times a
+     * group is capped at 2 as well, which keeps a 200 % sled on top of a 200 % master from clipping everything.
+     * 音量范围是 0~2：滑块能到 200%，安静的声音也能往上抬。总音量和分组音量相乘后同样封顶 2，
+     * 免得 200% 总音量叠 200% 分组音量把所有声音都推到削波。
+     */
     public static double clampVolume(double value) {
         if (Double.isNaN(value)) {
             return 1.0D;
         }
-        return Math.max(0.0D, Math.min(1.0D, value));
+        return Math.max(0.0D, Math.min(2.0D, value));
     }
 
     /** How much guidebook decoration to draw; {@link #density()} is the generators' 0..2 scale, -1 for off.

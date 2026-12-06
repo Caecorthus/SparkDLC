@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.item.m67;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
-import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRules;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightService;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
@@ -168,8 +167,8 @@ public final class M67RoundService {
      * 交战开始时即可使用。
      */
     private static int openingTicks(ServerWorld world) {
-        return TeamFightService.isTeamFight(GameWorldComponent.KEY.get(world))
-                ? TeamFightRules.TRUCE_TICKS : M67Rules.OPENING_TICKS;
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        return TeamFightService.isTeamFight(game) ? TeamFightService.truceTicks(game) : M67Rules.OPENING_TICKS;
     }
 
     /**

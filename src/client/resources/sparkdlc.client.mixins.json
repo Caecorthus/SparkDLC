@@ -491,7 +491,9 @@
     "compat.tacz.TaczGunInputHandlerMixin",
     "compat.tacz.TaczLocalPlayerCrawlMixin",
     "compat.tacz.TaczGunRefitScreenMixin",
-    "compat.tacz.TaczAimCrosshairMixin"
+    "compat.tacz.TaczAimCrosshairMixin",
+    "compat.tacz.TaczRefitSpectatorHandMixin",
+    "compat.tacz.TaczRefitSpectatorIrisHandMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -48,8 +48,8 @@ import java.util.UUID;
  * preview gun into the stored loadout, through the same sanitizing as a save, takes the gun back, returns the held
  * stack and opens the loadout screen again.
  * <p>
- * A refit is allowed in a world without a Wathe game and, in a team fight round, to a living Operator during the
- * truce. It never outlives that: a session also ends, keeping the attachments when the preview gun is still there, at
+ * A refit is allowed in a world without a Wathe game, to a spectator at any time (owner 2026-12-06) and, in a team
+ * fight round, to a living Operator during the truce. It never outlives that: a session also ends, keeping the attachments when the preview gun is still there, at
  * the end of the server tick in which its player died, the condition stopped holding, the preview gun left its slot
  * (it is then removed wherever it went) or five minutes passed; when its player leaves; and when any Wathe game
  * starts, right before Wathe empties the inventories ({@code ON_GAME_START} precedes
@@ -64,7 +64,7 @@ import java.util.UUID;
  * 对应在界面“目录提供的全部配件”列表中的一次点击；卸下配件走 TACZ 自己的卸载消息。{@link #end} 把预览枪上的配件读入已保存的配装
  * （与保存经过同样的校正），收回预览枪，归还手持的物品堆，并重新打开配装界面。
  * <p>
- * 所在世界没有 Wathe 对局时可以改装；团队战对局中，存活的干员在非交战时间内可以改装。改装不会超出这一范围：玩家死亡、上述条件不再
+ * 所在世界没有 Wathe 对局时可以改装；旁观者随时可以改装（所有者 2026-12-06）；团队战对局中，存活的干员在非交战时间内可以改装。改装不会超出这一范围：玩家死亡、上述条件不再
  * 成立、预览枪离开其栏位（此时无论它去了哪里都会被清除）或超过五分钟时，会话在该服务端刻结束时结束（预览枪还在时保留配件）；玩家
  * 离开时结束；任何 Wathe 对局开始时也会结束，且恰在 Wathe 清空物品栏之前（{@code ON_GAME_START} 先于
  * {@code GameFunctions.baseInitialize}）。Wathe 重置玩家时会清空物品栏，因此会话与暂存的物品堆随之丢弃。玩家加入时会清除预览枪，
@@ -284,10 +284,13 @@ public final class TeamFightRefit {
         }
     }
 
-    // No Wathe game in the player's world, or the truce of a team fight round the player fights in.
-    // 玩家所在世界没有 Wathe 对局，或玩家正参与的团队战对局处于非交战时间。
+    // No Wathe game in the player's world, the truce of a team fight round the player fights in, or a spectator
+    // (owner 2026-12-06): somebody watching a round, dead or never in it, fits the guns of the next one.
+    // 玩家所在世界没有 Wathe 对局、玩家正参与的团队战对局处于非交战时间，或玩家是旁观者（所有者 2026-12-06）：正在观战的人，
+    // 无论是已阵亡还是从未参战，都可以为下一局改装枪械。
     private static boolean allowed(ServerPlayerEntity player) {
         return GameWorldComponent.KEY.get(player.getWorld()).getGameStatus() == GameWorldComponent.GameStatus.INACTIVE
+                || player.isSpectator()
                 || TeamFightService.fightsInTruce(player);
     }
 

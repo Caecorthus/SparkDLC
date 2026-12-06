@@ -254,6 +254,7 @@ def directKills = [
         // classic landing. / 一次出手自身的击杀：交给 Attacks.strike（或转交给它的辅助方法）的 Runnable 是这次攻击的原模式落点。
         "entity/M67GrenadeEntity"                                              : "the M67 blast's kill passed into Attacks.strike (BlastVictims.settle)",
         "entity/NinjaShurikenEntity"                                           : "the shuriken's kill passed into Attacks.strike",
+        "gamemode/demolition/DemolitionService"                                : "the demolition bomb blast's kill passed into Attacks.strike (BlastVictims.settle)",
         "item/ceremonialsword/CeremonialSwordCombatService"                    : "the Ceremonial Sword's kill passed into Attacks.strike (BladeStrike.strike)",
         "item/m1903a4/M1903A4Combat"                                           : "the M1903A4 round's kill passed into Attacks.strike",
         "item/ninja/NinjaKnifeItem"                                            : "the kunai stab's kill passed into Attacks.strike (BladeStrike.Stab)",

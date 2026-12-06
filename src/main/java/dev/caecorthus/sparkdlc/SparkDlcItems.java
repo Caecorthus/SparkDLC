@@ -29,6 +29,7 @@ import dev.caecorthus.sparkdlc.item.EmberSugarItem;
 import dev.caecorthus.sparkdlc.item.FlashlightItem;
 import dev.caecorthus.sparkdlc.item.GhostflameBittersItem;
 import dev.caecorthus.sparkdlc.item.ImpostorLockpickItem;
+import dev.caecorthus.sparkdlc.item.demolition.DemolitionBombItem;
 import dev.caecorthus.sparkdlc.item.staticrope.PowerAscenderItem;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeDeployerItem;
 import dev.caecorthus.sparkdlc.item.M67Item;
@@ -992,6 +993,8 @@ public final class SparkDlcItems {
     public static final Identifier NOOSE_ID = NooseRules.ITEM_ID;
     /** 夏目安安's Mischief pencil (捣蛋鬼). / 夏目安安的捣蛋鬼。 */
     public static final Identifier MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
+    /** The demolition mode's bomb (owner 2026-12-06), appended last. / 爆破模式的炸弹（所有者 2026-12-06），追加在最后。 */
+    public static final Identifier DEMOLITION_BOMB_ID = SparkDLC.id("demolition_bomb");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1106,6 +1109,7 @@ public final class SparkDlcItems {
     private static Item noose;
     private static Item kokoSplitScreen;
     private static Item mischiefPencil;
+    private static Item demolitionBomb;
 
     private static boolean roleItemsRegistered;
 
@@ -1706,6 +1710,15 @@ public final class SparkDlcItems {
                 MISCHIEF_PENCIL_ID,
                 new NatsumeMischiefPencilItem(NatsumeMischiefPencilItem.createSettings())
         );
+        // The demolition mode's bomb (owner 2026-12-06), appended after every existing item and block so earlier raw
+        // ids keep their order. Handed to one attacker of a demolition round; planted on a bomb site block.
+        // 爆破模式的炸弹（所有者 2026-12-06），追加在所有既有物品与方块之后，保持既有 id 顺序不变。交给爆破对局中的一名进攻方；
+        // 安放在安放点方块上。
+        demolitionBomb = Registry.register(
+                Registries.ITEM,
+                DEMOLITION_BOMB_ID,
+                new DemolitionBombItem(DemolitionBombItem.createSettings())
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1737,6 +1750,13 @@ public final class SparkDlcItems {
                 id,
                 new CocktailItem(new Item.Settings().maxCount(1).food(FoodComponents.HONEY_BOTTLE))
         );
+    }
+
+    public static Item demolitionBomb() {
+        if (demolitionBomb == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return demolitionBomb;
     }
 
     public static Item mischiefPencil() {

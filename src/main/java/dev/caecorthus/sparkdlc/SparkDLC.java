@@ -186,6 +186,11 @@ public final class SparkDLC implements ModInitializer {
         // 追加在最后：它的 ON_FINISH_INITIALIZE 监听器必须在发放平板之后运行，BuildShopEntries 监听器必须在其他所有监听器
         // 之后运行；它不挂接任何先于它运行的东西。
         dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightService.register();
+        // Demolition mode (owner 2026-12-06), right after the team fight it is built on: its ON_FINISH_INITIALIZE
+        // listener hands the bomb out after the team fight's kits, and its instinct policy answers above the team
+        // fight's. / 爆破模式（所有者 2026-12-06），紧随它所依托的团队战：它的 ON_FINISH_INITIALIZE 监听器在团队战发放配装之后
+        // 发放炸弹，它的本能策略以高于团队战的优先级作答。
+        dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionService.register();
     }
 
     /**

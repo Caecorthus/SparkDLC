@@ -335,6 +335,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // appended last so every earlier client listener keeps its place. / 团队战模式（所有者 2026-12-05）：打开配装界面与
         // 护甲套编辑界面的接收器，追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.gamemode.teamfight.TeamFightClient.register();
+        // Demolition mode (owner 2026-12-06): the drop key on the held bomb, appended last so every earlier client
+        // listener keeps its place. / 爆破模式（所有者 2026-12-06）：对手持炸弹的丢弃键，追加在最后，所有更早的客户端监听器
+        // 位置不变。
+        dev.caecorthus.sparkdlc.client.gamemode.demolition.DemolitionClient.register();
     }
 
     /**
@@ -1284,6 +1288,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 包芯静力绳：飞行中的投出放置器；放置后为插下的装置、钢芯与绳索。
         EntityRendererRegistry.register(SparkDlcEntities.staticRope(),
                 dev.caecorthus.sparkdlc.client.item.staticrope.StaticRopeEntityRenderer::new);
+        // Demolition mode's planted bomb: a small flashing block of TNT. / 爆破模式中已安放的炸弹：一小块闪烁的 TNT。
+        EntityRendererRegistry.register(SparkDlcEntities.plantedBomb(),
+                dev.caecorthus.sparkdlc.client.render.entity.PlantedBombRenderer::new);
     }
 
     private static void registerGrandWitchCeremonialSwordBgm() {

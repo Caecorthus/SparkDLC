@@ -630,6 +630,12 @@ public final class SparkDlcComponents
                 dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRoundComponent::new);
         registry.register(dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent.KEY,
                 dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent::new);
+        // Demolition mode (owner 2026-12-06), appended last: the running round's sides and bomb (which team attacks and
+        // whether the bomb is planted are synced; where it stands is server only; saved like the team fight round).
+        // 爆破模式（所有者 2026-12-06），追加在最后：进行中对局的攻守与炸弹（哪支队伍进攻、炸弹是否已安放会同步；炸弹的位置仅服务端
+        // 持有；与团队战对局一样存档）。
+        registry.register(dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionRoundComponent.KEY,
+                dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionRoundComponent::new);
     }
 
     @Override

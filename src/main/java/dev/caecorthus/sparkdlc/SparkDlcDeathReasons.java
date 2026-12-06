@@ -126,6 +126,13 @@ public final class SparkDlcDeathReasons {
      * （原模式下铅笔从不击杀）。由 {@code role/killer/natsume/NatsumeMischiefPencilEntity} 发出。
      */
     public static final Identifier MISCHIEF_PENCIL = SparkDLC.id("mischief_pencil");
+    /**
+     * Caught in the blast of the demolition mode's bomb ({@code gamemode/demolition/DemolitionService}). One
+     * non-forced kill per victim, credited to nobody: the bomb spares neither side and rewards no one.
+     * 被爆破模式的炸弹炸死（{@code gamemode/demolition/DemolitionService}）。每名受害者一次非强制击杀，不记在任何人名下：炸弹不分
+     * 敌我，也不给任何人奖励。
+     */
+    public static final Identifier DEMOLITION_BOMB = SparkDLC.id("demolition_bomb");
 
     private SparkDlcDeathReasons() {
     }

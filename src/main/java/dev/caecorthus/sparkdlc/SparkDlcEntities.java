@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
 import dev.caecorthus.sparkdlc.entity.NinjaGrapplingHookEntity;
 import dev.caecorthus.sparkdlc.entity.NinjaShurikenEntity;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
+import dev.caecorthus.sparkdlc.entity.PlantedBombEntity;
 import dev.caecorthus.sparkdlc.entity.RealityAnchorEntity;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
 import dev.caecorthus.sparkdlc.entity.StaticRopeEntity;
@@ -275,6 +276,8 @@ public final class SparkDlcEntities {
     public static final Identifier NOOSE_PROJECTILE_ID = NooseRules.PROJECTILE_ENTITY_ID;
     public static final Identifier NATSUME_BOOK_FANG_ID = SparkDLC.id("natsume_book_fang");
     public static final Identifier NATSUME_MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
+    /** The demolition mode's planted bomb (owner 2026-12-06). / 爆破模式中已安放的炸弹（所有者 2026-12-06）。 */
+    public static final Identifier PLANTED_BOMB_ID = SparkDLC.id("planted_bomb");
 
     private static EntityType<NinjaShurikenEntity> ninjaShuriken;
     private static EntityType<MagicianPlaybackEntity> magicianPlayback;
@@ -286,6 +289,7 @@ public final class SparkDlcEntities {
     private static EntityType<NooseProjectileEntity> nooseProjectile;
     private static EntityType<NatsumeBookFangEntity> natsumeBookFang;
     private static EntityType<NatsumeMischiefPencilEntity> natsumeMischiefPencil;
+    private static EntityType<PlantedBombEntity> plantedBomb;
     private static boolean roleEntitiesRegistered;
 
     public static synchronized void registerRoleEntities() {
@@ -451,6 +455,23 @@ public final class SparkDlcEntities {
                         .disableSummon()
                         .build(NATSUME_MISCHIEF_PENCIL_ID.toString())
         );
+        // The demolition mode's planted bomb (owner 2026-12-06), appended last. It belongs to its round, whose
+        // component keeps where it stands and puts it back, so it is never saved and cannot be summoned. Tracked far:
+        // the attackers see it through walls from across the map.
+        // 爆破模式中已安放的炸弹（所有者 2026-12-06），追加在最后。它只属于其所在的对局，对局组件记着它的位置并会把它放回去，
+        // 因此从不存盘，也不可召唤。追踪距离很远：进攻方要隔着整张地图透视到它。
+        plantedBomb = Registry.register(
+                Registries.ENTITY_TYPE,
+                PLANTED_BOMB_ID,
+                EntityType.Builder.<PlantedBombEntity>create(PlantedBombEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.6F, 0.6F)
+                        .maxTrackingRange(16)
+                        .trackingTickInterval(20)
+                        .makeFireImmune()
+                        .disableSaving()
+                        .disableSummon()
+                        .build(PLANTED_BOMB_ID.toString())
+        );
         roleEntitiesRegistered = true;
     }
 
@@ -513,6 +534,13 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return natsumeBookFang;
+    }
+
+    public static EntityType<PlantedBombEntity> plantedBomb() {
+        if (plantedBomb == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return plantedBomb;
     }
 
     public static EntityType<NatsumeMischiefPencilEntity> natsumeMischiefPencil() {

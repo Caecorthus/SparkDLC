@@ -75,6 +75,7 @@ public final class BodyWoundKinds {
             Map.entry(Noellesroles.DEATH_REASON_BOMB, BodyWoundKind.BLAST),
             Map.entry(SparkDlcDeathReasons.POTION_SHELL, BodyWoundKind.BLAST),
             Map.entry(SparkDlcDeathReasons.POTION_BACKBLAST, BodyWoundKind.BLAST),
+            Map.entry(SparkDlcDeathReasons.DEMOLITION_BOMB, BodyWoundKind.BLAST),
             // Blunt blows. / 钝器打击。
             Map.entry(GameConstants.DeathReasons.BAT, BodyWoundKind.BLUNT),
             Map.entry(SparkDlcDeathReasons.MIGHTY_FORCE, BodyWoundKind.BLUNT),

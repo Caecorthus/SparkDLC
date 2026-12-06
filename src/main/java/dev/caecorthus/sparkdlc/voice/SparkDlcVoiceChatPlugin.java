@@ -89,6 +89,8 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
     public void initialize(de.maxhenkel.voicechat.api.VoicechatApi api) {
         SparkDlcVoiceChatPlugin.api = api;
         FerrymanMomentService.installVoiceGroupReset(SparkDlcVoiceChatPlugin::leaveAllGroups);
+        // The team voice channels of the demolition mode (owner 2026-12-06). / 爆破模式的队伍语音频道（所有者 2026-12-06）。
+        TeamVoiceGroups.install(() -> SparkDlcVoiceChatPlugin.api);
         VoicechatPlugin.super.initialize(api);
     }
 

@@ -120,6 +120,24 @@ public final class TeamFightRefitClient {
         }
     }
 
+    /**
+     * Whether the refit screen opened here is the current screen and the main hand holds its preview gun. The gun
+     * that screen works on is the first-person held item, which vanilla and Iris do not draw for a spectator; the
+     * two hand mixins ({@code TaczRefitSpectatorHandMixin}, {@code TaczRefitSpectatorIrisHandMixin}) ask this to
+     * draw it for one all the same (owner 2026-12-06: spectators refit too). False for TACZ's screen opened by its
+     * own refit key and for any other gun.
+     * 由这里打开的改枪界面是否为当前界面，且主手持有它的预览枪。该界面操作的枪就是第一人称手持物品，而原版与 Iris 都不为旁观者
+     * 绘制它；两个手部 mixin（{@code TaczRefitSpectatorHandMixin}、{@code TaczRefitSpectatorIrisHandMixin}）据此仍为旁观者
+     * 绘制（所有者 2026-12-06：旁观者也可以改装）。由 TACZ 自己的改枪键打开的界面以及其他任何枪都为 false。
+     */
+    public static boolean isShowingPreviewGun() {
+        if (!open) {
+            return false;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        return TaczRefitScreen.isShown(client.currentScreen) && holdsPreviewGun(client.player);
+    }
+
     private static void tick(MinecraftClient client) {
         if (waitTicks > 0) {
             awaitPreviewGun(client);

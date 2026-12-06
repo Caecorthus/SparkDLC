@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSetEdit;
+import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GearItem;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.OpenArmorSetsS2CPayload;
@@ -48,10 +49,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -75,7 +78,12 @@ import java.util.UUID;
  *     the team with the most living members, then kills; else a draw. Wathe's round end screen names the winners'
  *     role, which is the same for every team, so the team number is announced by this class.</li>
  * </ul>
- * Instinct: an Operator's key outlines living teammates in green and nothing else.
+ * Instinct: an Operator's key outlines living teammates in green and nothing else; a fallen Operator watching the
+ * round sees the living of the own team in green too, and everybody else in Wathe's role colours
+ * ({@link #watchesTeammate}).
+ * Voice (owner 2026-12-06): a mode built on the team fight may ask for team voice channels ({@link #addTeamMode};
+ * the demolition mode does, the team fight itself does not). With Simple Voice Chat every member of such a round is
+ * in the voice channel of the team and stays in it after death ({@link TeamVoice}).
  * Loadouts: {@code /sparkdlc:loadOut} stores what a player starts with ({@link #saveLoadout}); the attachments of its
  * two guns are fitted in TACZ's own refit screen, on a gun lent for that ({@link TeamFightRefit}).
  * <p>
@@ -95,7 +103,10 @@ import java.util.UUID;
  *     <li><b>结束</b>（{@link TeamFightRules#winner}）：最后一支有存活成员的队伍获胜；时间耗尽时存活人数最多的队伍获胜，其次比击杀；
  *     否则平局。Wathe 的结算界面显示的是胜者的身份，而各队身份相同，因此队伍编号由本类另行公告。</li>
  * </ul>
- * 本能：干员按键只以绿色勾勒存活的队友，其他一概不显示。
+ * 本能：干员按键只以绿色勾勒存活的队友，其他一概不显示；阵亡后观战的干员同样以绿色看到己方存活的队友，其余的人则是 Wathe 的
+ * 身份颜色（{@link #watchesTeammate}）。
+ * 语音（所有者 2026-12-06）：建立在团队战之上的模式可以要求队伍语音频道（{@link #addTeamMode}；爆破模式要求，团队战本身不要求）。
+ * 装有 Simple Voice Chat 时，这类对局的每名成员都在所属队伍的语音频道里，阵亡后也留在其中（{@link TeamVoice}）。
  * 配装：{@code /sparkdlc:loadOut} 保存玩家的开局装备（{@link #saveLoadout}）；两把枪的配件在 TACZ 自己的改枪界面里、在为此借出的
  * 一把枪上装配（{@link TeamFightRefit}）。
  */
@@ -105,8 +116,52 @@ public final class TeamFightService {
     public static final Identifier MODE_ID = SparkDLC.id("team_fight");
 
     private static GameMode mode;
+    // The other modes played in this class's teams (the demolition mode); identity, as Wathe's modes are singletons.
+    // 以本类的队伍进行的其他模式（爆破模式）；按同一性比较，因为 Wathe 的模式都是单例。
+    private static final Map<GameMode, TeamMode> TEAM_MODES = new IdentityHashMap<>();
+
+    // What such a mode sets for itself: the gear left out of its kits, the length of its truce, and whether its
+    // teams get voice channels.
+    // 这类模式自行设定的内容：发放配装时不发的道具、非交战时间的长度，以及队伍是否有语音频道。
+    private record TeamMode(Set<GearItem> bannedGear, int truceTicks, boolean teamVoice) {
+    }
+
+    /**
+     * The team voice channels of the modes that ask for them (owner 2026-12-06: the demolition mode only),
+     * implemented by the optional voice plugin ({@code voice.TeamVoiceGroups}); without Simple Voice Chat nothing is
+     * installed and both calls do nothing.
+     * 要求队伍语音频道的模式所用的频道（所有者 2026-12-06：仅爆破模式），由可选的语音插件实现（{@code voice.TeamVoiceGroups}）；
+     * 没有 Simple Voice Chat 时不会安装任何实现，两个调用都什么也不做。
+     */
+    public interface TeamVoice {
+        /** Puts {@code player} into the channel of {@code team}, whatever group they were in. / 把 {@code player} 放进 {@code team} 队的频道，无论此前在哪个分组。 */
+        void join(ServerPlayerEntity player, int team);
+
+        /** Takes {@code player} out of a team channel; any other group is left alone. / 把 {@code player} 移出队伍频道；其他分组不动。 */
+        void leave(ServerPlayerEntity player);
+    }
+
+    private static final TeamVoice NO_VOICE = new TeamVoice() {
+        @Override
+        public void join(ServerPlayerEntity player, int team) {
+        }
+
+        @Override
+        public void leave(ServerPlayerEntity player) {
+        }
+    };
+    // How often the members of a round are put back into their channel: after joining late, reconnecting, leaving
+    // the group by hand, or Wathe moving a dead player into its spectators' group.
+    // 每隔多久把对局成员放回各自的频道：用于迟到加入、重新连接、手动退组，或 Wathe 把死者移入其旁观者分组之后。
+    private static final int VOICE_CHECK_INTERVAL = 20;
+    private static volatile TeamVoice teamVoice = NO_VOICE;
 
     private TeamFightService() {
+    }
+
+    /** Called by the voice plugin when Simple Voice Chat is present. / 装有 Simple Voice Chat 时由语音插件调用。 */
+    public static void installTeamVoice(TeamVoice voice) {
+        teamVoice = voice;
     }
 
     public static void register() {
@@ -144,13 +199,73 @@ public final class TeamFightService {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> TeamFightZone.forgetAll());
     }
 
+    /**
+     * Whether the game is played in this class's teams: the team fight itself or a mode built on it
+     * ({@link #addTeamMode}). Such a round has Operators, kits, the truce and friendly fire off.
+     * 该对局是否以本类的队伍进行：团队战本身，或建立在它之上的模式（{@link #addTeamMode}）。这样的对局有干员、配装、非交战时间，
+     * 且关闭友伤。
+     */
     public static boolean isTeamFight(GameWorldComponent game) {
-        return mode != null && game.getGameMode() == mode;
+        GameMode current = game.getGameMode();
+        return current != null && (current == mode || TEAM_MODES.containsKey(current));
+    }
+
+    /**
+     * Makes {@code other} a mode played in this class's teams. Such a mode calls {@link #begin} from its
+     * {@code initializeGame} and {@link #tickRound} from its game loop, and decides its own winner ({@link #finish}).
+     * Its kits are handed out without {@code bannedGear}; the saved loadouts keep those items for the modes that
+     * allow them. Its truce lasts {@code truceTicks} ({@link #truceTicks}). With {@code teamVoice} every member of
+     * its rounds is kept in the voice channel of the team, dead or alive ({@link TeamVoice}).
+     * 让 {@code other} 成为以本类队伍进行的模式。这样的模式在其 {@code initializeGame} 中调用 {@link #begin}，在其对局循环中调用
+     * {@link #tickRound}，并自行判定胜者（{@link #finish}）。它发放配装时不发 {@code bannedGear}；已保存的配装仍保留这些道具，
+     * 供允许它们的模式使用。它的非交战时间持续 {@code truceTicks}（{@link #truceTicks}）。{@code teamVoice} 为 true 时，其对局的
+     * 每名成员无论生死都留在所属队伍的语音频道里（{@link TeamVoice}）。
+     */
+    public static void addTeamMode(GameMode other, Set<GearItem> bannedGear, int truceTicks, boolean teamVoice) {
+        TEAM_MODES.put(other, new TeamMode(Set.copyOf(bannedGear), Math.max(1, truceTicks), teamVoice));
+    }
+
+    // Whether the mode of the game keeps its teams in voice channels. / 该对局所属模式是否让队伍留在语音频道里。
+    private static boolean hasTeamVoice(GameWorldComponent game) {
+        TeamMode settings = TEAM_MODES.get(game.getGameMode());
+        return settings != null && settings.teamVoice();
+    }
+
+    /**
+     * How long the truce of a round of the game's mode lasts: {@link TeamFightRules#TRUCE_TICKS}, or what a mode
+     * built on the team fight set for itself. Known before the round begins, for whatever times its own opening by
+     * the truce (the M67 lock).
+     * 该对局所属模式一局的非交战时间长度：{@link TeamFightRules#TRUCE_TICKS}，或建立在团队战之上的模式自行设定的值。在对局开始
+     * 之前即可得知，供按非交战时间安排自身开局阶段的功能使用（M67 的锁定）。
+     */
+    public static int truceTicks(GameWorldComponent game) {
+        TeamMode settings = TEAM_MODES.get(game.getGameMode());
+        return settings == null ? TeamFightRules.TRUCE_TICKS : settings.truceTicks();
+    }
+
+    // The loadout as the mode played in {@code world} hands it out. / 按 {@code world} 中所进行的模式实际发放的配装。
+    private static Loadout issued(World world, Loadout loadout) {
+        TeamMode settings = TEAM_MODES.get(GameWorldComponent.KEY.get(world).getGameMode());
+        if (settings != null) {
+            for (GearItem item : settings.bannedGear()) {
+                loadout = loadout.withGear(item, false);
+            }
+        }
+        return loadout;
     }
 
     // ---- round ----
 
     static void begin(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
+        begin(world, game, players, TeamFightMapComponent.KEY.get(world).teams());
+    }
+
+    /**
+     * Begins a round with at most {@code teamLimit} teams (the map's own limit in a team fight).
+     * 以至多 {@code teamLimit} 支队伍开始一局（团队战中即地图自己的上限）。
+     */
+    public static void begin(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players,
+                             int teamLimit) {
         MinecraftServer server = world.getServer();
         TeamFightSettingsComponent settings = TeamFightSettingsComponent.get(server);
         // The mode needs body health; a server that had it off gets it back off after the round.
@@ -163,7 +278,7 @@ public final class TeamFightService {
 
         TeamFightMapComponent map = TeamFightMapComponent.KEY.get(world);
         List<TeamFightMapComponent.SpawnPoint> spawnPoints = map.spawnPoints();
-        int teams = TeamFightRules.teamCount(map.teams(), spawnPoints.size(), players.size());
+        int teams = TeamFightRules.teamCount(teamLimit, spawnPoints.size(), players.size());
         List<ServerPlayerEntity> order = new ArrayList<>(players);
         Collections.shuffle(order, new Random(world.getRandom().nextLong()));
 
@@ -197,28 +312,64 @@ public final class TeamFightService {
                 player.teleport(world, point.x(), point.y(), point.z(), point.yaw(), point.pitch());
             }
         }
-        TeamFightRoundComponent.KEY.get(world).begin(assigned, teams);
+        int truceTicks = truceTicks(game);
+        TeamFightRoundComponent.KEY.get(world).begin(assigned, teams, truceTicks);
 
         for (ServerPlayerEntity player : order) {
             int team = assigned.get(player.getUuid());
             player.sendMessage(Text.translatable("message.sparkdlc.team_fight.team", team, teams,
-                    TeamFightRules.TRUCE_TICKS / 20).formatted(Formatting.GREEN), false);
+                    truceTicks / 20).formatted(Formatting.GREEN), false);
             title(player, Text.translatable("message.sparkdlc.team_fight.team_title", team)
                             .formatted(Formatting.GREEN),
-                    Text.translatable("message.sparkdlc.team_fight.team_subtitle", TeamFightRules.TRUCE_TICKS / 20));
+                    Text.translatable("message.sparkdlc.team_fight.team_subtitle", truceTicks / 20));
         }
     }
 
     static void tick(ServerWorld world, GameWorldComponent game) {
-        if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
+        TeamFightRoundComponent round = tickRound(world, game);
+        if (round == null) {
             return;
+        }
+        GameTimeComponent time = GameTimeComponent.KEY.get(world);
+        TeamFightZone.tick(world, round.ticks(), time.getTime());
+
+        int[] alive = aliveByTeam(world, round);
+        int[] kills = new int[round.teamCount()];
+        for (int team = 1; team <= kills.length; team++) {
+            kills[team - 1] = round.kills(team);
+        }
+        int winner = TeamFightRules.winner(alive, kills, !time.hasTime());
+        if (winner != 0) {
+            finish(world, round, winner, winner > 0
+                    ? Text.translatable("message.sparkdlc.team_fight.win", winner).formatted(Formatting.GOLD)
+                    : Text.translatable("message.sparkdlc.team_fight.draw").formatted(Formatting.GRAY));
+        }
+    }
+
+    /**
+     * The part of a round tick every team mode shares: the round clock and the truce with its countdown. Returns the
+     * round while it still has to be decided, null otherwise (no round, not running, or already decided).
+     * 各团队模式共用的那部分对局刻：对局时钟与非交战时间及其倒计时。对局仍待分出胜负时返回该对局，否则返回 null（没有对局、未在进行
+     * 或已分出胜负）。
+     */
+    public static @Nullable TeamFightRoundComponent tickRound(ServerWorld world, GameWorldComponent game) {
+        if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
+            return null;
         }
         TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(world);
         if (!round.active() || round.decided()) {
-            return;
+            return null;
         }
         boolean wasTruce = round.truce();
         int ticks = round.tick();
+        if (ticks % VOICE_CHECK_INTERVAL == 1 && hasTeamVoice(game)) {
+            for (ServerPlayerEntity player : world.getPlayers()) {
+                int team = round.teamOf(player);
+                if (team != 0) {
+                    teamVoice.join(player, team);
+                }
+            }
+        }
         if (wasTruce) {
             if (!round.truce()) {
                 for (ServerPlayerEntity player : world.getPlayers()) {
@@ -227,34 +378,33 @@ public final class TeamFightService {
                 }
             } else if (ticks % 20 == 0) {
                 Text left = Text.translatable("message.sparkdlc.team_fight.truce",
-                        (TeamFightRules.TRUCE_TICKS - ticks) / 20).formatted(Formatting.YELLOW);
+                        (round.truceTicks() - ticks) / 20).formatted(Formatting.YELLOW);
                 for (ServerPlayerEntity player : world.getPlayers()) {
                     player.sendMessage(left, true);
                 }
             }
         }
+        return round;
+    }
 
-        GameTimeComponent time = GameTimeComponent.KEY.get(world);
-        TeamFightZone.tick(world, ticks, time.getTime());
-
+    /** The living members of each team, indexed by team - 1. / 各队的存活成员数，以“队伍编号 - 1”为下标。 */
+    public static int[] aliveByTeam(ServerWorld world, TeamFightRoundComponent round) {
         int[] alive = new int[round.teamCount()];
-        int[] kills = new int[round.teamCount()];
-        for (int team = 1; team <= kills.length; team++) {
-            kills[team - 1] = round.kills(team);
-        }
         for (ServerPlayerEntity player : world.getPlayers()) {
             int team = round.teamOf(player);
             if (team > 0 && team <= alive.length && GameFunctions.isPlayerPlayingAndAlive(player)) {
                 alive[team - 1]++;
             }
         }
-        int winner = TeamFightRules.winner(alive, kills, !time.hasTime());
-        if (winner != 0) {
-            finish(world, round, winner);
-        }
+        return alive;
     }
 
-    private static void finish(ServerWorld world, TeamFightRoundComponent round, int winner) {
+    /**
+     * Ends the round: {@code winner} is the winning team, or below 1 for a draw; {@code result} is announced to
+     * everyone in chat and as a title.
+     * 结束对局：{@code winner} 为获胜队伍，小于 1 为平局；{@code result} 会在聊天栏并以标题向所有人公告。
+     */
+    public static void finish(ServerWorld world, TeamFightRoundComponent round, int winner, Text result) {
         round.markDecided();
         List<UUID> winners = new ArrayList<>();
         if (winner > 0) {
@@ -268,9 +418,6 @@ public final class TeamFightService {
         // Wathe's end title stays empty and only the announcement below is shown.
         // 使用集合重载：WinStatus 重载会被谋杀模式的阵营逻辑改写。没有胜者时 Wathe 的结算标题留空，只显示下面的公告。
         GameRoundEndComponent.KEY.get(world.getScoreboard()).setRoundEndData(world, winners);
-        Text result = winner > 0
-                ? Text.translatable("message.sparkdlc.team_fight.win", winner).formatted(Formatting.GOLD)
-                : Text.translatable("message.sparkdlc.team_fight.draw").formatted(Formatting.GRAY);
         announce(world, result);
         for (ServerPlayerEntity player : world.getPlayers()) {
             title(player, result, Text.empty());
@@ -297,7 +444,7 @@ public final class TeamFightService {
                     player.playerScreenHandler.getCraftingInput());
             Loadout loadout = TeamFightLoadouts.orDefault(
                     TeamFightLoadoutComponent.KEY.get(player).loadout(), catalog, armorSets);
-            TeamFightKit.give(player, loadout, armorSets);
+            TeamFightKit.give(player, issued(world, loadout), armorSets);
             round.setIssuedArmor(player.getUuid(), loadout.armorSet());
         }
     }
@@ -307,6 +454,12 @@ public final class TeamFightService {
             return;
         }
         TeamFightZone.end(serverWorld);
+        // Wathe's reset has already taken everybody out of their group; this is for whoever it did not reach. A
+        // mode without team voice put nobody in a team channel, so there is nothing to leave.
+        // Wathe 的重置已把所有人移出分组；这里处理它没有顾及的人。没有队伍语音的模式没有把任何人放进队伍频道，也就无可离开。
+        for (ServerPlayerEntity player : serverWorld.getPlayers()) {
+            teamVoice.leave(player);
+        }
         TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(world);
         if (round.active()) {
             round.clear();
@@ -365,16 +518,39 @@ public final class TeamFightService {
         return FactionInstinctPolicy.InstinctResult.skip(TeamFightRules.INSTINCT_PRIORITY);
     }
 
+    /**
+     * Whether {@code viewer}, no longer alive in the round and watching it, looks at a living member of the team
+     * they belonged to. The instinct policy above is not asked for a spectator, who gets Wathe's role colours; the
+     * client outlines such a teammate in the teammate green instead (owner 2026-12-06), on the instinct key as
+     * for the living. A spectator who was in no team sees role colours only.
+     * {@code viewer} 是否已不在对局中存活、正在观战，并且看的是其原属队伍中一名存活的成员。上面的本能策略不会对旁观者生效，旁观者
+     * 看到的是 Wathe 的身份颜色；客户端改以队友绿色勾勒这样的队友（所有者 2026-12-06），与存活者一样需要按住本能键。从未属于任何
+     * 队伍的旁观者只会看到身份颜色。
+     */
+    public static boolean watchesTeammate(PlayerEntity viewer, Entity target) {
+        return target instanceof PlayerEntity other && other != viewer
+                && GameFunctions.isPlayerSpectatingOrCreative(viewer)
+                && !GameFunctions.isPlayerPlayingAndAlive(viewer)
+                && GameFunctions.isPlayerPlayingAndAlive(other)
+                && TeamFightRoundComponent.KEY.get(viewer.getWorld()).sameTeam(viewer, other);
+    }
+
     private static void afterKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason) {
-        if (killer == null || killer == victim) {
+        TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(victim.getWorld());
+        if (!round.active()) {
             return;
         }
-        TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(victim.getWorld());
-        if (!round.active() || round.decided()) {
+        int victimTeam = round.teamOf(victim);
+        // Wathe's kill has just moved the victim into its spectators' voice group; in a mode with team voice an
+        // Operator stays with the team (owner 2026-12-06).
+        // Wathe 的击杀刚把死者移入其旁观者语音分组；在有队伍语音的模式里，干员留在队伍里（所有者 2026-12-06）。
+        if (victimTeam != 0 && hasTeamVoice(GameWorldComponent.KEY.get(victim.getWorld()))) {
+            teamVoice.join(victim, victimTeam);
+        }
+        if (killer == null || killer == victim || round.decided()) {
             return;
         }
         int killerTeam = round.teamOf(killer);
-        int victimTeam = round.teamOf(victim);
         if (killerTeam == 0 || victimTeam == 0 || killerTeam == victimTeam) {
             return;
         }
@@ -431,7 +607,7 @@ public final class TeamFightService {
             // 进行中的改装暂存在一旁的装备物品要随其余装备一并收回，否则它之后会作为多出来的一件回到玩家手中。
             TeamFightRefit.returnStash(player);
             TeamFightKit.strip(player);
-            TeamFightKit.give(player, loadout, armorSets);
+            TeamFightKit.give(player, issued(player.getWorld(), loadout), armorSets);
             TeamFightRoundComponent.KEY.get(player.getWorld()).setIssuedArmor(player.getUuid(), loadout.armorSet());
         }
         return now;
@@ -479,13 +655,13 @@ public final class TeamFightService {
 
     // ---- messages ----
 
-    static void announce(ServerWorld world, Text message) {
+    public static void announce(ServerWorld world, Text message) {
         for (ServerPlayerEntity player : world.getPlayers()) {
             player.sendMessage(message, false);
         }
     }
 
-    private static void title(ServerPlayerEntity player, Text title, Text subtitle) {
+    public static void title(ServerPlayerEntity player, Text title, Text subtitle) {
         player.networkHandler.sendPacket(new TitleFadeS2CPacket(10, 60, 20));
         player.networkHandler.sendPacket(new SubtitleS2CPacket(subtitle));
         player.networkHandler.sendPacket(new TitleS2CPacket(title));

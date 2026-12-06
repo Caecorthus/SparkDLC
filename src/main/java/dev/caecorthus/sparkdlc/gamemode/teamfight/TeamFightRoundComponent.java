@@ -36,6 +36,7 @@ public final class TeamFightRoundComponent implements AutoSyncedComponent {
 
     private static final String TEAM_COUNT_KEY = "TeamCount";
     private static final String TRUCE_KEY = "Truce";
+    private static final String TRUCE_TICKS_KEY = "TruceTicks";
     private static final String TICKS_KEY = "Ticks";
     private static final String DECIDED_KEY = "Decided";
     private static final String KILLS_KEY = "Kills";
@@ -48,6 +49,9 @@ public final class TeamFightRoundComponent implements AutoSyncedComponent {
     private final Map<UUID, Integer> teams = new HashMap<>();
     private int teamCount;
     private boolean truce;
+    // Server only: how long the truce of this round lasts (a mode built on the team fight may set its own).
+    // 仅服务端：本局非交战时间的长度（建立在团队战之上的模式可以自行设定）。
+    private int truceTicks = TeamFightRules.TRUCE_TICKS;
     // Server only. / 仅服务端。
     private int ticks;
     private int[] kills = new int[0];
@@ -92,6 +96,11 @@ public final class TeamFightRoundComponent implements AutoSyncedComponent {
         return truce;
     }
 
+    /** Server only: how long the truce of this round lasts. / 仅服务端：本局非交战时间的长度。 */
+    public int truceTicks() {
+        return truceTicks;
+    }
+
     /** Server only: ticks since the round began. / 仅服务端：对局开始以来的刻数。 */
     public int ticks() {
         return ticks;
@@ -125,11 +134,20 @@ public final class TeamFightRoundComponent implements AutoSyncedComponent {
         }
     }
 
-    /** Server only: begins a round with these teams, in truce. / 仅服务端：以这些队伍开始一局，处于非交战时间。 */
+    /** Server only: begins a round with these teams, in the team fight's truce. / 仅服务端：以这些队伍开始一局，处于团队战的非交战时间。 */
     public void begin(Map<UUID, Integer> assigned, int teamCount) {
+        begin(assigned, teamCount, TeamFightRules.TRUCE_TICKS);
+    }
+
+    /**
+     * Server only: begins a round with these teams, in a truce of {@code truceTicks}.
+     * 仅服务端：以这些队伍开始一局，处于长度为 {@code truceTicks} 的非交战时间。
+     */
+    public void begin(Map<UUID, Integer> assigned, int teamCount, int truceTicks) {
         teams.clear();
         teams.putAll(assigned);
         this.teamCount = teamCount;
+        this.truceTicks = Math.max(1, truceTicks);
         truce = true;
         ticks = 0;
         kills = new int[teamCount];
@@ -141,7 +159,7 @@ public final class TeamFightRoundComponent implements AutoSyncedComponent {
     /** Server only: one more round tick; returns the new count. / 仅服务端：对局再过一刻；返回新的刻数。 */
     public int tick() {
         ticks++;
-        if (truce && ticks >= TeamFightRules.TRUCE_TICKS) {
+        if (truce && ticks >= truceTicks) {
             truce = false;
             KEY.sync(world);
         }
@@ -168,6 +186,7 @@ public final class TeamFightRoundComponent implements AutoSyncedComponent {
         teams.clear();
         teamCount = 0;
         truce = false;
+        truceTicks = TeamFightRules.TRUCE_TICKS;
         ticks = 0;
         kills = new int[0];
         decided = false;
@@ -204,6 +223,8 @@ public final class TeamFightRoundComponent implements AutoSyncedComponent {
         issuedArmor.clear();
         teamCount = Math.max(0, tag.getInt(TEAM_COUNT_KEY));
         truce = tag.getBoolean(TRUCE_KEY);
+        truceTicks = tag.contains(TRUCE_TICKS_KEY, NbtElement.NUMBER_TYPE)
+                ? Math.max(1, tag.getInt(TRUCE_TICKS_KEY)) : TeamFightRules.TRUCE_TICKS;
         ticks = Math.max(0, tag.getInt(TICKS_KEY));
         decided = tag.getBoolean(DECIDED_KEY);
         kills = new int[teamCount];
@@ -233,6 +254,11 @@ public final class TeamFightRoundComponent implements AutoSyncedComponent {
         }
         tag.putInt(TEAM_COUNT_KEY, teamCount);
         tag.putBoolean(TRUCE_KEY, truce);
+        // Only a truce of another length is written, so a team fight round saves as before.
+        // 只写入长度不同的非交战时间，团队战对局的存档与以往相同。
+        if (truceTicks != TeamFightRules.TRUCE_TICKS) {
+            tag.putInt(TRUCE_TICKS_KEY, truceTicks);
+        }
         tag.putInt(TICKS_KEY, ticks);
         tag.putBoolean(DECIDED_KEY, decided);
         tag.putIntArray(KILLS_KEY, kills.clone());

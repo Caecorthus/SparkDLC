@@ -60,10 +60,14 @@ public final class TaczSharedKeys {
     static final String UNLOAD_KEY = "key.tacz.unload.desc";
     /** Alt+T upstream. / 上游为 Alt+T。 */
     static final String OPEN_CONFIG_KEY = "key.tacz.open_config.desc";
+    /** TACZ's interact key (O by default): how a player uses things with a gun in hand. / TACZ 的交互键（默认 O）：持枪时使用物体的方式。 */
+    static final String INTERACT_KEY = "key.tacz.interact.desc";
 
     private static Map<InputUtil.Key, KeyBinding[]> groups = Map.of();
     private static KeyBinding[] groupedFrom;
     private static boolean stale = true;
+    private static KeyBinding interactKey;
+    private static KeyBinding[] interactKeySoughtIn;
 
     private TaczSharedKeys() {
     }
@@ -124,6 +128,35 @@ public final class TaczSharedKeys {
      */
     public static boolean allowsPress(KeyBinding binding) {
         return binding.isPressed();
+    }
+
+    /**
+     * Whether TACZ's interact key reads as held; false without TACZ. With a gun in the main hand TACZ cancels the
+     * vanilla use key, and this key is its way to use things then. The binding is found by its translation key among
+     * the registered bindings, once per key table (Fabric API swaps the table when it adds the bindings of mods), so
+     * no TACZ class is named and a table without the binding is not searched again.
+     * TACZ 的交互键是否读作“按住”；没有 TACZ 时为 false。主手持枪时 TACZ 会取消原版使用键，此时这个键就是它使用物体的方式。
+     * 该绑定按翻译键在已注册的绑定中查找，每张按键表只找一次（Fabric API 加入模组的按键绑定时会换表），因此不点名任何 TACZ 类，
+     * 没有该绑定的按键表也不会被重复搜索。
+     */
+    public static boolean interactKeyHeld() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.options == null) {
+            return false;
+        }
+        KeyBinding[] all = client.options.allKeys;
+        if (all != interactKeySoughtIn) {
+            KeyBinding found = null;
+            for (KeyBinding binding : all) {
+                if (INTERACT_KEY.equals(binding.getTranslationKey())) {
+                    found = binding;
+                    break;
+                }
+            }
+            interactKey = found;
+            interactKeySoughtIn = all;
+        }
+        return interactKey != null && interactKey.isPressed();
     }
 
     private static Map<InputUtil.Key, KeyBinding[]> group(KeyBinding[] all) {

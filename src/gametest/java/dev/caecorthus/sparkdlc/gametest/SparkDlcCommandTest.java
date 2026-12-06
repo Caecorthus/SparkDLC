@@ -60,11 +60,11 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      * Every executable path of the mod's own roots, in registration order (the order the five mods registered in
      * before the fusion, with {@code /sparkdlc:mapControl} after the anti-fast-round command, then
      * {@code /sparkdlc:healthMode}, {@code /sparkdlc:teamFight} and {@code /sparkdlc:loadOut}; those four were added
-     * after it and so have no old name): 67 current paths and {@code /replay}. The misspelt roots the role-kit commands
+     * after it and so have no old name): 68 current paths and {@code /replay}. The misspelt roots the role-kit commands
      * always had are old names of the legacy layer since stage 3 ({@link #OLD_NAMES}).
      * 本模组自有根节点的全部可执行路径，按注册顺序排列（即融合前五个模组的注册顺序，防速通命令之后是 {@code /sparkdlc:mapControl}，
      * 然后是 {@code /sparkdlc:healthMode}、{@code /sparkdlc:teamFight} 与 {@code /sparkdlc:loadOut}；这四条都在融合之后新增，因而
-     * 没有旧名字）：67 条当前路径与 {@code /replay}。
+     * 没有旧名字）：68 条当前路径与 {@code /replay}。
      * 职业套件命令一直保留的拼写别名自第三阶段起是兼容层的旧名字（{@link #OLD_NAMES}）。
      */
     private static final List<String> CURRENT_COMMANDS = List.of(
@@ -136,6 +136,7 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc:teamFight zoneCenter",
             "sparkdlc:teamFight zoneCenter <x> <z>",
             "sparkdlc:teamFight zoneCenter clear",
+            "sparkdlc:teamFight attackers <team>",
             "sparkdlc:loadOut");
 
     /** The two branches the mod adds to Wathe's own command. / 本模组挂在 Wathe 自有命令下的两个分支。 */

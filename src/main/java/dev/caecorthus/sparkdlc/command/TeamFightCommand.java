@@ -12,6 +12,7 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionRules;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapPoints;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRules;
@@ -30,8 +31,9 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * {@code /sparkdlc:teamFight} (administrators; owner 2026-12-05): the set-up of the team fight mode
- * ({@code gamemode.teamfight}). Team spawn points, the team limit and the zone centre belong to the map the
- * command is run in (a Wathe map is a dimension); the part maxima and the armor sets are server-wide.
+ * ({@code gamemode.teamfight}) and of the demolition mode built on it ({@code gamemode.demolition}). Team spawn
+ * points, the team limit, the zone centre and the attacking team belong to the map the command is run in (a Wathe
+ * map is a dimension); the part maxima and the armor sets are server-wide.
  * <ul>
  *     <li>no argument: what is set up here.</li>
  *     <li>{@code healthSet <body_part> <HP>}: the Operator's maximum of one part, from the next round on.</li>
@@ -43,9 +45,12 @@ import java.util.concurrent.CompletableFuture;
  *     <li>{@code armorSet}: opens the armor set editor.</li>
  *     <li>{@code zoneCenter [<x> <z>] | clear}: where the closing zone ends; the middle of the play area when
  *     cleared.</li>
+ *     <li>{@code attackers <team>}: which of the two teams attacks in a demolition round here (owner 2026-12-06:
+ *     chosen by the administrator, not drawn); team 1 when never set.</li>
  * </ul>
- * {@code /sparkdlc:teamFight}（管理员；所有者 2026-12-05）：团队战模式（{@code gamemode.teamfight}）的设置。团队出生点、队伍上限
- * 与缩圈圆心属于执行命令时所在的地图（一张 Wathe 地图就是一个维度）；部位上限与护甲套全服通用。
+ * {@code /sparkdlc:teamFight}（管理员；所有者 2026-12-05）：团队战模式（{@code gamemode.teamfight}）及建立在其上的爆破模式
+ * （{@code gamemode.demolition}）的设置。团队出生点、队伍上限、缩圈圆心与进攻队伍属于执行命令时所在的地图（一张 Wathe 地图就是
+ * 一个维度）；部位上限与护甲套全服通用。
  * <ul>
  *     <li>无参数：显示此处的设置。</li>
  *     <li>{@code healthSet <body_part> <HP>}：干员某一部位的上限，自下一局起生效。</li>
@@ -55,6 +60,8 @@ import java.util.concurrent.CompletableFuture;
  *     <li>{@code teams <num>}：此地图一局最多的队伍数；不能超过此地图的团队出生点数量。</li>
  *     <li>{@code armorSet}：打开护甲套编辑界面。</li>
  *     <li>{@code zoneCenter [<x> <z>] | clear}：缩圈最终收拢的位置；清除后取游玩区域中心。</li>
+ *     <li>{@code attackers <team>}：此地图爆破对局中两支队伍里由哪一支进攻（所有者 2026-12-06：由管理员选定，而非随机）；
+ *     从未设定时为第 1 队。</li>
  * </ul>
  */
 public final class TeamFightCommand {
@@ -120,7 +127,11 @@ public final class TeamFightCommand {
                                 .then(CommandManager.argument("z", DoubleArgumentType.doubleArg())
                                         .executes(context -> setZoneCenter(context, true))))
                         .then(CommandManager.literal("clear")
-                                .executes(context -> clearZoneCenter(context.getSource())))));
+                                .executes(context -> clearZoneCenter(context.getSource()))))
+                .then(CommandManager.literal("attackers")
+                        .then(CommandManager.argument("team",
+                                        IntegerArgumentType.integer(1, DemolitionRules.TEAMS))
+                                .executes(TeamFightCommand::setAttackers))));
     }
 
     private static int info(ServerCommandSource source) {
@@ -149,6 +160,10 @@ public final class TeamFightCommand {
                 "Operator health: %s", parts.toString()), false);
         source.sendFeedback(() -> Text.translatableWithFallback(KEY_PREFIX + "info.armor",
                 "Armor sets: %s", settings.armorSets().size()), false);
+        int attackers = DemolitionRules.attackers(map.attackers());
+        source.sendFeedback(() -> Text.translatableWithFallback(KEY_PREFIX + "info.attackers",
+                "Demolition on this map: team %s attacks, team %s defends",
+                attackers, DemolitionRules.defenders(attackers)), false);
         return Command.SINGLE_SUCCESS;
     }
 
@@ -264,6 +279,16 @@ public final class TeamFightCommand {
                 "The zone of this map closes on %s, %s" + fallbackSuffix(resolved.origin()),
                 number(point.x), number(point.z)), true);
         return Command.SINGLE_SUCCESS;
+    }
+
+    private static int setAttackers(CommandContext<ServerCommandSource> context) {
+        ServerCommandSource source = context.getSource();
+        int team = IntegerArgumentType.getInteger(context, "team");
+        map(source).setAttackers(team);
+        source.sendFeedback(() -> Text.translatableWithFallback(KEY_PREFIX + "attackers.set",
+                "In a demolition round on this map team %s attacks and team %s defends (from the next round on)",
+                team, DemolitionRules.defenders(team)), true);
+        return team;
     }
 
     // The lang key suffix and English tail that say a point was moved into the play area.

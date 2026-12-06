@@ -16,20 +16,25 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.net.SaveLoadoutC2SPayload;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.special.operator.OperatorRole;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
+import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerMoodComponent;
+import dev.doctor4t.wathe.cca.PlayerPoisonComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
+import dev.doctor4t.wathe.cca.PlayerStaminaComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -49,6 +54,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -286,11 +292,7 @@ public final class TeamFightService {
         // since, nobody is sent outside the round: the teams then start where Wathe put them.
         // 出生点以游玩区域坐标保存（TeamFightMapPoints）；若此后地图的区域被修改过，也不会把任何人送到对局之外：
         // 各队改在 Wathe 安排的位置开局。
-        boolean useSpawnPoints = spawnPoints.size() >= teams;
-        for (int team = 0; useSpawnPoints && team < teams; team++) {
-            TeamFightMapComponent.SpawnPoint point = spawnPoints.get(team);
-            useSpawnPoints = TeamFightMapPoints.inPlayArea(world, point.x(), point.y(), point.z());
-        }
+        boolean useSpawnPoints = !teamSpawnPoints(world, teams).isEmpty();
         if (!useSpawnPoints && spawnPoints.size() >= teams) {
             SparkDLC.LOGGER.warn("Team fight in {}: a team spawn point is outside the play area, teams start at "
                     + "Wathe's spawn positions", world.getRegistryKey().getValue());
@@ -323,6 +325,26 @@ public final class TeamFightService {
                             .formatted(Formatting.GREEN),
                     Text.translatable("message.sparkdlc.team_fight.team_subtitle", truceTicks / 20));
         }
+    }
+
+    /**
+     * The spawn points of the map's first {@code teams} teams, indexed by team - 1. Empty when the map has fewer, or
+     * when one of them is outside the play area as it is now: the teams then start where Wathe put them.
+     * 地图前 {@code teams} 支队伍的出生点，以“队伍编号 - 1”为下标。地图的出生点不足，或其中之一位于当前的游玩区域之外时为空：
+     * 此时各队在 Wathe 安排的位置开局。
+     */
+    public static List<TeamFightMapComponent.SpawnPoint> teamSpawnPoints(ServerWorld world, int teams) {
+        List<TeamFightMapComponent.SpawnPoint> points = TeamFightMapComponent.KEY.get(world).spawnPoints();
+        if (teams < 1 || points.size() < teams) {
+            return List.of();
+        }
+        for (int team = 0; team < teams; team++) {
+            TeamFightMapComponent.SpawnPoint point = points.get(team);
+            if (!TeamFightMapPoints.inPlayArea(world, point.x(), point.y(), point.z())) {
+                return List.of();
+            }
+        }
+        return List.copyOf(points.subList(0, teams));
     }
 
     static void tick(ServerWorld world, GameWorldComponent game) {
@@ -423,6 +445,88 @@ public final class TeamFightService {
             title(player, result, Text.empty());
         }
         GameFunctions.stopGame(world);
+    }
+
+    /**
+     * Starts the round over for the same teams inside the same Wathe game: the next round of a mode that plays
+     * several rounds in one game (the demolition's match). Every team member who is online in {@code world}:
+     * <ul>
+     *     <li>is alive again: out of Wathe's dead set (Wathe has no "un-dead" method), back on the own camera and out
+     *     of spectator mode;</li>
+     *     <li>is whole again: status effects, Wathe's mood, poison and stamina, and Wathe's {@code ResetPlayer},
+     *     whose listeners are the mod's whole per-round state of a player (wounds, a cooked grenade, an open refit's
+     *     stash); the Operator's part maxima, which that reset takes back, are set again;</li>
+     *     <li>gets the kit of the saved loadout anew, as a loadout saved in the truce does ({@link TeamFightKit#strip}
+     *     and {@link TeamFightKit#give}): coins, the tablet and bought supplies stay.</li>
+     * </ul>
+     * Then the truce begins again ({@link TeamFightRoundComponent#restart}). Returns those players; where they stand
+     * is the mode's to decide. A member who is offline is not touched and joins as Wathe left them.
+     * 在同一局 Wathe 游戏内为同样的队伍重新开始一个回合：即在一局游戏内进行多个回合的模式（爆破模式的比赛）的下一回合。
+     * 每名在 {@code world} 中在线的队伍成员：
+     * <ul>
+     *     <li>重新存活：移出 Wathe 的死亡名单（Wathe 没有“复活”方法），视角回到自己身上，并退出旁观模式；</li>
+     *     <li>恢复完好：状态效果、Wathe 的心情、中毒与体力，以及 Wathe 的 {@code ResetPlayer}——它的监听器就是本模组为一名玩家
+     *     保存的全部回合内状态（伤势、已拉环的手雷、进行中改装暂存的物品）；该重置会收回的干员部位上限随后重新设定；</li>
+     *     <li>按已保存的配装重新领取装备，方式与在非交战时间内保存配装相同（{@link TeamFightKit#strip} 与
+     *     {@link TeamFightKit#give}）：金币、平板与购买的补给保留。</li>
+     * </ul>
+     * 随后非交战时间重新开始（{@link TeamFightRoundComponent#restart}）。返回这些玩家；他们站在哪里由模式决定。不在线的成员不受
+     * 影响，上线时保持 Wathe 留下的状态。
+     */
+    public static List<ServerPlayerEntity> restartRound(ServerWorld world, GameWorldComponent game) {
+        TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(world);
+        List<ServerPlayerEntity> members = new ArrayList<>();
+        if (!round.active()) {
+            return members;
+        }
+        HashSet<UUID> dead = ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers();
+        TeamFightSettingsComponent settings = TeamFightSettingsComponent.get(world.getServer());
+        int[] partMax = settings.partMax();
+        List<ArmorSet> armorSets = settings.armorSets();
+        GunCatalog catalog = TeamFightLoadouts.catalog();
+        boolean revived = false;
+        for (ServerPlayerEntity player : List.copyOf(world.getPlayers())) {
+            UUID id = player.getUuid();
+            if (round.teamOf(id) == 0 || !game.hasAnyRole(id)) {
+                continue;
+            }
+            // Before anything is taken away: what an open refit fitted becomes the loadout handed out below.
+            // 必须先于收回任何物品：进行中的改装所装的配件会成为下面发放的配装。
+            TeamFightRefit.close(player);
+            TeamFightRefit.returnStash(player);
+
+            revived |= dead.remove(id);
+            player.stopRiding();
+            player.stopUsingItem();
+            if (player.getCameraEntity() != player) {
+                player.setCameraEntity(player);
+            }
+            if (player.isSpectator()) {
+                player.changeGameMode(net.minecraft.world.GameMode.ADVENTURE);
+            }
+            player.clearStatusEffects();
+            player.extinguish();
+            player.setHealth(player.getMaxHealth());
+            player.setAir(player.getMaxAir());
+            player.fallDistance = 0.0F;
+            PlayerMoodComponent.KEY.get(player).reset();
+            PlayerPoisonComponent.KEY.get(player).reset();
+            PlayerStaminaComponent.KEY.get(player).reset();
+            ResetPlayer.EVENT.invoker().onReset(player);
+            BodyHealthComponent.KEY.get(player).setBaseMaxHealth(partMax);
+
+            TeamFightKit.strip(player);
+            Loadout loadout = TeamFightLoadouts.orDefault(
+                    TeamFightLoadoutComponent.KEY.get(player).loadout(), catalog, armorSets);
+            TeamFightKit.give(player, issued(world, loadout), armorSets);
+            round.setIssuedArmor(id, loadout.armorSet());
+            members.add(player);
+        }
+        if (revived) {
+            game.sync();
+        }
+        round.restart();
+        return members;
     }
 
     private static void handOutKits(World world, GameWorldComponent game) {

@@ -204,6 +204,15 @@ public final class TeamFightRefit {
     }
 
     /**
+     * Ends {@code player}'s refit, if one is open, as closing the screen does, but without opening the loadout
+     * screen again: the round starts over and the kit is about to be handed out anew.
+     * 结束 {@code player} 进行中的改装（若有），效果与关闭界面相同，但不再重新打开配装界面：回合即将重新开始，装备马上要重新发放。
+     */
+    static void close(ServerPlayerEntity player) {
+        finish(player, true, false);
+    }
+
+    /**
      * Ends {@code player}'s session, if any. With the preview gun still in its slot the attachments on it become the
      * loadout's, through the same path as a save; {@code tell} is its one chat line. Otherwise the gun is removed
      * wherever it went and the loadout stays as {@link #start} stored it.

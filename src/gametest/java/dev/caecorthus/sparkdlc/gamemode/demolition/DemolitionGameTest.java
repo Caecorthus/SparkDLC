@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightSettingsComponent;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GearItem;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.WatheGameModes;
@@ -23,6 +24,7 @@ import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -88,6 +90,11 @@ import java.util.UUID;
  * round tick and {@code ON_FINISH_FINALIZE} after the stop, all inside one server tick, in a batch of their own, with
  * every global put back. Wathe's clock does not run inside one server tick, so the fuse is run out by setting it.
  * <p>
+ * A demolition game is a match of rounds: a decided round is counted and, unless it decides the match, followed by a
+ * pause and the next round in the same Wathe game. The match tests play their rounds end to end the same way (kills,
+ * the deciding tick, the pause tick by tick), so the side switch and the early end are reached through the mode's own
+ * round end and round start and never by writing the score.
+ * <p>
  * The defusal is the one thing measured in server ticks (a held use button is a packet every few ticks), so its test
  * runs over real ticks in a batch of its own: there Wathe itself ticks the mode, and the test only clicks. The
  * defusal looks its player up through the player manager, hence the fake players registered there for that test.
@@ -110,6 +117,10 @@ import java.util.UUID;
  * 因此这里的一局是：模式的 {@code initializeGame}、{@code ON_FINISH_INITIALIZE}、切换为 ACTIVE、每个对局刻调用模式的
  * {@code tickServerGameLoop}、停止后的 {@code ON_FINISH_FINALIZE}，全部在同一个服务端刻内完成，放在单独的批次里，并恢复所有全局
  * 状态。Wathe 的时钟在同一个服务端刻内不会走动，因此引信靠直接设置来耗尽。
+ * <p>
+ * 一局爆破游戏是由多个回合组成的比赛：分出胜负的回合会被计分，除非它决出了比赛，否则经过一段间隔后在同一局 Wathe 游戏内开始
+ * 下一回合。比赛相关的测试以同样的方式把回合从头打到尾（击杀、判定的那一刻、逐刻走完间隔），因此换边与提前结束都是经由模式自己的
+ * 回合结束与回合开始到达的，从不直接改写比分。
  * <p>
  * 只有拆除以服务端刻计时（按住使用键相当于每隔几刻发来一个数据包），因此它的测试跨越真实的刻，放在自己的批次里：此时由 Wathe
  * 自己推进模式，测试只负责点击。拆除通过玩家管理器查找玩家，所以该测试会把假玩家登记到那里。
@@ -224,6 +235,76 @@ public final class DemolitionGameTest implements FabricGameTest {
         test.complete();
     }
 
+    /**
+     * The match: {@link DemolitionRules#TOTAL_ROUNDS} rounds at most, the sides switched after
+     * {@link DemolitionRules#HALF_ROUNDS}, over as soon as one team cannot be caught any more.
+     * 比赛：至多 {@link DemolitionRules#TOTAL_ROUNDS} 回合，{@link DemolitionRules#HALF_ROUNDS} 回合后换边，一旦某队已无法被
+     * 追上即告结束。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aMatchIsThirteenRoundsWithASideSwitchAndEndsOnceItIsOutOfReach(TestContext test) {
+        int total = DemolitionRules.TOTAL_ROUNDS;
+        int half = DemolitionRules.HALF_ROUNDS;
+        int toWin = DemolitionRules.WIN_ROUNDS;
+        int undecided = DemolitionRules.UNDECIDED;
+        int draw = DemolitionRules.DRAW;
+        require(total == 13 && toWin == 7 && half == 6 && DemolitionRules.INTERMISSION_TICKS == 5 * 20,
+                "thirteen rounds, seven to win, the switch after six, a pause of 5 s");
+        require(toWin == total / 2 + 1 && half == total - toWin && toWin < total,
+                "seven wins are out of reach of the other team, and are reached before the last round");
+
+        require(DemolitionRules.attackersOfRound(1, 1) == 1 && DemolitionRules.attackersOfRound(1, half) == 1,
+                "the first attackers attack for the first half");
+        require(DemolitionRules.attackersOfRound(1, half + 1) == 2 && DemolitionRules.attackersOfRound(1, total) == 2,
+                "the other team attacks from the round after the switch to the last");
+        require(DemolitionRules.attackersOfRound(2, 1) == 2 && DemolitionRules.attackersOfRound(2, half) == 2
+                        && DemolitionRules.attackersOfRound(2, half + 1) == 1
+                        && DemolitionRules.attackersOfRound(2, total) == 1, "the same when team 2 attacks first");
+        for (int first = 1; first <= 2; first++) {
+            int attackingRounds = 0;
+            for (int round = 1; round <= total; round++) {
+                int attackers = DemolitionRules.attackersOfRound(first, round);
+                require(attackers == 1 || attackers == 2, "round " + round + " has an attacking team");
+                attackingRounds += attackers == first ? 1 : 0;
+            }
+            require(attackingRounds == half, "the first attackers attack in " + half + " rounds: " + attackingRounds);
+        }
+
+        require(DemolitionRules.matchWinner(0, 0, 0) == undecided, "nothing is decided before the first round");
+        require(DemolitionRules.matchWinner(7, 0, 7) == 1 && DemolitionRules.matchWinner(0, 7, 7) == 2,
+                "seven rounds in a row win the match with six left");
+        require(DemolitionRules.matchWinner(6, 0, 6) == undecided && DemolitionRules.matchWinner(0, 6, 6) == undecided,
+                "six in a row can still be answered by seven");
+        require(DemolitionRules.matchWinner(6, 6, 12) == undecided, "six all before the last round is open");
+        require(DemolitionRules.matchWinner(7, 6, 13) == 1 && DemolitionRules.matchWinner(6, 7, 13) == 2,
+                "the last round decides a match that was level");
+        require(DemolitionRules.matchWinner(6, 4, 12) == 1 && DemolitionRules.matchWinner(4, 6, 12) == 2,
+                "after rounds nobody won, a lead larger than the rounds left wins below seven");
+        require(DemolitionRules.matchWinner(6, 4, 11) == undecided, "a lead of two with two rounds left is open");
+        require(DemolitionRules.matchWinner(5, 5, 13) == draw && DemolitionRules.matchWinner(0, 0, 13) == draw,
+                "level after the last round is a draw");
+        require(DemolitionRules.matchWinner(6, 5, 13) == 1 && DemolitionRules.matchWinner(0, 1, 13) == 2,
+                "any lead after the last round wins");
+        require(DemolitionRules.matchWinner(5, 5, 20) == draw, "there is no round after the last");
+        // Every score a match can reach: the winner is the team the other cannot catch, and only that.
+        // 比赛可能出现的每一种比分：胜者是对手已无法追上的那支队伍，仅此而已。
+        for (int played = 0; played <= total; played++) {
+            int left = total - played;
+            for (int one = 0; one <= played; one++) {
+                for (int two = 0; one + two <= played; two++) {
+                    int expected = one > two + left ? 1 : two > one + left ? 2 : left == 0 ? draw : undecided;
+                    int winner = DemolitionRules.matchWinner(one, two, played);
+                    require(winner == expected, one + ":" + two + " after " + played + " rounds is " + winner
+                            + " instead of " + expected);
+                    require(played == total || winner != draw, "a match is not drawn before its last round");
+                    require(Math.max(one, two) < toWin || winner == (one > two ? 1 : 2),
+                            toWin + " wins always win: " + one + ":" + two + " after " + played);
+                }
+            }
+        }
+        test.complete();
+    }
+
     // ---- saved forms and the command / 存档形式与命令 ----
 
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -261,6 +342,96 @@ public final class DemolitionGameTest implements FabricGameTest {
                 "a cleared round is no round");
         running.clear();
         require(!reload(running, new DemolitionRoundComponent(world), lookup).active(), "clearing twice changes nothing");
+
+        // The match: the round, who attacked first, the score and a running pause.
+        // 比赛进度：第几回合、谁先攻、比分，以及进行中的间隔。
+        DemolitionRoundComponent match = new DemolitionRoundComponent(world);
+        require(match.roundNumber() == 0 && match.firstAttackers() == 0 && match.score(1) == 0 && match.score(2) == 0
+                && !match.intermission() && match.intermissionTicks() == 0, "no match: no round, no score, no pause");
+        match.begin(2);
+        require(match.roundNumber() == 1 && match.firstAttackers() == 2 && match.attackers() == 2 && match.score(1) == 0
+                && match.score(2) == 0 && !match.intermission(), "a match begins in round 1 at 0:0");
+        NbtCompound firstRound = new NbtCompound();
+        match.writeToNbt(firstRound, lookup);
+        require(!firstRound.contains("Intermission"), "no pause is saved while a round is played");
+        match.winRound(2);
+        match.winRound(2);
+        match.winRound(1);
+        match.winRound(DemolitionRules.DRAW);
+        match.winRound(0);
+        match.winRound(3);
+        require(match.score(1) == 1 && match.score(2) == 2 && match.score(0) == 0 && match.score(3) == 0,
+                "only a team is given a round: " + match.score(1) + ":" + match.score(2));
+        match.beginIntermission(37);
+        DemolitionRoundComponent paused = reload(match, new DemolitionRoundComponent(world), lookup);
+        require(paused.active() && paused.roundNumber() == 1 && paused.firstAttackers() == 2 && paused.attackers() == 2
+                        && paused.score(1) == 1 && paused.score(2) == 2,
+                "the round, the first attackers and the score survive a save and load: round " + paused.roundNumber()
+                        + ", " + paused.score(1) + ":" + paused.score(2));
+        require(paused.intermission() && paused.intermissionTicks() == 37,
+                "a running pause survives with the ticks it has left: " + paused.intermissionTicks());
+        for (int left = 36; left >= 1; left--) {
+            require(!paused.tickIntermission() && paused.intermissionTicks() == left, "the pause runs: " + left + " left");
+        }
+        require(paused.tickIntermission() && !paused.intermission() && !paused.tickIntermission(),
+                "the pause runs out once, in its last tick");
+        match.beginIntermission(0);
+        require(match.intermission() && match.intermissionTicks() == 1, "a pause lasts a tick at least");
+
+        // Past the switch: the attackers of the round are no longer the first attackers.
+        // 换边之后：当前回合的进攻方不再是最初的进攻方。
+        for (int number = 2; number <= DemolitionRules.HALF_ROUNDS + 1; number++) {
+            match.nextRound();
+            require(match.roundNumber() == number && !match.intermission() && !match.planted()
+                            && match.attackers() == DemolitionRules.attackersOfRound(2, number),
+                    "round " + number + " begins unplanted, without a pause, with its attackers");
+        }
+        match.plant(at);
+        DemolitionRoundComponent switched = reload(match, new DemolitionRoundComponent(world), lookup);
+        require(switched.roundNumber() == DemolitionRules.HALF_ROUNDS + 1 && switched.attackers() == 1
+                        && switched.defenders() == 2 && switched.firstAttackers() == 2 && switched.score(1) == 1
+                        && switched.score(2) == 2 && switched.planted() && at.equals(switched.bombPos())
+                        && !switched.intermission(),
+                "a match past its switch survives a save and load: round " + switched.roundNumber() + ", team "
+                        + switched.attackers() + " attacks, team " + switched.firstAttackers() + " did first");
+        match.nextRound();
+        require(!match.planted() && match.bombPos() == null && match.score(1) == 1 && match.score(2) == 2,
+                "the next round is unplanted again and keeps the score");
+
+        // A round saved before the match existed (the attacking team and the plant only) is its first round.
+        // 在比赛出现之前存盘的对局（只有进攻队伍与是否已安放）就是比赛的第一回合。
+        NbtCompound oldFormat = new NbtCompound();
+        oldFormat.putInt("Attackers", 2);
+        oldFormat.putBoolean("Planted", false);
+        DemolitionRoundComponent old = new DemolitionRoundComponent(world);
+        old.readFromNbt(oldFormat, lookup);
+        require(old.active() && old.attackers() == 2 && old.roundNumber() == 1 && old.firstAttackers() == 2
+                        && old.score(1) == 0 && old.score(2) == 0 && !old.intermission() && !old.planted(),
+                "a save of the old format reads as round 1 at 0:0: round " + old.roundNumber());
+        // What was loaded before is not kept by a load that names less. / 此前读入的内容不会因为新读入的存档内容较少而残留。
+        paused.readFromNbt(oldFormat, lookup);
+        require(paused.roundNumber() == 1 && paused.score(1) == 0 && paused.score(2) == 0 && !paused.intermission(),
+                "a load replaces the match that was there");
+        paused.readFromNbt(new NbtCompound(), lookup);
+        require(!paused.active() && paused.roundNumber() == 0 && paused.firstAttackers() == 0 && paused.score(2) == 0,
+                "and an empty save is no match");
+        match.clear();
+        require(match.roundNumber() == 0 && match.firstAttackers() == 0 && match.score(1) == 0 && match.score(2) == 0
+                && !match.intermission(), "a cleared match has no round and no score");
+
+        // The teams' round starts over for the next round of a match: a new truce, the same teams.
+        // 队伍所在的对局为比赛的下一回合重新开始：新的非交战时间，队伍不变。
+        Map<UUID, Integer> matchTeams = Map.of(UUID.randomUUID(), 1, UUID.randomUUID(), 2);
+        TeamFightRoundComponent replayed = new TeamFightRoundComponent(world);
+        replayed.begin(matchTeams, 2, DemolitionRules.TRUCE_TICKS);
+        for (int tick = 0; tick < DemolitionRules.TRUCE_TICKS; tick++) {
+            replayed.tick();
+        }
+        require(!replayed.truce() && replayed.ticks() == DemolitionRules.TRUCE_TICKS, "the truce of the first round ran out");
+        replayed.restart();
+        require(replayed.active() && replayed.truce() && replayed.ticks() == 0 && !replayed.decided()
+                        && replayed.truceTicks() == DemolitionRules.TRUCE_TICKS && replayed.teams().equals(matchTeams),
+                "a restarted round is in its truce again, with the teams it had");
 
         TeamFightMapComponent map = new TeamFightMapComponent(world);
         require(map.attackers() == 0 && reload(map, new TeamFightMapComponent(world), lookup).attackers() == 0,
@@ -501,7 +672,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             table.tick(DemolitionRules.BOMB_CHECK_INTERVAL);
             require(count(defender, bombItem) == 0 && count(mate, bombItem) == 0 && count(carrier, bombItem) == 1
                     && droppedBombs(table.world).isEmpty(), "a bomb in a defender's or a dead player's hands is taken away");
-            require(!table.round.decided() && !table.bomb.planted(), "the round goes on, the bomb unplanted");
+            require(table.undecided() && !table.bomb.planted(), "the round goes on, the bomb unplanted");
         }
         test.complete();
     }
@@ -548,7 +719,7 @@ public final class DemolitionGameTest implements FabricGameTest {
                     "planting is refused until the last tick of the truce");
 
             table.tick(1);
-            require(table.round.ticks() == DemolitionRules.TRUCE_TICKS && !table.round.truce() && !table.round.decided(),
+            require(table.round.ticks() == DemolitionRules.TRUCE_TICKS && !table.round.truce() && table.undecided(),
                     "the truce ends when the round clock reaches " + DemolitionRules.TRUCE_TICKS);
             for (ServerPlayerEntity player : players) {
                 require(!DemolitionService.isFrozen(player) && free(player),
@@ -648,7 +819,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             }
 
             table.tick(DemolitionRules.BOMB_CHECK_INTERVAL);
-            require(!table.round.decided() && table.game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+            require(table.undecided() && table.game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                             && holders(table.connected(), bombItem).isEmpty() && droppedBombs(table.world).isEmpty(),
                     "the round goes on, and a planted bomb is not handed out again");
             // Should the entity be gone, the round puts it back where it was planted. / 实体不见了时，对局会把它放回安放处。
@@ -779,7 +950,7 @@ public final class DemolitionGameTest implements FabricGameTest {
                             && !DemolitionService.startPlanting(mate, world, site, Direction.UP)
                             && !DemolitionService.startPlanting(carrier, world, site, Direction.UP),
                     "a round has one bomb to plant");
-            require(!table.round.decided(), "the round goes on with its bomb planted");
+            require(table.undecided(), "the round goes on with its bomb planted");
         }
         test.complete();
     }
@@ -897,14 +1068,18 @@ public final class DemolitionGameTest implements FabricGameTest {
             List<ServerPlayerEntity> defenders = table.defenders();
             kill(table, attackers.get(0), defenders.get(0));
             table.tick(1);
-            require(!table.round.decided() && table.game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
+            require(table.undecided() && table.game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
                     "one attacker still lives");
             kill(table, attackers.get(1), defenders.get(0));
             table.tick(1);
-            table.requireWinners(defenders, "no attacker alive before the plant: the defenders win");
-            int ticksAtEnd = table.round.ticks();
+            table.requireRoundWon(table.bomb.defenders(), "no attacker alive before the plant: the defenders win the round");
+            // The pause counts down; the next round's own clock and truce wait for its end.
+            // 间隔在倒计时；下一回合自己的时钟与非交战时间要等间隔结束。
             table.tick(3);
-            require(table.round.ticks() == ticksAtEnd, "a decided round no longer ticks");
+            require(table.round.ticks() == 0 && table.round.truce() && table.bomb.intermission()
+                            && table.bomb.intermissionTicks() == DemolitionRules.INTERMISSION_TICKS - 3
+                            && table.bomb.roundNumber() == 1 && table.bomb.score(table.bomb.defenders()) == 1,
+                    "a decided round no longer ticks while the pause before the next one runs");
         }
 
         try (Round table = new Round(test, DemolitionService.MODE_ID)) {
@@ -918,7 +1093,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             kill(table, defenders.get(0), attackers.get(0));
             kill(table, defenders.get(1), attackers.get(1));
             table.tick(1);
-            table.requireWinners(attackers, "no defender alive: the attackers win");
+            table.requireRoundWon(2, "no defender alive: the attackers win the round");
         }
 
         try (Round table = new Round(test, DemolitionService.MODE_ID)) {
@@ -926,11 +1101,11 @@ public final class DemolitionGameTest implements FabricGameTest {
             table.start();
             table.pastTruce();
             table.tick(5);
-            require(!table.round.decided(), "both sides alive with time left: the round goes on");
+            require(table.undecided(), "both sides alive with time left: the round goes on");
             table.time.setTime(0);
             table.tick(1);
-            table.requireWinners(table.defenders(), "time up before the plant: the defenders win");
-            require(plantedBombs(table.world).isEmpty(), "no bomb was planted, none blew up");
+            table.requireRoundWon(table.bomb.defenders(), "time up before the plant: the defenders win the round");
+            require(plantedBombs(table.world).isEmpty() && !table.bomb.planted(), "no bomb was planted, none blew up");
         }
         test.complete();
     }
@@ -951,7 +1126,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             kill(table, attackers.get(0), defenders.get(0));
             kill(table, attackers.get(1), defenders.get(0));
             table.tick(2 * DemolitionRules.BOMB_CHECK_INTERVAL);
-            require(!table.round.decided() && table.game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+            require(table.undecided() && table.game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                             && table.bomb.planted() && plantedBombs(table.world).size() == 1,
                     "with every attacker dead the planted bomb still has to be defused");
 
@@ -963,7 +1138,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             }
             table.time.setTime(0);
             table.tick(1);
-            table.requireWinners(attackers, "the fuse ran out: the attackers win, dead as they are");
+            table.requireRoundWon(table.bomb.attackers(), "the fuse ran out: the attackers win the round, dead as they are");
             require(plantedBombs(table.world).isEmpty(), "the bomb is gone with its blast");
             // The blast is caused by nobody and spares no side; how hard it hits is the attack core's business.
             // 爆炸不归属任何人，也不分敌我；伤害多少由攻击核心决定。
@@ -990,15 +1165,15 @@ public final class DemolitionGameTest implements FabricGameTest {
             List<ServerPlayerEntity> defenders = table.defenders();
             kill(table, defenders.get(0), attackers.get(0));
             table.tick(1);
-            require(!table.round.decided(), "one defender can still defuse");
+            require(table.undecided(), "one defender can still defuse");
             kill(table, defenders.get(1), attackers.get(1));
             table.tick(1);
-            table.requireWinners(attackers, "no defender alive after the plant: the attackers win");
-            require(plantedBombs(table.world).size() == 1 && table.time.getTime() == DemolitionRules.FUSE_TICKS,
-                    "the bomb did not have to blow up for that");
+            table.requireRoundWon(table.bomb.attackers(), "no defender alive after the plant: the attackers win the round");
+            require(plantedBombs(table.world).size() == 1 && table.bomb.planted(),
+                    "the bomb did not have to blow up for that, and stands through the pause");
 
-            // What Wathe fires once it has finalized the round: the bomb left standing goes with it.
-            // Wathe 完成对局收尾后触发的事件：仍立着的炸弹随之消失。
+            // What Wathe fires once it has finalized the game: the bomb left standing goes with it.
+            // Wathe 完成游戏收尾后触发的事件：仍立着的炸弹随之消失。
             table.finishFinalize();
             table.requireCleared();
             for (ServerPlayerEntity player : table.connected()) {
@@ -1056,7 +1231,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             // everybody else keeps Wathe's role colours.
             // 爆破模式为阵亡者增加的内容不属于团队战：这里视角保持自由，其他人仍按 Wathe 的身份颜色显示。
             table.tick(2);
-            require(!table.round.decided() && !DemolitionService.watchesOnlyTeam(fallen)
+            require(table.undecided() && !DemolitionService.watchesOnlyTeam(fallen)
                             && !DemolitionService.holdsCamera(fallen) && fallen.getCameraEntity() == fallen
                             && alsoFallen.getCameraEntity() == alsoFallen,
                     "a plain team fight neither holds the camera of its fallen nor narrows their view to the team");
@@ -1190,7 +1365,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             // 己方无人存活：视角恢复自由；已安放的炸弹让对局继续。
             kill(table, nearest, enemy);
             table.tick(1);
-            require(!table.round.decided() && table.bomb.planted(), "the round goes on for its planted bomb");
+            require(table.undecided() && table.bomb.planted(), "the round goes on for its planted bomb");
             for (ServerPlayerEntity attacker : attackers) {
                 require(attacker.getCameraEntity() == attacker && !DemolitionService.holdsCamera(attacker),
                         attacker.getName().getString() + " is free with nobody of the team left to watch: "
@@ -1198,7 +1373,7 @@ public final class DemolitionGameTest implements FabricGameTest {
                 require(DemolitionService.watchesOnlyTeam(attacker), "the fallen still see nobody but their team");
             }
             table.tick(3);
-            require(fallen.getCameraEntity() == fallen && !DemolitionService.holdsCamera(fallen) && !table.round.decided(),
+            require(fallen.getCameraEntity() == fallen && !DemolitionService.holdsCamera(fallen) && table.undecided(),
                     "and stays free");
 
             table.finishFinalize();
@@ -1228,7 +1403,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             kill(table, attackers.get(0), defenders.get(0));
             kill(table, defenders.get(1), attackers.get(1));
             table.tick(1);
-            require(!table.round.decided(), "one of each side lives");
+            require(table.undecided(), "one of each side lives");
             require(attackers.get(0).getCameraEntity() == attackers.get(1) && DemolitionService.holdsCamera(attackers.get(0)),
                     "the fallen attacker watches the living attacker: " + name(attackers.get(0).getCameraEntity()));
             require(defenders.get(1).getCameraEntity() == defenders.get(0) && DemolitionService.holdsCamera(defenders.get(1)),
@@ -1240,7 +1415,7 @@ public final class DemolitionGameTest implements FabricGameTest {
 
             table.time.setTime(0);
             table.tick(1);
-            table.requireWinners(defenders, "time up before the plant: the defenders win");
+            table.requireRoundWon(table.bomb.defenders(), "time up before the plant: the defenders win the round");
             for (ServerPlayerEntity player : table.connected()) {
                 require(!DemolitionService.holdsCamera(player), "a decided round holds nobody's camera");
             }
@@ -1266,6 +1441,416 @@ public final class DemolitionGameTest implements FabricGameTest {
                 require(!DemolitionService.holdsCamera(player) && !DemolitionService.watchesOnlyTeam(player),
                         "a round that is over holds nobody's camera and narrows nobody's view");
             }
+        }
+        test.complete();
+    }
+
+    // ---- the match / 比赛 ----
+
+    /**
+     * A decided round is counted and pauses the match: nothing is planted in the pause, and its last tick begins the
+     * next round, unplanted, in a new truce with the round's time on the clock. Two rounds are played, the second
+     * with the bomb planted, which then stands through the pause and is gone with the round after it.
+     * 分出胜负的回合会被计分并让比赛进入间隔：间隔期间无法安放，间隔的最后一刻开始下一回合——炸弹未安放，处于新的非交战时间内，时钟
+     * 回到回合时间。这里连打两个回合，第二回合安放了炸弹：它在间隔期间仍立在那里，随下一回合的开始而消失。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void aDecidedRoundIsCountedAndAPauseLeadsToTheNextRound(TestContext test) {
+        Item bombItem = SparkDlcItems.demolitionBomb();
+        try (Round table = new Round(test, DemolitionService.MODE_ID)) {
+            ServerWorld world = table.world;
+            List<ServerPlayerEntity> players = table.add(4);
+            table.start();
+            int attacking = table.bomb.attackers();
+            require(table.bomb.roundNumber() == 1 && table.bomb.firstAttackers() == attacking && table.bomb.score(1) == 0
+                            && table.bomb.score(2) == 0 && !table.bomb.intermission()
+                            && table.time.getTime() == table.roundTime,
+                    "a match begins in round 1 at 0:0: round " + table.bomb.roundNumber());
+
+            // Round 1: the attackers win it without planting. / 第 1 回合：进攻方未安放炸弹就赢下。
+            table.winRound(attacking);
+            table.requireRoundWon(attacking, "round 1 goes to the attackers");
+            require(table.bomb.roundNumber() == 1 && table.bomb.attackers() == attacking,
+                    "the pause belongs to the round just played");
+            ServerPlayerEntity attacker = table.attackers().get(0);
+            ItemStack spare = new ItemStack(bombItem);
+            lookAtTop(attacker, table.site);
+            require(GameFunctions.isPlayerPlayingAndAlive(attacker)
+                            && !DemolitionService.mayPlant(attacker, world, table.site, Direction.UP)
+                            && !DemolitionService.startPlanting(attacker, world, table.site, Direction.UP)
+                            && !DemolitionService.keepPlanting(attacker, 0)
+                            && !DemolitionService.plant(attacker, world, table.site, Direction.UP, spare)
+                            && spare.getCount() == 1 && !table.bomb.planted() && plantedBombs(world).isEmpty(),
+                    "nothing is planted in the pause between two rounds");
+
+            table.tick(DemolitionRules.INTERMISSION_TICKS - 1);
+            require(table.bomb.intermission() && table.bomb.intermissionTicks() == 1 && table.bomb.roundNumber() == 1
+                            && table.round.truce() && table.round.ticks() == 0 && !table.undecided()
+                            && table.game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
+                    "the pause lasts until its last tick, and the round's own clock waits: "
+                            + table.bomb.intermissionTicks() + " left");
+            for (ServerPlayerEntity player : players) {
+                require(!DemolitionService.isFrozen(player), "nobody is frozen in the pause");
+            }
+            table.tick(1);
+            require(!table.bomb.intermission() && table.bomb.roundNumber() == 2 && table.bomb.attackers() == attacking
+                            && !table.bomb.planted() && table.bomb.bombPos() == null,
+                    "after " + DemolitionRules.INTERMISSION_TICKS + " ticks round 2 has begun: round "
+                            + table.bomb.roundNumber());
+            require(table.round.active() && table.round.truce() && table.round.ticks() == 0 && table.undecided()
+                            && table.round.truceTicks() == DemolitionRules.TRUCE_TICKS
+                            && table.game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
+                    "round 2 begins in a truce of its own: round tick " + table.round.ticks());
+            require(table.time.getTime() == table.roundTime && table.time.resetTime == table.roundTime,
+                    "Wathe's clock is back at its reset time: " + table.time.getTime());
+            require(table.bomb.score(attacking) == 1 && table.bomb.score(table.bomb.defenders()) == 0,
+                    "the score is carried into round 2");
+
+            // The truce of round 2 is a truce like the first: frozen, no plant. / 第 2 回合的非交战时间与第一回合的相同：定身，不能安放。
+            table.tick(1);
+            require(table.round.ticks() == 1 && table.round.truce(), "the round's clock runs again");
+            for (ServerPlayerEntity player : players) {
+                require(GameFunctions.isPlayerPlayingAndAlive(player) && frozen(player),
+                        player.getName().getString() + " lives and stands frozen in the truce of round 2");
+            }
+            ServerPlayerEntity carrier = table.carrier();
+            require(!DemolitionService.plant(carrier, world, table.site, Direction.UP, spare) && spare.getCount() == 1,
+                    "planting is refused in the truce of round 2");
+            table.tick(DemolitionRules.TRUCE_TICKS - 2);
+            require(table.round.truce() && frozen(carrier), "the truce of round 2 lasts as long as the first");
+            table.tick(1);
+            require(!table.round.truce() && table.round.ticks() == DemolitionRules.TRUCE_TICKS
+                            && !DemolitionService.isFrozen(carrier),
+                    "and ends when the round's clock reaches " + DemolitionRules.TRUCE_TICKS);
+
+            // Round 2: planted, then the attackers win it by the defenders' deaths; the bomb stands through the pause.
+            // 第 2 回合：安放之后，进攻方因防守方全灭而赢下；炸弹在间隔期间仍立在那里。
+            table.plant();
+            List<ServerPlayerEntity> attackers = table.attackers();
+            List<ServerPlayerEntity> defenders = table.defenders();
+            kill(table, defenders.get(0), attackers.get(0));
+            kill(table, defenders.get(1), attackers.get(1));
+            table.tick(1);
+            table.requireRoundWon(attacking, "round 2 goes to the attackers too");
+            require(table.bomb.roundNumber() == 2 && table.bomb.planted() && plantedBombs(world).size() == 1,
+                    "the planted bomb stands through the pause");
+            // A click on it in the pause is nobody's defusal. / 间隔期间对它的点击不构成任何人的拆除。
+            PlantedBombEntity standing = plantedBombs(world).get(0);
+            standing.interact(defenders.get(0), Hand.MAIN_HAND);
+            standing.interact(attackers.get(0), Hand.MAIN_HAND);
+            table.tick(DemolitionRules.INTERMISSION_TICKS - 1);
+            require(table.bomb.intermission() && table.bomb.roundNumber() == 2 && plantedBombs(world).size() == 1
+                    && table.bomb.score(attacking) == 2, "and no click on it changes the pause");
+            table.tick(1);
+            require(table.bomb.roundNumber() == 3 && !table.bomb.intermission() && !table.bomb.planted()
+                            && table.bomb.bombPos() == null && plantedBombs(world).isEmpty(),
+                    "round 3 begins without the bomb of round 2: " + plantedBombs(world).size() + " standing");
+            require(table.time.getTime() == table.roundTime && table.round.truce() && table.round.ticks() == 0,
+                    "and with the round's time, not the fuse, on the clock: " + table.time.getTime());
+            ServerPlayerEntity next = table.carrier();
+            require(DemolitionService.mayPickUpBomb(next) && holders(table.defenders(), bombItem).isEmpty(),
+                    "an attacker carries a new bomb, which may be picked up again");
+
+            table.finishFinalize();
+            table.requireCleared();
+        }
+        test.complete();
+    }
+
+    /**
+     * The next round brings every team member back: alive, on the own view, whole with the Operator's part maxima,
+     * with a new kit and the coins of before, where the round began; and the field is cleared of the last round's
+     * bodies and dropped items, the bomb included, which is handed out anew. No team spawn points here, so everyone
+     * goes back to where they stood at the start of the match.
+     * 下一回合让每名队伍成员恢复原状：存活、视角回到自己身上、按干员的部位上限恢复完好、领取新的配装并保留此前的金币、回到回合开始的
+     * 位置；场上清除上一回合的尸体与掉落物（包括炸弹，它会重新发放）。这里没有队伍出生点，因此所有人回到比赛开始时所站的位置。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void theNextRoundBringsEveryoneBackWholeWithANewKit(TestContext test) {
+        Item bombItem = SparkDlcItems.demolitionBomb();
+        Item rope = SparkDlcItems.staticRopeDeployer();
+        Loadout saved = new Loadout(Optional.empty(), Optional.empty(),
+                GearItem.KNIFE.bit() | GearItem.STATIC_ROPE.bit(), 3, 0, "");
+        try (Round table = new Round(test, DemolitionService.MODE_ID)) {
+            ServerWorld world = table.world;
+            table.settings.setPartMax(BodyPart.CHEST, 150);
+            int[] operatorMax = TeamFightRules.defaultPartMax();
+            operatorMax[BodyPart.CHEST.ordinal()] = 150;
+            List<ServerPlayerEntity> players = table.add(4);
+            players.forEach(player -> TeamFightLoadoutComponent.KEY.get(player).setLoadout(saved));
+            table.start();
+            Map<UUID, Vec3d> startedAt = new LinkedHashMap<>();
+            players.forEach(player -> startedAt.put(player.getUuid(), player.getPos()));
+            table.pastTruce();
+
+            ServerPlayerEntity carrier = table.carrier();
+            ServerPlayerEntity attacker = other(table.attackers(), carrier);
+            ServerPlayerEntity fallen = table.defenders().get(0);
+            ServerPlayerEntity survivor = table.defenders().get(1);
+            int defending = table.bomb.defenders();
+
+            // A defender falls, with a body, and is held on the view of the other. / 一名防守方阵亡并留下尸体，视角被固定在另一名防守方身上。
+            GameFunctions.killPlayer(fallen, true, carrier, KNIFE);
+            require(table.game.isPlayerDead(fallen.getUuid()) && fallen.isSpectator(), "a defender falls in round 1");
+            table.tick(1);
+            require(fallen.getCameraEntity() == survivor && DemolitionService.holdsCamera(fallen),
+                    "and watches the other defender");
+            // The survivor is wounded, loses the knife of the kit and walks off. / 幸存者负伤、丢了配装里的刀，并走到别处。
+            BodyHealthComponent wounds = BodyHealthComponent.KEY.get(survivor);
+            wounds.setHealth(BodyPart.LEFT_ARM, 5);
+            wounds.setHealth(BodyPart.CHEST, 100);
+            require(wounds.totalHealth() < wounds.totalMaxHealth(), "the surviving defender is wounded");
+            survivor.getInventory().remove(stack -> stack.isOf(WatheItems.KNIFE), -1,
+                    survivor.playerScreenHandler.getCraftingInput());
+            require(count(survivor, WatheItems.KNIFE) == 0, "and has lost the knife");
+            Vec3d elsewhere = startedAt.get(survivor.getUuid()).add(3.0, 0.0, 2.0);
+            survivor.refreshPositionAndAngles(elsewhere.x, elsewhere.y, elsewhere.z, 45.0F, 10.0F);
+            // The attackers fall: the carrier's bomb lies on the ground, next to something else that was dropped.
+            // 进攻方阵亡：携带者的炸弹掉在地上，旁边还有别的掉落物。
+            kill(table, attacker, survivor);
+            kill(table, carrier, survivor);
+            require(world.spawnEntity(new ItemEntity(world, elsewhere.x, elsewhere.y, elsewhere.z,
+                    new ItemStack(WatheItems.KNIFE))), "something is dropped on the field");
+            require(droppedBombs(world).size() == 1 && !bodies(table).isEmpty() && items(world).size() >= 2,
+                    "round 1 leaves a bomb, a body and a dropped item behind: " + droppedBombs(world).size()
+                            + " bombs, " + bodies(table).size() + " bodies, " + items(world).size() + " items");
+            table.tick(1);
+            table.requireRoundWon(defending, "round 1 goes to the defenders");
+
+            // Coins are the match's, not the round's: set after the kills, which pay. / 金币属于整场比赛而不是某个回合：在击杀（有奖励）之后设置。
+            for (int index = 0; index < players.size(); index++) {
+                PlayerShopComponent.KEY.get(players.get(index)).setBalance(100 + index);
+            }
+            table.tick(DemolitionRules.INTERMISSION_TICKS - 1);
+            require(table.game.isPlayerDead(fallen.getUuid()) && fallen.isSpectator()
+                            && table.game.isPlayerDead(carrier.getUuid()) && !bodies(table).isEmpty()
+                            && droppedBombs(world).size() == 1 && wounds.totalHealth() < wounds.totalMaxHealth(),
+                    "nobody comes back and nothing is cleared before the pause is over");
+            require(!DemolitionService.holdsCamera(fallen), "the pause holds nobody's camera");
+            table.tick(1);
+            require(table.bomb.roundNumber() == 2 && !table.bomb.intermission() && table.round.truce()
+                    && table.round.ticks() == 0, "round 2 has begun");
+
+            for (int index = 0; index < players.size(); index++) {
+                ServerPlayerEntity player = players.get(index);
+                String name = player.getName().getString();
+                require(!table.game.isPlayerDead(player.getUuid()) && GameFunctions.isPlayerPlayingAndAlive(player),
+                        name + " lives in round 2");
+                require(!player.isSpectator()
+                                && player.interactionManager.getGameMode() == net.minecraft.world.GameMode.ADVENTURE,
+                        name + " plays round 2 in adventure mode: " + player.interactionManager.getGameMode());
+                require(player.getCameraEntity() == player && !DemolitionService.holdsCamera(player)
+                                && !DemolitionService.watchesOnlyTeam(player),
+                        name + " sees round 2 with the own eyes: " + name(player.getCameraEntity()));
+                BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
+                for (BodyPart part : BodyPart.values()) {
+                    int max = operatorMax[part.ordinal()];
+                    require(body.baseMaxHealth(part) == max && body.maxHealth(part) == max && body.health(part) == max,
+                            name + "'s " + part.id() + " is " + body.health(part) + "/" + body.maxHealth(part)
+                                    + " of " + body.baseMaxHealth(part) + " instead of " + max);
+                }
+                require(body.totalHealth() == body.totalMaxHealth(), name + " is whole: " + body.totalHealth());
+                require(count(player, WatheItems.KNIFE) == 1 && count(player, rope) == 0,
+                        name + " has the kit of the mode again, once: " + count(player, WatheItems.KNIFE)
+                                + " knives, " + count(player, rope) + " ropes");
+                require(saved.equals(TeamFightLoadoutComponent.KEY.get(player).loadout()),
+                        "the saved loadout is the one the kit came from");
+                require(PlayerShopComponent.KEY.get(player).getBalance() == 100 + index,
+                        name + " keeps the coins: " + PlayerShopComponent.KEY.get(player).getBalance());
+                require(player.getPos().squaredDistanceTo(startedAt.get(player.getUuid())) < EPSILON,
+                        name + " stands where the match began, at " + player.getPos());
+            }
+            require(bodies(table).isEmpty() && items(world).isEmpty() && plantedBombs(world).isEmpty(),
+                    "the field is cleared of round 1: " + bodies(table).size() + " bodies, " + items(world).size()
+                            + " items");
+            int bombs = 0;
+            for (ServerPlayerEntity player : players) {
+                bombs += count(player, bombItem);
+            }
+            require(bombs == 1 && holders(table.attackers(), bombItem).size() == 1
+                            && holders(table.defenders(), bombItem).isEmpty() && droppedBombs(world).isEmpty(),
+                    "one living attacker holds the one bomb of round 2: " + bombs);
+            require(table.bomb.attackers() == DemolitionRules.defenders(defending), "the sides are those of round 1");
+
+            // And round 2 is a round like the first: it is played and counted. / 第 2 回合与第一回合一样：照常进行并计分。
+            int attacking = table.bomb.attackers();
+            table.winRound(attacking);
+            table.requireRoundWon(attacking, "round 2 goes to the attackers");
+            require(table.bomb.roundNumber() == 2 && table.bomb.score(1) == 1 && table.bomb.score(2) == 1,
+                    "one round each after two rounds");
+        }
+        test.complete();
+    }
+
+    /**
+     * A round both sides die in is nobody's: it is played, not scored, and the match goes on to the next round. The
+     * last death is one nobody caused, as the bomb's blast is.
+     * 双方同归于尽的回合不记给任何一方：它算作已进行但不计分，比赛继续进入下一回合。最后一人的死亡不归属任何人，与炸弹爆炸造成的
+     * 死亡相同。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void aRoundBothSidesDieInIsPlayedAndScoredForNobody(TestContext test) {
+        try (Round table = new Round(test, DemolitionService.MODE_ID)) {
+            List<ServerPlayerEntity> players = table.add(4);
+            table.start();
+            table.pastTruce();
+            List<ServerPlayerEntity> attackers = table.attackers();
+            List<ServerPlayerEntity> defenders = table.defenders();
+            kill(table, attackers.get(0), defenders.get(0));
+            kill(table, defenders.get(0), attackers.get(1));
+            kill(table, attackers.get(1), defenders.get(1));
+            GameFunctions.killPlayer(defenders.get(1), false, null, KNIFE);
+            require(table.game.isPlayerDead(defenders.get(1).getUuid()), "the last one dies by nobody's hand");
+            table.tick(1);
+            table.requireRoundWon(DemolitionRules.DRAW, "a round nobody survives is nobody's");
+            require(table.bomb.score(1) == 0 && table.bomb.score(2) == 0 && table.bomb.roundNumber() == 1,
+                    "nothing is scored for round 1");
+            table.throughIntermission();
+            require(table.bomb.roundNumber() == 2 && table.bomb.score(1) == 0 && table.bomb.score(2) == 0,
+                    "round 2 begins at 0:0");
+            for (ServerPlayerEntity player : players) {
+                require(GameFunctions.isPlayerPlayingAndAlive(player), player.getName().getString() + " lives again");
+            }
+        }
+        test.complete();
+    }
+
+    /**
+     * The sides switch after {@link DemolitionRules#HALF_ROUNDS} rounds, on a map with a spawn point per team and
+     * team 2 attacking first. For the first half every round keeps the sides and brings each team back to its own
+     * spawn point; from the round after, the other team attacks, carries the bomb and starts where the attackers
+     * start, so the two teams have changed places, and they stay so in the round after that. Every round is played
+     * and ended by the mode.
+     * {@link DemolitionRules#HALF_ROUNDS} 回合之后换边；地图为每支队伍设有出生点，由第 2 队先攻。上半场每个回合都保持攻守不变，并把
+     * 各队送回自己的出生点；从其后的那一回合起，另一队进攻、携带炸弹，并在进攻方的出生点开局，于是两队互换了位置，再下一回合依然
+     * 如此。每个回合都由模式自己进行并结束。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void theSidesAndTheSpawnPointsSwitchAfterSixRounds(TestContext test) {
+        Item bombItem = SparkDlcItems.demolitionBomb();
+        try (Round table = new Round(test, DemolitionService.MODE_ID)) {
+            ServerWorld world = table.world;
+            Vec3d[] spawns = {
+                    Vec3d.ofBottomCenter(table.anchor.add(0, 0, 5)), Vec3d.ofBottomCenter(table.anchor.add(5, 0, 5))};
+            float[] yaws = {90.0F, -90.0F};
+            table.map.setAttackers(2);
+            for (int point = 0; point < spawns.length; point++) {
+                table.map.addSpawnPoint(new TeamFightMapComponent.SpawnPoint(spawns[point].x, spawns[point].y,
+                        spawns[point].z, yaws[point], 0.0F));
+            }
+            require(TeamFightService.teamSpawnPoints(world, DemolitionRules.TEAMS).size() == DemolitionRules.TEAMS,
+                    "both team spawn points are inside the play area");
+            List<ServerPlayerEntity> players = table.add(4);
+            table.start();
+            int first = table.bomb.firstAttackers();
+            int second = DemolitionRules.defenders(first);
+            require(first == 2 && second == 1 && table.bomb.attackers() == 2, "team 2 attacks first, as the map says");
+
+            // The first half: the same sides, team n at spawn point n, whoever wins.
+            // 上半场：攻守不变，第 n 队在第 n 个出生点，无论谁赢。
+            for (int number = 1; number <= DemolitionRules.HALF_ROUNDS; number++) {
+                require(table.bomb.roundNumber() == number && table.bomb.attackers() == first
+                                && table.bomb.defenders() == second && table.bomb.firstAttackers() == first,
+                        "team " + first + " attacks in round " + number + ": team " + table.bomb.attackers());
+                require(holders(table.team(first), bombItem).size() == 1 && holders(table.team(second), bombItem).isEmpty(),
+                        "the bomb of round " + number + " is with team " + first);
+                requireTeamAt(table, 1, spawns[0], yaws[0], "round " + number);
+                requireTeamAt(table, 2, spawns[1], yaws[1], "round " + number);
+                scatter(players);
+                int winner = number % 2 == 1 ? 1 : 2;
+                table.winRound(winner);
+                table.requireRoundWon(winner, "round " + number + " goes to team " + winner);
+                table.throughIntermission();
+            }
+            int switchedRound = DemolitionRules.HALF_ROUNDS + 1;
+            require(table.bomb.score(1) == DemolitionRules.HALF_ROUNDS / 2
+                            && table.bomb.score(2) == DemolitionRules.HALF_ROUNDS / 2,
+                    "the first half ends level: " + table.bomb.score(1) + ":" + table.bomb.score(2));
+
+            // The round after, and the one after that: the other team attacks, from the attackers' spawn point.
+            // 其后的那一回合以及再下一回合：另一队进攻，并从进攻方的出生点出发。
+            for (int number = switchedRound; number <= switchedRound + 1; number++) {
+                require(table.bomb.roundNumber() == number && table.bomb.attackers() == second
+                                && table.bomb.defenders() == first && table.bomb.firstAttackers() == first,
+                        "team " + second + " attacks in round " + number + ": team " + table.bomb.attackers());
+                require(table.attackers().equals(table.team(second)) && table.defenders().equals(table.team(first)),
+                        "the teams are the same, the sides are not");
+                require(holders(table.team(second), bombItem).size() == 1 && holders(table.team(first), bombItem).isEmpty()
+                                && table.round.teamOf(table.carrier()) == second,
+                        "the bomb of round " + number + " is with team " + second);
+                // The attackers' point is the first attackers' (team 2's), the defenders' is the other one.
+                // 进攻方的出生点是最初进攻方（第 2 队）的那个，防守方的是另一个。
+                requireTeamAt(table, second, spawns[first - 1], yaws[first - 1], "round " + number);
+                requireTeamAt(table, first, spawns[second - 1], yaws[second - 1], "round " + number);
+                for (ServerPlayerEntity player : players) {
+                    require(GameFunctions.isPlayerPlayingAndAlive(player) && !DemolitionService.mayPlant(player, world,
+                            table.site, Direction.UP), "round " + number + " begins with everyone alive, in its truce");
+                }
+                if (number == switchedRound) {
+                    scatter(players);
+                    // The new defenders win it, as defenders do: by the attackers' deaths. / 新的防守方以防守方的方式赢下它：进攻方全灭。
+                    table.winRound(first);
+                    table.requireRoundWon(first, "round " + number + " goes to the defenders, team " + first);
+                    table.throughIntermission();
+                }
+            }
+            // And in that round the new attackers plant, the new defenders do not. / 在这一回合里，新的进攻方可以安放，新的防守方不行。
+            table.pastTruce();
+            require(DemolitionService.mayPlant(table.team(second).get(0), world, table.site, Direction.UP)
+                            && !DemolitionService.mayPlant(table.team(first).get(0), world, table.site, Direction.UP)
+                            && DemolitionService.mayPickUpBomb(table.team(second).get(0))
+                            && !DemolitionService.mayPickUpBomb(table.team(first).get(0)),
+                    "after the switch team " + second + " plants and team " + first + " does not");
+        }
+        test.complete();
+    }
+
+    /**
+     * {@link DemolitionRules#WIN_ROUNDS} rounds won end the match, and with it the Wathe game, before the last round
+     * is reached: the team that defends first wins every round of the first half and, as attackers, the round after
+     * the switch. Until then no round ends the game; after it nothing goes on, and the game's end clears the match.
+     * 赢下 {@link DemolitionRules#WIN_ROUNDS} 回合即结束比赛，Wathe 游戏也随之结束，不必打到最后一回合：先守的队伍赢下上半场的每个
+     * 回合，换边后又以进攻方赢下一回合。在此之前没有任何回合会结束游戏；在此之后不再有任何进展，游戏结束时比赛被清空。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void sevenRoundsWonEndTheMatchBeforeItsLastRound(TestContext test) {
+        try (Round table = new Round(test, DemolitionService.MODE_ID)) {
+            table.add(4);
+            table.start();
+            int champions = table.bomb.defenders();
+            int losers = table.bomb.attackers();
+            require(DemolitionRules.WIN_ROUNDS < DemolitionRules.TOTAL_ROUNDS, "the match can end early");
+            for (int number = 1; number < DemolitionRules.WIN_ROUNDS; number++) {
+                require(table.bomb.roundNumber() == number, "round " + number + " is played: " + table.bomb.roundNumber());
+                table.winRound(champions);
+                table.requireRoundWon(champions, number + " rounds won do not end the match");
+                table.throughIntermission();
+            }
+            require(table.bomb.roundNumber() == DemolitionRules.WIN_ROUNDS
+                            && table.bomb.score(champions) == DemolitionRules.WIN_ROUNDS - 1 && table.bomb.score(losers) == 0
+                            && table.bomb.attackers() == champions,
+                    "one round short of the match, team " + champions + " attacks: " + table.bomb.score(1) + ":"
+                            + table.bomb.score(2) + " in round " + table.bomb.roundNumber());
+
+            table.winRound(champions);
+            table.requireMatchWon(champions, "the seventh round won wins the match for team " + champions);
+            require(table.bomb.roundNumber() == DemolitionRules.WIN_ROUNDS
+                            && table.bomb.score(champions) == DemolitionRules.WIN_ROUNDS
+                            && table.bomb.score(losers) == 0 && table.bomb.active(),
+                    "the match ended in round " + table.bomb.roundNumber() + " of " + DemolitionRules.TOTAL_ROUNDS);
+            // Nothing goes on after the match: no pause, no next round. / 比赛结束后不再有任何进展：没有间隔，也没有下一回合。
+            table.tick(DemolitionRules.INTERMISSION_TICKS + 5);
+            require(table.bomb.roundNumber() == DemolitionRules.WIN_ROUNDS && !table.bomb.intermission()
+                            && table.bomb.score(champions) == DemolitionRules.WIN_ROUNDS && table.round.decided()
+                            && table.game.getGameStatus() == GameWorldComponent.GameStatus.STOPPING,
+                    "a decided match waits for the end of its game");
+            for (ServerPlayerEntity player : table.connected()) {
+                require(!DemolitionService.holdsCamera(player) && !DemolitionService.isFrozen(player),
+                        "a decided match holds nobody");
+            }
+
+            table.finishFinalize();
+            table.requireCleared();
         }
         test.complete();
     }
@@ -1326,11 +1911,18 @@ public final class DemolitionGameTest implements FabricGameTest {
         ServerPlayerEntity attacker = table.attackers().get(0);
         ServerPlayerEntity defender = table.defenders().get(0);
 
-        if (table.round.decided()) {
+        // A defusal ends the round, not the match: the pause before the next round is what shows it. Wathe's clock
+        // runs here, so of the pause only its beginning is asked.
+        // 拆除结束的是回合而不是比赛：表现出来的就是下一回合前的间隔。这里 Wathe 的时钟在走，因此只检查间隔已经开始。
+        if (table.bomb.intermission() || table.round.decided()) {
             require(tick >= DEFUSED_AT - 2, "the bomb was defused at test tick " + tick + ", " + defusePhase(tick));
-            table.requireWinners(table.defenders(), "the defusal wins the round for the defenders");
+            int defending = table.bomb.defenders();
+            require(table.bomb.score(defending) == 1 && table.bomb.score(table.bomb.attackers()) == 0
+                            && table.bomb.roundNumber() == 1 && table.bomb.intermission(),
+                    "the defusal wins the round for the defenders: " + table.bomb.score(1) + ":" + table.bomb.score(2));
+            require(table.game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE && !table.round.decided()
+                    && table.round.truce(), "the match goes on after one round, in a new truce");
             require(plantedBombs(table.world).isEmpty(), "a defused bomb is taken away");
-            require(table.time.hasTime(), "the fuse had not run out");
             require(!table.game.isPlayerDead(attacker.getUuid()) && !table.game.isPlayerDead(defender.getUuid()),
                     "a defusal hurts nobody");
             table.finishFinalize();
@@ -1459,6 +2051,43 @@ public final class DemolitionGameTest implements FabricGameTest {
                 new BlockHitResult(topOf(pos), Direction.UP, pos, false)));
     }
 
+    /** The bodies lying around the table. / 牌桌周围的尸体。 */
+    private static List<PlayerBodyEntity> bodies(Round table) {
+        return table.world.getEntitiesByClass(PlayerBodyEntity.class, new Box(table.anchor).expand(32.0),
+                body -> !body.isRemoved());
+    }
+
+    /** Everything dropped in the world. / 世界中的所有掉落物。 */
+    private static List<? extends ItemEntity> items(ServerWorld world) {
+        return world.getEntitiesByType(EntityType.ITEM, item -> !item.isRemoved());
+    }
+
+    /**
+     * Moves everybody a few blocks off, each somewhere else, so that standing at a spawn point again is the next
+     * round's doing.
+     * 把所有人各自挪开几格，这样再次站在出生点上只能是下一回合所为。
+     */
+    private static void scatter(List<ServerPlayerEntity> players) {
+        for (int index = 0; index < players.size(); index++) {
+            ServerPlayerEntity player = players.get(index);
+            player.refreshPositionAndAngles(player.getX() + 1.5 + index, player.getY(), player.getZ() - 2.0, 0.0F, 0.0F);
+        }
+    }
+
+    /**
+     * Every member of {@code team} stands at {@code at}, facing {@code yaw}: where a round put them.
+     * {@code team} 队的每名成员都站在 {@code at}，朝向 {@code yaw}：即回合开始时把他们放到的位置。
+     */
+    private static void requireTeamAt(Round table, int team, Vec3d at, float yaw, String description) {
+        List<ServerPlayerEntity> members = table.team(team);
+        require(!members.isEmpty(), description + ": team " + team + " has members");
+        for (ServerPlayerEntity player : members) {
+            require(player.getPos().squaredDistanceTo(at) < EPSILON && Math.abs(player.getYaw() - yaw) < 0.001F,
+                    description + ": " + player.getName().getString() + " of team " + team + " stands at "
+                            + player.getPos() + " facing " + player.getYaw() + " instead of " + at + " facing " + yaw);
+        }
+    }
+
     private static String name(@Nullable Entity entity) {
         return entity == null ? "nobody" : entity.getName().getString();
     }
@@ -1574,6 +2203,14 @@ public final class DemolitionGameTest implements FabricGameTest {
         final BlockPos anchor;
         /** The bomb site of this table; a planted bomb stands on top of it. / 这张牌桌的安放点；安放后的炸弹立在它上面。 */
         final BlockPos site;
+        /**
+         * What Wathe's clock shows at the start of every round here: its reset time, as Wathe's own start sets it.
+         * 这里每个回合开始时 Wathe 时钟显示的时间：即它的重置时间，与 Wathe 自己的开局所设相同。
+         */
+        final int roundTime = DemolitionRules.DEFAULT_MINUTES * 60 * 20;
+        // The score the match should show, kept by {@link #requireRoundWon} and {@link #requireMatchWon}.
+        // 比赛应有的比分，由 {@link #requireRoundWon} 与 {@link #requireMatchWon} 维护。
+        private final int[] expectedScore = new int[DemolitionRules.TEAMS];
         private final RegistryWrapper.WrapperLookup lookup;
         private final NbtCompound previousGame = new NbtCompound();
         private final NbtCompound previousTime = new NbtCompound();
@@ -1622,8 +2259,11 @@ public final class DemolitionGameTest implements FabricGameTest {
             require(TeamFightService.isTeamFight(game)
                             && DemolitionService.isDemolition(game) == DemolitionService.MODE_ID.equals(modeId),
                     "the table plays " + modeId);
-            // Without time on Wathe's clock the first tick would end the round. / Wathe 计时器上没有时间的话，第一刻就会结束对局。
-            time.setTime(DemolitionRules.DEFAULT_MINUTES * 60 * 20);
+            // Without time on Wathe's clock the first tick would end the round; without a reset time the second round
+            // of a match would start with none.
+            // Wathe 计时器上没有时间的话，第一刻就会结束对局；没有重置时间的话，比赛的第二回合一开始就没有时间。
+            time.setResetTime(roundTime);
+            time.setTime(roundTime);
             map.readFromNbt(new NbtCompound(), lookup);
             settings.readFromNbt(new NbtCompound(), lookup);
             // Wathe kills a living player below the play area's floor. / Wathe 会杀死低于游玩区域底部的存活玩家。
@@ -1718,8 +2358,17 @@ public final class DemolitionGameTest implements FabricGameTest {
         void pastTruce() {
             tick(Math.max(0, round.truceTicks() - round.ticks()));
             tick(DemolitionRules.BOMB_CHECK_INTERVAL);
-            require(round.active() && !round.truce() && !round.decided()
+            require(round.active() && !round.truce() && undecided()
                     && game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE, "the truce is over and the round goes on");
+        }
+
+        /**
+         * Whether the round being played is still to be decided: a decided round is either the pause before the next
+         * one or, when it decided the match, the end of the game.
+         * 正在进行的回合是否仍未分出胜负：已分出胜负的回合要么进入下一回合前的间隔，要么（决出比赛时）结束整局游戏。
+         */
+        boolean undecided() {
+            return bomb.active() ? !round.decided() && !bomb.intermission() : !round.decided();
         }
 
         List<ServerPlayerEntity> team(int team) {
@@ -1758,17 +2407,107 @@ public final class DemolitionGameTest implements FabricGameTest {
                     "the carrier plants the bomb on the site");
         }
 
-        void requireWinners(List<ServerPlayerEntity> team, String description) {
-            require(round.decided() && game.getGameStatus() == GameWorldComponent.GameStatus.STOPPING,
-                    description + ": the round is not decided");
-            require(results.getPlayers().size() == round.teams().size() && winners(results).equals(uuids(team)),
-                    description + ": the round result names " + winners(results) + " instead of " + uuids(team));
+        // ---- the match / 比赛 ----
+
+        /**
+         * Plays the round out for {@code team}, bomb unplanted: past the truce, a living member of it kills everybody
+         * who still lives on the other side, and the next mode tick decides the round. What that decision has to look
+         * like is for {@link #requireRoundWon} or {@link #requireMatchWon} to say.
+         * 在炸弹未安放的情况下让 {@code team} 队赢下当前回合：非交战时间过后，由该队一名存活成员击杀对方所有仍存活的人，下一个模式刻
+         * 即判定该回合。判定结果应当是什么样子，由 {@link #requireRoundWon} 或 {@link #requireMatchWon} 检查。
+         */
+        void winRound(int team) {
+            require(!bomb.intermission() && !bomb.planted() && !round.decided(), "a round is being played, unplanted");
+            if (round.truce()) {
+                pastTruce();
+            }
+            ServerPlayerEntity killer = null;
+            for (ServerPlayerEntity player : team(team)) {
+                if (GameFunctions.isPlayerPlayingAndAlive(player)) {
+                    killer = player;
+                    break;
+                }
+            }
+            require(killer != null, "somebody of team " + team + " lives to win round " + bomb.roundNumber());
+            for (ServerPlayerEntity victim : team(DemolitionRules.defenders(team))) {
+                if (!game.isPlayerDead(victim.getUuid())) {
+                    kill(this, victim, killer);
+                }
+            }
+            tick(1);
         }
 
-        /** After {@code ON_FINISH_FINALIZE}: no round, nobody frozen, no bomb standing. / {@code ON_FINISH_FINALIZE} 之后：没有对局，无人被定身，没有立着的炸弹。 */
+        /**
+         * The round just decided went to {@code winner} ({@link DemolitionRules#DRAW}: to nobody) without deciding the
+         * match: it is counted, the game goes on, and the pause before the next round has just begun, in a truce of
+         * its own with the clock counting it down.
+         * 刚分出胜负的回合记给了 {@code winner}（{@link DemolitionRules#DRAW} 表示不记给任何一方），但尚未决出比赛：该回合已计分，
+         * 游戏继续进行，下一回合前的间隔刚刚开始，处于自己的非交战时间内，时钟为它倒计时。
+         */
+        void requireRoundWon(int winner, String description) {
+            if (winner >= 1 && winner <= expectedScore.length) {
+                expectedScore[winner - 1]++;
+            }
+            require(bomb.score(1) == expectedScore[0] && bomb.score(2) == expectedScore[1],
+                    description + ": the score is " + bomb.score(1) + ":" + bomb.score(2) + " instead of "
+                            + expectedScore[0] + ":" + expectedScore[1]);
+            require(bomb.active() && bomb.intermission()
+                            && bomb.intermissionTicks() == DemolitionRules.INTERMISSION_TICKS,
+                    description + ": the pause before the next round has not just begun, " + bomb.intermissionTicks()
+                            + " ticks left");
+            require(game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE && round.active() && !round.decided(),
+                    description + ": the game does not go on, it is " + game.getGameStatus());
+            require(round.truce() && round.ticks() == 0, description + ": the truce is not back, round tick " + round.ticks());
+            require(time.getTime() == DemolitionRules.INTERMISSION_TICKS,
+                    description + ": the clock does not count the pause down, it shows " + time.getTime());
+        }
+
+        /**
+         * The pause between two rounds, to its last tick: that tick begins the next round, in its truce, with the
+         * clock at the round's time again.
+         * 把两回合之间的间隔走到最后一刻：这一刻开始下一回合，处于其非交战时间内，时钟重新回到回合时间。
+         */
+        void throughIntermission() {
+            int number = bomb.roundNumber();
+            require(bomb.intermission(), "the match is between two rounds after round " + number);
+            tick(bomb.intermissionTicks());
+            require(!bomb.intermission() && bomb.roundNumber() == number + 1 && !bomb.planted() && bomb.bombPos() == null,
+                    "round " + (number + 1) + " begins when the pause runs out: round " + bomb.roundNumber());
+            require(game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE && round.active() && !round.decided()
+                            && round.truce() && round.ticks() == 0 && time.getTime() == roundTime,
+                    "round " + (number + 1) + " begins in its truce with the round's time on the clock: round tick "
+                            + round.ticks() + ", clock " + time.getTime());
+            require(bomb.score(1) == expectedScore[0] && bomb.score(2) == expectedScore[1],
+                    "the score is carried into round " + (number + 1) + ": " + bomb.score(1) + ":" + bomb.score(2));
+        }
+
+        /**
+         * The round just decided went to {@code winner} and decided the match for that team: no pause, the Wathe game
+         * stops with that team as its winners.
+         * 刚分出胜负的回合记给了 {@code winner}，并为该队决出了比赛：没有间隔，Wathe 游戏以该队为胜者停止。
+         */
+        void requireMatchWon(int winner, String description) {
+            expectedScore[winner - 1]++;
+            require(bomb.score(1) == expectedScore[0] && bomb.score(2) == expectedScore[1],
+                    description + ": the score is " + bomb.score(1) + ":" + bomb.score(2) + " instead of "
+                            + expectedScore[0] + ":" + expectedScore[1]);
+            require(!bomb.intermission(), description + ": a decided match has no next round to wait for");
+            requireWinners(team(winner), description);
+        }
+
+        void requireWinners(List<ServerPlayerEntity> team, String description) {
+            require(round.decided() && game.getGameStatus() == GameWorldComponent.GameStatus.STOPPING,
+                    description + ": the match is not decided");
+            require(results.getPlayers().size() == round.teams().size() && winners(results).equals(uuids(team)),
+                    description + ": the result names " + winners(results) + " instead of " + uuids(team));
+        }
+
+        /** After {@code ON_FINISH_FINALIZE}: no match, nobody frozen, no bomb standing. / {@code ON_FINISH_FINALIZE} 之后：没有比赛，无人被定身，没有立着的炸弹。 */
         void requireCleared() {
             require(!bomb.active() && bomb.attackers() == 0 && bomb.defenders() == 0 && !bomb.planted()
                     && bomb.bombPos() == null, "the demolition round is cleared");
+            require(bomb.roundNumber() == 0 && bomb.firstAttackers() == 0 && bomb.score(1) == 0 && bomb.score(2) == 0
+                    && !bomb.intermission() && bomb.intermissionTicks() == 0, "the match is cleared with it");
             require(!round.active() && round.teams().isEmpty(), "the teams are cleared");
             require(plantedBombs(world).isEmpty(), "no planted bomb is left standing");
             for (ServerPlayerEntity player : connected) {

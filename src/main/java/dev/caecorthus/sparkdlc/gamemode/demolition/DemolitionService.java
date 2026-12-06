@@ -22,7 +22,9 @@ import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ShouldDropOnDeath;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheEntities;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.block.Block;
@@ -95,9 +97,18 @@ import java.util.UUID;
  *     the team left alive the camera is free. A spectator who was in no team is not touched.</li>
  *     <li><b>Voice</b>: the teams of this mode have voice channels ({@code TeamFightService.TeamVoice}); the plain
  *     team fight has none.</li>
- *     <li><b>End</b> ({@link DemolitionRules#winner}): the blast (attackers win; a blast through the attack core at
- *     the bomb, caused by nobody, so it spares no side), the defusal (defenders win), a side with nobody alive, or
- *     the time running out before a plant (defenders win).</li>
+ *     <li><b>End of a round</b> ({@link DemolitionRules#winner}): the blast (attackers win; a blast through the
+ *     attack core at the bomb, caused by nobody, so it spares no side), the defusal (defenders win), a side with
+ *     nobody alive, or the time running out before a plant (defenders win).</li>
+ *     <li><b>Match</b> (owner 2026-12-06): one Wathe game is a match of at most
+ *     {@link DemolitionRules#TOTAL_ROUNDS} rounds. A decided round is counted for its winner ({@link #endRound}) and
+ *     the match is over once one team cannot be caught any more ({@link DemolitionRules#matchWinner}; level after
+ *     the last round is a draw): only that ends the Wathe game. Otherwise the match pauses for
+ *     {@link DemolitionRules#INTERMISSION_TICKS}, in the truce again so that nobody is hurt, and the next round
+ *     begins ({@link #startNextRound}): the fallen live again, everyone is whole and gets a new kit
+ *     ({@code TeamFightService.restartRound}), bomb, bodies and dropped items of the last round are gone, the clock
+ *     is the round's again. After {@link DemolitionRules#HALF_ROUNDS} rounds the sides switch, and each team starts
+ *     where the side it now plays does. The map itself is not reset between rounds.</li>
  * </ul>
  * 爆破模式 {@code sparkdlc:demolition}（所有者 2026-12-06），建立在团队战之上：干员、配装、商店、关闭友伤与开局的非交战时间都沿用
  * {@link TeamFightService}，且恰好两支队伍。本模式增加的内容：
@@ -121,8 +132,14 @@ import java.util.UUID;
  *     （{@link #holdsCamera}）。按住本能键时，这样的旁观者只看到己方存活的队友，看不到其他任何人（{@link #watchesOnlyTeam}）。
  *     己方无人存活时视角恢复自由。从未属于任何队伍的旁观者不受影响。</li>
  *     <li><b>语音</b>：本模式的队伍有语音频道（{@code TeamFightService.TeamVoice}）；普通团队战没有。</li>
- *     <li><b>结束</b>（{@link DemolitionRules#winner}）：爆炸（进攻方获胜；爆炸经由攻击核心在炸弹处发生，不归属任何人，因此不分
- *     敌我）、拆除（防守方获胜）、一方无人存活，或安放之前时间耗尽（防守方获胜）。</li>
+ *     <li><b>回合结束</b>（{@link DemolitionRules#winner}）：爆炸（进攻方获胜；爆炸经由攻击核心在炸弹处发生，不归属任何人，
+ *     因此不分敌我）、拆除（防守方获胜）、一方无人存活，或安放之前时间耗尽（防守方获胜）。</li>
+ *     <li><b>比赛</b>（所有者 2026-12-06）：一局 Wathe 游戏就是一场至多 {@link DemolitionRules#TOTAL_ROUNDS} 回合的比赛。分出
+ *     胜负的回合记给胜者（{@link #endRound}），一旦某队已无法被追上，比赛即结束（{@link DemolitionRules#matchWinner}；最后一
+ *     回合后比分持平则为平局）：只有这时才结束 Wathe 游戏。否则比赛暂停 {@link DemolitionRules#INTERMISSION_TICKS}（重新进入
+ *     非交战时间，因此无人会受伤），随后开始下一回合（{@link #startNextRound}）：阵亡者复活，所有人恢复完好并领取新装备
+ *     （{@code TeamFightService.restartRound}），上一回合的炸弹、尸体与掉落物清除，时钟重新成为回合时钟。
+ *     {@link DemolitionRules#HALF_ROUNDS} 回合后攻守互换，各队在其当前所属一方的出生点开局。回合之间不重置地图本身。</li>
  * </ul>
  */
 public final class DemolitionService {
@@ -167,6 +184,18 @@ public final class DemolitionService {
     // Server thread only. / 仅服务端线程访问。
     private static final Map<UUID, Watch> WATCHES = new HashMap<>();
 
+    /**
+     * Where a team member stood when the match began: the place of every later round on a map without usable team
+     * spawn points. Not saved; after a restart such a map leaves everyone where they are.
+     * 一名队伍成员在比赛开始时所站的位置：在没有可用队伍出生点的地图上，此后每个回合都回到这里。不存盘；重启之后，这样的地图
+     * 让所有人留在原地。
+     */
+    private record Start(RegistryKey<World> world, Vec3d pos, float yaw, float pitch) {
+    }
+
+    // Server thread only. / 仅服务端线程访问。
+    private static final Map<UUID, Start> STARTS = new HashMap<>();
+
     private DemolitionService() {
     }
 
@@ -202,6 +231,7 @@ public final class DemolitionService {
             PLANTINGS.clear();
             FROZEN.clear();
             WATCHES.clear();
+            STARTS.clear();
         });
     }
 
@@ -218,13 +248,43 @@ public final class DemolitionService {
     static void begin(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
         TeamFightService.begin(world, game, players, DemolitionRules.TEAMS);
         int attackers = DemolitionRules.attackers(TeamFightMapComponent.KEY.get(world).attackers());
-        DemolitionRoundComponent.KEY.get(world).begin(attackers);
+        DemolitionRoundComponent bomb = DemolitionRoundComponent.KEY.get(world);
+        bomb.begin(attackers);
 
         TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(world);
-        int truceSeconds = DemolitionRules.TRUCE_TICKS / 20;
+        STARTS.values().removeIf(start -> start.world() == world.getRegistryKey());
         for (ServerPlayerEntity player : players) {
+            if (round.teamOf(player) != 0) {
+                STARTS.put(player.getUuid(), new Start(world.getRegistryKey(), player.getPos(), player.getYaw(),
+                        player.getPitch()));
+            }
+        }
+        tellSides(world, round, bomb);
+        TeamFightService.announce(world, Text.translatable("message.sparkdlc.demolition.match.brief",
+                DemolitionRules.TOTAL_ROUNDS, DemolitionRules.WIN_ROUNDS, DemolitionRules.HALF_ROUNDS)
+                .formatted(Formatting.YELLOW));
+    }
+
+    // The start of a round, to every team member: the side as a title. The first round explains the mode in chat; a
+    // later one names the round and the score, and the round after the switch says that the sides changed.
+    // 回合开始时发给每名队伍成员：以标题显示攻守。第一回合在聊天栏说明模式；之后的回合给出回合数与比分，换边后的那一回合还会
+    // 说明攻守已互换。
+    private static void tellSides(ServerWorld world, TeamFightRoundComponent round, DemolitionRoundComponent bomb) {
+        int attackers = bomb.attackers();
+        int number = bomb.roundNumber();
+        boolean first = number <= 1;
+        boolean switched = number == DemolitionRules.HALF_ROUNDS + 1;
+        int truceSeconds = DemolitionRules.TRUCE_TICKS / 20;
+        Text score = Text.translatable("message.sparkdlc.demolition.round", number, DemolitionRules.TOTAL_ROUNDS,
+                bomb.score(1), bomb.score(2));
+        Text scoreLine = score.copy().formatted(Formatting.YELLOW);
+        for (ServerPlayerEntity player : world.getPlayers()) {
             int team = round.teamOf(player);
             if (team == 0) {
+                // Somebody watching who is in no team still reads the score. / 不属于任何队伍的观战者同样能看到比分。
+                if (!first) {
+                    player.sendMessage(scoreLine, false);
+                }
                 continue;
             }
             // After the team fight's own title, which this one replaces: the side says more than the team number.
@@ -234,22 +294,35 @@ public final class DemolitionService {
                     Text.translatable(attacks ? "message.sparkdlc.demolition.attackers"
                             : "message.sparkdlc.demolition.defenders", team)
                             .formatted(attacks ? Formatting.RED : Formatting.AQUA),
-                    Text.translatable(attacks ? "message.sparkdlc.demolition.attackers.goal"
-                            : "message.sparkdlc.demolition.defenders.goal"));
-            player.sendMessage(Text.translatable(attacks ? "message.sparkdlc.demolition.attackers.brief"
-                            : "message.sparkdlc.demolition.defenders.brief", truceSeconds,
-                    DemolitionRules.FUSE_TICKS / 20, DemolitionRules.DEFUSE_TICKS / 20,
-                    DemolitionRules.PLANT_TICKS / 20)
-                    .formatted(Formatting.GREEN), false);
+                    first ? Text.translatable(attacks ? "message.sparkdlc.demolition.attackers.goal"
+                            : "message.sparkdlc.demolition.defenders.goal") : score);
+            if (first) {
+                player.sendMessage(Text.translatable(attacks ? "message.sparkdlc.demolition.attackers.brief"
+                                : "message.sparkdlc.demolition.defenders.brief", truceSeconds,
+                        DemolitionRules.FUSE_TICKS / 20, DemolitionRules.DEFUSE_TICKS / 20,
+                        DemolitionRules.PLANT_TICKS / 20)
+                        .formatted(Formatting.GREEN), false);
+                continue;
+            }
+            player.sendMessage(scoreLine, false);
+            if (switched) {
+                player.sendMessage(Text.translatable(attacks ? "message.sparkdlc.demolition.switched.attackers"
+                        : "message.sparkdlc.demolition.switched.defenders")
+                        .formatted(attacks ? Formatting.RED : Formatting.AQUA), false);
+            }
         }
     }
 
     static void tick(ServerWorld world, GameWorldComponent game) {
+        DemolitionRoundComponent bomb = DemolitionRoundComponent.KEY.get(world);
+        if (bomb.intermission()) {
+            tickIntermission(world, game, bomb);
+            return;
+        }
         TeamFightRoundComponent round = TeamFightService.tickRound(world, game);
         if (round == null) {
             return;
         }
-        DemolitionRoundComponent bomb = DemolitionRoundComponent.KEY.get(world);
         if (!bomb.active()) {
             return;
         }
@@ -281,11 +354,11 @@ public final class DemolitionService {
             return;
         }
         if (winner == DemolitionRules.DRAW) {
-            finish(world, round, winner, "message.sparkdlc.team_fight.draw");
+            endRound(world, round, bomb, winner, "message.sparkdlc.team_fight.draw");
         } else if (winner == attackers) {
-            finish(world, round, winner, "message.sparkdlc.demolition.win.defenders_dead");
+            endRound(world, round, bomb, winner, "message.sparkdlc.demolition.win.defenders_dead");
         } else {
-            finish(world, round, winner, aliveOf(alive, attackers) == 0
+            endRound(world, round, bomb, winner, aliveOf(alive, attackers) == 0
                     ? "message.sparkdlc.demolition.win.attackers_dead" : "message.sparkdlc.demolition.win.time_up");
         }
     }
@@ -294,13 +367,112 @@ public final class DemolitionService {
         return team >= 1 && team <= alive.length ? alive[team - 1] : 0;
     }
 
-    private static void finish(ServerWorld world, TeamFightRoundComponent round, int winner, String key) {
+    /**
+     * The round being played is decided: {@code winner} is a team, or {@link DemolitionRules#DRAW} for a round nobody
+     * gets; {@code key} says how. The round is counted, and then either the match is over
+     * ({@link DemolitionRules#matchWinner}), which ends the Wathe game through {@code TeamFightService.finish}, or the
+     * pause before the next round begins: the truce is back at once, so nobody is hurt between two rounds, and the
+     * clock counts the pause down.
+     * 正在进行的回合已分出胜负：{@code winner} 为队伍编号，无人赢下该回合时为 {@link DemolitionRules#DRAW}；{@code key} 说明
+     * 胜负方式。该回合计入比分，随后要么比赛结束（{@link DemolitionRules#matchWinner}），经由 {@code TeamFightService.finish}
+     * 结束 Wathe 游戏；要么进入下一回合前的间隔：立即回到非交战时间，因此两回合之间无人会受伤，时钟为这段间隔倒计时。
+     */
+    private static void endRound(ServerWorld world, TeamFightRoundComponent round, DemolitionRoundComponent bomb,
+                                 int winner, String key) {
         DEFUSALS.values().removeIf(defusal -> defusal.world() == world.getRegistryKey());
         forgetPlantings(world);
         releaseSpectators(world);
-        TeamFightService.finish(world, round, winner, winner > 0
+        Text result = winner > 0
                 ? Text.translatable(key, winner).formatted(Formatting.GOLD)
-                : Text.translatable(key).formatted(Formatting.GRAY));
+                : Text.translatable(key).formatted(Formatting.GRAY);
+        bomb.winRound(winner);
+        int first = bomb.score(1);
+        int second = bomb.score(2);
+        int match = DemolitionRules.matchWinner(first, second, bomb.roundNumber());
+        if (match != DemolitionRules.UNDECIDED) {
+            TeamFightService.announce(world, result);
+            TeamFightService.finish(world, round, match, match > 0
+                    ? Text.translatable("message.sparkdlc.demolition.match.win", match, bomb.score(match),
+                            bomb.score(DemolitionRules.defenders(match))).formatted(Formatting.GOLD)
+                    : Text.translatable("message.sparkdlc.demolition.match.draw", first, second)
+                            .formatted(Formatting.GRAY));
+            return;
+        }
+        bomb.beginIntermission(DemolitionRules.INTERMISSION_TICKS);
+        round.restart();
+        GameTimeComponent.KEY.get(world).setTime(DemolitionRules.INTERMISSION_TICKS);
+        Text score = Text.translatable("message.sparkdlc.demolition.score", first, second)
+                .formatted(Formatting.YELLOW);
+        TeamFightService.announce(world, result);
+        TeamFightService.announce(world, score);
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            TeamFightService.title(player, result, score);
+        }
+    }
+
+    // One tick of the pause between two rounds; the round itself does not tick, so its truce does not run down.
+    // 两回合间隔的一刻；回合本身不计时，因此其非交战时间不会流逝。
+    private static void tickIntermission(ServerWorld world, GameWorldComponent game, DemolitionRoundComponent bomb) {
+        TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(world);
+        if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE || !round.active() || round.decided()) {
+            return;
+        }
+        if (bomb.tickIntermission()) {
+            startNextRound(world, game, round, bomb);
+        } else if (bomb.intermissionTicks() % 20 == 0) {
+            Text left = Text.translatable("message.sparkdlc.demolition.next_round", bomb.intermissionTicks() / 20)
+                    .formatted(Formatting.YELLOW);
+            for (ServerPlayerEntity player : world.getPlayers()) {
+                player.sendMessage(left, true);
+            }
+        }
+    }
+
+    /**
+     * The pause is over: the next round of the match. What the last round left on the field is removed (the planted
+     * bomb, bodies, dropped items, as Wathe's own reset removes them), every team member lives again, is whole and
+     * gets a new kit in a new truce ({@code TeamFightService.restartRound}), each team stands at the spawn point of
+     * the side it plays now, the clock is the round's again and a bomb goes to an attacker.
+     * 间隔结束：比赛的下一回合。清除上一回合留在场上的东西（已安放的炸弹、尸体、掉落物，与 Wathe 自己的重置所清除的相同），
+     * 每名队伍成员复活、恢复完好，并在新的非交战时间里领取新装备（{@code TeamFightService.restartRound}），各队站到其当前所属
+     * 一方的出生点，时钟重新成为回合时钟，炸弹交给一名进攻方。
+     */
+    private static void startNextRound(ServerWorld world, GameWorldComponent game, TeamFightRoundComponent round,
+                                       DemolitionRoundComponent bomb) {
+        bomb.nextRound();
+        for (PlantedBombEntity entity : plantedBombs(world)) {
+            entity.discard();
+        }
+        for (PlayerBodyEntity body : world.getEntitiesByType(WatheEntities.PLAYER_BODY, Entity::isAlive)) {
+            body.discard();
+        }
+        for (ItemEntity item : world.getEntitiesByType(EntityType.ITEM, Entity::isAlive)) {
+            item.discard();
+        }
+
+        List<ServerPlayerEntity> members = TeamFightService.restartRound(world, game);
+        // The spawn points belong to the sides: the attackers start where the first attackers did.
+        // 出生点属于攻守双方：进攻方在最初的进攻方出生的地方开局。
+        List<TeamFightMapComponent.SpawnPoint> spawns = TeamFightService.teamSpawnPoints(world, DemolitionRules.TEAMS);
+        int attackersPoint = bomb.firstAttackers();
+        int defendersPoint = DemolitionRules.defenders(attackersPoint);
+        for (ServerPlayerEntity player : members) {
+            // Every round hands the bomb out anew. / 每个回合都重新发放炸弹。
+            takeBomb(player);
+            if (!spawns.isEmpty()) {
+                TeamFightMapComponent.SpawnPoint point = spawns.get(
+                        (round.teamOf(player) == bomb.attackers() ? attackersPoint : defendersPoint) - 1);
+                player.teleport(world, point.x(), point.y(), point.z(), point.yaw(), point.pitch());
+                continue;
+            }
+            Start start = STARTS.get(player.getUuid());
+            if (start != null && start.world() == world.getRegistryKey()) {
+                player.teleport(world, start.pos().x, start.pos().y, start.pos().z, start.yaw(), start.pitch());
+            }
+        }
+        GameTimeComponent.KEY.get(world).reset();
+        ensureBomb(world, game, round, bomb);
+        tellSides(world, round, bomb);
     }
 
     private static void afterRound(World world, GameWorldComponent game) {
@@ -315,6 +487,7 @@ public final class DemolitionService {
         DEFUSALS.values().removeIf(defusal -> defusal.world() == world.getRegistryKey());
         forgetPlantings(serverWorld);
         releaseSpectators(serverWorld);
+        STARTS.values().removeIf(start -> start.world() == world.getRegistryKey());
         if (FROZEN.remove(world.getRegistryKey()) || was) {
             for (ServerPlayerEntity player : serverWorld.getPlayers()) {
                 setFrozen(player, false);
@@ -475,7 +648,7 @@ public final class DemolitionService {
         return nearest;
     }
 
-    // The round is decided or over: nobody is held any more. A camera still on a teammate stays there until its
+    // The round is decided or the match over: nobody is held any more. A camera still on a teammate stays there until its
     // owner lets go with the sneak key, or Wathe's reset takes everyone out of spectator mode.
     // 对局已分胜负或已结束：不再固定任何人。仍在队友身上的视角会保持到其主人按潜行键松开，或 Wathe 的重置让所有人退出旁观模式。
     private static void releaseSpectators(ServerWorld world) {
@@ -607,7 +780,7 @@ public final class DemolitionService {
     private static @Nullable String plantRefusal(PlayerEntity player, World world, BlockPos clicked, Direction side) {
         DemolitionRoundComponent bomb = DemolitionRoundComponent.KEY.get(world);
         TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(world);
-        if (!bomb.active() || bomb.planted() || !round.active() || round.decided()
+        if (!bomb.active() || bomb.planted() || bomb.intermission() || !round.active() || round.decided()
                 || GameWorldComponent.KEY.get(world).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
                 || round.teamOf(player) != bomb.attackers() || !GameFunctions.isPlayerPlayingAndAlive(player)) {
             return SILENT;
@@ -806,7 +979,8 @@ public final class DemolitionService {
         ServerWorld world = player.getServerWorld();
         DemolitionRoundComponent bomb = DemolitionRoundComponent.KEY.get(world);
         TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(world);
-        if (!bomb.planted() || round.decided() || !mayDefuse(player, round, bomb) || !isPlantedBomb(entity)) {
+        if (!bomb.planted() || bomb.intermission() || round.decided() || !mayDefuse(player, round, bomb)
+                || !isPlantedBomb(entity)) {
             return;
         }
         int now = world.getServer().getTicks();
@@ -823,7 +997,7 @@ public final class DemolitionService {
                 && player.squaredDistanceTo(pos) <= DemolitionRules.DEFUSE_REACH * DemolitionRules.DEFUSE_REACH;
     }
 
-    // True when the bomb was defused and the round is over. / 炸弹已被拆除、对局已结束时返回 true。
+    // True when the bomb was defused and the round is decided. / 炸弹已被拆除、回合已分出胜负时返回 true。
     private static boolean tickDefusals(ServerWorld world, TeamFightRoundComponent round,
                                         DemolitionRoundComponent bomb) {
         if (DEFUSALS.isEmpty()) {
@@ -880,7 +1054,7 @@ public final class DemolitionService {
         }
         TeamFightService.announce(world, Text.translatable("message.sparkdlc.demolition.defused.chat",
                 player.getDisplayName()).formatted(Formatting.AQUA));
-        finish(world, round, bomb.defenders(), "message.sparkdlc.demolition.win.defused");
+        endRound(world, round, bomb, bomb.defenders(), "message.sparkdlc.demolition.win.defused");
     }
 
     // ---- the blast ----
@@ -890,7 +1064,7 @@ public final class DemolitionService {
         if (pos != null) {
             blast(world, pos);
         }
-        finish(world, round, bomb.attackers(), "message.sparkdlc.demolition.win.exploded");
+        endRound(world, round, bomb, bomb.attackers(), "message.sparkdlc.demolition.win.exploded");
     }
 
     // One blast through the attack core, like the M67's but larger and caused by nobody: no team is spared and no

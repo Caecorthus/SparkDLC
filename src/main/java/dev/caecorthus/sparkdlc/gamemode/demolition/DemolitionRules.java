@@ -5,7 +5,10 @@ package dev.caecorthus.sparkdlc.gamemode.demolition;
  * 爆破模式（{@link DemolitionService}）的数值与胜负规则。纯函数，不涉及对局状态。
  */
 public final class DemolitionRules {
-    /** A round's length when {@code /wathe:start} names none. / {@code /wathe:start} 未指定时的一局时长。 */
+    /**
+     * The length of one round of the match when {@code /wathe:start} names none.
+     * {@code /wathe:start} 未指定时，比赛中每一回合的时长。
+     */
     public static final int DEFAULT_MINUTES = 5;
     public static final int MIN_PLAYERS = 2;
     /** Attackers and defenders. / 进攻方与防守方。 */
@@ -62,6 +65,23 @@ public final class DemolitionRules {
     public static final int SPECTATOR_HIDE_PRIORITY = 1000;
     public static final int BOMB_COLOR = 0xFF5555;
 
+    /**
+     * The rounds of a match at most (owner 2026-12-06: 13 rounds in all, with a side switch). The match ends earlier
+     * once one team cannot be caught any more ({@link #matchWinner}), which is {@link #WIN_ROUNDS} wins at the latest.
+     * 一场比赛至多进行的回合数（所有者 2026-12-06：总共 13 个回合，并换边）。一旦某队已无法被追上，比赛即提前结束
+     * （{@link #matchWinner}），最迟在赢下 {@link #WIN_ROUNDS} 回合时。
+     */
+    public static final int TOTAL_ROUNDS = 13;
+    /** The wins no opponent can answer within {@link #TOTAL_ROUNDS}. / 在 {@link #TOTAL_ROUNDS} 回合内对手无法追平的胜场数。 */
+    public static final int WIN_ROUNDS = TOTAL_ROUNDS / 2 + 1;
+    /** The rounds played before the sides switch. / 换边之前进行的回合数。 */
+    public static final int HALF_ROUNDS = TOTAL_ROUNDS / 2;
+    /**
+     * The pause between two rounds: the result stays on screen, then everyone starts the next round.
+     * 两回合之间的间隔：结果留在屏幕上，随后所有人开始下一回合。
+     */
+    public static final int INTERMISSION_TICKS = 5 * 20;
+
     /** {@link #winner}: not decided yet. / {@link #winner}：尚未分出胜负。 */
     public static final int UNDECIDED = 0;
     /** {@link #winner}: nobody wins. / {@link #winner}：无人获胜。 */
@@ -111,6 +131,34 @@ public final class DemolitionRules {
             return attackers;
         }
         return timeUp ? defenders : UNDECIDED;
+    }
+
+    /**
+     * The team that attacks in {@code round} (from 1) of a match whose first round {@code firstAttackers} attacked:
+     * the same team for {@link #HALF_ROUNDS} rounds, the other one from then on.
+     * 在第一回合由 {@code firstAttackers} 进攻的比赛中，第 {@code round} 回合（从 1 起）的进攻队伍：前 {@link #HALF_ROUNDS}
+     * 回合为同一支队伍，此后为另一支。
+     */
+    public static int attackersOfRound(int firstAttackers, int round) {
+        return round <= HALF_ROUNDS ? firstAttackers : defenders(firstAttackers);
+    }
+
+    /**
+     * The match by the rounds won after {@code played} rounds: the team that the other cannot catch any more in the
+     * rounds left, {@link #DRAW} when every round is played and the score is level (a round both sides died in is
+     * nobody's), else {@link #UNDECIDED}.
+     * 进行了 {@code played} 回合后按胜场判定的比赛结果：在剩余回合内对手已无法追上的队伍；全部回合打完且比分持平时为
+     * {@link #DRAW}（双方同归于尽的回合不记给任何一方）；否则为 {@link #UNDECIDED}。
+     */
+    public static int matchWinner(int firstScore, int secondScore, int played) {
+        int left = Math.max(0, TOTAL_ROUNDS - played);
+        if (firstScore > secondScore + left) {
+            return 1;
+        }
+        if (secondScore > firstScore + left) {
+            return 2;
+        }
+        return left == 0 ? DRAW : UNDECIDED;
     }
 
     /** The plant done so far as a number of filled cells out of {@code cells}. / 已完成的安放进度，折合为 {@code cells} 格中填满的格数。 */

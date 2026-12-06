@@ -166,6 +166,18 @@ public final class TeamFightRoundComponent implements AutoSyncedComponent {
         return ticks;
     }
 
+    /**
+     * Server only: the same teams start over in a new truce, in the same game: the next round of a mode that plays
+     * several rounds in one Wathe game ({@code TeamFightService.restartRound}). Teams and kills stay.
+     * 仅服务端：同样的队伍在同一局游戏里以新的非交战时间重新开始：即在一局 Wathe 游戏内进行多个回合的模式的下一回合
+     * （{@code TeamFightService.restartRound}）。队伍与击杀数保留。
+     */
+    public void restart() {
+        truce = true;
+        ticks = 0;
+        KEY.sync(world);
+    }
+
     /** Server only. / 仅服务端。 */
     public void addKill(int team) {
         if (team >= 1 && team <= kills.length) {

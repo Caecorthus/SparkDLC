@@ -23,6 +23,8 @@ public final class TeamFightRules {
     public static final int SMOKE_ROUND_PRICE = 25;
     /** The most static ropes a loadout carries (owner 2026-12-05: "最多只能拿 4 条"). / 一份配装最多携带的静力绳数量（所有者 2026-12-05）。 */
     public static final int MAX_STATIC_ROPES = 4;
+    /** The most M67 grenades a loadout carries (owner 2026-12-05: "M67 给的上限是 4 个"). / 一份配装最多携带的 M67 手雷数量（所有者 2026-12-05）。 */
+    public static final int MAX_M67 = 4;
     /** Above the Pig God's 90, so the Operator's answer is the one that counts. / 高于猪神的 90，使干员的回答生效。 */
     public static final int INSTINCT_PRIORITY = 100;
     /** The outline of a teammate through instinct. / 本能中队友轮廓的颜色。 */

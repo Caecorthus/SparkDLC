@@ -29,7 +29,12 @@ public final class LoadoutPaint {
     static final String[] RETICLE = {"...###...", ".##.#.##.", ".#..#..#.", "#.......#", "###...###",
             "#.......#", ".#..#..#.", ".##.#.##.", "...###..."};
     static final String[] CHECK = {"......#", ".....#.", "#...#..", ".#.#...", "..#...."};
-    static final String[] ARROW_BACK = {"..#", ".#.", "#..", ".#.", "..#"};
+    /** A wrench, the Refit button's glyph, 7 x 7. 扳手，改装按钮的图形，7 × 7。 */
+    static final String[] WRENCH = {"....#.#", "....###", "...##..", "..##...", ".##....", "##.....", "#......"};
+    static final String[] RADIO = {"..###..", ".#...#.", "#.....#", "#.....#", "#.....#", ".#...#.", "..###.."};
+    static final String[] RADIO_DOT = {".#.", "###", ".#."};
+    static final String[] MINUS = {"#####"};
+    static final String[] PLUS = {"..#..", "..#..", "#####", "..#..", "..#.."};
 
     /** Interactive states. 交互状态。 */
     public enum State {
@@ -164,11 +169,6 @@ public final class LoadoutPaint {
         });
     }
 
-    /** The back arrow glyph, 3 x 5. 返回箭头图形，3 × 5。 */
-    public static void backArrow(DrawContext c, int x, int y, int color) {
-        InventoryCardPaint.batch(c, () -> InventoryCardPaint.bitmap(c, x, y, color, ARROW_BACK));
-    }
-
     /**
      * Footer button. The primary one (Confirm) is a filled cyan plate; the other a line box. HOT adds corner notches.
      * 页脚按钮。主按钮（确认）为青色实心底板，其他为线框。HOT 时加角点。
@@ -194,6 +194,87 @@ public final class LoadoutPaint {
                 c.fill(x + w, y - 1, x + w + 1, y, CYAN);
                 c.fill(x - 1, y + h, x, y + h + 1, CYAN);
                 c.fill(x + w, y + h, x + w + 1, y + h + 1, CYAN);
+            }
+        });
+    }
+
+    /**
+     * The Refit button: an accented line box (cyan-dark frame, a cyan bar on its left edge, a faint cyan tint) so it
+     * reads as an action apart from the footer pair; dotted when it cannot be used. The screen adds the wrench and
+     * label. 改装按钮：带强调的线框（深青色框、左缘青色条、淡青底色），与页脚两个按钮区分开；不可用时为点线框。扳手与文字由界面绘制。
+     */
+    public static void refitButton(DrawContext c, Rect b, State state) {
+        InventoryCardPaint.batch(c, () -> {
+            if (state == State.OFF) {
+                c.fill(b.x(), b.y(), b.right(), b.bottom(), BODY);
+                dottedRect(c, b.x(), b.y(), b.w(), b.h(), LINE_FAINT);
+                return;
+            }
+            boolean hot = state == State.HOT;
+            c.fill(b.x(), b.y(), b.right(), b.bottom(), InventoryCardPaint.mix(BODY, CYAN, hot ? 0.16 : 0.07));
+            rect(c, b.x(), b.y(), b.w(), b.h(), hot ? CYAN : CYAN_DK);
+            c.fill(b.x(), b.y(), b.x() + 2, b.bottom(), CYAN);
+        });
+    }
+
+    public static void wrench(DrawContext c, int x, int y, int color) {
+        InventoryCardPaint.batch(c, () -> InventoryCardPaint.bitmap(c, x, y, color, WRENCH));
+    }
+
+    /** A sub-heading's rule from {@code x0} to {@code x1}, centred on a text line at {@code y}. 小标题细线，与位于 y 的文字行居中对齐。 */
+    public static void subheadRule(DrawContext c, int x0, int x1, int y) {
+        if (x1 > x0) {
+            c.fill(x0, y + 4, x1, y + 5, LINE_FAINT);
+        }
+    }
+
+    // ---- gear page / 随身装备页 ----
+
+    /**
+     * A melee radio tile: tinted and framed in cyan when it is the weapon carried, softly tinted on hover, a faint
+     * frame otherwise; a radio ring at its top-left, filled when chosen.
+     * 近战单选卡片：为所携带武器时带底色与青色框，悬停时为淡底色，其余为浅框；左上角为单选圈，选中时实心。
+     */
+    public static void meleeTile(DrawContext c, Rect tile, State state) {
+        boolean chosen = state == State.CHOSEN;
+        boolean hot = state == State.HOT;
+        InventoryCardPaint.batch(c, () -> {
+            c.fill(tile.x(), tile.y(), tile.right(), tile.bottom(), chosen ? CHOSEN_FILL : BODY);
+            if (hot) {
+                c.fill(tile.x() + 1, tile.y() + 1, tile.right() - 1, tile.bottom() - 1, ROW_HOVER);
+            }
+            rect(c, tile.x(), tile.y(), tile.w(), tile.h(), chosen ? CYAN : hot ? LINE_DIM : LINE_FAINT);
+            int rx = tile.x() + RADIO_X;
+            int ry = tile.y() + RADIO_Y;
+            InventoryCardPaint.bitmap(c, rx, ry, chosen ? CYAN : hot ? LINE_DIM : LINE_FAINT, RADIO);
+            if (chosen) {
+                InventoryCardPaint.bitmap(c, rx + 2, ry + 2, CYAN, RADIO_DOT);
+            }
+        });
+    }
+
+    /**
+     * One − or + button of a stepper: a line box with its glyph; dotted and dim when the step would leave 1..max.
+     * 步进器的一个 − 或 + 按钮：带图形的线框；步进会超出 1..上限时为暗色点线框。
+     */
+    public static void stepButton(DrawContext c, Rect b, boolean plus, State state) {
+        InventoryCardPaint.batch(c, () -> {
+            c.fill(b.x(), b.y(), b.right(), b.bottom(), state == State.HOT ? InventoryCardPaint.mix(BODY, CYAN, 0.16)
+                    : BODY_DK);
+            int color = switch (state) {
+                case OFF -> OFF;
+                case HOT -> TEXT_HI;
+                default -> CYAN;
+            };
+            if (state == State.OFF) {
+                dottedRect(c, b.x(), b.y(), b.w(), b.h(), LINE_FAINT);
+            } else {
+                rect(c, b.x(), b.y(), b.w(), b.h(), state == State.HOT ? CYAN : LINE_DIM);
+            }
+            if (plus) {
+                InventoryCardPaint.bitmap(c, b.x() + (b.w() - 5) / 2, b.y() + (b.h() - 5) / 2, color, PLUS);
+            } else {
+                InventoryCardPaint.bitmap(c, b.x() + (b.w() - 5) / 2, b.y() + b.h() / 2, color, MINUS);
             }
         });
     }
@@ -252,8 +333,8 @@ public final class LoadoutPaint {
     // ---- wells / 物品井 ----
 
     /**
-     * An item well: dark square with crop marks; cyan marks when chosen or being edited, a dotted outline when off.
-     * 物品井：带裁切角标的深色方块；已选或正在编辑时角标为青色，不可用时为点线框。
+     * An item well: dark square with crop marks; cyan marks when chosen, a dotted outline when off.
+     * 物品井：带裁切角标的深色方块；已选时角标为青色，不可用时为点线框。
      */
     public static void well(DrawContext c, Rect well, State state) {
         InventoryCardPaint.batch(c, () -> {
@@ -294,21 +375,6 @@ public final class LoadoutPaint {
             c.fill(cx, well.bottom() - 5, cx + 1, well.bottom() - 1, LINE_FAINT);
             rect(c, well.x(), well.y(), well.w(), well.h(), LINE_FAINT);
             cropMarks(c, well.x(), well.y(), well.w(), well.h(), LINE_DIM);
-        });
-    }
-
-    /**
-     * An attachment slot cell behind its well: framed and tinted while it is being edited, softly tinted on hover,
-     * bare otherwise. 配件槽格（位于物品井之后）：正在编辑时带框与底色，悬停时为淡底色，其余情况不绘制。
-     */
-    public static void slotCell(DrawContext c, Rect cell, State state) {
-        if (state != State.CHOSEN && state != State.HOT) {
-            return;
-        }
-        boolean chosen = state == State.CHOSEN;
-        InventoryCardPaint.batch(c, () -> {
-            c.fill(cell.x(), cell.y(), cell.right(), cell.bottom(), chosen ? CHOSEN_FILL : ROW_HOVER);
-            rect(c, cell.x(), cell.y(), cell.w(), cell.h(), chosen ? CYAN_DK : LINE_FAINT);
         });
     }
 

@@ -4,8 +4,12 @@ import dev.caecorthus.sparkdlc.client.compat.tacz.TaczSharedKeys;
 import dev.caecorthus.sparkdlc.client.input.combo.KeyCombos;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,13 +22,13 @@ import java.lang.reflect.Method;
  * keys it presses the keys TACZ shares the way the mouse and keyboard handlers do and checks that every binding on
  * them is held and clicked once, that the unload and config keys are the key combinations Alt+R and Alt+T and are
  * shown as such, that a plain R is refused to the unload key and given to the reload key and Alt+R the other way
- * round, and that the hooks into TACZ's press dispatch and into its local crawl (no prone position on a static rope)
- * were merged into their classes.
+ * round, and that the hooks into TACZ's press dispatch, into its local crawl (no prone position on a static rope)
+ * and into its refit screen (the attachment list of a team fight refit) were merged into their classes.
  * 客户端审计中关于 TACZ Refabricated 的部分。只有审计的运行环境里有 TACZ 时才执行（{@code localRuntime} 上放一份 yarn 命名的
  * 副本；Loom 无法重映射它的 jar）；没有时审计会说明并继续。在 TACZ 默认按键下，它按鼠标与键盘处理器
  * 的方式按下 TACZ 共用的按键，检查这些按键上的每个绑定都被按住且只被点击一次，卸弹键和配置键是组合键 Alt+R 与 Alt+T 并且
- * 就这样显示，单按 R 不给卸弹键而给换弹键、Alt+R 则反过来，以及注入 TACZ 按下分发的钩子和注入其本地趴下逻辑的钩子（静力绳上
- * 不能趴下）都已合并进各自的类。
+ * 就这样显示，单按 R 不给卸弹键而给换弹键、Alt+R 则反过来，以及注入 TACZ 按下分发的钩子、注入其本地趴下逻辑的钩子（静力绳上
+ * 不能趴下）和注入其改枪界面的钩子（团队战改装的配件列表）都已合并进各自的类。
  */
 final class TaczCompatCheck {
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
@@ -84,8 +88,19 @@ final class TaczCompatCheck {
                 "the press gate was not merged into TACZ's GunInputHandler");
         expect(merged("com.tacz.guns.client.gameplay.LocalPlayerCrawl", "sparkdlc$noCrawlOnStaticRope"),
                 "the static rope's crawl refusal was not merged into TACZ's LocalPlayerCrawl");
+        expect(merged("com.tacz.guns.client.gui.GunRefitScreen", "sparkdlc$listCatalogAttachments"),
+                "the team fight refit's attachment list was not merged into TACZ's GunRefitScreen");
+        // The list is built from TACZ's own widgets, found by their constructors' parameter types: a TACZ that
+        // changed them would leave the refit screen with its inventory list, silently.
+        // 该列表由 TACZ 自己的控件构成，按构造器参数类型查找：若 TACZ 改动了它们，改枪界面会悄悄退回背包列表。
+        expect(refitScreen("isAvailable") == Boolean.TRUE, "the team fight refit cannot reach TACZ's refit screen");
+        expect(refitScreen("turnPageButton", 0, 0, true, (ButtonWidget.PressAction) button -> { }) != null,
+                "the team fight refit cannot build TACZ's turn-page button");
+        expect(refitScreen("attachmentSlot", 0, 0, new ItemStack(Items.STICK),
+                        new PlayerInventory(null), (ButtonWidget.PressAction) button -> { }) != null,
+                "the team fight refit cannot build TACZ's attachment slot");
         LOGGER.info("[SparkDLC client audit] TACZ Refabricated: shared keys press every binding, a plain R reloads, "
-                + "Alt+R unloads, the crawl refusal on a static rope is in place");
+                + "Alt+R unloads, the crawl refusal on a static rope and the team fight refit list are in place");
     }
 
     /** Whether a handler of one of the mod's mixins is in the TACZ class. / 本模组某个 mixin 的处理方法是否已在该 TACZ 类中。 */
@@ -99,6 +114,25 @@ final class TaczCompatCheck {
             throw new IllegalStateException("TACZ's class " + taczClass + " is gone", exception);
         }
         return merged;
+    }
+
+    /**
+     * Calls a static method of the refit's package-private handle class by name; the audit is no part of the mod.
+     * 按名称调用改装功能中包私有句柄类的静态方法；审计不属于模组本身。
+     */
+    private static Object refitScreen(String name, Object... arguments) {
+        try {
+            Class<?> type = Class.forName("dev.caecorthus.sparkdlc.client.gamemode.teamfight.refit.TaczRefitScreen");
+            for (Method method : type.getDeclaredMethods()) {
+                if (method.getName().equals(name) && method.getParameterCount() == arguments.length) {
+                    method.setAccessible(true);
+                    return method.invoke(null, arguments);
+                }
+            }
+            throw new IllegalStateException("TaczRefitScreen has no " + name);
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("TaczRefitScreen." + name + " failed", exception);
+        }
     }
 
     private static void heldAndClickedTogether(InputUtil.Key key, KeyBinding vanilla, KeyBinding tacz) {

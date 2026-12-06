@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gamemode.teamfight;
 import dev.caecorthus.sparkdlc.compat.tacz.TaczGuns;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorPiece;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
+import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSetEdit;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunChoice;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunSlot;
@@ -10,8 +11,8 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import net.minecraft.item.ArmorItem;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.IntFunction;
 
 /**
  * What a team fight loadout may contain, decided in one place for the server and the two screens (owner 2026-12-05):
@@ -66,15 +68,9 @@ public final class TeamFightLoadouts {
         return item instanceof ArmorItem armor && armor.getSlotType() == piece.slot();
     }
 
-    /** Every registered item that {@link #fits} the place, in registry order. / 所有 {@link #fits} 该位置的已注册物品，按注册表顺序。 */
-    public static List<Item> candidates(ArmorPiece piece) {
-        List<Item> items = new ArrayList<>();
-        for (Item item : Registries.ITEM) {
-            if (fits(piece, item)) {
-                items.add(item);
-            }
-        }
-        return items;
+    /** Whether {@code stack} may stand in {@code piece}; an empty stack never fits. / {@code stack} 能否放进 {@code piece}；空物品堆永远不行。 */
+    public static boolean fits(ArmorPiece piece, ItemStack stack) {
+        return !stack.isEmpty() && fits(piece, stack.getItem());
     }
 
     /**
@@ -125,9 +121,10 @@ public final class TeamFightLoadouts {
     /**
      * What of {@code wish} is granted: a primary that is a catalog gun and no pistol, a secondary that is a catalog
      * pistol, each with only the attachments the catalog lists for it in that slot, and an armor set that exists (else
-     * none). Gear needs no check beyond its mask and the static rope count, which the record itself bounds.
+     * none). Gear needs no check beyond its mask, the one melee weapon and the numbers of static ropes and grenades,
+     * all of which the record itself bounds.
      * {@code wish} 中被准许的部分：主武器须是目录中的非手枪枪械，副武器须是目录中的手枪，各自只保留目录为其该槽位列出的配件；护甲套须
-     * 存在（否则不选）。道具除掩码与静力绳数量外无需校验，而这两者由记录自身限制。
+     * 存在（否则不选）。道具除掩码、唯一的近战武器以及静力绳与手雷的数量外无需校验，而这些都由记录自身限制。
      */
     public static Loadout sanitize(Loadout wish, GunCatalog catalog, List<ArmorSet> armorSets) {
         return new Loadout(
@@ -135,6 +132,7 @@ public final class TeamFightLoadouts {
                 wish.secondary().flatMap(gun -> sanitize(gun, catalog, true)),
                 wish.gear(),
                 wish.staticRopes(),
+                wish.grenades(),
                 find(armorSets, wish.armorSet()) == null ? "" : wish.armorSet());
     }
 
@@ -202,31 +200,38 @@ public final class TeamFightLoadouts {
     }
 
     /**
-     * The armor sets an administrator may store out of what the editor sent: at most {@link ArmorSet#MAX_SETS}, a
-     * nameless set or a second one of a name (ignoring case) dropped, and every piece that does not {@link #fits} its
-     * place emptied.
-     * 从编辑界面发来的内容中得出管理员可以保存的护甲套：至多 {@link ArmorSet#MAX_SETS} 套，没有名称或名称重复（忽略大小写）的套被丢弃，
-     * 不 {@link #fits} 所在位置的部件被清空。
+     * The armor sets an administrator stores out of what the editor sent: at most {@link ArmorSet#MAX_SETS}, a
+     * nameless set or a second one of a name (ignoring case) dropped. Every piece is resolved on this side
+     * ({@link ArmorSetEdit}): kept from the stored set the edit names, emptied, or copied from the slot of the
+     * administrator's inventory that {@code inventory} answers for ({@link ArmorSetEdit#WORN_HEADSET} included). A
+     * piece that does not {@link #fits} its place is left empty.
+     * 从编辑界面发来的内容中得出管理员保存的护甲套：至多 {@link ArmorSet#MAX_SETS} 套，没有名称或名称重复（忽略大小写）的套被丢弃。
+     * 每个部件都在本端解析（{@link ArmorSetEdit}）：沿用该编辑所指的已保存护甲套、清空，或从 {@code inventory} 给出的管理员背包栏位
+     * （包括 {@link ArmorSetEdit#WORN_HEADSET}）复制。不 {@link #fits} 所在位置的部件留空。
      */
-    public static List<ArmorSet> sanitizeSets(List<ArmorSet> sent) {
+    public static List<ArmorSet> editSets(List<ArmorSet> stored, List<ArmorSetEdit> edits,
+            IntFunction<ItemStack> inventory) {
         List<ArmorSet> kept = new ArrayList<>();
         Set<String> names = new HashSet<>();
-        for (ArmorSet set : sent) {
+        for (ArmorSetEdit edit : edits) {
             if (kept.size() >= ArmorSet.MAX_SETS) {
                 break;
             }
+            ArmorSet set = ArmorSet.named(edit.name());
             if (set.name().isEmpty() || !names.add(set.name().toLowerCase(Locale.ROOT))) {
                 continue;
             }
-            ArmorSet checked = set;
+            @Nullable ArmorSet source = find(stored, edit.source());
             for (ArmorPiece piece : ArmorPiece.values()) {
-                Optional<Identifier> id = set.piece(piece);
-                if (id.isPresent() && !(Registries.ITEM.containsId(id.get())
-                        && fits(piece, Registries.ITEM.get(id.get())))) {
-                    checked = checked.with(piece, null);
+                int slot = edit.slot(piece);
+                ItemStack stack = slot == ArmorSetEdit.EMPTY ? ItemStack.EMPTY
+                        : slot == ArmorSetEdit.KEEP ? (source == null ? ItemStack.EMPTY : source.piece(piece))
+                        : inventory.apply(slot);
+                if (stack != null && fits(piece, stack)) {
+                    set = set.with(piece, stack);
                 }
             }
-            kept.add(checked);
+            kept.add(set);
         }
         return kept;
     }

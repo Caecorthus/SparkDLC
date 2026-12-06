@@ -10,7 +10,6 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorPiece;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GearItem;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog;
-import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunSlot;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.OpenArmorSetsS2CPayload;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.OpenLoadoutS2CPayload;
@@ -22,6 +21,9 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -39,13 +41,14 @@ import org.lwjgl.glfw.GLFW;
  * （{@code 'tf_armor*'}）。
  */
 enum TeamFightSnapshotScene {
-    /** The primary tab as the screen opens: the M4A1 with four attachments. / 界面打开时的主武器标签：装了四个配件的 M4A1。 */
+    /**
+     * The primary tab as the screen opens: the M4A1, its four attachments as a read-only list, and the Refit button.
+     * 界面打开时的主武器标签：M4A1、以只读列表呈现的四个配件，以及改装按钮。
+     */
     LOADOUT_PRIMARY("tf_loadout_primary"),
-    /** The scope slot of the primary clicked: its attachment list. / 点击主武器的瞄具槽：该槽的配件列表。 */
-    LOADOUT_ATTACHMENTS("tf_loadout_attachments"),
     /** The secondary tab: pistols only, so no filter chips. / 副武器标签：只有手枪，因此没有筛选标签。 */
     LOADOUT_SECONDARY("tf_loadout_secondary"),
-    /** The gear tab, two more items ticked by clicks. / 随身装备标签，再点击勾选两项。 */
+    /** The gear tab, two more items ticked by clicks; the static rope starts at four. / 随身装备标签，再点击勾选两项；静力绳从四条开始。 */
     LOADOUT_GEAR("tf_loadout_gear"),
     /** The armor tab, the long-named set picked by a click. / 护甲标签，点击选中名称很长的那一套。 */
     LOADOUT_ARMOR("tf_loadout_armor"),
@@ -55,7 +58,10 @@ enum TeamFightSnapshotScene {
     LOADOUT_EMPTY_ARMOR("tf_loadout_empty_armor"),
     /** The editor, the second set selected by a click. / 编辑界面，点击选中第二套。 */
     ARMOR_SETS("tf_armor_sets"),
-    /** The item picker of the first set's chest place, a search word typed. / 第一套胸部位置的物品选择器，已输入搜索词。 */
+    /**
+     * The piece picker of the first set's chest place: the chestplates the administrator holds or wears.
+     * 第一套胸部位置的部件选择器：管理员持有或穿戴的胸甲。
+     */
     ARMOR_PICKER("tf_armor_picker"),
     /** No sets yet. / 尚无任何套装。 */
     ARMOR_EMPTY("tf_armor_empty"),
@@ -76,8 +82,11 @@ enum TeamFightSnapshotScene {
     LOADOUT_PRIMARY_SHRUNK("tf_loadout_primary@3", LOADOUT_PRIMARY, 3, HudSnapshotRunDirectory.LANGUAGE),
     ARMOR_SETS_SHRUNK("tf_armor_sets@3", ARMOR_SETS, 3, HudSnapshotRunDirectory.LANGUAGE);
 
-    /** Typed into the picker's search box; matches ids, so it works in every language. / 输入选择器搜索框的词；按 id 匹配，各语言通用。 */
-    private static final String SEARCH_WORD = "iron";
+    // Where the picker scene puts chestplates into the local player's inventory: a hotbar slot, a main inventory
+    // slot and the worn chest slot. / 选择器场景把胸甲放进本地玩家背包的位置：一个快捷栏位、一个主背包栏位与穿戴中的胸部槽。
+    private static final int HOTBAR_SLOT = 2;
+    private static final int MAIN_SLOT = 14;
+    private static final int WORN_CHEST_SLOT = 38;
     /** The gear the gear scene ends with: the loadout's two and the two clicked. / 随身装备场景最终携带的装备：配装原有两项加点击的两项。 */
     private static final List<GearItem> CARRIED_GEAR = List.of(GearItem.KNIFE, GearItem.M67, GearItem.LOCKPICK,
             GearItem.STATIC_ROPE);
@@ -149,6 +158,7 @@ enum TeamFightSnapshotScene {
 
     /** A fresh screen for the scene, as the server's open payload would make it. / 该场景的新界面，与服务端打开数据包所创建的一样。 */
     Screen screen() {
+        stageInventory();
         return switch (staged()) {
             case LOADOUT_EMPTY, LOADOUT_EMPTY_ARMOR ->
                     new LoadoutScreen(new OpenLoadoutS2CPayload(GunCatalog.EMPTY, List.of(), Loadout.EMPTY));
@@ -161,20 +171,37 @@ enum TeamFightSnapshotScene {
     }
 
     /**
+     * The picker lists what the administrator holds, so its scene puts three chestplates into the local player's
+     * inventory, on the client only (the picture needs no server); every other scene empties those slots again.
+     * 选择器列出的是管理员持有的物品，因此该场景把三件胸甲放进本地玩家的背包，仅在客户端（拍图不需要服务端）；其他场景会把这些栏位
+     * 重新清空。
+     */
+    private void stageInventory() {
+        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        if (player == null) {
+            return;
+        }
+        boolean picker = staged() == ARMOR_PICKER;
+        ItemStack worn = new ItemStack(Items.NETHERITE_CHESTPLATE);
+        worn.setDamage(120);
+        player.getInventory().setStack(HOTBAR_SLOT, picker ? new ItemStack(Items.IRON_CHESTPLATE) : ItemStack.EMPTY);
+        player.getInventory().setStack(MAIN_SLOT, picker ? new ItemStack(Items.DIAMOND_CHESTPLATE) : ItemStack.EMPTY);
+        player.getInventory().setStack(WORN_CHEST_SLOT, picker ? worn : ItemStack.EMPTY);
+    }
+
+    /**
      * The scene's input on its open screen: left clicks in the middle of a layout rect, and typed characters. Nothing
      * here presses Confirm or Save, so no payload leaves the client.
      * 该场景在已打开界面上的输入：在布局矩形正中的左键点击，以及输入的字符。这里不会按下确认或保存，因此没有数据包离开客户端。
      */
     void drive(Screen screen) {
         switch (staged()) {
-            case LOADOUT_ATTACHMENTS -> click(screen, LoadoutLayout.slot(GunSlot.SCOPE.ordinal()));
             case LOADOUT_SECONDARY -> click(screen, LoadoutLayout.tab(LoadoutModel.Section.SECONDARY.ordinal()));
             case LOADOUT_GEAR -> {
                 click(screen, LoadoutLayout.tab(LoadoutModel.Section.GEAR.ordinal()));
-                // The gear list has one row per GearItem, in order, below no chips. / 随身装备列表按顺序每个 GearItem 一行，上方没有筛选标签。
-                LoadoutLayout.Rect viewport = LoadoutLayout.viewport(0);
-                click(screen, LoadoutLayout.row(viewport, GearItem.LOCKPICK.ordinal(), 0));
-                click(screen, LoadoutLayout.row(viewport, GearItem.STATIC_ROPE.ordinal(), 0));
+                // The tools are toggle rows below the melee tiles. / 工具是近战武器格下方的开关行。
+                click(screen, LoadoutLayout.toolRow(LoadoutModel.TOOLS.indexOf(GearItem.LOCKPICK)));
+                click(screen, LoadoutLayout.toolRow(LoadoutModel.TOOLS.indexOf(GearItem.STATIC_ROPE)));
             }
             case LOADOUT_ARMOR -> {
                 click(screen, LoadoutLayout.tab(LoadoutModel.Section.ARMOR.ordinal()));
@@ -183,11 +210,7 @@ enum TeamFightSnapshotScene {
             }
             case LOADOUT_EMPTY_ARMOR -> click(screen, LoadoutLayout.tab(LoadoutModel.Section.ARMOR.ordinal()));
             case ARMOR_SETS -> click(screen, ArmorSetLayout.listRow(1, 0));
-            case ARMOR_PICKER -> {
-                // Opening the picker focuses its search box. / 打开选择器时其搜索框获得焦点。
-                click(screen, ArmorSetLayout.placeRow(ArmorPiece.CHEST));
-                type(screen, SEARCH_WORD);
-            }
+            case ARMOR_PICKER -> click(screen, ArmorSetLayout.placeRow(ArmorPiece.CHEST));
             case ARMOR_INVALID -> {
                 // "+ New set" focuses the name box with the default name selected, so typing replaces it.
                 // 「+ 新建套装」让名称框获得焦点并全选默认名称，因此输入会替换它。
@@ -244,20 +267,16 @@ enum TeamFightSnapshotScene {
                             + " primary attachments");
                 }
             }
-            case LOADOUT_ATTACHMENTS -> {
-                if (model.editing() != GunSlot.SCOPE
-                        || model.entries().size() != TeamFightSnapshotData.PRIMARY_SCOPE_ROWS) {
-                    wrong.add("editing " + model.editing() + " with " + model.entries().size() + " rows");
-                }
-            }
             case LOADOUT_SECONDARY -> {
                 if (model.selectedGun(LoadoutModel.Section.SECONDARY) == null) {
                     wrong.add("no secondary gun");
                 }
             }
             case LOADOUT_GEAR -> {
-                if (!model.carriedGear().equals(CARRIED_GEAR)) {
-                    wrong.add("carried gear is " + model.carriedGear());
+                if (!model.carriedGear().equals(CARRIED_GEAR)
+                        || model.loadout().count(GearItem.STATIC_ROPE) != GearItem.STATIC_ROPE.maxCount()) {
+                    wrong.add("carried gear is " + model.carriedGear() + " with "
+                            + model.loadout().count(GearItem.STATIC_ROPE) + " static ropes");
                 }
             }
             case LOADOUT_ARMOR -> {
@@ -277,12 +296,11 @@ enum TeamFightSnapshotScene {
 
     private void armorNotStaged(ArmorSetModel model, List<String> wrong) {
         String state = model.size() + " set(s), selected " + model.selected() + ", picking " + model.picking()
-                + ", search '" + model.search() + "', names valid " + model.namesValid();
+                + ", names valid " + model.namesValid();
         boolean matches = switch (staged()) {
             case ARMOR_SETS -> model.size() == 3 && model.selected() == 1 && model.picking() == null
                     && model.namesValid();
-            case ARMOR_PICKER -> model.size() == 3 && model.selected() == 0 && model.picking() == ArmorPiece.CHEST
-                    && model.search().equals(SEARCH_WORD);
+            case ARMOR_PICKER -> model.size() == 3 && model.selected() == 0 && model.picking() == ArmorPiece.CHEST;
             case ARMOR_EMPTY -> model.size() == 0 && !model.hasSelection();
             case ARMOR_INVALID -> model.size() == 4 && model.selected() == 3 && model.picking() == null
                     && model.problem(0) == ArmorSetModel.NameProblem.DUPLICATE

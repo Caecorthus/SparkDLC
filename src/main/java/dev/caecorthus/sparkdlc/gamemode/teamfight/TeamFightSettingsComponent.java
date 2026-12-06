@@ -100,7 +100,7 @@ public final class TeamFightSettingsComponent implements Component {
         armorSets.clear();
         NbtList list = tag.getList(ARMOR_SETS_KEY, NbtElement.COMPOUND_TYPE);
         for (int i = 0; i < list.size(); i++) {
-            armorSets.add(ArmorSet.fromNbt(list.getCompound(i)));
+            armorSets.add(ArmorSet.fromNbt(list.getCompound(i), registryLookup));
         }
         healthModeForced = tag.getBoolean(HEALTH_MODE_FORCED_KEY);
     }
@@ -110,7 +110,7 @@ public final class TeamFightSettingsComponent implements Component {
         tag.putIntArray(PART_MAX_KEY, partMax.clone());
         NbtList list = new NbtList();
         for (ArmorSet set : armorSets) {
-            list.add(set.toNbt());
+            list.add(set.toNbt(registryLookup));
         }
         tag.put(ARMOR_SETS_KEY, list);
         tag.putBoolean(HEALTH_MODE_FORCED_KEY, healthModeForced);

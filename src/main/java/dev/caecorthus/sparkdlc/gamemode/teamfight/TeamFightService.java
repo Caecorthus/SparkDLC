@@ -5,12 +5,14 @@ import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
 import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
+import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSetEdit;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.OpenArmorSetsS2CPayload;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.OpenLoadoutS2CPayload;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.SaveArmorSetsC2SPayload;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.SaveLoadoutC2SPayload;
+import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.role.special.operator.OperatorRole;
@@ -30,6 +32,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
@@ -72,6 +76,8 @@ import java.util.UUID;
  *     role, which is the same for every team, so the team number is announced by this class.</li>
  * </ul>
  * Instinct: an Operator's key outlines living teammates in green and nothing else.
+ * Loadouts: {@code /sparkdlc:loadOut} stores what a player starts with ({@link #saveLoadout}); the attachments of its
+ * two guns are fitted in TACZ's own refit screen, on a gun lent for that ({@link TeamFightRefit}).
  * <p>
  * 团队战模式 {@code sparkdlc:team_fight}（所有者 2026-12-05）。所有玩家都是干员（{@link OperatorRole}），分属从 1 开始编号的队伍，
  * 启用部位血量系统，枪械来自 TACZ。一局的构成：
@@ -90,6 +96,8 @@ import java.util.UUID;
  *     否则平局。Wathe 的结算界面显示的是胜者的身份，而各队身份相同，因此队伍编号由本类另行公告。</li>
  * </ul>
  * 本能：干员按键只以绿色勾勒存活的队友，其他一概不显示。
+ * 配装：{@code /sparkdlc:loadOut} 保存玩家的开局装备（{@link #saveLoadout}）；两把枪的配件在 TACZ 自己的改枪界面里、在为此借出的
+ * 一把枪上装配（{@link TeamFightRefit}）。
  */
 public final class TeamFightService {
 
@@ -112,6 +120,7 @@ public final class TeamFightService {
         PayloadTypeRegistry.playC2S().register(SaveArmorSetsC2SPayload.ID, SaveArmorSetsC2SPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(SaveArmorSetsC2SPayload.ID, (payload, context) ->
                 saveArmorSets(context.player(), payload.armorSets()));
+        TeamFightRefit.register();
 
         SparkFactionApi.registerPlayerAffectPolicy(TeamFightService::canAffect);
         SparkFactionApi.registerInstinctPolicy(TeamFightService::instinctHighlight);
@@ -281,9 +290,10 @@ public final class TeamFightService {
                 continue;
             }
             PlayerShopComponent.KEY.get(player).setBalance(TeamFightRules.START_COINS);
-            // Wathe's letter belongs to the murder story and would only take a hotbar slot here.
-            // Wathe 的信件属于谋杀剧情，在这里只会占用一个快捷栏位。
-            player.getInventory().remove(stack -> stack.isOf(WatheItems.LETTER), -1,
+            // Wathe's letter and room key belong to the murder story and would only take hotbar slots here (owner
+            // 2026-12-05: no key at the start of a round).
+            // Wathe 的信件与房间钥匙属于谋杀剧情，在这里只会占用快捷栏位（所有者 2026-12-05：开局不发钥匙）。
+            player.getInventory().remove(stack -> stack.isOf(WatheItems.LETTER) || stack.isOf(WatheItems.KEY), -1,
                     player.playerScreenHandler.getCraftingInput());
             Loadout loadout = TeamFightLoadouts.orDefault(
                     TeamFightLoadoutComponent.KEY.get(player).loadout(), catalog, armorSets);
@@ -403,35 +413,66 @@ public final class TeamFightService {
      * 否则它是下一局的装备。
      */
     static void saveLoadout(ServerPlayerEntity player, Loadout wish) {
+        tellLoadoutStored(player, storeLoadout(player, wish));
+    }
+
+    /**
+     * {@link #saveLoadout} without its chat line, for a refit, which stores the loadout when it starts and again when
+     * it ends and tells the player once. True when the new kit was handed out at once.
+     * 不带聊天提示的 {@link #saveLoadout}，供改装使用：改装在开始与结束时各保存一次配装，只提示玩家一次。新装备已立即发放时返回 true。
+     */
+    static boolean storeLoadout(ServerPlayerEntity player, Loadout wish) {
         List<ArmorSet> armorSets = TeamFightSettingsComponent.get(player.server).armorSets();
         Loadout loadout = TeamFightLoadouts.sanitize(wish, TeamFightLoadouts.catalog(), armorSets);
         TeamFightLoadoutComponent.KEY.get(player).setLoadout(loadout);
-        TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(player.getWorld());
-        boolean now = round.active() && round.truce() && round.teamOf(player) != 0
-                && GameWorldComponent.KEY.get(player.getWorld()).getGameStatus()
-                == GameWorldComponent.GameStatus.ACTIVE
-                && GameFunctions.isPlayerPlayingAndAlive(player);
+        boolean now = fightsInTruce(player);
         if (now) {
+            // A kit item an open refit keeps aside is taken back with the rest, or it would come back as a second one.
+            // 进行中的改装暂存在一旁的装备物品要随其余装备一并收回，否则它之后会作为多出来的一件回到玩家手中。
+            TeamFightRefit.returnStash(player);
             TeamFightKit.strip(player);
             TeamFightKit.give(player, loadout, armorSets);
-            round.setIssuedArmor(player.getUuid(), loadout.armorSet());
+            TeamFightRoundComponent.KEY.get(player.getWorld()).setIssuedArmor(player.getUuid(), loadout.armorSet());
         }
-        player.sendMessage(Text.translatable(now ? "message.sparkdlc.team_fight.loadout_applied"
+        return now;
+    }
+
+    /** The chat line of a stored loadout. / 配装保存后的聊天提示。 */
+    static void tellLoadoutStored(ServerPlayerEntity player, boolean applied) {
+        player.sendMessage(Text.translatable(applied ? "message.sparkdlc.team_fight.loadout_applied"
                 : "message.sparkdlc.team_fight.loadout_saved").formatted(Formatting.GREEN), false);
     }
 
     /**
-     * Stores the armor sets an administrator sent ({@link TeamFightLoadouts#sanitizeSets}). The permission is asked
-     * again here: the command that opened the editor proves nothing about who sends this packet.
-     * 保存管理员发来的护甲套（{@link TeamFightLoadouts#sanitizeSets}）。这里会再次检查权限：打开编辑界面的命令并不能证明这个数据包
-     * 由谁发出。
+     * Whether {@code player} is a living Operator of a running round that is still in its truce: the time in which a
+     * stored loadout is handed out at once, and in which a gun may be refitted during a round.
+     * {@code player} 是否为进行中对局里存活的干员，且对局仍处于非交战时间：此时保存的配装会立即发放，对局中也只有此时可以改装枪械。
      */
-    static void saveArmorSets(ServerPlayerEntity player, List<ArmorSet> sent) {
+    static boolean fightsInTruce(ServerPlayerEntity player) {
+        TeamFightRoundComponent round = TeamFightRoundComponent.KEY.get(player.getWorld());
+        return round.active() && round.truce() && round.teamOf(player) != 0
+                && GameWorldComponent.KEY.get(player.getWorld()).getGameStatus()
+                == GameWorldComponent.GameStatus.ACTIVE
+                && GameFunctions.isPlayerPlayingAndAlive(player);
+    }
+
+    /**
+     * Stores the armor sets an administrator saved in the editor ({@link TeamFightLoadouts#editSets}): the pieces are
+     * copied here from the administrator's own inventory and headset slot, or kept from the stored sets. The
+     * permission is asked again here: the command that opened the editor proves nothing about who sends this packet.
+     * 保存管理员在编辑界面保存的护甲套（{@link TeamFightLoadouts#editSets}）：部件在这里从管理员自己的背包与耳机槽复制，或沿用已保存
+     * 的护甲套。这里会再次检查权限：打开编辑界面的命令并不能证明这个数据包由谁发出。
+     */
+    static void saveArmorSets(ServerPlayerEntity player, List<ArmorSetEdit> edits) {
         if (!SparkDlcPermissions.admin().test(player.getCommandSource())) {
             return;
         }
-        List<ArmorSet> kept = TeamFightLoadouts.sanitizeSets(sent);
-        TeamFightSettingsComponent.get(player.server).setArmorSets(kept);
+        TeamFightSettingsComponent settings = TeamFightSettingsComponent.get(player.server);
+        PlayerInventory inventory = player.getInventory();
+        List<ArmorSet> kept = TeamFightLoadouts.editSets(settings.armorSets(), edits,
+                slot -> slot == ArmorSetEdit.WORN_HEADSET ? HeadsetSlots.get(player)
+                        : slot >= 0 && slot < inventory.size() ? inventory.getStack(slot) : ItemStack.EMPTY);
+        settings.setArmorSets(kept);
         player.sendMessage(Text.translatable("message.sparkdlc.team_fight.armor_sets_saved", kept.size())
                 .formatted(Formatting.GREEN), false);
     }

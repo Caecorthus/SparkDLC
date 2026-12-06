@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.client.gamemode.teamfight.loadout.LoadoutModel.Ki
 import dev.caecorthus.sparkdlc.client.gamemode.teamfight.loadout.LoadoutModel.Section;
 import dev.caecorthus.sparkdlc.client.gamemode.teamfight.loadout.LoadoutModel.View;
 import dev.caecorthus.sparkdlc.client.gamemode.teamfight.loadout.LoadoutPaint.State;
+import dev.caecorthus.sparkdlc.client.gamemode.teamfight.refit.TeamFightRefitClient;
 import dev.caecorthus.sparkdlc.compat.tacz.TaczGuns;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorPiece;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
@@ -21,7 +22,6 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.OrderedText;
@@ -46,40 +46,58 @@ import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TacticalPalet
 /**
  * Client only. The team fight loadout screen ({@code /sparkdlc:loadOut}), a "tactical briefing sheet" in the team fight
  * blueprint palette. A left rail of four tabs (primary, secondary, gear, armor) sums up the whole kit at a glance; the
- * centre lists what the active tab can hold (guns with type filters, the attachments of one slot, the gear toggles, the
- * armor sets); the right pane details the choice (the gun with its ammunition and six attachment slots, the carried
- * gear, the pieces of the armor set). The player edits a local copy ({@link LoadoutModel}); Confirm (or Enter) sends one
- * {@code SaveLoadoutC2SPayload} and closes, Cancel or Esc closes without sending. The server checks the loadout again
- * and answers in chat. Gun and attachment icons come from {@code TaczGuns}, built once per gun, fitted gun or
- * attachment and cached here; a stack TACZ cannot build falls back to a dashed socket and the id's path. Geometry is
- * {@link LoadoutLayout}, shapes {@link LoadoutPaint}; all text uses {@code gui.sparkdlc.team_fight.loadout.*}.
+ * centre lists what the active tab can hold (guns with type filters, the armor sets) or, for gear, the melee weapons
+ * as one radio group (none or one, owner 2026-12-05) above the tool toggles, whose counted items have a 1..max
+ * stepper; the right pane details the choice (the gun with its ammunition, a read-only summary of its attachments and
+ * the Refit button, the carried gear, the pieces of the armor set). Attachments are fitted on TACZ's own refit screen
+ * (owner 2026-12-05): Refit hands the current loadout to {@code TeamFightRefitClient.request}, which saves it on the
+ * server, and closes; the server reopens this screen when the refit screen closes. The player edits a local copy
+ * ({@link LoadoutModel}) of their own loadout; Confirm (or Enter) sends one {@code SaveLoadoutC2SPayload} and closes,
+ * Cancel or Esc closes without sending. The server checks the loadout again and answers in chat. Gun and attachment
+ * icons come from {@code TaczGuns}, built once per gun, fitted gun or attachment and cached here; a stack TACZ cannot
+ * build falls back to a dashed socket and the id's path. Armor pieces are the administrators' uploaded stacks, drawn
+ * as they are (glint included) with the vanilla item tooltip. Geometry is {@link LoadoutLayout}, shapes
+ * {@link LoadoutPaint}; all text uses {@code gui.sparkdlc.team_fight.loadout.*}.
  * 仅客户端。团队战配装界面（{@code /sparkdlc:loadOut}），采用团队战蓝图配色的「战术简报单」。左栏四个标签（主武器、副武器、
- * 随身装备、护甲）一眼概括整套装备；中间列出当前标签可选的内容（带类型筛选的枪械、某一槽位的配件、随身装备开关、护甲套）；右侧
- * 展示所选内容的详情（枪械及其弹药与六个配件槽、已携带的随身装备、护甲套的各部件）。玩家编辑的是本地副本（{@link LoadoutModel}）；
- * 确认（或回车）发送一个 {@code SaveLoadoutC2SPayload} 并关闭，取消或 Esc 关闭且不发送。服务端会再次校验配装并在聊天栏答复。
- * 枪械与配件图标来自 {@code TaczGuns}，每把枪、每种改装组合、每个配件只构建一次并缓存在本界面；TACZ 无法构建的物品堆以虚线插座
- * 和 id 路径代替。几何见 {@link LoadoutLayout}，图形见 {@link LoadoutPaint}；所有文字使用
- * {@code gui.sparkdlc.team_fight.loadout.*}。
+ * 随身装备、护甲）一眼概括整套装备；中间列出当前标签可选的内容（带类型筛选的枪械、护甲套），随身装备页则把近战武器作为一个单选组
+ * （不带或一件，所有者 2026-12-05）放在工具开关之上，计数道具带 1..上限 的步进器；右侧展示所选内容的详情（枪械及其弹药、只读配件
+ * 摘要与改装按钮、已携带的随身装备、护甲套的各部件）。配件在 TACZ 自己的改装界面中安装（所有者 2026-12-05）：改装按钮把当前配装
+ * 交给 {@code TeamFightRefitClient.request}（由其在服务端保存）并关闭本界面；改装界面关闭后服务端会重新打开本界面。玩家编辑的是
+ * 自己配装的本地副本（{@link LoadoutModel}）；确认（或回车）发送一个 {@code SaveLoadoutC2SPayload} 并关闭，取消或 Esc 关闭且不
+ * 发送。服务端会再次校验配装并在聊天栏答复。枪械与配件图标来自 {@code TaczGuns}，每把枪、每种改装组合、每个配件只构建一次并缓存
+ * 在本界面；TACZ 无法构建的物品堆以虚线插座和 id 路径代替。护甲部件是管理员上传的物品堆，按原样绘制（含附魔光效）并显示原版物品
+ * 提示。几何见 {@link LoadoutLayout}，图形见 {@link LoadoutPaint}；所有文字使用 {@code gui.sparkdlc.team_fight.loadout.*}。
  */
 public final class LoadoutScreen extends Screen {
     static final String KEY = "gui.sparkdlc.team_fight.loadout.";
     private static final String ELLIPSIS = "…";
     private static final int TOOLTIP_Z = 400;
+    /** Lines after a tooltip's first wrap at this width. 提示框首行之后的各行按此宽度换行。 */
+    private static final int TIP_WRAP = 180;
     private static final Section[] SECTIONS = Section.values();
     private static final GunSlot[] SLOTS = GunSlot.values();
+    private static final List<GearItem> MELEE = LoadoutModel.MELEE;
+    private static final List<GearItem> TOOLS = LoadoutModel.TOOLS;
     private static final ArmorPiece[] PIECES = ArmorPiece.values();
 
     private final LoadoutModel model;
     private LoadoutLayout layout = LoadoutLayout.of(PANEL_W, PANEL_H);
     private final Map<GunChoice, ItemStack> gunIcons = new HashMap<>();
     private final Map<Identifier, ItemStack> attachmentIcons = new HashMap<>();
-    private final Map<Identifier, ItemStack> pieceIcons = new HashMap<>();
     private final Map<GearItem, ItemStack> gearIcons = new EnumMap<>(GearItem.class);
     /** This frame's tooltip lines; the last hovered element wins. 本帧的提示行；以最后悬停的元素为准。 */
     private final List<Text> tip = new ArrayList<>();
+    /**
+     * This frame's hovered armor piece, shown with its vanilla tooltip instead of {@link #tip}; whichever was set last
+     * wins. 本帧悬停的护甲部件，以原版物品提示代替 {@link #tip} 显示；以最后设置者为准。
+     */
+    private ItemStack tipStack = ItemStack.EMPTY;
     /** Panel-local mouse of this frame. 本帧的面板局部鼠标坐标。 */
     private double mouseX = -1;
     private double mouseY = -1;
+    /** Screen mouse of this frame, for the vanilla tooltip. 本帧的屏幕鼠标坐标，供原版提示使用。 */
+    private int screenMouseX;
+    private int screenMouseY;
     private boolean dragging;
     private double dragOffset;
 
@@ -129,8 +147,18 @@ public final class LoadoutScreen extends Screen {
                 key -> TaczGuns.isLoaded() ? TaczGuns.attachmentStack(key) : ItemStack.EMPTY);
     }
 
-    private ItemStack pieceIcon(Identifier id) {
-        return pieceIcons.computeIfAbsent(id, key -> Registries.ITEM.get(key).getDefaultStack());
+    /**
+     * The set's own stack for {@code piece} ({@link ItemStack#EMPTY} when empty), only drawn, so not copied the way
+     * {@link ArmorSet#piece} does for stacks that are handed out.
+     * 该套护甲 {@code piece} 位置自己的物品堆（空位置为 {@link ItemStack#EMPTY}）；只用于绘制，因此不像发放物品的
+     * {@link ArmorSet#piece} 那样复制。
+     */
+    private static ItemStack pieceStack(ArmorSet set, ArmorPiece piece) {
+        return set.pieces().get(piece.ordinal());
+    }
+
+    private static int pieceCount(ArmorSet set) {
+        return (int) set.pieces().stream().filter(stack -> !stack.isEmpty()).count();
     }
 
     private ItemStack gearIcon(GearItem item) {
@@ -147,10 +175,6 @@ public final class LoadoutScreen extends Screen {
 
     private Text attachmentName(Identifier id) {
         return nameOf(attachmentIcon(id), id);
-    }
-
-    private Text pieceName(Identifier id) {
-        return nameOf(pieceIcon(id), id);
     }
 
     /** A TACZ tab type; a pack's own type falls back to its capitalised name. TACZ 分类；枪包自定义分类回退为首字母大写的名称。 */
@@ -185,17 +209,9 @@ public final class LoadoutScreen extends Screen {
         return LoadoutLayout.chips(widths);
     }
 
-    private Rect backRect() {
-        // Arrow (3 px) and its gap before the label. / 箭头（3 像素）及其与标签的间距。
-        return LoadoutLayout.back(6 + textRenderer.getWidth(Text.translatable(KEY + "back")));
-    }
-
     private Rect viewport() {
-        return switch (model.view()) {
-            case GUNS -> LoadoutLayout.viewport(chipRows(chipRects(model.chips())));
-            case ATTACHMENTS -> LoadoutLayout.viewport(1);
-            case GEAR, ARMOR -> LoadoutLayout.viewport(0);
-        };
+        return model.view() == View.GUNS ? LoadoutLayout.viewport(chipRows(chipRects(model.chips())))
+                : LoadoutLayout.viewport(0);
     }
 
     private Rect confirmRect() {
@@ -224,7 +240,10 @@ public final class LoadoutScreen extends Screen {
         super.render(context, mouseX, mouseY, delta);
         this.mouseX = layout.localX(mouseX);
         this.mouseY = layout.localY(mouseY);
+        screenMouseX = mouseX;
+        screenMouseY = mouseY;
         tip.clear();
+        tipStack = ItemStack.EMPTY;
         clampScroll();
         MatrixStack matrices = context.getMatrices();
         matrices.push();
@@ -244,6 +263,12 @@ public final class LoadoutScreen extends Screen {
             renderTooltip(context);
         }
         matrices.pop();
+        // The vanilla item tooltip is drawn in screen space, unscaled, like any inventory's.
+        // 原版物品提示在屏幕坐标中绘制、不随面板缩放，与任何物品栏一致。
+        if (!tipStack.isEmpty() && client != null) {
+            context.drawTooltip(textRenderer, Screen.getTooltipFromItem(client, tipStack), tipStack.getTooltipData(),
+                    screenMouseX, screenMouseY);
+        }
     }
 
     private void renderTitle(DrawContext context) {
@@ -315,7 +340,7 @@ public final class LoadoutScreen extends Screen {
             return;
         }
         item(context, gearIcon(carried.getFirst()), well);
-        label(context, Text.translatable(KEY + "tab.gear.count", carried.size(), GearItem.values().length), textX,
+        label(context, Text.translatable(KEY + "tab.gear.count", carried.size(), LoadoutModel.maxCarried()), textX,
                 tab.y() + TAB_NAME_Y, width, TEXT, true);
         label(context, gearIcon(carried.getFirst()).getName(), textX, tab.y() + TAB_DETAIL_Y, width, MUTED, true);
         for (int index = 0; index < carried.size(); index++) {
@@ -336,21 +361,24 @@ public final class LoadoutScreen extends Screen {
                     : "tab.armor.none")), textX, tab.y() + TAB_DETAIL_Y, width, FAINT, true);
             return;
         }
-        List<Identifier> pieces = new ArrayList<>(PIECES.length);
+        List<ItemStack> pieces = new ArrayList<>(PIECES.length);
         for (ArmorPiece piece : PIECES) {
-            set.piece(piece).ifPresent(pieces::add);
+            ItemStack stack = pieceStack(set, piece);
+            if (!stack.isEmpty()) {
+                pieces.add(stack);
+            }
         }
         // The chest piece speaks for the set when there is one. / 有胸甲时以胸甲代表整套。
-        Identifier face = set.piece(ArmorPiece.CHEST).orElse(pieces.isEmpty() ? null : pieces.getFirst());
-        if (face != null) {
-            item(context, pieceIcon(face), well);
+        ItemStack chest = pieceStack(set, ArmorPiece.CHEST);
+        ItemStack face = !chest.isEmpty() ? chest : pieces.isEmpty() ? ItemStack.EMPTY : pieces.getFirst();
+        if (!face.isEmpty()) {
+            item(context, face, well);
         }
         label(context, Text.literal(set.name()), textX, tab.y() + TAB_NAME_Y, width, TEXT, true);
         label(context, Text.translatable(KEY + "pieces", pieces.size()), textX, tab.y() + TAB_DETAIL_Y, width, MUTED,
                 true);
         for (int index = 0; index < pieces.size(); index++) {
-            mini(context, pieceIcon(pieces.get(index)), tab.x() + TAB_STRIP_X + index * MINI_PITCH,
-                    tab.y() + TAB_STRIP_Y);
+            mini(context, pieces.get(index), tab.x() + TAB_STRIP_X + index * MINI_PITCH, tab.y() + TAB_STRIP_Y);
         }
     }
 
@@ -367,15 +395,9 @@ public final class LoadoutScreen extends Screen {
                 heading = Text.translatable(KEY + "list." + section.id());
                 count = Text.literal(Integer.toString(Math.max(0, entries.size() - 1)));
             }
-            case ATTACHMENTS -> {
-                GunSlot editing = model.editing();
-                heading = Text.translatable(KEY + "list.attachments", editing == null ? Text.empty()
-                        : slotName(editing));
-                count = Text.literal(Integer.toString(Math.max(0, entries.size() - 1)));
-            }
             case GEAR -> {
                 heading = Text.translatable(KEY + "list.gear");
-                count = Text.translatable(KEY + "count.of", model.carriedGear().size(), GearItem.values().length);
+                count = Text.translatable(KEY + "count.of", model.carriedGear().size(), LoadoutModel.maxCarried());
             }
             default -> {
                 heading = Text.translatable(KEY + "list.armor");
@@ -386,10 +408,12 @@ public final class LoadoutScreen extends Screen {
         text(context, count, LIST_X1 - countWidth, HEADER_TEXT_Y, FAINT);
         label(context, heading, LIST_X0, HEADER_TEXT_Y, listWidth() - countWidth - 6, TEXT, true);
         LoadoutPaint.headerRule(context, LIST_X0, LIST_X1);
+        if (view == View.GEAR) {
+            renderGearPage(context);
+            return;
+        }
         if (view == View.GUNS) {
             renderChips(context);
-        } else if (view == View.ATTACHMENTS) {
-            renderBack(context);
         }
         Rect viewport = viewport();
         if (entries.isEmpty()) {
@@ -433,19 +457,78 @@ public final class LoadoutScreen extends Screen {
         }
     }
 
-    private void renderBack(DrawContext context) {
-        Rect back = backRect();
-        State state = back.contains(mouseX, mouseY) ? State.HOT : State.ON;
-        LoadoutPaint.chip(context, back, state);
-        int color = state == State.HOT ? TEXT_HI : TEXT;
-        LoadoutPaint.backArrow(context, back.x() + CHIP_PAD, back.y() + 3, color);
-        text(context, fit(Text.translatable(KEY + "back"), back.w() - 2 * CHIP_PAD - 6), back.x() + CHIP_PAD + 6,
-                back.y() + CHIP_TEXT_Y, color);
-        GunEntry gun = model.selectedGun(model.section());
-        if (gun != null) {
-            int x = back.right() + 5;
-            label(context, gunName(gun.id()), x, back.y() + CHIP_TEXT_Y, LIST_X1 - x, FAINT, true);
+    // ---- centre: gear page / 中间：随身装备页 ----
+
+    /**
+     * The gear page: the melee weapons as one radio group of tiles (at most one carried; clicking the carried one puts
+     * it away), then the tools as toggle rows, a counted one with a 1..max stepper while carried.
+     * 随身装备页：近战武器为一组单选卡片（至多携带一件；点击已携带的那件则放下），其下工具为开关行，计数道具携带时带 1..上限 的步进器。
+     */
+    private void renderGearPage(DrawContext context) {
+        subhead(context, Text.translatable(KEY + "gear.melee"), MELEE_LABEL_Y);
+        GearItem carried = model.melee();
+        for (int index = 0; index < MELEE.size(); index++) {
+            GearItem item = MELEE.get(index);
+            Rect tile = LoadoutLayout.meleeTile(index, MELEE.size());
+            boolean chosen = item == carried;
+            boolean hovered = tile.contains(mouseX, mouseY);
+            LoadoutPaint.meleeTile(context, tile, chosen ? State.CHOSEN : hovered ? State.HOT : State.ON);
+            ItemStack stack = gearIcon(item);
+            context.drawItem(stack, tile.x() + (tile.w() - 16) / 2, tile.y() + TILE_ICON_Y);
+            OrderedText name = fit(stack.getName(), tile.w() - 4);
+            text(context, name, tile.x() + (tile.w() - textRenderer.getWidth(name) + 1) / 2, tile.y() + TILE_NAME_Y,
+                    chosen ? TEXT_HI : hovered ? TEXT : MUTED);
+            if (hovered) {
+                setTip(stack.getName(), Text.translatable(KEY + (chosen ? "gear.melee.drop" : "gear.melee.take")));
+            }
         }
+        subhead(context, Text.translatable(KEY + "gear.tools"), TOOLS_LABEL_Y);
+        for (int index = 0; index < TOOLS.size(); index++) {
+            renderToolRow(context, TOOLS.get(index), LoadoutLayout.toolRow(index));
+        }
+    }
+
+    private void renderToolRow(DrawContext context, GearItem item, Rect row) {
+        boolean carried = model.loadout().has(item);
+        boolean stepper = carried && item.counted();
+        Rect minus = LoadoutLayout.stepMinus(row);
+        Rect plus = LoadoutLayout.stepPlus(row);
+        boolean hovered = row.contains(mouseX, mouseY);
+        boolean onStepper = stepper && (minus.contains(mouseX, mouseY) || plus.contains(mouseX, mouseY));
+        LoadoutPaint.row(context, row, carried, hovered && !onStepper);
+        LoadoutPaint.checkbox(context, LoadoutLayout.gearCheck(row), carried, hovered && !onStepper);
+        ItemStack stack = gearIcon(item);
+        context.drawItem(stack, row.x() + GEAR_ICON_X, row.y() + ROW_ICON_Y);
+        int textX = row.x() + GEAR_TEXT_X;
+        int right = row.right() - ROW_RIGHT_PAD;
+        label(context, stack.getName(), textX, row.y() + ROW_LINE1_Y, right - textX, carried ? TEXT_HI : TEXT, true);
+        Text state = item.counted()
+                ? Text.translatable(KEY + (carried ? "gear.counted.on" : "gear.counted.off"), item.maxCount())
+                : Text.translatable(KEY + (carried ? "gear.carried" : "gear.left"));
+        int stateRight = stepper ? minus.x() - 4 : right;
+        label(context, state, textX, row.y() + ROW_LINE2_Y, stateRight - textX, carried ? READY : FAINT, true);
+        if (!stepper) {
+            return;
+        }
+        step(context, item, minus, -1);
+        step(context, item, plus, 1);
+        Rect value = LoadoutLayout.stepValue(row);
+        Text count = Text.literal(Integer.toString(model.gearCount(item)));
+        text(context, count, value.x() + (value.w() - textRenderer.getWidth(count) + 1) / 2, value.y() + 1, TEXT_HI);
+    }
+
+    private void step(DrawContext context, GearItem item, Rect button, int delta) {
+        State state = !model.canStep(item, delta) ? State.OFF
+                : button.contains(mouseX, mouseY) ? State.HOT : State.ON;
+        LoadoutPaint.stepButton(context, button, delta > 0, state);
+    }
+
+    /** A centre sub-heading with a rule running on to the list's right edge. 中间区域的小标题，细线延伸到列表右缘。 */
+    private void subhead(DrawContext context, Text heading, int y) {
+        OrderedText shown = fit(heading, listWidth() - 16);
+        int width = textRenderer.getWidth(shown);
+        text(context, shown, LIST_X0, y, MUTED);
+        LoadoutPaint.subheadRule(context, LIST_X0 + width + SUBHEAD_GAP, LIST_X1, y);
     }
 
     private void renderRow(DrawContext context, Entry entry, Rect row, boolean hovered, boolean live) {
@@ -455,22 +538,18 @@ public final class LoadoutScreen extends Screen {
         int line1 = row.y() + ROW_LINE1_Y;
         int line2 = row.y() + ROW_LINE2_Y;
         int mark = chosen ? 10 : 0;
-        if (chosen && entry.kind() != Kind.GEAR) {
+        if (chosen) {
             LoadoutPaint.check(context, right - 7, line1 + 1, CYAN);
         }
         int nameColor = chosen ? TEXT_HI : TEXT;
         switch (entry.kind()) {
-            case NO_GUN, NO_ATTACHMENT, NO_ARMOR -> {
+            case NO_GUN, NO_ARMOR -> {
                 int textX = row.x() + (entry.kind() == Kind.NO_ARMOR ? ARMOR_TEXT_X : ROW_TEXT_X);
                 if (entry.kind() != Kind.NO_ARMOR) {
                     Rect icon = LoadoutLayout.rowIcon(row, ROW_ICON_X);
                     LoadoutPaint.socket(context, icon.x(), icon.y(), 16);
                 }
-                String which = switch (entry.kind()) {
-                    case NO_GUN -> model.section().id();
-                    case NO_ATTACHMENT -> "attachment";
-                    default -> "armor";
-                };
+                String which = entry.kind() == Kind.NO_GUN ? model.section().id() : "armor";
                 label(context, Text.translatable(KEY + "none." + which), textX, line1, right - mark - textX,
                         chosen ? TEXT_HI : MUTED, live);
                 label(context, Text.translatable(KEY + "none.hint." + which), textX, line2, right - textX, FAINT,
@@ -490,31 +569,6 @@ public final class LoadoutScreen extends Screen {
                 text(context, ammo, right - ammoWidth, line2, MUTED);
                 tag(context, typeLabel(gun.type()), textX, line2, right - ammoWidth - 6 - textX);
             }
-            case ATTACHMENT -> {
-                if (entry.attachment() == null) {
-                    return;
-                }
-                Identifier id = entry.attachment().id();
-                int textX = row.x() + ROW_TEXT_X;
-                icon(context, attachmentIcon(id), LoadoutLayout.rowIcon(row, ROW_ICON_X));
-                label(context, attachmentName(id), textX, line1, right - mark - textX, nameColor, live);
-                label(context, Text.literal(id.getNamespace()), textX, line2, right - textX, FAINT, live);
-            }
-            case GEAR -> {
-                GearItem gear = entry.gear();
-                if (gear == null) {
-                    return;
-                }
-                LoadoutPaint.checkbox(context, LoadoutLayout.gearCheck(row), chosen, hovered);
-                ItemStack stack = gearIcon(gear);
-                context.drawItem(stack, row.x() + GEAR_ICON_X, row.y() + ROW_ICON_Y);
-                int textX = row.x() + GEAR_TEXT_X;
-                label(context, stack.getName(), textX, line1, right - textX, nameColor, live);
-                Text state = gear.maxCount() > 1
-                        ? Text.translatable(KEY + "gear.count", model.gearCount(gear), gear.maxCount())
-                        : Text.translatable(KEY + (chosen ? "gear.carried" : "gear.left"));
-                text(context, state, textX, line2, chosen ? READY : FAINT);
-            }
             case ARMOR -> {
                 ArmorSet set = entry.armor();
                 if (set == null) {
@@ -523,20 +577,22 @@ public final class LoadoutScreen extends Screen {
                 int textX = row.x() + ARMOR_TEXT_X;
                 int piecesX = LoadoutLayout.armorPiece(row, 0, PIECES.length).x();
                 label(context, Text.literal(set.name()), textX, line1, piecesX - 6 - textX, nameColor, live);
-                int count = (int) set.pieces().stream().filter(Optional::isPresent).count();
-                label(context, Text.translatable(KEY + "pieces", count), textX, line2, piecesX - 6 - textX, FAINT,
-                        live);
+                label(context, Text.translatable(KEY + "pieces", pieceCount(set)), textX, line2, piecesX - 6 - textX,
+                        FAINT, live);
                 for (ArmorPiece piece : PIECES) {
                     Rect at = LoadoutLayout.armorPiece(row, piece.ordinal(), PIECES.length);
-                    Optional<Identifier> id = set.piece(piece);
-                    if (id.isEmpty()) {
+                    ItemStack stack = pieceStack(set, piece);
+                    if (stack.isEmpty()) {
                         LoadoutPaint.socket(context, at.x() + 4, at.y() + 4, 8);
                     } else {
-                        icon(context, pieceIcon(id.get()), at);
+                        context.drawItem(stack, at.x(), at.y());
                     }
                     if (live && at.contains(mouseX, mouseY)) {
-                        setTip(pieceLabel(piece), id.isEmpty() ? Text.translatable(KEY + "piece.empty")
-                                : pieceName(id.get()));
+                        if (stack.isEmpty()) {
+                            setTip(pieceLabel(piece), Text.translatable(KEY + "piece.empty"));
+                        } else {
+                            setTipStack(stack);
+                        }
                     }
                 }
             }
@@ -584,53 +640,100 @@ public final class LoadoutScreen extends Screen {
             text(context, ammoLabel, ammoX - 4 - labelWidth, DETAIL_AMMO_Y, FAINT);
             tag(context, typeLabel(gun.type()), DETAIL_X0, DETAIL_AMMO_Y, ammoX - 4 - labelWidth - 6 - DETAIL_X0);
         }
-        Text slotsLabel = Text.translatable(KEY + "detail.attachments");
-        Text slotsCount = Text.translatable(KEY + "count.of", model.attachedCount(section),
-                model.usableSlotCount(section));
-        int slotsCountWidth = textRenderer.getWidth(slotsCount);
-        text(context, slotsCount, DETAIL_X1 - slotsCountWidth, SLOTS_LABEL_Y, FAINT);
-        label(context, slotsLabel, DETAIL_X0, SLOTS_LABEL_Y, detailWidth() - slotsCountWidth - 6, MUTED, true);
-        LoadoutPaint.rule(context, DETAIL_X0, DETAIL_X1, SLOTS_RULE_Y);
-        for (GunSlot slot : SLOTS) {
-            renderSlot(context, section, slot, gun != null);
+        renderFitted(context, section, gun != null);
+        renderRefit(context, section);
+    }
+
+    /**
+     * The read-only attachment summary: one line per fitted slot (half-size icon, slot label, attachment name), or a
+     * "no attachments" line. Hovering a line shows slot and attachment in full.
+     * 只读配件摘要：每个已装槽位一行（半尺寸图标、槽位名、配件名），没有时显示「未安装配件」。悬停某行显示完整的槽位与配件名。
+     */
+    private void renderFitted(DrawContext context, Section section, boolean hasGun) {
+        Text heading = Text.translatable(KEY + "detail.attachments");
+        int countWidth = 0;
+        if (hasGun) {
+            Text count = Text.translatable(KEY + "count.of", model.attachedCount(section),
+                    model.usableSlotCount(section));
+            countWidth = textRenderer.getWidth(count);
+            text(context, count, DETAIL_X1 - countWidth, FIT_LABEL_Y, FAINT);
         }
-        if (gun != null) {
-            GunSlot editing = model.editing();
-            Text hint = editing == null ? Text.translatable(KEY + "detail.hint")
-                    : Text.translatable(KEY + "detail.hint.editing", slotName(editing));
-            label(context, hint, DETAIL_X0, DETAIL_HINT_Y, detailWidth(), FAINT, true);
+        label(context, heading, DETAIL_X0, FIT_LABEL_Y, detailWidth() - countWidth - 6, MUTED, true);
+        LoadoutPaint.rule(context, DETAIL_X0, DETAIL_X1, FIT_RULE_Y);
+        List<GunSlot> fitted = hasGun ? model.fittedSlots(section) : List.of();
+        if (fitted.isEmpty()) {
+            label(context, Text.translatable(KEY + "detail.fitted.none"), DETAIL_X0, FIT_Y + 1, detailWidth(), FAINT,
+                    true);
+            return;
+        }
+        // One label column for every line, as wide as the longest label shown, capped.
+        // 所有行共用一列槽位名，宽度取所显示的最长名称，并设上限。
+        int column = 0;
+        for (GunSlot slot : fitted) {
+            column = Math.max(column, textRenderer.getWidth(slotName(slot)));
+        }
+        column = Math.min(column, FIT_LABEL_MAX);
+        for (int index = 0; index < fitted.size(); index++) {
+            GunSlot slot = fitted.get(index);
+            Identifier id = model.attachment(section, slot);
+            if (id == null) {
+                continue;
+            }
+            Rect line = LoadoutLayout.fitLine(index);
+            ItemStack stack = attachmentIcon(id);
+            if (stack.isEmpty()) {
+                LoadoutPaint.socket(context, line.x(), line.y() + 1, 8);
+            } else {
+                mini(context, stack, line.x(), line.y() + 1);
+            }
+            int labelX = line.x() + FIT_TEXT_X;
+            text(context, fit(slotName(slot), column), labelX, line.y() + 1, FAINT);
+            int nameX = labelX + column + 4;
+            text(context, fit(attachmentName(id), line.right() - nameX), nameX, line.y() + 1, TEXT);
+            if (line.contains(mouseX, mouseY)) {
+                setTip(slotName(slot), attachmentName(id));
+            }
         }
     }
 
-    private void renderSlot(DrawContext context, Section section, GunSlot slot, boolean hasGun) {
-        Rect cell = LoadoutLayout.slot(slot.ordinal());
-        Rect well = LoadoutLayout.slotWell(cell);
-        boolean usable = model.slotUsable(section, slot);
-        boolean editing = model.editing() == slot;
-        boolean hovered = cell.contains(mouseX, mouseY);
-        Identifier attachment = model.attachment(section, slot);
-        State cellState = editing ? State.CHOSEN : usable && hovered ? State.HOT : State.ON;
-        LoadoutPaint.slotCell(context, cell, cellState);
-        State wellState = !usable ? State.OFF : attachment != null || editing ? State.CHOSEN
-                : hovered ? State.HOT : State.ON;
-        LoadoutPaint.well(context, well, wellState);
-        if (attachment != null) {
-            icon(context, attachmentIcon(attachment), new Rect(well.x() + 2, well.y() + 2, 16, 16));
+    /**
+     * Why the Refit button of {@code section} cannot be used, or null when it can: no gun in that slot, or the
+     * refit round trip is unavailable ({@code TeamFightRefitClient.canRefit}).
+     * {@code section} 的改装按钮不可用的原因，可用时为 null：该槽位没有枪，或改装往返不可用（{@code TeamFightRefitClient.canRefit}）。
+     */
+    private @Nullable Text refitBlocker(Section section) {
+        if (model.choice(section).isEmpty()) {
+            return Text.translatable(KEY + "refit.no_gun");
         }
-        int color = !usable ? OFF : editing ? CYAN : hovered ? TEXT : MUTED;
-        OrderedText name = fit(slotName(slot), cell.w() - 2);
-        int nameWidth = textRenderer.getWidth(name);
-        text(context, name, cell.x() + (cell.w() - nameWidth + 1) / 2, cell.y() + SLOT_LABEL_Y, color);
-        if (hovered && hasGun) {
-            Text state = attachment != null ? attachmentName(attachment)
-                    : Text.translatable(KEY + (usable ? "slot.empty" : "slot.none"));
-            setTip(slotName(slot), state);
+        if (!TeamFightRefitClient.canRefit()) {
+            return Text.translatable(KEY + "refit.unavailable");
+        }
+        return null;
+    }
+
+    private void renderRefit(DrawContext context, Section section) {
+        Rect refit = LoadoutLayout.refit();
+        Text blocker = refitBlocker(section);
+        boolean hovered = refit.contains(mouseX, mouseY);
+        State state = blocker != null ? State.OFF : hovered ? State.HOT : State.ON;
+        LoadoutPaint.refitButton(context, refit, state);
+        // Wrench (7 px) and a 4 px gap, centred with the label. / 扳手（7 像素）加 4 像素间距，与文字一起居中。
+        OrderedText shown = fit(Text.translatable(KEY + "refit"), refit.w() - 24);
+        int total = 11 + textRenderer.getWidth(shown);
+        int x = refit.x() + (refit.w() - total + 1) / 2;
+        boolean off = state == State.OFF;
+        LoadoutPaint.wrench(context, x, refit.y() + (refit.h() - 7) / 2, off ? OFF : CYAN);
+        text(context, shown, x + 11, refit.y() + (refit.h() - 7) / 2, off ? OFF : TEXT_HI);
+        Text hint = blocker != null ? blocker : Text.translatable(KEY + "refit.hint");
+        label(context, hint, DETAIL_X0, REFIT_HINT_Y, detailWidth(), blocker != null ? WARN : FAINT, true);
+        if (hovered) {
+            setTip(Text.translatable(KEY + "refit"), blocker != null ? blocker : Text.translatable(KEY + "refit.tip"));
         }
     }
 
     private void renderGearDetail(DrawContext context) {
         List<GearItem> carried = model.carriedGear();
-        Text count = Text.translatable(KEY + "count.of", carried.size(), GearItem.values().length);
+        Text count = Text.translatable(KEY + "count.of", carried.size(), LoadoutModel.maxCarried());
         int countWidth = textRenderer.getWidth(count);
         text(context, count, DETAIL_X1 - countWidth, HEADER_TEXT_Y, FAINT);
         label(context, Text.translatable(KEY + "detail.gear"), DETAIL_X0, HEADER_TEXT_Y,
@@ -645,7 +748,7 @@ public final class LoadoutScreen extends Screen {
             GearItem gear = carried.get(index);
             ItemStack stack = gearIcon(gear);
             context.drawItem(stack, row.x(), row.y() + 1);
-            Text name = gear.maxCount() > 1
+            Text name = gear.counted()
                     ? Text.translatable(KEY + "gear.times", stack.getName(), model.gearCount(gear))
                     : stack.getName();
             label(context, name, row.x() + CARRIED_TEXT_X, row.y() + CARRIED_TEXT_Y,
@@ -672,16 +775,20 @@ public final class LoadoutScreen extends Screen {
         for (ArmorPiece piece : PIECES) {
             Rect row = LoadoutLayout.pieceRow(piece.ordinal());
             Rect well = LoadoutLayout.pieceWell(row);
-            Optional<Identifier> id = set.piece(piece);
-            LoadoutPaint.well(context, well, id.isPresent() ? State.ON : State.OFF);
+            ItemStack stack = pieceStack(set, piece);
+            boolean hovered = row.contains(mouseX, mouseY);
+            LoadoutPaint.well(context, well, stack.isEmpty() ? State.OFF : hovered ? State.HOT : State.ON);
             int textX = row.x() + PIECE_TEXT_X;
             int width = row.w() - PIECE_TEXT_X;
-            label(context, pieceLabel(piece), textX, row.y() + PIECE_LABEL_Y, width, FAINT, true);
-            if (id.isPresent()) {
-                icon(context, pieceIcon(id.get()), new Rect(well.x() + 2, well.y() + 2, 16, 16));
-                label(context, pieceName(id.get()), textX, row.y() + PIECE_NAME_Y, width, TEXT, true);
-            } else {
+            text(context, fit(pieceLabel(piece), width), textX, row.y() + PIECE_LABEL_Y, FAINT);
+            if (stack.isEmpty()) {
                 text(context, Text.translatable(KEY + "piece.empty"), textX, row.y() + PIECE_NAME_Y, OFF);
+                continue;
+            }
+            context.drawItem(stack, well.x() + 2, well.y() + 2);
+            text(context, fit(stack.getName(), width), textX, row.y() + PIECE_NAME_Y, hovered ? TEXT_HI : TEXT);
+            if (hovered) {
+                setTipStack(stack);
             }
         }
     }
@@ -765,24 +872,38 @@ public final class LoadoutScreen extends Screen {
         tip.clear();
         tip.add(first);
         tip.add(second);
+        tipStack = ItemStack.EMPTY;
     }
 
+    private void setTipStack(ItemStack stack) {
+        tip.clear();
+        tipStack = stack;
+    }
+
+    /**
+     * The blueprint tooltip: the first line cut to the panel, every further line wrapped at {@link #TIP_WRAP}.
+     * 蓝图风提示框：首行裁到面板宽度，其余各行按 {@link #TIP_WRAP} 换行。
+     */
     private void renderTooltip(DrawContext context) {
+        List<OrderedText> lines = new ArrayList<>();
+        lines.add(fit(tip.getFirst(), PANEL_W - 24));
+        for (int index = 1; index < tip.size(); index++) {
+            lines.addAll(textRenderer.wrapLines(tip.get(index), TIP_WRAP));
+        }
         int width = 0;
-        for (Text line : tip) {
+        for (OrderedText line : lines) {
             width = Math.max(width, textRenderer.getWidth(line));
         }
-        width = Math.min(width, PANEL_W - 24);
-        int height = tip.size() == 1 ? 8 : 12 + (tip.size() - 1) * 10 - 2;
+        int height = lines.size() == 1 ? 8 : 12 + (lines.size() - 1) * 10 - 2;
         int x = Math.max(8, Math.min(PANEL_W - 8 - width, (int) Math.floor(mouseX) + 12));
         int y = Math.max(8, Math.min(PANEL_H - 8 - height, (int) Math.floor(mouseY) - 12));
         MatrixStack matrices = context.getMatrices();
         matrices.push();
         matrices.translate(0.0F, 0.0F, TOOLTIP_Z);
-        LoadoutPaint.tooltip(context, x, y, width, height, tip.size() > 1);
-        for (int index = 0; index < tip.size(); index++) {
+        LoadoutPaint.tooltip(context, x, y, width, height, lines.size() > 1);
+        for (int index = 0; index < lines.size(); index++) {
             int lineY = index == 0 ? y : y + 12 + (index - 1) * 10;
-            text(context, fit(tip.get(index), width), x, lineY, index == 0 ? TEXT : MUTED);
+            text(context, lines.get(index), x, lineY, index == 0 ? TEXT : MUTED);
         }
         matrices.pop();
     }
@@ -813,6 +934,9 @@ public final class LoadoutScreen extends Screen {
             return true;
         }
         View view = model.view();
+        if (view == View.GEAR) {
+            return gearClicked(x, y) || inside || super.mouseClicked(mouseX, mouseY, button);
+        }
         if (view == View.GUNS) {
             List<String> chips = model.chips();
             List<Rect> rects = chipRects(chips);
@@ -823,10 +947,13 @@ public final class LoadoutScreen extends Screen {
                     return true;
                 }
             }
-        } else if (view == View.ATTACHMENTS && backRect().contains(x, y)) {
-            model.back();
-            click();
-            return true;
+            // A disabled Refit button swallows the click; its hint says why. / 不可用的改装按钮吞掉点击，其提示说明原因。
+            if (model.hasGuns() && LoadoutLayout.refit().contains(x, y)) {
+                if (refitBlocker(model.section()) == null) {
+                    refit();
+                }
+                return true;
+            }
         }
         List<Entry> entries = model.entries();
         Rect viewport = viewport();
@@ -849,15 +976,37 @@ public final class LoadoutScreen extends Screen {
             click();
             return true;
         }
-        if (model.section().guns()) {
-            int slot = LoadoutLayout.slotAt(x, y, SLOTS.length);
-            if (slot >= 0 && model.slotUsable(model.section(), SLOTS[slot])) {
-                model.editSlot(SLOTS[slot]);
-                click();
-                return true;
-            }
-        }
         return inside || super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    /** A click on the gear page: a stepper first, then a tool row, then a melee tile. 随身装备页上的点击：先步进器，再工具行，再近战卡片。 */
+    private boolean gearClicked(double x, double y) {
+        int tool = LoadoutLayout.toolRowAt(x, y, TOOLS.size());
+        if (tool >= 0) {
+            GearItem item = TOOLS.get(tool);
+            Rect row = LoadoutLayout.toolRow(tool);
+            if (item.counted() && model.loadout().has(item)) {
+                int delta = LoadoutLayout.stepMinus(row).contains(x, y) ? -1
+                        : LoadoutLayout.stepPlus(row).contains(x, y) ? 1 : 0;
+                if (delta != 0) {
+                    if (model.canStep(item, delta)) {
+                        model.stepGear(item, delta);
+                        click();
+                    }
+                    return true;
+                }
+            }
+            model.pressGear(item);
+            click();
+            return true;
+        }
+        int melee = LoadoutLayout.meleeTileAt(x, y, MELEE.size());
+        if (melee >= 0) {
+            model.pressGear(MELEE.get(melee));
+            click();
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -882,7 +1031,7 @@ public final class LoadoutScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         Rect viewport = viewport();
-        if (viewport.contains(layout.localX(mouseX), layout.localY(mouseY))) {
+        if (model.view() != View.GEAR && viewport.contains(layout.localX(mouseX), layout.localY(mouseY))) {
             model.setScroll(LoadoutLayout.clampScroll(viewport, model.entries().size(),
                     model.scroll() - (int) Math.round(verticalAmount * ROW_H)));
             return true;
@@ -890,16 +1039,11 @@ public final class LoadoutScreen extends Screen {
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
-    /** Enter confirms; Backspace leaves the attachment list. 回车确认；退格键离开配件列表。 */
+    /** Enter confirms; Esc (vanilla) cancels. 回车确认；Esc（原版行为）取消。 */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
             confirm();
-            return true;
-        }
-        if (keyCode == GLFW.GLFW_KEY_BACKSPACE && model.view() == View.ATTACHMENTS) {
-            model.back();
-            click();
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -912,6 +1056,17 @@ public final class LoadoutScreen extends Screen {
         }
         click();
         ClientPlayNetworking.send(new SaveLoadoutC2SPayload(model.loadout()));
+        close();
+    }
+
+    /**
+     * Hands the loadout as it stands to the refit round trip and closes without a save of its own: the server stores
+     * it, opens TACZ's refit screen on that gun and reopens this screen with the result when the refit screen closes.
+     * 把当前配装交给改装往返流程并关闭，自身不再保存：服务端保存它、在该枪上打开 TACZ 改装界面，并在改装界面关闭后带着结果重新打开本界面。
+     */
+    private void refit() {
+        click();
+        TeamFightRefitClient.request(model.loadout(), model.section() == Section.SECONDARY);
         close();
     }
 
@@ -942,6 +1097,7 @@ public final class LoadoutScreen extends Screen {
                 && mouseY < y + 9) {
             tip.clear();
             tip.add(text);
+            tipStack = ItemStack.EMPTY;
         }
     }
 

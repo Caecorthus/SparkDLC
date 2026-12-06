@@ -6,6 +6,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorPiece;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
+import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSetEdit;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GearItem;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunChoice;
@@ -38,6 +39,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.ItemEntity;
@@ -45,6 +47,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.MinecraftServer;
@@ -222,56 +225,95 @@ public final class TeamFightGameTest implements FabricGameTest {
 
     // ---- loadouts and armor sets / 配装与护甲套 ----
 
+    /**
+     * Armor sets are uploaded from the administrator's own inventory (owner 2026-12-05): the editor names slots, the
+     * server copies the stacks it finds there, components included, and keeps only what fits its place.
+     * 护甲套从管理员自己的背包上传（所有者 2026-12-05）：编辑界面只指明栏位，服务端复制该栏位里的物品堆（连同组件），并只保留适合
+     * 所在位置的物品。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void armorSetsKeepOnlyWhatFitsTheirPlaces(TestContext test) {
-        Identifier helmet = id(Items.IRON_HELMET);
-        Identifier chestplate = id(Items.IRON_CHESTPLATE);
-        List<Item> headsets = TeamFightLoadouts.candidates(ArmorPiece.HEADSET);
-        require(!headsets.isEmpty(), "the mod has an item for the headset place");
-        Identifier headset = id(headsets.getFirst());
+    public void armorSetsAreUploadedFromTheAdministratorsInventory(TestContext test) {
+        Identifier chestplate = id(Items.DIAMOND_CHESTPLATE);
+        Identifier boots = id(Items.LEATHER_BOOTS);
+        Item headset = headsetItem();
 
         require(TeamFightLoadouts.fits(ArmorPiece.HEAD, Items.IRON_HELMET), "a helmet fits the head");
         require(!TeamFightLoadouts.fits(ArmorPiece.CHEST, Items.IRON_HELMET), "a helmet does not fit the chest");
         require(!TeamFightLoadouts.fits(ArmorPiece.HEADSET, Items.IRON_HELMET), "a helmet is no headset");
         require(!TeamFightLoadouts.fits(ArmorPiece.LEGS, Items.STICK), "a stick is no armor");
         for (ArmorPiece piece : ArmorPiece.values()) {
-            require(!TeamFightLoadouts.fits(piece, Items.AIR), "air fits no place");
+            require(!TeamFightLoadouts.fits(piece, Items.AIR) && !TeamFightLoadouts.fits(piece, ItemStack.EMPTY),
+                    "air fits no place");
         }
-        require(TeamFightLoadouts.candidates(ArmorPiece.HEAD).contains(Items.IRON_HELMET)
-                && !TeamFightLoadouts.candidates(ArmorPiece.HEAD).contains(Items.IRON_CHESTPLATE),
-                "the candidates of a place are the items that fit it");
+        require(TeamFightLoadouts.fits(ArmorPiece.HEAD, new ItemStack(Items.IRON_HELMET)),
+                "a stack fits where its item fits");
 
-        // The record itself: a trimmed name of at most 24 characters and always one entry per place.
-        // 记录本身：名称去除首尾空白且至多 24 个字符，每个位置恒有一个条目。
-        ArmorSet raw = new ArmorSet("  " + "x".repeat(40) + "  ", List.of(Optional.of(helmet)));
+        // The record itself: a trimmed name of at most 24 characters, always one single-item entry per place, and
+        // equality by content. / 记录本身：名称去除首尾空白且至多 24 个字符，每个位置恒有一个数量为一的条目，并按内容判等。
+        ArmorSet raw = new ArmorSet("  " + "x".repeat(40) + "  ", List.of(new ItemStack(Items.IRON_HELMET, 5)));
         require(raw.name().length() == Loadout.MAX_NAME_LENGTH && raw.pieces().size() == ArmorPiece.values().length
-                && raw.piece(ArmorPiece.HEAD).equals(Optional.of(helmet)) && raw.piece(ArmorPiece.HEADSET).isEmpty(),
+                        && raw.piece(ArmorPiece.HEAD).isOf(Items.IRON_HELMET) && raw.piece(ArmorPiece.HEAD).getCount() == 1
+                        && raw.piece(ArmorPiece.HEADSET).isEmpty(),
                 "an armor set normalises its name and its places: " + raw);
+        require(ArmorSet.named("Same").with(ArmorPiece.HEAD, new ItemStack(Items.IRON_HELMET))
+                        .equals(ArmorSet.named("Same").with(ArmorPiece.HEAD, id(Items.IRON_HELMET)))
+                        && !ArmorSet.named("Same").equals(ArmorSet.named("Other")),
+                "two sets with the same name and equal stacks are equal");
+        ArmorSetEdit partial = new ArmorSetEdit("  Edit ", "", List.of(3));
+        require(partial.name().equals("Edit") && partial.slots().equals(List.of(3, ArmorSetEdit.KEEP, ArmorSetEdit.KEEP,
+                        ArmorSetEdit.KEEP, ArmorSetEdit.KEEP)) && partial.slot(ArmorPiece.HEAD) == 3
+                        && partial.with(ArmorPiece.FEET, ArmorSetEdit.EMPTY).slot(ArmorPiece.FEET) == ArmorSetEdit.EMPTY,
+                "an edit has one slot per place and keeps what it does not name: " + partial);
 
-        ArmorSet good = ArmorSet.named("Alpha").with(ArmorPiece.HEAD, helmet).with(ArmorPiece.CHEST, chestplate)
-                .with(ArmorPiece.HEADSET, headset);
-        ArmorSet nameless = ArmorSet.named("   ").with(ArmorPiece.HEAD, helmet);
-        ArmorSet duplicate = ArmorSet.named("ALPHA").with(ArmorPiece.FEET, id(Items.LEATHER_BOOTS));
-        ArmorSet misplaced = ArmorSet.named("Bravo")
-                .with(ArmorPiece.HEAD, chestplate)
-                .with(ArmorPiece.CHEST, chestplate)
-                .with(ArmorPiece.LEGS, id(Items.STICK))
-                .with(ArmorPiece.FEET, Identifier.of("sparkdlc_gametest", "no_such_item"))
-                .with(ArmorPiece.HEADSET, helmet);
-        ArmorSet empty = ArmorSet.named("  Charlie ");
-        List<ArmorSet> kept = TeamFightLoadouts.sanitizeSets(List.of(good, nameless, duplicate, misplaced, empty));
+        // What the administrator holds: a worn, named helmet, chestplates, a stick, and a headset in the headset slot.
+        // 管理员持有的物品：一顶有磨损、带自定义名称的头盔，几件胸甲，一根木棍，以及耳机槽中的耳机。
+        ItemStack helmet = new ItemStack(Items.IRON_HELMET);
+        helmet.set(DataComponentTypes.CUSTOM_NAME, Text.literal("Alpha helmet"));
+        helmet.setDamage(7);
+        Map<Integer, ItemStack> held = new LinkedHashMap<>();
+        held.put(0, helmet);
+        held.put(1, new ItemStack(Items.IRON_CHESTPLATE));
+        held.put(2, new ItemStack(Items.STICK));
+        held.put(ArmorSetEdit.WORN_HEADSET, new ItemStack(headset));
+        List<ArmorSet> stored = List.of(ArmorSet.named("Old").with(ArmorPiece.CHEST, chestplate)
+                .with(ArmorPiece.FEET, boots));
+
+        ArmorSetEdit alpha = new ArmorSetEdit("Alpha", "", List.of(0, 1, ArmorSetEdit.EMPTY, ArmorSetEdit.KEEP,
+                ArmorSetEdit.WORN_HEADSET));
+        ArmorSetEdit nameless = new ArmorSetEdit("   ", "", List.of(0));
+        ArmorSetEdit duplicate = new ArmorSetEdit("ALPHA", "Old", List.of());
+        // Renamed from the stored set: its chestplate and boots stay, a chestplate on the head, a stick on the legs
+        // and a helmet as a headset do not fit, and the feet are taken from a slot that holds nothing.
+        // 由已保存的护甲套改名而来：胸甲保留；头部放胸甲、腿部放木棍、耳机位放头盔都不合适；脚部取自一个空栏位。
+        ArmorSetEdit renamed = new ArmorSetEdit("Bravo", "Old", List.of(1, ArmorSetEdit.KEEP, 2, 999, 0));
+        ArmorSetEdit orphan = new ArmorSetEdit("  Charlie ", "No such set", List.of());
+        List<ArmorSet> kept = TeamFightLoadouts.editSets(stored, List.of(alpha, nameless, duplicate, renamed, orphan),
+                slot -> held.getOrDefault(slot, ItemStack.EMPTY));
         require(kept.size() == 3, "a nameless set and a second set of a name are dropped: " + kept);
-        require(kept.get(0).equals(good), "a set whose pieces fit is kept as it is: " + kept.get(0));
+        ArmorSet first = kept.get(0);
+        require(first.name().equals("Alpha") && ItemStack.areEqual(first.piece(ArmorPiece.HEAD), helmet)
+                        && first.piece(ArmorPiece.HEAD).getDamage() == 7
+                        && first.piece(ArmorPiece.CHEST).isOf(Items.IRON_CHESTPLATE)
+                        && first.piece(ArmorPiece.LEGS).isEmpty() && first.piece(ArmorPiece.FEET).isEmpty()
+                        && first.piece(ArmorPiece.HEADSET).isOf(headset),
+                "the pieces are the stacks of the named slots, components included: " + first);
+        helmet.setDamage(20);
+        require(kept.get(0).piece(ArmorPiece.HEAD).getDamage() == 7 && held.get(0).getCount() == 1,
+                "the set holds a copy and the administrator keeps the item");
         require(kept.get(1).equals(ArmorSet.named("Bravo").with(ArmorPiece.CHEST, chestplate)),
-                "a piece that does not fit its place, or is no item, is emptied: " + kept.get(1));
-        require(kept.get(2).name().equals("Charlie") && kept.get(2).isEmpty(), "a set without pieces is still a set");
+                "a kept piece stays, a piece that does not fit its place or an empty slot leaves it empty: "
+                        + kept.get(1));
+        require(kept.get(2).name().equals("Charlie") && kept.get(2).isEmpty(),
+                "keeping from a set that is not stored keeps nothing, and a set without pieces is still a set");
 
-        List<ArmorSet> many = new ArrayList<>();
+        List<ArmorSetEdit> many = new ArrayList<>();
+        List<ArmorSet> expected = new ArrayList<>();
         for (int index = 0; index < ArmorSet.MAX_SETS + 4; index++) {
-            many.add(ArmorSet.named("Set " + index));
+            many.add(new ArmorSetEdit("Set " + index, "", List.of()));
+            expected.add(ArmorSet.named("Set " + index));
         }
-        List<ArmorSet> capped = TeamFightLoadouts.sanitizeSets(many);
-        require(capped.equals(many.subList(0, ArmorSet.MAX_SETS)), "at most " + ArmorSet.MAX_SETS + " sets, the first ones");
+        require(TeamFightLoadouts.editSets(stored, many, slot -> ItemStack.EMPTY)
+                .equals(expected.subList(0, ArmorSet.MAX_SETS)), "at most " + ArmorSet.MAX_SETS + " sets, the first ones");
         test.complete();
     }
 
@@ -280,11 +322,22 @@ public final class TeamFightGameTest implements FabricGameTest {
         List<ArmorSet> sets = List.of(ArmorSet.named("Alpha"), ArmorSet.named("Bravo"));
         Optional<GunChoice> none = Optional.empty();
 
-        // The record itself: only known gear bits, a name of at most 24 characters.
-        // 记录本身：只保留已知的道具位，名称至多 24 个字符。
+        // The record itself: only known gear bits, one melee weapon (the first of several), a name of at most 24
+        // characters. / 记录本身：只保留已知的道具位，只保留一件近战武器（有多件时取第一件），名称至多 24 个字符。
         Loadout raw = new Loadout(none, none, -1, "x".repeat(40));
-        require(raw.gear() == GearItem.ALL_MASK && raw.armorSet().length() == Loadout.MAX_NAME_LENGTH,
-                "a loadout masks its gear and cuts its armor set name: " + raw);
+        int oneMelee = (GearItem.ALL_MASK & ~GearItem.MELEE_MASK) | GearItem.KNIFE.bit();
+        require(raw.gear() == oneMelee && raw.melee() == GearItem.KNIFE
+                        && raw.armorSet().length() == Loadout.MAX_NAME_LENGTH,
+                "a loadout masks its gear, keeps one melee weapon and cuts its armor set name: " + raw);
+        require(new Loadout(none, none, GearItem.BAT.bit() | GearItem.TACTICAL_TOMAHAWK.bit(), "").melee()
+                        == GearItem.BAT && new Loadout(none, none, GearItem.CROWBAR.bit(), "").melee() == null,
+                "of two melee weapons the first is kept, and none is allowed");
+        Loadout bat = Loadout.EMPTY.withGear(GearItem.BAT, true);
+        require(bat.melee() == GearItem.BAT && !bat.has(GearItem.KNIFE)
+                        && bat.withGear(GearItem.TACTICAL_TOMAHAWK, true).gear() == GearItem.TACTICAL_TOMAHAWK.bit()
+                        && bat.withGear(GearItem.BAT, false).melee() == null
+                        && bat.withGear(GearItem.CROWBAR, true).melee() == GearItem.BAT,
+                "choosing a melee weapon replaces the one carried, a tool does not: " + bat);
         require(Loadout.EMPTY.gear() == GearItem.KNIFE.bit() && Loadout.EMPTY.has(GearItem.KNIFE)
                 && !Loadout.EMPTY.has(GearItem.BAT), "the empty loadout carries a knife and nothing else");
 
@@ -357,58 +410,82 @@ public final class TeamFightGameTest implements FabricGameTest {
     }
 
     /**
-     * The static rope is the one gear item a loadout carries several of: the count follows the gear bit, is bounded
-     * by the record whatever arrives, survives a save, and is what the kit hands out, as one stack.
-     * 静力绳是配装中唯一可以携带多个的道具：数量跟随道具位，无论收到什么都由记录自身限制，能经受存档，并且就是发放装备时给出的数量
-     * （放在同一个物品堆里）。
+     * The static rope and the M67 are the gear items a loadout carries several of (owner 2026-12-05: up to four, and
+     * four once chosen): the count follows the gear bit, is bounded by the record whatever arrives, survives a save,
+     * and is what the kit hands out, as one stack each.
+     * 静力绳与 M67 是配装中可以携带多个的道具（所有者 2026-12-05：至多四个，选中即为四个）：数量跟随道具位，无论收到什么都由记录自身
+     * 限制，能经受存档，并且就是发放装备时给出的数量（各放在一个物品堆里）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void staticRopesAreCountedOnlyWithTheirGearBit(TestContext test) {
+    public void consumablesAreCountedOnlyWithTheirGearBit(TestContext test) {
         Optional<GunChoice> none = Optional.empty();
         int rope = GearItem.STATIC_ROPE.bit();
+        int grenade = GearItem.M67.bit();
         int max = TeamFightRules.MAX_STATIC_ROPES;
-        require(max > 1 && GearItem.STATIC_ROPE.maxCount() == max, "a loadout carries up to " + max + " static ropes");
+        require(max == 4 && GearItem.STATIC_ROPE.maxCount() == max, "a loadout carries up to four static ropes");
+        require(TeamFightRules.MAX_M67 == 4 && GearItem.M67.maxCount() == 4, "a loadout carries up to four M67");
         for (GearItem item : GearItem.values()) {
-            require(item == GearItem.STATIC_ROPE || item.maxCount() == 1, "a loadout carries one " + item.id());
+            boolean counted = item == GearItem.STATIC_ROPE || item == GearItem.M67;
+            require(item.counted() == counted && (counted || item.maxCount() == 1),
+                    "a loadout carries one " + item.id() + " unless it is a consumable");
         }
 
-        require(new Loadout(none, none, GearItem.KNIFE.bit(), 3, "").staticRopes() == 0,
-                "without the static rope's bit there is no rope to count");
-        require(new Loadout(none, none, rope, 0, "").staticRopes() == 1
-                && new Loadout(none, none, rope, -7, "").staticRopes() == 1, "with the bit there is at least one rope");
-        require(new Loadout(none, none, rope, max + 5, "").staticRopes() == max, "never more ropes than the maximum");
-        require(new Loadout(none, none, rope, "").staticRopes() == 1, "the short form carries one of each gear item");
+        require(new Loadout(none, none, GearItem.KNIFE.bit(), 3, 3, "").staticRopes() == 0
+                        && new Loadout(none, none, GearItem.KNIFE.bit(), 3, 3, "").grenades() == 0,
+                "without the item's bit there is nothing to count");
+        require(new Loadout(none, none, rope | grenade, 0, -7, "").staticRopes() == 1
+                && new Loadout(none, none, rope | grenade, 0, -7, "").grenades() == 1, "with the bit there is at least one");
+        require(new Loadout(none, none, rope | grenade, max + 5, 99, "").staticRopes() == max
+                && new Loadout(none, none, rope | grenade, max + 5, 99, "").grenades() == 4, "never more than the maximum");
+        require(new Loadout(none, none, rope | grenade, "").staticRopes() == max
+                        && new Loadout(none, none, rope | grenade, "").grenades() == 4,
+                "the short form carries the full number of every consumable");
 
         Loadout three = Loadout.EMPTY.withCount(GearItem.STATIC_ROPE, 3);
         require(three.has(GearItem.STATIC_ROPE) && three.staticRopes() == 3 && three.count(GearItem.STATIC_ROPE) == 3
                 && three.count(GearItem.KNIFE) == 1 && three.count(GearItem.BAT) == 0, "three ropes and a knife: " + three);
         require(three.withGear(GearItem.STATIC_ROPE, true).count(GearItem.STATIC_ROPE) == 3,
                 "ticking a carried item again keeps its count");
-        require(Loadout.EMPTY.withGear(GearItem.STATIC_ROPE, true).count(GearItem.STATIC_ROPE) == 1,
-                "a newly ticked rope is one rope");
+        require(Loadout.EMPTY.withGear(GearItem.STATIC_ROPE, true).count(GearItem.STATIC_ROPE) == max
+                        && Loadout.EMPTY.withGear(GearItem.M67, true).count(GearItem.M67) == 4,
+                "a newly chosen consumable starts at four");
         require(three.withCount(GearItem.STATIC_ROPE, 99).count(GearItem.STATIC_ROPE) == max, "a count is bounded");
         require(three.withCount(GearItem.STATIC_ROPE, 0).equals(Loadout.EMPTY)
                 && three.withGear(GearItem.STATIC_ROPE, false).equals(Loadout.EMPTY), "no rope left is no rope bit");
         require(Loadout.EMPTY.withCount(GearItem.KNIFE, 5).equals(Loadout.EMPTY)
                 && !Loadout.EMPTY.withCount(GearItem.KNIFE, 0).has(GearItem.KNIFE), "any other item is carried once or not");
+        Loadout both = three.withCount(GearItem.M67, 2);
+        require(both.grenades() == 2 && both.count(GearItem.M67) == 2 && both.staticRopes() == 3,
+                "the two counts are kept apart: " + both);
 
-        require(TeamFightLoadouts.sanitize(three, GunCatalog.EMPTY, List.of()).equals(three),
-                "the rope count is granted as the record bounds it");
-        require(three.equals(Loadout.fromNbt(three.toNbt())), "the rope count survives a save and load");
+        require(TeamFightLoadouts.sanitize(both, GunCatalog.EMPTY, List.of()).equals(both),
+                "the counts are granted as the record bounds them");
+        require(both.equals(Loadout.fromNbt(both.toNbt())), "the counts survive a save and load");
+        NbtCompound old = both.toNbt();
+        old.remove("Grenades");
+        require(Loadout.fromNbt(old).grenades() == 4 && Loadout.fromNbt(old).staticRopes() == 3,
+                "a loadout saved before grenades were counted carries the full number");
 
         ServerPlayerEntity player = new Actor(test.getWorld(), "tf-ropes", 0);
-        TeamFightKit.give(player, three, List.of());
-        int stacks = 0;
+        TeamFightKit.give(player, both.withCount(GearItem.M67, 4), List.of());
+        require(stacks(player, GearItem.STATIC_ROPE.item()) == 1 && count(player, GearItem.STATIC_ROPE.item()) == 3
+                        && count(player, WatheItems.KNIFE) == 1, "the kit hands out the ropes as one stack of three");
+        require(stacks(player, GearItem.M67.item()) == 1 && count(player, GearItem.M67.item()) == 4,
+                "the kit hands out the grenades as one stack of four");
+        // An M67 normally is a stack of one; the stack of four must be one the game saves and sends.
+        // M67 平时的堆叠上限为一；这一堆四个必须是游戏能够存档与发送的物品堆。
+        RegistryWrapper.WrapperLookup lookup = test.getWorld().getRegistryManager();
         for (int slot = 0; slot < player.getInventory().size(); slot++) {
-            if (player.getInventory().getStack(slot).isOf(GearItem.STATIC_ROPE.item())) {
-                stacks++;
+            ItemStack stack = player.getInventory().getStack(slot);
+            if (stack.isOf(GearItem.M67.item())) {
+                require(stack.getMaxCount() == 4 && ItemStack.fromNbt(lookup, stack.encode(lookup))
+                                .filter(read -> read.getCount() == 4).isPresent(),
+                        "the stack of four grenades survives a save and load: " + stack);
             }
         }
-        require(count(player, GearItem.STATIC_ROPE.item()) == 3 && stacks == 1 && count(player, WatheItems.KNIFE) == 1,
-                "the kit hands out the ropes as one stack of three");
         TeamFightKit.strip(player);
-        require(count(player, GearItem.STATIC_ROPE.item()) == 0 && count(player, WatheItems.KNIFE) == 0,
-                "the kit is taken back whole");
+        require(count(player, GearItem.STATIC_ROPE.item()) == 0 && count(player, GearItem.M67.item()) == 0
+                        && count(player, WatheItems.KNIFE) == 0, "the kit is taken back whole");
         test.complete();
     }
 
@@ -430,16 +507,31 @@ public final class TeamFightGameTest implements FabricGameTest {
             ServerPlayerEntity player = new Actor(world, "tf-plain", 0);
             ServerPlayerEntity admin = new Actor(world, "tf-admin", 4);
 
+            // Both hold a helmet in their first slot; the edit takes it for the head and, wrongly, for the chest.
+            // 两人的第一个栏位都有一顶头盔；编辑把它用于头部，并错误地用于胸部。
             Identifier helmet = id(Items.IRON_HELMET);
-            List<ArmorSet> sent = List.of(
-                    ArmorSet.named("Alpha").with(ArmorPiece.HEAD, helmet).with(ArmorPiece.CHEST, helmet),
-                    ArmorSet.named("alpha"),
-                    ArmorSet.named("Bravo"));
+            player.getInventory().setStack(0, new ItemStack(Items.IRON_HELMET));
+            admin.getInventory().setStack(0, new ItemStack(Items.IRON_HELMET));
+            List<ArmorSetEdit> sent = List.of(
+                    new ArmorSetEdit("Alpha", "", List.of(0, 0, ArmorSetEdit.EMPTY, 5, ArmorSetEdit.EMPTY)),
+                    new ArmorSetEdit("alpha", "", List.of()),
+                    new ArmorSetEdit("Bravo", "", List.of()));
             TeamFightService.saveArmorSets(player, sent);
             require(settings.armorSets().isEmpty(), "a player without the permission stores no armor set");
             TeamFightService.saveArmorSets(admin, sent);
             require(settings.armorSets().equals(List.of(ArmorSet.named("Alpha").with(ArmorPiece.HEAD, helmet),
-                    ArmorSet.named("Bravo"))), "an administrator stores the sanitized sets: " + settings.armorSets());
+                    ArmorSet.named("Bravo"))), "an administrator stores what their inventory holds: "
+                    + settings.armorSets());
+            require(count(admin, Items.IRON_HELMET) == 1, "uploading a piece does not take it from the administrator");
+            admin.getInventory().clear();
+            TeamFightService.saveArmorSets(admin, List.of(ArmorSetEdit.keep("Alpha").withName("Alfa"),
+                    ArmorSetEdit.keep("Bravo")));
+            require(settings.armorSets().equals(List.of(ArmorSet.named("Alfa").with(ArmorPiece.HEAD, helmet),
+                    ArmorSet.named("Bravo"))), "a stored piece is kept without the item, also under a new name: "
+                    + settings.armorSets());
+            TeamFightService.saveArmorSets(admin, List.of(ArmorSetEdit.keep("Alfa").withName("Alpha"),
+                    ArmorSetEdit.keep("Bravo")));
+            player.getInventory().clear();
 
             TeamFightLoadoutComponent saved = TeamFightLoadoutComponent.KEY.get(player);
             Loadout fallback = TeamFightService.loadoutOf(player);
@@ -501,7 +593,10 @@ public final class TeamFightGameTest implements FabricGameTest {
                 && !settings.healthModeForced(), "fresh settings are the mode's defaults");
         settings.setPartMax(BodyPart.CHEST, 150);
         settings.setPartMax(BodyPart.LEFT_FOOT, BodyHealthRules.MAX_BASE + 500);
-        Identifier helmet = id(Items.IRON_HELMET);
+        // An uploaded piece keeps its components. / 上传的部件保留其组件。
+        ItemStack helmet = new ItemStack(Items.IRON_HELMET);
+        helmet.set(DataComponentTypes.CUSTOM_NAME, Text.literal("Alpha helmet"));
+        helmet.setDamage(7);
         List<ArmorSet> sets = List.of(ArmorSet.named("Alpha").with(ArmorPiece.HEAD, helmet), ArmorSet.named("Bravo"));
         settings.setArmorSets(sets);
         settings.setHealthModeForced(true);
@@ -512,8 +607,18 @@ public final class TeamFightGameTest implements FabricGameTest {
         require(Arrays.equals(loadedSettings.partMax(), expectedMax) && loadedSettings.partMax(BodyPart.CHEST) == 150
                         && loadedSettings.partMax(BodyPart.HEAD) == 45,
                 "changed part maxima survive, the others stay the defaults: " + Arrays.toString(loadedSettings.partMax()));
-        require(loadedSettings.armorSets().equals(sets) && loadedSettings.healthModeForced(),
-                "armor sets and the forced body-health mark survive: " + loadedSettings.armorSets());
+        require(loadedSettings.armorSets().equals(sets) && loadedSettings.healthModeForced()
+                        && loadedSettings.armorSets().getFirst().piece(ArmorPiece.HEAD).getDamage() == 7,
+                "armor sets, their stacks' components and the forced body-health mark survive: "
+                        + loadedSettings.armorSets());
+        // A set saved when a piece was a bare item id reads as that item's default stack.
+        // 部件还只是物品 id 时保存的护甲套，读作该物品的默认物品堆。
+        NbtCompound byId = new NbtCompound();
+        byId.putString("Name", "Old");
+        byId.putString("Chest", id(Items.IRON_CHESTPLATE).toString());
+        byId.putString("Feet", "sparkdlc_gametest:no_such_item");
+        require(ArmorSet.fromNbt(byId, lookup).equals(ArmorSet.named("Old")
+                .with(ArmorPiece.CHEST, id(Items.IRON_CHESTPLATE))), "an armor set saved by item id is still read");
 
         // The running round is saved like Wathe's game, so a restart in the middle of one keeps teams, clock, kills
         // and the armor set each Operator was handed. / 进行中的对局与 Wathe 的游戏一样存盘，因此对局中途重启会保留队伍、时钟、
@@ -540,7 +645,7 @@ public final class TeamFightGameTest implements FabricGameTest {
                 Optional.of(GunChoice.bare(gameTestId("rifle")).with(GunSlot.SCOPE, gameTestId("scope"))
                         .with(GunSlot.EXTENDED_MAG, gameTestId("mag"))),
                 Optional.of(GunChoice.bare(gameTestId("pistol"))),
-                GearItem.BAT.bit() | GearItem.STATIC_ROPE.bit(), 3, "Alpha");
+                GearItem.BAT.bit() | GearItem.STATIC_ROPE.bit() | GearItem.M67.bit(), 3, 2, "Alpha");
         ServerPlayerEntity player = new Actor(world, "tf-saved", 0);
         TeamFightLoadoutComponent component = new TeamFightLoadoutComponent(player);
         require(component.loadout() == null
@@ -550,14 +655,18 @@ public final class TeamFightGameTest implements FabricGameTest {
         require(loadout.equals(reload(component, new TeamFightLoadoutComponent(player), lookup).loadout()),
                 "a saved loadout survives a save and load");
 
-        // The wire forms the two screens send. / 两个界面发送的线路形式。
-        ByteBuf buffer = Unpooled.buffer();
+        // The wire forms the two screens receive and send. / 两个界面接收与发送的线路形式。
+        RegistryByteBuf buffer = new RegistryByteBuf(Unpooled.buffer(), world.getRegistryManager());
+        List<ArmorSetEdit> edits = List.of(new ArmorSetEdit("Alpha", "Old", List.of(3, ArmorSetEdit.KEEP,
+                ArmorSetEdit.EMPTY, 39, ArmorSetEdit.WORN_HEADSET)), ArmorSetEdit.keep("Bravo"));
         try {
             Loadout.PACKET_CODEC.encode(buffer, loadout);
             ArmorSet.LIST_CODEC.encode(buffer, sets);
+            ArmorSetEdit.LIST_CODEC.encode(buffer, edits);
             require(loadout.equals(Loadout.PACKET_CODEC.decode(buffer)), "a loadout survives the wire");
-            require(sets.equals(ArmorSet.LIST_CODEC.decode(buffer)) && !buffer.isReadable(),
-                    "armor sets survive the wire");
+            require(sets.equals(ArmorSet.LIST_CODEC.decode(buffer)), "armor sets survive the wire");
+            require(edits.equals(ArmorSetEdit.LIST_CODEC.decode(buffer)) && !buffer.isReadable(),
+                    "armor set edits survive the wire");
         } finally {
             buffer.release();
         }
@@ -904,9 +1013,7 @@ public final class TeamFightGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
     public void kitsCoinsAndLoadoutsFollowWathesRoundEvents(TestContext test) {
         try (Round table = new Round(test, true)) {
-            List<Item> headsets = TeamFightLoadouts.candidates(ArmorPiece.HEADSET);
-            require(!headsets.isEmpty(), "the mod has an item for the headset place");
-            Item headset = headsets.getFirst();
+            Item headset = headsetItem();
             ArmorSet alpha = ArmorSet.named("Alpha")
                     .with(ArmorPiece.HEAD, id(Items.IRON_HELMET))
                     .with(ArmorPiece.CHEST, id(Items.IRON_CHESTPLATE))
@@ -944,19 +1051,21 @@ public final class TeamFightGameTest implements FabricGameTest {
                         "with a team spawn point outside the play area nobody is moved");
             }
 
-            // What Wathe's own start leaves before the event: a shop balance and the letter. Somebody who is in the
-            // world but not in the round gets nothing.
-            // Wathe 自身的开局在该事件之前留下的东西：商店余额与信件。身在世界中却不在对局内的人什么也得不到。
+            // What Wathe's own start leaves before the event: a shop balance, the letter and the room key. Somebody
+            // who is in the world but not in the round gets nothing and loses nothing.
+            // Wathe 自身的开局在该事件之前留下的东西：商店余额、信件与房间钥匙。身在世界中却不在对局内的人什么也得不到，也什么都不失去。
             ServerPlayerEntity outsider = table.add(1).getFirst();
             for (ServerPlayerEntity player : table.connected()) {
                 PlayerShopComponent.KEY.get(player).setBalance(7);
                 player.getInventory().insertStack(new ItemStack(WatheItems.LETTER));
+                player.getInventory().insertStack(new ItemStack(WatheItems.KEY));
             }
             table.finishInitialize();
             for (ServerPlayerEntity player : players) {
                 String name = player.getName().getString();
                 require(coins(player) == TeamFightRules.START_COINS, name + " starts with " + coins(player) + " coins");
-                require(count(player, WatheItems.LETTER) == 0, name + " keeps no letter");
+                require(count(player, WatheItems.LETTER) == 0 && count(player, WatheItems.KEY) == 0,
+                        name + " keeps neither the letter nor the room key");
                 if (player == planner) {
                     continue;
                 }
@@ -973,13 +1082,14 @@ public final class TeamFightGameTest implements FabricGameTest {
                             && planner.getEquippedStack(EquipmentSlot.HEAD).isEmpty() && HeadsetSlots.get(planner).isEmpty(),
                     "the saved loadout is the kit: a bat and the second armor set");
             require(coins(outsider) == 7 && count(outsider, WatheItems.KNIFE) == 0
+                    && count(outsider, WatheItems.KEY) == 1
                     && outsider.getEquippedStack(EquipmentSlot.HEAD).isEmpty(), "nobody outside the round gets a kit");
 
             // Saved during the truce: the old kit is taken back and the new one handed out at once.
             // 在非交战时间内保存：立即收回旧装备并发放新装备。
             ServerPlayerEntity changer = players.get(1);
             Loadout changed = new Loadout(Optional.empty(), Optional.empty(),
-                    GearItem.BAT.bit() | GearItem.CROWBAR.bit() | GearItem.STATIC_ROPE.bit(), 3, "Bravo");
+                    GearItem.BAT.bit() | GearItem.CROWBAR.bit() | GearItem.STATIC_ROPE.bit(), 3, 0, "Bravo");
             TeamFightService.saveLoadout(changer, changed);
             require(changed.equals(TeamFightService.loadoutOf(changer)), "the changed loadout is stored");
             require(count(changer, WatheItems.KNIFE) == 0 && count(changer, WatheItems.BAT) == 1
@@ -1124,6 +1234,26 @@ public final class TeamFightGameTest implements FabricGameTest {
 
     private static int count(ServerPlayerEntity player, Item item) {
         return player.getInventory().count(item);
+    }
+
+    private static int stacks(ServerPlayerEntity player, Item item) {
+        int stacks = 0;
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            if (player.getInventory().getStack(slot).isOf(item)) {
+                stacks++;
+            }
+        }
+        return stacks;
+    }
+
+    /** The first registered item the headset place takes. / 耳机位置接受的第一个已注册物品。 */
+    private static Item headsetItem() {
+        for (Item item : Registries.ITEM) {
+            if (TeamFightLoadouts.fits(ArmorPiece.HEADSET, item)) {
+                return item;
+            }
+        }
+        throw new GameTestException("the mod has no item for the headset place");
     }
 
     private static Set<UUID> uuids(List<ServerPlayerEntity> players) {

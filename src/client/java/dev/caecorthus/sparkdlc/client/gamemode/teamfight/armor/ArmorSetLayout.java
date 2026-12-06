@@ -6,13 +6,14 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Client only, pure geometry of the armor-set editor ("armory ledger"): a 420 x 250 sheet with the title strip, the
  * list of sets on the left (rows, scroll rod, "+ New set"), the right pane that shows either the selected set (name
- * box, delete button, five place rows) or the candidate picker (back button, search box, item grid), and the footer
- * (count, status, Save, Cancel). Every coordinate is panel-local; {@link #of} centres the panel and scales it down
+ * box, delete button, five place rows) or the piece picker (back button, one row per choice: the stored piece, none,
+ * and every fitting stack of the administrator's inventory), and the footer (count, status, Save, Cancel). Every coordinate is panel-local; {@link #of} centres the panel and scales it down
  * uniformly only when the scaled screen is too small. {@code ArmorSetScreen} paints with exactly these rects and
  * hit-tests through the same methods, so what is painted is what is clicked. No client types: the screen measures
  * label widths and passes them in. Right and bottom edges are exclusive, like {@code DrawContext.fill}.
  * 仅客户端，护甲套编辑界面（「军械登记簿」）的纯几何：420 × 250 的图纸，含标题栏、左侧套装列表（行、滚动条、「+ 新建套装」）、
- * 右侧窗格（显示所选套装：名称框、删除按钮、五个位置行；或显示候选物品选择器：返回按钮、搜索框、物品网格）以及页脚（数量、
+ * 右侧窗格（显示所选套装：名称框、删除按钮、五个位置行；或显示部件选择器：返回按钮、每个选项一行，即已保存的部件、无，以及
+ * 管理员背包中每个合适的物品堆）以及页脚（数量、
  * 状态、保存、取消）。所有坐标都是面板局部坐标；{@link #of} 让面板居中，仅在缩放后屏幕过小时整体等比缩小。
  * {@code ArmorSetScreen} 严格按这些矩形绘制并用同样的方法判定点击，绘制即命中。不含客户端类型，标签宽度由界面测量后传入。
  * 右缘与下缘为开区间（与 fill 一致）。
@@ -69,7 +70,7 @@ public final class ArmorSetLayout {
     public static final int HEAD_Y = 24;
     public static final int BOX_Y = 23;
     public static final int BOX_H = 14;
-    /** Inset of the text inside a name or search box. 名称框与搜索框内文字的内边距。 */
+    /** Inset of the text inside the name box. 名称框内文字的内边距。 */
     public static final int BOX_TEXT_DX = 4;
     public static final int BOX_TEXT_DY = 3;
     public static final int NAME_LABEL_Y = 26;
@@ -91,17 +92,21 @@ public final class ArmorSetLayout {
     public static final int HINT_Y = 210;
 
     // ---- picker ----
-    public static final int SEARCH_W = 108;
     public static final int PICKER_INFO_Y = 40;
-    public static final int GRID_X = 147;
-    public static final int GRID_RIGHT = 406;
-    public static final int GRID_TOP = 53;
-    public static final int CELL = 20;
-    public static final int CELL_PITCH = 22;
-    public static final int GRID_COLS = 11;
-    /** Exactly seven cell rows. 恰好七行格子。 */
-    public static final int GRID_BOTTOM = GRID_TOP + 7 * CELL_PITCH;
-    public static final int GRID_ROD_X = 407;
+    public static final int CHOICE_X = 147;
+    public static final int CHOICE_RIGHT = 406;
+    public static final int CHOICE_TOP = 53;
+    /** One choice row: a 20 px well and two text lines. 一个选项行：20 像素物品井与两行文字。 */
+    public static final int CHOICE_ROW_H = 22;
+    /** Exactly seven rows, so a wheel step of one row lands on a row edge. 恰好七行，滚轮每步一行时落在行边界上。 */
+    public static final int CHOICE_BOTTOM = CHOICE_TOP + 7 * CHOICE_ROW_H;
+    public static final int CHOICE_ROD_X = 407;
+    public static final int CHOICE_WELL_DX = 3;
+    public static final int CHOICE_WELL_DY = 1;
+    public static final int CHOICE_TEXT_GAP = 6;
+    public static final int CHOICE_LINE1_Y = 3;
+    public static final int CHOICE_LINE2_Y = 12;
+    public static final int CHOICE_TEXT_PAD = 5;
     public static final int PICKER_HINT_Y = 212;
 
     // ---- footer ----
@@ -291,48 +296,46 @@ public final class ArmorSetLayout {
         return new Rect(PANE_X, HEAD_Y, buttonWidth(labelWidth + 7), BUTTON_H);
     }
 
-    public static Rect searchBox() {
-        return new Rect(PANE_RIGHT - SEARCH_W, BOX_Y, SEARCH_W, BOX_H);
+    /** The clipped viewport of the choice rows. 裁剪后的选项行视口。 */
+    public static Rect choices() {
+        return new Rect(CHOICE_X, CHOICE_TOP, CHOICE_RIGHT - CHOICE_X, CHOICE_BOTTOM - CHOICE_TOP);
     }
 
-    /** The clipped grid viewport. 裁剪后的网格视口。 */
-    public static Rect grid() {
-        return new Rect(GRID_X, GRID_TOP, GRID_RIGHT - GRID_X, GRID_BOTTOM - GRID_TOP);
+    /** Choice row {@code index} at the given scroll; may lie partly outside the viewport. 第 index 个选项行；可能部分在视口外。 */
+    public static Rect choiceRow(int index, int scroll) {
+        return new Rect(CHOICE_X, CHOICE_TOP + index * CHOICE_ROW_H - scroll, CHOICE_RIGHT - CHOICE_X, CHOICE_ROW_H);
     }
 
-    private static int gridLeft() {
-        int used = GRID_COLS * CELL_PITCH - (CELL_PITCH - CELL);
-        return GRID_X + (GRID_RIGHT - GRID_X - used) / 2;
-    }
-
-    /** Grid cell {@code index} (0 is "None") at the given scroll. 第 index 格（0 为「无」）。 */
-    public static Rect cell(int index, int scroll) {
-        int col = index % GRID_COLS;
-        int row = index / GRID_COLS;
-        return new Rect(gridLeft() + col * CELL_PITCH, GRID_TOP + 1 + row * CELL_PITCH - scroll, CELL, CELL);
-    }
-
-    /** The cell under the point inside the viewport (gaps excluded), else -1. 视口内该点下的格子（不含间隙），否则为 -1。 */
-    public static int cellAt(double x, double y, int scroll, int cells) {
-        if (!grid().contains(x, y)) {
+    /** The choice row under the point inside the viewport, else -1. 视口内该点下的选项行，否则为 -1。 */
+    public static int choiceAt(double x, double y, int scroll, int rows) {
+        if (!choices().contains(x, y)) {
             return -1;
         }
-        int col = (int) Math.floor((x - gridLeft()) / CELL_PITCH);
-        int row = (int) Math.floor((y - GRID_TOP - 1 + scroll) / CELL_PITCH);
-        if (col < 0 || col >= GRID_COLS || row < 0) {
-            return -1;
-        }
-        int index = row * GRID_COLS + col;
-        return index < cells && cell(index, scroll).contains(x, y) ? index : -1;
+        int index = (int) Math.floor((y - CHOICE_TOP + scroll) / CHOICE_ROW_H);
+        return index >= 0 && index < rows ? index : -1;
     }
 
-    public static int gridMaxScroll(int cells) {
-        int rows = (Math.max(0, cells) + GRID_COLS - 1) / GRID_COLS;
-        return maxScroll(rows * CELL_PITCH, grid().h());
+    /** The item well of a choice row. 选项行的物品井。 */
+    public static Rect choiceWell(Rect row) {
+        return new Rect(row.x() + CHOICE_WELL_DX, row.y() + CHOICE_WELL_DY, WELL, WELL);
     }
 
-    public static Rect gridRod() {
-        return new Rect(GRID_ROD_X, GRID_TOP, ROD_W, GRID_BOTTOM - GRID_TOP);
+    /** Left edge of a choice row's text. 选项行文字的左缘。 */
+    public static int choiceTextX(Rect row) {
+        return choiceWell(row).right() + CHOICE_TEXT_GAP;
+    }
+
+    /** Right edge (exclusive) of a choice row's text. 选项行文字的右缘（开区间）。 */
+    public static int choiceTextRight(Rect row) {
+        return row.right() - CHOICE_TEXT_PAD;
+    }
+
+    public static int choiceMaxScroll(int rows) {
+        return maxScroll(Math.max(0, rows) * CHOICE_ROW_H, choices().h());
+    }
+
+    public static Rect choiceRod() {
+        return new Rect(CHOICE_ROD_X, CHOICE_TOP, ROD_W, CHOICE_BOTTOM - CHOICE_TOP);
     }
 
     // ---- footer / 页脚 ----

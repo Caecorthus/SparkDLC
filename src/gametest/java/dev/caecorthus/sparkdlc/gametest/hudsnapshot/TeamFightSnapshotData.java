@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 
@@ -43,8 +44,6 @@ final class TeamFightSnapshotData {
 
     /** The primary gun of the stored loadout and how many attachments it carries. / 已存配装的主武器及其配件数量。 */
     static final int PRIMARY_ATTACHMENTS = 4;
-    /** The scope row of the primary gun: "none" and four scopes. / 主武器瞄具槽的列表行数：「无」加四个瞄具。 */
-    static final int PRIMARY_SCOPE_ROWS = 5;
 
     private TeamFightSnapshotData() {
     }
@@ -126,7 +125,7 @@ final class TeamFightSnapshotData {
 
     /** The three sets, in list order: {@link #FIRST_SET}, {@link #LONG_SET}, {@link #THIRD_SET}. / 三套护甲，按列表顺序。 */
     static List<ArmorSet> armorSets() {
-        Optional<Identifier> headset = headset();
+        ItemStack headset = headset();
         return List.of(
                 new ArmorSet(FIRST_SET, List.of(vanilla("iron_helmet"), vanilla("iron_chestplate"),
                         vanilla("iron_leggings"), vanilla("iron_boots"), headset)),
@@ -140,21 +139,25 @@ final class TeamFightSnapshotData {
         return Identifier.of(TACZ, path);
     }
 
-    private static Optional<Identifier> vanilla(String path) {
-        return Optional.of(Identifier.ofVanilla(path));
+    private static ItemStack vanilla(String path) {
+        return Registries.ITEM.get(Identifier.ofVanilla(path)).getDefaultStack();
     }
 
-    private static Optional<Identifier> nothing() {
-        return Optional.empty();
+    private static ItemStack nothing() {
+        return ItemStack.EMPTY;
     }
 
     /**
      * The first registered item the headset place takes, or nothing when no item does.
      * 耳机位置接受的第一个已注册物品；没有任何物品可放时为空。
      */
-    private static Optional<Identifier> headset() {
-        List<Item> candidates = TeamFightLoadouts.candidates(ArmorPiece.HEADSET);
-        return candidates.isEmpty() ? nothing() : Optional.of(Registries.ITEM.getId(candidates.getFirst()));
+    private static ItemStack headset() {
+        for (Item item : Registries.ITEM) {
+            if (TeamFightLoadouts.fits(ArmorPiece.HEADSET, item)) {
+                return item.getDefaultStack();
+            }
+        }
+        return nothing();
     }
 
     private static void attachments(List<AttachmentEntry> catalog, GunSlot slot, String... paths) {

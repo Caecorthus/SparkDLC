@@ -7,13 +7,18 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunChoice;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunSlot;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.NbtComponent;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
@@ -33,9 +38,10 @@ import java.util.UUID;
 /**
  * The gun half of the team fight mode against a real TACZ Refabricated. TACZ is an optional mod that Loom cannot put
  * on the dev runtime by itself, so this class passes without doing anything when TACZ is absent (it says so in the
- * log) and checks the catalog, the guns handed out and both refills when a developer has put TACZ there.
+ * log) and checks the catalog, the guns handed out, both refills and the refit on a preview gun when a developer has
+ * put TACZ there.
  * 针对真实 TACZ Refabricated 的团队战枪械部分。TACZ 是可选模组，Loom 无法自行把它放进开发运行环境，因此 TACZ 不在时本类不做任何事
- * 直接通过（并在日志中说明）；开发者把 TACZ 放进运行环境后，它检查目录、发放的枪械与两种补充。
+ * 直接通过（并在日志中说明）；开发者把 TACZ 放进运行环境后，它检查目录、发放的枪械、两种补充，以及在预览枪上进行的改装。
  */
 public final class TeamFightTaczGameTest implements FabricGameTest {
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
@@ -50,6 +56,12 @@ public final class TeamFightTaczGameTest implements FabricGameTest {
     private static final String AMMO_KEY = "GunCurrentAmmoCount";
     private static final String RESERVE_KEY = "DummyAmmo";
     private static final String LOCK_KEY = "AttachmentLock";
+    private static final String BARREL_KEY = "HasBulletInBarrel";
+    // A gun keeps the stack of the attachment in slot S under "Attachment" + S; TACZ's mark is in that stack's own
+    // custom data (VirtualOemAttachment).
+    // 枪把 S 槽配件的物品堆存在 "Attachment" + S 之下；TACZ 的标记位于该物品堆自己的自定义数据里（VirtualOemAttachment）。
+    private static final String ATTACHMENT_KEY = "Attachment";
+    private static final String VIRTUAL_KEY = "VirtualOemAttachment";
 
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void taczCatalogKitAndRefills(TestContext context) {
@@ -157,6 +169,150 @@ public final class TeamFightTaczGameTest implements FabricGameTest {
             player.getInventory().clear();
         }
         context.complete();
+    }
+
+    /**
+     * A refit from the loadout screen's button to the closed refit screen, in the lobby: the preview gun lent into the
+     * selected hotbar slot, an install the catalog allows and one it does not list, the attachments read back into the
+     * stored loadout, and with a full hotbar the held stack kept in the saved component and returned to its slot.
+     * 在大厅里从配装界面的按钮到改枪界面关闭的一次完整改装：借出到选中快捷栏位的预览枪、一次目录允许的安装与一次目录未列出的安装、
+     * 配件读回已保存的配装；快捷栏已满时，手持的物品堆暂存在存档组件中并归还到原栏位。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void taczRefitRoundTrip(TestContext context) {
+        if (!TaczGuns.isLoaded()) {
+            LOGGER.info("TeamFightTaczGameTest: TACZ is not on this runtime, the refit is not checked");
+            context.complete();
+            return;
+        }
+        GunCatalog catalog = TeamFightLoadouts.catalog();
+        GunCatalog.GunEntry rifle = catalog.gun(M4A1);
+        require(rifle != null && catalog.gun(GLOCK) != null, "tacz:m4a1 and tacz:glock_17 should be in the catalog");
+        Map<GunSlot, Identifier> fitted = new EnumMap<>(GunSlot.class);
+        GunSlot lastSlot = null;
+        for (GunSlot slot : GunSlot.values()) {
+            List<GunCatalog.AttachmentEntry> fitting = catalog.attachmentsFor(rifle, slot);
+            if (!fitting.isEmpty()) {
+                fitted.put(slot, fitting.getFirst().id());
+                lastSlot = slot;
+            }
+        }
+        require(lastSlot != null, "the M4A1 should take at least one attachment");
+        // The loadout starts without the last of them, which is then installed in the refit screen.
+        // 配装起初不带其中最后一个配件，它随后在改枪界面中安装。
+        GunSlot addedSlot = lastSlot;
+        Identifier added = fitted.get(addedSlot);
+        Map<GunSlot, Identifier> chosen = new EnumMap<>(fitted);
+        chosen.remove(addedSlot);
+        Loadout wish = new Loadout(Optional.of(new GunChoice(M4A1, chosen)), Optional.of(GunChoice.bare(GLOCK)),
+                GearItem.KNIFE.bit(), "");
+
+        ServerWorld world = context.getWorld();
+        RegistryWrapper.WrapperLookup lookup = world.getRegistryManager();
+        // A refit outside a round needs a world without a Wathe game; everything below happens in this one tick.
+        // 对局之外的改装要求所在世界没有 Wathe 对局；以下全部在这一刻内完成。
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        GameWorldComponent.GameStatus status = game.getGameStatus();
+        ServerPlayerEntity player = FakePlayer.get(world, new GameProfile(UUID.randomUUID(), "tf_refit"));
+        PlayerInventory inventory = player.getInventory();
+        TeamFightLoadoutComponent saved = TeamFightLoadoutComponent.KEY.get(player);
+        inventory.clear();
+        try {
+            if (status != GameWorldComponent.GameStatus.INACTIVE) {
+                game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+            }
+
+            inventory.selectedSlot = 3;
+            TeamFightRefit.start(player, wish, false);
+            ItemStack preview = inventory.getStack(3);
+            require(TaczGuns.isRefitPreview(preview) && M4A1.equals(TaczGuns.gunIdOf(preview)),
+                    "start should lend the preview M4A1 into the selected hotbar slot, found " + preview);
+            require(inventory.selectedSlot == 3 && saved.refitStashSlot() == -1 && previews(player) == 1,
+                    "an empty selected slot needs neither another slot nor a stash");
+            Loadout stored = saved.loadout();
+            require(stored != null && stored.primary().map(GunChoice::gunId).equals(Optional.of(M4A1)),
+                    "start should store the loadout like a save: " + stored);
+            NbtCompound tag = data(preview);
+            require(!tag.getBoolean(LOCK_KEY) && tag.getInt(AMMO_KEY) == 0 && !tag.getBoolean(BARREL_KEY)
+                    && !tag.contains(RESERVE_KEY), "the preview gun should be unlocked, empty and without reserve: "
+                    + tag);
+            Map<String, Identifier> onGun = TaczGuns.attachmentsOf(preview);
+            chosen.forEach((slot, id) -> require(id.equals(onGun.get(slot.name())),
+                    "the preview gun should carry the loadout's " + slot + " " + id + ": " + onGun));
+            for (String slot : onGun.keySet()) {
+                require(virtual(preview, slot), "the " + slot + " attachment should be marked virtual: "
+                        + data(preview));
+            }
+
+            TeamFightRefit.install(player, GunSlot.EXTENDED_MAG, HE_AMMO);
+            require(!TaczGuns.attachmentsOf(preview).containsValue(HE_AMMO),
+                    "an attachment the catalog does not list should not be installed");
+            TeamFightRefit.install(player, addedSlot, added);
+            require(added.equals(TaczGuns.attachmentsOf(preview).get(addedSlot.name()))
+                    && virtual(preview, addedSlot.name()), "install should put " + added + " on the preview gun, "
+                    + "marked virtual: " + data(preview));
+            LOGGER.info("TeamFightTaczGameTest: refit preview of {} carries {}", M4A1,
+                    TaczGuns.attachmentsOf(preview));
+
+            TeamFightRefit.end(player);
+            require(previews(player) == 0 && guns(player).isEmpty(), "end should take the preview gun back");
+            stored = saved.loadout();
+            require(stored != null && stored.primary().isPresent() && stored.secondary().isPresent(),
+                    "the refit should keep both guns of the loadout: " + stored);
+            Map<GunSlot, Identifier> kept = stored.primary().orElseThrow().attachments();
+            fitted.forEach((slot, id) -> require(id.equals(kept.get(slot)),
+                    "the loadout should now carry " + slot + " " + id + ": " + kept));
+
+            // A full hotbar: the held stack makes room and comes back. A second start ends the first refit.
+            // 快捷栏已满：手持的物品堆让出位置，之后归还。第二次开始会结束第一次改装。
+            for (int slot = 0; slot < PlayerInventory.getHotbarSize(); slot++) {
+                inventory.setStack(slot, new ItemStack(Items.STICK, slot + 1));
+            }
+            inventory.selectedSlot = 4;
+            ItemStack held = new ItemStack(Items.STICK, 5);
+            TeamFightRefit.start(player, stored, false);
+            TeamFightRefit.start(player, stored, true);
+            require(previews(player) == 1 && GLOCK.equals(TaczGuns.gunIdOf(inventory.getStack(4))),
+                    "with a full hotbar the preview gun takes the selected slot, and only one is ever lent");
+            require(inventory.selectedSlot == 4 && saved.refitStashSlot() == 4,
+                    "the stack it replaced should be kept in the component, slot " + saved.refitStashSlot());
+            NbtCompound written = new NbtCompound();
+            saved.writeToNbt(written, lookup);
+            TeamFightLoadoutComponent reloaded = new TeamFightLoadoutComponent(player);
+            reloaded.readFromNbt(written, lookup);
+            require(reloaded.refitStashSlot() == 4 && ItemStack.areEqual(reloaded.takeRefitStash(), held),
+                    "the kept stack should be saved with the player: " + written);
+
+            TeamFightRefit.end(player);
+            require(previews(player) == 0 && saved.refitStashSlot() == -1, "end should leave no preview gun and no "
+                    + "kept stack");
+            for (int slot = 0; slot < PlayerInventory.getHotbarSize(); slot++) {
+                require(ItemStack.areEqual(inventory.getStack(slot), new ItemStack(Items.STICK, slot + 1)),
+                        "hotbar slot " + slot + " should hold its own stack again: " + inventory.getStack(slot));
+            }
+        } finally {
+            TeamFightRefit.end(player);
+            inventory.clear();
+            if (status != GameWorldComponent.GameStatus.INACTIVE) {
+                game.setGameStatus(status);
+            }
+        }
+        context.complete();
+    }
+
+    private static int previews(ServerPlayerEntity player) {
+        int count = 0;
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            if (TaczGuns.isRefitPreview(player.getInventory().getStack(slot))) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static boolean virtual(ItemStack gun, String slot) {
+        return data(gun).getCompound(ATTACHMENT_KEY + slot).getCompound("components")
+                .getCompound("minecraft:custom_data").getBoolean(VIRTUAL_KEY);
     }
 
     private static List<ItemStack> guns(ServerPlayerEntity player) {

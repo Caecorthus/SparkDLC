@@ -488,7 +488,9 @@
     "voice.SpeakerSoundPhysicsMixin",
     "compat.tacz.TaczSharedKeyBindingMixin",
     "compat.tacz.TaczGunInputHandlerMixin",
-    "compat.tacz.TaczLocalPlayerCrawlMixin"
+    "compat.tacz.TaczLocalPlayerCrawlMixin",
+    "compat.tacz.TaczGunRefitScreenMixin",
+    "compat.tacz.TaczAimCrosshairMixin"
   ],
   "injectors": {
     "defaultRequire": 1

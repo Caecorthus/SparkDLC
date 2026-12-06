@@ -11,11 +11,12 @@ import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TacticalPalet
 /**
  * Client only. The look of the armor-set editor in the team fight "blueprint" palette ({@code TacticalPalette}): a navy
  * sheet with pale hairlines, cyan accents for the selection, the hovered control and the primary button, dotted
- * outlines for what is empty or unavailable, and red only for a name that cannot be saved or an armed delete.
+ * outlines for what is empty or unavailable, warm amber for a chosen piece that left the inventory, and red only for a
+ * name that cannot be saved or an armed delete.
  * Primitives are fill-only and never draw text; the screen draws text afterwards in the colours exposed here. Every
  * position comes from {@link ArmorSetLayout}.
  * 仅客户端。护甲套编辑界面采用团队战「蓝图」配色（{@code TacticalPalette}）的外观：海军蓝图纸、浅色细线；选中项、悬停控件与
- * 主按钮用青色强调；空位或不可用项为点线框；红色只用于无法保存的名称与待确认的删除。原语只做填充、从不绘制文字；界面随后用这里
+ * 主按钮用青色强调；空位或不可用项为点线框；已离开背包的所选部件用暖琥珀色；红色只用于无法保存的名称与待确认的删除。原语只做填充、从不绘制文字；界面随后用这里
  * 给出的颜色绘制文字。所有位置都来自 {@link ArmorSetLayout}。
  */
 public final class ArmorSetPaint {
@@ -31,7 +32,6 @@ public final class ArmorSetPaint {
             ".#..#..#.", "..#...#..", "...###..."};
     static final String[] ARROW_L = {"...#", "..##", ".###", "..##", "...#"};
     static final String[] CHEVRON_R = {"#...", "##..", ".##.", "..##", ".##.", "##..", "#..."};
-    static final String[] LENS = {".###..", "#...#.", "#...#.", "#...#.", ".###..", ".....#"};
     static final String[] QUESTION = {".###.", "#...#", "...#.", "..#..", ".....", "..#.."};
     static final String[] CHECK = {"....#", "...#.", "#.#..", ".#..."};
 
@@ -130,13 +130,16 @@ public final class ArmorSetPaint {
         });
     }
 
-    /** A tiny piece cell; an empty one is a dotted outline. 小格；空格为点线框。 */
-    public static void mini(DrawContext c, Rect cell, boolean filled) {
+    /**
+     * A tiny piece cell; an empty one is a dotted outline, a chosen piece that left the inventory a warm one.
+     * 小格；空格为点线框，已离开背包的所选部件为暖色点线框。
+     */
+    public static void mini(DrawContext c, Rect cell, boolean filled, boolean missing) {
         InventoryCardPaint.batch(c, () -> {
             if (filled) {
                 c.fill(cell.x(), cell.y(), cell.right(), cell.bottom(), BODY_DK);
             } else {
-                dottedRect(c, cell.x(), cell.y(), cell.w(), cell.h(), LINE_FAINT);
+                dottedRect(c, cell.x(), cell.y(), cell.w(), cell.h(), missing ? WARN : LINE_FAINT);
             }
         });
     }
@@ -204,8 +207,8 @@ public final class ArmorSetPaint {
     }
 
     /**
-     * A text box (name, search): dark well, red edge when its text cannot be saved, cyan when focused, else dim.
-     * 文本框（名称、搜索）：深色底；文字无法保存时边框为红，获得焦点时为青，否则为暗色。
+     * The name box: dark well, red edge when its text cannot be saved, cyan when focused, else dim.
+     * 名称框：深色底；文字无法保存时边框为红，获得焦点时为青，否则为暗色。
      */
     public static void box(DrawContext c, Rect r, boolean focused, boolean invalid, boolean hovered) {
         InventoryCardPaint.batch(c, () -> {
@@ -216,11 +219,6 @@ public final class ArmorSetPaint {
                 cropMarks(c, r.x() - 1, r.y() - 1, r.w() + 2, r.h() + 2, invalid ? ALERT : CYAN);
             }
         });
-    }
-
-    /** The magnifier at the right end of the search box. 搜索框右端的放大镜。 */
-    public static void lens(DrawContext c, int x, int y, int color) {
-        InventoryCardPaint.batch(c, () -> InventoryCardPaint.bitmap(c, x, y, color, LENS));
     }
 
     // ---- places / 位置 ----
@@ -256,7 +254,10 @@ public final class ArmorSetPaint {
         InventoryCardPaint.batch(c, () -> dashedRect(c, x, y, 16, 16, LINE_FAINT, 2, 1));
     }
 
-    /** An id no registered item has: a warm dashed socket with a question mark. 未注册的 id：暖色虚线框加问号。 */
+    /**
+     * A chosen piece that is no longer in the inventory slot it was picked from: a warm dashed socket with a question
+     * mark. 已不在其被选取的背包栏位中的所选部件：暖色虚线框加问号。
+     */
     public static void unknown(DrawContext c, int x, int y) {
         InventoryCardPaint.batch(c, () -> {
             dashedRect(c, x, y, 16, 16, WARN, 2, 1);
@@ -272,26 +273,27 @@ public final class ArmorSetPaint {
         });
     }
 
-    // ---- picker grid / 选择器网格 ----
+    // ---- picker rows / 选择器行 ----
 
     /**
-     * A grid cell: a dark tile; the current choice has a cyan edge, tint and corner check; hover a pale edge.
-     * 网格格子：深色方块；当前选择为青色边框、底色与角标对勾；悬停为浅色边框。
+     * A choice row, drawn like a set row: the current choice is a cyan tint with a 2 px cyan bar on the left, hover a
+     * faint tint with a 1 px bar; a faint rule closes every row.
+     * 选项行，画法与套装行一致：当前选择为青色底色加左侧 2 像素青色竖条，悬停为淡底色加 1 像素竖条；每行以淡线收尾。
      */
-    public static void cell(DrawContext c, Rect r, boolean hovered, boolean current) {
+    public static void choiceRow(DrawContext c, Rect row, boolean hovered, boolean current) {
         InventoryCardPaint.batch(c, () -> {
-            c.fill(r.x(), r.y(), r.right(), r.bottom(), BODY_DK);
             if (current) {
-                c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, SELECTED);
-                rect(c, r.x(), r.y(), r.w(), r.h(), hovered ? TEXT_HI : CYAN);
+                c.fill(row.x(), row.y(), row.right(), row.bottom() - 1, SELECTED);
+                c.fill(row.x(), row.y(), row.x() + 2, row.bottom() - 1, CYAN);
             } else if (hovered) {
-                c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, HOVER);
-                rect(c, r.x(), r.y(), r.w(), r.h(), LINE);
+                c.fill(row.x(), row.y(), row.right(), row.bottom() - 1, HOVER);
+                c.fill(row.x(), row.y(), row.x() + 1, row.bottom() - 1, CYAN_DK);
             }
+            c.fill(row.x(), row.bottom() - 1, row.right(), row.bottom(), LINE_FAINT);
         });
     }
 
-    /** The check over the current cell's top-right corner, drawn above the item. 当前格右上角的对勾，绘制在物品之上。 */
+    /** The check over the current well's top-right corner, drawn above the item. 当前物品井右上角的对勾，绘制在物品之上。 */
     public static void currentMark(DrawContext c, Rect r) {
         InventoryCardPaint.batch(c, () -> {
             c.fill(r.right() - 7, r.y(), r.right(), r.y() + 6, CYAN);

@@ -1,43 +1,41 @@
 package dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor;
 
 import dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor.ArmorSetLayout.Rect;
-import dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor.ArmorSetModel.Candidate;
 import dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor.ArmorSetModel.NameProblem;
+import dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor.ArmorSetModel.Origin;
 import dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor.ArmorSetPaint.ButtonState;
 import dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor.ArmorSetPaint.Tone;
-import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightLoadouts;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorPiece;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
+import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSetEdit;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.OpenArmorSetsS2CPayload;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.SaveArmorSetsC2SPayload;
+import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ArmorItem;
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.StringVisitable;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.Language;
 import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor.ArmorSetLayout.*;
 import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TacticalPalette.*;
@@ -45,23 +43,28 @@ import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TacticalPalet
 /**
  * Client only. The administrator's armor-set editor ({@code /sparkdlc:teamFight armorSet}), an "armory ledger" in the
  * team fight blueprint look: the list of sets on the left, the selected set on the right (name, five places: head,
- * chest, legs, boots, headset), and for a place a picker of the items {@link TeamFightLoadouts#candidates} allows, with
- * a search over name and id. Save sends the whole list once as {@link SaveArmorSetsC2SPayload} and closes; Cancel and
- * Esc close without sending (Esc in the picker returns to the set first). The server validates again and answers in
- * chat. State is {@link ArmorSetModel}, geometry {@link ArmorSetLayout}, shapes {@link ArmorSetPaint}; all text uses
- * {@code gui.sparkdlc.team_fight.armor_sets.*}.
+ * chest, legs, boots, headset), and for a place a picker of what the administrator may upload there: the stored piece,
+ * nothing, or any stack of their own inventory (worn pieces, hotbar, main inventory, off hand, worn headset) that
+ * fits the place. Save sends the whole list once as {@link SaveArmorSetsC2SPayload} ({@link ArmorSetEdit}s that name
+ * inventory slots, never items) and closes; the server copies the stacks, so the administrator keeps their items.
+ * Cancel and Esc close without sending (Esc in the picker returns to the set first). The server validates again and
+ * answers in chat. State is {@link ArmorSetModel}, geometry {@link ArmorSetLayout}, shapes {@link ArmorSetPaint}; all
+ * text uses {@code gui.sparkdlc.team_fight.armor_sets.*}.
  * 仅客户端。管理员的护甲套编辑界面（{@code /sparkdlc:teamFight armorSet}），团队战蓝图风格的「军械登记簿」：左侧为套装列表，
- * 右侧为所选套装（名称与五个位置：头部、胸部、腿部、靴子、耳机），点开某个位置后是 {@link TeamFightLoadouts#candidates} 允许的
- * 物品选择器，可按名称与 id 搜索。保存时把整份列表一次性作为 {@link SaveArmorSetsC2SPayload} 发送并关闭；取消与 Esc 关闭且不发送
- * （选择器中的 Esc 先返回套装）。服务端会再次校验并在聊天栏回应。状态见 {@link ArmorSetModel}，几何见 {@link ArmorSetLayout}，
- * 图形见 {@link ArmorSetPaint}；所有文字使用 {@code gui.sparkdlc.team_fight.armor_sets.*}。
+ * 右侧为所选套装（名称与五个位置：头部、胸部、腿部、靴子、耳机），点开某个位置后是可上传到该处的选项：已保存的部件、无，或管理员
+ * 自己背包中（穿戴中、快捷栏、主背包、副手、佩戴的耳机）任何合适该位置的物品堆。保存时把整份列表一次性作为
+ * {@link SaveArmorSetsC2SPayload} 发送（{@link ArmorSetEdit} 只指明背包栏位，从不发送物品）并关闭；服务端复制物品堆，管理员的
+ * 物品不会被消耗。取消与 Esc 关闭且不发送（选择器中的 Esc 先返回套装）。服务端会再次校验并在聊天栏回应。状态见
+ * {@link ArmorSetModel}，几何见 {@link ArmorSetLayout}，图形见 {@link ArmorSetPaint}；所有文字使用
+ * {@code gui.sparkdlc.team_fight.armor_sets.*}。
  *
- * <p>The two text boxes are vanilla {@link TextFieldWidget}s, so input-method mods still recognise them (a set name may
- * well be Chinese). They are not added as children: they live in panel-local coordinates, are drawn inside the panel's
- * scale transform, and receive clicks already mapped to panel-local coordinates; keys and characters reach them as the
- * screen's focused element.
- * 两个文本框是原版 {@link TextFieldWidget}，因此输入法模组仍能识别它们（套装名称很可能是中文）。它们不作为子元素加入：位于面板
- * 局部坐标中，在面板的缩放变换内绘制，收到的点击已换算为面板局部坐标；按键与字符则作为界面的焦点元素送达。</p>
+ * <p>The name box is a vanilla {@link TextFieldWidget}, so input-method mods still recognise it (a set name may well
+ * be Chinese). It is not added as a child: it lives in panel-local coordinates, is drawn inside the panel's scale
+ * transform, and receives clicks already mapped to panel-local coordinates; keys and characters reach it as the
+ * screen's focused element. Item tooltips are vanilla's, drawn after the panel transform at full scale.
+ * 名称框是原版 {@link TextFieldWidget}，因此输入法模组仍能识别它（套装名称很可能是中文）。它不作为子元素加入：位于面板局部坐标中，
+ * 在面板的缩放变换内绘制，收到的点击已换算为面板局部坐标；按键与字符则作为界面的焦点元素送达。物品提示框使用原版样式，在面板变换
+ * 之外按原始比例绘制。</p>
  */
 public final class ArmorSetScreen extends Screen {
     static final String KEY = "gui.sparkdlc.team_fight.armor_sets.";
@@ -70,13 +73,14 @@ public final class ArmorSetScreen extends Screen {
     /** Above item icons, which vanilla draws at z 150 and more. 位于物品图标之上（原版物品绘制在 z 150 及以上）。 */
     private static final int OVER_ITEM_Z = 250;
     private static final float MINI_SCALE = MINI / 16.0F;
-    private static final int SEARCH_MAX = 64;
     private static final int FIELD_H = 9;
+    /** Line pitch of wrapped hint text. 换行提示文字的行距。 */
+    private static final int LINE_PITCH = 10;
 
     private enum Drag {
         NONE,
         LIST,
-        GRID
+        PICKER
     }
 
     /** One tooltip line and its colour. 提示框的一行及其颜色。 */
@@ -86,19 +90,34 @@ public final class ArmorSetScreen extends Screen {
     private final ArmorSetModel model;
     private ArmorSetLayout layout = ArmorSetLayout.of(PANEL_W, PANEL_H);
     private @Nullable TextFieldWidget nameField;
-    private @Nullable TextFieldWidget searchField;
-    private final Map<ArmorPiece, List<Candidate>> candidates = new EnumMap<>(ArmorPiece.class);
-    private final Map<Identifier, ItemStack> stacks = new HashMap<>();
-    private @Nullable ArmorPiece filteredPiece;
-    private String filteredQuery = "";
-    private List<Candidate> filtered = List.of();
     private Drag drag = Drag.NONE;
     private double dragGrab;
+    /** This frame's blueprint tooltip, or empty. 本帧的蓝图风提示框，没有则为空。 */
     private List<Line> tip = List.of();
+    /** This frame's hovered stack for the vanilla tooltip, or EMPTY. 本帧悬停的物品堆（用原版提示框），没有则为 EMPTY。 */
+    private ItemStack tipStack = ItemStack.EMPTY;
 
     public ArmorSetScreen(OpenArmorSetsS2CPayload payload) {
         super(Text.translatable(KEY + "title"));
-        this.model = new ArmorSetModel(payload.armorSets());
+        this.model = new ArmorSetModel(payload.armorSets(), ArmorSetScreen::inventoryStack);
+    }
+
+    /**
+     * The live stack of the local player at an {@link ArmorSetEdit} slot code, resolved the way the server resolves
+     * it on save (inventory index, or the worn headset). EMPTY without a player or for an unknown code.
+     * 本地玩家在某 {@link ArmorSetEdit} 栏位编码处的实时物品堆，解析方式与服务端保存时一致（背包下标，或佩戴的耳机）。没有玩家或
+     * 编码未知时为 EMPTY。
+     */
+    private static ItemStack inventoryStack(int slot) {
+        ClientPlayerEntity player = MinecraftClient.getInstance().player;
+        if (player == null) {
+            return ItemStack.EMPTY;
+        }
+        if (slot == ArmorSetEdit.WORN_HEADSET) {
+            return HeadsetSlots.get(player);
+        }
+        PlayerInventory inventory = player.getInventory();
+        return slot >= 0 && slot < inventory.size() ? inventory.getStack(slot) : ItemStack.EMPTY;
     }
 
     @Override
@@ -112,17 +131,7 @@ public final class ArmorSetScreen extends Screen {
             nameField.setText(model.selectedName());
             nameField.setChangedListener(model::rename);
         }
-        if (searchField == null) {
-            searchField = new TextFieldWidget(textRenderer, 0, 0, 10, FIELD_H, Text.translatable(KEY + "picker.search"));
-            searchField.setDrawsBackground(false);
-            searchField.setMaxLength(SEARCH_MAX);
-            searchField.setEditableColor(TEXT);
-            searchField.setChangedListener(model::setSearch);
-        }
         placeFields();
-        if (model.picking() != null) {
-            setFocused(searchField);
-        }
     }
 
     @Override
@@ -130,7 +139,7 @@ public final class ArmorSetScreen extends Screen {
         return false;
     }
 
-    /** Puts the text fields inside their boxes, in panel-local coordinates. 把文本框放进各自的框内（面板局部坐标）。 */
+    /** Puts the name field inside its box, in panel-local coordinates. 把名称框放进框内（面板局部坐标）。 */
     private void placeFields() {
         if (nameField != null) {
             Rect box = nameBox();
@@ -138,14 +147,6 @@ public final class ArmorSetScreen extends Screen {
             nameField.setY(box.y() + BOX_TEXT_DY);
             nameField.setWidth(box.w() - 2 * BOX_TEXT_DX);
             nameField.setHeight(FIELD_H);
-        }
-        if (searchField != null) {
-            Rect box = searchBox();
-            searchField.setX(box.x() + BOX_TEXT_DX);
-            searchField.setY(box.y() + BOX_TEXT_DY);
-            // The lens takes the box's right end. / 放大镜占据框的右端。
-            searchField.setWidth(box.w() - 2 * BOX_TEXT_DX - 8);
-            searchField.setHeight(FIELD_H);
         }
     }
 
@@ -179,39 +180,31 @@ public final class ArmorSetScreen extends Screen {
 
     // ---- items / 物品 ----
 
-    /** The candidates of a place, with their names, built once. 某位置的候选物品及其名称，只构建一次。 */
-    private List<Candidate> candidates(ArmorPiece piece) {
-        return candidates.computeIfAbsent(piece, key -> {
-            List<Candidate> list = new ArrayList<>();
-            for (Item item : TeamFightLoadouts.candidates(key)) {
-                Identifier id = Registries.ITEM.getId(item);
-                ItemStack stack = stacks.computeIfAbsent(id, unused -> item.getDefaultStack());
-                list.add(new Candidate(id, stack.getName().getString()));
-            }
-            return List.copyOf(list);
-        });
-    }
-
-    private List<Candidate> filtered() {
-        ArmorPiece piece = model.picking();
-        if (piece == null) {
-            return List.of();
+    /**
+     * Where an inventory slot code lies, as the administrator sees it: "Worn" (armor slots, headset), "Off hand",
+     * "Hotbar n" (1-9, as the number keys) or "Inventory row n" (1-3, top to bottom).
+     * 背包栏位编码在管理员眼中的位置：「穿戴中」（护甲槽、耳机）、「副手」、「快捷栏 n」（1-9，与数字键一致）或「背包第 n 行」
+     * （1-3，自上而下）。
+     */
+    private static Text slotLabel(int slot) {
+        if (slot == ArmorSetEdit.WORN_HEADSET
+                || (slot >= ArmorSetModel.ARMOR_FEET && slot <= ArmorSetModel.ARMOR_HEAD)) {
+            return Text.translatable(KEY + "slot.worn");
         }
-        if (piece != filteredPiece || !model.search().equals(filteredQuery)) {
-            filteredPiece = piece;
-            filteredQuery = model.search();
-            filtered = model.filter(candidates(piece));
+        if (slot == ArmorSetModel.OFF_HAND) {
+            return Text.translatable(KEY + "slot.offhand");
         }
-        return filtered;
+        if (slot >= 0 && slot < ArmorSetModel.HOTBAR_SIZE) {
+            return Text.translatable(KEY + "slot.hotbar", slot + 1);
+        }
+        int row = (slot - ArmorSetModel.HOTBAR_SIZE) / ArmorSetModel.HOTBAR_SIZE + 1;
+        return Text.translatable(KEY + "slot.inventory", row);
     }
 
-    /** A display stack for an id; empty when no registered item has it. 某 id 的显示物品；未注册时为空。 */
-    private ItemStack stackFor(Identifier id) {
-        return stacks.computeIfAbsent(id, key -> Registries.ITEM.containsId(key)
-                ? Registries.ITEM.get(key).getDefaultStack() : ItemStack.EMPTY);
-    }
-
-    /** Armor, toughness and durability where the item has them, else null. 物品具备时的护甲、韧性与耐久，否则为 null。 */
+    /**
+     * Armor, toughness and durability (left / max when worn) where the item has them, else null.
+     * 物品具备时的护甲、韧性与耐久（有磨损时为剩余 / 上限），否则为 null。
+     */
     private static @Nullable Text stats(ItemStack stack) {
         List<Text> parts = new ArrayList<>(3);
         if (stack.getItem() instanceof ArmorItem armor) {
@@ -222,7 +215,9 @@ public final class ArmorSetScreen extends Screen {
             }
         }
         if (stack.isDamageable()) {
-            parts.add(Text.translatable(KEY + "stat.durability", stack.getMaxDamage()));
+            int max = stack.getMaxDamage();
+            int left = max - stack.getDamage();
+            parts.add(Text.translatable(KEY + "stat.durability", left < max ? left + "/" + max : Integer.toString(max)));
         }
         if (parts.isEmpty()) {
             return null;
@@ -242,16 +237,16 @@ public final class ArmorSetScreen extends Screen {
                 : String.format(Locale.ROOT, "%.1f", value);
     }
 
-    private List<Line> itemLines(Identifier id, ItemStack stack) {
-        List<Line> lines = new ArrayList<>(3);
-        lines.add(new Line(stack.isEmpty() ? Text.translatable(KEY + "place.unknown") : stack.getName(),
-                stack.isEmpty() ? WARN : TEXT));
-        lines.add(new Line(Text.literal(id.toString()), FAINT));
-        Text stats = stack.isEmpty() ? null : stats(stack);
-        if (stats != null) {
-            lines.add(new Line(stats, MUTED));
-        }
-        return lines;
+    /** The two lines that explain a chosen piece that left the inventory. 说明所选部件已离开背包的两行文字。 */
+    private static List<Line> missingLines(int slot) {
+        return List.of(new Line(Text.translatable(KEY + "place.missing"), WARN),
+                new Line(Text.translatable(KEY + "place.missing.hint", slotLabel(slot)), FAINT));
+    }
+
+    /** An item icon the way inventory slots draw it, durability bar included. 按物品栏格子的方式绘制物品图标，包括耐久条。 */
+    private void drawStack(DrawContext context, ItemStack stack, int x, int y) {
+        context.drawItem(stack, x, y);
+        context.drawItemInSlot(textRenderer, stack, x, y);
     }
 
     // ---- actions / 动作 ----
@@ -301,10 +296,7 @@ public final class ArmorSetScreen extends Screen {
 
     private void openPicker(ArmorPiece piece) {
         model.openPicker(piece);
-        if (searchField != null) {
-            searchField.setText("");
-        }
-        setFocused(searchField);
+        setFocused(null);
         click();
     }
 
@@ -313,8 +305,8 @@ public final class ArmorSetScreen extends Screen {
         setFocused(null);
     }
 
-    private void pick(@Nullable Identifier id) {
-        model.pick(id);
+    private void pick(int slot) {
+        model.pick(slot);
         setFocused(null);
         click();
     }
@@ -324,7 +316,7 @@ public final class ArmorSetScreen extends Screen {
             return;
         }
         click();
-        ClientPlayNetworking.send(new SaveArmorSetsC2SPayload(model.toSets()));
+        ClientPlayNetworking.send(new SaveArmorSetsC2SPayload(model.toEdits()));
         close();
     }
 
@@ -335,14 +327,12 @@ public final class ArmorSetScreen extends Screen {
         double x = layout.localX(mouseX);
         double y = layout.localY(mouseY);
         if (!panel().contains(x, y)) {
-            if (model.picking() == null) {
-                setFocused(null);
-            }
+            setFocused(null);
             return true;
         }
         if (button == 1) {
             ArmorPiece piece = model.picking() == null && model.hasSelection() ? placeAt(x, y) : null;
-            if (piece != null && model.selectedPiece(piece) != null) {
+            if (piece != null && model.current(piece) != ArmorSetEdit.EMPTY) {
                 model.clear(piece);
                 click();
             }
@@ -355,7 +345,7 @@ public final class ArmorSetScreen extends Screen {
             return true;
         }
         if (model.picking() != null) {
-            clickPicker(x, y);
+            clickPicker(model.picking(), x, y);
         } else {
             clickEditor(x, y);
         }
@@ -425,28 +415,23 @@ public final class ArmorSetScreen extends Screen {
         }
     }
 
-    private void clickPicker(double x, double y) {
+    private void clickPicker(ArmorPiece piece, double x, double y) {
+        setFocused(null);
         if (backRect().contains(x, y)) {
             click();
             closePicker();
             return;
         }
-        // The search box keeps the focus while the picker is open. / 选择器打开期间搜索框始终保有焦点。
-        setFocused(searchField);
-        if (searchBox().contains(x, y) && searchField != null) {
-            searchField.onClick(Math.max(searchField.getX(), x), y);
-            return;
-        }
-        List<Candidate> shown = filtered();
-        Rect rod = gridRod();
-        int max = gridMaxScroll(1 + shown.size());
+        List<Integer> choices = model.choices(piece);
+        Rect rod = choiceRod();
+        int max = choiceMaxScroll(choices.size());
         if (rod.contains(x, y) && max > 0) {
-            dragThumb(Drag.GRID, rod, max, model.gridScroll(), y);
+            dragThumb(Drag.PICKER, rod, max, model.pickerScroll(), y);
             return;
         }
-        int cell = cellAt(x, y, model.gridScroll(), 1 + shown.size());
-        if (cell >= 0) {
-            pick(cell == 0 ? null : shown.get(cell - 1).id());
+        int row = choiceAt(x, y, model.pickerScroll(), choices.size());
+        if (row >= 0) {
+            pick(choices.get(row));
         }
     }
 
@@ -472,9 +457,9 @@ public final class ArmorSetScreen extends Screen {
         if (kind == Drag.LIST) {
             int max = listMaxScroll(model.size());
             model.setListScroll(scrollForThumb(listRod(), max, y - dragGrab), max);
-        } else if (kind == Drag.GRID) {
-            int max = gridMaxScroll(1 + filtered().size());
-            model.setGridScroll(scrollForThumb(gridRod(), max, y - dragGrab), max);
+        } else if (kind == Drag.PICKER && model.picking() != null) {
+            int max = choiceMaxScroll(model.choices(model.picking()).size());
+            model.setPickerScroll(scrollForThumb(choiceRod(), max, y - dragGrab), max);
         }
     }
 
@@ -502,9 +487,9 @@ public final class ArmorSetScreen extends Screen {
                     listMaxScroll(model.size()));
             return true;
         }
-        if (model.picking() != null && grid().contains(x, y)) {
-            model.setGridScroll(model.gridScroll() - (int) Math.round(verticalAmount * CELL_PITCH),
-                    gridMaxScroll(1 + filtered().size()));
+        if (model.picking() != null && choices().contains(x, y)) {
+            model.setPickerScroll(model.pickerScroll() - (int) Math.round(verticalAmount * CHOICE_ROW_H),
+                    choiceMaxScroll(model.choices(model.picking()).size()));
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
@@ -521,14 +506,6 @@ public final class ArmorSetScreen extends Screen {
             return true;
         }
         boolean enter = keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER;
-        if (enter && model.picking() != null && getFocused() == searchField) {
-            // Enter takes the first match, so "netherite helm" + Enter is enough. / 回车选取第一个匹配项。
-            List<Candidate> shown = filtered();
-            if (!shown.isEmpty()) {
-                pick(shown.getFirst().id());
-            }
-            return true;
-        }
         if (enter && getFocused() == nameField) {
             setFocused(null);
             return true;
@@ -553,12 +530,17 @@ public final class ArmorSetScreen extends Screen {
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
         model.setListScroll(model.listScroll(), listMaxScroll(model.size()));
-        if (model.picking() != null) {
-            model.setGridScroll(model.gridScroll(), gridMaxScroll(1 + filtered().size()));
+        ArmorPiece picking = model.picking();
+        // The inventory is read live, so the choices are rebuilt every frame (at most 44 cheap checks).
+        // 背包为实时读取，因此每帧重建选项（至多 44 次廉价检查）。
+        List<Integer> choices = picking == null ? List.of() : model.choices(picking);
+        if (picking != null) {
+            model.setPickerScroll(model.pickerScroll(), choiceMaxScroll(choices.size()));
         }
         double x = layout.localX(mouseX);
         double y = layout.localY(mouseY);
         tip = List.of();
+        tipStack = ItemStack.EMPTY;
         MatrixStack matrices = context.getMatrices();
         matrices.push();
         matrices.translate(layout.originX(), layout.originY(), 0.0F);
@@ -566,8 +548,8 @@ public final class ArmorSetScreen extends Screen {
         ArmorSetPaint.sheet(context);
         renderTitle(context);
         renderList(context, x, y);
-        if (model.picking() != null) {
-            renderPicker(context, model.picking(), x, y, delta);
+        if (picking != null) {
+            renderPicker(context, picking, choices, x, y);
         } else {
             renderEditor(context, x, y, delta);
         }
@@ -576,6 +558,11 @@ public final class ArmorSetScreen extends Screen {
             renderTooltip(context, tip, (int) Math.floor(x), (int) Math.floor(y));
         }
         matrices.pop();
+        if (!tipStack.isEmpty() && drag == Drag.NONE && client != null) {
+            // Vanilla's own item tooltip, at full scale and clamped to the window. / 原版物品提示框，按原始比例并限制在窗口内。
+            context.drawTooltip(textRenderer, Screen.getTooltipFromItem(client, tipStack), tipStack.getTooltipData(),
+                    mouseX, mouseY);
+        }
     }
 
     private void renderTitle(DrawContext context) {
@@ -639,12 +626,9 @@ public final class ArmorSetScreen extends Screen {
         text(context, fit(name, row.right() - 3 - nameX), nameX, row.y() + ROW_NAME_Y, nameColor);
         for (ArmorPiece piece : ArmorPiece.values()) {
             Rect cell = miniCell(row, piece);
-            Identifier id = model.piece(index, piece);
-            ArmorSetPaint.mini(context, cell, id != null);
-            if (id == null) {
-                continue;
-            }
-            ItemStack stack = stackFor(id);
+            Origin origin = model.origin(index, piece);
+            ItemStack stack = model.display(index, piece);
+            ArmorSetPaint.mini(context, cell, !stack.isEmpty(), origin == Origin.MISSING);
             if (!stack.isEmpty()) {
                 MatrixStack matrices = context.getMatrices();
                 matrices.push();
@@ -654,7 +638,11 @@ public final class ArmorSetScreen extends Screen {
                 matrices.pop();
             }
             if (hovered && cell.contains(x, y)) {
-                tip = itemLines(id, stack);
+                if (!stack.isEmpty()) {
+                    tipStack = stack;
+                } else if (origin == Origin.MISSING) {
+                    tip = missingLines(model.slot(index, piece));
+                }
             }
         }
     }
@@ -693,7 +681,7 @@ public final class ArmorSetScreen extends Screen {
         ArmorSetPaint.rule(context, PLACE_X, PLACE_RIGHT, PANE_RULE_Y);
         ArmorPiece hovered = drag == Drag.NONE ? placeAt(x, y) : null;
         for (ArmorPiece piece : ArmorPiece.values()) {
-            renderPlace(context, piece, piece == hovered, x, y);
+            renderPlace(context, selected, piece, piece == hovered, x, y);
         }
         boolean empty = model.isEmpty(selected);
         Text hint = Text.translatable(KEY + (empty ? "hint.empty_set" : "hint"));
@@ -715,7 +703,13 @@ public final class ArmorSetScreen extends Screen {
         }
     }
 
-    private void renderPlace(DrawContext context, ArmorPiece piece, boolean hovered, double x, double y) {
+    /**
+     * A place row: label, well, the piece's name on the first line with where it comes from right-aligned ("Stored"
+     * or the inventory slot it is uploaded from), its stats on the second.
+     * 位置行：标签、物品井，第一行为部件名称并右对齐标出来源（「已保存」或上传自哪个背包栏位），第二行为数值。
+     */
+    private void renderPlace(DrawContext context, int selected, ArmorPiece piece, boolean hovered, double x,
+            double y) {
         Rect row = placeRow(piece);
         ArmorSetPaint.placeRow(context, row, hovered);
         Text label = Text.translatable(KEY + "place." + piece.id());
@@ -723,43 +717,49 @@ public final class ArmorSetScreen extends Screen {
                 hovered ? TEXT_HI : MUTED);
         Rect well = placeWell(piece);
         ArmorSetPaint.well(context, well, hovered);
-        Identifier id = model.selectedPiece(piece);
         int tx = placeTextX(piece);
         int room = placeTextRight(piece) - tx;
         int line1 = row.y() + PLACE_LINE1_Y;
         int line2 = row.y() + PLACE_LINE2_Y;
-        if (id == null) {
+        Origin origin = model.origin(selected, piece);
+        if (origin == Origin.EMPTY) {
             ArmorSetPaint.socket(context, well.x() + 2, well.y() + 2);
             text(context, fit(Text.translatable(KEY + "place.none"), room), tx, line1, MUTED);
             text(context, fit(Text.translatable(KEY + "place.none.hint"), room), tx, line2, FAINT);
             return;
         }
-        ItemStack stack = stackFor(id);
-        if (stack.isEmpty()) {
+        int slot = model.slot(selected, piece);
+        if (origin == Origin.MISSING) {
             ArmorSetPaint.unknown(context, well.x() + 2, well.y() + 2);
-            text(context, fit(Text.translatable(KEY + "place.unknown"), room), tx, line1, WARN);
-            text(context, fit(Text.literal(id.toString()), room), tx, line2, FAINT);
+            List<Line> lines = missingLines(slot);
+            text(context, fit(lines.get(0).text(), room), tx, line1, WARN);
+            text(context, fit(lines.get(1).text(), room), tx, line2, FAINT);
+            if (well.contains(x, y)) {
+                tip = lines;
+            }
             return;
         }
-        context.drawItem(stack, well.x() + 2, well.y() + 2);
-        text(context, fit(stack.getName(), room), tx, line1, TEXT);
+        ItemStack stack = model.display(selected, piece);
+        drawStack(context, stack, well.x() + 2, well.y() + 2);
+        // Cyan: uploaded from that slot on save; faint: the stored piece stays. The tag takes at most half the line.
+        // 青色：保存时从该栏位上传；淡色：沿用已保存的部件。标签至多占半行。
+        Text from = origin == Origin.STORED ? Text.translatable(KEY + "place.stored") : slotLabel(slot);
+        OrderedText fromText = fit(from, room / 2);
+        int fromWidth = textRenderer.getWidth(fromText);
+        text(context, fromText, tx + room - fromWidth, line1, origin == Origin.STORED ? FAINT : CYAN);
+        text(context, fit(stack.getName(), room - fromWidth - 8), tx, line1, TEXT);
         Text stats = stats(stack);
-        int used = 0;
         if (stats != null) {
-            used = text(context, fit(stats, room), tx, line2, MUTED) + 8;
-        }
-        // The id follows the stats when at least a readable part of it fits. / 至少能读出一部分时，id 接在数值之后。
-        if (room - used >= 40) {
-            text(context, fit(Text.literal(id.toString()), room - used), tx + used, line2, FAINT);
+            text(context, fit(stats, room), tx, line2, MUTED);
         }
         if (well.contains(x, y)) {
-            tip = itemLines(id, stack);
+            tipStack = stack;
         }
     }
 
     // ---- picker / 选择器 ----
 
-    private void renderPicker(DrawContext context, ArmorPiece piece, double x, double y, float delta) {
+    private void renderPicker(DrawContext context, ArmorPiece piece, List<Integer> choices, double x, double y) {
         Rect back = backRect();
         ButtonState backState = back.contains(x, y) ? ButtonState.HOT : ButtonState.ON;
         ArmorSetPaint.button(context, back, backState, Tone.PLAIN);
@@ -769,111 +769,124 @@ public final class ArmorSetScreen extends Screen {
         int bx = back.x() + (back.w() - content + 1) / 2;
         ArmorSetPaint.backArrow(context, bx, back.y() + 3, backColor);
         text(context, backLabel, bx + 7, back.y() + BUTTON_TEXT_Y, backColor);
-
-        Rect search = searchBox();
         int titleX = back.right() + 6;
         Text title = Text.translatable(KEY + "picker.title", Text.translatable(KEY + "place." + piece.id()));
-        text(context, fit(title, search.x() - 6 - titleX), titleX, NAME_LABEL_Y, TEXT_HI);
-        boolean focused = searchField != null && getFocused() == searchField;
-        ArmorSetPaint.box(context, search, focused, false, search.contains(x, y));
-        ArmorSetPaint.lens(context, search.right() - 9, search.y() + 4, focused ? CYAN : LINE_DIM);
-        if (searchField != null) {
-            searchField.render(context, (int) Math.floor(x), (int) Math.floor(y), delta);
-            if (searchField.getText().isEmpty()) {
-                // Inset while focused so the caret does not sit on the first glyph. / 聚焦时右移，避免光标压住首字。
-                int inset = focused ? 2 : 0;
-                text(context, fit(Text.translatable(KEY + "picker.search"), searchField.getWidth() - inset),
-                        searchField.getX() + inset, searchField.getY(), FAINT);
-            }
-        }
+        text(context, fit(title, PANE_RIGHT - titleX), titleX, NAME_LABEL_Y, TEXT_HI);
 
-        Identifier current = model.selectedPiece(piece);
-        List<Candidate> shown = filtered();
-        Text count = shown.isEmpty() && !model.search().isBlank()
-                ? Text.translatable(KEY + "picker.no_match")
-                : Text.translatable(KEY + "picker.count", shown.size());
-        int countWidth = textRenderer.getWidth(count);
-        text(context, count, PANE_RIGHT - countWidth, PICKER_INFO_Y,
-                shown.isEmpty() && !model.search().isBlank() ? WARN : FAINT);
-        Text now = current == null ? Text.translatable(KEY + "picker.none")
-                : stackFor(current).isEmpty() ? Text.literal(current.toString()) : stackFor(current).getName();
+        int selected = model.selected();
+        int fixed = model.fixedChoices(piece);
+        int found = choices.size() - fixed;
+        Text count = found == 0 ? Text.translatable(KEY + "picker.count.none")
+                : Text.translatable(KEY + "picker.count", found);
+        OrderedText countText = fit(count, (PANE_RIGHT - PANE_X) / 2);
+        int countWidth = textRenderer.getWidth(countText);
+        text(context, countText, PANE_RIGHT - countWidth, PICKER_INFO_Y, found == 0 ? WARN : FAINT);
+        Origin origin = model.origin(selected, piece);
+        Text now = switch (origin) {
+            case EMPTY -> Text.translatable(KEY + "picker.none");
+            case MISSING -> Text.translatable(KEY + "place.missing");
+            case STORED, INVENTORY -> model.display(selected, piece).getName();
+        };
         text(context, fit(Text.translatable(KEY + "picker.current", now), PANE_RIGHT - countWidth - 8 - PANE_X),
                 PANE_X, PICKER_INFO_Y, MUTED);
         ArmorSetPaint.rule(context, PLACE_X, PLACE_RIGHT, PANE_RULE_Y);
 
-        int cells = 1 + shown.size();
-        int scroll = model.gridScroll();
-        Rect view = grid();
-        int hovered = drag == Drag.NONE ? cellAt(x, y, scroll, cells) : -1;
+        int current = model.current(piece);
+        int scroll = model.pickerScroll();
+        Rect view = choices();
+        int hovered = drag == Drag.NONE ? choiceAt(x, y, scroll, choices.size()) : -1;
         context.enableScissor(layout.screenLeft(view.x()), layout.screenTop(view.y()),
                 layout.screenRight(view.right()), layout.screenBottom(view.bottom()));
-        Rect currentCell = null;
-        for (int index = 0; index < cells; index++) {
-            Rect cell = cell(index, scroll);
-            if (cell.bottom() <= view.y() || cell.y() >= view.bottom()) {
+        Rect currentWell = null;
+        for (int index = 0; index < choices.size(); index++) {
+            Rect row = choiceRow(index, scroll);
+            if (row.bottom() <= view.y() || row.y() >= view.bottom()) {
                 continue;
             }
-            Identifier id = index == 0 ? null : shown.get(index - 1).id();
-            boolean isCurrent = index == 0 ? current == null : id.equals(current);
-            ArmorSetPaint.cell(context, cell, index == hovered, isCurrent);
-            if (index == 0) {
-                ArmorSetPaint.none(context, cell.x() + 2, cell.y() + 2);
-            } else {
-                context.drawItem(stackFor(id), cell.x() + 2, cell.y() + 2);
-            }
-            if (isCurrent) {
-                currentCell = cell;
+            int code = choices.get(index);
+            renderChoice(context, piece, code, row, index == hovered, code == current);
+            if (code == current) {
+                currentWell = choiceWell(row);
             }
         }
-        if (currentCell != null) {
+        if (currentWell != null) {
             MatrixStack matrices = context.getMatrices();
             matrices.push();
             matrices.translate(0.0F, 0.0F, OVER_ITEM_Z);
-            ArmorSetPaint.currentMark(context, currentCell);
+            ArmorSetPaint.currentMark(context, currentWell);
             matrices.pop();
         }
         context.disableScissor();
-        if (candidates(piece).isEmpty()) {
-            centered(context, Text.translatable(KEY + "picker.no_candidates"), view.x(), view.right(),
-                    view.y() + CELL_PITCH + 10, FAINT);
+        if (found == 0) {
+            renderNothingFits(context, view, fixed);
         }
-        Rect rod = gridRod();
-        int max = gridMaxScroll(cells);
+        Rect rod = choiceRod();
+        int max = choiceMaxScroll(choices.size());
         Rect thumb = thumb(rod, scroll, max);
         if (thumb != null) {
-            ArmorSetPaint.scrollbar(context, rod, thumb, drag == Drag.GRID || rod.contains(x, y));
+            ArmorSetPaint.scrollbar(context, rod, thumb, drag == Drag.PICKER || rod.contains(x, y));
         }
-        renderPickerInfo(context, hovered, shown);
+        // Uploading copies: the administrator's own items are not used up. / 上传即复制：管理员自己的物品不会被消耗。
+        text(context, fit(Text.translatable(KEY + "picker.copy_hint"), PANE_RIGHT - PANE_X), PANE_X, PICKER_HINT_Y,
+                FAINT);
     }
 
-    /** The line under the grid: the hovered item, or how to use the picker. 网格下方一行：悬停的物品，或选择器用法。 */
-    private void renderPickerInfo(DrawContext context, int hovered, List<Candidate> shown) {
-        int room = PANE_RIGHT - PANE_X;
-        if (hovered < 0) {
-            text(context, fit(Text.translatable(KEY + "picker.hint"), room), PANE_X, PICKER_HINT_Y, FAINT);
+    /**
+     * One choice row: well with the stack (or the "none" glyph), the name on the first line with where it lies
+     * right-aligned, the stats (or what the choice means) on the second.
+     * 一个选项行：物品井中为物品堆（或「无」图形），第一行为名称并右对齐标出所在位置，第二行为数值（或该选项的含义）。
+     */
+    private void renderChoice(DrawContext context, ArmorPiece piece, int code, Rect row, boolean hovered,
+            boolean current) {
+        ArmorSetPaint.choiceRow(context, row, hovered, current);
+        Rect well = choiceWell(row);
+        ArmorSetPaint.well(context, well, hovered || current);
+        int tx = choiceTextX(row);
+        int room = choiceTextRight(row) - tx;
+        int line1 = row.y() + CHOICE_LINE1_Y;
+        int line2 = row.y() + CHOICE_LINE2_Y;
+        int nameColor = hovered || current ? TEXT_HI : TEXT;
+        if (code == ArmorSetEdit.EMPTY) {
+            ArmorSetPaint.none(context, well.x() + 2, well.y() + 2);
+            text(context, fit(Text.translatable(KEY + "picker.none"), room), tx, line1, nameColor);
+            text(context, fit(Text.translatable(KEY + "picker.none.hint"), room), tx, line2, FAINT);
             return;
         }
-        if (hovered == 0) {
-            int used = text(context, Text.translatable(KEY + "picker.none"), PANE_X, PICKER_HINT_Y, TEXT) + 6;
-            text(context, fit(Text.translatable(KEY + "picker.none.hint"), room - used), PANE_X + used,
-                    PICKER_HINT_Y, FAINT);
-            tip = List.of(new Line(Text.translatable(KEY + "picker.none"), TEXT),
-                    new Line(Text.translatable(KEY + "picker.none.hint"), FAINT));
-            return;
-        }
-        Identifier id = shown.get(hovered - 1).id();
-        ItemStack stack = stackFor(id);
+        boolean keep = code == ArmorSetEdit.KEEP;
+        ItemStack stack = keep ? model.stored(model.selected(), piece) : model.stackAt(code);
+        drawStack(context, stack, well.x() + 2, well.y() + 2);
+        Text where = keep ? Text.translatable(KEY + "picker.keep") : slotLabel(code);
+        OrderedText whereText = fit(where, room / 2);
+        int whereWidth = textRenderer.getWidth(whereText);
+        text(context, whereText, tx + room - whereWidth, line1, keep ? CYAN : MUTED);
+        text(context, fit(stack.getName(), room - whereWidth - 8), tx, line1, nameColor);
         Text stats = stats(stack);
-        int statsWidth = stats == null ? 0 : textRenderer.getWidth(stats);
         if (stats != null) {
-            text(context, stats, PANE_RIGHT - statsWidth, PICKER_HINT_Y, MUTED);
+            text(context, fit(stats, room), tx, line2, MUTED);
         }
-        int left = room - (stats == null ? 0 : statsWidth + 8);
-        int used = text(context, fit(stack.getName(), left), PANE_X, PICKER_HINT_Y, TEXT) + 6;
-        if (left - used >= 30) {
-            text(context, fit(Text.literal(id.toString()), left - used), PANE_X + used, PICKER_HINT_Y, FAINT);
+        if (hovered) {
+            tipStack = stack;
         }
-        tip = itemLines(id, stack);
+    }
+
+    /**
+     * Under the fixed choices, when nothing in the inventory fits: what to do, wrapped to the pane.
+     * 背包中没有合适的物品时，在固定选项下方说明该怎么做（按窗格宽度换行）。
+     */
+    private void renderNothingFits(DrawContext context, Rect view, int fixed) {
+        int top = view.y() + fixed * CHOICE_ROW_H + 12;
+        int inset = 16;
+        centered(context, Text.translatable(KEY + "picker.empty"), view.x() + inset, view.right() - inset, top, WARN);
+        List<OrderedText> lines = textRenderer.wrapLines(Text.translatable(KEY + "picker.empty.hint"),
+                view.w() - 2 * inset);
+        int lineY = top + LINE_PITCH + 4;
+        for (OrderedText line : lines) {
+            if (lineY + 8 > view.bottom()) {
+                break;
+            }
+            centered(context, line, view.x() + inset, view.right() - inset, lineY, FAINT);
+            lineY += LINE_PITCH;
+        }
     }
 
     // ---- footer / 页脚 ----
@@ -889,6 +902,7 @@ public final class ArmorSetScreen extends Screen {
         boolean sendable = canSend();
         boolean valid = model.namesValid();
         int statusX = COUNT_X + countWidth + 4 + labelWidth + 10;
+        int missing = model.firstMissing();
         Text status;
         int statusColor;
         if (!sendable) {
@@ -900,6 +914,10 @@ public final class ArmorSetScreen extends Screen {
                     ? Text.translatable(KEY + "status.problem.empty", index + 1)
                     : Text.translatable(KEY + "status.problem.duplicate", model.name(index).strip());
             statusColor = ALERT;
+        } else if (missing >= 0) {
+            // Saving is still allowed: the server leaves such a place empty. / 仍可保存：服务端会把这样的位置留空。
+            status = Text.translatable(KEY + "status.missing", missing + 1);
+            statusColor = WARN;
         } else if (model.dirty()) {
             status = Text.translatable(KEY + "status.dirty");
             statusColor = WARN;

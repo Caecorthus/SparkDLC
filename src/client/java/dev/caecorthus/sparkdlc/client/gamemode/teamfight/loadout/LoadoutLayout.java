@@ -8,14 +8,16 @@ import java.util.List;
 /**
  * Client only, pure geometry of the team fight loadout screen, a 420 x 250 "briefing sheet": the title strip, a left
  * rail of four section tabs (primary, secondary, gear, armor), the centre list with its header, filter chips and
- * scroll rod, the right detail pane (big icon, ammunition, the six attachment slots), and the footer with Confirm and
+ * scroll rod (or, on the gear page, the melee radio tiles above the tool rows with their steppers), the right detail
+ * pane (big icon, ammunition, the read-only attachment summary and the Refit button), and the footer with Confirm and
  * Cancel. Every coordinate is panel-local; {@link #of} centres the panel and scales it down uniformly only when the
  * scaled screen is too small. {@code LoadoutScreen} paints with exactly these rects and hit-tests through the same
  * methods, so what is painted is what is clicked; a restyle touches this class and {@code LoadoutPaint} only. No client
  * types: the screen measures label widths and passes them in. Right and bottom edges are exclusive, like
  * {@code DrawContext.fill}.
  * 仅客户端，团队战配装界面的纯几何，一张 420 × 250 的「简报单」：标题栏、左栏四个分区标签（主武器、副武器、随身装备、护甲）、
- * 带标题、筛选标签与滚动条的中间列表、右侧详情（大图标、弹药、六个配件槽），以及带确认与取消按钮的页脚。所有坐标都是面板局部
+ * 带标题、筛选标签与滚动条的中间列表（随身装备页则为近战单选卡片与其下带步进器的工具行）、右侧详情（大图标、弹药、只读配件
+ * 摘要与改装按钮），以及带确认与取消按钮的页脚。所有坐标都是面板局部
  * 坐标；{@link #of} 让面板居中，仅在缩放后屏幕过小时整体等比缩小。{@code LoadoutScreen} 严格按这些矩形绘制并用同样的方法判定
  * 点击，绘制即命中；换皮只需改动本类与 {@code LoadoutPaint}。不含客户端类型，标签宽度由界面测量后传入。右缘与下缘为开区间
  * （与 fill 一致）。
@@ -95,6 +97,24 @@ public final class LoadoutLayout {
     public static final int CHECK_BOX = 9;
     public static final int GEAR_ICON_X = 16;
     public static final int GEAR_TEXT_X = 36;
+
+    // ---- gear page: melee radio tiles and tool rows / 随身装备页：近战单选卡片与工具行 ----
+    public static final int MELEE_LABEL_Y = 38;
+    public static final int MELEE_Y = 49;
+    public static final int MELEE_H = 34;
+    public static final int MELEE_GAP = 3;
+    public static final int RADIO_X = 3;
+    public static final int RADIO_Y = 3;
+    public static final int TILE_ICON_Y = 4;
+    public static final int TILE_NAME_Y = 23;
+    public static final int TOOLS_LABEL_Y = 87;
+    public static final int TOOLS_Y = 98;
+    /** Gap between a sub-heading's text and its rule. 小标题文字与其细线之间的间距。 */
+    public static final int SUBHEAD_GAP = 4;
+    /** The 9 px − / + buttons of a counted tool, on its second line. 计数工具第二行上 9 像素的 − / + 按钮。 */
+    public static final int STEP = 9;
+    public static final int STEP_Y = 12;
+    public static final int STEP_VALUE_W = 14;
     public static final int ARMOR_TEXT_X = 6;
     public static final int PIECE_PITCH = 17;
     /** Tall enough that descenders clear the bottom line. 高度足以让下伸笔画不压到底线。 */
@@ -111,16 +131,23 @@ public final class LoadoutLayout {
     public static final int BIG_SCALE = 3;
     public static final int DETAIL_NAME_Y = 94;
     public static final int DETAIL_AMMO_Y = 105;
-    public static final int SLOTS_LABEL_Y = 119;
-    public static final int SLOTS_RULE_Y = 129;
-    public static final int SLOTS_Y = 132;
-    public static final int SLOT_COLS = 3;
-    public static final int SLOT_GAP = 3;
-    public static final int SLOT_H = 36;
+    /** The 20 px item well of the rail tabs and the armor pieces. 左栏标签与护甲部件使用的 20 像素物品井。 */
     public static final int SLOT_WELL = 20;
-    public static final int SLOT_WELL_Y = 3;
-    public static final int SLOT_LABEL_Y = 26;
-    public static final int DETAIL_HINT_Y = 213;
+    /**
+     * The read-only attachment summary: one 10 px line per fitted slot (six at most, so it ends above the Refit
+     * button), a half-size icon, the slot label in a column of at most {@link #FIT_LABEL_MAX}, then the attachment.
+     * 只读配件摘要：每个已装槽位一行 10 像素（至多六行，因此止于改装按钮之上），依次为半尺寸图标、宽度不超过
+     * {@link #FIT_LABEL_MAX} 的槽位名列，以及配件名。
+     */
+    public static final int FIT_LABEL_Y = 118;
+    public static final int FIT_RULE_Y = 128;
+    public static final int FIT_Y = 130;
+    public static final int FIT_LINE = 10;
+    public static final int FIT_TEXT_X = 11;
+    public static final int FIT_LABEL_MAX = 48;
+    public static final int REFIT_Y = 193;
+    public static final int REFIT_H = 15;
+    public static final int REFIT_HINT_Y = 212;
     public static final int DETAIL_LIST_Y = 38;
     public static final int CARRIED_ROW_H = 18;
     public static final int CARRIED_TEXT_X = 21;
@@ -282,11 +309,6 @@ public final class LoadoutLayout {
         return chips.isEmpty() ? 0 : (chips.getLast().y() - CHIPS_Y) / CHIP_PITCH + 1;
     }
 
-    /** The "back to weapons" button on the chip row of the attachment list. 配件列表筛选行上的「返回」按钮。 */
-    public static Rect back(int labelWidth) {
-        return new Rect(LIST_X0, CHIPS_Y, Math.min(listWidth(), labelWidth + 2 * CHIP_PAD), CHIP_H);
-    }
-
     // ---- centre: list / 中间：列表 ----
 
     /** The clipped list viewport below {@code chipRows} rows of chips. 位于若干行筛选标签之下的裁剪列表视口。 */
@@ -333,8 +355,59 @@ public final class LoadoutLayout {
         return new Rect(row.x() + iconX, row.y() + ROW_ICON_Y, 16, 16);
     }
 
+    // ---- centre: gear page / 中间：随身装备页 ----
+
+    /**
+     * Melee tile {@code index} of {@code count}, side by side across the list width. The gear page never scrolls: its
+     * tiles and rows fit the sheet.
+     * 共 count 张近战卡片中的第 index 张，横向铺满列表宽度。随身装备页从不滚动：卡片与行都放得进图纸。
+     */
+    public static Rect meleeTile(int index, int count) {
+        int n = Math.max(1, count);
+        int w = (listWidth() - (n - 1) * MELEE_GAP) / n;
+        return new Rect(LIST_X0 + index * (w + MELEE_GAP), MELEE_Y, w, MELEE_H);
+    }
+
+    public static int meleeTileAt(double x, double y, int count) {
+        for (int index = 0; index < count; index++) {
+            if (meleeTile(index, count).contains(x, y)) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /** Tool row {@code index} below the tools sub-heading. 工具小标题之下的第 index 个工具行。 */
+    public static Rect toolRow(int index) {
+        return new Rect(LIST_X0, TOOLS_Y + index * ROW_H, listWidth(), ROW_H);
+    }
+
+    public static int toolRowAt(double x, double y, int count) {
+        for (int index = 0; index < count; index++) {
+            if (toolRow(index).contains(x, y)) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
     public static Rect gearCheck(Rect row) {
         return new Rect(row.x() + GEAR_CHECK_X, row.y() + GEAR_CHECK_Y, CHECK_BOX, CHECK_BOX);
+    }
+
+    /** The + button of a tool row's stepper, at the right end of its second line. 工具行步进器的 + 按钮，位于第二行右端。 */
+    public static Rect stepPlus(Rect row) {
+        return new Rect(row.right() - ROW_RIGHT_PAD - STEP, row.y() + STEP_Y, STEP, STEP);
+    }
+
+    /** The number between the two stepper buttons. 两个步进按钮之间的数字区。 */
+    public static Rect stepValue(Rect row) {
+        Rect plus = stepPlus(row);
+        return new Rect(plus.x() - STEP_VALUE_W, plus.y(), STEP_VALUE_W, STEP);
+    }
+
+    public static Rect stepMinus(Rect row) {
+        return new Rect(stepValue(row).x() - STEP, row.y() + STEP_Y, STEP, STEP);
     }
 
     /** Piece icon {@code index} of an armor row, right-aligned. 护甲行第 index 个部件图标，右对齐。 */
@@ -409,25 +482,14 @@ public final class LoadoutLayout {
         return DETAIL_WELL_Y + (DETAIL_WELL_H - 16 * BIG_SCALE) / 2;
     }
 
-    /** Attachment slot cell {@code ordinal}: three per row, two rows. 第 ordinal 个配件槽格：每行三个，共两行。 */
-    public static Rect slot(int ordinal) {
-        int w = (detailWidth() - (SLOT_COLS - 1) * SLOT_GAP) / SLOT_COLS;
-        int col = ordinal % SLOT_COLS;
-        int row = ordinal / SLOT_COLS;
-        return new Rect(DETAIL_X0 + col * (w + SLOT_GAP), SLOTS_Y + row * (SLOT_H + SLOT_GAP), w, SLOT_H);
+    /** Line {@code index} of the attachment summary. 配件摘要第 index 行。 */
+    public static Rect fitLine(int index) {
+        return new Rect(DETAIL_X0, FIT_Y + index * FIT_LINE, detailWidth(), FIT_LINE);
     }
 
-    public static int slotAt(double x, double y, int slots) {
-        for (int index = 0; index < slots; index++) {
-            if (slot(index).contains(x, y)) {
-                return index;
-            }
-        }
-        return -1;
-    }
-
-    public static Rect slotWell(Rect slot) {
-        return new Rect(slot.x() + (slot.w() - SLOT_WELL) / 2, slot.y() + SLOT_WELL_Y, SLOT_WELL, SLOT_WELL);
+    /** The full-width Refit button under the attachment summary. 配件摘要下方通栏的改装按钮。 */
+    public static Rect refit() {
+        return new Rect(DETAIL_X0, REFIT_Y, detailWidth(), REFIT_H);
     }
 
     /** Row {@code index} of the carried-gear recap. 随身装备清单第 index 行。 */

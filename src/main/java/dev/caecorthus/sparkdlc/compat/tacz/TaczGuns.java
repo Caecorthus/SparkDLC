@@ -1,9 +1,15 @@
 package dev.caecorthus.sparkdlc.compat.tacz;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.NbtComponent;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -11,8 +17,10 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,6 +49,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>The lists reflect TACZ's index at the moment of the call: packs reload, and a multiplayer client only has the
  * index its server sent after joining. Call from the game thread of the side (TACZ's index maps are plain maps).</p>
  *
+ * <p><b>Refit.</b> A loadout gun is refitted in TACZ's own refit screen, on a preview gun the server lends
+ * ({@link #refitPreviewGun}, {@link #installVirtual}, {@link #attachmentsOf}, {@link #refitChanged}). Those four also
+ * need {@code VirtualOemAttachment}, {@code AttachmentPropertyManager} and TACZ's refresh message, which are outside
+ * its api package: they resolve as a group of their own, and without them only the refit is off.</p>
+ *
  * TACZ Refabricated（{@value #MOD_ID}）的枪械与配件，双端通用：已加载枪包里有什么、哪个配件能装在哪把枪上、一把可直接开火
  * 的枪械物品，以及它的弹药。
  *
@@ -57,13 +70,22 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>列表反映调用当时 TACZ 的索引：枪包会重载，多人游戏的客户端只有加入后服务器发来的索引。请在所在端的游戏线程调用
  * （TACZ 的索引表是普通 Map）。</p>
+ *
+ * <p><b>改装。</b>配装中的枪在 TACZ 自己的改枪界面里改装，对象是服务端借出的预览枪（{@link #refitPreviewGun}、
+ * {@link #installVirtual}、{@link #attachmentsOf}、{@link #refitChanged}）。这四个方法还需要 {@code VirtualOemAttachment}、
+ * {@code AttachmentPropertyManager} 与 TACZ 的刷新消息，它们不在 TACZ 的 api 包内：它们自成一组解析，缺失时只是无法改装。</p>
  */
 public final class TaczGuns {
     public static final String MOD_ID = "tacz";
+    /** Custom-data key (a boolean) that marks a refit preview gun. / 标记改装预览枪的自定义数据键（布尔值）。 */
+    public static final String REFIT_PREVIEW_KEY = "SparkDlcRefitPreview";
 
     // TACZ's placeholder for a gun item without an id (DefaultAssets.EMPTY_GUN_ID).
     // TACZ 给没有 id 的枪械物品用的占位值（DefaultAssets.EMPTY_GUN_ID）。
     private static final Identifier EMPTY_GUN_ID = Identifier.of(MOD_ID, "empty");
+    // What IGun.getAttachmentId answers for an empty slot (DefaultAssets.EMPTY_ATTACHMENT_ID).
+    // IGun.getAttachmentId 对空槽位的回答（DefaultAssets.EMPTY_ATTACHMENT_ID）。
+    private static final Identifier EMPTY_ATTACHMENT_ID = Identifier.of(MOD_ID, "empty");
     // AttachmentType.NONE: "not an attachment". / AttachmentType.NONE：表示“不是配件”。
     private static final String NO_SLOT = "NONE";
     private static final String OPEN_BOLT = "OPEN_BOLT";
@@ -282,6 +304,170 @@ public final class TaczGuns {
     }
 
     /**
+     * Whether the stack is the preview gun of a team fight refit: a gun the server lends for the time TACZ's refit
+     * screen is open, told by {@link #REFIT_PREVIEW_KEY} in its custom data. Needs no TACZ to answer.
+     * 该物品堆是否为团队战改装用的预览枪：服务端在 TACZ 改枪界面打开期间借出的枪，以其自定义数据中的 {@link #REFIT_PREVIEW_KEY}
+     * 识别。回答这个问题不需要 TACZ。
+     */
+    public static boolean isRefitPreview(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        NbtComponent data = stack.get(DataComponentTypes.CUSTOM_DATA);
+        return data != null && data.contains(REFIT_PREVIEW_KEY);
+    }
+
+    /**
+     * The gun TACZ's refit screen works on while a loadout gun is refitted: the gun with its built-in default
+     * attachments and the given ones (keys and skipping as in {@link #gunStack}), every one of them marked as a TACZ
+     * "virtual OEM" attachment, so TACZ's own unload message hands the player no attachment item and needs no free
+     * slot. As TACZ's builder leaves it, the gun has no attachment lock, an empty magazine, no round in the barrel and
+     * no dummy ammo, so unloading an extended magazine ({@code IGun.dropAllAmmo}) finds nothing to give back either.
+     * {@link #REFIT_PREVIEW_KEY} is set on it. {@link ItemStack#EMPTY} when the gun is unknown, {@code registries} is
+     * null (attachments are saved through it), or TACZ or its refit seams are missing.
+     * 改装配装枪械期间供 TACZ 改枪界面操作的枪：带有内置默认配件与给定配件（键与跳过规则同 {@link #gunStack}），且每个配件都标记为
+     * TACZ 的“虚拟原厂”配件，因此 TACZ 自己的卸载消息不会给玩家任何配件物品，也不需要空栏位。按 TACZ 构建器的默认结果，这把枪没有
+     * 配件锁、弹匣为空、膛内无弹、没有虚拟备弹，所以卸下扩容弹匣（{@code IGun.dropAllAmmo}）同样无物可退。枪上设有
+     * {@link #REFIT_PREVIEW_KEY}。枪械未知、{@code registries} 为 null（配件经由它保存）、或 TACZ 及其改装接缝缺失时返回
+     * {@link ItemStack#EMPTY}。
+     */
+    public static ItemStack refitPreviewGun(Identifier gunId, Map<String, Identifier> attachments,
+                                            RegistryWrapper.WrapperLookup registries) {
+        Handles h = Handles.INSTANCE;
+        Handles.Refit r = h == null ? null : h.refit;
+        if (r == null || gunId == null || registries == null) {
+            return ItemStack.EMPTY;
+        }
+        try {
+            Object data = gunData(h, gunId);
+            if (data == null) {
+                return ItemStack.EMPTY;
+            }
+            List<?> fireModes = (List<?>) h.dataFireModes.invoke(data);
+            if (fireModes == null || fireModes.isEmpty()) {
+                return ItemStack.EMPTY;
+            }
+            Object builder = h.gunBuilder.invoke();
+            h.gunBuilderId.invoke(builder, gunId);
+            h.gunBuilderFireMode.invoke(builder, fireModes.get(0));
+            // The builder marks what it installs from this map. / 构建器会标记它从这张表安装的配件。
+            if (h.defaultAttachments != null) {
+                h.gunBuilderDefaults.invoke(builder, (EnumMap<?, ?>) h.defaultAttachments.invoke(gunId));
+            }
+            ItemStack gun = (ItemStack) h.gunBuilderBuild.invoke(builder, registries);
+            if (gun == null || gun.isEmpty() || !h.gunType.isInstance(gun.getItem())) {
+                return ItemStack.EMPTY;
+            }
+            if (attachments != null) {
+                for (Map.Entry<String, Identifier> wanted : attachments.entrySet()) {
+                    if (wanted.getKey() == null || wanted.getValue() == null) {
+                        continue;
+                    }
+                    Object slot = allowedSlot(h, gun, wanted.getValue());
+                    if (slot != null && wanted.getKey().equals(slotName(slot))) {
+                        putVirtual(h, r, gun, wanted.getValue(), registries);
+                    }
+                }
+            }
+            NbtComponent.set(DataComponentTypes.CUSTOM_DATA, gun, tag -> tag.putBoolean(REFIT_PREVIEW_KEY, true));
+            return gun;
+        } catch (Throwable failure) {
+            return failed("refit preview gun", failure, ItemStack.EMPTY);
+        }
+    }
+
+    /**
+     * Installs the attachment on the gun stack as a marked "virtual OEM" one, in the attachment's own slot, replacing
+     * what is there; nothing is handed back. False, with the gun untouched, when the gun does not take it
+     * ({@code IGun.allowAttachment} on this very stack), the id is unknown, {@code registries} is null, or TACZ or
+     * its refit seams are missing. The caller tells the client with {@link #refitChanged}.
+     * 把配件作为带标记的“虚拟原厂”配件装到这把枪上，位于配件自身的槽位，替换原有配件；不返还任何东西。这把枪不接受它（就在这个
+     * 物品堆上询问 {@code IGun.allowAttachment}）、id 未知、{@code registries} 为 null、或 TACZ 及其改装接缝缺失时返回 false，
+     * 枪保持不变。由调用方用 {@link #refitChanged} 通知客户端。
+     */
+    public static boolean installVirtual(ItemStack gun, Identifier attachmentId,
+                                         RegistryWrapper.WrapperLookup registries) {
+        Handles h = Handles.INSTANCE;
+        Handles.Refit r = h == null ? null : h.refit;
+        if (r == null || attachmentId == null || registries == null || !isGun(gun)) {
+            return false;
+        }
+        try {
+            Object slot = allowedSlot(h, gun, attachmentId);
+            if (slot == null) {
+                return false;
+            }
+            putVirtual(h, r, gun, attachmentId, registries);
+            return attachmentId.equals((Identifier) r.gunAttachmentId.invoke(gun.getItem(), gun, slot));
+        } catch (Throwable failure) {
+            return failed("attachment install", failure, false);
+        }
+    }
+
+    /**
+     * The attachments on the gun stack, slot name (as in {@link Attachment#slot}) to attachment id, in TACZ's slot
+     * order; an empty slot has no entry, and a built-in default attachment that is installed is listed like any
+     * other. Never null; unmodifiable; empty when the stack is not a gun or TACZ or its refit seams are missing.
+     * 这把枪上的配件：槽位名（同 {@link Attachment#slot}）到配件 id，按 TACZ 的槽位顺序；空槽位没有条目，已安装的内置默认配件与
+     * 其他配件一样列出。不会为 null；不可修改；物品不是枪、或 TACZ 及其改装接缝缺失时为空。
+     */
+    public static Map<String, Identifier> attachmentsOf(ItemStack gun) {
+        Handles h = Handles.INSTANCE;
+        Handles.Refit r = h == null ? null : h.refit;
+        if (r == null || !isGun(gun)) {
+            return Map.of();
+        }
+        try {
+            Map<String, Identifier> fitted = new LinkedHashMap<>();
+            for (Object slot : r.slotType.getEnumConstants()) {
+                String name = slotName(slot);
+                if (name == null) {
+                    continue;
+                }
+                Identifier id = (Identifier) r.gunAttachmentId.invoke(gun.getItem(), gun, slot);
+                if (id != null && !EMPTY_ATTACHMENT_ID.equals(id)) {
+                    fitted.put(name, id);
+                }
+            }
+            return Collections.unmodifiableMap(fitted);
+        } catch (Throwable failure) {
+            return failed("attachment read", failure, Map.of());
+        }
+    }
+
+    /**
+     * Server side, after the attachments of a gun in {@code player}'s inventory changed: what TACZ's own refit
+     * messages do, in their order. TACZ recomputes the holder's cached gun properties
+     * ({@code AttachmentPropertyManager.postChangeEvent}), the inventory is synced, and only then TACZ's refresh
+     * message is sent, which makes an open refit screen rebuild itself from the stack the client now has. The message
+     * goes only to a client that listens for it.
+     * 服务端，在 {@code player} 物品栏中某把枪的配件变化之后：按 TACZ 自身改装消息的顺序做同样的事。TACZ 重新计算持枪者缓存的
+     * 枪械属性（{@code AttachmentPropertyManager.postChangeEvent}），同步物品栏，然后才发送 TACZ 的刷新消息，使打开着的改枪界面
+     * 依据客户端此刻持有的物品堆重建。该消息只发给监听它的客户端。
+     */
+    public static void refitChanged(ServerPlayerEntity player, ItemStack gun) {
+        Handles h = Handles.INSTANCE;
+        Handles.Refit r = h == null ? null : h.refit;
+        if (r == null || player == null || !isGun(gun)) {
+            return;
+        }
+        try {
+            r.postChange.invoke(player, gun);
+        } catch (Throwable failure) {
+            failed("gun property refresh", failure, null);
+        }
+        player.playerScreenHandler.sendContentUpdates();
+        try {
+            CustomPayload refresh = (CustomPayload) r.refreshScreen.invoke();
+            if (ServerPlayNetworking.canSend(player, refresh.getId())) {
+                ServerPlayNetworking.send(player, refresh);
+            }
+        } catch (Throwable failure) {
+            failed("refit refresh", failure, null);
+        }
+    }
+
+    /**
      * Whether the stack's item is a TACZ gun ({@code IGun}), whatever gun id it carries.
      * 该物品是否为 TACZ 枪械（{@code IGun}），不论它带着哪个枪械 id。
      */
@@ -348,15 +534,15 @@ public final class TaczGuns {
      * Full magazine (plus the barrel round unless open bolt) and exactly {@code reserve} rounds of dummy ammo on the
      * stack. Dummy ammo is TACZ's reserve carried by the gun itself: once the stack has it, even at 0, reloads draw
      * from it and never from ammo items, and unloading returns rounds to it. No cap ({@code MaxDummyAmmo}) is set.
-     * Does nothing to a stack that is not a gun of the index.
+     * Does nothing to a stack that is not a gun of the index, and nothing to a refit preview gun, which stays empty.
      * 装满弹匣（非开膛待击时外加膛内一发），并让物品上恰好有 {@code reserve} 发虚拟备弹。虚拟备弹是 TACZ 由枪自身携带的备弹：
      * 物品一旦带有它（即使为 0），换弹就只从它扣除、不再消耗弹药物品，退弹也会退回其中。不设置上限（{@code MaxDummyAmmo}）。
-     * 对不是索引中枪械的物品不做任何事。
+     * 对不是索引中枪械的物品不做任何事；对改装预览枪也不做任何事，它始终是空枪。
      */
     public static void refill(ItemStack gunStack, int reserve) {
         Handles h = Handles.INSTANCE;
         Identifier id = gunIdOf(gunStack);
-        if (h == null || id == null) {
+        if (h == null || id == null || isRefitPreview(gunStack)) {
             return;
         }
         try {
@@ -438,6 +624,17 @@ public final class TaczGuns {
         return !attachment.isEmpty() && (boolean) h.gunAllows.invoke(gun.getItem(), gun, attachment) ? slot : null;
     }
 
+    /**
+     * Installs a marked "virtual OEM" stack of the attachment; TACZ itself skips one the gun does not allow.
+     * 安装该配件的带标记“虚拟原厂”物品堆；这把枪不允许的配件由 TACZ 自己跳过。
+     */
+    private static void putVirtual(Handles h, Handles.Refit r, ItemStack gun, Identifier attachmentId,
+                                   RegistryWrapper.WrapperLookup registries) throws Throwable {
+        ItemStack attachment = buildAttachment(h, attachmentId);
+        r.markVirtual.invoke(attachment);
+        r.gunInstall.invoke(gun.getItem(), registries, gun, attachment);
+    }
+
     private static <T> T failed(String operation, Throwable failure, T fallback) {
         if (WARNED.add(operation)) {
             SparkDLC.LOGGER.warn("TACZ {} failed; answering as if TACZ were absent", operation, failure);
@@ -501,6 +698,9 @@ public final class TaczGuns {
         // A gun's built-in default attachments; a helper outside TACZ's api package, so its absence only costs them.
         // 枪械的内置默认配件；这个辅助类不在 TACZ 的 api 包内，缺失时只是少了这些配件。
         final @Nullable MethodHandle defaultAttachments;
+        // The seams of the refit; null when one of them is missing, which only costs the refit.
+        // 改装用的接缝；缺少其中任何一个时为 null，代价只是无法改装。
+        final @Nullable Refit refit;
 
         private Handles() throws ReflectiveOperationException {
             MethodHandles.Lookup lookup = MethodHandles.publicLookup();
@@ -599,6 +799,15 @@ public final class TaczGuns {
                         + "built-in default attachments", failure);
             }
             this.defaultAttachments = defaults;
+
+            Refit refit = null;
+            try {
+                refit = new Refit(lookup, gun, attachmentType);
+            } catch (ReflectiveOperationException | LinkageError failure) {
+                SparkDLC.LOGGER.warn("TACZ refit seams not found; guns cannot be refitted in TACZ's refit screen",
+                        failure);
+            }
+            this.refit = refit;
         }
 
         private static @Nullable Handles resolve() {
@@ -616,6 +825,44 @@ public final class TaczGuns {
         // 这里不做初始化：查找句柄只需要类本身，不需要它的静态状态。
         private static Class<?> type(String name) throws ClassNotFoundException {
             return Class.forName(name, false, TaczGuns.class.getClassLoader());
+        }
+
+        /**
+         * What refitting a gun in TACZ's own refit screen needs beyond the handles above. Three of the classes are
+         * outside TACZ's api package, so the group resolves on its own.
+         * 在 TACZ 自己的改枪界面中改装枪械时，除上面的句柄之外还需要的接缝。其中三个类不在 TACZ 的 api 包内，因此这一组单独解析。
+         */
+        private static final class Refit {
+            // AttachmentType, an enum: its constants are every slot, and NONE. / AttachmentType 枚举：其常量即全部槽位，外加 NONE。
+            final Class<?> slotType;
+            final MethodHandle gunInstall;
+            final MethodHandle gunAttachmentId;
+            final MethodHandle markVirtual;
+            final MethodHandle postChange;
+            // Getter of ServerMessageRefreshRefitScreen.INSTANCE, a vanilla custom payload.
+            // ServerMessageRefreshRefitScreen.INSTANCE 的取值句柄，它是一个原版自定义载荷。
+            final MethodHandle refreshScreen;
+
+            Refit(MethodHandles.Lookup lookup, Class<?> gun, Class<?> attachmentType)
+                    throws ReflectiveOperationException {
+                Class<?> virtualOem = type("com.tacz.guns.util.VirtualOemAttachment");
+                Class<?> propertyManager = type("com.tacz.guns.resource.modifier.AttachmentPropertyManager");
+                Class<?> refresh = type("com.tacz.guns.network.message.ServerMessageRefreshRefitScreen");
+                if (!attachmentType.isEnum() || !CustomPayload.class.isAssignableFrom(refresh)) {
+                    throw new ClassNotFoundException("TACZ's attachment types or refresh message changed shape");
+                }
+
+                this.slotType = attachmentType;
+                this.gunInstall = lookup.findVirtual(gun, "installAttachment", MethodType.methodType(void.class,
+                        RegistryWrapper.WrapperLookup.class, ItemStack.class, ItemStack.class));
+                this.gunAttachmentId = lookup.findVirtual(gun, "getAttachmentId",
+                        MethodType.methodType(Identifier.class, ItemStack.class, attachmentType));
+                this.markVirtual = lookup.findStatic(virtualOem, "mark",
+                        MethodType.methodType(void.class, ItemStack.class));
+                this.postChange = lookup.findStatic(propertyManager, "postChangeEvent",
+                        MethodType.methodType(void.class, LivingEntity.class, ItemStack.class));
+                this.refreshScreen = lookup.findStaticGetter(refresh, "INSTANCE", refresh);
+            }
         }
     }
 }

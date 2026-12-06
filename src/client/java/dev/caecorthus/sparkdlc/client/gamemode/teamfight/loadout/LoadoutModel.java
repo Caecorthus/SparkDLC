@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.client.gamemode.teamfight.loadout;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GearItem;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog;
-import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog.AttachmentEntry;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog.GunEntry;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunChoice;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunSlot;
@@ -20,20 +19,27 @@ import java.util.Optional;
 import java.util.TreeSet;
 
 /**
- * Client only, the pure state of the loadout screen: the loadout being edited, the active section, the type filter
- * and list scroll of each section, and the attachment slot being edited. Every user action is one small method, so the
- * rules can be tested without a screen. The rules mirror the server's ({@code TeamFightLoadouts.sanitize}): a primary is
- * any catalog gun that is not a pistol, a secondary is a pistol, an attachment must be one the catalog allows for that
- * gun and slot, and the armor set must be one of the offered names. Nothing here draws or touches the client.
- * 仅客户端，配装界面的纯状态：正在编辑的配装、当前分区、各分区的类型筛选与列表滚动，以及正在编辑的配件槽。每个用户操作都是一个小
- * 方法，无需界面即可测试规则。规则与服务端（{@code TeamFightLoadouts.sanitize}）一致：主武器是目录中任何非手枪的枪，副武器是手枪，
- * 配件必须是目录允许该枪该槽安装的配件，护甲套必须是所提供的名称之一。本类不绘制，也不接触客户端。
+ * Client only, the pure state of the loadout screen: the loadout being edited, the active section, and the type filter
+ * and list scroll of each section. Every user action is one small method, so the rules can be tested without a screen.
+ * The rules mirror the server's ({@code TeamFightLoadouts.sanitize}): a primary is any catalog gun that is not a
+ * pistol, a secondary is a pistol, an attachment must be one the catalog allows for that gun and slot, at most one
+ * melee weapon is carried, and the armor set must be one of the offered names. Attachments are not edited here: TACZ's
+ * own refit screen does that (owner 2026-12-05), this model only keeps and shows them. Nothing here draws or touches
+ * the client.
+ * 仅客户端，配装界面的纯状态：正在编辑的配装、当前分区，以及各分区的类型筛选与列表滚动。每个用户操作都是一个小方法，无需界面即可
+ * 测试规则。规则与服务端（{@code TeamFightLoadouts.sanitize}）一致：主武器是目录中任何非手枪的枪，副武器是手枪，配件必须是目录
+ * 允许该枪该槽安装的配件，至多携带一件近战武器，护甲套必须是所提供的名称之一。配件不在这里编辑，而由 TACZ 自己的改装界面完成
+ * （所有者 2026-12-05）；本模型只保留并展示它们。本类不绘制，也不接触客户端。
  */
 public final class LoadoutModel {
     /** The filter value that shows every type. / 显示全部类型的筛选值。 */
     public static final String ALL = "";
     /** Known types first, in this order; a pack's own types follow alphabetically. / 已知类型按此顺序在前，枪包自定义类型按字母序在后。 */
     static final List<String> TYPE_ORDER = List.of("rifle", "smg", "dmr", "sniper", "shotgun", "mg");
+    /** The melee weapons, the radio group of the gear page, in {@link GearItem} order. / 近战武器，即随身装备页的单选组，按 {@link GearItem} 顺序。 */
+    public static final List<GearItem> MELEE = gear(true);
+    /** The tools and consumables, the toggles of the gear page, in {@link GearItem} order. / 工具与消耗品，即随身装备页的开关，按 {@link GearItem} 顺序。 */
+    public static final List<GearItem> TOOLS = gear(false);
 
     /** The four parts of a loadout, one rail tab each. / 配装的四个部分，各占左栏一个标签。 */
     public enum Section {
@@ -51,10 +57,9 @@ public final class LoadoutModel {
         }
     }
 
-    /** What the centre list shows. / 中间列表显示的内容。 */
+    /** What the centre shows. / 中间区域显示的内容。 */
     public enum View {
         GUNS,
-        ATTACHMENTS,
         GEAR,
         ARMOR
     }
@@ -63,18 +68,14 @@ public final class LoadoutModel {
     public enum Kind {
         NO_GUN,
         GUN,
-        NO_ATTACHMENT,
-        ATTACHMENT,
-        GEAR,
         NO_ARMOR,
         ARMOR
     }
 
     /** One list row; only the field of its kind is set. / 一行列表；只有与其种类对应的字段有值。 */
-    public record Entry(Kind kind, @Nullable GunEntry gun, @Nullable AttachmentEntry attachment,
-                        @Nullable GearItem gear, @Nullable ArmorSet armor) {
+    public record Entry(Kind kind, @Nullable GunEntry gun, @Nullable ArmorSet armor) {
         static Entry of(Kind kind) {
-            return new Entry(kind, null, null, null, null);
+            return new Entry(kind, null, null);
         }
     }
 
@@ -88,8 +89,6 @@ public final class LoadoutModel {
     private final EnumMap<Section, Integer> scrolls = new EnumMap<>(Section.class);
     private Loadout loadout;
     private Section section = Section.PRIMARY;
-    private @Nullable GunSlot editing;
-    private int attachmentScroll;
     private @Nullable List<Entry> entries;
 
     public LoadoutModel(GunCatalog catalog, List<ArmorSet> armorSets, Loadout initial) {
@@ -111,14 +110,15 @@ public final class LoadoutModel {
 
     /**
      * The stored loadout as this screen can show it: a gun or set no longer offered reads as empty, and attachments
-     * the catalog does not allow are dropped. Gear is kept as it is (the record already masks it).
-     * 本界面可以展示的已存配装：不再提供的枪或护甲套视为空，目录不允许的配件被去掉。随身装备保持原样（记录本身已做掩码）。
+     * the catalog does not allow are dropped. Gear and its numbers are kept as they are (the record already bounds
+     * them).
+     * 本界面可以展示的已存配装：不再提供的枪或护甲套视为空，目录不允许的配件被去掉。随身装备及其数量保持原样（记录本身已做约束）。
      */
     static Loadout sanitize(Loadout loadout, GunCatalog catalog, List<ArmorSet> sets) {
         String armor = loadout.armorSet();
         boolean offered = sets.stream().anyMatch(set -> set.name().equals(armor));
         return new Loadout(clean(loadout.primary(), catalog, false), clean(loadout.secondary(), catalog, true),
-                loadout.gear(), loadout.staticRopes(), offered ? armor : "");
+                loadout.gear(), loadout.staticRopes(), loadout.grenades(), offered ? armor : "");
     }
 
     private static Optional<GunChoice> clean(Optional<GunChoice> choice, GunCatalog catalog, boolean secondary) {
@@ -154,6 +154,16 @@ public final class LoadoutModel {
         return List.copyOf(ordered);
     }
 
+    private static List<GearItem> gear(boolean melee) {
+        List<GearItem> items = new ArrayList<>();
+        for (GearItem item : GearItem.values()) {
+            if (item.melee() == melee) {
+                items.add(item);
+            }
+        }
+        return List.copyOf(items);
+    }
+
     // ---- queries / 查询 ----
 
     public Loadout loadout() {
@@ -164,13 +174,9 @@ public final class LoadoutModel {
         return section;
     }
 
-    public @Nullable GunSlot editing() {
-        return editing;
-    }
-
     public View view() {
         return switch (section) {
-            case PRIMARY, SECONDARY -> editing != null ? View.ATTACHMENTS : View.GUNS;
+            case PRIMARY, SECONDARY -> View.GUNS;
             case GEAR -> View.GEAR;
             case ARMOR -> View.ARMOR;
         };
@@ -233,6 +239,17 @@ public final class LoadoutModel {
         return choice(gunSection).map(choice -> choice.attachments().get(slot)).orElse(null);
     }
 
+    /** The slots of the section's gun that hold an attachment, in {@link GunSlot} order. / 该分区的枪已装配件的槽位，按 {@link GunSlot} 顺序。 */
+    public List<GunSlot> fittedSlots(Section gunSection) {
+        List<GunSlot> fitted = new ArrayList<>();
+        for (GunSlot slot : GunSlot.values()) {
+            if (attachment(gunSection, slot) != null) {
+                fitted.add(slot);
+            }
+        }
+        return fitted;
+    }
+
     public int attachedCount(Section gunSection) {
         return choice(gunSection).map(choice -> choice.attachments().size()).orElse(0);
     }
@@ -267,9 +284,38 @@ public final class LoadoutModel {
     }
 
     /**
-     * The rows of the centre list for the current view. Gun and attachment lists start with a NONE row; a gun
-     * section without any gun, and the armor list without any set, are empty (the screen explains why).
-     * 当前视图中间列表的各行。枪械与配件列表以 NONE 行开头；没有任何枪的枪械分区、没有任何护甲套的护甲列表为空（由界面说明原因）。
+     * The most kinds of gear one loadout can carry at once: one melee weapon and every tool.
+     * 一份配装同时最多可携带的随身装备种数：一件近战武器加全部工具。
+     */
+    public static int maxCarried() {
+        return (MELEE.isEmpty() ? 0 : 1) + TOOLS.size();
+    }
+
+    /** The melee weapon carried, or null. / 携带的近战武器，没有则为 null。 */
+    public @Nullable GearItem melee() {
+        return loadout.melee();
+    }
+
+    /** How many of {@code item} are carried. / {@code item} 的携带数量。 */
+    public int gearCount(GearItem item) {
+        return loadout.count(item);
+    }
+
+    /**
+     * Whether a step of {@code delta} on {@code item}'s stepper changes anything: the item is carried and counted,
+     * and the result stays within 1..its maximum (none is the toggle's job).
+     * {@code item} 的步进器按 {@code delta} 步进是否有效：该道具已携带且计数，结果仍在 1 到上限之间（不带由开关负责）。
+     */
+    public boolean canStep(GearItem item, int delta) {
+        int next = loadout.count(item) + delta;
+        return item.counted() && loadout.has(item) && next >= 1 && next <= item.maxCount();
+    }
+
+    /**
+     * The rows of the centre list for a gun or armor view. Gun lists start with a NONE row; a gun section without any
+     * gun, and the armor list without any set, are empty (the screen explains why). The gear page is no list.
+     * 枪械或护甲视图中间列表的各行。枪械列表以 NONE 行开头；没有任何枪的枪械分区、没有任何护甲套的护甲列表为空（由界面说明原因）。
+     * 随身装备页不是列表。
      */
     public List<Entry> entries() {
         if (entries == null) {
@@ -289,23 +335,8 @@ public final class LoadoutModel {
                 String filter = filter();
                 for (GunEntry gun : guns(section)) {
                     if (filter.equals(ALL) || gun.type().equals(filter)) {
-                        rows.add(new Entry(Kind.GUN, gun, null, null, null));
+                        rows.add(new Entry(Kind.GUN, gun, null));
                     }
-                }
-            }
-            case ATTACHMENTS -> {
-                GunEntry gun = selectedGun(section);
-                if (gun == null || editing == null) {
-                    return rows;
-                }
-                rows.add(Entry.of(Kind.NO_ATTACHMENT));
-                for (AttachmentEntry attachment : catalog.attachmentsFor(gun, editing)) {
-                    rows.add(new Entry(Kind.ATTACHMENT, null, attachment, null, null));
-                }
-            }
-            case GEAR -> {
-                for (GearItem item : GearItem.values()) {
-                    rows.add(new Entry(Kind.GEAR, null, null, item, null));
                 }
             }
             case ARMOR -> {
@@ -314,23 +345,21 @@ public final class LoadoutModel {
                 }
                 rows.add(Entry.of(Kind.NO_ARMOR));
                 for (ArmorSet set : armorSets) {
-                    rows.add(new Entry(Kind.ARMOR, null, null, null, set));
+                    rows.add(new Entry(Kind.ARMOR, null, set));
                 }
+            }
+            case GEAR -> {
             }
         }
         return rows;
     }
 
-    /** Whether {@code entry} is the current choice (a carried item for gear). / 该行是否为当前选择（随身装备为已携带）。 */
+    /** Whether {@code entry} is the current choice. / 该行是否为当前选择。 */
     public boolean selected(Entry entry) {
         return switch (entry.kind()) {
             case NO_GUN -> choice(section).isEmpty();
             case GUN -> entry.gun() != null && choice(section).map(c -> c.gunId().equals(entry.gun().id()))
                     .orElse(false);
-            case NO_ATTACHMENT -> editing != null && attachment(section, editing) == null;
-            case ATTACHMENT -> editing != null && entry.attachment() != null
-                    && entry.attachment().id().equals(attachment(section, editing));
-            case GEAR -> entry.gear() != null && loadout.has(entry.gear());
             case NO_ARMOR -> armorSet() == null;
             case ARMOR -> entry.armor() != null && entry.armor().name().equals(loadout.armorSet());
         };
@@ -340,22 +369,17 @@ public final class LoadoutModel {
 
     /** The scroll of the list now shown, in panel pixels; the screen clamps it. / 当前列表的滚动量（面板像素），由界面夹取。 */
     public int scroll() {
-        return view() == View.ATTACHMENTS ? attachmentScroll : scrolls.getOrDefault(section, 0);
+        return scrolls.getOrDefault(section, 0);
     }
 
     public void setScroll(int scroll) {
-        if (view() == View.ATTACHMENTS) {
-            attachmentScroll = scroll;
-        } else {
-            scrolls.put(section, scroll);
-        }
+        scrolls.put(section, scroll);
     }
 
     // ---- actions / 操作 ----
 
     public void selectSection(Section next) {
         section = next;
-        editing = null;
         entries = null;
     }
 
@@ -373,13 +397,6 @@ public final class LoadoutModel {
         switch (entry.kind()) {
             case NO_GUN -> pickGun(null);
             case GUN -> pickGun(entry.gun() == null ? null : entry.gun().id());
-            case NO_ATTACHMENT -> pickAttachment(null);
-            case ATTACHMENT -> pickAttachment(entry.attachment() == null ? null : entry.attachment().id());
-            case GEAR -> {
-                if (entry.gear() != null) {
-                    toggleGear(entry.gear());
-                }
-            }
             case NO_ARMOR -> pickArmor(null);
             case ARMOR -> pickArmor(entry.armor() == null ? null : entry.armor().name());
         }
@@ -407,63 +424,29 @@ public final class LoadoutModel {
                     : Optional.of(GunChoice.bare(gunId));
         }
         loadout = section == Section.SECONDARY ? loadout.withSecondary(next) : loadout.withPrimary(next);
-        editing = null;
         entries = null;
     }
 
     /**
-     * Opens the attachment list of {@code slot}, or closes it when it is already open. A slot that takes nothing
-     * stays closed. 打开 {@code slot} 的配件列表，已打开时则关闭。不能装任何配件的槽保持关闭。
+     * One click on a gear item. A melee weapon acts as a radio button that may also be cleared: picking one replaces
+     * the one carried, picking the carried one again leaves the loadout without a melee weapon (the record allows
+     * none). A tool toggles; a counted tool that was not carried starts at its maximum (the record's
+     * {@link Loadout#withGear} does that).
+     * 点击一次随身装备。近战武器是可清空的单选按钮：选中一件会替换已携带的那件，再次点击已携带的那件则不带近战武器（记录允许不带）。
+     * 工具为开关；原本未携带的计数道具从其上限开始（由记录的 {@link Loadout#withGear} 完成）。
      */
-    public void editSlot(GunSlot slot) {
-        if (!section.guns() || !slotUsable(section, slot)) {
-            return;
-        }
-        editing = editing == slot ? null : slot;
-        attachmentScroll = 0;
-        entries = null;
-    }
-
-    /** Leaves the attachment list for the gun list. / 从配件列表回到枪械列表。 */
-    public void back() {
-        if (editing != null) {
-            editing = null;
-            entries = null;
-        }
+    public void pressGear(GearItem item) {
+        loadout = loadout.withGear(item, !loadout.has(item));
     }
 
     /**
-     * Fits {@code attachmentId} into the slot being edited (null empties it) and returns to the gun list.
-     * 把 {@code attachmentId} 装进正在编辑的槽（null 则清空），并回到枪械列表。
+     * Steps the number of a carried counted item by {@code delta}, kept within 1..its maximum.
+     * 按 {@code delta} 调整已携带计数道具的数量，保持在 1 到上限之间。
      */
-    public void pickAttachment(@Nullable Identifier attachmentId) {
-        GunEntry gun = selectedGun(section);
-        Optional<GunChoice> current = choice(section);
-        if (editing == null || gun == null || current.isEmpty()) {
-            return;
+    public void stepGear(GearItem item, int delta) {
+        if (canStep(item, delta)) {
+            loadout = loadout.withCount(item, loadout.count(item) + delta);
         }
-        if (attachmentId != null && !catalog.allows(gun, editing, attachmentId)) {
-            return;
-        }
-        Optional<GunChoice> next = Optional.of(current.get().with(editing, attachmentId));
-        loadout = section == Section.SECONDARY ? loadout.withSecondary(next) : loadout.withPrimary(next);
-        editing = null;
-        entries = null;
-    }
-
-    /**
-     * One click on a gear row: carried or not, and for an item a loadout may carry several of (the static rope) one
-     * more each click, back to none after its maximum.
-     * 点击一次道具行：携带或不携带；对配装可携带多个的道具（静力绳），每点一次多带一个，超过上限后回到不带。
-     */
-    public void toggleGear(GearItem item) {
-        int count = loadout.count(item);
-        loadout = loadout.withCount(item, count >= item.maxCount() ? 0 : count + 1);
-    }
-
-    /** How many of {@code item} are carried. / {@code item} 的携带数量。 */
-    public int gearCount(GearItem item) {
-        return loadout.count(item);
     }
 
     /** Picks an offered armor set by name, or none with null. / 按名称选择所提供的护甲套，null 表示不选。 */

@@ -16,20 +16,18 @@ import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.Registries;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Hands an Operator their loadout and takes it back, and the two refills of the Operator shop. Server only. Guns are
  * built by {@link TaczGuns} from the ids of the loadout, never from a stack a client sent, and carry their reserve as
- * TACZ dummy ammo, so ammunition takes no inventory slot. Armor pieces are fresh default stacks of the set's items.
+ * TACZ dummy ammo, so ammunition takes no inventory slot. Armor pieces are copies of the stacks the administrator
+ * uploaded into the set.
  * 向干员发放并收回其配装，以及干员商店的两项补充。仅服务端。枪械由 {@link TaczGuns} 依据配装中的 id 生成，从不使用客户端发来的物品堆；
- * 备弹以 TACZ 虚拟弹药的形式携带，因此弹药不占物品栏位。护甲部件是护甲套所列物品全新的默认物品堆。
+ * 备弹以 TACZ 虚拟弹药的形式携带，因此弹药不占物品栏位。护甲部件是管理员上传到护甲套中的物品堆的副本。
  */
 public final class TeamFightKit {
     private static final ArmorPiece[] PIECES = ArmorPiece.values();
@@ -44,14 +42,14 @@ public final class TeamFightKit {
         for (GearItem item : GearItem.values()) {
             int count = loadout.count(item);
             if (count > 0) {
-                put(player, new ItemStack(item.item(), count));
+                put(player, gear(item, count));
             }
         }
         ArmorSet set = TeamFightLoadouts.find(armorSets, loadout.armorSet());
         if (set != null) {
             for (ArmorPiece piece : PIECES) {
                 // A place the set leaves empty keeps what the player wears there. / 护甲套留空的位置保留玩家原本穿戴的物品。
-                ItemStack stack = stackOf(set.piece(piece));
+                ItemStack stack = set.piece(piece);
                 if (!stack.isEmpty()) {
                     wear(player, piece, stack);
                 }
@@ -61,9 +59,9 @@ public final class TeamFightKit {
 
     /**
      * Takes back everything {@link #give} can hand out, whatever loadout it came from: every TACZ gun, every
-     * {@link GearItem}, the four armor slots and the headset. The key, the tablet and bought medical items stay.
-     * 收回 {@link #give} 可能发放的一切，无论出自哪份配装：所有 TACZ 枪械、所有 {@link GearItem}、四个护甲槽与耳机。钥匙、平板与购买的
-     * 医疗物品保留。
+     * {@link GearItem}, the four armor slots and the headset. The tablet and bought medical items stay.
+     * 收回 {@link #give} 可能发放的一切，无论出自哪份配装：所有 TACZ 枪械、所有 {@link GearItem}、四个护甲槽与耳机。平板与购买的医疗
+     * 物品保留。
      */
     public static void strip(ServerPlayerEntity player) {
         PlayerInventory inventory = player.getInventory();
@@ -132,7 +130,7 @@ public final class TeamFightKit {
         }
         boolean any = false;
         for (ArmorPiece piece : PIECES) {
-            ItemStack fresh = stackOf(set.piece(piece));
+            ItemStack fresh = set.piece(piece);
             // The headset has no durability and nothing breaks it; only the armor is refilled.
             // 耳机没有耐久，也不会损坏；只补充护甲。
             if (!fresh.isEmpty() && piece.slot() != null
@@ -166,10 +164,19 @@ public final class TeamFightKit {
         return false;
     }
 
-    private static ItemStack stackOf(Optional<Identifier> item) {
-        return item.filter(Registries.ITEM::containsId)
-                .map(id -> Registries.ITEM.get(id).getDefaultStack())
-                .orElse(ItemStack.EMPTY);
+    /**
+     * {@code count} of a gear item as one stack. An item that normally does not stack that far (the M67 is a stack of
+     * one) gets the stack size as a component of this stack, so the consumables of a kit take one slot each.
+     * 把 {@code count} 个道具做成一个物品堆。平时堆不到这个数量的物品（M67 的堆叠上限为一）会在这个物品堆上以组件声明堆叠上限，
+     * 这样一套装备里的每种消耗品只占一个栏位。
+     */
+    private static ItemStack gear(GearItem item, int count) {
+        ItemStack stack = new ItemStack(item.item());
+        if (count > stack.getMaxCount()) {
+            stack.set(DataComponentTypes.MAX_STACK_SIZE, count);
+        }
+        stack.setCount(count);
+        return stack;
     }
 
     private static void wear(ServerPlayerEntity player, ArmorPiece piece, ItemStack stack) {

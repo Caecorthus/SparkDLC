@@ -28,6 +28,8 @@ final class EventVolumeRows {
     /** Audio page sections, in display order; ids key the remembered folded state. 音频页分节，按显示顺序。 */
     enum Section {
         TRAIN_AND_ROUND("train_round"),
+        /** The rest of Wathe's own library, split by what a player would want to turn down. / Wathe 其余音频，按玩家想调的维度分。 */
+        WATHE_SFX("wathe_sfx"),
         ROLE_ANY("role_any"),
         /**
          * The mod's own sounds that belong to no one role: the M67 (sold in most killer shops) and sabotage (the whole
@@ -98,6 +100,21 @@ final class EventVolumeRows {
                     sample("wathe:ambient.blackout", SoundCategory.PLAYERS)),
             plain(EventSoundGroup.ROUND_MUSIC, Section.TRAIN_AND_ROUND, "wathe",
                     sample("wathe:ui.riser", SoundCategory.MASTER)),
+
+            plain(EventSoundGroup.WATHE_DOOR, Section.WATHE_SFX, "wathe",
+                    sample("wathe:block.door.toggle", SoundCategory.BLOCKS)),
+            plain(EventSoundGroup.WATHE_LOCK, Section.WATHE_SFX, "wathe",
+                    sample("wathe:item.lockpick.door", SoundCategory.BLOCKS)),
+            plain(EventSoundGroup.WATHE_BLOCK, Section.WATHE_SFX, "wathe",
+                    sample("wathe:block.vent_shaft.break", SoundCategory.BLOCKS)),
+            plain(EventSoundGroup.WATHE_MELEE, Section.WATHE_SFX, "wathe",
+                    sample("wathe:item.knife.stab", SoundCategory.PLAYERS)),
+            plain(EventSoundGroup.WATHE_GUN, Section.WATHE_SFX, "wathe",
+                    sample("wathe:item.revolver.shoot", SoundCategory.PLAYERS)),
+            plain(EventSoundGroup.WATHE_THROWABLE, Section.WATHE_SFX, "wathe",
+                    sample("wathe:item.grenade.explode", SoundCategory.PLAYERS)),
+            plain(EventSoundGroup.WATHE_UI, Section.WATHE_SFX, "wathe",
+                    sample("wathe:ui.shop.buy", SoundCategory.PLAYERS)),
 
             plain(EventSoundGroup.PSYCHO_MODE, Section.ROLE_ANY, "wathe",
                     sample("wathe:ambient.psycho_drone", SoundCategory.AMBIENT)),

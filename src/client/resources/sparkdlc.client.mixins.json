@@ -493,7 +493,9 @@
     "compat.tacz.TaczGunRefitScreenMixin",
     "compat.tacz.TaczAimCrosshairMixin",
     "compat.tacz.TaczRefitSpectatorHandMixin",
-    "compat.tacz.TaczRefitSpectatorIrisHandMixin"
+    "compat.tacz.TaczRefitSpectatorIrisHandMixin",
+    "compat.tacz.TaczBufferBuilderAccessor",
+    "compat.tacz.TaczThermalBuffersMixin"
   ],
   "injectors": {
     "defaultRequire": 1

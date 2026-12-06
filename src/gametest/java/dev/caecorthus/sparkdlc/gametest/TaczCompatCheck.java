@@ -1,11 +1,21 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import dev.caecorthus.sparkdlc.client.compat.tacz.TaczSharedKeys;
+import dev.caecorthus.sparkdlc.client.compat.tacz.TaczThermalSceneVertices;
 import dev.caecorthus.sparkdlc.client.input.combo.KeyCombos;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BuiltBuffer;
+import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.VertexFormat;
+import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.util.BufferAllocator;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
@@ -15,6 +25,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The TACZ Refabricated part of the client audit. It only runs when TACZ is on the audit's runtime (a yarn-named copy
@@ -23,12 +35,17 @@ import java.lang.reflect.Method;
  * them is held and clicked once, that the unload and config keys are the key combinations Alt+R and Alt+T and are
  * shown as such, that a plain R is refused to the unload key and given to the reload key and Alt+R the other way
  * round, and that the hooks into TACZ's press dispatch, into its local crawl (no prone position on a static rope)
- * and into its refit screen (the attachment list of a team fight refit) were merged into their classes.
+ * and into its refit screen (the attachment list of a team fight refit) were merged into their classes, and that the
+ * wrap of the thermal scope's vertex pair is in TACZ's {@code ThermalBuffers}. One check needs no TACZ and always
+ * runs: the scene half the mod puts into that pair ({@code TaczThermalSceneVertices}) goes on writing after its
+ * buffer was drawn in the middle of a model, into the buffer the provider gives next.
  * 客户端审计中关于 TACZ Refabricated 的部分。只有审计的运行环境里有 TACZ 时才执行（{@code localRuntime} 上放一份 yarn 命名的
  * 副本；Loom 无法重映射它的 jar）；没有时审计会说明并继续。在 TACZ 默认按键下，它按鼠标与键盘处理器
  * 的方式按下 TACZ 共用的按键，检查这些按键上的每个绑定都被按住且只被点击一次，卸弹键和配置键是组合键 Alt+R 与 Alt+T 并且
  * 就这样显示，单按 R 不给卸弹键而给换弹键、Alt+R 则反过来，以及注入 TACZ 按下分发的钩子、注入其本地趴下逻辑的钩子（静力绳上
- * 不能趴下）和注入其改枪界面的钩子（团队战改装的配件列表）都已合并进各自的类。
+ * 不能趴下）和注入其改枪界面的钩子（团队战改装的配件列表）都已合并进各自的类，以及对热成像瞄具顶点对的包装已在 TACZ 的
+ * {@code ThermalBuffers} 中。有一项检查不需要 TACZ、总会执行：本模组放进该顶点对的“场景”一半（{@code TaczThermalSceneVertices}）
+ * 在其缓冲于模型中途被绘制之后仍能继续写入，写进 provider 接下来给出的缓冲。
  */
 final class TaczCompatCheck {
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
@@ -37,6 +54,7 @@ final class TaczCompatCheck {
     }
 
     static void run(MinecraftClient client) {
+        thermalSceneVerticesOutliveADraw();
         if (!FabricLoader.getInstance().isModLoaded("tacz")) {
             LOGGER.info("[SparkDLC client audit] TACZ Refabricated is not on this runtime; its compatibility was not "
                     + "checked");
@@ -99,8 +117,58 @@ final class TaczCompatCheck {
         expect(refitScreen("attachmentSlot", 0, 0, new ItemStack(Items.STICK),
                         new PlayerInventory(null), (ButtonWidget.PressAction) button -> { }) != null,
                 "the team fight refit cannot build TACZ's attachment slot");
+        expect(merged("com.tacz.guns.client.renderer.scope.ScopeThermalRenderer$ThermalBuffers",
+                        "sparkdlc$keepSceneVerticesAlive"),
+                "the thermal scope's scene vertices were not wrapped in TACZ's ThermalBuffers");
         LOGGER.info("[SparkDLC client audit] TACZ Refabricated: shared keys press every binding, a plain R reloads, "
-                + "Alt+R unloads, the crawl refusal on a static rope and the team fight refit list are in place");
+                + "Alt+R unloads, the crawl refusal on a static rope, the team fight refit list and the thermal "
+                + "scope's scene vertices are in place");
+    }
+
+    /**
+     * What crashed a client aiming a thermal scope at a corpse (owner 2026-12-06): something draws the scene buffer
+     * while a renderer still holds TACZ's vertex pair, and the next model part writes to a builder that is over. Here
+     * the provider hands out plain builders and the first one is ended by hand, so nothing is drawn.
+     * 曾让用热成像瞄具瞄向尸体的客户端崩溃的情形（所有者 2026-12-06）：渲染器仍持有 TACZ 的顶点对时，场景缓冲被绘制，下一个模型部件
+     * 便写入已结束的 builder。这里 provider 只交出普通 builder，第一个由手动结束，不会真的绘制。
+     */
+    private static void thermalSceneVerticesOutliveADraw() {
+        RenderLayer layer = RenderLayer.getSolid();
+        List<BufferBuilder> handed = new ArrayList<>();
+        try (BufferAllocator allocator = new BufferAllocator(1 << 12)) {
+            VertexConsumerProvider provider = asked -> {
+                BufferBuilder builder = new BufferBuilder(allocator, VertexFormat.DrawMode.QUADS,
+                        VertexFormats.POSITION_COLOR_TEXTURE_OVERLAY_LIGHT_NORMAL);
+                handed.add(builder);
+                return builder;
+            };
+            VertexConsumer scene = new TaczThermalSceneVertices(provider, layer, provider.getBuffer(layer));
+            for (int corner = 0; corner < 4; corner++) {
+                scene.vertex(corner, 0.0F, 0.0F, -1, 0.0F, 0.0F, OverlayTexture.DEFAULT_UV, 0xF000F0, 0.0F, 1.0F, 0.0F);
+            }
+            expectQuads(handed.get(0), 1, "the thermal scene's first buffer");
+            // The pair is still in the renderer's hands; both ways of writing a vertex must find a live buffer.
+            // 顶点对仍在渲染器手里；两种写顶点的方式都必须找到可用的缓冲。
+            for (int corner = 0; corner < 4; corner++) {
+                scene.vertex(corner, 1.0F, 0.0F, -1, 0.0F, 0.0F, OverlayTexture.DEFAULT_UV, 0xF000F0, 0.0F, 1.0F, 0.0F);
+            }
+            for (int corner = 0; corner < 4; corner++) {
+                scene.vertex(corner, 2.0F, 0.0F).color(255, 255, 255, 255).texture(0.0F, 0.0F)
+                        .overlay(OverlayTexture.DEFAULT_UV).light(0xF000F0).normal(0.0F, 1.0F, 0.0F);
+            }
+            expect(handed.size() == 2, "a drawn thermal scene buffer must be fetched again once, was fetched "
+                    + (handed.size() - 1) + " times");
+            expectQuads(handed.get(1), 2, "the thermal scene's second buffer");
+        }
+        LOGGER.info("[SparkDLC client audit] the thermal scope's scene vertices go on in a new buffer after a draw");
+    }
+
+    /** Ends {@code builder} and checks how many quads it held. / 结束 {@code builder} 并检查其中有多少个四边形。 */
+    private static void expectQuads(BufferBuilder builder, int quads, String what) {
+        try (BuiltBuffer built = builder.endNullable()) {
+            expect(built != null && built.getDrawParameters().vertexCount() == quads * 4,
+                    what + " must hold " + quads + " quad(s)");
+        }
     }
 
     /** Whether a handler of one of the mod's mixins is in the TACZ class. / 本模组某个 mixin 的处理方法是否已在该 TACZ 类中。 */

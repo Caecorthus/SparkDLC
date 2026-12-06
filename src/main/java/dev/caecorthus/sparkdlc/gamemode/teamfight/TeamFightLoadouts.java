@@ -8,11 +8,7 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunChoice;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunSlot;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
-import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
-import net.minecraft.item.ArmorItem;
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -28,12 +24,12 @@ import java.util.function.IntFunction;
 
 /**
  * What a team fight loadout may contain, decided in one place for the server and the two screens (owner 2026-12-05):
- * the gun catalog built from TACZ's index, which items may stand in an armor set, and the sanitizing of what a
- * client sent. Launchers are forbidden: a gun of TACZ type {@code rpg} or one whose own bullet explodes (the RPG-7,
+ * the gun catalog built from TACZ's index, how the armor sets an administrator edits are resolved, and the
+ * sanitizing of what a client sent. Launchers are forbidden: a gun of TACZ type {@code rpg} or one whose own bullet explodes (the RPG-7,
  * the M320) is not in the catalog, and neither is an attachment that makes bullets explode (the HE ammunition mod),
  * since "every attachment unlocked" must not bring explosives back.
- * 团队战配装可以包含什么，在这一处为服务端与两个界面统一决定（所有者 2026-12-05）：由 TACZ 索引生成的枪械目录、哪些物品可以放进
- * 护甲套，以及对客户端发来内容的校正。禁止发射器：TACZ 类型为 {@code rpg} 的枪，或自身子弹会爆炸的枪（RPG-7、M320）不在目录中；
+ * 团队战配装可以包含什么，在这一处为服务端与两个界面统一决定（所有者 2026-12-05）：由 TACZ 索引生成的枪械目录、管理员编辑的
+ * 护甲套如何解析，以及对客户端发来内容的校正。禁止发射器：TACZ 类型为 {@code rpg} 的枪，或自身子弹会爆炸的枪（RPG-7、M320）不在目录中；
  * 让子弹爆炸的配件（高爆弹药改装）同样不在，因为“全部配件解锁”不应把爆炸物带回来。
  */
 public final class TeamFightLoadouts {
@@ -51,26 +47,6 @@ public final class TeamFightLoadouts {
     private static long cachedCatalogAt;
 
     private TeamFightLoadouts() {
-    }
-
-    /**
-     * Whether {@code item} may stand in {@code piece} of an armor set: an armor item of that slot, or for the headset
-     * an item the headset slot takes. Air never fits.
-     * {@code item} 能否放进护甲套的 {@code piece} 位置：对应槽位的护甲物品；耳机位置则为耳机槽接受的物品。空气永远不行。
-     */
-    public static boolean fits(ArmorPiece piece, Item item) {
-        if (item == Items.AIR) {
-            return false;
-        }
-        if (piece.slot() == null) {
-            return HeadsetSlots.acceptsType(item.getClass());
-        }
-        return item instanceof ArmorItem armor && armor.getSlotType() == piece.slot();
-    }
-
-    /** Whether {@code stack} may stand in {@code piece}; an empty stack never fits. / {@code stack} 能否放进 {@code piece}；空物品堆永远不行。 */
-    public static boolean fits(ArmorPiece piece, ItemStack stack) {
-        return !stack.isEmpty() && fits(piece, stack.getItem());
     }
 
     /**
@@ -203,11 +179,13 @@ public final class TeamFightLoadouts {
      * The armor sets an administrator stores out of what the editor sent: at most {@link ArmorSet#MAX_SETS}, a
      * nameless set or a second one of a name (ignoring case) dropped. Every piece is resolved on this side
      * ({@link ArmorSetEdit}): kept from the stored set the edit names, emptied, or copied from the slot of the
-     * administrator's inventory that {@code inventory} answers for ({@link ArmorSetEdit#WORN_HEADSET} included). A
-     * piece that does not {@link #fits} its place is left empty.
+     * administrator's inventory that {@code inventory} answers for ({@link ArmorSetEdit#WORN_HEADSET} included). Any
+     * item may stand in any place (owner 2026-12-05: "anything can be chosen"): which item makes sense where is the
+     * administrator's call, so a modded piece that is no vanilla armor item can be offered too.
      * 从编辑界面发来的内容中得出管理员保存的护甲套：至多 {@link ArmorSet#MAX_SETS} 套，没有名称或名称重复（忽略大小写）的套被丢弃。
      * 每个部件都在本端解析（{@link ArmorSetEdit}）：沿用该编辑所指的已保存护甲套、清空，或从 {@code inventory} 给出的管理员背包栏位
-     * （包括 {@link ArmorSetEdit#WORN_HEADSET}）复制。不 {@link #fits} 所在位置的部件留空。
+     * （包括 {@link ArmorSetEdit#WORN_HEADSET}）复制。任何物品都可以放在任何位置（所有者 2026-12-05：“不管什么都能选”）：哪个位置放
+     * 什么由管理员决定，因此不是原版护甲物品的模组部件同样可以提供。
      */
     public static List<ArmorSet> editSets(List<ArmorSet> stored, List<ArmorSetEdit> edits,
             IntFunction<ItemStack> inventory) {
@@ -227,7 +205,7 @@ public final class TeamFightLoadouts {
                 ItemStack stack = slot == ArmorSetEdit.EMPTY ? ItemStack.EMPTY
                         : slot == ArmorSetEdit.KEEP ? (source == null ? ItemStack.EMPTY : source.piece(piece))
                         : inventory.apply(slot);
-                if (stack != null && fits(piece, stack)) {
+                if (stack != null && !stack.isEmpty()) {
                     set = set.with(piece, stack);
                 }
             }

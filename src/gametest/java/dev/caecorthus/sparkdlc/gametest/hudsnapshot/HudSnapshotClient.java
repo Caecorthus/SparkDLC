@@ -639,12 +639,14 @@ public final class HudSnapshotClient implements ClientModInitializer {
 
     /**
      * One client tick of a team fight scene. Once the scene's GUI scale and language are in effect, its screen is
-     * opened the way the server's payload opens it ({@code TeamFightClient}), the cursor is parked in the window's
-     * corner, off the sheet, so nothing is hovered, and the scene's input is played on the screen. After
+     * opened the way the server's payload opens it ({@code TeamFightClient}), the cursor is parked where the scene
+     * wants it ({@code TeamFightSnapshotScene.cursor}: in the window's corner, off the sheet, so nothing is hovered,
+     * except for a drag), and the scene's input is played on the screen. After
      * {@link #SCREEN_SETTLE_MS} and {@link #SCREEN_SETTLE_FRAMES} the screen's state is checked and the whole window is
      * saved; a screen that is not in the scene's state is a failure and gets no picture.
      * 团队战场景的一个客户端 tick。场景的 GUI 缩放与语言生效后，按服务端数据包打开界面的方式（{@code TeamFightClient}）打开其界面，
-     * 把光标停在窗口角落、图纸之外，使任何元素都不处于悬停状态，然后在界面上执行场景的输入。经过 {@link #SCREEN_SETTLE_MS} 与
+     * 把光标停在场景指定的位置（{@code TeamFightSnapshotScene.cursor}：窗口角落、图纸之外，使任何元素都不处于悬停状态；拖动场景
+     * 除外），然后在界面上执行场景的输入。经过 {@link #SCREEN_SETTLE_MS} 与
      * {@link #SCREEN_SETTLE_FRAMES} 之后检查界面状态并保存整个窗口；界面未处于场景状态则记为失败，且不保存图片。
      */
     private void teamFightTick(MinecraftClient client) throws Exception {
@@ -671,7 +673,7 @@ public final class HudSnapshotClient implements ClientModInitializer {
                         throw new IllegalStateException("its screen was not opened (screen " + screenName(client)
                                 + ")");
                     }
-                    heldCursor = new double[] {1.0, 1.0};
+                    heldCursor = scene.cursor(screen);
                     applyHeldCursor(client, true);
                     scene.drive(screen);
                 } catch (RuntimeException exception) {

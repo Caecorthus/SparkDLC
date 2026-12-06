@@ -28,9 +28,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -158,6 +162,8 @@ public final class BodyDamageService {
     /** The open frames of {@link #runWithDeferredKills}, innermost first. / {@link #runWithDeferredKills} 已打开的帧，最内层在前。 */
     private static final ThreadLocal<ArrayDeque<List<DeferredKill>>> DEFERRED_KILLS =
             ThreadLocal.withInitial(ArrayDeque::new);
+    /** What {@link #tellStruckPart} was told, by direct source. Server thread. / {@link #tellStruckPart} 得到的说明，按直接来源存放。服务端线程。 */
+    private static final Map<Entity, ToldStrikes> TOLD_STRIKES = new WeakHashMap<>();
 
     /**
      * Passed as the {@code kill} of a hit whose kill is made later by code the caller does not own (a foreign kill
@@ -1090,11 +1096,11 @@ public final class BodyDamageService {
      * 65 : 65 : 20 : 20; owner 2026-12-01); what vanilla lets a helmet soften (an anvil,
      * a falling block, a stalactite) on the head; a direct hit by an entity that is not an explosion on the one part
      * its ray strikes ({@link BodyHitboxes#resolve}: along the look of a living striker, lag-compensated for a
-     * player, or along the flight of anything else); every other source (fire, drowning, magic, explosions, …) on
-     * the whole body.
+     * player, or along the flight of anything else), or on the part its own targeting named this tick
+     * ({@link #tellStruckPart}); every other source (fire, drowning, magic, explosions, …) on the whole body.
      * 原版伤害来源所落的部位：摔落落在双腿与双脚（按上限 65 : 65 : 20 : 20 分担；所有者 2026-12-01）；原版允许头盔减免的伤害（铁砧、下落方块、钟乳石）落在头部；非爆炸的实体直接
      * 命中落在其射线击中的那一个部位（{@link BodyHitboxes#resolve}：生物攻击者沿其视线，玩家带延迟补偿；其他实体沿其飞行
-     * 方向）；其余来源（火、溺水、魔法、爆炸等）落在全身。
+     * 方向），或落在其自身瞄准逻辑在这一刻指明的部位（{@link #tellStruckPart}）；其余来源（火、溺水、魔法、爆炸等）落在全身。
      */
     public static Set<BodyPart> targetsOf(ServerPlayerEntity victim, DamageSource source) {
         if (source.isIn(DamageTypeTags.IS_FALL)) {
@@ -1106,6 +1112,10 @@ public final class BodyDamageService {
         Entity direct = source.getSource();
         if (direct == null || direct == victim || source.isIn(DamageTypeTags.IS_EXPLOSION)) {
             return EVERY_PART;
+        }
+        BodyPart told = toldPart(direct, victim);
+        if (told != null) {
+            return EnumSet.of(told);
         }
         Vec3d start;
         Vec3d direction;
@@ -1122,5 +1132,36 @@ public final class BodyDamageService {
         ServerPlayerEntity shooter = direct instanceof ServerPlayerEntity player ? player : null;
         Vec3d end = start.add(direction.multiply(STRIKE_RAY_LENGTH));
         return EnumSet.of(BodyHitboxes.resolve(shooter, victim, start, end).part());
+    }
+
+    /**
+     * Says which part a vanilla hit of {@code direct} on {@code victim} lands on during this server tick, for a
+     * projectile whose own targeting has already resolved it against the part boxes (a bullet that tests the entities
+     * on its path itself): {@link #targetsOf} then answers that part instead of casting a ray of its own, which could
+     * name another part, since it knows neither the path the projectile tested nor its shooter's rewind window. It
+     * changes nothing else: no health is touched, and the damage still has to arrive through vanilla. The health
+     * feature names no weapon; a weapon calls this. Server thread.
+     * 说明 {@code direct} 在这一服务端刻对 {@code victim} 的原版受击落在哪个部位，供自身瞄准逻辑已按部位箱体判定过的投射物使用
+     * （自行检测路径上实体的子弹）：此后 {@link #targetsOf} 直接回答该部位，而不是自己再投一条射线——那条射线既不知道投射物检测过
+     * 的路径，也不知道射手的回溯窗口，可能指向另一个部位。除此之外不改变任何东西：不动血量，伤害仍须经原版流程到达。血量功能不
+     * 涉及任何武器；由武器来调用。服务端线程。
+     */
+    public static void tellStruckPart(Entity direct, ServerPlayerEntity victim, BodyPart part) {
+        int tick = victim.server.getTicks();
+        ToldStrikes told = TOLD_STRIKES.get(direct);
+        if (told == null || told.tick() != tick) {
+            told = new ToldStrikes(tick, new HashMap<>());
+            TOLD_STRIKES.put(direct, told);
+        }
+        told.parts().put(victim.getUuid(), part);
+    }
+
+    private static @Nullable BodyPart toldPart(Entity direct, ServerPlayerEntity victim) {
+        ToldStrikes told = TOLD_STRIKES.get(direct);
+        return told == null || told.tick() != victim.server.getTicks() ? null : told.parts().get(victim.getUuid());
+    }
+
+    /** The parts one direct source was told to strike in {@code tick}, by victim. / 某个直接来源在 {@code tick} 这一刻被指明击中的部位，按受害者存放。 */
+    private record ToldStrikes(int tick, Map<UUID, BodyPart> parts) {
     }
 }

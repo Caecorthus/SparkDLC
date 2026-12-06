@@ -1,22 +1,23 @@
 package dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor;
 
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorPiece;
+import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSetEdit;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Client only, pure geometry of the armor-set editor ("armory ledger"): a 420 x 250 sheet with the title strip, the
- * list of sets on the left (rows, scroll rod, "+ New set"), the right pane that shows either the selected set (name
- * box, delete button, five place rows) or the piece picker (back button, one row per choice: the stored piece, none,
- * and every fitting stack of the administrator's inventory), and the footer (count, status, Save, Cancel). Every coordinate is panel-local; {@link #of} centres the panel and scales it down
- * uniformly only when the scaled screen is too small. {@code ArmorSetScreen} paints with exactly these rects and
- * hit-tests through the same methods, so what is painted is what is clicked. No client types: the screen measures
- * label widths and passes them in. Right and bottom edges are exclusive, like {@code DrawContext.fill}.
+ * list of sets on the left (rows, scroll rod, "+ New set"), the right pane with the selected set (name box, delete
+ * button, the five places as a row of drop tiles) above the administrator's own inventory (the worn group: four armor
+ * slots, worn headset and off hand; the main inventory, 3 x 9; the hotbar), two hint lines, and the footer (count,
+ * status, Save, Cancel). Every coordinate is panel-local; {@link #of} centres the panel and scales it down uniformly
+ * only when the scaled screen is too small. {@code ArmorSetScreen} paints with exactly these rects and hit-tests
+ * through the same methods, so what is painted is what is clicked. No client types: the screen measures label widths
+ * and passes them in. Right and bottom edges are exclusive, like {@code DrawContext.fill}.
  * 仅客户端，护甲套编辑界面（「军械登记簿」）的纯几何：420 × 250 的图纸，含标题栏、左侧套装列表（行、滚动条、「+ 新建套装」）、
- * 右侧窗格（显示所选套装：名称框、删除按钮、五个位置行；或显示部件选择器：返回按钮、每个选项一行，即已保存的部件、无，以及
- * 管理员背包中每个合适的物品堆）以及页脚（数量、
- * 状态、保存、取消）。所有坐标都是面板局部坐标；{@link #of} 让面板居中，仅在缩放后屏幕过小时整体等比缩小。
- * {@code ArmorSetScreen} 严格按这些矩形绘制并用同样的方法判定点击，绘制即命中。不含客户端类型，标签宽度由界面测量后传入。
- * 右缘与下缘为开区间（与 fill 一致）。
+ * 右侧窗格（所选套装：名称框、删除按钮、一排五个可放置的位置格；其下为管理员自己的背包：穿戴组即四个护甲槽、佩戴的耳机与副手，
+ * 3 × 9 的主背包，以及快捷栏）、两行提示，以及页脚（数量、状态、保存、取消）。所有坐标都是面板局部坐标；{@link #of} 让面板居中，
+ * 仅在缩放后屏幕过小时整体等比缩小。{@code ArmorSetScreen} 严格按这些矩形绘制并用同样的方法判定点击，绘制即命中。不含客户端类型，
+ * 标签宽度由界面测量后传入。右缘与下缘为开区间（与 fill 一致）。
  */
 public final class ArmorSetLayout {
     // ---- sheet ----
@@ -64,7 +65,7 @@ public final class ArmorSetLayout {
     public static final int NEW_W = 128;
     public static final int NEW_H = 13;
 
-    // ---- right pane ----
+    // ---- right pane: name ----
     public static final int PANE_X = 147;
     public static final int PANE_RIGHT = 410;
     public static final int HEAD_Y = 24;
@@ -76,38 +77,44 @@ public final class ArmorSetLayout {
     public static final int NAME_LABEL_Y = 26;
     public static final int NAME_STATUS_Y = 40;
     public static final int PANE_RULE_Y = 51;
-    public static final int PLACE_X = 145;
-    public static final int PLACE_RIGHT = 412;
-    public static final int PLACE_TOP = 55;
-    public static final int PLACE_PITCH = 30;
-    public static final int PLACE_H = 28;
-    public static final int PLACE_LABEL_DX = 5;
-    public static final int PLACE_LABEL_W = 47;
-    public static final int WELL = 20;
-    public static final int PLACE_WELL_DY = 4;
-    public static final int PLACE_TEXT_GAP = 6;
-    public static final int PLACE_LINE1_Y = 5;
-    public static final int PLACE_LINE2_Y = 16;
-    public static final int CHEVRON_RIGHT = 8;
-    public static final int HINT_Y = 210;
+    public static final int RULE_X = 145;
+    public static final int RULE_RIGHT = 412;
 
-    // ---- picker ----
-    public static final int PICKER_INFO_Y = 40;
-    public static final int CHOICE_X = 147;
-    public static final int CHOICE_RIGHT = 406;
-    public static final int CHOICE_TOP = 53;
-    /** One choice row: a 20 px well and two text lines. 一个选项行：20 像素物品井与两行文字。 */
-    public static final int CHOICE_ROW_H = 22;
-    /** Exactly seven rows, so a wheel step of one row lands on a row edge. 恰好七行，滚轮每步一行时落在行边界上。 */
-    public static final int CHOICE_BOTTOM = CHOICE_TOP + 7 * CHOICE_ROW_H;
-    public static final int CHOICE_ROD_X = 407;
-    public static final int CHOICE_WELL_DX = 3;
-    public static final int CHOICE_WELL_DY = 1;
-    public static final int CHOICE_TEXT_GAP = 6;
-    public static final int CHOICE_LINE1_Y = 3;
-    public static final int CHOICE_LINE2_Y = 12;
-    public static final int CHOICE_TEXT_PAD = 5;
-    public static final int PICKER_HINT_Y = 212;
+    // ---- right pane: the five places, one row of tiles ----
+    public static final int PLACE_TOP = 55;
+    public static final int PLACE_W = 49;
+    public static final int PLACE_H = 44;
+    public static final int PLACE_GAP = 4;
+    /** The row of five tiles, centred in the pane. 五个位置格组成的一排，在窗格中居中。 */
+    public static final int PLACE_X = PANE_X + (PANE_RIGHT - PANE_X - (5 * PLACE_W + 4 * PLACE_GAP)) / 2;
+    public static final int PLACE_LABEL_DY = 2;
+    public static final int WELL = 20;
+    public static final int PLACE_WELL_DY = 11;
+    public static final int PLACE_TAG_DY = 34;
+    /** Horizontal text inset inside a tile. 位置格内文字的水平内边距。 */
+    public static final int PLACE_TEXT_PAD = 2;
+
+    // ---- right pane: the administrator's inventory ----
+    public static final int INV_LABEL_Y = 103;
+    public static final int INV_TOP = 113;
+    /** A vanilla-sized slot: 16 px item and a 1 px frame. 原版大小的格子：16 像素物品加 1 像素边框。 */
+    public static final int CELL = 18;
+    public static final int INV_COLS = 9;
+    public static final int HOTBAR_GAP = 4;
+    public static final int WORN_GROUP_GAP = 8;
+    /** Worn group (2 columns) + gap + 9 columns, centred in the pane. 穿戴组（2 列）+ 间隔 + 9 列，在窗格中居中。 */
+    public static final int INV_W = 2 * CELL + WORN_GROUP_GAP + INV_COLS * CELL;
+    public static final int WORN_X = PANE_X + (PANE_RIGHT - PANE_X - INV_W) / 2;
+    public static final int WORN2_X = WORN_X + CELL;
+    public static final int MAIN_X = WORN2_X + CELL + WORN_GROUP_GAP;
+    public static final int HOTBAR_Y = INV_TOP + 3 * CELL + HOTBAR_GAP;
+    public static final int INV_BOTTOM = HOTBAR_Y + CELL;
+    public static final int HINT_TOP = 193;
+    public static final int HINT_PITCH = 9;
+    /** Hint lines that fit above the footer rule. 页脚分隔线以上放得下的提示行数。 */
+    public static final int HINT_LINES = 3;
+    /** Every slot code a cell stands for, in no particular order. 每个格子对应的栏位编码，无特定顺序。 */
+    private static final int[] CELL_SLOTS = cellSlots();
 
     // ---- footer ----
     public static final int FOOTER_Y = 229;
@@ -261,81 +268,84 @@ public final class ArmorSetLayout {
         return new Rect(x, BOX_Y, Math.max(20, right - x), BOX_H);
     }
 
-    public static Rect placeRow(ArmorPiece piece) {
-        return new Rect(PLACE_X, PLACE_TOP + piece.ordinal() * PLACE_PITCH, PLACE_RIGHT - PLACE_X, PLACE_H);
+    /** The drop tile of a place: label, well, origin tag. 某位置的放置格：标签、物品井、来源标签。 */
+    public static Rect placeTile(ArmorPiece piece) {
+        return new Rect(PLACE_X + piece.ordinal() * (PLACE_W + PLACE_GAP), PLACE_TOP, PLACE_W, PLACE_H);
     }
 
+    /** The item well centred in a place tile. 位置格中居中的物品井。 */
     public static Rect placeWell(ArmorPiece piece) {
-        Rect row = placeRow(piece);
-        return new Rect(row.x() + PLACE_LABEL_DX + PLACE_LABEL_W, row.y() + PLACE_WELL_DY, WELL, WELL);
-    }
-
-    /** Left edge of a place row's item text. 位置行物品文字的左缘。 */
-    public static int placeTextX(ArmorPiece piece) {
-        return placeWell(piece).right() + PLACE_TEXT_GAP;
-    }
-
-    /** Right edge (exclusive) of a place row's item text, left of the chevron. 位置行物品文字的右缘（箭头左侧）。 */
-    public static int placeTextRight(ArmorPiece piece) {
-        return placeRow(piece).right() - CHEVRON_RIGHT - 6;
+        Rect tile = placeTile(piece);
+        return new Rect(tile.x() + (tile.w() - WELL) / 2, tile.y() + PLACE_WELL_DY, WELL, WELL);
     }
 
     public static @Nullable ArmorPiece placeAt(double x, double y) {
         for (ArmorPiece piece : ArmorPiece.values()) {
-            if (placeRow(piece).contains(x, y)) {
+            if (placeTile(piece).contains(x, y)) {
                 return piece;
             }
         }
         return null;
     }
 
-    // ---- picker / 选择器 ----
+    // ---- inventory / 背包 ----
 
-    public static Rect backButton(int labelWidth) {
-        // The arrow glyph takes 4 px plus a 3 px gap before the label. / 箭头图形占 4 像素，与标签间隔 3 像素。
-        return new Rect(PANE_X, HEAD_Y, buttonWidth(labelWidth + 7), BUTTON_H);
-    }
-
-    /** The clipped viewport of the choice rows. 裁剪后的选项行视口。 */
-    public static Rect choices() {
-        return new Rect(CHOICE_X, CHOICE_TOP, CHOICE_RIGHT - CHOICE_X, CHOICE_BOTTOM - CHOICE_TOP);
-    }
-
-    /** Choice row {@code index} at the given scroll; may lie partly outside the viewport. 第 index 个选项行；可能部分在视口外。 */
-    public static Rect choiceRow(int index, int scroll) {
-        return new Rect(CHOICE_X, CHOICE_TOP + index * CHOICE_ROW_H - scroll, CHOICE_RIGHT - CHOICE_X, CHOICE_ROW_H);
-    }
-
-    /** The choice row under the point inside the viewport, else -1. 视口内该点下的选项行，否则为 -1。 */
-    public static int choiceAt(double x, double y, int scroll, int rows) {
-        if (!choices().contains(x, y)) {
-            return -1;
+    private static int[] cellSlots() {
+        int[] slots = new int[ArmorSetModel.OFF_HAND + 2];
+        for (int slot = 0; slot <= ArmorSetModel.OFF_HAND; slot++) {
+            slots[slot] = slot;
         }
-        int index = (int) Math.floor((y - CHOICE_TOP + scroll) / CHOICE_ROW_H);
-        return index >= 0 && index < rows ? index : -1;
+        slots[ArmorSetModel.OFF_HAND + 1] = ArmorSetEdit.WORN_HEADSET;
+        return slots;
     }
 
-    /** The item well of a choice row. 选项行的物品井。 */
-    public static Rect choiceWell(Rect row) {
-        return new Rect(row.x() + CHOICE_WELL_DX, row.y() + CHOICE_WELL_DY, WELL, WELL);
+    /**
+     * The cell of an {@link ArmorSetEdit} slot code: 0-8 the hotbar, 9-35 the main inventory (3 rows of 9), 36-39 the
+     * armor column (head on top, feet at the bottom, as in vanilla), {@link ArmorSetEdit#WORN_HEADSET} beside the head
+     * and 40 (off hand) beside the feet. Null for any other code.
+     * {@link ArmorSetEdit} 栏位编码对应的格子：0-8 为快捷栏，9-35 为主背包（3 行 9 列），36-39 为护甲列（与原版一样头在上、脚在下），
+     * {@link ArmorSetEdit#WORN_HEADSET} 在头部旁，40（副手）在脚部旁。其他编码为 null。
+     */
+    public static @Nullable Rect inventoryCell(int slot) {
+        if (slot >= 0 && slot < ArmorSetModel.HOTBAR_SIZE) {
+            return new Rect(MAIN_X + slot * CELL, HOTBAR_Y, CELL, CELL);
+        }
+        if (slot >= ArmorSetModel.HOTBAR_SIZE && slot < ArmorSetModel.MAIN_SIZE) {
+            int index = slot - ArmorSetModel.HOTBAR_SIZE;
+            return new Rect(MAIN_X + index % INV_COLS * CELL, INV_TOP + index / INV_COLS * CELL, CELL, CELL);
+        }
+        if (slot >= ArmorSetModel.ARMOR_FEET && slot <= ArmorSetModel.ARMOR_HEAD) {
+            return new Rect(WORN_X, INV_TOP + (ArmorSetModel.ARMOR_HEAD - slot) * CELL, CELL, CELL);
+        }
+        if (slot == ArmorSetEdit.WORN_HEADSET) {
+            return new Rect(WORN2_X, INV_TOP, CELL, CELL);
+        }
+        if (slot == ArmorSetModel.OFF_HAND) {
+            return new Rect(WORN2_X, INV_TOP + 3 * CELL, CELL, CELL);
+        }
+        return null;
     }
 
-    /** Left edge of a choice row's text. 选项行文字的左缘。 */
-    public static int choiceTextX(Rect row) {
-        return choiceWell(row).right() + CHOICE_TEXT_GAP;
+    /** Every slot code that has a cell. 每个有格子的栏位编码。 */
+    public static int[] inventorySlots() {
+        return CELL_SLOTS.clone();
     }
 
-    /** Right edge (exclusive) of a choice row's text. 选项行文字的右缘（开区间）。 */
-    public static int choiceTextRight(Rect row) {
-        return row.right() - CHOICE_TEXT_PAD;
-    }
-
-    public static int choiceMaxScroll(int rows) {
-        return maxScroll(Math.max(0, rows) * CHOICE_ROW_H, choices().h());
-    }
-
-    public static Rect choiceRod() {
-        return new Rect(CHOICE_ROD_X, CHOICE_TOP, ROD_W, CHOICE_BOTTOM - CHOICE_TOP);
+    /**
+     * The slot code of the cell under the point, else {@link ArmorSetModel#NOTHING}.
+     * 该点下格子的栏位编码，否则为 {@link ArmorSetModel#NOTHING}。
+     */
+    public static int inventoryCellAt(double x, double y) {
+        if (x < WORN_X || x >= MAIN_X + INV_COLS * CELL || y < INV_TOP || y >= INV_BOTTOM) {
+            return ArmorSetModel.NOTHING;
+        }
+        for (int slot : CELL_SLOTS) {
+            Rect cell = inventoryCell(slot);
+            if (cell != null && cell.contains(x, y)) {
+                return slot;
+            }
+        }
+        return ArmorSetModel.NOTHING;
     }
 
     // ---- footer / 页脚 ----

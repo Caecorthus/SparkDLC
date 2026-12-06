@@ -227,26 +227,16 @@ public final class TeamFightGameTest implements FabricGameTest {
 
     /**
      * Armor sets are uploaded from the administrator's own inventory (owner 2026-12-05): the editor names slots, the
-     * server copies the stacks it finds there, components included, and keeps only what fits its place.
-     * 护甲套从管理员自己的背包上传（所有者 2026-12-05）：编辑界面只指明栏位，服务端复制该栏位里的物品堆（连同组件），并只保留适合
-     * 所在位置的物品。
+     * server copies the stacks it finds there, one item each, components included. Any item may stand in any place
+     * ("anything can be chosen"): only a slot that holds nothing leaves its place empty.
+     * 护甲套从管理员自己的背包上传（所有者 2026-12-05）：编辑界面只指明栏位，服务端复制该栏位里的物品堆（各取一件，连同组件）。
+     * 任何物品都可以放在任何位置（“不管什么都能选”）：只有空栏位才会让所在位置留空。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void armorSetsAreUploadedFromTheAdministratorsInventory(TestContext test) {
         Identifier chestplate = id(Items.DIAMOND_CHESTPLATE);
         Identifier boots = id(Items.LEATHER_BOOTS);
         Item headset = headsetItem();
-
-        require(TeamFightLoadouts.fits(ArmorPiece.HEAD, Items.IRON_HELMET), "a helmet fits the head");
-        require(!TeamFightLoadouts.fits(ArmorPiece.CHEST, Items.IRON_HELMET), "a helmet does not fit the chest");
-        require(!TeamFightLoadouts.fits(ArmorPiece.HEADSET, Items.IRON_HELMET), "a helmet is no headset");
-        require(!TeamFightLoadouts.fits(ArmorPiece.LEGS, Items.STICK), "a stick is no armor");
-        for (ArmorPiece piece : ArmorPiece.values()) {
-            require(!TeamFightLoadouts.fits(piece, Items.AIR) && !TeamFightLoadouts.fits(piece, ItemStack.EMPTY),
-                    "air fits no place");
-        }
-        require(TeamFightLoadouts.fits(ArmorPiece.HEAD, new ItemStack(Items.IRON_HELMET)),
-                "a stack fits where its item fits");
 
         // The record itself: a trimmed name of at most 24 characters, always one single-item entry per place, and
         // equality by content. / 记录本身：名称去除首尾空白且至多 24 个字符，每个位置恒有一个数量为一的条目，并按内容判等。
@@ -265,15 +255,18 @@ public final class TeamFightGameTest implements FabricGameTest {
                         && partial.with(ArmorPiece.FEET, ArmorSetEdit.EMPTY).slot(ArmorPiece.FEET) == ArmorSetEdit.EMPTY,
                 "an edit has one slot per place and keeps what it does not name: " + partial);
 
-        // What the administrator holds: a worn, named helmet, chestplates, a stick, and a headset in the headset slot.
-        // 管理员持有的物品：一顶有磨损、带自定义名称的头盔，几件胸甲，一根木棍，以及耳机槽中的耳机。
+        // What the administrator holds: a worn, named helmet, a chestplate, five named sticks (no armor at all), and a
+        // headset in the headset slot.
+        // 管理员持有的物品：一顶有磨损、带自定义名称的头盔，一件胸甲，五根带自定义名称的木棍（根本不是护甲），以及耳机槽中的耳机。
         ItemStack helmet = new ItemStack(Items.IRON_HELMET);
         helmet.set(DataComponentTypes.CUSTOM_NAME, Text.literal("Alpha helmet"));
         helmet.setDamage(7);
+        ItemStack sticks = new ItemStack(Items.STICK, 5);
+        sticks.set(DataComponentTypes.CUSTOM_NAME, Text.literal("Baton"));
         Map<Integer, ItemStack> held = new LinkedHashMap<>();
         held.put(0, helmet);
         held.put(1, new ItemStack(Items.IRON_CHESTPLATE));
-        held.put(2, new ItemStack(Items.STICK));
+        held.put(2, sticks);
         held.put(ArmorSetEdit.WORN_HEADSET, new ItemStack(headset));
         List<ArmorSet> stored = List.of(ArmorSet.named("Old").with(ArmorPiece.CHEST, chestplate)
                 .with(ArmorPiece.FEET, boots));
@@ -282,14 +275,20 @@ public final class TeamFightGameTest implements FabricGameTest {
                 ArmorSetEdit.WORN_HEADSET));
         ArmorSetEdit nameless = new ArmorSetEdit("   ", "", List.of(0));
         ArmorSetEdit duplicate = new ArmorSetEdit("ALPHA", "Old", List.of());
-        // Renamed from the stored set: its chestplate and boots stay, a chestplate on the head, a stick on the legs
-        // and a helmet as a headset do not fit, and the feet are taken from a slot that holds nothing.
-        // 由已保存的护甲套改名而来：胸甲保留；头部放胸甲、腿部放木棍、耳机位放头盔都不合适；脚部取自一个空栏位。
+        // Renamed from the stored set: its chestplate stays; a chestplate on the head, the sticks on the legs and the
+        // helmet as a headset are kept where they were dropped; the feet are taken from a slot that holds nothing.
+        // 由已保存的护甲套改名而来：胸甲保留；头部放的胸甲、腿部放的木棍、耳机位放的头盔都留在放下的位置；脚部取自一个空栏位。
         ArmorSetEdit renamed = new ArmorSetEdit("Bravo", "Old", List.of(1, ArmorSetEdit.KEEP, 2, 999, 0));
         ArmorSetEdit orphan = new ArmorSetEdit("  Charlie ", "No such set", List.of());
-        List<ArmorSet> kept = TeamFightLoadouts.editSets(stored, List.of(alpha, nameless, duplicate, renamed, orphan),
+        // The same stack named for every place, the worn headset on the head.
+        // 每个位置都指向同一个物品堆；头部则取佩戴中的耳机。
+        ArmorSetEdit anything = new ArmorSetEdit("Delta", "", List.of(ArmorSetEdit.WORN_HEADSET, 2, 2, 2, 2));
+        ItemStack uploadedHelmet = helmet.copy();
+        ItemStack oneStick = sticks.copyWithCount(1);
+        List<ArmorSet> kept = TeamFightLoadouts.editSets(stored,
+                List.of(alpha, nameless, duplicate, renamed, orphan, anything),
                 slot -> held.getOrDefault(slot, ItemStack.EMPTY));
-        require(kept.size() == 3, "a nameless set and a second set of a name are dropped: " + kept);
+        require(kept.size() == 4, "a nameless set and a second set of a name are dropped: " + kept);
         ArmorSet first = kept.get(0);
         require(first.name().equals("Alpha") && ItemStack.areEqual(first.piece(ArmorPiece.HEAD), helmet)
                         && first.piece(ArmorPiece.HEAD).getDamage() == 7
@@ -300,11 +299,36 @@ public final class TeamFightGameTest implements FabricGameTest {
         helmet.setDamage(20);
         require(kept.get(0).piece(ArmorPiece.HEAD).getDamage() == 7 && held.get(0).getCount() == 1,
                 "the set holds a copy and the administrator keeps the item");
-        require(kept.get(1).equals(ArmorSet.named("Bravo").with(ArmorPiece.CHEST, chestplate)),
-                "a kept piece stays, a piece that does not fit its place or an empty slot leaves it empty: "
-                        + kept.get(1));
+        ArmorSet second = kept.get(1);
+        require(second.name().equals("Bravo")
+                        && ItemStack.areEqual(second.piece(ArmorPiece.HEAD), new ItemStack(Items.IRON_CHESTPLATE))
+                        && ItemStack.areEqual(second.piece(ArmorPiece.CHEST), new ItemStack(Items.DIAMOND_CHESTPLATE)),
+                "a kept piece stays, and a chestplate named for the head is kept on the head: " + second);
+        require(ItemStack.areEqual(second.piece(ArmorPiece.LEGS), oneStick)
+                        && second.piece(ArmorPiece.LEGS).getCount() == 1 && held.get(2).getCount() == 5,
+                "an item that is no armor is kept in an armor place, one of it and with its components, and the"
+                        + " administrator keeps the stack: " + second);
+        require(ItemStack.areEqual(second.piece(ArmorPiece.HEADSET), uploadedHelmet)
+                        && second.piece(ArmorPiece.HEADSET).getDamage() == 7,
+                "an item that is no headset is kept in the headset place, components included: " + second);
+        require(second.piece(ArmorPiece.FEET).isEmpty(),
+                "a slot that holds nothing leaves its place empty, whatever the stored set had there: " + second);
         require(kept.get(2).name().equals("Charlie") && kept.get(2).isEmpty(),
                 "keeping from a set that is not stored keeps nothing, and a set without pieces is still a set");
+        ArmorSet fourth = kept.get(3);
+        require(fourth.name().equals("Delta") && fourth.piece(ArmorPiece.HEAD).isOf(headset),
+                "a headset may stand on the head: " + fourth);
+        for (ArmorPiece piece : List.of(ArmorPiece.CHEST, ArmorPiece.LEGS, ArmorPiece.FEET, ArmorPiece.HEADSET)) {
+            require(ItemStack.areEqual(fourth.piece(piece), oneStick),
+                    "any item may stand in the " + piece.id() + " place: " + fourth);
+        }
+        // Air is the one thing no place takes: a function that answers nothing at all changes no set.
+        // 唯独空气放不进任何位置：什么都不给出的函数不会改变任何护甲套。
+        require(TeamFightLoadouts.editSets(stored, List.of(anything), slot -> null)
+                        .equals(List.of(ArmorSet.named("Delta")))
+                        && TeamFightLoadouts.editSets(stored, List.of(anything), slot -> ItemStack.EMPTY)
+                        .equals(List.of(ArmorSet.named("Delta"))),
+                "an empty or missing stack fills no place");
 
         List<ArmorSetEdit> many = new ArrayList<>();
         List<ArmorSet> expected = new ArrayList<>();
@@ -507,8 +531,9 @@ public final class TeamFightGameTest implements FabricGameTest {
             ServerPlayerEntity player = new Actor(world, "tf-plain", 0);
             ServerPlayerEntity admin = new Actor(world, "tf-admin", 4);
 
-            // Both hold a helmet in their first slot; the edit takes it for the head and, wrongly, for the chest.
-            // 两人的第一个栏位都有一顶头盔；编辑把它用于头部，并错误地用于胸部。
+            // Both hold a helmet in their first slot; the edit takes it for the head and for the chest as well, which
+            // is kept (any item may stand in any place), and the feet from a slot that holds nothing.
+            // 两人的第一个栏位都有一顶头盔；编辑把它用于头部，也用于胸部并被保留（任何物品都可以放在任何位置）；脚部则取自一个空栏位。
             Identifier helmet = id(Items.IRON_HELMET);
             player.getInventory().setStack(0, new ItemStack(Items.IRON_HELMET));
             admin.getInventory().setStack(0, new ItemStack(Items.IRON_HELMET));
@@ -519,16 +544,17 @@ public final class TeamFightGameTest implements FabricGameTest {
             TeamFightService.saveArmorSets(player, sent);
             require(settings.armorSets().isEmpty(), "a player without the permission stores no armor set");
             TeamFightService.saveArmorSets(admin, sent);
-            require(settings.armorSets().equals(List.of(ArmorSet.named("Alpha").with(ArmorPiece.HEAD, helmet),
-                    ArmorSet.named("Bravo"))), "an administrator stores what their inventory holds: "
-                    + settings.armorSets());
+            require(settings.armorSets().equals(List.of(ArmorSet.named("Alpha").with(ArmorPiece.HEAD, helmet)
+                            .with(ArmorPiece.CHEST, helmet), ArmorSet.named("Bravo"))),
+                    "an administrator stores what their inventory holds, in the places they chose: "
+                            + settings.armorSets());
             require(count(admin, Items.IRON_HELMET) == 1, "uploading a piece does not take it from the administrator");
             admin.getInventory().clear();
             TeamFightService.saveArmorSets(admin, List.of(ArmorSetEdit.keep("Alpha").withName("Alfa"),
                     ArmorSetEdit.keep("Bravo")));
-            require(settings.armorSets().equals(List.of(ArmorSet.named("Alfa").with(ArmorPiece.HEAD, helmet),
-                    ArmorSet.named("Bravo"))), "a stored piece is kept without the item, also under a new name: "
-                    + settings.armorSets());
+            require(settings.armorSets().equals(List.of(ArmorSet.named("Alfa").with(ArmorPiece.HEAD, helmet)
+                            .with(ArmorPiece.CHEST, helmet), ArmorSet.named("Bravo"))),
+                    "a stored piece is kept without the item, also under a new name: " + settings.armorSets());
             TeamFightService.saveArmorSets(admin, List.of(ArmorSetEdit.keep("Alfa").withName("Alpha"),
                     ArmorSetEdit.keep("Bravo")));
             player.getInventory().clear();
@@ -1014,9 +1040,12 @@ public final class TeamFightGameTest implements FabricGameTest {
     public void kitsCoinsAndLoadoutsFollowWathesRoundEvents(TestContext test) {
         try (Round table = new Round(test, true)) {
             Item headset = headsetItem();
+            // The legs hold an item that is no armor: a set may put any item in any place, and the kit wears it there.
+            // 腿部放的是一件不是护甲的物品：护甲套的任何位置都可以放任何物品，发放时就穿在那个位置。
             ArmorSet alpha = ArmorSet.named("Alpha")
                     .with(ArmorPiece.HEAD, id(Items.IRON_HELMET))
                     .with(ArmorPiece.CHEST, id(Items.IRON_CHESTPLATE))
+                    .with(ArmorPiece.LEGS, id(Items.STICK))
                     .with(ArmorPiece.HEADSET, id(headset));
             ArmorSet bravo = ArmorSet.named("Bravo").with(ArmorPiece.FEET, id(Items.LEATHER_BOOTS));
             table.settings.setArmorSets(List.of(alpha, bravo));
@@ -1076,6 +1105,11 @@ public final class TeamFightGameTest implements FabricGameTest {
                                 && player.getEquippedStack(EquipmentSlot.FEET).isEmpty()
                                 && HeadsetSlots.get(player).isOf(headset),
                         name + " wears the first armor set, headset included");
+                require(player.getEquippedStack(EquipmentSlot.LEGS).isOf(Items.STICK)
+                                && player.getEquippedStack(EquipmentSlot.LEGS).getCount() == 1
+                                && count(player, Items.STICK) == 1,
+                        name + " wears the set's item that is no armor in the place it stands in, the legs: "
+                                + player.getEquippedStack(EquipmentSlot.LEGS));
             }
             require(count(planner, WatheItems.BAT) == 1 && count(planner, WatheItems.KNIFE) == 0
                             && planner.getEquippedStack(EquipmentSlot.FEET).isOf(Items.LEATHER_BOOTS)
@@ -1097,6 +1131,7 @@ public final class TeamFightGameTest implements FabricGameTest {
                     "the gear is swapped during the truce, three static ropes included");
             require(changer.getEquippedStack(EquipmentSlot.HEAD).isEmpty()
                             && changer.getEquippedStack(EquipmentSlot.CHEST).isEmpty()
+                            && changer.getEquippedStack(EquipmentSlot.LEGS).isEmpty()
                             && HeadsetSlots.get(changer).isEmpty()
                             && changer.getEquippedStack(EquipmentSlot.FEET).isOf(Items.LEATHER_BOOTS),
                     "the armor set is swapped during the truce");
@@ -1246,14 +1281,17 @@ public final class TeamFightGameTest implements FabricGameTest {
         return stacks;
     }
 
-    /** The first registered item the headset place takes. / 耳机位置接受的第一个已注册物品。 */
+    /**
+     * The first registered item the headset slot itself takes (a set's headset place takes any item).
+     * 耳机槽本身接受的第一个已注册物品（护甲套的耳机位置可以放任何物品）。
+     */
     private static Item headsetItem() {
         for (Item item : Registries.ITEM) {
-            if (TeamFightLoadouts.fits(ArmorPiece.HEADSET, item)) {
+            if (HeadsetSlots.acceptsType(item.getClass())) {
                 return item;
             }
         }
-        throw new GameTestException("the mod has no item for the headset place");
+        throw new GameTestException("the mod has no item for the headset slot");
     }
 
     private static Set<UUID> uuids(List<ServerPlayerEntity> players) {

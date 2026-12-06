@@ -620,7 +620,8 @@
     "item.noose.PlayerEntityNooseDismountMixin",
     "item.crowbar.PlayerEntityCrowbarWindowMixin",
     "item.crowbar.AbstractBlockCrowbarWindowMixin",
-    "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin"
+    "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin",
+    "compat.tacz.TaczBulletBodyPartHitMixin"
   ],
   "injectors": {
     "defaultRequire": 1

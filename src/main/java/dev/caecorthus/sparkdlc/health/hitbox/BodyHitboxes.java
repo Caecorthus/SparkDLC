@@ -9,6 +9,8 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
  * The body-part hitboxes of a player: reads a player into a {@link BodyPose} (both sides) and, on the server, tells
  * which {@link dev.caecorthus.sparkdlc.health.BodyPart} a hit landed on.
@@ -50,6 +52,33 @@ public final class BodyHitboxes {
         }
         // recentPoses always starts with the current pose. / recentPoses 总以当前姿态开头。
         return new BodyPartHit(best.part(), best.point(), best.direct());
+    }
+
+    /**
+     * Server only. {@link #resolve} for something that flies its path one piece per tick and tests each piece by
+     * itself (a bullet that is its own entity): the part the piece {@code start → end} enters from outside, in the
+     * same poses, or null when it enters none. Null too when the piece begins inside the body in any of those poses:
+     * it continues a path whose earlier piece has already been tested against this body, and counting it would let
+     * one piercing projectile hit the same player on two ticks.
+     * 仅服务端。供“每刻飞行一段路径并逐段自行检测”之物（自身即实体的子弹）使用的 {@link #resolve}：在同样的姿态中，
+     * {@code start → end} 这一段从外部进入的部位；没有进入任何部位时为 null。这一段的起点在其中任一姿态下位于身体内部时同样为
+     * null：它延续的路径的前一段已经对这具身体检测过，若计入会让一发穿透的投射物在两个刻里命中同一名玩家。
+     */
+    public static @Nullable BodyPartHit enter(@Nullable ServerPlayerEntity shooter, PlayerEntity target, Vec3d start,
+                                              Vec3d end) {
+        BodyHitboxRules.Hit best = null;
+        for (BodyPose pose : BodyPoseHistory.recentPoses(shooter, target)) {
+            BodyHitboxRules.Frame frame = BodyHitboxRules.frame(pose);
+            List<BodyHitboxRules.PartBox> boxes = BodyHitboxRules.boxes(pose);
+            if (BodyHitboxRules.contains(frame, boxes, start, 0.0)) {
+                return null;
+            }
+            BodyHitboxRules.Hit hit = BodyHitboxRules.resolve(frame, boxes, start, end);
+            if (hit.direct() && (best == null || hit.beats(best))) {
+                best = hit;
+            }
+        }
+        return best == null ? null : new BodyPartHit(best.part(), best.point(), true);
     }
 
     /**

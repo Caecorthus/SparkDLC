@@ -30,10 +30,7 @@ public final class ArmorSetPaint {
     // ---- glyphs ----
     static final String[] SHIELD = {"#########", "#.......#", "#.#####.#", "#.#####.#", "#.#####.#", ".#.###.#.",
             ".#..#..#.", "..#...#..", "...###..."};
-    static final String[] ARROW_L = {"...#", "..##", ".###", "..##", "...#"};
-    static final String[] CHEVRON_R = {"#...", "##..", ".##.", "..##", ".##.", "##..", "#..."};
     static final String[] QUESTION = {".###.", "#...#", "...#.", "..#..", ".....", "..#.."};
-    static final String[] CHECK = {"....#", "...#.", "#.#..", ".#..."};
 
     /** Button states. 按钮状态。 */
     public enum ButtonState {
@@ -201,11 +198,6 @@ public final class ArmorSetPaint {
         }
     }
 
-    /** The "Back" arrow inside its button. 「返回」按钮内的箭头。 */
-    public static void backArrow(DrawContext c, int x, int y, int color) {
-        InventoryCardPaint.batch(c, () -> InventoryCardPaint.bitmap(c, x, y, color, ARROW_L));
-    }
-
     /**
      * The name box: dark well, red edge when its text cannot be saved, cyan when focused, else dim.
      * 名称框：深色底；文字无法保存时边框为红，获得焦点时为青，否则为暗色。
@@ -223,21 +215,42 @@ public final class ArmorSetPaint {
 
     // ---- places / 位置 ----
 
+    /** How a place tile is drawn. 位置格的绘制状态。 */
+    public enum TileState {
+        /** Nothing held, not hovered. 未拿任何东西，未悬停。 */
+        IDLE,
+        /** Nothing held, hovered. 未拿任何东西，悬停。 */
+        HOVERED,
+        /** Something held: a target. 拿着东西：可放置的目标。 */
+        TARGET,
+        /** Something held, under the cursor: where it lands. 拿着东西且在光标下：将放下的位置。 */
+        TARGET_HOT
+    }
+
     /**
-     * A place row: a faint box with a chevron at the right; hovered it takes a soft tint, a cyan edge and a cyan
-     * chevron. 位置行：淡色线框，右侧有箭头；悬停时加浅底色、青色边框与青色箭头。
+     * A place tile: a faint box; hovered a soft tint with a dim cyan edge. While something is held every tile is a
+     * target (dashed cyan edge, faint tint) and the one under the cursor is lit (cyan tint, cyan edge, crop marks).
+     * 位置格：淡色线框；悬停时加浅底色与暗青色边框。拿着东西时每个位置格都是目标（青色虚线边框、淡底色），光标下的那个被点亮
+     * （青色底色、青色边框、裁切角标）。
      */
-    public static void placeRow(DrawContext c, Rect r, boolean hovered) {
+    public static void placeTile(DrawContext c, Rect r, TileState state) {
         InventoryCardPaint.batch(c, () -> {
-            if (hovered) {
-                c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, ROW_HOVER);
+            switch (state) {
+                case IDLE -> rect(c, r.x(), r.y(), r.w(), r.h(), LINE_FAINT);
+                case HOVERED -> {
+                    c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, ROW_HOVER);
+                    rect(c, r.x(), r.y(), r.w(), r.h(), CYAN_DK);
+                }
+                case TARGET -> {
+                    c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, ROW_HOVER);
+                    dashedRect(c, r.x(), r.y(), r.w(), r.h(), CYAN_DK, 3, 2);
+                }
+                case TARGET_HOT -> {
+                    c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, SELECTED);
+                    rect(c, r.x(), r.y(), r.w(), r.h(), CYAN);
+                    cropMarks(c, r.x() - 1, r.y() - 1, r.w() + 2, r.h() + 2, TEXT_HI);
+                }
             }
-            rect(c, r.x(), r.y(), r.w(), r.h(), hovered ? CYAN_DK : LINE_FAINT);
-            // The label column ends with a faint divider. / 标签列以一条淡竖线结束。
-            int divider = r.x() + PLACE_LABEL_DX + PLACE_LABEL_W - 4;
-            c.fill(divider, r.y() + 4, divider + 1, r.bottom() - 4, LINE_FAINT);
-            InventoryCardPaint.bitmap(c, r.right() - CHEVRON_RIGHT - 1, r.y() + (r.h() - CHEVRON_R.length) / 2,
-                    hovered ? CYAN : LINE_DIM, CHEVRON_R);
         });
     }
 
@@ -255,8 +268,8 @@ public final class ArmorSetPaint {
     }
 
     /**
-     * A chosen piece that is no longer in the inventory slot it was picked from: a warm dashed socket with a question
-     * mark. 已不在其被选取的背包栏位中的所选部件：暖色虚线框加问号。
+     * A chosen inventory slot that is now empty: a warm dashed socket with a question mark.
+     * 现已为空的所选背包栏位：暖色虚线框加问号。
      */
     public static void unknown(DrawContext c, int x, int y) {
         InventoryCardPaint.batch(c, () -> {
@@ -265,39 +278,35 @@ public final class ArmorSetPaint {
         });
     }
 
-    /** "None": a dashed socket struck through. 「无」：被斜线划掉的虚线框。 */
-    public static void none(DrawContext c, int x, int y) {
-        InventoryCardPaint.batch(c, () -> {
-            dashedRect(c, x, y, 16, 16, LINE_FAINT, 2, 1);
-            line(c, x + 3, y + 12, x + 12, y + 3, LINE_DIM);
-        });
-    }
-
-    // ---- picker rows / 选择器行 ----
+    // ---- inventory / 背包 ----
 
     /**
-     * A choice row, drawn like a set row: the current choice is a cyan tint with a 2 px cyan bar on the left, hover a
-     * faint tint with a 1 px bar; a faint rule closes every row.
-     * 选项行，画法与套装行一致：当前选择为青色底色加左侧 2 像素青色竖条，悬停为淡底色加 1 像素竖条；每行以淡线收尾。
+     * An inventory cell, a vanilla-sized slot in the blueprint look: dark fill with a faint frame; hovered a pale
+     * frame; the cell the held stack comes from a cyan tint and frame; the source of the hovered place a cyan frame.
+     * 背包格子，蓝图风格的原版大小格子：深色填充加淡色边框；悬停为浅色边框；所拿物品堆的来源格为青色底色与边框；悬停位置的来源格
+     * 为青色边框。
      */
-    public static void choiceRow(DrawContext c, Rect row, boolean hovered, boolean current) {
+    public static void cell(DrawContext c, Rect r, boolean hovered, boolean heldFrom, boolean source) {
         InventoryCardPaint.batch(c, () -> {
-            if (current) {
-                c.fill(row.x(), row.y(), row.right(), row.bottom() - 1, SELECTED);
-                c.fill(row.x(), row.y(), row.x() + 2, row.bottom() - 1, CYAN);
+            c.fill(r.x(), r.y(), r.right(), r.bottom(), BODY_DK);
+            if (heldFrom) {
+                c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, SELECTED);
             } else if (hovered) {
-                c.fill(row.x(), row.y(), row.right(), row.bottom() - 1, HOVER);
-                c.fill(row.x(), row.y(), row.x() + 1, row.bottom() - 1, CYAN_DK);
+                c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, HOVER);
             }
-            c.fill(row.x(), row.bottom() - 1, row.right(), row.bottom(), LINE_FAINT);
+            int edge = heldFrom || source ? CYAN : hovered ? LINE : LINE_FAINT;
+            rect(c, r.x(), r.y(), r.w(), r.h(), edge);
         });
     }
 
-    /** The check over the current well's top-right corner, drawn above the item. 当前物品井右上角的对勾，绘制在物品之上。 */
-    public static void currentMark(DrawContext c, Rect r) {
+    /**
+     * The tick in a cell's top-left corner when the selected set takes a piece from it, drawn above the item.
+     * 选中套装有部件取自该格时，格子左上角的标记，绘制在物品之上。
+     */
+    public static void usedMark(DrawContext c, Rect r) {
         InventoryCardPaint.batch(c, () -> {
-            c.fill(r.right() - 7, r.y(), r.right(), r.y() + 6, CYAN);
-            InventoryCardPaint.bitmap(c, r.right() - 6, r.y() + 1, BODY_DK, CHECK);
+            c.fill(r.x(), r.y(), r.x() + 4, r.y() + 1, CYAN);
+            c.fill(r.x(), r.y() + 1, r.x() + 1, r.y() + 4, CYAN);
         });
     }
 
@@ -372,32 +381,6 @@ public final class ArmorSetPaint {
             for (int k = 0; k < 3; k++) {
                 c.fill(corner[0] + k * corner[2], corner[1], corner[0] + k * corner[2] + 1, corner[1] + 1, color);
                 c.fill(corner[0], corner[1] + k * corner[3], corner[0] + 1, corner[1] + k * corner[3] + 1, color);
-            }
-        }
-    }
-
-    /** 1 px Bresenham line, endpoints inclusive. 1 像素 Bresenham 直线，含端点。 */
-    private static void line(DrawContext c, int x0, int y0, int x1, int y1, int color) {
-        int dx = Math.abs(x1 - x0);
-        int dy = -Math.abs(y1 - y0);
-        int sx = x0 < x1 ? 1 : -1;
-        int sy = y0 < y1 ? 1 : -1;
-        int err = dx + dy;
-        int x = x0;
-        int y = y0;
-        while (true) {
-            c.fill(x, y, x + 1, y + 1, color);
-            if (x == x1 && y == y1) {
-                return;
-            }
-            int e2 = 2 * err;
-            if (e2 >= dy) {
-                err += dy;
-                x += sx;
-            }
-            if (e2 <= dx) {
-                err += dx;
-                y += sy;
             }
         }
     }

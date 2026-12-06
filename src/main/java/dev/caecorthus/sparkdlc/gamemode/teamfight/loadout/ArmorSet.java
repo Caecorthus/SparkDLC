@@ -18,11 +18,11 @@ import java.util.List;
 /**
  * One armor set an administrator offers to the Operators (owner 2026-12-05): a name and at most one item per
  * {@link ArmorPiece}. A piece is the very stack the administrator uploaded from their own inventory, with its
- * components (enchantments, a custom name, wear), and an Operator is given a copy of it; what may stand in a place
- * is decided by {@code TeamFightLoadouts.fits}. The stacks never come from a client: the editor names inventory
+ * components (enchantments, a custom name, wear), and an Operator is given a copy of it; any item may stand in any
+ * place, armor or not. The stacks never come from a client: the editor names inventory
  * slots ({@link ArmorSetEdit}) and the server copies what it finds there.
  * 管理员提供给干员的一套护甲（所有者 2026-12-05）：一个名称，以及每个 {@link ArmorPiece} 至多一件物品。部件就是管理员从自己背包上传的
- * 那个物品堆，连同其组件（附魔、自定义名称、磨损），干员得到的是它的副本；某个位置可以放什么由 {@code TeamFightLoadouts.fits} 决定。
+ * 那个物品堆，连同其组件（附魔、自定义名称、磨损），干员得到的是它的副本；任何物品都可以放在任何位置，无论是不是护甲。
  * 物品堆从不来自客户端：编辑界面只指明背包栏位（{@link ArmorSetEdit}），由服务端复制该栏位里的物品。
  */
 public record ArmorSet(String name, List<ItemStack> pieces) {

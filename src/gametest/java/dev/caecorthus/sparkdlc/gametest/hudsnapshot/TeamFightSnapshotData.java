@@ -1,7 +1,5 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
-import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightLoadouts;
-import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorPiece;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GearItem;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog;
@@ -10,6 +8,7 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog.GunEntry;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunChoice;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunSlot;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
+import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -23,11 +22,12 @@ import net.minecraft.util.Identifier;
  * {@code ./gradlew runHudSnapshot -PhudSnapshotMode=teamfight} ({@link TeamFightSnapshotScene}). TACZ is not on the dev
  * runtime, so the gun and attachment ids name no item: the screens draw them as dashed sockets with the id's path, and
  * the catalog only has to give every list, chip, ammunition number, attachment pip and slot something to show. The
- * armor sets use vanilla armor and, for the headset place, the first item {@code TeamFightLoadouts.fits} accepts there.
+ * armor sets use vanilla armor and, for the headset place, the first item the headset slot itself takes
+ * ({@code HeadsetSlots.acceptsType}); a set may hold any item in any place, the made-up ones just look like armor.
  * 为 {@code ./gradlew runHudSnapshot -PhudSnapshotMode=teamfight}（{@link TeamFightSnapshotScene}）编造的、服务端随两个团队战界面
  * 发送的内容。开发运行环境没有 TACZ，因此枪械与配件 id 不对应任何物品：界面把它们画成虚线插座并显示 id 路径，目录只需让每个列表、
- * 筛选标签、弹药数字、配件点与配件槽都有内容可显示。护甲套使用原版护甲；耳机位置使用 {@code TeamFightLoadouts.fits} 在该位置接受的
- * 第一个物品。
+ * 筛选标签、弹药数字、配件点与配件槽都有内容可显示。护甲套使用原版护甲；耳机位置使用耳机槽本身接受的第一个物品
+ * （{@code HeadsetSlots.acceptsType}）；护甲套的任何位置都可以放任何物品，这里编造的几套只是看起来像护甲。
  */
 final class TeamFightSnapshotData {
     private static final String TACZ = "tacz";
@@ -148,12 +148,13 @@ final class TeamFightSnapshotData {
     }
 
     /**
-     * The first registered item the headset place takes, or nothing when no item does.
-     * 耳机位置接受的第一个已注册物品；没有任何物品可放时为空。
+     * The first registered item the headset slot takes (the earplugs or the ComTac), or nothing when there is none. A
+     * set's headset place takes any item; this one just is what a player would wear there.
+     * 耳机槽接受的第一个已注册物品（耳塞或 ComTac）；没有时为空。护甲套的耳机位置可以放任何物品，这里只是选用玩家会戴在那里的物品。
      */
     private static ItemStack headset() {
         for (Item item : Registries.ITEM) {
-            if (TeamFightLoadouts.fits(ArmorPiece.HEADSET, item)) {
+            if (HeadsetSlots.acceptsType(item.getClass())) {
                 return item.getDefaultStack();
             }
         }

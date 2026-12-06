@@ -59,10 +59,17 @@ enum TeamFightSnapshotScene {
     /** The editor, the second set selected by a click. / 编辑界面，点击选中第二套。 */
     ARMOR_SETS("tf_armor_sets"),
     /**
-     * The piece picker of the first set's chest place: the chestplates the administrator holds or wears.
-     * 第一套胸部位置的部件选择器：管理员持有或穿戴的胸甲。
+     * The editor in the middle of a drag: the diamond chestplate pressed in the main inventory and carried to the
+     * first set's chest place, the button still down, so the five places are drop targets.
+     * 拖动进行中的编辑界面：在主背包中按住钻石胸甲并拖到第一套的胸部位置，按键尚未松开，因此五个位置都是放置目标。
      */
-    ARMOR_PICKER("tf_armor_picker"),
+    ARMOR_DRAG("tf_armor_drag"),
+    /**
+     * After a drag: the bread of the hotbar dropped on the first set's chest place, which now uploads it. Any item may
+     * stand in any place.
+     * 拖动结束后：快捷栏里的面包被放到第一套的胸部位置，该位置现在上传它。任何物品都可以放在任何位置。
+     */
+    ARMOR_DROPPED("tf_armor_dropped"),
     /** No sets yet. / 尚无任何套装。 */
     ARMOR_EMPTY("tf_armor_empty"),
     /**
@@ -82,11 +89,14 @@ enum TeamFightSnapshotScene {
     LOADOUT_PRIMARY_SHRUNK("tf_loadout_primary@3", LOADOUT_PRIMARY, 3, HudSnapshotRunDirectory.LANGUAGE),
     ARMOR_SETS_SHRUNK("tf_armor_sets@3", ARMOR_SETS, 3, HudSnapshotRunDirectory.LANGUAGE);
 
-    // Where the picker scene puts chestplates into the local player's inventory: a hotbar slot, a main inventory
-    // slot and the worn chest slot. / 选择器场景把胸甲放进本地玩家背包的位置：一个快捷栏位、一个主背包栏位与穿戴中的胸部槽。
+    // Where the editor scenes put items into the local player's inventory: chestplates in a hotbar slot, a main
+    // inventory slot and the worn chest slot, and a bread, which is no armor, in another hotbar slot.
+    // 编辑界面场景把物品放进本地玩家背包的位置：胸甲放在一个快捷栏位、一个主背包栏位与穿戴中的胸部槽，另一个快捷栏位放一个面包
+    // （不是护甲）。
     private static final int HOTBAR_SLOT = 2;
     private static final int MAIN_SLOT = 14;
     private static final int WORN_CHEST_SLOT = 38;
+    private static final int BREAD_SLOT = 4;
     /** The gear the gear scene ends with: the loadout's two and the two clicked. / 随身装备场景最终携带的装备：配装原有两项加点击的两项。 */
     private static final List<GearItem> CARRIED_GEAR = List.of(GearItem.KNIFE, GearItem.M67, GearItem.LOCKPICK,
             GearItem.STATIC_ROPE);
@@ -163,7 +173,7 @@ enum TeamFightSnapshotScene {
             case LOADOUT_EMPTY, LOADOUT_EMPTY_ARMOR ->
                     new LoadoutScreen(new OpenLoadoutS2CPayload(GunCatalog.EMPTY, List.of(), Loadout.EMPTY));
             case ARMOR_EMPTY -> new ArmorSetScreen(new OpenArmorSetsS2CPayload(List.of()));
-            case ARMOR_SETS, ARMOR_PICKER, ARMOR_INVALID ->
+            case ARMOR_SETS, ARMOR_DRAG, ARMOR_DROPPED, ARMOR_INVALID ->
                     new ArmorSetScreen(new OpenArmorSetsS2CPayload(TeamFightSnapshotData.armorSets()));
             default -> new LoadoutScreen(new OpenLoadoutS2CPayload(TeamFightSnapshotData.catalog(),
                     TeamFightSnapshotData.armorSets(), TeamFightSnapshotData.loadout()));
@@ -171,28 +181,50 @@ enum TeamFightSnapshotScene {
     }
 
     /**
-     * The picker lists what the administrator holds, so its scene puts three chestplates into the local player's
-     * inventory, on the client only (the picture needs no server); every other scene empties those slots again.
-     * 选择器列出的是管理员持有的物品，因此该场景把三件胸甲放进本地玩家的背包，仅在客户端（拍图不需要服务端）；其他场景会把这些栏位
-     * 重新清空。
+     * The editor shows the administrator's own inventory, live, and takes its pieces from there, so its scenes put
+     * three chestplates and a bread into the local player's inventory, on the client only (the picture needs no
+     * server, whose own copy stays empty and so sends nothing over them); every other scene empties those slots again.
+     * 编辑界面实时显示管理员自己的背包并从中取用部件，因此它的场景把三件胸甲与一个面包放进本地玩家的背包，仅在客户端（拍图不需要
+     * 服务端；服务端自己的那份保持为空，因此不会发来任何内容覆盖它们）；其他场景会把这些栏位重新清空。
      */
     private void stageInventory() {
         ClientPlayerEntity player = MinecraftClient.getInstance().player;
         if (player == null) {
             return;
         }
-        boolean picker = staged() == ARMOR_PICKER;
+        boolean editor = switch (staged()) {
+            case ARMOR_SETS, ARMOR_DRAG, ARMOR_DROPPED, ARMOR_EMPTY, ARMOR_INVALID -> true;
+            default -> false;
+        };
         ItemStack worn = new ItemStack(Items.NETHERITE_CHESTPLATE);
         worn.setDamage(120);
-        player.getInventory().setStack(HOTBAR_SLOT, picker ? new ItemStack(Items.IRON_CHESTPLATE) : ItemStack.EMPTY);
-        player.getInventory().setStack(MAIN_SLOT, picker ? new ItemStack(Items.DIAMOND_CHESTPLATE) : ItemStack.EMPTY);
-        player.getInventory().setStack(WORN_CHEST_SLOT, picker ? worn : ItemStack.EMPTY);
+        player.getInventory().setStack(HOTBAR_SLOT, editor ? new ItemStack(Items.IRON_CHESTPLATE) : ItemStack.EMPTY);
+        player.getInventory().setStack(MAIN_SLOT, editor ? new ItemStack(Items.DIAMOND_CHESTPLATE) : ItemStack.EMPTY);
+        player.getInventory().setStack(WORN_CHEST_SLOT, editor ? worn : ItemStack.EMPTY);
+        player.getInventory().setStack(BREAD_SLOT, editor ? new ItemStack(Items.BREAD) : ItemStack.EMPTY);
     }
 
     /**
-     * The scene's input on its open screen: left clicks in the middle of a layout rect, and typed characters. Nothing
-     * here presses Confirm or Save, so no payload leaves the client.
-     * 该场景在已打开界面上的输入：在布局矩形正中的左键点击，以及输入的字符。这里不会按下确认或保存，因此没有数据包离开客户端。
+     * Where the cursor has to be held while the scene's screen is drawn, in GUI pixels. The editor draws the stack
+     * being dragged at the cursor {@code render} is given, which is vanilla's mouse position and not where the scene's
+     * input went, so the drag scene needs the cursor on the chest place it dragged to; every other scene parks it in
+     * the window's corner, off the sheet, so that nothing is hovered.
+     * 绘制该场景的界面期间光标须固定的位置（GUI 像素）。编辑界面把拖动中的物品堆画在 {@code render} 收到的光标处，那是原版的鼠标位置，
+     * 而不是场景输入所到之处，因此拖动场景需要光标位于拖到的胸部位置上；其他场景把光标停在窗口角落、图纸之外，使任何元素都不处于
+     * 悬停状态。
+     */
+    double[] cursor(Screen screen) {
+        if (staged() == ARMOR_DRAG) {
+            return middle(screen, ArmorSetLayout.placeTile(ArmorPiece.CHEST));
+        }
+        return new double[] {1.0, 1.0};
+    }
+
+    /**
+     * The scene's input on its open screen: left clicks in the middle of a layout rect, drags from one to another, and
+     * typed characters. Nothing here presses Confirm or Save, so no payload leaves the client.
+     * 该场景在已打开界面上的输入：在布局矩形正中的左键点击、从一个矩形到另一个矩形的拖动，以及输入的字符。这里不会按下确认或保存，
+     * 因此没有数据包离开客户端。
      */
     void drive(Screen screen) {
         switch (staged()) {
@@ -210,7 +242,12 @@ enum TeamFightSnapshotScene {
             }
             case LOADOUT_EMPTY_ARMOR -> click(screen, LoadoutLayout.tab(LoadoutModel.Section.ARMOR.ordinal()));
             case ARMOR_SETS -> click(screen, ArmorSetLayout.listRow(1, 0));
-            case ARMOR_PICKER -> click(screen, ArmorSetLayout.placeRow(ArmorPiece.CHEST));
+            // The first set is selected as the editor opens. The button stays down, so the stack stays on the cursor.
+            // 编辑界面打开时已选中第一套。按键保持按下，因此物品堆留在光标上。
+            case ARMOR_DRAG -> drag(screen, cell(MAIN_SLOT), ArmorSetLayout.placeTile(ArmorPiece.CHEST), false);
+            // Released on the place: the bread, no armor at all, is what the chest place now takes.
+            // 在位置上松开：胸部位置现在取用的是面包，它根本不是护甲。
+            case ARMOR_DROPPED -> drag(screen, cell(BREAD_SLOT), ArmorSetLayout.placeTile(ArmorPiece.CHEST), true);
             case ARMOR_INVALID -> {
                 // "+ New set" focuses the name box with the default name selected, so typing replaces it.
                 // 「+ 新建套装」让名称框获得焦点并全选默认名称，因此输入会替换它。
@@ -295,14 +332,25 @@ enum TeamFightSnapshotScene {
     }
 
     private void armorNotStaged(ArmorSetModel model, List<String> wrong) {
-        String state = model.size() + " set(s), selected " + model.selected() + ", picking " + model.picking()
+        String state = model.size() + " set(s), selected " + model.selected() + ", holding "
+                + (model.holding() ? "slot " + model.held() + (model.heldSticky() ? " after a click" : "") : "nothing")
                 + ", names valid " + model.namesValid();
+        if (model.hasSelection()) {
+            state += ", chest place " + model.origin(model.selected(), ArmorPiece.CHEST) + " (slot code "
+                    + model.slot(model.selected(), ArmorPiece.CHEST) + ")";
+        }
         boolean matches = switch (staged()) {
-            case ARMOR_SETS -> model.size() == 3 && model.selected() == 1 && model.picking() == null
-                    && model.namesValid();
-            case ARMOR_PICKER -> model.size() == 3 && model.selected() == 0 && model.picking() == ArmorPiece.CHEST;
+            case ARMOR_SETS -> model.size() == 3 && model.selected() == 1 && !model.holding() && model.namesValid();
+            // Held by the drag itself, not by a click, and still the stack of the cell it was pressed on.
+            // 由拖动本身拿着，而不是单击拿起；并且仍是按下的那个格子里的物品堆。
+            case ARMOR_DRAG -> model.size() == 3 && model.selected() == 0 && model.holding() && !model.heldSticky()
+                    && model.held() == MAIN_SLOT;
+            case ARMOR_DROPPED -> model.size() == 3 && model.selected() == 0 && !model.holding()
+                    && model.slot(0, ArmorPiece.CHEST) == BREAD_SLOT
+                    && model.origin(0, ArmorPiece.CHEST) == ArmorSetModel.Origin.INVENTORY
+                    && model.display(0, ArmorPiece.CHEST).isOf(Items.BREAD);
             case ARMOR_EMPTY -> model.size() == 0 && !model.hasSelection();
-            case ARMOR_INVALID -> model.size() == 4 && model.selected() == 3 && model.picking() == null
+            case ARMOR_INVALID -> model.size() == 4 && model.selected() == 3 && !model.holding()
                     && model.problem(0) == ArmorSetModel.NameProblem.DUPLICATE
                     && model.problem(3) == ArmorSetModel.NameProblem.DUPLICATE;
             default -> false;
@@ -325,9 +373,44 @@ enum TeamFightSnapshotScene {
 
     /** The same on the armor-set editor. / 同上，用于护甲套编辑界面。 */
     private static void click(Screen screen, ArmorSetLayout.Rect rect) {
+        double[] at = middle(screen, rect);
+        click(screen, at[0], at[1]);
+    }
+
+    /**
+     * The middle of a panel-local rect of the armor-set editor in screen coordinates (GUI pixels), mapped the way the
+     * screen's own layout maps them back.
+     * 护甲套编辑界面某个面板局部矩形正中的屏幕坐标（GUI 像素），按界面自身布局换算回来的方式换算。
+     */
+    private static double[] middle(Screen screen, ArmorSetLayout.Rect rect) {
         ArmorSetLayout layout = ArmorSetLayout.of(screen.width, screen.height);
-        click(screen, layout.originX() + (rect.x() + rect.w() / 2.0) * layout.scale(),
-                layout.originY() + (rect.y() + rect.h() / 2.0) * layout.scale());
+        return new double[] {layout.originX() + (rect.x() + rect.w() / 2.0) * layout.scale(),
+                layout.originY() + (rect.y() + rect.h() / 2.0) * layout.scale()};
+    }
+
+    /** The editor's cell of an inventory slot code. / 编辑界面中某背包栏位编码对应的格子。 */
+    private static ArmorSetLayout.Rect cell(int slot) {
+        ArmorSetLayout.Rect cell = ArmorSetLayout.inventoryCell(slot);
+        if (cell == null) {
+            throw new IllegalStateException("the armor-set editor has no cell for inventory slot " + slot);
+        }
+        return cell;
+    }
+
+    /**
+     * A drag on the armor-set editor: the left button pressed in the middle of {@code from} and moved to the middle of
+     * {@code to}, and let go there only when {@code release}; without it the screen is left in the middle of the drag.
+     * 在护甲套编辑界面上的一次拖动：在 {@code from} 正中按下左键并移到 {@code to} 正中，仅当 {@code release} 时才在那里松开；否则
+     * 界面停留在拖动进行中的状态。
+     */
+    private static void drag(Screen screen, ArmorSetLayout.Rect from, ArmorSetLayout.Rect to, boolean release) {
+        double[] start = middle(screen, from);
+        double[] end = middle(screen, to);
+        screen.mouseClicked(start[0], start[1], GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        screen.mouseDragged(end[0], end[1], GLFW.GLFW_MOUSE_BUTTON_LEFT, end[0] - start[0], end[1] - start[1]);
+        if (release) {
+            screen.mouseReleased(end[0], end[1], GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        }
     }
 
     private static void click(Screen screen, double x, double y) {

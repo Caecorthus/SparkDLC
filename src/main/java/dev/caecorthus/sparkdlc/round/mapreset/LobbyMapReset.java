@@ -32,8 +32,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Server-only lifecycle of the lobby map reset. Wathe copied the reset template onto the train in one tick right
@@ -173,7 +175,9 @@ public final class LobbyMapReset {
 
     /** Template and paste boxes, plus one chunk of margin so edge blocks have loaded neighbors. / 模板与粘贴区域外加一圈区块，保证边缘方块的邻居已加载。 */
     private static List<ChunkPos> chunksAround(BlockBox source, BlockPos offset) {
-        List<ChunkPos> chunks = new ArrayList<>();
+        // A set: a large map covers thousands of chunks, and the two areas usually share some.
+        // 使用集合：大地图覆盖数千个区块，且两个区域通常有重叠。
+        Set<ChunkPos> chunks = new LinkedHashSet<>();
         addChunks(chunks, source.getMinX(), source.getMinZ(), source.getMaxX(), source.getMaxZ());
         addChunks(
                 chunks,
@@ -182,16 +186,13 @@ public final class LobbyMapReset {
                 source.getMaxX() + offset.getX(),
                 source.getMaxZ() + offset.getZ()
         );
-        return chunks;
+        return new ArrayList<>(chunks);
     }
 
-    private static void addChunks(List<ChunkPos> chunks, int minX, int minZ, int maxX, int maxZ) {
+    private static void addChunks(Set<ChunkPos> chunks, int minX, int minZ, int maxX, int maxZ) {
         for (int x = (minX >> 4) - 1; x <= (maxX >> 4) + 1; x++) {
             for (int z = (minZ >> 4) - 1; z <= (maxZ >> 4) + 1; z++) {
-                ChunkPos chunk = new ChunkPos(x, z);
-                if (!chunks.contains(chunk)) {
-                    chunks.add(chunk);
-                }
+                chunks.add(new ChunkPos(x, z));
             }
         }
     }
@@ -242,8 +243,8 @@ public final class LobbyMapReset {
             progress.setProgress(LobbyMapResetRules.COMPLETE);
             completeDisplayTicks = LobbyMapResetRules.COMPLETE_DISPLAY_TICKS;
             SparkDLC.LOGGER.info(
-                    "Lobby map reset finished in {}: {} blocks changed.",
-                    current.world().getRegistryKey().getValue(), current.placed()
+                    "Lobby map reset finished in {}: {} of {} template blocks differed and were rewritten.",
+                    current.world().getRegistryKey().getValue(), current.placed(), current.volume()
             );
         } else {
             releaseTickets(current.world(), current.chunks());

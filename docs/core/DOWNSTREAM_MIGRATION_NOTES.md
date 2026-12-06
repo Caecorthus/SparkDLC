@@ -1,5 +1,26 @@
 # Downstream Migration Notes: Core (Faction API, Rounds, Cooldowns, Replay)
 
+## 2026-12-06 Lobby Map Reset Rewrites Only What Differs (unreleased)
+
+No API signatures change. No migration is required unless a mod relied on the
+lobby map reset rewriting play-area blocks that already equal the template.
+
+- The lobby map reset now compares the reset template with the play area and
+  rewrites only the positions whose block state differs, plus every template
+  block entity (always a new block entity with the template's data). A block
+  that already equals the template is not touched: it gets no removal or
+  placement callback and no client block update.
+- Rewrites send no shape updates (`FORCE_STATE`), so the play area ends equal
+  to the template, hand-set states included. Neighbor updates are sent only
+  where they reach or leave a rewritten position.
+- A play area that already equals the template is a successful reset that
+  writes no block. A template of nothing but barriers still fails and leaves
+  the map to Wathe's full copy.
+- Everything else is as before: the deferred start and its replay, the
+  prepared-map narrowing of `tryResetTrain`, scheduled ticks, the discard of
+  bodies, dropped items, firecrackers and notes, the 8 ms per-tick budget and
+  the synced progress values.
+
 ## 2026-11-16 Third-Faction Draw (2.0.0)
 
 Additive and source/binary compatible; no existing signature changes. With no

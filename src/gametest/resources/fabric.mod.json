@@ -89,6 +89,7 @@
       "dev.caecorthus.sparkdlc.item.noose.NooseGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.koko.KokoRulesGameTest",
       "dev.caecorthus.sparkdlc.gametest.MapControlGameTest",
+      "dev.caecorthus.sparkdlc.round.mapreset.MapResetJobGameTest",
       "dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightGameTest",
       "dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightTaczGameTest",
       "dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionGameTest"

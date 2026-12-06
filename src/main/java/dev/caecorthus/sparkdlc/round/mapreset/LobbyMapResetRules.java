@@ -12,12 +12,17 @@ public final class LobbyMapResetRules {
     public static final int INACTIVE = -1;
     /** Synced progress value shown briefly after a reset completed. / 重置完成后短暂显示的同步进度值。 */
     public static final int COMPLETE = 100;
-    /** Copy passes over the template: snapshot, barrier, place, neighbor updates. / 模板复制的遍数：快照、屏障、放置、邻居更新。 */
-    public static final int PASSES = 4;
+    /**
+     * Rough cost of rewriting one differing block and of its neighbor updates, counted in compared blocks. They only
+     * shape the progress display.
+     * 重写一个差异方块及其邻居更新的大致开销，以"比较一个方块"为单位。仅用于进度显示。
+     */
+    public static final long REWRITE_WEIGHT = 64L;
+    public static final long NEIGHBOR_WEIGHT = 16L;
 
-    /** Server-thread time the copy may use per tick. / 每 tick 复制可占用的服务端线程时间。 */
+    /** Server-thread time the reset may use per tick. / 每 tick 重置可占用的服务端线程时间。 */
     public static final long TICK_BUDGET_NANOS = 8_000_000L;
-    /** Blocks between two clock reads inside one tick. / 同一 tick 内两次读取时钟之间处理的方块数。 */
+    /** Steps (a compared row segment or one rewritten block) between two clock reads inside one tick. / 同一 tick 内两次读取时钟之间执行的步数（比较一段行，或重写一个方块）。 */
     public static final int CLOCK_CHECK_INTERVAL = 32;
     /** Give up when the template or paste chunks are still not loaded after this long. / 模板或粘贴区块这么久仍未加载时放弃。 */
     public static final int CHUNK_LOAD_TIMEOUT_TICKS = 60 * 20;
@@ -41,19 +46,26 @@ public final class LobbyMapResetRules {
     }
 
     /**
-     * Progress while copying, capped at 99 so 100 only ever means "done". Each pass covers every template block once.
-     * 复制中的进度，上限为 99，保证 100 只表示"完成"。每一遍都会处理模板中的每个方块一次。
+     * Progress while resetting, capped at 99 so 100 only ever means "done". The work is every template block compared
+     * once, plus each differing block rewritten and its neighbors updated. How many blocks differ is only known once
+     * the comparison ends, so the caller passes the count found so far and keeps the largest value it has shown.
+     * 重置中的进度，上限为 99，保证 100 只表示"完成"。工作量为模板的每个方块比较一次，加上每个差异方块的重写与邻居更新。
+     * 差异方块的数量在比较结束后才确定，因此调用方传入目前找到的数量，并保留已显示过的最大值。
      */
-    public static int percent(int pass, long doneInPass, long blocksPerPass) {
-        if (blocksPerPass <= 0 || pass < 0) {
+    public static int percent(long compared, long templateBlocks, long differing, long rewritten, long notified) {
+        if (templateBlocks <= 0) {
             return 0;
         }
-        if (pass >= PASSES) {
-            return COMPLETE - 1;
-        }
-        long done = pass * blocksPerPass + Math.min(Math.max(doneInPass, 0), blocksPerPass);
-        long total = PASSES * blocksPerPass;
+        long differingBlocks = Math.max(differing, 0);
+        long done = clamp(compared, templateBlocks)
+                + REWRITE_WEIGHT * clamp(rewritten, differingBlocks)
+                + NEIGHBOR_WEIGHT * clamp(notified, differingBlocks);
+        long total = templateBlocks + (REWRITE_WEIGHT + NEIGHBOR_WEIGHT) * differingBlocks;
         return (int) Math.min(COMPLETE - 1, done * COMPLETE / total);
+    }
+
+    private static long clamp(long value, long max) {
+        return Math.min(Math.max(value, 0), max);
     }
 
     /**

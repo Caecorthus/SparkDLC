@@ -99,15 +99,30 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   shop stay allowed. The N seconds count from the end of Wathe's ~3 s fade-in
   (the lock already holds during it). Notices use the action bar because Wathe
   hides chat in-game. Clients stay locked until the server's close sync arrives.
-- **Lobby map reset**: the gradual copy of a map's Wathe reset template
-  (`resetTemplateArea` moved by `resetPasteOffset`) onto its play area while
+- **Lobby map reset**: the gradual reset of a map's play area to its Wathe
+  reset template (`resetTemplateArea` moved by `resetPasteOffset`) while
   players wait in the lobby. It starts when a game start that Wathe would
   accept (the auto-start countdown reaching zero, `/wathe:start` or the train
   horn) finds the world not prepared: the start is deferred, and once the reset
-  ends it is replayed with the same mode, effect and time. It runs the passes,
-  order and block flags of Wathe's `GameFunctions.tryResetTrain`, but spends at
-  most 8 ms of server time per tick. One reset runs at a time; other starts are
-  refused while it runs.
+  ends it is replayed with the same mode, effect and time. It ends where
+  Wathe's `GameFunctions.tryResetTrain` ends but rewrites only what differs
+  (`round.mapreset.MapResetJob`), at most 8 ms of server time per tick:
+  it compares every template block with the play area (two all-air chunk
+  sections are skipped whole), then rewrites each position whose block state
+  differs and every template block entity: all of them cleared and set to
+  barriers in reverse order, then all of them set to the template state with
+  their block-entity data, full cubes first, block entities next, the rest
+  last as in Wathe. It then sends the neighbor updates that reach or leave a
+  rewritten position, copies scheduled ticks and discards bodies, items,
+  firecrackers and notes. The writes carry `FORCE_STATE` on top of Wathe's
+  `NOTIFY_LISTENERS`, so no shape update is sent: a position that already
+  equals the template is never touched, hand-set states next to a rewritten
+  block survive, and the play area ends equal to the template. Wathe's own
+  copy rewrites every block of the template, air included, in four passes,
+  which on a large map took minutes and flooded clients with block updates.
+  A play area that already equals the template is a successful reset; only a
+  template of nothing but barriers fails, as in Wathe. One reset runs at a
+  time; other starts are refused while it runs.
 - **Closed map**: a map of Wathe's map registry that an administrator turned
   off with `/sparkdlc:mapControl <map> off` (node `sparkdlc.command.admin`,
   op level 2 by default). It never enters a map vote, so it can be neither

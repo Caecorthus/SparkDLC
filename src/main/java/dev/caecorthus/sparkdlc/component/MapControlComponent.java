@@ -1,0 +1,79 @@
+package dev.caecorthus.sparkdlc.component;
+
+import dev.caecorthus.sparkdlc.SparkDLC;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtString;
+import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.scoreboard.Scoreboard;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.Identifier;
+import org.jetbrains.annotations.Nullable;
+import org.ladysnake.cca.api.v3.component.Component;
+import org.ladysnake.cca.api.v3.component.ComponentKey;
+import org.ladysnake.cca.api.v3.component.ComponentRegistry;
+
+import java.util.Collections;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * The maps an administrator closed with {@code /sparkdlc:mapControl}, saved with the world. Server only: clients learn
+ * of a closed map through the unavailable list of Wathe's own map-vote sync.
+ * 管理员用 {@code /sparkdlc:mapControl} 关闭的地图，随存档保存。仅服务端使用：客户端通过 Wathe 自身地图投票同步中的
+ * 不可用列表得知哪些地图被关闭。
+ */
+public final class MapControlComponent implements Component {
+    public static final ComponentKey<MapControlComponent> KEY = ComponentRegistry.getOrCreate(
+            SparkDLC.id("map_control"),
+            MapControlComponent.class
+    );
+
+    private static final String DISABLED_KEY = "Disabled";
+
+    // Sorted so the status listing and the saved list keep a stable order.
+    // 有序集合，使状态列表与保存的列表顺序稳定。
+    private final Set<Identifier> disabled = new TreeSet<>();
+
+    public MapControlComponent(Scoreboard scoreboard) {
+    }
+
+    public MapControlComponent(Scoreboard scoreboard, @Nullable MinecraftServer server) {
+        this(scoreboard);
+    }
+
+    public boolean isDisabled(Identifier map) {
+        return disabled.contains(map);
+    }
+
+    /** Returns whether the state changed. / 返回状态是否发生变化。 */
+    public boolean setDisabled(Identifier map, boolean closed) {
+        return closed ? disabled.add(map) : disabled.remove(map);
+    }
+
+    public Set<Identifier> disabledMaps() {
+        return Collections.unmodifiableSet(disabled);
+    }
+
+    @Override
+    public void readFromNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
+        disabled.clear();
+        NbtList list = tag.getList(DISABLED_KEY, NbtElement.STRING_TYPE);
+        for (int i = 0; i < list.size(); i++) {
+            Identifier map = Identifier.tryParse(list.getString(i));
+            if (map != null) {
+                disabled.add(map);
+            }
+        }
+    }
+
+    @Override
+    public void writeToNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
+        NbtList list = new NbtList();
+        for (Identifier map : disabled) {
+            list.add(NbtString.of(map.toString()));
+        }
+        tag.put(DISABLED_KEY, list);
+    }
+}

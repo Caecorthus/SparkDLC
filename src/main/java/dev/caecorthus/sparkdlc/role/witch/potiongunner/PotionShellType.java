@@ -17,11 +17,13 @@ public enum PotionShellType {
     /** Gold deduction, non-allies only. / 扣除金币，仅非己方。 */
     MR("mr", "gw_mr_shell", 125, 3, false, 0xE0B23A),
     /**
-     * Kills everyone, the gunner and witch teammates included. A 9-block cube since owner 2026-11-30 ("炸的范围…奇小
-     * 无比"; 5 until then).
-     * 炸死所有人，含药炮手本人与魔女队友。自所有者 2026-11-30（“炸的范围…奇小无比”）起为 9 格立方体（此前为 5）。
+     * Kills everyone, the gunner and witch teammates included. A 10-block cube, half edge 5, since owner 2026-12-05
+     * ("爆炸范围扩大到半径为 5"); 9 from owner 2026-11-30 ("炸的范围…奇小无比"), 5 until then. The cube is centred on
+     * the burst point, not on a block, so an even edge is as good as an odd one.
+     * 炸死所有人，含药炮手本人与魔女队友。自所有者 2026-12-05（“爆炸范围扩大到半径为 5”）起为 10 格立方体（半边长 5）；
+     * 2026-11-30（“炸的范围…奇小无比”）起为 9，此前为 5。立方体以爆点而非方块为中心，所以偶数边长与奇数边长并无区别。
      */
-    TR("tr", "tr_shell", 200, 9, true, 0xD8432F);
+    TR("tr", "tr_shell", 200, 10, true, 0xD8432F);
 
     private final String key;
     private final String path;

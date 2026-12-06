@@ -47,6 +47,7 @@
       "sparkdlc:round_end",
       "sparkdlc:anti_fast_round",
       "sparkdlc:map_reset",
+      "sparkdlc:map_control",
       "sparkdlc:third_faction_draw",
       "sparkdlc:corrupt_cop_ability",
       "sparkdlc:undercover_player",

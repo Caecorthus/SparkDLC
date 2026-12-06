@@ -58,11 +58,13 @@ import java.util.function.IntPredicate;
 public final class SparkDlcCommandTest implements FabricGameTest {
     /**
      * Every executable path of the mod's own roots, in registration order (the order the five mods registered in
-     * before the fusion, then {@code /sparkdlc:healthMode}, {@code /sparkdlc:teamFight} and {@code /sparkdlc:loadOut};
-     * those were added after it and so have no old name): 64 current paths and {@code /replay}. The misspelt roots the role-kit commands always had are old names of the legacy
-     * layer since stage 3 ({@link #OLD_NAMES}).
-     * 本模组自有根节点的全部可执行路径，按注册顺序排列（即融合前五个模组的注册顺序，然后是融合之后新增、因而没有旧名字的
-     * {@code /sparkdlc:healthMode}、{@code /sparkdlc:teamFight} 与 {@code /sparkdlc:loadOut}）：64 条当前路径与 {@code /replay}。
+     * before the fusion, with {@code /sparkdlc:mapControl} after the anti-fast-round command, then
+     * {@code /sparkdlc:healthMode}, {@code /sparkdlc:teamFight} and {@code /sparkdlc:loadOut}; those four were added
+     * after it and so have no old name): 67 current paths and {@code /replay}. The misspelt roots the role-kit commands
+     * always had are old names of the legacy layer since stage 3 ({@link #OLD_NAMES}).
+     * 本模组自有根节点的全部可执行路径，按注册顺序排列（即融合前五个模组的注册顺序，防速通命令之后是 {@code /sparkdlc:mapControl}，
+     * 然后是 {@code /sparkdlc:healthMode}、{@code /sparkdlc:teamFight} 与 {@code /sparkdlc:loadOut}；这四条都在融合之后新增，因而
+     * 没有旧名字）：67 条当前路径与 {@code /replay}。
      * 职业套件命令一直保留的拼写别名自第三阶段起是兼容层的旧名字（{@link #OLD_NAMES}）。
      */
     private static final List<String> CURRENT_COMMANDS = List.of(
@@ -81,6 +83,9 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc:antifastround",
             "sparkdlc:antifastround <enabled>",
             "sparkdlc:antifastround <enabled> <seconds>",
+            "sparkdlc:mapControl",
+            "sparkdlc:mapControl <map> on",
+            "sparkdlc:mapControl <map> off",
             "sparkdlc:emergencyMeetingChances <num>",
             "sparkdlc:voteTime <sec>",
             "sparkdlc:detectiveCaseLimit",
@@ -198,8 +203,8 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      */
     private static final Map<String, List<String>> NODE_COMMANDS = Map.of(
             "sparkdlc.command.admin", List.of("sparkdlc:clearCooldown", "sparkdlc:addTask", "sparkdlc:deleteTask",
-                    "sparkdlc:completeTask", "sparkdlc:setSanity", "sparkdlc:antifastround", "sparkdlc:healthMode",
-                    "sparkdlc:teamFight"),
+                    "sparkdlc:completeTask", "sparkdlc:setSanity", "sparkdlc:antifastround", "sparkdlc:mapControl",
+                    "sparkdlc:healthMode", "sparkdlc:teamFight"),
             "sparkdlc.command.setmana", List.of("sparkdlc:setMana"),
             "sparkdlc.command.forceability", List.of("sparkdlc:forceAbility"),
             "sparkdlc.command.forcepromotion", List.of("sparkdlc:forcePromotion"),

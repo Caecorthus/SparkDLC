@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.command;
 import com.mojang.brigadier.CommandDispatcher;
 import dev.caecorthus.sparkdlc.command.admin.AntiFastRoundCommand;
 import dev.caecorthus.sparkdlc.command.admin.CooldownCommand;
+import dev.caecorthus.sparkdlc.command.admin.MapControlCommand;
 import dev.caecorthus.sparkdlc.command.admin.SanityCommand;
 import dev.caecorthus.sparkdlc.command.admin.TaskCommand;
 import dev.caecorthus.sparkdlc.command.replay.ReplayCommand;
@@ -58,6 +59,7 @@ public final class SparkDlcCommands {
         TaskCommand.register(dispatcher);
         SanityCommand.register(dispatcher);
         AntiFastRoundCommand.register(dispatcher);
+        MapControlCommand.register(dispatcher);
 
         // Tablet, detective and player-state commands (op level 2), with their three misspelt aliases.
         // 平板、侦探与玩家状态命令（2 级 OP），以及它们的三个拼写别名。

@@ -654,6 +654,11 @@ public final class SparkDlcComponents
         // Body-health mode: the server-wide switch of the body-health system, synced to every client; appended last.
         // 部位血量模式：部位血量系统的全服开关，同步给所有客户端；追加在最后。
         registry.registerScoreboardComponent(HealthModeComponent.KEY, HealthModeComponent::new);
+        // Administrator map control: the maps closed for the map vote, saved, never synced; appended last.
+        // 管理员地图控制：被关闭、不参加地图投票的地图，写入存档、不同步；追加在最后。
+        registry.registerScoreboardComponent(
+                dev.caecorthus.sparkdlc.component.MapControlComponent.KEY,
+                dev.caecorthus.sparkdlc.component.MapControlComponent::new);
         // Team fight (owner 2026-12-05): the Operator's part maxima and the administrators' armor sets, saved, never
         // synced; appended last. / 团队战（所有者 2026-12-05）：干员的部位上限与管理员设定的护甲套，写入存档、不同步；
         // 追加在最后。

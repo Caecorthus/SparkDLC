@@ -486,6 +486,7 @@
     "item.noose.NooseStrangleHudFallbackMixin",
     "item.noose.NooseHangedBodyPoseMixin",
     "voice.SpeakerSoundPhysicsMixin",
+    "round.mapcontrol.MapVotingScreenMapControlMixin",
     "compat.tacz.TaczSharedKeyBindingMixin",
     "compat.tacz.TaczGunInputHandlerMixin",
     "compat.tacz.TaczLocalPlayerCrawlMixin",

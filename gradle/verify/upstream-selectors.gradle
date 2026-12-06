@@ -1207,6 +1207,18 @@ def watheClientMixinContracts = [
                 providerDescriptor: "(Lnet/minecraft/class_1799;Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;I)V"
         ],
         [
+                // Map control: a map an administrator closed shows "closed by an admin" in the vote screen.
+                // 地图控制：管理员关闭的地图在投票界面显示“已被管理员关闭”。
+                configName: "round.mapcontrol.MapVotingScreenMapControlMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/round/mapcontrol/MapVotingScreenMapControlMixin.class",
+                handler: "sparkdlc\$closedMapReason",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "parseUnavailableReason(Ljava/lang/String;)Lnet/minecraft/class_2561;",
+                providerEntry: "dev/doctor4t/wathe/client/gui/screen/MapVotingScreen.class",
+                providerMethod: "parseUnavailableReason",
+                providerDescriptor: "(Ljava/lang/String;)Lnet/minecraft/class_2561;"
+        ],
+        [
                 // TACZ Refabricated aim (owner, 2026-12-05): HEAD of Wathe's in-round crosshair, cancelled while the
                 // local player aims down the sights of a TACZ gun. The injection is required with and without TACZ.
                 // TACZ Refabricated 瞄准（所有者，2026-12-05）：Wathe 对局准星的 HEAD，本地玩家用 TACZ 枪械举枪瞄准时取消。
@@ -2204,6 +2216,19 @@ def watheCommonMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/item/KnifeItem.class",
                 providerMethod: "method_7836",
                 providerDescriptor: "(Lnet/minecraft/class_1937;Lnet/minecraft/class_1657;Lnet/minecraft/class_1268;)Lnet/minecraft/class_1271;"
+        ],
+        [
+                // Map control: closed maps leave startVoting's list before its second List.size (the vote counts).
+                // 地图控制：被关闭的地图在 startVoting 第二次 List.size（票数数组）之前离开列表。
+                configName: "round.mapcontrol.MapVotingComponentMapControlMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/round/mapcontrol/MapVotingComponentMapControlMixin.class",
+                handler: "sparkdlc\$removeClosedMaps",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "startVoting()V",
+                atTarget: "Ljava/util/List;size()I",
+                providerEntry: "dev/doctor4t/wathe/cca/MapVotingComponent.class",
+                providerMethod: "startVoting",
+                providerDescriptor: "()V"
         ]
 ]
 

@@ -58,18 +58,18 @@ _Avoid_: route status, visible trail
 
 **Task point**:
 A world location that lets a player progress toward an unfinished task, either by performing it there or obtaining its required supplies.
-_Avoid_: quest, navigation target (the currently tracked task and point)
+_Avoid_: quest, navigation target (one confirmed task point of an unfinished task)
 
 **Navigation target**:
-The unfinished task and corresponding task point currently tracked by task navigation.
+An unfinished task together with its nearest reachable task point, as confirmed by task navigation. Every unfinished sleep, food and drink task has its own; the primary target is the one the navigation route and trail lead to.
 _Avoid_: task list, every task point
 
 **Navigation candidate**:
-A task point eligible to become the navigation target under the player's current tasks, supplies and access permissions. Access counts a door by its lock and the player's own keys and role door abilities, never by whether the door is open, jammed or blasted; a bed's occupancy and a platter's contents count only within 8 blocks of the player.
+A task point eligible to become a navigation target under the player's current tasks and access permissions; supplies the player already carries do not remove one. Access counts a door by its lock and the player's own keys and role door abilities, never by whether the door is open, jammed or blasted; a bed's occupancy and a platter's contents count only within 8 blocks of the player.
 _Avoid_: assigned task location, current target
 
 **Navigation retargeting**:
-A low-priority check for a nearer point of the currently tracked task, triggered by player movement or relevant world changes the player can see. A valid route stays visible until an alternate saves at least three metres or twenty percent for ten ticks; an unusable target starts a new search immediately.
+A low-priority check for a nearer point of any unfinished task, triggered by player movement or relevant world changes the player can see. A valid route stays visible until an alternate saves at least three metres or twenty percent for ten ticks, and the primary target then moves to it; an unusable target starts a new search immediately.
 _Avoid_: resetting guidance on every door swing, closest straight-line point
 
 **Task navigation movement rules**:
@@ -77,7 +77,7 @@ The permitted ways of traversing the current map for task navigation, combining 
 _Avoid_: map shape, navigation route
 
 **Navigation route**:
-The walkable path from the player's position toward the navigation target.
+The walkable path from the player's position toward the primary navigation target.
 _Avoid_: straight-line bearing, task marker
 
 **Navigation trail**:
@@ -85,11 +85,11 @@ Short, brighter particle waves that repeatedly start near the player's current r
 _Avoid_: straight beam, task marker, one-way stream
 
 **Navigation compass**:
-The top-centred RPG direction strip whose task icon shows the current target's true bearing and whose distance follows the remaining route.
+The top-centred RPG direction strip with one icon per navigation target at its true bearing, all in a single row; the primary target's distance follows the remaining route, the others show their walkable route length.
 _Avoid_: actionbar, next-turn arrow
 
 **Navigation target outline**:
-An owner-only glowing silhouette of the current task point's actual model, including both bed halves or the food/drink platter, visible through walls under the existing viewer rules.
+An owner-only glowing silhouette of each navigation target's actual model, including both bed halves or the food/drink platter, coloured by task and visible through walls under the existing viewer rules.
 _Avoid_: block bounding box, globally glowing block
 
 **Settings store**:

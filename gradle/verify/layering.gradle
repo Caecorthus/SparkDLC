@@ -83,6 +83,7 @@ def sharedCoreSupport = [
         "component/AntiFastRoundComponent"   : "the core's own Cardinal Component; components live in the shared `component` package",
         "component/FactionRoundEndComponent" : "the core's own Cardinal Component",
         "component/LobbyMapResetComponent"   : "the core's own Cardinal Component",
+        "component/MapControlComponent"      : "the core's own Cardinal Component",
         "component/ThirdFactionComponent"    : "the core's own Cardinal Component",
         "net/policy/GeneratedPayloadPolicy"  : "the generated locked-player payload sets; the anti-fast-round rules alias one",
         "mixin/wathe/"                       : "accessor interfaces on Wathe classes (one accessor per target for the whole mod)",

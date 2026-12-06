@@ -5296,12 +5296,13 @@ in open air this is the old plain sphere, a stopping block on every sample ray p
 did, and soft blocks only shorten the reach. The walk's shape context is the blast entity for drones and Partygoers
 and absent for the rest, as their old line of sight had it; the block snapshot is taken on the first `reaches` call,
 so a blast with no target in range walks no blocks. The Potion Gunner's four shells use the same rays in cube form
-since owner 2026-11-30: first the TR shell ("炸的范围不知道为什么奇小无比", which also grew its cube from 5 to 9), then
+since owner 2026-11-30: first the TR shell ("炸的范围不知道为什么奇小无比", which also grew its cube from 5 to 9; 10
+since owner 2026-12-05, "爆炸范围扩大到半径为 5"), then
 GW-DK, GW-AC and GW-MR ("剩下三种弹也改成手雷一样的射线"). Until then every shell's cube check needed a clear COLLIDER
 line to one of 3 sight points, so any block with a collision box protected whoever stood behind it.
 `role/witch/potiongunner/shell/PotionBlastCover` (`of(world, center, type)`, `catches(entity)`,
 `reaches(cubeDistance, samples)`) has no per-type branch: it asks `targetCover` with half the cube edge as the radius
-(N/2: 2.5 for GW-DK, 3.5 for GW-AC, 1.5 for GW-MR, 4.5 for TR) and no shape context. A target whose body overlaps the
+(N/2: 2.5 for GW-DK, 3.5 for GW-AC, 1.5 for GW-MR, 5 for TR) and no shape context. A target whose body overlaps the
 N×N×N cube is caught when, for one of its three sight points (feet + 0.1, body centre, eyes), the ray from the blast
 centre adds, inside blocks, at most the reach left: N/2 minus the Chebyshev distance from the centre to its box
 (`PotionBlastRings.cubeDistance`, 0 when the centre is inside the box). In open air this is the plain cube; soft
@@ -5323,8 +5324,8 @@ that body: bodies shield what stands behind them, and a blast whose centre is in
 between someone's feet) puts all 1000 rays into that part of that player and strikes nobody else. The ray keeps the
 hardness rule of the blast cover: the reach it has used to the point it strikes plus what the crossed blocks add
 must be within the blast's reach, a stopping block stops it, a centre inside a stopping block strikes nothing. Reach:
-3 / 5 / 4 blocks of ray length for the grenade / M67 / drone, and for TR half its cube edge (4.5) measured as the
-cube measures (the largest offset on one axis), so in open air a TR ray ends where it leaves the 9×9×9 cube. Damage
+3 / 5 / 4 blocks of ray length for the grenade / M67 / drone, and for TR half its cube edge (5) measured as the
+cube measures (the largest offset on one axis), so in open air a TR ray ends where it leaves the 10×10×10 cube. Damage
 per ray, in vanilla points (10 body points each): grenade 3 (`GrenadeBlastRules.WATHE_RAY_DAMAGE`), M67 2
 (`M67Rules.BLAST_RAY_DAMAGE`), drone 2 (`DroneRules.BOMB_BLAST_RAY_DAMAGE`), TR 5 (`PotionGunnerRules.TR_RAY_DAMAGE`).
 Per victim all the rays of one blast are one hit through the victim's armour (`BlastBodyRays.strike`, one attack
@@ -7823,7 +7824,8 @@ special-accomplice pool from `PotionGunnerFeatureService`, and its post-promotio
   blocks): the flat-crowd probe showed a front-face centre reached only 2.2 blocks behind the struck player, where the
   rest of a crowd stands. The area is an N×N×N cube around the impact that any part of the body overlaps (box faces
   within N/2 on every axis, 2026-10-30; it was the feet point horizontally): N is 5 for GW-DK, 7 for GW-AC, 3 for
-  GW-MR and 9 for TR (owner 2026-11-30, "炸的范围不知道为什么奇小无比"; TR was 5 until then). Cover is
+  GW-MR and 10 for TR (owner 2026-12-05, "爆炸范围扩大到半径为 5"; 9 from owner 2026-11-30, "炸的范围不知道为什么奇小无比";
+  5 until then). Cover is
   `PotionBlastCover`, the grenades' hardness rays in cube form (Blast cover under Runtime Invariants), for all four
   shells since owner 2026-11-30 (TR together with its new size; GW-DK, GW-AC and GW-MR by "剩下三种弹也改成手雷一样的
   射线"): the ray from the blast centre to the feet + 0.1, the body centre or the eyes may add, inside blocks, at most
@@ -7833,9 +7835,9 @@ special-accomplice pool from `PotionGunnerFeatureService`, and its post-promotio
   segment to one of those three points (furniture and walls blocked; owner 2026-10-30). Where a body hit bursts
   (`bodyBurst`, above) still goes by clear segments for every shell. No shell catches spectators, Wathe-dead
   players, or SparkTraits Last Escape players. Falloff comes in rings by horizontal Chebyshev distance
-  (`PotionBlastRings`: 5 → 100/67/33%, 7 → 100/75/50/25%, 3 → 100/50%; a 9 cube has rings 0-4, which TR, a kill,
+  (`PotionBlastRings`: 5 → 100/67/33%, 7 → 100/75/50/25%, 3 → 100/50%; a 10 cube has rings 0-4, which TR, a kill,
   never reads).
-  - Seeker devices break in the sphere of radius N/2 (`PotionBlastRings.half`, 4.5 for TR) that the shared blast cover
+  - Seeker devices break in the sphere of radius N/2 (`PotionBlastRings.half`, 5 for TR) that the shared blast cover
     reaches, and the BEAR smoke hole (`RangedSmokeCarve.blast`) has the same radius.
   - GW-DK, GW-AC and GW-MR skip the witch faction (effective faction, unknown fails closed) and the gunner.
   - TR keeps everyone, the gunner and witch allies included.
@@ -8637,7 +8639,7 @@ Seeker car.
       crow's owner on the tick segment to the axe's own `onEntityHit` (it pierces on); `noellesroles:throwing_axe`;
       none.
     - Potion Gunner: the shell bursts on a crow (vanilla collision; `crowBeforeDevice` before the Seeker sweep); only
-      TR kills, and `PotionBlastResolver.addCrows` adds the owner of every crow the player rule catches (the 9×9×9
+      TR kills, and `PotionBlastResolver.addCrows` adds the owner of every crow the player rule catches (the 10×10×10
       cube and the shells' blast cover measured at the crow, `PotionBlastCover.catches`, since 2026-11-30; flags, reward);
       the backblast lane measures crows by the player rule (`backblastLane`);
       `sparkdlc:potion_shell` / `sparkdlc:potion_backblast`; none.

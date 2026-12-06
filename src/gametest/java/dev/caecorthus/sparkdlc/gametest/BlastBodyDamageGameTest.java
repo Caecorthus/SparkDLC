@@ -231,18 +231,18 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
                 && BlastRayGeometry.Metric.CUBE.measure(3.0, -4.0, 0.0) == 4.0
                 && BlastRayGeometry.Metric.CUBE.measure(1.0, 2.0, -4.5) == 4.5, "the two measures of a point");
 
-        // 3.6 blocks away on two axes: 5.09 as the crow flies, 3.6 as the cube measures. / 两个轴上各 3.6 格：直线距离 5.09，按立方体量为 3.6。
+        // 4 blocks away on two axes: 5.66 as the crow flies, 4 as the cube measures. / 两个轴上各 4 格：直线距离 5.66，按立方体量为 4。
         BodyPose corner = standing(new Vec3d(0.0, 0.0, 0.0), SOUTH);
-        GrenadeBlastGeometry.Point diagonal = new GrenadeBlastGeometry.Point(3.6, FLOOR_BLAST_HEIGHT, 3.6);
-        check(total(cast(diagonal, 4.5, BlastRayGeometry.Metric.SPHERE, corner)[0]) == 0,
-                "a 4.5-block sphere reaches a body 5 blocks away");
-        check(total(cast(diagonal, 4.5, BlastRayGeometry.Metric.CUBE, corner)[0]) > 0,
-                "the 9-block cube misses a body in its corner");
-        // 4.8 blocks away on one axis: outside both. 4.2: inside both, and struck alike.
-        // 单轴上 4.8 格：两者都够不到。4.2 格：两者都能击中，结果相同。
-        check(total(raysInFront(4.8, 4.5, BlastRayGeometry.Metric.CUBE)) == 0, "the cube reaches past its face");
-        int[] sphere = raysInFront(4.2, 4.5, BlastRayGeometry.Metric.SPHERE);
-        int[] cube = raysInFront(4.2, 4.5, BlastRayGeometry.Metric.CUBE);
+        GrenadeBlastGeometry.Point diagonal = new GrenadeBlastGeometry.Point(4.0, FLOOR_BLAST_HEIGHT, 4.0);
+        check(total(cast(diagonal, 5.0, BlastRayGeometry.Metric.SPHERE, corner)[0]) == 0,
+                "a 5-block sphere reaches a body 5.66 blocks away");
+        check(total(cast(diagonal, 5.0, BlastRayGeometry.Metric.CUBE, corner)[0]) > 0,
+                "the 10-block cube misses a body in its corner");
+        // 5.3 blocks away on one axis: outside both. 4.7: inside both, and struck alike.
+        // 单轴上 5.3 格：两者都够不到。4.7 格：两者都能击中，结果相同。
+        check(total(raysInFront(5.3, 5.0, BlastRayGeometry.Metric.CUBE)) == 0, "the cube reaches past its face");
+        int[] sphere = raysInFront(4.7, 5.0, BlastRayGeometry.Metric.SPHERE);
+        int[] cube = raysInFront(4.7, 5.0, BlastRayGeometry.Metric.CUBE);
         check(total(cube) > 0 && total(cube) >= total(sphere), "along an axis the cube strikes " + Arrays.toString(cube)
                 + " and the sphere " + Arrays.toString(sphere));
         context.complete();
@@ -765,11 +765,11 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
     }
 
     /**
-     * The TR shell in health mode, through its resolver and effect: its rays run to the faces of its 9-block cube
-     * (a body in a corner, more than 4.5 blocks away, is struck), a target only the limbs of which are struck is
+     * The TR shell in health mode, through its resolver and effect: its rays run to the faces of its 10-block cube
+     * (a body in a corner, more than 5 blocks away, is struck), a target only the limbs of which are struck is
      * wounded at 5 points a ray and lives, and a lethal hit kills by TR's own kill with the gunner and the shell's
      * reason. With health mode off the same shell kills the same target outright and its hit carries no rays.
-     * 血量模式下的 TR 弹，经由其判定器与效果：射线一直延伸到其 9 格立方体的各面（位于角落、距离超过 4.5 格的身体也会被击中），
+     * 血量模式下的 TR 弹，经由其判定器与效果：射线一直延伸到其 10 格立方体的各面（位于角落、距离超过 5 格的身体也会被击中），
      * 只有四肢被击中的目标按每条射线 5 点受伤并存活，致死的一击由 TR 自身的击杀致死，凶手为药炮手，死因为炮弹的死因。血量模式
      * 关闭时，同一发炮弹直接击杀同一目标，其命中记录不带射线。
      */
@@ -782,7 +782,7 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             round.begin(true);
             BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
             double half = PotionShellType.TR.size() / 2.0;
-            check(half == 4.5, "the TR cube is " + PotionShellType.TR.size() + " blocks wide");
+            check(half == 5.0, "the TR cube is " + PotionShellType.TR.size() + " blocks wide");
 
             // 4.2 blocks to the victim's left and 1 in front: only an arm and a leg are in the way of a ray.
             // 受害者左侧 4.2 格、前方 1 格：射线只会碰到一条手臂和一条腿。
@@ -799,10 +799,10 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             checkPool(body, "a TR shell to the side", expected);
             check(GameFunctions.isPlayerPlayingAndAlive(victim) && round.kills().isEmpty(), "a wounded target died");
 
-            // In the corner of the cube: 3.6 blocks on two axes, 5.09 away. / 立方体的角落：两个轴上各 3.6 格，相距 5.09 格。
+            // In the corner of the cube: 4 blocks on two axes, 5.66 away. / 立方体的角落：两个轴上各 4 格，相距 5.66 格。
             body.restoreAll();
-            Vec3d corner = victim.getPos().add(3.6, FLOOR_BLAST_HEIGHT, 3.6);
-            check(corner.distanceTo(victim.getPos()) > 5.0, "the corner is beyond a 4.5-block sphere");
+            Vec3d corner = victim.getPos().add(4.0, FLOOR_BLAST_HEIGHT, 4.0);
+            check(corner.distanceTo(victim.getPos()) > 5.5, "the corner is beyond a 5-block sphere");
             hit = onlyHit(round, corner, gunner, victim);
             check(hit.bodyRays() != null && total(hit.bodyRays()) > 0, "the cube's corner strikes nothing");
             expected = fullPool();
@@ -811,9 +811,9 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             TrShellEffect.apply(context(round, corner, gunner, List.of(hit)));
             round.checkKilled(victim, gunner, SparkDlcDeathReasons.POTION_SHELL);
 
-            // Outside the cube, 4.8 blocks along one axis: no hit. / 立方体之外，沿单轴 4.8 格：没有命中。
+            // Outside the cube, 5.3 blocks along one axis: no hit. / 立方体之外，沿单轴 5.3 格：没有命中。
             round.revive(victim);
-            check(PotionBlastResolver.resolve(round.world, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 4.8),
+            check(PotionBlastResolver.resolve(round.world, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 5.3),
                     PotionShellType.TR, gunner.getUuid(), gunner).isEmpty(), "the shell strikes outside its cube");
             // The three other shells never cast rays, health mode or not. / 其余三种炮弹无论是否开启血量模式都不投射线。
             for (PotionShellType type : List.of(PotionShellType.DK, PotionShellType.AC, PotionShellType.MR)) {

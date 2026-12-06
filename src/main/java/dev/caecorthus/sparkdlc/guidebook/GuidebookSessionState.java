@@ -20,6 +20,9 @@ public final class GuidebookSessionState {
     private int leftScroll;
     private int rightScroll;
     private int observationRevision;
+    // Independent of selectedEntryId: the player may dismiss the entry, so the round's first-open auto-location
+    // must be its own flag. 独立于 selectedEntryId：玩家可能关闭正文，因此每局的首次打开自动定位必须是独立的标记。
+    private boolean firstOpenConsumed;
     // Survives clear(): the lobby and title screen keep showing the last round's decorations.
     // 不随 clear() 重置：大厅与标题界面沿用上一局的点缀。
     private long roundSeed = 0x5EED;
@@ -92,6 +95,42 @@ public final class GuidebookSessionState {
 
     public Optional<String> currentRoleId() {
         return Optional.ofNullable(currentRoleId);
+    }
+
+    /**
+     * Consumes this round's first full-guide opening and points it at the player's current role entry: the entry
+     * (also remembered as the round's selection, so closing and reopening keeps it), the directory group whose row
+     * the reader should reveal, and that group's root. Empty once the first opening is consumed, when the entry is
+     * not in the catalog, or while no role is observed — opening the guide before the role sync arrives does not
+     * spend the flag, so the opening right after the role arrives still locates it.
+     * 消费本局第一次完整指南打开并指向玩家当前身份条目：条目本身（同时记为本局选中项，关闭后重开仍保留）、正文应
+     * 滚动显示的目录分组及其根目录。首次打开已消费、条目不在目录中或尚未观察到身份时返回空——在身份同步到达前
+     * 打开指南不会消耗该标记，因此身份到达后的下一次打开仍会定位。
+     */
+    public Optional<FirstOpenTarget> consumeFirstOpenTarget(GuidebookCatalog catalog) {
+        if (!roundActive || firstOpenConsumed || currentRoleId == null) {
+            return Optional.empty();
+        }
+        return catalog.find(currentRoleId).map(entry -> {
+            firstOpenConsumed = true;
+            rememberSelection(entry.tab(), entry.id());
+            String group = null;
+            String root = null;
+            for (String candidate : GuidebookNavigation.groupsFor(entry)) {
+                if (candidate.startsWith("roles.")) {
+                    group = candidate;
+                    break;
+                }
+                if (group == null) {
+                    group = candidate;
+                }
+            }
+            if (group != null) {
+                int dot = group.indexOf('.');
+                root = dot > 0 ? group.substring(0, dot) : group;
+            }
+            return new FirstOpenTarget(entry, group, root);
+        });
     }
 
     public void rememberSelection(GuidebookTab tab, String entryId) {
@@ -170,6 +209,16 @@ public final class GuidebookSessionState {
         selectedPage = 0;
         leftScroll = 0;
         rightScroll = 0;
+        firstOpenConsumed = false;
+    }
+
+    /**
+     * Where the round's first full-guide opening lands. {@code group} and {@code root} are the directory ids to
+     * expand ({@code null} when the entry files under no group); the screen owns how those ids become tree keys.
+     * 本局第一次完整指南打开的落点。{@code group} 与 {@code root} 是需要展开的目录 id（条目不属于任何分组时为
+     * {@code null}）；这些 id 如何变成目录树键由界面决定。
+     */
+    public record FirstOpenTarget(GuidebookEntry entry, String group, String root) {
     }
 
     private static boolean isPresent(String id) {

@@ -179,6 +179,21 @@ public final class GuidebookScreen extends Screen {
             directoryScroll = session.leftScroll();
             articleScroll = session.rightScroll();
             session.selectedEntryId().flatMap(catalog::find).ifPresent(entry -> selectedEntry = entry);
+            // The round's first opening of the full guide lands on the current role entry with its branch expanded.
+            // The embedded inventory panel does not consume the flag; later openings keep whatever the player
+            // browsed to, even across a role change. 本局第一次打开完整指南时定位到当前身份条目并展开对应分支。
+            // 内嵌背包面板不消耗该标记；此后的打开都保留玩家浏览到的位置，即使身份已经变化。
+            if (!embedded) {
+                session.consumeFirstOpenTarget(catalog).ifPresent(target -> {
+                    selectedEntry = target.entry();
+                    selectedGroup = target.group();
+                    articleScroll = 0;
+                    if (target.group() != null) {
+                        expandedNodes.add("root:" + target.root());
+                        expandedNodes.add("group:" + target.group());
+                    }
+                });
+            }
             initialized = true;
         } else if (catalog != previousCatalog && selectedEntry != null) {
             // A resource reload re-runs init on this same screen with a new catalog: show the reloaded entry, or
@@ -192,8 +207,8 @@ public final class GuidebookScreen extends Screen {
                 session.dismissEntry();
             }
         }
-        // Opening the inventory never selects a role or expands a branch automatically.
-        // 打开背包时不自动选中身份，也不自动展开目录。
+        // Beyond the consumed first-open jump above, opening the inventory never selects a role or expands a
+        // branch automatically. 除上面消费掉的首次打开定位之外，打开背包不会自动选中身份，也不会自动展开目录。
         cacheChrome();
         marksRevision = session.observationRevision();
         markedRoles = session.observedRoleIds();
@@ -218,8 +233,8 @@ public final class GuidebookScreen extends Screen {
         // A restored selection (a new inventory, or a GUI-scale change re-running init) can sit outside the directory
         // viewport; scroll just enough to show its row. Nothing is selected or expanded here, so opening the inventory
         // still never selects a role or opens a branch by itself.
-        // 恢复的选中项（重新打开背包，或改变 GUI 缩放后重新初始化）可能位于目录视口之外，此时仅滚动到恰好露出该行。这里不会
-        // 新选中或展开任何内容，因此打开背包时仍不会自动选中身份或展开目录。
+        // 恢复的选中项（重新打开背包，或改变 GUI 缩放后重新初始化）可能位于目录视口之外，此时仅滚动到恰好露出该行。除首次
+        // 打开的定位外，这里不会新选中或展开任何内容。
         int selectedRow = selectedRowIndex();
         if (selectedRow >= 0) {
             revealRow(selectedRow);
@@ -904,11 +919,7 @@ public final class GuidebookScreen extends Screen {
             return true;
         }
         if (readerFrameVisible() && ReaderPainter.closeBox(reader).contains(mouseX, mouseY)) {
-            if (isArticleOpen()) {
-                dismissArticle();
-            } else {
-                close();
-            }
+            close();
             return true;
         }
         if (directoryVisible()) {
@@ -1085,6 +1096,12 @@ public final class GuidebookScreen extends Screen {
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
         updateInventoryLayout();
+        if (!embedded && (key == GLFW.GLFW_KEY_ESCAPE || client.options.inventoryKey.matchesKey(key, scanCode)
+                || GuidebookKeybind.matches(key, scanCode))) {
+            GuidebookKeybind.drain();
+            close();
+            return true;
+        }
         if (key == GLFW.GLFW_KEY_ESCAPE) {
             if (searchField.isFocused()) {
                 searchField.setFocused(false);
@@ -1107,12 +1124,6 @@ public final class GuidebookScreen extends Screen {
         }
         if (isModal() && client.options.inventoryKey.matchesKey(key, scanCode)) {
             dismissArticle();
-            return true;
-        }
-        // Standalone, the inventory key closes the guide like Esc, so spectators toggle it as they would an inventory.
-        // 独立打开时，背包键与 Esc 一样关闭指南，旁观者可像开关背包一样使用。
-        if (!embedded && client.options.inventoryKey.matchesKey(key, scanCode)) {
-            close();
             return true;
         }
         boolean vertical = key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN;

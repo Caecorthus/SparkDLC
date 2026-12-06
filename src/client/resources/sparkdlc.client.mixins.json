@@ -19,6 +19,7 @@
     "role.civilian.demonhunter.GunDropKeepsDemonHunterPistolMixin",
     "settings.KeyBindingMixin",
     "guidebook.LimitedInventoryScreenMixin",
+    "guidebook.GuidebookKeyboardMixin",
     "blood.ParticleAccessorMixin",
     "achievement.PoisonOverlayPayloadMixin",
     "ponder.PonderCaptionMixin",

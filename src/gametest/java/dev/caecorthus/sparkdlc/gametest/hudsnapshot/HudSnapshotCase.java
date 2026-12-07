@@ -72,6 +72,11 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
             civilian("civilian_breakdown", -0.5f, Task.SLEEP, Task.EAT, Task.DRINK)
                     .withHealth(35, 85, 22, 0, 60, 65, 40, 0, 9),
             civilian("health_mode_off", 0.41f, Task.SLEEP, Task.DRINK).withHealthMode(false),
+            // Noa, a REAL-mood civilian whose sanity value is never shown (owner 2026-11-04): her cyan flag with no
+            // percentage beside it; compare civilian_mixed. 诺亚：理智类型为 REAL 的平民，其理智值从不显示（所有者
+            // 2026-11-04）：青色旗帜，旁边没有百分比；对照 civilian_mixed。
+            civilian("noa", 0.87f, Task.SLEEP, Task.EAT, Task.DRINK).withRole(SparkDlcRoles.noa())
+                    .withHealth(35, 85, 22, 0, 60, 65, 40, 0, 9),
             killer("killer", Task.EAT, Task.OUTSIDE),
             killer("psycho").withPsycho(true),
             civilian("no_tasks", 0.7f));
@@ -382,6 +387,11 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
             values[i] = Math.max(1, Math.round(parts[i].maxHealth() * percents[i] / 100.0f));
         }
         return withHealth(values);
+    }
+
+    private HudSnapshotCase withRole(Role other) {
+        return new HudSnapshotCase(name, other, mood, tasks, healthMode, health, psycho, inventory, guiScale, conditions,
+                spectators, language);
     }
 
     private HudSnapshotCase withHealthMode(boolean enabled) {

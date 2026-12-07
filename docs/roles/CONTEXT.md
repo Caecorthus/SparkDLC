@@ -3690,7 +3690,9 @@ Current build baseline:
     `@ModifyExpressionValue` only. Every other `setMood` still lands (Fear, items, other roles, Wathe's gun-kill
     -0.35, Bell Echo failure), the Abyss zone's +1 pseudo task still drains her, Bell Echo and Perfumer `MOOD_DRAIN`
     scalers multiply zero, `TaskComplete` still fires, and `mood <= -1` still kills. Her sanity value is never shown:
-    no percentage line, and painting messages name only the direction. Pinned by `NoaMoodLockContractTest`.
+    no percentage line (the re-laid top-left corner draws her flag without its percentage: `NoaClient` registers
+    `NoaMoodIcon::isNoa` as a `TopLeftHud.MoodPercentVeto`, read from the synced role map), and painting messages
+    name only the direction. Pinned by `NoaMoodLockContractTest`.
   - Painting (`NoaFeatureService` registers the empty C2S `sparkdlc:use_noa_paint`, the replay formatter, economy,
     kill rules and lifecycle): `NoaPaintService.tryUse` gates through the pure `NoaPaintRules.verdict` (ACTIVE round,
     playing and alive, not swallowed, not Control Expert stunned, not SparkTraits role-skill blocked, ready; Fear last,

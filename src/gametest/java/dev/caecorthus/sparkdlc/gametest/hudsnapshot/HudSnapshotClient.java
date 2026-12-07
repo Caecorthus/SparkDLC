@@ -29,6 +29,8 @@ import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.client.gui.MoodRenderer;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
+import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleEffectsButton;
+import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleEffectsScreen;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.game.gamemode.MurderGameMode;
 import io.netty.buffer.Unpooled;
@@ -704,6 +706,28 @@ public final class HudSnapshotClient implements ClientModInitializer {
     }
 
     private void inventoryTick(MinecraftClient client, HudSnapshotCase snapshotCase) throws Exception {
+        if (pressed && client.currentScreen instanceof MoodleEffectsScreen) {
+            // The press opened the effects screen from the inventory: it is shot one settle time later, then closed
+            // outright, not back to the inventory. / 点击从背包打开了效果界面：再过一个稳定时间后拍摄，然后直接关闭，不回到背包。
+            long drawn = frames - inventoryOpenedFrame;
+            if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES) {
+                Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
+                HudSnapshotImages.save(client, directory, snapshotCase.name(), false);
+                saved.add(snapshotCase.name());
+                LOGGER.info(TAG + "saved {} (effects screen)", directory.resolve(snapshotCase.name() + ".png")
+                        .toAbsolutePath());
+                client.setScreen(null);
+                closeInventory(client);
+                nextCase(client);
+            } else if (millisSince(inventoryOpenedAt) > INVENTORY_TIMEOUT_MS) {
+                failures.add("case '" + snapshotCase.name() + "': only " + drawn + " frames drawn in "
+                        + millisSince(inventoryOpenedAt) + " ms with the effects screen open");
+                client.setScreen(null);
+                closeInventory(client);
+                nextCase(client);
+            }
+            return;
+        }
         if (!(client.currentScreen instanceof LimitedInventoryScreen screen)) {
             // Seen once in a few dozen runs, cause unknown (a key press on the focused window would do it): the screen
             // is opened afresh, a few times at most. / 几十次运行中见过一次，原因不明（对获得焦点的窗口按键就会这样）：
@@ -894,6 +918,12 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 } catch (IllegalAccessException exception) {
                     throw new IllegalStateException(exception);
                 }
+            }
+            // The effects button stands under the figure beside the equipment slots (MoodleEffectsButton).
+            // 效果按钮位于装备槽位旁的示意图下方（MoodleEffectsButton）。
+            case EFFECT -> {
+                int[] corner = MoodleEffectsButton.position(client, screen);
+                yield new double[] {corner[0] + MoodleEffectsButton.SIZE / 2.0, corner[1] + MoodleEffectsButton.SIZE / 2.0};
             }
         };
     }

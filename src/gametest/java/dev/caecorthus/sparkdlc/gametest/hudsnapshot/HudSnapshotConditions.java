@@ -35,10 +35,10 @@ record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Se
 
     /**
      * The input effects a case can give; the mirror effects are the service's alone. The vanilla ones fill the
-     * left-middle effect column of {@code hud_effects} with every colour family and several tiers; none of them hurts
-     * or changes what the camera sees.
-     * 用例可以给予的输入效果；镜像效果只由服务给出。原版效果用于让 {@code hud_effects} 的左侧中部效果列出现所有色系与多个档位；它们
-     * 都不造成伤害，也不改变镜头所见。
+     * bottom-left effect row of {@code hud_effects} and the effects screen of {@code inv_effects_screen} with every colour
+     * family and several tiers; none of them hurts or changes what the camera sees.
+     * 用例可以给予的输入效果；镜像效果只由服务给出。原版效果用于让 {@code hud_effects} 的左下角效果行与 {@code inv_effects_screen} 的
+     * 效果界面出现所有色系与多个档位；它们都不造成伤害，也不改变镜头所见。
      */
     enum Effect {
         SEDATION, LAST_STAND, FEAR, BLOODLUST, VIGOR,

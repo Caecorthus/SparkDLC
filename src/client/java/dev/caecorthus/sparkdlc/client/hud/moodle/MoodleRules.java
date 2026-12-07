@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.client.hud.moodle;
 
 import net.minecraft.entity.effect.StatusEffectCategory;
 import net.minecraft.util.math.MathHelper;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -10,9 +9,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The pure rules of the status-effect column ({@link MoodleHud}): which badge an effect gets, the order and place of
+ * The pure rules of the status-effect row ({@link MoodleHud}): which badge an effect gets, the order and place of
  * the badges, and the timing of their animations. Nothing here reads the client, so all of it can be tested alone.
- * 状态效果列（{@link MoodleHud}）的纯规则：效果使用哪种徽章、徽章的顺序与位置，以及动画的时间曲线。这里不读取客户端，因此可以单独测试。
+ * 状态效果行（{@link MoodleHud}）的纯规则：效果使用哪种徽章、徽章的顺序与位置，以及动画的时间曲线。这里不读取客户端，因此可以单独测试。
  */
 public final class MoodleRules {
     /** Side of a badge, in GUI pixels (the sprites are drawn 1:1). / 徽章边长，单位为 GUI 像素（贴图按 1:1 绘制）。 */
@@ -23,30 +22,25 @@ public final class MoodleRules {
     public static final int ICON_INSET = (BADGE - ICON) / 2;
     /** Distance from one badge to the next, in both directions. / 相邻徽章的间距（两个方向相同）。 */
     public static final int PITCH = BADGE + 2;
-    /** Gap between the left screen edge and the column. / 屏幕左边缘与效果列之间的空隙。 */
+    /** Gap between the left screen edge and the row. / 屏幕左边缘与效果行之间的空隙。 */
     public static final int LEFT = 4;
     /**
-     * Highest the column may reach: below the top-left block (Wathe's mood flag and tasks with the role lines under
-     * it, down to about y 110) and the spectator health card (down to y 111). A short column is centred on the screen's
-     * vertical middle; a longer one starts here and runs down.
-     * 效果列可到达的最高处：左上角区块（Wathe 的心情旗与任务及其下方的职业行，约到 y 110）与旁观者血量卡（到 y 111）之下。较短的
-     * 效果列以屏幕竖直中线为中心；更长的从这里开始向下延伸。
+     * Gap between the bottom screen edge and the row, the same as {@link #LEFT}. Chat needs no room: it is drawn over
+     * the row (owner 2026-12-04: "图层在聊天框之后"; 2026-12-07: "从左边中间改到左下角吧（UI 在聊天框后面）").
+     * 屏幕下边缘与效果行之间的空隙，与 {@link #LEFT} 相同。聊天无需留位：它画在效果行之上（所有者 2026-12-04：“图层在聊天框之后”；
+     * 2026-12-07：“从左边中间改到左下角吧（UI 在聊天框后面）”）。
      */
-    public static final int TOP_RESERVE = 112;
+    public static final int BOTTOM = 4;
     /**
-     * Space kept free at the bottom before the column wraps into a second one. Chat needs no room (it is drawn over the
-     * column, owner 2026-12-04); this keeps the lowest left-edge line, Preparefull's charge 40 above the bottom, clear.
-     * 效果列换到第二列之前在底部保留的空白。聊天无需留位（它画在效果列之上，所有者 2026-12-04）；这里让最低的左边缘行——距底部 40 的
-     * 养精蓄锐蓄力——保持空出。
+     * Most places the HUD row has, the overflow circle included (owner 2026-12-07: "左下角显示的数量限制一下"). A
+     * narrower screen has fewer: the row never reaches the hotbar.
+     * HUD 效果行最多的位置数，包括溢出圆圈（所有者 2026-12-07：“左下角显示的数量限制一下”）。更窄的屏幕更少：效果行永远不碰到快捷栏。
      */
-    public static final int BOTTOM_RESERVE = 40;
-    /**
-     * Fewest badges in a column, even on a screen too short for the reserves.
-     * 一列至少的徽章数，即使屏幕矮到放不下上下保留区。
-     */
-    static final int MIN_ROWS = 3;
-    /** Gap kept between the column and an obstacle it steps around. / 效果列与其避让的障碍之间的空隙。 */
-    static final int OBSTACLE_GAP = 4;
+    public static final int MAX_SHOWN = 6;
+    /** Half the width of the hotbar, which is centred. / 居中的快捷栏宽度的一半。 */
+    static final int HOTBAR_HALF = 91;
+    /** Gap kept between the row and the hotbar. / 效果行与快捷栏之间保留的空隙。 */
+    static final int HOTBAR_GAP = 6;
     /** Highest tier; a tier is 1..{@value}. / 最高档位；档位为 1..{@value}。 */
     public static final int MAX_TIER = 4;
 
@@ -231,8 +225,8 @@ public final class MoodleRules {
 
     /**
      * Badge order: harmful first, then neutral, then beneficial; inside a family the worse tier first; ties by the
-     * registry order of the effect, so the column does not reshuffle when a duration is refreshed.
-     * 徽章顺序：有害在前，其次中性，最后有益；同一色系内档位高的在前；同档按效果的注册顺序，因此持续时间刷新时列不会重排。
+     * registry order of the effect, so the row does not reshuffle when a duration is refreshed.
+     * 徽章顺序：有害在前，其次中性，最后有益；同一色系内档位高的在前；同档按效果的注册顺序，因此持续时间刷新时效果行不会重排。
      */
     public static int compare(Family leftFamily, int leftTier, int leftRawId, Family rightFamily, int rightTier,
             int rightRawId) {
@@ -244,85 +238,70 @@ public final class MoodleRules {
         return byTier != 0 ? byTier : Integer.compare(leftRawId, rightRawId);
     }
 
-    /**
-     * How many badges one column holds on a screen of this scaled height, at least one.
-     * 在该缩放后高度的屏幕上，一列可容纳的徽章数，至少为一。
-     */
-    public static int rowsPerColumn(int screenHeight) {
-        return Math.max(MIN_ROWS, (screenHeight - TOP_RESERVE - BOTTOM_RESERVE + PITCH - BADGE) / PITCH);
+    /** Top of the HUD row's badges. / HUD 效果行徽章的顶边。 */
+    public static int rowY(int screenHeight) {
+        return screenHeight - BOTTOM - BADGE;
+    }
+
+    /** Right edge nothing of the row may pass: short of the hotbar. / 效果行任何部分都不得越过的右边界：快捷栏之前。 */
+    public static int rowRight(int screenWidth) {
+        return screenWidth / 2 - HOTBAR_HALF - HOTBAR_GAP;
+    }
+
+    /** How many badges fit side by side left of the hotbar, at least one. / 快捷栏左侧并排放得下的徽章数，至少为一。 */
+    public static int fit(int screenWidth) {
+        return Math.max(1, (rowRight(screenWidth) - LEFT + PITCH - BADGE) / PITCH);
     }
 
     /**
-     * Place of the badge at {@code index} among {@code count}: columns fill top to bottom from {@code left}, all
-     * starting at the first column's top ({@link #top}). Returns {@code {x, y}} of the badge's top-left corner.
-     * 第 {@code index} 个徽章（共 {@code count} 个）的位置：从 {@code left} 起逐列自上而下填充，各列都从第一列的顶端（{@link #top}）
-     * 开始。返回徽章左上角的 {@code {x, y}}。
+     * The HUD row: how many of the first badges are drawn, the x of each, and the x of the "+N" circle that stands for
+     * the rest (-1 without one). The order puts harm first, so what the circle hides is the good news (owner
+     * 2026-12-07: "优先显示 debuff").
+     * HUD 效果行：画出前多少个徽章、各自的 x，以及代表其余效果的“+N”圆圈的 x（没有时为 -1）。排序把伤害放在最前，因此圆圈藏起的是好消息
+     * （所有者 2026-12-07：“优先显示 debuff”）。
+     *
+     * @param shown   badges drawn, the first ones / 画出的徽章数，取最前面的
+     * @param x       left edge of each drawn badge / 每个画出的徽章的左边缘
+     * @param circleX left edge of the circle, -1 when every badge is drawn / 圆圈的左边缘，全部画出时为 -1
      */
-    public static int[] slot(int index, int count, int screenHeight, int left) {
-        int rows = Math.min(Math.max(count, 1), rowsPerColumn(screenHeight));
-        int top = top(rows, screenHeight);
-        int column = index / rows;
-        int row = index % rows;
-        return new int[] {left + column * PITCH, top + row * PITCH};
-    }
-
-    private static int columnHeight(int rows) {
-        return rows * PITCH - (PITCH - BADGE);
-    }
-
-    /**
-     * Top of a column of {@code rows} badges: centred on the screen's vertical middle, but never above
-     * {@link #TOP_RESERVE}. / {@code rows} 个徽章的一列的顶端：以屏幕竖直中线为中心，但不高于 {@link #TOP_RESERVE}。
-     */
-    static int top(int rows, int screenHeight) {
-        return Math.max(TOP_RESERVE, (screenHeight - columnHeight(rows)) / 2);
-    }
-
-    /**
-     * Left edge of the column: {@link #LEFT}, or just right of an obstacle (Simple Voice Chat's group heads) whose
-     * rectangle the badges of {@code count} would touch. A null obstacle is none.
-     * 效果列的左边缘：{@link #LEFT}；若 {@code count} 个徽章会碰到某个障碍（Simple Voice Chat 的群组头像）的矩形，则紧贴其右侧。
-     * 障碍为 null 表示没有。
-     */
-    public static int left(int count, int screenHeight, int @Nullable [] obstacle) {
-        if (obstacle == null || count <= 0) {
-            return LEFT;
+    public record Row(int shown, int[] x, int circleX) {
+        /** Badges the circle stands for. / 圆圈代表的徽章数。 */
+        public int hidden(int count) {
+            return count - shown;
         }
-        int rows = Math.min(count, rowsPerColumn(screenHeight));
-        int top = top(rows, screenHeight);
-        int bottom = top + columnHeight(rows);
-        int right = LEFT + columns(count, screenHeight) * PITCH - (PITCH - BADGE);
-        boolean touches = obstacle[0] < right && obstacle[0] + obstacle[2] > LEFT
-                && obstacle[1] < bottom && obstacle[1] + obstacle[3] > top;
-        return touches ? Math.max(LEFT, obstacle[0] + obstacle[2] + OBSTACLE_GAP) : LEFT;
-    }
-
-    /** Number of columns {@code count} badges take. / {@code count} 个徽章所占的列数。 */
-    public static int columns(int count, int screenHeight) {
-        if (count <= 0) {
-            return 0;
-        }
-        int rows = rowsPerColumn(screenHeight);
-        return (count + rows - 1) / rows;
     }
 
     /**
-     * How far each badge moves right to make room for the labels in its row (owner 2026-12-04: the label shows right
-     * of its own badge, and a badge to its right is pushed further right). {@code extras[i]} is the room badge
-     * {@code i}'s label takes (0 without one); badges fill columns of {@code rows} top to bottom, so the badges of one
-     * row are those with the same {@code index % rows}, left to right by column.
-     * 每个徽章为其所在行的标签让出位置而右移的距离（所有者 2026-12-04：标签显示在自己徽章的右边，右边的徽章被顶到更右）。
-     * {@code extras[i]} 是第 i 个徽章的标签所占的空间（没有标签为 0）；徽章按每列 {@code rows} 个自上而下填充，因此同一行的徽章是
-     * {@code index % rows} 相同的那些，按列从左到右。
+     * Lays out {@code count} badges left to right from {@link #LEFT}. A badge with a name label pushes the ones right of
+     * it further right by {@code extras[i]} (owner 2026-12-04: the label shows right of its own badge). At most
+     * {@link #MAX_SHOWN} places and nothing past {@link #rowRight}: when the badges do not all fit, the last place is a
+     * "+N" circle, and a label that pushes the row too far folds the badges at its end into the circle while it shows.
+     * 从 {@link #LEFT} 起自左向右排列 {@code count} 个徽章。带名称标签的徽章把其右侧的徽章再右移 {@code extras[i]}（所有者 2026-12-04：
+     * 标签显示在自己徽章的右边）。最多 {@link #MAX_SHOWN} 个位置，且不越过 {@link #rowRight}：徽章放不下时，最后一个位置是“+N”圆圈；
+     * 标签把效果行推得过远时，其显示期间末尾的徽章并入圆圈。
      */
-    public static int[] rowShifts(int[] extras, int rows) {
-        int[] shifts = new int[extras.length];
-        int safeRows = Math.max(rows, 1);
-        for (int i = 0; i < extras.length; i++) {
-            int before = i - safeRows;
-            shifts[i] = before >= 0 ? shifts[before] + extras[before] : 0;
+    public static Row hudRow(int count, int screenWidth, int[] extras) {
+        int places = Math.min(MAX_SHOWN, fit(screenWidth));
+        int right = rowRight(screenWidth);
+        int shown = count <= places ? count : places - 1;
+        while (true) {
+            boolean circle = shown < count;
+            int[] x = new int[shown];
+            int next = LEFT;
+            int end = LEFT;
+            for (int i = 0; i < shown; i++) {
+                x[i] = next;
+                end = next + BADGE + extras[i];
+                next += PITCH + extras[i];
+            }
+            if (circle) {
+                end = next + BADGE;
+            }
+            if (end <= right || shown == 0) {
+                return new Row(shown, x, circle ? next : -1);
+            }
+            shown--;
         }
-        return shifts;
     }
 
     /**

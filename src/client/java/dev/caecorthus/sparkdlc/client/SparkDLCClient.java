@@ -324,6 +324,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // Speaking-player HUD: receiver, tick, connection cleanup and HUD, appended after task navigation, static rope and
         // the map briefing. / 说话玩家列表：接收器、tick、连接清理与 HUD，追加在任务导航、静力绳和地图简报之后。
         dev.caecorthus.sparkdlc.client.hud.voice.SpeakerHudClient.register();
+        // The button in Wathe's in-round inventory that opens every status effect by category, appended last so every
+        // earlier screen hook keeps its place. / Wathe 局内背包中按分类打开全部状态效果的按钮，追加在最后，所有更早的界面挂接
+        // 位置不变。
+        dev.caecorthus.sparkdlc.client.hud.moodle.MoodleInventoryView.register();
     }
 
     /**

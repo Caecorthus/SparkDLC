@@ -11,10 +11,10 @@ import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindPerceptionClientS
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindView;
 import dev.caecorthus.sparkdlc.client.mixin.render.PostEffectProcessorAccessor;
 import dev.caecorthus.sparkdlc.client.render.BlockEntityDepthPass;
-import dev.caecorthus.sparkdlc.client.render.TranslucentTerrainDepthPass;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
 import dev.caecorthus.sparkdlc.client.render.entity.SecondaryWorldPass;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ShapeContext;
@@ -52,8 +52,7 @@ import java.util.List;
  *   world pass's own draw of them (entity render protocol, {@link BlindSilhouettePass#beginFrame}), and fills the
  *   {@link BlindEchoReveal} that keeps unrevealed non-player entities out of the world pass.</li>
  *   <li>{@link #captureMap} at {@code WorldRenderEvents.BEFORE_ENTITIES}: copies main's depth (solid and cutout terrain,
- *   no entity yet) into {@code blind_map} and adds the block entities ({@link BlockEntityDepthPass}) and the
- *   translucent terrain ({@link TranslucentTerrainDepthPass}): the map the Blind
+ *   no entity yet) into {@code blind_map} and adds the block entities ({@link BlockEntityDepthPass}): the map the Blind
  *   always sees, which no entity ever enters (owner 2026-12-02).</li>
  *   <li>{@link #captureWorld} at {@code WorldRenderEvents.BEFORE_DEBUG_RENDER}: records this frame's projection, view
  *   rotation and camera, and draws the perceived bodies into {@code blind_sil} ({@link BlindSilhouettePass}).</li>
@@ -74,7 +73,7 @@ import java.util.List;
  * 0）{@link #beginFrame} 于 {@code WorldRenderEvents.START}：选出本帧被感知的身体，并录制世界 pass 自己对它们的绘制
  * （实体渲染协议，{@link BlindSilhouettePass#beginFrame}），并填充 {@link BlindEchoReveal}，让未被显出的非玩家实体不进入
  * 世界 pass。0b）{@link #captureMap} 于 {@code WorldRenderEvents.BEFORE_ENTITIES}：把主深度（实心与镂空地形，尚无实体）
- * 拷贝到 {@code blind_map}，并加入方块实体（{@link BlockEntityDepthPass}）与半透明地形（{@link TranslucentTerrainDepthPass}）：这是盲人始终能看到的地图，任何实体都不会进入其中
+ * 拷贝到 {@code blind_map}，并加入方块实体（{@link BlockEntityDepthPass}）：这是盲人始终能看到的地图，任何实体都不会进入其中
  * （所有者 2026-12-02）。1）{@link #captureWorld} 于
  * {@code WorldRenderEvents.BEFORE_DEBUG_RENDER}：记录本帧投影、视角旋转与相机位置，并把被感知身体画到 {@code blind_sil}
  * （{@link BlindSilhouettePass}）。2）{@link #captureDepth} 位于世界渲染中
@@ -185,14 +184,12 @@ public final class BlindEchoView {
      * entities (Wathe doors, plates, beds) within the render distance and the view into it, position only. The echo
      * pass draws the always-on map lines from this depth, so a corpse only partly inside a sound sphere adds nothing
      * outside it and the terrain behind any entity stays continuous. Translucent terrain (glass, Wathe hull and privacy
-     * panels) comes later in the frame, so it is drawn in here once more ({@link TranslucentTerrainDepthPass}): a train
-     * window is a wall in the map, as it is in the echo, and the scenery outside never shows through it.
+     * panels) comes later in the frame and is not in it: outside an echo the map lines show the blocks behind it.
      * Restores the framebuffer binding it found. A secondary world pass is ignored.
      * {@code WorldRenderEvents.BEFORE_ENTITIES}；渲染线程。对 {@link #beginFrame} 准备好的帧，把此时只含实心与镂空地形、尚无
      * 实体的主深度拷贝到 {@code blind_map}，并把渲染距离与视野内的方块实体（Wathe 门、盘子、床）以纯位置方式画进去。回声
      * pass 由该深度画出始终显示的地图线条，因此只有一部分在声波球内的尸体在球外不会留下任何线条，任何实体背后的地形也保持连续。
-     * 半透明地形（玻璃、Wathe 船体与隐私玻璃板）在本帧稍后才绘制，因此在这里再画一次（{@link TranslucentTerrainDepthPass}）：
-     * 车窗在地图里与在回声里一样是墙，窗外的远景不会透过它显示。
+     * 半透明地形（玻璃、Wathe 船体与隐私玻璃板）在本帧稍后才绘制，不在其中：回声之外，地图线条显示其后方的方块。
      * 恢复进入时的帧缓冲绑定。忽略第二次世界渲染。
      */
     public static void captureMap(WorldRenderContext context) {
@@ -213,10 +210,6 @@ public final class BlindEchoView {
                     context.camera().getPos(), context.tickCounter().getTickDelta(false), reach,
                     (dx, dy, dz) -> dx * dx + dy * dy + dz * dz <= reach * reach, context.frustum(),
                     "The Blind's map depth");
-            // Train windows are translucent terrain: without it the map shows the whole passing scenery through them.
-            // 车窗属于半透明地形：不加它，地图会透过车窗显示窗外经过的整片远景。
-            TranslucentTerrainDepthPass.render(client, map, context.positionMatrix(), context.projectionMatrix(),
-                    context.camera().getPos(), "The Blind's map depth");
             mapCaptured = true;
         } catch (RuntimeException exception) {
             fail(exception);
@@ -418,6 +411,9 @@ public final class BlindEchoView {
         UNIFORMS.packPulses(BlindPerceptionClientState.get().activePulses(now), now, cameraX, cameraY, cameraZ);
         UNIFORMS.packPlayers(BODY_CENTRES, cameraX, cameraY, cameraZ);
         UNIFORMS.setView(PROJECTION, VIEW_ROTATION);
+        UNIFORMS.setLineArea(client.world == null ? null : MapVariablesWorldComponent.KEY.get(client.world).getPlayArea(),
+                cameraX, cameraY, cameraZ);
+        float[] lineArea = UNIFORMS.lineArea();
         float echoTime = BlindEchoUniforms.echoTime(now);
         boolean bodies = UNIFORMS.playerCount() > 0;
         boolean blur = UNIFORMS.blurRange() > 0.0f;
@@ -447,6 +443,9 @@ public final class BlindEchoView {
                 program.getUniformByNameOrDummy("PlayerHidden").set(UNIFORMS.playerHidden());
                 program.getUniformByNameOrDummy("BlurRange").set(UNIFORMS.blurRange());
                 program.getUniformByNameOrDummy("EchoTime").set(echoTime);
+                program.getUniformByNameOrDummy("LineAreaMin").set(lineArea[0], lineArea[1], lineArea[2]);
+                program.getUniformByNameOrDummy("LineAreaMax").set(lineArea[3], lineArea[4], lineArea[5]);
+                program.getUniformByNameOrDummy("LineAreaOn").set(UNIFORMS.lineAreaOn() ? 1.0f : 0.0f);
                 pass.render(0.0F);
             }
         } catch (RuntimeException exception) {

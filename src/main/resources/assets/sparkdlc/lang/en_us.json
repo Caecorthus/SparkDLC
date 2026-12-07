@@ -5504,5 +5504,7 @@
   "screen.sparkdlc.dual_role.switch_prefix": "[Switch to]",
   "screen.sparkdlc.dual_role.hold": "Your role: %s",
   "key.sparkdlc.task_navigation": "Task Navigation",
+  "key.sparkdlc.hotbar_wheel": "Hotbar Wheel",
+  "hud.sparkdlc.hotbar_wheel.empty": "Empty hand",
   "hud.sparkdlc.navigation.distance": "%s m"
 }

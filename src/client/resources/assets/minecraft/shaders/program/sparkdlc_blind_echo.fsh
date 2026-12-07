@@ -1,19 +1,19 @@
 #version 150
 
 // The Blind, final pass: black with two kinds of white depth-edge line art. The map lines come from the map depth
-// (terrain and block entities, captured before any entity), dim everywhere and lifted inside echoes, so no entity ever
+// (terrain, glass included, and block entities, captured before any entity), dim everywhere and lifted inside echoes, so no entity ever
 // adds a map line. The echo lines come from the full world depth only where a sound sphere or a perceived body reveals
 // it, fading with the reveal as they always did. Plus identity-free ripples and distance-blurred silhouettes for
 // perceived bodies behind walls. Colour input is never read, so sky, fog, particles, outlines and every earlier filter
 // are consumed.
-// 盲人最终步骤：黑底上画出两种白色深度边缘线稿。地图线条来自地图深度（地形与方块实体，在任何实体之前捕获），各处为暗线、
+// 盲人最终步骤：黑底上画出两种白色深度边缘线稿。地图线条来自地图深度（地形（含玻璃）与方块实体，在任何实体之前捕获），各处为暗线、
 // 回声内提亮，因此任何实体都不会产生地图线条。回声线条只在声波球或被感知身体显出的地方取自完整世界深度，并像以往一样随显出
 // 程度淡出。墙后的被感知身体另画无身份的涟漪与随距离模糊的人形轮廓。从不读取颜色，因此天空、雾、粒子、描边以及之前的所有
 // 滤镜都会被吞掉。
 
 uniform sampler2D DiffuseSampler;    // blind_mask: r = hidden body coverage, g = distance / 64 / 被遮挡身体遮罩
 uniform sampler2D WorldDepthSampler; // world depth copied before particles, glass included / 粒子之前拷贝的世界深度（含玻璃）
-uniform sampler2D MapDepthSampler;   // blind_map depth: solid and cutout terrain plus block entities / 地形与方块实体
+uniform sampler2D MapDepthSampler;   // blind_map depth: all terrain (glass too) plus block entities / 全部地形（含玻璃）与方块实体
 uniform sampler2D SilBlurSampler;    // blind_blur_b: distance-blurred hidden bodies / 随距离模糊后的遮挡身体
 uniform sampler2D SilDepthSampler;   // blind_sil depth: perceived bodies only, own depth test / 仅被感知身体的深度
 
@@ -47,9 +47,8 @@ const float RIPPLE_BRIGHTNESS = 0.4;
 // area towards full white, so sounds still read on top of it.
 // 所有者 2026-12-02：地图线稿在各处以此亮度显示，方便新玩家认路；回声把其范围提亮到接近全白，声音仍清晰可辨。
 const float MAP_BRIGHTNESS = 0.5;
-// How much nearer than the map the world depth must be before something (a revealed entity, a perceived body,
-// translucent terrain) counts as standing in front of it. / 世界深度比地图近多少才算有东西（被显出的实体、被感知身体、
-// 半透明地形）挡在地图前方。
+// How much nearer than the map the world depth must be before something (a revealed entity, a perceived body) counts
+// as standing in front of it. / 世界深度比地图近多少才算有东西（被显出的实体、被感知身体）挡在地图前方。
 const float COVER_SLACK = 0.05;
 
 vec3 viewPos(vec2 uv, float depth) {
@@ -253,10 +252,10 @@ void main() {
     if (mapDepth < 1.0) {
         vec3 mp = viewPos(texCoord, mapDepth);
         float mapRange = length(mp);
-        // Something not in the map stands in front (it can only be in the world depth if revealed, a perceived body or
-        // translucent terrain): the map behind it fades out as it is revealed, so a lit corpse hides the floor under it.
-        // 有不在地图中的东西挡在前方（只有被显出的实体、被感知身体或半透明地形才会在世界深度中）：随其被显出，后方的地图
-        // 淡出，因此被照亮的尸体会挡住其下方的地面。
+        // Something not in the map stands in front (it can only be in the world depth if revealed or a perceived body):
+        // the map behind it fades out as it is revealed, so a lit corpse hides the floor under it.
+        // 有不在地图中的东西挡在前方（只有被显出的实体或被感知身体才会在世界深度中）：随其被显出，后方的地图淡出，
+        // 因此被照亮的尸体会挡住其下方的地面。
         float cover = depth < 1.0 && range < mapRange - COVER_SLACK ? smoothstep(0.0, 0.5, reveal) : 0.0;
         line = edges(texCoord, mp, mapRange, true) * mix(MAP_BRIGHTNESS, 1.0, reveal) * (1.0 - cover)
                 * farFade(mapRange);

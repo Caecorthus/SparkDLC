@@ -73,6 +73,29 @@ public final class LimitedInventoryArmorSlots {
     }
 
     /**
+     * Implemented by a screen that draws the in-round inventory it was opened from underneath itself (the AXMC
+     * attachment sheet), so what that inventory draws (the body figure beside its slots) is on screen too.
+     * 由把打开自己的局内背包画在自身下方的界面实现（AXMC 配件图纸），因此该背包所画的内容（槽位旁的身体示意图）也在屏幕上。
+     */
+    public interface DrawsInventoryBelow {
+        /** The screen drawn underneath, or null. / 画在下方的界面；没有则为 null。 */
+        @Nullable Screen inventoryBelow();
+    }
+
+    /**
+     * Whether {@code screen} shows a gated inventory ({@link #gateOf}), itself or underneath it
+     * ({@link DrawsInventoryBelow}): the body figure is then drawn beside the equipment slots, not in the HUD corner.
+     * {@code screen} 是否显示开关打开的背包（{@link #gateOf}），无论是它自己还是画在它下方的（{@link DrawsInventoryBelow}）：此时身体
+     * 示意图画在装备槽位旁，而不是 HUD 左上角。
+     */
+    public static boolean showsGatedInventory(@Nullable Screen screen) {
+        if (screen instanceof DrawsInventoryBelow overlay) {
+            screen = overlay.inventoryBelow();
+        }
+        return screen != null && gateOf(screen);
+    }
+
+    /**
      * The equipment panel {@code screen} shows ({@link Gate#sparkdlc$equipmentPanel}), or null: another screen, or the
      * gate closed. / {@code screen} 显示的装备面板；其他界面或开关关闭时为 null。
      */

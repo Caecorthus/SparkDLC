@@ -44,8 +44,9 @@ import java.util.Set;
  * {@code PICKUP} clicks on source and destination), and put a cursor armor piece back into its empty armor slot before
  * a close would offer it to the hidden main inventory. Drawing and hit-testing read the same panel
  * ({@link #sparkdlc$equipmentPanel}, from the screen's size and Wathe's strip anchor), so they cannot drift apart. The
- * same gate also lets the top-left HUD body figure, which stays on screen under the inventory, answer the mouse: the
- * part under it is outlined and, with an empty cursor, shows its tooltip. Client presentation only: every move is a vanilla slot click the server validates with the vanilla
+ * same gate also moves the HUD body figure from the top-left corner to the left of the slot column, with no backdrop
+ * of its own (owner 2026-12-07; {@link LimitedInventoryArmorLayout.Panel#figure}), and lets it answer the mouse there:
+ * the part under it is outlined and, with an empty cursor, shows its tooltip. Client presentation only: every move is a vanilla slot click the server validates with the vanilla
  * armor-slot rules; no packet, NBT or server rule changes. The slots are live exactly while the gate
  * {@link LimitedInventoryArmorSlots#applies}, cached at {@code init} ({@link LimitedInventoryArmorSlots.Gate}), is open.
  * BEAR WP4 (E1) adds the headset slot (handler slot 46, present in every {@code PlayerScreenHandler}) at the bottom of
@@ -58,8 +59,9 @@ import java.util.Set;
  * 绕开的障碍，并绘制底色、带原版空槽图标的槽位方格、经 Wathe 自己的 {@code drawSlot} 绘制的物品与
  * 原版白色槽位高亮），让 Wathe 自己的点击、拖动、松开与悬停代码能找到护甲槽，把符合条件的 Shift 点击转为一次原版 {@code SWAP}
  * （进出第二行时则转为对来源与目标的 {@code PICKUP} 点击），并在关闭界面会把光标上的护甲放进隐藏主背包之前，将其放回自身的空护甲槽。
- * 绘制与命中检测读取同一个面板（{@link #sparkdlc$equipmentPanel}，由界面尺寸与 Wathe 热栏锚点得出），二者不会错位。同一开关也让
- * 背包下方仍在屏幕上的左上角 HUD 身体示意图响应鼠标：为鼠标下的部位描出轮廓，光标为空时显示其提示框。
+ * 绘制与命中检测读取同一个面板（{@link #sparkdlc$equipmentPanel}，由界面尺寸与 Wathe 热栏锚点得出），二者不会错位。同一开关也把
+ * HUD 身体示意图从左上角移到槽位列左侧，不带自己的底色（所有者 2026-12-07；{@link LimitedInventoryArmorLayout.Panel#figure}），并让它在那里
+ * 响应鼠标：为鼠标下的部位描出轮廓，光标为空时显示其提示框。
  * 仅为客户端展示：每次移动都是服务器按原版护甲槽规则校验的原版槽位点击；不改数据包、NBT 或服务器规则。护甲槽仅在开关
  * {@link LimitedInventoryArmorSlots#applies}（在 {@code init} 时缓存，{@link LimitedInventoryArmorSlots.Gate}）打开时生效。
  * BEAR WP4（E1）经由相同接缝在面板槽位列底部加入耳机格（46 号界面栏位，存在于每个 {@code PlayerScreenHandler}），面板显示时对
@@ -86,9 +88,9 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
     @Unique
     private boolean sparkdlc$equipmentGate;
     /**
-     * The top-left HUD body figure's rectangle as an inactive widget, shown while the figure is
-     * ({@link BodyHealthHudRules#visible}); null while the gate is closed.
-     * 左上角 HUD 身体示意图的矩形作为不可交互控件，示意图显示时可见；开关关闭时为 null。
+     * The body figure beside the slot column ({@link LimitedInventoryArmorLayout.Panel#figure}) as an inactive widget,
+     * shown while the figure is ({@link BodyHealthHudRules#visible}); null while the gate is closed.
+     * 槽位列旁的身体示意图（{@link LimitedInventoryArmorLayout.Panel#figure}）作为不可交互控件，示意图显示时可见；开关关闭时为 null。
      */
     @Unique
     @Nullable
@@ -136,14 +138,14 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
         sparkdlc$figureWidget = null;
         if (panel != null) {
             addDrawableChild(new LimitedInventoryArmorPanel(panel.bounds(), this::sparkdlc$paintEquipment));
-            // The HUD body figure stays on screen under the inventory. As a child it is an obstacle the guidebook's
-            // collapsed button and the info cards route around, and it repaints the figure after Wathe's background,
-            // which would otherwise dim it.
-            // HUD 身体示意图在背包下方仍显示。作为子元素，它是指南折叠按钮与信息卡绕开的障碍，并在 Wathe 的背景之后重绘示意图，
-            // 否则示意图会被背景压暗。
-            sparkdlc$figureWidget = addDrawableChild(new LimitedInventoryArmorPanel(new LimitedInventoryArmorLayout.Rect(
-                    BodyHealthHudRules.FIGURE_X, BodyHealthHudRules.FIGURE_Y, BodyHealthHudRules.FIGURE_WIDTH,
-                    BodyHealthHudRules.FIGURE_HEIGHT), (context, mouseX, mouseY) -> BodyHealthHud.render(context)));
+            // The body figure, drawn here instead of the HUD corner (BodyHealthHud.render skips the corner while this
+            // gate is open), on no backdrop, as on the HUD (owner 2026-12-07). As a child it is an obstacle the
+            // guidebook drawer and the info cards route around.
+            // 身体示意图画在这里而不是 HUD 左上角（此开关打开时 BodyHealthHud.render 跳过左上角），与 HUD 上一样不带底色（所有者
+            // 2026-12-07）。作为子元素，它是指南抽屉与信息卡绕开的障碍。
+            LimitedInventoryArmorLayout.Rect figure = panel.figure();
+            sparkdlc$figureWidget = addDrawableChild(new LimitedInventoryArmorPanel(figure,
+                    (context, mouseX, mouseY) -> BodyHealthHud.render(context, figure.x(), figure.y())));
             sparkdlc$figureWidget.visible = BodyHealthHudRules.visible(client);
         }
     }
@@ -151,12 +153,12 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
     /**
      * Wathe resets {@code focusedSlot} each frame and sets it only for hotbar slots; a hovered armor or headset slot
      * takes it here, before {@code LimitedInventoryScreen.render} draws the item tooltip and number-key swaps read it.
-     * With no slot hovered and the top-left HUD body figure shown ({@link BodyHealthHudRules#visible}), the figure part
-     * under the mouse is outlined ({@link BodyHealthHud#paintHovered}) and, with an empty cursor (like vanilla's hover
-     * tooltips), shows its tooltip ({@link BodyHealthHud#partTooltip}) right of the figure, following the mouse up and
-     * down ({@link BodyHealthHudRules#tooltipMouseX}).
+     * With no slot hovered and the body figure shown beside the slots ({@link BodyHealthHudRules#visible}), the figure
+     * part under the mouse is outlined ({@link BodyHealthHud#paintHovered}) and, with an empty cursor (like vanilla's
+     * hover tooltips), shows its tooltip ({@link BodyHealthHud#partTooltip}) right of the figure, following the mouse up
+     * and down ({@link BodyHealthHudRules#tooltipMouseX}).
      * Wathe 每帧重置 {@code focusedSlot}，且只为快捷栏槽设置；悬停的护甲或耳机槽在此接管，早于物品提示与数字键交换读取。没有悬停
-     * 槽位且左上角 HUD 身体示意图显示（{@link BodyHealthHudRules#visible}）时，为鼠标下的示意图部位描出轮廓
+     * 槽位且槽位旁的身体示意图显示（{@link BodyHealthHudRules#visible}）时，为鼠标下的示意图部位描出轮廓
      * （{@link BodyHealthHud#paintHovered}）；光标为空时（与原版悬停提示相同）在示意图右侧显示其提示框
      * （{@link BodyHealthHud#partTooltip}），垂直方向跟随鼠标（{@link BodyHealthHudRules#tooltipMouseX}）。
      */
@@ -170,18 +172,21 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
             focusedSlot = sparkdlc$equipmentSlotAt(panel, mouseX, mouseY);
         }
         if (sparkdlc$figureWidget != null) {
-            // The figure comes and goes with the round state and the health mode while the screen is open.
-            // 界面打开期间，示意图随回合状态与健康模式出现或消失。
+            // The figure comes and goes with the round state and the health mode while the screen is open. Beside the
+            // slots it stays put: Simple Voice Chat's group heads only move the HUD corner, which is empty here.
+            // 界面打开期间，示意图随回合状态与健康模式出现或消失。它在槽位旁位置固定：Simple Voice Chat 群组头像只会推动 HUD 左上角，
+            // 而背包打开时那里是空的。
             sparkdlc$figureWidget.visible = BodyHealthHudRules.visible(client);
         }
         if (focusedSlot == null && client != null && client.player != null && BodyHealthHudRules.visible(client)) {
-            BodyPart part = BodyHealthHudRules.partAt(mouseX, mouseY);
+            LimitedInventoryArmorLayout.Rect figure = panel.figure();
+            BodyPart part = BodyHealthHudRules.partAt(mouseX, mouseY, figure.x(), figure.y());
             if (part != null) {
-                BodyHealthHud.paintHovered(context, part);
+                BodyHealthHud.paintHovered(context, part, figure.x(), figure.y());
                 if (handler.getCursorStack().isEmpty()) {
                     List<Text> lines = BodyHealthHud.partTooltip(client.player, BodyHealthComponent.KEY.get(client.player),
                             part);
-                    context.drawTooltip(textRenderer, lines, BodyHealthHudRules.tooltipMouseX(), mouseY);
+                    context.drawTooltip(textRenderer, lines, BodyHealthHudRules.tooltipMouseX(figure.x()), mouseY);
                 }
             }
         }
@@ -200,14 +205,20 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
 
     /**
      * With the Touchscreen option, Wathe closes the screen on a tap outside its 176x32 strip; a tap anywhere on the
-     * equipment panel (slots, border) is inside the inventory.
-     * 开启触屏选项时，Wathe 会在点到 176x32 热栏外时关闭界面；点到装备面板任意位置（槽位、边框）应视为界面内部。
+     * equipment panel (slots, border) or on the body figure while it shows is inside the inventory.
+     * 开启触屏选项时，Wathe 会在点到 176x32 热栏外时关闭界面；点到装备面板任意位置（槽位、边框）或显示中的身体示意图应视为界面内部。
      */
     @ModifyReturnValue(method = "isClickOutsideBounds(DDIII)Z", at = @At("RETURN"))
     private boolean sparkdlc$armorBlockIsInside(boolean outside, double mouseX, double mouseY, int left, int top,
                                                  int button) {
         LimitedInventoryArmorLayout.Panel panel = outside ? sparkdlc$equipmentPanel() : null;
-        return outside && (panel == null || !panel.bounds().contains(mouseX, mouseY));
+        return outside && (panel == null || !panel.covers(mouseX, mouseY, sparkdlc$figureShown()));
+    }
+
+    /** The body figure shows beside the slots. / 槽位旁的身体示意图正在显示。 */
+    @Unique
+    private boolean sparkdlc$figureShown() {
+        return sparkdlc$figureWidget != null && BodyHealthHudRules.visible(client);
     }
 
     /**

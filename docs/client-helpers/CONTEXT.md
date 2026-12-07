@@ -155,9 +155,9 @@ drawer between the current role and observed round-trait descriptions; the first
 closed, with independent remembered fold choices (in memory only, reset when the game restarts). The tabs hide when
 the drawer closes. A small attached control with a continuous outline sits at the moving edge's vertical centre; its
 tooltip names the **Full guide key**, the only way to the whole guide from this inventory. Opening and closing slide
-horizontally over 200 ms. Once closed, only that control remains visible and clickable. Dragging the right edge reflows text and remembers the chosen width across inventory reopens. With body
-health off the page starts at the top margin; an interactive body figure and all inventory/shop controls remain
-clear. GUI scale 3 uses a 1.5x reading canvas so its text, images and spacing match GUI scale 2 in physical pixels.
+horizontally over 200 ms. Once closed, only that control remains visible and clickable. Dragging the right edge reflows text and remembers the chosen width across inventory reopens. The page
+starts at the top margin (the HUD corner reserves nothing, since 2026-12-07 the body figure is drawn beside the
+equipment slots); the body figure and all inventory/shop controls remain clear. GUI scale 3 uses a 1.5x reading canvas so its text, images and spacing match GUI scale 2 in physical pixels.
 The original right-hand owner trait/skill card keeps its native sizing and presentation.
 _Avoid_: embedded full guide, modal shade
 

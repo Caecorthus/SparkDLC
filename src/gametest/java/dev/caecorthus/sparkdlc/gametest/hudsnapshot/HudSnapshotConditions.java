@@ -11,10 +11,10 @@ import net.minecraft.registry.entry.RegistryEntry;
 
 /**
  * The body conditions an inventory case of {@code ./gradlew runHudSnapshot} gives the player (listed in the tooltip
- * of the top-left HUD body figure's parts): heavy bleeding on some parts, fractures on some limbs and the input effects. Staged on the server
+ * of the body figure's parts beside the equipment slots): heavy bleeding on some parts, fractures on some limbs and the input effects. Staged on the server
  * through the public condition API ({@link HudSnapshotRound#stageConditions}); pain, tremor and the mirror effects then
  * follow from {@code BodyConditionService}'s own server tick, and the client checks all of it before the picture.
- * {@code ./gradlew runHudSnapshot} 的背包用例给玩家的伤病状态（列在左上角 HUD 身体示意图部位的提示框中）：若干部位重度出血、若干肢体骨折，以及
+ * {@code ./gradlew runHudSnapshot} 的背包用例给玩家的伤病状态（列在装备槽位旁身体示意图部位的提示框中）：若干部位重度出血、若干肢体骨折，以及
  * 输入效果。在服务端经由公开的伤病接口布置（{@link HudSnapshotRound#stageConditions}）；疼痛、战栗与镜像效果随后由
  * {@code BodyConditionService} 自身的服务端 tick 跟进，客户端在拍摄前逐项确认。
  *
@@ -35,10 +35,10 @@ record HudSnapshotConditions(Set<BodyPart> bleeding, Set<BodyPart> fractures, Se
 
     /**
      * The input effects a case can give; the mirror effects are the service's alone. The vanilla ones fill the
-     * left-middle effect column of {@code hud_effects} with every colour family and several tiers; none of them hurts
-     * or changes what the camera sees.
-     * 用例可以给予的输入效果；镜像效果只由服务给出。原版效果用于让 {@code hud_effects} 的左侧中部效果列出现所有色系与多个档位；它们
-     * 都不造成伤害，也不改变镜头所见。
+     * bottom-left effect row of {@code hud_effects} and the effects screen of {@code inv_effects_screen} with every colour
+     * family and several tiers; none of them hurts or changes what the camera sees.
+     * 用例可以给予的输入效果；镜像效果只由服务给出。原版效果用于让 {@code hud_effects} 的左下角效果行与 {@code inv_effects_screen} 的
+     * 效果界面出现所有色系与多个档位；它们都不造成伤害，也不改变镜头所见。
      */
     enum Effect {
         SEDATION, LAST_STAND, FEAR, BLOODLUST, VIGOR,

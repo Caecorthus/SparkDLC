@@ -29,6 +29,8 @@ import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.client.gui.MoodRenderer;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
+import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleEffectsButton;
+import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleEffectsScreen;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.game.gamemode.MurderGameMode;
 import io.netty.buffer.Unpooled;
@@ -704,6 +706,28 @@ public final class HudSnapshotClient implements ClientModInitializer {
     }
 
     private void inventoryTick(MinecraftClient client, HudSnapshotCase snapshotCase) throws Exception {
+        if (pressed && client.currentScreen instanceof MoodleEffectsScreen) {
+            // The press opened the effects screen from the inventory: it is shot one settle time later, then closed
+            // outright, not back to the inventory. / 点击从背包打开了效果界面：再过一个稳定时间后拍摄，然后直接关闭，不回到背包。
+            long drawn = frames - inventoryOpenedFrame;
+            if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES) {
+                Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
+                HudSnapshotImages.save(client, directory, snapshotCase.name(), false);
+                saved.add(snapshotCase.name());
+                LOGGER.info(TAG + "saved {} (effects screen)", directory.resolve(snapshotCase.name() + ".png")
+                        .toAbsolutePath());
+                client.setScreen(null);
+                closeInventory(client);
+                nextCase(client);
+            } else if (millisSince(inventoryOpenedAt) > INVENTORY_TIMEOUT_MS) {
+                failures.add("case '" + snapshotCase.name() + "': only " + drawn + " frames drawn in "
+                        + millisSince(inventoryOpenedAt) + " ms with the effects screen open");
+                client.setScreen(null);
+                closeInventory(client);
+                nextCase(client);
+            }
+            return;
+        }
         if (!(client.currentScreen instanceof LimitedInventoryScreen screen)) {
             // Seen once in a few dozen runs, cause unknown (a key press on the focused window would do it): the screen
             // is opened afresh, a few times at most. / 几十次运行中见过一次，原因不明（对获得焦点的窗口按键就会这样）：
@@ -858,18 +882,20 @@ public final class HudSnapshotClient implements ClientModInitializer {
     }
 
     /**
-     * The middle of {@code part}'s cell on the top-left HUD body figure, in GUI pixels.
-     * 左上角 HUD 身体示意图上 {@code part} 格子的中心（GUI 像素）。
+     * The middle of {@code part}'s cell on the body figure the inventory draws beside its equipment slots, in GUI
+     * pixels.
+     * 背包在装备槽位旁绘制的身体示意图上 {@code part} 格子的中心（GUI 像素）。
      */
-    private static double[] figurePart(BodyPart part) {
-        BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part);
+    private static double[] figurePart(LimitedInventoryScreen screen, BodyPart part) {
+        LimitedInventoryArmorLayout.Rect figure = equipmentOf(screen).figure();
+        BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part, figure.x(), figure.y());
         return new double[] {box.x() + box.width() / 2.0, box.y() + box.height() / 2.0};
     }
 
     /**
-     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, of a part of the HUD body figure, of
+     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, of a part of the body figure, of
      * backpack slot 27, or the top edge of the screen's middle, where nothing of the inventory reacts to it.
-     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心、HUD 身体示意图某部位的中心、背包 27 格中心，或界面顶边正中——背包里没有任何东西会对
+     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心、身体示意图某部位的中心、背包 27 格中心，或界面顶边正中——背包里没有任何东西会对
      * 那里作出反应。
      */
     private static double[] cursorTarget(MinecraftClient client, LimitedInventoryScreen screen,
@@ -880,11 +906,11 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 LimitedInventoryArmorLayout.Rect head = equipmentOf(screen).armourSlots().getFirst();
                 yield new double[] {head.x() + 9.5, head.y() + 9.5};
             }
-            case BODY -> figurePart(BodyPart.CHEST);
+            case BODY -> figurePart(screen, BodyPart.CHEST);
             // The player's left leg is on the viewer's right (BodyHealthHudRules). 玩家的左腿在观者右侧（BodyHealthHudRules）。
-            case LEFT_LEG -> figurePart(BodyPart.LEFT_LEG);
-            case LEFT_FOOT -> figurePart(BodyPart.LEFT_FOOT);
-            case RIGHT_FOOT -> figurePart(BodyPart.RIGHT_FOOT);
+            case LEFT_LEG -> figurePart(screen, BodyPart.LEFT_LEG);
+            case LEFT_FOOT -> figurePart(screen, BodyPart.LEFT_FOOT);
+            case RIGHT_FOOT -> figurePart(screen, BodyPart.RIGHT_FOOT);
             // Backpack slot 27's item sits at (stripX + 8, stripY - 14). 背包 27 格的物品位于 (stripX + 8, stripY - 14)。
             case BACKPACK -> {
                 try {
@@ -892,6 +918,12 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 } catch (IllegalAccessException exception) {
                     throw new IllegalStateException(exception);
                 }
+            }
+            // The effects button stands under the figure beside the equipment slots (MoodleEffectsButton).
+            // 效果按钮位于装备槽位旁的示意图下方（MoodleEffectsButton）。
+            case EFFECT -> {
+                int[] corner = MoodleEffectsButton.position(client, screen);
+                yield new double[] {corner[0] + MoodleEffectsButton.SIZE / 2.0, corner[1] + MoodleEffectsButton.SIZE / 2.0};
             }
         };
     }

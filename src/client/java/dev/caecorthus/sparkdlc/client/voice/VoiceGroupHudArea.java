@@ -11,15 +11,18 @@ import java.util.Map;
 
 /**
  * Where Simple Voice Chat draws its group HUD (the column of the group members' heads), so that a panel of ours can
- * keep out of it. Wathe puts every dead player into the spectators' voice group, so a spectator with Simple Voice Chat
+ * keep out of it: the spectator health HUD, the status-effect column and the in-round top-left corner (body health
+ * figure, mood flag, task list), which a living player in a voice group, such as a team's voice, would otherwise see
+ * under the heads. Wathe puts every dead player into the spectators' voice group, so a spectator with Simple Voice Chat
  * always has that column, by default at (4, 4) going down, one 10-unit icon per member on an 11-unit pitch at the
  * icon scale (2.0 by default); its corner, orientation and scale are the player's own voice chat settings. Simple Voice
  * Chat is a real optional mod and its client settings have no API, so they are read by reflection
  * ({@code VoicechatClient.CLIENT_CONFIG}, {@code GroupChatManager.getGroupMembers}); without the mod there is no area,
  * and if the read fails the default column is assumed, the whole screen tall. Client render thread only.
- * Simple Voice Chat 绘制其群组 HUD（群组成员头像的一列）的位置，使本模组的面板能避开它。Wathe 把每名死亡玩家放入旁观者语音群组，
- * 因此装有 Simple Voice Chat 的旁观者总有这一列，默认从 (4, 4) 向下排列，每名成员一个 10 单位的图标、间距 11 单位，再乘以图标
- * 缩放（默认 2.0）；其角落、方向与缩放是玩家自己的语音设置。Simple Voice Chat 是真正的可选模组，其客户端设置没有 API，因此通过
+ * Simple Voice Chat 绘制其群组 HUD（群组成员头像的一列）的位置，使本模组的面板能避开它：旁观者血量 HUD、状态效果列与对局左上角
+ * （身体健康示意图、心情旗帜、任务清单）；处于语音群组（例如团队语音）中的存活玩家原本会看到这些内容被头像压住。Wathe 把每名死亡
+ * 玩家放入旁观者语音群组，因此装有 Simple Voice Chat 的旁观者总有这一列，默认从 (4, 4) 向下排列，每名成员一个 10 单位的图标、
+ * 间距 11 单位，再乘以图标缩放（默认 2.0）；其角落、方向与缩放是玩家自己的语音设置。Simple Voice Chat 是真正的可选模组，其客户端设置没有 API，因此通过
  * 反射读取（{@code VoicechatClient.CLIENT_CONFIG}、{@code GroupChatManager.getGroupMembers}）；未安装该模组时没有区域；读取失败时
  * 假定为默认的那一列，高度为整个屏幕。仅限客户端渲染线程。
  */
@@ -50,9 +53,10 @@ public final class VoiceGroupHudArea {
 
     /**
      * The group HUD's rectangle on a screen of {@code screenWidth} x {@code screenHeight}, or null when Simple Voice
-     * Chat is absent, its group HUD is off, or it draws no member.
-     * 在 {@code screenWidth} x {@code screenHeight} 的屏幕上群组 HUD 的矩形；未安装 Simple Voice Chat、其群组 HUD 关闭或没有绘制
-     * 任何成员时为 null。
+     * Chat is absent, its HUD icons or its group HUD are off (the switches its own HUD render checks), or it draws no
+     * member.
+     * 在 {@code screenWidth} x {@code screenHeight} 的屏幕上群组 HUD 的矩形；未安装 Simple Voice Chat、其 HUD 图标或群组 HUD 关闭
+     * （即其自身 HUD 绘制所检查的开关）或没有绘制任何成员时为 null。
      */
     public static @Nullable Area area(int screenWidth, int screenHeight) {
         if (!FabricLoader.getInstance().isModLoaded(MOD_ID)) {
@@ -65,7 +69,8 @@ public final class VoiceGroupHudArea {
             if (config == null || entryGet == null || members == null) {
                 return fallback(screenHeight);
             }
-            if ((Boolean) setting(config, "hideIcons") || !(Boolean) setting(config, "showGroupHud")) {
+            if ((Boolean) setting(config, "hideIcons") || !(Boolean) setting(config, "showHudIcons")
+                    || !(Boolean) setting(config, "showGroupHud")) {
                 return null;
             }
             boolean own = (Boolean) setting(config, "showOwnGroupIcon");

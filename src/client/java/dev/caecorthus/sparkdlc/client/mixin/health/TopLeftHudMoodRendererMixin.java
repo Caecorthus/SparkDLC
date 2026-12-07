@@ -31,8 +31,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     whatever the Planner and Bell Echo {@code TaskRenderer.tick} mixins left in the field. HEAD resets the rows'
  *     presence and reach, TAIL (normal end
  *     only, as for the faction mood flags) draws the header. Its only
- *     {@code renderPsycho} call is wrapped in one translation (and, beside the figure, in a clip at the figure's
- *     right edge for the jittering flag trail), and {@code renderPsycho}'s only {@code enableScissor} is shifted
+ *     {@code renderPsycho} call is wrapped in one translation (and, beside the figure or in a corner moved clear of
+ *     Simple Voice Chat's group heads, in a clip at the figure's or the heads' edge for the jittering flag trail,
+ *     {@code TopLeftHudLayout#trailClipLeft}), and {@code renderPsycho}'s only {@code enableScissor} is shifted
  *     with it (a scissor ignores the matrix in 1.21.1).</li>
  *     <li>{@code renderCivilian}: {@code MatrixStack.translate(FFF)} ordinal 1 is the flag block's
  *     {@code (0, 3 * moodOffset, 0)}, so the flag and the arrows drawn over it move together and keep the breakdown
@@ -55,8 +56,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     {@code translate(0, 10 * offset, 0)} 下于 (22, 6) 绘制一行任务；包装负责平移该行、在标题下方裁剪（新任务行从偏移 -1
  *     处滑入）并记录其透明度与文本结束处的 x。行文本即规划大师与
  *     敲钟回响的 {@code TaskRenderer.tick} mixin 留在字段中的内容。HEAD 清零任务行存在度与右端位置，TAIL（仅正常结尾，与阵营心情旗帜
- *     相同）绘制标题。唯一的 {@code renderPsycho} 调用被包在一次平移内（位于示意图旁边时，还包在一个以示意图右缘为界的裁剪内，
- *     用于抖动的旗帜残影），{@code renderPsycho} 中唯一的
+ *     相同）绘制标题。唯一的 {@code renderPsycho} 调用被包在一次平移内（位于示意图旁边、或角落为避开 Simple Voice Chat
+ *     群组头像而移动时，还包在一个以示意图或头像边缘为界的裁剪内，用于抖动的旗帜残影，{@code TopLeftHudLayout#trailClipLeft}），{@code renderPsycho} 中唯一的
  *     {@code enableScissor} 随之平移（1.21.1 的裁剪区域不受矩阵影响）。</li>
  *     <li>{@code renderCivilian}：{@code MatrixStack.translate(FFF)} 第 1 个是旗帜区块的
  *     {@code (0, 3 * moodOffset, 0)}，因此旗帜与叠画其上的箭头一起移动，并保留崩溃抖动（第 0 个）；唯一的图标
@@ -147,19 +148,22 @@ public abstract class TopLeftHudMoodRendererMixin {
             return;
         }
         // The flag trail jitters around the flag by up to a dozen pixels: beside the figure it is clipped at the
-        // figure's right edge. Wathe's own banner clip nests inside this one.
-        // 旗帜残影会在旗帜周围抖动十余像素：位于示意图旁边时在示意图右缘处裁剪。Wathe 自身的横幅裁剪嵌套在其内。
-        boolean besideFigure = layout.hasFigure();
-        if (besideFigure) {
-            context.enableScissor(layout.figureRight(), 0, context.getScaledWindowWidth(),
-                    context.getScaledWindowHeight());
+        // figure's right edge, and in a corner moved clear of Simple Voice Chat's group heads at their edge. Wathe's own
+        // banner clip nests inside this one.
+        // 旗帜残影会在旗帜周围抖动十余像素：位于示意图旁边时在示意图右缘处裁剪，角落为避开 Simple Voice Chat 群组头像而移动时
+        // 在头像边缘处裁剪。Wathe 自身的横幅裁剪嵌套在其内。
+        int clipLeft = layout.trailClipLeft();
+        int clipTop = layout.trailClipTop();
+        boolean clipped = clipLeft > 0 || clipTop > 0;
+        if (clipped) {
+            context.enableScissor(clipLeft, clipTop, context.getScaledWindowWidth(), context.getScaledWindowHeight());
         }
         MatrixStack matrices = context.getMatrices();
         matrices.push();
         matrices.translate((float) layout.flagDx(), (float) layout.flagDy(), 0.0F);
         original.call(player, textRenderer, context, psycho, tickCounter);
         matrices.pop();
-        if (besideFigure) {
+        if (clipped) {
             context.disableScissor();
         }
     }

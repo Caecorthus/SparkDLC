@@ -11,7 +11,7 @@ import net.minecraft.util.Identifier;
 public final class GuardianAngelRules {
     public static final Identifier ROLE_ID = Identifier.of("sparkdlc", "guardian_angel");
     public static final Identifier SKILL_ID = Identifier.of("sparkdlc", "guardian");
-    public static final int COLOR = 0xF0D77A;
+    public static final int COLOR = 0xFCEA72;
     public static final int INITIAL_COOLDOWN_TICKS = 20 * 60;
     public static final int POST_USE_COOLDOWN_TICKS = 20 * 90;
     public static final int SHIELD_DURATION_TICKS = 20 * 10;

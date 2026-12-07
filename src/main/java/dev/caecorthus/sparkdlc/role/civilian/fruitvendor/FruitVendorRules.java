@@ -6,13 +6,13 @@ import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Numbers for the Fruit Vendor (owner 2026-11-28). Passenger faction, colour BCFF7B.
- * 水果贩的数值（所有者 2026-11-28）。乘客阵营，身份色 BCFF7B。
+ * Numbers for the Fruit Vendor (owner 2026-11-28). Passenger faction, colour C0F07E.
+ * 水果贩的数值（所有者 2026-11-28）。乘客阵营，身份色 C0F07E。
  */
 public final class FruitVendorRules {
 
     public static final Identifier ROLE_ID = SparkDLC.id("fruit_vendor");
-    public static final int COLOR = 0xBCFF7B;
+    public static final int COLOR = 0xC0F07E;
 
     // ---- Shop ----
 

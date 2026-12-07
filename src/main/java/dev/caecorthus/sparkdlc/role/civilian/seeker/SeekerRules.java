@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
 public final class SeekerRules {
     // ---- Role ----
     public static final Identifier ROLE_ID = SparkDLC.id("seeker");
-    public static final int COLOR = 0x5C9EFF;
+    public static final int COLOR = 0x9696FC;
     public static final Identifier VIGILANTE_ID = Identifier.of("wathe", "vigilante");
 
     // ---- Items and entities (item and entity-type ids share a path in different registries) ----

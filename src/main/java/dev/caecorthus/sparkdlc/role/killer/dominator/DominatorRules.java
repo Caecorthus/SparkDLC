@@ -34,7 +34,7 @@ public final class DominatorRules {
      */
     public static final String TARGET_UNFORCEABLE_KEY = "message.sparkdlc.dominator.target_unforceable";
     // Dark green as requested by the owner. / 所有者要求的深绿色。
-    public static final int COLOR = 0x006400;
+    public static final int COLOR = 0x00843C;
     // Starts empty; every personal kill grants one use, capped at two. / 开局为 0；亲手击杀 +1，上限 2。
     public static final int INITIAL_USES = 0;
     public static final int MAX_USES = 2;

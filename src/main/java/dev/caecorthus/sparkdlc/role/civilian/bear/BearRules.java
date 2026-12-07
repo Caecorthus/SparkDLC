@@ -28,7 +28,7 @@ public final class BearRules {
     // ---- Role ----
     public static final Identifier ROLE_ID = SparkDLC.id("bear");
     /** Olive drab. / 橄榄绿。 */
-    public static final int COLOR = 0x6E7F3F;
+    public static final int COLOR = 0x7E7E3C;
 
     // ---- Items and entity (literal ids; BearItems / BearEntities register them) ----
     public static final Identifier M32A1_ITEM_ID = SparkDLC.id("m32a1");

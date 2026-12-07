@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
 public final class HiroRules {
     public static final Identifier ROLE_ID = SparkDLC.id("nikaido_hiro");
     // Placeholder crimson until the owner picks the final colour. / 占位用绯红色，待所有者确定最终颜色。
-    public static final int COLOR = 0xC8324B;
+    public static final int COLOR = 0xEA2478;
 
     /**
      * Stable id of 死亡回归: the id of its role-skill cooldown store, and the id the feature should use for its

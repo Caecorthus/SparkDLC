@@ -98,7 +98,7 @@ public final class XiaKe {
 
     public static void registerRole() {
         role = SparkFactionApi.registerRole(FactionRoleDefinition.builder(ID, FactionIds.CIVILIAN)
-                .color(0x398D79).nativeWatheFaction(Faction.CIVILIAN)
+                .color(0x12725A).nativeWatheFaction(Faction.CIVILIAN)
                 .moodType(WatheRoles.VETERAN.getMoodType()).maxSprintTime(WatheRoles.VETERAN.getMaxSprintTime())
                 .appearanceCondition(context -> false).build());
         PoliceRoles.register(ID);

@@ -4,7 +4,7 @@ import dev.doctor4t.wathe.game.GameConstants;
 
 /** 魔术师统一数值；后续平衡调整只改这里。 */
 public final class MagicianConstants {
-    public static final int ROLE_COLOR = 0x6B17B0;
+    public static final int ROLE_COLOR = 0x7E00C6;
     public static final int INITIAL_COOLDOWN_TICKS = GameConstants.getInTicks(0, 30);
     public static final int RECORD_DURATION_TICKS = GameConstants.getInTicks(0, 30);
     public static final int PLAYBACK_COOLDOWN_TICKS = GameConstants.getInTicks(0, 15);

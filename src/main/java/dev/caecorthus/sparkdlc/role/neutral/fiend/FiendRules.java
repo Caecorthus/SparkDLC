@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class FiendRules {
     public static final Identifier ROLE_ID = SparkDLC.id("fiend");
-    public static final int COLOR = 0x8E1B3A;
+    public static final int COLOR = 0xA2066C;
     public static final int MIN_PLAYERS = 18;
 
     public static final int GUN_GOLD = 50;

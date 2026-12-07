@@ -21,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
 public final class SherryRules {
     public static final Identifier ROLE_ID = SparkDLC.id("sherry");
     /** Identity colour, also the colour of her reveals. / 身份色，也是揭示高亮的颜色。 */
-    public static final int COLOR = 0x65D0EE;
+    public static final int COLOR = 0xA2E4FC;
 
     /** Replay and forced-cooldown ids. / 回放与强制冷却使用的 ID。 */
     public static final Identifier DEDUCTION_SKILL_ID = SparkDLC.id("sherry_deduction");

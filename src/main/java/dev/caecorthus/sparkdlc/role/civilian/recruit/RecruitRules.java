@@ -20,10 +20,10 @@ import org.jetbrains.annotations.Nullable;
 public final class RecruitRules {
     public static final Identifier ROLE_ID = SparkDLC.id("recruit");
     /**
-     * Slightly lighter than Wathe's Veteran ({@code 0x4A7023}) and darker than the Orthopedist ({@code 0x90B358}).
-     * 比 Wathe 老兵（{@code 0x4A7023}）稍浅，比骨科大夫（{@code 0x90B358}）深。
+     * Slightly lighter than Wathe's Veteran ({@code 0x4A7023}) and darker than the Orthopedist ({@code 0x90AE48}).
+     * 比 Wathe 老兵（{@code 0x4A7023}）稍浅，比骨科大夫（{@code 0x90AE48}）深。
      */
-    public static final int ROLE_COLOR = 0x5B862D;
+    public static final int ROLE_COLOR = 0x608A30;
     /** The first completed task grants the knife. / 完成第一个任务即发刀。 */
     public static final int REQUIRED_TASKS = 1;
     /** Mood (sanity points / 100) lost for every knife kill. / 每次用刀击杀损失的理智（理智点 / 100）。 */

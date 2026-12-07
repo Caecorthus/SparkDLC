@@ -13,7 +13,7 @@ import org.jetbrains.annotations.Nullable;
 public final class PotionGunnerRules {
     public static final Identifier ROLE_ID = SparkDLC.id("potion_gunner");
     /** Potion violet, kept apart from the Accomplice's 0x6B338A. / 药水紫，与共犯的 0x6B338A 区分。 */
-    public static final int COLOR = 0xB45CFF;
+    public static final int COLOR = 0xC618FC;
 
     /**
      * Anti-Tank Launcher item id, renamed from {@code potion_launcher} with no registry alias: old saved stacks drop

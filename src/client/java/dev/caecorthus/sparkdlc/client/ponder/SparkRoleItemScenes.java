@@ -320,7 +320,7 @@ final class SparkRoleItemScenes {
         ElementLink<ActorElement> civilian = Actors.enter(scene, RoleColors.CIVILIAN, Text.literal("平民"),
                 new Vec3d(3.4, 1, 3.6), SCREEN_LEFT, Direction.DOWN);
         scene.idle(5);
-        ElementLink<ActorElement> perfumer = Actors.enter(scene, RoleColors.of("sparkdlc:perfumer", 0xF2A4A4),
+        ElementLink<ActorElement> perfumer = Actors.enter(scene, RoleColors.of("sparkdlc:perfumer", 0xE4969C),
                 Text.literal("调香师"), new Vec3d(5.6, 1, 1.4), SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, perfumer, cologne);
         scene.idle(20);
@@ -444,7 +444,7 @@ final class SparkRoleItemScenes {
         ItemStack cod = stack("sparkdlc:cod");
         ItemStack goldfish = stack("sparkdlc:goldfish");
         ItemStack clownfish = stack("sparkdlc:clownfish");
-        ElementLink<ActorElement> fisher = Actors.enter(scene, RoleColors.of("sparkdlc:fisher", 0x2A9D8F),
+        ElementLink<ActorElement> fisher = Actors.enter(scene, RoleColors.of("sparkdlc:fisher", 0x06A8AE),
                 Text.literal("钓鱼佬"), new Vec3d(2.9, 1, 1.5), WEST, Direction.DOWN);
         Actors.hold(scene, fisher, bait);
         scene.idle(15);
@@ -531,7 +531,7 @@ final class SparkRoleItemScenes {
         scene.title("sparkdlc_glimmerfish", "灵光鱼：隐身穿门");
         WatheItemScenes.setStage(scene, util);
         ItemStack glimmerfish = stack("sparkdlc:glimmerfish");
-        int anglerColor = RoleColors.of("sparkdlc:fisher", 0x2A9D8F);
+        int anglerColor = RoleColors.of("sparkdlc:fisher", 0x06A8AE);
         ElementLink<ActorElement> killer = Actors.enter(scene, RoleColors.KILLER, Text.literal("杀手"),
                 new Vec3d(5.0, 1, 5.4), NORTH, Direction.DOWN);
         Actors.hold(scene, killer, stack("wathe:knife"));
@@ -593,7 +593,7 @@ final class SparkRoleItemScenes {
                 new Vec3d(2.2, 1, 4.8), SCREEN_LEFT, Direction.DOWN);
         Actors.hold(scene, killer, stack("wathe:knife"));
         scene.idle(5);
-        ElementLink<ActorElement> fisher = Actors.enter(scene, RoleColors.of("sparkdlc:fisher", 0x2A9D8F),
+        ElementLink<ActorElement> fisher = Actors.enter(scene, RoleColors.of("sparkdlc:fisher", 0x06A8AE),
                 Text.literal("钓鱼佬"), new Vec3d(5.8, 1, 1.2), SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, fisher, swordfish);
         scene.idle(20);
@@ -668,7 +668,7 @@ final class SparkRoleItemScenes {
         Vec3d overHead = feet.add(0, 2.6, 0);
         // UsecRifleFireService.spawnMuzzle: one block ahead of the eyes along the aim. 眼前沿瞄准方向一格。
         Vec3d muzzle = feet.add(0, EYES, 0).add(forward(SCREEN_RIGHT));
-        ElementLink<ActorElement> usec = Actors.enter(scene, RoleColors.of("sparkdlc:usec", 0xC8A96A),
+        ElementLink<ActorElement> usec = Actors.enter(scene, RoleColors.of("sparkdlc:usec", 0xC69C72),
                 Text.literal("USEC"), feet, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, usec, loud);
         scene.idle(20);
@@ -751,7 +751,7 @@ final class SparkRoleItemScenes {
         Vec3d feet = new Vec3d(5.6, 1, 1.4);
         Vec3d overHead = feet.add(0, 2.6, 0);
         ItemStack launcher = stack("sparkdlc:anti_tank_launcher");
-        ElementLink<ActorElement> gunner = Actors.enter(scene, RoleColors.of("sparkdlc:potion_gunner", 0xB45CFF),
+        ElementLink<ActorElement> gunner = Actors.enter(scene, RoleColors.of("sparkdlc:potion_gunner", 0xC618FC),
                 Text.literal("药炮手"), feet, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, gunner, launcher);
         scene.idle(20);

@@ -3956,7 +3956,7 @@
   "option.sparkdlc.event_sound_volume.wathe_door.description": "Train doors opening and closing.",
   "option.sparkdlc.event_sound_volume.wathe_lock": "Door locks & prying",
   "option.sparkdlc.event_sound_volume.wathe_lock.description": "The locked-door clunk, keys and lockpicks on doors, and the crowbar prying one open.",
-  "option.sparkdlc.event_sound_volume.wathe_block": "Blocks & Machinery",
+  "option.sparkdlc.event_sound_volume.wathe_block": "Blocks & machinery",
   "option.sparkdlc.event_sound_volume.wathe_block.description": "Cargo boxes, lights, privacy panels, space buttons, sprinklers and vent shafts: opening, closing, breaking and footsteps.",
   "option.sparkdlc.event_sound_volume.wathe_melee": "Knife & bat",
   "option.sparkdlc.event_sound_volume.wathe_melee.description": "The knife being raised and going in, and the bat landing.",

@@ -25,6 +25,7 @@
     "ponder.PonderSceneCaptionMixin",
     "ponder.PonderTimingMixin",
     "settings.SoundOptionsScreenMixin",
+    "settings.SoundSourceMixin",
     "settings.SoundSystemMixin",
     "achievement.TaskCompletePayloadMixin",
     "blood.WatheBloodClientMixin",

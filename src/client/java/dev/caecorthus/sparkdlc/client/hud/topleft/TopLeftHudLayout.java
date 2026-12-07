@@ -19,6 +19,10 @@ import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
  * the flag stays at Wathe's (5, 6), header and rows start at the left margin. In {@link #WITH_FIGURE} the standing
  * body health figure owns the left edge (its rectangle is read from {@link BodyHealthHudRules}) and the whole column
  * sits {@link #FIGURE_GAP} px right of it, so the task list is beside the figure, never under it.
+ * <p>A re-laid layout can be moved as a whole ({@link #clearOf}): when Simple Voice Chat draws its group heads over
+ * the corner's left block (by default a column from (4, 4) down; a player in any voice group, such as a team's, has
+ * it), every coordinate here, the figure's origin included ({@link #figureX()}, {@link #figureY()}), moves right of
+ * that column, or below a row of heads. Wathe's own block never moves.
  * <p>Pure: no Minecraft type, no state. {@link TopLeftHud} picks the layout of the frame.
  * <p>对局 HUD 左上角的全部坐标，均为纯数值。该角落仍由 Wathe 1.5.6 {@code MoodRenderer} 驱动；本类说明其各部分最终的位置，
  * {@code client.mixin.health} 中的 mixin 只在 Wathe 自身坐标上加上差值。
@@ -31,6 +35,9 @@ import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
  * 占用最后一行下方的那一行。{@link #COMPACT}（无示意图）中该列即左缘：旗帜留在 Wathe 的 (5, 6)，标题与任务行从左边距开始。
  * {@link #WITH_FIGURE} 中站立的身体健康示意图占据左缘（其矩形读取自 {@link BodyHealthHudRules}），整列位于其右侧
  * {@link #FIGURE_GAP} 像素处，因此任务清单在示意图旁边，而不是在其下方。
+ * <p>重排布局可以整体移动（{@link #clearOf}）：Simple Voice Chat 的群组头像压到该角落的左侧区块时（默认是从 (4, 4) 向下的一列；
+ * 处于任何语音群组中的玩家都会有，例如团队语音），此处的全部坐标（包括示意图原点 {@link #figureX()}、{@link #figureY()}）
+ * 一起移到该列右侧，或一行头像的下方。Wathe 自身的区块从不移动。
  * <p>纯函数：不含 Minecraft 类型，也没有状态。本帧使用哪种布局由 {@link TopLeftHud} 决定。
  */
 public final class TopLeftHudLayout {
@@ -60,6 +67,11 @@ public final class TopLeftHudLayout {
     public static final int FIGURE_GAP = 5;
     /** Gap between the flag row and the header. / 旗帜行与标题行之间的间距。 */
     public static final int FLAG_ROW_GAP = 3;
+    /**
+     * Gap the corner keeps from another HUD it steps around ({@link #clearOf}), as the spectator health card does.
+     * 角落避让其他 HUD 时保留的间距（{@link #clearOf}），与旁观者血量卡相同。
+     */
+    public static final int OBSTACLE_GAP = 4;
     /** Gap a line below the block keeps from Wathe's original block. / 区块下方的行与 Wathe 原始区块之间的间距。 */
     public static final int WATHE_BELOW_GAP = 3;
     /** Wathe shakes the flag and the warning by {@code |mood| * 3} px below zero. / 理智低于零时 Wathe 以 {@code |mood| * 3} 像素抖动旗帜与警告。 */
@@ -87,7 +99,8 @@ public final class TopLeftHudLayout {
 
     /** Wathe's own block, untouched. / Wathe 自身的区块，不做任何改动。 */
     public static final TopLeftHudLayout WATHE = new TopLeftHudLayout(
-            false, false, WATHE_FLAG_X, WATHE_FLAG_Y, WATHE_FLAG_Y, WATHE_TASK_X, WATHE_FIRST_TASK_Y, WATHE_FLAG_X, 0, 0);
+            false, false, WATHE_FLAG_X, WATHE_FLAG_Y, WATHE_FLAG_Y, WATHE_TASK_X, WATHE_FIRST_TASK_Y, WATHE_FLAG_X, 0, 0,
+            0, 0);
     /** Re-laid, health figure hidden: the column is the left edge. / 重排，健康示意图未显示：该列即左缘。 */
     public static final TopLeftHudLayout COMPACT = relaid(false, WATHE_FLAG_X, LEFT_MARGIN, LEFT_MARGIN, 0, 0);
     /** Re-laid, the column right of the health figure. / 重排，该列位于健康示意图右侧。 */
@@ -109,9 +122,12 @@ public final class TopLeftHudLayout {
     private final int leftX;
     private final int figureRight;
     private final int figureBottom;
+    /** How far {@link #clearOf} moved the whole corner. / {@link #clearOf} 将整个角落移动的距离。 */
+    private final int shiftX;
+    private final int shiftY;
 
     private TopLeftHudLayout(boolean relaid, boolean hasFigure, int flagX, int flagY, int headerY, int taskX,
-                             int firstTaskY, int leftX, int figureRight, int figureBottom) {
+                             int firstTaskY, int leftX, int figureRight, int figureBottom, int shiftX, int shiftY) {
         this.relaid = relaid;
         this.hasFigure = hasFigure;
         this.flagX = flagX;
@@ -122,6 +138,8 @@ public final class TopLeftHudLayout {
         this.leftX = leftX;
         this.figureRight = figureRight;
         this.figureBottom = figureBottom;
+        this.shiftX = shiftX;
+        this.shiftY = shiftY;
     }
 
     /** Both re-laid layouts share every y: Wathe's flag row, the header under it, the rows under the header. / 两种重排布局的 y 完全相同：Wathe 的旗帜行、其下的标题行、标题下的任务行。 */
@@ -129,7 +147,7 @@ public final class TopLeftHudLayout {
                                            int figureBottom) {
         int headerY = WATHE_FLAG_Y + FLAG_HEIGHT + FLAG_ROW_GAP;
         return new TopLeftHudLayout(true, hasFigure, flagX, WATHE_FLAG_Y, headerY, taskX, headerY + ROW_PITCH, leftX,
-                figureRight, figureBottom);
+                figureRight, figureBottom, 0, 0);
     }
 
     /**
@@ -141,6 +159,99 @@ public final class TopLeftHudLayout {
             return WATHE;
         }
         return figureVisible ? WITH_FIGURE : COMPACT;
+    }
+
+    /**
+     * This layout moved clear of the rectangle ({@code x}, {@code y}, {@code width}, {@code height}) another HUD draws
+     * in (Simple Voice Chat's group heads, {@code client.voice.VoiceGroupHudArea}). Unchanged when the rectangle does not
+     * touch the corner's left block: from its left edge (the figure, the flag or the left margin) to the right edge of
+     * the figure or of the flag, whichever is further, and from the flag's top down to {@link #maxBottom()} (the
+     * figure, the flag and the start of the task column; the text further right is not measured here). Otherwise the
+     * whole corner moves {@link #OBSTACLE_GAP} px right of an upright rectangle (a column, Simple Voice Chat's default) or below a flat one (a row). {@link #WATHE}
+     * never moves, so another server keeps Wathe's block pixel-identical.
+     * 本布局移开另一个 HUD 所占矩形（{@code x}, {@code y}, {@code width}, {@code height}；Simple Voice Chat 的群组头像，
+     * {@code client.voice.VoiceGroupHudArea}）后的结果。该矩形没有碰到角落的左侧区块时不变：区块从其左缘（示意图、旗帜或左边距）
+     * 到示意图或旗帜右缘中更靠右者，从旗帜顶部到 {@link #maxBottom()}（示意图、旗帜与任务列的起始处；更靠右的文字不在此
+     * 测量）。否则整个角落移到竖直矩形（一列，Simple Voice Chat 的默认形态）右侧或水平矩形（一行）下方
+     * {@link #OBSTACLE_GAP} 像素处。
+     * {@link #WATHE} 从不移动，因此其他服务器上 Wathe 的区块保持逐像素一致。
+     */
+    public TopLeftHudLayout clearOf(int x, int y, int width, int height) {
+        if (!relaid || width <= 0 || height <= 0) {
+            return this;
+        }
+        // Without the figure the flag sits one pixel left of the left margin. / 无示意图时旗帜比左边距再靠左 1 像素。
+        int left = Math.min(leftX, flagX);
+        int top = flagY;
+        int right = Math.max(figureRight, flagX + FLAG_WIDTH);
+        int bottom = maxBottom();
+        if (x >= right || left >= x + width || y >= bottom || top >= y + height) {
+            return this;
+        }
+        if (height >= width) {
+            return shifted(x + width + OBSTACLE_GAP - left, 0);
+        }
+        return shifted(0, y + height + OBSTACLE_GAP - top);
+    }
+
+    /** Every coordinate of this layout moved by ({@code dx}, {@code dy}). / 本布局的全部坐标移动 ({@code dx}, {@code dy})。 */
+    private TopLeftHudLayout shifted(int dx, int dy) {
+        if (dx == 0 && dy == 0) {
+            return this;
+        }
+        return new TopLeftHudLayout(relaid, hasFigure, flagX + dx, flagY + dy, headerY + dy, taskX + dx,
+                firstTaskY + dy, leftX + dx, hasFigure ? figureRight + dx : 0, hasFigure ? figureBottom + dy : 0,
+                shiftX + dx, shiftY + dy);
+    }
+
+    /**
+     * How far {@link #clearOf} moved this layout from its home spot; (0, 0) for the three base layouts.
+     * {@link #clearOf} 将本布局从原位移动的距离；三种基础布局为 (0, 0)。
+     */
+    public int shiftX() {
+        return shiftX;
+    }
+
+    public int shiftY() {
+        return shiftY;
+    }
+
+    /**
+     * Top-left corner of the health figure on screen in this layout: its home origin
+     * ({@code BodyHealthHudRules.FIGURE_X/Y}) moved with the corner. Meaningful only while the figure shows
+     * ({@link #hasFigure()}); every on-screen use of the figure (its cells, the inventory's part hover and tooltip, the
+     * rectangle other overlays keep off) reads it here, so the figure and the column beside it move together.
+     * 本布局下健康示意图在屏幕上的左上角：其原位（{@code BodyHealthHudRules.FIGURE_X/Y}）随角落一起移动后的位置。仅在示意图显示时
+     * （{@link #hasFigure()}）有意义；示意图在屏幕上的所有用途（各格、背包中的部位悬停与提示框、其他覆盖层避开的矩形）都从这里读取，
+     * 因此示意图与其旁边的那一列一起移动。
+     */
+    public int figureX() {
+        return BodyHealthHudRules.FIGURE_X + shiftX;
+    }
+
+    public int figureY() {
+        return BodyHealthHudRules.FIGURE_Y + shiftY;
+    }
+
+    /**
+     * Left edge of the area Wathe's Psycho flag trail, which jitters a dozen pixels round the flag, may draw in: the
+     * figure's right edge beside the figure, else the edge of what {@link #clearOf} stepped right of, else 0 (no clip).
+     * Wathe 疯魔旗帜残影（在旗帜周围抖动十余像素）可绘制区域的左缘：位于示意图旁边时为示意图右缘，否则为 {@link #clearOf} 所避开之物的
+     * 右缘，再否则为 0（不裁剪）。
+     */
+    public int trailClipLeft() {
+        if (hasFigure) {
+            return figureRight;
+        }
+        return shiftX > 0 ? Math.min(leftX, flagX) - OBSTACLE_GAP : 0;
+    }
+
+    /**
+     * Top edge of that area: the bottom of what {@link #clearOf} stepped below, else 0 (no clip).
+     * 该区域的上缘：{@link #clearOf} 所避开之物的下缘，否则为 0（不裁剪）。
+     */
+    public int trailClipTop() {
+        return shiftY > 0 ? flagY - OBSTACLE_GAP : 0;
     }
 
     /** False only for {@link #WATHE}. / 仅 {@link #WATHE} 为 false。 */

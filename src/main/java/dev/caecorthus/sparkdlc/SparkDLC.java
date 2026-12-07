@@ -186,6 +186,11 @@ public final class SparkDLC implements ModInitializer {
         // 追加在最后：它的 ON_FINISH_INITIALIZE 监听器必须在发放平板之后运行，BuildShopEntries 监听器必须在其他所有监听器
         // 之后运行；它不挂接任何先于它运行的东西。
         dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightService.register();
+        // TACZ Refabricated (optional): no prone position in a murder round (owner 2026-12-07), one start-of-tick
+        // listener, only when TACZ is loaded; appended after team fight, which hooks nothing it depends on.
+        // TACZ Refabricated（可选）：谋杀对局中不能趴下（所有者 2026-12-07），一个刻开始监听器，仅在加载了 TACZ 时注册；
+        // 追加在团队战之后，团队战不依赖它挂接的任何东西。
+        dev.caecorthus.sparkdlc.compat.tacz.TaczCrawlModes.register();
     }
 
     /**

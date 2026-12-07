@@ -302,6 +302,26 @@ The structure a **Demo** plays on (`assets/sparkdlc/ponder/**.nbt`, y = 0 is Pon
 Wathe blocks by a local generator script.
 _Avoid_: map, schematic world
 
+**Hotbar wheel**:
+A client-only radial view of the hotbar (`client.hotbar`, owner 2026-12-07: "按一个键可以调用一个轮盘出来（数量为快捷栏
+数量）。轮盘就是快捷栏"). Holding its key (`key.sparkdlc.hotbar_wheel`, default Z (R is Iris's shader reload), in Wathe's key category) opens one
+ring segment per hotbar slot around the crosshair, slot 0 at twelve o'clock and clockwise, each with its item (count,
+durability and cooldown drawn as on the hotbar) and its hotbar key; the slot in hand has a brass rim, the highlighted
+one is brass, and the hub shows the highlighted item's name (else the one in hand, else "空手"). The mouse moves a
+pointer instead of the camera; letting go of the key picks the segment pointed at, or nothing if the mouse never
+aimed. A tap (under 250 ms, no aim) leaves it open until a left click or another press picks; a left click always
+picks, a right click closes, the scroll wheel steps the highlight. Walking is untouched; attack, use, pick-block and
+the hotbar scroll never see a press while it is open (`client.mixin.hotbar.HotbarWheelMouseMixin`, priority 500 so its
+HEAD hooks run first; side buttons and a mouse button the wheel key is bound to pass), and the camera stays still
+(`HotbarWheelLookMixin`, priority 1100, the outermost wrapper of `changeLookDirection`, so scope scaling and the
+Perfumer drift never move the pointer). Once any screen is open the wheel neither takes input nor draws. A pick is one press of that slot's vanilla hotbar key
+(`HotbarKeyPressAccessor` on `KeyBinding.timesPressed`) at the start of the tick, read by `handleInputEvents` in the
+same tick, so every lock on the number keys (Kidnapper, Partygoer carry, Serial Killer, M67, stuns, remote views,
+Last Escape) applies unchanged and nothing is sent of its own. Closed by any screen, the F1 HUD toggle, losing the
+mouse, death, spectating and every connection edge; a wheel closed with its key still down stays shut until release.
+State machine `HotbarWheelSession` (no Minecraft classes), drawing `HotbarWheelHud`.
+_Avoid_: weapon wheel (it holds every hotbar item), radial menu screen (it is no `Screen`)
+
 **Safety rule for unrelated roles/talents/sounds**:
 The rule that anything outside the named assist case must keep previous behavior.
 _Avoid_: broad audio suppression, role rebalance, talent patch

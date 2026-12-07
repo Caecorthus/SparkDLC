@@ -5497,5 +5497,7 @@
   "screen.sparkdlc.dual_role.switch_prefix": "【换成】",
   "screen.sparkdlc.dual_role.hold": "你的身份是 %s",
   "key.sparkdlc.task_navigation": "任务导航",
+  "key.sparkdlc.hotbar_wheel": "快捷栏轮盘",
+  "hud.sparkdlc.hotbar_wheel.empty": "空手",
   "hud.sparkdlc.navigation.distance": "%s 米"
 }

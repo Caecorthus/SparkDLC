@@ -328,6 +328,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // earlier screen hook keeps its place. / Wathe 局内背包中按分类打开全部状态效果的按钮，追加在最后，所有更早的界面挂接
         // 位置不变。
         dev.caecorthus.sparkdlc.client.hud.moodle.MoodleInventoryView.register();
+        // The hotbar wheel: key, start-of-tick driver, HUD and connection edges, appended last so every earlier client
+        // listener keeps its place. / 快捷栏轮盘：按键、tick 开始时的驱动、HUD 与连接节点，追加在最后，所有更早的客户端
+        // 监听器位置不变。
+        dev.caecorthus.sparkdlc.client.hotbar.HotbarWheel.register();
     }
 
     /**

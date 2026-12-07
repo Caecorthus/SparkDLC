@@ -305,7 +305,7 @@ _Avoid_: map, schematic world
 **Hotbar wheel**:
 A client-only radial view of the hotbar (`client.hotbar`, owner 2026-12-07: "按一个键可以调用一个轮盘出来（数量为快捷栏
 数量）。轮盘就是快捷栏"). Holding its key (`key.sparkdlc.hotbar_wheel`, default Z (R is Iris's shader reload), in Wathe's key category) opens one
-ring segment per hotbar slot around the crosshair, slot 0 at twelve o'clock and clockwise, each with its item (count,
+ring segment per hotbar slot on the wheel around the crosshair, clockwise from twelve o'clock, each with its item (count,
 durability and cooldown drawn as on the hotbar) and its hotbar key; the slot in hand has a brass rim, the highlighted
 one is brass, and the hub shows the highlighted item's name (else the one in hand, else "空手"). The mouse moves a
 pointer instead of the camera; letting go of the key picks the segment pointed at, or nothing if the mouse never
@@ -319,7 +319,18 @@ Perfumer drift never move the pointer). Once any screen is open the wheel neithe
 same tick, so every lock on the number keys (Kidnapper, Partygoer carry, Serial Killer, M67, stuns, remote views,
 Last Escape) applies unchanged and nothing is sent of its own. Closed by any screen, the F1 HUD toggle, losing the
 mouse, death, spectating and every connection edge; a wheel closed with its key still down stays shut until release.
-State machine `HotbarWheelSession` (no Minecraft classes), drawing `HotbarWheelHud`.
+Which slots are on the wheel, and in which order, is the player's (owner 2026-12-07: "进入轮盘 UI，然后让他们自己绑定对应
+的快捷格（就是 1-9，或者别的）"): `hotbarWheelSlots` in `config/sparkdlc.json`, nine positions clockwise from twelve
+o'clock, each a hotbar slot (stored 0-based, 0 to 8) or empty (-1), no slot twice (`HotbarWheelBindings`; default
+slot 1 to 9, stored `[0, …, 8]`). The wheel in play shows
+only the positions that pick a slot, in that order, so emptying positions leaves fewer, larger segments; with none
+left it does not open. Edited in `HotbarWheelEditScreen` (Settings, General, Controls, "快捷栏轮盘", a `ScreenOption`
+row that takes part in Undo and Reset page): click a position, then a hotbar cell under the wheel or that slot's
+hotbar key (a key also moves on to the next position, its repeats are ignored); right click, Delete or the empty cell
+clears it; a slot already at another position swaps with it. Nothing is focused when it opens, so the Enter that
+opened it never lands on Reset; coming back, the settings screen focuses the row again. State machine `HotbarWheelSession` (no Minecraft classes, segments only;
+`HotbarWheel` maps segments to slots), drawing `HotbarWheelHud`, shapes and colours shared with the editor in
+`HotbarWheelRing`.
 _Avoid_: weapon wheel (it holds every hotbar item), radial menu screen (it is no `Screen`)
 
 **Safety rule for unrelated roles/talents/sounds**:

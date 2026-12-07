@@ -50,6 +50,9 @@ public final class SparkDlcSettingsScreen extends GameOptionsScreen implements S
     /** The header to focus after a fold rebuilt the list. 折叠导致重建后要聚焦的标题。 */
     @Nullable
     private String refocusGroup;
+    /** The row whose editing screen is open, focused again on coming back. 打开了编辑界面的行，回来时重新聚焦。 */
+    @Nullable
+    private SettingsOption refocusOption;
     private int pageIndex;
     private double scroll;
     private int contentHeight;
@@ -189,6 +192,16 @@ public final class SparkDlcSettingsScreen extends GameOptionsScreen implements S
                 }
             }
         }
+        SettingsOption option = refocusOption;
+        refocusOption = null;
+        if (option != null) {
+            for (SettingsRowWidget row : rows) {
+                if (row.option() == option) {
+                    this.setFocused(row);
+                    return;
+                }
+            }
+        }
         super.setInitialFocus();
     }
 
@@ -288,6 +301,11 @@ public final class SparkDlcSettingsScreen extends GameOptionsScreen implements S
         if (finished) {
             session.flush();
         }
+    }
+
+    @Override
+    public void opening(SettingsOption option) {
+        refocusOption = option;
     }
 
     @Override

@@ -4,9 +4,11 @@ import com.google.gson.JsonObject;
 import dev.caecorthus.sparkdlc.sound.EventSoundGroup;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.util.TranslatableOption;
 
 /**
@@ -29,6 +31,7 @@ public final class SparkDlcClientConfig {
     private static final String VOICE_SPEAKER_HUD = "voiceSpeakerHud";
     private static final String SMOKE_RENDERING = "smokeRendering";
     private static final String GUN_FIRE_BUTTON = "gunFireButton";
+    private static final String HOTBAR_WHEEL_SLOTS = "hotbarWheelSlots";
     /**
      * Every key of the settings file this model reads or writes, the retired single {@code eventSoundVolume}
      * included (read, never written back). The file's other keys belong to other client features
@@ -39,7 +42,10 @@ public final class SparkDlcClientConfig {
     public static final Set<String> KEYS = Set.of(INSTINCT_KEY_MODE, EVENT_SOUND_VOLUME, EVENT_SOUND_VOLUMES,
             GUIDEBOOK_DECOR, GUIDEBOOK_FOLIAGE, EVENT_SOUND_MASTER_VOLUME, COLLAPSED_SETTINGS_GROUPS,
             CHARGE_INDICATOR_STYLE, NOELLES_CREATIVE_ENTRIES, BLOOD_APPEARANCE, SUPPRESS_SCAVENGER_BLOOD, ROLE_CARD,
-            SMOKE_RENDERING, VOICE_SPEAKER_HUD, GUN_FIRE_BUTTON);
+            SMOKE_RENDERING, VOICE_SPEAKER_HUD, GUN_FIRE_BUTTON, HOTBAR_WHEEL_SLOTS);
+
+    /** A wheel position that picks nothing and is left off the wheel. 不选任何格子、不出现在轮盘上的位置。 */
+    public static final int HOTBAR_WHEEL_EMPTY = -1;
 
     private InstinctKeyMode instinctKeyMode = InstinctKeyMode.HOLD;
     private GuidebookDecor guidebookDecor = GuidebookDecor.MEDIUM;
@@ -62,6 +68,14 @@ public final class SparkDlcClientConfig {
      * {@code sparkdlc:fire_button_guns} 中的枪用哪个鼠标键开火（client.item.pistol.PistolLeftClick）。
      */
     private GunFireButton gunFireButton = GunFireButton.RIGHT;
+    /**
+     * The hotbar wheel (client.hotbar.HotbarWheel), one entry per wheel position, clockwise from twelve o'clock: the
+     * hotbar slot (0-based) that position picks, or {@link #HOTBAR_WHEEL_EMPTY}. Each slot is on the wheel at most
+     * once. Absent in older files, so slot 1 to 9 clockwise.
+     * 快捷栏轮盘（client.hotbar.HotbarWheel）每个位置（自 12 点起顺时针）对应的快捷栏槽位（从 0 起），或
+     * {@link #HOTBAR_WHEEL_EMPTY}。每个槽位在轮盘上最多出现一次。旧文件中没有该项，即 1 到 9 号槽顺时针排列。
+     */
+    private final int[] hotbarWheelSlots = defaultHotbarWheelSlots();
 
     private SparkDlcClientConfig() {
         setAllEventSoundVolumes(1.0D);
@@ -117,6 +131,24 @@ public final class SparkDlcClientConfig {
         if (json.has(GUN_FIRE_BUTTON) && json.get(GUN_FIRE_BUTTON).isJsonPrimitive()) {
             config.setGunFireButton(GunFireButton.fromSerialized(json.get(GUN_FIRE_BUTTON).getAsString()));
         }
+        if (json.has(HOTBAR_WHEEL_SLOTS) && json.get(HOTBAR_WHEEL_SLOTS).isJsonArray()) {
+            JsonArray positions = json.getAsJsonArray(HOTBAR_WHEEL_SLOTS);
+            int[] slots = new int[PlayerInventory.getHotbarSize()];
+            Arrays.fill(slots, HOTBAR_WHEEL_EMPTY);
+            for (int position = 0; position < Math.min(slots.length, positions.size()); position++) {
+                JsonElement slot = positions.get(position);
+                // Only a whole number counts (getAsInt would truncate 3.7 and wrap a huge one onto a real slot); the
+                // setter then drops anything out of range. / 只接受整数（getAsInt 会把 3.7 截断、把极大的数绕回到真实
+                // 槽位上）；超出范围的值随后由 setter 丢弃。
+                if (slot.isJsonPrimitive() && slot.getAsJsonPrimitive().isNumber()) {
+                    double value = slot.getAsDouble();
+                    if (value == Math.rint(value) && Math.abs(value) <= slots.length) {
+                        slots[position] = (int) value;
+                    }
+                }
+            }
+            config.setHotbarWheelSlots(slots);
+        }
         if (json.has(GUIDEBOOK_FOLIAGE) && json.get(GUIDEBOOK_FOLIAGE).isJsonPrimitive()
                 && json.get(GUIDEBOOK_FOLIAGE).getAsJsonPrimitive().isBoolean()) {
             config.setGuidebookFoliage(json.get(GUIDEBOOK_FOLIAGE).getAsBoolean());
@@ -164,6 +196,9 @@ public final class SparkDlcClientConfig {
         json.addProperty(VOICE_SPEAKER_HUD, voiceSpeakerHud);
         json.addProperty(SMOKE_RENDERING, smokeRendering.serializedName());
         json.addProperty(GUN_FIRE_BUTTON, gunFireButton.serializedName());
+        JsonArray wheel = new JsonArray();
+        Arrays.stream(hotbarWheelSlots).forEach(wheel::add);
+        json.add(HOTBAR_WHEEL_SLOTS, wheel);
         JsonArray collapsed = new JsonArray();
         collapsedSettingsGroups.forEach(collapsed::add);
         json.add(COLLAPSED_SETTINGS_GROUPS, collapsed);
@@ -216,6 +251,37 @@ public final class SparkDlcClientConfig {
 
     public void setGunFireButton(GunFireButton gunFireButton) {
         this.gunFireButton = gunFireButton == null ? GunFireButton.RIGHT : gunFireButton;
+    }
+
+    /** A copy of the hotbar wheel positions (see the field). 快捷栏轮盘各位置的副本（见字段说明）。 */
+    public int[] hotbarWheelSlots() {
+        return hotbarWheelSlots.clone();
+    }
+
+    /**
+     * Sets the wheel positions; null means the default. Missing positions, slots out of range and a slot met again
+     * at a later position become {@link #HOTBAR_WHEEL_EMPTY}.
+     * 设置轮盘各位置；null 表示默认。缺少的位置、超出范围的槽位，以及在后面位置再次出现的槽位都变为
+     * {@link #HOTBAR_WHEEL_EMPTY}。
+     */
+    public void setHotbarWheelSlots(int[] slots) {
+        int[] source = slots == null ? defaultHotbarWheelSlots() : slots;
+        boolean[] seen = new boolean[hotbarWheelSlots.length];
+        for (int position = 0; position < hotbarWheelSlots.length; position++) {
+            int slot = position < source.length ? source[position] : HOTBAR_WHEEL_EMPTY;
+            boolean valid = slot >= 0 && slot < hotbarWheelSlots.length && !seen[slot];
+            hotbarWheelSlots[position] = valid ? slot : HOTBAR_WHEEL_EMPTY;
+            if (valid) {
+                seen[slot] = true;
+            }
+        }
+    }
+
+    /** One position per hotbar slot, slot 1 at twelve o'clock and the rest clockwise. 每个槽位一个位置，1 号在 12 点方向。 */
+    public static int[] defaultHotbarWheelSlots() {
+        int[] slots = new int[PlayerInventory.getHotbarSize()];
+        Arrays.setAll(slots, slot -> slot);
+        return slots;
     }
 
     public InstinctKeyMode instinctKeyMode() {

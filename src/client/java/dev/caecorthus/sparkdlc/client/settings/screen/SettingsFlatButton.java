@@ -7,11 +7,11 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
 /** A flat footer button matching the rows instead of the stone vanilla button. 与设置行一致的扁平底部按钮。 */
-final class SettingsFlatButton extends ButtonWidget {
+public final class SettingsFlatButton extends ButtonWidget {
     private static final int MIN_WIDTH = 56;
     private static final int PAD_X = 10;
 
-    SettingsFlatButton(Text message, PressAction onPress) {
+    public SettingsFlatButton(Text message, PressAction onPress) {
         super(0, 0, Math.max(MIN_WIDTH, MinecraftClient.getInstance().textRenderer.getWidth(message) + 2 * PAD_X),
                 SettingsLayout.FOOTER_HEIGHT, message, onPress, DEFAULT_NARRATION_SUPPLIER);
     }

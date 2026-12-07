@@ -38,8 +38,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     <li>{@code renderCivilian}: {@code MatrixStack.translate(FFF)} ordinal 1 is the flag block's
  *     {@code (0, 3 * moodOffset, 0)}, so the flag and the arrows drawn over it move together and keep the breakdown
  *     shake (ordinal 0); the wrap of the only icon {@code drawGuiTexture} adds the signed percentage after the flag,
- *     in the flag's matrix. Ordinal 5 is the bar block's {@code (0, 10 * moodOffset, 0)}; both {@code fill(IIIII)} calls are
- *     the mood bar, and the only {@code drawTextWithShadow} is the breakdown warning.</li>
+ *     in the flag's matrix, unless a {@code TopLeftHud.MoodPercentVeto} hides it (Noa). Ordinal 5 is the bar
+ *     block's {@code (0, 10 * moodOffset, 0)}; both {@code fill(IIIII)} calls are the mood bar, and the only
+ *     {@code drawTextWithShadow} is the breakdown warning.</li>
  *     <li>{@code renderKiller}: {@code translate(FFF)} ordinal 0 is the flag block's slide, and the only
  *     {@code fill(IIIII)} is the fake mood bar (a FAKE mood always reads 1, so there is no value to show).</li>
  * </ul>
@@ -61,7 +62,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     {@code enableScissor} 随之平移（1.21.1 的裁剪区域不受矩阵影响）。</li>
  *     <li>{@code renderCivilian}：{@code MatrixStack.translate(FFF)} 第 1 个是旗帜区块的
  *     {@code (0, 3 * moodOffset, 0)}，因此旗帜与叠画其上的箭头一起移动，并保留崩溃抖动（第 0 个）；唯一的图标
- *     {@code drawGuiTexture} 的包装在旗帜之后、于旗帜的矩阵中补上百分比。第 5 个是理智条区块的
+ *     {@code drawGuiTexture} 的包装在旗帜之后、于旗帜的矩阵中补上百分比，除非有 {@code TopLeftHud.MoodPercentVeto} 将其隐藏
+ *     （诺亚）。第 5 个是理智条区块的
  *     {@code (0, 10 * moodOffset, 0)}；两次 {@code fill(IIIII)} 都是理智条，唯一的 {@code drawTextWithShadow} 是崩溃警告。</li>
  *     <li>{@code renderKiller}：{@code translate(FFF)} 第 0 个是旗帜区块的下移，唯一的 {@code fill(IIIII)} 是伪装理智条
  *     （FAKE 理智恒为 1，没有可显示的数值）。</li>
@@ -275,7 +277,10 @@ public abstract class TopLeftHudMoodRendererMixin {
         original.call(matrices, x + layout.flagDx(), layout.flagTranslateY(y), z);
     }
 
-    /** The percentage, right after the flag and in its matrix. / 百分比：紧接旗帜之后，在旗帜的矩阵中绘制。 */
+    /**
+     * The percentage, right after the flag and in its matrix; {@link TopLeftHud#renderMoodPercent} asks the vetoes.
+     * 百分比：紧接旗帜之后，在旗帜的矩阵中绘制；由 {@link TopLeftHud#renderMoodPercent} 询问否决规则。
+     */
     @WrapOperation(
             method = "renderCivilian",
             at = @At(

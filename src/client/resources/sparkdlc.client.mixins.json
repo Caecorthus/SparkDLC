@@ -485,7 +485,10 @@
     "item.noose.NooseStrangleHudFallbackMixin",
     "item.noose.NooseHangedBodyPoseMixin",
     "voice.SpeakerSoundPhysicsMixin",
-    "round.mapcontrol.MapVotingScreenMapControlMixin"
+    "round.mapcontrol.MapVotingScreenMapControlMixin",
+    "hotbar.HotbarKeyPressAccessor",
+    "hotbar.HotbarWheelMouseMixin",
+    "hotbar.HotbarWheelLookMixin"
   ],
   "injectors": {
     "defaultRequire": 1

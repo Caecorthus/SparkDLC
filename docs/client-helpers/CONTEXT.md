@@ -144,6 +144,35 @@ Identifier-based support for known Wathe, NoellesRoles, SparkWitch, and
 SparkTraits sounds without owning those mods' role or talent logic.
 _Avoid_: required sibling mod, shared role system
 
+**Personal inventory guide**:
+A non-modal floating role reader at the left edge of Wathe's live inventory, following role changes. It keeps a
+translucent mahogany surface, subtle grain, faction watermark, role gem and the complete original chapter artwork
+fitted proportionally as a long banner. Existing green/red/blue/purple/gold text categories retain their semantic
+hierarchy with dark-surface luminance; the authored descriptions are unchanged. The role title is
+rendered at twice the body font size and wraps long names. Chapter headings fold independently (the first starts
+open), with pixel-drawn plus/minus controls separated from the rule. Top-right Role / Traits tabs switch the left
+drawer between the current role and observed round-trait descriptions; the first trait defaults open and the rest
+closed, with independent remembered fold choices (in memory only, reset when the game restarts). The tabs hide when
+the drawer closes. A small attached control with a continuous outline sits at the moving edge's vertical centre; its
+tooltip names the **Full guide key**, the only way to the whole guide from this inventory. Opening and closing slide
+horizontally over 200 ms. Once closed, only that control remains visible and clickable. Dragging the right edge reflows text and remembers the chosen width across inventory reopens. With body
+health off the page starts at the top margin; an interactive body figure and all inventory/shop controls remain
+clear. GUI scale 3 uses a 1.5x reading canvas so its text, images and spacing match GUI scale 2 in physical pixels.
+The original right-hand owner trait/skill card keeps its native sizing and presentation.
+_Avoid_: embedded full guide, modal shade
+
+**Full guide key**:
+X (rebindable in controls) opens the existing centered guide in play and from inventories. Its first opening in a
+round selects the current role; later openings restore the browsed entry and scroll, including after a role change.
+Opening an inventory does not consume that first-opening selection. Escape, the inventory key (E), the guide key
+(X) and both close buttons exit the complete guide directly, preserving the browsed page. A focused search field
+keeps every key instead, so a query can contain E or X; Escape then only leaves the field. In an inventory the key
+does nothing while a text field has the keyboard (the creative search box, the recipe book's search through
+`client.mixin.guidebook.RecipeBookWidgetAccessor`). The physical keyboard press is observed before vanilla routes shared
+keys: the default X also loads creative toolbars, and rebuilding that map otherwise sends every X press to the
+vanilla binding. The physical edge and binding queue coalesce into one opening on the client tick.
+_Avoid_: per-inventory auto-jump, changing the centered guide
+
 **Guidebook decoration**:
 Faction-keyed ornaments drawn on and around the guide's panels and the owner info card: chapter plate,
 watermark sigil, ribbon bookmark, closing seal, steam curls, rim foliage and frame plates. Nothing is drawn

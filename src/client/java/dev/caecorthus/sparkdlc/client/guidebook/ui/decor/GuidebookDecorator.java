@@ -45,15 +45,41 @@ public final class GuidebookDecorator implements AutoCloseable {
 
     /** Overlay layers keep this much room around their panel for curls and vines. 覆盖层在面板四周留的余量。 */
     public static final int OVERLAY_MARGIN = 20;
+    /**
+     * Sigil ink for a watermark on the sidebar's dark backing: a pale brass at ~9 % alpha, a little stronger than
+     * {@link DecorPalette#WATERMARK_BRASS} since the wood there is darker than the directory's. Pass it to
+     * {@link #drawPaperWatermark(DrawContext, ReaderPainter.Sheet, DecorSet, long, int)}.
+     * 侧栏暗底上暗纹的用色：约 9% 的淡黄铜，比 WATERMARK_BRASS 略强一点，因为那里的木底比目录更深。传给带颜色的
+     * drawPaperWatermark 重载。
+     */
+    public static final int SIDEBAR_WATERMARK_BRASS = 0x18C5A244;
     private static final int DEBUG_ZONE = 0x66E03030;
+
+    /**
+     * The measure at or above which a page carries its chapter plate: {@link Plates#MIN_WIDTH} for the centered
+     * guide, narrower for a sidebar reader whose plate is scaled down with the rest of the panel (GUI scale 3).
+     * 页面带扉画所需的最小版心：居中指南用 {@link Plates#MIN_WIDTH}；侧栏阅读区随面板整体缩放，可用更小的阈值。
+     */
+    private final int minimumPlateWidth;
 
     private final DecorLayer directory = new DecorLayer("sparkdlc_guide_directory");
     private final DecorLayer plate = new DecorLayer("sparkdlc_guide_plate");
     private final DecorLayer frontPlate = new DecorLayer("sparkdlc_guide_front_plate");
+    private final DecorLayer sidebarBanner = new DecorLayer("sparkdlc_guide_sidebar_banner");
     private final DecorLayer watermark = new DecorLayer("sparkdlc_guide_watermark");
     private final DecorLayer endSeal = new DecorLayer("sparkdlc_guide_end_seal");
     private final DecorLayer readerOverlay = new DecorLayer("sparkdlc_guide_reader_overlay");
     private final DecorLayer directoryOverlay = new DecorLayer("sparkdlc_guide_directory_overlay");
+
+    /** The centered guide's decorator: plates need the full {@link Plates#MIN_WIDTH}. 居中指南：完整阈值。 */
+    public GuidebookDecorator() {
+        this(Plates.MIN_WIDTH);
+    }
+
+    /** @param minimumPlateWidth measure at or above which {@link #plateShown} holds / 扉画所需的最小版心 */
+    public GuidebookDecorator(int minimumPlateWidth) {
+        this.minimumPlateWidth = Math.max(1, minimumPlateWidth);
+    }
 
     /**
      * Everything the reader overlay depends on; it doubles as the layer's cache key.
@@ -83,16 +109,27 @@ public final class GuidebookDecorator implements AutoCloseable {
     private record PlateKey(DecorSet.Plate kind, String page, PlateArt art, int width, int theme, long seed) {
     }
 
-    private record SigilKey(DecorSet.Sigil kind, int radius, long seed) {
+    /**
+     * {@code width}/{@code height} are the bounds the strip is scaled into: they do not change the pixels (the
+     * strip is always composed at source size), but the key carries them anyway so a resize can never be served
+     * stale pixels by accident. {@code art} stays in the key for the same reason as in {@link PlateKey}.
+     * width/height 是整条缩放落入的边界：像素不变（始终按源尺寸作画），但 key 仍带上它们，尺寸变化绝不会误用旧像素。
+     * art 留在 key 里的原因与 PlateKey 相同。
+     */
+    private record BannerKey(DecorSet.Plate kind, String page, PlateArt art, int theme, long seed, int width,
+                             int height) {
+    }
+
+    private record SigilKey(DecorSet.Sigil kind, int radius, int colour, long seed) {
     }
 
     private record SealKey(int width, int colour, DecorSet.Mark mark) {
     }
 
-    /** Whether a page gets a chapter plate: decorations on and a text column at least 160 px wide.
-     * 页面是否有扉画：点缀开启且版心不窄于 160 像素。 */
+    /** Whether a page gets a chapter plate: decorations on and a text column at least the instance's width.
+     * 页面是否有扉画：点缀开启且版心达到本实例的宽度阈值。 */
     public boolean plateShown(int measure) {
-        return DecorSettings.enabled() && measure >= Plates.MIN_WIDTH;
+        return DecorSettings.enabled() && measure >= minimumPlateWidth;
     }
 
     /** The frontispiece only takes a plate when the whole block still fits under it. 扉页只在整块放得下时才有扉画。 */
@@ -144,6 +181,69 @@ public final class GuidebookDecorator implements AutoCloseable {
     }
 
     /**
+     * Height of the sidebar's full-width banner scaled to a column {@code width} wide — see
+     * {@link Plates#bannerHeight} for the exact formula: the whole strip (the uncropped picture plus its frame
+     * margin) is scaled uniformly so its source width lands on the column width, and this is the height the scaled
+     * strip takes. Pages without hand-made art use the procedural scene painted at {@link PlateArt#WIDTH}, so the
+     * ratio never changes. Zero when decorations are off or the width is below this instance's plate threshold, so
+     * the layout collapses exactly when {@link #drawSidebarBanner} would paint nothing.
+     * 侧栏整条长条缩放到列宽后的高度 — 精确公式见 {@link Plates#bannerHeight}：整条（未裁切画面加画框边距）统一按宽
+     * 缩放，此为缩放后的高度。没有手绘扉画的页面用按 {@link PlateArt#WIDTH} 作画的程序化景，宽高比不变。点缀关闭或宽度
+     * 低于本实例扉画阈值时为 0，布局恰好在 {@link #drawSidebarBanner} 什么都不画时收掉这块空间。
+     */
+    public int sidebarBannerHeight(int width, DecorSet set) {
+        if (!plateShown(width)) {
+            return 0;
+        }
+        int sourceWidth = PlateArtLoader.forEntry(set.page()).map(PlateArt::width).orElse(Plates.BANNER_SOURCE_WIDTH);
+        return Plates.bannerHeight(width, sourceWidth);
+    }
+
+    /**
+     * The sidebar's banner: the page's whole hand-made plate, uncropped, scaled down into {@code bounds}. The strip
+     * is composed once at source size through the same {@link Plates#art} call the centered guide uses — painting
+     * at the art's own width crops nothing, so every pixel of the picture, its theme-inked tones, the emblem and
+     * the thin frame survive — then the texture is drawn through a scaled matrix fitting the strip's width to
+     * {@code bounds.width()} (factor {@code bounds.width() / (sourceWidth + 2*MARGIN)}), clipped to the bounds.
+     * Layouts that reserve exactly {@link #sidebarBannerHeight} for the bounds height show the whole strip. Pages
+     * without art fall back to the procedural scene painted at {@link Plates#BANNER_SOURCE_WIDTH} and scaled the
+     * same way. Call after the panel surface and before the content.
+     * 侧栏长条：页面整幅手绘扉画、不裁切，缩小进 bounds。整条先按源尺寸、用与居中指南相同的 {@link Plates#art} 作画
+     * —— 按画自身宽度作画时不裁切，画面的每个像素、主题色阶、徽记与细框全部保留 —— 然后纹理经缩放矩阵画出，把整条宽度
+     * 贴合 bounds.width()（系数为 bounds.width() / (sourceWidth + 2*MARGIN)），并裁剪到 bounds。布局给 bounds 高度恰好
+     * 留出 {@link #sidebarBannerHeight} 时整条完整显示。没有扉画的页面退回按 {@link Plates#BANNER_SOURCE_WIDTH} 作画的
+     * 程序化景，同样缩放。在面板底之后、内容之前调用。
+     */
+    public void drawSidebarBanner(DrawContext context, Region bounds, DecorSet set, long seed) {
+        if (!plateShown(bounds.width()) || bounds.height() <= 0) {
+            return;
+        }
+        Optional<PlateArt> art = PlateArtLoader.forEntry(set.page());
+        int sourceWidth = art.map(PlateArt::width).orElse(Plates.BANNER_SOURCE_WIDTH);
+        BannerKey key = new BannerKey(set.plate(), set.page(), art.orElse(null), set.theme(), seed,
+                bounds.width(), bounds.height());
+        if (!sidebarBanner.isCurrent(key)) {
+            PixelBuffer buffer = new PixelBuffer(sourceWidth + 2 * Plates.MARGIN, Plates.HEIGHT + 2 * Plates.MARGIN);
+            String[] emblem = Emblems.forEntry(set.page()).orElse(null);
+            if (art.isPresent()) {
+                Plates.art(buffer, art.get(), emblem, Plates.MARGIN, Plates.MARGIN, sourceWidth, set.theme());
+            } else {
+                Plates.plate(buffer, set.plate(), emblem, Plates.MARGIN, Plates.MARGIN, sourceWidth, set.theme(),
+                        seed);
+            }
+            sidebarBanner.update(key, buffer);
+        }
+        context.enableScissor(bounds.x(), bounds.y(), bounds.right(), bounds.bottom());
+        context.getMatrices().push();
+        context.getMatrices().translate(bounds.x(), bounds.y(), 0);
+        float scale = (float) bounds.width() / (sourceWidth + 2 * Plates.MARGIN);
+        context.getMatrices().scale(scale, scale, 1.0f);
+        sidebarBanner.draw(context, 0, 0);
+        context.getMatrices().pop();
+        context.disableScissor();
+    }
+
+    /**
      * The closing wax seal: centred under the last paragraph between two hairlines, scrolling with the page and
      * clipped to the viewport, so it only shows once the reader reaches the end. Call after the paper and before
      * the content. {@code bodyEnd} is the content y where the body ends ({@link ReaderPainter#bodyEnd}).
@@ -185,6 +285,18 @@ public final class GuidebookDecorator implements AutoCloseable {
     /** Faint sigil on the sheet's lower half, under the body text; shrinks with the sheet and disappears below
      * radius 24. 纸页下半幅文字之下的淡暗纹；随纸页缩小，半径不足 24 时不画。 */
     public void drawPaperWatermark(DrawContext context, ReaderPainter.Sheet sheet, DecorSet set, long seed) {
+        drawPaperWatermark(context, sheet, set, seed, DecorPalette.WATERMARK_INK);
+    }
+
+    /**
+     * The paper watermark in a caller-chosen ink — the same sigil, geometry and placement as the default; the
+     * sidebar passes {@link #SIDEBAR_WATERMARK_BRASS} so the faint engraving reads on its dark backing. The colour
+     * is part of the layer's key, so switching inks repaints instead of reusing stale pixels.
+     * 指定用色的纸面暗纹 —— 与默认完全相同的暗纹、几何与位置；侧栏传入 {@link #SIDEBAR_WATERMARK_BRASS}，让淡刻痕在
+     * 暗底上能读出来。颜色计入层缓存 key，换色会重画而不会沿用旧像素。
+     */
+    public void drawPaperWatermark(DrawContext context, ReaderPainter.Sheet sheet, DecorSet set, long seed,
+                                   int inkArgb) {
         if (DecorSettings.density() < 1) {
             return;
         }
@@ -192,12 +304,11 @@ public final class GuidebookDecorator implements AutoCloseable {
         if (radius < WATERMARK_MIN_RADIUS) {
             return;
         }
-        SigilKey key = new SigilKey(set.sigil(), radius, seed);
+        SigilKey key = new SigilKey(set.sigil(), radius, inkArgb, seed);
         if (!watermark.isCurrent(key)) {
             int size = 2 * radius + 3;
             PixelBuffer buffer = new PixelBuffer(size, size);
-            Sigils.draw(buffer, set.sigil(), radius + 1, radius + 1, radius, DecorPalette.WATERMARK_INK,
-                    new DecorRandom(seed ^ 77));
+            Sigils.draw(buffer, set.sigil(), radius + 1, radius + 1, radius, inkArgb, new DecorRandom(seed ^ 77));
             watermark.update(key, buffer);
         }
         int cx = sheet.textLeft() + sheet.measure() / 2;
@@ -222,7 +333,8 @@ public final class GuidebookDecorator implements AutoCloseable {
         if (top < viewportTop || rowsBottom + SIGIL_GAP > top || nav.width() - 6 < 2 * SIGIL_RADIUS + 3) {
             return;
         }
-        SigilKey key = new SigilKey(set.sigil(), SIGIL_RADIUS, DecorRandom.ownerSeed("directory", seed));
+        SigilKey key = new SigilKey(set.sigil(), SIGIL_RADIUS, DecorPalette.WATERMARK_BRASS,
+                DecorRandom.ownerSeed("directory", seed));
         if (!directory.isCurrent(key)) {
             int size = 2 * SIGIL_RADIUS + 3;
             PixelBuffer buffer = new PixelBuffer(size, size);
@@ -382,6 +494,7 @@ public final class GuidebookDecorator implements AutoCloseable {
         directory.close();
         plate.close();
         frontPlate.close();
+        sidebarBanner.close();
         watermark.close();
         endSeal.close();
         readerOverlay.close();

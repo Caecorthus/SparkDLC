@@ -1082,13 +1082,14 @@ public final class HudSnapshotClient implements ClientModInitializer {
 
     /**
      * The body conditions of the case, as this client knows them (its own per-part bleeding tiers, fractures and effects are
-     * synced to it). Every case waits until no bleeding, fracture or input effect of a case before is left; a case
-     * with conditions also waits for its tier, each part's bleeding tier, each fracture and the effects the server tick
+     * synced to it). Every case waits until no bleeding, fracture or input effect of a case before is left, except the
+     * sedation the player's side keeps ({@link HudSnapshotRound#sedatedBySide}, the killer cases), which it waits
+     * for instead; a case with conditions also waits for its tier, each part's bleeding tier, each fracture and the effects the server tick
      * derives (the tier's bleeding effect, broken bone, pain and tremor), present or absent as expected. A case
      * without conditions does not check pain, tremor or broken bone: a destroyed part of its health brings pain and
      * tremor on its own, as it always has (and no broken-bone effect, which only a fracture shows).
      * 本客户端所知的用例伤病状态（自己各部位的出血等级、骨折与效果都会同步给它）。每个用例都等到上一个用例留下的出血、骨折或输入效果
-     * 全部消失；带伤病的用例还要等其出血等级、每个部位的出血等级、每处骨折，以及服务端 tick 推导出的效果（该等级的出血效果、骨折、
+     * 全部消失，但玩家所属一方保持的镇静（{@link HudSnapshotRound#sedatedBySide}，杀手用例）例外，用例反而要等它出现；带伤病的用例还要等其出血等级、每个部位的出血等级、每处骨折，以及服务端 tick 推导出的效果（该等级的出血效果、骨折、
      * 疼痛与战栗）按预期出现或不出现。不带伤病的用例不检查疼痛、战栗与骨折：其血量中损毁的部位一向会自行带来疼痛与战栗
      * （不带来骨折效果，那只由骨折显示）。
      */
@@ -1105,8 +1106,11 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 missing.add(part.id() + " fractured is " + BodyConditions.isFractured(player, part));
             }
         }
+        // The side's sedation (a killer case in health mode) comes with the role, not the conditions.
+        // 所属一方给予的镇静（健康模式下的杀手用例）随身份而来，而不是来自伤病布置。
+        boolean sedatedBySide = HudSnapshotRound.sedatedBySide();
         for (HudSnapshotConditions.Effect effect : HudSnapshotConditions.Effect.values()) {
-            expectEffect(player, effect.entry(), conditions.effects().contains(effect), missing);
+            expectEffect(player, effect.entry(), conditions.shows(effect, sedatedBySide), missing);
         }
         for (int tier = 1; tier <= BodyConditionRules.MAX_BLEEDING_TIER; tier++) {
             expectEffect(player, BodyConditionEffects.bleeding(tier), tier == conditions.tier(), missing);
@@ -1114,8 +1118,8 @@ public final class HudSnapshotClient implements ClientModInitializer {
         if (conditions.none()) {
             return;
         }
-        expectEffect(player, BodyConditionEffects.pain(), conditions.pain(), missing);
-        expectEffect(player, BodyConditionEffects.tremor(), conditions.tremor(), missing);
+        expectEffect(player, BodyConditionEffects.pain(), conditions.pain(sedatedBySide), missing);
+        expectEffect(player, BodyConditionEffects.tremor(), conditions.tremor(sedatedBySide), missing);
         expectEffect(player, BodyConditionEffects.brokenBone(), conditions.brokenBone(), missing);
     }
 

@@ -163,6 +163,11 @@ final class HudSnapshotRound {
     /** Why the fake round is no longer what it should be, for the client's report. / 假对局偏离预期的原因，供客户端报告。 */
     private static volatile String trouble;
     /**
+     * Whether the player's side keeps it sedated, as of the end of the last server tick (see {@link #sedatedBySide()}).
+     * 截至上一个服务器 tick 结束时，玩家所属的一方是否使其保持镇静（见 {@link #sedatedBySide()}）。
+     */
+    private static volatile boolean sedatedBySide;
+    /**
      * Stand-in shop entries of the active case ({@link HudSnapshotInventory#extraShop}): written on the server thread
      * before the shop is initialised, read by {@link #appendStandInShop} on both threads (Wathe builds the entry list
      * on the server for the shop component and on the client for the screen).
@@ -198,6 +203,21 @@ final class HudSnapshotRound {
 
     static String trouble() {
         return trouble;
+    }
+
+    /**
+     * Whether {@code BodyConditionService} keeps the player in its side's infinite {@code sparkdlc:sedation} (owner
+     * 2026-12-04, {@code BodyConditions.isSedatedBySide}: the killers' effective faction or the Undercover, while the
+     * body pool covers the player), as of the end of the last server tick. The killer cases get it from their role,
+     * not from their conditions; the rule is asked here rather than restated per case, so the client's check follows it
+     * if the owner changes it.
+     * 截至上一个服务器 tick 结束时，{@code BodyConditionService} 是否让玩家保持其所属一方给予的无限
+     * {@code sparkdlc:sedation}（所有者 2026-12-04，{@code BodyConditions.isSedatedBySide}：有效阵营为杀手或为卧底，且部位血量池
+     * 覆盖该玩家）。杀手用例的镇静来自其身份而非伤病布置；这里直接询问规则而不是在每个用例里重述，因此规则若由所有者修改，
+     * 客户端的检查会随之跟进。
+     */
+    static boolean sedatedBySide() {
+        return sedatedBySide;
     }
 
     /**
@@ -482,6 +502,9 @@ final class HudSnapshotRound {
             return;
         }
         ServerPlayerEntity player = server.getPlayerManager().getPlayerList().get(0);
+        // After BodyConditionService's end-of-tick listener (registered before this one) has reconciled the side's
+        // sedation from the same state. 在 BodyConditionService 的刻末监听器（先于本监听器注册）按同一状态调整过一方给予的镇静之后。
+        sedatedBySide = BodyDamageService.applies(player) && BodyConditions.isSedatedBySide(player);
         pinMood(PlayerMoodComponent.KEY.get(player), snapshotCase);
         // A bleed tick (heavy bleeding: 3 points on every part each 80 ticks, from BodyConditionService's end-of-tick
         // listener, which the mod registered before this one) would move the health the client compares. Put back in the

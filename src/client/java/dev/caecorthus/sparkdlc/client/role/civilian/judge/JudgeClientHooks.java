@@ -16,7 +16,8 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import org.agmas.noellesroles.morphling.MorphlingPlayerComponent;
 
-/** Sentence-only fallback, never a global hide or private role reveal. / 仅判刑后备色，不全局隐藏或暴露私有身份。 */
+/** Sentence-only fallback (a timed reveal or a condemned player), never a global hide or private role reveal.
+ * 仅判刑后备色（限时透视或死囚），不全局隐藏或暴露私有身份。 */
 public final class JudgeClientHooks {
     private JudgeClientHooks() {
     }
@@ -31,16 +32,20 @@ public final class JudgeClientHooks {
                 || GameFunctions.isPlayerSpectatingOrCreative(target)) {
             return originalColor;
         }
+        JudgeWorldComponent judge = JudgeWorldComponent.KEY.get(viewer.getWorld());
         if (GameWorldComponent.KEY.get(viewer.getWorld()).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
-                || !JudgeWorldComponent.KEY.get(viewer.getWorld()).isSentenced(target.getUuid())
+                || !judge.isRevealed(target.getUuid())
                 || isHardHidden(viewer, target)) {
             return originalColor;
         }
         // As with factor fallback, the trait HEAD may skip event dispatch; honor explicit skip results.
         // 与因子后备逻辑一致，特质 HEAD 可能跳过事件派发，补色前尊重显式跳过结果。
         GetInstinctHighlight.HighlightResult event = GetInstinctHighlight.EVENT.invoker().getHighlight(target);
+        // A condemned player (死囚) is drawn in red, a timed reveal in orange.
+        // 死囚以红色绘制，限时透视为橙色。
         return JudgeClientRules.resolveOutline(originalColor, true, false,
-                event != null && event.isSkip(), true, JudgeRules.OUTLINE_COLOR);
+                event != null && event.isSkip(), true,
+                judge.isCondemned(target.getUuid()) ? JudgeRules.CONDEMNED_COLOR : JudgeRules.OUTLINE_COLOR);
     }
 
     private static boolean isHardHidden(PlayerEntity viewer, PlayerEntity target) {

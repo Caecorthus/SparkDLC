@@ -1508,7 +1508,7 @@ Current build baseline:
       drowning, a victim another session holds (swallowed, Rift Gate, Kidnapper control, Raven Form, Seeker session).
       Each victim runs its own 15 s timer; on expiry (or its disconnect) it is restored and the kill is replayed
       forced with Hiro as the killer, so rewards, records and `KillPlayer.AFTER` happen only then. The replay is
-      never refused because of what Hiro became meanwhile: the Judge sentence check skips it
+      never refused because of what Hiro became meanwhile: the Judge's kill-ban check skips it
       (`HiroVictimFeignService.isSettling` in `JudgeKillAttribution.attempt`), and a Hiro who is offline, dead, an
       active Wraith or otherwise refused by SparkFactionAPI's affect veto is not passed as the killer (null `killer`
       inside the Judge attribution scope of her UUID, so `committedResponsible` still names her). A late protection of
@@ -2601,6 +2601,8 @@ Current build baseline:
     the fist's seams, not resolved here: the player is picked on rewound volumes while the puppet and device steps
     measure current boxes, a crow is taken before the owner's eligibility is asked, and SparkStrength's HEAD hook on
     `onM1903A4Fired` (Partygoer, drone) runs before SparkWitch's own nearer device, ending the smoke at the ray's end.
+    The shared path `M1903A4Combat.fireRifle` also takes an optional target rule, which only the condemned-only M16A4
+    passes (see `item/m16a4/`); the M1903A4 never does.
   - Replay and sounds: the shot is recorded before the kill (`hit` flag; `replay.item_use.sparkdlc.m1903a4.shot` /
     `.miss` / `.reload`). `M1903A4Gunplay` (server only) plays open bolt on the first load, the seat sound 0.8 s per
     round, the closing bolt when a 2 s reload window lapses, the shot (mono, positional) and the bolt 1 s later; its
@@ -2655,11 +2657,14 @@ Current build baseline:
       `M1903A4AimPoseMixin` shifts the main-hand rifle while it is the active hand. Both date from the bow and key on
       the rifle being the item in use, which is now the raised rifle; the scope hides the first-person hand on every
       scoped frame, so they are seen only where a raised rifle's hand is still drawn (a screen open).
-- `item/m16a4/`: the M16A4 burst rifle (`sparkdlc:m16a4`, PR #15), an easter egg of no role: only the creative tab
-  or a command gives it (no shop, loot table, loadout or Ragpicker / Junker pool names it). Numbers and the timing rules
-  in `M16A4Rules`. Client in `client/item/m16a4/` and `client/mixin/item/m16a4/`.
-  - Item (`M16A4Item`, a `BowItem` with `UseAction.NONE`): `maxCount(1)`; CUSTOM_DATA `Ammo` (31, absent = full)
-    and `Burst` (rounds left in the burst window, 3). One right-click is one trigger pull: it refills an empty
+- `item/m16a4/`: the M16A4 burst rifle (`sparkdlc:m16a4`, PR #15), an easter egg bound to no role: the creative tab
+  and commands give it, and so does the Judge's death sentence, one marked condemned-only, to the Judge who passed it
+  (`role/civilian/judge/`, owner 2026-12-07); no shop, loot table, loadout or Ragpicker / Junker pool names it. Numbers
+  and the timing rules in `M16A4Rules`. Client in `client/item/m16a4/` and `client/mixin/item/m16a4/`.
+  - Item (`M16A4Item`, a `BowItem` with `UseAction.NONE`): `maxCount(1)`; CUSTOM_DATA `Ammo` (31, absent = full),
+    `Burst` (rounds left in the burst window, 3) and, on the death sentence's rifle only, `CondemnedOnly`
+    (`M16A4Item.condemnedOnly` writes it, `isCondemnedOnly` reads it, and the tooltip adds the red
+    `item.sparkdlc.m16a4.tooltip.condemned_only` line). One right-click is one trigger pull: it refills an empty
     window, enters the use state and fires while the button is down; the window is spent, not refilled, by an early
     release or a reload, and the use state stays idle until the release, so a held button never starts a second
     burst. The trigger state is per shooter in `M16A4Service` (server only, cleared on disconnect and server stop):
@@ -2674,7 +2679,12 @@ Current build baseline:
     PRESENTATION use fires; only a dead participant is refused. A MATCH shooter's round runs
     `M1903A4Combat.fireRifle` with 40 blocks, no white trace and no kill sound; everything else (eligibility, crow /
     puppet / Seeker / Partygoer / drone seams, the BEAR smoke tunnel, the item-use record of every round, one
-    non-forced `killPlayer` with Wathe's `GUN` reason) is the M1903A4's code. The replay prints only the rounds that
+    non-forced `killPlayer` with Wathe's `GUN` reason) is the M1903A4's code. A condemned-only stack also hands
+    `fireRifle` a target rule (the `onlyTargets` overload, `JudgeRuntime.isCondemned` of the candidate): every player
+    the rule refuses is filtered before the nearest pick, transparent like an ineligible one, and no crow, puppet,
+    Seeker device, Partygoer or drone seam runs, so the round touches only a condemned player or stops at the ray's
+    end; the reality-anchor break and the BEAR smoke tunnel along the ray, the record and the strike are unchanged.
+    The rule reads the stack and the target, never the holder's role (see "Any-holder items"). The replay prints only the rounds that
     hit a player (`M16A4Replay`, `replay.item_use.sparkdlc.m16a4.shot`); a miss is recorded without a line, and the
     record still spends Ragpicker loot, so a looted rifle fires one round. A presentation round only plays the sound,
     the flash and the recoil and spends the round.
@@ -2847,6 +2857,39 @@ Current build baseline:
   `client/role/witch/bewitched/BewitchedClientPresentation`, registered once from `SparkDLCClient`.
 - `role/civilian/emma/`: unique cop claim, role-owned mana skill, delayed backlash,
   speed latch, and one reward per gun cycle.
+- `role/civilian/judge/`: the Judge (`sparkdlc:judge`, 法官, color `0xDFA94F`), a police variant on the shared
+  Vigilante slots (`PoliceSlotAssignmentService`, below) with Wathe's revolver at the deal
+  (`JudgeRuntime.grantLateLoadout` for a late Judge), 0 coins and 50 per task (`JudgeEconomyService`). The ability key
+  opens a selection of the living participants `DirectSkillTargeting` allows (`JudgeRuntime.openSelection`, a 30 s
+  nonce session in `JudgeSelectionSessions`; Grand Witch Fear refuses it), and the confirmed pick is one judgment
+  (`JudgeRuntime.confirmSelection`, `JudgeRoundState.judge`; owner 2026-12-07). It costs 50 coins
+  (`JudgeRules.JUDGMENT_COST`), charged on ACQUITTED and SENTENCED, never on INVALID, ALREADY_SENTENCED (a target still
+  revealed, banned or condemned) or INSUFFICIENT_MONEY. The sentence follows the defendant's committed kills this
+  round (`JudgeRoundState.kills`: deaths `JudgeKillAttribution.committed` credits to a responsible participant, never a
+  self-kill) through `JudgeRules.sentenceFor`: 0 acquitted; 1 revealed to everyone for 10 s; 2–3 revealed 20 s and
+  unable to kill for 5 s; 4–7 revealed 30 s and unable to kill for 30 s; 8 or more condemned (死囚): revealed until
+  the round ends, no kill ban, the title 「本庭宣判X死刑」 (`title.sparkdlc.judge.death_sentence`) for every player in
+  the world, and the Judge receives an M16A4 marked condemned-only (`M16A4Item.condemnedOnly`, into the inventory or
+  dropped at the feet; see `item/m16a4/` and "Any-holder items"). Every guilty verdict plays vanilla's anvil landing
+  (pitch 0.8) to every player in the world through `playSoundToPlayer` and sends the defendant a red chat notice
+  (`message.sparkdlc.judge.defendant.sentenced` / `sentenced_ban` / `condemned`); the Judge reads the outcome on the
+  action bar, and nothing else is announced in chat.
+  - Kill ban: `JudgeWorldComponent.isSentenced` is the server-side ban alone (a client always reads false). It is the
+    attacker-side immunity `sparkdlc:judge_sentence` (`JudgeKillAttribution.answer` through `JudgeRuntime.blocksKill`,
+    which the gun outcome, assassin, vanilla-damage and train-fall hooks ask too), bound to the responsible UUID even
+    while offline or dead. A reveal blocks nothing.
+  - State and wire: `JudgeRoundState` keeps the round's participants, kills, reveal and ban expiries and the condemned
+    set; `JudgeWorldComponent.isRevealed` / `isCondemned` answer on both sides. The sync carries only what everyone
+    sees and goes only to a living participant of an ACTIVE round who is neither spectator nor creative: the timed
+    reveals (remaining ticks, at most `JudgeRules.MAX_TIMED_TICKS`, 30 s), then the condemned set; the ban is never
+    synced. NBT per player: `Kills`, `RevealExpiry`, `BanExpiry`, `Condemned`. A round saved before 2026-12-07 has
+    only `SentenceExpiry` per player (its one sentence was outline and kill ban at once), read as both reveal and ban;
+    its world-level `OpeningParticipants` is no longer read and is removed on the next write.
+  - Client: `JudgeClientHooks` (`WatheClientJudgeOutlineMixin`) fills an absent instinct highlight of a revealed
+    player in orange (`JudgeRules.OUTLINE_COLOR`) for a timed reveal and in red (`CONDEMNED_COLOR`) for the condemned,
+    behind explicit `skip` results and the hard hides (invisibility, trait instinct hides, morph corpse mode, Wraith
+    views, witch instinct suppression, the Black Raven's Perception window). The HUD line is under
+    `client/role/civilian/judge/` below; the record is W13 under `record/AchievementRecords`.
 - `role/civilian/controlexpert/`: Control Expert round-start loadout, task-money economy,
   restricted shop, Disruptor, Taser, thrown Shock Device, owner-only status, stun application
   with owned-effect tracking, and lifecycle cleanup; its mixins live in `mixin/role/civilian/controlexpert/`
@@ -5094,7 +5137,7 @@ Current build baseline:
   dependency), then the factor violet.
 - `client/role/civilian/emma/`: shared-key dispatch and role-owned target HUD; no witch inventory panel.
 - `client/role/civilian/judge/`: primary-key selector and the role-owned bottom-right line (`JudgeHudRenderer`: "press key to
-  judge, 100 coins" or the coin requirement below 100). `WitchSkillHudRenderer` dispatches it right after Emma,
+  judge, 50 coins" or the coin requirement below 50, both from `JudgeRules.JUDGMENT_COST`). `WitchSkillHudRenderer` dispatches it right after Emma,
   gated by `JudgeClientModule.ownsHud` (the selector gate minus Grand Witch Fear); no witch inventory panel.
 - `mana/`: mana economy and natural-regeneration runtime.
 - `component/`: CCA ids, stored fields, sync/NBT codecs, and narrow state
@@ -5146,8 +5189,11 @@ Current build baseline:
   `ProphetProphecyRules.attemptNumber`, `killer` + `killer_faction` only when a correct guess revealed someone;
   `ProphetProphecyService.confirmGuess`, after the charge and cooldown), `sparkdlc:saint_karma` (`actor` dead Saint,
   `target` killer; only when `SaintKarmaService.inflict` passed the immunity check, i.e. a killer who received Hellfire), `sparkdlc:judge_verdict`
-  (`sentenced`, `kills`, `required_kills`, `duration` ticks or 0; every charged judgment in
-  `JudgeRuntime.confirmSelection`), `sparkdlc:emma_hunt_reward` (`target` Witch Factor holder; when
+  (`sentenced` = the defendant had killed this round, `kills`, `condemned` = a death sentence, `duration` = the longer
+  of the reveal and the kill ban in ticks, `Integer.MAX_VALUE` for a death sentence, 0 when acquitted; every charged
+  judgment in `JudgeRuntime.confirmSelection`; `condemned` replaced `required_kills` with the owner's sentence tiers of
+  2026-12-07, and 法外狂徒张三, `SparkRoleRecordRules.killedWhileSentenced`, still reads `sentenced` and `duration`),
+  `sparkdlc:emma_hunt_reward` (`target` Witch Factor holder; when
   `EmmaGunCycle.confirmKill` grants the reward), `sparkdlc:seeker_mark` (`target` breaker, `duration`; after
   `SeekerMarkService` applies the mark) and `sparkdlc:magician_puppet_kill` (`weapon` `wathe:knife`/`wathe:bat`/
   `wathe:revolver`, `disguise_player`, `disguise_dead` read before the kill; `MagicianPlaybackActionExecutor.puppetKill`,
@@ -5726,6 +5772,13 @@ lifecycle (`CoronerLoanedGear`) only ever takes back the stacks it marked (the l
 the disguise changes; the gate was what switched off unmarked copies, in practice the gear bought in a disguise shop,
 and those now keep working after the disguise changes. The disguise shops, the loans and the disguise-only syncs
 (poison, Iron Man and Bartender state for the matching disguise) stay with the disguise.
+The Judge's condemned-only M16A4 (owner 2026-12-07, with the Judge's sentence tiers): an ordinary M16A4 with
+CUSTOM_DATA `CondemnedOnly`, so whoever holds it fires it through the M16A4's own gate (`M16A4Combat.decide`), and what
+decides whom it hits is a rule of the stack and the target: `M16A4Combat.fire` hands `M1903A4Combat.fireRifle`
+`JudgeRuntime.isCondemned` of each candidate and never reads the shooter's role, so a looted or given copy hits the
+condemned, and only them, for anyone. Like every M16A4 it is not bound (no sweep, no role-change strip). What stays
+with the role: the grant, which only a death sentence in `JudgeRuntime.confirmSelection` makes, to the Judge who
+passed it. `JudgeSentenceGameTest` hands the granted rifle to a Civilian and fires it in both damage modes.
 
 Native Wathe factions (owner D1-D7, 2026-11-04). `fabric.mod.json` declares
 `custom."sparkdlc:native_wathe_factions"` = `{"sparkdlc:jiahao": "JIAHAO", "sparkdlc:witch": "WITCH"}`;
@@ -6025,7 +6078,7 @@ exactly the Time Stealer, and SparkFactionAPI's structural `canAffectPlayer` all
 UNATTRIBUTED when the stealer is offline or no longer the Time Stealer, so the curse still kills
 with no killer; VETOED when that structural veto refuses the attributed kill, so the curse is spent
 and never turned into an unattributed kill. The kill always runs inside
-`JudgeKillAttribution.runWith` for the Time Stealer's UUID, so a Judge sentence on that UUID still
+`JudgeKillAttribution.runWith` for the Time Stealer's UUID, so a Judge kill ban on that UUID still
 blocks it. A vetoed or blocked curse is spent, never retried, and changes neither the round time nor
 the stamps. The Saint HEAD guard ignores Wathe's `force` flag and opts out through
 `TimeStealerRules.piercesProtection`. As with the bell toll, protections that run as

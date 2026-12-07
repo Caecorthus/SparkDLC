@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.item.m16a4;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Combat;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Rules;
+import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeRuntime;
 import dev.caecorthus.sparkdlc.util.OffMatchUse;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
@@ -65,7 +66,11 @@ public final class M16A4Combat {
                 GameFunctions.isPlayerPlayingAndAlive(shooter) && !shooter.isSpectator()) != OffMatchUse.Mode.MATCH) {
             return;
         }
+        // The Judge's death-sentence rifle hits only condemned players: everyone else is transparent to its rounds. The
+        // rule reads the stack and the target, never the holder's role.
+        // 法官死刑步枪只打死囚：其他人对它的子弹透明。规则只读物品与目标，从不读持有者的职业。
         M1903A4Combat.fireRifle(shooter, gun, SparkDlcItems.M16A4_ID, M16A4Rules.RANGE, M16A4Rules.ROUND_DAMAGE,
-                false, null);
+                false, null, M16A4Item.isCondemnedOnly(gun)
+                        ? target -> JudgeRuntime.isCondemned(target.getServerWorld(), target.getUuid()) : null);
     }
 }

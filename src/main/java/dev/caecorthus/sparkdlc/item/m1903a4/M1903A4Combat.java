@@ -49,6 +49,7 @@ import net.minecraft.world.RaycastContext;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * M1903A4 fire gate and server hitscan, following the Sphinx Hao "手"枪. The shot is server-authoritative along the
@@ -180,6 +181,21 @@ public final class M1903A4Combat {
      */
     public static void fireRifle(ServerPlayerEntity shooter, ItemStack gun, Identifier recordId, double range,
                                  float damage, boolean whiteTrace, @Nullable SoundEvent killSound) {
+        fireRifle(shooter, gun, recordId, range, damage, whiteTrace, killSound, null);
+    }
+
+    /**
+     * {@link #fireRifle(ServerPlayerEntity, ItemStack, Identifier, double, float, boolean, SoundEvent)} with a target
+     * rule of the round: when {@code onlyTargets} is set, every player it refuses is transparent to the round like an
+     * ineligible one, and the round meets nothing but players (no crow, puppet, Seeker device, Partygoer or drone), so
+     * it can only ever touch a player the rule accepts (the Judge's condemned-only M16A4).
+     * 带一条子弹目标规则的 {@link #fireRifle(ServerPlayerEntity, ItemStack, Identifier, double, float, boolean, SoundEvent)}：
+     * 设置 {@code onlyTargets} 时，它拒绝的每名玩家都像不合资格的玩家一样对子弹透明，并且子弹只会碰到玩家（不碰乌鸦、皮套、搜寻者
+     * 设备、派对客或无人机），因此它只可能触及规则接受的玩家（法官那把只打死囚的 M16A4）。
+     */
+    public static void fireRifle(ServerPlayerEntity shooter, ItemStack gun, Identifier recordId, double range,
+                                 float damage, boolean whiteTrace, @Nullable SoundEvent killSound,
+                                 @Nullable Predicate<ServerPlayerEntity> onlyTargets) {
         ServerWorld world = shooter.getServerWorld();
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         Vec3d start = shooter.getEyePos();
@@ -188,9 +204,11 @@ public final class M1903A4Combat {
         // aimed at its delayed client view, so the server tests rewound volumes.
         // 射手无法影响的玩家在选取最近者之前就被过滤，因此对射线透明；射手瞄准的是客户端的延迟画面，因此服务端检测回溯后的体积。
         ServerPlayerEntity picked = ControlExpertTaserTargeting.findTarget(shooter, range, world.getPlayers(),
-                candidate -> isEligible(shooter, candidate, game),
+                candidate -> isEligible(shooter, candidate, game)
+                        && (onlyTargets == null || onlyTargets.test(candidate)),
                 candidate -> PlayerHitboxHistory.hitVolumes(shooter, candidate, M1903A4Rules.HIT_MARGIN));
-        Hit hit = resolve(shooter, gun, picked, start, rayEnd, range);
+        Hit hit = onlyTargets == null ? resolve(shooter, gun, picked, start, rayEnd, range)
+                : picked == null ? new Hit(null, rayEnd) : new Hit(picked, impactPoint(shooter, picked, start, rayEnd));
         ServerPlayerEntity victim = hit.victim();
 
         // A shot that reaches a placed reality anchor destroys it (owner 2026-11-27); this is the shared rifle path,

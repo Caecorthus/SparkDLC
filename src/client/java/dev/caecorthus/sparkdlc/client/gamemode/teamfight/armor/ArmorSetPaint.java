@@ -6,30 +6,27 @@ import net.minecraft.client.gui.DrawContext;
 import org.jetbrains.annotations.Nullable;
 
 import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor.ArmorSetLayout.*;
-import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TacticalPalette.*;
+import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TeamFightPalette.*;
 
 /**
- * Client only. The look of the armor-set editor in the team fight "blueprint" palette ({@code TacticalPalette}): a navy
- * sheet with pale hairlines, cyan accents for the selection, the hovered control and the primary button, dotted
- * outlines for what is empty or unavailable, warm amber for a chosen piece that left the inventory, and red only for a
- * name that cannot be saved or an armed delete.
+ * Client only. The look of the armor-set editor in the plain grey of {@code TeamFightPalette}, the same as the loadout
+ * screen (owner 2026-12-07: simple, a grey ground): flat fills, few lines, a lighter surface and a white bar for the
+ * selection, dashed outlines for what is empty, warm amber for a chosen piece that left the inventory, and red only
+ * for a name that cannot be saved or an armed delete.
  * Primitives are fill-only and never draw text; the screen draws text afterwards in the colours exposed here. Every
  * position comes from {@link ArmorSetLayout}.
- * 仅客户端。护甲套编辑界面采用团队战「蓝图」配色（{@code TacticalPalette}）的外观：海军蓝图纸、浅色细线；选中项、悬停控件与
- * 主按钮用青色强调；空位或不可用项为点线框；已离开背包的所选部件用暖琥珀色；红色只用于无法保存的名称与待确认的删除。原语只做填充、从不绘制文字；界面随后用这里
- * 给出的颜色绘制文字。所有位置都来自 {@link ArmorSetLayout}。
+ * 仅客户端。护甲套编辑界面采用 {@code TeamFightPalette} 的朴素灰色外观，与配装界面一致（所有者 2026-12-07：简洁风，灰底）：
+ * 平涂填充、尽量少的线条；选中项为更亮的表面加白色边条；空位为虚线框；已离开背包的所选部件用暖琥珀色；红色只用于无法保存的名称
+ * 与待确认的删除。原语只做填充、从不绘制文字；界面随后用这里给出的颜色绘制文字。所有位置都来自 {@link ArmorSetLayout}。
  */
 public final class ArmorSetPaint {
-    public static final int SHADOW = 0x66000000;
-    /** Title strip and footer band: a touch darker than the body. 标题栏与页脚底带：比主体略深。 */
-    public static final int BAND = InventoryCardPaint.mix(BODY, BODY_DK, 0.6);
-    public static final int ALERT_FILL = InventoryCardPaint.mix(BODY, ALERT, 0.16);
-    public static final int PRIMARY_FILL = InventoryCardPaint.mix(BODY, CYAN, 0.16);
-    public static final int PRIMARY_HOT = InventoryCardPaint.mix(BODY, CYAN, 0.30);
+    private static final int ALERT_FILL = InventoryCardPaint.mix(RAISED, ALERT, 0.18);
+    private static final int ALERT_HOT = InventoryCardPaint.mix(RAISED, ALERT, 0.32);
+    private static final int ROW_RULE = 0xFF313131;
+    private static final int THUMB = 0xFF6A6A6A;
+    private static final int THUMB_HOT = 0xFF9A9A9A;
 
     // ---- glyphs ----
-    static final String[] SHIELD = {"#########", "#.......#", "#.#####.#", "#.#####.#", "#.#####.#", ".#.###.#.",
-            ".#..#..#.", "..#...#..", "...###..."};
     static final String[] QUESTION = {".###.", "#...#", "...#.", "..#..", ".....", "..#.."};
 
     /** Button states. 按钮状态。 */
@@ -56,48 +53,31 @@ public final class ArmorSetPaint {
             return OFF;
         }
         return switch (tone) {
-            case PLAIN -> state == ButtonState.HOT ? TEXT_HI : TEXT;
-            case PRIMARY -> TEXT_HI;
+            case PLAIN -> TEXT_HI;
+            case PRIMARY -> INK;
             case DANGER -> state == ButtonState.HOT ? TEXT_HI : ALERT;
         };
     }
 
-    // ---- sheet / 图纸 ----
+    // ---- sheet / 底板 ----
 
     public static void scrim(DrawContext c, int width, int height) {
         c.fill(0, 0, width, height, SCRIM);
     }
 
     /**
-     * The sheet: shadow, navy body, outer trim with zone ticks, inner frame, darker title and footer bands with their
-     * rules, the column divider, the list header rule and the shield mark. 图纸：投影、海军蓝底、带分区刻度的外框、内框、
-     * 较深的标题与页脚底带及其分隔线、分栏线、列表表头线与盾形标记。
+     * The sheet: a grey body with a one-pixel frame, the title and footer rules, the column divider and the list's
+     * header and bottom rules. 底板：带一像素外框的灰色底、标题线与页脚线、分栏线，以及列表的表头线与底线。
      */
     public static void sheet(DrawContext c) {
         InventoryCardPaint.batch(c, () -> {
-            c.fill(PANEL_W, 2, PANEL_W + 1, PANEL_H, SHADOW);
-            c.fill(2, PANEL_H, PANEL_W, PANEL_H + 1, SHADOW);
             c.fill(0, 0, PANEL_W, PANEL_H, BODY);
-            c.fill(INNER + 1, INNER + 1, PANEL_W - INNER - 1, TITLE_RULE_Y, BAND);
-            c.fill(INNER + 1, FOOTER_RULE_Y + 1, PANEL_W - INNER - 1, PANEL_H - INNER - 1, BAND);
-            rect(c, 0, 0, PANEL_W, PANEL_H, LINE_DIM);
-            for (int k = 1; INNER + ZONE_STEP * k < PANEL_W - INNER; k++) {
-                int x = INNER + ZONE_STEP * k;
-                c.fill(x, 1, x + 1, INNER, LINE_DIM);
-                c.fill(x, PANEL_H - INNER, x + 1, PANEL_H - 1, LINE_DIM);
-            }
-            for (int k = 1; INNER + ZONE_STEP * k < PANEL_H - INNER; k++) {
-                int y = INNER + ZONE_STEP * k;
-                c.fill(1, y, INNER, y + 1, LINE_DIM);
-                c.fill(PANEL_W - INNER, y, PANEL_W - 1, y + 1, LINE_DIM);
-            }
-            rect(c, INNER, INNER, PANEL_W - 2 * INNER, PANEL_H - 2 * INNER, LINE);
-            c.fill(INNER + 1, TITLE_RULE_Y, PANEL_W - INNER - 1, TITLE_RULE_Y + 1, LINE);
-            c.fill(INNER + 1, FOOTER_RULE_Y, PANEL_W - INNER - 1, FOOTER_RULE_Y + 1, LINE);
-            c.fill(DIVIDER_X, BODY_TOP, DIVIDER_X + 1, FOOTER_RULE_Y, LINE);
-            c.fill(INNER + 1, LIST_RULE_Y, DIVIDER_X, LIST_RULE_Y + 1, LINE_DIM);
-            c.fill(INNER + 1, LIST_BOTTOM, DIVIDER_X, LIST_BOTTOM + 1, LINE_DIM);
-            InventoryCardPaint.bitmap(c, TITLE_ICON_X, TITLE_ICON_Y, CYAN, SHIELD);
+            rect(c, 0, 0, PANEL_W, PANEL_H, LINE);
+            c.fill(1, TITLE_RULE_Y, PANEL_W - 1, TITLE_RULE_Y + 1, LINE_FAINT);
+            c.fill(1, FOOTER_RULE_Y, PANEL_W - 1, FOOTER_RULE_Y + 1, LINE_FAINT);
+            c.fill(DIVIDER_X, BODY_TOP, DIVIDER_X + 1, FOOTER_RULE_Y, LINE_FAINT);
+            c.fill(INNER + 1, LIST_RULE_Y, DIVIDER_X, LIST_RULE_Y + 1, LINE_FAINT);
+            c.fill(INNER + 1, LIST_BOTTOM, DIVIDER_X, LIST_BOTTOM + 1, LINE_FAINT);
         });
     }
 
@@ -109,21 +89,22 @@ public final class ArmorSetPaint {
     // ---- set list / 套装列表 ----
 
     /**
-     * A set row: the selection is a cyan tint with a 2 px cyan bar on the left, hover a faint tint; a faint rule closes
-     * every row. 套装行：选中为青色底色加左侧 2 像素青色竖条，悬停为淡底色；每行以淡线收尾。
+     * A set row: the selection is the lighter surface with a 2 px white bar on the left (red when its name cannot be
+     * saved), hover a soft light; a faint rule closes every row.
+     * 套装行：选中为更亮的表面加左侧 2 像素白色竖条（名称无法保存时为红色），悬停微亮；每行以淡线收尾。
      */
     public static void listRow(DrawContext c, Rect row, boolean selected, boolean hovered, boolean invalid) {
         InventoryCardPaint.batch(c, () -> {
             if (selected) {
-                c.fill(row.x(), row.y(), row.right(), row.bottom() - 1, SELECTED);
-                c.fill(row.x(), row.y(), row.x() + 2, row.bottom() - 1, invalid ? ALERT : CYAN);
+                c.fill(row.x(), row.y(), row.right(), row.bottom() - 1, CHOSEN_FILL);
+                c.fill(row.x(), row.y(), row.x() + 2, row.bottom() - 1, invalid ? ALERT : ACCENT);
             } else if (hovered) {
-                c.fill(row.x(), row.y(), row.right(), row.bottom() - 1, ROW_HOVER);
+                c.fill(row.x(), row.y(), row.right(), row.bottom() - 1, HOVER);
             }
             if (invalid && !selected) {
                 c.fill(row.x(), row.y(), row.x() + 1, row.bottom() - 1, ALERT);
             }
-            c.fill(row.x(), row.bottom() - 1, row.right(), row.bottom(), LINE_FAINT);
+            c.fill(row.x(), row.bottom() - 1, row.right(), row.bottom(), ROW_RULE);
         });
     }
 
@@ -136,7 +117,7 @@ public final class ArmorSetPaint {
             if (filled) {
                 c.fill(cell.x(), cell.y(), cell.right(), cell.bottom(), BODY_DK);
             } else {
-                dottedRect(c, cell.x(), cell.y(), cell.w(), cell.h(), missing ? WARN : LINE_FAINT);
+                dottedRect(c, cell.x(), cell.y(), cell.w(), cell.h(), missing ? WARN : LINE);
             }
         });
     }
@@ -144,47 +125,23 @@ public final class ArmorSetPaint {
     // ---- controls / 控件 ----
 
     /**
-     * A flat button: OFF is a dotted outline; PLAIN is a dim box that turns cyan when hot; PRIMARY is cyan-filled;
-     * DANGER is red. Hot buttons get corner notches. 扁平按钮：OFF 为点线框；PLAIN 为暗色线框，悬停变青；PRIMARY 为青色填充；
-     * DANGER 为红色。悬停按钮带角点。
+     * A flat button without an outline: OFF is an inset surface; PLAIN a grey surface, lighter when hot; PRIMARY a
+     * light plate with dark text; DANGER a red-tinted surface.
+     * 无描边的扁平按钮：OFF 为内嵌底色；PLAIN 为灰色表面，悬停更亮；PRIMARY 为浅色底板配深色文字；DANGER 为偏红的表面。
      */
     public static void button(DrawContext c, Rect r, ButtonState state, Tone tone) {
-        int x = r.x();
-        int y = r.y();
-        int w = r.w();
-        int h = r.h();
-        InventoryCardPaint.batch(c, () -> {
-            c.fill(x, y, x + w, y + h, BODY);
-            if (state == ButtonState.OFF) {
-                dottedRect(c, x, y, w, h, LINE_FAINT);
-                return;
-            }
-            boolean hot = state == ButtonState.HOT;
-            int edge;
-            switch (tone) {
-                case PRIMARY -> {
-                    c.fill(x + 1, y + 1, x + w - 1, y + h - 1, hot ? PRIMARY_HOT : PRIMARY_FILL);
-                    edge = hot ? TEXT_HI : CYAN;
-                }
-                case DANGER -> {
-                    c.fill(x + 1, y + 1, x + w - 1, y + h - 1, ALERT_FILL);
-                    edge = ALERT;
-                }
-                default -> {
-                    if (hot) {
-                        c.fill(x + 1, y + 1, x + w - 1, y + h - 1, HOVER);
-                    }
-                    edge = hot ? CYAN : LINE_DIM;
-                }
-            }
-            rect(c, x, y, w, h, edge);
-            if (hot) {
-                c.fill(x - 1, y - 1, x, y, edge);
-                c.fill(x + w, y - 1, x + w + 1, y, edge);
-                c.fill(x - 1, y + h, x, y + h + 1, edge);
-                c.fill(x + w, y + h, x + w + 1, y + h + 1, edge);
-            }
-        });
+        boolean hot = state == ButtonState.HOT;
+        int fill;
+        if (state == ButtonState.OFF) {
+            fill = BODY_DK;
+        } else {
+            fill = switch (tone) {
+                case PRIMARY -> hot ? PRIMARY_HOT : PRIMARY;
+                case DANGER -> hot ? ALERT_HOT : ALERT_FILL;
+                case PLAIN -> hot ? RAISED_HOT : RAISED;
+            };
+        }
+        c.fill(r.x(), r.y(), r.right(), r.bottom(), fill);
     }
 
     /**
@@ -199,17 +156,14 @@ public final class ArmorSetPaint {
     }
 
     /**
-     * The name box: dark well, red edge when its text cannot be saved, cyan when focused, else dim.
-     * 名称框：深色底；文字无法保存时边框为红，获得焦点时为青，否则为暗色。
+     * The name box: an inset field; red edge when its text cannot be saved, white when focused, else a hairline.
+     * 名称框：内嵌输入框；文字无法保存时边框为红，获得焦点时为白，否则为细线。
      */
     public static void box(DrawContext c, Rect r, boolean focused, boolean invalid, boolean hovered) {
         InventoryCardPaint.batch(c, () -> {
             c.fill(r.x(), r.y(), r.right(), r.bottom(), BODY_DK);
-            int edge = invalid ? ALERT : focused ? CYAN : hovered ? LINE : LINE_DIM;
+            int edge = invalid ? ALERT : focused ? ACCENT : hovered ? FAINT : LINE;
             rect(c, r.x(), r.y(), r.w(), r.h(), edge);
-            if (focused) {
-                cropMarks(c, r.x() - 1, r.y() - 1, r.w() + 2, r.h() + 2, invalid ? ALERT : CYAN);
-            }
         });
     }
 
@@ -228,43 +182,41 @@ public final class ArmorSetPaint {
     }
 
     /**
-     * A place tile: a faint box; hovered a soft tint with a dim cyan edge. While something is held every tile is a
-     * target (dashed cyan edge, faint tint) and the one under the cursor is lit (cyan tint, cyan edge, crop marks).
-     * 位置格：淡色线框；悬停时加浅底色与暗青色边框。拿着东西时每个位置格都是目标（青色虚线边框、淡底色），光标下的那个被点亮
-     * （青色底色、青色边框、裁切角标）。
+     * A place tile: flat on the sheet; hovered softly lit. While something is held every tile is a target (dashed
+     * grey edge) and the one under the cursor is lit (the chosen surface and a white edge).
+     * 位置格：平铺在底板上；悬停时微亮。拿着东西时每个位置格都是目标（灰色虚线边框），光标下的那个被点亮（已选表面加白色边框）。
      */
     public static void placeTile(DrawContext c, Rect r, TileState state) {
         InventoryCardPaint.batch(c, () -> {
             switch (state) {
-                case IDLE -> rect(c, r.x(), r.y(), r.w(), r.h(), LINE_FAINT);
-                case HOVERED -> {
-                    c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, ROW_HOVER);
-                    rect(c, r.x(), r.y(), r.w(), r.h(), CYAN_DK);
+                case IDLE -> {
                 }
+                case HOVERED -> c.fill(r.x(), r.y(), r.right(), r.bottom(), RAISED);
                 case TARGET -> {
-                    c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, ROW_HOVER);
-                    dashedRect(c, r.x(), r.y(), r.w(), r.h(), CYAN_DK, 3, 2);
+                    c.fill(r.x(), r.y(), r.right(), r.bottom(), HOVER);
+                    dashedRect(c, r.x(), r.y(), r.w(), r.h(), FAINT, 3, 2);
                 }
                 case TARGET_HOT -> {
-                    c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, SELECTED);
-                    rect(c, r.x(), r.y(), r.w(), r.h(), CYAN);
-                    cropMarks(c, r.x() - 1, r.y() - 1, r.w() + 2, r.h() + 2, TEXT_HI);
+                    c.fill(r.x(), r.y(), r.right(), r.bottom(), CHOSEN_FILL);
+                    rect(c, r.x(), r.y(), r.w(), r.h(), ACCENT);
                 }
             }
         });
     }
 
-    /** Item well: dark square with crop marks. 物品井：带裁切角标的深色方块。 */
+    /** Item well: a plain dark square, framed when hot. 物品井：朴素的深色方块，悬停时加框。 */
     public static void well(DrawContext c, Rect well, boolean hot) {
         InventoryCardPaint.batch(c, () -> {
             c.fill(well.x(), well.y(), well.right(), well.bottom(), BODY_DK);
-            cropMarks(c, well.x(), well.y(), well.w(), well.h(), hot ? CYAN : LINE_DIM);
+            if (hot) {
+                rect(c, well.x(), well.y(), well.w(), well.h(), FAINT);
+            }
         });
     }
 
     /** Empty socket: a dashed 16 x 16 outline. 空插座：16 × 16 虚线框。 */
     public static void socket(DrawContext c, int x, int y) {
-        InventoryCardPaint.batch(c, () -> dashedRect(c, x, y, 16, 16, LINE_FAINT, 2, 1));
+        InventoryCardPaint.batch(c, () -> dashedRect(c, x, y, 16, 16, LINE, 2, 1));
     }
 
     /**
@@ -281,21 +233,16 @@ public final class ArmorSetPaint {
     // ---- inventory / 背包 ----
 
     /**
-     * An inventory cell, a vanilla-sized slot in the blueprint look: dark fill with a faint frame; hovered a pale
-     * frame; the cell the held stack comes from a cyan tint and frame; the source of the hovered place a cyan frame.
-     * 背包格子，蓝图风格的原版大小格子：深色填充加淡色边框；悬停为浅色边框；所拿物品堆的来源格为青色底色与边框；悬停位置的来源格
-     * 为青色边框。
+     * An inventory cell, a vanilla-sized slot: an inset square with a faint frame, so neighbouring cells stay apart;
+     * hovered softly lit; the cell the held stack comes from the chosen surface with a white frame; the source of the
+     * hovered place a white frame.
+     * 背包格子，原版大小的格子：带淡色边框的内嵌方块，使相邻格子分得开；悬停微亮；所拿物品堆的来源格为已选表面加白色边框；
+     * 悬停位置的来源格为白色边框。
      */
     public static void cell(DrawContext c, Rect r, boolean hovered, boolean heldFrom, boolean source) {
         InventoryCardPaint.batch(c, () -> {
-            c.fill(r.x(), r.y(), r.right(), r.bottom(), BODY_DK);
-            if (heldFrom) {
-                c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, SELECTED);
-            } else if (hovered) {
-                c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, HOVER);
-            }
-            int edge = heldFrom || source ? CYAN : hovered ? LINE : LINE_FAINT;
-            rect(c, r.x(), r.y(), r.w(), r.h(), edge);
+            c.fill(r.x(), r.y(), r.right(), r.bottom(), heldFrom ? CHOSEN_FILL : hovered ? RAISED : BODY_DK);
+            rect(c, r.x(), r.y(), r.w(), r.h(), heldFrom || source ? ACCENT : LINE_FAINT);
         });
     }
 
@@ -305,8 +252,8 @@ public final class ArmorSetPaint {
      */
     public static void usedMark(DrawContext c, Rect r) {
         InventoryCardPaint.batch(c, () -> {
-            c.fill(r.x(), r.y(), r.x() + 4, r.y() + 1, CYAN);
-            c.fill(r.x(), r.y() + 1, r.x() + 1, r.y() + 4, CYAN);
+            c.fill(r.x(), r.y(), r.x() + 4, r.y() + 1, ACCENT);
+            c.fill(r.x(), r.y() + 1, r.x() + 1, r.y() + 4, ACCENT);
         });
     }
 
@@ -321,19 +268,21 @@ public final class ArmorSetPaint {
             int mid = rod.x() + rod.w() / 2;
             c.fill(mid, rod.y(), mid + 1, rod.bottom(), LINE_FAINT);
             if (thumb != null) {
-                c.fill(thumb.x(), thumb.y(), thumb.right(), thumb.bottom(), hot ? CYAN : CYAN_DK);
+                c.fill(thumb.x(), thumb.y(), thumb.right(), thumb.bottom(), hot ? THUMB_HOT : THUMB);
             }
         });
     }
 
     // ---- tooltip / 提示框 ----
 
-    /** Blueprint tooltip frame around content (x, y, w, h). 包住内容区的蓝图风提示框。 */
+    /**
+     * Tooltip frame around content (x, y, w, h): a dark plate with a hairline frame.
+     * 包住内容区的提示框：带细线框的深色底板。
+     */
     public static void tooltip(DrawContext c, int x, int y, int w, int h, boolean ruled) {
         InventoryCardPaint.batch(c, () -> {
             c.fill(x - 4, y - 4, x + w + 4, y + h + 4, TIP_BG);
-            rect(c, x - 4, y - 4, w + 8, h + 8, CYAN_DK);
-            cropMarks(c, x - 4, y - 4, w + 8, h + 8, CYAN);
+            rect(c, x - 4, y - 4, w + 8, h + 8, LINE);
             if (ruled) {
                 c.fill(x, y + 10, x + w, y + 11, LINE_FAINT);
             }
@@ -371,16 +320,6 @@ public final class ArmorSetPaint {
             if (k % (on + off) < on) {
                 c.fill(x, y + k, x + 1, y + k + 1, color);
                 c.fill(x + w - 1, y + k, x + w, y + k + 1, color);
-            }
-        }
-    }
-
-    private static void cropMarks(DrawContext c, int x, int y, int w, int h, int color) {
-        int[][] corners = {{x, y, 1, 1}, {x + w - 1, y, -1, 1}, {x, y + h - 1, 1, -1}, {x + w - 1, y + h - 1, -1, -1}};
-        for (int[] corner : corners) {
-            for (int k = 0; k < 3; k++) {
-                c.fill(corner[0] + k * corner[2], corner[1], corner[0] + k * corner[2] + 1, corner[1] + 1, color);
-                c.fill(corner[0], corner[1] + k * corner[3], corner[0] + 1, corner[1] + k * corner[3] + 1, color);
             }
         }
     }

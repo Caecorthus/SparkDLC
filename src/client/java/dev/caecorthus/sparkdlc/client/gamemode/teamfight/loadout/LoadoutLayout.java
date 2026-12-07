@@ -29,9 +29,7 @@ public final class LoadoutLayout {
     public static final int SCREEN_MARGIN = 4;
     public static final int INNER = 3;
     public static final int TITLE_RULE_Y = 18;
-    public static final int TITLE_ICON_X = 7;
-    public static final int TITLE_ICON_Y = 5;
-    public static final int TITLE_X = 20;
+    public static final int TITLE_X = 8;
     public static final int TITLE_Y = 6;
     public static final int TITLE_RIGHT = 8;
     public static final int FOOTER_RULE_Y = 228;

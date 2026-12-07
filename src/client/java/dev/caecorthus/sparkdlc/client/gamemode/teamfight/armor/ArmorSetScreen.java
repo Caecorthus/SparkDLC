@@ -38,7 +38,7 @@ import java.util.List;
 import java.util.Locale;
 
 import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor.ArmorSetLayout.*;
-import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TacticalPalette.*;
+import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TeamFightPalette.*;
 
 /**
  * Client only. The administrator's armor-set editor ({@code /sparkdlc:teamFight armorSet}), an "armory ledger" in the
@@ -529,17 +529,14 @@ public final class ArmorSetScreen extends Screen {
             // Vanilla's own item tooltip, at full scale and clamped to the window. / 原版物品提示框，按原始比例并限制在窗口内。
             List<Text> lines = new ArrayList<>(Screen.getTooltipFromItem(client, tipStack));
             if (tipExtra != null) {
-                lines.add(Text.empty().append(tipExtra).formatted(Formatting.DARK_AQUA));
+                lines.add(Text.empty().append(tipExtra).formatted(Formatting.GRAY));
             }
             context.drawTooltip(textRenderer, lines, tipStack.getTooltipData(), mouseX, mouseY);
         }
     }
 
     private void renderTitle(DrawContext context) {
-        Text sub = Text.translatable(KEY + "subtitle");
-        int subX = TITLE_RIGHT - textRenderer.getWidth(sub);
-        text(context, sub, subX, TITLE_Y, FAINT);
-        text(context, fit(title, subX - 8 - TITLE_X), TITLE_X, TITLE_Y, TEXT_HI);
+        text(context, fit(title, TITLE_RIGHT - TITLE_X), TITLE_X, TITLE_Y, TEXT_HI);
     }
 
     // ---- set list / 套装列表 ----
@@ -586,7 +583,7 @@ public final class ArmorSetScreen extends Screen {
         boolean selected = index == model.selected();
         boolean invalid = model.problem(index) != NameProblem.NONE;
         ArmorSetPaint.listRow(context, row, selected, hovered, invalid);
-        int indexColor = invalid ? ALERT : selected ? CYAN : FAINT;
+        int indexColor = invalid ? ALERT : selected ? TEXT : FAINT;
         text(context, Text.literal(String.format(Locale.ROOT, "%02d", index + 1)), row.x() + ROW_INDEX_X,
                 row.y() + ROW_NAME_Y, indexColor);
         String raw = model.name(index).strip();
@@ -722,7 +719,7 @@ public final class ArmorSetScreen extends Screen {
                 drawStack(context, stack, well.x() + 2, well.y() + 2);
                 boolean stored = origin == Origin.STORED;
                 centered(context, Text.translatable(KEY + (stored ? "place.stored" : "place.upload")), from, to, tagY,
-                        stored ? FAINT : CYAN);
+                        stored ? FAINT : TEXT_HI);
                 if (hovered && !holding) {
                     tipStack = stack;
                     tipExtra = stored ? Text.translatable(KEY + "place.stored")
@@ -788,7 +785,7 @@ public final class ArmorSetScreen extends Screen {
             if (shown == HINT_LINES - 1) {
                 break;
             }
-            text(context, line, PANE_X, y, model.holding() ? CYAN : MUTED);
+            text(context, line, PANE_X, y, model.holding() ? TEXT_HI : MUTED);
             y += HINT_PITCH;
             shown++;
         }

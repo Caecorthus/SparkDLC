@@ -41,11 +41,11 @@ import java.util.Map;
 import java.util.Optional;
 
 import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.loadout.LoadoutLayout.*;
-import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TacticalPalette.*;
+import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TeamFightPalette.*;
 
 /**
- * Client only. The team fight loadout screen ({@code /sparkdlc:loadOut}), a "tactical briefing sheet" in the team fight
- * blueprint palette. A left rail of four tabs (primary, secondary, gear, armor) sums up the whole kit at a glance; the
+ * Client only. The team fight loadout screen ({@code /sparkdlc:loadOut}), a plain grey sheet ({@code TeamFightPalette}, owner
+ * 2026-12-07: simple, a grey ground). A left rail of four tabs (primary, secondary, gear, armor) sums up the whole kit at a glance; the
  * centre lists what the active tab can hold (guns with type filters, the armor sets) or, for gear, the melee weapons
  * as one radio group (none or one, owner 2026-12-05) above the tool toggles, whose counted items have a 1..max
  * stepper; the right pane details the choice (the gun with its ammunition, a read-only summary of its attachments and
@@ -58,7 +58,7 @@ import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TacticalPalet
  * build falls back to a dashed socket and the id's path. Armor pieces are the administrators' uploaded stacks, drawn
  * as they are (glint included) with the vanilla item tooltip. Geometry is {@link LoadoutLayout}, shapes
  * {@link LoadoutPaint}; all text uses {@code gui.sparkdlc.team_fight.loadout.*}.
- * 仅客户端。团队战配装界面（{@code /sparkdlc:loadOut}），采用团队战蓝图配色的「战术简报单」。左栏四个标签（主武器、副武器、
+ * 仅客户端。团队战配装界面（{@code /sparkdlc:loadOut}），一张朴素的灰色底板（{@code TeamFightPalette}，所有者 2026-12-07：简洁风，灰底）。左栏四个标签（主武器、副武器、
  * 随身装备、护甲）一眼概括整套装备；中间列出当前标签可选的内容（带类型筛选的枪械、护甲套），随身装备页则把近战武器作为一个单选组
  * （不带或一件，所有者 2026-12-05）放在工具开关之上，计数道具带 1..上限 的步进器；右侧展示所选内容的详情（枪械及其弹药、只读配件
  * 摘要与改装按钮、已携带的随身装备、护甲套的各部件）。配件在 TACZ 自己的改装界面中安装（所有者 2026-12-05）：改装按钮把当前配装
@@ -272,10 +272,7 @@ public final class LoadoutScreen extends Screen {
     }
 
     private void renderTitle(DrawContext context) {
-        Text form = Text.translatable(KEY + "form");
-        int formX = PANEL_W - TITLE_RIGHT - textRenderer.getWidth(form);
-        text(context, form, formX, TITLE_Y, FAINT);
-        label(context, title, TITLE_X, TITLE_Y, formX - 8 - TITLE_X, TEXT_HI, true);
+        label(context, title, TITLE_X, TITLE_Y, PANEL_W - TITLE_RIGHT - TITLE_X, TEXT_HI, true);
     }
 
     // ---- rail / 左栏 ----
@@ -286,11 +283,8 @@ public final class LoadoutScreen extends Screen {
             Rect tab = LoadoutLayout.tab(section.ordinal());
             boolean active = model.section() == section;
             LoadoutPaint.tab(context, tab, active, hovered == section.ordinal());
-            Text number = Text.literal(String.format(Locale.ROOT, "%02d", section.ordinal() + 1));
-            int numberX = tab.right() - 5 - textRenderer.getWidth(number);
-            text(context, number, numberX, tab.y() + TAB_LABEL_Y, active ? CYAN_DK : LINE_FAINT);
             label(context, Text.translatable(KEY + "section." + section.id()), tab.x() + TAB_LABEL_X,
-                    tab.y() + TAB_LABEL_Y, numberX - 4 - tab.x() - TAB_LABEL_X, active ? CYAN : MUTED, true);
+                    tab.y() + TAB_LABEL_Y, tab.w() - 5 - TAB_LABEL_X, active ? TEXT_HI : MUTED, true);
             switch (section) {
                 case PRIMARY, SECONDARY -> renderGunTab(context, tab, section);
                 case GEAR -> renderGearTab(context, tab);
@@ -539,7 +533,7 @@ public final class LoadoutScreen extends Screen {
         int line2 = row.y() + ROW_LINE2_Y;
         int mark = chosen ? 10 : 0;
         if (chosen) {
-            LoadoutPaint.check(context, right - 7, line1 + 1, CYAN);
+            LoadoutPaint.check(context, right - 7, line1 + 1, ACCENT);
         }
         int nameColor = chosen ? TEXT_HI : TEXT;
         switch (entry.kind()) {
@@ -722,7 +716,7 @@ public final class LoadoutScreen extends Screen {
         int total = 11 + textRenderer.getWidth(shown);
         int x = refit.x() + (refit.w() - total + 1) / 2;
         boolean off = state == State.OFF;
-        LoadoutPaint.wrench(context, x, refit.y() + (refit.h() - 7) / 2, off ? OFF : CYAN);
+        LoadoutPaint.wrench(context, x, refit.y() + (refit.h() - 7) / 2, off ? OFF : TEXT);
         text(context, shown, x + 11, refit.y() + (refit.h() - 7) / 2, off ? OFF : TEXT_HI);
         Text hint = blocker != null ? blocker : Text.translatable(KEY + "refit.hint");
         label(context, hint, DETAIL_X0, REFIT_HINT_Y, detailWidth(), blocker != null ? WARN : FAINT, true);
@@ -881,8 +875,8 @@ public final class LoadoutScreen extends Screen {
     }
 
     /**
-     * The blueprint tooltip: the first line cut to the panel, every further line wrapped at {@link #TIP_WRAP}.
-     * 蓝图风提示框：首行裁到面板宽度，其余各行按 {@link #TIP_WRAP} 换行。
+     * The tooltip: the first line cut to the panel, every further line wrapped at {@link #TIP_WRAP}.
+     * 提示框：首行裁到面板宽度，其余各行按 {@link #TIP_WRAP} 换行。
      */
     private void renderTooltip(DrawContext context) {
         List<OrderedText> lines = new ArrayList<>();

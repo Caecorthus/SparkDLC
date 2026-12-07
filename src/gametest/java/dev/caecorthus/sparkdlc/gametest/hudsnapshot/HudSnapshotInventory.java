@@ -38,9 +38,9 @@ record HudSnapshotInventory(List<Stack> slots, @Nullable Stack headset, int bala
 
     /**
      * Where the cursor is put; NONE parks it at the top edge, away from every widget; HELMET is the worn helmet's armour
-     * slot, BACKPACK the first backpack slot (27), BODY the chest of the top-left HUD body figure, LEFT_LEG that
+     * slot, BACKPACK the first backpack slot (27), BODY the chest of the body figure beside the equipment slots, LEFT_LEG that
      * figure's left leg, LEFT_FOOT and RIGHT_FOOT its feet.
-     * 光标位置；NONE 停在顶边，远离所有控件；HELMET 为所戴头盔的护甲槽，BACKPACK 为第一个背包格（27），BODY 为左上角 HUD 身体示意图的
+     * 光标位置；NONE 停在顶边，远离所有控件；HELMET 为所戴头盔的护甲槽，BACKPACK 为第一个背包格（27），BODY 为装备槽位旁身体示意图的
      * 胸部，LEFT_LEG 为该示意图的左腿，LEFT_FOOT 与 RIGHT_FOOT 为其双脚。
      */
     enum Hover { NONE, HELMET, BACKPACK, BODY, LEFT_LEG, LEFT_FOOT, RIGHT_FOOT }

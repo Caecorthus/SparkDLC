@@ -10,7 +10,6 @@ import dev.caecorthus.sparkdlc.client.guidebook.ui.decor.DecorLayer;
 import dev.caecorthus.sparkdlc.guidebook.decor.PixelBuffer;
 import dev.caecorthus.sparkdlc.client.gui.OwnerInventoryPresenter;
 import dev.caecorthus.sparkdlc.client.gui.ZoomedDrawContext;
-import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.ponder.PonderSupport;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookCatalog;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookEntry;
@@ -165,16 +164,12 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
     }
 
     private List<Region> obstacles(TextRenderer font) {
-        MinecraftClient client = MinecraftClient.getInstance();
         List<Region> occupied = new ArrayList<>();
-        // The interactive body figure keeps its rectangle; the mood flag, task rows and sanity are pure HUD text
-        // the reader may cover (the user reads the role page over them; they answer no clicks here). Health mode
-        // off reserves nothing at all. 只有可交互的身体示意图保留矩形；心情旗帜、任务行与理智是纯 HUD 文本，
-        // 阅读区可以覆盖（它们不响应点击）。健康模式关闭时左上角不保留任何区域。
-        if (BodyHealthHudRules.visible(client)) {
-            occupied.add(new Region(BodyHealthHudRules.FIGURE_X, BodyHealthHudRules.FIGURE_Y,
-                    BodyHealthHudRules.FIGURE_WIDTH, BodyHealthHudRules.FIGURE_HEIGHT));
-        }
+        // The top-left corner reserves nothing: the mood flag, task rows and sanity are pure HUD text the reader may
+        // cover (the user reads the role page over them; they answer no clicks here), and the interactive body figure
+        // is drawn beside the equipment slots while the inventory is open (since 2026-12-07), as a child widget below.
+        // 左上角不保留任何区域：心情旗帜、任务行与理智是纯 HUD 文本，阅读区可以覆盖（它们不响应点击）；可交互的身体示意图在背包打开时
+        // 画在装备槽位旁（自 2026-12-07 起），作为下方的子控件处理。
         occupied.add(new Region((parent.width - 176) / 2, (parent.height - 32) / 2 - 22, 176, 54));
         for (var child : parent.children()) {
             if (!(child instanceof ClickableWidget widget) || !widget.visible) continue;

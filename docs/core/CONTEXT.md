@@ -596,9 +596,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   with its own code. What the mod adds is display only (slot ids, clicks, packets and purchase indexes stay Wathe's):
   - The second row (slots 27-35) directly above the hotbar: `client/mixin/inventory/LimitedHandledScreenSecondRowMixin`
     lets Wathe draw, hit-test and click it, and `LimitedInventoryScreenSecondRowMixin` builds the two-row frame from
-    slices of Wathe's strip texture, the second row in a blue recolour (`client/inventory/SecondRowTexture`, generated
-    in memory by `SecondRowPalette` from whatever strip the resource packs provide; the divider and the hotbar keep
-    Wathe's gold). Geometry: `client/inventory/LimitedInventorySecondRow`.
+    slices of Wathe's strip texture, both rows in Wathe's own colours (owner 2026-12-07: "把背包的上面一行从蓝色改为相同的颜色";
+    the blue recolour of the second row, generated in memory, was removed). Geometry:
+    `client/inventory/LimitedInventorySecondRow`.
   - Wathe's shop row: `client/mixin/wathe/ShopPageMixin` (priority 900) puts the second-page entries of a split shop
     (the Bandit's, `client/gui/shop/ShopPages`, the page kept across reopening) behind a `ShopPageSwitchWidget`; then
     `ShopRowOverflowMixin` wraps a row wider than the screen into further rows stacking upward (it only moves the
@@ -624,12 +624,15 @@ This glossary describes the runtime contract vocabulary used by code and tests.
     slots 5..8 and 46), always all five for every player (22x94). Look (`LimitedInventoryArmorPanel`, no brass): a
     borderless translucent dark backdrop with its corners cut, each slot a dark square in a 1 px grey outline with the
     slot's own vanilla empty icon, the item drawn through Wathe's own `drawSlot`, vanilla's white slot highlight; a
-    hovered slot becomes Wathe's `focusedSlot`, so the item tooltip and number-key swaps work on it. The panel draws no
-    body figure: the body health stays in the top-left HUD figure (`client/health/BodyHealthHud`, root `CONTEXT.md`
-    Body health), which is drawn under the inventory screen as on the bare HUD; the mixin also adds the figure's
-    32x64 rectangle as a second inactive `LimitedInventoryArmorPanel`, shown while `BodyHealthHudRules.visible` holds
-    (re-read every frame), which repaints the figure above Wathe's dimming background and is an obstacle the info card
-    and the guidebook's collapsed button route around.
+    hovered slot becomes Wathe's `focusedSlot`, so the item tooltip and number-key swaps work on it. The body health
+    figure (`client/health/BodyHealthHud`, root `CONTEXT.md` Body health) moves here while the screen is open (owner
+    2026-12-07: "健康小人…在装备栏左边显示吧"): `BodyHealthHud.render` skips the HUD corner while the gate is open (the
+    corner stays reserved, so the flag and task rows do not move), and the figure's 32x64 rectangle
+    (`LimitedInventoryArmorLayout.Panel.figure`) sits 4 px left of the panel, its top 1 px below the slot column's so
+    the head lines up with the helmet slot, with no backdrop of its own (owner 2026-12-07: "人物血量就不需要黑色底边了"). While
+    `BodyHealthHudRules.visible` holds (re-read every frame) a second inactive `LimitedInventoryArmorPanel` over that
+    rectangle draws the figure and is an obstacle the info card and the guidebook drawer route around; a Touchscreen
+    tap on it stays inside (`Panel.covers`).
     Seams: `client/mixin/inventory/LimitedInventoryArmorSlotsMixin` on `LimitedHandledScreen` caches the gate at
     `init` TAIL (`LimitedInventoryArmorSlots.applies`: Wathe's player inventory on a confirmed SparkDLC server; every
     equipment seam reads it through `LimitedInventoryArmorSlots.Gate`, and `panelOf` recomputes the panel on each call)
@@ -638,14 +641,16 @@ This glossary describes the runtime contract vocabulary used by code and tests.
     inside, turns an eligible shift-click into one vanilla `SWAP` (or `PICKUP` clicks to and from the second row),
     refuses taking a worn piece onto an empty cursor while no shown slot is free, and puts a cursor piece back into its
     empty slot before a close would send it to the hidden main inventory; the server validates every click with the
-    vanilla armour-slot rules and `HeadsetSlot.canInsert`. With the gate open and the HUD figure shown
-    (`BodyHealthHudRules.visible`), the same `render` TAIL lets the HUD figure answer the mouse
-    (`BodyHealthHudRules.partAt`, screen pixels): the part under it is outlined pale yellow
+    vanilla armour-slot rules and `HeadsetSlot.canInsert`. With the gate open and the figure shown
+    (`BodyHealthHudRules.visible`), the same `render` TAIL lets the figure beside the slots answer the mouse
+    (`BodyHealthHudRules.partAt` at `Panel.figure`'s origin): the part under it is outlined pale yellow
     (`BodyHealthHud.paintHovered`) and, with an empty cursor, shows its name, `HP current / max` and the
     `client/health/BodyPartStatusLines` right of the figure, following the mouse up and down
     (`BodyHealthHud.partTooltip`, `BodyHealthHudRules.tooltipMouseX`). With a medical stack on the cursor a left press on
     a figure part is a medical use (`client/health/medical/InventoryMedicalUse`, `MedicalPortraitOverlay`: a light blue
-    progress ring in the one-pixel gap round the part; Medical items row of the root `CONTEXT.md`).
+    progress ring in the one-pixel gap round the part; Medical items row of the root `CONTEXT.md`). The HUD corner is
+    also left empty under the AXMC attachment sheet, which draws the inventory beneath itself
+    (`LimitedInventoryArmorSlots.DrawsInventoryBelow`, `showsGatedInventory`).
     The Medium's 招魂 drawer starts 4 px right of the panel (`MediumHauntDrawer.minLeft`).
 - `round/settlement/SettlementExclusions`: SparkWitch registers
   `sparkdlc:black_raven`, `sparkdlc:stowaway` and

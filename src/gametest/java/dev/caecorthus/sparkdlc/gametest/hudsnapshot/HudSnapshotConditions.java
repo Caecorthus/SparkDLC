@@ -11,10 +11,10 @@ import net.minecraft.registry.entry.RegistryEntry;
 
 /**
  * The body conditions an inventory case of {@code ./gradlew runHudSnapshot} gives the player (listed in the tooltip
- * of the top-left HUD body figure's parts): heavy bleeding on some parts, fractures on some limbs and the input effects. Staged on the server
+ * of the body figure's parts beside the equipment slots): heavy bleeding on some parts, fractures on some limbs and the input effects. Staged on the server
  * through the public condition API ({@link HudSnapshotRound#stageConditions}); pain, tremor and the mirror effects then
  * follow from {@code BodyConditionService}'s own server tick, and the client checks all of it before the picture.
- * {@code ./gradlew runHudSnapshot} 的背包用例给玩家的伤病状态（列在左上角 HUD 身体示意图部位的提示框中）：若干部位重度出血、若干肢体骨折，以及
+ * {@code ./gradlew runHudSnapshot} 的背包用例给玩家的伤病状态（列在装备槽位旁身体示意图部位的提示框中）：若干部位重度出血、若干肢体骨折，以及
  * 输入效果。在服务端经由公开的伤病接口布置（{@link HudSnapshotRound#stageConditions}）；疼痛、战栗与镜像效果随后由
  * {@code BodyConditionService} 自身的服务端 tick 跟进，客户端在拍摄前逐项确认。
  *

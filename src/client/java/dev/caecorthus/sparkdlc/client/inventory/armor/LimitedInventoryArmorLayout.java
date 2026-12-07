@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.inventory.armor;
 
+import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHudLayout;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import org.jetbrains.annotations.Nullable;
@@ -13,12 +14,14 @@ import java.util.List;
  * are the real {@code PlayerScreenHandler} armor slots 5..8 and the headset slot 46; only their on-screen position is
  * ours: the equipment panel ({@link #panel}) left of the inventory block, a column of the five slots (owner
  * 2026-12-05; it replaced the 2026-11-30 brass 装备 block, which itself had replaced the Wathe-bitmap 2x2 armor block
- * and the separate headset cell). The body health shows in the top-left HUD figure ({@code BodyHealthHudRules}),
- * which stays on screen over the inventory.
+ * and the separate headset cell). While the body health figure shows ({@code BodyHealthHudRules#visible}), the screen
+ * draws it left of the slot column ({@link Panel#figure}; owner 2026-12-07: not in the HUD's top-left corner while the
+ * inventory is open, and with no dark backdrop of its own, as on the HUD).
  * Wathe {@code LimitedInventoryScreen} 四个护甲槽与耳机槽（D10、BEAR WP4）的像素布局、槽位编号与 Shift 点击 / 拾取规划；五个槽位
  * 对所有玩家显示。槽位就是原版 {@code PlayerScreenHandler} 的护甲槽 5..8 与 46 号耳机栏位，这里只决定它们在屏幕上的位置：物品栏块
  * 左侧的装备面板（{@link #panel}），即五个槽位组成的一列（所有者 2026-12-05；它取代了 2026-11-30 的黄铜“装备”块，而后者取代了
- * Wathe 贴图的 2x2 护甲块与独立耳机格）。身体血量显示在左上角 HUD 的示意图中（{@code BodyHealthHudRules}），背包打开时它仍在屏幕上。
+ * Wathe 贴图的 2x2 护甲块与独立耳机格）。身体血量示意图显示时（{@code BodyHealthHudRules#visible}），界面把它画在槽位列左侧
+ * （{@link Panel#figure}；所有者 2026-12-07：背包打开时不在 HUD 左上角显示，也不带自己的暗色底，与 HUD 上一样）。
  */
 public final class LimitedInventoryArmorLayout {
     /**
@@ -82,6 +85,16 @@ public final class LimitedInventoryArmorLayout {
     public static final int MIN_TOP = Math.max(16, TopLeftHudLayout.WATHE_FLAG_Y + TopLeftHudLayout.FLAG_HEIGHT);
     /** Panel size: the slot column and {@link #PADDING} round it. / 面板尺寸：槽位列及其四周的 {@link #PADDING}。 */
     public static final int PANEL_WIDTH = PADDING + SLOT + PADDING, PANEL_HEIGHT = PADDING + COLUMN_HEIGHT + PADDING;
+    /**
+     * Between the body figure's rectangle and the panel's left edge, as between the panel and the strip ({@link #GAP}).
+     * 身体示意图矩形与面板左边缘之间，与面板和热栏条之间相同（{@link #GAP}）。
+     */
+    public static final int FIGURE_GAP = GAP;
+    /**
+     * The figure's top below the slot column's top: its head (16 px, drawn 15) is then centred on the helmet slot.
+     * 示意图顶边低于槽位列顶边的距离：其头部（16 像素，绘制 15 像素）因此与头盔槽居中对齐。
+     */
+    public static final int FIGURE_DY = 1;
 
     private LimitedInventoryArmorLayout() {
     }
@@ -103,11 +116,23 @@ public final class LimitedInventoryArmorLayout {
     }
 
     /**
-     * The equipment panel: its bounds, the four armor slot squares (head, chest, legs, feet) and the headset square
-     * ({@link #SLOT} px each; the item is drawn 1 px in).
-     * 装备面板：外框、四个护甲槽方格（头、胸、腿、脚）与耳机槽方格（各 {@link #SLOT} 像素；物品画在向内 1 像素处）。
+     * The equipment panel: its bounds, the four armor slot squares (head, chest, legs, feet), the headset square
+     * ({@link #SLOT} px each; the item is drawn 1 px in) and where the body health figure goes while it shows
+     * ({@code figure}, {@code BodyHealthHudRules.FIGURE_WIDTH} x {@code FIGURE_HEIGHT}, left of {@code bounds}).
+     * {@code bounds} is the slot column alone, the same whether or not the figure shows.
+     * 装备面板：外框、四个护甲槽方格（头、胸、腿、脚）、耳机槽方格（各 {@link #SLOT} 像素；物品画在向内 1 像素处），以及身体血量
+     * 示意图显示时的位置（{@code figure}，{@code BodyHealthHudRules.FIGURE_WIDTH} x {@code FIGURE_HEIGHT}，位于 {@code bounds} 左侧）。
+     * {@code bounds} 只含槽位列，无论示意图是否显示都相同。
      */
-    public record Panel(Rect bounds, List<Rect> armourSlots, Rect headsetSlot) {
+    public record Panel(Rect bounds, List<Rect> armourSlots, Rect headsetSlot, Rect figure) {
+        /**
+         * The point is on the panel, or on the figure when {@code withFigure} (it shows).
+         * 该点在面板上，或在 {@code withFigure}（示意图显示）时在示意图上。
+         */
+        public boolean covers(double px, double py, boolean withFigure) {
+            return bounds.contains(px, py) || withFigure && figure.contains(px, py);
+        }
+
         /** The slot square under the point: 0..3 armor, 4 headset, else -1. / 该点所在槽位方格：0..3 为护甲、4 为耳机，否则 -1。 */
         public int slotIndexAt(double px, double py) {
             for (int index = 0; index < armourSlots.size(); index++) {
@@ -124,11 +149,14 @@ public final class LimitedInventoryArmorLayout {
      * {@code sy}), {@link #PANEL_WIDTH} x {@link #PANEL_HEIGHT}. Its right edge is {@link #GAP} left of {@code sx}; it
      * is centred on the 176x54 inventory block, then kept inside the band from the second row's top
      * ({@link #BAND_TOP_DY}, clear of Wathe's shop row) to above the role head rows ({@link #BAND_BOTTOM_DY}), below
-     * {@link #MIN_TOP} and on screen. The slot column sits {@link #PADDING} in.
+     * {@link #MIN_TOP} and on screen. The slot column sits {@link #PADDING} in. The figure's rectangle is
+     * {@link #FIGURE_GAP} left of the panel, {@link #FIGURE_DY} below the column's top, kept inside the screen margin
+     * (a GUI is at least 320 px wide, which leaves room for it).
      * 在 {@code screenWidth} x {@code screenHeight} 的界面与 Wathe 热栏锚点 ({@code sx}, {@code sy}) 下的装备面板，尺寸为
      * {@link #PANEL_WIDTH} x {@link #PANEL_HEIGHT}。右边缘位于 {@code sx} 左侧 {@link #GAP} 处；先在 176x54 物品栏块上垂直居中，再限制在
      * 从第二行顶边（{@link #BAND_TOP_DY}，避开 Wathe 商店行）到职业头像行上方（{@link #BAND_BOTTOM_DY}）的区间内，并低于
-     * {@link #MIN_TOP}、位于屏幕内。槽位列位于向内 {@link #PADDING} 处。
+     * {@link #MIN_TOP}、位于屏幕内。槽位列位于向内 {@link #PADDING} 处。示意图矩形位于面板左侧 {@link #FIGURE_GAP} 处、槽位列顶边
+     * 以下 {@link #FIGURE_DY} 处，并保持在屏幕边距以内（界面宽度至少 320 像素，足以容纳）。
      */
     public static Panel panel(int screenWidth, int screenHeight, int sx, int sy) {
         int bandTop = Math.max(Math.max(sy + BAND_TOP_DY, MIN_TOP), SCREEN_MARGIN);
@@ -145,7 +173,10 @@ public final class LimitedInventoryArmorLayout {
             armour.add(new Rect(columnX, columnY + index * SLOT, SLOT, SLOT));
         }
         Rect headset = new Rect(columnX, columnY + ARMOR_SLOT_COUNT * SLOT, SLOT, SLOT);
-        return new Panel(new Rect(x, y, PANEL_WIDTH, PANEL_HEIGHT), List.copyOf(armour), headset);
+        int figureX = Math.max(SCREEN_MARGIN, x - FIGURE_GAP - BodyHealthHudRules.FIGURE_WIDTH);
+        Rect figure = new Rect(figureX, columnY + FIGURE_DY, BodyHealthHudRules.FIGURE_WIDTH,
+                BodyHealthHudRules.FIGURE_HEIGHT);
+        return new Panel(new Rect(x, y, PANEL_WIDTH, PANEL_HEIGHT), List.copyOf(armour), headset, figure);
     }
 
     public static boolean isArmorSlotId(int slotId) {

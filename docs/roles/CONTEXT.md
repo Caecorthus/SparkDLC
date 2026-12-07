@@ -5015,9 +5015,9 @@ Current build baseline:
   adapters) and `LimitedInventoryArmorPanel` (the panel as a visible, inactive `ClickableWidget`, and its look); BEAR
   WP4 adds the headset slot (rules below). Its one
   mixin, `client/mixin/inventory/LimitedInventoryArmorSlotsMixin`, has seven seams on Wathe's
-  `LimitedHandledScreen`, each pinned in `watheClientMixinContracts`: `init` TAIL adds the panel widget (and one over
-  the top-left HUD body figure, which repaints it above Wathe's background and keeps the overlays off it),
-  `render` TAIL hands an unset `focusedSlot` to a hovered armor slot (and, while the top-left HUD body figure shows, outlines the part of it under
+  `LimitedHandledScreen`, each pinned in `watheClientMixinContracts`: `init` TAIL adds the panel widget (and one left
+  of it that draws the body health figure there instead of the HUD corner and keeps the overlays off it),
+  `render` TAIL hands an unset `focusedSlot` to a hovered armor slot (and, while the body figure shows, outlines the part of it under
   the mouse and, with an empty cursor, shows that part's tooltip), `getSlotAt` RETURN answers
   armor slots where no hotbar slot hit, `isClickOutsideBounds` RETURN keeps a Touchscreen tap on the
   装备 panel inside, a `@WrapOperation` on the `onMouseClick` call in `mouseClicked` turns an eligible
@@ -5054,7 +5054,8 @@ Current build baseline:
     `X-4`, centred on the 176x54 two-row block and kept between the second row's top and `Y+72` (clear of Wathe's
     shop row and the role head rows), below the top HUD band and the top-left HUD's flag row. The slot column head,
     chest, legs, feet on an 18 px pitch with the headset slot at the bottom sits 2 px inside the 22x94 panel, all five
-    always; the panel draws no body figure (the top-left HUD body figure stays drawn under the inventory). Drawing and hit-testing read the same squares; a square is the item cell plus Wathe's 1 px slot slack.
+    always; while the body health figure shows it is drawn 4 px left of the panel with no backdrop (owner
+    2026-12-07; `Panel.figure`), not in the HUD corner. Drawing and hit-testing read the same squares; a square is the item cell plus Wathe's 1 px slot slack.
     Each is a dark square in a 1 px grey outline; an empty one (no item, no drag preview) shows the slot's own empty
     icon (`Slot.getBackgroundSprite`: vanilla's empty-armour sprites, the headset's `empty_slot_headset`); items,
     durability bars and cooldown sweeps are Wathe's `drawSlot`, translated into the square.

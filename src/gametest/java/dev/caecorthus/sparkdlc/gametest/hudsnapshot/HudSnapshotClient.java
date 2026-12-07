@@ -858,18 +858,20 @@ public final class HudSnapshotClient implements ClientModInitializer {
     }
 
     /**
-     * The middle of {@code part}'s cell on the top-left HUD body figure, in GUI pixels.
-     * 左上角 HUD 身体示意图上 {@code part} 格子的中心（GUI 像素）。
+     * The middle of {@code part}'s cell on the body figure the inventory draws beside its equipment slots, in GUI
+     * pixels.
+     * 背包在装备槽位旁绘制的身体示意图上 {@code part} 格子的中心（GUI 像素）。
      */
-    private static double[] figurePart(BodyPart part) {
-        BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part);
+    private static double[] figurePart(LimitedInventoryScreen screen, BodyPart part) {
+        LimitedInventoryArmorLayout.Rect figure = equipmentOf(screen).figure();
+        BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part, figure.x(), figure.y());
         return new double[] {box.x() + box.width() / 2.0, box.y() + box.height() / 2.0};
     }
 
     /**
-     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, of a part of the HUD body figure, of
+     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, of a part of the body figure, of
      * backpack slot 27, or the top edge of the screen's middle, where nothing of the inventory reacts to it.
-     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心、HUD 身体示意图某部位的中心、背包 27 格中心，或界面顶边正中——背包里没有任何东西会对
+     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心、身体示意图某部位的中心、背包 27 格中心，或界面顶边正中——背包里没有任何东西会对
      * 那里作出反应。
      */
     private static double[] cursorTarget(MinecraftClient client, LimitedInventoryScreen screen,
@@ -880,11 +882,11 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 LimitedInventoryArmorLayout.Rect head = equipmentOf(screen).armourSlots().getFirst();
                 yield new double[] {head.x() + 9.5, head.y() + 9.5};
             }
-            case BODY -> figurePart(BodyPart.CHEST);
+            case BODY -> figurePart(screen, BodyPart.CHEST);
             // The player's left leg is on the viewer's right (BodyHealthHudRules). 玩家的左腿在观者右侧（BodyHealthHudRules）。
-            case LEFT_LEG -> figurePart(BodyPart.LEFT_LEG);
-            case LEFT_FOOT -> figurePart(BodyPart.LEFT_FOOT);
-            case RIGHT_FOOT -> figurePart(BodyPart.RIGHT_FOOT);
+            case LEFT_LEG -> figurePart(screen, BodyPart.LEFT_LEG);
+            case LEFT_FOOT -> figurePart(screen, BodyPart.LEFT_FOOT);
+            case RIGHT_FOOT -> figurePart(screen, BodyPart.RIGHT_FOOT);
             // Backpack slot 27's item sits at (stripX + 8, stripY - 14). 背包 27 格的物品位于 (stripX + 8, stripY - 14)。
             case BACKPACK -> {
                 try {

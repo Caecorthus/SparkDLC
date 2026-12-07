@@ -234,8 +234,8 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 new HudSnapshotCase("inv_hover_slot", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
                         bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.BACKPACK), bear.guiScale,
                         HudSnapshotConditions.NONE),
-                // The HUD body figure under the inventory: a hovered part (the chest) gets its bright outline and HP
-                // tooltip; with the health mode off there is no figure (inv_health_off). 背包下方的 HUD 身体示意图：悬停的部位
+                // The body figure beside the equipment slots: a hovered part (the chest) gets its bright outline and HP
+                // tooltip; with the health mode off there is no figure (inv_health_off). 装备槽位旁的身体示意图：悬停的部位
                 // （胸部）显示高亮轮廓与 HP 提示框；健康模式关闭时没有示意图（inv_health_off）。
                 new HudSnapshotCase("inv_hover_body", civilian.role, civilian.mood, civilian.tasks, civilian.healthMode,
                         civilian.health, civilian.psycho, civilian.inventory.withHover(HudSnapshotInventory.Hover.BODY),

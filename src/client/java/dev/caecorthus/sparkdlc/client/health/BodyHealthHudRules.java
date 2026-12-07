@@ -23,9 +23,11 @@ import org.jetbrains.annotations.Nullable;
  * player facing the viewer: the player's RIGHT arm and leg are on the LEFT of the screen. All rectangles are GUI
  * pixels; cell rectangles are relative to the figure origin ({@link #FIGURE_X}, {@link #FIGURE_Y}). The figure's
  * rectangle is reserved for it while {@link #visible} holds: Wathe's mood flag and task rows are moved out of it by
- * their own feature ({@code client.hud.topleft}), which reads these constants. The figure stays on screen while the
- * in-round inventory screen is open; that screen points at its cells ({@link #partAt}) for the part tooltip and the
- * inventory medical use. Display only: nothing here changes state.
+ * their own feature ({@code client.hud.topleft}), which reads these constants. While the in-round inventory screen is
+ * open the corner stays reserved but empty: that screen draws the figure beside its equipment slots instead (owner
+ * 2026-12-07), at its own origin ({@link #box}, {@link #partAt}), and
+ * points at its cells there for the part tooltip and the inventory medical use. Display only: nothing here changes
+ * state.
  * 身体健康示意图的布局、配色与可见性：对局 HUD 左上角的站立纸娃娃，每个 {@link BodyPart} 一个格子，仿照《Casualties: Unknown》的
  * 健康面板绘制（所有者 2026-12-05）：每格为切去四角的 1 像素白色轮廓内的黑色方块，内部随部位失去血量变红（{@link #fillColor}），
  * 归零部位为灰色（{@link #outlineColor}）；不绘制数字。每格右侧与底部各少画 1 像素（{@link #box}），因此相邻格子之间相隔 1 像素。
@@ -33,8 +35,9 @@ import org.jetbrains.annotations.Nullable;
  * 下方 13 像素的腹部，使腹部看起来略高一些；每条腿分为上方 20 像素的腿与下方 4 像素的脚。这些只是显示上的选择：命中箱
  * （{@code health.hitbox}）仍按 6:4 划分躯干，脚的命中箱在腿中所占的比例也更小。示意图为正视（如同面向观察者的玩家）：玩家的右臂与右腿位于屏幕左侧。所有矩形单位为 GUI 像素；各格矩形
  * 相对于示意图原点（{@link #FIGURE_X}、{@link #FIGURE_Y}）。{@link #visible} 成立时，示意图的矩形保留给它：Wathe 的心情
- * 旗帜与任务行由其自身功能（{@code client.hud.topleft}）读取这些常量后移出该区域。局内背包界面打开时示意图仍显示；该界面按其格子
- * （{@link #partAt}）显示部位提示并进行背包医疗使用。仅用于展示：此处不改变任何状态。
+ * 旗帜与任务行由其自身功能（{@code client.hud.topleft}）读取这些常量后移出该区域。局内背包界面打开时左上角仍保留但不绘制：该界面
+ * 改为把示意图画在装备槽位旁（所有者 2026-12-07），使用其自己的原点（{@link #box}、
+ * {@link #partAt}），并在那里按其格子显示部位提示、进行背包医疗使用。仅用于展示：此处不改变任何状态。
  */
 public final class BodyHealthHudRules {
     /** Figure origin and size on screen. / 示意图在屏幕上的原点与尺寸。 */
@@ -98,11 +101,12 @@ public final class BodyHealthHudRules {
      * and playing-and-alive, no ACTIVE or fade term), so the figure appears and leaves together with the flag that is
      * moved aside for it and the flag never jumps mid-round. Cheapest exits first; the world-wide mode flag is read
      * before any round state. While it holds, the figure is drawn and its rectangle is reserved (the flag row and task
-     * rows move right of it, the inventory screen publishes it as an obstacle and points at its cells).
+     * rows move right of it); the in-round inventory draws it beside its equipment slots instead, publishes that
+     * rectangle as an obstacle and points at its cells there.
      * 仅在已确认的 SparkDLC 服务器上、健康模式开启、本地玩家参与且存活、Wathe 列车 HUD 显示且未按 F1 时为真。回合门槛与
      * Wathe 自身的心情旗帜完全一致（列车 HUD 与参与且存活，不含 ACTIVE 与淡入条件），因此示意图与为它让位的旗帜同时出现、
      * 同时消失，旗帜不会在回合中途跳动。先做开销最小的判断；先读全局模式开关，再读回合状态。它成立时示意图被绘制且其矩形被保留
-     * （旗帜行与任务行移到其右侧，背包界面把它作为障碍发布，并按其格子定位部位）。
+     * （旗帜行与任务行移到其右侧）；局内背包改为把它画在装备槽位旁，把那里的矩形作为障碍发布，并在那里按其格子定位部位。
      */
     public static boolean visible(MinecraftClient client) {
         if (client == null || client.options.hudHidden || !SparkDlcServerConnection.isConfirmedServer()) {
@@ -145,24 +149,29 @@ public final class BodyHealthHudRules {
     }
 
     /**
-     * The rectangle a part is drawn in, on screen: its cell at the figure origin, one pixel short on the right and the
-     * bottom, so neighbouring cells keep a one-pixel gap.
-     * 部位在屏幕上的绘制矩形：其格子置于示意图原点处，右侧与底部各少 1 像素，使相邻格子之间保留 1 像素空隙。
+     * The rectangle a part is drawn in, on screen, for a figure whose origin is ({@code originX}, {@code originY}):
+     * ({@link #FIGURE_X}, {@link #FIGURE_Y}) in the HUD corner, {@code LimitedInventoryArmorLayout.Panel#figure} beside
+     * the in-round inventory's equipment slots. Its cell at that origin, one pixel short on the right and the bottom, so
+     * neighbouring cells keep a one-pixel gap.
+     * 原点为 ({@code originX}, {@code originY}) 的示意图中部位在屏幕上的绘制矩形：HUD 左上角为 ({@link #FIGURE_X}, {@link #FIGURE_Y})，
+     * 局内背包装备槽位旁为 {@code LimitedInventoryArmorLayout.Panel#figure}。其格子置于该原点处，右侧与底部各少 1 像素，使相邻格子之间
+     * 保留 1 像素空隙。
      */
-    public static Cell box(BodyPart part) {
+    public static Cell box(BodyPart part, int originX, int originY) {
         Cell cell = cell(part);
-        return new Cell(FIGURE_X + cell.x(), FIGURE_Y + cell.y(), cell.width() - 1, cell.height() - 1);
+        return new Cell(originX + cell.x(), originY + cell.y(), cell.width() - 1, cell.height() - 1);
     }
 
     /**
-     * The part whose cell holds the screen point, or null (outside the figure). A cell's one-pixel gap counts as its
-     * own, so the figure has no dead pixels between parts. The caller checks {@link #visible}.
-     * 屏幕点所在格子的部位；不在示意图上时为 null。格子的 1 像素空隙也算该格，因此部位之间没有点不到的像素。由调用方检查
-     * {@link #visible}。
+     * The part whose cell holds the screen point on the figure at ({@code originX}, {@code originY}), or null (outside
+     * the figure). A cell's one-pixel gap counts as its own, so the figure has no dead pixels between parts. The caller
+     * checks {@link #visible}.
+     * 原点为 ({@code originX}, {@code originY}) 的示意图上屏幕点所在格子的部位；不在示意图上时为 null。格子的 1 像素空隙也算该格，
+     * 因此部位之间没有点不到的像素。由调用方检查 {@link #visible}。
      */
-    public static @Nullable BodyPart partAt(double screenX, double screenY) {
-        double x = screenX - FIGURE_X;
-        double y = screenY - FIGURE_Y;
+    public static @Nullable BodyPart partAt(double screenX, double screenY, int originX, int originY) {
+        double x = screenX - originX;
+        double y = screenY - originY;
         for (BodyPart part : BodyPart.values()) {
             Cell cell = cell(part);
             if (x >= cell.x() && x < cell.x() + cell.width() && y >= cell.y() && y < cell.y() + cell.height()) {
@@ -173,14 +182,15 @@ public final class BodyHealthHudRules {
     }
 
     /**
-     * The mouse x to hand vanilla's {@code drawTooltip} so that the box of a tooltip about a part starts at
-     * {@link #TOOLTIP_LEFT}, right of the figure (vanilla flips it left only when it would leave the screen); the
-     * caller passes the real mouse y, so the tooltip follows the mouse up and down.
-     * 传给原版 {@code drawTooltip} 的鼠标 x，使关于部位的提示框框体从 {@link #TOOLTIP_LEFT} 开始、位于示意图右侧（原版只在超出屏幕时
-     * 把它翻到左侧）；调用方传入真实的鼠标 y，提示框随鼠标上下移动。
+     * The mouse x to hand vanilla's {@code drawTooltip} so that the box of a tooltip about a part of a figure drawn at
+     * {@code originX} starts one pixel right of the figure's rectangle (at {@link #TOOLTIP_LEFT} for the HUD corner;
+     * vanilla flips it left only when it would leave the screen); the caller passes the real mouse y, so the tooltip
+     * follows the mouse up and down.
+     * 传给原版 {@code drawTooltip} 的鼠标 x，使关于画在 {@code originX} 处的示意图部位的提示框框体从示意图矩形右侧 1 像素处开始
+     * （HUD 左上角时即 {@link #TOOLTIP_LEFT}；原版只在超出屏幕时把它翻到左侧）；调用方传入真实的鼠标 y，提示框随鼠标上下移动。
      */
-    public static int tooltipMouseX() {
-        return TOOLTIP_LEFT + TOOLTIP_FRAME - TOOLTIP_SHIFT;
+    public static int tooltipMouseX(int originX) {
+        return originX + TOOLTIP_LEFT - FIGURE_X + TOOLTIP_FRAME - TOOLTIP_SHIFT;
     }
 
     /** White while the part lives, grey once destroyed. / 部位存活时为白色，归零后为灰色。 */

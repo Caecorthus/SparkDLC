@@ -535,6 +535,7 @@ final class HudSnapshotRound {
                 MOOD.setFloat(mood, 1.0f);
                 return;
             }
+            float previous = pinnedMood;
             if (!Float.isNaN(pinnedMood)) {
                 float drained = pinnedMood - MOOD.getFloat(mood);
                 if (drained >= 0.0f && drained < 0.01f) {
@@ -544,6 +545,13 @@ final class HudSnapshotRound {
             float target = heldMood(snapshotCase);
             pinnedMood = target + drainPerTick;
             MOOD.setFloat(mood, pinnedMood);
+            // A mood that does not drain in spite of its tasks (Noa's lock) changes nothing in Wathe's tick, so the
+            // tick syncs nothing: once the measured drain drops to 0, the corrected pin is sent here.
+            // 尽管有任务却不流失的心情（诺亚的锁定）在 Wathe 的 tick 中没有变化，因此该 tick 不会同步：测得的流失量降为 0 后，
+            // 修正后的 pin 值在这里发出。
+            if (drainPerTick == 0.0f && pinnedMood != previous && !Float.isNaN(previous)) {
+                mood.sync();
+            }
         } catch (IllegalAccessException exception) {
             throw new IllegalStateException(exception);
         }

@@ -224,6 +224,47 @@ The role card's and the trait card's call into the guidebook's `GuidebookDecorAp
 `GuidebookCardDecor`) at two points of their card draw; a failure disables that card's decoration for the session.
 _Avoid_: dependency, mixin
 
+**Page source** ("查看源码"):
+The source code behind a guidebook page, read in the game: the full guide ends an article with a "查看源码" button when
+`client.guidebook.source.GuidebookSources.has(entry id)`. The files come from one generated client resource,
+`assets/sparkdlc/guidebook_source/sources.zip` (`index.json` + `files/<origin>/<path>`; a zip because a resource id
+cannot hold an upper-case Java file name), packed at build time by `bundleGuidebookSource`
+(`gradle/guidebook-source.gradle`) and never committed. The resource reload only remembers the resource; the zip is
+read on first use and one file is unpacked when first shown; a missing or broken zip means no page has source, never a
+crash. Pure model in `guidebook.source`: `SourceIndex`, `SourceArchive` (random access to the zip in memory) and
+`JavaHighlighter`, a hand-written lexer that colours by spelling and never throws.
+To add a page's source: add rows `entry id <TAB> origin <TAB> path or glob` to `tools/guidebook-source/map.tsv`
+(format at its top; origin `sparkdlc` for this repository, `wathe` / `noellesroles` for a file kept under
+`tools/guidebook-source/upstream/<origin>/` with the upstream licence and a `SOURCE.json` whose version is the pinned
+one), then `./gradlew build verifyGuidebookSource`.
+The button is appended by `GuidebookScreen` (the typesetter's `sourceLabel`; ornament kind `SOURCE`, the demo button's
+strip with a `</>` plate), after the last block and above the tailpiece; never on the credits page, and not in the
+inventory drawer. Clicking it turns the reader pane into the **source view**: same frame and band (band text
+"title › File.java"), a dark editor panel where the paper is, no watermark, plate, seal or ribbon. State and input are
+`client.guidebook.source.SourceView`, drawing is `client.guidebook.ui.SourcePainter`, geometry and the character grid
+are the pure `guidebook.source.SourceViewLayout` / `SourceGrid`. The view is never persisted: a reopened guide shows
+the article, and leaving the view restores the article's scroll.
+- File strip: "返回正文", the file tab (click for a drop-down list of every file, scrolling when long), "n / m",
+  previous / next. An upstream file shows its origin's name beside the file name and in the list, and its tab
+  underline takes the origin colour; on a narrow strip the back label, then the count, then the name's tail are given
+  up, in that order.
+- Code: line numbers, no wrapping, colours per `SourceTokenKind` (Darcula-like). The font is the built-in
+  `minecraft:uniform` (GNU Unifont, covers CJK), each character drawn alone and centred on a 4 x 9 px cell, two cells
+  for a wide glyph: the game's fonts are proportional, so a line drawn as one string would not keep its columns.
+  A file is highlighted and laid on its grid when first shown and kept for the life of the screen; only visible lines
+  and columns are drawn. A file whose text is missing shows one muted line.
+- Status line: origin name and version, licence, path (leading folders dropped first when it does not fit).
+- Input: wheel scrolls lines, Shift + wheel or a horizontal wheel scrolls columns, the vertical thumb drags;
+  Page Up / Page Down / Home / End; Left / Right or `[` / `]` switch file. Escape closes the file list, then leaves the
+  view, and only then (pressed again) closes the guide; the guide and inventory keys keep their meaning. Choosing an
+  entry in the directory leaves the view for that entry's article.
+_Avoid_: authoring the button in the page JSON, committing the zip, a row for an entry id no page has, drawing a code line as one string
+
+**Source origin**:
+Where a bundled file comes from, shown beside it with version, repository and licence: `sparkdlc` (this mod, the
+project version) or a pinned upstream snapshot.
+_Avoid_: mod id, namespace
+
 **Hidden achievement**:
 A local achievement that is invisible until earned: no icon, title, placeholder, count or progress before that.
 Its id is stored in players' saves and must never change once released.

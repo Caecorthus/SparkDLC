@@ -89,10 +89,12 @@ public final class GuidebookDecorator implements AutoCloseable {
      * @param bandTextWidth width of the crumb or running head drawn at x + 7 / 路径或页眉宽度
      * @param sourceWidth   width of the source label, 0 for none / 来源宽度
      * @param leftEdge      right edge of whatever sits left of the reader (directory, or screen margin) / 左侧邻居的右缘
+     * @param ribbon        the bookmark hangs down the paper margin; off while the source view covers the paper
+     *                      / 书签垂在纸页边距上；源码视图盖住纸张时关闭
      */
     public record ReaderOverlaySpec(Region reader, ReaderPainter.Sheet sheet, DecorSet set, long seed,
                                     List<Region> zones, int bandTextWidth, int sourceWidth, int leftEdge, int density,
-                                    boolean foliage) {
+                                    boolean foliage, boolean ribbon) {
     }
 
     /** Everything the directory overlay depends on; also its cache key. 目录覆盖层的全部输入，同时作为缓存键。 */
@@ -368,9 +370,13 @@ public final class GuidebookDecorator implements AutoCloseable {
             DecorSet set = spec.set();
             int colour = DecorPalette.opaque(set.colour());
             ReaderPainter.Sheet sheet = spec.sheet();
+            // The length is always drawn from the seed, so the rest of the overlay is the same with or without it.
+            // 长度总是从种子取出，因此有无丝带时覆盖层的其余部分完全相同。
             int ribbonEnd = reader.y() + 21 + Math.round(reader.height() * 0.42f) + rand.nextInt(10);
-            Ornaments.ribbon(sink, sheet.x() + 3, reader.y() + 21, Math.min(ribbonEnd, sheet.bottom() - 12),
-                    DecorPalette.mix(colour, DecorPalette.INK, 0.3));
+            if (spec.ribbon()) {
+                Ornaments.ribbon(sink, sheet.x() + 3, reader.y() + 21, Math.min(ribbonEnd, sheet.bottom() - 12),
+                        DecorPalette.mix(colour, DecorPalette.INK, 0.3));
+            }
             if (density >= 1) {
                 List<Region> forbidden = new ArrayList<>(spec.zones());
                 forbidden.add(DecorZones.panelInterior(reader));

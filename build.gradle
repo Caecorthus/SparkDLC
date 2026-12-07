@@ -315,6 +315,10 @@ processResources {
     }
 }
 
+// The source code behind guidebook pages, packed into one client resource (see the script).
+// 指南页面背后的源码，打包为一个客户端资源（见该脚本）。
+apply from: file("gradle/guidebook-source.gradle")
+
 def noticeFiles = {
     from("LICENSE") {
         into "META-INF"
@@ -389,7 +393,8 @@ def verifyScripts = [
         "black-raven"       : ["verifyBlackRavenSeams"],
         "entity-render"     : ["verifyEntityRenderProtocol"],
         "assets"            : ["verifySoundAssets", "verifyEventSoundCoverage"],
-        "damage-parity"     : ["verifyDamageModeParity"]
+        "damage-parity"     : ["verifyDamageModeParity"],
+        "guidebook-source"  : ["verifyGuidebookSource"]
 ]
 verifyScripts.keySet().each { script ->
     apply from: file("gradle/verify/${script}.gradle")

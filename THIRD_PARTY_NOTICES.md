@@ -159,3 +159,14 @@ Wathe source and license reference:
 https://github.com/XruiDD/TrainMurderMystery
 
 The selected visual assets remain subject to their original copyright.
+
+## NoellesRoles source shown in the guidebook
+
+The guidebook's "查看源码" (view source) option shows unmodified NoellesRoles source files next to SparkDLC's own.
+They are copied verbatim from [XruiDD/NoellesRoles](https://github.com/XruiDD/NoellesRoles) commit
+`b58fa5fa749c349171efa8b87bce8216c9ca1020` (version 1.7.6-h1.5.6-spark), kept at
+`tools/guidebook-source/upstream/noellesroles/` and packaged inside
+`assets/sparkdlc/guidebook_source/sources.zip`. These files remain under LGPL-3.0-or-later; the upstream
+`LICENSE.txt` is kept beside them and packaged in the same archive under `licenses/noellesroles/`.
+
+Wathe's source is All Rights Reserved and is not included.

@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.client.guidebook;
 
 import dev.caecorthus.sparkdlc.client.guidebook.render.GuidebookContentRenderer;
+import dev.caecorthus.sparkdlc.client.guidebook.source.GuidebookSources;
+import dev.caecorthus.sparkdlc.client.guidebook.source.SourceView;
 import dev.caecorthus.sparkdlc.client.guidebook.ui.DirectoryPainter;
 import dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPaint;
 import dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette;
@@ -25,6 +27,7 @@ import dev.caecorthus.sparkdlc.guidebook.content.GuidebookBlockType;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookPage;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookRun;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookTone;
+import dev.caecorthus.sparkdlc.guidebook.source.SourceFile;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen.StoreItemWidget;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -111,6 +114,19 @@ public final class GuidebookScreen extends Screen {
     private Text runningSection;
     private OrderedText runningSectionText;
 
+    // ---- source view ("查看源码"); never persisted, so a reopened guide shows the article
+    // ---- 源码视图（“查看源码”）；不持久化，重新打开指南时显示正文
+    private SourceView sourceView;
+    private boolean sourceOpen;
+    private Text sourceButtonTip;
+    private String articleTitle = "";
+    private String articleSource;
+    private int articleGem;
+    /** Band of the source view ("title › File.java"), refitted when the file or the reader changes.
+     * 源码视图的标题带（“标题 › File.java”），文件或阅读器变化时重新排版。 */
+    private ReaderPainter.Band sourceBand;
+    private int sourceBandFile = -1;
+
     // ---- chrome text, resolved once per init / 界面文字，每次初始化解析一次
     private String titleFull = "";
     private String titleShort = "";
@@ -121,6 +137,8 @@ public final class GuidebookScreen extends Screen {
     private String searchLabel = "";
     private String markedLabel = "";
     private String sourceFormat = "%s";
+    private String sourceButtonLabel = "";
+    private String sourceButtonTipFormat = "%s";
     private OrderedText creditsLabel = OrderedText.EMPTY;
     private int creditsWidth;
     private OrderedText noResultsLabel = OrderedText.EMPTY;
@@ -152,6 +170,7 @@ public final class GuidebookScreen extends Screen {
     private int articleScroll;
     private boolean draggingDirectory;
     private boolean draggingArticle;
+    private boolean draggingSource;
     private boolean directoryExpanded;
 
     public GuidebookScreen(Screen parent) {
@@ -174,6 +193,12 @@ public final class GuidebookScreen extends Screen {
         GuidebookCatalog previousCatalog = catalog;
         catalog = GuidebookResources.catalog(client);
         chineseTranslations = GuidebookResources.chineseTranslations(client);
+        if (sourceView == null) {
+            sourceView = new SourceView(textRenderer, this::chineseString);
+        } else if (catalog != previousCatalog) {
+            // The reload that brought a new catalog also replaced the source bundle. 带来新目录的资源重载也替换了源码包。
+            sourceView.forget();
+        }
         if (!initialized) {
             expandedNodes.addAll(session.expandedNodeIds());
             directoryScroll = session.leftScroll();
@@ -262,6 +287,8 @@ public final class GuidebookScreen extends Screen {
         searchLabel = chineseString("guidebook.sparkdlc.search");
         markedLabel = chineseString("guidebook.sparkdlc.marked");
         sourceFormat = chineseString("guidebook.sparkdlc.source");
+        sourceButtonLabel = chineseString("guidebook.sparkdlc.source.view");
+        sourceButtonTipFormat = chineseString("guidebook.sparkdlc.source.tip");
         String credits = chineseString("guidebook.sparkdlc.credits");
         creditsLabel = plain(credits);
         creditsWidth = textRenderer.getWidth(credits);
@@ -309,6 +336,7 @@ public final class GuidebookScreen extends Screen {
         folded = foldedNow;
         draggingDirectory = false;
         draggingArticle = false;
+        draggingSource = false;
         refreshRows();
         refreshArticle();
         return true;
@@ -540,6 +568,9 @@ public final class GuidebookScreen extends Screen {
             pageHeader = null;
             readerBand = null;
             sourceTooltip = null;
+            sourceOpen = false;
+            sourceButtonTip = null;
+            sourceBand = null;
             return;
         }
         String title;
@@ -575,8 +606,20 @@ public final class GuidebookScreen extends Screen {
                 keys.forEach(key -> blocks.add(paragraph(key)));
             }
         }
+        // The credits page has no source; an entry has some when the bundle maps files to it.
+        // 鸣谢页没有源码；条目是否有源码取决于源码包是否为它登记了文件。
+        List<SourceFile> sources = creditsOpen ? List.of() : GuidebookSources.files(selectedEntry.id());
+        sourceView.files(sources);
+        sourceOpen &= !sources.isEmpty();
+        sourceButtonTip = sources.isEmpty() ? null
+                : Text.literal(sourceButtonTipFormat.formatted(sources.size()));
+        articleTitle = title;
+        articleSource = source;
+        articleGem = gem;
+        sourceBand = null;
         content = GuidebookContentRenderer.layout(new GuidebookPage(blocks), textRenderer,
-                sheet.measure(), this::chineseString, PonderSupport::canPlay);
+                sheet.measure(), this::chineseString, PonderSupport::canPlay,
+                sources.isEmpty() ? null : sourceButtonLabel);
         pageHeader = ReaderPainter.PageHeader.fit(textRenderer, title, gem, marked, markedLabel, sheet.measure());
         readerBand = ReaderPainter.Band.fit(textRenderer, reader, crumb, source, title, gem);
         sourceTooltip = source == null ? null : Text.literal(sourceFormat.formatted(source));
@@ -701,8 +744,10 @@ public final class GuidebookScreen extends Screen {
             boolean article = isArticleOpen();
             DecorSet set = article ? pageSet : ownerSet();
             long seed = article ? pageSeed : DecorRandom.ownerSeed("frontispiece", session.roundSeed());
-            ReaderPainter.Band band = article ? readerBand : emptyBand;
-            int bandText = bandTextWidth(band, article && articleScroll > ReaderPainter.runningHeadScroll(plateShown()));
+            boolean code = sourceOpen && sourceBand != null;
+            ReaderPainter.Band band = code ? sourceBand : article ? readerBand : emptyBand;
+            int bandText = bandTextWidth(band, article && !code
+                    && articleScroll > ReaderPainter.runningHeadScroll(plateShown()));
             int sourceWidth = band != null && band.source() != null ? band.sourceWidth() : 0;
             List<Region> readerZones = new ArrayList<>(zones);
             readerZones.addAll(DecorZones.reader(reader, sheet.textLeft(), sheet.textRight(), sheet.y(),
@@ -710,11 +755,15 @@ public final class GuidebookScreen extends Screen {
             if (directoryShown) {
                 readerZones.add(DecorZones.panelInterior(nav));
             }
+            if (code) {
+                // Nothing grows onto the code panel, margins included. 代码面板（含边距）上不长任何点缀。
+                readerZones.add(sheetArea());
+            }
             debug.addAll(DecorZones.reader(reader, sheet.textLeft(), sheet.textRight(), sheet.y(), sheet.bottom(),
                     sheet.right(), bandText, sourceWidth));
             int leftEdge = directoryShown ? nav.right() : reader.x() - 8;
             decorator.drawReaderOverlay(context, new GuidebookDecorator.ReaderOverlaySpec(reader, sheet, set, seed,
-                    readerZones, bandText, sourceWidth, leftEdge, density, foliage));
+                    readerZones, bandText, sourceWidth, leftEdge, density, foliage, !code));
         }
         if (DecorSettings.debugZones()) {
             GuidebookDecorator.drawDebugZones(context, debug);
@@ -837,6 +886,9 @@ public final class GuidebookScreen extends Screen {
             }
             return closeHover ? new Tip(List.of(backTip), -1) : null;
         }
+        if (sourceOpen) {
+            return renderSource(context, mouseX, mouseY, closeHover);
+        }
         boolean plate = plateShown();
         boolean running = articleScroll > ReaderPainter.runningHeadScroll(plate);
         Text section = ReaderPainter.currentSection(content, articleScroll, plate);
@@ -846,6 +898,7 @@ public final class GuidebookScreen extends Screen {
         }
         boolean thumbHot = draggingArticle || sheet.scrollHit().contains(mouseX, mouseY);
         GuidebookContentRenderer.Demo demo = demoAt(mouseX, mouseY);
+        boolean sourceHover = sourceButtonAt(mouseX, mouseY);
         OrderedText head = runningSectionText;
         // Frame and band, then the paper layers (watermark, scrolled plate), then the content: the layers are
         // textured quads between two fill-and-text batches, under the text by draw order alone.
@@ -862,7 +915,7 @@ public final class GuidebookScreen extends Screen {
             decorator.drawPagePlate(context, sheet, pageSet, pageSeed, articleScroll);
             decorator.drawEndSeal(context, sheet, pageSet, ReaderPainter.bodyEnd(content, plate), articleScroll);
             context.draw(() -> ReaderPainter.content(context, textRenderer, sheet, pageHeader, content,
-                    articleScroll, thumbHot, plate, demo));
+                    articleScroll, thumbHot, plate, demo, sourceHover));
         }
         if (closeHover) {
             return new Tip(List.of(backTip), -1);
@@ -870,10 +923,55 @@ public final class GuidebookScreen extends Screen {
         if (demo != null) {
             return new Tip(List.of(demoTip, demoNote), -1);
         }
+        if (sourceHover) {
+            return new Tip(List.of(sourceButtonTip), -1);
+        }
         if (sourceTooltip != null && readerBand.sourceHit(reader).contains(mouseX, mouseY)) {
             return new Tip(List.of(sourceTooltip), -1);
         }
         return null;
+    }
+
+    /**
+     * The reader pane as the source view: the same frame and band (entry title and file name), and the code panel
+     * where the paper is; no watermark, plate or seal under it.
+     * 作为源码视图的正文栏：外框与标题带不变（显示条目标题与文件名），纸张位置换成代码面板；其下不画暗纹、扉画与火漆。
+     */
+    private Tip renderSource(DrawContext context, int mouseX, int mouseY, boolean closeHover) {
+        if (sourceBand == null || sourceBandFile != sourceView.fileIndex()) {
+            sourceBandFile = sourceView.fileIndex();
+            sourceBand = ReaderPainter.Band.fit(textRenderer, reader, articleTitle + " \u203A " + sourceView.fileName(),
+                    articleSource, articleTitle, articleGem);
+        }
+        ReaderPainter.Band band = sourceBand;
+        context.draw(() -> {
+            ReaderPainter.frame(context, reader, DecorSettings.enabled());
+            ReaderPainter.band(context, textRenderer, reader, band, false, null, closeHover, DecorSettings.enabled());
+        });
+        Text tip = sheet.width() > 0 && sheet.height() > 0
+                ? sourceView.render(context, sheetArea(), mouseX, mouseY) : null;
+        if (closeHover) {
+            return new Tip(List.of(backTip), -1);
+        }
+        if (tip != null) {
+            return new Tip(List.of(tip), -1);
+        }
+        if (sourceTooltip != null && band.sourceHit(reader).contains(mouseX, mouseY)) {
+            return new Tip(List.of(sourceTooltip), -1);
+        }
+        return null;
+    }
+
+    /** The sheet rectangle the source view fills. 源码视图占据的纸张矩形。 */
+    private Region sheetArea() {
+        return new Region(sheet.x(), sheet.y(), sheet.width(), sheet.height());
+    }
+
+    /** Leave the source view for the article, whose scroll was never touched. 退出源码视图回到正文；正文的滚动位置始终未动。 */
+    private void leaveSource() {
+        sourceOpen = false;
+        draggingSource = false;
+        sourceView.closePicker();
     }
 
     /** Observations only arrive during a round; re-lay rows and the chip when they change.
@@ -980,6 +1078,7 @@ public final class GuidebookScreen extends Screen {
             }
             if (DirectoryPainter.creditsZone(nav, foldable()).contains(mouseX, mouseY)) {
                 creditsOpen = true;
+                sourceOpen = false;
                 articleScroll = 0;
                 if (!updateInventoryLayout()) {
                     refreshArticle();
@@ -988,6 +1087,20 @@ public final class GuidebookScreen extends Screen {
             }
         }
         treeFocused = false;
+        if (sourceOpen) {
+            switch (sourceView.mouseClicked(sheetArea(), mouseX, mouseY)) {
+                case BACK -> leaveSource();
+                case HANDLED -> draggingSource = true;
+                case OUTSIDE -> {
+                }
+            }
+            return true;
+        }
+        if (sourceButtonAt(mouseX, mouseY)) {
+            sourceView.reset();
+            sourceOpen = true;
+            return true;
+        }
         GuidebookContentRenderer.Demo demo = demoAt(mouseX, mouseY);
         if (demo != null) {
             PonderSupport.play(demo.target(), client.currentScreen);
@@ -1031,6 +1144,8 @@ public final class GuidebookScreen extends Screen {
             selectedEntry = node.entry();
             selectedGroup = groupOf(node.key());
             creditsOpen = false;
+            // Choosing an entry in the directory always shows its article. 在目录里选择条目总是显示它的正文。
+            sourceOpen = false;
             articleScroll = 0;
             session.rememberSelection(selectedEntry.tab(), selectedEntry.id());
             if (!updateInventoryLayout()) {
@@ -1052,6 +1167,8 @@ public final class GuidebookScreen extends Screen {
         int amount = (int) Math.round(-vertical * WHEEL_STEP);
         if (directoryVisible() && nav.contains(mouseX, mouseY)) {
             directoryScroll = MathHelper.clamp(directoryScroll + amount, 0, maxDirectoryScroll());
+        } else if (sourceOpen && reader.contains(mouseX, mouseY)) {
+            sourceView.mouseScrolled(sheetArea(), mouseX, mouseY, horizontal, vertical, hasShiftDown());
         } else if (isArticleOpen() && reader.contains(mouseX, mouseY)) {
             articleScroll = MathHelper.clamp(articleScroll + amount, 0, maxArticleScroll());
         }
@@ -1061,6 +1178,10 @@ public final class GuidebookScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (button == 0 && draggingSource) {
+            sourceView.mouseDragged(sheetArea(), mouseY);
+            return true;
+        }
         if (button == 0 && (draggingDirectory || draggingArticle)) {
             dragScroll(mouseY);
             return true;
@@ -1087,9 +1208,11 @@ public final class GuidebookScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        boolean dragging = draggingDirectory || draggingArticle;
+        boolean dragging = draggingDirectory || draggingArticle || draggingSource;
         draggingDirectory = false;
         draggingArticle = false;
+        draggingSource = false;
+        sourceView.mouseReleased();
         return dragging || isModal();
     }
 
@@ -1105,6 +1228,20 @@ public final class GuidebookScreen extends Screen {
                 searchField.keyPressed(key, scanCode, modifiers);
             }
             return true;
+        }
+        if (sourceOpen) {
+            // Escape leaves the source view first (its file list before that) and never closes the guide from here;
+            // the inventory and guide keys below keep their meaning.
+            // Escape 先退出源码视图（文件列表打开时先关列表），此时不会关闭指南；下面的背包键与指南键含义不变。
+            if (key == GLFW.GLFW_KEY_ESCAPE) {
+                if (!sourceView.closePicker()) {
+                    leaveSource();
+                }
+                return true;
+            }
+            if (sourceView.keyPressed(sheetArea(), key)) {
+                return true;
+            }
         }
         if (!embedded && (key == GLFW.GLFW_KEY_ESCAPE || client.options.inventoryKey.matchesKey(key, scanCode)
                 || GuidebookKeybind.matches(key, scanCode))) {
@@ -1249,6 +1386,7 @@ public final class GuidebookScreen extends Screen {
         selectedEntry = null;
         selectedGroup = null;
         creditsOpen = false;
+        sourceOpen = false;
         directoryExpanded = false;
         articleScroll = 0;
         treeFocused = false;
@@ -1316,6 +1454,16 @@ public final class GuidebookScreen extends Screen {
         }
         int bodyTop = sheet.viewport().y() - articleScroll + ReaderPainter.headerHeight(plateShown());
         return content.demoAt((int) Math.floor(mouseY) - bodyTop);
+    }
+
+    /** Whether the pointer is on the "查看源码" button that closes the article. 指针是否位于正文末尾的“查看源码”按钮上。 */
+    private boolean sourceButtonAt(double mouseX, double mouseY) {
+        if (sourceOpen || content.sourceButtonY() < 0 || !sheet.viewport().contains(mouseX, mouseY)
+                || mouseX < sheet.textLeft() || mouseX >= sheet.textRight()) {
+            return false;
+        }
+        int bodyTop = sheet.viewport().y() - articleScroll + ReaderPainter.headerHeight(plateShown());
+        return content.sourceButtonAt((int) Math.floor(mouseY) - bodyTop);
     }
 
     private boolean isMarked(GuidebookEntry entry) {

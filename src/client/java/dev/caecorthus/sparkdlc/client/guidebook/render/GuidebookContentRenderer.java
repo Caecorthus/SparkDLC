@@ -70,6 +70,8 @@ public final class GuidebookContentRenderer {
     public static final int DEMO_HEIGHT = 20;
     /** Label start inside a demo button, right of the play disc. 演示按钮内文字起点（播放圆标右侧）。 */
     public static final int DEMO_LABEL_X = 24;
+    /** Label start inside the "查看源码" button, right of its wider mark plate. “查看源码”按钮内文字起点（较宽的标记底板右侧）。 */
+    public static final int SOURCE_LABEL_X = 25;
     private static final int DEMO_GAP = 8;
     private static final Pattern EMPHASIS = Pattern.compile("【[^】]*】|\\d+ ?金币");
     /** Preferred split points for a balanced two-line epigraph. 两行引言优先的断点。 */
@@ -96,12 +98,29 @@ public final class GuidebookContentRenderer {
             Function<String, String> translationResolver,
             Predicate<String> demoPlayable
     ) {
+        return layout(page, textRenderer, width, translationResolver, demoPlayable, null);
+    }
+
+    /**
+     * @param sourceLabel label of the "查看源码" button that closes the article, or null for none. The button is the
+     *                    screen's, never a block of the page: it follows the last block, above the tailpiece.
+     *                    / 正文末尾“查看源码”按钮的文字，null 表示没有。按钮由界面追加，不是页面内容块：位于最后一个内容块之后、
+     *                    尾花之上。
+     */
+    public static Layout layout(
+            GuidebookPage page,
+            TextRenderer textRenderer,
+            int width,
+            Function<String, String> translationResolver,
+            Predicate<String> demoPlayable,
+            @Nullable String sourceLabel
+    ) {
         // Widths are cached per (code point, style) for this layout only; a resource reload rebuilds the article.
         // 字宽按（码点，样式）缓存，仅在本次排版内有效；资源重载会重新排版。
         Map<Cell, Integer> widths = new HashMap<>();
         return typeset(page, cell -> widths.computeIfAbsent(cell,
                 key -> textRenderer.getWidth(OrderedText.styled(key.codePoint(), key.style()))), width, translationResolver,
-                demoPlayable);
+                demoPlayable, sourceLabel);
     }
 
     /** Font-free core (tests pass a fake width): {@code advance} measures one cell. 无字体的核心排版，测试可传入假字宽。 */
@@ -121,9 +140,23 @@ public final class GuidebookContentRenderer {
             Function<String, String> translationResolver,
             Predicate<String> demoPlayable
     ) {
+        return typeset(page, advance, width, translationResolver, demoPlayable, null);
+    }
+
+    static Layout typeset(
+            GuidebookPage page,
+            ToIntFunction<Cell> advance,
+            int width,
+            Function<String, String> translationResolver,
+            Predicate<String> demoPlayable,
+            @Nullable String sourceLabel
+    ) {
         Typesetter typesetter = new Typesetter(advance, width, translationResolver, demoPlayable);
         for (GuidebookBlock block : page.blocks()) {
             typesetter.block(block);
+        }
+        if (sourceLabel != null) {
+            typesetter.sourceButton(sourceLabel);
         }
         return typesetter.finish();
     }
@@ -190,6 +223,7 @@ public final class GuidebookContentRenderer {
         private final Predicate<String> demoPlayable;
         private int y;
         private boolean first = true;
+        private int sourceButtonY = -1;
 
         Typesetter(ToIntFunction<Cell> advance, int width, Function<String, String> resolver,
                    Predicate<String> demoPlayable) {
@@ -245,6 +279,20 @@ public final class GuidebookContentRenderer {
             lines.add(new RenderedLine(CjkLineBreaker.toOrderedText(label), DEMO_LABEL_X, y + (DEMO_HEIGHT - 8) / 2));
             demos.add(new Demo(block.target(), y, DEMO_HEIGHT));
             y += DEMO_HEIGHT + DEMO_GAP / 2;
+        }
+
+        /** The closing "查看源码" button: a demo-style row with its own mark. 末尾的“查看源码”按钮：与演示按钮同款，标记不同。 */
+        void sourceButton(String label) {
+            if (y > 0) {
+                y += DEMO_GAP + 2;
+            }
+            List<Cell> cells = CjkLineBreaker.normalise(CjkLineBreaker.cells(label, ink(INK)), true);
+            List<List<Cell>> wrapped = CjkLineBreaker.wrap(cells, width - SOURCE_LABEL_X - 6, advance);
+            ornaments.add(new Ornament(Ornament.Kind.SOURCE, 0, y, width, DEMO_HEIGHT, BRASS_LO, Text.literal(label)));
+            lines.add(new RenderedLine(CjkLineBreaker.toOrderedText(wrapped.isEmpty() ? List.of() : wrapped.get(0)),
+                    SOURCE_LABEL_X, y + (DEMO_HEIGHT - 8) / 2));
+            sourceButtonY = y;
+            y += DEMO_HEIGHT;
         }
 
         private void section(GuidebookBlock block) {
@@ -336,7 +384,7 @@ public final class GuidebookContentRenderer {
             y += TAIL_GAP;
             ornaments.add(new Ornament(Ornament.Kind.TAILPIECE, 0, y, width, ORNAMENT_HEIGHT, INK_FAINT, null));
             y += ORNAMENT_HEIGHT + TAIL_AFTER;
-            return new Layout(lines, ornaments, y, demos);
+            return new Layout(lines, ornaments, y, demos, sourceButtonY);
         }
 
         /** Runs in their authored colour or tone colour (DEFAULT -> base); bold and italic are ignored. 各段按自定颜色或色调着色，忽略粗斜体。 */
@@ -423,7 +471,8 @@ public final class GuidebookContentRenderer {
      * SECTION_MARK = the 5x5 diamond box (label = section title, for the running head);
      * SECTION_RULE = the 1 px rule rect; BULLET = the 3x3 cross box;
      * QUOTE_RULE / DIVIDER / TAILPIECE = full-column box, centred on x + width / 2 (y is the rule row or ornament top);
-     * CALLOUT = the tinted box, 2 px BRASS bar at its left; DEMO = the button box (label = full button text).
+     * CALLOUT = the tinted box, 2 px BRASS bar at its left; DEMO = the button box (label = full button text);
+     * SOURCE = the "查看源码" button box (appended by the full guide, never authored).
      * 正文坐标中的装饰；各类型的几何含义见上。
      */
     public record Ornament(Kind kind, int x, int y, int width, int height, int color, @Nullable Text label) {
@@ -435,7 +484,8 @@ public final class GuidebookContentRenderer {
             CALLOUT,
             DIVIDER,
             TAILPIECE,
-            DEMO
+            DEMO,
+            SOURCE
         }
     }
 
@@ -444,7 +494,10 @@ public final class GuidebookContentRenderer {
     public record Demo(String target, int y, int height) {
     }
 
-    public record Layout(List<RenderedLine> lines, List<Ornament> ornaments, int height, List<Demo> demos) {
+    /** @param sourceButtonY body y of the "查看源码" button's top, -1 when the article has none
+     *                      / “查看源码”按钮顶边的正文 y；没有按钮时为 -1 */
+    public record Layout(List<RenderedLine> lines, List<Ornament> ornaments, int height, List<Demo> demos,
+                         int sourceButtonY) {
         public static final Layout EMPTY = new Layout(List.of(), List.of(), 0);
 
         public Layout {
@@ -455,6 +508,15 @@ public final class GuidebookContentRenderer {
 
         public Layout(List<RenderedLine> lines, List<Ornament> ornaments, int height) {
             this(lines, ornaments, height, List.of());
+        }
+
+        public Layout(List<RenderedLine> lines, List<Ornament> ornaments, int height, List<Demo> demos) {
+            this(lines, ornaments, height, demos, -1);
+        }
+
+        /** Whether body y {@code bodyY} is on the "查看源码" button. 正文 y 是否落在“查看源码”按钮上。 */
+        public boolean sourceButtonAt(int bodyY) {
+            return sourceButtonY >= 0 && bodyY >= sourceButtonY && bodyY < sourceButtonY + DEMO_HEIGHT;
         }
 
         /** The demo whose button covers body y {@code bodyY}, or null. 覆盖正文 y 的演示按钮；没有则为 null。 */

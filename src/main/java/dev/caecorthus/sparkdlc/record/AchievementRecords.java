@@ -169,7 +169,7 @@ public final class AchievementRecords {
     static final String KILLER_FACTION_KEY = "killer_faction";
     static final String SENTENCED_KEY = "sentenced";
     static final String KILLS_KEY = "kills";
-    static final String REQUIRED_KILLS_KEY = "required_kills";
+    static final String CONDEMNED_KEY = "condemned";
     static final String DISGUISE_PLAYER_KEY = "disguise_player";
     static final String DISGUISE_DEAD_KEY = "disguise_dead";
 
@@ -531,17 +531,19 @@ public final class AchievementRecords {
 
     /**
      * W13: a Judge's charged judgment of {@code defendant}, after the fee was taken. {@code sentenced} is whether the
-     * defendant's {@code kills} reached {@code required_kills}; {@code duration} is the sentence in ticks (0 when not
-     * sentenced).
-     * W13：法官对 {@code defendant} 的一次已扣费审判（扣费之后写入）。{@code sentenced} 为被告的 {@code kills} 是否达到
-     * {@code required_kills}；{@code duration} 为刑期刻数（未判刑时为 0）。
+     * defendant had killed this round ({@code kills} above 0); {@code condemned} whether it was a death sentence;
+     * {@code duration} is the sentence in ticks, its longer part of reveal and kill ban (0 when not sentenced,
+     * {@code Integer.MAX_VALUE} for a death sentence, which lasts the round).
+     * W13：法官对 {@code defendant} 的一次已扣费审判（扣费之后写入）。{@code sentenced} 为被告本局是否杀过人（{@code kills} 大于 0）；
+     * {@code condemned} 为是否判处死刑；{@code duration} 为刑期刻数，取透视与禁杀中较长者（未判刑时为 0，死刑持续整局，为
+     * {@code Integer.MAX_VALUE}）。
      */
     public static void judgeVerdict(ServerPlayerEntity judge, ServerPlayerEntity defendant, boolean sentenced,
-                                    int kills, int requiredKills, int durationTicks) {
+                                    int kills, boolean condemned, int durationTicks) {
         safelyUntyped(() -> GameRecordManager.event(JUDGE_VERDICT).actor(judge).target(defendant)
                 .putBool(SENTENCED_KEY, sentenced)
                 .putInt(KILLS_KEY, Math.max(0, kills))
-                .putInt(REQUIRED_KILLS_KEY, Math.max(0, requiredKills))
+                .putBool(CONDEMNED_KEY, condemned)
                 .putInt(DURATION_KEY, sentenced ? Math.max(0, durationTicks) : 0)
                 .record());
     }

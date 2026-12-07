@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.judge;
 
+import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.item.m16a4.M16A4Item;
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
@@ -24,7 +26,13 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import org.ladysnake.cca.api.v3.component.ComponentProvider;
 
 import java.util.Comparator;
@@ -194,8 +202,15 @@ public final class JudgeRuntime {
         }
     }
 
-    /** A valid attempt is charged once whether or not the target meets the threshold.
-     * 合法尝试只扣款一次，无论目标是否达到判决门槛。 */
+    /**
+     * A valid attempt is charged once, guilty or not (owner 2026-12-07: 50 coins a judgment). A guilty verdict (the
+     * defendant has killed this round) is heard by everyone as an anvil crashing down, the defendant is told, and the
+     * sentence of their kills applies ({@link JudgeRules#sentenceFor}); a death sentence is also shown to everyone as a
+     * title and hands the Judge a rifle that hits only the condemned.
+     * 合法尝试只扣款一次，无论是否有罪（所有者 2026-12-07：每次审判 50 金币）。有罪判决（被告本局杀过人）时全场都会听到一声
+     * 铁砧砸地的巨响，被告会收到提示，并按其击杀数执行刑罚（{@link JudgeRules#sentenceFor}）；死刑还会以标题告知所有人，
+     * 并给法官一把只能击中死囚的步枪。
+     */
     public static void confirmSelection(ServerPlayerEntity player, UUID nonce, UUID targetUuid) {
         ServerWorld world = player.getServerWorld();
         JudgeWorldComponent component = JudgeWorldComponent.KEY.get(world);
@@ -221,30 +236,80 @@ public final class JudgeRuntime {
         }
         component.state().admit(targetUuid);
         PlayerShopComponent shop = PlayerShopComponent.KEY.get(player);
-        JudgeRoundState.Verdict result = component.state().judge(targetUuid, world.getTime(), shop.getBalance());
+        JudgeRoundState.Judgment result = component.state().judge(targetUuid, world.getTime(), shop.getBalance());
         if (result.cost() != 0) {
             shop.addToBalance(-result.cost());
         }
-        switch (result) {
+        JudgeRules.Sentence sentence = result.sentence();
+        switch (result.verdict()) {
             case INVALID -> message(player, "invalid_selection");
             case ALREADY_SENTENCED -> message(player, "already_sentenced");
             case INSUFFICIENT_MONEY -> message(player, "insufficient_money", JudgeRules.JUDGMENT_COST);
-            case BELOW_THRESHOLD -> message(player, "not_guilty");
+            case ACQUITTED -> message(player, "not_guilty", target.getName(), JudgeRules.JUDGMENT_COST);
             case SENTENCED -> {
                 component.sync();
-                message(player, "sentenced", target.getName());
-                Text announcement = Text.translatable("message.sparkdlc.judge.announcement", target.getName());
-                for (ServerPlayerEntity recipient : world.getPlayers()) {
-                    recipient.sendMessage(announcement, false);
+                announceVerdict(world, target, sentence);
+                if (sentence.condemns()) {
+                    message(player, "condemned", target.getName());
+                    grantExecutionRifle(player);
+                } else if (sentence.banTicks() > 0) {
+                    message(player, "sentenced_ban", target.getName(), seconds(sentence.revealTicks()),
+                            seconds(sentence.banTicks()));
+                } else {
+                    message(player, "sentenced", target.getName(), seconds(sentence.revealTicks()));
                 }
             }
         }
         if (result.cost() != 0) {
             // Achievement record W13: every charged judgment, sentenced or not, after the fee and the verdict.
             // 成就记录 W13：每次已扣费的审判（无论是否判刑），在扣费与判决之后写入。
-            AchievementRecords.judgeVerdict(player, target, result == JudgeRoundState.Verdict.SENTENCED,
-                    component.state().kills(targetUuid), component.state().requiredKills(), JudgeRules.SENTENCE_TICKS);
+            AchievementRecords.judgeVerdict(player, target, sentence.guilty(), component.state().kills(targetUuid),
+                    sentence.condemns(), sentence.condemns() ? Integer.MAX_VALUE
+                            : Math.max(sentence.revealTicks(), sentence.banTicks()));
         }
+    }
+
+    /**
+     * What everyone learns of a guilty verdict: the anvil crash for every player in the world, the defendant's own
+     * notice of the sentence, and for a death sentence the title "本庭宣判 X 死刑" for everyone.
+     * 有罪判决让所有人得知的内容：世界中每名玩家都听到铁砧巨响，被告收到自己的刑罚提示；死刑时所有人还会看到标题“本庭宣判 X 死刑”。
+     */
+    private static void announceVerdict(ServerWorld world, ServerPlayerEntity defendant, JudgeRules.Sentence sentence) {
+        Text title = sentence.condemns()
+                ? Text.translatable("title.sparkdlc.judge.death_sentence", defendant.getName()).formatted(Formatting.DARK_RED)
+                : null;
+        for (ServerPlayerEntity recipient : world.getPlayers()) {
+            recipient.playSoundToPlayer(SoundEvents.BLOCK_ANVIL_LAND, SoundCategory.PLAYERS, 1.0F, 0.8F);
+            if (title != null) {
+                recipient.networkHandler.sendPacket(new TitleFadeS2CPacket(10, 70, 20));
+                recipient.networkHandler.sendPacket(new SubtitleS2CPacket(Text.empty()));
+                recipient.networkHandler.sendPacket(new TitleS2CPacket(title));
+            }
+        }
+        Text notice;
+        if (sentence.condemns()) {
+            notice = Text.translatable("message.sparkdlc.judge.defendant.condemned");
+        } else if (sentence.banTicks() > 0) {
+            notice = Text.translatable("message.sparkdlc.judge.defendant.sentenced_ban",
+                    seconds(sentence.revealTicks()), seconds(sentence.banTicks()));
+        } else {
+            notice = Text.translatable("message.sparkdlc.judge.defendant.sentenced", seconds(sentence.revealTicks()));
+        }
+        defendant.sendMessage(notice.copy().formatted(Formatting.RED), false);
+    }
+
+    /**
+     * The death sentence's rifle: an ordinary M16A4 marked to hit only the condemned (a rule of the item and the
+     * target, so it works the same for whoever comes to hold it); into the Judge's inventory, else dropped at their feet.
+     * 死刑步枪：一把普通的 M16A4，标记为只能击中死囚（物品与目标的规则，因此无论谁拿到它都一样）；放进法官的物品栏，放不下则掉在
+     * 脚下。
+     */
+    private static void grantExecutionRifle(ServerPlayerEntity judge) {
+        judge.getInventory().offerOrDrop(M16A4Item.condemnedOnly(new ItemStack(SparkDlcItems.m16a4())));
+    }
+
+    private static int seconds(int ticks) {
+        return ticks / 20;
     }
 
     /** Offline or dead perpetrators remain bound by their UUID's unexpired sentence.
@@ -254,7 +319,12 @@ public final class JudgeRuntime {
                 || GameWorldComponent.KEY.get(world).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
             return false;
         }
-        return JudgeWorldComponent.KEY.get(world).state().isSentenced(responsiblePlayer, world.getTime());
+        return JudgeWorldComponent.KEY.get(world).state().isBanned(responsiblePlayer, world.getTime());
+    }
+
+    /** Whether {@code player} is condemned (死囚) in this world's round. / {@code player} 在本世界的对局中是否为死囚。 */
+    public static boolean isCondemned(ServerWorld world, UUID player) {
+        return world != null && JudgeWorldComponent.KEY.get(world).isCondemned(player);
     }
 
     public static void recordKill(ServerWorld world, UUID responsiblePlayer, UUID victim) {

@@ -222,6 +222,7 @@
     "faction.witch.KeyBindingFearSkillMixin",
     "render.ModelElementRotationAngleMixin",
     "render.PostEffectProcessorAccessor",
+    "render.WorldRendererLayerAccessor",
     "role.civilian.vendetta.VendettaKnifeItemMixin",
     "role.civilian.vendetta.VendettaPlayerLabelMixin",
     "role.witch.grandwitch.WatheClientFactorFallbackMixin",

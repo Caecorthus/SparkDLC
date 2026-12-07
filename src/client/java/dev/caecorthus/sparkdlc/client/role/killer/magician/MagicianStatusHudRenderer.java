@@ -44,7 +44,7 @@ public final class MagicianStatusHudRenderer {
         // At a high GUI scale the right-aligned line reaches the hotbar; lift it above the hotbar row instead.
         // 高 GUI 缩放时右对齐的提示会压到快捷栏；此时改为绘制在快捷栏上方。
         if (x < width / 2 + HOTBAR_HALF_WIDTH) y -= HOTBAR_HEIGHT;
-        context.drawTextWithShadow(renderer, line, x, y, 0x6B17B0);
+        context.drawTextWithShadow(renderer, line, x, y, 0x7E00C6);
     }
     private static int seconds(int ticks){ return Math.max(0, TickTime.ceilSecondsRaw(ticks)); }
 }

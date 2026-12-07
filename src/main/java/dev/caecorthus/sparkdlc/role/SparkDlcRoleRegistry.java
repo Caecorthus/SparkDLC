@@ -727,7 +727,7 @@ public final class SparkDlcRoleRegistry {
                 .nativeWatheFaction(Faction.CIVILIAN)
                 .build());
         grandWitch = SparkFactionApi.registerRole(FactionRoleDefinition.builder(GRAND_WITCH_ID, SparkDlcFactions.WITCH)
-                .color(0xF2DFF7)
+                .color(0xEADEF6)
                 .moodType(Role.MoodType.FAKE)
                 .maxSprintTime(-1)
                 .canSeeTime(true)
@@ -1377,7 +1377,7 @@ public final class SparkDlcRoleRegistry {
         // 巨幕（PR #21）：普通杀手（伪装情绪、可见回合时间），注册在侠客之后、指挥官与内应之前（内应仍为最后一个，
         // InsiderRegistrationContractTest），因此只有内应自身的下标改变。
         dream = SparkFactionApi.registerRole(FactionRoleDefinition.builder(DreamRole.ID, FactionIds.KILLER)
-                .color(0x62C935).moodType(Role.MoodType.FAKE).canSeeTime(true)
+                .color(0x4EBA12).moodType(Role.MoodType.FAKE).canSeeTime(true)
                 .nativeWatheFaction(Faction.KILLER).build());
         // The Commander (PR #21): a killer (FAKE mood, round clock) registered after XiaKe and the Dream, right before the
         // Insider (nothing may follow the Insider), so only the Insider's own index shifts.
@@ -1405,7 +1405,7 @@ public final class SparkDlcRoleRegistry {
     private static void registerNativeWatheRoles() {
         apprenticeWitch = WatheRoles.registerRole(new Role(
                 APPRENTICE_WITCH_ID,
-                0x75EDFA,
+                0x00BAFC,
                 true,
                 false,
                 Role.MoodType.REAL,

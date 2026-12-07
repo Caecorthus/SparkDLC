@@ -933,7 +933,7 @@ Current build baseline:
     recording or playback never waits. Client presentation lives in `client/role/killer/magician/` and
     `client/mixin/Magician*`; HUD, button and replay texts are lang keys (`hud.sparkdlc.magician.*`,
     `ui.sparkdlc.magician.*`, `replay.global.sparkdlc.magician_*`).
-- `role/killer/dominator/`: the Dominator (`sparkdlc:dominator`, 支配者, color `0x006400`), contributed in PR #192
+- `role/killer/dominator/`: the Dominator (`sparkdlc:dominator`, 支配者, color `0x00843C`), contributed in PR #192
   and fixed in review (2026-11-04); every number lives in `DominatorRules`. Mixins in `mixin/role/killer/dominator/`, client in
   `client/role/killer/dominator/` plus `client/hud/DominatorHudRenderer` and `client/mixin/role/killer/dominator/`.
   - Registration: a SparkFactionAPI killer (Wathe-native killer, FAKE mood, unlimited sprint, round clock, the default
@@ -1294,7 +1294,7 @@ Current build baseline:
     SparkStrength drone or Spiritualist sessions or an already summoned Mini Wither (the lock only refuses new
     actions); the 8 s for neutrals, witches and Jiahao is a coordinator default (`NatsumeRules.durationTicks` is the
     single switch).
-- `role/killer/commander/`: the Commander (`sparkdlc:commander`, 指挥官, color `0x808080`), contributed in PR #21,
+- `role/killer/commander/`: the Commander (`sparkdlc:commander`, 指挥官, color `0x969696`), contributed in PR #21,
   fixed in review (2026-12-01) and changed in PR #26 (2026-12-03). Mixins in `mixin/role/killer/commander/`, client in `client/role/killer/commander/`.
   - Threats: after a 50 s opening lock the ability key (`sparkdlc:request_commander_menu` /
     `sparkdlc:select_commander_threat`, token-checked) marks a living player who is neither he nor an effective killer
@@ -1332,7 +1332,7 @@ Current build baseline:
     the text as JSON in `message`), which `TabletChatView` and `TabletHeldHud` render localised.
   - Lang: `hud.sparkdlc.commander.*`, `tip.letter.commander.tooltip1`, `announcement.title.sparkdlc.commander` and
     one-sentence `announcement.goal(s)`.
-- `role/killer/specter/`: the Specter (`sparkdlc:specter`, 幽魂, color `0x6B2F2F`), contributed in PR #207 and
+- `role/killer/specter/`: the Specter (`sparkdlc:specter`, 幽魂, color `0x8A4236`), contributed in PR #207 and
   fixed in review (2026-11-09); every number and shared gate lives in `SpecterRules`. Mixins in `mixin/role/killer/specter/`,
   client in `client/role/killer/specter/`, `client/hud/SpecterHudRenderer` and `client/mixin/role/killer/specter/`
   (the Otherworld filter asks `DepressionScreenEffects.drawsDepressionGrayscale` of the trait feature directly).
@@ -1467,7 +1467,7 @@ Current build baseline:
     chosen by the server), ghost-trigger particles at Wathe's poison cadence for players who see poison, item
     tooltips. Lang: `hud.sparkdlc.specter.*`, one-sentence `announcement.goal(s)`, replay keys for mark, shriek, Otherworld, trigger
     placement and trigger, peachwood hits and the shield.
-- `role/killer/hiro/`: 二阶堂希罗 Nikaido Hiro (`sparkdlc:nikaido_hiro`, placeholder color `0xC8324B`, owner has not
+- `role/killer/hiro/`: 二阶堂希罗 Nikaido Hiro (`sparkdlc:nikaido_hiro`, placeholder color `0xEA2478`, owner has not
   picked one), added 2026-11-11. She is a Witch Trial girl (`OtherWitchRoles`, owner
   2026-11-11): the Grand Witch's held instinct shows her in `OTHER_WITCH_INSTINCT_COLOR` before and after 魔女化,
   and the witchified role-colour view below still only fills when no instinct colour answered (key not held).
@@ -2049,7 +2049,7 @@ Current build baseline:
   side and the transform gate), the spectre and transformation (`SchrodingersCatService`) and the settlement exclusion
   (`SchrodingersCatSettlement`). Its mixins live in `mixin/role/neutral/cat/`; the trait swap asks
   `SparkTraitsApi.replaceTraitsIneligibleForCurrentRole` directly. No client code.
-- `role/neutral/koko/`: 泽渡可可 Sawatari Koko (`sparkdlc:koko`, color `0xB5AFE2`), contributed in PR #223, rebuilt
+- `role/neutral/koko/`: 泽渡可可 Sawatari Koko (`sparkdlc:koko`, color `0xA296CC`), contributed in PR #223, rebuilt
   in review on the Hanna model (owner spec and decisions 2026-11-13) and reworked on the owner spec of 2026-12-04 (the
   stream became a server-run minigame paid per Split Screen holder, the win no longer needs a stream, Speed III became
   a switch, coins and the Split Screen were added, the lightstick became single use); every number lives in
@@ -2698,7 +2698,7 @@ Current build baseline:
   `CocktailItem` with Wathe's cocktail settings (`maxCount(1)`, the honey bottle's food component), last in
   `registerRoleItems`. So they behave exactly like a martini (40 ticks, emptied when drunk, drink task, no status
   effect) and every `instanceof CocktailItem` rule of Wathe, NoellesRoles and this mod covers them.
-- `role/civilian/fruitvendor/`: the Fruit Vendor (`sparkdlc:fruit_vendor`, 水果贩, color `0xBCFF7B`), contributed in
+- `role/civilian/fruitvendor/`: the Fruit Vendor (`sparkdlc:fruit_vendor`, 水果贩, color `0xC0F07E`), contributed in
   PR #16 by Rins_ZeroX and reworked in review (2026-11-28); every number lives in `FruitVendorRules`.
   - Registration: a SparkFactionAPI civilian role with the Master Planner's profile (Wathe-native civilian, REAL
     mood, 10 s `maxSprintTime`, no round clock, no appearance condition), drawn by Wathe's civilian pass, registered
@@ -3246,7 +3246,7 @@ Current build baseline:
     screens while the synced duel state marks the local player as a duelist, so E is unavailable until the duel ends.
     The lock is client presentation, not a server check, and needs no unlock packet. Guide page:
     `guidebook/roles/sparkdlc/knight.json` (no plate yet).
-- `role/civilian/savior/`: the Savior (`sparkdlc:savior`, 救世主, color `0x55FFFF`), contributed in PR #200 by
+- `role/civilian/savior/`: the Savior (`sparkdlc:savior`, 救世主, color `0x18EADE`), contributed in PR #200 by
   ray7245 and fixed in review (2026-11-09); every number lives in `SaviorRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
     appearance condition) drawn only through the shared Vigilante slots (`PoliceSlotAssignmentService.VARIANT_IDS`,
@@ -3344,7 +3344,7 @@ Current build baseline:
     `sparkdlc:savior_pistol_kill`); Niko's burst never
     fires the pistol; a punished Savior keeps the other weapon and G; the domain strips every
     blindness source. Guide page: `guidebook/roles/sparkdlc/savior.json` (no plate yet).
-- `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x5B862D`), contributed in PR #176; the
+- `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
     appearance condition) registered before the Athlete, the Discoverer, Noa, the Ragpicker and the Insider, and in
@@ -3407,7 +3407,7 @@ Current build baseline:
     (no N-key handler, no client cooldown); `AthleteDashHud` (from `AthleteClient`'s confirmed-server HUD callback)
     draws the owner-only bottom-right ready/cooldown line from the synced component, with the Fiend Dash line's gates
     and layout. Guide page: `guidebook/roles/sparkdlc/athlete.json` (no plate yet).
-- `role/civilian/discoverer/`: the Discoverer (`sparkdlc:discoverer`, 探索者, color `0xAF9042`), contributed in
+- `role/civilian/discoverer/`: the Discoverer (`sparkdlc:discoverer`, 探索者, color `0xA28436`), contributed in
   PR #189 and fixed in review (owner decisions 2026-11-03); every number lives in `DiscovererRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, plain 10 s `maxSprintTime`, no
     appearance condition) registered after the Athlete, before Noa and the Insider, and right after the Athlete in the
@@ -3759,7 +3759,7 @@ Current build baseline:
   - Client (`client/role/civilian/junker/JunkerClientModule`, `client/hud/JunkerHudRenderer`): drops within 8 blocks glow through
     walls for the Ragpicker, the G branch of the shared dispatch sends the search, and the HUD shows ready, progress
     and cooldown. Presentation only.
-- `role/civilian/accountant/`: the Accountant (`sparkdlc:accountant`, 会计, color `0xFFFFC5`), contributed in PR #195
+- `role/civilian/accountant/`: the Accountant (`sparkdlc:accountant`, 会计, color `0xEAF6BA`), contributed in PR #195
   and rewritten in review (owner rules 2026-11-04); every number lives in `AccountantRules`.
   - Registration: a SparkFactionAPI civilian (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no round clock,
     no appearance condition) registered after the Dominator, right before the Insider, and guessed in the civilian
@@ -3794,7 +3794,7 @@ Current build baseline:
   - Guide page: `guidebook/roles/sparkdlc/accountant.json` (no plate yet).
   - Open: SparkStrength's Taotie daze list and SparkFactionAPI's opening safe-time list
     have no `accountant_withdraw` entry yet.
-- `role/civilian/bear/`: BEAR (`sparkdlc:bear`, olive `0x6E7F3F`; owner spec 2026-11-05 with coordinator defaults
+- `role/civilian/bear/`: BEAR (`sparkdlc:bear`, olive `0x7E7E3C`; owner spec 2026-11-05 with coordinator defaults
   D1-D12). WP0 froze the contracts below; work packages add to them, never change them. Every number lives in
   `BearRules`.
   - Registration: a SparkFactionAPI civilian (Wathe-native CIVILIAN, REAL mood, `UsecRules.MAX_SPRINT_TICKS`, no round
@@ -4541,7 +4541,7 @@ Current build baseline:
     The 1×–6× variable zoom (2026-10-08, same machine, vanilla, vsync off, a hill-top demo-world view, two 10 s windows
     each, other builds running) costs nothing extra at 1×: PiP 1× 106/111, PiP 6× 91/99, Full-Screen Zoom 1× 156/155,
     6× 151/163 FPS.
-- `role/civilian/medium/`: the Medium (`sparkdlc:medium`, 通灵师, ghost-fire teal `0x54E0B8`), contributed in PR #209
+- `role/civilian/medium/`: the Medium (`sparkdlc:medium`, 通灵师, ghost-fire teal `0x0CAE72`), contributed in PR #209
   and fixed in review (owner decisions 2026-11-10); 幽灵的加护 and the inventory 招魂 follow the owner decisions of
   2026-11-13. Every number and the death-tier maths live in `MediumRules`. Client in `client/role/civilian/medium/`; one client mixin,
   `client/mixin/role/civilian/medium/MediumHauntInventoryScreenMixin`.
@@ -4777,7 +4777,7 @@ Current build baseline:
   - Lang: `role`/`announcement` keys for `hanna` and `sparkdlc.hanna`, `tip.letter.hanna.tooltip1`,
     `hud.sparkdlc.hanna.float.*`, `message.sparkdlc.hanna.*`, both item names and tooltips, and the six
     `replay.skill.sparkdlc.hanna.*` keys.
-- `role/civilian/sherry/`: 橘雪莉 (`sparkdlc:sherry`, Tachibana Sherry, `0x65D0EE`), contributed in PR #206 as 13
+- `role/civilian/sherry/`: 橘雪莉 (`sparkdlc:sherry`, Tachibana Sherry, `0xA2E4FC`), contributed in PR #206 as 13
   unwired files and rewritten in review (owner decisions 2026-11-11); every number lives in `SherryRules`. Client in
   `client/role/civilian/sherry/`; one mixin, `mixin/role/civilian/sherry/PlayerMoodComponentSherryDimLightMixin`.
   - Owner rules 2026-11-11: no Mighty Force exclusivity with the Apprentice; a deduction succeeds only on a
@@ -4866,7 +4866,7 @@ Current build baseline:
   - Lang: `role`/`announcement` keys for `sherry` and `sparkdlc.sherry`, `item.sparkdlc.sherry_*`,
     `message.sparkdlc.sherry.*`, `hud.sparkdlc.sherry.*`, `screen.sparkdlc.sherry.*`, `tip.letter.sherry.*`
     and the four replay keys.
-- `role/civilian/planner/`: 规划大师 Master Planner (`sparkdlc:planner_master`, color `0xE8C46A`), contributed in
+- `role/civilian/planner/`: 规划大师 Master Planner (`sparkdlc:planner_master`, color `0xC0C04E`), contributed in
   PR #219 as 13 unwired files and rebuilt in review (owner answers 2026-11-16: Q1 the 75 coins for every task the
   planner completes, `PlannerRules.OWN_TASK_COINS_FOR_EVERY_TASK`; Q2 self-recommendation with nothing aimed at, with
   the normal reward, `SELF_RECOMMEND_ALLOWED`); every number lives in `PlannerRules`.
@@ -5256,6 +5256,18 @@ Current build baseline:
   have no refused-drop guard since 2026-11-05 (only a dead player's drop vanishes), so `/give` of them is vanilla.
 
 ## Runtime Invariants
+
+Identity colours (owner 2026-12-07: "所有角色的颜色过于相似了…甚至一模一样"). Every SparkDLC role's colour is at least
+CIEDE2000 ΔE 10 from every other role's colour in the game: the other SparkDLC roles, the five Wathe roles and every
+role of the pinned NoellesRoles jar (Wathe and NoellesRoles colours are never changed). 42 colours moved on that day,
+each to the nearest colour that met the spacing, so most kept their hue. A new role, or a changed colour, is checked
+against the same list before it lands. Themed UI accents that once copied a role colour (the Prophet's prophecy
+screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
+values: they are art, not identity.
+身份色（所有者 2026-12-07）。每个 SparkDLC 职业的颜色与游戏中其他所有职业颜色（其余 SparkDLC 职业、Wathe 的五个职业、
+固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
+42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
+点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no

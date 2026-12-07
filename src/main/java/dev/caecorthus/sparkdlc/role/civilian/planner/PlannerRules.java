@@ -40,8 +40,8 @@ public final class PlannerRules {
 
     public static final Identifier ROLE_ID = SparkDLC.id("planner_master");
 
-    /** Identity colour E8C46A. / 身份色 E8C46A。 */
-    public static final int COLOR = 0xE8C46A;
+    /** Identity colour C0C04E. / 身份色 C0C04E。 */
+    public static final int COLOR = 0xC0C04E;
 
     /** Stable item contract. / 稳定物品契约。 */
     public static final Identifier TASK_SLIP_ID = SparkDLC.id("planner_task_slip");

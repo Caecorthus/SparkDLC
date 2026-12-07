@@ -28,7 +28,7 @@ public final class SaviorRules {
     /** Wathe's native Vigilante, the role its gun receiver asks about. / Wathe 原生义警，其枪械接收器询问的职业。 */
     public static final Identifier VIGILANTE_ID = Identifier.of("wathe", "vigilante");
     /** Minecraft {@code §b} aqua, the role color requested by the owner. / 所有者指定的 {@code §b} 青色。 */
-    public static final int ROLE_COLOR = 0x55FFFF;
+    public static final int ROLE_COLOR = 0x18EADE;
     public static final Identifier PISTOL_ID = SparkDLC.id("savior_pistol");
     public static final Identifier LIGHTSABER_ID = SparkDLC.id("savior_lightsaber");
 

@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 public final class ProphetRules {
     public static final Identifier ROLE_ID = SparkDLC.id("prophet");
     public static final Identifier PROPHECY_ID = SparkDLC.id("prophecy");
-    public static final int ROLE_COLOR = 0xD4AF37;
+    public static final int ROLE_COLOR = 0xA29C18;
     public static final int CORPSE_HIGHLIGHT_COLOR = 0xFF3030;
     public static final int CORPSE_HIGHLIGHT_PRIORITY = 90;
     /** Death Sense period; the first pulse fires this long after the role is assigned. / 死亡感知周期；拿到职业后经过同样时长触发首次感知。 */

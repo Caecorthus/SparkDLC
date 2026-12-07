@@ -18,7 +18,7 @@ import java.util.random.RandomGenerator;
  */
 public final class FerrymanRules {
     public static final Identifier ROLE_ID = SparkDLC.id("charon");
-    public static final int COLOR = 0x4C6B7A;
+    public static final int COLOR = 0x547284;
 
     /**
      * The Lost Souls' own role id and cyan, shared by the sight marks and the name-tag cohort label.

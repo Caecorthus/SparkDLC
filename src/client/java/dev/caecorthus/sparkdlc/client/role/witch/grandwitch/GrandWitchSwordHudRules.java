@@ -48,7 +48,7 @@ public final class GrandWitchSwordHudRules {
 
     public static final int KILL_READY = 0xFFF48686;
     public static final int KILL_COOLING = 0xFF8E6565;
-    public static final int DASH_READY = 0xFFF2DFF7;
+    public static final int DASH_READY = 0xFFEADEF6;
     public static final int DASH_COOLING = 0xFF83728F;
     /** Wathe's knife-glyph background grey. / Wathe 刀图标的灰色底。 */
     public static final int GLYPH_TRACK = 0xFF3B3C3C;
@@ -56,7 +56,7 @@ public final class GrandWitchSwordHudRules {
     public static final int PIP_PLATE = 0xBF100804;
     public static final int PIP_EMPTY = 0xFF2E1408;
     public static final int ATTACK_TRACK = 0xAA222222;
-    public static final int ATTACK_FILL = 0xFFF2DFF7;
+    public static final int ATTACK_FILL = 0xFFEADEF6;
     public static final int WHITE = 0xFFFFFFFF;
 
     private GrandWitchSwordHudRules() {

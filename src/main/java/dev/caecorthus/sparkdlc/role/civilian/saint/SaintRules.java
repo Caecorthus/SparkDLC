@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
  * 作用于凶手的被动，可以持枪但无法用枪杀人）。
  */
 public final class SaintRules {
-    public static final int COLOR = 0xEEBC78;
+    public static final int COLOR = 0xFCC690;
     /**
      * Passive Hellfire: whoever kills the Saint burns for {@code coins / 50 + 5} seconds (integer division), counted on
      * the coins she held when she died.

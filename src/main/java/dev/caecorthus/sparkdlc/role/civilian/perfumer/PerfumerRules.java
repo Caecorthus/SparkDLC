@@ -9,7 +9,7 @@ public final class PerfumerRules {
     public static final String PERFUME_ESSENCE_ID = "sparkdlc:perfume_essence";
     public static final String COLOGNE_ID = "sparkdlc:cologne";
 
-    public static final int ROLE_COLOR = 0xF2A4A4;
+    public static final int ROLE_COLOR = 0xE4969C;
     public static final int BLOODY_OUTLINE_COLOR = 0xC13838;
     public static final int CORPSE_OUTLINE_COLOR = 0xD8D8D8;
     public static final int PERFUME_ESSENCE_PRICE = 100;

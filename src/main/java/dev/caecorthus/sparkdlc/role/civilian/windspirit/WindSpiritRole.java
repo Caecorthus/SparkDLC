@@ -11,7 +11,7 @@ import net.minecraft.util.Identifier;
 public final class WindSpiritRole {
     public static final Identifier ROLE_ID = SparkDLC.id("wind_spirit");
     public static final Identifier ID = ROLE_ID;
-    public static final int COLOR = 0x59D8E6;
+    public static final int COLOR = 0x7EAEA8;
     public static final FactionRoleDefinition DEFINITION = FactionRoleDefinition.builder(ROLE_ID, FactionIds.CIVILIAN)
             .color(COLOR)
             .moodType(Role.MoodType.NONE)

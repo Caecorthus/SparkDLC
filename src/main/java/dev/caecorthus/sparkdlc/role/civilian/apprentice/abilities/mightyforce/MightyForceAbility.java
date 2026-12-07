@@ -12,7 +12,7 @@ import net.minecraft.util.Identifier;
 
 public final class MightyForceAbility {
     public static final Identifier ID = SparkDLC.id("mighty_force");
-    public static final int COLOR = 0x75EDFA;
+    public static final int COLOR = 0x00BAFC;
     public static final int MANA_COST = 60;
     public static final int WINDOW_TICKS = GameConstants.getInTicks(0, 10);
     public static final int COOLDOWN_TICKS = GameConstants.getInTicks(0, 45);

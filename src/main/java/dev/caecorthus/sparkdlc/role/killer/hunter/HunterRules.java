@@ -15,7 +15,7 @@ import java.util.function.BooleanSupplier;
  */
 public final class HunterRules {
     public static final Identifier ROLE_ID = Identifier.of("sparkdlc", "hunter");
-    public static final int COLOR = 0x5C4C34;
+    public static final int COLOR = 0x60543C;
 
     public static final int SHOTGUN_PRICE = 75;
     public static final int SHELL_PRICE = 150;

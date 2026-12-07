@@ -31,7 +31,8 @@ public final class EventSoundVolumeRules {
         if (Double.isNaN(volume)) {
             return 1.0D;
         }
-        return Math.max(0.0D, Math.min(1.0D, volume));
+        // 0 to 2: the settings sliders go to 200 %. / 0~2：设置滑块能到 200%。
+        return Math.max(0.0D, Math.min(2.0D, volume));
     }
 
     private static EventSoundGroup groupFor(Identifier id) {

@@ -68,7 +68,22 @@ public enum EventSoundGroup {
     // refuses the held death, the redstone-torch burnout for a whiff or a lapsed window), plus the feign heartbeat.
     // 2026-12-06：卡戎的三条宽恕提示音（窗口开启的心跳、按键拒绝死亡时的盾牌格挡、空放或窗口过期时的红石火把熄灭声），
     // 以及假死心跳。
-    FERRYMAN_PARDON("ferryman_pardon", "option.sparkdlc.event_sound_volume.ferryman_pardon");
+    FERRYMAN_PARDON("ferryman_pardon", "option.sparkdlc.event_sound_volume.ferryman_pardon"),
+    /**
+     * The rest of Wathe's own sound library, split by what a player would reach for. Everything already covered by a
+     * train, role or weapon row above stays there.
+     * Wathe 自己其余的音频，按玩家想调的维度拆开。上面列车行、角色行、武器行已经占用的声音保持原样。
+     */
+    WATHE_DOOR("wathe_door", "option.sparkdlc.event_sound_volume.wathe_door"),
+    WATHE_LOCK("wathe_lock", "option.sparkdlc.event_sound_volume.wathe_lock"),
+    WATHE_BLOCK("wathe_block", "option.sparkdlc.event_sound_volume.wathe_block"),
+    /** Knife and bat. 刀与球棒。 */
+    WATHE_MELEE("wathe_melee", "option.sparkdlc.event_sound_volume.wathe_melee"),
+    /** Wathe's revolver and derringer. Wathe 的左轮与短管枪。 */
+    WATHE_GUN("wathe_gun", "option.sparkdlc.event_sound_volume.wathe_gun"),
+    /** Wathe's grenades. Wathe 的手雷。 */
+    WATHE_THROWABLE("wathe_throwable", "option.sparkdlc.event_sound_volume.wathe_throwable"),
+    WATHE_UI("wathe_ui", "option.sparkdlc.event_sound_volume.wathe_ui");
 
     private final String serializedName;
     private final String translationKey;

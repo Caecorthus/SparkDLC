@@ -141,9 +141,10 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
             // which would otherwise dim it.
             // HUD 身体示意图在背包下方仍显示。作为子元素，它是指南折叠按钮与信息卡绕开的障碍，并在 Wathe 的背景之后重绘示意图，
             // 否则示意图会被背景压暗。
+            BodyHealthHudRules.Cell figure = BodyHealthHudRules.figure();
             sparkdlc$figureWidget = addDrawableChild(new LimitedInventoryArmorPanel(new LimitedInventoryArmorLayout.Rect(
-                    BodyHealthHudRules.FIGURE_X, BodyHealthHudRules.FIGURE_Y, BodyHealthHudRules.FIGURE_WIDTH,
-                    BodyHealthHudRules.FIGURE_HEIGHT), (context, mouseX, mouseY) -> BodyHealthHud.render(context)));
+                    figure.x(), figure.y(), figure.width(), figure.height()),
+                    (context, mouseX, mouseY) -> BodyHealthHud.render(context)));
             sparkdlc$figureWidget.visible = BodyHealthHudRules.visible(client);
         }
     }
@@ -170,9 +171,12 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
             focusedSlot = sparkdlc$equipmentSlotAt(panel, mouseX, mouseY);
         }
         if (sparkdlc$figureWidget != null) {
-            // The figure comes and goes with the round state and the health mode while the screen is open.
-            // 界面打开期间，示意图随回合状态与健康模式出现或消失。
+            // The figure comes and goes with the round state and the health mode while the screen is open, and moves
+            // when Simple Voice Chat's group heads come or go (the top-left corner steps around them).
+            // 界面打开期间，示意图随回合状态与健康模式出现或消失，并在 Simple Voice Chat 群组头像出现或消失时移动（左上角会避开它们）。
             sparkdlc$figureWidget.visible = BodyHealthHudRules.visible(client);
+            BodyHealthHudRules.Cell figure = BodyHealthHudRules.figure();
+            sparkdlc$figureWidget.setPosition(figure.x(), figure.y());
         }
         if (focusedSlot == null && client != null && client.player != null && BodyHealthHudRules.visible(client)) {
             BodyPart part = BodyHealthHudRules.partAt(mouseX, mouseY);

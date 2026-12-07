@@ -46,10 +46,13 @@ public final class BodyHealthHud {
             return;
         }
         BodyHealthComponent health = BodyHealthComponent.KEY.get(player);
+        // Placed by the top-left corner, which steps around Simple Voice Chat's group heads.
+        // 位置由左上角决定，它会避开 Simple Voice Chat 的群组头像。
+        BodyHealthHudRules.Cell figure = BodyHealthHudRules.figure();
         for (BodyPart part : PARTS) {
             int current = health.health(part);
             int max = health.maxHealth(part);
-            BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part);
+            BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part, figure.x(), figure.y());
             outline(context, box, BodyHealthHudRules.outlineColor(current));
             context.fill(box.x() + 1, box.y() + 1, box.x() + box.width() - 1, box.y() + box.height() - 1,
                     BodyHealthHudRules.fillColor(current, max));

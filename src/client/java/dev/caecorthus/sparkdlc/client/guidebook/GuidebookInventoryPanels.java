@@ -172,8 +172,8 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
         // off reserves nothing at all. 只有可交互的身体示意图保留矩形；心情旗帜、任务行与理智是纯 HUD 文本，
         // 阅读区可以覆盖（它们不响应点击）。健康模式关闭时左上角不保留任何区域。
         if (BodyHealthHudRules.visible(client)) {
-            occupied.add(new Region(BodyHealthHudRules.FIGURE_X, BodyHealthHudRules.FIGURE_Y,
-                    BodyHealthHudRules.FIGURE_WIDTH, BodyHealthHudRules.FIGURE_HEIGHT));
+            BodyHealthHudRules.Cell figure = BodyHealthHudRules.figure();
+            occupied.add(new Region(figure.x(), figure.y(), figure.width(), figure.height()));
         }
         occupied.add(new Region((parent.width - 176) / 2, (parent.height - 32) / 2 - 22, 176, 54));
         for (var child : parent.children()) {

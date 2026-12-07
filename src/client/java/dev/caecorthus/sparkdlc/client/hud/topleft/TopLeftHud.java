@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hud.topleft;
 
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
+import dev.caecorthus.sparkdlc.client.voice.VoiceGroupHudArea;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
@@ -9,7 +10,9 @@ import dev.doctor4t.wathe.client.gui.MoodRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.util.Window;
 import net.minecraft.text.Text;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
 
@@ -24,7 +27,9 @@ import java.util.Locale;
  * HEAD, raised by every row drawn ({@link #rowPresence} by Wathe's rows, the Abyss pseudo row and 夏目安安's
  * special-task rows, {@link #rowRight} by Wathe's rows, whatever text another feature left in them, and by those
  * special-task rows). A reader outside {@code renderHud} must run after
- * Wathe's main HUD in the same frame, like the readers of {@code MoodRenderer.moodOffset}.
+ * Wathe's main HUD in the same frame, like the readers of {@code MoodRenderer.moodOffset}. Besides, {@link #layout()}
+ * remembers where Simple Voice Chat's group heads were for the current client tick and screen size, so the many
+ * calls of one frame read that mod's settings once.
  * <p>Display only: nothing here changes game state, and on a server that is not a confirmed SparkDLC one
  * {@link #layout()} is {@link TopLeftHudLayout#WATHE} and nothing is drawn.
  * <p>左上角的轻量、有状态部分（纯函数部分为 {@link TopLeftHudLayout}）：决定本帧的布局，记录任务行的存在度，并绘制 Wathe
@@ -34,7 +39,8 @@ import java.util.Locale;
  * <p>唯一的状态是 {@link #rowPresence} 与 {@link #rowRight}，每次 {@code renderHud} 都会重建：在其 HEAD 处清零，每绘制一行即抬高
  * （{@link #rowPresence} 由 Wathe 的任务行、深渊临时任务行与夏目安安的特殊任务行抬高，{@link #rowRight} 由 Wathe 的任务行
  * 抬高，无论其他功能在其中留下了什么文本，也由这些特殊任务行抬高）。{@code renderHud} 之外的读取方必须在同一帧 Wathe 主 HUD 之后运行，与
- * {@code MoodRenderer.moodOffset} 的读取方相同。
+ * {@code MoodRenderer.moodOffset} 的读取方相同。此外 {@link #layout()} 按当前客户端刻与屏幕尺寸记住 Simple Voice Chat 群组头像的
+ * 位置，使一帧中的多次调用只读取一次该模组的设置。
  * <p>仅用于展示：此处不改变任何游戏状态；在未确认为 SparkDLC 的服务器上 {@link #layout()} 为
  * {@link TopLeftHudLayout#WATHE}，且不绘制任何内容。
  */
@@ -55,20 +61,58 @@ public final class TopLeftHud {
      */
     private static int rowRight;
 
+    // layout()'s memo of Simple Voice Chat's group heads: the base layout and the tick and screen size it was read for,
+    // and the layout handed out, kept as the same instance while it does not move (readers cache by identity).
+    // layout() 对 Simple Voice Chat 群组头像的缓存：基础布局、读取时的刻与屏幕尺寸，以及交出的布局；布局不移动时保持同一实例
+    // （读取方按实例缓存）。
+    private static @Nullable TopLeftHudLayout memoBase;
+    private static int memoTick = Integer.MIN_VALUE, memoWidth = -1, memoHeight = -1;
+    private static TopLeftHudLayout memoLayout = TopLeftHudLayout.WATHE;
+
     private TopLeftHud() {
     }
 
     /**
      * The layout of this frame. The re-layout applies only on a confirmed SparkDLC server; the figure decides which
-     * of the two re-laid layouts. Cheapest check first, so any other server leaves before a component lookup.
-     * 本帧的布局。只有已确认的 SparkDLC 服务器才重排；示意图是否显示决定使用两种重排布局中的哪一种。先做开销最小的判断，
-     * 其他服务器在任何组件查询之前返回。
+     * of the two re-laid layouts, and the re-laid corner steps around Simple Voice Chat's group heads
+     * ({@link VoiceGroupHudArea}, {@link TopLeftHudLayout#clearOf}): a player in a voice group (a team's voice, the
+     * spectators') has them at the top-left by default, over the figure and the flag. Cheapest check first, so any
+     * other server leaves before a component lookup. Render thread only.
+     * 本帧的布局。只有已确认的 SparkDLC 服务器才重排；示意图是否显示决定使用两种重排布局中的哪一种，重排后的角落会避开
+     * Simple Voice Chat 的群组头像（{@link VoiceGroupHudArea}、{@link TopLeftHudLayout#clearOf}）：处于语音群组（团队语音、旁观者
+     * 语音）中的玩家默认在左上角有这些头像，会压在示意图与旗帜上。先做开销最小的判断，其他服务器在任何组件查询之前返回。仅限渲染线程。
      */
     public static TopLeftHudLayout layout() {
         if (!SparkDlcServerConnection.isConfirmedServer()) {
             return TopLeftHudLayout.WATHE;
         }
-        return TopLeftHudLayout.select(true, BodyHealthHudRules.visible(MinecraftClient.getInstance()));
+        MinecraftClient client = MinecraftClient.getInstance();
+        return clearOfVoiceGroupHud(client, TopLeftHudLayout.select(true, BodyHealthHudRules.visible(client)));
+    }
+
+    /**
+     * {@code base} moved clear of Simple Voice Chat's group heads, read again only on a new client tick, a new screen
+     * size or a new base layout. / {@code base} 移开 Simple Voice Chat 群组头像后的布局；只在新的客户端刻、新的屏幕尺寸或新的
+     * 基础布局时重新读取。
+     */
+    private static TopLeftHudLayout clearOfVoiceGroupHud(MinecraftClient client, TopLeftHudLayout base) {
+        Window window = client.getWindow();
+        int width = window.getScaledWidth();
+        int height = window.getScaledHeight();
+        int tick = client.inGameHud.getTicks();
+        if (base == memoBase && tick == memoTick && width == memoWidth && height == memoHeight) {
+            return memoLayout;
+        }
+        VoiceGroupHudArea.Area area = VoiceGroupHudArea.area(width, height);
+        TopLeftHudLayout moved = area == null ? base : base.clearOf(area.x(), area.y(), area.width(), area.height());
+        if (base != memoBase || moved.shiftX() != memoLayout.shiftX() || moved.shiftY() != memoLayout.shiftY()) {
+            memoLayout = moved;
+        }
+        memoBase = base;
+        memoTick = tick;
+        memoWidth = width;
+        memoHeight = height;
+        return memoLayout;
     }
 
     /** HEAD of Wathe's {@code renderHud}: no row is drawn yet. / Wathe {@code renderHud} 的 HEAD：尚未绘制任何任务行。 */

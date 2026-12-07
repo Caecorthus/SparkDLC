@@ -72,6 +72,17 @@ float sceneDepth(vec2 uv) {
     return PlayerCount > 0.5 ? min(world, texture(SilDepthSampler, uv).r) : world;
 }
 
+// Owner 2026-12-07: no line outside the play area, so the scenery passing a train's windows never shows; glass stays
+// see-through inside it. 1 inside the (widened) area or when there is none, else 0.
+// 所有者 2026-12-07：游戏区域外不画任何线条，因此列车窗外经过的远景不会显示；区域内的玻璃仍可透视。位于（加宽后的）区域内
+// 或没有区域时为 1，否则为 0。
+float inLineArea(vec3 p) {
+    if (LineAreaOn < 0.5) {
+        return 1.0;
+    }
+    return all(greaterThanEqual(p, LineAreaMin)) && all(lessThanEqual(p, LineAreaMax)) ? 1.0 : 0.0;
+}
+
 // 1 - cos of the turn between the two one-sided tangents: 0 on a plane, high at creases and depth jumps.
 // 两个单侧切线夹角的 1 - cos：平面上为 0，折角与深度跳变处很大。
 float bend(vec3 a, vec3 c, vec3 b) {
@@ -91,7 +102,11 @@ float tapDepth(vec2 uv, bool map) {
     return map ? texture(MapDepthSampler, uv).r : sceneDepth(uv);
 }
 
-float edges(vec2 uv, vec3 p, float range, bool map) {
+// area: 1 when the centre or any of its four taps lies in the play area (inLineArea). A depth jump puts its line on
+// the far pixel, so a window's back edge, whose far side is outside the area, keeps its line.
+// area：中心或其四个采样点任一位于游戏区域内时为 1（inLineArea）。深度跳变的线落在较远的像素上，因此远侧位于区域外的
+// 窗洞后沿仍保留线条。
+float edges(vec2 uv, vec3 p, float range, bool map, out float area) {
     vec2 texel = 1.0 / InSize;
     // Clamp like the sampler does, so a border neighbour is the centre pixel itself (no fake edge on the frame).
     // 与采样器一样夹取坐标，使边框处的邻居就是中心像素本身（画面边缘不会出现假线）。
@@ -105,10 +120,16 @@ float edges(vec2 uv, vec3 p, float range, bool map) {
     float dr = tapDepth(ur, map);
     float du = tapDepth(uu, map);
     float db = tapDepth(ub, map);
+    area = inLineArea(p);
     if (max(max(dl, dr), max(du, db)) >= 1.0) {
         return 1.0; // outline against the void / 与虚空交界的轮廓
     }
-    float b = max(bend(viewPos(ul, dl), p, viewPos(ur, dr)), bend(viewPos(ub, db), p, viewPos(uu, du)));
+    vec3 pl = viewPos(ul, dl);
+    vec3 pr = viewPos(ur, dr);
+    vec3 pu = viewPos(uu, du);
+    vec3 pb = viewPos(ub, db);
+    area = max(area, max(max(inLineArea(pl), inLineArea(pr)), max(inLineArea(pu), inLineArea(pb))));
+    float b = max(bend(pl, p, pr), bend(pb, p, pu));
     // Thresholds rise with distance so far reveals keep only strong edges (depth precision falls off).
     // 阈值随距离升高，远处只保留明显的边（深度精度下降）。
     float low = 0.04 + range * 0.0015;
@@ -235,17 +256,6 @@ float silhouettes(vec2 uv) {
     return body * mix(1.0, 0.25, smoothstep(4.0, 40.0, range));
 }
 
-// Owner 2026-12-07: no line outside the play area, so the scenery passing a train's windows never shows; glass stays
-// see-through inside it. 1 inside the (widened) area or when there is none, else 0.
-// 所有者 2026-12-07：游戏区域外不画任何线条，因此列车窗外经过的远景不会显示；区域内的玻璃仍可透视。位于（加宽后的）区域内
-// 或没有区域时为 1，否则为 0。
-float inLineArea(vec3 p) {
-    if (LineAreaOn < 0.5) {
-        return 1.0;
-    }
-    return all(greaterThanEqual(p, LineAreaMin)) && all(lessThanEqual(p, LineAreaMax)) ? 1.0 : 0.0;
-}
-
 // Distance fade shared by both kinds of line. / 两种线条共用的距离淡出。
 float farFade(float range) {
     return mix(1.0, 0.6, smoothstep(30.0, 150.0, range));
@@ -272,15 +282,17 @@ void main() {
         // 有不在地图中的东西挡在前方（只有被显出的实体、被感知身体或半透明地形才会在世界深度中）：随其被显出，后方的地图
         // 淡出，因此被照亮的尸体会挡住其下方的地面。
         float cover = depth < 1.0 && range < mapRange - COVER_SLACK ? smoothstep(0.0, 0.5, reveal) : 0.0;
-        line = edges(texCoord, mp, mapRange, true) * mix(MAP_BRIGHTNESS, 1.0, reveal) * (1.0 - cover)
-                * farFade(mapRange) * inLineArea(mp);
+        float mapArea;
+        line = edges(texCoord, mp, mapRange, true, mapArea) * mix(MAP_BRIGHTNESS, 1.0, reveal) * (1.0 - cover)
+                * farFade(mapRange) * mapArea;
     }
     if (depth < 1.0) {
-        float area = inLineArea(p);
-        if (reveal > 0.003 && area > 0.0) {
-            line = max(line, edges(texCoord, p, range, false) * reveal * farFade(range));
+        if (reveal > 0.003) {
+            float echoArea;
+            float echo = edges(texCoord, p, range, false, echoArea);
+            line = max(line, echo * reveal * farFade(range) * echoArea);
         }
-        line = max(line, wave * WAVE_BRIGHTNESS * area);
+        line = max(line, wave * WAVE_BRIGHTNESS * inLineArea(p));
     }
     float value = max(line, max(silhouettes(texCoord), ripples(texCoord)));
     fragColor = vec4(vec3(clamp(value, 0.0, 1.0)), 1.0);

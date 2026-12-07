@@ -3,8 +3,12 @@ package dev.caecorthus.sparkdlc.client.guidebook;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
+import dev.caecorthus.sparkdlc.client.mixin.guidebook.RecipeBookWidgetAccessor;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.recipebook.RecipeBookProvider;
+import net.minecraft.client.gui.screen.recipebook.RecipeBookWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
@@ -14,11 +18,11 @@ import org.lwjgl.glfw.GLFW;
  * The rebindable "open guide" key. Reaching it differs by what is open: with no screen, presses are counted by the
  * keyboard handler and drained on the client tick; inside one of the two vanilla inventory screens the keybind is
  * registered per screen, because the screen itself must decide to pass the key (a text field owns it otherwise).
- * Wathe's limited inventory uses the same screen key hook alongside its non-modal personal panels.
+ * Wathe's limited inventory uses the same screen key hook beside its role and trait drawer.
  * The guide closes on the same key, like the inventory key on an inventory.
  * 可重绑的“打开指南”按键。触发路径取决于当前打开的内容：没有界面时按键由键盘处理计数并在客户端 tick 中消费；
- * 在背包界面内按键按界面注册，文本框聚焦时保留文字输入。Wathe 受限背包同样通过按键挂接打开完整指南；
- * 两侧个人阅读区保持独立。指南也可用同一按键关闭，如同背包键关闭背包。
+ * 在背包界面内按键按界面注册，文本框聚焦时保留文字输入。Wathe 受限背包同样通过按键挂接打开完整指南，
+ * 与左侧的身份与词条抽屉并存。指南也可用同一按键关闭，如同背包键关闭背包。
  */
 public final class GuidebookKeybind {
     private static final String KEY_ID = "key.sparkdlc.open_guidebook";
@@ -79,13 +83,35 @@ public final class GuidebookKeybind {
      * 返回 true 表示按键已被消费（界面不应再看到它）。
      */
     public static boolean onScreenKeyPress(Screen screen, int key, int scanCode) {
-        if (!matches(key, scanCode) || screen.getFocused() instanceof TextFieldWidget) {
+        if (!matches(key, scanCode) || typing(screen)) {
             return false;
         }
         drain();
         GuidebookClientState.tick(MinecraftClient.getInstance());
         MinecraftClient.getInstance().setScreen(new GuidebookScreen(screen));
         return true;
+    }
+
+    /**
+     * Whether a text field of the screen has the keyboard. The creative search box and the recipe book's search take
+     * focus without becoming the screen's focused element, so each is checked directly.
+     * 界面中是否有文本框正在接收输入。创造模式搜索框与配方书搜索框获得焦点时并不成为界面的焦点元素，因此逐个检查。
+     */
+    private static boolean typing(Screen screen) {
+        if (screen.getFocused() instanceof TextFieldWidget) {
+            return true;
+        }
+        for (Element child : screen.children()) {
+            if (child instanceof TextFieldWidget field && field.isFocused()) {
+                return true;
+            }
+        }
+        if (screen instanceof RecipeBookProvider provider) {
+            RecipeBookWidget book = provider.getRecipeBookWidget();
+            TextFieldWidget search = book == null ? null : ((RecipeBookWidgetAccessor) book).sparkdlc$searchField();
+            return book != null && book.isOpen() && search != null && search.isFocused();
+        }
+        return false;
     }
 
     /**

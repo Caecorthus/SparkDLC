@@ -1096,6 +1096,16 @@ public final class GuidebookScreen extends Screen {
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
         updateInventoryLayout();
+        // A focused search field owns every key, so a query may contain E or X; Esc only leaves the field.
+        // 搜索框聚焦时接收所有按键（查询可以包含 E 或 X）；Esc 只退出搜索框。
+        if (searchField.isFocused()) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) {
+                searchField.setFocused(false);
+            } else {
+                searchField.keyPressed(key, scanCode, modifiers);
+            }
+            return true;
+        }
         if (!embedded && (key == GLFW.GLFW_KEY_ESCAPE || client.options.inventoryKey.matchesKey(key, scanCode)
                 || GuidebookKeybind.matches(key, scanCode))) {
             GuidebookKeybind.drain();
@@ -1103,10 +1113,6 @@ public final class GuidebookScreen extends Screen {
             return true;
         }
         if (key == GLFW.GLFW_KEY_ESCAPE) {
-            if (searchField.isFocused()) {
-                searchField.setFocused(false);
-                return true;
-            }
             if (isModal()) {
                 dismissArticle();
                 return true;
@@ -1117,10 +1123,6 @@ public final class GuidebookScreen extends Screen {
             }
             treeFocused = false;
             return false;
-        }
-        if (searchField.isFocused()) {
-            searchField.keyPressed(key, scanCode, modifiers);
-            return true;
         }
         if (isModal() && client.options.inventoryKey.matchesKey(key, scanCode)) {
             dismissArticle();

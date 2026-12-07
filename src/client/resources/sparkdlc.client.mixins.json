@@ -20,6 +20,7 @@
     "settings.KeyBindingMixin",
     "guidebook.LimitedInventoryScreenMixin",
     "guidebook.GuidebookKeyboardMixin",
+    "guidebook.RecipeBookWidgetAccessor",
     "blood.ParticleAccessorMixin",
     "achievement.PoisonOverlayPayloadMixin",
     "ponder.PonderCaptionMixin",

@@ -30,6 +30,8 @@ public abstract class LimitedInventoryScreenMixin extends LimitedHandledScreen<P
         if (sparkdlc$panels == null) {
             sparkdlc$panels = new dev.caecorthus.sparkdlc.client.guidebook.GuidebookInventoryPanels(screen);
         }
+        // Resize reinitializes this screen while a guide-owned press may still be held.
+        // 窗口缩放会重新初始化同一界面，保留尚未释放的指南输入。
         if (sparkdlc$guideInput == null) sparkdlc$guideInput = new GuidebookInputState();
         ScreenEvents.afterRender(screen).register((current, context, mouseX, mouseY, delta) ->
                 sparkdlc$panels.render(context, mouseX, mouseY));
@@ -51,6 +53,7 @@ public abstract class LimitedInventoryScreenMixin extends LimitedHandledScreen<P
         });
     }
 
+    // Fabric has no per-screen drag events in this Minecraft version. 当前版本的 Fabric 没有界面级拖动事件。
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         if (sparkdlc$panels != null && sparkdlc$panels.mouseDragged(mouseX, mouseY, button)) return true;

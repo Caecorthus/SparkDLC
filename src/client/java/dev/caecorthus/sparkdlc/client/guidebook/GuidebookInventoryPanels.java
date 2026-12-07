@@ -40,18 +40,19 @@ import net.minecraft.client.gui.tooltip.HoveredTooltipPositioner;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.resource.language.TranslationStorage;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
 
 /**
  * The owner-only role reader beside the live inventory: the guidebook's own paper page (chapter plate, 2x title,
- * faction decor) folded up into a slim band that animates open beside the hotbar. The traits stay with the native
- * right-hand card. {@link #roleBounds} is the panel's actual on-screen region this frame (the animated one), so hit
+ * faction decor) in a resizable drawer on the left, with Role / Traits tabs for the round's observed traits, opened and
+ * closed by a toggle on its middle edge. The native right-hand trait/skill card is kept. {@link #roleBounds} is the panel's actual on-screen region this frame (the animated one), so hit
  * tests and outside assertions read the visible rectangle; {@link #layout}'s role region keeps the fully expanded
  * target geometry. The fold state and the animation live in statics for the client's lifetime, so reopening the
  * inventory shows the remembered state directly without a flash of the other.
- * 背包左侧的本人角色阅读区：指南自身的纸页（扉画、2 倍标题、阵营点缀）收起为一条细标题带，在快捷栏旁平滑展开。
- * 词条仍由右侧原生卡片显示。{@link #roleBounds} 为本帧面板在屏幕上的实际区域（动画中的区域），命中测试与外部断言
+ * 背包左侧的本人身份阅读区：指南自身的纸页（扉画、2 倍标题、阵营点缀）放在可调宽度的抽屉里，“身份 / 词条”两个标签页
+ * 分别显示身份与本局已观察到的词条，由中部边缘的开关展开或收起。右侧原生的词条/技能卡片保持不变。{@link #roleBounds} 为本帧面板在屏幕上的实际区域（动画中的区域），命中测试与外部断言
  * 读取可见矩形；{@link #layout} 的 role 区域保持完全展开的目标几何。折叠状态与动画进度是客户端生命周期的静态量，
  * 重开背包直接呈现记忆状态，不会闪现另一种状态。
  */
@@ -353,10 +354,25 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
             }
         }
         drawToggle(zc, font, button, bandBounds.contains(mouseX, mouseY));
-        if (bandBounds.contains(mouseX, mouseY)) context.drawTooltip(font, Text.translatable(FOLDS.roleFolded()
-                ? "guidebook.sparkdlc.inventory.open" : "guidebook.sparkdlc.inventory.collapse"), mouseX, mouseY);
+        if (bandBounds.contains(mouseX, mouseY)) context.drawTooltip(font, toggleTooltip(), mouseX, mouseY);
         else if (resizeBounds.contains(mouseX, mouseY)) context.drawTooltip(font,
                 Text.translatable("guidebook.sparkdlc.inventory.resize"), mouseX, mouseY);
+    }
+
+    /**
+     * The toggle's tooltip, plus the full-guide key while it is bound: in a round that key is the only way to the
+     * whole guide from this inventory. 抽屉开关的提示，指南键已绑定时附上它：对局中这是从背包进入完整指南的唯一途径。
+     */
+    private static List<Text> toggleTooltip() {
+        List<Text> lines = new ArrayList<>(2);
+        lines.add(Text.translatable(FOLDS.roleFolded()
+                ? "guidebook.sparkdlc.inventory.open" : "guidebook.sparkdlc.inventory.collapse"));
+        var key = GuidebookKeybind.keyBinding();
+        if (key != null && !key.isUnbound()) {
+            lines.add(Text.translatable("guidebook.sparkdlc.inventory.full_guide", key.getBoundKeyLocalizedText())
+                    .formatted(Formatting.GRAY));
+        }
+        return lines;
     }
 
     private void drawTabs(DrawContext context, TextRenderer font, int x, int y, int width, double mouseX, double mouseY) {

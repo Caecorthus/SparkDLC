@@ -5001,7 +5001,7 @@ Current build baseline:
   `BlindComTacHeadVisibility` (the in-round ComTac head hide), `render/` (the private echo post
   processor `BlindEchoView`, depth capture and fail-closed hint in `BlindRenderWiring`,
   `BlindEchoReveal` (where this frame's echo reveals non-player entities), the map-only depth `blind_map` (captured with
-  the shared `client/render/BlockEntityDepthPass`), `BlindSilhouettePass`, the Iris check (`client.compat.iris.IrisShaderPacks#inUseOrUnknown`), the fog-culling guard
+  the shared `client/render/BlockEntityDepthPass` and `client/render/TranslucentTerrainDepthPass`), `BlindSilhouettePass`, the Iris check (`client.compat.iris.IrisShaderPacks#inUseOrUnknown`), the fog-culling guard
   `BlindTerrainFog`, and the outline overlay `BlindSeeThroughOutlines`, whose `add` other features call), `gate/` (`BlindClientGates` and the
   pure `BlindGateRules` behind the `BlindGate*` vetoes, client-only bumps, the plain
   `BlindCrosshair`, and the Attune ducking in `BlindAttuneDucking`) and `kit/` (the owner-only HUD
@@ -6817,11 +6817,14 @@ each renderer's own render distance, vanilla 64 blocks); they show at `MAP_BRIGH
 full white (`mix(MAP_BRIGHTNESS, 1.0, reveal)`) inside a live pulse's sphere and around a perceived body, with the old
 distance thresholds and the 30-150 block fade. No entity is ever in that depth, so a corpse only grazed by a sound adds
 no line outside the sphere and the terrain behind it stays continuous. Where the full world depth is nearer than the map
-(`COVER_SLACK` 0.05 blocks: a revealed entity, a perceived body or translucent terrain), the map line behind fades out as
+(`COVER_SLACK` 0.05 blocks: a revealed entity or a perceived body), the map line behind fades out as
 that point is revealed (`smoothstep(0, 0.5, reveal)`), so a lit corpse hides the floor under it. Echo lines keep the old
 path: the full depth's edges times the reveal, computed only where the reveal is above 0.003, so revealed things fade
-with the sound as before. Translucent terrain (glass, Wathe's hull and privacy panels) is not in the map depth: outside
-an echo the map lines show the blocks behind it and the glass itself has no line; inside an echo it is a wall as before.
+with the sound as before. Translucent terrain (glass, Wathe's hull and privacy panels, water) comes after the entities,
+so `captureMap` draws the frame's translucent layer once more into `blind_map`, colour masked
+(`client/render/TranslucentTerrainDepthPass` through `client/mixin/render/WorldRendererLayerAccessor`; in Fabulous! the
+renderer's translucent target is swapped for `blind_map` for that one draw): a train window is a wall in the map as in
+the echo. Before 2026-12-07 it was not, and the map lines showed the whole passing Wathe scenery through every window.
 A frame whose map capture did not run (a mod skipping `BEFORE_ENTITIES`) copies the full depth into `blind_map` at the
 late depth copy instead. The per-entity veto stays as a safeguard: the `WorldRenderer#renderEntity` veto keeps every
 non-player entity out of the world pass unless this frame's echo reveals it

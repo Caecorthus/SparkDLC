@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.health.medical;
 
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
+import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.medical.MedicalBodyState;
@@ -22,8 +23,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The client half of using a medical item on a body part from the in-round inventory (owner 2026-12-01; spec "Use
  * flow", "Client inventory"). With a medical stack ({@code MedicalItem}) on the cursor and the health mode on, a left
- * press on a part of the top-left HUD body figure ({@link BodyHealthHudRules}), which stays on screen under the
- * inventory, sends {@link MedicalTreatC2SPayload} instead
+ * press on a part of the body figure ({@link BodyHealthHudRules}), which the inventory draws beside its equipment
+ * slots ({@code LimitedInventoryArmorLayout.Panel#figure}), sends {@link MedicalTreatC2SPayload} instead
  * of a slot click; the screen mixin then swallows the matching release, so the cursor stack neither moves nor drops.
  * The server reads the cursor itself and decides; nothing here applies anything.
  *
@@ -51,7 +52,8 @@ import org.jetbrains.annotations.Nullable;
  * cancel.</p>
  *
  * 在局内背包中把医疗物品用在身体部位上的客户端部分（所有者 2026-12-01；规范“Use flow”“Client inventory”）。光标上是医疗物品
- * （{@code MedicalItem}）且血量模式开启时，在背包下方仍显示的左上角 HUD 身体示意图的部位上（{@link BodyHealthHudRules}）按下左键会发送
+ * （{@code MedicalItem}）且血量模式开启时，在背包画在装备槽位旁的身体示意图（{@code LimitedInventoryArmorLayout.Panel#figure}）的部位上
+ * （{@link BodyHealthHudRules}）按下左键会发送
  * {@link MedicalTreatC2SPayload}
  * 而不是槽位点击；界面 mixin 随后吞掉对应的松开，因此光标物品既不移动也不掉落。服务端自己读取光标并作出判定；这里不应用任何东西。
  *
@@ -115,23 +117,24 @@ public final class InventoryMedicalUse {
     }
 
     /**
-     * Whether {@code screen} takes medical uses on the HUD body figure: the in-round inventory with its equipment gate
-     * open ({@link LimitedInventoryArmorSlots#gateOf}) while the figure shows ({@link BodyHealthHudRules#visible},
-     * health mode on).
-     * {@code screen} 是否接受在 HUD 身体示意图上的医疗使用：装备开关打开的局内背包（{@link LimitedInventoryArmorSlots#gateOf}），且
-     * 示意图正在显示（{@link BodyHealthHudRules#visible}，血量模式开启）。
+     * Where {@code screen} draws the body figure and takes medical uses on it, or null: the figure's rectangle beside
+     * the equipment slots ({@link LimitedInventoryArmorSlots#panelOf}) of the in-round inventory with its equipment
+     * gate open, while the figure shows ({@link BodyHealthHudRules#visible}, health mode on).
+     * {@code screen} 绘制身体示意图并接受其上医疗使用的位置；否则为 null：装备开关打开的局内背包中装备槽位旁的示意图矩形
+     * （{@link LimitedInventoryArmorSlots#panelOf}），且示意图正在显示（{@link BodyHealthHudRules#visible}，血量模式开启）。
      */
-    public static boolean onFigure(Screen screen) {
-        return LimitedInventoryArmorSlots.gateOf(screen) && BodyHealthHudRules.visible(MinecraftClient.getInstance());
+    public static LimitedInventoryArmorLayout.@Nullable Rect figureOf(Screen screen) {
+        LimitedInventoryArmorLayout.Panel panel = LimitedInventoryArmorSlots.panelOf(screen);
+        return panel != null && BodyHealthHudRules.visible(MinecraftClient.getInstance()) ? panel.figure() : null;
     }
 
     /**
-     * The HUD body figure part under the mouse on {@code screen}, or null: not {@link #onFigure}, or outside the
-     * figure.
-     * {@code screen} 上鼠标下的 HUD 身体示意图部位；不满足 {@link #onFigure} 或不在示意图上时为 null。
+     * The body figure part under the mouse on {@code screen}, or null: no {@link #figureOf}, or outside the figure.
+     * {@code screen} 上鼠标下的身体示意图部位；没有 {@link #figureOf} 或不在示意图上时为 null。
      */
     public static @Nullable BodyPart portraitPartAt(Screen screen, double mouseX, double mouseY) {
-        return onFigure(screen) ? BodyHealthHudRules.partAt(mouseX, mouseY) : null;
+        LimitedInventoryArmorLayout.Rect figure = figureOf(screen);
+        return figure == null ? null : BodyHealthHudRules.partAt(mouseX, mouseY, figure.x(), figure.y());
     }
 
     /**

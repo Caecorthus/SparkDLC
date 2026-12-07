@@ -28,20 +28,23 @@ import org.jetbrains.annotations.Nullable;
  * column beside it out from under Simple Voice Chat's group heads, so the on-screen origin is the corner layout's
  * ({@link #figure()}, {@code TopLeftHudLayout.figureX/Y}). The figure's
  * rectangle is reserved for it while {@link #visible} holds: Wathe's mood flag and task rows are moved out of it by
- * their own feature ({@code client.hud.topleft}), which reads these constants. The figure stays on screen while the
- * in-round inventory screen is open; that screen points at its cells ({@link #partAt}) for the part tooltip and the
- * inventory medical use. Display only: nothing here changes state.
+ * their own feature ({@code client.hud.topleft}), which reads these constants. While the in-round inventory screen is
+ * open the corner stays reserved but empty: that screen draws the figure beside its equipment slots instead (owner
+ * 2026-12-07), at its own origin ({@link #box}, {@link #partAt}), and
+ * points at its cells there for the part tooltip and the inventory medical use. Display only: nothing here changes
+ * state.
  * 身体健康示意图的布局、配色与可见性：对局 HUD 左上角的站立纸娃娃，每个 {@link BodyPart} 一个格子，仿照《Casualties: Unknown》的
  * 健康面板绘制（所有者 2026-12-05）：每格为切去四角的 1 像素白色轮廓内的黑色方块，内部随部位失去血量变红（{@link #fillColor}），
  * 归零部位为灰色（{@link #outlineColor}）；不绘制数字。每格右侧与底部各少画 1 像素（{@link #box}），因此相邻格子之间相隔 1 像素。
  * 示意图采用原版玩家模型的比例，每个皮肤像素对应两个 GUI 像素（头 8x8、躯干 8x12、手臂与腿 4x12），躯干分为上方 11 像素的胸部与
  * 下方 13 像素的腹部，使腹部看起来略高一些；每条腿分为上方 20 像素的腿与下方 4 像素的脚。这些只是显示上的选择：命中箱
  * （{@code health.hitbox}）仍按 6:4 划分躯干，脚的命中箱在腿中所占的比例也更小。示意图为正视（如同面向观察者的玩家）：玩家的右臂与右腿位于屏幕左侧。所有矩形单位为 GUI 像素；各格矩形
- * 相对于示意图原点，原位为（{@link #FIGURE_X}、{@link #FIGURE_Y}）。示意图的位置由左上角（{@code client.hud.topleft}）决定：
+ * 相对于示意图原点，原位为（{@link #FIGURE_X}、{@link #FIGURE_Y}）。示意图在 HUD 上的位置由左上角（{@code client.hud.topleft}）决定：
  * 它让示意图连同旁边的旗帜与任务列一起避开 Simple Voice Chat 的群组头像，因此屏幕上的原点取自角落布局（{@link #figure()}、
  * {@code TopLeftHudLayout.figureX/Y}）。{@link #visible} 成立时，示意图的矩形保留给它：Wathe 的心情
- * 旗帜与任务行由其自身功能（{@code client.hud.topleft}）读取这些常量后移出该区域。局内背包界面打开时示意图仍显示；该界面按其格子
- * （{@link #partAt}）显示部位提示并进行背包医疗使用。仅用于展示：此处不改变任何状态。
+ * 旗帜与任务行由其自身功能（{@code client.hud.topleft}）读取这些常量后移出该区域。局内背包界面打开时左上角仍保留但不绘制：该界面
+ * 改为把示意图画在装备槽位旁（所有者 2026-12-07），使用其自己的原点（{@link #box(BodyPart, int, int)}、
+ * {@link #partAt(double, double, int, int)}），并在那里按其格子显示部位提示、进行背包医疗使用。仅用于展示：此处不改变任何状态。
  */
 public final class BodyHealthHudRules {
     /** Figure origin and size on screen. / 示意图在屏幕上的原点与尺寸。 */
@@ -106,11 +109,12 @@ public final class BodyHealthHudRules {
      * and playing-and-alive, no ACTIVE or fade term), so the figure appears and leaves together with the flag that is
      * moved aside for it and the flag never jumps mid-round. Cheapest exits first; the world-wide mode flag is read
      * before any round state. While it holds, the figure is drawn and its rectangle is reserved (the flag row and task
-     * rows move right of it, the inventory screen publishes it as an obstacle and points at its cells).
+     * rows move right of it); the in-round inventory draws it beside its equipment slots instead, publishes that
+     * rectangle as an obstacle and points at its cells there.
      * 仅在已确认的 SparkDLC 服务器上、健康模式开启、本地玩家参与且存活、Wathe 列车 HUD 显示且未按 F1 时为真。回合门槛与
      * Wathe 自身的心情旗帜完全一致（列车 HUD 与参与且存活，不含 ACTIVE 与淡入条件），因此示意图与为它让位的旗帜同时出现、
      * 同时消失，旗帜不会在回合中途跳动。先做开销最小的判断；先读全局模式开关，再读回合状态。它成立时示意图被绘制且其矩形被保留
-     * （旗帜行与任务行移到其右侧，背包界面把它作为障碍发布，并按其格子定位部位）。
+     * （旗帜行与任务行移到其右侧）；局内背包改为把它画在装备槽位旁，把那里的矩形作为障碍发布，并在那里按其格子定位部位。
      */
     public static boolean visible(MinecraftClient client) {
         if (client == null || client.options.hudHidden || !SparkDlcServerConnection.isConfirmedServer()) {
@@ -164,15 +168,6 @@ public final class BodyHealthHudRules {
     }
 
     /**
-     * The rectangle a part is drawn in, on screen this frame ({@link #figure()}). / 本帧部位在屏幕上的绘制矩形
-     * （{@link #figure()}）。
-     */
-    public static Cell box(BodyPart part) {
-        Cell figure = figure();
-        return box(part, figure.x(), figure.y());
-    }
-
-    /**
      * The rectangle a part is drawn in, on screen: its cell at the figure origin ({@code originX}, {@code originY}), one
      * pixel short on the right and the bottom, so neighbouring cells keep a one-pixel gap.
      * 部位在屏幕上的绘制矩形：其格子置于示意图原点（{@code originX}, {@code originY}）处，右侧与底部各少 1 像素，使相邻格子之间
@@ -181,15 +176,6 @@ public final class BodyHealthHudRules {
     public static Cell box(BodyPart part, int originX, int originY) {
         Cell cell = cell(part);
         return new Cell(originX + cell.x(), originY + cell.y(), cell.width() - 1, cell.height() - 1);
-    }
-
-    /**
-     * The part under the screen point on the figure as placed this frame ({@link #figure()}), or null.
-     * 本帧位置上（{@link #figure()}）示意图中该屏幕点下的部位；没有时为 null。
-     */
-    public static @Nullable BodyPart partAt(double screenX, double screenY) {
-        Cell figure = figure();
-        return partAt(screenX, screenY, figure.x(), figure.y());
     }
 
     /**
@@ -209,14 +195,6 @@ public final class BodyHealthHudRules {
             }
         }
         return null;
-    }
-
-    /**
-     * {@link #tooltipMouseX(int)} for the figure as placed this frame ({@link #figure()}).
-     * 按本帧示意图位置（{@link #figure()}）计算的 {@link #tooltipMouseX(int)}。
-     */
-    public static int tooltipMouseX() {
-        return tooltipMouseX(figure().x());
     }
 
     /**

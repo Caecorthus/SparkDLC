@@ -263,14 +263,15 @@ public final class BodyHealthGameTest implements FabricGameTest {
 
     /**
      * The switch is read the same way through the world and through the server scoreboard, {@code on} / {@code off}
-     * change it, and a save without the key reads as on, as a fresh server switch starts (a client copy starts off);
-     * an off saved before the new default (no {@code Version}) also reads as on, one saved after it stays off.
+     * change it, and a save without the key reads as off, as a fresh server switch and a client copy start; an on
+     * saved below {@code Version} 2 (none, or 1 from while the default was on) also reads as off, one saved with
+     * {@code Version} 2 stays on.
      * {@code set} checks the part and the part's own range before it resolves the selector, 0 for a vital part (head,
      * chest) included: a lethal pool on a living player is no value to set; with nobody online a valid {@code set} or
      * {@code reset} stops at the empty selector.
-     * 开关经由世界读取与经由服务器计分板读取的结果一致，{@code on} / {@code off} 会修改它，没有该键的存档按开启读取，
-     * 与全新服务端开关的初始值一致（客户端副本初始为关闭）；新默认值之前保存的关闭（无 {@code Version}）也按开启读取，
-     * 之后保存的关闭保持关闭。
+     * 开关经由世界读取与经由服务器计分板读取的结果一致，{@code on} / {@code off} 会修改它，没有该键的存档按关闭读取，
+     * 与全新服务端开关及客户端副本的初始值一致；{@code Version} 低于 2（没有该键，或默认开启期间写下的 1）时保存的开启
+     * 也按关闭读取，以 {@code Version} 2 保存的开启保持开启。
      * {@code set} 在解析选择器之前先校验部位以及该部位自身的范围，包括要害部位（头部、胸部）不得为 0：存活玩家的致死血量池不是
      * 可以设置的值；没有玩家在线时，合法的 {@code set} 或 {@code reset} 会停在空选择器上。
      */
@@ -288,27 +289,35 @@ public final class BodyHealthGameTest implements FabricGameTest {
             check(!mode.isEnabled() && !HealthModeComponent.isEnabled(world), "healthMode off turns the mode off");
             NbtCompound saved = new NbtCompound();
             mode.writeToNbt(saved, registries);
-            check(saved.contains("Enabled") && !saved.getBoolean("Enabled") && saved.getInt("Version") == 1,
-                    "the switch is saved as Enabled with Version 1: " + saved);
+            check(saved.contains("Enabled") && !saved.getBoolean("Enabled") && saved.getInt("Version") == 2,
+                    "the switch is saved as Enabled with Version 2: " + saved);
             check(failureOf(dispatcher, "sparkdlc:healthMode on", source) == null, "healthMode on runs");
             check(mode.isEnabled() && HealthModeComponent.isEnabled(world), "healthMode on turns the mode on");
             NbtCompound savedOn = new NbtCompound();
             mode.writeToNbt(savedOn, registries);
+            check(savedOn.getBoolean("Enabled") && savedOn.getInt("Version") == 2,
+                    "an on switch is saved as Enabled with Version 2: " + savedOn);
             check(failureOf(dispatcher, "sparkdlc:healthMode", source) == null, "healthMode reports its state");
             mode.readFromNbt(saved, registries);
             check(!mode.isEnabled(), "a saved off switch loads as off");
             mode.readFromNbt(savedOn, registries);
-            check(mode.isEnabled(), "a saved on switch loads as on");
+            check(mode.isEnabled(), "an on switch saved with Version 2 loads as on");
             mode.readFromNbt(new NbtCompound(), registries);
-            check(mode.isEnabled(), "a save without the key reads as on (the default since 2026-12-05)");
-            NbtCompound legacyOff = new NbtCompound();
-            legacyOff.putBoolean("Enabled", false);
-            mode.readFromNbt(legacyOff, registries);
-            check(mode.isEnabled(), "an off switch saved before the new default (no Version) loads as on");
-            mode.readFromNbt(saved, registries);
-            check(!mode.isEnabled(), "an off switch saved with Version 1 still loads as off");
-            check(new HealthModeComponent(server.getScoreboard(), server).isEnabled(),
-                    "a fresh server switch starts on");
+            check(!mode.isEnabled(), "a save without the key reads as off (the default since 2026-12-07)");
+            // Each old save is read over an on switch, so the check sees the read itself turn it off.
+            // 每个旧存档都在开关为开启时读取，使检查看到的是读取本身把它关闭。
+            NbtCompound unversionedOn = new NbtCompound();
+            unversionedOn.putBoolean("Enabled", true);
+            mode.readFromNbt(savedOn, registries);
+            mode.readFromNbt(unversionedOn, registries);
+            check(!mode.isEnabled(), "an on switch saved without Version loads as off");
+            NbtCompound versionOneOn = unversionedOn.copy();
+            versionOneOn.putInt("Version", 1);
+            mode.readFromNbt(savedOn, registries);
+            mode.readFromNbt(versionOneOn, registries);
+            check(!mode.isEnabled(), "an on switch saved with Version 1 (default on) loads as off");
+            check(!new HealthModeComponent(server.getScoreboard(), server).isEnabled(),
+                    "a fresh server switch starts off");
             check(!new HealthModeComponent(server.getScoreboard(), null).isEnabled(),
                     "a client copy starts off until the first sync");
         } finally {

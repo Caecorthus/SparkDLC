@@ -337,8 +337,6 @@ def requiredRuntimeClasses = ([
         "dev/caecorthus/sparkdlc/mixin/inventory/ScreenHandlerPsychoSecondRowMixin.class",
         "dev/caecorthus/sparkdlc/client/inventory/LimitedInventorySecondRow.class",
         "dev/caecorthus/sparkdlc/client/inventory/LimitedInventorySecondRow\$Bounds.class",
-        "dev/caecorthus/sparkdlc/client/inventory/SecondRowPalette.class",
-        "dev/caecorthus/sparkdlc/client/inventory/SecondRowTexture.class",
         "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedHandledScreenSecondRowMixin.class",
         "dev/caecorthus/sparkdlc/client/mixin/inventory/LimitedInventoryScreenSecondRowMixin.class",
         "dev/caecorthus/sparkdlc/round/antifastround/AntiFastRound.class",

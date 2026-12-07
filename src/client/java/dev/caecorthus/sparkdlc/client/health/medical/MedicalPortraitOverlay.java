@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHud;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.health.BodyPortraitRules;
+import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.medical.MedicalCheck;
 import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
@@ -17,15 +18,15 @@ import net.minecraft.screen.ScreenHandler;
 import net.minecraft.text.Text;
 
 /**
- * Draws the inventory medical use over the top-left HUD body figure, which stays on screen under the in-round
- * inventory, on top of what {@link BodyHealthHud} painted (the figure's own look is unchanged): the progress of a
+ * Draws the inventory medical use over the body figure that the in-round inventory draws beside its equipment slots
+ * ({@link InventoryMedicalUse#figureOf}), on top of what {@link BodyHealthHud} painted (the figure's own look is unchanged): the progress of a
  * running use ({@link InventoryMedicalUse#progress}) as a 1 px ring in the one-pixel gap round the part's cell
  * ({@link BodyHealthHudRules#box}), {@link #PROGRESS} filling clockwise over a dark track for a timed use, a pulsing
  * {@code READY_TEXT} ring for a medkit, and a faint wash of the same colour rising over the part; with a medical stack
  * on the cursor, a 1 px {@code ALERT_TEXT} frame round the hovered part where the use would be refused, and a one-line
  * tooltip right of the figure (where the part tooltip goes, {@link BodyHealthHudRules#tooltipMouseX}) says what a
  * click does there or why not ({@link #hoverLine}).
- * 在背包下方仍显示的左上角 HUD 身体示意图上、{@link BodyHealthHud} 绘制的内容之上绘制背包医疗使用（示意图本身的外观不变）：进行中使用的
+ * 在局内背包画在装备槽位旁的身体示意图（{@link InventoryMedicalUse#figureOf}）上、{@link BodyHealthHud} 绘制的内容之上绘制背包医疗使用（示意图本身的外观不变）：进行中使用的
  * 进度（{@link InventoryMedicalUse#progress}）画成部位格子（{@link BodyHealthHudRules#box}）四周 1 像素空隙中的 1 像素环——计时使用为
  * 暗色底环上顺时针填充的 {@link #PROGRESS}，急救包为脉动的 {@code READY_TEXT} 环——并在部位上叠加同色、自下而上升起的淡色；光标上是
  * 医疗物品时，使用会被拒绝的悬停部位外加 1 像素 {@code ALERT_TEXT} 边框，并在示意图右侧（部位提示所在处，
@@ -48,17 +49,18 @@ public final class MedicalPortraitOverlay {
     }
 
     /**
-     * Draws the overlay of {@code screen} (nothing unless {@link InventoryMedicalUse#onFigure}: the HUD figure shows).
-     * 绘制 {@code screen} 的叠加层（不满足 {@link InventoryMedicalUse#onFigure}，即 HUD 示意图未显示时什么也不画）。
+     * Draws the overlay of {@code screen} (nothing without {@link InventoryMedicalUse#figureOf}: the figure shows).
+     * 绘制 {@code screen} 的叠加层（没有 {@link InventoryMedicalUse#figureOf}，即示意图未显示时什么也不画）。
      */
     public static void render(DrawContext context, TextRenderer font, Screen screen, ScreenHandler handler,
                               PlayerEntity player, int mouseX, int mouseY, float tickDelta) {
-        if (!InventoryMedicalUse.onFigure(screen)) {
+        LimitedInventoryArmorLayout.Rect figure = InventoryMedicalUse.figureOf(screen);
+        if (figure == null) {
             return;
         }
         InventoryMedicalUse.Progress progress = InventoryMedicalUse.progress(handler, tickDelta);
         if (progress != null) {
-            paintProgress(context, area(progress.part()), progress);
+            paintProgress(context, area(figure, progress.part()), progress);
         }
         ItemStack cursor = handler.getCursorStack();
         MedicalKind kind = InventoryMedicalUse.cursorKind(handler);
@@ -68,16 +70,16 @@ public final class MedicalPortraitOverlay {
         }
         MedicalCheck check = InventoryMedicalUse.predict(player, cursor, kind, hovered);
         if (!check.ok() && (progress == null || progress.part() != hovered)) {
-            BodyPortraitRules.Area box = area(hovered);
+            BodyPortraitRules.Area box = area(figure, hovered);
             InventoryCardPaint.batch(context, () -> context.drawBorder(box.x() - 1, box.y() - 1, box.width() + 2,
                     box.height() + 2, InventoryCardPaint.ALERT_TEXT));
         }
-        context.drawTooltip(font, hoverLine(kind, hovered, check), BodyHealthHudRules.tooltipMouseX(), mouseY);
+        context.drawTooltip(font, hoverLine(kind, hovered, check), BodyHealthHudRules.tooltipMouseX(figure.x()), mouseY);
     }
 
-    /** The part's drawn cell on screen. / 部位在屏幕上绘制的格子。 */
-    private static BodyPortraitRules.Area area(BodyPart part) {
-        BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part);
+    /** The part's drawn cell on screen, for the figure at {@code figure}. / 示意图位于 {@code figure} 时部位在屏幕上绘制的格子。 */
+    private static BodyPortraitRules.Area area(LimitedInventoryArmorLayout.Rect figure, BodyPart part) {
+        BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part, figure.x(), figure.y());
         return new BodyPortraitRules.Area(box.x(), box.y(), box.width(), box.height());
     }
 

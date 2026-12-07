@@ -94,8 +94,11 @@ loom {
         // player, the victim's view and HUD, the rescuer's bar, the instinct outline) instead of every case;
         // `-PhudSnapshotMode=wheel` shoots the hotbar wheel scenes (`WheelSnapshotScene`: just opened, aimed at an item,
         // aimed at an empty slot, a pick by letting go of the key, which fails the run unless the slot ends up in hand,
-        // and the aimed wheel again at GUI scale 2). In either mode `-PhudSnapshotCases` names scenes. Not a check:
-        // nothing here is named `verify*`.
+        // and the aimed wheel again at GUI scale 2; then `wheel_custom_aim` / `wheel_custom_pick`, the same on a wheel
+        // bound to four slots only, `wheel_single_aim` on a wheel bound to one slot (one closed ring), and
+        // `wheel_editor` / `wheel_editor_bound`, the wheel editor as it opens and after a
+        // hotbar key and Delete, which fails the run unless the saved positions are as expected). In either mode
+        // `-PhudSnapshotCases` names scenes. Not a check: nothing here is named `verify*`.
         // 仅供开发使用的对局左上角 HUD 截图（gametest 的 `hudsnapshot` 包）：`./gradlew runHudSnapshot` 在独立运行目录中
         // 启动真实的 1280x720 客户端，创建一次性虚空世界，在内置服务器上伪造一局进行中的谋杀对局，为每个用例保存一张 PNG
         // （外加左上角的 2 倍裁剪图）到 build/run/hudSnapshot/snapshots，然后自行关闭；有用例未保存时退出码非零。
@@ -106,8 +109,11 @@ loom {
         // `=inv` 或 `=spec` 选择其中一组，以 `*` 结尾的名称按前缀匹配（`'-PhudSnapshotCases=inv_conditions*'`，zsh 中需加引号）。
         // `-PhudSnapshotMode=noose` 改为拍摄套绳场景（`NooseSnapshotScene`：世界中的道具、被吊的玩家、受害者的画面与 HUD、
         // 解救者的进度条、本能描边）；`-PhudSnapshotMode=wheel` 改为拍摄快捷栏轮盘场景（`WheelSnapshotScene`：刚打开、瞄准一件
-        // 物品、瞄准空槽、松开按键选中——该槽位没有到手中时运行失败，以及 GUI 缩放 2 下再拍一次瞄准的轮盘）。两种模式下
-        // `-PhudSnapshotCases` 都指定场景名。它不是校验：这里没有任何以 `verify` 命名的东西。
+        // 物品、瞄准空槽、松开按键选中——该槽位没有到手中时运行失败，以及 GUI 缩放 2 下再拍一次瞄准的轮盘；然后是
+        // `wheel_custom_aim` / `wheel_custom_pick`，即只绑定四个槽位的轮盘上的同样操作，`wheel_single_aim`，即只绑定一个槽位的
+        // 轮盘（一整圈闭合圆环），以及 `wheel_editor` /
+        // `wheel_editor_bound`，即刚打开的轮盘编辑界面与按下一个快捷栏数字键和 Delete 之后的编辑界面——位置设定不符合预期时
+        // 运行失败）。两种模式下 `-PhudSnapshotCases` 都指定场景名。它不是校验：这里没有任何以 `verify` 命名的东西。
         // Dev-only interactive sandbox (gametest `sandbox` package): `./gradlew runSandbox` opens a client that builds a
         // fresh superflat world with a shooting range and joins it, as USEC with the rifle in a faked murder round with
         // health mode on, and with Fear (so Tremor). `/sandbox round [role]` fakes the round again for the caller,

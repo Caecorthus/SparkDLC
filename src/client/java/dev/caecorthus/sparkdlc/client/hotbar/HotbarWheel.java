@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hotbar;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
 import dev.caecorthus.sparkdlc.client.mixin.hotbar.HotbarKeyPressAccessor;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -16,7 +17,9 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * The hotbar wheel: hold (or tap) one key and the hotbar opens as a wheel around the crosshair, one segment per hotbar
- * slot; pointing with the mouse and letting go selects that slot. Client-only, no packet of its own: a pick is handed
+ * slot on the wheel; pointing with the mouse and letting go selects that slot. Which slots are on the wheel, and in
+ * which order, is the player's choice ({@link HotbarWheelBindings}, edited in {@link HotbarWheelEditScreen}); by
+ * default it is the whole hotbar, slot 1 at twelve o'clock. Client-only, no packet of its own: a pick is handed
  * to vanilla as one press of that slot's hotbar key ({@code options.hotbarKeys[i]}), read by
  * {@code MinecraftClient#handleInputEvents} in the same tick. So every rule that already governs the number keys
  * governs the wheel too, with nothing listed here: the Kidnapper and Partygoer key locks, the Serial Killer and M67
@@ -24,8 +27,9 @@ import org.lwjgl.glfw.GLFW;
  * own answer to the selected-slot packet. While the wheel is open the mouse moves its pointer instead of the camera,
  * the left, right and middle buttons and the scroll wheel go to it (never to attack, use, pick-block or the hotbar),
  * and walking is untouched.
- * 快捷栏轮盘：按住（或轻点）一个按键，快捷栏就以准星为中心展开成轮盘，每个快捷栏槽位一格；用鼠标指向并松开即选中该槽位。
- * 仅客户端，没有自己的数据包：选择以“按下该槽位的快捷栏数字键”（options.hotbarKeys[i]）一次的形式交给原版，由
+ * 快捷栏轮盘：按住（或轻点）一个按键，快捷栏就以准星为中心展开成轮盘，轮盘上每个快捷栏槽位一格；用鼠标指向并松开即选中该
+ * 槽位。轮盘上有哪些槽位、按什么顺序由玩家决定（HotbarWheelBindings，在 HotbarWheelEditScreen 中编辑）；默认是整条快捷栏，
+ * 1 号槽在 12 点方向。仅客户端，没有自己的数据包：选择以“按下该槽位的快捷栏数字键”（options.hotbarKeys[i]）一次的形式交给原版，由
  * MinecraftClient#handleInputEvents 在同一 tick 读取。因此所有已经约束数字键的规则也同样约束轮盘，这里无需逐个列出：绑匪与
  * 派对客的按键锁、连环杀手与 M67 的槽位锁定、工程师 / 控制专家的眩晕、清空输入的远程视角与绝境逃生，以及服务端对选槽数据包
  * 的应答。轮盘打开时鼠标移动的是指针而不是视角，鼠标左、右、中键与滚轮都交给轮盘（绝不会攻击、使用、选取方块或切换快捷栏），
@@ -93,7 +97,7 @@ public final class HotbarWheel {
         }
         int picked = SESSION.click(button == GLFW.GLFW_MOUSE_BUTTON_LEFT, button == GLFW.GLFW_MOUSE_BUTTON_RIGHT,
                 keyDown());
-        choose(client, picked);
+        choose(client, slotOf(segments(client), picked));
         return true;
     }
 
@@ -114,7 +118,8 @@ public final class HotbarWheel {
         double notches = (discrete ? Math.signum(vertical) : vertical)
                 * client.options.getMouseWheelSensitivity().getValue();
         ClientPlayerEntity player = client.player;
-        SESSION.scroll(notches, player == null ? 0 : player.getInventory().selectedSlot);
+        SESSION.scroll(notches, player == null ? HotbarWheelSession.NONE
+                : HotbarWheelBindings.indexOf(segments(client), player.getInventory().selectedSlot));
         return true;
     }
 
@@ -153,9 +158,23 @@ public final class HotbarWheel {
         while (wheelKey.wasPressed()) {
             pressed = true;
         }
+        int[] segments = segments(client);
         int picked = SESSION.tick(allowed(client), wheelKey.isPressed(), pressed, Util.getMeasuringTimeMs(),
-                slotCount(client));
-        choose(client, picked);
+                segments.length);
+        choose(client, slotOf(segments, picked));
+    }
+
+    /**
+     * The slots on the wheel, segment by segment: the player's positions with the empty ones left out. With none
+     * left the wheel does not open.
+     * 轮盘上的槽位，逐格排列：玩家设定的各位置去掉空位置。一个都不剩时轮盘不会打开。
+     */
+    static int[] segments(MinecraftClient client) {
+        return HotbarWheelBindings.visible(SparkDlcClientSettings.hotbarWheelSlots(), slotCount(client));
+    }
+
+    private static int slotOf(int[] segments, int segment) {
+        return segment >= 0 && segment < segments.length ? segments[segment] : HotbarWheelSession.NONE;
     }
 
     /**

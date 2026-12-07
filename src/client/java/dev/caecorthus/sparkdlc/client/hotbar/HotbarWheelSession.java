@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc.client.hotbar;
 
 /**
- * The hotbar wheel's input state, free of Minecraft classes. One segment per hotbar slot, slot 0 at twelve o'clock and
- * the rest clockwise. Two ways to use it:
+ * The hotbar wheel's input state, free of Minecraft classes. It deals in segments, segment 0 at twelve o'clock and the
+ * rest clockwise; which hotbar slot each one stands for is {@link HotbarWheel}'s business. Two ways to use it:
  * <ul>
  *   <li>Hold: the wheel opens while the key is held; the mouse points at a segment and letting go of the key picks
  *   it. Letting go without having pointed at anything picks nothing.</li>
@@ -10,14 +10,15 @@ package dev.caecorthus.sparkdlc.client.hotbar;
  *   another press of the key picks the segment pointed at (or closes the wheel when none is).</li>
  * </ul>
  * A left click picks at once in both ways, a right click closes without picking, and the scroll wheel steps the
- * highlight one segment per notch (up = the previous slot, as on the hotbar). The pointer is a virtual cursor fed by
+ * highlight one segment per notch (up = the previous segment, as on the hotbar). The pointer is a virtual cursor fed by
  * the mouse deltas that would otherwise turn the camera; only its direction counts, and the last segment pointed at
  * stays highlighted when the pointer comes back into the dead zone. A wheel closed while its key is still down does
  * not open again until the key is released.
- * 快捷栏轮盘的输入状态，不依赖 Minecraft 类。每个快捷栏槽位对应一格，0 号槽在 12 点方向，其余顺时针排列。两种用法：
+ * 快捷栏轮盘的输入状态，不依赖 Minecraft 类。它只处理格：第 0 格在 12 点方向，其余顺时针排列；每格代表哪个快捷栏槽位由
+ * HotbarWheel 决定。两种用法：
  * 按住：按住按键时轮盘打开，鼠标指向某一格，松开按键即选中；没指向任何格就松开则什么也不选。
  * 轻点：短于 TAP_MILLIS 且未指向的按下会让轮盘保持打开；之后左键或再按一次按键选中所指的格（没有所指时关闭轮盘）。
- * 两种用法下左键都会立即选中，右键关闭而不选，滚轮每格把高亮移动一格（向上 = 上一个槽位，与快捷栏一致）。指针是由本该转动
+ * 两种用法下左键都会立即选中，右键关闭而不选，滚轮每格把高亮移动一格（向上 = 上一格，与快捷栏一致）。指针是由本该转动
  * 视角的鼠标位移驱动的虚拟光标，只看方向；指针回到死区时保留最后指向的那一格。按键仍按住时关闭的轮盘，在松开按键前不会再次打开。
  */
 public final class HotbarWheelSession {
@@ -67,8 +68,8 @@ public final class HotbarWheelSession {
      * @param keyDown  whether the wheel key is held / 轮盘键是否按住
      * @param pressed  whether the wheel key was pressed since the last tick / 自上个 tick 以来轮盘键是否被按下过
      * @param now      a monotonic clock in milliseconds / 单调时钟（毫秒）
-     * @param slots    the number of hotbar slots / 快捷栏槽位数
-     * @return the slot to pick now, or {@link #NONE} / 此刻要选的槽位，或 NONE
+     * @param slots    the number of segments (slots on the wheel) / 格数（轮盘上的槽位数）
+     * @return the segment to pick now, or {@link #NONE} / 此刻要选的格，或 NONE
      */
     public int tick(boolean allowed, boolean keyDown, boolean pressed, long now, int slots) {
         if (!open) {
@@ -114,7 +115,7 @@ public final class HotbarWheelSession {
      * @param left    the left button / 左键
      * @param right   the right button / 右键
      * @param keyDown whether the wheel key is held / 轮盘键是否按住
-     * @return the slot to pick now, or {@link #NONE} / 此刻要选的槽位，或 NONE
+     * @return the segment to pick now, or {@link #NONE} / 此刻要选的格，或 NONE
      */
     public int click(boolean left, boolean right, boolean keyDown) {
         if (!open) {
@@ -147,9 +148,11 @@ public final class HotbarWheelSession {
     }
 
     /**
-     * Scroll notches (positive = up). Steps from the highlighted segment, or from {@code selected} when none is, and
-     * re-centres the pointer so the scrolled choice holds until the mouse aims again.
-     * 滚轮格数（正 = 向上）。从高亮的格起步，没有高亮时从 selected 起步，并把指针拉回中心，使滚动的选择保持到鼠标再次瞄准。
+     * Scroll notches (positive = up). Steps from the highlighted segment, or from {@code selected} (the segment in
+     * hand) when none is; with neither, up lands on the last segment and down on the first. Re-centres the pointer so
+     * the scrolled choice holds until the mouse aims again.
+     * 滚轮格数（正 = 向上）。从高亮的格起步，没有高亮时从 selected（手中物品所在的格）起步；两者都没有时，向上落在最后一格、
+     * 向下落在第一格。并把指针拉回中心，使滚动的选择保持到鼠标再次瞄准。
      */
     public void scroll(double notches, int selected) {
         if (!open || count <= 0) {
@@ -161,8 +164,9 @@ public final class HotbarWheelSession {
             return;
         }
         scrollCarry -= steps;
-        int from = hovered != NONE ? hovered : Math.floorMod(selected, count);
-        hovered = Math.floorMod(from - steps, count);
+        int from = hovered != NONE ? hovered : selected >= 0 && selected < count ? selected : NONE;
+        hovered = from != NONE ? Math.floorMod(from - steps, count)
+                : Math.floorMod(steps > 0 ? -steps : -steps - 1, count);
         pointerX = 0.0;
         pointerY = 0.0;
     }

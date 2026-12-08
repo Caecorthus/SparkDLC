@@ -185,6 +185,12 @@ public final class SparkDLC implements ModInitializer {
         // 时停（「The World」，2026-12-08）：两条声音、tick、对局、加入、断线与停服监听器，以及被冻结者的交互锁，追加在最后，
         // 所有更早的监听器位置不变。职业在各自的步骤中添加可行动规则；这些规则只在时停开始时被询问。
         dev.caecorthus.sparkdlc.timestop.TimeStopService.register();
+        // The Slime and Incendiary Grenades (items of no role, 2026-12-08): the sparkdlc:slimed effect, the areas'
+        // end-of-world-tick step and their finalize and stop cleanup, appended last so every earlier listener keeps its
+        // place; the effect is the last status effect registered, so no earlier raw id moves.
+        // 粘液弹与燃烧弹（不属于任何职业的物品，2026-12-08）：sparkdlc:slimed 效果、区域的世界刻末步骤及其收尾与停服清理，追加在
+        // 最后，所有更早的监听器位置不变；该效果是最后注册的状态效果，因此更早的原始 id 都不移动。
+        dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeService.register();
     }
 
     /**

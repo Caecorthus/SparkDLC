@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.client.hud.charge.ChargeMeter.Window;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandRules;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaShurikenItem;
+import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeRules;
 import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeRules;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordItem;
@@ -51,6 +52,7 @@ public final class ChargeItems {
     private static final int M67_TICKS = M67Rules.CHARGE_TICKS;
     private static final int APPRENTICE_WAND_TICKS = ApprenticeWandRules.CHARGE_TICKS;
     private static final int THROWING_KNIFE_TICKS = ThrowingKnifeRules.MIN_CHARGE_TICKS;
+    private static final int AREA_GRENADE_FULL_TICKS = AreaGrenadeRules.FULL_CHARGE_TICKS;
 
     /** Looked up once per item instance; the map also remembers the items that are not on the list. 每个物品实例只查一次；不在清单上的物品同样被记住。 */
     private static final Map<Item, Optional<Kind>> KINDS = new IdentityHashMap<>();
@@ -78,6 +80,8 @@ public final class ChargeItems {
                     serverTimed(TraitCharge.throwCharge(player, AXE_FULL_TICKS)));
             case APPRENTICE_WAND -> Window.of(serverTimed(APPRENTICE_WAND_TICKS));
             case THROWING_KNIFE -> Window.of(serverTimed(TraitCharge.throwCharge(player, THROWING_KNIFE_TICKS)));
+            case SLIME_GRENADE, INCENDIARY_GRENADE -> new Window(1,
+                    serverTimed(TraitCharge.throwCharge(player, AREA_GRENADE_FULL_TICKS)));
         };
     }
 
@@ -107,7 +111,13 @@ public final class ChargeItems {
          * Throws on release after 0.45 s (a throwable, so Herculean Strength shortens it); the hold is counted on the
          * server. 按住 0.45 秒后松开投出（属于投掷物，「力大无穷」会缩短）；按住时长由服务端计时。
          */
-        THROWING_KNIFE("sparkdlc", "throwing_knife");
+        THROWING_KNIFE("sparkdlc", "throwing_knife"),
+        /**
+         * Any release throws; the gauge fills over 1 s, where the throw reaches full speed (a throwable, so Herculean
+         * Strength shortens it). / 任何松手都会投出；仪表在 1 秒内填满，即全速投出的时刻（属于投掷物，「力大无穷」会缩短）。
+         */
+        SLIME_GRENADE("sparkdlc", "slime_grenade"),
+        INCENDIARY_GRENADE("sparkdlc", "incendiary_grenade");
 
         private final Identifier id;
 

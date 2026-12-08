@@ -148,6 +148,16 @@ public final class SparkDlcDeathReasons {
      * 对其飞行轨迹进入的部位造成 8.5（与手里剑相同）。由 {@code entity/ThrowingKnifeEntity} 发出。
      */
     public static final Identifier THROWING_KNIFE = SparkDLC.id("throwing_knife");
+    /**
+     * A player burned in an Incendiary Grenade's area (2026-12-08). Non-forced attacks through {@code Attacks.strike},
+     * credited to the thrower while he is alive and playing: classic mode kills after 2 s inside without leaving, health
+     * mode burns every part, unarmoured, every 5 ticks inside (a full base pool dies at 2 s). Issued by
+     * {@code item/areagrenade/AreaGrenadeAreas}.
+     * 在燃烧弹区域里被烧（2026-12-08）。经 {@code Attacks.strike} 的非强制攻击，投掷者存活且在局时记在其名下：原模式在区域内不离开
+     * 地待满 2 秒即击杀，血量模式在区域内每 5 刻对每个部位造成不经护甲的灼烧（满额基础血量池在 2 秒时死亡）。由
+     * {@code item/areagrenade/AreaGrenadeAreas} 发出。
+     */
+    public static final Identifier INCENDIARY_GRENADE = SparkDLC.id("incendiary_grenade");
 
     private SparkDlcDeathReasons() {
     }

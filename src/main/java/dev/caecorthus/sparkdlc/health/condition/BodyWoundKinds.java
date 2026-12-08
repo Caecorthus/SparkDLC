@@ -85,7 +85,9 @@ public final class BodyWoundKinds {
             // Choking is no wound that bleeds or breaks a limb. / 窒息不是会出血或折断肢体的伤口。
             Map.entry(SparkDlcDeathReasons.STRANGLED, BodyWoundKind.OTHER),
             // Burning in an Apprentice Wand Fire field neither bleeds nor breaks. / 在见习法杖火焰域中燃烧既不出血也不骨折。
-            Map.entry(SparkDlcDeathReasons.APPRENTICE_FIRE_FIELD, BodyWoundKind.OTHER)
+            Map.entry(SparkDlcDeathReasons.APPRENTICE_FIRE_FIELD, BodyWoundKind.OTHER),
+            // The Incendiary Grenade's burn (2026-12-08): fire, like the Fire field. / 燃烧弹的灼烧（2026-12-08）：火焰，与火焰域相同。
+            Map.entry(SparkDlcDeathReasons.INCENDIARY_GRENADE, BodyWoundKind.OTHER)
     );
 
     private BodyWoundKinds() {

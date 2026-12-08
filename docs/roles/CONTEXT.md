@@ -3816,6 +3816,37 @@ Current build baseline:
     throws it with the drop key, the leg wound and head kill in health mode, nothing thrown outside a round.
   - Open: StarRailExpress's knife extended its knife item and stabbed a target in reach on release; here a release
     always throws. No replay item-use line for a throw (the kill has its death line).
+- `item/areagrenade/`: the Slime Grenade (`sparkdlc:slime_grenade`, 粘液弹) and the Incendiary Grenade
+  (`sparkdlc:incendiary_grenade`, 燃烧弹), 2026-12-08, adapted from StarRailExpress (`THIRD_PARTY_NOTICES.md`,
+  "StarRailExpress area grenades"); items of no role (see "Any-holder items"), made for the Rival Blades' grants. One
+  item class and one entity class for both (`AreaGrenadeKind`; two entity types of the same ids), numbers in
+  `AreaGrenadeRules`, start-up in `AreaGrenadeService` (appended last in `SparkDLC.onInitialize`).
+  - Throw: raise (use key, `UseAction.BOW`, 8 per stack, no cooldown) and let go; any release throws, at
+    `0.4 + 0.75 × charge / 20` (full speed after 1 s; a throwable in `sparkdlc:throwables`, so Herculean Strength
+    shortens it, and a `ChargeItems` gauge). `AreaGrenadeRules.mayThrow`: the stack, `THROWER` (a living survivor of an
+    ACTIVE round who is no active Wraith) and the trait weapon lock. Wathe's grenade-throw sound.
+  - Landing (`AreaGrenadeEntity`, a vanilla thrown item drawn by `FlyingItemEntityRenderer`, never saved, dropped when
+    the round stops): the first block or role-holder impact in an ACTIVE round opens the area at the block hit point
+    or under the struck player's feet (`AreaGrenadeAreas.open`), with StarRailExpress's sound and particle burst.
+  - Areas (`AreaGrenadeAreas`, server only, one list per world, end of world tick): a cylinder of radius 4 from 1 below
+    to 3 above the landing point. Slime 160 ticks: every 5 ticks Slowness III 20 ticks and `sparkdlc:slimed` 20 ticks
+    (`AreaGrenadeEffects`: `generic.jump_strength` ×0, no icon). Incendiary 140 ticks: harmless visible fire
+    (`PotionShellBurn`) and a count of each player's ticks inside without leaving; the burn is one `Attacks.strike`
+    attack, `sparkdlc:incendiary_grenade`, with `Attacks.landsOnPool` as the only gate between its landings: on the
+    pool every 5th tick lands `burnPoints` unarmoured on every part (each part loses its base maximum over 8 burns, so
+    a full base pool dies at 2 s, a hurt one sooner, a raised one later; shields are asked per burn), in classic mode
+    the 40th tick is the kill (then the count restarts, as in StarRailExpress). Areas stand still while the tick manager
+    is frozen (a time stop), and go when the round is no longer ACTIVE, at finalize and at server stop.
+  - Who is touched: every living role holder inside except the thrower (never his own area, both kinds); with the
+    thrower alive and playing, `SparkFactionApi.allowsPlayerAction(thrower, target, kind.actionId())` (the slime's item
+    id, the incendiary's death reason), then Last Escape and Vendetta isolation, as the Apprentice Wand's fields; a
+    `PlayerAffectPolicy` (a duellist's items only on his rival) therefore applies with no code here. With the thrower
+    dead or gone: no faction veto, no killer, the Judge credit kept by UUID.
+  - The reason is in the Prophet's EXPLOSION group, `BodyWoundKinds` OTHER, the Knight's `HUMAN_LETHAL_REASONS`; the
+    burn's health-mode tooltip line is `WeaponDamageTooltips` BURN.
+  - `AreaGrenadeGameTest`: a Civilian and a Killer throw each; the slime slows and grounds a target, not the thrower;
+    the incendiary kills a target standing 2 s in classic mode (not at 39 ticks) and burns the pool in health mode
+    (one burn's points, dead at the 8th); a target outside the radius and one a faction policy shields are untouched.
 - `item/staticrope/` and `entity/StaticRopeEntity`: static rope gear for every killer and Impostor (owner 2026-12-04).
   Numbers and pure geometry in `StaticRopeRules`, the server in `StaticRopeService`, the client in
   `client/item/staticrope/` (`PowerAscenderClient`, `StaticRopeEntityRenderer`).
@@ -5774,6 +5805,11 @@ survivor of an ACTIVE round who is no active Wraith — and the trait weapon loc
 (`entity/ThrowingKnifeEntity`, the thrower credited whatever his role) read no role; 十四夜 is a Wathe cocktail whose
 Speed X goes to whoever drinks it. What stays with the role: the shop rows and their prices. `ThrowingKnifeGameTest`
 has a Civilian and a Killer use both.
+The Slime Grenade and the Incendiary Grenade (`item/areagrenade/`, 2026-12-08, the Rival Blades' grants): the throw
+(`AreaGrenadeRules.mayThrow`: the stack, `AreaGrenadeRules.THROWER`, the trait weapon lock) and the areas
+(`AreaGrenadeAreas`: positions, the round, the faction core asked for the thrower against each target, the thrower's
+own area never touching him) read no role. What stays with the role: when and which of them it is granted.
+`AreaGrenadeGameTest` has a Civilian and a Killer throw both.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive

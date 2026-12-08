@@ -17,12 +17,14 @@ import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaLoadoutService
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules.TimeStopVerdict;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaTimeStopService;
+import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceRoleCategory;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.CanSeeMoney;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
+import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
@@ -71,10 +73,9 @@ import java.util.UUID;
  * items; no other role sees them), the time-stop request's gates and cooldown bookkeeping, the forced-cooldown store, the
  * mover rule and the kill-penalty decision as pure rules.
  *
- * <p>The time stop core ({@code timestop.api.TimeStops}) is a stub that throws on this branch, so no test here may
- * reach it, and that is itself a proof: every request and every kill below that is not a Maid Sakuya's would throw if
- * it asked the core anything. The tests that need the real core are the {@code pendingCore_*} methods at the end; add
- * {@code @GameTest(templateName = EMPTY_STRUCTURE)} to them once the core is merged.</p>
+ * <p>The last two tests run the real time stop core: the press starts it and spends the cooldown only then, every Maid
+ * Sakuya moves while a Civilian is frozen, and a kill during the stop freezes the Maid Sakuya who made it. Every other
+ * test asks no time stop of the core.</p>
  *
  * <p>The harness is that of {@code ApprenticeWandGameTest}: real server players that never join, put into the world and
  * listed as online for the test's span, one server task per test and a {@code finally} that puts every global back.</p>
@@ -84,9 +85,8 @@ import java.util.UUID;
  * +50、存活时可见）、商店条目（飞刀 150、十四夜 250，真实物品；其他职业看不到）、时停请求的门槛与冷却记账、强制冷却存储，以及作为
  * 纯规则的可行动规则与击杀惩罚判定。
  *
- * <p>本分支上时停核心（{@code timestop.api.TimeStops}）是会抛异常的桩，因此这里的测试都不能触及它，这本身也是一项证明：下面每个
- * 不是女仆长咲夜的请求与击杀，只要向核心问了任何事就会抛异常。需要真实核心的测试是末尾的 {@code pendingCore_*} 方法；合并核心后
- * 给它们加上 {@code @GameTest(templateName = EMPTY_STRUCTURE)}。</p>
+ * <p>最后两个测试运行真实的时停核心：按键开始时停并只在开始时花费冷却，每名女仆长咲夜都能行动而平民被冻结，时停中杀人的
+ * 女仆长咲夜被冻结。其他测试不向核心请求任何时停。</p>
  *
  * <p>测试支架沿用 {@code ApprenticeWandGameTest}：从未加入的真实服务端玩家，被放入世界并在测试期间列为在线；每个测试一个服务器
  * 任务，并在 {@code finally} 中恢复所有全局状态。</p>
@@ -410,16 +410,17 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
         context.complete();
     }
 
-    // ---- Pending the time stop core / 等待时停核心 ----
+    // ---- With the time stop core / 与时停核心联动 ----
 
     /**
-     * PENDING CORE: add {@code @GameTest(templateName = EMPTY_STRUCTURE)} after merging the time stop core. A ready Maid
+     * A ready Maid
      * Sakuya's press starts a time stop and spends 240 s; a second Maid Sakuya's press while it runs is refused, told
      * so, and spends nothing; every Maid Sakuya moves, a Civilian is frozen.
-     * 等待核心：合并时停核心后加上 {@code @GameTest(templateName = EMPTY_STRUCTURE)}。就绪的女仆长咲夜按键开始时停并花费 240 秒；
+     * 就绪的女仆长咲夜按键开始时停并花费 240 秒；
      * 时停期间第二名女仆长咲夜的按键被拒绝、得到提示且不花费任何东西；每名女仆长咲夜都能行动，平民被冻结。
      */
-    public void pendingCore_theTimeStopSpendsTheCooldownOnlyWhenItStarts(TestContext context) {
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theTimeStopSpendsTheCooldownOnlyWhenItStarts(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity first = stage.join("pc_first", SparkDlcRoles.maidSakuya(), -2.0, 0.0, null);
@@ -444,12 +445,12 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
     }
 
     /**
-     * PENDING CORE: add {@code @GameTest(templateName = EMPTY_STRUCTURE)} after merging the time stop core. A Maid
-     * Sakuya who kills during a time stop freezes; another Maid Sakuya who did not kill keeps moving.
-     * 等待核心：合并时停核心后加上 {@code @GameTest(templateName = EMPTY_STRUCTURE)}。时停中杀了人的女仆长咲夜被冻结；没有杀人的
+     * A Maid Sakuya who kills during a time stop freezes; another Maid Sakuya who did not kill keeps moving.
+     * 时停中杀了人的女仆长咲夜被冻结；没有杀人的
      * 另一名女仆长咲夜继续行动。
      */
-    public void pendingCore_aKillDuringATimeStopFreezesTheKillingSakuya(TestContext context) {
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aKillDuringATimeStopFreezesTheKillingSakuya(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity killer = stage.join("pk_killer", SparkDlcRoles.maidSakuya(), -2.0, 0.0, null);
@@ -584,10 +585,14 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
         private final Map<UUID, ServerPlayerEntity> online;
         private final List<ServerPlayerEntity> cast = new ArrayList<>();
         private final GameWorldComponent.GameStatus statusBefore;
+        private final boolean tickFrozenBefore;
+        private final int clockBefore;
 
         Stage(TestContext context) {
             world = context.getWorld();
             game = GameWorldComponent.KEY.get(world);
+            tickFrozenBefore = world.getServer().getTickManager().isFrozen();
+            clockBefore = GameTimeComponent.KEY.get(world).time;
             online = onlinePlayers(world);
             statusBefore = game.getGameStatus();
             centre = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(4, 2, 4)));
@@ -612,6 +617,11 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
         }
 
         void restore() {
+            // A test that started a time stop must not leave the server's tick manager frozen for the next one.
+            // 开始过时停的测试不得让服务器的 tick 管理器在下一个测试时仍处于冻结。
+            TimeStopService.endOn(world.getServer());
+            world.getServer().getTickManager().setFrozen(tickFrozenBefore);
+            GameTimeComponent.KEY.get(world).time = clockBefore;
             for (ServerPlayerEntity player : cast) {
                 UUID uuid = player.getUuid();
                 world.getEntitiesByClass(PlayerBodyEntity.class, new Box(centre, centre).expand(24.0),

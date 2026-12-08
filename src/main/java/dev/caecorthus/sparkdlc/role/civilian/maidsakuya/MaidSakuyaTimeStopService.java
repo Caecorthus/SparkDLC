@@ -70,14 +70,7 @@ public final class MaidSakuyaTimeStopService {
     private static void registerMoverRule() {
         TimeStops.MoverRule rule = (player, owner) -> MaidSakuyaRules.movesDuringTimeStop(
                 GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
-        // TEMP(sakuya-merge): the time stop core is a stub that throws on this branch; remove this try/catch once the
-        // core branch is merged, so a failing registration fails the start-up again.
-        // TEMP(sakuya-merge)：本分支上时停核心是会抛异常的桩；合并核心分支后删除此 try/catch，使注册失败重新让启动失败。
-        try {
-            TimeStops.registerMoverRule(rule);
-        } catch (UnsupportedOperationException stubbedCore) {
-            // Nothing to register into yet. / 尚无可注册的目标。
-        }
+        TimeStops.registerMoverRule(rule);
     }
 
     /**

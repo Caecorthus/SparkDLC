@@ -18,10 +18,12 @@ import org.jetbrains.annotations.Nullable;
 public final class MagicApprenticeRules {
     public static final Identifier ROLE_ID = SparkDLC.id("magic_apprentice");
     /**
-     * Deep blue; StarRailExpress's #3E8FD2 sat ΔE00 2.6 from the Vigilante, too close to tell apart.
-     * 深蓝色；StarRailExpress 的 #3E8FD2 与义警的色差 ΔE00 只有 2.6，难以区分。
+     * StarRailExpress's own blue (62, 143, 210) = #3E8FD2. A crossover role keeps its StarRailExpress identity colour
+     * (owner 2026-12-08), even though it is ΔE00 2.6 from the Vigilante; it was #305DA2 before that ruling.
+     * StarRailExpress 原版蓝色 (62, 143, 210) = #3E8FD2。联动职业保留其残月身份色（所有者 2026-12-08），即使与义警只相差
+     * ΔE00 2.6；该决定之前曾是 #305DA2。
      */
-    public static final int ROLE_COLOR = 0x305DA2;
+    public static final int ROLE_COLOR = 0x3E8FD2;
 
     // ---- Economy (the USEC model) / 经济（沿用 USEC 模式） ----
     /** Round-start balance; overwrites, never adds. / 开局余额；覆盖写入，不累加。 */

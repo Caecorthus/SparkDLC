@@ -25,7 +25,7 @@ public final class ApprenticeWandHudRules {
     /** Spell names are written by the wand item feature. / 法术名由法杖物品功能写入。 */
     public static final String SPELL_KEY_PREFIX = "spell.sparkdlc.apprentice_wand.";
 
-    /** A light shade of the role blue {@code 0x305DA2}, readable on dark scenes. / 职业蓝的浅色，在暗处也看得清。 */
+    /** A light shade of the role blue {@code 0x3E8FD2}, readable on dark scenes. / 职业蓝的浅色，在暗处也看得清。 */
     public static final int SPELL_COLOR = 0xFF8DB4EE;
     public static final int TEXT_COLOR = 0xFFE0E0E0;
     public static final int MUTED_COLOR = 0xFFAAAAAA;

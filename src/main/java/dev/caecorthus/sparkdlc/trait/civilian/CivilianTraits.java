@@ -67,7 +67,6 @@ public final class CivilianTraits {
         TraitRegistry.register(new dev.caecorthus.sparkdlc.trait.civilian.refugee.RefugeeTrait());
     }
 
-
     private static TraitDefinition.Builder base(Identifier id, int color) {
         return TraitDefinition.builder(id, color)
                 .audience(TraitAudience.INNOCENT_ONLY)

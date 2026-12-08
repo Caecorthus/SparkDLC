@@ -507,8 +507,7 @@
     "role.neutral.rivalblades.RivalBladesIntroFovMixin",
     "role.neutral.rivalblades.RivalBladesInstinctGateMixin",
     "role.neutral.rivalblades.RivalBladesRenderDistanceMixin",
-    "role.neutral.rivalblades.RivalBladesMusicTrackerMixin",
-    "role.neutral.lonewalker.LoneWalkerMoodIconMixin"
+    "role.neutral.rivalblades.RivalBladesMusicTrackerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

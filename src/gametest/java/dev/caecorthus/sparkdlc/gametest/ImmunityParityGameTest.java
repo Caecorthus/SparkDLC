@@ -25,6 +25,7 @@ import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelInterference;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.combat.RivalBladeEvasion;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowTargets;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnComponent;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnService;
@@ -123,7 +124,7 @@ public final class ImmunityParityGameTest implements FabricGameTest {
                 FiendImmunityService.DORMANT_PROTECTION, FerrymanPardonService.PARDON_PROTECTION,
                 HannaFloatService.INTERRUPT_PROTECTION, JesterMomentService.STASIS_PROTECTION,
                 StandsFirmService.PROTECTION, PigGodFeatureService.CHASE_FREEZE_PROTECTION,
-                MedicalEffects.RESISTANCE_PROTECTION);
+                RivalBladeEvasion.PROTECTION, MedicalEffects.RESISTANCE_PROTECTION);
         List<Identifier> registered = Protections.ids(AttackScope.Stage.IMMUNITIES).stream()
                 .filter(id -> id.getNamespace().equals("sparkdlc")).toList();
         check(registered.equals(expected), "the immunities in the real classic order: " + registered);

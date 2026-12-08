@@ -237,10 +237,14 @@ The following files contain adapted code:
 - `src/main/java/dev/caecorthus/sparkdlc/item/rivallongblade/`, from
   `src/main/java/org/agmas/noellesroles/content/item/RivalLongbladeItem.java`
 
-The following file is copied unchanged:
+The following files are copied unchanged:
 
 - `src/main/resources/assets/sparkdlc/textures/item/rival_longblade.png`, from
   `src/main/resources/assets/noellesroles/textures/item/rival_longblade.png`
+- `src/main/resources/assets/sparkdlc/sounds/rival_blades/sword_parry_1.ogg`, from
+  `src/main/resources/assets/noellesroles/sounds/sword_parry_1.ogg`
+- `src/main/resources/assets/sparkdlc/sounds/rival_blades/sword_parry_2.ogg`, from
+  `src/main/resources/assets/noellesroles/sounds/sword_parry_2.ogg`
 
 The following file is a copied item model with the namespace changed:
 

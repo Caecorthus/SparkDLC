@@ -490,6 +490,37 @@ public final class SparkDlcSounds {
         TIME_START = Registry.register(Registries.SOUND_EVENT, TIME_START_ID, SoundEvent.of(TIME_START_ID));
     }
 
+    // ---------------------------------------------------------------------------------------------------------------
+    // Rival Blades / 对立双刃
+    // ---------------------------------------------------------------------------------------------------------------
+    /**
+     * The Rival Longblade's two clashing-steel sounds (StarRailExpress {@code noellesroles.sword_parry_1/2}, their real
+     * audio, GPL-3.0-only, see THIRD_PARTY_NOTICES.md): {@code sword_parry_1} the heavy ring of a clash and a heavy
+     * strike, {@code sword_parry_2} the light ring of a combo step, a parry and a clash press.
+     * 对立长刀的两条刀刃交击声（StarRailExpress 的 {@code noellesroles.sword_parry_1/2}，原始音频，GPL-3.0-only，见
+     * THIRD_PARTY_NOTICES.md）：{@code sword_parry_1} 为拼刀与破阵重击的重鸣，{@code sword_parry_2} 为连招、格挡与拼刀按键的轻鸣。
+     */
+    public static final Identifier RIVAL_BLADES_SWORD_PARRY_1_ID = SparkDLC.id("rival_blades.sword_parry_1");
+    public static final Identifier RIVAL_BLADES_SWORD_PARRY_2_ID = SparkDLC.id("rival_blades.sword_parry_2");
+    public static SoundEvent RIVAL_BLADES_SWORD_PARRY_1;
+    public static SoundEvent RIVAL_BLADES_SWORD_PARRY_2;
+    private static boolean rivalBladesSoundsRegistered;
+
+    /**
+     * Called once at start-up, after every other sound event, so no earlier event's raw id moves.
+     * 启动时调用一次，排在所有其他声音事件之后，因此更早事件的原始 id 都不移动。
+     */
+    public static synchronized void registerRivalBladesSounds() {
+        if (rivalBladesSoundsRegistered) {
+            return;
+        }
+        rivalBladesSoundsRegistered = true;
+        RIVAL_BLADES_SWORD_PARRY_1 = Registry.register(Registries.SOUND_EVENT, RIVAL_BLADES_SWORD_PARRY_1_ID,
+                SoundEvent.of(RIVAL_BLADES_SWORD_PARRY_1_ID));
+        RIVAL_BLADES_SWORD_PARRY_2 = Registry.register(Registries.SOUND_EVENT, RIVAL_BLADES_SWORD_PARRY_2_ID,
+                SoundEvent.of(RIVAL_BLADES_SWORD_PARRY_2_ID));
+    }
+
     /** The registered event of one Mini Wither slot. / 某个小凋灵槽位已注册的事件。 */
     public static SoundEvent miniWither(MiniWitherSoundSlot slot) {
         return Objects.requireNonNull(MINI_WITHER.get(slot), "SparkDlcSounds.registerRoleSounds() has not run");

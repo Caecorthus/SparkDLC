@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.rivalblades;
 
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.combat.RivalBladeClashes;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.combat.RivalBladeCombat;
 import net.minecraft.server.network.ServerPlayerEntity;
 
 /**
@@ -15,19 +17,16 @@ public final class RivalBladesCombatInputs {
 
     /** A clash press ({@link RivalBladesRules#CLASH_INPUT_A} / {@code _B}). / 拼刀按键。 */
     public static void clashInput(ServerPlayerEntity player, int input) {
-        // TODO(rival-blades combat): judge the press against the sender's running clash (spec §2.6).
-        // TODO（对立双刃战斗）：按发送者正在进行的拼刀判定这次按键（规格 §2.6）。
+        RivalBladeClashes.handleInput(player, input);
     }
 
     /** The dodge request (tier I, DUELING). / 闪避请求（阶位 I，决斗中）。 */
     public static void dodge(ServerPlayerEntity player) {
-        // TODO(rival-blades combat): RivalBladesRules.DODGE_* and spec §2.8.
-        // TODO（对立双刃战斗）：RivalBladesRules.DODGE_* 与规格 §2.8。
+        RivalBladeCombat.dodge(player);
     }
 
     /** The heavy-strike request (tier IV, DUELING). / 破阵重击请求（阶位 IV，决斗中）。 */
     public static void heavy(ServerPlayerEntity player) {
-        // TODO(rival-blades combat): RivalBladesRules.HEAVY_* and spec §2.9.
-        // TODO（对立双刃战斗）：RivalBladesRules.HEAVY_* 与规格 §2.9。
+        RivalBladeCombat.heavy(player);
     }
 }

@@ -624,7 +624,9 @@
     "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin",
     "item.throwingknife.ServerPlayNetworkHandlerThrowingKnifeDropMixin",
     "timestop.TimeStopNetworkHandlerMixin",
-    "timestop.TimeStopPayloadGuardMixin"
+    "timestop.TimeStopPayloadGuardMixin",
+    "item.rivallongblade.PlayerEntityRivalLongbladeDropMixin",
+    "item.rivallongblade.ServerPlayNetworkHandlerRivalLongbladeSwingMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -26,5 +26,8 @@ public final class RivalBladesFeatureService {
         RoleListCategories.assign(RivalBladesRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
         RivalBladesNetworking.register();
         RivalDuelService.register();
+        // The duel combat: lunges, clashes, the gun evasion's classic hook and their cleanup (after the duel's own
+        // listeners). / 决斗战斗：突进、拼刀、枪击闪避的原模式钩子及其清理（在决斗自身的监听之后）。
+        dev.caecorthus.sparkdlc.role.neutral.rivalblades.combat.RivalBladesCombatService.register();
     }
 }

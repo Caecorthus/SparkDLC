@@ -59,6 +59,11 @@ public final class RivalBladesPlayerComponent implements AutoSyncedComponent {
     private long dodgeIFramesUntil;   // public / 公开
     private long clashCooldownUntil;
     private boolean inClash;          // public / 公开
+    // Skill ready ticks (owner only; the forced-cooldown stores and the skill HUD read them).
+    // 技能就绪刻（仅本人；强制冷却存储与技能 HUD 读取它们）。
+    private long dodgeReadyTick;
+    private long heavyReadyTick;
+    private long jiaoZhengReadyTick;
 
     public RivalBladesPlayerComponent(PlayerEntity player) {
         this.player = player;
@@ -102,7 +107,8 @@ public final class RivalBladesPlayerComponent implements AutoSyncedComponent {
         return shields == 0 && tier == 0 && duelElapsedTicks == 0 && combatActiveTicks == 0 && lastCombatTick == 0
                 && outOfCombatTicks == 0 && itemGrantStage == 0 && !slimeFirst && comboStep == 0 && comboResetAt == 0
                 && lastSwingTick == 0 && parryUntil == 0 && parryPerfectUntil == 0 && parryCooldownUntil == 0
-                && staggerUntil == 0 && dodgeIFramesUntil == 0 && clashCooldownUntil == 0 && !inClash;
+                && staggerUntil == 0 && dodgeIFramesUntil == 0 && clashCooldownUntil == 0 && !inClash
+                && dodgeReadyTick == 0 && heavyReadyTick == 0 && jiaoZhengReadyTick == 0;
     }
 
     private void clearFields() {
@@ -124,6 +130,9 @@ public final class RivalBladesPlayerComponent implements AutoSyncedComponent {
         dodgeIFramesUntil = 0L;
         clashCooldownUntil = 0L;
         inClash = false;
+        dodgeReadyTick = 0L;
+        heavyReadyTick = 0L;
+        jiaoZhengReadyTick = 0L;
     }
 
     /** Server only: sends the component (owner: all; trackers: the public bits). / 仅服务端：发送组件。 */
@@ -153,6 +162,44 @@ public final class RivalBladesPlayerComponent implements AutoSyncedComponent {
 
     public boolean clashReady(long now) {
         return now >= clashCooldownUntil;
+    }
+
+    /** Ticks until the dodge is ready (0 = ready). / 闪避就绪前的剩余刻数（0 = 就绪）。 */
+    public int dodgeCooldownRemaining(long now) {
+        return remaining(dodgeReadyTick, now);
+    }
+
+    /** Ticks until the heavy strike is ready. / 破阵重击就绪前的剩余刻数。 */
+    public int heavyCooldownRemaining(long now) {
+        return remaining(heavyReadyTick, now);
+    }
+
+    /** Ticks until 「角争」 is ready. / 「角争」就绪前的剩余刻数。 */
+    public int jiaoZhengCooldownRemaining(long now) {
+        return remaining(jiaoZhengReadyTick, now);
+    }
+
+    private static int remaining(long readyTick, long now) {
+        return (int) Math.clamp(readyTick - now, 0L, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Server only: a combat exchange between the pair happened now (a landed hit, a clash, damage either way): the
+     * out-of-combat counter restarts. Does not sync. Call it for both duellists ({@code RivalDuelService.markCombat}).
+     * 仅服务端：双方此刻发生了一次交锋（命中、拼刀、任一方向的伤害）：脱战计数重新开始。不会同步。两名决斗者都要调用
+     * （{@code RivalDuelService.markCombat}）。
+     */
+    public void markCombat(long now) {
+        lastCombatTick = now;
+        outOfCombatTicks = 0;
+    }
+
+    /**
+     * Whether the duellist is "in combat" for the tactical-item clock (spec §3.1): in a clash, or an exchange within
+     * {@link RivalBladesRules#COMBAT_ENGAGE_WINDOW_TICKS}. / 战术道具计时意义上的“交战中”：正在拼刀，或在窗口内有过交锋。
+     */
+    public boolean inCombat(long now) {
+        return inClash || lastCombatTick > 0L && now - lastCombatTick <= RivalBladesRules.COMBAT_ENGAGE_WINDOW_TICKS;
     }
 
     // ---- Accessors (setters never sync) / 访问方法（设置方法从不同步） ----
@@ -302,6 +349,30 @@ public final class RivalBladesPlayerComponent implements AutoSyncedComponent {
         this.inClash = inClash;
     }
 
+    public long dodgeReadyTick() {
+        return dodgeReadyTick;
+    }
+
+    public void setDodgeReadyTick(long tick) {
+        this.dodgeReadyTick = tick;
+    }
+
+    public long heavyReadyTick() {
+        return heavyReadyTick;
+    }
+
+    public void setHeavyReadyTick(long tick) {
+        this.heavyReadyTick = tick;
+    }
+
+    public long jiaoZhengReadyTick() {
+        return jiaoZhengReadyTick;
+    }
+
+    public void setJiaoZhengReadyTick(long tick) {
+        this.jiaoZhengReadyTick = tick;
+    }
+
     // ---- Wire: full flag, public bits, then the owner-only rest / 线路：完整标记、公开部分、仅本人部分 ----
 
     @Override
@@ -329,6 +400,9 @@ public final class RivalBladesPlayerComponent implements AutoSyncedComponent {
         buf.writeVarLong(comboResetAt);
         buf.writeVarLong(parryCooldownUntil);
         buf.writeVarLong(clashCooldownUntil);
+        buf.writeVarLong(dodgeReadyTick);
+        buf.writeVarLong(heavyReadyTick);
+        buf.writeVarLong(jiaoZhengReadyTick);
     }
 
     @Override
@@ -355,6 +429,9 @@ public final class RivalBladesPlayerComponent implements AutoSyncedComponent {
         comboResetAt = buf.readVarLong();
         parryCooldownUntil = buf.readVarLong();
         clashCooldownUntil = buf.readVarLong();
+        dodgeReadyTick = buf.readVarLong();
+        heavyReadyTick = buf.readVarLong();
+        jiaoZhengReadyTick = buf.readVarLong();
     }
 
     /** Round state, never saved. / 对局状态，从不保存。 */

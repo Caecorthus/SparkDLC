@@ -20,6 +20,7 @@
       "dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanCarriageGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanRevivalGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanWinGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentGameTest",
       "dev.caecorthus.sparkdlc.gametest.RealityAnchorGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPairGameTest",
       "dev.caecorthus.sparkdlc.gametest.DualFacedWeaponsGameTest",

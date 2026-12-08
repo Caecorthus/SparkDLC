@@ -115,6 +115,9 @@ public enum ProphetDeathCauseGroup {
             // Rival Blades out-of-combat drain (2026-12-08): the duel's own rule kills a duellist who stops fighting.
             // 对立双刃脱战惩罚（2026-12-08）：决斗自身规则处死停止战斗的决斗者。
             entry("sparkdlc:rival_out_of_combat", PENALTY),
+            // Lone Walker Moment timeout (2026-12-08): the Moment's own rule kills the Lone Walker, like the Jester's
+            // timeout. / 孤行者时刻超时（2026-12-08）：时刻自身规则处死孤行者，与小丑超时一样。
+            entry("sparkdlc:lone_walker_timeout", PENALTY),
             // Knight rule deaths (self-execution, lost duel, pushing a good player off) are penalties like Wathe's
             // shot_innocent.
             // 骑士规则死亡（自裁、决斗失败、推好人下车）与 Wathe 的 shot_innocent 一样属于惩罚。

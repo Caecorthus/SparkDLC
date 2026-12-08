@@ -1,141 +1,366 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
+import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
+import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import dev.caecorthus.sparkdlc.voice.WatheVoiceGroups;
+import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.game.GameConstants;
+import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
+import dev.doctor4t.wathe.cca.WorldBlackoutComponent;
+import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import dev.doctor4t.wathe.util.AnnounceWelcomePayload;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.command.argument.EntityAnchorArgumentType;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.item.ItemStack;
 import net.minecraft.network.packet.s2c.play.LookAtS2CPacket;
-import net.minecraft.registry.RegistryKey;
+import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.MutableText;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
+import net.minecraft.world.GameMode;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * A trimmed port of StarRailExpress's {@code MomentManager}: one moment at a time, the Lone Walker's comeback.
- * <p>
- * Upstream keeps a whole stack of moments (Amon, Furandoru, Arsonist, ...) with progress, music arbitration and a
- * desperado that jumps the queue. SparkDLC only has this one, so the manager keeps the pieces the requirement actually
- * needs: the three-second camera lock, the 130-second clock that replaces the round timer, the percentage every other
- * player sees, and the timeout that kills the Lone Walker outright.
- * <p>
- * 裁剪版的 StarRailExpress {@code MomentManager}：同一时刻只有一个，也就是孤行者回归。
- * 上游维护整摞时刻带进度、音乐仲裁与插队；SparkDLC 只有这一个，所以管理器只保留需求真正需要的几块：
- * 三秒镜头锁定、顶替回合计时器的 130 秒时钟、其他人看到的百分比，以及到点直接判死的超时。
+ * The Lone Walker Moment (孤行者时刻), StarRailExpress' Loose End comeback: what happens when a Refugee comes due, while
+ * the Moment runs, and at the rewind. The state lives in {@link RefugeeComponent}, which calls in here from its tick.
+ * <ul>
+ *     <li>Open: the Seeker's remote sessions end, every living player is snapshotted, the round clock becomes the time
+ *     it had plus 120 s, the Refugee is revived through the house revival and promoted, the lights go out, and the
+ *     entrance plays for everyone (titles, sounds, Darkness and Night Vision, the music on the clients).</li>
+ *     <li>Run: every role skill is blocked ({@link #register}), everyone else's camera turns to the Lone Walker for three
+ *     seconds, and 150 s after the revival the Lone Walker dies ({@link LoneWalkerMomentRules#TIMEOUT_DEATH_REASON}).</li>
+ *     <li>Rewind, when the last Lone Walker died: the clock goes back, every snapshotted player comes back as captured
+ *     (the dead through the house revival, their Moment bodies removed), the Lone Walker stays dead. A Lone Walker who
+ *     wins ends the round normally: nothing is rewound.</li>
+ * </ul>
+ * 孤行者时刻，即 StarRailExpress 的亡命徒归来：难民到期时、时刻进行中与回溯时发生的事。状态在 {@link RefugeeComponent}，由它的 tick
+ * 调用这里。开启：搜寻者的遥控会话结束，给所有存活玩家拍快照，回合时钟设为原有时间加 120 秒，难民经统一复活流程复活并转化，熄灯，
+ * 全场登场演出（标题、音效、黑暗与夜视，客户端播放音乐）。进行：所有职业技能被封锁，其他人的镜头转向孤行者三秒，复活 150 秒后
+ * 孤行者死亡。回溯（最后一名孤行者死亡时）：时钟拨回，所有拍过快照的玩家按快照归来（死者经统一复活流程，时刻中的尸体移除），
+ * 孤行者保持死亡。孤行者获胜则对局正常结束，不做任何回溯。
  */
 public final class LoneWalkerMomentManager {
-
-    /** Length of the moment, in seconds — it takes over the round timer. / 时刻长度（秒），接管回合计时器。 */
-    public static final int MOMENT_SECONDS = 130;
-
-    /** Same value in ticks, the denominator of the percentage. / 同样的长度换算成 tick，作为百分比分母。 */
-    public static final int MOMENT_TICKS = MOMENT_SECONDS * 20;
-
-    private static final Map<RegistryKey<World>, MomentState> STATES = new HashMap<>();
 
     private LoneWalkerMomentManager() {
     }
 
+    /**
+     * Start-up: while a Moment runs in a player's world, every role skill is blocked for everyone (StarRailExpress'
+     * global {@code isSkillAvailable}); the flag is synced, so the clients agree.
+     * 启动：玩家所在世界处于时刻中时，所有人的职业技能都被封锁（StarRailExpress 的全局 {@code isSkillAvailable}）；该标记已同步，
+     * 客户端判断一致。
+     */
     public static void register() {
-        ServerTickEvents.END_WORLD_TICK.register(world -> {
-            MomentState state = STATES.get(world.getRegistryKey());
-            if (state == null) {
-                return;
-            }
-            // The round is over: the moment and its overlay must not survive into the lobby, or the bar and the
-            // filter keep drawing after the game ends.
-            // 本局已结束：时刻与它的覆盖层不能带进大厅，否则进度条与滤镜会在游戏结束后继续显示。
-            if (!GameWorldComponent.KEY.get(world).isRunning()) {
-                STATES.remove(world.getRegistryKey());
-                RefugeeComponent.setMomentActive(world, false);
-                return;
-            }
-            ServerPlayerEntity focus = world.getServer().getPlayerManager().getPlayer(state.focusId());
-            if (focus == null || focus.isRemoved()) {
-                STATES.remove(world.getRegistryKey());
-                RefugeeComponent.setMomentActive(world, false);
-                return;
-            }
-            // The moment owns its own clock: Wathe adds time on every kill, so the remaining ticks are written back
-            // every tick and the stock survival bonus can never stretch the moment.
-            // 时刻用自己的时钟：Wathe 每次击杀都会加时，所以每 tick 把剩余量写回去，原版的存活加时永远拉不长时刻。
-            int remaining = (int) Math.max(0, state.endTick() - world.getTime());
-            GameTimeComponent.KEY.get(world).setTime(remaining);
-            if (remaining <= 0) {
-                STATES.remove(world.getRegistryKey());
-                RefugeeComponent.setMomentActive(world, false);
-                // Timeout is an execution, not a hit: drop the shields and every effect first, then force the kill
-                // through so the shield layer cannot swallow it.
-                // 超时是处决而非一次伤害：先清护盾与所有效果，再用 force 绕过护盾拦截。
-                LoneWalkerService.clearShield(focus);
-                focus.clearStatusEffects();
-                GameFunctions.killPlayer(focus, true, null, GameConstants.DeathReasons.ESCAPED, true);
-                return;
-            }
-            if (world.getTime() >= state.focusEndTick()) {
-                return;
-            }
-            // Every tick during the lock, point everyone else's head at the Lone Walker; LookAtS2CPacket is the exact
-            // packet vanilla uses for /tp facing, so the client eases into it instead of snapping.
-            // 锁定的每一 tick 都把其他玩家的头对准孤行者；LookAtS2CPacket 正是原版 /tp facing 用的包，
-            // 客户端会自己插值过去，而不是硬切。
-            Vec3d eye = focus.getEyePos();
-            for (ServerPlayerEntity viewer : world.getPlayers()) {
-                if (viewer.getUuid().equals(state.focusId())) {
-                    continue;
+        SparkTraitsApi.registerRoleSkillBlock(player -> RefugeeComponent.isMomentActive(player.getWorld()));
+    }
+
+    // ==================== open / 开启 ====================
+
+    static void open(ServerWorld world, RefugeeComponent component, ServerPlayerEntity refugee,
+                     RefugeeComponent.RefugeeData data, long now) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        if (!component.isMomentActive()) {
+            // Cut what the Moment must not carry, before the snapshot. / 拍快照之前先掐断时刻不能带着的状态。
+            LoneWalkerMomentInterrupts.interruptAll(world);
+            Map<UUID, PlayerStatsBeforeRefugee> captured = new LinkedHashMap<>();
+            for (ServerPlayerEntity player : world.getPlayers()) {
+                if (!player.getUuid().equals(refugee.getUuid()) && GameFunctions.isPlayerPlayingAndAlive(player)) {
+                    captured.put(player.getUuid(), PlayerStatsBeforeRefugee.capture(player));
                 }
+            }
+            GameTimeComponent clock = GameTimeComponent.KEY.get(world);
+            int before = clock.getTime();
+            component.startMoment(now, before, captured);
+            clock.setTime(before + LoneWalkerMomentRules.CLOCK_BONUS_TICKS);
+        }
+        reviveRefugee(world, game, refugee, data);
+        component.addLoneWalker(refugee.getUuid());
+        try {
+            // Wathe's own default blackout; false when one is already running. / Wathe 自身的默认停电；已在停电时返回 false。
+            WorldBlackoutComponent.KEY.get(world).triggerBlackout();
+        } catch (RuntimeException exception) {
+            SparkDLC.LOGGER.warn("Lone Walker Moment: could not turn the lights off", exception);
+        }
+        refugee.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING,
+                LoneWalkerMomentRules.GLOW_TICKS, 0, false, false));
+        RefugeeDesperadoFx.playSpawn(world, refugee);
+        announceStart(world, refugee);
+    }
+
+    /**
+     * The house revival of the Refugee (the T-Virus and Charon revivals' steps): off Wathe's dead list, adventure, own
+     * camera, whole again (health mode: a full part pool), an empty inventory, in their room (else where they fell), the
+     * trait spent, promoted to the Lone Walker, their own body gone, out of the dead voice group, and welcomed in the new
+     * role.
+     * 难民的统一复活（T病毒与卡戎复活的步骤）：移出 Wathe 死亡名单、冒险模式、视角回到自身、完好如初（血量模式：部位血量池回满）、
+     * 清空物品栏、回到自己房间（否则倒下处）、词条消耗、转化为孤行者、移除自己的尸体、退出死者语音分组，并以新身份欢迎。
+     */
+    private static void reviveRefugee(ServerWorld world, GameWorldComponent game, ServerPlayerEntity player,
+                                      RefugeeComponent.RefugeeData data) {
+        bringBack(world, game, player);
+        player.clearStatusEffects();
+        player.setHealth(player.getMaxHealth());
+        player.getHungerManager().setFoodLevel(20);
+        // A committed death already did both; a death that bypassed KillPlayer did not. / 落定的死亡已做过这两步；绕过 KillPlayer 的死亡没有。
+        BodyHealthComponent.KEY.get(player).restoreAll();
+        BodyConditionService.reset(player);
+        clearInventory(player);
+        Vec3d spawn = roomSpawn(world, game, player, data.deathPos());
+        player.teleport(world, spawn.x, spawn.y, spawn.z, Set.of(), player.getYaw(), player.getPitch());
+
+        // The trait is spent (a death that bypassed KillPlayer may have left it on). / 词条已消耗（绕过 KillPlayer 的死亡可能留下它）。
+        List<Identifier> active = new ArrayList<>(SparkTraitsApi.getActiveTraitIds(player));
+        if (active.remove(TraitIds.REFUGEE)) {
+            List<Identifier> revealed = new ArrayList<>(SparkTraitsApi.getRevealedTraitIds(player));
+            revealed.remove(TraitIds.REFUGEE);
+            SparkTraitsApi.restoreActiveTraitsForRuntime(player, active, revealed);
+        }
+        SparkReplayApi.withRoleChangeCause(LoneWalkerMomentRules.REVIVAL_CAUSE, (UUID) null,
+                () -> LoneWalkerService.promote(world, game, player));
+        game.sync();
+        discardBodies(world, player.getUuid(), data.deathTick());
+        WatheVoiceGroups.resetPlayer(player.getUuid(), "Unable to reset the voice chat group for the Lone Walker");
+
+        Role role = SparkDlcRoleRegistry.loneWalker();
+        int killers = game.getStartingKillerCount();
+        ServerPlayNetworking.send(player, new AnnounceWelcomePayload(role.identifier().toString(), killers,
+                Math.max(0, game.getAllPlayers().size() - killers)));
+    }
+
+    /**
+     * Off Wathe's dead list and back in the round, the house way (Last Stand, the T-Virus, the Charon): Wathe's own tick
+     * would put a listed player back into spectator, so the list goes first; the world component is synced at once so
+     * no client keeps drawing the player as dead, and the voice group is reset by the caller.
+     * 按统一方式（背水一战、T病毒、卡戎）移出 Wathe 死亡名单并回到对局：名单里的玩家会被 Wathe 自己的 tick 放回旁观，因此先移出
+     * 名单；立刻同步世界组件，客户端不再把该玩家画成死者；语音分组由调用方重置。
+     */
+    private static void bringBack(ServerWorld world, GameWorldComponent game, ServerPlayerEntity player) {
+        ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(player.getUuid());
+        game.sync();
+        player.setCameraEntity(player);
+        player.changeGameMode(GameMode.ADVENTURE);
+        player.setAir(player.getMaxAir());
+        player.fallDistance = 0.0F;
+        player.setVelocity(Vec3d.ZERO);
+        player.velocityModified = true;
+    }
+
+    private static void clearInventory(ServerPlayerEntity player) {
+        player.getInventory().clear();
+        player.currentScreenHandler.setCursorStack(ItemStack.EMPTY);
+        player.playerScreenHandler.setCursorStack(ItemStack.EMPTY);
+        player.currentScreenHandler.sendContentUpdates();
+    }
+
+    /** The player's own room spawn when the map has one, else {@code fallback}. / 地图有房间出生点时取自己的房间，否则 {@code fallback}。 */
+    private static Vec3d roomSpawn(ServerWorld world, GameWorldComponent game, ServerPlayerEntity player,
+                                   Vec3d fallback) {
+        int roomIndex = game.getPlayerRoomIndex(player.getUuid());
+        if (roomIndex <= 0) {
+            return fallback;
+        }
+        var config = MapEnhancementsWorldComponent.KEY.get(world).getRoomConfig(roomIndex);
+        if (config.isEmpty() || config.get().spawnPoints().isEmpty()) {
+            return fallback;
+        }
+        var points = config.get().spawnPoints();
+        return points.get(world.getRandom().nextInt(points.size())).toVec3d();
+    }
+
+    /**
+     * Removes the bodies of {@code owner} that died at or after {@code sinceTick}: only the deaths the revival or the
+     * rewind undoes, never an older body (earlier evidence stays on the train).
+     * 移除 {@code owner} 在 {@code sinceTick} 及之后死亡留下的尸体：只移除这次复活或回溯所撤销的死亡，绝不动更早的尸体（更早的
+     * 证据留在列车上）。
+     */
+    static void discardBodies(ServerWorld world, UUID owner, long sinceTick) {
+        List<Entity> bodies = new ArrayList<>();
+        for (Entity entity : world.iterateEntities()) {
+            if (entity instanceof PlayerBodyEntity body && owner.equals(body.getPlayerUuid())
+                    && body.getDeathGameTime() >= (int) sinceTick) {
+                bodies.add(body);
+            }
+        }
+        bodies.forEach(Entity::discard);
+    }
+
+    private static void announceStart(ServerWorld world, ServerPlayerEntity loneWalker) {
+        MutableText decoration = Text.literal("AB").formatted(Formatting.RED, Formatting.OBFUSCATED);
+        Text title = Text.empty().append(decoration.copy()).append(" ")
+                .append(Text.translatable("title.sparkdlc.lone_walker.moment_start").formatted(Formatting.DARK_RED))
+                .append(" ").append(decoration.copy());
+        Text subtitle = Text.translatable("title.sparkdlc.lone_walker.moment_start.subtitle", loneWalker.getName())
+                .formatted(Formatting.WHITE);
+        sendTitle(world, title, subtitle);
+    }
+
+    private static void sendTitle(ServerWorld world, Text title, Text subtitle) {
+        for (ServerPlayerEntity viewer : world.getPlayers()) {
+            viewer.networkHandler.sendPacket(new TitleFadeS2CPacket(10, 70, 20));
+            viewer.networkHandler.sendPacket(new SubtitleS2CPacket(subtitle));
+            viewer.networkHandler.sendPacket(new TitleS2CPacket(title));
+        }
+    }
+
+    // ==================== run / 进行 ====================
+
+    /**
+     * One tick of a running Moment: the three-second camera turn, then the timeout. {@code LookAtS2CPacket} is the
+     * packet vanilla uses for {@code /tp ... facing}, sent every tick of the turn so the Lone Walker stays in view.
+     * 时刻进行中的一个 tick：三秒的镜头转向，然后是超时。{@code LookAtS2CPacket} 是原版 {@code /tp ... facing} 所用的包，转向期间
+     * 每 tick 发送，让孤行者始终在视野中。
+     */
+    static void tickMoment(ServerWorld world, RefugeeComponent component, long now) {
+        if (now >= component.momentEndTick()) {
+            timeout(world, component);
+            return;
+        }
+        if (now >= component.momentStartTick() + LoneWalkerMomentRules.FOCUS_TICKS) {
+            return;
+        }
+        UUID focusId = component.focus();
+        ServerPlayerEntity focus = focusId == null ? null : world.getServer().getPlayerManager().getPlayer(focusId);
+        if (focus == null) {
+            return;
+        }
+        Vec3d eye = focus.getEyePos();
+        for (ServerPlayerEntity viewer : world.getPlayers()) {
+            if (!viewer.getUuid().equals(focusId)) {
                 viewer.networkHandler.sendPacket(new LookAtS2CPacket(
                         EntityAnchorArgumentType.EntityAnchor.EYES, eye.x, eye.y, eye.z));
             }
-        });
+        }
     }
 
     /**
-     * Opens the moment: the round timer is replaced by {@link #MOMENT_TICKS}, the eyes lock for three seconds, and every
-     * client is told the moment is live so it can draw the percentage line.
-     * 开启时刻：回合计时器被替换成 {@link #MOMENT_TICKS}，视线锁定三秒，并通知所有客户端时刻已开始以便画百分比。
+     * 150 s after the revival every living Lone Walker of the Moment dies: forced (no shield, saver or trait stops it)
+     * and no attack (listed in damage-parity.gradle). The death then rewinds like any other Lone Walker death.
+     * 复活 150 秒后，时刻中所有存活的孤行者死亡：强制（护盾、救援与词条都拦不住），且不是攻击（已列入 damage-parity.gradle）。
+     * 这次死亡随后像其他孤行者死亡一样触发回溯。
      */
-    public static void start(ServerWorld world, ServerPlayerEntity focus) {
-        long now = world.getTime();
-        STATES.put(world.getRegistryKey(),
-                new MomentState(focus.getUuid(), now + LoneWalkerRules.FOCUS_TICKS, now + MOMENT_TICKS));
-        GameTimeComponent.KEY.get(world).setTime(MOMENT_TICKS);
-        RefugeeComponent.setMomentActive(world, true);
+    private static void timeout(ServerWorld world, RefugeeComponent component) {
+        for (UUID uuid : component.loneWalkers()) {
+            ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(uuid);
+            if (player != null && GameFunctions.isPlayerPlayingAndAlive(player)) {
+                GameFunctions.killPlayer(player, true, null, LoneWalkerMomentRules.TIMEOUT_DEATH_REASON, true);
+            }
+        }
+        if (component.isMomentActive() && component.livingLoneWalker(world) == null) {
+            rewind(world, component);
+        }
     }
 
-    public static boolean isActive(World world) {
-        return STATES.containsKey(world.getRegistryKey());
+    // ==================== rewind / 回溯 ====================
+
+    /**
+     * The last Lone Walker is down: the round goes back to the instant the Moment opened. The clock is set back, every
+     * snapshotted player who is online and not a Lone Walker is put back as captured (a dead one is first brought back
+     * the house way, with their role put back through the normal role-change path, and the bodies they left during the
+     * Moment removed), and the Lone Walkers stay dead.
+     * 最后一名孤行者倒下：对局回到时刻开启的那一刻。时钟拨回；每个在线且不是孤行者的快照玩家按快照归来（死者先按统一方式复活，
+     * 身份经常规的换身份路径放回，并移除其在时刻中留下的尸体）；孤行者保持死亡。
+     */
+    static void rewind(ServerWorld world, RefugeeComponent component) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        long since = component.momentStartTick();
+        int clock = component.lastTime();
+        Set<UUID> loneWalkers = component.loneWalkers();
+        Map<UUID, PlayerStatsBeforeRefugee> snapshots = component.snapshots();
+        component.endMoment();
+
+        GameTimeComponent.KEY.get(world).setTime(clock);
+        for (UUID uuid : loneWalkers) {
+            ServerPlayerEntity loneWalker = world.getServer().getPlayerManager().getPlayer(uuid);
+            if (loneWalker != null && !GameFunctions.isPlayerPlayingAndAlive(loneWalker)) {
+                loneWalker.clearStatusEffects();
+                clearInventory(loneWalker);
+                loneWalker.changeGameMode(GameMode.SPECTATOR);
+            }
+        }
+
+        for (Map.Entry<UUID, PlayerStatsBeforeRefugee> entry : snapshots.entrySet()) {
+            ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(entry.getKey());
+            if (player == null || player.isDisconnected() || player.getServerWorld() != world
+                    || loneWalkers.contains(player.getUuid())
+                    || LoneWalkerRules.isLoneWalker(game.getRole(player))) {
+                continue;
+            }
+            try {
+                restorePlayer(world, game, player, entry.getValue(), since);
+            } catch (RuntimeException exception) {
+                SparkDLC.LOGGER.error("Lone Walker rewind failed for {}", player.getGameProfile().getName(), exception);
+            }
+        }
+        game.sync();
+
+        Text title = Text.translatable("title.sparkdlc.lone_walker.moment_end").formatted(Formatting.GOLD);
+        Text subtitle = Text.translatable("title.sparkdlc.lone_walker.moment_end.subtitle").formatted(Formatting.AQUA);
+        sendTitle(world, title, subtitle);
+        for (ServerPlayerEntity viewer : world.getPlayers()) {
+            viewer.playSoundToPlayer(SoundEvents.ENTITY_ENDER_DRAGON_DEATH, SoundCategory.PLAYERS, 1.0F, 1.0F);
+        }
     }
 
-    public static void end(World world) {
-        STATES.remove(world.getRegistryKey());
-        RefugeeComponent.setMomentActive(world, false);
+    private static void restorePlayer(ServerWorld world, GameWorldComponent game, ServerPlayerEntity player,
+                                      PlayerStatsBeforeRefugee stats, long since) {
+        boolean wasDead = !GameFunctions.isPlayerPlayingAndAlive(player);
+        if (wasDead) {
+            bringBack(world, game, player);
+        }
+        restoreRole(game, player, stats.role());
+        stats.restore(player);
+        if (wasDead) {
+            discardBodies(world, player.getUuid(), since);
+        }
+        WatheVoiceGroups.resetPlayer(player.getUuid(), "Unable to reset the voice chat group after the Lone Walker rewind");
     }
 
     /**
-     * How far the moment has progressed, from 0 when it opens to 1 at the timeout.
-     * 时刻进度：开启时为 0，超时时为 1。
+     * Puts a changed role back through the path every mid-round role change takes ({@code addRole} under a replay cause,
+     * then {@code RoleAssigned}); an unchanged role is left alone. The snapshot is restored afterwards, so what the
+     * role's listeners hand out is replaced by what the player had.
+     * 经由每次局中换身份都走的路径放回已改变的身份（在回放原因下 {@code addRole}，再触发 {@code RoleAssigned}）；未改变的身份不动。
+     * 快照随后恢复，因此身份监听器发放的东西会被玩家原有的东西取代。
      */
-    public static float progress(World world) {
-        int remaining = GameTimeComponent.KEY.get(world).getTime();
-        float done = 1.0F - (float) remaining / MOMENT_TICKS;
-        return Math.max(0.0F, Math.min(1.0F, done));
-    }
-
-    /** Which player the cameras are on, or {@code null}. / 镜头正在看谁，没有则 {@code null}。 */
-    public static @Nullable UUID focusOf(World world) {
-        MomentState state = STATES.get(world.getRegistryKey());
-        return state == null ? null : state.focusId();
-    }
-
-    /** The one piece of state the moment needs. / 时刻唯一需要的状态。 */
-    private record MomentState(UUID focusId, long focusEndTick, long endTick) {
+    private static void restoreRole(GameWorldComponent game, ServerPlayerEntity player, @Nullable Role role) {
+        if (role == null || game.getRole(player) == role) {
+            return;
+        }
+        SparkReplayApi.withRoleChangeCause(LoneWalkerMomentRules.REWIND_CAUSE, (UUID) null,
+                () -> game.addRole(player, role));
+        try {
+            RoleAssigned.EVENT.invoker().assignRole(player, role);
+        } catch (RuntimeException exception) {
+            // The role is committed: log the listener failure, never undo. / 身份已提交：记录监听器故障，绝不撤销。
+            SparkDLC.LOGGER.error("Lone Walker rewind: a role-assignment listener failed for {}",
+                    player.getGameProfile().getName(), exception);
+        }
     }
 }

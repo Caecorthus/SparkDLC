@@ -1,26 +1,34 @@
 package dev.caecorthus.sparkdlc.client.lonewalker;
 
-import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentManager;
+import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentRules;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.client.sound.SoundInstance;
+import net.minecraft.sound.SoundCategory;
 import net.minecraft.text.Text;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * The Moment's own readout, pinned under the round timer: a label, a percentage, and a thin bar filling left to right.
+ * The client half of the Lone Walker Moment, driven only by the synced Moment window of {@link RefugeeComponent}: the
+ * readout under the round timer (a label with the percentage and a thin bar), the blood filter, and the music.
+ * The percentage is {@code (now - start) / (end - start)} with end = start + 150 s, so it reaches 100 % at the timeout
+ * whatever the round clock says.
  * <p>
- * 时刻自己的读数，钉在回合计时器下方：一行标签、一个百分比、一条从左往右填的细条。
- * <p>
- * The timer itself is already replaced upstream of this code ({@link LoneWalkerMomentManager#start} writes
- * {@code GameTimeComponent}), so this only adds the description the requirement asks for — every player except the
- * Lone Walker sees it, because the Lone Walker already reads the clock directly.
- * <p>
- * 计时器本身已由上游替换（{@link LoneWalkerMomentManager#start} 直接写入 {@code GameTimeComponent}），
- * 所以这里只补需求要的那行描述——除孤行者本人外所有人都看得到，因为孤行者直接读时钟。
+ * The music plays on every client while the Moment runs (not attenuated, AMBIENT: Wathe locks MUSIC) and stops the tick
+ * the window closes, so the rewind, a Lone Walker win and the round end all stop it the same way.
+ * 孤行者时刻的客户端部分，只由 {@link RefugeeComponent} 同步的时刻时间窗驱动：回合计时器下方的读数（带百分比的标签与一条细进度条）、
+ * 血色滤镜与音乐。百分比为 {@code (now - start) / (end - start)}，end = start + 150 秒，因此无论回合时钟如何，它都在超时时到达
+ * 100%。音乐在时刻进行期间于每个客户端播放（无衰减，AMBIENT：Wathe 锁定了 MUSIC），时间窗关闭的那一 tick 停止，因此回溯、孤行者
+ * 获胜与对局结束都以同样方式停止它。
  */
 public final class LoneWalkerMomentHud {
 
@@ -45,12 +53,31 @@ public final class LoneWalkerMomentHud {
 
     private static int cachedPercent = Integer.MIN_VALUE;
     private static Text cachedLabel;
+    private static @Nullable SoundInstance music;
 
     private LoneWalkerMomentHud() {
     }
 
     public static void register() {
         HudRenderCallback.EVENT.register(LoneWalkerMomentHud::render);
+        ClientTickEvents.END_CLIENT_TICK.register(LoneWalkerMomentHud::tickMusic);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> setMusic(client, false));
+    }
+
+    private static void tickMusic(MinecraftClient client) {
+        setMusic(client, client.world != null && RefugeeComponent.get(client.world).isMomentActive());
+    }
+
+    private static void setMusic(MinecraftClient client, boolean playing) {
+        if (playing && music == null) {
+            music = new PositionedSoundInstance(SparkDlcSounds.LONE_WALKER_MUSIC.getId(), SoundCategory.AMBIENT,
+                    1.0F, 1.0F, SoundInstance.createRandom(), false, 0, SoundInstance.AttenuationType.NONE,
+                    0.0, 0.0, 0.0, true);
+            client.getSoundManager().play(music);
+        } else if (!playing && music != null) {
+            client.getSoundManager().stop(music);
+            music = null;
+        }
     }
 
     private static void render(DrawContext context, RenderTickCounter tickCounter) {
@@ -59,11 +86,12 @@ public final class LoneWalkerMomentHud {
         if (player == null || client.world == null || client.options.hudHidden) {
             return;
         }
-        RefugeeComponent component = RefugeeComponent.KEY.getNullable(client.world);
-        if (component == null || !component.isMomentActive()) {
+        RefugeeComponent component = RefugeeComponent.get(client.world);
+        if (!component.isMomentActive()) {
             return;
         }
-        float progress = LoneWalkerMomentManager.progress(client.world);
+        float progress = LoneWalkerMomentRules.progress(client.world.getTime(),
+                component.momentStartTick(), component.momentEndTick());
         drawBloodFilter(context, progress);
         int percent = Math.round(progress * 100.0F);
         TextRenderer renderer = client.textRenderer;
@@ -82,8 +110,8 @@ public final class LoneWalkerMomentHud {
 
     /**
      * The blood filter: a full-screen wash plus darkened top and bottom bands, ramping in fast and fading back out
-     * before the clock ends — the same shape as StarRailExpress's overlay.
-     * 血色滤镜：全屏染色加上下加深的暗角，开场快速拉满、结束前褪回——与 StarRailExpress 的叠层同一形状。
+     * before the timeout — the same shape as StarRailExpress's overlay.
+     * 血色滤镜：全屏染色加上下加深的暗角，开场快速拉满、超时前褪回——与 StarRailExpress 的叠层同一形状。
      */
     private static void drawBloodFilter(DrawContext context, float progress) {
         float ramp = Math.min(1.0F, progress / FILTER_RAMP_END);
@@ -106,8 +134,7 @@ public final class LoneWalkerMomentHud {
     private static Text labelFor(int percent) {
         if (cachedLabel == null || cachedPercent != percent) {
             cachedPercent = percent;
-            cachedLabel = Text.translatableWithFallback(
-                    "hud.sparkwitch.lone_walker.moment", "Lone Walker Moment - %s%%", percent);
+            cachedLabel = Text.translatable("hud.sparkdlc.lone_walker.moment", percent);
         }
         return cachedLabel;
     }

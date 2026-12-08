@@ -1,6 +1,29 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFactions;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesVictoryInputs;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelClock;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelShields;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelVictory;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
+import dev.doctor4t.wathe.game.GameConstants;
+import net.minecraft.entity.attribute.EntityAttributeInstance;
+import net.minecraft.entity.attribute.EntityAttributeModifier;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.item.Items;
+import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
+import java.util.EnumSet;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.command.settings.GameSettingsCommandRules;
@@ -334,6 +357,376 @@ public final class RivalBladesGameTest implements FabricGameTest {
         }
         context.complete();
     }
+
+    // ---- The duel: shields, isolation, rescue, clock / 决斗：护盾、隔离、救回、时钟 ----
+
+    /**
+     * A rival's kill costs one shield, refills the duel's ×1.5 pool and cancels the death; anyone else's kill of a
+     * duellist (an outsider holding the awakened longblade among them) is cancelled for free.
+     * 宿敌的击杀消耗一层护盾、把决斗的 ×1.5 血量池回满并取消死亡；其他任何人对决斗者的击杀（包括手持觉醒长刀的局外人）免费取消。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRivalsKillCostsAShieldAndAnyoneElsesIsCancelled(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity first = stage.join("rb_sh_a", SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
+            ServerPlayerEntity second = stage.join("rb_sh_b", SparkDlcRoles.rivalBlades(), 2.0, 0.0, heard);
+            ServerPlayerEntity outsider = stage.join("rb_sh_out", WatheRoles.CIVILIAN, 0.0, 2.0, null);
+            RivalDuelService.pairRound(stage.world, stage.game);
+            int start = RivalBladesPlayerComponent.KEY.get(second).shields();
+            BodyHealthComponent pool = BodyHealthComponent.KEY.get(second);
+            check(BodyPoolCoverage.covers(second) && pool.maxHealth(BodyPart.HEAD) == 53,
+                    "the duel covers the pool at ×1.5: " + pool.maxHealth(BodyPart.HEAD));
+            pool.setHealth(BodyPart.CHEST, 3);
+            GameFunctions.killPlayer(second, true, first, SparkDlcDeathReasons.RIVAL_LONGBLADE);
+            check(GameFunctions.isPlayerPlayingAndAlive(second), "the rival's kill is taken by a shield");
+            check(RivalBladesPlayerComponent.KEY.get(second).shields() == start - 1, "one shield gone");
+            check(pool.health(BodyPart.CHEST) == pool.maxHealth(BodyPart.CHEST), "the pool is refilled");
+            check(heard.contains("message.sparkdlc.rival_blades.shield_break"), "told: " + heard);
+
+            outsider.setStackInHand(Hand.MAIN_HAND, RivalLongbladeItem.createAwakened());
+            GameFunctions.killPlayer(second, true, outsider, SparkDlcDeathReasons.RIVAL_LONGBLADE);
+            GameFunctions.killPlayer(second, true, null, GameConstants.DeathReasons.GENERIC);
+            check(GameFunctions.isPlayerPlayingAndAlive(second)
+                    && RivalBladesPlayerComponent.KEY.get(second).shields() == start - 1,
+                    "nobody but the rival kills a duellist, and it costs nothing");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A pool blow past zero keeps breaking shields while its overflow empties the struck part's maximum again; the rest
+     * lands on the refilled part. / 越过零点的血量池一击，只要溢出仍能再次清空受击部位的上限就继续碎盾；余下部分落在回满的部位上。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void anOverflowingBlowBreaksExtraShields(TestContext context) {
+        check(java.util.Arrays.equals(RivalDuelShields.overflowCost(0, 53, 3), new int[]{1, 53})
+                && java.util.Arrays.equals(RivalDuelShields.overflowCost(63, 53, 3), new int[]{2, 43})
+                && RivalDuelShields.overflowCost(110, 53, 2) == null
+                && RivalDuelShields.overflowCost(5, 53, 0) == null, "the overflow rule");
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity first = stage.join("rb_of_a", SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
+            ServerPlayerEntity second = stage.join("rb_of_b", SparkDlcRoles.rivalBlades(), 2.0, 0.0, null);
+            RivalDuelService.pairRound(stage.world, stage.game);
+            int start = RivalBladesPlayerComponent.KEY.get(second).shields();
+            BodyHit hit = BodyHit.of(second, stage.world.getDamageSources().playerAttack(first), first,
+                    SparkDlcDeathReasons.RIVAL_LONGBLADE).unarmored(EnumSet.of(BodyPart.HEAD), 116).build();
+            Attacks.strike(hit, () -> GameFunctions.killPlayer(second, true, first, SparkDlcDeathReasons.RIVAL_LONGBLADE));
+            BodyHealthComponent pool = BodyHealthComponent.KEY.get(second);
+            check(GameFunctions.isPlayerPlayingAndAlive(second), "alive");
+            check(RivalBladesPlayerComponent.KEY.get(second).shields() == start - 2,
+                    "116 on a 53 head breaks two shields: " + RivalBladesPlayerComponent.KEY.get(second).shields());
+            check(pool.health(BodyPart.HEAD) == 43, "the last 10 land on the refilled head: " + pool.health(BodyPart.HEAD));
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Both directions, every action: a duellist affects its rival only, and nobody else affects a duellist.
+     * 双向、所有动作：决斗者只能影响宿敌，其他人也影响不到决斗者。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aDuelIsSealedOffFromEveryoneElse(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity first = stage.join("rb_iso_a", SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
+            ServerPlayerEntity second = stage.join("rb_iso_b", SparkDlcRoles.rivalBlades(), 2.0, 0.0, null);
+            ServerPlayerEntity civilian = stage.join("rb_iso_c", WatheRoles.CIVILIAN, 0.0, 2.0, null);
+            ServerPlayerEntity killer = stage.join("rb_iso_k", WatheRoles.KILLER, 0.0, -2.0, null);
+            RivalDuelService.pairRound(stage.world, stage.game);
+            Identifier action = SparkDLC.id("gametest_any_action");
+            check(SparkFactionApi.canAffectPlayer(first, second, action)
+                    && SparkFactionApi.canAffectPlayer(second, first, action), "the rivals reach each other");
+            for (ServerPlayerEntity outside : List.of(civilian, killer)) {
+                check(!SparkFactionApi.canAffectPlayer(outside, first, action)
+                        && !SparkFactionApi.canAffectPlayer(first, outside, action), "sealed off from " + outside.getName());
+            }
+            check(SparkFactionApi.canAffectPlayer(civilian, killer, action), "outsiders are untouched by the duel");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A fall off the train saves the duellist: one shield, the pool refilled, told so; at no shield it is free.
+     * 坠出列车会救回决斗者：一层护盾、血量池回满、收到提示；没有护盾时免费。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFallOffTheTrainIsARescue(TestContext context) {
+        Stage stage = new Stage(context);
+        // The test world has no rooms: the rescue falls back beside the rival, who must stand in the play area.
+        // 测试世界没有房间：救回退而落在宿敌身边，宿敌必须站在游戏区域内。
+        MapVariablesWorldComponent map = MapVariablesWorldComponent.KEY.get(stage.world);
+        Box playAreaBefore = map.getPlayArea();
+        map.setPlayArea(new Box(stage.centre, stage.centre).expand(16.0));
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity first = stage.join("rb_fall_a", SparkDlcRoles.rivalBlades(), -2.0, 0.0, heard);
+            ServerPlayerEntity second = stage.join("rb_fall_b", SparkDlcRoles.rivalBlades(), 2.0, 0.0, null);
+            RivalDuelService.pairRound(stage.world, stage.game);
+            RivalBladesPlayerComponent state = RivalBladesPlayerComponent.KEY.get(first);
+            int start = state.shields();
+            GameFunctions.killPlayer(first, true, null, GameConstants.DeathReasons.FELL_OUT_OF_TRAIN);
+            check(GameFunctions.isPlayerPlayingAndAlive(first) && state.shields() == start - 1,
+                    "rescued for one shield: " + state.shields());
+            check(heard.contains("message.sparkdlc.rival_blades.rescued"), "told: " + heard);
+            state.setShields(0);
+            GameFunctions.killPlayer(first, true, null, GameConstants.DeathReasons.FELL_OUT_OF_TRAIN);
+            check(GameFunctions.isPlayerPlayingAndAlive(first) && state.shields() == 0, "free with no shield left");
+            check(RivalDuelWorldComponent.isDuelPair(first, second), "the duel goes on");
+        } finally {
+            map.setPlayArea(playAreaBefore);
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The clock: tiers unlock on time (message, attack speed from tier 2), tactical items come with combat, and after
+     * the grace 30 s without an exchange costs 2 shields; with fewer than 2 the drain kills and the rival wins.
+     * 时钟：阶位按时解锁（提示，阶位 2 起加攻速），交战带来战术道具；宽限之后 30 秒不交手扣 2 层护盾；不足 2 层时脱战致死，宿敌胜出。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theDuelClockUnlocksGrantsAndDrains(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity first = stage.join("rb_clk_a", SparkDlcRoles.rivalBlades(), -2.0, 0.0, heard);
+            ServerPlayerEntity second = stage.join("rb_clk_b", SparkDlcRoles.rivalBlades(), 2.0, 0.0, null);
+            RivalDuelService.pairRound(stage.world, stage.game);
+            RivalDuelWorldComponent duel = RivalDuelWorldComponent.KEY.get(stage.world);
+            RivalBladesPlayerComponent state = RivalBladesPlayerComponent.KEY.get(first);
+
+            state.setDuelElapsedTicks(RivalBladesRules.TIER_UNLOCK_TICKS[0] - 1);
+            duel.serverTick();
+            check(state.tier() == 1 && heard.contains("message.sparkdlc.rival_blades.tier.1"), "tier I at 0:40");
+            check(attackSpeedModifier(first) == null, "no attack speed bonus at tier I");
+            state.setDuelElapsedTicks(RivalBladesRules.TIER_UNLOCK_TICKS[1] - 1);
+            duel.serverTick();
+            check(state.tier() == 2 && attackSpeedModifier(first) != null, "tier II adds the attack speed");
+
+            RivalDuelService.markCombat(first, second);
+            state.setCombatActiveTicks(RivalBladesRules.ITEM_GRANT_TICKS[0] - 1);
+            duel.serverTick();
+            check(first.getInventory().contains(new ItemStack(SparkDlcItems.slimeGrenade()))
+                    || first.getInventory().contains(new ItemStack(SparkDlcItems.incendiaryGrenade())),
+                    "20 s of combat grant a slime or incendiary grenade");
+
+            int shields = state.shields();
+            state.setDuelElapsedTicks(RivalBladesRules.DRAIN_GRACE_TICKS - 1);
+            state.setLastCombatTick(0L);
+            state.setOutOfCombatTicks(RivalBladesRules.DRAIN_AFTER_TICKS - 1);
+            duel.serverTick();
+            check(state.shields() == shields - RivalBladesRules.DRAIN_SHIELDS,
+                    "30 s idle after the grace costs 2 shields: " + state.shields());
+
+            state.setShields(1);
+            state.setOutOfCombatTicks(RivalBladesRules.DRAIN_AFTER_TICKS + RivalBladesRules.DRAIN_INTERVAL_TICKS - 1);
+            duel.serverTick();
+            check(!GameFunctions.isPlayerPlayingAndAlive(first), "the drain kills with fewer than 2 shields");
+            check(RivalDuelWorldComponent.phase(second) == Phase.WON_PENDING, "and the rival wins");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    // ---- The win / 胜利 ----
+
+    /**
+     * The rival's death ends the duel: the winner keeps only a blank longblade and one shield, the attack-speed bonus
+     * and the glow go, the pool is back to base and no longer covered; everyone is told.
+     * 宿敌死亡结束决斗：胜者只剩一把白板长刀与一层护盾，攻速加成与发光移除，血量池恢复基础且不再被覆盖；所有人都会收到通知。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void killingTheRivalWinsTheDuel(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity winner = stage.join("rb_win_a", SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
+            ServerPlayerEntity loser = stage.join("rb_win_b", SparkDlcRoles.rivalBlades(), 2.0, 0.0, null);
+            ServerPlayerEntity civilian = stage.join("rb_win_c", WatheRoles.CIVILIAN, 0.0, 2.0, heard);
+            RivalDuelService.pairRound(stage.world, stage.game);
+            RivalBladesPlayerComponent.KEY.get(winner).setDuelElapsedTicks(RivalBladesRules.TIER_UNLOCK_TICKS[1] - 1);
+            RivalDuelWorldComponent.KEY.get(stage.world).serverTick();
+            check(attackSpeedModifier(winner) != null, "the bonus before the win");
+            winner.getInventory().insertStack(new ItemStack(Items.STICK));
+            RivalBladesPlayerComponent.KEY.get(loser).setShields(0);
+            GameFunctions.killPlayer(loser, true, winner, SparkDlcDeathReasons.RIVAL_LONGBLADE);
+            check(!GameFunctions.isPlayerPlayingAndAlive(loser), "no shield left: the loser dies");
+            check(RivalDuelWorldComponent.entry(loser) == null, "the loser's row is gone");
+            Duellist row = RivalDuelWorldComponent.entry(winner);
+            check(row != null && row.phase() == Phase.WON_PENDING, "the winner is pending: " + row);
+            check(RivalBladesPlayerComponent.KEY.get(winner).shields() == RivalBladesRules.WINNER_SHIELDS, "one shield");
+            List<ItemStack> blades = longblades(winner);
+            check(blades.size() == 1 && RivalLongbladeItem.isBlank(blades.getFirst())
+                    && !winner.getInventory().contains(new ItemStack(Items.STICK)), "only a blank longblade is left");
+            check(attackSpeedModifier(winner) == null && !winner.hasStatusEffect(StatusEffects.GLOWING),
+                    "no bonus, no glow");
+            BodyHealthComponent pool = BodyHealthComponent.KEY.get(winner);
+            check(pool.maxHealth(BodyPart.HEAD) == BodyPart.HEAD.maxHealth() && !BodyPoolCoverage.extraCovered(winner),
+                    "the pool is back to base and no longer covered by the duel");
+            check(heard.contains(RivalDuelVictory.VICTORY_DIRECT_KEY), "everyone is told: " + heard);
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The civilian pick: +1 shield, the civilians' effective faction (小脑 applies), wins with the passengers only.
+     * 选择平民：+1 层护盾，有效阵营为平民（适用小脑），只随乘客方获胜。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCivilianPickWinsWithTheCivilians(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity lone = loneWinner(stage, "rb_civpick");
+            RivalBladesVictoryInputs.chooseFaction(lone, Choice.CIVILIAN);
+            Duellist row = RivalDuelWorldComponent.entry(lone);
+            check(row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.CIVILIAN, "decided: " + row);
+            check(RivalBladesPlayerComponent.KEY.get(lone).shields() == RivalBladesRules.WINNER_SHIELDS + 1, "+1 shield");
+            check(RivalBladesFactions.choseCivilian(lone) && RivalBladesFactions.punishesFriendlyFire(lone)
+                    && FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(lone, stage.game)),
+                    "a good player now");
+            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.PASSENGERS, false)
+                    && RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.TIME, false)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS, false)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, true), "the civilians' wins");
+            RivalBladesVictoryInputs.chooseFaction(lone, Choice.KILLER);
+            check(RivalDuelWorldComponent.entry(lone).chosen() == Choice.CIVILIAN
+                    && stage.game.getRole(lone) == SparkDlcRoles.rivalBlades(), "a pick is final");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The neutral pick: +1 shield, wins only beside another independent winner; never a good player.
+     * 选择中立：+1 层护盾，只与另一名独立胜者一同获胜；不算好人。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theNeutralPickWinsBesideAnIndependentWinner(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity lone = loneWinner(stage, "rb_neupick");
+            RivalBladesVictoryInputs.chooseFaction(lone, Choice.NEUTRAL);
+            Duellist row = RivalDuelWorldComponent.entry(lone);
+            check(row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.NEUTRAL && RivalDuelWorldComponent.seesAll(lone),
+                    "decided neutral: " + row);
+            check(RivalBladesPlayerComponent.KEY.get(lone).shields() == RivalBladesRules.WINNER_SHIELDS + 1, "+1 shield");
+            check(!RivalBladesFactions.punishesFriendlyFire(lone), "no 小脑");
+            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, true)
+                    && RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.LOOSE_END, true)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, false)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.PASSENGERS, true), "independent wins only");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The killer pick makes a real Wathe Killer with 150 coins and no extra shield; an undecided winner wins nothing.
+     * 选择杀手会成为真正的 Wathe 杀手，获得 150 金币，没有额外护盾；未选择的胜者什么也赢不到。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theKillerPickBecomesARealKiller(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity lone = loneWinner(stage, "rb_kilpick");
+            check(!RivalBladesFactions.winsWith(RivalDuelWorldComponent.entry(lone), GameFunctions.WinStatus.PASSENGERS,
+                    true), "pending wins nothing");
+            RivalBladesVictoryInputs.chooseFaction(lone, Choice.NONE);
+            check(RivalDuelWorldComponent.phase(lone) == Phase.WON_PENDING, "NONE is refused");
+            RivalBladesVictoryInputs.chooseFaction(lone, Choice.KILLER);
+            Duellist row = RivalDuelWorldComponent.entry(lone);
+            check(row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.KILLER, "decided killer: " + row);
+            check(stage.game.getRole(lone) == WatheRoles.KILLER, "a real Killer: " + stage.game.getRole(lone));
+            check(PlayerShopComponent.KEY.get(lone).getBalance() == RivalBladesRules.KILLER_CHOICE_COINS,
+                    "150 coins: " + PlayerShopComponent.KEY.get(lone).getBalance());
+            check(RivalBladesPlayerComponent.KEY.get(lone).shields() == RivalBladesRules.WINNER_SHIELDS, "no bonus shield");
+            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS, false)
+                    && !RivalDuelWorldComponent.seesAll(lone), "wins with the killers, no see-all");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * 「角争」: every living player glows 5 s, then a 45 s cooldown; refused in a duel.
+     * 「角争」：全场存活玩家发光 5 秒，随后冷却 45 秒；决斗中被拒绝。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void jiaoZhengMakesEveryoneGlow(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity lone = stage.join("rb_jz", SparkDlcRoles.rivalBlades(), -2.0, 0.0, heard);
+            ServerPlayerEntity killer = stage.join("rb_jz_k", WatheRoles.KILLER, 2.0, 0.0, null);
+            ServerPlayerEntity cop = stage.join("rb_jz_v", WatheRoles.VIGILANTE, 0.0, 2.0, null);
+            RivalDuelService.pairRound(stage.world, stage.game);
+            check(!killer.hasStatusEffect(StatusEffects.GLOWING), "nobody glows yet");
+            RivalBladesVictoryInputs.jiaoZheng(lone);
+            for (ServerPlayerEntity player : List.of(lone, killer, cop)) {
+                StatusEffectInstance glow = player.getStatusEffect(StatusEffects.GLOWING);
+                check(glow != null && glow.getDuration() == RivalBladesRules.JIAO_ZHENG_GLOW_TICKS,
+                        player.getName().getString() + " glows 5 s");
+            }
+            check(RivalBladesPlayerComponent.KEY.get(lone).jiaoZhengCooldownRemaining(stage.world.getTime())
+                    == RivalBladesRules.JIAO_ZHENG_COOLDOWN_TICKS, "45 s cooldown");
+            killer.removeStatusEffect(StatusEffects.GLOWING);
+            RivalBladesVictoryInputs.jiaoZheng(lone);
+            check(!killer.hasStatusEffect(StatusEffects.GLOWING)
+                    && heard.contains(RivalDuelVictory.JIAO_ZHENG_COOLDOWN_KEY), "cooling down: " + heard);
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+        // The DUELING refusal: see below. / 决斗中的拒绝见下。
+    }
+
+    /** 「角争」 is refused while DUELING. / 决斗中「角争」被拒绝。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void jiaoZhengIsRefusedInADuel(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity first = stage.join("rb_jzd_a", SparkDlcRoles.rivalBlades(), -2.0, 0.0, heard);
+            stage.join("rb_jzd_b", SparkDlcRoles.rivalBlades(), 2.0, 0.0, null);
+            ServerPlayerEntity civilian = stage.join("rb_jzd_c", WatheRoles.CIVILIAN, 0.0, 2.0, null);
+            RivalDuelService.pairRound(stage.world, stage.game);
+            RivalBladesVictoryInputs.jiaoZheng(first);
+            check(!civilian.hasStatusEffect(StatusEffects.GLOWING)
+                    && heard.contains(RivalDuelVictory.JIAO_ZHENG_REFUSED_KEY), "refused: " + heard);
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    private static ServerPlayerEntity loneWinner(Stage stage, String name) {
+        ServerPlayerEntity lone = stage.join(name, SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
+        stage.join(name + "_k", WatheRoles.KILLER, 2.0, 0.0, null);
+        RivalDuelService.pairRound(stage.world, stage.game);
+        check(RivalDuelWorldComponent.phase(lone) == Phase.WON_PENDING, "a pending winner");
+        return lone;
+    }
+
+    private static @Nullable EntityAttributeModifier attackSpeedModifier(ServerPlayerEntity player) {
+        EntityAttributeInstance speed = player.getAttributeInstance(EntityAttributes.GENERIC_ATTACK_SPEED);
+        return speed == null ? null : speed.getModifier(RivalDuelClock.ATTACK_SPEED_MODIFIER_ID);
+    }
+
 
     // ---- Helpers / 辅助 ----
 

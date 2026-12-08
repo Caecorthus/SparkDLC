@@ -2359,8 +2359,7 @@ Current build baseline:
   role adapted from StarRailExpress's `rival_blades` (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Rival Blades"); the
   owner's pasted Chinese text is the spec where it differs from the upstream code (shields = starting player count,
   the winner keeps 1 shield, +1 shield for the civilian or neutral choice, the duel on the train with no arena, the
-  body-part pool instead of virtual health). This entry describes the foundation; combat, the health seams, the
-  slime and incendiary grenades and the client presentation are added in later steps.
+  body-part pool instead of virtual health).
   - `RivalBladesRules`: ids, colours (role colour, crimson / azure side colours, gold after the duel), every number
     (tiers, combo, parry, clash, dodge, heavy strike, item grants, out-of-combat drain, 「角争」) and the pure predicates.
   - `RivalDuelWorldComponent` (world CCA `sparkdlc:rival_duel`, auto-synced to every client): the pair table
@@ -2376,7 +2375,47 @@ Current build baseline:
     `sparkdlc:rival_blades_partner`, message `message.sparkdlc.rival_blades.partner_seat`), and a lone one with nobody
     to take wins the duel at once (`message.sparkdlc.rival_blades.no_rival`). Each duellist starts with as many shields
     as the round's starting player count and an awakened Rival Longblade; everyone hears
-    `message.sparkdlc.rival_blades.entry`. Round end clears the table and the components.
+    `message.sparkdlc.rival_blades.entry` as a title and a chat line. A Rival Blades made mid-round (`RoleAssigned`
+    while ACTIVE) waits for another one and pairs with it, or wins alone after `SOLO_GRACE_TICKS`. While DUELING:
+    one `BodyPoolCoverage` rule and one `BodyConditions` exemption (id `sparkdlc:rival_blades_duel`, both read the
+    synced row) put the duellist on the pool, ×1.5 (`scaleMaxAndFill`) with no conditions; one `PlayerAffectPolicy`
+    seals the pair off (a DUELING player affects and is affected by its rival only, every action); a body wound
+    between the pair and every rival death marks combat (`markCombat`, public: the combat stream calls it). A
+    duellist's death (`KillPlayer.AFTER`, damage-parity "bookkeeping"), disconnect (`ServerDisconnectCleanup`, before
+    Wathe's ESCAPED kill), role loss or a rival gone makes the other win. The drain reason is registered terminal.
+    Round end and `ResetPlayer` also restore the pool and drop the attack-speed modifier. Doors: a DUELING player
+    walks through closed doors (`mixin/role/neutral/rivalblades/RivalDuelDoorPassingMixin`, the Knight duel's twin).
+  - `RivalDuelShields`: the one death-saver (`KillPlayer.BEFORE` in its own phase before the default one,
+    damage-parity "death-saver"). DUELING: the rival's kill (by `DeathCause`) costs shields (a pool kill past zero
+    breaks one more shield for each further full maximum of overflow on the struck part, the rest lands on the
+    refilled part; a classic kill costs one), the pool is refilled and the death cancelled; with too few shields the
+    death goes through; anyone else's kill is cancelled for free (not terminal reasons, not forced kills). A train
+    fall or drowning is a rescue: room spawn (`WraithRoomDestination`, else beside the rival), one shield (free at
+    none), refill. After the duel the winner's shields save deaths the same way, except a bleed-out and the 小脑
+    punishment. A broken shield: action bar, Wathe's psycho-armour sound, `RivalBladesPresentation.shieldBreak`.
+  - `RivalDuelClock`: the duel clock (paused in the safe time and a time stop), tiers with a chat line, the level-up
+    sound and the attack-speed modifier `sparkdlc:rival_blades_attack_speed` (tier 2 +35 %, tier 5 +50 %), the
+    tactical items by combat time (slime / incendiary in a rolled order, Wathe grenade, Wathe revolver, then one
+    missing item every 45 s), the drain (2 min grace, then 30 s without an exchange and every 10 s after: 2 shields,
+    or a forced `sparkdlc:rival_out_of_combat` death below 2, damage-parity "directKills"), and the 0.3 s gun-swap
+    cooldown (`wathe:guns` into the main hand).
+  - `RivalDuelVictory`: the win (inventory cleared to a blank longblade, 1 shield, glow and attack speed gone, pool
+    back to base and uncovered, WON_PENDING, a title + chat line + toast sound to everyone,
+    `RivalBladesPresentation.victory`, the faction screen opened and its counts refreshed every second); the pick
+    (CIVILIAN or NEUTRAL +1 shield; KILLER = a real Wathe Killer under replay cause `sparkdlc:rival_blades_killer`,
+    Schrödinger's Cat steps, balance 150; no timeout, NONE refused); 「角争」 (any winner, gates of a role skill,
+    Glowing 5 s on every living player, bell, 45 s). Cooldown stores 39–41 in `RoleForcedCooldowns` (dodge, heavy,
+    「角争」, gated on the duel row).
+  - `RivalBladesFactions`: `SettlementExclusions` for the role; an effective-faction resolver (civilian pick →
+    civilians, so the Savior and every effective-faction reader treat him as good); a gun-punishment policy (civilian
+    pick shoots an innocent → Wathe's gun 小脑); `punishesFriendlyFire(PlayerEntity)` and
+    `innocentKillPunishment(attacker, victim)` for melee weapons (the blank longblade); a `FactionCoWinnerRule` that
+    adds neutral picks to custom-faction wins; and the round-end rows, completed at the HEAD of
+    `GameRoundEndComponent.sync()` by `mixin/role/neutral/rivalblades/GameRoundEndComponentRivalBladesWinnerMixin`
+    (priority 510, after the Stowaway's): civilian pick wins on PASSENGERS / TIME, neutral pick on NEUTRAL /
+    LOOSE_END beside another winner, undecided never; the killer pick is a Killer row.
+  - Client keys (`client/role/neutral/rivalblades/RivalBladesSkillKeys`, by the duel row): G = dodge in a duel,
+    「角争」 after it; Role Skill 2 = heavy strike in a duel, the faction screen while pending.
   - Payloads (records and their registration in `net/`; rows in `config/payload-policy/actions.tsv`): S2C `sparkdlc:rival_blades_combat_fx`,
     `sparkdlc:rival_blades_fx`, `sparkdlc:rival_blades_clash_state`, `sparkdlc:rival_blades_open_faction`; C2S
     `sparkdlc:rival_blades_clash_input`, `sparkdlc:rival_blades_choose_faction`, and the role-skill requests

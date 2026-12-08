@@ -16,18 +16,16 @@ public final class RivalBladesVictoryInputs {
 
     /** A pending winner's pick; {@link Choice#NONE} is refused. / 待选择胜者的选择；NONE 会被拒绝。 */
     public static void chooseFaction(ServerPlayerEntity player, Choice choice) {
-        // TODO(rival-blades victory): spec §8.4 with the owner's changes (+1 shield on civilian / neutral, killer role
-        // change with 150 coins). / TODO（对立双刃胜利）：规格 §8.4 及所有者的改动（平民 / 中立 +1 盾，杀手改职业并给 150 金币）。
+        RivalDuelVictory.chooseFaction(player, choice);
     }
 
     /** 「角争」: every living player glows for 5 s, 45 s cooldown. / 「角争」：全场存活玩家发光 5 秒，冷却 45 秒。 */
     public static void jiaoZheng(ServerPlayerEntity player) {
-        // TODO(rival-blades victory): spec §8.3. / TODO（对立双刃胜利）：规格 §8.3。
+        RivalDuelVictory.jiaoZheng(player);
     }
 
     /** A pending winner reopens the faction screen. / 待选择的胜者重新打开阵营界面。 */
     public static void reopenFaction(ServerPlayerEntity player) {
-        // TODO(rival-blades victory): send RivalBladesOpenFactionS2CPayload with openScreen = true.
-        // TODO（对立双刃胜利）：发送 openScreen = true 的 RivalBladesOpenFactionS2CPayload。
+        RivalDuelVictory.reopenFaction(player);
     }
 }

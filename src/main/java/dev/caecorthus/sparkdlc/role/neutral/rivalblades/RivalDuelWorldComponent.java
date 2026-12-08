@@ -218,7 +218,8 @@ public final class RivalDuelWorldComponent implements AutoSyncedComponent, Serve
 
     @Override
     public void serverTick() {
-        if (!table.isEmpty() && world instanceof ServerWorld serverWorld) {
+        // Also while a mid-round Rival Blades waits for a rival. / 局中产生的对立双刃等待宿敌时也运行。
+        if ((!table.isEmpty() || RivalDuelService.hasWaiting()) && world instanceof ServerWorld serverWorld) {
             RivalDuelService.tick(serverWorld, this);
         }
     }

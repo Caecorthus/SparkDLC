@@ -2,6 +2,10 @@ package dev.caecorthus.sparkdlc.client.health;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
+import dev.caecorthus.sparkdlc.health.BodyDamageRules;
+import dev.caecorthus.sparkdlc.health.BodyHealthRules;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastRules;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
@@ -205,6 +209,11 @@ public final class WeaponDamageTooltips {
         // 绳索：勒杀的每个受击刻对头部造成一次不经护甲的勒颈（RopeStrangleService）。
         add(lines, SparkDlcItems.rope(), Line.of(Kind.CHOKE, RopeRules.CHOKE_HEAD_DAMAGE,
                 RopeRules.CHANNEL_TICKS / RopeRules.HIT_INTERVAL_TICKS));
+        // The Incendiary Grenade: inside its fire every part burns, unarmoured, losing its whole base maximum in 2 s
+        // (AreaGrenadeRules.burnPoints). / 燃烧弹：在其火中每个部位都被不经护甲地灼烧，2 秒内失去全部基础上限。
+        add(lines, SparkDlcItems.incendiaryGrenade(), Line.of(Kind.BURN,
+                BodyHealthRules.TOTAL_MAX / (float) BodyDamageRules.VANILLA_DAMAGE_SCALE,
+                AreaGrenadeRules.FIRE_LETHAL_TICKS / 20));
         return lines;
     }
 
@@ -238,6 +247,7 @@ public final class WeaponDamageTooltips {
         CHOP("chop", DAMAGE_COLOR),
         DASH("dash", DAMAGE_COLOR),
         CHOKE("choke", DAMAGE_COLOR),
+        BURN("burn", DAMAGE_COLOR),
         /** Shield layers one hit breaks through. / 一击可击穿的护盾层数。 */
         PIERCE("pierce", PIERCE_COLOR),
         /** Every absorbing layer ({@code piercing(Integer.MAX_VALUE)}). / 所有吸收型护盾层。 */

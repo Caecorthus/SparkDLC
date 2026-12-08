@@ -68,6 +68,9 @@ public enum ProphetDeathCauseGroup {
             // 药炮手 TR 炮弹与炮筒尾焰；药炮手为责任人（所有者 2026-10-03）。
             entry("sparkdlc:potion_shell", EXPLOSION),
             entry("sparkdlc:potion_backblast", EXPLOSION),
+            // The Incendiary Grenade (2026-12-08): a thrown grenade, grouped with Wathe's grenade.
+            // 燃烧弹（2026-12-08）：投掷的手雷，与 Wathe 手雷同组。
+            entry("sparkdlc:incendiary_grenade", EXPLOSION),
             entry("wathe:poison", POISON),
             entry("sparkdlc:tofana_elixir", POISON),
             entry("wathe:fell_out_of_train", ACCIDENT),

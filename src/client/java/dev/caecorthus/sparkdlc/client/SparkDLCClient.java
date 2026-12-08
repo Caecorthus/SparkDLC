@@ -1314,6 +1314,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 包芯静力绳：飞行中的投出放置器；放置后为插下的装置、钢芯与绳索。
         EntityRendererRegistry.register(SparkDlcEntities.staticRope(),
                 dev.caecorthus.sparkdlc.client.item.staticrope.StaticRopeEntityRenderer::new);
+        // The thrown Slime and Incendiary Grenades render their item stack like vanilla thrown items.
+        // 投出的粘液弹与燃烧弹像原版投掷物一样渲染其物品。
+        EntityRendererRegistry.register(SparkDlcEntities.slimeGrenade(), FlyingItemEntityRenderer::new);
+        EntityRendererRegistry.register(SparkDlcEntities.incendiaryGrenade(), FlyingItemEntityRenderer::new);
     }
 
     private static void registerGrandWitchCeremonialSwordBgm() {

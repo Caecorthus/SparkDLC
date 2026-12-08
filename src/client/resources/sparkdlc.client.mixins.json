@@ -493,7 +493,14 @@
     "timestop.TimeStopMouseMixin",
     "timestop.TimeStopFrozenPlayerMixin",
     "timestop.TimeStopPlayerRenderMixin",
-    "timestop.TimeStopHudFallbackMixin"
+    "timestop.TimeStopHudFallbackMixin",
+    "role.neutral.rivalblades.RivalBladesCapeMixin",
+    "role.neutral.rivalblades.RivalBladesViewShakeMixin",
+    "role.neutral.rivalblades.RivalBladesIntroCameraMixin",
+    "role.neutral.rivalblades.RivalBladesIntroFovMixin",
+    "role.neutral.rivalblades.RivalBladesInstinctGateMixin",
+    "role.neutral.rivalblades.RivalBladesRenderDistanceMixin",
+    "role.neutral.rivalblades.RivalBladesMusicTrackerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

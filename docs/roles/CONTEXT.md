@@ -2390,6 +2390,22 @@ Current build baseline:
   - Death reasons: `sparkdlc:rival_longblade` (the longblade's blows, both forms) and `sparkdlc:rival_out_of_combat`
     (the out-of-combat drain). The Rival Longblade itself lives in `item/rivallongblade/` (see "Any-holder items").
     Guide page: `guidebook/roles/sparkdlc/rival_blades.json` (no plate).
+  - Presentation, server half: `RivalBladesPresentation` sends the effects (`introCue(self, rival)` at round start,
+    `victory`, `winnerFirework`, `hit`, `shieldBreak`, `parryTo`, `combatFx`) and answers `tracksMapWide`: a glowing
+    duellist (`glows`: dueling, or wearing the cloak after the win) stays tracked by every player of its world
+    (`mixin/role/neutral/rivalblades/RivalDuelTrackingMixin` on the entity tracker; `refreshTracking` after a change).
+    The intro cue carries the rival in `actor` (its eye in `origin`, its facing in `dir`, the length in `arg`); the
+    cue's actor equal to the receiver means "no rival".
+  - Presentation, client half (`client/role/neutral/rivalblades/`, hub `RivalBladesClient`, mixins in
+    `client/mixin/role/neutral/rivalblades/`): `RivalBladesGlow` (side-coloured always-on outline of a glowing duellist,
+    exempt from the Fear veto in `WatheClientFearInstinctMixin`, drawn past the player render distance; key-held gold
+    see-all for `seesAll`; a duellist in a live duel has no keyed instinct), `RivalBladesCloakFeature` (cloak layer,
+    vanilla cape hidden), `RivalBladesHud` (duel lines above the moodle row, pick-a-side hint, clash bar),
+    `RivalBladesIntro` + `RivalBladesIntroPath` (client-driven 96-tick camera path and the 战斗开始 words),
+    `RivalBladesFxClient` / `RivalBladesCombatFxClient` (particles, victory words, fireworks), `RivalBladesFeedback`
+    (view shake, crosshair punch, edge flash, fade), `RivalBladesFactionScreen` (sends
+    `RivalBladesChooseFactionC2SPayload`) and `RivalBladesMusic` (`supplementaries:music_disc.heave_ho` on loop while
+    dueling when that sound exists; vanilla music held meanwhile).
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client

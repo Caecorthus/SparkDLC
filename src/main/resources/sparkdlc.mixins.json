@@ -624,7 +624,8 @@
     "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin",
     "item.throwingknife.ServerPlayNetworkHandlerThrowingKnifeDropMixin",
     "timestop.TimeStopNetworkHandlerMixin",
-    "timestop.TimeStopPayloadGuardMixin"
+    "timestop.TimeStopPayloadGuardMixin",
+    "role.neutral.rivalblades.RivalDuelTrackingMixin"
   ],
   "injectors": {
     "defaultRequire": 1

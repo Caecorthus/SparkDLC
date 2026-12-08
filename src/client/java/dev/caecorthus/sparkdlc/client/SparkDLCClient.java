@@ -752,6 +752,11 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 女仆长咲夜时停行（2026-12-08，职业自有 HUD），在本步骤中追加在见习法杖之后，所有更早的客户端监听器位置不变；请求本身
         // 走共享技能键。
         MaidSakuyaClientModule.init();
+        // Rival Blades presentation (2026-12-08: outlines, cloak, HUD, intro, effects, music), appended last in this
+        // step after Maid Sakuya, so every earlier client listener keeps its place.
+        // 对立双刃表现层（2026-12-08：描边、披风、HUD、开场、特效、音乐），在本步骤中追加在女仆长咲夜之后，所有更早的客户端监听器
+        // 位置不变。
+        dev.caecorthus.sparkdlc.client.role.neutral.rivalblades.RivalBladesClient.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

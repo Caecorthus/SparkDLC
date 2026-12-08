@@ -159,9 +159,11 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
     }
 
     /**
-     * The heavy strike: nothing below tier IV (no cooldown spent); at tier IV it strikes the rival in front (classic:
-     * killed by the longblade) and spends its cooldown.
-     * 破阵重击：阶位 IV 以下什么也不发生（不消耗冷却）；阶位 IV 时击中前方的宿敌（原模式：被长刀击杀）并消耗冷却。
+     * The heavy strike: nothing below tier IV (no cooldown spent); at tier IV it strikes the rival in front with 16
+     * points on the struck part, staggers it and spends its cooldown. Health mode is off: a DUELING duellist is on the
+     * body pool all the same (the duel's coverage rule), so the strike wounds.
+     * 破阵重击：阶位 IV 以下什么也不发生（不消耗冷却）；阶位 IV 时以 16 点击中前方宿敌的被击部位、使其僵直并消耗冷却。血量模式关闭：
+     * 决斗中的决斗者仍由部位血量池覆盖（决斗的覆盖规则），因此这一击造成伤势。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theHeavyStrikeNeedsTierFour(TestContext context) {
@@ -177,7 +179,12 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
             RivalBladesCombatInputs.heavy(stage.attacker);
             check(state.heavyCooldownRemaining(stage.world.getTime()) == RivalBladesRules.HEAVY_COOLDOWN_TICKS,
                     "the heavy strike spends its cooldown");
-            stage.checkKilledBy(stage.victim, stage.attacker, SparkDlcDeathReasons.RIVAL_LONGBLADE, "the heavy strike");
+            check(stage.poolLost() == RivalBladesRules.HEAVY_DAMAGE * 10,
+                    "the heavy strike lands on the duellist's pool with health mode off: " + stage.poolLost());
+            check(stage.kills().isEmpty() && GameFunctions.isPlayerPlayingAndAlive(stage.victim),
+                    "the heavy strike on a leg wounds");
+            check(RivalBladesPlayerComponent.KEY.get(stage.victim).staggered(stage.world.getTime()),
+                    "the heavy strike staggers the rival");
         } finally {
             stage.restore();
         }
@@ -210,11 +217,11 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
      * Parry into clash: a blow into a fresh (perfect) parry starts a clash leaning to the parrier and does no damage; a
      * click in the clash is an input, never a blow. The parrier then alternates A and B (after a wrong press the other
      * key is the right one, so the gauge keeps moving its way) until it wins: the attacker is staggered and takes the
-     * 14-point blow (classic: a kill by the parrier), and both get the clash cooldown. The world clock is stepped two
-     * ticks per press (the clash's input rate) inside this one test tick and put back afterwards.
+     * 14-point blow (shields from the duel's death-saver pay for it), and both get the clash cooldown. The world clock
+     * is stepped two ticks per press (the clash's input rate) inside this one test tick and put back afterwards.
      * 格挡转拼刀：打在刚打开（完美）格挡上的一击开始一场向格挡方倾斜的拼刀，不造成伤害；拼刀中的点击是输入而非攻击。随后格挡方交替
-     * 按 A 和 B（按错之后另一个键就是对的，因此角力值一直向它移动）直到获胜：攻击者被僵直并承受 14 点的一击（原模式：被格挡方击杀），
-     * 双方都进入拼刀冷却。在这一个测试刻内，每次按键把世界时钟推进两刻（拼刀的输入频率），之后再恢复。
+     * 按 A 和 B（按错之后另一个键就是对的，因此角力值一直向它移动）直到获胜：攻击者被僵直并承受 14 点的一击（由决斗死亡
+     * 拯救的护盾承担），双方都进入拼刀冷却。在这一个测试刻内，每次按键把世界时钟推进两刻（拼刀的输入频率），之后再恢复。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aBlowIntoAParryClashesAndTheParrierWins(TestContext context) {
@@ -233,6 +240,10 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
             // The parrier's click is its side's input A, never a blow. / 格挡方的点击是其一方的 A 键，绝不是攻击。
             RivalBladeCombat.onAwakenedAttack(stage.victim, stage.attacker);
             check(stage.kills().isEmpty(), "a click in the clash is an input, never a blow");
+            // Shields enough for the losing blow, so the duel's death-saver keeps the loser alive.
+            // 护盾足够承受落败的一击，决斗的死亡拯救让败者活下来。
+            RivalBladesPlayerComponent loser = RivalBladesPlayerComponent.KEY.get(stage.attacker);
+            loser.setShields(10);
             for (int press = 1; press < 60 && RivalBladeClashes.isInClash(stage.victim); press++) {
                 clock.setTime(clock.getTime() + RivalBladesRules.CLASH_INPUT_RATE_TICKS);
                 RivalBladeClashes.handleInput(stage.victim,
@@ -241,9 +252,8 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
             long now = stage.world.getTime();
             check(!RivalBladeClashes.isInClash(stage.attacker) && !RivalBladeClashes.isInClash(stage.victim),
                     "the parrier's presses win the clash");
-            stage.checkKilledBy(stage.attacker, stage.victim, SparkDlcDeathReasons.RIVAL_LONGBLADE,
-                    "the clash's losing blow");
-            RivalBladesPlayerComponent loser = RivalBladesPlayerComponent.KEY.get(stage.attacker);
+            check(stage.kills().isEmpty() && GameFunctions.isPlayerPlayingAndAlive(stage.attacker)
+                    && loser.shields() < 10, "the clash's losing blow costs the loser shields: " + loser.shields());
             RivalBladesPlayerComponent winner = RivalBladesPlayerComponent.KEY.get(stage.victim);
             check(loser.staggerUntil() > now, "the loser is staggered");
             check(!winner.inClash() && winner.clashCooldownUntil() == now + RivalBladesRules.CLASH_COOLDOWN_TICKS,

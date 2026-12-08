@@ -22,6 +22,9 @@ keeps full sanity, carries a revolver-like pistol and a lightsaber whose kills u
 The Magic Apprentice (`sparkdlc:magic_apprentice`, 魔法学徒, 2026-12-08) is a crossover role adapted from
 StarRailExpress (残月): a police variant that shares the Vigilante slots and casts six spells from the Apprentice Wand
 with the wand's own mana; `/wathe:gameSettings listRoles` lists it in its own 【联动-残月】 section.
+The Maid Sakuya (`sparkdlc:maid_sakuya`, 女仆长咲夜, 2026-12-08) is the second StarRailExpress crossover: a police
+variant that shares the Vigilante slots, carries a revolver, buys the Throwing Knife and 十四夜 with coins, and stops
+time for 5 s with the shared ability key (G); listRoles lists her in 【联动-残月】 after the Magic Apprentice.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -3438,6 +3441,48 @@ Current build baseline:
     spells do not join the other ray hooks (Black Raven crows, Magician puppets, Seeker / Partygoer / drone devices,
     the Reality Anchor, the BEAR smoke carve); the two death reasons are not in the Knight's `HUMAN_LETHAL_REASONS` or
     BEAR's `RANGED_REASONS`. Guide page: `guidebook/roles/sparkdlc/magic_apprentice.json` (no plate).
+- `role/civilian/maidsakuya/`: the Maid Sakuya (`sparkdlc:maid_sakuya`, 女仆长咲夜, color `0xB2ADC1`; StarRailExpress's
+  own #A4ADC1 is ΔE00 6.2 from the NoellesRoles Demon Hunter and 8.2 from the Blind, #B2ADC1 keeps its blue channel,
+  lightness and chroma and is at least ΔE00 10.4 from every role), owner 2026-12-08: a crossover role adapted from
+  StarRailExpress's 十六夜咲夜 (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Maid Sakuya"), with the owner's prices. Every
+  role number and every pure decision of its services lives in `MaidSakuyaRules`.
+  - Registration: a civilian police profile (REAL mood, twice the civilian sprint = 20 s, `canSeeTime(true)`, no
+    appearance condition), registered right after the Magic Apprentice and before the Stowaway; drawn only through
+    `PoliceSlotAssignmentService.VARIANT_IDS`; `PoliceRoles` and the assassin-guess order right after the Magic
+    Apprentice; not a witch-skill role. Unlike the Apprentice she carries a revolver, so `PoliceRoleCategory` keeps her
+    in all four gun police traits (Marksman, Fast Reload, Heavy Artillery, Niko).
+  - `MaidSakuyaFeatureService` is the one hub line in `RoleEvents` (right after the Magic Apprentice's): it assigns the
+    role to `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】, after the Apprentice), then registers the loadout,
+    economy, shop and time-stop services.
+  - Loadout (`MaidSakuyaLoadoutService`): one Wathe revolver at `ON_FINISH_INITIALIZE` (own after-default phase
+    `maid_sakuya_finish_initialize`) and on a `RoleAssigned` to the role in an ACTIVE round; only when she carries no
+    revolver, never a strip.
+  - Economy (`MaidSakuyaEconomyService`, the Apprentice's model): coins visible while alive, start 100 (StarRailExpress),
+    +50 per task (not for the Impostor trait), +5 every 200 ticks through `RolePassiveIncome`, no cap.
+  - Shop (`MaidSakuyaShopService`): the Throwing Knife (`sparkdlc:throwing_knife`, 150) then 十四夜 (`sparkdlc:shisiye`,
+    250), owner "飞刀 价格下调为150 十四夜价格下调为250" (StarRailExpress: 325 and 440); real items with Wathe's
+    default buy, no stock limit, trait rows and the Charisma discount kept. Shop ids
+    `sparkdlc_maid_sakuya_throwing_knife`, `sparkdlc_maid_sakuya_shisiye`. The items are items of no role.
+  - Time stop 符卡：幻世「The World」 (`MaidSakuyaTimeStopService`, the Discoverer's Night Vision pattern): the empty C2S
+    `sparkdlc:use_maid_sakuya_time_stop` (classified like `discoverer_night_vision` in
+    `config/payload-policy/actions.tsv`) is gated by `MaidSakuyaRules.timeStopVerdict` (real role, ACTIVE round,
+    playing, alive and not a spectator, not swallowed, not Control Expert stunned, not role-skill blocked; then the
+    cooldown with a hint; Fear last), then asks the core `TimeStops.start(player, 100, title)` with the gold bold
+    title `title.sparkdlc.maid_sakuya.timestopper`. Only a time stop that started spends the 240 s cooldown; a refused
+    start (one already running) says so and costs nothing. No opening cooldown (StarRailExpress sets none; the safe
+    time drops the payload). `MaidSakuyaComponent` (`sparkdlc:maid_sakuya_player`, `NEVER_COPY`, appended last in the
+    CCA list) keeps the absolute ready tick synced to the owner; `RoleAssigned` and `ResetPlayer` clear it; the
+    forced-cooldown store `sparkdlc:maid_sakuya_time_stop` (store 38) only raises it.
+  - Mover rule: at start-up `TimeStops.registerMoverRule` admits every Maid Sakuya (raw role) in any time stop.
+  - Kill penalty (lead's reading of "当你在时停时击杀他人后，你也会进入时停状态", owner to confirm): a `KillPlayer.AFTER`
+    listener resolves `DeathCause.of(victim, reason).attacker()`; when that is a Maid Sakuya other than the victim
+    (`MaidSakuyaRules.killCanCostMovement`, checked before the core is asked anything) and a time stop runs, it calls
+    `TimeStops.revokeMovement` on her. A knife thrown during a stop lands after it, so that kill costs nothing.
+  - Client (`client/role/civilian/maidsakuya/`): `SparkDLCClient`'s G-key branch right after the Savior's sends the
+    request; `MaidSakuyaTimeStopHud` draws the owner-only bottom-right ready / cooldown line with the Discoverer line's
+    gates and layout. Guide page: `guidebook/roles/sparkdlc/maid_sakuya.json` (no plate).
+  - Open (owner calls): the kill-penalty reading above; no replay line of its own for the time stop (the core's);
+    StarRailExpress sold its own knife model variant (custom model data 1) in her shop, SparkDLC sells the plain item.
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
@@ -7508,11 +7553,16 @@ deliberate and kept:
    the Discoverer's Night Vision): the Dual-Faced Avenger's reveal, for the raw role in an ACTIVE round; the ready tick
    is `DualFacedPair.revealReady`, the nominal `DualFacedPair.REVEAL_COOLDOWN` (600).
 37. `sparkdlc:natsume_book_fangs` (`RoleForcedCooldowns#natsumeBookFangs`, 2026-12-04, appended after the Dual-Faced
-   Avenger's reveal, last): 夏目安安's Book Fangs (Role Skill 2), with store 18's gates (raw role, ACTIVE round).
+   Avenger's reveal): 夏目安安's Book Fangs (Role Skill 2), with store 18's gates (raw role, ACTIVE round).
    Remaining time counts to the absolute Book Fangs ready tick in `sparkdlc:natsume_anan_player`, so it includes the
    90 s opening cooldown; the nominal is the 30 s post-cast cooldown (`NatsumeRules.FANGS_COOLDOWN_TICKS`, 600). Every
    write only moves the ready tick later through the owner-syncing `NatsumeComponent.setFangsCooldownReadyTick`; it
    never spends mana. No item, so the admin `clearCooldown` does not reach it.
+38. `sparkdlc:maid_sakuya_time_stop` (`RoleForcedCooldowns#maidSakuyaTimeStop`, 2026-12-08, appended after 夏目安安's
+   Book Fangs, last): the Maid Sakuya's time stop, for the raw role in an ACTIVE round. Remaining time counts to the
+   absolute ready tick in `MaidSakuyaComponent`; there is no opening cooldown, and the nominal is
+   `MaidSakuyaRules.TIME_STOP_COOLDOWN_TICKS` (4800). Every write only moves the ready tick later through the
+   owner-syncing `setTimeStopReadyTick`. No item, so the admin `clearCooldown` does not reach it.
 `RoleItemCooldownNominals` supplies the full post-use cooldown of every SparkWitch item that writes one (Taser,
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s

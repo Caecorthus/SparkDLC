@@ -1,0 +1,66 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:maid_sakuya",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.maid_sakuya",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是好人，也是警察。你开局带着【左轮手枪】和【平板电脑】，还有 100 金币。你能让时间停下来。"
+            },
+            {
+              "type": "section",
+              "text": "符卡：幻世「The World」",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "按技能一（默认按 G），时间会停下 5 秒。时间停下时，别人都动不了，你还能动。用完要等 240 秒才能再用。"
+            },
+            {
+              "type": "bullet",
+              "text": "时间停下时，如果你杀了人，你也会被定住，直到时间恢复。"
+            },
+            {
+              "type": "section",
+              "text": "商店",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "【飞刀】（150 金币）"
+            },
+            {
+              "type": "bullet",
+              "text": "【十四夜】（250 金币）：喝下后 20 秒内跑得非常快。"
+            },
+            {
+              "type": "section",
+              "text": "其他",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "做任务能得到金币，金币也会慢慢自己变多。"
+            },
+            {
+              "type": "bullet",
+              "text": "你能跑的时间是普通乘客的两倍。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#B2ADC1",
+      "order": 30
+    }
+  ]
+}

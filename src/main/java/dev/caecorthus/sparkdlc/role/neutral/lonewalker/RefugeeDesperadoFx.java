@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.particle.ParticleTypes;
@@ -22,12 +21,6 @@ import net.minecraft.sound.SoundEvents;
  */
 public final class RefugeeDesperadoFx {
 
-    /** How long everyone keeps night vision so they can actually see the entrance. / 全员夜视时长，好让人真的看清登场。 */
-    private static final int NIGHT_VISION_TICKS = 100;
-
-    /** Darkness on entrance, matching upstream's 40 ticks. / 登场黑暗时长，与上游的 40 tick 一致。 */
-    private static final int DARKNESS_TICKS = 40;
-
     /** Radius of the ground ring, in blocks. / 地面冲击环半径（格）。 */
     private static final double RING_RADIUS = 3.2D;
 
@@ -41,9 +34,13 @@ public final class RefugeeDesperadoFx {
     }
 
     /**
-     * Upstream plays three portal sounds and a burst of particles at the spawn point; the camera lock itself is driven by
-     * {@link LoneWalkerMomentManager}, which needs a per-tick hook.
-     * 上游在出生点点播三记传送门音效并爆一串粒子；镜头锁定本身由 {@link LoneWalkerMomentManager} 驱动，因为需要每 tick 钩子。
+     * Upstream plays three portal sounds and a burst of particles at the spawn point, gives everyone Darkness then
+     * Night Vision and plays the Wither's spawn to every player. The camera turn is driven by
+     * {@link LoneWalkerMomentManager}, which needs a per-tick hook; the music is played by every client while the
+     * synced Moment runs, so it stops with the Moment (rewind, win, round end).
+     * 上游在出生点点播三记传送门音效并爆一串粒子，给全员黑暗再给夜视，并向每名玩家播放凋灵生成声。镜头转向由
+     * {@link LoneWalkerMomentManager} 驱动，因为需要每 tick 钩子；音乐由每个客户端在同步的时刻进行期间播放，因此随时刻一同停止
+     * （回溯、获胜、对局结束）。
      */
     public static void playSpawn(ServerWorld world, ServerPlayerEntity loneWalker) {
         double x = loneWalker.getX();
@@ -52,13 +49,13 @@ public final class RefugeeDesperadoFx {
 
         for (ServerPlayerEntity viewer : world.getPlayers()) {
             viewer.addStatusEffect(new StatusEffectInstance(
-                    StatusEffects.NIGHT_VISION, NIGHT_VISION_TICKS, 0, false, false, true));
+                    StatusEffects.NIGHT_VISION, LoneWalkerMomentRules.NIGHT_VISION_TICKS, 0, false, false, true));
             // Darkness for the first two seconds: the entrance is meant to be heard before it is seen.
             // 黑暗两秒：这一下是先听到、后看到的。
             viewer.addStatusEffect(new StatusEffectInstance(
-                    StatusEffects.DARKNESS, DARKNESS_TICKS, 0, false, false, true));
+                    StatusEffects.DARKNESS, LoneWalkerMomentRules.DARKNESS_TICKS, 0, false, false, true));
             // Played per player so it reaches the whole train regardless of distance. / 逐人播放，无论多远全场都听得到。
-            viewer.playSoundToPlayer(SparkDlcSounds.LONE_WALKER_MUSIC, SoundCategory.MASTER, 1.0F, 1.0F);
+            viewer.playSoundToPlayer(SoundEvents.ENTITY_WITHER_SPAWN, SoundCategory.PLAYERS, 1.0F, 1.0F);
         }
 
         playSkyFlash(world, x, y, z);
@@ -70,7 +67,6 @@ public final class RefugeeDesperadoFx {
         world.playSound(null, x, y, z, SoundEvents.PARTICLE_SOUL_ESCAPE, SoundCategory.AMBIENT, 1.4F, 0.65F);
         world.playSound(null, x, y, z, SoundEvents.ENTITY_BLAZE_SHOOT, SoundCategory.AMBIENT, 0.85F, 0.45F);
 
-        LoneWalkerMomentManager.start(world, loneWalker);
         SparkDLC.LOGGER.debug("Lone Walker spawned at {}, {}, {}", x, y, z);
     }
 

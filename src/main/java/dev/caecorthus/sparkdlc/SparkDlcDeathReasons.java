@@ -173,6 +173,14 @@ public final class SparkDlcDeathReasons {
      * {@code item/areagrenade/AreaGrenadeAreas} 发出。
      */
     public static final Identifier INCENDIARY_GRENADE = SparkDLC.id("incendiary_grenade");
+    /**
+     * The Lone Walker Moment ran its 150 s (StarRailExpress' Loose End timeout): the Lone Walker dies. A death of the
+     * Moment's own rule, not an attack: forced, body kept, no killer, registered trait-terminal; the death then rewinds
+     * the round like any Lone Walker death. Issued by {@code role/neutral/lonewalker}.
+     * 孤行者时刻满 150 秒（StarRailExpress 的亡命徒超时）：孤行者死亡。时刻自身规则造成的死亡，不是攻击：强制、保留尸体、没有
+     * 击杀者，并登记为天赋终结死因；这次死亡随后像任何孤行者死亡一样触发整局回溯。由 {@code role/neutral/lonewalker} 发出。
+     */
+    public static final Identifier LONE_WALKER_TIMEOUT = SparkDLC.id("lone_walker_timeout");
 
     private SparkDlcDeathReasons() {
     }

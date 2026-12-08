@@ -41,12 +41,8 @@ public final class RefugeeCountdownHud {
         if (player == null || client.world == null || client.options.hudHidden) {
             return;
         }
-        // getNullable: a server without the component must not crash the client. / getNullable：服务端没有该组件时不得崩客户端。
-        RefugeeComponent component = RefugeeComponent.KEY.getNullable(client.world);
-        if (component == null) {
-            return;
-        }
-        int ticks = component.countdownTicksFor(player.getUuid());
+        RefugeeComponent component = RefugeeComponent.get(client.world);
+        int ticks = component.countdownTicksFor(player.getUuid(), client.world.getTime());
         if (ticks < 0) {
             return;
         }
@@ -62,8 +58,7 @@ public final class RefugeeCountdownHud {
     private static Text textFor(int seconds) {
         if (cachedText == null || cachedSeconds != seconds) {
             cachedSeconds = seconds;
-            cachedText = Text.translatableWithFallback(
-                    "hud.sparkwitch.refugee.countdown", "Back as the Lone Walker in %s s", seconds);
+            cachedText = Text.translatable("hud.sparkdlc.refugee.countdown", seconds);
         }
         return cachedText;
     }

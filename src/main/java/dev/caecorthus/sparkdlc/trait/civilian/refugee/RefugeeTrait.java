@@ -1,46 +1,33 @@
 package dev.caecorthus.sparkdlc.trait.civilian.refugee;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitAudience;
 import dev.caecorthus.sparkdlc.trait.api.TraitSelectionContext;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandTrait;
-import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
- * Hidden civilian trait: the first death only sinks the player for two minutes, and the revival comes back as the
- * neutral Lone Walker. It never appears next to Last Stand, and only in rounds with at least three threat players,
- * because it ends in a one-against-everyone moment.
- * 隐藏平民词条：第一次死亡只是把玩家沉下去两分钟，复活后化为中立阵营的孤行者。它从不与背水一战同时出现，
- * 并且只在至少三名威胁玩家的对局里出现——它最终会演成一场一对所有人。
+ * Hidden civilian trait (StarRailExpress' 难民): the first death only sinks the player for two minutes, and the revival
+ * comes back as the neutral Lone Walker, which opens the Lone Walker Moment. Never told to its holder. It shares Last
+ * Stand's eligibility (an original civilian, at least {@link #MIN_THREAT_PLAYERS} threat players), never appears next
+ * to Last Stand, and never rolls while the Lone Walker role is switched off in the role list: that toggle is the switch
+ * of the whole feature. The queue, the revival and the Moment live in {@code role.neutral.lonewalker}.
+ * 隐藏平民词条（StarRailExpress 的难民）：第一次死亡只让玩家沉下去两分钟，复活后化为中立的孤行者并开启孤行者时刻。从不告知
+ * 持有者。资格与背水一战相同（原始平民、至少 {@link #MIN_THREAT_PLAYERS} 名威胁玩家），从不与背水一战同时出现；孤行者职业在
+ * 职业列表中被关闭时也不会抽到：那个开关就是整个功能的开关。队列、复活与时刻在 {@code role.neutral.lonewalker}。
  */
 public final class RefugeeTrait implements Trait {
     public static final Identifier ID = SparkDLC.id("refugee");
 
-    /** Rounds below this many threat players never roll the trait. / 威胁玩家少于此数的对局不抽取该词条。 */
+    /** Rounds below this many threat players never roll the trait (Last Stand's count). / 威胁玩家少于此数的对局不抽取该词条（与背水一战同一计数）。 */
     public static final int MIN_THREAT_PLAYERS = 3;
-
-    /**
-     * The same additional threat roles Last Stand counts; the two traits share one threat denominator.
-     * 与背水一战相同的额外威胁身份；两个词条共用同一个威胁分母。
-     */
-    private static final Set<Identifier> ADDITIONAL_THREAT_ROLE_IDS = Set.of(
-            Identifier.of("sparkwitch", "grand_witch"),
-            Identifier.of("sparkwitch", "accomplice"),
-            Identifier.of("sparkwitch", "abyss_listener"),
-            Identifier.of("sparkwitch", "potion_gunner"),
-            Identifier.of("sparkwitch", "riftwalker"),
-            Identifier.of("sparkwitch", "bewitched")
-    );
 
     @Override
     public Identifier id() {
@@ -79,26 +66,12 @@ public final class RefugeeTrait implements Trait {
     }
 
     /**
-     * An ordinary civilian (not the Survival Master, not settlement-excluded) in a round with enough threats.
-     * 普通平民（非生存大师、非结算排除身份），且对局里威胁玩家足够多。
+     * Last Stand's hidden-civilian eligibility with three threats, and the Lone Walker enabled in the role list.
+     * 背水一战的隐藏平民资格（三名威胁），且孤行者在职业列表中已启用。
      */
     public static boolean canSelectRefugee(@Nullable Role role, @Nullable GameWorldComponent gameComponent) {
-        return role != null
-                && gameComponent != null
-                && role.getFaction() == Faction.CIVILIAN
-                && !LastStandTrait.isSettlementExcludedRole(role)
-                && countThreatPlayers(gameComponent) >= MIN_THREAT_PLAYERS;
-    }
-
-    /** Native killer team plus the SparkWitch roles that fight on its side. / 原生杀手阵营加上为其作战的 SparkWitch 身份。 */
-    public static int countThreatPlayers(GameWorldComponent gameComponent) {
-        Set<UUID> threatPlayers = new HashSet<>(gameComponent.getAllKillerTeamPlayers());
-        Map<UUID, Role> rolesByPlayer = gameComponent.getRoles();
-        rolesByPlayer.forEach((uuid, role) -> {
-            if (role != null && ADDITIONAL_THREAT_ROLE_IDS.contains(role.identifier())) {
-                threatPlayers.add(uuid);
-            }
-        });
-        return threatPlayers.size();
+        return gameComponent != null
+                && LastStandTrait.canSelectHiddenCivilianTrait(role, gameComponent, MIN_THREAT_PLAYERS)
+                && gameComponent.isRoleEnabled(SparkDlcRoleRegistry.loneWalker());
     }
 }

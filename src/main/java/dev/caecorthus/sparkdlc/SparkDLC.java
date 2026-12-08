@@ -185,6 +185,18 @@ public final class SparkDLC implements ModInitializer {
         // 时停（「The World」，2026-12-08）：两条声音、tick、对局、加入、断线与停服监听器，以及被冻结者的交互锁，追加在最后，
         // 所有更早的监听器位置不变。职业在各自的步骤中添加可行动规则；这些规则只在时停开始时被询问。
         dev.caecorthus.sparkdlc.timestop.TimeStopService.register();
+        // The Slime and Incendiary Grenades (items of no role, 2026-12-08): the sparkdlc:slimed effect, the areas'
+        // end-of-world-tick step and their finalize and stop cleanup, appended last so every earlier listener keeps its
+        // place; the effect is the last status effect registered, so no earlier raw id moves.
+        // 粘液弹与燃烧弹（不属于任何职业的物品，2026-12-08）：sparkdlc:slimed 效果、区域的世界刻末步骤及其收尾与停服清理，追加在
+        // 最后，所有更早的监听器位置不变；该效果是最后注册的状态效果，因此更早的原始 id 都不移动。
+        dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeService.register();
+        // The Rival Longblade (an item of no role, 2026-12-08): its two blade-clash sounds, registered last so no earlier
+        // raw id moves, then its attack routing, death and round-end deletion, appended last so every earlier listener
+        // keeps its place. / 对立长刀（不属于任何职业的物品，2026-12-08）：两条拼刀声音，最后注册，更早的原始 id 都不移动；然后是其
+        // 攻击分派、死亡与对局结束时的删除，追加在最后，所有更早的监听器位置不变。
+        SparkDlcSounds.registerRivalBladesSounds();
+        dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeService.register();
     }
 
     /**
@@ -596,6 +608,13 @@ public final class SparkDLC implements ModInitializer {
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService.CHASE_FREEZE_PROTECTION,
                 dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService::answer);
+        // 16. The Rival Blades' gun evasion (KillPlayer.BEFORE, the roles' step, registered after the Pig God's): a rival's
+        //     shot into the dodge i-frames is voided, into an open parry it starts a clash and is blocked.
+        //     对立双刃的枪击闪避（KillPlayer.BEFORE，职业步骤，注册在皮革噶的之后）：宿敌的一枪打在闪避无敌帧内则无效，打在打开
+        //     的格挡上则开始拼刀并被挡下。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.neutral.rivalblades.combat.RivalBladeEvasion.PROTECTION,
+                dev.caecorthus.sparkdlc.role.neutral.rivalblades.combat.RivalBladeEvasion::answer);
 
         // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
         // The Democracy Shield first, as the owner fixed for kills ("Democracy shield → everything else"); then the
@@ -650,7 +669,7 @@ public final class SparkDLC implements ModInitializer {
         // 因此顺序无关紧要。武器自身的穿透声明在其攻击上（AXMC 的子弹、救世主的武器、强盗的长枪管）。
         dev.caecorthus.sparkdlc.role.killer.dream.DreamRole.registerHitPierce();
 
-        // Last of the immunities, 16., vanilla Resistance, POOL-ONLY BY DESIGN (owner revision 2026-12-01; the R-03 serum
+        // Last of the immunities, 17., vanilla Resistance, POOL-ONLY BY DESIGN (owner revision 2026-12-01; the R-03 serum
         // gives Resistance II): it scales the damage of a hit, and a classic attack is a whole kill with no damage to
         // scale, so it has no classic hook and answers pass for a classic attack (the parity test lists it exempt for
         // this reason). On the pool every hit on a player with Resistance, from any source, gets vanilla's factor
@@ -660,7 +679,7 @@ public final class SparkDLC implements ModInitializer {
         // collected with the others and applied, before armour, only when the hit lands (BodyDamageService); every
         // later rule, shields included, is asked about the unscaled BodyHit. A condition's damage (bleed ticks,
         // strain) asks no rule and is not reduced.
-        // 免疫的最后一项（第 16 项），原版抗性提升，<b>按设计只作用于血量池</b>（所有者修订 2026-12-01；R-03 试验剂给予抗性提升 II）：
+        // 免疫的最后一项（第 17 项），原版抗性提升，<b>按设计只作用于血量池</b>（所有者修订 2026-12-01；R-03 试验剂给予抗性提升 II）：
         // 它缩放受击的伤害，而原模式的攻击是一次完整的击杀，没有可缩放的伤害，因此它没有原模式钩子，对原模式攻击答复放行（对照测试
         // 据此把它列为豁免）。在血量池上，带有抗性提升（任何来源）的玩家所受的每一击在每个部位上得到原版系数
         // max(0, 1 − 0.2 × (等级 + 1)) 后继续，原版抗性放过的来源（BYPASSES_RESISTANCE：虚空、/kill）除外；V 级及以上系数为 0，受击

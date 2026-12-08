@@ -25,6 +25,7 @@ import dev.caecorthus.sparkdlc.gametest.parity.NinjaParryParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.OtherworldShieldParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.OtherworldTargetVoidParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.PigGodChaseFreezeParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.RivalBladesEvasionParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.ProtectionParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.PsychoArmourParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.RavenCrowKillLinkParityFixture;
@@ -114,6 +115,7 @@ public final class ModeParityGameTest implements FabricGameTest {
             JesterStasisParityFixture::new,
             StandsFirmParityFixture::new,
             PigGodChaseFreezeParityFixture::new,
+            RivalBladesEvasionParityFixture::new,
             // Shields and native layers, in registry order. / 护盾与原生护盾层，按登记顺序。
             DemocracyShieldParityFixture::new,
             IronManWhiskeyParityFixture::new,

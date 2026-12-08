@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.item.blade;
 
-import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.entity.player.PlayerEntity;
@@ -217,17 +217,20 @@ public final class BladeStance {
 
     /**
      * Both sides: whether {@code holder} may raise a stance at all, that is whether the blade mechanic exists for
-     * that holder: the body-health system is on and Wathe counts the holder as playing and alive. The server asks
+     * that holder: the body-health system is on for the holder ({@code health.BodyPoolCoverage#healthModeFor}: the
+     * server-wide switch, or a coverage rule that puts the holder on the pool in a classic round) and Wathe counts the
+     * holder as playing and alive. The server asks
      * before it raises one; a client asks to know whether the holder's blade follows the new flow (sharpen, then
      * stab with the attack key) or today's. This is the default wielder rule ({@link BladeProfile#playingAndAlive});
      * for a given weapon ask {@link #maySharpen(PlayerEntity, BladeProfile)}.
-     * 两端通用：{@code holder} 是否可以举起架势，即刀刃机制对该持有者是否存在：部位血量系统开启，且 Wathe 认定该持有者在局中存活。
+     * 两端通用：{@code holder} 是否可以举起架势，即刀刃机制对该持有者是否存在：部位血量系统对该持有者开启
+     * （{@code health.BodyPoolCoverage#healthModeFor}：全服开关，或在原模式对局中把该持有者放上血量池的覆盖规则），且 Wathe 认定
+     * 该持有者在局中存活。
      * 服务端在举起架势之前询问；客户端据此判断该持有者的刀走新流程（先磨刀，再用攻击键刺出）还是现有流程。这是默认的持用规则
      * （{@link BladeProfile#playingAndAlive}）；针对某把武器请询问 {@link #maySharpen(PlayerEntity, BladeProfile)}。
      */
     public static boolean maySharpen(@Nullable PlayerEntity holder) {
-        return holder != null && holder.getWorld() != null && HealthModeComponent.isEnabled(holder.getWorld())
-                && BladeProfile.playingAndAlive(holder);
+        return holder != null && BodyPoolCoverage.healthModeFor(holder) && BladeProfile.playingAndAlive(holder);
     }
 
     /**
@@ -237,8 +240,7 @@ public final class BladeStance {
      * （{@link BladeProfile#mayWield}；复仇刀的持有者被 Wathe 记为死亡）。
      */
     public static boolean maySharpen(@Nullable PlayerEntity holder, BladeProfile profile) {
-        return holder != null && holder.getWorld() != null && HealthModeComponent.isEnabled(holder.getWorld())
-                && profile.mayWield(holder);
+        return holder != null && BodyPoolCoverage.healthModeFor(holder) && profile.mayWield(holder);
     }
 
     /**
@@ -252,9 +254,9 @@ public final class BladeStance {
      * （{@link BladeProfile#sharpensInstantly}）、可以举起架势、当前不在架势中、刀不在冷却中，并且词条没有禁用该持有者的武器动作。
      */
     public static boolean sharpensAtOnce(@Nullable PlayerEntity holder, Hand hand) {
-        // The cheap switch first: with health mode off nothing else is read. / 先看开销小的开关：血量模式关闭时不再读取别的状态。
-        if (holder == null || holder.getWorld() == null || !HealthModeComponent.isEnabled(holder.getWorld())
-                || hand != bladeHand(holder)) {
+        // The cheap switch first: with health mode off for the holder nothing else is read. / 先看开销小的开关：血量模式对
+        // 持有者关闭时不再读取别的状态。
+        if (holder == null || !BodyPoolCoverage.healthModeFor(holder) || hand != bladeHand(holder)) {
             return false;
         }
         ItemStack stack = holder.getStackInHand(hand);

@@ -25,6 +25,9 @@ with the wand's own mana; `/wathe:gameSettings listRoles` lists it in its own �
 The Maid Sakuya (`sparkdlc:maid_sakuya`, 女仆长咲夜, 2026-12-08) is the second StarRailExpress crossover: a police
 variant that shares the Vigilante slots, carries a revolver, buys the Throwing Knife and 十四夜 with coins, and stops
 time for 5 s with the shared ability key (G); listRoles lists her in 【联动-残月】 after the Magic Apprentice.
+The Rival Blades (`sparkdlc:rival_blades`, 对立双刃, 2026-12-08) is the third StarRailExpress crossover: a neutral
+dealt as a pair from 12 players up; the two rivals duel on the train with the Rival Longblade until one kills the
+other, and the winner then picks the civilian, killer or neutral side to win with.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -2352,6 +2355,114 @@ Current build baseline:
     `game.win.criminal_reasoner` (PR #23; Wathe's round-end screen reads `game.win.<path of the first winner's role>`
     on a neutral win), `screen.sparkdlc.criminal_reasoner.*`, `tip.sparkdlc.criminal_reasoner.*`, `hud.sparkdlc.criminal_reasoner.*`
     and the two `replay.skill.sparkdlc.criminal_reasoner.*` keys.
+- `role/neutral/rivalblades/`: the Rival Blades (`sparkdlc:rival_blades`, 对立双刃), owner 2026-12-08: a crossover
+  role adapted from StarRailExpress's `rival_blades` (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Rival Blades"); the
+  owner's pasted Chinese text is the spec where it differs from the upstream code (shields = starting player count,
+  the winner keeps 1 shield, +1 shield for the civilian or neutral choice, the duel on the train with no arena, the
+  body-part pool instead of virtual health).
+  - `RivalBladesRules`: ids, colours (role colour, crimson / azure side colours, gold after the duel), every number
+    (tiers, combo, parry, clash, dodge, heavy strike, item grants, out-of-combat drain, 「角争」) and the pure predicates.
+  - `RivalDuelWorldComponent` (world CCA `sparkdlc:rival_duel`, auto-synced to every client): the pair table
+    `Duellist(id, rival, side, phase, chosen, cloak)`, `Phase {DUELING, WON_PENDING, WON_DECIDED}`,
+    `Choice {NONE, CIVILIAN, KILLER, NEUTRAL}`. Its static helpers answer on both sides: `isDueling`, `isDuelPair`,
+    `rivalOf`, `side`, `phase`, `seesAll`. Everything else that asks "is this a duel" reads these, never the role.
+  - `RivalBladesPlayerComponent` (player CCA `sparkdlc:rival_blades_player`, `NEVER_COPY`): the server-authoritative
+    duel and combat state (shields, tier, duel clock, combat clock, item grant stage, combo, parry, stagger, dodge
+    frames, clash); never saved across rounds.
+  - `RivalBladesFeatureService` is the one hub line; it registers the services below.
+  - `RivalDuelService`: Wathe deals the role as a spawn group of two in one neutral slot (as the 双面怜人); at round
+    start the dealt Rival Blades are paired, an odd one out turns one plain Civilian seat into its rival (replay cause
+    `sparkdlc:rival_blades_partner`, message `message.sparkdlc.rival_blades.partner_seat`), and a lone one with nobody
+    to take wins the duel at once (`message.sparkdlc.rival_blades.no_rival`). Each duellist starts with as many shields
+    as the round's starting player count and an awakened Rival Longblade; everyone hears
+    `message.sparkdlc.rival_blades.entry` as a title and a chat line. A Rival Blades made mid-round (`RoleAssigned`
+    while ACTIVE) waits for another one and pairs with it, or wins alone after `SOLO_GRACE_TICKS`. While DUELING:
+    one `BodyPoolCoverage` rule and one `BodyConditions` exemption (id `sparkdlc:rival_blades_duel`, both read the
+    synced row) put the duellist on the pool, ×5 (`scaleMaxAndFill`) with no conditions; one `PlayerAffectPolicy`
+    seals the pair off (a DUELING player affects and is affected by its rival only, every action); a body wound
+    between the pair and every rival death marks combat (`markCombat`, public: the combat stream calls it). A
+    duellist's death (`KillPlayer.AFTER`, damage-parity "bookkeeping"), disconnect (`ServerDisconnectCleanup`, before
+    Wathe's ESCAPED kill), role loss or a rival gone makes the other win. The drain reason is registered terminal.
+    Round end and `ResetPlayer` also restore the pool and drop the attack-speed modifier. Doors: a DUELING player
+    walks through closed doors (`mixin/role/neutral/rivalblades/RivalDuelDoorPassingMixin`, the Knight duel's twin).
+  - `RivalDuelShields`: the one death-saver (`KillPlayer.BEFORE` in its own phase before the default one,
+    damage-parity "death-saver"). DUELING: the rival's kill (by `DeathCause`) costs shields (a pool kill past zero
+    breaks one more shield for each further full maximum of overflow on the struck part, the rest lands on the
+    refilled part; a classic kill costs one), the pool is refilled and the death cancelled; with too few shields the
+    death goes through; anyone else's kill is cancelled for free (not terminal reasons, not forced kills). A train
+    fall or drowning is a rescue: room spawn (`WraithRoomDestination`, else beside the rival), one shield (free at
+    none), refill. After the duel the winner's shields save deaths the same way, except a bleed-out and the 小脑
+    punishment. A broken shield: action bar, Wathe's psycho-armour sound, `RivalBladesPresentation.shieldBreak`.
+  - `RivalDuelClock`: the duel clock (paused in the safe time and a time stop), tiers with a chat line, the level-up
+    sound and the attack-speed modifier `sparkdlc:rival_blades_attack_speed` (tier 2 +35 %, tier 5 +50 %), the
+    tactical items by combat time (slime / incendiary in a rolled order, Wathe grenade, Wathe revolver, then one
+    missing item every 45 s), the drain (2 min grace, then 30 s without an exchange and every 10 s after: 2 shields,
+    or a forced `sparkdlc:rival_out_of_combat` death below 2, damage-parity "directKills"), and the 0.3 s gun-swap
+    cooldown (`wathe:guns` into the main hand).
+  - `RivalDuelVictory`: the win (inventory cleared to a blank longblade, 1 shield, glow and attack speed gone, pool
+    back to base and uncovered, WON_PENDING, a title + chat line + toast sound to everyone,
+    `RivalBladesPresentation.victory`, the faction screen opened and its counts refreshed every second); the pick
+    (CIVILIAN or NEUTRAL +1 shield; KILLER = a real Wathe Killer under replay cause `sparkdlc:rival_blades_killer`,
+    Schrödinger's Cat steps, balance 150; no timeout, NONE refused); 「角争」 (any winner, gates of a role skill,
+    Glowing 5 s on every living player, bell, 45 s). Cooldown stores 39–41 in `RoleForcedCooldowns` (dodge, heavy,
+    「角争」, gated on the duel row).
+  - `RivalBladesFactions`: `SettlementExclusions` for the role; an effective-faction resolver (civilian pick →
+    civilians, so the Savior and every effective-faction reader treat him as good); a gun-punishment policy (civilian
+    pick shoots an innocent → Wathe's gun 小脑); `punishesFriendlyFire(PlayerEntity)` and
+    `innocentKillPunishment(attacker, victim)` for melee weapons (the blank longblade); a `FactionCoWinnerRule` that
+    adds neutral picks to custom-faction wins; and the round-end rows, completed at the HEAD of
+    `GameRoundEndComponent.sync()` by `mixin/role/neutral/rivalblades/GameRoundEndComponentRivalBladesWinnerMixin`
+    (priority 510, after the Stowaway's): civilian pick wins on PASSENGERS / TIME, neutral pick on NEUTRAL /
+    LOOSE_END beside another winner, undecided never; the killer pick is a Killer row.
+  - Client keys (`client/role/neutral/rivalblades/RivalBladesSkillKeys`, by the duel row): G = dodge in a duel,
+    「角争」 after it; Role Skill 2 = heavy strike in a duel, the faction screen while pending.
+  - Payloads (records and their registration in `net/`; rows in `config/payload-policy/actions.tsv`): S2C `sparkdlc:rival_blades_combat_fx`,
+    `sparkdlc:rival_blades_fx`, `sparkdlc:rival_blades_clash_state`, `sparkdlc:rival_blades_open_faction`; C2S
+    `sparkdlc:rival_blades_clash_input`, `sparkdlc:rival_blades_choose_faction`, and the role-skill requests
+    `sparkdlc:use_rival_blades_dodge`, `sparkdlc:use_rival_blades_heavy`, `sparkdlc:use_rival_blades_jiao_zheng`,
+    `sparkdlc:use_rival_blades_faction`.
+    The C2S receivers hand the request to `RivalBladesCombatInputs` (clash press, dodge, heavy strike) and
+    `RivalBladesVictoryInputs` (faction pick, 「角争」, reopening the faction screen), which re-check everything on the
+    server.
+  - The longblade's form is the stack's data component `sparkdlc:rival_longblade_form` (`RivalLongbladeForm`, awakened
+    by default, blank after the win). Role colour #E63946, StarRailExpress's own (a crossover role keeps its StarRailExpress colour, owner 2026-12-08, though
+    it is ΔE00 7.9 from Wathe's Killer; it was #DC624E before that).
+  - Death reasons: `sparkdlc:rival_longblade` (the longblade's blows, both forms) and `sparkdlc:rival_out_of_combat`
+    (the out-of-combat drain). The Rival Longblade itself lives in `item/rivallongblade/` (see "Any-holder items").
+    Guide page: `guidebook/roles/sparkdlc/rival_blades.json` (no plate).
+  - Presentation, server half: `RivalBladesPresentation` sends the effects (`introCue(self, rival)` at round start,
+    `victory`, `winnerFirework`, `hit`, `shieldBreak`, `parryTo`, `combatFx`) and answers `tracksMapWide`: a glowing
+    duellist (`glows`: dueling, or wearing the cloak after the win) stays tracked by every player of its world
+    (`mixin/role/neutral/rivalblades/RivalDuelTrackingMixin` on the entity tracker; `refreshTracking` after a change).
+    The intro cue carries the rival in `actor` (its eye in `origin`, its facing in `dir`, the length in `arg`); the
+    cue's actor equal to the receiver means "no rival".
+  - Presentation, client half (`client/role/neutral/rivalblades/`, hub `RivalBladesClient`, mixins in
+    `client/mixin/role/neutral/rivalblades/`): `RivalBladesGlow` (side-coloured always-on outline of a glowing duellist,
+    exempt from the Fear veto in `WatheClientFearInstinctMixin`, drawn past the player render distance; key-held gold
+    see-all for `seesAll`; a duellist in a live duel has no keyed instinct), `RivalBladesCloakFeature` (cloak layer,
+    vanilla cape hidden), `RivalBladesHud` (duel lines above the moodle row, pick-a-side hint, clash bar),
+    `RivalBladesIntro` + `RivalBladesIntroPath` (client-driven 96-tick camera path and the 战斗开始 words),
+    `RivalBladesFxClient` / `RivalBladesCombatFxClient` (particles, victory words, fireworks), `RivalBladesFeedback`
+    (view shake, crosshair punch, edge flash, fade), `RivalBladesFactionScreen` (sends
+    `RivalBladesChooseFactionC2SPayload`) and `RivalBladesMusic` (`supplementaries:music_disc.heave_ho` on loop while
+    dueling when that sound exists; vanilla music held meanwhile).
+  - `combat/` (the duel's combat, by the pair's duel state only): `RivalBladeCombat` (the four-step combo on the
+    vanilla attack: 6 / 7 / lunge 8 / 10 vanilla points, +2 at tier 5, a 3 s window, the 0.85 charge gate, no windup on
+    the server; air swings and the step-3 lunge from `mixin/item/rivallongblade/ServerPlayNetworkHandlerRivalLongbladeSwingMixin`
+    (`onHandSwing` TAIL); the parry window on the item's use (16 t, perfect 8, re-press extends, 6 t buffer); dodge
+    (tier I) and heavy strike (tier IV) from `RivalBladesCombatInputs`, cooldowns in the component's
+    `dodgeReadyTick` / `heavyReadyTick`), `RivalBladeHits` (every duel blow is one `BodyHit.onLook(attacker, points)`
+    through `Attacks.strike`, kill `killPlayer(victim, true, attacker, sparkdlc:rival_longblade)`; one StarRailExpress
+    virtual point = one vanilla point = 10 pool points on the struck part), `RivalBladeClashes` (the A/B clash: a blow
+    or heavy strike into a parry, two swings within 6 t, or a rival's gun shot into a parry; gauge from A's view, 2.5 s,
+    the loser takes 14 and a stagger, 8 s cooldown; held while either side is time-stopped), `RivalBladeEvasion` (immunity
+    16, `sparkdlc:rival_blades_evasion`: a rival's `wathe:gun` shot into the dodge i-frames is voided, into an open
+    parry it starts a clash and is blocked; parity fixture `RivalBladesEvasionParityFixture`) and
+    `RivalBladesCombatService` (lunges and clashes each world tick, the evasion's classic hook, cleanup at death,
+    disconnect, round end and stop). Effects go to `RivalBladesPresentation` (`hit`, `parryTo`, `combatFx`); the
+    client's swing and dodge-roll animations start from `client.item.rivallongblade.RivalLongbladeAnimations.onCombatFx`.
+    `RivalBladesCombatGameTest` covers the steps on the pool, the window, parry into clash and its outcome, the dodge,
+    the heavy strike's tier, the gun clash, the blade outside a pair and the blank blade in a Civilian's hand.
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client
@@ -3817,6 +3928,37 @@ Current build baseline:
     throws it with the drop key, the leg wound and head kill in health mode, nothing thrown outside a round.
   - Open: StarRailExpress's knife extended its knife item and stabbed a target in reach on release; here a release
     always throws. No replay item-use line for a throw (the kill has its death line).
+- `item/areagrenade/`: the Slime Grenade (`sparkdlc:slime_grenade`, 粘液弹) and the Incendiary Grenade
+  (`sparkdlc:incendiary_grenade`, 燃烧弹), 2026-12-08, adapted from StarRailExpress (`THIRD_PARTY_NOTICES.md`,
+  "StarRailExpress area grenades"); items of no role (see "Any-holder items"), made for the Rival Blades' grants. One
+  item class and one entity class for both (`AreaGrenadeKind`; two entity types of the same ids), numbers in
+  `AreaGrenadeRules`, start-up in `AreaGrenadeService` (appended last in `SparkDLC.onInitialize`).
+  - Throw: raise (use key, `UseAction.BOW`, 8 per stack, no cooldown) and let go; any release throws, at
+    `0.4 + 0.75 × charge / 20` (full speed after 1 s; a throwable in `sparkdlc:throwables`, so Herculean Strength
+    shortens it, and a `ChargeItems` gauge). `AreaGrenadeRules.mayThrow`: the stack, `THROWER` (a living survivor of an
+    ACTIVE round who is no active Wraith) and the trait weapon lock. Wathe's grenade-throw sound.
+  - Landing (`AreaGrenadeEntity`, a vanilla thrown item drawn by `FlyingItemEntityRenderer`, never saved, dropped when
+    the round stops): the first block or role-holder impact in an ACTIVE round opens the area at the block hit point
+    or under the struck player's feet (`AreaGrenadeAreas.open`), with StarRailExpress's sound and particle burst.
+  - Areas (`AreaGrenadeAreas`, server only, one list per world, end of world tick): a cylinder of radius 4 from 1 below
+    to 3 above the landing point. Slime 160 ticks: every 5 ticks Slowness III 20 ticks and `sparkdlc:slimed` 20 ticks
+    (`AreaGrenadeEffects`: `generic.jump_strength` ×0, no icon). Incendiary 140 ticks: harmless visible fire
+    (`PotionShellBurn`) and a count of each player's ticks inside without leaving; the burn is one `Attacks.strike`
+    attack, `sparkdlc:incendiary_grenade`, with `Attacks.landsOnPool` as the only gate between its landings: on the
+    pool every 5th tick lands `burnPoints` unarmoured on every part (each part loses its base maximum over 8 burns, so
+    a full base pool dies at 2 s, a hurt one sooner, a raised one later; shields are asked per burn), in classic mode
+    the 40th tick is the kill (then the count restarts, as in StarRailExpress). Areas stand still while the tick manager
+    is frozen (a time stop), and go when the round is no longer ACTIVE, at finalize and at server stop.
+  - Who is touched: every living role holder inside except the thrower (never his own area, both kinds); with the
+    thrower alive and playing, `SparkFactionApi.allowsPlayerAction(thrower, target, kind.actionId())` (the slime's item
+    id, the incendiary's death reason), then Last Escape and Vendetta isolation, as the Apprentice Wand's fields; a
+    `PlayerAffectPolicy` (a duellist's items only on his rival) therefore applies with no code here. With the thrower
+    dead or gone: no faction veto, no killer, the Judge credit kept by UUID.
+  - The reason is in the Prophet's EXPLOSION group, `BodyWoundKinds` OTHER, the Knight's `HUMAN_LETHAL_REASONS`; the
+    burn's health-mode tooltip line is `WeaponDamageTooltips` BURN.
+  - `AreaGrenadeGameTest`: a Civilian and a Killer throw each; the slime slows and grounds a target, not the thrower;
+    the incendiary kills a target standing 2 s in classic mode (not at 39 ticks) and burns the pool in health mode
+    (one burn's points, dead at the 8th); a target outside the radius and one a faction policy shields are untouched.
 - `item/staticrope/` and `entity/StaticRopeEntity`: static rope gear for every killer and Impostor (owner 2026-12-04).
   Numbers and pure geometry in `StaticRopeRules`, the server in `StaticRopeService`, the client in
   `client/item/staticrope/` (`PowerAscenderClient`, `StaticRopeEntityRenderer`).
@@ -5442,13 +5584,13 @@ each to the nearest colour that met the spacing, so most kept their hue. A new r
 against the same list before it lands. Themed UI accents that once copied a role colour (the Prophet's prophecy
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
 values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
-the Magic Apprentice (#3E8FD2) and the Maid Sakuya (#A4ADC1) keep their StarRailExpress colours even where they sit
+the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1) and the Rival Blades (#E63946) keep their StarRailExpress colours even where they sit
 closer than ΔE 10 to another role.
 身份色（所有者 2026-12-07）。每个 SparkDLC 职业的颜色与游戏中其他所有职业颜色（其余 SparkDLC 职业、Wathe 的五个职业、
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
 点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
-（所有者 2026-12-08）：魔法学徒（#3E8FD2）与女仆长咲夜（#A4ADC1）保留残月身份色，即使与其他职业的色差不足 10。
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）与对立双刃（#E63946）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no
@@ -5778,6 +5920,23 @@ survivor of an ACTIVE round who is no active Wraith — and the trait weapon loc
 (`entity/ThrowingKnifeEntity`, the thrower credited whatever his role) read no role; 十四夜 is a Wathe cocktail whose
 Speed X goes to whoever drinks it. What stays with the role: the shop rows and their prices. `ThrowingKnifeGameTest`
 has a Civilian and a Killer use both.
+The Rival Longblade (`item/rivallongblade/`, 2026-12-08, the Rival Blades' starter item): the awakened form's combo,
+block and blade clash land only between the two duellists of a pair while they are DUELING (`RivalDuelWorldComponent`:
+the duel state of holder and target, never the role; the Cross Sword's precedent), and any other blow with it does
+nothing; the blank form (白板长刀) is a plain melee hit for whoever holds it (`RivalLongbladeBlankStrike`: a 0.9-charge
+main-hand blow of 7 vanilla points on the struck part through `Attacks.strike`, a 30 s item cooldown after a blow
+that costs a kill; gates: alive in the round, sabotage stun, cooldown, charge, an ordinary living target, the faction
+veto, the trait weapon gate and the Close Quarters parry). `RivalLongbladeService` routes the attack
+(`AttackEntityCallback`: the server always answers FAIL for a longblade on a player, so vanilla damage never lands)
+and deletes a dead holder's longblades and every longblade at round end; `PlayerEntityRivalLongbladeDropMixin` keeps
+it from being dropped (the item, never the role). What stays with the duel and the role: the grant at round start, the
+tier-5 damage and stagger scaling (the holder's duel state), dodge, heavy strike, 「角争」 and the faction choice.
+`RivalBladesCombatGameTest.aCivilianKillsWithTheBlankBlade` has a Civilian kill a Killer with the blank blade.
+The Slime Grenade and the Incendiary Grenade (`item/areagrenade/`, 2026-12-08, the Rival Blades' grants): the throw
+(`AreaGrenadeRules.mayThrow`: the stack, `AreaGrenadeRules.THROWER`, the trait weapon lock) and the areas
+(`AreaGrenadeAreas`: positions, the round, the faction core asked for the thrower against each target, the thrower's
+own area never touching him) read no role. What stays with the role: when and which of them it is granted.
+`AreaGrenadeGameTest` has a Civilian and a Killer throw both.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.health.spectator;
 
+import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
@@ -94,14 +95,18 @@ public final class SpectatorHealthFocus {
     }
 
     /**
-     * A living participant of the round, other than the local player: Wathe's playing-and-alive (synced to every
-     * client) and not in spectator mode. A dead player, a Wraith (dead by Wathe) and a player outside the round never
-     * are. / 本局除本地玩家外的存活参与者：Wathe 的参与且存活（同步给所有客户端）且不处于旁观模式。死者、冤魂（Wathe 视为已死）与
-     * 对局外的玩家都不是。
+     * A living participant of the round, other than the local player, whose pool the HUD shows: Wathe's
+     * playing-and-alive (synced to every client), not in spectator mode, and on the pool (health mode on for them:
+     * the world-wide switch, or a coverage rule, {@code health.BodyPoolCoverage#healthModeFor}). A dead player, a
+     * Wraith (dead by Wathe) and a player outside the round never are; with the switch off, neither is a player no
+     * rule covers. / 本局除本地玩家外、HUD 显示其血量池的存活参与者：Wathe 的参与且存活（同步给所有客户端）、不处于旁观模式，且
+     * 处于血量池上（血量模式对其开启：全局开关，或覆盖规则，{@code health.BodyPoolCoverage#healthModeFor}）。死者、冤魂（Wathe
+     * 视为已死）与对局外的玩家都不是；开关关闭时，没有规则覆盖的玩家也不是。
      */
     static boolean isLivingParticipant(PlayerEntity player) {
         MinecraftClient client = MinecraftClient.getInstance();
-        return player != client.player && !player.isSpectator() && GameFunctions.isPlayerPlayingAndAlive(player);
+        return player != client.player && !player.isSpectator() && GameFunctions.isPlayerPlayingAndAlive(player)
+                && BodyPoolCoverage.healthModeFor(player);
     }
 
     private static @Nullable PlayerEntity living(ClientWorld world, UUID uuid) {

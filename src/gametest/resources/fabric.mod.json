@@ -66,6 +66,7 @@
       "dev.caecorthus.sparkdlc.gametest.ProjectileBodyHitGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyConditionGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyConditionConsumersGameTest",
+      "dev.caecorthus.sparkdlc.gametest.BodyPoolCoverageGameTest",
       "dev.caecorthus.sparkdlc.gametest.BleedOutConsequenceGameTest",
       "dev.caecorthus.sparkdlc.gametest.MedicalItemsGameTest",
       "dev.caecorthus.sparkdlc.gametest.MedicalItemUseGameTest",
@@ -94,7 +95,10 @@
       "dev.caecorthus.sparkdlc.gametest.ApprenticeWandGameTest",
       "dev.caecorthus.sparkdlc.gametest.ThrowingKnifeGameTest",
       "dev.caecorthus.sparkdlc.gametest.MaidSakuyaGameTest",
-      "dev.caecorthus.sparkdlc.gametest.TimeStopGameTest"
+      "dev.caecorthus.sparkdlc.gametest.TimeStopGameTest",
+      "dev.caecorthus.sparkdlc.gametest.RivalBladesGameTest",
+      "dev.caecorthus.sparkdlc.gametest.RivalBladesCombatGameTest",
+      "dev.caecorthus.sparkdlc.gametest.AreaGrenadeGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

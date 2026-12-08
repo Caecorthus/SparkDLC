@@ -476,6 +476,13 @@
     "item.pistol.PistolInputMixin",
     "item.pistol.PistolMacControlClickMixin",
     "item.pistol.PistolRightClickMixin",
+    "item.rivallongblade.RivalLongbladeInputMixin",
+    "item.rivallongblade.RivalLongbladeBipedPoseMixin",
+    "item.rivallongblade.RivalLongbladeThirdPersonItemMixin",
+    "item.rivallongblade.RivalLongbladeFirstPersonMixin",
+    "item.rivallongblade.RivalLongbladeRollBodyMixin",
+    "item.rivallongblade.RivalLongbladeRollCameraMixin",
+    "item.rivallongblade.RivalLongbladeRollInputMixin",
     "navigation.NavigationOutlineWorldRendererMixin",
     "hud.StatusEffectMoodleMixin",
     "block.vending.VendingMachinePickMixin",
@@ -493,7 +500,14 @@
     "timestop.TimeStopMouseMixin",
     "timestop.TimeStopFrozenPlayerMixin",
     "timestop.TimeStopPlayerRenderMixin",
-    "timestop.TimeStopHudFallbackMixin"
+    "timestop.TimeStopHudFallbackMixin",
+    "role.neutral.rivalblades.RivalBladesCapeMixin",
+    "role.neutral.rivalblades.RivalBladesViewShakeMixin",
+    "role.neutral.rivalblades.RivalBladesIntroCameraMixin",
+    "role.neutral.rivalblades.RivalBladesIntroFovMixin",
+    "role.neutral.rivalblades.RivalBladesInstinctGateMixin",
+    "role.neutral.rivalblades.RivalBladesRenderDistanceMixin",
+    "role.neutral.rivalblades.RivalBladesMusicTrackerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

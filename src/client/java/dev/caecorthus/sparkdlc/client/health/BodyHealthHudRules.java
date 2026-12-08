@@ -3,7 +3,7 @@ package dev.caecorthus.sparkdlc.client.health;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHud;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHudLayout;
 import dev.caecorthus.sparkdlc.health.BodyPart;
-import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -104,14 +104,16 @@ public final class BodyHealthHudRules {
     }
 
     /**
-     * True only on a confirmed SparkDLC server with the health mode on, while the local player is playing and alive
-     * with Wathe's train HUD shown and F1 off. The round gates are exactly those of Wathe's own mood flag (train HUD
+     * True only on a confirmed SparkDLC server with the health mode on for the local player (the server-wide switch,
+     * or a coverage rule on synced state: {@code health.BodyPoolCoverage#healthModeFor}), while the local player is
+     * playing and alive with Wathe's train HUD shown and F1 off. The round gates are exactly those of Wathe's own mood flag (train HUD
      * and playing-and-alive, no ACTIVE or fade term), so the figure appears and leaves together with the flag that is
      * moved aside for it and the flag never jumps mid-round. Cheapest exits first; the world-wide mode flag is read
      * before any round state. While it holds, the figure is drawn and its rectangle is reserved (the flag row and task
      * rows move right of it); the in-round inventory draws it beside its equipment slots instead, publishes that
      * rectangle as an obstacle and points at its cells there.
-     * 仅在已确认的 SparkDLC 服务器上、健康模式开启、本地玩家参与且存活、Wathe 列车 HUD 显示且未按 F1 时为真。回合门槛与
+     * 仅在已确认的 SparkDLC 服务器上、健康模式对本地玩家开启（全服开关，或基于同步状态的覆盖规则：
+     * {@code health.BodyPoolCoverage#healthModeFor}）、本地玩家参与且存活、Wathe 列车 HUD 显示且未按 F1 时为真。回合门槛与
      * Wathe 自身的心情旗帜完全一致（列车 HUD 与参与且存活，不含 ACTIVE 与淡入条件），因此示意图与为它让位的旗帜同时出现、
      * 同时消失，旗帜不会在回合中途跳动。先做开销最小的判断；先读全局模式开关，再读回合状态。它成立时示意图被绘制且其矩形被保留
      * （旗帜行与任务行移到其右侧）；局内背包改为把它画在装备槽位旁，把那里的矩形作为障碍发布，并在那里按其格子定位部位。
@@ -121,7 +123,7 @@ public final class BodyHealthHudRules {
             return false;
         }
         ClientPlayerEntity player = client.player;
-        if (player == null || client.world == null || !HealthModeComponent.isEnabled(client.world)) {
+        if (player == null || client.world == null || !BodyPoolCoverage.healthModeFor(player)) {
             return false;
         }
         boolean trainHudActive = WatheClient.trainComponent != null && WatheClient.trainComponent.hasHud();

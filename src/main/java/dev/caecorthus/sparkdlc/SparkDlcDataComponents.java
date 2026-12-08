@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc;
 
 import com.mojang.serialization.Codec;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandState;
+import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeForm;
 import dev.caecorthus.sparkdlc.role.civilian.bear.helmet.RysTVisor;
 import dev.caecorthus.sparkdlc.role.civilian.bear.launcher.M32Cylinder;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverState;
@@ -128,6 +129,20 @@ public final class SparkDlcDataComponents {
             ComponentType.<ApprenticeWandState>builder()
                     .codec(ApprenticeWandState.CODEC)
                     .packetCodec(ApprenticeWandState.PACKET_CODEC));
+
+    /**
+     * Stable contract: the Rival Blades longblade's form ({@link RivalLongbladeForm}), awakened by default on every
+     * longblade, blank after its holder won the duel. Persistent and synced (name, tooltip, client poses read it); only
+     * the server's duel code writes it. On the stack, so whoever holds the blade has its form (items are never bound to a
+     * role).
+     * 稳定契约：对立双刃长刀的形态（{@link RivalLongbladeForm}），每把长刀默认为觉醒，持有者赢下决斗后变为白板。持久化并同步
+     * （名称、提示文本、客户端姿态读取它）；只有服务端的决斗代码写入它。存放在物品堆上，因此谁持有长刀谁就拥有其形态（物品永远
+     * 不绑定角色）。
+     */
+    public static final ComponentType<RivalLongbladeForm> RIVAL_LONGBLADE_FORM = register("rival_longblade_form",
+            ComponentType.<RivalLongbladeForm>builder()
+                    .codec(RivalLongbladeForm.CODEC)
+                    .packetCodec(RivalLongbladeForm.PACKET_CODEC));
 
     private SparkDlcDataComponents() {
     }

@@ -5,7 +5,7 @@ import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
-import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoles;
@@ -18,8 +18,12 @@ import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Predicate;
 
 /**
  * The public face of the body conditions, for the features that apply their penalties and for the features that
@@ -29,19 +33,30 @@ import java.util.UUID;
  * <p>Reads are side-agnostic but answer from what that side knows: the server knows everything; the owner's client
  * knows its own fractures and body pool (synced to the owner only); every client knows every player's bleeding tier
  * of each part ({@link #bleedingTier(PlayerEntity, BodyPart)}, synced to everyone, bleeding being per part). With
- * health mode off every read answers "nothing" (no impaired limb, tier 0, not destroyed) and every write does nothing,
- * so a consumer needs no check of its own. Outside a round the state is empty anyway (Wathe's {@code ResetPlayer}
- * clears it). Writes are server only and act only on a player the body pool covers ({@link BodyDamageService#applies});
- * the mirror effects follow at the next end of a server tick.</p>
+ * health mode off for a player ({@link BodyPoolCoverage#healthModeFor}) every read about that player answers
+ * "nothing" (no impaired limb, tier 0, not destroyed) and every write does nothing, so a consumer needs no check of
+ * its own. Outside a round the state is empty anyway (Wathe's {@code ResetPlayer} clears it). Writes are server only
+ * and act only on a player the conditions apply to ({@link #applies}: the body pool covers the player and no
+ * registered exemption spares them); the mirror effects follow at the next end of a server tick.</p>
+ *
+ * <p>Exemptions ({@link #registerExemption}): a feature may spare some players every condition while the pool still
+ * covers them (their pool takes damage, they bleed, break and hurt from nothing). For an exempt player every read
+ * answers "nothing", every write does nothing, no wound is rolled, no penalty, strain or mirror effect applies, and at
+ * the next end of a server tick whatever was stored is cleared ({@link BodyConditionService}); {@link #clearAll} clears
+ * it at once. This class names no feature that registers one.</p>
  *
  * 伤病状态的公开接口，供施加其惩罚的功能以及造成或治疗伤病的功能使用（猎人的陷阱、骨科大夫、背水一战、抑郁症职业、医疗
  * 物品）。这些惩罚的数值见 {@link BodyConditionRules}；效果见 {@link BodyConditionEffects}。
  *
  * <p>读取两端通用，但按该端所知作答：服务端知道一切；拥有者的客户端知道自己的骨折与部位血量池（只同步给本人）；每个客户端都
- * 知道每名玩家各部位的出血等级（{@link #bleedingTier(PlayerEntity, BodyPart)}，同步给所有人，出血按部位计）。血量模式关闭时
- * 每个读取都回答“没有”（无受损肢体、等级 0、未损毁），每个写入都不做任何事，因此调用方不必自行检查。对局之外状态本来就是空的
- * （Wathe 的 {@code ResetPlayer} 会清空它）。写入仅限服务端，且只作用于部位血量池覆盖的玩家（{@link BodyDamageService#applies}）；
- * 镜像效果在下一个服务端刻结束时跟进。</p>
+ * 知道每名玩家各部位的出血等级（{@link #bleedingTier(PlayerEntity, BodyPart)}，同步给所有人，出血按部位计）。血量模式对某玩家
+ * 关闭时（{@link BodyPoolCoverage#healthModeFor}），关于该玩家的每个读取都回答“没有”（无受损肢体、等级 0、未损毁），每个写入都
+ * 不做任何事，因此调用方不必自行检查。对局之外状态本来就是空的（Wathe 的 {@code ResetPlayer} 会清空它）。写入仅限服务端，且只作用
+ * 于伤病状态适用的玩家（{@link #applies}：部位血量池覆盖该玩家，且没有已注册的豁免放过他）；镜像效果在下一个服务端刻结束时跟进。</p>
+ *
+ * <p>豁免（{@link #registerExemption}）：某功能可以让部分玩家在仍被血量池覆盖时免除一切伤病状态（血量池照常受伤，但不会出血、
+ * 骨折或疼痛）。对被豁免的玩家，每个读取都回答“没有”，每个写入都不做任何事，不掷伤口骰，不施加任何惩罚、劳损或镜像效果，并在下一个
+ * 服务端刻结束时清空已保存的一切（{@link BodyConditionService}）；{@link #clearAll} 立即清空。本类不点名任何注册豁免的功能。</p>
  */
 public final class BodyConditions {
     /**
@@ -56,8 +71,64 @@ public final class BodyConditions {
     private static final BodyPart[] LEGS = {BodyPart.LEFT_LEG, BodyPart.RIGHT_LEG};
     private static final BodyPart[] FEET = {BodyPart.LEFT_FOOT, BodyPart.RIGHT_FOOT};
     private static final BodyPart[] ARMS = {BodyPart.LEFT_ARM, BodyPart.RIGHT_ARM};
+    private static final List<Exemption> EXEMPTIONS = new CopyOnWriteArrayList<>();
 
     private BodyConditions() {
+    }
+
+    /**
+     * Adds an exemption under {@code id}, once, at start-up on both sides (common initialisation): a player for whom
+     * {@code exempt} is true gets no condition at all while it holds (see the class comment). {@code exempt} is read on
+     * both sides and often (every hit, every tick, every HUD frame): it must be cheap, must not throw, and must read
+     * only synced state, so that a client's reads (the sprint stop, the blood drawn, the HUD marks) agree with the
+     * server. The order does not matter. A second registration of the same id throws.
+     * 以 {@code id} 添加一项豁免，只注册一次，在启动时两端都执行（通用初始化）：{@code exempt} 为真的玩家在其成立期间完全没有
+     * 伤病状态（见类注释）。{@code exempt} 两端都会频繁读取（每次受击、每刻、每帧 HUD）：必须开销小、不抛出异常，且只读取已同步
+     * 的状态，使客户端的读取（停止疾跑、绘制的血滴、HUD 标记）与服务端一致。顺序无关。同一 id 第二次注册会抛出异常。
+     */
+    public static synchronized void registerExemption(Identifier id, Predicate<PlayerEntity> exempt) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(exempt, "exempt");
+        for (Exemption exemption : EXEMPTIONS) {
+            if (exemption.id().equals(id)) {
+                throw new IllegalStateException("body condition exemption registered twice: " + id);
+            }
+        }
+        EXEMPTIONS.add(new Exemption(id, exempt));
+    }
+
+    /** Both sides: whether a registered exemption spares {@code player}. / 两端通用：是否有已注册的豁免放过 {@code player}。 */
+    public static boolean isExempt(PlayerEntity player) {
+        for (Exemption exemption : EXEMPTIONS) {
+            if (exemption.exempt().test(player)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Both sides: whether the body conditions act on {@code player}: the body pool covers the player
+     * ({@link BodyPoolCoverage#covers}) and no exemption spares them ({@link #isExempt}). The one gate of every
+     * condition write, roll, tick, penalty and strain.
+     * 两端通用：伤病状态是否作用于 {@code player}：部位血量池覆盖该玩家（{@link BodyPoolCoverage#covers}），且没有豁免放过他
+     * （{@link #isExempt}）。所有伤病状态写入、掷骰、逐刻处理、惩罚与劳损的唯一关口。
+     */
+    public static boolean applies(PlayerEntity player) {
+        return BodyPoolCoverage.covers(player) && !isExempt(player);
+    }
+
+    /**
+     * Server only: clears every condition of {@code player} at once (bleeding, fractures, pain, the debts of a
+     * bleed-out) and takes the mirror effects and penalties off, as Wathe's {@code ResetPlayer} does
+     * ({@link BodyConditionService#reset}). For a feature whose exemption starts, so nothing stored shows again when it
+     * ends; the end of the next server tick would clear an exempt player anyway.
+     * 仅服务端：立即清空 {@code player} 的全部伤病状态（出血、骨折、疼痛、流血致死欠下的后果），并移除镜像效果与惩罚，与 Wathe
+     * 的 {@code ResetPlayer} 相同（{@link BodyConditionService#reset}）。供豁免开始的功能调用，使已保存的东西在豁免结束后不会再次
+     * 出现；被豁免的玩家在下一个服务端刻结束时本来也会被清空。
+     */
+    public static void clearAll(ServerPlayerEntity player) {
+        BodyConditionService.reset(player);
     }
 
     /**
@@ -184,7 +255,7 @@ public final class BodyConditions {
      * 镜像效果在下一个服务端刻结束时跟进。
      */
     public static boolean setBleedingTier(ServerPlayerEntity player, BodyPart part, int tier) {
-        if (!BodyDamageService.applies(player)) {
+        if (!applies(player)) {
             return false;
         }
         BodyConditionComponent condition = BodyConditionComponent.KEY.get(player);
@@ -212,7 +283,7 @@ public final class BodyConditions {
      */
     public static boolean ensureBleeding(ServerPlayerEntity player, BodyPart part, int minTier, @Nullable UUID credit,
                                          @Nullable Identifier cause) {
-        if (!BodyDamageService.applies(player) || BodyHealthComponent.KEY.get(player).health(part) <= 0) {
+        if (!applies(player) || BodyHealthComponent.KEY.get(player).health(part) <= 0) {
             return false;
         }
         int floor = Math.max(1, BodyConditionRules.clampTier(minTier));
@@ -239,7 +310,7 @@ public final class BodyConditions {
      * {@code ResetPlayer} 与真正落定的死亡清空。血量池不覆盖的玩家或 {@code ticks <= 0} 时返回 false 且不做任何事。
      */
     public static boolean causePain(ServerPlayerEntity player, int ticks) {
-        if (ticks <= 0 || !BodyDamageService.applies(player)) {
+        if (ticks <= 0 || !applies(player)) {
             return false;
         }
         BodyConditionComponent.KEY.get(player).extendTimedPain(ticks);
@@ -252,7 +323,7 @@ public final class BodyConditions {
      * 仅服务端：{@code player} 的所有部位停止出血；骨折保留。返回是否有部位曾在出血；血量池不覆盖的玩家返回 false。
      */
     public static boolean stopAllBleeding(ServerPlayerEntity player) {
-        if (!BodyDamageService.applies(player)) {
+        if (!applies(player)) {
             return false;
         }
         BodyConditionComponent condition = BodyConditionComponent.KEY.get(player);
@@ -268,7 +339,7 @@ public final class BodyConditions {
      * 血量池不覆盖的玩家，均不做任何事。
      */
     public static boolean fracture(ServerPlayerEntity player, BodyPart limb) {
-        if (!BodyConditionRules.isLimb(limb) || !BodyDamageService.applies(player)
+        if (!BodyConditionRules.isLimb(limb) || !applies(player)
                 || BodyHealthComponent.KEY.get(player).health(limb) <= 0) {
             return false;
         }
@@ -280,7 +351,7 @@ public final class BodyConditions {
      * whether a fracture was healed. / 仅服务端：治愈 {@code limb} 的骨折（骨科大夫）。损毁的肢体仍然损毁。返回是否治愈了骨折。
      */
     public static boolean healFracture(ServerPlayerEntity player, BodyPart limb) {
-        if (!BodyDamageService.applies(player)) {
+        if (!applies(player)) {
             return false;
         }
         return setFractured(player, limb, false);
@@ -311,7 +382,7 @@ public final class BodyConditions {
      * 镇静跳跃的腿部、脚部劳损，以 {@link BodyConditionRules} 的数值调用它。不是肢体的部位、点数为零或血量池不覆盖的玩家返回 {@link AttackOutcome#VOIDED}。
      */
     public static AttackOutcome strain(ServerPlayerEntity player, BodyPart limb, int points) {
-        if (!BodyConditionRules.isLimb(limb) || points <= 0 || !BodyDamageService.applies(player)) {
+        if (!BodyConditionRules.isLimb(limb) || points <= 0 || !applies(player)) {
             return AttackOutcome.VOIDED;
         }
         int[] each = new int[BodyPart.values().length];
@@ -349,8 +420,17 @@ public final class BodyConditions {
         return changed;
     }
 
+    /**
+     * The gate of the reads: health mode is on for {@code player} ({@link BodyPoolCoverage#healthModeFor}) and no
+     * exemption spares them. Not the round: outside a round the state is empty anyway.
+     * 读取的关口：血量模式对 {@code player} 开启（{@link BodyPoolCoverage#healthModeFor}），且没有豁免放过他。不看对局：对局之外
+     * 状态本来就是空的。
+     */
     private static boolean on(PlayerEntity player) {
-        return HealthModeComponent.isEnabled(player.getWorld());
+        return BodyPoolCoverage.healthModeFor(player) && !isExempt(player);
+    }
+
+    private record Exemption(Identifier id, Predicate<PlayerEntity> exempt) {
     }
 
     private static Set<BodyPart> impaired(PlayerEntity player, BodyPart[] limbs) {

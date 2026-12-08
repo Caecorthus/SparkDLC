@@ -148,6 +148,31 @@ public final class SparkDlcDeathReasons {
      * 对其飞行轨迹进入的部位造成 8.5（与手里剑相同）。由 {@code entity/ThrowingKnifeEntity} 发出。
      */
     public static final Identifier THROWING_KNIFE = SparkDLC.id("throwing_knife");
+    /**
+     * A Rival Blades duellist's longblade blow (combo step, lunge, heavy strike, lost clash) or a blank longblade's
+     * melee hit (owner 2026-12-08). One attack through {@code Attacks.strike}, credited to the striker. Issued by
+     * {@code item/rivallongblade} and {@code role/neutral/rivalblades}.
+     * 对立双刃决斗者的长刀攻击（连招、突进、重击、拼刀落败）或白板长刀的近战命中（所有者 2026-12-08）。经 {@code Attacks.strike}
+     * 的一次攻击，记在出手者名下。由 {@code item/rivallongblade} 与 {@code role/neutral/rivalblades} 发出。
+     */
+    public static final Identifier RIVAL_LONGBLADE = SparkDLC.id("rival_longblade");
+    /**
+     * A Rival Blades duellist who stayed out of combat too long and had fewer than two shields left (owner 2026-12-08).
+     * A death of the duel's own rule, not an attack: no killer. Issued by {@code role/neutral/rivalblades}.
+     * 对立双刃决斗者长时间脱战且剩余护盾不足两层（所有者 2026-12-08）。决斗自身规则造成的死亡，不是攻击：没有击杀者。由
+     * {@code role/neutral/rivalblades} 发出。
+     */
+    public static final Identifier RIVAL_OUT_OF_COMBAT = SparkDLC.id("rival_out_of_combat");
+    /**
+     * A player burned in an Incendiary Grenade's area (2026-12-08). Non-forced attacks through {@code Attacks.strike},
+     * credited to the thrower while he is alive and playing: classic mode kills after 2 s inside without leaving, health
+     * mode burns every part, unarmoured, every 5 ticks inside (a full base pool dies at 2 s). Issued by
+     * {@code item/areagrenade/AreaGrenadeAreas}.
+     * 在燃烧弹区域里被烧（2026-12-08）。经 {@code Attacks.strike} 的非强制攻击，投掷者存活且在局时记在其名下：原模式在区域内不离开
+     * 地待满 2 秒即击杀，血量模式在区域内每 5 刻对每个部位造成不经护甲的灼烧（满额基础血量池在 2 秒时死亡）。由
+     * {@code item/areagrenade/AreaGrenadeAreas} 发出。
+     */
+    public static final Identifier INCENDIARY_GRENADE = SparkDLC.id("incendiary_grenade");
 
     private SparkDlcDeathReasons() {
     }

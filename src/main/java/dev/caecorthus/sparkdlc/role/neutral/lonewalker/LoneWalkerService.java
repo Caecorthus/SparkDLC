@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesShieldLayersCompat;
 import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
@@ -72,6 +73,10 @@ public final class LoneWalkerService {
             return;
         }
         registered = true;
+        // Listed under 【联动-残月】 in listRoles, after the Rival Blades (owner 2026-12-08); its toggle there is the
+        // Refugee trait's switch too (RefugeeTrait). / 在 listRoles 中列于【联动-残月】、对立双刃之后（所有者 2026-12-08）；
+        // 那里的开关同时是难民词条的开关（RefugeeTrait）。
+        RoleListCategories.assign(LoneWalkerRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
         ServerTickEvents.END_WORLD_TICK.register(LoneWalkerService::refreshBuffs);
         CheckWinCondition.EVENT.addPhaseOrdering(FiendWinService.PHASE, WIN_PHASE);
         CheckWinCondition.EVENT.addPhaseOrdering(FerrymanWinService.PHASE, WIN_PHASE);

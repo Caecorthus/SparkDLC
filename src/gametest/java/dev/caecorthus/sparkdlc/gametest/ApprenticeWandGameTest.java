@@ -465,12 +465,12 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
     // ---- listRoles / 职业列表 ----
 
     /**
-     * {@code /wathe:gameSettings listRoles}: the Magic Apprentice, the Maid Sakuya and the Rival Blades (2026-12-08) are
-     * the toggleable 【联动-残月】 section, after the faction sections and before the special roles, and in no faction
-     * section although they have a base faction (civilian, civilian, neutral); every other ordinary role is listed once,
+     * {@code /wathe:gameSettings listRoles}: the Magic Apprentice, the Maid Sakuya, the Rival Blades and the Lone Walker
+     * (2026-12-08) are the toggleable 【联动-残月】 section, after the faction sections and before the special roles, and in
+     * no faction section although they have a base faction (civilian, civilian, neutral, neutral); every other ordinary role is listed once,
      * in the section of its base faction.
-     * {@code /wathe:gameSettings listRoles}：魔法学徒、女仆长咲夜与对立双刃（2026-12-08）构成可切换的【联动-残月】分区，在各阵营
-     * 分区之后、特殊职业之前；虽然它们各有基础阵营（平民、平民、中立），却不在任何阵营分区中；其他每个普通职业都只列出一次，位于其
+     * {@code /wathe:gameSettings listRoles}：魔法学徒、女仆长咲夜、对立双刃与孤行者（2026-12-08）构成可切换的【联动-残月】分区，
+     * 在各阵营分区之后、特殊职业之前；虽然它们各有基础阵营（平民、平民、中立、中立），却不在任何阵营分区中；其他每个普通职业都只列出一次，位于其
      * 基础阵营的分区中。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -478,7 +478,8 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
         Role apprentice = SparkDlcRoles.magicApprentice();
         Role sakuya = SparkDlcRoles.maidSakuya();
         Role rivalBlades = SparkDlcRoles.rivalBlades();
-        List<Role> crossoverRoles = List.of(apprentice, sakuya, rivalBlades);
+        Role loneWalker = SparkDlcRoles.loneWalker();
+        List<Role> crossoverRoles = List.of(apprentice, sakuya, rivalBlades, loneWalker);
         check(FactionIds.CIVILIAN.equals(SparkFactionApi.resolveBaseFaction(apprentice))
                         && FactionIds.CIVILIAN.equals(SparkFactionApi.resolveBaseFaction(sakuya)),
                 "the Magic Apprentice's base faction is the civilian one: " + SparkFactionApi.resolveBaseFaction(apprentice));
@@ -490,13 +491,15 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
         check(crossover.size() == 1, "one crossover section: " + crossover.size());
         GameSettingsCommandRules.RoleListSection own = crossover.get(0);
         check(own.toggleable() && CROSSOVER_HEADER.equals(own.headerTranslationKey())
-                        && own.entries().size() == 3 && own.entries().get(0).role() == apprentice
+                        && own.entries().size() == 4 && own.entries().get(0).role() == apprentice
                         && own.entries().get(1).role() == sakuya && own.entries().get(2).role() == rivalBlades
+                        && own.entries().get(3).role() == loneWalker
                         && own.entries().stream().allMatch(GameSettingsCommandRules.RoleListEntry::toggleable)
                         && own.entries().get(0).clickCommand().contains("enableRole magic_apprentice")
                         && own.entries().get(1).clickCommand().contains("enableRole maid_sakuya")
-                        && own.entries().get(2).clickCommand().contains("enableRole rival_blades"),
-                "the crossover section lists the Magic Apprentice, the Maid Sakuya, then the Rival Blades, toggleable: "
+                        && own.entries().get(2).clickCommand().contains("enableRole rival_blades")
+                        && own.entries().get(3).clickCommand().contains("enableRole lone_walker"),
+                "the crossover section lists the Magic Apprentice, the Maid Sakuya, the Rival Blades, then the Lone Walker, toggleable: "
                         + own);
 
         int ownIndex = sections.indexOf(own);

@@ -1653,6 +1653,9 @@ public final class SparkDlcRoleRegistry {
                 // 对立双刃 (2026-12-08) follows 犯罪推理学家 in the neutral block; presentation only.
                 // 对立双刃（2026-12-08）在中立段紧随犯罪推理学家；仅影响展示。
                 rivalBlades,
+                // 孤行者 (PR #53, 2026-12-08) follows 对立双刃 in the neutral block; presentation only.
+                // 孤行者（PR #53，2026-12-08）在中立段紧随对立双刃；仅影响展示。
+                loneWalker,
                 windSpirit,
                 guardianAngel,
                 vendetta,

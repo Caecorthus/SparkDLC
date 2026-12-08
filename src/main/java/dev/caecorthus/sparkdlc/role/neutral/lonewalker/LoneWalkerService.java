@@ -1,102 +1,144 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
-import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy;
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesShieldLayersCompat;
+import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
+import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRuntime;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanWinService;
+import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
+import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendWinService;
+import dev.caecorthus.sparkdlc.role.neutral.koko.KokoWinService;
+import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.api.event.KillPlayer;
-import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.particle.ParticleTypes;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-
 /**
- * The Lone Walker itself: loadout, permanent buffs, shield layers, its blood-red instinct and its neutral win.
- * The Refugee conversion that creates one lives in {@link RefugeeService}; the rollback lives in
- * {@link RefugeeMomentService}.
- * 孤行者本身：装备、常驻增益、护盾层数、血红色本能与它的中立胜利。制造它的难民转化在 {@link RefugeeService}，
- * 回溯在 {@link RefugeeMomentService}。
+ * The Lone Walker itself (StarRailExpress's Loose End): how a player becomes one ({@link #promote}), the kit and shield
+ * layers that come with it, its permanent buffs, its instinct, its kill effects and its neutral win. The Refugee trait
+ * that revives a dead player into one lives in {@link RefugeeComponent} and {@code trait.civilian.refugee.RefugeeTrait};
+ * its moment and the rewind in {@link LoneWalkerMomentManager}.
+ * 孤行者本身（StarRailExpress 的亡命徒）：玩家如何成为孤行者（{@link #promote}）、随之而来的装备与护盾层、常驻增益、本能、
+ * 击杀特效与中立胜利。把死去的玩家复活成孤行者的难民词条在 {@link RefugeeComponent} 与
+ * {@code trait.civilian.refugee.RefugeeTrait}；时刻与回溯在 {@link LoneWalkerMomentManager}。
  */
 public final class LoneWalkerService {
-    private static final Identifier WIN_PHASE = Identifier.of("sparkdlc", "lone_walker_win");
-    private static final int INSTINCT_PRIORITY = 900;
+    /**
+     * The win listener's phase on Wathe's first-non-null {@code CheckWinCondition}: after the Fiend Moment and the
+     * Charon's Soul Moment (which suspend every other win while they run), after Koko's and the Criminal Reasoner's
+     * solo wins (which nobody blocks), and before the default phase, where the killers', passengers' and faction wins
+     * are settled (Wathe, NoellesRoles, {@code round.end.FactionWinService}).
+     * 胜负监听器在 Wathe「首个非 null 生效」的 {@code CheckWinCondition} 上的阶段：排在魔人时刻与卡戎亡魂时刻之后（它们进行期间
+     * 暂停其他一切胜利），可可与犯罪推理者的单人胜利之后（无人阻止它们），默认阶段之前——杀手、乘客与各阵营胜利在默认阶段结算
+     * （Wathe、NoellesRoles、{@code round.end.FactionWinService}）。
+     */
+    public static final Identifier WIN_PHASE = SparkDLC.id("lone_walker_win");
+    /** The same priority as the other role-wide instincts. / 与其他整局本能相同的优先级。 */
+    private static final int INSTINCT_PRIORITY = 90;
 
-    /** Shield layers left for each Lone Walker. Reset on round start and round end. / 每个孤行者剩余的护盾层数；开局与回合结束时清空。 */
-    private static final Map<UUID, Integer> SHIELD_LAYERS = new HashMap<>();
+    private static boolean registered;
 
     private LoneWalkerService() {
     }
 
-    public static void register() {
-        ServerTickEvents.END_WORLD_TICK.register(LoneWalkerService::tick);
-        // Wathe's own listeners live in the default phase; ours has to run first or a passenger/killer win is
-        // returned before the Lone Walker is ever asked.
-        // Wathe 自己的监听器在默认相位；我们必须在它之前跑，否则乘客/杀手胜利会先返回，孤行者永远轮不到。
+    public static synchronized void register() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        ServerTickEvents.END_WORLD_TICK.register(LoneWalkerService::refreshBuffs);
+        CheckWinCondition.EVENT.addPhaseOrdering(FiendWinService.PHASE, WIN_PHASE);
+        CheckWinCondition.EVENT.addPhaseOrdering(FerrymanWinService.PHASE, WIN_PHASE);
+        CheckWinCondition.EVENT.addPhaseOrdering(KokoWinService.PHASE, WIN_PHASE);
+        CheckWinCondition.EVENT.addPhaseOrdering(CriminalReasonerRuntime.WIN_PHASE, WIN_PHASE);
         CheckWinCondition.EVENT.addPhaseOrdering(WIN_PHASE, Event.DEFAULT_PHASE);
         CheckWinCondition.EVENT.register(WIN_PHASE, LoneWalkerService::checkWin);
-        KillPlayer.BEFORE.register(LoneWalkerService::absorbWithShield);
-        KillPlayer.AFTER.register((victim, killer, deathReason) -> {
-            if (killer == null) {
-                return;
-            }
-            if (LoneWalkerRules.isLoneWalker(
-                    GameWorldComponent.KEY.get(victim.getWorld()).getRole(killer))) {
-                spawnKillEffect(killer.getServerWorld(), victim);
-            }
-        });
-        ResetPlayer.EVENT.register(player -> SHIELD_LAYERS.remove(player.getUuid()));
-        // The Lone Walker alone sees everyone in blood red; every other viewer keeps the normal faction colors.
-        // 只有孤行者看到全场血红；其他观察者保持常规阵营颜色。
-        dev.caecorthus.sparkdlc.faction.api.SparkFactionApi.registerInstinctPolicy(LoneWalkerService::bloodRedInstinct);
+        // An observer of finished kills (listed as bookkeeping in damage-parity.gradle): it never answers an attack.
+        // 已完成击杀的观察者（在 damage-parity.gradle 中列为 bookkeeping）：从不应答攻击。
+        KillPlayer.AFTER.register(LoneWalkerService::afterKill);
+        // The Outlaw Gun reloads on its holder's kills, whoever holds it. / 亡命徒之枪在持有者击杀时补弹，无论谁持有。
+        OutlawGunItem.registerReload();
+        SparkFactionApi.registerInstinctPolicy(LoneWalkerService::instinct);
+        // The one place the kit is handed over: promote() fires RoleAssigned, and so does any other way into the role.
+        // 发放装备的唯一位置：promote() 会触发 RoleAssigned，任何其他进入该身份的方式也一样。
         RoleAssigned.EVENT.register((player, role) -> {
             if (player instanceof ServerPlayerEntity serverPlayer && LoneWalkerRules.isLoneWalker(role)) {
-                applyLoadout(serverPlayer);
+                equip(serverPlayer);
             }
         });
     }
 
     /**
-     * Turns {@code player} into the Lone Walker and hands over the loadout. Called by the Refugee revival.
-     * 把 {@code player} 变成孤行者并发放装备。由难民复活调用。
+     * Turns {@code player} into the Lone Walker: the role, then Wathe's {@code RoleAssigned}, whose listener here hands
+     * over the kit, the permanent buffs and the shield layers ({@link #equip}), once. Called by the Refugee revival.
+     * 把 {@code player} 变成孤行者：先写入身份，再触发 Wathe 的 {@code RoleAssigned}，由这里的监听器发放装备、常驻增益与护盾层
+     * （{@link #equip}），只发一次。由难民复活调用。
      */
     public static void promote(ServerWorld world, GameWorldComponent gameComponent, ServerPlayerEntity player) {
         Role role = SparkDlcRoleRegistry.loneWalker();
         gameComponent.addRole(player, role);
+        gameComponent.sync();
         RoleAssigned.EVENT.invoker().assignRole(player, role);
-        applyLoadout(player);
-        player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 20 * 60 * 30, 2, false, false, true));
-        player.addStatusEffect(new StatusEffectInstance(StatusEffects.WATER_BREATHING, 20 * 60 * 30, 0, false, false, true));
-        player.addStatusEffect(new StatusEffectInstance(StatusEffects.DOLPHINS_GRACE, 20 * 60 * 30, 0, false, false, true));
     }
 
-    /** Clears the inventory and gives the knife, the gun and a crowbar. / 清空背包并发放刀、枪与撬棍。 */
-    public static void applyLoadout(ServerPlayerEntity player) {
+    /**
+     * The Lone Walker's kit: the inventory cleared, then the Outlaw Knife, the Outlaw Gun and Wathe's crowbar; Speed II,
+     * Water Breathing and Dolphin's Grace; and {@link LoneWalkerRules#shieldLayers} round-long whiskey layers for the
+     * other players alive now (NoellesRoles' whiskey shield, a registered protection in both damage modes, as the Last
+     * Stand's Loose End gets).
+     * 孤行者的装备：清空背包，然后发放亡命徒之刀、亡命徒之枪与 Wathe 撬棍；速度 II、水下呼吸与海豚的恩惠；以及按此刻存活的其他
+     * 玩家数给出 {@link LoneWalkerRules#shieldLayers} 层整局有效的威士忌护盾（NoellesRoles 的威士忌护盾，两种伤害模式下都是已登记的
+     * 保护，与背水一战的亡命徒相同）。
+     */
+    private static void equip(ServerPlayerEntity player) {
         player.getInventory().clear();
         give(player, SparkDlcItems.outlawKnife());
         give(player, SparkDlcItems.outlawGun());
-        give(player, dev.doctor4t.wathe.index.WatheItems.CROWBAR);
-        int layers = LoneWalkerRules.shieldLayers(player.getServerWorld().getPlayers().size());
-        if (layers > 0) {
-            SHIELD_LAYERS.put(player.getUuid(), layers);
+        give(player, WatheItems.CROWBAR);
+        applyBuffs(player);
+        NoellesShieldLayersCompat.addRoundLongWhiskeyLayers(player,
+                LoneWalkerRules.shieldLayers(livingOthers(player)));
+    }
+
+    /**
+     * Players other than {@code loneWalker} alive in the round and in survival or adventure.
+     * 除 {@code loneWalker} 之外、在本局中存活且处于生存或冒险模式的玩家数。
+     */
+    static int livingOthers(ServerPlayerEntity loneWalker) {
+        int count = 0;
+        for (ServerPlayerEntity other : loneWalker.getServerWorld().getPlayers()) {
+            if (other != loneWalker && GameFunctions.isPlayerPlayingAndAlive(other)
+                    && GameFunctions.isPlayerAliveAndSurvival(other)) {
+                count++;
+            }
         }
+        return count;
     }
 
     private static void give(ServerPlayerEntity player, Item item) {
@@ -106,166 +148,122 @@ public final class LoneWalkerService {
         }
     }
 
-    private static void tick(ServerWorld world) {
+    private static void refreshBuffs(ServerWorld world) {
         if (world.getTime() % LoneWalkerRules.BUFF_REFRESH_TICKS != 0) {
             return;
         }
         GameWorldComponent gameComponent = GameWorldComponent.KEY.get(world);
+        if (!gameComponent.isRunning()) {
+            return;
+        }
         for (ServerPlayerEntity player : world.getPlayers()) {
-            if (!LoneWalkerRules.isLoneWalker(gameComponent.getRole(player))
-                    || !GameFunctions.isPlayerPlayingAndAlive(player)) {
-                continue;
+            if (LoneWalkerRules.isLoneWalker(gameComponent.getRole(player))
+                    && GameFunctions.isPlayerPlayingAndAlive(player)) {
+                applyBuffs(player);
             }
-            refresh(player, StatusEffects.SPEED, 2);
-            refresh(player, StatusEffects.WATER_BREATHING, 0);
-            refresh(player, StatusEffects.DOLPHINS_GRACE, 0);
         }
     }
 
-    private static void refresh(ServerPlayerEntity player, net.minecraft.registry.entry.RegistryEntry<net.minecraft.entity.effect.StatusEffect> effect, int amplifier) {
+    /** Speed II, Water Breathing and Dolphin's Grace, without particles. / 速度 II、水下呼吸与海豚的恩惠，不显示粒子。 */
+    private static void applyBuffs(ServerPlayerEntity player) {
+        refresh(player, StatusEffects.SPEED, LoneWalkerRules.SPEED_AMPLIFIER);
+        refresh(player, StatusEffects.WATER_BREATHING, 0);
+        refresh(player, StatusEffects.DOLPHINS_GRACE, 0);
+    }
+
+    private static void refresh(ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, int amplifier) {
         StatusEffectInstance current = player.getStatusEffect(effect);
-        if (current == null || current.getAmplifier() < amplifier || current.getDuration() < 20 * 10) {
-            player.addStatusEffect(new StatusEffectInstance(effect, 20 * 60, amplifier, false, false, true));
+        if (current == null || current.getAmplifier() < amplifier
+                || (!current.isInfinite() && current.getDuration() < LoneWalkerRules.BUFF_RENEW_BELOW_TICKS)) {
+            player.addStatusEffect(new StatusEffectInstance(effect, LoneWalkerRules.BUFF_TICKS, amplifier,
+                    false, false, true));
         }
     }
 
-    /** One shield layer swallows one death; the layer count is the only state. / 一层护盾吞掉一次死亡；层数就是全部状态。 */
-    private static @Nullable KillPlayer.KillResult absorbWithShield(
-            ServerPlayerEntity victim,
-            @Nullable ServerPlayerEntity killer,
-            Identifier deathReason
-    ) {
-        Integer layers = SHIELD_LAYERS.get(victim.getUuid());
-        if (layers == null || layers <= 0) {
-            return null;
-        }
-        if (!LoneWalkerRules.isLoneWalker(GameWorldComponent.KEY.get(victim.getWorld()).getRole(victim))) {
-            SHIELD_LAYERS.remove(victim.getUuid());
-            return null;
-        }
-        if (layers == 1) {
-            SHIELD_LAYERS.remove(victim.getUuid());
-        } else {
-            SHIELD_LAYERS.put(victim.getUuid(), layers - 1);
-        }
-        victim.playSound(net.minecraft.sound.SoundEvents.ITEM_SHIELD_BLOCK, 1.0F, 1.0F);
-        return KillPlayer.KillResult.cancel();
-    }
-
-    /** Drops every remaining layer; the timeout execution uses it so no shield can swallow the execution. */
-    /** 清空剩余层数；超时处决使用，确保没有任何护盾能吞掉这次处决。 */
-    public static void clearShield(ServerPlayerEntity player) {
-        SHIELD_LAYERS.remove(player.getUuid());
-    }
-
-    public static int shieldLayers(UUID playerUuid) {
-        return SHIELD_LAYERS.getOrDefault(playerUuid, 0);
-    }
-
-    /** Layers currently sitting on {@code player}, for the snapshot the round rewinds to. / 该玩家身上的护盾层数，供回溯快照使用。 */
-    public static int shieldLayersOf(ServerPlayerEntity player) {
-        return SHIELD_LAYERS.getOrDefault(player.getUuid(), 0);
-    }
-
-    /** Force the layer count, used when a snapshot is restored. / 强制设置护盾层数，回溯时用。 */
-    public static void setShieldLayers(ServerPlayerEntity player, int layers) {
-        if (layers <= 0) {
-            SHIELD_LAYERS.remove(player.getUuid());
-        } else {
-            SHIELD_LAYERS.put(player.getUuid(), layers);
-        }
-    }
-
-    /** Everyone the Lone Walker looks at is blood red. / 孤行者看到的每个人都呈血红色。 */
-    private static FactionInstinctPolicy.@Nullable InstinctResult bloodRedInstinct(
-            PlayerEntity viewer,
-            net.minecraft.entity.Entity target,
-            GameWorldComponent gameComponent
-    ) {
-        if (viewer == target || !(target instanceof PlayerEntity)) {
-            return null;
-        }
-        if (!LoneWalkerRules.isLoneWalker(gameComponent.getRole(viewer))) {
-            return null;
-        }
-        return FactionInstinctPolicy.InstinctResult.show(LoneWalkerRules.BLOOD_RED, false, INSTINCT_PRIORITY);
-    }
-
-    /** Wins when no other living player is left. / 场上再无其他存活玩家时获胜。 */
     /**
-     * StarRailExpress's {@code LooseEndRole.onKill} special effect, ported one to one: a crimson spore ring around the
-     * killer, a crit / soul-fire / smoke burst on the victim, and the three-layer stab-and-scream cue.
-     * 照搬 StarRailExpress {@code LooseEndRole.onKill} 的击杀特效：击杀者周围一圈猩红孢子，受害者处暴击火花/灵魂火/浓烟，
-     * 以及三层刀刺加尖叫的音效。
+     * The Lone Walker's instinct: while the instinct key is held, every other player who is not spectating shows in
+     * the Lone Walker's colour (owner: "小丑透视改为孤行者身份颜色的本能透视"). The keyed result needs no killer
+     * rights: Wathe shows a keyed event highlight to anyone who holds the key.
+     * 孤行者的本能：按住本能键时，其他每名非旁观玩家都以孤行者的身份颜色显示（所有者：“小丑透视改为孤行者身份颜色的本能透视”）。
+     * 需按键的结果不要求杀手权限：Wathe 对任何按住本能键的人显示需按键的事件高亮。
      */
-    private static void spawnKillEffect(ServerWorld world, ServerPlayerEntity victim) {
-        ServerPlayerEntity killer = null;
-        for (ServerPlayerEntity player : world.getPlayers()) {
-            if (LoneWalkerRules.isLoneWalker(GameWorldComponent.KEY.get(world).getRole(player))) {
-                killer = player;
-                break;
-            }
+    private static FactionInstinctPolicy.@Nullable InstinctResult instinct(PlayerEntity viewer, Entity target,
+                                                                         GameWorldComponent gameComponent) {
+        if (viewer == target || !(target instanceof PlayerEntity player)
+                || GameFunctions.isPlayerSpectatingOrCreative(player)
+                || !LoneWalkerRules.isLoneWalker(gameComponent.getRole(viewer))) {
+            return null;
         }
-        if (killer != null) {
-            var center = killer.getPos();
-            for (int i = 0; i < 20; i++) {
-                double angle = (Math.PI * 2 / 20) * i;
-                world.spawnParticles(net.minecraft.particle.ParticleTypes.CRIMSON_SPORE,
-                        center.x + Math.cos(angle) * 1.5, center.y + 1.5, center.z + Math.sin(angle) * 1.5,
-                        1, 0.1, 0.1, 0.1, 0.0);
-            }
-        }
-        var pos = victim.getPos();
-        world.spawnParticles(net.minecraft.particle.ParticleTypes.CRIT,
-                pos.x, pos.y + 1.0, pos.z, 15, 0.5, 0.5, 0.5, 0.3);
-        world.spawnParticles(net.minecraft.particle.ParticleTypes.SOUL_FIRE_FLAME,
-                pos.x, pos.y + 0.5, pos.z, 15, 0.4, 0.6, 0.4, 0.05);
-        world.spawnParticles(net.minecraft.particle.ParticleTypes.LARGE_SMOKE,
-                pos.x, pos.y + 0.8, pos.z, 10, 0.4, 0.4, 0.4, 0.02);
-        world.playSound(null, pos.x, pos.y, pos.z,
-                net.minecraft.sound.SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, net.minecraft.sound.SoundCategory.PLAYERS, 1.5F, 0.8F);
-        world.playSound(null, pos.x, pos.y, pos.z,
-                net.minecraft.sound.SoundEvents.BLOCK_CHAIN_HIT, net.minecraft.sound.SoundCategory.PLAYERS, 1.0F, 1.2F);
-        world.playSound(null, pos.x, pos.y, pos.z,
-                net.minecraft.sound.SoundEvents.ENTITY_GHAST_SCREAM, net.minecraft.sound.SoundCategory.PLAYERS, 0.6F, 0.7F);
+        return FactionInstinctPolicy.InstinctResult.show(LoneWalkerRules.COLOR, true, INSTINCT_PRIORITY);
     }
 
-    private static CheckWinCondition.@Nullable WinResult checkWin(
-            ServerWorld world,
-            GameWorldComponent gameComponent,
-            GameFunctions.WinStatus currentStatus
-    ) {
+    /**
+     * After a kill whose attacker is a Lone Walker (the death's attacker, {@code DeathCause}: a bleed-out is the kill
+     * of whoever wounded), StarRailExpress's {@code LooseEndRole.onKill} effect: a crimson spore ring around the Lone
+     * Walker, a crit / soul-fire / smoke burst on the victim, and the stab-and-scream cue.
+     * 攻击者为孤行者的击杀之后（死亡的攻击者，{@code DeathCause}：流血致死算作造成伤口者的击杀），播放 StarRailExpress
+     * {@code LooseEndRole.onKill} 的特效：孤行者周围一圈猩红孢子，受害者处暴击火花 / 灵魂火 / 浓烟，以及刀刺加尖叫的音效。
+     */
+    private static void afterKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason) {
+        ServerPlayerEntity attacker = DeathCause.of(victim, reason).attacker();
+        if (attacker == null) {
+            attacker = killer;
+        }
+        if (attacker == null || attacker == victim
+                || !LoneWalkerRules.isLoneWalker(GameWorldComponent.KEY.get(victim.getWorld()).getRole(attacker))) {
+            return;
+        }
+        ServerWorld world = victim.getServerWorld();
+        Vec3d center = attacker.getPos();
+        for (int i = 0; i < 20; i++) {
+            double angle = (Math.PI * 2 / 20) * i;
+            world.spawnParticles(ParticleTypes.CRIMSON_SPORE,
+                    center.x + Math.cos(angle) * 1.5, center.y + 1.5, center.z + Math.sin(angle) * 1.5,
+                    1, 0.1, 0.1, 0.1, 0.0);
+        }
+        Vec3d pos = victim.getPos();
+        world.spawnParticles(ParticleTypes.CRIT, pos.x, pos.y + 1.0, pos.z, 15, 0.5, 0.5, 0.5, 0.3);
+        world.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, pos.x, pos.y + 0.5, pos.z, 15, 0.4, 0.6, 0.4, 0.05);
+        world.spawnParticles(ParticleTypes.LARGE_SMOKE, pos.x, pos.y + 0.8, pos.z, 10, 0.4, 0.4, 0.4, 0.02);
+        world.playSound(null, pos.x, pos.y, pos.z,
+                SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, SoundCategory.PLAYERS, 1.5F, 0.8F);
+        world.playSound(null, pos.x, pos.y, pos.z,
+                SoundEvents.BLOCK_CHAIN_HIT, SoundCategory.PLAYERS, 1.0F, 1.2F);
+        world.playSound(null, pos.x, pos.y, pos.z,
+                SoundEvents.ENTITY_GHAST_SCREAM, SoundCategory.PLAYERS, 0.6F, 0.7F);
+    }
+
+    /**
+     * The Lone Walker's win (StarRailExpress): a living Lone Walker who is the only settlement-counted living player
+     * wins alone; while one is alive with anybody else counted, every other win is blocked (the round clock running
+     * out still ends the round: {@code TIME} is let through). A dead Lone Walker blocks nothing. Counted: playing and
+     * alive, not spectating, not excluded from settlement ({@code SettlementExclusions}), not a dormant Fiend, as the
+     * Murderous Witch's last-one-standing win counts.
+     * 孤行者的胜利（StarRailExpress）：存活的孤行者若是唯一计入结算的存活玩家，即独自获胜；只要有孤行者存活且还有其他计入的人，
+     * 其他一切胜利都被阻断（回合计时耗尽仍会结束本局：放行 {@code TIME}）。死去的孤行者什么都不阻断。计入的条件：在局中存活、
+     * 不是旁观者、未被结算排除（{@code SettlementExclusions}）、不是休眠魔人，与杀意魔女“最后一人”胜利的计数一致。
+     */
+    static CheckWinCondition.@Nullable WinResult checkWin(ServerWorld world, GameWorldComponent game,
+                                                          GameFunctions.WinStatus status) {
+        if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE || status == GameFunctions.WinStatus.TIME) {
+            return null;
+        }
         ServerPlayerEntity loneWalker = null;
         int othersAlive = 0;
         for (ServerPlayerEntity player : world.getPlayers()) {
-            if (!GameFunctions.isPlayerAliveAndSurvival(player)) {
+            if (!GameFunctions.isPlayerPlayingAndAlive(player) || player.isSpectator()) {
                 continue;
             }
-            if (LoneWalkerRules.isLoneWalker(gameComponent.getRole(player))) {
+            if (LoneWalkerRules.isLoneWalker(game.getRole(player))) {
                 loneWalker = player;
-            } else {
+            } else if (!SettlementExclusions.isExcluded(game, player.getUuid())
+                    && !FiendParticipation.isDormantFiend(player)) {
                 othersAlive++;
             }
         }
         if (loneWalker == null) {
             return null;
         }
-        if (othersAlive == 0) {
-            // Everyone else is down: the Lone Walker's own win condition is satisfied.
-            // 其余玩家全部倒下：孤行者自己的胜利条件达成。
-            return CheckWinCondition.WinResult.neutralWin(loneWalker);
-        }
-        // Still others standing: block every faction from ending the round, exactly what the requirement asks for.
-        // 还有其他玩家站着：阻止任何阵营结束本局，正是需求要的行为。
-        return CheckWinCondition.WinResult.block();
-    }
-
-    /** Readable snapshot of the role for replay and bookkeeping. / 供回放与簿记读取的身份快照。 */
-    public static boolean isLoneWalkerRole(@Nullable Role role) {
-        return LoneWalkerRules.isLoneWalker(role);
-    }
-
-    /** Keeps the compiler honest about the unused-import policy of this file. / 保持本文件未用导入策略的编译一致性。 */
-    private static void unused(@Nullable NbtCompound ignored, @Nullable Text ignoredText) {
+        return othersAlive == 0 ? CheckWinCondition.WinResult.neutralWin(loneWalker) : CheckWinCondition.WinResult.block();
     }
 }

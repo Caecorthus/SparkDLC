@@ -1,0 +1,95 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:magic_apprentice",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.magic_apprentice",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是好人，也是警察。你开局带着【见习法杖】和【平板电脑】，能用法杖放法术。"
+            },
+            {
+              "type": "section",
+              "text": "见习法杖",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "按住右键 0.3 秒再松开，就会放出选中的法术。放出以后，要等 12 秒才能再放。"
+            },
+            {
+              "type": "bullet",
+              "text": "法杖有魔力，最多 100 点，开局是满的。每过 30 秒回 15 点。魔力不够时放不出法术。"
+            },
+            {
+              "type": "bullet",
+              "text": "拿着法杖按技能一（默认按 G），可以换成下一个学会的法术。"
+            },
+            {
+              "type": "section",
+              "text": "开局就会的法术",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "火球术：用 5 点魔力，最远 20 格。打中的人会死。"
+            },
+            {
+              "type": "section",
+              "text": "在商店用金币学的法术",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "冰球术（50 金币）：用 5 点魔力，最远 40 格。打中的人 5 秒内会变得很慢，但不会受伤。"
+            },
+            {
+              "type": "bullet",
+              "text": "毒术（150 金币）：用 50 点魔力，最远 20 格，能穿过墙。打中的人会中毒，12 秒后死去。"
+            },
+            {
+              "type": "bullet",
+              "text": "击退气流（150 金币）：用 50 点魔力，最远 15 格。把你面前一片的人推开 4 格。"
+            },
+            {
+              "type": "bullet",
+              "text": "火焰域（250 金币）：用 75 点魔力，最远 12 格。在那里烧起一片火，烧 5 秒。站在火里的人会着火，烧满 5 秒就会死。"
+            },
+            {
+              "type": "bullet",
+              "text": "冰雪域（150 金币）：用 65 点魔力，最远 12 格。在那里铺一片冰雪，留 5 秒。走进去的人会变得很慢。"
+            },
+            {
+              "type": "section",
+              "text": "其他",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "火焰域和冰雪域会出现在你看着的人或地上。"
+            },
+            {
+              "type": "bullet",
+              "text": "做任务能得到金币，金币也会慢慢自己变多。"
+            },
+            {
+              "type": "bullet",
+              "text": "你死后，法杖会变成一把【左轮手枪】掉在地上。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#305DA2",
+      "order": 29
+    }
+  ]
+}

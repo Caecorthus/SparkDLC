@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc;
 
 import com.mojang.serialization.Codec;
+import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandState;
 import dev.caecorthus.sparkdlc.role.civilian.bear.helmet.RysTVisor;
 import dev.caecorthus.sparkdlc.role.civilian.bear.launcher.M32Cylinder;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverState;
@@ -115,6 +116,18 @@ public final class SparkDlcDataComponents {
     /** Wathe weapon variant issued by 双面怜人, including its transformed roles. / 双面怜人各身份的武器标记。 */
     public static final ComponentType<String> DUAL_FACED_WEAPON = register("dual_faced_weapon",
             ComponentType.<String>builder().codec(Codec.STRING).packetCodec(PacketCodecs.STRING));
+
+    /**
+     * Stable contract: the Apprentice Wand's mana, unlocked spells and selected spell. Persistent and synced, so the
+     * client HUD and the spell-switch prediction read it; the server's cast, regeneration, spell switch and shop unlock
+     * write it. It lives on the item so any holder can cast (items are never bound to a role).
+     * 稳定契约：见习法杖的魔力、已解锁法术与选中法术。持久化并同步，客户端 HUD 与法术切换预测读取它；服务端的施法、回复、
+     * 切换与商店解锁写入它。状态存放在物品上，因此任何持有者都能施法（物品永远不绑定角色）。
+     */
+    public static final ComponentType<ApprenticeWandState> APPRENTICE_WAND = register("apprentice_wand",
+            ComponentType.<ApprenticeWandState>builder()
+                    .codec(ApprenticeWandState.CODEC)
+                    .packetCodec(ApprenticeWandState.PACKET_CODEC));
 
     private SparkDlcDataComponents() {
     }

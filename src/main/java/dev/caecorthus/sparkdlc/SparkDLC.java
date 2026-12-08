@@ -366,6 +366,11 @@ public final class SparkDLC implements ModInitializer {
         // after PR #21, so every earlier listener keeps its place. / 双选模式（PR #7）：模式本身、选择数据包与被放弃抉择的
         // 清理。追加在 PR #21 之后，所有更早的监听器位置不变。
         dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectService.register();
+        // The Apprentice Wand (an item of no role, 2026-12-08): its replay line, its fields' world tick and round
+        // cleanup, and the revolver it leaves on its holder's death or live-round disconnect. Appended after the
+        // dual-select mode, so every earlier listener keeps its place. / 见习法杖（不属于任何职业的物品，2026-12-08）：
+        // 回放文本、领域的世界刻与回合清理，以及持有者死亡或对局中断线时留下的左轮。追加在双选模式之后，所有更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandService.register();
         ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(
                 (message, sender, params) -> mayUseTextChat(sender)
         );

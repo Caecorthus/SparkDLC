@@ -126,6 +126,20 @@ public final class SparkDlcDeathReasons {
      * （原模式下铅笔从不击杀）。由 {@code role/killer/natsume/NatsumeMischiefPencilEntity} 发出。
      */
     public static final Identifier MISCHIEF_PENCIL = SparkDLC.id("mischief_pencil");
+    /**
+     * The Apprentice Wand's Fireball hit a player (owner 2026-12-08: "命中玩家会使玩家死亡"). One non-forced outright
+     * attack in both damage modes, credited to the caster; issued by {@code item/apprenticewand/ApprenticeWandCasting}.
+     * 见习法杖的火球术命中玩家（所有者 2026-12-08：“命中玩家会使玩家死亡”）。两种伤害模式下都是一次非强制的直接击杀攻击，记在施法者
+     * 名下；由 {@code item/apprenticewand/ApprenticeWandCasting} 发出。
+     */
+    public static final Identifier APPRENTICE_FIREBALL = SparkDLC.id("apprentice_fireball");
+    /**
+     * A player burned 5 s in an Apprentice Wand Fire field. One non-forced outright attack, credited to the caster only
+     * while the caster is online, playing and alive; issued by {@code item/apprenticewand/ApprenticeWandFields}.
+     * 玩家在见习法杖的火焰域中燃烧满 5 秒。一次非强制的直接击杀攻击，只在施法者在线、在局且存活时记在其名下；由
+     * {@code item/apprenticewand/ApprenticeWandFields} 发出。
+     */
+    public static final Identifier APPRENTICE_FIRE_FIELD = SparkDLC.id("apprentice_fire_field");
 
     private SparkDlcDeathReasons() {
     }

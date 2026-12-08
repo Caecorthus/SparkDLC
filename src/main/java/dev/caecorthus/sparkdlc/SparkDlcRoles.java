@@ -49,6 +49,7 @@ public final class SparkDlcRoles {
     public static final Identifier BEWITCHED_ID = SparkDlcRoleRegistry.BEWITCHED_ID;
     public static final Identifier USEC_ID = SparkDlcRoleRegistry.USEC_ID;
     public static final Identifier KNIGHT_ID = SparkDlcRoleRegistry.KNIGHT_ID;
+    public static final Identifier MAGIC_APPRENTICE_ID = SparkDlcRoleRegistry.MAGIC_APPRENTICE_ID;
     public static final Identifier FERRYMAN_ID = SparkDlcRoleRegistry.FERRYMAN_ID;
     public static final Identifier LOST_SOUL_ID = SparkDlcRoleRegistry.LOST_SOUL_ID;
 
@@ -252,6 +253,10 @@ public final class SparkDlcRoles {
 
     public static Role savior() {
         return SparkDlcRoleRegistry.savior();
+    }
+
+    public static Role magicApprentice() {
+        return SparkDlcRoleRegistry.magicApprentice();
     }
 
     public static Role recruit() {

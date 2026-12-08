@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalItem;
 import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
 import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
 import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
+import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
 import dev.caecorthus.sparkdlc.item.AromaOrbItem;
 import dev.caecorthus.sparkdlc.item.BanditAmmoItem;
 import dev.caecorthus.sparkdlc.item.BanditAttachmentItem;
@@ -992,6 +993,8 @@ public final class SparkDlcItems {
     public static final Identifier NOOSE_ID = NooseRules.ITEM_ID;
     /** 夏目安安's Mischief pencil (捣蛋鬼). / 夏目安安的捣蛋鬼。 */
     public static final Identifier MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
+    /** The Magic Apprentice's wand (owner 2026-12-08). / 魔法学徒的见习法杖（所有者 2026-12-08）。 */
+    public static final Identifier APPRENTICE_WAND_ID = SparkDLC.id("apprentice_wand");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1106,6 +1109,7 @@ public final class SparkDlcItems {
     private static Item noose;
     private static Item kokoSplitScreen;
     private static Item mischiefPencil;
+    private static Item apprenticeWand;
 
     private static boolean roleItemsRegistered;
 
@@ -1706,6 +1710,14 @@ public final class SparkDlcItems {
                 MISCHIEF_PENCIL_ID,
                 new NatsumeMischiefPencilItem(NatsumeMischiefPencilItem.createSettings())
         );
+        // The Magic Apprentice's wand (owner 2026-12-08), appended after the Mischief pencil so earlier raw ids keep their
+        // order. A starter item of the role; any holder can cast with it.
+        // 魔法学徒的见习法杖（所有者 2026-12-08），追加在捣蛋鬼之后，保持既有 id 顺序不变。职业开局物品；任何持有者都能用它施法。
+        apprenticeWand = Registry.register(
+                Registries.ITEM,
+                APPRENTICE_WAND_ID,
+                new ApprenticeWandItem(ApprenticeWandItem.createSettings())
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1744,6 +1756,13 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return mischiefPencil;
+    }
+
+    public static Item apprenticeWand() {
+        if (apprenticeWand == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return apprenticeWand;
     }
 
     public static Item ceremonialSword() {

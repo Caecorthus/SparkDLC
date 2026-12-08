@@ -23,6 +23,7 @@ import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeRules;
 import dev.caecorthus.sparkdlc.role.civilian.judge.PoliceSlotAssignmentService;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerRules;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
+import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
 import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerRules;
@@ -136,6 +137,7 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier USEC_ID = UsecRules.ROLE_ID;
     public static final Identifier KNIGHT_ID = KnightRules.ROLE_ID;
     public static final Identifier SAVIOR_ID = SaviorRules.ROLE_ID;
+    public static final Identifier MAGIC_APPRENTICE_ID = MagicApprenticeRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
     public static final Identifier RECRUIT_ID = RecruitRules.ROLE_ID;
@@ -201,6 +203,7 @@ public final class SparkDlcRoleRegistry {
     private static Role usec;
     private static Role knight;
     private static Role savior;
+    private static Role magicApprentice;
     private static Role ferryman;
     private static Role lostSoul;
     private static Role recruit;
@@ -271,6 +274,10 @@ public final class SparkDlcRoleRegistry {
         // cop slots come from PoliceSlotAssignmentService.
         // 与其他义警变体相同的警察分类（警察词条、平板）；警位由 PoliceSlotAssignmentService 分配。
         PoliceRoles.register(SAVIOR_ID);
+        // Police classification, like the other Vigilante variants (police traits, tablet); cop slots come from
+        // PoliceSlotAssignmentService.
+        // 与其他义警变体相同的警察分类（警察词条、平板）；警位由 PoliceSlotAssignmentService 分配。
+        PoliceRoles.register(MAGIC_APPRENTICE_ID);
         PoliceRoles.register(BLACK_RAVEN_ID);
         // Plan v2 §3.3: the Black Raven never counts as alive in the settlement counts of other features either.
         // 计划 v2 §3.3：黑羽鸦在其他功能的结算计数中同样不算存活。
@@ -516,6 +523,11 @@ public final class SparkDlcRoleRegistry {
     public static Role savior() {
         ensureRegistered();
         return savior;
+    }
+
+    public static Role magicApprentice() {
+        ensureRegistered();
+        return magicApprentice;
     }
 
     public static Role ferryman() {
@@ -990,6 +1002,22 @@ public final class SparkDlcRoleRegistry {
         // 与义警等同的警察变体；开局装备与恒满理智位于 roles/civilian/savior。
         savior = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SAVIOR_ID, FactionIds.CIVILIAN)
                 .color(SaviorRules.ROLE_COLOR)
+                .moodType(Role.MoodType.REAL)
+                .maxSprintTime(GameConstants.getInTicks(0, 10))
+                .canSeeTime(false)
+                .nativeWatheFaction(Faction.CIVILIAN)
+                .build());
+        // The Magic Apprentice (owner 2026-12-08, a StarRailExpress crossover): registered right after the Savior and
+        // before the Stowaway, the Recruit and the Insider (nothing may follow the Insider). The Savior's civilian police
+        // profile with no appearance condition, so it is drawn only through the shared Vigilante slots. Never a
+        // Witch-skill role: kept out of isRegisteredSkillRole. Starter wand, coins and spell shop live in
+        // roles/civilian/magicapprentice.
+        // 魔法学徒（所有者 2026-12-08，StarRailExpress 联动）：紧随救世主注册，在偷渡客、新兵与内应之前（内应之后不得再注册）。
+        // 与救世主相同的平民警察参数且无出现条件，只通过共享义警警位抽取。不是魔女技能职业：不加入 isRegisteredSkillRole。
+        // 开局法杖、金币与法术商店位于 roles/civilian/magicapprentice。
+        magicApprentice = SparkFactionApi.registerRole(FactionRoleDefinition.builder(MAGIC_APPRENTICE_ID,
+                        FactionIds.CIVILIAN)
+                .color(MagicApprenticeRules.ROLE_COLOR)
                 .moodType(Role.MoodType.REAL)
                 .maxSprintTime(GameConstants.getInTicks(0, 10))
                 .canSeeTime(false)
@@ -1514,6 +1542,10 @@ public final class SparkDlcRoleRegistry {
                 // 救世主（PR #200）排在警察段末尾；NoellesRoles 发送的是职业标识符，此顺序仅影响展示（其面板条目本就隐藏），
                 // 晋升身份仍位于末尾。
                 savior,
+                // The Magic Apprentice (2026-12-08) follows the Savior at the end of the police block; NoellesRoles
+                // sends role identifiers, so this order is presentation only. / 魔法学徒（2026-12-08）紧随救世主、
+                // 位于警察段末尾；NoellesRoles 发送的是职业标识符，此顺序仅影响展示。
+                magicApprentice,
                 fiend,
                 insider,
                 // 狮身豪 (2026-11-17) follows its Team Jiahao partner, the Insider. / 狮身豪（2026-11-17）紧随嘉豪阵营同伴内应。

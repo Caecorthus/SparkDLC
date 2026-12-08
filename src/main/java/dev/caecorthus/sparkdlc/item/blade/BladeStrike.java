@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.health.VanillaHit;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
@@ -113,8 +114,11 @@ public final class BladeStrike {
     public enum StabGate {
         /**
          * The mechanic does not govern the stab: it would not land on the pool (health mode off, a victim outside the
-         * round, a stand-in). Nothing was touched; the stab is what it always was.
-         * 机制不管辖这一刺：它不会落在血量池上（血量模式关闭、受害者不在对局中、替身）。没有改动任何状态；这一刺与以往相同。
+         * round, a stand-in), or the mechanic does not exist for the striker (health mode off for the striker while a
+         * coverage rule puts the victim on the pool, {@code health.BodyPoolCoverage}). Nothing was touched; the stab
+         * is what it always was.
+         * 机制不管辖这一刺：它不会落在血量池上（血量模式关闭、受害者不在对局中、替身），或刀刃机制对出手者不存在（血量模式对出手者
+         * 关闭，而覆盖规则把受害者放上了血量池，{@code health.BodyPoolCoverage}）。没有改动任何状态；这一刺与以往相同。
          */
         UNGOVERNED,
         /** The mechanic accepted the stab and took it ({@link #accepts}). / 机制接受了这一刺并占用了它（{@link #accepts}）。 */
@@ -224,7 +228,12 @@ public final class BladeStrike {
      */
     public static StabGate gate(ServerPlayerEntity attacker, ServerPlayerEntity victim, BladeProfile profile,
                                 boolean throughStandIn, Hand hand) {
-        if (throughStandIn || !Attacks.landsOnPool(victim, attacker, profile.deathReason())) {
+        // A holder for whom the mechanic does not exist (health mode off for them: a classic round whose victim a
+        // coverage rule alone puts on the pool) stabs as in classic mode; the stab still lands on the victim's pool.
+        // 刀刃机制对其不存在的持有者（血量模式对其关闭：只有受害者被覆盖规则放上血量池的原模式对局）照原模式刺出；这一刺
+        // 仍落在受害者的血量池上。
+        if (throughStandIn || !Attacks.landsOnPool(victim, attacker, profile.deathReason())
+                || !BodyPoolCoverage.healthModeFor(attacker)) {
             return StabGate.UNGOVERNED;
         }
         return accepts(attacker, profile, hand) ? StabGate.TAKEN : StabGate.REFUSED;

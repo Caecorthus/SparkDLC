@@ -93,13 +93,13 @@ public final class BodyHealthGameTest implements FabricGameTest {
     }
 
     /**
-     * A player's maximum per part starts at the base, is lowered within {@code 1..base} by {@code setMaxHealth} (health
-     * follows it down, never up), bounds {@code setHealth} and {@code heal} ({@code heal} returns what it added and
+     * A player's maximum per part starts at the base, is set within {@code 1..base × MAX_SCALE} by {@code setMaxHealth}
+     * (health follows it down, never up), bounds {@code setHealth} and {@code heal} ({@code heal} returns what it added and
      * does not refuse a destroyed part), comes back by {@code restoreMaxHealth} (health not raised) and by
      * {@code restoreAll} (health filled). The save writes a {@code Max} key only for a maximum below its base and a
      * health key only for a health below its maximum; a save without {@code Max} keys reads every maximum as the base.
      * The sync packet carries the nine healths first and the nine maxima after them.
-     * 玩家每个部位的上限初始为基础上限，{@code setMaxHealth} 在 {@code 1..基础上限} 内降低它（血量随之向下、从不向上），它约束
+     * 玩家每个部位的上限初始为基础上限，{@code setMaxHealth} 在 {@code 1..基础上限 × MAX_SCALE} 内设置它（血量随之向下、从不向上），它约束
      * {@code setHealth} 与 {@code heal}（{@code heal} 返回实际增加量，且不拒绝已打废的部位），{@code restoreMaxHealth} 恢复上限
      * （不提高血量），{@code restoreAll} 恢复上限并补满血量。存档只为低于基础上限的上限写 {@code Max} 键、只为低于上限的血量写
      * 血量键；没有 {@code Max} 键的存档把每个上限都读作基础上限。同步包先写九个血量，再写九个上限。
@@ -125,9 +125,10 @@ public final class BodyHealthGameTest implements FabricGameTest {
         body.setMaxHealth(BodyPart.LEFT_ARM, 0);
         check(body.maxHealth(BodyPart.LEFT_ARM) == 1 && body.health(BodyPart.LEFT_ARM) == 1,
                 "a maximum is never below 1: " + body.maxHealth(BodyPart.LEFT_ARM));
-        body.setMaxHealth(BodyPart.LEFT_ARM, 999);
-        check(body.maxHealth(BodyPart.LEFT_ARM) == 60 && body.health(BodyPart.LEFT_ARM) == 1,
-                "a maximum is never above the base, and raising it does not heal");
+        body.setMaxHealth(BodyPart.LEFT_ARM, 9999);
+        check(body.maxHealth(BodyPart.LEFT_ARM) == 60 * BodyHealthRules.MAX_SCALE && body.health(BodyPart.LEFT_ARM) == 1,
+                "a maximum is never above base x MAX_SCALE, and raising it does not heal");
+        body.setMaxHealth(BodyPart.LEFT_ARM, 60);
         check(body.heal(BodyPart.LEFT_ARM, 100) == 59 && body.health(BodyPart.LEFT_ARM) == 60,
                 "a heal stops at the maximum and returns what it added");
         check(body.heal(BodyPart.LEFT_ARM, 5) == 0 && body.heal(BodyPart.HEAD, 5) == 0, "a full part heals nothing");
@@ -191,11 +192,11 @@ public final class BodyHealthGameTest implements FabricGameTest {
         NbtCompound outOfRange = new NbtCompound();
         outOfRange.putInt("MaxHead", 0);
         outOfRange.putInt("Head", 999);
-        outOfRange.putInt("MaxChest", 999);
+        outOfRange.putInt("MaxChest", 9999);
         body.readFromNbt(outOfRange, registries);
         check(body.maxHealth(BodyPart.HEAD) == 1 && body.health(BodyPart.HEAD) == 1
-                && body.maxHealth(BodyPart.CHEST) == 85 && body.health(BodyPart.CHEST) == 85,
-                "saved maxima are clamped to 1..base and the health to the maximum");
+                && body.maxHealth(BodyPart.CHEST) == 850 && body.health(BodyPart.CHEST) == 85,
+                "saved maxima are clamped to 1..base x MAX_SCALE and the health to the maximum");
         body.restoreAll();
         context.complete();
     }
@@ -248,7 +249,7 @@ public final class BodyHealthGameTest implements FabricGameTest {
                 && BodyDamageRules.fromVanilla(0.0F, 450) == 0 && BodyDamageRules.fromVanilla(1000.0F) == 480,
                 "vanilla damage is capped at the player's whole pool");
 
-        check(BodyHealthRules.clampMax(BodyPart.LEFT_ARM, 0) == 1 && BodyHealthRules.clampMax(BodyPart.LEFT_ARM, 999) == 60
+        check(BodyHealthRules.clampMax(BodyPart.LEFT_ARM, 0) == 1 && BodyHealthRules.clampMax(BodyPart.LEFT_ARM, 9999) == 600
                 && BodyHealthRules.clamp(BodyPart.LEFT_ARM, 61) == 60 && BodyHealthRules.clampTo(30, 61) == 30
                 && BodyHealthRules.isInRange(BodyPart.LEFT_ARM, 60) && !BodyHealthRules.isWithin(30, 31),
                 "the clamps: base maximum by part, current maximum by value");
@@ -266,13 +267,14 @@ public final class BodyHealthGameTest implements FabricGameTest {
      * change it, and a save without the key reads as off, as a fresh server switch and a client copy start; an on
      * saved below {@code Version} 2 (none, or 1 from while the default was on) also reads as off, one saved with
      * {@code Version} 2 stays on.
-     * {@code set} checks the part and the part's own range before it resolves the selector, 0 for a vital part (head,
-     * chest) included: a lethal pool on a living player is no value to set; with nobody online a valid {@code set} or
+     * {@code set} checks the part and the highest range a part may have ({@code base × MAX_SCALE}) before it resolves
+     * the selector, 0 for a vital part (head, chest) included (each target's own maximum is checked after): a lethal pool on a living player is no value to set; with nobody online a valid {@code set} or
      * {@code reset} stops at the empty selector.
      * 开关经由世界读取与经由服务器计分板读取的结果一致，{@code on} / {@code off} 会修改它，没有该键的存档按关闭读取，
      * 与全新服务端开关及客户端副本的初始值一致；{@code Version} 低于 2（没有该键，或默认开启期间写下的 1）时保存的开启
      * 也按关闭读取，以 {@code Version} 2 保存的开启保持开启。
-     * {@code set} 在解析选择器之前先校验部位以及该部位自身的范围，包括要害部位（头部、胸部）不得为 0：存活玩家的致死血量池不是
+     * {@code set} 在解析选择器之前先校验部位以及部位可能拥有的最高范围（{@code 基础上限 × MAX_SCALE}），包括要害部位（头部、
+     * 胸部）不得为 0（之后再校验每个目标自己的上限）：存活玩家的致死血量池不是
      * 可以设置的值；没有玩家在线时，合法的 {@code set} 或 {@code reset} 会停在空选择器上。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -326,6 +328,7 @@ public final class BodyHealthGameTest implements FabricGameTest {
 
         for (String command : List.of(
                 "sparkdlc:healthMode set @a head 1", "sparkdlc:healthMode set @a head 35",
+                "sparkdlc:healthMode set @a head 36", "sparkdlc:healthMode set @a head 350",
                 "sparkdlc:healthMode set @a chest 1", "sparkdlc:healthMode set @a chest 85",
                 "sparkdlc:healthMode set @a abdomen 0", "sparkdlc:healthMode set @a abdomen 70",
                 "sparkdlc:healthMode set @a left_leg 0",
@@ -339,8 +342,8 @@ public final class BodyHealthGameTest implements FabricGameTest {
             }
         }
         for (String command : List.of(
-                "sparkdlc:healthMode set @a head 36", "sparkdlc:healthMode set @a chest 86",
-                "sparkdlc:healthMode set @a left_arm 61", "sparkdlc:healthMode set @a head -1",
+                "sparkdlc:healthMode set @a head 351", "sparkdlc:healthMode set @a chest 851",
+                "sparkdlc:healthMode set @a left_arm 601", "sparkdlc:healthMode set @a head -1",
                 "sparkdlc:healthMode set @a head 0", "sparkdlc:healthMode set @a chest 0",
                 "sparkdlc:healthMode set @a nose 1", "sparkdlc:healthMode set @a HEAD 1")) {
             CommandSyntaxException failure = failureOf(dispatcher, command, source);

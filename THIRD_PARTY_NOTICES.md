@@ -151,6 +151,51 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress area grenades
+
+The Slime Grenade (粘液弹) and the Incendiary Grenade (燃烧弹), with their item textures and item models, were
+adapted or copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress)
+at commit `018097da624ab5f1e1f5511d259eb7cdb501aacd`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeItem.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/SlimeGrenadeItem.java` and
+  `src/main/java/org/agmas/noellesroles/content/item/IncendiaryGrenadeItem.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeEntity.java`, from
+  `src/main/java/org/agmas/noellesroles/content/entity/SlimeGrenadeEntity.java` and
+  `src/main/java/org/agmas/noellesroles/content/entity/IncendiaryGrenadeEntity.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeAreas.java`,
+  `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeEffects.java`,
+  `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeKind.java` and
+  `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeRules.java`, from
+  `src/main/java/org/agmas/noellesroles/content/entity/ServerGrenadeAreaManager.java` and the files above
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/slime_grenade.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/slime_grenade.png`
+- `src/main/resources/assets/sparkdlc/textures/item/incendiary_grenade.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/incendiary_grenade.png`
+
+The following files are copied item models with the namespace changed:
+
+- `src/main/resources/assets/sparkdlc/models/item/slime_grenade.json`, from
+  `src/main/resources/assets/noellesroles/models/item/slime_grenade.json`
+- `src/main/resources/assets/sparkdlc/models/item/incendiary_grenade.json`, from
+  `src/main/resources/assets/noellesroles/models/item/incendiary_grenade.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make both items
+work for whoever holds them, ask SparkDLC's faction core about every player an area would touch instead of
+a role check, never touch the thrower with his own area, route the incendiary's burn through SparkDLC's
+attack protocol (a kill after 2 s in classic mode, whole-body burns in health mode), replace the jump
+effect with a `generic.jump_strength` modifier, pause the areas while the world's ticks are frozen, and
+use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Maid Sakuya
 
 The Maid Sakuya role (its numbers, starter revolver, starting coins, shop rows, time-stop skill and cooldown line)
@@ -171,6 +216,49 @@ SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabri
 shared Vigilante slots, sell the shop items at the owner's prices (Throwing Knife 150, 十四夜 250), keep the
 cooldown in a SparkDLC component behind the mod's forced-cooldown machinery, call the time stop through SparkDLC's
 own `timestop.api.TimeStops` contract, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Rival Blades
+
+The Rival Blades role (对立双刃: the duel of two rivals, its numbers, the longblade's combo, block, blade clash,
+dodge and heavy strike, the shields, the time unlocks, the combat item grants, the out-of-combat drain, 「角争」 and
+the winner's faction choice) and the Rival Longblade were adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`018097da624ab5f1e1f5511d259eb7cdb501aacd`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/`, primarily from
+  `src/main/java/org/agmas/noellesroles/game/roles/neutral/rival_blades/` and
+  `src/main/java/org/agmas/noellesroles/role_data/neutral/RivalBladesRoleData.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/rivallongblade/`, from
+  `src/main/java/org/agmas/noellesroles/content/item/RivalLongbladeItem.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/neutral/rivalblades/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/neutral/rivalblades/` (outlines, cloak, HUD, intro
+  camera path, combat and victory effects, faction screen, duel music), from
+  `src/main/java/org/agmas/noellesroles/game/roles/neutral/rival_blades/client/`,
+  `src/main/java/org/agmas/noellesroles/game/roles/neutral/rival_blades/RivalBladeFx.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/rival_blades/` (cape and camera shake)
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/rival_longblade.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/rival_longblade.png`
+- `src/main/resources/assets/sparkdlc/sounds/rival_blades/sword_parry_1.ogg` and `sword_parry_2.ogg`, from
+  `src/main/resources/assets/noellesroles/sounds/sword_parry_1.ogg` and `sword_parry_2.ogg`
+
+The following file is a copied item model with the namespace changed:
+
+- `src/main/resources/assets/sparkdlc/models/item/rival_longblade.json`, from
+  `src/main/resources/assets/noellesroles/models/item/rival_longblade.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, hold the duel on the train
+instead of in a generated arena, keep the duellists' health in SparkDLC's body-part pool instead of a virtual health
+bar, make the Rival Longblade work for whoever holds it (its duel moves land only between the two duellists of a
+pair), and use SparkDLC identifiers.
 
 The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.

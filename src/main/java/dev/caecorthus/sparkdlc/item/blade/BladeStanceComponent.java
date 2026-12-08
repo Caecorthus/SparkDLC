@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.item.blade;
 
+import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import net.minecraft.entity.player.ItemCooldownManager;
 import net.minecraft.entity.player.PlayerEntity;
@@ -234,7 +234,7 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
      */
     private void leaveCooldown(@Nullable BladeProfile profile, ItemStack blade, int stabsTaken) {
         if (!(player instanceof ServerPlayerEntity holder) || profile == null || blade.isEmpty()
-                || !HealthModeComponent.isEnabled(holder.getWorld()) || !profile.mayWield(holder)) {
+                || !BodyPoolCoverage.healthModeFor(holder) || !profile.mayWield(holder)) {
             return;
         }
         Item item = blade.getItem();
@@ -371,7 +371,7 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
         // 架势属于它的那只手，而不是某一个物品堆：换手把刀移到另一只手会结束它；副手架势期间主手拿起一把刀同样会结束它
         // （主手优先，BladeStance.bladeHand）。
         return BladeRules.keepsStance(
-                HealthModeComponent.isEnabled(holder.getWorld()),
+                BodyPoolCoverage.healthModeFor(holder),
                 raised != null && raised.mayWield(holder),
                 raised != null && raised.matches(held) && BladeStance.bladeHand(holder) == hand,
                 hand == Hand.OFF_HAND || holder.getInventory().selectedSlot == slot,

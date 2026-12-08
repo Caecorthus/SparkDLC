@@ -43,6 +43,8 @@ public enum ProphetDeathCauseGroup {
             // 夏目安安's Mischief pencil (2026-12-04): a pencil stab, grouped with the blades.
             // 夏目安安的捣蛋鬼（2026-12-04）：铅笔的一刺，与利刃同组。
             entry("sparkdlc:mischief_pencil", BLADE),
+            // The Rival Blades longblade (2026-12-08). / 对立双刃的长刀（2026-12-08）。
+            entry("sparkdlc:rival_longblade", BLADE),
             entry("wathe:gun_shot", GUNSHOT),
             entry("wathe:gun_shot_backfire", GUNSHOT),
             entry("sparkdlc:savior_pistol_kill", GUNSHOT),
@@ -66,6 +68,9 @@ public enum ProphetDeathCauseGroup {
             // 药炮手 TR 炮弹与炮筒尾焰；药炮手为责任人（所有者 2026-10-03）。
             entry("sparkdlc:potion_shell", EXPLOSION),
             entry("sparkdlc:potion_backblast", EXPLOSION),
+            // The Incendiary Grenade (2026-12-08): a thrown grenade, grouped with Wathe's grenade.
+            // 燃烧弹（2026-12-08）：投掷的手雷，与 Wathe 手雷同组。
+            entry("sparkdlc:incendiary_grenade", EXPLOSION),
             entry("wathe:poison", POISON),
             entry("sparkdlc:tofana_elixir", POISON),
             entry("wathe:fell_out_of_train", ACCIDENT),
@@ -107,6 +112,9 @@ public enum ProphetDeathCauseGroup {
             entry("noellesroles:commander_suicide", PENALTY),
             entry("noellesroles:bodyguard_sacrifice", PENALTY),
             entry("sparkdlc:self_realization", PENALTY),
+            // Rival Blades out-of-combat drain (2026-12-08): the duel's own rule kills a duellist who stops fighting.
+            // 对立双刃脱战惩罚（2026-12-08）：决斗自身规则处死停止战斗的决斗者。
+            entry("sparkdlc:rival_out_of_combat", PENALTY),
             // Knight rule deaths (self-execution, lost duel, pushing a good player off) are penalties like Wathe's
             // shot_innocent.
             // 骑士规则死亡（自裁、决斗失败、推好人下车）与 Wathe 的 shot_innocent 一样属于惩罚。

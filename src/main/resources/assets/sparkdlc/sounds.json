@@ -927,6 +927,18 @@
       }
     ]
   },
+  "rival_blades.sword_parry_1": {
+    "subtitle": "subtitles.sparkdlc.rival_blades.sword_parry_1",
+    "sounds": [
+      "sparkdlc:rival_blades/sword_parry_1"
+    ]
+  },
+  "rival_blades.sword_parry_2": {
+    "subtitle": "subtitles.sparkdlc.rival_blades.sword_parry_2",
+    "sounds": [
+        "sparkdlc:rival_blades/sword_parry_2"
+    ]
+  },
   "music.lone_walker": {
     "subtitle": "subtitles.sparkdlc.music.lone_walker",
     "sounds": [

@@ -154,6 +154,7 @@ import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
 import dev.caecorthus.sparkdlc.client.sabotage.SabotageClient;
 import dev.caecorthus.sparkdlc.client.sabotage.linesight.BlackoutLineSightWiring;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
+import dev.caecorthus.sparkdlc.client.role.neutral.rivalblades.RivalBladesSkillKeys;
 import dev.caecorthus.sparkdlc.client.tablet.TabletChatNotifier;
 import dev.caecorthus.sparkdlc.client.tablet.TabletClientHighlights;
 import dev.caecorthus.sparkdlc.client.tablet.TabletHeldHud;
@@ -758,6 +759,11 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 女仆长咲夜时停行（2026-12-08，职业自有 HUD），在本步骤中追加在见习法杖之后，所有更早的客户端监听器位置不变；请求本身
         // 走共享技能键。
         MaidSakuyaClientModule.init();
+        // Rival Blades presentation (2026-12-08: outlines, cloak, HUD, intro, effects, music), appended last in this
+        // step after Maid Sakuya, so every earlier client listener keeps its place.
+        // 对立双刃表现层（2026-12-08：描边、披风、HUD、开场、特效、音乐），在本步骤中追加在女仆长咲夜之后，所有更早的客户端监听器
+        // 位置不变。
+        dev.caecorthus.sparkdlc.client.role.neutral.rivalblades.RivalBladesClient.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -834,6 +840,8 @@ public final class SparkDLCClient implements ClientModInitializer {
      * 本模组自有职业的 tick 结束监听器。它同时负责共享技能键：一次按下交给第一个认领它的分支，因此分支顺序就是职业之间的优先级。
      */
     private static void registerSharedAbilityKey() {
+        // Role Skill 2 of the Rival Blades (its G key is the duel branch below). / 对立双刃的职业技能 2（其 G 键见下方决斗分支）。
+        RivalBladesSkillKeys.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             TarotDivinationClientState.tick(client);
             JudgeClientModule.tick(client);
@@ -869,6 +877,10 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // 最先判定：任一决斗者的按下无效（任何职业，所有者 2026-10-30；服务端也会丢弃其 G 键技能包），
                     // 骑士的按下打开决斗目标面板。
                     KnightDuelClient.onAbilityKey(client);
+                } else if (RivalBladesSkillKeys.ownsAbilityKey(client.player)) {
+                    // By the duel row, not the role: a duellist dodges, a winner (a Killer now included) uses 「角争」.
+                    // 按决斗行而非职业：决斗者闪避，胜者（包括已成为杀手者）使用「角争」。
+                    RivalBladesSkillKeys.onAbilityKey(client.player);
                 } else if (role != null && role.identifier().equals(dev.caecorthus.sparkdlc.SparkDlcRoles.MAGICIAN_ID)) {
                     // Real role only; the server re-checks the role and every skill lock before advancing the stage.
                     // Key-repeat presses while the key stays held are dropped (one stage step per physical press).
@@ -1320,6 +1332,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 包芯静力绳：飞行中的投出放置器；放置后为插下的装置、钢芯与绳索。
         EntityRendererRegistry.register(SparkDlcEntities.staticRope(),
                 dev.caecorthus.sparkdlc.client.item.staticrope.StaticRopeEntityRenderer::new);
+        // The thrown Slime and Incendiary Grenades render their item stack like vanilla thrown items.
+        // 投出的粘液弹与燃烧弹像原版投掷物一样渲染其物品。
+        EntityRendererRegistry.register(SparkDlcEntities.slimeGrenade(), FlyingItemEntityRenderer::new);
+        EntityRendererRegistry.register(SparkDlcEntities.incendiaryGrenade(), FlyingItemEntityRenderer::new);
     }
 
     private static void registerGrandWitchCeremonialSwordBgm() {

@@ -425,6 +425,8 @@
     "role.neutral.fiend.VentHatchBlockFiendCooldownMixin",
     "role.neutral.stowaway.GameFunctionsStowawaySettlementMixin",
     "role.neutral.stowaway.GameRoundEndComponentStowawayWinnerMixin",
+    "role.neutral.rivalblades.GameRoundEndComponentRivalBladesWinnerMixin",
+    "role.neutral.rivalblades.RivalDuelDoorPassingMixin",
     "role.neutral.stowaway.MurderGameModeStowawayWinScopeMixin",
     "role.neutral.stowaway.GameFunctionsStowawayShieldMixin",
     "role.neutral.stowaway.NoellesStowawayTargetingMixin",
@@ -624,7 +626,10 @@
     "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin",
     "item.throwingknife.ServerPlayNetworkHandlerThrowingKnifeDropMixin",
     "timestop.TimeStopNetworkHandlerMixin",
-    "timestop.TimeStopPayloadGuardMixin"
+    "timestop.TimeStopPayloadGuardMixin",
+    "role.neutral.rivalblades.RivalDuelTrackingMixin",
+    "item.rivallongblade.PlayerEntityRivalLongbladeDropMixin",
+    "item.rivallongblade.ServerPlayNetworkHandlerRivalLongbladeSwingMixin"
   ],
   "injectors": {
     "defaultRequire": 1

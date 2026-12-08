@@ -67,6 +67,7 @@ import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.JiahaoThirdFactionLineup;
 import dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperRules;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRules;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayRules;
@@ -140,6 +141,7 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier SAVIOR_ID = SaviorRules.ROLE_ID;
     public static final Identifier MAGIC_APPRENTICE_ID = MagicApprenticeRules.ROLE_ID;
     public static final Identifier MAID_SAKUYA_ID = MaidSakuyaRules.ROLE_ID;
+    public static final Identifier RIVAL_BLADES_ID = RivalBladesRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
     public static final Identifier LONE_WALKER_ID =
@@ -209,6 +211,7 @@ public final class SparkDlcRoleRegistry {
     private static Role savior;
     private static Role magicApprentice;
     private static Role maidSakuya;
+    private static Role rivalBlades;
     private static Role ferryman;
     private static Role loneWalker;
     private static Role lostSoul;
@@ -543,6 +546,11 @@ public final class SparkDlcRoleRegistry {
     public static Role maidSakuya() {
         ensureRegistered();
         return maidSakuya;
+    }
+
+    public static Role rivalBlades() {
+        ensureRegistered();
+        return rivalBlades;
     }
 
     public static Role loneWalker() {
@@ -1059,6 +1067,24 @@ public final class SparkDlcRoleRegistry {
                 .canSeeTime(true)
                 .nativeWatheFaction(Faction.CIVILIAN)
                 .build());
+        // 对立双刃 Rival Blades (owner 2026-12-08, the third StarRailExpress crossover): registered right after the Maid
+        // Sakuya and before the Stowaway, the Recruit and the Insider (nothing may follow the Insider). A Wathe-native
+        // neutral with StarRailExpress's numbers: FAKE mood, unlimited sprint, sees the time, drawn only with at least
+        // MIN_PLAYERS players. Wathe deals it as a group of two in one neutral slot (like 双面怜人); the pair, the duel
+        // and the win live in roles/neutral/rivalblades. Never a Witch-skill role: kept out of isRegisteredSkillRole.
+        // 对立双刃（所有者 2026-12-08，第三个 StarRailExpress 联动）：紧随女仆长咲夜注册，在偷渡客、新兵与内应之前（内应之后不得
+        // 再注册）。Wathe 原生中立，沿用 StarRailExpress 的数值：伪装情绪、无限体力、能看到时间，至少 MIN_PLAYERS 人时才抽取。
+        // Wathe 以一个中立名额发放两人一组（与双面怜人相同）；配对、决斗与胜利位于 roles/neutral/rivalblades。不是魔女技能职业：
+        // 不加入 isRegisteredSkillRole。
+        rivalBlades = SparkFactionApi.registerRole(FactionRoleDefinition.builder(RIVAL_BLADES_ID, FactionIds.NEUTRAL)
+                .color(RivalBladesRules.COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.NEUTRAL)
+                .appearanceCondition(context -> context.getTotalPlayerCount() >= RivalBladesRules.MIN_PLAYERS)
+                .build());
+        rivalBlades.setSpawnGroupSize(RivalBladesRules.SPAWN_GROUP_SIZE);
         // Registered before the Recruit and the Insider (nothing may follow the Insider). A Wathe-native neutral with
         // tasks and fake mood, available at every player count. It never blocks any win; at round end a living Stowaway
         // joins the winning team, and a dead one loses.
@@ -1618,6 +1644,9 @@ public final class SparkDlcRoleRegistry {
                 koko,
                 // 犯罪推理学家 (PR #228) follows 泽渡可可 in the neutral block. / 犯罪推理学家（PR #228）在中立段紧随泽渡可可。
                 criminalReasoner,
+                // 对立双刃 (2026-12-08) follows 犯罪推理学家 in the neutral block; presentation only.
+                // 对立双刃（2026-12-08）在中立段紧随犯罪推理学家；仅影响展示。
+                rivalBlades,
                 windSpirit,
                 guardianAngel,
                 vendetta,

@@ -9,8 +9,11 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
 import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
 import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
+import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.item.shisiye.ShisiyeItem;
 import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeItem;
+import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeItem;
+import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeKind;
 import dev.caecorthus.sparkdlc.item.AromaOrbItem;
 import dev.caecorthus.sparkdlc.item.BanditAmmoItem;
 import dev.caecorthus.sparkdlc.item.BanditAttachmentItem;
@@ -152,6 +155,7 @@ import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.WitherGoheiItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoLightstickItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoSplitScreenItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.gun.ShriekGunItem;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.zone.DeepDarkSporeFlaskItem;
@@ -1030,6 +1034,12 @@ public final class SparkDlcItems {
     public static final Identifier THROWING_KNIFE_ID = SparkDLC.id("throwing_knife");
     /** 十四夜, the Maid Sakuya's speed drink (owner 2026-12-08). / 十四夜，女仆长咲夜的加速饮品（所有者 2026-12-08）。 */
     public static final Identifier SHISIYE_ID = SparkDLC.id("shisiye");
+    /** The Rival Blades longblade (对立长刀, owner 2026-12-08). / 对立双刃的长刀（所有者 2026-12-08）。 */
+    public static final Identifier RIVAL_LONGBLADE_ID = RivalBladesRules.LONGBLADE_ID;
+    /** The Slime Grenade (粘液弹, 2026-12-08). / 粘液弹（2026-12-08）。 */
+    public static final Identifier SLIME_GRENADE_ID = SparkDLC.id("slime_grenade");
+    /** The Incendiary Grenade (燃烧弹, 2026-12-08). / 燃烧弹（2026-12-08）。 */
+    public static final Identifier INCENDIARY_GRENADE_ID = SparkDLC.id("incendiary_grenade");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1147,6 +1157,9 @@ public final class SparkDlcItems {
     private static Item apprenticeWand;
     private static Item throwingKnife;
     private static Item shisiye;
+    private static Item rivalLongblade;
+    private static Item slimeGrenade;
+    private static Item incendiaryGrenade;
 
     private static boolean roleItemsRegistered;
 
@@ -1768,6 +1781,29 @@ public final class SparkDlcItems {
                 SHISIYE_ID,
                 new ShisiyeItem(ShisiyeItem.createSettings())
         );
+        // The Rival Blades longblade (owner 2026-12-08), appended after 十四夜 so earlier raw ids keep their order. The
+        // role's starter weapon; an item of no role, whose duel powers read the duel state of holder and target.
+        // 对立双刃的长刀（所有者 2026-12-08），追加在十四夜之后，保持既有 id 顺序不变。职业的开局武器；不属于任何职业的物品，其决斗
+        // 能力读取持有者与目标的决斗状态。
+        rivalLongblade = Registry.register(
+                Registries.ITEM,
+                RIVAL_LONGBLADE_ID,
+                new RivalLongbladeItem(RivalLongbladeItem.createSettings())
+        );
+        // The Slime Grenade and the Incendiary Grenade (2026-12-08, adapted from StarRailExpress), appended after the
+        // longblade so earlier raw ids keep their order. Items of no role; any holder can throw them.
+        // 粘液弹与燃烧弹（2026-12-08，改编自 StarRailExpress），追加在长刀之后，保持既有 id 顺序不变。不属于任何职业的物品；
+        // 任何持有者都能投掷。
+        slimeGrenade = Registry.register(
+                Registries.ITEM,
+                SLIME_GRENADE_ID,
+                new AreaGrenadeItem(AreaGrenadeKind.SLIME, AreaGrenadeItem.createSettings())
+        );
+        incendiaryGrenade = Registry.register(
+                Registries.ITEM,
+                INCENDIARY_GRENADE_ID,
+                new AreaGrenadeItem(AreaGrenadeKind.INCENDIARY, AreaGrenadeItem.createSettings())
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1827,6 +1863,29 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return shisiye;
+    }
+
+    public static Item rivalLongblade() {
+        if (rivalLongblade == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return rivalLongblade;
+    }
+
+    /** The Slime Grenade (粘液弹), {@code sparkdlc:slime_grenade}. / 粘液弹。 */
+    public static Item slimeGrenade() {
+        if (slimeGrenade == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return slimeGrenade;
+    }
+
+    /** The Incendiary Grenade (燃烧弹), {@code sparkdlc:incendiary_grenade}. / 燃烧弹。 */
+    public static Item incendiaryGrenade() {
+        if (incendiaryGrenade == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return incendiaryGrenade;
     }
 
     public static Item ceremonialSword() {

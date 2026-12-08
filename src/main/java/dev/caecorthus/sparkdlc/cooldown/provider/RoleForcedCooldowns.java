@@ -77,6 +77,10 @@ import org.agmas.noellesroles.assassin.AssassinPlayerComponent;
 import java.util.List;
 import java.util.Set;
 
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
+
 import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.anyGameStatus;
 import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.whileActive;
 
@@ -254,7 +258,77 @@ public final class RoleForcedCooldowns {
                 natsumeBookFangs(),
                 // Maid Sakuya time stop (shared key G, 2026-12-08), store 38, appended after 夏目安安's Book Fangs.
                 // 女仆长咲夜时停（共享 G 键，2026-12-08），第 38 个存储，追加在夏目安安书页尖牙之后。
-                maidSakuyaTimeStop()
+                maidSakuyaTimeStop(),
+                // Rival Blades dodge (shared key G), heavy blow (Role Skill 2) and 「角争」 (shared key G after the win),
+                // stores 39-41, appended after the Maid Sakuya's time stop.
+                // 对立双刃闪避（共享 G 键）、重击（职业技能 2）与「角争」（胜出后的共享 G 键），第 39-41 个存储，追加在女仆长
+                // 咲夜时停之后。
+                rivalBladesDodge(),
+                rivalBladesHeavy(),
+                rivalBladesJiaoZheng()
+        );
+    }
+
+    /**
+     * The Rival Blades' dodge cooldown, an absolute ready tick in the owner-synced {@code sparkdlc:rival_blades_player}
+     * component. An ACTIVE round and a running duel (the duel row, not the role: the dodge is a duel skill). The nominal
+     * is the base dodge cooldown (the peak tier's is shorter). Writes only move the ready tick later, and sync.
+     * 对立双刃闪避的冷却，以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:rival_blades_player} 组件中。ACTIVE 回合且处于进行中
+     * 的决斗（按决斗行而非职业：闪避是决斗技能）。标准冷却为基础闪避冷却（巅峰阶位更短）。写入只把就绪刻推后，并同步。
+     */
+    static SimpleRoleSkillCooldownStore rivalBladesDodge() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                RivalBladesRules.DODGE_SKILL_ID,
+                whileActive((game, player) -> RivalDuelWorldComponent.isDueling(player)),
+                player -> RivalBladesPlayerComponent.KEY.get(player)
+                        .dodgeCooldownRemaining(player.getServerWorld().getTime()),
+                () -> RivalBladesRules.DODGE_COOLDOWN_TICKS,
+                player -> RivalBladesPlayerComponent.KEY.get(player),
+                RivalBladesPlayerComponent::dodgeReadyTick,
+                (state, tick) -> {
+                    state.setDodgeReadyTick(tick);
+                    state.sync();
+                }
+        );
+    }
+
+    /** The heavy blow's cooldown, as the dodge's. / 重击的冷却，同闪避。 */
+    static SimpleRoleSkillCooldownStore rivalBladesHeavy() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                RivalBladesRules.HEAVY_SKILL_ID,
+                whileActive((game, player) -> RivalDuelWorldComponent.isDueling(player)),
+                player -> RivalBladesPlayerComponent.KEY.get(player)
+                        .heavyCooldownRemaining(player.getServerWorld().getTime()),
+                () -> RivalBladesRules.HEAVY_COOLDOWN_TICKS,
+                player -> RivalBladesPlayerComponent.KEY.get(player),
+                RivalBladesPlayerComponent::heavyReadyTick,
+                (state, tick) -> {
+                    state.setHeavyReadyTick(tick);
+                    state.sync();
+                }
+        );
+    }
+
+    /**
+     * 「角争」's 45 s cooldown: an ACTIVE round and a duel winner (a row past DUELING, whatever its side, a Killer now
+     * included). / 「角争」的 45 秒冷却：ACTIVE 回合且为决斗胜者（阶段已过 DUELING 的行，不论阵营，包括已成为杀手者）。
+     */
+    static SimpleRoleSkillCooldownStore rivalBladesJiaoZheng() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                RivalBladesRules.JIAO_ZHENG_SKILL_ID,
+                whileActive((game, player) -> {
+                    RivalDuelWorldComponent.Duellist row = RivalDuelWorldComponent.entry(player);
+                    return row != null && !row.dueling();
+                }),
+                player -> RivalBladesPlayerComponent.KEY.get(player)
+                        .jiaoZhengCooldownRemaining(player.getServerWorld().getTime()),
+                () -> RivalBladesRules.JIAO_ZHENG_COOLDOWN_TICKS,
+                player -> RivalBladesPlayerComponent.KEY.get(player),
+                RivalBladesPlayerComponent::jiaoZhengReadyTick,
+                (state, tick) -> {
+                    state.setJiaoZhengReadyTick(tick);
+                    state.sync();
+                }
         );
     }
 

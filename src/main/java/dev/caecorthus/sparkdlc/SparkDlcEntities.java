@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.entity.RealityAnchorEntity;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
 import dev.caecorthus.sparkdlc.entity.StaticRopeEntity;
 import dev.caecorthus.sparkdlc.entity.TaotieHeadEntity;
+import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseProjectileEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseRules;
@@ -278,6 +279,9 @@ public final class SparkDlcEntities {
     public static final Identifier NATSUME_MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
     /** The thrown Throwing Knife (2026-12-08). / 投出的飞刀（2026-12-08）。 */
     public static final Identifier THROWING_KNIFE_ID = SparkDLC.id("throwing_knife");
+    /** The thrown Slime and Incendiary Grenades (2026-12-08). / 投出的粘液弹与燃烧弹（2026-12-08）。 */
+    public static final Identifier SLIME_GRENADE_ID = SparkDLC.id("slime_grenade");
+    public static final Identifier INCENDIARY_GRENADE_ID = SparkDLC.id("incendiary_grenade");
 
     private static EntityType<NinjaShurikenEntity> ninjaShuriken;
     private static EntityType<MagicianPlaybackEntity> magicianPlayback;
@@ -290,6 +294,8 @@ public final class SparkDlcEntities {
     private static EntityType<NatsumeBookFangEntity> natsumeBookFang;
     private static EntityType<NatsumeMischiefPencilEntity> natsumeMischiefPencil;
     private static EntityType<ThrowingKnifeEntity> throwingKnife;
+    private static EntityType<AreaGrenadeEntity> slimeGrenade;
+    private static EntityType<AreaGrenadeEntity> incendiaryGrenade;
     private static boolean roleEntitiesRegistered;
 
     public static synchronized void registerRoleEntities() {
@@ -468,6 +474,31 @@ public final class SparkDlcEntities {
                         .trackingTickInterval(1)
                         .build(THROWING_KNIFE_ID.toString())
         );
+        // The thrown Slime and Incendiary Grenades (2026-12-08), appended last: vanilla thrown-item tracking (snowball
+        // box, 4-chunk range, 10-tick updates), as StarRailExpress registered them. They belong to their round, so
+        // they are never saved.
+        // 投出的粘液弹与燃烧弹（2026-12-08），追加在最后：原版投掷物追踪参数（雪球碰撞箱、4 区块范围、每 10 刻更新），与
+        // StarRailExpress 的注册一致。它们只属于所在的对局，因此从不存盘。
+        slimeGrenade = Registry.register(
+                Registries.ENTITY_TYPE,
+                SLIME_GRENADE_ID,
+                EntityType.Builder.<AreaGrenadeEntity>create(AreaGrenadeEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.25F, 0.25F)
+                        .maxTrackingRange(4)
+                        .trackingTickInterval(10)
+                        .disableSaving()
+                        .build(SLIME_GRENADE_ID.toString())
+        );
+        incendiaryGrenade = Registry.register(
+                Registries.ENTITY_TYPE,
+                INCENDIARY_GRENADE_ID,
+                EntityType.Builder.<AreaGrenadeEntity>create(AreaGrenadeEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.25F, 0.25F)
+                        .maxTrackingRange(4)
+                        .trackingTickInterval(10)
+                        .disableSaving()
+                        .build(INCENDIARY_GRENADE_ID.toString())
+        );
         roleEntitiesRegistered = true;
     }
 
@@ -544,5 +575,19 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return throwingKnife;
+    }
+
+    public static EntityType<AreaGrenadeEntity> slimeGrenade() {
+        if (slimeGrenade == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return slimeGrenade;
+    }
+
+    public static EntityType<AreaGrenadeEntity> incendiaryGrenade() {
+        if (incendiaryGrenade == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return incendiaryGrenade;
     }
 }

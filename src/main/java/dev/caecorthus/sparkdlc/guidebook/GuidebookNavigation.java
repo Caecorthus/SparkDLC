@@ -54,7 +54,7 @@ public final class GuidebookNavigation {
                 "abyss_listener", "riftwalker", "potion_gunner", "curser");
         assign(ROLE_GROUPS, "roles.neutral", "wathe", "loose_end");
         assign(ROLE_GROUPS, "roles.neutral", "sparkdlc", "murderous_witch", "fiend", "koko", "charon",
-                "lost_soul", "criminal_reasoner", "schrodingers_cat", "stowaway");
+                "lost_soul", "criminal_reasoner", "schrodingers_cat", "stowaway", "rival_blades");
         assign(ROLE_GROUPS, "roles.neutral", "noellesroles",
                 "taotie", "pathogen", "vulture", "jester", "shadow_jester");
         // Team Jiahao is its own Wathe faction since 2026-11-04; the Corrupt Cop is on it in every round, with the

@@ -33,6 +33,8 @@ import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerCompon
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaRoundComponent;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
@@ -578,6 +580,13 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, MaidSakuyaComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(MaidSakuyaComponent::new);
+        // Rival Blades (2026-12-08): one duellist's shields, clocks and combat state, round state synced to the owner
+        // (the animated bits to trackers); appended last, after the Maid Sakuya's.
+        // 对立双刃（2026-12-08）：一名决斗者的护盾、计时与战斗状态，属于对局状态，同步给本人（需要动画的部分同步给追踪者）；
+        // 追加在最后，位于女仆长咲夜的组件之后。
+        registry.beginRegistration(PlayerEntity.class, RivalBladesPlayerComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(RivalBladesPlayerComponent::new);
     }
 
     @Override
@@ -628,6 +637,9 @@ public final class SparkDlcComponents
         // 敲钟人放置的钟（每位放置者一口，保存以便崩溃后清理），追加在最后，位于狮身豪之后。
         registry.register(dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBellWorldComponent.KEY,
                 dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBellWorldComponent::new);
+        // Rival Blades (2026-12-08) duel pair table, synced to everyone; appended last, after the placed bells.
+        // 对立双刃（2026-12-08）决斗配对表，同步给所有人；追加在最后，位于已放置的钟之后。
+        registry.register(RivalDuelWorldComponent.KEY, RivalDuelWorldComponent::new);
     }
 
     @Override

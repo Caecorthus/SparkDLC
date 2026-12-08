@@ -5,6 +5,7 @@
  */
 package dev.caecorthus.sparkdlc.client.role.neutral.rivalblades;
 
+import dev.caecorthus.sparkdlc.client.item.rivallongblade.RivalLongbladeAnimations;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.net.RivalBladesCombatFxS2CPayload;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
@@ -30,11 +31,11 @@ public final class RivalBladesCombatFxClient {
     }
 
     /**
-     * Handles one combat effect. The combat client's swing / roll start belongs at the top of this method (one direct
-     * call with the payload) when the two halves are merged.
-     * 处理一次战斗特效。合并两部分时，战斗客户端的挥刀 / 翻滚启动应放在本方法开头（以数据包为参数直接调用一次）。
+     * Handles one combat effect. It first starts the swing / dodge-roll animation of the longblade client.
+     * 处理一次战斗特效。先启动长刀客户端的挥刀 / 翻滚动画。
      */
     static void apply(RivalBladesCombatFxS2CPayload payload) {
+        RivalLongbladeAnimations.onCombatFx(payload);
         MinecraftClient client = MinecraftClient.getInstance();
         ClientWorld world = client.world;
         if (world == null || client.player == null) {

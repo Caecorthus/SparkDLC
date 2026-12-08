@@ -88,7 +88,12 @@ public enum EventSoundGroup {
      * 2026-12-08: the time stop's stop and resume cues (the Maid Sakuya's 「The World」), heard by every player.
      * 2026-12-08：时停的停止与恢复提示音（女仆长咲夜的「The World」），所有玩家都会听到。
      */
-    TIME_STOP("time_stop", "option.sparkdlc.event_sound_volume.time_stop");
+    TIME_STOP("time_stop", "option.sparkdlc.event_sound_volume.time_stop"),
+    /**
+     * 2026-12-08: the Rival Longblade's clashing steel (combo steps, parries, blade clashes, heavy strikes).
+     * 2026-12-08：对立长刀的刀刃交击声（连招、格挡、拼刀、破阵重击）。
+     */
+    RIVAL_BLADES("rival_blades", "option.sparkdlc.event_sound_volume.rival_blades");
 
     private final String serializedName;
     private final String translationKey;

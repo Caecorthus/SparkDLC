@@ -362,6 +362,13 @@ public final class SparkDLC implements ModInitializer {
         // listeners and its replay line. Appended after every role service, so each earlier listener keeps its place.
         // M16A4（不属于任何职业的物品）：换弹意图与后坐数据包、换弹计时及其清理监听器，以及回放文本。追加在所有职业服务
         // 之后，既有监听器的位置都不变。
+        // The Refugee trait and the Lone Walker Moment: the death listener, the rebirth queue, the trait's own hook
+        // and the world snapshot. Appended after the role services so every earlier listener keeps its place.
+        // 难民词条与孤行者时刻：死亡监听、复活队列、词条钩子与世界快照。追加在职业服务之后，既有监听器的位置不变。
+        dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerService.register();
+        dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent.register();
+        dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentManager.register();
+        dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerEffects.register();
         M16A4Service.register();
         // 侠客 and 双面怜人 (PR #21): their listeners and terminal death reason, appended after the M16A4 for the same
         // reason, so every earlier listener keeps its place. / 侠客与双面怜人（PR #21）：其监听器与终结死因，出于同样的

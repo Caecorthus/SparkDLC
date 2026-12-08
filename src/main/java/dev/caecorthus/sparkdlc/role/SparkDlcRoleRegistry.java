@@ -142,6 +142,8 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier MAID_SAKUYA_ID = MaidSakuyaRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
+    public static final Identifier LONE_WALKER_ID =
+            dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules.ROLE_ID;
     public static final Identifier RECRUIT_ID = RecruitRules.ROLE_ID;
     public static final Identifier ATHLETE_ID = AthleteRules.ROLE_ID;
     public static final Identifier DISCOVERER_ID = DiscovererRules.ROLE_ID;
@@ -208,6 +210,7 @@ public final class SparkDlcRoleRegistry {
     private static Role magicApprentice;
     private static Role maidSakuya;
     private static Role ferryman;
+    private static Role loneWalker;
     private static Role lostSoul;
     private static Role recruit;
     private static Role athlete;
@@ -540,6 +543,11 @@ public final class SparkDlcRoleRegistry {
     public static Role maidSakuya() {
         ensureRegistered();
         return maidSakuya;
+    }
+
+    public static Role loneWalker() {
+        ensureRegistered();
+        return loneWalker;
     }
 
     public static Role ferryman() {
@@ -1262,6 +1270,16 @@ public final class SparkDlcRoleRegistry {
                 .moodType(Role.MoodType.FAKE)
                 .maxSprintTime(-1)
                 .canSeeTime(false)
+                .nativeWatheFaction(Faction.NEUTRAL)
+                .appearanceCondition(context -> false)
+                .build());
+        // The Lone Walker: never drawn on its own; the Refugee trait promotes a dead player into it.
+        // 孤行者：从不单独抽取；由难民词条把一名死去的玩家转化过来。
+        loneWalker = SparkFactionApi.registerRole(FactionRoleDefinition.builder(LONE_WALKER_ID, FactionIds.NEUTRAL)
+                .color(dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules.COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
                 .nativeWatheFaction(Faction.NEUTRAL)
                 .appearanceCondition(context -> false)
                 .build());

@@ -5617,5 +5617,21 @@
   "screen.sparkdlc.hotbar_wheel.none": "Empty",
   "screen.sparkdlc.hotbar_wheel.slot": "Hotbar %s",
   "screen.sparkdlc.hotbar_wheel.reset": "Reset",
-  "hud.sparkdlc.navigation.distance": "%s m"
+  "hud.sparkdlc.navigation.distance": "%s m",
+  "message.sparkwitch.lone_walker.dormant": "You sink into the dark... in two minutes you come back as something else.",
+  "message.sparkwitch.lone_walker.revived": "You are back - as the Lone Walker.",
+  "message.sparkwitch.lone_walker.moment_title": "The Lone Walker Moment",
+  "message.sparkwitch.lone_walker.moment_subtitle": "%s is back. Everyone, look at him.",
+  "message.sparkwitch.lone_walker.moment_ended": "The Lone Walker fell, and time snapped back to before he returned.",
+  "hud.sparkwitch.lone_walker.moment": "Lone Walker Moment - %s%%",
+  "message.sparkwitch.lone_walker.countdown": "Lone Walker returns in %s s",
+  "effect.sparkdlc.purgatory": "Purgatory Ember",
+  "effect.sparkdlc.purgatory.desc": "The lingering heat of the netherworld.",
+  "message.sparkwitch.lone_walker.moment_start_title": "§kAB§r Lone Walker Moment §kAB§r",
+  "message.sparkwitch.lone_walker.moment_start_subtitle": "The netherworld's grudge has become a mad slaughter",
+  "message.sparkwitch.lone_walker.win": "Lone Walker Victory",
+  "message.sparkwitch.lone_walker.win_desc": "The netherworld's grudge became this mad slaughter.",
+  "replay.sparkwitch.lone_walker.moment_start": "%s became the Lone Walker",
+  "replay.sparkwitch.lone_walker.moment_end": "The Lone Walker Moment ended; the round was rewound",
+  "replay.sparkwitch.lone_walker.win": "Lone Walker %s finished the slaughter"
 }

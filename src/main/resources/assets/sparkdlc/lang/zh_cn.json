@@ -5617,5 +5617,21 @@
   "screen.sparkdlc.hotbar_wheel.none": "空",
   "screen.sparkdlc.hotbar_wheel.slot": "快捷栏 %s",
   "screen.sparkdlc.hotbar_wheel.reset": "恢复默认",
-  "hud.sparkdlc.navigation.distance": "%s 米"
+  "hud.sparkdlc.navigation.distance": "%s 米",
+  "message.sparkwitch.lone_walker.dormant": "你沉入了黑暗……两分钟后，你会以另一种身份回来。",
+  "message.sparkwitch.lone_walker.revived": "你回来了——以孤行者的身份。",
+  "message.sparkwitch.lone_walker.moment_title": "孤行者时刻",
+  "message.sparkwitch.lone_walker.moment_subtitle": "%s 回来了。所有人，看着他。",
+  "message.sparkwitch.lone_walker.moment_ended": "孤行者倒下了，时间被拉回了他回来之前。",
+  "hud.sparkwitch.lone_walker.moment": "孤行者时刻 - %s%%",
+  "message.sparkwitch.lone_walker.countdown": "孤行者归来倒计时：%s 秒",
+  "effect.sparkdlc.purgatory": "炼狱余烬",
+  "effect.sparkdlc.purgatory.desc": "被拖入冥界的余温灼烧。",
+  "message.sparkwitch.lone_walker.moment_start_title": "§kAB§r 孤行者时刻 §kAB§r",
+  "message.sparkwitch.lone_walker.moment_start_subtitle": "地狱的怨念与不甘都已化为 疯狂的屠杀",
+  "message.sparkwitch.lone_walker.win": "孤行者胜利",
+  "message.sparkwitch.lone_walker.win_desc": "地狱的怨念与不甘，都已化为这场疯狂的屠杀。",
+  "replay.sparkwitch.lone_walker.moment_start": "%s 化为了孤行者",
+  "replay.sparkwitch.lone_walker.moment_end": "孤行者时刻结束，整局被拉回他归来之前",
+  "replay.sparkwitch.lone_walker.win": "孤行者 %s 完成了屠杀"
 }

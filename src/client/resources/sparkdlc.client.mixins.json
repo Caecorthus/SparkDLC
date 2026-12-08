@@ -493,7 +493,8 @@
     "timestop.TimeStopMouseMixin",
     "timestop.TimeStopFrozenPlayerMixin",
     "timestop.TimeStopPlayerRenderMixin",
-    "timestop.TimeStopHudFallbackMixin"
+    "timestop.TimeStopHudFallbackMixin",
+    "role.neutral.lonewalker.LoneWalkerMoodIconMixin"
   ],
   "injectors": {
     "defaultRequire": 1

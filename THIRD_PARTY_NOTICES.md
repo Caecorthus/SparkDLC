@@ -147,6 +147,10 @@ the knife's hit through SparkDLC's attack protocol (an outright kill in classic 
 health mode), give the knife the ninja shuriken's Seeker, Magician, Raven Form and Vendetta seams, and
 use SparkDLC identifiers.
 
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Maid Sakuya
 
 The Maid Sakuya role (its numbers, starter revolver, starting coins, shop rows, time-stop skill and cooldown line)

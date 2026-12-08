@@ -583,6 +583,7 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
         final GameWorldComponent game;
         final Vec3d centre;
         private final Map<UUID, ServerPlayerEntity> online;
+        private final List<ServerPlayerEntity> playerList;
         private final List<ServerPlayerEntity> cast = new ArrayList<>();
         private final GameWorldComponent.GameStatus statusBefore;
         private final boolean tickFrozenBefore;
@@ -594,6 +595,7 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
             tickFrozenBefore = world.getServer().getTickManager().isFrozen();
             clockBefore = GameTimeComponent.KEY.get(world).time;
             online = onlinePlayers(world);
+            playerList = playerList(world);
             statusBefore = game.getGameStatus();
             centre = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(4, 2, 4)));
             // See BodyDamageGameTest.Round: a test may start inside the fade of Wathe's own stop at server start.
@@ -612,6 +614,8 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
             cast.add(player);
             check(world.spawnEntity(player) && world.getPlayers().contains(player), name + " is in the world");
             online.put(player.getUuid(), player);
+            // The time stop walks this list to find its movers and the frozen. / 时停遍历此列表找出可行动者与被冻结者。
+            playerList.add(player);
             check(GameFunctions.isPlayerPlayingAndAlive(player), "the faked round counts " + name + " as alive");
             return player;
         }
@@ -627,6 +631,7 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
                 world.getEntitiesByClass(PlayerBodyEntity.class, new Box(centre, centre).expand(24.0),
                         corpse -> !corpse.isRemoved() && uuid.equals(corpse.getPlayerUuid())).forEach(Entity::discard);
                 online.remove(uuid, player);
+                playerList.remove(player);
                 game.getRoles().remove(uuid);
                 game.getGameProfiles().remove(uuid);
                 ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(uuid);
@@ -635,6 +640,18 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
             if (game.getGameStatus() != statusBefore) {
                 game.setGameStatus(statusBefore);
             }
+        }
+    }
+
+    /** Vanilla's list of online players ({@code PlayerManager#getPlayerList}). / 原版在线玩家列表。 */
+    @SuppressWarnings("unchecked")
+    private static List<ServerPlayerEntity> playerList(ServerWorld world) {
+        try {
+            Field field = PlayerManager.class.getDeclaredField("players");
+            field.setAccessible(true);
+            return (List<ServerPlayerEntity>) field.get(world.getServer().getPlayerManager());
+        } catch (ReflectiveOperationException e) {
+            throw new GameTestException("the player manager has no player list: " + e);
         }
     }
 

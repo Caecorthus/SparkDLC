@@ -236,11 +236,19 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/role_data/neutral/RivalBladesRoleData.java`
 - `src/main/java/dev/caecorthus/sparkdlc/item/rivallongblade/`, from
   `src/main/java/org/agmas/noellesroles/content/item/RivalLongbladeItem.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/neutral/rivalblades/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/neutral/rivalblades/` (outlines, cloak, HUD, intro
+  camera path, combat and victory effects, faction screen, duel music), from
+  `src/main/java/org/agmas/noellesroles/game/roles/neutral/rival_blades/client/`,
+  `src/main/java/org/agmas/noellesroles/game/roles/neutral/rival_blades/RivalBladeFx.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/rival_blades/` (cape and camera shake)
 
-The following file is copied unchanged:
+The following files are copied unchanged:
 
 - `src/main/resources/assets/sparkdlc/textures/item/rival_longblade.png`, from
   `src/main/resources/assets/noellesroles/textures/item/rival_longblade.png`
+- `src/main/resources/assets/sparkdlc/sounds/rival_blades/sword_parry_1.ogg` and `sword_parry_2.ogg`, from
+  `src/main/resources/assets/noellesroles/sounds/sword_parry_1.ogg` and `sword_parry_2.ogg`
 
 The following file is a copied item model with the namespace changed:
 

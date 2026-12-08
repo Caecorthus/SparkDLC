@@ -136,11 +136,11 @@ public final class MaidSakuyaRules {
     }
 
     /**
-     * The kill penalty (lead's reading of "当你在时停时击杀他人后，你也会进入时停状态", owner to confirm): the player who
+     * The kill penalty ("当你在时停时击杀他人后，你也会进入时停状态", confirmed by the owner 2026-12-08): the player who
      * answers for a death ({@code DeathCause.attacker}) loses her freedom for the rest of the running time stop when she
      * is a Maid Sakuya and the victim is someone else. Whether a time stop runs is asked of the core only after this
      * holds, so no other role's kill ever reaches it.
-     * 击杀惩罚（负责人对“当你在时停时击杀他人后，你也会进入时停状态”的理解，待所有者确认）：为一次死亡负责的玩家
+     * 击杀惩罚（“当你在时停时击杀他人后，你也会进入时停状态”，所有者 2026-12-08 确认）：为一次死亡负责的玩家
      * （{@code DeathCause.attacker}）是女仆长咲夜、且死者是别人时，她在当前时停剩余时间里失去行动能力。只有此条件成立后才向核心询问
      * 是否正在时停，因此其他职业的击杀永远不会触及核心。
      */

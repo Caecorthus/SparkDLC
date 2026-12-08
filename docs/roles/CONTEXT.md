@@ -3474,14 +3474,14 @@ Current build baseline:
     CCA list) keeps the absolute ready tick synced to the owner; `RoleAssigned` and `ResetPlayer` clear it; the
     forced-cooldown store `sparkdlc:maid_sakuya_time_stop` (store 38) only raises it.
   - Mover rule: at start-up `TimeStops.registerMoverRule` admits every Maid Sakuya (raw role) in any time stop.
-  - Kill penalty (lead's reading of "当你在时停时击杀他人后，你也会进入时停状态", owner to confirm): a `KillPlayer.AFTER`
+  - Kill penalty ("当你在时停时击杀他人后，你也会进入时停状态", owner confirmed 2026-12-08: "对，就这样"): a `KillPlayer.AFTER`
     listener resolves `DeathCause.of(victim, reason).attacker()`; when that is a Maid Sakuya other than the victim
     (`MaidSakuyaRules.killCanCostMovement`, checked before the core is asked anything) and a time stop runs, it calls
     `TimeStops.revokeMovement` on her. A knife thrown during a stop lands after it, so that kill costs nothing.
   - Client (`client/role/civilian/maidsakuya/`): `SparkDLCClient`'s G-key branch right after the Savior's sends the
     request; `MaidSakuyaTimeStopHud` draws the owner-only bottom-right ready / cooldown line with the Discoverer line's
     gates and layout. Guide page: `guidebook/roles/sparkdlc/maid_sakuya.json` (no plate).
-  - Open (owner calls): the kill-penalty reading above; no replay line of its own for the time stop (the core's);
+  - Open (owner calls): no replay line of its own for the time stop (the core's);
     StarRailExpress sold its own knife model variant (custom model data 1) in her shop, SparkDLC sells the plain item.
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.

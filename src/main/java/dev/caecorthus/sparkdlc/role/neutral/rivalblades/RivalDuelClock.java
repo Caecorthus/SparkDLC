@@ -27,6 +27,8 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -69,6 +71,11 @@ public final class RivalDuelClock {
 
     /** Server: the main-hand item each duellist held last tick, for the gun-swap passive. / 服务端：切枪被动用的上一刻主手物品。 */
     private static final Map<UUID, Item> LAST_MAIN_HAND = new ConcurrentHashMap<>();
+    /**
+     * Server: the world time at which each duellist's clock last ran, so a drain can tell whether the rival's clock has
+     * run yet on this tick. / 服务端：每名决斗者时钟上次运行时的世界时间，让惩罚能判断宿敌的时钟本刻是否已运行。
+     */
+    private static final Map<UUID, Long> CLOCKED_AT = new ConcurrentHashMap<>();
 
     private RivalDuelClock() {
     }
@@ -85,6 +92,7 @@ public final class RivalDuelClock {
         if (paused(world, player)) {
             return;
         }
+        CLOCKED_AT.put(player.getUuid(), now);
         boolean changed = false;
         int elapsed = state.duelElapsedTicks() + 1;
         state.setDuelElapsedTicks(elapsed);
@@ -109,7 +117,7 @@ public final class RivalDuelClock {
                 player.sendMessage(Text.translatable(DRAIN_SOON_KEY).formatted(Formatting.RED), true);
             }
             if (RivalBladesRules.drainsNow(elapsed, out)) {
-                if (drain(player, state)) {
+                if (drain(world, player, state)) {
                     return;
                 }
                 changed = true;
@@ -130,16 +138,47 @@ public final class RivalDuelClock {
     }
 
     /** One drain: two shields, or the death; true when the duellist died. / 一次惩罚：两层护盾，或死亡；死亡时返回 true。 */
-    private static boolean drain(ServerPlayerEntity player, RivalBladesPlayerComponent state) {
+    private static boolean drain(ServerWorld world, ServerPlayerEntity player, RivalBladesPlayerComponent state) {
         int shields = state.shields();
         player.sendMessage(Text.translatable(DRAIN_KEY).formatted(Formatting.DARK_RED), true);
         if (shields < RivalBladesRules.DRAIN_SHIELDS) {
+            // A pair that never fights drains in step: if the rival's drain kills it on this same tick, both die and
+            // nobody wins (seat order must not pick the winner). / 从不交战的一对会同步受罚：若宿敌本刻的惩罚同样致死，
+            // 两人都死且无人胜出（不能由座位顺序决定胜者）。
+            ServerPlayerEntity rival = lethalDrainPartner(world, player);
+            if (rival != null) {
+                rival.sendMessage(Text.translatable(DRAIN_KEY).formatted(Formatting.DARK_RED), true);
+                RivalDuelService.endWithoutWinner(world, player, rival);
+                GameFunctions.killPlayer(rival, true, null, SparkDlcDeathReasons.RIVAL_OUT_OF_COMBAT, true);
+            }
             GameFunctions.killPlayer(player, true, null, SparkDlcDeathReasons.RIVAL_OUT_OF_COMBAT, true);
             return !GameFunctions.isPlayerPlayingAndAlive(player);
         }
         state.setShields(shields - RivalBladesRules.DRAIN_SHIELDS);
         RivalDuelShields.breakFeedback(player, RivalBladesRules.DRAIN_SHIELDS, state.shields());
         return false;
+    }
+
+    /**
+     * The DUELING rival whose own clock, still to run on this tick, would drain it to death now; null otherwise.
+     * 本刻时钟尚未运行、且此刻的惩罚会致其死亡的决斗中宿敌；否则为 null。
+     */
+    private static @Nullable ServerPlayerEntity lethalDrainPartner(ServerWorld world, ServerPlayerEntity player) {
+        RivalDuelWorldComponent.Duellist row = RivalDuelWorldComponent.KEY.get(world).get(player.getUuid());
+        if (row == null || row.rival() == null
+                || !(world.getPlayerByUuid(row.rival()) instanceof ServerPlayerEntity rival)
+                || !RivalDuelWorldComponent.isDueling(rival) || !GameFunctions.isPlayerPlayingAndAlive(rival)) {
+            return null;
+        }
+        RivalDuelWorldComponent.Duellist other = RivalDuelWorldComponent.KEY.get(world).get(rival.getUuid());
+        if (other == null || !player.getUuid().equals(other.rival())
+                || Long.valueOf(world.getTime()).equals(CLOCKED_AT.get(rival.getUuid())) || paused(world, rival)) {
+            return null;
+        }
+        RivalBladesPlayerComponent state = RivalBladesPlayerComponent.KEY.get(rival);
+        return !state.inClash() && state.shields() < RivalBladesRules.DRAIN_SHIELDS
+                && RivalBladesRules.drainsNow(state.duelElapsedTicks() + 1, state.outOfCombatTicks() + 1)
+                ? rival : null;
     }
 
     /**
@@ -231,6 +270,7 @@ public final class RivalDuelClock {
             speed.removeModifier(ATTACK_SPEED_MODIFIER_ID);
         }
         LAST_MAIN_HAND.remove(player.getUuid());
+        CLOCKED_AT.remove(player.getUuid());
     }
 
     /**

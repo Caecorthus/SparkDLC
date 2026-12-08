@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeAreas;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
@@ -19,7 +20,6 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.net.RivalBladesOpenFacti
 import dev.caecorthus.sparkdlc.role.special.wraith.runtime.WraithRoleAnnouncementService;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
-import dev.caecorthus.sparkdlc.util.MomentTitle;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -54,7 +54,6 @@ import java.util.UUID;
 public final class RivalDuelVictory {
     /** Replay cause of the killer choice's role change. / 选择杀手阵营时身份变更的回放原因。 */
     public static final Identifier KILLER_CHOICE_CAUSE = SparkDLC.id("rival_blades_killer");
-    public static final String VICTORY_TITLE_KEY = "message.sparkdlc.rival_blades.victory.title";
     public static final String VICTORY_DIRECT_KEY = "message.sparkdlc.rival_blades.victory.direct";
     public static final String VICTORY_INDIRECT_KEY = "message.sparkdlc.rival_blades.victory.indirect";
     public static final String CHOSE_KEY_PREFIX = "message.sparkdlc.rival_blades.chose_";
@@ -93,14 +92,16 @@ public final class RivalDuelVictory {
         RivalDuelService.giveLongblade(winner, RivalLongbladeItem.createBlank());
         winner.removeStatusEffect(StatusEffects.GLOWING);
         winner.extinguish();
+        // What he threw at his rival must not go on to touch anyone else. / 他投向宿敌的东西不能继续影响其他人。
+        AreaGrenadeAreas.closeAreasOf(world, winner.getUuid());
         BodyHealthComponent.KEY.get(winner).restoreAll();
 
+        // The title itself is the client's victory overlay (RivalBladesPresentation.victory): no MomentTitle on top.
+        // 标题本身由客户端的胜利画面显示（RivalBladesPresentation.victory）：不再叠加 MomentTitle。
         Text name = winner.getDisplayName();
-        Text title = Text.translatable(VICTORY_TITLE_KEY).withColor(RivalBladesRules.GOLD);
         Text line = Text.translatable(directKill ? VICTORY_DIRECT_KEY : VICTORY_INDIRECT_KEY, name)
                 .withColor(RivalBladesRules.GOLD);
         for (ServerPlayerEntity viewer : world.getPlayers()) {
-            MomentTitle.show(viewer, title, line);
             viewer.sendMessage(line, false);
             viewer.playSoundToPlayer(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.MASTER, 0.75F, 1.0F);
         }

@@ -2467,7 +2467,6 @@
   "message.sparkdlc.rival_blades.drain": "宿命脱战：你掉了 2 层护盾！",
   "message.sparkdlc.rival_blades.shield_break": "护盾碎了 %s 层，还剩 %s 层",
   "message.sparkdlc.rival_blades.rescued": "你被拉回了车厢，还剩 %s 层护盾",
-  "message.sparkdlc.rival_blades.victory.title": "双刃决胜",
   "message.sparkdlc.rival_blades.victory.direct": "双刃决胜！%s 亲手斩杀了宿敌！",
   "message.sparkdlc.rival_blades.victory.indirect": "双刃终局！宿敌已消失，%s 成为胜出者！",
   "message.sparkdlc.rival_blades.chose_civilian": "你加入了平民阵营。",

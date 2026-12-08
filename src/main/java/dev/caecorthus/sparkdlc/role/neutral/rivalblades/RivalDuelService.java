@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
+import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeAreas;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Choice;
@@ -229,7 +230,9 @@ public final class RivalDuelService {
             armPair(world, duel, duellists.get(i), duellists.get(i + 1), startingShields);
         }
         if (duellists.size() % 2 != 0) {
-            settleLoneDuellist(duel, duellists.getLast());
+            // Settled on the first ACTIVE tick, not now: the faction pick is refused while the round is STARTING.
+            // 在第一个 ACTIVE 刻结算而非此刻：对局处于 STARTING 时阵营选择会被拒绝。
+            ORPHANS.put(duellists.getLast().getUuid(), world.getTime() - RivalBladesRules.SOLO_GRACE_TICKS);
         }
         duel.sync();
         for (int i = 0; i + 1 < duellists.size(); i += 2) {
@@ -381,14 +384,37 @@ public final class RivalDuelService {
         RivalDuelWorldComponent duel = RivalDuelWorldComponent.KEY.get(world);
         duel.remove(loser.getUuid());
         duel.sync();
-        RivalBladesPresentation.refreshTracking(loser);
-        RivalDuelClock.clearAttackSpeed(loser);
-        RivalBladesPlayerComponent.KEY.get(loser).clear();
-        BodyHealthComponent.KEY.get(loser).restoreAll();
+        release(loser);
         if (row.rival() != null && world.getServer().getPlayerManager().getPlayer(row.rival())
                 instanceof ServerPlayerEntity rival && RivalDuelWorldComponent.isDueling(rival)) {
             RivalDuelVictory.declareWinner(rival.getServerWorld(), rival, byRival, loser.getPos());
         }
+    }
+
+    /**
+     * Server: the pair's out-of-combat drains kill both on the same tick, so the duel ends with no winner. Both rows go
+     * first, so neither death declares the other the winner; the caller then kills both.
+     * 服务端：双方的脱战惩罚在同一刻同时致死，决斗无人胜出。先移除两行，这样任何一方的死亡都不会判另一方胜出；随后由调用方击杀两人。
+     */
+    static void endWithoutWinner(ServerWorld world, ServerPlayerEntity first, ServerPlayerEntity second) {
+        RivalDuelWorldComponent duel = RivalDuelWorldComponent.KEY.get(world);
+        duel.remove(first.getUuid());
+        duel.remove(second.getUuid());
+        duel.sync();
+        release(first);
+        release(second);
+    }
+
+    /**
+     * A row just removed: his grenade areas closed; tracking, attack speed, duel state and pool back to normal.
+     * 刚移除行后：关闭其手雷区域；追踪、攻速、决斗状态与血量池恢复正常。
+     */
+    private static void release(ServerPlayerEntity player) {
+        AreaGrenadeAreas.closeAreasOf(player.getServerWorld(), player.getUuid());
+        RivalBladesPresentation.refreshTracking(player);
+        RivalDuelClock.clearAttackSpeed(player);
+        RivalBladesPlayerComponent.KEY.get(player).clear();
+        BodyHealthComponent.KEY.get(player).restoreAll();
     }
 
     /**
@@ -434,7 +460,9 @@ public final class RivalDuelService {
             }
             RivalDuelClock.tick(world, player);
         }
-        if (everySecond && !ORPHANS.isEmpty()) {
+        // Every tick (the map is tiny): the round-start lone one settles on the first ACTIVE tick.
+        // 每刻执行（映射极小）：开局落单者在第一个 ACTIVE 刻结算。
+        if (!ORPHANS.isEmpty()) {
             settleOrphans(world, duel, game);
         }
     }
@@ -479,7 +507,8 @@ public final class RivalDuelService {
         if (paired < waiting.size()) {
             ServerPlayerEntity lone = waiting.get(paired);
             Long since = ORPHANS.get(lone.getUuid());
-            if (since != null && world.getTime() - since >= RivalBladesRules.SOLO_GRACE_TICKS) {
+            if (since != null && world.getTime() - since >= RivalBladesRules.SOLO_GRACE_TICKS
+                    && game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE) {
                 settleLoneDuellist(duel, lone);
             }
         }

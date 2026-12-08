@@ -2467,7 +2467,6 @@
   "message.sparkdlc.rival_blades.drain": "Out of combat: you lost 2 shields!",
   "message.sparkdlc.rival_blades.shield_break": "%s shield(s) broke, %s left",
   "message.sparkdlc.rival_blades.rescued": "You were pulled back into the train, %s shield(s) left",
-  "message.sparkdlc.rival_blades.victory.title": "Duel Decided",
   "message.sparkdlc.rival_blades.victory.direct": "Duel decided! %s cut down their rival!",
   "message.sparkdlc.rival_blades.victory.indirect": "The duel is over! The rival is gone, and %s wins it!",
   "message.sparkdlc.rival_blades.chose_civilian": "You joined the civilians.",

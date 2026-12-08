@@ -201,6 +201,37 @@ public final class AreaGrenadeGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * A thrower who died but is still online is still the actor the faction veto is asked about (a duel's isolation
+     * keeps holding), and {@link AreaGrenadeAreas#closeAreasOf} takes his areas away.
+     * 已死但仍在线的投掷者仍是阵营否决所询问的行为人（决斗隔离继续有效），{@link AreaGrenadeAreas#closeAreasOf} 会移除他的区域。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aDeadThrowersAreaStillAsksTheVetoAndCanBeClosed(TestContext context) {
+        Stage stage = new Stage(context, false);
+        try {
+            ServerPlayerEntity thrower = stage.join("sd_thrower", WatheRoles.CIVILIAN, 0.0, 0.0);
+            ServerPlayerEntity inside = stage.join("sd_inside", WatheRoles.KILLER, 2.0, 0.0);
+            ServerPlayerEntity shielded = stage.join("sd_shielded", WatheRoles.CIVILIAN, -2.0, 0.0);
+            stage.shield(shielded);
+            AreaGrenadeAreas.open(stage.world, AreaGrenadeKind.SLIME, stage.centre, thrower.getUuid());
+            ((GameWorldComponentAccessor) stage.game).sparkdlc$getDeadPlayers().add(thrower.getUuid());
+            check(!GameFunctions.isPlayerPlayingAndAlive(thrower), "the thrower is dead");
+            AreaGrenadeAreas.tick(stage.world);
+            checkSlimed(inside, true, "a player inside the dead thrower's area");
+            checkSlimed(shielded, false, "a player the faction core shields from the dead thrower");
+
+            inside.removeStatusEffect(StatusEffects.SLOWNESS);
+            inside.removeStatusEffect(AreaGrenadeEffects.slimed());
+            AreaGrenadeAreas.closeAreasOf(stage.world, thrower.getUuid());
+            step(stage, AreaGrenadeRules.SLIME_INTERVAL_TICKS);
+            checkSlimed(inside, false, "the closed area");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
     // ---- Incendiary area / 燃烧区域 ----
 
     /**

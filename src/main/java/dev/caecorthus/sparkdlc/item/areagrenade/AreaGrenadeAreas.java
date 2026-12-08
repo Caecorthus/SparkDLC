@@ -53,9 +53,11 @@ import java.util.UUID;
  * thrower and both kinds). With the thrower alive and playing, the faction core is asked through
  * {@code SparkFactionApi.allowsPlayerAction(thrower, target, kind.actionId())} (a registered
  * {@code PlayerAffectPolicy}, e.g. one keeping a duellist's items on his rival, applies on its own), then Last Escape and
- * Vendetta isolation, as the Apprentice Wand's fields ask. With the thrower dead or gone there is no actor for the
- * faction veto: only the participant rules, Last Escape and Vendetta isolation apply, and nobody is the killer (the
- * thrower's UUID keeps the Judge's credit).</p>
+ * Vendetta isolation, as the Apprentice Wand's fields ask. A thrower who died but is still online is still the actor
+ * the faction veto is asked about (so a policy such as the duel isolation keeps holding), but nobody is the killer.
+ * With the thrower gone from the server there is no actor for the veto: only the participant rules, Last Escape and
+ * Vendetta isolation apply (the thrower's UUID keeps the Judge's credit either way). {@link #closeAreasOf} takes a
+ * thrower's areas away early (a Rival Blades duel ending).</p>
  *
  * <p><b>Slime.</b> Every {@link AreaGrenadeRules#SLIME_INTERVAL_TICKS} ticks: Slowness III and {@code sparkdlc:slimed}
  * (no jumping), each for {@link AreaGrenadeRules#SLIME_EFFECT_TICKS}, the thrower as their source.</p>
@@ -75,8 +77,10 @@ import java.util.UUID;
  * <p><b>作用于谁。</b>区域内（{@link AreaGrenadeRules#inArea}）除投掷者外的每个存活职业持有者；投掷者永远不受自己区域的影响
  * （StarRailExpress 只对决斗中的对立双刃免除其自身区域；这里对每个投掷者、两种手雷都成立）。投掷者存活且在局时，经
  * {@code SparkFactionApi.allowsPlayerAction(投掷者, 目标, kind.actionId())} 询问阵营核心（已注册的 {@code PlayerAffectPolicy}，
- * 例如让决斗者的道具只作用于其宿敌的规则，会自动生效），再查绝处逢生与复仇者隔离，与见习法杖的领域一致。投掷者已死或离开时没有
- * 可供阵营否决的行为人：只适用参与者规则、绝处逢生与复仇者隔离，且无人作为凶手（投掷者的 UUID 为法官保留归属）。</p>
+ * 例如让决斗者的道具只作用于其宿敌的规则，会自动生效），再查绝处逢生与复仇者隔离，与见习法杖的领域一致。投掷者已死但仍在线时，
+ * 阵营否决仍以他为行为人询问（决斗隔离这类策略因此继续有效），但无人作为凶手。投掷者已离开服务器时没有
+ * 可供阵营否决的行为人：只适用参与者规则、绝处逢生与复仇者隔离（两种情况下投掷者的 UUID 都为法官保留归属）。
+ * {@link #closeAreasOf} 可提前移除某投掷者的区域（对立双刃决斗结束时）。</p>
  *
  * <p><b>粘液。</b>每 {@link AreaGrenadeRules#SLIME_INTERVAL_TICKS} 刻：缓慢 III 与 {@code sparkdlc:slimed}（无法跳跃），各
  * {@link AreaGrenadeRules#SLIME_EFFECT_TICKS} 刻，来源为投掷者。</p>
@@ -166,6 +170,7 @@ public final class AreaGrenadeAreas {
             return;
         }
         ServerPlayerEntity actor = null;
+        ServerPlayerEntity vetoActor = null;
         boolean actorResolved = false;
         Set<UUID> inside = new HashSet<>();
         for (ServerPlayerEntity player : List.copyOf(world.getPlayers())) {
@@ -175,10 +180,11 @@ public final class AreaGrenadeAreas {
                 continue;
             }
             if (!actorResolved) {
-                actor = livingThrower(world, area.thrower);
+                vetoActor = onlineThrower(world, area.thrower);
+                actor = vetoActor != null && GameFunctions.isPlayerPlayingAndAlive(vetoActor) ? vetoActor : null;
                 actorResolved = true;
             }
-            if (!mayAffect(actor, player, game, area.kind.actionId())) {
+            if (!mayAffect(vetoActor, player, game, area.kind.actionId())) {
                 continue;
             }
             if (area.kind == AreaGrenadeKind.SLIME) {
@@ -195,10 +201,10 @@ public final class AreaGrenadeAreas {
     }
 
     /**
-     * The target rule of an area: a living role holder; with a living thrower, the faction core's guarded check for the
+     * The target rule of an area: a living role holder; with the thrower online (living or dead), the faction core's guarded check for the
      * kind's action, Last Escape and Vendetta isolation (the Apprentice Wand's {@code isTarget}); without one, the same
      * minus the faction veto (no actor to ask about).
-     * 区域的目标规则：存活的职业持有者；投掷者存活时，再加上阵营核心对该种类行为的受守卫检查、绝处逢生与复仇者隔离（同见习法杖的
+     * 区域的目标规则：存活的职业持有者；投掷者在线（存活或已死）时，再加上阵营核心对该种类行为的受守卫检查、绝处逢生与复仇者隔离（同见习法杖的
      * {@code isTarget}）；投掷者不在时，除阵营否决外（没有可询问的行为人）其余相同。
      */
     private static boolean mayAffect(@Nullable ServerPlayerEntity actor, ServerPlayerEntity target,
@@ -278,11 +284,22 @@ public final class AreaGrenadeAreas {
         }
     }
 
-    private static @Nullable ServerPlayerEntity livingThrower(ServerWorld world, @Nullable UUID thrower) {
+    private static @Nullable ServerPlayerEntity onlineThrower(ServerWorld world, @Nullable UUID thrower) {
         if (thrower == null || world.getServer() == null) {
             return null;
         }
-        ServerPlayerEntity online = world.getServer().getPlayerManager().getPlayer(thrower);
-        return online != null && GameFunctions.isPlayerPlayingAndAlive(online) ? online : null;
+        return world.getServer().getPlayerManager().getPlayer(thrower);
+    }
+
+    /**
+     * Server: removes every live area {@code thrower} threw in {@code world} (a Rival Blades duel ending: what a
+     * duellist threw at his rival must not go on to touch anyone else). / 服务端：移除 {@code thrower} 在 {@code world}
+     * 中投出的所有存活区域（对立双刃决斗结束时：决斗者投向宿敌的东西不能继续影响其他人）。
+     */
+    public static void closeAreasOf(ServerWorld world, UUID thrower) {
+        List<Area> areas = AREAS.get(world.getRegistryKey());
+        if (areas != null && areas.removeIf(area -> thrower.equals(area.thrower)) && areas.isEmpty()) {
+            AREAS.remove(world.getRegistryKey());
+        }
     }
 }

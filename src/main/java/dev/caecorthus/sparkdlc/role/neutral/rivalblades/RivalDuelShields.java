@@ -29,7 +29,8 @@ import java.util.Set;
 /**
  * The Rival Blades' shields and the duel's protection from every other death: one death-saver, a
  * {@code KillPlayer.BEFORE} listener in its own phase before the default one (so the duel answers a duellist's death
- * before any trait or role saver). A shield is no {@code Protections} shield: the blow lands, and the death it causes
+ * before any trait or role saver), and a second phase after it for a winner's shields (so other protections answer
+ * first). A shield is no {@code Protections} shield: the blow lands, and the death it causes
  * costs a shield instead (lead's call 2026-12-08).
  * <ul>
  *   <li>DUELING, killed by the rival (the attacker of {@link DeathCause#of}, so a wound's bleed-out counts for the
@@ -50,7 +51,7 @@ import java.util.Set;
  * to the victim.
  *
  * 对立双刃的护盾，以及决斗对其他一切死亡的保护：一个死亡拯救，即位于默认阶段之前的自有阶段中的 {@code KillPlayer.BEFORE} 监听
- * （因此决斗先于任何词条或职业的拯救回应决斗者的死亡）。护盾不是 {@code Protections} 护盾：攻击照常落下，由它造成的死亡改为消耗
+ * （因此决斗先于任何词条或职业的拯救回应决斗者的死亡），胜者的护盾则在默认阶段之后的第二个阶段回应（让其他保护先回应）。护盾不是 {@code Protections} 护盾：攻击照常落下，由它造成的死亡改为消耗
  * 一层护盾（负责人 2026-12-08 的决定）。
  * <ul>
  *   <li>决斗中、被宿敌杀死（{@link DeathCause#of} 的攻击者，因此伤口导致的流血致死也算宿敌的）：碎一层护盾，部位血量池回满到其
@@ -71,6 +72,14 @@ public final class RivalDuelShields {
      * 中的自有阶段，排在默认阶段之前。
      */
     static final Identifier SAVER_PHASE = SparkDLC.id("rival_blades_shields");
+    /**
+     * The winner's shields answer after the default phase, so the classic hooks of other protections (Guardian Angel,
+     * Pig God, Ninja, Stands Firm…) are asked first, as they are at {@code Attacks.strike} in health mode; a DUELING
+     * duellist is always on the pool, so his saver stays early. / 胜者的护盾在默认阶段之后回应，让其他保护（守护天使、
+     * 猪神、忍者、立场坚定……）的经典钩子先被询问，与血量模式下 {@code Attacks.strike} 的顺序一致；决斗中的决斗者总在血量池上，
+     * 其拯救仍在前面。
+     */
+    static final Identifier WINNER_PHASE = SparkDLC.id("rival_blades_winner_shields");
     static final String SHIELD_BREAK_KEY = "message.sparkdlc.rival_blades.shield_break";
     static final String RESCUED_KEY = "message.sparkdlc.rival_blades.rescued";
 
@@ -85,13 +94,19 @@ public final class RivalDuelShields {
         }
         registered = true;
         KillPlayer.BEFORE.addPhaseOrdering(SAVER_PHASE, Event.DEFAULT_PHASE);
-        KillPlayer.BEFORE.register(SAVER_PHASE, RivalDuelShields::beforeKill);
+        KillPlayer.BEFORE.addPhaseOrdering(Event.DEFAULT_PHASE, WINNER_PHASE);
+        KillPlayer.BEFORE.register(SAVER_PHASE, (victim, killer, reason) -> beforeKill(victim, killer, reason, true));
+        KillPlayer.BEFORE.register(WINNER_PHASE, (victim, killer, reason) -> beforeKill(victim, killer, reason, false));
     }
 
+    /**
+     * {@code duelPhase}: the early call answers DUELING rows only, the late one only the winners'.
+     * {@code duelPhase}：前面的调用只回应决斗中的行，后面的只回应胜者的行。
+     */
     static @Nullable KillPlayer.KillResult beforeKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
-                                                      Identifier reason) {
+                                                      Identifier reason, boolean duelPhase) {
         Duellist row = RivalDuelWorldComponent.entry(victim);
-        if (row == null || reason == null || !GameFunctions.isPlayerPlayingAndAlive(victim)
+        if (row == null || row.dueling() != duelPhase || reason == null || !GameFunctions.isPlayerPlayingAndAlive(victim)
                 || SparkTraitsApi.isTerminalDeathReason(reason)
                 // A leaver's death (Wathe's ESCAPED kill) is never saved. / 离开者的死亡（Wathe 的 ESCAPED 击杀）从不拯救。
                 || GameConstants.DeathReasons.ESCAPED.equals(reason)) {

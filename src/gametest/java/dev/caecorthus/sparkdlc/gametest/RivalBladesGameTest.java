@@ -101,6 +101,9 @@ import java.util.UUID;
  */
 public final class RivalBladesGameTest implements FabricGameTest {
     private static final String CROSSOVER_HEADER = "commands.sparkdlc.listroles.crossover.starrail";
+    /** Players a default-phase test saver cancels every death of. / 默认阶段测试拯救会取消其一切死亡的玩家。 */
+    private static final java.util.Set<UUID> DEFAULT_PHASE_SAVED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static boolean defaultSaverRegistered;
 
     // ---- Registration / 注册 ----
 
@@ -277,9 +280,9 @@ public final class RivalBladesGameTest implements FabricGameTest {
     }
 
     /**
-     * A lone Rival Blades with no plain Civilian seat to take wins at once: WON_PENDING, no rival, one shield, a blank
+     * A lone Rival Blades with no plain Civilian seat to take wins on the first ACTIVE tick: WON_PENDING, no rival, one shield, a blank
      * longblade, told so.
-     * 没有普通平民座位可占的落单对立双刃直接胜出：WON_PENDING、没有宿敌、一层护盾、一把白板长刀，并收到提示。
+     * 没有普通平民座位可占的落单对立双刃在第一个 ACTIVE 刻胜出：WON_PENDING、没有宿敌、一层护盾、一把白板长刀，并收到提示。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aLoneOneWithNoSeatWinsAtOnce(TestContext context) {
@@ -289,7 +292,15 @@ public final class RivalBladesGameTest implements FabricGameTest {
             ServerPlayerEntity lone = stage.join("rb_solo", SparkDlcRoles.rivalBlades(), -2.0, 0.0, heard);
             ServerPlayerEntity killer = stage.join("rb_solo_k", WatheRoles.KILLER, 2.0, 0.0, null);
             ServerPlayerEntity cop = stage.join("rb_solo_v", WatheRoles.VIGILANTE, 0.0, 2.0, null);
+            RivalDuelWorldComponent duel = RivalDuelWorldComponent.KEY.get(stage.world);
+            // Dealt while STARTING, it waits: the faction pick would be refused before the round is ACTIVE.
+            // 在 STARTING 时发牌则等待：对局 ACTIVE 之前阵营选择会被拒绝。
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.STARTING);
             RivalDuelService.pairRound(stage.world, stage.game);
+            duel.serverTick();
+            check(RivalDuelWorldComponent.entry(lone) == null, "no winner while the round is STARTING");
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            duel.serverTick();
             check(stage.game.getRole(killer) == WatheRoles.KILLER && stage.game.getRole(cop) == WatheRoles.VIGILANTE,
                     "no killer or police seat is taken");
             Duellist row = RivalDuelWorldComponent.entry(lone);
@@ -538,6 +549,36 @@ public final class RivalBladesGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * A pair that never fights drains in step: when both drains kill on the same tick, both die and nobody wins (the
+     * seat order used to hand the duel to 蓝刃).
+     * 从不交战的一对同步受罚：双方的惩罚在同一刻致死时，两人都死且无人胜出（过去由座位顺序把决斗判给蓝刃）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aPassivePairDrainedTogetherBothDie(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity first = stage.join("rb_tie_a", SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
+            ServerPlayerEntity second = stage.join("rb_tie_b", SparkDlcRoles.rivalBlades(), 2.0, 0.0, null);
+            RivalDuelService.pairRound(stage.world, stage.game);
+            for (ServerPlayerEntity player : List.of(first, second)) {
+                RivalBladesPlayerComponent state = RivalBladesPlayerComponent.KEY.get(player);
+                state.setShields(1);
+                state.setDuelElapsedTicks(RivalBladesRules.DRAIN_GRACE_TICKS + 1000);
+                state.setLastCombatTick(0L);
+                state.setOutOfCombatTicks(RivalBladesRules.DRAIN_AFTER_TICKS - 1);
+            }
+            RivalDuelWorldComponent.KEY.get(stage.world).serverTick();
+            check(!GameFunctions.isPlayerPlayingAndAlive(first) && !GameFunctions.isPlayerPlayingAndAlive(second),
+                    "both die to the drain");
+            check(RivalDuelWorldComponent.entry(first) == null && RivalDuelWorldComponent.entry(second) == null,
+                    "and nobody wins the duel");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
     // ---- The win / 胜利 ----
 
     /**
@@ -675,6 +716,7 @@ public final class RivalBladesGameTest implements FabricGameTest {
             ServerPlayerEntity killer = stage.join("rb_jz_k", WatheRoles.KILLER, 2.0, 0.0, null);
             ServerPlayerEntity cop = stage.join("rb_jz_v", WatheRoles.VIGILANTE, 0.0, 2.0, null);
             RivalDuelService.pairRound(stage.world, stage.game);
+            RivalDuelWorldComponent.KEY.get(stage.world).serverTick();
             check(!killer.hasStatusEffect(StatusEffects.GLOWING), "nobody glows yet");
             RivalBladesVictoryInputs.jiaoZheng(lone);
             for (ServerPlayerEntity player : List.of(lone, killer, cop)) {
@@ -714,10 +756,51 @@ public final class RivalBladesGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * In classic mode a winner's shield answers only after the default phase, so another protection's classic hook
+     * (here a test saver standing in for Guardian Angel and the like) is asked first and the shield is kept; with no
+     * such protection the shield answers.
+     * 原模式下胜者的护盾只在默认阶段之后回应，因此其他保护的原模式钩子（此处用测试拯救代替守护天使等）先被询问，护盾得以保留；
+     * 没有这类保护时由护盾回应。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void anotherProtectionAnswersBeforeAWinnersShield(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            registerDefaultPhaseSaver();
+            ServerPlayerEntity lone = loneWinner(stage, "rb_order");
+            check(!BodyPoolCoverage.covers(lone), "the winner is off the pool (classic)");
+            RivalBladesPlayerComponent state = RivalBladesPlayerComponent.KEY.get(lone);
+            DEFAULT_PHASE_SAVED.add(lone.getUuid());
+            GameFunctions.killPlayer(lone, true, null, GameConstants.DeathReasons.GENERIC);
+            check(GameFunctions.isPlayerPlayingAndAlive(lone) && state.shields() == RivalBladesRules.WINNER_SHIELDS,
+                    "the other protection answers and the shield is kept: " + state.shields());
+            DEFAULT_PHASE_SAVED.remove(lone.getUuid());
+            GameFunctions.killPlayer(lone, true, null, GameConstants.DeathReasons.GENERIC);
+            check(GameFunctions.isPlayerPlayingAndAlive(lone) && state.shields() == RivalBladesRules.WINNER_SHIELDS - 1,
+                    "with nothing else the shield answers: " + state.shields());
+        } finally {
+            DEFAULT_PHASE_SAVED.clear();
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    private static synchronized void registerDefaultPhaseSaver() {
+        if (defaultSaverRegistered) {
+            return;
+        }
+        defaultSaverRegistered = true;
+        dev.doctor4t.wathe.api.event.KillPlayer.BEFORE.register((victim, killer, reason) ->
+                DEFAULT_PHASE_SAVED.contains(victim.getUuid())
+                        ? dev.doctor4t.wathe.api.event.KillPlayer.KillResult.cancel() : null);
+    }
+
     private static ServerPlayerEntity loneWinner(Stage stage, String name) {
         ServerPlayerEntity lone = stage.join(name, SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
         stage.join(name + "_k", WatheRoles.KILLER, 2.0, 0.0, null);
         RivalDuelService.pairRound(stage.world, stage.game);
+        RivalDuelWorldComponent.KEY.get(stage.world).serverTick();
         check(RivalDuelWorldComponent.phase(lone) == Phase.WON_PENDING, "a pending winner");
         return lone;
     }

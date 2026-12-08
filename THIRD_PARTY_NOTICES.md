@@ -147,6 +147,27 @@ the knife's hit through SparkDLC's attack protocol (an outright kill in classic 
 health mode), give the knife the ninja shuriken's Seeker, Magician, Raven Form and Vendetta seams, and
 use SparkDLC identifiers.
 
+## StarRailExpress Maid Sakuya
+
+The Maid Sakuya role (its numbers, starter revolver, starting coins, shop rows, time-stop skill and cooldown line)
+was adapted from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`398b503c46e278a11b310343c47264121cebacea`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/civilian/maidsakuya/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role/touhou/THRedHouseRoles.java`,
+  `src/main/java/org/agmas/noellesroles/init/ModRolesInitialEventRegister.java`,
+  `src/main/java/org/agmas/noellesroles/init/RoleInitialItems.java`, and
+  `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/maidsakuya/`, primarily from
+  `src/main/java/org/agmas/noellesroles/client/hud/CommonClientHudRenderer.java`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, draw the role through the
+shared Vigilante slots, sell the shop items at the owner's prices (Throwing Knife 150, 十四夜 250), keep the
+cooldown in a SparkDLC component behind the mod's forced-cooldown machinery, call the time stop through SparkDLC's
+own `timestop.api.TimeStops` contract, and use SparkDLC identifiers.
+
 The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.

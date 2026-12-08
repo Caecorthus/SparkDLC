@@ -16,6 +16,8 @@ import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRoles;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPair;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererRules;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.noa.NoaComponent;
 import dev.caecorthus.sparkdlc.role.civilian.noa.NoaRules;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindParticipants;
@@ -124,6 +126,7 @@ public final class RoleForcedCooldowns {
     static final Identifier SPHINX_HAO_ROAR_ID = SphinxHaoRules.ROAR_SKILL_ID;
     static final Identifier DISCOVERER_NIGHT_VISION_ID = DiscovererRules.NIGHT_VISION_SKILL_ID;
     static final Identifier NATSUME_BOOK_FANGS_ID = NatsumeRules.FANGS_SKILL_ID;
+    static final Identifier MAID_SAKUYA_TIME_STOP_ID = MaidSakuyaRules.TIME_STOP_SKILL_ID;
 
     private static final Set<Identifier> NOELLES_ASSASSIN_ROLES = Set.of(NOELLES_ASSASSIN_ROLE_ID);
 
@@ -248,7 +251,10 @@ public final class RoleForcedCooldowns {
                         DualFacedPair::revealReady, DualFacedPair::setRevealReady),
                 // 夏目安安 Book Fangs (Role Skill 2, 2026-12-04), store 37, appended after the Dual-Faced Avenger reveal.
                 // 夏目安安书页尖牙（职业技能 2，2026-12-04），第 37 个存储，追加在双面人复仇者揭示之后。
-                natsumeBookFangs()
+                natsumeBookFangs(),
+                // Maid Sakuya time stop (shared key G, 2026-12-08), store 38, appended after 夏目安安's Book Fangs.
+                // 女仆长咲夜时停（共享 G 键，2026-12-08），第 38 个存储，追加在夏目安安书页尖牙之后。
+                maidSakuyaTimeStop()
         );
     }
 
@@ -804,6 +810,30 @@ public final class RoleForcedCooldowns {
                 player -> NatsumeComponent.KEY.get(player),
                 NatsumeComponent::fangsCooldownReadyTick,
                 NatsumeComponent::setFangsCooldownReadyTick
+        );
+    }
+
+    /**
+     * The Maid Sakuya's time-stop cooldown (2026-12-08), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:maid_sakuya_player} component. An ACTIVE round and the raw role (the
+     * {@code MaidSakuyaTimeStopService} role and round gates). There is no opening cooldown; the nominal is the 240 s
+     * after a time stop that started. Writes only move the ready tick later through {@code setTimeStopReadyTick}. The
+     * skill has no item, so the admin {@code clearCooldown} (held item only) does not reach it.
+     * 女仆长咲夜时停的冷却（2026-12-08），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:maid_sakuya_player} 组件中。ACTIVE 回合
+     * 且为真实职业（与 MaidSakuyaTimeStopService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功开始的时停之后的 240 秒。
+     * 写入只经 {@code setTimeStopReadyTick} 把就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）
+     * 触及不到它。
+     */
+    static SimpleRoleSkillCooldownStore maidSakuyaTimeStop() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                MAID_SAKUYA_TIME_STOP_ID,
+                whileActive((game, player) -> MaidSakuyaRules.isMaidSakuya(game.getRole(player))),
+                player -> MaidSakuyaComponent.KEY.get(player)
+                        .timeStopCooldownRemaining(player.getServerWorld().getTime()),
+                () -> MaidSakuyaRules.TIME_STOP_COOLDOWN_TICKS,
+                player -> MaidSakuyaComponent.KEY.get(player),
+                MaidSakuyaComponent::timeStopReadyTick,
+                MaidSakuyaComponent::setTimeStopReadyTick
         );
     }
 

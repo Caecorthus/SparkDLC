@@ -32,6 +32,7 @@ import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterSniffPlayerC
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaRoundComponent;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
@@ -571,6 +572,12 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, StowawayPlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(StowawayPlayerComponent::new);
+        // Maid Sakuya (2026-12-08): the time stop's ready tick, synced to the owner only; appended last, after the
+        // Stowaway's.
+        // 女仆长咲夜（2026-12-08）：时停就绪刻，只同步给本人；追加在最后，位于偷渡客的组件之后。
+        registry.beginRegistration(PlayerEntity.class, MaidSakuyaComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(MaidSakuyaComponent::new);
     }
 
     @Override

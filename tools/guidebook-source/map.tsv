@@ -489,6 +489,12 @@ sparkdlc:magic_apprentice	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/ap
 sparkdlc:magic_apprentice	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/apprenticewand/*.java
 sparkdlc:magic_apprentice	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/magicapprentice/*.java
 sparkdlc:magic_apprentice	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/item/apprenticewand/*.java
+sparkdlc:maid_sakuya	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/maidsakuya/MaidSakuyaRules.java
+sparkdlc:maid_sakuya	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/maidsakuya/*.java
+sparkdlc:maid_sakuya	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/maidsakuya/*.java
+sparkdlc:maid_sakuya	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/timestop/**
+sparkdlc:maid_sakuya	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/throwingknife/*.java
+sparkdlc:maid_sakuya	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/shisiye/*.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/SchrodingersCatRules.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/SchrodingersCatService.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/*.java

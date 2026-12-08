@@ -176,6 +176,7 @@ def killHooks = [
         "role/civilian/junker/JunkerService"                                   : ["bookkeeping", "queues the victim's inventory snapshot for the Junker's corpse search"],
         "role/civilian/knight/KnightKillService"                               : ["bookkeeping", "the Knight dies (小脑) when a good player he pushed off the train falls"],
         "role/civilian/knight/duel/KnightDuelService"                          : ["bookkeeping", "ends the Knight duel when a duelist dies"],
+        "role/civilian/maidsakuya/MaidSakuyaTimeStopService"                   : ["bookkeeping", "a Maid Sakuya who answers for a death during a time stop loses her movement for the rest of it"],
         "role/civilian/noa/NoaFeatureService"                                  : ["bookkeeping", "Noa's 小脑 for knifing a good player; the dog portrait slows a killer"],
         "role/civilian/perfumer/PerfumerRuntime"                               : ["bookkeeping", "promotes the killer's Perfume Essence mark, drops the victim from scent lists"],
         "role/civilian/prophet/ProphetDeathLedger"                             : ["bookkeeping", "records each death's reason and responsible player for the Prophecy"],

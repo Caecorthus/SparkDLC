@@ -36,7 +36,8 @@ public final class RefugeeTrait implements Trait {
 
     @Override
     public int color() {
-        return 0x8C6B4F;
+        // StarRailExpress's Refugee modifier colour. / StarRailExpress 难民修饰符的颜色。
+        return 0x55FF55;
     }
 
     @Override

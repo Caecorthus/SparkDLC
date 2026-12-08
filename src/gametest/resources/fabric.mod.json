@@ -93,7 +93,8 @@
       "dev.caecorthus.sparkdlc.round.mapreset.MapResetJobGameTest",
       "dev.caecorthus.sparkdlc.gametest.ApprenticeWandGameTest",
       "dev.caecorthus.sparkdlc.gametest.ThrowingKnifeGameTest",
-      "dev.caecorthus.sparkdlc.gametest.MaidSakuyaGameTest"
+      "dev.caecorthus.sparkdlc.gametest.MaidSakuyaGameTest",
+      "dev.caecorthus.sparkdlc.gametest.TimeStopGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

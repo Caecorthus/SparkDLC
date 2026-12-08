@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.timestop.api;
 
+import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 
@@ -25,22 +26,25 @@ public final class TimeStops {
 
     /**
      * Starts a time stop of {@code ticks} owned by {@code owner}, announcing {@code title} to every player.
-     * Returns false (and changes nothing) when a time stop already runs or no round is active.
+     * Returns false (and changes nothing) when a time stop already runs, no round is active (Wathe status ACTIVE in the
+     * owner's world), the owner is not a living participant or {@code ticks} is not positive. Every player hears the
+     * stop cue and sees {@code title} as a title; the mover rules are asked once, here.
      * 开始一次由 {@code owner} 发起、持续 {@code ticks} 刻的时停，并向所有玩家播报 {@code title}。
-     * 已有时停在进行或没有进行中的回合时返回 false，且不做任何改变。
+     * 已有时停在进行、没有进行中的回合（发起者所在世界的 Wathe 状态不是 ACTIVE）、发起者不是存活参与者或 {@code ticks} 不为正时
+     * 返回 false，且不做任何改变。所有玩家都会听到时停提示音并看到 {@code title} 标题；可行动规则只在此时询问一次。
      */
     public static boolean start(ServerPlayerEntity owner, int ticks, Text title) {
-        throw new UnsupportedOperationException("time stop core not implemented yet");
+        return TimeStopService.start(owner, ticks, title);
     }
 
     /** Whether a time stop runs on this player's server. / 该玩家所在服务器是否正在时停。 */
     public static boolean isActive(ServerPlayerEntity anyPlayer) {
-        throw new UnsupportedOperationException("time stop core not implemented yet");
+        return TimeStopService.isActive(anyPlayer);
     }
 
     /** Whether this player is frozen by the running time stop. / 该玩家是否被当前时停冻结。 */
     public static boolean isFrozen(ServerPlayerEntity player) {
-        throw new UnsupportedOperationException("time stop core not implemented yet");
+        return TimeStopService.isFrozen(player);
     }
 
     /**
@@ -49,11 +53,23 @@ public final class TimeStops {
      * 在当前时停剩余时间里收回某名可行动者的行动能力（原地冻结）；没有时停或该玩家已被冻结时不做任何事。
      */
     public static void revokeMovement(ServerPlayerEntity player) {
-        throw new UnsupportedOperationException("time stop core not implemented yet");
+        TimeStopService.revokeMovement(player);
     }
 
-    /** Registers a mover rule; call at start-up only. / 注册可行动规则；只在启动时调用。 */
+    /**
+     * Registers a mover rule; call at start-up only. Rules are asked when a stop starts, for each living participant
+     * other than the owner; one yes is enough.
+     * 注册可行动规则；只在启动时调用。时停开始时，对发起者以外的每名存活参与者询问各规则，任一规则同意即可行动。
+     */
     public static void registerMoverRule(MoverRule rule) {
-        throw new UnsupportedOperationException("time stop core not implemented yet");
+        TimeStopService.registerMoverRule(rule);
+    }
+
+    /**
+     * Ticks left in the time stop running on this player's server, or 0 when none runs.
+     * 该玩家所在服务器上进行中的时停还剩多少刻；没有时停时为 0。
+     */
+    public static int remainingTicks(ServerPlayerEntity anyPlayer) {
+        return TimeStopService.remainingTicks(anyPlayer);
     }
 }

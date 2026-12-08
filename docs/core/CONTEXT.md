@@ -566,6 +566,49 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   Obfuscated text and names matching no player are left as they are. Wathe's
   letter name strips both E780 and E784.
 
+## Time stop
+
+The time stop ("The World") is a shared service a role starts; it names no role. Ported from StarRailExpress
+(`THIRD_PARTY_NOTICES.md`, "StarRailExpress time stop") and adapted to Wathe rounds.
+
+- **Contract** `timestop.api.TimeStops`: `start(owner, ticks, title)` (refused while a stop runs, outside an ACTIVE
+  round, for a non-positive length, or when the owner is not a living participant in survival or adventure),
+  `isActive`, `isFrozen`, `revokeMovement`, `remainingTicks`, `registerMoverRule`. Mover rules are asked once, at
+  the start, for every other living participant; a role admits its own players there (the shared core never asks
+  for a role).
+- **Who.** Movers: the owner and the rule-admitted. Frozen: every other living participant (not spectator, not
+  creative, `isPlayerPlayingAndAlive`). The dead, spectators and non-participants are untouched. `revokeMovement`
+  takes a mover (the owner too) out of the movers for the rest of the stop and syncs it; the stop goes on.
+- **World.** The server `TickManager` is frozen (non-player entities, block entities, block ticks and the day cycle
+  stand still; players keep ticking). Its earlier state is remembered and put back: an admin `/tick freeze` from
+  before survives; one typed during the stop is lifted with it.
+- **Round clock.** Cardinal Components ticks world components even on a frozen tick manager, so Wathe's
+  `GameTimeComponent` would keep counting. Both sides hold it still one tick at a time (`time++` at the start of the
+  tick, before the worlds tick) and the server syncs it once at the end, so the stop costs the round no time.
+  StarRailExpress added the stop's length up front instead.
+- **Frozen players, server.** Move packets are dropped before vanilla handles them (no correction teleport, no
+  rubber-band), the floating counter is reset (no flying kick), drop / drop-all / hand swap are refused, item, block
+  and entity use and attacks fail through `InteractionLockGuards` phase `sparkdlc:time_stop`, and every C2S payload
+  in the stun column of the payload policy (`GeneratedPayloadPolicy.STUN`: gun shots, knife stabs, shop, role
+  skills, the NoellesRoles ability) is dropped. At the start they stop using items, wake up and lose their velocity.
+  Damage to them stays allowed.
+- **Frozen players, client.** Movement, jump, sneak, sprint and the other key presses are released through
+  `ClientKeyGate` (shared with the Engineer stun), mouse look and scroll are ignored (the look delta is discarded,
+  so nothing jumps afterwards), and the held item is released every tick. Other frozen players are drawn still
+  (no interpolation, no limb swing); a frozen viewer sees every other player still, as in StarRailExpress.
+- **Voice.** Simple Voice Chat at top priority: a frozen player's microphone is dropped and nothing is played to a
+  frozen listener (entity, locational and static sounds).
+- **Presentation.** `sparkdlc:time_stop` and `sparkdlc:time_start` to every player (volume group `time_stop`,
+  section Gear), the title as a `MomentTitle` to everyone at the start, and a grey screen filter for everyone
+  (`time_stop.json` post effect: a grey ripple from the screen centre, then grey until the colour comes back over
+  the last 1.4 s). Under an Iris shader pack the post pass is skipped and a plain grey overlay is drawn on the HUD.
+- **Sync.** `sparkdlc:time_stop_sync` (S2C: active, movers, remaining and total ticks) at the start, on each revoke,
+  at the end and to a player who joins mid-stop.
+- **Ends.** Length used up, the round no longer ACTIVE, the owner offline or no longer a living participant (death
+  ends it), Wathe's round finalize and initialize, and server stop. Every end puts the tick manager back, syncs the
+  clock, plays the resume sound and tells every client.
+- Tests: `gametest.TimeStopGameTest`.
+
 ## Current Dependency Picture
 
 - Wathe is the hard host dependency and exact mixin target.

@@ -186,6 +186,53 @@ treatment while retaining SparkWitch's processor lifecycle and final outline rec
 shader remains covered by GPL-3.0-only; the existing copy is included at
 `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress time stop
+
+The time stop ("The World": the server-wide freeze, the packet blocking of frozen players, the frozen
+look of other players, the mouse suppression and the grey time-stop screen shader) was adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`398b503c46e278a11b310343c47264121cebacea`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/timestop/TimeStopService.java`, from
+  `src/main/java/org/agmas/noellesroles/content/effects/TimeStopEffect.java`
+- `src/main/java/dev/caecorthus/sparkdlc/mixin/timestop/TimeStopNetworkHandlerMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/time_stop/ServerPacketBlocker.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/timestop/TimeStopClient.java`, from
+  `src/main/java/org/agmas/noellesroles/content/effects/TimeStopEffect.java` (client state) and
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/CantControlMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/timestop/TimeStopScreenFilter.java`, from
+  `src/main/java/org/agmas/noellesroles/client/TimeStopShader.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/mixin/timestop/TimeStopMouseMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/MouseHandleSuppressMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/mixin/timestop/TimeStopFrozenPlayerMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/EntityCantUpdatePositionMixin.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/PlayerAnimationStopMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/mixin/timestop/TimeStopPlayerRenderMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/PlayerAnimationStopMixin.java`
+
+The following shader files are copied with only comments and the program name changed:
+
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_time_stop.fsh`, from
+  `src/main/resources/assets/minecraft/shaders/program/timestop.fsh`
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_time_stop.json`, from
+  `src/main/resources/assets/minecraft/shaders/program/timestop.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make the
+stop a role-free shared service with mover rules, follow Wathe rounds (only in an active round,
+ended with the round or its owner), hold Wathe's round clock still instead of extending it, put back
+the tick manager's earlier frozen state, refuse the frozen players' interactions and role payloads
+through SparkDLC's interaction lock and payload policy, mute frozen players in Simple Voice Chat,
+draw the shader through SparkDLC's post-effect lifecycle with a plain overlay under Iris, and use
+SparkDLC identifiers. The upstream time-stop sound events have no audio in the upstream repository,
+so the sounds `sparkdlc:time_stop` and `sparkdlc:time_start` use vanilla sounds; no upstream audio
+is included.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## NoellesRoles master-key model transforms (Spare Key)
 
 The `display` transforms (`thirdperson_righthand`, `firstperson_righthand`) in

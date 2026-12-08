@@ -622,7 +622,9 @@
     "item.crowbar.PlayerEntityCrowbarWindowMixin",
     "item.crowbar.AbstractBlockCrowbarWindowMixin",
     "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin",
-    "item.throwingknife.ServerPlayNetworkHandlerThrowingKnifeDropMixin"
+    "item.throwingknife.ServerPlayNetworkHandlerThrowingKnifeDropMixin",
+    "timestop.TimeStopNetworkHandlerMixin",
+    "timestop.TimeStopPayloadGuardMixin"
   ],
   "injectors": {
     "defaultRequire": 1

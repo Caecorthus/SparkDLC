@@ -2378,7 +2378,7 @@ Current build baseline:
     `message.sparkdlc.rival_blades.entry` as a title and a chat line. A Rival Blades made mid-round (`RoleAssigned`
     while ACTIVE) waits for another one and pairs with it, or wins alone after `SOLO_GRACE_TICKS`. While DUELING:
     one `BodyPoolCoverage` rule and one `BodyConditions` exemption (id `sparkdlc:rival_blades_duel`, both read the
-    synced row) put the duellist on the pool, ×1.5 (`scaleMaxAndFill`) with no conditions; one `PlayerAffectPolicy`
+    synced row) put the duellist on the pool, ×5 (`scaleMaxAndFill`) with no conditions; one `PlayerAffectPolicy`
     seals the pair off (a DUELING player affects and is affected by its rival only, every action); a body wound
     between the pair and every rival death marks combat (`markCombat`, public: the combat stream calls it). A
     duellist's death (`KillPlayer.AFTER`, damage-parity "bookkeeping"), disconnect (`ServerDisconnectCleanup`, before
@@ -2425,7 +2425,8 @@ Current build baseline:
     `RivalBladesVictoryInputs` (faction pick, 「角争」, reopening the faction screen), which re-check everything on the
     server.
   - The longblade's form is the stack's data component `sparkdlc:rival_longblade_form` (`RivalLongbladeForm`, awakened
-    by default, blank after the win). Role colour #DC624E (StarRailExpress's #E63946 is ΔE00 7.9 from Wathe's Killer).
+    by default, blank after the win). Role colour #E63946, StarRailExpress's own (a crossover role keeps its StarRailExpress colour, owner 2026-12-08, though
+    it is ΔE00 7.9 from Wathe's Killer; it was #DC624E before that).
   - Death reasons: `sparkdlc:rival_longblade` (the longblade's blows, both forms) and `sparkdlc:rival_out_of_combat`
     (the out-of-combat drain). The Rival Longblade itself lives in `item/rivallongblade/` (see "Any-holder items").
     Guide page: `guidebook/roles/sparkdlc/rival_blades.json` (no plate).
@@ -5583,13 +5584,13 @@ each to the nearest colour that met the spacing, so most kept their hue. A new r
 against the same list before it lands. Themed UI accents that once copied a role colour (the Prophet's prophecy
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
 values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
-the Magic Apprentice (#3E8FD2) and the Maid Sakuya (#A4ADC1) keep their StarRailExpress colours even where they sit
+the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1) and the Rival Blades (#E63946) keep their StarRailExpress colours even where they sit
 closer than ΔE 10 to another role.
 身份色（所有者 2026-12-07）。每个 SparkDLC 职业的颜色与游戏中其他所有职业颜色（其余 SparkDLC 职业、Wathe 的五个职业、
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
 点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
-（所有者 2026-12-08）：魔法学徒（#3E8FD2）与女仆长咲夜（#A4ADC1）保留残月身份色，即使与其他职业的色差不足 10。
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）与对立双刃（#E63946）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no

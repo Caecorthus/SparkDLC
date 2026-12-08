@@ -47,13 +47,12 @@ public final class RivalBladesRules {
 
     // ---- Colours / 颜色 ----
     /**
-     * Role identity colour, coral red. StarRailExpress's own crimson #E63946 sits ΔE00 7.9 from Wathe's Killer; #DC624E is
-     * the nearest red at least ΔE00 10.3 from every other role (the 2026-12-07 identity-colour rule; ΔE00 8.5 from the
-     * original; {@code RivalBladesGameTest} pins it).
-     * 职业身份色，珊瑚红。StarRailExpress 原色绯红 #E63946 与 Wathe 杀手的色差 ΔE00 只有 7.9；#DC624E 是与其他每个职业色差至少
-     * ΔE00 10.3 的最近红色（2026-12-07 身份色规则；与原色相差 ΔE00 8.5；由 {@code RivalBladesGameTest} 固定）。
+     * StarRailExpress's own crimson (230, 57, 70) = #E63946. A crossover role keeps its StarRailExpress identity colour
+     * (owner 2026-12-08), even though it is ΔE00 7.9 from Wathe's Killer; it was #DC624E before that ruling.
+     * StarRailExpress 原版绯红 (230, 57, 70) = #E63946。联动职业保留其残月身份色（所有者 2026-12-08），即使与 Wathe 杀手只相差
+     * ΔE00 7.9；该决定之前曾是 #DC624E。
      */
-    public static final int COLOR = 0xDC624E;
+    public static final int COLOR = 0xE63946;
     /** Side 0, 红刃 Crimson (outline, cloak trim). / 0 号方红刃（轮廓、披风饰边）。 */
     public static final int CRIMSON = 0xFF3344;
     /** Side 1, 蓝刃 Azure. / 1 号方蓝刃。 */
@@ -79,11 +78,13 @@ public final class RivalBladesRules {
     /** Shields a fall off the train costs (free at 0). / 坠出列车扣除的护盾层数（0 层时免费）。 */
     public static final int FALL_SHIELD_COST = 1;
     /**
-     * Owner decision 2026-12-08: during the duel every part's maximum is base × 1.5, rounded half up. The scaling itself
+     * Owner decision 2026-12-08: during the duel every part's maximum is base × 5 (first ×10, then ×1.5, then ×5 the
+     * same day), rounded half up. The scaling itself
      * is the health feature's seam; this is the role's number.
-     * 所有者决定 2026-12-08：决斗期间每个部位的上限为基础值 × 1.5，四舍五入。缩放本身是血量功能的接口；这里是职业的数值。
+     * 所有者决定 2026-12-08：决斗期间每个部位的上限为基础值 × 5（当天先定 ×10，又改 ×1.5，最后定为 ×5），
+     * 四舍五入。缩放本身是血量功能的接口；这里是职业的数值。
      */
-    public static final int DUEL_POOL_SCALE_PERCENT = 150;
+    public static final int DUEL_POOL_SCALE_PERCENT = 500;
 
     // ---- Duel clock and tiers (spec §2.10) / 决斗时钟与阶位 ----
     /** Duel time at which tiers I..V unlock. / 阶位 I..V 解锁时的决斗时间。 */

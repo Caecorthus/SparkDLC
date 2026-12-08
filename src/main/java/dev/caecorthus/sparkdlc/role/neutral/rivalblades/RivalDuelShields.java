@@ -34,7 +34,7 @@ import java.util.Set;
  * costs a shield instead (lead's call 2026-12-08).
  * <ul>
  *   <li>DUELING, killed by the rival (the attacker of {@link DeathCause#of}, so a wound's bleed-out counts for the
- *   rival too): one shield breaks, the body pool is refilled to its (×1.5) maxima and the death is cancelled. A pool
+ *   rival too): one shield breaks, the body pool is refilled to its (×5) maxima and the death is cancelled. A pool
  *   kill whose lethal hit went past zero on a vital part ({@link BodyHealthComponent#lastLethalOverflow}) keeps
  *   breaking shields while what is left of the overflow empties that part's maximum again, and the rest lands on the
  *   refilled part (StarRailExpress's one long health bar). A classic or outright kill costs exactly one. Without
@@ -55,7 +55,7 @@ import java.util.Set;
  * 一层护盾（负责人 2026-12-08 的决定）。
  * <ul>
  *   <li>决斗中、被宿敌杀死（{@link DeathCause#of} 的攻击者，因此伤口导致的流血致死也算宿敌的）：碎一层护盾，部位血量池回满到其
- *   （×1.5）上限，取消死亡。致死一击在要害部位上越过零点的血量池击杀（{@link BodyHealthComponent#lastLethalOverflow}），只要剩余的
+ *   （×5）上限，取消死亡。致死一击在要害部位上越过零点的血量池击杀（{@link BodyHealthComponent#lastLethalOverflow}），只要剩余的
  *   溢出仍能再次清空该部位上限就继续碎盾，余下部分落在回满的部位上（StarRailExpress 的一整条长血条）。原模式或直接击杀恰好消耗一层。
  *   护盾不够时死亡照常发生。</li>
  *   <li>决斗中、其他任何死亡（“宿敌未死前你不会被强制击杀”）：免费取消，终结死因（{@code SparkTraitsApi.isTerminalDeathReason}，

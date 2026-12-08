@@ -82,7 +82,7 @@ import java.util.UUID;
 
 /**
  * The Rival Blades foundation (owner 2026-12-08): its registration (a neutral dealt as a group of two in one neutral
- * slot from 12 players, an identity colour at least ΔE00 10 from every other role, the 【联动-残月】 listRoles section),
+ * slot from 12 players, StarRailExpress's own identity colour, the 【联动-残月】 listRoles section),
  * the pure rules with every other role outside, the round-start pairing (two dealt Rival Blades pair up; an odd one out
  * takes exactly one plain Civilian seat and never a killer, police, special or neutral one; a lone one without such a
  * seat wins at once), what each duellist gets (shields = the starting player count, one awakened longblade, the cloak,
@@ -91,7 +91,7 @@ import java.util.UUID;
  * <p>The harness is that of {@code MaidSakuyaGameTest}: real server players that never join, put into the world and
  * listed as online for the test's span, one server task per test and a {@code finally} that puts every global back.</p>
  *
- * 对立双刃的基础部分（所有者 2026-12-08）：注册（12 人起以一个中立名额两人一组发放的中立职业、与其他每个职业色差至少 ΔE00 10 的
+ * 对立双刃的基础部分（所有者 2026-12-08）：注册（12 人起以一个中立名额两人一组发放的中立职业、残月原版
  * 身份色、listRoles 的【联动-残月】分区）、证明其他职业都在其外的纯规则、开局配对（两名发放的对立双刃配成一对；落单者恰好占用一个
  * 普通平民座位，绝不占杀手、警察、特殊或中立座位；找不到这种座位的落单者直接胜出）、每名决斗者得到的东西（护盾 = 开局人数、一把
  * 觉醒长刀、披风、发光）、两个组件的同步数据包，以及对局结束时的清空。
@@ -132,20 +132,12 @@ public final class RivalBladesGameTest implements FabricGameTest {
     }
 
     /**
-     * The 2026-12-07 identity-colour rule: CIEDE2000 ΔE at least 10 from every other registered role's colour.
-     * 2026-12-07 身份色规则：与其他每个已注册职业颜色的 CIEDE2000 色差至少为 10。
+     * A crossover role keeps its StarRailExpress identity colour (owner 2026-12-08): #E63946.
+     * 联动职业保留其残月身份色（所有者 2026-12-08）：#E63946。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theRoleColourIsFarFromEveryOtherRole(TestContext context) {
-        Role role = SparkDlcRoles.rivalBlades();
-        for (Role other : WatheRoles.ROLES) {
-            if (other == role) {
-                continue;
-            }
-            double distance = MaidSakuyaGameTest.deltaE00(role.color(), other.color());
-            check(distance >= 10.0, String.format("ΔE00 %.2f from %s (#%06X)", distance, other.identifier(),
-                    other.color() & 0xFFFFFF));
-        }
+    public void theRoleKeepsStarRailsColour(TestContext context) {
+        check((SparkDlcRoles.rivalBlades().color() & 0xFFFFFF) == 0xE63946, "the Rival Blades is StarRail's #E63946");
         context.complete();
     }
 
@@ -372,9 +364,9 @@ public final class RivalBladesGameTest implements FabricGameTest {
     // ---- The duel: shields, isolation, rescue, clock / 决斗：护盾、隔离、救回、时钟 ----
 
     /**
-     * A rival's kill costs one shield, refills the duel's ×1.5 pool and cancels the death; anyone else's kill of a
+     * A rival's kill costs one shield, refills the duel's ×5 pool and cancels the death; anyone else's kill of a
      * duellist (an outsider holding the awakened longblade among them) is cancelled for free.
-     * 宿敌的击杀消耗一层护盾、把决斗的 ×1.5 血量池回满并取消死亡；其他任何人对决斗者的击杀（包括手持觉醒长刀的局外人）免费取消。
+     * 宿敌的击杀消耗一层护盾、把决斗的 ×5 血量池回满并取消死亡；其他任何人对决斗者的击杀（包括手持觉醒长刀的局外人）免费取消。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aRivalsKillCostsAShieldAndAnyoneElsesIsCancelled(TestContext context) {
@@ -387,8 +379,8 @@ public final class RivalBladesGameTest implements FabricGameTest {
             RivalDuelService.pairRound(stage.world, stage.game);
             int start = RivalBladesPlayerComponent.KEY.get(second).shields();
             BodyHealthComponent pool = BodyHealthComponent.KEY.get(second);
-            check(BodyPoolCoverage.covers(second) && pool.maxHealth(BodyPart.HEAD) == 53,
-                    "the duel covers the pool at ×1.5: " + pool.maxHealth(BodyPart.HEAD));
+            check(BodyPoolCoverage.covers(second) && pool.maxHealth(BodyPart.HEAD) == 175,
+                    "the duel covers the pool at ×5: " + pool.maxHealth(BodyPart.HEAD));
             pool.setHealth(BodyPart.CHEST, 3);
             GameFunctions.killPlayer(second, true, first, SparkDlcDeathReasons.RIVAL_LONGBLADE);
             check(GameFunctions.isPlayerPlayingAndAlive(second), "the rival's kill is taken by a shield");
@@ -425,13 +417,13 @@ public final class RivalBladesGameTest implements FabricGameTest {
             RivalDuelService.pairRound(stage.world, stage.game);
             int start = RivalBladesPlayerComponent.KEY.get(second).shields();
             BodyHit hit = BodyHit.of(second, stage.world.getDamageSources().playerAttack(first), first,
-                    SparkDlcDeathReasons.RIVAL_LONGBLADE).unarmored(EnumSet.of(BodyPart.HEAD), 116).build();
+                    SparkDlcDeathReasons.RIVAL_LONGBLADE).unarmored(EnumSet.of(BodyPart.HEAD), 360).build();
             Attacks.strike(hit, () -> GameFunctions.killPlayer(second, true, first, SparkDlcDeathReasons.RIVAL_LONGBLADE));
             BodyHealthComponent pool = BodyHealthComponent.KEY.get(second);
             check(GameFunctions.isPlayerPlayingAndAlive(second), "alive");
             check(RivalBladesPlayerComponent.KEY.get(second).shields() == start - 2,
-                    "116 on a 53 head breaks two shields: " + RivalBladesPlayerComponent.KEY.get(second).shields());
-            check(pool.health(BodyPart.HEAD) == 43, "the last 10 land on the refilled head: " + pool.health(BodyPart.HEAD));
+                    "360 on a 175 head breaks two shields: " + RivalBladesPlayerComponent.KEY.get(second).shields());
+            check(pool.health(BodyPart.HEAD) == 165, "the last 10 land on the refilled head: " + pool.health(BodyPart.HEAD));
         } finally {
             stage.restore();
         }

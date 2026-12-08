@@ -169,7 +169,7 @@ final class EventVolumeRows {
                     "announcement.role.charon", "Charon", 0x547284,
                     sample("sparkdlc:item.shield.block", SoundCategory.PLAYERS)),
             role(EventSoundGroup.RIVAL_BLADES, Section.ROLE_NEUTRAL, OWN,
-                    "announcement.role.rival_blades", "Rival Blades", 0xDC624E,
+                    "announcement.role.rival_blades", "Rival Blades", 0xE63946,
                     sample("sparkdlc:rival_blades.sword_parry_1", SoundCategory.PLAYERS)),
             role(EventSoundGroup.TAOTIE_HEAD, Section.ROLE_NEUTRAL, OWN,
                     "announcement.role.taotie", "Taotie", 0x8B4513,

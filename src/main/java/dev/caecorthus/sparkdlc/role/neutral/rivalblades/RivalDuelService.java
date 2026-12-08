@@ -64,7 +64,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * wins at once. A Rival Blades made mid-round (an admin's role change) is paired with the next one, or wins alone after
  * {@link RivalBladesRules#SOLO_GRACE_TICKS} (StarRailExpress's 5 s grace).
  *
- * <p>While a duel runs: the pool covers both duellists (×1.5, no conditions), nobody else can affect them nor they
+ * <p>While a duel runs: the pool covers both duellists (×5, no conditions), nobody else can affect them nor they
  * anyone else ({@code PlayerAffectPolicy}), their deaths answer to {@link RivalDuelShields}, their clocks run in
  * {@link RivalDuelClock}. The duel ends when one dies, leaves or loses the role: the other wins
  * ({@link RivalDuelVictory}). The round start and end and Wathe's reset clear every state.</p>
@@ -75,7 +75,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 占用一个普通平民座位作为宿敌（绝不占杀手、警察、特殊平民或其他中立）；找不到这样的座位时落单者直接胜出。局中才成为对立双刃的
  * 玩家（管理员改身份）与下一名配对，或在 {@link RivalBladesRules#SOLO_GRACE_TICKS} 后独自胜出（StarRailExpress 的 5 秒宽限）。
  *
- * <p>决斗进行中：血量池覆盖两名决斗者（×1.5，无伤病状态），其他人无法影响他们、他们也无法影响其他人（{@code PlayerAffectPolicy}），
+ * <p>决斗进行中：血量池覆盖两名决斗者（×5，无伤病状态），其他人无法影响他们、他们也无法影响其他人（{@code PlayerAffectPolicy}），
  * 他们的死亡交给 {@link RivalDuelShields}，他们的时钟在 {@link RivalDuelClock} 中运行。一方死亡、离开或失去职业时决斗结束，
  * 另一方胜出（{@link RivalDuelVictory}）。开局、结束与 Wathe 的重置会清空所有状态。</p>
  */
@@ -314,8 +314,8 @@ public final class RivalDuelService {
         duel.put(new Duellist(player.getUuid(), rival.getUuid(), side, Phase.DUELING, Choice.NONE, true));
         giveLongblade(player, RivalLongbladeItem.createAwakened());
         glow(player);
-        // The pool covers him from now on (the row says DUELING): ×1.5 and full, no condition left over (owner
-        // decisions 1, 2). / 从此刻起血量池覆盖他（行为 DUELING）：×1.5 并回满，不留任何伤病状态（所有者决定 1、2）。
+        // The pool covers him from now on (the row says DUELING): ×5 and full, no condition left over (owner
+        // decisions 1, 2). / 从此刻起血量池覆盖他（行为 DUELING）：×5 并回满，不留任何伤病状态（所有者决定 1、2）。
         BodyHealthComponent.KEY.get(player).scaleMaxAndFill(RivalBladesRules.DUEL_POOL_SCALE_PERCENT / 100.0);
         BodyConditions.clearAll(player);
     }

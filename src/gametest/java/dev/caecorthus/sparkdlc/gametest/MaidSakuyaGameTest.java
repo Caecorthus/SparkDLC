@@ -67,8 +67,8 @@ import java.util.UUID;
 
 /**
  * What belongs to the Maid Sakuya role (owner 2026-12-08): her registration (a civilian police variant on the shared
- * Vigilante slots, REAL mood, 20 s sprint, sees the time, inside the gun police traits, an identity colour at least
- * ΔE00 10 from every other role), the starter revolver (once at round start and on a mid-round assignment, never a
+ * Vigilante slots, REAL mood, 20 s sprint, sees the time, inside the gun police traits, StarRailExpress's identity
+ * colour), the starter revolver (once at round start and on a mid-round assignment, never a
  * second), the coins (start 100, +50 per task, visible while alive), the shop rows (Throwing Knife 150, 十四夜 250, real
  * items; no other role sees them), the time-stop request's gates and cooldown bookkeeping, the forced-cooldown store, the
  * mover rule and the kill-penalty decision as pure rules.
@@ -81,7 +81,7 @@ import java.util.UUID;
  * listed as online for the test's span, one server task per test and a {@code finally} that puts every global back.</p>
  *
  * 属于女仆长咲夜职业的部分（所有者 2026-12-08）：注册（共享义警警位上的平民警察变体、真实情绪、20 秒体力、能看到时间、在枪械警类
- * 词条之内、身份色与其他所有职业的色差至少为 ΔE00 10）、开局左轮（开局与局中分配各一把，绝不第二把）、金币（开局 100、每个任务
+ * 词条之内、残月身份色）、开局左轮（开局与局中分配各一把，绝不第二把）、金币（开局 100、每个任务
  * +50、存活时可见）、商店条目（飞刀 150、十四夜 250，真实物品；其他职业看不到）、时停请求的门槛与冷却记账、强制冷却存储，以及作为
  * 纯规则的可行动规则与击杀惩罚判定。
  *
@@ -124,20 +124,15 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
     }
 
     /**
-     * The 2026-12-07 identity-colour rule: CIEDE2000 ΔE at least 10 from every other registered role's colour.
-     * 2026-12-07 身份色规则：与其他每个已注册职业颜色的 CIEDE2000 色差至少为 10。
+     * Crossover roles keep their StarRailExpress identity colours (owner 2026-12-08), outside the 2026-12-07 ΔE00 rule:
+     * the Maid Sakuya (164, 173, 193) and the Magic Apprentice (62, 143, 210).
+     * 联动职业保留残月身份色（所有者 2026-12-08），不受 2026-12-07 色差规则约束：女仆长咲夜 (164, 173, 193)、魔法学徒 (62, 143, 210)。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theRoleColourIsFarFromEveryOtherRole(TestContext context) {
-        Role sakuya = SparkDlcRoles.maidSakuya();
-        for (Role role : WatheRoles.ROLES) {
-            if (role == sakuya) {
-                continue;
-            }
-            double distance = deltaE00(sakuya.color(), role.color());
-            check(distance >= 10.0, String.format("ΔE00 %.2f from %s (#%06X)", distance, role.identifier(),
-                    role.color() & 0xFFFFFF));
-        }
+    public void crossoverRolesKeepTheirStarRailColours(TestContext context) {
+        check((SparkDlcRoles.maidSakuya().color() & 0xFFFFFF) == 0xA4ADC1, "the Maid Sakuya is StarRail's #A4ADC1");
+        check((SparkDlcRoles.magicApprentice().color() & 0xFFFFFF) == 0x3E8FD2,
+                "the Magic Apprentice is StarRail's #3E8FD2");
         context.complete();
     }
 
@@ -497,82 +492,6 @@ public final class MaidSakuyaGameTest implements FabricGameTest {
         }
     }
 
-    /**
-     * CIEDE2000 colour difference of two sRGB colours (D65), the metric of the 2026-12-07 identity-colour rule.
-     * 两个 sRGB 颜色（D65）的 CIEDE2000 色差，即 2026-12-07 身份色规则所用的度量。
-     */
-    static double deltaE00(int first, int second) {
-        double[] a = lab(first);
-        double[] b = lab(second);
-        double c1 = Math.hypot(a[1], a[2]);
-        double c2 = Math.hypot(b[1], b[2]);
-        double cBar = (c1 + c2) / 2.0;
-        double g = 0.5 * (1.0 - Math.sqrt(Math.pow(cBar, 7) / (Math.pow(cBar, 7) + Math.pow(25.0, 7))));
-        double a1 = (1.0 + g) * a[1];
-        double a2 = (1.0 + g) * b[1];
-        double c1p = Math.hypot(a1, a[2]);
-        double c2p = Math.hypot(a2, b[2]);
-        double h1p = hue(a[2], a1);
-        double h2p = hue(b[2], a2);
-        double dL = b[0] - a[0];
-        double dC = c2p - c1p;
-        double dh = 0.0;
-        if (c1p * c2p != 0.0) {
-            dh = h2p - h1p;
-            if (dh > 180.0) {
-                dh -= 360.0;
-            } else if (dh < -180.0) {
-                dh += 360.0;
-            }
-        }
-        double dH = 2.0 * Math.sqrt(c1p * c2p) * Math.sin(Math.toRadians(dh / 2.0));
-        double lBar = (a[0] + b[0]) / 2.0;
-        double cBarP = (c1p + c2p) / 2.0;
-        double hBar;
-        if (c1p * c2p == 0.0) {
-            hBar = h1p + h2p;
-        } else if (Math.abs(h1p - h2p) <= 180.0) {
-            hBar = (h1p + h2p) / 2.0;
-        } else {
-            hBar = h1p + h2p < 360.0 ? (h1p + h2p + 360.0) / 2.0 : (h1p + h2p - 360.0) / 2.0;
-        }
-        double t = 1.0 - 0.17 * Math.cos(Math.toRadians(hBar - 30.0)) + 0.24 * Math.cos(Math.toRadians(2.0 * hBar))
-                + 0.32 * Math.cos(Math.toRadians(3.0 * hBar + 6.0)) - 0.20 * Math.cos(Math.toRadians(4.0 * hBar - 63.0));
-        double dTheta = 30.0 * Math.exp(-Math.pow((hBar - 275.0) / 25.0, 2));
-        double rc = 2.0 * Math.sqrt(Math.pow(cBarP, 7) / (Math.pow(cBarP, 7) + Math.pow(25.0, 7)));
-        double sl = 1.0 + 0.015 * Math.pow(lBar - 50.0, 2) / Math.sqrt(20.0 + Math.pow(lBar - 50.0, 2));
-        double sc = 1.0 + 0.045 * cBarP;
-        double sh = 1.0 + 0.015 * cBarP * t;
-        double rt = -Math.sin(Math.toRadians(2.0 * dTheta)) * rc;
-        return Math.sqrt(Math.pow(dL / sl, 2) + Math.pow(dC / sc, 2) + Math.pow(dH / sh, 2)
-                + rt * (dC / sc) * (dH / sh));
-    }
-
-    private static double hue(double b, double a) {
-        double degrees = Math.toDegrees(Math.atan2(b, a));
-        return degrees < 0.0 ? degrees + 360.0 : degrees;
-    }
-
-    private static double[] lab(int rgb) {
-        double r = linear(((rgb >> 16) & 0xFF) / 255.0);
-        double g = linear(((rgb >> 8) & 0xFF) / 255.0);
-        double b = linear((rgb & 0xFF) / 255.0);
-        double x = (r * 0.4124564 + g * 0.3575761 + b * 0.1804375) / 0.95047;
-        double y = r * 0.2126729 + g * 0.7151522 + b * 0.0721750;
-        double z = (r * 0.0193339 + g * 0.1191920 + b * 0.9503041) / 1.08883;
-        double fx = pivot(x);
-        double fy = pivot(y);
-        double fz = pivot(z);
-        return new double[]{116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)};
-    }
-
-    private static double linear(double channel) {
-        return channel > 0.04045 ? Math.pow((channel + 0.055) / 1.055, 2.4) : channel / 12.92;
-    }
-
-    private static double pivot(double value) {
-        return value > 216.0 / 24389.0 ? Math.cbrt(value) : (24389.0 / 27.0 * value + 16.0) / 116.0;
-    }
 
     /**
      * One faked running round and its cast. Everything it changes is put back in {@link #restore}.

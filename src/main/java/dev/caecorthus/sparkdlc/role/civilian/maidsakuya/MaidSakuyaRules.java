@@ -25,13 +25,13 @@ import org.jetbrains.annotations.Nullable;
 public final class MaidSakuyaRules {
     public static final Identifier ROLE_ID = SparkDLC.id("maid_sakuya");
     /**
-     * Silver grey-blue. StarRailExpress's own (164, 173, 193) = #A4ADC1 sits ΔE00 6.2 from the NoellesRoles Demon Hunter
-     * and 8.2 from the Blind; #B2ADC1 keeps its blue channel, lightness and chroma (ΔE00 6.6 from it) and is at least
-     * ΔE00 10.4 from every other role (the 2026-12-07 identity-colour rule).
-     * 银灰蓝。StarRailExpress 原色 (164, 173, 193) = #A4ADC1 与 NoellesRoles 猎魔人的色差 ΔE00 只有 6.2、与盲人 8.2；#B2ADC1
-     * 保留其蓝色通道、明度与彩度（与原色相差 ΔE00 6.6），与其他所有职业的色差至少为 ΔE00 10.4（2026-12-07 身份色规则）。
+     * StarRailExpress's own silver grey-blue (164, 173, 193) = #A4ADC1. A crossover role keeps its StarRailExpress
+     * identity colour (owner 2026-12-08), so the 2026-12-07 ΔE00 ≥ 10 rule does not apply to it (ΔE00 6.2 from the
+     * NoellesRoles Demon Hunter, 8.2 from the Blind).
+     * StarRailExpress 原版银灰蓝 (164, 173, 193) = #A4ADC1。联动职业保留其残月身份色（所有者 2026-12-08），因此不适用
+     * 2026-12-07 的 ΔE00 ≥ 10 规则（与 NoellesRoles 猎魔人相差 ΔE00 6.2，与盲人 8.2）。
      */
-    public static final int ROLE_COLOR = 0xB2ADC1;
+    public static final int ROLE_COLOR = 0xA4ADC1;
 
     // ---- Economy (StarRailExpress start, the Magic Apprentice's income) / 经济（StarRailExpress 起始金额，魔法学徒的收入） ----
     /** Round-start balance (StarRailExpress); overwrites, never adds. / 开局余额（StarRailExpress）；覆盖写入，不累加。 */

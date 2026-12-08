@@ -3504,8 +3504,9 @@ Current build baseline:
     `sparkdlc:savior_pistol_kill`); Niko's burst never
     fires the pistol; a punished Savior keeps the other weapon and G; the domain strips every
     blindness source. Guide page: `guidebook/roles/sparkdlc/savior.json` (no plate yet).
-- `role/civilian/magicapprentice/`: the Magic Apprentice (`sparkdlc:magic_apprentice`, 魔法学徒, color `0x305DA2`;
-  StarRailExpress's own #3E8FD2 is ΔE00 2.6 from the Vigilante), owner 2026-12-08: a crossover role adapted from
+- `role/civilian/magicapprentice/`: the Magic Apprentice (`sparkdlc:magic_apprentice`, 魔法学徒, color `0x3E8FD2`,
+  StarRailExpress's own; a crossover role keeps its StarRailExpress colour, owner 2026-12-08, though it is ΔE00 2.6
+  from the Vigilante; it was `0x305DA2` before that), owner 2026-12-08: a crossover role adapted from
   StarRailExpress's special vigilante (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Magic Apprentice"), with the owner's
   adjusted numbers. Every role number lives in `MagicApprenticeRules`, every wand number in
   `item/apprenticewand/ApprenticeWandRules`.
@@ -3551,9 +3552,9 @@ Current build baseline:
     spells do not join the other ray hooks (Black Raven crows, Magician puppets, Seeker / Partygoer / drone devices,
     the Reality Anchor, the BEAR smoke carve); the two death reasons are not in the Knight's `HUMAN_LETHAL_REASONS` or
     BEAR's `RANGED_REASONS`. Guide page: `guidebook/roles/sparkdlc/magic_apprentice.json` (no plate).
-- `role/civilian/maidsakuya/`: the Maid Sakuya (`sparkdlc:maid_sakuya`, 女仆长咲夜, color `0xB2ADC1`; StarRailExpress's
-  own #A4ADC1 is ΔE00 6.2 from the NoellesRoles Demon Hunter and 8.2 from the Blind, #B2ADC1 keeps its blue channel,
-  lightness and chroma and is at least ΔE00 10.4 from every role), owner 2026-12-08: a crossover role adapted from
+- `role/civilian/maidsakuya/`: the Maid Sakuya (`sparkdlc:maid_sakuya`, 女仆长咲夜, color `0xA4ADC1`, StarRailExpress's
+  own; a crossover role keeps its StarRailExpress colour, owner 2026-12-08, though it is ΔE00 6.2 from the NoellesRoles
+  Demon Hunter and 8.2 from the Blind), owner 2026-12-08: a crossover role adapted from
   StarRailExpress's 十六夜咲夜 (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Maid Sakuya"), with the owner's prices. Every
   role number and every pure decision of its services lives in `MaidSakuyaRules`.
   - Registration: a civilian police profile (REAL mood, twice the civilian sprint = 20 s, `canSeeTime(true)`, no
@@ -5581,11 +5582,14 @@ role of the pinned NoellesRoles jar (Wathe and NoellesRoles colours are never ch
 each to the nearest colour that met the spacing, so most kept their hue. A new role, or a changed colour, is checked
 against the same list before it lands. Themed UI accents that once copied a role colour (the Prophet's prophecy
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
-values: they are art, not identity.
+values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
+the Magic Apprentice (#3E8FD2) and the Maid Sakuya (#A4ADC1) keep their StarRailExpress colours even where they sit
+closer than ΔE 10 to another role.
 身份色（所有者 2026-12-07）。每个 SparkDLC 职业的颜色与游戏中其他所有职业颜色（其余 SparkDLC 职业、Wathe 的五个职业、
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
-点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。
+点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）与女仆长咲夜（#A4ADC1）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no

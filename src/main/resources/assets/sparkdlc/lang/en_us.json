@@ -5761,7 +5761,7 @@
   "message.sparkdlc.refugee.countdown": "You come back as the Lone Walker in %s seconds.",
   "hud.sparkdlc.refugee.countdown": "Back as the Lone Walker in %s s",
   "title.sparkdlc.lone_walker.moment_start": "Lone Walker Moment",
-  "title.sparkdlc.lone_walker.moment_start.subtitle": "The grudges of hell have become a mad slaughter",
+  "title.sparkdlc.lone_walker.moment_start.subtitle": "%s is back. The grudges of hell have become a mad slaughter",
   "title.sparkdlc.lone_walker.moment_end": "The Lone Walker is dead",
   "title.sparkdlc.lone_walker.moment_end.subtitle": "Everything on the train is calm again",
   "hud.sparkdlc.lone_walker.moment": "Lone Walker Moment %s%%",
@@ -5772,5 +5772,7 @@
   "replay.sparkdlc.lone_walker.moment_end": "The Lone Walker Moment ended; time went back to before he returned",
   "subtitles.sparkdlc.music.lone_walker": "Lone Walker Moment music",
   "option.sparkdlc.event_sound_volume.lone_walker_moment": "Lone Walker Moment music",
-  "option.sparkdlc.event_sound_volume.lone_walker_moment.description": "The music everyone hears after a Refugee comes back as the Lone Walker; it stops when the Lone Walker dies or wins, or the round ends."
+  "option.sparkdlc.event_sound_volume.lone_walker_moment.description": "The music everyone hears after a Refugee comes back as the Lone Walker; it stops when the Lone Walker dies or wins, or the round ends.",
+  "replay.sparkdlc.role_changed.cause.sparkdlc.refugee_revival": " (came back as the Lone Walker)",
+  "replay.sparkdlc.role_changed.cause.sparkdlc.lone_walker_rewind": " (the Lone Walker Moment rewound)"
 }

@@ -5761,7 +5761,7 @@
   "message.sparkdlc.refugee.countdown": "%s 秒后，你会变成孤行者回来。",
   "hud.sparkdlc.refugee.countdown": "%s 秒后变成孤行者归来",
   "title.sparkdlc.lone_walker.moment_start": "孤行者时刻",
-  "title.sparkdlc.lone_walker.moment_start.subtitle": "地狱的怨念与不甘，已化为疯狂的屠杀",
+  "title.sparkdlc.lone_walker.moment_start.subtitle": "%s 回来了。地狱的怨念与不甘，已化为疯狂的屠杀",
   "title.sparkdlc.lone_walker.moment_end": "孤行者已死亡",
   "title.sparkdlc.lone_walker.moment_end.subtitle": "列车上的一切恢复了平静",
   "hud.sparkdlc.lone_walker.moment": "孤行者时刻 %s%%",
@@ -5772,5 +5772,7 @@
   "replay.sparkdlc.lone_walker.moment_end": "孤行者时刻结束，时间倒回了他归来之前",
   "subtitles.sparkdlc.music.lone_walker": "孤行者时刻配乐",
   "option.sparkdlc.event_sound_volume.lone_walker_moment": "孤行者时刻配乐",
-  "option.sparkdlc.event_sound_volume.lone_walker_moment.description": "难民变成孤行者回来后，全场都能听到的配乐；孤行者死亡、获胜或回合结束时停止。"
+  "option.sparkdlc.event_sound_volume.lone_walker_moment.description": "难民变成孤行者回来后，全场都能听到的配乐；孤行者死亡、获胜或回合结束时停止。",
+  "replay.sparkdlc.role_changed.cause.sparkdlc.refugee_revival": "（变成孤行者归来）",
+  "replay.sparkdlc.role_changed.cause.sparkdlc.lone_walker_rewind": "（孤行者时刻回溯）"
 }

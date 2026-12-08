@@ -397,7 +397,6 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerService.register();
         dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent.register();
         dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentManager.register();
-        dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerEffects.register();
         ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(
                 (message, sender, params) -> mayUseTextChat(sender)
         );

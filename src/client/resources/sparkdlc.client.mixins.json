@@ -489,7 +489,11 @@
     "hotbar.HotbarKeyPressAccessor",
     "hotbar.HotbarWheelMouseMixin",
     "hotbar.HotbarWheelLookMixin",
-    "item.apprenticewand.ApprenticeWandAbilityKeyMixin"
+    "item.apprenticewand.ApprenticeWandAbilityKeyMixin",
+    "timestop.TimeStopMouseMixin",
+    "timestop.TimeStopFrozenPlayerMixin",
+    "timestop.TimeStopPlayerRenderMixin",
+    "timestop.TimeStopHudFallbackMixin"
   ],
   "injectors": {
     "defaultRequire": 1

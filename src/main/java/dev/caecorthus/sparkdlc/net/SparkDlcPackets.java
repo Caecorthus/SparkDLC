@@ -169,6 +169,10 @@ public final class SparkDlcPackets {
         PayloadTypeRegistry.playC2S().register(ApprenticeWandSwitchC2SPayload.ID, ApprenticeWandSwitchC2SPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(ApprenticeWandSwitchC2SPayload.ID,
                 (payload, context) -> ApprenticeWandService.switchSpell(context.player()));
+        // Time stop (「The World」, 2026-12-08): who moves and how long is left, sent to every client.
+        // 时停（「The World」，2026-12-08）：谁可以行动、还剩多久，发给每个客户端。
+        PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.timestop.net.TimeStopSyncS2CPayload.ID,
+                dev.caecorthus.sparkdlc.timestop.net.TimeStopSyncS2CPayload.CODEC);
     }
 
     /** Civilian roles. / 平民职业。 */

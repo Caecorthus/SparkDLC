@@ -94,7 +94,8 @@
       "dev.caecorthus.sparkdlc.gametest.ApprenticeWandGameTest",
       "dev.caecorthus.sparkdlc.gametest.ThrowingKnifeGameTest",
       "dev.caecorthus.sparkdlc.gametest.MaidSakuyaGameTest",
-      "dev.caecorthus.sparkdlc.gametest.TimeStopGameTest"
+      "dev.caecorthus.sparkdlc.gametest.TimeStopGameTest",
+      "dev.caecorthus.sparkdlc.gametest.RivalBladesGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

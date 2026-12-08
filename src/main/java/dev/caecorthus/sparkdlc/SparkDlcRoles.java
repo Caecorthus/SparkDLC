@@ -51,6 +51,7 @@ public final class SparkDlcRoles {
     public static final Identifier KNIGHT_ID = SparkDlcRoleRegistry.KNIGHT_ID;
     public static final Identifier MAGIC_APPRENTICE_ID = SparkDlcRoleRegistry.MAGIC_APPRENTICE_ID;
     public static final Identifier MAID_SAKUYA_ID = SparkDlcRoleRegistry.MAID_SAKUYA_ID;
+    public static final Identifier RIVAL_BLADES_ID = SparkDlcRoleRegistry.RIVAL_BLADES_ID;
     public static final Identifier FERRYMAN_ID = SparkDlcRoleRegistry.FERRYMAN_ID;
     public static final Identifier LOST_SOUL_ID = SparkDlcRoleRegistry.LOST_SOUL_ID;
 
@@ -262,6 +263,10 @@ public final class SparkDlcRoles {
 
     public static Role maidSakuya() {
         return SparkDlcRoleRegistry.maidSakuya();
+    }
+
+    public static Role rivalBlades() {
+        return SparkDlcRoleRegistry.rivalBlades();
     }
 
     public static Role recruit() {

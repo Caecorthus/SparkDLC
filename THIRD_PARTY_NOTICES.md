@@ -176,6 +176,41 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Rival Blades
+
+The Rival Blades role (对立双刃: the duel of two rivals, its numbers, the longblade's combo, block, blade clash,
+dodge and heavy strike, the shields, the time unlocks, the combat item grants, the out-of-combat drain, 「角争」 and
+the winner's faction choice) and the Rival Longblade were adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`018097da624ab5f1e1f5511d259eb7cdb501aacd`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/`, primarily from
+  `src/main/java/org/agmas/noellesroles/game/roles/neutral/rival_blades/` and
+  `src/main/java/org/agmas/noellesroles/role_data/neutral/RivalBladesRoleData.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/rivallongblade/`, from
+  `src/main/java/org/agmas/noellesroles/content/item/RivalLongbladeItem.java`
+
+The following file is copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/rival_longblade.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/rival_longblade.png`
+
+The following file is a copied item model with the namespace changed:
+
+- `src/main/resources/assets/sparkdlc/models/item/rival_longblade.json`, from
+  `src/main/resources/assets/noellesroles/models/item/rival_longblade.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, hold the duel on the train
+instead of in a generated arena, keep the duellists' health in SparkDLC's body-part pool instead of a virtual health
+bar, make the Rival Longblade work for whoever holds it (its duel moves land only between the two duellists of a
+pair), and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

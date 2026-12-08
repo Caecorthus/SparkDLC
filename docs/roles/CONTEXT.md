@@ -25,6 +25,9 @@ with the wand's own mana; `/wathe:gameSettings listRoles` lists it in its own �
 The Maid Sakuya (`sparkdlc:maid_sakuya`, 女仆长咲夜, 2026-12-08) is the second StarRailExpress crossover: a police
 variant that shares the Vigilante slots, carries a revolver, buys the Throwing Knife and 十四夜 with coins, and stops
 time for 5 s with the shared ability key (G); listRoles lists her in 【联动-残月】 after the Magic Apprentice.
+The Rival Blades (`sparkdlc:rival_blades`, 对立双刃, 2026-12-08) is the third StarRailExpress crossover: a neutral
+dealt as a pair from 12 players up; the two rivals duel on the train with the Rival Longblade until one kills the
+other, and the winner then picks the civilian, killer or neutral side to win with.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -2352,6 +2355,41 @@ Current build baseline:
     `game.win.criminal_reasoner` (PR #23; Wathe's round-end screen reads `game.win.<path of the first winner's role>`
     on a neutral win), `screen.sparkdlc.criminal_reasoner.*`, `tip.sparkdlc.criminal_reasoner.*`, `hud.sparkdlc.criminal_reasoner.*`
     and the two `replay.skill.sparkdlc.criminal_reasoner.*` keys.
+- `role/neutral/rivalblades/`: the Rival Blades (`sparkdlc:rival_blades`, 对立双刃), owner 2026-12-08: a crossover
+  role adapted from StarRailExpress's `rival_blades` (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Rival Blades"); the
+  owner's pasted Chinese text is the spec where it differs from the upstream code (shields = starting player count,
+  the winner keeps 1 shield, +1 shield for the civilian or neutral choice, the duel on the train with no arena, the
+  body-part pool instead of virtual health). This entry describes the foundation; combat, the health seams, the
+  slime and incendiary grenades and the client presentation are added in later steps.
+  - `RivalBladesRules`: ids, colours (role colour, crimson / azure side colours, gold after the duel), every number
+    (tiers, combo, parry, clash, dodge, heavy strike, item grants, out-of-combat drain, 「角争」) and the pure predicates.
+  - `RivalDuelWorldComponent` (world CCA `sparkdlc:rival_duel`, auto-synced to every client): the pair table
+    `Duellist(id, rival, side, phase, chosen, cloak)`, `Phase {DUELING, WON_PENDING, WON_DECIDED}`,
+    `Choice {NONE, CIVILIAN, KILLER, NEUTRAL}`. Its static helpers answer on both sides: `isDueling`, `isDuelPair`,
+    `rivalOf`, `side`, `phase`, `seesAll`. Everything else that asks "is this a duel" reads these, never the role.
+  - `RivalBladesPlayerComponent` (player CCA `sparkdlc:rival_blades_player`, `NEVER_COPY`): the server-authoritative
+    duel and combat state (shields, tier, duel clock, combat clock, item grant stage, combo, parry, stagger, dodge
+    frames, clash); never saved across rounds.
+  - `RivalBladesFeatureService` is the one hub line; it registers the services below.
+  - `RivalDuelService`: Wathe deals the role as a spawn group of two in one neutral slot (as the 双面怜人); at round
+    start the dealt Rival Blades are paired, an odd one out turns one plain Civilian seat into its rival (replay cause
+    `sparkdlc:rival_blades_partner`, message `message.sparkdlc.rival_blades.partner_seat`), and a lone one with nobody
+    to take wins the duel at once (`message.sparkdlc.rival_blades.no_rival`). Each duellist starts with as many shields
+    as the round's starting player count and an awakened Rival Longblade; everyone hears
+    `message.sparkdlc.rival_blades.entry`. Round end clears the table and the components.
+  - Payloads (records and their registration in `net/`; rows in `config/payload-policy/actions.tsv`): S2C `sparkdlc:rival_blades_combat_fx`,
+    `sparkdlc:rival_blades_fx`, `sparkdlc:rival_blades_clash_state`, `sparkdlc:rival_blades_open_faction`; C2S
+    `sparkdlc:rival_blades_clash_input`, `sparkdlc:rival_blades_choose_faction`, and the role-skill requests
+    `sparkdlc:use_rival_blades_dodge`, `sparkdlc:use_rival_blades_heavy`, `sparkdlc:use_rival_blades_jiao_zheng`,
+    `sparkdlc:use_rival_blades_faction`.
+    The C2S receivers hand the request to `RivalBladesCombatInputs` (clash press, dodge, heavy strike) and
+    `RivalBladesVictoryInputs` (faction pick, 「角争」, reopening the faction screen), which re-check everything on the
+    server.
+  - The longblade's form is the stack's data component `sparkdlc:rival_longblade_form` (`RivalLongbladeForm`, awakened
+    by default, blank after the win). Role colour #DC624E (StarRailExpress's #E63946 is ΔE00 7.9 from Wathe's Killer).
+  - Death reasons: `sparkdlc:rival_longblade` (the longblade's blows, both forms) and `sparkdlc:rival_out_of_combat`
+    (the out-of-combat drain). The Rival Longblade itself lives in `item/rivallongblade/` (see "Any-holder items").
+    Guide page: `guidebook/roles/sparkdlc/rival_blades.json` (no plate).
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client
@@ -5774,6 +5812,12 @@ survivor of an ACTIVE round who is no active Wraith — and the trait weapon loc
 (`entity/ThrowingKnifeEntity`, the thrower credited whatever his role) read no role; 十四夜 is a Wathe cocktail whose
 Speed X goes to whoever drinks it. What stays with the role: the shop rows and their prices. `ThrowingKnifeGameTest`
 has a Civilian and a Killer use both.
+The Rival Longblade (`item/rivallongblade/`, 2026-12-08, the Rival Blades' starter item): the awakened form's combo,
+block and blade clash land only between the two duellists of a pair while they are DUELING (`RivalDuelWorldComponent`:
+the duel state of holder and target, never the role; the Cross Sword's precedent), and any other blow with it does
+nothing; the blank form (白板长刀) is a plain melee hit for whoever holds it. What stays with the duel and the role:
+the grant at round start, the tier-5 damage and stagger scaling (the holder's duel state), dodge, heavy strike,
+「角争」 and the faction choice.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive

@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.health.condition;
 
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
@@ -26,7 +25,8 @@ import java.util.UUID;
  * destroyed when it is rolled, and acts on that part's own tier (bleeding is per part,
  * {@link BodyConditionRules#tierAfter}); a fracture roll only for a limb that is neither fractured nor destroyed when
  * it is rolled, with more than 5 points lost to that kind.
- * Only victims the pool covers ({@link BodyDamageService#applies}) at the hit and at the roll are rolled for.
+ * Only victims the conditions apply to ({@link BodyConditions#applies}: the pool covers them and no exemption spares
+ * them) at the hit and at the roll are rolled for.
  *
  * <p>Each gathered hit is one {@link Wound}: who answers for it, its death reason, and what it owes on a bleed-out
  * ({@link #owe}, which the hit's settling calls right after it landed and so before the roll at the end of the tick).
@@ -41,7 +41,7 @@ import java.util.UUID;
  * 对每个（受害者、部位、类别）按总和只掷一次骰（{@link BodyConditionRules}）：爆炸的一千条射线、霰弹枪的弹丸或同一刻内的两次
  * 刺击，各自都只掷一次。只有可能出血的类别、且掷骰时未损毁的部位才掷出血骰，结果作用于该部位自己的等级（出血按部位计，
  * {@link BodyConditionRules#tierAfter}）；只有掷骰时既未骨折也未损毁、且因该类别失去超过 5 点的肢体才掷骨折骰。
- * 只为受击时与掷骰时都被血量池覆盖（{@link BodyDamageService#applies}）的受害者掷骰。
+ * 只为受击时与掷骰时伤病状态都适用（{@link BodyConditions#applies}：被血量池覆盖且没有豁免放过）的受害者掷骰。
  *
  * <p>汇总的每一击是一个 {@link Wound}：由谁负责、其死因，以及它在流血致死时欠下的后果（{@link #owe}，由这一击的结算在其落下后
  * 立即调用，因此先于刻末的掷骰）。某个（部位、类别）上最近的一击拥有该次掷骰，掷骰为正时把归属、起因与欠下的后果一并交给该部位
@@ -64,7 +64,7 @@ public final class BodyConditionWounds implements BodyWoundListener {
     @Override
     public void onWound(BodyHit hit, int[] lost) {
         ServerPlayerEntity victim = hit.victim();
-        if (hit.condition() || !BodyDamageService.applies(victim)) {
+        if (hit.condition() || !BodyConditions.applies(victim)) {
             return;
         }
         int kind = BodyWoundKinds.kindOf(hit).ordinal();
@@ -128,7 +128,7 @@ public final class BodyConditionWounds implements BodyWoundListener {
 
     private void roll(Pending wounds) {
         ServerPlayerEntity victim = wounds.victim;
-        if (victim.isRemoved() || !BodyDamageService.applies(victim)) {
+        if (victim.isRemoved() || !BodyConditions.applies(victim)) {
             return;
         }
         BodyConditionComponent condition = BodyConditionComponent.KEY.get(victim);

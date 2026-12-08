@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.health.condition;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
@@ -102,7 +101,7 @@ public final class BodyConditionArmStrain {
      * {@code player} 的一次手部动作：手臂受损且血量池覆盖该玩家时，每个服务端刻掷一次，命中时让受损的手臂劳损。返回是否造成了劳损。
      */
     public boolean onHandAction(ServerPlayerEntity player) {
-        if (!BodyDamageService.applies(player)) {
+        if (!BodyConditions.applies(player)) {
             return false;
         }
         Set<BodyPart> arms = BodyConditions.impairedArms(player);

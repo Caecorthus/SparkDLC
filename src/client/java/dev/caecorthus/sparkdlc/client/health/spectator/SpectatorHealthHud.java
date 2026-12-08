@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.client.voice.VoiceGroupHudArea;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthSpectators;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -51,7 +52,9 @@ import java.util.UUID;
  * track (too far away, so their health is not synced here) is listed with a dash.</li>
  * </ul>
  * Both step around Simple Voice Chat's group heads ({@link VoiceGroupHudArea}): Wathe puts every dead player into the
- * spectators' voice group, whose column of heads sits at the top-left by default.
+ * spectators' voice group, whose column of heads sits at the top-left by default. With the server's health mode off
+ * the HUD shows only while some living participant this client tracks is on the pool anyway (a coverage rule,
+ * {@code health.BodyPoolCoverage}), and then lists and focuses only those players.
  * Drawn by the main-HUD TAIL layer {@code RoleHudDispatcher.renderSpectatorHealth}, so hidden with F1 like the rest of
  * the main HUD; every gate of its own is {@link #active}. Display only: it predicts nothing.
  * 旁观者血量 HUD（所有者 2026-12-03，“在 health Mode 已出局的旁观者允许查看存活玩家的 HP”）：进行中对局的旁观者所看到的存活玩家
@@ -65,7 +68,8 @@ import java.util.UUID;
  * 未追踪的参与者（距离过远，其血量不会同步到这里）以短横线列出。</li>
  * </ul>
  * 两者都会避开 Simple Voice Chat 的群组头像（{@link VoiceGroupHudArea}）：Wathe 把每名死亡玩家放入旁观者语音群组，其头像列默认位于
- * 左上角。
+ * 左上角。服务器的血量模式关闭时，只有本客户端追踪的某名存活参与者仍处于血量池上（覆盖规则，{@code health.BodyPoolCoverage}）时
+ * 才显示，并且只列出、只聚焦这些玩家。
  * 由主 HUD TAIL 层 {@code RoleHudDispatcher.renderSpectatorHealth} 绘制，因此与主 HUD 其余部分一样在 F1 时隐藏；自身的全部门槛
  * 在 {@link #active} 中。仅用于展示：不做任何预测。
  */
@@ -101,8 +105,10 @@ public final class SpectatorHealthHud {
 
     /**
      * Every gate of the HUD ({@link SpectatorHealthRules#shows}); each value is read only once the cheaper ones before
-     * it hold, the world-wide mode flag before any round state. / HUD 的全部门槛（{@link SpectatorHealthRules#shows}）；每个值
-     * 只在其前面开销更小的值成立后才读取，先读全局模式开关，再读回合状态。
+     * it hold, the world-wide mode flag before any round state. Health mode counts as on when the world-wide flag is,
+     * or when a living participant this client tracks is on the pool by a coverage rule ({@link #anyCovered}).
+     * HUD 的全部门槛（{@link SpectatorHealthRules#shows}）；每个值只在其前面开销更小的值成立后才读取，先读全局模式开关，再读回合
+     * 状态。全局开关开启，或本客户端追踪的某名存活参与者因覆盖规则处于血量池上（{@link #anyCovered}）时，视为血量模式开启。
      */
     static boolean active(MinecraftClient client) {
         if (client == null || client.player == null || client.world == null) {
@@ -110,11 +116,26 @@ public final class SpectatorHealthHud {
         }
         boolean hudHidden = client.options.hudHidden;
         boolean confirmed = !hudHidden && SparkDlcServerConnection.isConfirmedServer();
-        boolean healthMode = confirmed && HealthModeComponent.isEnabled(client.world);
+        boolean healthMode = confirmed && (HealthModeComponent.isEnabled(client.world) || anyCovered(client.world));
         boolean trainHudActive = healthMode && WatheClient.trainComponent != null
                 && WatheClient.trainComponent.hasHud();
         boolean watching = trainHudActive && BodyHealthSpectators.watches(client.player);
         return SpectatorHealthRules.shows(confirmed, healthMode, hudHidden, trainHudActive, watching);
+    }
+
+    /**
+     * Whether a living participant this client tracks is on the pool by a coverage rule
+     * ({@link SpectatorHealthFocus#isLivingParticipant}, which with the flag off admits only those).
+     * 本客户端追踪的某名存活参与者是否因覆盖规则处于血量池上（{@link SpectatorHealthFocus#isLivingParticipant}，开关关闭时只接纳
+     * 这些玩家）。
+     */
+    private static boolean anyCovered(ClientWorld world) {
+        for (PlayerEntity player : world.getPlayers()) {
+            if (SpectatorHealthFocus.isLivingParticipant(player)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Draws both panels (main-HUD TAIL). / 绘制两个面板（主 HUD TAIL）。 */
@@ -143,7 +164,10 @@ public final class SpectatorHealthHud {
         int valueWidth = 0;
         for (BodyPart part : BodyPart.values()) {
             labelWidth = Math.max(labelWidth, font.getWidth(Text.translatable(SpectatorHealthRules.gridLabelKey(part))));
-            valueWidth = Math.max(valueWidth, font.getWidth(String.valueOf(part.maxHealth())));
+            // The widest of the base and this player's own maximum (a scaled pool has three digits).
+            // 取基础上限与该玩家自身上限中较宽者（缩放后的血量池有三位数）。
+            valueWidth = Math.max(valueWidth,
+                    font.getWidth(String.valueOf(Math.max(part.maxHealth(), health.maxHealth(part)))));
         }
         int inset = ExpressUi.INSET;
         int portraitWidth = BodyPortraitRules.WIDTH * SpectatorHealthRules.PORTRAIT_SCALE;
@@ -239,7 +263,14 @@ public final class SpectatorHealthHud {
             return;
         }
         int inset = ExpressUi.INSET;
-        int valueWidth = font.getWidth("000");
+        // Three digits, or more for a pool scaled past 999. / 三位数；缩放后超过 999 的血量池更宽。
+        int widestTotal = 0;
+        for (Row row : rows) {
+            if (row.player() != null) {
+                widestTotal = Math.max(widestTotal, BodyHealthComponent.KEY.get(row.player()).totalMaxHealth());
+            }
+        }
+        int valueWidth = Math.max(font.getWidth("000"), font.getWidth(String.valueOf(widestTotal)));
         int otherWidth = inset + 8 + 4 + 4 + DROP_WIDTH + 3 + SpectatorHealthRules.ROSTER_BAR_WIDTH + 4 + valueWidth
                 + inset;
         int nameWidth = SpectatorHealthRules.rosterNameWidth(context.getScaledWindowWidth(), otherWidth);
@@ -309,9 +340,10 @@ public final class SpectatorHealthHud {
 
     /**
      * Every living participant of the round by Wathe's list ({@code getAllAlivePlayers}, synced to every client), but
-     * the local player, sorted by name; a participant with no tab-list entry (gone) is left out.
+     * the local player, sorted by name; a participant with no tab-list entry (gone) is left out. With the world-wide
+     * health mode off only the tracked participants a coverage rule puts on the pool are listed.
      * 按 Wathe 的名单（{@code getAllAlivePlayers}，同步给所有客户端）列出本局除本地玩家外的每名存活参与者，按名字排序；没有玩家列表
-     * 条目（已离开）的参与者不列出。
+     * 条目（已离开）的参与者不列出。全局血量模式关闭时，只列出被覆盖规则放上血量池、且本客户端追踪的参与者。
      */
     private static List<Row> rows(MinecraftClient client, ClientWorld world) {
         ClientPlayNetworkHandler network = client.getNetworkHandler();
@@ -319,6 +351,7 @@ public final class SpectatorHealthHud {
             return List.of();
         }
         List<Row> rows = new ArrayList<>();
+        boolean healthMode = HealthModeComponent.isEnabled(world);
         for (UUID uuid : GameWorldComponent.KEY.get(world).getAllAlivePlayers()) {
             if (uuid.equals(client.player.getUuid())) {
                 continue;
@@ -331,6 +364,9 @@ public final class SpectatorHealthHud {
             // 只看 Wathe 自身的存活判定：假死的玩家处于旁观模式，但仍存活且会同步。
             PlayerEntity tracked = world.getPlayerByUuid(uuid);
             PlayerEntity player = tracked != null && GameFunctions.isPlayerPlayingAndAlive(tracked) ? tracked : null;
+            if (!healthMode && (player == null || !BodyPoolCoverage.healthModeFor(player))) {
+                continue;
+            }
             rows.add(new Row(uuid, entry.getProfile().getName(), entry.getSkinTextures(), player));
         }
         rows.sort((a, b) -> SpectatorHealthRules.ROSTER_ORDER.compare(a.name(), b.name()));

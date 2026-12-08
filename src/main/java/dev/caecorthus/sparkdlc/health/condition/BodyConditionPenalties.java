@@ -139,7 +139,7 @@ public final class BodyConditionPenalties {
      * 根本无法跳跃（跳跃力度 ×0），因此无需处理。返回是否有部位受到劳损。
      */
     public static boolean onJump(ServerPlayerEntity player) {
-        if (!BodyDamageService.applies(player) || !BodyConditions.isSedated(player)) {
+        if (!BodyConditions.applies(player) || !BodyConditions.isSedated(player)) {
             return false;
         }
         BodyConditionComponent condition = BodyConditionComponent.KEY.get(player);
@@ -171,7 +171,7 @@ public final class BodyConditionPenalties {
      * 缩放。血量池不覆盖的玩家、镇静中、胃部完好或体力无限时不做任何事。
      */
     public static void slowStaminaRegeneration(ServerPlayerEntity player, float previousSprintingTicks) {
-        if (!BodyDamageService.applies(player) || BodyConditions.isSedated(player)
+        if (!BodyConditions.applies(player) || BodyConditions.isSedated(player)
                 || !BodyConditions.isStomachDestroyed(player)) {
             return;
         }
@@ -229,7 +229,7 @@ public final class BodyConditionPenalties {
      */
     private static void overflowFromDestroyed(ServerPlayerEntity player, BodyHealthComponent body, BodyPart part,
                                               int points) {
-        if (!BodyDamageService.applies(player)) {
+        if (!BodyConditions.applies(player)) {
             return;
         }
         int[] before = body.snapshot();

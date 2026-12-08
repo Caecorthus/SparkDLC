@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.client.item.blade;
 
-import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -123,11 +123,13 @@ public final class BladeStanceClient {
         ClientTickEvents.END_CLIENT_TICK.register(BladeStanceClient::tick);
         UseItemCallback.EVENT.register(BladeStanceClient::onUse);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(BladeStanceClient::reset));
-        // The blades' "how to stab" tooltip line follows the synced switch of the client's world (BladeTooltips).
-        // 各把刀提示中“如何刺出”的一行跟随客户端所在世界已同步的开关（BladeTooltips）。
+        // The blades' "how to stab" tooltip line follows health mode for the local player: the synced switch of the
+        // client's world, or a coverage rule on synced state (BladeTooltips, BodyPoolCoverage).
+        // 各把刀提示中“如何刺出”的一行跟随血量模式对本地玩家是否开启：客户端所在世界已同步的开关，或基于同步状态的覆盖规则
+        // （BladeTooltips、BodyPoolCoverage）。
         BladeTooltips.installClientHealthMode(() -> {
             MinecraftClient client = MinecraftClient.getInstance();
-            return client.world != null && HealthModeComponent.isEnabled(client.world);
+            return client.player != null && BodyPoolCoverage.healthModeFor(client.player);
         });
     }
 
@@ -142,7 +144,7 @@ public final class BladeStanceClient {
         if (player == null || player.getWorld() == null) {
             return false;
         }
-        return BladeClientRules.raised(HealthModeComponent.isEnabled(player.getWorld()),
+        return BladeClientRules.raised(BodyPoolCoverage.healthModeFor(player),
                 BladeStance.isActive(player), isExpected(player));
     }
 

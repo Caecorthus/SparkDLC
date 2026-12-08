@@ -51,6 +51,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.level.ServerWorldProperties;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -206,15 +207,20 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
     }
 
     /**
-     * Parry into clash: a blow into a fresh (perfect) parry starts a clash leaning -15 to the parrier and does no damage;
-     * with no presses the parrier wins at the end: the attacker is staggered and takes the 14-point blow (classic: a kill
-     * by the parrier), both get the clash cooldown. Its own batch: the faked round spans the clash's ticks.
-     * 格挡转拼刀：打在刚打开（完美）格挡上的一击开始一场向格挡方倾斜 -15 的拼刀，不造成伤害；无人按键时格挡方在结束时获胜：攻击者
-     * 被僵直并承受 14 点的一击（原模式：被格挡方击杀），双方都进入拼刀冷却。独立批次：伪造的对局跨越拼刀的各刻。
+     * Parry into clash: a blow into a fresh (perfect) parry starts a clash leaning to the parrier and does no damage; a
+     * click in the clash is an input, never a blow. The parrier then alternates A and B (after a wrong press the other
+     * key is the right one, so the gauge keeps moving its way) until it wins: the attacker is staggered and takes the
+     * 14-point blow (classic: a kill by the parrier), and both get the clash cooldown. The world clock is stepped two
+     * ticks per press (the clash's input rate) inside this one test tick and put back afterwards.
+     * 格挡转拼刀：打在刚打开（完美）格挡上的一击开始一场向格挡方倾斜的拼刀，不造成伤害；拼刀中的点击是输入而非攻击。随后格挡方交替
+     * 按 A 和 B（按错之后另一个键就是对的，因此角力值一直向它移动）直到获胜：攻击者被僵直并承受 14 点的一击（原模式：被格挡方击杀），
+     * 双方都进入拼刀冷却。在这一个测试刻内，每次按键把世界时钟推进两刻（拼刀的输入频率），之后再恢复。
      */
-    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "sparkdlc_rival_blades_clash", tickLimit = 200)
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void aBlowIntoAParryClashesAndTheParrierWins(TestContext context) {
         Stage stage = new Stage(context, "rbc_clash");
+        ServerWorldProperties clock = (ServerWorldProperties) stage.world.getLevelProperties();
+        long timeBefore = clock.getTime();
         try {
             stage.begin(false);
             check(RivalBladeCombat.tryStartParry(stage.victim), "the parry opens");
@@ -224,31 +230,29 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
                     "the blow into the parry starts a clash");
             check(stage.kills().isEmpty() && GameFunctions.isPlayerPlayingAndAlive(stage.victim),
                     "the blow does no damage");
-            // The parrier's click: input A of its side (either answer keeps the gauge on its side), never a blow.
-            // 格挡方的点击：其一方的 A 键（无论对错角力值都仍偏向它），绝不是一次攻击。
+            // The parrier's click is its side's input A, never a blow. / 格挡方的点击是其一方的 A 键，绝不是攻击。
             RivalBladeCombat.onAwakenedAttack(stage.victim, stage.attacker);
-            check(stage.kills().isEmpty(), "a click in the clash is its input A, never a blow");
-        } catch (RuntimeException failure) {
-            stage.restore();
-            throw failure;
-        }
-        long started = stage.world.getTime();
-        context.runAtTick(RivalBladesRules.CLASH_DURATION_TICKS + 10, () -> {
-            try {
-                check(!RivalBladeClashes.isInClash(stage.attacker) && !RivalBladeClashes.isInClash(stage.victim),
-                        "the clash is over");
-                stage.checkKilledBy(stage.attacker, stage.victim, SparkDlcDeathReasons.RIVAL_LONGBLADE,
-                        "the clash's losing blow");
-                RivalBladesPlayerComponent loser = RivalBladesPlayerComponent.KEY.get(stage.attacker);
-                RivalBladesPlayerComponent winner = RivalBladesPlayerComponent.KEY.get(stage.victim);
-                check(loser.staggerUntil() > started, "the loser is staggered");
-                check(!winner.inClash() && winner.clashCooldownUntil() > started + RivalBladesRules.CLASH_DURATION_TICKS,
-                        "the winner waits for the next clash");
-            } finally {
-                stage.restore();
+            check(stage.kills().isEmpty(), "a click in the clash is an input, never a blow");
+            for (int press = 1; press < 60 && RivalBladeClashes.isInClash(stage.victim); press++) {
+                clock.setTime(clock.getTime() + RivalBladesRules.CLASH_INPUT_RATE_TICKS);
+                RivalBladeClashes.handleInput(stage.victim,
+                        press % 2 == 0 ? RivalBladesRules.CLASH_INPUT_A : RivalBladesRules.CLASH_INPUT_B);
             }
-            context.complete();
-        });
+            long now = stage.world.getTime();
+            check(!RivalBladeClashes.isInClash(stage.attacker) && !RivalBladeClashes.isInClash(stage.victim),
+                    "the parrier's presses win the clash");
+            stage.checkKilledBy(stage.attacker, stage.victim, SparkDlcDeathReasons.RIVAL_LONGBLADE,
+                    "the clash's losing blow");
+            RivalBladesPlayerComponent loser = RivalBladesPlayerComponent.KEY.get(stage.attacker);
+            RivalBladesPlayerComponent winner = RivalBladesPlayerComponent.KEY.get(stage.victim);
+            check(loser.staggerUntil() > now, "the loser is staggered");
+            check(!winner.inClash() && winner.clashCooldownUntil() == now + RivalBladesRules.CLASH_COOLDOWN_TICKS,
+                    "the winner waits for the next clash");
+        } finally {
+            clock.setTime(timeBefore);
+            stage.restore();
+        }
+        context.complete();
     }
 
     /**

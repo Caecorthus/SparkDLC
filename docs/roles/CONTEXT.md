@@ -2390,6 +2390,23 @@ Current build baseline:
   - Death reasons: `sparkdlc:rival_longblade` (the longblade's blows, both forms) and `sparkdlc:rival_out_of_combat`
     (the out-of-combat drain). The Rival Longblade itself lives in `item/rivallongblade/` (see "Any-holder items").
     Guide page: `guidebook/roles/sparkdlc/rival_blades.json` (no plate).
+  - `combat/` (the duel's combat, by the pair's duel state only): `RivalBladeCombat` (the four-step combo on the
+    vanilla attack: 6 / 7 / lunge 8 / 10 vanilla points, +2 at tier 5, a 3 s window, the 0.85 charge gate, no windup on
+    the server; air swings and the step-3 lunge from `mixin/item/rivallongblade/ServerPlayNetworkHandlerRivalLongbladeSwingMixin`
+    (`onHandSwing` TAIL); the parry window on the item's use (16 t, perfect 8, re-press extends, 6 t buffer); dodge
+    (tier I) and heavy strike (tier IV) from `RivalBladesCombatInputs`, cooldowns in the component's
+    `dodgeReadyTick` / `heavyReadyTick`), `RivalBladeHits` (every duel blow is one `BodyHit.onLook(attacker, points)`
+    through `Attacks.strike`, kill `killPlayer(victim, true, attacker, sparkdlc:rival_longblade)`; one StarRailExpress
+    virtual point = one vanilla point = 10 pool points on the struck part), `RivalBladeClashes` (the A/B clash: a blow
+    or heavy strike into a parry, two swings within 6 t, or a rival's gun shot into a parry; gauge from A's view, 2.5 s,
+    the loser takes 14 and a stagger, 8 s cooldown; held while either side is time-stopped), `RivalBladeEvasion` (immunity
+    16, `sparkdlc:rival_blades_evasion`: a rival's `wathe:gun` shot into the dodge i-frames is voided, into an open
+    parry it starts a clash and is blocked; parity fixture `RivalBladesEvasionParityFixture`) and
+    `RivalBladesCombatService` (lunges and clashes each world tick, the evasion's classic hook, cleanup at death,
+    disconnect, round end and stop). Effects go to `RivalBladesPresentation` (`hit`, `parryTo`, `combatFx`); the
+    client's swing and dodge-roll animations start from `client.item.rivallongblade.RivalLongbladeAnimations.onCombatFx`.
+    `RivalBladesCombatGameTest` covers the steps on the pool, the window, parry into clash and its outcome, the dodge,
+    the heavy strike's tier, the gun clash, the blade outside a pair and the blank blade in a Civilian's hand.
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client
@@ -5846,9 +5863,15 @@ has a Civilian and a Killer use both.
 The Rival Longblade (`item/rivallongblade/`, 2026-12-08, the Rival Blades' starter item): the awakened form's combo,
 block and blade clash land only between the two duellists of a pair while they are DUELING (`RivalDuelWorldComponent`:
 the duel state of holder and target, never the role; the Cross Sword's precedent), and any other blow with it does
-nothing; the blank form (白板长刀) is a plain melee hit for whoever holds it. What stays with the duel and the role:
-the grant at round start, the tier-5 damage and stagger scaling (the holder's duel state), dodge, heavy strike,
-「角争」 and the faction choice.
+nothing; the blank form (白板长刀) is a plain melee hit for whoever holds it (`RivalLongbladeBlankStrike`: a 0.9-charge
+main-hand blow of 7 vanilla points on the struck part through `Attacks.strike`, a 30 s item cooldown after a blow
+that costs a kill; gates: alive in the round, sabotage stun, cooldown, charge, an ordinary living target, the faction
+veto, the trait weapon gate and the Close Quarters parry). `RivalLongbladeService` routes the attack
+(`AttackEntityCallback`: the server always answers FAIL for a longblade on a player, so vanilla damage never lands)
+and deletes a dead holder's longblades and every longblade at round end; `PlayerEntityRivalLongbladeDropMixin` keeps
+it from being dropped (the item, never the role). What stays with the duel and the role: the grant at round start, the
+tier-5 damage and stagger scaling (the holder's duel state), dodge, heavy strike, 「角争」 and the faction choice.
+`RivalBladesCombatGameTest.aCivilianKillsWithTheBlankBlade` has a Civilian kill a Killer with the blank blade.
 The Slime Grenade and the Incendiary Grenade (`item/areagrenade/`, 2026-12-08, the Rival Blades' grants): the throw
 (`AreaGrenadeRules.mayThrow`: the stack, `AreaGrenadeRules.THROWER`, the trait weapon lock) and the areas
 (`AreaGrenadeAreas`: positions, the round, the faction core asked for the thrower against each target, the thrower's

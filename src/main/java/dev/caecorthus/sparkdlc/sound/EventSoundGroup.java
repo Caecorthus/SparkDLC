@@ -83,7 +83,12 @@ public enum EventSoundGroup {
     WATHE_GUN("wathe_gun", "option.sparkdlc.event_sound_volume.wathe_gun"),
     /** Wathe's grenades. Wathe 的手雷。 */
     WATHE_THROWABLE("wathe_throwable", "option.sparkdlc.event_sound_volume.wathe_throwable"),
-    WATHE_UI("wathe_ui", "option.sparkdlc.event_sound_volume.wathe_ui");
+    WATHE_UI("wathe_ui", "option.sparkdlc.event_sound_volume.wathe_ui"),
+    /**
+     * 2026-12-08: the time stop's stop and resume cues (the Maid Sakuya's 「The World」), heard by every player.
+     * 2026-12-08：时停的停止与恢复提示音（女仆长咲夜的「The World」），所有玩家都会听到。
+     */
+    TIME_STOP("time_stop", "option.sparkdlc.event_sound_volume.time_stop");
 
     private final String serializedName;
     private final String translationKey;

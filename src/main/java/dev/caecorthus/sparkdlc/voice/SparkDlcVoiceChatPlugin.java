@@ -37,6 +37,7 @@ import dev.caecorthus.sparkdlc.role.special.wraith.WraithCommunicationPolicy;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
 import dev.caecorthus.sparkdlc.role.witch.curser.CurserFeatureService;
+import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
 import dev.doctor4t.wathe.api.Role;
@@ -122,7 +123,34 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         // 说话玩家列表，追加在最后：最低优先级且从不取消的观察者，因此更早的处理器位置都不变。
         dev.caecorthus.sparkdlc.voice.hud.SpeakerVoiceObserver.register(registration);
         ClientVoiceReceivers.registerSpeakerHudOnClient(registration);
+        registerTimeStopVoiceRules(registration);
         VoicechatPlugin.super.registerEvents(registration);
+    }
+
+    /**
+     * Time stop (2026-12-08, StarRailExpress' voice plugin): a frozen player neither speaks nor hears. Highest priority
+     * like the other mutes, so a frozen voice never reaches Wathe's walkie-talkie relay or any other relay; appended
+     * after every earlier handler, which all keep their place (equal-priority handlers only cancel).
+     * 时停（2026-12-08，参照 StarRailExpress 的语音插件）：被冻结的玩家既不能说话也听不见。与其他静音一样使用最高优先级，被冻结者的
+     * 声音不会进入 Wathe 对讲机或任何转发；追加在所有更早的处理器之后，它们的位置都不变（同优先级的处理器都只做取消）。
+     */
+    private void registerTimeStopVoiceRules(EventRegistration registration) {
+        registration.registerEvent(MicrophonePacketEvent.class, this::blockFrozenSpeaker, Integer.MAX_VALUE);
+        registration.registerEvent(EntitySoundPacketEvent.class, this::blockFrozenListener, Integer.MAX_VALUE);
+        registration.registerEvent(LocationalSoundPacketEvent.class, this::blockFrozenListener, Integer.MAX_VALUE);
+        registration.registerEvent(StaticSoundPacketEvent.class, this::blockFrozenListener, Integer.MAX_VALUE);
+    }
+
+    private void blockFrozenSpeaker(MicrophonePacketEvent event) {
+        if (TimeStopService.isFrozen(resolveServerPlayer(event.getSenderConnection()))) {
+            event.cancel();
+        }
+    }
+
+    private void blockFrozenListener(PacketEvent<?> event) {
+        if (TimeStopService.isFrozen(resolveServerPlayer(event.getReceiverConnection()))) {
+            event.cancel();
+        }
     }
 
     /** Jester moment, muted Pathogen, Morphling disguise and Reporter relays. / 小丑时刻、病原体静音、变形伪装与记者转发。 */

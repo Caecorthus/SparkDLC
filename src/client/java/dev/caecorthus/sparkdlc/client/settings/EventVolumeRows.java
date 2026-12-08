@@ -33,9 +33,10 @@ final class EventVolumeRows {
         ROLE_ANY("role_any"),
         /**
          * The mod's own sounds that belong to no one role: the M67 (sold in most killer shops) and sabotage (the whole
-         * killer tablet network), 2026-12-01; the M16A4 bonus rifle (no loadout or shop), 2026-12-02.
+         * killer tablet network), 2026-12-01; the M16A4 bonus rifle (no loadout or shop), 2026-12-02; the time stop
+         * (heard by everyone, whoever stops time), 2026-12-08.
          * 本模组不属于单个角色的声音：M67（大多数杀手商店有售）与破坏（整个杀手平板网络），2026-12-01；M16A4 彩蛋步枪
-         * （不在任何开局装备或商店中），2026-12-02。
+         * （不在任何开局装备或商店中），2026-12-02；时停（无论谁停止时间，所有人都会听到），2026-12-08。
          */
         GEAR("gear"),
         ROLE_KILLER("role_killer"),
@@ -127,6 +128,8 @@ final class EventVolumeRows {
                     sample("sparkdlc:block.circuit_breaker.trip", SoundCategory.BLOCKS)),
             plain(EventSoundGroup.M16A4_RIFLE, Section.GEAR, OWN,
                     sample("sparkdlc:item.m16a4.shoot", SoundCategory.PLAYERS)),
+            plain(EventSoundGroup.TIME_STOP, Section.GEAR, OWN,
+                    sample("sparkdlc:time_stop", SoundCategory.PLAYERS)),
 
             role(EventSoundGroup.BELL_RINGER_TOLL, Section.ROLE_KILLER, OWN,
                     "announcement.role.bell_ringer", "Bell Ringer", 0x8C6D3F,

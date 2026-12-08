@@ -904,5 +904,27 @@
         "pitch": 1.4
       }
     ]
+  },
+  "time_stop": {
+    "subtitle": "subtitles.sparkdlc.time_stop",
+    "sounds": [
+      {
+        "name": "minecraft:block.bell.use",
+        "type": "event",
+        "volume": 1.0,
+        "pitch": 0.5
+      }
+    ]
+  },
+  "time_start": {
+    "subtitle": "subtitles.sparkdlc.time_start",
+    "sounds": [
+      {
+        "name": "minecraft:block.beacon.activate",
+        "type": "event",
+        "volume": 0.8,
+        "pitch": 1.3
+      }
+    ]
   }
 }

@@ -24,6 +24,7 @@ import dev.caecorthus.sparkdlc.role.civilian.judge.PoliceSlotAssignmentService;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerRules;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeRules;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
 import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerRules;
@@ -138,6 +139,7 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier KNIGHT_ID = KnightRules.ROLE_ID;
     public static final Identifier SAVIOR_ID = SaviorRules.ROLE_ID;
     public static final Identifier MAGIC_APPRENTICE_ID = MagicApprenticeRules.ROLE_ID;
+    public static final Identifier MAID_SAKUYA_ID = MaidSakuyaRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
     public static final Identifier RECRUIT_ID = RecruitRules.ROLE_ID;
@@ -204,6 +206,7 @@ public final class SparkDlcRoleRegistry {
     private static Role knight;
     private static Role savior;
     private static Role magicApprentice;
+    private static Role maidSakuya;
     private static Role ferryman;
     private static Role lostSoul;
     private static Role recruit;
@@ -278,6 +281,10 @@ public final class SparkDlcRoleRegistry {
         // PoliceSlotAssignmentService.
         // 与其他义警变体相同的警察分类（警察词条、平板）；警位由 PoliceSlotAssignmentService 分配。
         PoliceRoles.register(MAGIC_APPRENTICE_ID);
+        // Police classification, like the other Vigilante variants (police traits, tablet); cop slots come from
+        // PoliceSlotAssignmentService. She carries a Wathe revolver, so she keeps the gun police traits.
+        // 与其他义警变体相同的警察分类（警察词条、平板）；警位由 PoliceSlotAssignmentService 分配。她带 Wathe 左轮，因此保留枪械警类词条。
+        PoliceRoles.register(MAID_SAKUYA_ID);
         PoliceRoles.register(BLACK_RAVEN_ID);
         // Plan v2 §3.3: the Black Raven never counts as alive in the settlement counts of other features either.
         // 计划 v2 §3.3：黑羽鸦在其他功能的结算计数中同样不算存活。
@@ -528,6 +535,11 @@ public final class SparkDlcRoleRegistry {
     public static Role magicApprentice() {
         ensureRegistered();
         return magicApprentice;
+    }
+
+    public static Role maidSakuya() {
+        ensureRegistered();
+        return maidSakuya;
     }
 
     public static Role ferryman() {
@@ -1021,6 +1033,22 @@ public final class SparkDlcRoleRegistry {
                 .moodType(Role.MoodType.REAL)
                 .maxSprintTime(GameConstants.getInTicks(0, 10))
                 .canSeeTime(false)
+                .nativeWatheFaction(Faction.CIVILIAN)
+                .build());
+        // The Maid Sakuya (owner 2026-12-08, the second StarRailExpress crossover): registered right after the Magic
+        // Apprentice and before the Stowaway, the Recruit and the Insider (nothing may follow the Insider). A civilian
+        // police profile with no appearance condition, so it is drawn only through the shared Vigilante slots;
+        // StarRailExpress's numbers: REAL mood, twice the civilian sprint (20 s), sees the time. Never a Witch-skill
+        // role: kept out of isRegisteredSkillRole. Revolver, coins, shop and the time stop live in
+        // roles/civilian/maidsakuya.
+        // 女仆长咲夜（所有者 2026-12-08，第二个 StarRailExpress 联动）：紧随魔法学徒注册，在偷渡客、新兵与内应之前（内应之后不得再
+        // 注册）。平民警察参数且无出现条件，只通过共享义警警位抽取；沿用 StarRailExpress 的数值：真实情绪、两倍平民体力（20 秒）、
+        // 能看到时间。不是魔女技能职业：不加入 isRegisteredSkillRole。左轮、金币、商店与时停位于 roles/civilian/maidsakuya。
+        maidSakuya = SparkFactionApi.registerRole(FactionRoleDefinition.builder(MAID_SAKUYA_ID, FactionIds.CIVILIAN)
+                .color(MaidSakuyaRules.ROLE_COLOR)
+                .moodType(Role.MoodType.REAL)
+                .maxSprintTime(GameConstants.getInTicks(0, 20))
+                .canSeeTime(true)
                 .nativeWatheFaction(Faction.CIVILIAN)
                 .build());
         // Registered before the Recruit and the Insider (nothing may follow the Insider). A Wathe-native neutral with
@@ -1546,6 +1574,9 @@ public final class SparkDlcRoleRegistry {
                 // sends role identifiers, so this order is presentation only. / 魔法学徒（2026-12-08）紧随救世主、
                 // 位于警察段末尾；NoellesRoles 发送的是职业标识符，此顺序仅影响展示。
                 magicApprentice,
+                // The Maid Sakuya (2026-12-08) follows the Magic Apprentice; presentation only, as above.
+                // 女仆长咲夜（2026-12-08）紧随魔法学徒；与上面相同，仅影响展示。
+                maidSakuya,
                 fiend,
                 insider,
                 // 狮身豪 (2026-11-17) follows its Team Jiahao partner, the Insider. / 狮身豪（2026-11-17）紧随嘉豪阵营同伴内应。

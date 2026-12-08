@@ -34,6 +34,7 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.KnightFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightKillService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorBlackoutService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorDomainService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorLoadoutService;
@@ -252,6 +253,10 @@ public final class RoleEvents {
         // its starter wand, coins, spell shop and listRoles category. / 魔法学徒（所有者 2026-12-08），紧随救世主（与职业
         // 注册顺序一致）；注册中心登记其开局法杖、金币、法术商店与 listRoles 分类。
         MagicApprenticeFeatureService.register();
+        // The Maid Sakuya (owner 2026-12-08), right after the Magic Apprentice (role registration order); the hub
+        // registers her listRoles category, starter revolver, coins, shop and time stop. / 女仆长咲夜（所有者 2026-12-08），
+        // 紧随魔法学徒（与职业注册顺序一致）；注册中心登记其 listRoles 分类、开局左轮、金币、商店与时停。
+        MaidSakuyaFeatureService.register();
         SeekerFeatureService.register();
         FisherFeatureService.register();
         FiendFeatureService.register();

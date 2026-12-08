@@ -109,6 +109,73 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Maid Sakuya items
+
+The Throwing Knife and 十四夜 (Shisiye), with their item textures and the knife's item model, were
+adapted or copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress)
+at commit `398b503c46e278a11b310343c47264121cebacea`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/item/throwingknife/ThrowingKnifeItem.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/ThrowingKnife.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/throwingknife/ThrowingKnifeRules.java` and
+  `src/main/java/dev/caecorthus/sparkdlc/item/throwingknife/ThrowingKnifeThrows.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/ThrowingKnife.java` and the `TryThrowItemPacket`
+  receiver in `src/main/java/org/agmas/noellesroles/init/ModPacketsReciever.java`
+- `src/main/java/dev/caecorthus/sparkdlc/entity/ThrowingKnifeEntity.java`, from
+  `src/main/java/org/agmas/noellesroles/content/entity/ThrowingKnifeEntity.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/shisiye/ShisiyeItem.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/ShisiyeItem.java`
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/throwing_knife.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/throwing_knife_sakuya.png`
+- `src/main/resources/assets/sparkdlc/textures/item/shisiye.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/shisiye.png`
+
+The following file is a copied item model with the namespace changed and its custom-model-data override
+removed:
+
+- `src/main/resources/assets/sparkdlc/models/item/throwing_knife.json`, from
+  `src/main/resources/assets/noellesroles/models/item/throwing_knife.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make both items
+work for whoever holds them, throw the knife on the vanilla drop action instead of a custom packet, route
+the knife's hit through SparkDLC's attack protocol (an outright kill in classic mode, part damage in
+health mode), give the knife the ninja shuriken's Seeker, Magician, Raven Form and Vendetta seams, and
+use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Maid Sakuya
+
+The Maid Sakuya role (its numbers, starter revolver, starting coins, shop rows, time-stop skill and cooldown line)
+was adapted from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`398b503c46e278a11b310343c47264121cebacea`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/civilian/maidsakuya/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role/touhou/THRedHouseRoles.java`,
+  `src/main/java/org/agmas/noellesroles/init/ModRolesInitialEventRegister.java`,
+  `src/main/java/org/agmas/noellesroles/init/RoleInitialItems.java`, and
+  `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/maidsakuya/`, primarily from
+  `src/main/java/org/agmas/noellesroles/client/hud/CommonClientHudRenderer.java`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, draw the role through the
+shared Vigilante slots, sell the shop items at the owner's prices (Throwing Knife 150, 十四夜 250), keep the
+cooldown in a SparkDLC component behind the mod's forced-cooldown machinery, call the time stop through SparkDLC's
+own `timestop.api.TimeStops` contract, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the
@@ -122,6 +189,53 @@ Perception uses full BT.709 grayscale at 0.85 luminance, matching NoellesRoles S
 treatment while retaining SparkWitch's processor lifecycle and final outline recomposition. The adapted
 shader remains covered by GPL-3.0-only; the existing copy is included at
 `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress time stop
+
+The time stop ("The World": the server-wide freeze, the packet blocking of frozen players, the frozen
+look of other players, the mouse suppression and the grey time-stop screen shader) was adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`398b503c46e278a11b310343c47264121cebacea`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/timestop/TimeStopService.java`, from
+  `src/main/java/org/agmas/noellesroles/content/effects/TimeStopEffect.java`
+- `src/main/java/dev/caecorthus/sparkdlc/mixin/timestop/TimeStopNetworkHandlerMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/time_stop/ServerPacketBlocker.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/timestop/TimeStopClient.java`, from
+  `src/main/java/org/agmas/noellesroles/content/effects/TimeStopEffect.java` (client state) and
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/CantControlMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/timestop/TimeStopScreenFilter.java`, from
+  `src/main/java/org/agmas/noellesroles/client/TimeStopShader.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/mixin/timestop/TimeStopMouseMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/MouseHandleSuppressMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/mixin/timestop/TimeStopFrozenPlayerMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/EntityCantUpdatePositionMixin.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/PlayerAnimationStopMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/mixin/timestop/TimeStopPlayerRenderMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/PlayerAnimationStopMixin.java`
+
+The following shader files are copied with only comments and the program name changed:
+
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_time_stop.fsh`, from
+  `src/main/resources/assets/minecraft/shaders/program/timestop.fsh`
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_time_stop.json`, from
+  `src/main/resources/assets/minecraft/shaders/program/timestop.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make the
+stop a role-free shared service with mover rules, follow Wathe rounds (only in an active round,
+ended with the round or its owner), hold Wathe's round clock still instead of extending it, put back
+the tick manager's earlier frozen state, refuse the frozen players' interactions and role payloads
+through SparkDLC's interaction lock and payload policy, mute frozen players in Simple Voice Chat,
+draw the shader through SparkDLC's post-effect lifecycle with a plain overlay under Iris, and use
+SparkDLC identifiers. The upstream time-stop sound events have no audio in the upstream repository,
+so the sounds `sparkdlc:time_stop` and `sparkdlc:time_start` use vanilla sounds; no upstream audio
+is included.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
 ## NoellesRoles master-key model transforms (Spare Key)
 

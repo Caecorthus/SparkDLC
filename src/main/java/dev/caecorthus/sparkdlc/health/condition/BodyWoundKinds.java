@@ -57,6 +57,7 @@ public final class BodyWoundKinds {
             Map.entry(SparkDlcDeathReasons.SWORDFISH_STAB, BodyWoundKind.SHARP),
             Map.entry(SparkDlcDeathReasons.NINJA_KNIFE_KILL, BodyWoundKind.SHARP),
             Map.entry(SparkDlcDeathReasons.NINJA_SHURIKEN_KILL, BodyWoundKind.SHARP),
+            Map.entry(SparkDlcDeathReasons.THROWING_KNIFE, BodyWoundKind.SHARP),
             Map.entry(SparkDlcDeathReasons.CEREMONIAL_BLADE, BodyWoundKind.SHARP),
             Map.entry(TOMAHAWK, BodyWoundKind.SHARP),
             Map.entry(LIGHTSABER, BodyWoundKind.SHARP),

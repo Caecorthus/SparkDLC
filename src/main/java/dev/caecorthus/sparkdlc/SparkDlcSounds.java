@@ -463,6 +463,33 @@ public final class SparkDlcSounds {
                 SoundEvent.of(SPHINX_HAO_FADE_ID));
     }
 
+    // ---------------------------------------------------------------------------------------------------------------
+    // Time stop / 时停
+    // ---------------------------------------------------------------------------------------------------------------
+    /**
+     * The time stop's two cues, heard by every player: {@code time_stop} when time stops, {@code time_start} when it
+     * resumes (the StarRailExpress pair {@code noellesroles.time_stop} / {@code noellesroles.time_start}, whose audio is
+     * not in that repository; sounds.json points both at vanilla audio until the owner supplies files).
+     * 时停的两条提示音，所有玩家都会听到：时间停止时的 {@code time_stop}，恢复时的 {@code time_start}（对应 StarRailExpress 的
+     * {@code noellesroles.time_stop} / {@code noellesroles.time_start}，其音频不在该仓库中；在所有者提供音频文件之前，sounds.json
+     * 把两者都指向原版音频）。
+     */
+    public static final Identifier TIME_STOP_ID = SparkDLC.id("time_stop");
+    public static final Identifier TIME_START_ID = SparkDLC.id("time_start");
+    public static SoundEvent TIME_STOP;
+    public static SoundEvent TIME_START;
+    private static boolean timeStopSoundsRegistered;
+
+    /** Called by the time stop feature at start-up. / 由时停功能在启动时调用。 */
+    public static synchronized void registerTimeStopSounds() {
+        if (timeStopSoundsRegistered) {
+            return;
+        }
+        timeStopSoundsRegistered = true;
+        TIME_STOP = Registry.register(Registries.SOUND_EVENT, TIME_STOP_ID, SoundEvent.of(TIME_STOP_ID));
+        TIME_START = Registry.register(Registries.SOUND_EVENT, TIME_START_ID, SoundEvent.of(TIME_START_ID));
+    }
+
     /** The registered event of one Mini Wither slot. / 某个小凋灵槽位已注册的事件。 */
     public static SoundEvent miniWither(MiniWitherSoundSlot slot) {
         return Objects.requireNonNull(MINI_WITHER.get(slot), "SparkDlcSounds.registerRoleSounds() has not run");

@@ -176,6 +176,7 @@ def killHooks = [
         "role/civilian/junker/JunkerService"                                   : ["bookkeeping", "queues the victim's inventory snapshot for the Junker's corpse search"],
         "role/civilian/knight/KnightKillService"                               : ["bookkeeping", "the Knight dies (小脑) when a good player he pushed off the train falls"],
         "role/civilian/knight/duel/KnightDuelService"                          : ["bookkeeping", "ends the Knight duel when a duelist dies"],
+        "role/civilian/maidsakuya/MaidSakuyaTimeStopService"                   : ["bookkeeping", "a Maid Sakuya who answers for a death during a time stop loses her movement for the rest of it"],
         "role/civilian/noa/NoaFeatureService"                                  : ["bookkeeping", "Noa's 小脑 for knifing a good player; the dog portrait slows a killer"],
         "role/civilian/perfumer/PerfumerRuntime"                               : ["bookkeeping", "promotes the killer's Perfume Essence mark, drops the victim from scent lists"],
         "role/civilian/prophet/ProphetDeathLedger"                             : ["bookkeeping", "records each death's reason and responsible player for the Prophecy"],
@@ -254,6 +255,7 @@ def directKills = [
         // classic landing. / 一次出手自身的击杀：交给 Attacks.strike（或转交给它的辅助方法）的 Runnable 是这次攻击的原模式落点。
         "entity/M67GrenadeEntity"                                              : "the M67 blast's kill passed into Attacks.strike (BlastVictims.settle)",
         "entity/NinjaShurikenEntity"                                           : "the shuriken's kill passed into Attacks.strike",
+        "entity/ThrowingKnifeEntity"                                           : "the Throwing Knife's kill passed into Attacks.strike",
         "item/apprenticewand/ApprenticeWandCasting"                            : "the Fireball's kill passed into Attacks.strike (outright in both modes until the owner gives it pool damage)",
         "item/apprenticewand/ApprenticeWandFields"                             : "the Fire field's burn kill passed into Attacks.strike (outright in both modes until the owner gives it pool damage)",
         "item/ceremonialsword/CeremonialSwordCombatService"                    : "the Ceremonial Sword's kill passed into Attacks.strike (BladeStrike.strike)",

@@ -621,7 +621,10 @@
     "item.noose.PlayerEntityNooseDismountMixin",
     "item.crowbar.PlayerEntityCrowbarWindowMixin",
     "item.crowbar.AbstractBlockCrowbarWindowMixin",
-    "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin"
+    "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin",
+    "item.throwingknife.ServerPlayNetworkHandlerThrowingKnifeDropMixin",
+    "timestop.TimeStopNetworkHandlerMixin",
+    "timestop.TimeStopPayloadGuardMixin"
   ],
   "injectors": {
     "defaultRequire": 1

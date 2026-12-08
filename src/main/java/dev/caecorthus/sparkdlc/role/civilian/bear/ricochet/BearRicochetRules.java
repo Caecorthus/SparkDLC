@@ -54,6 +54,11 @@ public final class BearRicochetRules {
      * 狮身豪“手”枪（2026-11-17）：从射手眼睛射出的即时射线拳头，因此 Rys-T 可像弹开枪击一样弹开它。
      */
     public static final Identifier SPHINX_HAO_FIST = Identifier.of("sparkdlc", "sphinx_hao_fist");
+    /**
+     * The Throwing Knife (2026-12-08): a projectile like the shuriken, its origin one step back along the flight.
+     * 飞刀（2026-12-08）：与手里剑一样的投射物，来源为沿飞行方向回退一步处。
+     */
+    public static final Identifier THROWING_KNIFE = Identifier.of("sparkdlc", "throwing_knife");
 
     /**
      * Every death reason the Rys-T may deflect (D2). Asked about an attack's own reason, never a death cause
@@ -64,7 +69,7 @@ public final class BearRicochetRules {
      */
     public static final Set<Identifier> RANGED_REASONS = Set.of(GUN_SHOT, GRENADE, DEMON_HUNTER_SHOT, THROWING_AXE,
             BOMB, PIERCED_BY_RAY, NINJA_SHURIKEN_KILL, CRIMSON_WITHER_SKULL, POTION_SHELL, POTION_BACKBLAST,
-            SAVIOR_PISTOL_KILL, SPHINX_HAO_FIST);
+            SAVIOR_PISTOL_KILL, SPHINX_HAO_FIST, THROWING_KNIFE);
     /**
      * Blasts centred away from the killer: without an explicit origin scope their origin is unknown, never the killer's
      * eye. The potion backblast counts as an explosion for the ranged set (owner H1) but is NOT listed: it leaves the

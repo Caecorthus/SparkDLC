@@ -295,6 +295,8 @@ public final class PartygoerWeaponHits {
         }
         Identifier reason = projectile.getType() == SparkDlcEntities.ninjaShuriken()
                 ? SparkDlcDeathReasons.NINJA_SHURIKEN_KILL
+                : projectile.getType() == SparkDlcEntities.throwingKnife()
+                ? SparkDlcDeathReasons.THROWING_KNIFE
                 : GameConstants.DeathReasons.GENERIC;
         if (!PartygoerService.killByWeapon(owner instanceof ServerPlayerEntity player ? player : null, partygoer,
                 reason)) {

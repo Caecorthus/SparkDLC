@@ -69,6 +69,7 @@ import dev.caecorthus.sparkdlc.client.role.civilian.controlexpert.ControlExpertS
 import dev.caecorthus.sparkdlc.client.role.civilian.coroner.CoronerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.demonhunter.DemonHunterSniffClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.discoverer.DiscovererClientModule;
+import dev.caecorthus.sparkdlc.client.role.civilian.maidsakuya.MaidSakuyaClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.emma.EmmaClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.engineer.EngineerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.fisher.FisherClient;
@@ -176,6 +177,7 @@ import dev.caecorthus.sparkdlc.role.civilian.athlete.AthleteRules;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertEntities;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererRules;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelRules;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.UseGuardianAngelSkillC2SPacket;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
@@ -332,6 +334,11 @@ public final class SparkDLCClient implements ClientModInitializer {
         // listener keeps its place. / 快捷栏轮盘：按键、tick 开始时的驱动、HUD 与连接节点，追加在最后，所有更早的客户端
         // 监听器位置不变。
         dev.caecorthus.sparkdlc.client.hotbar.HotbarWheel.register();
+        // The time stop (「The World」, 2026-12-08): sync receiver, start/end-of-tick hold of a frozen local player and
+        // of the round clock, the grey filter's fade and lifecycle, appended last so every earlier client listener
+        // keeps its place. / 时停（「The World」，2026-12-08）：同步接收器、tick 开始与结束时对被冻结本地玩家及对局时钟的保持、
+        // 灰色滤镜的渐变与生命周期，追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.timestop.TimeStopClient.register();
     }
 
     /**
@@ -736,6 +743,15 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 见习法杖（不属于任何职业的物品）：右下角的魔力、法术与冷却 HUD。追加在本步骤最后，所有更早的客户端监听器位置不变；
         // 其共享技能键（G）上的法术切换由 ApprenticeWandAbilityKeyMixin 完成，不新增监听器。
         dev.caecorthus.sparkdlc.client.item.apprenticewand.ApprenticeWandClient.register();
+        // Throwing Knife (an item of no role, 2026-12-08): lets the drop key through to throw it. Appended last in this
+        // step, so every earlier client listener keeps its place. / 飞刀（不属于任何职业的物品，2026-12-08）：放行丢弃键以投出
+        // 飞刀。追加在本步骤最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.item.throwingknife.ThrowingKnifeClient.register();
+        // Maid Sakuya time-stop line (2026-12-08, role-owned HUD), appended last in this step after the Apprentice Wand,
+        // so every earlier client listener keeps its place; the request itself rides the shared ability key.
+        // 女仆长咲夜时停行（2026-12-08，职业自有 HUD），在本步骤中追加在见习法杖之后，所有更早的客户端监听器位置不变；请求本身
+        // 走共享技能键。
+        MaidSakuyaClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -933,6 +949,15 @@ public final class SparkDLCClient implements ClientModInitializer {
                             && ClientPlayNetworking.canSend(UseSaviorSkillC2SPacket.ID)) {
                         ClientPlayNetworking.send(new UseSaviorSkillC2SPacket());
                     }
+                } else if (MaidSakuyaRules.isMaidSakuya(role)) {
+                    // The time stop (2026-12-08), real role only (getRole stays raw), right after the Savior as in the
+                    // police registration order (the Magic Apprentice between them has no branch: its wand owns the key
+                    // through ApprenticeWandAbilityKeyMixin). An empty request; the server owns the cooldown, a running
+                    // time stop and every lock. Every other branch is another exact role, a duelist or a dead voter.
+                    // 时停（2026-12-08），仅真实职业（getRole 始终是真实身份），与警察注册顺序一致紧随救世主（两者之间的魔法学徒
+                    // 没有分支：其法杖经 ApprenticeWandAbilityKeyMixin 占用按键）。空请求；冷却、是否已在时停与所有锁都在服务端。
+                    // 其他每个分支都是另一个确切职业、决斗者或已死亡的投票者。
+                    MaidSakuyaClientModule.onAbilityKey(client);
                 } else if (BlindRules.isBlind(role)) {
                     // Real role only (the Blind is never a disguise target). / 仅真实职业（盲人不可被伪装）。
                     BlindKitClientWiring.onAbilityKey(client);
@@ -1249,6 +1274,8 @@ public final class SparkDLCClient implements ClientModInitializer {
                 SparkDlcEntities.ninjaShuriken(),
                 context -> new FlyingItemEntityRenderer<>(context, 1.0F, true)
         );
+        // The thrown Throwing Knife renders its item stack, as the shuriken. / 投出的飞刀与手里剑一样渲染其物品。
+        dev.caecorthus.sparkdlc.client.item.throwingknife.ThrowingKnifeClient.registerEntityRenderer();
         // The grappling hook draws its 3D head model and the chain to the owner's hand.
         // 钩爪绘制 3D 钩头模型与连到主人手上的锁链。
         NinjaGrapplingHookEntityRenderer.registerHeadModel();

@@ -179,6 +179,12 @@ public final class SparkDLC implements ModInitializer {
         // static rope and the map briefing. / 说话玩家列表（听者正在听见谁）：其 tick 与停服监听器，追加在任务导航、静力绳和
         // 地图简报之后。
         dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityService.register();
+        // The time stop (「The World」, 2026-12-08): its two sounds, the tick, round, join, disconnect and stop listeners
+        // and the frozen players' interaction lock, appended last so every earlier listener keeps its place. Roles add
+        // their mover rules from their own steps; the rules are only asked when a stop starts.
+        // 时停（「The World」，2026-12-08）：两条声音、tick、对局、加入、断线与停服监听器，以及被冻结者的交互锁，追加在最后，
+        // 所有更早的监听器位置不变。职业在各自的步骤中添加可行动规则；这些规则只在时停开始时被询问。
+        dev.caecorthus.sparkdlc.timestop.TimeStopService.register();
     }
 
     /**

@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.item.m67.M67Rules;
 import dev.caecorthus.sparkdlc.item.rope.RopeRules;
 import dev.caecorthus.sparkdlc.item.roundbow.RoundBowItem;
 import dev.caecorthus.sparkdlc.item.throwingaxe.ThrowingAxeRules;
+import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeRules;
 import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterPistolRules;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAmmoType;
@@ -161,6 +162,7 @@ public final class WeaponDamageTooltips {
         // 投掷武器，以及凋灵御币左键令小凋灵射出的赤首。
         add(lines, SparkDlcItems.ninjaShuriken(), Line.of(Kind.THROWN, NinjaRules.NINJA_SHURIKEN_DAMAGE));
         add(lines, ModItems.THROWING_AXE, Line.of(Kind.THROWN, ThrowingAxeRules.DAMAGE));
+        add(lines, SparkDlcItems.throwingKnife(), Line.of(Kind.THROWN, ThrowingKnifeRules.DAMAGE));
         add(lines, SparkDlcItems.witherGohei(), Line.of(Kind.SKULL, MiniWitherRules.CRIMSON_SKULL_DAMAGE));
         // Blasts: the damage of one ray, of the rays one blast casts and within its reach. The Grenade Drone drops
         // an ordinary M67 (DroneCombatService), so its blast is the M67's.

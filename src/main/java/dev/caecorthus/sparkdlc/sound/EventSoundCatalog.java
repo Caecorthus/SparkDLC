@@ -548,6 +548,15 @@ final class EventSoundCatalog {
                         ),
                         resourceIds("sparkdlc")
                 ),
+                // The time stop's cues point at vanilla audio, so only the events are cataloged.
+                // 时停提示音指向原版音频，因此只登记事件。
+                group(EventSoundGroup.TIME_STOP,
+                        eventIds("sparkdlc",
+                                "time_stop",
+                                "time_start"
+                        ),
+                        resourceIds("sparkdlc")
+                ),
                 // The rest of Wathe's library. Sounds already owned by a train, role or weapon group above are not
                 // repeated here: one identifier belongs to one group (validateCrossFamilyOwnership).
                 // Wathe 其余音频。上面列车行、角色行、武器行已经占用的声音不在这里重复：一个标识符只属于一个分组。

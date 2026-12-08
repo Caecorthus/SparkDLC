@@ -465,16 +465,20 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
     // ---- listRoles / 职业列表 ----
 
     /**
-     * {@code /wathe:gameSettings listRoles}: the Magic Apprentice is alone in the toggleable 【联动-残月】 section, after
-     * the faction sections and before the special roles, and in no faction section although its base faction is the
-     * civilian one; every other ordinary role is listed once, in the section of its base faction.
-     * {@code /wathe:gameSettings listRoles}：魔法学徒单独位于可切换的【联动-残月】分区，在各阵营分区之后、特殊职业之前；虽然其基础
-     * 阵营是平民，却不在任何阵营分区中；其他每个普通职业都只列出一次，位于其基础阵营的分区中。
+     * {@code /wathe:gameSettings listRoles}: the Magic Apprentice and then the Maid Sakuya (2026-12-08) are the
+     * toggleable 【联动-残月】 section, after the faction sections and before the special roles, and in no faction section
+     * although their base faction is the civilian one; every other ordinary role is listed once, in the section of its
+     * base faction.
+     * {@code /wathe:gameSettings listRoles}：魔法学徒与其后的女仆长咲夜（2026-12-08）构成可切换的【联动-残月】分区，在各阵营分区
+     * 之后、特殊职业之前；虽然其基础阵营是平民，却不在任何阵营分区中；其他每个普通职业都只列出一次，位于其基础阵营的分区中。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void listRolesPutsTheMagicApprenticeInItsOwnSection(TestContext context) {
         Role apprentice = SparkDlcRoles.magicApprentice();
-        check(FactionIds.CIVILIAN.equals(SparkFactionApi.resolveBaseFaction(apprentice)),
+        Role sakuya = SparkDlcRoles.maidSakuya();
+        List<Role> crossoverRoles = List.of(apprentice, sakuya);
+        check(FactionIds.CIVILIAN.equals(SparkFactionApi.resolveBaseFaction(apprentice))
+                        && FactionIds.CIVILIAN.equals(SparkFactionApi.resolveBaseFaction(sakuya)),
                 "the Magic Apprentice's base faction is the civilian one: " + SparkFactionApi.resolveBaseFaction(apprentice));
         List<GameSettingsCommandRules.RoleListSection> sections =
                 GameSettingsCommandRules.roleListSections(WatheRoles.ROLES, WatheRoles.SPECIAL_ROLES, role -> true);
@@ -484,10 +488,12 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
         check(crossover.size() == 1, "one crossover section: " + crossover.size());
         GameSettingsCommandRules.RoleListSection own = crossover.get(0);
         check(own.toggleable() && CROSSOVER_HEADER.equals(own.headerTranslationKey())
-                        && own.entries().size() == 1 && own.entries().get(0).role() == apprentice
-                        && own.entries().get(0).toggleable()
-                        && own.entries().get(0).clickCommand().contains("enableRole magic_apprentice"),
-                "the crossover section lists the Magic Apprentice alone, toggleable: " + own);
+                        && own.entries().size() == 2 && own.entries().get(0).role() == apprentice
+                        && own.entries().get(1).role() == sakuya
+                        && own.entries().stream().allMatch(GameSettingsCommandRules.RoleListEntry::toggleable)
+                        && own.entries().get(0).clickCommand().contains("enableRole magic_apprentice")
+                        && own.entries().get(1).clickCommand().contains("enableRole maid_sakuya"),
+                "the crossover section lists the Magic Apprentice then the Maid Sakuya, toggleable: " + own);
 
         int ownIndex = sections.indexOf(own);
         int lastFaction = -1;
@@ -503,7 +509,8 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
             }
             lastFaction = Math.max(lastFaction, i);
             for (GameSettingsCommandRules.RoleListEntry entry : section.entries()) {
-                check(entry.role() != apprentice, "the Magic Apprentice is in no faction section: " + section.factionId());
+                check(!crossoverRoles.contains(entry.role()),
+                        "the crossover roles are in no faction section: " + section.factionId());
                 check(section.factionId().equals(SparkFactionApi.resolveBaseFaction(entry.role())),
                         entry.role().identifier() + " is listed under its base faction, not " + section.factionId());
                 seen.merge(entry.role(), 1, Integer::sum);
@@ -511,12 +518,12 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
         }
         check(ownIndex > lastFaction, "the crossover section follows the faction sections");
         for (Role role : WatheRoles.ROLES) {
-            if (role == apprentice || WatheRoles.SPECIAL_ROLES.contains(role)) {
+            if (crossoverRoles.contains(role) || WatheRoles.SPECIAL_ROLES.contains(role)) {
                 continue;
             }
             check(seen.getOrDefault(role, 0) == 1, role.identifier() + " is listed once: " + seen.get(role));
         }
-        check(seen.size() + 1 == WatheRoles.ROLES.stream().filter(role -> !WatheRoles.SPECIAL_ROLES.contains(role)).count(),
+        check(seen.size() + crossoverRoles.size() == WatheRoles.ROLES.stream().filter(role -> !WatheRoles.SPECIAL_ROLES.contains(role)).count(),
                 "no other role left its faction section: " + seen.size());
         context.complete();
     }

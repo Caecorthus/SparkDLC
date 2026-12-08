@@ -9,6 +9,8 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
 import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
 import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
+import dev.caecorthus.sparkdlc.item.shisiye.ShisiyeItem;
+import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeItem;
 import dev.caecorthus.sparkdlc.item.AromaOrbItem;
 import dev.caecorthus.sparkdlc.item.BanditAmmoItem;
 import dev.caecorthus.sparkdlc.item.BanditAttachmentItem;
@@ -995,6 +997,10 @@ public final class SparkDlcItems {
     public static final Identifier MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
     /** The Magic Apprentice's wand (owner 2026-12-08). / 魔法学徒的见习法杖（所有者 2026-12-08）。 */
     public static final Identifier APPRENTICE_WAND_ID = SparkDLC.id("apprentice_wand");
+    /** The Throwing Knife (飞刀, owner 2026-12-08). / 飞刀（所有者 2026-12-08）。 */
+    public static final Identifier THROWING_KNIFE_ID = SparkDLC.id("throwing_knife");
+    /** 十四夜, the Maid Sakuya's speed drink (owner 2026-12-08). / 十四夜，女仆长咲夜的加速饮品（所有者 2026-12-08）。 */
+    public static final Identifier SHISIYE_ID = SparkDLC.id("shisiye");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1110,6 +1116,8 @@ public final class SparkDlcItems {
     private static Item kokoSplitScreen;
     private static Item mischiefPencil;
     private static Item apprenticeWand;
+    private static Item throwingKnife;
+    private static Item shisiye;
 
     private static boolean roleItemsRegistered;
 
@@ -1718,6 +1726,19 @@ public final class SparkDlcItems {
                 APPRENTICE_WAND_ID,
                 new ApprenticeWandItem(ApprenticeWandItem.createSettings())
         );
+        // The Maid Sakuya's Throwing Knife and 十四夜 (owner 2026-12-08), appended after the Apprentice Wand so earlier raw
+        // ids keep their order. Sold in her shop; any holder can use them.
+        // 女仆长咲夜的飞刀与十四夜（所有者 2026-12-08），追加在见习法杖之后，保持既有 id 顺序不变。在她的商店出售；任何持有者都能使用。
+        throwingKnife = Registry.register(
+                Registries.ITEM,
+                THROWING_KNIFE_ID,
+                new ThrowingKnifeItem(ThrowingKnifeItem.createSettings())
+        );
+        shisiye = Registry.register(
+                Registries.ITEM,
+                SHISIYE_ID,
+                new ShisiyeItem(ShisiyeItem.createSettings())
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1763,6 +1784,20 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return apprenticeWand;
+    }
+
+    public static Item throwingKnife() {
+        if (throwingKnife == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return throwingKnife;
+    }
+
+    public static Item shisiye() {
+        if (shisiye == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return shisiye;
     }
 
     public static Item ceremonialSword() {

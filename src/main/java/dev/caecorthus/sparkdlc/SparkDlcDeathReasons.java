@@ -140,6 +140,14 @@ public final class SparkDlcDeathReasons {
      * {@code item/apprenticewand/ApprenticeWandFields} 发出。
      */
     public static final Identifier APPRENTICE_FIRE_FIELD = SparkDLC.id("apprentice_fire_field");
+    /**
+     * A thrown Throwing Knife hit a player (owner 2026-12-08). One non-forced attack through {@code Attacks.strike},
+     * credited to the thrower: outright in classic mode, 8.5 on the part its flight enters in health mode (the
+     * shuriken's number). Issued by {@code entity/ThrowingKnifeEntity}.
+     * 投出的飞刀命中玩家（所有者 2026-12-08）。经 {@code Attacks.strike} 的一次非强制攻击，记在投掷者名下：原模式直接击杀，血量模式
+     * 对其飞行轨迹进入的部位造成 8.5（与手里剑相同）。由 {@code entity/ThrowingKnifeEntity} 发出。
+     */
+    public static final Identifier THROWING_KNIFE = SparkDLC.id("throwing_knife");
 
     private SparkDlcDeathReasons() {
     }

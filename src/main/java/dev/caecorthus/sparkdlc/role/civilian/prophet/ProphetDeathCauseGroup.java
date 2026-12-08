@@ -53,6 +53,8 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:crimson_wither_skull", GUNSHOT),
             entry("sparkdlc:ninja_shuriken_kill", THROWN),
             entry("noellesroles:throwing_axe", THROWN),
+            // The Throwing Knife (2026-12-08), a thrown blade like the shuriken. / 飞刀（2026-12-08），与手里剑一样的投掷利刃。
+            entry("sparkdlc:throwing_knife", THROWN),
             entry("wathe:bat_hit", BLUNT),
             entry("sparkdlc:mighty_force", BLUNT),
             // 二阶堂希罗's Rope strangle (2026-11-11): a bare-hands kill without a blade, grouped with the blunt ones.

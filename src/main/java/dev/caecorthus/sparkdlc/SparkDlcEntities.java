@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.entity.DroneEntity;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
 import dev.caecorthus.sparkdlc.entity.NinjaGrapplingHookEntity;
 import dev.caecorthus.sparkdlc.entity.NinjaShurikenEntity;
+import dev.caecorthus.sparkdlc.entity.ThrowingKnifeEntity;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.entity.RealityAnchorEntity;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
@@ -275,6 +276,8 @@ public final class SparkDlcEntities {
     public static final Identifier NOOSE_PROJECTILE_ID = NooseRules.PROJECTILE_ENTITY_ID;
     public static final Identifier NATSUME_BOOK_FANG_ID = SparkDLC.id("natsume_book_fang");
     public static final Identifier NATSUME_MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
+    /** The thrown Throwing Knife (2026-12-08). / 投出的飞刀（2026-12-08）。 */
+    public static final Identifier THROWING_KNIFE_ID = SparkDLC.id("throwing_knife");
 
     private static EntityType<NinjaShurikenEntity> ninjaShuriken;
     private static EntityType<MagicianPlaybackEntity> magicianPlayback;
@@ -286,6 +289,7 @@ public final class SparkDlcEntities {
     private static EntityType<NooseProjectileEntity> nooseProjectile;
     private static EntityType<NatsumeBookFangEntity> natsumeBookFang;
     private static EntityType<NatsumeMischiefPencilEntity> natsumeMischiefPencil;
+    private static EntityType<ThrowingKnifeEntity> throwingKnife;
     private static boolean roleEntitiesRegistered;
 
     public static synchronized void registerRoleEntities() {
@@ -451,6 +455,19 @@ public final class SparkDlcEntities {
                         .disableSummon()
                         .build(NATSUME_MISCHIEF_PENCIL_ID.toString())
         );
+        // The thrown Throwing Knife (2026-12-08), appended last. Box and tracking of the shuriken (a thrown blade from
+        // the same StarRailExpress entity), synced every tick so a fast knife is drawn where it is.
+        // 投出的飞刀（2026-12-08），追加在最后。碰撞箱与追踪参数同手里剑（源自同一个 StarRailExpress 实体的投掷利刃），每刻同步，
+        // 使快速飞行的飞刀画在它实际所在的位置。
+        throwingKnife = Registry.register(
+                Registries.ENTITY_TYPE,
+                THROWING_KNIFE_ID,
+                EntityType.Builder.<ThrowingKnifeEntity>create(ThrowingKnifeEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.25F, 0.25F)
+                        .maxTrackingRange(4)
+                        .trackingTickInterval(1)
+                        .build(THROWING_KNIFE_ID.toString())
+        );
         roleEntitiesRegistered = true;
     }
 
@@ -520,5 +537,12 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return natsumeMischiefPencil;
+    }
+
+    public static EntityType<ThrowingKnifeEntity> throwingKnife() {
+        if (throwingKnife == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return throwingKnife;
     }
 }

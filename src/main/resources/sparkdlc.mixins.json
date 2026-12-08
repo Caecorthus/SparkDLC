@@ -621,7 +621,8 @@
     "item.noose.PlayerEntityNooseDismountMixin",
     "item.crowbar.PlayerEntityCrowbarWindowMixin",
     "item.crowbar.AbstractBlockCrowbarWindowMixin",
-    "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin"
+    "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin",
+    "item.throwingknife.ServerPlayNetworkHandlerThrowingKnifeDropMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -91,7 +91,8 @@
       "dev.caecorthus.sparkdlc.role.neutral.koko.KokoRulesGameTest",
       "dev.caecorthus.sparkdlc.gametest.MapControlGameTest",
       "dev.caecorthus.sparkdlc.round.mapreset.MapResetJobGameTest",
-      "dev.caecorthus.sparkdlc.gametest.ApprenticeWandGameTest"
+      "dev.caecorthus.sparkdlc.gametest.ApprenticeWandGameTest",
+      "dev.caecorthus.sparkdlc.gametest.ThrowingKnifeGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

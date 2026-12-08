@@ -3736,6 +3736,41 @@ Current build baseline:
     `ServerPlayerInteractionManagerCrowbarWindowMixin` breaks it without drops and writes the cooldown (none in
     creative). Right-click on a window is Wathe's (nothing). Wathe's train reset
     (`GameFunctions.tryResetTrain`, a copy of the map's reset template area) puts broken windows back.
+- `item/throwingknife/`, `entity/ThrowingKnifeEntity` and `item/shisiye/`: the Maid Sakuya's two shop items (owner
+  2026-12-08), adapted from StarRailExpress (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Maid Sakuya items"); both
+  work for whoever holds them (see "Any-holder items"). Prices and the shop rows belong to the role.
+  - Throwing Knife (`sparkdlc:throwing_knife`, 飞刀; numbers in `ThrowingKnifeRules`): one per stack, no cooldown
+    (StarRailExpress dropped it so that several knives fly in one time stop). Two triggers, one server path
+    (`ThrowingKnifeThrows.throwKnife`): raise it (use key, `UseAction.SPEAR`) and let go after more than 8 held ticks
+    (`MIN_CHARGE_TICKS` 9, StarRailExpress's `remainingUseTicks < getUseDuration - 8`; a throwable in
+    `sparkdlc:throwables`, so Herculean Strength shortens it, and a `ChargeItems` ring), or press the drop key with it in
+    the main hand. The drop key uses the Saint's gun-drop seam, no payload of the mod's: the client lets Wathe's
+    suppressed key through (`client/item/throwingknife/ThrowingKnifeClient`, `ShouldAllowSuppressedKey`, no screen
+    open) and predicts the drop; `mixin/item/throwingknife/ServerPlayNetworkHandlerThrowingKnifeDropMixin` (a
+    priority-1100 `@WrapMethod` on `onPlayerAction`, outside Wathe's drop refusal) throws instead of calling on, after
+    `throwOnDropKey` has asked Fabric's `UseItemCallback` (the shared lock listeners must answer PASS, the drop action
+    reaching none of them by itself) and refused a player a Partygoer carries; a declined throw resyncs the handler.
+    Outside an ACTIVE round the key drops the knife as any item. Every throw asks `ThrowingKnifeRules.mayThrow` (a knife,
+    `THROWER` = a living survivor of an ACTIVE round who is no active Wraith, no trait weapon lock): the knife leaves
+    from the eyes at 1.3 with divergence 1.0, the hand loses it, vanilla's trident throw sounds. The entity flies
+    straight (no gravity, no drag in water), is never picked up (`PickupPermission.DISALLOWED`; a thrown knife is
+    spent) and is gone 8 s after the throw or at its hit. A hit is one attack through `Attacks.strike`
+    (`sparkdlc:throwing_knife`, credited to the thrower): classic mode kills outright, health mode lands
+    `ThrowingKnifeRules.DAMAGE` 8.5 (the shuriken's number) on the part the flight enters; a Raven Form crow's owner
+    dies outright as by the shuriken. It carries the shuriken's seams: the Seeker device sweep
+    (`SeekerDeviceHits.onThrowingKnifeSweep`, `SeekerBreakSource.THROWING_KNIFE` appended last), Magician puppets
+    (`MagicianPuppetHits.onThrowingKnifeHit`), Raven Form crows, the Vendetta target rule, `RangedOriginScope`, the
+    drone and Partygoer projectile tags. Its reason is in the Prophet's THROWN group, `BodyWoundKinds` SHARP, the
+    Bodyguard's PHYSICAL row, the Knight's `HUMAN_LETHAL_REASONS` and BEAR's `RANGED_REASONS`. Rendered as its item
+    sprite (`FlyingItemEntityRenderer`, as the shuriken). During a time stop it freezes with the world and flies on
+    after it; no code of its own for that.
+  - 十四夜 (`sparkdlc:shisiye`, Shisiye): a Wathe `CocktailItem` with Wathe's cocktail settings (one per stack, the
+    honey bottle's food values), so it counts as a drink everywhere a cocktail does; drinking it gives Speed X
+    (amplifier 9) for 400 ticks (owner "速度10，持续20s").
+  - `ThrowingKnifeGameTest`: a Civilian and a Killer drink 十四夜 and throw the knife (release, both modes), a Civilian
+    throws it with the drop key, the leg wound and head kill in health mode, nothing thrown outside a round.
+  - Open: StarRailExpress's knife extended its knife item and stabbed a target in reach on release; here a release
+    always throws. No replay item-use line for a throw (the kill has its death line).
 - `item/staticrope/` and `entity/StaticRopeEntity`: static rope gear for every killer and Impostor (owner 2026-12-04).
   Numbers and pure geometry in `StaticRopeRules`, the server in `StaticRopeService`, the client in
   `client/item/staticrope/` (`PowerAscenderClient`, `StaticRopeEntityRenderer`).
@@ -5687,6 +5722,13 @@ the cooldown), the regeneration (`inventoryTick`, the same profile), the spell s
 shared ability key G, main hand) and the death conversion (every wand of a dead holder, or of a living participant who disconnects, becomes
 one dropped Wathe revolver, Last Stand interceptions excepted) read the stack and round state only. What stays with
 the role: the starter grant, the shop rows that unlock spells on the wand, the coins.
+The Maid Sakuya's Throwing Knife and 十四夜 (`item/throwingknife/`, `item/shisiye/`, 2026-12-08, her shop items):
+the throw, by release or drop key (`ThrowingKnifeRules.mayThrow`: the stack, `ThrowingKnifeRules.THROWER` — a living
+survivor of an ACTIVE round who is no active Wraith — and the trait weapon lock; the drop key also asks the
+`UseItemCallback` locks and the Partygoer carry), the client's drop-key pass (the same rule) and the hit
+(`entity/ThrowingKnifeEntity`, the thrower credited whatever his role) read no role; 十四夜 is a Wathe cocktail whose
+Speed X goes to whoever drinks it. What stays with the role: the shop rows and their prices. `ThrowingKnifeGameTest`
+has a Civilian and a Killer use both.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive

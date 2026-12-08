@@ -109,6 +109,48 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Maid Sakuya items
+
+The Throwing Knife and 十四夜 (Shisiye), with their item textures and the knife's item model, were
+adapted or copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress)
+at commit `398b503c46e278a11b310343c47264121cebacea`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/item/throwingknife/ThrowingKnifeItem.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/ThrowingKnife.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/throwingknife/ThrowingKnifeRules.java` and
+  `src/main/java/dev/caecorthus/sparkdlc/item/throwingknife/ThrowingKnifeThrows.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/ThrowingKnife.java` and the `TryThrowItemPacket`
+  receiver in `src/main/java/org/agmas/noellesroles/init/ModPacketsReciever.java`
+- `src/main/java/dev/caecorthus/sparkdlc/entity/ThrowingKnifeEntity.java`, from
+  `src/main/java/org/agmas/noellesroles/content/entity/ThrowingKnifeEntity.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/shisiye/ShisiyeItem.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/ShisiyeItem.java`
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/throwing_knife.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/throwing_knife_sakuya.png`
+- `src/main/resources/assets/sparkdlc/textures/item/shisiye.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/shisiye.png`
+
+The following file is a copied item model with the namespace changed and its custom-model-data override
+removed:
+
+- `src/main/resources/assets/sparkdlc/models/item/throwing_knife.json`, from
+  `src/main/resources/assets/noellesroles/models/item/throwing_knife.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make both items
+work for whoever holds them, throw the knife on the vanilla drop action instead of a custom packet, route
+the knife's hit through SparkDLC's attack protocol (an outright kill in classic mode, part damage in
+health mode), give the knife the ninja shuriken's Seeker, Magician, Raven Form and Vendetta seams, and
+use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

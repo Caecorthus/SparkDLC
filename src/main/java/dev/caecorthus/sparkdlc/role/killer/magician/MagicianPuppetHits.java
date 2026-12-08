@@ -555,13 +555,27 @@ public final class MagicianPuppetHits {
      */
     public static boolean onShurikenHit(Entity shuriken, @Nullable Entity thrower, EntityHitResult hit,
                                         ItemStack weapon) {
+        return onThrownBladeHit(shuriken, thrower, hit, weapon, SparkDlcDeathReasons.NINJA_SHURIKEN_KILL);
+    }
+
+    /**
+     * Throwing Knife entity hit: the shuriken's entry with the knife's own reason ({@code sparkdlc:throwing_knife}).
+     * 飞刀实体命中：与手里剑相同的入口，使用飞刀自己的死因（{@code sparkdlc:throwing_knife}）。
+     */
+    public static boolean onThrowingKnifeHit(Entity knife, @Nullable Entity thrower, EntityHitResult hit,
+                                             ItemStack weapon) {
+        return onThrownBladeHit(knife, thrower, hit, weapon, SparkDlcDeathReasons.THROWING_KNIFE);
+    }
+
+    private static boolean onThrownBladeHit(Entity shuriken, @Nullable Entity thrower, EntityHitResult hit,
+                                            ItemStack weapon, Identifier reason) {
         if (shuriken == null || hit == null || !(shuriken.getWorld() instanceof ServerWorld world)
                 || !(hit.getEntity() instanceof MagicianPlaybackEntity puppet)
                 || !(thrower instanceof ServerPlayerEntity attacker) || !hittableBy(attacker, puppet)) {
             return false;
         }
         Vec3d at = hit.getPos();
-        if (!MagicianPlaybackManager.endPuppet(puppet, attacker, SparkDlcDeathReasons.NINJA_SHURIKEN_KILL,
+        if (!MagicianPlaybackManager.endPuppet(puppet, attacker, reason,
                 weapon == null ? null : weapon.getTranslationKey())) {
             return false;
         }

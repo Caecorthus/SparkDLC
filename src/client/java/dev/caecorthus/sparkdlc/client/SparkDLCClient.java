@@ -736,6 +736,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 见习法杖（不属于任何职业的物品）：右下角的魔力、法术与冷却 HUD。追加在本步骤最后，所有更早的客户端监听器位置不变；
         // 其共享技能键（G）上的法术切换由 ApprenticeWandAbilityKeyMixin 完成，不新增监听器。
         dev.caecorthus.sparkdlc.client.item.apprenticewand.ApprenticeWandClient.register();
+        // Throwing Knife (an item of no role, 2026-12-08): lets the drop key through to throw it. Appended last in this
+        // step, so every earlier client listener keeps its place. / 飞刀（不属于任何职业的物品，2026-12-08）：放行丢弃键以投出
+        // 飞刀。追加在本步骤最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.item.throwingknife.ThrowingKnifeClient.register();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -1249,6 +1253,8 @@ public final class SparkDLCClient implements ClientModInitializer {
                 SparkDlcEntities.ninjaShuriken(),
                 context -> new FlyingItemEntityRenderer<>(context, 1.0F, true)
         );
+        // The thrown Throwing Knife renders its item stack, as the shuriken. / 投出的飞刀与手里剑一样渲染其物品。
+        dev.caecorthus.sparkdlc.client.item.throwingknife.ThrowingKnifeClient.registerEntityRenderer();
         // The grappling hook draws its 3D head model and the chain to the owner's hand.
         // 钩爪绘制 3D 钩头模型与连到主人手上的锁链。
         NinjaGrapplingHookEntityRenderer.registerHeadModel();

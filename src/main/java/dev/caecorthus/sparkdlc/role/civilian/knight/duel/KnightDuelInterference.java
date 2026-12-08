@@ -66,6 +66,7 @@ public final class KnightDuelInterference {
             SparkDlcDeathReasons.PIERCED_BY_RAY,
             SparkDlcDeathReasons.NINJA_KNIFE_KILL,
             SparkDlcDeathReasons.NINJA_SHURIKEN_KILL,
+            SparkDlcDeathReasons.THROWING_KNIFE,
             SparkDlcDeathReasons.BELL_TOLL,
             SparkDlcDeathReasons.TIME_STOLEN,
             SparkDlcDeathReasons.SWORDFISH_STAB,

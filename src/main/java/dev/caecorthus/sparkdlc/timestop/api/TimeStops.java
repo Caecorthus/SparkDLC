@@ -1,0 +1,59 @@
+package dev.caecorthus.sparkdlc.timestop.api;
+
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
+
+/**
+ * Contract of the time stop feature (adapted from StarRailExpress, owner 2026-12-08): one time stop at a time on the
+ * server; while it runs, every living participant who is not a mover is frozen (no movement, no action) and the world's
+ * non-player entities stand still. Movers are the owner plus whoever a registered {@link MoverRule} admits.
+ * 时停功能的契约（改编自 StarRailExpress，所有者 2026-12-08）：服务器上同一时间只有一次时停；时停期间，除可行动者外的每名存活
+ * 参与者都被冻结（不能移动、不能行动），世界里的非玩家实体也静止。可行动者是发起者，以及任一已注册 {@link MoverRule} 放行的人。
+ */
+public final class TimeStops {
+    private TimeStops() {
+    }
+
+    /**
+     * Decides whether a player other than the owner moves during a time stop. A feature registers its rule at start-up.
+     * 决定发起者以外的玩家在时停中能否行动。功能在启动时注册自己的规则。
+     */
+    @FunctionalInterface
+    public interface MoverRule {
+        boolean movesDuring(ServerPlayerEntity player, ServerPlayerEntity owner);
+    }
+
+    /**
+     * Starts a time stop of {@code ticks} owned by {@code owner}, announcing {@code title} to every player.
+     * Returns false (and changes nothing) when a time stop already runs or no round is active.
+     * 开始一次由 {@code owner} 发起、持续 {@code ticks} 刻的时停，并向所有玩家播报 {@code title}。
+     * 已有时停在进行或没有进行中的回合时返回 false，且不做任何改变。
+     */
+    public static boolean start(ServerPlayerEntity owner, int ticks, Text title) {
+        throw new UnsupportedOperationException("time stop core not implemented yet");
+    }
+
+    /** Whether a time stop runs on this player's server. / 该玩家所在服务器是否正在时停。 */
+    public static boolean isActive(ServerPlayerEntity anyPlayer) {
+        throw new UnsupportedOperationException("time stop core not implemented yet");
+    }
+
+    /** Whether this player is frozen by the running time stop. / 该玩家是否被当前时停冻结。 */
+    public static boolean isFrozen(ServerPlayerEntity player) {
+        throw new UnsupportedOperationException("time stop core not implemented yet");
+    }
+
+    /**
+     * Takes a mover's freedom away for the rest of the running time stop (it freezes where it stands); does nothing
+     * when no time stop runs or the player is already frozen.
+     * 在当前时停剩余时间里收回某名可行动者的行动能力（原地冻结）；没有时停或该玩家已被冻结时不做任何事。
+     */
+    public static void revokeMovement(ServerPlayerEntity player) {
+        throw new UnsupportedOperationException("time stop core not implemented yet");
+    }
+
+    /** Registers a mover rule; call at start-up only. / 注册可行动规则；只在启动时调用。 */
+    public static void registerMoverRule(MoverRule rule) {
+        throw new UnsupportedOperationException("time stop core not implemented yet");
+    }
+}

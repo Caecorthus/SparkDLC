@@ -90,7 +90,8 @@
       "dev.caecorthus.sparkdlc.item.noose.NooseGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.koko.KokoRulesGameTest",
       "dev.caecorthus.sparkdlc.gametest.MapControlGameTest",
-      "dev.caecorthus.sparkdlc.round.mapreset.MapResetJobGameTest"
+      "dev.caecorthus.sparkdlc.round.mapreset.MapResetJobGameTest",
+      "dev.caecorthus.sparkdlc.gametest.ApprenticeWandGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

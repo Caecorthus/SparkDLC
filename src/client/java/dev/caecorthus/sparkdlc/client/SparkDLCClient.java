@@ -730,6 +730,12 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 二阶堂希罗的套绳（2026-12-04）：渲染器、状态 tick、本能描边、HUD 行与受害者画面效果。追加在本步骤最后，所有更早的
         // 客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.item.noose.NooseClientModule.register();
+        // Apprentice Wand (an item of no role): its bottom-right HUD of mana, spell and cooldown. Appended last in this
+        // step, so every earlier client listener keeps its place; its spell switch on the shared ability key (G) is
+        // ApprenticeWandAbilityKeyMixin and adds no listener.
+        // 见习法杖（不属于任何职业的物品）：右下角的魔力、法术与冷却 HUD。追加在本步骤最后，所有更早的客户端监听器位置不变；
+        // 其共享技能键（G）上的法术切换由 ApprenticeWandAbilityKeyMixin 完成，不新增监听器。
+        dev.caecorthus.sparkdlc.client.item.apprenticewand.ApprenticeWandClient.register();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

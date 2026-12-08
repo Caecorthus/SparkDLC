@@ -75,6 +75,40 @@ portion remains covered by GPL-3.0-only; SparkWitch's AGPL-3.0-only work is comb
 GPLv3 section 13. A verbatim copy of the upstream license is included at
 `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Magic Apprentice
+
+The Apprentice Wand's spells, charge and mana rules and its item texture and model were adapted or
+copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at
+commit `9912b45c7dd76bc62b0a7f3bda3f95d993d2e484`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/item/apprenticewand/`, primarily from
+  `src/main/java/org/agmas/noellesroles/content/item/ApprenticeWandItem.java`,
+  `src/main/java/org/agmas/noellesroles/role_data/vigilante/MagicApprenticeRoleData.java`, and
+  `src/main/java/org/agmas/noellesroles/game/roles/vigilante/magic_apprentice/MagicApprenticeRole.java`
+
+The following file is copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/apprentice_wand.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/apprentice_wand.png`
+
+The following file is a copied item model with the namespace changed and the parent switched to
+`minecraft:item/handheld`:
+
+- `src/main/resources/assets/sparkdlc/models/item/apprentice_wand.json`, from
+  `src/main/resources/assets/noellesroles/models/item/apprentice_wand.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, keep the
+wand's mana, unlocked spells and selection on the item stack instead of the role's player data (so
+the wand works for whoever holds it), route the Fireball and Fire field kills through SparkDLC's
+attack protocol, pick ray targets against lag-compensated hitboxes, use Wathe's poison and replay
+pipelines, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

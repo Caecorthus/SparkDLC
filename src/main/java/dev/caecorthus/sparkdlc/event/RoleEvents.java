@@ -33,6 +33,7 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.KnightEconomyService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightKillService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
+import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorBlackoutService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorDomainService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorLoadoutService;
@@ -247,6 +248,10 @@ public final class RoleEvents {
         SaviorSanityService.register();
         SaviorObservationService.register();
         SaviorBlackoutService.register();
+        // The Magic Apprentice (owner 2026-12-08), right after the Savior (role registration order); the hub registers
+        // its starter wand, coins, spell shop and listRoles category. / 魔法学徒（所有者 2026-12-08），紧随救世主（与职业
+        // 注册顺序一致）；注册中心登记其开局法杖、金币、法术商店与 listRoles 分类。
+        MagicApprenticeFeatureService.register();
         SeekerFeatureService.register();
         FisherFeatureService.register();
         FiendFeatureService.register();

@@ -19,6 +19,9 @@ the Vigilante slots and spends 150 coins on the shared ability key (G) to duel o
 The Savior (`sparkdlc:savior`, 救世主, contributed in PR #200) is a police variant that shares the Vigilante slots,
 keeps full sanity, carries a revolver-like pistol and a lightsaber whose kills use terminal death reasons, and opens a
 15-block domain with the shared ability key (G).
+The Magic Apprentice (`sparkdlc:magic_apprentice`, 魔法学徒, 2026-12-08) is a crossover role adapted from
+StarRailExpress (残月): a police variant that shares the Vigilante slots and casts six spells from the Apprentice Wand
+with the wand's own mana; `/wathe:gameSettings listRoles` lists it in its own 【联动-残月】 section.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -3388,6 +3391,53 @@ Current build baseline:
     `sparkdlc:savior_pistol_kill`); Niko's burst never
     fires the pistol; a punished Savior keeps the other weapon and G; the domain strips every
     blindness source. Guide page: `guidebook/roles/sparkdlc/savior.json` (no plate yet).
+- `role/civilian/magicapprentice/`: the Magic Apprentice (`sparkdlc:magic_apprentice`, 魔法学徒, color `0x305DA2`;
+  StarRailExpress's own #3E8FD2 is ΔE00 2.6 from the Vigilante), owner 2026-12-08: a crossover role adapted from
+  StarRailExpress's special vigilante (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Magic Apprentice"), with the owner's
+  adjusted numbers. Every role number lives in `MagicApprenticeRules`, every wand number in
+  `item/apprenticewand/ApprenticeWandRules`.
+  - Registration: the Savior's civilian police profile, registered right after the Savior and before the Stowaway, no
+    appearance condition (drawn only through `PoliceSlotAssignmentService.VARIANT_IDS`), `PoliceRoles` right after the
+    Savior, assassin-guess order right after the Savior; not a witch-skill role. `PoliceRoleCategory` keeps it out of
+    the four gun police traits (Marksman, Fast Reload, Heavy Artillery, Niko): the kit has no gun.
+  - `MagicApprenticeFeatureService` is the one hub line in `RoleEvents`: it assigns the role to
+    `command/settings/RoleListCategories.CROSSOVER_STARRAIL` (owner: listed under 【联动-残月】, never in the civilian
+    section; `GameSettingsCommandRules.roleListSections` appends one toggleable section per category after the faction
+    sections and before the special section, and the category registry names no role), then registers the loadout,
+    economy and shop services.
+  - Loadout (`MagicApprenticeLoadoutService`): one Apprentice Wand at `ON_FINISH_INITIALIZE` (own after-default phase
+    `magic_apprentice_finish_initialize`) and on a `RoleAssigned` to the role in an ACTIVE round (admin change,
+    Schrödinger's Cat drawing the police slot); only when the player carries no wand, never a strip.
+  - Economy (`MagicApprenticeEconomyService`, the USEC model, owner "保留金币"): coins visible while alive, start 0,
+    +50 per task (not for the Impostor trait), +5 every 200 ticks through `RolePassiveIncome`, no cap.
+  - Shop (`MagicApprenticeShopService` / `MagicApprenticeShopRules`): five rows that sell no item but unlock a spell on
+    a wand the buyer carries (the main-hand wand, else the first one), priced in coins at StarRailExpress's prices
+    (Frostball 50, Poison 150, Knockback 150, Fire field 250, Ice field 150; owner "金币买，残月价"), trait rows and the
+    Charisma discount kept. No wand, or the spell already on it: `onBuy` refuses and nothing is charged; a deny-only
+    `ShopPurchase.BEFORE` gives the reason.
+  - The wand (`item/apprenticewand/`): state on the stack (`ApprenticeWandState`, component `sparkdlc:apprentice_wand`:
+    mana 0..100 starting full, unlocked mask with the Fireball always set, selection; `WandSpell` ordinals are a saved
+    contract). Hold 0.3 s and release to cast (`ApprenticeWandCasting`); only a cast that happens spends mana and sets
+    the 12 s vanilla item cooldown. Ray spells (Fireball 20 blocks, Frostball 40, Poison 20 through walls) pick the first
+    eligible player on lag-compensated hitboxes with the M1903A4's eligibility and cost mana even on a miss; the
+    Fireball is an `outright()` attack (`sparkdlc:apprentice_fireball`), Frostball and Poison apply effects /
+    Wathe poison (source `sparkdlc:apprentice_poison`) with the caster as source. The Knockback gust pushes every
+    eligible player in clear sight in a 15-block cone about 4 blocks (recorded with `FirePokerFallAttributionService`)
+    and costs nothing when nobody is in it. Fields (`ApprenticeWandFields`, 12 blocks, radius 2, 5 s; centred on the
+    first player on the ray, else the block surface; nothing in reach costs nothing) affect every living participant but
+    the caster: the fire field sets visible, harmless fire through `PotionShellBurn` and kills after 100 ticks inside
+    with an `outright()` attack (`sparkdlc:apprentice_fire_field`, killer credited only while the caster is alive in the
+    round); the ice field refreshes Slowness III. +15 mana every 30 s of world time while a living participant carries
+    it. The spell switch is the shared ability key (G) with a wand in the main hand, for any holder: the client predicts
+    `cycle()` and sends `sparkdlc:apprentice_wand_switch`; a refused switch re-sends the slots. On a holder's death (Last
+    Stand interceptions excepted) or live-round disconnect, every wand becomes one dropped Wathe revolver
+    (`ApprenticeWandService`). Replay: `ApprenticeWandReplay` item-use lines.
+  - Client: `client/item/apprenticewand/` (bottom-right HUD of the held wand: spell, mana bar, cooldown, switch hint;
+    hidden with F1), the `ChargeItems` ring.
+  - Open (owner calls): the Fireball and the fire field kill `outright()` in health mode until they get pool damage; the
+    spells do not join the other ray hooks (Black Raven crows, Magician puppets, Seeker / Partygoer / drone devices,
+    the Reality Anchor, the BEAR smoke carve); the two death reasons are not in the Knight's `HUMAN_LETHAL_REASONS` or
+    BEAR's `RANGED_REASONS`. Guide page: `guidebook/roles/sparkdlc/magic_apprentice.json` (no plate).
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
@@ -5629,6 +5679,14 @@ protection, and an axe swing never disables a raised shield (the Democracy Shiel
 health mode the arrow carries the shot line, the blade a stab line and the axe a chop line (`WeaponDamageTooltips`). What stays with
 the roles: the Detective's marks, arrow replenish and deduction (a non-Detective's shot creates no Detective state),
 and the Dream's mask, brew, strength (a pierce floor of his attacks, see Protections) and mask kills.
+The Apprentice Wand (`item/apprenticewand/`, 2026-12-08, the Magic Apprentice's starter item): its whole state (mana,
+unlocked spells, selected spell) is the stack's `sparkdlc:apprentice_wand` component (`ApprenticeWands`), so a looted
+wand keeps what was unlocked on it. The cast (`ApprenticeWandItem.onStoppedUsing` → `ApprenticeWandCasting.mayCast`:
+`ApprenticeWandCasting.CASTER`, a living survivor of an ACTIVE round who is no active Wraith, the trait weapon lock and
+the cooldown), the regeneration (`inventoryTick`, the same profile), the spell switch (`ApprenticeWandService.switchSpell`,
+shared ability key G, main hand) and the death conversion (every wand of a dead holder, or of a living participant who disconnects, becomes
+one dropped Wathe revolver, Last Stand interceptions excepted) read the stack and round state only. What stays with
+the role: the starter grant, the shop rows that unlock spells on the wand, the coins.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive

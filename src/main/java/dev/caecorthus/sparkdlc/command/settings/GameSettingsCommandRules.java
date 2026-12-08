@@ -46,6 +46,11 @@ public final class GameSettingsCommandRules {
     ) {
     }
 
+    /**
+     * One section of the list. {@code factionId} is the base faction of a faction section, the category id of a
+     * {@link RoleListCategories} section, and null for the special roles.
+     * 列表的一个分区。{@code factionId} 在阵营分区中为基础阵营，在 {@link RoleListCategories} 分区中为分类 id，特殊职业分区为 null。
+     */
     public record RoleListSection(
             Identifier factionId,
             int headerColor,
@@ -79,8 +84,12 @@ public final class GameSettingsCommandRules {
     }
 
     /**
-     * Groups ordinary roles by their resolved base faction in first-seen order, then appends special
-     * roles as a distinct non-toggleable section. SPECIAL_ROLES itself remains owned by Wathe.
+     * Groups ordinary roles by their resolved base faction in first-seen order, then appends one toggleable section
+     * per {@link RoleListCategories} category that has a listed role (in category order; such roles leave their
+     * faction section), then the special roles as a distinct non-toggleable section. SPECIAL_ROLES itself remains
+     * owned by Wathe.
+     * 先按解析出的基础阵营、以首次出现顺序分组普通职业；再为每个含有职业的 {@link RoleListCategories} 分类追加一个可切换分区
+     * （按分类顺序；这些职业不再列在其阵营分区中）；最后把特殊职业作为独立的不可切换分区追加。SPECIAL_ROLES 本身仍归 Wathe 所有。
      */
     public static List<RoleListSection> roleListSections(
             Collection<Role> roles,
@@ -89,9 +98,19 @@ public final class GameSettingsCommandRules {
     ) {
         Map<Identifier, List<RoleListEntry>> groupedEntries = new LinkedHashMap<>();
         Map<Identifier, FactionHeader> factionHeaders = new LinkedHashMap<>();
+        Map<RoleListCategories.Category, List<RoleListEntry>> categoryEntries = new LinkedHashMap<>();
+        for (RoleListCategories.Category category : RoleListCategories.categories()) {
+            categoryEntries.put(category, new ArrayList<>());
+        }
 
         for (Role role : roles) {
             if (specialRoles.contains(role)) {
+                continue;
+            }
+            RoleListCategories.Category category = RoleListCategories.categoryOf(role.identifier());
+            if (category != null) {
+                categoryEntries.computeIfAbsent(category, ignored -> new ArrayList<>())
+                        .add(toggleableRoleEntry(role, roleEnabled.test(role)));
                 continue;
             }
             Identifier factionId = SparkFactionApi.resolveBaseFaction(role);
@@ -110,6 +129,18 @@ public final class GameSettingsCommandRules {
                     entries,
                     true
             ));
+        });
+
+        categoryEntries.forEach((category, entries) -> {
+            if (!entries.isEmpty()) {
+                sections.add(new RoleListSection(
+                        category.id(),
+                        category.headerColor(),
+                        category.headerTranslationKey(),
+                        entries,
+                        true
+                ));
+            }
         });
 
         List<RoleListEntry> specialEntries = specialRoles.stream()

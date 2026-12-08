@@ -483,6 +483,12 @@ sparkdlc:savior	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/sav
 sparkdlc:savior	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/savior/SaviorDomainClient.java
 sparkdlc:savior	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/hud/SaviorHudRenderer.java
 sparkdlc:savior	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/role/civilian/savior/*.java
+sparkdlc:magic_apprentice	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/magicapprentice/MagicApprenticeRules.java
+sparkdlc:magic_apprentice	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/apprenticewand/ApprenticeWandRules.java
+sparkdlc:magic_apprentice	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/apprenticewand/WandSpell.java
+sparkdlc:magic_apprentice	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/apprenticewand/*.java
+sparkdlc:magic_apprentice	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/magicapprentice/*.java
+sparkdlc:magic_apprentice	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/item/apprenticewand/*.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/SchrodingersCatRules.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/SchrodingersCatService.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/*.java

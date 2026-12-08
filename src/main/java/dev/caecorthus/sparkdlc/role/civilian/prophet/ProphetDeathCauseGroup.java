@@ -95,6 +95,10 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:pardon_expired", SUPERNATURAL),
             entry("sparkdlc:ferryman_feign", SUPERNATURAL),
             entry("sparkdlc:ferryman_moment_lost", SUPERNATURAL),
+            // The Apprentice Wand's Fireball and Fire field (2026-12-08): spells, grouped with the other magic kills.
+            // 见习法杖的火球术与火焰域（2026-12-08）：法术，与其他魔法击杀同组。
+            entry("sparkdlc:apprentice_fireball", SUPERNATURAL),
+            entry("sparkdlc:apprentice_fire_field", SUPERNATURAL),
             entry("wathe:shot_innocent", PENALTY),
             entry("noellesroles:assassin_misfire", PENALTY),
             entry("noellesroles:jester_timeout", PENALTY),

@@ -75,12 +75,16 @@ public final class BodyWoundKinds {
             Map.entry(Noellesroles.DEATH_REASON_BOMB, BodyWoundKind.BLAST),
             Map.entry(SparkDlcDeathReasons.POTION_SHELL, BodyWoundKind.BLAST),
             Map.entry(SparkDlcDeathReasons.POTION_BACKBLAST, BodyWoundKind.BLAST),
+            // The Apprentice Wand's Fireball bursts on the body. / 见习法杖的火球术在身上炸开。
+            Map.entry(SparkDlcDeathReasons.APPRENTICE_FIREBALL, BodyWoundKind.BLAST),
             // Blunt blows. / 钝器打击。
             Map.entry(GameConstants.DeathReasons.BAT, BodyWoundKind.BLUNT),
             Map.entry(SparkDlcDeathReasons.MIGHTY_FORCE, BodyWoundKind.BLUNT),
             Map.entry(SparkDlcDeathReasons.SPHINX_HAO_FIST, BodyWoundKind.BLUNT),
             // Choking is no wound that bleeds or breaks a limb. / 窒息不是会出血或折断肢体的伤口。
-            Map.entry(SparkDlcDeathReasons.STRANGLED, BodyWoundKind.OTHER)
+            Map.entry(SparkDlcDeathReasons.STRANGLED, BodyWoundKind.OTHER),
+            // Burning in an Apprentice Wand Fire field neither bleeds nor breaks. / 在见习法杖火焰域中燃烧既不出血也不骨折。
+            Map.entry(SparkDlcDeathReasons.APPRENTICE_FIRE_FIELD, BodyWoundKind.OTHER)
     );
 
     private BodyWoundKinds() {

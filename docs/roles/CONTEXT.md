@@ -1563,7 +1563,8 @@ Current build baseline:
     and resume if she is ever revived as Hiro. The factor is never removed by this role.
   - `shop/` (complete): `HiroShopService` clears the killer shop for the raw role and adds the six
     `HiroShopRules` rows: knife 100 (stock 1), lockpick 50 (stock 1), crowbar 25 (stock 1), Fire Poker 50 (stock 1),
-    Rope 50 (unlimited), Noose 25 (TOOL, unlimited, 2026-12-04), with the Murderous Witch shop's entry ids and frames.
+    Rope 50 (unlimited, Wathe shop opening cooldown `ROPE_OPENING_COOLDOWN_TICKS` 45 s, owner 2026-12-08), Noose 25
+    (TOOL, unlimited, 2026-12-04), with the Murderous Witch shop's entry ids and frames.
   - `item/rope/` (绳索, complete 2026-11-11; no role gate, anyone holding the rope may use it): `RopeItem` (stack of
     1, three tooltip lines; `use` is only the request, the client returns `consume` and predicts nothing), registered last
     in `SparkDlcItems`, in the killer block of the creative tab after the Specter's items, with a 200-tick nominal in

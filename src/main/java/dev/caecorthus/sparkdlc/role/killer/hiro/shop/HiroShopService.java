@@ -47,6 +47,9 @@ public final class HiroShopService {
             if (planned.maxStock() > 0) {
                 builder.stock(planned.maxStock());
             }
+            if (planned.openingCooldownTicks() > 0) {
+                builder.initialCooldown(planned.openingCooldownTicks());
+            }
             context.addEntry(builder.build());
         }
     }

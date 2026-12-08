@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.client.health;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastRules;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
@@ -59,9 +59,9 @@ import org.jetbrains.annotations.Nullable;
  * breaks through shield layers ({@code BodyHit.Builder#piercing}) adds a gold line with how many (owner 2026-12-03),
  * and a Bandit part that adds layers says how many it adds. A blast line also names what its damage per ray is out
  * of: the {@code GrenadeBlastRules.BODY_RAY_COUNT} rays one blast casts in all directions and how far they reach, each
- * ray hurting the part it strikes first. The lines are shown only while the server's health mode is on
- * ({@link HealthModeComponent}, synced to every client): with it off these weapons kill outright and the numbers would
- * be wrong. Wathe's and NoellesRoles' own items are covered through their item fields, like the mod's own.
+ * ray hurting the part it strikes first. The lines are shown only while health mode is on for the local player
+ * ({@link BodyPoolCoverage#healthModeFor}: the server's switch, synced to every client, or a coverage rule on synced
+ * state): with it off these weapons kill outright and the numbers would be wrong. Wathe's and NoellesRoles' own items are covered through their item fields, like the mod's own.
  * 部位伤害提示行，加在血量模式伤害来自 Java 常量而非原版 {@code generic.attack_damage} 属性的武器上（所有者 2026-12-01）：
  * 枪械及本身是物品的子弹、投掷武器、爆炸物、每把刀刃的刺击（属性只显示其普通左键）、仪式剑的冲刺、凋灵御币的赤首、绳索的勒颈，
  * 以及自所有者裁决 2（2026-12-03）起造成伤害的 PR #21 武器：圆弓的毒箭、正义之刃的刺击与巨幕之斧的劈砍。
@@ -70,8 +70,9 @@ import org.jetbrains.annotations.Nullable;
  * 红色，以免被看成原版深绿色的属性行（所有者 2026-12-03）。装填物品子弹的枪自身不带伤害行：它造成的伤害取决于子弹，因此伤害
  * 写在每种子弹上（所有者 2026-12-03）。受击能击穿护盾层（{@code BodyHit.Builder#piercing}）的物品另加一行金色的穿甲层数
  * （所有者 2026-12-03），能增加穿甲层数的强盗配件写明增加多少。爆炸行还说明“每道射线”的伤害出自什么：一次爆炸向四周投出的
- * {@code GrenadeBlastRules.BODY_RAY_COUNT} 道射线及其射程，每道射线伤害它最先击中的部位。只在服务器开启血量模式时显示
- * （{@link HealthModeComponent}，同步给所有客户端）：关闭时这些武器直接击杀，显示这些数值是错误的。Wathe 与 NoellesRoles
+ * {@code GrenadeBlastRules.BODY_RAY_COUNT} 道射线及其射程，每道射线伤害它最先击中的部位。只在血量模式对本地玩家开启时显示
+ * （{@link BodyPoolCoverage#healthModeFor}：服务器的开关，同步给所有客户端；或基于同步状态的覆盖规则）：关闭时这些武器直接
+ * 击杀，显示这些数值是错误的。Wathe 与 NoellesRoles
  * 自己的物品通过它们的物品字段覆盖，与本模组物品相同。
  */
 public final class WeaponDamageTooltips {
@@ -91,7 +92,9 @@ public final class WeaponDamageTooltips {
 
     private static void append(ItemStack stack, List<Text> lines) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (stack.isEmpty() || client.world == null || !HealthModeComponent.isEnabled(client.world)) {
+        // Health mode for the local player: the switch, or a coverage rule (BodyPoolCoverage). / 血量模式对本地玩家开启：
+        // 开关，或覆盖规则（BodyPoolCoverage）。
+        if (stack.isEmpty() || client.player == null || !BodyPoolCoverage.healthModeFor(client.player)) {
             return;
         }
         List<Line> own = table().get(stack.getItem());

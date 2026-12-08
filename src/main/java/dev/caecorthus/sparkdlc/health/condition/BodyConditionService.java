@@ -24,9 +24,11 @@ import java.util.UUID;
 
 /**
  * The server half of the body conditions (owner 2026-12-01), registered once from {@code SparkDLC#registerBodyHealth}.
- * Everything here acts only on a player the body pool covers ({@link BodyDamageService#applies}: health mode on, the
- * player playing and alive); for anyone else the mirror effects are taken off and nothing else happens, so with
- * health mode off nothing changes (the stored state is kept, like the pool's, and resumes when it is switched on).
+ * Everything here acts only on a player the conditions apply to ({@link BodyConditions#applies}: the body pool covers
+ * the player, {@link BodyDamageService#applies}: health mode on for them and playing and alive, and no registered
+ * exemption spares them); for anyone else the mirror effects are taken off and nothing else happens, so with health
+ * mode off nothing changes (the stored state is kept, like the pool's, and resumes when it is switched on). An exempt
+ * player the pool covers has the stored state cleared as well ({@link #reset}).
  *
  * <p>At the end of every server tick, after every older end-of-tick listener: first the wounds of the tick are rolled
  * ({@link BodyConditionWounds}, registered as the body pool's {@code BodyWoundListener}), then each online player is
@@ -51,9 +53,10 @@ import java.util.UUID;
  * (60 s) bleeding of a part (owner 2026-12-01); heavy and catastrophic bleeding and fractures stay until treated
  * through {@link BodyConditions}. Wathe's {@code ResetPlayer} and a committed death clear everything.</p>
  *
- * 伤病状态的服务端部分（所有者 2026-12-01），由 {@code SparkDLC#registerBodyHealth} 注册一次。这里的一切只作用于部位血量池覆盖的
- * 玩家（{@link BodyDamageService#applies}：血量模式开启、玩家在局中存活）；对其他人只移除镜像效果，别的什么都不做，因此血量模式
- * 关闭时一切不变（保存的状态与血量池一样保留，开关重新打开后继续）。
+ * 伤病状态的服务端部分（所有者 2026-12-01），由 {@code SparkDLC#registerBodyHealth} 注册一次。这里的一切只作用于伤病状态适用的
+ * 玩家（{@link BodyConditions#applies}：部位血量池覆盖该玩家，即 {@link BodyDamageService#applies}：血量模式对其开启且在局中存活，
+ * 并且没有已注册的豁免放过他）；对其他人只移除镜像效果，别的什么都不做，因此血量模式关闭时一切不变（保存的状态与血量池一样保留，
+ * 开关重新打开后继续）。被血量池覆盖但被豁免的玩家，已保存的状态也会被清空（{@link #reset}）。
  *
  * <p>每个服务端刻结束时，排在所有更早的刻末监听器之后：先对本刻的伤口掷骰（{@link BodyConditionWounds}，注册为部位血量池的
  * {@code BodyWoundListener}），再逐个处理在线玩家（{@link #tick}）。出血按部位计：每个出血部位按 {@link BodyPart} 顺序，先在
@@ -124,8 +127,15 @@ public final class BodyConditionService {
     }
 
     private static void tickConditions(ServerPlayerEntity player) {
-        if (!BodyDamageService.applies(player)) {
-            removeMirrorEffects(player);
+        if (!BodyConditions.applies(player)) {
+            // An exempt player the pool covers keeps nothing (BodyConditions#registerExemption); anyone else the pool
+            // does not cover keeps the stored state, hidden, as before. / 被血量池覆盖但被豁免的玩家什么都不保留
+            // （BodyConditions#registerExemption）；其他不被覆盖的人照旧保留已保存的状态，只是隐藏。
+            if (BodyDamageService.applies(player)) {
+                reset(player);
+            } else {
+                removeMirrorEffects(player);
+            }
             return;
         }
         BodyConditionComponent condition = BodyConditionComponent.KEY.get(player);
@@ -146,7 +156,7 @@ public final class BodyConditionService {
             if (condition.advanceBleedTimer(part) >= BodyConditionRules.bleedInterval(tier)) {
                 condition.resetBleedTimer(part);
                 bleed(player, condition, part, tier);
-                if (!BodyDamageService.applies(player)) {
+                if (!BodyConditions.applies(player)) {
                     removeMirrorEffects(player);
                     return;
                 }

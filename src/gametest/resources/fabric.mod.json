@@ -66,6 +66,7 @@
       "dev.caecorthus.sparkdlc.gametest.ProjectileBodyHitGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyConditionGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyConditionConsumersGameTest",
+      "dev.caecorthus.sparkdlc.gametest.BodyPoolCoverageGameTest",
       "dev.caecorthus.sparkdlc.gametest.BleedOutConsequenceGameTest",
       "dev.caecorthus.sparkdlc.gametest.MedicalItemsGameTest",
       "dev.caecorthus.sparkdlc.gametest.MedicalItemUseGameTest",

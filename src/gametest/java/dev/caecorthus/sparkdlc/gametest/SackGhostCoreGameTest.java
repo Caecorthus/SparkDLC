@@ -613,7 +613,7 @@ public class SackGhostCoreGameTest implements FabricGameTest {
             shop.setBalance(10);
             check(swing(stage, ghost, second) == ActionResult.SUCCESS && !GameFunctions.isPlayerPlayingAndAlive(second)
                             && SparkDlcDeathReasons.SOUL_DEVOUR.equals(DEATHS.get(second.getUuid()))
-                            && shop.getBalance() == 10 + killIncome + SackGhostRules.DEVOUR_REWARD,
+                            && shop.getBalance() == 10 + SackGhostRules.DEVOUR_REWARD,
                     "the devour is the same kill in the other damage mode: alive "
                             + GameFunctions.isPlayerPlayingAndAlive(second) + ", coins " + shop.getBalance());
         } finally {

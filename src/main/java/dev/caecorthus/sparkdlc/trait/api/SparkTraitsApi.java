@@ -218,6 +218,17 @@ public final class SparkTraitsApi {
     }
 
     /**
+     * Whether a rule registered through {@link #registerRoleRequiredTrait} names this role. Such a trait is handed out
+     * only by the round's trait planning, so a mid-round role pick (Schrödinger's Cat) leaves these roles out rather
+     * than give one without the trait its kit is built on. Null-safe.
+     * 是否有通过 {@link #registerRoleRequiredTrait} 登记的规则指向该职业。这类天赋只在开局的天赋规划中发放，因此对局中途的
+     * 职业抽取（薛定谔之猫）会跳过这些职业，而不是发出一个缺少其核心天赋的职业。可传入 null。
+     */
+    public static boolean hasRoleRequiredTrait(@Nullable Role role) {
+        return dev.caecorthus.sparkdlc.trait.assignment.RoleRequiredTraits.appliesToAny(role);
+    }
+
+    /**
      * Registers an item cooldown waiver, asked on both sides with a non-null player and item. While it answers true,
      * every server cooldown write for that item lands as zero (exact writes included), forced melee floors do not
      * apply to it and {@link #getForcedMeleeCooldownTicks} reads 0. Registering the same instance twice has no extra

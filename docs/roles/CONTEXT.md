@@ -2086,7 +2086,8 @@ Current build baseline:
   the Survival Master instinct rule and the camouflage outline override, the camouflage skin, the skill HUD, the
   round-start "不欢迎登车" line) lives in `client/role/neutral/stowaway/` and `client/mixin/role/neutral/stowaway/`.
 - `role/neutral/cat/`: Schrödinger's Cat (`sparkdlc:schrodingers_cat`) rules (`SchrodingersCatRules`: the killer's
-  side and the transform gate), the spectre and transformation (`SchrodingersCatService`) and the settlement exclusion
+  side and the transform gate), the spectre and transformation (`SchrodingersCatService`), the special-killer pool of
+  the killer side (`SchrodingersCatKillerPool`) and the settlement exclusion
   (`SchrodingersCatSettlement`). Its mixins live in `mixin/role/neutral/cat/`; the trait swap asks
   `SparkTraitsApi.replaceTraitsIneligibleForCurrentRole` directly. No client code.
 - `role/neutral/koko/`: 泽渡可可 Sawatari Koko (`sparkdlc:koko`, color `0xA296CC`), contributed in PR #223, rebuilt
@@ -5412,7 +5413,11 @@ Current build baseline:
     and the CPU `opticalDepth`, each culling them per pixel or per query. While the billboard fallback runs (with or
     without a shader pack) the client drops tunnels (`SmokeVolumes.showTunnels`), so outlines stay as closed as the puffs look. Whole-tick hole
     ages are taken in `long` (`SmokeTimeline` long overloads), exact at any world time. Each volume cycles through 3
-    textures so a per-tick upload never writes a texture an in-flight frame still reads. `SmokeCloudService.tunnelReach`
+    textures so a per-tick upload never writes a texture an in-flight frame still reads; a texture's sampling
+    parameters are set once, when it is created. A tick refills a volume by arrival key (the cells of one key share
+    one density until a hole touches them) and writes only the bytes that change; the live cloud set is rebuilt only
+    when `SmokeClientState.densityRevision` moves, and a repeated `SmokeClientState.prune` at the same world time with
+    no write since does nothing (2026-12-09, same bytes and answers). `SmokeCloudService.tunnelReach`
     (read-only) is the distance along a ray after which no live cloud can be carved. A cap eviction keeps every cell
     that still shows smoke, including open-sky cells inside their own fade; only cells whose fade ended are dropped.
   - Client hardening (audit 2026-11-10): both shader loaders (`render/SmokeProgram` for `shaders/bear_smoke/*`,
@@ -5422,7 +5427,7 @@ Current build baseline:
     `SmokeNetworkClient` releases `SmokeVolumes` when a remove/clear packet leaves no cloud.
     `client/role/civilian/bear/smoke/SmokeTargetOcclusion` (owner 2026-11-10) is the one "does smoke hide this target from the local
     viewer" query for HUD target hints and SparkWitch's own label raycasts: players and corpses are answered by
-    `occlusion/SmokeLabelOcclusion` (optical depth ≥ `HIDDEN_OPTICAL_DEPTH` to where the look ray enters the 0.3-grown
+    `occlusion/SmokeLabelOcclusion` (optical depth ≥ `HIDDEN_OPTICAL_DEPTH`, `opticalDepthReaches`, to where the look ray enters the 0.3-grown
     box), a Magician puppet, Raven Form crow or Seeker device by the same rule; with no cloud it returns its input.
     `mixin/role/civilian/bear/SmokeCrosshairHintMixin` (three entries in `watheClientMixinContracts`) filters Wathe's gun, knife and
     bat hint reads in `renderCrosshair`; the AXMC, Hunter shotgun, Taser, Shriek Gun, Clock, Swordfish, M1903A4 and
@@ -5437,15 +5442,19 @@ Current build baseline:
     `GL_RENDERER` / `GL_VERSION` name a GLES layer or mobile GPU (`client.render.MobileGlProfile`), because
     there the march can fail with no GL error at all (Sodium requests a no-error context; an R32F `GL_LINEAR` target is
     silently incomplete without `OES_texture_float_linear`). Simple smoke skips the ray march, pack or not. Elsewhere
-    every GPU smoke pass is bracketed by `SmokeGlErrors.drain()` / `check(stage)` until its first clean pass, and a
-    density upload's GL error makes `SmokeVolumes.uploadFailed()` true until `releaseAll` (the ray march fails into its
+    every GPU smoke pass is bracketed by `SmokeGlErrors.drain()` / `check(stage)` until its first clean pass; a
+    density upload is checked the same way until each ring texture has had a clean allocation and a clean update
+    (again whenever the texture is recreated), and a GL error it sees makes `SmokeVolumes.uploadFailed()` true until
+    `releaseAll` (the ray march fails into its
     backoff; the outline occlusion fails that pass closed without marking itself broken). The billboard fallback
     (`shaderpack.SmokeBillboards`, vanilla `entity_translucent`) now also runs without a pack: `SmokeShaderPackWiring`
     latches it at each main-view START while simple smoke is on, under a pack while
     `SmokeShaderPackBridge.primaryHealthy()` is false, and without a pack until `SmokeRenderer.proven()` (a march and
     composite finished with no exception and no GL error since the last reset or failure; the first smoke frame of a
     session draws both). `SmokeEntityOcclusion` now runs with or without a pack: the per-tick `hasOutline` veto (all 5
-    points at `HIDDEN_OPTICAL_DEPTH`, 3 of 5 while the fallback runs), and, only while the fallback runs, `hidesBody`
+    points at `HIDDEN_OPTICAL_DEPTH`, 3 of 5 while the fallback runs; each point asks the early-exit
+    `SmokeVolumes.opticalDepthReaches`, exactly `opticalDepth >= threshold`, and an entity's remaining points are
+    skipped once both sets are decided), and, only while the fallback runs, `hidesBody`
     (`SmokeBodyCullMixin` at `EntityRenderDispatcher#shouldRender` RETURN when vanilla said true, with the asking
     render's camera): a living entity or corpse whose 5 points are all at optical depth 4 or more
     (`SmokeVolumes.opticalDepthAtLeast`, early exit) is not drawn. Never beside the ray march, because the CPU depth
@@ -5457,6 +5466,19 @@ Current build baseline:
     `SmokeHeatMask`), and `SmokeLabelOcclusion` returns its predicate, so labels and hints agree with the outlines.
     Living participants in spectator mode (Rift Gate occupants, a feign-dead Fiend) stay covered by the 2026-11-05
     rule. The smoke is still drawn for them.
+  - Teammates keep their outlines through smoke (owner 2026-12-09, "烟雾弹现在改成不再屏蔽对同阵营的本能边框"):
+    `client/role/civilian/bear/smoke/SmokeCohortSight` publishes, once per client tick while smoke exists (refreshed
+    by `SmokeEntityOcclusion.tick`), the ids of the living participants Wathe's name label shows the living local viewer
+    as cohort (`ShouldShowCohort`, else both `canUseKillerFeatures`, as `RoleNameRenderer` decides), so smoke reveals no
+    more than the label: killers, witches and other cohort factions keep each other, a hidden cohort (disguise) stays
+    hidden, civilians and neutrals keep nobody. Those ids are never in the `hasOutline` veto sets and never body-culled;
+    while `SmokeOutlineMask` is armed, `SmokeOutlineWorldRendererMixin` wraps `WorldRenderer#renderEntity` and
+    `SmokeOutlineMask.drawKeptOutline` flushes the `OutlineVertexConsumerProvider` batch before and after a teammate,
+    whose outline draws then write silhouette depth 0 (`glDepthRange(0, 0)`, range restored); `outline_mask.fsh`
+    leaves a depth-0 pixel untouched only when no other body's silhouette lies within `SEARCH_RADIUS` (the sobel/blur
+    chain mixes outlines that far), else masks it by the nearest such ring's farthest depth, so a teammate never carries
+    another outline through smoke (its own outline may lose those pixels). A failing mask still clears teammates.
+    Labels and crosshair hints are unchanged.
   - Thermal heat mask (WP5, for SparkStrength's Undercover thermal, S4/Q6): `SmokeHeatMask` (the entries of the dissolved `client.api.BearSmokeViewApi`; called by `UndercoverThermalSmoke`)
     `maskHeatTarget(color, depth, w, h)`, `drawHeatHaze(color, depth, w, h, heat)` (`DEFAULT_HEAT_HAZE` 1.0: owner Q6 "一坨亮白", smoke as hot as a body) and
     `heatSmokeRect(w, h)`, called right after SS draws its bodies (body depth makes it exact, world depth fails
@@ -7353,7 +7375,16 @@ Stowaway, before the promotion tail.
 - Side (`SchrodingersCatRules.sideOf`): Corrupt Cop, Insider or 狮身豪 (`InsiderParticipation.isTeamRole`) → Insider;
   any `WitchFactionRules.isWitchFactionMember` killer (Grand Witch, every accomplice incl. the Bewitched and special
   accomplices, Curser) → Bewitched; otherwise the
-  killer's SparkFactionAPI EFFECTIVE faction: KILLER → `wathe:killer` (an Impostor civilian counts), CIVILIAN → a random
+  killer's SparkFactionAPI EFFECTIVE faction: KILLER → a random unheld special killer, the plain `wathe:killer` only
+  when none is left (owner 2026-12-09, "被转换后优先成为凶手阵营的特殊职业，没有再变成白板"; an Impostor civilian
+  counts). The pool (`SchrodingersCatKillerPool`) is the round start's own, read live: base faction KILLER with
+  `canUseKiller`, outside Wathe's vanilla and special lists, enabled, `shouldAppear` (so never the Cat Killer, Remilia's
+  Servant or the Saboteur, and the Cat Necromancer and Remilia only from 12 players) and held by nobody this round, dead holders included. Left
+  out because a mid-round `RoleAssigned` cannot complete them: the Hunter (dealt only with an Orthopedist) and every
+  role with a role-required trait (`SparkTraitsApi.hasRoleRequiredTrait`: the Commander, Natsume Anan). A special
+  killer a guard refuses falls back to the plain killer. No killer role needs a late-loadout entry (the Bandit's
+  revolver and the Bomber's drone reconcile on their own ticks; the Dream gets its bow in `RoleAssigned`, without the
+  opening weapon lock; a Serial Killer picks its target in `RoleAssigned` and has no Bodyguard). CIVILIAN → a random
   unheld police variant through `PoliceSlotAssignmentService.choose` (plain Vigilante only once every variant is held;
   an Emma whose one claim per round is taken is skipped, and a role a guard still refuses falls back to the Vigilante;
   the Apprentice Witch is an innocent role, so it gives police); anything else (Murderous Witch, Fiend, other

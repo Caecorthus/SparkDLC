@@ -2825,6 +2825,18 @@ Current build baseline:
     (Wathe `isPlayerPlayingAndAlive`: a player a Taotie swallowed or a Rift Gate holds is alive in spectator mode and
     counts, so she is not "alone" while one lives; the Lone Walker's own rule still skips spectators); the others also
     not excluded from settlement (`SettlementExclusions`) and not a dormant Fiend. Unlike the Lone Walker she answers `TIME` (it is her win). Announcement keys `announcement.win.furandoru`.
+  - Last Stand's Final Moment comes first (owner 2026-12-09: "背水一战的最终时刻无论如何都是最高优先级"). It starts
+    from the hook in Wathe's loop before any listener is asked (`TraitAssignmentAndWinMixin`), so her earlier phase
+    never keeps it from starting; for its decision she is an ordinary player of another faction. While a Final Moment
+    runs and one of its Loose Ends lives (`SparkTraitsApi.isFinalMomentActive` / `isFinalMomentLooseEnd`),
+    `FurandoruRules.finalMomentDecides` makes her answer nothing, to every status: the Final Moment's own listener
+    and loop hooks decide. When its clock reaches zero (`resolveFinalMomentTimeout`: its Loose Ends drop dead, `TIME`
+    is rewritten before the listeners, to `KILLERS` when no civilian is left) `FurandoruRules.clockRanOut` reads "a
+    Final Moment at zero" as the clock having run out, so every living sister wins and the round ends instead of
+    hanging at zero on her block. With the moment's Loose Ends dead and the clock above zero she is back to her own
+    rule (block, or win alone). Her passive 2 does not fire while the Final Moment decides (the same
+    condition, `FurandoruRules.lastStandMayStart`: it would cut the moment's three minutes to 90 s); the moment's flag
+    stays set until the round ends, so it can fire once none of the moment's Loose Ends lives.
   - Starter item (`FurandoruLoadoutService`, the Maid Sakuya's pattern; owner: "你开局自带撬棍。撬棍使用CD为10s"): one
     Destruction Crowbar (`sparkdlc:destruction_crowbar`, see `item/crowbar/`) to a sister who holds none: at the round
     start on final roles (own after-default `ON_FINISH_INITIALIZE` phase `sparkdlc:furandoru_finish_initialize`, the
@@ -2912,9 +2924,8 @@ Current build baseline:
   - Open (lead's calls, not confirmed by the owner): she is drawn from 12 players; the 10 s crowbar is a separate
     item (the Destruction Crowbar) because of the iron rule, so anyone who holds it gets the 10 s, and the two
     character modifiers Wathe's crowbar already had (Conscience's two minutes, the Fiend Moment's 5 s) apply to it
-    as well; a living sister answers `block()` before the default phase, so default-phase win listeners are not
-    asked while she lives (a Last Stand Final Moment cannot start from a win check, and a Final Moment that rewrites
-    `TIME` into another status meets her block when the clock is at 0); her blackout row
+    as well; when a Final Moment's clock reaches zero with her alive, that is her win ("存活到倒计时结束"), not the
+    killers'; her blackout row
     buys Wathe's raw blackout and so bypasses the sabotage system (no tablet, no sabotage cooldown or cost rules);
     假枪 is not sold (no such item); her win phase comes after the other custom winners', she answers `TIME`, and two
     sisters left alone block each other; passive 2 counts every non-neutral faction as a side (third factions too),

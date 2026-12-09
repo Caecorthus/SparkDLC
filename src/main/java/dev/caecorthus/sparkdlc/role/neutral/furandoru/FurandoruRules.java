@@ -174,6 +174,41 @@ public final class FurandoruRules {
     }
 
     /**
+     * Last Stand's Final Moment comes first, whatever else is true (owner 2026-12-09: "背水一战的最终时刻无论如何都是最高
+     * 优先级"): while one runs and one of its Loose Ends lives, she answers nothing to a win check and the Final Moment's
+     * own rules decide.
+     * 背水一战的终局时刻无论如何都优先（所有者 2026-12-09：“背水一战的最终时刻无论如何都是最高优先级”）：终局时刻进行中且其亡命徒
+     * 仍有人存活时，她对胜利判定不作任何答复，由终局时刻自己的规则裁定。
+     */
+    public static boolean finalMomentDecides(boolean finalMomentActive, boolean livingFinalMomentLooseEnd) {
+        return finalMomentActive && livingFinalMomentLooseEnd;
+    }
+
+    /**
+     * Whether the round clock has run out for her win: Wathe's {@code TIME}, and also a Final Moment whose clock is at
+     * zero. The Final Moment never ends as a time win: at zero its Loose Ends drop dead and {@code TIME} is rewritten
+     * (to {@code KILLERS} when no civilian is left) before any listener is asked, so without this she would answer
+     * {@code BLOCK} every tick with the clock stuck at zero.
+     * 对她的胜利而言倒计时是否已经结束：Wathe 的 {@code TIME}，以及倒计时归零的终局时刻。终局时刻从不以时间胜利结束：归零时其亡命徒
+     * 当场暴毙，{@code TIME} 在任何监听器被询问之前就被改写（没有平民存活时改为 {@code KILLERS}），没有这一条她就会在倒计时停在零时
+     * 每刻都答 {@code BLOCK}。
+     */
+    public static boolean clockRanOut(boolean timeStatus, boolean finalMomentActive, boolean clockAtZero) {
+        return timeStatus || (finalMomentActive && clockAtZero);
+    }
+
+    /**
+     * Her passive 2 waits while the Final Moment decides (owner: the Final Moment comes first): it would cut the Final
+     * Moment's own three-minute clock to 90 s. The same condition as {@link #finalMomentDecides}: the moment's flag
+     * stays set until the round ends, so "over" is "none of its Loose Ends lives", and then passive 2 can still happen.
+     * 终局时刻裁定期间她的被动 2 等待（所有者：终局时刻优先）：否则会把终局时刻自己的三分钟倒计时缩短到 90 秒。条件与
+     * {@link #finalMomentDecides} 相同：终局时刻的标记一直保留到回合结束，因此“结束”指其亡命徒已无人存活，此后被动 2 仍可触发。
+     */
+    public static boolean lastStandMayStart(boolean finalMomentActive, boolean livingFinalMomentLooseEnd) {
+        return !finalMomentDecides(finalMomentActive, livingFinalMomentLooseEnd);
+    }
+
+    /**
      * Whether her instinct key also lights the dark, as a killer's does (StarRailExpress
      * {@code setCanUseInstinctAndNightVision}): a living sister holding the key. Client presentation; grants no killer
      * rights. / 她的直觉键是否像杀手那样同时照亮黑暗（StarRailExpress {@code setCanUseInstinctAndNightVision}）：按住直觉键的

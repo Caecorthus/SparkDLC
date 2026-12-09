@@ -96,8 +96,13 @@ public final class FurandoruLastStandService {
         if (sisters.isEmpty()) {
             return;
         }
+        boolean finalMoment = SparkTraitsApi.isFinalMomentActive(world);
+        boolean finalMomentLooseEndAlive = false;
         Set<Identifier> sides = new HashSet<>();
         for (ServerPlayerEntity player : world.getPlayers()) {
+            if (finalMoment && counts(player) && SparkTraitsApi.isFinalMomentLooseEnd(player)) {
+                finalMomentLooseEndAlive = true;
+            }
             if (!counts(player) || FurandoruRules.isFurandoru(game.getRole(player))
                     || SettlementExclusions.isExcluded(game, player.getUuid())
                     || FiendParticipation.isDormantFiend(player)) {
@@ -108,7 +113,10 @@ public final class FurandoruLastStandService {
                 sides.add(side);
             }
         }
-        if (!FurandoruRules.lastStand(sides.size())) {
+        if (!FurandoruRules.lastStandMayStart(finalMoment, finalMomentLooseEndAlive)
+                || !FurandoruRules.lastStand(sides.size())) {
+            // Never while Last Stand's Final Moment decides: it would cut the moment's own clock (owner: the Final
+            // Moment comes first). / 背水一战的终局时刻裁定期间绝不触发：否则会缩短它自己的倒计时（所有者：终局时刻优先）。
             return;
         }
         ServerPlayerEntity trigger = null;

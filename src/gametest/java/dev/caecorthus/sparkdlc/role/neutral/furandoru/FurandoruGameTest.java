@@ -13,6 +13,12 @@ import dev.caecorthus.sparkdlc.item.crowbar.CrowbarRules;
 import dev.caecorthus.sparkdlc.item.crowbar.DestructionCrowbarItem;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelSeal;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
+import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
+import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandTrait;
+import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -90,11 +96,14 @@ import java.util.UUID;
  * two sides or only neutrals left), both counted by the round and never by the game mode (a living player held in
  * spectator mode still counts), her coins, her shop, the starter Destruction Crowbar, her sight, and the crowbar
  * itself used by players of other roles (items are never bound to a role) on a room door, a vent hatch and a window,
- * with its own 10 s while Wathe's crowbar keeps its 30 s.
+ * with its own 10 s while Wathe's crowbar keeps its 30 s. Last Stand's Final Moment comes before all of her rules
+ * (owner 2026-12-09): it starts beside her, decides alone while one of its Loose Ends lives, its clock's end is her
+ * clock's end, and her passive 2 waits for it.
  * 恶魔之妹（所有者 2026-12-09），在伪造的进行中对局里对真实服务端玩家测试：职业及其纯规则、她的胜利（独自、倒计时结束、多名恶魔之妹）
  * 与她阻断的每种胜利、被动 2（只一次；剩两方或只剩中立时不触发），二者都只看对局、不看游戏模式（被留在旁观模式的存活玩家照样计入），
  * 金币、商店、开局的破坏撬棍、视野，以及由其他职业的玩家使用破坏撬棍（物品永不绑定身份）撬房门、通风口与窗户：它有自己的 10 秒，而
- * Wathe 撬棍保持 30 秒。
+ * Wathe 撬棍保持 30 秒。背水一战的终局时刻先于她的一切规则（所有者 2026-12-09）：它照样在她身边开始，其亡命徒存活期间由它独自裁定，
+ * 它的倒计时结束就是她的倒计时结束，她的被动 2 要等它。
  */
 public final class FurandoruGameTest implements FabricGameTest {
     /**
@@ -174,6 +183,22 @@ public final class FurandoruGameTest implements FabricGameTest {
         check(FurandoruRules.winVerdict(1, 5, true) == FurandoruRules.WinVerdict.WIN
                 && FurandoruRules.winVerdict(3, 5, true) == FurandoruRules.WinVerdict.WIN,
                 "alive when the clock runs out, every sister wins");
+
+        // Last Stand's Final Moment comes first (owner 2026-12-09). / 背水一战的终局时刻优先（所有者 2026-12-09）。
+        check(FurandoruRules.finalMomentDecides(true, true), "a running Final Moment with a living Loose End decides");
+        check(!FurandoruRules.finalMomentDecides(true, false) && !FurandoruRules.finalMomentDecides(false, true)
+                && !FurandoruRules.finalMomentDecides(false, false),
+                "not once its Loose Ends are dead, and never without a running Final Moment");
+        check(FurandoruRules.clockRanOut(true, false, false) && FurandoruRules.clockRanOut(true, false, true)
+                && FurandoruRules.clockRanOut(true, true, false) && FurandoruRules.clockRanOut(true, true, true),
+                "Wathe's TIME is the clock running out, whatever else is true");
+        check(FurandoruRules.clockRanOut(false, true, true), "a Final Moment at zero is the clock running out too");
+        check(!FurandoruRules.clockRanOut(false, true, false), "a Final Moment with time left is not");
+        check(!FurandoruRules.clockRanOut(false, false, true) && !FurandoruRules.clockRanOut(false, false, false),
+                "outside a Final Moment only Wathe's TIME says so, even with the clock at zero");
+        check(FurandoruRules.lastStandMayStart(false, false) && FurandoruRules.lastStandMayStart(false, true)
+                        && FurandoruRules.lastStandMayStart(true, false) && !FurandoruRules.lastStandMayStart(true, true),
+                "passive 2 waits only while a Final Moment runs and its Loose End lives");
 
         // Passive 3 and the instinct light. / 被动 3 与直觉亮度。
         check(FurandoruRules.hiddenFromKillerInstinct(FurandoruRules.INSTINCT_SAFE_CLOCK_TICKS)
@@ -473,6 +498,254 @@ public final class FurandoruGameTest implements FabricGameTest {
                     GameFunctions.WinStatus.NONE);
             check(notAlone != null && notAlone.status() == GameFunctions.WinStatus.NONE,
                     "and she is not alone while the held killer lives: " + notAlone);
+        }
+        context.complete();
+    }
+
+    // ---- Last Stand's Final Moment comes first / 背水一战的终局时刻优先 ----
+
+    /**
+     * Owner 2026-12-09: "背水一战的最终时刻无论如何都是最高优先级". The Final Moment starts from a hook in Wathe's loop
+     * ({@code LastStandFinalMomentService.triggerFinalMomentIfEligible}) before any win listener is asked, so her
+     * listener, which blocks that very status, never keeps it from starting. For its decision she is an ordinary
+     * player of another faction: alone against a civilian whose Last Stand has triggered she is the opponent it
+     * needs, and an ordinary civilian alive keeps it from starting with her as without her.
+     * 所有者 2026-12-09：“背水一战的最终时刻无论如何都是最高优先级”。终局时刻由 Wathe 循环中的钩子
+     * （{@code LastStandFinalMomentService.triggerFinalMomentIfEligible}）在询问任何胜利监听器之前启动，因此她那个会阻断同一状态的
+     * 监听器从不妨碍它开始。对它的判定而言，她只是另一个阵营的普通玩家：独自面对一名背水一战已触发的平民时，她就是它所需要的对手；
+     * 还有普通平民存活时，有她没她都一样不会开始。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void aLivingSisterDoesNotKeepTheFinalMomentFromStarting(TestContext context) {
+        try (Table table = new Table(context, "fmduo")) {
+            ServerPlayerEntity sister = table.join("sister", SparkDlcRoles.furandoru(), new BlockPos(1, 2, 1));
+            ServerPlayerEntity stand = table.lastStand("stand", new BlockPos(3, 2, 1));
+            table.begin();
+            // Wathe's own status with a civilian and no killer alive. / 有平民、没有杀手存活时 Wathe 自己给出的状态。
+            GameFunctions.WinStatus status = GameFunctions.WinStatus.PASSENGERS;
+            check(blocks(FurandoruWinService.checkWin(table.world, table.game, status)),
+                    "before the moment her own listener blocks " + status);
+            check(!table.traits.isFinalMomentActive(), "no Final Moment runs yet");
+
+            check(LastStandFinalMomentService.triggerFinalMomentIfEligible(table.world, table.game, status),
+                    "a living sister against a Last Stand civilian: the Final Moment starts");
+            table.checkFinalMoment(stand);
+            check(!SparkTraitsApi.isFinalMomentLooseEnd(sister) && FurandoruRules.isFurandoru(table.game.getRole(sister))
+                    && GameFunctions.isPlayerPlayingAndAlive(sister), "she stays a living sister and is no Loose End");
+            check(!LastStandFinalMomentService.triggerFinalMomentIfEligible(table.world, table.game, status),
+                    "a running moment does not start a second time");
+        }
+        try (Table table = new Table(context, "fmrule")) {
+            ServerPlayerEntity sister = table.join("sister", SparkDlcRoles.furandoru(), new BlockPos(1, 2, 1));
+            ServerPlayerEntity killer = table.join("killer", WatheRoles.KILLER, new BlockPos(3, 2, 1));
+            ServerPlayerEntity ordinary = table.join("ordinary", WatheRoles.CIVILIAN, new BlockPos(5, 2, 1));
+            ServerPlayerEntity stand = table.lastStand("stand", new BlockPos(7, 2, 1));
+            table.begin();
+            check(!LastStandFinalMomentService.triggerFinalMomentIfEligible(table.world, table.game,
+                    GameFunctions.WinStatus.NONE) && !table.traits.isFinalMomentActive(),
+                    "an ordinary civilian alive: no Final Moment, with her as without her");
+
+            table.game.markPlayerDead(ordinary.getUuid());
+            table.startFinalMoment(GameFunctions.WinStatus.NONE, stand);
+            check(!SparkTraitsApi.isFinalMomentLooseEnd(sister) && !SparkTraitsApi.isFinalMomentLooseEnd(killer),
+                    "only the Last Stand civilian becomes its Loose End");
+        }
+        context.complete();
+    }
+
+    /**
+     * While a Final Moment runs and its Loose End lives she answers nothing to a win check, whatever the status
+     * (before: a block, and her win on {@code TIME}): the Final Moment's own rules decide. Through Wathe's real event
+     * the killers and the passengers still do not win, now by the Final Moment's own block, and its hook in Wathe's
+     * loop still holds the round's end back.
+     * 终局时刻进行中且其亡命徒存活时，无论状态如何她都不对胜利判定作答（此前：阻断，{@code TIME} 时她获胜）：由终局时刻自己的规则
+     * 裁定。经 Wathe 真实事件，杀手与乘客仍然不会获胜，只是现在由终局时刻自己阻断，它在 Wathe 循环中的钩子也照样拦住回合结束。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void whileTheFinalMomentsLooseEndLivesSheAnswersNothing(TestContext context) {
+        try (Table table = new Table(context, "fmlive")) {
+            ServerPlayerEntity sister = table.join("sister", SparkDlcRoles.furandoru(), new BlockPos(1, 2, 1));
+            table.join("killer", WatheRoles.KILLER, new BlockPos(3, 2, 1));
+            ServerPlayerEntity stand = table.lastStand("stand", new BlockPos(5, 2, 1));
+            table.begin();
+            check(blocks(FurandoruWinService.checkWin(table.world, table.game, GameFunctions.WinStatus.KILLERS))
+                    && winsAlone(FurandoruWinService.checkWin(table.world, table.game, GameFunctions.WinStatus.TIME),
+                    sister), "without a Final Moment she blocks, and wins when the clock runs out");
+
+            table.startFinalMoment(GameFunctions.WinStatus.NONE, stand);
+            for (GameFunctions.WinStatus status : new GameFunctions.WinStatus[]{GameFunctions.WinStatus.KILLERS,
+                    GameFunctions.WinStatus.PASSENGERS, GameFunctions.WinStatus.NONE, GameFunctions.WinStatus.TIME}) {
+                CheckWinCondition.WinResult own = FurandoruWinService.checkWin(table.world, table.game, status);
+                check(own == null, "while the Final Moment's Loose End lives she answers nothing to " + status + ": "
+                        + own);
+            }
+            for (GameFunctions.WinStatus status : new GameFunctions.WinStatus[]{GameFunctions.WinStatus.KILLERS,
+                    GameFunctions.WinStatus.PASSENGERS}) {
+                CheckWinCondition.WinResult event = CheckWinCondition.EVENT.invoker()
+                        .checkWin(table.world, table.game, status);
+                check(blocks(event), "the Final Moment's own rules keep " + status + " from winning: " + event);
+                check(LastStandFinalMomentService.shouldCancelRoundEndFinalization(table.world, table.game, status),
+                        "and its hook in Wathe's loop holds the round's end back on " + status);
+            }
+        }
+        context.complete();
+    }
+
+    /**
+     * The Final Moment's clock at zero is the clock running out for her. At zero its Loose End drops dead and
+     * {@code TIME} is rewritten to {@code KILLERS} (no civilian is left) before any listener is asked
+     * ({@code LastStandFinalMomentService.resolveFinalMomentTimeout}); with the moment's flag still set and the clock
+     * stuck at zero she wins on that status instead of blocking it every tick, through Wathe's real event too, and
+     * nothing holds the round's end back. Outside a Final Moment nothing changes: {@code KILLERS} is blocked, with
+     * the clock above zero and at zero alike (only Wathe's {@code TIME} says the clock ran out there).
+     * 终局时刻的倒计时归零，对她而言就是倒计时结束。归零时其亡命徒当场暴毙，{@code TIME} 在询问任何监听器之前被改写为
+     * {@code KILLERS}（已无平民存活；{@code LastStandFinalMomentService.resolveFinalMomentTimeout}）；终局时刻的标记仍在、倒计时停在零，
+     * 她在该状态下获胜，而不是每刻都阻断它，经 Wathe 真实事件也是如此，并且没有任何东西拦住回合结束。终局时刻之外一切照旧：
+     * 倒计时无论大于零还是等于零，{@code KILLERS} 都被阻断（那里只有 Wathe 的 {@code TIME} 才表示倒计时结束）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void theFinalMomentsClockRunningOutIsHerWin(TestContext context) {
+        try (Table table = new Table(context, "fmtime")) {
+            ServerPlayerEntity sister = table.join("sister", SparkDlcRoles.furandoru(), new BlockPos(1, 2, 1));
+            ServerPlayerEntity killer = table.join("killer", WatheRoles.KILLER, new BlockPos(3, 2, 1));
+            ServerPlayerEntity stand = table.lastStand("stand", new BlockPos(5, 2, 1));
+            table.begin();
+
+            // No Final Moment. / 没有终局时刻。
+            table.clock.setTime(6000);
+            check(blocks(FurandoruWinService.checkWin(table.world, table.game, GameFunctions.WinStatus.KILLERS)),
+                    "no Final Moment, the clock above zero: KILLERS is blocked");
+            table.clock.setTime(0);
+            check(blocks(FurandoruWinService.checkWin(table.world, table.game, GameFunctions.WinStatus.KILLERS)),
+                    "no Final Moment, the clock at zero: KILLERS is still blocked, only TIME is her win");
+
+            table.startFinalMoment(GameFunctions.WinStatus.NONE, stand);
+            check(table.clock.hasTime(), "the Final Moment sets its own clock: " + table.clock.getTime());
+            table.clock.setTime(0);
+            check(FurandoruWinService.checkWin(table.world, table.game, GameFunctions.WinStatus.TIME) == null
+                    && FurandoruWinService.checkWin(table.world, table.game, GameFunctions.WinStatus.KILLERS) == null,
+                    "at zero with its Loose End still alive the Final Moment still decides");
+
+            // What Wathe's loop does at zero, before the listeners. / Wathe 循环在归零时、询问监听器之前所做的事。
+            GameFunctions.WinStatus resolved = LastStandFinalMomentService.resolveFinalMomentTimeout(table.world,
+                    table.game, GameFunctions.WinStatus.TIME);
+            check(table.game.isPlayerDead(stand.getUuid()) && !GameFunctions.isPlayerPlayingAndAlive(stand),
+                    "at zero the Final Moment's Loose End drops dead");
+            check(GameFunctions.isPlayerPlayingAndAlive(sister) && GameFunctions.isPlayerPlayingAndAlive(killer),
+                    "nobody else does");
+            check(resolved == GameFunctions.WinStatus.KILLERS,
+                    "with no civilian left TIME is rewritten to KILLERS: " + resolved);
+            check(table.traits.isFinalMomentActive() && !table.clock.hasTime(),
+                    "the moment's flag stays set and the clock stays at zero");
+
+            CheckWinCondition.WinResult own = FurandoruWinService.checkWin(table.world, table.game, resolved);
+            check(winsAlone(own, sister), "the Final Moment's clock ran out: she wins on " + resolved
+                    + " instead of blocking it: " + own);
+            CheckWinCondition.WinResult event = CheckWinCondition.EVENT.invoker()
+                    .checkWin(table.world, table.game, resolved);
+            check(winsAlone(event, sister), "Wathe's whole win check agrees: " + event);
+            check(!LastStandFinalMomentService.shouldCancelRoundEndFinalization(table.world, table.game, resolved)
+                    && !LastStandFinalMomentService.shouldCancelRoundEndFinalization(table.world, table.game,
+                    GameFunctions.WinStatus.NEUTRAL), "and nothing holds the round's end back");
+        }
+        context.complete();
+    }
+
+    /**
+     * Once the Final Moment's Loose End is dead the Final Moment no longer decides ("let the remaining faction
+     * resolve normally"), though its flag stays set for the rest of the round: with time left on the clock she blocks
+     * every other win beside a living killer, as before, and wins once she is alone.
+     * 终局时刻的亡命徒死后，终局时刻不再裁定（“放行剩余阵营的正常结算”），尽管它的标记会保留到本局结束：倒计时还有剩余时，身边有
+     * 存活的杀手，她和以前一样阻断其他一切胜利；只剩她一人时她获胜。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void onceTheFinalMomentsLooseEndIsDeadSheDecidesAgain(TestContext context) {
+        try (Table table = new Table(context, "fmdead")) {
+            ServerPlayerEntity sister = table.join("sister", SparkDlcRoles.furandoru(), new BlockPos(1, 2, 1));
+            ServerPlayerEntity killer = table.join("killer", WatheRoles.KILLER, new BlockPos(3, 2, 1));
+            ServerPlayerEntity stand = table.lastStand("stand", new BlockPos(5, 2, 1));
+            table.begin();
+            table.startFinalMoment(GameFunctions.WinStatus.NONE, stand);
+
+            table.game.markPlayerDead(stand.getUuid());
+            check(table.traits.isFinalMomentActive() && table.clock.hasTime()
+                            && !GameFunctions.isPlayerPlayingAndAlive(stand),
+                    "the Loose End is dead, the moment's flag is still set and its clock still runs: "
+                            + table.clock.getTime());
+            for (GameFunctions.WinStatus status : new GameFunctions.WinStatus[]{GameFunctions.WinStatus.KILLERS,
+                    GameFunctions.WinStatus.PASSENGERS, GameFunctions.WinStatus.NONE}) {
+                CheckWinCondition.WinResult own = FurandoruWinService.checkWin(table.world, table.game, status);
+                check(blocks(own), "the Loose End dead and a killer alive: she blocks " + status + " again: " + own);
+            }
+            CheckWinCondition.WinResult event = CheckWinCondition.EVENT.invoker()
+                    .checkWin(table.world, table.game, GameFunctions.WinStatus.KILLERS);
+            check(blocks(event), "Wathe's whole win check agrees: the killers do not win yet: " + event);
+
+            table.game.markPlayerDead(killer.getUuid());
+            for (GameFunctions.WinStatus status : new GameFunctions.WinStatus[]{GameFunctions.WinStatus.KILLERS,
+                    GameFunctions.WinStatus.NONE}) {
+                CheckWinCondition.WinResult alone = FurandoruWinService.checkWin(table.world, table.game, status);
+                check(winsAlone(alone, sister), "the last player alive after the Final Moment, she wins alone on "
+                        + status + ": " + alone);
+            }
+        }
+        context.complete();
+    }
+
+    /**
+     * Passive 2 waits for the Final Moment (it would cut the moment's own three-minute clock to 90 s). With a Final
+     * Moment running, its Loose End (a neutral, no side) and a killer alive, the killers are the one side left beside
+     * her and still nothing happens: the clock stays, she does not glow, nobody gets the line, the round component
+     * stays clear. Once the Loose End is dead (the moment's flag stays set until the round ends) the same tick makes it
+     * happen, once.
+     * 被动 2 要等终局时刻（否则会把终局时刻自己的三分钟倒计时缩短到 90 秒）。终局时刻进行中，其亡命徒（中立，不算一方）与一名杀手
+     * 存活，她身边只剩杀手这一方，仍然什么也不发生：倒计时不变、她不发光、没有人收到那一行文字、回合组件保持未标记。其亡命徒死亡后
+     * （终局时刻的标记会一直保留到回合结束），同样的一次 tick 让它发生，且只发生一次。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void theLastStandWaitsWhileTheFinalMomentRuns(TestContext context) {
+        try (Table table = new Table(context, "fmstand")) {
+            ServerPlayerEntity sister = table.join("sister", SparkDlcRoles.furandoru(), new BlockPos(1, 2, 1));
+            ServerPlayerEntity killer = table.join("killer", WatheRoles.KILLER, new BlockPos(3, 2, 1));
+            ServerPlayerEntity stand = table.lastStand("stand", new BlockPos(5, 2, 1));
+            table.begin();
+            FurandoruWorldComponent round = FurandoruWorldComponent.KEY.get(table.world);
+            table.startFinalMoment(GameFunctions.WinStatus.NONE, stand);
+            // The Final Moment's three minutes. / 终局时刻的三分钟。
+            table.clock.setTime(3600);
+
+            FurandoruLastStandService.tick(table.world);
+            check(!round.lastStand(), "during the Final Moment the round component stays clear");
+            check(table.clock.getTime() == 3600, "the Final Moment's clock is not cut: " + table.clock.getTime());
+            check(!sister.hasStatusEffect(StatusEffects.GLOWING), "she does not glow");
+            for (ServerPlayerEntity player : table.players) {
+                check(table.heard(player, FurandoruRules.LAST_STAND_MESSAGE_KEY) == 0,
+                        player.getNameForScoreboard() + " gets no line");
+            }
+
+            // The same table with the Loose End dead; the flag is still set. / 同一桌，只是亡命徒已死；标记仍在。
+            table.game.markPlayerDead(stand.getUuid());
+            check(table.traits.isFinalMomentActive(), "the moment's flag outlives its Loose End");
+            FurandoruLastStandService.tick(table.world);
+            check(round.lastStand(), "with the Loose End dead the same tick sets the round component");
+            check(table.clock.getTime() == FurandoruRules.LAST_STAND_CLOCK_TICKS,
+                    "the clock is cut to 90 s: " + table.clock.getTime());
+            StatusEffectInstance glow = sister.getStatusEffect(StatusEffects.GLOWING);
+            check(glow != null && glow.getDuration() == FurandoruRules.LAST_STAND_GLOW_TICKS,
+                    "she glows for 60 s: " + glow);
+            check(!killer.hasStatusEffect(StatusEffects.GLOWING) && !stand.hasStatusEffect(StatusEffects.GLOWING),
+                    "nobody else glows");
+            for (ServerPlayerEntity player : table.players) {
+                check(table.heard(player, FurandoruRules.LAST_STAND_MESSAGE_KEY) == 1,
+                        player.getNameForScoreboard() + " gets the line once");
+            }
+
+            // Once a round. / 每局一次。
+            table.clock.setTime(3600);
+            sister.removeStatusEffect(StatusEffects.GLOWING);
+            FurandoruLastStandService.tick(table.world);
+            check(table.clock.getTime() == 3600 && !sister.hasStatusEffect(StatusEffects.GLOWING)
+                    && table.heard(killer, FurandoruRules.LAST_STAND_MESSAGE_KEY) == 1, "it never happens twice");
         }
         context.complete();
     }
@@ -846,6 +1119,17 @@ public final class FurandoruGameTest implements FabricGameTest {
                 player.getNameForScoreboard() + " is alive in the round and in spectator mode");
     }
 
+    /** A block: nobody wins and the round goes on. / 阻断：无人获胜，对局继续。 */
+    private static boolean blocks(CheckWinCondition.@Nullable WinResult result) {
+        return result != null && result.status() == GameFunctions.WinStatus.NONE && result.winner() == null;
+    }
+
+    /** A neutral win of {@code sister} and nobody else. / {@code sister} 一人的中立胜利。 */
+    private static boolean winsAlone(CheckWinCondition.@Nullable WinResult result, ServerPlayerEntity sister) {
+        return result != null && result.status() == GameFunctions.WinStatus.NEUTRAL && result.winner() == sister
+                && result.coWinners().isEmpty();
+    }
+
     private static int count(ServerPlayerEntity player, Item item) {
         int count = 0;
         for (int slot = 0; slot < player.getInventory().size(); slot++) {
@@ -860,15 +1144,19 @@ public final class FurandoruGameTest implements FabricGameTest {
      * A faked running round of fresh online players (the Lone Walker tests' table). Every player records the
      * translation keys of the lines sent to it. {@link #close} resets every player (Wathe's {@code ResetPlayer}) and
      * takes them out of the round and the world, discards the bodies their deaths left, and puts back the round
-     * status, the health-mode switch, the round clock and the Devil's Sister's round component.
+     * status, the health-mode switch, the round clock and the Devil's Sister's round component. A table that wrote
+     * Last Stand or Final Moment state ({@link #lastStand}, {@link #startFinalMoment}) also clears the world's trait
+     * round state (the Final Moment flag, its Loose Ends, the Last Stand record), as the next round's start does.
      * 由新的在线玩家组成的伪造进行中对局（孤行者测试的桌子）。每名玩家都记录发给它的文字的翻译键。{@link #close} 重置每名玩家
      * （Wathe 的 {@code ResetPlayer}），将其移出对局与世界，清除其死亡留下的尸体，并恢复回合状态、血量模式开关、回合计时与恶魔之妹的
-     * 回合组件。
+     * 回合组件。写入过背水一战或终局时刻状态的桌子（{@link #lastStand}、{@link #startFinalMoment}）还会清除世界的词条回合状态
+     * （终局时刻标记、其亡命徒、背水一战记录），与下一局开始时所做的一样。
      */
     private static final class Table implements AutoCloseable {
         final ServerWorld world;
         final GameWorldComponent game;
         final GameTimeComponent clock;
+        final TraitWorldComponent traits;
         final List<ServerPlayerEntity> players = new ArrayList<>();
         private final TestContext context;
         private final String name;
@@ -878,6 +1166,7 @@ public final class FurandoruGameTest implements FabricGameTest {
         private final int timeBefore;
         private final Map<UUID, ServerPlayerEntity> online;
         private final Map<UUID, List<String>> heard = new HashMap<>();
+        private boolean traitRoundWritten;
 
         Table(TestContext context, String name) {
             this.context = context;
@@ -886,6 +1175,7 @@ public final class FurandoruGameTest implements FabricGameTest {
             game = GameWorldComponent.KEY.get(world);
             mode = HealthModeComponent.KEY.get(world.getServer().getScoreboard());
             clock = GameTimeComponent.KEY.get(world);
+            traits = TraitWorldComponent.KEY.get(world);
             online = onlinePlayers(world);
             statusBefore = game.getGameStatus();
             modeBefore = mode.isEnabled();
@@ -897,6 +1187,8 @@ public final class FurandoruGameTest implements FabricGameTest {
             }
             check(!game.isRunning(), "no round runs when a test starts: " + statusBefore);
             check(!FurandoruWorldComponent.KEY.get(world).lastStand(), "no last stand is left over from another test");
+            // Her win and her passive 2 read it. / 她的胜利与被动 2 都会读取它。
+            check(!traits.isFinalMomentActive(), "no Final Moment is left over from another test");
         }
 
         /** A new online survival player with {@code role}, its feet at {@code pos} of the test. / 新的在线生存模式玩家。 */
@@ -924,6 +1216,50 @@ public final class FurandoruGameTest implements FabricGameTest {
             game.addRole(player, role);
             players.add(player);
             return player;
+        }
+
+        /**
+         * A new civilian holding Last Stand whose Last Stand has triggered this round, as the round record says
+         * ({@code TraitWorldComponent.markLastStandTriggered}, what the Final Moment reads; the trigger itself, a
+         * fake death and a revive over many ticks, is not driven here, as in
+         * {@code LastStandFinalMomentShieldGameTest}).
+         * 一名持有背水一战且本局背水一战已触发（按回合记录 {@code TraitWorldComponent.markLastStandTriggered}，即终局时刻读取的
+         * 记录）的新平民；背水一战本身的触发（跨越多个 tick 的假死与复活）不在此驱动，与
+         * {@code LastStandFinalMomentShieldGameTest} 相同。
+         */
+        ServerPlayerEntity lastStand(String who, BlockPos pos) {
+            traitRoundWritten = true;
+            ServerPlayerEntity player = join(who, WatheRoles.CIVILIAN, pos);
+            TraitPlayerComponent.KEY.get(player).setActiveTraits(List.of(LastStandTrait.ID),
+                    TraitAssignmentReason.INTERNAL);
+            traits.markLastStandTriggered(player.getUuid());
+            return player;
+        }
+
+        /**
+         * Starts the Final Moment through its real trigger, called as the hook in Wathe's loop calls it before any
+         * win listener is asked, and checks that it runs with {@code looseEnds} as its Loose Ends.
+         * 经真实触发入口开始终局时刻，调用方式与 Wathe 循环中的钩子在询问任何胜利监听器之前所做的相同，并检查它正在进行、
+         * {@code looseEnds} 是它的亡命徒。
+         */
+        void startFinalMoment(GameFunctions.WinStatus status, ServerPlayerEntity... looseEnds) {
+            traitRoundWritten = true;
+            check(LastStandFinalMomentService.triggerFinalMomentIfEligible(world, game, status),
+                    name + ": the Final Moment starts on " + status);
+            checkFinalMoment(looseEnds);
+        }
+
+        /** A Final Moment runs and each of {@code looseEnds} is its living Loose End. / 终局时刻进行中，且各人都是其存活的亡命徒。 */
+        void checkFinalMoment(ServerPlayerEntity... looseEnds) {
+            check(traits.isFinalMomentActive() && SparkTraitsApi.isFinalMomentActive(world),
+                    name + ": the Final Moment is active");
+            for (ServerPlayerEntity looseEnd : looseEnds) {
+                check(game.getRole(looseEnd) == WatheRoles.LOOSE_END && traits.isFinalMomentLooseEnd(looseEnd.getUuid())
+                                && LastStandFinalMomentService.isFinalMomentLooseEnd(looseEnd)
+                                && SparkTraitsApi.isFinalMomentLooseEnd(looseEnd)
+                                && GameFunctions.isPlayerPlayingAndAlive(looseEnd),
+                        looseEnd.getNameForScoreboard() + " is a living Final Moment Loose End");
+            }
         }
 
         /** How many times {@code player} was sent a line with this translation key. / 该玩家收到这个翻译键的次数。 */
@@ -960,6 +1296,10 @@ public final class FurandoruGameTest implements FabricGameTest {
             Vec3d origin = Vec3d.of(context.getAbsolutePos(BlockPos.ORIGIN));
             world.getEntitiesByClass(PlayerBodyEntity.class, new Box(origin, origin).expand(48.0),
                     corpse -> true).forEach(Entity::discard);
+            if (traitRoundWritten || traits.isFinalMomentActive()) {
+                // Before the clock is put back, as LastStandFinalMomentShieldGameTest does. / 先于恢复计时，与该测试相同。
+                traits.clearRoundState();
+            }
             mode.setEnabled(modeBefore);
             if (clock.getTime() != timeBefore) {
                 clock.setTime(timeBefore);

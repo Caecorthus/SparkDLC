@@ -42,6 +42,19 @@ public final class RemiliaRules {
      * 被杀的玩家在击杀 30 秒后作为仆从站起来（StarRailExpress {@code triggerDeath(30 * 20)}）。
      */
     public static final int SERVANT_RISE_DELAY_TICKS = 30 * 20;
+    /**
+     * A dead player who holds another revival's open question when their time comes is asked again this much later
+     * (that question closes within 15 s by itself): Remilia's spent cooldown is not lost to someone else's offer.
+     * 时刻已到的死者若正持有另一种复活的未答邀请，则过这么久再问一次（那份邀请最多 15 秒自行关闭）：蕾米莉亚已花掉的冷却不会被别人
+     * 的邀请吃掉。
+     */
+    public static final int SERVANT_RISE_RETRY_TICKS = 20;
+    /**
+     * Shortest time between two death-cause changes by one Remilia: a held right click repeats every few ticks and
+     * must not reroll the corpse and fill the replay each time. Not a cooldown the player sees.
+     * 同一名蕾米莉亚两次更改死因之间的最短间隔：按住右键每隔几刻就重复一次，不能每次都重掷死因并写满回放。不是玩家看得见的冷却。
+     */
+    public static final int DEATH_CAUSE_CLICK_GAP_TICKS = 20;
     /** She sees a Devil's Sister outlined within this many blocks (owner text). / 她能看到这么多格内的恶魔之妹高亮。 */
     public static final double SISTER_SIGHT_RANGE = 5.0D;
     /**
@@ -93,10 +106,12 @@ public final class RemiliaRules {
      * The gates of the death-cause change, in order, the Cat Necromancer's shape: a real Remilia in an ACTIVE round, a
      * living participant, not swallowed by a Taotie, not stunned by a Control Expert, not role-skill-blocked by a
      * trait, and a corpse the Scavenger has not hidden (otherwise the click is not hers: PASS, silently, so a hidden
-     * corpse is never given away); then Fear. There is no cooldown and nothing about the corpse's owner is asked: any
+     * corpse is never given away); then Fear. There is no cooldown the player sees (only the
+     * {@link #DEATH_CAUSE_CLICK_GAP_TICKS} between two changes, kept by the service) and nothing about the corpse's
+     * owner is asked: any
      * corpse she can see changes, a feigned one included, so the answer never tells a real corpse from a fake one.
      * 更改死因的门槛，按顺序，写法与猫娘召唤师相同：ACTIVE 回合中的真实蕾米莉亚、在局存活、未被饕餮吞下、未被控场专家眩晕、未被
-     * 词条封锁职业技能，且尸体未被清道夫藏起（否则这次点击与她无关：静默 PASS，因此绝不暴露被藏起的尸体）；然后是恐惧。没有冷却，
+     * 词条封锁职业技能，且尸体未被清道夫藏起（否则这次点击与她无关：静默 PASS，因此绝不暴露被藏起的尸体）；然后是恐惧。没有玩家看得见的冷却（只有服务层保持的两次更改之间的 {@link #DEATH_CAUSE_CLICK_GAP_TICKS}），
      * 也不询问尸体主人的任何情况：她看得见的任何尸体都会改变，包括假死的尸体，因此结果绝不会区分真假尸体。
      */
     public static CorpseClick corpseClick(boolean remilia, boolean roundActive, boolean livingParticipant,

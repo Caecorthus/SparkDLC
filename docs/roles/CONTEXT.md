@@ -2636,7 +2636,8 @@ Current build baseline:
     Expert stunned / role-skill blocked / a corpse hidden by the Scavenger pass silently; Fear answers with
     `GrandWitchFearService.sendSkillBlocked` (FAIL); otherwise the body's tracked `DeathReason` becomes a uniformly
     random other entry of `RemiliaRules.DEATH_CAUSES` (Wathe's knife stab, gun shot, bat hit, grenade, poison, mental
-    breakdown; never the one shown). No cooldown, no cost, any corpse (a feigned one too, so the click never tells a
+    breakdown; never the one shown). No cooldown the player sees (a click within 1 s of her last change is consumed and changes
+    nothing), no cost, any corpse (a feigned one too, so the click never tells a
     real corpse from a fake one). Green action-bar line `message.sparkdlc.remilia.death_cause.changed` (the new cause's
     `death_reason.<ns>.<path>` name) and the replay global event `sparkdlc:remilia_death_cause_changed` (actor, target
     uuid, `from`, `to`; formatter `RemiliaReplay.registerPair`). Only what the corpse shows changes: the shown role,
@@ -2659,7 +2660,10 @@ Current build baseline:
     `message.sparkdlc.remilia_blood_servant.marked` to the victim, and the victim-to-Remilia uuid is remembered in
     memory (`MASTERS`) for the lines and the replay only. A kill inside the cooldown, or of an excluded victim, marks
     nobody and spends nothing. No free-killer-seat check (StarRailExpress has none).
-  - Rise: `END_WORLD_TICK` clears a due `riseTick` and asks the dead through `RevivalOffers` when the round is ACTIVE,
+  - Rise: a due `riseTick` whose player could rise but holds another revival's open question
+    (`RevivalOffers.hasOpenOffer`, one offer at a time) is moved `RemiliaRules.SERVANT_RISE_RETRY_TICKS` (1 s) ahead,
+    so the spent cooldown is not lost to someone else's offer (accepting that one assigns a role, which clears the
+    wait). Otherwise `END_WORLD_TICK` clears a due `riseTick` and asks the dead through `RevivalOffers` when the round is ACTIVE,
     the player is online, and their newest corpse (`BodyRevival.newestBodyOf`) passes
     `CatNecromancerRules.revivableBody` (in the round, dead, spectating, a real body, not hidden by the Scavenger, not
     taken by Last Stand). The accepted callback checks all of it again and calls `BodyRevival.standUpAs` (see the Cat
@@ -2684,7 +2688,9 @@ Current build baseline:
     `killPlayer(player, true, null, sparkdlc:remilia_servant_expired, true)` runs: forced, no killer, its reason a
     SparkTraits terminal death reason (registered at `SERVER_STARTING`; the Cat Killer's expiry precedent), listed in
     `damage-parity.gradle` as a role rule; the Prophet groups it with PENALTY. A dead servant loses its timer, so one
-    brought back by other means lives a fresh 180 s. The expiry is a killer-side death, so it adds one revival to the
+    brought back by other means lives a fresh 180 s. A servant that is alive but held in spectator mode (a Taotie's
+    belly, a Rift Gate) keeps its timer: the 180 s run on, nothing is settled meanwhile, and an overdue one dies on
+    the first tick back. The expiry is a killer-side death, so it adds one revival to the
     Cat Necromancer pool like any other.
   - Water and light (`RemiliaServantEnvironment`, from the same tick, every 40 ticks): `isTouchingWaterOrRain()` gives
     Slowness II and the "cannot use weapons or items" status for 60 ticks; otherwise `RemiliaServantRules.brightLight`
@@ -2783,7 +2789,9 @@ Current build baseline:
     (the 【联动-残月】 order: Cat Necromancer, Cat Killer, Remilia, Remilia's Servant, Magic Apprentice, Maid Sakuya,
     Rival Blades, Lone Walker, the Devil's Sister).
   - Open (lead's calls, not confirmed by the owner): Remilia is drawn from 12 players; the cause change needs an empty
-    main hand, has no cooldown, draws from six Wathe causes and never the shown one, and works on a feigned corpse;
+    main hand, has no cooldown the player sees (only a silent 1 s gap between two changes by one Remilia,
+    `RemiliaRules.DEATH_CAUSE_CLICK_GAP_TICKS` in the transient `RemiliaComponent.deathCauseReadyTick`, so a held right
+    click does not reroll the corpse and write the replay every few ticks), draws from six Wathe causes and never the shown one, and works on a feigned corpse;
     the conversion asks the dead through `RevivalOffers` 30 s after the kill (StarRailExpress raised them without
     asking), and a refusal or a missing body still costs the 120 s; no free-killer-seat check; a dead or offline
     Remilia's kill still converts; who is never converted (`ownedElsewhere`); the servant rises with 0 coins outside
@@ -2813,9 +2821,10 @@ Current build baseline:
     livingOthers, clockRanOut)`: no living sister, no answer; `WinStatus.TIME` with a living sister is
     `neutralWin(first sister, the other living sisters as co-winners)`; exactly one living sister and no other
     counted player is `neutralWin(sister)`; otherwise a living sister answers `block()` to every status (two sisters
-    left alone block each other until one dies or the clock runs out). Counted like the Lone Walker's rule: playing
-    and alive, not spectating; the others also not excluded from settlement (`SettlementExclusions`) and not a dormant
-    Fiend. Unlike the Lone Walker she answers `TIME` (it is her win). Announcement keys `announcement.win.furandoru`.
+    left alone block each other until one dies or the clock runs out). Counted by the round, never by the game mode
+    (Wathe `isPlayerPlayingAndAlive`: a player a Taotie swallowed or a Rift Gate holds is alive in spectator mode and
+    counts, so she is not "alone" while one lives; the Lone Walker's own rule still skips spectators); the others also
+    not excluded from settlement (`SettlementExclusions`) and not a dormant Fiend. Unlike the Lone Walker she answers `TIME` (it is her win). Announcement keys `announcement.win.furandoru`.
   - Starter item (`FurandoruLoadoutService`, the Maid Sakuya's pattern; owner: "你开局自带撬棍。撬棍使用CD为10s"): one
     Destruction Crowbar (`sparkdlc:destruction_crowbar`, see `item/crowbar/`) to a sister who holds none: at the round
     start on final roles (own after-default `ON_FINISH_INITIALIZE` phase `sparkdlc:furandoru_finish_initialize`, the
@@ -2825,8 +2834,8 @@ Current build baseline:
   - Passive 2 (`FurandoruLastStandService`, owner text "当场上只剩下你与另一个阵营（不含中立）的时候，时间将会缩短为90s，
     你将会发光60s"), once a round: `FurandoruWorldComponent` (`sparkdlc:furandoru_round`, synced) is the mark, cleared
     at `ON_FINISH_INITIALIZE` and `ON_FINISH_FINALIZE`. Asked at `END_WORLD_TICK` of an ACTIVE round until it happens;
-    without a living sister nobody's faction is resolved. Counted players: playing and alive, not spectating or in
-    creative, not settlement-excluded, not a dormant Fiend. Each counts as a side by
+    without a living sister nobody's faction is resolved. Counted players: playing and alive whatever the game mode
+    (as her win counts), not settlement-excluded, not a dormant Fiend. Each counts as a side by
     `FurandoruRules.side(effective faction, isThirdFaction, bucket)`: `wathe:civilian`, `wathe:killer`, or a third
     faction under its own id (the witches, Jiahao's side), read from `SparkFactionApi.resolveEffectiveFaction` (so a
     Wraith, a trait flip or a Rival Blades choice counts as what it is now); `wathe:neutral`, `wathe:none` and a custom
@@ -2901,7 +2910,11 @@ Current build baseline:
     and the Destruction Crowbar used by a Civilian and a Killer on a room door, a vent hatch and a window.
     `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest` (listRoles section).
   - Open (lead's calls, not confirmed by the owner): she is drawn from 12 players; the 10 s crowbar is a separate
-    item (the Destruction Crowbar) because of the iron rule, so anyone who holds it gets the 10 s; her blackout row
+    item (the Destruction Crowbar) because of the iron rule, so anyone who holds it gets the 10 s, and the two
+    character modifiers Wathe's crowbar already had (Conscience's two minutes, the Fiend Moment's 5 s) apply to it
+    as well; a living sister answers `block()` before the default phase, so default-phase win listeners are not
+    asked while she lives (a Last Stand Final Moment cannot start from a win check, and a Final Moment that rewrites
+    `TIME` into another status meets her block when the clock is at 0); her blackout row
     buys Wathe's raw blackout and so bypasses the sabotage system (no tablet, no sabotage cooldown or cost rules);
     假枪 is not sold (no such item); her win phase comes after the other custom winners', she answers `TIME`, and two
     sisters left alone block each other; passive 2 counts every non-neutral faction as a side (third factions too),

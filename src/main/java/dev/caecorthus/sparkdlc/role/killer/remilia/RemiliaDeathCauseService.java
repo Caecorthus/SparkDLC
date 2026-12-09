@@ -140,8 +140,10 @@ public final class RemiliaDeathCauseService {
 
     /**
      * Server only: answers a click. PASS when it is not hers to answer; FAIL (the click consumed, the Fear line) when
-     * she is feared; SUCCESS when the body shows another cause now.
-     * 仅服务端：答复一次点击。与她无关时为 PASS；被恐惧时为 FAIL（点击被消耗，给出恐惧提示）；尸体已换成另一个死因时为 SUCCESS。
+     * she is feared; SUCCESS when the body shows another cause now, and also, with nothing changed and nothing said, for
+     * a click within {@link RemiliaRules#DEATH_CAUSE_CLICK_GAP_TICKS} of her last change.
+     * 仅服务端：答复一次点击。与她无关时为 PASS；被恐惧时为 FAIL（点击被消耗，给出恐惧提示）；尸体已换成另一个死因时为 SUCCESS；距她上次更改不足
+     * {@link RemiliaRules#DEATH_CAUSE_CLICK_GAP_TICKS} 的点击同样为 SUCCESS，但什么都不改、什么都不说。
      */
     public static ActionResult tryChange(ServerPlayerEntity user, PlayerBodyEntity body) {
         if (!(body.getWorld() instanceof ServerWorld world) || body.isRemoved() || user.getServerWorld() != world) {
@@ -167,6 +169,15 @@ public final class RemiliaDeathCauseService {
                 return ActionResult.FAIL;
             }
             case CHANGE -> {
+                // A held right click repeats every few ticks: the click is hers and is consumed, but the corpse is
+                // rerolled (and the replay written) at most once per gap.
+                // 按住右键每隔几刻重复一次：这次点击属于她并被消耗，但尸体在每个间隔内最多重掷一次（回放也最多写一次）。
+                RemiliaComponent state = RemiliaComponent.KEY.get(user);
+                long now = world.getTime();
+                if (now < state.deathCauseReadyTick()) {
+                    return ActionResult.SUCCESS;
+                }
+                state.setDeathCauseReadyTick(now + RemiliaRules.DEATH_CAUSE_CLICK_GAP_TICKS);
                 Identifier before = body.getDeathReason();
                 Identifier after = RemiliaRules.changedDeathCause(before, ThreadLocalRandom.current());
                 change(body, before, after);

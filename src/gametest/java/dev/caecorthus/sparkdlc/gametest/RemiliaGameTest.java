@@ -26,6 +26,8 @@ import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules.Fear;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadRules;
+import dev.caecorthus.sparkdlc.round.revive.RevivalOfferPackets;
+import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -41,11 +43,13 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.util.ShopEntry;
 import dev.doctor4t.wathe.util.ShopUtils;
+import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -54,9 +58,12 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.common.CustomPayloadC2SPacket;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ConnectedClientData;
@@ -75,6 +82,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
@@ -95,9 +103,10 @@ import java.util.UUID;
  * death-cause change on a corpse (only what the corpse shows changes; the recorded reason and {@code DeathCause.last}
  * stay) and every other click on a corpse doing nothing, the mark a kill of hers leaves (cooldown at the kill, the rise
  * 30 s later) with its exclusions, the accepted rise (a servant at the body with no coins, one knife and a tablet, 180 s
- * to live), a refusal and an offer that cannot be made, the forced-cooldown store, the servant's death when its time is
- * up (once, with its reason, never outside an ACTIVE round and never for another role), what water and light do, the
- * "cannot use" status locking whoever holds it and nobody else, and the knife-only shop.
+ * to live), a refusal and an offer that cannot be made, the rise waiting while another revival's question is open, the
+ * forced-cooldown store, the servant's death when its time is up (once, with its reason, never outside an ACTIVE round
+ * and never for another role; a servant held in spectator mode keeps its timer, a dead one loses it), what water and
+ * light do, the "cannot use" status locking whoever holds it and nobody else, and the knife-only shop.
  *
  * <p>The accepted rise is driven as the consent callback drives it: a fake dead player cannot receive the offer screen,
  * so the private answer is reached by reflection (production keeps it private and the rules forbid a test-only
@@ -106,7 +115,8 @@ import java.util.UUID;
  * 蕾米莉亚与大小姐的仆从（所有者 2026-12-09，StarRailExpress 联动杀手）的服务端部分：注册（蕾米莉亚 12 人起，仆从从不发放）、作为
  * 纯规则的每项判定、对尸体的死因更改（只改尸体显示的死因；记录的死因与 {@code DeathCause.last} 不变）以及其他任何对尸体的点击都不
  * 起作用、她的击杀留下的标记（冷却从击杀开始、30 秒后站起）及其排除项、被接受的站起（在尸体处成为仆从：没有金币、一把刀和一台平板、
- * 存活 180 秒）、拒绝与无法发出的邀请、强制冷却存储、仆从时间耗尽时的死亡（只死一次、带其死因，ACTIVE 回合之外与其他职业绝不致死）、
+ * 存活 180 秒）、拒绝与无法发出的邀请、另一种复活的邀请未答时站起的等待、强制冷却存储、仆从时间耗尽时的死亡（只死一次、带其死因，
+ * ACTIVE 回合之外与其他职业绝不致死；被留在旁观模式的仆从保留计时，已死亡的仆从失去计时）、
  * 水与光照的效果、“无法使用”状态锁住任何带有它的人而不锁其他人，以及只卖刀的商店。被接受的站起按确认回调的方式驱动：假死者收不到
  * 确认界面，因此通过反射进入私有的答复方法（生产代码保持其私有，规则又禁止只为测试添加访问器），与 {@code CatNecromancerGameTest}
  * 相同。测试支架沿用该测试。
@@ -256,10 +266,11 @@ public final class RemiliaGameTest implements FabricGameTest {
     // ---- Death cause / 死因 ----
 
     /**
-     * Remilia's empty-handed click changes what the corpse shows to another cause of the list, tells her, and can be
-     * repeated at once (no cooldown). The reason the death was recorded with and the dead player's {@code DeathCause}
+     * Remilia's empty-handed click changes what the corpse shows to another cause of the list and tells her; a click
+     * within the one-second gap is consumed and changes nothing (a held right click), and after the gap it changes
+     * again (no cooldown the player sees). The reason the death was recorded with and the dead player's {@code DeathCause}
      * stay; the corpse and its owner are otherwise untouched.
-     * 蕾米莉亚的空手点击把尸体显示的死因换成列表中的另一个，并告诉她，而且可以立刻重复（没有冷却）。死亡被记录时的死因与死者的
+     * 蕾米莉亚的空手点击把尸体显示的死因换成列表中的另一个，并告诉她；一秒间隔内的点击被消耗但什么都不改（按住右键），过了间隔又能再改（没有玩家看得见的冷却）。死亡被记录时的死因与死者的
      * {@code DeathCause} 不变；尸体及其主人在其他方面不受影响。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -288,6 +299,12 @@ public final class RemiliaGameTest implements FabricGameTest {
                         "click " + click + " shows another cause: " + result + " " + shown + " -> " + after);
                 check(heard.equals(List.of(CHANGED_KEY)), "and tells her: " + heard);
                 shown = after;
+                heard.clear();
+                check(useEntity(remilia, body, new EntityHitResult(body)) == ActionResult.SUCCESS
+                                && shown.equals(body.getDeathReason()) && heard.isEmpty(),
+                        "a click inside the gap is hers and changes nothing: " + body.getDeathReason() + " " + heard);
+                // The gap is over. / 间隔已过。
+                RemiliaComponent.KEY.get(remilia).setDeathCauseReadyTick(0L);
             }
             check(GameConstants.DeathReasons.KNIFE.equals(RemiliaDeathCauseService.recordedReason(body)),
                     "the recorded reason is still the knife: " + RemiliaDeathCauseService.recordedReason(body));
@@ -533,6 +550,122 @@ public final class RemiliaGameTest implements FabricGameTest {
     }
 
     /**
+     * One question at a time: a marked dead player who could rise but holds another revival's open question when the
+     * time comes is not asked and does not stop waiting; the rise is put off by 20 ticks, again and again, and that
+     * other question is left alone. Once it is closed, the next due tick sends Remilia's own question, and accepting it
+     * stands the servant up. One who could not rise anyway (no body) just stops waiting, the other question untouched.
+     * The dead here announce the offer channel as a real client does, so {@code RevivalOffers} can ask them.
+     * 同一时间只有一份邀请：被标记的死者本可站起，但时刻到来时正持有另一种复活的未答邀请，则既不被询问、也不停止等待；站起被一次
+     * 又一次地推迟 20 刻，那份邀请原样不动。它关闭之后，下一个到期的刻发出蕾米莉亚自己的邀请，接受后仆从站起。本来就无法站起（没有
+     * 尸体）的死者只是不再等待，另一份邀请不受影响。这里的死者像真实客户端那样声明了邀请通道，因此 {@code RevivalOffers} 能够询问他们。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRiseWaitsWhileAnotherRevivalAsks(TestContext context) {
+        Stage stage = new Stage(context);
+        List<ServerPlayerEntity> asked = new ArrayList<>();
+        try {
+            List<String> deadHeard = new ArrayList<>();
+            ServerPlayerEntity remilia = stage.join("rq_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            ServerPlayerEntity dead = stage.join("rq_dead", WatheRoles.CIVILIAN, 1.0, 0.0, deadHeard);
+            asked.add(dead);
+            RemiliaComponent cooldown = RemiliaComponent.KEY.get(remilia);
+            long now = stage.world.getTime();
+            GameFunctions.killPlayer(dead, true, remilia, GameConstants.DeathReasons.KNIFE);
+            RemiliaServantComponent pending = RemiliaServantComponent.KEY.get(dead);
+            check(pending.riseTick() == now + RemiliaRules.SERVANT_RISE_DELAY_TICKS && dead.isSpectator()
+                    && stage.bodiesOf(dead).size() == 1, "the kill marked a dead spectator with a body");
+            check(RemiliaRules.SERVANT_RISE_RETRY_TICKS == 20, "the retry is one second");
+
+            // Another revival asks first (a T-Virus, a Soul Moment). / 另一种复活先来询问（T病毒、亡魂时刻）。
+            announceOfferChannel(dead);
+            List<Boolean> otherAnswers = new ArrayList<>();
+            UUID other = RevivalOffers.offer(dead, otherAnswers::add);
+            check(other != null && RevivalOffers.hasOpenOffer(dead) && offersTo(dead).size() == 1
+                    && offersTo(dead).get(0).open() && other.equals(offersTo(dead).get(0).token()),
+                    "another revival's question is open: " + other + " " + offersTo(dead));
+
+            conversionTick(stage.world);
+            check(pending.riseTick() == now + RemiliaRules.SERVANT_RISE_DELAY_TICKS,
+                    "the 30 s are not over: nothing moves: " + pending.riseTick());
+
+            for (int due = 0; due < 2; due++) {
+                pending.setRiseTick(now);
+                conversionTick(stage.world);
+                check(pending.awaitingRise() && pending.riseTick() == now + RemiliaRules.SERVANT_RISE_RETRY_TICKS,
+                        "due " + due + ": the rise is put off by 20 ticks, not dropped: " + pending.riseTick() + " at " + now);
+                check(RevivalOffers.hasOpenOffer(dead) && otherAnswers.isEmpty() && offersTo(dead).size() == 1,
+                        "due " + due + ": the other question stays open and unanswered, and no second one is sent: "
+                                + otherAnswers + " " + offersTo(dead));
+            }
+            conversionTick(stage.world);
+            check(pending.riseTick() == now + RemiliaRules.SERVANT_RISE_RETRY_TICKS && offersTo(dead).size() == 1,
+                    "nothing happens before the retry is due");
+            check(stage.game.isPlayerDead(dead.getUuid()) && stage.game.getRole(dead) == WatheRoles.CIVILIAN
+                            && stage.bodiesOf(dead).size() == 1
+                            && cooldown.convertCooldownRemaining(now) == RemiliaRules.CONVERT_COOLDOWN_TICKS,
+                    "meanwhile the dead stays an ordinary dead Civilian and her cooldown stays spent");
+
+            // The other question is refused: Remilia's own is still to come. / 另一份邀请被拒绝：蕾米莉亚自己的那份仍会到来。
+            RevivalOffers.cancel(dead, other);
+            check(otherAnswers.equals(List.of(false)) && !RevivalOffers.hasOpenOffer(dead),
+                    "the other question is closed as a refusal: " + otherAnswers);
+            check(pending.awaitingRise() && pending.riseTick() == now + RemiliaRules.SERVANT_RISE_RETRY_TICKS,
+                    "and the wait is still there: " + pending.riseTick());
+            conversionTick(stage.world);
+            check(pending.awaitingRise() && !RevivalOffers.hasOpenOffer(dead), "not asked before the retry is due");
+
+            pending.setRiseTick(now);
+            conversionTick(stage.world);
+            check(!pending.awaitingRise() && pending.riseTick() == 0L && RevivalOffers.hasOpenOffer(dead),
+                    "the next due tick sends Remilia's own question: " + pending.riseTick() + " " + offersTo(dead));
+            List<RevivalOfferPackets.Offer> sent = offersTo(dead);
+            RevivalOfferPackets.Offer hers = sent.get(sent.size() - 1);
+            check(sent.size() == 3 && hers.open() && !other.equals(hers.token()) && otherAnswers.equals(List.of(false)),
+                    "a new question of its own, the other one not answered again: " + sent + " " + otherAnswers);
+
+            // The dead player's "yes", as the reply packet delivers it. / 死者的“是”，与答复数据包送达的方式相同。
+            invoke(RevivalOffers.class, "answer", new Class<?>[]{ServerPlayerEntity.class, UUID.class, boolean.class},
+                    dead, hers.token(), true);
+            check(!RevivalOffers.hasOpenOffer(dead) && GameFunctions.isPlayerPlayingAndAlive(dead)
+                            && stage.game.getRole(dead) == SparkDlcRoles.remiliaServant() && deadHeard.contains(RISEN_KEY)
+                            && stage.bodiesOf(dead).isEmpty(),
+                    "accepting it stands the servant up: " + stage.game.getRole(dead) + " " + deadHeard);
+            check(RemiliaServantComponent.KEY.get(dead).expireTick() == now + RemiliaServantRules.LIFETIME_TICKS,
+                    "with its 180 s: " + RemiliaServantComponent.KEY.get(dead).expireTick());
+
+            // No body, so no rise to keep: the wait just ends, whatever else is asking.
+            // 没有尸体，也就没有需要保住的站起：等待直接结束，不管还有谁在询问。
+            cooldown.clear();
+            ServerPlayerEntity bodiless = stage.join("rq_bodiless", WatheRoles.CIVILIAN, 1.0, 2.0, null);
+            asked.add(bodiless);
+            GameFunctions.killPlayer(bodiless, true, remilia, GameConstants.DeathReasons.KNIFE);
+            RemiliaServantComponent lost = RemiliaServantComponent.KEY.get(bodiless);
+            check(lost.awaitingRise(), "the second kill marked its victim");
+            announceOfferChannel(bodiless);
+            List<Boolean> keptAnswers = new ArrayList<>();
+            UUID kept = RevivalOffers.offer(bodiless, keptAnswers::add);
+            check(kept != null && RevivalOffers.hasOpenOffer(bodiless), "another revival's question is open for them too");
+            stage.bodyOf(bodiless).discard();
+            lost.setRiseTick(now);
+            conversionTick(stage.world);
+            check(!lost.awaitingRise() && lost.riseTick() == 0L,
+                    "one who cannot rise anyway stops waiting: " + lost.riseTick());
+            check(RevivalOffers.hasOpenOffer(bodiless) && keptAnswers.isEmpty() && offersTo(bodiless).size() == 1
+                            && stage.game.isPlayerDead(bodiless.getUuid()),
+                    "and the other question is untouched: " + keptAnswers + " " + offersTo(bodiless));
+        } finally {
+            // No question outlives the test. / 不让任何邀请留到测试之后。
+            for (ServerPlayerEntity player : asked) {
+                for (RevivalOfferPackets.Offer offer : List.copyOf(offersTo(player))) {
+                    RevivalOffers.cancel(player, offer.token());
+                }
+            }
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
      * The forced-cooldown store {@code sparkdlc:remilia_convert} is Remilia's slot only, with the 120 s nominal, and a
      * forced cooldown raises her ready tick; a role assignment clears it.
      * 强制冷却存储 {@code sparkdlc:remilia_convert} 只是蕾米莉亚的槽位，标准冷却 120 秒，强制冷却会推后她的就绪刻；身份分配会清空它。
@@ -632,6 +765,70 @@ public final class RemiliaGameTest implements FabricGameTest {
             RemiliaServantComponent.KEY.get(armoured).setExpireTick(now);
             lifeTick(stage.world);
             check(!GameFunctions.isPlayerPlayingAndAlive(armoured), "the expiry is forced");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A servant that is alive in the round but held in spectator mode (a Taotie's belly, a Rift Gate) keeps its timer:
+     * nothing is reset and nothing lands while it is held, even past the expiry, and it dies of the expiry on the first
+     * tick back. Only a servant that is dead loses its timer, so one brought back by other means lives a fresh 180 s.
+     * 在局中活着却被留在旁观模式（饕餮腹中、裂隙门内）的仆从保留计时：被留住期间不重置也不结算，即使已经超时；回来后的第一刻便死于
+     * 到期。只有已死亡的仆从才失去计时，因此被其他方式带回来的仆从重新活 180 秒。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aHeldServantKeepsItsTimerAndADeadOneLosesIt(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            long now = stage.world.getTime();
+            ServerPlayerEntity servant = stage.join("rh_servant", SparkDlcRoles.remiliaServant(), 0.0, 0.0, null);
+            RemiliaServantComponent state = RemiliaServantComponent.KEY.get(servant);
+            long running = now + 100L;
+            state.setExpireTick(running);
+            check(servant.changeGameMode(GameMode.SPECTATOR) && servant.isSpectator()
+                            && GameFunctions.isPlayerPlayingAndAlive(servant) && !stage.game.isPlayerDead(servant.getUuid()),
+                    "the held servant is alive in the round and in spectator mode");
+            lifeTick(stage.world);
+            check(state.expireTick() == running && GameFunctions.isPlayerPlayingAndAlive(servant),
+                    "held: the timer is kept, not restarted: " + state.expireTick() + " vs " + running);
+
+            // Its time runs out while it is held. / 被留住期间时间耗尽。
+            long overdue = Math.max(1L, now - 40L);
+            check(overdue <= now, "the expiry is in the past");
+            state.setExpireTick(overdue);
+            lifeTick(stage.world);
+            lifeTick(stage.world);
+            check(state.expireTick() == overdue && GameFunctions.isPlayerPlayingAndAlive(servant)
+                            && KILLS.stream().noneMatch(kill -> kill.victim() == servant) && stage.bodiesOf(servant).isEmpty(),
+                    "held past the expiry: still alive, the timer untouched: " + state.expireTick() + " " + KILLS);
+
+            check(servant.changeGameMode(GameMode.ADVENTURE) && !servant.isSpectator(), "the servant is let out");
+            lifeTick(stage.world);
+            List<Kill> deaths = KILLS.stream().filter(kill -> kill.victim() == servant).toList();
+            check(!GameFunctions.isPlayerPlayingAndAlive(servant) && deaths.size() == 1
+                            && SparkDlcDeathReasons.REMILIA_SERVANT_EXPIRED.equals(deaths.get(0).reason())
+                            && deaths.get(0).killer() == null,
+                    "an overdue servant dies of the expiry on the first tick back: " + deaths);
+            check(state.expireTick() == 0L, "and its timer is gone");
+
+            // A dead servant, spectating as the dead do, loses its timer. / 已死亡的仆从（像死者那样旁观）失去计时。
+            ServerPlayerEntity gone = stage.join("rh_gone", SparkDlcRoles.remiliaServant(), 2.0, 0.0, null);
+            RemiliaServantComponent goneState = RemiliaServantComponent.KEY.get(gone);
+            goneState.setExpireTick(running);
+            stage.game.markPlayerDead(gone.getUuid());
+            check(gone.changeGameMode(GameMode.SPECTATOR) && !GameFunctions.isPlayerPlayingAndAlive(gone),
+                    "the other servant is dead and spectating");
+            lifeTick(stage.world);
+            check(goneState.expireTick() == 0L, "a dead servant loses its timer: " + goneState.expireTick());
+            check(gone.changeGameMode(GameMode.ADVENTURE), "it is brought back by other means");
+            stage.alive(gone);
+            lifeTick(stage.world);
+            check(goneState.expireTick() == now + RemiliaServantRules.LIFETIME_TICKS
+                            && GameFunctions.isPlayerPlayingAndAlive(gone),
+                    "and lives a fresh 180 s when brought back: " + goneState.expireTick());
+            check(KILLS.stream().noneMatch(kill -> kill.victim() == gone), "nothing killed it");
         } finally {
             stage.restore();
         }
@@ -789,6 +986,32 @@ public final class RemiliaGameTest implements FabricGameTest {
     private static boolean answered(ServerPlayerEntity dead, boolean consent) {
         return (boolean) invoke(RemiliaConversionService.class, "answered",
                 new Class<?>[]{ServerPlayerEntity.class, boolean.class}, dead, consent);
+    }
+
+    private static void conversionTick(ServerWorld world) {
+        invoke(RemiliaConversionService.class, "tick", new Class<?>[]{ServerWorld.class}, world);
+    }
+
+    /**
+     * What a real client does on joining: it announces, over {@code minecraft:register}, that it can receive the
+     * revival offer. The packet is decoded from its wire bytes and handed to the player's own handler, so Fabric reads
+     * it as it reads a client's; after it {@code RevivalOffers.offer} can ask this fake player.
+     * 真实客户端加入时所做的事：通过 {@code minecraft:register} 声明自己能接收复活邀请。数据包由其线上字节解码后交给玩家自己的
+     * 处理器，因此 Fabric 读取它的方式与读取客户端的相同；此后 {@code RevivalOffers.offer} 就能询问这名假玩家。
+     */
+    private static void announceOfferChannel(ServerPlayerEntity player) {
+        Identifier channel = RevivalOfferPackets.Offer.ID.id();
+        PacketByteBuf wire = new PacketByteBuf(Unpooled.buffer());
+        wire.writeIdentifier(Identifier.ofVanilla("register"));
+        wire.writeBytes(channel.toString().getBytes(StandardCharsets.US_ASCII));
+        player.networkHandler.onCustomPayload(CustomPayloadC2SPacket.CODEC.decode(wire));
+        check(ServerPlayNetworking.canSend(player, RevivalOfferPackets.Offer.ID),
+                player.getGameProfile().getName() + " can receive the revival offer");
+    }
+
+    /** Every revival offer payload sent to {@code player}, opening or closing. / 发给该玩家的每个复活邀请数据包（打开或关闭）。 */
+    private static List<RevivalOfferPackets.Offer> offersTo(ServerPlayerEntity player) {
+        return ((ListeningNetworkHandler) player.networkHandler).offers;
     }
 
     private static void lifeTick(ServerWorld world) {
@@ -1037,8 +1260,12 @@ public final class RemiliaGameTest implements FabricGameTest {
         return player;
     }
 
-    /** Sends nothing; keeps the translation key of every chat or action-bar line. / 不发送；记下每条文本的翻译键。 */
+    /**
+     * Sends nothing; keeps the translation key of every chat or action-bar line and every revival offer payload.
+     * 不发送；记下每条文本的翻译键与每个复活邀请数据包。
+     */
     private static final class ListeningNetworkHandler extends ServerPlayNetworkHandler {
+        final List<RevivalOfferPackets.Offer> offers = new ArrayList<>();
         private final @Nullable List<String> heard;
 
         ListeningNetworkHandler(ServerPlayerEntity player, @Nullable List<String> heard) {
@@ -1049,6 +1276,10 @@ public final class RemiliaGameTest implements FabricGameTest {
 
         @Override
         public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+            if (packet instanceof CustomPayloadS2CPacket custom
+                    && custom.payload() instanceof RevivalOfferPackets.Offer offer) {
+                offers.add(offer);
+            }
             if (heard != null && packet instanceof GameMessageS2CPacket message
                     && message.content().getContent() instanceof TranslatableTextContent text) {
                 heard.add(text.getKey());

@@ -161,15 +161,24 @@ public final class RemiliaConversionService {
     }
 
     /**
-     * Every world tick: a player whose {@code riseTick} has come stops waiting and is asked. The tick is saved with the
-     * player, so one who was away at that moment is settled when back in a world.
-     * 每个世界刻：{@code riseTick} 已到的玩家不再等待并被询问。该时刻随玩家保存，因此当时不在的玩家回到某个世界后再结算。
+     * Every world tick: a player whose {@code riseTick} has come stops waiting and is asked; one who could rise but is
+     * being asked by another revival waits a little longer instead. The tick is saved with the player, so one who was
+     * away at that moment is settled when back in a world.
+     * 每个世界刻：{@code riseTick} 已到的玩家不再等待并被询问；能站起却正被另一种复活询问的玩家则再等一会儿。该时刻随玩家保存，因此当时不在的玩家回到某个世界后再结算。
      */
     static void tick(ServerWorld world) {
         long now = world.getTime();
         for (ServerPlayerEntity player : List.copyOf(world.getPlayers())) {
             RemiliaServantComponent pending = RemiliaServantComponent.KEY.get(player);
             if (pending.awaitingRise() && now >= pending.riseTick()) {
+                if (risingBody(player) != null && RevivalOffers.hasOpenOffer(player)) {
+                    // Another revival is asking them right now (one offer at a time): wait for its answer. Accepting
+                    // it assigns a role, which ends this wait; refusing it leaves this one to come.
+                    // 另一种复活此刻正在询问他们（同一时间只有一份邀请）：等它有了答复。接受会分配身份，从而结束这次等待；拒绝则
+                    // 轮到这一份。
+                    pending.setRiseTick(now + RemiliaRules.SERVANT_RISE_RETRY_TICKS);
+                    continue;
+                }
                 pending.setRiseTick(0L);
                 offerRise(player);
             }

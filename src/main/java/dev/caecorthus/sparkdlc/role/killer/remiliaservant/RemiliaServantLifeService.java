@@ -30,7 +30,9 @@ import java.util.List;
  * assigned in an ACTIVE round (the rise, or an admin's setRole), and, for a living servant found without one (a role
  * set without {@code RoleAssigned}), on the next world tick. Only a living servant of an ACTIVE round is settled; a
  * servant that is dead loses its timer, so one brought back by other means lives a fresh 180 s instead of dying on the
- * spot. The timer is cleared before the kill, so the expiry happens once. The same pass over the world's players runs
+ * spot. A servant that is alive but held in spectator mode (swallowed by a Taotie, inside a Rift Gate) keeps its timer:
+ * the 180 s run on and it dies on the first tick back if they are over. The timer is cleared before the kill, so the
+ * expiry happens once. The same pass over the world's players runs
  * the water and light check ({@link RemiliaServantEnvironment}).</p>
  *
  * 仆从存活 180 秒（所有者 2026-12-09：“可以存活180s”，StarRailExpress {@code MAX_ALIVE}），然后死于
@@ -40,7 +42,8 @@ import java.util.List;
  *
  * <p>计时是 {@link RemiliaServantComponent} 的绝对时刻 {@code expireTick}。在 ACTIVE 回合中分配到该身份时开始（站起，或管理员
  * setRole）；对没有计时的存活仆从（未经 {@code RoleAssigned} 设置的身份）则在下一个世界刻开始。只结算 ACTIVE 回合中存活的仆从；已
- * 死亡的仆从失去计时，因此被其他方式带回来的仆从重新活 180 秒，而不是当场死亡。计时在击杀之前清空，因此到期只发生一次。对世界玩家的
+ * 死亡的仆从失去计时，因此被其他方式带回来的仆从重新活 180 秒，而不是当场死亡。活着但被留在旁观模式的仆从（被饕餮吞下、在裂隙门内）保留计时：180 秒照常流逝，若已超时则在回来的第一刻死亡。
+ * 计时在击杀之前清空，因此到期只发生一次。对世界玩家的
  * 同一轮遍历也执行水与光照检查（{@link RemiliaServantEnvironment}）。</p>
  */
 public final class RemiliaServantLifeService {
@@ -98,8 +101,15 @@ public final class RemiliaServantLifeService {
                 continue;
             }
             RemiliaServantComponent state = RemiliaServantComponent.KEY.get(player);
-            if (!SparkPlayers.isLivingParticipant(player)) {
+            if (!GameFunctions.isPlayerPlayingAndAlive(player)) {
                 state.setExpireTick(0L);
+                continue;
+            }
+            if (!SparkPlayers.isLivingParticipant(player)) {
+                // Alive but held in spectator mode (a Taotie's belly, a Rift Gate) or in creative: the 180 s keep
+                // running and nothing lands meanwhile; an overdue servant dies on the first tick back.
+                // 活着但被留在旁观模式（饕餮腹中、裂隙门内）或处于创造模式：180 秒照常流逝，期间不结算任何事；已超时的仆从在
+                // 回来的第一刻死亡。
                 continue;
             }
             if (state.expireTick() <= 0L) {

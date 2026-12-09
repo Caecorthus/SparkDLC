@@ -24,6 +24,12 @@ public final class RemiliaComponent implements AutoSyncedComponent {
 
     private final PlayerEntity player;
     private long convertReadyTick;
+    /**
+     * Server only, never saved or synced: the world tick from which her next death-cause change counts again
+     * ({@link RemiliaRules#DEATH_CAUSE_CLICK_GAP_TICKS}).
+     * 仅服务端，不保存也不同步：她下一次更改死因重新生效的世界刻（{@link RemiliaRules#DEATH_CAUSE_CLICK_GAP_TICKS}）。
+     */
+    private long deathCauseReadyTick;
 
     public RemiliaComponent(PlayerEntity player) {
         this.player = player;
@@ -47,9 +53,19 @@ public final class RemiliaComponent implements AutoSyncedComponent {
         }
     }
 
+    public long deathCauseReadyTick() {
+        return deathCauseReadyTick;
+    }
+
+    /** Server only. / 仅服务端。 */
+    public void setDeathCauseReadyTick(long tick) {
+        deathCauseReadyTick = Math.max(0L, tick);
+    }
+
     /** Server only: a fresh round, ready. / 仅服务端：新的一局，就绪。 */
     public void clear() {
         setConvertReadyTick(0L);
+        deathCauseReadyTick = 0L;
     }
 
     private void sync() {

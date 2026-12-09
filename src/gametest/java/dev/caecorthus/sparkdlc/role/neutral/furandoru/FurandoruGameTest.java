@@ -87,12 +87,14 @@ import java.util.UUID;
 /**
  * The Devil's Sister (恶魔之妹, owner 2026-12-09) on real server players in a faked running round: the role and its
  * pure rules, her win (alone, at the clock's end, several sisters) and every win she blocks, passive 2 (once; not with
- * two sides or only neutrals left), her coins, her shop, the starter Destruction Crowbar, her sight, and the crowbar
+ * two sides or only neutrals left), both counted by the round and never by the game mode (a living player held in
+ * spectator mode still counts), her coins, her shop, the starter Destruction Crowbar, her sight, and the crowbar
  * itself used by players of other roles (items are never bound to a role) on a room door, a vent hatch and a window,
  * with its own 10 s while Wathe's crowbar keeps its 30 s.
  * 恶魔之妹（所有者 2026-12-09），在伪造的进行中对局里对真实服务端玩家测试：职业及其纯规则、她的胜利（独自、倒计时结束、多名恶魔之妹）
- * 与她阻断的每种胜利、被动 2（只一次；剩两方或只剩中立时不触发）、金币、商店、开局的破坏撬棍、视野，以及由其他职业的玩家使用破坏撬棍
- * （物品永不绑定身份）撬房门、通风口与窗户：它有自己的 10 秒，而 Wathe 撬棍保持 30 秒。
+ * 与她阻断的每种胜利、被动 2（只一次；剩两方或只剩中立时不触发），二者都只看对局、不看游戏模式（被留在旁观模式的存活玩家照样计入），
+ * 金币、商店、开局的破坏撬棍、视野，以及由其他职业的玩家使用破坏撬棍（物品永不绑定身份）撬房门、通风口与窗户：它有自己的 10 秒，而
+ * Wathe 撬棍保持 30 秒。
  */
 public final class FurandoruGameTest implements FabricGameTest {
     /**
@@ -275,6 +277,55 @@ public final class FurandoruGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * Her win is counted by the round, never by the game mode: a player a Taotie swallowed or a Rift Gate holds is
+     * alive in the round and in spectator mode. With only such a player left beside her she is not "alone": she blocks
+     * every other win instead of winning at once, and still wins when the clock runs out. A sister who is held herself
+     * is a living sister and still blocks. Once the held player really dies she wins alone.
+     * 她的胜利只看对局、不看游戏模式：被饕餮吞下或被裂隙门留住的玩家在局中活着，却处于旁观模式。身边只剩这样一名玩家时她并不算
+     * “独自一人”：她阻断其他一切胜利，而不是立刻获胜，倒计时结束时仍然获胜。自己被留住的恶魔之妹仍是存活的恶魔之妹，照样阻断。
+     * 被留住的玩家真正死亡后，她才独自获胜。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void aHeldPlayerInSpectatorModeKeepsHerFromWinningAlone(TestContext context) {
+        try (Table table = new Table(context, "heldwin")) {
+            ServerPlayerEntity sister = table.join("sister", SparkDlcRoles.furandoru(), new BlockPos(1, 2, 1));
+            ServerPlayerEntity held = table.join("held", WatheRoles.CIVILIAN, new BlockPos(3, 2, 1));
+            table.begin();
+            hold(table, held);
+
+            for (GameFunctions.WinStatus status : new GameFunctions.WinStatus[]{GameFunctions.WinStatus.KILLERS,
+                    GameFunctions.WinStatus.PASSENGERS, GameFunctions.WinStatus.NONE}) {
+                CheckWinCondition.WinResult own = FurandoruWinService.checkWin(table.world, table.game, status);
+                check(own != null && own.status() == GameFunctions.WinStatus.NONE && own.winner() == null,
+                        "beside a held living player she blocks " + status + " instead of winning: " + own);
+            }
+            CheckWinCondition.WinResult event = CheckWinCondition.EVENT.invoker()
+                    .checkWin(table.world, table.game, GameFunctions.WinStatus.NONE);
+            check(event != null && event.status() == GameFunctions.WinStatus.NONE,
+                    "Wathe's whole win check agrees: nobody wins yet: " + event);
+            CheckWinCondition.WinResult time = FurandoruWinService.checkWin(table.world, table.game,
+                    GameFunctions.WinStatus.TIME);
+            check(time != null && time.status() == GameFunctions.WinStatus.NEUTRAL && time.winner() == sister,
+                    "the clock's end is still her win: " + time);
+
+            // A held sister is a living sister. / 被留住的恶魔之妹仍是存活的恶魔之妹。
+            hold(table, sister);
+            CheckWinCondition.WinResult bothHeld = FurandoruWinService.checkWin(table.world, table.game,
+                    GameFunctions.WinStatus.KILLERS);
+            check(bothHeld != null && bothHeld.status() == GameFunctions.WinStatus.NONE,
+                    "a sister who is held herself still blocks: " + bothHeld);
+            check(sister.changeGameMode(GameMode.SURVIVAL), "the sister is let out again");
+
+            table.game.markPlayerDead(held.getUuid());
+            CheckWinCondition.WinResult alone = FurandoruWinService.checkWin(table.world, table.game,
+                    GameFunctions.WinStatus.NONE);
+            check(alone != null && alone.status() == GameFunctions.WinStatus.NEUTRAL && alone.winner() == sister,
+                    "once the held player is really dead she wins alone: " + alone);
+        }
+        context.complete();
+    }
+
     // ---- Passive 2 / 被动 2 ----
 
     /**
@@ -377,6 +428,51 @@ public final class FurandoruGameTest implements FabricGameTest {
             FurandoruLastStandService.tick(table.world);
             check(FurandoruWorldComponent.KEY.get(table.world).lastStand() && table.clock.getTime() == 1800
                     && sister.hasStatusEffect(StatusEffects.GLOWING), "only Jiahao's side left: it happens");
+        }
+        context.complete();
+    }
+
+    /**
+     * Passive 2 counts by the round, never by the game mode: a killer a Taotie swallowed or a Rift Gate holds is alive
+     * in the round and in spectator mode, and is still a side. With a civilian alive too there are two sides: the
+     * clock is not cut and she wins nothing. When the civilian dies the held killer's side is the one side left: it
+     * happens, and she is still not alone.
+     * 被动 2 只看对局、不看游戏模式：被饕餮吞下或被裂隙门留住的杀手在局中活着，却处于旁观模式，仍然算一方。平民也活着时就是两方：
+     * 倒计时不缩短，她也不获胜。平民死后，场上只剩被留住的杀手这一方：被动触发，而她仍然不算独自一人。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void aHeldPlayerInSpectatorModeIsStillASide(TestContext context) {
+        try (Table table = new Table(context, "held")) {
+            ServerPlayerEntity sister = table.join("sister", SparkDlcRoles.furandoru(), new BlockPos(1, 2, 1));
+            ServerPlayerEntity killer = table.join("killer", WatheRoles.KILLER, new BlockPos(3, 2, 1));
+            ServerPlayerEntity civilian = table.join("civilian", WatheRoles.CIVILIAN, new BlockPos(5, 2, 1));
+            table.begin();
+            FurandoruWorldComponent round = FurandoruWorldComponent.KEY.get(table.world);
+            table.clock.setTime(6000);
+            hold(table, killer);
+
+            FurandoruLastStandService.tick(table.world);
+            check(!round.lastStand() && table.clock.getTime() == 6000 && !sister.hasStatusEffect(StatusEffects.GLOWING)
+                            && table.heard(civilian, FurandoruRules.LAST_STAND_MESSAGE_KEY) == 0,
+                    "a civilian and a held killer are two sides: nothing happens, the clock stays "
+                            + table.clock.getTime());
+            for (GameFunctions.WinStatus status : new GameFunctions.WinStatus[]{GameFunctions.WinStatus.KILLERS,
+                    GameFunctions.WinStatus.PASSENGERS, GameFunctions.WinStatus.NONE}) {
+                CheckWinCondition.WinResult own = FurandoruWinService.checkWin(table.world, table.game, status);
+                check(own != null && own.status() == GameFunctions.WinStatus.NONE && own.winner() == null,
+                        "with both of them alive she blocks " + status + " and wins nothing: " + own);
+            }
+
+            // Only the held killer's side is left. / 只剩被留住的杀手这一方。
+            table.game.markPlayerDead(civilian.getUuid());
+            FurandoruLastStandService.tick(table.world);
+            check(round.lastStand() && table.clock.getTime() == FurandoruRules.LAST_STAND_CLOCK_TICKS
+                            && sister.hasStatusEffect(StatusEffects.GLOWING),
+                    "the held killer's side is the one side left: it happens, the clock is " + table.clock.getTime());
+            CheckWinCondition.WinResult notAlone = FurandoruWinService.checkWin(table.world, table.game,
+                    GameFunctions.WinStatus.NONE);
+            check(notAlone != null && notAlone.status() == GameFunctions.WinStatus.NONE,
+                    "and she is not alone while the held killer lives: " + notAlone);
         }
         context.complete();
     }
@@ -738,6 +834,16 @@ public final class FurandoruGameTest implements FabricGameTest {
         } catch (ReflectiveOperationException failure) {
             throw new GameTestException("SmallDoorBlock.determineInteractionType is gone; update this test: " + failure);
         }
+    }
+
+    /**
+     * Leaves {@code player} as a Taotie's belly or a Rift Gate does: alive in the round, in spectator game mode.
+     * 让 {@code player} 处于被饕餮吞下或被裂隙门留住时的状态：在局中存活，游戏模式为旁观。
+     */
+    private static void hold(Table table, ServerPlayerEntity player) {
+        check(player.changeGameMode(GameMode.SPECTATOR) && player.isSpectator()
+                        && GameFunctions.isPlayerPlayingAndAlive(player) && !table.game.isPlayerDead(player.getUuid()),
+                player.getNameForScoreboard() + " is alive in the round and in spectator mode");
     }
 
     private static int count(ServerPlayerEntity player, Item item) {

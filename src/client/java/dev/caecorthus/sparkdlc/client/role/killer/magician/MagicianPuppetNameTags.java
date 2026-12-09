@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.killer.magician;
 
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -36,9 +37,16 @@ public final class MagicianPuppetNameTags {
         return candidate -> predicate.test(candidate) || isLivePuppet(candidate);
     }
 
-    /** A puppet hit becomes a hit on its stand-in player; anything else is unchanged. / 皮套命中改为替身玩家命中。 */
+    /**
+     * A puppet hit becomes a hit on its stand-in player; anything else is unchanged. A lying puppet (sleeping pose: a
+     * body another feature holds, never a playback) is the exception: it still stops the ray, so nobody is labelled
+     * through it, but the hit stays a puppet hit, which no label accepts, so the body has no name.
+     * 皮套命中改为替身玩家命中，其余不变。躺卧的皮套（睡姿：由其他功能持有的身体，从不是播放）例外：它仍会挡住射线，因此不会透过它给
+     * 别人贴名牌，但命中仍是皮套命中，任何标签都不接受，于是这具身体没有名字。
+     */
     public static HitResult asCopiedPlayer(HitResult hit) {
-        if (hit instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof MagicianPlaybackEntity puppet) {
+        if (hit instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof MagicianPlaybackEntity puppet
+                && !puppet.isInPose(EntityPose.SLEEPING)) {
             PlayerEntity standIn = MagicianPuppetStandIn.of(puppet);
             if (standIn != null) {
                 return new EntityHitResult(standIn, entityHit.getPos());

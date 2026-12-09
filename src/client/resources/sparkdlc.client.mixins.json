@@ -519,7 +519,14 @@
     "role.killer.psychoskin.RolePsychoArmSkinMixin",
     "role.killer.catkiller.WatheClientCatKillerPsychoDroneMixin",
     "role.killer.remiliaservant.RemiliaServantInstinctMixin",
-    "role.neutral.furandoru.FurandoruInstinctCloakMixin"
+    "role.neutral.furandoru.FurandoruInstinctCloakMixin",
+    "role.killer.sackghost.SackGhostPlayerRendererMixin",
+    "role.killer.sackghost.SackGhostGameRendererMixin",
+    "role.killer.sackghost.SackGhostEdgeMistHudMixin",
+    "role.killer.sackghost.GhostArtFirstPersonMixin",
+    "role.killer.sackghost.GhostArtThirdPersonMixin",
+    "role.killer.sackghost.GhostArtArmPoseMixin",
+    "role.killer.sackghost.SackGhostRealmInstinctMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -21,6 +21,9 @@ public abstract class MapVotingScreenMapControlMixin {
         if (MapControl.CLOSED_REASON.equals(reason)) {
             cir.setReturnValue(Text.translatableWithFallback(
                     "gui.sparkdlc.map_voting.unavailable.closed", "Closed by an admin"));
+        } else if (MapControl.INCOMPLETE_REASON.equals(reason)) {
+            cir.setReturnValue(Text.translatableWithFallback(
+                    "gui.sparkdlc.map_voting.unavailable.incomplete", "Setup incomplete"));
         }
     }
 }

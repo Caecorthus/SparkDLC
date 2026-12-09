@@ -340,6 +340,8 @@ public final class SparkDLCClient implements ClientModInitializer {
         // keeps its place. / 时停（「The World」，2026-12-08）：同步接收器、tick 开始与结束时对被冻结本地玩家及对局时钟的保持、
         // 灰色滤镜的渐变与生命周期，追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.timestop.TimeStopClient.register();
+        // Append the editor after existing client listeners to preserve their registration order.
+        dev.caecorthus.sparkdlc.client.mapedit.MapEditClient.register();
     }
 
     /**

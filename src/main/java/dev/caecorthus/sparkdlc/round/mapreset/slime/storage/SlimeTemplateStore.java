@@ -65,8 +65,9 @@ import java.util.zip.CRC32;
  *
  * <p>Container v2 ({@code spkm}) is the only format this build reads or writes: 48-byte
  * little-endian header, back-to-back one-shot zstd frames of at most 2 MiB uncompressed bytes
- * each (level 22, frame checksums; entries smaller than a block never straddle one, larger
- * entries flow across consecutive blocks), one zstd-compressed dense index (front-coded UTF-8
+ * each (level 22 by default, a faster level for first captures, frame checksums; entries smaller
+ * than a block never straddle one, larger entries flow across consecutive blocks), one
+ * zstd-compressed dense index (front-coded UTF-8
  * names, varint lengths, CRC-32; positions are derived from insertion order, so no per-entry
  * geometry or SHA-256 is stored), and a trailing 32-byte SHA-256 over the whole preceding file —
  * the first thing a reader verifies. The superseded {@code szst} v1 containers, the pre-v2 ZIP
@@ -97,6 +98,31 @@ public final class SlimeTemplateStore {
     static final int BLOCK_TARGET_BYTES = 2 * 1024 * 1024;
     /** zstd compression level for publishing: once per save, read many times. */
     static final int ZSTD_LEVEL = 22;
+    /**
+     * zstd level of a first capture of a source world. Level 22 packs roughly 3 MiB of chunk NBT per
+     * second, so a large map took minutes on the one template IO thread, behind which every match
+     * preparation waits; level 12 is about ten times faster for a few percent more bytes. Any level
+     * is the same container format.
+     * 源世界首次捕获使用的 zstd 等级。22 级每秒只能压约 3 MiB 区块 NBT，大地图要在唯一的模板 IO 线程上压数分钟，
+     * 而所有比赛准备都排在它后面；12 级快约十倍，体积只大几个百分点。任何等级都是同一种容器格式。
+     */
+    static final int CAPTURE_ZSTD_LEVEL = 12;
+    /**
+     * Most entries one container may hold. A reader builds one index row per entry, and an empty
+     * entry costs a hostile file seven index bytes, so the count needs a bound of its own; a
+     * million entries is over 300,000 chunks in each of the three channels.
+     * 单个容器最多的条目数。读取方为每个条目建一行索引，而空条目只花恶意文件 7 个索引字节，所以条目数必须
+     * 单独设限；一百万条目相当于三个通道各 30 多万区块。
+     */
+    static final int MAX_ENTRIES = 1 << 20;
+    /** Smallest possible zstd frame (magic, frame header, one block header): bounds the block count by file size. */
+    static final int MIN_FRAME_BYTES = 9;
+    /** Smallest index row of one block (two varints) and of one entry (three varints and a CRC-32). */
+    static final int MIN_INDEX_BLOCK_BYTES = 2;
+    static final int MIN_INDEX_ENTRY_BYTES = 7;
+    /** System property holding the import bound of {@link #importMaxUncompressedBytes()}. */
+    public static final String IMPORT_MAX_BYTES_PROPERTY = "sparkdlc.slimeImportMaxBytes";
+    static final long IMPORT_MAX_BYTES_DEFAULT = 4L * 1024L * 1024L * 1024L;
     /** Compression window bound: one block of input, so memory stays proportional to 2 MiB. */
     static final int ZSTD_WINDOW_LOG = 21;
 
@@ -128,8 +154,14 @@ public final class SlimeTemplateStore {
     private final Path root;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
-    /** Serializes compression work so concurrent publishes cannot multiply heap pressure. */
-    private final Object compressionLock = new Object();
+    /**
+     * Serializes the publish-time verification, which holds one whole compressed container in heap,
+     * so concurrent publishes cannot stack two of them. Entries themselves are compressed as they
+     * arrive, each writer holding one block, and need no lock.
+     * 发布时的校验会把整个压缩容器读进堆，这把锁让并发发布不会同时叠两份。条目本身随到随压，每个写入器
+     * 只持有一个块，不需要锁。
+     */
+    private final Object verificationLock = new Object();
     /** Baselines keyed by mapId and revision, including old pinned versions; insertion-ordered for eviction. */
     private final LinkedHashMap<String, Baseline> baselines = new LinkedHashMap<>();
 
@@ -142,6 +174,27 @@ public final class SlimeTemplateStore {
     SlimeTemplateStore(Path root, Clock clock) {
         this.root = Objects.requireNonNull(root, "root");
         this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    private static final Map<Path, SlimeTemplateStore> SHARED = new ConcurrentHashMap<>();
+
+    /**
+     * The one store of {@code root} that everything running against the same save uses: the
+     * round flow, the editor, imports and source retirement. A store keeps up to
+     * {@link #BASELINE_PROTECTED} compressed templates resident, so a second store on the same
+     * root is a second copy of the same maps in memory and a second budget. Tests and one-off
+     * tools may still construct their own.
+     * {@code root} 对应的唯一仓库，同一存档上的所有功能共用：对局流程、编辑器、导入和源世界退役。每个仓库会常驻
+     * 最多 {@link #BASELINE_PROTECTED} 份压缩模板，同一根目录再开一个仓库就是同一批地图在内存里的第二份、
+     * 第二份预算。测试和一次性工具仍可自行构造。
+     */
+    public static SlimeTemplateStore shared(Path root) {
+        return SHARED.computeIfAbsent(root.toAbsolutePath().normalize(), SlimeTemplateStore::new);
+    }
+
+    /** Forgets the shared store of {@code root} when its server has stopped, releasing its resident templates. */
+    public static void releaseShared(Path root) {
+        SHARED.remove(root.toAbsolutePath().normalize());
     }
 
     // =============================================================================================
@@ -247,7 +300,18 @@ public final class SlimeTemplateStore {
      * @throws IOException if another writer for this map is open or the workspace cannot be set up
      */
     public Writer begin(String mapId) throws IOException {
-        return beginInternal(mapId, false);
+        return beginInternal(mapId, false, ZSTD_LEVEL);
+    }
+
+    /**
+     * Like {@link #begin(String)} for the first capture of a source world: the same container at
+     * {@link #CAPTURE_ZSTD_LEVEL}, so migrating a server's maps does not hold the template IO
+     * thread for minutes per map.
+     * 与 {@link #begin(String)} 相同，用于源世界的首次捕获：同一种容器，改用 {@link #CAPTURE_ZSTD_LEVEL}，
+     * 迁移服务器上的地图时不再让模板 IO 线程每张图卡上数分钟。
+     */
+    public Writer beginCapture(String mapId) throws IOException {
+        return beginInternal(mapId, false, CAPTURE_ZSTD_LEVEL);
     }
 
     /**
@@ -257,7 +321,7 @@ public final class SlimeTemplateStore {
      * {@link FileAlreadyExistsException} and never overwrites it.
      */
     public Writer beginNew(String mapId) throws IOException {
-        return beginInternal(mapId, true);
+        return beginInternal(mapId, true, ZSTD_LEVEL);
     }
 
     /**
@@ -303,13 +367,43 @@ public final class SlimeTemplateStore {
     }
 
     public static Archive openExternal(Path file) throws IOException {
+        Baseline baseline = parseExternal(file);
+        baseline.pins.incrementAndGet();
+        return new ArchiveImpl(baseline, null);
+    }
+
+    /**
+     * The most uncompressed bytes an external container may declare: {@value #IMPORT_MAX_BYTES_PROPERTY}
+     * (bytes), 4 GiB when unset. A few hundred bytes of zstd can declare a 2 MiB block of zeros, so
+     * without a bound a megabyte of input declares hundreds of gigabytes for the server to
+     * decompress, hash and recompress.
+     * 外部容器最多可声明的未压缩字节数：系统属性 {@value #IMPORT_MAX_BYTES_PROPERTY}（字节），未设置时为 4 GiB。
+     * 几百字节的 zstd 就能声明一个 2 MiB 的全零块，不设上限的话 1 MB 输入可声明数百 GB，要服务器解压、校验再重压。
+     */
+    public static long importMaxUncompressedBytes() {
+        long configured;
+        try {
+            configured = Long.getLong(IMPORT_MAX_BYTES_PROPERTY, IMPORT_MAX_BYTES_DEFAULT);
+        } catch (SecurityException denied) {
+            configured = IMPORT_MAX_BYTES_DEFAULT;
+        }
+        return configured <= 0 ? IMPORT_MAX_BYTES_DEFAULT : configured;
+    }
+
+    /** Parses one external container and applies the import size bound before anything is decompressed. */
+    private static Baseline parseExternal(Path file) throws IOException {
         Objects.requireNonNull(file, "file");
         if (!Files.isRegularFile(file)) {
             throw new NoSuchFileException("no template container: " + file);
         }
         Baseline baseline = Baseline.parse(readFileBytes(file), null);
-        baseline.pins.incrementAndGet();
-        return new ArchiveImpl(baseline, null);
+        long limit = importMaxUncompressedBytes();
+        if (baseline.uncompressedBytes > limit) {
+            throw new IOException("template input declares " + baseline.uncompressedBytes
+                    + " uncompressed bytes, over the import limit of " + limit + " bytes (raise -D"
+                    + IMPORT_MAX_BYTES_PROPERTY + " if this map really is that large)");
+        }
+        return baseline;
     }
 
     /**
@@ -325,14 +419,15 @@ public final class SlimeTemplateStore {
     public Published importExternal(Path source, String mapId) throws IOException {
         Objects.requireNonNull(source, "source");
         validateMapId(mapId);
-        try (Archive archive = openExternal(source)) {
-            try (Writer writer = beginInternal(mapId, true)) {
-                List<String> names = new ArrayList<>(archive.entries());
-                for (String name : names) {
-                    writer.put(name, archive.read(name));
-                }
-                return writer.publish();
+        // The input stays compressed in memory and is copied block by block: one decompressed
+        // block and one block being compressed at a time, whatever the entries' sizes.
+        // 输入保持压缩态留在内存，按块复制：任何时刻只有一个解压块和一个正在压缩的块，与条目大小无关。
+        Baseline external = parseExternal(source);
+        try (WriterImpl writer = beginInternal(mapId, true, ZSTD_LEVEL)) {
+            for (String name : external.entryNames) {
+                writer.putFrom(external, external.entries.get(name));
             }
+            return writer.publish();
         }
     }
 
@@ -469,6 +564,9 @@ public final class SlimeTemplateStore {
         // Every lock in the directory must be acquirable before a single temp file is touched.
         // Acquisition succeeds only when no writer — in this JVM or any other process — is live;
         // an orphaned lock file is abandoned state itself, so cleaning beside it is correct.
+        // The temp files are deleted while the locks are still held, so a writer that starts
+        // meanwhile for one of these maps cannot have created its file yet.
+        // 删除临时文件时仍持有这些锁，其间才启动的同图写入器还来不及创建自己的文件。
         List<FileLock> held = new ArrayList<>();
         List<FileChannel> channels = new ArrayList<>();
         try {
@@ -486,6 +584,13 @@ public final class SlimeTemplateStore {
                 }
                 held.add(lock);
             }
+            int removed = 0;
+            for (Path temp : temps) {
+                if (deleteQuietly(temp)) {
+                    removed++;
+                }
+            }
+            return removed;
         } finally {
             for (FileLock lock : held) {
                 releaseQuietly(lock);
@@ -494,13 +599,6 @@ public final class SlimeTemplateStore {
                 closeQuietly(channel);
             }
         }
-        int removed = 0;
-        for (Path temp : temps) {
-            if (deleteQuietly(temp)) {
-                removed++;
-            }
-        }
-        return removed;
     }
 
     // =============================================================================================
@@ -604,6 +702,12 @@ public final class SlimeTemplateStore {
      * Streaming writer for one new revision. Not thread-safe; callers write entries and then call
      * {@link #publish()} exactly once. Always use try-with-resources: closing without publishing
      * discards the writer's temporary file and leaves the previously published template intact.
+     *
+     * <p>Entries go to the writer's own temporary file as they arrive: {@link #put} compresses
+     * every full 2 MiB block and writes it out, so the writer holds one open block and the index
+     * rows (name, length, CRC-32, SHA-256), never the map.
+     * 条目一到就写进写入器自己的临时文件：{@link #put} 每攒满一个 2 MiB 块就压缩落盘，
+     * 写入器只持有一个未满的块和索引行（名字、长度、CRC-32、SHA-256），从不持有整张地图。
      */
     public interface Writer extends AutoCloseable {
         /**
@@ -611,16 +715,18 @@ public final class SlimeTemplateStore {
          * path ({@code region/0.0.nbt}, {@code entities/-1.3.nbt}, {@code data/idcounts.dat},
          * {@code metadata.nbt}); backslashes, {@code ..}, absolute or drive-qualified paths,
          * control characters and Windows-reserved segments are rejected, as are duplicates,
-         * entries over {@link SlimeTemplateStore#MAX_ENTRY_BYTES} and the reserved internal
-         * header name.
+         * entries over {@link SlimeTemplateStore#MAX_ENTRY_BYTES}, more than
+         * {@link SlimeTemplateStore#MAX_ENTRIES} entries and the reserved internal header name.
+         * The array is not retained: the caller may reuse or drop it as soon as this returns.
          */
         void put(String entry, byte[] nativeData) throws IOException;
 
         /**
          * Finishes, verifies and atomically publishes the revision. The finished container is
          * re-read and verified (structure, compression blocks and per-entry SHA-256) and fsynced
-         * before the atomic replace; if the filesystem cannot replace atomically, publishing
-         * fails explicitly without touching the existing template.
+         * before the atomic replace, and its directory is fsynced after it where the platform
+         * allows; if the filesystem cannot replace atomically, publishing fails explicitly
+         * without touching the existing template.
          */
         Published publish() throws IOException;
 
@@ -629,8 +735,9 @@ public final class SlimeTemplateStore {
         void close() throws IOException;
     }
 
-    private Writer beginInternal(String mapId, boolean refuseExisting) throws IOException {
+    private WriterImpl beginInternal(String mapId, boolean refuseExisting, int level) throws IOException {
         validateMapId(mapId);
+        requireZstd();
         Path target = containerPath(mapId, CONTAINER_SUFFIX);
         if (refuseExisting && Files.isRegularFile(target)) {
             throw new FileAlreadyExistsException("template already exists for map " + mapId);
@@ -657,7 +764,7 @@ public final class SlimeTemplateStore {
             throw new IOException("another writer is already open for map " + mapId);
         }
         try {
-            return new WriterImpl(mapId, target, lockChannel, lock, refuseExisting);
+            return new WriterImpl(mapId, target, lockChannel, lock, refuseExisting, level);
         } catch (IOException | RuntimeException e) {
             releaseQuietly(lock);
             closeQuietly(lockChannel);
@@ -672,33 +779,46 @@ public final class SlimeTemplateStore {
         private final FileChannel lockChannel;
         private final FileLock lock;
         private final boolean refuseExisting;
-        private final LinkedHashMap<String, byte[]> entries = new LinkedHashMap<>();
+        /** Names only, for the duplicate check: payloads are on disk as soon as their block fills. */
+        private final Set<String> names = new java.util.HashSet<>();
+        private final StreamingEncoder encoder;
 
+        private FileChannel channel;
         private boolean published;
         private boolean closed;
+        /** Set when the temporary file can no longer become a valid container. */
+        private boolean failed;
 
         WriterImpl(String mapId, Path target, FileChannel lockChannel, FileLock lock,
-                boolean refuseExisting) throws IOException {
+                boolean refuseExisting, int level) throws IOException {
             this.mapId = mapId;
             this.target = target;
             this.lockChannel = lockChannel;
             this.lock = lock;
             this.refuseExisting = refuseExisting;
             this.tempPath = target.getParent().resolve(".zwrite-" + randomToken(16) + ".tmp");
-            // Clean orphaned temp files of crashed writers while holding the map lock.
-            try (var stream = Files.list(target.getParent())) {
-                for (Path file : stream.toList()) {
-                    String name = file.getFileName().toString();
-                    if (name.startsWith(".zwrite-") && name.endsWith(".tmp") && !file.equals(tempPath)) {
-                        deleteQuietly(file);
-                    }
-                }
+            // The writer owns exactly this one file and never looks at another. Maps that share
+            // a folder (every map of one namespace does) hold different locks, so deleting other
+            // ".zwrite-*.tmp" files here removed the temp of a writer publishing beside this one.
+            // Leftovers of crashed writers are removed by cleanupAbandonedTemporaryFiles(), which
+            // proves by the locks that nobody is writing.
+            // 写入器只拥有这一个文件，绝不碰别的。同一目录下的地图（同命名空间的所有地图）各持各的锁，
+            // 在这里删别的 ".zwrite-*.tmp" 会删掉旁边正在发布的写入器的临时文件。崩溃留下的残留由
+            // cleanupAbandonedTemporaryFiles() 清理，它靠锁证明当时无人写入。
+            FileChannel opened = FileChannel.open(tempPath,
+                    StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            try {
+                this.encoder = new StreamingEncoder(opened, mapId, tempPath, null, level);
+            } catch (IOException | RuntimeException e) {
+                closeQuietly(opened);
+                deleteQuietly(tempPath);
+                throw e;
             }
+            this.channel = opened;
         }
 
-        @Override
-        public synchronized void put(String entry, byte[] nativeData) throws IOException {
-            Objects.requireNonNull(nativeData, "nativeData");
+        /** Every refusal that leaves the writer usable: nothing was written for {@code entry} yet. */
+        private void admit(String entry, long length) throws IOException {
             validateEntryName(entry);
             if (closed) {
                 throw new IOException("writer is closed");
@@ -706,15 +826,64 @@ public final class SlimeTemplateStore {
             if (published) {
                 throw new IOException("writer was already published");
             }
+            if (failed) {
+                throw new IOException("writer failed earlier and can no longer publish");
+            }
             if (HEADER_ENTRY.equals(entry)) {
                 throw new IOException("entry name is reserved for internal use: " + entry);
             }
-            if (entries.putIfAbsent(entry, nativeData) != null) {
+            if (names.contains(entry)) {
                 throw new IOException("duplicate entry: " + entry);
             }
-            if (nativeData.length > MAX_ENTRY_BYTES) {
-                throw new IOException("entry " + entry + " is " + nativeData.length
+            if (length > MAX_ENTRY_BYTES) {
+                throw new IOException("entry " + entry + " is " + length
                         + " bytes, over the " + MAX_ENTRY_BYTES + " byte limit");
+            }
+            if (names.size() >= MAX_ENTRIES) {
+                throw new IOException("template would hold more than " + MAX_ENTRIES + " entries");
+            }
+            names.add(entry);
+        }
+
+        @Override
+        public synchronized void put(String entry, byte[] nativeData) throws IOException {
+            Objects.requireNonNull(nativeData, "nativeData");
+            admit(entry, nativeData.length);
+            try {
+                encoder.begin(entry, nativeData.length);
+                encoder.write(nativeData, 0, nativeData.length);
+                encoder.end();
+            } catch (IOException | RuntimeException e) {
+                failed = true;
+                throw e;
+            }
+        }
+
+        /**
+         * Copies one entry of another container block by block, verifying its CRC-32 on the way:
+         * the entry is never assembled in memory.
+         * 按块从另一个容器复制一个条目，途中校验 CRC-32；条目从不在内存里拼成整块。
+         */
+        synchronized void putFrom(Baseline source, EntryMeta meta) throws IOException {
+            admit(meta.name, meta.uncLen);
+            try {
+                encoder.begin(meta.name, meta.uncLen);
+                for (int b = meta.startBlock; b <= meta.endBlock && meta.uncLen > 0; b++) {
+                    byte[] block = BlockCache.decompress(source.contentToken, b,
+                            source.compressedBlocks[b], source.blockUncLens[b]);
+                    int from = b == meta.startBlock ? (int) meta.startOff : 0;
+                    int to = b == meta.endBlock ? (int) meta.endOff : block.length;
+                    if (to < from) {
+                        throw new IOException("entry " + meta.name + " geometry mismatch while copying");
+                    }
+                    encoder.write(block, from, to - from);
+                }
+                if (encoder.end() != meta.crc) {
+                    throw new IOException("entry " + meta.name + " CRC-32 mismatch");
+                }
+            } catch (IOException | RuntimeException e) {
+                failed = true;
+                throw e;
             }
         }
 
@@ -726,55 +895,46 @@ public final class SlimeTemplateStore {
             if (published) {
                 throw new IOException("writer was already published");
             }
+            if (failed) {
+                throw new IOException("writer failed earlier and can no longer publish");
+            }
             Baseline verified;
-            synchronized (compressionLock) {
-                FileChannel channel = null;
-                StreamingEncoder encoder = null;
-                try {
-                    channel = FileChannel.open(tempPath,
-                            StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-                    encoder = new StreamingEncoder(channel, mapId, tempPath, null);
-                    for (Map.Entry<String, byte[]> e : entries.entrySet()) {
-                        encoder.put(e.getKey(), e.getValue());
-                    }
-                    encoder.finish();
-                    List<String> inputShas = encoder.entryShas();
-                    channel.force(true);
-                    channel.close();
-                    channel = null;
-                    entries.clear(); // release payload references before verification
+            try {
+                encoder.finish();
+                List<byte[]> inputShas = encoder.entryShas();
+                channel.force(true);
+                channel.close();
+                channel = null;
+                synchronized (verificationLock) {
                     verified = verifyArtifact(tempPath, inputShas);
-                } catch (IOException | RuntimeException e) {
-                    closeQuietly(channel);
-                    cleanup();
-                    throw e instanceof IOException ? (IOException) e : new IOException(e);
-                } finally {
-                    if (encoder != null) {
-                        encoder.closeZstd();
-                    }
                 }
+            } catch (IOException | RuntimeException e) {
+                failed = true;
+                cleanup();
+                throw e instanceof IOException ? (IOException) e : new IOException(e);
             }
             if (refuseExisting && Files.isRegularFile(target)) {
+                failed = true;
                 cleanup();
                 throw new FileAlreadyExistsException("template already exists for map " + mapId);
             }
-            boolean moved = false;
             try {
                 Files.move(tempPath, target,
                         StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                moved = true;
             } catch (AtomicMoveNotSupportedException notAtomic) {
+                failed = true;
                 cleanup();
                 throw new AtomicMoveNotSupportedException(tempPath.toString(), target.toString(),
                         "filesystem cannot publish templates atomically; refusing to risk a torn file");
             } catch (IOException e) {
+                failed = true;
                 cleanup();
                 throw e;
             }
-            if (!moved) {
-                cleanup();
-                throw new IOException("publish move did not complete");
-            }
+            // The rename is only durable once the directory entry is: without this a power loss
+            // shortly after publishing can bring back the previous template, or none.
+            // 重命名要等目录项落盘才算持久：否则刚发布完就断电，重启后可能还是旧模板，甚至没有模板。
+            forceDirectory(target.getParent());
             published = true;
             try {
                 retainBaseline(mapId, verified);
@@ -787,19 +947,23 @@ public final class SlimeTemplateStore {
 
         /** Idempotent teardown: drop the writer's own temp file, release the lock. */
         private void cleanup() {
+            encoder.closeZstd();
+            closeQuietly(channel);
+            channel = null;
             deleteQuietly(tempPath);
             releaseQuietly(lock);
             closeQuietly(lockChannel);
         }
 
         @Override
-        public void close() throws IOException {
-            synchronized (this) {
-                if (closed) {
-                    return;
-                }
-                closed = true;
+        public synchronized void close() throws IOException {
+            // Under the writer's monitor: the compression context is native memory and must not
+            // be freed while another thread is inside put.
+            // 持有写入器的监视器：压缩上下文是本地内存，不能在另一线程还在 put 时释放。
+            if (closed) {
+                return;
             }
+            closed = true;
             cleanup();
         }
     }
@@ -815,7 +979,7 @@ public final class SlimeTemplateStore {
      *
      * @return the verified baseline of the artifact
      */
-    private static Baseline verifyArtifact(Path temp, List<String> inputShas) throws IOException {
+    private static Baseline verifyArtifact(Path temp, List<byte[]> inputShas) throws IOException {
         Baseline verification = Baseline.parse(readFileBytes(temp), null);
         if (inputShas.size() != verification.entries.size()) {
             throw new IOException("artifact entry count " + verification.entries.size()
@@ -912,6 +1076,8 @@ public final class SlimeTemplateStore {
         final LinkedHashMap<String, EntryMeta> entries;
         final Set<String> entryNames;
         final long compressedBytes;
+        /** Sum of the declared block sizes: what reading every entry would decompress. */
+        final long uncompressedBytes;
         final AtomicInteger pins = new AtomicInteger();
 
         private Baseline(String revision, String contentToken, String mapId, byte[][] compressedBlocks,
@@ -928,6 +1094,11 @@ public final class SlimeTemplateStore {
                 total += block.length;
             }
             this.compressedBytes = total;
+            long plain = 0;
+            for (long length : blockUncLens) {
+                plain += length;
+            }
+            this.uncompressedBytes = plain;
         }
 
         /** Total compressed payload bytes: the dominant memory cost of this baseline. */
@@ -938,6 +1109,7 @@ public final class SlimeTemplateStore {
         /** Parses and structurally validates a full spkm v2 container held in memory.
          *  Superseded szst v1 containers and pre-v2 ZIP archives are rejected explicitly. */
         static Baseline parse(byte[] fileBytes, String expectedMapId) throws IOException {
+            requireZstd();
             if (isV1Magic(fileBytes)) {
                 throw new IOException("superseded szst v1 template containers are no longer readable"
                         + "; convert them offline before use");
@@ -976,6 +1148,19 @@ public final class SlimeTemplateStore {
             if (header.indexOffset + header.indexCompLen + TRAILER_BYTES != fileBytes.length) {
                 throw new IOException("container index geometry does not match the file size");
             }
+            // The index is allocated at its declared size, so that size must be one the declared
+            // counts can explain: two short strings, ten bytes a block and one row an entry
+            // (a name is at most 512 characters). A file with no entries cannot ask for 64 MiB.
+            // 索引按声明的大小分配，所以这个大小必须能由声明的计数解释：两个短字符串、每块 10 字节、
+            // 每个条目一行（名字最多 512 个字符）。没有条目的文件不能要求 64 MiB。
+            long indexCeiling = 32L + 2L * (5 + 4096) + 10L
+                    + 10L * header.blockCount + (19L + 4L * 512) * header.entryCount;
+            if (header.indexUncLen > indexCeiling
+                    || (long) header.blockCount * MIN_FRAME_BYTES > header.indexOffset - HEADER_BYTES) {
+                throw new IOException("container index declares " + header.indexUncLen + " bytes for "
+                        + header.blockCount + " blocks and " + header.entryCount
+                        + " entries, more than they can describe");
+            }
             byte[] indexBlob = decompressDirect(
                     java.util.Arrays.copyOfRange(fileBytes, (int) header.indexOffset,
                             (int) (header.indexOffset + header.indexCompLen)),
@@ -998,9 +1183,20 @@ public final class SlimeTemplateStore {
             if (sourceRevision.isEmpty()) {
                 sourceRevision = null;
             }
-            int blockCount = (int) reader.readVarint("blockCount");
-            if (blockCount != header.blockCount) {
+            long declaredBlocks = reader.readVarint("blockCount");
+            if (declaredBlocks != header.blockCount) {
                 throw new IOException("index block count does not match the header");
+            }
+            int blockCount = header.blockCount;
+            // Every count is checked against bytes the file really has before anything is sized
+            // by it: a block is at least one zstd frame in the payload and two varints in the
+            // index, so a 100-byte file cannot make the reader allocate tables for 16 million.
+            // 任何计数在用来分配之前都要和文件里真实存在的字节核对：一个块在负载区至少是一个 zstd 帧、
+            // 在索引里至少两个 varint，所以 100 字节的文件无法让读取方为 1600 万个块分配表。
+            if ((long) blockCount * MIN_FRAME_BYTES > header.indexOffset - HEADER_BYTES
+                    || (long) blockCount * MIN_INDEX_BLOCK_BYTES > reader.remaining()) {
+                throw new IOException("container declares " + blockCount
+                        + " blocks, more than its " + fileBytes.length + " bytes can hold");
             }
             long[] compLens = new long[blockCount];
             long[] uncLens = new long[blockCount];
@@ -1013,9 +1209,18 @@ public final class SlimeTemplateStore {
                 }
                 totalUnc += uncLens[i];
             }
-            int entryCount = (int) reader.readVarint("entryCount");
-            if (entryCount != header.entryCount) {
+            long declaredEntries = reader.readVarint("entryCount");
+            if (declaredEntries != header.entryCount) {
                 throw new IOException("index entry count does not match the header");
+            }
+            int entryCount = header.entryCount;
+            if (entryCount > MAX_ENTRIES) {
+                throw new IOException("container declares " + entryCount + " entries, over the limit of "
+                        + MAX_ENTRIES);
+            }
+            if ((long) entryCount * MIN_INDEX_ENTRY_BYTES > reader.remaining()) {
+                throw new IOException("container declares " + entryCount
+                        + " entries, more than its index of " + body.length + " bytes can hold");
             }
 
             // Slice the compressed blocks out of the container bytes using index geometry.
@@ -1038,6 +1243,12 @@ public final class SlimeTemplateStore {
             // varint lengths, fixed CRC-32. Positions derive from the dense stream order.
             LinkedHashMap<String, EntryMeta> entries = new LinkedHashMap<>();
             byte[] previousName = new byte[0];
+            // Entries are dense and in stream order, so the block of the next entry is never
+            // before the block of the previous one: one cursor replaces a scan of every block per
+            // entry, which let a crafted index cost entries x blocks comparisons.
+            // 条目按流顺序密排，下一个条目所在的块不会早于上一个：用一个游标代替"每个条目扫一遍所有块"，
+            // 后者能让精心构造的索引耗费 条目数 × 块数 次比较。
+            int cursorBlock = 0;
             long[] blockStart = new long[blockCount];
             {
                 long cursor = 0;
@@ -1080,8 +1291,14 @@ public final class SlimeTemplateStore {
                 if (endPos > totalUnc) {
                     throw new IOException("entry " + name + " extends past the uncompressed stream");
                 }
-                int startBlock = blockOfPosition(blockStart, uncLens, streamPos);
-                int endBlock = blockOfPosition(blockStart, uncLens, endPos - 1);
+                while (streamPos >= blockStart[cursorBlock] + uncLens[cursorBlock]) {
+                    cursorBlock++;
+                }
+                int startBlock = cursorBlock;
+                while (endPos - 1 >= blockStart[cursorBlock] + uncLens[cursorBlock]) {
+                    cursorBlock++;
+                }
+                int endBlock = cursorBlock;
                 long startOff = streamPos - blockStart[startBlock];
                 long endOff = endPos - blockStart[endBlock];
                 if (uncLen < BLOCK_TARGET_BYTES && startBlock != endBlock) {
@@ -1103,28 +1320,17 @@ public final class SlimeTemplateStore {
             return new Baseline(revision, contentToken, mapId, blocks, uncLens, entries);
         }
 
-        /** The block whose uncompressed coverage contains stream position {@code position}. */
-        private static int blockOfPosition(long[] blockStart, long[] uncLens, long position) {
-            for (int i = 0; i < blockStart.length; i++) {
-                if (position < blockStart[i] + uncLens[i]) {
-                    return i;
-                }
-            }
-            throw new IllegalStateException("stream position outside all blocks");
-        }
-
         /**
          * Publish-time losslessness proof: streams one entry out of the finished container and
          * compares its SHA-256 against {@code expectedSha256}, the digest of the exact input
          * bytes stashed while encoding. Used for v2 artifacts, whose index stores no per-entry
          * hash; the CRC-32 chain is checked alongside.
          */
-        void verifyEntrySha256(EntryMeta meta, String expectedSha256) throws IOException {
+        void verifyEntrySha256(EntryMeta meta, byte[] expectedSha256) throws IOException {
             verifyEntry(meta, Objects.requireNonNull(expectedSha256, "expectedSha256"));
         }
 
-        private void verifyEntry(EntryMeta meta, @org.jetbrains.annotations.Nullable String expectedSha256)
-                throws IOException {
+        private void verifyEntry(EntryMeta meta, byte[] expectedSha256) throws IOException {
             MessageDigest digest = sha256();
             CRC32 crc = new CRC32();
             if (meta.uncLen == 0) {
@@ -1143,7 +1349,7 @@ public final class SlimeTemplateStore {
             if (crc.getValue() != meta.crc) {
                 throw new IOException("entry " + meta.name + " CRC-32 mismatch");
             }
-            if (!hex(digest.digest()).equals(expectedSha256)) {
+            if (!MessageDigest.isEqual(digest.digest(), expectedSha256)) {
                 throw new IOException("entry " + meta.name + " SHA-256 mismatch");
             }
         }
@@ -1471,10 +1677,11 @@ public final class SlimeTemplateStore {
      * uncompressed stream itself stays dense: entry positions derive purely from insertion
      * order, which is why the index stores no geometry at all.
      *
-     * <p>Peak memory is one entry plus one compression block plus a compression context bounded
-     * by a 2 MiB window, independent of template size. The SHA-256 of every input entry is
-     * stashed in memory for the publish-time re-read comparison ({@link #entryShas()}); per-entry
-     * hashes never enter the file.
+     * <p>Peak memory is one compression block, one output frame and a compression context bounded
+     * by a 2 MiB window, independent of template and entry size: an entry is fed in pieces
+     * ({@link #begin}, {@link #write}, {@link #end}) and never held. The SHA-256 of every input
+     * entry is stashed in memory for the publish-time re-read comparison ({@link #entryShas()});
+     * per-entry hashes never enter the file.
      */
     private static final class StreamingEncoder {
         private final FileChannel channel;
@@ -1484,77 +1691,127 @@ public final class SlimeTemplateStore {
         private final com.github.luben.zstd.ZstdCompressCtx zstd;
         private final List<String> names = new ArrayList<>();
         private final List<long[]> entryStats = new ArrayList<>(); // [uncLen, crc]
-        private final List<String> shas = new ArrayList<>();
+        private final List<byte[]> shas = new ArrayList<>();
         private final List<long[]> blockSizes = new ArrayList<>(); // [compLen, uncLen]
 
-        private final ByteArrayOutputStream blockPlain = new ByteArrayOutputStream(BLOCK_TARGET_BYTES);
+        private final byte[] blockPlain = new byte[BLOCK_TARGET_BYTES];
+        private final byte[] frame = new byte[(int) com.github.luben.zstd.Zstd.compressBound(BLOCK_TARGET_BYTES)];
+        private int blockFill;
         private long written = HEADER_BYTES;
         private boolean finished;
         private boolean zstdClosed;
 
+        /** The entry being fed, or null between entries. */
+        private @org.jetbrains.annotations.Nullable String openName;
+        private long openLength;
+        private long openWritten;
+        private MessageDigest openSha;
+        private final CRC32 openCrc = new CRC32();
+
         StreamingEncoder(FileChannel channel, String mapId, Path path,
-                @org.jetbrains.annotations.Nullable String sourceRevision) throws IOException {
+                @org.jetbrains.annotations.Nullable String sourceRevision, int level) throws IOException {
             this.channel = channel;
             this.mapId = mapId;
             this.path = path;
             this.sourceRevision = sourceRevision;
-            channel.write(ByteBuffer.wrap(new byte[HEADER_BYTES]));
+            writeFully(ByteBuffer.wrap(new byte[HEADER_BYTES]));
             this.zstd = new com.github.luben.zstd.ZstdCompressCtx()
-                    .setLevel(ZSTD_LEVEL)
+                    .setLevel(level)
                     .setChecksum(true)
                     .setWindowLog(ZSTD_WINDOW_LOG);
         }
 
-        void put(String name, byte[] data) throws IOException {
+        /** Opens an entry of exactly {@code length} bytes; the length decides its block placement. */
+        void begin(String name, long length) throws IOException {
             if (finished) {
                 throw new IOException("encoder is closed");
             }
-            MessageDigest sha = sha256();
-            CRC32 crc = new CRC32();
-            sha.update(data);
-            crc.update(data);
-
-            int blockUnc = blockPlain.size();
-            if (data.length > 0 && data.length < BLOCK_TARGET_BYTES
-                    && blockUnc + data.length > BLOCK_TARGET_BYTES) {
+            if (openName != null) {
+                throw new IOException("entry " + openName + " is still open");
+            }
+            if (length > 0 && length < BLOCK_TARGET_BYTES && blockFill + length > BLOCK_TARGET_BYTES) {
                 // Small entries never straddle: close the open block and start a fresh one.
                 flushBlock();
             }
-            int offset = 0;
-            while (offset < data.length) {
-                int piece = (int) Math.min(data.length - offset, BLOCK_TARGET_BYTES - blockPlain.size());
-                blockPlain.write(data, offset, piece);
-                offset += piece;
-                if (blockPlain.size() == BLOCK_TARGET_BYTES) {
+            openName = name;
+            openLength = length;
+            openWritten = 0;
+            openSha = sha256();
+            openCrc.reset();
+        }
+
+        /** Feeds the next bytes of the open entry; every block that fills is compressed and written. */
+        void write(byte[] data, int offset, int length) throws IOException {
+            if (openName == null) {
+                throw new IOException("no entry is open");
+            }
+            if (openWritten + length > openLength) {
+                throw new IOException("entry " + openName + " is longer than the " + openLength
+                        + " bytes it declared");
+            }
+            openSha.update(data, offset, length);
+            openCrc.update(data, offset, length);
+            int done = 0;
+            while (done < length) {
+                int piece = Math.min(length - done, BLOCK_TARGET_BYTES - blockFill);
+                System.arraycopy(data, offset + done, blockPlain, blockFill, piece);
+                blockFill += piece;
+                done += piece;
+                if (blockFill == BLOCK_TARGET_BYTES) {
                     flushBlock();
                 }
             }
-            names.add(name);
-            entryStats.add(new long[]{data.length, crc.getValue()});
-            shas.add(hex(sha.digest()));
+            openWritten += length;
+        }
+
+        /** Closes the open entry and answers its CRC-32. */
+        long end() throws IOException {
+            if (openName == null) {
+                throw new IOException("no entry is open");
+            }
+            if (openWritten != openLength) {
+                throw new IOException("entry " + openName + " ended after " + openWritten
+                        + " of its " + openLength + " bytes");
+            }
+            long crc = openCrc.getValue();
+            names.add(openName);
+            entryStats.add(new long[]{openLength, crc});
+            shas.add(openSha.digest());
+            openName = null;
+            openSha = null;
+            return crc;
         }
 
         /** Compresses the open plaintext block in one shot and appends its frame to the file. */
         private void flushBlock() throws IOException {
-            int unc = blockPlain.size();
+            int unc = blockFill;
             if (unc == 0) {
                 return;
             }
-            byte[] frame = zstd.compress(blockPlain.toByteArray());
-            blockPlain.reset();
-            channel.write(ByteBuffer.wrap(frame));
-            written += frame.length;
-            blockSizes.add(new long[]{frame.length, unc});
+            int compressed = zstd.compressByteArray(frame, 0, frame.length, blockPlain, 0, unc);
+            blockFill = 0;
+            writeFully(ByteBuffer.wrap(frame, 0, compressed));
+            written += compressed;
+            blockSizes.add(new long[]{compressed, unc});
         }
 
-        /** SHA-256 hex of every input entry in insertion order, for publish-time verification. */
-        List<String> entryShas() {
+        private void writeFully(ByteBuffer buffer) throws IOException {
+            while (buffer.hasRemaining()) {
+                channel.write(buffer);
+            }
+        }
+
+        /** SHA-256 of every input entry in insertion order, for publish-time verification. */
+        List<byte[]> entryShas() {
             return shas;
         }
 
         void finish() throws IOException {
             if (finished) {
                 throw new IOException("encoder is closed");
+            }
+            if (openName != null) {
+                throw new IOException("entry " + openName + " is still open");
             }
             finished = true;
             try {
@@ -1590,8 +1847,12 @@ public final class SlimeTemplateStore {
                 System.arraycopy(body, 0, indexPlain, 32, body.length);
                 byte[] indexFrame = zstd.compress(indexPlain);
 
+                if (indexPlain.length > MAX_HEADER_BYTES) {
+                    throw new IOException("template index is " + indexPlain.length
+                            + " bytes, over the " + MAX_HEADER_BYTES + " byte limit a reader accepts");
+                }
                 long indexOffset = written;
-                channel.write(ByteBuffer.wrap(indexFrame));
+                writeFully(ByteBuffer.wrap(indexFrame));
 
                 ByteBuffer header = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN);
                 header.put(CONTAINER_MAGIC);
@@ -1604,13 +1865,17 @@ public final class SlimeTemplateStore {
                 header.putInt(blockSizes.size());
                 header.putInt(names.size());
                 header.flip();
-                channel.write(header, 0);
+                long headerAt = 0;
+                while (header.hasRemaining()) {
+                    headerAt += channel.write(header, headerAt);
+                }
 
                 // The whole-file SHA-256 covers the just-backfilled header plus payload plus
                 // index. It is only computable after the header is final, so the file is
                 // re-read once (hot cache, sequential) and the digest appended as the trailer.
                 byte[] hash = sha256OfFileBytes(path);
-                channel.write(ByteBuffer.wrap(hash));
+                channel.position(channel.size());
+                writeFully(ByteBuffer.wrap(hash));
             } finally {
                 closeZstd();
             }
@@ -1770,7 +2035,7 @@ public final class SlimeTemplateStore {
         long indexUncLen = header.getLong();
         int blockCount = header.getInt();
         int entryCount = header.getInt();
-        if (blockCount < 0 || blockCount > 16 * 1024 * 1024 || entryCount < 0 || entryCount > 16 * 1024 * 1024) {
+        if (blockCount < 0 || blockCount > 16 * 1024 * 1024 || entryCount < 0 || entryCount > MAX_ENTRIES) {
             throw new IOException("container declares impossible block/entry counts");
         }
         if (indexOffset < HEADER_BYTES || indexOffset + indexCompLen > fileBytes.length
@@ -1869,6 +2134,55 @@ public final class SlimeTemplateStore {
     // =============================================================================================
     // Small IO/crypto helpers
     // =============================================================================================
+
+    private static volatile boolean zstdLoaded;
+
+    /**
+     * The one place a failed load of the bundled zstd library is turned into an answer. zstd-jni
+     * unpacks its native library into the JVM's temporary folder and loads it from there; on a
+     * host whose temporary folder is mounted {@code noexec} (or is not writable) that fails with
+     * an {@link UnsatisfiedLinkError}, and every later zstd call fails with a bare
+     * {@link NoClassDefFoundError}. Both readers and writers come through here first, so the
+     * operator gets one message that says what to change instead of a stack trace from deep in a
+     * save.
+     * 捆绑的 zstd 库加载失败时，唯一把它变成明确答复的地方。zstd-jni 把本地库解包到 JVM 临时目录再加载；
+     * 临时目录以 {@code noexec} 挂载（或不可写）的主机上会抛 {@link UnsatisfiedLinkError}，之后每次 zstd
+     * 调用都只剩一个光秃秃的 {@link NoClassDefFoundError}。读和写都先经过这里，服主看到的是一条说明该改什么的
+     * 消息，而不是存档深处的堆栈。
+     */
+    static void requireZstd() throws IOException {
+        if (zstdLoaded) {
+            return;
+        }
+        try {
+            com.github.luben.zstd.util.Native.load();
+            zstdLoaded = true;
+        } catch (LinkageError failure) {
+            throw new IOException("The zstd native library bundled with SparkDLC could not be loaded,"
+                    + " so map templates cannot be read or written. It is unpacked into the Java"
+                    + " temporary folder, which must be writable and allow execution: start the"
+                    + " server with -DZstdTempFolder=<folder> (or -Djava.io.tmpdir=<folder>) naming"
+                    + " a folder that is not mounted noexec. Cause: " + failure, failure);
+        }
+    }
+
+    /**
+     * Fsyncs a directory so that a rename or a new file inside it survives a power loss. Best
+     * effort: Windows cannot open a directory for this and some filesystems refuse, and a rename
+     * that already happened must not be reported as failed because of it.
+     * 对目录执行 fsync，使其中的重命名或新文件在断电后仍然存在。尽力而为：Windows 无法为此打开目录，
+     * 个别文件系统也会拒绝，而已经完成的重命名不能因此被报告为失败。
+     */
+    public static void forceDirectory(Path directory) {
+        if (directory == null) {
+            return;
+        }
+        try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ)) {
+            channel.force(true);
+        } catch (IOException | RuntimeException unsupported) {
+            // best effort / 尽力而为
+        }
+    }
 
     private static byte[] readFileBytes(Path file) throws IOException {
         long size = Files.size(file);

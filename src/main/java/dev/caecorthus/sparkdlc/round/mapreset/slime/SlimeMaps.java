@@ -96,7 +96,7 @@ public final class SlimeMaps {
         if (owner == server) return;
         owner = server;
         stopping = false;
-        SlimeTemplateStore targetStore = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore targetStore = SlimeTemplateStore.shared(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
         store = targetStore;
         io = Executors.newSingleThreadExecutor(task -> {
             Thread thread = new Thread(task, "SparkDLC Slime templates");
@@ -769,6 +769,7 @@ public final class SlimeMaps {
             // request stays queued and simply runs once the maintenance lock releases.
             return;
         }
+        SlimeMapSnapshot.Capture taken = null;
         try {
             // The first capture is the one remaining flow that genuinely needs the live source
             // world: it reads the Anvil terrain. Everything else in this pipeline works from the
@@ -803,17 +804,15 @@ public final class SlimeMaps {
             NbtCompound legacy = LegacyMapMigration.probe(sourceWorld);
             boolean derived = LegacyMapMigration.migrate(legacy, point -> LegacyMapMigration.standable(sourceWorld, point));
             SlimeMapSnapshot.Capture capture = SlimeMapSnapshot.capture(sourceWorld);
-            try {
-                if (derived) {
-                    LegacyMapMigration.adoptSpawn(capture.metadata(), legacy);
-                    SparkDLC.LOGGER.info("Legacy map {} has no rooms: its match spawn was derived from its ready area and play-area offset",
-                            id(slot.key));
-                }
-                slot.capturedProblems = LegacyMapMigration.problems(capture.metadata());
-            } catch (RuntimeException error) {
-                capture.close();
-                throw error;
+            // From here the capture holds the source world's snapshot lock: any failure below closes it in the catch.
+            // 从这里起捕获持有源世界的快照锁：下方任何失败都会在 catch 中把它关闭。
+            taken = capture;
+            if (derived) {
+                LegacyMapMigration.adoptSpawn(capture.metadata(), legacy);
+                SparkDLC.LOGGER.info("Legacy map {} has no rooms: its match spawn was derived from its ready area and play-area offset",
+                        id(slot.key));
             }
+            slot.capturedProblems = LegacyMapMigration.problems(capture.metadata());
             slot.saveRequested = false;
             if (slot.runtime == null || slot.runtime.frozen()) slot.phase = Phase.IMPORTING;
             SlimeTemplateStore targetStore = store;
@@ -825,6 +824,10 @@ public final class SlimeMaps {
             saving = new SaveWork(slot, capture, result);
         } catch (IOException | RuntimeException | LinkageError error) {
             // LinkageError for the same reason as in finishPrepare. / LinkageError 的原因与 finishPrepare 相同。
+            // A capture that was taken but never handed to the IO thread (the executor refused it, or the legacy
+            // migration threw) still holds the source world's snapshot lock; close() is idempotent.
+            // 已取得但没能交给 IO 线程的捕获（执行器拒收，或旧地图迁移抛出异常）仍持有源世界的快照锁；close() 可重复调用。
+            if (taken != null) taken.close();
             slot.saveRequested = false;
             if (slot.sourceReset != null) slot.sourceReset.release();
             slot.sourceReset = null;

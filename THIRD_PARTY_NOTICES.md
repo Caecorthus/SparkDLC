@@ -454,3 +454,18 @@ They are copied verbatim from [XruiDD/NoellesRoles](https://github.com/XruiDD/No
 `LICENSE.txt` is kept beside them and packaged in the same archive under `licenses/noellesroles/`.
 
 Wathe's source is All Rights Reserved and is not included.
+
+## zstd-jni and Zstandard (map template compression)
+
+The mod jar bundles the unmodified library `com.github.luben:zstd-jni:1.5.7-28`
+([luben/zstd-jni](https://github.com/luben/zstd-jni)) at `META-INF/jars/zstd-jni-1.5.7-28.jar`. Map
+templates (`.sparkmap` files) are compressed and read with it. No source code of either project below
+was copied into SparkDLC.
+
+- zstd-jni, the Java binding, is Copyright (c) 2015-present, Luben Karavelov, under the BSD 2-Clause
+  License. A copy of that license is included at `licenses/zstd-jni-BSD-2-Clause.txt`.
+- The bundled jar carries native builds of [Zstandard](https://github.com/facebook/zstd) 1.5.7, which is
+  Copyright (c) Meta Platforms, Inc. and affiliates, used here under its BSD 3-Clause License. A copy of
+  that license is included at `licenses/Zstandard-BSD-3-Clause.txt`.
+
+Both license texts are packaged in the mod jar and the sources jar under `META-INF/licenses/`.

@@ -281,6 +281,9 @@ public final class MapEditScreen extends Screen {
     private final List<Row> dialogRows = new ArrayList<>();
     private @Nullable Input retireInput;
     private List<Identifier> retirementTargets = List.of();
+    // Set while the dialog asks for the confirmation of a source that changed after its template was captured.
+    // 弹层在为"模板捕获后有改动的源世界"索要确认语时非空。
+    private @Nullable String retirementAcknowledgement;
     private boolean maintenanceCompletedExpanded, maintenanceLegacyExpanded = true;
     // The library search box shares the input surface: it rides the overlay's fractional entrance like
     // every other field. / 图库搜索框共用输入表面：与其他输入框一样随覆盖层小数入场移动。
@@ -1457,14 +1460,29 @@ public final class MapEditScreen extends Screen {
                 y = overlayParagraph(y, tr("maintenance.scan_counts", scan.getInt("scanned"), scan.getInt("imported"),
                         scan.getInt("failed"), scan.getInt("queued")), MUTED);
             }
+            // Whether the source files are still what the template was captured from. / 源文件是否仍是模板取材时的样子。
+            String sourceCheck = info.getString("sourceCheck");
+            if (sourceCheck.equals("changed")) y = overlayParagraph(y, tr("maintenance.source_changed", info.getInt("sourceFiles")), ERROR);
+            else if (sourceCheck.equals("unverifiable")) y = overlayParagraph(y, tr("maintenance.source_unverifiable", info.getInt("sourceFiles")), ERROR);
             NbtList reasons = info.getList("reasons", NbtElement.STRING_TYPE);
-            for (int i = 0; i < reasons.size(); i++)
-                if (!reasons.getString(i).startsWith("already_retired:")) y = overlayParagraph(y, maintenanceReason(reasons.getString(i)), MUTED);
+            for (int i = 0; i < reasons.size(); i++) {
+                String reason = reasons.getString(i);
+                // The two source findings are already stated above with their file count. / 这两条已在上方带文件数说明。
+                if (reason.startsWith("already_retired:") || reason.startsWith("source_changed:") || reason.startsWith("source_unverifiable:")) continue;
+                y = overlayParagraph(y, maintenanceReason(reason), MUTED);
+            }
         }
         y += 4;
         if (!busy) {
             if (MapEditClientState.maintenanceSource(target) != null) {
                 overlayRow(y, tr("maintenance.inspect"), "maintenanceInspect"); y += ROW_H;
+            }
+            // The plain confirmation cannot delete a changed or uncheckable source; this row asks for the other one.
+            // 纯确认语删不掉有改动或无法核对的源世界；这一行索要另一种确认语。
+            if (info != null && info.contains("sourceConfirmation", NbtElement.STRING_TYPE) && MapEditClientState.sourceSelectable(target)) {
+                overlayRow(y, tr(info.getString("sourceCheck").equals("changed") ? "maintenance.retire_changed" : "maintenance.retire_unverified",
+                        info.getInt("sourceFiles")), "maintenanceRetireAcknowledged");
+                y += ROW_H;
             }
             if (!selected.isEmpty() || MapEditClientState.sourceSelectable(target)) {
                 overlayRow(y, selected.isEmpty() ? tr("maintenance.retire") : tr("maintenance.retire_selected", selected.size()), "maintenanceRetire");
@@ -1517,7 +1535,8 @@ public final class MapEditScreen extends Screen {
         String code = reason.contains(":") ? reason.substring(0, reason.indexOf(':')) : reason;
         return switch (code) {
             case "vanilla_dimension", "players_in_source", "template_capture_in_flight", "publish_in_flight",
-                    "import_in_pipeline", "snapshot_in_flight", "template_missing", "retirement_in_flight" -> tr("maintenance.reason." + code);
+                    "import_in_pipeline", "snapshot_in_flight", "template_missing", "retirement_in_flight",
+                    "source_changed", "source_unverifiable", "source_verified" -> tr("maintenance.reason." + code);
             default -> Text.literal(reason);
         };
     }
@@ -2060,7 +2079,8 @@ public final class MapEditScreen extends Screen {
         boolean primary = "publish".equals(row.action());
         boolean soft = "save".equals(row.action());
         boolean danger = row.action().equals("removeSpawn") || row.action().startsWith("removeRoom:")
-                || row.action().equals("removeSelectedPoint") || row.action().equals("maintenanceRetire");
+                || row.action().equals("removeSelectedPoint") || row.action().equals("maintenanceRetire")
+                || row.action().equals("maintenanceRetireAcknowledged");
         boolean moduleAction = rows.contains(row) && row.inline() == null;
         // The state pill: the one text-only slot of the capsule, in idle or clickable form. Its ink is
         // the severity of the state it summarizes, computed by the toolbar builder — never reparsed
@@ -2589,14 +2609,26 @@ public final class MapEditScreen extends Screen {
         retireInput.visible = true;
     }
 
+    /** The differently worded confirmation for a source that changed after capture: it names the file count. / 源世界在捕获后有改动时措辞不同、写明文件数的确认。 */
+    private void confirmAcknowledgedRetirement() {
+        NbtCompound info = MapEditClientState.maintenanceInfo();
+        if (info == null || !info.contains("sourceConfirmation", NbtElement.STRING_TYPE) || MapEditClientState.maintenanceBusy()) return;
+        retirementTargets = List.of(MapEditClientState.maintenanceMap());
+        retirementAcknowledgement = info.getString("sourceConfirmation");
+        confirm(tr(info.getString("sourceCheck").equals("changed") ? "maintenance.retire_changed_confirm" : "maintenance.retire_unverified_confirm",
+                retirementTargets.getFirst().toString(), info.getInt("sourceFiles"), retirementAcknowledgement), () -> { }, 4);
+    }
+
     private void confirmRetirement(List<Identifier> targets) {
         if (targets.isEmpty() || MapEditClientState.maintenanceBusy()) return;
         retirementTargets = List.copyOf(targets);
+        retirementAcknowledgement = null;
         confirm(retirementTargets.size() == 1 ? tr("maintenance.retire_confirm", retirementWord())
                 : tr("maintenance.retire_batch_confirm", retirementTargets.size(), retirementWord()), () -> { }, 4);
     }
 
     private String retirementWord() {
+        if (retirementAcknowledgement != null) return retirementAcknowledgement;
         return retirementTargets.size() == 1 ? retirementTargets.getFirst().toString() : Integer.toString(retirementTargets.size());
     }
 
@@ -2818,7 +2850,7 @@ public final class MapEditScreen extends Screen {
             case "dialog:confirm" -> {
                 if (confirmationKind == 4) {
                     if (!retireWordMatches()) return;
-                    MapEditClientState.startRetirementBatch(retirementTargets);
+                    MapEditClientState.startRetirementBatch(retirementTargets, retirementAcknowledgement);
                     cancelConfirmation();
                     return;
                 }
@@ -3067,6 +3099,7 @@ public final class MapEditScreen extends Screen {
                 var selected = MapEditClientState.retirementSelection();
                 confirmRetirement(selected.isEmpty() ? List.of(MapEditClientState.maintenanceMap()) : selected);
             }
+            case "maintenanceRetireAcknowledged" -> confirmAcknowledgedRetirement();
             case "maintenanceRetry" -> confirmRetirement(MapEditClientState.retirementBatch().failedTargets().stream()
                     .filter(MapEditClientState::sourceSelectable).toList());
             case "maintenanceRefreshSources" -> { MapEditClientState.requestMaintenanceCatalog(); rebuildPreservingInputs(); }

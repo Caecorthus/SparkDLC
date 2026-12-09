@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeImportLayout;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeSourceManifest;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import java.nio.file.Files;
@@ -216,8 +217,68 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
         }
     }
 
+    /**
+     * Records the payload on disk as what the template was captured from, the way a real capture
+     * does it: one row per source file (size, SHA-256, content digest) in the template's
+     * {@code source-manifest.nbt}. A template input carries no such record by itself, and a source
+     * nobody can compare is deleted only under its own confirmation phrase; the fixtures that
+     * retire with the plain map id are the ones whose source is provably what was captured.
+     * 把磁盘上的载荷登记为模板取材时的状态，做法与真实捕获相同：模板的 {@code source-manifest.nbt} 里每个源文件一行
+     * （大小、SHA-256、内容摘要）。模板输入自身不带这份记录，而无从比对的源只能凭专用确认语删除；
+     * 用纯地图 id 退役的那些 fixture，其源必须可证明就是被捕获的内容。
+     */
+    private static void recordCapturedSource(MinecraftServer server, Identifier map) throws Exception {
+        Path dir = worldDir(server, map);
+        SlimeSourceManifest.Builder manifest = new SlimeSourceManifest.Builder();
+        java.util.List<Path> files;
+        try (var walk = Files.walk(dir)) {
+            files = walk.filter(path -> Files.isRegularFile(path)).sorted().toList();
+        }
+        for (Path file : files) {
+            String relative = dir.relativize(file).toString().replace(java.io.File.separatorChar, '/');
+            byte[] bytes = Files.readAllBytes(file);
+            if (relative.startsWith("data/")) {
+                SlimeSourceManifest.addDataFile(manifest, relative, bytes);
+            } else {
+                manifest.file(relative, bytes.length,
+                        java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)),
+                        relative.endsWith(".mca") ? SlimeSourceManifest.regionContent(file) : null);
+            }
+        }
+        SlimeTemplateStore store = SlimeTemplateStore.shared(
+                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        java.util.Map<String, byte[]> entries = new java.util.LinkedHashMap<>();
+        try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
+            for (String entry : archive.entries()) {
+                entries.put(entry, archive.read(entry));
+            }
+        }
+        entries.put(SlimeSourceManifest.ENTRY, manifest.encode(map.toString()));
+        try (SlimeTemplateStore.Writer writer = store.begin(map.toString())) {
+            for (var entry : entries.entrySet()) {
+                writer.put(entry.getKey(), entry.getValue());
+            }
+            writer.publish();
+        }
+    }
+
+    /** Rewrites one chunk record of the source payload through the native Anvil writer. */
+    private static void writeSourceChunk(Identifier map, Path dir, ChunkPos position, NbtCompound tag) throws Exception {
+        try (var storage = SlimeRegionStorageInvoker.sparkdlc$open(
+                new StorageKey("gametest", RegistryKey.of(RegistryKeys.WORLD, map), "region"),
+                dir.resolve("region"), false)) {
+            ((SlimeRegionStorageInvoker) (Object) storage).sparkdlc$write(position, tag);
+        }
+    }
+
     /** Hot-imports one unique map end to end, then hands off to the test body. */
     private static void withImportedMap(TestContext context, String leaf, boolean skipSpawnChunk,
+                                        java.util.function.BiConsumer<MinecraftServer, Identifier> body) {
+        withImportedMap(context, leaf, skipSpawnChunk, true, body);
+    }
+
+    /** {@code recordSource} false leaves the template without a source record, as old templates are. */
+    private static void withImportedMap(TestContext context, String leaf, boolean skipSpawnChunk, boolean recordSource,
                                         java.util.function.BiConsumer<MinecraftServer, Identifier> body) {
         MinecraftServer server = context.getWorld().getServer();
         Identifier map = Identifier.of("wathe", leaf);
@@ -242,6 +303,9 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
                     // The probe-failure fixture still needs a payload directory to retire, but
                     // the same incomplete coverage the template carries.
                     materializeLegacyPayload(server, map);
+                }
+                if (recordSource) {
+                    recordCapturedSource(server, map);
                 }
             } catch (Throwable failure) {
                 crash(context, failure);
@@ -1020,5 +1084,225 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
                 crash(context, failure);
             }
         }));
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Source comparison: a source edited after the capture, or one nobody can compare, is deleted
+    // only under a confirmation that names the number of files
+    // ---------------------------------------------------------------------------------------------
+
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT, batchId = "slime-retirement-source-changed")
+    public void sourceEditedAfterCaptureIsFlaggedAndNeedsItsOwnConfirmation(TestContext context) {
+        context.runAtTick(2, () -> withImportedMap(context, "srcedit_" + RUN, false, (server, map) -> {
+            Path dir = worldDir(server, map);
+            Path regionFile = dir.resolve("region").resolve("r.0.0.mca");
+            awaitInspection(context, SourceMapRetirement.inspect(server, map), 0, clean -> {
+                try {
+                    context.assertTrue(clean.source() != null
+                                    && clean.source().state() == SlimeSourceManifest.State.VERIFIED && clean.source().files() == 0,
+                            "an untouched source verifies against the capture record: " + clean.source());
+                    context.assertTrue(clean.requiredConfirmation().equals(map.toString()),
+                            "a verified source retires with the plain map id, got " + clean.requiredConfirmation());
+                    context.assertTrue(clean.notes().stream().anyMatch(note -> note.startsWith("source_verified:")),
+                            "the inspection says the source was compared: " + clean.notes());
+                    // Rewriting a chunk with the content it already has moves sectors and stamps a
+                    // new header time, as every save of a loaded world does. That is no edit.
+                    writeSourceChunk(map, dir, new ChunkPos(1, 1), chunkTag(1, 1));
+                    awaitInspection(context, SourceMapRetirement.inspect(server, map), 0, resaved -> {
+                        try {
+                            context.assertTrue(resaved.source() != null
+                                            && resaved.source().state() == SlimeSourceManifest.State.VERIFIED,
+                                    "a re-save without a content change is not reported as drift: " + resaved.notes());
+                            NbtCompound edited = chunkTag(1, 1);
+                            edited.putString("BuiltAfterCapture", "a wall nobody published");
+                            writeSourceChunk(map, dir, new ChunkPos(1, 1), edited);
+                            awaitInspection(context, SourceMapRetirement.inspect(server, map), 0,
+                                    drifted -> changedSourcePhase(context, server, map, regionFile, drifted));
+                        } catch (Throwable failure) {
+                            crash(context, failure);
+                        }
+                    });
+                } catch (Throwable failure) {
+                    crash(context, failure);
+                }
+            });
+        }));
+    }
+
+    private static void changedSourcePhase(TestContext context, MinecraftServer server, Identifier map,
+                                           Path regionFile, SourceMapRetirement.Inspection drifted) {
+        context.assertTrue(drifted.source() != null && drifted.source().state() == SlimeSourceManifest.State.CHANGED,
+                "a chunk edited after the capture is reported as a changed source: " + drifted.notes());
+        context.assertTrue(drifted.source().files() == 1
+                        && drifted.source().examples().equals(java.util.List.of("region/r.0.0.mca")),
+                "exactly the edited region file is counted and named: " + drifted.source());
+        String phrase = map + " changed=1";
+        context.assertTrue(drifted.requiredConfirmation().equals(phrase),
+                "the required confirmation names the number of changed files, got " + drifted.requiredConfirmation());
+        context.assertTrue(drifted.notes().stream().anyMatch(note -> note.startsWith("source_changed:")),
+                "the inspection surfaces the drift: " + drifted.notes());
+        awaitInspection(context, SourceMapRetirement.schedule(server, map, map.toString()), 0, plain -> {
+            try {
+                context.assertTrue(plain.blocking().stream().anyMatch(reason -> reason.startsWith("source_changed:")),
+                        "the plain map id does not delete a changed source: " + plain.blocking());
+                context.assertTrue(SourceMapRetirement.jobs(server).stream().noneMatch(job -> job.map().equals(map)),
+                        "a refused confirmation persists no job");
+                awaitInspection(context, SourceMapRetirement.retireNow(server, map, map + " changed=2"), 0, wrongCount -> {
+                    try {
+                        context.assertTrue(wrongCount.blocking().stream().anyMatch(reason -> reason.startsWith("source_changed:"))
+                                        && !wrongCount.alreadyRetired(),
+                                "a confirmation naming another count is refused: " + wrongCount.blocking());
+                        awaitInspection(context, SourceMapRetirement.retireNow(server, map, map + " unverified=1"), 0, wrongWord -> {
+                            try {
+                                context.assertTrue(!wrongWord.blocking().isEmpty() && !wrongWord.alreadyRetired(),
+                                        "the wording for an uncomparable source does not delete a changed one");
+                                context.assertTrue(Files.isRegularFile(regionFile) && !SourceMapRetirement.isRetired(server, map),
+                                        "every refusal leaves the changed source on disk");
+                                awaitInspection(context, SourceMapRetirement.retireNow(server, map, phrase), 0, done -> {
+                                    try {
+                                        context.assertTrue(done.failure() == null && done.blocking().isEmpty() && done.alreadyRetired(),
+                                                "the exact phrase deletes the changed source: " + done.failure() + " " + done.blocking());
+                                        context.assertFalse(Files.exists(regionFile), "the acknowledged file is deleted");
+                                        context.assertTrue(SourceMapRetirement.isRetired(server, map), "the source reads as retired");
+                                        context.complete();
+                                    } catch (Throwable failure) {
+                                        crash(context, failure);
+                                    }
+                                });
+                            } catch (Throwable failure) {
+                                crash(context, failure);
+                            }
+                        });
+                    } catch (Throwable failure) {
+                        crash(context, failure);
+                    }
+                });
+            } catch (Throwable failure) {
+                crash(context, failure);
+            }
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT, batchId = "slime-retirement-source-unverifiable")
+    public void templateWithoutSourceRecordIsUnverifiableAndNeedsItsOwnConfirmation(TestContext context) {
+        context.runAtTick(2, () -> withImportedMap(context, "norecord_" + RUN, false, false, (server, map) -> {
+            Path regionFile = worldDir(server, map).resolve("region").resolve("r.0.0.mca");
+            awaitInspection(context, SourceMapRetirement.inspect(server, map), 0, inspection -> {
+                try {
+                    context.assertTrue(inspection.templateVerified() && inspection.blocking().isEmpty(),
+                            "the template itself is sound: " + inspection.failure() + " " + inspection.blocking());
+                    context.assertTrue(inspection.source() != null
+                                    && inspection.source().state() == SlimeSourceManifest.State.UNVERIFIABLE,
+                            "a template without a capture record cannot vouch for its source: " + inspection.source());
+                    context.assertTrue(inspection.deletableFiles() >= 2
+                                    && inspection.source().files() == inspection.deletableFiles(),
+                            "every file that would be deleted counts as unchecked: " + inspection.source().files()
+                                    + " of " + inspection.deletableFiles());
+                    String phrase = map + " unverified=" + inspection.deletableFiles();
+                    context.assertTrue(inspection.requiredConfirmation().equals(phrase),
+                            "the required confirmation names the unchecked files, got " + inspection.requiredConfirmation());
+                    context.assertTrue(inspection.notes().stream().anyMatch(note -> note.startsWith("source_unverifiable:")),
+                            "the inspection says the source cannot be compared: " + inspection.notes());
+                    awaitInspection(context, SourceMapRetirement.retireNow(server, map, map.toString()), 0, plain -> {
+                        try {
+                            context.assertTrue(plain.blocking().stream().anyMatch(reason -> reason.startsWith("source_unverifiable:"))
+                                            && !plain.alreadyRetired(),
+                                    "the plain map id does not delete an uncomparable source: " + plain.blocking());
+                            context.assertTrue(Files.isRegularFile(regionFile) && !SourceMapRetirement.isRetired(server, map),
+                                    "the refusal leaves the source on disk");
+                            awaitInspection(context, SourceMapRetirement.schedule(server, map, phrase), 0, scheduled -> {
+                                try {
+                                    context.assertTrue(scheduled.failure() == null && scheduled.blocking().isEmpty(),
+                                            "the exact phrase schedules the deletion: " + scheduled.failure() + " " + scheduled.blocking());
+                                    context.assertTrue(Files.isRegularFile(regionFile), "scheduling deletes nothing online");
+                                    SourceMapRetirement.executePendingPostShutdown(server);
+                                    context.assertFalse(Files.exists(regionFile), "the acknowledged source is reclaimed at the safe point");
+                                    context.assertTrue(SourceMapRetirement.isRetired(server, map), "the source reads as retired");
+                                    context.complete();
+                                } catch (Throwable failure) {
+                                    crash(context, failure);
+                                }
+                            });
+                        } catch (Throwable failure) {
+                            crash(context, failure);
+                        }
+                    });
+                } catch (Throwable failure) {
+                    crash(context, failure);
+                }
+            });
+        }));
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // An unreadable job list is kept, never overwritten, and stops re-captures until it is settled
+    // ---------------------------------------------------------------------------------------------
+
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT, batchId = "slime-retirement-registry-unreadable")
+    public void unreadableRegistryIsKeptAsideAndForbidsRecapture(TestContext context) {
+        context.runAtTick(2, () -> withImportedMap(context, "regbad_" + RUN, false, (server, map) -> {
+            Path file = server.getSavePath(WorldSavePath.ROOT).resolve(SourceMapRetirement.REGISTRY_FILE);
+            byte[] original = null;
+            try {
+                // The job list is server-wide: this test puts the real one back when it is done.
+                SourceMapRetirement.jobs(server);
+                original = Files.isRegularFile(file) ? Files.readAllBytes(file) : null;
+                context.assertTrue(!SourceMapRetirement.captureForbidden(server, map),
+                        "a templated map with a readable job list may be captured");
+                byte[] first = "this is not a job list".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                Files.createDirectories(file.getParent());
+                Files.write(file, first);
+                SourceMapRetirement.resetForTests();
+                context.assertTrue(SourceMapRetirement.jobs(server).isEmpty(), "nothing can be read from the damaged list");
+                java.util.List<Path> aside = unreadableRegistries(file);
+                context.assertTrue(aside.size() == 1 && java.util.Arrays.equals(first, Files.readAllBytes(aside.get(0))),
+                        "the unreadable list is kept under another name with its bytes intact: " + aside);
+                context.assertFalse(Files.exists(file), "the unreadable list no longer sits where a new one is written");
+                context.assertTrue(SourceMapRetirement.captureForbidden(server, map),
+                        "with the job list unknown, a map that has a template is not re-captured");
+                context.assertTrue(!SourceMapRetirement.captureForbidden(server, Identifier.of("wathe", "never-templated-" + RUN)),
+                        "a map without a template has nothing to lose and is still captured");
+                // A second damaged list (the next start) takes a name of its own.
+                byte[] second = "damaged again".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                Files.write(file, second);
+                SourceMapRetirement.resetForTests();
+                SourceMapRetirement.jobs(server);
+                java.util.List<Path> both = unreadableRegistries(file);
+                context.assertTrue(both.size() == 2 && Files.isRegularFile(aside.get(0))
+                                && java.util.Arrays.equals(first, Files.readAllBytes(aside.get(0))),
+                        "an earlier unreadable list is never overwritten: " + both);
+                context.assertTrue(both.stream().anyMatch(path -> {
+                    try { return java.util.Arrays.equals(second, Files.readAllBytes(path)); }
+                    catch (java.io.IOException unreadable) { return false; }
+                }), "the second unreadable list is kept as well");
+                // A restart alone settles nothing: the files are still there.
+                SourceMapRetirement.resetForTests();
+                context.assertTrue(SourceMapRetirement.captureForbidden(server, map),
+                        "the refusal lasts until the operator has dealt with the unreadable lists");
+                for (Path path : both) Files.delete(path);
+                SourceMapRetirement.resetForTests();
+                context.assertTrue(!SourceMapRetirement.captureForbidden(server, map),
+                        "once the operator removed them, captures are allowed again");
+                context.complete();
+            } catch (Throwable failure) {
+                crash(context, failure);
+            } finally {
+                try {
+                    for (Path path : unreadableRegistries(file)) Files.deleteIfExists(path);
+                    if (original != null) Files.write(file, original);
+                    else Files.deleteIfExists(file);
+                } catch (java.io.IOException cleanup) {
+                    // the next assertion of any test reading the list reports it
+                }
+                SourceMapRetirement.resetForTests();
+            }
+        }));
+    }
+
+    private static java.util.List<Path> unreadableRegistries(Path file) throws java.io.IOException {
+        String prefix = file.getFileName() + ".unreadable-";
+        try (var siblings = Files.list(file.getParent())) {
+            return siblings.filter(path -> path.getFileName().toString().startsWith(prefix)).sorted().toList();
+        }
     }
 }

@@ -775,7 +775,11 @@ def distributionNotices = [
         "META-INF/LICENSE_SPARKDLC",
         "META-INF/LICENSE-TEXTURES_SPARKDLC.md",
         "META-INF/THIRD_PARTY_NOTICES.md",
-        "META-INF/licenses/WATHE_EXTENDED_GPL-3.0.txt"
+        "META-INF/licenses/WATHE_EXTENDED_GPL-3.0.txt",
+        // The bundled zstd-jni jar carries no licence file of its own; BSD asks for the notice beside the binary.
+        // 内嵌的 zstd-jni jar 自身不带许可证文件；BSD 要求声明随二进制一同分发。
+        "META-INF/licenses/zstd-jni-BSD-2-Clause.txt",
+        "META-INF/licenses/Zstandard-BSD-3-Clause.txt"
 ]
 
 tasks.register("verifyNotices") {
@@ -801,6 +805,10 @@ tasks.register("verifyNotices") {
                 || !notices.contains("clean reimplementation")
                 || !notices.contains("No upstream source code was copied.")) {
             throw new GradleException("THIRD_PARTY_NOTICES.md is missing the Guidebook reimplementation provenance")
+        }
+        if (!notices.contains("zstd-jni") || !notices.contains("licenses/zstd-jni-BSD-2-Clause.txt")
+                || !notices.contains("licenses/Zstandard-BSD-3-Clause.txt")) {
+            throw new GradleException("THIRD_PARTY_NOTICES.md is missing the bundled zstd-jni / Zstandard notice")
         }
 
         def upstreamLicense = file(watheExtendedLicense).getText("UTF-8")

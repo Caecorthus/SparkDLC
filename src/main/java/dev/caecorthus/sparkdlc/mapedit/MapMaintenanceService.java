@@ -220,6 +220,18 @@ public final class MapMaintenanceService {
             if (inspection.probe().detail() != null) probe.putString("detail", inspection.probe().detail());
             info.put("runtimeProbe", probe);
         }
+        // Whether the files to delete are still what the template was captured from. When they
+        // are not (or cannot be compared), "sourceConfirmation" is the confirmation the retire
+        // request has to carry instead of the plain map id, and "sourceFiles" the number it names.
+        // 待删文件是否仍是模板取材时的样子。不是（或无法比较）时，"sourceConfirmation" 是退役请求必须携带的
+        // 确认语（取代纯地图 id），"sourceFiles" 是其中写明的文件数。
+        if (inspection.source() != null && !alreadyCleaned && inspection.deletableFiles() > 0) {
+            var source = inspection.source();
+            info.putString("sourceCheck", source.state().name().toLowerCase(java.util.Locale.ROOT));
+            info.putInt("sourceFiles", source.files());
+            String required = inspection.requiredConfirmation();
+            if (!required.equals(inspection.map().toString())) info.putString("sourceConfirmation", required);
+        }
         return info;
     }
 

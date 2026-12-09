@@ -49,6 +49,8 @@
     "round.mapreset.ServerPlayerInteractionManagerMapEditLedgerMixin",
     "round.mapreset.WorldMapEditLedgerMixin",
     "round.mapreset.SlimeChunkContextMixin",
+    "round.mapreset.SlimeDiscardedChunkSaveMixin",
+    "round.mapreset.SlimeDiscardedEntitySaveMixin",
     "round.mapcontrol.MapVotingComponentMapControlMixin",
     "faction.FactionRoleAssignmentMixin",
     "faction.nativefaction.FactionEnumAccessor",

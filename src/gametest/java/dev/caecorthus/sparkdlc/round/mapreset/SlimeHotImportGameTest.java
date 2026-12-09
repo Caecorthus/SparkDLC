@@ -68,6 +68,8 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     private static final String INHALF = "inhalf_" + RUN;
     private static final String VANIN = "vanin_" + RUN;
     private static final String TEVIL = "tevil_" + RUN;
+    private static final String TKEEP = "tkeep_" + RUN;
+    private static final String TLINK = "tlink_" + RUN;
 
     /** Builds a minimal valid template for {@code mapId}: flat generator, metadata, no chunks. */
     private static void writeTemplate(MinecraftServer server, SlimeTemplateStore store, String mapId,
@@ -1314,5 +1316,86 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
             return;
         }
         context.waitAndRun(1, () -> pumpFixed(context, server, ticksLeft - 1, andThen));
+    }
+
+    /**
+     * The scratch path of a template import is also where an administrator uploads a plain world
+     * copy of the same id ({@code dimensions/<ns>/<leaf>.importing}). Whatever a template import
+     * finds there that it did not provably write itself stays: a folder without this map's
+     * materialization marker, and anything reached through a symbolic link.
+     * 模板导入的暂存路径同时也是管理员上传同 id 普通世界副本的位置（{@code dimensions/<ns>/<leaf>.importing}）。
+     * 模板导入在那里发现的、无法证明是自己写出的东西一律保留：没有本地图物化标记的目录，以及任何经由符号链接到达的内容。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_template_scratch", tickLimit = 4000)
+    public void templateImportNeverDeletesWhatItDidNotWriteAtItsScratchPath(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        Path worldRoot = server.getSavePath(WorldSavePath.ROOT);
+        Path templatesRoot = worldRoot.resolve("sparkdlc/slime-templates");
+        Path dimensions = worldRoot.resolve("dimensions").resolve("wathe");
+
+        // 1. An upload in flight (no ready marker) at the scratch path of an import that fails.
+        Path upload = dimensions.resolve(TKEEP + SlimeImportLayout.IMPORTING_DIR_SUFFIX);
+        Files.createDirectories(upload.resolve("region"));
+        byte[] uploaded = {4, 8, 15, 16, 23, 42};
+        Files.write(upload.resolve("region").resolve("r.0.0.mca"), uploaded);
+        SlimeTemplateStore evilStore = new SlimeTemplateStore(Files.createTempDirectory("sparkdlc-keep-"));
+        NbtCompound metadata = new NbtCompound();
+        metadata.putString("MapId", "wathe:" + TKEEP);
+        metadata.putInt("DataVersion", SharedConstants.getGameVersion().getSaveVersion().getId());
+        metadata.put("Properties", new NbtCompound());
+        metadata.put("MapVariables", new NbtCompound());
+        NbtCompound evilPaths = new NbtCompound();
+        evilPaths.putString("assets/data/evil.dat", "data/../evil.dat");
+        metadata.put("AssetPaths", evilPaths);
+        try (SlimeTemplateStore.Writer writer = evilStore.beginNew("wathe:" + TKEEP)) {
+            writer.put("metadata.nbt", SlimeNbt.encode(metadata));
+            writer.put("assets/data/evil.dat", new byte[]{9, 9, 9});
+            writer.publish();
+        }
+        Path failing = templatesRoot.resolve("wathe").resolve(TKEEP + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX);
+        Files.createDirectories(failing.getParent());
+        Files.copy(evilStore.templatePath("wathe:" + TKEEP), failing);
+        Files.writeString(SlimeImportLayout.readyMarker(failing), "");
+
+        // 2. A symbolic link at the scratch path of an import that succeeds. Its target even
+        //    carries the marker of this very map: a link is still never followed.
+        Path outside = Files.createTempDirectory("sparkdlc-outside-");
+        byte[] precious = {1, 1, 2, 3, 5, 8};
+        Files.write(outside.resolve("precious.dat"), precious);
+        Files.writeString(outside.resolve(SlimeImportLayout.MATERIALIZED_MARKER), "wathe:" + TLINK);
+        Path link = dimensions.resolve(TLINK + SlimeImportLayout.IMPORTING_DIR_SUFFIX);
+        Files.createSymbolicLink(link, outside);
+        SlimeTemplateStore goodStore = new SlimeTemplateStore(Files.createTempDirectory("sparkdlc-link-"));
+        writeTemplate(server, goodStore, "wathe:" + TLINK, true);
+        Path succeeding = templatesRoot.resolve("wathe").resolve(TLINK + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX);
+        Files.copy(goodStore.templatePath("wathe:" + TLINK), succeeding);
+        Files.writeString(SlimeImportLayout.readyMarker(succeeding), "");
+
+        context.waitAndRun(1, () -> {
+            SlimeMapImports.requestScan(server);
+            pumpUntil(context, server, 0, PUMP_LIMIT, "the template imports of " + TKEEP + " and " + TLINK,
+                    () -> Files.exists(SlimeImportLayout.failedMarker(failing))
+                            && MapRegistry.getInstance().getMap(Identifier.of("wathe", TLINK)) != null,
+                    // A few more ticks: the clean-up of the successful import runs after its registration.
+                    () -> pumpFixed(context, server, 20, () -> {
+                        try {
+                            context.assertTrue(Files.isRegularFile(upload.resolve("region").resolve("r.0.0.mca"))
+                                            && java.util.Arrays.equals(uploaded,
+                                            Files.readAllBytes(upload.resolve("region").resolve("r.0.0.mca"))),
+                                    "a failed template import deleted a world copy being uploaded under the same id");
+                            context.assertTrue(Files.isSymbolicLink(link),
+                                    "a template import removed a symbolic link it did not create");
+                            context.assertTrue(Files.isRegularFile(outside.resolve("precious.dat"))
+                                            && java.util.Arrays.equals(precious, Files.readAllBytes(outside.resolve("precious.dat")))
+                                            && Files.isRegularFile(outside.resolve(SlimeImportLayout.MATERIALIZED_MARKER)),
+                                    "a template import deleted files outside the dimensions folder through a symbolic link");
+                        } catch (java.io.IOException failure) {
+                            throw new net.minecraft.test.GameTestException("could not read the preserved files: " + failure);
+                        } finally {
+                            try { Files.deleteIfExists(link); } catch (java.io.IOException ignored) { }
+                        }
+                        context.complete();
+                    }));
+        });
     }
 }

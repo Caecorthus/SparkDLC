@@ -338,4 +338,140 @@ public final class SlimeSavedDataGameTest implements FabricGameTest {
             });
         });
     }
+
+    /**
+     * Release tombstones are paths of instances that are gone; one is added per round and editing
+     * session and nothing ever came back for them. Only the newest are kept, and those still
+     * reject a late write.
+     * 释放墓碑是已消失副本的路径；每局、每次编辑会话都会新增一条，而它们永远不会再被用到。只保留最新的那些，
+     * 而这些仍然会拒绝迟到的写入。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void releaseTombstonesStayBounded(TestContext context) throws Exception {
+        Path root = Files.createTempDirectory("sparkdlc-saved-data-tombstones-");
+        var store = new SlimeTemplateStore(root.resolve("templates"));
+        publishIdCounts(store, "tombstones");
+        NbtCompound paths = assetPaths(new String[][]{{"assets/data/idcounts.dat", "data/idcounts.dat"}});
+        int instances = SlimeWorldData.RELEASED_LIMIT + 200;
+        try (SlimeTemplateStore.Archive archive = store.open("tombstones")) {
+            for (int i = 0; i < instances; i++) {
+                SlimeWorldData.attach(root.resolve("instance-" + i), archive, paths).close();
+            }
+        }
+        context.assertTrue(SlimeWorldData.releasedTombstones() <= SlimeWorldData.RELEASED_LIMIT,
+                "the tombstone set grew past its bound: " + SlimeWorldData.releasedTombstones());
+        java.io.File newest = root.resolve("instance-" + (instances - 1)).resolve("data").toFile();
+        context.assertTrue(SlimeWorldData.forDirectory(newest) != null,
+                "the most recently released instance no longer rejects late writes");
+        boolean lateWriteRefused = false;
+        try {
+            SlimeWorldData.forDirectory(newest).write("idcounts.dat", new byte[]{1});
+        } catch (IOException expected) {
+            lateWriteRefused = true;
+        }
+        context.assertTrue(lateWriteRefused, "a late write into a released instance was accepted");
+        context.assertTrue(SlimeWorldData.forDirectory(root.resolve("instance-0").resolve("data").toFile()) == null,
+                "the oldest tombstone was never dropped");
+        context.complete();
+    }
+
+    /**
+     * Closing a copy serialises nothing: vanilla's world close would save every loaded chunk and
+     * entity section first, on the server thread, into layers the close then throws away. The
+     * probes below count real serialisation calls; a live copy still saves when asked to.
+     * 关闭副本时不做任何序列化：原版关闭世界会先在服务器线程上保存所有已加载的区块和实体分段，而这些内容随后就被丢弃。
+     * 下面的探针统计真实的序列化调用；仍在运行的副本在被要求保存时照常保存。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = 1200, batchId = "slime-saved-data-discard")
+    public void closingADiscardedCopySerialisesNothing(TestContext context) throws Exception {
+        ServerWorld source = context.getWorld();
+        BlockPos marker = context.getAbsolutePos(new BlockPos(1, 2, 1));
+        source.setBlockState(marker, Blocks.CHEST.getDefaultState());
+        var chunk = source.getChunk(marker);
+        NbtCompound chunkTag = ChunkSerializer.serialize(source, chunk);
+        NbtCompound metadata = new NbtCompound();
+        // The test world's own key: its dimension type resolves without a registered map.
+        var logicalKey = source.getRegistryKey();
+        String mapId = logicalKey.getValue().toString();
+        metadata.putString("MapId", mapId);
+        metadata.putInt("DataVersion", SharedConstants.getGameVersion().getSaveVersion().getId());
+        metadata.put("Properties", source.getServer().getSaveProperties().cloneWorldNbt(source.getRegistryManager(), null));
+        metadata.put("AssetPaths", new NbtCompound());
+        Path root = Files.createTempDirectory("sparkdlc-saved-data-discard-");
+        var store = new SlimeTemplateStore(root.resolve("templates"));
+        try (var writer = store.begin(mapId)) {
+            writer.put("metadata.nbt", SlimeNbt.encode(metadata));
+            writer.put(SlimeChunkIo.entry("region", chunk.getPos()), SlimeNbt.encode(chunkTag));
+            writer.publish();
+        }
+        java.util.concurrent.atomic.AtomicInteger blockEntityWrites = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger entityWrites = new java.util.concurrent.atomic.AtomicInteger();
+        CompletableFuture<NativeSlimeWorld> created = atEnd(() ->
+                NativeSlimeWorld.create(source.getServer(), logicalKey, store.open(mapId)));
+        context.waitAndRun(2, () -> {
+            NativeSlimeWorld instance = created.join();
+            ServerWorld runtime = instance.world();
+            BlockPos probePos = marker.up(3);
+            // One uninterrupted server-thread stretch: nothing may unload (and thereby save) the
+            // probes between the live save and the close.
+            CompletableFuture<int[]> run = atEnd(() -> {
+                runtime.getChunk(marker);
+                runtime.setBlockState(probePos, Blocks.CHEST.getDefaultState());
+                var chestProbe = new net.minecraft.block.entity.ChestBlockEntity(probePos, runtime.getBlockState(probePos)) {
+                    @Override protected void writeNbt(NbtCompound nbt, net.minecraft.registry.RegistryWrapper.WrapperLookup registries) {
+                        blockEntityWrites.incrementAndGet();
+                        super.writeNbt(nbt, registries);
+                    }
+                };
+                runtime.addBlockEntity(chestProbe);
+                java.util.function.IntFunction<net.minecraft.entity.Entity> spawnProbe = height -> {
+                    var zombie = new net.minecraft.entity.mob.ZombieEntity(net.minecraft.entity.EntityType.ZOMBIE, runtime) {
+                        @Override public NbtCompound writeNbt(NbtCompound nbt) {
+                            entityWrites.incrementAndGet();
+                            return super.writeNbt(nbt);
+                        }
+                    };
+                    zombie.setAiDisabled(true);
+                    zombie.setNoGravity(true);
+                    zombie.setPersistent();
+                    zombie.setPosition(marker.getX() + 0.5, marker.getY() + height, marker.getZ() + 0.5);
+                    runtime.spawnEntity(zombie);
+                    return zombie;
+                };
+                spawnProbe.apply(5);
+                // A live copy that is asked to save does save: the probes see it.
+                ((dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerWorldAccessor) runtime).sparkdlc$getEntityManager().flush();
+                runtime.save(null, true, false);
+                int liveBlockEntity = blockEntityWrites.get(), liveEntity = entityWrites.get();
+                // Vanilla's close would have work to do: the chunk is loaded and dirty again, and
+                // both probes are still the objects it would serialise.
+                // (The entity flush above stores and unloads entities nobody is tracking, so the
+                // close gets a probe of its own.)
+                runtime.setBlockState(marker.up(4), Blocks.STONE.getDefaultState());
+                var zombie = spawnProbe.apply(7);
+                context.assertTrue(runtime.getBlockEntity(probePos) == chestProbe && !zombie.isRemoved()
+                                && runtime.getChunk(marker).needsSaving(),
+                        "the probes were unloaded before the close; the test would prove nothing: block entity "
+                                + (runtime.getBlockEntity(probePos) == chestProbe) + ", entity removed "
+                                + zombie.getRemovalReason() + ", chunk dirty " + runtime.getChunk(marker).needsSaving());
+                context.assertTrue(!NativeSlimeWorld.discarding(runtime), "a live copy reads as being discarded");
+                blockEntityWrites.set(0);
+                entityWrites.set(0);
+                instance.close();
+                return new int[]{liveBlockEntity, liveEntity, blockEntityWrites.get(), entityWrites.get()};
+            });
+            context.waitAndRun(2, () -> {
+                int[] seen = run.join();
+                context.assertTrue(seen[0] > 0 && seen[1] > 0,
+                        "the probes did not observe a live copy saving: " + seen[0] + " block entity, " + seen[1] + " entity writes");
+                context.assertTrue(seen[2] == 0 && seen[3] == 0,
+                        "closing a discarded copy serialised " + seen[2] + " block entity and " + seen[3] + " entity records");
+                context.assertTrue(!Files.exists(instance.directory()),
+                        "the private instance directory was not reclaimed on close");
+                context.assertTrue(source.getServer().getWorld(runtime.getRegistryKey()) == null,
+                        "the discarded copy is still registered");
+                context.complete();
+            });
+        });
+    }
 }

@@ -22,6 +22,9 @@ public final class LobbyMapResetBootstrap {
             return;
         }
         registered = true;
+        // Crash leftovers go first, before anything opens a template or a map copy. / 崩溃残留最先清理，早于任何模板或副本被打开。
+        ServerLifecycleEvents.SERVER_STARTING.register(
+                dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeStorageLifecycle::starting);
         ServerLifecycleEvents.SERVER_STARTING.register(
                 dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement::executePendingPreBoot);
         ServerLifecycleEvents.SERVER_STOPPED.register(
@@ -41,5 +44,7 @@ public final class LobbyMapResetBootstrap {
         ServerLifecycleEvents.SERVER_STOPPING.register(SlimeMaps::stop);
         // World keys are shared by every singleplayer save. / 所有单人存档共用同一组世界键。
         ServerLifecycleEvents.SERVER_STOPPED.register(SlimeMaps::clear);
+        ServerLifecycleEvents.SERVER_STOPPED.register(
+                dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeStorageLifecycle::stopped);
     }
 }

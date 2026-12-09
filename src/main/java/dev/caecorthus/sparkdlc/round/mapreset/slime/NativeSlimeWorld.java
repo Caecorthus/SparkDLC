@@ -78,6 +78,7 @@ public final class NativeSlimeWorld implements AutoCloseable {
     private boolean frozen = true;
     private boolean simulating;
     private boolean closed;
+    private volatile boolean discarding;
 
     private NativeSlimeWorld(RegistryKey<World> sourceKey, ServerWorld world, SlimeChunkIo.Mount mount,
                              SlimeWorldData.Storage data, Path directory, NbtCompound metadata,
@@ -187,6 +188,21 @@ public final class NativeSlimeWorld implements AutoCloseable {
     }
 
     public static NativeSlimeWorld find(World world) { return OPEN.get(world.getRegistryKey()); }
+
+    /** Whether {@code key} names a runtime copy, live or long discarded. / 该键是否指向某个运行副本（无论仍在还是早已丢弃）。 */
+    public static boolean isRuntimeKey(RegistryKey<World> key) { return !sourceKey(key).equals(key); }
+
+    /**
+     * True while {@code world} is a copy inside {@link #close()}: everything it would still save goes into
+     * copy-on-write layers that close() throws away a moment later. The two save mixins
+     * ({@code SlimeDiscardedChunkSaveMixin}, {@code SlimeDiscardedEntitySaveMixin}) skip the work.
+     * {@code world} 是正处于 {@link #close()} 之中的副本时为 true：它此时还要保存的一切都会写进写时复制层，
+     * 而 close() 紧接着就会丢弃这些层。两个保存 mixin 据此跳过这些工作。
+     */
+    public static boolean discarding(World world) {
+        NativeSlimeWorld instance = OPEN.get(world.getRegistryKey());
+        return instance != null && instance.world == world && instance.discarding;
+    }
     public static boolean isRuntime(World world) { return !sourceKey(world).equals(world.getRegistryKey()); }
 
     /** A physical key is never reused: stale IO/file requests cannot address a later match. */
@@ -381,6 +397,13 @@ public final class NativeSlimeWorld implements AutoCloseable {
         try (var ignored = SlimeWorldContext.enter(world)) { ServerWorldEvents.UNLOAD.invoker().onWorldUnload(server, world); }
         catch (Throwable error) { failure = new IOException("A world-unload listener failed", error); }
         ((SlimeServerAccessor) server).sparkdlc$getWorlds().remove(world.getRegistryKey(), world);
+        // ServerWorld.close() saves every loaded chunk and every entity section first. For a copy that
+        // means serialising the whole loaded arena on the server thread into layers the next two lines
+        // discard, so the saving is switched off for the duration; the close itself (queues drained,
+        // storage workers and lighting shut down) runs unchanged.
+        // ServerWorld.close() 会先保存所有已加载区块和实体分段。对副本来说，这等于在服务器线程上把整个已加载的
+        // 场地序列化进下面两行马上就丢弃的层里，所以关闭期间停掉保存；关闭本身（排空队列、关闭存储线程和光照）照常进行。
+        discarding = true;
         try (var ignored = SlimeWorldContext.enter(world)) { world.close(); }
         catch (Throwable error) { if (failure == null) failure = new IOException("Native world close failed", error); else failure.addSuppressed(error); }
         data.close();

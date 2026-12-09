@@ -5776,5 +5776,8 @@
   "message.sparkdlc.cat_necromancer.revived": "你被猫娘召唤师复活了，现在是猫娘杀手。疯魔模式结束时你会死",
   "message.sparkdlc.cat_necromancer.broadcast": "%s 复活了一名 %s！",
   "replay.global.sparkdlc.cat_necromancer_revived": "%s 把 %s 复活成了猫娘杀手",
-  "replay.sparkdlc.role_changed.cause.sparkdlc.cat_necromancer_revived": "（被猫娘召唤师复活）"
+  "replay.sparkdlc.role_changed.cause.sparkdlc.cat_necromancer_revived": "（被猫娘召唤师复活）",
+  "subtitles.sparkdlc.ambient.cat_killer_psycho_music": "猫娘杀手疯魔音乐",
+  "option.sparkdlc.event_sound_volume.cat_killer_psycho_music": "猫娘杀手疯魔音乐",
+  "option.sparkdlc.event_sound_volume.cat_killer_psycho_music.description": "猫娘杀手处于疯魔模式时全场都能听到的 Nyan Cat 音乐，这时会代替疯魔模式的低沉背景音。"
 }

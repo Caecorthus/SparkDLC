@@ -293,12 +293,25 @@ The following file is copied unchanged:
   `src/main/resources/assets/starrailexpress/textures/entity/custom_psycho/cat_killer.png`
 
 SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, keep the revival pool and
-cooldown in SparkDLC components, draw the Cat Killer's skin through Wathe's psycho skin hooks, leave out the Nyan Cat
-music, and use SparkDLC identifiers.
+cooldown in SparkDLC components, draw the Cat Killer's skin through Wathe's psycho skin hooks, play the Cat Killer's psycho
+music as a ratatouille background ambience that replaces Wathe's psycho drone, and use SparkDLC identifiers.
 
 The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+The Cat Killer's psycho music (an arrangement of Nyan Cat) is copied unchanged from
+[StarRailExpress Library Mod (sre-lib)](https://modrinth.com/mod/sre-lib) version 1.0.4 (jar `sre-lib-1.0.3.jar`,
+mod id `sre_resource`, by wifi-left, catmoon and haiman233), added at the owner's request on 2026-12-09:
+
+- `src/main/resources/assets/sparkdlc/sounds/ambient/cat_killer_psycho_music.ogg`, from
+  `assets/noellesroles/sounds/nyan_cat.ogg`
+
+sre-lib licenses its code under the Business Source License 1.1 and its resources under Creative Commons
+Attribution-NonCommercial 4.0 International (https://creativecommons.org/licenses/by-nc/4.0/). This file is one of
+those resources: it stays under CC BY-NC 4.0, so it may not be used for commercial purposes, and is not covered by
+SparkDLC's AGPL-3.0-only license. No sre-lib code is used. A verbatim copy of sre-lib's license file is included at
+`licenses/sre-lib-LICENSE.txt`.
 
 ## StarRailExpress Perception grayscale
 

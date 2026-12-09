@@ -2544,7 +2544,18 @@ Current build baseline:
     already overrides or skips is unchanged; reading the getter (not the field) keeps a Magician puppet that copied a
     Cat Killer off it (`MagicianPuppetPsychoMask`). One 64x64 texture for both arm models, as in StarRailExpress.
     Texture: `assets/sparkdlc/textures/entity/custom_psycho/cat_killer.png` (copied from StarRailExpress eaabe9d).
-    No Nyan Cat music (Git-LFS audio not fetched, and a copyrighted song).
+  - Client, Cat Killer psycho music (owner 2026-12-09: "这是改编版没有版权问题", bundle it): StarRailExpress's Nyan
+    Cat arrangement, copied from sre-lib (`assets/noellesroles/sounds/nyan_cat.ogg`, CC BY-NC 4.0, not under the
+    mod's AGPL; `THIRD_PARTY_NOTICES.md`, `licenses/sre-lib-LICENSE.txt`) to
+    `sounds/ambient/cat_killer_psycho_music.ogg`, event `sparkdlc:ambient.cat_killer_psycho_music` (streamed,
+    `SparkDlcSounds.CAT_KILLER_PSYCHO_MUSIC`, its own volume group `cat_killer_psycho_music` in the killer section of
+    the event volume page). `client/role/killer/catkiller/CatKillerPsychoMusic` registers it as a ratatouille
+    background ambience (fade 20, Wathe's own) that plays on every client of the world while any player whose real
+    synced role is the Cat Killer has psycho ticks left. Ratatouille plays every ambience whose predicate holds, so
+    `WatheClientCatKillerPsychoDroneMixin` (`@WrapOperation` of the `new BackgroundAmbience(SoundEvent,
+    PlayPredicate, int)` calls in `WatheClient#onInitializeClient`, appended last in `sparkdlc.client.mixins.json`)
+    wraps only the `AMBIENT_PSYCHO_DRONE` registration's predicate with "and no Cat Killer music": the drone fades out
+    while the music plays and comes back after, as StarRailExpress's priority list did.
   - Guide pages: `guidebook/roles/sparkdlc/cat_necromancer.json` (order 474) and `cat_killer.json` (475), listed in
     `GuidebookNavigation`'s SparkDLC killer group; source rows in `tools/guidebook-source/map.tsv`; letter lines
     `tip.letter.cat_necromancer.tooltip1-4` and `tip.letter.cat_killer.tooltip1-4`.

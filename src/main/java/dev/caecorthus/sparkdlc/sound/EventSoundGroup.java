@@ -93,7 +93,9 @@ public enum EventSoundGroup {
      * 2026-12-08: the Rival Longblade's clashing steel (combo steps, parries, blade clashes, heavy strikes).
      * 2026-12-08：对立长刀的刀刃交击声（连招、格挡、拼刀、破阵重击）。
      */
-    RIVAL_BLADES("rival_blades", "option.sparkdlc.event_sound_volume.rival_blades");
+    RIVAL_BLADES("rival_blades", "option.sparkdlc.event_sound_volume.rival_blades"),
+    /** The Cat Killer's psycho music (2026-12-09). 猫娘杀手的疯魔音乐（2026-12-09）。 */
+    CAT_KILLER_PSYCHO_MUSIC("cat_killer_psycho_music", "option.sparkdlc.event_sound_volume.cat_killer_psycho_music");
 
     private final String serializedName;
     private final String translationKey;

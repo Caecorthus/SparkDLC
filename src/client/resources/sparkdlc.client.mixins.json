@@ -509,7 +509,8 @@
     "role.neutral.rivalblades.RivalBladesRenderDistanceMixin",
     "role.neutral.rivalblades.RivalBladesMusicTrackerMixin",
     "role.killer.catkiller.CatKillerPsychoSkinMixin",
-    "role.killer.catkiller.CatKillerPsychoArmSkinMixin"
+    "role.killer.catkiller.CatKillerPsychoArmSkinMixin",
+    "role.killer.catkiller.WatheClientCatKillerPsychoDroneMixin"
   ],
   "injectors": {
     "defaultRequire": 1

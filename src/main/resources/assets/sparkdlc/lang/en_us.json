@@ -5776,5 +5776,8 @@
   "message.sparkdlc.cat_necromancer.revived": "The Catgirl Summoner brought you back as a Catgirl Killer. You die when your psycho mode ends",
   "message.sparkdlc.cat_necromancer.broadcast": "%s brought back a %s!",
   "replay.global.sparkdlc.cat_necromancer_revived": "%s brought %s back as a Catgirl Killer",
-  "replay.sparkdlc.role_changed.cause.sparkdlc.cat_necromancer_revived": " (revived by the Catgirl Summoner)"
+  "replay.sparkdlc.role_changed.cause.sparkdlc.cat_necromancer_revived": " (revived by the Catgirl Summoner)",
+  "subtitles.sparkdlc.ambient.cat_killer_psycho_music": "Catgirl Killer psycho music",
+  "option.sparkdlc.event_sound_volume.cat_killer_psycho_music": "Catgirl Killer psycho music",
+  "option.sparkdlc.event_sound_volume.cat_killer_psycho_music.description": "The Nyan Cat music everyone hears while a Catgirl Killer is in psycho mode; it replaces the psycho drone meanwhile."
 }

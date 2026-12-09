@@ -82,6 +82,8 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
 
 import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.anyGameStatus;
 import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.whileActive;
@@ -270,7 +272,11 @@ public final class RoleForcedCooldowns {
                 rivalBladesJiaoZheng(),
                 // Cat Necromancer revival (right-click on a corpse, 2026-12-09), store 42, appended after 「角争」.
                 // 猫娘召唤师复活（右键尸体，2026-12-09），第 42 个存储，追加在「角争」之后。
-                catNecromancerRevive()
+                catNecromancerRevive(),
+                // Remilia's conversion (her kill makes a servant, 2026-12-09), store 43, appended after the Cat
+                // Necromancer's revival.
+                // 蕾米莉亚的转换（她的击杀产生仆从，2026-12-09），第 43 个存储，追加在猫娘召唤师复活之后。
+                remiliaConvert()
         );
     }
 
@@ -295,6 +301,23 @@ public final class RoleForcedCooldowns {
                 CatNecromancerComponent::reviveReadyTick,
                 CatNecromancerComponent::setReviveReadyTick
         );
+    }
+
+    /**
+     * Remilia's conversion: the 120 s between two players she turns into servants (store 43). The clock is her own
+     * {@code RemiliaComponent}; a forced value never shortens it (raised ready tick, as the Cat Necromancer's).
+     * 蕾米莉亚的转换：两次把玩家变成仆从之间的 120 秒（存储 43）。时钟是她自己的 {@code RemiliaComponent}；强制值从不缩短它
+     * （抬高就绪时刻，与猫娘召唤师的相同）。
+     */
+    static SimpleRoleSkillCooldownStore remiliaConvert() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                RemiliaRules.CONVERT_SKILL_ID,
+                whileActive((game, player) -> RemiliaRules.isRemilia(game.getRole(player))),
+                player -> RemiliaComponent.KEY.get(player).convertCooldownRemaining(player.getServerWorld().getTime()),
+                () -> RemiliaRules.CONVERT_COOLDOWN_TICKS,
+                player -> RemiliaComponent.KEY.get(player),
+                RemiliaComponent::convertReadyTick,
+                RemiliaComponent::setConvertReadyTick);
     }
 
     /**

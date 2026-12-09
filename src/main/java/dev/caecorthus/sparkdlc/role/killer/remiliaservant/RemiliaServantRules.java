@@ -9,6 +9,8 @@ import dev.doctor4t.wathe.api.Role;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Set;
+
 /**
  * Remilia's Servant (大小姐的仆从, StarRailExpress {@code th_redhouse:remilia_blood_servant}) rules (owner 2026-12-09):
  * never dealt, only made from a player Remilia killed ({@code role.killer.remilia}). StarRailExpress's "neutral for the
@@ -45,7 +47,67 @@ public final class RemiliaServantRules {
     /** Balance set when the servant rises (StarRailExpress {@code setBalance(0)}). / 仆从站起时设置的余额。 */
     public static final int RISE_BALANCE = 0;
 
+    /**
+     * Wathe's own ids of the two rows its shop keeps ({@code KillerShopBuilder}; owner text: "仅能购买刀和关灯"). The
+     * rows stay Wathe's own entries under Wathe's ids: the blackout's cooldown is shared between killers by that id.
+     * SparkDLC moved the lights-off to the tablet's sabotage page and takes the {@code blackout} row out of every final
+     * shop list ({@code sabotage.SabotageShopFilter}), so the shop a servant sees sells the knife alone and it turns
+     * the lights off as every killer does, with the tablet it is given when it rises.
+     * 其商店保留的两个条目在 Wathe 中自己的 id（{@code KillerShopBuilder}；所有者原文：“仅能购买刀和关灯”）。条目保持为 Wathe 自己
+     * 的条目与 id：关灯的冷却正是按该 id 在杀手之间共享的。SparkDLC 已把关灯移到平板的破坏页，并把 {@code blackout} 条目从所有最终
+     * 商店列表中移除（{@code sabotage.SabotageShopFilter}），因此仆从看到的商店只卖刀；它与每名杀手一样用平板关灯，平板在它站起时
+     * 发放。
+     */
+    public static final String KNIFE_ENTRY_ID = "knife";
+    public static final String BLACKOUT_ENTRY_ID = "blackout";
+    private static final Set<String> SHOP_ENTRY_IDS = Set.of(KNIFE_ENTRY_ID, BLACKOUT_ENTRY_ID);
+
     private RemiliaServantRules() {
+    }
+
+    /** Whether its shop keeps the Wathe row with this id. / 其商店是否保留该 id 的 Wathe 条目。 */
+    public static boolean sells(@Nullable String watheEntryId) {
+        return watheEntryId != null && SHOP_ENTRY_IDS.contains(watheEntryId);
+    }
+
+    /**
+     * Whether a servant dies of its lifetime now: still a servant, in an ACTIVE round, a living participant, with a
+     * running timer that has reached {@code now}.
+     * 仆从此刻是否因寿命耗尽而死：仍是仆从、处于 ACTIVE 回合、在局存活，且计时已经开始并到达 {@code now}。
+     */
+    public static boolean expires(boolean servant, boolean roundActive, boolean livingParticipant, long expireTick,
+                                  long now) {
+        return servant && roundActive && livingParticipant && expireTick > 0L && now >= expireTick;
+    }
+
+    /** The tick a servant that rises (or is made) at {@code now} dies. / 在 {@code now} 站起（或被设为仆从）的仆从死亡的时刻。 */
+    public static long expireTick(long now) {
+        return now + LIFETIME_TICKS;
+    }
+
+    /** Water, rain and light are looked at on these world ticks. / 在这些世界刻检查水、雨与光照。 */
+    public static boolean isEnvironmentCheckTick(long worldTime) {
+        return worldTime % ENVIRONMENT_CHECK_INTERVAL_TICKS == 0L;
+    }
+
+    /** What one environment check finds. / 一次环境检查的结果。 */
+    public enum Fear {
+        NONE,
+        /** Bright light: slowed. / 亮光：减速。 */
+        LIGHT,
+        /** Water or rain: slowed, and no weapon or item can be used. / 水或雨：减速，且无法使用武器与道具。 */
+        WATER
+    }
+
+    /**
+     * Water or rain comes first and light is then not looked at (StarRailExpress {@code envCheck}).
+     * 先看水或雨，命中后不再看光照（StarRailExpress {@code envCheck}）。
+     */
+    public static Fear fear(boolean inWaterOrRain, boolean brightLight) {
+        if (inWaterOrRain) {
+            return Fear.WATER;
+        }
+        return brightLight ? Fear.LIGHT : Fear.NONE;
     }
 
     public static boolean isServantId(@Nullable Identifier roleId) {

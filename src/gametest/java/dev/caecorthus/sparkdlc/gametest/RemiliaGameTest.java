@@ -1,0 +1,1064 @@
+package dev.caecorthus.sparkdlc.gametest;
+
+import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
+import dev.caecorthus.sparkdlc.cooldown.api.CooldownSlot;
+import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
+import dev.caecorthus.sparkdlc.faction.api.FactionIds;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeRules;
+import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatReviveWorldComponent;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaConversionService;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaDeathCauseService;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules.CorpseClick;
+import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantComponent;
+import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantEnvironment;
+import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantLifeService;
+import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules;
+import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules.Fear;
+import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
+import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadRules;
+import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.api.RoleSelectionContext;
+import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.api.event.KillPlayer;
+import dev.doctor4t.wathe.api.event.PsychoType;
+import dev.doctor4t.wathe.api.event.RoleAssigned;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
+import dev.doctor4t.wathe.entity.PlayerBodyEntity;
+import dev.doctor4t.wathe.game.GameConstants;
+import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheItems;
+import dev.doctor4t.wathe.util.ShopEntry;
+import dev.doctor4t.wathe.util.ShopUtils;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.server.PlayerManager;
+import net.minecraft.server.network.ConnectedClientData;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.GameTestException;
+import net.minecraft.test.TestContext;
+import net.minecraft.text.TranslatableTextContent;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
+import org.jetbrains.annotations.Nullable;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 蕾米莉亚 Remilia and 大小姐的仆从 Remilia's Servant (owner 2026-12-09, StarRailExpress crossover killers), the server
+ * half: their registration (Remilia from 12 players, the servant never dealt), every decision as a pure rule, the
+ * death-cause change on a corpse (only what the corpse shows changes; the recorded reason and {@code DeathCause.last}
+ * stay) and every other click on a corpse doing nothing, the mark a kill of hers leaves (cooldown at the kill, the rise
+ * 30 s later) with its exclusions, the accepted rise (a servant at the body with no coins, one knife and a tablet, 180 s
+ * to live), a refusal and an offer that cannot be made, the forced-cooldown store, the servant's death when its time is
+ * up (once, with its reason, never outside an ACTIVE round and never for another role), what water and light do, the
+ * "cannot use" status locking whoever holds it and nobody else, and the knife-only shop.
+ *
+ * <p>The accepted rise is driven as the consent callback drives it: a fake dead player cannot receive the offer screen,
+ * so the private answer is reached by reflection (production keeps it private and the rules forbid a test-only
+ * accessor), as {@code CatNecromancerGameTest} does. The harness is that test's.</p>
+ *
+ * 蕾米莉亚与大小姐的仆从（所有者 2026-12-09，StarRailExpress 联动杀手）的服务端部分：注册（蕾米莉亚 12 人起，仆从从不发放）、作为
+ * 纯规则的每项判定、对尸体的死因更改（只改尸体显示的死因；记录的死因与 {@code DeathCause.last} 不变）以及其他任何对尸体的点击都不
+ * 起作用、她的击杀留下的标记（冷却从击杀开始、30 秒后站起）及其排除项、被接受的站起（在尸体处成为仆从：没有金币、一把刀和一台平板、
+ * 存活 180 秒）、拒绝与无法发出的邀请、强制冷却存储、仆从时间耗尽时的死亡（只死一次、带其死因，ACTIVE 回合之外与其他职业绝不致死）、
+ * 水与光照的效果、“无法使用”状态锁住任何带有它的人而不锁其他人，以及只卖刀的商店。被接受的站起按确认回调的方式驱动：假死者收不到
+ * 确认界面，因此通过反射进入私有的答复方法（生产代码保持其私有，规则又禁止只为测试添加访问器），与 {@code CatNecromancerGameTest}
+ * 相同。测试支架沿用该测试。
+ */
+public final class RemiliaGameTest implements FabricGameTest {
+    private static final String CHANGED_KEY = "message.sparkdlc.remilia.death_cause.changed";
+    private static final String CONVERTED_KEY = "message.sparkdlc.remilia.converted";
+    private static final String MARKED_KEY = "message.sparkdlc.remilia_blood_servant.marked";
+    private static final String RISEN_KEY = "message.sparkdlc.remilia_blood_servant.risen";
+    private static final String WATER_KEY = "message.sparkdlc.remilia_blood_servant.water";
+    private static final String LIGHT_KEY = "message.sparkdlc.remilia_blood_servant.light";
+
+    /** Every death Wathe committed while a {@link Stage} was open. / {@link Stage} 打开期间 Wathe 落定的每一次死亡。 */
+    private static final List<Kill> KILLS = new ArrayList<>();
+    private static boolean listening;
+    private static boolean recording;
+
+    private record Kill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason) {
+    }
+
+    // ---- Registration / 注册 ----
+
+    /**
+     * Both are Wathe-native killers; Remilia is drawn only from 12 players, the servant never.
+     * 两者都是 Wathe 原生杀手；蕾米莉亚 12 人起才抽取，仆从从不抽取。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void bothAreKillersAndOnlyRemiliaIsDealt(TestContext context) {
+        ServerWorld world = context.getWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        for (Role role : List.of(SparkDlcRoles.remilia(), SparkDlcRoles.remiliaServant())) {
+            check(WatheRoles.ROLES.contains(role) && !WatheRoles.SPECIAL_ROLES.contains(role), "an ordinary Wathe role");
+            check(FactionIds.KILLER.equals(SparkFactionApi.resolveBaseFaction(role)) && role.canUseKiller()
+                    && !role.isInnocent(), role.identifier() + " is a killer");
+        }
+        check(RemiliaRules.isRemilia(SparkDlcRoles.remilia()) && !RemiliaRules.isRemilia(SparkDlcRoles.remiliaServant())
+                        && RemiliaServantRules.isServant(SparkDlcRoles.remiliaServant())
+                        && !RemiliaServantRules.isServant(SparkDlcRoles.remilia())
+                        && !RemiliaRules.isRemilia(WatheRoles.KILLER) && !RemiliaServantRules.isServant(null),
+                "each rule class knows its own role alone");
+        Role remilia = SparkDlcRoles.remilia();
+        check(!remilia.shouldAppear(new RoleSelectionContext(world, game, List.of(), 11, 2, 1, 1))
+                        && remilia.shouldAppear(new RoleSelectionContext(world, game, List.of(), 12, 2, 1, 1)),
+                "Remilia is drawn from 12 players");
+        for (int players : new int[]{1, 12, 24, 64}) {
+            check(!SparkDlcRoles.remiliaServant().shouldAppear(
+                            new RoleSelectionContext(world, game, List.of(), players, 4, 1, 1)),
+                    "the servant is never dealt (" + players + " players)");
+        }
+        context.complete();
+    }
+
+    // ---- Pure rules / 纯规则 ----
+
+    /**
+     * The decisions of both roles as pure rules: who a corpse click belongs to, the new cause (never the shown one,
+     * always one of the list), who a kill converts, the cooldown and the rise tick, the servant's expiry, its shop
+     * rows, and what water and light do.
+     * 两个职业作为纯规则的判定：尸体点击属于谁、新的死因（绝不是正显示的那个，一定出自列表）、击杀转换谁、冷却与站起时刻、仆从的到期、
+     * 它的商店条目，以及水与光照的效果。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void thePureRulesKeepOtherRolesOut(TestContext context) {
+        check(RemiliaRules.corpseClick(true, true, true, false, false, false, false, false) == CorpseClick.CHANGE,
+                "a living Remilia in an ACTIVE round changes the cause");
+        check(RemiliaRules.corpseClick(false, true, true, false, false, false, false, false) == CorpseClick.PASS
+                        && RemiliaRules.corpseClick(true, false, true, false, false, false, false, false) == CorpseClick.PASS
+                        && RemiliaRules.corpseClick(true, true, false, false, false, false, false, false) == CorpseClick.PASS
+                        && RemiliaRules.corpseClick(true, true, true, true, false, false, false, false) == CorpseClick.PASS
+                        && RemiliaRules.corpseClick(true, true, true, false, true, false, false, false) == CorpseClick.PASS
+                        && RemiliaRules.corpseClick(true, true, true, false, false, true, false, false) == CorpseClick.PASS
+                        && RemiliaRules.corpseClick(true, true, true, false, false, false, true, false) == CorpseClick.PASS,
+                "another role, no round, a dead or locked Remilia and a hidden corpse all pass");
+        check(RemiliaRules.corpseClick(true, true, true, false, false, false, false, true) == CorpseClick.FEARED
+                        && RemiliaRules.corpseClick(false, true, true, false, false, false, false, true) == CorpseClick.PASS,
+                "Fear answers her alone");
+
+        Random random = new Random(20261209L);
+        for (Identifier shown : RemiliaRules.DEATH_CAUSES) {
+            Set<Identifier> seen = new HashSet<>();
+            for (int i = 0; i < 400; i++) {
+                seen.add(RemiliaRules.changedDeathCause(shown, random));
+            }
+            check(!seen.contains(shown) && seen.size() == RemiliaRules.DEATH_CAUSES.size() - 1
+                    && RemiliaRules.DEATH_CAUSES.containsAll(seen), "never the shown cause, any other: " + shown + " " + seen);
+        }
+        Set<Identifier> fromForeign = new HashSet<>();
+        for (int i = 0; i < 400; i++) {
+            fromForeign.add(RemiliaRules.changedDeathCause(SparkDlcDeathReasons.CAT_KILLER_EXPIRED, random));
+        }
+        check(fromForeign.equals(new HashSet<>(RemiliaRules.DEATH_CAUSES)), "a cause outside the list becomes any of it");
+        check(RemiliaRules.DEATH_CAUSES.contains(GameConstants.DeathReasons.KNIFE)
+                        && RemiliaRules.DEATH_CAUSES.contains(GameConstants.DeathReasons.GUN)
+                        && !RemiliaRules.DEATH_CAUSES.contains(SparkDlcDeathReasons.REMILIA_SERVANT_EXPIRED),
+                "the list is Wathe's ordinary causes");
+
+        check(RemiliaRules.converts(true, true, false, true, true, false), "her kill of a dead victim, ready");
+        check(!RemiliaRules.converts(false, true, false, true, true, false)
+                        && !RemiliaRules.converts(true, false, false, true, true, false)
+                        && !RemiliaRules.converts(true, true, true, true, true, false)
+                        && !RemiliaRules.converts(true, true, false, false, true, false)
+                        && !RemiliaRules.converts(true, true, false, true, false, false)
+                        && !RemiliaRules.converts(true, true, false, true, true, true),
+                "no round, another attacker, herself, a saved victim, a cooldown and an owned death each stop it");
+        check(!RemiliaRules.ownedElsewhere(false, false, false, false, false, false)
+                        && RemiliaRules.ownedElsewhere(true, false, false, false, false, false)
+                        && RemiliaRules.ownedElsewhere(false, true, false, false, false, false)
+                        && RemiliaRules.ownedElsewhere(false, false, true, false, false, false)
+                        && RemiliaRules.ownedElsewhere(false, false, false, true, false, false)
+                        && RemiliaRules.ownedElsewhere(false, false, false, false, true, false)
+                        && RemiliaRules.ownedElsewhere(false, false, false, false, false, true),
+                "a Lone Walker, a queued Refugee, a Cat Killer, a servant, a Loose End and a Last Stand death are owned");
+        check(RemiliaRules.readyTickAfterConversion(100L, 0L) == 100L + RemiliaRules.CONVERT_COOLDOWN_TICKS
+                        && RemiliaRules.readyTickAfterConversion(100L, 9000L) == 9000L
+                        && RemiliaRules.CONVERT_COOLDOWN_TICKS == 120 * 20,
+                "120 s from the kill, never shortening a longer forced one");
+        check(RemiliaRules.riseTick(100L) == 100L + 30 * 20, "the rise is 30 s after the kill");
+
+        check(RemiliaServantRules.expireTick(100L) == 100L + 180 * 20, "a servant lives 180 s");
+        check(RemiliaServantRules.expires(true, true, true, 500L, 500L)
+                        && !RemiliaServantRules.expires(true, true, true, 500L, 499L)
+                        && !RemiliaServantRules.expires(true, true, true, 0L, 500L)
+                        && !RemiliaServantRules.expires(false, true, true, 500L, 500L)
+                        && !RemiliaServantRules.expires(true, false, true, 500L, 500L)
+                        && !RemiliaServantRules.expires(true, true, false, 500L, 500L),
+                "only a living servant of an ACTIVE round with a timer that ran out");
+        check(RemiliaServantRules.sells("knife") && RemiliaServantRules.sells("blackout")
+                        && !RemiliaServantRules.sells("revolver") && !RemiliaServantRules.sells("grenade")
+                        && !RemiliaServantRules.sells("lockpick") && !RemiliaServantRules.sells(StaticRopeRules.SHOP_ENTRY_ID)
+                        && !RemiliaServantRules.sells(null),
+                "the knife and the blackout only");
+        check(RemiliaServantRules.isEnvironmentCheckTick(0L) && RemiliaServantRules.isEnvironmentCheckTick(80L)
+                && !RemiliaServantRules.isEnvironmentCheckTick(41L), "every 40 ticks");
+        check(RemiliaServantRules.fear(true, false) == Fear.WATER && RemiliaServantRules.fear(true, true) == Fear.WATER
+                        && RemiliaServantRules.fear(false, true) == Fear.LIGHT
+                        && RemiliaServantRules.fear(false, false) == Fear.NONE,
+                "water first, then light");
+        check(RemiliaServantRules.brightLight(7, 0, 18000L, false) && !RemiliaServantRules.brightLight(6, 0, 18000L, false)
+                        && RemiliaServantRules.brightLight(0, 14, 6000L, false)
+                        && !RemiliaServantRules.brightLight(0, 13, 6000L, false)
+                        && !RemiliaServantRules.brightLight(0, 15, 13000L, false)
+                        && !RemiliaServantRules.brightLight(15, 15, 6000L, true),
+                "lamp light above 6, daylight above 13 by day, never in a blackout");
+        context.complete();
+    }
+
+    // ---- Death cause / 死因 ----
+
+    /**
+     * Remilia's empty-handed click changes what the corpse shows to another cause of the list, tells her, and can be
+     * repeated at once (no cooldown). The reason the death was recorded with and the dead player's {@code DeathCause}
+     * stay; the corpse and its owner are otherwise untouched.
+     * 蕾米莉亚的空手点击把尸体显示的死因换成列表中的另一个，并告诉她，而且可以立刻重复（没有冷却）。死亡被记录时的死因与死者的
+     * {@code DeathCause} 不变；尸体及其主人在其他方面不受影响。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void remiliaChangesTheCauseACorpseShows(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity remilia = stage.join("rd_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, heard);
+            ServerPlayerEntity killer = stage.join("rd_killer", WatheRoles.KILLER, 0.0, 2.0, null);
+            ServerPlayerEntity dead = stage.join("rd_dead", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            GameFunctions.killPlayer(dead, true, killer, GameConstants.DeathReasons.KNIFE);
+            PlayerBodyEntity body = stage.bodyOf(dead);
+            check(GameConstants.DeathReasons.KNIFE.equals(body.getDeathReason())
+                            && GameConstants.DeathReasons.KNIFE.equals(RemiliaDeathCauseService.recordedReason(body)),
+                    "an unchanged corpse shows and records the knife");
+            DeathCause real = DeathCause.last(dead);
+            check(real != null && GameConstants.DeathReasons.KNIFE.equals(real.weapon()) && real.attacker() == killer,
+                    "the death is the killer's knife");
+
+            Identifier shown = body.getDeathReason();
+            for (int click = 0; click < 12; click++) {
+                heard.clear();
+                ActionResult result = useEntity(remilia, body, new EntityHitResult(body));
+                Identifier after = body.getDeathReason();
+                check(result == ActionResult.SUCCESS && !after.equals(shown) && RemiliaRules.DEATH_CAUSES.contains(after),
+                        "click " + click + " shows another cause: " + result + " " + shown + " -> " + after);
+                check(heard.equals(List.of(CHANGED_KEY)), "and tells her: " + heard);
+                shown = after;
+            }
+            check(GameConstants.DeathReasons.KNIFE.equals(RemiliaDeathCauseService.recordedReason(body)),
+                    "the recorded reason is still the knife: " + RemiliaDeathCauseService.recordedReason(body));
+            DeathCause still = DeathCause.last(dead);
+            check(still == real && GameConstants.DeathReasons.KNIFE.equals(still.weapon()) && still.attacker() == killer,
+                    "the dead player's DeathCause is untouched");
+            check(!body.isRemoved() && stage.bodiesOf(dead).size() == 1 && stage.game.isPlayerDead(dead.getUuid())
+                            && stage.game.getRole(dead) == WatheRoles.CIVILIAN
+                            && dead.getUuid().equals(body.getPlayerUuid()),
+                    "the corpse, its owner and the owner's role are as they were");
+            check(RemiliaComponent.KEY.get(remilia).convertReadyTick() == 0L
+                            && !RemiliaServantComponent.KEY.get(dead).awaitingRise(),
+                    "changing a cause converts nobody and costs no cooldown");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A corpse click by any other role changes nothing (Wathe's killer, a Civilian, a servant); Remilia's click with an
+     * item in hand, her plain {@code interact} packet, a dead Remilia's click and one outside an ACTIVE round pass too.
+     * 其他任何职业点击尸体都不改变任何东西（Wathe 杀手、平民、仆从）；蕾米莉亚手持物品的点击、她的普通 {@code interact} 数据包、已死亡
+     * 的蕾米莉亚的点击以及 ACTIVE 回合之外的点击同样放行。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void otherClicksOnACorpseChangeNothing(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity dead = stage.join("ro_dead", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            GameFunctions.killPlayer(dead, true, null, GameConstants.DeathReasons.GUN);
+            PlayerBodyEntity body = stage.bodyOf(dead);
+            EntityHitResult hit = new EntityHitResult(body);
+            int n = 0;
+            for (Role other : List.of(WatheRoles.KILLER, WatheRoles.CIVILIAN, SparkDlcRoles.remiliaServant())) {
+                List<String> heard = new ArrayList<>();
+                ServerPlayerEntity player = stage.join("ro_" + n++, other, -1.0, n, heard);
+                check(RemiliaDeathCauseService.tryChange(player, body) == ActionResult.PASS
+                                && useEntity(player, body, hit) == ActionResult.PASS && heard.isEmpty()
+                                && GameConstants.DeathReasons.GUN.equals(body.getDeathReason()),
+                        other.identifier() + "'s click changes nothing: " + heard + " " + body.getDeathReason());
+            }
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity remilia = stage.join("ro_remilia", SparkDlcRoles.remilia(), -1.0, -1.0, heard);
+            check(useEntity(remilia, body, null) == ActionResult.PASS, "the plain interact packet of her click passes");
+            remilia.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.tVirus()));
+            check(useEntity(remilia, body, hit) == ActionResult.PASS,
+                    "an item in her hand is left to its own use on the body");
+            remilia.setStackInHand(Hand.MAIN_HAND, ItemStack.EMPTY);
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.STOPPING);
+            check(useEntity(remilia, body, hit) == ActionResult.PASS, "nothing outside an ACTIVE round");
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            stage.game.markPlayerDead(remilia.getUuid());
+            check(useEntity(remilia, body, hit) == ActionResult.PASS, "a dead Remilia changes nothing");
+            check(heard.isEmpty() && GameConstants.DeathReasons.GUN.equals(body.getDeathReason())
+                            && GameConstants.DeathReasons.GUN.equals(RemiliaDeathCauseService.recordedReason(body)),
+                    "the corpse still shows the gun: " + heard + " " + body.getDeathReason());
+            stage.alive(remilia);
+            check(useEntity(remilia, body, hit) == ActionResult.SUCCESS
+                            && !GameConstants.DeathReasons.GUN.equals(body.getDeathReason()),
+                    "her empty-handed interactAt click, alive in the round, changes it");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    // ---- Conversion / 转换 ----
+
+    /**
+     * A kill of Remilia's marks the victim: her 120 s start at the kill, the victim rises 30 s later and is told. A
+     * second kill inside the cooldown marks nobody; a kill landing after her own death still marks. Another role's
+     * kill, and her kill of a Cat Killer, a servant, a Lone Walker or a Loose End, mark nobody and spend nothing.
+     * 蕾米莉亚的击杀会标记受害者：她的 120 秒从击杀开始，受害者 30 秒后站起并得到提示。冷却中的第二次击杀不标记任何人；在她自己死后
+     * 才落定的击杀仍会标记。其他职业的击杀，以及她对猫娘杀手、仆从、孤行者或亡命徒的击杀，不标记任何人，也不花费任何东西。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aKillOfHersMarksTheVictimOncePerCooldown(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity remilia = stage.join("rk_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            ServerPlayerEntity killer = stage.join("rk_killer", WatheRoles.KILLER, -1.0, 2.0, null);
+            RemiliaComponent cooldown = RemiliaComponent.KEY.get(remilia);
+            long now = stage.world.getTime();
+
+            ServerPlayerEntity others = stage.join("rk_others", WatheRoles.CIVILIAN, 3.0, 0.0, null);
+            GameFunctions.killPlayer(others, true, killer, GameConstants.DeathReasons.KNIFE);
+            check(!RemiliaServantComponent.KEY.get(others).awaitingRise() && cooldown.convertReadyTick() == 0L
+                            && RemiliaComponent.KEY.get(killer).convertReadyTick() == 0L,
+                    "Wathe's killer's kill marks nobody and starts no cooldown");
+
+            int n = 0;
+            for (Role owned : List.of(SparkDlcRoles.catKiller(), SparkDlcRoles.remiliaServant(),
+                    SparkDlcRoles.loneWalker(), WatheRoles.LOOSE_END)) {
+                ServerPlayerEntity victim = stage.join("rk_owned" + n++, owned, 3.0, n, null);
+                // Forced, so no shield of the victim's own decides this test. / 强制击杀，使受害者自己的护盾不影响本测试。
+                GameFunctions.killPlayer(victim, true, remilia, GameConstants.DeathReasons.KNIFE, true);
+                check(!GameFunctions.isPlayerPlayingAndAlive(victim), owned.identifier() + " died");
+                check(!RemiliaServantComponent.KEY.get(victim).awaitingRise() && cooldown.convertReadyTick() == 0L,
+                        "her kill of " + owned.identifier() + " marks nobody and spends nothing");
+            }
+
+            ServerPlayerEntity first = stage.join("rk_first", WatheRoles.CIVILIAN, 1.0, 0.0, heard);
+            GameFunctions.killPlayer(first, true, remilia, GameConstants.DeathReasons.KNIFE);
+            RemiliaServantComponent mark = RemiliaServantComponent.KEY.get(first);
+            check(mark.awaitingRise() && mark.riseTick() == now + RemiliaRules.SERVANT_RISE_DELAY_TICKS
+                    && mark.expireTick() == 0L, "the victim rises 30 s later: " + mark.riseTick() + " at " + now);
+            check(cooldown.convertCooldownRemaining(now) == RemiliaRules.CONVERT_COOLDOWN_TICKS,
+                    "her 120 s start at the kill: " + cooldown.convertCooldownRemaining(now));
+            check(heard.contains(MARKED_KEY), "the victim is told: " + heard);
+            check(stage.game.isPlayerDead(first.getUuid()) && stage.game.getRole(first) == WatheRoles.CIVILIAN
+                    && stage.bodiesOf(first).size() == 1, "and is an ordinary dead Civilian until then");
+
+            ServerPlayerEntity second = stage.join("rk_second", WatheRoles.CIVILIAN, 1.0, 2.0, null);
+            GameFunctions.killPlayer(second, true, remilia, GameConstants.DeathReasons.KNIFE);
+            check(!RemiliaServantComponent.KEY.get(second).awaitingRise()
+                            && cooldown.convertCooldownRemaining(now) == RemiliaRules.CONVERT_COOLDOWN_TICKS,
+                    "a kill inside the cooldown marks nobody and leaves the cooldown");
+
+            cooldown.clear();
+            stage.game.markPlayerDead(remilia.getUuid());
+            ServerPlayerEntity late = stage.join("rk_late", WatheRoles.CIVILIAN, 1.0, 4.0, null);
+            GameFunctions.killPlayer(late, true, remilia, GameConstants.DeathReasons.GRENADE);
+            check(RemiliaServantComponent.KEY.get(late).awaitingRise()
+                            && cooldown.convertCooldownRemaining(now) == RemiliaRules.CONVERT_COOLDOWN_TICKS,
+                    "a kill of hers that lands after her death still marks");
+            check(stage.game.getRole(remilia) == SparkDlcRoles.remilia() && stage.game.getRole(killer) == WatheRoles.KILLER,
+                    "nobody's role moved");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The accepted rise: the marked dead stands up at the body as a servant, alive, with no coins, one knife and a
+     * tablet, 180 s to live and a shop that sells the knife; the body is gone, both are told, Remilia's cooldown stays
+     * spent and nobody else's role moves.
+     * 被接受的站起：被标记的死者在尸体处作为仆从站起：存活、没有金币、一把刀和一台平板、存活 180 秒、商店卖刀；尸体消失，双方都得到
+     * 提示，蕾米莉亚的冷却照样已花费，其他人的身份不变。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theAcceptedRiseStandsAServantUpAtTheBody(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            List<String> heard = new ArrayList<>();
+            List<String> deadHeard = new ArrayList<>();
+            ServerPlayerEntity remilia = stage.join("rr_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, heard);
+            ServerPlayerEntity dead = stage.join("rr_dead", WatheRoles.CIVILIAN, 2.0, 1.0, deadHeard);
+            ServerPlayerEntity bystander = stage.join("rr_by", WatheRoles.CIVILIAN, 0.0, 3.0, null);
+            dead.giveItemStack(new ItemStack(WatheItems.LOCKPICK));
+            PlayerShopComponent.KEY.get(dead).setBalance(75);
+            GameFunctions.killPlayer(dead, true, remilia, GameConstants.DeathReasons.KNIFE);
+            PlayerBodyEntity body = stage.bodyOf(dead);
+            Vec3d at = body.getPos();
+            long now = stage.world.getTime();
+            check(RemiliaServantComponent.KEY.get(dead).awaitingRise(), "the kill marked the victim");
+
+            check(answered(dead, true), "the accepted rise succeeds");
+            check(GameFunctions.isPlayerPlayingAndAlive(dead) && !dead.isSpectator(), "the dead player lives again");
+            check(stage.game.getRole(dead) == SparkDlcRoles.remiliaServant(), "as a servant: " + stage.game.getRole(dead));
+            check(dead.getPos().squaredDistanceTo(at) < 1.0E-6, "at the body: " + dead.getPos() + " vs " + at);
+            // Besides the two, only what a role assignment gives every killer (the walkie-talkie).
+            // 除这两样之外，只有身份分配给每名杀手的东西（对讲机）。
+            check(count(dead, WatheItems.KNIFE) == 1 && count(dead, SparkDlcItems.tablet()) == 1
+                            && count(dead, WatheItems.LOCKPICK) == 0
+                            && filledSlots(dead) == 2 + count(dead, WatheItems.WALKIE_TALKIE),
+                    "with one knife and a tablet, and nothing it died with: " + items(dead));
+            check(PlayerShopComponent.KEY.get(dead).getBalance() == RemiliaServantRules.RISE_BALANCE
+                    && RemiliaServantRules.RISE_BALANCE == 0, "no coins: " + PlayerShopComponent.KEY.get(dead).getBalance());
+            RemiliaServantComponent state = RemiliaServantComponent.KEY.get(dead);
+            check(!state.awaitingRise() && state.expireTick() == now + RemiliaServantRules.LIFETIME_TICKS,
+                    "180 s to live: " + state.expireTick() + " at " + now);
+            check(body.isRemoved() && stage.bodiesOf(dead).isEmpty(), "the corpse is gone");
+            check(deadHeard.contains(RISEN_KEY) && heard.contains(CONVERTED_KEY),
+                    "both are told: " + deadHeard + " " + heard);
+            check(RemiliaComponent.KEY.get(remilia).convertCooldownRemaining(now) == RemiliaRules.CONVERT_COOLDOWN_TICKS,
+                    "her cooldown is the one the kill started");
+            check(ShopUtils.getShopEntriesForPlayer(dead).stream().map(ShopEntry::id).toList().equals(List.of("knife")),
+                    "its shop sells the knife");
+            check(stage.game.getRole(remilia) == SparkDlcRoles.remilia() && stage.game.getRole(bystander) == WatheRoles.CIVILIAN
+                    && GameFunctions.isPlayerPlayingAndAlive(remilia), "Remilia and a bystander are untouched");
+            check(KILLS.stream().filter(kill -> kill.victim() == dead).count() == 1, "the rise kills nobody");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * No rise without consent: when the rise tick comes, a dead player who cannot be asked just stops waiting, and a
+     * refusal does the same. An acceptance that comes when the body is gone, the round is over or the dead is alive
+     * again raises nobody. The cooldown stays spent every time.
+     * 未经同意不会站起：站起时刻到来时，无法被询问的死者只是不再等待，拒绝也一样。尸体已不在、回合已结束或死者已复活时才到来的接受
+     * 不会让任何人站起。每一次冷却都照样已花费。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void refusalsAndStaleAnswersRaiseNobody(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity remilia = stage.join("rf_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            RemiliaComponent cooldown = RemiliaComponent.KEY.get(remilia);
+            long now = stage.world.getTime();
+
+            ServerPlayerEntity unasked = stage.join("rf_unasked", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            GameFunctions.killPlayer(unasked, true, remilia, GameConstants.DeathReasons.KNIFE);
+            RemiliaServantComponent pending = RemiliaServantComponent.KEY.get(unasked);
+            invoke(RemiliaConversionService.class, "tick", new Class<?>[]{ServerWorld.class}, stage.world);
+            check(pending.awaitingRise(), "the 30 s are not over: nothing happens yet");
+            pending.setRiseTick(now);
+            invoke(RemiliaConversionService.class, "tick", new Class<?>[]{ServerWorld.class}, stage.world);
+            check(!pending.awaitingRise() && stage.game.isPlayerDead(unasked.getUuid())
+                            && stage.game.getRole(unasked) == WatheRoles.CIVILIAN && stage.bodiesOf(unasked).size() == 1,
+                    "a dead player who cannot be asked stops waiting and stays dead");
+            check(cooldown.convertCooldownRemaining(now) == RemiliaRules.CONVERT_COOLDOWN_TICKS, "the cooldown stays spent");
+
+            cooldown.clear();
+            ServerPlayerEntity refuser = stage.join("rf_refuser", WatheRoles.CIVILIAN, 1.0, 2.0, null);
+            GameFunctions.killPlayer(refuser, true, remilia, GameConstants.DeathReasons.KNIFE);
+            check(!answered(refuser, false) && stage.game.isPlayerDead(refuser.getUuid())
+                            && stage.game.getRole(refuser) == WatheRoles.CIVILIAN && stage.bodiesOf(refuser).size() == 1,
+                    "a refusal raises nobody");
+            check(cooldown.convertCooldownRemaining(now) == RemiliaRules.CONVERT_COOLDOWN_TICKS, "and refunds nothing");
+
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.STOPPING);
+            check(!answered(refuser, true) && stage.game.isPlayerDead(refuser.getUuid()), "no rise outside an ACTIVE round");
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+
+            stage.bodyOf(refuser).discard();
+            check(!answered(refuser, true) && stage.game.isPlayerDead(refuser.getUuid())
+                    && stage.game.getRole(refuser) == WatheRoles.CIVILIAN, "no rise without a body");
+
+            ServerPlayerEntity back = stage.join("rf_back", WatheRoles.CIVILIAN, 1.0, 4.0, null);
+            GameFunctions.killPlayer(back, true, null, GameConstants.DeathReasons.GUN);
+            stage.alive(back);
+            check(!answered(back, true) && stage.game.getRole(back) == WatheRoles.CIVILIAN
+                    && stage.bodiesOf(back).size() == 1, "a player who is alive again is not turned");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The forced-cooldown store {@code sparkdlc:remilia_convert} is Remilia's slot only, with the 120 s nominal, and a
+     * forced cooldown raises her ready tick; a role assignment clears it.
+     * 强制冷却存储 {@code sparkdlc:remilia_convert} 只是蕾米莉亚的槽位，标准冷却 120 秒，强制冷却会推后她的就绪刻；身份分配会清空它。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theForcedCooldownStoreIsHersAlone(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity remilia = stage.join("rc_remilia", SparkDlcRoles.remilia(), -2.0, 0.0, null);
+            CooldownSlot slot = ForcedCooldowns.slots(remilia, CooldownKind.ROLE_SKILL).stream()
+                    .filter(candidate -> RemiliaRules.CONVERT_SKILL_ID.equals(candidate.id())).findFirst()
+                    .orElseThrow(() -> new GameTestException("Remilia has the conversion slot"));
+            check(slot.nominalTicks().orElse(-1) == RemiliaRules.CONVERT_COOLDOWN_TICKS, "a 120 s nominal");
+            int n = 0;
+            for (Role other : List.of(WatheRoles.KILLER, WatheRoles.CIVILIAN, SparkDlcRoles.remiliaServant(),
+                    SparkDlcRoles.catNecromancer())) {
+                ServerPlayerEntity player = stage.join("rc_" + n++, other, 2.0, n, null);
+                check(ForcedCooldowns.slots(player, CooldownKind.ROLE_SKILL).stream()
+                                .noneMatch(candidate -> RemiliaRules.CONVERT_SKILL_ID.equals(candidate.id())),
+                        other.identifier() + " has no such slot");
+            }
+            check(ForcedCooldowns.raise(remilia, slot, 600), "a forced cooldown writes");
+            check(RemiliaComponent.KEY.get(remilia).convertCooldownRemaining(stage.world.getTime()) == 600,
+                    "and raises the ready tick");
+            ServerPlayerEntity victim = stage.join("rc_victim", WatheRoles.CIVILIAN, 0.0, 3.0, null);
+            GameFunctions.killPlayer(victim, true, remilia, GameConstants.DeathReasons.KNIFE);
+            check(!RemiliaServantComponent.KEY.get(victim).awaitingRise(), "a forced cooldown stops the conversion");
+            RoleAssigned.EVENT.invoker().assignRole(remilia, SparkDlcRoles.remilia());
+            check(RemiliaComponent.KEY.get(remilia).convertReadyTick() == 0L, "a role assignment clears the cooldown");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    // ---- Servant lifetime / 仆从寿命 ----
+
+    /**
+     * A living servant without a timer gets its 180 s on the next tick and a role assignment in an ACTIVE round starts
+     * them too. When they are over it dies once, of {@code sparkdlc:remilia_servant_expired}, with no killer. Outside
+     * an ACTIVE round nobody dies, and another role with the same numbers on its component never does.
+     * 没有计时的存活仆从在下一刻获得 180 秒，ACTIVE 回合中的身份分配同样开始计时。时间耗尽时它只死一次，死因
+     * {@code sparkdlc:remilia_servant_expired}，没有击杀者。ACTIVE 回合之外没有人死亡，组件上有同样数值的其他职业也绝不会死。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aServantDiesOnceWhenItsTimeIsUp(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            long now = stage.world.getTime();
+            ServerPlayerEntity servant = stage.join("re_servant", SparkDlcRoles.remiliaServant(), 0.0, 0.0, null);
+            RemiliaServantComponent state = RemiliaServantComponent.KEY.get(servant);
+            check(state.expireTick() == 0L, "a servant made without a role assignment has no timer yet");
+            lifeTick(stage.world);
+            check(state.expireTick() == now + RemiliaServantRules.LIFETIME_TICKS && GameFunctions.isPlayerPlayingAndAlive(servant),
+                    "it gets its 180 s on the next tick: " + state.expireTick());
+            lifeTick(stage.world);
+            check(GameFunctions.isPlayerPlayingAndAlive(servant) && state.expireTick() == now + RemiliaServantRules.LIFETIME_TICKS,
+                    "and lives while they run");
+
+            ServerPlayerEntity assigned = stage.join("re_assigned", SparkDlcRoles.remiliaServant(), 2.0, 0.0, null);
+            RemiliaServantComponent.KEY.get(assigned).setRiseTick(now + 5L);
+            RoleAssigned.EVENT.invoker().assignRole(assigned, SparkDlcRoles.remiliaServant());
+            check(RemiliaServantComponent.KEY.get(assigned).expireTick() == now + RemiliaServantRules.LIFETIME_TICKS
+                            && !RemiliaServantComponent.KEY.get(assigned).awaitingRise(),
+                    "a role assignment in an ACTIVE round starts the 180 s and ends any wait");
+
+            ServerPlayerEntity civilian = stage.join("re_civ", WatheRoles.CIVILIAN, -2.0, 0.0, null);
+            RemiliaServantComponent.KEY.get(civilian).setExpireTick(now);
+            ServerPlayerEntity remilia = stage.join("re_remilia", SparkDlcRoles.remilia(), -2.0, 2.0, null);
+            RemiliaServantComponent.KEY.get(remilia).setExpireTick(now);
+
+            state.setExpireTick(now);
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.STOPPING);
+            lifeTick(stage.world);
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            check(GameFunctions.isPlayerPlayingAndAlive(servant), "no expiry outside an ACTIVE round");
+
+            lifeTick(stage.world);
+            check(!GameFunctions.isPlayerPlayingAndAlive(servant), "the servant died when its time was up");
+            lifeTick(stage.world);
+            List<Kill> deaths = KILLS.stream().filter(kill -> kill.victim() == servant).toList();
+            check(deaths.size() == 1 && SparkDlcDeathReasons.REMILIA_SERVANT_EXPIRED.equals(deaths.get(0).reason())
+                    && deaths.get(0).killer() == null, "once, of the expiry, with no killer: " + deaths);
+            check(state.expireTick() == 0L && stage.bodiesOf(servant).size() == 1, "its timer is gone and it left a body");
+            check(GameFunctions.isPlayerPlayingAndAlive(civilian) && GameFunctions.isPlayerPlayingAndAlive(remilia)
+                            && GameFunctions.isPlayerPlayingAndAlive(assigned),
+                    "a Civilian, Remilia and a servant whose time is not up live");
+
+            RoleAssigned.EVENT.invoker().assignRole(assigned, WatheRoles.CIVILIAN);
+            check(RemiliaServantComponent.KEY.get(assigned).expireTick() == 0L, "the assignment of another role ends the timer");
+
+            // Even in psycho mode with armour left: the expiry is forced. / 即使处于还有护甲的狂暴中：到期是强制的。
+            ServerPlayerEntity armoured = stage.join("re_armoured", SparkDlcRoles.remiliaServant(), 2.0, 2.0, null);
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(armoured);
+            check(psycho.startPsycho(PsychoType.PUBLIC) && psycho.getPsychoTicks() > 0, "the psycho mode starts");
+            psycho.setArmour(1);
+            RemiliaServantComponent.KEY.get(armoured).setExpireTick(now);
+            lifeTick(stage.world);
+            check(!GameFunctions.isPlayerPlayingAndAlive(armoured), "the expiry is forced");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    // ---- Environment and the use lock / 环境与使用锁 ----
+
+    /**
+     * Water gives Slowness II and the "cannot use" status for 60 ticks and tells the servant once; light gives the
+     * Slowness alone; nothing gives nothing. A check of a servant standing in water finds the water.
+     * 水给予 60 刻的缓慢 II 与“无法使用”状态，并只告诉仆从一次；光照只给缓慢；什么都没有则什么都不给。对站在水中的仆从的一次检查会
+     * 发现水。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void waterAndLightSlowAndWaterLocksItems(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity dry = stage.join("rw_dry", SparkDlcRoles.remiliaServant(), 0.0, 0.0, heard);
+            apply(dry, Fear.NONE);
+            check(!dry.hasStatusEffect(StatusEffects.SLOWNESS) && !TaotieHeadDaze.isDazed(dry) && heard.isEmpty(),
+                    "nothing to fear, nothing given");
+
+            apply(dry, Fear.LIGHT);
+            StatusEffectInstance slow = dry.getStatusEffect(StatusEffects.SLOWNESS);
+            check(slow != null && slow.getAmplifier() == 1 && slow.getDuration() == RemiliaServantRules.ENVIRONMENT_EFFECT_TICKS
+                            && RemiliaServantRules.ENVIRONMENT_EFFECT_TICKS == 60,
+                    "light: Slowness II for 60 ticks: " + slow);
+            check(!TaotieHeadDaze.isDazed(dry), "light locks nothing");
+            apply(dry, Fear.LIGHT);
+            check(heard.equals(List.of(LIGHT_KEY)), "told once when it begins: " + heard);
+
+            List<String> wetHeard = new ArrayList<>();
+            ServerPlayerEntity wet = stage.join("rw_wet", SparkDlcRoles.remiliaServant(), 2.0, 0.0, wetHeard);
+            touchingWater(wet, true);
+            invoke(RemiliaServantEnvironment.class, "check", new Class<?>[]{ServerWorld.class, ServerPlayerEntity.class},
+                    stage.world, wet);
+            StatusEffectInstance wetSlow = wet.getStatusEffect(StatusEffects.SLOWNESS);
+            check(wetSlow != null && wetSlow.getAmplifier() == 1
+                    && wetSlow.getDuration() == RemiliaServantRules.ENVIRONMENT_EFFECT_TICKS, "water: Slowness II: " + wetSlow);
+            check(TaotieHeadDaze.isDazed(wet), "water: weapons and items are locked");
+            invoke(RemiliaServantEnvironment.class, "check", new Class<?>[]{ServerWorld.class, ServerPlayerEntity.class},
+                    stage.world, wet);
+            check(wetHeard.equals(List.of(WATER_KEY)), "told once when it begins: " + wetHeard);
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The "cannot use" status is what the gates read, never the role: with it a servant and a Civilian alike are
+     * refused the knife, the gun, any item, entity use and attacks, and their knife-stab and gun-shot payloads are on
+     * the dropped list; without it a servant uses the same things exactly as a Civilian does. The shop payload is not
+     * on the list.
+     * 各处门槛读取的是“无法使用”状态，从不是职业：带有它时，仆从与平民同样被拒绝使用刀、枪、任何物品、实体使用与攻击，他们的刀刺与
+     * 开枪数据包也在被丢弃之列；没有它时，仆从使用这些东西与平民完全一样。商店数据包不在该列表中。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theUseLockReadsTheStatusNotTheRole(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity servant = stage.join("ru_servant", SparkDlcRoles.remiliaServant(), 0.0, 0.0, null);
+            ServerPlayerEntity civilian = stage.join("ru_civ", WatheRoles.CIVILIAN, 2.0, 0.0, null);
+            ServerPlayerEntity target = stage.join("ru_target", WatheRoles.CIVILIAN, 1.0, -3.0, null);
+            boolean usedSomething = false;
+            for (Item held : List.of(WatheItems.LOCKPICK, WatheItems.KNIFE, WatheItems.REVOLVER)) {
+                servant.setStackInHand(Hand.MAIN_HAND, new ItemStack(held));
+                civilian.setStackInHand(Hand.MAIN_HAND, new ItemStack(held));
+                // Uses only while free: a free attack with a weapon would really hit the target.
+                // 自由状态下只测使用：自由状态下用武器攻击会真的打中目标。
+                List<ActionResult> servantFree = uses(servant, target);
+                List<ActionResult> civilianFree = uses(civilian, target);
+                check(servantFree.equals(civilianFree), held + ": a servant without the status is answered as a Civilian is: "
+                        + servantFree + " vs " + civilianFree);
+                usedSomething |= servantFree.stream().anyMatch(result -> result != ActionResult.FAIL);
+
+                // The servant's own passive gives the status; the Civilian gets the same status directly.
+                // 仆从由自己的被动获得该状态；平民直接获得同一状态。
+                apply(servant, Fear.WATER);
+                TaotieHeadDaze.apply(civilian, RemiliaServantRules.ENVIRONMENT_EFFECT_TICKS);
+                for (ServerPlayerEntity locked : List.of(servant, civilian)) {
+                    List<ActionResult> refused = new ArrayList<>(uses(locked, target));
+                    refused.addAll(attacks(locked, target));
+                    check(refused.stream().allMatch(result -> result == ActionResult.FAIL),
+                            held + ": with the status every use and attack is refused for "
+                                    + stage.game.getRole(locked).identifier() + ": " + refused);
+                }
+                check(GameFunctions.isPlayerPlayingAndAlive(target), held + ": nothing reached the target");
+                TaotieHeadDaze.clear(servant);
+                TaotieHeadDaze.clear(civilian);
+                check(!TaotieHeadDaze.isDazed(servant) && !TaotieHeadDaze.isDazed(civilian), "the status is gone");
+            }
+            check(usedSomething, "a servant without the status is not refused everything");
+            check(TaotieHeadRules.isDazeBlockedPayload(Identifier.of("wathe", "knifestab"))
+                            && TaotieHeadRules.isDazeBlockedPayload(Identifier.of("wathe", "gunshoot"))
+                            && TaotieHeadRules.isDazeBlockedPayload(Identifier.of("sparkdlc", "medical_treat")),
+                    "the knife stab, the gun shot and medical treatment are dropped for whoever holds the status");
+            check(!TaotieHeadRules.isDazeBlockedPayload(Identifier.of("wathe", "storebuy")), "buying is not");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    // ---- Shop / 商店 ----
+
+    /**
+     * The servant's shop is Wathe's knife row alone, untouched (the lights-off is the tablet's in this mod and its row
+     * leaves every shop): no revolver, no grenade, no lockpick, no static rope deployer. Wathe's killer and Remilia
+     * keep the whole killer shop.
+     * 仆从的商店只有 Wathe 的刀条目，原样不动（在本模组中关灯属于平板，其条目会从所有商店移除）：没有左轮、手雷、开锁器，也没有包芯
+     * 静力绳放置器。Wathe 杀手与蕾米莉亚保留完整的杀手商店。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theServantShopSellsTheKnifeAlone(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity killer = stage.join("rs_killer", WatheRoles.KILLER, 0.0, 2.0, null);
+            List<ShopEntry> killerShop = ShopUtils.getShopEntriesForPlayer(killer);
+            ShopEntry watheKnife = killerShop.stream().filter(entry -> "knife".equals(entry.id())).findFirst()
+                    .orElseThrow(() -> new GameTestException("Wathe's killer shop has its knife"));
+            List<String> killerIds = killerShop.stream().map(ShopEntry::id).toList();
+            check(killerIds.size() > 2 && killerIds.contains("lockpick") && killerIds.contains(StaticRopeRules.SHOP_ENTRY_ID),
+                    "Wathe's killer keeps its whole shop: " + killerIds);
+
+            ServerPlayerEntity remilia = stage.join("rs_remilia", SparkDlcRoles.remilia(), -2.0, 0.0, null);
+            check(ShopUtils.getShopEntriesForPlayer(remilia).stream().map(ShopEntry::id).toList().equals(killerIds),
+                    "Remilia's shop is the killer shop: "
+                            + ShopUtils.getShopEntriesForPlayer(remilia).stream().map(ShopEntry::id).toList());
+
+            ServerPlayerEntity servant = stage.join("rs_servant", SparkDlcRoles.remiliaServant(), 2.0, 0.0, null);
+            List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(servant);
+            check(entries.size() == 1, "one row only: " + entries.stream().map(ShopEntry::id).toList());
+            ShopEntry row = entries.get(0);
+            check("knife".equals(row.id()) && row.price() == watheKnife.price() && row.stack().isOf(WatheItems.KNIFE)
+                            && row.maxStock() == watheKnife.maxStock(),
+                    "Wathe's knife row as it is: " + row.id() + " " + row.price() + " stock " + row.maxStock());
+
+            PlayerShopComponent shop = PlayerShopComponent.KEY.get(servant);
+            shop.initializeShop(entries);
+            shop.setBalance(watheKnife.price() + 5);
+            shop.tryBuy(0);
+            check(shop.getBalance() == 5 && count(servant, WatheItems.KNIFE) == 1, "a knife for its price: " + shop.getBalance());
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    // ---- Helpers / 辅助 ----
+
+    /** The consent callback's body: the dead player's answer. / 确认回调的方法体：死者的答复。 */
+    private static boolean answered(ServerPlayerEntity dead, boolean consent) {
+        return (boolean) invoke(RemiliaConversionService.class, "answered",
+                new Class<?>[]{ServerPlayerEntity.class, boolean.class}, dead, consent);
+    }
+
+    private static void lifeTick(ServerWorld world) {
+        invoke(RemiliaServantLifeService.class, "tick", new Class<?>[]{ServerWorld.class}, world);
+    }
+
+    private static void apply(ServerPlayerEntity servant, Fear fear) {
+        invoke(RemiliaServantEnvironment.class, "apply", new Class<?>[]{ServerPlayerEntity.class, Fear.class}, servant, fear);
+    }
+
+    private static ActionResult useEntity(ServerPlayerEntity player, PlayerBodyEntity body, @Nullable EntityHitResult hit) {
+        return (ActionResult) invoke(RemiliaDeathCauseService.class, "onUseEntity",
+                new Class<?>[]{PlayerEntity.class, World.class, Hand.class, Entity.class, EntityHitResult.class},
+                player, player.getWorld(), Hand.MAIN_HAND, body, hit);
+    }
+
+    /**
+     * What the whole events answer {@code player} holding its main-hand item for an item use and an entity use: every
+     * listener of the mod, Wathe and NoellesRoles in its phase.
+     * 完整事件对手持主手物品的 {@code player} 的物品使用与实体使用的答复：本模组、Wathe 与 NoellesRoles 的每个监听器都按其阶段参与。
+     */
+    private static List<ActionResult> uses(ServerPlayerEntity player, ServerPlayerEntity target) {
+        World world = player.getWorld();
+        return List.of(
+                UseItemCallback.EVENT.invoker().interact(player, world, Hand.MAIN_HAND).getResult(),
+                UseEntityCallback.EVENT.invoker().interact(player, world, Hand.MAIN_HAND, target, null));
+    }
+
+    /** The same for an entity attack and a block attack. / 实体攻击与方块攻击同理。 */
+    private static List<ActionResult> attacks(ServerPlayerEntity player, ServerPlayerEntity target) {
+        World world = player.getWorld();
+        return List.of(
+                AttackEntityCallback.EVENT.invoker().interact(player, world, Hand.MAIN_HAND, target, null),
+                AttackBlockCallback.EVENT.invoker().interact(player, world, Hand.MAIN_HAND, BlockPos.ORIGIN, Direction.UP));
+    }
+
+    /** Vanilla's "in water" flag of an entity nobody ticks. / 没有人推进其刻的实体的原版“在水中”标记。 */
+    private static void touchingWater(ServerPlayerEntity player, boolean touching) {
+        try {
+            Field field = Entity.class.getDeclaredField("touchingWater");
+            field.setAccessible(true);
+            field.setBoolean(player, touching);
+        } catch (ReflectiveOperationException e) {
+            throw new GameTestException("the entity has no water flag: " + e);
+        }
+        check(player.isTouchingWaterOrRain() == touching, "the water flag is read");
+    }
+
+    private static List<String> items(ServerPlayerEntity player) {
+        List<String> items = new ArrayList<>();
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            ItemStack stack = player.getInventory().getStack(slot);
+            if (!stack.isEmpty()) {
+                items.add(slot + ":" + stack.getItem() + "x" + stack.getCount());
+            }
+        }
+        return items;
+    }
+
+    private static int filledSlots(ServerPlayerEntity player) {
+        int filled = 0;
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            if (!player.getInventory().getStack(slot).isEmpty()) {
+                filled++;
+            }
+        }
+        return filled;
+    }
+
+    private static int count(ServerPlayerEntity player, Item item) {
+        int count = 0;
+        for (int slot = 0; slot < player.getInventory().size(); slot++) {
+            ItemStack stack = player.getInventory().getStack(slot);
+            if (stack.isOf(item)) {
+                count += stack.getCount();
+            }
+        }
+        return count;
+    }
+
+    /**
+     * A private or package-private body of a role service; reflection, since production keeps it so and the rules
+     * forbid a test-only accessor. / 职业服务的私有或包私有方法体；生产代码保持如此，规则又禁止只为测试添加访问器，因此通过反射调用。
+     */
+    private static Object invoke(Class<?> owner, String name, Class<?>[] types, Object... args) {
+        try {
+            Method method = owner.getDeclaredMethod(name, types);
+            method.setAccessible(true);
+            return method.invoke(null, args);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(owner.getSimpleName() + "." + name + " is gone; update this test", e);
+        }
+    }
+
+    /**
+     * One faked running round in classic mode and its cast. Everything it changes is put back in {@link #restore}.
+     * 一场原模式下伪造的进行中对局及其参与者。它改动的一切都在 {@link #restore} 中恢复。
+     */
+    private static final class Stage {
+        final ServerWorld world;
+        final GameWorldComponent game;
+        final Vec3d centre;
+        private final HealthModeComponent mode;
+        private final Map<UUID, ServerPlayerEntity> online;
+        private final List<ServerPlayerEntity> playerList;
+        private final List<ServerPlayerEntity> cast = new ArrayList<>();
+        private final GameWorldComponent.GameStatus statusBefore;
+        private final boolean modeBefore;
+        private final int startingKillersBefore;
+        private final int psychosBefore;
+
+        Stage(TestContext context) {
+            world = context.getWorld();
+            game = GameWorldComponent.KEY.get(world);
+            mode = HealthModeComponent.KEY.get(world.getServer().getScoreboard());
+            online = onlinePlayers(world);
+            playerList = playerList(world);
+            statusBefore = game.getGameStatus();
+            modeBefore = mode.isEnabled();
+            startingKillersBefore = game.getStartingKillerCount();
+            psychosBefore = game.getPsychosActive();
+            centre = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(4, 2, 4)));
+            // See BodyDamageGameTest.Round: a test may start inside the fade of Wathe's own stop at server start.
+            // 见 BodyDamageGameTest.Round：测试可能在服务器启动时 Wathe 自身停止流程的淡出期间开始。
+            if (statusBefore == GameWorldComponent.GameStatus.STOPPING && game.getRoles().isEmpty()) {
+                game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+            }
+            check(!game.isRunning(), "no round runs when a test starts: " + statusBefore);
+            mode.setEnabled(false);
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            CatReviveWorldComponent.KEY.get(world).clear();
+            startRecording();
+        }
+
+        ServerPlayerEntity join(String name, Role role, double east, double south, @Nullable List<String> heard) {
+            ServerPlayerEntity player = newPlayer(world, name, heard);
+            player.setPosition(centre.add(east, 0.0, south));
+            game.addRole(player, role);
+            cast.add(player);
+            check(world.spawnEntity(player) && world.getPlayers().contains(player), name + " is in the world");
+            online.put(player.getUuid(), player);
+            playerList.add(player);
+            check(GameFunctions.isPlayerPlayingAndAlive(player), "the faked round counts " + name + " as alive");
+            return player;
+        }
+
+        /** Takes a player off Wathe's dead list. / 把玩家移出 Wathe 的死亡名单。 */
+        void alive(ServerPlayerEntity player) {
+            ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(player.getUuid());
+            check(GameFunctions.isPlayerPlayingAndAlive(player), "the player is alive again");
+        }
+
+        PlayerBodyEntity bodyOf(ServerPlayerEntity player) {
+            List<PlayerBodyEntity> bodies = bodiesOf(player);
+            check(bodies.size() == 1, "one corpse of " + player.getGameProfile().getName() + ": " + bodies.size());
+            return bodies.get(0);
+        }
+
+        List<PlayerBodyEntity> bodiesOf(ServerPlayerEntity player) {
+            UUID uuid = player.getUuid();
+            return world.getEntitiesByClass(PlayerBodyEntity.class, new Box(centre, centre).expand(24.0),
+                    corpse -> !corpse.isRemoved() && uuid.equals(corpse.getPlayerUuid()));
+        }
+
+        void restore() {
+            stopRecording();
+            for (ServerPlayerEntity player : cast) {
+                UUID uuid = player.getUuid();
+                online.remove(uuid, player);
+                playerList.remove(player);
+                PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
+                if (psycho.getPsychoTicks() > 0) {
+                    psycho.stopPsycho();
+                }
+                bodiesOf(player).forEach(Entity::discard);
+                game.getRoles().remove(uuid);
+                game.getGameProfiles().remove(uuid);
+                ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(uuid);
+                player.remove(Entity.RemovalReason.DISCARDED);
+            }
+            CatReviveWorldComponent.KEY.get(world).clear();
+            game.setStartingKillerCount(startingKillersBefore);
+            if (game.getPsychosActive() != psychosBefore) {
+                game.setPsychosActive(psychosBefore);
+            }
+            if (game.getGameStatus() != statusBefore) {
+                game.setGameStatus(statusBefore);
+            }
+            mode.setEnabled(modeBefore);
+        }
+    }
+
+    /**
+     * Records every death Wathe commits while a {@link Stage} is open. The listener is registered once and stays; it
+     * does nothing outside a stage of this class.
+     * 在 {@link Stage} 打开期间记录 Wathe 落定的每一次死亡。监听器只注册一次并一直保留；在本类的对局之外不做任何事。
+     */
+    private static synchronized void startRecording() {
+        if (!listening) {
+            listening = true;
+            KillPlayer.AFTER.register((victim, killer, reason) -> {
+                if (recording) {
+                    KILLS.add(new Kill(victim, killer, reason));
+                }
+            });
+        }
+        recording = true;
+        KILLS.clear();
+    }
+
+    private static synchronized void stopRecording() {
+        recording = false;
+        KILLS.clear();
+    }
+
+    /** Vanilla's list of online players ({@code PlayerManager#getPlayerList}). / 原版在线玩家列表。 */
+    @SuppressWarnings("unchecked")
+    private static List<ServerPlayerEntity> playerList(ServerWorld world) {
+        try {
+            Field field = PlayerManager.class.getDeclaredField("players");
+            field.setAccessible(true);
+            return (List<ServerPlayerEntity>) field.get(world.getServer().getPlayerManager());
+        } catch (ReflectiveOperationException e) {
+            throw new GameTestException("the player manager has no player list: " + e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<UUID, ServerPlayerEntity> onlinePlayers(ServerWorld world) {
+        try {
+            Field field = PlayerManager.class.getDeclaredField("playerMap");
+            field.setAccessible(true);
+            return (Map<UUID, ServerPlayerEntity>) field.get(world.getServer().getPlayerManager());
+        } catch (ReflectiveOperationException e) {
+            throw new GameTestException("the player manager has no player map: " + e);
+        }
+    }
+
+    private static ServerPlayerEntity newPlayer(ServerWorld world, String name, @Nullable List<String> heard) {
+        UUID uuid = UUID.nameUUIDFromBytes(("sparkdlc-gametest-remilia-" + name).getBytes(StandardCharsets.UTF_8));
+        ServerPlayerEntity player = new ServerPlayerEntity(world.getServer(), world, new GameProfile(uuid, name),
+                SyncedClientOptions.createDefault());
+        new ListeningNetworkHandler(player, heard);
+        check(player.networkHandler != null && !player.isSpectator() && !player.isCreative(),
+                "a new server player is connected and in survival");
+        return player;
+    }
+
+    /** Sends nothing; keeps the translation key of every chat or action-bar line. / 不发送；记下每条文本的翻译键。 */
+    private static final class ListeningNetworkHandler extends ServerPlayNetworkHandler {
+        private final @Nullable List<String> heard;
+
+        ListeningNetworkHandler(ServerPlayerEntity player, @Nullable List<String> heard) {
+            super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
+                    ConnectedClientData.createDefault(player.getGameProfile(), false));
+            this.heard = heard;
+        }
+
+        @Override
+        public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+            if (heard != null && packet instanceof GameMessageS2CPacket message
+                    && message.content().getContent() instanceof TranslatableTextContent text) {
+                heard.add(text.getKey());
+            }
+        }
+    }
+
+    private static void check(boolean condition, String what) {
+        if (!condition) {
+            throw new GameTestException(what);
+        }
+    }
+}

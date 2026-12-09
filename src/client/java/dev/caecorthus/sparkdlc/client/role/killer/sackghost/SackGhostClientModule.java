@@ -61,9 +61,11 @@ public final class SackGhostClientModule {
             }
         });
 
-        // ---- client stream: corner HUD rows, status panel, gun warning, realm HUD, Veil cover, view shake, form
-        // renderers, instinct highlight. ----
-        // ---- 客户端部分：角落 HUD 行、状态面板、枪械警示、里世界 HUD、鬼遮眼遮挡、画面晃动、形态渲染、本能高亮。----
+        // ---- client stream: corner HUD rows, status panel, gun warning, Veil cover, form renderers, hidden arts in
+        // hand, instinct highlight (the realm HUD and the view shake are the realm-fx and fx streams'). ----
+        // ---- 客户端部分：角落 HUD 行、状态面板、枪械警示、鬼遮眼遮挡、形态渲染、手持诡物的隐藏、本能高亮（里世界 HUD 与
+        // 画面晃动属于里世界特效与特效部分）。----
+        SackGhostHudModule.init();
 
         // ---- fx stream: world effects, floating glyphs, the realm post shader and music. ----
         // ---- 特效部分：世界特效、飘浮符纹、里世界后处理着色器与音乐。----

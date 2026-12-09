@@ -17,7 +17,23 @@ import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
-/** Explicit public-lobby configuration, independent of every match template and Wathe's default train geometry. */
+/**
+ * Explicit public-lobby configuration, independent of every match template.
+ *
+ * <p>{@code sparkdlc/lobby.nbt} is the lobby's ready area and spawn. A world that has never had the file may come
+ * from before the shared lobby: its overworld component then still holds the ready area and spawn the server has
+ * been using. They are adopted once and written to the file, so the lobby keeps working across the update without
+ * anyone opening the editor. What is adopted is a ready area somebody set, or Wathe's untouched default geometry
+ * when the overworld is itself a registered map (the stock map really stands at those coordinates there). Untouched
+ * defaults in an overworld that is no map describe nothing: there, and wherever the ready area is invalid, the lobby
+ * starts as "not configured" and Wathe's default train geometry cannot start a round on a fresh server.
+ * 显式的公共大厅配置，独立于每一张比赛模板。
+ * {@code sparkdlc/lobby.nbt} 即大厅的准备区与出生点。从未有过这个文件的世界可能来自共享大厅之前：它的主世界组件此时仍保存着
+ * 服务器一直在用的准备区与出生点。它们会被采用一次并写入文件，这样更新之后大厅无需任何人打开编辑器就能继续工作。
+ * 被采用的是有人设置过的准备区，或者主世界本身是已注册地图时 Wathe 未改动的默认几何（原版地图在那里确实位于这些坐标）。
+ * 主世界不是地图时，未改动的默认值不描述任何东西：这种情况以及准备区无效的情况下，大厅以“未配置”开始，
+ * Wathe 默认的列车几何也就无法在新服务器上开局。
+ */
 public final class SharedLobbyConfig {
     public static final String FILE = "sparkdlc/lobby.nbt";
 
@@ -27,10 +43,11 @@ public final class SharedLobbyConfig {
         var world = server.getOverworld();
         var component = MapVariablesWorldComponent.KEY.get(world);
         var spawn = world.getSpawnPos();
+        Path path = server.getSavePath(WorldSavePath.ROOT).resolve(FILE);
+        if (!Files.exists(path) && adoptLegacyLobby(server, component)) return;
         component.setReadyArea(new Box(0, 0, 0, 0, 0, 0));
         component.setSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(
                 new Vec3d(spawn.getX() + 0.5, spawn.getY() + 1, spawn.getZ() + 0.5), world.getSpawnAngle(), 0));
-        Path path = server.getSavePath(WorldSavePath.ROOT).resolve(FILE);
         if (!Files.isRegularFile(path)) return;
         try {
             NbtCompound root = NbtIo.readCompressed(path, NbtSizeTracker.of(64 * 1024));
@@ -49,6 +66,49 @@ public final class SharedLobbyConfig {
         } catch (IOException | RuntimeException error) {
             SparkDLC.LOGGER.error("Could not read shared lobby configuration {}; automatic starts remain disabled", path, error);
         }
+    }
+
+    /**
+     * One-time migration of a world without {@code lobby.nbt}: keeps the overworld's ready area when it is valid,
+     * keeps its spawn when one is set (the world spawn otherwise), and writes both to the file. Returns false, having
+     * changed nothing, when there is nothing to adopt: an invalid ready area, or Wathe's untouched defaults in an
+     * overworld that is not a registered map. A failed write keeps the adopted values for this session and tries
+     * again at the next start.
+     * 没有 {@code lobby.nbt} 的世界的一次性迁移：主世界的准备区有效时保留它，出生点已设置时保留它（否则用世界出生点），
+     * 并把两者写入文件。没有可采用的内容时返回 false 且不做任何改动：准备区无效，或主世界不是已注册地图而其中只是 Wathe
+     * 未改动的默认值。写入失败时本次运行仍使用采用的值，下次启动再试。
+     */
+    private static boolean adoptLegacyLobby(MinecraftServer server, MapVariablesWorldComponent component) {
+        Box area = component.getReadyArea();
+        if (!MapEditValidation.isValidLobbyReadyArea(area)) return false;
+        var world = server.getOverworld();
+        var legacy = component.getSpawnPos();
+        MapVariablesWorldComponent defaults = new MapVariablesWorldComponent(world);
+        boolean untouched = area.equals(defaults.getReadyArea())
+                && legacy != null && legacy.pos.equals(defaults.getSpawnPos().pos);
+        if (untouched && !overworldIsMap()) return false;
+        if (legacy == null || !Double.isFinite(legacy.pos.x) || !Double.isFinite(legacy.pos.y) || !Double.isFinite(legacy.pos.z)
+                || !Float.isFinite(legacy.yaw) || !Float.isFinite(legacy.pitch)
+                || legacy.pos.x == 0 && legacy.pos.y == 0 && legacy.pos.z == 0) {
+            var spawn = world.getSpawnPos();
+            component.setSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(
+                    new Vec3d(spawn.getX() + 0.5, spawn.getY() + 1, spawn.getZ() + 0.5), world.getSpawnAngle(), 0));
+        }
+        try {
+            save(server, area);
+            SparkDLC.LOGGER.info("Adopted the overworld's existing ready area and spawn as the shared lobby ({})", FILE);
+        } catch (IOException | RuntimeException error) {
+            SparkDLC.LOGGER.error("Could not write the adopted shared lobby configuration {}; it is adopted again at the next start",
+                    FILE, error);
+        }
+        return true;
+    }
+
+    private static boolean overworldIsMap() {
+        for (var entry : dev.doctor4t.wathe.config.datapack.MapRegistry.getInstance().getAllMaps()) {
+            if (net.minecraft.world.World.OVERWORLD.getValue().equals(entry.dimensionId())) return true;
+        }
+        return false;
     }
 
     /** Publish the explicit configuration first; callers apply and sync the world component after success. */

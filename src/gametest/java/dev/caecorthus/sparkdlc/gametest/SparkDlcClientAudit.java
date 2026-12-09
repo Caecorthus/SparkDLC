@@ -83,6 +83,7 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
             "sparkdlc:shaders/post/body_pain_vision.json",
             "sparkdlc:shaders/post/jester_grayscale.json",
             "sparkdlc:shaders/post/perfumer_blur.json",
+            "sparkdlc:shaders/post/sack_ghost_realm.json",
             "sparkdlc:shaders/post/undercover_thermal.json",
             "sparkdlc:shaders/post/time_stop.json"
     };

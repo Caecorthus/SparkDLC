@@ -107,6 +107,8 @@ def killHooks = [
         "role/civilian/hanna/HannaFloatService"                                : ["protection", "Hanna's float interrupt (a KillPlayer.BEFORE listener in its own early phase); never voids"],
         "role/civilian/piggod/PigGodFeatureService"                            : ["protection", "the Pig God's chase freeze; AFTER: a chasing Pig God who kills a civilian dies"],
         "role/killer/catkiller/CatKillerFeatureService"                        : ["protection", "a Cat Killer never kills a Cat Necromancer (a KillPlayer.BEFORE listener)"],
+        "role/killer/remiliaservant/RemiliaServantFeatureService"              : ["protection", "a servant never kills Remilia (a KillPlayer.BEFORE listener)"],
+        "role/neutral/furandoru/FurandoruFeatureService"                       : ["protection", "the Devil's Sister cannot hurt Remilia or the Maid Sakuya (a KillPlayer.BEFORE listener)"],
         "role/killer/ninja/NinjaFeatureService"                                : ["protection", "the Ninja's parry; AFTER: strips the dead's Ninja gear, pays the dark-kill bounty"],
         "role/neutral/rivalblades/combat/RivalBladesCombatService"             : ["protection", "the Rival Blades' gun evasion (a KillPlayer.BEFORE listener); AFTER: ends the dead's clash and lunge"],
         "trait/global/StandsFirmService"                                       : ["protection", "Stands Firm: voids an attack by the victim's own faction"],

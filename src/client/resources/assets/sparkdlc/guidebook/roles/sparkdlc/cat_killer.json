@@ -1,0 +1,49 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:cat_killer",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.cat_killer",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是杀手，是被猫娘召唤师叫回来的猫娘。开局不会抽到你。你回来时有 200 金币。"
+            },
+            {
+              "type": "section",
+              "text": "疯魔",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "你一回来就会进入疯魔模式，比平常久一点。疯魔模式结束时，你就会死。"
+            },
+            {
+              "type": "bullet",
+              "text": "你伤不到猫娘召唤师。"
+            },
+            {
+              "type": "section",
+              "text": "商店",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "【开锁器】63 金币"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#FF508C",
+      "order": 475
+    }
+  ]
+}

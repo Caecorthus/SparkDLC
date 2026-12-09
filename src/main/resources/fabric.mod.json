@@ -180,7 +180,9 @@
       "sparkdlc:dual_role_selection",
       "sparkdlc:maid_sakuya_player",
       "sparkdlc:rival_blades_player",
-      "sparkdlc:rival_duel"
+      "sparkdlc:rival_duel",
+      "sparkdlc:cat_necromancer_player",
+      "sparkdlc:cat_necromancer_revives"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

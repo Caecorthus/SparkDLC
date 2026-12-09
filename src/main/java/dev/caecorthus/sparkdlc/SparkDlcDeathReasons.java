@@ -173,6 +173,13 @@ public final class SparkDlcDeathReasons {
      * {@code item/areagrenade/AreaGrenadeAreas} 发出。
      */
     public static final Identifier INCENDIARY_GRENADE = SparkDLC.id("incendiary_grenade");
+    /**
+     * A Cat Killer whose psycho mode ran out (owner 2026-12-09, StarRailExpress {@code wifi:cat_killer}, "猫娘阳寿已尽").
+     * A death of the role's own rule, not an attack: no killer. Issued by {@code role/killer/catkiller}.
+     * 狂暴结束的猫娘杀手（所有者 2026-12-09，StarRailExpress {@code wifi:cat_killer}，“猫娘阳寿已尽”）。职业自身规则造成的死亡，
+     * 不是攻击：没有击杀者。由 {@code role/killer/catkiller} 发出。
+     */
+    public static final Identifier CAT_KILLER_EXPIRED = SparkDLC.id("cat_killer_expired");
 
     private SparkDlcDeathReasons() {
     }

@@ -68,6 +68,8 @@ import dev.caecorthus.sparkdlc.role.jiahao.insider.JiahaoThirdFactionLineup;
 import dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperRules;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
+import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRules;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayRules;
@@ -142,6 +144,8 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier MAGIC_APPRENTICE_ID = MagicApprenticeRules.ROLE_ID;
     public static final Identifier MAID_SAKUYA_ID = MaidSakuyaRules.ROLE_ID;
     public static final Identifier RIVAL_BLADES_ID = RivalBladesRules.ROLE_ID;
+    public static final Identifier CAT_NECROMANCER_ID = CatNecromancerRules.ROLE_ID;
+    public static final Identifier CAT_KILLER_ID = CatKillerRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
     public static final Identifier RECRUIT_ID = RecruitRules.ROLE_ID;
@@ -210,6 +214,8 @@ public final class SparkDlcRoleRegistry {
     private static Role magicApprentice;
     private static Role maidSakuya;
     private static Role rivalBlades;
+    private static Role catNecromancer;
+    private static Role catKiller;
     private static Role ferryman;
     private static Role lostSoul;
     private static Role recruit;
@@ -548,6 +554,16 @@ public final class SparkDlcRoleRegistry {
     public static Role rivalBlades() {
         ensureRegistered();
         return rivalBlades;
+    }
+
+    public static Role catNecromancer() {
+        ensureRegistered();
+        return catNecromancer;
+    }
+
+    public static Role catKiller() {
+        ensureRegistered();
+        return catKiller;
     }
 
     public static Role ferryman() {
@@ -1077,6 +1093,33 @@ public final class SparkDlcRoleRegistry {
                 .appearanceCondition(context -> context.getTotalPlayerCount() >= RivalBladesRules.MIN_PLAYERS)
                 .build());
         rivalBlades.setSpawnGroupSize(RivalBladesRules.SPAWN_GROUP_SIZE);
+        // 猫娘召唤师 Cat Necromancer and 猫娘杀手 Cat Killer (owner 2026-12-09, the fourth StarRailExpress crossover):
+        // registered right after the Rival Blades and before the Stowaway, the Recruit and the Insider (nothing may
+        // follow the Insider). Wathe-native killers with StarRailExpress's numbers: FAKE mood, unlimited sprint, sees the
+        // time. The Necromancer is drawn only with at least MIN_PLAYERS players; the Cat Killer is never dealt (only a
+        // Necromancer's revival gives it). Revival, psycho, shops and protection live in roles/killer/catnecromancer and
+        // roles/killer/catkiller. Never Witch-skill roles: kept out of isRegisteredSkillRole.
+        // 猫娘召唤师与猫娘杀手（所有者 2026-12-09，第四个 StarRailExpress 联动）：紧随对立双刃注册，在偷渡客、新兵与内应之前（内应
+        // 之后不得再注册）。Wathe 原生杀手，沿用 StarRailExpress 的数值：伪装情绪、无限体力、能看到时间。召唤师至少 MIN_PLAYERS
+        // 人时才抽取；猫娘杀手从不发放（只能由召唤师复活得到）。复活、狂暴、商店与保护位于 roles/killer/catnecromancer 与
+        // roles/killer/catkiller。不是魔女技能职业：不加入 isRegisteredSkillRole。
+        catNecromancer = SparkFactionApi.registerRole(FactionRoleDefinition.builder(CAT_NECROMANCER_ID,
+                        FactionIds.KILLER)
+                .color(CatNecromancerRules.ROLE_COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.KILLER)
+                .appearanceCondition(context -> context.getTotalPlayerCount() >= CatNecromancerRules.MIN_PLAYERS)
+                .build());
+        catKiller = SparkFactionApi.registerRole(FactionRoleDefinition.builder(CAT_KILLER_ID, FactionIds.KILLER)
+                .color(CatKillerRules.ROLE_COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.KILLER)
+                .appearanceCondition(context -> false)
+                .build());
         // Registered before the Recruit and the Insider (nothing may follow the Insider). A Wathe-native neutral with
         // tasks and fake mood, available at every player count. It never blocks any win; at round end a living Stowaway
         // joins the winning team, and a dead one loses.
@@ -1576,6 +1619,10 @@ public final class SparkDlcRoleRegistry {
                 // 二阶堂希罗 (2026-11-11) joins the killer block after the Specter; the promotion identities stay the tail.
                 // 二阶堂希罗（2026-11-11）加入杀手段，排在幽魂之后；晋升身份仍位于末尾。
                 nikaidoHiro,
+                // 猫娘召唤师 and 猫娘杀手 (2026-12-09) join the killer block after 二阶堂希罗; presentation only.
+                // 猫娘召唤师与猫娘杀手（2026-12-09）加入杀手段，排在二阶堂希罗之后；仅影响展示。
+                catNecromancer,
+                catKiller,
                 murderousWitch,
                 accomplice,
                 abyssListener,

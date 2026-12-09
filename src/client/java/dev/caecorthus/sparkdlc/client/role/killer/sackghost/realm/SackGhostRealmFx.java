@@ -338,11 +338,6 @@ public final class SackGhostRealmFx {
                 && (strength > 0.0F || previousStrength > 0.0F) && playable(client);
     }
 
-    /** A realm is open for the local player right now. / 此刻本地玩家身处开启中的里世界。 */
-    static boolean active() {
-        return active;
-    }
-
     /** See {@link #fogged}; read per frame by the fog hook. / 见 {@link #fogged}；雾钩子逐帧读取。 */
     static boolean fogged() {
         return fogged;

@@ -193,7 +193,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   a round finishes initializing, at finalize and at server stop). A feature seals its final kill (`seal`, right
   before the kill; the Sack Ghost's realm execution); every way back for the dead asks `isSealed`: `RevivalOffers`
   offers nothing to a sealed player and treats their acceptance as a refusal, the Refugee queues no return and a
-  sealed death converts into no Wraith. It names no role and is part of the core's contract (`layering.gradle`).
+  sealed death converts into no Wraith. `lift` takes a seal back, only for a rule that rewinds the round itself and
+  so undoes the death altogether (the Lone Walker Moment's rewind); no revival may call it. It names no role and is
+  part of the core's contract (`layering.gradle`).
 - **Revival offer**: `round/revive/RevivalOffers` (payloads in `RevivalOfferPackets`, screen in
   `client/round/RevivalOfferClient`). A role that wants to bring a dead round player back first asks them: a
   confirm screen ("你感受到一股低语..." / "You sense a whisper...") that names nobody. One open offer per player;

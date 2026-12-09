@@ -2518,6 +2518,20 @@ Current build baseline:
     from the Moment removed, roles restored through `withRoleChangeCause` (`sparkdlc:lone_walker_rewind`).
   - While the Moment runs, `SparkTraitsApi.registerRoleSkillBlock` makes `isRoleSkillBlocked` true for everyone, which
     also closes the NoellesRoles skill packets (`NoellesRolesPacketMixin`). The Outlaw items do not ask it.
+  - The rewind and the Sack Ghost (`role.killer.sackghost.SackGhostRewind`, called by `LoneWalkerMomentManager`;
+    robustness, not an owner ruling; `SackGhostCountersGameTest`). The Lone Walker gets no way through the Sack
+    Ghost's forms (the counter is the Final Moment's Loose End, another role). A realm that is open when the Moment
+    opens keeps running (no new one opens: role skills are blocked); a ghost in its realm is snapshotted at its
+    body's return place, not where its ghost form roams (`atCapture`). At the rewind, before anybody is restored,
+    every open realm ends as interrupted (nobody executed, marks dropped, body removed) and every shade ends
+    (`beforeRewind`). Each restored player is cleared through `SackGhostService.reset` first (`beforeRestore`), then
+    the component replay brings back the snapshot's stage, fear and Shroud flag and the inventory snapshot its arts
+    and money: a ghost killed in the Moment comes back as it was, is not begun anew and not handed the kit twice,
+    also when its role changed meanwhile. A ghost snapshotted as the shade comes back tangible. No cooldown gets
+    shorter: the draw, realm and substitute-death cooldowns are the larger of the snapshot's value and what the
+    ghost had left before the rewind (`afterRestore`; for a ghost that died in the Moment, what it had when its
+    state was cleared, kept in memory like the Moment's own snapshots). An execution by the realm inside the Moment
+    is undone like every other death of the Moment and its seal lifted (`FinalDeaths.lift`).
   - `LoneWalkerMomentGameTest` and `LoneWalkerCombatGameTest` cover the trait gate, revival, clock, skill block, rewind,
     timeout, shields, win and both items in both damage modes.
 - `role/killer/catnecromancer/` and `role/killer/catkiller/`: the Cat Necromancer (`sparkdlc:cat_necromancer`,
@@ -3190,12 +3204,44 @@ Current build baseline:
     reasons of the Specter's list (falls, escapes, poison, bombs' own victims, sacrifices, Tofana) pass. Vanilla
     damage is refused for both forms through `ALLOW_DAMAGE` (the void and `/kill` pass). Parity:
     `SackGhostFormParityFixture`.
+  - Counters (owner 2026-12-09; `SackGhostTrueDamage` is the one place that names them, asked by the protection and
+    by the substitute death; `SackGhostCountersGameTest`):
+    - "终局时刻的亡命徒可以伤害到布袋鬼（任何攻击手段。无视布袋鬼的无敌）", then "空手不算。我的意思是如果有武器（wathe 判定能造成击杀的
+      方式）就可以": the Loose End of Last Stand's Final Moment (`fromFinalMomentLooseEnd`:
+      `SparkTraitsApi.isFinalMomentActive` and `isFinalMomentLooseEnd`; never the Lone Walker, which is another role
+      and gets nothing). Any weapon, that is every attack of his through the kill protocol (his loadout, a picked-up
+      weapon, a thrown thing, a bleed-out from his wound: the attacker is `DeathCause.attacker()`, else the attack's
+      killer), passes BOTH forms; on the realm ghost form the substitute death does not answer it, outside the realm
+      it does. His bare fist is vanilla damage and stays refused by `allowDamage` like anybody's. A Loose End outside
+      a Final Moment is anybody.
+    - "巨力（橘雪莉 + 预备魔女）也可以击杀布袋鬼": `SparkDlcDeathReasons.MIGHTY_FORCE` is true damage (`pierces`), so the
+      strike of `MightyForceCombatService` kills the realm ghost with the substitute death charged, and the shade
+      voids it like the other true-damage weapons. The Sack Ghost is a killer to the misfire rule
+      (`ApprenticeRules.misfireOutcome` punishes civilian on civilian only).
+    - "巫女的涎液可以反噬": the Tofana elixir answers the soul devour and the Parasite's execution (neither is forced),
+      and its retaliation (`TofanaRetaliationQueue`, the tick after next) is no attack (`isRetaliation`, a non-attack
+      reason of the protection): in the realm ghost form the ghost dies with its substitute death charged; outside
+      the realm the substitute death answers it; a shade is killed by it (no attack, and the charge is spent).
+    - "布袋鬼在里世界无法被饕餮吞噬": the `DirectSkillTargeting` selection veto refuses both forms inside NoellesRoles'
+      own `TaotiePlayerComponent.swallowPlayer` (`TaotieSwallowBodyguardMixin`), before its cooldown starts. A ghost
+      swallowed by other means loses its realm at the next sweep, and a swallowed ghost opens none.
+  - The Final Moment and Last Stand ("背水一战的最终时刻无论如何都是最高优先级"): the Sack Ghost has no win rule and
+    touches neither the round clock nor the win check, and `SackGhostClock.paused` reads the round status, the safe
+    time and time stops only, so nothing of the role has to give way to a running Final Moment; the role's powers
+    work in it as in any ACTIVE round. The realm's verdict (`sparkdlc:sack_ghost_condemned`) is a forced kill with a
+    trait-terminal reason: a condemned holder of Last Stand dies without the trait's fake death, so the verdict by
+    itself never starts a Final Moment (`TraitGameHooks` asks Last Stand for no terminal reason), and a condemned
+    Loose End of a running Final Moment is executed like anybody else, through its shield layers, as by every other
+    forced kill (no feature exempts a Final Moment Loose End from one; the Final Moment's own win rule then decides).
+    The soul devour (`sparkdlc:soul_devour`) and the Parasite's execution (`sparkdlc:sack_ghost_parasite`) are
+    ordinary kills by a killer: Last Stand may answer them with its fake death like any murder.
   - The substitute death (`SackGhostEscape`, `mixin/role/killer/sackghost/GameFunctionsSackGhostEscapeMixin`): a
     death-saver at Wathe's death-commit point, order 1300 (after Tofana, Last Escape, the Saint 1050, the Cat 1100,
     Hiro 1200 and the Dancer 1250), in both damage modes. It answers a committed death of a Sack Ghost in an ACTIVE
     round whose charge is ready, unless the kill is forced, its reason trait-terminal or a death of position (fall
     from the train, escape, drowning), the ghost is swallowed or already the shade, or the ghost is in the realm form
-    and the weapon is true damage (outside the realm the three weapons are answered like any kill). Answering cancels
+    and the kill is one of the counters below (`SackGhostTrueDamage.countersRealmForm`: true damage, the Tofana
+    retaliation, a Final Moment Loose End's weapon; outside the realm all of them are answered like any kill). Answering cancels
     the kill (no corpse, reward, drops or `KillPlayer.AFTER`), ends an open realm as interrupted, breaks the Shroud,
     drops a pending Echo, clears poison and a Knight duel as the Cat's takeover does, stops the pool's bleeding, and
     makes the ghost the shade for 240 ticks (form `SHADE`, speed x1.75, world effect `ESCAPE`): it cannot attack,
@@ -3208,8 +3254,9 @@ Current build baseline:
   - Final deaths (`round.revive.FinalDeaths`, shared core, names no role): `seal(player)` makes a death of this round
     final; `RevivalOffers` (offer and answer), the Refugee's queue (`RefugeeComponent.afterKill`) and the Wraith
     conversion (`WraithConversion.afterKill`) ask `isSealed`. Emptied when a round finishes initializing, at
-    finalize and at server stop. Not covered: Last Stand and the Lone Walker Moment's rewind, which bring players back
-    without asking `RevivalOffers`.
+    finalize and at server stop. Last Stand never starts for a sealed death (the verdict's reason is trait-terminal).
+    The Lone Walker Moment's rewind is no revival but the round taken back: it brings back everyone killed during
+    the Moment, an executed victim included, and lifts that seal (`FinalDeaths.lift`; no revival may call it).
   - Tests of this part: `SackGhostRealmGameTest`.
   - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
     the drain, the clock and the forced-cooldown stores); `SackGhostFxRulesGameTest` (the effects' limits, budgets,

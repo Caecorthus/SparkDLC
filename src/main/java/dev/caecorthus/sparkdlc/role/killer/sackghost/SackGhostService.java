@@ -185,10 +185,10 @@ public final class SackGhostService {
     }
 
     /** Round start, after every default listener: every Sack Ghost of the world starts. / 回合开始，在所有默认监听器之后：本世界每名布袋鬼开始。 */
-    static void onRoundStart(ServerWorld world, GameWorldComponent game) {
-        for (ServerPlayerEntity player : List.copyOf(world.getPlayers())) {
-            if (SackGhostRules.isSackGhost(game.getRole(player))) {
-                startRound(player);
+    static void onRoundStart(World world, GameWorldComponent game) {
+        for (PlayerEntity player : List.copyOf(world.getPlayers())) {
+            if (player instanceof ServerPlayerEntity ghost && SackGhostRules.isSackGhost(game.getRole(ghost))) {
+                startRound(ghost);
             }
         }
     }

@@ -1,16 +1,22 @@
 package dev.caecorthus.sparkdlc.role.killer.sackghost;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
+import dev.doctor4t.wathe.record.replay.ReplayRegistry;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
 
 /**
  * The Sack Ghost's feature hub (one line in {@code event.RoleEvents}): wires the role's payloads and listeners at
@@ -20,6 +26,12 @@ import net.minecraft.server.network.ServerPlayerEntity;
  * “arts stream”的段落是两条服务端工作线各自添加注册的位置，各占一块以免冲突。
  */
 public final class SackGhostFeatureService {
+    /**
+     * The phase of {@code GameEvents.ON_FINISH_INITIALIZE} and of {@code RoleAssigned} in which a Sack Ghost starts,
+     * after the default one. / {@code GameEvents.ON_FINISH_INITIALIZE} 与 {@code RoleAssigned} 中布袋鬼开始的阶段，位于默认阶段之后。
+     */
+    static final Identifier ROUND_START_PHASE = SparkDLC.id("sack_ghost_round_start");
+
     private static boolean registered;
 
     private SackGhostFeatureService() {
@@ -70,6 +82,23 @@ public final class SackGhostFeatureService {
         // ---- core stream: the ticker, the round start (SackGhostComponent.begin), erosion, the draw, soul devour,
         // the gun warning, the shop and the loadout. ----
         // ---- 核心部分：计时器、回合开始（SackGhostComponent.begin）、侵蚀、抽取、魂噬、枪械警示、商店与初始物品。----
+        // The one ticker of the role, for every player online. / 职业唯一的计时器，面向每名在线玩家。
+        ServerTickEvents.END_SERVER_TICK.register(SackGhostService::tickAll);
+        // The role starts in its own phase after the default one, at the round start and on a mid-round assignment
+        // alike: the roles are final, the reset listener above has run, and Wathe's own role-assigned handler, which
+        // sets a killer's starting balance (100 or more) in the default phase, has had its turn, so the kit's 50 coins
+        // are what stays. / 职业在默认阶段之后的独立阶段开始，回合开始与对局中途的身份分配都是如此：此时身份已最终确定，上面的
+        // 重置监听器已运行，Wathe 自身在默认阶段为杀手设置初始余额（不少于 100）的身份分配处理器也已执行，因此留下的是开局物资的
+        // 50 金币。
+        GameEvents.ON_FINISH_INITIALIZE.addPhaseOrdering(Event.DEFAULT_PHASE, ROUND_START_PHASE);
+        GameEvents.ON_FINISH_INITIALIZE.register(ROUND_START_PHASE, SackGhostService::onRoundStart);
+        RoleAssigned.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, ROUND_START_PHASE);
+        RoleAssigned.EVENT.register(ROUND_START_PHASE, SackGhostService::onRoleAssigned);
+        // Soul devour on the default phase; the realm melee listens in a phase before it.
+        // 魂噬在默认阶段；里世界近战在其之前的阶段监听。
+        AttackEntityCallback.EVENT.register(SackGhostService::onAttack);
+        ReplayRegistry.registerSkillFormatter(SackGhostRules.DRAW_SKILL_ID, SackGhostService::formatDrawReplay);
+        SackGhostShopService.register();
 
         // ---- realm stream: the realm, the body, the substitute death, the protection hook, the final death and the
         // replay line. ----

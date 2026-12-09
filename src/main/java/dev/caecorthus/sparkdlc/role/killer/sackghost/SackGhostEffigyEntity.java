@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.sackghost;
 
+import dev.caecorthus.sparkdlc.role.killer.sackghost.art.GhostArtEffigy;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
@@ -13,7 +14,9 @@ import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Arm;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
@@ -24,11 +27,13 @@ import java.util.UUID;
 /**
  * The Effigy art's decoy ({@code sparkdlc:sack_ghost_effigy}): a figure with the look of whoever used the art, which
  * walks at a victim and pounces. The owner's UUID and name are tracked on purpose: the effigy is meant to pass for its
- * owner, so every client draws it with the owner's skin. It cannot be hurt, pushed or saved, and has no AI of its
- * own. THE FOUNDATION SHIPS ONLY THE SHELL: the arts stream moves it and gives it its 30 s life.
+ * owner, so every client draws it with the owner's skin. It cannot be hurt, pushed or saved: a weapon may be swung at
+ * it like at anything else, and nothing happens. Its movement, 30 s life and pounce are its brain's
+ * ({@link GhostArtEffigy}), which moves it kinematically (no clipping, no gravity, no velocity) like the Partygoer.
  * 替身草人诡物的诱饵（{@code sparkdlc:sack_ghost_effigy}）：外观与使用诡物者相同的人形，会走向受害者并扑上去。主人的 UUID 与名字
- * 是有意同步的：草人本就要冒充主人，因此每个客户端都用主人的皮肤绘制它。它不会受伤、不会被推动、不会被保存，也没有自己的 AI。
- * 地基只提供外壳：移动与 30 秒寿命由诡物部分编写。
+ * 是有意同步的：草人本就要冒充主人，因此每个客户端都用主人的皮肤绘制它。它不会受伤、不会被推动、不会被保存：武器可以像对其他东西一样
+ * 朝它挥动，但什么都不会发生。它的移动、30 秒寿命与扑击由其大脑（{@link GhostArtEffigy}）负责，像派对客一样做运动学位移
+ * （无碰撞、无重力、无速度）。
  */
 public class SackGhostEffigyEntity extends LivingEntity {
     private static final TrackedData<Optional<UUID>> OWNER = DataTracker.registerData(
@@ -36,8 +41,48 @@ public class SackGhostEffigyEntity extends LivingEntity {
     private static final TrackedData<String> OWNER_NAME = DataTracker.registerData(
             SackGhostEffigyEntity.class, TrackedDataHandlerRegistry.STRING);
 
+    /** Server only; an effigy without one (it never persists) removes itself. / 仅服务端；没有大脑的草人（它从不持久化）自行移除。 */
+    private @Nullable GhostArtEffigy brain;
+
     public SackGhostEffigyEntity(EntityType<? extends LivingEntity> type, World world) {
         super(type, world);
+        this.noClip = true;
+        this.setNoGravity(true);
+    }
+
+    public void setBrain(@Nullable GhostArtEffigy brain) {
+        this.brain = brain;
+    }
+
+    public @Nullable GhostArtEffigy brain() {
+        return brain;
+    }
+
+    @Override
+    public void tick() {
+        this.noClip = true;
+        this.setVelocity(Vec3d.ZERO);
+        super.tick();
+        if (getWorld() instanceof ServerWorld && !isRemoved()) {
+            if (brain == null) {
+                discard();
+                return;
+            }
+            brain.tick();
+        }
+    }
+
+    @Override
+    public void takeKnockback(double strength, double x, double z) {
+    }
+
+    @Override
+    public void pushAwayFrom(Entity entity) {
+    }
+
+    @Override
+    public boolean isCollidable() {
+        return false;
     }
 
     public static DefaultAttributeContainer.Builder createAttributes() {

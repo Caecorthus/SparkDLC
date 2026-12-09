@@ -520,6 +520,9 @@ public final class SackGhostService {
         // 核心部分：先结束开启中的里世界（本体、标记、速度修饰符、关闭里世界的数据包）并解除鬼影；诡物部分：清除该玩家的草人、位移与效果。
         SackGhostRealmService.end(player, false);
         SackGhostEscape.end(player);
+        // Arts: Shroud, pending Echo, Wail, Parasites, movements and the effigy of this player, before the component
+        // is wiped. / 诡物：该玩家的隐身、待返回回响、怨声、寄生、位移与草人，在组件清空之前处理。
+        dev.caecorthus.sparkdlc.role.killer.sackghost.art.GhostArtUpkeep.clear(player);
         SackGhostComponent.KEY.get(player).clear();
         SackGhostFormComponent.KEY.get(player).clear();
         SackGhostVictimComponent.KEY.get(player).clear();

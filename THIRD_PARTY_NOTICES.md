@@ -500,6 +500,15 @@ The following files contain adapted code:
 - `src/client/resources/assets/minecraft/shaders/program/sparkdlc_sack_ghost_realm.json`, from
   `src/main/resources/assets/minecraft/shaders/program/otherworld.json` (the fragment shader's name and that uniform)
 
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/art/GhostArtCasting.java`, `GhostArtGeometry.java`,
+  `GhostArtMotions.java`, `GhostArtShroud.java` and `GhostArtUpkeep.java` (the arts' cast path, their effects, the
+  landing and path checks, the forced movements and the per-tick upkeep), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostActions.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/art/GhostArtEffigy.java` (the effigy's hunt and
+  pounce), from `src/main/java/org/agmas/noellesroles/content/entity/SackGhostEffigyEntity.java` and
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java`
+
 The following files are copied unchanged:
 
 - `src/main/resources/assets/sparkdlc/textures/entity/sack_ghost.png`, from

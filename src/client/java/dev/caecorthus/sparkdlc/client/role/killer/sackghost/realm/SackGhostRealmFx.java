@@ -149,16 +149,17 @@ public final class SackGhostRealmFx {
     }
 
     private static void tick(MinecraftClient client) {
+        if (!playable(client)) {
+            // Death, round end, leaving the world: everything goes at once. / 死亡、对局结束、离开世界：立即全部清除。
+            if (world != null) {
+                reset();
+            }
+            return;
+        }
         if (world != client.world || localPlayer != client.player) {
             reset();
             world = client.world;
             localPlayer = client.player;
-        }
-        if (!playable(client)) {
-            if (world != null || active || strength > 0.0F || previousStrength > 0.0F) {
-                reset();
-            }
-            return;
         }
         if (client.isPaused()) {
             stopSounds(client);

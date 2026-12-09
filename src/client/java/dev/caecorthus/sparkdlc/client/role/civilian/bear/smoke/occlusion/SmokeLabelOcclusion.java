@@ -59,7 +59,7 @@ public final class SmokeLabelOcclusion {
     private static boolean hiddenBySmoke(Vec3d eye, Vec3d end, Entity entity) {
         Box box = entity.getBoundingBox().expand(TARGET_MARGIN);
         Vec3d aim = box.raycast(eye, end).orElseGet(box::getCenter);
-        return SmokeVolumes.opticalDepth(eye.x, eye.y, eye.z, aim.x, aim.y, aim.z)
-                >= SmokeOcclusion.HIDDEN_OPTICAL_DEPTH;
+        return SmokeVolumes.opticalDepthReaches(eye.x, eye.y, eye.z, aim.x, aim.y, aim.z,
+                SmokeOcclusion.HIDDEN_OPTICAL_DEPTH);
     }
 }

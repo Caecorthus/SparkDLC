@@ -74,6 +74,16 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
         return !SparkTraitsApi.isTraitPlayerComponent(key) && key != BlackRavenCrowPlayerComponent.KEY;
     }
 
+    /**
+     * The same snapshot with another place and look: for a player whose own body was not where they stood when the
+     * Moment opened (the Sack Ghost roaming its realm is put back at its lying body).
+     * 同一份快照，换一个位置与朝向：用于时刻开启时本人身体并不在其所站之处的玩家（在里世界中游荡的布袋鬼会被放回其躺卧的本体处）。
+     */
+    public PlayerStatsBeforeRefugee standingAt(Vec3d pos, float yaw, float pitch) {
+        return new PlayerStatsBeforeRefugee(pos, yaw, pitch, inventory, money, mood, health, foodLevel, effects, role,
+                activeTraits, revealedTraits, components);
+    }
+
     /** Capture one living player. / 拍下一名存活玩家的状态。 */
     public static PlayerStatsBeforeRefugee capture(ServerPlayerEntity player) {
         PlayerInventory inventory = player.getInventory();

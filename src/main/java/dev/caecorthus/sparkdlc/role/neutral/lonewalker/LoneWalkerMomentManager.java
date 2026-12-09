@@ -6,6 +6,8 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRewind;
+import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.voice.WatheVoiceGroups;
@@ -58,13 +60,16 @@ import java.util.UUID;
  *     seconds, and 150 s after the revival the Lone Walker dies ({@link LoneWalkerMomentRules#TIMEOUT_DEATH_REASON}).</li>
  *     <li>Rewind, when the last Lone Walker died: the clock goes back, every snapshotted player comes back as captured
  *     (the dead through the house revival, their Moment bodies removed), the Lone Walker stays dead. A Lone Walker who
- *     wins ends the round normally: nothing is rewound.</li>
+ *     wins ends the round normally: nothing is rewound. Everyone killed during the Moment comes back, a final death
+ *     ({@code FinalDeaths}) included, and its seal is lifted. The Sack Ghost has rules of its own across the rewind
+ *     ({@code SackGhostRewind}): its realm is interrupted, it comes back in no form, and no cooldown gets shorter.</li>
  * </ul>
  * 孤行者时刻，即 StarRailExpress 的亡命徒归来：难民到期时、时刻进行中与回溯时发生的事。状态在 {@link RefugeeComponent}，由它的 tick
  * 调用这里。开启：搜寻者的遥控会话结束，给所有存活玩家拍快照，回合时钟设为原有时间加 120 秒，难民经统一复活流程复活并转化，熄灯，
  * 全场登场演出（标题、音效、黑暗与夜视，客户端播放音乐）。进行：所有职业技能被封锁，其他人的镜头转向孤行者三秒，复活 150 秒后
  * 孤行者死亡。回溯（最后一名孤行者死亡时）：时钟拨回，所有拍过快照的玩家按快照归来（死者经统一复活流程，时刻中的尸体移除），
- * 孤行者保持死亡。孤行者获胜则对局正常结束，不做任何回溯。
+ * 孤行者保持死亡。孤行者获胜则对局正常结束，不做任何回溯。时刻中被杀的人都会活过来，终局死亡（{@code FinalDeaths}）也不例外，其封存
+ * 随之解除。布袋鬼在回溯中有自己的规则（{@code SackGhostRewind}）：里世界被中断，归来时不处于任何形态，任何冷却都不会变短。
  */
 public final class LoneWalkerMomentManager {
 
@@ -92,7 +97,10 @@ public final class LoneWalkerMomentManager {
             Map<UUID, PlayerStatsBeforeRefugee> captured = new LinkedHashMap<>();
             for (ServerPlayerEntity player : world.getPlayers()) {
                 if (!player.getUuid().equals(refugee.getUuid()) && GameFunctions.isPlayerPlayingAndAlive(player)) {
-                    captured.put(player.getUuid(), PlayerStatsBeforeRefugee.capture(player));
+                    // The Sack Ghost amends its own snapshot (a ghost roaming its realm is captured at its body).
+                    // 布袋鬼会修正自己的快照（在里世界中游荡的布袋鬼按其本体所在处拍下）。
+                    captured.put(player.getUuid(),
+                            SackGhostRewind.atCapture(player, PlayerStatsBeforeRefugee.capture(player)));
                 }
             }
             GameTimeComponent clock = GameTimeComponent.KEY.get(world);
@@ -296,6 +304,9 @@ public final class LoneWalkerMomentManager {
         component.endMoment();
 
         GameTimeComponent.KEY.get(world).setTime(clock);
+        // Before anybody is put back: open Sack Ghost realms end as interrupted (no execution) and shades end.
+        // 放回任何人之前：开启中的布袋鬼里世界按中断结束（不处决任何人），鬼影结束。
+        SackGhostRewind.beforeRewind(world);
         for (UUID uuid : loneWalkers) {
             ServerPlayerEntity loneWalker = world.getServer().getPlayerManager().getPlayer(uuid);
             if (loneWalker != null && !GameFunctions.isPlayerPlayingAndAlive(loneWalker)) {
@@ -333,9 +344,17 @@ public final class LoneWalkerMomentManager {
         boolean wasDead = !GameFunctions.isPlayerPlayingAndAlive(player);
         if (wasDead) {
             bringBack(world, game, player);
+            // Everyone killed during the Moment comes back, a final death included: the rewind undoes the death, so
+            // the seal on it goes with it and the player's next death is an ordinary one again.
+            // 时刻中被杀的人都会活过来，终局死亡也不例外：回溯撤销了这次死亡，对它的封存随之解除，该玩家的下一次死亡重新是普通死亡。
+            FinalDeaths.lift(player.getUuid());
         }
+        // The Sack Ghost's state is cleared before the role and the snapshot are put back, and its cooldowns are never
+        // shortened by the rewind (SackGhostRewind). / 布袋鬼的状态在放回身份与快照之前清空，其冷却绝不因回溯而缩短。
+        SackGhostRewind.beforeRestore(player);
         restoreRole(game, player, stats.role());
         stats.restore(player);
+        SackGhostRewind.afterRestore(player);
         if (wasDead) {
             discardBodies(world, player.getUuid(), since);
         }

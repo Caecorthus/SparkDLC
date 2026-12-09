@@ -31,9 +31,9 @@ public final class BarbarianFeatureService {
         // 魔了形态：其生命周期（身份变更、重置、回合结束）、维持与到期。它不注册 KillPlayer.BEFORE 监听器，因此下面的保护钩子在
         // 击杀顺序中的位置不变。禁止捡枪是一个 mixin（BarbarianGunPickupMixin），无需注册。
         BarbarianBerserkService.register();
-        // The protection's classic hook: a KillPlayer.BEFORE listener of the roles' step, after the Devil's Sister's
-        // rule (immunity 20 in SparkDLC.registerProtections). Keep it the last line of this hub.
-        // 保护的原模式钩子：职业步骤中的 KillPlayer.BEFORE 监听，排在恶魔之妹的规则之后（SparkDLC.registerProtections 中的第 20 项
+        // The protection's classic hook: a KillPlayer.BEFORE listener of the roles' step, after the Sack Ghost's
+        // rule (immunity 21 in SparkDLC.registerProtections). Keep it the last line of this hub.
+        // 保护的原模式钩子：职业步骤中的 KillPlayer.BEFORE 监听，排在布袋鬼的规则之后（SparkDLC.registerProtections 中的第 21 项
         // 免疫）。保持为本中心的最后一行。
         KillPlayer.BEFORE.register(ClassicProtection.before(BarbarianProtection.PROTECTION));
     }

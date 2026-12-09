@@ -29,12 +29,14 @@ import org.jetbrains.annotations.Nullable;
  * revival by other means, the round leaving ACTIVE (both checked every tick; Wathe still counts STOPPING as playing,
  * so a callback that acts on {@code false} must check the round itself) or {@link #cancel}. A round boundary
  * ({@code ON_FINISH_INITIALIZE} / {@code ON_FINISH_FINALIZE}) or a server stop closes the screen WITHOUT calling back;
- * nothing is spent before the callback, so the caller loses nothing.
+ * nothing is spent before the callback, so the caller loses nothing. A player whose death is final
+ * ({@link FinalDeaths}) is never offered anything, and an acceptance of an offer made before the seal is a refusal.
  * 只有被邀请的玩家能答复，且只能答复一次，须带上邀请发出的令牌，并且对局仍为 ACTIVE、他仍是该局同一世界中的死亡旁观者、15 秒
  * 未到；不满足这些条件的“接受”按拒绝处理。拒绝、超时、断线、被其他方式复活、对局离开 ACTIVE（二者每刻检查；Wathe 仍把
  * STOPPING 视为进行中，因此在 {@code false} 时仍要行动的回调必须自行检查对局）或 {@link #cancel} 时，回调以
  * {@code false} 恰好执行一次。回合边界（{@code ON_FINISH_INITIALIZE} / {@code ON_FINISH_FINALIZE}）或停服只关闭界面、不回调；
- * 回调之前什么都不消耗，因此调用方不会有损失。</p>
+ * 回调之前什么都不消耗，因此调用方不会有损失。死亡已成终局（{@link FinalDeaths}）的玩家不会收到任何邀请；封存之前发出的邀请即使被接受
+ * 也按拒绝处理。</p>
  */
 public final class RevivalOffers {
     private static final int TIMEOUT_TICKS = 15 * 20;
@@ -67,10 +69,10 @@ public final class RevivalOffers {
 
     /**
      * Opens the confirm screen on a dead participant's client. Returns the token, or {@code null} (no callback) when
-     * the player cannot answer now: not a dead spectator of an ACTIVE round, already holding an offer, or unable to
-     * receive the payload.
+     * the player cannot answer now: not a dead spectator of an ACTIVE round, dead for good ({@link FinalDeaths}),
+     * already holding an offer, or unable to receive the payload.
      * 在本局死亡参与者的客户端打开确认界面。返回令牌；玩家当前无法答复时返回 {@code null}（不回调）：不是 ACTIVE 对局中的死亡
-     * 旁观者、已有一份邀请，或无法接收该数据包。
+     * 旁观者、死亡已成终局（{@link FinalDeaths}）、已有一份邀请，或无法接收该数据包。
      */
     public static @Nullable UUID offer(ServerPlayerEntity player, Consumer<Boolean> answer) {
         if (!canAnswer(player) || OFFERS.containsKey(player)
@@ -121,7 +123,8 @@ public final class RevivalOffers {
     private static boolean canAnswer(ServerPlayerEntity player) {
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
         return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                && game.hasAnyRole(player.getUuid()) && game.isPlayerDead(player.getUuid()) && player.isSpectator();
+                && game.hasAnyRole(player.getUuid()) && game.isPlayerDead(player.getUuid()) && player.isSpectator()
+                && !FinalDeaths.isSealed(player.getUuid());
     }
 
     private static void discardWorld(net.minecraft.world.World world) {

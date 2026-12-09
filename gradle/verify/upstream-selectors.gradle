@@ -1268,6 +1268,40 @@ def watheClientMixinContracts = [
                 providerDescriptor: "()Z"
         ],
         [
+                // The Sack Ghost (2026-12-09): while its own realm is open, its whole highlight of a player outside the killer
+                // team runs with Wathe's two keyed instinct gates closed, so its instinct shows the killer team only.
+                // 布袋鬼（2026-12-09）：自己的里世界开启期间，它对杀手阵营以外玩家的整个高亮求值在 Wathe 两个按键本能入口关闭的
+                // 状态下运行，因此它的本能只显示杀手阵营。
+                configName: "role.killer.sackghost.SackGhostRealmInstinctMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/SackGhostRealmInstinctMixin.class",
+                handler: "sparkdlc\$sackGhostRealmShowsKillerTeamOnly",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "getInstinctHighlight(Lnet/minecraft/class_1297;)I",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "getInstinctHighlight",
+                providerDescriptor: "(Lnet/minecraft/class_1297;)I"
+        ],
+        [
+                configName: "role.killer.sackghost.SackGhostRealmInstinctMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/SackGhostRealmInstinctMixin.class",
+                handler: "sparkdlc\$closeInstinctForSackGhostRealm",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabled()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabled",
+                providerDescriptor: "()Z"
+        ],
+        [
+                configName: "role.killer.sackghost.SackGhostRealmInstinctMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/SackGhostRealmInstinctMixin.class",
+                handler: "sparkdlc\$closeKillerInstinctForSackGhostRealm",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabledAndIsKiller()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabledAndIsKiller",
+                providerDescriptor: "()Z"
+        ],
+        [
                 // The Barbarian's smoke ball (2026-12-09): nobody inside it can use instinct, so both keyed Wathe instinct
                 // gates are wrapped, like the reality anchor's gate. / 野人的烟雾球（2026-12-09）：身处其中的任何人都无法使用
                 // 本能，因此与现实稳定锚的拦截一样包装 Wathe 的两个按键本能入口。
@@ -2287,6 +2321,19 @@ def watheCommonMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/cca/MapVotingComponent.class",
                 providerMethod: "startVoting",
                 providerDescriptor: "()V"
+        ],
+        [
+                // Sack Ghost substitute death: killPlayer's single ServerPlayerEntity#changeGameMode (vanilla, remapped), order 1300.
+                // 布袋鬼替死：killPlayer 中唯一的 ServerPlayerEntity#changeGameMode（原版，已重映射），order 1300。
+                configName: "role.killer.sackghost.GameFunctionsSackGhostEscapeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/killer/sackghost/GameFunctionsSackGhostEscapeMixin.class",
+                handler: "sparkdlc\$substituteDeathAtCommit",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "killPlayer(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V",
+                atTarget: "Lnet/minecraft/class_3222;method_7336(Lnet/minecraft/class_1934;)Z",
+                providerEntry: "dev/doctor4t/wathe/game/GameFunctions.class",
+                providerMethod: "killPlayer",
+                providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
         ]
 ]
 

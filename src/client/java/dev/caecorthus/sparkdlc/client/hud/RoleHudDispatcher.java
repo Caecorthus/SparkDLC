@@ -14,6 +14,7 @@ import dev.caecorthus.sparkdlc.client.role.killer.magician.MagicianStatusHudRend
 import dev.caecorthus.sparkdlc.client.role.civilian.planner.PlannerHud;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
 import dev.caecorthus.sparkdlc.client.role.killer.saboteur.SaboteurHudRenderer;
+import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostHud;
 import dev.caecorthus.sparkdlc.client.role.killer.saboteur.SaboteurHudRules;
 import dev.caecorthus.sparkdlc.client.role.civilian.vendetta.VendettaClientPresentation;
 import dev.caecorthus.sparkdlc.client.role.civilian.vendetta.VendettaHudRenderer;
@@ -76,6 +77,12 @@ public final class RoleHudDispatcher {
         renderNatsume(context);
         renderSaboteur(context);
         CommanderClient.renderHud(context);
+        // 布袋鬼 the Sack Ghost (2026-12-09), appended last: its own corner rows, status panel and gun warning (hidden on
+        // F1 by its rules) and the Veil art's black hands over a victim's screen (kept under F1, like the Kidnapper
+        // control screen: it is the art's blindness, not HUD text).
+        // 布袋鬼（2026-12-09），追加在最后：它自己的角落两行、状态面板与枪械警示（由其规则在 F1 时隐藏），以及鬼遮眼诡物盖在
+        // 受害者画面上的黑手（F1 下保留，与迷药控制画面一样：它是诡物造成的失明，不是 HUD 文字）。
+        SackGhostHud.render(context);
     }
 
     /**

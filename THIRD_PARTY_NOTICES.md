@@ -432,6 +432,140 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Sack Ghost
+
+The Sack Ghost (布袋鬼, StarRailExpress's `noellesroles:ma_chen_xu`) and its eight ghost arts (诡物) — the stages
+and their fear thresholds, the erosion, the sanity drain, the draw and its pool, the realm, the substitute death, the
+arts' numbers and the names and parameters of the role's world effects — are being adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostRules.java` and `GhostArt.java`, from
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostRules.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/GhostArt.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostRole.java`, and
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostRealmService.java` (the realm: opening, bed
+  search, upkeep, melee, marks and the two ends) and `SackGhostEscape.java` (the substitute death), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostActors.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/magician/MagicianPuppetBodySize.java` (`lyingBox`, the lying
+  body's box), from `src/main/java/org/agmas/noellesroles/content/entity/PuppeteerBodyEntity.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostEffect.java` (the effect names and their
+  parameters), from `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`
+- the world effects and the private screen feedback, in
+  `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/fx/`:
+  `SackGhostWorldEffects.java` (the effect store and the geometry of the twelve effects), `SackGhostInk.java` (rings,
+  shards, the ground face, mist puffs, the ghost and hand draws), `SackGhostFxRules.java` (limits, budgets, cull
+  distances, lifetimes, parameter layout) and `SackGhostScreenFeedback.java` (claw marks, edge bands), from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`, `SackGhostMist.java` (`puff`, `cloud`) and
+  `SackGhostRenderer.java` (`draw`); `SackGhostFxClock.java`, from `SackGhostClient.java` (`playable`, `clockRunning`,
+  `visualPartial`, `visualTime`); `SackGhostModel.java` and `SackGhostHandModel.java`, from the files of the same
+  names; `SackGhostSkinFigure.java` and `SackGhostEffigyLunge.java`, from `SackGhostEffigyRenderer.java`; the wave
+  of the pressured view's sway (`SackGhostFxRules.shakeYaw` / `shakePitch`), from
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/dream/client/DreamClientHandler.java` (the tremble)
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostService.java` (the role's ticker, the
+  erosion, the stage announcements, the draw, the soul devour and the target line), `SackGhostThreat.java` (the gun
+  warning) and `SackGhostLoadoutService.java` (the starting kit), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/roles/stalker/StalkerLeftClickKillMixin.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostShopService.java` (the lockpick-only shop),
+  from `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmFx.java`, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostRealmFx.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmShader.java`, from
+  `src/main/java/org/agmas/noellesroles/client/OtherworldShader.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/OtherworldShaderMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmGlyphs.java`, from
+  `src/main/java/org/agmas/noellesroles/client/OtherworldSceneManager.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostBlockChanges.java` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/SackGhostBlockUpdateMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostBlockChanges.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/SackGhostBlockUpdateMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmOutline.java` (the
+  same-realm outline and its colour), from
+  `src/main/java/org/agmas/noellesroles/mixin/client/general/BackworldOutlineGlowMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmFog.java` (the realm's
+  fog distances for non-killers), from
+  `src/main/java/io/wifi/starrailexpress/mixin/client/scenery/WorldRendererMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmMusic.java` (the realm
+  music's volume, fades and condition), from
+  `src/main/java/org/agmas/noellesroles/client/NoellesrolesClientAmbientSounds.java`
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_sack_ghost_realm.fsh`, from
+  `src/main/resources/assets/minecraft/shaders/program/otherworld.fsh` (comments, and the time uniform `Time` renamed
+  `RealmTime` so that vanilla's post pass does not overwrite it)
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_sack_ghost_realm.json`, from
+  `src/main/resources/assets/minecraft/shaders/program/otherworld.json` (the fragment shader's name and that uniform)
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/art/GhostArtCasting.java`, `GhostArtGeometry.java`,
+  `GhostArtMotions.java`, `GhostArtShroud.java` and `GhostArtUpkeep.java` (the arts' cast path, their effects, the
+  landing and path checks, the forced movements and the per-tick upkeep), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostActions.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/art/GhostArtEffigy.java` (the effigy's hunt and
+  pounce), from `src/main/java/org/agmas/noellesroles/content/entity/SackGhostEffigyEntity.java` and
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java`
+- (client, UI) `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/SackGhostHudRules.java` and
+  `SackGhostHud.java` (the status panel, the gun warning and the Veil's hands), from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostClient.java` and
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`
+- (client, UI) `SackGhostFormRules.java`, `SackGhostFormRenderer.java` and `SackGhostMist.java` (the mist body's
+  eyes and trail; its puffs are drawn by `fx/SackGhostInk.java`, above) in the same package, and `SackGhostPlayerRendererMixin.java`, `SackGhostGameRendererMixin.java` and
+  `SackGhostEdgeMistHudMixin.java` in
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/`, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostMist.java`,
+  `src/main/java/org/agmas/noellesroles/client/SackGhostRenderer.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/SackGhostPlayerRenderMixin.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/SackGhostHandRenderMixin.java`
+- (client, UI) `SackGhostEffigyEntityRenderer.java` in the same package, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffigyRenderer.java`
+- (client, UI) `SackGhostInstinctRules.java`, `SackGhostInstinct.java` and
+  `client/mixin/role/killer/sackghost/SackGhostRealmInstinctMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/client/utils/InstinctManager.java`
+- (client, UI) `GhostArtHandVisibility.java`, from `src/main/java/org/agmas/noellesroles/client/InvisbleHandItem.java`;
+  `GhostArtFirstPersonMixin.java`, `GhostArtThirdPersonMixin.java` and `GhostArtArmPoseMixin.java` in
+  `client/mixin/role/killer/sackghost/`, from
+  `src/main/java/io/wifi/starrailexpress/mixin/client/ItemInHandRendererMixin.java`,
+  `src/main/java/io/wifi/starrailexpress/mixin/client/items/HeldItemFeatureRendererMixin.java` and
+  `src/main/java/io/wifi/starrailexpress/mixin/client/PlayerEntityRendererMixin.java`
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/entity/sack_ghost.png`, from
+  `src/main/resources/assets/noellesroles/textures/entity/sack_ghost.png`
+- `src/main/resources/assets/sparkdlc/textures/item/ghost_art_echo.png`, `ghost_art_effigy.png`,
+  `ghost_art_parasite.png`, `ghost_art_push.png`, `ghost_art_seize.png`, `ghost_art_veil.png` and
+  `ghost_art_wail.png`, from the files of the same names in
+  `src/main/resources/assets/noellesroles/textures/item/`
+
+`src/main/resources/assets/sparkdlc/textures/item/ghost_art_shroud.png` is SparkDLC's own drawing (upstream has no
+texture for that art).
+
+`src/main/resources/assets/sparkdlc/sounds/ambient/sack_ghost_realm_music.ogg` (the realm's looped music, sound event
+`sparkdlc:ambient.sack_ghost_realm_music`) is copied unchanged from `assets/noellesroles/sounds/clock.ogg` (sound
+event `noellesroles:noellesroles.clock`, which StarRailExpress loops in the realm) of the StarRailExpress library mod srelib
+([sre-lib on Modrinth](https://modrinth.com/mod/sre-lib) version 1.0.4, jar `sre-lib-1.0.3.jar`, mod id
+`sre_resource`, by wifi-left, catmoon and haiman233). srelib licenses its code under the Business Source License 1.1
+and its resources under
+[Creative Commons Attribution-NonCommercial 4.0 International](https://creativecommons.org/licenses/by-nc/4.0/)
+(CC BY-NC 4.0); this file stays under that license, and may not be used for commercial purposes. No srelib code is
+used. A verbatim copy of srelib's license file is included at `licenses/sre-lib-LICENSE.txt`.
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, drop the companion role 诡客
+with its relic and ward, the 游客 swap, the time rewind and the Glitch Robot rule, make every ghost art an item that
+works for whoever holds it, never let a drain cause a breakdown, keep the state in SparkDLC components, and use
+SparkDLC identifiers. The realm's presentation is driven by SparkDLC's synced realm state instead of mob effects,
+runs its shader through SparkDLC's shared post-effect hook (standing down for the Blind and under Iris, with a HUD
+fallback), drops the relic's rescue line from the timer panel, makes the same-realm outline a fill-absence fallback
+of Wathe's instinct highlight instead of vanilla glowing, and plays the music on the ambient category with its own
+volume group.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Barbarian
 
 The Barbarian role (野人, StarRailExpress's `barbarian`) — its numbers, the berserk form a killer's attack starts

@@ -64,6 +64,7 @@ import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionGunnerEntitie
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateEntities;
 import dev.caecorthus.sparkdlc.round.antifastround.AntiFastRoundBootstrap;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetBootstrap;
+import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.round.start.RoundStartHandGuard;
 import dev.caecorthus.sparkdlc.skill.BuiltInWitchSkills;
@@ -224,6 +225,8 @@ public final class SparkDLC implements ModInitializer {
         // Revival offers: expiry, disconnect and round-boundary listeners; the payloads are in the packet hub.
         // 复活邀请：过期、断线与回合边界监听器；数据包在数据包注册中心。
         RevivalOffers.register();
+        // Final deaths: the round and server boundaries that empty the set. / 终局死亡：清空集合的回合与服务器边界。
+        FinalDeaths.register();
         CaecorthusTeamSync.start();
     }
 
@@ -344,6 +347,14 @@ public final class SparkDLC implements ModInitializer {
         // 泽渡可可：应援棒与小分屏手持时对他人隐藏，既不暴露她的商店，也不暴露她的观众。
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.kokoLightstick());
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.kokoSplitScreen());
+        // Ghost arts: hidden in hand for whoever holds one (by item, never by role). The client half, which also
+        // empties the holder's own hand and a spectator's view, is client.role.killer.sackghost.GhostArtHandVisibility.
+        // 诡物：无论谁手持都隐藏（按物品，从不按职业）。客户端部分（同时清空持有者自己手中以及旁观者视角中的模型）见
+        // client.role.killer.sackghost.GhostArtHandVisibility。
+        for (dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt art
+                : dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt.values()) {
+            NoellesHiddenEquipmentRegistry.register(SparkDlcItems.ghostArt(art));
+        }
     }
 
     /**
@@ -649,10 +660,19 @@ public final class SparkDLC implements ModInitializer {
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruProtection.PROTECTION,
                 dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruProtection::answer);
-        // 20. The Barbarian's wild guard (KillPlayer.BEFORE, the roles' step, registered after the Devil's Sister's;
+        // 20. The Sack Ghost's two untouchable forms (KillPlayer.BEFORE, the roles' step, registered after the Devil's
+        //     Sister's; owner 2026-12-09): the realm ghost voids every attack but true damage (the Savior Pistol, the
+        //     Savior Lightsaber, the Ceremonial Sword) and a hit that came through its lying body; the shade of the
+        //     substitute death voids every attack.
+        //     布袋鬼的两种不可触碰形态（KillPlayer.BEFORE，职业步骤，注册在恶魔之妹之后；所有者 2026-12-09）：里世界鬼形态下，
+        //     除真实伤害（救世主手枪、救世主光剑、仪式剑）与经由其躺卧本体而来的命中外，一切攻击无效；替死的鬼影下，一切攻击无效。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection.PROTECTION,
+                dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection::answer);
+        // 21. The Barbarian's wild guard (KillPlayer.BEFORE, the roles' step, registered after the Sack Ghost's;
         //     owner 2026-12-09): an attack a killer-team player answers for on a Barbarian who holds 150 coins and is
         //     not in the berserk form is stopped, and starts the form.
-        //     野人的野性抵挡（KillPlayer.BEFORE，职业步骤，注册在恶魔之妹之后；所有者 2026-12-09）：由杀手阵营玩家负责、落在
+        //     野人的野性抵挡（KillPlayer.BEFORE，职业步骤，注册在布袋鬼之后；所有者 2026-12-09）：由杀手阵营玩家负责、落在
         //     持有 150 金币且不在魔了形态中的野人身上的攻击被挡下，并开始该形态。
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection.PROTECTION,

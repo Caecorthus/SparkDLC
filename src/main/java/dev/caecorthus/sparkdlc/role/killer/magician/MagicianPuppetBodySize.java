@@ -11,6 +11,9 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
@@ -89,6 +92,26 @@ public final class MagicianPuppetBodySize {
         poses.put(EntityPose.CROUCHING, EntityDimensions.changing(0.6F, 1.5F).withEyeHeight(1.27F));
         poses.put(EntityPose.DYING, EntityDimensions.fixed(0.2F, 0.2F).withEyeHeight(1.62F));
         return Map.copyOf(poses);
+    }
+
+    /** Length, width and height of a lying body, and how far its centre is behind the pillow point. / 躺卧身体的长、宽、高，以及其中心在枕头点之后的距离。 */
+    static final double LYING_LENGTH = 2.0, LYING_WIDTH = 0.6, LYING_HEIGHT = 0.4, LYING_CENTRE_BACK = 0.8;
+
+    /**
+     * The box of a lying puppet (a held body in the sleeping pose), ported from StarRailExpress's lying body: the
+     * puppet's position is the pillow point, {@code headward} the direction from its feet to its head, and the body is
+     * a 2.0 x 0.6 x 0.4 box whose centre is 0.8 behind the position, so it reaches from 0.2 ahead of the pillow point
+     * to 1.8 behind it; all times the body scale.
+     * 躺卧皮套（睡姿的被持有身体）的碰撞箱，移植自 StarRailExpress 的躺卧身体：皮套位置为枕头点，{@code headward} 为脚指向头的
+     * 方向，身体是 2.0 x 0.6 x 0.4 的箱体，其中心在位置之后 0.8 处，因此从枕头点前方 0.2 延伸到后方 1.8；均乘以体型缩放。
+     */
+    public static Box lyingBox(Vec3d pos, Direction headward, float scale) {
+        double x = pos.x - headward.getOffsetX() * LYING_CENTRE_BACK * scale;
+        double z = pos.z - headward.getOffsetZ() * LYING_CENTRE_BACK * scale;
+        double halfLength = LYING_LENGTH / 2.0 * scale, halfWidth = LYING_WIDTH / 2.0 * scale;
+        double halfX = headward.getAxis() == Direction.Axis.X ? halfLength : halfWidth;
+        double halfZ = headward.getAxis() == Direction.Axis.Z ? halfLength : halfWidth;
+        return new Box(x - halfX, pos.y, z - halfZ, x + halfX, pos.y + LYING_HEIGHT * scale, z + halfZ);
     }
 
     /** Server only, before the puppet spawns. / 仅服务端，在皮套生成之前调用。 */

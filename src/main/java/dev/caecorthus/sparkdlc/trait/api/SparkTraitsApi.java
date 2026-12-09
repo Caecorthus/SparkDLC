@@ -433,6 +433,30 @@ public final class SparkTraitsApi {
     }
 
     /**
+     * Whether this side knows {@code player} to hold the Impostor trait, for a caller that looks at ANOTHER player.
+     * Another player's traits are not synced, so on a client {@link #hasActiveTrait} and {@link #isEffectiveKiller}
+     * read "no trait" for them; an effective killer's client (and a spectator's) receives the two alignment flips as
+     * flags instead, the ones the killers' instinct colours by. True on the server and for the player's own client
+     * whenever the trait is active; always false on the client of anyone outside that set. Null-safe.
+     * 本端是否知道 {@code player} 拥有内鬼词条，供观察另一名玩家的调用方使用。其他玩家的词条不会同步，因此在客户端上
+     * {@link #hasActiveTrait} 与 {@link #isEffectiveKiller} 对他们读到的是“没有词条”；有效杀手（以及旁观者）的客户端改为收到两个
+     * 阵营翻转标记，也就是杀手本能着色所依据的标记。在服务端以及该玩家自己的客户端上，只要词条生效即为 true；不在上述范围内的客户端
+     * 恒为 false。可传入空值。
+     */
+    public static boolean isImpostorVisibleToInstinct(PlayerEntity player) {
+        return EffectiveInstinctService.isImpostorVisibleToInstinct(player);
+    }
+
+    /**
+     * The Conscience counterpart of {@link #isImpostorVisibleToInstinct}. With both flags Impostor decides, as in
+     * {@link #isEffectiveKiller}. / {@link #isImpostorVisibleToInstinct} 的善良词条版本。两个标记同时存在时由内鬼决定，与
+     * {@link #isEffectiveKiller} 一致。
+     */
+    public static boolean isConscienceVisibleToInstinct(PlayerEntity player) {
+        return EffectiveInstinctService.isConscienceVisibleToInstinct(player);
+    }
+
+    /**
      * Whether a kill of NoellesRoles' Jester by {@code killer}, whose role is {@code killerRole}, starts her moment
      * (her fake death), by this mod's rule rather than NoellesRoles' raw {@code Role.isInnocent()}: an original
      * innocent without the Impostor trait. The same rule the kill-time redirect inside NoellesRoles' listener applies

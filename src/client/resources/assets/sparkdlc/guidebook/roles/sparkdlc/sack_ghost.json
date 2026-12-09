@@ -1,0 +1,232 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:sack_ghost",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.sack_ghost",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是杀手。你不用刀也不用枪：你让别人的心情值掉下去，再把心情值低的人杀掉。"
+            },
+            {
+              "type": "section",
+              "text": "恐惧",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "你附近的敌人会一直掉心情值。离你越近、越能看到你，掉得越快。"
+            },
+            {
+              "type": "bullet",
+              "text": "心情值不高于 15 的敌人，你走近打一下就会死。这样杀一个人，你只得到 50 金币。"
+            },
+            {
+              "type": "section",
+              "text": "阶段",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "你削掉的心情值越多，阶段越高，一共 4 个阶段。阶段越高，敌人的心情值掉得越快，你能抽到的诡物也越多。"
+            },
+            {
+              "type": "section",
+              "text": "抽诡物",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "按技能一（默认按 G）从布袋里抽一件诡物，最多带 4 件。每抽一次要等 20 到 50 秒，开局人越多，等得越短。"
+            },
+            {
+              "type": "bullet",
+              "text": "诡物右键使用。除了隐身，每用一次有一半的可能会用掉。"
+            },
+            {
+              "type": "bullet",
+              "text": "开局有【诡物·鬼遮眼】和【诡物·推走】各一件，还有 50 金币。"
+            },
+            {
+              "type": "section",
+              "text": "阶段 1 能抽到",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "【诡物·鬼遮眼】：让一个地方附近的人掉心情值，3 秒内看不见，也不能攻击和用物品。"
+            },
+            {
+              "type": "bullet",
+              "text": "【诡物·推走】：让身边的人掉心情值，并把他们推开。"
+            },
+            {
+              "type": "bullet",
+              "text": "【诡物·隐身】：隐身 15 秒，攻击会现身。每局只能抽到一次，不会用掉。"
+            },
+            {
+              "type": "section",
+              "text": "阶段 2 起还能抽到",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "【诡物·替身草人】：放出一个草人去追人。被扑中的人掉心情值，2 秒内动不了。"
+            },
+            {
+              "type": "bullet",
+              "text": "【诡物·回响】：向前冲一段并留下残影。8 秒内再用一次回到残影那里，残影附近的人掉心情值。"
+            },
+            {
+              "type": "section",
+              "text": "阶段 3 起还能抽到",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "【诡物·怨声】：哀嚎 5 秒，身边的人一直掉心情值，越走越慢。"
+            },
+            {
+              "type": "bullet",
+              "text": "【诡物·寄生】：寄生一个人 15 秒，他会一直掉心情值，掉到 0 就会死。"
+            },
+            {
+              "type": "section",
+              "text": "阶段 4 起还能抽到",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "【诡物·夺魄】：把一个人拉到面前，他掉心情值，2 秒内动不了。"
+            },
+            {
+              "type": "section",
+              "text": "里世界",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "到阶段 3 后，按技能二（默认按 N）开启里世界，持续 30 秒，阶段 4 时持续 40 秒。结束后要等 120 秒才能再开。"
+            },
+            {
+              "type": "bullet",
+              "text": "开启时，你的身体会躺到附近的床上，没有床就躺在原地。你变成鬼影出去，跑得很快。"
+            },
+            {
+              "type": "bullet",
+              "text": "头 2 秒，敌人不能移动、用物品和技能，你也不能攻击。"
+            },
+            {
+              "type": "bullet",
+              "text": "里世界里，所有敌人都会掉心情值。你附近 15 格内的敌人看不清东西，走得慢。每 15 秒，所有敌人会发光 4 秒。"
+            },
+            {
+              "type": "bullet",
+              "text": "里世界里用诡物不会用掉。"
+            },
+            {
+              "type": "bullet",
+              "text": "你每秒能打一下。被打的人会掉很多心情值，掉到 0 就会被打上死亡标记。"
+            },
+            {
+              "type": "bullet",
+              "text": "里世界自己结束时，带着死亡标记的人会死。里世界被打断时，死亡标记全部取消。"
+            },
+            {
+              "type": "section",
+              "text": "鬼影和身体",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "里世界里，别人打不到你的鬼影，饕餮也吞不掉它。"
+            },
+            {
+              "type": "bullet",
+              "text": "躺着的身体能被任何武器攻击。身体被打中，里世界就会被打断。"
+            },
+            {
+              "type": "bullet",
+              "text": "里世界结束时，你会回到身体那里。"
+            },
+            {
+              "type": "section",
+              "text": "能伤到里世界鬼影的",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "【救世主手枪】"
+            },
+            {
+              "type": "bullet",
+              "text": "【救世主光剑】"
+            },
+            {
+              "type": "bullet",
+              "text": "【仪礼剑】"
+            },
+            {
+              "type": "bullet",
+              "text": "巨力"
+            },
+            {
+              "type": "bullet",
+              "text": "终局时刻的亡命徒用的任何武器"
+            },
+            {
+              "type": "bullet",
+              "text": "【托法娜仙液】的反噬"
+            },
+            {
+              "type": "section",
+              "text": "替死",
+              "tone": "good"
+            },
+            {
+              "type": "bullet",
+              "text": "每 150 秒，你能躲过一次死亡：变成鬼影 12 秒，跑得更快。这 12 秒里别人打不到你，你也不能攻击、用物品、用诡物和开启里世界。"
+            },
+            {
+              "type": "bullet",
+              "text": "这 12 秒里，饕餮吞不掉你，只有终局时刻的亡命徒用的武器和【托法娜仙液】的反噬能伤到你。"
+            },
+            {
+              "type": "bullet",
+              "text": "里世界的鬼影被上面那些东西杀死时，替死救不了你。"
+            },
+            {
+              "type": "section",
+              "text": "枪的警告",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "15 格内有敌人带着枪时，你会看到警告。有人把枪拿在手里时，还会看到“危”。"
+            },
+            {
+              "type": "section",
+              "text": "商店",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "【开锁器】（75 金币）"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#4B0082",
+      "order": 478
+    }
+  ]
+}

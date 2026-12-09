@@ -196,6 +196,28 @@ public final class SparkDlcDeathReasons {
      */
     public static final Identifier REMILIA_SERVANT_EXPIRED = SparkDLC.id("remilia_servant_expired");
     /**
+     * The Sack Ghost's soul devour (魂噬, owner 2026-12-09, StarRailExpress {@code soul_devour}): its melee kill of an
+     * enemy at 15 SAN or less. An attack of the Sack Ghost. Issued by {@code role/killer/sackghost}.
+     * 布袋鬼的魂噬（所有者 2026-12-09，StarRailExpress {@code soul_devour}）：对心情值不高于 15 的敌人的近战击杀。布袋鬼的攻击。
+     * 由 {@code role/killer/sackghost} 发出。
+     */
+    public static final Identifier SOUL_DEVOUR = SparkDLC.id("soul_devour");
+    /**
+     * The Parasite ghost art's execution (寄生噬魂, StarRailExpress {@code sack_ghost_parasite}): the art drained its
+     * victim to 0 SAN. An attack of whoever used the art. Issued by {@code role/killer/sackghost}.
+     * 寄生诡物的处决（寄生噬魂，StarRailExpress {@code sack_ghost_parasite}）：诡物把受害者的心情值削到了 0。使用诡物者的攻击。
+     * 由 {@code role/killer/sackghost} 发出。
+     */
+    public static final Identifier SACK_GHOST_PARASITE = SparkDLC.id("sack_ghost_parasite");
+    /**
+     * The realm's verdict (里世界判死): a player marked in the Sack Ghost's realm when the realm ends by itself. A
+     * forced death of the role's own rule, credited to the ghost, and a trait-terminal reason (registered by
+     * {@code SackGhostFeatureService}): trait protections do not answer it.
+     * 里世界判死：里世界自然结束时仍带有标记的玩家。职业自身规则造成的强制死亡，记在布袋鬼名下，并且是词条终结死因（由
+     * {@code SackGhostFeatureService} 登记）：词条保护不对它作答。
+     */
+    public static final Identifier SACK_GHOST_CONDEMNED = SparkDLC.id("sack_ghost_condemned");
+    /**
      * A stab of the Barbarian Blade (owner 2026-12-09, StarRailExpress {@code BarbarianKnifeItem}). One attack through
      * {@code Attacks.strike}, credited to the holder, with a reason of its own so that the punishments keyed on the
      * Wathe knife never read it: a kill with the blade carries no penalty. Issued by {@code item/barbarianknife}.

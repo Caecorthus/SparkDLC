@@ -31,6 +31,8 @@ import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterRules;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KidnapperRules;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaRules;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerRules;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
@@ -177,6 +179,12 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             // Apprentice Wand (owner 2026-12-08): the 12 s after a cast that happened; ApprenticeWandCasting is its only
             // writer. / 见习法杖（所有者 2026-12-08）：成功施法后的 12 秒；ApprenticeWandCasting 是唯一写入方。
             entries.put(SparkDlcItems.APPRENTICE_WAND_ID, ApprenticeWandRules.COOLDOWN_TICKS);
+            // Ghost arts (owner 2026-12-09): the 25 s after a cast, the Shroud's 30 s after it ends or breaks; the
+            // arts' casting code is their only writer.
+            // 诡物（所有者 2026-12-09）：施放后的 25 秒，隐身在结束或被打破后的 30 秒；诡物的施放代码是唯一写入方。
+            for (GhostArt art : GhostArt.values()) {
+                entries.put(art.itemId(), SackGhostRules.artCooldownTicks(art));
+            }
             // NoellesRoles items: public constants of the pinned 1.7.6 jar, plus the master key, which both
             // NoellesRoles (literal) and the Insider door path write as 200 ticks. The timed bomb stays exempt in
             // the cooldown core itself (ItemCooldownCatalog; Bomber pass gate).

@@ -1,0 +1,24 @@
+{
+    "targets": [
+        "swap"
+    ],
+    "passes": [
+        {
+            "name": "sparkdlc_sack_ghost_realm",
+            "intarget": "minecraft:main",
+            "outtarget": "swap",
+            "uniforms": [
+                { "name": "Strength", "values": [ 0.0 ] },
+                { "name": "RealmTime", "values": [ 0.0 ] },
+                { "name": "Pressure", "values": [ 0.0 ] },
+                { "name": "Condemned", "values": [ 0.0 ] },
+                { "name": "Entry", "values": [ 0.0 ] }
+            ]
+        },
+        {
+            "name": "blit",
+            "intarget": "swap",
+            "outtarget": "minecraft:main"
+        }
+    ]
+}

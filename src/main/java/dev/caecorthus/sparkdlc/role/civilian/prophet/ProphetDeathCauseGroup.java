@@ -124,6 +124,12 @@ public enum ProphetDeathCauseGroup {
             // 猫娘杀手到期（2026-12-09）：职业自身的计时结束，与小丑超时同组。
             entry("sparkdlc:cat_killer_expired", PENALTY),
             entry("sparkdlc:remilia_servant_expired", PENALTY),
+            // The Sack Ghost (2026-12-09): the soul devour, the Parasite's execution and the realm's verdict are all
+            // deaths by a ghost's power.
+            // 布袋鬼（2026-12-09）：魂噬、寄生处决与里世界判死都是死于鬼的力量。
+            entry("sparkdlc:soul_devour", SUPERNATURAL),
+            entry("sparkdlc:sack_ghost_parasite", SUPERNATURAL),
+            entry("sparkdlc:sack_ghost_condemned", SUPERNATURAL),
             // Barbarian berserk end (2026-12-09): the role's own form runs out, grouped with the Cat Killer's expiry.
             // 野人魔了形态结束（2026-12-09）：职业自身的形态到时，与猫娘杀手到期同组。
             entry("sparkdlc:barbarian_berserk_end", PENALTY),

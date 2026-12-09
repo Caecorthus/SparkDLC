@@ -67,25 +67,50 @@ public final class UsecCrosshairTargeting {
     private static List<Box> candidateVolumes(ClientPlayerEntity player, Vec3d eye, Vec3d end) {
         List<Box> volumes = new ArrayList<>();
         // A candidate hidden by BEAR smoke does not light the hint, puppets included (hint only; always true with
-        // no smoke). / 被 BEAR 烟雾挡住的候选者（含皮套）不点亮提示（仅提示；没有烟时恒为真）。
+        // no smoke). The smoke is asked only about a candidate the ray touches: the others add no volume the ray
+        // enters, so dropping them leaves the answer unchanged and spares their smoke march.
+        // 被 BEAR 烟雾挡住的候选者（含皮套）不点亮提示（仅提示；没有烟时恒为真）。只对射线触及的候选者询问烟雾：其余候选者
+        // 不会提供射线进入的体积，去掉它们答案不变，还省掉了它们的烟雾步进。
         Predicate<Entity> shown = SmokeTargetOcclusion.shownTo(player);
         for (AbstractClientPlayerEntity candidate : player.clientWorld.getPlayers()) {
             if (UsecCrosshairRules.playerCandidate(candidate == player, candidate.isAlive(),
                     GameFunctions.isPlayerAliveAndSurvival(candidate), candidate.isInvisible(),
-                    WraithClientState.isActive(candidate)) && shown.test(candidate)) {
+                    WraithClientState.isActive(candidate))) {
                 // The volumes the server pick sweeps (PlayerHitVolumes: the body-part boxes with health mode on).
                 // 服务端选取所扫掠的体积（PlayerHitVolumes：健康模式开启时为身体部位箱体）。
+                int first = volumes.size();
                 for (Box current : PlayerHitVolumes.current(candidate)) {
                     volumes.add(UsecCrosshairRules.hitVolume(current));
+                }
+                List<Box> own = volumes.subList(first, volumes.size());
+                if (!(touches(eye, end, own) && shown.test(candidate))) {
+                    own.clear();
                 }
             }
         }
         for (MagicianPlaybackEntity puppet : player.getWorld().getEntitiesByClass(MagicianPlaybackEntity.class,
                 new Box(eye, end).expand(PUPPET_SEARCH_PADDING),
                 candidate -> UsecCrosshairRules.puppetCandidate(candidate.isAlive(), candidate.isRemoved(),
-                        candidate.isInvisible()) && shown.test(candidate))) {
+                        candidate.isInvisible())
+                        && touches(eye, end, List.of(UsecCrosshairRules.hitVolume(candidate.getBoundingBox())))
+                        && shown.test(candidate))) {
             volumes.add(UsecCrosshairRules.hitVolume(puppet.getBoundingBox()));
         }
         return volumes;
+    }
+
+    /**
+     * Whether some volume holds the eye or is entered by the ray, the two cases {@code entersAny} does not skip
+     * ({@code HitscanLagRules.entryDistanceSquared}); a candidate without one changes nothing there.
+     * 是否有体积包含眼睛或被射线进入，即 {@code entersAny} 不会跳过的两种情况（{@code HitscanLagRules.entryDistanceSquared}）；
+     * 没有这种体积的候选者对其结果毫无影响。
+     */
+    static boolean touches(Vec3d eye, Vec3d end, List<Box> volumes) {
+        for (Box volume : volumes) {
+            if (volume.contains(eye) || volume.raycast(eye, end).isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 }

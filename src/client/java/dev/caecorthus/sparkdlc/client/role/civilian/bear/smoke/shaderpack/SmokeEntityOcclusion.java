@@ -131,9 +131,13 @@ public final class SmokeEntityOcclusion {
             samplePoints(eye, box, points);
             int hidden = 0;
             for (int i = 0; i < POINTS; i++) {
-                if (SmokeVolumes.opticalDepth(eye.x, eye.y, eye.z, points[i * 3], points[i * 3 + 1], points[i * 3 + 2])
-                        >= SmokeOcclusion.HIDDEN_OPTICAL_DEPTH) {
+                if (SmokeVolumes.opticalDepthReaches(eye.x, eye.y, eye.z, points[i * 3], points[i * 3 + 1],
+                        points[i * 3 + 2], SmokeOcclusion.HIDDEN_OPTICAL_DEPTH)) {
                     hidden++;
+                }
+                // The rest cannot change either set: stop. / 其余的点已改变不了任一集合：停止。
+                if (setsDecided(i + 1, hidden)) {
+                    break;
                 }
             }
             if (hidden >= FALLBACK_HIDDEN_POINTS) {
@@ -198,6 +202,19 @@ public final class SmokeEntityOcclusion {
         fullyHidden = IntSets.EMPTY_SET;
         mostlyHidden = IntSets.EMPTY_SET;
         SmokeCohortSight.clear();
+    }
+
+    /**
+     * Whether {@code hidden} hidden points among the first {@code tested} already decide both sets, whatever the rest
+     * show: one visible point rules out {@code fully}; {@code mostly} is settled once {@link #FALLBACK_HIDDEN_POINTS}
+     * are hidden or can no longer be. The count so far then meets each threshold exactly when the full count would.
+     * 前 {@code tested} 个点中 {@code hidden} 个被挡住时，无论其余的点如何，两个集合是否都已确定：一个可见的点即排除
+     * {@code fully}；{@code mostly} 在已有 {@link #FALLBACK_HIDDEN_POINTS} 个点被挡住、或已不可能达到时确定。此时已得的计数
+     * 与完整计数对每个门槛的判定完全相同。
+     */
+    static boolean setsDecided(int tested, int hidden) {
+        int visible = tested - hidden;
+        return visible > POINTS - FALLBACK_HIDDEN_POINTS || visible > 0 && hidden >= FALLBACK_HIDDEN_POINTS;
     }
 
     /**

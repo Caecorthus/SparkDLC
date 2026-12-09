@@ -18,6 +18,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 import java.util.Optional;
@@ -87,6 +89,23 @@ public class MagicianPlaybackEntity extends LivingEntity {
      * （幼稚）仍叠加其上。
      */
     @Override protected EntityDimensions getBaseDimensions(EntityPose pose) { return MagicianPuppetBodySize.playerDimensions(pose); }
+    /**
+     * A lying puppet (a held body in {@link EntityPose#SLEEPING}; a playback never sleeps): vanilla gives every sleeper
+     * a 0.2 cube, so the box is the lying body itself, and every hit test that reads the box matches what is drawn.
+     * The puppet uses no bed (no sleeping position: nothing is occupied, and a broken bed wakes nobody); the direction
+     * its head points to is its yaw, which the spawn packet already carries.
+     * 躺卧的皮套（{@link EntityPose#SLEEPING} 的被持有身体；播放中的皮套从不睡觉）：原版给所有睡眠者 0.2 的立方体，因此这里
+     * 改用躺卧身体本身的碰撞箱，使所有读取碰撞箱的命中判定与画面一致。皮套不占用床（没有睡眠位置：不占任何床位，床被破坏也不会
+     * 唤醒谁）；头的朝向就是它的偏航角，生成数据包本就携带。
+     */
+    @Override protected Box calculateBoundingBox() { return isInPose(EntityPose.SLEEPING) ? MagicianPuppetBodySize.lyingBox(getPos(), lyingDirection(), getScale()) : super.calculateBoundingBox(); }
+    /** The direction from the feet to the head of a lying puppet. / 躺卧皮套从脚到头的方向。 */
+    public Direction lyingDirection() { return Direction.fromRotation(getYaw()); }
+    /** Vanilla's renderer and camera read this to lay a sleeper down. / 原版渲染与镜头据此让睡眠者躺下。 */
+    @Override public @Nullable Direction getSleepingDirection() { return isInPose(EntityPose.SLEEPING) ? lyingDirection() : super.getSleepingDirection(); }
+    // The yaw can arrive after the position (spawn packet), so a lying box is re-made every tick.
+    // 偏航角可能晚于位置到达（生成数据包），因此躺卧碰撞箱每 tick 重算。
+    @Override public void tick() { super.tick(); if (isInPose(EntityPose.SLEEPING)) setBoundingBox(calculateBoundingBox()); }
     @Override public boolean isPushedByFluids() { return false; }
     @Override protected void pushAway(Entity entity) {}
     @Override public boolean isPushable() { return false; }

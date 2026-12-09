@@ -789,11 +789,16 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 那一对 mixin，恶魔之妹自己的本能是通用本能策略加 InstinctLightGateMixin 的一行；它们都不新增客户端监听器。
         dev.caecorthus.sparkdlc.client.role.killer.remilia.RemiliaClientModule.init();
         dev.caecorthus.sparkdlc.client.role.killer.remiliaservant.RemiliaServantClientModule.init();
+        // 布袋鬼 the Sack Ghost (2026-12-09: its two payload receivers, the realm state's tick and its Role Skill 2
+        // handler), appended after Remilia's servant so every earlier client listener keeps its place.
+        // 布袋鬼（2026-12-09：两个数据包接收器、里世界状态的 tick 以及职业技能 2 处理器），追加在大小姐的仆从之后，所有更早的
+        // 客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostClientModule.init();
         // The Barbarian's Smoke Breath (2026-12-09: the smoke ball's renderer and the role-owned cooldown line),
-        // appended last in this step after Remilia's servant, so every earlier client listener keeps its place; the
+        // appended last in this step after the Sack Ghost, so every earlier client listener keeps its place; the
         // request itself rides the shared ability key, and the "no instinct inside the smoke" gate is a WatheClient
         // mixin that adds no listener.
-        // 野人的烟雾吐息（2026-12-09：烟雾球渲染器与职业自有的冷却行），在本步骤中追加在蕾米莉亚的仆从之后，所有更早的客户端监听器
+        // 野人的烟雾吐息（2026-12-09：烟雾球渲染器与职业自有的冷却行），在本步骤中追加在布袋鬼之后，所有更早的客户端监听器
         // 位置不变；请求本身走共享技能键，“烟雾内无本能”的拦截是一个 WatheClient mixin，不新增监听器。
         dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.init();
     }
@@ -1077,6 +1082,11 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // cooldown and coins and answers with the candidate panel.
                     // 推演（共享技能键），仅限真实职业：空请求，服务端检查尸体、冷却与金币后以候选面板应答。
                     SherryClient.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules.isSackGhost(role)) {
+                    // The Sack Ghost's draw (the shared ability key), real role only: empty request, the server
+                    // checks the cooldown and the art cap.
+                    // 布袋鬼的抽取（共享技能键），仅限真实职业：空请求，冷却与诡物上限由服务端检查。
+                    dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostClientModule.onAbilityKey(client);
                 } else if (dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules.isBarbarian(role)) {
                     // Smoke Breath (2026-12-09, the shared ability key), real role only (getRole stays raw): an empty
                     // request; the server owns the cooldown, the coins and every lock.
@@ -1376,6 +1386,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 投出的粘液弹与燃烧弹像原版投掷物一样渲染其物品。
         EntityRendererRegistry.register(SparkDlcEntities.slimeGrenade(), FlyingItemEntityRenderer::new);
         EntityRendererRegistry.register(SparkDlcEntities.incendiaryGrenade(), FlyingItemEntityRenderer::new);
+        // The Effigy ghost art's decoy: the player model with its owner's skin.
+        // 替身草人诡物的诱饵：带主人皮肤的玩家模型。
+        EntityRendererRegistry.register(SparkDlcEntities.sackGhostEffigy(),
+                dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostEffigyEntityRenderer::new);
     }
 
     private static void registerGrandWitchCeremonialSwordBgm() {

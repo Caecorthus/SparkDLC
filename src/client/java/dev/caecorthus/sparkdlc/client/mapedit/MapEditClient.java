@@ -57,8 +57,12 @@ public final class MapEditClient {
         ClientPlayNetworking.registerGlobalReceiver(dev.caecorthus.sparkdlc.mapedit.net.MapEditMaintenanceS2CPacket.ID, (packet, context) -> context.client().execute(() -> {
             if (SparkDlcServerConnection.isConfirmedServer()) MapEditClientState.acceptMaintenance(packet);
         }));
+        // Enter by default: V is Simple Voice Chat's own default (its voice chat menu), and an editor who finished
+        // a pick would have opened that menu with the same press. The hint always shows the key actually bound.
+        // 默认 Enter：V 是 Simple Voice Chat 自己的默认键（语音菜单），完成拾取的编辑者会用同一次按键把那个菜单打开。
+        // 提示始终显示实际绑定的按键。
         finishPickKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.sparkdlc.mapedit_finish_pick",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, "category.wathe.keybinds"));
+                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_ENTER, "category.wathe.keybinds"));
         drawerKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.sparkdlc.mapedit_drawer",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F7, "category.wathe.keybinds"));
         ClientTickEvents.END_CLIENT_TICK.register(MapEditClient::tick);
@@ -85,6 +89,7 @@ public final class MapEditClient {
     }
 
     private static void tick(MinecraftClient client) {
+        MapEditClientState.checkRound(client);
         MapEditClientState.checkPickWorld(client);
         MapEditClientState.resumeAfterTransfer(client);
         if (SparkDlcServerConnection.isConfirmedServer() && (MapEditClientState.hasSession() || MapEditClientState.opening())

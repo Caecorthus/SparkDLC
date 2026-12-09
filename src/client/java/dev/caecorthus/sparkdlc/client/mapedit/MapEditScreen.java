@@ -1223,6 +1223,12 @@ public final class MapEditScreen extends Screen {
         y = libraryGroup(y, 0, recent);
         y = libraryGroup(y, 1, collaborating);
         y = libraryGroup(y, 2, all);
+        // The server sends at most one packet's worth of maps; say how many it left out instead of showing a
+        // list that silently ends. / 服务端至多发送一个包装得下的地图；如实说明省略了多少，而不是让列表无声地结束。
+        if (MapEditClientState.mapsOmitted() > 0) {
+            overlayCaption(y + 2, tr("library.more", MapEditClientState.mapsOmitted()), MUTED);
+            y += LINE + 4;
+        }
         libraryHeight = y;
         if (entries.isEmpty()) overlayCaption(4, tr("library.empty"), MUTED);
         else if (filtered.isEmpty()) overlayCaption(4, tr("library.no_match"), MUTED);
@@ -1618,6 +1624,10 @@ public final class MapEditScreen extends Screen {
             if (MapEditClientState.workspaceMine() > 0 || unsaved()) {
                 overlayRow(y, tr("manage.discard_mine"), "discardMine");
                 y += ROW_H;
+                // Only what the editor did by hand is on their undo list; say so where the choice is made, so
+                // nobody expects a /fill to come back out. / 只有编辑者亲手做的事在其撤销列表上；在做选择的地方
+                // 说清楚，免得有人以为 /fill 也会被撤回。
+                y = overlayParagraph(y + 1, tr("manage.discard_scope"), MUTED) + 3;
             }
             if (MapEditClientState.workspaceRecovery()) {
                 overlayRow(y, tr("recovery.restore"), "recoverRestore");

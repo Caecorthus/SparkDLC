@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.item.tofana.TofanaRules;
 import dev.doctor4t.wathe.game.GameConstants;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.registry.tag.DamageTypeTags;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -19,9 +20,11 @@ import java.util.Set;
  * <li>the realm ghost ({@link SackGhostFormComponent#REALM}): every attack on the ghost itself is voided, except
  * true damage (the Savior Pistol, the Savior Lightsaber and the Ceremonial Sword, {@link SackGhostTrueDamage}: "因为能
  * 穿盾 + 真伤") and an attack that came through its lying body ({@link SackGhostBodyHits#striking});</li>
- * <li>the shade of the substitute death ({@link SackGhostFormComponent#SHADE}): every attack is voided, those three
- * weapons included.</li>
+ * <li>the shade of the substitute death ({@link SackGhostFormComponent#SHADE}): every attack is voided, true damage
+ * included.</li>
  * </ul>
+ * True damage also counts the Mighty Force, and the Lone Walker of a running Moment ignores BOTH forms with whatever it
+ * attacks with, vanilla damage included (owner 2026-12-09; {@link SackGhostTrueDamage} names all of it).
  * The weapon is judged by {@link DeathCause}, so a bleed-out is the attack of the weapon that wounded. Deaths that are
  * no attack on the ghost (the Specter's list: a fall from the train, an escape, drowning, a breakdown, the Bodyguard
  * substitution, the Tofana retaliation) always pass, and so does a forced kill (Wathe ignores a cancel anyway). It
@@ -31,7 +34,9 @@ import java.util.Set;
  * 布袋鬼的两种不可触碰形态（所有者 2026-12-09），两种伤害模式下是同一项免疫：里世界鬼形态下，对鬼本身的攻击一律无效，真实伤害
  * （救世主手枪、救世主光剑与仪式剑：“因为能穿盾 + 真伤”）与经由其躺卧本体而来的攻击除外；替死的鬼影形态下，任何攻击都无效，包括那
  * 三件武器。武器按 {@link DeathCause} 判定，因此流血致死算作造成伤口的武器的攻击。并非攻击布袋鬼的死亡（沿用幽魂的清单：坠车、逃离、
- * 溺水、精神崩溃、保镖替死、托法娜反噬）一律放行，强制击杀同样放行（Wathe 本就忽略取消）。绝不因为无人为攻击负责而放行。不处于
+ * 溺水、精神崩溃、保镖替死、托法娜反噬）一律放行，强制击杀同样放行（Wathe 本就忽略取消）。绝不因为无人为攻击负责而放行。
+ * 真实伤害还包括巨力；时刻进行中的孤行者无论用什么攻击（含原版伤害）都无视这两种形态（所有者 2026-12-09；全部由
+ * {@link SackGhostTrueDamage} 点名）。不处于
  * 这两种形态的玩家立即放行，因此不触及任何其他职业。注册在恶魔之妹的规则之后（第 20 项免疫）；其原模式钩子是
  * {@code SackGhostFeatureService} 的最后一行。
  */
@@ -62,19 +67,18 @@ public final class SackGhostProtection {
         if (reason != null && NON_ATTACK_REASONS.contains(reason)) {
             return ProtectionAnswer.pass();
         }
+        // The Lone Walker of a running Moment ignores both forms, whatever it attacks with (owner 2026-12-09).
+        // 时刻进行中的孤行者无论用什么攻击，都无视两种形态（所有者 2026-12-09）。
+        DeathCause cause = reason == null ? null : DeathCause.of(victim, reason);
+        ServerPlayerEntity attacker = cause != null && cause.attacker() != null ? cause.attacker() : attack.killer();
+        if (SackGhostTrueDamage.fromMomentLoneWalker(attacker)) {
+            return ProtectionAnswer.pass();
+        }
         if (SackGhostForms.has(victim, SackGhostFormComponent.SHADE)) {
             return ProtectionAnswer.voided();
         }
-        return SackGhostBodyHits.striking(victim) || SackGhostTrueDamage.pierces(weaponOf(victim, reason))
+        return SackGhostBodyHits.striking(victim) || SackGhostTrueDamage.pierces(cause == null ? null : cause.weapon())
                 ? ProtectionAnswer.pass() : ProtectionAnswer.voided();
-    }
-
-    /**
-     * The weapon an attack with this reason is the attack of: a bleed-out is the attack of the weapon that wounded.
-     * 带有该死因的攻击算作哪件武器的攻击：流血致死算作造成伤口的武器的攻击。
-     */
-    static Identifier weaponOf(ServerPlayerEntity victim, Identifier reason) {
-        return reason == null ? null : DeathCause.of(victim, reason).weapon();
     }
 
     /**
@@ -86,6 +90,10 @@ public final class SackGhostProtection {
      */
     static boolean allowDamage(LivingEntity entity, DamageSource source, float amount) {
         return !(entity instanceof ServerPlayerEntity player) || !SackGhostForms.intangible(player)
-                || source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY);
+                || source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)
+                // Any attack of the Moment's Lone Walker lands, a bare fist included (owner 2026-12-09).
+                // 时刻中孤行者的任何攻击都会落下，包括空手（所有者 2026-12-09）。
+                || (source.getAttacker() instanceof PlayerEntity attacker
+                        && SackGhostTrueDamage.fromMomentLoneWalker(attacker));
     }
 }

@@ -921,6 +921,19 @@ Current build baseline:
     `endSphinxHaoFistPuppet` with `sparkdlc:sphinx_hao_fist`; the shot counts as no kill for the shooter).
     Non-lethal tools still pass through puppets. The SparkStrength Serial Killer
     pistols end one through `SparkRoleApi.hitGunWorldTarget` (`onAddonGunShot`, revolver rules with the caller's range).
+  - Held puppets (2026-12-09, for the Sack Ghost's body): `MagicianPlaybackManager.spawnHeldPuppet(owner, pos, yaw,
+    pose, host)` spawns a puppet that replays nothing and belongs to no Magician: it wears its owner's skin (identity
+    owner = disguise = the owner), `isLive` / `isOwnedBy` / `livePuppets` count it, so every weapon seam of
+    `MagicianPuppetHits` reaches it and its owner's own weapons pass through it, and `endPuppet` hands the validated
+    hit to `HeldPuppetHost.onWeaponHit(puppet, attacker, deathReason, weaponKey)` instead of ending it: no payout, no
+    decoy corpse, no Magician replay line; the host's answer is the hit's answer (false = a miss). Only
+    `discardHeldPuppet` (or the puppet's removal, the owner's disconnect, `clearAll`) removes it. In
+    `EntityPose.SLEEPING` it lies: `MagicianPlaybackEntity.calculateBoundingBox` gives the lying box
+    (`MagicianPuppetBodySize.lyingBox`: 2.0 long, 0.6 wide, 0.4 high times the body scale, centred 0.8 behind the
+    position towards the feet), `lyingDirection()` is the head's direction (the entity's yaw) and
+    `getSleepingDirection` returns it so the vanilla renderer lays the model down without a bed; nothing new is
+    tracked. The Savior Pistol reaches a held puppet with its own death reason (`onAddonGunShot` overload with
+    `heldReason`); a Magician's decoy still ends as a gun kill.
   - Presentation (D6): `client/role/killer/magician/MagicianPuppetStandIn` answers every skin, name-label and instinct-glow
     question for a puppet with a stand-in player (the copied player when loaded, else a detached client-only copy
     that is never spawned), so each viewer's existing rules apply unchanged (`MagicianPuppetAppearance`,
@@ -3065,6 +3078,65 @@ Current build baseline:
       to the chunk directly (never into vanilla's prediction table); a native update, a prediction sync, a local
       `setBlockState` or a chunk (re)load always wins and drops the snapshot. Restored 192 per tick after a normal
       end, all at once on death, round end, world change, disconnect and resource reload.
+  - The realm (`SackGhostRealmService`): `tryOpen` (Role Skill 2) re-checks every gate (the role, an ACTIVE round,
+    alive, not swallowed / stunned / skill-blocked / feared, the clock running, no open realm, not the shade, stage 3,
+    the 120 s cooldown) and opens for 30 s (40 s at stage 4). The body is a held Magician puppet
+    (`MagicianPlaybackManager.spawnHeldPuppet`, see the Magician) lying on the nearest free whole bed (Wathe's trimmed
+    beds and vanilla beds) whose pillow is within six blocks and in a clear collider line from the ghost's eye, else
+    where the ghost stands; nothing is written to the bed. The ghost takes the form `REALM` and its speed bonus;
+    everyone alive gets Darkness, the warning title and the chat line, the ghost's enemies (`roleEnemy`) the 40-tick
+    opening freeze (`SackGhostVictims.suppress`). `tick(ghost, state)` (called by the role's ticker per unpaused tick,
+    after `SackGhostEscape.tick`; the ticker itself counts the realm cooldown and the melee interval) counts the realm
+    timer, keeps the body
+    (a broken bed drops it to the floor), runs the pressure aura every 5 ticks, the 80-tick glow pulse every 300, the
+    flee speed and the realm payload every 20, and ends the realm naturally when the timer runs out. The realm melee
+    (`AttackEntityCallback`, phase `sparkdlc:sack_ghost_realm_melee` before the default one; the ghost's fist does
+    nothing else while its realm is open, and the shade's nothing at all): after the opening, once a second, on an
+    enemy within 3.3 blocks in sight: 50 SAN (70 at stage 4) through `SackGhostMood.drain` with the realm boost and a
+    mark at an empty mood; a target without real mood loses 10 (14) of 20 virtual health and is marked at 0.
+    `end(ghost, natural)`: the form, speed, marks, virtual health and body go, the 120 s cooldown starts, and a ghost
+    who still plays an ACTIVE round returns to its body (the bed's wake-up spot, else a standing spot near the body,
+    the place it opened from, its room's spawn). Only the natural end of an ACTIVE round executes the marked: each is
+    sealed (`FinalDeaths.seal`) and then force-killed with `sparkdlc:sack_ghost_condemned`, credited to the ghost; any
+    other end (the ghost's death or substitute death, the role or the world lost, a swallow, the body gone, the round
+    over, a disconnect) is an interruption that drops the marks. `DirectSkillTargeting` gets a selection veto for both
+    untouchable forms (a Taotie cannot swallow them). The opening writes the replay global event
+    `sparkdlc:sack_ghost_realm_opened`. Not ported: unlimited sprint for the fleeing (Wathe's stamina has no lease to
+    put it back safely) and turning a knife stab of the ghost into the realm melee.
+  - Body hits (`SackGhostBodyHits`): a weapon that reaches the body through a `MagicianPuppetHits` seam is that
+    weapon's attack on the ghost, with the weapon's own death reason and attacker: `BodyHit` with no pool damage,
+    `outright()` (a classic kill in both modes, the Raven Form crow's precedent), piercing only when the reason is
+    true damage, struck inside a scope the form immunity lets through. The owner and the killers' side (effective
+    faction) miss; a hit while the ghost's clock stands still is a miss too. Shields answer it as any attack (an
+    absorbed hit leaves the realm open); a kill that commits is answered by the substitute death or ends the realm
+    through the same hook.
+  - The two forms as a protection (`SackGhostProtection`, id `sparkdlc:sack_ghost_form`): immunity 20 in
+    `SparkDLC.registerProtections`, right after the Devil's Sister's; its classic hook is the last line of the realm
+    block of the hub (`KillPlayer.BEFORE`, `ClassicProtection.before`). It reads the form, never the role. The shade
+    voids every attack. The realm ghost voids every attack but a body hit and true damage, judged by
+    `DeathCause.of(...).weapon()`, so a bleed-out from a true-damage wound passes too: **the Savior Pistol, the Savior
+    Lightsaber and the Ceremonial Sword kill the realm ghost** (owner 2026-12-09). Forced kills and the non-attack
+    reasons of the Specter's list (falls, escapes, poison, bombs' own victims, sacrifices, Tofana) pass. Vanilla
+    damage is refused for both forms through `ALLOW_DAMAGE` (the void and `/kill` pass). Parity:
+    `SackGhostFormParityFixture`.
+  - The substitute death (`SackGhostEscape`, `mixin/role/killer/sackghost/GameFunctionsSackGhostEscapeMixin`): a
+    death-saver at Wathe's death-commit point, order 1300 (after Tofana, Last Escape, the Saint 1050, the Cat 1100,
+    Hiro 1200 and the Dancer 1250), in both damage modes. It answers a committed death of a Sack Ghost in an ACTIVE
+    round whose charge is ready, unless the kill is forced, its reason trait-terminal or a death of position (fall
+    from the train, escape, drowning), the ghost is swallowed or already the shade, or the ghost is in the realm form
+    and the weapon is true damage (outside the realm the three weapons are answered like any kill). Answering cancels
+    the kill (no corpse, reward, drops or `KillPlayer.AFTER`), ends an open realm as interrupted, breaks the Shroud,
+    drops a pending Echo, clears poison and a Knight duel as the Cat's takeover does, stops the pool's bleeding, and
+    makes the ghost the shade for 240 ticks (form `SHADE`, speed x1.75, world effect `ESCAPE`): it cannot attack,
+    draw, cast or open the realm. The charge is back 3000 ticks after it fired. When it does not answer, the same hook
+    still ends an open realm first, so the ghost dies at its body. `SackGhostEscape.tick(ghost, state)` (the ticker,
+    before the realm's tick) counts the recharge and the shade.
+  - Final deaths (`round.revive.FinalDeaths`, shared core, names no role): `seal(player)` makes a death of this round
+    final; `RevivalOffers` (offer and answer), the Refugee's queue (`RefugeeComponent.afterKill`) and the Wraith
+    conversion (`WraithConversion.afterKill`) ask `isSealed`. Emptied when a round finishes initializing, at
+    finalize and at server stop. Not covered: Last Stand and the Lone Walker Moment's rewind, which bring players back
+    without asking `RevivalOffers`.
+  - Tests of this part: `SackGhostRealmGameTest`.
   - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
     the drain, the clock and the forced-cooldown stores); `SackGhostFxRulesGameTest` (the effects' limits, budgets,
     reach, lifetimes, parameter layout, replace and cancel rules, the Parasite's growth, the Effigy's split, the

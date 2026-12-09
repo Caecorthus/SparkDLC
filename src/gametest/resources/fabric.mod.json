@@ -107,7 +107,8 @@
       "dev.caecorthus.sparkdlc.gametest.SackGhostGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostFxRulesGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostCoreGameTest",
-      "dev.caecorthus.sparkdlc.gametest.SackGhostRealmFxGameTest"
+      "dev.caecorthus.sparkdlc.gametest.SackGhostRealmFxGameTest",
+      "dev.caecorthus.sparkdlc.gametest.SackGhostRealmGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

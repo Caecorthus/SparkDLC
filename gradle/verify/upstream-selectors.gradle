@@ -2264,6 +2264,19 @@ def watheCommonMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/cca/MapVotingComponent.class",
                 providerMethod: "startVoting",
                 providerDescriptor: "()V"
+        ],
+        [
+                // Sack Ghost substitute death: killPlayer's single ServerPlayerEntity#changeGameMode (vanilla, remapped), order 1300.
+                // 布袋鬼替死：killPlayer 中唯一的 ServerPlayerEntity#changeGameMode（原版，已重映射），order 1300。
+                configName: "role.killer.sackghost.GameFunctionsSackGhostEscapeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/killer/sackghost/GameFunctionsSackGhostEscapeMixin.class",
+                handler: "sparkdlc\$substituteDeathAtCommit",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "killPlayer(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V",
+                atTarget: "Lnet/minecraft/class_3222;method_7336(Lnet/minecraft/class_1934;)Z",
+                providerEntry: "dev/doctor4t/wathe/game/GameFunctions.class",
+                providerMethod: "killPlayer",
+                providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
         ]
 ]
 

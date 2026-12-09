@@ -1,16 +1,53 @@
+/*
+ * Derived from StarRailExpress MaChenXuRoleData (tryEscape, the substitute death) at commit
+ * 0b90bbf (GPL-3.0-only).
+ * SparkDLC adaptations are AGPL-3.0-only; see THIRD_PARTY_NOTICES.md.
+ */
 package dev.caecorthus.sparkdlc.role.killer.sackghost;
 
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
+import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerPoisonComponent;
+import dev.doctor4t.wathe.game.GameConstants;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Set;
+
 /**
- * The substitute death (替死): one recharging death-saver that turns the Sack Ghost into an untouchable shade for
- * 12 seconds. THE FOUNDATION SHIPS ONLY THE SEAMS the other streams call; the death hook and the shade are the realm
- * stream's.
- * 替死：一次可恢复的保命，使布袋鬼化为 12 秒不可触碰的鬼影。地基只提供其他工作线调用的接缝；死亡钩子与鬼影由里世界部分编写。
+ * The substitute death (替死): one recharging death-saver. At Wathe's death-commit point, after every veto, shield and
+ * earlier death-saver had its turn ({@code mixin.role.killer.sackghost.GameFunctionsSackGhostEscapeMixin}), a death of
+ * a Sack Ghost whose charge is ready is cancelled and the ghost becomes an untouchable shade for 12 seconds (form
+ * {@link SackGhostFormComponent#SHADE}, speed x1.75): it cannot attack, draw, cast an art or open the realm. The
+ * charge comes back 150 s after it fired. It does not answer a forced kill, a trait-terminal reason, a death of
+ * position (a fall from the train, an escape, drowning: the shade would die of it again at once), a swallowed ghost,
+ * or true damage on the realm ghost form (owner 2026-12-09: the Savior Pistol, the Savior Lightsaber and the
+ * Ceremonial Sword kill the realm ghost); outside the realm those three weapons are answered like any kill. An open
+ * realm is ended as interrupted by the same hook, whether it answers or not, so the ghost (or its corpse) is at its
+ * body.
+ * 替死：一次可恢复的保命。在 Wathe 的死亡落定点、所有否决、护盾与更早的保命效果都已结算之后，充能就绪的布袋鬼的死亡被取消，布袋鬼
+ * 化为 12 秒不可触碰的鬼影（{@link SackGhostFormComponent#SHADE} 形态，速度 x1.75）：不能攻击、抽取、施放诡物或开启里世界。触发
+ * 150 秒后恢复充能。它不对强制击杀、词条终结死因、位置性死亡（坠车、逃离、溺水：鬼影会立刻再次因此而死）、被吞下的布袋鬼以及里世界
+ * 鬼形态受到的真实伤害作答（所有者 2026-12-09：救世主手枪、救世主光剑与仪式剑能杀死里世界中的布袋鬼）；在里世界之外，这三件武器
+ * 与其他击杀一样会被替死接下。无论是否作答，同一个钩子都会先把开启中的里世界按中断结束，因此布袋鬼（或其尸体）位于本体处。
  */
 public final class SackGhostEscape {
+    /** Deaths of position: cancelling one changes nothing, the next tick kills again. / 位置性死亡：取消也无济于事，下一刻会再次致死。 */
+    private static final Set<Identifier> POSITIONAL_REASONS = Set.of(
+            GameConstants.DeathReasons.FELL_OUT_OF_TRAIN,
+            GameConstants.DeathReasons.ESCAPED,
+            GameConstants.DeathReasons.DROWNED);
+
     private SackGhostEscape() {
     }
 
@@ -24,12 +61,89 @@ public final class SackGhostEscape {
     }
 
     /**
+     * The death-commit seam. Returns true when the death is taken over: the caller cancels the rest of
+     * {@code killPlayer} (no death mark, corpse, reward, drops or {@code KillPlayer.AFTER}). Every victim who is no
+     * Sack Ghost returns false at once.
+     * 死亡落定接缝。返回 true 表示接管这次死亡：调用方取消 {@code killPlayer} 的剩余部分（没有死亡标记、尸体、奖励、掉落与
+     * {@code KillPlayer.AFTER}）。不是布袋鬼的受害者立即返回 false。
+     */
+    public static boolean onDeathCommit(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
+                                        @Nullable Identifier reason, boolean force) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(victim.getWorld());
+        if (!SackGhostRules.isSackGhost(game.getRole(victim))) {
+            return false;
+        }
+        SackGhostComponent state = SackGhostComponent.KEY.get(victim);
+        boolean answers = answers(game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE, force,
+                state.escapeCooldown(), inShade(victim), NoellesTaotieSeekerBridge.isSwallowed(victim),
+                reason != null && SparkTraitsApi.isTerminalDeathReason(reason),
+                reason != null && POSITIONAL_REASONS.contains(reason),
+                SackGhostForms.has(victim, SackGhostFormComponent.REALM)
+                        && reason != null && SackGhostTrueDamage.pierces(DeathCause.of(victim, reason).weapon()));
+        // Interrupted either way: a ghost that dies lies at its body, and a ghost that escapes stands there.
+        // 无论如何都按中断结束：死去的布袋鬼倒在本体处，替死成功的布袋鬼也站在那里。
+        SackGhostRealmService.end(victim, false);
+        if (!answers) {
+            return false;
+        }
+        begin(victim, state);
+        return true;
+    }
+
+    /** The rule of the substitute death (see the class comment). / 替死的规则（见类注释）。 */
+    static boolean answers(boolean activeRound, boolean forced, int cooldown, boolean alreadyShade, boolean swallowed,
+                           boolean terminalReason, boolean positionalReason, boolean trueDamageOnRealmForm) {
+        return activeRound && !forced && cooldown <= 0 && !alreadyShade && !swallowed && !terminalReason
+                && !positionalReason && !trueDamageOnRealmForm;
+    }
+
+    private static void begin(ServerPlayerEntity ghost, SackGhostComponent state) {
+        SackGhostForms.breakShroud(ghost);
+        // A pending Echo is over: the shade does not snap back. / 待返回的回响就此结束：鬼影不会被拉回。
+        state.setEchoRemaining(0);
+        state.clearEcho();
+        ghost.stopUsingItem();
+        state.setEscapeCooldown(SackGhostRules.ESCAPE_COOLDOWN_TICKS);
+        state.setEscapeRemaining(SackGhostRules.ESCAPE_DURATION_TICKS);
+        SackGhostForms.set(ghost, SackGhostFormComponent.SHADE);
+        SackGhostRealmService.setSpeed(ghost, SackGhostRules.SHADE_SPEED_MODIFIER_ID, SackGhostRules.SHADE_SPEED_BONUS);
+        // What Wathe does right after the commit point, which the takeover skips (the Schrödinger's Cat precedent): a
+        // spent poison never kills again and its poisoner is forgotten; a Knight duel ends for a duelist taken over.
+        // Wathe 在落定点之后会做、而接管跳过的事（沿用薛定谔之猫的先例）：用尽的毒不会再次致死，下毒者一并清除；被接管的决斗者
+        // 的骑士决斗就此结束。
+        PlayerPoisonComponent poison = PlayerPoisonComponent.KEY.get(ghost);
+        poison.reset();
+        poison.poisoner = null;
+        poison.sync();
+        KnightDuelService.endForTakenOverDeath(ghost);
+        // On the body-part pool the landing has already rolled the lethal hit back; the wounds from before stop
+        // bleeding, so the ghost does not bleed out the moment the shade ends (StarRailExpress: "health raised to at
+        // least 1"). / 在部位血量池上，落点已经撤回了那次致命受击；此前的伤口停止出血，使布袋鬼不至于在鬼影结束的瞬间流血而死。
+        BodyConditions.stopAllBleeding(ghost);
+        ghost.setVelocity(Vec3d.ZERO);
+        ghost.velocityModified = true;
+        ghost.fallDistance = 0.0F;
+        SackGhostEffects.send(ghost.getServerWorld(), SackGhostEffect.ESCAPE, ghost.getPos(),
+                SackGhostRules.ESCAPE_DURATION_TICKS, ghost.getId());
+        ghost.getServerWorld().playSound(null, ghost.getX(), ghost.getY(), ghost.getZ(),
+                SoundEvents.ENTITY_ENDERMAN_TELEPORT, SoundCategory.HOSTILE, 0.5F, 1.3F);
+        ghost.sendMessage(Text.translatable("message.sparkdlc.sack_ghost.escape_triggered"), true);
+    }
+
+    /**
      * Called by the role's ticker once per unpaused tick for a living Sack Ghost, before the realm's upkeep: counts
      * the recharge and the shade down and ends the shade.
      * 由职业计时器对存活的布袋鬼每个未暂停刻调用一次，先于里世界维护：给恢复时间与鬼影倒数，并结束鬼影。
      */
     public static void tick(ServerPlayerEntity ghost, SackGhostComponent state) {
-        // realm stream / 里世界部分
+        state.tickDown(SackGhostComponent.Counter.ESCAPE_COOLDOWN);
+        if (state.escapeRemaining() > 0) {
+            if (state.tickDown(SackGhostComponent.Counter.ESCAPE_REMAINING)) {
+                end(ghost);
+            }
+        } else if (inShade(ghost)) {
+            end(ghost);
+        }
     }
 
     /**
@@ -37,6 +151,15 @@ public final class SackGhostEscape {
      * 立即解除进行中的鬼影（失去身份、死亡、回合结束）；不改变恢复时间。
      */
     public static void end(ServerPlayerEntity ghost) {
-        // realm stream / 里世界部分
+        SackGhostComponent state = SackGhostComponent.KEY.get(ghost);
+        boolean shade = SackGhostForms.clear(ghost, SackGhostFormComponent.SHADE);
+        if (state.escapeRemaining() > 0) {
+            state.setEscapeRemaining(0);
+        }
+        SackGhostRealmService.clearSpeed(ghost, SackGhostRules.SHADE_SPEED_MODIFIER_ID);
+        if (shade) {
+            // Duration 0 cancels the 240-tick world effect. / 时长 0 用于取消 240 刻的世界特效。
+            SackGhostEffects.send(ghost.getServerWorld(), SackGhostEffect.ESCAPE, ghost.getPos(), 0, ghost.getId());
+        }
     }
 }

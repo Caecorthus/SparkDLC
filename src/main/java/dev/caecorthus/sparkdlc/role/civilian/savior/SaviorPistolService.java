@@ -288,7 +288,9 @@ public final class SaviorPistolService {
             return false;
         }
         double max = SaviorRules.PISTOL_SERVER_TOLERANCE;
-        return MagicianPuppetHits.onAddonGunShot(shooter, entity, pistol, max)
+        // A held puppet (a body another feature keeps) hears the pistol's own reason; a Magician's decoy still ends as GUN.
+        // 被持有的皮套（其他功能保留的身体）收到手枪自己的死因；魔术师的诱饵仍按 GUN 结束。
+        return MagicianPuppetHits.onAddonGunShot(shooter, entity, pistol, max, SaviorRules.PISTOL_DEATH_REASON)
                 || SeekerDeviceHits.onAddonGunShot(shooter, entity, max)
                 || killPartygoer(shooter, entity, max);
     }

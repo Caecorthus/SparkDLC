@@ -654,7 +654,8 @@
     "compat.furniture.FurniturePayloadScopeMixin",
     "compat.globe.MoonlightGlobeSavedDataMixin",
     "minecraft.DataPackContentsCommandTreeMixin",
-    "role.killer.sackghost.GameFunctionsSackGhostDevourRewardMixin"
+    "role.killer.sackghost.GameFunctionsSackGhostDevourRewardMixin",
+    "role.killer.sackghost.GameFunctionsSackGhostEscapeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

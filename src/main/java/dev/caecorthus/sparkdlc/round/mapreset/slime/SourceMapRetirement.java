@@ -920,8 +920,8 @@ public final class SourceMapRetirement {
 
     /**
      * Builds the manifest of one deletion plan: path (relative to the world directory), size,
-     * modification time and SHA-256 of every candidate. The hash is what execution compares when
-     * size or mtime drift; identical size+mtime is accepted without rehashing.
+     * modification time and SHA-256 of every candidate. Execution always compares the content hash,
+     * even when size and modification time are unchanged; the timestamp remains audit metadata.
      */
     static List<ManifestEntry> manifestOf(Path worldDir, Plan plan) throws IOException {
         List<ManifestEntry> manifest = new ArrayList<>();
@@ -936,8 +936,8 @@ public final class SourceMapRetirement {
     /**
      * Re-verifies the manifest against the current bytes on disk. Returns null when every entry
      * still matches in size and SHA-256, and a failure description otherwise. Timestamps can be
-     * unchanged after a rapid rewrite; deletion therefore always checks the captured content hash. Missing files are tolerated: crash-interrupted executions
-     * resume exactly because of that tolerance, and a file that is gone cannot be lost.
+     * unchanged after a rapid rewrite; deletion therefore always checks the captured content hash.
+     * Missing files are tolerated so crash-interrupted executions can resume safely.
      */
     static @Nullable String verifyManifest(Path worldDir, List<ManifestEntry> manifest) {
         if (manifest.isEmpty()) {
@@ -957,7 +957,8 @@ public final class SourceMapRetirement {
                     continue;
                 }
                 return "source file drifted since scheduling: " + entry.relativePath
-                        + " (size " + entry.size + "→" + size + ")";
+                        + (size == entry.size ? " (SHA-256 mismatch; file size unchanged)"
+                        : " (size " + entry.size + "→" + size + ")");
             } catch (IOException error) {
                 return "manifest verification could not read " + entry.relativePath + ": " + error.getMessage();
             }

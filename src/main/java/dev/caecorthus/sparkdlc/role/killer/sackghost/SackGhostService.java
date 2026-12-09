@@ -492,7 +492,7 @@ public final class SackGhostService {
                 DEVOUR_PARTICLES, 0.3D, 0.5D, 0.3D, 0.02D);
         world.playSound(null, victim.getX(), victim.getY(), victim.getZ(), SoundEvents.ENTITY_WARDEN_DEATH,
                 SoundCategory.HOSTILE, 0.9F, 0.7F);
-        world.playSound(null, victim.getX(), victim.getY(), victim.getZ(), SoundEvents.PARTICLE_SOUL_ESCAPE.value(),
+        world.playSound(null, victim.getX(), victim.getY(), victim.getZ(), SoundEvents.PARTICLE_SOUL_ESCAPE,
                 SoundCategory.HOSTILE, 0.65F, 0.6F);
     }
 

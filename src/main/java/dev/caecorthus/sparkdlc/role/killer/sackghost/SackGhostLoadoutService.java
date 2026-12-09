@@ -60,7 +60,11 @@ public final class SackGhostLoadoutService {
         if (ghost.getInventory().contains(stack -> stack.isOf(item))) {
             return false;
         }
-        return deliver(ghost, new ItemStack(item));
+        // The kit is never lost: with every shown slot taken it goes to any free slot, even a hidden one of the
+        // limited inventory (the draw, which may refuse, never does that).
+        // 开局物资绝不丢失：显示栏位全满时放进任意空栏位，即使是受限物品栏的隐藏栏位（可以拒绝的抽取从不这样做）。
+        ItemStack stack = new ItemStack(item);
+        return deliver(ghost, stack) || ghost.getInventory().insertStack(stack);
     }
 
     /**

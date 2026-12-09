@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.shaderpack;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeClientState;
+import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeCohortSight;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeOcclusion;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeSpectatorSight;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeVolumes;
@@ -42,7 +43,8 @@ import java.util.List;
  *   cull a body that is still visible there.</li>
  * </ul>
  * Neither rule applies while the local player sees spectator information ({@link SmokeSpectatorSight}): the sets
- * stay empty and no body is culled. Client-only presentation; never asked for a shot, a stab, a packet or the
+ * stay empty and no body is culled. Neither applies to the local viewer's teammates ({@link SmokeCohortSight},
+ * refreshed here each tick before the sets): they are never in a set and never culled. Client-only presentation; never asked for a shot, a stab, a packet or the
  * server's line of sight.
  * 不依赖 GPU 画了什么的 CPU 逐实体烟雾遮挡，因此画不出 BEAR 烟雾的设备（手机的 GL 转译层，2026-11-24）也占不到便宜。两条规则：
  * 1）描边否决，有无光影包皆然（与逐像素 {@code SmokeOutlineMask} 互为纵深防御）：BEAR 烟后面的实体完全没有描边
@@ -56,7 +58,8 @@ import java.util.List;
  * 相机看，五个点的光学厚度都达到 {@link #BODY_HIDDEN_OPTICAL_DEPTH} 的生物或尸体完全不绘制，因此连公告板也显示不出的设备
  * 同样看不到站在烟深处的玩家。公告板早在这个厚度之前就已不透明，所以看不出任何变化。它从不与光线步进同时运行：CPU 厚度
  * 不计步进的噪声侵蚀，稀薄、被侵蚀的烟可能剔除掉在那里仍然可见的身体。本地玩家可查看旁观信息时（{@link SmokeSpectatorSight}）
- * 两条规则都不生效：集合保持为空，也不剔除身体。纯客户端展示；从不用于开枪、刺击、数据包或服务端视线判定。
+ * 两条规则都不生效：集合保持为空，也不剔除身体。两条规则也都不作用于本地观察者的队友（{@link SmokeCohortSight}，每个 tick
+ * 在计算集合之前于此刷新）：他们从不进入集合，也不被剔除。纯客户端展示；从不用于开枪、刺击、数据包或服务端视线判定。
  */
 public final class SmokeEntityOcclusion {
     /** Hidden points needed while the billboard fallback runs. / 公告板兜底运行时需要被挡住的点数。 */
@@ -110,12 +113,15 @@ public final class SmokeEntityOcclusion {
             clear();
             return;
         }
+        SmokeCohortSight.refresh(world, client.player);
         Vec3d eye = camera.getPos();
         IntOpenHashSet fully = null;
         IntOpenHashSet mostly = null;
         double[] points = new double[POINTS * 3];
         for (Entity entity : world.getEntities()) {
-            if (entity == camera.getFocusedEntity() && !camera.isThirdPerson()) {
+            // A teammate keeps its outline through smoke (SmokeCohortSight). / 队友的描边可穿过烟（SmokeCohortSight）。
+            if ((entity == camera.getFocusedEntity() && !camera.isThirdPerson())
+                    || SmokeCohortSight.keepsOutline(entity)) {
                 continue;
             }
             Box box = entity.getBoundingBox();
@@ -151,15 +157,16 @@ public final class SmokeEntityOcclusion {
      * Render thread, from {@code EntityRenderDispatcher#shouldRender} of each world render with that render's camera
      * position, after vanilla decided to draw it: true when {@code entity} (a living entity or a corpse) stands so deep
      * in smoke that it must not be drawn. False unless the billboard fallback runs, without smoke, off the render
-     * thread, for the camera's own entity, for other entity kinds and beyond {@link #RANGE}.
+     * thread, for the camera's own entity, for a teammate ({@link SmokeCohortSight}: a culled body would draw no
+     * outline), for other entity kinds and beyond {@link #RANGE}.
      * 渲染线程，由每次世界渲染的 {@code EntityRenderDispatcher#shouldRender} 以该次渲染的相机位置调用：{@code entity} 深陷烟中、
      * 不得绘制时为 true（在原版已决定绘制之后；仅限生物或尸体）。公告板兜底未运行、没有烟、不在渲染线程、相机自身的实体、
-     * 其他种类的实体以及超出 {@link #RANGE} 时为 false。
+     * 队友（{@link SmokeCohortSight}：被剔除的身体画不出描边）、其他种类的实体以及超出 {@link #RANGE} 时为 false。
      */
     public static boolean hidesBody(Entity entity, double cameraX, double cameraY, double cameraZ) {
         if (!fallback || !(entity instanceof LivingEntity || entity instanceof PlayerBodyEntity)
                 || SmokeClientState.isEmpty() || !RenderSystem.isOnRenderThread()
-                || SmokeSpectatorSight.seesThroughSmoke()) {
+                || SmokeSpectatorSight.seesThroughSmoke() || SmokeCohortSight.keepsOutline(entity)) {
             return false;
         }
         MinecraftClient client = MinecraftClient.getInstance();
@@ -190,6 +197,7 @@ public final class SmokeEntityOcclusion {
     static void clear() {
         fullyHidden = IntSets.EMPTY_SET;
         mostlyHidden = IntSets.EMPTY_SET;
+        SmokeCohortSight.clear();
     }
 
     /**

@@ -520,6 +520,10 @@ sparkdlc:remilia_blood_servant	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/ro
 sparkdlc:remilia_blood_servant	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/remiliaservant/*.java
 sparkdlc:remilia_blood_servant	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/killer/remiliaservant/*.java
 sparkdlc:remilia_blood_servant	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/remiliaservant/*.java
+sparkdlc:sack_ghost	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostRules.java
+sparkdlc:sack_ghost	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/*.java
+sparkdlc:sack_ghost	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/*.java
+sparkdlc:sack_ghost	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/*.java
 sparkdlc:furandoru	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/furandoru/FurandoruRules.java
 sparkdlc:furandoru	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/furandoru/*.java
 sparkdlc:furandoru	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/neutral/furandoru/*.java

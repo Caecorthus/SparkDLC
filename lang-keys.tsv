@@ -1,5 +1,5 @@
-hud.sparkdlc.sack_ghost.realm.timer	里世界 %s 秒	Inner World: %s s
-hud.sparkdlc.sack_ghost.realm.condemned	死亡标记：里世界自然结束时处死	Death mark: you die when the Inner World ends on its own
-subtitles.sparkdlc.ambient.sack_ghost_realm_music	里世界音乐	Inner World music
-option.sparkdlc.event_sound_volume.sack_ghost_realm_music	布袋鬼里世界音乐	Sack Ghost Inner World music
-option.sparkdlc.event_sound_volume.sack_ghost_realm_music.description	布袋鬼开启里世界时，场上活着的人都能听到的循环音乐。	The looping music every living player hears while a Sack Ghost's Inner World is open.
+hud.sparkdlc.sack_ghost.realm.timer	%s秒	%s s
+hud.sparkdlc.sack_ghost.realm.condemned	死亡标记：里世界自然结束时处死	Death mark: execution when the realm ends naturally
+subtitles.sparkdlc.ambient.sack_ghost_realm_music	布袋鬼里世界音乐	Sack Ghost realm music
+option.sparkdlc.event_sound_volume.sack_ghost_realm_music	布袋鬼里世界音乐	Sack Ghost realm music
+option.sparkdlc.event_sound_volume.sack_ghost_realm_music.description	布袋鬼开启里世界时，场上活着的人都能听到的循环音乐。	The looping music every living player hears while a Sack Ghost realm is open.

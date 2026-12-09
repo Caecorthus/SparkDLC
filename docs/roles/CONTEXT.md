@@ -2939,8 +2939,7 @@ Current build baseline:
   the SAN it really removed ("fear") raises its stage (1..4), the ability key draws ghost arts (诡物) from a pool the
   stage widens, a melee hit devours an enemy at 15 SAN or less, from stage 3 Role Skill 2 opens the realm (里世界),
   and once per 150 s a lethal hit becomes a 12 s shade. StarRailExpress's companion role 诡客 and its relic, the 游客
-  swap, the time rewind, the Glitch Robot rule, the client block retexturing, the mutual cyan outline, the fog change
-  and the ability-key lock for everyone in the realm are not ported.
+  swap, the time rewind, the Glitch Robot rule and the ability-key lock for everyone in the realm are not ported.
   **Only the foundation is in the tree; the role's behaviour is being written** (the stubs are marked `core stream`,
   `arts stream`, `client stream` and `fx stream` in the code, and this section grows with them).
   - Rules: every id, number and pure formula is in `SackGhostRules` (stage thresholds `max(180,16N)` /
@@ -2986,6 +2985,56 @@ Current build baseline:
     forced.
   - Death reasons: `sparkdlc:soul_devour` (魂噬), `sparkdlc:sack_ghost_parasite` (寄生噬魂) and
     `sparkdlc:sack_ghost_condemned` (里世界判死, trait-terminal); all three are SUPERNATURAL for the Prophet.
+  - Realm presentation (`client/role/killer/sackghost/realm/`, entry `SackGhostRealmFxModule.init()`, one line in
+    `SackGhostClientModule.init()`; mixins in `client/mixin/role/killer/sackghost/`): everything a player inside an
+    open realm sees and hears, ported from StarRailExpress with its numbers. It reads synced state only (the S2C realm
+    payload in `SackGhostRealmClientState`, the local `SackGhostVictimComponent.condemned()`, the form bitmask) and
+    sends nothing. "Inside" is `SackGhostRealmFx.inRealm`: a realm is open and the local player is a living
+    participant of a running round on a confirmed server, the ghost included (StarRailExpress's `OTHERWORLD_AURA`).
+    - `SackGhostRealmFx` is the one mood state the rest reads, advanced once per client tick: strength (18 ticks in,
+      12 out), pressure (eases 12 % per tick toward the elapsed share), mark (the condemned flag, 0.12 in / 0.15 out).
+      It draws the timer panel through `HudRenderCallback` (centred, y = 38: seconds, a time bar, and for a condemned
+      player the warning line under the red border `0xFFE35C58`; no rescue line, the relic is not ported, so that
+      panel is 28 px tall), the dark-red breathing screen edge `0x36030A` at `InGameHud.render` HEAD
+      (`SackGhostRealmHudEdgeMixin`, under every HUD layer, hidden with F1) and plays the ambience (Warden heartbeat
+      every 54 → 34 ticks, 8 faster and louder when condemned; soul whisper every 220 → 160 ticks; AMBIENT, quiet,
+      non-positional, one of each, none while a screen is open). Lang keys `hud.sparkdlc.sack_ghost.realm.timer` and
+      `.condemned`. Death, round end, world change and disconnect drop all of it in one call (`reset`).
+    - `SackGhostRealmShader`: the post effect `sparkdlc:shaders/post/sack_ghost_realm.json` (program
+      `sparkdlc_sack_ghost_realm`, uniforms `Strength`, `Time`, `Pressure`, `Condemned`, `Entry`; unrelated to the
+      Specter's `otherworld`), a private `ManagedPostEffect` run from `WorldPostEffectsMixin`. **Order there:** Pain,
+      Jester grayscale, Noose, Cooling Oil blur, **realm**, Undercover thermal, time stop: the realm is the world's
+      look, so its cracks and grain lie over the blur, the thermal image replaces the picture, the time stop greys it
+      with the rest. It stands down for the Blind (`BlindView.isActive`), and under an Iris shader pack or after a
+      failed load, when `renderHudFallback` lays a vanilla vignette and a faint dark-red veil under the HUD instead
+      (the time stop's pattern). The entity-outline framebuffer is composited again after the pass.
+    - `SackGhostRealmMusic`: `sparkdlc:ambient.sack_ghost_realm_music` (sre-lib's `clock.ogg`, CC BY-NC 4.0, see the
+      notices) loops at 0.8 on AMBIENT for a player inside, 10 ticks in and 10 out; **event-volume group
+      `sack_ghost_realm_music`** (`EventSoundGroup.SACK_GHOST_REALM_MUSIC`, a killer-role row in `EventVolumeRows`).
+    - `SackGhostRealmGlyphs`: 12 / 6 / 0 floating glyphs by the particle setting (ten dark-red strokes over one fog
+      quad of vanilla `textures/misc/shadow.png`, orbit 7–16 blocks, one slot moved every 8 ticks), drawn on
+      `WorldRenderEvents.AFTER_ENTITIES` through the frame's vertex consumers (no mixin); not for the Blind. Glyphs
+      and block spread wait while the client is paused or time is stopped; cleanup never waits.
+    - `SackGhostRealmOutline` (`WatheClientSackGhostRealmOutlineMixin`): living participants who are not the realm's
+      ghost see each other through walls in one cyan-white `0x7FE7E0`, without the instinct key; the ghost sees none
+      and is never outlined by it. It is the last fill-absence fallback of `WatheClient.getInstinctHighlight`: it
+      answers only where the method would return -1, so every outline another rule gives keeps its colour and every
+      veto (HEAD cancels, wrappers, an event `skip()`) still hides its target; invisible, swallowed and trait-hidden
+      players are not shown (StarRailExpress used vanilla glowing, which shows them).
+    - `SackGhostRealmFog` (`SackGhostRealmFogMixin`, at the `setupTerrain` call site in `WorldRenderer.render`, the
+      Blind's and the blackout's point; nothing in `SODIUM_SKIPPED_MIXINS`): terrain fog 0..17 blocks, eased with the
+      strength, for a local player inside who is not an effective killer, only where Wathe's own fog applies (foggy
+      map, no Blindness) and never for the Blind view.
+    - `SackGhostBlockChanges` (`SackGhostBlockUpdateMixin` on `ClientWorld`): client-only retexturing, radius 12,
+      4 below to 6 above, spreading 0.5 block per tick, at most 3072 blocks: exposed plain vanilla cubes become
+      obsidian, black concrete and cracked deepslate tiles with veins of red nether bricks and red terracotta. Only
+      an opaque full cube of class `Block` / `PillarBlock` / `GrassBlock` / `SnowyBlock` without block entity, fluid,
+      light, redstone or special friction is taken and every replacement is one too, so collision, opacity, light and
+      ray casts do not change and no client reader of block states that drives gameplay or visibility is fooled (they
+      test shapes, opacity or blocks this never takes); only the local step sound and break particles differ. Written
+      to the chunk directly (never into vanilla's prediction table); a native update, a prediction sync, a local
+      `setBlockState` or a chunk (re)load always wins and drops the snapshot. Restored 192 per tick after a normal
+      end, all at once on death, round end, world change, disconnect and resource reload.
   - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
     the drain, the clock and the forced-cooldown stores).
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a

@@ -103,12 +103,15 @@ public final class GhostArtFeature {
         });
 
         // ---- Item guards (the item only) / 物品防护（只看物品） ----
-        // A real death deletes the dead player's arts (Wathe's drop loop already skipped them); a death that was
-        // answered leaves a living holder, who keeps them. / 真正的死亡删除死者的诡物（Wathe 掉落流程已跳过它们）；被接住的死亡
-        // 留下存活的持有者，诡物保留。
+        // A real death ends what the arts had running for or on the dead player and deletes the dead player's arts
+        // (Wathe's drop loop already skipped them); a death that was answered (Last Stand, a death-saver) leaves a
+        // living holder, who keeps everything.
+        // 真正的死亡结束诡物为死者或在死者身上进行的一切，并删除死者的诡物（Wathe 掉落流程已跳过它们）；被接住的死亡（背水一战、保命）
+        // 留下存活的持有者，一切保留。
         KillPlayer.AFTER.register((victim, killer, deathReason) -> {
             if (victim != null && !SparkTraitsApi.isLastStandDeathIntercepted(victim)
                     && !(GameFunctions.isPlayerPlayingAndAlive(victim) && !victim.isSpectator())) {
+                GhostArtUpkeep.clear(victim);
                 GhostArtGuards.strip(victim);
             }
         });

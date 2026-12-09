@@ -19,9 +19,7 @@ import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostMood;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostTargets;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostVictimComponent;
-import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
-import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -78,22 +76,16 @@ public final class GhostArtUpkeep {
     private GhostArtUpkeep() {
     }
 
-    /** Idempotent; called by the arts block of the feature hub. / 幂等；由功能总入口的诡物段调用。 */
+    /**
+     * Idempotent; called by {@link GhostArtFeature#register}, whose death listener calls {@link #clear} for a player
+     * who really died. / 幂等；由 {@link GhostArtFeature#register} 调用，后者的死亡监听器会为真正死亡的玩家调用 {@link #clear}。
+     */
     public static synchronized void register() {
         if (registered) {
             return;
         }
         registered = true;
         ServerTickEvents.END_SERVER_TICK.register(GhostArtUpkeep::tick);
-        // A real death ends what the dead player had running and what ran on them; a death that was answered (Last
-        // Stand, a death-saver) leaves a living participant, who keeps everything.
-        // 真正的死亡结束死者进行中的效果与作用在其身上的效果；被接住的死亡（背水一战、保命）留下的是存活的参与者，一切保留。
-        KillPlayer.AFTER.register((victim, killer, deathReason) -> {
-            if (victim != null && !SparkTraitsApi.isLastStandDeathIntercepted(victim)
-                    && !(GameFunctions.isPlayerPlayingAndAlive(victim) && !victim.isSpectator())) {
-                clear(victim);
-            }
-        });
         ServerDisconnectCleanup.register((player, server) -> clear(player));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             PARASITES.clear();
@@ -123,7 +115,12 @@ public final class GhostArtUpkeep {
             if (state.echoOrigin() != null && state.echoWorld() != holder.getWorld().getRegistryKey()) {
                 finishEcho(holder);
             }
-            if (SackGhostClock.paused(holder)) {
+            // The holder's client counts the Shroud and the Echo down by itself between syncs: tell it when the clock
+            // stands (the role's ticker does this only for a Sack Ghost, with the same answer).
+            // 持有者的客户端在两次同步之间自行给隐身与回响倒数：时钟停走时要告诉它（职业计时器只为布袋鬼这样做，答案相同）。
+            boolean paused = SackGhostClock.paused(holder);
+            state.setClockPaused(paused);
+            if (paused) {
                 continue;
             }
             GhostArtShroud.tick(holder, state);

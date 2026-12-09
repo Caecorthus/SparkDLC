@@ -195,7 +195,7 @@ public final class MagicianPlaybackManager {
         entity.prevHeadYaw = yaw;
         entity.prevBodyYaw = yaw;
         entity.setPose(pose);
-        entity.refreshPosition();
+        entity.setPosition(pos); // re-seats the box for the pose / 按姿态重新放置碰撞箱
         if (!world.spawnEntity(entity)) return null;
         HELD.put(entity, new Held(owner.getUuid(), host));
         return entity;

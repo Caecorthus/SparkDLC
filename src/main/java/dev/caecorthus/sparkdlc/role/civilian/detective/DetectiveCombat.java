@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.detective;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaDeathCauseService;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
@@ -322,7 +323,9 @@ public final class DetectiveCombat {
             if (event.worldTick() != body.getDeathGameTime() || !GameRecordTypes.DEATH.equals(event.type())) continue;
             NbtCompound data = event.data();
             if (data.containsUuid("target") && body.getPlayerUuid().equals(data.getUuid("target"))
-                    && body.getDeathReason().toString().equals(data.getString("death_reason"))
+                    // The reason the death was recorded with: Remilia may have changed the one the corpse shows.
+                    // 用死亡被记录时的死因比对：蕾米莉亚可能已改掉尸体显示的死因。
+                    && RemiliaDeathCauseService.recordedReason(body).toString().equals(data.getString("death_reason"))
                     && data.containsUuid("actor")) {
                 return data.getUuid("actor");
             }

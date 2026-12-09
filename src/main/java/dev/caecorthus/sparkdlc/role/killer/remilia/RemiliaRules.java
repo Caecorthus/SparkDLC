@@ -9,6 +9,10 @@ import dev.doctor4t.wathe.api.Role;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.random.RandomGenerator;
+
 /**
  * Remilia (蕾米莉亚, StarRailExpress's 吸血鬼大小姐 {@code th_redhouse:remilia}) rules (owner 2026-12-09), a crossover
  * killer: right-clicking a corpse changes its death cause; a player she kills comes back as her servant
@@ -58,7 +62,101 @@ public final class RemiliaRules {
      */
     public static final Identifier PSYCHO_SKIN = SparkDLC.id("textures/entity/custom_psycho/remilia.png");
 
+    /**
+     * The causes a corpse she touched may show instead of its own: Wathe's deaths that leave a body where it fell
+     * (StarRailExpress draws from every death reason of its Wathe fork; here only what a body on the train sensibly
+     * shows, so not a fall from the train, a disconnect or a role's own rule death). Order is part of nothing.
+     * 她碰过的尸体可以改为显示的死因：会在原地留下尸体的 Wathe 死因（StarRailExpress 从其 Wathe 分支的全部死因中抽取；这里只取
+     * 列车上的尸体合理会显示的，因此不含坠车、断线或职业自身规则造成的死亡）。顺序没有任何含义。
+     */
+    public static final List<Identifier> DEATH_CAUSES = List.of(
+            Identifier.of("wathe", "knife_stab"),
+            Identifier.of("wathe", "gun_shot"),
+            Identifier.of("wathe", "bat_hit"),
+            Identifier.of("wathe", "grenade"),
+            Identifier.of("wathe", "poison"),
+            Identifier.of("wathe", "mental_breakdown")
+    );
+
     private RemiliaRules() {
+    }
+
+    /** What Remilia's empty-handed click on a corpse leads to. / 蕾米莉亚空手点击尸体的结果。 */
+    public enum CorpseClick {
+        /** Not hers to answer: the click goes on to everything else. / 与她无关：点击继续交给其他交互。 */
+        PASS,
+        FEARED,
+        CHANGE
+    }
+
+    /**
+     * The gates of the death-cause change, in order, the Cat Necromancer's shape: a real Remilia in an ACTIVE round, a
+     * living participant, not swallowed by a Taotie, not stunned by a Control Expert, not role-skill-blocked by a
+     * trait, and a corpse the Scavenger has not hidden (otherwise the click is not hers: PASS, silently, so a hidden
+     * corpse is never given away); then Fear. There is no cooldown and nothing about the corpse's owner is asked: any
+     * corpse she can see changes, a feigned one included, so the answer never tells a real corpse from a fake one.
+     * 更改死因的门槛，按顺序，写法与猫娘召唤师相同：ACTIVE 回合中的真实蕾米莉亚、在局存活、未被饕餮吞下、未被控场专家眩晕、未被
+     * 词条封锁职业技能，且尸体未被清道夫藏起（否则这次点击与她无关：静默 PASS，因此绝不暴露被藏起的尸体）；然后是恐惧。没有冷却，
+     * 也不询问尸体主人的任何情况：她看得见的任何尸体都会改变，包括假死的尸体，因此结果绝不会区分真假尸体。
+     */
+    public static CorpseClick corpseClick(boolean remilia, boolean roundActive, boolean livingParticipant,
+                                          boolean swallowed, boolean stunned, boolean roleSkillBlocked,
+                                          boolean hiddenBody, boolean feared) {
+        if (!remilia || !roundActive || !livingParticipant || swallowed || stunned || roleSkillBlocked || hiddenBody) {
+            return CorpseClick.PASS;
+        }
+        return feared ? CorpseClick.FEARED : CorpseClick.CHANGE;
+    }
+
+    /**
+     * A random cause of {@link #DEATH_CAUSES} that is not {@code current} (StarRailExpress
+     * {@code getRandomDeathReason}, which could also draw the same one again).
+     * {@link #DEATH_CAUSES} 中不同于 {@code current} 的一个随机死因（StarRailExpress {@code getRandomDeathReason}，它还可能抽回
+     * 同一个）。
+     */
+    public static Identifier changedDeathCause(@Nullable Identifier current, RandomGenerator random) {
+        List<Identifier> others = new ArrayList<>(DEATH_CAUSES);
+        others.remove(current);
+        return others.get(random.nextInt(others.size()));
+    }
+
+    /**
+     * Whether a death makes a servant: the round is ACTIVE, the player who answers for it (the death's cause, so a
+     * bleed-out counts for whoever wounded) is a Remilia by her real role, alive or dead, and not the victim, the
+     * victim is really dead, her conversion is ready, and no other mechanism owns the victim after death
+     * ({@link #ownedElsewhere}). When it does not, nothing is spent.
+     * 一次死亡是否产生仆从：回合为 ACTIVE；为之负责的玩家（按死因判定，因此流血致死算在造成伤口的人名下）的真实职业是蕾米莉亚，
+     * 不论其是否存活，且不是受害者本人；受害者确实已死亡；她的转换已就绪；并且没有其他机制在受害者死后接管他
+     * （{@link #ownedElsewhere}）。不满足时不花费任何东西。
+     */
+    public static boolean converts(boolean roundActive, boolean attackerIsRemilia, boolean attackerIsVictim,
+                                   boolean victimDead, boolean ready, boolean ownedElsewhere) {
+        return roundActive && attackerIsRemilia && !attackerIsVictim && victimDead && ready && !ownedElsewhere;
+    }
+
+    /**
+     * A victim another mechanism owns after death is never converted: a Lone Walker, a Refugee queued for the Lone
+     * Walker revival, a Cat Killer, a servant, Wathe's Loose End (StarRailExpress excludes it, with its Doomed Sinner,
+     * which SparkDLC does not have) and a death Last Stand has taken.
+     * 死后由其他机制接管的受害者永不转换：孤行者、已为孤行者复活排队的难民、猫娘杀手、仆从、Wathe 的 Loose End（StarRailExpress
+     * 将其与 SparkDLC 没有的带罪者一并排除），以及被背水一战接管的死亡。
+     */
+    public static boolean ownedElsewhere(boolean loneWalker, boolean refugeeQueued, boolean catKiller, boolean servant,
+                                         boolean looseEnd, boolean lastStandOwnsDeath) {
+        return loneWalker || refugeeQueued || catKiller || servant || looseEnd || lastStandOwnsDeath;
+    }
+
+    /**
+     * The ready tick after a kill at {@code now} that made a servant: the full cooldown, never earlier than a forced
+     * ready tick. / 在 {@code now} 产生仆从的击杀之后的就绪刻：完整冷却，绝不早于强制冷却设定的就绪刻。
+     */
+    public static long readyTickAfterConversion(long now, long currentReadyTick) {
+        return Math.max(currentReadyTick, now + CONVERT_COOLDOWN_TICKS);
+    }
+
+    /** The tick the victim of a kill at {@code now} may stand up. / 在 {@code now} 被杀的受害者可以站起的时刻。 */
+    public static long riseTick(long now) {
+        return now + SERVANT_RISE_DELAY_TICKS;
     }
 
     public static boolean isRemiliaId(@Nullable Identifier roleId) {

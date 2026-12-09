@@ -3015,8 +3015,8 @@ Current build baseline:
     replay skill `sparkdlc:sack_ghost_draw` (data `art`, own formatter).
   - Soul devour (`onAttack`, `AttackEntityCallback` default phase; the realm melee listens before it): a main-hand
     left click of a ghost whose powers answer, outside the realm, melee interval over, on a `roleEnemy` with real mood
-    at 0.15 or less, feet within 3.3 blocks and in sight. Any other click is passed on untouched. A devour takes the
-    click: an uncharged swing or one a trait stops is spent; otherwise 20 ticks of melee interval,
+    at 0.15 or less, feet within 3.3 blocks and in sight, the swing fully charged. Any other click is passed on
+    untouched. A devour takes the click: a swing a trait stops is spent; otherwise 20 ticks of melee interval,
     `SackGhostForms.breakShroud`, and ONE `Attacks.strike`: reason `sparkdlc:soul_devour`, `outright()` (no pool
     damage in either mode), `piercing(MAX)`, `ignoringShields()`; immunities and death-savers still answer. Only a
     death pays (`whenVictimDies`): 50 coins through `addToBalance` (killer income, on top of Wathe's own kill money),

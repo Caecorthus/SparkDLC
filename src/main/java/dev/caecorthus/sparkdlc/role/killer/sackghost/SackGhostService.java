@@ -443,15 +443,15 @@ public final class SackGhostService {
     }
 
     /**
-     * The left click, default phase (the realm melee listens in a phase before it): a click that is no soul devour is
-     * passed on untouched, so the ghost's ordinary attack stays what it was. A devour takes the click: an uncharged
-     * swing or one a trait stops is spent for nothing; otherwise the melee interval starts, a Shroud breaks, and ONE
-     * attack is struck through the attack core. It is an outright kill in both damage modes (it carries no pool
-     * damage), goes through every shield, and still leaves immunities and death-savers their answer. Only a death pays
-     * the reward. The victim's inventory is left alone (design 1.5).
-     * 左键，默认阶段（里世界近战在其之前的阶段监听）：不构成魂噬的点击原样放行，因此布袋鬼的普通攻击保持不变。魂噬会接管这次点击：
-     * 未蓄满的挥击或被词条阻止的挥击白白消耗；否则开始近战间隔、打破隐身，并经攻击核心打出<b>一次</b>攻击。它在两种伤害模式下都是
-     * 直接击杀（不带血量池伤害），穿透一切护盾，免疫与免死仍可作答。只有死亡才结算奖励。受害者的物品栏不动（设计 1.5）。
+     * The left click, default phase (the realm melee listens in a phase before it): a click that is no soul devour,
+     * an uncharged swing included, is passed on untouched, so the ghost's ordinary attack stays what it was. A devour
+     * takes the click: a swing a trait stops is spent for nothing; otherwise the melee interval starts, a Shroud
+     * breaks, and ONE attack is struck through the attack core. It is an outright kill in both damage modes (it
+     * carries no pool damage), goes through every shield, and still leaves immunities and death-savers their answer.
+     * Only a death pays the reward. The victim's inventory is left alone (design 1.5).
+     * 左键，默认阶段（里世界近战在其之前的阶段监听）：不构成魂噬的点击（包括未蓄满的挥击）原样放行，因此布袋鬼的普通攻击保持不变。
+     * 魂噬会接管这次点击：被词条阻止的挥击白白消耗；否则开始近战间隔、打破隐身，并经攻击核心打出<b>一次</b>攻击。它在两种伤害模式下
+     * 都是直接击杀（不带血量池伤害），穿透一切护盾，免疫与免死仍可作答。只有死亡才结算奖励。受害者的物品栏不动（设计 1.5）。
      */
     static ActionResult onAttack(PlayerEntity player, World world, Hand hand, Entity target,
                                  @Nullable EntityHitResult hitResult) {
@@ -459,10 +459,13 @@ public final class SackGhostService {
                 || !(target instanceof ServerPlayerEntity victim) || !canDevour(ghost, victim)) {
             return ActionResult.PASS;
         }
+        if (ghost.getAttackCooldownProgress(0.5F) < 1.0F) {
+            // An uncharged swing is no devour, and stays whatever it was. / 未蓄满的挥击不是魂噬，原样放行。
+            return ActionResult.PASS;
+        }
         ItemStack stack = ghost.getStackInHand(hand);
-        float charge = ghost.getAttackCooldownProgress(0.5F);
         ghost.resetLastAttackedTicks();
-        if (charge < 1.0F || SparkTraitsApi.blocksWeaponAction(ghost, stack)
+        if (SparkTraitsApi.blocksWeaponAction(ghost, stack)
                 || SparkTraitsApi.shouldCancelMeleeAttack(ghost, victim, stack)) {
             return ActionResult.FAIL;
         }

@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.murdersense.MurderSenseAbility;
@@ -577,11 +578,11 @@ public class SackGhostCoreGameTest implements FabricGameTest {
             check(!canDevour(ghost, victim), "not outside an ACTIVE round");
             stage.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
 
-            // An uncharged swing is spent for nothing. / 未蓄满的挥击白白消耗。
+            // An uncharged swing is no devour. / 未蓄满的挥击不是魂噬。
             uncharge(ghost);
             ActionResult weak = AttackEntityCallback.EVENT.invoker().interact(ghost, stage.world, Hand.MAIN_HAND,
                     victim, null);
-            check(weak == ActionResult.FAIL && GameFunctions.isPlayerPlayingAndAlive(victim)
+            check(weak != ActionResult.SUCCESS && GameFunctions.isPlayerPlayingAndAlive(victim)
                     && state.hitCooldown() == 0 && shop.getBalance() == 10, "an uncharged swing kills nobody: " + weak);
 
             // The devour. / 魂噬。
@@ -599,6 +600,19 @@ public class SackGhostCoreGameTest implements FabricGameTest {
             check(!SackGhostForms.has(ghost, SackGhostFormComponent.SHROUD), "the Shroud breaks");
             check(GameFunctions.isPlayerPlayingAndAlive(killer) && GameFunctions.isPlayerPlayingAndAlive(savior)
                     && GameFunctions.isPlayerPlayingAndAlive(ghost), "nobody else dies");
+
+            // The other damage mode: the same outright kill, no wound on the pool instead.
+            // 另一种伤害模式：同样是直接击杀，而不是落在血量池上的伤势。
+            stage.mode.setEnabled(!stage.modeBefore);
+            ServerPlayerEntity second = stage.join("core_victim_two", WatheRoles.CIVILIAN, 2.0, 0.0);
+            PlayerMoodComponent.KEY.get(second).setMood(0.05F);
+            state.setHitCooldown(0);
+            shop.setBalance(10);
+            check(swing(stage, ghost, second) == ActionResult.SUCCESS && !GameFunctions.isPlayerPlayingAndAlive(second)
+                            && SparkDlcDeathReasons.SOUL_DEVOUR.equals(DEATHS.get(second.getUuid()))
+                            && shop.getBalance() == 10 + killIncome + SackGhostRules.DEVOUR_REWARD,
+                    "the devour is the same kill in the other damage mode: alive "
+                            + GameFunctions.isPlayerPlayingAndAlive(second) + ", coins " + shop.getBalance());
         } finally {
             stage.restore();
         }
@@ -932,10 +946,14 @@ public class SackGhostCoreGameTest implements FabricGameTest {
         private final List<ServerPlayerEntity> playerList;
         private final List<ServerPlayerEntity> cast = new ArrayList<>();
         private final GameWorldComponent.GameStatus statusBefore;
+        final HealthModeComponent mode;
+        final boolean modeBefore;
 
         Stage(TestContext context) {
             world = context.getWorld();
             game = GameWorldComponent.KEY.get(world);
+            mode = HealthModeComponent.KEY.get(world.getServer().getScoreboard());
+            modeBefore = mode.isEnabled();
             online = onlinePlayers(world);
             playerList = playerList(world);
             statusBefore = game.getGameStatus();
@@ -980,6 +998,9 @@ public class SackGhostCoreGameTest implements FabricGameTest {
             }
             if (game.getGameStatus() != statusBefore) {
                 game.setGameStatus(statusBefore);
+            }
+            if (mode.isEnabled() != modeBefore) {
+                mode.setEnabled(modeBefore);
             }
         }
     }

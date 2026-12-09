@@ -792,4 +792,21 @@ public final class SackGhostComponent implements AutoSyncedComponent, ClientTick
             }
         }
     }
+
+    // ---- Core stream: the ticker's own clock / 核心部分：计时器自己的时钟 ----
+
+    // Server only: never synced, never saved, never cleared (only its remainder is read).
+    // 仅服务端：不同步、不保存、不清零（只读取它的余数）。
+    private int roleClock;
+
+    /**
+     * Server only: counts one unpaused tick of the role's ticker and returns the new count. The ticker reads it
+     * modulo its intervals (the gun warning every 5 ticks, the target line every 20), so the count itself means
+     * nothing and survives a {@link #clear}.
+     * 仅服务端：给职业计时器记一个未暂停的刻并返回新的计数。计时器按各自的间隔取余读取它（枪械警示每 5 刻、目标行每 20 刻），因此
+     * 计数本身没有含义，{@link #clear} 也不会动它。
+     */
+    public int advanceRoleClock() {
+        return ++roleClock;
+    }
 }

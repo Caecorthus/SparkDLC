@@ -7,16 +7,19 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.config.datapack.MapRegistry;
 import dev.doctor4t.wathe.config.datapack.MapRegistryEntry;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import net.minecraft.command.CommandSource;
 import net.minecraft.command.argument.IdentifierArgumentType;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.world.ServerWorld;
@@ -32,11 +35,16 @@ import org.jetbrains.annotations.Nullable;
  * command runs in (a running Slime instance resolves back to its original map through
  * the logical key). Saving only publishes a new template for later rounds — an already
  * running round instance is never touched — and the asynchronous completion is always reported
- * back on the server thread.
+ * back on the server thread. {@code save} is the first capture of a registered map's source terrain and nothing
+ * else: it refuses the shared overworld, nether and end and any world that is no registered map (typed without a
+ * map from the console or in the lobby, the command's own world is the overworld), and when no capture is queued
+ * it says why — a template already exists, the source is retired, or the capture is already queued or running.
  * {@code /sparkdlc slimeMap (status|save|retry) [<map>]}：原生 Slime 地图模板的管理员控制。可选的 {@code map} 参数
  * 是 Wathe 地图注册表 id，解析到该条目的 dimension；省略时以命令所在世界的原图为目标（运行中的 Slime 副本
  * 经 the logical key 回溯到原图）。保存只为之后的对局发布新模板——已在运行的对局副本不受影响——
- * 异步完成的反馈始终回到服务器线程发送。
+ * 异步完成的反馈始终回到服务器线程发送。{@code save} 只是已注册地图原图地形的首次捕获：它拒绝公共主世界、下界与末地，
+ * 以及任何不是已注册地图的世界（在控制台或大厅中不带地图参数输入时，命令所在的世界就是主世界）；没有排入捕获时会说明原因——
+ * 模板已存在、原图已退役，或捕获已在排队或进行中。
  */
 public final class SlimeMapCommand {
     private static final String KEY_PREFIX = "commands.sparkdlc.slimemap.";
@@ -46,7 +54,33 @@ public final class SlimeMapCommand {
 
     private static final DynamicCommandExceptionType SAVE_ALREADY_QUEUED = new DynamicCommandExceptionType(map ->
             Text.translatableWithFallback(KEY_PREFIX + "save.already_queued",
-                    "A template save is already queued for %s", String.valueOf(map)));
+                    "The template capture of %s is already queued or running; watch /sparkdlc slimeMap status",
+                    String.valueOf(map)));
+
+    private static final DynamicCommandExceptionType SAVE_VANILLA_DIMENSION = new DynamicCommandExceptionType(world ->
+            Text.translatableWithFallback(KEY_PREFIX + "save.vanilla_dimension",
+                    "%s is a shared vanilla dimension, not a map; name the map: /sparkdlc slimeMap save <map>",
+                    String.valueOf(world)));
+
+    private static final DynamicCommandExceptionType SAVE_NOT_A_MAP = new DynamicCommandExceptionType(world ->
+            Text.translatableWithFallback(KEY_PREFIX + "save.not_a_map",
+                    "%s is not the dimension of a registered map; name the map: /sparkdlc slimeMap save <map>",
+                    String.valueOf(world)));
+
+    private static final DynamicCommandExceptionType SAVE_TEMPLATE_EXISTS = new DynamicCommandExceptionType(map ->
+            Text.translatableWithFallback(KEY_PREFIX + "save.template_exists",
+                    "%s already has a published template; change it in the map editor (/sparkdlc map edit) and"
+                            + " publish from there", String.valueOf(map)));
+
+    private static final DynamicCommandExceptionType SAVE_SOURCE_RETIRED = new DynamicCommandExceptionType(map ->
+            Text.translatableWithFallback(KEY_PREFIX + "save.source_retired",
+                    "The source terrain of %s is retired or being cleaned up, so it cannot be captured",
+                    String.valueOf(map)));
+
+    private static final com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType SAVE_REFUSED =
+            new com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType((map, reason) ->
+                    Text.translatableWithFallback(KEY_PREFIX + "save.refused",
+                            "No template save was queued for %s: %s", String.valueOf(map), String.valueOf(reason)));
 
     private static final SuggestionProvider<ServerCommandSource> MAP_SUGGESTIONS = (context, builder) -> {
         Set<Identifier> maps = new TreeSet<>(MapRegistry.getInstance().getMapIds());
@@ -115,6 +149,28 @@ public final class SlimeMapCommand {
         return Text.literal(dimension.toString());
     }
 
+    /** Whether a map of Wathe's registry uses {@code dimension}. / Wathe 注册表中是否有地图使用 {@code dimension}。 */
+    private static boolean isRegisteredMap(Identifier dimension) {
+        for (MapRegistryEntry entry : MapRegistry.getInstance().getAllMaps()) {
+            if (entry.dimensionId().equals(dimension)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The message of an already failed future. / 已失败 future 的失败信息。 */
+    private static String failureOf(CompletableFuture<?> failed) {
+        Throwable failure;
+        try {
+            failed.getNow(null);
+            return "";
+        } catch (CompletionException | java.util.concurrent.CancellationException wrapped) {
+            failure = wrapped.getCause() == null ? wrapped : wrapped.getCause();
+        }
+        return failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+    }
+
     // ---------------------------------------------------------------------------------------------
     // status
     // ---------------------------------------------------------------------------------------------
@@ -173,12 +229,43 @@ public final class SlimeMapCommand {
     // ---------------------------------------------------------------------------------------------
 
     private static int save(ServerCommandSource source, RegistryKey<World> key) throws CommandSyntaxException {
+        MinecraftServer server = source.getServer();
         Identifier dimension = key.getValue();
+        // Only the dimension of a registered map is ever captured. SlimeMaps.save registers whatever key it is
+        // handed and queues its first capture, so the shared dimensions and stray worlds are stopped here.
+        // 只捕获已注册地图的维度。SlimeMaps.save 会登记交给它的任何键并排入首次捕获，因此公共维度与无关世界在这里拦下。
+        if (key.equals(World.OVERWORLD) || key.equals(World.NETHER) || key.equals(World.END)) {
+            throw SAVE_VANILLA_DIMENSION.create(dimension);
+        }
+        if (!isRegisteredMap(dimension)) {
+            throw SAVE_NOT_A_MAP.create(dimension);
+        }
         Text name = displayName(dimension);
-        CompletableFuture<SlimeTemplateStore.Published> future = SlimeMaps.save(source.getServer(), key);
-        if (future.isCompletedExceptionally()) {
-            // The only way save() fails before returning: this map already has a save in flight.
+        // Why no capture can be queued, asked before the call so the answer is the real reason.
+        // 为什么无法排入捕获：在调用之前询问，这样给出的才是真实原因。
+        SlimeMaps.Status before = SlimeMaps.status(server, key);
+        if (before != null && before.hasTemplate()) {
+            throw SAVE_TEMPLATE_EXISTS.create(name.getString());
+        }
+        if (SourceMapRetirement.captureForbidden(server, dimension)) {
+            throw SAVE_SOURCE_RETIRED.create(name.getString());
+        }
+        if (SlimeMaps.templateCaptureInFlight(server, dimension)) {
             throw SAVE_ALREADY_QUEUED.create(name.getString());
+        }
+        CompletableFuture<SlimeTemplateStore.Published> future = SlimeMaps.save(server, key);
+        if (future.isCompletedExceptionally()) {
+            // A map this server had not managed yet: registering it queued its first capture by itself, which is
+            // what was asked for. The capture reports through the status command, as every automatic one does.
+            // 本服务器此前尚未管理的地图：登记它时已自动排入首次捕获，这正是所请求的。与所有自动捕获一样，结果通过 status 命令查看。
+            if (before == null && SlimeMaps.templateCaptureInFlight(server, dimension)) {
+                source.sendFeedback(() -> Text.translatableWithFallback(
+                        KEY_PREFIX + "save.first_capture",
+                        "The first template capture of %s is queued; watch /sparkdlc slimeMap status for the result",
+                        name), true);
+                return Command.SINGLE_SUCCESS;
+            }
+            throw SAVE_REFUSED.create(name.getString(), failureOf(future));
         }
         source.sendFeedback(() -> Text.translatableWithFallback(
                 KEY_PREFIX + "save.queued",

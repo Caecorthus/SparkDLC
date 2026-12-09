@@ -4,7 +4,6 @@
  */
 package dev.caecorthus.sparkdlc.role.killer.sackghost.art;
 
-import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.item.firepoker.FirePokerFallAttributionService;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
@@ -247,7 +246,7 @@ public final class GhostArtCasting {
         if (!GhostArtGeometry.safeLanding(world, holder, position)) {
             return fail(holder, NO_LANDING_KEY);
         }
-        SackGhostEffigyEntity effigy = SackGhostEffigyEntity.spawn(world, holder, position);
+        SackGhostEffigyEntity effigy = GhostArtEffigy.spawn(world, holder, position);
         if (effigy == null) {
             return fail(holder, NO_LANDING_KEY);
         }

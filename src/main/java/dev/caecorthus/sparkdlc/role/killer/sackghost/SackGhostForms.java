@@ -51,9 +51,9 @@ public final class SackGhostForms {
             return false;
         }
         state.setShroudRemaining(0);
-        // arts stream: remove the Invisibility effect, start the Shroud item's 30 s cooldown
-        // (SackGhostRules.SHROUD_COOLDOWN_TICKS) and tell the holder.
-        // 诡物部分：移除隐身效果、开始隐身物品的 30 秒冷却并提示持有者。
+        // Removes the Shroud's Invisibility, starts the Shroud item's 30 s cooldown and tells the holder.
+        // 移除隐身诡物施加的隐身效果、开始隐身物品的 30 秒冷却并提示持有者。
+        dev.caecorthus.sparkdlc.role.killer.sackghost.art.GhostArtShroud.onEnded(player);
         return true;
     }
 }

@@ -77,5 +77,6 @@ public final class SackGhostFeatureService {
 
         // ---- arts stream: the eight arts, the effigy, the victims' upkeep, the Shroud breakers. ----
         // ---- 诡物部分：八种诡物、草人、受害者状态维护、打破隐身的各种行为。----
+        dev.caecorthus.sparkdlc.role.killer.sackghost.art.GhostArtFeature.register();
     }
 }

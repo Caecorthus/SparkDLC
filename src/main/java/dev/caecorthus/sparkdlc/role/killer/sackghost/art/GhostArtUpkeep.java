@@ -13,7 +13,6 @@ import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostClock;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostEffect;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostEffects;
-import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostEffigyEntity;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostFormComponent;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostForms;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostMood;
@@ -101,6 +100,7 @@ public final class GhostArtUpkeep {
             ECHO_STACKS.clear();
             GhostArtMotions.clearAll();
             GhostArtShroud.clearAll();
+            GhostArtEffigy.clearAll();
         });
     }
 
@@ -392,6 +392,6 @@ public final class GhostArtUpkeep {
             }
         }
         GhostArtMotions.clear(player);
-        SackGhostEffigyEntity.discardOwnedBy(player);
+        GhostArtEffigy.discardOwnedBy(player);
     }
 }

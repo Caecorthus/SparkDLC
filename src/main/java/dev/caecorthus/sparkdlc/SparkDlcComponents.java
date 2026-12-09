@@ -609,6 +609,11 @@ public final class SparkDlcComponents
         registry.register(SabotageWorldComponent.KEY, SabotageWorldComponent::new);
         registry.register(RemovedDoorsWorldComponent.KEY, RemovedDoorsWorldComponent::new);
         registry.register(MorphBodyDisguiseWorldComponent.KEY, MorphBodyDisguiseWorldComponent::new);
+        // The Refugee trait's rebirth queue and the Lone Walker Moment's snapshot.
+        // 难民词条的复活队列与孤行者时刻的快照。
+        registry.register(
+                dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent.KEY,
+                dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent::new);
         registry.register(
                 ShadowJesterShowdownWorldComponent.KEY,
                 ShadowJesterShowdownWorldComponent::new

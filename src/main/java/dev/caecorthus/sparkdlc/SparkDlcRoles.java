@@ -271,6 +271,10 @@ public final class SparkDlcRoles {
         return SparkDlcRoleRegistry.rivalBlades();
     }
 
+    public static Role loneWalker() {
+        return SparkDlcRoleRegistry.loneWalker();
+    }
+
     public static Role catNecromancer() {
         return SparkDlcRoleRegistry.catNecromancer();
     }

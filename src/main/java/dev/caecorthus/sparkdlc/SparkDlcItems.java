@@ -213,6 +213,8 @@ public final class SparkDlcItems {
 
     public static final Identifier CAPSULE_ID = SparkDLC.id("capsule");
     public static final Identifier FLASHLIGHT_ID = SparkDLC.id("flashlight");
+    public static final Identifier OUTLAW_KNIFE_ID = SparkDLC.id("outlaw_knife");
+    public static final Identifier OUTLAW_GUN_ID = SparkDLC.id("outlaw_gun");
     public static final Identifier TABLET_ID = SparkDLC.id("tablet");
     public static final Identifier INVISIBILITY_SERUM_ID = SparkDLC.id("invisibility_serum");
     public static final Identifier DOORPASSING_POTION_ID = SparkDLC.id("doorpassing_potion");
@@ -253,6 +255,8 @@ public final class SparkDlcItems {
     public static final Identifier BANDIT_REVOLVER_ID = SparkDLC.id("bandit_revolver");
     private static Item capsule;
     private static Item flashlight;
+    private static Item outlawKnife;
+    private static Item outlawGun;
     private static Item tablet;
     private static Item invisibilitySerum;
     private static Item doorpassingPotion;
@@ -307,6 +311,17 @@ public final class SparkDlcItems {
                 Registries.ITEM,
                 FLASHLIGHT_ID,
                 new FlashlightItem(new Item.Settings().maxCount(1))
+        );
+        outlawKnife = Registry.register(
+                Registries.ITEM,
+                OUTLAW_KNIFE_ID,
+                new dev.caecorthus.sparkdlc.role.neutral.lonewalker.OutlawKnifeItem(new Item.Settings().maxCount(1))
+        );
+        outlawGun = Registry.register(
+                Registries.ITEM,
+                OUTLAW_GUN_ID,
+                new dev.caecorthus.sparkdlc.role.neutral.lonewalker.OutlawGunItem(
+                        dev.caecorthus.sparkdlc.role.neutral.lonewalker.OutlawGunItem.createSettings())
         );
         tablet = Registry.register(
                 Registries.ITEM,
@@ -572,6 +587,20 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role kit items are not registered yet");
         }
         return m67;
+    }
+
+    public static Item outlawKnife() {
+        if (outlawKnife == null) {
+            throw new IllegalStateException("SparkDLC role kit items are not registered yet");
+        }
+        return outlawKnife;
+    }
+
+    public static Item outlawGun() {
+        if (outlawGun == null) {
+            throw new IllegalStateException("SparkDLC role kit items are not registered yet");
+        }
+        return outlawGun;
     }
 
     public static Item capsule() {

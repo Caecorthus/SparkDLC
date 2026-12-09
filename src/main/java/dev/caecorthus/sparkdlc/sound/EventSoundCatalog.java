@@ -567,6 +567,14 @@ final class EventSoundCatalog {
                                 "rival_blades/sword_parry_2"
                         )
                 ),
+                group(EventSoundGroup.LONE_WALKER_MOMENT,
+                        eventIds("sparkdlc",
+                                "music.lone_walker"
+                        ),
+                        resourceIds("sparkdlc",
+                                "music/lone_walker"
+                        )
+                ),
                 group(EventSoundGroup.CAT_KILLER_PSYCHO_MUSIC,
                         eventIds("sparkdlc",
                                 "ambient.cat_killer_psycho_music"

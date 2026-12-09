@@ -37,6 +37,7 @@ public final class SparkDlcSounds {
     private static final SoundEventRegistrar ROLE_KIT_REGISTRAR = new SoundEventRegistrar(SparkDLC.MOD_ID);
 
     public static final Identifier MUSIC_TAKEDISKRUSH_ID = SparkDLC.id("music.takediskrush");
+    public static final SoundEvent LONE_WALKER_MUSIC = ROLE_KIT_REGISTRAR.create("music.lone_walker");
     public static final SoundEvent MUSIC_TAKEDISKRUSH = ROLE_KIT_REGISTRAR.create("music.takediskrush");
     public static final SoundEvent DUAL_FACED_CURTAIN = ROLE_KIT_REGISTRAR.create("music.dual_faced_curtain");
     public static final SoundEvent DUAL_FACED_HARVEST = ROLE_KIT_REGISTRAR.create("music.dual_faced_harvest");

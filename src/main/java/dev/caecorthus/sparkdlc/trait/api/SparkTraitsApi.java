@@ -271,12 +271,71 @@ public final class SparkTraitsApi {
         return dev.caecorthus.sparkdlc.trait.lifecycle.TerminalDeathRules.contains(reason);
     }
 
-    /** Last Escape or silenced effective killer. The trait feature gates NoellesRoles' skill packets itself; every
-     * other role's own skill packets must ask this themselves.
-     * 脱险或被沉默的有效杀手。词条功能只自行拦截 NoellesRoles 的技能数据包；其余职业自有的技能数据包必须自行查询。 */
+    /** Last Escape, silenced effective killer, or a registered round-wide block (the Lone Walker Moment). The trait
+     * feature gates NoellesRoles' skill packets itself; every other role's own skill packets must ask this themselves.
+     * Both sides: a registered block must read synced state only.
+     * 脱险、被沉默的有效杀手，或已登记的全局封锁（孤行者时刻）。词条功能只自行拦截 NoellesRoles 的技能数据包；其余职业自有的
+     * 技能数据包必须自行查询。两端通用：登记的封锁只能读取已同步的状态。 */
     public static boolean isRoleSkillBlocked(PlayerEntity player) {
         return player != null && (isKillerInteractionBlocked(player)
-                || dev.caecorthus.sparkdlc.trait.compat.noellesroles.SilencedKillerRestrictionService.isRestricted(player));
+                || dev.caecorthus.sparkdlc.trait.compat.noellesroles.SilencedKillerRestrictionService.isRestricted(player)
+                || isRoleSkillBlockedByRule(player));
+    }
+
+    /**
+     * Registers a block every role skill obeys while it answers true (StarRailExpress' one global
+     * {@code isSkillAvailable}: the Lone Walker Moment turns every role skill off). The predicate runs on both sides for
+     * every skill use, so it must be cheap and read synced state only. Call once at start-up.
+     * 登记一条所有职业技能都服从的封锁，返回 true 期间生效（StarRailExpress 的全局 {@code isSkillAvailable}：孤行者时刻会关闭
+     * 所有职业技能）。谓词在两端每次使用技能时执行，因此必须廉价且只读取已同步的状态。在启动时调用一次。
+     */
+    public static void registerRoleSkillBlock(Predicate<PlayerEntity> block) {
+        ROLE_SKILL_BLOCKS.add(java.util.Objects.requireNonNull(block, "block"));
+    }
+
+    /**
+     * Only the registered round-wide blocks of {@link #registerRoleSkillBlock}; the NoellesRoles skill-packet gate adds
+     * them to its own Last Escape / silence checks.
+     * 只看 {@link #registerRoleSkillBlock} 登记的全局封锁；NoellesRoles 技能数据包拦截在自身的脱险 / 沉默判定之外加上它们。
+     */
+    public static boolean isRoleSkillBlockedByRule(PlayerEntity player) {
+        if (player == null) {
+            return false;
+        }
+        for (Predicate<PlayerEntity> block : ROLE_SKILL_BLOCKS) {
+            if (block.test(player)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final List<Predicate<PlayerEntity>> ROLE_SKILL_BLOCKS =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /**
+     * Server only, for a {@code KillPlayer.AFTER} listener: whether the victim of the death being settled held the trait
+     * at that death. Right on either side of the trait feature's own AFTER listener, which snapshots the victim's traits
+     * and then wipes them: before it the active set answers, after it the death snapshot it just wrote.
+     * 仅服务端，供 {@code KillPlayer.AFTER} 监听器使用：正在结算的这次死亡中，死者死亡时是否持有该词条。无论在词条功能自己的
+     * AFTER 监听器（先快照死者词条、再清空）之前还是之后调用都正确：之前由当前词条回答，之后由它刚写下的死亡快照回答。
+     */
+    public static boolean heldTraitAtDeath(ServerPlayerEntity victim, Identifier traitId) {
+        return victim != null && traitId != null
+                && (hasActiveTrait(victim, traitId)
+                || TraitWorldComponent.KEY.get(victim.getWorld()).getDeathTraitSnapshot(victim.getUuid())
+                .contains(traitId));
+    }
+
+    /**
+     * Whether a player Cardinal Component is the trait feature's trait list. Its state is restored through
+     * {@link #restoreActiveTraitsForRuntime} (which reruns the traits' own hooks), never by replaying its NBT: the NBT
+     * holds the trait lists but resets the runtime flags (pig body, hidden instinct, Depression) to their defaults.
+     * 玩家 Cardinal 组件是否为词条功能的词条列表。其状态通过 {@link #restoreActiveTraitsForRuntime}（会重新执行词条自身钩子）恢复，
+     * 绝不靠回放其 NBT：NBT 存有词条列表，但会把运行时标记（猪体型、隐藏直觉、抑郁）重置为默认值。
+     */
+    public static boolean isTraitPlayerComponent(org.ladysnake.cca.api.v3.component.ComponentKey<?> key) {
+        return key == TraitPlayerComponent.KEY;
     }
 
     private SparkTraitsApi() {

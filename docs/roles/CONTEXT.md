@@ -28,8 +28,12 @@ time for 5 s with the shared ability key (G); listRoles lists her in 【联动-�
 The Rival Blades (`sparkdlc:rival_blades`, 对立双刃, 2026-12-08) is the third StarRailExpress crossover: a neutral
 dealt as a pair from 12 players up; the two rivals duel on the train with the Rival Longblade until one kills the
 other, and the winner then picks the civilian, killer or neutral side to win with.
+The Lone Walker (`sparkdlc:lone_walker`, 孤行者, PR #53, 2026-12-08) is the fourth StarRailExpress crossover, its
+亡命徒 renamed so it does not clash with Wathe's Loose End: a neutral never dealt, made only by the hidden civilian trait
+难民 Refugee (`sparkdlc:refugee`) two minutes after its holder's death; it must kill everyone else, and its death or the
+150 s timeout rewinds the round to its return. listRoles lists it in 【联动-残月】, and that toggle also stops the trait.
 The Cat Necromancer (`sparkdlc:cat_necromancer`, 猫娘召唤师, 2026-12-09) and the Cat Killer (`sparkdlc:cat_killer`,
-猫娘杀手) are the fourth StarRailExpress crossover, a killer pair: from 12 players up the Necromancer may be dealt as a
+猫娘杀手) are the fifth StarRailExpress crossover, a killer pair: from 12 players up the Necromancer may be dealt as a
 killer whose shop sells only the lockpick; each killer death gives her one revival, and an empty-handed right-click on
 a corpse raises its owner, if they accept, as a Cat Killer in psycho mode who dies when the psycho mode ends and can
 never kill her. The Cat Killer is never dealt.
@@ -2468,12 +2472,39 @@ Current build baseline:
     client's swing and dodge-roll animations start from `client.item.rivallongblade.RivalLongbladeAnimations.onCombatFx`.
     `RivalBladesCombatGameTest` covers the steps on the pool, the window, parry into clash and its outcome, the dodge,
     the heavy strike's tier, the gun clash, the blade outside a pair and the blank blade in a Civilian's hand.
+- `role/neutral/lonewalker/`: the Lone Walker (`sparkdlc:lone_walker`, 孤行者, colour StarRailExpress's `0x9F0000`) and
+  the Refugee's revival, PR #53 by Ranmeng-Someya, reviewed 2026-12-08: adapted from StarRailExpress's `loose_end` and
+  its `stupid_express` Refugee modifier (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Lone Walker and Refugee"). The owner's
+  pasted text is the spec; StarRailExpress's code gives the numbers.
+  - The trait is `trait/civilian/refugee/RefugeeTrait` (hidden, unique, civilians only, Last Stand's eligibility with
+    three threats, never with Last Stand, never while the role is switched off). This package reaches it only through
+    `trait.api` (`TraitIds.REFUGEE`, `SparkTraitsApi.heldTraitAtDeath`).
+  - `LoneWalkerRules`: ids and the role's numbers (Speed II, Water Breathing, Dolphin's Grace; shields
+    `clamp(livingOthers / 6, 1, 3)`; knife dash and gun beam). `LoneWalkerMomentRules`: the revival and Moment numbers
+    (120 s delay, 150 s Moment, +120 s on the round clock, 3 s camera focus, 5 min glow).
+  - `LoneWalkerService.promote` makes the Lone Walker (role through `RoleAssigned`, the kit once, buffs, round-long
+    NoellesRoles whiskey layers as its shield, so no protection of its own); a keyed instinct policy shows everyone in
+    the role colour; its win rule makes a lone living Lone Walker the winner and blocks every other win but TIME while
+    one lives. Its `KillPlayer.AFTER` kill effect is a bookkeeping hook in `damage-parity.gradle`.
+  - `RefugeeComponent` (world CCA `sparkdlc:refugee`, synced: pending countdowns and the Moment window, ticked by CCA):
+    a dead Refugee is queued (also deaths that never reach `killPlayer`), revived through the house path (Last Stand's
+    `revive`: dead list, adventure, body pool reset, voice group), promoted, and the Moment starts
+    (`LoneWalkerMomentManager`: blackout, glow, darkness / night vision, titles, camera focus, the AMBIENT music on the
+    client while the window is open). `PlayerStatsBeforeRefugee` snapshots every other living player (position,
+    inventory, money, mood, health, effects, role and the whole CCA container except the trait component and the crow
+    form). The last Lone Walker's death, or the Moment's forced timeout kill (`sparkdlc:lone_walker_timeout`, a direct
+    kill listed in `damage-parity.gradle`), rewinds: clock back, snapshotted players restored or revived, their bodies
+    from the Moment removed, roles restored through `withRoleChangeCause` (`sparkdlc:lone_walker_rewind`).
+  - While the Moment runs, `SparkTraitsApi.registerRoleSkillBlock` makes `isRoleSkillBlocked` true for everyone, which
+    also closes the NoellesRoles skill packets (`NoellesRolesPacketMixin`). The Outlaw items do not ask it.
+  - `LoneWalkerMomentGameTest` and `LoneWalkerCombatGameTest` cover the trait gate, revival, clock, skill block, rewind,
+    timeout, shields, win and both items in both damage modes.
 - `role/killer/catnecromancer/` and `role/killer/catkiller/`: the Cat Necromancer (`sparkdlc:cat_necromancer`,
   猫娘召唤师, color `0xFFAEC9`) and the Cat Killer (`sparkdlc:cat_killer`, 猫娘杀手, color `0xFF508C`), owner 2026-12-09:
   crossover killers adapted from StarRailExpress's `cat_necromancer` / `cat_killer` (`THIRD_PARTY_NOTICES.md`), both
   StarRailExpress colours (a crossover keeps them). Every number and every pure decision lives in
   `CatNecromancerRules` / `CatKillerRules`.
-  - Registration (`SparkDlcRoleRegistry`, after the Rival Blades): Wathe-native killers (FAKE mood, unlimited sprint,
+  - Registration (`SparkDlcRoleRegistry`, after the Lone Walker): Wathe-native killers (FAKE mood, unlimited sprint,
     `canSeeTime`). The Necromancer appears from 12 players (`MIN_PLAYERS`); the Cat Killer's appearance is always
     false, so no deal and no mid-round random pick makes one: only the revival does. Hubs `CatNecromancerFeatureService`
     and `CatKillerFeatureService` are the two lines in `RoleEvents` after the Rival Blades'; both assign
@@ -6045,6 +6076,14 @@ The Slime Grenade and the Incendiary Grenade (`item/areagrenade/`, 2026-12-08, t
 (`AreaGrenadeAreas`: positions, the round, the faction core asked for the thrower against each target, the thrower's
 own area never touching him) read no role. What stays with the role: when and which of them it is granted.
 `AreaGrenadeGameTest` has a Civilian and a Killer throw both.
+The Lone Walker's Outlaw Knife and Outlaw Gun (2026-12-08, PR #53; `LoneWalkerCombatGameTest` has an any-holder test
+of each in both damage modes): the knife is a Wathe knife to the blade mechanic (`WatheKnife.PROFILE`, so its plain
+stab, stance and three-stab price are the knife's, and the stab's cooldown goes on the stabbing knife,
+`WatheKnife.knifeOf`), and its charged dash (`OutlawKnifeItem.onStoppedUsing`) strikes the first body in its path with
+the knife's stab for any non-spectator holder who is playing and alive; the gun (`OutlawGunItem.use`, in
+`sparkdlc:pistols`) fires the derringer's shot under Wathe's derringer ammo rule, one round reloaded by any kill of its
+holder (`OutlawGunItem.reloadSpent`), and slows every living player near its beam. What stays with the role: the kit
+handed out at the Lone Walker's promotion (`LoneWalkerService.promote`), his buffs, shield layers, instinct and win.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive

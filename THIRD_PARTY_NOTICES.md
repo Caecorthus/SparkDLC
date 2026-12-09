@@ -450,9 +450,22 @@ The following files contain adapted code:
 - `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostEffect.java` (the effect names and their
   parameters), from `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
   `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`
+- the world effects and the private screen feedback, in
+  `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/fx/`:
+  `SackGhostWorldEffects.java` (the effect store and the geometry of the twelve effects), `SackGhostInk.java` (rings,
+  shards, the ground face, mist puffs, the ghost and hand draws), `SackGhostFxRules.java` (limits, budgets, cull
+  distances, lifetimes, parameter layout) and `SackGhostScreenFeedback.java` (claw marks, edge bands), from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`, `SackGhostMist.java` (`puff`, `cloud`) and
+  `SackGhostRenderer.java` (`draw`); `SackGhostFxClock.java`, from `SackGhostClient.java` (`playable`, `clockRunning`,
+  `visualPartial`, `visualTime`); `SackGhostModel.java` and `SackGhostHandModel.java`, from the files of the same
+  names; `SackGhostSkinFigure.java` and `SackGhostEffigyLunge.java`, from `SackGhostEffigyRenderer.java`; the wave
+  of the pressured view's sway (`SackGhostFxRules.shakeYaw` / `shakePitch`), from
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/dream/client/DreamClientHandler.java` (the tremble)
 
 The following files are copied unchanged:
 
+- `src/main/resources/assets/sparkdlc/textures/entity/sack_ghost.png`, from
+  `src/main/resources/assets/noellesroles/textures/entity/sack_ghost.png`
 - `src/main/resources/assets/sparkdlc/textures/item/ghost_art_echo.png`, `ghost_art_effigy.png`,
   `ghost_art_parasite.png`, `ghost_art_push.png`, `ghost_art_seize.png`, `ghost_art_veil.png` and
   `ghost_art_wail.png`, from the files of the same names in

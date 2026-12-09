@@ -2986,8 +2986,40 @@ Current build baseline:
     forced.
   - Death reasons: `sparkdlc:soul_devour` (魂噬), `sparkdlc:sack_ghost_parasite` (寄生噬魂) and
     `sparkdlc:sack_ghost_condemned` (里世界判死, trait-terminal); all three are SUPERNATURAL for the Prophet.
+  - World effects (`client/role/killer/sackghost/fx/`, wired by `SackGhostFxModule.init()`, one line of
+    `SackGhostClientModule`): StarRailExpress's twelve geometry effects, ported as they were (shapes, colours, timings).
+    `SackGhostWorldEffects.accept` keeps every `sack_ghost_effect` packet as a living effect (at most 48, the oldest
+    evicted; a duration of 0 cancels by kind, caster and victim; one Wail, afterimage and shade per caster, one
+    Parasite per caster and victim) and draws them at `WorldRenderEvents.AFTER_ENTITIES` into the world's own entity
+    buffers (the Mini Wither's hook), newest first: translucent geometry on `RenderLayer.getEntityTranslucent` with
+    the one texture `textures/entity/sack_ghost.png` (`SackGhostInk`: flat shapes sample its white corner texel; the
+    ghost `SackGhostModel` and the giant hand `SackGhostHandModel` are built from their own model data and posed by
+    hand, entity render protocol). Being the plain entity layer, it is depth-tested, fogged and goes through a shader
+    pack's entity programs like any entity: nothing reads or writes the vanilla targets, so there is no Iris branch,
+    and no terrain hook for Sodium to break. Every decision that is not drawing is the pure `SackGhostFxRules`: the
+    particle setting gives a budget of 48 / 24 / 12 effects per frame and a reach of 48 / 32 / 20 blocks (a realm hit
+    and a Push always 48), minimal detail past 24 blocks, and never removes an effect's main shape. The Wail and the
+    shade follow the caster, Parasite, Seize and the realm hit their victim; the Echo's afterimage and the Effigy's
+    split skin are `SackGhostSkinFigure`, a pose snapshot drawn on a player model built here (never the player
+    entity, so it stays when the owner leaves). The Parasite grows with the victim's sanity where the client knows it
+    (the local victim's own mood; for the Sack Ghost its synced `targetMood`) and with the Parasite's elapsed time for
+    every other viewer. A realm hit plays the vanilla hurt animation on the victim for the others
+    (`animateDamage`, no damage). `SackGhostEffigyLunge.render` is one marked line of
+    `SackGhostEffigyEntityRenderer#render`: with a player other than the owner within 3.2 blocks it draws the skin
+    splitting open and, by 1.4 blocks, the ghost lunging out, in place of the plain skin; nothing beyond 48 blocks.
+    Private feedback (`SackGhostScreenFeedback`, HUD pass): claw marks in the lower corners for the caster of any
+    effect, dark-red edge bands for the victim of a realm hit (from the effect aimed at the local player or a change
+    of `SackGhostVictimComponent.realmHitFlash()`, whichever arrives), and a sway of the view of about a degree while
+    `pressured` (`client/mixin/role/killer/sackghost/SackGhostPressureShakeMixin`, the hook of the Rival Blades shake:
+    a view rotation, the aim never moves; StarRailExpress turns the aim itself). Effects age on `SackGhostFxClock`,
+    which stands still with the pause menu, a frozen tick rate and a time stop. Everything is dropped on disconnect,
+    join, world change, whenever no round runs, and while the local player is not playing alive (as in
+    StarRailExpress a dead or spectating viewer sees none). The Blind's line art sees the shapes as it sees any
+    entity. No sound and no text of its own.
   - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
-    the drain, the clock and the forced-cooldown stores).
+    the drain, the clock and the forced-cooldown stores); `SackGhostFxRulesGameTest` (the effects' limits, budgets,
+    reach, lifetimes, parameter layout, replace and cancel rules, the Parasite's growth, the Effigy's split, the
+    screen feedback's pulse and sway). The geometry has no executable test.
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client

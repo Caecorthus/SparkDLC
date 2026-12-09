@@ -5756,5 +5756,14 @@
   "announcement.goals.cat_killer": "Nya~ Catch someone before your psycho mode ends!",
   "announcement.goals.sparkdlc.cat_killer": "Nya~ Catch someone before your psycho mode ends!",
   "role.desc.cat_killer": "A cat girl brought back by the Catgirl Summoner. She starts in psycho mode and dies when it ends. She cannot hurt the Catgirl Summoner. Her shop only sells the lockpick.",
-  "death_reason.sparkdlc.cat_killer_expired": "Catgirl's lifespan ended"
+  "death_reason.sparkdlc.cat_killer_expired": "Catgirl's lifespan ended",
+  "message.sparkdlc.cat_necromancer.revive.cooldown": "You can revive again in %s s",
+  "message.sparkdlc.cat_necromancer.revive.no_revives": "No revives left. Each dead killer gives one more",
+  "message.sparkdlc.cat_necromancer.revive.no_slot": "There are enough killers now, no revive",
+  "message.sparkdlc.cat_necromancer.revive.failed": "This body can't be revived",
+  "message.sparkdlc.cat_necromancer.revive.done": "Revived!",
+  "message.sparkdlc.cat_necromancer.revived": "The Catgirl Summoner brought you back as a Catgirl Killer. You die when your psycho mode ends",
+  "message.sparkdlc.cat_necromancer.broadcast": "%s brought back a %s!",
+  "replay.global.sparkdlc.cat_necromancer_revived": "%s brought %s back as a Catgirl Killer",
+  "replay.sparkdlc.role_changed.cause.sparkdlc.cat_necromancer_revived": " (revived by the Catgirl Summoner)"
 }

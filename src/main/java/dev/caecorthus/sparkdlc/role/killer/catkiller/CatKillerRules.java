@@ -56,6 +56,16 @@ public final class CatKillerRules {
         return (int) Math.round(watheTimer * PSYCHO_TIME_SCALE);
     }
 
+    /**
+     * Whether a Cat Killer whose psycho mode ended dies now: still a Cat Killer, in an ACTIVE round, a living participant
+     * and no psycho running (one ended by its own death or a round reset is not killed again).
+     * 狂暴结束的猫娘杀手此刻是否死亡：仍是猫娘杀手、处于 ACTIVE 回合、在局存活且没有狂暴在进行（因其自身死亡或回合重置而结束的
+     * 不会再被杀一次）。
+     */
+    public static boolean expires(boolean catKiller, boolean roundActive, boolean livingParticipant, int psychoTicks) {
+        return catKiller && roundActive && livingParticipant && psychoTicks <= 0;
+    }
+
     /** Lockpick price from Wathe's base price. / 由 Wathe 基础价格得到的开锁器价格。 */
     public static int lockpickPrice(int watheLockpickPrice) {
         return (int) Math.round(watheLockpickPrice * LOCKPICK_PRICE_SCALE);

@@ -117,7 +117,10 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
         context.complete();
     }
 
-    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = 1200)
+    // The publish-driven recovery adds an editing session plus three full publications to the
+    // scenario; on the unpaced GameTest clock those are real-time IO work, so the lifecycle test
+    // needs a wider budget than the capture-only flow ever did.
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = 2400)
     public void actualWorldReloadsNativeBlocksAndFreezesUntilActivation(TestContext context) throws Exception {
         ServerWorld source = context.getWorld();
         BlockPos chestPos = context.getAbsolutePos(new BlockPos(1, 2, 1));
@@ -145,7 +148,9 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             writer.put(SlimeChunkIo.entry("region", chunk.getPos()), SlimeNbt.encode(chunkTag));
             writer.publish();
         }
-        CompletableFuture<NativeSlimeWorld> created = atEnd(() -> NativeSlimeWorld.create(source, store.open(source.getRegistryKey().getValue().toString())));
+        CompletableFuture<NativeSlimeWorld> created = atEnd(() ->
+                NativeSlimeWorld.create(source.getServer(), source.getRegistryKey(),
+                        store.open(source.getRegistryKey().getValue().toString())));
         context.waitAndRun(2, () -> {
             NativeSlimeWorld first = created.join();
             context.assertTrue(first.world().getBlockState(chestPos).isOf(Blocks.CHEST), "native chunk did not load from the Slime template");
@@ -157,7 +162,8 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
                 first.world().setBlockState(chestPos, Blocks.DIRT.getDefaultState());
                 CompletableFuture<NativeSlimeWorld> reloaded = atEnd(() -> {
                     first.close();
-                    return NativeSlimeWorld.create(source, store.open(source.getRegistryKey().getValue().toString()));
+                    return NativeSlimeWorld.create(source.getServer(), source.getRegistryKey(),
+                            store.open(source.getRegistryKey().getValue().toString()));
                 });
                 context.waitAndRun(2, () -> {
                     NativeSlimeWorld second = reloaded.join();
@@ -266,25 +272,59 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
                     poll(context, steps, index + 1, 0);
                 }
             } else {
+                // Unpaced spin ticks starve the IO workers of real CPU time: yield a slice every
+                // retry so capture, session loading and publication threads actually advance.
+                java.util.concurrent.locks.LockSupport.parkNanos(2_000_000L);
                 poll(context, steps, index, attempt + 1);
             }
         });
     }
 
-    /** GameTestServer has an unpaced clock. Await submitted IO, then let the next native tick consume it. */
+    /** Mirrors {@code SlimeMapEdits.escapeFileName} (package-private) for fixture cleanup only. */
+    private static String escapeFileNameForTest(String mapId) {
+        StringBuilder out = new StringBuilder(mapId.length() + 8);
+        for (int i = 0; i < mapId.length(); i++) {
+            char c = mapId.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+                out.append(c);
+            } else {
+                out.append('=');
+                out.append(Character.forDigit((c >> 4) & 0xF, 16));
+                out.append(Character.forDigit(c & 0xF, 16));
+            }
+        }
+        return out.toString();
+    }
+
+    /** GameTestServer has an unpaced clock. Await submitted IO, then let the next native tick consume it.
+     * Both executors drain here: template captures and preparation run on SlimeMaps' IO thread,
+     * editing sessions and publications on SlimeMapEdits' own — a step waiting on either pipeline
+     * must pump both, or the unpaced spin ticks starve the worker of real CPU time entirely. */
     private static void awaitTemplateIo(ServerWorld source) throws Exception {
-        SlimeMaps.Status status = SlimeMaps.status(source);
-        if (status == null || status.phase() != SlimeMaps.Phase.IMPORTING
-                && status.phase() != SlimeMaps.Phase.PREPARING && status.phase() != SlimeMaps.Phase.ACTIVE) return;
-        var field = SlimeMaps.class.getDeclaredField("io");
-        field.setAccessible(true);
-        var executor = (java.util.concurrent.ExecutorService) field.get(null);
-        executor.submit(() -> { }).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        var mapsField = SlimeMaps.class.getDeclaredField("io");
+        mapsField.setAccessible(true);
+        var mapsExecutor = (java.util.concurrent.ExecutorService) mapsField.get(null);
+        if (mapsExecutor != null) {
+            mapsExecutor.submit(() -> { }).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        var editsField = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.class.getDeclaredField("io");
+        editsField.setAccessible(true);
+        var editsExecutor = (java.util.concurrent.ExecutorService) editsField.get(null);
+        if (editsExecutor != null) {
+            editsExecutor.submit(() -> { }).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        }
     }
 
     private static @Nullable ServerWorld runtimeWorld(ServerWorld source) {
-        var instance = NativeSlimeWorld.forSource(source.getRegistryKey());
-        return instance == null ? null : instance.world();
+        // The editing copy shares the logical source key with match copies: it must never count
+        // as the prepared runtime, or a session merely being open would mask preparation failures.
+        for (net.minecraft.server.world.ServerWorld world : source.getServer().getWorlds()) {
+            NativeSlimeWorld instance = NativeSlimeWorld.find(world);
+            if (instance != null && !instance.editor() && instance.sourceKey().equals(source.getRegistryKey())) {
+                return world;
+            }
+        }
+        return null;
     }
 
     private static @Nullable Entity findEntity(ServerWorld world, UUID uuid) {
@@ -324,6 +364,9 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
         UUID boatUuid = UUID.randomUUID();
         UUID zombieUuid = UUID.randomUUID();
         AtomicReference<CompletableFuture<SlimeTemplateStore.Published>> saveResult = new AtomicReference<>();
+        AtomicReference<ServerPlayerEntity> editingActor = new AtomicReference<>();
+        AtomicReference<dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.Session> editSession = new AtomicReference<>();
+        AtomicReference<CompletableFuture<dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.PublishResult>> editPublish = new AtomicReference<>();
         AtomicReference<ServerWorld> firstRuntime = new AtomicReference<>();
         AtomicReference<SlimeTemplateStore.Published> published = new AtomicReference<>();
         AtomicReference<ServerPlayerEntity> entrant = new AtomicReference<>();
@@ -397,6 +440,14 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             var fixtureStore = new SlimeTemplateStore(source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT)
                     .resolve("sparkdlc/slime-templates"));
             Files.deleteIfExists(fixtureStore.templatePath(source.getRegistryKey().getValue().toString()));
+            // A leftover editing draft of an earlier run pins a foreign revision; the session
+            // load would refuse it as stale and this run's publications could never start.
+            Path templatePath = fixtureStore.templatePath(source.getRegistryKey().getValue().toString());
+            String escapedMap = escapeFileNameForTest(source.getRegistryKey().getValue().toString());
+            Path draftsDir = templatePath.getParent().resolve("_drafts");
+            Files.deleteIfExists(draftsDir.resolve(escapedMap + ".sdraft"));
+            Files.deleteIfExists(draftsDir.resolve(escapedMap + ".srecovery"));
+            Files.deleteIfExists(draftsDir.resolve(escapedMap + ".sresetdraft"));
             SlimeMaps.start(source.getServer());
             // This fixture doubles as the test lobby; startup legitimately restores its lobby spawn.
             // Author the match positions after that startup step, before the first queued capture.
@@ -457,20 +508,36 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
         }, 300));
 
         // 3. Explicit administrator save of the live scene: the managed path must publish it.
-        steps.add(new Step("save-queued", ctx -> {
+        // 3. Re-capturing the source over an existing template must now refuse: the editing
+        //    publish flow is the only honest way to update a published template. The update
+        //    itself then happens through a real editing session, exactly as production prescribes.
+        steps.add(new Step("save-refused-over-template", ctx -> {
             CompletableFuture<SlimeTemplateStore.Published> future = SlimeMaps.save(source);
-            ctx.assertTrue(!future.isCompletedExceptionally(), "administrator save was refused");
-            saveResult.set(future);
+            ctx.assertTrue(future.isCompletedExceptionally(),
+                    "re-capturing the source over a published template must refuse, not silently overwrite");
+            editingActor.set(onlineActor(source.getServer().getOverworld(), "TemplateEditor",
+                    net.minecraft.util.math.Vec3d.of(chestPos)));
+            editSession.set(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.open(
+                    source.getServer(), dimension, editingActor.get()));
             return true;
         }, 5));
 
-        steps.add(new Step("save-published", ctx -> {
-            assertNotFailed(ctx, source, "the first save");
-            CompletableFuture<SlimeTemplateStore.Published> future = saveResult.get();
+        steps.add(new Step("publish-first-update", ctx -> {
+            if (!editSession.get().ready()) return false;
+            editPublish.set(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.publish(dimension, editingActor.get()));
+            return true;
+        }, 300));
+
+        steps.add(new Step("first-update-published", ctx -> {
+            CompletableFuture<dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.PublishResult> future = editPublish.get();
             if (!future.isDone()) return false;
-            ctx.assertTrue(!future.isCompletedExceptionally(), "the first template save failed");
-            published.set(future.join());
-            ctx.assertTrue(future.join().revision().startsWith("z"), "published revision is malformed");
+            ctx.assertTrue(!future.isCompletedExceptionally(), "the first editing publish failed");
+            SlimeTemplateStore liveStore = new SlimeTemplateStore(
+                    source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT)
+                            .resolve("sparkdlc/slime-templates"));
+            java.util.Optional<SlimeTemplateStore.Published> live = liveStore.published(dimension.toString());
+            ctx.assertTrue(live.isPresent(), "no live template after the publish");
+            published.set(live.get());
             return true;
         }, 300));
 
@@ -513,22 +580,29 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             return true;
         }, 200));
 
-        // 5. Administrator recovery: a fresh save publishes a new revision and the pending
-        //    preparation continues on its own.
-        steps.add(new Step("recover-save", ctx -> {
-            CompletableFuture<SlimeTemplateStore.Published> future = SlimeMaps.save(source);
-            ctx.assertTrue(!future.isCompletedExceptionally(), "recovery save was refused");
-            saveResult.set(future);
+        // 5. Administrator recovery: the still-open editing session republishes the corrupted
+        //    template — the editing copy materialized the baseline into memory before the damage,
+        //    so the publish carries intact bytes — and the pending preparation continues on its own.
+        steps.add(new Step("recover-publish", ctx -> {
+            CompletableFuture<dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.PublishResult> future =
+                    dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.publish(dimension, editingActor.get());
+            ctx.assertTrue(future != null, "recovery publish was refused outright");
+            editPublish.set(future);
             return true;
         }, 5));
 
         steps.add(new Step("recover-published", ctx -> {
-            CompletableFuture<SlimeTemplateStore.Published> future = saveResult.get();
+            CompletableFuture<dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.PublishResult> future = editPublish.get();
             if (!future.isDone()) return false;
-            ctx.assertTrue(!future.isCompletedExceptionally(), "recovery save failed");
+            ctx.assertTrue(!future.isCompletedExceptionally(), "recovery publish failed");
             ctx.assertTrue(!future.join().revision().equals(published.get().revision()),
                     "recovery did not produce a new revision");
-            published.set(future.join());
+            SlimeTemplateStore liveStore = new SlimeTemplateStore(
+                    source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT)
+                            .resolve("sparkdlc/slime-templates"));
+            java.util.Optional<SlimeTemplateStore.Published> live = liveStore.published(dimension.toString());
+            ctx.assertTrue(live.isPresent(), "no live template after the recovery publish");
+            published.set(live.get());
             return true;
         }, 300));
 
@@ -736,21 +810,24 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             return true;
         }, 5));
 
-        steps.add(new Step("save-during-active-round", ctx -> {
-            var sourceChest = (ChestBlockEntity) source.getBlockEntity(chestPos);
-            sourceChest.setStack(0, new ItemStack(Items.DIAMOND, 5));
-            sourceChest.markDirty();
-            var future = SlimeMaps.save(firstRuntime.get());
-            ctx.assertTrue(!future.isCompletedExceptionally(), "saving the original through its active runtime was refused");
-            saveResult.set(future);
+        steps.add(new Step("publish-during-active-round", ctx -> {
+            // Publications reflect the editing copy, never the live source: the content update
+            // enters the template by editing the shared copy first, exactly as production prescribes.
+            ServerWorld editingWorld = editSession.get().world();
+            ctx.assertTrue(editingWorld != null, "the editing copy is unavailable for the round-time update");
+            editingWorld.setBlockState(chestPos, Blocks.CHEST.getDefaultState());
+            ((ChestBlockEntity) editingWorld.getBlockEntity(chestPos)).setStack(0, new ItemStack(Items.DIAMOND, 5));
+            var future = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.publish(dimension, editingActor.get());
+            ctx.assertTrue(future != null, "publishing during the active round was refused outright");
+            editPublish.set(future);
             return true;
         }, 5));
 
         steps.add(new Step("active-save-preserves-running-instance", ctx -> {
-            var future = saveResult.get();
+            var future = editPublish.get();
             if (!future.isDone()) return false;
             ctx.assertTrue(!future.isCompletedExceptionally(), "template update during the active round failed");
-            ctx.assertTrue(!future.join().revision().equals(published.get().revision()), "active save reused the old revision");
+            ctx.assertTrue(!future.join().revision().equals(published.get().revision()), "active publish reused the old revision");
             ctx.assertTrue(runtimeWorld(source) == firstRuntime.get()
                             && statusOf(source).phase() == SlimeMaps.Phase.ACTIVE,
                     "publishing a template replaced or stopped the running instance");

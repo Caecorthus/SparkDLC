@@ -59,7 +59,13 @@ public final class NativeSlimeWorld implements AutoCloseable {
     private static final String INSTANCES = "_instances/";
     private static final Map<RegistryKey<World>, RegistryKey<World>> SOURCES = new ConcurrentHashMap<>();
     private static final Map<RegistryKey<World>, NativeSlimeWorld> OPEN = new ConcurrentHashMap<>();
-    private final ServerWorld source;
+    /**
+     * The logical source key this copy was created for — pure identity, never a world object.
+     * Runtime copies read template memory plus their own copy-on-write layers exclusively, so
+     * they outlive the source dimension itself: closing or never loading the source world
+     * changes nothing about a running match or editing copy.
+     */
+    private final RegistryKey<World> sourceKey;
     private final ServerWorld world;
     private final SlimeChunkIo.Mount mount;
     private final SlimeWorldData.Storage data;
@@ -73,16 +79,17 @@ public final class NativeSlimeWorld implements AutoCloseable {
     private boolean simulating;
     private boolean closed;
 
-    private NativeSlimeWorld(ServerWorld source, ServerWorld world, SlimeChunkIo.Mount mount,
+    private NativeSlimeWorld(RegistryKey<World> sourceKey, ServerWorld world, SlimeChunkIo.Mount mount,
                              SlimeWorldData.Storage data, Path directory, NbtCompound metadata,
                              MapEnhancementsConfiguration configuration, boolean editor) {
-        this.source = source; this.world = world; this.mount = mount; this.data = data;
+        this.sourceKey = sourceKey; this.world = world; this.mount = mount; this.data = data;
         this.directory = directory; this.metadata = metadata; this.configuration = configuration;
         this.editor = editor;
         this.authoredGameRules = world.getGameRules().toNbt();
     }
 
-    public ServerWorld source() { return source; }
+    /** The logical source key of this copy — identity only; no source world object need exist. */
+    public RegistryKey<World> sourceKey() { return sourceKey; }
     public ServerWorld world() { return world; }
     public NbtCompound metadata() { return metadata.copy(); }
     public MapEnhancementsConfiguration configuration() { return configuration; }
@@ -181,9 +188,6 @@ public final class NativeSlimeWorld implements AutoCloseable {
 
     public static NativeSlimeWorld find(World world) { return OPEN.get(world.getRegistryKey()); }
     public static boolean isRuntime(World world) { return !sourceKey(world).equals(world.getRegistryKey()); }
-    public static NativeSlimeWorld forSource(RegistryKey<World> source) {
-        return OPEN.values().stream().filter(instance -> instance.source.getRegistryKey().equals(source)).findFirst().orElse(null);
-    }
 
     /** A physical key is never reused: stale IO/file requests cannot address a later match. */
     public static RegistryKey<World> runtimeKey(RegistryKey<World> source) {
@@ -202,30 +206,68 @@ public final class NativeSlimeWorld implements AutoCloseable {
         return SlimeRuntimeDirectories.sweep(privateRoot(server), active);
     }
 
-    /** Ownership of the read-only memory archive transfers on success. All creation stays on the server thread. */
-    public static NativeSlimeWorld create(ServerWorld source, SlimeTemplateStore.Archive archive) throws IOException {
-        return createInternal(source, archive, false);
+
+    /** Ownership of the read-only memory archive transfers on success. All creation stays on the server thread.
+     * The logical key is enough: no source world object is required or consulted, so copies can be created
+     * while the source dimension is unloaded or does not exist at all. */
+    public static NativeSlimeWorld create(MinecraftServer server, RegistryKey<World> logicalKey,
+                                          SlimeTemplateStore.Archive archive) throws IOException {
+        return createInternal(server, logicalKey, archive, false);
     }
 
-    /** Shared editing copy: the archive is typically an overlay of baseline plus draft mutations, so its
-     * ownership stays with the caller (the overlay itself never releases the baseline). Server thread only.
+
+    /** Shared editing copy from a baseline/draft overlay. Overlay ownership remains with the caller.
+     * Server thread only; the source identity is a key, never a loaded world. */
+    public static NativeSlimeWorld createEditor(MinecraftServer server, RegistryKey<World> logicalKey,
+                                                SlimeTemplateStore.Archive archive) throws IOException {
+        return createInternal(server, logicalKey, archive, true);
+    }
+
+    /**
+     * Resolves the dimension type entry of one copy: the template's own {@code DimensionOptions}
+     * first — every template captured by this pipeline carries it — then the import catalog's
+     * proven encoding for templates written by older or external tooling, then the live datapack
+     * dimension registry. A template resolvable through none of these fails the creation rather
+     * than silently booting with the wrong type: guessing a type would mis-host every round.
      */
-    public static NativeSlimeWorld createEditor(ServerWorld source, SlimeTemplateStore.Archive archive) throws IOException {
-        return createInternal(source, archive, true);
+    private static net.minecraft.registry.entry.RegistryEntry<net.minecraft.world.dimension.DimensionType> dimensionTypeOf(
+            MinecraftServer server, String mapId, NbtCompound metadata) throws IOException {
+        if (metadata.contains("DimensionOptions")) {
+            return DimensionOptions.CODEC.parse(server.getRegistryManager().getOps(NbtOps.INSTANCE), metadata.get("DimensionOptions"))
+                    .getOrThrow().dimensionTypeEntry();
+        }
+        Identifier id = Identifier.tryParse(mapId);
+        if (id != null) {
+            NbtCompound encodedOptions = SlimeMapImports.catalogDimensionOptions(id);
+            if (encodedOptions != null) {
+                SlimeSourceWorldIO.Resolution resolution = SlimeSourceWorldIO.decodeDimensionOptions(
+                        server.getRegistryManager(), encodedOptions);
+                if (resolution.status() == SlimeSourceWorldIO.Status.RESOLVED) {
+                    return resolution.options().dimensionTypeEntry();
+                }
+            }
+            net.minecraft.world.dimension.DimensionOptions datapack = server.getRegistryManager().get(RegistryKeys.DIMENSION)
+                    .getOrEmpty(RegistryKey.of(RegistryKeys.DIMENSION, id)).orElse(null);
+            if (datapack != null) {
+                return datapack.dimensionTypeEntry();
+            }
+        }
+        throw new IOException("the template of " + mapId + " carries no dimension options and no catalog or datapack"
+                + " definition resolves its dimension type; the copy refuses to boot with a guessed type");
     }
 
-    private static NativeSlimeWorld createInternal(ServerWorld source, SlimeTemplateStore.Archive archive, boolean editor) throws IOException {
-        MinecraftServer server = source.getServer();
+    private static NativeSlimeWorld createInternal(MinecraftServer server, RegistryKey<World> logicalKey,
+                                                   SlimeTemplateStore.Archive archive, boolean editor) throws IOException {
         if (!server.isOnThread()) throw new IllegalStateException("Slime worlds must be created on the server thread");
         NbtCompound metadata = SlimeNbt.decode(archive.read("metadata.nbt"));
-        String mapId = source.getRegistryKey().getValue().toString();
+        String mapId = logicalKey.getValue().toString();
         if (!mapId.equals(metadata.getString("MapId")) || !mapId.equals(archive.mapId())) {
             throw new IOException("Slime template map identity mismatch");
         }
         if (metadata.getInt("DataVersion") != SharedConstants.getGameVersion().getSaveVersion().getId()) {
             throw new IOException("Slime template belongs to a different Minecraft data version");
         }
-        RegistryKey<World> key = runtimeKey(source.getRegistryKey());
+        RegistryKey<World> key = runtimeKey(logicalKey);
         SlimeServerAccessor access = (SlimeServerAccessor) server;
         Path directory = access.sparkdlc$getSession().getWorldDirectory(key).toAbsolutePath().normalize();
         SlimeChunkIo.Mount mount = null;
@@ -246,20 +288,16 @@ public final class NativeSlimeWorld implements AutoCloseable {
             var flat = new FlatChunkGeneratorConfig(Optional.of(RegistryEntryList.<StructureSet>of()), biome, List.of());
             flat.getLayers().clear();
             flat.updateLayerBlocks();
-            var type = source.getDimensionEntry();
-            if (metadata.contains("DimensionOptions")) {
-                type = DimensionOptions.CODEC.parse(server.getRegistryManager().getOps(NbtOps.INSTANCE), metadata.get("DimensionOptions"))
-                        .getOrThrow().dimensionTypeEntry();
-            }
+            var type = dimensionTypeOf(server, mapId, metadata);
             DimensionOptions options = new DimensionOptions(type, new FlatChunkGenerator(flat));
-            MapEnhancementsConfiguration configuration = SlimeMapConfiguration.read(source, metadata);
+            MapEnhancementsConfiguration configuration = SlimeMapConfiguration.read(server.getRegistryManager(), metadata);
             mount = SlimeChunkIo.attach(directory, archive);
             data = SlimeWorldData.attach(directory, archive, metadata.getCompound("AssetPaths"));
-            SOURCES.put(key, source.getRegistryKey());
+            SOURCES.put(key, logicalKey);
             long seed = metadata.contains("Seed") ? metadata.getLong("Seed") : generator.getSeed();
             created = new ServerWorld(server, access.sparkdlc$getWorkerExecutor(), access.sparkdlc$getSession(),
                     properties, key, options, new QuietProgress(), false, seed, List.of(), true, null);
-            NativeSlimeWorld instance = new NativeSlimeWorld(source, created, mount, data, directory, metadata, configuration, editor);
+            NativeSlimeWorld instance = new NativeSlimeWorld(logicalKey, created, mount, data, directory, metadata, configuration, editor);
             OPEN.put(key, instance);
             var variables = MapVariablesWorldComponent.KEY.get(created);
             variables.readFromNbt(metadata.getCompound("MapVariables"), created.getRegistryManager());
@@ -344,7 +382,7 @@ public final class NativeSlimeWorld implements AutoCloseable {
         catch (IOException error) { if (failure == null) failure = error; else failure.addSuppressed(error); }
         OPEN.remove(world.getRegistryKey(), this);
         SOURCES.remove(world.getRegistryKey());
-        try { SlimeRuntimeDirectories.delete(privateRoot(server), directory, source.getRegistryKey().getValue().toString()); }
+        try { SlimeRuntimeDirectories.delete(privateRoot(server), directory, sourceKey.getValue().toString()); }
         catch (IOException error) { if (failure == null) failure = error; else failure.addSuppressed(error); }
         if (failure != null) throw failure;
     }

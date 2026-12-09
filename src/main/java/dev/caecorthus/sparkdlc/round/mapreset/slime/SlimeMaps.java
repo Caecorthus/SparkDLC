@@ -75,20 +75,19 @@ public final class SlimeMaps {
 
     private static void discover(MinecraftServer server) {
         for (var map : MapRegistry.getInstance().getAllMaps()) {
-            ServerWorld source = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, map.dimensionId()));
-            if (source != null && !NativeSlimeWorld.isRuntime(source)) registerMap(source);
+            registerMapKey(server, RegistryKey.of(RegistryKeys.WORLD, map.dimensionId()));
         }
     }
 
-    /** Register one configured source map; it is imported exactly once when no published template exists. */
-    public static void registerMap(ServerWorld source) {
-        if (owner != source.getServer()) start(source.getServer());
-        if (NativeSlimeWorld.isRuntime(source) || MAPS.containsKey(source.getRegistryKey())) return;
-        Slot slot = new Slot(source);
-        MAPS.put(source.getRegistryKey(), slot);
+    /** Register one configured source map by identity; the live world object is never required. */
+    public static void registerMapKey(MinecraftServer server, RegistryKey<World> key) {
+        if (owner != server) start(server);
+        if (MAPS.containsKey(key)) return;
+        Slot slot = new Slot(key);
+        MAPS.put(key, slot);
         try {
-            slot.hasTemplate = store.exists(id(source));
-            if (!slot.hasTemplate && SourceMapRetirement.captureForbidden(source.getServer(), source.getRegistryKey().getValue())) {
+            slot.hasTemplate = store.exists(key.getValue().toString());
+            if (!slot.hasTemplate && SourceMapRetirement.captureForbidden(server, key.getValue())) {
                 fail(slot, new IOException("The source terrain is retired; restore its published template before using this map"));
                 return;
             }
@@ -99,6 +98,12 @@ public final class SlimeMaps {
         }
     }
 
+    /** Register one configured source map; it is imported exactly once when no published template exists. */
+    public static void registerMap(ServerWorld source) {
+        if (NativeSlimeWorld.isRuntime(source)) return;
+        registerMapKey(source.getServer(), source.getRegistryKey());
+    }
+
     public static boolean isManaged(World world) {
         return isManagedWorldKey(world.getRegistryKey());
     }
@@ -107,11 +112,13 @@ public final class SlimeMaps {
         return MAPS.containsKey(NativeSlimeWorld.sourceKey(key));
     }
 
-    public static ServerWorld source(ServerWorld world) {
-        NativeSlimeWorld instance = NativeSlimeWorld.find(world);
-        if (instance != null) return instance.source();
-        ServerWorld source = world.getServer().getWorld(NativeSlimeWorld.sourceKey(world));
-        return source == null ? world : source;
+    /**
+     * The logical source key of any world — runtime copies decode to their map, plain worlds to
+     * themselves. Pure identity arithmetic: the answer never depends on whether the source
+     * dimension is loaded or exists at all.
+     */
+    public static RegistryKey<World> logicalKey(World world) {
+        return NativeSlimeWorld.sourceKey(world);
     }
 
     public static void selected(MinecraftServer server, Identifier dimension) {
@@ -131,23 +138,38 @@ public final class SlimeMaps {
 
     public static List<Status> status(MinecraftServer server) {
         if (owner != server) start(server);
-        return MAPS.values().stream().map(slot -> new Status(slot.source.getRegistryKey().getValue(), slot.phase,
+        return MAPS.values().stream().map(slot -> new Status(slot.key.getValue(), slot.phase,
                 slot.hasTemplate, slot.failure)).toList();
     }
 
-    public static @Nullable Status status(ServerWorld world) {
-        Slot slot = MAPS.get(source(world).getRegistryKey());
-        return slot == null ? null : new Status(slot.source.getRegistryKey().getValue(), slot.phase, slot.hasTemplate, slot.failure);
+    public static @Nullable Status status(MinecraftServer server, RegistryKey<World> logicalKey) {
+        if (owner != server) start(server);
+        Slot slot = MAPS.get(logicalKey);
+        return slot == null ? null : new Status(slot.key.getValue(), slot.phase, slot.hasTemplate, slot.failure);
     }
 
-    /** Explicit administrator save: keep the current running instance, publish only for subsequent rounds. */
-    public static CompletableFuture<SlimeTemplateStore.Published> save(ServerWorld world) {
-        ServerWorld source = source(world);
-        if (SourceMapRetirement.captureForbidden(source.getServer(), source.getRegistryKey().getValue())) {
+    /** Legacy convenience: the runtime-or-plain world's logical status. */
+    public static @Nullable Status status(ServerWorld world) {
+        return status(world.getServer(), logicalKey(world));
+    }
+
+    /**
+     * Explicit administrator save of the source terrain into a template. This is the legacy
+     * first-capture path: it exists for maps that have not been migrated yet and refuses to
+     * overwrite a published template — once a template exists, the editor's publish flow is the
+     * only honest way to change it, because it works from the live editing copy instead of the
+     * retired or absent source terrain.
+     */
+    public static CompletableFuture<SlimeTemplateStore.Published> save(MinecraftServer server, RegistryKey<World> logicalKey) {
+        registerMapKey(server, logicalKey);
+        Slot slot = MAPS.get(logicalKey);
+        if (slot.hasTemplate) {
+            return CompletableFuture.failedFuture(new IOException(
+                    "A published template already exists for this map; use the map editor's publish instead of re-capturing the source"));
+        }
+        if (SourceMapRetirement.captureForbidden(server, logicalKey.getValue())) {
             return CompletableFuture.failedFuture(new IOException("The source terrain is retired; use the template editor to publish changes"));
         }
-        registerMap(source);
-        Slot slot = MAPS.get(source.getRegistryKey());
         if (slot.saveRequested || slot.saveResult != null || saving != null && saving.slot() == slot) {
             return CompletableFuture.failedFuture(new IOException("A template save is already queued for this map"));
         }
@@ -158,20 +180,29 @@ public final class SlimeMaps {
         return slot.saveResult;
     }
 
-    public static void retry(ServerWorld world) {
-        ServerWorld source = source(world);
-        registerMap(source);
-        Slot slot = MAPS.get(source.getRegistryKey());
+    /** Legacy convenience for callers still holding a world object; resolves to the logical key. */
+    public static CompletableFuture<SlimeTemplateStore.Published> save(ServerWorld world) {
+        return save(world.getServer(), logicalKey(world));
+    }
+
+    public static void retry(MinecraftServer server, RegistryKey<World> logicalKey) {
+        registerMapKey(server, logicalKey);
+        Slot slot = MAPS.get(logicalKey);
         if (slot.phase != Phase.FAILED) return;
         slot.failure = null;
         try {
-            slot.hasTemplate = store.exists(id(source));
+            slot.hasTemplate = store.exists(logicalKey.getValue().toString());
             slot.saveRequested = !slot.hasTemplate;
             slot.phase = slot.hasTemplate ? Phase.IDLE : Phase.QUEUED;
             slot.prepareRequested = true;
         } catch (IOException error) {
             fail(slot, error);
         }
+    }
+
+    /** Legacy convenience for callers still holding a world object; resolves to the logical key. */
+    public static void retry(ServerWorld world) {
+        retry(world.getServer(), logicalKey(world));
     }
 
     /** Runs the round countdown and fade only in the shared overworld lobby. */
@@ -236,8 +267,8 @@ public final class SlimeMaps {
     /** Run Wathe's original start in the shared lobby so its opaque frame precedes teleportation. */
     private static void beginFade(Slot slot) {
         Start start = waitingStart;
-        if (start == null || !start.source().equals(slot.source.getRegistryKey()) || slot.runtime == null) return;
-        ServerWorld lobby = slot.source.getServer().getOverworld();
+        if (start == null || !start.source().equals(slot.key) || slot.runtime == null) return;
+        ServerWorld lobby = owner.getOverworld();
         GameWorldComponent game = GameWorldComponent.KEY.get(lobby);
         if (game.getGameStatus() == GameWorldComponent.GameStatus.STARTING) return;
         if (game.getGameStatus() != GameWorldComponent.GameStatus.INACTIVE || !hasReadyArea(lobby)) {
@@ -301,7 +332,7 @@ public final class SlimeMaps {
 
     private static void dispatch(Slot slot, ServerWorld lobby, List<ServerPlayerEntity> roster) {
         Start start = waitingStart;
-        if (start == null || !start.source().equals(slot.source.getRegistryKey()) || slot.runtime == null) return;
+        if (start == null || !start.source().equals(slot.key) || slot.runtime == null) return;
         ServerWorld arena = slot.runtime.world();
         GameWorldComponent lobbyGame = GameWorldComponent.KEY.get(lobby);
         GameWorldComponent arenaGame = GameWorldComponent.KEY.get(arena);
@@ -437,24 +468,40 @@ public final class SlimeMaps {
                 }
             }
             if (slot.phase == Phase.FAILED && slot.runtime != null && slot.runtime.world().getPlayers().isEmpty()) dispose(slot);
-            if (slot.loading != null && slot.loading.isDone()) finishPrepare(slot);
+            if (slot.loading != null && slot.loading.isDone()) finishPrepare(server, slot);
         }
         Slot chosen = selected == null ? null : MAPS.get(selected);
+        // No retirement-maintenance gate here: preparation reads template memory exclusively, so
+        // a copy materializing mid-retirement is exactly as safe as one created at any other time.
         if (chosen != null && chosen.prepareRequested && chosen.hasTemplate && !chosen.saveRequested
                 && chosen.phase == Phase.IDLE && chosen.loading == null && participants) beginPrepare(chosen);
         if (saving == null) {
             Slot next = chosen != null && chosen.saveRequested ? chosen
                     : MAPS.values().stream().filter(slot -> slot.saveRequested).findFirst().orElse(null);
-            if (next != null) beginSave(next);
+            if (next != null) beginSave(server, next);
         }
         SlimeMapEdits.onTick(server);
         if (chosen != null && chosen.phase == Phase.READY && waitingStart != null) beginFade(chosen);
         updateProgress(server, chosen);
     }
 
-    private static void beginSave(Slot slot) {
+    private static void beginSave(MinecraftServer server, Slot slot) {
+        if (SourceMapRetirement.maintenanceActive(server, slot.key.getValue())) {
+            // The capture reads the very files the retirement is verifying and deleting; the
+            // request stays queued and simply runs once the maintenance lock releases.
+            return;
+        }
         try {
-            SlimeMapSnapshot.Capture capture = SlimeMapSnapshot.capture(slot.source);
+            // The first capture is the one remaining flow that genuinely needs the live source
+            // world: it reads the Anvil terrain. Everything else in this pipeline works from the
+            // template alone. A template-less map whose source dimension is not loaded cannot be
+            // captured here — the honest failure tells the administrator to import or load it.
+            ServerWorld sourceWorld = server.getWorld(slot.key);
+            if (sourceWorld == null) {
+                throw new IOException("the source dimension of " + slot.key.getValue()
+                        + " is not loaded; the first capture requires its terrain online");
+            }
+            SlimeMapSnapshot.Capture capture = SlimeMapSnapshot.capture(sourceWorld);
             slot.saveRequested = false;
             if (slot.runtime == null || slot.runtime.frozen()) slot.phase = Phase.IMPORTING;
             SlimeTemplateStore targetStore = store;
@@ -487,13 +534,50 @@ public final class SlimeMaps {
                 if (slot.runtime == null) slot.phase = Phase.IDLE;
             }
             if (slot.saveResult != null) slot.saveResult.complete(published);
-            SparkDLC.LOGGER.info("Slime map template published for {} as {}", id(slot.source), published.revision());
+            SparkDLC.LOGGER.info("Slime map template published for {} as {}", id(slot.key), published.revision());
+            unloadConvertedSourceWorld(slot);
         } catch (RuntimeException error) {
             if (slot.saveResult != null) slot.saveResult.completeExceptionally(error);
             fail(slot, error);
         } finally {
             job.capture().close();
             slot.saveResult = null;
+        }
+    }
+
+    /**
+     * After the first capture publishes, the conversion source world has no remaining purpose:
+     * the template carries the whole map. It is saved, closed and removed — but only while
+     * nobody stands inside it; evicting an administrator mid-setup to save memory would trade
+     * their work for housekeeping. A world with players simply stays loaded until the retirement
+     * pipeline or a restart settles it. Its files on disk are never touched here.
+     */
+    private static void unloadConvertedSourceWorld(Slot slot) {
+        MinecraftServer server = owner;
+        if (server == null) return;
+        // The vanilla foundation worlds are shared infrastructure, never conversion scratch:
+        // the overworld hosts the lobby, and the nether/end keep their portals, raids and the
+        // dragon fight alive. Unloading any of them here would tear down live gameplay for
+        // nothing — a captured overworld template must not cost the overworld itself.
+        if (World.OVERWORLD.equals(slot.key) || World.NETHER.equals(slot.key) || World.END.equals(slot.key)) return;
+        ServerWorld sourceWorld = server.getWorld(slot.key);
+        if (sourceWorld == null || !sourceWorld.getPlayers().isEmpty()) return;
+        try {
+            sourceWorld.save(null, true, false);
+            try (var ignored = SlimeWorldContext.enter(sourceWorld)) {
+                net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents.UNLOAD.invoker()
+                        .onWorldUnload(server, sourceWorld);
+            }
+            ((dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerAccessor) server)
+                    .sparkdlc$getWorlds().remove(slot.key, sourceWorld);
+            try (var ignored = SlimeWorldContext.enter(sourceWorld)) {
+                sourceWorld.close();
+            }
+            SparkDLC.LOGGER.info("Unloaded the converted source dimension of {}; the template now carries the map"
+                    + " and the original files stay untouched for the administrator's cleanup decision", id(slot.key));
+        } catch (Throwable failure) {
+            SparkDLC.LOGGER.warn("Could not unload the converted source dimension of {}; it stays loaded harmlessly",
+                    id(slot.key), failure);
         }
     }
 
@@ -508,8 +592,22 @@ public final class SlimeMaps {
         dispose(slot);
         if (slot.runtime == null) {
             slot.phase = Phase.IDLE;
-            slot.prepareRequested = slot.source.getRegistryKey().equals(selected);
+            slot.prepareRequested = slot.key.equals(selected);
         }
+    }
+
+    /**
+     * Whether a template capture of one map is queued or in flight inside this pipeline:
+     * {@code saveRequested}, a queued initial capture or the in-flight save. Captures are the
+     * only phase of this pipeline that reads the source terrain, so they are also the only one
+     * the online retirement must refuse; match preparation reads template memory exclusively
+     * and coexistence with a retirement is safe. Server thread only.
+     */
+    public static boolean templateCaptureInFlight(MinecraftServer server, Identifier map) {
+        if (owner != server) return false;
+        Slot slot = MAPS.get(RegistryKey.of(RegistryKeys.WORLD, map));
+        return slot != null && (slot.saveRequested || saving != null && saving.slot() == slot
+                || slot.phase == Phase.IMPORTING);
     }
 
     private static void beginPrepare(Slot slot) {
@@ -518,24 +616,24 @@ public final class SlimeMaps {
         slot.phase = Phase.PREPARING;
         SlimeTemplateStore targetStore = store;
         var future = CompletableFuture.supplyAsync(() -> {
-            try { return targetStore.open(id(slot.source)); }
+            try { return targetStore.open(id(slot.key)); }
             catch (IOException error) { throw new CompletionException(error); }
         }, io);
         slot.loading = future;
     }
 
-    private static void finishPrepare(Slot slot) {
+    private static void finishPrepare(MinecraftServer server, Slot slot) {
         if (slot.saveRequested || saving != null && saving.slot() == slot) return;
         CompletableFuture<SlimeTemplateStore.Archive> future = slot.loading;
         slot.loading = null;
         SlimeTemplateStore.Archive archive = null;
         try {
             archive = future.join();
-            slot.runtime = NativeSlimeWorld.create(slot.source, archive);
+            slot.runtime = NativeSlimeWorld.create(server, slot.key, archive);
             slot.loadDurationMillis = Math.max(0, (System.nanoTime() - slot.prepareStartedNanos) / 1_000_000);
             slot.phase = Phase.READY;
             completeTicks = LobbyMapResetRules.COMPLETE_DISPLAY_TICKS;
-            SparkDLC.LOGGER.info("Slime map instance prepared for {}", id(slot.source));
+            SparkDLC.LOGGER.info("Slime map instance prepared for {}", id(slot.key));
         } catch (IOException | RuntimeException error) {
             if (archive != null) closeArchive(archive);
             fail(slot, error);
@@ -584,14 +682,22 @@ public final class SlimeMaps {
         slot.phase = running ? Phase.ACTIVE : Phase.FAILED;
         if (!running) discardLoading(slot);
         slot.failure = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
-        SparkDLC.LOGGER.error("Slime map preparation failed for {}; the original map and previous template are retained", id(slot.source), error);
-        announce(slot.source, "message.sparkdlc.slime_map.failed", "The map template could not be prepared. Ask an administrator to retry or select another map.");
-        if (waitingStart != null && waitingStart.source().equals(slot.source.getRegistryKey())) cancelPendingStart();
+        SparkDLC.LOGGER.error("Slime map preparation failed for {}; the original map and previous template are retained", id(slot.key), error);
+        // The failure must reach players wherever they are: the logical source world may not
+        // even exist, so the broadcast goes to every online player instead of one world's list.
+        MinecraftServer server = owner;
+        if (server != null) announceAll(server, "message.sparkdlc.slime_map.failed", "The map template could not be prepared. Ask an administrator to retry or select another map.");
+        if (waitingStart != null && waitingStart.source().equals(slot.key)) cancelPendingStart();
     }
 
     private static void announce(ServerWorld world, String key, String fallback) {
         Text text = Text.translatableWithFallback(key, fallback).formatted(Formatting.YELLOW);
         for (var player : world.getPlayers()) player.sendMessage(text, true);
+    }
+
+    private static void announceAll(MinecraftServer server, String key, String fallback) {
+        Text text = Text.translatableWithFallback(key, fallback).formatted(Formatting.YELLOW);
+        for (var player : server.getPlayerManager().getPlayerList()) player.sendMessage(text, true);
     }
 
     /** The shared lobby falls back to the vanilla world spawn until an administrator sets a position. */
@@ -668,11 +774,12 @@ public final class SlimeMaps {
         completeTicks = 0;
     }
 
-    private static String id(ServerWorld source) { return source.getRegistryKey().getValue().toString(); }
+    private static String id(RegistryKey<World> key) { return key.getValue().toString(); }
     private record Start(RegistryKey<World> source, GameMode mode, MapEffect effect, int time) { }
     private record SaveWork(Slot slot, SlimeMapSnapshot.Capture capture, CompletableFuture<SlimeTemplateStore.Published> result) { }
     private static final class Slot {
-        final ServerWorld source;
+        /** The logical identity of the map — never a world object: slots outlive source dimensions. */
+        final RegistryKey<World> key;
         Phase phase = Phase.QUEUED;
         boolean hasTemplate;
         boolean saveRequested;
@@ -685,6 +792,6 @@ public final class SlimeMaps {
         @Nullable Set<UUID> startPlayers;
         volatile @Nullable CompletableFuture<SlimeTemplateStore.Archive> loading;
         @Nullable CompletableFuture<SlimeTemplateStore.Published> saveResult;
-        Slot(ServerWorld source) { this.source = source; }
+        Slot(RegistryKey<World> key) { this.key = key; }
     }
 }

@@ -280,6 +280,8 @@ public final class MapEditScreen extends Screen {
     private boolean recoveryDialog;
     private final List<Row> dialogRows = new ArrayList<>();
     private @Nullable Input retireInput;
+    private List<Identifier> retirementTargets = List.of();
+    private boolean maintenanceCompletedExpanded, maintenanceLegacyExpanded = true;
     // The library search box shares the input surface: it rides the overlay's fractional entrance like
     // every other field. / 图库搜索框共用输入表面：与其他输入框一样随覆盖层小数入场移动。
     private @Nullable Input searchField;
@@ -1380,101 +1382,139 @@ public final class MapEditScreen extends Screen {
         return y;
     }
 
-    /**
-     * The maintenance overlay renders exactly what the server reported — state, message, byte counts, scan counts,
-     * reasons, the retirement flag. Absent keys render as their honest empty forms; no client-invented numbers.
-     * 维护覆盖层原样渲染服务端报告的内容——状态、消息、字节数、扫描计数、原因、退役标志。缺失的键以其诚实的空形态呈现；
-     * 不虚构任何数字。
-     */
     private void buildMaintenanceOverlay() {
         int y = 4;
         y = overlayParagraph(y, tr("import.title"), TEXT) + 4;
         for (String key : new String[]{"import.path", "import.folder", "import.ready", "import.setup"})
             y = overlayParagraph(y, tr(key), MUTED) + 2;
-        if (!MapEditClientState.maintenanceBusy()) { overlayRow(y, tr("maintenance.scan"), "maintenanceScan"); y += ROW_H + 8; }
-        else { overlayCaption(y, tr("maintenance.queued_hint"), ACCENT); y += LINE + 8; }
-        // The target picker: every registered map is a plain row, no editing session involved. The selection
-        // rides on the row; switching targets forgets the previous target's reported facts inside the state.
-        // 目标选择：每张注册地图一行，不牵涉编辑会话；切换目标时状态层忘掉上一目标的已报告事实。
-        overlayCaption(y, tr("maintenance.pick_target"), DIM);
-        y += LINE;
-        Identifier currentTarget = MapEditClientState.maintenanceMap();
-        boolean listed = false;
-        for (var entry : MapEditClientState.maps()) {
-            overlayRows.add(new Row(y, ROW_H, Text.literal((entry.mapId().equals(currentTarget) ? "● " : "· ")
-                            + entry.displayName()), null, "maintenanceTarget:" + entry.mapId(),
-                    entry.mapId().equals(currentTarget), overlayX(), overlayW()));
-            listed |= entry.mapId().equals(currentTarget);
-            y += ROW_H;
+        boolean busy = MapEditClientState.maintenanceBusy();
+        if (!busy) {
+            overlayRow(y, tr("maintenance.scan"), "maintenanceScan"); y += ROW_H;
+            overlayRow(y, tr("maintenance.refresh_sources"), "maintenanceRefreshSources"); y += ROW_H + 5;
+        } else { overlayCaption(y, tr("maintenance.queued_hint"), ACCENT); y += LINE + 5; }
+        var sources = MapEditClientState.maintenanceSources();
+        if (MapEditClientState.maintenanceCatalogError() != null)
+            y = overlayParagraph(y, Text.literal(MapEditClientState.maintenanceCatalogError()), ERROR) + 3;
+        if (MapEditClientState.maintenanceCatalogKnown()) {
+            long bytes = sources.stream().mapToLong(entry -> entry.info().getLong("sourceBytes")).sum();
+            y = overlayParagraph(y, tr("maintenance.directory_total", sources.size(), maintenanceBytes(bytes)), TEXT) + 3;
         }
-        if (!listed) {
-            // The implicit target (session map or the shared overworld) is not a registered entry: it still
-            // shows as the aiming point so the user always reads where maintenance will act. / 隐式目标非注册条目，照样显示。
-            overlayCaption(y, Text.literal("● " + currentTarget), MUTED);
-            y += LINE;
+        y = overlayParagraph(y, tr("maintenance.template_only"), MUTED) + 4;
+        var selected = MapEditClientState.retirementSelection();
+        var candidates = sources.stream().filter(entry -> MapEditClientState.sourceSelectable(entry.mapId())).toList();
+        var completed = sources.stream().filter(entry -> MapEditClientState.sourceRetired(entry.mapId())).toList();
+        var legacy = sources.stream().filter(entry -> MapEditClientState.sourceUnmapped(entry.mapId())).toList();
+        overlayCaption(y, tr("maintenance.pending_count", candidates.size()), TEXT); y += LINE;
+        overlayCaption(y, tr("maintenance.selected", selected.size(), MapEditClientState.MaintenanceBatch.MAX_TARGETS), DIM); y += LINE + 2;
+        if (!busy && !candidates.isEmpty()) {
+            overlayRow(y, tr("maintenance.select_all"), "maintenanceSelectAll"); y += ROW_H;
+            overlayRow(y, tr("maintenance.clear_selection"), "maintenanceClearSelection"); y += ROW_H + 3;
         }
-        y += 4;
-        overlayCaption(y, tr("maintenance.target", currentTarget.toString()), DIM);
-        y += LINE + 2;
+        for (var entry : candidates) y = maintenanceSourceRow(y, entry, true);
+        if (candidates.isEmpty()) { y = overlayParagraph(y,
+                tr(MapEditClientState.maintenanceCatalogKnown() ? "maintenance.no_pending" : "maintenance.catalog_waiting"), MUTED) + 4; }
+        if (!completed.isEmpty()) {
+            overlayRows.add(new Row(y, ROW_H, tr("maintenance.completed_count", completed.size()), null,
+                    "maintenanceCompleted", maintenanceCompletedExpanded, overlayX(), overlayW())); y += ROW_H + 2;
+            if (maintenanceCompletedExpanded) {
+                y = overlayParagraph(y, tr("maintenance.completed_hint"), MUTED) + 2;
+                for (var entry : completed) y = maintenanceSourceRow(y, entry, false);
+            }
+        }
+        if (!legacy.isEmpty()) {
+            overlayRows.add(new Row(y, ROW_H, tr("maintenance.legacy_count", legacy.size()), null,
+                    "maintenanceLegacy", maintenanceLegacyExpanded, overlayX(), overlayW())); y += ROW_H + 2;
+            if (maintenanceLegacyExpanded) {
+                y = overlayParagraph(y, tr("maintenance.legacy_hint"), MUTED) + 2;
+                for (var entry : legacy) y = maintenanceSourceRow(y, entry, false);
+            }
+        }
+        var batch = MapEditClientState.retirementBatch();
+        if (!batch.targets().isEmpty()) {
+            overlayCaption(y, tr("maintenance.progress", batch.completed(), batch.targets().size(), batch.failedTargets().size()), TEXT);
+            y += LINE + 4;
+        }
+        Identifier target = MapEditClientState.maintenanceMap();
+        overlayCaption(y, tr("maintenance.target", target.toString()), DIM); y += LINE + 2;
         NbtCompound info = MapEditClientState.maintenanceInfo();
-        if (info == null) {
-            overlayCaption(y, tr("maintenance.none"), MUTED);
-            y += LINE;
-        } else {
-            String state = info.contains("state", NbtElement.STRING_TYPE) ? info.getString("state") : "";
-            if (!state.isEmpty()) {
-                overlayCaption(y, tr("maintenance.state", state), TEXT);
-                y += LINE;
-            }
-            String message = info.contains("message", NbtElement.STRING_TYPE) ? info.getString("message") : "";
-            if (!message.isEmpty()) {
-                overlayCaption(y, Text.literal(message), MUTED);
-                y += LINE;
-            }
-            if (info.contains("bytes", NbtElement.LONG_TYPE)) {
-                overlayCaption(y, tr("maintenance.bytes", info.getLong("bytes")), TEXT);
-                y += LINE;
+        if (info != null) {
+            String state = info.getString("state");
+            if (!state.isEmpty()) { overlayCaption(y, tr("maintenance.state", state), TEXT); y += LINE; }
+            if (info.getBoolean("alreadyCleaned")) y = overlayParagraph(y, tr("maintenance.already_done"), ACCENT);
+            else if ("retire".equals(info.getString("operation")) && "done".equals(state)) {
+                overlayCaption(y, tr("maintenance.reclaimed", info.getInt("files"), info.getLong("bytes")), TEXT); y += LINE;
+            } else if (info.contains("bytes", NbtElement.LONG_TYPE)) {
+                overlayCaption(y, tr("maintenance.bytes", info.getLong("bytes")), TEXT); y += LINE;
             }
             if (info.contains("scan", NbtElement.COMPOUND_TYPE)) {
-                overlayCaption(y, tr("maintenance.scan_scope"), DIM);
-                y += LINE;
                 NbtCompound scan = info.getCompound("scan");
-                overlayCaption(y, tr("maintenance.scan_counts", scan.contains("scanned") ? scan.getInt("scanned") : 0,
-                        scan.contains("imported") ? scan.getInt("imported") : 0,
-                        scan.contains("failed") ? scan.getInt("failed") : 0,
-                        scan.contains("queued") ? scan.getInt("queued") : 0), MUTED);
-                y += LINE;
+                y = overlayParagraph(y, tr("maintenance.scan_counts", scan.getInt("scanned"), scan.getInt("imported"),
+                        scan.getInt("failed"), scan.getInt("queued")), MUTED);
             }
-            if (info.getBoolean("sourceRetired")) {
-                overlayCaption(y, tr("maintenance.source_retired"), ACCENT);
-                y += LINE;
-            }
-            if (info.contains("reasons", NbtElement.LIST_TYPE)) {
-                NbtList reasons = info.getList("reasons", NbtElement.STRING_TYPE);
-                if (!reasons.isEmpty()) {
-                    overlayCaption(y, tr("maintenance.reasons"), TEXT);
-                    y += LINE;
-                    for (int i = 0; i < reasons.size(); i++) {
-                        overlayCaption(y, Text.literal("· " + reasons.getString(i)), MUTED);
-                        y += LINE;
-                    }
-                }
-            }
+            NbtList reasons = info.getList("reasons", NbtElement.STRING_TYPE);
+            for (int i = 0; i < reasons.size(); i++)
+                if (!reasons.getString(i).startsWith("already_retired:")) y = overlayParagraph(y, maintenanceReason(reasons.getString(i)), MUTED);
         }
         y += 4;
-        boolean busy = MapEditClientState.maintenanceBusy();
-        if (busy) {
-            overlayCaption(y, tr("maintenance.queued_hint"), MUTED);
-            y += LINE;
-        } else {
-            overlayRow(y, tr("maintenance.inspect"), "maintenanceInspect");
-            y += ROW_H;
-            overlayRow(y, tr("maintenance.retire"), "maintenanceRetire");
-            y += ROW_H;
+        if (!busy) {
+            if (MapEditClientState.maintenanceSource(target) != null) {
+                overlayRow(y, tr("maintenance.inspect"), "maintenanceInspect"); y += ROW_H;
+            }
+            if (!selected.isEmpty() || MapEditClientState.sourceSelectable(target)) {
+                overlayRow(y, selected.isEmpty() ? tr("maintenance.retire") : tr("maintenance.retire_selected", selected.size()), "maintenanceRetire");
+                y += ROW_H;
+            } else if (MapEditClientState.sourceRetired(target)) y = overlayParagraph(y, tr("maintenance.already_done"), MUTED);
+            var retries = batch.failedTargets().stream().filter(MapEditClientState::sourceSelectable).toList();
+            if (!retries.isEmpty()) { overlayRow(y, tr("maintenance.retry_failed", retries.size()), "maintenanceRetry"); y += ROW_H; }
         }
         overlayContentHeight = y + 4;
     }
 
+    private int maintenanceSourceRow(int y, MapEditMapListS2CPacket.Entry entry, boolean selectable) {
+        Identifier id = entry.mapId();
+        boolean chosen = MapEditClientState.retirementSelection().contains(id);
+        if (selectable) overlayRows.add(new Row(y, ROW_H, Text.literal(chosen ? "●" : "○"), null,
+                MapEditClientState.maintenanceBusy() ? "noop" : "maintenanceSelect:" + id, chosen, overlayX(), 24));
+        int inset = selectable ? 26 : 0;
+        overlayRows.add(new Row(y, ROW_H, Text.literal(entry.displayName()), null, "maintenanceTarget:" + id,
+                id.equals(MapEditClientState.maintenanceMap()), overlayX() + inset, overlayW() - inset));
+        y += ROW_H;
+        if (entry.info().contains("sourceBytes", NbtElement.LONG_TYPE)) {
+            y = overlayParagraph(y, tr("maintenance.source_size", id.toString(), maintenanceBytes(entry.info().getLong("sourceBytes"))), MUTED);
+        }
+        NbtCompound result = MapEditClientState.retirementBatch().result(id);
+        if (result != null) {
+            String state = result.getString("state");
+            if (result.getBoolean("alreadyCleaned")) return overlayParagraph(y, tr("maintenance.already_done"), MUTED);
+            if ("done".equals(state)) return overlayParagraph(y,
+                    tr("maintenance.reclaimed", result.getInt("files"), result.getLong("bytes")), ACCENT);
+            y = overlayParagraph(y, tr("maintenance.status." + state), MUTED);
+            if ("blocked".equals(state)) {
+                NbtList reasons = result.getList("reasons", NbtElement.STRING_TYPE);
+                for (int i = 0; i < Math.min(result.getInt("blockingCount"), reasons.size()); i++)
+                    y = overlayParagraph(y, maintenanceReason(reasons.getString(i)), MUTED);
+            } else if ("failed".equals(state)) y = overlayParagraph(y, Text.literal(result.getString("message")), ERROR);
+        }
+        String problem = entry.info().getString("sourceProblem");
+        if (!problem.isEmpty()) y = overlayParagraph(y, maintenanceReason(problem), MUTED);
+        return y + 2;
+    }
+
+    private static String maintenanceBytes(long bytes) {
+        if (bytes >= 1L << 30) return String.format(Locale.ROOT, "%.2f GiB", bytes / (double) (1L << 30));
+        if (bytes >= 1L << 20) return String.format(Locale.ROOT, "%.2f MiB", bytes / (double) (1L << 20));
+        if (bytes >= 1024) return String.format(Locale.ROOT, "%.1f KiB", bytes / 1024.0);
+        return bytes + " B";
+    }
+
+    private Text maintenanceReason(String reason) {
+        String code = reason.contains(":") ? reason.substring(0, reason.indexOf(':')) : reason;
+        return switch (code) {
+            case "vanilla_dimension", "players_in_source", "template_capture_in_flight", "publish_in_flight",
+                    "import_in_pipeline", "snapshot_in_flight", "template_missing", "retirement_in_flight" -> tr("maintenance.reason." + code);
+            default -> Text.literal(reason);
+        };
+    }
     private void buildVotingOverlay() {
         int y = 0;
         overlayCaption(y, tr("control.next_vote"), DIM); y += LINE + 8;
@@ -2527,7 +2567,8 @@ public final class MapEditScreen extends Screen {
         if (confirmationKind != 4 || pendingAction == null) return;
         if (retireInput == null) {
             retireInput = new Input(dialogX() + 10, dialogY() + 40, dialogWidth() - 20, tr("maintenance.retire_hint", retirementWord()));
-            // The confirmation echoes the exact map id back to the server; the codec bounds it at 256. / 确认词回显精确地图 id，codec 限长 256。
+            // Confirm one map id or the frozen batch size; each request still names its exact map id.
+            // 单图输入地图 ID，批量输入冻结后的数量；每个服务端请求仍逐图确认精确 ID。
             retireInput.setMaxLength(256);
             retireInput.inputZone = "dialog";
             retireInput.formErrorRing = false;
@@ -2538,10 +2579,15 @@ public final class MapEditScreen extends Screen {
         retireInput.visible = true;
     }
 
-    /** The retirement confirmation the frozen protocol expects: the exact string form of the target map id.
-     * 冻结协议所要求的退役确认：目标地图 id 的精确字符串形式。 */
-    private static String retirementWord() {
-        return MapEditClientState.maintenanceMap().toString();
+    private void confirmRetirement(List<Identifier> targets) {
+        if (targets.isEmpty() || MapEditClientState.maintenanceBusy()) return;
+        retirementTargets = List.copyOf(targets);
+        confirm(retirementTargets.size() == 1 ? tr("maintenance.retire_confirm", retirementWord())
+                : tr("maintenance.retire_batch_confirm", retirementTargets.size(), retirementWord()), () -> { }, 4);
+    }
+
+    private String retirementWord() {
+        return retirementTargets.size() == 1 ? retirementTargets.getFirst().toString() : Integer.toString(retirementTargets.size());
     }
 
     private void renderDialog(DrawContext context, int mouseX, int mouseY) {
@@ -2762,7 +2808,7 @@ public final class MapEditScreen extends Screen {
             case "dialog:confirm" -> {
                 if (confirmationKind == 4) {
                     if (!retireWordMatches()) return;
-                    MapEditClientState.sendMaintenance(MapEditClientState.MAINTENANCE_RETIRE, retireInput.getText().trim());
+                    MapEditClientState.startRetirementBatch(retirementTargets);
                     cancelConfirmation();
                     return;
                 }
@@ -2903,6 +2949,7 @@ public final class MapEditScreen extends Screen {
     private void toggleOverlay(String which) {
         flushForm();
         overlay = Objects.equals(overlay, which) ? null : which;
+        if ("maintenance".equals(overlay)) MapEditClientState.requestMaintenanceCatalog();
         // A modal overlay takes over the window; the narrow layers fold behind it without losing state. /
         // 模态覆盖层接管窗口；窄窗浮层在其后收起而不丢状态。
         if (overlay != null) navOpen = false;
@@ -2967,6 +3014,11 @@ public final class MapEditScreen extends Screen {
             requestMap(mapId);
             return;
         }
+        if (action.startsWith("maintenanceSelect:")) {
+            MapEditClientState.toggleRetirementSelection(Identifier.of(action.substring("maintenanceSelect:".length())));
+            rebuildPreservingInputs();
+            return;
+        }
         if (action.startsWith("maintenanceTarget:")) {
             MapEditClientState.selectMaintenanceTarget(Identifier.of(action.substring("maintenanceTarget:".length())));
             rebuildPreservingInputs();
@@ -2976,6 +3028,7 @@ public final class MapEditScreen extends Screen {
             String target = action.substring("moreAction:".length());
             if (target.equals("stats") || target.equals("maintenance") || target.equals("manage") || target.equals("voting")) {
                 overlay = target;
+                if ("maintenance".equals(target)) MapEditClientState.requestMaintenanceCatalog();
                 rebuildPreservingInputs();
             } else {
                 overlay = null;
@@ -2996,11 +3049,19 @@ public final class MapEditScreen extends Screen {
             }
             case "maintenanceScan" -> MapEditClientState.sendMaintenance(MapEditClientState.MAINTENANCE_SCAN, "");
             case "maintenanceInspect" -> MapEditClientState.sendMaintenance(MapEditClientState.MAINTENANCE_INSPECT_SOURCE, "");
-            case "maintenanceRetire" -> {
-                // The typed confirmation dialog carries the scope warning; the typed word is the confirmation the
-                // packet echoes back to the server. / 输入确认弹层携带影响范围说明；输入的词是数据包回显给服务端的确认。
-                confirm(tr("maintenance.retire_confirm", retirementWord()), () -> { }, 4);
+            case "maintenanceSelectAll", "maintenanceClearSelection" -> {
+                MapEditClientState.selectAllRetirementTargets(action.equals("maintenanceSelectAll"));
+                rebuildPreservingInputs();
             }
+            case "maintenanceRetire" -> {
+                var selected = MapEditClientState.retirementSelection();
+                confirmRetirement(selected.isEmpty() ? List.of(MapEditClientState.maintenanceMap()) : selected);
+            }
+            case "maintenanceRetry" -> confirmRetirement(MapEditClientState.retirementBatch().failedTargets().stream()
+                    .filter(MapEditClientState::sourceSelectable).toList());
+            case "maintenanceRefreshSources" -> { MapEditClientState.requestMaintenanceCatalog(); rebuildPreservingInputs(); }
+            case "maintenanceCompleted" -> { maintenanceCompletedExpanded = !maintenanceCompletedExpanded; rebuildPreservingInputs(); }
+            case "maintenanceLegacy" -> { maintenanceLegacyExpanded = !maintenanceLegacyExpanded; rebuildPreservingInputs(); }
             case "discardMine" -> confirm(tr("workbench.discard"), () -> {
                 formEdited = false;
                 inputError = null;

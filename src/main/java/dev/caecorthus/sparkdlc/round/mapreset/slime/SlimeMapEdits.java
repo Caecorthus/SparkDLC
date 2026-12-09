@@ -254,25 +254,29 @@ public final class SlimeMapEdits {
 
     /** Opens the shared editing copy of the source map for one editor. Server thread only. */
     public static Session open(ServerWorld source, ServerPlayerEntity editor) throws IOException {
-        return openInternal(source.getServer(), source, editor);
+        return openInternal(source.getServer(), source.getRegistryKey(), editor);
     }
 
-    /** Logical-id entry point reserved for when the source dimension is no longer permanently loaded. */
+    /**
+     * Logical-id entry point. Editing works from the published template plus the draft overlay
+     * exclusively — the source dimension never participates, so it needs not be loaded or even
+     * exist for an editing session to open.
+     */
     public static Session open(MinecraftServer server, Identifier mapId, ServerPlayerEntity editor) throws IOException {
-        ServerWorld source = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, mapId));
-        if (source == null || NativeSlimeWorld.isRuntime(source)) {
-            throw new IOException("The source dimension of " + mapId + " is not loaded; editing cannot start yet");
-        }
-        return openInternal(server, source, editor);
+        return openInternal(server, RegistryKey.of(RegistryKeys.WORLD, mapId), editor);
     }
 
-    private static Session openInternal(MinecraftServer server, ServerWorld source, ServerPlayerEntity editor) throws IOException {
+    private static Session openInternal(MinecraftServer server, RegistryKey<World> logicalKey, ServerPlayerEntity editor) throws IOException {
         requireServerThread(server);
         if (owner != server || store == null || io == null) {
             start(server, new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")));
         }
-        String mapId = source.getRegistryKey().getValue().toString();
+        String mapId = logicalKey.getValue().toString();
         Session existing = MEMBERSHIPS.get(editor.getUuid());
+        // No maintenance gate here on purpose: editing copies are built from the template and the
+        // draft overlay alone — they never read or write the source terrain a retirement works
+        // on. The retirement protects itself against the one overlap that matters, an in-flight
+        // publication changing the pinned revision, through its own revision re-verification.
         if (existing != null) {
             if (existing.state.mapId.equals(mapId) && existing.state.phase != Phase.CLOSED) {
                 // Rejoining the same map cancels any in-flight close-save of this very session:
@@ -293,7 +297,7 @@ public final class SlimeMapEdits {
             state = null;
         }
         if (state == null) {
-            state = new MapState(mapId, source.getRegistryKey());
+            state = new MapState(mapId, logicalKey);
             MAPS.put(mapId, state);
             beginLoad(state);
         }
@@ -480,6 +484,7 @@ public final class SlimeMapEdits {
         MapState state = MAPS.get(mapId.toString());
         return state != null && state.publishing != null;
     }
+
 
     private static MapState requireReadyOrLoading(Identifier mapId) {
         MapState state = MAPS.get(mapId.toString());
@@ -2030,9 +2035,9 @@ public final class SlimeMapEdits {
         metadata.put("AssetPaths", assetPathsNbt(union));
         overlay.put(METADATA_ENTRY, Optional.of(SlimeNbt.encode(metadata)));
         OverlayArchive overlaid = new OverlayArchive(baseline, overlay, true);
-        ServerWorld source = server.getWorld(state.sourceKey);
-        if (source == null) throw new IOException("the source dimension of " + state.mapId + " is not loaded");
-        state.world = NativeSlimeWorld.createEditor(source, overlaid);
+        // Template plus draft are the whole input: the copy builds and rebuilds without the
+        // source dimension ever existing.
+        state.world = NativeSlimeWorld.createEditor(server, state.sourceKey, overlaid);
         // The copy starts in the shared simulation profile the session already agreed on — a
         // world rebuilt behind a running session must not silently drop editors back to edit mode.
         // 副本以会话已约定的共享模拟形态启动——在会话运行中重建的世界不能悄悄把编辑者退回编辑模式。

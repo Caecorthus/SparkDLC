@@ -135,17 +135,27 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
             Path importing = templatesRoot.resolve("wathe").resolve(leaf + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX);
             Files.createDirectories(importing.getParent());
             Files.copy(stagingStore.templatePath("wathe:" + leaf), importing);
-            Files.writeString(SlimeImportLayout.readyMarker(importing), "");
         }
 
-        var scan = SlimeMapImports.requestScan(server);
-        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, result -> {
-            context.assertTrue(result.imported() == 2 && result.failed() == 0,
-                    "both committed templates must complete before content verification: " + result);
-            try { verifyImported(context, server, templatesRoot); }
-            catch (Exception failure) { throw new net.minecraft.test.GameTestException("hot import verification crashed: " + failure); }
-            context.complete();
-        }));
+        context.waitAndRun(1, () -> {
+            try {
+                for (String leaf : new String[]{CFG, RAW}) {
+                    Path importing = templatesRoot.resolve("wathe").resolve(leaf + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX);
+                    Files.writeString(SlimeImportLayout.readyMarker(importing), "");
+                }
+            } catch (java.io.IOException failure) {
+                throw new net.minecraft.test.GameTestException("could not commit the template inputs: " + failure);
+            }
+            SlimeMapImports.requestScan(server);
+            // Terminal evidence per input: registration is the success outcome — scan-batch
+            // membership is not joinable deterministically, so tallies cannot be evidence.
+            awaitImportTerminal(context, server, CFG, 0, () ->
+                    awaitImportTerminal(context, server, RAW, 0, () -> {
+                        try { verifyImported(context, server, templatesRoot); }
+                        catch (Exception failure) { throw new net.minecraft.test.GameTestException("hot import verification crashed: " + failure); }
+                        context.complete();
+                    }));
+        });
     }
 
 
@@ -153,29 +163,48 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         Identifier configured = Identifier.of("wathe", CFG);
         Identifier unconfigured = Identifier.of("wathe", RAW);
 
-        // Hot registration: both worlds exist and entered Wathe's map registry.
-        ServerWorld configuredWorld = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, configured));
-        context.assertTrue(configuredWorld != null, "configured import did not create its source world");
+        // Hot registration by pure identity: template inputs never materialize a source world —
+        // not at import, not at recovery, not at boot. Both maps still enter Wathe's map registry.
+        RegistryKey<World> configuredKey = RegistryKey.of(RegistryKeys.WORLD, configured);
+        context.assertTrue(server.getWorld(configuredKey) == null,
+                "a template import must never materialize a source world anymore");
+        context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, unconfigured)) == null,
+                "the unconfigured template import must never materialize a source world either");
         var configuredEntry = MapRegistry.getInstance().getMap(configured);
         context.assertTrue(configuredEntry != null, "configured import never entered the map registry");
         var unconfiguredEntry = MapRegistry.getInstance().getMap(unconfigured);
         context.assertTrue(unconfiguredEntry != null, "unconfigured import never entered the map registry");
 
-        // Explicit map configuration survives the import as the live world's component state:
-        // the metadata probe restored spawn, play area and spectator spawn verbatim.
-        var configuredVariables = dev.doctor4t.wathe.cca.MapVariablesWorldComponent.KEY.get(configuredWorld);
-        var spawn = configuredVariables.getSpawnPos();
-        context.assertTrue(spawn != null
-                        && spawn.pos.x == 8.5 && spawn.pos.y == 4.0 && spawn.pos.z == 8.5,
-                "the imported world did not restore the authored spawn: " + spawn);
-        var spectator = configuredVariables.getSpectatorSpawnPos();
-        context.assertTrue(spectator != null
-                        && spectator.pos.x == 8.5 && spectator.pos.y == 8.0 && spectator.pos.z == 8.5,
-                "the imported world did not restore the authored spectator spawn: " + spectator);
-        var playArea = configuredVariables.getPlayArea();
-        context.assertTrue(playArea != null && playArea.getLengthX() == 16
-                        && playArea.getLengthY() == 16 && playArea.getLengthZ() == 16,
-                "the imported world did not restore the authored play area: " + playArea);
+        // Explicit map configuration survives the import as the component state of a copy booted
+        // straight from the template — the only world shape this map ever needs: the metadata
+        // probe restored spawn, play area and spectator spawn verbatim.
+        SlimeTemplateStore verificationStore = new SlimeTemplateStore(
+                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore.Archive verificationArchive = verificationStore.open(configured.toString());
+        dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld verificationCopy = null;
+        try {
+            verificationCopy = dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.create(
+                    server, configuredKey, verificationArchive);
+            var configuredVariables = dev.doctor4t.wathe.cca.MapVariablesWorldComponent.KEY.get(verificationCopy.world());
+            var spawn = configuredVariables.getSpawnPos();
+            context.assertTrue(spawn != null
+                            && spawn.pos.x == 8.5 && spawn.pos.y == 4.0 && spawn.pos.z == 8.5,
+                    "the imported template did not restore the authored spawn: " + spawn);
+            var spectator = configuredVariables.getSpectatorSpawnPos();
+            context.assertTrue(spectator != null
+                            && spectator.pos.x == 8.5 && spectator.pos.y == 8.0 && spectator.pos.z == 8.5,
+                    "the imported template did not restore the authored spectator spawn: " + spectator);
+            var playArea = configuredVariables.getPlayArea();
+            context.assertTrue(playArea != null && playArea.getLengthX() == 16
+                            && playArea.getLengthY() == 16 && playArea.getLengthZ() == 16,
+                    "the imported template did not restore the authored play area: " + playArea);
+        } finally {
+            if (verificationCopy != null) {
+                verificationCopy.close();
+            } else {
+                verificationArchive.close();
+            }
+        }
 
         // MapDefinition inheritance: the configured import carries its authored identity and
         // player bounds; the unconfigured input falls back to the conservative defaults — never
@@ -232,8 +261,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
                 "the unconfigured import must show as incomplete, not merely closed: " + unavailable);
 
         // Foreign same-id refusal: a second input for an existing id is rejected with its
-        // original preserved, and the live world is never replaced.
-        ServerWorld before = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, configured));
+        // original preserved, the registration is never replaced and no world ever appears.
         Path foreign = templatesRoot.resolve("wathe").resolve(CFG + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX);
         Files.createDirectories(foreign.getParent());
         SlimeTemplateStore foreignStore = new SlimeTemplateStore(Files.createTempDirectory("sparkdlc-foreign-"));
@@ -248,8 +276,11 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
                 "the same-id refusal never produced its failure note");
         context.assertTrue(!Files.exists(SlimeImportLayout.readyMarker(foreign)),
                 "the same-id refusal left the input retrying forever");
-        context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, configured)) == before,
-                "the same-id refusal replaced the live world");
+        context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, configured)) == null,
+                "the same-id refusal materialized a source world");
+        context.assertTrue(MapRegistry.getInstance().getMap(configured) != null
+                        && "Hot Configured".equals(MapRegistry.getInstance().getMap(configured).displayName()),
+                "the same-id refusal replaced the existing registration");
 
     }
 
@@ -371,22 +402,28 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         andThen.run();
     }
 
-    private static void awaitScan(TestContext context, MinecraftServer server,
-            CompletableFuture<MapImportScanStatus> scan, int tick, java.util.function.Consumer<MapImportScanStatus> andThen) {
+    /**
+     * Pumps the import pipeline until one input reaches its own terminal evidence — registration
+     * for a success, the rejection marker for a refusal. Scan batches are a global singleton
+     * shared by every concurrently running test: their tallies cross-attribute and their timing
+     * says nothing about when one specific input finishes, so per-input evidence is the only
+     * honest thing to wait for.
+     */
+    private static void awaitImportTerminal(TestContext context, MinecraftServer server, String leaf,
+                                            int tick, Runnable andThen) {
         pump(server);
-        context.assertTrue(tick <= PUMP_LIMIT, "the scan batch never settled");
-        if (!scan.isDone()) {
-            context.waitAndRun(1, () -> awaitScan(context, server, scan, tick + 1, andThen));
+        context.assertTrue(tick <= PUMP_LIMIT, "the import of " + leaf + " never reached a terminal state");
+        boolean registered = MapRegistry.getInstance().getMap(inboxId(leaf)) != null;
+        Path worldRoot = server.getSavePath(WorldSavePath.ROOT);
+        boolean failedInbox = Files.exists(SlimeImportLayout.failedMarker(
+                worldRoot.resolve("sparkdlc/map-imports/wathe").resolve(leaf + SlimeImportLayout.IMPORTING_DIR_SUFFIX)));
+        boolean failedTemplate = Files.exists(SlimeImportLayout.failedMarker(
+                worldRoot.resolve("sparkdlc/slime-templates/wathe").resolve(leaf + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX)));
+        if (!registered && !failedInbox && !failedTemplate) {
+            context.waitAndRun(1, () -> awaitImportTerminal(context, server, leaf, tick + 1, andThen));
             return;
         }
-        if (scan.isCompletedExceptionally()) {
-            try {
-                scan.join();
-            } catch (RuntimeException failure) {
-                throw new net.minecraft.test.GameTestException("the scan batch failed: " + failure.getMessage());
-            }
-        }
-        andThen.accept(scan.join());
+        andThen.run();
     }
 
     private static Identifier inboxId(String leaf) {
@@ -437,22 +474,29 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_inbox_raw", tickLimit = 8000)
     public void inboxImportWithoutConfigurationReachesLibraryAndEditor(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
-        Path importing = dropInboxInput(context, server, INRAW, true);
-        CompletableFuture<MapImportScanStatus> scan = SlimeMapImports.requestScan(server);
-        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, tallies -> {
-            context.assertTrue(tallies.scanned() == 1 && tallies.queued() == 1,
-                    "the scan did not admit exactly the new inbox input: " + tallies);
-            context.assertTrue(tallies.imported() == 1 && tallies.failed() == 0,
-                    "a configuration-less inbox input must import successfully, got " + tallies + " " + tallies.failures());
-            verifyInboxRawImported(context, server, importing);
-            awaitTemplateAndEditor(context, server, importing);
-        }));
+        final Path[] importingBox = new Path[1];
+        context.waitAndRun(1, () -> {
+            // Scan batches are a global singleton: a request issued while one is in flight joins
+            // a batch whose enumeration may predate this input, so its tallies can never be
+            // trusted as evidence. The periodic scanner consumes inputs on its own; the honest
+            // wait is per-input terminal evidence — registration or the rejection note.
+            try {
+                importingBox[0] = dropInboxInput(context, server, INRAW, true);
+            } catch (Exception failure) {
+                throw new net.minecraft.test.GameTestException("inbox drop crashed: " + failure);
+            }
+            SlimeMapImports.requestScan(server);
+            awaitImportTerminal(context, server, INRAW, 0, () -> {
+                verifyInboxRawImported(context, server, importingBox[0]);
+                awaitTemplateAndEditor(context, server, importingBox[0]);
+            });
+        });
     }
 
     private void verifyInboxRawImported(TestContext context, MinecraftServer server, Path importing) {
-        // Source world and registration: the placeholder dimension is enough for the library.
-        ServerWorld world = inboxWorld(server, INRAW);
-        context.assertTrue(world != null, "the inbox import never created its source world");
+        // Registration is the whole identity the library needs; whether the conversion vessel is
+        // still loaded at this instant is racy by design — it unloads the moment the capture
+        // publishes — so the test pins only what must be true: registration and intact terrain.
         context.assertTrue(MapRegistry.getInstance().getMap(inboxId(INRAW)) != null,
                 "the inbox import never entered the map registry");
 
@@ -520,8 +564,9 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
 
     /** The unconfigured import is editable: the editor opens on the captured template and reaches ready. */
     private void verifyEditable(TestContext context, MinecraftServer server) throws Exception {
-        ServerWorld world = inboxWorld(server, INRAW);
-        FakePlayer editor = FakePlayer.get(world);
+        // The conversion vessel may already be unloaded by the time the editor joins: editing is
+        // template-pure, so the actor simply hosts in the always-present overworld instead.
+        FakePlayer editor = FakePlayer.get(server.getOverworld());
         SlimeMapEdits.Session session = SlimeMapEdits.open(server, inboxId(INRAW), editor);
         context.assertTrue(session != null, "the editor never opened on the inbox import");
         pumpUntil(context, server, 0, PUMP_LIMIT, "the editing session of " + INRAW,
@@ -548,13 +593,24 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         writeLevelDat(importing, SharedConstants.getGameVersion().getSaveVersion().getId(), 987654321L, dimensions);
         commitInboxInput(importing);
 
-        CompletableFuture<MapImportScanStatus> scan = SlimeMapImports.requestScan(server);
-        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, tallies -> {
-            context.assertTrue(tallies.imported() == 1 && tallies.failed() == 0,
-                    "a version-matching level.dat inbox input must import: " + tallies.failures());
-            verifyInboxLevelDatImport(context, server);
-            simulateRestartRecovery(context, server);
-        }));
+        context.waitAndRun(1, () -> {
+        SlimeMapImports.requestScan(server);
+        // Registration is instant, but the conversion capture is asynchronous: the terminal
+        // evidence is the published template AND the one-time vessel actually unloaded.
+        // Asserting the unload before this point is the premature observation the first
+        // run tripped over; waiting for it is the honest gate. Scan-batch tallies are never
+        // evidence — batch membership is not joinable deterministically.
+        pumpUntil(context, server, 0, PUMP_LIMIT, "the conversion capture of " + INCFG,
+                () -> Files.isRegularFile(inboxTemplateFile(server, INCFG)) && inboxWorld(server, INCFG) == null,
+                () -> {
+                    try {
+                        verifyInboxLevelDatImport(context, server);
+                    } catch (Exception failure) {
+                        throw new net.minecraft.test.GameTestException("level.dat verification crashed: " + failure);
+                    }
+                    simulateRestartRecovery(context, server);
+                });
+        });
     }
 
     /**
@@ -563,23 +619,43 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
      * level.dat — including its seed — survives the move byte-for-byte and inside the catalog
      * probe, and the map closes pending configuration.
      */
-    private void verifyInboxLevelDatImport(TestContext context, MinecraftServer server) {
-        ServerWorld world = inboxWorld(server, INCFG);
-        context.assertTrue(world != null, "the level.dat inbox import never created its source world");
+    private void verifyInboxLevelDatImport(TestContext context, MinecraftServer server) throws java.io.IOException {
+        // The conversion source world is a one-time capture vessel: after the template publishes
+        // it unloads, and nothing ever recreates it. Everything the world once proved is now
+        // proven by the copy booted straight from the captured template instead.
+        RegistryKey<World> incfgKey = RegistryKey.of(RegistryKeys.WORLD, inboxId(INCFG));
+        context.assertTrue(server.getWorld(incfgKey) == null,
+                "the conversion source world must not stay loaded after the capture");
+        SlimeTemplateStore verificationStore = new SlimeTemplateStore(
+                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore.Archive verificationArchive = verificationStore.open("wathe:" + INCFG);
+        dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld copy = null;
+        try {
+            copy = dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.create(
+                    server, incfgKey, verificationArchive);
+            ServerWorld world = copy.world();
 
-        // ① The exact entry's dimension type wins: nether, never the overworld fallback's end.
-        context.assertTrue(world.getDimensionEntry().matchesKey(DimensionTypes.THE_NETHER),
-                "the carried exact dimension type was not honored: " + world.getDimensionEntry());
-        context.assertTrue(!world.getDimensionEntry().matchesKey(DimensionTypes.THE_END),
-                "the overworld fallback must never shadow the exact entry");
+            // ① The exact entry's dimension type wins: nether, never the overworld fallback's end.
+            context.assertTrue(world.getDimensionEntry().matchesKey(DimensionTypes.THE_NETHER),
+                    "the carried exact dimension type was not honored: " + world.getDimensionEntry());
+            context.assertTrue(!world.getDimensionEntry().matchesKey(DimensionTypes.THE_END),
+                    "the overworld fallback must never shadow the exact entry");
 
-        // ② The source world never continues worldgen: the generator is the empty flat one —
-        // existing chunks are preserved, missing chunks stay blank, nothing regenerates.
-        var generator = world.getChunkManager().getChunkGenerator();
-        context.assertTrue(generator instanceof FlatChunkGenerator,
-                "an inbox source world must run the empty flat generator, got " + generator.getClass().getSimpleName());
-        context.assertTrue(((FlatChunkGenerator) generator).getConfig().getLayers().isEmpty(),
-                "the inbox generator must be the zero-layer empty flat one");
+            // ② The captured dimension never continues worldgen: the generator is the empty flat
+            // one — existing chunks are preserved, missing chunks stay blank, nothing regenerates.
+            var generator = world.getChunkManager().getChunkGenerator();
+            context.assertTrue(generator instanceof FlatChunkGenerator,
+                    "a converted inbox world must capture the empty flat generator, got "
+                            + generator.getClass().getSimpleName());
+            context.assertTrue(((FlatChunkGenerator) generator).getConfig().getLayers().isEmpty(),
+                    "the captured generator must be the zero-layer empty flat one");
+        } finally {
+            if (copy != null) {
+                copy.close();
+            } else {
+                verificationArchive.close();
+            }
+        }
 
         // ③ The original level.dat survives the move untouched — its seed included — and the
         // catalog probe keeps the same carried data for reconstruction.
@@ -623,8 +699,11 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         SlimeMapImports.clear(server);
         SlimeMapImports.start(server, new SlimeTemplateStore(
                 server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")));
-        CompletableFuture<MapImportScanStatus> scan = SlimeMapImports.requestScan(server);
-        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, tallies -> {
+        SlimeMapImports.requestScan(server);
+        // The recovery pass re-registers asynchronously: pump until the catalog entry is back
+        // before asserting anything — batch tallies can never witness the recovery.
+        pumpUntil(context, server, 0, PUMP_LIMIT, "the restart recovery of " + INCFG,
+                () -> catalogInfoOf(INCFG) != null && MapRegistry.getInstance().getMap(inboxId(INCFG)) != null, () -> {
             SlimeMapImports.ImportInfo info = catalogInfoOf(INCFG);
             context.assertTrue(info != null, "the catalog did not survive the simulated restart");
             context.assertTrue(info.state() == SlimeMapImports.CatalogState.ACTIVE,
@@ -635,22 +714,47 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
                     "the recovered import never re-registered its map");
             context.assertTrue(MapControl.isClosed(server, inboxId(INCFG)),
                     "a recovered pending-configuration map must stay closed");
-            // ④ Across the restart boundary the dimension stays exactly what the catalog encoded:
-            // the honored nether type over the zero-layer empty flat generator, and the terrain
-            // sentinel untouched — restart recovery can never switch the world back to foreign
-            // worldgen or disturb the preserved chunks.
-            ServerWorld recovered = inboxWorld(server, INCFG);
-            context.assertTrue(recovered != null, "the source world vanished across the simulated restart");
-            context.assertTrue(recovered.getDimensionEntry().matchesKey(DimensionTypes.THE_NETHER),
-                    "the recovered world lost the honored dimension type");
-            var generator = recovered.getChunkManager().getChunkGenerator();
-            context.assertTrue(generator instanceof FlatChunkGenerator
-                            && ((FlatChunkGenerator) generator).getConfig().getLayers().isEmpty(),
-                    "the recovered world must keep the zero-layer empty flat generator");
+            // ④ Across the restart boundary the registration restores by pure identity: the
+            // conversion source world never comes back — the template carries everything — and a
+            // fresh copy booted straight from it still runs the honored nether type over the
+            // zero-layer empty flat generator. The terrain sentinel files on disk stay untouched:
+            // recovery never re-materializes, overwrites or disturbs the preserved payload.
+            context.assertTrue(inboxWorld(server, INCFG) == null,
+                    "recovery of a templated map must never recreate the conversion source world");
+            SlimeTemplateStore recoveryStore = new SlimeTemplateStore(
+                    server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+            dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld recovered = null;
+            SlimeTemplateStore.Archive recoveryArchive = null;
+            try {
+                recoveryArchive = recoveryStore.open("wathe:" + INCFG);
+                recovered = dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.create(
+                        server, RegistryKey.of(RegistryKeys.WORLD, inboxId(INCFG)), recoveryArchive);
+                context.assertTrue(recovered.world().getDimensionEntry().matchesKey(DimensionTypes.THE_NETHER),
+                        "the recovered copy lost the honored dimension type");
+                var generator = recovered.world().getChunkManager().getChunkGenerator();
+                context.assertTrue(generator instanceof FlatChunkGenerator
+                                && ((FlatChunkGenerator) generator).getConfig().getLayers().isEmpty(),
+                        "the recovered copy must keep the zero-layer empty flat generator");
+            } catch (java.io.IOException failure) {
+                throw new net.minecraft.test.GameTestException("the recovered copy never booted: " + failure);
+            } finally {
+                if (recovered != null) {
+                    try {
+                        recovered.close();
+                    } catch (java.io.IOException closeFailure) {
+                        throw new net.minecraft.test.GameTestException("the recovered copy would not close: " + closeFailure);
+                    }
+                } else if (recoveryArchive != null) {
+                    try {
+                        recoveryArchive.close();
+                    } catch (java.io.IOException ignored) {
+                    }
+                }
+            }
             context.assertTrue(Files.isRegularFile(formalInboxDir(server, INCFG).resolve("region").resolve("r.0.0.mca")),
                     "the terrain sentinel did not survive the simulated restart");
             context.complete();
-        }));
+        });
     }
 
     /** Explicit-but-corrupt WorldGenSettings are rejected with the original input preserved. */
@@ -664,10 +768,12 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         writeLevelDatRaw(importing, SharedConstants.getGameVersion().getSaveVersion().getId(), garbage);
         commitInboxInput(importing);
 
-        CompletableFuture<MapImportScanStatus> scan = SlimeMapImports.requestScan(server);
-        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, tallies -> {
-            context.assertTrue(tallies.failed() == 1 && tallies.imported() == 0,
-                    "a corrupt explicit configuration must fail the batch honestly: " + tallies);
+        context.waitAndRun(1, () -> {
+        SlimeMapImports.requestScan(server);
+        // Terminal evidence of a rejection is its own failure note — scan-batch tallies
+        // cross-attribute between batches and cannot witness one specific input.
+        pumpUntil(context, server, 0, PUMP_LIMIT, "the rejection of " + INBRK,
+                () -> Files.exists(SlimeImportLayout.failedMarker(importing)), () -> {
             assertRejectedPreserved(context, server, importing, INBRK);
             try {
                 String note = Files.readString(SlimeImportLayout.failedMarker(importing));
@@ -677,34 +783,41 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
                 throw new net.minecraft.test.GameTestException("could not read the failure note: " + failure);
             }
             context.complete();
-        }));
+        });
+        });
     }
 
     /** A carried level.dat written by another Minecraft version is rejected, never coerced. */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_inbox_ver", tickLimit = 3000)
     public void inboxMismatchedVersionIsRejectedAndPreserved(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
-        Path importing = stageInboxInput(context, server, INVER, true);
-        int current = SharedConstants.getGameVersion().getSaveVersion().getId();
-        java.util.Map<String, net.minecraft.nbt.NbtElement> dimensions = new java.util.LinkedHashMap<>();
-        dimensions.put("wathe:" + INVER, encodedFlatOptions(server, DimensionTypes.OVERWORLD));
-        writeLevelDat(importing, current - 1, 1L, dimensions);
-        commitInboxInput(importing);
-
-        CompletableFuture<MapImportScanStatus> scan = SlimeMapImports.requestScan(server);
-        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, tallies -> {
-            context.assertTrue(tallies.failed() == 1 && tallies.imported() == 0,
-                    "a foreign data version must fail the batch honestly: " + tallies);
-            assertRejectedPreserved(context, server, importing, INVER);
+        context.waitAndRun(1, () -> {
+        Path importing;
+        try {
+            importing = stageInboxInput(context, server, INVER, true);
+            int current = SharedConstants.getGameVersion().getSaveVersion().getId();
+            java.util.Map<String, net.minecraft.nbt.NbtElement> dimensions = new java.util.LinkedHashMap<>();
+            dimensions.put("wathe:" + INVER, encodedFlatOptions(server, DimensionTypes.OVERWORLD));
+            writeLevelDat(importing, current - 1, 1L, dimensions);
+            commitInboxInput(importing);
+        } catch (Exception failure) {
+            throw new net.minecraft.test.GameTestException("version-mismatch staging crashed: " + failure);
+        }
+        SlimeMapImports.requestScan(server);
+        final Path importingRef = importing;
+        pumpUntil(context, server, 0, PUMP_LIMIT, "the rejection of " + INVER,
+                () -> Files.exists(SlimeImportLayout.failedMarker(importingRef)), () -> {
+            assertRejectedPreserved(context, server, importingRef, INVER);
             try {
-                String note = Files.readString(SlimeImportLayout.failedMarker(importing));
+                String note = Files.readString(SlimeImportLayout.failedMarker(importingRef));
                 context.assertTrue(note.contains("data version"),
                         "the failure note must name the version mismatch: " + note);
             } catch (java.io.IOException failure) {
                 throw new net.minecraft.test.GameTestException("could not read the failure note: " + failure);
             }
             context.complete();
-        }));
+        });
+        });
     }
 
     /**
@@ -716,34 +829,40 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     public void inboxSameIdRefusalPreservesBothOriginals(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
         Path first = dropInboxInput(context, server, INDUP, true);
-        CompletableFuture<MapImportScanStatus> scan = SlimeMapImports.requestScan(server);
-        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, tallies -> {
-            context.assertTrue(tallies.imported() == 1, "the first inbox input must import: " + tallies.failures());
-            context.assertTrue(!Files.exists(first), "the first input must be consumed by its own import");
-            ServerWorld before = inboxWorld(server, INDUP);
-            context.assertTrue(before != null, "the first inbox input never created its world");
+        SlimeMapImports.requestScan(server);
+        // First import: per-input terminal evidence is the registration itself. The duplicate's
+        // refusal then proves itself through its own failure note — scan tallies cross-attribute
+        // between batches and cannot witness either.
+        awaitImportTerminal(context, server, INDUP, 0, () -> {
             try {
+                context.assertTrue(!Files.exists(first), "the first input must be consumed by its own import");
+                context.assertTrue(MapRegistry.getInstance().getMap(inboxId(INDUP)) != null,
+                        "the first inbox input never registered its map");
                 Path second = dropInboxInput(context, server, INDUP, true);
-                CompletableFuture<MapImportScanStatus> secondScan = SlimeMapImports.requestScan(server);
-                context.waitAndRun(1, () -> awaitScan(context, server, secondScan, 0, secondTallies -> {
-                    context.assertTrue(secondTallies.imported() == 0 && secondTallies.failed() == 0,
-                            "a same-id refusal is a deliberate no-op, never a failure or success: " + secondTallies);
-                    context.assertTrue(Files.isDirectory(second), "the refused duplicate input was destroyed");
-                    context.assertTrue(Files.isRegularFile(SlimeImportLayout.failedMarker(second)),
-                            "the same-id refusal never explained itself");
-                    context.assertTrue(!Files.exists(SlimeImportLayout.readyMarker(second)),
-                            "the same-id refusal left the input retrying forever");
-                    context.assertTrue(inboxWorld(server, INDUP) == before,
-                            "the same-id refusal replaced the live world");
-                    context.assertTrue(Files.isRegularFile(
-                                    formalInboxDir(server, INDUP).resolve("region").resolve("r.0.0.mca")),
-                            "the same-id refusal touched the imported terrain");
-                    context.complete();
-                }));
+                SlimeMapImports.requestScan(server);
+                pumpUntil(context, server, 0, PUMP_LIMIT, "the same-id refusal of " + INDUP,
+                        () -> Files.exists(SlimeImportLayout.failedMarker(second)), () -> {
+                            context.assertTrue(Files.isDirectory(second), "the refused duplicate input was destroyed");
+                            context.assertTrue(!Files.exists(SlimeImportLayout.readyMarker(second)),
+                                    "the same-id refusal left the input retrying forever");
+                            try {
+                                String note = Files.readString(SlimeImportLayout.failedMarker(second));
+                                context.assertTrue(note.contains("already exists"),
+                                        "the same-id refusal must name the existing registration: " + note);
+                            } catch (java.io.IOException failure) {
+                                throw new net.minecraft.test.GameTestException("could not read the refusal note: " + failure);
+                            }
+                            context.assertTrue(MapRegistry.getInstance().getMap(inboxId(INDUP)) != null,
+                                    "the same-id refusal replaced the registration");
+                            context.assertTrue(Files.isRegularFile(
+                                            formalInboxDir(server, INDUP).resolve("region").resolve("r.0.0.mca")),
+                                    "the same-id refusal touched the imported terrain");
+                            context.complete();
+                        });
             } catch (Exception failure) {
                 throw new net.minecraft.test.GameTestException("duplicate drop crashed: " + failure);
             }
-        }));
+        });
     }
 
     // =============================================================================================
@@ -832,15 +951,20 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         Path importing = stageInboxInput(context, server, leaf, false);
         var dimensions = java.util.Map.of("wathe:" + leaf, encodedFlatOptions(server, DimensionTypes.THE_NETHER));
         writeLevelDat(importing, SharedConstants.getGameVersion().getSaveVersion().getId(), 42L, dimensions);
-        commitInboxInput(importing);
-        var scan = SlimeMapImports.requestScan(server);
-        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, result -> {
-            context.assertTrue(result.failed() == 1 && result.imported() == 0,
-                    "malformed native dimension holder must fail only its input: " + result);
-            try { assertRejectedPreserved(context, server, importing, leaf); }
-            catch (Exception failure) { throw new net.minecraft.test.GameTestException(failure.toString()); }
-            context.complete();
-        }));
+        context.waitAndRun(1, () -> {
+            try {
+                commitInboxInput(importing);
+            } catch (Exception failure) {
+                throw new net.minecraft.test.GameTestException(failure.toString());
+            }
+            SlimeMapImports.requestScan(server);
+            pumpUntil(context, server, 0, PUMP_LIMIT, "the rejection of " + leaf,
+                    () -> Files.exists(SlimeImportLayout.failedMarker(importing)), () -> {
+                try { assertRejectedPreserved(context, server, importing, leaf); }
+                catch (Exception failure) { throw new net.minecraft.test.GameTestException(failure.toString()); }
+                context.complete();
+            });
+        });
     }
     /**
      * The vanilla in-place Anvil import end to end: the dimension directory dropped at its final
@@ -871,21 +995,23 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         writeLevelDat(importing, SharedConstants.getGameVersion().getSaveVersion().getId(), 31337L, dimensions);
         Files.writeString(SlimeImportLayout.readyMarker(importing), "");
 
-        CompletableFuture<MapImportScanStatus> scan = SlimeMapImports.requestScan(server);
-        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, tallies -> {
-            context.assertTrue(tallies.scanned() == 1 && tallies.queued() == 1,
-                    "the scan did not admit exactly the vanilla in-place input: " + tallies);
-            context.assertTrue(tallies.imported() == 1 && tallies.failed() == 0,
-                    "the vanilla in-place input must import successfully: " + tallies.failures());
-            verifyVanillaInPlaceImported(context, server, importing);
-            awaitVanillaTemplateAndRestart(context, server, 0);
-        }));
+        context.waitAndRun(1, () -> {
+            SlimeMapImports.requestScan(server);
+            // Terminal evidence is the registration itself — the scan batch that consumes this
+            // input is not joinable deterministically, so its tallies can never be evidence.
+            awaitImportTerminal(context, server, VANIN, 0, () -> {
+                verifyVanillaInPlaceImported(context, server, importing);
+                awaitVanillaTemplateAndRestart(context, server, 0);
+            });
+        });
     }
 
     private void verifyVanillaInPlaceImported(TestContext context, MinecraftServer server, Path importing) {
         Identifier id = Identifier.of("wathe", VANIN);
-        ServerWorld world = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id));
-        context.assertTrue(world != null, "the vanilla in-place import never created its source world");
+        // The conversion source world is created for the capture and unloads as soon as the
+        // template publishes — how much of that happened by scan-settle time is racy by design.
+        // The deterministic contract is the registration; the dimension-type proof moves onto
+        // the copy booted from the captured template further below.
         context.assertTrue(MapRegistry.getInstance().getMap(id) != null,
                 "the vanilla in-place import never entered the map registry");
 
@@ -902,10 +1028,8 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         context.assertTrue(Files.isRegularFile(formal.resolve("level.dat")),
                 "the carried level.dat did not survive the in-place rename");
 
-        // The exact carried dimension entry is honored; the source world never goes through the
-        // inbox's generator replacement — its catalog state is a closed ACTIVE import.
-        context.assertTrue(world.getDimensionEntry().matchesKey(DimensionTypes.THE_NETHER),
-                "the carried exact dimension type was not honored: " + world.getDimensionEntry());
+        // The catalog state is a closed ACTIVE import; the dimension-type proof happens on the
+        // copy booted from the captured template in verifyVanillaTemplateContent.
         context.assertTrue(MapControl.isClosed(server, id),
                 "an in-place import without completed configuration must default to closed");
         SlimeMapImports.ImportInfo info = null;
@@ -968,6 +1092,23 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
             context.assertTrue(metadata.getInt("DataVersion") == SharedConstants.getGameVersion().getSaveVersion().getId(),
                     "the automatic capture stamped a foreign data version");
         }
+
+        // The exact carried dimension entry survives the capture: a copy booted straight from
+        // the template — the only world shape this map needs — runs the honored nether type.
+        SlimeTemplateStore.Archive copyArchive = store.open("wathe:" + VANIN);
+        dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld copy = null;
+        try {
+            copy = dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.create(
+                    server, RegistryKey.of(RegistryKeys.WORLD, Identifier.of("wathe", VANIN)), copyArchive);
+            context.assertTrue(copy.world().getDimensionEntry().matchesKey(DimensionTypes.THE_NETHER),
+                    "the carried exact dimension type was not honored: " + copy.world().getDimensionEntry());
+        } finally {
+            if (copy != null) {
+                copy.close();
+            } else {
+                copyArchive.close();
+            }
+        }
     }
 
     /**
@@ -1021,8 +1162,11 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
                     return false;
                 }, () -> {
                     Identifier id = Identifier.of("wathe", VANIN);
-                    context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) != null,
-                            "the source world vanished across the simulated restart");
+                    // Recovery of a templated map re-registers by pure identity: the conversion
+                    // source world never comes back — it was a one-time vessel for the first
+                    // capture, and its files stay behind for the administrator's cleanup decision.
+                    context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) == null,
+                            "recovery of a templated map must never recreate the conversion source world");
                     context.assertTrue(MapRegistry.getInstance().getMap(id) != null,
                             "the map lost its registration across the simulated restart");
                     context.assertTrue(MapControl.isClosed(server, id),
@@ -1081,11 +1225,12 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         Files.copy(stagingStore.templatePath("wathe:" + TEVIL), importing);
         Files.writeString(SlimeImportLayout.readyMarker(importing), "");
 
-        CompletableFuture<MapImportScanStatus> scan = SlimeMapImports.requestScan(server);
-        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, tallies -> {
-            context.assertTrue(tallies.failed() == 1 && tallies.imported() == 0,
-                    "a hostile asset path must fail the batch honestly: " + tallies);
-            // Rejection contract: original and explanation survive, retrying stops.
+        context.waitAndRun(1, () -> {
+        SlimeMapImports.requestScan(server);
+        pumpUntil(context, server, 0, PUMP_LIMIT, "the rejection of " + TEVIL,
+                () -> Files.exists(SlimeImportLayout.failedMarker(importing)), () -> {
+            // Rejection contract: original and explanation survive, retrying stops. Scan-batch
+            // tallies are never evidence — batch membership is not joinable deterministically.
             context.assertTrue(Files.isRegularFile(importing),
                     "the rejected hostile input was destroyed");
             context.assertTrue(Files.isRegularFile(SlimeImportLayout.failedMarker(importing)),
@@ -1126,18 +1271,18 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
                 Files.copy(corrected.templatePath("wathe:" + TEVIL), importing, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 Files.deleteIfExists(SlimeImportLayout.failedMarker(importing));
                 Files.writeString(SlimeImportLayout.readyMarker(importing), "");
-                var retry = SlimeMapImports.requestScan(server);
-                context.waitAndRun(1, () -> awaitScan(context, server, retry, 0, retried -> {
-                    context.assertTrue(retried.imported() == 1 && retried.failed() == 0,
-                            "a corrected input must reuse the previously failed id: " + retried.failures());
-                    context.assertTrue(MapRegistry.getInstance().getMap(Identifier.of("wathe", TEVIL)) != null,
-                            "the corrected retry never registered its map");
-                    context.complete();
-                }));
+                SlimeMapImports.requestScan(server);
+                pumpUntil(context, server, 0, PUMP_LIMIT, "the corrected retry of " + TEVIL,
+                        () -> MapRegistry.getInstance().getMap(Identifier.of("wathe", TEVIL)) != null, () -> {
+                            context.assertTrue(!Files.exists(SlimeImportLayout.failedMarker(importing)),
+                                    "the corrected retry still carries a failure note");
+                            context.complete();
+                        });
             } catch (Exception failure) {
                 throw new net.minecraft.test.GameTestException("corrected retry failed: " + failure);
             }
-        }));
+        });
+        });
     }
 
     /** A copy still in flight — no ready marker — stays invisible to every scan. */
@@ -1147,17 +1292,27 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         Path importing = SlimeMapImports.inboxRoot(server).resolve("wathe").resolve(INHALF + SlimeImportLayout.IMPORTING_DIR_SUFFIX);
         Files.createDirectories(importing.resolve("region"));
         writeSentinelChunk(context, server, importing);
-        // No ready marker: the copy is still in flight by contract.
-        CompletableFuture<MapImportScanStatus> scan = SlimeMapImports.requestScan(server);
-        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, tallies -> {
-            context.assertTrue(tallies.scanned() == 0 && tallies.imported() == 0 && tallies.failed() == 0,
-                    "a half-copied input must be invisible to the scan: " + tallies);
+        // No ready marker: the copy is still in flight by contract. Fixed 150 ticks of pipeline
+        // pumping covers at least one full periodic scan cycle, so the invisibility has been
+        // exercised against real scans — scan-batch membership cannot prove the negative either.
+        SlimeMapImports.requestScan(server);
+        pumpFixed(context, server, 150, () -> {
             context.assertTrue(inboxWorld(server, INHALF) == null, "a half-copied input created a world");
             context.assertTrue(!Files.exists(formalInboxDir(server, INHALF)),
                     "a half-copied input reached the formal dimensions tree");
             context.assertTrue(!Files.exists(SlimeImportLayout.failedMarker(importing)),
                     "a half-copied input must be ignored silently, never failed");
             context.complete();
-        }));
+        });
+    }
+
+    /** Pumps the import pipeline for a fixed number of ticks, then runs the continuation. */
+    private static void pumpFixed(TestContext context, MinecraftServer server, int ticksLeft, Runnable andThen) {
+        pump(server);
+        if (ticksLeft <= 0) {
+            andThen.run();
+            return;
+        }
+        context.waitAndRun(1, () -> pumpFixed(context, server, ticksLeft - 1, andThen));
     }
 }

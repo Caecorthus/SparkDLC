@@ -24,7 +24,7 @@ import org.jetbrains.annotations.Nullable;
  * only ever schedules futures and sends results.
  *
  * <p>Protocol states: {@code scanning} is the immediate acknowledgement of a scan request,
- * {@code done} a finished scan or inspection, {@code queued} a persisted retirement job,
+ * {@code done} a finished scan, inspection or source cleanup, {@code queued} legacy queued work,
  * {@code blocked} a verification with blocking reasons, {@code failed} an operational failure,
  * {@code idle} the absence of work. Results always return on the server thread.
  * 地图维护协议的服务端后端。接线（payload 注册、接收器、权限策略）在本类之外；此处的处理器逐包重新校验
@@ -40,30 +40,23 @@ public final class MapMaintenanceService {
         return SparkDlcPermissions.admin().test(player.getCommandSource());
     }
 
-    /**
-     * Handles one maintenance request. Must run on the server thread (the receiver wiring
-     * re-dispatches through {@code server.execute}, exactly like the map editor's packets).
-     * Unauthorized packets are dropped silently, mirroring the editor's own hardening.
-     */
     public static void handle(ServerPlayerEntity player, MapEditMaintenanceC2SPacket payload) {
         MinecraftServer server = player.getServer();
-        if (server == null || !mayMaintain(player)) {
-            return;
-        }
+        if (server == null || !mayMaintain(player)) return;
         Identifier mapId = payload.mapId();
+        long requestId = payload.requestId();
         switch (payload.action()) {
-            case MapEditMaintenanceC2SPacket.SCAN -> handleScan(player, server, mapId);
-            case MapEditMaintenanceC2SPacket.INSPECT_SOURCE -> handleInspect(player, server, mapId);
+            case MapEditMaintenanceC2SPacket.SCAN -> handleScan(player, server, mapId, requestId);
+            case MapEditMaintenanceC2SPacket.INSPECT_SOURCE -> handleInspect(player, server, mapId, requestId);
             case MapEditMaintenanceC2SPacket.SCHEDULE_RETIREMENT ->
-                    handleSchedule(player, server, mapId, payload.confirmation());
+                    handleRetirement(player, server, mapId, payload.confirmation(), requestId);
+            case MapEditMaintenanceC2SPacket.SOURCE_CATALOG -> handleCatalog(player, server, mapId, requestId);
             case MapEditMaintenanceC2SPacket.ENABLE_VOTING, MapEditMaintenanceC2SPacket.DISABLE_VOTING -> {
                 NbtCompound result = updateVoteAvailability(server, mapId, payload.action() == MapEditMaintenanceC2SPacket.ENABLE_VOTING);
-                send(player, mapId, result);
+                send(player, mapId, result, requestId, "voteControl");
                 MapEditService.broadcastMapList(server);
             }
-            default -> {
-                // The bounded codec rejects unknown actions before this point; stay inert regardless.
-            }
+            default -> { }
         }
     }
 
@@ -92,17 +85,17 @@ public final class MapMaintenanceService {
         return info;
     }
 
-    private static void handleScan(ServerPlayerEntity player, MinecraftServer server, Identifier echo) {
+    private static void handleScan(ServerPlayerEntity player, MinecraftServer server, Identifier echo, long requestId) {
         send(player, echo, maintenanceInfo("scanning", "import scan requested", 0, List.of(), null,
-                retiredState(server, echo)));
+                retiredState(server, echo)), requestId, "scan");
         SlimeMapImports.requestScan(server).whenComplete((tallies, failure) -> server.execute(() -> {
             if (failure != null) {
-                send(player, echo, maintenanceInfo("failed",
-                        failureMessage(failure), 0, List.of(), null, retiredState(server, echo)));
+                send(player, echo, maintenanceInfo("failed", failureMessage(failure), 0, List.of(), null,
+                        retiredState(server, echo)), requestId, "scan");
                 return;
             }
             send(player, echo, maintenanceInfo("done", scanMessage(tallies), 0, tallies.failures(), tallies,
-                    retiredState(server, echo)));
+                    retiredState(server, echo)), requestId, "scan");
             MapEditService.broadcastMapList(server);
         }));
     }
@@ -121,38 +114,73 @@ public final class MapMaintenanceService {
     }
 
     // -----------------------------------------------------------------------------------------
-    // Inspect / schedule
+    // Inspect / immediate cleanup
     // -----------------------------------------------------------------------------------------
 
-    private static void handleInspect(ServerPlayerEntity player, MinecraftServer server, Identifier mapId) {
+    private static void handleInspect(ServerPlayerEntity player, MinecraftServer server, Identifier mapId, long requestId) {
+        send(player, mapId, maintenanceInfo("scanning", "checking source and template", 0, List.of(), null,
+                retiredState(server, mapId)), requestId, "inspect");
         SourceMapRetirement.inspect(server, mapId).whenComplete((inspection, failure) -> server.execute(() -> {
             if (failure != null) {
                 send(player, mapId, maintenanceInfo("failed", failureMessage(failure), 0, List.of(), null,
-                        retiredState(server, mapId)));
+                        retiredState(server, mapId)), requestId, "inspect");
                 return;
             }
-            send(player, mapId, inspectionInfo(inspection, server, false));
+            send(player, mapId, inspectionInfo(inspection, server, false), requestId, "inspect");
         }));
     }
 
-    private static void handleSchedule(ServerPlayerEntity player, MinecraftServer server, Identifier mapId,
-                                       String confirmation) {
-        SourceMapRetirement.schedule(server, mapId, confirmation).whenComplete((inspection, failure) -> server.execute(() -> {
+    private static void handleCatalog(ServerPlayerEntity player, MinecraftServer server, Identifier echo, long requestId) {
+        SourceMapRetirement.catalog(server).whenComplete((sources, failure) -> server.execute(() -> {
             if (failure != null) {
-                send(player, mapId, maintenanceInfo("failed", failureMessage(failure), 0, List.of(), null,
-                        retiredState(server, mapId)));
+                send(player, echo, maintenanceInfo("failed", failureMessage(failure), 0, List.of(), null, false), requestId, "catalog");
                 return;
             }
-            send(player, mapId, inspectionInfo(inspection, server, true));
+            send(player, echo, catalogInfo(sources), requestId, "catalog");
+        }));
+    }
+
+    static NbtCompound catalogInfo(List<SourceMapRetirement.SourceInfo> sources) {
+        NbtCompound info = maintenanceInfo("done", "source directory inventory complete", 0, List.of(), null, false);
+        NbtList entries = new NbtList();
+        long totalBytes = 0;
+        for (var source : sources) {
+            NbtCompound entry = new NbtCompound();
+            entry.putString("mapId", source.map().toString());
+            var registered = dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.entryOf(source.map());
+            entry.putString("name", registered == null ? source.map().toString() : registered.displayName());
+            entry.putLong("sourceBytes", source.bytes()); entry.putInt("sourceFiles", source.files());
+            entry.putBoolean("sourceRetired", source.retired()); entry.putBoolean("sourceTemplate", source.hasTemplate());
+            entry.putBoolean("sourceLoaded", source.loaded());
+            entry.putBoolean("sourceRegistered", registered != null);
+            if (source.problem() != null) entry.putString("sourceProblem", source.problem());
+            entries.add(entry); totalBytes += source.bytes();
+        }
+        info.put("sources", entries); info.putLong("directoryBytes", totalBytes);
+        return info;
+    }
+
+    private static void handleRetirement(ServerPlayerEntity player, MinecraftServer server, Identifier mapId,
+                                       String confirmation, long requestId) {
+        send(player, mapId, maintenanceInfo("scanning", "verifying and cleaning source files", 0,
+                List.of(), null, retiredState(server, mapId)), requestId, "retire");
+        SourceMapRetirement.retireNow(server, mapId, confirmation).whenComplete((inspection, failure) -> server.execute(() -> {
+            if (failure != null) {
+                send(player, mapId, maintenanceInfo("failed", failureMessage(failure), 0, List.of(), null,
+                        retiredState(server, mapId)), requestId, "retire");
+                return;
+            }
+            send(player, mapId, inspectionInfo(inspection, server, true), requestId, "retire");
+            MapEditService.broadcastMapList(server);
         }));
     }
 
     /**
      * The frozen result shape of one inspection: {@code blocked} when blocking reasons exist,
      * {@code failed} when the verification itself broke, {@code done} for a clean read-only
-     * inspection and {@code queued} once the retirement is persisted (or was already pending).
+     * inspection or a completed cleanup. A persisted job alone is never reported as completed.
      */
-    private static NbtCompound inspectionInfo(SourceMapRetirement.Inspection inspection, MinecraftServer server,
+    static NbtCompound inspectionInfo(SourceMapRetirement.Inspection inspection, MinecraftServer server,
                                               boolean scheduled) {
         String state;
         String message;
@@ -162,11 +190,13 @@ public final class MapMaintenanceService {
         } else if (!inspection.blocking().isEmpty()) {
             state = "blocked";
             message = inspection.blocking().size() + " blocking reason(s); retirement refused";
+        } else if (scheduled && inspection.alreadyRetired()) {
+            state = "done";
+            message = "source cleaned: " + inspection.deletableBytes() + " bytes reclaimed in "
+                    + inspection.deletableFiles() + " file(s); published template preserved";
         } else if (scheduled) {
-            state = "queued";
-            message = "retirement scheduled: " + inspection.deletableBytes()
-                    + " bytes reclaimable in " + inspection.deletableFiles()
-                    + " file(s); deletion happens at the next shutdown or startup";
+            state = "failed";
+            message = "source cleanup did not finish; inspect the source before retrying";
         } else {
             state = "done";
             message = "verification clean: " + inspection.deletableFiles() + " file(s), "
@@ -175,8 +205,13 @@ public final class MapMaintenanceService {
         }
         List<String> reasons = new java.util.ArrayList<>(inspection.blocking());
         reasons.addAll(inspection.notes());
-        NbtCompound info = maintenanceInfo(state, message, inspection.bytes(), reasons, null,
-                retiredState(server, inspection.map()));
+        boolean alreadyCleaned = inspection.notes().stream().anyMatch(note -> note.startsWith("already_retired:"));
+        if (alreadyCleaned && "done".equals(state)) message = "already cleaned; no files or bytes reclaimed by this request";
+        NbtCompound info = maintenanceInfo(state, message, alreadyCleaned ? 0 : inspection.bytes(), reasons, null,
+                inspection.alreadyRetired() || retiredState(server, inspection.map()));
+        info.putBoolean("alreadyCleaned", alreadyCleaned);
+        info.putInt("files", alreadyCleaned ? 0 : inspection.deletableFiles());
+        info.putInt("blockingCount", inspection.blocking().size());
         if (inspection.revision() != null) info.putString("templateRevision", inspection.revision());
         if (inspection.probe() != null) {
             NbtCompound probe = new NbtCompound();
@@ -232,12 +267,13 @@ public final class MapMaintenanceService {
         return info;
     }
 
-    private static void send(ServerPlayerEntity player, Identifier mapId, NbtCompound info) {
+    private static void send(ServerPlayerEntity player, Identifier mapId, NbtCompound info, long requestId, String operation) {
+        info.putLong("requestId", requestId);
+        info.putString("operation", operation);
         try {
             ServerPlayNetworking.send(player, new MapEditMaintenanceS2CPacket(mapId, info));
         } catch (IllegalStateException disconnected) {
-            // A player who dropped mid-verification has no use for the answer; the editor's own
-            // workspace sender swallows the same exception for the same reason.
+            // The operation and its durable result survive the initiating client disconnecting.
         }
     }
 }

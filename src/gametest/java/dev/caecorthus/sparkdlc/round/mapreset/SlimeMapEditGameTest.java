@@ -389,7 +389,7 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
         steps.add(new Step("pin-match-copy-create", ctx -> {
             SlimeTemplateStore store = realStore(server);
             SlimeTemplateStore.Archive archive = store.open(mapId);
-            matchCopy.set(NativeSlimeWorld.create(source, archive));
+            matchCopy.set(NativeSlimeWorld.create(server, source.getRegistryKey(), archive));
             ctx.assertTrue(matchCopy.get().world().getBlockState(chestPos).isOf(Blocks.CHEST),
                     "the match copy did not load the baseline");
             ctx.assertTrue(!matchCopy.get().world().getBlockState(goldPos).isOf(Blocks.GOLD_BLOCK),

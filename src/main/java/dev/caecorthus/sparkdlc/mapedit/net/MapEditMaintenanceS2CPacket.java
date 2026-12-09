@@ -15,6 +15,7 @@ import net.minecraft.util.Identifier;
  * human-readable string, {@code bytes} the reclaimable payload size, {@code reasons} a string
  * list (blocking reasons first, advisory notes after), an optional {@code scan} compound with the
  * {@code scanned|imported|failed|queued} tallies, and {@code sourceRetired} the durable flag.
+ * The server echoes {@code requestId} and {@code operation} to keep late responses out of newer batches.
  * 地图维护结果下行。{@code info} 复合标签是冻结的 UI 契约：state 为 idle/scanning/queued/done/blocked/failed
  * 之一，message 可读说明，bytes 可回收载荷字节数，reasons 字符串列表（阻止原因在前、提示在后），
  * 可选 scan 复合含 scanned/imported/failed/queued 计数，sourceRetired 为持久标记。

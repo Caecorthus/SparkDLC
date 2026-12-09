@@ -21,6 +21,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -69,11 +70,21 @@ import org.jetbrains.annotations.Nullable;
  *   every original file and records the error.</li>
  * </ol>
  *
+ * <p>{@link #retireNow} performs the same verification and executes the deletion online instead:
+ * the source world is saved and closed first, the final manifest is hashed over the stable
+ * post-close disk state and durably persisted before the first byte disappears, and the retired
+ * dimension then simply does not exist — it is never recreated, because matches and editors boot
+ * template copies on demand. The safe-point path stays as the crash-recovery and
+ * explicit-schedule mechanism; both share every verification.
+ *
  * <p>Deletions are per-file and conservative: a region file with even one uncovered chunk record
- * is kept whole, unknown files are never touched, and the logical dimension directory itself plus
- * the retired marker survive. A retired source blocks template capture ({@link #captureForbidden})
- * so empty terrain can never overwrite the good template, and import recovery never
- * re-materializes it.
+ * is kept whole, unknown files are never touched, emptied payload directories are reclaimed
+ * bottom-up. Once the RETIRED record is durably persisted — the tombstone that carries the truth
+ * — the controlled settlement removes what this implementation generated (the retired and
+ * materialized markers, any post-deletion vanilla scaffolding of the pre-redesign recreation)
+ * and finally the dimension root itself when nothing remains; unowned and pre-deletion files
+ * always stay behind. A retired source blocks template capture ({@link #captureForbidden}) so
+ * empty terrain can never overwrite the good template, and import recovery never re-materializes it.
  * 源维度地形载荷的退役：内容已在已发布模板中——比赛与编辑唯一使用的副本。流程分两阶段、服务器走刻
  * 期间绝不删除，且每个删除决定都链到机械证据而非文字说明：inspect 除模板哈希核验与覆盖计算外，
  * 还在服务器线程用模板归档独立创建比赛副本与编辑副本（绝不以源目录为输入）、经模板支撑存储读取
@@ -152,8 +163,28 @@ public final class SourceMapRetirement {
         }
     }
 
+    /**
+     * One row of the source-directory inventory: the honest disk state of one dimension id —
+     * real measured bytes and file counts, whether the payload is retired, whether a published
+     * template exists and whether the dimension is currently loaded as a world. {@code problem}
+     * carries exceptional conditions only (unreadable directories, symlink intrusion): ordinary
+     * states like a missing template or an absent directory are data, not problems. Entries for
+     * ids that exist only in the registry or the job list simply report zero bytes.
+     */
+    public record SourceInfo(Identifier map, long bytes, int files, boolean retired,
+                             boolean hasTemplate, boolean loaded, @Nullable String problem) {
+    }
+
     private static final Object REGISTRY_LOCK = new Object();
     private static final Map<Identifier, Job> JOBS = new LinkedHashMap<>();
+    /**
+     * In-memory per-map maintenance lock of the online retirement pipeline: the server instance
+     * owning each active retirement. Editing sessions, match preparation, captures and same-map
+     * import executions must refuse or defer while an entry exists. Memory-only on purpose — a
+     * crash mid-retirement resumes through the durable job registry, not through this lock, and
+     * an entry tagged with a different server instance is stale and never applies.
+     */
+    private static final Map<Identifier, MinecraftServer> MAINTENANCE = new LinkedHashMap<>();
     private static @Nullable MinecraftServer registryOwner;
     private static volatile @Nullable ExecutorService worker;
 
@@ -207,29 +238,8 @@ public final class SourceMapRetirement {
                     SparkDLC.LOGGER.warn("Ignoring unrecognized source retirement registry {}", file);
                     return;
                 }
-                NbtList entries = root.getList("Entries", NbtElement.COMPOUND_TYPE);
-                for (int i = 0; i < entries.size(); i++) {
-                    NbtCompound tag = entries.getCompound(i);
-                    Identifier id = Identifier.tryParse(tag.getString("Map"));
-                    if (id == null) {
-                        continue;
-                    }
-                    JobState state;
-                    try {
-                        state = JobState.valueOf(tag.getString("State"));
-                    } catch (IllegalArgumentException unknown) {
-                        state = JobState.FAILED;
-                    }
-                    List<ManifestEntry> manifest = new ArrayList<>();
-                    for (NbtElement element : tag.getList("Manifest", NbtElement.COMPOUND_TYPE)) {
-                        NbtCompound entry = (NbtCompound) element;
-                        manifest.add(new ManifestEntry(entry.getString("Path"), entry.getLong("Size"),
-                                entry.getLong("Mtime"), entry.getString("Sha256")));
-                    }
-                    JOBS.put(id, new Job(id, state, tag.getString("Revision"), tag.getLong("ScheduledAt"),
-                            tag.getInt("DeletedFiles"), tag.getLong("DeletedBytes"),
-                            tag.contains("Failure", NbtElement.STRING_TYPE) ? tag.getString("Failure") : null,
-                            List.copyOf(manifest)));
+                for (Job loaded : decodeRegistryNbt(root)) {
+                    JOBS.put(loaded.map, loaded);
                 }
             } catch (IOException error) {
                 SparkDLC.LOGGER.error("Could not read the source retirement registry {}; jobs stay inert", file, error);
@@ -237,35 +247,77 @@ public final class SourceMapRetirement {
         }
     }
 
-    private static void saveRegistry(MinecraftServer server) throws IOException {
+    /**
+     * Serializes the given jobs into the registry document. Pure and server-independent so the
+     * persistence contract — every job with its state, failure and manifest actually inside the
+     * written document — is unit-testable without a server.
+     */
+    static NbtCompound encodeRegistryNbt(List<Job> jobs) {
         NbtCompound root = new NbtCompound();
         root.putString("Format", REGISTRY_FORMAT);
         root.putInt("Version", REGISTRY_VERSION);
         NbtList entries = new NbtList();
-        synchronized (REGISTRY_LOCK) {
-            for (Job job : JOBS.values()) {
-                NbtCompound tag = new NbtCompound();
-                tag.putString("Map", job.map.toString());
-                tag.putString("State", job.state.name());
-                tag.putString("Revision", job.revision);
-                tag.putLong("ScheduledAt", job.scheduledAt);
-                tag.putInt("DeletedFiles", job.deletedFiles);
-                tag.putLong("DeletedBytes", job.deletedBytes);
-                if (job.failure != null) {
-                    tag.putString("Failure", job.failure);
-                }
-                NbtList manifest = new NbtList();
-                for (ManifestEntry entry : job.manifest) {
-                    NbtCompound item = new NbtCompound();
-                    item.putString("Path", entry.relativePath);
-                    item.putLong("Size", entry.size);
-                    item.putLong("Mtime", entry.mtimeMillis);
-                    item.putString("Sha256", entry.sha256);
-                    manifest.add(item);
-                }
-                tag.put("Manifest", manifest);
-                entries.add(tag);
+        for (Job job : jobs) {
+            NbtCompound tag = new NbtCompound();
+            tag.putString("Map", job.map.toString());
+            tag.putString("State", job.state.name());
+            tag.putString("Revision", job.revision);
+            tag.putLong("ScheduledAt", job.scheduledAt);
+            tag.putInt("DeletedFiles", job.deletedFiles);
+            tag.putLong("DeletedBytes", job.deletedBytes);
+            if (job.failure != null) {
+                tag.putString("Failure", job.failure);
             }
+            NbtList manifest = new NbtList();
+            for (ManifestEntry entry : job.manifest) {
+                NbtCompound item = new NbtCompound();
+                item.putString("Path", entry.relativePath);
+                item.putLong("Size", entry.size);
+                item.putLong("Mtime", entry.mtimeMillis);
+                item.putString("Sha256", entry.sha256);
+                manifest.add(item);
+            }
+            tag.put("Manifest", manifest);
+            entries.add(tag);
+        }
+        root.put("Entries", entries);
+        return root;
+    }
+
+    /** Decodes one registry document back into jobs; the inverse of {@link #encodeRegistryNbt}. */
+    static List<Job> decodeRegistryNbt(NbtCompound root) {
+        List<Job> jobs = new ArrayList<>();
+        NbtList entries = root.getList("Entries", NbtElement.COMPOUND_TYPE);
+        for (int i = 0; i < entries.size(); i++) {
+            NbtCompound tag = entries.getCompound(i);
+            Identifier id = Identifier.tryParse(tag.getString("Map"));
+            if (id == null) {
+                continue;
+            }
+            JobState state;
+            try {
+                state = JobState.valueOf(tag.getString("State"));
+            } catch (IllegalArgumentException unknown) {
+                state = JobState.FAILED;
+            }
+            List<ManifestEntry> manifest = new ArrayList<>();
+            for (NbtElement element : tag.getList("Manifest", NbtElement.COMPOUND_TYPE)) {
+                NbtCompound entry = (NbtCompound) element;
+                manifest.add(new ManifestEntry(entry.getString("Path"), entry.getLong("Size"),
+                        entry.getLong("Mtime"), entry.getString("Sha256")));
+            }
+            jobs.add(new Job(id, state, tag.getString("Revision"), tag.getLong("ScheduledAt"),
+                    tag.getInt("DeletedFiles"), tag.getLong("DeletedBytes"),
+                    tag.contains("Failure", NbtElement.STRING_TYPE) ? tag.getString("Failure") : null,
+                    List.copyOf(manifest)));
+        }
+        return jobs;
+    }
+
+    private static void saveRegistry(MinecraftServer server) throws IOException {
+        NbtCompound root;
+        synchronized (REGISTRY_LOCK) {
+            root = encodeRegistryNbt(List.copyOf(JOBS.values()));
         }
         Path file = registryPath(server);
         Files.createDirectories(file.getParent());
@@ -278,15 +330,17 @@ public final class SourceMapRetirement {
         }
     }
 
-    private static void putJob(MinecraftServer server, Job job) {
+    /**
+     * Persists one job durably before returning. A persistence failure propagates to the caller
+     * — scheduling must never report a job queued when a crash would silently lose it, and the
+     * online pipeline must never start deleting on behalf of a job whose recovery record does
+     * not exist. The memory update and the file write serialize inside one lock: two concurrent
+     * jobs must never interleave into a final document that lost one of them.
+     */
+    private static void putJob(MinecraftServer server, Job job) throws IOException {
         synchronized (REGISTRY_LOCK) {
             JOBS.put(job.map, job);
-        }
-        try {
             saveRegistry(server);
-        } catch (IOException error) {
-            SparkDLC.LOGGER.error("Could not persist the source retirement registry; the job of {} is memory-only",
-                    job.map, error);
         }
     }
 
@@ -346,46 +400,66 @@ public final class SourceMapRetirement {
      * The single capture guard the map lifecycle must consult: retired sources and sources with
      * a pending or failed retirement both forbid {@code SlimeMaps.registerMap}'s automatic first
      * capture and {@code SlimeMaps.save} — the payload on disk is intentionally incomplete or
-     * absent, so capturing it would overwrite the good template with empty terrain.
+     * absent, so capturing it would overwrite the good template with empty terrain. An active
+     * online retirement forbids capture just as hard: the world is about to be or already closed.
      */
     public static boolean captureForbidden(MinecraftServer server, Identifier map) {
-        return isRetired(server, map) || hasIncompleteRetirement(server, map);
+        return isRetired(server, map) || hasIncompleteRetirement(server, map) || maintenanceActive(server, map);
+    }
+
+    /**
+     * Whether an online retirement currently holds the maintenance lock of one map on this
+     * server. Server thread; consulted by the editing open path, match preparation, the capture
+     * pipeline and the import execution queue.
+     */
+    public static boolean maintenanceActive(MinecraftServer server, Identifier map) {
+        synchronized (REGISTRY_LOCK) {
+            return MAINTENANCE.get(map) == server;
+        }
     }
 
     // =============================================================================================
     // Blocking probes — captured on the server thread before any worker IO
     // =============================================================================================
 
-    /** Live-runtime probes the server thread must capture for the worker. */
-    private record RuntimeState(boolean editorCopyActive, boolean matchRuntimeActive,
-                                boolean publishInFlight, boolean importing,
-                                boolean playersInSource, boolean sourceLoaded) {
+    /**
+     * Live-runtime probes the server thread must capture for the worker. Template copies —
+     * matches and editors alike — are deliberately absent: they read template memory plus their
+     * own copy-on-write layers exclusively, provably never touch the source terrain, and keep
+     * running through and beyond the retirement. What still blocks is exactly what reads or
+     * writes the source itself: players physically inside it, captures scanning it, imports
+     * writing it, and publications whose revision stability the verification pins.
+     */
+    private record RuntimeState(boolean publishInFlight, boolean importing,
+                                boolean playersInSource, boolean templateCaptureInFlight) {
     }
 
     private static RuntimeState runtimeState(MinecraftServer server, Identifier map) {
         RegistryKey<World> key = RegistryKey.of(RegistryKeys.WORLD, map);
-        NativeSlimeWorld instance = NativeSlimeWorld.forSource(key);
         ServerWorld sourceWorld = server.getWorld(key);
         return new RuntimeState(
-                instance != null && instance.editor(),
-                instance != null && !instance.editor(),
                 SlimeMapEdits.publishInFlight(map),
                 SlimeMapImports.isImporting(map),
                 sourceWorld != null && !sourceWorld.getPlayers().isEmpty(),
-                sourceWorld != null);
+                SlimeMaps.templateCaptureInFlight(server, map));
     }
 
     /** Narrow structural copy of {@link RuntimeState} plus the snapshot probe, for pure tests. */
-    record RuntimeStateProbe(boolean editorCopyActive, boolean matchRuntimeActive,
-                             boolean publishInFlight, boolean importing, boolean snapshotInFlight,
-                             boolean playersInSource) {
+    record RuntimeStateProbe(boolean publishInFlight, boolean importing, boolean snapshotInFlight,
+                             boolean playersInSource, boolean templateCaptureInFlight) {
+        /** Convenience for tests written against the original four live-runtime signals. */
+        RuntimeStateProbe(boolean publishInFlight, boolean importing, boolean snapshotInFlight,
+                          boolean playersInSource) {
+            this(publishInFlight, importing, snapshotInFlight, playersInSource, false);
+        }
     }
 
     /**
      * Pure blocking-reason evaluation, so every refusal is unit-testable. Returns the blocking
-     * reasons of one inspection: vanilla dimensions, active runtimes, in-flight writes and
-     * players inside the source — never content deltas, which are the administrator's informed
-     * choice.
+     * reasons of one inspection: vanilla dimensions, in-flight writes into the source or the
+     * template, captures reading the source and players physically inside it — never content
+     * deltas, which are the administrator's informed choice, and never template copies, which
+     * provably ignore the source terrain.
      */
     static List<String> blockingReasons(boolean vanillaDimension, boolean alreadyRetired,
                                         RuntimeStateProbe probe) {
@@ -395,12 +469,6 @@ public final class SourceMapRetirement {
         }
         if (alreadyRetired) {
             reasons.add("already_retired: the source payload is already retired");
-        }
-        if (probe.editorCopyActive) {
-            reasons.add("active_editor: an editing copy of this map is live");
-        }
-        if (probe.matchRuntimeActive) {
-            reasons.add("active_match: a match runtime copy of this map exists");
         }
         if (probe.publishInFlight) {
             reasons.add("publish_in_flight: a template publication is in flight for this map");
@@ -413,6 +481,9 @@ public final class SourceMapRetirement {
         }
         if (probe.playersInSource) {
             reasons.add("players_in_source: players are inside the source dimension right now");
+        }
+        if (probe.templateCaptureInFlight) {
+            reasons.add("template_capture_in_flight: a template capture of this map is queued or in flight");
         }
         return reasons;
     }
@@ -476,8 +547,9 @@ public final class SourceMapRetirement {
      * the worker verification and this probe is evidence of a race with active map editing, and
      * the probe refuses rather than validating bytes the inspection never saw.
      */
-    private static ProbeResult runtimeProbe(MinecraftServer server, Identifier map, ServerWorld sourceWorld,
+    private static ProbeResult runtimeProbe(MinecraftServer server, Identifier map,
                                             SlimeTemplateStore store, String expectedRevision) {
+        RegistryKey<World> logicalKey = RegistryKey.of(RegistryKeys.WORLD, map);
         int chunksVerified = 0;
         // Copy one: the match runtime.
         try {
@@ -489,7 +561,7 @@ public final class SourceMapRetirement {
                             + expectedRevision + " verified, now " + matchArchive.revision()
                             + "); re-inspect and re-schedule");
                 }
-                match = NativeSlimeWorld.create(sourceWorld, matchArchive);
+                match = NativeSlimeWorld.create(server, logicalKey, matchArchive);
                 chunksVerified += verifyProbeCopy(server, map, match, firstRegionEntry(matchArchive));
             } finally {
                 closeProbeInstance(match);
@@ -510,7 +582,7 @@ public final class SourceMapRetirement {
                             + expectedRevision + " verified, now " + editorArchive.revision()
                             + "); re-inspect and re-schedule");
                 }
-                editor = NativeSlimeWorld.createEditor(sourceWorld, editorArchive);
+                editor = NativeSlimeWorld.createEditor(server, logicalKey, editorArchive);
                 if (!editor.editor()) {
                     throw new IOException("the editing copy did not materialize as an editor runtime");
                 }
@@ -630,29 +702,24 @@ public final class SourceMapRetirement {
         CompletableFuture<ProbeResult> result = new CompletableFuture<>();
         server.execute(() -> {
             try {
-                RegistryKey<World> key = RegistryKey.of(RegistryKeys.WORLD, map);
-                ServerWorld sourceWorld = server.getWorld(key);
-                if (sourceWorld == null) {
-                    result.complete(new ProbeResult(false, 0,
-                            "the source dimension is not loaded; independent boot cannot be verified"));
-                    return;
-                }
                 // Re-qualify against live runtime mutations: the worker captured its runtime
                 // state before IO that may have taken seconds. The snapshot probe is not repeated
                 // here — acquiring the storage lock could stall a tick behind a long capture;
                 // any capture started during verification rewrites the region files, which the
                 // manifest hash check refuses before deletion. The check runs strictly before the
-                // copies are created, so the probe copies themselves never satisfy it.
+                // copies are created, so the probe copies themselves never satisfy it. Neither
+                // the probe nor anything it creates needs the source world: copies bind pure
+                // logical keys, so an unloaded or absent source dimension proves nothing against
+                // independent boot.
                 RuntimeState live = runtimeState(server, map);
                 List<String> liveBlocking = blockingReasons(false, false, new RuntimeStateProbe(
-                        live.editorCopyActive, live.matchRuntimeActive, live.publishInFlight,
-                        live.importing, false, live.playersInSource));
+                        live.publishInFlight, live.importing, false, live.playersInSource, live.templateCaptureInFlight));
                 if (!liveBlocking.isEmpty()) {
                     result.complete(new ProbeResult(false, 0,
                             "the runtime went live during verification: " + String.join(", ", liveBlocking)));
                     return;
                 }
-                result.complete(runtimeProbe(server, map, sourceWorld, store, expectedRevision));
+                result.complete(runtimeProbe(server, map, store, expectedRevision));
             } catch (Throwable failure) {
                 result.complete(new ProbeResult(false, 0, describe(failure)));
             }
@@ -1053,8 +1120,8 @@ public final class SourceMapRetirement {
             }
         }
         blocking.addAll(blockingReasons(vanillaDimension, alreadyRetired, new RuntimeStateProbe(
-                runtime.editorCopyActive, runtime.matchRuntimeActive, runtime.publishInFlight,
-                runtime.importing, snapshotInFlight, runtime.playersInSource)));
+                runtime.publishInFlight, runtime.importing, snapshotInFlight,
+                runtime.playersInSource, runtime.templateCaptureInFlight)));
         Job existing = job(server, map);
         boolean alreadyPending = existing != null && existing.state == JobState.PENDING;
         if (existing != null && existing.state != JobState.RETIRED) {
@@ -1065,11 +1132,10 @@ public final class SourceMapRetirement {
         if (pathProblem != null) {
             blocking.add(pathProblem);
         }
-        if (!runtime.sourceLoaded) {
-            // The runtime probe cannot prove independent boot without the source world: copies
-            // are keyed off it. Unverifiable means refused, never assumed safe.
-            blocking.add("source_unloaded: the source dimension is not loaded; independent boot cannot be verified");
-        }
+        // An unloaded or absent source dimension proves nothing against the retirement: template
+        // copies bind pure logical keys, the deletion works on disk paths, and the mechanical
+        // probe boots straight from the archive. Coverage of a missing directory trivially
+        // reports no payload, which the notes record honestly.
         SlimeTemplateStore store = new SlimeTemplateStore(root.resolve("sparkdlc/slime-templates"));
         try {
             if (!store.exists(map.toString())) {
@@ -1148,8 +1214,11 @@ public final class SourceMapRetirement {
             putJob(server, new Job(map, JobState.PENDING, verdict.revision, System.currentTimeMillis(),
                     0, 0, null, List.copyOf(manifest)));
         } catch (IOException error) {
+            // Either the candidates could not be hashed or the job could not be persisted — the
+            // schedule is refused outright. A queued job that a crash would silently lose is not
+            // a queue: callers must see the failure instead of a confident acceptance.
             return new Inspection(map, true, templateEntries, templateBytes, 0, 0,
-                    List.of("manifest_failed: could not hash the deletion candidates: " + error.getMessage()),
+                    List.of("persistence_failed: the retirement job could not be durably recorded: " + error.getMessage()),
                     notes, isRetired(server, map), null, verdict.revision, probe);
         }
         SparkDLC.LOGGER.info("Source retirement of {} scheduled at template revision {} ({} bytes reclaimable in"
@@ -1196,6 +1265,639 @@ public final class SourceMapRetirement {
     }
 
     // =============================================================================================
+    // Source-directory catalog — the honest disk inventory behind the maintenance UI
+    // =============================================================================================
+
+    /** Markers of a dimension directory: any one of them identifies the directory as one. */
+    private static boolean looksLikeDimensionDirectory(Path dir) {
+        for (String channel : SlimeChunkIo.CHANNELS) {
+            if (Files.exists(dir.resolve(channel), LinkOption.NOFOLLOW_LINKS)) {
+                return true;
+            }
+        }
+        return Files.exists(dir.resolve("data"), LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(dir.resolve(RETIRED_MARKER), LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(dir.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private record DiskEntry(Path dir, long bytes, int files, @Nullable String problem) {
+    }
+
+    /**
+     * Pass one of the disk scan: collects every dimension directory of one subtree into
+     * {@code found} keyed by its reconstructed id string. Identification is purely structural —
+     * the payload markers — and never follows symlinks; depth-capped so a hostile tree cannot
+     * spin the worker. Unreadable directories are recorded in {@code unreadable} for pass two.
+     */
+    private static void collectDimensionDirs(Path dir, int depth, String namespace, String idPath,
+                                             Path privateRoot, Map<String, Path> found, Map<String, String> unreadable) {
+        if (depth > 12) {
+            return;
+        }
+        boolean dimensionDir = !idPath.isEmpty() && looksLikeDimensionDirectory(dir) && !dir.startsWith(privateRoot);
+        if (dimensionDir) {
+            found.putIfAbsent(namespace + ":" + idPath, dir);
+        }
+        List<Path> children;
+        try (Stream<Path> stream = Files.list(dir)) {
+            children = stream.filter(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
+                    && !Files.isSymbolicLink(path)).sorted().toList();
+        } catch (IOException error) {
+            if (dimensionDir) {
+                unreadable.put(namespace + ":" + idPath, "unreadable: " + error.getMessage());
+            }
+            return;
+        }
+        for (Path child : children) {
+            String childPath = idPath.isEmpty() ? child.getFileName().toString()
+                    : idPath + "/" + child.getFileName();
+            collectDimensionDirs(child, depth + 1, namespace, childPath, privateRoot, found, unreadable);
+        }
+    }
+
+    /**
+     * Pass two: measures one dimension directory's own bytes — every regular file inside it
+     * except the trees of nested dimension directories, which carry entries of their own. Never
+     * follows symlinks. Returns [bytes, files]; unreadable sizes are undercounted, never invented.
+     */
+    private static long[] measureDimensionDir(Path dir, List<Path> nestedDimensionRoots) {
+        long bytes = 0;
+        long files = 0;
+        try (Stream<Path> stream = Files.walk(dir)) {
+            for (Path path : (Iterable<Path>) stream::iterator) {
+                if (Files.isSymbolicLink(path) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
+                boolean nested = false;
+                for (Path nestedRoot : nestedDimensionRoots) {
+                    if (!nestedRoot.equals(dir) && nestedRoot.startsWith(dir) && path.startsWith(nestedRoot)) {
+                        nested = true;
+                        break;
+                    }
+                }
+                if (nested) {
+                    continue;
+                }
+                try {
+                    bytes += Files.size(path);
+                    files++;
+                } catch (IOException ignored) {
+                    // An unreadable size is undercounted, never invented.
+                }
+            }
+        } catch (IOException ignored) {
+            // Partial measurement is honest measurement: the walk reports what it saw.
+        }
+        return new long[]{bytes, files};
+    }
+
+    /**
+     * The inventory of every source-dimension directory of this save, merged with the registered
+     * map identities and the retirement jobs: registered-but-absent directories show as zero-byte
+     * rows so a missing template or a missing payload stays diagnosable, and unregistered
+     * leftovers show as plain disk rows the UI can group as unattributed. <b>Server thread
+     * only</b> — the registry and world snapshots must be captured consistently; the measurement
+     * itself runs on the retirement worker. Read-only throughout: nothing registers, creates or
+     * deletes anything, symlinks are never followed, and the private slime-runtime instance tree
+     * is excluded — runtime copies are template memory, never source payload.
+     */
+    public static CompletableFuture<List<SourceInfo>> catalog(MinecraftServer server) {
+        if (!server.isOnThread()) {
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("the source catalog must start on the server thread"));
+        }
+        // Server-thread snapshot: registered dimension identities, loaded worlds, job ids.
+        java.util.Set<Identifier> ids = new java.util.TreeSet<>();
+        java.util.Set<Identifier> loaded = new java.util.HashSet<>();
+        for (ServerWorld world : server.getWorlds()) {
+            loaded.add(world.getRegistryKey().getValue());
+        }
+        for (var entry : dev.doctor4t.wathe.config.datapack.MapRegistry.getInstance().getAllMaps()) {
+            ids.add(entry.dimensionId());
+        }
+        for (Job job : jobs(server)) {
+            ids.add(job.map);
+        }
+        Path root = saveRoot(server);
+        Path dimensionsRoot = root.resolve("dimensions");
+        Path privateRoot = NativeSlimeWorld.privateRoot(server);
+        SlimeTemplateStore store = new SlimeTemplateStore(root.resolve("sparkdlc/slime-templates"));
+        CompletableFuture<List<SourceInfo>> result = new CompletableFuture<>();
+        worker().execute(() -> {
+            try {
+                Map<String, DiskEntry> disk = new java.util.TreeMap<>();
+                if (Files.isDirectory(dimensionsRoot, LinkOption.NOFOLLOW_LINKS)) {
+                    Map<String, Path> found = new java.util.TreeMap<>();
+                    Map<String, String> unreadable = new java.util.TreeMap<>();
+                    List<Path> namespaces;
+                    try (Stream<Path> stream = Files.list(dimensionsRoot)) {
+                        namespaces = stream.filter(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
+                                && !Files.isSymbolicLink(path)).sorted().toList();
+                    }
+                    for (Path namespaceDir : namespaces) {
+                        String namespace = namespaceDir.getFileName().toString();
+                        List<Path> firstLevel;
+                        try (Stream<Path> stream = Files.list(namespaceDir)) {
+                            firstLevel = stream.filter(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
+                                    && !Files.isSymbolicLink(path)).sorted().toList();
+                        }
+                        for (Path first : firstLevel) {
+                            collectDimensionDirs(first, 1, namespace, first.getFileName().toString(),
+                                    privateRoot, found, unreadable);
+                        }
+                    }
+                    List<Path> allDirs = List.copyOf(found.values());
+                    for (Map.Entry<String, Path> entry : found.entrySet()) {
+                        long[] measured = measureDimensionDir(entry.getValue(), allDirs);
+                        disk.put(entry.getKey(), new DiskEntry(entry.getValue(), measured[0], (int) measured[1],
+                                unreadable.get(entry.getKey())));
+                    }
+                }
+                for (String diskId : disk.keySet()) {
+                    Identifier parsed = Identifier.tryParse(diskId);
+                    if (parsed != null) {
+                        ids.add(parsed);
+                    }
+                }
+                List<SourceInfo> rows = new ArrayList<>();
+                for (Identifier id : ids) {
+                    if (isVanillaDimension(id)) {
+                        continue;
+                    }
+                    DiskEntry diskEntry = disk.get(id.toString());
+                    boolean retired = isRetired(server, id);
+                    boolean hasTemplate;
+                    try {
+                        hasTemplate = store.exists(id.toString());
+                    } catch (IOException error) {
+                        hasTemplate = false;
+                    }
+                    rows.add(new SourceInfo(id,
+                            diskEntry == null ? 0 : diskEntry.bytes,
+                            diskEntry == null ? 0 : diskEntry.files,
+                            retired, hasTemplate, loaded.contains(id),
+                            diskEntry == null ? null : diskEntry.problem));
+                }
+                result.complete(List.copyOf(rows));
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        return result;
+    }
+
+    // =============================================================================================
+    // Online immediate retirement — same verification, then live execution instead of scheduling
+    // =============================================================================================
+
+    /**
+     * Whether vanilla's startup world creation must skip this dimension entirely. A dimension is
+     * skipped in exactly two cases: its payload is retired — durable job or marker, both readable
+     * before any world exists — or a published slime template already carries the whole map, in
+     * which case the source world is legacy by design: matches and editors boot template copies
+     * on demand, and leaving the original dimension loaded would only pay its memory and IO for
+     * nothing. Vanilla dimensions never skip. A template-less, unretired dimension still boots —
+     * it may be awaiting its first capture or be unrelated to the map workflow entirely.
+     * Invoked from the startup world-creation mixin on the entry-set seam, before any world
+     * object of the dimension exists; read-only and cheap enough for startup.
+     */
+    public static boolean skipSourceWorldCreation(MinecraftServer server, Identifier map) {
+        if (isVanillaDimension(map)) {
+            return false;
+        }
+        if (isRetired(server, map)) {
+            return true;
+        }
+        try {
+            return new SlimeTemplateStore(saveRoot(server).resolve("sparkdlc/slime-templates")).exists(map.toString());
+        } catch (IOException error) {
+            // An unreadable store must never silently keep a legacy world alive, nor kill it:
+            // abstain — the dimension boots as it always did and the next startup re-evaluates.
+            return false;
+        }
+    }
+
+    /**
+     * Retires one source payload immediately, while the server keeps running. <b>Server thread
+     * only.</b> The confirmation must be the exact string form of the map id. The flow reuses the
+     * full verification pipeline of {@link #inspect} — template hashes, coverage, the live-runtime
+     * checks and the independent-boot probe — and then executes in ordered stages:
+     *
+     * <ol>
+     *   <li>Back on the server thread the live-runtime checks repeat; a player inside the source,
+     *   a publish, an import or a capture that appeared during verification refuses the execution
+     *   unchanged. Match and editing copies never refuse anything: they read template memory
+     *   exclusively and provably survive the deletion. Only then does the per-map maintenance
+     *   lock engage, which closes the last race for the operations that still touch the source —
+     *   captures and same-map import executions defer while it is held.</li>
+     *   <li>The source world is saved ({@code flush=true}) and closed, removing every open region
+     *   file handle. A failure here keeps the world exactly as it was and aborts.</li>
+     *   <li>On the worker, the stable post-close disk state is verified once more — the live
+     *   template revision must still equal the probed one — and the final manifest is hashed and
+     *   durably persisted as a PENDING job before the first file is deleted. A crash anywhere in
+     *   the deletion therefore resumes at the next safe point with the complete evidence.</li>
+     *   <li>Verified files delete one by one, empty payload directories are reclaimed and the
+     *   retired marker lands last. Unknown files, uncovered chunks and foreign content stay.</li>
+     *   <li>The source dimension simply stops existing: nothing is recreated, by design. Matches
+     *   and editors keep reading the published template throughout — object identity included —
+     *   and any future copy boots from the template alone.</li>
+     * </ol>
+     *
+     * The future completes once the deletion and the bookkeeping settle. {@code alreadyRetired=true}
+     * with no blocking and no failure means the payload is durably retired. For a fresh execution
+     * the counts are the true reclamation of this run; an idempotent retry of an already-retired
+     * source always reports zero — the original reclamation belongs to the run that performed it,
+     * and echoing those bytes here would double-count them in the maintenance summary. Pre-deletion
+     * failures leave the payload untouched; partial deletion records the true counts, keeps capture
+     * forbidden and stays retryable — either through another {@code retireNow} call or, failing
+     * everything, the safe points.
+     */
+    public static CompletableFuture<Inspection> retireNow(MinecraftServer server, Identifier map,
+                                                          @Nullable String confirmation) {
+        if (!map.toString().equals(confirmation)) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException(
+                    "retirement requires the exact map id as confirmation"));
+        }
+        if (!server.isOnThread()) {
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("retirement must start on the server thread"));
+        }
+        if (maintenanceActive(server, map)) {
+            return CompletableFuture.failedFuture(new IllegalStateException(
+                    "a retirement of " + map + " is already in flight"));
+        }
+        // Already retired: idempotent success without touching anything — a retry after a
+        // disconnect or a timeout must settle, not loop. The counts are honestly zero for this
+        // run: the original reclamation belongs to the job that performed it, and re-reporting
+        // those bytes as freshly reclaimed would double-count them in the maintenance summary.
+        // The map needs nothing else: matches and editors live on the template, and the logical
+        // source world is never recreated by design.
+        if (isRetired(server, map)) {
+            Job done = job(server, map);
+            String revision = done == null ? null : done.revision;
+            // Settle whatever placeholder residue remains — the pre-redesign generation left a
+            // recreated world behind, and even the clean path keeps the crash-protection marker
+            // until this moment. Zero counts stay honest: settling is housekeeping, never a
+            // reclamation of this request. It is a no-op unless the durable job record and the
+            // pinned template both verify.
+            if (revision != null) {
+                try {
+                    settleRetiredPlaceholder(server, map, worldDirOf(server, map), revision);
+                } catch (Throwable settleFailure) {
+                    SparkDLC.LOGGER.warn("The placeholder settlement of {} failed; the boot safe points retry it",
+                            map, settleFailure);
+                }
+            }
+            return CompletableFuture.completedFuture(new Inspection(map, true, 0, 0, 0, 0,
+                    List.of(), List.of("already_retired: the source payload was retired earlier;"
+                    + " nothing was deleted by this request"), true, null, revision, null));
+        }
+        CompletableFuture<Inspection> result = new CompletableFuture<>();
+        verifyPipeline(server, map, false).whenComplete((inspection, failure) -> {
+            if (failure != null) {
+                result.completeExceptionally(failure);
+                return;
+            }
+            if (inspection == null) {
+                result.completeExceptionally(new IllegalStateException("the retirement verification produced no verdict"));
+                return;
+            }
+            if (!inspection.blocking().isEmpty() || inspection.failure() != null || !inspection.templateVerified()
+                    || inspection.revision() == null) {
+                // Verification refused or failed: nothing executes, nothing is locked.
+                result.complete(inspection);
+                return;
+            }
+            executeOnlineRetirement(server, map, inspection, result);
+        });
+        return result;
+    }
+
+    /** Copies one inspection with fresh blocking/failure/notes content and counts. */
+    private static Inspection reworded(Inspection base, List<String> blocking, List<String> notes,
+                                       int deletableFiles, long deletableBytes, boolean alreadyRetired,
+                                       @Nullable String failure) {
+        return new Inspection(base.map(), base.templateVerified(), base.templateEntries(), base.templateBytes(),
+                deletableFiles, deletableBytes, blocking, notes, alreadyRetired, failure, base.revision(), base.probe());
+    }
+
+    /**
+     * Stage one of the execution: the server-thread re-qualification, the maintenance lock and
+     * the save/close of the source world. Everything from here on carries the lock — every exit
+     * path must pass through {@link #finishOnlineRetirement} or release it explicitly.
+     */
+    private static void executeOnlineRetirement(MinecraftServer server, Identifier map,
+                                                Inspection preflight, CompletableFuture<Inspection> result) {
+        server.execute(() -> {
+            Path worldDir = worldDirOf(server, map);
+            Path root = saveRoot(server);
+            RegistryKey<World> key = RegistryKey.of(RegistryKeys.WORLD, map);
+            // The strict re-check: anything that went live during verification refuses the
+            // execution exactly as it would have refused the inspection itself. The source world
+            // being absent is not a refusal — it is one less thing to close.
+            ServerWorld sourceWorld = server.getWorld(key);
+            List<String> blocking = new ArrayList<>();
+            RuntimeState live = runtimeState(server, map);
+            blocking.addAll(blockingReasons(false, isRetired(server, map), new RuntimeStateProbe(
+                    live.publishInFlight, live.importing, false, live.playersInSource, live.templateCaptureInFlight)));
+            boolean snapshotInFlight;
+            SlimeChunkIo.SnapshotLock snapshotProbe = null;
+            try {
+                snapshotProbe = SlimeChunkIo.lockSource(worldDir);
+                snapshotInFlight = false;
+            } catch (IOException locked) {
+                snapshotInFlight = true;
+            } finally {
+                if (snapshotProbe != null) {
+                    snapshotProbe.close();
+                }
+            }
+            if (snapshotInFlight) {
+                blocking.add("snapshot_in_flight: a template capture is reading the source right now");
+            }
+            String pathProblem = checkPathContainment(root, worldDir, map);
+            if (pathProblem != null) {
+                blocking.add(pathProblem);
+            }
+            if (!blocking.isEmpty()) {
+                result.complete(reworded(preflight, blocking, preflight.notes(),
+                        0, 0, false, null));
+                return;
+            }
+            // Atomic check-and-take: a second retireNow on this server refuses instead of
+            // overwriting the in-flight lock and running a duplicate execution. An entry tagged
+            // with a different (stopped) server is stale — deletion itself is idempotent and
+            // manifest-verified, so replacing it cannot lose data.
+            boolean locked;
+            synchronized (REGISTRY_LOCK) {
+                MinecraftServer holder = MAINTENANCE.get(map);
+                if (holder == server) {
+                    locked = false;
+                } else {
+                    if (holder != null) {
+                        SparkDLC.LOGGER.warn("Replacing the stale retirement maintenance lock of {} left by a previous server", map);
+                    }
+                    MAINTENANCE.put(map, server);
+                    locked = true;
+                }
+            }
+            if (!locked) {
+                result.complete(reworded(preflight,
+                        List.of("retirement_in_flight: another retirement of this source is already executing"),
+                        preflight.notes(), 0, 0, false, null));
+                return;
+            }
+            // Inside the lock: save and close the source world when one is loaded, so every
+            // region file handle is gone before hashing. Nothing is ever recreated — the
+            // dimension simply stops existing as a world object. Matches and editors are
+            // template copies keyed by identity alone; they keep ticking untouched throughout.
+            try {
+                if (sourceWorld != null) {
+                    CloseOutcome close = saveAndCloseSourceWorld(server, key, sourceWorld);
+                    if (close.failure != null) {
+                        // Nothing was deleted yet. A save-stage failure left the live world
+                        // untouched — it simply keeps running. A close-stage failure leaves the
+                        // object indeterminate but offline: it is already out of the world map,
+                        // its handles are closed or broken, and recreating it is exactly what
+                        // this design abolished — the failure is reported honestly and the
+                        // dimension stays absent until the administrator reloads it.
+                        List<String> notes = new ArrayList<>(preflight.notes());
+                        notes.add(close.worldRemoved
+                                ? "world_closed_dirty: the close reported errors before any deletion;"
+                                + " the dimension stays unloaded and the payload on disk is untouched"
+                                : "world_kept: the final save failed before the close began;"
+                                + " the live source world is untouched and keeps running");
+                        synchronized (REGISTRY_LOCK) {
+                            MAINTENANCE.remove(map, server);
+                        }
+                        result.complete(reworded(preflight, List.of(), notes, 0, 0, false,
+                                "source world could not be saved and closed: " + close.failure));
+                        return;
+                    }
+                }
+                worker().execute(() -> {
+                    try {
+                        deleteAndPersistOnline(server, map, preflight, worldDir, result);
+                    } catch (Throwable workerFailure) {
+                        // The deletion stage is written to capture every IOException, but a
+                        // runtime failure must never strand the lock or the future: funnel into
+                        // the same terminal stage with an honest failure. Whether any byte was
+                        // deleted is unknown here; the persisted job already forbids capture.
+                        SparkDLC.LOGGER.error("Online retirement of {} crashed inside the deletion pipeline",
+                                map, workerFailure);
+                        finishOnlineRetirement(server, map, preflight, null, null,
+                                "retirement pipeline crashed: " + describe(workerFailure), result);
+                    }
+                });
+            } catch (Throwable stageFailure) {
+                List<String> notes = new ArrayList<>(preflight.notes());
+                notes.add("world_not_closed: the retirement aborted exceptionally before deletion;"
+                        + " nothing was deleted and the payload on disk is untouched");
+                synchronized (REGISTRY_LOCK) {
+                    MAINTENANCE.remove(map, server);
+                }
+                SparkDLC.LOGGER.error("Online retirement of {} aborted exceptionally before the deletion pipeline started",
+                        map, stageFailure);
+                result.complete(reworded(preflight, List.of(), notes, 0, 0, false,
+                        "retirement execution aborted: " + describe(stageFailure)));
+            }
+        });
+    }
+
+    /** How far the save-and-close of a source world got: failure text plus whether the world left the server map. */
+    private record CloseOutcome(@Nullable String failure, boolean worldRemoved) {
+    }
+
+    /**
+     * Saves (flush) and closes one loaded source world, firing the unload event and removing it
+     * from the server's world map — the same teardown {@link NativeSlimeWorld#close} performs,
+     * minus the runtime-instance bookkeeping a plain source world never had. A save failure
+     * returns with {@code worldRemoved=false} before anything closed; a close-stage failure
+     * means the object is indeterminate but out of the world map — the dimension stays absent,
+     * because nothing in this design ever recreates it. Server thread only.
+     */
+    private static CloseOutcome saveAndCloseSourceWorld(MinecraftServer server, RegistryKey<World> key,
+                                                        ServerWorld sourceWorld) {
+        try {
+            sourceWorld.save(null, true, false);
+        } catch (Throwable failure) {
+            return new CloseOutcome("the final save failed: " + describe(failure), false);
+        }
+        Throwable closeFailure = null;
+        try (var ignored = SlimeWorldContext.enter(sourceWorld)) {
+            net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents.UNLOAD.invoker().onWorldUnload(server, sourceWorld);
+        } catch (Throwable listenerFailure) {
+            closeFailure = listenerFailure;
+        }
+        ((SlimeServerAccessor) server).sparkdlc$getWorlds().remove(key, sourceWorld);
+        try (var ignored = SlimeWorldContext.enter(sourceWorld)) {
+            sourceWorld.close();
+        } catch (Throwable failure) {
+            if (closeFailure == null) {
+                closeFailure = failure;
+            } else {
+                closeFailure.addSuppressed(failure);
+            }
+        }
+        return new CloseOutcome(closeFailure == null ? null : "the world close reported: " + describe(closeFailure), true);
+    }
+
+    /**
+     * The worker half of the online execution: re-verify revision, coverage, symlinks and paths
+     * over the stable post-close disk state, hash the final manifest, persist the PENDING job
+     * durably and only then delete. Every outcome — success, refusal, failure — funnels into
+     * {@link #finishOnlineRetirement} back on the server thread.
+     */
+    private static void deleteAndPersistOnline(MinecraftServer server, Identifier map, Inspection preflight,
+                                               Path worldDir,
+                                               CompletableFuture<Inspection> result) {
+        String failure = null;
+        Plan plan = null;
+        String revision = preflight.revision();
+        try {
+            SlimeTemplateStore store = new SlimeTemplateStore(saveRoot(server).resolve("sparkdlc/slime-templates"));
+            try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
+                if (!revision.equals(archive.revision())) {
+                    failure = "template_republished: the template changed during retirement ("
+                            + revision + " verified, now " + archive.revision() + "); re-inspect and retry";
+                } else {
+                    plan = verifyAndPlan(worldDir, archive, map.toString());
+                }
+            }
+        } catch (IOException error) {
+            failure = "post-close verification failed: " + (error.getMessage() == null
+                    ? error.getClass().getSimpleName() : error.getMessage());
+        }
+        Job pending = null;
+        if (failure == null && plan != null) {
+            if (!plan.symlinks.isEmpty()) {
+                failure = "symlink: refusing redirected world data at " + relativize(worldDir, plan.symlinks.get(0));
+            } else {
+                String pathProblem = checkPathContainment(saveRoot(server), worldDir, map);
+                if (pathProblem != null) {
+                    failure = pathProblem;
+                }
+            }
+            if (failure == null) {
+                try {
+                    List<ManifestEntry> manifest = manifestOf(worldDir, plan);
+                    // Durably pinned BEFORE the first byte disappears: a crash mid-deletion
+                    // resumes at the next safe point with this exact evidence. A persistence
+                    // failure aborts the execution before anything is deleted.
+                    pending = new Job(map, JobState.PENDING, revision, System.currentTimeMillis(),
+                            0, 0, null, List.copyOf(manifest));
+                    putJob(server, pending);
+                    // The same content-drift protection the safe points carry: hashing the
+                    // candidates and deleting them are two separate passes, and a rewrite in
+                    // between — same size or not — refuses the execution outright.
+                    String drift = verifyManifest(worldDir, manifest);
+                    if (drift != null) {
+                        failure = "content drift detected after the final manifest: " + drift;
+                    }
+                } catch (IOException error) {
+                    failure = "persistence_failed: the retirement job could not be durably recorded: " + error.getMessage();
+                    pending = null;
+                }
+            }
+        }
+        DeletionOutcome outcome = null;
+        if (failure == null && plan != null && pending != null) {
+            outcome = executePlannedDeletion(worldDir, plan, pending);
+            if (outcome.failure == null) {
+                try {
+                    putJob(server, new Job(map, JobState.RETIRED, revision, pending.scheduledAt,
+                            outcome.deletedFiles, outcome.deletedBytes, null, pending.manifest));
+                    // The tombstone is durable now: the crash-protection marker and any
+                    // placeholder residue are implementation state with no remaining purpose.
+                    settleRetiredPlaceholder(server, map, worldDir, revision);
+                } catch (IOException persistError) {
+                    // The deletion is real and the durable marker exists: isRetired reads true
+                    // through the file even if this row never landed. Report honestly — the next
+                    // boot re-executes the persisted PENDING job idempotently and rewrites it.
+                    failure = "persistence_failed: the payload is retired but the completion record would not persist: "
+                            + persistError.getMessage();
+                }
+            } else {
+                try {
+                    putJob(server, new Job(map, JobState.FAILED, revision, pending.scheduledAt,
+                            outcome.deletedFiles, outcome.deletedBytes, outcome.failure, pending.manifest));
+                } catch (IOException persistError) {
+                    SparkDLC.LOGGER.error("The partial retirement of {} failed to persist its failure record",
+                            map, persistError);
+                }
+            }
+        }
+        finishOnlineRetirement(server, map, preflight, plan, outcome, failure, result);
+    }
+
+    /**
+     * The terminal stage, back on the server thread: the maintenance lock releases and the
+     * future completes with honest counts. Nothing is recreated — the logical source world is
+     * gone by design and stays gone across restarts. Matches and editors never noticed: their
+     * copies are template-keyed worlds of their own. This is the only path that ever completes
+     * an execution after the lock was taken.
+     */
+    private static void finishOnlineRetirement(MinecraftServer server, Identifier map, Inspection preflight,
+                                               @Nullable Plan plan,
+                                               @Nullable DeletionOutcome outcome, @Nullable String failure,
+                                               CompletableFuture<Inspection> result) {
+        server.execute(() -> {
+            try {
+                boolean stopping = server.isStopping() || server.isStopped();
+                List<String> notes = new ArrayList<>(preflight.notes());
+                if (stopping) {
+                    notes.add("server_stopping: the shutdown raced the retirement's completion;"
+                            + " the persisted job and the safe points settle the payload state");
+                }
+                int deletedFiles = outcome == null ? 0 : outcome.deletedFiles;
+                long deletedBytes = outcome == null ? 0 : outcome.deletedBytes;
+                String finalFailure = failure;
+                List<String> blocking = List.of();
+                boolean retiredNow = false;
+                if (failure == null && outcome != null && outcome.failure == null) {
+                    // Success: the payload is durably retired. Counts are the true reclamation.
+                    if (outcome.reclaimedDirs > 0) {
+                        notes.add("reclaimed_dirs: " + outcome.reclaimedDirs + " emptied payload "
+                                + "directories removed; kept content stays in place");
+                    }
+                    if (plan != null && !plan.kept.isEmpty()) {
+                        notes.add("kept_files: " + plan.kept.size() + " file(s) deliberately stay behind"
+                                + " (uncovered or unmapped content); see the inspection notes");
+                    }
+                    notes.add("retired_online: payload deleted with the source world saved, closed and retired;"
+                            + " the logical dimension stays unloaded — matches and editors run on the template");
+                    retiredNow = true;
+                } else if (outcome != null && outcome.failure != null) {
+                    // Partial deletion: true counts, capture stays forbidden (the FAILED job),
+                    // every undeleted original file survives. Retryable.
+                    finalFailure = "partial deletion: " + outcome.failure
+                            + " — the remaining payload is preserved, capture stays forbidden and the retirement can be retried";
+                    retiredNow = false;
+                } else if (failure != null && outcome == null) {
+                    // Pre-deletion abort — or a pipeline crash whose deletion progress is unknown.
+                    // The persisted job already forbids capture either way; the safe points settle
+                    // the payload, and nothing about the dimension's absence needs recovery.
+                    notes.add(failure.startsWith("retirement pipeline crashed")
+                            ? "retirement_crashed: the pipeline faulted; the persisted job keeps capture"
+                            + " forbidden and the safe points settle the payload"
+                            : "retirement_aborted: the execution aborted before any deletion;"
+                            + " every original file is preserved");
+                    retiredNow = false;
+                } else if (failure != null) {
+                    // Deletion succeeded but the completion record would not persist; the durable
+                    // marker still carries the truth, so the source reads as retired.
+                    retiredNow = outcome != null && outcome.failure == null;
+                }
+                result.complete(reworded(preflight, blocking, notes, deletedFiles, deletedBytes, retiredNow, finalFailure));
+            } finally {
+                synchronized (REGISTRY_LOCK) {
+                    MAINTENANCE.remove(map, server);
+                }
+            }
+        });
+    }
+
+    // =============================================================================================
     // Execution — safe points only, never while the server ticks
     // =============================================================================================
 
@@ -1223,11 +1925,37 @@ public final class SourceMapRetirement {
     private static void executePending(MinecraftServer server, String safePoint) {
         ensureLoaded(server);
         List<Job> pending;
+        List<Job> retired;
         synchronized (REGISTRY_LOCK) {
             pending = JOBS.values().stream().filter(job -> job.state == JobState.PENDING).toList();
+            retired = JOBS.values().stream().filter(job -> job.state == JobState.RETIRED).toList();
         }
         for (Job job : pending) {
+            // An online retirement of this source already owns its execution: the maintenance
+            // lock means its worker may be deleting right now. The safe point must never race it
+            // — the job is durably persisted either way, so skipping it here only means the next
+            // safe point settles whatever the online pass leaves behind.
+            if (maintenanceActive(server, job.map)) {
+                SparkDLC.LOGGER.info("Skipping the pending retirement of {} at the {} safe point:"
+                        + " an online execution already owns it", job.map, safePoint);
+                continue;
+            }
             executeJob(server, job, safePoint);
+        }
+        // Already-retired jobs — including the pre-redesign generation whose placeholder was an
+        // actual recreated world — get their residue settled at every safe point too: the
+        // durability premise is their own persisted row, and the pass is a no-op wherever the
+        // template or the evidence is missing, so the unowned legacy directories are never touched.
+        for (Job job : retired) {
+            if (maintenanceActive(server, job.map)) {
+                continue;
+            }
+            try {
+                settleRetiredPlaceholder(server, job.map, worldDirOf(server, job.map), job.revision);
+            } catch (Throwable failure) {
+                SparkDLC.LOGGER.warn("The placeholder settlement of {} failed at the {} safe point; it retries",
+                        job.map, safePoint, failure);
+            }
         }
     }
 
@@ -1287,21 +2015,37 @@ public final class SourceMapRetirement {
             failJob(server, job, outcome.failure);
             return;
         }
-        putJob(server, new Job(map, JobState.RETIRED, job.revision, job.scheduledAt,
-                outcome.deletedFiles, outcome.deletedBytes, null, job.manifest));
+        try {
+            putJob(server, new Job(map, JobState.RETIRED, job.revision, job.scheduledAt,
+                    outcome.deletedFiles, outcome.deletedBytes, null, job.manifest));
+            // The tombstone is durable now: settle the placeholder residue the deletion
+            // (or a pre-redesign recreation) left behind.
+            settleRetiredPlaceholder(server, map, worldDir, job.revision);
+        } catch (IOException error) {
+            // The payload is gone and the durable marker file is written, so isRetired still
+            // reports the truth; the persisted registry row retries on the next boot.
+            SparkDLC.LOGGER.error("Retired the source payload of {} but could not persist the retired record;"
+                    + " the durable marker carries the truth and the job retries at boot", map, error);
+        }
         SparkDLC.LOGGER.info("Retired the source payload of {} at the {} safe point: {} files, {} bytes reclaimed;"
                 + " the template remains the only terrain copy", map, safePoint, outcome.deletedFiles, outcome.deletedBytes);
     }
 
     private static void failJob(MinecraftServer server, Job job, String failure) {
-        putJob(server, new Job(job.map, JobState.FAILED, job.revision, job.scheduledAt,
-                job.deletedFiles, job.deletedBytes, failure, job.manifest));
+        try {
+            putJob(server, new Job(job.map, JobState.FAILED, job.revision, job.scheduledAt,
+                    job.deletedFiles, job.deletedBytes, failure, job.manifest));
+        } catch (IOException error) {
+            SparkDLC.LOGGER.error("Source retirement of {} failed ({}) and even the failure record would not persist;"
+                    + " the in-memory failure state still protects the source for this session",
+                    job.map, failure, error);
+        }
         SparkDLC.LOGGER.error("Source retirement of {} failed: {}. The original files are preserved",
                 job.map, failure);
     }
 
     /** The server-independent outcome of one deletion pass. */
-    record DeletionOutcome(int deletedFiles, long deletedBytes, @Nullable String failure) {
+    record DeletionOutcome(int deletedFiles, long deletedBytes, int reclaimedDirs, @Nullable String failure) {
     }
 
     /**
@@ -1316,25 +2060,71 @@ public final class SourceMapRetirement {
         List<String> errors = new ArrayList<>();
         for (DeletableFile file : plan.deletable) {
             try {
-                Files.deleteIfExists(file.path);
-                deletedFiles++;
-                deletedBytes += file.bytes;
+                // Only a file that actually disappeared counts: an already-deleted candidate of
+                // an interrupted earlier pass is a no-op, not a reclamation.
+                if (Files.deleteIfExists(file.path)) {
+                    deletedFiles++;
+                    deletedBytes += file.bytes;
+                }
             } catch (IOException error) {
                 errors.add(file.path.getFileName() + ": " + error.getMessage());
             }
         }
         if (!errors.isEmpty()) {
-            return new DeletionOutcome(deletedFiles, deletedBytes,
+            return new DeletionOutcome(deletedFiles, deletedBytes, 0,
                     deletedFiles + " file(s) deleted but " + errors.size() + " could not be: " + errors.get(0)
                             + (errors.size() > 1 ? " (+" + (errors.size() - 1) + " more)" : ""));
         }
+        int reclaimedDirs = reclaimEmptyPayloadDirectories(worldDir);
         try {
             writeRetiredMarker(worldDir, job);
         } catch (IOException error) {
-            return new DeletionOutcome(deletedFiles, deletedBytes,
+            return new DeletionOutcome(deletedFiles, deletedBytes, reclaimedDirs,
                     "payload deleted but the retired marker could not be written: " + error.getMessage());
         }
-        return new DeletionOutcome(deletedFiles, deletedBytes, null);
+        return new DeletionOutcome(deletedFiles, deletedBytes, reclaimedDirs, null);
+    }
+
+    /**
+     * Removes the now-empty native payload directories ({@code region}, {@code entities},
+     * {@code poi} and {@code data} bottom-up). Only directories with nothing left inside go
+     * away: any kept file — unknown content, uncovered chunks, foreign data — keeps its whole
+     * parent chain, and the dimension directory itself always survives for the marker and the
+     * empty logical world. A reclaim failure is housekeeping noise, never a retirement failure.
+     */
+    static int reclaimEmptyPayloadDirectories(Path worldDir) {
+        int reclaimed = 0;
+        List<Path> candidates = new ArrayList<>();
+        for (String channel : SlimeChunkIo.CHANNELS) {
+            candidates.add(worldDir.resolve(channel));
+        }
+        Path dataDir = worldDir.resolve("data");
+        if (Files.isDirectory(dataDir, LinkOption.NOFOLLOW_LINKS)) {
+            List<Path> dataTree;
+            try (Stream<Path> stream = Files.walk(dataDir)) {
+                dataTree = stream.filter(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
+                        && !Files.isSymbolicLink(path))
+                        .sorted(java.util.Comparator.comparingInt(Path::getNameCount).reversed()).toList();
+            } catch (IOException error) {
+                SparkDLC.LOGGER.warn("Could not enumerate {} for empty-directory reclamation", dataDir, error);
+                dataTree = List.of();
+            }
+            candidates.addAll(0, dataTree); // deepest first, ahead of the channel roots
+        }
+        for (Path directory : candidates) {
+            if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(directory)) {
+                continue;
+            }
+            try {
+                Files.delete(directory);
+                reclaimed++;
+            } catch (java.nio.file.DirectoryNotEmptyException stillUsed) {
+                // Kept content lives here — exactly what must survive.
+            } catch (IOException error) {
+                SparkDLC.LOGGER.warn("Could not reclaim the empty payload directory {}", directory, error);
+            }
+        }
+        return reclaimed;
     }
 
     private static void writeRetiredMarker(Path worldDir, Job job) throws IOException {
@@ -1351,12 +2141,152 @@ public final class SourceMapRetirement {
         }
     }
 
+    /** The outcome of one placeholder settlement pass, for honest reporting. */
+    record SettleOutcome(int removedFiles, int removedDirs, int keptUnknown) {
+    }
+
+    /**
+     * Files this implementation provably generated inside a retired dimension directory. The two
+     * markers are ours by name alone. The rest is vanilla scaffolding: only files written
+     * <b>after</b> the retired marker (strictly, not before it) can be placeholder noise —
+     * before the redesign an empty world was recreated on top of the fresh deletion and its
+     * first save stamped these files over the post-deletion state. Anything older is original
+     * pre-retirement content the coverage scan deliberately kept, and anything outside this set
+     * is unowned data: both stay behind untouched and are counted as kept.
+     */
+    private static final Set<String> PLACEHOLDER_SCAFFOLDING = Set.of(
+            "data/raids.dat", "data/cardinal_world_components.dat");
+
+    /**
+     * Controlled settlement of one retired source's placeholder residue. Runs only when every
+     * reliability premise holds: the durable RETIRED job record exists (the tombstone — the
+     * marker file may go only because the registry now carries the truth), and the published
+     * template still opens at the pinned revision. Then it deletes exactly what this
+     * implementation generated — the retired and materialized markers unconditionally,
+     * vanilla scaffolding written after the deletion finished — reclaims empty directories
+     * bottom-up and finally the dimension root itself when nothing is left. Unknown, uncovered
+     * or pre-deletion files are preserved and counted. Anything less reliable than these
+     * premises — a missing template, an unreadable registry — makes the whole pass a no-op:
+     * the placeholder is the last evidence of the source and must never vanish silently.
+     */
+    static SettleOutcome settleRetiredPlaceholder(MinecraftServer server, Identifier map, Path worldDir,
+                                                  String revision) {
+        // The online worker owns a source already closed on the server thread. Other entry
+        // points run on that thread and still check for a loaded world before housekeeping.
+        boolean onlineOwner = maintenanceActive(server, map);
+        if (isVanillaDimension(map) || checkPathContainment(saveRoot(server), worldDir, map) != null
+                || !onlineOwner && server.getWorld(RegistryKey.of(RegistryKeys.WORLD, map)) != null
+                && !server.isStopping() && !server.isStopped()) return new SettleOutcome(0, 0, 0);
+        try {
+            Path root = saveRoot(server).toAbsolutePath().normalize();
+            for (Path path = worldDir.toAbsolutePath().normalize(); path.startsWith(root); path = path.getParent()) {
+                if (Files.isSymbolicLink(path)) return new SettleOutcome(0, 0, 0);
+                if (path.equals(root)) break;
+            }
+            if (Files.exists(worldDir, LinkOption.NOFOLLOW_LINKS)
+                    && !worldDir.toRealPath().startsWith(root.toRealPath().resolve("dimensions").resolve(map.getNamespace())))
+                return new SettleOutcome(0, 0, 0);
+            NbtCompound disk = NbtIo.readCompressed(registryPath(server), NbtSizeTracker.ofUnlimitedBytes());
+            if (disk == null || decodeRegistryNbt(disk).stream().noneMatch(saved -> saved.map.equals(map)
+                    && saved.state == JobState.RETIRED && saved.revision.equals(revision)))
+                return new SettleOutcome(0, 0, 0);
+        } catch (IOException invalidEvidence) { return new SettleOutcome(0, 0, 0); }
+        Path marker = worldDir.resolve(RETIRED_MARKER);
+        if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
+            return new SettleOutcome(0, 0, 0);
+        }
+        if (!templateMatchesRevision(server, map, revision)) {
+            return new SettleOutcome(0, 0, 0);
+        }
+        long markerMillis;
+        try {
+            markerMillis = Files.getLastModifiedTime(marker, LinkOption.NOFOLLOW_LINKS).toMillis();
+        } catch (IOException error) {
+            return new SettleOutcome(0, 0, 0);
+        }
+        List<Path> files;
+        try (Stream<Path> stream = Files.walk(worldDir)) {
+            files = stream.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
+                    && !Files.isSymbolicLink(path)).toList();
+        } catch (IOException error) {
+            SparkDLC.LOGGER.warn("Could not scan the retired placeholder of {} for settlement", map, error);
+            return new SettleOutcome(0, 0, 0);
+        }
+        int removedFiles = 0;
+        int keptUnknown = 0;
+        // Deepest files first is irrelevant for deletion order but the marker must go last among
+        // the removals: while it exists, a crash mid-settlement still reads as retired through it.
+        List<Path> ordered = new ArrayList<>(files);
+        ordered.remove(marker);
+        ordered.add(marker);
+        for (Path file : ordered) {
+            String relative = relativize(worldDir, file);
+            boolean implementationOwned = file.equals(marker)
+                    || relative.equals(SlimeImportLayout.MATERIALIZED_MARKER);
+            if (!implementationOwned && PLACEHOLDER_SCAFFOLDING.contains(relative)) {
+                try {
+                    implementationOwned = Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS).toMillis() >= markerMillis;
+                } catch (IOException error) {
+                    implementationOwned = false;
+                }
+            }
+            if (!implementationOwned) {
+                keptUnknown++;
+                continue;
+            }
+            try {
+                if (Files.deleteIfExists(file)) {
+                    removedFiles++;
+                }
+            } catch (IOException error) {
+                keptUnknown++;
+                SparkDLC.LOGGER.warn("Could not remove the placeholder file {} of {}", relativize(worldDir, file), map, error);
+            }
+        }
+        int removedDirs = reclaimEmptyPayloadDirectories(worldDir);
+        // The dimension root itself goes when nothing — known or unknown — remains inside it.
+        // Any kept file holds the whole chain in place, so this can never eat unowned data.
+        try {
+            if (Files.deleteIfExists(worldDir)) {
+                removedDirs++;
+            }
+        } catch (java.nio.file.DirectoryNotEmptyException stillUsed) {
+            // Kept content lives here — exactly what must survive.
+        } catch (IOException error) {
+            SparkDLC.LOGGER.warn("Could not remove the emptied dimension directory of {}", map, error);
+        }
+        if (removedFiles > 0 || removedDirs > 0) {
+            SparkDLC.LOGGER.info("Settled the retired placeholder of {}: {} implementation file(s) and {} empty"
+                    + " directorie(s) removed, {} unowned file(s) preserved", map, removedFiles, removedDirs, keptUnknown);
+        }
+        return new SettleOutcome(removedFiles, removedDirs, keptUnknown);
+    }
+
+    /** Cheap reliability gate for settlement: the live template still opens at the pinned revision. */
+    private static boolean templateMatchesRevision(MinecraftServer server, Identifier map, String revision) {
+        try {
+            SlimeTemplateStore store = new SlimeTemplateStore(saveRoot(server).resolve("sparkdlc/slime-templates"));
+            if (!store.exists(map.toString())) {
+                return false;
+            }
+            try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
+                return revision.equals(archive.revision());
+            }
+        } catch (IOException error) {
+            return false;
+        }
+    }
+
     // =============================================================================================
     // Test seams
     // =============================================================================================
 
-    /** Clears the in-memory registry cache; tests use this to isolate saves. */
-    static void resetForTests() {
+    /**
+     * Clears the in-memory registry cache; the regression tests use this to force a reload from
+     * the on-disk document exactly as a restart would. Never a production path — the cache
+     * invalidates by server instance already.
+     */
+    public static void resetForTests() {
         synchronized (REGISTRY_LOCK) {
             registryOwner = null;
             JOBS.clear();

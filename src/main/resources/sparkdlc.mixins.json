@@ -36,6 +36,7 @@
     "round.mapreset.SlimeRegionStorageMixin",
     "round.mapreset.SlimeRegionStorageInvoker",
     "round.mapreset.SlimeServerAccessor",
+    "round.mapreset.SlimeRetiredSourceWorldMixin",
     "round.mapreset.SlimeServerWorldAccessor",
     "round.mapreset.SlimeWorldFreezeMixin",
     "round.mapreset.SlimeEditorMobAiMixin",

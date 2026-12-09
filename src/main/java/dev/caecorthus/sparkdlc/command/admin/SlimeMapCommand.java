@@ -30,12 +30,12 @@ import org.jetbrains.annotations.Nullable;
  * Slime map templates. The optional {@code map} argument is a Wathe map-registry id and resolves
  * to that entry's dimension; without it the command targets the source map of the world the
  * command runs in (a running Slime instance resolves back to its original map through
- * {@link SlimeMaps#source}). Saving only publishes a new template for later rounds — an already
+ * the logical key). Saving only publishes a new template for later rounds — an already
  * running round instance is never touched — and the asynchronous completion is always reported
  * back on the server thread.
  * {@code /sparkdlc slimeMap (status|save|retry) [<map>]}：原生 Slime 地图模板的管理员控制。可选的 {@code map} 参数
  * 是 Wathe 地图注册表 id，解析到该条目的 dimension；省略时以命令所在世界的原图为目标（运行中的 Slime 副本
- * 经 {@link SlimeMaps#source} 回溯到原图）。保存只为之后的对局发布新模板——已在运行的对局副本不受影响——
+ * 经 the logical key 回溯到原图）。保存只为之后的对局发布新模板——已在运行的对局副本不受影响——
  * 异步完成的反馈始终回到服务器线程发送。
  */
 public final class SlimeMapCommand {
@@ -43,10 +43,6 @@ public final class SlimeMapCommand {
 
     private static final DynamicCommandExceptionType UNKNOWN_MAP = new DynamicCommandExceptionType(map ->
             Text.translatableWithFallback(KEY_PREFIX + "unknown", "Unknown map: %s", String.valueOf(map)));
-
-    private static final DynamicCommandExceptionType DIMENSION_NOT_LOADED = new DynamicCommandExceptionType(dimension ->
-            Text.translatableWithFallback(KEY_PREFIX + "dimension_not_loaded",
-                    "The dimension of this map is not loaded: %s", String.valueOf(dimension)));
 
     private static final DynamicCommandExceptionType SAVE_ALREADY_QUEUED = new DynamicCommandExceptionType(map ->
             Text.translatableWithFallback(KEY_PREFIX + "save.already_queued",
@@ -72,21 +68,21 @@ public final class SlimeMapCommand {
                         .then(CommandManager.argument("map", IdentifierArgumentType.identifier())
                                 .suggests(MAP_SUGGESTIONS)
                                 .executes(context -> showStatus(context.getSource(),
-                                        resolveWorld(context.getSource(),
+                                        resolveKey(context.getSource(),
                                                 IdentifierArgumentType.getIdentifier(context, "map"))))))
                 .then(CommandManager.literal("save")
-                        .executes(context -> save(context.getSource(), sourceWorld(context.getSource())))
+                        .executes(context -> save(context.getSource(), ownKey(context.getSource())))
                         .then(CommandManager.argument("map", IdentifierArgumentType.identifier())
                                 .suggests(MAP_SUGGESTIONS)
                                 .executes(context -> save(context.getSource(),
-                                        resolveWorld(context.getSource(),
+                                        resolveKey(context.getSource(),
                                                 IdentifierArgumentType.getIdentifier(context, "map"))))))
                 .then(CommandManager.literal("retry")
-                        .executes(context -> retry(context.getSource(), sourceWorld(context.getSource())))
+                        .executes(context -> retry(context.getSource(), ownKey(context.getSource())))
                         .then(CommandManager.argument("map", IdentifierArgumentType.identifier())
                                 .suggests(MAP_SUGGESTIONS)
                                 .executes(context -> retry(context.getSource(),
-                                        resolveWorld(context.getSource(),
+                                        resolveKey(context.getSource(),
                                                 IdentifierArgumentType.getIdentifier(context, "map"))))))
                 .then(CommandManager.literal("scan")
                         .executes(context -> scan(context.getSource()))).build());
@@ -96,24 +92,18 @@ public final class SlimeMapCommand {
     // Target resolution
     // ---------------------------------------------------------------------------------------------
 
-    /** The source map of the command's own world; a Slime runtime world resolves to its original. */
-    private static ServerWorld sourceWorld(ServerCommandSource source) throws CommandSyntaxException {
-        ServerWorld world = source.getWorld();
-        return SlimeMaps.source(world);
+    /** The logical key of the command's own world; a Slime runtime world resolves to its map. */
+    private static RegistryKey<World> ownKey(ServerCommandSource source) {
+        return SlimeMaps.logicalKey(source.getWorld());
     }
 
-    /** A registry map id resolves to its entry's dimension, which must currently be loaded. */
-    private static ServerWorld resolveWorld(ServerCommandSource source, Identifier map) throws CommandSyntaxException {
+    /** A registry map id resolves to its entry's dimension key — loaded or not, existence is irrelevant. */
+    private static RegistryKey<World> resolveKey(ServerCommandSource source, Identifier map) throws CommandSyntaxException {
         MapRegistryEntry entry = MapRegistry.getInstance().getMap(map);
         if (entry == null) {
             throw UNKNOWN_MAP.create(map);
         }
-        Identifier dimension = entry.dimensionId();
-        ServerWorld world = source.getServer().getWorld(RegistryKey.of(RegistryKeys.WORLD, dimension));
-        if (world == null) {
-            throw DIMENSION_NOT_LOADED.create(dimension);
-        }
-        return SlimeMaps.source(world);
+        return RegistryKey.of(RegistryKeys.WORLD, entry.dimensionId());
     }
 
     private static Text displayName(Identifier dimension) {
@@ -144,12 +134,12 @@ public final class SlimeMapCommand {
         return statuses.size();
     }
 
-    private static int showStatus(ServerCommandSource source, ServerWorld world) {
-        SlimeMaps.Status status = SlimeMaps.status(world);
+    private static int showStatus(ServerCommandSource source, RegistryKey<World> key) {
+        SlimeMaps.Status status = SlimeMaps.status(source.getServer(), key);
         if (status == null) {
             source.sendFeedback(() -> Text.translatableWithFallback(
                     KEY_PREFIX + "status.unmanaged", "%s is not managed as a Slime map",
-                    world.getRegistryKey().getValue().toString()), false);
+                    key.getValue().toString()), false);
             return 0;
         }
         sendStatusLine(source, status);
@@ -182,10 +172,10 @@ public final class SlimeMapCommand {
     // save
     // ---------------------------------------------------------------------------------------------
 
-    private static int save(ServerCommandSource source, ServerWorld world) throws CommandSyntaxException {
-        Identifier dimension = world.getRegistryKey().getValue();
+    private static int save(ServerCommandSource source, RegistryKey<World> key) throws CommandSyntaxException {
+        Identifier dimension = key.getValue();
         Text name = displayName(dimension);
-        CompletableFuture<SlimeTemplateStore.Published> future = SlimeMaps.save(world);
+        CompletableFuture<SlimeTemplateStore.Published> future = SlimeMaps.save(source.getServer(), key);
         if (future.isCompletedExceptionally()) {
             // The only way save() fails before returning: this map already has a save in flight.
             throw SAVE_ALREADY_QUEUED.create(name.getString());
@@ -219,10 +209,10 @@ public final class SlimeMapCommand {
     // retry
     // ---------------------------------------------------------------------------------------------
 
-    private static int retry(ServerCommandSource source, ServerWorld world) {
-        Identifier dimension = world.getRegistryKey().getValue();
+    private static int retry(ServerCommandSource source, RegistryKey<World> key) {
+        Identifier dimension = key.getValue();
         Text name = displayName(dimension);
-        SlimeMaps.Status before = SlimeMaps.status(world);
+        SlimeMaps.Status before = SlimeMaps.status(source.getServer(), key);
         if (before == null) {
             source.sendFeedback(() -> Text.translatableWithFallback(
                     KEY_PREFIX + "status.unmanaged", "%s is not managed as a Slime map",
@@ -236,7 +226,7 @@ public final class SlimeMapCommand {
                     name, phaseName(before.phase())), false);
             return 0;
         }
-        SlimeMaps.retry(world);
+        SlimeMaps.retry(source.getServer(), key);
         source.sendFeedback(() -> Text.translatableWithFallback(
                 KEY_PREFIX + "retry.done",
                 "Retrying the Slime template preparation of %s; watch /sparkdlc slimeMap status for the result",

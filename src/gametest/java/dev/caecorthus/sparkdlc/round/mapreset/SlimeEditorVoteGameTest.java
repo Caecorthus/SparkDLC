@@ -393,7 +393,7 @@ public final class SlimeEditorVoteGameTest implements FabricGameTest {
         for (ServerWorld world : server.getWorlds()) {
             NativeSlimeWorld instance = NativeSlimeWorld.find(world);
             if (instance != null && !instance.editor()
-                    && instance.source().getRegistryKey().equals(source.getRegistryKey())) {
+                    && instance.sourceKey().equals(source.getRegistryKey())) {
                 return world;
             }
         }

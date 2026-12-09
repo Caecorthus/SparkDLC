@@ -39,14 +39,16 @@ import net.minecraft.world.storage.StorageKey;
 
 /**
  * End-to-end source-retirement regression on the real server. Every fixture hot-imports its own
- * unique map first, because the runtime probe requires the loaded source world: template input →
- * materialization → registration → inspection with the independent-boot probe → scheduling with
- * revision pinning and manifest hashing → safe-point execution. Restart materialization behavior
- * is exercised by simulating the import module's restart (clear + start, catalog reload) after
- * evicting the in-memory world object.
- * 真实服务器端到端退役回归。每个 fixture 先热导入自己唯一的地图，因为运行时探针需要已加载的源世界：
- * 模板输入→物化→注册→带独立启动探针的检查→revision 钉死与 manifest 哈希的排定→安全点执行。
- * 重启物化行为通过在逐出内存世界对象后模拟导入模块重启（clear+start、目录重载）来检验。
+ * unique map first: template input → registration by pure identity (no source world is ever
+ * materialized anymore) — then materializes a legacy payload onto the dimension directory on
+ * disk, exactly the layout pre-migration servers carry. The retirement verification, probe,
+ * scheduling and deletion work on that disk state; the new lifecycle contract under test is
+ * that the source world never exists, never gets recreated, and template copies survive the
+ * whole flow untouched.
+ * 真实服务器端到端退役回归。每个 fixture 先热导入自己唯一的地图：模板输入→纯身份注册（源世界不再
+ * 被物化）——然后把遗留载荷物化到维度目录磁盘上，正是迁移前服务器的布局。退役核验、探针、排定与
+ * 删除都在该磁盘状态上工作；被测的新生命周期契约是源世界从不存在、从不被重建，且模板副本全程
+ * 不受影响地存活。
  */
 public final class SlimeSourceRetirementGameTest implements FabricGameTest {
 
@@ -55,6 +57,52 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
     // sequential import, template probes and restart IO to finish within one bounded test.
     private static final int PUMP_LIMIT = 8000;
 
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT, batchId = "slime-retirement-disk-catalog")
+    public void diskCatalogMeasuresUnregisteredNestedSourcesWithoutPublishing(TestContext context) {
+        context.runAtTick(2, () -> {
+            try {
+                MinecraftServer server = context.getWorld().getServer();
+                Identifier parent = Identifier.of("wathe", "unmapped_" + RUN);
+                Identifier nested = Identifier.of("wathe", parent.getPath() + "/nested");
+                Path parentDir = worldDir(server, parent);
+                Path nestedDir = worldDir(server, nested);
+                Files.createDirectories(parentDir.resolve("data"));
+                Files.createDirectories(nestedDir.resolve("data"));
+                Files.write(parentDir.resolve("data/unknown.bin"), new byte[]{1, 2, 3});
+                Files.write(nestedDir.resolve("data/unknown.bin"), new byte[]{4, 5, 6, 7, 8});
+                awaitDiskCatalog(context, SourceMapRetirement.catalog(server), 0, rows -> {
+                    var parentRow = rows.stream().filter(row -> row.map().equals(parent)).findFirst().orElseThrow();
+                    var nestedRow = rows.stream().filter(row -> row.map().equals(nested)).findFirst().orElseThrow();
+                    context.assertTrue(parentRow.bytes() == 3 && parentRow.files() == 1,
+                            "the parent source counts only its own bytes, never the nested map twice");
+                    context.assertTrue(nestedRow.bytes() == 5 && nestedRow.files() == 1,
+                            "the nested logical id has its own exact byte and file measurement");
+                    context.assertTrue(!parentRow.hasTemplate() && !parentRow.retired() && !parentRow.loaded()
+                                    && !nestedRow.hasTemplate() && !nestedRow.retired() && !nestedRow.loaded(),
+                            "unmapped disk sources remain unconverted and unloaded");
+                    context.assertTrue(dev.doctor4t.wathe.config.datapack.MapRegistry.getInstance().getMap(parent) == null
+                                    && dev.doctor4t.wathe.config.datapack.MapRegistry.getInstance().getMap(nested) == null,
+                            "disk discovery never registers extra gameplay maps");
+                    context.assertTrue(Files.isRegularFile(parentDir.resolve("data/unknown.bin"))
+                                    && Files.isRegularFile(nestedDir.resolve("data/unknown.bin")),
+                            "the inventory preserves every original file");
+                    context.complete();
+                });
+            } catch (Throwable failure) { crash(context, failure); }
+        });
+    }
+
+    private static void awaitDiskCatalog(TestContext context,
+            CompletableFuture<java.util.List<SourceMapRetirement.SourceInfo>> future, int waited,
+            java.util.function.Consumer<java.util.List<SourceMapRetirement.SourceInfo>> then) {
+        context.assertTrue(waited < PUMP_LIMIT - 20, "the directory inventory never completed");
+        if (future.isDone()) {
+            try { then.accept(future.join()); } catch (Throwable failure) { crash(context, failure); }
+            return;
+        }
+        java.util.concurrent.locks.LockSupport.parkNanos(2_000_000L);
+        context.waitAndRun(1, () -> awaitDiskCatalog(context, future, waited + 1, then));
+    }
     private static NbtCompound chunkTag(int x, int z) {
         NbtCompound tag = new NbtCompound();
         tag.putInt("xPos", x);
@@ -135,16 +183,37 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
         Files.writeString(SlimeImportLayout.readyMarker(importing), "");
     }
 
-    /** Waits for one hot import to materialize and load its source world. */
+    /** Waits for one hot import to register: template inputs never materialize a world anymore. */
     private static void awaitImport(TestContext context, MinecraftServer server, Identifier map, int waited,
                                     Runnable then) {
         context.assertTrue(waited <= PUMP_LIMIT - 20, "the hot import never finished for " + map);
         SlimeMapImports.tick(server);
-        if (server.getWorld(RegistryKey.of(RegistryKeys.WORLD, map)) != null) {
+        if (dev.doctor4t.wathe.config.datapack.MapRegistry.getInstance().getMap(map) != null) {
             then.run();
             return;
         }
+        // GameTest ticks are unpaced: without yielding, thousands of back-to-back server-thread
+        // ticks starve the import/retirement IO workers of real CPU time and the tick budget
+        // expires long before the wall-clock work could ever finish.
+        java.util.concurrent.locks.LockSupport.parkNanos(2_000_000L);
         context.waitAndRun(1, () -> awaitImport(context, server, map, waited + 1, then));
+    }
+
+    /**
+     * Materializes the imported template onto the dimension directory as a legacy Anvil payload —
+     * the on-disk layout pre-migration servers carry. The retirement verification needs real
+     * region files to classify; the world itself is never loaded for this.
+     */
+    private static void materializeLegacyPayload(MinecraftServer server, Identifier map) throws Exception {
+        SlimeTemplateStore store = new SlimeTemplateStore(
+                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        Path dir = worldDir(server, map);
+        try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
+            NbtCompound metadata = SlimeNbt.decode(archive.read("metadata.nbt"));
+            String levelName = ((SlimeServerAccessor) server).sparkdlc$getSession().getDirectoryName();
+            dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeSourceWorldIO.materializeTemplate(
+                    archive, metadata, levelName, RegistryKey.of(RegistryKeys.WORLD, map), dir, map.toString());
+        }
     }
 
     /** Hot-imports one unique map end to end, then hands off to the test body. */
@@ -161,7 +230,25 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
             crash(context, failure);
             return;
         }
-        context.runAtTick(context.getTick() + 2, () -> awaitImport(context, server, map, 0, () -> body.accept(server, map)));
+        context.runAtTick(context.getTick() + 2, () -> awaitImport(context, server, map, 0, () -> {
+            // Registration must be world-less by design; then the fixture lays down the legacy
+            // payload the retirement is supposed to clean up.
+            context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, map)) == null,
+                    "a template import never materializes a source world anymore");
+            try {
+                if (!skipSpawnChunk) {
+                    materializeLegacyPayload(server, map);
+                } else {
+                    // The probe-failure fixture still needs a payload directory to retire, but
+                    // the same incomplete coverage the template carries.
+                    materializeLegacyPayload(server, map);
+                }
+            } catch (Throwable failure) {
+                crash(context, failure);
+                return;
+            }
+            body.accept(server, map);
+        }));
     }
 
     private static void awaitInspection(TestContext context, CompletableFuture<SourceMapRetirement.Inspection> future,
@@ -175,6 +262,9 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
             }
             return;
         }
+        // Same starvation guard as awaitImport: the verification worker and the server's own
+        // execution queue need real time slices, not thousands of unpaced spin ticks.
+        java.util.concurrent.locks.LockSupport.parkNanos(2_000_000L);
         context.waitAndRun(1, () -> awaitInspection(context, future, waited + 1, then));
     }
 
@@ -294,9 +384,12 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
                                                     .anyMatch(line -> line.contains("wathe:" + bad)
                                                             && line.contains("metadata")),
                                     "the failure line names the input and its reason: " + tallies.failures());
+                            context.assertTrue(dev.doctor4t.wathe.config.datapack.MapRegistry.getInstance()
+                                            .getMap(Identifier.of("wathe", good)) != null,
+                                    "the successful import is actually registered");
                             context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD,
-                                            Identifier.of("wathe", good))) != null,
-                                    "the successful import is actually loaded and registered");
+                                            Identifier.of("wathe", good))) == null,
+                                    "a template import never materializes a source world");
                             context.assertTrue(!SlimeMapImports.scanStatus(server).scanning(),
                                     "the scanner idles once the batch is settled");
                             secondScanPhase(context, server, good);
@@ -408,9 +501,14 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
                         "the mapped data asset is reclaimed");
                 context.assertTrue(Files.exists(dir.resolve("data").resolve("unmapped.dat")),
                         "unmapped mod data is preserved");
-                context.assertTrue(Files.isDirectory(dir), "the logical dimension directory survives");
-                context.assertTrue(Files.isRegularFile(dir.resolve(SourceMapRetirement.RETIRED_MARKER)),
-                        "the retired marker is durable");
+                // The controlled settlement: the crash-protection marker retires with the durable
+                // tombstone, implementation residue goes away, and only the unowned data file holds
+                // the directory chain in place. isRetired reading true afterwards is precisely the
+                // proof that the registry record — not the marker file — is the tombstone now.
+                context.assertFalse(Files.exists(dir.resolve(SourceMapRetirement.RETIRED_MARKER)),
+                        "the retired marker settles once the durable job record carries the truth");
+                context.assertTrue(Files.isDirectory(dir),
+                        "the dimension directory survives only because unowned data still lives inside");
                 context.assertTrue(SourceMapRetirement.isRetired(server, map), "the source reads as retired");
                 context.assertTrue(SourceMapRetirement.captureForbidden(server, map),
                         "capturing the retired source is forbidden");
@@ -438,16 +536,12 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
     }
 
     /**
-     * Simulates the import module's restart after retirement: the in-memory world object is
-     * evicted (a real restart has none), the catalog reloads and recovery must recreate only the
-     * empty logical world with the flat retired generator — never re-materialize the payload.
+     * Simulates the import module's restart after retirement: the catalog reloads and recovery
+     * must restore the registration by pure identity — never recreate a source world, never
+     * re-materialize the payload. Matches and editors boot template copies on demand.
      */
     private static void restartSimulationPhase(TestContext context, MinecraftServer server, Identifier map, Path dir) {
         try {
-            SlimeServerAccessor access = (SlimeServerAccessor) server;
-            ServerWorld live = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, map));
-            context.assertTrue(live != null, "the imported source world is loaded before the restart simulation");
-            access.sparkdlc$getWorlds().remove(RegistryKey.of(RegistryKeys.WORLD, map));
             SlimeMapImports.clear(server);
             SlimeMapImports.start(server, new SlimeTemplateStore(
                     server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")));
@@ -455,28 +549,57 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
             crash(context, failure);
             return;
         }
-        awaitImport(context, server, map, 0, () -> {
+        // Recovery runs inside the import tick; give it the same starvation-guarded pump as an import.
+        awaitRecovery(context, server, map, 0, () -> {
             try {
                 context.assertTrue(!Files.exists(dir.resolve("region").resolve("r.0.0.mca")),
                         "recovery never re-materializes the retired payload");
-                context.assertTrue(!Files.isDirectory(dir.resolve("entities"))
-                                || !Files.exists(dir.resolve("entities").resolve("r.0.0.mca")),
-                        "recovery never re-materializes the retired entities payload");
-                ServerWorld recreated = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, map));
-                context.assertTrue(recreated != null,
-                        "the empty logical world is still recreated: registration and matches keep working");
-                context.assertTrue(recreated.getChunkManager().getChunkGenerator() instanceof FlatChunkGenerator,
-                        "a retired import recovers with the cheap flat generator, not the original one: "
-                                + recreated.getChunkManager().getChunkGenerator().getClass().getSimpleName());
+                context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, map)) == null,
+                        "recovery never recreates the source world of a templated or retired map");
                 context.assertTrue(dev.doctor4t.wathe.config.datapack.MapRegistry.getInstance().getMap(map) != null,
-                        "the retired import re-registers into the map registry");
+                        "the retired import still re-registers into the map registry by identity");
                 context.assertTrue(SourceMapRetirement.isRetired(server, map),
                         "the source still reads as retired after recovery");
+                // And the registration is not decorative: a fresh copy boots with no source world.
+                SlimeTemplateStore store = new SlimeTemplateStore(
+                        server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                try {
+                    SlimeTemplateStore.Archive archive = store.open(map.toString());
+                    dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld copy = null;
+                    try {
+                        copy = dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.create(
+                                server, RegistryKey.of(RegistryKeys.WORLD, map), archive);
+                        context.assertTrue(copy.world() != null,
+                                "a match copy boots for the re-registered map with no source world in existence");
+                    } finally {
+                        if (copy != null) copy.close();
+                        else archive.close();
+                    }
+                } catch (Throwable failure) {
+                    crash(context, failure);
+                    return;
+                }
                 context.complete();
             } catch (Throwable failure) {
                 crash(context, failure);
             }
         });
+    }
+
+    /**
+     * Pumps the import pipeline through a fixed number of ticks: the registration was never
+     * removed, so existence cannot witness recovery — the point is giving recovery its window
+     * and then proving it created nothing.
+     */
+    private static void awaitRecovery(TestContext context, MinecraftServer server, Identifier map, int waited,
+                                      Runnable then) {
+        if (waited >= 12) {
+            then.run();
+            return;
+        }
+        SlimeMapImports.tick(server);
+        java.util.concurrent.locks.LockSupport.parkNanos(2_000_000L);
+        context.waitAndRun(1, () -> awaitRecovery(context, server, map, waited + 1, then));
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -552,6 +675,350 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
                     crash(context, failure);
                 }
             });
+        }));
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Registry durability: the on-disk document carries every job, independent across entries
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Two independently scheduled jobs must both land inside the gzip document on disk — map,
+     * state, revision and every manifest entry — and survive an in-memory cache wipe exactly as a
+     * restart would. This is the regression of the Entries serialization: reading the actual
+     * bytes the mod wrote, not the in-memory registry.
+     * 两个独立排定的任务都必须真实落入磁盘压缩文档——地图、状态、revision 与全部 manifest 条目——
+     * 并像重启一样经受住内存缓存清空。这是 Entries 序列化的回归：读取模组真实写出的字节，而非内存注册表。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT, batchId = "slime-retirement-durability")
+    public void scheduledJobsPersistDurablyAndIndependently(TestContext context) {
+        context.runAtTick(2, () -> withImportedMap(context, "duralpha_" + RUN, false, (server, mapA) -> {
+            withImportedMap(context, "durbeta_" + RUN, false, (serverB, mapB) -> {
+                awaitInspection(context, SourceMapRetirement.schedule(server, mapA, mapA.toString()), 0, inspectionA -> {
+                    awaitInspection(context, SourceMapRetirement.schedule(server, mapB, mapB.toString()), 0, inspectionB -> {
+                        try {
+                            context.assertTrue(inspectionA.blocking().isEmpty() && inspectionA.failure() == null,
+                                    "first scheduling verifies clean: " + inspectionA.blocking() + " " + inspectionA.failure());
+                            context.assertTrue(inspectionB.blocking().isEmpty() && inspectionB.failure() == null,
+                                    "second scheduling verifies clean: " + inspectionB.blocking() + " " + inspectionB.failure());
+                            Path registryFile = server.getSavePath(WorldSavePath.ROOT)
+                                    .resolve(SourceMapRetirement.REGISTRY_FILE);
+                            context.assertTrue(Files.isRegularFile(registryFile),
+                                    "the registry document exists on disk");
+                            NbtCompound document = net.minecraft.nbt.NbtIo.readCompressed(registryFile,
+                                    net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
+                            context.assertTrue(document != null, "the registry document is valid compressed NBT");
+                            net.minecraft.nbt.NbtList entries = document.getList("Entries",
+                                    net.minecraft.nbt.NbtElement.COMPOUND_TYPE);
+                            context.assertTrue(entries.size() >= 2,
+                                    "the on-disk document carries at least the two fresh entries, got " + entries.size());
+                            assertDiskEntry(context, document, mapA, inspectionA.revision());
+                            assertDiskEntry(context, document, mapB, inspectionB.revision());
+                            // Wipe the in-memory cache: the next read must come from the bytes alone.
+                            SourceMapRetirement.resetForTests();
+                            java.util.List<SourceMapRetirement.Job> reloaded = SourceMapRetirement.jobs(server);
+                            SourceMapRetirement.Job first = reloaded.stream()
+                                    .filter(job -> job.map().equals(mapA)).findFirst().orElse(null);
+                            SourceMapRetirement.Job second = reloaded.stream()
+                                    .filter(job -> job.map().equals(mapB)).findFirst().orElse(null);
+                            context.assertTrue(first != null && first.state() == SourceMapRetirement.JobState.PENDING,
+                                    "the first job reloads from disk as pending");
+                            context.assertTrue(second != null && second.state() == SourceMapRetirement.JobState.PENDING,
+                                    "the second job reloads from disk as pending — entries are independent");
+                            context.assertTrue(first != null && first.revision().equals(inspectionA.revision()),
+                                    "the first reloaded job pins its own revision");
+                            context.assertTrue(second != null && second.revision().equals(inspectionB.revision()),
+                                    "the second reloaded job pins its own revision");
+                            context.assertTrue(first != null && !first.manifest().isEmpty()
+                                            && first.manifest().stream().allMatch(entry -> entry.sha256().length() == 64),
+                                    "the first manifest survives the reload with real SHA-256 hashes");
+                            context.assertTrue(second != null && !second.manifest().isEmpty()
+                                            && second.manifest().stream().allMatch(entry -> entry.sha256().length() == 64),
+                                    "the second manifest survives the reload with real SHA-256 hashes");
+                            context.complete();
+                        } catch (Throwable failure) {
+                            crash(context, failure);
+                        }
+                    });
+                });
+            });
+        }));
+    }
+
+    /** Asserts one job's row in the decoded registry document: identity, state, revision, manifest. */
+    private static void assertDiskEntry(TestContext context, NbtCompound document, Identifier map, String revision) {
+        net.minecraft.nbt.NbtList entries = document.getList("Entries", net.minecraft.nbt.NbtElement.COMPOUND_TYPE);
+        NbtCompound row = null;
+        for (int i = 0; i < entries.size(); i++) {
+            NbtCompound candidate = entries.getCompound(i);
+            if (map.toString().equals(candidate.getString("Map"))) {
+                row = candidate;
+                break;
+            }
+        }
+        context.assertTrue(row != null, "the on-disk document carries an entry for " + map);
+        if (row == null) {
+            return;
+        }
+        context.assertTrue("PENDING".equals(row.getString("State")),
+                "the disk entry of " + map + " is pending, got " + row.getString("State"));
+        context.assertTrue(revision.equals(row.getString("Revision")),
+                "the disk entry of " + map + " pins the probed revision");
+        context.assertTrue(!row.getList("Manifest", net.minecraft.nbt.NbtElement.COMPOUND_TYPE).isEmpty(),
+                "the disk entry of " + map + " carries the hashed deletion manifest");
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Online immediate retirement: no restart needed, logical world restored in place
+    // ---------------------------------------------------------------------------------------------
+
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT, batchId = "slime-retirement-online")
+    public void retireNowReclaimsOnlineAndTheDimensionStaysGone(TestContext context) {
+        context.runAtTick(2, () -> withImportedMap(context, "online_" + RUN, false, (server, map) -> {
+            try {
+                Path dir = worldDir(server, map);
+                Files.write(dir.resolve("data").resolve("unmapped.dat"), new byte[]{2, 2});
+                Files.write(dir.resolve("level.dat"), new byte[]{9, 8, 7});
+                Files.setLastModifiedTime(dir.resolve("level.dat"),
+                        java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 60_000));
+                SlimeTemplateStore store = new SlimeTemplateStore(
+                        server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                byte[] baseline;
+                try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
+                    baseline = archive.read("region/0.0.nbt");
+                }
+                // Stage the legacy situation: a live source world object and a live match copy
+                // that predates the retirement. The new contract under test: the world closes
+                // and never comes back, while the copy — object identity included — survives.
+                RegistryKey<World> worldKey = RegistryKey.of(RegistryKeys.WORLD, map);
+                DimensionOptions options = new DimensionOptions(
+                        server.getRegistryManager().get(RegistryKeys.DIMENSION_TYPE)
+                                .getEntry(DimensionTypes.OVERWORLD).orElseThrow(),
+                        new FlatChunkGenerator(new FlatChunkGeneratorConfig(
+                                Optional.of(RegistryEntryList.of()),
+                                server.getRegistryManager().get(RegistryKeys.BIOME).getEntry(BiomeKeys.PLAINS).orElseThrow(),
+                                java.util.List.of())));
+                ServerWorld legacy = SlimeMapImports.createSourceWorld(server, worldKey, options, null, null);
+                context.assertTrue(server.getWorld(worldKey) == legacy, "the legacy source world is loaded");
+                SlimeTemplateStore.Archive preArchive = store.open(map.toString());
+                dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld survivingCopy =
+                        dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.create(server, worldKey, preArchive);
+                CompletableFuture<SourceMapRetirement.Inspection> wrong =
+                        SourceMapRetirement.retireNow(server, map, "wrong-confirmation");
+                context.assertTrue(wrong.isCompletedExceptionally(),
+                        "a wrong confirmation refuses before any work starts");
+                context.assertTrue(server.getWorld(worldKey) == legacy,
+                        "a refused confirmation never touches the live world");
+                awaitInspection(context, SourceMapRetirement.retireNow(server, map, map.toString()), 0, inspection -> {
+                    try {
+                        context.assertTrue(inspection.failure() == null,
+                                "the online retirement reports no failure: " + inspection.failure());
+                        context.assertTrue(inspection.blocking().isEmpty(),
+                                "a live template copy must not block the retirement: " + inspection.blocking());
+                        context.assertTrue(inspection.alreadyRetired(),
+                                "the completed online retirement reports retired=true");
+                        context.assertTrue(inspection.deletableFiles() >= 2,
+                                "the true reclaimed count is at least the region file and the data asset, got "
+                                        + inspection.deletableFiles());
+                        context.assertTrue(inspection.deletableBytes() > 0,
+                                "the true reclaimed bytes are reported");
+                        // The payload is gone online — no restart happened anywhere in this test.
+                        context.assertFalse(Files.exists(dir.resolve("region").resolve("r.0.0.mca")),
+                                "the covered region file is deleted online");
+                        context.assertFalse(Files.exists(dir.resolve("data").resolve("idcounts.dat")),
+                                "the mapped data asset is deleted online");
+                        context.assertTrue(Files.exists(dir.resolve("data").resolve("unmapped.dat")),
+                                "unmapped mod data is preserved");
+                        context.assertTrue(Files.isRegularFile(dir.resolve("level.dat"))
+                                        && java.util.Arrays.equals(Files.readAllBytes(dir.resolve("level.dat")), new byte[]{9, 8, 7}),
+                                "a recently written foreign level.dat is not implementation-owned scaffolding");
+                        // The controlled settlement ran inline: the marker is gone because the
+                        // durable job record is the tombstone now, and only the unowned data file
+                        // still holds the directory chain in place.
+                        context.assertFalse(Files.exists(dir.resolve(SourceMapRetirement.RETIRED_MARKER)),
+                                "the retired marker settles once the durable job record carries the truth");
+                        context.assertTrue(Files.isDirectory(dir),
+                                "the dimension directory survives only because unowned data still lives inside");
+                        SourceMapRetirement.Job job = SourceMapRetirement.jobs(server).stream()
+                                .filter(candidate -> candidate.map().equals(map)).findFirst().orElse(null);
+                        context.assertTrue(job != null && job.state() == SourceMapRetirement.JobState.RETIRED,
+                                "the job completes as retired");
+                        context.assertTrue(job != null && job.deletedFiles() == inspection.deletableFiles()
+                                        && job.deletedBytes() == inspection.deletableBytes(),
+                                "the persisted job carries exactly the reported true counts");
+                        context.assertTrue(SourceMapRetirement.isRetired(server, map), "the source reads as retired");
+                        context.assertTrue(SourceMapRetirement.captureForbidden(server, map),
+                                "capturing the retired source is forbidden");
+                        context.assertTrue(!SourceMapRetirement.maintenanceActive(server, map),
+                                "the maintenance lock released after completion");
+                        // The defining new-semantics assertions: the dimension is gone and stays
+                        // gone, and the pre-existing copy is the same live object, still reading.
+                        context.assertTrue(server.getWorld(worldKey) == null,
+                                "the retired dimension is never recreated — the world object is gone");
+                        context.assertTrue(survivingCopy.world().getServer() == server
+                                        && dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld
+                                        .find(survivingCopy.world()) == survivingCopy,
+                                "the pre-existing match copy survives the retirement as the same object");
+                        SlimeChunkIo.ChunkStorage surviving = SlimeChunkIo.find(survivingCopy.directory().resolve("region"));
+                        context.assertTrue(surviving != null && surviving.read(new ChunkPos(0, 0)) != null,
+                                "the surviving copy still reads its chunks through the template after deletion");
+                        // The startup hook: a retired or templated id never boots a source world
+                        // again; template-less and vanilla ids are untouched.
+                        context.assertTrue(SourceMapRetirement.skipSourceWorldCreation(server, map),
+                                "a retired templated map never boots a source world at startup");
+                        context.assertTrue(!SourceMapRetirement.skipSourceWorldCreation(server,
+                                        Identifier.of("wathe", "never-templated-" + RUN)),
+                                "a template-less id is never skipped by the startup hook");
+                        context.assertTrue(!SourceMapRetirement.skipSourceWorldCreation(server, World.OVERWORLD.getValue()),
+                                "the vanilla overworld is never skipped");
+                        // The template never depended on the source files.
+                        SlimeTemplateStore verification = new SlimeTemplateStore(
+                                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                        try (SlimeTemplateStore.Archive archive = verification.open(map.toString())) {
+                            context.assertTrue(java.util.Arrays.equals(baseline, archive.read("region/0.0.nbt")),
+                                    "the template reads back byte-identical with the source payload gone");
+                        }
+                        survivingCopy.close();
+                        onlineCopyPhase(context, server, map, worldKey, dir);
+                    } catch (Throwable failure) {
+                        try {
+                            survivingCopy.close();
+                        } catch (Throwable closeFailure) {
+                            failure.addSuppressed(closeFailure);
+                        }
+                        crash(context, failure);
+                    }
+                });
+            } catch (Throwable failure) {
+                crash(context, failure);
+            }
+        }));
+    }
+
+    /**
+     * After the online retirement: a template copy must still create and read with no source
+     * world existing at all, and an idempotent retry must settle with honest zero counts — the
+     * original reclamation belongs to the first run and must never double-count.
+     */
+    private static void onlineCopyPhase(TestContext context, MinecraftServer server, Identifier map,
+                                        RegistryKey<World> worldKey, Path dir) {
+        SlimeTemplateStore store = new SlimeTemplateStore(
+                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        try {
+            SlimeTemplateStore.Archive archive = store.open(map.toString());
+            dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld copy = null;
+            try {
+                copy = dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.create(server, worldKey, archive);
+                SlimeChunkIo.ChunkStorage storage = SlimeChunkIo.find(copy.directory().resolve("region"));
+                context.assertTrue(storage != null && storage.read(new ChunkPos(0, 0)) != null,
+                        "a match copy of the retired map reads its spawn chunk through the template"
+                                + " with no source world existing");
+                context.assertTrue(copy.sourceKey().equals(worldKey),
+                        "the copy's logical identity is the retired key itself");
+            } finally {
+                if (copy != null) {
+                    copy.close();
+                } else {
+                    archive.close();
+                }
+            }
+        } catch (Throwable failure) {
+            crash(context, failure);
+            return;
+        }
+        awaitInspection(context, SourceMapRetirement.retireNow(server, map, map.toString()), 0, retry -> {
+            try {
+                context.assertTrue(retry.alreadyRetired() && retry.failure() == null && retry.blocking().isEmpty(),
+                        "an idempotent retry settles as a retired success: " + retry.failure() + " " + retry.blocking());
+                context.assertTrue(retry.notes().stream().anyMatch(note -> note.startsWith("already_retired:")),
+                        "the retry reports itself as the no-op it is: " + retry.notes());
+                context.assertTrue(retry.deletableFiles() == 0 && retry.deletableBytes() == 0,
+                        "the retry honestly reports zero newly reclaimed files and bytes, got "
+                                + retry.deletableFiles() + "/" + retry.deletableBytes());
+                context.assertTrue(server.getWorld(worldKey) == null,
+                        "the idempotent retry never recreates the dimension either");
+                context.assertTrue(Files.exists(dir.resolve("data").resolve("unmapped.dat")),
+                        "the kept content survives the retry untouched");
+                context.complete();
+            } catch (Throwable failure) {
+                crash(context, failure);
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Occupancy inverted: template copies never block — real source-terrain readers still do
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * The user's core complaint, locked as a regression: a live match copy and a live editing
+     * copy of the map must not block the cleanup of the source payload, because neither of them
+     * ever reads or writes it. Both copies survive as the same objects with their storage
+     * intact. What still blocks — captures reading the source and publications moving the
+     * revision — is exercised by the pure blocking-reason unit tests.
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT, batchId = "slime-retirement-occupied")
+    public void retireNowRunsWhileTemplateCopiesAreLive(TestContext context) {
+        context.runAtTick(2, () -> withImportedMap(context, "occupied_" + RUN, false, (server, map) -> {
+            SlimeTemplateStore store = new SlimeTemplateStore(
+                    server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+            RegistryKey<World> worldKey = RegistryKey.of(RegistryKeys.WORLD, map);
+            try {
+                SlimeTemplateStore.Archive matchArchive = store.open(map.toString());
+                dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld matchCopy =
+                        dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.create(server, worldKey, matchArchive);
+                SlimeTemplateStore.Archive editorArchive = store.open(map.toString());
+                dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld editorCopy =
+                        dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.createEditor(server, worldKey, editorArchive);
+                awaitInspection(context, SourceMapRetirement.retireNow(server, map, map.toString()), 0, inspection -> {
+                    try {
+                        context.assertTrue(inspection.blocking().isEmpty() && inspection.failure() == null,
+                                "live template copies never block the retirement: "
+                                        + inspection.blocking() + " " + inspection.failure());
+                        context.assertTrue(inspection.alreadyRetired(),
+                                "the retirement completes with the copies live");
+                        Path dir = worldDir(server, map);
+                        context.assertTrue(SourceMapRetirement.isRetired(server, map),
+                                "the payload was actually retired, not just unblocked");
+                        // This fixture materialized only covered payload: the controlled
+                        // settlement leaves nothing behind — no marker, no residue, no directory.
+                        context.assertFalse(Files.exists(dir),
+                                "a fully-covered retirement settles to the dimension directory not existing at all");
+                        // Both copies survive as the same objects with working storage.
+                        context.assertTrue(dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld
+                                        .find(matchCopy.world()) == matchCopy,
+                                "the match copy survives as the same object");
+                        context.assertTrue(dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld
+                                        .find(editorCopy.world()) == editorCopy,
+                                "the editing copy survives as the same object");
+                        context.assertTrue(server.getWorld(matchCopy.world().getRegistryKey()) == matchCopy.world(),
+                                "the match copy's world is still registered and ticking");
+                        SlimeChunkIo.ChunkStorage matchStorage = SlimeChunkIo.find(matchCopy.directory().resolve("region"));
+                        context.assertTrue(matchStorage != null && matchStorage.read(new ChunkPos(0, 0)) != null,
+                                "the match copy reads chunks after the source payload is gone");
+                        SlimeChunkIo.ChunkStorage editorStorage = SlimeChunkIo.find(editorCopy.directory().resolve("region"));
+                        context.assertTrue(editorStorage != null && editorStorage.read(new ChunkPos(0, 0)) != null,
+                                "the editing copy reads chunks after the source payload is gone");
+                        matchCopy.close();
+                        editorCopy.close();
+                        context.complete();
+                    } catch (Throwable failure) {
+                        try {
+                            matchCopy.close();
+                        } catch (Throwable closeFailure) {
+                            failure.addSuppressed(closeFailure);
+                        }
+                        try {
+                            editorCopy.close();
+                        } catch (Throwable closeFailure) {
+                            failure.addSuppressed(closeFailure);
+                        }
+                        crash(context, failure);
+                    }
+                });
+            } catch (Throwable failure) {
+                crash(context, failure);
+            }
         }));
     }
 }

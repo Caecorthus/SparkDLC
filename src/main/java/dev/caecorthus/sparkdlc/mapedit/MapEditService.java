@@ -915,6 +915,7 @@ public final class MapEditService {
         List<MapEditMapListS2CPacket.Entry> maps = new ArrayList<>();
         for (Map.Entry<Identifier, String> entry : names.entrySet()) {
             NbtCompound info = SlimeMapEdits.catalogInfo(entry.getKey());
+            info.putBoolean("sourceRetired", dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement.isRetired(server, entry.getKey()));
             info.putBoolean("voteClosed", dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.isClosed(server, entry.getKey()));
             info.putBoolean("voteRegistered", dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.entryOf(entry.getKey()) != null);
             var status = imported.get(entry.getKey());

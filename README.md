@@ -39,6 +39,8 @@ and data packs written for the old namespaces are not translated and have to use
 - 地图投票启停已集成到编辑器的“地图 → 投票地图设置”和地图属性，不再注册独立 `mapControl` 命令。启用前校验已发布模板、游玩区和出生点；待修地图仍可在编辑器补齐配置。
 - 无配置原版地图放到 `<world>/sparkdlc/map-imports/<namespace>/<map>.importing/`，其中包含 `region/`，可带 `entities/`、`poi/`、`data/` 与同版 `level.dat`。复制全部完成后，在目录同级创建 `<map>.importing.ready`，再从“地图 → 导入与原图文件 → 立即扫描”导入。
 - 导入目录名使用小写字母、数字、下划线、点或短横线；同名地图安全拒绝，失败保留原输入并写同级 `.failed` 原因。没有地图配置或 `level.dat` 的输入仍可进入地图库编辑，默认停用投票；配置、发布并通过开启校验后再参与比赛。
+- 已转换地图按模板 ID 与元数据创建比赛/编辑副本，旧原图维度退出常驻加载；首次 Anvil 导入只在转换期间使用源世界。模板导入直接注册档案，保留独立的按需运行世界与主世界大厅。
+- 原图回收使用“地图 → 导入与原图文件”：目录扫描覆盖注册表和磁盘实际来源，分别展示待清理、已清理与未归属旧目录及总占用。勾选待清理项（每批最多 64 张）并确认，模板副本继续独立运行；清理结束退出选择且不重建空源世界，重复请求显示本次 0 回收。模板、地图配置与未知文件保留；未归属目录仅列出，不按目录数量自动补模板或删除。失败项可重试，已清空目录一并移除。
 
 The overworld is the shared lobby; voting and countdown stay there, then an opaque transition enters an isolated
 match copy. `/sparkdlc map edit` opens the collaborative editor. Drafts persist automatically and publishing is

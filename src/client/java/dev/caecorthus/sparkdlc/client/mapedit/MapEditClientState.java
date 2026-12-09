@@ -102,12 +102,73 @@ public final class MapEditClientState {
     private static long resetAt, resetBaselineRevision = -1;
     private static @Nullable String resetBaselineError;
 
-    // Maintenance facts, one immutable compound per maintenance push. The maintenance target is independent of
-    // the editing session: retiring a source map is only possible while nobody edits it, so the maintenance
-    // overlay must be able to aim at a map without ever opening its session. / 维护事实每次推送一个不可变
-    // compound。维护目标独立于编辑会话：只有无人编辑的地图才能退役，因此维护覆盖层必须能瞄准一张图而不打开它的会话。
+    // Maintenance targets and disk inventory are independent of the editing session. Inspecting or retiring
+    // source files never opens an editing copy; existing template copies keep their own lifecycle.
+    // 维护目标及目录清单独立于编辑会话；检查或清理原图无需打开编辑副本，已有模板副本保持自己的生命周期。
     private static @Nullable MapEditMaintenanceS2CPacket maintenance;
-    private static @Nullable Identifier maintenanceTarget;
+    private static @Nullable Identifier maintenanceTarget, maintenancePending, retirementSent;
+    private static long maintenanceSequence, maintenanceRequestId, maintenanceAt;
+    private static final long MAINTENANCE_TIMEOUT_NANOS = 120_000_000_000L;
+    private static final java.util.LinkedHashSet<Identifier> retirementSelection = new java.util.LinkedHashSet<>();
+    private static final MaintenanceBatch retirementBatch = new MaintenanceBatch();
+    private static List<MapEditMapListS2CPacket.Entry> maintenanceSources = List.of();
+    private static boolean maintenanceCatalogKnown, maintenanceCatalogPending;
+    private static long maintenanceCatalogRequestId, maintenanceCatalogAt;
+    private static @Nullable String maintenanceCatalogError;
+
+    /** Frozen targets and correlated results, independent of which map the panel currently displays. */
+    public static final class MaintenanceBatch {
+        public static final int MAX_TARGETS = 64;
+        private List<Identifier> targets = List.of();
+        private final java.util.Map<Identifier, NbtCompound> results = new java.util.LinkedHashMap<>();
+        private long requestId, startedAt;
+        private int completed;
+
+        public boolean start(List<Identifier> selected, long id, long now) {
+            if (running() || selected.isEmpty() || selected.size() > MAX_TARGETS) return false;
+            targets = List.copyOf(new java.util.LinkedHashSet<>(selected));
+            results.clear(); completed = 0; requestId = id; startedAt = now;
+            return true;
+        }
+
+        public boolean running() { return completed < targets.size(); }
+        public List<Identifier> targets() { return targets; }
+        public int completed() { return completed; }
+        public long requestId() { return requestId; }
+        public @Nullable Identifier pending() { return running() ? targets.get(completed) : null; }
+        public @Nullable NbtCompound result(Identifier map) {
+            NbtCompound result = results.get(map);
+            return result == null ? null : result.copy();
+        }
+        public List<Identifier> failedTargets() {
+            return targets.stream().filter(map -> {
+                NbtCompound info = results.get(map);
+                return info != null && ("failed".equals(info.getString("state")) || "blocked".equals(info.getString("state")));
+            }).toList();
+        }
+        public boolean accept(Identifier map, long id, NbtCompound info, long now) {
+            if (id != requestId) return false;
+            int index = targets.indexOf(map);
+            if (index < 0 || index > completed) return false;
+            NbtCompound previous = results.get(map);
+            if (index < completed && (previous == null || !previous.getBoolean("unconfirmed"))) return false;
+            String state = info.getString("state");
+            boolean terminal = "done".equals(state) || "blocked".equals(state) || "failed".equals(state);
+            if (index < completed && !terminal) return false;
+            results.put(map, info.copy());
+            if (index == completed && terminal) { completed++; startedAt = now; }
+            return true;
+        }
+        public boolean timeout(long now, String message) {
+            if (!running() || now - startedAt <= MAINTENANCE_TIMEOUT_NANOS) return false;
+            NbtCompound info = new NbtCompound();
+            info.putString("state", "failed"); info.putString("message", message);
+            info.putBoolean("unconfirmed", true);
+            results.put(pending(), info); completed++; startedAt = now;
+            return true;
+        }
+        public void clear() { targets = List.of(); results.clear(); completed = 0; requestId = startedAt = 0; }
+    }
 
     private MapEditClientState() { }
     private static @Nullable MapEditScreen currentScreen() {
@@ -122,6 +183,7 @@ public final class MapEditClientState {
 
     public static void acceptMapList(MapEditMapListS2CPacket packet) {
         maps = packet.maps();
+        retirementSelection.removeIf(id -> !sourceSelectable(id));
         var screen = currentScreen();
         if (screen != null) screen.onMapsUpdated();
     }
@@ -374,7 +436,11 @@ public final class MapEditClientState {
         lobbyDirty = toolsActive = drawerWanted = previewEnabled = false;
         openError = null;
         recentlyOpened = List.of();
-        maintenanceTarget = null;
+        maintenanceTarget = maintenancePending = retirementSent = null;
+        maintenanceRequestId = maintenanceAt = 0;
+        retirementSelection.clear(); retirementBatch.clear();
+        maintenanceSources = List.of(); maintenanceCatalogKnown = maintenanceCatalogPending = false;
+        maintenanceCatalogRequestId = maintenanceCatalogAt = 0; maintenanceCatalogError = null;
         voteControlPending = null; voteControlError = null; voteControlAt = 0;
     }
 
@@ -550,10 +616,8 @@ public final class MapEditClientState {
 
     /**
      * The map a maintenance request names: the explicitly selected target while one is set, the session map
-     * while a session is open, the shared overworld otherwise. Retirement is only possible on a map nobody
-     * edits, so the target never silently follows the session once the user aimed elsewhere. / 维护请求点名的
-     * 地图：显式选中的目标优先，其次会话地图，最后公共主世界。退役只能在无人编辑的地图上进行，因此目标一旦
-     * 瞄准他处就绝不悄悄跟随会话。
+     * while a session is open, the shared overworld otherwise. Explicit targets stay fixed when the editing
+     * session changes. / 维护请求点名的地图：显式目标优先，其次会话地图，最后公共主世界；显式目标不随编辑会话切换。
      */
     public static Identifier maintenanceMap() {
         if (maintenanceTarget != null) return maintenanceTarget;
@@ -564,15 +628,100 @@ public final class MapEditClientState {
     public static @Nullable Identifier maintenanceTarget() { return maintenanceTarget; }
 
     /**
-     * Aims maintenance at a map without opening its editing session and forgets every fact the server reported
-     * about the previous target — a stale inspection of another map must never dress up as this one's.
-     * 把维护目标瞄准一张图而不打开它的编辑会话，并忘掉上一目标的全部已报告事实。
+     * Aims maintenance without opening an editing session. Batch results are retained per map;
+     * a single inspection of another target never dresses up as this one's.
+     * 维护目标独立于编辑会话；批次结果按图保留，单图检查的旧回复不会串到其他目标。
      */
     public static void selectMaintenanceTarget(@Nullable Identifier target) {
         if (java.util.Objects.equals(target, maintenanceTarget)
                 || target == null && maintenanceTarget == null) return;
         maintenanceTarget = target;
-        maintenance = null;
+        NbtCompound result = retirementBatch.result(maintenanceMap());
+        maintenance = result == null ? null : new MapEditMaintenanceS2CPacket(maintenanceMap(), result);
+    }
+
+    public static List<MapEditMapListS2CPacket.Entry> maintenanceSources() {
+        return maintenanceCatalogKnown ? maintenanceSources : maps;
+    }
+    public static @Nullable MapEditMapListS2CPacket.Entry maintenanceSource(Identifier id) {
+        for (var entry : maintenanceSources()) if (entry.mapId().equals(id)) return entry;
+        return null;
+    }
+    public static boolean sourceRetired(Identifier id) {
+        var entry = maintenanceSource(id);
+        if (entry != null && entry.info().getBoolean("sourceRetired")) return true;
+        var registered = mapEntry(id);
+        if (registered != null && registered.info().getBoolean("sourceRetired")) return true;
+        var result = retirementBatch.result(id);
+        return result != null && "done".equals(result.getString("state")) && result.getBoolean("sourceRetired");
+    }
+    public static boolean sourceUnmapped(Identifier id) {
+        var entry = maintenanceSource(id);
+        return maintenanceCatalogKnown && entry != null && !entry.info().getBoolean("sourceRegistered")
+                && !entry.info().getBoolean("sourceTemplate") && !sourceRetired(id);
+    }
+    public static boolean sourceSelectable(Identifier id) {
+        if (maintenanceCatalogKnown && maintenanceSource(id) == null) return false;
+        return !id.equals(World.OVERWORLD.getValue()) && !id.equals(World.NETHER.getValue())
+                && !id.equals(World.END.getValue()) && !sourceRetired(id) && !sourceUnmapped(id);
+    }
+    public static boolean maintenanceCatalogKnown() { return maintenanceCatalogKnown; }
+    public static boolean maintenanceCatalogPending() { return maintenanceCatalogPending; }
+    public static @Nullable String maintenanceCatalogError() { return maintenanceCatalogError; }
+    public static void requestMaintenanceCatalog() {
+        if (!canSend() || maintenanceCatalogPending || retirementBatch.running()) return;
+        maintenanceCatalogPending = true; maintenanceCatalogAt = System.nanoTime();
+        maintenanceCatalogRequestId = ++maintenanceSequence; maintenanceCatalogError = null;
+        ClientPlayNetworking.send(new MapEditMaintenanceC2SPacket(maintenanceMap(),
+                MapEditMaintenanceC2SPacket.SOURCE_CATALOG, "", maintenanceCatalogRequestId));
+    }
+    private static void acceptMaintenanceCatalog(MapEditMaintenanceS2CPacket packet) {
+        if (packet.info().getLong("requestId") != maintenanceCatalogRequestId) return;
+        maintenanceCatalogPending = false;
+        if (!"done".equals(packet.info().getString("state"))) {
+            maintenanceCatalogError = packet.info().getString("message");
+        } else {
+            var entries = packet.info().getList("sources", NbtElement.COMPOUND_TYPE);
+            List<MapEditMapListS2CPacket.Entry> next = new ArrayList<>();
+            for (int i = 0; i < entries.size(); i++) {
+                NbtCompound info = entries.getCompound(i);
+                Identifier id = Identifier.tryParse(info.getString("mapId"));
+                if (id != null) next.add(new MapEditMapListS2CPacket.Entry(id, info.getString("name"), List.of(), info.copy()));
+            }
+            maintenanceSources = List.copyOf(next); maintenanceCatalogKnown = true; maintenanceCatalogError = null;
+            retirementSelection.removeIf(id -> !sourceSelectable(id));
+        }
+        var screen = currentScreen(); if (screen != null) screen.onMaintenanceUpdated();
+    }
+    public static MaintenanceBatch retirementBatch() { return retirementBatch; }
+    public static List<Identifier> retirementSelection() { return List.copyOf(retirementSelection); }
+    public static void toggleRetirementSelection(Identifier map) {
+        if (maintenanceBusy() || !sourceSelectable(map)) return;
+        if (!retirementSelection.remove(map) && retirementSelection.size() < MaintenanceBatch.MAX_TARGETS)
+            retirementSelection.add(map);
+    }
+    public static void selectAllRetirementTargets(boolean selected) {
+        if (maintenanceBusy()) return;
+        retirementSelection.clear();
+        if (selected) for (var entry : maintenanceSources()) {
+            if (sourceSelectable(entry.mapId()) && retirementSelection.size() < MaintenanceBatch.MAX_TARGETS)
+                retirementSelection.add(entry.mapId());
+        }
+    }
+    public static boolean startRetirementBatch(List<Identifier> targets) {
+        List<Identifier> eligible = targets.stream().filter(MapEditClientState::sourceSelectable).distinct().toList();
+        if (!canSend() || maintenanceBusy() || !retirementBatch.start(eligible, ++maintenanceSequence, System.nanoTime())) return false;
+        retirementSent = null;
+        maintenanceRequestId = retirementBatch.requestId();
+        sendNextRetirement();
+        var screen = currentScreen(); if (screen != null) screen.onMaintenanceUpdated();
+        return true;
+    }
+    private static void sendNextRetirement() {
+        Identifier next = retirementBatch.pending();
+        if (next == null || next.equals(retirementSent) || !canSend()) return;
+        retirementSent = next;
+        ClientPlayNetworking.send(new MapEditMaintenanceC2SPacket(next, MAINTENANCE_RETIRE, next.toString(), retirementBatch.requestId()));
     }
 
     public static boolean voteControlPending() { return voteControlPending != null; }
@@ -589,16 +738,22 @@ public final class MapEditClientState {
     }
 
     public static void sendMaintenance(int action, String confirmation) {
-        if (!canSend()) return;
-        ClientPlayNetworking.send(new MapEditMaintenanceC2SPacket(maintenanceMap(), action, confirmation));
+        if (!canSend() || maintenanceBusy()) return;
+        maintenancePending = maintenanceMap();
+        maintenanceRequestId = ++maintenanceSequence; maintenanceAt = System.nanoTime();
+        NbtCompound info = new NbtCompound(); info.putString("state", "scanning");
+        maintenance = new MapEditMaintenanceS2CPacket(maintenancePending, info);
+        ClientPlayNetworking.send(new MapEditMaintenanceC2SPacket(maintenancePending, action, confirmation, maintenanceRequestId));
+        var screen = currentScreen(); if (screen != null) screen.onMaintenanceUpdated();
     }
 
     /**
-     * The server answers maintenance in the echo of the requested map id: a reply that names another map is a
-     * stale in-flight answer of a target the user already left, so it is dropped instead of displayed.
-     * 服务端按请求时的地图 id 回显：点名其他地图的回复是用户已经离开的目标的在途旧答案，丢弃而不展示。
+     * Correlates replies by request id and map. Batch replies survive focus changes; obsolete
+     * attempts cannot advance a newer batch or clear its request latch.
+     * 按请求编号和地图关联回包；批量结果跨目标保留，旧尝试不会推进新批次或清除其请求锁。
      */
     public static void acceptMaintenance(MapEditMaintenanceS2CPacket packet) {
+        if ("catalog".equals(packet.info().getString("operation"))) { acceptMaintenanceCatalog(packet); return; }
         if (packet.info().getString("operation").equals("voteControl")) {
             if (!packet.mapId().equals(voteControlPending)) return;
             voteControlPending = null;
@@ -613,8 +768,20 @@ public final class MapEditClientState {
             if (screen != null) screen.onOpenFailed(voteControlError);
             return;
         }
-        if (!packet.mapId().equals(maintenanceMap())) return;
-        maintenance = packet;
+        if ("retire".equals(packet.info().getString("operation"))) {
+            if (!retirementBatch.accept(packet.mapId(), packet.info().getLong("requestId"), packet.info(), System.nanoTime())) return;
+            if (packet.mapId().equals(maintenanceMap())) maintenance = packet;
+            if (sourceRetired(packet.mapId())) retirementSelection.remove(packet.mapId());
+            sendNextRetirement();
+            if (!retirementBatch.running()) requestMaintenanceCatalog();
+        } else {
+            long id = packet.info().getLong("requestId");
+            if (id != maintenanceRequestId || maintenancePending != null && !packet.mapId().equals(maintenancePending)) return;
+            if (id == 0 && !packet.mapId().equals(maintenanceMap())) return;
+            String state = packet.info().getString("state");
+            if (!"scanning".equals(state) && !"queued".equals(state)) maintenancePending = null;
+            if (packet.mapId().equals(maintenanceMap())) maintenance = packet;
+        }
         var screen = currentScreen();
         if (screen != null) screen.onMaintenanceUpdated();
     }
@@ -636,7 +803,7 @@ public final class MapEditClientState {
 
     public static boolean maintenanceBusy() {
         String state = maintenanceState();
-        return "scanning".equals(state) || "queued".equals(state);
+        return maintenanceCatalogPending || retirementBatch.running() || maintenancePending != null || "scanning".equals(state) || "queued".equals(state);
     }
 
     public static void markDirty() { dirty = true; geometryVersion++; }
@@ -726,6 +893,23 @@ public final class MapEditClientState {
     public static void checkPickWorld(MinecraftClient client) {
         if (armedPick != null && pickWorld != null && (client == null || client.world == null || !pickWorld.equals(client.world.getRegistryKey()))) disarmPick();
         long now = System.nanoTime();
+        if (maintenanceCatalogPending && now - maintenanceCatalogAt > MAINTENANCE_TIMEOUT_NANOS) {
+            maintenanceCatalogPending = false;
+            maintenanceCatalogError = Text.translatable("screen.sparkdlc.mapedit.maintenance.timeout").getString();
+            var screen = currentScreen(); if (screen != null) screen.onMaintenanceUpdated();
+        }
+        if (maintenancePending != null && now - maintenanceAt > MAINTENANCE_TIMEOUT_NANOS) {
+            NbtCompound info = new NbtCompound(); info.putString("state", "failed");
+            info.putString("message", Text.translatable("screen.sparkdlc.mapedit.maintenance.timeout").getString());
+            maintenance = new MapEditMaintenanceS2CPacket(maintenancePending, info); maintenancePending = null;
+            var screen = currentScreen(); if (screen != null) screen.onMaintenanceUpdated();
+        }
+        if (retirementBatch.running() && retirementBatch.timeout(now, Text.translatable("screen.sparkdlc.mapedit.maintenance.timeout").getString())) {
+            NbtCompound info = retirementBatch.result(maintenanceMap());
+            if (info != null) maintenance = new MapEditMaintenanceS2CPacket(maintenanceMap(), info);
+            sendNextRetirement();
+            var screen = currentScreen(); if (screen != null) screen.onMaintenanceUpdated();
+        }
         if (statsPending && now - statsAt > STATS_TIMEOUT_NANOS) {
             statsPending = false;
             statsLocalError = Text.translatable("screen.sparkdlc.mapedit.stats.timeout").getString();

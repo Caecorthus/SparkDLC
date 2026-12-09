@@ -281,7 +281,8 @@ public final class SlimeSavedDataGameTest implements FabricGameTest {
         boolean overworldUsesOwnManager = overworld != source;
 
         CompletableFuture<NativeSlimeWorld> created = atEnd(() ->
-                NativeSlimeWorld.create(source, store.open(source.getRegistryKey().getValue().toString())));
+                NativeSlimeWorld.create(source.getServer(), source.getRegistryKey(),
+                        store.open(source.getRegistryKey().getValue().toString())));
         context.waitAndRun(2, () -> {
             NativeSlimeWorld instance = created.join();
             ServerWorld runtime = instance.world();

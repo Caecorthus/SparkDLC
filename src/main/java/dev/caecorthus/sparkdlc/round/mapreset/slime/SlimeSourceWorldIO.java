@@ -367,6 +367,29 @@ public final class SlimeSourceWorldIO {
      * is the single source of truth — except plain {@code assets/data/...} entries which map to
      * themselves by construction.
      */
+    /**
+     * Pure validation of the AssetPaths table against the archive, shared by materialization
+     * and by the template-import preparation: every mapped path must live strictly inside
+     * {@code data/}, carry no separators or drive syntax that could relocate it, and point at
+     * an entry the archive actually carries. The escape verdict uses the normalized form, so
+     * {@code data/../evil.dat} is refused by the same containment proof the writer performs.
+     */
+    public static void validateDataAssetPaths(SlimeTemplateStore.Archive archive, NbtCompound metadata)
+            throws IOException {
+        NbtCompound paths = metadata.getCompound("AssetPaths");
+        for (String entryName : paths.getKeys()) {
+            String relative = paths.getString(entryName);
+            if (!relative.startsWith("data/") || relative.indexOf('\\') >= 0 || relative.indexOf(':') >= 0
+                    || !archive.has(entryName)) {
+                throw new IOException("invalid or unmapped map data path in Slime template: " + relative);
+            }
+            Path normalized = java.nio.file.Path.of(relative).normalize();
+            if (!normalized.startsWith("data")) {
+                throw new IOException("Slime map data escaped the world directory: " + relative);
+            }
+        }
+    }
+
     private static void writeDataAssets(SlimeTemplateStore.Archive archive, NbtCompound metadata, Path targetDir)
             throws IOException {
         NbtCompound paths = metadata.getCompound("AssetPaths");

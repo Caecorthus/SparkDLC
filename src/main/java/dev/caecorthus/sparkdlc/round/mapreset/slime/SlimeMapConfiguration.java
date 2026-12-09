@@ -22,10 +22,15 @@ public final class SlimeMapConfiguration {
                 .encodeStart(source.getRegistryManager().getOps(NbtOps.INSTANCE), config).getOrThrow();
     }
 
-    public static MapEnhancementsConfiguration read(ServerWorld source, NbtCompound metadata) {
+    /**
+     * Decodes the published configuration against the server's own registries. Template copies
+     * are server-scoped, never source-world-scoped: no world object is required or consulted,
+     * so a copy can be created while the logical source dimension does not exist at all.
+     */
+    public static MapEnhancementsConfiguration read(net.minecraft.registry.DynamicRegistryManager registries, NbtCompound metadata) {
             if (!metadata.contains("MapConfiguration")) return empty();
             return MapEnhancementsConfiguration.CODEC
-                    .parse(source.getRegistryManager().getOps(NbtOps.INSTANCE), metadata.get("MapConfiguration")).getOrThrow();
+                    .parse(registries.getOps(NbtOps.INSTANCE), metadata.get("MapConfiguration")).getOrThrow();
         }
 
 

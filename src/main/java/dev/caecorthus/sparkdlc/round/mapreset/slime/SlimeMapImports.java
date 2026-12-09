@@ -50,30 +50,20 @@ import net.minecraft.world.dimension.DimensionOptions;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * In-place hot import of new maps into the running server. Administrators drop a vanilla Anvil
- * dimension directory at its final location, a Slime template next to the store, or a plain world
- * copy — no datapack, no configuration — into the configuration-less inbox (see
- * {@link SlimeImportLayout} for the commit-marker contract); a low-priority worker performs every
- * expensive scan, header check, decompression and template materialization while world creation,
- * {@code MapRegistry} and {@code MapControl} writes only ever happen on the server thread inside
- * {@code END_SERVER_TICK}.
+ * Committed hot imports for Anvil directories, configuration-less inbox worlds and SparkMap
+ * archives (see {@link SlimeImportLayout}). The worker scans and validates inputs; world and
+ * registry changes run on the server thread. Anvil inputs use a temporary conversion world,
+ * while template inputs register directly from their metadata without materializing source terrain.
  *
- * <p>Input lifecycle: successful inputs are formally renamed in place (vanilla) or moved into the
- * formal dimensions tree in one atomic rename (inbox), or deleted once both the formal template
- * and the crafting source are secured (templates) — no duplicate copies are left behind.
- * Rejections and failures keep the original input and replace its ready marker with a sibling
- * {@code .failed} note. Inputs whose dimension type or generator cannot be determined become
- * persisted drafts in the module-private catalog; they re-check cheaply after a datapack reload
- * or restart (never re-read or re-compressed). Inbox inputs never stall that way: without any
- * explicit configuration they resolve to a safe empty overworld placeholder and import
- * successfully — closed for missing configuration, but present in the library and editable.
- * Restart recovery recreates cataloged source worlds, since vanilla only boots datapack-defined
- * dimensions.
- * 新地图原位置热导入：扫描/校验/解压/物化全部在低优先级 worker，世界创建与注册表写入只在 END_SERVER_TICK。
- * 成功输入正式改名（原版）、原子移入正式维度树（收件箱）或删除临时副本（模板）；失败保留原输入并写
- * .failed 说明；维度类型/生成器缺失的导入成为持久草稿，重载/重启后廉价重检；无配置收件箱输入绝不因此停滞——
- * 没有任何显式配置时解析为安全的空主世界占位并成功导入：因缺配置保持关闭，但进入地图库且可编辑。
- * catalog 记录的内容在重启后恢复。
+ * <p>Successful vanilla/inbox inputs move to their formal directory; template staging inputs are
+ * removed after the archive and catalog are secured. Failures preserve the input and replace its
+ * ready marker with a sibling {@code .failed} note. Inputs whose dimension options are unresolved
+ * remain cataloged drafts and re-check after registry reload or restart. Configuration-less inbox
+ * inputs use an empty generator for conversion and remain closed for voting until configured.
+ * Recovery restores template-backed map identities, never placeholder source worlds.
+ * 提交标记驱动的地图热导入：worker 扫描与校验，服务器线程负责世界及注册表变更。
+ * 原版输入只在首次转换时创建临时世界，模板直接按元数据注册；失败保留输入并写 .failed。
+ * 维度配置未解析的输入保留为编目草稿，重载或重启后重检；已模板化地图恢复身份而不重建原图世界。
  */
 public final class SlimeMapImports {
 
@@ -85,7 +75,7 @@ public final class SlimeMapImports {
 
     /**
      * Public status snapshot for administration and tests. State semantics for surfaces:
-     * {@code ACTIVE} means the source world exists and the map is registered — it may still be
+     * {@code ACTIVE} means the template-backed map is registered — it may still be
      * closed for missing configuration ({@code missing} lists the validation keys, empty for a
      * complete setup); {@code DRAFT} means the data is secured but no dimension type or generator
      * could be determined yet — the map waits for a datapack reload, stays closed and cannot be
@@ -93,7 +83,7 @@ public final class SlimeMapImports {
      * carries the reason) — the map stays closed until the input is repaired and re-imported.
      * An ACTIVE map with a non-empty {@code missing} is exactly the "imported but pending
      * configuration" state: editable, closed, never auto-enabled.
-     * 面向管理与测试的公开状态快照。状态语义：ACTIVE 源世界已存在且地图已注册——缺配置时仍保持关闭
+     * 面向管理与测试的公开状态快照。状态语义：ACTIVE 模板地图已注册——缺配置时仍保持关闭
      * （missing 列出校验键，配置完整为空）；DRAFT 数据已保全但维度类型/生成器尚未能确定——地图等待
      * 数据包重载，保持关闭且不可编辑；BROKEN 显式配置解码失败（failure 携带原因）——输入修复并重新导入前
      * 保持关闭。ACTIVE 且 missing 非空正是"已导入待配置"状态：可编辑、已关闭、绝不自动开放。
@@ -105,9 +95,6 @@ public final class SlimeMapImports {
     private enum Kind { VANILLA, TEMPLATE, INBOX }
 
     private static final int SCAN_PERIOD_TICKS = 100;
-    /** Player-count envelope of a hot-registered map: player counts are datapack information an
-     *  import cannot carry, so the widest envelope is registered and the administrator's voting
-     *  settings remain the real eligibility gate. An existing datapack entry is never replaced. */
     private static final Map<Identifier, CatalogEntry> CATALOG = new LinkedHashMap<>();
     private static final LinkedBlockingQueue<Completion> COMPLETIONS = new LinkedBlockingQueue<>();
     private static final Deque<WorkItem> PENDING_EXECUTIONS = new ArrayDeque<>();
@@ -523,7 +510,7 @@ public final class SlimeMapImports {
     }
 
     /** What one execution needs the worker to do before the server thread can finish it. */
-    private record WorkItem(ScanInput input, boolean installTemplate, boolean materialize, boolean renameVanilla) {
+    private record WorkItem(ScanInput input, boolean installTemplate, boolean renameVanilla) {
     }
 
     /** Heavy worker output: validated probe payloads plus installation/materialization effects. */
@@ -628,7 +615,21 @@ public final class SlimeMapImports {
             }
         }
         if (running == null && !PENDING_EXECUTIONS.isEmpty()) {
-            startJob(server, PENDING_EXECUTIONS.poll());
+            // Executions of a map under active retirement maintenance defer in place: the
+            // materialization and rename phases write into the very dimension directory the
+            // retirement is verifying and deleting. Other maps' work proceeds unaffected, and
+            // the deferred items resume automatically once the lock releases.
+            WorkItem next = null;
+            for (WorkItem candidate : PENDING_EXECUTIONS) {
+                if (!SourceMapRetirement.maintenanceActive(server, candidate.input().map())) {
+                    next = candidate;
+                    break;
+                }
+            }
+            if (next != null) {
+                PENDING_EXECUTIONS.remove(next);
+                startJob(server, next);
+            }
         }
     }
 
@@ -671,7 +672,7 @@ public final class SlimeMapImports {
                 }
             } else {
                 PENDING_EXECUTIONS.add(new WorkItem(input,
-                        input.kind() == Kind.TEMPLATE, input.kind() == Kind.TEMPLATE, input.kind() != Kind.TEMPLATE));
+                        input.kind() == Kind.TEMPLATE, input.kind() != Kind.TEMPLATE));
                 cycle.tracked.add(input.map());
                 cycle.queued++;
             }
@@ -832,6 +833,11 @@ public final class SlimeMapImports {
                     throw new IOException("template carries no metadata.nbt");
                 }
                 metadata = SlimeNbt.decode(external.read(SlimeSourceWorldIO.METADATA_ENTRY));
+                // Hostility is a preparation failure, never an installation: an asset path
+                // escaping data/ must fail the input honestly with its original preserved,
+                // before the formal template id is ever reserved. Materialization no longer
+                // exists to catch this, so the validation lives here now.
+                SlimeSourceWorldIO.validateDataAssetPaths(external, metadata);
             }
             if (!isDataVersionCompatible(metadata.getInt("DataVersion"))) {
                 throw new IOException("template belongs to a different Minecraft data version ("
@@ -843,17 +849,16 @@ public final class SlimeMapImports {
                 metadata = SlimeNbt.decode(formal.read(SlimeSourceWorldIO.METADATA_ENTRY));
             }
         }
-        if (item.materialize()) {
-            Path scratch = scratchPath(server, input.map());
-            cleanScratch(scratch);
-            try (SlimeTemplateStore.Archive source = input.importing() != null
-                    ? SlimeTemplateStore.openExternal(input.importing()) : templateStore.open(mapId)) {
-                SlimeSourceWorldIO.materializeTemplate(source, metadata, levelName(server),
-                        RegistryKey.of(RegistryKeys.WORLD, input.map()), scratch, mapId);
-            }
-        }
+        // A template input is never materialized into a source dimension anymore: the verified
+        // archive is the map's whole content, matches and editors boot copies from it directly,
+        // and writing it back out as an Anvil world would only recreate the legacy payload the
+        // migration is retiring. Registration and the catalog entry still carry the proven
+        // metadata probes, so the identity chain stays exactly as strong as before.
+        // 模板输入不再物化为源维度：已验证的归档就是地图全部内容，比赛与编辑直接从中开副本；
+        // 把它重新落成 Anvil 世界只会再造迁移正在退役的遗留载荷。注册与编目仍携带同样的
+        // 元数据探针，身份链强度不变。
         // Reject malformed payloads before reserving the formal id, so a corrected input can retry.
-        // 先验证并物化载荷，再占用正式模板ID；损坏输入修正后仍可重试。
+        // 先验证载荷，再占用正式模板ID；损坏输入修正后仍可重试。
         if (input.importing() != null && item.installTemplate()) {
             try {
                 templateStore.importExternal(input.importing(), mapId);
@@ -864,21 +869,7 @@ public final class SlimeMapImports {
         return new Prepared(null, metadata.copy());
     }
 
-    /** Removes a stale scratch tree left by an earlier failed run; foreign content is refused. */
-    private static void cleanScratch(Path scratch) throws IOException {
-        if (!Files.exists(scratch)) {
-            return;
-        }
-        Path marker = scratch.resolve(SlimeImportLayout.MATERIALIZED_MARKER);
-        if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("refusing to replace an unowned importing directory: " + scratch);
-        }
-        SlimeSourceWorldIO.deleteTree(scratch);
-    }
 
-    private static String levelName(MinecraftServer server) {
-        return ((SlimeServerAccessor) server).sparkdlc$getSession().getDirectoryName();
-    }
 
     // =============================================================================================
     // Server-thread execution of one prepared input
@@ -962,13 +953,11 @@ public final class SlimeMapImports {
             return;
         }
 
-        Path importingDir = input.kind() != Kind.TEMPLATE ? input.importing() : scratchPath(server, map);
+        Path importingDir = input.kind() != Kind.TEMPLATE ? input.importing() : null;
         Path target = formalDir(server, map);
         Path renamedFrom = null;
-        // Template retries and repairs materialize into the scratch location first, but a draft
-        // retry can pass without materializing (the vanilla formal directory already exists from
-        // the first pass) — only a scratch that is actually there is renamed.
-        if (input.kind() == Kind.TEMPLATE && importingDir != null && !Files.isDirectory(importingDir)) {
+        // Template inputs never produce an Anvil tree at all — there is nothing to rename.
+        if (input.kind() == Kind.TEMPLATE) {
             importingDir = null;
         }
         if (importingDir != null && !importingDir.equals(target)) {
@@ -999,12 +988,25 @@ public final class SlimeMapImports {
 
         try {
             RegistrationProfile profile = registrationProfile(server, prepared.metadata());
-            ServerWorld world = createSourceWorld(server, worldKey, options, prepared.metadata(), prepared.levelData());
-            registerImportedMap(server, world, profile);
+            NbtCompound variables = new NbtCompound();
+            if (input.kind() == Kind.TEMPLATE) {
+                // Registration by pure identity: the template is the map, and no source world is
+                // ever created for it — not at import, not at recovery, not at boot. The carried
+                // metadata is the authoritative source of the validation variables here.
+                registerImportedMapKey(server, map, profile);
+                if (prepared.metadata() != null) {
+                    variables = prepared.metadata().getCompound("MapVariables").copy();
+                }
+            } else {
+                // Vanilla and inbox inputs are terrain conversions: the source world must exist
+                // for the first capture. After the capture verifies, the retirement pipeline
+                // owns its cleanup; the original files stay until the administrator confirms.
+                ServerWorld world = createSourceWorld(server, worldKey, options, prepared.metadata(), prepared.levelData());
+                registerImportedMap(server, world, profile);
+                MapVariablesWorldComponent.KEY.get(world).writeToNbt(variables, world.getRegistryManager());
+            }
 
             NbtCompound encoded = SlimeSourceWorldIO.encodeDimensionOptions(server.getRegistryManager(), options);
-            NbtCompound variables = new NbtCompound();
-            MapVariablesWorldComponent.KEY.get(world).writeToNbt(variables, world.getRegistryManager());
             NbtCompound config = new NbtCompound();
             config.put("MapVariables", variables);
             config.put("MapConfiguration", MapEnhancementsConfiguration.CODEC.encodeStart(
@@ -1270,10 +1272,10 @@ public final class SlimeMapImports {
             if (!entry.templateInstalled) {
                 // Vanilla drafts keep their data in the already formal directory; nothing to prepare.
                 PENDING_EXECUTIONS.add(new WorkItem(new ScanInput(Kind.VANILLA, entry.map, null, null),
-                        false, false, false));
+                        false, false));
             } else {
                 PENDING_EXECUTIONS.add(new WorkItem(new ScanInput(Kind.TEMPLATE, entry.map, null, null),
-                        false, true, false));
+                        false, false));
             }
         }
     }
@@ -1304,6 +1306,30 @@ public final class SlimeMapImports {
             RegistrationProfile profile = registrationProfile(server, entry.probeMetadata);
             RegistryKey<World> worldKey = RegistryKey.of(RegistryKeys.WORLD, entry.map);
             ServerWorld existing = server.getWorld(worldKey);
+            boolean retired = SourceMapRetirement.isRetired(server, entry.map);
+            boolean templated = entry.templateInstalled || retired;
+            if (!templated) {
+                try {
+                    templated = store != null && store.exists(entry.map.toString());
+                } catch (IOException unknown) {
+                    templated = false;
+                }
+            }
+            if (templated) {
+                // The template carries the whole map: registration, matches and editors need
+                // nothing else. The source world is legacy by design — it is never recreated,
+                // whether the payload was retired, never materialized, or is still on disk.
+                // An existing world object is left exactly as it is: vanishing terrain under a
+                // running server is the retirement pipeline's job, never recovery's.
+                if (MapRegistry.getInstance().getMap(entry.map) == null) {
+                    registerImportedMapKey(server, entry.map, profile);
+                }
+                if (!entry.missing.isEmpty()) {
+                    MapControl.state(server).setDisabled(entry.map, true);
+                }
+                recovered(server, entry, profile);
+                continue;
+            }
             if (existing != null) {
                 if (MapRegistry.getInstance().getMap(entry.map) == null) {
                     registerImportedMap(server, existing, profile);
@@ -1311,32 +1337,13 @@ public final class SlimeMapImports {
                 recovered(server, entry, profile);
                 continue;
             }
-            boolean retired = SourceMapRetirement.isRetired(server, entry.map);
             Path dir = formalDir(server, entry.map);
             if (!Files.isDirectory(dir)) {
-                if (retired) {
-                    // A retired source is intentionally payload-less: re-materializing it from the
-                    // template would silently resurrect the very bytes the administrator retired.
-                    // Only the empty logical world is recreated below, so registration, matches and
-                    // editors keep working — they only ever need the published template, never the
-                    // original terrain on disk.
-                    // 已退役的源维度是有意去载荷的：从模板重新物化会悄悄复活管理员刚退役的字节。
-                    // 下方只重建空的逻辑世界，注册、比赛与编辑继续工作——它们只需要已发布的模板，
-                    // 从不需要磁盘上的原始地形。
-                    try {
-                        Files.createDirectories(dir);
-                    } catch (IOException error) {
-                        SparkDLC.LOGGER.error("Could not recreate the empty directory of retired Slime source {}", entry.map, error);
-                        continue;
-                    }
-                    SparkDLC.LOGGER.info("Retired Slime source {} stays payload-less; recreating only its empty logical world", entry.map);
-                } else {
-                    if (entry.templateInstalled && !inPipeline(entry.map)) {
-                        PENDING_EXECUTIONS.add(new WorkItem(new ScanInput(Kind.TEMPLATE, entry.map, null, null),
-                                false, true, false));
-                    }
-                    continue;
+                if (entry.templateInstalled && !inPipeline(entry.map)) {
+                    PENDING_EXECUTIONS.add(new WorkItem(new ScanInput(Kind.TEMPLATE, entry.map, null, null),
+                            false, false));
                 }
+                continue;
             }
             if (entry.encodedOptions == null) {
                 continue;
@@ -1349,27 +1356,16 @@ public final class SlimeMapImports {
                 continue;
             }
             try {
-                DimensionOptions recoveryOptions = resolution.options();
-                if (retired) {
-                    // A retired source carries no terrain on disk anymore. Recreating it with its
-                    // original generator would regenerate expensive chunks the moment anything
-                    // loads them — resurrecting cost the administrator deliberately retired.
-                    // The empty flat generator keeps the logical dimension (type, seed, identity)
-                    // exactly intact while every accidental chunk load stays trivially cheap.
-                    // Matches and editors never read this terrain: they live on the template.
-                    // 退役源在磁盘上已无地形。用原生成器重建它会在任何误加载时重新生成昂贵区块——
-                    // 复活管理员刻意退役的成本。空平坦生成器让逻辑维度（类型、种子、身份）精确保持，
-                    // 同时任何意外区块加载都廉价。比赛与编辑从不读这里的地形：它们活在模板上。
-                    recoveryOptions = emptyRetiredOptions(server, recoveryOptions);
-                }
-                ServerWorld world = createSourceWorld(server, worldKey, recoveryOptions, entry.probeMetadata, entry.probeLevelData);
+                // Only a template-less import ever needs its conversion source world back: its
+                // first capture has not happened yet. Once the template exists this branch is
+                // unreachable — the templated fast path above owns registration by pure identity.
+                ServerWorld world = createSourceWorld(server, worldKey, resolution.options(), entry.probeMetadata, entry.probeLevelData);
                 registerImportedMap(server, world, profile);
                 if (!entry.missing.isEmpty()) {
                     MapControl.state(server).setDisabled(entry.map, true);
                 }
                 recovered(server, entry, profile);
-                SparkDLC.LOGGER.info("Restored imported Slime map {} from the catalog{}", entry.map,
-                        retired ? " as a retired payload-less source" : "");
+                SparkDLC.LOGGER.info("Restored imported Slime map {} from the catalog", entry.map);
             } catch (Throwable failure) {
                 putCatalog(server, new CatalogEntry(entry.map, CatalogState.BROKEN, entry.templateInstalled,
                         entry.encodedOptions, entry.probeMetadata, entry.probeLevelData, entry.missing,
@@ -1410,21 +1406,20 @@ public final class SlimeMapImports {
     // World creation and registration (server thread, mirrors NativeSlimeWorld's construction)
     // =============================================================================================
 
-    /**
-     * The dimension options of a retired source: the original dimension type entry (so the
-     * logical dimension keeps its exact identity) over an empty flat generator. Package-visible
-     * for the regression tests.
-     */
-    static DimensionOptions emptyRetiredOptions(MinecraftServer server, DimensionOptions original) {
-        net.minecraft.world.gen.chunk.FlatChunkGenerator generator = SlimeSourceWorldIO
-                .emptyFlatGenerator(server.getRegistryManager());
-        if (generator == null) {
-            throw new IllegalStateException("the plains biome is missing; cannot build an empty retired generator");
-        }
-        return new DimensionOptions(original.dimensionTypeEntry(), generator);
+
+
+    /** Dimension options retained by the import catalog for archives lacking their own encoding. */
+    static synchronized @Nullable NbtCompound catalogDimensionOptions(Identifier map) {
+        CatalogEntry entry = CATALOG.get(map);
+        return entry == null ? null : entry.encodedOptions;
     }
 
-    private static ServerWorld createSourceWorld(MinecraftServer server, RegistryKey<World> worldKey,
+    /**
+     * Recreates one logical source world in place. Public for the regression tests, which stage
+     * legacy loaded-source scenarios with it; production callers are the vanilla/inbox conversion
+     * path only — templated maps never gain a source world.
+     */
+    public static ServerWorld createSourceWorld(MinecraftServer server, RegistryKey<World> worldKey,
             DimensionOptions options, @Nullable NbtCompound probeMetadata, @Nullable NbtCompound probeLevelData) {
         if (!server.isOnThread()) {
             throw new IllegalStateException("imported source worlds must be created on the server thread");
@@ -1565,13 +1560,21 @@ public final class SlimeMapImports {
      * is never replaced.
      */
     private static void registerImportedMap(MinecraftServer server, ServerWorld world, RegistrationProfile profile) {
-        Identifier map = world.getRegistryKey().getValue();
+        registerImportedMapKey(server, world.getRegistryKey().getValue(), profile);
+    }
+
+    /**
+     * Registration by pure identity: the map registry entry and the slime slot need the logical
+     * id, never the source world object — templated maps are registered without materializing
+     * any source dimension.
+     */
+    private static void registerImportedMapKey(MinecraftServer server, Identifier map, RegistrationProfile profile) {
         if (MapRegistry.getInstance().getMap(map) == null) {
             MapRegistry.getInstance().register(map, new MapRegistryEntry(
                     map, profile.displayName() == null ? SlimeImportLayout.defaultDisplayName(map) : profile.displayName(),
                     profile.description(), profile.enhancements(), profile.minPlayers(), profile.maxPlayers()));
         }
-        SlimeMaps.registerMap(world);
+        SlimeMaps.registerMapKey(server, RegistryKey.of(RegistryKeys.WORLD, map));
     }
 
     private static final class QuietProgress implements WorldGenerationProgressListener {

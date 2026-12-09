@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.round.mapreset;
 
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
-import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtDouble;
 import net.minecraft.nbt.NbtFloat;

@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.nbt.NbtCompound;
@@ -285,21 +284,7 @@ public final class SlimeSourceWorldIO {
 
             @Override
             public void write(RegionBasedStorage storage, ChunkPos position, NbtCompound tag) throws IOException {
-                // RegionBasedStorage is final, so the mixin invoker cast cannot compile; the vanilla
-                // write method itself is invoked reflectively (identical to the test seam).
-                try {
-                    java.lang.reflect.Method write = RegionBasedStorage.class
-                            .getDeclaredMethod("write", ChunkPos.class, NbtCompound.class);
-                    write.setAccessible(true);
-                    write.invoke(storage, position, tag);
-                } catch (java.lang.reflect.InvocationTargetException failure) {
-                    if (failure.getCause() instanceof IOException io) {
-                        throw io;
-                    }
-                    throw new IOException("could not write chunk " + position.x + "," + position.z, failure.getCause());
-                } catch (ReflectiveOperationException reflection) {
-                    throw new IOException("the native region-storage writer is unavailable", reflection);
-                }
+                ((SlimeRegionStorageInvoker) (Object) storage).sparkdlc$write(position, tag);
             }
         };
     }

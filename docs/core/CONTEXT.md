@@ -280,7 +280,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   by `/wathe gameSettings set roleDividend third_faction <dividend>`
   (`IntegerArgumentType.integer(3)`, like Wathe's vigilante/neutral options),
   which a `@Inject` at TAIL of Wathe's `GameSettingsCommand.register` grafts onto
-  Wathe's own `wathe:gameSettings` → `set` → `roleDividend` node, so Wathe's
+  Wathe's registration-time `wathe:gameSettings` → `set` → `roleDividend` node
+  (subsequently exposed as `/wathe gameSettings set roleDividend`), so Wathe's
   permission requirement on the root still applies; a missing node logs one WARN
   and adds nothing. Its feedback key is
   `commands.sparkdlc.thirdfaction.dividend.set` (with an English
@@ -525,8 +526,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   fired, waits at zero on both sides until the replayed start takes over, and
   still restarts when the ready area drops below the minimum; commands executed
   through `CommandManager.execute` (players, console, command blocks) whose
-  literal chain contains `wathe:mapvote`, or `wathe:mapVariables` directly
-  followed by `set`, are refused, also behind `execute ... run`. Matching is
+  literal chain contains `wathe` followed by `mapvote`, or `wathe mapVariables`
+  directly followed by `set`, are refused, also behind `execute ... run`. Matching is
   exact and case-sensitive; `/wathe mapVariables help` stays available.
   Datapack functions skip `CommandManager.execute`, so
   `MapVotingComponent.startVoting` is also refused at HEAD (logged); a

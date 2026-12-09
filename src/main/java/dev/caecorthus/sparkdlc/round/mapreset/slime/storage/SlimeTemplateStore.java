@@ -976,7 +976,7 @@ public final class SlimeTemplateStore {
             if (header.indexOffset + header.indexCompLen + TRAILER_BYTES != fileBytes.length) {
                 throw new IOException("container index geometry does not match the file size");
             }
-            byte[] indexBlob = decompressFrame(
+            byte[] indexBlob = decompressDirect(
                     java.util.Arrays.copyOfRange(fileBytes, (int) header.indexOffset,
                             (int) (header.indexOffset + header.indexCompLen)),
                     header.indexUncLen, "index");
@@ -1262,9 +1262,6 @@ public final class SlimeTemplateStore {
         }
     }
 
-    private static byte[] decompressFrame(byte[] compressed, long uncLen, String what) throws IOException {
-        return decompressDirect(compressed, uncLen, what);
-    }
 
     private static byte[] decompressDirect(byte[] compressed, long uncLen, String what) throws IOException {
         if (uncLen < 0 || uncLen > Integer.MAX_VALUE) {

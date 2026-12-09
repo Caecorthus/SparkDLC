@@ -117,7 +117,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     private static void pump(MinecraftServer server) {
         SlimeMapImports.tick(server);
         // The GameTest server runs unpaced; give the real IO executor time to finish between probes.
-        java.util.concurrent.locks.LockSupport.parkNanos(500_000);
+        java.util.concurrent.locks.LockSupport.parkNanos(2_000_000);
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT + 400)
@@ -138,25 +138,16 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
             Files.writeString(SlimeImportLayout.readyMarker(importing), "");
         }
 
-        context.waitAndRun(1, () -> pumpLoop(context, server, templatesRoot, 0));
+        var scan = SlimeMapImports.requestScan(server);
+        context.waitAndRun(1, () -> awaitScan(context, server, scan, 0, result -> {
+            context.assertTrue(result.imported() == 2 && result.failed() == 0,
+                    "both committed templates must complete before content verification: " + result);
+            try { verifyImported(context, server, templatesRoot); }
+            catch (Exception failure) { throw new net.minecraft.test.GameTestException("hot import verification crashed: " + failure); }
+            context.complete();
+        }));
     }
 
-    private void pumpLoop(TestContext context, MinecraftServer server, Path templatesRoot, int tick) {
-        pump(server);
-        context.assertTrue(tick <= PUMP_LIMIT, "hot import never finished within the tick budget");
-        boolean cfgDone = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, Identifier.of("wathe", CFG))) != null;
-        boolean rawDone = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, Identifier.of("wathe", RAW))) != null;
-        if (!cfgDone || !rawDone) {
-            context.waitAndRun(1, () -> pumpLoop(context, server, templatesRoot, tick + 1));
-            return;
-        }
-        try {
-            verifyImported(context, server, templatesRoot);
-        } catch (Exception failure) {
-            throw new net.minecraft.test.GameTestException("hot import verification crashed: " + failure);
-        }
-        context.complete();
-    }
 
     private void verifyImported(TestContext context, MinecraftServer server, Path templatesRoot) throws Exception {
         Identifier configured = Identifier.of("wathe", CFG);
@@ -1005,7 +996,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
                                     // or a rewrite during boot would compare against itself.
                                     // 草稿哈希必须在草稿还是本次保存的落盘产物时采样——先于任何重启步骤——
                                     // 否则启动期间的重写会与自己比较而永远通过。
-                                    byte[] draftBefore = readSingleDraft(context, server);
+                                    byte[] draftBefore = readVanillaDraft(context, server);
                                     restartAndVerifyPersistence(context, server, publishedBefore, draftBefore);
                                 });
                     });
@@ -1041,24 +1032,19 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
                     // equality after a full restart proves the template was never touched.
                     context.assertTrue(java.util.Arrays.equals(publishedBefore, templateBytes(server, VANIN)),
                             "the restart overwrote the already published template instead of reusing it");
-                    context.assertTrue(java.util.Arrays.equals(draftBefore, readSingleDraft(context, server)),
+                    context.assertTrue(java.util.Arrays.equals(draftBefore, readVanillaDraft(context, server)),
                             "the restart or the automatic conversion overwrote the editor draft");
                     context.complete();
                 });
     }
 
-    /** The single real draft of this save: this batch's world owns its own store directory. */
-    private static byte[] readSingleDraft(TestContext context, MinecraftServer server) {
-        try {
-            Path drafts = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")
-                    .resolve("wathe").resolve("_drafts");
-            List<Path> files;
-            try (java.util.stream.Stream<Path> stream = Files.list(drafts)) {
-                files = stream.filter(path -> path.getFileName().toString().endsWith(".sdraft")).toList();
-            }
-            context.assertTrue(files.size() == 1, "expected exactly one real editor draft, found " + files);
-            return Files.readAllBytes(files.get(0));
-        } catch (java.io.IOException failure) {
+    /** Read only this run's draft: previous isolated runs may leave other map drafts beside it. */
+    private static byte[] readVanillaDraft(TestContext context, MinecraftServer server) {
+        Path draft = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/wathe/_drafts")
+                .resolve("wathe=3a" + VANIN + ".sdraft");
+        context.assertTrue(Files.isRegularFile(draft), "the real editor draft was not saved for " + VANIN);
+        try { return Files.readAllBytes(draft); }
+        catch (java.io.IOException failure) {
             throw new net.minecraft.test.GameTestException("could not read the real editor draft: " + failure);
         }
     }

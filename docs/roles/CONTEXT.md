@@ -3266,9 +3266,9 @@ Current build baseline:
       against the next threshold with a 2 px progress bar, arts carried n/4 counted over the local inventory and
       cursor, substitute death ready / recharging / shade seconds, Shroud seconds, Echo return seconds, and the
       crosshair target's line from `targetMood(entityId)`: SAN or virtual health with 近战削心情值 in the realm, 可魂噬 at 15
-      SAN or less outside it, 魂噬需≤15 otherwise; marks are not synced per target (`SackGhostComponent` syncs
-      `markCount` and, per target, SAN and virtual health only; `marks()` / `isMarked` are server-only), so 已标记 shows
-      only for a virtual health of 0 in the realm, never for a marked target with real mood), vertically centred, then kept 6 px below `TopLeftHud.reachBottom()` and 6 px above
+      SAN or less outside it, 魂噬需≤15 otherwise; 已标记 in the realm for a marked target (`SackGhostComponent` syncs
+      `markCount` and, per target on the line, SAN, virtual health and `marked`; the whole `marks()` set stays
+      server-only)), vertically centred, then kept 6 px below `TopLeftHud.reachBottom()` and 6 px above
       `MoodleRules.rowY` (the corner block wins when both cannot hold), 0.75 at GUI scale 3 and above; the gun warning
       at a fifth of the screen height (`threat` 1 or 2, a different text around the body) with the double-size 危 when
       a gun is in hand; it stands 3 px under the realm timer panel (`SackGhostRealmFx.panelBottom()`) and the task

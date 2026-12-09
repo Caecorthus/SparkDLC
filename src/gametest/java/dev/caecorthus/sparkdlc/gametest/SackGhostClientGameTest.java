@@ -228,6 +228,13 @@ public final class SackGhostClientGameTest implements FabricGameTest {
                 "no real mood in the realm: the virtual health");
         check(SackGhostHudRules.STATE_MARKED_KEY.equals(SackGhostHudRules.targetLine(new Target(true, -1, 0), true).stateKey()),
                 "virtual health 0 in the realm: marked");
+        check(SackGhostHudRules.STATE_MARKED_KEY.equals(
+                        SackGhostHudRules.targetLine(new Target(true, 0, 0, true), true).stateKey())
+                        && SackGhostHudRules.STATE_MARKED_KEY.equals(
+                        SackGhostHudRules.targetLine(new Target(true, -1, 6, true), true).stateKey())
+                        && SackGhostHudRules.STATE_DEVOUR_KEY.equals(
+                        SackGhostHudRules.targetLine(new Target(true, 0, 0, true), false).stateKey()),
+                "a synced mark reads marked for a real-mood target too, in the realm only");
         context.complete();
     }
 

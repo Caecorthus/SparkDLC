@@ -160,12 +160,17 @@ public final class SackGhostHudRules {
 
     /**
      * The crosshair target as the ghost's target line knows it: {@code known} false when the aimed player is not on
-     * the line (not an enemy, or beyond 64 blocks); {@code san} below 0 = no real mood, then {@code virtualHealth}.
+     * the line (not an enemy, or beyond 64 blocks); {@code san} below 0 = no real mood, then {@code virtualHealth};
+     * {@code marked} = this realm has marked it.
      * 布袋鬼目标行所知的准星目标：瞄准的玩家不在目标行上（不是敌人，或超过 64 格）时 {@code known} 为 false；{@code san} 小于 0
-     * 表示没有真实心情值，此时看 {@code virtualHealth}。
+     * 表示没有真实心情值，此时看 {@code virtualHealth}；{@code marked} 表示本次里世界已标记它。
      */
-    public record Target(boolean known, int san, int virtualHealth) {
-        public static final Target NONE = new Target(false, 0, 0);
+    public record Target(boolean known, int san, int virtualHealth, boolean marked) {
+        public static final Target NONE = new Target(false, 0, 0, false);
+
+        public Target(boolean known, int san, int virtualHealth) {
+            this(known, san, virtualHealth, false);
+        }
     }
 
     /**
@@ -277,12 +282,12 @@ public final class SackGhostHudRules {
     }
 
     /**
-     * The crosshair target's line. The marks themselves are not synced per target, so in the realm a real-mood
-     * target reads "melee drains"; a no-real-mood target shows its virtual health, which only the realm melee lowers,
-     * so 0 there is a mark. Outside the realm: "can be devoured" at 15 SAN or less, else what the devour needs; a
+     * The crosshair target's line. In the realm a marked target reads "marked" (the mark is synced with the target
+     * line); otherwise a real-mood target reads "melee drains" and a no-real-mood target shows its virtual health,
+     * which only the realm melee lowers. Outside the realm: "can be devoured" at 15 SAN or less, else what the devour needs; a
      * target without real mood cannot be devoured at all.
-     * 准星目标行。标记本身不按目标同步，因此里世界中有真实心情值的目标显示“近战削心情值”；没有真实心情值的目标显示虚拟血量，
-     * 它只会被里世界近战削减，所以归零即已标记。里世界之外：心情值不高于 15 时显示“可魂噬”，否则显示魂噬的条件；没有真实心情值的
+     * 准星目标行。里世界中已被标记的目标显示“已标记”（标记随目标行同步）；否则有真实心情值的目标显示“近战削心情值”，没有真实
+     * 心情值的目标显示只会被里世界近战削减的虚拟血量。里世界之外：心情值不高于 15 时显示“可魂噬”，否则显示魂噬的条件；没有真实心情值的
      * 目标根本不能魂噬。
      */
     public static @Nullable Line targetLine(Target target, boolean realmOpen) {
@@ -292,10 +297,12 @@ public final class SackGhostHudRules {
         boolean realMood = target.san() >= 0;
         if (realmOpen) {
             if (realMood) {
-                return new Line(TARGET_KEY, KeyHint.NONE, List.of(target.san()), STATE_STRIKE_KEY, TARGET_COLOR);
+                return new Line(TARGET_KEY, KeyHint.NONE, List.of(target.san()),
+                        target.marked() ? STATE_MARKED_KEY : STATE_STRIKE_KEY, TARGET_COLOR);
             }
             return new Line(TARGET_VIRTUAL_KEY, KeyHint.NONE, List.of(target.virtualHealth()),
-                    target.virtualHealth() <= 0 ? STATE_MARKED_KEY : STATE_STRIKE_VIRTUAL_KEY, TARGET_COLOR);
+                    target.marked() || target.virtualHealth() <= 0 ? STATE_MARKED_KEY : STATE_STRIKE_VIRTUAL_KEY,
+                    TARGET_COLOR);
         }
         if (!realMood) {
             return Line.of(TARGET_NO_MOOD_KEY, TARGET_COLOR);

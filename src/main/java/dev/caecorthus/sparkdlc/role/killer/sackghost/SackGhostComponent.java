@@ -91,11 +91,16 @@ public final class SackGhostComponent implements AutoSyncedComponent, ClientTick
 
     /**
      * One enemy on the ghost's target line: SAN 0..100, or {@link #NO_REAL_MOOD} with the virtual health 0..20 the
-     * realm melee uses on such a target.
-     * 布袋鬼目标行上的一名敌人：SAN 0..100，或 {@link #NO_REAL_MOOD} 加上里世界近战对这类目标使用的虚拟血量 0..20。
+     * realm melee uses on such a target, and whether this realm has marked it.
+     * 布袋鬼目标行上的一名敌人：SAN 0..100，或 {@link #NO_REAL_MOOD} 加上里世界近战对这类目标使用的虚拟血量 0..20，以及本次
+     * 里世界是否已标记它。
      */
-    public record TargetMood(int san, int virtualHealth) {
+    public record TargetMood(int san, int virtualHealth, boolean marked) {
         public static final int NO_REAL_MOOD = -1;
+
+        public TargetMood(int san, int virtualHealth) {
+            this(san, virtualHealth, false);
+        }
 
         public TargetMood {
             san = san < 0 ? NO_REAL_MOOD : Math.min(san, 100);
@@ -484,7 +489,11 @@ public final class SackGhostComponent implements AutoSyncedComponent, ClientTick
 
     // ---- Marks / 标记 ----
 
-    /** How many players are marked; the only part of the marks the client sees. / 被标记的人数；客户端只能看到这一项。 */
+    /**
+     * How many players are marked. Who is marked reaches the client only for the enemies on the target line
+     * ({@link TargetMood#marked}).
+     * 被标记的人数。谁被标记，客户端只能从目标行上的敌人得知（{@link TargetMood#marked}）。
+     */
     public int markCount() {
         return markCount;
     }
@@ -711,6 +720,7 @@ public final class SackGhostComponent implements AutoSyncedComponent, ClientTick
             buf.writeVarInt(entry.getKey());
             buf.writeByte(entry.getValue().san());
             buf.writeByte(entry.getValue().virtualHealth());
+            buf.writeBoolean(entry.getValue().marked());
         }
     }
 
@@ -736,7 +746,8 @@ public final class SackGhostComponent implements AutoSyncedComponent, ClientTick
             int entityId = buf.readVarInt();
             int san = buf.readByte();
             int health = buf.readByte();
-            moods.put(entityId, new TargetMood(san, health));
+            boolean marked = buf.readBoolean();
+            moods.put(entityId, new TargetMood(san, health, marked));
         }
         targetMoods = Collections.unmodifiableMap(moods);
     }

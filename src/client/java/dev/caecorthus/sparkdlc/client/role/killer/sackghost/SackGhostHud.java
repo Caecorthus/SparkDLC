@@ -270,7 +270,7 @@ public final class SackGhostHud {
             SackGhostComponent.TargetMood mood = ghost.targetMood(aimed.getId());
             if (mood != null) {
                 return new SackGhostHudRules.Target(true, mood.hasRealMood() ? mood.san() : -1,
-                        mood.virtualHealth());
+                        mood.virtualHealth(), mood.marked());
             }
         }
         return SackGhostHudRules.Target.NONE;

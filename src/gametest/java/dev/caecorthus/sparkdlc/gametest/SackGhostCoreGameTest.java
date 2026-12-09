@@ -770,6 +770,15 @@ public class SackGhostCoreGameTest implements FabricGameTest {
                             && noMood.virtualHealth() == state.virtualHealth(savior.getUuid())
                             && noMood.virtualHealth() == SackGhostRules.VIRTUAL_HEALTH,
                     "an enemy without real mood comes with its virtual health: " + noMood);
+            check(!near.marked() && !noMood.marked(), "nobody is marked yet");
+
+            // A mark travels with the target line, so the ghost's client can say 已标记 for that enemy.
+            // 标记随目标行同步，布袋鬼的客户端才能对该敌人显示“已标记”。
+            state.mark(savior.getUuid());
+            ticks(ghost, 20);
+            check(state.targetMood(savior.getId()).marked() && !state.targetMood(nearby.getId()).marked(),
+                    "a second later the marked enemy is listed as marked: " + state.targetMoods());
+            state.unmark(savior.getUuid());
 
             distant.setPosition(stage.centre.add(0.0, 0.0, 10.0));
             ((GameWorldComponentAccessor) stage.game).sparkdlc$getDeadPlayers().add(nearby.getUuid());

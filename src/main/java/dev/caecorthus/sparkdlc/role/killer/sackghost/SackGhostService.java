@@ -300,10 +300,11 @@ public final class SackGhostService {
             if (moods.size() >= SackGhostRules.MAX_TARGET_MOODS) {
                 break;
             }
+            boolean marked = state.isMarked(target.getUuid());
             moods.put(target.getId(), SackGhostMood.hasRealMood(target)
-                    ? new SackGhostComponent.TargetMood(SackGhostRules.sanOf(SackGhostMood.mood(target)), 0)
+                    ? new SackGhostComponent.TargetMood(SackGhostRules.sanOf(SackGhostMood.mood(target)), 0, marked)
                     : new SackGhostComponent.TargetMood(SackGhostComponent.TargetMood.NO_REAL_MOOD,
-                    state.virtualHealth(target.getUuid())));
+                    state.virtualHealth(target.getUuid()), marked));
         }
         state.setTargetMoods(moods);
     }

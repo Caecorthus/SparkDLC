@@ -483,9 +483,13 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
         Role catNecromancer = SparkDlcRoles.catNecromancer();
         Role catKiller = SparkDlcRoles.catKiller();
         Role loneWalker = SparkDlcRoles.loneWalker();
+        Role remilia = SparkDlcRoles.remilia();
+        Role remiliaServant = SparkDlcRoles.remiliaServant();
+        Role furandoru = SparkDlcRoles.furandoru();
         // The section follows WatheRoles.ROLES, where the killer roles stand ahead of the civilian and neutral ones.
         // 分区沿用 WatheRoles.ROLES 的顺序，其中杀手职业排在平民与中立职业之前。
-        List<Role> crossoverRoles = List.of(catNecromancer, catKiller, apprentice, sakuya, rivalBlades, loneWalker);
+        List<Role> crossoverRoles = List.of(catNecromancer, catKiller, remilia, remiliaServant, apprentice, sakuya,
+                rivalBlades, loneWalker, furandoru);
         check(FactionIds.CIVILIAN.equals(SparkFactionApi.resolveBaseFaction(apprentice))
                         && FactionIds.CIVILIAN.equals(SparkFactionApi.resolveBaseFaction(sakuya)),
                 "the Magic Apprentice's base faction is the civilian one: " + SparkFactionApi.resolveBaseFaction(apprentice));
@@ -502,12 +506,16 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
                         && own.entries().stream().allMatch(GameSettingsCommandRules.RoleListEntry::toggleable)
                         && own.entries().get(0).clickCommand().contains("enableRole cat_necromancer")
                         && own.entries().get(1).clickCommand().contains("enableRole cat_killer")
-                        && own.entries().get(2).clickCommand().contains("enableRole magic_apprentice")
-                        && own.entries().get(3).clickCommand().contains("enableRole maid_sakuya")
-                        && own.entries().get(4).clickCommand().contains("enableRole rival_blades")
-                        && own.entries().get(5).clickCommand().contains("enableRole lone_walker"),
-                "the crossover section lists the Cat Necromancer, the Cat Killer, the Magic Apprentice, the Maid Sakuya, "
-                        + "the Rival Blades, then the Lone Walker, toggleable: " + own);
+                        && own.entries().get(2).clickCommand().contains("enableRole remilia")
+                        && own.entries().get(3).clickCommand().contains("enableRole remilia_blood_servant")
+                        && own.entries().get(4).clickCommand().contains("enableRole magic_apprentice")
+                        && own.entries().get(5).clickCommand().contains("enableRole maid_sakuya")
+                        && own.entries().get(6).clickCommand().contains("enableRole rival_blades")
+                        && own.entries().get(7).clickCommand().contains("enableRole lone_walker")
+                        && own.entries().get(8).clickCommand().contains("enableRole furandoru"),
+                "the crossover section lists the Cat Necromancer, the Cat Killer, Remilia, her servant, the Magic "
+                        + "Apprentice, the Maid Sakuya, the Rival Blades, the Lone Walker, then the Devil's Sister, "
+                        + "toggleable: " + own);
 
         int ownIndex = sections.indexOf(own);
         int lastFaction = -1;

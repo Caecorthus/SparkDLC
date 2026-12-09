@@ -715,6 +715,17 @@ public final class SparkTraitsApi {
     }
 
     /**
+     * Server only: ends the Depression psycho of a living {@code player} the way a survivor leaves it (the stashed
+     * inventory, the earlier Speed, stamina and mood come back, Wathe's psycho stops), for a role form that takes the
+     * psycho over (the Barbarian's berserk form, 2026-12-09). False, and nothing changes, when none is running.
+     * 仅服务端：按幸存者退出的方式结束存活 {@code player} 的抑郁疯魔（暂存的背包、先前的速度、体力与理智都恢复，Wathe 的疯魔停止），
+     * 供接管疯魔的职业形态使用（野人的魔了形态，2026-12-09）。没有抑郁疯魔在进行时返回 false，且不做任何改动。
+     */
+    public static boolean endDepressionPsycho(ServerPlayerEntity player) {
+        return player != null && DepressionTraitService.endPsychoForLastEscape(player);
+    }
+
+    /**
      * Captures Wraith-preserved trait state as an opaque, ordered NBT payload for the Wraith role.
      * 将冤魂保留的天赋状态保存为供冤魂职业使用的不透明有序 NBT 载荷。
      */

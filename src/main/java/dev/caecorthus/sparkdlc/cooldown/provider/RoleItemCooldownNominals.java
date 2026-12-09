@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.cooldown.provider;
 
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherRules;
 import dev.caecorthus.sparkdlc.cooldown.api.ItemCooldownNominalProvider;
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
@@ -109,6 +110,8 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             // Ninja, Black Raven, Kidnapper. / 忍者、黑羽鸦、绑架者。
             entries.put(SparkDlcItems.NINJA_SHURIKEN_ID, NinjaShurikenItem.SHURIKEN_COOLDOWN_TICKS);
             entries.put(SparkDlcItems.NINJA_KNIFE_ID, NinjaKnifeItem.KNIFE_COOLDOWN_TICKS);
+            // The Barbarian Blade (2026-12-09). / 野人利刃（2026-12-09）。
+            entries.put(SparkDlcItems.BARBARIAN_KNIFE_ID, BarbarianRules.KNIFE_COOLDOWN_TICKS);
             // Grappling Hook: written when a hook cycle ends, not the 90 s round-start lock. / 钩爪：循环结束时写入，而非开局 90 秒锁定。
             entries.put(SparkDlcItems.NINJA_GRAPPLING_HOOK_ID, NinjaRules.GRAPPLING_HOOK_COOLDOWN_TICKS);
             entries.put(SparkDlcItems.FEATHER_BLADE_ID, BlackRavenRules.FEATHER_COOLDOWN_TICKS);

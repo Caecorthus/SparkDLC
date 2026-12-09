@@ -653,7 +653,10 @@
     "compat.furniture.FurnitureDataStorageMixin",
     "compat.furniture.FurniturePayloadScopeMixin",
     "compat.globe.MoonlightGlobeSavedDataMixin",
-    "minecraft.DataPackContentsCommandTreeMixin"
+    "minecraft.DataPackContentsCommandTreeMixin",
+    "role.civilian.barbarian.BarbarianGunPickupMixin",
+    "role.civilian.barbarian.BarbarianPsychoMixin",
+    "item.barbarianknife.PlayerEntityBarbarianKnifeDropMixin"
   ],
   "injectors": {
     "defaultRequire": 1

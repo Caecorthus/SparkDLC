@@ -106,6 +106,40 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   persisted drafts and explicit atomic publication; existing matches retain their original archive pins.
   Templates use only `.sparkmap` v2 (2 MiB Zstd frames, dense index, container SHA-256 and entry CRC32).
   Anvil input is captured directly; old container readers and automatic migrations have been removed. Map positions are absolute.
+  - **A map that cannot host a round never holds the lobby.** A map is out of the vote while it has no template
+    (`MapControl.PREPARING_REASON`), failed to capture, load or start (`FAILED_REASON`) or fails the editor's
+    validation (`INCOMPLETE_REASON`, and it is closed like an unconfigured import): `SlimeMaps.voteBlock`, installed
+    as `MapControl.playabilityGate`. When the selected map becomes one, `SlimeMaps.reopenVote` opens a vote without
+    it as soon as the lobby is idle, a participant is online and another map is votable; until then it stays the
+    nominal selection so a retry or a publish resumes by itself. A round start that throws takes everyone back to
+    the lobby reset; the second in a row fails the map. Players get one plain line; causes go to the log and to
+    online holders of the admin node only.
+  - **Rounds initialise only in match copies.** `SlimeMaps.interceptInitialize` lets Wathe's `initializeGame` run
+    for the copy being dispatched and nowhere else: a STARTING status in the lobby without a pending start, in a
+    legacy map dimension or in an editing copy is put back to INACTIVE. A start without enough ready players is
+    refused in `interceptStart` with Wathe's own notice, because Wathe's own count includes players in tool mode.
+    At SERVER_STOPPING a running round is finalized (`GameFunctions.finalizeGame`) before its copy is disposed, and
+    no vote is opened.
+  - **Legacy maps, once, at first capture** (`slime/LegacyMapMigration`): the capture waits for the source to be
+    INACTIVE, runs Wathe's own `tryResetTrain` paste on it when a reset template is configured (chunks held by a
+    ticket, 60 s wall clock, three attempts, then captured as it stands with a warning), and derives the absolute
+    match spawn of a map without rooms from the legacy spawn or ready area moved by `playAreaOffset`. The captured
+    configuration then passes `MapEditValidation` or the map is closed as needing configuration
+    (`/sparkdlc slimeMap status` names the problems). A template captured before this existed is migrated in memory
+    when its match copy is created and validated when it is prepared.
+  - **Nobody stays in a legacy map dimension**: a join inside one is routed to the lobby two ticks later
+    (`SlimeMaps.joined`), a converted source is emptied every tick and unloaded once after its first capture.
+  - **`sparkdlc/lobby.nbt`** is adopted once from the overworld's existing ready area and spawn when the file has
+    never existed (`SharedLobbyConfig.adoptLegacyLobby`): a ready area somebody set, or Wathe's untouched defaults
+    when the overworld is itself a registered map. Otherwise (invalid area, or untouched defaults in an overworld
+    that is no map) the lobby starts "not configured", so the default train geometry starts no round on a fresh server.
+  - **Mixin order that is behaviour**: `sabotage.TrainResetSabotageMixin` (`@WrapMethod tryResetTrain`) must stay
+    AFTER `round.mapreset.GameFunctionsMapResetMixin` in `sparkdlc.mixins.json`. The later wrapper is the outer one,
+    so the sabotage scan sees the `false` ("done") the map-reset wrapper returns for a managed world without the
+    block copy running. Swapped, the scan would sit inside and never run for match copies.
+  - The auto-start hold of the lobby is synced (`LobbyMapResetComponent#isAutoStartHeld`) because clients tick their
+    own copy of Wathe's countdown. Wathe's join-time inventory wipe no longer runs; what followed it registers with
+    `round.mapreset.api.SlimeRuntimeAccess.onJoinInventoryWipe` (the headset slot does).
 - **Preserved legacy reset implementation**: the diff-copy code below remains for its existing callers and tests;
   the Slime bootstrap does not wire it into managed-arena starts. Its gradual reset restores a map's play area from its Wathe
   reset template (`resetTemplateArea` moved by `resetPasteOffset`) while

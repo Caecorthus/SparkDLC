@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.command;
 
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
@@ -28,8 +28,8 @@ import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Registers the /sparkdlc:forceAbility command for next-round ability locks.
- * 注册 /sparkdlc:forceAbility 命令，用于锁定玩家下一局魔女能力。
+ * Registers the /sparkdlc forceAbility command for next-round ability locks.
+ * 注册 /sparkdlc forceAbility 命令，用于锁定玩家下一局魔女能力。
  */
 public final class ForceAbilityCommand {
     private static final DynamicCommandExceptionType UNKNOWN_SKILL =
@@ -38,9 +38,8 @@ public final class ForceAbilityCommand {
     private ForceAbilityCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(
-                CommandManager.literal("sparkdlc:forceAbility")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("forceAbility")
                         .requires(LegacyPermissions.require(
                                 SparkDlcPermissions.COMMAND_FORCE_ABILITY,
                                 SparkDlcPermissions.DEFAULT_COMMAND_LEVEL
@@ -53,7 +52,7 @@ public final class ForceAbilityCommand {
                                                 requireSkill(getSkillId(context)),
                                                 EntityArgumentType.getPlayers(context, "players")
                                         ))))
-        );
+                        .build());
     }
 
     private static int execute(

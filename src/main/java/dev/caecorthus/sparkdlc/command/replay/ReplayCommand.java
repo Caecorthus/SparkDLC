@@ -2,7 +2,9 @@ package dev.caecorthus.sparkdlc.command.replay;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.command.SparkDlcCommands;
 import dev.caecorthus.sparkdlc.replay.ReplayArchive;
 import dev.caecorthus.sparkdlc.replay.net.ReplaySnapshot;
 import dev.caecorthus.sparkdlc.replay.net.ReplaySnapshotPayload;
@@ -46,12 +48,25 @@ public final class ReplayCommand {
     private ReplayCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal(LITERAL)
+    /**
+     * Registers the command twice, as one node set: under {@code /sparkdlc replay} and as the {@code /replay} root
+     * players already type. The two entries share the children and, through {@link SparkDlcCommands#share}, the
+     * executor and the requirement, so nothing runs twice and the throttle below counts a request once, whoever
+     * typed which name.
+     * 注册两份入口、一套节点：{@code /sparkdlc replay} 之下与玩家已经习惯的 {@code /replay} 根节点。两个入口共用子节点，
+     * 并通过 {@link SparkDlcCommands#share} 共用执行器与权限要求，因此没有任何逻辑执行两次，下面的限流对同一请求只计一次，
+     * 无论输入的是哪个名字。
+     */
+    public static void register(CommandDispatcher<ServerCommandSource> dispatcher,
+            LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        LiteralCommandNode<ServerCommandSource> replay = CommandManager.literal(LITERAL)
                 .requires(ServerCommandSource::isExecutedByPlayer)
                 .executes(context -> open(context.getSource()))
                 .then(CommandManager.literal(CHAT_LITERAL)
-                        .executes(context -> resendChat(context.getSource(), "chat", false))));
+                        .executes(context -> resendChat(context.getSource(), "chat", false)))
+                .build();
+        sparkdlc.addChild(replay);
+        dispatcher.getRoot().addChild(SparkDlcCommands.share(LITERAL, replay));
     }
 
     private static int open(ServerCommandSource source) throws CommandSyntaxException {

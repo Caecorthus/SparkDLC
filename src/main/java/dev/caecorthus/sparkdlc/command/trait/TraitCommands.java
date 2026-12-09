@@ -1,12 +1,13 @@
 package dev.caecorthus.sparkdlc.command.trait;
 
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.command.SparkDlcCommands;
 import dev.caecorthus.sparkdlc.command.WatheForcedRoles;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
@@ -36,15 +37,15 @@ public final class TraitCommands {
     }
 
     /** Called by {@code SparkDlcCommands}, the one registration entry point. / 由唯一的注册入口 {@code SparkDlcCommands} 调用。 */
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(listTraitsCommand("sparkdlc:listTraits"));
-        dispatcher.register(enableTraitCommand("sparkdlc:enableTrait", true));
-        dispatcher.register(enableTraitCommand("sparkdlc:disableTrait", false));
-        dispatcher.register(playerTraitCommand("sparkdlc:addTrait", PlayerTraitAction.ADD));
-        dispatcher.register(playerTraitCommand("sparkdlc:removeTrait", PlayerTraitAction.REMOVE));
-        dispatcher.register(clearTraitsCommand("sparkdlc:clearTraits"));
-        dispatcher.register(listPlayerTraitsCommand("sparkdlc:listPlayerTraits"));
-        dispatcher.register(traitSlotRollChanceCommand("sparkdlc:traitSlotRollChance"));
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(listTraitsCommand("listTraits").build());
+        sparkdlc.addChild(enableTraitCommand("enableTrait", true).build());
+        sparkdlc.addChild(enableTraitCommand("disableTrait", false).build());
+        sparkdlc.addChild(playerTraitCommand("addTrait", PlayerTraitAction.ADD).build());
+        sparkdlc.addChild(playerTraitCommand("removeTrait", PlayerTraitAction.REMOVE).build());
+        sparkdlc.addChild(clearTraitsCommand("clearTraits").build());
+        sparkdlc.addChild(listPlayerTraitsCommand("listPlayerTraits").build());
+        sparkdlc.addChild(traitSlotRollChanceCommand("traitSlotRollChance").build());
     }
 
     private static LiteralArgumentBuilder<ServerCommandSource> listTraitsCommand(String literalName) {

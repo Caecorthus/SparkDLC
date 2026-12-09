@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.command;
 
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.legacy.LegacyPermissions;
@@ -12,23 +12,23 @@ import net.minecraft.text.Text;
 /**
  * Registers the third-faction player minimum (owner 2026-11-16). The value lives in the faction core, which owns the
  * round-start third-faction draw and reads it when the next round begins; 0 means no minimum. The member-cap dividend
- * stays on Wathe's {@code /wathe:gameSettings set roleDividend third_faction}, which the faction core attaches.
+ * stays on Wathe's {@code /wathe gameSettings set roleDividend third_faction}, which the faction core attaches.
  * 注册第三阵营最低人数命令（所有者 2026-11-16）。数值保存在负责开局第三阵营抽取的阵营核心中，下一局开始时读取；
  * 0 表示没有最低人数。成员上限除数仍由阵营核心挂在 Wathe 的
- * {@code /wathe:gameSettings set roleDividend third_faction} 上。
+ * {@code /wathe gameSettings set roleDividend third_faction} 上。
  */
 public final class ThirdFactionSettingsCommand {
     private ThirdFactionSettingsCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:thirdFactionMinRequirement")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("thirdFactionMinRequirement")
                 .requires(LegacyPermissions.require(
                         SparkDlcPermissions.COMMAND_THIRD_FACTION_MIN_REQUIREMENT,
                         SparkDlcPermissions.DEFAULT_COMMAND_LEVEL))
                 .then(CommandManager.argument("players", IntegerArgumentType.integer(0))
                         .executes(context -> setMinimum(
-                                context.getSource(), IntegerArgumentType.getInteger(context, "players")))));
+                                context.getSource(), IntegerArgumentType.getInteger(context, "players")))).build());
     }
 
     /**

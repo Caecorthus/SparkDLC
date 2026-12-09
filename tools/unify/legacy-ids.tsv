@@ -54,37 +54,6 @@ client_name	sparkwitch_savior_hand_flash	sparkdlc_savior_hand_flash	shader progr
 client_name	sparkwitch_scope_lens	sparkdlc_scope_lens	shader program / render layer / decor layer name in ScopeLensFilter.java
 client_name	sparkwitch_scope_pip	sparkdlc_scope_pip	shader program / render layer / decor layer name in ScopePictureInPicture.java
 client_name	sparkwitch_seeker_cctv	sparkdlc_seeker_cctv	shader program / render layer / decor layer name in SeekerCctvRules.java
-command	sparkfactionapi:addTask	sparkdlc:addTask	
-command	sparkfactionapi:antifastround	sparkdlc:antifastround	
-command	sparkfactionapi:clearCooldown	sparkdlc:clearCooldown	
-command	sparkfactionapi:completeTask	sparkdlc:completeTask	
-command	sparkfactionapi:deleteTask	sparkdlc:deleteTask	
-command	sparkfactionapi:setSanity	sparkdlc:setSanity	
-command	sparkstrength:detectiveCaseLimit	sparkdlc:detectiveCaseLimit	
-command	sparkstrength:emergencyMeetingChances	sparkdlc:emergencyMeetingChances	
-command	sparkstrength:setPlayerAlive	sparkdlc:setPlayerAlive	
-command	sparkstrength:setPlayerDead	sparkdlc:setPlayerDead	
-command	sparkstrength:tabletChatInterval	sparkdlc:tabletChatInterval	
-command	sparkstrength:voteTime	sparkdlc:voteTime	
-command	sparktraits:addTrait	sparkdlc:addTrait	
-command	sparktraits:clearTraits	sparkdlc:clearTraits	
-command	sparktraits:disableTrait	sparkdlc:disableTrait	
-command	sparktraits:enableTrait	sparkdlc:enableTrait	
-command	sparktraits:listPlayerTraits	sparkdlc:listPlayerTraits	
-command	sparktraits:listTraits	sparkdlc:listTraits	
-command	sparktraits:removeTrait	sparkdlc:removeTrait	
-command	sparktraits:traitSlotRollChance	sparkdlc:traitSlotRollChance	
-command	sparkwitch:forceAbility	sparkdlc:forceAbility	
-command	sparkwitch:forceAccompliceRole	sparkdlc:forceAccompliceRole	
-command	sparkwitch:forcePromotion	sparkdlc:forcePromotion	
-command	sparkwitch:ghostChance	sparkdlc:ghostChance	
-command	sparkwitch:ghostMinRequirement	sparkdlc:ghostMinRequirement	
-command	sparkwitch:setMana	sparkdlc:setMana	
-command	sparkwitch:thirdFactionMinRequirement	sparkdlc:thirdFactionMinRequirement	
-command	sparkwitch:witchFactor	sparkdlc:witchFactor	
-command_alias	sparkStrength:detectiveCaseLimit	sparkdlc:detectiveCaseLimit	misspelt root SparkStrength always registered beside its command; an alias of the legacy layer since stage 3 (LegacyCommandAliases), hidden from suggestions
-command_alias	sparkStrength:tabletChatInterval	sparkdlc:tabletChatInterval	misspelt root SparkStrength always registered beside its command; an alias of the legacy layer since stage 3 (LegacyCommandAliases), hidden from suggestions
-command_alias	sparkstength:voteTime	sparkdlc:voteTime	misspelt root SparkStrength always registered beside its command; an alias of the legacy layer since stage 3 (LegacyCommandAliases), hidden from suggestions
 component	sparkfactionapi:anti_fast_round	sparkdlc:anti_fast_round	
 component	sparkfactionapi:map_reset	sparkdlc:map_reset	
 component	sparkfactionapi:round_end	sparkdlc:round_end	

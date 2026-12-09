@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.command;
 
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
@@ -41,13 +41,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
 /**
- * Registers {@code /sparkdlc:forceAccompliceRole <role> <players>} (D4, C5): locks the role each target's Bewitched
+ * Registers {@code /sparkdlc forceAccompliceRole <role> <players>} (D4, C5): locks the role each target's Bewitched
  * promotion yields, the plain Accomplice or one registered special accomplice. A living Bewitched of an ACTIVE round is
  * locked for the current round; any other target (lobby, start or end fade, not a living Bewitched) is locked for the
  * next round, which keeps the lock only if the target is then a Bewitched, the same lifetime as Wathe's forced roles
  * (owner, 2026-10-10). A special accomplice is locked to one player at a time per round; the plain Accomplice to any
  * number. Locks are server-only.
- * 注册 {@code /sparkdlc:forceAccompliceRole <role> <players>}（D4、C5）：锁定每名目标魔化使晋升后的身份，可以是普通共犯或
+ * 注册 {@code /sparkdlc forceAccompliceRole <role> <players>}（D4、C5）：锁定每名目标魔化使晋升后的身份，可以是普通共犯或
  * 一种已注册的特殊共犯。ACTIVE 对局中存活的魔化使锁定于本局；其他目标（大厅、开局或结束渐变、不是存活魔化使）锁定于下一局，
  * 且仅当目标届时是魔化使才保留，生命周期与 Wathe 强制身份相同（所有者 2026-10-10）。特殊共犯每局同一时间只能锁定给一名
  * 玩家；普通共犯不限人数。锁定仅保存在服务端。
@@ -64,8 +64,8 @@ public final class ForceAccompliceRoleCommand {
     private ForceAccompliceRoleCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:forceAccompliceRole")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("forceAccompliceRole")
                 .requires(LegacyPermissions.require(
                         SparkDlcPermissions.COMMAND_FORCE_ACCOMPLICE_ROLE,
                         SparkDlcPermissions.DEFAULT_COMMAND_LEVEL
@@ -78,7 +78,7 @@ public final class ForceAccompliceRoleCommand {
                                         requireRole(ForcePromotionCommand.normalizeRoleId(
                                                 IdentifierArgumentType.getIdentifier(context, "role"))),
                                         EntityArgumentType.getPlayers(context, "players")
-                                )))));
+                                )))).build());
     }
 
     private static int execute(

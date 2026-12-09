@@ -2,7 +2,7 @@ package dev.caecorthus.sparkdlc.command.admin;
 
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import dev.caecorthus.sparkdlc.component.AntiFastRoundComponent;
@@ -15,10 +15,10 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 
 /**
- * {@code /sparkdlc:antifastround [<enabled> [<seconds>]]}: shows or changes the server-wide safe-time settings.
+ * {@code /sparkdlc antifastround [<enabled> [<seconds>]]}: shows or changes the server-wide safe-time settings.
  * New settings apply from the next round start; disabling also ends a running window. Feedback uses translation keys
  * with English fallbacks so dedicated-server consoles stay readable.
- * {@code /sparkdlc:antifastround [<enabled> [<seconds>]]}：查看或修改全服的开局安全时间设置。
+ * {@code /sparkdlc antifastround [<enabled> [<seconds>]]}：查看或修改全服的开局安全时间设置。
  * 新设置从下一局开始生效；关闭时同时结束正在进行的窗口。反馈使用带英文回退的翻译键，保证专用服务器控制台可读。
  */
 public final class AntiFastRoundCommand {
@@ -27,8 +27,8 @@ public final class AntiFastRoundCommand {
     private AntiFastRoundCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:antifastround")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("antifastround")
                 .requires(SparkDlcPermissions.admin())
                 .executes(context -> showStatus(context.getSource()))
                 .then(CommandManager.argument("enabled", BoolArgumentType.bool())
@@ -48,7 +48,7 @@ public final class AntiFastRoundCommand {
                                         context.getSource(),
                                         BoolArgumentType.getBool(context, "enabled"),
                                         IntegerArgumentType.getInteger(context, "seconds")
-                                )))));
+                                )))).build());
     }
 
     private static int showStatus(ServerCommandSource source) {

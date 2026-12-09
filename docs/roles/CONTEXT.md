@@ -2073,7 +2073,8 @@ Current build baseline:
   the Survival Master instinct rule and the camouflage outline override, the camouflage skin, the skill HUD, the
   round-start "不欢迎登车" line) lives in `client/role/neutral/stowaway/` and `client/mixin/role/neutral/stowaway/`.
 - `role/neutral/cat/`: Schrödinger's Cat (`sparkdlc:schrodingers_cat`) rules (`SchrodingersCatRules`: the killer's
-  side and the transform gate), the spectre and transformation (`SchrodingersCatService`) and the settlement exclusion
+  side and the transform gate), the spectre and transformation (`SchrodingersCatService`), the special-killer pool of
+  the killer side (`SchrodingersCatKillerPool`) and the settlement exclusion
   (`SchrodingersCatSettlement`). Its mixins live in `mixin/role/neutral/cat/`; the trait swap asks
   `SparkTraitsApi.replaceTraitsIneligibleForCurrentRole` directly. No client code.
 - `role/neutral/koko/`: 泽渡可可 Sawatari Koko (`sparkdlc:koko`, color `0xA296CC`), contributed in PR #223, rebuilt
@@ -6858,7 +6859,16 @@ Stowaway, before the promotion tail.
 - Side (`SchrodingersCatRules.sideOf`): Corrupt Cop, Insider or 狮身豪 (`InsiderParticipation.isTeamRole`) → Insider;
   any `WitchFactionRules.isWitchFactionMember` killer (Grand Witch, every accomplice incl. the Bewitched and special
   accomplices, Curser) → Bewitched; otherwise the
-  killer's SparkFactionAPI EFFECTIVE faction: KILLER → `wathe:killer` (an Impostor civilian counts), CIVILIAN → a random
+  killer's SparkFactionAPI EFFECTIVE faction: KILLER → a random unheld special killer, the plain `wathe:killer` only
+  when none is left (owner 2026-12-09, "被转换后优先成为凶手阵营的特殊职业，没有再变成白板"; an Impostor civilian
+  counts). The pool (`SchrodingersCatKillerPool`) is the round start's own, read live: base faction KILLER with
+  `canUseKiller`, outside Wathe's vanilla and special lists, enabled, `shouldAppear` (so never the Cat Killer, Remilia's
+  Servant or the Saboteur, and the Cat Necromancer and Remilia only from 12 players) and held by nobody this round, dead holders included. Left
+  out because a mid-round `RoleAssigned` cannot complete them: the Hunter (dealt only with an Orthopedist) and every
+  role with a role-required trait (`SparkTraitsApi.hasRoleRequiredTrait`: the Commander, Natsume Anan). A special
+  killer a guard refuses falls back to the plain killer. No killer role needs a late-loadout entry (the Bandit's
+  revolver and the Bomber's drone reconcile on their own ticks; the Dream gets its bow in `RoleAssigned`, without the
+  opening weapon lock; a Serial Killer picks its target in `RoleAssigned` and has no Bodyguard). CIVILIAN → a random
   unheld police variant through `PoliceSlotAssignmentService.choose` (plain Vigilante only once every variant is held;
   an Emma whose one claim per round is taken is skipped, and a role a guard still refuses falls back to the Vigilante;
   the Apprentice Witch is an innocent role, so it gives police); anything else (Murderous Witch, Fiend, other

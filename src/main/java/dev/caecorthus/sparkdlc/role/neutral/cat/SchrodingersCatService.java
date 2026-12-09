@@ -16,6 +16,7 @@ import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
 import dev.caecorthus.sparkdlc.util.RoleDisplayTextRules;
 import dev.caecorthus.sparkdlc.util.GroundAnchor;
 import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
@@ -60,15 +61,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * death that would really happen reaches it. A cat killed there by another player of a side it can join is never
  * marked dead: it vanishes into a pinned spectator "spectre" for {@link SchrodingersCatRules#SPECTRE_TICKS} (the
  * FiendFeign pattern: still playing and alive in Wathe, hidden by the vanilla spectator rule, untouchable through
- * {@link #isSpectre}), then gets up where it was hit with the killer's side: Insider, Bewitched, plain killer or a random
- * unheld police role. The new role goes through {@code RoleAssigned} like a Bewitched promotion, so every kit, skill
- * and shop is the role's own. State is round-scoped and server-thread only; it is dropped at every round boundary,
- * reset, disconnect and server stop.
+ * {@link #isSpectre}), then gets up where it was hit with the killer's side: Insider, Bewitched, a random unheld
+ * special killer (the plain killer once none is left) or a random unheld police role. The new role goes through
+ * {@code RoleAssigned} like a Bewitched promotion, so every kit, skill and shop is the role's own. State is
+ * round-scoped and server-thread only; it is dropped at every round boundary, reset, disconnect and server stop.
  * 薛定谔之猫的服务端。{@link #onDeathCommit} 运行于 {@code killPlayer} 内 Wathe 的死亡落定点，此时所有否决、护盾、
  * 防弹衣、药剂与复活都已先行结算（所有者 2026-11-04：先消耗保护），因此只有真正会发生的死亡才会到达这里。在此被另一名
  * 可加入阵营的玩家杀死的猫不会被标记死亡：它消失为被固定的旁观“幽魂” {@link SchrodingersCatRules#SPECTRE_TICKS}（沿用
  * 魔人假死做法：在 Wathe 中仍在参与且存活，被原版旁观规则隐藏，并经 {@link #isSpectre} 免疫一切击杀），随后在被击中处
- * 起身并倒向凶手的阵营：内应、魔化使、普通杀手或随机未被占用的警职。新身份与魔化使晋升一样经过 {@code RoleAssigned}，
+ * 起身并倒向凶手的阵营：内应、魔化使、随机未被占用的特殊杀手（一个都不剩时为普通杀手）或随机未被占用的警职。新身份与魔化使晋升一样经过 {@code RoleAssigned}，
  * 因此装备、技能与商店都是该职业自己的。状态仅限本局且只在服务端线程使用；每个回合边界、重置、断线与服务器停止时清除。
  */
 public final class SchrodingersCatService {
@@ -349,9 +350,10 @@ public final class SchrodingersCatService {
 
     /**
      * Writes the role under the replay cause and checks it stuck: a role guard may refuse {@code addRole} (Emma's one
-     * claim per round). A refused police role falls back to the plain Vigilante; null when nothing stuck.
-     * 在回放原因下写入身份并确认写入成功：职业守卫可能拒绝 {@code addRole}（艾玛每局唯一的声明）。被拒的警职退回普通义警；
-     * 均未写入时返回 null。
+     * claim per round). A refused police role falls back to the plain Vigilante and a refused special killer to the
+     * plain killer; null when nothing stuck.
+     * 在回放原因下写入身份并确认写入成功：职业守卫可能拒绝 {@code addRole}（艾玛每局唯一的声明）。被拒的警职退回普通义警，
+     * 被拒的特殊杀手退回普通杀手；均未写入时返回 null。
      */
     private static @Nullable Role writeRole(ServerPlayerEntity cat, GameWorldComponent game, Role role,
                                            SchrodingersCatRules.Side side) {
@@ -360,31 +362,44 @@ public final class SchrodingersCatService {
         if (game.getRole(cat) == role) {
             return role;
         }
-        if (side != SchrodingersCatRules.Side.CIVILIAN || role == WatheRoles.VIGILANTE) {
+        Role plain = switch (side) {
+            case CIVILIAN -> WatheRoles.VIGILANTE;
+            case KILLER -> WatheRoles.KILLER;
+            case TEAM_JIAHAO, WITCH, NONE -> null;
+        };
+        if (plain == null || role == plain) {
             return null;
         }
         SparkReplayApi.withRoleChangeCause(SchrodingersCatRules.TRANSFORM_CAUSE, (UUID) null,
-                () -> game.addRole(cat, WatheRoles.VIGILANTE));
-        return game.getRole(cat) == WatheRoles.VIGILANTE ? WatheRoles.VIGILANTE : null;
+                () -> game.addRole(cat, plain));
+        return game.getRole(cat) == plain ? plain : null;
     }
 
     /**
      * The concrete role for a side. Police is the live pool (owner 2026-11-03 "随机"): a random enabled police variant
      * nobody holds this round, the plain Vigilante only once every variant is held, through the same
-     * {@link PoliceSlotAssignmentService#choose} the round start uses.
+     * {@link PoliceSlotAssignmentService#choose} the round start uses. The killer side works the same way since
+     * 2026-12-09 (owner): a random special killer nobody holds this round, the plain killer only when none is left
+     * ({@link SchrodingersCatKillerPool}).
      * 阵营对应的具体身份。警职取实时警位池（所有者 2026-11-03“随机”）：本局无人担任的随机已启用警察变体，所有变体都有人
-     * 担任时才给普通义警，与开局使用同一个 {@link PoliceSlotAssignmentService#choose}。
+     * 担任时才给普通义警，与开局使用同一个 {@link PoliceSlotAssignmentService#choose}。自 2026-12-09 起（所有者）杀手一侧
+     * 同理：本局无人担任的随机特殊杀手，一个都不剩时才给普通杀手（{@link SchrodingersCatKillerPool}）。
      */
     private static Role roleFor(SchrodingersCatRules.Side side, ServerWorld world, GameWorldComponent game) {
         return switch (side) {
             case TEAM_JIAHAO -> SparkDlcRoles.insider();
             case WITCH -> SparkDlcRoles.bewitched();
-            case KILLER -> WatheRoles.KILLER;
+            case KILLER -> SchrodingersCatKillerPool.choose(selectionContext(world, game));
             // NONE never gets here: transforms() refuses it. / NONE 不会到达此处：transforms() 已拒绝。
-            case CIVILIAN, NONE -> PoliceSlotAssignmentService.choose(ScoreboardRoleSelectorComponent.KEY
-                    .get(world.getScoreboard()).createSelectionContext(world, game, participants(world, game)),
+            case CIVILIAN, NONE -> PoliceSlotAssignmentService.choose(selectionContext(world, game),
                     role -> EmmaRules.isEmma(role) && !emmaClaimOpen(world));
         };
+    }
+
+    /** The round start's selection context over everyone with a role. / 以所有有身份者构建的开局抽取上下文。 */
+    private static RoleSelectionContext selectionContext(ServerWorld world, GameWorldComponent game) {
+        return ScoreboardRoleSelectorComponent.KEY.get(world.getScoreboard())
+                .createSelectionContext(world, game, participants(world, game));
     }
 
     /** Emma may be claimed once per round (EmmaRoleClaimMixin). / 艾玛每局只能被声明一次（EmmaRoleClaimMixin）。 */

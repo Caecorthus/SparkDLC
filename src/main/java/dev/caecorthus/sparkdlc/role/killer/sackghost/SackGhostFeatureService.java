@@ -85,10 +85,11 @@ public final class SackGhostFeatureService {
         // The one ticker of the role, for every player online. / 职业唯一的计时器，面向每名在线玩家。
         ServerTickEvents.END_SERVER_TICK.register(SackGhostService::tickAll);
         // The role starts in its own phase after the default one, at the round start and on a mid-round assignment
-        // alike: the roles are final, the reset listener above has run, and every default listener that hands a
-        // killer its starting balance (NoellesRoles gives 100 on assignment) has had its turn, so the kit's 50 coins
+        // alike: the roles are final, the reset listener above has run, and Wathe's own role-assigned handler, which
+        // sets a killer's starting balance (100 or more) in the default phase, has had its turn, so the kit's 50 coins
         // are what stays. / 职业在默认阶段之后的独立阶段开始，回合开始与对局中途的身份分配都是如此：此时身份已最终确定，上面的
-        // 重置监听器已运行，所有给杀手发初始余额的默认监听器（NoellesRoles 在分配时给 100）也已执行，因此留下的是开局物资的 50 金币。
+        // 重置监听器已运行，Wathe 自身在默认阶段为杀手设置初始余额（不少于 100）的身份分配处理器也已执行，因此留下的是开局物资的
+        // 50 金币。
         GameEvents.ON_FINISH_INITIALIZE.addPhaseOrdering(Event.DEFAULT_PHASE, ROUND_START_PHASE);
         GameEvents.ON_FINISH_INITIALIZE.register(ROUND_START_PHASE, SackGhostService::onRoundStart);
         RoleAssigned.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, ROUND_START_PHASE);

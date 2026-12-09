@@ -5756,5 +5756,14 @@
   "announcement.goals.cat_killer": "喵~ 趁狂暴还没结束，快去抓人！",
   "announcement.goals.sparkdlc.cat_killer": "喵~ 趁狂暴还没结束，快去抓人！",
   "role.desc.cat_killer": "被猫娘召唤师叫回来的猫娘。一回来就狂暴，狂暴结束就会死。伤不到猫娘召唤师。商店只卖开锁器。",
-  "death_reason.sparkdlc.cat_killer_expired": "猫娘阳寿已尽"
+  "death_reason.sparkdlc.cat_killer_expired": "猫娘阳寿已尽",
+  "message.sparkdlc.cat_necromancer.revive.cooldown": "还要等 %s 秒才能再复活",
+  "message.sparkdlc.cat_necromancer.revive.no_revives": "没有复活次数了。每死一个杀手，就多一次",
+  "message.sparkdlc.cat_necromancer.revive.no_slot": "杀手已经够多了，现在不能复活",
+  "message.sparkdlc.cat_necromancer.revive.failed": "这具尸体不能复活",
+  "message.sparkdlc.cat_necromancer.revive.done": "复活成功！",
+  "message.sparkdlc.cat_necromancer.revived": "你被猫娘召唤师复活了，现在是猫娘杀手。狂暴结束时你会死",
+  "message.sparkdlc.cat_necromancer.broadcast": "%s 复活了一名 %s！",
+  "replay.global.sparkdlc.cat_necromancer_revived": "%s 把 %s 复活成了猫娘杀手",
+  "replay.sparkdlc.role_changed.cause.sparkdlc.cat_necromancer_revived": "（被猫娘召唤师复活）"
 }

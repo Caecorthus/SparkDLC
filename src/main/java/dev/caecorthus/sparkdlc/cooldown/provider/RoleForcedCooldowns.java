@@ -80,6 +80,8 @@ import java.util.Set;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 
 import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.anyGameStatus;
 import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.whileActive;
@@ -265,7 +267,33 @@ public final class RoleForcedCooldowns {
                 // 咲夜时停之后。
                 rivalBladesDodge(),
                 rivalBladesHeavy(),
-                rivalBladesJiaoZheng()
+                rivalBladesJiaoZheng(),
+                // Cat Necromancer revival (right-click on a corpse, 2026-12-09), store 42, appended after 「角争」.
+                // 猫娘召唤师复活（右键尸体，2026-12-09），第 42 个存储，追加在「角争」之后。
+                catNecromancerRevive()
+        );
+    }
+
+    /**
+     * The Cat Necromancer's revival cooldown (2026-12-09), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:cat_necromancer_player} component. An ACTIVE round and the raw role (the
+     * {@code CatNecromancerReviveService} role and round gates). There is no opening cooldown; the nominal is the 120 s
+     * after a revival that happened. Writes only move the ready tick later. The skill has no item, so the admin
+     * {@code clearCooldown} (held item only) does not reach it.
+     * 猫娘召唤师复活的冷却（2026-12-09），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:cat_necromancer_player} 组件中。ACTIVE
+     * 回合且为真实职业（与 CatNecromancerReviveService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功复活之后的 120 秒。
+     * 写入只把就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
+     */
+    static SimpleRoleSkillCooldownStore catNecromancerRevive() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                CatNecromancerRules.REVIVE_SKILL_ID,
+                whileActive((game, player) -> CatNecromancerRules.isCatNecromancer(game.getRole(player))),
+                player -> CatNecromancerComponent.KEY.get(player)
+                        .reviveCooldownRemaining(player.getServerWorld().getTime()),
+                () -> CatNecromancerRules.REVIVE_COOLDOWN_TICKS,
+                player -> CatNecromancerComponent.KEY.get(player),
+                CatNecromancerComponent::reviveReadyTick,
+                CatNecromancerComponent::setReviveReadyTick
         );
     }
 

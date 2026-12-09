@@ -359,6 +359,7 @@ def requiredRuntimeClasses = ([
         "dev/caecorthus/sparkdlc/client/round/mapreset/MapResetHud.class",
         "dev/caecorthus/sparkdlc/round/mapcontrol/MapControl.class",
         "dev/caecorthus/sparkdlc/component/MapControlComponent.class",
+        "dev/caecorthus/sparkdlc/command/admin/MapControlCommand.class",
         "dev/caecorthus/sparkdlc/command/admin/SlimeMapCommand.class",
         "dev/caecorthus/sparkdlc/mapedit/MapEditCommand.class",
         "dev/caecorthus/sparkdlc/mapedit/MapEditService.class",

@@ -429,8 +429,8 @@ public final class M32HudRules {
 
     /**
      * Filled px of a bar as wide as the count, growing left to right as the cooldown runs out ({@code remainingShare}
-     * 1 = just started); at least 1 px while shown. Same rule as USEC's.
-     * 与弹数等宽的进度条的填充像素，随冷却结束自左向右增长（{@code remainingShare} 1 = 刚开始）；显示时至少 1 像素。与 USEC 相同。
+     * 1 = just started); at least 1 px while shown.
+     * 与弹数等宽的进度条的填充像素，随冷却结束自左向右增长（{@code remainingShare} 1 = 刚开始）；显示时至少 1 像素。
      */
     public static int barFill(float remainingShare, int width) {
         if (width <= 0) {

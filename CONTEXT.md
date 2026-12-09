@@ -30,7 +30,7 @@ tests and the start-up / client audits in `src/gametest`. Packages under `dev.ca
 | Client helpers | `guidebook`, `achievement`, `record`, `ponder`, `config`, `input`, `sound`, `client.settings`, `client.guidebook`, `client.achievement`, `client.ponder`, `client.hud.rolecard` (with `client.mixin.hud.rolecard`), `mapintro`, `client.hud.mapintro`, `client.hotbar` (with `client.mixin.hotbar`) | Guidebook, achievements and match records, the one settings screen (`config/sparkdlc.json`), Ponder scenes, event sound volumes, the round-start role card and map briefing, the hotbar wheel. A guidebook page's "查看源码" shows the files that `tools/guidebook-source/map.tsv` names for it, packed into the jar by `gradle/guidebook-source.gradle`. Their common-side classes are pure data and rules, reached from client code only, except `mapintro`, the server half that sends the briefing's one snapshot per round. Notes: `docs/client-helpers/CONTEXT.md`. |
 | Replay | `replay` (contract `replay.api`) | Round replay and its formatters. |
 | Networking | `net` (`SparkDlcPackets` + feature registrars), `net.version` (handshake), `net.policy` (`GeneratedPayloadPolicy`), `client.net` | One packet hub, one version handshake; the payload policy is generated from `config/payload-policy/actions.tsv` by `tools/payload_policy.py`. |
-| Commands | `command` (`SparkDlcCommands`, `SparkDlcPermissions`) | Every command is registered from `SparkDlcCommands`. |
+| Commands | `command` (`SparkDlcCommands`, `SparkDlcPermissions`, `WatheCommandTree`) | SparkDLC commands share `/sparkdlc`; Wathe commands are re-rooted under `/wathe` after registration. `/replay` and `/sparkdlc replay` share one command. |
 | Glue to other mods | `compat.noellesroles`, `client.compat.iris`, `mixin.wathe`, `mixin.minecraft`, `mixin.compat`, `voice` | Real compatibility code toward Wathe, NoellesRoles and optional mods. Resources only for Dynamic Surroundings: `src/client/resources/assets/sparkdlc/dsconfigs/tags/item/effects/is_{sword,axe,tool}.json` add items of the mod, Wathe and NoellesRoles to its client tags `dsurround:effects/is_*`, which choose its equip and swing sounds (it reads `assets/<id of a loaded mod>/dsconfigs/tags/...` and merges every file; the file name must be the tag's). |
 | Old names | `legacy`, `client.legacy`, `mixin.legacy`, `client.mixin.legacy`; `tools/unify/legacy-ids.tsv` | The only place that knows the names of the five former mods (see below). |
 
@@ -44,9 +44,10 @@ tests and the start-up / client audits in `src/gametest`. Packages under `dev.ca
 - **Old names keep working, in one place.** The compatibility layer maps every name the five mods published to its
   `sparkdlc` name: registry ids (items, blocks, entities, sounds, effects, data components; also through
   `RegistryKey` look-ups), saved component data and private data names, Wathe role lists, attribute modifier ids,
-  commands, typed ids and permission nodes (old command roots still run but are hidden from Tab completion), config
-  files, achievement statistics, key bindings, debug system properties, and the client settings, which now live in
-  one file `config/sparkdlc.json` (older files are carried over once and kept as backups). Each old name is a row of
+  typed ids and permission nodes, config files, achievement statistics, key bindings, debug system properties, and
+  the client settings, which now live in one file `config/sparkdlc.json` (older files are carried over once and kept as
+  backups). Commands now use `/sparkdlc` and `/wathe` subcommands; colon-shaped roots and former-mod command aliases
+  have been removed, while permission-node compatibility stays intact. Each remaining old name is a row of
   `tools/unify/legacy-ids.tsv`. Resource packs and data packs written for the old namespaces are not translated.
   The private names inside saved worlds (NBT keys, item custom-data markers, scoreboard teams, an entity tag) are
   `sparkdlc` names since 2026-11-20; their old names are read through `legacy.LegacyDataNames`. Names that still

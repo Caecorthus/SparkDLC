@@ -44,6 +44,35 @@ sourceSets.gametest {
     runtimeClasspath += sourceSets.client.runtimeClasspath + sourceSets.client.output
 }
 
+// Isolated map suites own server-wide state and run separately: -PmapWorkflowSuite=editor.
+def mapWorkflowSuite = project.findProperty("mapWorkflowSuite")
+def mapWorkflowTests = [
+        native: "dev.caecorthus.sparkdlc.round.mapreset.SlimeNativeStorageGameTest",
+        saveddata: "dev.caecorthus.sparkdlc.round.mapreset.SlimeSavedDataGameTest",
+        editor: "dev.caecorthus.sparkdlc.round.mapreset.SlimeMapEditGameTest",
+        memory: "dev.caecorthus.sparkdlc.round.mapreset.SlimeMapMemoryGameTest",
+        editorvote: "dev.caecorthus.sparkdlc.round.mapreset.SlimeEditorVoteGameTest",
+        imports: "dev.caecorthus.sparkdlc.round.mapreset.SlimeHotImportGameTest",
+        retirement: "dev.caecorthus.sparkdlc.round.mapreset.SlimeSourceRetirementGameTest",
+        reset: "dev.caecorthus.sparkdlc.gametest.SlimeMapEditsResetGameTest",
+        commands: "dev.caecorthus.sparkdlc.gametest.SparkDlcCommandTest",
+        control: "dev.caecorthus.sparkdlc.gametest.MapControlGameTest",
+        service: "dev.caecorthus.sparkdlc.gametest.MapEditServiceGameTest"
+]
+if (mapWorkflowSuite != null && !mapWorkflowTests.containsKey(mapWorkflowSuite)) {
+    throw new GradleException("Unknown mapWorkflowSuite: ${mapWorkflowSuite}")
+}
+tasks.named("processGametestResources") {
+    inputs.property("mapWorkflowSuite", mapWorkflowSuite ?: "default")
+    doLast {
+        if (mapWorkflowSuite == null) return
+        def manifest = project.layout.buildDirectory.file("resources/gametest/fabric.mod.json").get().asFile
+        def metadata = new groovy.json.JsonSlurper().parse(manifest)
+        metadata.entrypoints["fabric-gametest"] = [mapWorkflowTests[mapWorkflowSuite]]
+        manifest.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata)) + "\n", "UTF-8")
+    }
+}
+
 // `-PstartupOrderDump=<directory>` makes runGameTest / runClientAudit write what the start-up registered, in order
 // (gametest StartupOrderDump); two builds are then compared with a plain diff. In a development run Fabric Loader
 // shuffles the mods on purpose, which moves other mods' listeners around ours from run to run; the shuffle is
@@ -63,6 +92,7 @@ loom {
         // Same DEBUG_INJECTORS reason as clientAudit below. / 与下方 clientAudit 相同的 DEBUG_INJECTORS 原因。
         gameTest {
             vmArg "-Dmixin.debug=false"
+            runDir(mapWorkflowSuite == null ? "build/run/gameTest" : "build/run/map-workflow-${mapWorkflowSuite}")
             startupOrderDump(it)
         }
         clientAudit {
@@ -149,6 +179,23 @@ loom {
             programArgs "--width", "1280", "--height", "720"
             runDir "build/run/hudSnapshot"
         }
+    }
+}
+
+if (mapWorkflowSuite != null) {
+    tasks.named("runGameTest") {
+        workingDir = file("build/run/map-workflow-${mapWorkflowSuite}")
+        minHeapSize = "64m"
+        maxHeapSize = "768m"
+        jvmArgs "-XX:+UseSerialGC", "-XX:ActiveProcessorCount=2"
+        if (mapWorkflowSuite == "memory") {
+            if (!project.hasProperty("mapMemoryStore")) {
+                throw new GradleException("The real-map memory audit needs -PmapMemoryStore=<read-only template directory with wathe/xiaozhen.sparkmap and its saved draft>")
+            }
+            maxHeapSize = "1024m"
+            jvmArgs "-Dsparkdlc.realMapMemoryStore=${file(project.property('mapMemoryStore')).absolutePath}"
+        }
+        doFirst { workingDir.mkdirs() }
     }
 }
 

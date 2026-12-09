@@ -1,0 +1,763 @@
+package dev.caecorthus.sparkdlc.gametest;
+
+import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
+import net.fabricmc.fabric.api.entity.FakePlayer;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.GameTestException;
+import net.minecraft.test.TestContext;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.WorldSavePath;
+import net.minecraft.world.GameMode;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * The transactional reset-onto-published of the editing workspace, end to end against one real
+ * editable map: a successful reset rebuilds the shared copy on the published template, teleports
+ * the single editor across with position and rotation preserved, strictly advances the configuration
+ * revision past its pre-reset value and leaves no draft files behind — a reopen starts from the
+ * published content again; a world rebuild that fails after the files already committed rolls the
+ * session and the files back byte-for-byte, so nothing is lost; and a multi-editor session is
+ * refused before anything moves. The game mode assertion piggybacks the survival editor never
+ * switching modes: the reset must not change it either.
+ * 编辑工作区事务式重置到已发布版本的端到端验证：成功重置把共享副本重建在已发布模板上，唯一编辑者
+ * 按原位置与朝向转移，配置修订号严格超过重置前的值，且不留任何草稿文件——重开从已发布内容重新
+ * 开始；文件已提交后世界重建失败会把会话与文件逐字节回滚，什么都不丢失；多人会话在任何移动之前
+ * 被拒绝。游戏模式断言搭载从不切换模式的生存编辑者：重置同样不得改变它。
+ */
+public final class SlimeMapEditsResetGameTest implements FabricGameTest {
+    private static final Identifier MAP_ID = net.minecraft.world.World.OVERWORLD.getValue();
+
+    @FunctionalInterface
+    private interface FlowStep {
+        boolean run(TestContext context) throws Exception;
+    }
+
+    private record TimedStep(String name, FlowStep body, int timeoutTicks) { }
+
+    private static void flow(TestContext context, List<TimedStep> steps, int index, int attempt) {
+        TimedStep step = steps.get(index);
+        context.assertTrue(attempt <= step.timeoutTicks(), "map edit reset step timed out: " + step.name());
+        context.waitAndRun(1, () -> {
+            boolean finished;
+            try {
+                finished = step.body().run(context);
+            } catch (RuntimeException failure) {
+                throw failure;
+            } catch (Exception failure) {
+                throw new GameTestException("map edit reset step crashed: " + step.name() + ": " + failure);
+            }
+            if (finished) {
+                if (index + 1 == steps.size()) {
+                    context.complete();
+                } else {
+                    flow(context, steps, index + 1, 0);
+                }
+            } else {
+                flow(context, steps, index, attempt + 1);
+            }
+        });
+    }
+
+    private static Path templateDir(MinecraftServer server) {
+        return server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/minecraft");
+    }
+
+    private static Path draftFile(MinecraftServer server) {
+        return templateDir(server).resolve("_drafts").resolve("minecraft=3aoverworld.sdraft");
+    }
+
+    private static Path recoveryFile(MinecraftServer server) {
+        return templateDir(server).resolve("_drafts").resolve("minecraft=3aoverworld.srecovery");
+    }
+
+    private static void cleanDrafts(MinecraftServer server) throws IOException {
+        Path drafts = templateDir(server).resolve("_drafts");
+        if (!Files.exists(drafts)) return;
+        try (var stream = Files.list(drafts)) {
+            for (Path entry : stream.toList()) {
+                if (entry.getFileName().toString().startsWith("minecraft=3aoverworld")) {
+                    Files.deleteIfExists(entry);
+                }
+            }
+        }
+    }
+
+    /**
+     * Every test in this class shares the server's global editing bookkeeping: members, sessions
+     * and copies survive the end of one test for far longer than the whole run (the idle cache
+     * counts 30 seconds; the suite finishes in two). Without a full reset, later tests inherit
+     * phantom members — reset gates count them, same-map rejoins skip the load, stale pins refuse
+     * opens — which is exactly how one leak cascaded into five failures. The purge is safe here
+     * because every test rewrites the template and recreates its players anyway; the physical
+     * copies it orphans are reclaimed by the runtime-directory sweep at the next start.
+     * 本类每个测试共享服务器全局编辑簿记：成员、会话与副本在一例结束后的存活远超整个运行
+     * （空闲缓存计 30 秒；套件两秒就跑完）。不做完全重置，后续测试继承幻影成员——重置门禁
+     * 计数它们、同图重入跳过加载、过期 pin 拒绝打开——正是一次泄漏级联成五次失败的方式。
+     * 这里的清除是安全的，因为每个测试都重写模板并重建玩家；被遗弃的物理副本由下次启动的
+     * 运行时目录清扫回收。
+     */
+    private static void purgeEditingState(MinecraftServer server, ServerPlayerEntity... editors) {
+        for (ServerPlayerEntity editor : editors) {
+            SlimeMapEdits.close(editor);
+        }
+        SlimeMapEdits.clear(server);
+        // clear() drops the executor and the owner together with the bookkeeping, so the service
+        // must be booted again against this batch's isolated store — the same restart the sibling
+        // editing tests perform.  clear() 连同簿记一起丢弃执行器与宿主，因此必须对着本批次
+        // 的隔离 store 重新启动服务——与相邻编辑测试的重启方式相同。
+        SlimeMapEdits.start(server, new SlimeTemplateStore(
+                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")));
+    }
+
+    /** One chunk of the overworld as the editing baseline, same fixture as the service tests. */
+    private static void writeOverworldTemplate(MinecraftServer server) throws Exception {
+        ServerWorld overworld = server.getOverworld();
+        String mapId = overworld.getRegistryKey().getValue().toString();
+        cleanDrafts(server);
+        Files.deleteIfExists(templateDir(server).resolve("overworld.sparkmap"));
+        var store = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        var pos = overworld.getSpawnPos();
+        var chunk = overworld.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
+        NbtCompound chunkTag = net.minecraft.world.ChunkSerializer.serialize(overworld, chunk);
+        NbtCompound properties = server.getSaveProperties().cloneWorldNbt(overworld.getRegistryManager(), null);
+        properties.put("GameRules", overworld.getGameRules().toNbt());
+        NbtCompound metadata = new NbtCompound();
+        metadata.putString("MapId", mapId);
+        metadata.putInt("DataVersion", net.minecraft.SharedConstants.getGameVersion().getSaveVersion().getId());
+        metadata.put("Properties", properties);
+        NbtCompound variables = new NbtCompound();
+        MapVariablesWorldComponent.KEY.get(overworld).writeToNbt(variables, overworld.getRegistryManager());
+        metadata.put("MapVariables", variables);
+        writeTemplateEntries(store, mapId, metadata, chunkTag, pos);
+    }
+
+    private static void writeTemplateEntries(SlimeTemplateStore store, String mapId, NbtCompound metadata,
+            NbtCompound chunkTag, net.minecraft.util.math.BlockPos pos) throws IOException {
+        try (var writer = store.begin(mapId)) {
+            writer.put("metadata.nbt", SlimeNbt.encode(metadata));
+            writer.put(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo.entry("region",
+                    new net.minecraft.util.math.ChunkPos(pos)), SlimeNbt.encode(chunkTag));
+            writer.publish();
+        }
+    }
+
+    /**
+     * Rewrites the published template with a foreign data version. The metadata stays decodable —
+     * so the reset's IO validation passes — but the world rebuild refuses the version and the
+     * rollback path is what the test actually exercises.
+     * 用外来数据版本重写已发布模板。元数据保持可解码——因此重置的 IO 验证通过——但世界重建拒绝该版本，
+     * 测试真正锻炼的是回滚路径。
+     */
+    private static void corruptTemplateDataVersion(MinecraftServer server) throws IOException {
+        String mapId = MAP_ID.toString();
+        var store = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        try (var archive = store.open(mapId)) {
+            NbtCompound metadata = SlimeNbt.decode(archive.read("metadata.nbt"));
+            metadata.putInt("DataVersion", net.minecraft.SharedConstants.getGameVersion().getSaveVersion().getId() + 1);
+            var entries = new ArrayList<>(archive.entries());
+            entries.remove("metadata.nbt");
+            try (var writer = store.begin(mapId)) {
+                writer.put("metadata.nbt", SlimeNbt.encode(metadata));
+                for (String entry : entries) {
+                    writer.put(entry, archive.read(entry));
+                }
+                writer.publish();
+            }
+        }
+    }
+
+    /** FakePlayer's constructor is protected; the tests only need a plain stand-in, same pattern as the service tests. */
+    private static final class ResetTestPlayer extends FakePlayer {
+        private ResetTestPlayer(ServerWorld world, GameProfile profile) {
+            super(world, profile);
+        }
+    }
+
+    private static ServerPlayerEntity fakePlayer(ServerWorld world, String name) {
+        return new ResetTestPlayer(world, new GameProfile(UUID.randomUUID(), name));
+    }
+
+    /** Failure detail of a completed future, for assertions that must say WHY a reset was refused. */
+    private static String failureDetail(CompletableFuture<Void> future) {
+        if (!future.isCompletedExceptionally()) return "not failed";
+        return future.handle((ok, err) -> {
+            if (err == null) return "none";
+            Throwable cause = err instanceof java.util.concurrent.CompletionException && err.getCause() != null
+                    ? err.getCause() : err;
+            return cause.toString();
+        }).join();
+    }
+
+    /**
+     * Marks the editing configuration through {@code spawnPosX}: it is a real, component-backed
+     * field, so it survives the capture round-trip (the live component writes exactly the keys
+     * it knows) — an invented key would be silently dropped every time the live state is folded
+     * back into the draft, which is precisely what hid the frozen edits in earlier runs.
+     * 通过 {@code spawnPosX} 标记编辑配置：它是真实的组件字段，因此经捕获往返存活（活动组件
+     * 只写它认识的键）——捏造的键每次活动状态折回草稿都会被静默丢弃，这正是早先运行中
+     * 冻结编辑消失的原因。
+     */
+    private static final double BASELINE_SPAWN_X = 0.5;
+
+    private static NbtCompound editedConfig(NbtCompound current, double marker) {
+        NbtCompound next = current.copy();
+        NbtCompound variables = next.getCompound("MapVariables");
+        variables.putDouble("spawnPosX", marker);
+        next.put("MapVariables", variables);
+        return next;
+    }
+
+    /** Reads the spawn-X marker of a draft configuration document. */
+    private static double markerOf(NbtCompound config) {
+        return config.getCompound("MapVariables").getDouble("spawnPosX");
+    }
+
+    /**
+     * Success and reopen: the draft is edited, the reset runs to completion, the editor rides
+     * into the rebuilt copy with position and rotation preserved, the revision strictly passes
+     * its pre-reset value, no draft files survive, and a full close/reopen cycle starts the
+     * session from the published content with the edit gone.
+     * 成功与重开：草稿被编辑，重置运行至完成，编辑者按原位置与朝向进入重建副本，修订号严格超过
+     * 重置前的值，没有草稿文件留存，且完整的关闭/重开循环从已发布内容开始、编辑不复存在。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_success", tickLimit = 8000)
+    public void resetSuccessReopensOntoPublishedTemplate(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity editor = fakePlayer(overworld, "ResetEditor");
+        AtomicReference<CompletableFuture<Void>> reset = new AtomicReference<>();
+        AtomicReference<ServerWorld> originalCopy = new AtomicReference<>();
+        long[] revisionBefore = new long[1];
+        double[] posBefore = new double[3];
+        float[] rotBefore = new float[2];
+        List<TimedStep> steps = new ArrayList<>();
+
+        steps.add(new TimedStep("fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            cleanDrafts(server);
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("ready", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            return session != null && session.ready() && session.world() != null;
+        }, 2000));
+
+        steps.add(new TimedStep("edit-and-enter", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            NbtCompound config = SlimeMapEdits.draftConfig(MAP_ID);
+            long revision = SlimeMapEdits.configRevision(MAP_ID);
+            ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 101.5), revision),
+                    "the marker config write was refused");
+            revisionBefore[0] = SlimeMapEdits.configRevision(MAP_ID);
+            ServerWorld copy = session.world();
+            originalCopy.set(copy);
+            editor.teleport(copy, 8.5, 80.0, -4.5, 133.0f, -21.0f);
+            editor.changeGameMode(GameMode.SURVIVAL);
+            posBefore[0] = editor.getX(); posBefore[1] = editor.getY(); posBefore[2] = editor.getZ();
+            rotBefore[0] = editor.getYaw(); rotBefore[1] = editor.getPitch();
+            reset.set(SlimeMapEdits.resetPublishedAsync(MAP_ID, editor.getUuid()));
+            ctx.assertTrue(!reset.get().isDone() || !reset.get().isCompletedExceptionally()
+                    || SlimeMapEdits.resetInFlight(MAP_ID),
+                    "the reset was refused at the gate: " + failureDetail(reset.get()));
+            ctx.assertTrue(SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("resetting"),
+                    "the workspace does not mirror the in-flight reset");
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("reset-settled", ctx -> {
+            CompletableFuture<Void> future = reset.get();
+            if (!future.isDone()) return false;
+            ctx.assertTrue(!future.isCompletedExceptionally(),
+                    "the reset failed: " + future.handle((ok, err) -> err == null ? "none" : err.toString()).join());
+            ctx.assertTrue(!SlimeMapEdits.resetInFlight(MAP_ID), "the workspace still shows the reset in flight");
+            ctx.assertTrue(!SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).contains("resetError", NbtElement.STRING_TYPE),
+                    "a successful reset left an error behind");
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("reset-effects", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            ctx.assertTrue(session != null && session.world() != null, "the session lost its world");
+            ctx.assertTrue(session.world() != originalCopy.get(), "the copy was not rebuilt");
+            ctx.assertTrue(editor.getServerWorld() == session.world(),
+                    "the editor was not teleported into the rebuilt copy");
+            ctx.assertTrue(Math.abs(editor.getX() - posBefore[0]) < 0.01 && Math.abs(editor.getZ() - posBefore[2]) < 0.01,
+                    "the editor's position was not preserved: " + editor.getX() + "," + editor.getZ());
+            ctx.assertTrue(Math.abs(editor.getYaw() - rotBefore[0]) < 0.01f,
+                    "the editor's rotation was not preserved");
+            ctx.assertTrue(editor.interactionManager.getGameMode() == GameMode.SURVIVAL,
+                    "the reset changed the editor's game mode");
+            long revision = SlimeMapEdits.configRevision(MAP_ID);
+            ctx.assertTrue(revision > revisionBefore[0],
+                    "the revision did not strictly advance: " + revisionBefore[0] + " -> " + revision);
+            ctx.assertTrue(Math.abs(markerOf(SlimeMapEdits.draftConfig(MAP_ID)) - BASELINE_SPAWN_X) < 1e-9,
+                    "the edit survived the reset");
+            return true;
+        }, 200));
+
+        steps.add(new TimedStep("files-settled", ctx -> {
+            // The commit record IS the pristine draft — it must exist — while the recovery file
+            // and both backups must be gone. The cleanup runs on the tail of the FIFO executor,
+            // so the backups get a few ticks before the test insists.
+            // 提交记录即纯净草稿——必须存在——而恢复文件与两份备份必须消失。清理由 FIFO 执行器尾部
+            // 运行，因此备份在被断言之前有数 tick 宽限。
+            if (!Files.isRegularFile(draftFile(server))) return false;
+            if (Files.isRegularFile(recoveryFile(server))) return false;
+            Path backupDir = templateDir(server).resolve("_drafts");
+            try (var stream = Files.list(backupDir)) {
+                boolean backupsLeft = stream.anyMatch(entry -> {
+                    String name = entry.getFileName().toString();
+                    return name.endsWith(".sresetdraft") || name.endsWith(".sresetrecovery");
+                });
+                if (backupsLeft) return false;
+            }
+            return true;
+        }, 200));
+
+        steps.add(new TimedStep("commit-record-pristine", ctx -> {
+            NbtCompound committed;
+            try (var input = Files.newInputStream(draftFile(server))) {
+                committed = net.minecraft.nbt.NbtIo.readCompressed(input, net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
+            }
+            ctx.assertTrue(committed.getCompound("Mutations").getKeys().isEmpty()
+                            && committed.getList("Deleted", NbtElement.STRING_TYPE).isEmpty(),
+                    "the commit record carries pre-reset mutations");
+            ctx.assertTrue(Math.abs(markerOf(committed.getCompound("Config")) - BASELINE_SPAWN_X) < 1e-9,
+                    "the commit record carries the reset edit");
+            ctx.assertTrue(committed.getLong("ConfigRevision") > revisionBefore[0],
+                    "the commit record's revision does not cross restarts monotonically: "
+                            + committed.getLong("ConfigRevision") + " vs " + revisionBefore[0]);
+            return true;
+        }, 60));
+
+        steps.add(new TimedStep("close-out", ctx -> {
+            editor.teleport(overworld, overworld.getSpawnPos().getX() + 0.5, overworld.getSpawnPos().getY() + 1,
+                    overworld.getSpawnPos().getZ() + 0.5, 0, 0);
+            SlimeMapEdits.close(editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("release", ctx -> SlimeMapEdits.releaseUnused(MAP_ID), 2000));
+
+        steps.add(new TimedStep("reopen", ctx -> {
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("reopen-check", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            if (session == null || !session.ready()) return false;
+            ctx.assertTrue(Math.abs(markerOf(SlimeMapEdits.draftConfig(MAP_ID)) - BASELINE_SPAWN_X) < 1e-9,
+                    "the reopened draft resurrected the reset edit");
+            ctx.assertTrue(!SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("hasDraftChanges"),
+                    "the reopened session reports draft changes on a pristine reset");
+            SlimeMapEdits.close(editor);
+            return true;
+        }, 2000));
+
+        flow(context, steps, 0, 0);
+    }
+
+    /**
+     * Failure rollback: the published template is rewritten with a foreign data version after the
+     * session opened, so validation passes but the world rebuild refuses it. The reset fails, the
+     * editor keeps the pre-reset copy, the edit survives in memory, and the draft files return
+     * byte-for-byte — the transaction loses nothing when it cannot win.
+     * 失败回滚：会话打开后已发布模板被重写为外来数据版本，因此验证通过但世界重建拒绝它。重置失败，
+     * 编辑者保留重置前副本，编辑在内存中存活，草稿文件逐字节回归——事务无法取胜时什么都不失去。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_failure", tickLimit = 8000)
+    public void resetFailureRollsBackFilesAndSession(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity editor = fakePlayer(overworld, "ResetFailEditor");
+        AtomicReference<CompletableFuture<Void>> reset = new AtomicReference<>();
+        AtomicReference<ServerWorld> originalCopy = new AtomicReference<>();
+        List<TimedStep> steps = new ArrayList<>();
+
+        steps.add(new TimedStep("fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            cleanDrafts(server);
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("ready-and-edit", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            if (session == null || !session.ready()) return false;
+            originalCopy.set(session.world());
+            NbtCompound config = SlimeMapEdits.draftConfig(MAP_ID);
+            long revision = SlimeMapEdits.configRevision(MAP_ID);
+            ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 102.5), revision),
+                    "the marker config write was refused");
+            // No close: the edit stays in memory only. The transaction itself freezes it into the
+            // recovery file before anything moves, so the rollback restores exactly this state.
+            // 不关闭：编辑只留在内存。事务本身在任何移动之前把它冻结进恢复文件，因此回滚恢复的
+            // 正是这个状态。
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("corrupt-and-reset", ctx -> {
+            corruptTemplateDataVersion(server);
+            reset.set(SlimeMapEdits.resetPublishedAsync(MAP_ID, editor.getUuid()));
+            return true;
+        }, 60));
+
+        steps.add(new TimedStep("reset-failed", ctx -> {
+            CompletableFuture<Void> future = reset.get();
+            if (!future.isDone()) return false;
+            ctx.assertTrue(future.isCompletedExceptionally(), "a reset onto a foreign data version succeeded");
+            ctx.assertTrue(!SlimeMapEdits.resetInFlight(MAP_ID), "the failed reset never left the in-flight state");
+            ctx.assertTrue(SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).contains("resetError", NbtElement.STRING_TYPE),
+                    "the workspace does not carry the failure");
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("rollback-memory", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            ctx.assertTrue(session != null && session.world() == originalCopy.get(),
+                    "the session lost its pre-reset copy");
+            ctx.assertTrue(Math.abs(markerOf(SlimeMapEdits.draftConfig(MAP_ID)) - 102.5) < 1e-9,
+                    "the edit was lost although the reset failed: "
+                            + SlimeMapEdits.draftConfig(MAP_ID).getCompound("MapVariables"));
+            return true;
+        }, 200));
+
+        steps.add(new TimedStep("rollback-files", ctx -> {
+            if (!Files.isRegularFile(recoveryFile(server))) return false;
+            NbtCompound restored;
+            try (var input = Files.newInputStream(recoveryFile(server))) {
+                restored = net.minecraft.nbt.NbtIo.readCompressed(input, net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
+            }
+            ctx.assertTrue(Math.abs(markerOf(restored.getCompound("Config")) - 102.5) < 1e-9,
+                    "the restored recovery file lost the frozen edit: " + restored.getCompound("Config"));
+            SlimeMapEdits.close(editor);
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("release-after-failure", ctx -> {
+            // Unsaved work is durable in the restored recovery file, so the copy may leave.
+            if (!Files.isRegularFile(recoveryFile(server))) return false;
+            return SlimeMapEdits.releaseUnused(MAP_ID);
+        }, 2000));
+
+        flow(context, steps, 0, 0);
+    }
+
+    /**
+     * The multi-editor refusal: two members share the session, and the reset is refused before a
+     * single byte moves — destroying shared work silently is exactly what the gate exists against.
+     * 多人拒绝：两名成员共享会话，重置在任何字节移动之前被拒绝——悄悄毁掉共享工作正是这道门槛存在的意义。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_refused", tickLimit = 4000)
+    public void resetIsRefusedWithMultipleEditors(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity first = fakePlayer(overworld, "ResetFirst");
+        ServerPlayerEntity second = fakePlayer(overworld, "ResetSecond");
+        List<TimedStep> steps = new ArrayList<>();
+
+        steps.add(new TimedStep("fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            cleanDrafts(server);
+            SlimeMapEdits.open(server, MAP_ID, first);
+            SlimeMapEdits.open(server, MAP_ID, second);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("ready", ctx -> {
+            var session = SlimeMapEdits.current(first);
+            return session != null && session.ready();
+        }, 2000));
+
+        steps.add(new TimedStep("refused", ctx -> {
+            CompletableFuture<Void> future = SlimeMapEdits.resetPublishedAsync(MAP_ID, first.getUuid());
+            ctx.assertTrue(future.isCompletedExceptionally(),
+                    "a reset with two editors in the session was accepted");
+            ctx.assertTrue(!SlimeMapEdits.resetInFlight(MAP_ID), "the refused reset still entered the in-flight state");
+            ctx.assertTrue(!Files.isRegularFile(recoveryFile(server)),
+                    "the refused reset touched the recovery file");
+            NbtCompound workspace = SlimeMapEdits.workspace(MAP_ID, first.getUuid());
+            ctx.assertTrue(workspace.contains("resetError", NbtElement.STRING_TYPE)
+                            && workspace.getString("resetError").contains("single-editor"),
+                    "the gate refusal never reached the workspace mirror: " + workspace);
+            // A stale refusal must not poison a later legitimate reset: the error clears when one starts.
+            // 过期的拒绝绝不能毒害之后合法的重置：新的重置开始时错误被清除。
+            SlimeMapEdits.close(second);
+            CompletableFuture<Void> legitimate = SlimeMapEdits.resetPublishedAsync(MAP_ID, first.getUuid());
+            ctx.assertTrue(!legitimate.isCompletedExceptionally(),
+                    "the single-editor reset after the other editor left was still refused: " + failureDetail(legitimate));
+            ctx.assertTrue(!SlimeMapEdits.workspace(MAP_ID, first.getUuid()).contains("resetError", NbtElement.STRING_TYPE),
+                    "the error of the earlier refusal survived into the legitimate reset");
+            SlimeMapEdits.close(first);
+            return true;
+        }, 40));
+
+        flow(context, steps, 0, 0);
+    }
+
+    /**
+     * The durability regression the idle pinning came from: an undecided recovery offer with no
+     * newer edits releases the copy honestly — the file stays — while newer edits on top of it
+     * keep the copy warm, because nothing can persist them without erasing the decision boundary.
+     * 空闲钉住回归的来源：未决恢复且无更新编辑时副本诚实释放——文件保留——而其上的新编辑让副本保持
+     * 温暖，因为没有任何地方能在不抹除决策边界的情况下持久化它们。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_release", tickLimit = 4000)
+    public void releaseUnusedHonorsRecoveryDurability(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity editor = fakePlayer(overworld, "ReleaseEditor");
+        List<TimedStep> steps = new ArrayList<>();
+
+        steps.add(new TimedStep("fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            cleanDrafts(server);
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("ready-and-edit", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            if (session == null || !session.ready()) return false;
+            NbtCompound config = SlimeMapEdits.draftConfig(MAP_ID);
+            long revision = SlimeMapEdits.configRevision(MAP_ID);
+            ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 103.5), revision),
+                    "the marker config write was refused");
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("close-persists", ctx -> {
+            editor.teleport(overworld, overworld.getSpawnPos().getX() + 0.5, overworld.getSpawnPos().getY() + 1,
+                    overworld.getSpawnPos().getZ() + 0.5, 0, 0);
+            SlimeMapEdits.close(editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("release-after-close", ctx -> {
+            if (!Files.isRegularFile(recoveryFile(server))) return false;
+            ctx.assertTrue(SlimeMapEdits.releaseUnused(MAP_ID),
+                    "a copy whose newest edits are durable in the recovery file stayed resident");
+            return true;
+        }, 2000));
+
+        flow(context, steps, 0, 0);
+    }
+
+    /**
+     * The undecided-recovery reset: an offered recovery is pending when the single editor resets.
+     * The reset is NOT refused — the user asked to abandon the unpublished changes and the recovery
+     * copy — and a successful run destroys both: no recovery file, no recovery offer in the
+     * workspace, no edit anywhere, and a pristine commit record.
+     * 未决恢复的重置：唯一编辑者重置时有恢复要约未决。重置不被拒绝——用户要求放弃未发布改动及
+     * 恢复副本——成功运行把两者一并摧毁：没有恢复文件、工作区没有恢复要约、编辑无处可寻、
+     * 以及纯净的提交记录。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_recsuccess", tickLimit = 8000)
+    public void resetWithPendingRecoveryDestroysBothOnSuccess(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity editor = fakePlayer(overworld, "RecoveryResetEditor");
+        AtomicReference<CompletableFuture<Void>> reset = new AtomicReference<>();
+        List<TimedStep> steps = new ArrayList<>();
+
+        steps.add(new TimedStep("fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            cleanDrafts(server);
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("edit-close-reopen", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            if (session == null || !session.ready()) return false;
+            NbtCompound config = SlimeMapEdits.draftConfig(MAP_ID);
+            long revision = SlimeMapEdits.configRevision(MAP_ID);
+            ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 104.5), revision),
+                    "the marker config write was refused");
+            SlimeMapEdits.close(editor);
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("release-copy", ctx -> {
+            // A rejoin while the copy is still resident continues the live session — the recovery
+            // offer only surfaces on a cold load, so the copy must be released first. The write
+            // is asynchronous, hence the file gate here.
+            // 副本仍然驻留时的重入会延续活会话——恢复要约只在冷加载上出现，因此必须先释放副本。
+            // 写入是异步的，故在此先等文件。
+            if (!Files.isRegularFile(recoveryFile(server))) return false;
+            return SlimeMapEdits.releaseUnused(MAP_ID);
+        }, 2000));
+
+        steps.add(new TimedStep("reopen-with-offer", ctx -> {
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("offer-pending", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            if (session == null || !session.ready()) return false;
+            NbtCompound workspace = SlimeMapEdits.workspace(MAP_ID, editor.getUuid());
+            if (!workspace.getBoolean("recovery")) return false;
+            // A fresh edit on top of the undecided offer: the freeze must now embed the offer,
+            // because overwriting it would destroy the rollback's restore target.
+            // 未决要约之上的新编辑：冻结必须嵌入要约，因为覆盖它会毁掉回滚的恢复目标。
+            NbtCompound config = SlimeMapEdits.draftConfig(MAP_ID);
+            long revision = SlimeMapEdits.configRevision(MAP_ID);
+            ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 105.5), revision),
+                    "the on-top config write was refused");
+            reset.set(SlimeMapEdits.resetPublishedAsync(MAP_ID, editor.getUuid()));
+            ctx.assertTrue(!reset.get().isCompletedExceptionally(),
+                    "a reset with an undecided recovery was refused — it must abandon both instead: " + failureDetail(reset.get()));
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("reset-settled", ctx -> {
+            CompletableFuture<Void> future = reset.get();
+            if (!future.isDone()) return false;
+            ctx.assertTrue(!future.isCompletedExceptionally(), "the pending-recovery reset failed: " + failureDetail(future));
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("both-destroyed", ctx -> {
+            if (!Files.isRegularFile(draftFile(server))) return false;
+            ctx.assertTrue(!Files.isRegularFile(recoveryFile(server)),
+                    "the recovery file survived a successful reset");
+            NbtCompound workspace = SlimeMapEdits.workspace(MAP_ID, editor.getUuid());
+            ctx.assertTrue(!workspace.getBoolean("recovery"), "the recovery offer survived the reset");
+            ctx.assertTrue(!workspace.getBoolean("hasDraftChanges"), "the reset session reports draft changes");
+            ctx.assertTrue(Math.abs(markerOf(SlimeMapEdits.draftConfig(MAP_ID)) - BASELINE_SPAWN_X) < 1e-9,
+                    "an offered edit survived the reset");
+            SlimeMapEdits.close(editor);
+            return true;
+        }, 2000));
+
+        flow(context, steps, 0, 0);
+    }
+
+    /**
+     * The same pending offer with a doomed rebuild: the rollback must re-separate the embedded
+     * offer — the recovery file becomes the ORIGINAL offer again (not the freeze), the in-memory
+     * edit survives, and the workspace offers the recovery decision once more.
+     * 同样的未决要约加上注定失败的重建：回滚必须把嵌入的要约重新分离——恢复文件变回原始要约
+     * （而非冻结内容），内存中的编辑存活，工作区再次提供恢复决策。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_recfailure", tickLimit = 8000)
+    public void resetWithPendingRecoveryRestoresOfferOnFailure(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity editor = fakePlayer(overworld, "RecoveryFailEditor");
+        AtomicReference<CompletableFuture<Void>> reset = new AtomicReference<>();
+        AtomicReference<ServerWorld> originalCopy = new AtomicReference<>();
+        List<TimedStep> steps = new ArrayList<>();
+
+        steps.add(new TimedStep("fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            cleanDrafts(server);
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("edit-close-reopen", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            if (session == null || !session.ready()) return false;
+            NbtCompound config = SlimeMapEdits.draftConfig(MAP_ID);
+            long revision = SlimeMapEdits.configRevision(MAP_ID);
+            ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 104.5), revision),
+                    "the marker config write was refused");
+            SlimeMapEdits.close(editor);
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("release-copy", ctx -> {
+            // A rejoin while the copy is still resident continues the live session — the recovery
+            // offer only surfaces on a cold load, so the copy must be released first. The write
+            // is asynchronous, hence the file gate here.
+            // 副本仍然驻留时的重入会延续活会话——恢复要约只在冷加载上出现，因此必须先释放副本。
+            // 写入是异步的，故在此先等文件。
+            if (!Files.isRegularFile(recoveryFile(server))) return false;
+            return SlimeMapEdits.releaseUnused(MAP_ID);
+        }, 2000));
+
+        steps.add(new TimedStep("reopen-with-offer", ctx -> {
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("offer-pending-edit-corrupt", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            if (session == null || !session.ready()) return false;
+            NbtCompound workspace = SlimeMapEdits.workspace(MAP_ID, editor.getUuid());
+            if (!workspace.getBoolean("recovery")) return false;
+            originalCopy.set(session.world());
+            NbtCompound config = SlimeMapEdits.draftConfig(MAP_ID);
+            long revision = SlimeMapEdits.configRevision(MAP_ID);
+            ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 105.5), revision),
+                    "the on-top config write was refused");
+            corruptTemplateDataVersion(server);
+            reset.set(SlimeMapEdits.resetPublishedAsync(MAP_ID, editor.getUuid()));
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("reset-failed", ctx -> {
+            CompletableFuture<Void> future = reset.get();
+            if (!future.isDone()) return false;
+            ctx.assertTrue(future.isCompletedExceptionally(), "a reset onto a foreign data version succeeded");
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("offer-restored", ctx -> {
+            // The future settles only after the file rollback finished, so the offer must already
+            // be back — as the ORIGINAL offer, never the freeze that embedded it.
+            // future 只在文件回滚完成后结算，因此要约必须已经回归——作为原始要约，绝非嵌入它的冻结内容。
+            if (!Files.isRegularFile(recoveryFile(server))) return false;
+            NbtCompound restored;
+            try (var input = Files.newInputStream(recoveryFile(server))) {
+                restored = net.minecraft.nbt.NbtIo.readCompressed(input, net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
+            }
+            ctx.assertTrue(!restored.contains("OfferedRecovery"),
+                    "the rollback left the freeze in place instead of re-separating the offer");
+            ctx.assertTrue(Math.abs(markerOf(restored.getCompound("Config")) - 104.5) < 1e-9,
+                    "the restored recovery file is not the original offer: "
+                            + restored.getCompound("Config").getCompound("MapVariables"));
+            var session = SlimeMapEdits.current(editor);
+            ctx.assertTrue(session != null && session.world() == originalCopy.get(),
+                    "the session lost its pre-reset copy");
+            ctx.assertTrue(Math.abs(markerOf(SlimeMapEdits.draftConfig(MAP_ID)) - 105.5) < 1e-9,
+                    "the in-memory edit was lost although the reset failed: "
+                            + SlimeMapEdits.draftConfig(MAP_ID).getCompound("MapVariables"));
+            ctx.assertTrue(SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("recovery"),
+                    "the workspace no longer offers the recovery decision after the rollback");
+            SlimeMapEdits.close(editor);
+            return true;
+        }, 2000));
+
+        flow(context, steps, 0, 0);
+    }
+}

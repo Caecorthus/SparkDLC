@@ -5,7 +5,6 @@ import com.google.gson.JsonParser;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcModule;
 import dev.caecorthus.sparkdlc.faction.registry.FactionCatalog;
-import dev.caecorthus.sparkdlc.legacy.LegacyCommandAliases;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcVersionHandshake;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
@@ -245,24 +244,24 @@ public final class SparkDlcBootTest implements FabricGameTest {
         FactionCatalog.getCustomFactions().forEach(faction -> see.accept("faction", faction.id()));
         TraitRegistry.values().forEach(trait -> see.accept("trait", trait.id()));
         WitchSkillRegistry.values().forEach(skill -> see.accept("skill", skill.id()));
-        // Command roots are `namespace:camelCaseName`, which is not a valid Identifier. The old command names of the
-        // legacy table (with the three misspelt roots the role-kit commands always had) are there on purpose: they
-        // are the aliases the compatibility layer adds (SparkDlcCommandTest pins them); any other root in a legacy
-        // namespace is a leftover.
-        // 命令根节点形如 `namespace:camelCaseName`，不是合法的 Identifier。对照表中的旧命令名（包括职业套件命令一直保留的三个
-        // 拼写别名）有意存在：它们是兼容层添加的别名（由 SparkDlcCommandTest 固定）；旧命名空间里的其他根节点才是遗漏。
-        Set<String> commandAliases = LegacyCommandAliases.names().keySet();
+        // Commands are no longer namespaced roots: every command of the mod hangs under the one /sparkdlc root
+        // (SparkDlcCommandTest pins the list). A colon-shaped root in a legacy namespace would still be a leftover
+        // of the rename, so the scan keeps watching for one.
+        // 命令不再是带命名空间的根节点：本模组的每条命令都挂在唯一的 /sparkdlc 根节点下（SparkDlcCommandTest 固定了清单）。
+        // 旧命名空间里带冒号的根节点仍属于改名遗漏，因此扫描继续监视它们。
         context.getWorld().getServer().getCommandManager().getDispatcher().getRoot().getChildren().forEach(node -> {
             int colon = node.getName().indexOf(':');
-            if (colon > 0 && !commandAliases.contains(node.getName())) {
+            if (colon > 0) {
                 String namespace = node.getName().substring(0, colon);
                 if (legacyNamespaces.contains(namespace)) {
                     left.add("command " + node.getName());
-                } else if (SparkDLC.MOD_ID.equals(namespace)) {
-                    own.merge("command", 1, Integer::sum);
                 }
             }
         });
+        if (context.getWorld().getServer().getCommandManager().getDispatcher().getRoot()
+                .getChild(SparkDLC.MOD_ID) != null) {
+            own.merge("command", 1, Integer::sum);
+        }
 
         if (!left.isEmpty()) {
             throw new GameTestException(left.size() + " ids are still in a legacy namespace: " + left);

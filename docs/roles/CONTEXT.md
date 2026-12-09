@@ -2948,284 +2948,59 @@ Current build baseline:
     role is not ported.
 - `role/killer/sackghost/`: the Sack Ghost (`sparkdlc:sack_ghost`, 布袋鬼, color `0x4B0082`), owner 2026-12-09: a
   crossover killer adapted from StarRailExpress's `noellesroles:ma_chen_xu` (`THIRD_PARTY_NOTICES.md`), the
-  StarRailExpress colour (a crossover keeps it). It kills through sanity: its presence erodes the mood of enemies,
-  the SAN it really removed ("fear") raises its stage (1..4), the ability key draws ghost arts (诡物) from a pool the
-  stage widens, a melee hit devours an enemy at 15 SAN or less, from stage 3 Role Skill 2 opens the realm (里世界),
-  and once per 150 s a lethal hit becomes a 12 s shade. StarRailExpress's companion role 诡客 and its relic, the 游客
-  swap, the time rewind, the Glitch Robot rule and the ability-key lock for everyone in the realm are not ported.
-  **Only the foundation is in the tree; the role's behaviour is being written** (the stubs are marked `core stream`,
-  `arts stream`, `client stream` and `fx stream` in the code, and this section grows with them).
-  - Rules: every id, number and pure formula is in `SackGhostRules` (stage thresholds `max(180,16N)` /
-    `max(440,36N)` / `max(800,64N)` with N the starting player count clamped to 1..128, the erosion table and its
-    proximity and gaze maths, the drain `points x 1.3 (x 1.25 in the realm) / 100` floored at mood 0, the draw
-    cooldown `max(20, 50 - N)` s and pool, the realm and substitute-death numbers); "SAN" is Wathe mood x 100. The
-    eight arts are the enum `GhostArt` (stage, base SAN, single-target or not, item id), the twelve world effects the
-    enum `SackGhostEffect` (its order is the wire format).
+  StarRailExpress colour (a crossover keeps it). It kills through sanity: its presence erodes the mood of enemies, the
+  SAN it really removed ("fear") raises its stage (1..4), the ability key draws ghost arts (诡物) from a pool the stage
+  widens, a melee hit devours an enemy at 15 SAN or less, from stage 3 Role Skill 2 opens the realm (里世界), and once
+  per 150 s a lethal hit becomes a 12 s shade. StarRailExpress's companion role 诡客 and its relic, the 游客 swap, the
+  time rewind, the Glitch Robot rule and the ability-key lock for everyone in the realm are not ported (two smaller
+  omissions are listed with the realm). The server code is `role/killer/sackghost/` with the arts in its `art/`
+  folder, the client code `client/role/killer/sackghost/` with `fx/` and `realm/`, the mixins
+  `mixin/role/killer/sackghost/` and `client/mixin/role/killer/sackghost/`; the hub and the client module keep one
+  marked block per part (`core stream`, `realm stream`, `arts stream`; `client stream`, `fx stream`,
+  `realm-fx stream`), and the sub-bullets below follow those parts.
+  - Rules: every id, number and pure formula is in `SackGhostRules` (stage thresholds `max(180,16N)` / `max(440,36N)`
+    / `max(800,64N)` with N the starting player count clamped to 1..128, the erosion table and its proximity and gaze
+    maths, the drain `points x 1.3 (x 1.25 in the realm) / 100` floored at mood 0, the draw cooldown `max(20, 50 - N)`
+    s and pool, the realm and substitute-death numbers); "SAN" is Wathe mood x 100. The eight arts are the enum
+    `GhostArt` (stage, base SAN, single-target or not, item id), the twelve world effects the enum `SackGhostEffect`
+    (its order is the wire format).
   - Registration (`SparkDlcRoleRegistry`, after the Devil's Sister and before the Stowaway): a Wathe-native killer
     (FAKE mood, unlimited sprint, `canSeeTime`), drawn at every player count; in `assassinGuessRolesInOrder` after
     Remilia's servant. Hub `SackGhostFeatureService` is one line in `RoleEvents` after the Devil's Sister's and before
-    USEC's; it assigns `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】), registers the payloads and their
-    receivers, clears the three components on `RoleAssigned`, `ResetPlayer` and `ON_FINISH_FINALIZE`
-    (`SackGhostService.reset`), and registers `sparkdlc:sack_ghost_condemned` as a trait-terminal death reason.
+    USEC's; it assigns `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】), registers the payloads and their receivers,
+    clears the three components on `RoleAssigned`, `ResetPlayer` and `ON_FINISH_FINALIZE` (`SackGhostService.reset`),
+    registers `sparkdlc:sack_ghost_condemned` as a trait-terminal death reason, and then runs its core, realm and arts
+    blocks in that order (the arts block is the one call `GhostArtFeature.register`).
   - State: three player components, all NEVER_COPY. `SackGhostComponent` (`sparkdlc:sack_ghost_player`, synced to its
     owner, saved: stage, fear, population, the draw / realm / substitute-death cooldowns, the Shroud draw) holds every
     timer as a remaining-tick `Counter` on the role's clock (`SackGhostClock.paused`: no ACTIVE round, safe time, time
-    stop); the server counts them from one ticker and syncs every 20 ticks and on every edge, the client counts down in
-    between unless `clockPaused`. Marks, the body, virtual health, the echo origin and the arts' books are server-only
-    fields of it. `SackGhostFormComponent` (`sparkdlc:sack_ghost_form`, synced to everyone, never saved) is the bitmask
-    `REALM = 1`, `SHADE = 2`, `SHROUD = 4` the renderers read (server door: `SackGhostForms`).
+    stop); the server counts them from one ticker and syncs every 20 ticks and on every edge, the client counts down
+    in between unless `clockPaused`. Marks, the body, virtual health, the echo origin and the arts' books are
+    server-only fields of it. `SackGhostFormComponent` (`sparkdlc:sack_ghost_form`, synced to everyone, never saved)
+    is the bitmask `REALM = 1`, `SHADE = 2`, `SHROUD = 4` the renderers read (server door: `SackGhostForms`).
     `SackGhostVictimComponent` (`sparkdlc:sack_ghost_victim`, synced to the victim, never saved) is what the powers do
     to a player's own screen (Veil, opening freeze, pressure, condemned, Parasite, realm-hit flash).
-  - Seams the streams build on: `SackGhostTargets.roleEnemy` (the role's powers: a round participant whose effective
+  - Seams every part builds on: `SackGhostTargets.roleEnemy` (the role's powers: a round participant whose effective
     faction is not the killers', and `canAffectPlayer` with `sparkdlc:sack_ghost_haunt`) and `artTarget` (an art: a
     round participant the holder may affect, `allowsPlayerAction` with `sparkdlc:ghost_art`, or the direct skill
     `sparkdlc:ghost_art_direct` for Parasite and Seize; never the holder's role); `SackGhostMood.drain` (the one way a
     mood is lowered: returns the SAN really removed, 0 for a target without real mood, which is everyone whose
-    effective mood is not REAL and the Savior); `SackGhostTrueDamage.pierces` (the Savior's pistol, the lightsaber and
-    the Ceremonial Sword); `SackGhostRealmService.isOpen`.
-  - Items and entity: the eight arts are `GhostArtItem`s `sparkdlc:ghost_art_<veil|push|shroud|effigy|echo|wail|
-    parasite|seize>` (`SparkDlcItems.ghostArt`), items of no role (iron rule): the Sack Ghost only draws them, anyone
-    who holds one casts it, and the cast's targets come from `artTarget`. They are in the "Any-holder items" list
-    with what decides each one's use. Their nominal cooldowns (25 s, the Shroud 30 s) are in
-    `RoleItemCooldownNominals`. `sparkdlc:sack_ghost_effigy` (`SackGhostEffigyEntity`) is the Effigy's decoy, drawn
-    with its owner's skin; the owner's UUID is tracked on purpose (the effigy is meant to pass for its owner).
-  - The arts (`role/killer/sackghost/art/`, registered by `GhostArtFeature.register` from the hub's arts block). One
-    cast path, `GhostArtCasting.cast(holder, stack, art)`, reached from `GhostArtItem.use` on the server; a right
-    click on a block or an entity with an art in hand is forwarded to vanilla's item-use flow before the block or
-    entity sees it (`GhostArtFeature.forward`, own phase `sparkdlc:ghost_art` before the default one on
-    `UseBlockCallback` / `UseEntityCallback`; the client answers SUCCESS so one click is one packet; while the art is
-    on cooldown the click is left to the block or entity), so every cast passes the `UseItemCallback` locks and
-    vanilla's cooldown check once. Order of a cast: `mayCast` (the item, `GhostArtCasting.CASTER` = a living
-    survival participant of an ACTIVE round who is no active Wraith, no shade, no Taotie daze, no time-stop freeze,
-    not swallowed, not carried by a Partygoer, the trait weapon lock); a Shroud used while shrouded ends it; an Echo
-    used while the holder's echo is pending returns; the item cooldown; the art itself (a failure shows a red
-    action-bar line and costs nothing); then the art's sound, the replay line (`recordItemUse`), the cooldown (500
-    ticks; none for the Shroud and the Echo here) and the consumption roll (`SackGhostRules.consumesOnCast`: one in
-    two, never the Shroud, never while the holder's own realm is open). Every SAN loss is `GhostArtCasting.drain`
-    (`SackGhostMood.drain` with the holder's own realm as multiplier, the SAN really removed added to the holder's
-    fear, which is nothing for a holder whose component never started). No stage gate and no owner token.
-    - Veil (鬼遮眼): block ray 12, everyone within 5 of the hit point (or ray end) whom the holder sees: 32 SAN,
-      Blindness 60, `TaotieHeadDaze.apply` 60, the victim's `veilTicks` 60.
-    - Push (推走): everyone within 7, no line of sight: 20 SAN and a carry straight away from the holder, walked in
-      0.25 steps up to 9 blocks while the body stays collision-free, done over 6 ticks; recorded with
-      `FirePokerFallAttributionService.recordPush`.
-    - Shroud (隐身, `GhostArtShroud`): form flag SHROUD + `shroudRemaining` 300 + vanilla Invisibility (a longer
-      Invisibility the holder already had is left alone at both ends); the body of `SackGhostForms.breakShroud` is
-      `GhostArtShroud.onEnded` (removes its Invisibility, starts the item's 600-tick cooldown, tells the holder).
-      Broken by the holder's attack on any entity and by using an offensive item (`GhostArtFeature.isOffensive`:
-      Wathe's gun and psychosis tags, the fire-button guns, the Apprentice's dangerous-item list, swords, axes,
-      ranged weapons, tridents, knives, grenades, bats), both in the arts' own callback phase and only for a holder
-      who is not locked (`GhostArtFeature.locked`); another art never breaks it.
-    - Effigy (替身草人, `GhostArtEffigy`, the brain the entity ticks on the server): set down at the block ray's
-      4-block point (a safe landing for the holder's box, then lowered onto the floor), one per holder, 600 ticks
-      counted while the owner's clock runs; it goes for the nearest `artTarget` within 15 blocks, replanning every 10
-      ticks (20 after a search that did not reach the target) on its own `TrainNavGrid` whose doors have their real
-      collision (the Partygoer's `WorldNavBlocks` otherwise), at 0.32 blocks a tick; it never opens a door. Pounce at
-      1.5 blocks with the inflated-box touch and line of sight: 35 SAN, `SackGhostVictims.root` 40, then gone. It is
-      kinematic (no clip, no gravity) like the Partygoer, invulnerable, and stops with every entity during a time
-      stop; it leaves when its owner stops being a living participant.
-    - Echo (回响): a dash along the horizontal look in 0.25 steps up to 12 blocks, to the farthest safe landing at
-      least 1 block away; the origin, world and consumption roll go to the holder's component with `echoRemaining`
-      160; any Echo used by that holder while it is pending returns (same world, safe landing): 24 SAN to everyone
-      within 4 of the origin whom the holder sees. `GhostArtUpkeep.finishEcho` (return, timeout, world change, any
-      clear) settles the consumption and starts what is left of the 500-tick cooldown counted from the first cast.
-    - Wail (怨声): 100 ticks around the holder (radius 10, line of sight): every 20th tick 8 SAN; a target's
-      continuous exposure gives vanilla Slowness (25 ticks, renewed every 10) at `wailSlowAmplifier`; leaving the
-      area or the holder's sight starts the exposure over.
-    - Parasite (寄生): entity ray 12 on one player who carries none: 300 ticks, 5 SAN every 20, the victim's
-      `parasiteTicks` mirrors it. The moment the victim has real mood and it is 0 or less (also at the cast), the
-      Parasite ends and executes: one `Attacks.strike`, `outright`, pierce 0, reason `sparkdlc:sack_ghost_parasite`,
-      the caster as attacker, so shields, immunities and death-savers answer it (listed in
-      `gradle/verify/damage-parity.gradle`). It ends when the caster or the victim stops being a legal pair.
-    - Seize (夺魄): entity ray 15; the target is dragged over 8 ticks to 2 blocks in front of the holder (the spot
-      must be a safe landing with a clear path for the target's box), then 30 SAN and `SackGhostVictims.root` 40.
-    Forced movements (`GhostArtMotions`, Push and Seize): one per moved player, a server teleport per tick
-    (`GhostArtMotions.place`: dismounted, Ceremonial Sword dash cancelled, velocity zeroed), dropped when the next
-    step would collide or the pair stops being legal; landing and path checks are `GhostArtGeometry` (`safeLanding`,
-    `clearPath`, `collisionFree`, all inside loaded chunks, the world border and the play area).
-    `GhostArtUpkeep` (own `END_SERVER_TICK`, public `tick`) keeps all of it for whoever cast it, independent of the
-    role's ticker, and alone counts `SHROUD_REMAINING` and `ECHO_REMAINING`; a holder's timers stand still while
-    `SackGhostClock.paused` (the vanilla item cooldowns and the Shroud's Invisibility do not). `GhostArtUpkeep.clear`
-    ends everything a player has running or carries: on a real death, a disconnect, when the holder stops being a
-    living participant, and from `SackGhostService.reset`.
-    Guards (`GhostArtGuards`, the item only): dropping an art destroys it (`PlayerEntityGhostArtDropMixin`); a slot
-    click that involves an art is refused in any screen but the holder's own inventory, and so is a creative clone
-    (`ScreenHandlerGhostArtMixin`); `canBeNested` is false; decorated pots, item frames, armour stands and allays do
-    not take it (`DecoratedPotBlockGhostArtMixin`, the `UseEntityCallback` veto); Wathe's death drop skips it
-    (`GameFunctionsGhostArtDropMixin`) and a dead holder's arts are deleted (`KillPlayer.AFTER`, not when Last Stand
-    answered the death); a living holder who disconnects from a live round loses them before the save; at
-    `ON_FINISH_FINALIZE` every art and every item entity holding one is deleted. Nothing takes an art from a living
-    holder in a round.
-    Deviations from StarRailExpress: the Echo's cooldown is shown from the echo's end (vanilla never uses an item on
-    cooldown, and the return is a use); no token ties the return to one stack; the Wail's slow is vanilla Slowness;
-    a landing also counts the block the feet are in as ground (slabs, carpets); the Glitch Robot rule is not ported.
-    Tests: `SackGhostArtsGameTest` (11 tests, every cast made by a plain Wathe killer or civilian).
-  - Wire: C2S `sparkdlc:use_sack_ghost_draw` (ability key) and `sparkdlc:use_sack_ghost_realm` (Role Skill 2), both
-    empty requests with rows in the payload policy (role skills; the realm keeps DUEL_PRIMARY allowed like every
-    skill-key-2 payload); S2C `sparkdlc:sack_ghost_realm` (the open realm for everyone's HUD: ghost entity id,
-    remaining, duration, stage; `remaining = 0` closes) and `sparkdlc:sack_ghost_effect` (one world effect: ordinal,
-    origin, duration with 0 = cancel, up to 8 floats; sent by `SackGhostEffects.send` within 64 blocks). Forced
-    cooldown stores 44 and 45 (`sparkdlc:sack_ghost_draw`, `sparkdlc:sack_ghost_realm`); a running realm is never
-    forced.
-  - Death reasons: `sparkdlc:soul_devour` (魂噬), `sparkdlc:sack_ghost_parasite` (寄生噬魂) and
-    `sparkdlc:sack_ghost_condemned` (里世界判死, trait-terminal); all three are SUPERNATURAL for the Prophet.
-  - World effects (`client/role/killer/sackghost/fx/`, wired by `SackGhostFxModule.init()`, one line of
-    `SackGhostClientModule`): StarRailExpress's twelve geometry effects, ported as they were (shapes, colours, timings).
-    `SackGhostWorldEffects.accept` keeps every `sack_ghost_effect` packet as a living effect (at most 48, the oldest
-    evicted; a duration of 0 cancels by kind, caster and victim; one Wail, afterimage and shade per caster, one
-    Parasite per caster and victim) and draws them at `WorldRenderEvents.AFTER_ENTITIES` into the world's own entity
-    buffers (the Mini Wither's hook), newest first: translucent geometry on `RenderLayer.getEntityTranslucent` with
-    the one texture `textures/entity/sack_ghost.png` (`SackGhostInk`: flat shapes sample its white corner texel; the
-    ghost `SackGhostModel` and the giant hand `SackGhostHandModel` are built from their own model data and posed by
-    hand, entity render protocol). Being the plain entity layer, it is depth-tested, fogged and goes through a shader
-    pack's entity programs like any entity: nothing reads or writes the vanilla targets, so there is no Iris branch,
-    and no terrain hook for Sodium to break. Every decision that is not drawing is the pure `SackGhostFxRules`: the
-    particle setting gives a budget of 48 / 24 / 12 effects per frame and a reach of 48 / 32 / 20 blocks (a realm hit
-    and a Push always 48), minimal detail past 24 blocks, and never removes an effect's main shape. The Wail and the
-    shade follow the caster, Parasite, Seize and the realm hit their victim; the Echo's afterimage and the Effigy's
-    split skin are `SackGhostSkinFigure`, a pose snapshot drawn on a player model built here (never the player
-    entity, so it stays when the owner leaves). The Parasite grows with the victim's sanity where the client knows it
-    (the local victim's own mood; for the Sack Ghost its synced `targetMood`) and with the Parasite's elapsed time for
-    every other viewer. A realm hit plays the vanilla hurt animation on the victim for the others
-    (`animateDamage`, no damage). `SackGhostEffigyLunge.render` is one marked line of
-    `SackGhostEffigyEntityRenderer#render`: with a player other than the owner within 3.2 blocks it draws the skin
-    splitting open and, by 1.4 blocks, the ghost lunging out, in place of the plain skin; nothing beyond 48 blocks.
-    Private feedback (`SackGhostScreenFeedback`, HUD pass): claw marks in the lower corners for the caster of any
-    effect, dark-red edge bands for the victim of a realm hit (from the effect aimed at the local player or a change
-    of `SackGhostVictimComponent.realmHitFlash()`, whichever arrives), and a sway of the view of about a degree while
-    `pressured` (`client/mixin/role/killer/sackghost/SackGhostPressureShakeMixin`, the hook of the Rival Blades shake:
-    a view rotation, the aim never moves; StarRailExpress turns the aim itself). Effects age on `SackGhostFxClock`,
-    which stands still with the pause menu, a frozen tick rate and a time stop. Everything is dropped on disconnect,
-    join, world change, whenever no round runs, and while the local player is not playing alive (as in
-    StarRailExpress a dead or spectating viewer sees none). The Blind's line art sees the shapes as it sees any
-    entity. No sound and no text of its own.
-  - Realm presentation (`client/role/killer/sackghost/realm/`, entry `SackGhostRealmFxModule.init()`, one line in
-    `SackGhostClientModule.init()`; mixins in `client/mixin/role/killer/sackghost/`): everything a player inside an
-    open realm sees and hears, ported from StarRailExpress with its numbers. It reads synced state only (the S2C realm
-    payload in `SackGhostRealmClientState`, the local `SackGhostVictimComponent.condemned()`, the form bitmask) and
-    sends nothing. "Inside" is `SackGhostRealmFx.inRealm`: a realm is open and the local player is a living
-    participant of a running round on a confirmed server, the ghost included (StarRailExpress's `OTHERWORLD_AURA`).
-    - `SackGhostRealmFx` is the one mood state the rest reads, advanced once per client tick: strength (18 ticks in,
-      12 out), pressure (eases 12 % per tick toward the elapsed share), mark (the condemned flag, 0.12 in / 0.15 out).
-      It draws the timer panel through `HudRenderCallback` (centred, y = 38: seconds, a time bar, and for a condemned
-      player the warning line under the red border `0xFFE35C58`; no rescue line, the relic is not ported, so that
-      panel is 28 px tall), the dark-red breathing screen edge `0x36030A` at `InGameHud.render` HEAD
-      (`SackGhostRealmHudEdgeMixin`, under every HUD layer, hidden with F1) and plays the ambience (Warden heartbeat
-      every 54 → 34 ticks, 8 faster and louder when condemned; soul whisper every 220 → 160 ticks; AMBIENT, quiet,
-      non-positional, one of each, none while a screen is open). Lang keys `hud.sparkdlc.sack_ghost.realm.timer` and
-      `.condemned`. Death, round end, world change and disconnect drop all of it in one call (`reset`).
-    - `SackGhostRealmShader`: the post effect `sparkdlc:shaders/post/sack_ghost_realm.json` (program
-      `sparkdlc_sack_ghost_realm`, uniforms `Strength`, `RealmTime`, `Pressure`, `Condemned`, `Entry`; the time is not
-      called `Time` because vanilla's pass overwrites a uniform of that name; unrelated to the Specter's `otherworld`), a private `ManagedPostEffect` run from `WorldPostEffectsMixin`. **Order there:** Pain,
-      Jester grayscale, Noose, Cooling Oil blur, **realm**, Undercover thermal, time stop: the realm is the world's
-      look, so its cracks and grain lie over the blur, the thermal image replaces the picture, the time stop greys it
-      with the rest. It stands down for the Blind (`BlindView.isActive`), and under an Iris shader pack or after a
-      failed load, when `renderHudFallback` lays a vanilla vignette and a faint dark-red veil under the HUD instead
-      (the time stop's pattern). The entity-outline framebuffer is composited again after the pass.
-    - `SackGhostRealmMusic`: `sparkdlc:ambient.sack_ghost_realm_music` (sre-lib's `clock.ogg`, CC BY-NC 4.0, see the
-      notices) loops at 0.8 on AMBIENT for a player inside, 10 ticks in and 10 out; **event-volume group
-      `sack_ghost_realm_music`** (`EventSoundGroup.SACK_GHOST_REALM_MUSIC`, a killer-role row in `EventVolumeRows`).
-    - `SackGhostRealmGlyphs`: 12 / 6 / 0 floating glyphs by the particle setting (ten dark-red strokes over one fog
-      quad of vanilla `textures/misc/shadow.png`, orbit 7–16 blocks, one slot moved every 8 ticks), drawn on
-      `WorldRenderEvents.AFTER_ENTITIES` through the frame's vertex consumers (no mixin); not for the Blind. Glyphs
-      and block spread wait while the client is paused or time is stopped; cleanup never waits.
-    - `SackGhostRealmOutline` (`WatheClientSackGhostRealmOutlineMixin`): living participants who are not the realm's
-      ghost see each other through walls in one cyan-white `0x7FE7E0`, without the instinct key; the ghost sees none
-      and is never outlined by it. It is the last fill-absence fallback of `WatheClient.getInstinctHighlight`: it
-      answers only where the method would return -1, so every outline another rule gives keeps its colour and every
-      veto (HEAD cancels, wrappers, an event `skip()`) still hides its target; invisible, swallowed and trait-hidden
-      players are not shown (StarRailExpress used vanilla glowing, which shows them).
-    - `SackGhostRealmFog` (`SackGhostRealmFogMixin`, at the `setupTerrain` call site in `WorldRenderer.render`, the
-      Blind's and the blackout's point; nothing in `SODIUM_SKIPPED_MIXINS`): terrain fog 0..17 blocks, eased with the
-      strength, for a local player inside who is not an effective killer, only where Wathe's own fog applies (foggy
-      map, no Blindness) and never for the Blind view.
-    - `SackGhostBlockChanges` (`SackGhostBlockUpdateMixin` on `ClientWorld`): client-only retexturing, radius 12,
-      4 below to 6 above, spreading 0.5 block per tick, at most 3072 blocks: exposed plain vanilla cubes become
-      obsidian, black concrete and cracked deepslate tiles with veins of red nether bricks and red terracotta. Only
-      an opaque full cube of class `Block` / `PillarBlock` / `GrassBlock` / `SnowyBlock` without block entity, fluid,
-      light, redstone or special friction is taken and every replacement is one too, so collision, opacity, light and
-      ray casts do not change and no client reader of block states that drives gameplay or visibility is fooled (they
-      test shapes, opacity or blocks this never takes); only the local step sound and break particles differ. Written
-      to the chunk directly (never into vanilla's prediction table); a native update, a prediction sync, a local
-      `setBlockState` or a chunk (re)load always wins and drops the snapshot. Restored 192 per tick after a normal
-      end, all at once on death, round end, world change, disconnect and resource reload.
-  - The realm (`SackGhostRealmService`): `tryOpen` (Role Skill 2) re-checks every gate (the role, an ACTIVE round,
-    alive, not swallowed / stunned / skill-blocked / feared, the clock running, no open realm, not the shade, stage 3,
-    the 120 s cooldown) and opens for 30 s (40 s at stage 4). The body is a held Magician puppet
-    (`MagicianPlaybackManager.spawnHeldPuppet`, see the Magician) lying on the nearest free whole bed (Wathe's trimmed
-    beds and vanilla beds) whose pillow is within six blocks and in a clear collider line from the ghost's eye, else
-    where the ghost stands; nothing is written to the bed. The ghost takes the form `REALM` and its speed bonus;
-    everyone alive gets Darkness, the warning title and the chat line, the ghost's enemies (`roleEnemy`) the 40-tick
-    opening freeze (`SackGhostVictims.suppress`). `tick(ghost, state)` (called by the role's ticker per unpaused tick,
-    after `SackGhostEscape.tick`; the ticker itself counts the realm cooldown and the melee interval) counts the realm
-    timer, keeps the body
-    (a broken bed drops it to the floor), runs the pressure aura every 5 ticks, the 80-tick glow pulse every 300, the
-    flee speed and the realm payload every 20, and ends the realm naturally when the timer runs out. The realm melee
-    (`AttackEntityCallback`, phase `sparkdlc:sack_ghost_realm_melee` before the default one; the ghost's fist does
-    nothing else while its realm is open, and the shade's nothing at all): after the opening, once a second, on an
-    enemy within 3.3 blocks in sight: 50 SAN (70 at stage 4) through `SackGhostMood.drain` with the realm boost and a
-    mark at an empty mood; a target without real mood loses 10 (14) of 20 virtual health and is marked at 0.
-    `end(ghost, natural)`: the form, speed, marks, virtual health and body go, the 120 s cooldown starts, and a ghost
-    who still plays an ACTIVE round returns to its body (the bed's wake-up spot, else a standing spot near the body,
-    the place it opened from, its room's spawn). Only the natural end of an ACTIVE round executes the marked: each is
-    sealed (`FinalDeaths.seal`) and then force-killed with `sparkdlc:sack_ghost_condemned`, credited to the ghost; any
-    other end (the ghost's death or substitute death, the role or the world lost, a swallow, the body gone, the round
-    over, a disconnect) is an interruption that drops the marks. `DirectSkillTargeting` gets a selection veto for both
-    untouchable forms (a Taotie cannot swallow them). The opening writes the replay global event
-    `sparkdlc:sack_ghost_realm_opened`. Not ported: unlimited sprint for the fleeing (Wathe's stamina has no lease to
-    put it back safely) and turning a knife stab of the ghost into the realm melee.
-  - Body hits (`SackGhostBodyHits`): a weapon that reaches the body through a `MagicianPuppetHits` seam is that
-    weapon's attack on the ghost, with the weapon's own death reason and attacker: `BodyHit` with no pool damage,
-    `outright()` (a classic kill in both modes, the Raven Form crow's precedent), piercing only when the reason is
-    true damage, struck inside a scope the form immunity lets through. The owner and the killers' side (effective
-    faction) miss; a hit while the ghost's clock stands still is a miss too. Shields answer it as any attack (an
-    absorbed hit leaves the realm open); a kill that commits is answered by the substitute death or ends the realm
-    through the same hook.
-  - The two forms as a protection (`SackGhostProtection`, id `sparkdlc:sack_ghost_form`): immunity 20 in
-    `SparkDLC.registerProtections`, right after the Devil's Sister's; its classic hook is the last line of the realm
-    block of the hub (`KillPlayer.BEFORE`, `ClassicProtection.before`). It reads the form, never the role. The shade
-    voids every attack. The realm ghost voids every attack but a body hit and true damage, judged by
-    `DeathCause.of(...).weapon()`, so a bleed-out from a true-damage wound passes too: **the Savior Pistol, the Savior
-    Lightsaber and the Ceremonial Sword kill the realm ghost** (owner 2026-12-09). Forced kills and the non-attack
-    reasons of the Specter's list (falls, escapes, poison, bombs' own victims, sacrifices, Tofana) pass. Vanilla
-    damage is refused for both forms through `ALLOW_DAMAGE` (the void and `/kill` pass). Parity:
-    `SackGhostFormParityFixture`.
-  - The substitute death (`SackGhostEscape`, `mixin/role/killer/sackghost/GameFunctionsSackGhostEscapeMixin`): a
-    death-saver at Wathe's death-commit point, order 1300 (after Tofana, Last Escape, the Saint 1050, the Cat 1100,
-    Hiro 1200 and the Dancer 1250), in both damage modes. It answers a committed death of a Sack Ghost in an ACTIVE
-    round whose charge is ready, unless the kill is forced, its reason trait-terminal or a death of position (fall
-    from the train, escape, drowning), the ghost is swallowed or already the shade, or the ghost is in the realm form
-    and the weapon is true damage (outside the realm the three weapons are answered like any kill). Answering cancels
-    the kill (no corpse, reward, drops or `KillPlayer.AFTER`), ends an open realm as interrupted, breaks the Shroud,
-    drops a pending Echo, clears poison and a Knight duel as the Cat's takeover does, stops the pool's bleeding, and
-    makes the ghost the shade for 240 ticks (form `SHADE`, speed x1.75, world effect `ESCAPE`): it cannot attack,
-    draw, cast or open the realm. The charge is back 3000 ticks after it fired. When it does not answer, the same hook
-    still ends an open realm first, so the ghost dies at its body. `SackGhostEscape.tick(ghost, state)` (the ticker,
-    before the realm's tick) counts the recharge and the shade.
-  - Final deaths (`round.revive.FinalDeaths`, shared core, names no role): `seal(player)` makes a death of this round
-    final; `RevivalOffers` (offer and answer), the Refugee's queue (`RefugeeComponent.afterKill`) and the Wraith
-    conversion (`WraithConversion.afterKill`) ask `isSealed`. Emptied when a round finishes initializing, at
-    finalize and at server stop. Not covered: Last Stand and the Lone Walker Moment's rewind, which bring players back
-    without asking `RevivalOffers`.
-  - Tests of this part: `SackGhostRealmGameTest`.
-  - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
-    the drain, the clock and the forced-cooldown stores); `SackGhostFxRulesGameTest` (the effects' limits, budgets,
-    reach, lifetimes, parameter layout, replace and cancel rules, the Parasite's growth, the Effigy's split, the
-    screen feedback's pulse and sway). The geometry has no executable test.
-  - Core (`SackGhostService`, written): THE one ticker of the role (`tick(player)`, called at the end of every
-    server tick for every player online). No Sack Ghost: a started component is cleared (`reset`). A Sack Ghost with
-    no round, dead or spectating: `reset`. STARTING / STOPPING: the clock stands, nothing is touched. ACTIVE and alive:
-    a component never begun is begun on the spot WITHOUT the kit (a revived ghost, a role set without the event);
-    `setClockPaused(SackGhostClock.paused)`; on an unpaused tick, in this order: the draw, realm and melee counters
-    go down (the shade's two are counted by `SackGhostEscape.tick`, the realm's timer by `SackGhostRealmService.tick`,
+    effective mood is not REAL and the Savior); `SackGhostTrueDamage` (the one place that names what reaches the
+    untouchable forms, see Counters; `pierces` is the true-damage question); `SackGhostRealmService.isOpen`.
+  - Core (`SackGhostService`): THE one ticker of the role (`tick(player)`, called at the end of every server tick for
+    every player online). No Sack Ghost: a started component is cleared (`reset`). A Sack Ghost with no round, dead or
+    spectating: `reset`. STARTING / STOPPING: the clock stands, nothing is touched. ACTIVE and alive: a component
+    never begun is begun on the spot WITHOUT the kit (a revived ghost, a role set without the event);
+    `setClockPaused(SackGhostClock.paused)`; on an unpaused tick, in this order: the draw, realm and melee counters go
+    down (the shade's two are counted by `SackGhostEscape.tick`, the realm's timer by `SackGhostRealmService.tick`,
     the Shroud's and the Echo's by the arts, whose holder need not be a Sack Ghost), `SackGhostEscape.tick`,
     `SackGhostRealmService.tick`, the gun warning (every 5 ticks), the erosion, the stage announcement, the target
-    line (every 20 ticks), `syncIfDue`. The role starts (`startRound`: `SackGhostComponent.begin(N)` with
-    N = `game.getAllPlayers().size()`, then the kit) in the phase `sparkdlc:sack_ghost_round_start`, after the default
+    line (every 20 ticks), `syncIfDue`. The role starts (`startRound`: `SackGhostComponent.begin(N)` with N =
+    `game.getAllPlayers().size()`, then the kit) in the phase `sparkdlc:sack_ghost_round_start`, after the default
     one, of `GameEvents.ON_FINISH_INITIALIZE` and of `RoleAssigned` (the latter only in an ACTIVE round): after the
     hub's reset listener and after Wathe's own role-assigned handler, which sets a killer's balance in the default
     phase.
-  - Erosion: every tick each `roleEnemy` with real mood within the stage's range loses
+  - Erosion, fear and stages: every tick each `roleEnemy` with real mood within the stage's range loses
     `SackGhostRules.erosionSanPoints` through `SackGhostMood.drain` (gaze = `target.canSee(ghost)`), and what it
     really lost is `addFear`; with the ghost's realm open it is world-wide, floored at half strength, with the realm
     multiplier. A ghost in the shade erodes like any other. A stage reached (by erosion, an art or the realm melee) is
@@ -3245,10 +3020,10 @@ Current build baseline:
     untouched. A devour takes the click: a swing a trait stops is spent; otherwise 20 ticks of melee interval,
     `SackGhostForms.breakShroud`, and ONE `Attacks.strike`: reason `sparkdlc:soul_devour`, `outright()` (no pool
     damage in either mode), `piercing(MAX)`, `ignoringShields()`; immunities and death-savers still answer. Only a
-    death pays (`whenVictimDies`): 50 coins through `addToBalance`, and that is ALL the ghost earns for the kill (owner
-    2026-12-09, "严格 +50": `GameFunctionsSackGhostDevourRewardMixin` skips Wathe's 100 for the killer on this death
-    reason; the teammates' 15 each and the civilian-death pool are paid as ever),
-    16 `SCULK_SOUL`, `ENTITY_WARDEN_DEATH` and `PARTICLE_SOUL_ESCAPE`. The victim's inventory is not touched. Listed in
+    death pays (`whenVictimDies`): 50 coins through `addToBalance`, and that is ALL the ghost earns for the kill
+    (owner 2026-12-09, "严格 +50": `GameFunctionsSackGhostDevourRewardMixin` skips Wathe's 100 for the killer on this
+    death reason; the teammates' 15 each and the civilian-death pool are paid as ever), 16 `SCULK_SOUL`,
+    `ENTITY_WARDEN_DEATH` and `PARTICLE_SOUL_ESCAPE`. The victim's inventory is not touched. Listed in
     `damage-parity.gradle` (`directKills`).
   - Gun warning (`SackGhostThreat`): every 5 ticks the highest level among `roleEnemy` players within 15 blocks of the
     centre (the body's origin while the realm is open and a body is recorded, else the ghost): 2 for a gun in a hand,
@@ -3257,15 +3032,190 @@ Current build baseline:
     things and poisons, so a rifle added to that set warns the ghost too; `SackGhostCoreGameTest` sorts the whole set.
   - Target line: every 20 ticks `setTargetMoods` with the `roleEnemy` players within 64 blocks, nearest first, at most
     64: entity id to SAN, or `NO_REAL_MOOD` with the ghost's `virtualHealth(uuid)` for one without real mood.
-  - Shop, kit, economy: `SackGhostShopService` sells the lockpick alone for 75 coins
-    (`sparkdlc_sack_ghost_lockpick`, through `CatNecromancerShopService.lockpickOnly`) and registers the static-rope
-    exclusion. `SackGhostLoadoutService.grant` (only from `startRound`) SETS the balance to 50 and hands one Veil and
-    one Push the player does not hold yet (a shown slot first, any free slot otherwise, so the kit is never lost);
-    nothing is ever taken back. No wallet rule: the ghost is an ordinary member of the killer team purse and sees
-    coins like every native killer.
-  - Tests (core): `SackGhostCoreGameTest` (the ticker's begin / count / pause / cleanup, the kit at the round start
-    and on a mid-round assignment, erosion and its exemptions, stage announcements, the draw's gates, pool and one
-    Shroud, the soul devour's gates, kill and reward, the gun list and the warning levels, the target line, the shop).
+  - Shop, kit, economy: `SackGhostShopService` sells the lockpick alone for 75 coins (`sparkdlc_sack_ghost_lockpick`,
+    through `CatNecromancerShopService.lockpickOnly`) and registers the static-rope exclusion.
+    `SackGhostLoadoutService.grant` (only from `startRound`) SETS the balance to 50 and hands one Veil and one Push
+    the player does not hold yet (a shown slot first, any free slot otherwise, so the kit is never lost); nothing is
+    ever taken back. No wallet rule: the ghost is an ordinary member of the killer team purse and sees coins like
+    every native killer.
+  - Wire: C2S `sparkdlc:use_sack_ghost_draw` (ability key) and `sparkdlc:use_sack_ghost_realm` (Role Skill 2), both
+    empty requests with rows in the payload policy (role skills; the realm keeps DUEL_PRIMARY allowed like every
+    skill-key-2 payload); S2C `sparkdlc:sack_ghost_realm` (the open realm for everyone's HUD: ghost entity id,
+    remaining, duration, stage; `remaining = 0` closes) and `sparkdlc:sack_ghost_effect` (one world effect: ordinal,
+    origin, duration with 0 = cancel, up to 8 floats; sent by `SackGhostEffects.send` within 64 blocks). Forced
+    cooldown stores 44 and 45 (`sparkdlc:sack_ghost_draw`, `sparkdlc:sack_ghost_realm`); a running realm is never
+    forced.
+  - Ghost arts, the items and the entity: the eight arts are `GhostArtItem`s
+    `sparkdlc:ghost_art_<veil|push|shroud|effigy|echo|wail|parasite|seize>` (`SparkDlcItems.ghostArt`), items of no
+    role (iron rule): the Sack Ghost only draws them, anyone who holds one casts it, and the cast's targets come from
+    `artTarget`. They are in the "Any-holder items" list with what decides each one's use. Their nominal cooldowns (25
+    s, the Shroud 30 s) are in `RoleItemCooldownNominals`. `sparkdlc:sack_ghost_effigy` (`SackGhostEffigyEntity`) is
+    the Effigy's decoy, drawn with its owner's skin; the owner's UUID is tracked on purpose (the effigy is meant to
+    pass for its owner). Its renderer `SackGhostEffigyEntityRenderer` draws the plain skin within 48 blocks; what
+    happens when someone comes near is the fx line at the top of its `render` (world effects, below).
+  - The arts' cast (`role/killer/sackghost/art/`, registered by `GhostArtFeature.register` from the hub's arts block).
+    One cast path, `GhostArtCasting.cast(holder, stack, art)`, reached from `GhostArtItem.use` on the server; a right
+    click on a block or an entity with an art in hand is forwarded to vanilla's item-use flow before the block or
+    entity sees it (`GhostArtFeature.forward`, own phase `sparkdlc:ghost_art` before the default one on
+    `UseBlockCallback` / `UseEntityCallback`; the client answers SUCCESS so one click is one packet; while the art is
+    on cooldown the click is left to the block or entity), so every cast passes the `UseItemCallback` locks and
+    vanilla's cooldown check once. Order of a cast: `mayCast` (the item, `GhostArtCasting.CASTER` = a living survival
+    participant of an ACTIVE round who is no active Wraith, no shade, no Taotie daze, no time-stop freeze, not
+    swallowed, not carried by a Partygoer, the trait weapon lock); a Shroud used while shrouded ends it; an Echo used
+    while the holder's echo is pending returns; the item cooldown; the art itself (a failure shows a red action-bar
+    line and costs nothing); then the art's sound, the replay line (`recordItemUse`), the cooldown (500 ticks; none
+    for the Shroud and the Echo here) and the consumption roll (`SackGhostRules.consumesOnCast`: one in two, never the
+    Shroud, never while the holder's own realm is open). Every SAN loss is `GhostArtCasting.drain`
+    (`SackGhostMood.drain` with the holder's own realm as multiplier, the SAN really removed added to the holder's
+    fear, which is nothing for a holder whose component never started). No stage gate and no owner token.
+    - Veil (鬼遮眼): block ray 12, everyone within 5 of the hit point (or ray end) whom the holder sees: 32 SAN,
+      Blindness 60, `TaotieHeadDaze.apply` 60, the victim's `veilTicks` 60.
+    - Push (推走): everyone within 7, no line of sight: 20 SAN and a carry straight away from the holder, walked in 0.25
+      steps up to 9 blocks while the body stays collision-free, done over 6 ticks; recorded with
+      `FirePokerFallAttributionService.recordPush`.
+    - Shroud (隐身, `GhostArtShroud`): form flag SHROUD + `shroudRemaining` 300 + vanilla Invisibility (a longer
+      Invisibility the holder already had is left alone at both ends); the body of `SackGhostForms.breakShroud` is
+      `GhostArtShroud.onEnded` (removes its Invisibility, starts the item's 600-tick cooldown, tells the holder).
+      Broken by the holder's attack on any entity and by using an offensive item (`GhostArtFeature.isOffensive`:
+      Wathe's gun and psychosis tags, the fire-button guns, the Apprentice's dangerous-item list, swords, axes, ranged
+      weapons, tridents, knives, grenades, bats), both in the arts' own callback phase and only for a holder who is
+      not locked (`GhostArtFeature.locked`); another art never breaks it.
+    - Effigy (替身草人, `GhostArtEffigy`, the brain the entity ticks on the server): set down at the block ray's 4-block
+      point (a safe landing for the holder's box, then lowered onto the floor), one per holder, 600 ticks counted
+      while the owner's clock runs; it goes for the nearest `artTarget` within 15 blocks, replanning every 10 ticks
+      (20 after a search that did not reach the target) on its own `TrainNavGrid` whose doors have their real
+      collision (the Partygoer's `WorldNavBlocks` otherwise), at 0.32 blocks a tick; it never opens a door. Pounce at
+      1.5 blocks with the inflated-box touch and line of sight: 35 SAN, `SackGhostVictims.root` 40, then gone. It is
+      kinematic (no clip, no gravity) like the Partygoer, invulnerable, and stops with every entity during a time
+      stop; it leaves when its owner stops being a living participant.
+    - Echo (回响): a dash along the horizontal look in 0.25 steps up to 12 blocks, to the farthest safe landing at least
+      1 block away; the origin, world and consumption roll go to the holder's component with `echoRemaining` 160; any
+      Echo used by that holder while it is pending returns (same world, safe landing): 24 SAN to everyone within 4 of
+      the origin whom the holder sees. `GhostArtUpkeep.finishEcho` (return, timeout, world change, any clear) settles
+      the consumption and starts what is left of the 500-tick cooldown counted from the first cast.
+    - Wail (怨声): 100 ticks around the holder (radius 10, line of sight): every 20th tick 8 SAN; a target's continuous
+      exposure gives vanilla Slowness (25 ticks, renewed every 10) at `wailSlowAmplifier`; leaving the area or the
+      holder's sight starts the exposure over.
+    - Parasite (寄生): entity ray 12 on one player who carries none: 300 ticks, 5 SAN every 20, the victim's
+      `parasiteTicks` mirrors it. The moment the victim has real mood and it is 0 or less (also at the cast), the
+      Parasite ends and executes: one `Attacks.strike`, `outright`, pierce 0, reason `sparkdlc:sack_ghost_parasite`,
+      the caster as attacker, so shields, immunities and death-savers answer it (listed in
+      `gradle/verify/damage-parity.gradle`). It ends when the caster or the victim stops being a legal pair.
+    - Seize (夺魄): entity ray 15; the target is dragged over 8 ticks to 2 blocks in front of the holder (the spot must
+      be a safe landing with a clear path for the target's box), then 30 SAN and `SackGhostVictims.root` 40.
+    - Forced movements (`GhostArtMotions`, Push and Seize): one per moved player, a server teleport per tick
+      (`GhostArtMotions.place`: dismounted, Ceremonial Sword dash cancelled, velocity zeroed), dropped when the next
+      step would collide or the pair stops being legal; landing and path checks are `GhostArtGeometry` (`safeLanding`,
+      `clearPath`, `collisionFree`, all inside loaded chunks, the world border and the play area).
+    - Upkeep: `GhostArtUpkeep` (own `END_SERVER_TICK`, public `tick`) keeps all of it for whoever cast it, independent
+      of the role's ticker, and alone counts `SHROUD_REMAINING` and `ECHO_REMAINING`; a holder's timers stand still
+      while `SackGhostClock.paused` (the vanilla item cooldowns and the Shroud's Invisibility do not).
+      `GhostArtUpkeep.clear` ends everything a player has running or carries: on a real death, a disconnect, when the
+      holder stops being a living participant, and from `SackGhostService.reset`.
+    - Guards (`GhostArtGuards`, the item only): dropping an art destroys it (`PlayerEntityGhostArtDropMixin`); a slot
+      click that involves an art is refused in any screen but the holder's own inventory, and so is a creative clone
+      (`ScreenHandlerGhostArtMixin`); `canBeNested` is false; decorated pots, item frames, armour stands and allays do
+      not take it (`DecoratedPotBlockGhostArtMixin`, the `UseEntityCallback` veto); Wathe's death drop skips it
+      (`GameFunctionsGhostArtDropMixin`) and a dead holder's arts are deleted (`KillPlayer.AFTER`, not when Last Stand
+      answered the death); a living holder who disconnects from a live round loses them before the save; at
+      `ON_FINISH_FINALIZE` every art and every item entity holding one is deleted. Nothing takes an art from a living
+      holder in a round.
+    - Deviations from StarRailExpress: the Echo's cooldown is shown from the echo's end (vanilla never uses an item on
+      cooldown, and the return is a use); no token ties the return to one stack; the Wail's slow is vanilla Slowness;
+      a landing also counts the block the feet are in as ground (slabs, carpets).
+  - The realm (`SackGhostRealmService`): `tryOpen` (Role Skill 2) re-checks every gate (the role, an ACTIVE round,
+    alive, not swallowed / stunned / skill-blocked / feared, the clock running, no open realm, not the shade, stage 3,
+    the 120 s cooldown) and opens for 30 s (40 s at stage 4). The ghost leaves its body lying (next bullet) and takes
+    the form `REALM` and its speed bonus; everyone alive gets Darkness, the warning title and the chat line, the
+    ghost's enemies (`roleEnemy`) the 40-tick opening freeze (`SackGhostVictims.suppress`). The opening writes the
+    replay global event `sparkdlc:sack_ghost_realm_opened`. `tick(ghost, state)` (called by the role's ticker per
+    unpaused tick, after `SackGhostEscape.tick`; the ticker itself counts the realm cooldown and the melee interval)
+    counts the realm timer, keeps the body (a broken bed drops it to the floor), runs the pressure aura every 5 ticks,
+    the 80-tick glow pulse every 300, the flee speed and the realm payload every 20, and ends the realm naturally when
+    the timer runs out. The realm melee (`AttackEntityCallback`, phase `sparkdlc:sack_ghost_realm_melee` before the
+    default one; the ghost's fist does nothing else while its realm is open, and the shade's nothing at all): after
+    the opening, once a second, on an enemy within 3.3 blocks in sight: 50 SAN (70 at stage 4) through
+    `SackGhostMood.drain` with the realm boost and a mark at an empty mood; a target without real mood loses 10 (14)
+    of 20 virtual health and is marked at 0. `end(ghost, natural)`: the form, speed, marks, virtual health and body
+    go, the 120 s cooldown starts, and a ghost who still plays an ACTIVE round returns to its body (the bed's wake-up
+    spot, else a standing spot near the body, the place it opened from, its room's spawn). Only the natural end of an
+    ACTIVE round executes the marked: each is sealed (`FinalDeaths.seal`) and then force-killed with
+    `sparkdlc:sack_ghost_condemned`, credited to the ghost; any other end (the ghost's death or substitute death, the
+    role or the world lost, a swallow, the body gone, the round over, a disconnect) is an interruption that drops the
+    marks. A marked player who dies loses the mark (`KillPlayer.AFTER`), and the service's own sweep (every server
+    tick, paused or not) ends a realm the role's ticker no longer reaches (its ghost died, left, lost the role or was
+    swallowed, or its body is gone). The execution is listed in `damage-parity.gradle` (`directKills`, as a role
+    rule). Not ported: unlimited sprint for the fleeing (Wathe's stamina has no lease to put it back safely) and
+    turning a knife stab of the ghost into the realm melee.
+  - The lying body: a held Magician puppet (`MagicianPlaybackManager.spawnHeldPuppet`, see the Magician) lying on the
+    nearest free whole bed (Wathe's trimmed beds and vanilla beds) whose pillow is within six blocks and in a clear
+    collider line from the ghost's eye, else where the ghost stands; nothing is written to the bed.
+    - Body hits (`SackGhostBodyHits`): a weapon that reaches the body through a `MagicianPuppetHits` seam is that
+      weapon's attack on the ghost, with the weapon's own death reason and attacker: `BodyHit` with no pool damage,
+      `outright()` (a classic kill in both modes, the Raven Form crow's precedent), piercing only when the reason is
+      true damage, struck inside a scope the form immunity lets through. The owner and the killers' side (effective
+      faction) miss; a hit while the ghost's clock stands still is a miss too. Shields answer it as any attack (an
+      absorbed hit leaves the realm open); a kill that commits is answered by the substitute death or ends the realm
+      through the same hook. The strike is listed in `directKills` too.
+    - Drawing: a `MagicianPlaybackEntity` in the SLEEPING pose (a body another feature holds; a playback never sleeps)
+      is drawn lying by `MagicianPlaybackEntityRenderer`: its position is the pillow point (the head), the body
+      reaches back along the yaw (the yaw points from the feet to the head), its centre line is at the entity's height
+      (spawn it about 0.12 above a floor), it is culled by a 64-block range instead of the sleeper's 0.2 box, and it
+      has no name tag (`MagicianPuppetNameTags.asCopiedPlayer` leaves a lying puppet's hit a puppet hit).
+  - The two untouchable forms as a protection (`SackGhostProtection`, id `sparkdlc:sack_ghost_form`): immunity 20 in
+    `SparkDLC.registerProtections`, right after the Devil's Sister's; its classic hook is the last line of the realm
+    block of the hub (`KillPlayer.BEFORE`, `ClassicProtection.before`). It reads the form, never the role. Apart from
+    the counters of the next bullet, the shade voids every attack, and the realm ghost every attack but a body hit and
+    true damage, judged by `DeathCause.of(...).weapon()`, so a bleed-out from a true-damage wound passes too. Forced
+    kills pass, and so do the deaths that are no attack on the ghost, the non-attack reasons of the Specter's list (a
+    fall from the train, an escape, drowning, a breakdown, the Bodyguard substitution, the Tofana retaliation).
+    Vanilla damage is refused for both forms through `ALLOW_DAMAGE` (the void and `/kill` pass).
+    `DirectSkillTargeting` gets a selection veto for both untouchable forms (registered by the realm service; a Taotie
+    cannot swallow them). Parity: `SackGhostFormParityFixture`.
+  - **Counters** (what can hurt or kill the ghost in its untouchable forms; `SackGhostTrueDamage` is the one place
+    that names them, `SackGhostProtection` and `SackGhostEscape` apply it):
+    - True damage (`SackGhostTrueDamage.pierces`) gets through the realm ghost form and does not touch the shade:
+      **the Savior Pistol, the Savior Lightsaber and the Ceremonial Sword kill the realm ghost** (owner 2026-12-09,
+      "因为能穿盾 + 真伤"), and so does the Mighty Force of Sherry and the Apprentice Witch
+      (`SparkDlcDeathReasons.MIGHTY_FORCE`, `sparkdlc:mighty_force`; owner 2026-12-09, "巨力（橘雪莉 + 预备魔女）也可以击杀布袋鬼"). The
+      weapon is the attack's own reason, a bleed-out read as the weapon that wounded.
+    - The Tofana elixir's retaliation (`isRetaliation`; owner 2026-12-09, "巫女的涎液可以反噬") is no attack but the punishment
+      of the ghost's own kill: it is one of the protection's non-attack reasons, so it reaches both forms.
+    - Any attack of the living Lone Walker of a running Moment (`fromMomentLoneWalker`; owner 2026-12-09,
+      "终局时刻的亡命徒可以伤害到布袋鬼（任何攻击手段。无视布袋鬼的无敌）") reaches both forms: the protection passes it, whatever the weapon, before
+      it looks at which of the two forms it is, and `ALLOW_DAMAGE` lets the Lone Walker's vanilla damage land too, a
+      bare fist included.
+    - On the realm ghost form the substitute death answers none of these three (`countersRealmForm`), so it does not
+      save the realm ghost from them; outside the realm it answers them like any kill, and the Lone Walker can then
+      strike the shade, which has no second substitute death.
+    - The lying body: every weapon that can end a Magician's puppet hits it, for anyone but the owner and the killers'
+      side, and the hit is that weapon's own attack on the realm ghost, which the form lets through (body hits,
+      above). Shields, the other immunities and the death-savers answer it like any kill, the substitute death
+      included; only when the weapon or the attacker is one of the three counters above does the substitute death stay
+      out, and a true-damage weapon pierces the shields as well.
+    - Both forms are also reached by what is no attack at all: forced kills, the other non-attack deaths (a fall from
+      the train, an escape, drowning, a breakdown, the Bodyguard substitution), the void and `/kill`. No other attack
+      and no other vanilla damage lands on either form.
+  - The substitute death (`SackGhostEscape`, `mixin/role/killer/sackghost/GameFunctionsSackGhostEscapeMixin`): a
+    death-saver at Wathe's death-commit point, order 1300 (after Tofana, Last Escape, the Saint 1050, the Cat 1100,
+    Hiro 1200 and the Dancer 1250), in both damage modes. It answers a committed death of a Sack Ghost in an ACTIVE
+    round whose charge is ready, unless the kill is forced, its reason trait-terminal or a death of position (fall
+    from the train, escape, drowning), the ghost is swallowed or already the shade, or the ghost is in the realm form
+    and the death is one of the counters (`SackGhostTrueDamage.countersRealmForm`, the weapon and the attacker read
+    from `DeathCause`; outside the realm they are answered like any kill). Answering cancels the kill (no corpse,
+    reward, drops or `KillPlayer.AFTER`), ends an open realm as interrupted, breaks the Shroud, drops a pending Echo,
+    clears poison and a Knight duel as the Cat's takeover does, stops the pool's bleeding, and makes the ghost the
+    shade for 240 ticks (form `SHADE`, speed x1.75, world effect `ESCAPE`): it cannot attack, draw, cast or open the
+    realm. The charge is back 3000 ticks after it fired. When it does not answer, the same hook still ends an open
+    realm first, so the ghost dies at its body. `SackGhostEscape.tick(ghost, state)` (the ticker, before the realm's
+    tick) counts the recharge and the shade.
+  - Final deaths (`round.revive.FinalDeaths`, shared core, names no role): `seal(player)` makes a death of this round
+    final; `RevivalOffers` (offer and answer), the Refugee's queue (`RefugeeComponent.afterKill`) and the Wraith
+    conversion (`WraithConversion.afterKill`) ask `isSealed`. Emptied when a round finishes initializing, at finalize
+    and at server stop. Not covered: Last Stand and the Lone Walker Moment's rewind, which bring players back without
+    asking `RevivalOffers`.
+  - Death reasons: `sparkdlc:soul_devour` (魂噬), `sparkdlc:sack_ghost_parasite` (寄生噬魂) and
+    `sparkdlc:sack_ghost_condemned` (里世界判死, trait-terminal); all three are SUPERNATURAL for the Prophet.
   - Client, the UI part (`client/role/killer/sackghost/`, mixins in `client/mixin/role/killer/sackghost/`; started by
     the one line `SackGhostHudModule.init()` in `SackGhostClientModule`). The client decides nothing: it shows what
     the three components synced.
@@ -3276,43 +3226,136 @@ Current build baseline:
       open; `SaintHudLayoutRules.ownsTwoCornerRows` reserves both); the status panel on the left edge (stage and fear
       against the next threshold with a 2 px progress bar, arts carried n/4 counted over the local inventory and
       cursor, substitute death ready / recharging / shade seconds, Shroud seconds, Echo return seconds, and the
-      crosshair target's line from `targetMood(entityId)`: SAN or virtual health with 近战削心情值 in the realm,
-      可魂噬 at 15 SAN or less outside it, 魂噬需≤15 otherwise; marks are not synced per target, so 已标记 shows only
-      for a virtual health of 0 in the realm), vertically centred, then kept 6 px below `TopLeftHud.reachBottom()`
-      and 6 px above `MoodleRules.rowY` (the corner block wins when both cannot hold), 0.75 at GUI scale 3 and
-      above; the gun warning at a fifth of the screen height (`threat` 1 or 2, a different text around the body) with
-      the double-size 危 when a gun is in hand. For whoever a Veil hit (no role read, kept under F1 like the
-      Kidnapper control screen): two black hands closing from both screen sides over 12 ticks and letting go over the
-      last 5 of `SackGhostVictimComponent.veilTicks()`. Texts are rebuilt once per client tick. The realm HUD, the
-      realm screen effects, the world effects and the hit feedback are not here (`realm/`, `fx/`).
+      crosshair target's line from `targetMood(entityId)`: SAN or virtual health with 近战削心情值 in the realm, 可魂噬 at 15
+      SAN or less outside it, 魂噬需≤15 otherwise; marks are not synced per target, so 已标记 shows only for a virtual
+      health of 0 in the realm), vertically centred, then kept 6 px below `TopLeftHud.reachBottom()` and 6 px above
+      `MoodleRules.rowY` (the corner block wins when both cannot hold), 0.75 at GUI scale 3 and above; the gun warning
+      at a fifth of the screen height (`threat` 1 or 2, a different text around the body) with the double-size 危 when
+      a gun is in hand. For whoever a Veil hit (no role read, kept under F1 like the Kidnapper control screen): two
+      black hands closing from both screen sides over 12 ticks and letting go over the last 5 of
+      `SackGhostVictimComponent.veilTicks()`. Texts are rebuilt once per client tick. The realm HUD, the realm screen
+      effects, the world effects and the hit feedback are not here (`realm/`, `fx/`).
     - Forms (`SackGhostFormRules` pure, `SackGhostFormRenderer`, `SackGhostMist`): a player with form flags is
       replaced at `PlayerEntityRenderer.render` HEAD (`SackGhostPlayerRendererMixin`, priority 900, so it runs before
       the Pig trait's cancel and the USEC lens pair): SHROUD draws nothing at all, REALM / SHADE draw the black-mist
       body within 64 blocks (particles within 32) and nothing beyond; every form hides the own first-person hands
       (`SackGhostGameRendererMixin`), the two mist forms add faint edge puffs to the own screen
       (`SackGhostEdgeMistHudMixin`), and a form player is never a role-name target
-      (`client/render/WraithNameTagPassThrough`). Only an alive non-spectator's flags count.
-    - The lying body: a `MagicianPlaybackEntity` in the SLEEPING pose (a body another feature holds; a playback never
-      sleeps) is drawn lying by `MagicianPlaybackEntityRenderer`: its position is the pillow point (the head), the
-      body reaches back along the yaw (the yaw points from the feet to the head), its centre line is at the entity's
-      height (spawn it about 0.12 above a floor), it is culled by a 64-block range instead of the sleeper's 0.2 box,
-      and it has no name tag (`MagicianPuppetNameTags.asCopiedPlayer` leaves a lying puppet's hit a puppet hit).
-      `SackGhostEffigyEntityRenderer` draws the effigy within 48 blocks and calls its empty `renderLunge` hook when
-      another player is within 3.2 blocks (for the fx stream's hand).
+      (`client/render/WraithNameTagPassThrough`). Only an alive non-spectator's flags count. The mist body
+      `SackGhostMist` draws through the fx brush `fx.SackGhostInk` (`puff` / `cloud`), which is the one port of
+      StarRailExpress's mist primitives; `SackGhostFormRules` keeps no effigy numbers (they are the fx part's).
     - Arts hidden in hand, by the item alone (`GhostArtHandVisibility`): third person for others through
-      `NoellesHiddenEquipmentRegistry` (registered in `SparkDLC` after the Koko lines) and
-      `GhostArtThirdPersonMixin`, the holder's own first person through `GhostArtFirstPersonMixin`, the arm pose
-      through `GhostArtArmPoseMixin`.
+      `NoellesHiddenEquipmentRegistry` (registered in `SparkDLC` after the Koko lines) and `GhostArtThirdPersonMixin`,
+      the holder's own first person through `GhostArtFirstPersonMixin`, the arm pose through `GhostArtArmPoseMixin`.
     - Instinct (`SackGhostInstinctRules` pure, `SackGhostInstinct`): a `GetInstinctHighlight` listener colours an
-      enemy on the ghost's target line at 15 SAN or less cyan `0x7FE7E0` while the instinct key is held (ghost
-      outside its realm only); while its own realm is open, `SackGhostRealmInstinctMixin` (three `@WrapMethod`s on
+      enemy on the ghost's target line at 15 SAN or less cyan `0x7FE7E0` while the instinct key is held (ghost outside
+      its realm only); while its own realm is open, `SackGhostRealmInstinctMixin` (three `@WrapMethod`s on
       `WatheClient`, listed in `upstream-selectors.gradle`) runs the whole highlight of a player outside the killer
-      team with Wathe's two keyed instinct gates closed, so only the killer team keeps its colours. The killer team
-      of another player is read on the client from the alignment flags an effective killer receives:
+      team with Wathe's two keyed instinct gates closed, so only the killer team keeps its colours. The killer team of
+      another player is read on the client from the alignment flags an effective killer receives:
       `SparkTraitsApi.isImpostorVisibleToInstinct` / `isConscienceVisibleToInstinct` (added for this).
-    - Tests: `SackGhostClientGameTest` (the pure rules above on the test server: corner rows and their reserve, panel
-      lines and placement, target line, gun warning, Veil cover, forms, instinct verdicts, arts hidden by item, and
-      every HUD text present in both languages with the arguments the HUD passes).
+  - World effects (`client/role/killer/sackghost/fx/`, wired by `SackGhostFxModule.init()`, one line of
+    `SackGhostClientModule`): StarRailExpress's twelve geometry effects, ported as they were (shapes, colours,
+    timings). `SackGhostWorldEffects.accept` keeps every `sack_ghost_effect` packet as a living effect (at most 48,
+    the oldest evicted; a duration of 0 cancels by kind, caster and victim; one Wail, afterimage and shade per caster,
+    one Parasite per caster and victim) and draws them at `WorldRenderEvents.AFTER_ENTITIES` into the world's own
+    entity buffers (the Mini Wither's hook), newest first: translucent geometry on `RenderLayer.getEntityTranslucent`
+    with the one texture `textures/entity/sack_ghost.png` (`SackGhostInk`: flat shapes sample its white corner texel;
+    the ghost `SackGhostModel` and the giant hand `SackGhostHandModel` are built from their own model data and posed
+    by hand, entity render protocol). Being the plain entity layer, it is depth-tested, fogged and goes through a
+    shader pack's entity programs like any entity: nothing reads or writes the vanilla targets, so there is no Iris
+    branch, and no terrain hook for Sodium to break. Every decision that is not drawing is the pure
+    `SackGhostFxRules`: the particle setting gives a budget of 48 / 24 / 12 effects per frame and a reach of 48 / 32 /
+    20 blocks (a realm hit and a Push always 48), minimal detail past 24 blocks, and never removes an effect's main
+    shape. The Wail and the shade follow the caster, Parasite, Seize and the realm hit their victim; the Echo's
+    afterimage and the Effigy's split skin are `SackGhostSkinFigure`, a pose snapshot drawn on a player model built
+    here (never the player entity, so it stays when the owner leaves). The Parasite grows with the victim's sanity
+    where the client knows it (the local victim's own mood; for the Sack Ghost its synced `targetMood`) and with the
+    Parasite's elapsed time for every other viewer. A realm hit plays the vanilla hurt animation on the victim for the
+    others (`animateDamage`, no damage). The Effigy's split and lunge is the one fx line at the top of
+    `SackGhostEffigyEntityRenderer#render`, `fx.SackGhostEffigyLunge.render(...)`: with a player other than the owner
+    within 3.2 blocks it draws the skin splitting open and, by 1.4 blocks, the ghost lunging out, in place of the
+    plain skin; nothing beyond 48 blocks. Its numbers are in `fx.SackGhostFxRules` (the 48-block range, the split from
+    3.2 to 1.4 blocks); the renderer has no hook and no split maths of its own. Private feedback
+    (`SackGhostScreenFeedback`, HUD pass): claw marks in the lower corners for the caster of any effect, dark-red edge
+    bands for the victim of a realm hit (from the effect aimed at the local player or a change of
+    `SackGhostVictimComponent.realmHitFlash()`, whichever arrives), and a sway of the view of about a degree while
+    `pressured` (`client/mixin/role/killer/sackghost/SackGhostPressureShakeMixin`, the hook of the Rival Blades shake:
+    a view rotation, the aim never moves; StarRailExpress turns the aim itself). Effects age on `SackGhostFxClock`,
+    which stands still with the pause menu, a frozen tick rate and a time stop. Everything is dropped on disconnect,
+    join, world change, whenever no round runs, and while the local player is not playing alive (as in StarRailExpress
+    a dead or spectating viewer sees none). The Blind's line art sees the shapes as it sees any entity. No sound and
+    no text of its own.
+  - Realm presentation (`client/role/killer/sackghost/realm/`, entry `SackGhostRealmFxModule.init()`, one line in
+    `SackGhostClientModule.init()`; mixins in `client/mixin/role/killer/sackghost/`): everything a player inside an
+    open realm sees and hears, ported from StarRailExpress with its numbers. It reads synced state only (the S2C realm
+    payload in `SackGhostRealmClientState`, the local `SackGhostVictimComponent.condemned()`, the form bitmask) and
+    sends nothing. "Inside" is `SackGhostRealmFx.inRealm`: a realm is open and the local player is a living
+    participant of a running round on a confirmed server, the ghost included (StarRailExpress's `OTHERWORLD_AURA`).
+    - `SackGhostRealmFx` is the one mood state the rest reads, advanced once per client tick: strength (18 ticks in,
+      12 out), pressure (eases 12 % per tick toward the elapsed share), mark (the condemned flag, 0.12 in / 0.15 out).
+      It draws the timer panel through `HudRenderCallback` (centred, y = 38: seconds, a time bar, and for a condemned
+      player the warning line under the red border `0xFFE35C58`; no rescue line, the relic is not ported, so that
+      panel is 28 px tall), the dark-red breathing screen edge `0x36030A` at `InGameHud.render` HEAD
+      (`SackGhostRealmHudEdgeMixin`, under every HUD layer, hidden with F1) and plays the ambience (Warden heartbeat
+      every 54 → 34 ticks, 8 faster and louder when condemned; soul whisper every 220 → 160 ticks; AMBIENT, quiet,
+      non-positional, one of each, none while a screen is open). Lang keys `hud.sparkdlc.sack_ghost.realm.timer` and
+      `.condemned`. Death, round end, world change and disconnect drop all of it in one call (`reset`).
+    - `SackGhostRealmShader`: the post effect `sparkdlc:shaders/post/sack_ghost_realm.json` (program
+      `sparkdlc_sack_ghost_realm`, uniforms `Strength`, `RealmTime`, `Pressure`, `Condemned`, `Entry`; the time is not
+      called `Time` because vanilla's pass overwrites a uniform of that name; unrelated to the Specter's
+      `otherworld`), a private `ManagedPostEffect` run from `WorldPostEffectsMixin`. **Order there:** Pain, Jester
+      grayscale, Noose, Cooling Oil blur, **realm**, Undercover thermal, time stop: the realm is the world's look, so
+      its cracks and grain lie over the blur, the thermal image replaces the picture, the time stop greys it with the
+      rest. It stands down for the Blind (`BlindView.isActive`), and under an Iris shader pack or after a failed load,
+      when `renderHudFallback` lays a vanilla vignette and a faint dark-red veil under the HUD instead (the time
+      stop's pattern). The entity-outline framebuffer is composited again after the pass.
+    - `SackGhostRealmMusic`: `sparkdlc:ambient.sack_ghost_realm_music` (sre-lib's `clock.ogg`, CC BY-NC 4.0, see the
+      notices) loops at 0.8 on AMBIENT for a player inside, 10 ticks in and 10 out; **event-volume group
+      `sack_ghost_realm_music`** (`EventSoundGroup.SACK_GHOST_REALM_MUSIC`, a killer-role row in `EventVolumeRows`).
+    - `SackGhostRealmGlyphs`: 12 / 6 / 0 floating glyphs by the particle setting (ten dark-red strokes over one fog
+      quad of vanilla `textures/misc/shadow.png`, orbit 7–16 blocks, one slot moved every 8 ticks), drawn on
+      `WorldRenderEvents.AFTER_ENTITIES` through the frame's vertex consumers (no mixin); not for the Blind. Glyphs
+      and block spread wait while the client is paused or time is stopped; cleanup never waits.
+    - `SackGhostRealmOutline` (`WatheClientSackGhostRealmOutlineMixin`, priority 450): living participants who are not
+      the realm's ghost see each other through walls in one cyan-white `0x7FE7E0`, without the instinct key; the ghost
+      sees none and is never outlined by it. It is the last fill-absence fallback of
+      `WatheClient.getInstinctHighlight`: it answers only where the method would return -1, so every outline another
+      rule gives keeps its colour and every veto (HEAD cancels, wrappers, an event `skip()`) still hides its target;
+      invisible, swallowed and trait-hidden players are not shown (StarRailExpress used vanilla glowing, which shows
+      them).
+    - `SackGhostRealmFog` (`SackGhostRealmFogMixin`, at the `setupTerrain` call site in `WorldRenderer.render`, the
+      Blind's and the blackout's point; nothing in `SODIUM_SKIPPED_MIXINS`): terrain fog 0..17 blocks, eased with the
+      strength, for a local player inside who is not an effective killer, only where Wathe's own fog applies (foggy
+      map, no Blindness) and never for the Blind view.
+    - `SackGhostBlockChanges` (`SackGhostBlockUpdateMixin` on `ClientWorld`): client-only retexturing, radius 12, 4
+      below to 6 above, spreading 0.5 block per tick, at most 3072 blocks: exposed plain vanilla cubes become
+      obsidian, black concrete and cracked deepslate tiles with veins of red nether bricks and red terracotta. Only an
+      opaque full cube of class `Block` / `PillarBlock` / `GrassBlock` / `SnowyBlock` without block entity, fluid,
+      light, redstone or special friction is taken and every replacement is one too, so collision, opacity, light and
+      ray casts do not change and no client reader of block states that drives gameplay or visibility is fooled (they
+      test shapes, opacity or blocks this never takes); only the local step sound and break particles differ. Written
+      to the chunk directly (never into vanilla's prediction table); a native update, a prediction sync, a local
+      `setBlockState` or a chunk (re)load always wins and drops the snapshot. Restored 192 per tick after a normal
+      end, all at once on death, round end, world change, disconnect and resource reload.
+  - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
+    the drain, the clock and the forced-cooldown stores); `SackGhostCoreGameTest` (the ticker's begin / count / pause
+    / cleanup, the kit at the round start and on a mid-round assignment, erosion and its exemptions, stage
+    announcements, the draw's gates, pool and one Shroud, the soul devour's gates, kill and reward, the gun list and
+    the warning levels, the target line, the shop); `SackGhostArtsGameTest` (11 tests, every cast made by a plain
+    Wathe killer or civilian); `SackGhostRealmGameTest` (the opening's gates and its freeze of enemies but not of
+    killer teammates, the realm ghost voiding everything but true damage, the three weapons killing the realm ghost
+    and being answered by the substitute death outside the realm, a weapon on the body, the realm melee and its marks,
+    the natural end executing the marked for good and an interrupted end nobody, the return to the body, the shade's
+    12 s and recharge, forced kills, vanilla damage), with `SackGhostFormParityFixture` in `ModeParityGameTest` (a
+    knife on the realm form is voided in both modes) and the protection's place in the classic order in
+    `ImmunityParityGameTest`; `SackGhostClientGameTest` (the pure client rules on the test server: corner rows and
+    their reserve, panel lines and placement, target line, gun warning, Veil cover, forms, instinct verdicts, arts
+    hidden by item, and every HUD text present in both languages with the arguments the HUD passes);
+    `SackGhostFxRulesGameTest` (the effects' limits, budgets, reach, lifetimes, parameter layout, replace and cancel
+    rules, the Parasite's growth, the Effigy's split, the screen feedback's pulse and sway);
+    `SackGhostRealmFxGameTest` (the realm music's sound event and its event-volume group). The geometry has no
+    executable test.
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client

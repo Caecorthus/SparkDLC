@@ -4,13 +4,18 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
+import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeRegionStorageInvoker;
+import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerAccessor;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.LegacyMapMigration;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeSourceManifest;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.MapEffect;
@@ -26,8 +31,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
@@ -47,6 +54,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.Vec3i;
 import net.minecraft.world.World;
@@ -55,6 +63,7 @@ import net.minecraft.world.dimension.DimensionOptions;
 import net.minecraft.world.dimension.DimensionTypes;
 import net.minecraft.world.gen.chunk.FlatChunkGenerator;
 import net.minecraft.world.gen.chunk.FlatChunkGeneratorConfig;
+import net.minecraft.world.storage.StorageKey;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -250,6 +259,27 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         }
     }
 
+    private static NbtCompound publishedChunk(MinecraftServer server, Identifier map, ChunkPos pos) throws Exception {
+        SlimeTemplateStore store = new SlimeTemplateStore(
+                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
+            return SlimeNbt.decode(archive.read(SlimeChunkIo.entry("region", pos)));
+        }
+    }
+
+    /** One terrain chunk of an unloaded source dimension, read from a copy of its region file: the source stays as it is. */
+    private static NbtCompound sourceChunk(MinecraftServer server, Identifier map, ChunkPos pos) throws Exception {
+        Path regions = ((SlimeServerAccessor) server).sparkdlc$getSession().getWorldDirectory(key(map)).resolve("region");
+        String file = "r." + pos.getRegionX() + "." + pos.getRegionZ() + ".mca";
+        Path copy = Files.createTempDirectory("sparkdlc-flow-source-");
+        Files.copy(regions.resolve(file), copy.resolve(file));
+        try (var storage = SlimeRegionStorageInvoker.sparkdlc$open(new StorageKey("gametest", key(map), "region"), copy, false)) {
+            NbtCompound chunk = storage.getTagAt(pos);
+            if (chunk == null) throw new GameTestException("the source of " + map + " holds no chunk at " + pos);
+            return chunk;
+        }
+    }
+
     private static void expect(boolean condition, String message) {
         if (!condition) throw new GameTestException(message);
     }
@@ -427,6 +457,7 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         AtomicReference<ServerPlayerEntity> entrant = new AtomicReference<>();
         AtomicReference<ServerPlayerEntity> rejoiner = new AtomicReference<>();
         AtomicReference<ServerWorld> copy = new AtomicReference<>();
+        AtomicReference<CompletableFuture<SourceMapRetirement.Inspection>> retirement = new AtomicReference<>();
         int[] quiet = {0};
 
         List<Step> steps = new ArrayList<>();
@@ -480,6 +511,36 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         }, 2400));
 
         steps.add(new Step("legacy-dimension-unloaded", ctx -> server.getWorld(key(MAP_A)) == null, 200));
+
+        // 2b. The converted source, as the reset paste and the unload after the capture left it on disk, is still
+        //     what the template was captured from: retiring a freshly migrated legacy map asks for the map id and
+        //     nothing else. The unload saves the pasted chunk once more (its light was computed after the paste),
+        //     and that is no change to the map. The capture itself waited for that light: the template's chunk is
+        //     the chunk the unload saved, light included.
+        //     转换后的原图——经过重置粘贴、以及捕获之后的那次卸载——在磁盘上仍是模板取材时的样子：刚迁移完的旧地图退役时
+        //     只需要输入地图 id。卸载会把粘贴过的区块再保存一次（它的光照是粘贴之后才算出来的），这不算对地图的改动。
+        //     捕获本身等过了这份光照：模板里的区块就是卸载保存的那个区块，光照也一致。
+        steps.add(new Step("converted-source-verifies-for-retirement", ctx -> {
+            if (retirement.get() == null) retirement.set(SourceMapRetirement.inspect(server, MAP_A));
+            if (!retirement.get().isDone()) return false;
+            SourceMapRetirement.Inspection inspection = retirement.get().join();
+            expect(inspection.failure() == null && inspection.templateVerified(),
+                    "the template of the migrated legacy map does not verify: " + inspection.failure());
+            expect(inspection.deletableFiles() > 0, "the converted source left no file to compare with its record");
+            SlimeSourceManifest.Check source = inspection.source();
+            expect(source != null && source.state() == SlimeSourceManifest.State.VERIFIED && source.files() == 0,
+                    "a legacy source nobody touched after its first capture is reported as changed: " + source);
+            expect(inspection.notes().stream().anyMatch(note -> note.startsWith("source_verified:")),
+                    "the inspection does not say the source was compared: " + inspection.notes());
+            expect(MAP_A.toString().equals(inspection.requiredConfirmation()),
+                    "retiring a freshly migrated legacy map asks for more than its id: " + inspection.requiredConfirmation());
+            NbtCompound captured = publishedChunk(server, MAP_A, new ChunkPos(0, 0));
+            NbtCompound unloaded = sourceChunk(server, MAP_A, new ChunkPos(0, 0));
+            expect(captured.contains("sections") && Objects.equals(captured.get("sections"), unloaded.get("sections"))
+                            && captured.getBoolean("isLightOn") && unloaded.getBoolean("isLightOn"),
+                    "the template froze the light from before the reset paste: its pasted chunk differs from the one the unload saved");
+            return true;
+        }, 2400));
 
         // 3. The match copy holds the reset template's map, not the state the last round left behind, and its
         //    component enters at the derived spawn.

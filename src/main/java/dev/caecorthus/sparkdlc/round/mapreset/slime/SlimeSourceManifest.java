@@ -54,6 +54,15 @@ import org.jetbrains.annotations.Nullable;
  * content, with the known clocks left out ({@link #CHUNK_CLOCKS}, {@link #dataClocks}); only a
  * difference that survives that is a change.
  *
+ * <p>The content of a chunk is what somebody could have built: its blocks, block entities, biomes
+ * and pending ticks. Two things a server writes on its own are not part of it. Light
+ * ({@link #CHUNK_LIGHT_FLAG}, {@link #SECTION_LIGHT}) is computed from the blocks on another
+ * thread, so a chunk saved right after its blocks changed is written again, with the finished
+ * light, when it unloads; the first capture of a legacy map does exactly that, because Wathe's
+ * reset paste runs just before it. And a chunk whose generation never finished
+ * ({@link #unfinished}) holds generator output only; chunk tickets start such chunks around the
+ * ones they load, and they reach the disk when they unload, after the capture has read the files.
+ *
  * <p>源世界的文件在其模板被捕获时的样子，作为条目 {@value #ENTRY} 存在模板内：每个区域文件、超大区块文件和
  * {@code data/**} 文件一行，记录大小、SHA-256，以及（区域文件和 NBT 数据文件）解码后内容的摘要。
  *
@@ -64,6 +73,12 @@ import org.jetbrains.annotations.Nullable;
  * <p>之所以有两种摘要，是因为已加载的世界会在不改内容的情况下重写文件：每次保存都会重写实体区域文件并更新文件头
  * 时间戳，运行中的世界的存档数据文件里还带着时钟。因此字节不同的文件会被解码并按内容比较，并略去已知的时钟
  * （{@link #CHUNK_CLOCKS}、{@link #dataClocks}）；只有这样比较后仍不同才算改动。
+ *
+ * <p>区块的内容指的是有人可能建造过的东西：方块、方块实体、生物群系和待执行的计划刻。服务器自己写入的两样东西不算在内。
+ * 光照（{@link #CHUNK_LIGHT_FLAG}、{@link #SECTION_LIGHT}）是在另一条线程上由方块算出来的，所以方块刚改完就保存的区块，
+ * 会在卸载时带着算完的光照再写一次；旧地图的首次捕获正是如此，因为 Wathe 的重置粘贴就在它之前执行。生成从未完成的区块
+ * （{@link #unfinished}）里只有生成器的产物；区块票会在它加载的区块周围启动这样的区块，而它们要到卸载时——也就是捕获
+ * 读完文件之后——才写入磁盘。
  */
 public final class SlimeSourceManifest {
     /** The template entry holding the manifest. Readers that do not know it ignore it. */
@@ -77,6 +92,20 @@ public final class SlimeSourceManifest {
      * 区块记录根部只用来计时的键：上次写入时间和玩家停留时长，都不是地形。
      */
     static final Set<String> CHUNK_CLOCKS = Set.of("LastUpdate", "InhabitedTime");
+
+    /**
+     * What a chunk record says about light: the root flag "light is computed" and the two light
+     * arrays of each section. Light follows from the blocks, which are compared; see the class
+     * comment for why a save can change it without anybody touching the chunk.
+     * 区块记录中关于光照的内容：根部的“光照已计算”标记，以及每个区段的两个光照数组。光照由方块决定，而方块是要比较的；
+     * 为什么没人动过区块、保存却会改变光照，见类注释。
+     */
+    static final String CHUNK_LIGHT_FLAG = "isLightOn";
+    static final Set<String> SECTION_LIGHT = Set.of("SkyLight", "BlockLight");
+    private static final String CHUNK_SECTIONS = "sections";
+
+    /** The content digest of a region file with no finished chunk in it. / 不含任何已完成区块的区域文件的内容摘要。 */
+    private static final String EMPTY_REGION = new RegionContent().finish();
 
     public enum State { VERIFIED, CHANGED, UNVERIFIABLE }
 
@@ -223,16 +252,13 @@ public final class SlimeSourceManifest {
 
     private boolean matches(Path worldDir, String relative, Path file, Map<Path, Boolean> regionVerdicts) {
         FileIdentity row = files.get(relative);
-        if (row == null) {
-            return false; // the file appeared after the capture / 捕获之后才出现的文件
-        }
         try {
-            if (Files.size(file) == row.size && hex(sha256Of(file)).equals(row.sha256)) {
+            if (row != null && Files.size(file) == row.size && hex(sha256Of(file)).equals(row.sha256)) {
                 return true;
             }
             String name = file.getFileName().toString();
             if (name.endsWith(".mca")) {
-                return regionMatches(row, file, regionVerdicts);
+                return regionMatches(expectedRegion(row), file, regionVerdicts);
             }
             if (name.endsWith(".mcc")) {
                 // An oversized chunk lives outside its region file but is decoded through it, so
@@ -242,11 +268,10 @@ public final class SlimeSourceManifest {
                 if (region == null || !Files.isRegularFile(region, LinkOption.NOFOLLOW_LINKS)) {
                     return false;
                 }
-                FileIdentity regionRow = files.get(relativize(worldDir, region));
-                return regionRow != null && regionMatches(regionRow, region, regionVerdicts);
+                return regionMatches(expectedRegion(files.get(relativize(worldDir, region))), region, regionVerdicts);
             }
-            if (row.content == null) {
-                return false;
+            if (row == null || row.content == null) {
+                return false; // a data file that appeared after the capture, or one nobody can decode / 捕获之后才出现的数据文件，或无法解码的文件
             }
             return row.content.equals(dataContent(relative, Files.readAllBytes(file)));
         } catch (IOException | RuntimeException unreadable) {
@@ -254,12 +279,23 @@ public final class SlimeSourceManifest {
         }
     }
 
-    private static boolean regionMatches(FileIdentity row, Path region, Map<Path, Boolean> verdicts) {
+    /**
+     * The content digest a region file has to have. A region file the capture never saw appeared
+     * afterwards: it is no change only while it holds no finished chunk at all, which is what the
+     * unfinished chunks around a loaded area leave behind.
+     * 区域文件应有的内容摘要。捕获时不存在的区域文件是之后才出现的：只有当它完全不含已完成的区块时才不算改动——
+     * 已加载区域周围那些未完成的区块留下的正是这样的文件。
+     */
+    private static @Nullable String expectedRegion(@Nullable FileIdentity row) {
+        return row == null ? EMPTY_REGION : row.content;
+    }
+
+    private static boolean regionMatches(@Nullable String expected, Path region, Map<Path, Boolean> verdicts) {
         Boolean known = verdicts.get(region);
         if (known == null) {
             boolean same;
             try {
-                same = row.content != null && row.content.equals(regionContent(region));
+                same = expected != null && expected.equals(regionContent(region));
             } catch (IOException | RuntimeException unreadable) {
                 same = false;
             }
@@ -291,16 +327,17 @@ public final class SlimeSourceManifest {
     /**
      * The content digest of one region file, fed chunk by chunk in any order: the capture decodes
      * every record anyway, and the retirement reads them through {@link #regionContent(Path)}.
-     * Sector layout and header timestamps are not part of it.
+     * Sector layout, header timestamps, light and chunks whose generation never finished are not
+     * part of it.
      * 单个区域文件的内容摘要，可按任意顺序逐区块喂入：捕获本来就要解码每条记录，退役则通过
-     * {@link #regionContent(Path)} 读取。扇区布局和文件头时间戳不计入。
+     * {@link #regionContent(Path)} 读取。扇区布局、文件头时间戳、光照以及生成从未完成的区块都不计入。
      */
     public static final class RegionContent {
         private final byte[][] slots = new byte[1024][];
 
         /** {@code slot} is the region-local index {@code x + z * 32}. */
         public void chunk(int slot, NbtCompound record) {
-            slots[slot] = contentDigest(record, CHUNK_CLOCKS);
+            slots[slot] = unfinished(record) ? null : chunkDigest(record);
         }
 
         public String finish() {
@@ -341,43 +378,66 @@ public final class SlimeSourceManifest {
                 if (location == 0) {
                     continue;
                 }
-                long offset = (location >>> 8) * 4096L;
-                int sectors = location & 0xFF;
-                ByteBuffer prefix = ByteBuffer.allocate(5);
-                readFully(channel, prefix, offset);
-                int length = prefix.getInt(0);
-                int format = prefix.get(4) & 0xFF;
-                InputStream raw;
-                if ((format & 0x80) != 0) {
-                    if (region == null) {
-                        throw new IOException("region file name does not give chunk coordinates");
-                    }
-                    format &= 0x7F;
-                    int chunkX = region[0] * 32 + (slot & 31);
-                    int chunkZ = region[1] * 32 + (slot >> 5);
-                    raw = new BufferedInputStream(Files.newInputStream(
-                            regionFile.resolveSibling("c." + chunkX + "." + chunkZ + ".mcc")));
-                } else {
-                    // The length is checked against the sectors the header reserves before it
-                    // sizes a buffer. / 长度先与文件头保留的扇区数核对，再用来分配缓冲区。
-                    if (length <= 0 || length - 1 > sectors * 4096L - 5) {
-                        throw new IOException("chunk record in slot " + slot + " declares an impossible length");
-                    }
-                    ByteBuffer payload = ByteBuffer.allocate(length - 1);
-                    readFully(channel, payload, offset + 5);
-                    raw = new ByteArrayInputStream(payload.array());
-                }
-                ChunkCompressionFormat compression = ChunkCompressionFormat.get(format);
-                if (compression == null) {
-                    raw.close();
-                    throw new IOException("chunk record in slot " + slot + " uses unknown compression " + format);
-                }
-                try (DataInputStream input = new DataInputStream(compression.wrap(raw))) {
-                    content.chunk(slot, NbtIo.readCompound(input, NbtSizeTracker.ofUnlimitedBytes()));
-                }
+                content.chunk(slot, readRecord(channel, location, slot, region, regionFile));
             }
         }
         return content.finish();
+    }
+
+    /**
+     * Whether the record in {@code slot} of a region file is a chunk whose generation never
+     * finished ({@link #unfinished}); false for an empty slot. Opens the file for reading only.
+     * 区域文件 {@code slot} 槽位里的记录是否为生成从未完成的区块（{@link #unfinished}）；空槽位返回 false。只以只读方式打开文件。
+     */
+    public static boolean unfinishedRecord(Path regionFile, int slot) throws IOException {
+        int[] region = SlimeMapSnapshot.parseRegionFileName(regionFile.getFileName().toString());
+        try (FileChannel channel = FileChannel.open(regionFile, StandardOpenOption.READ)) {
+            if (channel.size() < 4096) {
+                return false;
+            }
+            ByteBuffer location = ByteBuffer.allocate(4);
+            readFully(channel, location, slot * 4L);
+            return location.getInt(0) != 0 && unfinished(readRecord(channel, location.getInt(0), slot, region, regionFile));
+        }
+    }
+
+    /** Decodes the chunk record a region header's location word points at. / 解码区域文件头的位置字所指向的区块记录。 */
+    private static NbtCompound readRecord(FileChannel channel, int location, int slot, int @Nullable [] region,
+                                          Path regionFile) throws IOException {
+        long offset = (location >>> 8) * 4096L;
+        int sectors = location & 0xFF;
+        ByteBuffer prefix = ByteBuffer.allocate(5);
+        readFully(channel, prefix, offset);
+        int length = prefix.getInt(0);
+        int format = prefix.get(4) & 0xFF;
+        InputStream raw;
+        if ((format & 0x80) != 0) {
+            if (region == null) {
+                throw new IOException("region file name does not give chunk coordinates");
+            }
+            format &= 0x7F;
+            int chunkX = region[0] * 32 + (slot & 31);
+            int chunkZ = region[1] * 32 + (slot >> 5);
+            raw = new BufferedInputStream(Files.newInputStream(
+                    regionFile.resolveSibling("c." + chunkX + "." + chunkZ + ".mcc")));
+        } else {
+            // The length is checked against the sectors the header reserves before it
+            // sizes a buffer. / 长度先与文件头保留的扇区数核对，再用来分配缓冲区。
+            if (length <= 0 || length - 1 > sectors * 4096L - 5) {
+                throw new IOException("chunk record in slot " + slot + " declares an impossible length");
+            }
+            ByteBuffer payload = ByteBuffer.allocate(length - 1);
+            readFully(channel, payload, offset + 5);
+            raw = new ByteArrayInputStream(payload.array());
+        }
+        ChunkCompressionFormat compression = ChunkCompressionFormat.get(format);
+        if (compression == null) {
+            raw.close();
+            throw new IOException("chunk record in slot " + slot + " uses unknown compression " + format);
+        }
+        try (DataInputStream input = new DataInputStream(compression.wrap(raw))) {
+            return NbtIo.readCompound(input, NbtSizeTracker.ofUnlimitedBytes());
+        }
     }
 
     private static void readFully(FileChannel channel, ByteBuffer buffer, long position) throws IOException {
@@ -457,6 +517,86 @@ public final class SlimeSourceManifest {
             throw new IllegalStateException(impossible);
         }
         return digest.digest();
+    }
+
+    /**
+     * Whether a chunk record is a chunk whose generation never finished: it says so itself, with a
+     * status other than "full". Nobody can have built in it, and a server writes such records on
+     * its own around every area it loads. A record without a status (the entity and POI channels,
+     * chunk layouts from before the status moved to the root) is never taken for one.
+     * 区块记录是否为生成从未完成的区块：它自己会这么写——状态不是“full”。没有人能在里面建造，服务器还会在它加载的每片
+     * 区域周围自行写出这样的记录。不带状态的记录（实体与兴趣点通道、状态移到根部之前的区块格式）绝不会被当成这种区块。
+     */
+    static boolean unfinished(NbtCompound record) {
+        if (!record.contains("Status", NbtElement.STRING_TYPE)) {
+            return false;
+        }
+        String status = record.getString("Status");
+        return !status.isEmpty() && !status.equals("minecraft:full") && !status.equals("full");
+    }
+
+    /**
+     * {@link #contentDigest} of one chunk record without its clocks and without its light: the
+     * root flag, the light arrays of each section, and the sections that hold nothing but light
+     * (the padding sections below and above the world exist only while they are lit).
+     * 单条区块记录的 {@link #contentDigest}，不含时钟也不含光照：根部标记、每个区段的光照数组，以及除光照外一无所有的区段
+     * （世界上下两端的填充区段只在有光照数据时才存在）。
+     */
+    static byte[] chunkDigest(NbtCompound record) {
+        MessageDigest digest = sha256();
+        try (DataOutputStream output = new DataOutputStream(new BufferedOutputStream(
+                new DigestOutputStream(OutputStream.nullOutputStream(), digest), 1 << 16))) {
+            List<String> keys = new ArrayList<>(record.getKeys());
+            keys.removeAll(CHUNK_CLOCKS);
+            keys.remove(CHUNK_LIGHT_FLAG);
+            Collections.sort(keys);
+            output.writeInt(keys.size());
+            for (String key : keys) {
+                output.writeUTF(key);
+                NbtElement value = record.get(key);
+                if (key.equals(CHUNK_SECTIONS) && value instanceof NbtList sections) {
+                    writeSectionsWithoutLight(sections, output);
+                } else {
+                    writeCanonical(value, output);
+                }
+            }
+        } catch (IOException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+        return digest.digest();
+    }
+
+    private static void writeSectionsWithoutLight(NbtList sections, DataOutput output) throws IOException {
+        List<NbtElement> kept = new ArrayList<>(sections.size());
+        for (NbtElement element : sections) {
+            if (element instanceof NbtCompound section) {
+                boolean content = false;
+                for (String key : section.getKeys()) {
+                    content |= !key.equals("Y") && !SECTION_LIGHT.contains(key);
+                }
+                if (!content) {
+                    continue;
+                }
+            }
+            kept.add(element);
+        }
+        output.writeByte(sections.getType());
+        output.writeInt(kept.size());
+        for (NbtElement element : kept) {
+            if (!(element instanceof NbtCompound section)) {
+                writeCanonical(element, output);
+                continue;
+            }
+            List<String> keys = new ArrayList<>(section.getKeys());
+            keys.removeAll(SECTION_LIGHT);
+            Collections.sort(keys);
+            output.writeByte(section.getType());
+            output.writeInt(keys.size());
+            for (String key : keys) {
+                output.writeUTF(key);
+                writeCanonical(section.get(key), output);
+            }
+        }
     }
 
     private static void writeCanonical(NbtElement element, DataOutput output) throws IOException {

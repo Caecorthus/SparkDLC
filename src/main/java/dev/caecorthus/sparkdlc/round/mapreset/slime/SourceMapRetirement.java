@@ -1024,6 +1024,14 @@ public final class SourceMapRetirement {
      * Whether every chunk record of one region file exists in the template. Zero-length files
      * hold no records at all and are trivially redundant; truncated or corrupt headers are
      * verification failures — the file is kept and the inspection reports the failure.
+     *
+     * <p>A terrain record the template lacks does not keep the file when it is a chunk whose
+     * generation never finished ({@link SlimeSourceManifest#unfinished}): there is nothing in it a
+     * template would have to carry, and a server writes such records around every area it loads,
+     * also after a capture has read the files. One that cannot be read keeps the file.
+     * 模板里没有的地形记录，如果是生成从未完成的区块（{@link SlimeSourceManifest#unfinished}），就不会让文件被保留：
+     * 里面没有模板需要携带的东西，而服务器会在它加载的每片区域周围写出这样的记录，捕获读完文件之后也一样。读不出来的记录
+     * 则让文件保留。
      */
     private static boolean classifyRegionFile(Path file, String channel, SlimeTemplateStore.Archive archive,
                                               List<KeptFile> kept) throws IOException {
@@ -1048,7 +1056,7 @@ public final class SourceMapRetirement {
                 ChunkPos pos = new ChunkPos(regionX * 32 + localX, regionZ * 32 + localZ);
                 if (archive.has(SlimeChunkIo.entry(channel, pos))) {
                     covered++;
-                } else {
+                } else if (!unfinishedTerrain(file, channel, localX + localZ * 32)) {
                     uncovered++;
                 }
             }
@@ -1059,6 +1067,17 @@ public final class SourceMapRetirement {
             return false;
         }
         return true;
+    }
+
+    private static boolean unfinishedTerrain(Path regionFile, String channel, int slot) {
+        if (!channel.equals("region")) {
+            return false;
+        }
+        try {
+            return SlimeSourceManifest.unfinishedRecord(regionFile, slot);
+        } catch (IOException | RuntimeException unreadable) {
+            return false;
+        }
     }
 
     private static void scanDataAssets(Path worldDir, Map<String, String> dataCoverage,

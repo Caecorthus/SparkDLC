@@ -1129,6 +1129,161 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
         }));
     }
 
+    /**
+     * What a server writes on its own is no change to a map: the light of a chunk (computed on another thread, so a
+     * chunk saved right after its blocks changed is saved again with other light), and chunks whose generation never
+     * finished (started around every loaded area, written when they unload). Neither asks for an acknowledgement and
+     * neither keeps a region file from being deleted. A block, or a finished chunk the capture never saw, still does.
+     * 服务器自己写入的东西不算对地图的改动：区块的光照（在另一条线程上计算，所以方块刚改完就保存的区块会带着不同的光照再保存
+     * 一次），以及生成从未完成的区块（在每片已加载区域周围启动，卸载时写盘）。两者都不需要确认，也都不会让区域文件免于删除。
+     * 方块的改动，或捕获时不存在的已完成区块，仍然算。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT, batchId = "slime-retirement-source-relit")
+    public void relitAndUnfinishedChunksAreNoChangeToTheSource(TestContext context) {
+        context.runAtTick(2, () -> withImportedMap(context, "srcrelit_" + RUN, false, (server, map) -> {
+            Path dir = worldDir(server, map);
+            Path knownRegion = dir.resolve("region").resolve("r.0.0.mca");
+            Path newRegion = dir.resolve("region").resolve("r.1.1.mca");
+            java.util.List<SourceStep> steps = new java.util.ArrayList<>();
+            int[] recordedFiles = {0};
+            // The record is taken of a chunk with blocks and half-computed light, as a capture right after a paste finds it.
+            steps.add(new SourceStep(() -> {
+                writeSourceChunk(map, dir, new ChunkPos(1, 1), litChunk(1, 1, "minecraft:stone", false));
+                recordCapturedSource(server, map);
+            }, recorded -> {
+                context.assertTrue(recorded.source() != null && recorded.source().state() == SlimeSourceManifest.State.VERIFIED,
+                        "the fixture source does not verify against the record just taken: " + recorded.source());
+                recordedFiles[0] = recorded.deletableFiles();
+                context.assertTrue(recordedFiles[0] > 0, "the fixture source has no file to delete");
+            }));
+            // The same blocks with finished light: other arrays, the flag set, a padding section that holds only light.
+            steps.add(new SourceStep(() -> writeSourceChunk(map, dir, new ChunkPos(1, 1), litChunk(1, 1, "minecraft:stone", true)),
+                    relit -> {
+                        context.assertTrue(relit.source() != null && relit.source().state() == SlimeSourceManifest.State.VERIFIED
+                                        && relit.requiredConfirmation().equals(map.toString()),
+                                "a chunk saved again with recomputed light is reported as a changed source: " + relit.source());
+                    }));
+            // Unfinished chunks the capture never saw: one in a region file it recorded, one in a region file of its own.
+            steps.add(new SourceStep(() -> {
+                writeSourceChunk(map, dir, new ChunkPos(5, 5), unfinishedChunk(5, 5));
+                writeSourceChunk(map, dir, new ChunkPos(40, 40), unfinishedChunk(40, 40));
+            }, grown -> {
+                context.assertTrue(Files.isRegularFile(newRegion), "the fixture wrote no new region file");
+                context.assertTrue(grown.source() != null && grown.source().state() == SlimeSourceManifest.State.VERIFIED
+                                && grown.requiredConfirmation().equals(map.toString()),
+                        "chunks whose generation never finished are reported as a changed source: " + grown.source()
+                                + " " + grown.notes());
+                context.assertTrue(grown.blocking().isEmpty() && grown.deletableFiles() == recordedFiles[0] + 1,
+                        "a region file is kept back because of an unfinished chunk: " + grown.deletableFiles()
+                                + " deletable files, " + (recordedFiles[0] + 1) + " expected");
+            }));
+            // A block is content: the same chunk with another block in its palette.
+            steps.add(new SourceStep(() -> writeSourceChunk(map, dir, new ChunkPos(1, 1), litChunk(1, 1, "minecraft:glass", true)),
+                    built -> {
+                        context.assertTrue(built.source() != null && built.source().state() == SlimeSourceManifest.State.CHANGED
+                                        && built.source().examples().equals(java.util.List.of("region/r.0.0.mca")),
+                                "a block changed after the capture is not reported: " + built.source());
+                        context.assertTrue(built.requiredConfirmation().equals(map + " changed=1"),
+                                "one changed file is not what the confirmation names: " + built.requiredConfirmation());
+                    }));
+            // So is a finished chunk the template has no copy of: its region file is kept and reported, never deleted.
+            steps.add(new SourceStep(() -> {
+                writeSourceChunk(map, dir, new ChunkPos(1, 1), litChunk(1, 1, "minecraft:stone", true));
+                writeSourceChunk(map, dir, new ChunkPos(40, 40), chunkTag(40, 40));
+            }, finished -> {
+                context.assertTrue(finished.source() != null && finished.source().state() == SlimeSourceManifest.State.VERIFIED,
+                        "putting the recorded block back does not verify again: " + finished.source());
+                context.assertTrue(finished.deletableFiles() == recordedFiles[0],
+                        "a finished chunk without a template entry does not keep its region file: "
+                                + finished.deletableFiles() + " deletable files, " + recordedFiles[0] + " expected");
+            }));
+            // Back to unfinished chunks only: the plain map id retires the source, both region files included.
+            steps.add(new SourceStep(() -> writeSourceChunk(map, dir, new ChunkPos(40, 40), unfinishedChunk(40, 40)), quiet -> {
+                context.assertTrue(quiet.source() != null && quiet.source().state() == SlimeSourceManifest.State.VERIFIED
+                                && quiet.requiredConfirmation().equals(map.toString())
+                                && quiet.deletableFiles() == recordedFiles[0] + 1,
+                        "the source does not verify once only unfinished chunks are new: " + quiet.source() + " " + quiet.notes());
+                awaitInspection(context, SourceMapRetirement.retireNow(server, map, map.toString()), 0, done -> {
+                    context.assertTrue(done.failure() == null && done.blocking().isEmpty() && done.alreadyRetired(),
+                            "the plain map id does not retire the source: " + done.failure() + " " + done.blocking());
+                    context.assertFalse(Files.exists(knownRegion) || Files.exists(newRegion),
+                            "a region file holding only covered and unfinished chunks was left behind");
+                    context.complete();
+                });
+            }));
+            sourceSteps(context, server, map, steps.iterator());
+        }));
+    }
+
+    @FunctionalInterface
+    private interface SourceChange {
+        void run() throws Exception;
+    }
+
+    /** One change to the source files on disk and what the inspection after it has to say. */
+    private record SourceStep(SourceChange change, java.util.function.Consumer<SourceMapRetirement.Inspection> verdict) {
+    }
+
+    private static void sourceSteps(TestContext context, MinecraftServer server, Identifier map,
+                                    java.util.Iterator<SourceStep> steps) {
+        if (!steps.hasNext()) {
+            return;
+        }
+        SourceStep step = steps.next();
+        try {
+            step.change().run();
+        } catch (Throwable failure) {
+            crash(context, failure);
+            return;
+        }
+        awaitInspection(context, SourceMapRetirement.inspect(server, map), 0, inspection -> {
+            step.verdict().accept(inspection);
+            sourceSteps(context, server, map, steps);
+        });
+    }
+
+    /**
+     * A finished chunk with one block section. {@code relit} false is the chunk as a save right after a block change
+     * writes it; true is the same blocks once the light thread is done: the flag set, other sky light, block light
+     * present, and the padding section above the world, which exists only for its light.
+     */
+    private static NbtCompound litChunk(int x, int z, String block, boolean relit) {
+        NbtCompound tag = chunkTag(x, z);
+        tag.putBoolean("isLightOn", relit);
+        net.minecraft.nbt.NbtList sections = new net.minecraft.nbt.NbtList();
+        NbtCompound section = new NbtCompound();
+        section.putByte("Y", (byte) 4);
+        NbtCompound states = new NbtCompound();
+        net.minecraft.nbt.NbtList palette = new net.minecraft.nbt.NbtList();
+        NbtCompound entry = new NbtCompound();
+        entry.putString("Name", block);
+        palette.add(entry);
+        states.put("palette", palette);
+        section.put("block_states", states);
+        byte[] sky = new byte[2048];
+        java.util.Arrays.fill(sky, relit ? (byte) 0x7F : (byte) 0xFF);
+        section.putByteArray("SkyLight", sky);
+        if (relit) {
+            section.putByteArray("BlockLight", new byte[2048]);
+        }
+        sections.add(section);
+        if (relit) {
+            NbtCompound padding = new NbtCompound();
+            padding.putByte("Y", (byte) 20);
+            padding.putByteArray("SkyLight", sky);
+            sections.add(padding);
+        }
+        tag.put("sections", sections);
+        return tag;
+    }
+
+    /** A chunk whose generation stopped early, as a server leaves them around every area it loads. */
+    private static NbtCompound unfinishedChunk(int x, int z) {
+        NbtCompound tag = chunkTag(x, z);
+        tag.putString("Status", "minecraft:structure_starts");
+        return tag;
+    }
+
     private static void changedSourcePhase(TestContext context, MinecraftServer server, Identifier map,
                                            Path regionFile, SourceMapRetirement.Inspection drifted) {
         context.assertTrue(drifted.source() != null && drifted.source().state() == SlimeSourceManifest.State.CHANGED,

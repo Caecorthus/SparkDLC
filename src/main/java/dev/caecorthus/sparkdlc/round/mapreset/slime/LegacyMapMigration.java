@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import net.minecraft.entity.EntityType;
 import net.minecraft.nbt.NbtCompound;
@@ -175,10 +176,18 @@ public final class LegacyMapMigration {
     /**
      * Wathe's round-start paste, run once on a legacy source before its first capture. {@link #advance} is called
      * every tick until it returns true: it holds the template and paste chunks loaded, waits for them, pastes through
-     * Wathe's own {@code GameFunctions.tryResetTrain} and releases the chunks. A source that cannot be reset in time
-     * is captured as it is, with a warning.
+     * Wathe's own {@code GameFunctions.tryResetTrain}, waits until the light of the pasted blocks is computed and
+     * releases the chunks. A source that cannot be reset in time is captured as it is, with a warning.
+     *
+     * <p>The wait for the light matters to the template: the server computes light on another thread, and a chunk
+     * saved right after the paste carries the light of the blocks that were there before it. The capture would freeze
+     * that into the template, and every match copy would show it.
      * Wathe 的开局粘贴，在旧原图首次捕获前执行一次。{@link #advance} 每 tick 调用直到返回 true：保持模板与粘贴区块加载、等待它们、
-     * 通过 Wathe 自己的 {@code GameFunctions.tryResetTrain} 粘贴，然后释放区块。来不及重置的原图按原样捕获并给出警告。
+     * 通过 Wathe 自己的 {@code GameFunctions.tryResetTrain} 粘贴，等到粘贴方块的光照算完，然后释放区块。来不及重置的原图按原样
+     * 捕获并给出警告。
+     *
+     * <p>等光照对模板很重要：服务器在另一条线程上计算光照，粘贴后立刻保存的区块带的是粘贴之前那些方块的光照。捕获会把它
+     * 冻结进模板，之后每个对局副本都会显示出来。
      */
     public static final class SourceReset {
         private final ServerWorld world;
@@ -191,6 +200,8 @@ public final class LegacyMapMigration {
         private int attempts;
         private boolean released;
         private boolean pasted;
+        /** Completes on the light thread once every light update the paste queued has run. / 粘贴排入的光照更新全部执行完后，在光照线程上完成。 */
+        private @Nullable CompletableFuture<?> lit;
 
         private SourceReset(ServerWorld world, BlockBox template, BlockPos pasteMin) {
             this.world = world;
@@ -232,6 +243,16 @@ public final class LegacyMapMigration {
         public boolean advance() {
             if (released) return true;
             boolean timedOut = System.nanoTime() - startedNanos > RESET_LOAD_TIMEOUT_NANOS;
+            if (lit != null) {
+                if (!lit.isDone() && !timedOut) return false;
+                if (!lit.isDone()) {
+                    SparkDLC.LOGGER.warn("Legacy map {} is captured before the light of its reset paste was computed; "
+                            + "its template may show wrong light where the last round changed blocks.",
+                            world.getRegistryKey().getValue());
+                }
+                release();
+                return true;
+            }
             if (!loaded()) {
                 if (!timedOut) return false;
                 return giveUp("its reset chunks did not load in time");
@@ -240,8 +261,13 @@ public final class LegacyMapMigration {
                 pasted = true;
                 SparkDLC.LOGGER.info("Legacy map {} was reset from its Wathe template before its first capture",
                         world.getRegistryKey().getValue());
-                release();
-                return true;
+                // The light thread runs its tasks in order, and the world's own tick drives it: a task queued now
+                // runs after the light updates of every block the paste just set. The chunks stay loaded meanwhile.
+                // 光照线程按顺序执行任务，并由世界自身的 tick 驱动：现在排入的任务会在粘贴刚放下的每个方块的光照更新之后执行。
+                // 这期间区块保持加载。
+                ChunkPos any = chunks.get(0);
+                lit = world.getChunkManager().getLightingProvider().enqueue(any.x, any.z);
+                return false;
             }
             // Wathe reports "retry" for a template of nothing but barriers too. / 模板全是屏障时 Wathe 同样要求重试。
             if (++attempts < RESET_ATTEMPTS && !timedOut) return false;

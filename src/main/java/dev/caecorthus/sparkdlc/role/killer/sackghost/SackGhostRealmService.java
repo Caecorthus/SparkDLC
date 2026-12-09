@@ -222,6 +222,19 @@ public final class SackGhostRealmService {
         return realm == null ? null : realm.body;
     }
 
+    /**
+     * Where {@code ghost} would stand if its open realm were interrupted right now (the same choice as the real
+     * return); null when it has no open realm or no place is safe.
+     * {@code ghost} 开启中的里世界若此刻被中断，它会站在哪里（与真正的回归同一套选择）；没有开启的里世界或没有安全位置时为 null。
+     */
+    static @Nullable Vec3d returnPlace(ServerPlayerEntity ghost) {
+        Realm realm = OPEN.get(ghost.getUuid());
+        if (realm == null || ghost.getServerWorld() != realm.world) {
+            return null;
+        }
+        return returnPosition(ghost, realm, realm.body.getPos(), GameWorldComponent.KEY.get(realm.world));
+    }
+
     // ==================== opening / 开启 ====================
 
     /**

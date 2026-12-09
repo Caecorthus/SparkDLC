@@ -515,6 +515,9 @@ public final class SackGhostService {
      * 发现布袋鬼失去身份、死亡或没有对局时调用。
      */
     public static void reset(ServerPlayerEntity player) {
+        // During a Lone Walker Moment the cooldowns about to be wiped are remembered: its rewind never shortens one.
+        // 孤行者时刻进行中，先记下即将被清空的冷却：时刻的回溯绝不缩短冷却。
+        SackGhostRewind.beforeReset(player);
         // Ends an open realm first (body, marks, speed modifiers, the closing realm payload) and drops the
         // shade; arts stream: drop effigies, motions and effects this player owns (add the call here).
         // 核心部分：先结束开启中的里世界（本体、标记、速度修饰符、关闭里世界的数据包）并解除鬼影；诡物部分：清除该玩家的草人、位移与效果。

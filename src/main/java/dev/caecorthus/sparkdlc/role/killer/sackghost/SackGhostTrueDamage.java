@@ -46,9 +46,13 @@ public final class SackGhostTrueDamage {
     }
 
     /**
-     * Whether {@code attacker} is a living Lone Walker of the Moment running in its world: whatever it attacks with
-     * reaches the Sack Ghost.
-     * {@code attacker} 是否是其所在世界正在进行的时刻中存活的孤行者：无论它用什么攻击，都能打到布袋鬼。
+     * Whether {@code attacker} is a Lone Walker of the Moment running in its world: whatever it attacks with reaches
+     * the Sack Ghost. Server only (the Moment's Lone Walkers are not synced). It does not ask whether the attacker
+     * still lives: a wound that bleeds the ghost out, or a blast that goes off, after one of two Lone Walkers fell is
+     * still that Lone Walker's attack for as long as the Moment runs.
+     * {@code attacker} 是否是其所在世界正在进行的时刻中的孤行者：无论它用什么攻击，都能打到布袋鬼。仅服务端（时刻的孤行者名单不
+     * 同步）。不询问攻击者是否仍然存活：两名孤行者之一倒下后，他留下的伤口让布袋鬼流血致死、或他的爆炸物随后引爆，只要时刻仍在
+     * 进行，就仍算作他的攻击。
      */
     public static boolean fromMomentLoneWalker(@Nullable PlayerEntity attacker) {
         if (attacker == null || !RefugeeComponent.isMomentActive(attacker.getWorld())) {

@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.mixin.compat.furniture;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.caecorthus.sparkdlc.compat.SlimeModStorageCompat;
+import dev.caecorthus.sparkdlc.compat.furniture.SlimeFurnitureCompat;
 import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
 import net.minecraft.server.world.ServerWorld;
 import org.spongepowered.asm.mixin.Mixin;
@@ -25,6 +26,11 @@ import org.spongepowered.asm.mixin.injection.At;
  * 把家具注册表路由到真正请求它的世界。原生实现无视参数世界自身的 saved-data 管理器而无条件解析 overworld 的，
  * runtime 实例内的读写本会落进源盘 overworld 文件。这里仅当传入世界是 runtime 实例时以它替代 overworld；
  * 原生世界行为完全不变，实例注册表成为逐副本隔离的可变状态。remap = false，描述符使用运行时名。
+ *
+ * <p>The injector has {@code require = 0} and the handler asks {@link SlimeFurnitureCompat#active()} first: a
+ * release of the mod without this target leaves the adapter off instead of crashing the game.
+ * 注入器为 {@code require = 0}，处理器先问 {@link SlimeFurnitureCompat#active()}：模组的新版本没有这个目标时适配保持关闭，
+ * 而不是让游戏崩溃。
  */
 @Pseudo
 @Mixin(targets = "net.conczin.immersive_furniture.data.ServerFurnitureRegistry", remap = false)
@@ -35,10 +41,11 @@ public abstract class FurnitureRegistryManagerMixin {
 
     @ModifyExpressionValue(
             method = "getData(Lnet/minecraft/class_3218;)Lnet/conczin/immersive_furniture/data/ServerFurnitureRegistry$FurnitureRegistrySavedData;",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/MinecraftServer;method_30002()Lnet/minecraft/class_3218;")
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/MinecraftServer;method_30002()Lnet/minecraft/class_3218;"),
+            require = 0
     )
     private static ServerWorld sparkdlc$useInstanceManager(ServerWorld original, ServerWorld input) {
-        if (input != null && SlimeRuntimeAccess.isInstance(input)) return input;
+        if (SlimeFurnitureCompat.active() && input != null && SlimeRuntimeAccess.isInstance(input)) return input;
         return original;
     }
 }

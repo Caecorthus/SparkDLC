@@ -8,7 +8,6 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
@@ -28,6 +27,14 @@ import org.spongepowered.asm.mixin.injection.At;
  * 仅对 Moonlight saved-data 类型中的 supplementaries_globe_data 做逐点改路由。SINGLE_OVERWORLD 作用域无条件解析
  * overworld；地球仪种子/像素属逐地图表现状态，runtime 实例必须读写自身实例内存。此处仅当请求世界是 runtime 实例
  * 时把作用域结果替换为该世界本身；不做任何泛化——字面名比对之外的类型（含真正的全服玩家/服务器状态）保持原生作用域。
+ *
+ * <p>Moonlight is a real optional mod: the injector has {@code require = 0}, and the type's name is read through
+ * {@link SlimeGlobeCompat#isGlobeType} (Moonlight's public {@code getName()}) instead of a shadow of its private
+ * field, so a release that renamed either cannot crash the game at class load. The adapter is then off and every
+ * type keeps Moonlight's own scope.
+ * Moonlight 是真实的可选模组：注入器为 {@code require = 0}，类型名通过 {@link SlimeGlobeCompat#isGlobeType}（Moonlight
+ * 公开的 {@code getName()}）读取，而不是 shadow 其私有字段，因此改了其中任何一个名字的新版本都不会让游戏在类加载时崩溃。
+ * 那时适配关闭，所有类型保持 Moonlight 自身的作用域。
  */
 @Pseudo
 @Mixin(targets = "net.mehvahdjukaar.moonlight.api.misc.WorldSavedDataType", remap = false)
@@ -36,19 +43,17 @@ public abstract class MoonlightGlobeSavedDataMixin {
         SlimeModStorageCompat.install();
     }
 
-    @Shadow(remap = false)
-    private String name;
-
     @ModifyExpressionValue(
             method = {
                     "getData(Lnet/minecraft/class_1937;)Lnet/mehvahdjukaar/moonlight/api/misc/WorldSavedData;",
                     "setData(Lnet/minecraft/class_1937;Lnet/mehvahdjukaar/moonlight/api/misc/WorldSavedData;)V"
             },
             at = @At(value = "INVOKE",
-                    target = "Lnet/mehvahdjukaar/moonlight/api/misc/WorldSavedDataType$Scope;getTargetLevel(Lnet/minecraft/class_3218;)Lnet/minecraft/class_3218;")
+                    target = "Lnet/mehvahdjukaar/moonlight/api/misc/WorldSavedDataType$Scope;getTargetLevel(Lnet/minecraft/class_3218;)Lnet/minecraft/class_3218;"),
+            require = 0
     )
     private ServerWorld sparkdlc$pinpointGlobeToInstance(ServerWorld original, World world) {
-        if (!SlimeGlobeCompat.GLOBE_TYPE_NAME.equals(name)) return original;
+        if (!SlimeGlobeCompat.isGlobeType(this)) return original;
         if (!(world instanceof ServerWorld serverWorld) || !SlimeRuntimeAccess.isInstance(serverWorld)) return original;
         return serverWorld;
     }
